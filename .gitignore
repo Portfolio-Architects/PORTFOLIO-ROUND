@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build & runtime outputs
+dist/
+.astro/
+.wrangler/
+.output/
+coverage/
+playwright-report/
+test-results/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Planning / brainstorming scratch
+.superpowers/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+*.local.sqlite
+*.local.sqlite-*

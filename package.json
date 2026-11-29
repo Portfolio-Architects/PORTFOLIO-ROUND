@@ -1,0 +1,33 @@
+{
+  "name": "second-order-stock-radar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/pipeline && npm run build --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web",
+    "test": "npm test --workspace=packages/shared && npm test --workspace=packages/pipeline && npm test --workspace=apps/web",
+    "dev": "npm run dev --workspace=apps/web",
+    "db:migrate:local": "npm run db:migrate:local --workspace=apps/web",
+    "db:seed:local": "npm run db:seed:local --workspace=apps/web",
+    "pipeline:sync-companies": "npm run sync-companies --workspace=packages/pipeline --",
+    "pipeline:run": "npm run run-pipeline --workspace=packages/pipeline --",
+    "test:e2e": "npm run test:e2e --workspace=apps/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.15.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^3.2.7"
+  }
+}

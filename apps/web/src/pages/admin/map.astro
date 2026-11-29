@@ -1,0 +1,83 @@
+---
+import type { ImpactDirection, SectorCode } from '@second-order/shared';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import {
+  GraphEditor,
+  type AdminGraphEdge,
+  type AdminGraphIssue,
+} from '../../components/admin/GraphEditor.tsx';
+import type { AdminCompanyOption } from '../../components/admin/DraftEditor.tsx';
+import { getDbFromLocals, loadSiteContext } from '../../lib/db.js';
+
+const db = getDbFromLocals(Astro.locals);
+const [{ sectors }, issuesRes, edgesRes, companiesRes] = await Promise.all([
+  loadSiteContext(db),
+  db.prepare('SELECT id, slug, title, sector_code, summary, hidden_by_admin FROM issue_nodes ORDER BY updated_at DESC').all<Record<string, unknown>>(),
+  db
+    .prepare(`
+      SELECT e.id, e.issue_id, i.title AS issue_title, e.company_id, c.name_ko AS company_name,
+             e.impact_direction, e.rationale, e.is_manual, e.manual_override, e.hidden_by_admin
+      FROM issue_company_edges e
+      JOIN issue_nodes i ON i.id = e.issue_id
+      JOIN companies c ON c.id = e.company_id
+      ORDER BY e.updated_at DESC
+    `)
+    .all<Record<string, unknown>>(),
+  db
+    .prepare(`
+      SELECT id, entity_type, market, ticker, name_ko FROM companies
+      WHERE is_active = 1
+        AND (
+          id IN (SELECT DISTINCT company_id FROM issue_company_edges)
+          OR aliases_json != '[]'
+          OR entity_type = 'contextual_entity'
+        )
+      ORDER BY
+        CASE WHEN id IN (SELECT DISTINCT company_id FROM issue_company_edges) THEN 0 ELSE 1 END,
+        entity_type ASC,
+        name_ko ASC
+      LIMIT 300
+    `)
+    .all<Record<string, unknown>>(),
+]);
+
+const initialIssues: AdminGraphIssue[] = (issuesRes.results ?? []).map((i) => ({
+  id: String(i.id),
+  slug: String(i.slug),
+  title: String(i.title),
+  sectorCode: i.sector_code as SectorCode,
+  summary: String(i.summary ?? ''),
+  hiddenByAdmin: Number(i.hidden_by_admin) === 1,
+}));
+
+const initialEdges: AdminGraphEdge[] = (edgesRes.results ?? []).map((e) => ({
+  id: String(e.id),
+  issueId: String(e.issue_id),
+  issueTitle: String(e.issue_title),
+  companyId: String(e.company_id),
+  companyName: String(e.company_name),
+  impactDirection: e.impact_direction as ImpactDirection,
+  rationale: String(e.rationale),
+  isManual: Number(e.is_manual) === 1,
+  manualOverride: Number(e.manual_override) === 1,
+  hiddenByAdmin: Number(e.hidden_by_admin) === 1,
+}));
+
+const companies: AdminCompanyOption[] = (companiesRes.results ?? []).map((c) => ({
+  id: String(c.id),
+  entityType: c.entity_type as AdminCompanyOption['entityType'],
+  market: String(c.market),
+  ticker: c.ticker ? String(c.ticker) : null,
+  nameKo: String(c.name_ko),
+}));
+---
+
+<AdminLayout title="연결 지도 편집" activeSection="map">
+  <GraphEditor
+    client:load
+    initialIssues={initialIssues}
+    initialEdges={initialEdges}
+    sectors={sectors}
+    companies={companies}
+  />
+</AdminLayout>

@@ -1,0 +1,399 @@
+import { describe, expect, it } from 'vitest';
+import type { AiBriefingOutput } from '@second-order/shared';
+import type { RawCollectedItem } from '../src/collectors/types.js';
+import { verifyExtractedNumbersAgainstSource, verifySecondOrderCandidate } from '../src/ai/gates.js';
+import { GeminiWithWorkersAiFallbackClient } from '../src/ai/llm-client.js';
+import { CompanyResolver } from '../src/master/resolver.js';
+import { runFourStagePipeline } from '../src/run-pipeline.js';
+
+const baseItem: RawCollectedItem = {
+  id: 'raw-dell-1',
+  urlHash: 'abc123def4567890',
+  sourceType: 'us_rss',
+  sourceName: 'CNBC',
+  url: 'https://www.cnbc.com/2025/11/17/dell-ai-server-margins.html',
+  title: 'Morgan Stanley warns Dell AI server margins pressured by rising memory prices',
+  snippet: 'Memory price hikes pressure Dell margins while boosting DRAM suppliers.',
+  publishedAt: '2026-11-28T00:00:00Z',
+};
+
+const baseAiOutput: AiBriefingOutput = {
+  title: '델 AI 서버 마진 압박 보도 이면 — 가격 결정권을 쥔 메모리 3사',
+  sectorCode: 'semiconductor_ai',
+  signalType: 'contrarian',
+  marketScope: 'US_KR',
+  sourceFactSummary: '모건스탠리가 메모리 가격 상승을 근거로 델의 AI 서버 수익성 둔화를 경고했다.',
+  surfaceNews: '델의 AI 서버 마진이 메모리 원가 상승으로 압박받는다는 부정적 리포트 보도.',
+  hiddenMechanism: '서버 OEM 마진이 줄어들 만큼 AI 메모리 수요가 공급을 압도해 공급사가 단가 주도권을 확보했다.',
+  secondOrderImpact: '삼성전자·SK하이닉스·마이크론 등 메모리 3사의 ASP 상승과 실적 레버리지로 연결된다.',
+  counterScenario: 'AI 서버 CapEx 둔화 또는 D램 증설 가속 시 판가 사이클이 조기 꺾일 수 있다.',
+  nonObviousScore: 5,
+  nonObviousReason: '하류 OEM 악재 리포트에서 상류 메모리 공급사의 가격 결정력을 읽어낸 역발상 2차 해석.',
+  issueNode: {
+    title: 'AI 서버용 메모리 가격 상승 및 OEM 원가 전가',
+    summary: '메모리 공급 부족으로 OEM 마진 압박과 메모리 3사 가격 결정력 강화가 동시에 전개.',
+  },
+  companies: [
+    {
+      entityType: 'listed_stock',
+      market: 'US',
+      ticker: 'DELL',
+      nameKo: '델 테크놀로지스',
+      nameEn: 'Dell Technologies',
+      impactDirection: 'pressure',
+      rationale: '메모리 부품 단가 상승으로 AI 서버 마진 압박.',
+    },
+    {
+      entityType: 'listed_stock',
+      market: 'KR',
+      ticker: '005930',
+      nameKo: '삼성전자',
+      nameEn: 'Samsung Electronics',
+      impactDirection: 'benefit',
+      rationale: '서버용 메모리 단가 상승 수혜.',
+    },
+    {
+      entityType: 'contextual_entity',
+      market: 'GLOBAL',
+      ticker: null,
+      nameKo: 'OpenAI',
+      nameEn: 'OpenAI',
+      impactDirection: 'watch',
+      rationale: 'AI 클러스터 증설을 촉발하는 비상장 유발 주체.',
+    },
+  ],
+};
+
+describe('Stage 3 triple verification gates', () => {
+  const resolver = CompanyResolver.createDefault();
+
+  it('Gate 1: rejects obvious 1st-order candidates scoring below 4/5', () => {
+    const res = verifySecondOrderCandidate(
+      baseItem,
+      { ...baseAiOutput, nonObviousScore: 3, nonObviousReason: '이미 널리 알려진 1차 테마.' },
+      resolver,
+    );
+    expect(res.passed).toBe(false);
+    if (!res.passed) {
+      expect(res.gate).toBe('non_obviousness');
+    }
+  });
+
+  it('Gate 2: strips fabricated tickers and rejects if 0 verified listed_stock remain', () => {
+    const allFake = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        companies: [
+          {
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'FAKEMEM99',
+            nameKo: '가짜메모리',
+            nameEn: 'Fake Memory',
+            impactDirection: 'benefit',
+            rationale: '존재하지 않는 티커 테스트.',
+          },
+          {
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            nameKo: 'OpenAI',
+            nameEn: 'OpenAI',
+            impactDirection: 'watch',
+            rationale: '비상장 참고 주체만 남음.',
+          },
+        ],
+      },
+      resolver,
+    );
+    expect(allFake.passed).toBe(false);
+    if (!allFake.passed) {
+      expect(allFake.gate).toBe('company_master');
+      expect(allFake.warnings[0]).toContain('FAKEMEM99');
+    }
+  });
+
+  it('Gate 2: strips hallucinated ticker while retaining verified stocks & contextual_entity and reconciles marketScope', () => {
+    const mixed = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        marketScope: 'US_KR', // AI claims US_KR, but only US stock survives -> must reconcile to US!
+        companies: [
+          {
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'MU',
+            nameKo: '마이크론',
+            nameEn: 'Micron Technology',
+            impactDirection: 'benefit',
+            rationale: '메모리 가격 상승의 미국 상장 수혜주.',
+          },
+          {
+            entityType: 'listed_stock',
+            market: 'KR',
+            ticker: '999999',
+            nameKo: '가짜한국종목',
+            nameEn: 'Fake KR',
+            impactDirection: 'benefit',
+            rationale: '할루시네이션 티커.',
+          },
+          {
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            nameKo: 'OpenAI',
+            nameEn: 'OpenAI',
+            impactDirection: 'watch',
+            rationale: '비상장 참고 주체.',
+          },
+        ],
+      },
+      resolver,
+    );
+
+    expect(mixed.passed).toBe(true);
+    if (mixed.passed) {
+      expect(mixed.draft.marketScope).toBe('US'); // Reconciled! No fake US_KR!
+      expect(mixed.draft.edges).toHaveLength(2);
+      expect(mixed.draft.edges.map((e) => e.companyId)).toEqual(['us-mu', 'ctx-openai']);
+      expect(mixed.warnings.some((w) => w.includes('999999'))).toBe(true);
+    }
+  });
+
+  it('Gate 3: rejects candidates with missing or invalid source URL', () => {
+    const badSource = verifySecondOrderCandidate(
+      { ...baseItem, url: 'not-a-valid-url' },
+      baseAiOutput,
+      resolver,
+    );
+    expect(badSource.passed).toBe(false);
+    if (!badSource.passed) {
+      expect(badSource.gate).toBe('source_provenance');
+    }
+  });
+
+  it('Programmatic numeric & table hallucination gate strips fabricated figures/companies, isolates public prose, and enforces Gate 2 on macro_shift', () => {
+    const transientText =
+      'Morgan Stanley warns Dell AI server gross margins dropped 250 bps while DRAM contract prices rose 18% in Q4.';
+    const res = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        factBullets: ['델 AI 서버 마진 압박 보도', 'D램 계약가 18% 상승'],
+        extractedNumbers: [
+          {
+            label: 'D램 계약가 상승률',
+            value: '18',
+            unit: '%',
+            context: '4분기 D램 계약 가격 상승폭',
+            verbatimQuote: 'DRAM contract prices rose 18% in Q4',
+          },
+          {
+            label: '할루시네이션 매출 전망',
+            value: '99.4',
+            unit: '%',
+            context: '원문에 없는 지어낸 수치',
+            verbatimQuote: 'revenue surged 99.4% according to unnamed sources',
+          },
+        ],
+        comparisonTableDraft: {
+          headers: ['기업명', '역할', '영향 방향', '근거'],
+          rows: [
+            {
+              companyName: '삼성전자',
+              ticker: '005930',
+              role: '메모리 공급사',
+              impactDirection: 'benefit',
+              evidence: 'D램 계약가 18% 상승 수혜',
+            },
+            {
+              companyName: '가짜반도체',
+              ticker: 'FAKE999',
+              role: '가공 기업',
+              impactDirection: 'benefit',
+              evidence: 'Gate 2 미검증 행',
+            },
+          ],
+        },
+        biasQuestions: ['질문 1', '질문 2', '질문 3'],
+        checkpointCandidates: ['서버 DDR5 분기 계약가'],
+        titleSuggestions: ['델 마진 압박 — 메모리 3사 가격 결정력'],
+      },
+      resolver,
+      { transientText, sourceReadMode: 'full_article' },
+    );
+
+    expect(res.passed).toBe(true);
+    if (res.passed) {
+      // Public prose fields MUST be isolated to ''
+      expect(res.draft.sourceFactSummary).toBe('');
+      expect(res.draft.surfaceNews).toBe('');
+      expect(res.draft.hiddenMechanism).toBe('');
+      expect(res.draft.secondOrderImpact).toBe('');
+      expect(res.draft.counterScenario).toBe('');
+
+      // Verified numeric kept, hallucinated 99.4% stripped
+      expect(res.draft.researchPack?.sourceReadMode).toBe('full_article');
+      expect(res.draft.researchPack?.extractedNumbers).toHaveLength(1);
+      expect(res.draft.researchPack?.extractedNumbers[0]?.value).toBe('18');
+      expect(res.warnings.some((w) => w.includes('99.4'))).toBe(true);
+
+      // Verified company row kept, hallucinated FAKE999 row stripped
+      expect(res.draft.researchPack?.comparisonTableDraft?.rows).toHaveLength(1);
+      expect(res.draft.researchPack?.comparisonTableDraft?.rows[0]?.ticker).toBe('005930');
+      expect(res.warnings.some((w) => w.includes('FAKE999'))).toBe(true);
+    }
+
+    // Gate 2 MUST still reject macro_shift AI candidates with 0 verified listed stocks
+    const macroNoStocks = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        sectorCode: 'macro_shift',
+        companies: [
+          {
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            nameKo: 'OpenAI',
+            nameEn: 'OpenAI',
+            impactDirection: 'watch',
+            rationale: '비상장사만 있는 거시 글감.',
+          },
+        ],
+      },
+      resolver,
+    );
+    expect(macroNoStocks.passed).toBe(false);
+    if (!macroNoStocks.passed) {
+      expect(macroNoStocks.gate).toBe('company_master');
+    }
+  });
+
+  it('blocks numeric substring hallucination bypass (15 inside 150%) and normalizes typographic smart quotes/dashes', () => {
+    const warnings: string[] = [];
+    const verified = verifyExtractedNumbersAgainstSource(
+      [
+        {
+          label: '부분 문자열 우회 시도 (15 vs 150)',
+          value: '15',
+          unit: '%',
+          context: '150%에서 15만 떼어낸 할루시네이션',
+          verbatimQuote: 'revenue grew 150% in Q2',
+        },
+        {
+          label: '소수점 부분 우회 시도 (2 vs 2.5)',
+          value: '2',
+          unit: '%',
+          context: '2.5%에서 2만 떼어낸 할루시네이션',
+          verbatimQuote: 'margin dipped 2.5%—lower than forecast',
+        },
+        {
+          label: '스마트 따옴표/대시 정상 수치',
+          value: '18',
+          unit: '%',
+          context: '정상 원문 수치',
+          verbatimQuote: 'said "DRAM rose 18%" - above estimate',
+        },
+      ],
+      'Dell revenue grew 150% in Q2. Margin dipped 2.5%—lower than forecast. Analysts said “DRAM rose 18%” — above estimate.',
+      warnings,
+    );
+    expect(verified).toHaveLength(1);
+    expect(verified[0]?.value).toBe('18');
+    expect(warnings).toHaveLength(2);
+  });
+
+  it('marks only kept top maxDrafts as drafted in rawItemAudit and records overflow passing items as passed', async () => {
+    const makeItem = (idx: number): RawCollectedItem => ({
+      ...baseItem,
+      id: `raw-cap-${idx}`,
+      urlHash: `caphash00000000${idx}`,
+      url: `https://www.cnbc.com/2026/11/28/cap-test-${idx}.html`,
+      title: `Dell AI server margin squeeze supply bottleneck test ${idx}`,
+      snippet: `Memory cost pressure and shortage test ${idx}`,
+    });
+
+    const items = [1, 2, 3, 4, 5].map(makeItem);
+    const summary = await runFourStagePipeline({
+      precollectedItems: items,
+      skipTransientFetch: true,
+      maxDrafts: 3,
+      reasoningEngine: {
+        async analyzeSecondOrder(item) {
+          const idx = Number(item.id.slice(-1));
+          return {
+            output: {
+              ...baseAiOutput,
+              title: `테스트 2차 연쇄 글감 ${idx} — 메모리 공급 병목`,
+              nonObviousScore: idx <= 3 ? 5 : 4,
+              companies:
+                idx <= 3
+                  ? [baseAiOutput.companies[0]!]
+                  : [
+                      {
+                        entityType: 'listed_stock',
+                        market: 'KR',
+                        ticker: '005930',
+                        nameKo: '삼성전자',
+                        nameEn: 'Samsung Electronics',
+                        impactDirection: 'benefit',
+                        rationale: '초과 탈락 후보 전용 종목',
+                      },
+                    ],
+            },
+            provider: 'mock',
+            fallbackUsed: false,
+          };
+        },
+      },
+    });
+
+    expect(summary.verifiedDrafts).toHaveLength(3);
+    const draftedAudit = summary.rawItemAudit.filter((a) => a.filterStatus === 'drafted');
+    const passedOverflow = summary.rawItemAudit.filter((a) => a.filterStatus === 'passed');
+    expect(draftedAudit).toHaveLength(3);
+    expect(passedOverflow).toHaveLength(2);
+    expect(summary.referencedCompanies.some((c) => c.id === 'kr-005930')).toBe(false);
+  });
+});
+
+describe('Gemini primary + Cloudflare Workers AI fallback client', () => {
+  it('automatically falls back to Cloudflare Workers AI when Gemini returns HTTP 429', async () => {
+    const calledUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      calledUrls.push(url);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return new Response(JSON.stringify({ error: { message: 'Quota exceeded' } }), { status: 429 });
+      }
+      if (url.includes('api.cloudflare.com')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: { response: JSON.stringify(baseAiOutput) },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const client = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'test-gemini-key',
+      cloudflareAccountId: 'acct-123',
+      cloudflareWorkersAiToken: 'cf-token-123',
+      fetchFn: mockFetch,
+    });
+
+    const result = await client.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report');
+    expect(result.provider).toBe('workers_ai');
+    expect(result.fallbackUsed).toBe(true);
+    expect(result.output.nonObviousScore).toBe(5);
+    expect(calledUrls).toHaveLength(2);
+    expect(calledUrls[0]).toContain('generativelanguage.googleapis.com');
+    expect(calledUrls[1]).toContain('api.cloudflare.com');
+  });
+});

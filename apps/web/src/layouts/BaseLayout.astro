@@ -1,0 +1,287 @@
+---
+import '../styles/global.css';
+import {
+  isAdEnabled,
+  isAdReviewScriptEnabled,
+  isFeatureEnabled,
+  type ResolvedSiteTexts,
+} from '@second-order/shared';
+
+interface Props {
+  title?: string;
+  description?: string;
+  mastheadDescription?: string;
+  activeTab?: 'home' | 'map' | 'columns' | 'none';
+  texts: ResolvedSiteTexts;
+  canonicalPath?: string;
+  ogType?: 'website' | 'article';
+  initialQuery?: string;
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown> | null;
+}
+
+const {
+  title,
+  description,
+  mastheadDescription,
+  activeTab = 'none',
+  texts,
+  canonicalPath = Astro.url.pathname,
+  ogType = 'website',
+  initialQuery = Astro.url.searchParams.get('q') ?? '',
+  noindex = false,
+  jsonLd = null,
+} = Astro.props;
+
+const brandName = texts['brand.name'] || '이차레이더';
+const brandSubtitle = texts['brand.subtitle'] || '밸류체인·2차 영향 리서치 & 개인 투자 관점 저널';
+const pageTitle = title ? `${title} | ${brandName}` : `${brandName} — ${brandSubtitle}`;
+const pageDescription = description || brandSubtitle;
+const siteOrigin = Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin;
+const canonicalUrl = `${siteOrigin.replace(/\/$/, '')}${canonicalPath}`;
+
+const enableMap = isFeatureEnabled(texts, 'features.enable_map');
+const enableColumns = isFeatureEnabled(texts, 'features.enable_columns_tab');
+
+const adEnabled = isAdEnabled(texts);
+const adReviewScriptEnabled = isAdReviewScriptEnabled(texts);
+const adClient = (texts['ads.adsense_client'] ?? '').trim();
+const isValidAdClient = /^ca-pub-\d{10,20}$/.test(adClient);
+
+const naverVerify = (texts['seo.naver_site_verification'] ?? '').trim();
+const googleVerify = (texts['seo.google_site_verification'] ?? '').trim();
+
+const navItems = [
+  { id: 'home', href: '/', label: texts['nav.tab_home'] || '오늘의 관점' },
+  ...(enableMap
+    ? [{ id: 'map', href: '/map', label: texts['nav.tab_map'] || '기업 연결 지도' }]
+    : []),
+  ...(enableColumns
+    ? [{ id: 'columns', href: '/columns', label: texts['nav.tab_columns'] || '칼럼' }]
+    : []),
+] as const;
+
+const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDescription} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" type="application/rss+xml" title={`${brandName} RSS`} href="/rss.xml" />
+
+    {naverVerify && <meta name="naver-site-verification" content={naverVerify} />}
+    {googleVerify && <meta name="google-site-verification" content={googleVerify} />}
+    {isValidAdClient && <meta name="google-adsense-account" content={adClient} />}
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:site_name" content={brandName} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+
+    {safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}
+
+    <!-- Editorial Typography (Pretendard + JetBrains Mono strictly for tickers/figures) -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+
+    {(adEnabled || adReviewScriptEnabled) && isValidAdClient && (
+      <script
+        async
+        src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adClient}`}
+        crossorigin="anonymous"
+      />
+    )}
+
+    <!-- Prevent dark-mode FOUC -->
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sor-theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (saved === 'dark' || (!saved && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] antialiased">
+    <!-- Zone 1: Solid Opaque 48px Top Navigation Tab Bar (No public CMS link) -->
+    <header class="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]">
+      <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 lg:px-12 xl:px-[4vw]">
+        <div class="flex h-12 items-center justify-between gap-4">
+          <!-- Left Primary Editable Tabs -->
+          <nav aria-label="주요 메뉴" class="flex h-full items-stretch gap-6 sm:gap-8">
+            {navItems.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <a
+                  href={tab.href}
+                  data-nav-tab={tab.id}
+                  class:list={[
+                    'relative inline-flex items-center text-xs font-semibold leading-[1.4] transition-colors duration-150 sm:text-[13px]',
+                    isActive
+                      ? 'text-[var(--ink-primary)] after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[2px] after:bg-[var(--ink-primary)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                  ]}
+                >
+                  {tab.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          <!-- Right Utility Controls (Search + Theme Toggle only) -->
+          <div class="flex items-center gap-2.5 sm:gap-3.5">
+            <form action="/" method="get" class="hidden md:block">
+              <label class="sr-only" for="global-header-search">종목 및 키워드 검색</label>
+              <div class="relative">
+                <input
+                  id="global-header-search"
+                  name="q"
+                  type="search"
+                  value={initialQuery}
+                  placeholder={texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색...'}
+                  class="w-48 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-1 pr-7 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  aria-label="검색"
+                  class="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                >
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="9" cy="9" r="6" />
+                    <path d="M13.5 13.5L18 18" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+
+            <button
+              id="theme-toggle-btn"
+              type="button"
+              aria-label="라이트/다크 모드 전환"
+              class="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+            >
+              <svg class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" stroke-linecap="round" />
+              </svg>
+              <svg class="block h-3.5 w-3.5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Zone 2: Flat Editorial Masthead Strip -->
+    <section class="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]">
+      <div class="mx-auto w-full max-w-[1920px] px-4 py-5 sm:px-8 lg:px-12 xl:px-[4vw]">
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <!-- Left: Brand Mark + Name + Inline Subtitle + 1-line Description -->
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <a href="/" class="inline-flex items-center gap-2.5">
+                <svg
+                  viewBox="0 0 36 36"
+                  class="h-6 w-6 shrink-0"
+                  aria-hidden="true"
+                >
+                  <circle cx="18" cy="18" r="13" fill="none" stroke="#2B5CE6" stroke-width="5.5" stroke-dasharray="28 54" stroke-dashoffset="0" />
+                  <circle cx="18" cy="18" r="13" fill="none" stroke="#C87D18" stroke-width="5.5" stroke-dasharray="18 64" stroke-dashoffset="-30" />
+                  <circle cx="18" cy="18" r="13" fill="none" stroke="#1E8A7A" stroke-width="5.5" stroke-dasharray="16 66" stroke-dashoffset="-50" />
+                  <circle cx="18" cy="18" r="13" fill="none" stroke="#2A8C58" stroke-width="5.5" stroke-dasharray="14 68" stroke-dashoffset="-68" />
+                  <circle cx="18" cy="18" r="2.8" class="fill-[var(--ink-primary)]" />
+                </svg>
+                <span class="text-[20px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[22px]">
+                  {brandName}
+                </span>
+              </a>
+              <span class="text-xs font-medium text-[var(--ink-secondary)] sm:text-[13px]">
+                {brandSubtitle}
+              </span>
+            </div>
+            {mastheadDescription && (
+              <p class="mt-1.5 text-xs leading-[1.55] text-[var(--ink-secondary)] sm:text-[13px]">
+                {mastheadDescription}
+              </p>
+            )}
+          </div>
+
+          <!-- Right: Optional Inline KPI Metrics Slot -->
+          <div class="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2">
+            <slot name="masthead-metrics" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zone 3: Main Flat Editorial Workspace -->
+    <main class="mx-auto w-full max-w-[1920px] px-4 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-[4vw]">
+      <slot />
+    </main>
+
+    <!-- Zone 4: Solid Flat Editorial Disclaimer Footer (About · Privacy, zero public CMS link) -->
+    <footer class="mt-16 border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] py-8">
+      <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 lg:px-12 xl:px-[4vw]">
+        <div class="border-l-2 border-[var(--accent-ink)] pl-4 text-xs leading-[1.65] text-[var(--ink-secondary)]">
+          <strong class="mb-1 block font-semibold text-[var(--ink-primary)]">투자 유의 및 면책 안내</strong>
+          <p>{texts['legal.disclaimer']}</p>
+        </div>
+        <div class="mt-5 flex flex-col items-start justify-between gap-2 border-t border-[var(--border-hairline)] pt-4 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
+          <p>{texts['footer.copyright']}</p>
+          <div class="flex flex-wrap items-center gap-5">
+            <a href="/" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
+            {enableMap && (
+              <a href="/map" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>
+            )}
+            {enableColumns && (
+              <a href="/columns" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_columns']}</a>
+            )}
+            <a href="/about" class="hover:text-[var(--ink-primary)]">사이트 안내·문의</a>
+            <a href="/privacy" class="hover:text-[var(--ink-primary)]">개인정보·저작권·면책</a>
+            <a href="/rss.xml" class="hover:text-[var(--ink-primary)]">RSS</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Theme toggle script broadcasting custom 'themechange' event to interactive islands -->
+    <script is:inline>
+      (function () {
+        var btn = document.getElementById('theme-toggle-btn');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          var isDark = document.documentElement.classList.toggle('dark');
+          var nextTheme = isDark ? 'dark' : 'light';
+          try {
+            localStorage.setItem('sor-theme', nextTheme);
+          } catch (e) {}
+          window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: nextTheme } }));
+        });
+      })();
+    </script>
+  </body>
+</html>

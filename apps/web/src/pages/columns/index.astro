@@ -1,0 +1,188 @@
+---
+import { isFeatureEnabled } from '@second-order/shared';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
+import { fetchPublishedColumns } from '../../lib/queries/columns.js';
+
+const db = getDbFromLocals(Astro.locals);
+const sectorFilter = Astro.url.searchParams.get('sector') || '';
+const queryFilter = Astro.url.searchParams.get('q') || '';
+
+const { texts, sectors } = await loadSiteContext(db);
+if (!isFeatureEnabled(texts, 'features.enable_columns_tab')) {
+  return new Response('Not Found', { status: 404 });
+}
+const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
+
+const columns = await fetchPublishedColumns(db, {
+  sector: sectorFilter || null,
+  query: queryFilter || null,
+});
+
+const sectorMap = new Map(sectors.map((s) => [s.code, s]));
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={texts['columns.title']}
+  description={texts['columns.description']}
+  activeTab="columns"
+  texts={texts}
+>
+  <section class="mb-8 border-b border-[var(--border-hairline)] pb-5">
+    <h1 class="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
+      {texts['columns.title']}
+    </h1>
+    <p class="mt-2 max-w-[72ch] text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:text-[14px]">
+      {texts['columns.description']}
+    </p>
+
+    <!-- Sector & Search Filter Form -->
+    <form method="get" class="mt-4 flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap gap-1.5">
+        <a
+          href="/columns"
+          class:list={[
+            'rounded border px-2.5 py-1 text-xs font-semibold transition-colors duration-150',
+            !sectorFilter
+              ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+              : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
+          ]}
+        >
+          전체
+        </a>
+        {sectors.map((s) => (
+          <a
+            href={`/columns?sector=${encodeURIComponent(s.code)}${queryFilter ? `&q=${encodeURIComponent(queryFilter)}` : ''}`}
+            class:list={[
+              'inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold transition-colors duration-150',
+              sectorFilter === s.code
+                ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
+            ]}
+          >
+            <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${s.colorHex}`} />
+            {s.displayLabel}
+          </a>
+        ))}
+      </div>
+
+      <div class="flex items-center gap-2">
+        {sectorFilter && <input type="hidden" name="sector" value={sectorFilter} />}
+        <input
+          type="search"
+          name="q"
+          value={queryFilter}
+          placeholder="칼럼 제목·종목 검색..."
+          class="w-48 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none"
+        />
+        <button
+          type="submit"
+          class="rounded bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+        >
+          검색
+        </button>
+      </div>
+    </form>
+  </section>
+
+  {columns.length === 0 ? (
+    <div class="border-b border-[var(--border-hairline)] py-14 text-left">
+      <p class="text-sm leading-[1.65] text-[var(--ink-secondary)]">{texts['columns.empty_state']}</p>
+      {(sectorFilter || queryFilter) && (
+        <a
+          href="/columns"
+          class="mt-4 inline-block rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--ink-primary)]"
+        >
+          전체 칼럼 보기
+        </a>
+      )}
+    </div>
+  ) : (
+    <div class="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
+      {columns.map((col) => {
+        const sector = sectorMap.get(col.sectorCode);
+        return (
+          <article
+            data-column-card={col.slug}
+            class="flex flex-col justify-between border-b border-[var(--border-hairline)] pb-6"
+          >
+            <div>
+              {col.coverImageUrl && (
+                <a href={`/columns/${col.slug}`} class="mb-4 block overflow-hidden rounded border border-[var(--border-hairline)]">
+                  <img
+                    src={col.coverImageUrl}
+                    alt={col.title}
+                    loading="lazy"
+                    class="h-44 w-full object-cover"
+                  />
+                </a>
+              )}
+              <div class="mb-2 flex items-center justify-between gap-2 text-xs leading-[1.4]">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {col.isPinned && (
+                    <span class="rounded bg-[var(--ink-primary)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--surface-content)]">
+                      대표 칼럼
+                    </span>
+                  )}
+                  <span class="font-semibold text-[var(--semantic-watch)]">에디터 칼럼</span>
+                  {sector && (
+                    <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+                      <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${sector.colorHex}`} />
+                      {sector.displayLabel}
+                    </span>
+                  )}
+                </div>
+                <span class="font-mono-num text-xs text-[var(--ink-muted)]">
+                  {col.publishedAt.slice(0, 10)}
+                </span>
+              </div>
+              <h2 class="text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+                <a href={`/columns/${col.slug}`} class="hover:underline">
+                  {col.title}
+                </a>
+              </h2>
+              <p class="mt-2 line-clamp-2 text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:text-[14px]">
+                {col.summary}
+              </p>
+            </div>
+
+            <div class="mt-4 pt-2">
+              {col.companies.length > 0 && (
+                <div class="mb-3 flex flex-wrap gap-1.5">
+                  {col.companies.map((c) =>
+                    c.entityType === 'listed_stock' && c.ticker && (c.market === 'US' || c.market === 'KR') ? (
+                      <a
+                        href={
+                          enableCompanyPages
+                            ? `/companies/${c.market.toLowerCase()}/${encodeURIComponent(c.ticker)}`
+                            : `/?q=${encodeURIComponent(c.ticker)}`
+                        }
+                        class="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)]"
+                      >
+                        <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
+                          {c.market === 'KR' ? 'KRX' : 'US'} {c.ticker}
+                        </span>
+                        <span>{c.nameKo}</span>
+                      </a>
+                    ) : (
+                      <span class="rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2 py-0.5 text-xs text-[var(--ink-secondary)]">
+                        {c.nameKo}
+                      </span>
+                    ),
+                  )}
+                </div>
+              )}
+              <a
+                href={`/columns/${col.slug}`}
+                class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+              >
+                칼럼 전문 읽기
+              </a>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  )}
+</BaseLayout>

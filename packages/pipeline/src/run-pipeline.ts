@@ -1,0 +1,547 @@
+import fs from 'node:fs';
+import type { BriefingDraftPayload } from '@second-order/shared';
+import { runStage1Collection, type RawCollectedItem, type Stage1Options } from './collectors/index.js';
+import {
+  readArticleTransiently,
+  rerankCandidatesWithGeminiLite,
+  RobotsChecker,
+  runStage2Prefilter,
+  type TransientReadStatus,
+} from './filter/index.js';
+import {
+  GeminiWithWorkersAiFallbackClient,
+  type LlmProviderUsed,
+  type ReasoningEngine,
+} from './ai/llm-client.js';
+import { verifySecondOrderCandidate } from './ai/gates.js';
+import { isDirectCliExecution, loadRootEnv } from './env.js';
+import { CompanyResolver } from './master/resolver.js';
+import { fetchAllCompanyMasters } from './master/sync-companies.js';
+import type { MasterCompanySeed } from './master/contextual-seeds.js';
+import {
+  findLocalWranglerD1SqlitePath,
+  openLocalWranglerD1,
+  parsePipelineCliFlags,
+  readExistingRawUrlHashesFromLocalSqlite,
+} from './storage/local-d1.js';
+import {
+  fetchExistingRawUrlHashes,
+  pushDraftsToIngestApi,
+  saveDraftsToLocalSqlite,
+  type RawItemAuditRecord,
+  type SaveDraftsResult,
+} from './storage/save-drafts.js';
+
+export interface PipelineRunOptions {
+  env?: NodeJS.ProcessEnv;
+  stage1?: Stage1Options;
+  precollectedItems?: readonly RawCollectedItem[];
+  resolver?: CompanyResolver;
+  loadFullCompanyMaster?: boolean;
+  reasoningEngine?: ReasoningEngine;
+  useLiteReranker?: boolean;
+  fetchFn?: typeof fetch;
+  maxStage2Candidates?: number;
+  maxDrafts?: number;
+  minNonObviousScore?: number;
+  skipTransientFetch?: boolean;
+}
+
+export interface RejectedCandidateSummary {
+  title: string;
+  sourceUrl: string;
+  gate: string;
+  reason: string;
+}
+
+export interface PipelineRunSummary {
+  collectedCount: number;
+  duplicateCount: number;
+  stage1Errors: string[];
+  prefilterPassedCount: number;
+  prefilterRejectedCount: number;
+  usedLiteReranker: boolean;
+  masterCompanyCount: number;
+  transientReadStats: Record<TransientReadStatus, number>;
+  aiProvidersUsed: LlmProviderUsed[];
+  fallbackUsed: boolean;
+  verifiedDrafts: BriefingDraftPayload[];
+  newContextualEntities: MasterCompanySeed[];
+  referencedCompanies: MasterCompanySeed[];
+  rejectedCandidates: RejectedCandidateSummary[];
+  rawItemAudit: RawItemAuditRecord[];
+  warnings: string[];
+}
+
+export async function runFourStagePipeline(
+  options: PipelineRunOptions = {},
+): Promise<PipelineRunSummary> {
+  const env = options.env ?? process.env;
+  const warnings: string[] = [];
+
+  // Load full US (SEC) + KR (OpenDART) + curated company master when enabled so Gate 2 never
+  // falsely rejects legitimate stocks outside the 45 curated seeds.
+  let resolver: CompanyResolver;
+  if (options.resolver) {
+    resolver = options.resolver;
+  } else if (options.loadFullCompanyMaster) {
+    try {
+      const synced = await fetchAllCompanyMasters({
+        secUserAgent: options.stage1?.secUserAgent ?? env.SEC_USER_AGENT,
+        openDartApiKey: options.stage1?.openDartApiKey ?? env.OPENDART_API_KEY,
+        fetchFn: options.fetchFn,
+      });
+      warnings.push(...synced.warnings);
+      resolver = new CompanyResolver(synced.companies);
+    } catch (err) {
+      warnings.push(`Full company master load failed, using curated fallback: ${(err as Error).message}`);
+      resolver = CompanyResolver.createDefault();
+    }
+  } else {
+    resolver = CompanyResolver.createDefault();
+  }
+
+  const geminiApiKey = env.GEMINI_API_KEY?.trim() ?? '';
+  const cfAccountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
+  const cfWorkersAiToken = env.CLOUDFLARE_WORKERS_AI_TOKEN?.trim() ?? '';
+  const hasAiCredentials = Boolean(
+    options.reasoningEngine || geminiApiKey || (cfAccountId && cfWorkersAiToken),
+  );
+
+  const engine =
+    options.reasoningEngine ??
+    new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey,
+      geminiModel: env.GEMINI_MODEL,
+      cloudflareAccountId: cfAccountId,
+      cloudflareWorkersAiToken: cfWorkersAiToken,
+      cloudflareWorkersAiModel: env.CLOUDFLARE_WORKERS_AI_MODEL,
+      fetchFn: options.fetchFn,
+    });
+  const maxStage2 = options.maxStage2Candidates ?? 20;
+  const maxDrafts = options.maxDrafts ?? 3;
+  const minNonObviousScore = options.minNonObviousScore ?? 4;
+
+  // Stage 1: Collect & Deduplicate
+  let items: RawCollectedItem[];
+  let duplicateCount = 0;
+  let stage1Errors: string[] = [];
+
+  if (options.precollectedItems) {
+    items = [...options.precollectedItems];
+  } else {
+    const s1 = await runStage1Collection({
+      finnhubApiKey: env.FINNHUB_API_KEY,
+      openDartApiKey: env.OPENDART_API_KEY,
+      secUserAgent: env.SEC_USER_AGENT,
+      ...options.stage1,
+      fetchFn: options.fetchFn ?? options.stage1?.fetchFn,
+    });
+    items = s1.items;
+    duplicateCount = s1.duplicateCount;
+    stage1Errors = s1.errors;
+  }
+
+  // Stage 2: Asymmetric Pressure Prefilter (Rules + optional Gemini Flash-Lite batch reranker)
+  const useLite = options.useLiteReranker ?? (!options.reasoningEngine && Boolean(geminiApiKey));
+  const prefilter = runStage2Prefilter(items, {
+    maxCandidates: useLite ? Math.max(40, maxStage2) : maxStage2,
+  });
+  const rawItemAudit: RawItemAuditRecord[] = prefilter.filteredOut.map((f) => ({
+    item: f.item,
+    filterStatus: 'filtered_out',
+    triggerPattern: 'none',
+  }));
+
+  let stage2Candidates = prefilter.passed;
+  let usedLiteReranker = false;
+  if (useLite && stage2Candidates.length > 0) {
+    const reranked = await rerankCandidatesWithGeminiLite(stage2Candidates, {
+      geminiApiKey,
+      geminiLiteModel: env.GEMINI_LITE_MODEL,
+      maxKeep: maxStage2,
+      fetchFn: options.fetchFn,
+    });
+    usedLiteReranker = reranked.usedLiteAi;
+    stage2Candidates = reranked.kept;
+    for (const dropped of reranked.dropped) {
+      rawItemAudit.push({
+        item: dropped.item,
+        filterStatus: 'filtered_out',
+        triggerPattern: dropped.triggerPattern,
+      });
+    }
+  }
+
+  const robotsChecker = new RobotsChecker({ fetchFn: options.fetchFn });
+  const transientReadStats: Record<TransientReadStatus, number> = {
+    extracted_in_memory: 0,
+    robots_disallowed_fallback: 0,
+    paywall_fallback: 0,
+    http_blocked_fallback: 0,
+    fetch_error_fallback: 0,
+  };
+
+  const providersSet = new Set<LlmProviderUsed>();
+  let fallbackUsed = false;
+  const passedEntries: Array<{
+    draft: BriefingDraftPayload;
+    item: RawCollectedItem;
+    triggerPattern: (typeof stage2Candidates)[number]['triggerPattern'];
+    newContextualEntities: MasterCompanySeed[];
+    resolvedCompanies: MasterCompanySeed[];
+  }> = [];
+  const newContextualMap = new Map<string, MasterCompanySeed>();
+  const referencedCompaniesMap = new Map<string, MasterCompanySeed>();
+  const rejectedCandidates: RejectedCandidateSummary[] = [];
+
+  if (!hasAiCredentials && stage2Candidates.length > 0) {
+    warnings.push(
+      'AI API 키가 설정되지 않아 3단계 추론을 건너뛰었습니다. 루트 .env에 GEMINI_API_KEY (또는 Cloudflare Workers AI 키)를 설정하세요.',
+    );
+    for (const candidate of stage2Candidates) {
+      rejectedCandidates.push({
+        title: candidate.item.title,
+        sourceUrl: candidate.item.url,
+        gate: 'ai_error',
+        reason: 'No AI API key configured',
+      });
+    }
+  } else {
+    // Stage 2b (Transient Reader) -> Stage 3 (AI Reasoning + 3 Hard Gates)
+    for (const candidate of stage2Candidates) {
+      const transientCtx = options.skipTransientFetch
+        ? {
+            item: candidate.item,
+            readStatus: 'fetch_error_fallback' as TransientReadStatus,
+            getTransientText: () => `${candidate.item.title}\n${candidate.item.snippet}`,
+            dispose: () => {},
+          }
+        : await readArticleTransiently(candidate.item, {
+            robotsChecker,
+            fetchFn: options.fetchFn,
+          });
+
+      transientReadStats[transientCtx.readStatus] += 1;
+
+      try {
+        const transientText = transientCtx.getTransientText();
+        const sourceReadMode =
+          transientCtx.readStatus === 'extracted_in_memory' ? 'full_article' : 'snippet_only';
+        const reasoning = await engine.analyzeSecondOrder(
+          candidate.item,
+          candidate.triggerPattern,
+          transientText,
+        );
+        providersSet.add(reasoning.provider);
+        if (reasoning.fallbackUsed) fallbackUsed = true;
+
+        const gateResult = verifySecondOrderCandidate(candidate.item, reasoning.output, resolver, {
+          minNonObviousScore,
+          transientText,
+          sourceReadMode,
+        });
+        warnings.push(...gateResult.warnings);
+
+        if (gateResult.passed) {
+          passedEntries.push({
+            draft: gateResult.draft,
+            item: candidate.item,
+            triggerPattern: candidate.triggerPattern,
+            newContextualEntities: gateResult.newContextualEntities,
+            resolvedCompanies: gateResult.resolvedCompanies,
+          });
+        } else {
+          rejectedCandidates.push({
+            title: candidate.item.title,
+            sourceUrl: candidate.item.url,
+            gate: gateResult.gate,
+            reason: gateResult.reason,
+          });
+          rawItemAudit.push({
+            item: candidate.item,
+            filterStatus: 'passed',
+            triggerPattern: candidate.triggerPattern,
+          });
+        }
+      } catch (err) {
+        // Do NOT add unanalyzed ai_error candidates to rawItemAudit so transient API outages
+        // or misconfigured keys never blacklist good candidates in raw_items for 14 days.
+        rejectedCandidates.push({
+          title: candidate.item.title,
+          sourceUrl: candidate.item.url,
+          gate: 'ai_error',
+          reason: (err as Error).message,
+        });
+      } finally {
+        // Strictly discard in-memory article body immediately after Stage 3 inference
+        transientCtx.dispose();
+      }
+    }
+  }
+
+  // Sort verified drafts by non-obviousness score desc and keep top N (default 3 max/day).
+  // Only kept top drafts are marked 'drafted' in rawItemAudit; overflow candidates are recorded as 'passed'.
+  passedEntries.sort((a, b) => b.draft.nonObviousScore - a.draft.nonObviousScore);
+  const keptEntries = passedEntries.slice(0, maxDrafts);
+  const overflowEntries = passedEntries.slice(maxDrafts);
+
+  for (const entry of keptEntries) {
+    for (const ctx of entry.newContextualEntities) {
+      newContextualMap.set(ctx.id, ctx);
+    }
+    for (const comp of entry.resolvedCompanies) {
+      referencedCompaniesMap.set(comp.id, comp);
+    }
+    rawItemAudit.push({
+      item: entry.item,
+      filterStatus: 'drafted',
+      triggerPattern: entry.triggerPattern,
+    });
+  }
+  for (const entry of overflowEntries) {
+    rawItemAudit.push({
+      item: entry.item,
+      filterStatus: 'passed',
+      triggerPattern: entry.triggerPattern,
+    });
+  }
+
+  const topDrafts = keptEntries.map((e) => e.draft);
+
+  return {
+    collectedCount: items.length,
+    duplicateCount,
+    stage1Errors,
+    prefilterPassedCount: stage2Candidates.length,
+    prefilterRejectedCount: items.length - stage2Candidates.length,
+    usedLiteReranker,
+    masterCompanyCount: resolver.getAll().length,
+    transientReadStats,
+    aiProvidersUsed: Array.from(providersSet),
+    fallbackUsed,
+    verifiedDrafts: topDrafts,
+    newContextualEntities: Array.from(newContextualMap.values()),
+    referencedCompanies: Array.from(referencedCompaniesMap.values()),
+    rejectedCandidates,
+    rawItemAudit,
+    warnings,
+  };
+}
+
+export function formatPipelineMarkdownSummary(
+  summary: PipelineRunSummary,
+  options: { dryRun?: boolean; savedCount?: number } = {},
+): string {
+  const lines: string[] = [
+    `## 2차 연쇄 효과 파이프라인 실행 요약 ${options.dryRun ? '(DRY RUN)' : ''}`,
+    '',
+    `| 지표 | 건수 |`,
+    `|---|---:|`,
+    `| 1단계 신규 수집 (중복 제외) | ${summary.collectedCount}건 (중복 제거 ${summary.duplicateCount}건) |`,
+    `| 2단계 비대칭 압력 통과 | ${summary.prefilterPassedCount}건 (노이즈 탈락 ${summary.prefilterRejectedCount}건) |`,
+    `| 3단계 3중 검증 통과 초안 | **${summary.verifiedDrafts.length}건** |`,
+    `| 3단계 검증 탈락 | ${summary.rejectedCandidates.length}건 |`,
+    `| 사용 AI 엔진 | ${summary.aiProvidersUsed.join(', ') || '없음'} (폴백: ${summary.fallbackUsed ? '예' : '아니오'}) |`,
+  ];
+  if (typeof options.savedCount === 'number') {
+    lines.push(`| 4단계 D1 초안 적재 | ${options.savedCount}건 |`);
+  }
+  lines.push('');
+
+  if (summary.verifiedDrafts.length > 0) {
+    lines.push('### 생성된 초안 목록 (`status = draft`)');
+    for (const d of summary.verifiedDrafts) {
+      lines.push(
+        `- **[${d.nonObviousScore}/5 · ${d.sectorCode} · ${d.marketScope}]** ${d.title} ([원문](${d.sourceUrl}))`,
+      );
+    }
+    lines.push('');
+  }
+
+  if (summary.stage1Errors.length > 0) {
+    lines.push('### 1단계 소스 경고/스킵');
+    for (const e of summary.stage1Errors.slice(0, 10)) {
+      lines.push(`- ${e}`);
+    }
+    lines.push('');
+  }
+
+  const aiErrors = summary.rejectedCandidates.filter((r) => r.gate === 'ai_error');
+  if (summary.warnings.length > 0 || aiErrors.length > 0) {
+    lines.push('### 파이프라인 경고 및 3단계 AI 오류');
+    for (const w of summary.warnings.slice(0, 10)) {
+      lines.push(`- [경고] ${w}`);
+    }
+    const uniqueAiReasons = Array.from(new Set(aiErrors.map((e) => e.reason)));
+    for (const reason of uniqueAiReasons.slice(0, 5)) {
+      const count = aiErrors.filter((e) => e.reason === reason).length;
+      lines.push(`- [AI 오류 ×${count}] ${reason}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
+
+export interface PipelineCliOptions {
+  argv?: readonly string[];
+  env?: NodeJS.ProcessEnv;
+  d1StateDir?: string;
+  sqlitePath?: string;
+  stepSummaryPath?: string;
+  pipelineOptions?: PipelineRunOptions;
+  fetchFn?: typeof fetch;
+  log?: (msg: string) => void;
+}
+
+export interface PipelineCliResult {
+  mode: 'dry-run' | 'local' | 'remote';
+  summary: PipelineRunSummary;
+  savedCount: number;
+  saveResult?: SaveDraftsResult;
+  sqlitePath?: string;
+  markdownSummary: string;
+}
+
+export async function runPipelineCli(
+  options: PipelineCliOptions = {},
+): Promise<PipelineCliResult> {
+  const argv = options.argv ?? process.argv.slice(2);
+  const env = options.env ?? process.env;
+  const log = options.log ?? ((msg: string) => console.log(msg));
+
+  const { mode, dbPath: dbFlagPath } = parsePipelineCliFlags(argv);
+
+  // Fail fast before network/LLM execution when local DB, remote credentials, or AI keys are missing
+  let resolvedSqlitePath: string | undefined;
+  let siteUrl = '';
+  let ingestToken = '';
+
+  if (mode === 'local') {
+    resolvedSqlitePath = findLocalWranglerD1SqlitePath({
+      sqlitePath: options.sqlitePath ?? dbFlagPath,
+      d1StateDir: options.d1StateDir,
+      env,
+    });
+  } else if (mode === 'remote') {
+    siteUrl = env.PROD_SITE_URL?.trim() ?? '';
+    ingestToken = env.INGEST_API_TOKEN?.trim() ?? '';
+    if (!siteUrl || !ingestToken) {
+      throw new Error(
+        'PROD_SITE_URL and INGEST_API_TOKEN are required when neither --dry-run nor --local is set. Use --local to save drafts into local Wrangler D1, or --dry-run to preview.',
+      );
+    }
+  }
+
+  const hasAiCreds = Boolean(
+    options.pipelineOptions?.reasoningEngine ||
+      env.GEMINI_API_KEY?.trim() ||
+      (env.CLOUDFLARE_ACCOUNT_ID?.trim() && env.CLOUDFLARE_WORKERS_AI_TOKEN?.trim()),
+  );
+  if (mode !== 'dry-run' && !hasAiCreds) {
+    throw new Error(
+      'GEMINI_API_KEY (or CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_WORKERS_AI_TOKEN) is required in --local / remote mode. Add it to the root .env file, or use --dry-run to preview Stage 1-2 collection.',
+    );
+  }
+
+  // Load previously processed raw_items url_hash set to avoid re-processing repeat articles
+  let existingUrlHashes = options.pipelineOptions?.stage1?.existingUrlHashes;
+  if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+    if (mode === 'local' && resolvedSqlitePath) {
+      const db = openLocalWranglerD1(resolvedSqlitePath);
+      try {
+        existingUrlHashes = readExistingRawUrlHashesFromLocalSqlite(db);
+      } finally {
+        db.close();
+      }
+    } else if (mode === 'remote') {
+      existingUrlHashes = await fetchExistingRawUrlHashes(siteUrl, ingestToken, options.fetchFn);
+    }
+  }
+
+  const summary = await runFourStagePipeline({
+    env,
+    loadFullCompanyMaster:
+      options.pipelineOptions?.loadFullCompanyMaster ??
+      (!options.pipelineOptions?.resolver && !options.pipelineOptions?.precollectedItems),
+    ...options.pipelineOptions,
+    stage1: {
+      ...options.pipelineOptions?.stage1,
+      existingUrlHashes,
+    },
+    fetchFn: options.fetchFn ?? options.pipelineOptions?.fetchFn,
+  });
+
+  const companiesToEnsure = Array.from(
+    new Map(
+      [...summary.referencedCompanies, ...summary.newContextualEntities].map((c) => [c.id, c]),
+    ).values(),
+  );
+
+  let saveResult: SaveDraftsResult | undefined;
+  let savedCount = 0;
+
+  if (mode === 'local' && resolvedSqlitePath) {
+    const db = openLocalWranglerD1(resolvedSqlitePath);
+    try {
+      saveResult = saveDraftsToLocalSqlite(
+        db,
+        summary.verifiedDrafts,
+        summary.rawItemAudit,
+        companiesToEnsure,
+      );
+      savedCount = saveResult.savedBriefings;
+    } finally {
+      db.close();
+    }
+  } else if (
+    mode === 'remote' &&
+    (summary.verifiedDrafts.length > 0 || summary.rawItemAudit.length > 0)
+  ) {
+    saveResult = await pushDraftsToIngestApi(
+      siteUrl,
+      ingestToken,
+      summary.verifiedDrafts,
+      summary.rawItemAudit,
+      companiesToEnsure,
+      options.fetchFn,
+    );
+    savedCount = saveResult.savedBriefings;
+  }
+
+  const markdownSummary = formatPipelineMarkdownSummary(summary, {
+    dryRun: mode === 'dry-run',
+    savedCount: mode === 'dry-run' ? undefined : savedCount,
+  });
+
+  log(markdownSummary);
+  if (mode === 'local' && resolvedSqlitePath) {
+    log(
+      `[run-pipeline] local D1 updated (${resolvedSqlitePath}): saved=${saveResult?.savedBriefings ?? 0}, skipped=${saveResult?.skippedExisting ?? 0}, rawItems=${saveResult?.upsertedRawItems ?? 0}. Inspect drafts at /admin/drafts.`,
+    );
+  }
+
+  const summaryPath = options.stepSummaryPath ?? env.GITHUB_STEP_SUMMARY ?? '';
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, `${markdownSummary}\n`, 'utf-8');
+  }
+
+  return {
+    mode,
+    summary,
+    savedCount,
+    saveResult,
+    sqlitePath: resolvedSqlitePath,
+    markdownSummary,
+  };
+}
+
+// Direct CLI execution (`npm run pipeline:run -- --dry-run` or `npm run pipeline:run -- --local`)
+if (isDirectCliExecution(import.meta.url)) {
+  loadRootEnv();
+  runPipelineCli().catch((err) => {
+    console.error('[run-pipeline] failed:', err);
+    process.exit(1);
+  });
+}

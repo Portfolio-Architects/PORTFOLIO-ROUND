@@ -1,0 +1,55 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+
+const db = getDbFromLocals(Astro.locals);
+const { texts } = await loadSiteContext(db);
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 3600 });
+---
+
+<BaseLayout
+  title="개인정보처리방침 · 저작권 및 면책 안내"
+  description="이차레이더의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내"
+  activeTab="none"
+  texts={texts}
+>
+  <article class="max-w-[72ch] space-y-6 py-2">
+    <header class="border-b border-[var(--border-hairline)] pb-4">
+      <h1 class="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
+        개인정보처리방침 · 저작권 및 투자 면책 안내
+      </h1>
+      <p class="mt-1.5 text-sm text-[var(--ink-secondary)]">
+        {texts['brand.name']} ({texts['brand.subtitle']})
+      </p>
+    </header>
+
+    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">1. 투자 유의 및 면책 고지</h2>
+      <p>{texts['legal.disclaimer']}</p>
+      <p>
+        본 사이트의 모든 글은 운영자 본인의 밸류체인 정리, 개인 편향 기록, 반대 시나리오 점검 및 사후 복기를 목적으로 작성되며,
+        어떠한 경우에도 매수·매도 권유나 수익 보장을 의미하지 않습니다.
+      </p>
+    </section>
+
+    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시 출처 준수 원칙</h2>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li>본 서비스는 미국 SEC EDGAR, 한국 금융감독원 OpenDART 공식 공시 및 공개 RSS 피드를 참고 자료로 활용하며, 모든 발행 글은 운영자가 직접 검증·작성합니다.</li>
+        <li>유료·로그인 페이월 기사 및 증권사 유료 리포트 PDF는 수집·재배포하지 않으며, 외부 기사·공시에 근거한 글은 원문 출처 URL 링크를 표기합니다.</li>
+        <li>외부 공개 기사의 원문 본문 텍스트는 데이터베이스에 저장하거나 재배포하지 않습니다.</li>
+        <li>본문 내 비교표와 인라인 그래프에는 원문 출처 또는 운영자 가정·정리 기준을 함께 표기합니다.</li>
+      </ul>
+    </section>
+
+    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">3. 개인정보 및 쿠키·광고 처리방침</h2>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li>본 서비스는 일반 방문자의 회원가입, 댓글 또는 개인 식별 정보 수집을 요구하지 않습니다.</li>
+        <li>라이트/다크 모드 사용자 설정은 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
+        <li>Google AdSense 등 제3자 광고가 활성화된 경우, 제3자 공급업체가 쿠키를 사용해 관심 기반 광고를 게재할 수 있으며 이용자는 브라우저 설정 또는 Google 광고 설정에서 이를 거부할 수 있습니다.</li>
+        <li>사이트 운영 원칙 및 문의 안내는 <a href="/about" class="font-semibold text-[var(--accent-ink)] underline underline-offset-4">사이트 안내·문의</a> 페이지에서 확인하실 수 있습니다.</li>
+      </ul>
+    </section>
+  </article>
+</BaseLayout>

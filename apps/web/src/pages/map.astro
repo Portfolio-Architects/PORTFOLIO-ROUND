@@ -1,0 +1,45 @@
+---
+import { isFeatureEnabled } from '@second-order/shared';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { ConnectionFlowMap } from '../components/ConnectionFlowMap.tsx';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import { fetchPublicConnectionGraph } from '../lib/queries/graph.js';
+
+const db = getDbFromLocals(Astro.locals);
+const { texts, sectors } = await loadSiteContext(db);
+
+if (!isFeatureEnabled(texts, 'features.enable_map')) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
+const graphData = await fetchPublicConnectionGraph(db);
+const initialIssueSlug = Astro.url.searchParams.get('issue');
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={texts['map.title']}
+  description={texts['map.description']}
+  activeTab="map"
+  texts={texts}
+>
+  <div class="mb-6 border-b border-[var(--border-hairline)] pb-5">
+    <h1 class="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
+      {texts['map.title']}
+    </h1>
+    <p class="mt-2 max-w-[72ch] text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:text-[14px]">
+      {texts['map.description']}
+    </p>
+  </div>
+
+  <ConnectionFlowMap
+    client:load
+    issues={graphData.issues}
+    columnsByCompany={graphData.columnsByCompany}
+    sectors={sectors}
+    initialIssueSlug={initialIssueSlug}
+    emptyStateText={texts['map.empty_state']}
+    enableCompanyPages={enableCompanyPages}
+  />
+</BaseLayout>

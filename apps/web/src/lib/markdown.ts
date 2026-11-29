@@ -1,0 +1,667 @@
+import { marked } from 'marked';
+
+export interface TocHeading {
+  id: string;
+  text: string;
+  level: 2 | 3;
+}
+
+export interface RenderedMarkdown {
+  html: string;
+  toc: TocHeading[];
+}
+
+export interface ParsedChartPoint {
+  label: string;
+  value: number;
+}
+
+export interface ParsedChartSpec {
+  type: 'bar' | 'line';
+  title: string;
+  unit: string;
+  source: string;
+  points: ParsedChartPoint[];
+}
+
+const ALLOWED_TAGS = new Set([
+  'p',
+  'br',
+  'hr',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'del',
+  's',
+  'blockquote',
+  'ul',
+  'ol',
+  'li',
+  'code',
+  'pre',
+  'a',
+  'img',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+]);
+
+const VOID_TAGS = new Set(['br', 'hr', 'img']);
+const STRIP_CONTENT_TAGS = new Set([
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'svg',
+  'math',
+  'noscript',
+  'template',
+]);
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeHtmlText(value: string): string {
+  return escapeHtmlAttr(value);
+}
+
+function safeCodePoint(num: number): string {
+  if (!Number.isFinite(num) || num <= 0 || num > 0x10ffff || (num >= 0xd800 && num <= 0xdfff)) {
+    return '';
+  }
+  try {
+    return String.fromCodePoint(num);
+  } catch {
+    return '';
+  }
+}
+
+const CASE_INSENSITIVE_HTML_ENTITIES = new Map<string, string>([
+  ['amp', '&'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['nbsp', ' '],
+  ['copy', '©'],
+  ['reg', '®'],
+  ['trade', '™'],
+]);
+
+const CASE_SENSITIVE_HTML_ENTITIES = new Map<string, string>([
+  ['mdash', '—'],
+  ['ndash', '–'],
+  ['hellip', '…'],
+  ['middot', '·'],
+  ['bull', '•'],
+  ['lsquo', '‘'],
+  ['rsquo', '’'],
+  ['ldquo', '“'],
+  ['rdquo', '”'],
+  ['laquo', '«'],
+  ['raquo', '»'],
+  ['rarr', '→'],
+  ['larr', '←'],
+  ['harr', '↔'],
+  ['rArr', '⇒'],
+  ['lArr', '⇐'],
+  ['hArr', '⇔'],
+  ['times', '×'],
+  ['divide', '÷'],
+  ['plusmn', '±'],
+  ['minus', '−'],
+  ['deg', '°'],
+  ['le', '≤'],
+  ['ge', '≥'],
+  ['ne', '≠'],
+  ['approx', '≈'],
+  ['euro', '€'],
+  ['yen', '¥'],
+  ['pound', '£'],
+  ['cent', '¢'],
+  ['sect', '§'],
+  ['para', '¶'],
+  ['sup2', '²'],
+  ['sup3', '³'],
+  ['frac12', '½'],
+  ['frac14', '¼'],
+  ['frac34', '¾'],
+]);
+
+/**
+ * Single-pass HTML entity decoder for plain text extraction (e.g., TOC headings & slug generation).
+ * Uses Maps (immune to Object.prototype keys like `&constructor;`) and single-pass replacement so
+ * literal escaped entities like `&amp;quot;` decode once to `&quot;` rather than double-decoding.
+ */
+export function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]*));/gi,
+    (match, hex?: string, dec?: string, named?: string) => {
+      if (hex !== undefined) {
+        const decoded = safeCodePoint(parseInt(hex, 16));
+        return decoded || match;
+      }
+      if (dec !== undefined) {
+        const decoded = safeCodePoint(parseInt(dec, 10));
+        return decoded || match;
+      }
+      if (named !== undefined) {
+        const mapped =
+          CASE_SENSITIVE_HTML_ENTITIES.get(named) ??
+          CASE_INSENSITIVE_HTML_ENTITIES.get(named.toLowerCase());
+        if (mapped !== undefined) return mapped;
+      }
+      return match;
+    },
+  );
+}
+
+/**
+ * Validates that a contact email is strictly safe to place inside a `mailto:` href
+ * (blocks URI parameter/header injection via `?`, `&`, `#`, commas, semicolons, quotes, or whitespace).
+ */
+export function isSafeEmail(rawEmail: string): boolean {
+  if (typeof rawEmail !== 'string') return false;
+  const email = rawEmail.trim();
+  if (email.length < 6 || email.length > 254 || email !== rawEmail) return false;
+
+  const atIdx = email.indexOf('@');
+  if (atIdx <= 0 || atIdx !== email.lastIndexOf('@')) return false;
+
+  const local = email.slice(0, atIdx);
+  const domain = email.slice(atIdx + 1);
+  if (local.length > 64 || domain.length < 4 || domain.length > 253) return false;
+
+  if (!/^[A-Za-z0-9._+-]+$/.test(local)) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+
+  const labels = domain.split('.');
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label)) {
+      return false;
+    }
+  }
+  const tld = labels[labels.length - 1] ?? '';
+  if (!/^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$/i.test(tld)) {
+    return false;
+  }
+
+  return true;
+}
+
+function decodeHtmlAttrEntities(value: string): string {
+  return value
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&colon;/gi, ':')
+    .replace(/&sol;/gi, '/')
+    .replace(/&bsol;/gi, '\\')
+    .replace(/&tab;/gi, '')
+    .replace(/&newline;/gi, '')
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => safeCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, dec) => safeCodePoint(parseInt(dec, 10)));
+}
+
+export function isSafeUrl(rawUrl: string, allowDataImage = false): boolean {
+  const decoded = decodeHtmlAttrEntities(rawUrl)
+    .replace(/[\p{Cc}\s]+/gu, '')
+    .trim();
+  if (!decoded) return false;
+  if (decoded.startsWith('#')) {
+    return true;
+  }
+  if (decoded.startsWith('/')) {
+    return !decoded.startsWith('//') && !decoded.startsWith('/\\');
+  }
+  const lower = decoded.toLowerCase();
+  if (lower.startsWith('https://') || lower.startsWith('http://')) {
+    return true;
+  }
+  if (allowDataImage && /^data:image\/(png|jpeg|webp);base64,/i.test(lower)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Pure-JS, Cloudflare Workers-compatible strict HTML allowlist sanitizer.
+ * Zero DOM/jsdom dependency; strips dangerous elements iteratively, blocks event handlers and unsafe URI schemes.
+ */
+export function sanitizeHtmlStrict(dirtyHtml: string): string {
+  let working = dirtyHtml;
+  for (let pass = 0; pass < 5; pass++) {
+    const before = working;
+    working = working.replace(/<!--[\s\S]*?-->/g, '');
+    for (const tag of STRIP_CONTENT_TAGS) {
+      const paired = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi');
+      const selfOrOpen = new RegExp(`<\\/?${tag}\\b[^>]*>`, 'gi');
+      working = working.replace(paired, '').replace(selfOrOpen, '');
+    }
+    if (working === before) break;
+  }
+
+  return working.replace(/<\/?([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g, (full, rawTag: string, rawAttrs: string) => {
+    const tag = rawTag.toLowerCase();
+    const isClosing = full.startsWith('</');
+
+    if (!ALLOWED_TAGS.has(tag)) {
+      return '';
+    }
+    if (isClosing) {
+      return VOID_TAGS.has(tag) ? '' : `</${tag}>`;
+    }
+
+    const attrPairs = new Map<string, string>();
+    const attrRegex = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    let m: RegExpExecArray | null;
+    while ((m = attrRegex.exec(rawAttrs)) !== null) {
+      const attrName = (m[1] ?? '').toLowerCase();
+      const rawAttrVal = m[2] ?? m[3] ?? m[4] ?? '';
+      if (!attrName || attrName.startsWith('on')) continue;
+      attrPairs.set(attrName, decodeHtmlAttrEntities(rawAttrVal));
+    }
+
+    const safeAttrs: string[] = [];
+
+    if (tag === 'h2' || tag === 'h3') {
+      const id = attrPairs.get('id');
+      if (id && /^[a-z0-9가-힣_-]+$/i.test(id)) {
+        safeAttrs.push(`id="${escapeHtmlAttr(id)}"`);
+      }
+    } else if (tag === 'a') {
+      const href = (attrPairs.get('href') ?? '').trim();
+      if (isSafeUrl(href, false)) {
+        safeAttrs.push(`href="${escapeHtmlAttr(href)}"`);
+        const lowerHref = href.toLowerCase();
+        if (lowerHref.startsWith('http://') || lowerHref.startsWith('https://')) {
+          safeAttrs.push('target="_blank"');
+          safeAttrs.push('rel="noopener noreferrer"');
+        }
+      }
+    } else if (tag === 'img') {
+      const src = (attrPairs.get('src') ?? '').trim();
+      if (!isSafeUrl(src, false)) {
+        return '';
+      }
+      safeAttrs.push(`src="${escapeHtmlAttr(src)}"`);
+      const alt = attrPairs.get('alt') ?? '';
+      safeAttrs.push(`alt="${escapeHtmlAttr(alt)}"`);
+      safeAttrs.push('loading="lazy"');
+    }
+
+    const attrStr = safeAttrs.length > 0 ? ` ${safeAttrs.join(' ')}` : '';
+    return VOID_TAGS.has(tag) ? `<${tag}${attrStr} />` : `<${tag}${attrStr}>`;
+  });
+}
+
+function formatChartNumber(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  if (Number.isInteger(value)) return value.toLocaleString('en-US');
+  return Number(value.toFixed(2)).toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
+ * Parses a fenced ```chart block into a validated chart spec.
+ * Returns null if the block is malformed or contains zero valid numeric points.
+ */
+export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
+  const lines = rawBody
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'));
+
+  let type: 'bar' | 'line' = 'bar';
+  let title = '';
+  let unit = '';
+  let source = '';
+  const points: ParsedChartPoint[] = [];
+
+  for (const line of lines) {
+    const colonIdx = line.indexOf(':');
+    const pipeIdx = line.indexOf('|');
+    const sepIdx = colonIdx > 0 ? colonIdx : pipeIdx > 0 ? pipeIdx : -1;
+    if (sepIdx <= 0) continue;
+
+    const rawKey = line.slice(0, sepIdx).trim();
+    const rawVal = line.slice(sepIdx + 1).trim();
+    const keyLower = rawKey.toLowerCase();
+
+    if (keyLower === 'type') {
+      const v = rawVal.toLowerCase();
+      if (v === 'bar' || v === 'line') {
+        type = v;
+      } else {
+        return null;
+      }
+      continue;
+    }
+    if (keyLower === 'title') {
+      title = rawVal.slice(0, 140);
+      continue;
+    }
+    if (keyLower === 'unit') {
+      unit = rawVal.slice(0, 32);
+      continue;
+    }
+    if (keyLower === 'source') {
+      source = rawVal.slice(0, 180);
+      continue;
+    }
+
+    const numericText = rawVal.replace(/,/g, '').replace(/%$/, '').trim();
+    if (!/^[+-]?\d+(?:\.\d+)?$/.test(numericText)) {
+      continue;
+    }
+    const parsedNum = Number(numericText);
+    if (!Number.isFinite(parsedNum)) continue;
+
+    points.push({
+      label: rawKey.slice(0, 80),
+      value: parsedNum,
+    });
+  }
+
+  if (points.length === 0) return null;
+  if (points.length > 24) {
+    points.length = 24;
+  }
+
+  return { type, title, unit, source, points };
+}
+
+function renderBarChartHtml(spec: ParsedChartSpec): string {
+  const values = spec.points.map((p) => p.value);
+  const minVal = Math.min(0, ...values);
+  const maxVal = Math.max(0, ...values);
+  const hasNegative = minVal < 0;
+  const span = maxVal - minVal || 1;
+  const zeroPct = hasNegative ? ((-minVal) / span) * 100 : 0;
+
+  const rowsHtml = spec.points
+    .map((pt) => {
+      const isNeg = pt.value < 0;
+      const pctWidth = hasNegative
+        ? (Math.abs(pt.value) / span) * 100
+        : maxVal > 0
+          ? (Math.max(0, pt.value) / maxVal) * 100
+          : 0;
+      const minVisWidth = pt.value === 0 ? 0 : 1.5;
+      let leftPct = 0;
+      let barWidth = Math.max(minVisWidth, Math.min(100, pctWidth));
+      if (hasNegative) {
+        if (isNeg) {
+          barWidth = Math.min(100, barWidth);
+          leftPct = Math.max(0, zeroPct - barWidth);
+          barWidth = Math.min(barWidth, 100 - leftPct);
+        } else {
+          leftPct = Math.min(100, Math.max(0, zeroPct));
+          barWidth = Math.min(barWidth, Math.max(0, 100 - leftPct));
+        }
+      }
+      const fillColor = isNeg ? 'var(--semantic-pressure)' : 'var(--sector-cobalt)';
+      const formattedNum = formatChartNumber(pt.value);
+      const unitHtml = spec.unit ? ` <span>${escapeHtmlText(spec.unit)}</span>` : '';
+
+      return `<div class="editorial-bar-row">
+        <div class="editorial-bar-meta">
+          <span class="editorial-bar-label">${escapeHtmlText(pt.label)}</span>
+          <span class="editorial-bar-value tabular-num"><span class="font-mono-num">${formattedNum}</span>${unitHtml}</span>
+        </div>
+        <div class="editorial-bar-track" role="img" aria-label="${escapeHtmlAttr(`${pt.label}: ${pt.value}${spec.unit ? ` ${spec.unit}` : ''}`)}">
+          ${hasNegative ? `<span class="editorial-bar-zero" style="left:${zeroPct.toFixed(2)}%"></span>` : ''}
+          <span class="editorial-bar-fill" style="left:${leftPct.toFixed(2)}%;width:${barWidth.toFixed(2)}%;background-color:${fillColor}"></span>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  return `<figure class="editorial-chart" data-editorial-chart="bar">
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '데이터 비교 차트')}</div>
+      ${spec.unit ? `<span class="editorial-chart-unit">단위: ${escapeHtmlText(spec.unit)}</span>` : ''}
+    </figcaption>
+    <div class="editorial-bar-list">${rowsHtml}</div>
+    ${spec.source ? `<div class="editorial-chart-source">출처: ${escapeHtmlText(spec.source)}</div>` : ''}
+  </figure>`;
+}
+
+function renderLineChartHtml(spec: ParsedChartSpec): string {
+  const vals = spec.points.map((p) => p.value);
+  let minVal = Math.min(...vals);
+  let maxVal = Math.max(...vals);
+
+  if (minVal === maxVal) {
+    const delta = Math.abs(minVal) > 0 ? Math.abs(minVal) * 0.2 : 1;
+    minVal -= delta;
+    maxVal += delta;
+  } else {
+    const margin = (maxVal - minVal) * 0.12;
+    minVal = minVal >= 0 ? Math.max(0, minVal - margin) : minVal - margin;
+    maxVal = maxVal + margin;
+  }
+
+  const range = maxVal - minVal || 1;
+  const yTicks = [maxVal, minVal + range / 2, minVal];
+  const maxTickChars = Math.max(...yTicks.map((t) => formatChartNumber(t).length));
+
+  const width = 600;
+  const height = 230;
+  const padLeft = Math.min(110, Math.max(56, Math.ceil(maxTickChars * 7.5 + 16)));
+  const padRight = 36;
+  const padTop = 26;
+  const padBottom = 42;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const yFor = (v: number) => padTop + plotH - ((v - minVal) / range) * plotH;
+  const xFor = (idx: number) =>
+    spec.points.length === 1
+      ? padLeft + plotW / 2
+      : padLeft + (idx / (spec.points.length - 1)) * plotW;
+
+  const gridSvg = yTicks
+    .map((tick) => {
+      const y = yFor(tick).toFixed(1);
+      return `<line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="var(--border-hairline)" stroke-width="1" />
+        <text x="${padLeft - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-muted)" font-size="11" class="font-mono-num">${escapeHtmlText(formatChartNumber(tick))}</text>`;
+    })
+    .join('');
+
+  const zeroLineSvg =
+    minVal < 0 && maxVal > 0
+      ? `<line x1="${padLeft}" y1="${yFor(0).toFixed(1)}" x2="${width - padRight}" y2="${yFor(0).toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 3" />`
+      : '';
+
+  const coords = spec.points.map((pt, idx) => ({
+    x: xFor(idx),
+    y: yFor(pt.value),
+    pt,
+  }));
+
+  const polylineSvg =
+    coords.length > 1
+      ? `<polyline fill="none" stroke="var(--sector-cobalt)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')}" />`
+      : '';
+
+  const pointsSvg = coords
+    .map((c, idx) => {
+      const showLabel =
+        coords.length <= 8 || idx === 0 || idx === coords.length - 1 || idx % Math.ceil(coords.length / 6) === 0;
+      const valLabelY = Math.max(14, c.y - 9);
+      const shortLabel = c.pt.label.slice(0, 12);
+      const xAnchor =
+        coords.length > 1 && shortLabel.length > 4
+          ? idx === 0
+            ? 'start'
+            : idx === coords.length - 1
+              ? 'end'
+              : 'middle'
+          : 'middle';
+      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="var(--surface-content)" stroke="var(--sector-cobalt)" stroke-width="2.2" />
+        ${coords.length <= 10 ? `<text x="${c.x.toFixed(1)}" y="${valLabelY.toFixed(1)}" text-anchor="${xAnchor}" fill="var(--ink-primary)" font-size="11" font-weight="600" class="font-mono-num">${escapeHtmlText(formatChartNumber(c.pt.value))}</text>` : ''}
+        ${showLabel ? `<text x="${c.x.toFixed(1)}" y="${height - 14}" text-anchor="${xAnchor}" fill="var(--ink-secondary)" font-size="11">${escapeHtmlText(shortLabel)}</text>` : ''}`;
+    })
+    .join('');
+
+  const ariaSummary = spec.points
+    .map((p) => `${p.label} ${p.value}${spec.unit ? ` ${spec.unit}` : ''}`)
+    .join(', ');
+
+  return `<figure class="editorial-chart" data-editorial-chart="line">
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '추이 선 그래프')}</div>
+      ${spec.unit ? `<span class="editorial-chart-unit">단위: ${escapeHtmlText(spec.unit)}</span>` : ''}
+    </figcaption>
+    <div class="editorial-line-wrap">
+      <svg viewBox="0 0 ${width} ${height}" class="editorial-line-svg" role="img" aria-label="${escapeHtmlAttr(`${spec.title || '추이 선 그래프'}: ${ariaSummary}`)}">
+        ${gridSvg}
+        ${zeroLineSvg}
+        ${polylineSvg}
+        ${pointsSvg}
+      </svg>
+    </div>
+    ${spec.source ? `<div class="editorial-chart-source">출처: ${escapeHtmlText(spec.source)}</div>` : ''}
+  </figure>`;
+}
+
+function renderChartFallbackHtml(rawBody: string): string {
+  return `<div class="editorial-chart-fallback" data-editorial-chart="fallback">
+    <div class="editorial-chart-fallback-title">차트 블록 형식을 확인할 수 없어 원본 텍스트로 표시합니다</div>
+    <pre><code>${escapeHtmlText(rawBody.trim())}</code></pre>
+  </div>`;
+}
+
+function makePerCallTokenSalt(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function wrapResponsiveTables(html: string): string {
+  return html.replace(/<table>([\s\S]*?)<\/table>/gi, (_, inner: string) => {
+    const enhancedInner = inner.replace(
+      /<td>([^<]*)<\/td>/gi,
+      (fullTd: string, cellText: string) => {
+        const trimmed = cellText.trim();
+        if (/^[+-]?\d[\d.,]*(?:\s*(?:%|%p|bp|x|kW|MW|GW|pt))?$/i.test(trimmed)) {
+          return `<td class="font-mono-num">${cellText}</td>`;
+        }
+        return fullTd;
+      },
+    );
+    return `<div class="editorial-table-wrap"><table>${enhancedInner}</table></div>`;
+  });
+}
+
+function headingSlug(plainText: string): string {
+  const cleaned = plainText
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72)
+    .replace(/-+$/, '');
+
+  return cleaned || 'section';
+}
+
+export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
+  const toc: TocHeading[] = [];
+  const claimedIds = new Set<string>();
+
+  // Step 1: Extract fenced ```chart blocks BEFORE markdown parsing & strict sanitization
+  // using an unpredictable per-call token so untrusted input cannot spoof trusted chart markup.
+  const salt = makePerCallTokenSalt();
+  const chartSlots = new Map<string, string>();
+  let slotIndex = 0;
+
+  const preprocessed = (markdown || '').replace(
+    /^```chart[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim,
+    (_full, rawBody: string) => {
+      const token = `EDCHARTTOKEN${salt}S${slotIndex++}E`;
+      const parsed = parseChartBlock(rawBody);
+      const rendered = parsed
+        ? parsed.type === 'line'
+          ? renderLineChartHtml(parsed)
+          : renderBarChartHtml(parsed)
+        : renderChartFallbackHtml(rawBody);
+      chartSlots.set(token, rendered);
+      return `\n\n${token}\n\n`;
+    },
+  );
+
+  // Step 2: Standard GFM parse + strict XSS allowlist sanitizer (blocks ALL raw <svg>/<script>/on*)
+  const rawHtml = marked.parse(preprocessed, {
+    gfm: true,
+    breaks: true,
+    async: false,
+  }) as string;
+
+  const sanitized = sanitizeHtmlStrict(rawHtml);
+
+  // Step 3: Inject deterministic, globally unique IDs into <h2> and <h3> for TOC navigation
+  const withTocIds = sanitized.replace(
+    /<(h[23])(?:\s+[^>]*)?>([\s\S]*?)<\/\1>/gi,
+    (_, tag: string, inner: string) => {
+      const normalizedTag = tag.toLowerCase();
+      const level = normalizedTag === 'h2' ? 2 : 3;
+      const plainText = decodeHtmlEntities(
+        inner.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ''),
+      )
+        .replace(/[\p{Cc}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!plainText) {
+        return `<${normalizedTag}>${inner}</${normalizedTag}>`;
+      }
+
+      const baseId = headingSlug(plainText);
+      let finalId = baseId;
+      let suffix = 2;
+      while (claimedIds.has(finalId)) {
+        finalId = `${baseId}-${suffix++}`;
+      }
+      claimedIds.add(finalId);
+      toc.push({ id: finalId, text: plainText, level });
+      return `<${normalizedTag} id="${escapeHtmlAttr(finalId)}">${inner}</${normalizedTag}>`;
+    },
+  );
+
+  // Step 4: Wrap GFM tables in responsive horizontal-scroll containers
+  let finalHtml = wrapResponsiveTables(withTocIds);
+
+  // Step 5: Restore trusted server-rendered chart figures (replacer callback prevents $` / $$ substitution!)
+  for (const [token, figureHtml] of chartSlots.entries()) {
+    const pTokenRegex = new RegExp(`<p>\\s*${token}\\s*</p>`, 'g');
+    finalHtml = finalHtml
+      .replace(pTokenRegex, () => figureHtml)
+      .replaceAll(token, () => figureHtml);
+  }
+
+  return { html: finalHtml, toc };
+}

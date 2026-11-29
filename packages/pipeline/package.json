@@ -1,0 +1,19 @@
+{
+  "name": "@second-order/pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "sync-companies": "tsx src/master/sync-companies.ts",
+    "run-pipeline": "tsx src/run-pipeline.ts",
+    "ci-entry": "tsx src/ci-entry.ts"
+  },
+  "dependencies": {
+    "@second-order/shared": "*",
+    "fast-xml-parser": "^4.5.3",
+    "zod": "^3.25.76"
+  }
+}

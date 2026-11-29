@@ -1,0 +1,160 @@
+---
+import {
+  parseCheckpointsJson,
+  parseFollowupLogsJson,
+  parseResearchPackJson,
+  type ContentStatus,
+  type ImpactDirection,
+  type MarketScope,
+  type SectorCode,
+  type SignalType,
+  type ThesisStatus,
+} from '@second-order/shared';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import {
+  DraftEditor,
+  type AdminBriefingRow,
+  type AdminCompanyOption,
+} from '../../components/admin/DraftEditor.tsx';
+import { computeAdSenseReadiness } from '../../lib/admin-service.js';
+import { getDbFromLocals, loadSiteContext } from '../../lib/db.js';
+
+const db = getDbFromLocals(Astro.locals);
+const { texts, sectors } = await loadSiteContext(db);
+
+const [readiness, briefingsRes, edgesRes, tagsRes, companiesRes] = await Promise.all([
+  computeAdSenseReadiness(db, texts),
+  db
+    .prepare(`
+      SELECT *, COALESCE(region_scope, market_scope) AS effective_market_scope
+      FROM briefings
+      ORDER BY CASE status WHEN 'draft' THEN 1 WHEN 'published' THEN 2 ELSE 3 END, created_at DESC
+      LIMIT 100
+    `)
+    .all<Record<string, unknown>>(),
+  db
+    .prepare(`
+      SELECT e.briefing_id, e.company_id, e.impact_direction, e.rationale, e.manual_override,
+             i.title AS issue_title, i.summary AS issue_summary
+      FROM issue_company_edges e
+      JOIN issue_nodes i ON i.id = e.issue_id
+      WHERE e.briefing_id IS NOT NULL
+    `)
+    .all<Record<string, unknown>>(),
+  db
+    .prepare(`
+      SELECT briefing_id, company_id, impact_direction
+      FROM briefing_companies
+    `)
+    .all<Record<string, unknown>>(),
+  db
+    .prepare(`
+      SELECT id, entity_type, market, ticker, name_ko, name_en FROM companies
+      WHERE is_active = 1
+        AND (
+          id IN (SELECT DISTINCT company_id FROM issue_company_edges)
+          OR id IN (SELECT DISTINCT company_id FROM briefing_companies)
+          OR aliases_json != '[]'
+          OR entity_type = 'contextual_entity'
+        )
+      ORDER BY
+        CASE WHEN id IN (SELECT DISTINCT company_id FROM briefing_companies) THEN 0 ELSE 1 END,
+        entity_type ASC,
+        name_ko ASC
+      LIMIT 300
+    `)
+    .all<Record<string, unknown>>(),
+]);
+
+const edgesMap = new Map<
+  string,
+  { issueTitle: string; issueSummary: string; edges: AdminBriefingRow['edges'] }
+>();
+for (const e of edgesRes.results ?? []) {
+  const bid = String(e.briefing_id);
+  if (!edgesMap.has(bid)) {
+    edgesMap.set(bid, {
+      issueTitle: String(e.issue_title ?? ''),
+      issueSummary: String(e.issue_summary ?? ''),
+      edges: [],
+    });
+  }
+  edgesMap.get(bid)!.edges.push({
+    companyId: String(e.company_id),
+    impactDirection: e.impact_direction as ImpactDirection,
+    rationale: String(e.rationale),
+    manualOverride: Number(e.manual_override) === 1,
+  });
+}
+
+const tagsMap = new Map<string, AdminBriefingRow['companyTags']>();
+for (const t of tagsRes.results ?? []) {
+  const bid = String(t.briefing_id);
+  if (!tagsMap.has(bid)) tagsMap.set(bid, []);
+  tagsMap.get(bid)!.push({
+    companyId: String(t.company_id),
+    impactDirection: t.impact_direction as ImpactDirection,
+  });
+}
+
+const initialBriefings: AdminBriefingRow[] = (briefingsRes.results ?? []).map((b) => {
+  const bid = String(b.id);
+  const linked = edgesMap.get(bid);
+  return {
+    id: bid,
+    slug: String(b.slug),
+    status: b.status as ContentStatus,
+    title: String(b.title),
+    summary: String(b.summary ?? ''),
+    bodyMarkdown: String(b.body_markdown ?? ''),
+    coverImageUrl: String(b.cover_image_url ?? ''),
+    sectorCode: b.sector_code as SectorCode,
+    signalType: b.signal_type as SignalType,
+    marketScope: (b.effective_market_scope as MarketScope) || 'US_KR',
+    thesisStatus: (b.thesis_status as ThesisStatus) || 'watching',
+    confidencePct:
+      b.confidence_pct !== null && b.confidence_pct !== undefined ? Number(b.confidence_pct) : null,
+    biasNote: String(b.bias_note ?? ''),
+    baseScenario: String(b.base_scenario ?? ''),
+    checkpoints: parseCheckpointsJson(b.checkpoints_json),
+    followupLogs: parseFollowupLogsJson(b.followup_logs_json),
+    researchPack: parseResearchPackJson(b.research_pack_json),
+    sourceName: String(b.source_name ?? ''),
+    sourceUrl: String(b.source_url ?? ''),
+    sourceFactSummary: String(b.source_fact_summary ?? ''),
+    surfaceNews: String(b.surface_news ?? ''),
+    hiddenMechanism: String(b.hidden_mechanism ?? ''),
+    secondOrderImpact: String(b.second_order_impact ?? ''),
+    counterScenario: String(b.counter_scenario ?? ''),
+    nonObviousScore: Number(b.non_obvious_score ?? 4),
+    editorNote: String(b.editor_note ?? ''),
+    isPinned: Number(b.is_pinned) === 1,
+    createdBy: b.created_by as 'ai' | 'editor',
+    publishedAt: b.published_at ? String(b.published_at) : null,
+    createdAt: String(b.created_at),
+    issueTitle: linked?.issueTitle ?? '',
+    issueSummary: linked?.issueSummary ?? '',
+    companyTags: tagsMap.get(bid) ?? [],
+    edges: linked?.edges ?? [],
+  };
+});
+
+const companies: AdminCompanyOption[] = (companiesRes.results ?? []).map((c) => ({
+  id: String(c.id),
+  entityType: c.entity_type as AdminCompanyOption['entityType'],
+  market: String(c.market),
+  ticker: c.ticker ? String(c.ticker) : null,
+  nameKo: String(c.name_ko),
+  nameEn: String(c.name_en ?? ''),
+}));
+---
+
+<AdminLayout title="글쓰기 스튜디오 · 초안함" activeSection="drafts">
+  <DraftEditor
+    client:load
+    initialBriefings={initialBriefings}
+    sectors={sectors}
+    companies={companies}
+    initialReadiness={readiness}
+  />
+</AdminLayout>

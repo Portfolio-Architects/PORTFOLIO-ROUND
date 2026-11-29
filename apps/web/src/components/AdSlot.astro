@@ -1,0 +1,44 @@
+---
+import { isAdEnabled } from '@second-order/shared';
+
+interface Props {
+  texts: Record<string, string>;
+  placement: 'feed' | 'detail';
+}
+
+const { texts, placement } = Astro.props;
+const enabled = isAdEnabled(texts);
+const client = (texts['ads.adsense_client'] ?? '').trim();
+const isValidClient = /^ca-pub-\d{10,20}$/.test(client);
+const slotValue = ((placement === 'feed' ? texts['ads.slot_feed'] : texts['ads.slot_detail']) ?? '').trim();
+const adLabel = texts['ads.label'] || '광고';
+const isPureSlotId = /^\d{6,20}$/.test(slotValue);
+const canRenderAd = enabled && isValidClient && isPureSlotId;
+---
+
+{canRenderAd && (
+  <aside
+    aria-label="광고"
+    data-ad-slot={placement}
+    class="my-6 border-y border-[var(--border-hairline)] bg-[var(--surface-recessed)] px-4 py-4 text-left"
+  >
+    <div class="mb-2 text-[11px] font-semibold leading-[1.3] text-[var(--ink-muted)]">
+      {adLabel}
+    </div>
+    <div>
+      <ins
+        class="adsbygoogle block"
+        style="display:block"
+        data-ad-client={client}
+        data-ad-slot={slotValue}
+        data-ad-format="auto"
+        data-full-width-responsive="true"
+      />
+      <script is:inline>
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch {}
+      </script>
+    </div>
+  </aside>
+)}

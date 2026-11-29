@@ -1,0 +1,82 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  activeSection: 'drafts' | 'columns' | 'map' | 'texts';
+}
+
+const { title, activeSection } = Astro.props;
+const adminUser = Astro.locals.adminUser;
+
+const sections = [
+  { id: 'drafts', href: '/admin/drafts', label: '1. 글쓰기 스튜디오 · 초안함' },
+  { id: 'texts', href: '/admin/texts', label: '2. 사이트 설정 · 기능 토글 · SEO · 광고' },
+  { id: 'map', href: '/admin/map', label: '3. 연결 지도 편집 (보관)' },
+  { id: 'columns', href: '/admin/columns', label: '4. 별도 칼럼 관리 (보관)' },
+] as const;
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} | 관리자 CMS</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+  </head>
+  <body class="min-h-screen bg-[#fafafb] text-[#1c2128] antialiased">
+    <header class="sticky top-0 z-40 border-b border-[#232b38] bg-[#0f131a] text-[#e6eaf0]">
+      <div class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div class="flex items-center gap-3">
+          <a href="/admin/drafts" class="text-sm font-extrabold tracking-tight text-[#e6eaf0]">
+            이차레이더 에디터 스튜디오
+          </a>
+          {adminUser && (
+            <span class="rounded border border-[#232b38] bg-[#151a23] px-2 py-0.5 text-[11px] text-[#9aa4b2]">
+              {adminUser.email} ({adminUser.mode === 'dev_bypass' ? '로컬 개발 모드' : 'Cloudflare Access'})
+            </span>
+          )}
+        </div>
+        <a
+          href="/"
+          class="rounded border border-[#364152] bg-[#151a23] px-3 py-1.5 text-xs font-semibold text-[#e6eaf0] transition-colors duration-150 hover:border-[#6b9eff]"
+        >
+          공개 사이트 보기
+        </a>
+      </div>
+
+      <nav class="border-t border-[#232b38] bg-[#151a23]">
+        <div class="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4 py-2 sm:px-6">
+          {sections.map((sec) => (
+            <a
+              href={sec.href}
+              data-admin-nav={sec.id}
+              class:list={[
+                'shrink-0 rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150',
+                activeSection === sec.id
+                  ? 'bg-[#2b5ce6] text-white'
+                  : 'text-[#9aa4b2] hover:bg-[#1c222d] hover:text-[#e6eaf0]',
+              ]}
+            >
+              {sec.label}
+            </a>
+          ))}
+        </div>
+      </nav>
+    </header>
+
+    <main class="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <slot />
+    </main>
+  </body>
+</html>

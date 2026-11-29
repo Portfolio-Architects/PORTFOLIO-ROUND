@@ -1,0 +1,65 @@
+-- 0002_base_defaults.sql
+-- Required baseline rows for both local and production D1:
+-- 8 fixed sectors, default editable site_texts, and curated US/KR + contextual entity seeds.
+
+INSERT OR IGNORE INTO sectors (code, default_label, custom_label, color_hex, sort_order) VALUES
+  ('semiconductor_ai', '반도체·AI', NULL, '#2B5CE6', 1),
+  ('power_energy', '전력·에너지', NULL, '#C87D18', 2),
+  ('bio_health', '바이오·헬스', NULL, '#1E8A7A', 3),
+  ('defense_shipbuilding', '방산·조선', NULL, '#475569', 4),
+  ('mobility_battery', '모빌리티·배터리', NULL, '#2A8C58', 5),
+  ('consumer_platform', '소비·플랫폼', NULL, '#C95248', 6),
+  ('materials_industrial', '소재·산업재', NULL, '#6B58B8', 7),
+  ('other', '기타', NULL, '#8A94A6', 8);
+
+INSERT OR IGNORE INTO site_texts (key, tab_group, label, default_value, custom_value, value_type) VALUES
+  ('brand.name', 'brand', '서비스 이름', '이차레이더', NULL, 'text'),
+  ('brand.subtitle', 'brand', '브랜드 부제', '뉴스 이면의 2차 연쇄 효과 · 한·미 주식 브리핑', NULL, 'text'),
+  ('nav.tab_home', 'brand', '탭 1 이름 (홈)', '오늘의 브리핑', NULL, 'text'),
+  ('nav.tab_map', 'brand', '탭 2 이름 (연결 지도)', '기업 연결 지도', NULL, 'text'),
+  ('nav.tab_columns', 'brand', '탭 3 이름 (칼럼)', '칼럼', NULL, 'text'),
+  ('nav.search_placeholder', 'brand', '검색창 플레이스홀더', '종목명, 티커(MU, 005930), 이슈 검색...', NULL, 'text'),
+  ('home.hero_title', 'tab_home', '홈 상단 제목', '표면 헤드라인 너머, 2차 연쇄가 향하는 곳', NULL, 'text'),
+  ('home.hero_description', 'tab_home', '홈 상단 안내 문구', 'AI 레이더가 미국·한국 뉴스와 공시에서 비대칭 압력 신호를 포착하고, 에디터가 원문과 반대 시나리오까지 직접 검수해 발행합니다.', NULL, 'textarea'),
+  ('home.donut_title', 'tab_home', '도넛 차트 제목', '섹터 집중도 레이더', NULL, 'text'),
+  ('home.donut_subtitle', 'tab_home', '도넛 차트 부제', '조각을 눌러 브리핑과 칼럼을 섹터별로 모아보세요', NULL, 'text'),
+  ('home.donut_watermark', 'tab_home', '도넛 워터마크', '이차레이더 · 2nd-Order Stock Radar', NULL, 'text'),
+  ('home.empty_state', 'tab_home', '홈 빈 결과 안내문', '선택한 조건에 맞는 브리핑이나 칼럼이 아직 없습니다. 기간이나 섹터 필터를 넓혀보세요.', NULL, 'textarea'),
+  ('map.title', 'tab_map', '연결 지도 제목', '이슈 · 기업 2차 연결 지도', NULL, 'text'),
+  ('map.description', 'tab_map', '연결 지도 안내문', '발행된 브리핑에서 검증된 공급망·원가·병목 연쇄만 누적합니다. 기업 카드를 누르면 다른 이슈로 점프하며 근거 브리핑과 칼럼을 확인할 수 있습니다.', NULL, 'textarea'),
+  ('map.empty_state', 'tab_map', '연결 지도 빈 결과 안내문', '조건에 일치하는 연결 흐름이 없습니다. 검색어나 필터를 초기화해 보세요.', NULL, 'textarea'),
+  ('columns.title', 'tab_columns', '칼럼 탭 제목', '에디터 심층 칼럼', NULL, 'text'),
+  ('columns.description', 'tab_columns', '칼럼 탭 안내문', '단기 속보가 놓치는 산업 구조의 변화와 2차 연쇄 프레임워크를 에디터가 직접 정리한 아카이브입니다.', NULL, 'textarea'),
+  ('columns.empty_state', 'tab_columns', '칼럼 빈 결과 안내문', '아직 발행된 칼럼이 없거나 선택한 조건에 해당하는 글이 없습니다.', NULL, 'textarea'),
+  ('legal.disclaimer', 'footer_legal', '투자 유의 면책 문구', '본 서비스의 모든 브리핑·연결 지도·칼럼은 공개 뉴스와 공식 공시를 바탕으로 한 인과관계 해석 정보이며, 특정 종목의 매수·매도 추천이나 투자자문이 아닙니다. 모든 투자 판단과 책임은 투자자 본인에게 있습니다.', NULL, 'textarea'),
+  ('legal.tradingview_notice', 'footer_legal', 'TradingView 외부 지표 안내', '외부 지표 참고용 (TradingView 공식 위젯) — 기술적 요약 수치는 단순 참고 자료이며 매매 권유가 아닙니다.', NULL, 'text'),
+  ('footer.copyright', 'footer_legal', '푸터 저작권 및 안내 문구', '© 2026 이차레이더 (Second-Order Stock Radar). 원문 뉴스의 저작권은 각 언론사 및 공시 기관에 있습니다.', NULL, 'text'),
+  ('ads.enabled', 'ads', '광고 슬롯 활성화', 'false', NULL, 'boolean'),
+  ('ads.label', 'ads', '광고 영역 라벨', '광고', NULL, 'text'),
+  ('ads.adsense_client', 'ads', 'Google AdSense Publisher ID', '', NULL, 'text'),
+  ('ads.slot_feed', 'ads', '피드 인라인 광고 슬롯 ID 또는 코드', '', NULL, 'html_slot'),
+  ('ads.slot_detail', 'ads', '상세 페이지 하단 광고 슬롯 ID 또는 코드', '', NULL, 'html_slot');
+
+INSERT OR IGNORE INTO companies (id, entity_type, market, ticker, tv_symbol, name_ko, name_en, aliases_json, sector_code) VALUES
+  ('us-dell', 'listed_stock', 'US', 'DELL', 'NYSE:DELL', '델 테크놀로지스', 'Dell Technologies', '["델","Dell"]', 'semiconductor_ai'),
+  ('us-mu', 'listed_stock', 'US', 'MU', 'NASDAQ:MU', '마이크론 테크놀로지', 'Micron Technology', '["마이크론","Micron"]', 'semiconductor_ai'),
+  ('us-nvda', 'listed_stock', 'US', 'NVDA', 'NASDAQ:NVDA', '엔비디아', 'NVIDIA', '["Nvidia","엔비디아"]', 'semiconductor_ai'),
+  ('us-vrt', 'listed_stock', 'US', 'VRT', 'NYSE:VRT', '버티브 홀딩스', 'Vertiv Holdings', '["버티브","Vertiv"]', 'power_energy'),
+  ('us-etn', 'listed_stock', 'US', 'ETN', 'NYSE:ETN', '이튼', 'Eaton Corporation', '["Eaton","이튼"]', 'power_energy'),
+  ('us-gev', 'listed_stock', 'US', 'GEV', 'NYSE:GEV', 'GE 버노바', 'GE Vernova', '["GE Vernova","GE버노바"]', 'power_energy'),
+  ('us-lly', 'listed_stock', 'US', 'LLY', 'NYSE:LLY', '일라이 릴리', 'Eli Lilly', '["릴리","Eli Lilly"]', 'bio_health'),
+  ('us-tsla', 'listed_stock', 'US', 'TSLA', 'NASDAQ:TSLA', '테슬라', 'Tesla', '["Tesla","테슬라"]', 'mobility_battery'),
+  ('us-msft', 'listed_stock', 'US', 'MSFT', 'NASDAQ:MSFT', '마이크로소프트', 'Microsoft', '["MS","마소","Microsoft"]', 'semiconductor_ai'),
+  ('kr-005930', 'listed_stock', 'KR', '005930', 'KRX:005930', '삼성전자', 'Samsung Electronics', '["삼전","Samsung","삼성"]', 'semiconductor_ai'),
+  ('kr-000660', 'listed_stock', 'KR', '000660', 'KRX:000660', 'SK하이닉스', 'SK hynix', '["하이닉스","하닉","SK Hynix"]', 'semiconductor_ai'),
+  ('kr-267260', 'listed_stock', 'KR', '267260', 'KRX:267260', 'HD현대일렉트릭', 'HD Hyundai Electric', '["현대일렉트릭","HD현대일렉"]', 'power_energy'),
+  ('kr-010120', 'listed_stock', 'KR', '010120', 'KRX:010120', 'LS ELECTRIC', 'LS Electric', '["LS일렉트릭","엘에스일렉트릭"]', 'power_energy'),
+  ('kr-207940', 'listed_stock', 'KR', '207940', 'KRX:207940', '삼성바이오로직스', 'Samsung Biologics', '["삼바","삼성바이오"]', 'bio_health'),
+  ('kr-329180', 'listed_stock', 'KR', '329180', 'KRX:329180', 'HD현대중공업', 'HD Hyundai Heavy Industries', '["현대중공업"]', 'defense_shipbuilding'),
+  ('kr-012450', 'listed_stock', 'KR', '012450', 'KRX:012450', '한화에어로스페이스', 'Hanwha Aerospace', '["한화에어로"]', 'defense_shipbuilding'),
+  ('kr-373220', 'listed_stock', 'KR', '373220', 'KRX:373220', 'LG에너지솔루션', 'LG Energy Solution', '["엘지엔솔","LG엔솔"]', 'mobility_battery'),
+  ('kr-005380', 'listed_stock', 'KR', '005380', 'KRX:005380', '현대자동차', 'Hyundai Motor', '["현대차"]', 'mobility_battery'),
+  ('ctx-openai', 'contextual_entity', 'GLOBAL', NULL, NULL, 'OpenAI', 'OpenAI', '["오픈AI"]', 'semiconductor_ai'),
+  ('ctx-catl', 'contextual_entity', 'GLOBAL', NULL, NULL, 'CATL', 'Contemporary Amperex Technology', '["닝더스다이"]', 'mobility_battery'),
+  ('ctx-spacex', 'contextual_entity', 'GLOBAL', NULL, NULL, 'SpaceX', 'SpaceX', '["스페이스X"]', 'defense_shipbuilding'),
+  ('ctx-tel', 'contextual_entity', 'GLOBAL', NULL, NULL, '도쿄일렉트론', 'Tokyo Electron', '["TEL"]', 'semiconductor_ai');

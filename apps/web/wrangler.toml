@@ -1,0 +1,43 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "second-order-stock-radar"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "./dist"
+
+[vars]
+PUBLIC_SITE_URL = "http://localhost:4321"
+R2_PUBLIC_BASE_URL = "http://localhost:4321/api/media"
+ADMIN_DEV_BYPASS = "true"
+ADMIN_DEV_EMAIL = "editor@localhost"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "second-order-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "./migrations"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "second-order-media"
+
+# ==============================================================================
+# Production Environment (Cloudflare Pages Dashboard / wrangler pages deploy)
+# Replace database_id, bucket_name, PUBLIC_SITE_URL, R2_PUBLIC_BASE_URL, and
+# set secrets (CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, INGEST_API_TOKEN,
+# CLOUDFLARE_ZONE_ID, CLOUDFLARE_CACHE_PURGE_TOKEN) via Cloudflare Dashboard.
+# NEVER enable ADMIN_DEV_BYPASS in production!
+# ==============================================================================
+[env.production.vars]
+PUBLIC_SITE_URL = "https://your-domain.example.com"
+R2_PUBLIC_BASE_URL = "https://media.your-domain.example.com"
+ADMIN_DEV_BYPASS = "false"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "second-order-db"
+database_id = "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID"
+migrations_dir = "./migrations"
+
+[[env.production.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "second-order-media"

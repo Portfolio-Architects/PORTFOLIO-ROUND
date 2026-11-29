@@ -1,0 +1,132 @@
+---
+import {
+  isAdEnabled,
+  isFeatureEnabled,
+  isSectorCode,
+  type SectorCode,
+} from '@second-order/shared';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { HomeDashboard } from '../components/HomeDashboard.tsx';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import {
+  fetchUnifiedPublishedFeed,
+  type FeedContentTypeFilter,
+  type FeedMarketFilter,
+  type FeedPeriod,
+  type FeedThesisFilter,
+} from '../lib/queries/feed.js';
+
+const db = getDbFromLocals(Astro.locals);
+const { texts, sectors } = await loadSiteContext(db);
+
+const enableMap = isFeatureEnabled(texts, 'features.enable_map');
+const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
+const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
+
+const feedItems = await fetchUnifiedPublishedFeed(db, { includeColumns: enableColumnsTab });
+
+const sp = Astro.url.searchParams;
+const rawPeriod = sp.get('period');
+// Pivot Section 4 #8: Default period is 'all' ('전체')
+const initialPeriod: FeedPeriod =
+  rawPeriod === '30d' || rawPeriod === '7d' ? rawPeriod : 'all';
+const rawType = sp.get('type');
+const initialType: FeedContentTypeFilter =
+  enableColumnsTab && (rawType === 'briefing' || rawType === 'column') ? rawType : 'all';
+const rawMarket = sp.get('market');
+const initialMarket: FeedMarketFilter =
+  rawMarket === 'US' || rawMarket === 'KR' || rawMarket === 'GLOBAL' ? rawMarket : 'ALL';
+const rawSector = sp.get('sector');
+const initialSector: SectorCode | null = rawSector && isSectorCode(rawSector) ? rawSector : null;
+const rawStatus = sp.get('status');
+const initialThesisStatus: FeedThesisFilter =
+  rawStatus === 'watching' ||
+  rawStatus === 'playing_out' ||
+  rawStatus === 'revised' ||
+  rawStatus === 'wrong' ||
+  rawStatus === 'none'
+    ? rawStatus
+    : 'all';
+const initialQuery = sp.get('q') ?? '';
+
+const serverNowMs = Date.now();
+const latestPublished = feedItems.reduce<string>(
+  (max, item) => (item.publishedAt > max ? item.publishedAt : max),
+  '',
+);
+const latestDateStr = latestPublished
+  ? latestPublished.slice(0, 10)
+  : new Date(serverNowMs).toISOString().slice(0, 10);
+const updatedLabel = `갱신 ${latestDateStr}`;
+
+const withVisualsCount = feedItems.filter(
+  (i) => i.kind === 'briefing' && (i.hasTable || i.hasChart),
+).length;
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  activeTab="home"
+  texts={texts}
+  description={texts['home.hero_description']}
+  mastheadDescription={texts['home.hero_description']}
+  initialQuery={initialQuery}
+>
+  <Fragment slot="masthead-metrics">
+    <div class="flex items-baseline gap-2 text-xs">
+      <span class="font-semibold text-[var(--ink-muted)]">발행 리포트</span>
+      <span class="text-sm font-bold text-[var(--ink-primary)]">
+        <span class="font-mono-num">{feedItems.length}</span>편
+      </span>
+    </div>
+    <div class="flex items-baseline gap-2 text-xs">
+      <span class="font-semibold text-[var(--ink-muted)]">비교표·그래프</span>
+      <span class="text-sm font-bold text-[var(--ink-primary)]">
+        <span class="font-mono-num">{withVisualsCount}</span>편
+      </span>
+    </div>
+    <div class="flex items-baseline gap-2 text-xs">
+      <span class="font-semibold text-[var(--ink-muted)]">최근 갱신</span>
+      <span class="font-mono-num text-sm font-semibold text-[var(--accent-ink)]">
+        {latestDateStr}
+      </span>
+    </div>
+  </Fragment>
+
+  <HomeDashboard
+    client:load
+    initialItems={feedItems}
+    sectors={sectors}
+    texts={{
+      heroTitle: texts['home.hero_title'],
+      heroDescription: texts['home.hero_description'],
+      donutTitle: texts['home.donut_title'],
+      donutSubtitle: texts['home.donut_subtitle'],
+      donutWatermark: texts['home.donut_watermark'],
+      emptyState: texts['home.empty_state'],
+      searchPlaceholder: texts['nav.search_placeholder'],
+    }}
+    adConfig={{
+      enabled: isAdEnabled(texts),
+      label: texts['ads.label'],
+      adsenseClient: texts['ads.adsense_client'],
+      slotFeed: texts['ads.slot_feed'],
+    }}
+    features={{
+      enableMap,
+      enableCompanyPages,
+      enableColumnsTab,
+    }}
+    initialFilter={{
+      period: initialPeriod,
+      contentType: initialType,
+      market: initialMarket,
+      sector: initialSector,
+      thesisStatus: initialThesisStatus,
+      query: initialQuery,
+    }}
+    updatedLabel={updatedLabel}
+    serverNowMs={serverNowMs}
+  />
+</BaseLayout>

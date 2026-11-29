@@ -1,0 +1,149 @@
+import type { CompanyMarket } from '@second-order/shared';
+import type { MasterCompanySeed } from './contextual-seeds.js';
+import { CONTEXTUAL_ENTITY_SEEDS, CURATED_LISTED_STOCK_SEEDS } from './contextual-seeds.js';
+
+export function normalizeCompanyLookupKey(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\(주\)|주식회사|㈜/g, '')
+    .replace(/\b(inc\.?|corp\.?|corporation|co\.?,?\s*ltd\.?|ltd\.?|holdings?|plc|nv|sa|se|class\s+[a-z])\b/gi, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+    .trim();
+}
+
+export function normalizeTicker(raw: string): string {
+  const cleaned = raw.trim().toUpperCase();
+  const afterColon = cleaned.includes(':') ? cleaned.split(':').pop() ?? cleaned : cleaned;
+  const withoutKrSuffix = afterColon.replace(/\.KS$|\.KQ$/i, '').trim();
+  // Normalize US class-share hyphen to dot (e.g. BRK-B -> BRK.B) for TradingView/SEC parity
+  if (/^[A-Z]{1,5}-[A-Z]{1,2}$/.test(withoutKrSuffix)) {
+    return withoutKrSuffix.replace('-', '.');
+  }
+  return withoutKrSuffix;
+}
+
+export interface ResolveQuery {
+  ticker?: string | null;
+  market?: CompanyMarket;
+  nameKo?: string;
+  nameEn?: string;
+}
+
+export class CompanyResolver {
+  private readonly byId = new Map<string, MasterCompanySeed>();
+  private readonly byMarketTicker = new Map<string, MasterCompanySeed>();
+  private readonly byBareTicker = new Map<string, MasterCompanySeed>();
+  private readonly byTvSymbol = new Map<string, MasterCompanySeed>();
+  private readonly byNameKey = new Map<string, MasterCompanySeed>();
+  private readonly list: MasterCompanySeed[] = [];
+
+  constructor(companies: readonly MasterCompanySeed[]) {
+    for (const c of companies) {
+      this.add(c);
+    }
+  }
+
+  static createDefault(): CompanyResolver {
+    return new CompanyResolver([...CURATED_LISTED_STOCK_SEEDS, ...CONTEXTUAL_ENTITY_SEEDS]);
+  }
+
+  private add(company: MasterCompanySeed): void {
+    this.list.push(company);
+    this.byId.set(company.id, company);
+
+    if (company.entityType === 'listed_stock' && company.ticker && company.tvSymbol) {
+      const normTicker = normalizeTicker(company.ticker);
+      this.byMarketTicker.set(`${company.market}:${normTicker}`, company);
+      if (!this.byBareTicker.has(normTicker)) {
+        this.byBareTicker.set(normTicker, company);
+      }
+      this.byTvSymbol.set(company.tvSymbol.toUpperCase(), company);
+    }
+
+    const keys = [company.nameKo, company.nameEn, ...company.aliases];
+    for (const k of keys) {
+      const normalized = normalizeCompanyLookupKey(k);
+      if ((normalized.length >= 2 || /[\uAC00-\uD7A3]/.test(normalized)) && !this.byNameKey.has(normalized)) {
+        this.byNameKey.set(normalized, company);
+      }
+    }
+  }
+
+  getAll(): readonly MasterCompanySeed[] {
+    return this.list;
+  }
+
+  getById(id: string): MasterCompanySeed | null {
+    return this.byId.get(id) ?? null;
+  }
+
+  /**
+   * Resolves ONLY a verified US or KR listed stock.
+   * Rejects fabricated tickers and never promotes a contextual_entity to listed_stock.
+   */
+  resolveListedStock(query: ResolveQuery): MasterCompanySeed | null {
+    const rawTicker = query.ticker?.trim() ?? '';
+    if (rawTicker) {
+      const upper = rawTicker.toUpperCase();
+      if (this.byTvSymbol.has(upper)) {
+        const hit = this.byTvSymbol.get(upper)!;
+        return hit.entityType === 'listed_stock' ? hit : null;
+      }
+
+      const normTicker = normalizeTicker(rawTicker);
+      if (query.market === 'US' || query.market === 'KR') {
+        const scoped = this.byMarketTicker.get(`${query.market}:${normTicker}`);
+        if (scoped && scoped.entityType === 'listed_stock') return scoped;
+      }
+
+      const bare = this.byBareTicker.get(normTicker);
+      if (bare && bare.entityType === 'listed_stock') {
+        return bare;
+      }
+
+      // If a ticker was explicitly provided by AI and does NOT match any master ticker,
+      // reject immediately to block ticker hallucination!
+      return null;
+    }
+
+    // Fallback by verified company name only when ticker wasn't hallucinated
+    for (const name of [query.nameKo, query.nameEn]) {
+      if (!name) continue;
+      const hit = this.byNameKey.get(normalizeCompanyLookupKey(name));
+      if (hit && hit.entityType === 'listed_stock') {
+        return hit;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Resolves a contextual entity (unlisted or non-US/KR reference) either from known seeds
+   * or safely synthesizes a normalized contextual record (always ticker=null, tvSymbol=null).
+   */
+  resolveContextualEntity(query: { nameKo: string; nameEn?: string }): MasterCompanySeed | null {
+    for (const name of [query.nameKo, query.nameEn]) {
+      if (!name) continue;
+      const hit = this.byNameKey.get(normalizeCompanyLookupKey(name));
+      if (hit && hit.entityType === 'contextual_entity') {
+        return hit;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * General search helper across ticker, Korean name, English name, and aliases.
+   */
+  resolveAny(input: string): MasterCompanySeed | null {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    const upper = trimmed.toUpperCase();
+    if (this.byTvSymbol.has(upper)) return this.byTvSymbol.get(upper)!;
+    const normTicker = normalizeTicker(trimmed);
+    if (this.byBareTicker.has(normTicker)) return this.byBareTicker.get(normTicker)!;
+    const normName = normalizeCompanyLookupKey(trimmed);
+    return this.byNameKey.get(normName) ?? null;
+  }
+}

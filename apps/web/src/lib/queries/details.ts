@@ -1,0 +1,452 @@
+import {
+  countReadableChars,
+  estimateReadingMinutes,
+  extractExcerpt,
+  parseCheckpointsJson,
+  parseFollowupLogsJson,
+  type CheckpointItem,
+  type EntityType,
+  type FollowupLogItem,
+  type ImpactDirection,
+  type MarketScope,
+  type SectorCode,
+  type SignalType,
+  type ThesisStatus,
+} from '@second-order/shared';
+import type { DbClient } from '../db.js';
+import type { FeedCompanyChip } from './feed.js';
+
+export interface BriefingDetailCompanyEdge {
+  edgeId: string;
+  companyId: string;
+  entityType: EntityType;
+  market: 'US' | 'KR' | 'GLOBAL';
+  ticker: string | null;
+  tvSymbol: string | null;
+  nameKo: string;
+  nameEn: string;
+  impactDirection: ImpactDirection;
+  rationale: string;
+}
+
+export interface BriefingDetailData {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  excerpt: string;
+  bodyMarkdown: string;
+  coverImageUrl: string;
+  sectorCode: SectorCode;
+  signalType: SignalType;
+  marketScope: MarketScope;
+  thesisStatus: ThesisStatus;
+  confidencePct: number | null;
+  biasNote: string;
+  baseScenario: string;
+  checkpoints: CheckpointItem[];
+  followupLogs: FollowupLogItem[];
+  latestFollowupDate: string | null;
+  readableCharCount: number;
+  readingMinutes: number;
+  sourceName: string;
+  sourceUrl: string;
+  sourcePublishedAt: string;
+  sourceFactSummary: string;
+  surfaceNews: string;
+  hiddenMechanism: string;
+  secondOrderImpact: string;
+  counterScenario: string;
+  nonObviousScore: number;
+  editorNote: string;
+  publishedAt: string;
+  updatedAt: string;
+  issue: { id: string; slug: string; title: string; summary: string } | null;
+  edges: BriefingDetailCompanyEdge[];
+  companies: FeedCompanyChip[];
+  relatedBriefings: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    sectorCode: SectorCode;
+    signalType: SignalType;
+    thesisStatus: ThesisStatus;
+    publishedAt: string;
+  }>;
+}
+
+export async function fetchPublishedBriefingBySlug(
+  db: DbClient,
+  slug: string,
+): Promise<BriefingDetailData | null> {
+  const row = await db
+    .prepare(`
+      SELECT id, slug, title, sector_code, signal_type,
+             COALESCE(region_scope, market_scope) AS market_scope,
+             source_name, source_url, source_published_at, source_fact_summary,
+             surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+             non_obvious_score, editor_note, published_at, updated_at,
+             summary, body_markdown, cover_image_url, thesis_status,
+             confidence_pct, bias_note, base_scenario, checkpoints_json, followup_logs_json
+      FROM briefings
+      WHERE slug = ? AND status = 'published'
+    `)
+    .bind(slug)
+    .first<Record<string, unknown>>();
+
+  if (!row) return null;
+
+  const [edgesRes, tagsRes, relatedRes] = await Promise.all([
+    db
+      .prepare(`
+        SELECT e.id AS edge_id, e.impact_direction, e.rationale,
+               i.id AS issue_id, i.slug AS issue_slug, i.title AS issue_title, i.summary AS issue_summary,
+               c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
+        FROM issue_company_edges e
+        JOIN issue_nodes i ON i.id = e.issue_id
+        JOIN companies c ON c.id = e.company_id
+        WHERE e.briefing_id = ?
+          AND e.hidden_by_admin = 0
+          AND i.hidden_by_admin = 0
+        ORDER BY CASE e.impact_direction WHEN 'pressure' THEN 1 WHEN 'benefit' THEN 2 ELSE 3 END
+      `)
+      .bind(row.id)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT bc.impact_direction,
+               c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
+        FROM briefing_companies bc
+        JOIN companies c ON c.id = bc.company_id
+        WHERE bc.briefing_id = ?
+        ORDER BY CASE bc.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END
+      `)
+      .bind(row.id)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT id, slug, title, sector_code, signal_type, thesis_status, published_at
+        FROM briefings
+        WHERE status = 'published' AND sector_code = ? AND id != ?
+        ORDER BY published_at DESC
+        LIMIT 4
+      `)
+      .bind(row.sector_code, row.id)
+      .all<Record<string, unknown>>(),
+  ]);
+
+  const edgeRows = edgesRes.results ?? [];
+  const firstIssue = edgeRows[0]
+    ? {
+        id: String(edgeRows[0].issue_id),
+        slug: String(edgeRows[0].issue_slug),
+        title: String(edgeRows[0].issue_title),
+        summary: String(edgeRows[0].issue_summary ?? ''),
+      }
+    : null;
+
+  const edges: BriefingDetailCompanyEdge[] = edgeRows.map((e) => ({
+    edgeId: String(e.edge_id),
+    companyId: String(e.company_id),
+    entityType: e.entity_type as EntityType,
+    market: e.market as 'US' | 'KR' | 'GLOBAL',
+    ticker: e.ticker ? String(e.ticker) : null,
+    tvSymbol: e.tv_symbol ? String(e.tv_symbol) : null,
+    nameKo: String(e.name_ko),
+    nameEn: String(e.name_en ?? ''),
+    impactDirection: e.impact_direction as ImpactDirection,
+    rationale: String(e.rationale),
+  }));
+
+  const mergedCompanies = new Map<string, FeedCompanyChip>();
+  for (const t of tagsRes.results ?? []) {
+    const cid = String(t.company_id);
+    mergedCompanies.set(cid, {
+      id: cid,
+      entityType: t.entity_type as EntityType,
+      market: t.market as 'US' | 'KR' | 'GLOBAL',
+      ticker: t.ticker ? String(t.ticker) : null,
+      tvSymbol: t.tv_symbol ? String(t.tv_symbol) : null,
+      nameKo: String(t.name_ko),
+      nameEn: String(t.name_en ?? ''),
+      impactDirection: t.impact_direction as ImpactDirection,
+    });
+  }
+  for (const e of edges) {
+    if (!mergedCompanies.has(e.companyId)) {
+      mergedCompanies.set(e.companyId, {
+        id: e.companyId,
+        entityType: e.entityType,
+        market: e.market,
+        ticker: e.ticker,
+        tvSymbol: e.tvSymbol,
+        nameKo: e.nameKo,
+        nameEn: e.nameEn,
+        impactDirection: e.impactDirection,
+        rationale: e.rationale,
+      });
+    } else if (!mergedCompanies.get(e.companyId)!.rationale && e.rationale) {
+      mergedCompanies.get(e.companyId)!.rationale = e.rationale;
+    }
+  }
+
+  const bodyMarkdown = String(row.body_markdown ?? '');
+  const summary = String(row.summary ?? '');
+  const surfaceNews = String(row.surface_news ?? '');
+  const hiddenMechanism = String(row.hidden_mechanism ?? '');
+  const secondOrderImpact = String(row.second_order_impact ?? '');
+  const readableCharCount = countReadableChars(
+    bodyMarkdown || `${surfaceNews} ${hiddenMechanism} ${secondOrderImpact}`,
+  );
+  const checkpoints = parseCheckpointsJson(row.checkpoints_json);
+  const followupLogs = parseFollowupLogsJson(row.followup_logs_json);
+  const latestFollowupDate =
+    followupLogs.length > 0
+      ? followupLogs.reduce<string>(
+          (latest, entry) => (entry.date > latest ? entry.date : latest),
+          followupLogs[0]!.date,
+        )
+      : null;
+
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    title: String(row.title),
+    summary,
+    excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 180),
+    bodyMarkdown,
+    coverImageUrl: String(row.cover_image_url ?? ''),
+    sectorCode: row.sector_code as SectorCode,
+    signalType: row.signal_type as SignalType,
+    marketScope: (row.market_scope as MarketScope) || 'US_KR',
+    thesisStatus: (row.thesis_status as ThesisStatus) || 'watching',
+    confidencePct:
+      row.confidence_pct !== null && row.confidence_pct !== undefined
+        ? Number(row.confidence_pct)
+        : null,
+    biasNote: String(row.bias_note ?? ''),
+    baseScenario: String(row.base_scenario ?? ''),
+    checkpoints,
+    followupLogs,
+    latestFollowupDate,
+    readableCharCount,
+    readingMinutes: estimateReadingMinutes(readableCharCount),
+    sourceName: String(row.source_name ?? ''),
+    sourceUrl: String(row.source_url ?? ''),
+    sourcePublishedAt: String(row.source_published_at ?? ''),
+    sourceFactSummary: String(row.source_fact_summary ?? ''),
+    surfaceNews,
+    hiddenMechanism,
+    secondOrderImpact,
+    counterScenario: String(row.counter_scenario ?? ''),
+    nonObviousScore: Number(row.non_obvious_score ?? 4),
+    editorNote: String(row.editor_note ?? ''),
+    publishedAt: String(row.published_at ?? ''),
+    updatedAt: String(row.updated_at ?? row.published_at ?? ''),
+    issue: firstIssue,
+    edges,
+    companies: Array.from(mergedCompanies.values()),
+    relatedBriefings: (relatedRes.results ?? []).map((r) => ({
+      id: String(r.id),
+      slug: String(r.slug),
+      title: String(r.title),
+      sectorCode: r.sector_code as SectorCode,
+      signalType: r.signal_type as SignalType,
+      thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
+      publishedAt: String(r.published_at ?? ''),
+    })),
+  };
+}
+
+export interface CompanyDetailData {
+  id: string;
+  market: 'US' | 'KR';
+  ticker: string;
+  tvSymbol: string;
+  nameKo: string;
+  nameEn: string;
+  sectorCode: SectorCode;
+  briefingTimeline: Array<{
+    briefingId: string;
+    slug: string;
+    title: string;
+    sectorCode: SectorCode;
+    signalType: SignalType;
+    impactDirection: ImpactDirection;
+    rationale: string;
+    sourceName: string;
+    sourceUrl: string;
+    publishedAt: string;
+  }>;
+  connectedIssues: Array<{
+    issueId: string;
+    slug: string;
+    title: string;
+    sectorCode: SectorCode;
+    impactDirection: ImpactDirection;
+    rationale: string;
+  }>;
+  relatedColumns: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    summary: string;
+    sectorCode: SectorCode;
+    publishedAt: string;
+  }>;
+}
+
+/**
+ * Fetches ONLY verified US or KR listed_stock companies.
+ * Never returns contextual_entity (prevents TradingView widget or stock detail exposure for unlisted entities).
+ * Unions both issue_company_edges and briefing_companies so integrated reports automatically appear when enabled.
+ */
+export async function fetchListedCompanyDetail(
+  db: DbClient,
+  marketRaw: string,
+  tickerRaw: string,
+): Promise<CompanyDetailData | null> {
+  const market = marketRaw.trim().toUpperCase();
+  const ticker = tickerRaw.trim().toUpperCase();
+  if (market !== 'US' && market !== 'KR') return null;
+
+  const company = await db
+    .prepare(`
+      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code
+      FROM companies
+      WHERE entity_type = 'listed_stock'
+        AND market = ?
+        AND UPPER(ticker) = ?
+        AND is_active = 1
+    `)
+    .bind(market, ticker)
+    .first<Record<string, unknown>>();
+
+  if (!company || !company.tv_symbol || !company.ticker) return null;
+
+  const [edgeBriefingsRes, taggedBriefingsRes, issuesRes, columnsRes] = await Promise.all([
+    db
+      .prepare(`
+        SELECT DISTINCT b.id AS briefing_id, b.slug, b.title, b.sector_code, b.signal_type,
+               b.source_name, b.source_url, b.published_at,
+               e.impact_direction, e.rationale
+        FROM issue_company_edges e
+        JOIN briefings b ON b.id = e.briefing_id
+        JOIN issue_nodes i ON i.id = e.issue_id
+        WHERE e.company_id = ?
+          AND b.status = 'published'
+          AND e.hidden_by_admin = 0
+          AND i.hidden_by_admin = 0
+        ORDER BY b.published_at DESC
+      `)
+      .bind(company.id)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT b.id AS briefing_id, b.slug, b.title, b.sector_code, b.signal_type,
+               b.source_name, b.source_url, b.published_at, b.summary, b.second_order_impact,
+               bc.impact_direction
+        FROM briefing_companies bc
+        JOIN briefings b ON b.id = bc.briefing_id
+        WHERE bc.company_id = ?
+          AND b.status = 'published'
+        ORDER BY b.published_at DESC
+      `)
+      .bind(company.id)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT DISTINCT i.id AS issue_id, i.slug, i.title, i.sector_code,
+               e.impact_direction, e.rationale
+        FROM issue_company_edges e
+        JOIN issue_nodes i ON i.id = e.issue_id
+        LEFT JOIN briefings b ON b.id = e.briefing_id
+        WHERE e.company_id = ?
+          AND e.hidden_by_admin = 0
+          AND i.hidden_by_admin = 0
+          AND (
+            (e.briefing_id IS NOT NULL AND b.status = 'published')
+            OR
+            (e.briefing_id IS NULL AND e.is_manual = 1)
+          )
+        ORDER BY e.created_at DESC
+      `)
+      .bind(company.id)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT c.id, c.slug, c.title, c.summary, c.sector_code, c.published_at
+        FROM column_companies cc
+        JOIN columns c ON c.id = cc.column_id
+        WHERE cc.company_id = ? AND c.status = 'published'
+        ORDER BY c.published_at DESC
+      `)
+      .bind(company.id)
+      .all<Record<string, unknown>>(),
+  ]);
+
+  const timelineMap = new Map<string, CompanyDetailData['briefingTimeline'][number]>();
+  for (const r of edgeBriefingsRes.results ?? []) {
+    const bid = String(r.briefing_id);
+    timelineMap.set(bid, {
+      briefingId: bid,
+      slug: String(r.slug),
+      title: String(r.title),
+      sectorCode: r.sector_code as SectorCode,
+      signalType: r.signal_type as SignalType,
+      impactDirection: r.impact_direction as ImpactDirection,
+      rationale: String(r.rationale ?? ''),
+      sourceName: String(r.source_name ?? ''),
+      sourceUrl: String(r.source_url ?? ''),
+      publishedAt: String(r.published_at ?? ''),
+    });
+  }
+  for (const r of taggedBriefingsRes.results ?? []) {
+    const bid = String(r.briefing_id);
+    if (!timelineMap.has(bid)) {
+      timelineMap.set(bid, {
+        briefingId: bid,
+        slug: String(r.slug),
+        title: String(r.title),
+        sectorCode: r.sector_code as SectorCode,
+        signalType: r.signal_type as SignalType,
+        impactDirection: r.impact_direction as ImpactDirection,
+        rationale: String(r.summary || r.second_order_impact || ''),
+        sourceName: String(r.source_name ?? ''),
+        sourceUrl: String(r.source_url ?? ''),
+        publishedAt: String(r.published_at ?? ''),
+      });
+    }
+  }
+
+  const briefingTimeline = Array.from(timelineMap.values()).sort((a, b) =>
+    b.publishedAt.localeCompare(a.publishedAt),
+  );
+
+  return {
+    id: String(company.id),
+    market: company.market as 'US' | 'KR',
+    ticker: String(company.ticker),
+    tvSymbol: String(company.tv_symbol),
+    nameKo: String(company.name_ko),
+    nameEn: String(company.name_en ?? ''),
+    sectorCode: company.sector_code as SectorCode,
+    briefingTimeline,
+    connectedIssues: (issuesRes.results ?? []).map((r) => ({
+      issueId: String(r.issue_id),
+      slug: String(r.slug),
+      title: String(r.title),
+      sectorCode: r.sector_code as SectorCode,
+      impactDirection: r.impact_direction as ImpactDirection,
+      rationale: String(r.rationale),
+    })),
+    relatedColumns: (columnsRes.results ?? []).map((r) => ({
+      id: String(r.id),
+      slug: String(r.slug),
+      title: String(r.title),
+      summary: String(r.summary),
+      sectorCode: r.sector_code as SectorCode,
+      publishedAt: String(r.published_at ?? ''),
+    })),
+  };
+}

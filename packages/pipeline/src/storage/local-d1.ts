@@ -1,0 +1,295 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { resolveWorkspaceRoot } from '../env.js';
+import type { MasterCompanySeed } from '../master/contextual-seeds.js';
+
+export const DEFAULT_LOCAL_D1_RELATIVE_DIR = path.join(
+  'apps',
+  'web',
+  '.wrangler',
+  'state',
+  'v3',
+  'd1',
+  'miniflare-D1DatabaseObject',
+);
+
+const REQUIRED_D1_TABLES = [
+  'sectors',
+  'companies',
+  'raw_items',
+  'briefings',
+  'issue_nodes',
+  'issue_company_edges',
+] as const;
+
+export interface FindLocalD1Options {
+  sqlitePath?: string;
+  d1StateDir?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ParsedPipelineCliFlags {
+  mode: 'dry-run' | 'local' | 'remote';
+  dryRun: boolean;
+  local: boolean;
+  dbPath?: string;
+}
+
+export function parseCliDbFlag(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--db') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('-')) {
+        throw new Error('Missing file path after --db flag');
+      }
+      return next;
+    }
+    if (arg?.startsWith('--db=')) {
+      const value = arg.slice('--db='.length).trim();
+      if (!value) {
+        throw new Error('Empty file path in --db=<path>');
+      }
+      return value;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Strictly parses and validates pipeline CLI flags so typos (e.g. `--dryrun`, `--locla`)
+ * or invalid flag combinations (`--db` without `--local`, `--dry-run` + `--local`)
+ * fail immediately instead of accidentally running in remote production mode.
+ */
+export function parsePipelineCliFlags(argv: readonly string[]): ParsedPipelineCliFlags {
+  let dryRun = false;
+  let local = false;
+  let dbPath: string | undefined;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg) continue;
+    if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--local') {
+      local = true;
+    } else if (arg === '--db') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('-')) {
+        throw new Error('Missing file path after --db flag');
+      }
+      dbPath = next;
+      i += 1;
+    } else if (arg.startsWith('--db=')) {
+      const value = arg.slice('--db='.length).trim();
+      if (!value) {
+        throw new Error('Empty file path in --db=<path>');
+      }
+      dbPath = value;
+    } else {
+      throw new Error(
+        `Unknown CLI argument "${arg}". Supported flags: --dry-run, --local, --db <path>`,
+      );
+    }
+  }
+
+  if (dryRun && local) {
+    throw new Error('Cannot combine --dry-run and --local');
+  }
+  if (dbPath && !local) {
+    throw new Error('--db requires --local');
+  }
+
+  const mode: ParsedPipelineCliFlags['mode'] = dryRun ? 'dry-run' : local ? 'local' : 'remote';
+  return { mode, dryRun, local, dbPath };
+}
+
+function resolveExplicitSqlitePath(rawPath: string, env: NodeJS.ProcessEnv): string {
+  if (path.isAbsolute(rawPath)) {
+    return rawPath;
+  }
+
+  // When invoked from repo root via npm workspaces (`npm run pipeline:*`), process.cwd()
+  // is `packages/pipeline` while npm preserves the caller directory in INIT_CWD.
+  const searchBases: string[] = [];
+  if (env.INIT_CWD?.trim()) searchBases.push(env.INIT_CWD.trim());
+  searchBases.push(process.cwd());
+  searchBases.push(resolveWorkspaceRoot());
+
+  const uniqueBases = Array.from(new Set(searchBases.map((b) => path.resolve(b))));
+  for (const base of uniqueBases) {
+    const candidate = path.resolve(base, rawPath);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return path.resolve(uniqueBases[0]!, rawPath);
+}
+
+export function hasRequiredD1SchemaTables(sqlitePath: string): boolean {
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(sqlitePath, { readOnly: true });
+    const rows = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>;
+    const tableSet = new Set(rows.map((r) => r.name));
+    return REQUIRED_D1_TABLES.every((t) => tableSet.has(t));
+  } catch {
+    return false;
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * Discovers the migrated local Wrangler D1 SQLite database under
+ * `apps/web/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/*.sqlite`.
+ * Excludes Miniflare's internal `metadata.sqlite` and verifies required schema tables exist.
+ */
+export function findLocalWranglerD1SqlitePath(options: FindLocalD1Options = {}): string {
+  const env = options.env ?? process.env;
+  const explicit = options.sqlitePath?.trim() || env.LOCAL_D1_SQLITE_PATH?.trim();
+
+  if (explicit) {
+    const resolved = resolveExplicitSqlitePath(explicit, env);
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`Specified local D1 SQLite file does not exist: ${resolved}`);
+    }
+    if (!hasRequiredD1SchemaTables(resolved)) {
+      throw new Error(
+        `SQLite file "${resolved}" is missing required D1 tables (${REQUIRED_D1_TABLES.join(', ')}). Run "npm run db:migrate:local" first.`,
+      );
+    }
+    return resolved;
+  }
+
+  const d1Dir =
+    options.d1StateDir ?? path.join(resolveWorkspaceRoot(), DEFAULT_LOCAL_D1_RELATIVE_DIR);
+
+  if (!fs.existsSync(d1Dir)) {
+    throw new Error(
+      `Local Wrangler D1 state directory not found: ${d1Dir}. Run "npm run db:migrate:local" first (or pass --db <path>).`,
+    );
+  }
+
+  const candidates = fs
+    .readdirSync(d1Dir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith('.sqlite') &&
+        entry.name.toLowerCase() !== 'metadata.sqlite',
+    )
+    .map((entry) => {
+      const fullPath = path.join(d1Dir, entry.name);
+      const stat = fs.statSync(fullPath);
+      return { fullPath, mtimeMs: stat.mtimeMs };
+    })
+    .filter((c) => hasRequiredD1SchemaTables(c.fullPath))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  const match = candidates[0];
+  if (!match) {
+    throw new Error(
+      `No migrated local Wrangler D1 SQLite database found in ${d1Dir}. Run "npm run db:migrate:local" first (or pass --db <path>).`,
+    );
+  }
+
+  return match.fullPath;
+}
+
+export function openLocalWranglerD1(sqlitePath: string): DatabaseSync {
+  const db = new DatabaseSync(sqlitePath);
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+  return db;
+}
+
+export function readExistingRawUrlHashesFromLocalSqlite(db: DatabaseSync): Set<string> {
+  const rows = db
+    .prepare(`
+      SELECT url_hash
+      FROM raw_items
+      WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days')
+      ORDER BY created_at DESC
+      LIMIT 5000
+    `)
+    .all() as Array<{ url_hash: string }>;
+  return new Set(rows.map((r) => r.url_hash));
+}
+
+export function saveCompaniesToLocalSqlite(
+  db: DatabaseSync,
+  companies: readonly MasterCompanySeed[],
+): { upserted: number } {
+  if (companies.length === 0) return { upserted: 0 };
+
+  // Deduplicate by id and (market, ticker) to satisfy both PRIMARY KEY and idx_companies_market_ticker
+  const dedupedById = new Map<string, MasterCompanySeed>();
+  const seenMarketTicker = new Map<string, string>();
+  for (const company of companies) {
+    if (company.entityType === 'listed_stock' && company.ticker) {
+      const mtKey = `${company.market}:${company.ticker}`;
+      const prevId = seenMarketTicker.get(mtKey);
+      if (prevId && prevId !== company.id) {
+        dedupedById.delete(prevId);
+      }
+      seenMarketTicker.set(mtKey, company.id);
+    }
+    dedupedById.set(company.id, company);
+  }
+
+  const nowIso = new Date().toISOString();
+  const rows = Array.from(dedupedById.values());
+
+  db.exec('BEGIN');
+  try {
+    const upsertStmt = db.prepare(`
+      INSERT INTO companies (
+        id, entity_type, market, ticker, tv_symbol, name_ko, name_en, aliases_json, sector_code, is_active, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_ko = excluded.name_ko,
+        name_en = excluded.name_en,
+        tv_symbol = excluded.tv_symbol,
+        aliases_json = excluded.aliases_json,
+        sector_code = excluded.sector_code,
+        is_active = excluded.is_active,
+        updated_at = excluded.updated_at
+      ON CONFLICT(market, ticker) WHERE ticker IS NOT NULL DO UPDATE SET
+        name_ko = excluded.name_ko,
+        name_en = excluded.name_en,
+        tv_symbol = excluded.tv_symbol,
+        aliases_json = excluded.aliases_json,
+        sector_code = excluded.sector_code,
+        is_active = excluded.is_active,
+        updated_at = excluded.updated_at
+    `);
+
+    for (const c of rows) {
+      const isCtx = c.entityType === 'contextual_entity';
+      upsertStmt.run(
+        c.id,
+        c.entityType,
+        isCtx ? 'GLOBAL' : c.market,
+        isCtx ? null : c.ticker,
+        isCtx ? null : c.tvSymbol,
+        c.nameKo,
+        c.nameEn,
+        JSON.stringify(c.aliases),
+        c.sectorCode,
+        nowIso,
+      );
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  return { upserted: rows.length };
+}
