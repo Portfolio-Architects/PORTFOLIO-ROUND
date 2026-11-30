@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Production Smoke Test Script (Task 21)
+ * Production Smoke Test Script
  * Verifies:
- * 1) Public routes (/, /map, /columns) return 200 with Cache-Control headers & expected markers
- * 2) Unauthorized requests to /admin, /api/admin/texts, /api/ingest/drafts are blocked (401/403/302 to CF Access)
- * 3) Invalid company / briefing paths return 404
- * 4) Reports Cloudflare CF-Cache-Status header across two consecutive GET requests
+ * 1) Public routes (/, /about, /privacy, /robots.txt, /sitemap.xml, /rss.xml) return 200
+ * 2) Removed admin routes (/admin, /admin/drafts, /api/admin/texts) return 404 directly
+ * 3) Unauthorized requests to /api/ingest/drafts and /api/ingest/state are blocked with 401
+ * 4) Invalid company paths return 404
  *
  * Usage:
- *   node scripts/smoke-prod.mjs --url https://your-domain.com
+ *   node scripts/smoke-prod.mjs --url https://portfolio-trade.pages.dev
  */
 
 const args = process.argv.slice(2);
@@ -44,22 +44,24 @@ await check('GET / (Home Dashboard & Signature Donut)', async () => {
   return `status=200, cache-control="${cc}", CF-Cache-Status=${cf1} -> ${cf2}`;
 });
 
-await check('GET /map (Structured Connection Flow Map)', async () => {
-  const res = await fetch(`${baseUrl}/map`);
+await check('GET /about (Editorial About Page)', async () => {
+  const res = await fetch(`${baseUrl}/about`);
   if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
   return `status=200`;
 });
 
-await check('GET /columns (Editor Columns Archive)', async () => {
-  const res = await fetch(`${baseUrl}/columns`);
-  if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
-  return `status=200`;
-});
-
-await check('GET /privacy (Privacy Policy & Disclaimer for AdSense)', async () => {
+await check('GET /privacy (Privacy Policy & Disclaimer)', async () => {
   const res = await fetch(`${baseUrl}/privacy`);
   if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
   return `status=200`;
+});
+
+await check('GET /robots.txt, /sitemap.xml, /rss.xml -> 200', async () => {
+  for (const path of ['/robots.txt', '/sitemap.xml', '/rss.xml']) {
+    const res = await fetch(`${baseUrl}${path}`);
+    if (res.status !== 200) throw new Error(`${path} expected 200, got ${res.status}`);
+  }
+  return `all crawler endpoints returned 200`;
 });
 
 await check('GET /companies/global/openai (Unlisted Contextual Entity -> 404)', async () => {
@@ -80,17 +82,14 @@ await check('POST /api/ingest/drafts & GET /api/ingest/state without Bearer toke
   return `401 Unauthorized properly enforced on both ingest endpoints`;
 });
 
-await check('GET /api/admin/texts unauthenticated guard (Production check)', async () => {
-  const isLocal = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1');
-  const res = await fetch(`${baseUrl}/api/admin/texts`, { redirect: 'manual' });
-  if (isLocal) {
-    return `local target returned HTTP ${res.status} (verify 401/302 on production domain)`;
+await check('Removed /admin & /api/admin routes return 404 directly (no Cloudflare Access redirect)', async () => {
+  for (const path of ['/admin', '/admin/drafts', '/api/admin/texts']) {
+    const res = await fetch(`${baseUrl}${path}`, { redirect: 'manual' });
+    if (res.status !== 404) {
+      throw new Error(`${path} expected 404, got ${res.status}`);
+    }
   }
-  const blocked = res.status === 401 || res.status === 403 || res.status === 302;
-  if (!blocked) {
-    throw new Error(`Expected 401/403/302 Cloudflare Access block on prod, got ${res.status}`);
-  }
-  return `Blocked with HTTP ${res.status}`;
+  return `all removed admin paths returned 404 directly`;
 });
 
 const failed = results.filter((r) => !r.ok);

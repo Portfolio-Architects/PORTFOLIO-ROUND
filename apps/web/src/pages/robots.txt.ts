@@ -6,7 +6,6 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const body = [
     'User-agent: *',
     'Allow: /',
-    'Disallow: /admin/',
     'Disallow: /api/',
     '',
     `Sitemap: ${siteOrigin}/sitemap.xml`,

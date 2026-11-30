@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchPublicConnectionGraph } from '../src/lib/queries/graph.js';
-import { updateGraphEdgeWithOverride } from '../src/lib/admin-service.js';
 
 describe('Structured directional flow connection map queries (Task 12)', () => {
-  it('renders US-KR cross-border, KR-only, and contextual entities while hiding draft-only & admin-hidden edges', async () => {
+  it('renders US-KR cross-border, KR-only, and contextual entities while hiding draft-only & hidden edges', async () => {
     const db = createSeededTestD1();
     try {
       const graph = await fetchPublicConnectionGraph(db);
@@ -25,8 +24,8 @@ describe('Structured directional flow connection map queries (Task 12)', () => {
       // Related editor columns attached by company ID
       expect(graph.columnsByCompany['kr-005930']?.length).toBeGreaterThanOrEqual(1);
 
-      // Hiding an edge via admin immediately excludes it from public graph
-      await updateGraphEdgeWithOverride(db, 'edge-04', { hiddenByAdmin: true });
+      // Marking an edge hidden immediately excludes it from public graph
+      await db.prepare("UPDATE issue_company_edges SET hidden_by_admin = 1 WHERE id = 'edge-04'").run();
       const afterHide = await fetchPublicConnectionGraph(db);
       const updatedMem = afterHide.issues.find((i) => i.id === 'iss-memory-pricing');
       expect(updatedMem?.edges.some((e) => e.id === 'edge-04')).toBe(false);

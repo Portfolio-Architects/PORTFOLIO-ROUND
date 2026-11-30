@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { verifyBearerToken } from '../../../lib/auth.js';
 import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
-import { ingestCompaniesIntoD1 } from '../../../lib/admin-service.js';
+import { ingestCompaniesIntoD1 } from '../../../lib/ingest-service.js';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });

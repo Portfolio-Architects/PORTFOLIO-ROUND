@@ -7,8 +7,6 @@ pages_build_output_dir = "./dist"
 [vars]
 PUBLIC_SITE_URL = "http://localhost:4321"
 R2_PUBLIC_BASE_URL = "http://localhost:4321/api/media"
-ADMIN_DEV_BYPASS = "true"
-ADMIN_DEV_EMAIL = "editor@localhost"
 
 [[d1_databases]]
 binding = "DB"
@@ -22,15 +20,12 @@ bucket_name = "second-order-media"
 
 # ==============================================================================
 # Production Environment (Cloudflare Pages Dashboard / wrangler pages deploy)
-# Replace database_id, bucket_name, PUBLIC_SITE_URL, R2_PUBLIC_BASE_URL, and
-# set secrets (CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, INGEST_API_TOKEN,
-# CLOUDFLARE_ZONE_ID, CLOUDFLARE_CACHE_PURGE_TOKEN) via Cloudflare Dashboard.
-# NEVER enable ADMIN_DEV_BYPASS in production!
+# Set INGEST_API_TOKEN secret via Cloudflare Pages environment variables.
+# Content & site settings are managed directly via D1 / Git (no /admin web CMS).
 # ==============================================================================
 [env.production.vars]
 PUBLIC_SITE_URL = "https://portfolio-trade.pages.dev"
 R2_PUBLIC_BASE_URL = ""
-ADMIN_DEV_BYPASS = "false"
 
 [[env.production.d1_databases]]
 binding = "DB"

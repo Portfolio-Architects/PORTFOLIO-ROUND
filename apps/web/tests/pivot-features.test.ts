@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { APIContext } from 'astro';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
-import { loadSiteContext } from '../src/lib/db.js';
-import {
-  computeAdSenseReadiness,
-  createAdminBriefing,
-  ingestDraftsIntoD1,
-  updateSiteTextsAndSectors,
-} from '../src/lib/admin-service.js';
+import { ingestDraftsIntoD1 } from '../src/lib/ingest-service.js';
 import {
   decodeHtmlEntities,
   isSafeEmail,
@@ -38,7 +32,7 @@ function makeApiContext(db: ReturnType<typeof createSeededTestD1>, path: string)
   } as unknown as APIContext;
 }
 
-describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Readiness & Crawler Endpoints', () => {
+describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Crawler Endpoints', () => {
   it('renders bar & line ```chart blocks (including negatives, decimals, flat series, single point) and falls back safely on malformed blocks', () => {
     const md = [
       '## 비교표와 인라인 그래프',
@@ -169,7 +163,7 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
         drafts: [
           {
             slug: 'oracle-cloud-ai-remap-test',
-            title: '오라클 클라우드 증설 — 비정규 companyId 리맵 테스트',
+            title: '오라클 클라우드 증설 비정규 ID 리맵 테스트',
             sectorCode: 'semiconductor_ai',
             signalType: 'capex_order',
             marketScope: 'US',
@@ -234,26 +228,41 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
     }
   });
 
-  it('supports minimal 3-field pure macro_shift GLOBAL articles and lightweight briefing_companies tags unioned into company detail', async () => {
+  it('supports minimal macro_shift GLOBAL articles and lightweight briefing_companies tags unioned into company detail', async () => {
     const db = createSeededTestD1();
     try {
-      // 1. Minimal 3-field pure macro essay (0 stocks, empty sourceUrl, empty 3-step summary)
-      const macroCreated = await createAdminBriefing(db, {
-        title: '인구 구조 변화 — 자동화 자본재의 장기 흐름',
-        sectorCode: 'macro_shift',
-        marketScope: 'GLOBAL',
-        bodyMarkdown: '## 거시 흐름\n\n종목 태그와 출처 URL 없이도 자유롭게 발행됩니다.',
-        thesisStatus: 'watching',
-        confidencePct: 65,
-        biasNote: '자동화 낙관 편향 주의',
-        baseScenario: '노동력 부족이 자동화 설비투자를 가속한다.',
-        counterScenario: '경기 침체 시 설비투자 집행이 이연된다.',
-        checkpoints: [{ label: '제조업 임금 상승률', status: 'ok', note: '추세 지속' }],
-        followupLogs: [{ date: '2026-11-29', tag: '초기 기록', note: '첫 관찰 시작' }],
-        status: 'published',
-      });
+      const nowIso = '2026-11-29T00:00:00.000Z';
 
-      const macroDetail = await fetchPublishedBriefingBySlug(db, macroCreated.slug);
+      // 1. Minimal pure macro essay (0 stocks, empty sourceUrl, empty 3-step summary)
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope, region_scope,
+            source_name, source_url, source_published_at, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, editor_note, is_pinned, created_by, published_at, created_at, updated_at,
+            summary, body_markdown, cover_image_url, thesis_status, confidence_pct,
+            bias_note, base_scenario, checkpoints_json, followup_logs_json, research_pack_json
+          ) VALUES (
+            'brf-macro-direct-01', 'macro-automation-capex-flow', 'published',
+            '인구 구조 변화와 자동화 자본재 흐름', 'macro_shift', 'contrarian', 'US_KR', 'GLOBAL',
+            '', '', '', '', '', '', '', '경기 침체 시 설비투자 집행이 이연된다.',
+            4, '', 0, 'editor', ?, ?, ?,
+            '', '## 거시 흐름\n\n종목 태그와 출처 URL 없이도 자유롭게 발행됩니다.', '', 'watching', 65,
+            '자동화 낙관 편향 주의', '노동력 부족이 자동화 설비투자를 가속한다.',
+            ?, ?, '{}'
+          )
+        `)
+        .bind(
+          nowIso,
+          nowIso,
+          nowIso,
+          JSON.stringify([{ label: '제조업 임금 상승률', status: 'ok', note: '추세 지속' }]),
+          JSON.stringify([{ date: '2026-11-29', tag: '초기 기록', note: '첫 관찰 시작' }]),
+        )
+        .run();
+
+      const macroDetail = await fetchPublishedBriefingBySlug(db, 'macro-automation-capex-flow');
       expect(macroDetail).not.toBeNull();
       expect(macroDetail?.marketScope).toBe('GLOBAL');
       expect(macroDetail?.sourceUrl).toBe('');
@@ -262,19 +271,38 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
       expect(macroDetail?.followupLogs).toHaveLength(1);
 
       // 2. Lightweight briefing_companies tag WITHOUT issue_company_edges MUST appear in fetchListedCompanyDetail union
-      const taggedReport = await createAdminBriefing(db, {
-        title: '엔비디아 블랙웰 전력 밀도 — 가벼운 종목 태그 연동 테스트',
-        sectorCode: 'semiconductor_ai',
-        marketScope: 'US',
-        summary: 'briefing_companies 조인 테이블만 사용한 종목 태그 테스트 요약.',
-        bodyMarkdown: '## 본문\n\n엔비디아 전력 밀도 분석 본문입니다.',
-        companyTags: [{ companyId: 'us-nvda', impactDirection: 'benefit' }],
-        status: 'published',
-      });
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope, region_scope,
+            source_name, source_url, source_published_at, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, editor_note, is_pinned, created_by, published_at, created_at, updated_at,
+            summary, body_markdown, cover_image_url, thesis_status, confidence_pct,
+            bias_note, base_scenario, checkpoints_json, followup_logs_json, research_pack_json
+          ) VALUES (
+            'brf-tag-nvda-01', 'nvda-blackwell-power-density-tag-test', 'published',
+            '엔비디아 블랙웰 전력 밀도 종목 태그 테스트', 'semiconductor_ai', 'contrarian', 'US', 'US',
+            '', '', '', '', '', '', '', '',
+            4, '', 0, 'editor', ?, ?, ?,
+            'briefing_companies 조인 테이블만 사용한 종목 태그 테스트 요약.', '## 본문\n\n엔비디아 전력 밀도 분석 본문입니다.', '', 'watching', NULL,
+            '', '', '[]', '[]', '{}'
+          )
+        `)
+        .bind(nowIso, nowIso, nowIso)
+        .run();
+
+      await db
+        .prepare(
+          "INSERT INTO briefing_companies (briefing_id, company_id, impact_direction) VALUES ('brf-tag-nvda-01', 'us-nvda', 'benefit')",
+        )
+        .run();
 
       const nvdaDetail = await fetchListedCompanyDetail(db, 'US', 'NVDA');
       expect(nvdaDetail).not.toBeNull();
-      expect(nvdaDetail?.briefingTimeline.some((b) => b.slug === taggedReport.slug)).toBe(true);
+      expect(
+        nvdaDetail?.briefingTimeline.some((b) => b.slug === 'nvda-blackwell-power-density-tag-test'),
+      ).toBe(true);
     } finally {
       db.close();
     }
@@ -357,7 +385,7 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
     expect(new Set(editorial.toc.map((h) => h.id)).size).toBe(editorial.toc.length);
   });
 
-  it('validates contact emails strictly before allowing mailto links', async () => {
+  it('validates contact emails strictly before allowing mailto links', () => {
     const validEmails = [
       'editor@example.com',
       'Editor+News@Example.COM',
@@ -392,47 +420,6 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
     for (const bad of unsafeOrInvalid) {
       expect(isSafeEmail(bad), `expected invalid: ${bad}`).toBe(false);
     }
-
-    // AdSense readiness also rejects malformed contact emails
-    const db = createSeededTestD1();
-    try {
-      await updateSiteTextsAndSectors(db, {
-        texts: { 'about.contact_email': 'editor@example.com?subject=hack' },
-      });
-      const ctx = await loadSiteContext(db);
-      const readiness = await computeAdSenseReadiness(db, ctx.texts);
-      expect(readiness.infra.hasContactEmail).toBe(false);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('computes live AdSense readiness metrics accurately from D1', async () => {
-    const db = createSeededTestD1();
-    try {
-      const { texts } = await loadSiteContext(db);
-      const readiness = await computeAdSenseReadiness(db, texts);
-      expect(readiness.publishedCount).toBe(6);
-      expect(readiness.qualifiedLongFormCount).toBe(6);
-      expect(readiness.withVisualsCount).toBe(6);
-      expect(readiness.targetPostCount).toBe(20);
-      expect(readiness.thinPagesHidden).toBe(true);
-      expect(readiness.infra.hasAboutBody).toBe(true);
-      expect(readiness.infra.hasDisclaimer).toBe(true);
-      expect(readiness.infra.hasContactEmail).toBe(false);
-
-      // Turning on enable_map flips thinPagesHidden to false
-      await updateSiteTextsAndSectors(db, {
-        texts: { 'features.enable_map': 'true', 'about.contact_email': 'editor@example.com' },
-      });
-      const updatedCtx = await loadSiteContext(db);
-      const updatedReadiness = await computeAdSenseReadiness(db, updatedCtx.texts);
-      expect(updatedReadiness.thinPagesHidden).toBe(false);
-      expect(updatedReadiness.enabledThinPages).toContain('연결 지도(/map)');
-      expect(updatedReadiness.infra.hasContactEmail).toBe(true);
-    } finally {
-      db.close();
-    }
   });
 
   it('serves /robots.txt, /sitemap.xml (respecting feature toggles), /rss.xml, and /ads.txt (404 when empty)', async () => {
@@ -442,7 +429,7 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
       const robotsRes = await robotsGet(makeApiContext(db, '/robots.txt'));
       expect(robotsRes.status).toBe(200);
       const robotsText = await robotsRes.text();
-      expect(robotsText).toContain('Disallow: /admin/');
+      expect(robotsText).not.toContain('/admin/');
       expect(robotsText).toContain('Disallow: /api/');
       expect(robotsText).toContain('Sitemap: https://journal.example.com/sitemap.xml');
 
@@ -459,9 +446,11 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
       expect(sitemapOff).not.toContain('<loc>https://journal.example.com/columns</loc>');
 
       // Enable map & columns -> sitemap dynamically includes them
-      await updateSiteTextsAndSectors(db, {
-        texts: { 'features.enable_map': 'true', 'features.enable_columns_tab': 'true' },
-      });
+      await db
+        .prepare(
+          "UPDATE site_texts SET custom_value = 'true' WHERE key IN ('features.enable_map', 'features.enable_columns_tab')",
+        )
+        .run();
       const sitemapOn = await (await sitemapGet(makeApiContext(db, '/sitemap.xml'))).text();
       expect(sitemapOn).toContain('<loc>https://journal.example.com/map</loc>');
       expect(sitemapOn).toContain('<loc>https://journal.example.com/columns</loc>');
@@ -479,9 +468,11 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays, Read
       const adsEmptyRes = await adsTxtGet(makeApiContext(db, '/ads.txt'));
       expect(adsEmptyRes.status).toBe(404);
 
-      await updateSiteTextsAndSectors(db, {
-        texts: { 'ads.ads_txt': 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0' },
-      });
+      await db
+        .prepare(
+          "UPDATE site_texts SET custom_value = 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0' WHERE key = 'ads.ads_txt'",
+        )
+        .run();
       const adsFilledRes = await adsTxtGet(makeApiContext(db, '/ads.txt'));
       expect(adsFilledRes.status).toBe(200);
       expect(adsFilledRes.headers.get('content-type')).toContain('text/plain');

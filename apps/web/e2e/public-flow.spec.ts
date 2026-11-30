@@ -167,10 +167,17 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(privacyRes?.status()).toBe(200);
     await expect(page.locator('main h1')).toContainText('개인정보처리방침');
 
+    // Removed admin routes return HTTP 404 directly
+    expect((await request.get('/admin')).status()).toBe(404);
+    expect((await request.get('/admin/drafts')).status()).toBe(404);
+    expect((await request.get('/api/admin/texts')).status()).toBe(404);
+
     // Crawler endpoints
     const robotsRes = await request.get('/robots.txt');
     expect(robotsRes.status()).toBe(200);
-    expect(await robotsRes.text()).toContain('Disallow: /admin/');
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain('Disallow: /api/');
+    expect(robotsText).not.toContain('/admin/');
 
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);

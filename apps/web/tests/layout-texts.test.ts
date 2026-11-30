@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { isAdEnabled, isFeatureEnabled } from '@second-order/shared';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { loadSiteContext, setNoStoreHeaders, setPublicCacheHeaders } from '../src/lib/db.js';
-import { updateSiteTextsAndSectors } from '../src/lib/admin-service.js';
 
 describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', () => {
   it('loads D1 overrides over defaults and falls back safely when cleared to null', async () => {
@@ -17,16 +16,16 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       expect(isFeatureEnabled(initial.texts, 'features.enable_columns_tab')).toBe(false);
       expect(initial.sectors).toHaveLength(9);
 
-      await updateSiteTextsAndSectors(db, {
-        texts: {
-          'nav.tab_home': '밸류체인 관점 허브',
-          'ads.enabled': 'true',
-          'features.enable_map': 'true',
-        },
-        sectors: {
-          semiconductor_ai: 'AI·HBM 반도체',
-        },
-      });
+      await db
+        .prepare("UPDATE site_texts SET custom_value = '밸류체인 관점 허브' WHERE key = 'nav.tab_home'")
+        .run();
+      await db.prepare("UPDATE site_texts SET custom_value = 'true' WHERE key = 'ads.enabled'").run();
+      await db
+        .prepare("UPDATE site_texts SET custom_value = 'true' WHERE key = 'features.enable_map'")
+        .run();
+      await db
+        .prepare("UPDATE sectors SET custom_label = 'AI·HBM 반도체' WHERE code = 'semiconductor_ai'")
+        .run();
 
       const updated = await loadSiteContext(db);
       expect(updated.texts['nav.tab_home']).toBe('밸류체인 관점 허브');
@@ -35,10 +34,15 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       expect(updated.sectors.find((s) => s.code === 'semiconductor_ai')?.displayLabel).toBe('AI·HBM 반도체');
 
       // Reset to defaults via null
-      await updateSiteTextsAndSectors(db, {
-        texts: { 'nav.tab_home': null, 'ads.enabled': null, 'features.enable_map': null },
-        sectors: { semiconductor_ai: null },
-      });
+      await db
+        .prepare(
+          "UPDATE site_texts SET custom_value = NULL WHERE key IN ('nav.tab_home', 'ads.enabled', 'features.enable_map')",
+        )
+        .run();
+      await db
+        .prepare("UPDATE sectors SET custom_label = NULL WHERE code = 'semiconductor_ai'")
+        .run();
+
       const restored = await loadSiteContext(db);
       expect(restored.texts['nav.tab_home']).toBe('오늘의 관점');
       expect(isAdEnabled(restored.texts)).toBe(false);
@@ -49,7 +53,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     }
   });
 
-  it('sets consistent public edge cache headers and admin no-store headers', () => {
+  it('sets consistent public edge cache headers and private no-store headers', () => {
     const pub = new Headers();
     setPublicCacheHeaders(pub, { browserMaxAge: 0, edgeMaxAge: 300 });
     expect(pub.get('Cache-Control')).toContain('max-age=0, must-revalidate');

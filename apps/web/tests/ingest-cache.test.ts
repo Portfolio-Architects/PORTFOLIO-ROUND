@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { verifyBearerToken } from '../src/lib/auth.js';
-import { ingestCompaniesIntoD1, ingestDraftsIntoD1 } from '../src/lib/admin-service.js';
-import {
-  collectCompanyDetailPaths,
-  getCorePublicPaths,
-  purgeCloudflareCache,
-} from '../src/lib/cache-purge.js';
+import { ingestCompaniesIntoD1, ingestDraftsIntoD1 } from '../src/lib/ingest-service.js';
 
-describe('Phase 3 ingest API security, idempotency & Cloudflare Cache Purge (Task 18)', () => {
+describe('Phase 3 ingest API security & idempotency', () => {
   it('enforces constant-time Bearer token authentication for ingest endpoints', () => {
     const okReq = new Request('https://radar.example.com/api/ingest/drafts', {
       headers: { Authorization: 'Bearer super-secret-token-123' },
@@ -65,7 +60,7 @@ describe('Phase 3 ingest API security, idempotency & Cloudflare Cache Purge (Tas
         drafts: [
           {
             slug: 'custom-asic-networking-bottleneck-2026',
-            title: '하이퍼스케일러 자체 AI 칩 확산 — 커스텀 ASIC·고속 네트워킹 병목',
+            title: '하이퍼스케일러 자체 AI 칩이 늘수록 브로드컴이 바빠지는 이유',
             sectorCode: 'semiconductor_ai',
             signalType: 'capex_order',
             marketScope: 'US',
@@ -161,10 +156,6 @@ describe('Phase 3 ingest API security, idempotency & Cloudflare Cache Purge (Tas
         }),
       ).rejects.toThrow();
 
-      // collectCompanyDetailPaths resolves listed stock routes & excludes contextual entities
-      const compPaths = await collectCompanyDetailPaths(db, ['us-avgo', 'kr-005930', 'ctx-anthropic']);
-      expect(compPaths.sort()).toEqual(['/companies/kr/005930', '/companies/us/AVGO']);
-
       const savedRow = await db
         .prepare(
           "SELECT status, published_at, body_markdown, surface_news, second_order_impact, research_pack_json FROM briefings WHERE slug = 'custom-asic-networking-bottleneck-2026'",
@@ -217,51 +208,5 @@ describe('Phase 3 ingest API security, idempotency & Cloudflare Cache Purge (Tas
     } finally {
       db.close();
     }
-  });
-
-  it('calls Cloudflare Zone Cache Purge API with exact URLs and no-ops safely in local env', async () => {
-    // Local no-op when zone credentials missing
-    const noopRes = await purgeCloudflareCache(getCorePublicPaths(['/briefings/test']), {
-      PUBLIC_SITE_URL: 'http://localhost:4321',
-    });
-    expect(noopRes.noop).toBe(true);
-    expect(noopRes.purged).toBe(false);
-
-    // Production purge payload verification
-    let capturedUrl = '';
-    let capturedBody: { files?: string[] } = {};
-    let capturedAuth = '';
-    const mockFetch: typeof fetch = async (input, init) => {
-      capturedUrl = String(input);
-      capturedBody = JSON.parse(String(init?.body ?? '{}'));
-      capturedAuth = (init?.headers as Record<string, string>)?.Authorization ?? '';
-      return new Response(JSON.stringify({ success: true }), { status: 200 });
-    };
-
-    const prodRes = await purgeCloudflareCache(
-      getCorePublicPaths(['/briefings/dell-ai-server']),
-      {
-        PUBLIC_SITE_URL: 'https://radar.example.com',
-        CLOUDFLARE_ZONE_ID: 'zone-abc',
-        CLOUDFLARE_CACHE_PURGE_TOKEN: 'purge-secret',
-      },
-      mockFetch,
-    );
-
-    expect(prodRes.purged).toBe(true);
-    expect(prodRes.noop).toBe(false);
-    expect(capturedUrl).toBe('https://api.cloudflare.com/client/v4/zones/zone-abc/purge_cache');
-    expect(capturedAuth).toBe('Bearer purge-secret');
-    expect(capturedBody.files).toEqual([
-      'https://radar.example.com/',
-      'https://radar.example.com/about',
-      'https://radar.example.com/privacy',
-      'https://radar.example.com/sitemap.xml',
-      'https://radar.example.com/rss.xml',
-      'https://radar.example.com/ads.txt',
-      'https://radar.example.com/map',
-      'https://radar.example.com/columns',
-      'https://radar.example.com/briefings/dell-ai-server',
-    ]);
   });
 });

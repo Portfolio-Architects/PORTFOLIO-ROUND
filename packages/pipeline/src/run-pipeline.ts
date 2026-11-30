@@ -538,7 +538,7 @@ export async function runPipelineCli(
   log(markdownSummary);
   if (mode === 'local' && resolvedSqlitePath) {
     log(
-      `[run-pipeline] local D1 updated (${resolvedSqlitePath}): saved=${saveResult?.savedBriefings ?? 0}, skipped=${saveResult?.skippedExisting ?? 0}, rawItems=${saveResult?.upsertedRawItems ?? 0}. Inspect drafts at /admin/drafts.`,
+      `[run-pipeline] local D1 updated (${resolvedSqlitePath}): saved=${saveResult?.savedBriefings ?? 0}, skipped=${saveResult?.skippedExisting ?? 0}, rawItems=${saveResult?.upsertedRawItems ?? 0}. Inspect drafts in D1 (briefings table, status='draft').`,
     );
   }
 
