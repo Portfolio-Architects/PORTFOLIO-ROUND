@@ -1,6 +1,49 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { DEFAULT_SECTORS } from '@second-order/shared';
 import type { TriggerPattern } from '@second-order/shared';
 import type { RawCollectedItem } from '../collectors/types.js';
+import { resolveWorkspaceRoot } from '../env.js';
+
+export interface PublishedTasteExample {
+  title: string;
+  sectorCode?: string;
+}
+
+export interface ArchivedTasteExample {
+  title: string;
+  editorNote?: string;
+}
+
+export interface OperatorTasteFeedback {
+  recentPublished?: readonly PublishedTasteExample[];
+  recentArchived?: readonly ArchivedTasteExample[];
+}
+
+export interface BuildSystemPromptOptions {
+  editorialRulesMarkdown?: string;
+  tasteFeedback?: OperatorTasteFeedback;
+  workspaceRoot?: string;
+}
+
+const MAX_EDITORIAL_RULES_CHARS = 6000;
+
+/**
+ * Loads the live operator writing & draft-selection rules directly from repo root `AGENTS.md`
+ * so conversational refinements automatically upgrade the daily draft pipeline without duplication.
+ */
+export function loadEditorialRulesFromAgentsMd(workspaceRoot?: string): string {
+  try {
+    const root = workspaceRoot ?? resolveWorkspaceRoot();
+    const agentsPath = path.join(root, 'AGENTS.md');
+    if (!fs.existsSync(agentsPath)) return '';
+    const raw = fs.readFileSync(agentsPath, 'utf-8').trim();
+    if (!raw) return '';
+    return raw.length > MAX_EDITORIAL_RULES_CHARS ? raw.slice(0, MAX_EDITORIAL_RULES_CHARS) : raw;
+  } catch {
+    return '';
+  }
+}
 
 const SECTOR_GUIDE = DEFAULT_SECTORS.map((s) => `- "${s.code}": ${s.defaultLabel}`).join('\n');
 
@@ -96,6 +139,57 @@ ${SECTOR_GUIDE}
     }
   ]
 }`;
+
+export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions = {}): string {
+  const sections: string[] = [SECOND_ORDER_SYSTEM_PROMPT];
+
+  const rulesText =
+    options.editorialRulesMarkdown !== undefined
+      ? options.editorialRulesMarkdown.trim()
+      : loadEditorialRulesFromAgentsMd(options.workspaceRoot);
+
+  if (rulesText) {
+    sections.push(
+      [
+        '[운영자 문체·제목·피드백 기준 (AGENTS.md 실시간 연동 — 반드시 준수)]',
+        rulesText,
+      ].join('\n'),
+    );
+  }
+
+  const published = (options.tasteFeedback?.recentPublished ?? [])
+    .filter((item) => item.title.trim().length > 0)
+    .slice(0, 8);
+  if (published.length > 0) {
+    const lines = published.map((item) =>
+      item.sectorCode ? `- [${item.sectorCode}] ${item.title.trim()}` : `- ${item.title.trim()}`,
+    );
+    sections.push(
+      [
+        '[운영자가 실제로 채택해 발행한 최근 글 제목 (이 말투와 관심 축을 참고하세요)]',
+        ...lines,
+      ].join('\n'),
+    );
+  }
+
+  const archived = (options.tasteFeedback?.recentArchived ?? [])
+    .filter((item) => item.title.trim().length > 0)
+    .slice(0, 5);
+  if (archived.length > 0) {
+    const lines = archived.map((item) => {
+      const note = item.editorNote?.trim();
+      return note ? `- ${item.title.trim()} (폐기 메모: ${note})` : `- ${item.title.trim()}`;
+    });
+    sections.push(
+      [
+        '[운영자가 보관·폐기한 초안 (이런 제목 스타일이나 뻔한 주제는 피하세요)]',
+        ...lines,
+      ].join('\n'),
+    );
+  }
+
+  return sections.join('\n\n');
+}
 
 export function buildReasoningUserPrompt(
   item: RawCollectedItem,

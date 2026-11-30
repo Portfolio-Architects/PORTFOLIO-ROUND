@@ -537,6 +537,7 @@ describe('Local Wrangler D1 discovery & persistence', () => {
     expect(res.mode).toBe('remote');
     expect(res.savedCount).toBe(1);
     expect(called).toEqual([
+      'GET https://radar.example.com/api/ingest/state',
       'POST https://radar.example.com/api/ingest/companies',
       'POST https://radar.example.com/api/ingest/drafts',
     ]);

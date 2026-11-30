@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
 import type { RawCollectedItem } from '../src/collectors/types.js';
-import { verifyExtractedNumbersAgainstSource, verifySecondOrderCandidate } from '../src/ai/gates.js';
+import {
+  enforceEditorialTitleStyle,
+  sanitizeEditorialTitle,
+  verifyExtractedNumbersAgainstSource,
+  verifySecondOrderCandidate,
+} from '../src/ai/gates.js';
 import { GeminiWithWorkersAiFallbackClient } from '../src/ai/llm-client.js';
+import {
+  buildSecondOrderSystemPrompt,
+  loadEditorialRulesFromAgentsMd,
+} from '../src/ai/prompts.js';
+import { fetchIngestState } from '../src/storage/save-drafts.js';
 import { CompanyResolver } from '../src/master/resolver.js';
 import { runFourStagePipeline } from '../src/run-pipeline.js';
 
@@ -395,5 +405,108 @@ describe('Gemini primary + Cloudflare Workers AI fallback client', () => {
     expect(calledUrls).toHaveLength(2);
     expect(calledUrls[0]).toContain('generativelanguage.googleapis.com');
     expect(calledUrls[1]).toContain('api.cloudflare.com');
+  });
+
+  it('injects live AGENTS.md rules and operator published/archived taste signals into LLM system prompt', async () => {
+    const rules = loadEditorialRulesFromAgentsMd();
+    expect(rules).toContain('대화 피드백 기록');
+    expect(rules).toContain('장식 기호 금지');
+
+    let capturedSystemPrompt = '';
+    const mockFetch: typeof fetch = async (_input, init) => {
+      const payload = JSON.parse(String(init?.body ?? '{}')) as {
+        system_instruction?: { parts?: Array<{ text?: string }> };
+      };
+      capturedSystemPrompt = payload.system_instruction?.parts?.[0]?.text ?? '';
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(baseAiOutput) }] } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const client = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'test-key',
+      fetchFn: mockFetch,
+    });
+
+    await client.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report', {
+      recentPublished: [
+        { title: '삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유', sectorCode: 'materials_industrial' },
+      ],
+      recentArchived: [
+        { title: '엔비디아 실적 호재 수혜주 정리', editorNote: '뻔한 1차 테마라 폐기' },
+      ],
+    });
+
+    expect(capturedSystemPrompt).toContain('AGENTS.md 실시간 연동');
+    expect(capturedSystemPrompt).toContain('삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유');
+    expect(capturedSystemPrompt).toContain('엔비디아 실적 호재 수혜주 정리 (폐기 메모: 뻔한 1차 테마라 폐기)');
+
+    const builtDirect = buildSecondOrderSystemPrompt({
+      editorialRulesMarkdown: '테스트 규칙',
+      tasteFeedback: { recentPublished: [], recentArchived: [] },
+    });
+    expect(builtDirect).toContain('테스트 규칙');
+    expect(builtDirect).not.toContain('운영자가 실제로 채택해 발행한 최근 글 제목');
+  });
+});
+
+describe('Editorial title style guard & ingest taste state feedback', () => {
+  it('strips AI-slop punctuation (em-dash, single-quoted buzzwords, middle-dots, colon splits) while preserving ratios and English possessives', () => {
+    const cleaned = sanitizeEditorialTitle(
+      "삼성전기, 애플 단가 거부 — MLCC·기판 '갑을 관계': 4.5:5.5 비율과 Dell's 2018–2026 비교",
+    );
+    expect(cleaned.cleaned).toBe(true);
+    expect(cleaned.text).toBe("삼성전기, 애플 단가 거부 MLCC 기판 갑을 관계 4.5:5.5 비율과 Dell's 2018-2026 비교");
+    expect(cleaned.issues).toEqual([
+      '긴 대시 제거',
+      '작은따옴표 강조 제거',
+      '가운뎃점 나열 정리',
+      '콜론 분절 제거',
+    ]);
+  });
+
+  it('deduplicates cleaned title suggestions and warns when all suggestions repeat ~해봤다 endings', () => {
+    const warnings: string[] = [];
+    const res = enforceEditorialTitleStyle(
+      "삼성전기 — 애플 'MLCC' 단가 거절 이유",
+      [
+        '삼성전기 MLCC 뉴스 보고 찾아봤다',
+        '애플 단가 거절 뉴스 보고 정리해봤다',
+        '삼성전기 MLCC 뉴스 보고 찾아봤다',
+      ],
+      warnings,
+    );
+    expect(res.title).toBe('삼성전기 애플 MLCC 단가 거절 이유');
+    expect(res.titleSuggestions).toEqual([
+      '삼성전기 MLCC 뉴스 보고 찾아봤다',
+      '애플 단가 거절 뉴스 보고 정리해봤다',
+    ]);
+    expect(warnings.some((w) => w.includes('AI 문체 기호 자동 정리'))).toBe(true);
+    expect(warnings.some((w) => w.includes("'~해봤다' 어미로 반복"))).toBe(true);
+  });
+
+  it('parses urlHashes and operator taste signals from /api/ingest/state', async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          urlHashes: ['hash-a', 'hash-b'],
+          count: 2,
+          recentPublished: [{ title: '삼성전기가 애플 MLCC 가격을 안 깎아준 이유', sectorCode: 'materials_industrial' }],
+          recentArchived: [{ title: '단순 속보 초안', editorNote: '1차 뉴스라 보관' }],
+        }),
+        { status: 200 },
+      );
+
+    const state = await fetchIngestState('https://portfolio-trade.pages.dev', 'secret-tok', mockFetch);
+    expect(Array.from(state.urlHashes)).toEqual(['hash-a', 'hash-b']);
+    expect(state.tasteFeedback.recentPublished).toEqual([
+      { title: '삼성전기가 애플 MLCC 가격을 안 깎아준 이유', sectorCode: 'materials_industrial' },
+    ]);
+    expect(state.tasteFeedback.recentArchived).toEqual([
+      { title: '단순 속보 초안', editorNote: '1차 뉴스라 보관' },
+    ]);
   });
 });

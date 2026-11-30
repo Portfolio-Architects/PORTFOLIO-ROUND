@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { BriefingDraftPayload, TriggerPattern } from '@second-order/shared';
+import type { OperatorTasteFeedback } from '../ai/prompts.js';
 import type { RawCollectedItem } from '../collectors/types.js';
 import type { MasterCompanySeed } from '../master/contextual-seeds.js';
 import { pushCompaniesToIngestApi } from '../master/sync-companies.js';
@@ -253,11 +254,20 @@ export function saveDraftsToLocalSqlite(
   return { savedBriefings, skippedExisting, upsertedRawItems, upsertedEdges };
 }
 
-export async function fetchExistingRawUrlHashes(
+export interface RemoteIngestState {
+  urlHashes: Set<string>;
+  tasteFeedback: OperatorTasteFeedback;
+}
+
+export async function fetchIngestState(
   siteUrl: string,
   ingestToken: string,
   fetchFn: typeof fetch = fetch,
-): Promise<Set<string>> {
+): Promise<RemoteIngestState> {
+  const empty: RemoteIngestState = {
+    urlHashes: new Set(),
+    tasteFeedback: { recentPublished: [], recentArchived: [] },
+  };
   const endpoint = `${siteUrl.replace(/\/$/, '')}/api/ingest/state`;
   try {
     const res = await fetchFn(endpoint, {
@@ -268,13 +278,54 @@ export async function fetchExistingRawUrlHashes(
       },
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return new Set();
-    const json = (await res.json()) as { urlHashes?: unknown };
-    if (!Array.isArray(json.urlHashes)) return new Set();
-    return new Set(json.urlHashes.filter((h): h is string => typeof h === 'string'));
+    if (!res.ok) return empty;
+    const json = (await res.json()) as {
+      urlHashes?: unknown;
+      recentPublished?: unknown;
+      recentArchived?: unknown;
+    };
+    const urlHashes = Array.isArray(json.urlHashes)
+      ? new Set(json.urlHashes.filter((h): h is string => typeof h === 'string'))
+      : new Set<string>();
+    const recentPublished = Array.isArray(json.recentPublished)
+      ? json.recentPublished
+          .filter(
+            (r): r is { title: string; sectorCode?: string } =>
+              Boolean(r) && typeof r === 'object' && typeof (r as { title?: unknown }).title === 'string',
+          )
+          .map((r) => ({
+            title: r.title,
+            sectorCode: typeof r.sectorCode === 'string' ? r.sectorCode : undefined,
+          }))
+      : [];
+    const recentArchived = Array.isArray(json.recentArchived)
+      ? json.recentArchived
+          .filter(
+            (r): r is { title: string; editorNote?: string } =>
+              Boolean(r) && typeof r === 'object' && typeof (r as { title?: unknown }).title === 'string',
+          )
+          .map((r) => ({
+            title: r.title,
+            editorNote: typeof r.editorNote === 'string' ? r.editorNote : undefined,
+          }))
+      : [];
+
+    return {
+      urlHashes,
+      tasteFeedback: { recentPublished, recentArchived },
+    };
   } catch {
-    return new Set();
+    return empty;
   }
+}
+
+export async function fetchExistingRawUrlHashes(
+  siteUrl: string,
+  ingestToken: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Set<string>> {
+  const state = await fetchIngestState(siteUrl, ingestToken, fetchFn);
+  return state.urlHashes;
 }
 
 export async function pushDraftsToIngestApi(

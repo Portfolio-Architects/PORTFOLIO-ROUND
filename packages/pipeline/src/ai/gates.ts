@@ -104,6 +104,99 @@ export function verifyExtractedNumbersAgainstSource(
   return verified;
 }
 
+export interface SanitizedTitleResult {
+  text: string;
+  cleaned: boolean;
+  issues: string[];
+}
+
+const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
+
+/**
+ * Strips forbidden AI-slop punctuation from Korean draft titles & title suggestions
+ * per workspace `AGENTS.md`: em/en-dashes, middle-dot chains, colon splits, and single-quoted buzzwords.
+ */
+export function sanitizeEditorialTitle(rawTitle: string): SanitizedTitleResult {
+  const original = rawTitle.trim();
+  if (!original) return { text: '', cleaned: false, issues: [] };
+
+  const issues: string[] = [];
+  let next = original;
+
+  if (/[—–]/.test(next)) {
+    issues.push('긴 대시 제거');
+    // Preserve compact numeric en-dash ranges (e.g. 2018–2026 -> 2018-2026) while replacing decorative dashes with spaces
+    next = next.replace(/(\d)[–](\d)/g, '$1-$2').replace(/\s*[—–]\s*/g, ' ');
+  }
+
+  if (/(?<![A-Za-z])['‘][^'’\n]{1,30}['’]/.test(next)) {
+    issues.push('작은따옴표 강조 제거');
+    next = next.replace(/(?<![A-Za-z])['‘]([^'’\n]{1,30})['’]/g, '$1');
+  }
+
+  if (/[·•]/.test(next)) {
+    issues.push('가운뎃점 나열 정리');
+    next = next.replace(/\s*[·•]\s*/g, ' ');
+  }
+
+  if (/(?<!\d)\s*:\s*(?!\d)/.test(next)) {
+    issues.push('콜론 분절 제거');
+    next = next.replace(/(?<!\d)\s*:\s*(?!\d)/g, ' ');
+  }
+
+  next = next.replace(/\s{2,}/g, ' ').trim();
+  if (next.length < 4) {
+    return { text: original, cleaned: false, issues: [] };
+  }
+
+  return {
+    text: next,
+    cleaned: next !== original,
+    issues,
+  };
+}
+
+export function enforceEditorialTitleStyle(
+  rawTitle: string,
+  rawSuggestions: readonly string[],
+  warnings: string[],
+): { title: string; titleSuggestions: string[] } {
+  const mainRes = sanitizeEditorialTitle(rawTitle);
+  if (mainRes.cleaned) {
+    warnings.push(`AI 문체 기호 자동 정리(제목): ${mainRes.issues.join(', ')}`);
+  }
+
+  const seen = new Set<string>();
+  const cleanedSuggestions: string[] = [];
+  let cleanedSuggestionCount = 0;
+
+  for (const s of rawSuggestions) {
+    const res = sanitizeEditorialTitle(s);
+    if (!res.text) continue;
+    if (res.cleaned) cleanedSuggestionCount += 1;
+    const dedupeKey = res.text.toLowerCase().replace(/\s+/g, ' ');
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    cleanedSuggestions.push(res.text);
+  }
+
+  if (cleanedSuggestionCount > 0) {
+    warnings.push(`AI 문체 기호 자동 정리(제목 후보 ${cleanedSuggestionCount}건)`);
+  }
+
+  if (
+    cleanedSuggestions.length >= 2 &&
+    cleanedSuggestions.every((s) => REPETITIVE_TRIED_ENDING_RE.test(s))
+  ) {
+    warnings.push("제목 후보가 모두 '~해봤다' 어미로 반복됨 — 다양한 어투 점검 권장");
+  }
+
+  return {
+    title: mainRes.text || rawTitle.trim(),
+    titleSuggestions: cleanedSuggestions,
+  };
+}
+
 function matchesVerifiedCompany(
   row: { companyName: string; ticker?: string | null },
   verifiedCompanies: readonly MasterCompanySeed[],
@@ -333,6 +426,12 @@ export function verifySecondOrderCandidate(
     warnings,
   );
 
+  const styledTitles = enforceEditorialTitleStyle(
+    aiOutput.title,
+    aiOutput.titleSuggestions ?? [],
+    warnings,
+  );
+
   const researchPack: ResearchPack = {
     sourceReadMode: options.sourceReadMode ?? 'snippet_only',
     sourceFactSummary: aiOutput.sourceFactSummary,
@@ -347,17 +446,17 @@ export function verifySecondOrderCandidate(
     comparisonTableDraft: verifiedTable,
     biasQuestions: aiOutput.biasQuestions ?? [],
     checkpointCandidates: aiOutput.checkpointCandidates ?? [],
-    titleSuggestions: aiOutput.titleSuggestions ?? [],
+    titleSuggestions: styledTitles.titleSuggestions,
     verifiedCompanies: verifiedCompanyDetails,
   };
 
   const issueSlug = slugify(aiOutput.issueNode.title, 'issue');
-  const briefingSlug = `${slugify(aiOutput.title, 'briefing')}-${item.urlHash.slice(0, 6)}`;
+  const briefingSlug = `${slugify(styledTitles.title, 'briefing')}-${item.urlHash.slice(0, 6)}`;
 
   // Isolate public-rendered prose fields to '' (all AI text stays strictly inside researchPack!)
   const draftCandidate = {
     slug: briefingSlug,
-    title: aiOutput.title,
+    title: styledTitles.title,
     sectorCode: aiOutput.sectorCode,
     signalType: aiOutput.signalType,
     marketScope: reconciledScope,

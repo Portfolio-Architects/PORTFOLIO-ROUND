@@ -1,6 +1,10 @@
 import { AiBriefingOutputSchema, type AiBriefingOutput, type TriggerPattern } from '@second-order/shared';
 import type { RawCollectedItem } from '../collectors/types.js';
-import { buildReasoningUserPrompt, SECOND_ORDER_SYSTEM_PROMPT } from './prompts.js';
+import {
+  buildReasoningUserPrompt,
+  buildSecondOrderSystemPrompt,
+  type OperatorTasteFeedback,
+} from './prompts.js';
 
 export type LlmProviderUsed = 'gemini' | 'workers_ai' | 'mock';
 
@@ -16,6 +20,8 @@ export interface LlmClientConfig {
   cloudflareAccountId?: string;
   cloudflareWorkersAiToken?: string;
   cloudflareWorkersAiModel?: string;
+  editorialRulesMarkdown?: string;
+  tasteFeedback?: OperatorTasteFeedback;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
 }
@@ -48,6 +54,7 @@ export interface ReasoningEngine {
     item: RawCollectedItem,
     triggerPattern: TriggerPattern,
     transientText: string,
+    tasteFeedback?: OperatorTasteFeedback,
   ): Promise<ReasoningResult>;
 }
 
@@ -57,6 +64,8 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
   private readonly cfAccountId: string;
   private readonly cfToken: string;
   private readonly cfModel: string;
+  private readonly editorialRulesMarkdown?: string;
+  private readonly defaultTasteFeedback?: OperatorTasteFeedback;
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
 
@@ -70,17 +79,26 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
       config.cloudflareWorkersAiModel ??
       process.env.CLOUDFLARE_WORKERS_AI_MODEL ??
       '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+    this.editorialRulesMarkdown = config.editorialRulesMarkdown;
+    this.defaultTasteFeedback = config.tasteFeedback;
     this.fetchFn = config.fetchFn ?? fetch;
     this.timeoutMs = config.timeoutMs ?? 25_000;
   }
 
-  private async callGemini(userPrompt: string): Promise<AiBriefingOutput> {
+  private resolveSystemPrompt(tasteFeedback?: OperatorTasteFeedback): string {
+    return buildSecondOrderSystemPrompt({
+      editorialRulesMarkdown: this.editorialRulesMarkdown,
+      tasteFeedback: tasteFeedback ?? this.defaultTasteFeedback,
+    });
+  }
+
+  private async callGemini(systemPrompt: string, userPrompt: string): Promise<AiBriefingOutput> {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiModel)}:generateContent?key=${encodeURIComponent(this.geminiApiKey)}`;
     const res = await this.fetchFn(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: SECOND_ORDER_SYSTEM_PROMPT }] },
+        system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
         generationConfig: {
           temperature: 0.2,
@@ -106,7 +124,7 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
     return AiBriefingOutputSchema.parse(parsedJson);
   }
 
-  private async callWorkersAi(userPrompt: string): Promise<AiBriefingOutput> {
+  private async callWorkersAi(systemPrompt: string, userPrompt: string): Promise<AiBriefingOutput> {
     if (!this.cfAccountId || !this.cfToken) {
       throw new Error(
         'Cloudflare Workers AI fallback credentials (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_WORKERS_AI_TOKEN) not configured',
@@ -121,7 +139,7 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
       },
       body: JSON.stringify({
         messages: [
-          { role: 'system', content: SECOND_ORDER_SYSTEM_PROMPT },
+          { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.2,
@@ -148,16 +166,18 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
     item: RawCollectedItem,
     triggerPattern: TriggerPattern,
     transientText: string,
+    tasteFeedback?: OperatorTasteFeedback,
   ): Promise<ReasoningResult> {
+    const systemPrompt = this.resolveSystemPrompt(tasteFeedback);
     const userPrompt = buildReasoningUserPrompt(item, triggerPattern, transientText);
 
     if (this.geminiApiKey) {
       try {
-        const output = await this.callGemini(userPrompt);
+        const output = await this.callGemini(systemPrompt, userPrompt);
         return { output, provider: 'gemini', fallbackUsed: false };
       } catch (err) {
         if (err instanceof QuotaOrRateLimitError && this.cfAccountId && this.cfToken) {
-          const fallbackOutput = await this.callWorkersAi(userPrompt);
+          const fallbackOutput = await this.callWorkersAi(systemPrompt, userPrompt);
           return { output: fallbackOutput, provider: 'workers_ai', fallbackUsed: true };
         }
         throw err;
@@ -165,7 +185,7 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
     }
 
     if (this.cfAccountId && this.cfToken) {
-      const output = await this.callWorkersAi(userPrompt);
+      const output = await this.callWorkersAi(systemPrompt, userPrompt);
       return { output, provider: 'workers_ai', fallbackUsed: true };
     }
 

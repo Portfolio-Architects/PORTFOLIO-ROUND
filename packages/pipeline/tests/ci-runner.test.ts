@@ -78,13 +78,21 @@ describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
     }
   });
 
-  it('fetches existing raw_items hashes and pushes referenced companies before drafts in live CI mode', async () => {
+  it('fetches existing raw_items hashes + operator taste feedback and pushes referenced companies before drafts in live CI mode', async () => {
     const calledEndpoints: string[] = [];
+    let receivedTasteTitle = '';
     const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       calledEndpoints.push(`${init?.method ?? 'GET'} ${url}`);
       if (url.endsWith('/api/ingest/state')) {
-        return new Response(JSON.stringify({ urlHashes: ['already-seen-hash'] }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            urlHashes: ['already-seen-hash'],
+            recentPublished: [{ title: '삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유', sectorCode: 'materials_industrial' }],
+            recentArchived: [],
+          }),
+          { status: 200 },
+        );
       }
       if (url.endsWith('/api/ingest/companies')) {
         return new Response(JSON.stringify({ upserted: 1 }), { status: 200 });
@@ -119,7 +127,8 @@ describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
           },
         ],
         reasoningEngine: {
-          async analyzeSecondOrder() {
+          async analyzeSecondOrder(_item, _pattern, _text, tasteFeedback) {
+            receivedTasteTitle = tasteFeedback?.recentPublished?.[0]?.title ?? '';
             return {
               output: {
                 title: '델 AI 서버 마진 압박 — 메모리 가격 결정력 재확인',
@@ -155,7 +164,9 @@ describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
     });
 
     expect(res.savedCount).toBe(1);
+    expect(receivedTasteTitle).toBe('삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유');
     expect(calledEndpoints).toEqual([
+      'GET https://radar.example.com/api/ingest/state',
       'POST https://radar.example.com/api/ingest/companies',
       'POST https://radar.example.com/api/ingest/drafts',
     ]);

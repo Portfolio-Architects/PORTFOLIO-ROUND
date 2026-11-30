@@ -24,19 +24,56 @@ export const GET: APIRoute = async ({ request, locals }) => {
   }
 
   const db = getDbFromLocals(locals);
-  const res = await db
-    .prepare(`
-      SELECT url_hash
-      FROM raw_items
-      WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days')
-      ORDER BY created_at DESC
-      LIMIT 5000
-    `)
-    .all<{ url_hash: string }>();
+  const [rawRes, pubRes, archRes] = await Promise.all([
+    db
+      .prepare(`
+        SELECT url_hash
+        FROM raw_items
+        WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days')
+        ORDER BY created_at DESC
+        LIMIT 5000
+      `)
+      .all<{ url_hash: string }>(),
+    db
+      .prepare(`
+        SELECT title, sector_code
+        FROM briefings
+        WHERE status = 'published'
+        ORDER BY COALESCE(published_at, updated_at) DESC
+        LIMIT 8
+      `)
+      .all<{ title: string; sector_code: string }>(),
+    db
+      .prepare(`
+        SELECT title, editor_note
+        FROM briefings
+        WHERE status = 'archived'
+        ORDER BY updated_at DESC
+        LIMIT 5
+      `)
+      .all<{ title: string; editor_note: string }>(),
+  ]);
 
-  const urlHashes = (res.results ?? []).map((r) => r.url_hash);
-  return new Response(JSON.stringify({ urlHashes, count: urlHashes.length }), {
-    status: 200,
-    headers,
-  });
+  const urlHashes = (rawRes.results ?? []).map((r) => r.url_hash);
+  const recentPublished = (pubRes.results ?? []).map((r) => ({
+    title: r.title,
+    sectorCode: r.sector_code,
+  }));
+  const recentArchived = (archRes.results ?? []).map((r) => ({
+    title: r.title,
+    editorNote: r.editor_note,
+  }));
+
+  return new Response(
+    JSON.stringify({
+      urlHashes,
+      count: urlHashes.length,
+      recentPublished,
+      recentArchived,
+    }),
+    {
+      status: 200,
+      headers,
+    },
+  );
 };

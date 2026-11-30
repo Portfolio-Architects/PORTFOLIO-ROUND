@@ -13,6 +13,7 @@ import {
   type LlmProviderUsed,
   type ReasoningEngine,
 } from './ai/llm-client.js';
+import type { OperatorTasteFeedback } from './ai/prompts.js';
 import { verifySecondOrderCandidate } from './ai/gates.js';
 import { isDirectCliExecution, loadRootEnv } from './env.js';
 import { CompanyResolver } from './master/resolver.js';
@@ -23,9 +24,10 @@ import {
   openLocalWranglerD1,
   parsePipelineCliFlags,
   readExistingRawUrlHashesFromLocalSqlite,
+  readOperatorTasteFeedbackFromLocalSqlite,
 } from './storage/local-d1.js';
 import {
-  fetchExistingRawUrlHashes,
+  fetchIngestState,
   pushDraftsToIngestApi,
   saveDraftsToLocalSqlite,
   type RawItemAuditRecord,
@@ -39,6 +41,8 @@ export interface PipelineRunOptions {
   resolver?: CompanyResolver;
   loadFullCompanyMaster?: boolean;
   reasoningEngine?: ReasoningEngine;
+  editorialRulesMarkdown?: string;
+  tasteFeedback?: OperatorTasteFeedback;
   useLiteReranker?: boolean;
   fetchFn?: typeof fetch;
   maxStage2Candidates?: number;
@@ -116,6 +120,8 @@ export async function runFourStagePipeline(
       cloudflareAccountId: cfAccountId,
       cloudflareWorkersAiToken: cfWorkersAiToken,
       cloudflareWorkersAiModel: env.CLOUDFLARE_WORKERS_AI_MODEL,
+      editorialRulesMarkdown: options.editorialRulesMarkdown,
+      tasteFeedback: options.tasteFeedback,
       fetchFn: options.fetchFn,
     });
   const maxStage2 = options.maxStage2Candidates ?? 20;
@@ -232,6 +238,7 @@ export async function runFourStagePipeline(
           candidate.item,
           candidate.triggerPattern,
           transientText,
+          options.tasteFeedback,
         );
         providersSet.add(reasoning.provider);
         if (reasoning.fallbackUsed) fallbackUsed = true;
@@ -445,18 +452,30 @@ export async function runPipelineCli(
     );
   }
 
-  // Load previously processed raw_items url_hash set to avoid re-processing repeat articles
+  // Load previously processed raw_items url_hash set AND recent operator published/archived taste signals
   let existingUrlHashes = options.pipelineOptions?.stage1?.existingUrlHashes;
-  if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+  let tasteFeedback = options.pipelineOptions?.tasteFeedback;
+  if ((!existingUrlHashes && !options.pipelineOptions?.precollectedItems) || !tasteFeedback) {
     if (mode === 'local' && resolvedSqlitePath) {
       const db = openLocalWranglerD1(resolvedSqlitePath);
       try {
-        existingUrlHashes = readExistingRawUrlHashesFromLocalSqlite(db);
+        if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+          existingUrlHashes = readExistingRawUrlHashesFromLocalSqlite(db);
+        }
+        if (!tasteFeedback) {
+          tasteFeedback = readOperatorTasteFeedbackFromLocalSqlite(db);
+        }
       } finally {
         db.close();
       }
     } else if (mode === 'remote') {
-      existingUrlHashes = await fetchExistingRawUrlHashes(siteUrl, ingestToken, options.fetchFn);
+      const state = await fetchIngestState(siteUrl, ingestToken, options.fetchFn);
+      if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+        existingUrlHashes = state.urlHashes;
+      }
+      if (!tasteFeedback) {
+        tasteFeedback = state.tasteFeedback;
+      }
     }
   }
 
@@ -466,6 +485,7 @@ export async function runPipelineCli(
       options.pipelineOptions?.loadFullCompanyMaster ??
       (!options.pipelineOptions?.resolver && !options.pipelineOptions?.precollectedItems),
     ...options.pipelineOptions,
+    tasteFeedback,
     stage1: {
       ...options.pipelineOptions?.stage1,
       existingUrlHashes,

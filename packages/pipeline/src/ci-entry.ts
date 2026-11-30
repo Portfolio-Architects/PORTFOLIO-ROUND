@@ -5,7 +5,7 @@ import {
   runFourStagePipeline,
   type PipelineRunOptions,
 } from './run-pipeline.js';
-import { fetchExistingRawUrlHashes, pushDraftsToIngestApi } from './storage/save-drafts.js';
+import { fetchIngestState, pushDraftsToIngestApi } from './storage/save-drafts.js';
 
 export interface CiRunnerOptions {
   dryRun?: boolean;
@@ -33,10 +33,22 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
     throw new Error('PROD_SITE_URL and INGEST_API_TOKEN are required when DRY_RUN is false');
   }
 
-  // Fetch already-processed raw_items hashes from prod D1 to skip repeat articles before Stage 2/3
+  // Fetch already-processed raw_items hashes + recent operator published/archived titles from prod D1
   let existingUrlHashes = options.pipelineOptions?.stage1?.existingUrlHashes;
-  if (!dryRun && !existingUrlHashes && !options.pipelineOptions?.precollectedItems && prodSiteUrl && ingestToken) {
-    existingUrlHashes = await fetchExistingRawUrlHashes(prodSiteUrl, ingestToken, options.fetchFn);
+  let tasteFeedback = options.pipelineOptions?.tasteFeedback;
+  if (
+    !dryRun &&
+    prodSiteUrl &&
+    ingestToken &&
+    ((!existingUrlHashes && !options.pipelineOptions?.precollectedItems) || !tasteFeedback)
+  ) {
+    const state = await fetchIngestState(prodSiteUrl, ingestToken, options.fetchFn);
+    if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+      existingUrlHashes = state.urlHashes;
+    }
+    if (!tasteFeedback) {
+      tasteFeedback = state.tasteFeedback;
+    }
   }
 
   const summary = await runFourStagePipeline({
@@ -44,6 +56,7 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
       options.pipelineOptions?.loadFullCompanyMaster ??
       (!options.pipelineOptions?.resolver && !options.pipelineOptions?.precollectedItems),
     ...options.pipelineOptions,
+    tasteFeedback,
     stage1: {
       ...options.pipelineOptions?.stage1,
       existingUrlHashes,

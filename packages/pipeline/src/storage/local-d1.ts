@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveWorkspaceRoot } from '../env.js';
+import type { OperatorTasteFeedback } from '../ai/prompts.js';
 import type { MasterCompanySeed } from '../master/contextual-seeds.js';
 
 export const DEFAULT_LOCAL_D1_RELATIVE_DIR = path.join(
@@ -219,6 +220,36 @@ export function readExistingRawUrlHashesFromLocalSqlite(db: DatabaseSync): Set<s
     `)
     .all() as Array<{ url_hash: string }>;
   return new Set(rows.map((r) => r.url_hash));
+}
+
+export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): OperatorTasteFeedback {
+  try {
+    const pubRows = db
+      .prepare(`
+        SELECT title, sector_code
+        FROM briefings
+        WHERE status = 'published'
+        ORDER BY COALESCE(published_at, updated_at) DESC
+        LIMIT 8
+      `)
+      .all() as Array<{ title: string; sector_code: string }>;
+    const archRows = db
+      .prepare(`
+        SELECT title, editor_note
+        FROM briefings
+        WHERE status = 'archived'
+        ORDER BY updated_at DESC
+        LIMIT 5
+      `)
+      .all() as Array<{ title: string; editor_note: string }>;
+
+    return {
+      recentPublished: pubRows.map((r) => ({ title: r.title, sectorCode: r.sector_code })),
+      recentArchived: archRows.map((r) => ({ title: r.title, editorNote: r.editor_note })),
+    };
+  } catch {
+    return { recentPublished: [], recentArchived: [] };
+  }
 }
 
 export function saveCompaniesToLocalSqlite(
