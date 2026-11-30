@@ -80,7 +80,7 @@ export function AiResearchAssistantPanel({
       {/* Title Suggestions */}
       {pack.titleSuggestions.length > 0 && (
         <div>
-          <div className="mb-1.5 font-bold text-[#1c2128]">제목 아이디어 (검색어 — 반전 관점)</div>
+          <div className="mb-1.5 font-bold text-[#1c2128]">제목 아이디어</div>
           <div className="space-y-1.5">
             {pack.titleSuggestions.map((t, idx) => (
               <div
