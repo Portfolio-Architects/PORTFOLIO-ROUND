@@ -4,6 +4,11 @@ import { DEFAULT_SECTORS } from '@second-order/shared';
 import type { TriggerPattern } from '@second-order/shared';
 import type { RawCollectedItem } from '../collectors/types.js';
 import { resolveWorkspaceRoot } from '../env.js';
+import {
+  formatTasteProfileForPrompt,
+  loadEditorialTasteProfile,
+  type EditorialTasteProfile,
+} from './taste-profile.js';
 
 export interface PublishedTasteExample {
   title: string;
@@ -22,6 +27,7 @@ export interface OperatorTasteFeedback {
 
 export interface BuildSystemPromptOptions {
   editorialRulesMarkdown?: string;
+  tasteProfile?: EditorialTasteProfile | null;
   tasteFeedback?: OperatorTasteFeedback;
   workspaceRoot?: string;
 }
@@ -155,6 +161,18 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
         rulesText,
       ].join('\n'),
     );
+  }
+
+  const tasteProfile =
+    options.tasteProfile !== undefined
+      ? options.tasteProfile
+      : loadEditorialTasteProfile(options.workspaceRoot);
+
+  if (tasteProfile) {
+    const formattedProfile = formatTasteProfileForPrompt(tasteProfile);
+    if (formattedProfile) {
+      sections.push(formattedProfile);
+    }
   }
 
   const published = (options.tasteFeedback?.recentPublished ?? [])

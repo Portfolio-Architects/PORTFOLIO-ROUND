@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-01",
+  "promotionThreshold": 2,
+  "confirmedRules": [
+    {
+      "id": "rule-no-ai-punctuation",
+      "axis": "style",
+      "rule": "제목과 소제목에서 긴 대시(—), 콜론(:) 분절, 가운뎃점(·) 나열, 작은따옴표 강조('...'), 쉼표 뉴스레터 공식을 완전히 제외한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-11-30",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-title-reason-search",
+      "axis": "title",
+      "rule": "제목 후보에 '~해봤다' 어미만 반복하지 않고 이유형, 질문형, 메모 비교형, 계기형을 고르게 섞는다. 검색 유입 대표 제목은 이유형('~한 이유')에 핵심 종목명과 부품·이슈 키워드 2~3개를 자연스럽게 넣은 안을 우선한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-01",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-no-preview-slop",
+      "axis": "summary",
+      "rule": "부제와 도입부에서 '~를 짚어본다/살펴본다/알아본다' 같은 목차 예고형 끝맺음과 '진짜/정말' 같은 영어 번역투 강조어를 쓰지 않는다.",
+      "evidenceCount": 1,
+      "promotedAt": "2026-12-01",
+      "userConfirmed": true
+    }
+  ],
+  "activeHypotheses": [
+    {
+      "id": "hyp-lead-contrast-hook",
+      "axis": "summary_lead",
+      "hypothesis": "부제 첫 문장은 사건의 긴 요약보다 짧은 대비(갑이던 애플 vs 가격을 못 깎았다)와 일상 동사로 치고 들어가는 도입을 선호한다.",
+      "evidenceCount": 1,
+      "lastSeen": "2026-12-01",
+      "nextTestIdea": "다음 글 부제 첫 문장에서 '짧은 대비 도입' vs '핵심 숫자 먼저 제시'를 A/B로 비교해 선호 축 확인"
+    },
+    {
+      "id": "hyp-summary-second-personal-memo",
+      "axis": "summary_second",
+      "hypothesis": "부제 첫 문장에서 강한 대비로 흥미를 끌었다면, 둘째 문장은 단정적 보고서 어투(~비교한다)나 당위 어투(~따져볼 필요가 있다)보다 담백한 개인 메모 톤(~얼마나 닮았는지 찾아봤다)으로 힘을 빼서 잇는 구성을 선호한다.",
+      "evidenceCount": 1,
+      "lastSeen": "2026-12-01",
+      "nextTestIdea": "다음 글 부제 둘째 문장에서 '담백한 메모형' vs '질문형(~일까)'을 비교해 글 성격별 선호 확인"
+    }
+  ],
+  "choiceLog": [
+    {
+      "id": "ch-20261201-01",
+      "date": "2026-12-01",
+      "topic": "삼성전기 애플 MLCC",
+      "axis": "title",
+      "chosen": "삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유",
+      "rejected": [
+        "애플도 가격을 못 깎는 MLCC가 요즘 얼마나 귀하길래",
+        "삼성전기 애플 MLCC 뉴스 보며 2018년 호황 때랑 비교",
+        "삼성전기 애플 뉴스 보다가 MLCC 요즘 분위기 찾아봤다"
+      ],
+      "userFeedback": "검색 유입과 보편적 클릭률이 가장 높은 이유형 안을 대표 제목으로 확정",
+      "inferredReason": "검색 결과에서 답을 바로 얻을 수 있다는 기대감과 핵심 키워드(삼성전기, 애플, MLCC) 3개가 자연스럽게 들어가는 이유형을 대표 제목으로 선호함."
+    },
+    {
+      "id": "ch-20261201-02",
+      "date": "2026-12-01",
+      "topic": "삼성전기 애플 MLCC",
+      "axis": "summary_lead",
+      "chosen": "늘 단가 협상에서 갑이던 애플이 이번엔 MLCC 가격을 못 깎았다.",
+      "rejected": [
+        "메모리 값이 오르자 애플이 부품 단가 인하를 요구했지만 삼성전기가 창사 이래 처음으로 거절했다."
+      ],
+      "userFeedback": "첫 문장은 괜찮지만 둘째 문장('진짜 다른 점을 짚어본다')은 AI 슬롭 느낌이 남",
+      "inferredReason": "긴 기사식 사건 요약보다 짧은 대비와 일상 동사('못 깎았다')로 시작하는 첫 문장을 선호하며, 목차 예고체('~를 짚어본다')와 과장 부사('진짜')에는 즉각 AI 거부감을 느낌."
+    },
+    {
+      "id": "ch-20261201-03",
+      "date": "2026-12-01",
+      "topic": "삼성전기 애플 MLCC",
+      "axis": "summary_second",
+      "chosen": "AI 서버 물량이 쏟아지며 납기가 40주까지 밀린 상황이라, 2018년 호황 때와 흐름이 얼마나 닮았는지 찾아봤다.",
+      "rejected": [
+        "AI 서버 때문에 납기가 40주까지 밀렸다는데, 2018년 호황 때처럼 또 꼭지 신호는 아닌지 따져볼 필요가 있다.",
+        "AI 서버 수요가 몰리면서 납기가 40주까지 늘어난 탓이다. 2018년 호황 때와 어떤 점이 같은지 숫자로 비교한다."
+      ],
+      "userFeedback": "담백한 개인 메모형(C안) 선택",
+      "inferredReason": "부제 첫 문장에서 강한 대비로 흥미를 끌었다면, 둘째 문장은 힘을 빼고 '왜 이 흐름을 찾아봤는지'를 담백한 개인 메모 톤으로 이어주는 온도 조절을 선호함."
+    }
+  ]
+}

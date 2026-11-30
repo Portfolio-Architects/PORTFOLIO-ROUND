@@ -12,6 +12,10 @@ import {
   buildSecondOrderSystemPrompt,
   loadEditorialRulesFromAgentsMd,
 } from '../src/ai/prompts.js';
+import {
+  formatTasteProfileForPrompt,
+  loadEditorialTasteProfile,
+} from '../src/ai/taste-profile.js';
 import { fetchIngestState } from '../src/storage/save-drafts.js';
 import { CompanyResolver } from '../src/master/resolver.js';
 import { runFourStagePipeline } from '../src/run-pipeline.js';
@@ -508,5 +512,39 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(state.tasteFeedback.recentArchived).toEqual([
       { title: '단순 속보 초안', editorNote: '1차 뉴스라 보관' },
     ]);
+  });
+
+  it('loads repo editorial/taste-profile.json and injects confirmed rules, hypotheses, and A/B choice pairs into the system prompt', () => {
+    const profile = loadEditorialTasteProfile();
+    expect(profile).not.toBeNull();
+    expect(profile!.confirmedRules.length).toBeGreaterThanOrEqual(3);
+    expect(profile!.activeHypotheses.length).toBeGreaterThanOrEqual(2);
+    expect(profile!.choiceLog.length).toBeGreaterThanOrEqual(3);
+
+    const formatted = formatTasteProfileForPrompt(profile!);
+    expect(formatted).toContain('선택 로그에서 승격된 확정 문체 기준');
+    expect(formatted).toContain('관찰 중인 취향 가설');
+    expect(formatted).toContain('최근 운영자 A/B 선택 대비 기록');
+    expect(formatted).toContain('삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유');
+
+    const capped = formatTasteProfileForPrompt(profile!, { maxChars: 120 });
+    expect(capped.length).toBeLessThanOrEqual(120);
+
+    const prompt = buildSecondOrderSystemPrompt();
+    expect(prompt).toContain('editorial/taste-profile.json');
+    expect(prompt).toContain('못 깎았다');
+
+    // Nonexistent workspace root fails safely to null without throwing
+    expect(loadEditorialTasteProfile('C:/nonexistent-workspace-path-xyz')).toBeNull();
+  });
+
+  it('warns when AI preview slop endings or translated emphasis phrases appear in titles', () => {
+    const warnings: string[] = [];
+    enforceEditorialTitleStyle(
+      '2018년 호황 때와 진짜 다른 점을 짚어본다',
+      ['애플 MLCC 단가 거절 이유'],
+      warnings,
+    );
+    expect(warnings.some((w) => w.includes('AI 예고체'))).toBe(true);
   });
 });

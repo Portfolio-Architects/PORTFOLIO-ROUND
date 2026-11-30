@@ -111,6 +111,8 @@ export interface SanitizedTitleResult {
 }
 
 const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
+const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다)[.!?]?$/;
+const TRANSLATED_REAL_EMPHASIS_RE = /(?:진짜|정말)\s*(?:이유|다른\s*점|원인|배경|핵심)/;
 
 /**
  * Strips forbidden AI-slop punctuation from Korean draft titles & title suggestions
@@ -189,6 +191,11 @@ export function enforceEditorialTitleStyle(
     cleanedSuggestions.every((s) => REPETITIVE_TRIED_ENDING_RE.test(s))
   ) {
     warnings.push("제목 후보가 모두 '~해봤다' 어미로 반복됨 — 다양한 어투 점검 권장");
+  }
+
+  const allCheckedTitles = [mainRes.text || rawTitle.trim(), ...cleanedSuggestions].filter(Boolean);
+  if (allCheckedTitles.some((t) => AI_PREVIEW_SLOP_RE.test(t) || TRANSLATED_REAL_EMPHASIS_RE.test(t))) {
+    warnings.push("제목·후보에 AI 예고체('~짚어본다/살펴본다') 또는 번역투 강조어('진짜 이유/다른 점') 감지");
   }
 
   return {
