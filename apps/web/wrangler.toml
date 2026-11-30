@@ -28,14 +28,14 @@ bucket_name = "second-order-media"
 # NEVER enable ADMIN_DEV_BYPASS in production!
 # ==============================================================================
 [env.production.vars]
-PUBLIC_SITE_URL = "https://your-domain.example.com"
-R2_PUBLIC_BASE_URL = "https://media.your-domain.example.com"
+PUBLIC_SITE_URL = "https://portfolio-trade.pages.dev"
+R2_PUBLIC_BASE_URL = ""
 ADMIN_DEV_BYPASS = "false"
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "second-order-db"
-database_id = "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID"
+database_id = "5cd07cec-a259-47b9-aedb-0a645d24ddbc"
 migrations_dir = "./migrations"
 
 [[env.production.r2_buckets]]
