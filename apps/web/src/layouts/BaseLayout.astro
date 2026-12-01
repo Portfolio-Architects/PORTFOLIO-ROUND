@@ -283,5 +283,9 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         });
       })();
     </script>
+    <script>
+      import { initEditorialOrphanTightening } from '../lib/orphan-tighten.js';
+      initEditorialOrphanTightening();
+    </script>
   </body>
 </html>

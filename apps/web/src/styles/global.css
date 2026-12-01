@@ -85,6 +85,8 @@
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.02em;
+  word-break: keep-all;
+  text-wrap: balance;
   margin-top: 2.2rem;
   margin-bottom: 0.85rem;
   padding-bottom: 0.45rem;
@@ -97,6 +99,8 @@
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.015em;
+  word-break: keep-all;
+  text-wrap: balance;
   margin-top: 1.7rem;
   margin-bottom: 0.6rem;
   color: var(--ink-primary);
@@ -104,6 +108,10 @@
 
 .editorial-prose p {
   margin-bottom: 1.1rem;
+  text-align: justify;
+  text-align-last: left;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .editorial-prose ul,
@@ -122,6 +130,8 @@
 
 .editorial-prose li {
   margin-bottom: 0.35rem;
+  text-align: justify;
+  text-align-last: left;
 }
 
 .editorial-prose blockquote {

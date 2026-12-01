@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { tightenAllEditorialOrphans } from '../lib/orphan-tighten';
 
 interface ScenarioFlipCardProps {
   baseScenario: string;
@@ -13,11 +14,18 @@ export function ScenarioFlipCard({ baseScenario, counterScenario }: ScenarioFlip
   const hasBase = baseScenario.trim().length > 0;
   const hasCounter = counterScenario.trim().length > 0;
   const [activeTab, setActiveTab] = useState<'base' | 'counter'>(hasBase ? 'base' : 'counter');
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!sectionRef.current) return;
+    tightenAllEditorialOrphans(sectionRef.current);
+  }, [activeTab]);
 
   if (!hasBase && !hasCounter) return null;
 
   return (
     <section
+      ref={sectionRef}
       aria-label="시나리오 비교 카드"
       data-testid="scenario-flip-card"
       className="rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5"
@@ -77,7 +85,10 @@ export function ScenarioFlipCard({ baseScenario, counterScenario }: ScenarioFlip
             <div className="text-xs font-semibold text-[var(--semantic-benefit)]">
               내 기본 시나리오
             </div>
-            <p className="mt-1.5 text-[14px] leading-[1.7] text-[var(--ink-primary)]">
+            <p
+              data-orphan-tighten
+              className="mt-1.5 text-justify [text-align-last:left] text-[14px] leading-[1.7] text-[var(--ink-primary)]"
+            >
               {baseScenario}
             </p>
           </div>
@@ -93,7 +104,10 @@ export function ScenarioFlipCard({ baseScenario, counterScenario }: ScenarioFlip
             <div className="text-xs font-semibold text-[var(--semantic-watch)]">
               반대 시나리오 — 이 논리가 틀릴 조건
             </div>
-            <p className="mt-1.5 text-[14px] leading-[1.7] text-[var(--ink-primary)]">
+            <p
+              data-orphan-tighten
+              className="mt-1.5 text-justify [text-align-last:left] text-[14px] leading-[1.7] text-[var(--ink-primary)]"
+            >
               {counterScenario}
             </p>
           </div>

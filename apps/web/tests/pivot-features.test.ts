@@ -9,6 +9,10 @@ import {
   renderSafeMarkdown,
 } from '../src/lib/markdown.js';
 import {
+  buildLetterSpacingSteps,
+  DEFAULT_ORPHAN_OPTIONS,
+} from '../src/lib/orphan-tighten.js';
+import {
   fetchListedCompanyDetail,
   fetchPublishedBriefingBySlug,
 } from '../src/lib/queries/details.js';
@@ -153,6 +157,15 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(html).not.toContain('<del>30%');
     expect(html).toContain('<del>취소선</del>');
     expect(html).toContain('<del>X</del>');
+  });
+
+  it('builds bounded letter-spacing tightening steps for 1~5 char Korean orphan prevention', () => {
+    expect(DEFAULT_ORPHAN_OPTIONS.maxOrphanChars).toBe(5);
+    const steps = buildLetterSpacingSteps();
+    expect(steps[0]).toBe(-0.014);
+    expect(steps[steps.length - 1]).toBe(-0.048);
+    expect(steps.every((s) => s <= -0.014 && s >= -0.048)).toBe(true);
+    expect(buildLetterSpacingSteps({ stepEm: 0.01 })).toEqual([]);
   });
 
   it('prevents XSS inside ```chart blocks while continuing to strip raw <svg>/<script> in markdown', () => {
