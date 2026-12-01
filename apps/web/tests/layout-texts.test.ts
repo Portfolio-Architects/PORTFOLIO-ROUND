@@ -9,7 +9,10 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     try {
       const initial = await loadSiteContext(db);
       expect(initial.texts['nav.tab_home']).toBe('오늘의 관점');
-      expect(initial.texts['brand.name']).toBe('이차레이더');
+      expect(initial.texts['brand.name']).toBe('라운드');
+      expect(initial.texts['brand.subtitle']).toBe('다르게 보는 주식과 세상');
+      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 다르게 보는 주식과 세상');
+      expect(initial.texts['footer.copyright']).toContain('라운드 (Round)');
       expect(isAdEnabled(initial.texts)).toBe(false);
       expect(isFeatureEnabled(initial.texts, 'features.enable_map')).toBe(false);
       expect(isFeatureEnabled(initial.texts, 'features.enable_company_pages')).toBe(false);

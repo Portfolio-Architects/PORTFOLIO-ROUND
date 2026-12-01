@@ -33,9 +33,9 @@ const {
   jsonLd = null,
 } = Astro.props;
 
-const brandName = texts['brand.name'] || '이차레이더';
-const brandSubtitle = texts['brand.subtitle'] || '밸류체인·2차 영향 리서치 & 개인 투자 관점 저널';
-const pageTitle = title ? `${title} | ${brandName}` : `${brandName} — ${brandSubtitle}`;
+const brandName = texts['brand.name'] || '라운드';
+const brandSubtitle = texts['brand.subtitle'] || '다르게 보는 주식과 세상';
+const pageTitle = title ? `${title} | ${brandName}` : `${brandName} | ${brandSubtitle}`;
 const pageDescription = description || brandSubtitle;
 const siteOrigin = Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin;
 const canonicalUrl = `${siteOrigin.replace(/\/$/, '')}${canonicalPath}`;
@@ -73,6 +73,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     <meta name="description" content={pageDescription} />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={`${brandName} RSS`} href="/rss.xml" />
 
     {naverVerify && <meta name="naver-site-verification" content={naverVerify} />}
@@ -209,11 +210,14 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   class="h-6 w-6 shrink-0"
                   aria-hidden="true"
                 >
-                  <circle cx="18" cy="18" r="13" fill="none" stroke="#2B5CE6" stroke-width="5.5" stroke-dasharray="28 54" stroke-dashoffset="0" />
-                  <circle cx="18" cy="18" r="13" fill="none" stroke="#C87D18" stroke-width="5.5" stroke-dasharray="18 64" stroke-dashoffset="-30" />
-                  <circle cx="18" cy="18" r="13" fill="none" stroke="#1E8A7A" stroke-width="5.5" stroke-dasharray="16 66" stroke-dashoffset="-50" />
-                  <circle cx="18" cy="18" r="13" fill="none" stroke="#2A8C58" stroke-width="5.5" stroke-dasharray="14 68" stroke-dashoffset="-68" />
-                  <circle cx="18" cy="18" r="2.8" class="fill-[var(--ink-primary)]" />
+                  <path
+                    d="M 27.17 24.42 A 11.2 11.2 0 1 1 25.20 9.42"
+                    fill="none"
+                    stroke="var(--brand-coral)"
+                    stroke-width="5.2"
+                    stroke-linecap="round"
+                  />
+                  <circle cx="27.6" cy="16.4" r="3.4" class="fill-[var(--ink-primary)]" />
                 </svg>
                 <span class="text-[20px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[22px]">
                   {brandName}

@@ -60,7 +60,10 @@ describe('sectors registry', () => {
 describe('site_texts registry', () => {
   it('provides safe defaults for journal copy, feature toggles (all OFF), about/SEO, and ad slots', () => {
     const resolved = resolveSiteTexts([]);
-    expect(resolved['brand.name']).toBe('이차레이더');
+    expect(resolved['brand.name']).toBe('라운드');
+    expect(resolved['brand.subtitle']).toBe('다르게 보는 주식과 세상');
+    expect(resolved['home.donut_watermark']).toBe('라운드 | 다르게 보는 주식과 세상');
+    expect(resolved['footer.copyright']).toContain('라운드 (Round)');
     expect(resolved['nav.tab_home']).toBe('오늘의 관점');
     expect(resolved['nav.tab_map']).toBe('기업 연결 지도');
     expect(resolved['nav.tab_columns']).toBe('칼럼');

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 80" width="420" height="80" role="img" aria-label="라운드 다르게 보는 주식과 세상">
+  <g transform="translate(14 14) scale(1.4444)">
+    <path
+      d="M 27.17 24.42 A 11.2 11.2 0 1 1 25.20 9.42"
+      fill="none"
+      stroke="#D96B4F"
+      stroke-width="5.2"
+      stroke-linecap="round"
+    />
+    <circle cx="27.6" cy="16.4" r="3.4" fill="#1C2128" />
+  </g>
+  <text
+    x="78"
+    y="50"
+    fill="#1C2128"
+    font-family="'Pretendard Variable', 'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+    font-size="30"
+    font-weight="800"
+    letter-spacing="-0.03em"
+  >라운드</text>
+  <text
+    x="174"
+    y="48"
+    fill="#545D68"
+    font-family="'Pretendard Variable', 'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+    font-size="16"
+    font-weight="500"
+    letter-spacing="-0.01em"
+  >다르게 보는 주식과 세상</text>
+</svg>

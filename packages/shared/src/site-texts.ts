@@ -86,7 +86,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '서비스 이름',
     description: '헤더 로고와 브라우저 타이틀에 표시되는 브랜드명',
-    defaultValue: '이차레이더',
+    defaultValue: '라운드',
     valueType: 'text',
   },
   {
@@ -94,7 +94,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '브랜드 부제',
     description: '로고 옆과 메타 설명에 노출되는 한 줄 정체성',
-    defaultValue: '밸류체인·2차 영향 리서치 & 개인 투자 관점 저널',
+    defaultValue: '다르게 보는 주식과 세상',
     valueType: 'text',
   },
   {
@@ -169,7 +169,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 워터마크',
     description: '스크린샷 공유 시 브랜드 각인을 위한 도넛 하단 표기',
-    defaultValue: '이차레이더 · Value-Chain & Thesis Journal',
+    defaultValue: '라운드 | 다르게 보는 주식과 세상',
     valueType: 'text',
   },
   {
@@ -331,7 +331,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'footer_legal',
     label: '푸터 저작권 및 안내 문구',
     description: '사이트 하단 푸터 저작권 표기',
-    defaultValue: '© 2026 이차레이더 (Second-Order Stock Radar). 원문 뉴스의 저작권은 각 언론사 및 공시 기관에 있습니다.',
+    defaultValue: '© 2026 라운드 (Round). 원문 뉴스의 저작권은 각 언론사 및 공시 기관에 있습니다.',
     valueType: 'text',
   },
 

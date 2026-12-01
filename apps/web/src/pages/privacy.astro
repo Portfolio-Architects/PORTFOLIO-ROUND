@@ -4,12 +4,13 @@ import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/
 
 const db = getDbFromLocals(Astro.locals);
 const { texts } = await loadSiteContext(db);
+const brandName = texts['brand.name'] || '라운드';
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 3600 });
 ---
 
 <BaseLayout
   title="개인정보처리방침 · 저작권 및 면책 안내"
-  description="이차레이더의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내"
+  description={`${brandName}의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내`}
   activeTab="none"
   texts={texts}
 >

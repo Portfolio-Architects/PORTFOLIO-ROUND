@@ -74,7 +74,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
 const articleUrl = `${siteOrigin}/briefings/${encodeURIComponent(briefing.slug)}`;
-const brandName = texts['brand.name'] || '이차레이더';
+const brandName = texts['brand.name'] || '라운드';
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Article',
