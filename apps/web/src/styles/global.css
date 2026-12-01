@@ -83,12 +83,6 @@
   .editorial-prose {
     font-size: 1rem;
   }
-
-  .editorial-prose p,
-  .editorial-prose li,
-  [data-orphan-tighten] {
-    word-break: keep-all;
-  }
 }
 
 .editorial-prose h2 {
@@ -143,6 +137,16 @@
   margin-bottom: 0.35rem;
   text-align: justify;
   text-align-last: left;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 640px) {
+  .editorial-prose p,
+  .editorial-prose li,
+  [data-orphan-tighten] {
+    word-break: keep-all;
+  }
 }
 
 .editorial-prose blockquote {
