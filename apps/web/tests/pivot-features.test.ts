@@ -86,6 +86,59 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(parseChartBlock('type: bar\nno numbers here')).toBeNull();
   });
 
+  it('renders vertical log-bar charts with 10x decade ticks, group dividers, zero mono Hangul, XSS escaping, and safe fallback on non-positive values', () => {
+    const md = [
+      '```chart',
+      'type: log-bar',
+      'title: 서버 유형별 MLCC 탑재량 비교',
+      'unit: 개',
+      'note: 세로축은 10배 단위 로그 스케일입니다.',
+      'source: 업계 보도 정리',
+      '일반 서버 1대: 2,200 | sub=기준 (1배) | display=약 2,200 | tone=muted | group=서버 1대 기준',
+      '최신 AI 서버 1대: 28,000 | badge=약 13배 | sub=고용량 MLCC 집중 | display=약 28,000+ | tone=primary | group=서버 1대 기준',
+      'AI 서버 랙 1대: 600,000 | badge=랙 최대치 | sub=서버 여러 대 묶음 | display=최대 600,000 | tone=teal | group=서버 랙 1대 (묶음)',
+      '```',
+      '',
+      '```chart',
+      'type: log-bar',
+      'title: 비양수 폴백 테스트',
+      '영: 0',
+      '음수: -10',
+      '```',
+      '',
+      '```chart',
+      'type: log-bar',
+      'title: <script>alert(1)</script>',
+      'note: " onclick="alert(2)',
+      'A: 100 | badge=<b>xss</b> | group=<svg onload=alert(3)> | tone=javascript:evil',
+      '```',
+    ].join('\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain('data-editorial-chart="log-bar"');
+    expect(html).toContain('로그 스케일 (눈금당 10배, 단위 개)');
+    expect(html).toContain('>1</tspan>천');
+    expect(html).toContain('>1</tspan>만');
+    expect(html).toContain('>10</tspan>만');
+    expect(html).toContain('>100</tspan>만');
+    expect(html).toContain('서버 1대 기준');
+    expect(html).toContain('서버 랙 1대 (묶음)');
+    expect(html).toContain('data-editorial-chart="fallback"');
+
+    // No Korean text may ever appear inside a font-mono-num tspan
+    const monoSpans = Array.from(html.matchAll(/<tspan class="font-mono-num">([^<]*)<\/tspan>/g), (m) => m[1] ?? '');
+    expect(monoSpans.length).toBeGreaterThan(0);
+    for (const spanText of monoSpans) {
+      expect(/[가-힣]/.test(spanText)).toBe(false);
+    }
+
+    // XSS payloads in log-bar metadata are escaped and invalid tone falls back cleanly
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toContain('javascript:evil');
+    const htmlWithoutQuotedAttrVals = html.replace(/="[^"]*"/g, '=""');
+    expect(htmlWithoutQuotedAttrVals).not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+  });
+
   it('prevents XSS inside ```chart blocks while continuing to strip raw <svg>/<script> in markdown', () => {
     const attackMd = [
       '<svg onload="alert(1)"><script>alert(2)</script></svg>',

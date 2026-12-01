@@ -113,6 +113,7 @@ export interface SanitizedTitleResult {
 const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
 const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다)[.!?]?$/;
 const TRANSLATED_REAL_EMPHASIS_RE = /(?:진짜|정말)\s*(?:이유|다른\s*점|원인|배경|핵심)/;
+const GRANDIOSE_COLUMN_CLICHE_RE = /(?:공식이\s*깨졌|신호로\s*보인다|신호탄|판도가\s*바뀌|게임의\s*룰)/;
 
 /**
  * Strips forbidden AI-slop punctuation from Korean draft titles & title suggestions
@@ -196,6 +197,9 @@ export function enforceEditorialTitleStyle(
   const allCheckedTitles = [mainRes.text || rawTitle.trim(), ...cleanedSuggestions].filter(Boolean);
   if (allCheckedTitles.some((t) => AI_PREVIEW_SLOP_RE.test(t) || TRANSLATED_REAL_EMPHASIS_RE.test(t))) {
     warnings.push("제목·후보에 AI 예고체('~짚어본다/살펴본다') 또는 번역투 강조어('진짜 이유/다른 점') 감지");
+  }
+  if (allCheckedTitles.some((t) => GRANDIOSE_COLUMN_CLICHE_RE.test(t))) {
+    warnings.push("제목·후보에 거창한 칼럼 상투어('공식이 깨졌다/신호탄/판도가 바뀌었다') 감지");
   }
 
   return {

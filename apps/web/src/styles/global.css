@@ -331,6 +331,14 @@
   color: var(--ink-muted);
 }
 
+.editorial-chart-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
 .editorial-chart-fallback {
   margin: 1.5rem 0;
   padding: 0.85rem 1rem;

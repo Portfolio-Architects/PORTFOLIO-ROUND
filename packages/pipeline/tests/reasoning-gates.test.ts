@@ -525,14 +525,15 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(formatted).toContain('선택 로그에서 승격된 확정 문체 기준');
     expect(formatted).toContain('관찰 중인 취향 가설');
     expect(formatted).toContain('최근 운영자 A/B 선택 대비 기록');
-    expect(formatted).toContain('삼성전기가 애플 MLCC 단가 인하 요구를 거절한 이유');
+    const latestChoice = profile!.choiceLog.at(-1)!;
+    expect(formatted).toContain(latestChoice.chosen);
 
     const capped = formatTasteProfileForPrompt(profile!, { maxChars: 120 });
     expect(capped.length).toBeLessThanOrEqual(120);
 
     const prompt = buildSecondOrderSystemPrompt();
     expect(prompt).toContain('editorial/taste-profile.json');
-    expect(prompt).toContain('못 깎았다');
+    expect(prompt).toContain(latestChoice.chosen);
 
     // Nonexistent workspace root fails safely to null without throwing
     expect(loadEditorialTasteProfile('C:/nonexistent-workspace-path-xyz')).toBeNull();

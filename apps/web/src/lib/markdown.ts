@@ -11,15 +11,23 @@ export interface RenderedMarkdown {
   toc: TocHeading[];
 }
 
+export type ChartTone = 'primary' | 'muted' | 'teal' | 'watch' | 'pressure';
+
 export interface ParsedChartPoint {
   label: string;
   value: number;
+  badge?: string;
+  sub?: string;
+  display?: string;
+  tone?: ChartTone;
+  group?: string;
 }
 
 export interface ParsedChartSpec {
-  type: 'bar' | 'line';
+  type: 'bar' | 'line' | 'log-bar';
   title: string;
   unit: string;
+  note?: string;
   source: string;
   points: ParsedChartPoint[];
 }
@@ -321,8 +329,11 @@ function formatChartNumber(value: number): string {
   });
 }
 
+const ALLOWED_CHART_TONES = new Set<ChartTone>(['primary', 'muted', 'teal', 'watch', 'pressure']);
+
 /**
  * Parses a fenced ```chart block into a validated chart spec.
+ * Supports `type: bar | line | log-bar`.
  * Returns null if the block is malformed or contains zero valid numeric points.
  */
 export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
@@ -331,9 +342,10 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  let type: 'bar' | 'line' = 'bar';
+  let type: 'bar' | 'line' | 'log-bar' = 'bar';
   let title = '';
   let unit = '';
+  let note = '';
   let source = '';
   const points: ParsedChartPoint[] = [];
 
@@ -349,7 +361,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
 
     if (keyLower === 'type') {
       const v = rawVal.toLowerCase();
-      if (v === 'bar' || v === 'line') {
+      if (v === 'bar' || v === 'line' || v === 'log-bar') {
         type = v;
       } else {
         return null;
@@ -364,30 +376,53 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       unit = rawVal.slice(0, 32);
       continue;
     }
+    if (keyLower === 'note') {
+      note = rawVal.slice(0, 220);
+      continue;
+    }
     if (keyLower === 'source') {
       source = rawVal.slice(0, 180);
       continue;
     }
 
-    const numericText = rawVal.replace(/,/g, '').replace(/%$/, '').trim();
+    const segments = colonIdx > 0 ? rawVal.split('|').map((s) => s.trim()) : [rawVal];
+    const numericText = (segments[0] ?? '').replace(/,/g, '').replace(/%$/, '').trim();
     if (!/^[+-]?\d+(?:\.\d+)?$/.test(numericText)) {
       continue;
     }
     const parsedNum = Number(numericText);
     if (!Number.isFinite(parsedNum)) continue;
 
-    points.push({
+    const point: ParsedChartPoint = {
       label: rawKey.slice(0, 80),
       value: parsedNum,
-    });
+    };
+
+    for (const seg of segments.slice(1)) {
+      const eqIdx = seg.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const k = seg.slice(0, eqIdx).trim().toLowerCase();
+      const v = seg.slice(eqIdx + 1).trim();
+      if (!v) continue;
+      if (k === 'badge') point.badge = v.slice(0, 28);
+      else if (k === 'sub') point.sub = v.slice(0, 48);
+      else if (k === 'display') point.display = v.slice(0, 36);
+      else if (k === 'group') point.group = v.slice(0, 40);
+      else if (k === 'tone' && ALLOWED_CHART_TONES.has(v.toLowerCase() as ChartTone)) {
+        point.tone = v.toLowerCase() as ChartTone;
+      }
+    }
+
+    points.push(point);
   }
 
-  if (points.length === 0) return null;
-  if (points.length > 24) {
-    points.length = 24;
+  const validPoints = type === 'log-bar' ? points.filter((p) => p.value > 0) : points;
+  if (validPoints.length === 0) return null;
+  if (validPoints.length > 24) {
+    validPoints.length = 24;
   }
 
-  return { type, title, unit, source, points };
+  return { type, title, unit, note: note || undefined, source, points: validPoints };
 }
 
 function renderBarChartHtml(spec: ParsedChartSpec): string {
@@ -545,6 +580,167 @@ function renderLineChartHtml(spec: ParsedChartSpec): string {
   </figure>`;
 }
 
+function renderMixedMonoSvgText(rawText: string): string {
+  const parts = rawText.split(/(\d[\d.,+%-]*)/g);
+  return parts
+    .filter((part) => part.length > 0)
+    .map((part) =>
+      /^\d/.test(part)
+        ? `<tspan class="font-mono-num">${escapeHtmlText(part)}</tspan>`
+        : escapeHtmlText(part),
+    )
+    .join('');
+}
+
+function formatLogDecadeTickSvg(exp: number): string {
+  if (exp === 3) return '<tspan class="font-mono-num">1</tspan>천';
+  if (exp === 4) return '<tspan class="font-mono-num">1</tspan>만';
+  if (exp === 5) return '<tspan class="font-mono-num">10</tspan>만';
+  if (exp === 6) return '<tspan class="font-mono-num">100</tspan>만';
+  if (exp === 7) return '<tspan class="font-mono-num">1,000</tspan>만';
+  if (exp === 8) return '<tspan class="font-mono-num">1</tspan>억';
+  return `<tspan class="font-mono-num">${escapeHtmlText(formatChartNumber(10 ** exp))}</tspan>`;
+}
+
+function resolveLogBarToneColor(tone?: ChartTone): string {
+  if (tone === 'muted') return 'var(--ink-muted)';
+  if (tone === 'teal') return 'var(--semantic-benefit)';
+  if (tone === 'pressure') return 'var(--semantic-pressure)';
+  if (tone === 'watch') return 'var(--semantic-watch)';
+  return 'var(--sector-cobalt)';
+}
+
+function renderLogBarChartHtml(spec: ParsedChartSpec): string {
+  const points = spec.points.slice(0, 12);
+  const vals = points.map((p) => p.value);
+  const minVal = Math.min(...vals);
+  const maxVal = Math.max(...vals);
+
+  const rawMinExp = Math.floor(Math.log10(minVal));
+  const minExp = minVal <= 10 ** rawMinExp * 1.05 ? rawMinExp - 1 : rawMinExp;
+  const maxExp = Math.max(minExp + 1, Math.ceil(Math.log10(maxVal)));
+  const expSpan = maxExp - minExp;
+
+  const hasGroups = points.some((p) => Boolean(p.group));
+  const width = 640;
+  const height = 278;
+  const padLeft = 62;
+  const padRight = 22;
+  const padTop = hasGroups ? 54 : 38;
+  const plotBottom = 228;
+  const plotW = width - padLeft - padRight;
+  const plotH = plotBottom - padTop;
+
+  const yForLog = (val: number) => {
+    const exp = Math.log10(val);
+    const ratio = Math.max(0.02, Math.min(1, (exp - minExp) / expSpan));
+    return plotBottom - ratio * plotH;
+  };
+
+  const gridLinesSvg: string[] = [];
+  for (let exp = minExp; exp <= maxExp; exp++) {
+    const y = (plotBottom - ((exp - minExp) / expSpan) * plotH).toFixed(1);
+    const isBaseline = exp === minExp;
+    gridLinesSvg.push(
+      `<line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="${isBaseline ? 'var(--border-strong)' : 'var(--border-hairline)'}" stroke-width="${isBaseline ? '1.2' : '1'}"${isBaseline ? '' : ' stroke-dasharray="3 3"'} />`,
+      `<text x="${padLeft - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-muted)" font-size="11">${formatLogDecadeTickSvg(exp)}</text>`,
+    );
+  }
+
+  const slotW = plotW / points.length;
+  const barW = Math.min(76, Math.max(28, Math.floor(slotW * 0.42)));
+
+  // Optional group headers and dashed dividers when points declare `group=...`
+  const groupSvg: string[] = [];
+  if (hasGroups) {
+    let runStart = 0;
+    while (runStart < points.length) {
+      const grp = points[runStart]?.group ?? '';
+      let runEnd = runStart;
+      while (runEnd + 1 < points.length && (points[runEnd + 1]?.group ?? '') === grp) {
+        runEnd++;
+      }
+      if (runStart > 0 && (grp || points[runStart - 1]?.group)) {
+        const divX = (padLeft + runStart * slotW).toFixed(1);
+        groupSvg.push(
+          `<line x1="${divX}" y1="18" x2="${divX}" y2="${height - 10}" stroke="var(--border-hairline)" stroke-width="1" stroke-dasharray="4 4" />`,
+        );
+      }
+      if (grp) {
+        const centerX = (padLeft + ((runStart + runEnd + 1) / 2) * slotW).toFixed(1);
+        groupSvg.push(
+          `<text x="${centerX}" y="30" text-anchor="middle" fill="var(--ink-muted)" font-size="11" font-weight="600">${escapeHtmlText(grp)}</text>`,
+        );
+      }
+      runStart = runEnd + 1;
+    }
+  }
+
+  const barsSvg = points
+    .map((pt, idx) => {
+      const cx = padLeft + (idx + 0.5) * slotW;
+      const barX = cx - barW / 2;
+      const barTop = yForLog(pt.value);
+      const barH = Math.max(6, plotBottom - barTop);
+      const fillColor = resolveLogBarToneColor(pt.tone);
+      const labelColor = pt.tone === 'muted' ? 'var(--ink-primary)' : fillColor;
+      const displayStr = pt.display || formatChartNumber(pt.value);
+      const maskW = Math.min(slotW - 10, Math.max(76, displayStr.length * 8.5 + 18));
+      const labelY = Math.max(padTop - 4, barTop - 9);
+      const maskY = labelY - 13;
+
+      const badgeHtml =
+        pt.badge && barH >= 34
+          ? `<rect x="${(cx - Math.min(barW - 8, Math.max(46, pt.badge.length * 9 + 14)) / 2).toFixed(1)}" y="${(barTop + 11).toFixed(1)}" width="${Math.min(barW - 8, Math.max(46, pt.badge.length * 9 + 14)).toFixed(1)}" height="18" rx="3" fill="#ffffff" fill-opacity="0.2" />
+             <text x="${cx.toFixed(1)}" y="${(barTop + 23.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">${renderMixedMonoSvgText(pt.badge)}</text>`
+          : '';
+
+      const subColor = pt.tone === 'primary' ? 'var(--sector-cobalt)' : 'var(--ink-muted)';
+      const subHtml = pt.sub
+        ? `<text x="${cx.toFixed(1)}" y="264" text-anchor="middle" fill="${subColor}" font-size="11" font-weight="${pt.tone === 'primary' ? '600' : '500'}">${renderMixedMonoSvgText(pt.sub)}</text>`
+        : '';
+
+      return `<rect x="${barX.toFixed(1)}" y="${barTop.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="2" fill="${fillColor}" />
+        <rect x="${(cx - maskW / 2).toFixed(1)}" y="${maskY.toFixed(1)}" width="${maskW.toFixed(1)}" height="18" rx="2" fill="var(--surface-content)" />
+        <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelColor}" font-size="12" font-weight="700">${renderMixedMonoSvgText(displayStr)}</text>
+        ${badgeHtml}
+        <text x="${cx.toFixed(1)}" y="248" text-anchor="middle" fill="var(--ink-primary)" font-size="12" font-weight="${pt.tone === 'muted' ? '600' : '700'}">${renderMixedMonoSvgText(pt.label)}</text>
+        ${subHtml}`;
+    })
+    .join('');
+
+  const ariaSummary = points
+    .map((p) => `${p.label} ${p.display || formatChartNumber(p.value)}${spec.unit ? ` ${spec.unit}` : ''}`)
+    .join(', ');
+
+  const unitBadge = spec.unit
+    ? `로그 스케일 (눈금당 10배, 단위 ${spec.unit})`
+    : '로그 스케일 (눈금당 10배)';
+
+  const footerBits: string[] = [];
+  if (spec.note) footerBits.push(`<span>${escapeHtmlText(spec.note)}</span>`);
+  if (spec.source) footerBits.push(`<span>출처: ${escapeHtmlText(spec.source)}</span>`);
+  const footerHtml =
+    footerBits.length > 0
+      ? `<div class="editorial-chart-source editorial-chart-footer">${footerBits.join('')}</div>`
+      : '';
+
+  return `<figure class="editorial-chart" data-editorial-chart="log-bar">
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '로그 스케일 비교 차트')}</div>
+      <span class="editorial-chart-unit">${escapeHtmlText(unitBadge)}</span>
+    </figcaption>
+    <div class="editorial-line-wrap">
+      <svg viewBox="0 0 ${width} ${height}" class="editorial-line-svg" role="img" aria-label="${escapeHtmlAttr(`${spec.title || '로그 스케일 비교 차트'}: ${ariaSummary}`)}">
+        ${gridLinesSvg.join('')}
+        ${groupSvg.join('')}
+        ${barsSvg}
+      </svg>
+    </div>
+    ${footerHtml}
+  </figure>`;
+}
+
 function renderChartFallbackHtml(rawBody: string): string {
   return `<div class="editorial-chart-fallback" data-editorial-chart="fallback">
     <div class="editorial-chart-fallback-title">차트 블록 형식을 확인할 수 없어 원본 텍스트로 표시합니다</div>
@@ -607,7 +803,9 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
       const rendered = parsed
         ? parsed.type === 'line'
           ? renderLineChartHtml(parsed)
-          : renderBarChartHtml(parsed)
+          : parsed.type === 'log-bar'
+            ? renderLogBarChartHtml(parsed)
+            : renderBarChartHtml(parsed)
         : renderChartFallbackHtml(rawBody);
       chartSlots.set(token, rendered);
       return `\n\n${token}\n\n`;
