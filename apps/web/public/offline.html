@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>오프라인 상태 | 라운드</title>
+    <meta name="theme-color" content="#FAFAFB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F131A" media="(prefers-color-scheme: dark)" />
+    <style>
+      :root {
+        --canvas: #fafafb;
+        --ink: #1c2128;
+        --secondary: #545d68;
+        --border: #e5e8ec;
+        --coral: #d96b4f;
+        --accent: #b84d33;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #0f131a;
+          --ink: #e6eaf0;
+          --secondary: #9aa4b2;
+          --border: #232b38;
+          --coral: #f08a6e;
+          --accent: #f08a6e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
+          'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: 100%;
+        max-width: 360px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 28px 24px;
+        text-align: center;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 16px;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: var(--secondary);
+        word-break: keep-all;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 9px 18px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        opacity: 0.85;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" width="24" height="24" aria-hidden="true">
+          <path
+            d="M 27.17 24.42 A 11.2 11.2 0 1 1 25.20 9.42"
+            fill="none"
+            stroke="var(--coral)"
+            stroke-width="5.2"
+            stroke-linecap="round"
+          />
+          <circle cx="27.6" cy="16.4" r="3.4" fill="var(--ink)" />
+        </svg>
+        <span>라운드</span>
+      </div>
+      <h1>지금은 인터넷 연결이 끊겼습니다</h1>
+      <p>네트워크가 다시 연결되면 최신 글을 불러올 수 있습니다.</p>
+      <button type="button" onclick="window.location.reload()">다시 불러오기</button>
+    </main>
+  </body>
+</html>

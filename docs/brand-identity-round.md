@@ -36,3 +36,5 @@
 - `apps/web/public/brand/round-mark-dark.svg` 다크 배경용 단독 심볼
 - `apps/web/public/brand/round-avatar.svg` 512x512 정사각형 프로필 아바타 (SNS·뉴스레터용)
 - `apps/web/public/brand/round-wordmark.svg` 가로형 심볼 + 워드마크 + 부제 조합
+- `apps/web/public/icons/icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, `apple-touch-icon.png` PWA 및 iOS 홈 화면 아이콘 세트
+- `apps/web/public/manifest.webmanifest`, `apps/web/public/sw.js`, `apps/web/public/offline.html` PWA 설치 및 오프라인 안내 구성

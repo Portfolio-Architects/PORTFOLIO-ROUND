@@ -74,6 +74,13 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta id="theme-color-meta" name="theme-color" content="#FAFAFB" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={brandName} />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="alternate" type="application/rss+xml" title={`${brandName} RSS`} href="/rss.xml" />
 
     {naverVerify && <meta name="naver-site-verification" content={naverVerify} />}
@@ -117,11 +124,14 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         try {
           var saved = localStorage.getItem('sor-theme');
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (saved === 'dark' || (!saved && prefersDark)) {
+          var isDark = saved === 'dark' || (!saved && prefersDark);
+          if (isDark) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
           }
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', isDark ? '#0F131A' : '#FAFAFB');
         } catch (e) {}
       })();
     </script>
@@ -179,6 +189,20 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             </form>
 
             <button
+              id="pwa-install-btn"
+              type="button"
+              data-pwa-install
+              hidden
+              class="hidden h-8 items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>앱 설치</span>
+            </button>
+
+            <button
               id="theme-toggle-btn"
               type="button"
               aria-label="라이트/다크 모드 전환"
@@ -196,6 +220,28 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         </div>
       </div>
     </header>
+
+    <!-- iOS Safari Install Guide Strip (hidden unless triggered on iOS Safari) -->
+    <div
+      id="pwa-ios-guide"
+      hidden
+      role="status"
+      aria-live="polite"
+      class="hidden border-b border-[var(--border-hairline)] bg-[var(--surface-recessed)]"
+    >
+      <div class="mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 lg:px-12 xl:px-[4vw]">
+        <p class="leading-[1.5]">
+          Safari 하단 공유 버튼을 누른 뒤 <strong class="font-semibold text-[var(--ink-primary)]">홈 화면에 추가</strong>를 선택하면 앱처럼 바로 열 수 있습니다.
+        </p>
+        <button
+          id="pwa-ios-guide-close"
+          type="button"
+          class="shrink-0 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
+        >
+          닫기
+        </button>
+      </div>
+    </div>
 
     <!-- Zone 2: Flat Editorial Masthead Strip -->
     <section class="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]">
@@ -267,6 +313,14 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             <a href="/about" class="hover:text-[var(--ink-primary)]">사이트 안내·문의</a>
             <a href="/privacy" class="hover:text-[var(--ink-primary)]">개인정보·저작권·면책</a>
             <a href="/rss.xml" class="hover:text-[var(--ink-primary)]">RSS</a>
+            <button
+              type="button"
+              data-pwa-install
+              hidden
+              class="hidden font-semibold text-[var(--accent-ink)] hover:underline"
+            >
+              앱 설치
+            </button>
           </div>
         </div>
       </div>
@@ -283,8 +337,99 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           try {
             localStorage.setItem('sor-theme', nextTheme);
           } catch (e) {}
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', isDark ? '#0F131A' : '#FAFAFB');
           window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: nextTheme } }));
         });
+      })();
+    </script>
+    <!-- PWA Service Worker & Install Trigger (shows button only when installable and not standalone) -->
+    <script is:inline>
+      (function () {
+        if ('serviceWorker' in navigator) {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () {});
+          });
+        }
+
+        var isStandalone =
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true;
+        if (isStandalone) return;
+
+        var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-pwa-install]'));
+        var iosGuide = document.getElementById('pwa-ios-guide');
+        var iosClose = document.getElementById('pwa-ios-guide-close');
+        var deferredPrompt = null;
+
+        function setVisible(show) {
+          buttons.forEach(function (el) {
+            el.hidden = !show;
+            if (show) {
+              el.classList.remove('hidden');
+              if (el.id === 'pwa-install-btn') el.classList.add('inline-flex');
+            } else {
+              el.classList.add('hidden');
+              el.classList.remove('inline-flex');
+            }
+          });
+        }
+
+        function setIosGuideVisible(show) {
+          if (!iosGuide) return;
+          iosGuide.hidden = !show;
+          iosGuide.classList.toggle('hidden', !show);
+        }
+
+        var ua = window.navigator.userAgent || '';
+        var isIosDevice =
+          /iPad|iPhone|iPod/.test(ua) ||
+          (/Macintosh/.test(ua) && Number(window.navigator.maxTouchPoints || 0) > 1);
+        var isIosSafari =
+          isIosDevice &&
+          /Safari/.test(ua) &&
+          !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+
+        if (isIosSafari) {
+          setVisible(true);
+        }
+
+        window.addEventListener('beforeinstallprompt', function (event) {
+          event.preventDefault();
+          deferredPrompt = event;
+          setVisible(true);
+        });
+
+        window.addEventListener('appinstalled', function () {
+          deferredPrompt = null;
+          setVisible(false);
+          setIosGuideVisible(false);
+        });
+
+        buttons.forEach(function (el) {
+          el.addEventListener('click', function () {
+            if (deferredPrompt) {
+              var promptEvent = deferredPrompt;
+              deferredPrompt = null;
+              setVisible(false);
+              promptEvent.prompt();
+              if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
+                promptEvent.userChoice.catch(function () {});
+              }
+              return;
+            }
+            if (isIosSafari) {
+              var isCurrentlyHidden = !iosGuide || iosGuide.hidden;
+              setIosGuideVisible(isCurrentlyHidden);
+            }
+          });
+        });
+
+        if (iosClose) {
+          iosClose.addEventListener('click', function () {
+            setIosGuideVisible(false);
+          });
+        }
       })();
     </script>
     <script>
