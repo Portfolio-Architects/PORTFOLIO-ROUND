@@ -10,6 +10,7 @@ import {
 } from '../src/lib/markdown.js';
 import {
   buildLetterSpacingSteps,
+  countOrphanContentChars,
   DEFAULT_ORPHAN_OPTIONS,
 } from '../src/lib/orphan-tighten.js';
 import {
@@ -166,6 +167,10 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(steps[steps.length - 1]).toBe(-0.048);
     expect(steps.every((s) => s <= -0.014 && s >= -0.048)).toBe(true);
     expect(buildLetterSpacingSteps({ stepEm: 0.01 })).toEqual([]);
+    expect(countOrphanContentChars('다.')).toBe(1);
+    expect(countOrphanContentChars('내용이었다.')).toBe(5);
+    expect(countOrphanContentChars('찾아봤다.')).toBe(4);
+    expect(countOrphanContentChars('.')).toBe(1);
   });
 
   it('prevents XSS inside ```chart blocks while continuing to strip raw <svg>/<script> in markdown', () => {

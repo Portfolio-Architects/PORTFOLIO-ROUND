@@ -40,10 +40,31 @@ export function buildLetterSpacingSteps(options: OrphanTightenOptions = {}): num
   return steps;
 }
 
+const TRAILING_PUNCT_RE = /^[.,!?…·"'”’)\]]$/;
+
+/**
+ * Pure helper exported for unit tests: counts meaningful visible characters on the final line,
+ * ignoring whitespace and punctuation so "내용이었다." counts as 5 Korean chars, not 6.
+ */
+export function countOrphanContentChars(text: string): number {
+  let content = 0;
+  let visible = 0;
+  for (const ch of text) {
+    if (/\s/.test(ch)) continue;
+    visible++;
+    if (!TRAILING_PUNCT_RE.test(ch)) {
+      content++;
+    }
+  }
+  if (visible === 0) return 0;
+  return content > 0 ? content : 1;
+}
+
 interface TextCursor {
   node: Text;
   start: number;
   end: number;
+  ch: string;
 }
 
 function getCharTop(range: Range, cursor: TextCursor): number | null {
@@ -90,8 +111,9 @@ export function measureLastLineVisibleChars(
       const code = data.charCodeAt(i);
       const isHighSurrogate = code >= 0xd800 && code <= 0xdbff && i + 1 < data.length;
       const end = isHighSurrogate ? i + 2 : i + 1;
-      if (!/\s/.test(data.slice(i, end))) {
-        firstCursor = { node, start: i, end };
+      const ch = data.slice(i, end);
+      if (!/\s/.test(ch)) {
+        firstCursor = { node, start: i, end, ch };
         break;
       }
       if (isHighSurrogate) i++;
@@ -100,9 +122,9 @@ export function measureLastLineVisibleChars(
   }
   if (!firstCursor) return null;
 
-  // Collect trailing visible characters backward (only need up to maxScanChars + 2)
+  // Collect trailing visible characters backward (extra buffer for trailing punctuation)
   const trailing: TextCursor[] = [];
-  const limit = maxScanChars + 2;
+  const limit = maxScanChars + 6;
   for (let nIdx = textNodes.length - 1; nIdx >= 0 && trailing.length < limit; nIdx--) {
     const node = textNodes[nIdx]!;
     const data = node.data;
@@ -111,8 +133,9 @@ export function measureLastLineVisibleChars(
       const isLowSurrogate = code >= 0xdc00 && code <= 0xdfff && i > 0;
       const start = isLowSurrogate ? i - 1 : i;
       const end = i + 1;
-      if (!/\s/.test(data.slice(start, end))) {
-        trailing.push({ node, start, end });
+      const ch = data.slice(start, end);
+      if (!/\s/.test(ch)) {
+        trailing.push({ node, start, end, ch });
       }
       if (isLowSurrogate) i--;
     }
@@ -128,20 +151,21 @@ export function measureLastLineVisibleChars(
   // Single-line paragraph -> no orphan possible
   if (lastTop - firstTop < 4) return null;
 
-  let count = 1;
+  const lastLineChars: string[] = [lastCursor.ch];
   for (let i = 1; i < trailing.length; i++) {
     const cursor = trailing[i]!;
     const top = getCharTop(range, cursor);
     if (top === null) continue;
     if (Math.abs(top - lastTop) <= 4) {
-      count++;
-      if (count > maxScanChars) return count;
+      lastLineChars.push(cursor.ch);
+      const contentCount = countOrphanContentChars(lastLineChars.join(''));
+      if (contentCount > maxScanChars) return contentCount;
     } else {
       break;
     }
   }
 
-  return count;
+  return countOrphanContentChars(lastLineChars.join(''));
 }
 
 /**

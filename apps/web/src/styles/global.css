@@ -74,9 +74,20 @@
   color: var(--ink-primary);
 }
 
+[data-orphan-tighten] {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 @media (min-width: 640px) {
   .editorial-prose {
     font-size: 1rem;
+  }
+
+  .editorial-prose p,
+  .editorial-prose li,
+  [data-orphan-tighten] {
+    word-break: keep-all;
   }
 }
 
