@@ -318,7 +318,7 @@
 .editorial-line-svg {
   display: block;
   width: 100%;
-  min-width: 320px;
+  min-width: 0;
   height: auto;
 }
 

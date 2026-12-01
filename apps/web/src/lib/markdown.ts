@@ -1,4 +1,27 @@
-import { marked } from 'marked';
+import { Marked } from 'marked';
+
+/**
+ * Custom GFM parser that requires explicit double tildes (`~~del~~`) for strikethrough
+ * so Korean numeric ranges like `8~12주 ... 20~32주` or `25~30% ... 10~20%` never turn into `<del>`.
+ */
+const editorialMarked = new Marked({
+  gfm: true,
+  breaks: true,
+  tokenizer: {
+    del(src) {
+      const cap = /^~~(?=\S)((?:(?!~~)[\s\S])*?\S)~~(?!~)/.exec(src);
+      if (cap) {
+        return {
+          type: 'del',
+          raw: cap[0],
+          text: cap[1] ?? '',
+          tokens: this.lexer.inlineTokens(cap[1] ?? ''),
+        };
+      }
+      return undefined;
+    },
+  },
+});
 
 export interface TocHeading {
   id: string;
@@ -812,10 +835,8 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
     },
   );
 
-  // Step 2: Standard GFM parse + strict XSS allowlist sanitizer (blocks ALL raw <svg>/<script>/on*)
-  const rawHtml = marked.parse(preprocessed, {
-    gfm: true,
-    breaks: true,
+  // Step 2: Standard GFM parse (double-tilde-only strikethrough) + strict XSS allowlist sanitizer
+  const rawHtml = editorialMarked.parse(preprocessed, {
     async: false,
   }) as string;
 

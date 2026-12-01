@@ -139,6 +139,22 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(htmlWithoutQuotedAttrVals).not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
   });
 
+  it('preserves Korean single-tilde numeric ranges without triggering GFM strikethrough while keeping explicit ~~del~~ working', () => {
+    const md = [
+      '평상시 8~12주이던 MLCC 납기는 최근 품목별로 20~32주, 길게는 40주 이상까지 밀렸다.',
+      '범용 제품은 25~30%, AI 서버용 고부가 제품은 10~20%대 가격 인상 보도도 이어지고 있다.',
+      '명시적 ~~취소선~~ 과 ~~X~~ 는 그대로 동작한다.',
+    ].join('\n\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain('8~12주이던 MLCC 납기는 최근 품목별로 20~32주');
+    expect(html).toContain('범용 제품은 25~30%, AI 서버용 고부가 제품은 10~20%대');
+    expect(html).not.toContain('<del>12주');
+    expect(html).not.toContain('<del>30%');
+    expect(html).toContain('<del>취소선</del>');
+    expect(html).toContain('<del>X</del>');
+  });
+
   it('prevents XSS inside ```chart blocks while continuing to strip raw <svg>/<script> in markdown', () => {
     const attackMd = [
       '<svg onload="alert(1)"><script>alert(2)</script></svg>',
