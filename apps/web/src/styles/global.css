@@ -43,6 +43,14 @@
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-top: 4rem;
+      scroll-padding-bottom: 0;
+    }
   }
 
   .tabular-num {

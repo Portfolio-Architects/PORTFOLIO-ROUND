@@ -7,7 +7,9 @@ import {
 } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
+import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import { readCachedMarketPulse } from '../lib/market-pulse.js';
 import {
   fetchUnifiedPublishedFeed,
   type FeedContentTypeFilter,
@@ -23,7 +25,10 @@ const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
 
-const feedItems = await fetchUnifiedPublishedFeed(db, { includeColumns: enableColumnsTab });
+const [feedItems, initialMarketPulse] = await Promise.all([
+  fetchUnifiedPublishedFeed(db, { includeColumns: enableColumnsTab }),
+  readCachedMarketPulse(db),
+]);
 
 const sp = Astro.url.searchParams;
 const rawPeriod = sp.get('period');
@@ -59,10 +64,6 @@ const latestDateStr = latestPublished
   : new Date(serverNowMs).toISOString().slice(0, 10);
 const updatedLabel = `갱신 ${latestDateStr}`;
 
-const withVisualsCount = feedItems.filter(
-  (i) => i.kind === 'briefing' && (i.hasTable || i.hasChart),
-).length;
-
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
 
@@ -73,26 +74,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   mastheadDescription={texts['home.hero_description']}
   initialQuery={initialQuery}
 >
-  <Fragment slot="masthead-metrics">
-    <div class="flex items-baseline gap-2 text-xs">
-      <span class="font-semibold text-[var(--ink-muted)]">발행 리포트</span>
-      <span class="text-sm font-bold text-[var(--ink-primary)]">
-        <span class="font-mono-num">{feedItems.length}</span>편
-      </span>
-    </div>
-    <div class="flex items-baseline gap-2 text-xs">
-      <span class="font-semibold text-[var(--ink-muted)]">비교표·그래프</span>
-      <span class="text-sm font-bold text-[var(--ink-primary)]">
-        <span class="font-mono-num">{withVisualsCount}</span>편
-      </span>
-    </div>
-    <div class="flex items-baseline gap-2 text-xs">
-      <span class="font-semibold text-[var(--ink-muted)]">최근 갱신</span>
-      <span class="font-mono-num text-sm font-semibold text-[var(--accent-ink)]">
-        {latestDateStr}
-      </span>
-    </div>
-  </Fragment>
+  <MarketPulseStrip
+    slot="masthead-metrics"
+    client:load
+    initialSnapshot={initialMarketPulse}
+  />
 
   <HomeDashboard
     client:load

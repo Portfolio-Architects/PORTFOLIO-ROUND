@@ -274,4 +274,214 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(reducedDuration).toBeLessThanOrEqual(0.001);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
+
+  test('Places navigation tab bar as bottom fixed bar on mobile/narrow viewports and top sticky bar on wide desktop', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const viewport = page.viewportSize()!;
+    const navBar = page.locator('header[data-site-nav]');
+    await expect(navBar).toBeVisible();
+
+    const inspectPlacement = async () => {
+      return page.evaluate(() => {
+        const el = document.querySelector('header[data-site-nav]')!;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const activeTab = el.querySelector<HTMLElement>('[data-nav-tab="home"]')!;
+        const afterStyle = getComputedStyle(activeTab, '::after');
+        return {
+          position: style.position,
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+          innerHeight: window.innerHeight,
+          borderTopWidth: style.borderTopWidth,
+          borderBottomWidth: style.borderBottomWidth,
+          afterTop: afterStyle.top,
+          afterBottom: afterStyle.bottom,
+        };
+      });
+    };
+
+    if (viewport.width < 1024) {
+      // Mobile / narrow viewport: pinned at bottom, zero overlap over footer links when scrolled to end
+      const mobileState = await inspectPlacement();
+      expect(mobileState.position).toBe('fixed');
+      expect(Math.abs(mobileState.bottom - mobileState.innerHeight)).toBeLessThanOrEqual(1);
+      expect(mobileState.top).toBeGreaterThan(mobileState.innerHeight / 2);
+      expect(mobileState.borderTopWidth).toBe('1px');
+      expect(mobileState.borderBottomWidth).toBe('0px');
+      expect(mobileState.afterTop).toBe('0px');
+      await expect(page.locator('#global-header-search')).toBeHidden();
+
+      // Scroll to very bottom -> footer links stay cleanly above the bottom nav bar
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const clearance = await page.evaluate(() => {
+        const navRect = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const aboutRect = document.querySelector('footer a[href="/about"]')!.getBoundingClientRect();
+        const privacyRect = document
+          .querySelector('footer a[href="/privacy"]')!
+          .getBoundingClientRect();
+        return {
+          navTop: navRect.top,
+          aboutBottom: aboutRect.bottom,
+          privacyBottom: privacyRect.bottom,
+        };
+      });
+      expect(clearance.aboutBottom).toBeLessThanOrEqual(clearance.navTop);
+      expect(clearance.privacyBottom).toBeLessThanOrEqual(clearance.navTop);
+
+      // Mobile masthead: brand name & subtitle stack in 2 left-aligned rows with top-aligned logo on the left
+      const brandGeom = await page.evaluate(() => {
+        const brand = document.querySelector('a[data-masthead-brand]')!;
+        const logo = brand.querySelector('svg')!.getBoundingClientRect();
+        const name = brand.querySelector('span > span:nth-child(1)')!.getBoundingClientRect();
+        const sub = brand.querySelector('span > span:nth-child(2)')!.getBoundingClientRect();
+        return { logo, name, sub };
+      });
+      expect(brandGeom.logo.right).toBeLessThanOrEqual(brandGeom.name.left);
+      expect(Math.abs(brandGeom.logo.top - brandGeom.name.top)).toBeLessThanOrEqual(2);
+      expect(Math.abs(brandGeom.name.left - brandGeom.sub.left)).toBeLessThanOrEqual(1);
+      expect(brandGeom.sub.top).toBeGreaterThanOrEqual(brandGeom.name.bottom - 1);
+      await expect(page.locator('[data-masthead-description]')).toBeHidden();
+    } else {
+      // Wide desktop viewport: sticky top header
+      const desktopState = await inspectPlacement();
+      expect(desktopState.position).toBe('sticky');
+      expect(desktopState.top).toBe(0);
+      expect(desktopState.borderTopWidth).toBe('0px');
+      expect(desktopState.borderBottomWidth).toBe('1px');
+      expect(desktopState.afterBottom).toBe('0px');
+      await expect(page.locator('#global-header-search')).toBeVisible();
+      await expect(page.locator('[data-masthead-description]')).toBeVisible();
+
+      // Resizing desktop window to narrow view (900px) switches nav bar to bottom fixed bar
+      await page.setViewportSize({ width: 900, height: 760 });
+      const narrowState = await inspectPlacement();
+      expect(narrowState.position).toBe('fixed');
+      expect(Math.abs(narrowState.bottom - narrowState.innerHeight)).toBeLessThanOrEqual(1);
+      expect(narrowState.borderTopWidth).toBe('1px');
+      expect(narrowState.borderBottomWidth).toBe('0px');
+      expect(narrowState.afterTop).toBe('0px');
+      await expect(page.locator('#global-header-search')).toBeHidden();
+    }
+  });
+
+  test('Renders 4 market pulse indicators in home masthead (never in sticky nav bar, absent on non-home pages)', async ({
+    page,
+  }) => {
+    const mockSnapshot = {
+      items: [
+        {
+          id: 'sp500',
+          label: 'S&P 500',
+          value: 7404.2,
+          change: 59.47,
+          changePct: 0.81,
+          valueDisplay: '7,404.20',
+          changeDisplay: '+0.81%',
+          direction: 'up',
+          asOf: '2026-12-01T21:50:35.000Z',
+          source: 'yahoo',
+        },
+        {
+          id: 'kospi',
+          label: 'KOSPI',
+          value: 5284.58,
+          change: -16.4,
+          changePct: -0.31,
+          valueDisplay: '5,284.58',
+          changeDisplay: '-0.31%',
+          direction: 'down',
+          asOf: '2026-12-01T06:30:00.000Z',
+          source: 'yahoo',
+        },
+        {
+          id: 'usdkrw',
+          label: '원/달러',
+          value: 1327.3,
+          change: 0,
+          changePct: 0,
+          valueDisplay: '1,327.3',
+          changeDisplay: '0.00%',
+          direction: 'flat',
+          asOf: '2026-12-01T23:57:20.000Z',
+          source: 'yahoo',
+        },
+        {
+          id: 'us10y',
+          label: '미 10년물',
+          value: 5.054,
+          change: 0.131,
+          changePct: 2.66,
+          valueDisplay: '5.05%',
+          changeDisplay: '+13bp',
+          direction: 'up',
+          asOf: '2026-12-01T19:59:55.000Z',
+          source: 'yahoo',
+        },
+      ],
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    };
+
+    await page.route('**/api/market-pulse', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockSnapshot),
+      });
+    });
+
+    await page.goto('/');
+
+    const strip = page.getByTestId('market-pulse-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.locator('[data-market-item]')).toHaveCount(4);
+
+    // Must NEVER live inside the sticky navigation bar (<header data-site-nav>)
+    await expect(page.locator('header[data-site-nav] [data-testid="market-pulse-strip"]')).toHaveCount(0);
+
+    // Verify Korean financial color convention (up = crimson --semantic-pressure, down = cobalt --sector-cobalt)
+    // and zero JetBrains Mono on Hangul labels
+    const checks = await page.evaluate(() => {
+      const upEl = document.querySelector('[data-market-item="sp500"] [data-market-direction="up"]')!;
+      const downEl = document.querySelector('[data-market-item="kospi"] [data-market-direction="down"]')!;
+      const krLabel = document.querySelector('[data-market-item="usdkrw"] > div:first-child')!;
+      const stripEl = document.querySelector('[data-testid="market-pulse-strip"]')!;
+      const navRect = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+      const stripRect = stripEl.getBoundingClientRect();
+      const spRect = document.querySelector('[data-market-item="sp500"]')!.getBoundingClientRect();
+      const fxRect = document.querySelector('[data-market-item="usdkrw"]')!.getBoundingClientRect();
+      return {
+        upColor: getComputedStyle(upEl).color,
+        downColor: getComputedStyle(downEl).color,
+        krLabelFont: getComputedStyle(krLabel).fontFamily,
+        navRect,
+        stripRect,
+        spRect,
+        fxRect,
+      };
+    });
+
+    expect(checks.upColor).toBe('rgb(200, 62, 77)'); // #C83E4D
+    expect(checks.downColor).toBe('rgb(43, 92, 230)'); // #2B5CE6
+    expect(checks.krLabelFont).not.toContain('JetBrains Mono');
+
+    const viewport = page.viewportSize()!;
+    if (viewport.width < 640) {
+      // Mobile: 2x2 grid (usdkrw starts row 2 below sp500)
+      expect(checks.fxRect.top).toBeGreaterThanOrEqual(checks.spRect.bottom);
+    } else if (viewport.width >= 1024) {
+      // Desktop: all 4 items in a single row on right side of masthead, strictly below sticky top header
+      expect(Math.abs(checks.fxRect.top - checks.spRect.top)).toBeLessThanOrEqual(2);
+      expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.navRect.bottom);
+    }
+
+    // Non-home pages (e.g. /about) MUST NOT render market pulse strip
+    await page.goto('/about');
+    await expect(page.getByTestId('market-pulse-strip')).toHaveCount(0);
+  });
 });
