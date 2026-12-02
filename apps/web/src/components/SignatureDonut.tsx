@@ -190,6 +190,7 @@ export function SignatureDonut({
   });
 
   const handleToggleRow = (ticker: string, sectorCode: SectorCode) => {
+    setHoveredTicker(null);
     if (selectedTicker === ticker) {
       setSelectedTicker(null);
       onSelectSector(null);
@@ -200,39 +201,36 @@ export function SignatureDonut({
   };
 
   return (
-    <section aria-label="시장 섹터 거래대금 도넛 차트" data-testid="signature-donut">
-      {/* Row 1: Section Title + Action/Reset (Left) | Market Period Tabs (Right) */}
-      <div className="mb-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+    <section
+      aria-label="시장 섹터 거래대금 도넛 차트"
+      data-testid="signature-donut"
+      className="round-anchor-card p-4 sm:p-5"
+    >
+      {/* Row 1: Section Title (Left) | Market Period Pill Switcher (Right) — zero vertical wrap shift on select */}
+      <div className="mb-4 border-b border-[var(--border-hairline)] pb-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-[var(--brand-coral)]"
+              aria-hidden="true"
+            />
+            <h2 className="truncate text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
               {title}
             </h2>
-            {selectedSector ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTicker(null);
-                  onSelectSector(null);
-                }}
-                className="rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
-              >
-                전체 보기
-              </button>
-            ) : enableMap ? (
+            {!selectedSector && enableMap && (
               <a
                 href="/map"
-                className="rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
               >
                 연결 지도
               </a>
-            ) : null}
+            )}
           </div>
 
           <div
             role="group"
             aria-label="시장 섹터 집계 기간"
-            className="inline-flex items-center gap-3.5 border-b border-[var(--border-hairline)]"
+            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
               const active = marketPeriod === opt.value;
@@ -243,10 +241,10 @@ export function SignatureDonut({
                   data-period-btn={opt.value}
                   aria-pressed={active}
                   onClick={() => setMarketPeriod(opt.value)}
-                  className={`relative pb-1 text-xs leading-[1.4] transition-colors duration-150 ${
+                  className={`rounded-[6px] border px-2.5 py-1 text-xs leading-[1.3] transition-colors duration-150 ${
                     active
-                      ? 'font-semibold text-[var(--ink-primary)] after:absolute after:right-0 after:-bottom-px after:left-0 after:h-[2px] after:bg-[var(--ink-primary)]'
-                      : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                      ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
+                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -258,9 +256,9 @@ export function SignatureDonut({
       </div>
 
       {/* Row 2: Horizontal Side-by-Side Split on Tablet/Desktop (Mobile stacks cleanly) */}
-      <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[216px_1fr] 2xl:grid-cols-[240px_1fr]">
+      <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[208px_1fr] 2xl:grid-cols-[232px_1fr]">
         {/* Left Sub-Column: Signature 9-Sector SPDR Dollar Volume SVG Donut Ring */}
-        <div className="relative mx-auto flex h-[188px] w-[188px] shrink-0 items-center justify-center md:h-[216px] md:w-[216px] 2xl:h-[240px] 2xl:w-[240px]">
+        <div className="relative mx-auto flex h-[184px] w-[184px] shrink-0 items-center justify-center md:h-[208px] md:w-[208px] 2xl:h-[232px] 2xl:w-[232px]">
           <svg viewBox="0 0 200 200" className="h-full w-full -rotate-90 overflow-visible">
             <circle
               cx="100"
@@ -300,8 +298,12 @@ export function SignatureDonut({
                       handleToggleRow(row.ticker, row.sectorCode);
                     }
                   }}
-                  onMouseEnter={() => setHoveredTicker(row.ticker)}
-                  onMouseLeave={() => setHoveredTicker(null)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse') setHoveredTicker(null);
+                  }}
                   className="cursor-pointer transition-all duration-150 focus:outline-none"
                 />
               );
@@ -320,7 +322,7 @@ export function SignatureDonut({
                 </span>
                 <span
                   data-testid="donut-center-value"
-                  className="font-mono-num mt-0.5 text-[24px] font-extrabold leading-none tracking-tight text-[var(--ink-primary)] sm:text-[26px]"
+                  className="font-mono-num mt-1 text-[23px] font-extrabold leading-none tracking-tight text-[var(--ink-primary)] sm:text-[25px]"
                 >
                   {activeRow.metrics.dollarVolumeDisplay}
                 </span>
@@ -343,7 +345,7 @@ export function SignatureDonut({
                 </span>
                 <span
                   data-testid="donut-center-value"
-                  className="font-mono-num mt-0.5 text-[24px] font-extrabold leading-none tracking-tight text-[var(--ink-primary)] sm:text-[26px]"
+                  className="font-mono-num mt-1 text-[23px] font-extrabold leading-none tracking-tight text-[var(--ink-primary)] sm:text-[25px]"
                 >
                   {periodSummary.totalDollarVolumeDisplay}
                 </span>
@@ -364,7 +366,7 @@ export function SignatureDonut({
                 </span>
                 <span
                   data-testid="donut-center-value"
-                  className="font-mono-num mt-0.5 text-[22px] font-extrabold leading-none text-[var(--ink-muted)]"
+                  className="font-mono-num mt-1 text-[22px] font-extrabold leading-none text-[var(--ink-muted)]"
                 >
                   --
                 </span>
@@ -378,8 +380,23 @@ export function SignatureDonut({
 
         {/* Right Sub-Column: 9-Sector SPDR Ranking List (sorted by dollar volume desc) */}
         <div className="min-w-0">
-          <div className="mb-1 flex items-center justify-between px-2 text-[10.5px] font-semibold text-[var(--ink-muted)]">
-            <span>섹터 · ETF</span>
+          <div className="mb-1.5 flex h-5 items-center justify-between px-2.5 text-[10.5px] font-semibold text-[var(--ink-muted)]">
+            <span className="inline-flex items-center gap-2">
+              <span>섹터 · ETF</span>
+              {selectedSector && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoveredTicker(null);
+                    setSelectedTicker(null);
+                    onSelectSector(null);
+                  }}
+                  className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[10px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+                >
+                  전체 보기
+                </button>
+              )}
+            </span>
             <span className="flex items-center gap-2.5">
               <span className="w-14 text-right">거래대금</span>
               <span className="w-14 text-right">수익률</span>
@@ -398,17 +415,21 @@ export function SignatureDonut({
                     data-legend-dv={row.metrics?.dollarVolume ?? 0}
                     aria-pressed={isSelected}
                     onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
-                    onMouseEnter={() => setHoveredTicker(row.ticker)}
-                    onMouseLeave={() => setHoveredTicker(null)}
-                    className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1 text-left text-xs leading-[1.35] transition-colors duration-150 ${
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === 'mouse') setHoveredTicker(null);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs leading-[1.35] transition-colors duration-150 ${
                       isSelected
-                        ? 'border-[var(--border-strong)] bg-[var(--surface-content)]'
-                        : 'border-transparent hover:bg-[var(--surface-recessed)]'
+                        ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]'
+                        : 'border-transparent hover:bg-[var(--surface-canvas)]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className="h-2 w-2 shrink-0 rounded-[2px]"
+                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
                         style={{ backgroundColor: row.colorHex }}
                       />
                       <span
@@ -424,7 +445,13 @@ export function SignatureDonut({
                         {row.ticker}
                       </span>
                       {row.reportCount > 0 && (
-                        <span className="shrink-0 rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--ink-secondary)]">
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                            isSelected
+                              ? 'bg-[var(--surface-content)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--surface-recessed)] text-[var(--ink-secondary)]'
+                          }`}
+                        >
                           글 <span className="font-mono-num">{row.reportCount}</span>
                         </span>
                       )}

@@ -4,23 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>오프라인 상태 | 라운드</title>
-    <meta name="theme-color" content="#FAFAFB" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0F131A" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F9F8F6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)" />
     <style>
       :root {
-        --canvas: #fafafb;
-        --ink: #1c2128;
-        --secondary: #545d68;
-        --border: #e5e8ec;
+        --canvas: #f9f8f6;
+        --surface: #ffffff;
+        --ink: #1f1e1c;
+        --secondary: #57534e;
+        --border: #e8e4de;
         --coral: #d96b4f;
         --accent: #b84d33;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --canvas: #0f131a;
-          --ink: #e6eaf0;
-          --secondary: #9aa4b2;
-          --border: #232b38;
+          --canvas: #141312;
+          --surface: #1c1b19;
+          --ink: #edebe6;
+          --secondary: #aba49b;
+          --border: #2b2825;
           --coral: #f08a6e;
           --accent: #f08a6e;
         }
@@ -44,8 +46,9 @@
       main {
         width: 100%;
         max-width: 360px;
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: 12px;
         padding: 28px 24px;
         text-align: center;
       }

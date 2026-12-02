@@ -114,7 +114,7 @@ export function MarketPulseStrip({
       data-testid="market-pulse-strip"
       role="region"
       aria-label="주요 시장 지표"
-      className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1 sm:mt-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1 lg:mt-0 lg:flex-nowrap lg:gap-0"
+      className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1 sm:mt-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1 lg:mt-0 lg:flex-nowrap lg:gap-0 lg:rounded-lg lg:border lg:border-[var(--border-hairline)] lg:bg-[var(--surface-content)] lg:px-3.5 lg:py-1.5"
     >
       {snapshot.items.map((item) => {
         const tooltip = buildItemTooltip(item, snapshot.fetchedAt, snapshot.stale);

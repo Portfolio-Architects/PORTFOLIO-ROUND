@@ -70,19 +70,6 @@ const MARKET_OPTIONS: Array<{ value: FeedMarketFilter; label: string }> = [
   { value: 'GLOBAL', label: '거시·글로벌' },
 ];
 
-const PERIOD_LABELS: Record<FeedPeriod, string> = {
-  all: '전체 기간',
-  '30d': '최근 30일',
-  '7d': '최근 7일',
-};
-
-const MARKET_SUMMARY_LABELS: Record<FeedMarketFilter, string> = {
-  ALL: '한·미·거시 전체',
-  US: '미국 시장',
-  KR: '한국 시장',
-  GLOBAL: '거시·글로벌',
-};
-
 function parseThesisParam(raw: string | null): FeedThesisFilter {
   if (
     raw === 'watching' ||
@@ -134,6 +121,22 @@ export function HomeDashboard({
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, '', nextUrl);
   }, [period, contentType, market, selectedSector, thesisStatus, query, features.enableColumnsTab]);
+
+  // Keep desktop header search & mobile quick search drawer synced with feed query
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('round:search-sync', { detail: { query } }));
+  }, [query]);
+
+  useEffect(() => {
+    const onExternalSearch = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ query?: string }>).detail;
+      if (detail && typeof detail.query === 'string') {
+        setQuery(detail.query);
+      }
+    };
+    window.addEventListener('round:search-change', onExternalSearch);
+    return () => window.removeEventListener('round:search-change', onExternalSearch);
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -216,9 +219,9 @@ export function HomeDashboard({
   };
 
   return (
-    /* Preserves user-confirmed 4.5:5.5 (9fr:11fr) desktop grid ratio */
-    <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] xl:items-start xl:gap-12">
-      {/* Left Column (45% width on desktop, sticky): Live 8-Sector RVOL Donut + Ranking Legend */}
+    /* Preserves user-confirmed 4.5:5.5 (9fr:11fr) desktop grid ratio & mobile donut-first order */
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] xl:items-start xl:gap-10">
+      {/* Left Column (45% width on desktop, sticky): Live 9-Sector SPDR Dollar Volume Donut Anchor Card */}
       <aside className="xl:sticky xl:top-16">
         <SignatureDonut
           sectors={sectors}
@@ -232,15 +235,15 @@ export function HomeDashboard({
       </aside>
 
       {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
-      <div className="min-w-0">
-        <section className="pb-4">
-          {/* Title Row + Inline Count Badge */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-feed-section className="min-w-0">
+        <section className="pb-5">
+          {/* Row 1: Editorial Feed Title + Count Pill + Active Clear Chips */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+              <h1 className="text-[18px] font-extrabold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
                 {texts.heroTitle}
               </h1>
-              <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-recessed)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
                 표시 중{' '}
                 <strong
                   data-testid="feed-visible-count"
@@ -257,7 +260,7 @@ export function HomeDashboard({
                 <button
                   type="button"
                   onClick={() => setSelectedSector(null)}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--accent-ink)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]"
                 >
                   <span>섹터: {activeSectorLabel}</span>
                   <span aria-hidden="true">×</span>
@@ -267,7 +270,7 @@ export function HomeDashboard({
                 <button
                   type="button"
                   onClick={() => setThesisStatus('all')}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
                 >
                   <span>가설: {activeThesisLabel}</span>
                   <span aria-hidden="true">×</span>
@@ -277,7 +280,7 @@ export function HomeDashboard({
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-primary)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
                 >
                   <span>검색어: &quot;{query.trim()}&quot;</span>
                   <span aria-hidden="true">×</span>
@@ -286,17 +289,13 @@ export function HomeDashboard({
             </div>
           </div>
 
-          <p className="mt-1 text-xs leading-[1.4] text-[var(--ink-secondary)]">
-            {PERIOD_LABELS[period]} 기준 · {MARKET_SUMMARY_LABELS[market]}
-          </p>
-
-          {/* Split Control Row: Market Scope (+ optional legacy Content Type) & Search */}
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          {/* Row 2: Streamlined Filter Controls (Market Scope + optional Content Type + Mobile/Tablet inline search) */}
+          <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
                 aria-label="시장 범위 필터"
-                className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
+                className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
               >
                 {MARKET_OPTIONS.map((opt) => (
                   <button
@@ -304,9 +303,9 @@ export function HomeDashboard({
                     type="button"
                     data-market-filter={opt.value}
                     onClick={() => setMarket(opt.value)}
-                    className={`rounded-[3px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                    className={`rounded-[6px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
                       market === opt.value
-                        ? 'border-[var(--border-strong)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                        ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
                         : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
@@ -316,7 +315,7 @@ export function HomeDashboard({
               </div>
 
               {features.enableColumnsTab && (
-                <div className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
                   {(
                     [
                       { value: 'all', label: '전체' },
@@ -332,9 +331,9 @@ export function HomeDashboard({
                         setContentType(opt.value);
                         if (opt.value === 'column') setThesisStatus('all');
                       }}
-                      className={`rounded-[3px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                      className={`rounded-[6px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
                         contentType === opt.value
-                          ? 'border-[var(--border-strong)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                          ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
                           : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                       }`}
                     >
@@ -345,23 +344,24 @@ export function HomeDashboard({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Mobile/tablet inline search (desktop uses single synced #global-header-search in top bar) */}
+            <div className="flex items-center gap-2 lg:hidden">
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={texts.searchPlaceholder}
                 aria-label="피드 검색"
-                className="w-full rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-52"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-56"
               />
             </div>
           </div>
 
-          {/* Horizontal Quick Living Thesis-Status Filter Row */}
+          {/* Row 3: Lightweight Pill-Style Living Thesis-Status Filters */}
           <div
             role="group"
             aria-label="가설 검증 상태 필터"
-            className="mt-3 grid grid-cols-2 gap-1.5 border-y border-[var(--border-hairline)] py-2.5 sm:grid-cols-5"
+            className="mt-3 flex flex-wrap items-center gap-1.5"
           >
             {THESIS_FILTER_OPTIONS.map((opt) => {
               const active = thesisStatus === opt.value;
@@ -377,17 +377,17 @@ export function HomeDashboard({
                       setContentType('all');
                     }
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 first:col-span-2 sm:first:col-span-1 ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
                     active
                       ? 'border-[var(--ink-primary)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                      : 'border-[var(--border-hairline)] bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                      : 'border-[var(--border-hairline)] bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-content)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: opt.dotColor, opacity: active ? 1 : 0.7 }}
+                    style={{ backgroundColor: opt.dotColor, opacity: active ? 1 : 0.72 }}
                   />
-                  <span className="truncate">{opt.label}</span>
+                  <span>{opt.label}</span>
                 </button>
               );
             })}
@@ -402,6 +402,7 @@ export function HomeDashboard({
           adConfig={adConfig}
           enableCompanyPages={features.enableCompanyPages}
           enableMap={features.enableMap}
+          highlightLead={!hasNarrowingFilter}
           onSelectCompanyQuery={(term) => setQuery(term)}
           onResetFilters={hasNarrowingFilter ? handleResetFilters : undefined}
         />

@@ -19,9 +19,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
   activeTab="none"
   texts={texts}
 >
-  <article class="max-w-[72ch] space-y-8 py-2">
-    <header class="border-b border-[var(--border-hairline)] pb-5">
-      <h1 class="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
+  <article class="max-w-[68ch] space-y-8 py-2">
+    <header class="border-b border-[var(--border-hairline)] pb-6">
+      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
         {aboutTitle}
       </h1>
       <p class="mt-2 text-sm text-[var(--ink-secondary)]">
@@ -31,7 +31,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
 
     <div class="editorial-prose" set:html={html} />
 
-    <section class="border-t border-[var(--border-hairline)] pt-6 text-[14px] leading-[1.7] text-[var(--ink-secondary)]">
+    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:p-6">
       <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">문의 및 정정 요청</h2>
       {contactEmail ? (
         <p class="mt-2">

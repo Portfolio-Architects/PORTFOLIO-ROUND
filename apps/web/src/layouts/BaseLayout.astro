@@ -17,6 +17,7 @@ interface Props {
   ogType?: 'website' | 'article';
   initialQuery?: string;
   noindex?: boolean;
+  showReadingProgress?: boolean;
   jsonLd?: Record<string, unknown> | null;
 }
 
@@ -30,6 +31,7 @@ const {
   ogType = 'website',
   initialQuery = Astro.url.searchParams.get('q') ?? '',
   noindex = false,
+  showReadingProgress = false,
   jsonLd = null,
 } = Astro.props;
 
@@ -61,6 +63,7 @@ const navItems = [
     : []),
 ] as const;
 
+const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색...';
 const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---
 
@@ -76,7 +79,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta id="theme-color-meta" name="theme-color" content="#FAFAFB" />
+    <meta id="theme-color-meta" name="theme-color" content="#F9F8F6" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content={brandName} />
@@ -131,18 +134,32 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             document.documentElement.classList.remove('dark');
           }
           var meta = document.getElementById('theme-color-meta');
-          if (meta) meta.setAttribute('content', isDark ? '#0F131A' : '#FAFAFB');
+          if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F9F8F6');
         } catch (e) {}
       })();
     </script>
   </head>
   <body class="flex min-h-screen flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)] antialiased">
+    {showReadingProgress && (
+      <div
+        id="reading-progress-track"
+        aria-hidden="true"
+        class="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2.5px] bg-transparent lg:top-12"
+      >
+        <div
+          id="reading-progress-fill"
+          data-testid="reading-progress-fill"
+          class="h-full w-full origin-left scale-x-0 bg-[var(--brand-coral)]"
+        />
+      </div>
+    )}
+
     <!-- Zone 1: Solid Opaque Navigation Tab Bar
-         Mobile & narrow view (< lg): fixed bottom bar with safe-area support
+         Mobile & narrow view (< lg): fixed bottom bar with safe-area support + quick search drawer
          Desktop / wide view (>= lg): sticky 48px top header (No public CMS link) -->
     <header
       data-site-nav
-      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse border-t border-[var(--border-hairline)] bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-t-0 lg:border-b lg:pb-0"
+      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse border-t border-[var(--border-hairline)] bg-[var(--surface-content)] pb-[env(safe-area-inset-bottom,0px)] lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-t-0 lg:border-b lg:pb-0"
     >
       <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 lg:px-12 xl:px-[4vw]">
         <div class="flex h-13 items-center justify-between gap-3 lg:h-12 lg:gap-4">
@@ -161,7 +178,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   class:list={[
                     'relative inline-flex shrink-0 items-center whitespace-nowrap text-[13px] font-semibold leading-[1.4] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)]',
                     isActive
-                      ? 'text-[var(--ink-primary)] after:absolute after:top-0 after:right-0 after:left-0 after:h-[2px] after:bg-[var(--ink-primary)] lg:after:top-auto lg:after:bottom-0'
+                      ? 'text-[var(--ink-primary)] after:absolute after:top-0 after:right-0 after:left-0 after:h-[2px] after:bg-[var(--brand-coral)] lg:after:top-auto lg:after:bottom-0'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                   ]}
                 >
@@ -171,9 +188,9 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             })}
           </nav>
 
-          <!-- Right Utility Controls (Desktop Search + PWA Install + Theme Toggle) -->
-          <div class="flex shrink-0 items-center gap-2 sm:gap-3 lg:gap-3.5">
-            <form action="/" method="get" class="hidden lg:block">
+          <!-- Right Utility Controls (Desktop Search + Mobile Quick Search + PWA Install + Theme Toggle) -->
+          <div class="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
+            <form data-global-search-form action="/" method="get" class="hidden lg:block">
               <label class="sr-only" for="global-header-search">종목 및 키워드 검색</label>
               <div class="relative">
                 <input
@@ -181,13 +198,13 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   name="q"
                   type="search"
                   value={initialQuery}
-                  placeholder={texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색...'}
-                  class="w-48 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-1 pr-7 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none"
+                  placeholder={searchPlaceholder}
+                  class="w-64 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] py-1.5 pr-8 pl-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--border-strong)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="검색"
-                  class="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                  class="absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
                 >
                   <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="9" cy="9" r="6" />
@@ -198,11 +215,25 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             </form>
 
             <button
+              id="mobile-search-toggle"
+              type="button"
+              aria-label="빠른 검색 열기"
+              aria-expanded="false"
+              aria-controls="mobile-search-drawer"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:hidden"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="9" r="6" />
+                <path d="M13.5 13.5L18 18" stroke-linecap="round" />
+              </svg>
+            </button>
+
+            <button
               id="pwa-install-btn"
               type="button"
               data-pwa-install
               hidden
-              class="hidden h-9 items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)] lg:h-8"
+              class="hidden h-9 items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)] lg:h-8"
             >
               <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke-linecap="round" stroke-linejoin="round" />
@@ -215,7 +246,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
               id="theme-toggle-btn"
               type="button"
               aria-label="라이트/다크 모드 전환"
-              class="inline-flex h-9 w-9 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-8 lg:w-8"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-8 lg:w-8"
             >
               <svg class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="4" />
@@ -229,13 +260,48 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         </div>
       </div>
 
+      <!-- Mobile Quick Search Strip (renders right above bottom nav bar on < lg when toggled) -->
+      <div
+        id="mobile-search-drawer"
+        hidden
+        class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-content)] lg:hidden"
+      >
+        <div class="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-8">
+          <form data-mobile-search-form action="/" method="get" class="flex items-center gap-2">
+            <label class="sr-only" for="mobile-header-search">모바일 종목 및 키워드 검색</label>
+            <input
+              id="mobile-header-search"
+              name="q"
+              type="search"
+              value={initialQuery}
+              placeholder={searchPlaceholder}
+              class="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="shrink-0 rounded-lg bg-[var(--ink-primary)] px-3 py-2 text-xs font-semibold text-[var(--surface-content)]"
+            >
+              검색
+            </button>
+            <button
+              id="mobile-search-close"
+              type="button"
+              aria-label="검색 닫기"
+              class="shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              닫기
+            </button>
+          </form>
+        </div>
+      </div>
+
       <!-- iOS Safari Install Guide Strip (above bottom bar on <lg, below top bar on >=lg) -->
       <div
         id="pwa-ios-guide"
         hidden
         role="status"
         aria-live="polite"
-        class="hidden border-b border-[var(--border-hairline)] bg-[var(--surface-recessed)] lg:border-t lg:border-b-0"
+        class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] lg:border-t lg:border-b-0"
       >
         <div class="mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 lg:px-12 xl:px-[4vw]">
           <p class="leading-[1.5]">
@@ -244,7 +310,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           <button
             id="pwa-ios-guide-close"
             type="button"
-            class="shrink-0 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-2 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
+            class="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
           >
             닫기
           </button>
@@ -257,7 +323,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       data-site-masthead
       class="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] pt-[env(safe-area-inset-top,0px)] lg:static lg:z-auto lg:pt-0"
     >
-      <div class="mx-auto w-full max-w-[1920px] px-3.5 py-2.5 sm:px-8 sm:py-3.5 lg:px-12 lg:py-4 xl:px-[4vw]">
+      <div class="mx-auto w-full max-w-[1920px] px-3.5 py-2.5 sm:px-8 sm:py-4 lg:px-12 lg:py-5 xl:px-[4vw]">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <!-- Left: Brand Mark + Name + Subtitle (2-row left-aligned with top-aligned mark on mobile) + 1-line Description -->
           <div class="min-w-0">
@@ -268,7 +334,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             >
               <svg
                 viewBox="0 0 36 36"
-                class="h-[22px] w-[22px] shrink-0 sm:h-6 sm:w-6"
+                class="h-[22px] w-[22px] shrink-0 sm:h-[25px] sm:w-[25px]"
                 aria-hidden="true"
               >
                 <path
@@ -281,7 +347,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                 <circle cx="27.6" cy="16.4" r="3.4" class="fill-[var(--ink-primary)]" />
               </svg>
               <span class="flex min-w-0 flex-col items-start gap-0 text-left sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3 sm:gap-y-1">
-                <span class="text-[18px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[22px]">
+                <span class="text-[18px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]">
                   {brandName}
                 </span>
                 <span class="text-[11px] font-medium leading-[1.3] text-[var(--ink-secondary)] sm:text-[13px]">
@@ -292,7 +358,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             {mastheadDescription && (
               <p
                 data-masthead-description
-                class="hidden text-xs leading-[1.55] text-[var(--ink-secondary)] sm:mt-1 sm:block sm:text-[13px]"
+                class="hidden text-xs leading-[1.6] text-[var(--ink-secondary)] sm:mt-1.5 sm:block sm:text-[13.5px]"
               >
                 {mastheadDescription}
               </p>
@@ -309,31 +375,31 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       </div>
     </section>
 
-    <!-- Zone 3: Main Flat Editorial Workspace -->
-    <main class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-[4vw]">
+    <!-- Zone 3: Main Editorial Workspace -->
+    <main class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 sm:px-8 sm:py-9 lg:px-12 xl:px-[4vw]">
       <slot />
     </main>
 
-    <!-- Zone 4: Solid Flat Editorial Disclaimer Footer (About · Privacy, zero public CMS link) -->
-    <footer class="mt-16 border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] pt-8 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
+    <!-- Zone 4: Solid Editorial Disclaimer Footer (About · Privacy, zero public CMS link) -->
+    <footer class="mt-20 border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] pt-9 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
       <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 lg:px-12 xl:px-[4vw]">
-        <div class="border-l-2 border-[var(--accent-ink)] pl-4 text-xs leading-[1.65] text-[var(--ink-secondary)]">
-          <strong class="mb-1 block font-semibold text-[var(--ink-primary)]">투자 유의 및 면책 안내</strong>
+        <div class="border-l-[3px] border-[var(--brand-coral)] pl-4 text-xs leading-[1.7] text-[var(--ink-secondary)]">
+          <strong class="mb-1 block font-bold text-[var(--ink-primary)]">투자 유의 및 면책 안내</strong>
           <p>{texts['legal.disclaimer']}</p>
         </div>
-        <div class="mt-5 flex flex-col items-start justify-between gap-2 border-t border-[var(--border-hairline)] pt-4 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
+        <div class="mt-6 flex flex-col items-start justify-between gap-2.5 border-t border-[var(--border-hairline)] pt-5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
           <p>{texts['footer.copyright']}</p>
           <div class="flex flex-wrap items-center gap-5">
-            <a href="/" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
+            <a href="/" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
             {enableMap && (
-              <a href="/map" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>
+              <a href="/map" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>
             )}
             {enableColumns && (
-              <a href="/columns" class="hover:text-[var(--ink-primary)]">{texts['nav.tab_columns']}</a>
+              <a href="/columns" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_columns']}</a>
             )}
-            <a href="/about" class="hover:text-[var(--ink-primary)]">사이트 안내·문의</a>
-            <a href="/privacy" class="hover:text-[var(--ink-primary)]">개인정보·저작권·면책</a>
-            <a href="/rss.xml" class="hover:text-[var(--ink-primary)]">RSS</a>
+            <a href="/about" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">사이트 안내·문의</a>
+            <a href="/privacy" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">개인정보·저작권·면책</a>
+            <a href="/rss.xml" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">RSS</a>
             <button
               type="button"
               data-pwa-install
@@ -359,11 +425,118 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             localStorage.setItem('sor-theme', nextTheme);
           } catch (e) {}
           var meta = document.getElementById('theme-color-meta');
-          if (meta) meta.setAttribute('content', isDark ? '#0F131A' : '#FAFAFB');
+          if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F9F8F6');
           window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: nextTheme } }));
         });
       })();
     </script>
+
+    <!-- Unified desktop live search sync & mobile quick search drawer -->
+    <script is:inline>
+      (function () {
+        var desktopInput = document.getElementById('global-header-search');
+        var desktopForm = document.querySelector('[data-global-search-form]');
+        var mobileToggle = document.getElementById('mobile-search-toggle');
+        var mobileDrawer = document.getElementById('mobile-search-drawer');
+        var mobileInput = document.getElementById('mobile-header-search');
+        var mobileForm = document.querySelector('[data-mobile-search-form]');
+        var mobileClose = document.getElementById('mobile-search-close');
+
+        var isHomePage = function () {
+          return window.location.pathname === '/' || window.location.pathname === '';
+        };
+
+        var broadcastQuery = function (val, source) {
+          window.dispatchEvent(
+            new CustomEvent('round:search-change', { detail: { query: val, source: source } }),
+          );
+        };
+
+        var setMobileDrawerOpen = function (open) {
+          if (!mobileDrawer || !mobileToggle) return;
+          mobileDrawer.hidden = !open;
+          mobileDrawer.classList.toggle('hidden', !open);
+          mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open && mobileInput) {
+            setTimeout(function () {
+              mobileInput.focus();
+            }, 20);
+          }
+        };
+
+        if (desktopInput) {
+          desktopInput.addEventListener('input', function () {
+            if (isHomePage()) {
+              broadcastQuery(desktopInput.value, 'desktop-header');
+            }
+          });
+        }
+
+        if (desktopForm && desktopInput) {
+          desktopForm.addEventListener('submit', function (e) {
+            if (isHomePage()) {
+              e.preventDefault();
+              broadcastQuery(desktopInput.value, 'desktop-header');
+              var feedEl = document.querySelector('[data-feed-section]');
+              if (feedEl && typeof feedEl.scrollIntoView === 'function') {
+                feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }
+          });
+        }
+
+        if (mobileToggle) {
+          mobileToggle.addEventListener('click', function () {
+            var currentlyHidden = !mobileDrawer || mobileDrawer.hidden;
+            setMobileDrawerOpen(currentlyHidden);
+          });
+        }
+
+        if (mobileClose) {
+          mobileClose.addEventListener('click', function () {
+            setMobileDrawerOpen(false);
+          });
+        }
+
+        if (mobileInput) {
+          mobileInput.addEventListener('input', function () {
+            if (isHomePage()) {
+              broadcastQuery(mobileInput.value, 'mobile-drawer');
+            }
+          });
+          mobileInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+              setMobileDrawerOpen(false);
+            }
+          });
+        }
+
+        if (mobileForm && mobileInput) {
+          mobileForm.addEventListener('submit', function (e) {
+            if (isHomePage()) {
+              e.preventDefault();
+              broadcastQuery(mobileInput.value, 'mobile-drawer');
+              setMobileDrawerOpen(false);
+              var feedEl = document.querySelector('[data-feed-section]');
+              if (feedEl && typeof feedEl.scrollIntoView === 'function') {
+                feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }
+          });
+        }
+
+        window.addEventListener('round:search-sync', function (ev) {
+          var nextQuery = ev && ev.detail && typeof ev.detail.query === 'string' ? ev.detail.query : '';
+          if (desktopInput && desktopInput.value !== nextQuery) {
+            desktopInput.value = nextQuery;
+          }
+          if (mobileInput && mobileInput.value !== nextQuery) {
+            mobileInput.value = nextQuery;
+          }
+        });
+      })();
+    </script>
+
     <!-- PWA Service Worker & Install Trigger (shows button only when installable and not standalone) -->
     <script is:inline>
       (function () {

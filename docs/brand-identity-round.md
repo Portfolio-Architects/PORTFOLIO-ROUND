@@ -23,9 +23,12 @@
 | --- | --- | --- | --- | --- |
 | 브랜드 그래픽 심볼 | `--brand-coral` | `#D96B4F` | `#F08A6E` | 테라코타 코랄 (남녀 중립, 차트 하락색과 분리) |
 | 링크 및 강조선 텍스트 | `--accent-ink` | `#B84D33` | `#F08A6E` | 라이트 대비 5.07:1(WCAG AA), 다크 7.38:1(AAA) |
-| 기본 본문 잉크 | `--ink-primary` | `#1C2128` | `#E6EAF0` | 심볼 포인트 점 및 제목 텍스트 |
-| 보조 설명 잉크 | `--ink-secondary` | `#545D68` | `#9AA4B2` | 브랜드 부제 및 메타 정보 |
-| 기본 캔버스 바탕 | `--surface-canvas` | `#FAFAFB` | `#0F131A` | 저피로 에디토리얼 바탕 |
+| 기본 본문 잉크 | `--ink-primary` | `#1F1E1C` | `#EDEBE6` | 심볼 포인트 점 및 제목 텍스트 (웜 차콜) |
+| 보조 설명 잉크 | `--ink-secondary` | `#57534E` | `#ABA49B` | 브랜드 부제 및 메타 정보 |
+| 기본 캔버스 바탕 | `--surface-canvas` | `#F9F8F6` | `#141312` | 미세 웜 오프화이트 / 웜 차콜 바탕 |
+| 활성 카드 표면 | `--surface-content` | `#FFFFFF` | `#1C1B19` | 10~12px 라운드 카드 및 상·하단 바 면 |
+| 보조 리세스드 표면 | `--surface-recessed` | `#F2EFEA` | `#242220` | 필터 트랙, 출처 스트립, 인용문, 표 헤더 |
+| 연한 테라코타 강조면 | `--surface-accent-soft` | `#FCF3F0` | `#2A1E1A` | 대표 배지, 선택 섹터 행, 복기 필 |
 
 차트 기본색(`--sector-cobalt`)과 수혜·피해·관찰 시맨틱 색상(`--semantic-benefit`, `--semantic-pressure`, `--semantic-watch`)은 정보 판독 혼선을 막기 위해 기존 구분을 그대로 유지합니다.
 

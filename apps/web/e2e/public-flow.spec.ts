@@ -9,7 +9,22 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
     await page.goto('/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('signature-donut')).toBeVisible();
     await expect(page.getByTestId('unified-feed-list')).toBeVisible();
 
@@ -50,14 +65,33 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.getByTestId('feed-visible-count')).toHaveText('1');
     await page.locator('[data-market-filter="ALL"]').click();
 
+    // Default unfiltered home highlights the first/pinned report as a featured lead card
+    await expect(page.locator('[data-feed-card][data-featured-card="true"]')).toHaveCount(1);
+
     // Listed stock chip routes to /?q=... (filters in-page instead of /companies/... 404)
     const firstListedChip = page.locator('a[data-company-chip="listed_stock"]').first();
     await expect(firstListedChip).toHaveAttribute('href', /^\/\?q=/);
     await firstListedChip.click();
     expect(page.url()).toContain('?q=');
 
+    // Unified search: desktop uses synced #global-header-search (single search input), mobile uses quick search drawer / inline input
+    const viewport = page.viewportSize()!;
+    if (viewport.width >= 1024) {
+      await expect(page.locator('#global-header-search')).toBeVisible();
+      await expect(page.getByLabel('피드 검색')).toBeHidden();
+      await page.locator('#global-header-search').fill('메모리');
+      await expect(page.locator('[data-feed-card]').first()).toBeVisible();
+      await page.locator('#global-header-search').fill('');
+    } else {
+      await expect(page.locator('#mobile-search-toggle')).toBeVisible();
+      await page.locator('#mobile-search-toggle').click();
+      await expect(page.locator('#mobile-search-drawer')).toBeVisible();
+      await page.locator('#mobile-header-search').fill('');
+      await page.locator('#mobile-search-close').click();
+      await expect(page.locator('#mobile-search-drawer')).toBeHidden();
+    }
+
     // Contextual entity OpenAI is rendered non-clickable (span, not anchor)
-    await page.getByLabel('피드 검색').fill('');
     await expect(page.locator('span[data-company-chip="contextual_entity"]').first()).toBeVisible();
 
     // Ads are hidden by default (zero empty boxes)
@@ -96,9 +130,43 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('.editorial-table-wrap table')).toBeVisible();
     await expect(page.locator('[data-editorial-chart="bar"]')).toBeVisible();
     await expect(page.getByTestId('followup-timeline')).toBeVisible();
+    await expect(page.getByTestId('reading-progress-fill')).toBeAttached();
+    await expect(page.getByTestId('copy-link-btn')).toBeVisible();
 
-    // Right TOC decodes HTML entities cleanly (no raw &#39; / &quot; / &amp;) and links to real heading IDs
-    const tocNav = page.locator('nav[aria-label="본문 목차"]');
+    // Hybrid reading order (document-relative coordinates):
+    // 3-step summary (+ mobile TOC on < lg) sit ABOVE prose body; verification deck sits BELOW prose body
+    const hybridOrder = await page.evaluate(() => {
+      const y = window.scrollY;
+      const threeStep = document.querySelector('[data-testid="three-step-summary"]')!;
+      const mobileToc = document.querySelector('[data-testid="mobile-toc"]');
+      const prose = document.querySelector('[data-testid="briefing-prose-body"]')!;
+      const deck = document.querySelector('[data-testid="verification-deck"]')!;
+      return {
+        threeStepTop: threeStep.getBoundingClientRect().top + y,
+        mobileTocTop: mobileToc ? mobileToc.getBoundingClientRect().top + y : null,
+        proseTop: prose.getBoundingClientRect().top + y,
+        proseBottom: prose.getBoundingClientRect().bottom + y,
+        deckTop: deck.getBoundingClientRect().top + y,
+      };
+    });
+    expect(hybridOrder.threeStepTop).toBeLessThan(hybridOrder.proseTop);
+    expect(hybridOrder.deckTop).toBeGreaterThanOrEqual(hybridOrder.proseBottom - 2);
+
+    // Copy link button switches to '복사됨' feedback
+    await page.getByTestId('copy-link-btn').click();
+    await expect(page.getByTestId('copy-link-btn')).toContainText('복사됨');
+
+    // TOC decodes HTML entities cleanly (desktop sticky right card vs mobile collapsible top TOC above prose)
+    const viewport = page.viewportSize()!;
+    let tocNav = page.locator('nav[aria-label="본문 목차"]');
+    if (viewport.width < 1024) {
+      const mobileToc = page.getByTestId('mobile-toc');
+      await expect(mobileToc).toBeVisible();
+      expect(hybridOrder.mobileTocTop).not.toBeNull();
+      expect(hybridOrder.mobileTocTop!).toBeLessThan(hybridOrder.proseTop);
+      await mobileToc.locator('summary').click();
+      tocNav = page.locator('nav[aria-label="모바일 본문 목차"]');
+    }
     await expect(tocNav).toBeVisible();
     const tocText = (await tocNav.textContent()) ?? '';
     expect(tocText).toContain("1. 왜 '델 마진 하락' 악재에서");
@@ -148,7 +216,12 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const legacyColRes = await page.goto('/columns/why-margin-pressure-reports-reveal-pricing-power');
     expect(legacyColRes?.status()).toBe(200);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
-    const colToc = page.locator('nav[aria-label="본문 목차"]');
+    const colViewport = page.viewportSize()!;
+    let colToc = page.locator('nav[aria-label="본문 목차"]');
+    if (colViewport.width < 1024) {
+      await page.getByTestId('mobile-toc').locator('summary').click();
+      colToc = page.locator('nav[aria-label="모바일 본문 목차"]');
+    }
     await expect(colToc).toBeVisible();
     await expect(colToc).toContainText('1. 시장은 1차 헤드라인에 먼저 반응한다');
     const firstColHref = await colToc.locator('a').first().getAttribute('href');
@@ -189,22 +262,40 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(await rssRes.text()).toContain('<rss version="2.0"');
   });
 
-  test('Preserves Low-Fatigue Editorial tokens, 9-sector hexes, zero box-shadow, zero mono Hangul, and reduced motion', async ({
+  test('Preserves Warm Editorial tokens (Light & Dark), 3-tier elevation, 9-sector hexes, zero mono Hangul, and reduced motion', async ({
     page,
   }) => {
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
     await page.goto('/');
 
     const lightStyles = await page.evaluate(() => {
       const body = getComputedStyle(document.body);
       const header = getComputedStyle(document.querySelector('header')!);
-      const shadowEls: string[] = [];
+      const unauthorizedShadowEls: string[] = [];
       const monoKoreanEls: string[] = [];
       for (const el of document.querySelectorAll('*')) {
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) continue;
         const style = getComputedStyle(el);
         if (style.boxShadow && style.boxShadow !== 'none') {
-          shadowEls.push(`${el.tagName}:${style.boxShadow}`);
+          const isAllowedAnchor =
+            el.classList.contains('round-anchor-card') || el.classList.contains('editorial-chart');
+          if (!isAllowedAnchor) {
+            unauthorizedShadowEls.push(`${el.tagName}.${el.className}:${style.boxShadow}`);
+          }
         }
         if (style.fontFamily.includes('JetBrains Mono')) {
           let directText = '';
@@ -220,15 +311,25 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         bodyBg: body.backgroundColor,
         bodyColor: body.color,
         headerBackdrop: header.backdropFilter,
-        shadowEls,
+        unauthorizedShadowEls,
         monoKoreanEls,
       };
     });
-    expect(lightStyles.bodyBg).toBe('rgb(250, 250, 251)'); // #FAFAFB
-    expect(lightStyles.bodyColor).toBe('rgb(28, 33, 40)'); // #1C2128
+    expect(lightStyles.bodyBg).toBe('rgb(249, 248, 246)'); // #F9F8F6
+    expect(lightStyles.bodyColor).toBe('rgb(31, 30, 28)'); // #1F1E1C
     expect(lightStyles.headerBackdrop).toBe('none');
-    expect(lightStyles.shadowEls).toEqual([]);
+    expect(lightStyles.unauthorizedShadowEls).toEqual([]);
     expect(lightStyles.monoKoreanEls).toEqual([]);
+
+    // Dark mode switches cleanly to warm charcoal (#141312) and warm off-white ink (#EDEBE6)
+    await page.locator('#theme-toggle-btn').click();
+    const darkStyles = await page.evaluate(() => {
+      const body = getComputedStyle(document.body);
+      return { bodyBg: body.backgroundColor, bodyColor: body.color };
+    });
+    expect(darkStyles.bodyBg).toBe('rgb(20, 19, 18)'); // #141312
+    expect(darkStyles.bodyColor).toBe('rgb(237, 235, 230)'); // #EDEBE6
+    await page.locator('#theme-toggle-btn').click();
 
     // 9-sector editorial palette reflected on donut slices (including macro_shift #8C5A3C)
     await expect(page.locator('[data-donut-slice="semiconductor_ai"]')).toHaveAttribute(
@@ -275,6 +376,20 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
   test('Places navigation tab bar as bottom fixed bar on mobile/narrow viewports and top sticky bar on wide desktop', async ({
     page,
   }) => {
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
     await page.goto('/');
 
     const viewport = page.viewportSize()!;
@@ -424,6 +539,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
+    await page.route('**/api/sector-flow', (route) => route.abort());
     await page.route('**/api/market-pulse', async (route) => {
       await route.fulfill({
         status: 200,
@@ -633,6 +749,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
+    await page.route('**/api/market-pulse', (route) => route.abort());
     await page.route('**/api/sector-flow', async (route) => {
       await route.fulfill({
         status: 200,

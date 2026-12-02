@@ -14,17 +14,17 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
   activeTab="none"
   texts={texts}
 >
-  <article class="max-w-[72ch] space-y-6 py-2">
-    <header class="border-b border-[var(--border-hairline)] pb-4">
-      <h1 class="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
+  <article class="max-w-[68ch] space-y-7 py-2">
+    <header class="border-b border-[var(--border-hairline)] pb-5">
+      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
         개인정보처리방침 · 저작권 및 투자 면책 안내
       </h1>
-      <p class="mt-1.5 text-sm text-[var(--ink-secondary)]">
+      <p class="mt-2 text-sm text-[var(--ink-secondary)]">
         {texts['brand.name']} ({texts['brand.subtitle']})
       </p>
     </header>
 
-    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
       <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">1. 투자 유의 및 면책 고지</h2>
       <p>{texts['legal.disclaimer']}</p>
       <p>
@@ -33,7 +33,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </p>
     </section>
 
-    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
       <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시 출처 준수 원칙</h2>
       <ul class="list-disc space-y-1.5 pl-5">
         <li>본 서비스는 미국 SEC EDGAR, 한국 금융감독원 OpenDART 공식 공시 및 공개 RSS 피드를 참고 자료로 활용하며, 모든 발행 글은 운영자가 직접 검증·작성합니다.</li>
@@ -43,7 +43,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </ul>
     </section>
 
-    <section class="space-y-2 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
+    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
       <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">3. 개인정보 및 쿠키·광고 처리방침</h2>
       <ul class="list-disc space-y-1.5 pl-5">
         <li>본 서비스는 일반 방문자의 회원가입, 댓글 또는 개인 식별 정보 수집을 요구하지 않습니다.</li>

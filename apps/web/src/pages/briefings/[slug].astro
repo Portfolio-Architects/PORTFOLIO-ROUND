@@ -44,6 +44,8 @@ const hasScenarioCard = Boolean(effectiveBaseScenario || briefing.counterScenari
 const hasBiasOrCheckpoints = Boolean(
   briefing.confidencePct !== null || briefing.biasNote || briefing.checkpoints.length > 0,
 );
+const hasVerificationDeck = Boolean(hasScenarioCard || hasBiasOrCheckpoints || briefing.editorNote);
+const hasTocNavigation = toc.length > 0 || hasVerificationDeck || briefing.followupLogs.length > 0;
 
 const listedCompanies = briefing.companies.filter(
   (c) => c.entityType === 'listed_stock' && c.tvSymbol && c.ticker && (c.market === 'US' || c.market === 'KR'),
@@ -113,41 +115,64 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
   activeTab="home"
   texts={texts}
   ogType="article"
+  showReadingProgress={true}
   jsonLd={articleJsonLd}
 >
-  <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
-    <a
-      href="/"
-      class="text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--ink-primary)]"
-    >
-      {texts['nav.tab_home']} 목록으로 돌아가기
-    </a>
-    {enableMap && briefing.issue && (
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-4">
       <a
-        href={`/map?issue=${encodeURIComponent(briefing.issue.slug)}`}
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+        href="/"
+        class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
       >
-        전체 연결 지도 열기
+        <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12.5 5l-5 5 5 5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>{texts['nav.tab_home']} 목록으로 돌아가기</span>
       </a>
-    )}
+      {enableMap && briefing.issue && (
+        <a
+          href={`/map?issue=${encodeURIComponent(briefing.issue.slug)}`}
+          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          전체 연결 지도 열기
+        </a>
+      )}
+    </div>
+
+    <button
+      type="button"
+      data-copy-link
+      data-copy-default-label="링크 복사"
+      data-testid="copy-link-btn"
+      class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+    >
+      <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path
+          d="M8.5 11.5l3-3M7 13l-1.5 1.5a2.83 2.83 0 0 1-4-4L3 9m10-2l1.5-1.5a2.83 2.83 0 1 1 4 4L17 11"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span data-copy-label aria-live="polite">링크 복사</span>
+    </button>
   </div>
 
   <div class="grid grid-cols-1 gap-10 lg:grid-cols-12">
     <!-- Main Integrated Report Column -->
-    <article class="space-y-8 lg:col-span-8">
-      <!-- 1. Header & Living Status Strip -->
-      <header class="border-b border-[var(--border-hairline)] pb-6">
-        <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-[1.4]">
+    <article class="space-y-9 lg:col-span-8">
+      <!-- 1. Editorial Header, Compact Source Strip & 3-Step Quick Context Deck -->
+      <header class="border-b border-[var(--border-hairline)] pb-7">
+        <div class="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs leading-[1.4]">
           {sector && (
             <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-              <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${sector.colorHex}`} />
+              <span class="h-2 w-2 rounded-full" style={`background-color: ${sector.colorHex}`} />
               {sector.displayLabel}
             </span>
           )}
           {briefing.thesisStatus !== 'none' && (
             <span
               data-testid="detail-thesis-status"
-              class="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
+              class="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
             >
               <span
                 class="h-1.5 w-1.5 rounded-full"
@@ -168,31 +193,28 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
           {briefing.latestFollowupDate && (
             <a
               href="#followup-logs"
-              class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-2"
+              class="rounded-full bg-[var(--surface-accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
             >
               최근 복기 <span class="font-mono-num">{briefing.latestFollowupDate}</span>
             </a>
           )}
         </div>
 
-        <h1 class="break-keep text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[28px]">
+        <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[30px]">
           {briefing.title}
         </h1>
 
         {briefing.summary && (
-          <p
-            data-orphan-tighten
-            class="mt-3 max-w-[72ch] text-justify [text-align-last:left] text-[15px] leading-[1.7] text-[var(--ink-secondary)]"
-          >
+          <p class="mt-3.5 max-w-[68ch] break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]">
             {briefing.summary}
           </p>
         )}
 
-        <!-- 2. Optional Source Provenance Strip (Hidden cleanly for macro/evergreen essays) -->
+        <!-- Optional Source Provenance Strip (Hidden cleanly for macro/evergreen essays) -->
         {hasSourceStrip && (
-          <div class="mt-5 border-y border-[var(--border-hairline)] bg-[var(--surface-recessed)] px-4 py-3.5">
+          <div class="mt-5 rounded-lg border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--brand-coral)] bg-[var(--surface-recessed)] px-4 py-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="font-semibold text-[var(--ink-primary)]">
+              <span class="font-bold text-[var(--ink-primary)]">
                 근거 출처: {briefing.sourceName || '원문 링크'}
               </span>
               {briefing.sourceUrl && (
@@ -200,55 +222,46 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                   href={briefing.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="font-semibold text-[var(--accent-ink)] underline underline-offset-4"
+                  class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
                 >
                   원문 기사·공시 열기
                 </a>
               )}
             </div>
             {briefing.sourceFactSummary && (
-              <p
-                data-orphan-tighten
-                class="mt-1.5 text-justify [text-align-last:left] text-xs leading-[1.6] text-[var(--ink-secondary)]"
-              >
+              <p class="mt-1.5 break-keep text-left text-xs leading-[1.65] text-[var(--ink-secondary)]">
                 {briefing.sourceFactSummary}
               </p>
             )}
           </div>
         )}
 
-        <!-- Optional Compact 3-Step Causal Summary -->
+        <!-- Optional Compact 3-Step Causal Summary (Left-aligned keep-all for narrow 3-col clarity) -->
         {hasThreeStepSummary && (
-          <div class="mt-6 grid gap-5 md:grid-cols-3">
+          <div
+            data-testid="three-step-summary"
+            class="mt-6 grid gap-3.5 md:grid-cols-3"
+          >
             {briefing.surfaceNews && (
-              <div class="border-t-2 border-[var(--ink-muted)] pt-2.5">
-                <div class="text-xs font-semibold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
-                <p
-                  data-orphan-tighten
-                  class="mt-1.5 text-justify [text-align-last:left] text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]"
-                >
+              <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--ink-muted)] bg-[var(--surface-content)] p-4">
+                <div class="text-xs font-bold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
+                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]">
                   {briefing.surfaceNews}
                 </p>
               </div>
             )}
             {briefing.hiddenMechanism && (
-              <div class="border-t-2 border-[var(--sector-cobalt)] pt-2.5">
-                <div class="text-xs font-semibold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
-                <p
-                  data-orphan-tighten
-                  class="mt-1.5 text-justify [text-align-last:left] text-[13.5px] leading-[1.65] text-[var(--ink-primary)]"
-                >
+              <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--sector-cobalt)] bg-[var(--surface-content)] p-4">
+                <div class="text-xs font-bold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
+                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]">
                   {briefing.hiddenMechanism}
                 </p>
               </div>
             )}
             {briefing.secondOrderImpact && (
-              <div class="border-t-2 border-[var(--semantic-benefit)] pt-2.5">
-                <div class="text-xs font-semibold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
-                <p
-                  data-orphan-tighten
-                  class="mt-1.5 text-justify [text-align-last:left] text-[13.5px] leading-[1.65] text-[var(--ink-primary)]"
-                >
+              <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--semantic-benefit)] bg-[var(--surface-content)] p-4">
+                <div class="text-xs font-bold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
+                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]">
                   {briefing.secondOrderImpact}
                 </p>
               </div>
@@ -257,9 +270,99 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
         )}
       </header>
 
-      <!-- 3. Differentiation Interactive Blocks (Rendered ONLY when populated) -->
-      {(hasScenarioCard || hasBiasOrCheckpoints) && (
-        <div class="space-y-5">
+      <!-- 2. Mobile Collapsible TOC directly above main prose (< lg) -->
+      {hasTocNavigation && (
+        <details
+          data-testid="mobile-toc"
+          class="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 lg:hidden"
+        >
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+            <span class="inline-flex items-center gap-2">
+              <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
+              <span>본문 목차</span>
+              {toc.length > 0 && (
+                <span class="font-normal text-[var(--ink-muted)]">
+                  (<span class="font-mono-num">{toc.length}</span>개 섹션)
+                </span>
+              )}
+            </span>
+            <svg
+              class="h-4 w-4 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M5 7.5l5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </summary>
+          <nav aria-label="모바일 본문 목차" class="mt-3 border-t border-[var(--border-hairline)] pt-3">
+            <ul class="space-y-2 text-xs">
+              {toc.map((heading) => (
+                <li class={heading.level === 3 ? 'pl-3' : ''}>
+                  <a
+                    href={`#${heading.id}`}
+                    class="block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                  >
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+              {hasVerificationDeck && (
+                <li class="border-t border-[var(--border-hairline)] pt-2">
+                  <a
+                    href="#verification-deck"
+                    class="block font-semibold leading-[1.55] text-[var(--accent-ink)]"
+                  >
+                    시나리오 뒤집기 · 체크포인트
+                  </a>
+                </li>
+              )}
+              {briefing.followupLogs.length > 0 && (
+                <li>
+                  <a
+                    href="#followup-logs"
+                    class="block font-semibold leading-[1.55] text-[var(--accent-ink)]"
+                  >
+                    사후 검증 · 복기 로그 (<span class="font-mono-num">{briefing.followupLogs.length}</span>)
+                  </a>
+                </li>
+              )}
+            </ul>
+          </nav>
+        </details>
+      )}
+
+      <!-- 3. Cover Image & Main Long-form Markdown Body (Tables + Inline Bar/Line/Log-Bar Charts) -->
+      {briefing.coverImageUrl && (
+        <figure class="max-w-[68ch] overflow-hidden rounded-xl border border-[var(--border-hairline)]">
+          <img src={briefing.coverImageUrl} alt={briefing.title} class="w-full object-cover" />
+        </figure>
+      )}
+
+      {bodyHtml && (
+        <div
+          data-article-body
+          data-testid="briefing-prose-body"
+          class="editorial-prose"
+          set:html={bodyHtml}
+        />
+      )}
+
+      <!-- 4. Closing Verification Deck (Scenario Flip + Bias/Checkpoints + Editor Note moved after prose) -->
+      {hasVerificationDeck && (
+        <section
+          id="verification-deck"
+          data-testid="verification-deck"
+          class="space-y-5 border-t border-[var(--border-hairline)] pt-8"
+        >
+          <div class="flex items-center gap-2">
+            <span class="h-4 w-[3px] rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
+            <h2 class="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+              읽고 나서 점검할 것
+            </h2>
+          </div>
+
           {hasScenarioCard && (
             <ScenarioFlipCard
               client:load
@@ -272,18 +375,24 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
             <section
               aria-label="내 편향 고백 및 신호등 체크포인트"
               data-testid="bias-checkpoints-card"
-              class="rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5"
+              class="round-anchor-card p-5 sm:p-6"
             >
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-                <h2 class="text-xs font-bold text-[var(--ink-primary)] sm:text-[13px]">
-                  내 편향 고백 &amp; 지켜볼 체크포인트
-                </h2>
+              <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-hairline)] pb-3.5">
+                <div class="flex items-center gap-2">
+                  <span
+                    class="h-2 w-2 shrink-0 rounded-full bg-[var(--brand-coral)]"
+                    aria-hidden="true"
+                  />
+                  <h3 class="text-[13.5px] font-bold text-[var(--ink-primary)] sm:text-[14px]">
+                    내 편향 고백 &amp; 지켜볼 체크포인트
+                  </h3>
+                </div>
                 {briefing.confidencePct !== null && (
                   <div class="flex items-center gap-2 text-xs">
                     <span class="text-[var(--ink-secondary)]">현재 확신도</span>
-                    <div class="h-2 w-20 overflow-hidden rounded-[2px] bg-[var(--surface-recessed)]">
+                    <div class="h-2 w-22 overflow-hidden rounded-full bg-[var(--surface-recessed)]">
                       <div
-                        class="h-full bg-[var(--accent-ink)]"
+                        class="h-full rounded-full bg-[var(--brand-coral)]"
                         style={`width: ${Math.max(0, Math.min(100, briefing.confidencePct))}%`}
                       />
                     </div>
@@ -295,11 +404,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
               </div>
 
               {briefing.biasNote && (
-                <div
-                  data-orphan-tighten
-                  class="mt-3.5 border-l-2 border-[var(--accent-ink)] pl-3.5 text-justify [text-align-last:left] text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]"
-                >
-                  <span class="font-semibold text-[var(--ink-primary)]">편향 고백 </span>
+                <div class="mt-4 rounded-r-lg border-l-[3px] border-[var(--brand-coral)] bg-[var(--surface-recessed)] px-4 py-3 text-left text-[13.5px] leading-[1.7] text-[var(--ink-secondary)] break-keep">
+                  <span class="font-bold text-[var(--ink-primary)]">편향 고백 </span>
                   {briefing.biasNote}
                 </div>
               )}
@@ -309,23 +415,23 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                   {briefing.checkpoints.map((cp) => {
                     const cpColor = checkpointColorVar(cp.status);
                     return (
-                      <li class="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                      <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                         <div class="min-w-0 flex-1">
-                          <div class="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--ink-primary)]">
+                          <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
                             <span
                               class="h-2 w-2 shrink-0 rounded-full"
                               style={`background-color: ${cpColor}`}
                             />
-                            <span>{cp.label}</span>
+                            <span class="break-keep">{cp.label}</span>
                           </div>
                           {cp.note && (
-                            <p class="mt-0.5 pl-4 text-xs leading-[1.55] text-[var(--ink-secondary)]">
+                            <p class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
                               {cp.note}
                             </p>
                           )}
                         </div>
                         <span
-                          class="shrink-0 pl-4 text-xs font-bold sm:pl-0"
+                          class="w-fit shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-xs font-bold sm:ml-0 ml-4"
                           style={`color: ${cpColor}`}
                         >
                           {CHECKPOINT_STATUS_LABELS[cp.status]}
@@ -337,29 +443,14 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
               )}
             </section>
           )}
-        </div>
-      )}
 
-      <!-- 4. Cover Image & Long-form Markdown Body (Tables + Inline Bar/Line Charts) -->
-      {briefing.coverImageUrl && (
-        <figure class="max-w-[72ch] overflow-hidden rounded border border-[var(--border-hairline)]">
-          <img src={briefing.coverImageUrl} alt={briefing.title} class="w-full object-cover" />
-        </figure>
-      )}
-
-      {bodyHtml && (
-        <div
-          data-testid="briefing-prose-body"
-          class="editorial-prose"
-          set:html={bodyHtml}
-        />
-      )}
-
-      {briefing.editorNote && (
-        <div class="border-l-2 border-[var(--accent-ink)] pl-4 text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
-          <span class="font-semibold text-[var(--ink-primary)]">에디터 메모 </span>
-          {briefing.editorNote}
-        </div>
+          {briefing.editorNote && (
+            <div class="rounded-r-lg border-l-[3px] border-[var(--brand-coral)] bg-[var(--surface-recessed)] px-4 py-3.5 text-[13.5px] leading-[1.7] text-[var(--ink-secondary)] break-keep">
+              <span class="font-bold text-[var(--ink-primary)]">에디터 메모 </span>
+              {briefing.editorNote}
+            </div>
+          )}
+        </section>
       )}
 
       <!-- 5. Living Hypothesis Follow-up & Post-Mortem Timeline -->
@@ -367,28 +458,35 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
         <section
           id="followup-logs"
           data-testid="followup-timeline"
-          class="border-t border-[var(--border-hairline)] pt-7"
+          class="border-t border-[var(--border-hairline)] pt-8"
         >
-          <h2 class="text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
-            사후 검증 &amp; 복기 로그 (<span class="font-mono-num">{briefing.followupLogs.length}</span>건)
-          </h2>
-          <p class="mt-1 text-xs text-[var(--ink-secondary)]">
+          <div class="flex items-center gap-2">
+            <span class="h-4 w-[3px] rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
+            <h2 class="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+              사후 검증 &amp; 복기 로그 (<span class="font-mono-num">{briefing.followupLogs.length}</span>건)
+            </h2>
+          </div>
+          <p class="mt-1.5 text-xs text-[var(--ink-secondary)]">
             발행 당시의 논리가 시간이 지난 뒤 실제로 어떻게 전개되었는지 날짜순으로 기록합니다.
           </p>
-          <ol class="mt-4 space-y-4 border-l-2 border-[var(--border-hairline)] pl-4">
+          <ol class="mt-5 space-y-5 border-l-2 border-[var(--border-hairline)] pl-5">
             {briefing.followupLogs.map((log) => (
               <li class="relative">
+                <span
+                  aria-hidden="true"
+                  class="absolute top-1.5 -left-[25px] h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-canvas)] bg-[var(--brand-coral)]"
+                />
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="font-mono-num font-semibold text-[var(--ink-primary)]">
+                  <span class="font-mono-num font-bold text-[var(--ink-primary)]">
                     {log.date}
                   </span>
                   {log.tag && (
-                    <span class="rounded border border-[var(--border-hairline)] bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span class="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
                       {log.tag}
                     </span>
                   )}
                 </div>
-                <p class="mt-1 text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+                <p class="mt-1.5 break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]">
                   {log.note}
                 </p>
               </li>
@@ -401,15 +499,15 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
       {enableMap && briefing.issue && briefing.edges.length > 0 && (
         <section
           data-testid="briefing-legacy-minimap"
-          class="border-t border-[var(--border-hairline)] pt-7"
+          class="border-t border-[var(--border-hairline)] pt-8"
         >
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+            <h2 class="text-[17px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)]">
               이슈 연결 흐름 요약
             </h2>
             <a
               href={`/map?issue=${encodeURIComponent(briefing.issue.slug)}`}
-              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
             >
               인터랙티브 연결 지도 열기
             </a>
@@ -425,7 +523,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                 return (
                   <div
                     style={`border-left-color: ${colorVar}`}
-                    class="rounded border border-l-2 border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 text-xs"
+                    class="rounded-lg border border-l-[3px] border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 text-xs"
                   >
                     <div class="flex items-center justify-between gap-2">
                       {e.entityType === 'listed_stock' && e.ticker ? (
@@ -460,7 +558,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
               })}
             </div>
 
-            <div class="rounded border-2 border-[var(--ink-primary)] bg-[var(--surface-content)] p-3.5 text-left md:col-span-3 md:self-center">
+            <div class="rounded-xl border-2 border-[var(--ink-primary)] bg-[var(--surface-content)] p-3.5 text-left md:col-span-3 md:self-center">
               <div class="text-[11px] font-semibold text-[var(--ink-secondary)]">중심 이슈</div>
               <div class="mt-1 text-xs font-bold leading-[1.45] text-[var(--ink-primary)]">
                 {briefing.issue.title}
@@ -475,7 +573,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
               {benefitEdges.map((e) => (
                 <div
                   style="border-left-color: var(--semantic-benefit)"
-                  class="rounded border border-l-2 border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 text-xs"
+                  class="rounded-lg border border-l-[3px] border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 text-xs"
                 >
                   <div class="flex items-center justify-between gap-2">
                     {e.entityType === 'listed_stock' && e.ticker ? (
@@ -515,16 +613,16 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
       {enableCompanyPages && listedCompanies.length > 0 && (
         <section
           data-testid="briefing-legacy-tradingview"
-          class="border-t border-[var(--border-hairline)] pt-7"
+          class="border-t border-[var(--border-hairline)] pt-8"
         >
-          <h2 class="text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+          <h2 class="text-[17px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)]">
             관련 상장사 RSI(14) 차트 (TradingView 공식 위젯)
           </h2>
           <p class="mt-1 text-xs leading-[1.5] text-[var(--ink-secondary)]">
             미국·한국 상장사 마스터 검증을 통과한 종목만 표시되며, 비상장·해외참고 주체에는 위젯이 노출되지 않습니다.
           </p>
 
-          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+          <div class="mt-4 divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4">
             {listedCompanies.map((comp, idx) => (
               <details open={idx === 0} class="py-4">
                 <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold text-[var(--ink-primary)]">
@@ -541,7 +639,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                   </span>
                   <a
                     href={`/companies/${comp.market.toLowerCase()}/${encodeURIComponent(comp.ticker!)}`}
-                    class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+                    class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
                   >
                     기업 상세 보기
                   </a>
@@ -563,7 +661,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
 
       <!-- 7. Related Company Tags (Routes to /?q=... when company pages are disabled) -->
       {briefing.companies.length > 0 && (
-        <section class="border-t border-[var(--border-hairline)] pt-6">
+        <section class="border-t border-[var(--border-hairline)] pt-7">
           <h2 class="mb-3 text-xs font-bold text-[var(--ink-primary)]">관련 기업 · 밸류체인 태그</h2>
           <div class="flex flex-wrap items-center gap-2">
             {briefing.companies.map((c) => {
@@ -576,7 +674,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                   <a
                     href={href}
                     data-detail-company-chip="listed_stock"
-                    class="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)]"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)]"
                   >
                     {c.impactDirection && (
                       <span
@@ -599,7 +697,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
               return (
                 <span
                   data-detail-company-chip="contextual_entity"
-                  class="inline-flex items-center gap-1.5 rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs text-[var(--ink-secondary)]"
+                  class="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs text-[var(--ink-secondary)]"
                 >
                   {c.impactDirection && (
                     <span
@@ -619,27 +717,27 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
 
       <AdSlot texts={texts} placement="detail" />
 
-      <!-- Same-Sector Related Reports -->
+      <!-- 8. Same-Sector Related Reports -->
       {briefing.relatedBriefings.length > 0 && (
-        <section class="border-t border-[var(--border-hairline)] pt-7">
-          <h2 class="mb-4 text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+        <section class="border-t border-[var(--border-hairline)] pt-8">
+          <h2 class="mb-4 text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
             같은 섹터의 다른 리포트
           </h2>
-          <div class="grid gap-6 sm:grid-cols-2">
+          <div class="grid gap-3.5 sm:grid-cols-2">
             {briefing.relatedBriefings.map((rel) => (
               <a
                 href={`/briefings/${rel.slug}`}
-                class="border-t border-[var(--border-hairline)] pt-3.5 transition-colors duration-150 hover:border-[var(--ink-primary)]"
+                class="group rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)]"
               >
                 <div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-                  <span>
+                  <span class="font-medium text-[var(--ink-secondary)]">
                     {rel.thesisStatus !== 'none'
                       ? THESIS_STATUS_LABELS[rel.thesisStatus]
                       : '리포트'}
                   </span>
                   <span class="font-mono-num">{rel.publishedAt.slice(0, 10)}</span>
                 </div>
-                <div class="mt-1 text-sm font-bold leading-[1.42] text-[var(--ink-primary)]">
+                <div class="mt-2 break-keep text-sm font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
                   {rel.title}
                 </div>
               </a>
@@ -649,35 +747,83 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
       )}
     </article>
 
-    <!-- Right Sticky TOC Sidebar -->
-    {toc.length > 0 && (
-      <aside class="lg:sticky lg:top-16 lg:col-span-4 lg:self-start lg:border-l lg:border-[var(--border-hairline)] lg:pl-8">
-        <nav aria-label="본문 목차">
-          <h2 class="text-xs font-bold text-[var(--ink-primary)]">목차</h2>
-          <ul class="mt-3 space-y-2 text-xs">
-            {toc.map((heading) => (
-              <li class={heading.level === 3 ? 'pl-3' : ''}>
-                <a
-                  href={`#${heading.id}`}
-                  class="block leading-[1.5] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:underline"
-                >
-                  {heading.text}
-                </a>
-              </li>
-            ))}
-            {briefing.followupLogs.length > 0 && (
-              <li>
-                <a
-                  href="#followup-logs"
-                  class="block font-semibold leading-[1.5] text-[var(--accent-ink)] hover:underline"
-                >
-                  사후 검증 &amp; 복기 로그 ({briefing.followupLogs.length})
-                </a>
-              </li>
-            )}
-          </ul>
-        </nav>
+    <!-- Desktop Right Sticky TOC Card (Hidden on < lg since mobile gets collapsible top TOC) -->
+    {hasTocNavigation && (
+      <aside class="hidden lg:sticky lg:top-20 lg:col-span-4 lg:block lg:self-start">
+        <div class="round-anchor-card p-5">
+          <nav aria-label="본문 목차">
+            <div class="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <div class="flex items-center gap-2">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
+                <h2 class="text-xs font-bold text-[var(--ink-primary)]">목차</h2>
+              </div>
+              {toc.length > 0 && (
+                <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
+                  {toc.length}
+                </span>
+              )}
+            </div>
+            <ul class="mt-3.5 space-y-2 text-xs">
+              {toc.map((heading) => (
+                <li class={heading.level === 3 ? 'pl-3' : ''}>
+                  <a
+                    href={`#${heading.id}`}
+                    data-toc-link
+                    class="block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  >
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+              {hasVerificationDeck && (
+                <li class="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
+                  <a
+                    href="#verification-deck"
+                    data-toc-link
+                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                  >
+                    시나리오 뒤집기 · 체크포인트
+                  </a>
+                </li>
+              )}
+              {briefing.followupLogs.length > 0 && (
+                <li>
+                  <a
+                    href="#followup-logs"
+                    data-toc-link
+                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                  >
+                    사후 검증 · 복기 (<span class="font-mono-num">{briefing.followupLogs.length}</span>)
+                  </a>
+                </li>
+              )}
+            </ul>
+          </nav>
+
+          <div class="mt-4 border-t border-[var(--border-hairline)] pt-3.5">
+            <button
+              type="button"
+              data-copy-link
+              data-copy-default-label="이 글 링크 복사"
+              class="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path
+                  d="M8.5 11.5l3-3M7 13l-1.5 1.5a2.83 2.83 0 0 1-4-4L3 9m10-2l1.5-1.5a2.83 2.83 0 1 1 4 4L17 11"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span data-copy-label aria-live="polite">이 글 링크 복사</span>
+            </button>
+          </div>
+        </div>
       </aside>
     )}
   </div>
+
+  <script>
+    import { initArticleReadingUx } from '../../lib/article-reading-ux.js';
+    initArticleReadingUx();
+  </script>
 </BaseLayout>

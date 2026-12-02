@@ -27,6 +27,7 @@ interface UnifiedFeedProps {
   };
   enableCompanyPages: boolean;
   enableMap: boolean;
+  highlightLead?: boolean;
   onSelectCompanyQuery?: (term: string) => void;
   onResetFilters?: () => void;
 }
@@ -82,7 +83,7 @@ function CompanyChip({
             onSelectCompanyQuery(searchTerm);
           }
         }}
-        className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-semibold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)]"
+        className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-semibold leading-[1.35] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)]"
       >
         {chip.impactDirection && (
           <span
@@ -106,7 +107,7 @@ function CompanyChip({
     <span
       data-company-chip="contextual_entity"
       title="미국·한국 상장사가 아닌 비상장·해외 참고 주체입니다"
-      className="inline-flex items-center gap-1.5 rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs font-medium leading-[1.4] text-[var(--ink-secondary)]"
+      className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs font-medium leading-[1.35] text-[var(--ink-secondary)]"
     >
       {chip.impactDirection && (
         <span
@@ -126,12 +127,14 @@ function ReportCard({
   sector,
   enableCompanyPages,
   enableMap,
+  isFeatured = false,
   onSelectCompanyQuery,
 }: {
   item: BriefingFeedItem;
   sector?: SectorRecord;
   enableCompanyPages: boolean;
   enableMap: boolean;
+  isFeatured?: boolean;
   onSelectCompanyQuery?: (term: string) => void;
 }) {
   const showThesisBadge = item.thesisStatus !== 'none';
@@ -140,22 +143,27 @@ function ReportCard({
   return (
     <article
       data-feed-card="briefing"
+      data-featured-card={isFeatured ? 'true' : undefined}
       data-sector-code={item.sectorCode}
       data-thesis-status={item.thesisStatus}
-      className="border-b border-[var(--border-hairline)] py-6 first:pt-2"
+      className={
+        isFeatured
+          ? 'round-anchor-card border-t-[3px] border-t-[var(--brand-coral)] p-5 transition-colors duration-150 hover:border-[var(--border-strong)] hover:border-t-[var(--brand-coral)] sm:p-6'
+          : 'rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5'
+      }
     >
       {/* Top Meta Line */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs leading-[1.4]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {item.isPinned && (
-            <span className="rounded bg-[var(--ink-primary)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--surface-content)]">
-              고정
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {(item.isPinned || isFeatured) && (
+            <span className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
+              {item.isPinned ? '고정' : '최신 리포트'}
             </span>
           )}
           {sector && (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
               <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: sector.colorHex }}
               />
               {sector.displayLabel}
@@ -164,7 +172,7 @@ function ReportCard({
           {showThesisBadge && (
             <span
               data-thesis-badge={item.thesisStatus}
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
             >
               <span
                 className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -176,13 +184,13 @@ function ReportCard({
           <span className="text-[var(--ink-muted)]">{MARKET_SCOPE_LABELS[item.marketScope]}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-muted)]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--ink-muted)]">
           <span className="font-mono-num">{formatKoreanDate(item.publishedAt)}</span>
           <span>
             약 <span className="font-mono-num">{item.readingMinutes}</span>분
           </span>
           {(item.hasTable || item.hasChart) && (
-            <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+            <span className="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
               {item.hasTable && item.hasChart
                 ? '비교표·그래프'
                 : item.hasTable
@@ -191,23 +199,38 @@ function ReportCard({
             </span>
           )}
           {item.followupCount > 0 && (
-            <span className="text-[11px] font-semibold text-[var(--accent-ink)]">
+            <span className="rounded-full bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
               복기 <span className="font-mono-num">{item.followupCount}</span>건
             </span>
           )}
         </div>
       </div>
 
-      {/* Headline + 2~3 Line Concise Summary (Never duplicates full prose body on home) */}
+      {/* Headline + 2~3 Line Concise Summary */}
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
-            <a href={`/briefings/${item.slug}`} className="hover:underline">
+          <h3
+            className={
+              isFeatured
+                ? 'break-keep text-[18.5px] font-extrabold leading-[1.38] tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[21px]'
+                : 'break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]'
+            }
+          >
+            <a
+              href={`/briefings/${item.slug}`}
+              className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+            >
               {item.title}
             </a>
           </h3>
           {item.excerpt && (
-            <p className="mt-2 line-clamp-3 text-[13.5px] leading-[1.65] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+            <p
+              className={
+                isFeatured
+                  ? 'mt-2.5 line-clamp-3 text-[14px] leading-[1.7] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14.5px]'
+                  : 'mt-2 line-clamp-3 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]'
+              }
+            >
               {item.excerpt}
             </p>
           )}
@@ -218,13 +241,17 @@ function ReportCard({
               src={item.coverImageUrl}
               alt={item.title}
               loading="lazy"
-              className="h-24 w-full rounded border border-[var(--border-hairline)] object-cover sm:w-36"
+              className={
+                isFeatured
+                  ? 'h-32 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:h-28 sm:w-44'
+                  : 'h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36'
+              }
             />
           </a>
         )}
       </div>
 
-      {/* Related Companies (Routes to /?q=... when company pages are disabled) */}
+      {/* Related Companies */}
       {item.companies.length > 0 && (
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
           {item.companies.map((chip) => (
@@ -239,18 +266,18 @@ function ReportCard({
       )}
 
       {/* Bottom Action Row */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3 text-xs">
         <div className="flex flex-wrap items-center gap-4">
           <a
             href={`/briefings/${item.slug}`}
-            className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+            className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
           >
             전문 읽기
           </a>
           {enableMap && item.issueSlug && (
             <a
               href={`/map?issue=${encodeURIComponent(item.issueSlug)}`}
-              className="font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:underline"
+              className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
             >
               연결 지도 열기
             </a>
@@ -261,7 +288,7 @@ function ReportCard({
             href={item.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:underline"
+            className="text-[11px] text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
           >
             출처: {item.sourceName}
           </a>
@@ -286,12 +313,12 @@ function ColumnCard({
     <article
       data-feed-card="column"
       data-sector-code={item.sectorCode}
-      className="border-b border-[var(--border-hairline)] py-6 first:pt-2"
+      className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs leading-[1.4]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {item.isPinned && (
-            <span className="rounded bg-[var(--ink-primary)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--surface-content)]">
+            <span className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
               대표 고정
             </span>
           )}
@@ -299,7 +326,7 @@ function ColumnCard({
           {sector && (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
               <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: sector.colorHex }}
               />
               {sector.displayLabel}
@@ -313,12 +340,15 @@ function ColumnCard({
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
-            <a href={`/columns/${item.slug}`} className="hover:underline">
+          <h3 className="break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+            <a
+              href={`/columns/${item.slug}`}
+              className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+            >
               {item.title}
             </a>
           </h3>
-          <p className="mt-2 line-clamp-2 text-[13.5px] leading-[1.65] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+          <p className="mt-2 line-clamp-2 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
             {item.summary}
           </p>
         </div>
@@ -328,7 +358,7 @@ function ColumnCard({
               src={item.coverImageUrl}
               alt={item.title}
               loading="lazy"
-              className="h-24 w-full rounded border border-[var(--border-hairline)] object-cover sm:w-36"
+              className="h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36"
             />
           </a>
         )}
@@ -347,10 +377,10 @@ function ColumnCard({
         </div>
       )}
 
-      <div className="mt-3.5">
+      <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
         <a
           href={`/columns/${item.slug}`}
-          className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
+          className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
         >
           칼럼 전문 읽기
         </a>
@@ -366,6 +396,7 @@ export function UnifiedFeed({
   adConfig,
   enableCompanyPages,
   enableMap,
+  highlightLead = false,
   onSelectCompanyQuery,
   onResetFilters,
 }: UnifiedFeedProps) {
@@ -378,14 +409,14 @@ export function UnifiedFeed({
     return (
       <div
         data-testid="feed-empty-state"
-        className="border-b border-[var(--border-hairline)] py-14 text-left"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-6 py-12 text-left"
       >
-        <p className="text-sm leading-[1.65] text-[var(--ink-secondary)]">{emptyStateText}</p>
+        <p className="text-sm leading-[1.7] text-[var(--ink-secondary)]">{emptyStateText}</p>
         {onResetFilters && (
           <button
             type="button"
             onClick={onResetFilters}
-            className="mt-4 rounded border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
+            className="mt-4 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
           >
             필터 초기화
           </button>
@@ -395,7 +426,7 @@ export function UnifiedFeed({
   }
 
   return (
-    <div data-testid="unified-feed-list">
+    <div data-testid="unified-feed-list" className="space-y-3.5">
       {items.map((item, idx) => (
         <Fragment key={`${item.kind}-${item.id}`}>
           {item.kind === 'briefing' ? (
@@ -404,6 +435,7 @@ export function UnifiedFeed({
               sector={sectorsByCode.get(item.sectorCode)}
               enableCompanyPages={enableCompanyPages}
               enableMap={enableMap}
+              isFeatured={idx === 0 && (highlightLead || item.isPinned)}
               onSelectCompanyQuery={onSelectCompanyQuery}
             />
           ) : (
@@ -416,7 +448,7 @@ export function UnifiedFeed({
           )}
           {/* Non-intrusive inline ad every 3 items (renders NOTHING unless enabled + valid client & slot) */}
           {canRenderInlineAd && (idx + 1) % 3 === 0 && idx < items.length - 1 && (
-            <div className="py-4">
+            <div className="py-1">
               <AdSlotInline
                 enabled={adConfig.enabled}
                 label={adConfig.label}
