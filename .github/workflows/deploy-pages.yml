@@ -1,0 +1,138 @@
+name: Deploy Round Web to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Trigger and verify Cloudflare Pages production deployment
+        env:
+          CF_PAGES_DEPLOY_HOOK_URL: ${{ secrets.CF_PAGES_DEPLOY_HOOK_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'portfolio-trade' }}
+          PROD_SITE_URL: ${{ secrets.PROD_SITE_URL || 'https://portfolio-trade.pages.dev' }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          BASE_URL="${PROD_SITE_URL%/}"
+
+          # Path 1: Cloudflare API Token + Account ID (dedupes webhook builds, waits for deploy, fetches logs on failure)
+          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            API_BASE="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${CF_PAGES_PROJECT}/deployments"
+
+            # Give native GitHub webhook a brief window in case it is active, avoiding duplicate builds
+            sleep 5
+
+            LATEST_JSON="$(curl -fsS \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "${API_BASE}?per_page=1")"
+
+            LATEST_SHA="$(printf '%s' "${LATEST_JSON}" | jq -r '.result[0].deployment_trigger.metadata.commit_hash // ""')"
+            LATEST_STATUS="$(printf '%s' "${LATEST_JSON}" | jq -r '.result[0].latest_stage.status // ""')"
+            LATEST_ID="$(printf '%s' "${LATEST_JSON}" | jq -r '.result[0].id // ""')"
+
+            if [ "${LATEST_SHA}" = "${TARGET_SHA}" ] && [ "${LATEST_STATUS}" != "failure" ] && [ "${LATEST_STATUS}" != "canceled" ] && [ -n "${LATEST_ID}" ]; then
+              DEPLOY_ID="${LATEST_ID}"
+              echo "Reusing active/completed deployment ${DEPLOY_ID} for commit ${TARGET_SHA:0:7}"
+            else
+              echo "Triggering Cloudflare Pages production deployment for main (${TARGET_SHA:0:7})..."
+              CREATE_JSON="$(curl -fsS -X POST \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                -F "branch=main" \
+                "${API_BASE}")"
+
+              OK="$(printf '%s' "${CREATE_JSON}" | jq -r '.success')"
+              if [ "${OK}" != "true" ]; then
+                echo "::error::Failed to create Cloudflare Pages deployment"
+                printf '%s\n' "${CREATE_JSON}" | jq '.errors'
+                exit 1
+              fi
+
+              DEPLOY_ID="$(printf '%s' "${CREATE_JSON}" | jq -r '.result.id')"
+              echo "Created deployment: ${DEPLOY_ID}"
+            fi
+
+            # Poll until deploy stage finishes (up to 5 minutes)
+            for i in $(seq 1 30); do
+              STATUS_JSON="$(curl -fsS \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                "${API_BASE}/${DEPLOY_ID}")"
+
+              STAGE_NAME="$(printf '%s' "${STATUS_JSON}" | jq -r '.result.latest_stage.name // "unknown"')"
+              STAGE_STATUS="$(printf '%s' "${STATUS_JSON}" | jq -r '.result.latest_stage.status // "unknown"')"
+              DEPLOY_URL="$(printf '%s' "${STATUS_JSON}" | jq -r '.result.url // ""')"
+
+              echo "[${i}/30] stage=${STAGE_NAME} status=${STAGE_STATUS}"
+
+              if [ "${STAGE_NAME}" = "deploy" ] && [ "${STAGE_STATUS}" = "success" ]; then
+                HTTP_CODE="$(curl -fsS -o /dev/null -w '%{http_code}' "${BASE_URL}/")"
+                echo "Live check ${BASE_URL}/ -> HTTP ${HTTP_CODE}"
+                {
+                  echo "### Cloudflare Pages Production Deploy Succeeded"
+                  echo "- **Project:** \`${CF_PAGES_PROJECT}\`"
+                  echo "- **Commit:** \`${TARGET_SHA:0:7}\`"
+                  echo "- **Deployment ID:** \`${DEPLOY_ID}\`"
+                  echo "- **Preview URL:** ${DEPLOY_URL}"
+                  echo "- **Live Check:** \`${BASE_URL}/\` (HTTP ${HTTP_CODE})"
+                } >> "${GITHUB_STEP_SUMMARY}"
+                exit 0
+              fi
+
+              if [ "${STAGE_STATUS}" = "failure" ] || [ "${STAGE_STATUS}" = "canceled" ]; then
+                echo "::error::Cloudflare Pages deployment ${DEPLOY_ID} ended with status=${STAGE_STATUS} at stage=${STAGE_NAME}"
+                curl -fsS \
+                  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                  "${API_BASE}/${DEPLOY_ID}/history/logs" \
+                  | jq -r '.result.data[-40:][]? | "\(.ts) \(.line)"' || true
+                exit 1
+              fi
+
+              sleep 10
+            done
+
+            echo "::error::Timed out waiting for Cloudflare Pages deployment ${DEPLOY_ID}"
+            exit 1
+          fi
+
+          # Path 2: Single-secret Cloudflare Pages Deploy Hook URL
+          if [ -n "${CF_PAGES_DEPLOY_HOOK_URL}" ]; then
+            echo "Triggering Cloudflare Pages deploy hook for main (${TARGET_SHA:0:7})..."
+            HOOK_JSON="$(curl -fsS -X POST "${CF_PAGES_DEPLOY_HOOK_URL}")"
+            OK="$(printf '%s' "${HOOK_JSON}" | jq -r '.success // false')"
+            HOOK_DEPLOY_ID="$(printf '%s' "${HOOK_JSON}" | jq -r '.result.id // "unknown"')"
+
+            if [ "${OK}" != "true" ]; then
+              echo "::error::Cloudflare Pages deploy hook returned failure"
+              printf '%s\n' "${HOOK_JSON}" | jq '.errors // .'
+              exit 1
+            fi
+
+            echo "Triggered deployment via deploy hook: ${HOOK_DEPLOY_ID}"
+            {
+              echo "### Cloudflare Pages Deploy Hook Triggered"
+              echo "- **Project:** \`${CF_PAGES_PROJECT}\`"
+              echo "- **Commit:** \`${TARGET_SHA:0:7}\`"
+              echo "- **Deployment ID:** \`${HOOK_DEPLOY_ID}\`"
+              echo "- **Site:** ${BASE_URL}/"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          echo "::error::Missing deployment credentials. Configure either CF_PAGES_DEPLOY_HOOK_URL or (CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID) in GitHub Repository Secrets."
+          exit 1

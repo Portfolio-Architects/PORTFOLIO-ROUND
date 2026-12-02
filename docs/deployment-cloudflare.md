@@ -111,9 +111,9 @@ Pages Functions 무료 플랜(일 10만 호출, 요청당 10ms CPU)을 보호하
 
 ---
 
-## 6. GitHub Actions Secrets 등록 및 자동 수집 가동
+## 6. GitHub Actions Secrets 등록 및 자동 수집·자동 배포 가동
 
-GitHub 저장소 → **Settings → Secrets and variables → Actions → Repository secrets**에 아래 7개 시크릿을 등록합니다. (워크플로우 `.github/workflows/daily-pipeline.yml`, `.github/workflows/sync-companies.yml`과 100% 일치)
+GitHub 저장소 → **Settings → Secrets and variables → Actions → Repository secrets**에 아래 시크릿을 등록합니다. (워크플로우 `.github/workflows/daily-pipeline.yml`, `.github/workflows/sync-companies.yml`, `.github/workflows/deploy-pages.yml`과 100% 일치)
 
 | Secret 이름 | 설명 |
 |---|---|
@@ -123,7 +123,9 @@ GitHub 저장소 → **Settings → Secrets and variables → Actions → Reposi
 | `SEC_USER_AGENT` | 예: `SecondOrderRadar/1.0 (you@your-domain.com)` |
 | `INGEST_API_TOKEN` | Cloudflare Pages에 설정한 것과 동일한 Bearer 토큰 |
 | `PROD_SITE_URL` | `https://your-domain.com` (끝 슬래시 제외) |
-| `CLOUDFLARE_ACCOUNT_ID` | *(선택)* Workers AI 폴백용 계정 ID |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 계정 ID (Workers AI 폴백 및 Pages 자동 배포 검증 공용) |
+| `CLOUDFLARE_API_TOKEN` | *(자동 배포 권장)* `Account → Cloudflare Pages → Edit` 권한 토큰 — 등록 시 `main` 푸시마다 중복 빌드 방지·배포 완료 대기·실패 로그 출력·실서버 200 확인까지 자동 수행 |
+| `CF_PAGES_DEPLOY_HOOK_URL` | *(자동 배포 간편 대안)* Cloudflare Pages → `Settings → Builds & deployments → Deploy hooks`에서 `main`용 훅 URL 생성 후 등록 (`CLOUDFLARE_API_TOKEN` 없이 단일 시크릿으로 배포 트리거 가능) |
 | `CLOUDFLARE_WORKERS_AI_TOKEN` | *(선택)* Workers AI 폴백용 API 토큰 |
 
 ### 최초 1회 실행 순서
