@@ -153,7 +153,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 차트 제목',
     description: '좌측 시그니처 섹터 도넛 차트 제목',
-    defaultValue: '발행 섹터 분포',
+    defaultValue: '시장 섹터 자금 흐름',
     valueType: 'text',
   },
   {
@@ -161,7 +161,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 차트 부제',
     description: '도넛 클릭 필터링 안내 문구',
-    defaultValue: '조각을 눌러 직접 발행한 리포트를 섹터별로 모아보세요',
+    defaultValue: '평소 대비 거래강도(RVOL) 기준 · 섹터를 누르면 관련 리포트를 모아봅니다',
     valueType: 'text',
   },
   {

@@ -43,6 +43,7 @@
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    scroll-padding-top: calc(6.75rem + env(safe-area-inset-top, 0px));
     scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
 

@@ -14,11 +14,13 @@ import {
   type FeedThesisFilter,
   type UnifiedFeedItem,
 } from '../lib/queries/feed.js';
-import { SignatureDonut, type SummaryMetricTile } from './SignatureDonut.js';
+import type { SectorFlowSnapshot } from '../lib/sector-flow.js';
+import { SignatureDonut } from './SignatureDonut.js';
 import { UnifiedFeed } from './UnifiedFeed.js';
 
 interface HomeDashboardProps {
   initialItems: UnifiedFeedItem[];
+  initialSectorFlow: SectorFlowSnapshot | null;
   sectors: SectorRecord[];
   texts: {
     heroTitle: string;
@@ -99,6 +101,7 @@ function parseThesisParam(raw: string | null): FeedThesisFilter {
 
 export function HomeDashboard({
   initialItems,
+  initialSectorFlow,
   sectors,
   texts,
   adConfig,
@@ -173,127 +176,13 @@ export function HomeDashboard({
     [initialItems, period, contentType, market, selectedSector, thesisStatus, query, serverNowMs],
   );
 
-  // Period-scoped summary breakdown for the bottom-left 2x2 mini-ring KPI grid
-  const summaryMetrics = useMemo<SummaryMetricTile[]>(() => {
-    const periodItems = filterFeedAndReconcileDonut(
-      initialItems,
-      {
-        period,
-        contentType: 'all',
-        market: 'ALL',
-        sector: null,
-        thesisStatus: 'all',
-        query: '',
-      },
-      serverNowMs,
-    ).baseFiltered;
-    const total = periodItems.length;
-    const pctOf = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
-
-    const usCount = periodItems.filter((i) =>
-      i.kind === 'briefing'
-        ? i.marketScope === 'US' || i.marketScope === 'US_KR'
-        : i.companies.some((c) => c.market === 'US'),
-    ).length;
-    const krCount = periodItems.filter((i) =>
-      i.kind === 'briefing'
-        ? i.marketScope === 'KR' || i.marketScope === 'US_KR'
-        : i.companies.some((c) => c.market === 'KR'),
-    ).length;
-
-    if (features.enableColumnsTab) {
-      const briefingCount = periodItems.filter((i) => i.kind === 'briefing').length;
-      const columnCount = periodItems.filter((i) => i.kind === 'column').length;
-      return [
-        {
-          id: 'briefing',
-          label: '통합 리포트',
-          count: briefingCount,
-          pct: pctOf(briefingCount),
-          colorHex: '#2B5CE6',
-          active: contentType === 'briefing',
-          onClick: () => setContentType((prev) => (prev === 'briefing' ? 'all' : 'briefing')),
-        },
-        {
-          id: 'column',
-          label: '에디터 칼럼',
-          count: columnCount,
-          pct: pctOf(columnCount),
-          colorHex: '#C87D18',
-          active: contentType === 'column',
-          onClick: () => {
-            setThesisStatus('all');
-            setContentType((prev) => (prev === 'column' ? 'all' : 'column'));
-          },
-        },
-        {
-          id: 'us',
-          label: '미국 시장',
-          count: usCount,
-          pct: pctOf(usCount),
-          colorHex: '#1E8A7A',
-          active: market === 'US',
-          onClick: () => setMarket((prev) => (prev === 'US' ? 'ALL' : 'US')),
-        },
-        {
-          id: 'kr',
-          label: '한국 시장',
-          count: krCount,
-          pct: pctOf(krCount),
-          colorHex: '#2A8C58',
-          active: market === 'KR',
-          onClick: () => setMarket((prev) => (prev === 'KR' ? 'ALL' : 'KR')),
-        },
-      ];
+  const reportCountBySector = useMemo(() => {
+    const counts = new Map<SectorCode, number>();
+    for (const [code, slice] of donut.bySector.entries()) {
+      counts.set(code, slice.count);
     }
-
-    const watchingCount = periodItems.filter(
-      (i) => i.kind === 'briefing' && i.thesisStatus === 'watching',
-    ).length;
-    const playingOutCount = periodItems.filter(
-      (i) => i.kind === 'briefing' && i.thesisStatus === 'playing_out',
-    ).length;
-
-    return [
-      {
-        id: 'watching',
-        label: THESIS_STATUS_LABELS.watching,
-        count: watchingCount,
-        pct: pctOf(watchingCount),
-        colorHex: '#C87D18',
-        active: thesisStatus === 'watching',
-        onClick: () => setThesisStatus((prev) => (prev === 'watching' ? 'all' : 'watching')),
-      },
-      {
-        id: 'playing_out',
-        label: THESIS_STATUS_LABELS.playing_out,
-        count: playingOutCount,
-        pct: pctOf(playingOutCount),
-        colorHex: '#1F8A5B',
-        active: thesisStatus === 'playing_out',
-        onClick: () =>
-          setThesisStatus((prev) => (prev === 'playing_out' ? 'all' : 'playing_out')),
-      },
-      {
-        id: 'us',
-        label: '미국 시장',
-        count: usCount,
-        pct: pctOf(usCount),
-        colorHex: '#2B5CE6',
-        active: market === 'US',
-        onClick: () => setMarket((prev) => (prev === 'US' ? 'ALL' : 'US')),
-      },
-      {
-        id: 'kr',
-        label: '한국 시장',
-        count: krCount,
-        pct: pctOf(krCount),
-        colorHex: '#1E8A7A',
-        active: market === 'KR',
-        onClick: () => setMarket((prev) => (prev === 'KR' ? 'ALL' : 'KR')),
-      },
-    ];
-  }, [initialItems, period, serverNowMs, contentType, market, thesisStatus, features.enableColumnsTab]);
+    return counts;
+  }, [donut.bySector]);
 
   const activeSectorLabel = selectedSector ? sectorsByCode.get(selectedSector)?.displayLabel : null;
   const activeThesisLabel =
@@ -333,23 +222,19 @@ export function HomeDashboard({
   return (
     /* Preserves user-confirmed 4.5:5.5 (9fr:11fr) desktop grid ratio */
     <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] xl:items-start xl:gap-12">
-      {/* Left Column (45% width on desktop, sticky): 9-Sector Donut + Option B Legend + 2x2 Mini-Ring KPIs */}
+      {/* Left Column (45% width on desktop, sticky): Live 8-Sector RVOL Donut + Ranking Legend */}
       <aside className="xl:sticky xl:top-16">
         <SignatureDonut
           sectors={sectors}
-          sliceMap={donut.bySector}
-          totalCount={donut.total}
+          initialSectorFlow={initialSectorFlow}
+          reportCountBySector={reportCountBySector}
           selectedSector={selectedSector}
           onSelectSector={setSelectedSector}
-          period={period}
-          onChangePeriod={setPeriod}
           title={texts.donutTitle}
           subtitle={texts.donutSubtitle}
           watermark={texts.donutWatermark}
           updatedLabel={updatedLabel}
-          summaryMetrics={summaryMetrics}
           enableMap={features.enableMap}
-          centerTotalLabel={features.enableColumnsTab ? '리포트·칼럼 합계' : '발행 리포트 합계'}
         />
       </aside>
 

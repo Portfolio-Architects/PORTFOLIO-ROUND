@@ -114,7 +114,7 @@ export function MarketPulseStrip({
       data-testid="market-pulse-strip"
       role="region"
       aria-label="주요 시장 지표"
-      className="mt-3.5 grid grid-cols-2 gap-x-5 gap-y-2.5 border-t border-[var(--border-hairline)] pt-3 sm:mt-3 sm:grid-cols-4 sm:gap-x-4 lg:mt-0 lg:flex lg:items-center lg:gap-0 lg:border-t-0 lg:pt-0"
+      className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1 sm:mt-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1 lg:mt-0 lg:flex-nowrap lg:gap-0"
     >
       {snapshot.items.map((item) => {
         const tooltip = buildItemTooltip(item, snapshot.fetchedAt, snapshot.stale);
@@ -125,22 +125,23 @@ export function MarketPulseStrip({
             data-market-item={item.id}
             title={tooltip}
             aria-label={ariaLabel}
-            className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:px-4 first:lg:border-l-0 first:lg:pl-0 last:lg:pr-0 xl:px-5"
+            className="flex min-w-0 items-baseline gap-1 whitespace-nowrap lg:border-l lg:border-[var(--border-hairline)] lg:px-3 first:lg:border-l-0 first:lg:pl-0 last:lg:pr-0 xl:px-3.5"
           >
-            <div className="truncate text-[11px] font-semibold leading-[1.3] text-[var(--ink-muted)]">
+            <span
+              data-market-label
+              className="text-[10.5px] font-semibold leading-[1.35] tracking-[-0.01em] text-[var(--ink-muted)] sm:text-[11px]"
+            >
               {item.label}
-            </div>
-            <div className="mt-0.5 flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-mono-num text-[13px] font-bold leading-[1.3] text-[var(--ink-primary)]">
-                {item.valueDisplay}
-              </span>
-              <span
-                data-market-direction={item.direction}
-                className={`font-mono-num text-[11px] font-semibold leading-[1.3] ${directionTextClass(item.direction)}`}
-              >
-                {item.changeDisplay}
-              </span>
-            </div>
+            </span>
+            <span className="font-mono-num text-[11.5px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[12.5px]">
+              {item.valueDisplay}
+            </span>
+            <span
+              data-market-direction={item.direction}
+              className={`font-mono-num text-[10px] font-semibold leading-[1.35] sm:text-[11px] ${directionTextClass(item.direction)}`}
+            >
+              {item.changeDisplay}
+            </span>
           </div>
         );
       })}

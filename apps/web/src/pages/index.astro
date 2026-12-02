@@ -10,6 +10,7 @@ import { HomeDashboard } from '../components/HomeDashboard.tsx';
 import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
+import { readCachedSectorFlow } from '../lib/sector-flow.js';
 import {
   fetchUnifiedPublishedFeed,
   type FeedContentTypeFilter,
@@ -25,9 +26,10 @@ const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
 
-const [feedItems, initialMarketPulse] = await Promise.all([
+const [feedItems, initialMarketPulse, initialSectorFlow] = await Promise.all([
   fetchUnifiedPublishedFeed(db, { includeColumns: enableColumnsTab }),
   readCachedMarketPulse(db),
+  readCachedSectorFlow(db),
 ]);
 
 const sp = Astro.url.searchParams;
@@ -83,6 +85,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   <HomeDashboard
     client:load
     initialItems={feedItems}
+    initialSectorFlow={initialSectorFlow}
     sectors={sectors}
     texts={{
       heroTitle: texts['home.hero_title'],
