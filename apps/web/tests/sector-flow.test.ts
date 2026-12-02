@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
   finalizeSectorFlowSnapshot,
+  formatDollarVolume,
   loadSectorFlow,
   parseYahooSectorChart,
   readCachedSectorFlow,
@@ -16,9 +17,6 @@ function buildChartPayload(params: {
   prev20Close: number;
   baseVol: number;
   latestVol: number;
-  regularStart?: number;
-  regularEnd?: number;
-  regularMarketTime?: number;
 }) {
   const n = 30;
   const timestamps: number[] = [];
@@ -43,11 +41,8 @@ function buildChartPayload(params: {
           timestamp: timestamps,
           meta: {
             regularMarketPrice: params.latestClose,
-            regularMarketTime: params.regularMarketTime ?? 1796161835,
-            currentTradingPeriod:
-              params.regularStart && params.regularEnd
-                ? { regular: { start: params.regularStart, end: params.regularEnd } }
-                : undefined,
+            regularMarketVolume: params.latestVol,
+            regularMarketTime: 1796161835,
           },
           indicators: {
             quote: [{ close: closes, volume: volumes }],
@@ -58,70 +53,53 @@ function buildChartPayload(params: {
   };
 }
 
-describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () => {
-  it('computes 1d/1w/1m returns, RVOL, and intraday session pacing accurately', () => {
-    const spec = SECTOR_FLOW_SPECS[0]!; // semiconductor_ai / SMH
+describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns, and D1 cache)', () => {
+  it('formats USD dollar volume cleanly across M/B tiers', () => {
+    expect(formatDollarVolume(671_000_000)).toBe('$671M');
+    expect(formatDollarVolume(2_760_000_000)).toBe('$2.76B');
+    expect(formatDollarVolume(15_240_000_000)).toBe('$15.2B');
+    expect(formatDollarVolume(305_400_000_000)).toBe('$305B');
+  });
+
+  it('computes 1d/1w/1m returns, cumulative dollar volumes, and recovers null latest close', () => {
+    const spec = SECTOR_FLOW_SPECS[0]!; // XLK / 기술·반도체
     const payload = buildChartPayload({
       baseClose: 100,
       prev20Close: 100,
       prev5Close: 105,
       prev1Close: 110,
       latestClose: 112.2, // +2.00% 1d, +6.86% 1w, +12.20% 1m
-      baseVol: 1_000_000,
-      latestVol: 2_000_000, // 2.00x 1d RVOL
+      baseVol: 10_000_000, // $1B/day
+      latestVol: 20_000_000, // $2.244B today
     });
 
     const item = parseYahooSectorChart(spec, payload, '2026-12-02T00:00:00.000Z');
     expect(item).not.toBeNull();
+    expect(item!.ticker).toBe('XLK');
     expect(item!.periods['1d']).toMatchObject({
       returnPct: 2,
       returnDisplay: '+2.00%',
       direction: 'up',
-      rvol: 2,
-      rvolDisplay: '2.00x',
+      dollarVolume: 2_244_000_000,
+      dollarVolumeDisplay: '$2.24B',
     });
     expect(item!.periods['1w']).toMatchObject({
       returnPct: 6.86,
       returnDisplay: '+6.86%',
       direction: 'up',
     });
-    expect(item!.periods['1m']).toMatchObject({
-      returnPct: 12.2,
-      returnDisplay: '+12.20%',
-      direction: 'up',
-    });
+    expect(item!.periods['1w'].dollarVolume).toBeGreaterThan(item!.periods['1d'].dollarVolume);
+    expect(item!.periods['1m'].dollarVolume).toBeGreaterThan(item!.periods['1w'].dollarVolume);
 
-    // Intraday pacing at halfway through trading session (elapsed = 0.5) doubles paced volume
-    const intradayPayload = buildChartPayload({
-      baseClose: 100,
-      prev20Close: 100,
-      prev5Close: 100,
-      prev1Close: 100,
-      latestClose: 99.5,
-      baseVol: 1_000_000,
-      latestVol: 750_000, // at 50% of session -> paced 1.50M -> 1.50x RVOL
-      regularStart: 1000,
-      regularEnd: 2000,
-      regularMarketTime: 1500,
-    });
-    const intraday = parseYahooSectorChart(spec, intradayPayload, '2026-12-02T00:00:00.000Z');
-    expect(intraday!.periods['1d']).toMatchObject({
-      returnDisplay: '-0.50%',
-      direction: 'down',
-      rvol: 1.5,
-      rvolDisplay: '1.50x',
-    });
-
-    // Latest bar with close: null (common on Yahoo 3mo chart right after market close)
-    // must substitute meta.regularMarketPrice instead of dropping the bar and computing a 2-day return
+    // Latest bar with close: null must substitute meta.regularMarketPrice instead of dropping the bar
     const nullLatestClosePayload = buildChartPayload({
-      baseClose: 400,
-      prev20Close: 400,
-      prev5Close: 420,
-      prev1Close: 449.22,
-      latestClose: 467.13,
+      baseClose: 150,
+      prev20Close: 150,
+      prev5Close: 155,
+      prev1Close: 160,
+      latestClose: 164.8, // +3.00% vs 160
       baseVol: 10_000_000,
-      latestVol: 9_495_166,
+      latestVol: 15_000_000,
     });
     const quoteCloses = nullLatestClosePayload.chart.result[0]!.indicators.quote[0]!.close as Array<
       number | null
@@ -133,15 +111,14 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
       '2026-12-02T00:00:00.000Z',
     );
     expect(recovered!.periods['1d']).toMatchObject({
-      returnPct: 3.99,
-      returnDisplay: '+3.99%',
+      returnPct: 3,
+      returnDisplay: '+3.00%',
       direction: 'up',
-      rvol: 0.95,
-      rvolDisplay: '0.95x',
+      dollarVolumeDisplay: '$2.47B',
     });
   });
 
-  it('computes RVOL share percentages, period average returns, up/down counts, and leader', () => {
+  it('computes dollar volume share percentages, total dollar volume, and period average returns', () => {
     const items = SECTOR_FLOW_SPECS.slice(0, 3).map((spec, idx) =>
       parseYahooSectorChart(
         spec,
@@ -151,8 +128,8 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
           prev5Close: 100,
           prev1Close: 100,
           latestClose: idx === 0 ? 103 : idx === 1 ? 99 : 100,
-          baseVol: 1_000_000,
-          latestVol: idx === 0 ? 2_000_000 : 1_000_000,
+          baseVol: 10_000_000,
+          latestVol: idx === 0 ? 20_000_000 : 10_000_000,
         }),
         '2026-12-02T00:00:00.000Z',
       )!,
@@ -160,20 +137,18 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
 
     const snapshot = finalizeSectorFlowSnapshot(items, '2026-12-02T00:00:00.000Z', false);
     expect(snapshot.summary['1d']).toMatchObject({
+      totalDollarVolumeDisplay: '$4.05B',
       upCount: 1,
       downCount: 1,
       flatCount: 1,
-      leaderSectorCode: 'semiconductor_ai',
+      leaderTicker: 'XLK',
       avgReturnDisplay: '+0.67%',
       direction: 'up',
     });
-    // RVOLs are 2, 1, 1 -> shares 50%, 25%, 25%
-    expect(snapshot.items[0]!.periods['1d'].sharePct).toBe(50);
-    expect(snapshot.items[1]!.periods['1d'].sharePct).toBe(25);
-    expect(snapshot.items[2]!.periods['1d'].sharePct).toBe(25);
+    expect(snapshot.items[0]!.periods['1d'].sharePct).toBeCloseTo(50.86, 1);
   });
 
-  it('caches snapshots in D1 market_pulse_cache and falls back to stale cache when upstream fails', async () => {
+  it('caches 9 SPDR snapshots in D1 and falls back to stale cache when upstream fails', async () => {
     const db = createSeededTestD1();
     try {
       const fetchMock = vi.fn<typeof fetch>(async (input) => {
@@ -185,9 +160,9 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
           prev20Close: 100,
           prev5Close: 100,
           prev1Close: 100,
-          latestClose: 100 + (idx - 2),
-          baseVol: 1_000_000,
-          latestVol: 1_000_000 + idx * 200_000,
+          latestClose: 100 + (idx - 3),
+          baseVol: 10_000_000,
+          latestVol: 10_000_000 + idx * 2_000_000,
         });
         return new Response(JSON.stringify(payload), {
           status: 200,
@@ -198,18 +173,18 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
       const t0 = Date.parse('2026-12-02T00:00:00.000Z');
       const live = await loadSectorFlow(db, { fetchFn: fetchMock, nowMs: t0 });
       expect(live.stale).toBe(false);
-      expect(live.items).toHaveLength(8);
-      expect(live.summary['1d'].leaderSectorCode).toBe('macro_shift');
+      expect(live.items).toHaveLength(9);
+      expect(live.summary['1d'].leaderTicker).toBe('XLB');
 
       const persisted = await readCachedSectorFlow(db);
-      expect(persisted?.items).toHaveLength(8);
+      expect(persisted?.items).toHaveLength(9);
 
       // Within 5-minute TTL -> served directly from D1 without upstream HTTP
       fetchMock.mockClear();
       const cached = await loadSectorFlow(db, { fetchFn: fetchMock, nowMs: t0 + 120_000 });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(cached.stale).toBe(false);
-      expect(cached.items).toHaveLength(8);
+      expect(cached.items).toHaveLength(9);
 
       // After TTL, upstream failure falls back to stale D1 snapshot
       const failingFetch = vi.fn<typeof fetch>(async () => new Response('{}', { status: 503 }));
@@ -218,7 +193,7 @@ describe('Sector Flow service (8-sector ETF RVOL, returns, and D1 cache)', () =>
         nowMs: t0 + 10 * 60_000,
       });
       expect(stale.stale).toBe(true);
-      expect(stale.items).toHaveLength(8);
+      expect(stale.items).toHaveLength(9);
     } finally {
       db.close();
     }

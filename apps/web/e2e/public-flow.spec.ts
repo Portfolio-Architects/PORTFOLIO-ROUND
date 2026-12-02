@@ -492,112 +492,142 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.getByTestId('market-pulse-strip')).toHaveCount(0);
   });
 
-  test('Renders live 8-sector RVOL donut ranked descending with 1d/1w/1m tabs, average return center, and zero 2x2 mini-rings', async ({
+  test('Renders live 9-sector SPDR dollar-volume donut ranked descending with 1d/1w/1m tabs, total dollar volume center, and zero 2x2 mini-rings', async ({
     page,
   }) => {
     const mockSectorFlow = {
       items: [
         {
+          ticker: 'XLK',
+          label: '기술·반도체',
+          colorHex: '#2B5CE6',
           sectorCode: 'semiconductor_ai',
-          ticker: 'SMH',
-          price: 467.13,
-          priceDisplay: '467.13',
+          price: 165.54,
+          priceDisplay: '165.54',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: 2.08, returnDisplay: '+2.08%', direction: 'up', rvol: 0.8, rvolDisplay: '0.80x', sharePct: 10.4 },
-            '1w': { returnPct: 12.29, returnDisplay: '+12.29%', direction: 'up', rvol: 1.39, rvolDisplay: '1.39x', sharePct: 16.3 },
-            '1m': { returnPct: -14.02, returnDisplay: '-14.02%', direction: 'down', rvol: 1.4, rvolDisplay: '1.40x', sharePct: 15.6 },
+            '1d': { returnPct: 2.08, returnDisplay: '+2.08%', direction: 'up', dollarVolume: 2_760_000_000, dollarVolumeDisplay: '$2.76B', sharePct: 18.2 },
+            '1w': { returnPct: 5.4, returnDisplay: '+5.40%', direction: 'up', dollarVolume: 14_200_000_000, dollarVolumeDisplay: '$14.2B', sharePct: 19.1 },
+            '1m': { returnPct: 3.1, returnDisplay: '+3.10%', direction: 'up', dollarVolume: 56_000_000_000, dollarVolumeDisplay: '$56.0B', sharePct: 18.5 },
           },
         },
         {
-          sectorCode: 'power_energy',
-          ticker: 'XLU',
-          price: 43.89,
-          priceDisplay: '43.89',
-          asOf: '2026-12-01T21:00:00.000Z',
-          periods: {
-            '1d': { returnPct: -0.39, returnDisplay: '-0.39%', direction: 'down', rvol: 0.64, rvolDisplay: '0.64x', sharePct: 8.3 },
-            '1w': { returnPct: 2.04, returnDisplay: '+2.04%', direction: 'up', rvol: 0.79, rvolDisplay: '0.79x', sharePct: 9.3 },
-            '1m': { returnPct: 0.3, returnDisplay: '+0.30%', direction: 'up', rvol: 0.9, rvolDisplay: '0.90x', sharePct: 10.0 },
-          },
-        },
-        {
-          sectorCode: 'bio_health',
           ticker: 'XLV',
+          label: '바이오·헬스',
+          colorHex: '#1E8A7A',
+          sectorCode: 'bio_health',
           price: 180.79,
           priceDisplay: '180.79',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: -0.49, returnDisplay: '-0.49%', direction: 'down', rvol: 0.82, rvolDisplay: '0.82x', sharePct: 10.7 },
-            '1w': { returnPct: 3.42, returnDisplay: '+3.42%', direction: 'up', rvol: 1.17, rvolDisplay: '1.17x', sharePct: 13.7 },
-            '1m': { returnPct: -0.85, returnDisplay: '-0.85%', direction: 'down', rvol: 1.29, rvolDisplay: '1.29x', sharePct: 14.4 },
+            '1d': { returnPct: -0.49, returnDisplay: '-0.49%', direction: 'down', dollarVolume: 2_370_000_000, dollarVolumeDisplay: '$2.37B', sharePct: 15.6 },
+            '1w': { returnPct: 1.8, returnDisplay: '+1.80%', direction: 'up', dollarVolume: 15_100_000_000, dollarVolumeDisplay: '$15.1B', sharePct: 20.3 },
+            '1m': { returnPct: -0.85, returnDisplay: '-0.85%', direction: 'down', dollarVolume: 48_000_000_000, dollarVolumeDisplay: '$48.0B', sharePct: 15.9 },
           },
         },
         {
-          sectorCode: 'defense_shipbuilding',
-          ticker: 'ITA',
-          price: 72.13,
-          priceDisplay: '72.13',
+          ticker: 'XLF',
+          label: '금융',
+          colorHex: '#8C5A3C',
+          sectorCode: 'macro_shift',
+          price: 56.84,
+          priceDisplay: '56.84',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: 1.18, returnDisplay: '+1.18%', direction: 'up', rvol: 0.53, rvolDisplay: '0.53x', sharePct: 6.9 },
-            '1w': { returnPct: 7.59, returnDisplay: '+7.59%', direction: 'up', rvol: 0.72, rvolDisplay: '0.72x', sharePct: 8.5 },
-            '1m': { returnPct: 1.83, returnDisplay: '+1.83%', direction: 'up', rvol: 0.94, rvolDisplay: '0.94x', sharePct: 10.5 },
+            '1d': { returnPct: 0.54, returnDisplay: '+0.54%', direction: 'up', dollarVolume: 2_360_000_000, dollarVolumeDisplay: '$2.36B', sharePct: 15.5 },
+            '1w': { returnPct: 2.1, returnDisplay: '+2.10%', direction: 'up', dollarVolume: 11_000_000_000, dollarVolumeDisplay: '$11.0B', sharePct: 14.8 },
+            '1m': { returnPct: 1.5, returnDisplay: '+1.50%', direction: 'up', dollarVolume: 45_000_000_000, dollarVolumeDisplay: '$45.0B', sharePct: 14.9 },
           },
         },
         {
-          sectorCode: 'mobility_battery',
-          ticker: 'LIT',
-          price: 56.81,
-          priceDisplay: '56.81',
+          ticker: 'XLE',
+          label: '에너지',
+          colorHex: '#C87D18',
+          sectorCode: 'power_energy',
+          price: 63.09,
+          priceDisplay: '63.09',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: 1.61, returnDisplay: '+1.61%', direction: 'up', rvol: 2.51, rvolDisplay: '2.51x', sharePct: 32.7 },
-            '1w': { returnPct: 8.04, returnDisplay: '+8.04%', direction: 'up', rvol: 1.14, rvolDisplay: '1.14x', sharePct: 13.4 },
-            '1m': { returnPct: -6.1, returnDisplay: '-6.10%', direction: 'down', rvol: 0.96, rvolDisplay: '0.96x', sharePct: 10.7 },
+            '1d': { returnPct: -0.31, returnDisplay: '-0.31%', direction: 'down', dollarVolume: 2_280_000_000, dollarVolumeDisplay: '$2.28B', sharePct: 15.0 },
+            '1w': { returnPct: 1.2, returnDisplay: '+1.20%', direction: 'up', dollarVolume: 10_500_000_000, dollarVolumeDisplay: '$10.5B', sharePct: 14.1 },
+            '1m': { returnPct: 0.9, returnDisplay: '+0.90%', direction: 'up', dollarVolume: 42_000_000_000, dollarVolumeDisplay: '$42.0B', sharePct: 13.9 },
           },
         },
         {
-          sectorCode: 'consumer_platform',
-          ticker: 'XLY',
-          price: 121.41,
-          priceDisplay: '121.41',
-          asOf: '2026-12-01T21:00:00.000Z',
-          periods: {
-            '1d': { returnPct: 0.27, returnDisplay: '+0.27%', direction: 'up', rvol: 0.62, rvolDisplay: '0.62x', sharePct: 8.1 },
-            '1w': { returnPct: 6.96, returnDisplay: '+6.96%', direction: 'up', rvol: 1.01, rvolDisplay: '1.01x', sharePct: 11.9 },
-            '1m': { returnPct: 4.26, returnDisplay: '+4.26%', direction: 'up', rvol: 1.27, rvolDisplay: '1.27x', sharePct: 14.2 },
-          },
-        },
-        {
-          sectorCode: 'materials_industrial',
           ticker: 'XLI',
+          label: '산업·방산',
+          colorHex: '#475569',
+          sectorCode: 'defense_shipbuilding',
           price: 170.02,
           priceDisplay: '170.02',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: 0.84, returnDisplay: '+0.84%', direction: 'up', rvol: 0.87, rvolDisplay: '0.87x', sharePct: 11.3 },
-            '1w': { returnPct: 6.77, returnDisplay: '+6.77%', direction: 'up', rvol: 1.12, rvolDisplay: '1.12x', sharePct: 13.2 },
-            '1m': { returnPct: -0.27, returnDisplay: '-0.27%', direction: 'down', rvol: 1.16, rvolDisplay: '1.16x', sharePct: 12.9 },
+            '1d': { returnPct: 0.84, returnDisplay: '+0.84%', direction: 'up', dollarVolume: 1_620_000_000, dollarVolumeDisplay: '$1.62B', sharePct: 10.7 },
+            '1w': { returnPct: 3.1, returnDisplay: '+3.10%', direction: 'up', dollarVolume: 7_900_000_000, dollarVolumeDisplay: '$7.90B', sharePct: 10.6 },
+            '1m': { returnPct: 2.2, returnDisplay: '+2.20%', direction: 'up', dollarVolume: 33_000_000_000, dollarVolumeDisplay: '$33.0B', sharePct: 10.9 },
           },
         },
         {
-          sectorCode: 'macro_shift',
-          ticker: 'GLD',
-          price: 330.62,
-          priceDisplay: '330.62',
+          ticker: 'XLY',
+          label: '경기소비',
+          colorHex: '#C95248',
+          sectorCode: 'consumer_platform',
+          price: 121.41,
+          priceDisplay: '121.41',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: -0.67, returnDisplay: '-0.67%', direction: 'down', rvol: 0.83, rvolDisplay: '0.83x', sharePct: 10.8 },
-            '1w': { returnPct: 2.87, returnDisplay: '+2.87%', direction: 'up', rvol: 1.17, rvolDisplay: '1.17x', sharePct: 13.7 },
-            '1m': { returnPct: -6.64, returnDisplay: '-6.64%', direction: 'down', rvol: 1.14, rvolDisplay: '1.14x', sharePct: 12.7 },
+            '1d': { returnPct: 0.27, returnDisplay: '+0.27%', direction: 'up', dollarVolume: 1_230_000_000, dollarVolumeDisplay: '$1.23B', sharePct: 8.1 },
+            '1w': { returnPct: 4.0, returnDisplay: '+4.00%', direction: 'up', dollarVolume: 5_800_000_000, dollarVolumeDisplay: '$5.80B', sharePct: 7.8 },
+            '1m': { returnPct: 4.26, returnDisplay: '+4.26%', direction: 'up', dollarVolume: 26_000_000_000, dollarVolumeDisplay: '$26.0B', sharePct: 8.6 },
+          },
+        },
+        {
+          ticker: 'XLU',
+          label: '전력·유틸',
+          colorHex: '#2A8C58',
+          sectorCode: 'power_energy',
+          price: 43.89,
+          priceDisplay: '43.89',
+          asOf: '2026-12-01T21:00:00.000Z',
+          periods: {
+            '1d': { returnPct: -0.39, returnDisplay: '-0.39%', direction: 'down', dollarVolume: 1_080_000_000, dollarVolumeDisplay: '$1.08B', sharePct: 7.1 },
+            '1w': { returnPct: 1.5, returnDisplay: '+1.50%', direction: 'up', dollarVolume: 4_600_000_000, dollarVolumeDisplay: '$4.60B', sharePct: 6.2 },
+            '1m': { returnPct: 0.3, returnDisplay: '+0.30%', direction: 'up', dollarVolume: 21_000_000_000, dollarVolumeDisplay: '$21.0B', sharePct: 6.9 },
+          },
+        },
+        {
+          ticker: 'XLC',
+          label: '플랫폼·통신',
+          colorHex: '#6B58B8',
+          sectorCode: 'consumer_platform',
+          price: 110.89,
+          priceDisplay: '110.89',
+          asOf: '2026-12-01T21:00:00.000Z',
+          periods: {
+            '1d': { returnPct: 1.12, returnDisplay: '+1.12%', direction: 'up', dollarVolume: 849_000_000, dollarVolumeDisplay: '$849M', sharePct: 5.6 },
+            '1w': { returnPct: 2.9, returnDisplay: '+2.90%', direction: 'up', dollarVolume: 3_200_000_000, dollarVolumeDisplay: '$3.20B', sharePct: 4.3 },
+            '1m': { returnPct: 2.4, returnDisplay: '+2.40%', direction: 'up', dollarVolume: 18_000_000_000, dollarVolumeDisplay: '$18.0B', sharePct: 6.0 },
+          },
+        },
+        {
+          ticker: 'XLB',
+          label: '소재',
+          colorHex: '#8A94A6',
+          sectorCode: 'materials_industrial',
+          price: 51.7,
+          priceDisplay: '51.70',
+          asOf: '2026-12-01T21:00:00.000Z',
+          periods: {
+            '1d': { returnPct: 0.64, returnDisplay: '+0.64%', direction: 'up', dollarVolume: 671_000_000, dollarVolumeDisplay: '$671M', sharePct: 4.4 },
+            '1w': { returnPct: 1.9, returnDisplay: '+1.90%', direction: 'up', dollarVolume: 2_100_000_000, dollarVolumeDisplay: '$2.10B', sharePct: 2.8 },
+            '1m': { returnPct: -0.27, returnDisplay: '-0.27%', direction: 'down', dollarVolume: 13_000_000_000, dollarVolumeDisplay: '$13.0B', sharePct: 4.3 },
           },
         },
       ],
       summary: {
-        '1d': { avgReturnPct: 0.55, avgReturnDisplay: '+0.55%', direction: 'up', upCount: 5, downCount: 3, flatCount: 0, leaderSectorCode: 'mobility_battery' },
-        '1w': { avgReturnPct: 6.25, avgReturnDisplay: '+6.25%', direction: 'up', upCount: 8, downCount: 0, flatCount: 0, leaderSectorCode: 'semiconductor_ai' },
-        '1m': { avgReturnPct: -2.69, avgReturnDisplay: '-2.69%', direction: 'down', upCount: 3, downCount: 5, flatCount: 0, leaderSectorCode: 'semiconductor_ai' },
+        '1d': { totalDollarVolume: 15_220_000_000, totalDollarVolumeDisplay: '$15.2B', avgReturnPct: 0.48, avgReturnDisplay: '+0.48%', direction: 'up', upCount: 6, downCount: 3, flatCount: 0, leaderTicker: 'XLK' },
+        '1w': { totalDollarVolume: 74_400_000_000, totalDollarVolumeDisplay: '$74.4B', avgReturnPct: 2.66, avgReturnDisplay: '+2.66%', direction: 'up', upCount: 9, downCount: 0, flatCount: 0, leaderTicker: 'XLV' },
+        '1m': { totalDollarVolume: 302_000_000_000, totalDollarVolumeDisplay: '$302B', avgReturnPct: 1.5, avgReturnDisplay: '+1.50%', direction: 'up', upCount: 7, downCount: 2, flatCount: 0, leaderTicker: 'XLK' },
       },
       fetchedAt: new Date().toISOString(),
       stale: false,
@@ -613,29 +643,30 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
 
     await page.goto('/');
 
-    // 2x2 mini-ring grid is removed; 8 live sectors rendered in RVOL descending order
+    // 2x2 mini-ring grid is removed; 9 SPDR sectors rendered in dollar-volume descending order
     await expect(page.getByTestId('donut-summary-grid')).toHaveCount(0);
-    await expect(page.locator('[data-donut-slice]')).toHaveCount(8);
-    await expect(page.locator('[data-legend-sector]')).toHaveCount(8);
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
+    await expect(page.locator('[data-legend-ticker]')).toHaveCount(9);
 
-    // 1D default: center shows +0.55% average return; #1 ranked row is mobility_battery (2.51x)
-    await expect(page.getByTestId('donut-center-value')).toHaveText('+0.55%');
-    await expect(page.locator('[data-legend-sector]').first()).toHaveAttribute(
-      'data-legend-sector',
-      'mobility_battery',
+    // 1D default: center shows $15.2B total dollar volume & +0.48% average; #1 ranked row is XLK
+    await expect(page.getByTestId('donut-center-value')).toHaveText('$15.2B');
+    await expect(page.getByTestId('donut-center-avg-return')).toHaveText('+0.48%');
+    await expect(page.locator('[data-legend-ticker]').first()).toHaveAttribute(
+      'data-legend-ticker',
+      'XLK',
     );
 
-    // Switch to 1W -> center updates to +6.25% and #1 ranked row shifts to semiconductor_ai (1.39x)
+    // Switch to 1W -> center updates to $74.4B and #1 ranked row shifts to XLV ($15.1B)
     await page.locator('[data-period-btn="1w"]').click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('+6.25%');
-    await expect(page.locator('[data-legend-sector]').first()).toHaveAttribute(
-      'data-legend-sector',
-      'semiconductor_ai',
+    await expect(page.getByTestId('donut-center-value')).toHaveText('$74.4B');
+    await expect(page.locator('[data-legend-ticker]').first()).toHaveAttribute(
+      'data-legend-ticker',
+      'XLV',
     );
 
-    // Clicking semiconductor_ai updates center readout to +12.29% and syncs ?sector= URL filter
-    await page.locator('[data-legend-sector="semiconductor_ai"]').click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('+12.29%');
+    // Clicking XLK updates center readout to $14.2B and syncs ?sector=semiconductor_ai URL filter
+    await page.locator('[data-legend-ticker="XLK"]').click();
+    await expect(page.getByTestId('donut-center-value')).toHaveText('$14.2B');
     expect(page.url()).toContain('sector=semiconductor_ai');
 
     // Verify zero JetBrains Mono on Hangul inside SignatureDonut

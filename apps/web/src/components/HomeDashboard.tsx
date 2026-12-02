@@ -26,8 +26,6 @@ interface HomeDashboardProps {
     heroTitle: string;
     heroDescription: string;
     donutTitle: string;
-    donutSubtitle: string;
-    donutWatermark: string;
     emptyState: string;
     searchPlaceholder: string;
   };
@@ -50,7 +48,6 @@ interface HomeDashboardProps {
     thesisStatus: FeedThesisFilter;
     query: string;
   };
-  updatedLabel: string;
   serverNowMs: number;
 }
 
@@ -107,7 +104,6 @@ export function HomeDashboard({
   adConfig,
   features,
   initialFilter,
-  updatedLabel,
   serverNowMs,
 }: HomeDashboardProps) {
   const [period, setPeriod] = useState<FeedPeriod>(initialFilter.period);
@@ -231,9 +227,6 @@ export function HomeDashboard({
           selectedSector={selectedSector}
           onSelectSector={setSelectedSector}
           title={texts.donutTitle}
-          subtitle={texts.donutSubtitle}
-          watermark={texts.donutWatermark}
-          updatedLabel={updatedLabel}
           enableMap={features.enableMap}
         />
       </aside>

@@ -8,14 +8,16 @@ export interface SectorFlowPeriodMetrics {
   returnPct: number;
   returnDisplay: string;
   direction: SectorFlowDirection;
-  rvol: number;
-  rvolDisplay: string;
+  dollarVolume: number;
+  dollarVolumeDisplay: string;
   sharePct: number;
 }
 
 export interface SectorFlowItem {
-  sectorCode: SectorCode;
   ticker: string;
+  label: string;
+  colorHex: string;
+  sectorCode: SectorCode;
   price: number;
   priceDisplay: string;
   asOf: string;
@@ -23,13 +25,15 @@ export interface SectorFlowItem {
 }
 
 export interface SectorFlowPeriodSummary {
+  totalDollarVolume: number;
+  totalDollarVolumeDisplay: string;
   avgReturnPct: number;
   avgReturnDisplay: string;
   direction: SectorFlowDirection;
   upCount: number;
   downCount: number;
   flatCount: number;
-  leaderSectorCode: SectorCode | null;
+  leaderTicker: string | null;
 }
 
 export interface SectorFlowSnapshot {
@@ -40,23 +44,30 @@ export interface SectorFlowSnapshot {
 }
 
 export interface SectorFlowSpec {
-  sectorCode: SectorCode;
   ticker: string;
+  label: string;
+  colorHex: string;
+  sectorCode: SectorCode;
 }
 
+/**
+ * 9 institutional US S&P Select Sector SPDR ETFs with balanced daily liquidity ($600M-$3B/day)
+ * mapped cleanly to Round's 9 editorial color tokens and report filter sectors.
+ */
 export const SECTOR_FLOW_SPECS: readonly SectorFlowSpec[] = [
-  { sectorCode: 'semiconductor_ai', ticker: 'SMH' },
-  { sectorCode: 'power_energy', ticker: 'XLU' },
-  { sectorCode: 'bio_health', ticker: 'XLV' },
-  { sectorCode: 'defense_shipbuilding', ticker: 'ITA' },
-  { sectorCode: 'mobility_battery', ticker: 'LIT' },
-  { sectorCode: 'consumer_platform', ticker: 'XLY' },
-  { sectorCode: 'materials_industrial', ticker: 'XLI' },
-  { sectorCode: 'macro_shift', ticker: 'GLD' },
+  { ticker: 'XLK', label: '기술·반도체', colorHex: '#2B5CE6', sectorCode: 'semiconductor_ai' },
+  { ticker: 'XLV', label: '바이오·헬스', colorHex: '#1E8A7A', sectorCode: 'bio_health' },
+  { ticker: 'XLF', label: '금융', colorHex: '#8C5A3C', sectorCode: 'macro_shift' },
+  { ticker: 'XLE', label: '에너지', colorHex: '#C87D18', sectorCode: 'power_energy' },
+  { ticker: 'XLI', label: '산업·방산', colorHex: '#475569', sectorCode: 'defense_shipbuilding' },
+  { ticker: 'XLY', label: '경기소비', colorHex: '#C95248', sectorCode: 'consumer_platform' },
+  { ticker: 'XLU', label: '전력·유틸', colorHex: '#2A8C58', sectorCode: 'power_energy' },
+  { ticker: 'XLC', label: '플랫폼·통신', colorHex: '#6B58B8', sectorCode: 'consumer_platform' },
+  { ticker: 'XLB', label: '소재', colorHex: '#8A94A6', sectorCode: 'materials_industrial' },
 ];
 
 export const SECTOR_FLOW_CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_ROW_ID = 'sector_flow';
+const CACHE_ROW_ID = 'sector_flow_v2';
 const FETCH_TIMEOUT_MS = 5_000;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://portfolio-trade.pages.dev)';
@@ -84,15 +95,14 @@ function formatReturn(rawPct: number): {
   return { returnPct: 0, returnDisplay: '0.00%', direction: 'flat' };
 }
 
-function clampRvol(raw: number): { rvol: number; rvolDisplay: string } {
-  const safe = Number.isFinite(raw) && raw > 0 ? Math.max(0.05, Math.min(9.99, raw)) : 1;
-  const rounded = round2(safe);
-  return { rvol: rounded, rvolDisplay: `${rounded.toFixed(2)}x` };
-}
-
-function average(nums: number[]): number {
-  if (nums.length === 0) return 0;
-  return nums.reduce((acc, v) => acc + v, 0) / nums.length;
+export function formatDollarVolume(usd: number): string {
+  if (!Number.isFinite(usd) || usd <= 0) return '$0';
+  if (usd >= 1e11) return `$${Math.round(usd / 1e9)}B`;
+  if (usd >= 1e10) return `$${(usd / 1e9).toFixed(1)}B`;
+  if (usd >= 1e9) return `$${(usd / 1e9).toFixed(2)}B`;
+  if (usd >= 1e6) return `$${Math.round(usd / 1e6)}M`;
+  if (usd >= 1e3) return `$${Math.round(usd / 1e3)}K`;
+  return `$${Math.round(usd)}`;
 }
 
 interface DailyBar {
@@ -115,9 +125,6 @@ export function parseYahooSectorChart(
             regularMarketPrice?: unknown;
             regularMarketVolume?: unknown;
             regularMarketTime?: unknown;
-            currentTradingPeriod?: {
-              regular?: { start?: unknown; end?: unknown };
-            };
           };
           indicators?: {
             quote?: Array<{
@@ -145,13 +152,29 @@ export function parseYahooSectorChart(
     const isLatestSlot = i === timestamps.length - 1;
     let close = Number(closes[i]);
     let vol = Number(volumes[i]);
-    if (isLatestSlot && !(Number.isFinite(close) && close > 0) && Number.isFinite(rawMarketPrice) && rawMarketPrice > 0) {
+    if (
+      isLatestSlot &&
+      !(Number.isFinite(close) && close > 0) &&
+      Number.isFinite(rawMarketPrice) &&
+      rawMarketPrice > 0
+    ) {
       close = rawMarketPrice;
     }
-    if (isLatestSlot && !(Number.isFinite(vol) && vol > 0) && Number.isFinite(rawMarketVolume) && rawMarketVolume > 0) {
+    if (
+      isLatestSlot &&
+      !(Number.isFinite(vol) && vol > 0) &&
+      Number.isFinite(rawMarketVolume) &&
+      rawMarketVolume > 0
+    ) {
       vol = rawMarketVolume;
     }
-    if (Number.isFinite(t) && Number.isFinite(close) && close > 0 && Number.isFinite(vol) && vol > 0) {
+    if (
+      Number.isFinite(t) &&
+      Number.isFinite(close) &&
+      close > 0 &&
+      Number.isFinite(vol) &&
+      vol > 0
+    ) {
       bars.push({ t, close, vol });
     }
   }
@@ -168,52 +191,30 @@ export function parseYahooSectorChart(
       ? new Date(rawMarketTime * 1000).toISOString()
       : fallbackIso;
 
-  // Pro-rate intraday session volume so 1D RVOL remains accurate during live US market hours
-  let pacedLatestVol = latestBar.vol;
-  const regStart = Number(meta?.currentTradingPeriod?.regular?.start);
-  const regEnd = Number(meta?.currentTradingPeriod?.regular?.end);
-  if (
-    Number.isFinite(rawMarketTime) &&
-    Number.isFinite(regStart) &&
-    Number.isFinite(regEnd) &&
-    regEnd > regStart &&
-    rawMarketTime >= regStart &&
-    rawMarketTime < regEnd
-  ) {
-    const elapsedFraction = Math.max(0.15, Math.min(1, (rawMarketTime - regStart) / (regEnd - regStart)));
-    pacedLatestVol = latestBar.vol / elapsedFraction;
-  }
-
   const n = bars.length;
   const prev1Close = bars[n - 2]!.close;
   const prev5Close = bars[Math.max(0, n - 6)]!.close;
   const prev20Close = bars[Math.max(0, n - 21)]!.close;
 
-  const prev20VolSlice = bars.slice(Math.max(0, n - 21), n - 1).map((b) => b.vol);
-  const avgVol20Baseline = average(prev20VolSlice) || latestBar.vol;
-  const avgVol60Baseline = average(bars.map((b) => b.vol)) || latestBar.vol;
-  const avgVol5Recent = average(
-    bars.slice(Math.max(0, n - 5)).map((b, idx, arr) =>
-      idx === arr.length - 1 ? pacedLatestVol : b.vol,
-    ),
-  );
-  const avgVol20Recent = average(
-    bars.slice(Math.max(0, n - 20)).map((b, idx, arr) =>
-      idx === arr.length - 1 ? pacedLatestVol : b.vol,
-    ),
-  );
+  const sumDollarVol = (slice: DailyBar[]) =>
+    slice.reduce((acc, b, idx) => {
+      const price = idx === slice.length - 1 ? latestPrice : b.close;
+      return acc + price * b.vol;
+    }, 0);
+
+  const dv1d = latestPrice * latestBar.vol;
+  const dv1w = sumDollarVol(bars.slice(Math.max(0, n - 5)));
+  const dv1m = sumDollarVol(bars.slice(Math.max(0, n - 20)));
 
   const ret1d = formatReturn(((latestPrice - prev1Close) / prev1Close) * 100);
   const ret1w = formatReturn(((latestPrice - prev5Close) / prev5Close) * 100);
   const ret1m = formatReturn(((latestPrice - prev20Close) / prev20Close) * 100);
 
-  const rvol1d = clampRvol(pacedLatestVol / avgVol20Baseline);
-  const rvol1w = clampRvol(avgVol5Recent / avgVol60Baseline);
-  const rvol1m = clampRvol(avgVol20Recent / avgVol60Baseline);
-
   return {
-    sectorCode: spec.sectorCode,
     ticker: spec.ticker,
+    label: spec.label,
+    colorHex: spec.colorHex,
+    sectorCode: spec.sectorCode,
     price: round2(latestPrice),
     priceDisplay: latestPrice.toLocaleString('en-US', {
       minimumFractionDigits: 2,
@@ -221,9 +222,24 @@ export function parseYahooSectorChart(
     }),
     asOf,
     periods: {
-      '1d': { ...ret1d, ...rvol1d, sharePct: 0 },
-      '1w': { ...ret1w, ...rvol1w, sharePct: 0 },
-      '1m': { ...ret1m, ...rvol1m, sharePct: 0 },
+      '1d': {
+        ...ret1d,
+        dollarVolume: Math.round(dv1d),
+        dollarVolumeDisplay: formatDollarVolume(dv1d),
+        sharePct: 0,
+      },
+      '1w': {
+        ...ret1w,
+        dollarVolume: Math.round(dv1w),
+        dollarVolumeDisplay: formatDollarVolume(dv1w),
+        sharePct: 0,
+      },
+      '1m': {
+        ...ret1m,
+        dollarVolume: Math.round(dv1m),
+        dollarVolumeDisplay: formatDollarVolume(dv1m),
+        sharePct: 0,
+      },
     },
   };
 }
@@ -246,7 +262,7 @@ export function finalizeSectorFlowSnapshot(
   const summary = {} as Record<SectorFlowPeriod, SectorFlowPeriodSummary>;
 
   for (const period of periods) {
-    const totalRvol = items.reduce((acc, item) => acc + item.periods[period].rvol, 0);
+    const totalDv = items.reduce((acc, item) => acc + item.periods[period].dollarVolume, 0);
     let upCount = 0;
     let downCount = 0;
     let flatCount = 0;
@@ -254,12 +270,12 @@ export function finalizeSectorFlowSnapshot(
 
     for (const item of items) {
       const m = item.periods[period];
-      m.sharePct = totalRvol > 0 ? round2((m.rvol / totalRvol) * 100) : 0;
+      m.sharePct = totalDv > 0 ? round2((m.dollarVolume / totalDv) * 100) : 0;
       if (m.direction === 'up') upCount += 1;
       else if (m.direction === 'down') downCount += 1;
       else flatCount += 1;
 
-      if (!leader || m.rvol > leader.periods[period].rvol) {
+      if (!leader || m.dollarVolume > leader.periods[period].dollarVolume) {
         leader = item;
       }
     }
@@ -271,13 +287,15 @@ export function finalizeSectorFlowSnapshot(
     const avgFmt = formatReturn(avgRaw);
 
     summary[period] = {
+      totalDollarVolume: Math.round(totalDv),
+      totalDollarVolumeDisplay: formatDollarVolume(totalDv),
       avgReturnPct: avgFmt.returnPct,
       avgReturnDisplay: avgFmt.returnDisplay,
       direction: avgFmt.direction,
       upCount,
       downCount,
       flatCount,
-      leaderSectorCode: leader?.sectorCode ?? null,
+      leaderTicker: leader?.ticker ?? null,
     };
   }
 
@@ -322,15 +340,18 @@ function isValidSectorFlowSnapshot(value: unknown): value is SectorFlowSnapshot 
   if (!value || typeof value !== 'object') return false;
   const obj = value as Record<string, unknown>;
   if (!Array.isArray(obj.items) || typeof obj.fetchedAt !== 'string' || !obj.summary) return false;
+  const s = obj.summary as Record<string, { totalDollarVolumeDisplay?: unknown }>;
+  if (typeof s?.['1d']?.totalDollarVolumeDisplay !== 'string') return false;
   return obj.items.every((item) => {
     if (!item || typeof item !== 'object') return false;
     const i = item as SectorFlowItem;
     return (
-      typeof i.sectorCode === 'string' &&
       typeof i.ticker === 'string' &&
-      Boolean(i.periods?.['1d']) &&
-      Boolean(i.periods?.['1w']) &&
-      Boolean(i.periods?.['1m'])
+      typeof i.label === 'string' &&
+      typeof i.sectorCode === 'string' &&
+      typeof i.periods?.['1d']?.dollarVolumeDisplay === 'string' &&
+      typeof i.periods?.['1w']?.dollarVolumeDisplay === 'string' &&
+      typeof i.periods?.['1m']?.dollarVolumeDisplay === 'string'
     );
   });
 }
@@ -418,15 +439,15 @@ export async function loadSectorFlow(
     }
   }
 
-  const cachedBySector = new Map<SectorCode, SectorFlowItem>(
-    (cached?.items ?? []).map((item) => [item.sectorCode, item]),
+  const cachedByTicker = new Map<string, SectorFlowItem>(
+    (cached?.items ?? []).map((item) => [item.ticker, item]),
   );
 
   const liveResults = await Promise.all(
     SECTOR_FLOW_SPECS.map(async (spec) => {
       const liveItem = await fetchYahooSectorFlow(spec, fetchFn, nowIso);
       if (liveItem) return { item: liveItem, fresh: true };
-      const fallback = cachedBySector.get(spec.sectorCode);
+      const fallback = cachedByTicker.get(spec.ticker);
       if (fallback) return { item: fallback, fresh: false };
       return null;
     }),

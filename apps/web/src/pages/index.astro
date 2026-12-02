@@ -57,14 +57,6 @@ const initialThesisStatus: FeedThesisFilter =
 const initialQuery = sp.get('q') ?? '';
 
 const serverNowMs = Date.now();
-const latestPublished = feedItems.reduce<string>(
-  (max, item) => (item.publishedAt > max ? item.publishedAt : max),
-  '',
-);
-const latestDateStr = latestPublished
-  ? latestPublished.slice(0, 10)
-  : new Date(serverNowMs).toISOString().slice(0, 10);
-const updatedLabel = `갱신 ${latestDateStr}`;
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
@@ -91,8 +83,6 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       heroTitle: texts['home.hero_title'],
       heroDescription: texts['home.hero_description'],
       donutTitle: texts['home.donut_title'],
-      donutSubtitle: texts['home.donut_subtitle'],
-      donutWatermark: texts['home.donut_watermark'],
       emptyState: texts['home.empty_state'],
       searchPlaceholder: texts['nav.search_placeholder'],
     }}
@@ -115,7 +105,6 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       thesisStatus: initialThesisStatus,
       query: initialQuery,
     }}
-    updatedLabel={updatedLabel}
     serverNowMs={serverNowMs}
   />
 </BaseLayout>
