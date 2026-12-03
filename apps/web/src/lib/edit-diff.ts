@@ -41,7 +41,7 @@ const SHORT_FIELDS: ReadonlyArray<{ key: Exclude<TrackedEditField, 'bodyMarkdown
   { key: 'sourceFactSummary', label: '출처 요약' },
 ];
 
-const MAX_DIFF_PAIRS = 6;
+const MAX_DIFF_PAIRS = 10;
 const MAX_EXCERPT_CHARS = 220;
 
 function normalizeText(raw: string): string {
