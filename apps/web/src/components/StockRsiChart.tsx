@@ -95,6 +95,8 @@ export function StockRsiChart({
   noticeText = '참고용 지표이며 매매 권유가 아닙니다.',
 }: StockRsiChartProps) {
   const [snapshot, setSnapshot] = useState<StockChartSnapshot | null>(initialSnapshot);
+  const snapshotRef = useRef<StockChartSnapshot | null>(initialSnapshot);
+  snapshotRef.current = snapshot;
   const [loading, setLoading] = useState<boolean>(!initialSnapshot);
   const [error, setError] = useState<boolean>(false);
   const [range, setRange] = useState<StockChartRange>('6m');
@@ -104,36 +106,40 @@ export function StockRsiChart({
   const [svgWidth, setSvgWidth] = useState<number>(720);
   const gradId = useId().replace(/:/g, '');
 
-  const fetchChart = useCallback(async () => {
+  const fetchChart = useCallback(async (signal?: AbortSignal) => {
     try {
       setError(false);
       const res = await fetch(`/api/stock-chart?symbol=${encodeURIComponent(tvSymbol)}`, {
         headers: { Accept: 'application/json' },
+        signal,
       });
+      if (signal?.aborted) return;
       if (!res.ok) {
-        if (!snapshot) setError(true);
+        if (!snapshotRef.current) setError(true);
         return;
       }
       const data = (await res.json()) as StockChartSnapshot;
+      if (signal?.aborted) return;
       if (data && Array.isArray(data.points) && data.points.length >= 2) {
         setSnapshot(data);
         setError(false);
-      } else if (!snapshot) {
+      } else if (!snapshotRef.current) {
         setError(true);
       }
     } catch {
-      if (!snapshot) setError(true);
+      if (!signal?.aborted && !snapshotRef.current) setError(true);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [snapshot, tvSymbol]);
+  }, [tvSymbol]);
 
   useEffect(() => {
     if (!initialSnapshot || initialSnapshot.stale) {
-      void fetchChart();
-    } else {
-      setLoading(false);
+      const controller = new AbortController();
+      void fetchChart(controller.signal);
+      return () => controller.abort();
     }
+    setLoading(false);
   }, [fetchChart, initialSnapshot]);
 
   useEffect(() => {
