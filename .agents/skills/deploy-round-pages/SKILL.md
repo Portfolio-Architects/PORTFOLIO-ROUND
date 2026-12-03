@@ -20,14 +20,14 @@ Run this workflow end-to-end whenever committing and pushing changes to `main` i
 
 2. **Verify or trigger Cloudflare Pages production deployment**
    - Use the `cloudflare_cloudflare` MCP `execute` tool (discover account ID dynamically via `GET /accounts`; never hardcode account IDs in repository files).
-   - Check the latest deployment via `GET /accounts/${accountId}/pages/projects/portfolio-trade/deployments?per_page=1`.
-   - If `.github/workflows/deploy-pages.yml` or a webhook has NOT already started or completed a deployment for the pushed commit SHA, trigger a new production deployment via `POST /accounts/${accountId}/pages/projects/portfolio-trade/deployments` with `FormData` containing `branch: "main"`.
+   - Check the latest deployment via `GET /accounts/${accountId}/pages/projects/portfolio-round/deployments?per_page=1` (note: the Pages project was renamed to `portfolio-round` while its production domain remains `https://portfolio-trade.pages.dev/`).
+   - If `.github/workflows/deploy-pages.yml` or a webhook has NOT already started or completed a deployment for the pushed commit SHA, trigger a new production deployment via `POST /accounts/${accountId}/pages/projects/portfolio-round/deployments` with `FormData` containing `branch: "main"`.
 
 3. **Wait for deployment completion**
    - Schedule a one-shot timer (~45 seconds via the `schedule` tool; never use shell `sleep`).
-   - Query `GET /accounts/${accountId}/pages/projects/portfolio-trade/deployments/${deploymentId}`.
+   - Query `GET /accounts/${accountId}/pages/projects/portfolio-round/deployments/${deploymentId}`.
    - If `latest_stage.status` is still active/queued, wait once more until terminal status (`success` or `failure`).
-   - On `failure`, fetch `GET /accounts/${accountId}/pages/projects/portfolio-trade/deployments/${deploymentId}/history/logs`, report the exact error to the user, and stop.
+   - On `failure`, fetch `GET /accounts/${accountId}/pages/projects/portfolio-round/deployments/${deploymentId}/history/logs`, report the exact error to the user, and stop.
 
 4. **Verify live production reflection**
    - Fetch `https://portfolio-trade.pages.dev/` (for example via `curl.exe -s`) and confirm:

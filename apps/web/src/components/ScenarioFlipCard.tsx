@@ -111,11 +111,18 @@ export function ScenarioFlipCard({
             headers: { Accept: 'application/json' },
           });
           if (!res.ok) return null;
-          const payload = (await res.json()) as { ok?: boolean; snapshot?: StockChartSnapshot };
-          if (!payload.ok || !payload.snapshot?.points?.length) return null;
+          const payload = (await res.json()) as Partial<StockChartSnapshot> & {
+            snapshot?: StockChartSnapshot;
+          };
+          const points = Array.isArray(payload.points)
+            ? payload.points
+            : Array.isArray(payload.snapshot?.points)
+              ? payload.snapshot.points
+              : null;
+          if (!points || points.length < 2) return null;
           return {
             sym,
-            points: payload.snapshot.points.map((p) => ({ date: p.date, close: p.close })),
+            points: points.map((p) => ({ date: p.date, close: p.close })),
           };
         } catch {
           return null;
