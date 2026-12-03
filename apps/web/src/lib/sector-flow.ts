@@ -132,7 +132,7 @@ export const SECTOR_FLOW_CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_ROW_ID = 'sector_flow_v4';
 const FETCH_TIMEOUT_MS = 5_000;
 const USER_AGENT =
-  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://portfolio-trade.pages.dev)';
+  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
 
 const US_MARKET_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York',

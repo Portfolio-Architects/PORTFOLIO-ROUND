@@ -39,7 +39,7 @@ const CACHE_KEY_PREFIX = 'stock_chart_v1:';
 const FETCH_TIMEOUT_MS = 6_000;
 const MAX_STORED_POINTS = 260;
 const USER_AGENT =
-  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://portfolio-trade.pages.dev)';
+  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;

@@ -24,7 +24,7 @@ bucket_name = "second-order-media"
 # Content & site settings are managed directly via D1 / Git (no /admin web CMS).
 # ==============================================================================
 [env.production.vars]
-PUBLIC_SITE_URL = "https://portfolio-trade.pages.dev"
+PUBLIC_SITE_URL = "https://roundfolio.net"
 R2_PUBLIC_BASE_URL = ""
 
 [[env.production.d1_databases]]

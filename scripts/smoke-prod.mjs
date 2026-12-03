@@ -8,7 +8,7 @@
  * 4) Invalid company paths return 404
  *
  * Usage:
- *   node scripts/smoke-prod.mjs --url https://portfolio-trade.pages.dev
+ *   node scripts/smoke-prod.mjs --url https://roundfolio.net
  */
 
 const args = process.argv.slice(2);

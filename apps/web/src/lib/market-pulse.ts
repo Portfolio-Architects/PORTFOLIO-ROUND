@@ -113,7 +113,7 @@ export const MARKET_PULSE_CACHE_TTL_MS = 3 * 60 * 1000;
 const CACHE_ROW_ID = 'default';
 const FETCH_TIMEOUT_MS = 4_500;
 const USER_AGENT =
-  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://portfolio-trade.pages.dev)';
+  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
 
 function formatDecimal(value: number, fractionDigits: number): string {
   return value.toLocaleString('en-US', {
