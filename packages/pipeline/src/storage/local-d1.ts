@@ -283,6 +283,9 @@ export function saveCompaniesToLocalSqlite(
         id, entity_type, market, ticker, tv_symbol, name_ko, name_en, aliases_json, sector_code, is_active, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
       ON CONFLICT(id) DO UPDATE SET
+        entity_type = excluded.entity_type,
+        market = excluded.market,
+        ticker = excluded.ticker,
         name_ko = excluded.name_ko,
         name_en = excluded.name_en,
         tv_symbol = excluded.tv_symbol,

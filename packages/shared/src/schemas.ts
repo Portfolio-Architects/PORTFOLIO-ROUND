@@ -104,6 +104,18 @@ export const FollowupLogItemSchema = z.object({
 });
 export type FollowupLogItem = z.infer<typeof FollowupLogItemSchema>;
 
+export const CompanyProfileRowSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  value: z.string().trim().min(1).max(300),
+});
+export type CompanyProfileRow = z.infer<typeof CompanyProfileRowSchema>;
+
+export const CompanyProfileSchema = z.object({
+  oneLiner: z.string().trim().max(260).optional().default(''),
+  rows: z.array(CompanyProfileRowSchema).max(12).optional().default([]),
+});
+export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
+
 export const ExtractedNumberSchema = z.object({
   label: z.string().trim().min(1).max(160),
   value: z.preprocess(
@@ -171,9 +183,9 @@ export type ResearchPack = z.infer<typeof ResearchPackSchema>;
 
 export const ListedStockEntitySchema = z.object({
   entityType: z.literal('listed_stock'),
-  market: z.enum(['US', 'KR']),
+  market: CompanyMarketSchema,
   ticker: z.string().trim().min(1).max(16),
-  tvSymbol: z.string().trim().regex(/^[A-Z]+:[A-Z0-9._-]+$/),
+  tvSymbol: z.string().trim().regex(/^[A-Z0-9]+:[A-Z0-9._-]+$/),
   nameKo: z.string().trim().min(1).max(120),
   nameEn: z.string().trim().max(120).optional().default(''),
   sectorCode: SectorCodeSchema.optional().default('other'),
@@ -443,13 +455,6 @@ export const IngestCompanyItemSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.entityType === 'listed_stock') {
-      if (c.market !== 'US' && c.market !== 'KR') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['market'],
-          message: 'listed_stock must use US or KR market',
-        });
-      }
       if (!c.ticker) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -457,11 +462,11 @@ export const IngestCompanyItemSchema = z
           message: 'listed_stock requires non-null ticker',
         });
       }
-      if (!c.tvSymbol || !/^[A-Z]+:[A-Z0-9._-]+$/.test(c.tvSymbol)) {
+      if (!c.tvSymbol || !/^[A-Z0-9]+:[A-Z0-9._-]+$/.test(c.tvSymbol)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['tvSymbol'],
-          message: 'listed_stock requires valid TradingView symbol (e.g., NASDAQ:MU, KRX:005930)',
+          message: 'listed_stock requires valid TradingView symbol (e.g., NASDAQ:MU, KRX:005930, TSE:6981)',
         });
       }
     }
@@ -506,6 +511,57 @@ export const CHECKPOINT_STATUS_LABELS: Record<CheckpointStatus, string> = {
   broken: '위험',
 };
 
+/**
+ * Formats ASCII-only exchange + ticker badge for monospace UI chips
+ * (e.g., KR -> 'KRX 009150', US -> 'US AAPL', GLOBAL + 'TSE:6981' -> 'TSE 6981').
+ */
+export function formatCompanyTickerBadge(company: {
+  market: CompanyMarket;
+  ticker: string;
+  tvSymbol?: string | null;
+}): string {
+  const ticker = company.ticker.trim();
+  if (company.market === 'KR') return `KRX ${ticker}`;
+  if (company.market === 'US') return `US ${ticker}`;
+  const exchange = company.tvSymbol?.includes(':')
+    ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
+    : '';
+  return `${exchange || 'GLOBAL'} ${ticker}`;
+}
+
+export function formatListedMarketLabel(company: {
+  market: CompanyMarket;
+  tvSymbol?: string | null;
+}): string {
+  if (company.market === 'KR') return '한국 상장사';
+  if (company.market === 'US') return '미국 상장사';
+  const exchange = company.tvSymbol?.includes(':')
+    ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
+    : '';
+  switch (exchange) {
+    case 'TSE':
+    case 'TYO':
+      return '일본 상장사';
+    case 'TWSE':
+    case 'TPEX':
+      return '대만 상장사';
+    case 'HKEX':
+      return '홍콩 상장사';
+    case 'SZSE':
+    case 'SSE':
+      return '중국 상장사';
+    case 'EURONEXT':
+    case 'EPA':
+    case 'XETR':
+    case 'LSE':
+      return '유럽 상장사';
+    case 'TADAWUL':
+      return '사우디 상장사';
+    default:
+      return '해외 상장사';
+  }
+}
+
 export function parseCheckpointsJson(raw: unknown): CheckpointItem[] {
   if (typeof raw !== 'string' || !raw.trim()) return [];
   try {
@@ -525,6 +581,19 @@ export function parseFollowupLogsJson(raw: unknown): FollowupLogItem[] {
     return res.success ? res.data : [];
   } catch {
     return [];
+  }
+}
+
+export function parseCompanyProfileJson(raw: unknown): CompanyProfile | null {
+  if (typeof raw !== 'string' || !raw.trim() || raw.trim() === '{}') return null;
+  try {
+    const parsed = JSON.parse(raw);
+    const res = CompanyProfileSchema.safeParse(parsed);
+    if (!res.success) return null;
+    if (!res.data.oneLiner && res.data.rows.length === 0) return null;
+    return res.data;
+  } catch {
+    return null;
   }
 }
 

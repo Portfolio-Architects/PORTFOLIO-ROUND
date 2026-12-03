@@ -47,6 +47,15 @@ describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 
       expect(micron?.tvSymbol).toBe('NASDAQ:MU');
       expect(micron?.briefingTimeline.length).toBeGreaterThanOrEqual(1);
 
+      // Verified 3rd-country listed stocks (e.g. Murata TSE:6981) resolve cleanly with mini-profile
+      const murata = await fetchListedCompanyDetail(db, 'global', '6981');
+      expect(murata).not.toBeNull();
+      expect(murata?.tvSymbol).toBe('TSE:6981');
+      expect(murata?.nameKo).toBe('무라타 제작소');
+      expect(murata?.profile?.oneLiner).toContain('MLCC');
+      expect(murata?.profile?.rows.length).toBe(5);
+      expect(samsung?.profile).toBeNull();
+
       // Unlisted / contextual entity MUST NEVER open a stock detail page
       expect(await fetchListedCompanyDetail(db, 'global', 'openai')).toBeNull();
       expect(await fetchListedCompanyDetail(db, 'us', 'OPENAI')).toBeNull();

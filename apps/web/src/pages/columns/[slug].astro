@@ -1,5 +1,5 @@
 ---
-import { isFeatureEnabled } from '@second-order/shared';
+import { formatCompanyTickerBadge, isFeatureEnabled } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
@@ -36,14 +36,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
   <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <a
       href={enableColumnsTab ? '/columns' : '/'}
+      data-smart-back
       class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
     >
       <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12.5 5l-5 5 5 5" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
-      <span>
-        {enableColumnsTab ? `${texts['nav.tab_columns']} 목록으로 돌아가기` : `${texts['nav.tab_home']}으로 돌아가기`}
-      </span>
+      <span>이전으로</span>
     </a>
 
     <button
@@ -93,7 +92,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
           <div class="mt-4 flex flex-wrap items-center gap-1.5">
             <span class="mr-1 text-xs font-semibold text-[var(--ink-muted)]">관련 종목</span>
             {column.companies.map((c) =>
-              c.entityType === 'listed_stock' && c.ticker && (c.market === 'US' || c.market === 'KR') ? (
+              c.entityType === 'listed_stock' && c.ticker ? (
                 <a
                   href={
                     enableCompanyPages
@@ -103,13 +102,17 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                   class="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)]"
                 >
                   <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                    {c.market === 'KR' ? 'KRX' : 'US'} {c.ticker}
+                    {formatCompanyTickerBadge({
+                      market: c.market,
+                      ticker: c.ticker,
+                      tvSymbol: c.tvSymbol,
+                    })}
                   </span>
                   <span>{c.nameKo}</span>
                 </a>
               ) : (
                 <span class="rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs text-[var(--ink-secondary)]">
-                  {c.nameKo} <span class="text-[11px] text-[var(--ink-muted)]">비상장·해외참고</span>
+                  {c.nameKo} <span class="text-[11px] text-[var(--ink-muted)]">비상장</span>
                 </span>
               ),
             )}

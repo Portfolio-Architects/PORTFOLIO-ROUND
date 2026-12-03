@@ -67,13 +67,16 @@ describe('D1 database schema & seed integrity', () => {
 
       const listed = await db
         .prepare("SELECT * FROM companies WHERE entity_type = 'listed_stock'")
-        .all<{ market: string; ticker: string | null; tv_symbol: string | null }>();
+        .all<{ id: string; market: string; ticker: string | null; tv_symbol: string | null }>();
       expect(listed.results.length).toBeGreaterThanOrEqual(10);
       for (const c of listed.results) {
-        expect(['US', 'KR']).toContain(c.market);
+        expect(['US', 'KR', 'GLOBAL']).toContain(c.market);
         expect(c.ticker).toBeTruthy();
-        expect(c.tv_symbol).toMatch(/^(NYSE|NASDAQ|AMEX|KRX):/);
+        expect(c.tv_symbol).toMatch(/^[A-Z0-9]+:[A-Z0-9._-]+$/);
       }
+      expect(listed.results.some((c) => c.id === 'ctx-murata' && c.tv_symbol === 'TSE:6981')).toBe(
+        true,
+      );
 
       const contextual = await db
         .prepare("SELECT * FROM companies WHERE entity_type = 'contextual_entity'")

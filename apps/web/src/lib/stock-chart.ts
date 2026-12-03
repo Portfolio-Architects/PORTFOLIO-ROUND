@@ -1,0 +1,509 @@
+import type { DbClient } from './db.js';
+
+export type StockChartRange = '1m' | '3m' | '6m' | '1y';
+
+export interface StockChartPoint {
+  date: string; // YYYY-MM-DD
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  rsi14: number | null;
+  ma20: number | null;
+}
+
+export interface StockChartSnapshot {
+  tvSymbol: string;
+  yahooSymbol: string;
+  currency: string;
+  exchangeName: string;
+  latestPrice: number;
+  latestPriceDisplay: string;
+  prevClose: number;
+  dailyChangePct: number;
+  dailyChangeDisplay: string;
+  dailyDirection: 'up' | 'down' | 'flat';
+  latestRsi14: number | null;
+  high52w?: number;
+  high52wDisplay?: string;
+  low52w?: number;
+  low52wDisplay?: string;
+  points: StockChartPoint[];
+  fetchedAt: string;
+  stale: boolean;
+}
+
+export const STOCK_CHART_CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_KEY_PREFIX = 'stock_chart_v1:';
+const FETCH_TIMEOUT_MS = 6_000;
+const MAX_STORED_POINTS = 260;
+const USER_AGENT =
+  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://portfolio-trade.pages.dev)';
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+export function resolveYahooSymbolCandidates(tvSymbol: string): string[] {
+  const cleaned = tvSymbol.trim().toUpperCase();
+  const colonIdx = cleaned.indexOf(':');
+  if (colonIdx <= 0) return [];
+  const exchange = cleaned.slice(0, colonIdx);
+  const ticker = cleaned.slice(colonIdx + 1);
+  if (!ticker) return [];
+
+  if (exchange === 'KRX') {
+    return [`${ticker}.KS`, `${ticker}.KQ`];
+  }
+  if (exchange === 'KOSDAQ') {
+    return [`${ticker}.KQ`, `${ticker}.KS`];
+  }
+  if (exchange === 'NASDAQ' || exchange === 'NYSE' || exchange === 'AMEX') {
+    return [ticker.replace(/\./g, '-')];
+  }
+  if (exchange === 'TSE' || exchange === 'TYO') {
+    return [`${ticker}.T`];
+  }
+  if (exchange === 'TWSE') {
+    return [`${ticker}.TW`, `${ticker}.TWO`];
+  }
+  if (exchange === 'TPEX') {
+    return [`${ticker}.TWO`, `${ticker}.TW`];
+  }
+  if (exchange === 'HKEX') {
+    const padded = /^\d+$/.test(ticker) ? ticker.padStart(4, '0') : ticker;
+    return [`${padded}.HK`];
+  }
+  if (exchange === 'SZSE') {
+    return [`${ticker}.SZ`];
+  }
+  if (exchange === 'SSE') {
+    return [`${ticker}.SS`];
+  }
+  if (exchange === 'EURONEXT') {
+    return [`${ticker}.PA`, `${ticker}.AS`];
+  }
+  if (exchange === 'TADAWUL') {
+    return [`${ticker}.SR`];
+  }
+  if (exchange === 'LSE') {
+    return [`${ticker}.L`];
+  }
+  if (exchange === 'XETR') {
+    return [`${ticker}.DE`];
+  }
+
+  return [ticker];
+}
+
+export function formatStockPrice(price: number, currency: string): string {
+  if (!Number.isFinite(price)) return '--';
+  const cur = (currency || 'USD').toUpperCase();
+  if (cur === 'KRW') {
+    return `₩${Math.round(price).toLocaleString('en-US')}`;
+  }
+  if (cur === 'JPY') {
+    return `¥${Math.round(price).toLocaleString('en-US')}`;
+  }
+  if (cur === 'TWD') {
+    const digits = price >= 100 ? 0 : 1;
+    return `NT$${price.toLocaleString('en-US', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })}`;
+  }
+  if (cur === 'HKD') {
+    return `HK$${price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (cur === 'CNY' || cur === 'CNH') {
+    return `CN¥${price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (cur === 'EUR') {
+    return `€${price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (cur === 'USD') {
+    return `$${price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  return `${cur} ${price.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function formatSignedPct(rawPct: number): {
+  pct: number;
+  display: string;
+  direction: 'up' | 'down' | 'flat';
+} {
+  const rounded = round2(rawPct);
+  if (rounded > 0) {
+    return { pct: rounded, display: `+${rounded.toFixed(2)}%`, direction: 'up' };
+  }
+  if (rounded < 0) {
+    return { pct: rounded, display: `-${Math.abs(rounded).toFixed(2)}%`, direction: 'down' };
+  }
+  return { pct: 0, display: '0.00%', direction: 'flat' };
+}
+
+/**
+ * Computes Wilder's RSI(period) series aligned 1:1 with closes[].
+ * Indices before `period` return null.
+ */
+export function computeWilderRsi(closes: readonly number[], period = 14): Array<number | null> {
+  const out: Array<number | null> = new Array(closes.length).fill(null);
+  if (closes.length <= period) return out;
+
+  let gainSum = 0;
+  let lossSum = 0;
+  for (let i = 1; i <= period; i += 1) {
+    const diff = closes[i]! - closes[i - 1]!;
+    if (diff > 0) gainSum += diff;
+    else lossSum += Math.abs(diff);
+  }
+
+  let avgGain = gainSum / period;
+  let avgLoss = lossSum / period;
+  out[period] =
+    avgLoss === 0 ? 100 : avgGain === 0 ? 0 : round1(100 - 100 / (1 + avgGain / avgLoss));
+
+  for (let i = period + 1; i < closes.length; i += 1) {
+    const diff = closes[i]! - closes[i - 1]!;
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? Math.abs(diff) : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+    out[i] =
+      avgLoss === 0 ? 100 : avgGain === 0 ? 0 : round1(100 - 100 / (1 + avgGain / avgLoss));
+  }
+
+  return out;
+}
+
+export function computeSma(closes: readonly number[], period = 20): Array<number | null> {
+  const out: Array<number | null> = new Array(closes.length).fill(null);
+  if (closes.length < period) return out;
+
+  let sum = 0;
+  for (let i = 0; i < closes.length; i += 1) {
+    sum += closes[i]!;
+    if (i >= period) {
+      sum -= closes[i - period]!;
+    }
+    if (i >= period - 1) {
+      out[i] = round2(sum / period);
+    }
+  }
+  return out;
+}
+
+function formatDateInTimezone(unixSeconds: number, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: timeZone || 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(unixSeconds * 1000));
+  } catch {
+    return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+  }
+}
+
+export function parseYahooStockChart(
+  tvSymbol: string,
+  yahooSymbol: string,
+  payload: unknown,
+  fetchedAtIso: string,
+): StockChartSnapshot | null {
+  const result = (
+    payload as {
+      chart?: {
+        result?: Array<{
+          timestamp?: unknown[];
+          meta?: {
+            currency?: string;
+            exchangeName?: string;
+            exchangeTimezoneName?: string;
+            regularMarketPrice?: unknown;
+            regularMarketVolume?: unknown;
+            chartPreviousClose?: unknown;
+          };
+          indicators?: {
+            quote?: Array<{
+              open?: unknown[];
+              high?: unknown[];
+              low?: unknown[];
+              close?: unknown[];
+              volume?: unknown[];
+            }>;
+          };
+        }>;
+      };
+    }
+  )?.chart?.result?.[0];
+
+  if (!result) return null;
+  const meta = result.meta;
+  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const quote = result.indicators?.quote?.[0];
+  const opens = Array.isArray(quote?.open) ? quote.open : [];
+  const highs = Array.isArray(quote?.high) ? quote.high : [];
+  const lows = Array.isArray(quote?.low) ? quote.low : [];
+  const closes = Array.isArray(quote?.close) ? quote.close : [];
+  const volumes = Array.isArray(quote?.volume) ? quote.volume : [];
+
+  const tz = meta?.exchangeTimezoneName;
+  const rawMarketPrice = Number(meta?.regularMarketPrice);
+  const rawMarketVolume = Number(meta?.regularMarketVolume);
+
+  const dedupedByDate = new Map<
+    string,
+    { open: number; high: number; low: number; close: number; volume: number }
+  >();
+
+  for (let i = 0; i < timestamps.length; i += 1) {
+    const t = Number(timestamps[i]);
+    if (!Number.isFinite(t) || t <= 0) continue;
+    const isLatest = i === timestamps.length - 1;
+    let close = Number(closes[i]);
+    if (
+      isLatest &&
+      !(Number.isFinite(close) && close > 0) &&
+      Number.isFinite(rawMarketPrice) &&
+      rawMarketPrice > 0
+    ) {
+      close = rawMarketPrice;
+    }
+    if (!Number.isFinite(close) || close <= 0) continue;
+
+    const openRaw = Number(opens[i]);
+    const highRaw = Number(highs[i]);
+    const lowRaw = Number(lows[i]);
+    let vol = Number(volumes[i]);
+    if (
+      isLatest &&
+      !(Number.isFinite(vol) && vol > 0) &&
+      Number.isFinite(rawMarketVolume) &&
+      rawMarketVolume > 0
+    ) {
+      vol = rawMarketVolume;
+    }
+
+    const open = Number.isFinite(openRaw) && openRaw > 0 ? openRaw : close;
+    const high = Number.isFinite(highRaw) && highRaw > 0 ? Math.max(highRaw, open, close) : Math.max(open, close);
+    const low = Number.isFinite(lowRaw) && lowRaw > 0 ? Math.min(lowRaw, open, close) : Math.min(open, close);
+    const volume = Number.isFinite(vol) && vol >= 0 ? Math.round(vol) : 0;
+
+    const date = formatDateInTimezone(t, tz);
+    dedupedByDate.set(date, {
+      open: round2(open),
+      high: round2(high),
+      low: round2(low),
+      close: round2(close),
+      volume,
+    });
+  }
+
+  const orderedEntries = Array.from(dedupedByDate.entries()).sort(([a], [b]) => a.localeCompare(b));
+  if (orderedEntries.length < 2) return null;
+
+  const closeSeries = orderedEntries.map(([, bar]) => bar.close);
+  const rsiSeries = computeWilderRsi(closeSeries, 14);
+  const ma20Series = computeSma(closeSeries, 20);
+
+  const allPoints: StockChartPoint[] = orderedEntries.map(([date, bar], idx) => ({
+    date,
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+    volume: bar.volume,
+    rsi14: rsiSeries[idx] ?? null,
+    ma20: ma20Series[idx] ?? null,
+  }));
+
+  const points = allPoints.slice(-MAX_STORED_POINTS);
+  const latest = points[points.length - 1]!;
+  const prev = points[points.length - 2]!;
+  const currency = (meta?.currency || 'USD').toUpperCase();
+  const exchangeName = meta?.exchangeName || tvSymbol.split(':')[0] || '';
+  const changePctRaw = prev.close > 0 ? ((latest.close - prev.close) / prev.close) * 100 : 0;
+  const formattedChange = formatSignedPct(changePctRaw);
+
+  let high52w = latest.high;
+  let low52w = latest.low;
+  for (const p of points) {
+    if (p.high > high52w) high52w = p.high;
+    if (p.low < low52w) low52w = p.low;
+  }
+
+  return {
+    tvSymbol: tvSymbol.trim().toUpperCase(),
+    yahooSymbol,
+    currency,
+    exchangeName,
+    latestPrice: latest.close,
+    latestPriceDisplay: formatStockPrice(latest.close, currency),
+    prevClose: prev.close,
+    dailyChangePct: formattedChange.pct,
+    dailyChangeDisplay: formattedChange.display,
+    dailyDirection: formattedChange.direction,
+    latestRsi14: latest.rsi14,
+    high52w: round2(high52w),
+    high52wDisplay: formatStockPrice(high52w, currency),
+    low52w: round2(low52w),
+    low52wDisplay: formatStockPrice(low52w, currency),
+    points,
+    fetchedAt: fetchedAtIso,
+    stale: false,
+  };
+}
+
+function cacheRowId(tvSymbol: string): string {
+  return `${CACHE_KEY_PREFIX}${tvSymbol.trim().toUpperCase()}`;
+}
+
+export function computeSnapshotRangeExtremes(snapshot: StockChartSnapshot): {
+  high52wDisplay: string;
+  low52wDisplay: string;
+} {
+  if (snapshot.high52wDisplay && snapshot.low52wDisplay) {
+    return {
+      high52wDisplay: snapshot.high52wDisplay,
+      low52wDisplay: snapshot.low52wDisplay,
+    };
+  }
+  let high = -Infinity;
+  let low = Infinity;
+  for (const p of snapshot.points) {
+    if (p.high > high) high = p.high;
+    if (p.low < low) low = p.low;
+  }
+  return {
+    high52wDisplay: Number.isFinite(high) ? formatStockPrice(high, snapshot.currency) : '--',
+    low52wDisplay: Number.isFinite(low) ? formatStockPrice(low, snapshot.currency) : '--',
+  };
+}
+
+export async function readCachedStockChart(
+  db: DbClient,
+  tvSymbol: string,
+): Promise<StockChartSnapshot | null> {
+  try {
+    const row = await db
+      .prepare('SELECT payload_json, updated_at FROM market_pulse_cache WHERE id = ?')
+      .bind(cacheRowId(tvSymbol))
+      .first<{ payload_json: string; updated_at: string }>();
+
+    if (!row?.payload_json) return null;
+    const parsed = JSON.parse(row.payload_json) as StockChartSnapshot;
+    if (!parsed || !Array.isArray(parsed.points) || parsed.points.length < 2) return null;
+
+    const ageMs = Date.now() - Date.parse(row.updated_at);
+    return {
+      ...parsed,
+      fetchedAt: row.updated_at,
+      stale: !Number.isFinite(ageMs) || ageMs > STOCK_CHART_CACHE_TTL_MS,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedStockChart(
+  db: DbClient,
+  tvSymbol: string,
+  snapshot: StockChartSnapshot,
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(cacheRowId(tvSymbol), JSON.stringify(snapshot), snapshot.fetchedAt)
+      .run();
+  } catch {
+    // Non-fatal if cache table is unavailable in constrained environments
+  }
+}
+
+async function fetchYahooCandidate(
+  tvSymbol: string,
+  yahooSymbol: string,
+  fetchedAtIso: string,
+  fetchImpl: typeof fetch,
+): Promise<StockChartSnapshot | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=2y`;
+    const res = await fetchImpl(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT,
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const payload = await res.json();
+    return parseYahooStockChart(tvSymbol, yahooSymbol, payload, fetchedAtIso);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadStockChart(
+  db: DbClient,
+  tvSymbol: string,
+  options: { forceRefresh?: boolean; fetchImpl?: typeof fetch; nowMs?: number } = {},
+): Promise<StockChartSnapshot | null> {
+  const nowMs = options.nowMs ?? Date.now();
+  const cached = await readCachedStockChart(db, tvSymbol);
+
+  if (!options.forceRefresh && cached) {
+    const ageMs = nowMs - Date.parse(cached.fetchedAt);
+    if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < STOCK_CHART_CACHE_TTL_MS) {
+      return { ...cached, stale: false };
+    }
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const candidates = resolveYahooSymbolCandidates(tvSymbol);
+
+  for (const candidate of candidates) {
+    const fresh = await fetchYahooCandidate(tvSymbol, candidate, fetchedAtIso, fetchImpl);
+    if (fresh) {
+      await writeCachedStockChart(db, tvSymbol, fresh);
+      return fresh;
+    }
+  }
+
+  if (cached) {
+    return { ...cached, stale: true };
+  }
+  return null;
+}

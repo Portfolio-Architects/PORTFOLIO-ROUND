@@ -56,10 +56,7 @@ export function EvidenceDrawer({
   );
 
   const relatedColumns = columnsByCompany[selectedCompany.id] ?? [];
-  const isListed =
-    selectedCompany.entityType === 'listed_stock' &&
-    selectedCompany.ticker &&
-    (selectedCompany.market === 'US' || selectedCompany.market === 'KR');
+  const isListed = selectedCompany.entityType === 'listed_stock' && Boolean(selectedCompany.ticker);
 
   return (
     <aside data-testid="evidence-drawer">
@@ -73,7 +70,7 @@ export function EvidenceDrawer({
               </span>
             ) : (
               <span className="rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
-                비상장·해외참고
+                비상장
               </span>
             )}
           </div>

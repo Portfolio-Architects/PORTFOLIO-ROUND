@@ -54,36 +54,27 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(page.url()).toContain('sector=macro_shift');
     await macroLegend.click(); // unselect
 
-    // Filter by living thesis status 'wrong' ('빗나감(복기)')
-    await page.locator('[data-thesis-filter="wrong"]').click();
-    await expect(page.getByTestId('feed-visible-count')).toHaveText('1');
-    await expect(page.locator('[data-feed-card]').first()).toContainText('복기');
-    await page.locator('[data-thesis-filter="all"]').click();
-
-    // Filter by GLOBAL market scope ('거시·글로벌')
-    await page.locator('[data-market-filter="GLOBAL"]').click();
-    await expect(page.getByTestId('feed-visible-count')).toHaveText('1');
-    await page.locator('[data-market-filter="ALL"]').click();
-
     // Default unfiltered home highlights the first/pinned report as a featured lead card
     await expect(page.locator('[data-feed-card][data-featured-card="true"]')).toHaveCount(1);
+    await expect(page.locator('[data-market-filter]')).toHaveCount(0);
+    await expect(page.locator('[data-thesis-filter]')).toHaveCount(0);
 
-    // Listed stock chip routes to /?q=... (filters in-page instead of /companies/... 404)
+    // Listed stock chip routes to /companies/<market>/<ticker> (TradingView chart detail with noindex, follow)
     const firstListedChip = page.locator('a[data-company-chip="listed_stock"]').first();
-    await expect(firstListedChip).toHaveAttribute('href', /^\/\?q=/);
-    await firstListedChip.click();
-    expect(page.url()).toContain('?q=');
+    await expect(firstListedChip).toHaveAttribute('href', /^\/companies\/(kr|us|global)\//);
 
-    // Unified search: desktop uses synced #global-header-search (single search input), mobile uses quick search drawer / inline input
+    // Unified search: desktop uses synced #global-header-search in top bar, mobile uses masthead top-right quick search toggle + drawer
+    await expect(page.getByLabel('피드 검색')).toHaveCount(0);
     const viewport = page.viewportSize()!;
     if (viewport.width >= 1024) {
       await expect(page.locator('#global-header-search')).toBeVisible();
-      await expect(page.getByLabel('피드 검색')).toBeHidden();
+      await expect(page.locator('#mobile-search-toggle')).toBeHidden();
       await page.locator('#global-header-search').fill('메모리');
       await expect(page.locator('[data-feed-card]').first()).toBeVisible();
       await page.locator('#global-header-search').fill('');
     } else {
-      await expect(page.locator('#mobile-search-toggle')).toBeVisible();
+      await expect(page.locator('section[data-site-masthead] #mobile-search-toggle')).toBeVisible();
+      await expect(page.locator('header[data-site-nav] #mobile-search-toggle')).toHaveCount(0);
       await page.locator('#mobile-search-toggle').click();
       await expect(page.locator('#mobile-search-drawer')).toBeVisible();
       await page.locator('#mobile-header-search').fill('');
@@ -118,13 +109,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await page.goto('/briefings/dell-ai-server-margin-squeeze-memory-pricing-power');
     await expect(page.getByTestId('detail-thesis-status')).toContainText('적중·진행 중');
     await expect(page.getByTestId('scenario-flip-card')).toBeVisible();
+    await expect(page.getByTestId('scenario-comparison-visual')).toBeVisible();
     await expect(page.locator('[data-scenario-panel="base"]')).toBeVisible();
-    await expect(page.locator('[data-scenario-panel="counter"]')).toBeHidden();
-
-    // Click counter scenario tab -> flips cleanly
-    await page.locator('[data-scenario-tab="counter"]').click();
     await expect(page.locator('[data-scenario-panel="counter"]')).toBeVisible();
-    await expect(page.locator('[data-scenario-panel="base"]')).toBeHidden();
 
     await expect(page.getByTestId('bias-checkpoints-card')).toBeVisible();
     await expect(page.locator('.editorial-table-wrap table')).toBeVisible();
@@ -178,14 +165,14 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(firstTocHref).not.toContain('39');
     await expect(page.locator(`.editorial-prose [id="${firstTocHref!.slice(1)}"]`)).toBeVisible();
 
-    // Legacy mini-map & TradingView widgets MUST be hidden when feature toggles are OFF
+    // Legacy mini-map stays hidden when enable_map is OFF; TradingView company charts & links are enabled
     await expect(page.getByTestId('briefing-legacy-minimap')).toHaveCount(0);
-    await expect(page.getByTestId('briefing-legacy-tradingview')).toHaveCount(0);
+    await expect(page.getByTestId('briefing-legacy-tradingview')).toBeVisible();
 
-    // Stock tags route to /?q=... (no 404 links)
+    // Stock tags route to /companies/<market>/<ticker>
     await expect(page.locator('a[data-detail-company-chip="listed_stock"]').first()).toHaveAttribute(
       'href',
-      /^\/\?q=/,
+      /^\/companies\/(kr|us|global)\//,
     );
 
     // Article JSON-LD present and valid
@@ -206,11 +193,15 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     page,
     request,
   }) => {
-    // Thin/disabled pages return HTTP 404 by default (AdSense thin-content protection)
+    // Disabled thin pages return HTTP 404 by default; company detail pages stay 200 with noindex, follow
     expect((await request.get('/map')).status()).toBe(404);
-    expect((await request.get('/companies/kr/005930')).status()).toBe(404);
     expect((await request.get('/columns')).status()).toBe(404);
     expect((await request.get('/ads.txt')).status()).toBe(404);
+
+    const companyRes = await page.goto('/companies/kr/005930');
+    expect(companyRes?.status()).toBe(200);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    await expect(page.getByTestId('stock-rsi-chart')).toBeVisible();
 
     // Legacy direct column link stays 200 with noindex and clean decoded TOC anchors
     const legacyColRes = await page.goto('/columns/why-margin-pressure-reports-reveal-pricing-power');
@@ -591,11 +582,11 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
 
     const viewport = page.viewportSize()!;
     if (viewport.width < 640) {
-      // Mobile: compact sticky top masthead (<= 115px) with dense inline 2x2 market pulse
+      // Mobile: compact sticky top masthead (<= 115px) with USD/KRW top-right & S&P 500 / KOSPI / US 10Y single bottom row
       expect(checks.mastheadPosition).toBe('sticky');
       expect(checks.mastheadTop).toBe(0);
       expect(checks.mastheadHeight).toBeLessThanOrEqual(115);
-      expect(checks.fxRect.top).toBeGreaterThanOrEqual(checks.spRect.bottom);
+      expect(checks.spRect.top).toBeGreaterThanOrEqual(checks.fxRect.bottom);
     } else if (viewport.width >= 1024) {
       // Desktop: non-sticky masthead below sticky top nav bar, single inline row on right
       expect(checks.mastheadPosition).toBe('static');
@@ -765,9 +756,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
     await expect(page.locator('[data-legend-ticker]')).toHaveCount(9);
 
-    // 1D default: center shows $15.2B total dollar volume & +0.48% average; #1 ranked row is XLK
+    // 1D default: center shows $15.2B total dollar volume (2-line center, no avg-return line); #1 ranked row is XLK
     await expect(page.getByTestId('donut-center-value')).toHaveText('$15.2B');
-    await expect(page.getByTestId('donut-center-avg-return')).toHaveText('+0.48%');
+    await expect(page.getByTestId('donut-center-avg-return')).toHaveCount(0);
     await expect(page.locator('[data-legend-ticker]').first()).toHaveAttribute(
       'data-legend-ticker',
       'XLK',

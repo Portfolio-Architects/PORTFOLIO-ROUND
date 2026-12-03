@@ -31,7 +31,7 @@ export const SITE_TEXT_TAB_GROUPS: ReadonlyArray<{
   },
   {
     id: 'tab_home',
-    label: '홈: 오늘의 관점',
+    label: '홈: 라운드 홈',
     description: '홈 상단 안내문, 좌측 시그니처 도넛 차트 제목·부제·워터마크, 빈 화면 문구를 관리합니다.',
   },
   {
@@ -94,7 +94,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '브랜드 부제',
     description: '로고 옆과 메타 설명에 노출되는 한 줄 정체성',
-    defaultValue: '다르게 보는 주식과 세상',
+    defaultValue: '숫자로 다시 읽는 시장과 기업',
     valueType: 'text',
   },
   {
@@ -102,7 +102,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '메인 탭 이름 (홈)',
     description: '상단 메인 탭 이름',
-    defaultValue: '오늘의 관점',
+    defaultValue: '라운드 홈',
     valueType: 'text',
   },
   {
@@ -136,7 +136,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '홈 상단 제목',
     description: '메인 통합 리포트 피드 상단 헤드라인',
-    defaultValue: '표면 뉴스 너머, 밸류체인 수혜와 세상의 방향',
+    defaultValue: '리서치 노트',
     valueType: 'text',
   },
   {
@@ -144,8 +144,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '홈 상단 안내 문구',
     description: '서비스 편집 원칙을 설명하는 짧은 소개문',
-    defaultValue:
-      '이슈의 진짜 수혜·원가 피해·핵심 리스크를 비교표와 그래프로 정리하고, 세상의 방향성에 대한 개인 관점과 사후 복기를 기록합니다.',
+    defaultValue: '지금 돈이 몰리는 섹터를 보고 관련 기업과 리스크까지 한 번에 확인해 보세요.',
     valueType: 'textarea',
   },
   {
@@ -153,7 +152,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 차트 제목',
     description: '좌측 시그니처 섹터 도넛 차트 제목',
-    defaultValue: '시장 섹터 자금 흐름',
+    defaultValue: '시장 자금 흐름',
     valueType: 'text',
   },
   {
@@ -169,7 +168,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 워터마크',
     description: '스크린샷 공유 시 브랜드 각인을 위한 도넛 하단 표기',
-    defaultValue: '라운드 | 다르게 보는 주식과 세상',
+    defaultValue: '라운드 | 숫자로 다시 읽는 시장과 기업',
     valueType: 'text',
   },
   {
@@ -194,8 +193,8 @@ export const SITE_TEXT_REGISTRY = [
     key: 'features.enable_company_pages',
     tabGroup: 'features',
     label: '종목별 RSI 차트 페이지 (/companies/...) 공개 노출',
-    description: '꺼두면 /companies/... 요청이 404를 반환하고, 글 상세 TradingView 위젯이 숨겨지며 종목 칩은 홈 검색(/?q=...)으로 연결됩니다.',
-    defaultValue: 'false',
+    description: '켜면 종목 칩 클릭 시 TradingView RSI(14) 차트와 누적 브리핑이 담긴 /companies/... 상세 페이지로 연결됩니다. 검색·애드센스 얇은 페이지 보호를 위해 기본 noindex, follow 처리됩니다.',
+    defaultValue: 'true',
     valueType: 'boolean',
   },
   {

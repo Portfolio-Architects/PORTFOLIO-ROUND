@@ -1,11 +1,9 @@
 import { Fragment } from 'react';
 import {
+  formatCompanyTickerBadge,
   IMPACT_DIRECTION_LABELS,
-  MARKET_SCOPE_LABELS,
-  THESIS_STATUS_LABELS,
   type SectorCode,
   type SectorRecord,
-  type ThesisStatus,
 } from '@second-order/shared';
 import type {
   BriefingFeedItem,
@@ -45,13 +43,6 @@ function directionDotVar(direction?: 'benefit' | 'pressure' | 'watch'): string {
   return 'var(--semantic-watch)';
 }
 
-function thesisStatusColorVar(status: ThesisStatus): string {
-  if (status === 'playing_out') return 'var(--semantic-benefit)';
-  if (status === 'wrong') return 'var(--semantic-pressure)';
-  if (status === 'revised') return 'var(--sector-cobalt)';
-  return 'var(--semantic-watch)';
-}
-
 function CompanyChip({
   chip,
   enableCompanyPages,
@@ -63,11 +54,7 @@ function CompanyChip({
 }) {
   const dirLabel = chip.impactDirection ? IMPACT_DIRECTION_LABELS[chip.impactDirection] : null;
 
-  if (
-    chip.entityType === 'listed_stock' &&
-    chip.ticker &&
-    (chip.market === 'US' || chip.market === 'KR')
-  ) {
+  if (chip.entityType === 'listed_stock' && chip.ticker) {
     const searchTerm = chip.ticker || chip.nameKo;
     const href = enableCompanyPages
       ? `/companies/${chip.market.toLowerCase()}/${encodeURIComponent(chip.ticker)}`
@@ -83,41 +70,53 @@ function CompanyChip({
             onSelectCompanyQuery(searchTerm);
           }
         }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-semibold leading-[1.35] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)]"
+        className="flex w-full items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold leading-[1.35] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] sm:inline-flex sm:w-auto sm:justify-start sm:gap-1.5 sm:px-2.5 sm:py-1"
       >
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {chip.impactDirection && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
+            />
+          )}
+          <span className="font-mono-num min-w-[72px] shrink-0 text-[11px] font-medium text-[var(--ink-muted)] sm:min-w-0">
+            {formatCompanyTickerBadge({
+              market: chip.market,
+              ticker: chip.ticker,
+              tvSymbol: chip.tvSymbol,
+            })}
+          </span>
+          <span className="truncate">{chip.nameKo}</span>
+        </span>
+        {dirLabel && (
+          <span className="shrink-0 text-[11px] font-medium text-[var(--ink-secondary)]">
+            {dirLabel}
+          </span>
+        )}
+      </a>
+    );
+  }
+
+  // Contextual entity (unlisted reference): explicitly non-clickable reference badge
+  return (
+    <span
+      data-company-chip="contextual_entity"
+      title="비상장 참고 주체입니다"
+      className="flex w-full items-center justify-between gap-2 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-3 py-1.5 text-xs font-medium leading-[1.35] text-[var(--ink-secondary)] sm:inline-flex sm:w-auto sm:justify-start sm:gap-1.5 sm:px-2.5 sm:py-1"
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5">
         {chip.impactDirection && (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
           />
         )}
-        <span className="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-          {chip.market === 'KR' ? 'KRX' : 'US'} {chip.ticker}
-        </span>
-        <span>{chip.nameKo}</span>
-        {dirLabel && (
-          <span className="text-[11px] font-medium text-[var(--ink-secondary)]">{dirLabel}</span>
-        )}
-      </a>
-    );
-  }
-
-  // Contextual entity (unlisted or non-US/KR reference): explicitly non-clickable reference badge
-  return (
-    <span
-      data-company-chip="contextual_entity"
-      title="미국·한국 상장사가 아닌 비상장·해외 참고 주체입니다"
-      className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs font-medium leading-[1.35] text-[var(--ink-secondary)]"
-    >
-      {chip.impactDirection && (
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
-        />
+        <span className="truncate">{chip.nameKo}</span>
+        <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">비상장</span>
+      </span>
+      {dirLabel && (
+        <span className="shrink-0 text-[11px] text-[var(--ink-secondary)]">{dirLabel}</span>
       )}
-      <span>{chip.nameKo}</span>
-      <span className="text-[11px] text-[var(--ink-muted)]">비상장·해외참고</span>
-      {dirLabel && <span className="text-[11px] text-[var(--ink-secondary)]">{dirLabel}</span>}
     </span>
   );
 }
@@ -137,9 +136,6 @@ function ReportCard({
   isFeatured?: boolean;
   onSelectCompanyQuery?: (term: string) => void;
 }) {
-  const showThesisBadge = item.thesisStatus !== 'none';
-  const statusColor = thesisStatusColorVar(item.thesisStatus);
-
   return (
     <article
       data-feed-card="briefing"
@@ -152,57 +148,31 @@ function ReportCard({
           : 'rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5'
       }
     >
-      {/* Top Meta Line */}
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs leading-[1.4]">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {(item.isPinned || isFeatured) && (
-            <span className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
-              {item.isPinned ? '고정' : '최신 리포트'}
+      {/* Top Meta Line: Sector (left) + Published Date (right) */}
+      <div className="mb-2.5 flex items-center justify-between gap-3 text-xs leading-[1.4]">
+        <div className="flex min-w-0 items-center gap-2">
+          {item.isPinned && (
+            <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
+              고정
             </span>
           )}
           {sector && (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-[var(--ink-primary)]">
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: sector.colorHex }}
               />
-              {sector.displayLabel}
+              <span className="truncate">{sector.displayLabel}</span>
             </span>
           )}
-          {showThesisBadge && (
-            <span
-              data-thesis-badge={item.thesisStatus}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
-            >
-              <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: statusColor }}
-              />
-              <span>{THESIS_STATUS_LABELS[item.thesisStatus]}</span>
-            </span>
-          )}
-          <span className="text-[var(--ink-muted)]">{MARKET_SCOPE_LABELS[item.marketScope]}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--ink-muted)]">
+        <div className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--ink-muted)]">
           <span className="font-mono-num">{formatKoreanDate(item.publishedAt)}</span>
+          <span aria-hidden="true">·</span>
           <span>
             약 <span className="font-mono-num">{item.readingMinutes}</span>분
           </span>
-          {(item.hasTable || item.hasChart) && (
-            <span className="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
-              {item.hasTable && item.hasChart
-                ? '비교표·그래프'
-                : item.hasTable
-                  ? '비교표'
-                  : '그래프'}
-            </span>
-          )}
-          {item.followupCount > 0 && (
-            <span className="rounded-full bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
-              복기 <span className="font-mono-num">{item.followupCount}</span>건
-            </span>
-          )}
         </div>
       </div>
 
@@ -253,7 +223,7 @@ function ReportCard({
 
       {/* Related Companies */}
       {item.companies.length > 0 && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3.5 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
           {item.companies.map((chip) => (
             <CompanyChip
               key={chip.id}
@@ -365,7 +335,7 @@ function ColumnCard({
       </div>
 
       {item.companies.length > 0 && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3.5 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
           {item.companies.map((chip) => (
             <CompanyChip
               key={chip.id}

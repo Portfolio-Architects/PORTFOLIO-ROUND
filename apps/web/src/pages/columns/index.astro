@@ -1,5 +1,5 @@
 ---
-import { isFeatureEnabled } from '@second-order/shared';
+import { formatCompanyTickerBadge, isFeatureEnabled } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { fetchPublishedColumns } from '../../lib/queries/columns.js';
@@ -151,7 +151,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               {col.companies.length > 0 && (
                 <div class="mb-3 flex flex-wrap gap-1.5">
                   {col.companies.map((c) =>
-                    c.entityType === 'listed_stock' && c.ticker && (c.market === 'US' || c.market === 'KR') ? (
+                    c.entityType === 'listed_stock' && c.ticker ? (
                       <a
                         href={
                           enableCompanyPages
@@ -161,7 +161,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                         class="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)]"
                       >
                         <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                          {c.market === 'KR' ? 'KRX' : 'US'} {c.ticker}
+                          {formatCompanyTickerBadge({
+                            market: c.market,
+                            ticker: c.ticker,
+                            tvSymbol: c.tvSymbol,
+                          })}
                         </span>
                         <span>{c.nameKo}</span>
                       </a>

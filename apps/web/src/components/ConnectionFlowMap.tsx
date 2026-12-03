@@ -68,7 +68,7 @@ function FlowCompanyCard({
           </span>
         ) : (
           <span className="rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
-            비상장·해외참고
+            비상장
           </span>
         )}
       </div>

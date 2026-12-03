@@ -11,6 +11,7 @@ interface MarketPulseStripProps {
 }
 
 const DEFAULT_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
+const EXPECTED_INDICATOR_COUNT = 8;
 
 function formatKstTimestamp(iso: string): string {
   const ms = Date.parse(iso);
@@ -46,6 +47,7 @@ export function MarketPulseStrip({
   refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
 }: MarketPulseStripProps) {
   const [snapshot, setSnapshot] = useState<MarketPulseSnapshot | null>(initialSnapshot);
+  const [paused, setPaused] = useState(false);
   const lastFetchedMsRef = useRef<number>(
     initialSnapshot?.fetchedAt ? Date.parse(initialSnapshot.fetchedAt) || 0 : 0,
   );
@@ -64,6 +66,7 @@ export function MarketPulseStrip({
         setSnapshot(data);
         const parsed = Date.parse(data.fetchedAt);
         lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
+        window.dispatchEvent(new CustomEvent('round:market-pulse', { detail: data }));
       }
     } catch {
       // Preserve last valid snapshot or stay quietly hidden on transient network errors
@@ -75,7 +78,7 @@ export function MarketPulseStrip({
   useEffect(() => {
     const needsInitialFetch =
       !initialSnapshot ||
-      initialSnapshot.items.length < 4 ||
+      initialSnapshot.items.length < EXPECTED_INDICATOR_COUNT ||
       initialSnapshot.stale ||
       Date.now() - lastFetchedMsRef.current >= refreshIntervalMs;
 
@@ -109,42 +112,120 @@ export function MarketPulseStrip({
     return null;
   }
 
+  const fxItem = snapshot.items.find((i) => i.id === 'usdkrw') ?? snapshot.items[2] ?? null;
+  const tickerItems = snapshot.items.filter((i) => i.id !== fxItem?.id);
+
+  const renderItem = (item: MarketPulseItem, opts: { isClone?: boolean; pinnedFx?: boolean } = {}) => {
+    const { isClone = false, pinnedFx = false } = opts;
+    const tooltip = buildItemTooltip(item, snapshot.fetchedAt, snapshot.stale);
+    const ariaLabel = `${item.label} ${item.valueDisplay}, ${directionKoLabel(item.direction)} ${item.changeDisplay}`;
+
+    return (
+      <div
+        key={isClone ? `${item.id}-clone` : item.id}
+        data-market-item={isClone ? undefined : item.id}
+        title={tooltip}
+        aria-label={isClone ? undefined : ariaLabel}
+        className={`flex shrink-0 items-baseline whitespace-nowrap ${
+          pinnedFx ? 'gap-[3px] min-[390px]:gap-1' : 'gap-1 sm:gap-1.5'
+        }`}
+      >
+        <span
+          data-market-label={isClone ? undefined : ''}
+          className={`font-semibold leading-[1.35] text-[var(--ink-muted)] sm:text-[11px] sm:tracking-[-0.01em] ${
+            pinnedFx
+              ? 'text-[9.5px] tracking-[-0.02em] min-[390px]:text-[10.5px] min-[390px]:tracking-[-0.01em]'
+              : 'text-[10.5px] tracking-[-0.01em]'
+          }`}
+        >
+          {item.label}
+        </span>
+        <span
+          className={`font-mono-num font-bold leading-[1.35] text-[var(--ink-primary)] sm:text-[12.5px] sm:tracking-[-0.02em] ${
+            pinnedFx
+              ? 'text-[11px] tracking-[-0.03em] min-[390px]:text-[11.5px] min-[390px]:tracking-[-0.02em]'
+              : 'text-[11.5px] tracking-[-0.02em]'
+          }`}
+        >
+          {item.valueDisplay}
+        </span>
+        <span
+          data-market-direction={isClone ? undefined : item.direction}
+          className={`font-mono-num font-semibold leading-[1.35] sm:text-[11px] sm:tracking-normal ${
+            pinnedFx
+              ? 'text-[9.5px] tracking-[-0.02em] min-[390px]:text-[10px] min-[390px]:tracking-normal'
+              : 'text-[10px] tracking-[-0.01em]'
+          } ${directionTextClass(item.direction)}`}
+        >
+          {item.changeDisplay}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div
       data-testid="market-pulse-strip"
       role="region"
       aria-label="주요 시장 지표"
-      className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1 sm:mt-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1 lg:mt-0 lg:flex-nowrap lg:gap-0 lg:rounded-lg lg:border lg:border-[var(--border-hairline)] lg:bg-[var(--surface-content)] lg:px-3.5 lg:py-1.5"
+      className="-mt-8 sm:mt-2.5 sm:flex sm:items-center sm:gap-2.5 lg:mt-0 lg:min-w-0 lg:flex-1 lg:max-w-[740px] lg:rounded-lg lg:border lg:border-[var(--border-hairline)] lg:bg-[var(--surface-content)] lg:px-3.5 lg:py-1.5 xl:max-w-[880px]"
     >
-      {snapshot.items.map((item) => {
-        const tooltip = buildItemTooltip(item, snapshot.fetchedAt, snapshot.stale);
-        const ariaLabel = `${item.label} ${item.valueDisplay}, ${directionKoLabel(item.direction)} ${item.changeDisplay}`;
-        return (
+      {/* Pinned USD/KRW Anchor: mobile top-right beside brand+search, tablet/desktop left side of ticker strip */}
+      {fxItem && (
+        <div className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-hairline)] sm:pr-3">
+          {renderItem(fxItem, { pinnedFx: true })}
+        </div>
+      )}
+
+      {/* Continuous Horizontal Marquee Ticker: S&P 500, 나스닥, KOSPI, 미 10년물, WTI 유가, 금, VIX */}
+      {tickerItems.length > 0 && (
+        <div
+          data-testid="market-pulse-marquee"
+          onClick={() => setPaused((p) => !p)}
+          title={paused ? '다시 흐르게 하려면 클릭하세요' : '멈추려면 클릭하거나 마우스를 올리세요'}
+          className="market-marquee-viewport mt-2 min-w-0 flex-1 cursor-pointer border-t border-[var(--border-hairline)] pt-1.5 sm:mt-0 sm:border-t-0 sm:pt-0"
+        >
           <div
-            key={item.id}
-            data-market-item={item.id}
-            title={tooltip}
-            aria-label={ariaLabel}
-            className="flex min-w-0 items-baseline gap-1 whitespace-nowrap lg:border-l lg:border-[var(--border-hairline)] lg:px-3 first:lg:border-l-0 first:lg:pl-0 last:lg:pr-0 xl:px-3.5"
+            className="market-marquee-track items-center"
+            data-paused={paused ? 'true' : 'false'}
           >
-            <span
-              data-market-label
-              className="text-[10.5px] font-semibold leading-[1.35] tracking-[-0.01em] text-[var(--ink-muted)] sm:text-[11px]"
+            {/* Track 1: Accessible primary items */}
+            <div className="flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5">
+              {tickerItems.map((item, idx) => (
+                <div key={item.id} className="flex shrink-0 items-center gap-4 sm:gap-5">
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
+                    />
+                  )}
+                  {renderItem(item)}
+                </div>
+              ))}
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
+              />
+            </div>
+
+            {/* Track 2: Seamless loop clone (hidden from screen readers & reduced-motion) */}
+            <div
+              aria-hidden="true"
+              className="market-marquee-clone flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5"
             >
-              {item.label}
-            </span>
-            <span className="font-mono-num text-[11.5px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[12.5px]">
-              {item.valueDisplay}
-            </span>
-            <span
-              data-market-direction={item.direction}
-              className={`font-mono-num text-[10px] font-semibold leading-[1.35] sm:text-[11px] ${directionTextClass(item.direction)}`}
-            >
-              {item.changeDisplay}
-            </span>
+              {tickerItems.map((item, idx) => (
+                <div key={`${item.id}-clone-wrap`} className="flex shrink-0 items-center gap-4 sm:gap-5">
+                  {idx > 0 && (
+                    <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
+                  )}
+                  {renderItem(item, { isClone: true })}
+                </div>
+              ))}
+              <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
+            </div>
           </div>
-        );
-      })}
+        </div>
+      )}
     </div>
   );
 }

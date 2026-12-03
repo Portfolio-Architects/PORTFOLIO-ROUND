@@ -121,7 +121,8 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
 
     const { html } = renderSafeMarkdown(md);
     expect(html).toContain('data-editorial-chart="log-bar"');
-    expect(html).toContain('로그 스케일 (눈금당 10배, 단위 개)');
+    expect(html).not.toContain('editorial-chart-unit');
+    expect(html).not.toContain('로그 스케일 (눈금당 10배');
     expect(html).toContain('>1</tspan>천');
     expect(html).toContain('>1</tspan>만');
     expect(html).toContain('>10</tspan>만');
@@ -142,6 +143,84 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(html).not.toContain('javascript:evil');
     const htmlWithoutQuotedAttrVals = html.replace(/="[^"]*"/g, '=""');
     expect(htmlWithoutQuotedAttrVals).not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+  });
+
+  it('renders multi-line time-series comparison charts (series, baseline, pipe/comma values, missing points, XSS safety) and bar display/tone options', () => {
+    const md = [
+      '```chart',
+      'type: bar',
+      'title: 한·미·일 기준금리 비교 (2026년 12월 초)',
+      'note: 미국은 연방기금금리 목표 범위 기준입니다.',
+      'source: 한국은행·연준·일본은행',
+      '미국 (연준): 4.00 | display=3.75~4.00% | tone=muted',
+      '한국 (한국은행): 3.25 | display=3.25% | tone=primary',
+      '일본 (일본은행): 1.25 | display=1.25% | tone=pressure',
+      '```',
+      '',
+      '```chart',
+      'type: line',
+      'title: 한·일 실질실효환율 추이 (2020년=100)',
+      'series: 한국 원화 | tone=primary, 일본 엔화 | tone=pressure',
+      'baseline: 100 | label=2020년 기준',
+      'note: 2026년 10월 격차 28.24p는 1994년 집계 이후 최대치입니다.',
+      'source: 국제결제은행(BIS)',
+      '2020.12: 103.28 | 97.15',
+      '2021.12: 98.24 | 87.73',
+      '2022.12: 96.72 | 78.18',
+      '2023.12: 97.99 | 74.01',
+      '2024.12: 91.37 | 72.40',
+      '2025.12: 86.50 | 68.42',
+      '2026.06: 83.04 | 65.50',
+      '2026.10: 95.05 | 66.81',
+      '```',
+      '',
+      '```chart',
+      'type: multi-line',
+      'title: 쉼표·결측치 및 XSS 테스트',
+      'series: <b>A</b> | tone=teal, <script>B</script> | tone=javascript:bad',
+      'baseline: 50 | label=" onclick="alert(1)',
+      '2024: 40, 60',
+      '2025: -, 55',
+      '2026: 70, 50',
+      '```',
+      '',
+      '```chart',
+      'type: multi-line',
+      'title: 시리즈 누락 폴백',
+      '2025: 10 | 20',
+      '```',
+    ].join('\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain('data-editorial-chart="bar"');
+    expect(html).toContain('3.75~4.00%');
+    expect(html).toContain('data-editorial-chart="multi-line"');
+    expect(html).toContain('editorial-chart-legend');
+    expect(html).toContain('한국 원화');
+    expect(html).toContain('일본 엔화');
+    expect(html).toContain('95.05');
+    expect(html).toContain('66.81');
+    expect(html).toContain('>2020</tspan>년 기준');
+    expect(html).toContain('data-editorial-chart="fallback"');
+
+    // No redundant pill capsule on multi-line or unit-less bar charts
+    expect(html).not.toContain('editorial-chart-unit');
+
+    // XSS payloads escaped cleanly
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toContain('javascript:bad');
+    const htmlWithoutQuotedAttrVals = html.replace(/="[^"]*"/g, '=""');
+    expect(htmlWithoutQuotedAttrVals).not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+
+    // No Hangul inside font-mono-num spans/tspans
+    const monoMatches = Array.from(
+      html.matchAll(/<(?:span|tspan) class="font-mono-num">([^<]*)<\/(?:span|tspan)>/g),
+      (m) => m[1] ?? '',
+    );
+    expect(monoMatches.length).toBeGreaterThan(0);
+    for (const txt of monoMatches) {
+      expect(/[가-힣]/.test(txt)).toBe(false);
+    }
   });
 
   it('preserves Korean single-tilde numeric ranges without triggering GFM strikethrough while keeping explicit ~~del~~ working', () => {

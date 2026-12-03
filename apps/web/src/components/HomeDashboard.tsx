@@ -21,6 +21,7 @@ import { UnifiedFeed } from './UnifiedFeed.js';
 interface HomeDashboardProps {
   initialItems: UnifiedFeedItem[];
   initialSectorFlow: SectorFlowSnapshot | null;
+  initialUsdKrwRate?: number | null;
   sectors: SectorRecord[];
   texts: {
     heroTitle: string;
@@ -51,25 +52,6 @@ interface HomeDashboardProps {
   serverNowMs: number;
 }
 
-const THESIS_FILTER_OPTIONS: Array<{
-  value: FeedThesisFilter;
-  label: string;
-  dotColor: string;
-}> = [
-  { value: 'all', label: '전체 가설', dotColor: 'var(--ink-primary)' },
-  { value: 'watching', label: THESIS_STATUS_LABELS.watching, dotColor: 'var(--semantic-watch)' },
-  { value: 'playing_out', label: THESIS_STATUS_LABELS.playing_out, dotColor: 'var(--semantic-benefit)' },
-  { value: 'revised', label: THESIS_STATUS_LABELS.revised, dotColor: 'var(--sector-cobalt)' },
-  { value: 'wrong', label: THESIS_STATUS_LABELS.wrong, dotColor: 'var(--semantic-pressure)' },
-];
-
-const MARKET_OPTIONS: Array<{ value: FeedMarketFilter; label: string }> = [
-  { value: 'ALL', label: '전체' },
-  { value: 'US', label: '미국' },
-  { value: 'KR', label: '한국' },
-  { value: 'GLOBAL', label: '거시·글로벌' },
-];
-
 function parseThesisParam(raw: string | null): FeedThesisFilter {
   if (
     raw === 'watching' ||
@@ -86,6 +68,7 @@ function parseThesisParam(raw: string | null): FeedThesisFilter {
 export function HomeDashboard({
   initialItems,
   initialSectorFlow,
+  initialUsdKrwRate = null,
   sectors,
   texts,
   adConfig,
@@ -226,6 +209,7 @@ export function HomeDashboard({
         <SignatureDonut
           sectors={sectors}
           initialSectorFlow={initialSectorFlow}
+          initialUsdKrwRate={initialUsdKrwRate}
           reportCountBySector={reportCountBySector}
           selectedSector={selectedSector}
           onSelectSector={setSelectedSector}
@@ -236,7 +220,7 @@ export function HomeDashboard({
 
       {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
       <div data-feed-section className="min-w-0">
-        <section className="pb-5">
+        <section className="pb-3.5">
           {/* Row 1: Editorial Feed Title + Count Pill + Active Clear Chips */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -289,22 +273,27 @@ export function HomeDashboard({
             </div>
           </div>
 
-          {/* Row 2: Streamlined Filter Controls (Market Scope + optional Content Type + Mobile/Tablet inline search) */}
-          <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="시장 범위 필터"
-                className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
-              >
-                {MARKET_OPTIONS.map((opt) => (
+          {/* Optional Content Type switcher (when columns tab is enabled) */}
+          {features.enableColumnsTab && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
+                {(
+                  [
+                    { value: 'all', label: '전체' },
+                    { value: 'briefing', label: '리포트' },
+                    { value: 'column', label: '칼럼' },
+                  ] as const
+                ).map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
-                    data-market-filter={opt.value}
-                    onClick={() => setMarket(opt.value)}
+                    data-type-filter={opt.value}
+                    onClick={() => {
+                      setContentType(opt.value);
+                      if (opt.value === 'column') setThesisStatus('all');
+                    }}
                     className={`rounded-[6px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
-                      market === opt.value
+                      contentType === opt.value
                         ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
                         : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
@@ -313,85 +302,8 @@ export function HomeDashboard({
                   </button>
                 ))}
               </div>
-
-              {features.enableColumnsTab && (
-                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
-                  {(
-                    [
-                      { value: 'all', label: '전체' },
-                      { value: 'briefing', label: '리포트' },
-                      { value: 'column', label: '칼럼' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      data-type-filter={opt.value}
-                      onClick={() => {
-                        setContentType(opt.value);
-                        if (opt.value === 'column') setThesisStatus('all');
-                      }}
-                      className={`rounded-[6px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
-                        contentType === opt.value
-                          ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                          : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-
-            {/* Mobile/tablet inline search (desktop uses single synced #global-header-search in top bar) */}
-            <div className="flex items-center gap-2 lg:hidden">
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={texts.searchPlaceholder}
-                aria-label="피드 검색"
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-56"
-              />
-            </div>
-          </div>
-
-          {/* Row 3: Lightweight Pill-Style Living Thesis-Status Filters */}
-          <div
-            role="group"
-            aria-label="가설 검증 상태 필터"
-            className="mt-3 flex flex-wrap items-center gap-1.5"
-          >
-            {THESIS_FILTER_OPTIONS.map((opt) => {
-              const active = thesisStatus === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  data-thesis-filter={opt.value}
-                  aria-pressed={active}
-                  onClick={() => {
-                    setThesisStatus(opt.value);
-                    if (opt.value !== 'all' && contentType === 'column') {
-                      setContentType('all');
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
-                    active
-                      ? 'border-[var(--ink-primary)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                      : 'border-[var(--border-hairline)] bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-content)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: opt.dotColor, opacity: active ? 1 : 0.72 }}
-                  />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          )}
         </section>
 
         {/* Unified Feed Stream */}

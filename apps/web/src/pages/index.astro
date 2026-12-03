@@ -78,6 +78,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     client:load
     initialItems={feedItems}
     initialSectorFlow={initialSectorFlow}
+    initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
     sectors={sectors}
     texts={{
       heroTitle: texts['home.hero_title'],

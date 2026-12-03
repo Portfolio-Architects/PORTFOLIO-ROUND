@@ -7,6 +7,7 @@ interface CloudflareRuntimeEnv {
   PUBLIC_SITE_URL?: string;
   R2_PUBLIC_BASE_URL?: string;
   INGEST_API_TOKEN?: string;
+  EDITOR_PASSWORD?: string;
 }
 
 declare namespace App {

@@ -36,7 +36,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   const sectorLabels = new Map(sectors.map((s) => [s.code, s.displayLabel]));
   const brandName = texts['brand.name'] || '라운드';
-  const brandSubtitle = texts['brand.subtitle'] || '다르게 보는 주식과 세상';
+  const brandSubtitle = texts['brand.subtitle'] || '숫자로 다시 읽는 시장과 기업';
 
   const itemsXml = (briefingsRes.results ?? [])
     .map((row) => {

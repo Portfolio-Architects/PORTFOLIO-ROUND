@@ -3,6 +3,7 @@ import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
   finalizeSectorFlowSnapshot,
   formatDollarVolume,
+  formatKrwVolumeParts,
   loadSectorFlow,
   parseYahooSectorChart,
   readCachedSectorFlow,
@@ -54,11 +55,32 @@ function buildChartPayload(params: {
 }
 
 describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns, and D1 cache)', () => {
-  it('formats USD dollar volume cleanly across M/B tiers', () => {
+  it('formats USD dollar volume cleanly across M/B tiers and converts to KRW 조/억', () => {
     expect(formatDollarVolume(671_000_000)).toBe('$671M');
     expect(formatDollarVolume(2_760_000_000)).toBe('$2.76B');
     expect(formatDollarVolume(15_240_000_000)).toBe('$15.2B');
-    expect(formatDollarVolume(305_400_000_000)).toBe('$305B');
+    expect(formatDollarVolume(305_400_000_000)).toBe('$305.4B');
+
+    expect(formatKrwVolumeParts(431_000_000, 1320)).toEqual({
+      num: '5,689',
+      unit: '억',
+      text: '5,689억',
+    });
+    expect(formatKrwVolumeParts(2_270_000_000, 1320)).toEqual({
+      num: '3.00',
+      unit: '조',
+      text: '3.00조',
+    });
+    expect(formatKrwVolumeParts(10_900_000_000, 1320)).toEqual({
+      num: '14.4',
+      unit: '조',
+      text: '14.4조',
+    });
+    expect(formatKrwVolumeParts(296_200_000_000, 1320)).toEqual({
+      num: '391.0',
+      unit: '조',
+      text: '391.0조',
+    });
   });
 
   it('computes 1d/1w/1m returns, cumulative dollar volumes, and recovers null latest close', () => {
@@ -90,6 +112,9 @@ describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns,
     });
     expect(item!.periods['1w'].dollarVolume).toBeGreaterThan(item!.periods['1d'].dollarVolume);
     expect(item!.periods['1m'].dollarVolume).toBeGreaterThan(item!.periods['1w'].dollarVolume);
+    expect(item!.periods['1d'].dateRangeDisplay).toMatch(/^\d{2}\.\d{2}$/);
+    expect(item!.periods['1w'].dateRangeDisplay).toMatch(/^\d{2}\.\d{2}~\d{2}\.\d{2}$/);
+    expect(item!.periods['1m'].dateRangeDisplay).toMatch(/^\d{2}\.\d{2}~\d{2}\.\d{2}$/);
 
     // Latest bar with close: null must substitute meta.regularMarketPrice instead of dropping the bar
     const nullLatestClosePayload = buildChartPayload({

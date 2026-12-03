@@ -3,8 +3,10 @@ import {
   estimateReadingMinutes,
   extractExcerpt,
   parseCheckpointsJson,
+  parseCompanyProfileJson,
   parseFollowupLogsJson,
   type CheckpointItem,
+  type CompanyProfile,
   type EntityType,
   type FollowupLogItem,
   type ImpactDirection,
@@ -260,12 +262,13 @@ export async function fetchPublishedBriefingBySlug(
 
 export interface CompanyDetailData {
   id: string;
-  market: 'US' | 'KR';
+  market: 'US' | 'KR' | 'GLOBAL';
   ticker: string;
   tvSymbol: string;
   nameKo: string;
   nameEn: string;
   sectorCode: SectorCode;
+  profile: CompanyProfile | null;
   briefingTimeline: Array<{
     briefingId: string;
     slug: string;
@@ -297,7 +300,7 @@ export interface CompanyDetailData {
 }
 
 /**
- * Fetches ONLY verified US or KR listed_stock companies.
+ * Fetches ONLY verified listed_stock companies (US, KR, or curated GLOBAL exchanges).
  * Never returns contextual_entity (prevents TradingView widget or stock detail exposure for unlisted entities).
  * Unions both issue_company_edges and briefing_companies so integrated reports automatically appear when enabled.
  */
@@ -308,18 +311,18 @@ export async function fetchListedCompanyDetail(
 ): Promise<CompanyDetailData | null> {
   const market = marketRaw.trim().toUpperCase();
   const ticker = tickerRaw.trim().toUpperCase();
-  if (market !== 'US' && market !== 'KR') return null;
+  if (market !== 'US' && market !== 'KR' && market !== 'GLOBAL') return null;
 
   const company = await db
     .prepare(`
-      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code
+      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json
       FROM companies
       WHERE entity_type = 'listed_stock'
         AND market = ?
-        AND UPPER(ticker) = ?
+        AND (UPPER(ticker) = ? OR UPPER(tv_symbol) = ?)
         AND is_active = 1
     `)
-    .bind(market, ticker)
+    .bind(market, ticker, ticker)
     .first<Record<string, unknown>>();
 
   if (!company || !company.tv_symbol || !company.ticker) return null;
@@ -425,12 +428,13 @@ export async function fetchListedCompanyDetail(
 
   return {
     id: String(company.id),
-    market: company.market as 'US' | 'KR',
+    market: company.market as 'US' | 'KR' | 'GLOBAL',
     ticker: String(company.ticker),
     tvSymbol: String(company.tv_symbol),
     nameKo: String(company.name_ko),
     nameEn: String(company.name_en ?? ''),
     sectorCode: company.sector_code as SectorCode,
+    profile: parseCompanyProfileJson(company.profile_json),
     briefingTimeline,
     connectedIssues: (issuesRes.results ?? []).map((r) => ({
       issueId: String(r.issue_id),

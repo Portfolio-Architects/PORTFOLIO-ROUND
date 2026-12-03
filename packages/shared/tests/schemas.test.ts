@@ -14,6 +14,9 @@ import {
   AdminBriefingMutationSchema,
   CompanyEntitySchema,
   AdminColumnMutationSchema,
+  formatCompanyTickerBadge,
+  formatListedMarketLabel,
+  parseCompanyProfileJson,
   aggregateSectorCounts,
   countReadableChars,
   estimateReadingMinutes,
@@ -61,17 +64,17 @@ describe('site_texts registry', () => {
   it('provides safe defaults for journal copy, feature toggles (all OFF), about/SEO, and ad slots', () => {
     const resolved = resolveSiteTexts([]);
     expect(resolved['brand.name']).toBe('라운드');
-    expect(resolved['brand.subtitle']).toBe('다르게 보는 주식과 세상');
-    expect(resolved['home.donut_watermark']).toBe('라운드 | 다르게 보는 주식과 세상');
+    expect(resolved['brand.subtitle']).toBe('숫자로 다시 읽는 시장과 기업');
+    expect(resolved['home.donut_watermark']).toBe('라운드 | 숫자로 다시 읽는 시장과 기업');
     expect(resolved['footer.copyright']).toContain('라운드 (Round)');
-    expect(resolved['nav.tab_home']).toBe('오늘의 관점');
+    expect(resolved['nav.tab_home']).toBe('라운드 홈');
     expect(resolved['nav.tab_map']).toBe('기업 연결 지도');
     expect(resolved['nav.tab_columns']).toBe('칼럼');
     expect(resolved['legal.disclaimer']).toContain('투자자문이 아닙니다');
     expect(isAdEnabled(resolved)).toBe(false);
     expect(isAdReviewScriptEnabled(resolved)).toBe(false);
     expect(isFeatureEnabled(resolved, 'features.enable_map')).toBe(false);
-    expect(isFeatureEnabled(resolved, 'features.enable_company_pages')).toBe(false);
+    expect(isFeatureEnabled(resolved, 'features.enable_company_pages')).toBe(true);
     expect(isFeatureEnabled(resolved, 'features.enable_columns_tab')).toBe(false);
     expect(resolved['about.title']).toContain('사이트 안내');
     expect(SITE_TEXT_REGISTRY.length).toBeGreaterThanOrEqual(30);
@@ -83,6 +86,7 @@ describe('site_texts registry', () => {
       { key: 'nav.tab_map', custom_value: null },
       { key: 'ads.enabled', custom_value: 'true' },
       { key: 'features.enable_map', custom_value: 'true' },
+      { key: 'features.enable_company_pages', custom_value: 'false' },
       { key: 'ads.review_script_enabled', custom_value: 'true' },
     ]);
     expect(resolved['nav.tab_home']).toBe('데일리 관점 저널');
@@ -251,6 +255,23 @@ describe('Zod validation schemas', () => {
     });
     expect(listed.success).toBe(true);
 
+    const globalListed = CompanyEntitySchema.safeParse({
+      entityType: 'listed_stock',
+      market: 'GLOBAL',
+      ticker: '6981',
+      tvSymbol: 'TSE:6981',
+      nameKo: '무라타 제작소',
+      nameEn: 'Murata Manufacturing',
+      sectorCode: 'materials_industrial',
+    });
+    expect(globalListed.success).toBe(true);
+    expect(formatCompanyTickerBadge({ market: 'KR', ticker: '009150', tvSymbol: 'KRX:009150' })).toBe('KRX 009150');
+    expect(formatCompanyTickerBadge({ market: 'US', ticker: 'AAPL', tvSymbol: 'NASDAQ:AAPL' })).toBe('US AAPL');
+    expect(formatCompanyTickerBadge({ market: 'GLOBAL', ticker: '6981', tvSymbol: 'TSE:6981' })).toBe('TSE 6981');
+    expect(formatListedMarketLabel({ market: 'KR', tvSymbol: 'KRX:009150' })).toBe('한국 상장사');
+    expect(formatListedMarketLabel({ market: 'US', tvSymbol: 'NASDAQ:AAPL' })).toBe('미국 상장사');
+    expect(formatListedMarketLabel({ market: 'GLOBAL', tvSymbol: 'TSE:6981' })).toBe('일본 상장사');
+
     const contextual = CompanyEntitySchema.safeParse({
       entityType: 'contextual_entity',
       market: 'GLOBAL',
@@ -326,5 +347,28 @@ describe('Zod validation schemas', () => {
 
   it('generates readable slugs from Korean and English titles', () => {
     expect(slugify('Dell AI 서버 마진 압박!')).toBe('dell-ai-서버-마진-압박');
+  });
+
+  it('parses structured company mini-profile JSON safely and returns null for empty payloads', () => {
+    expect(parseCompanyProfileJson('{}')).toBeNull();
+    expect(parseCompanyProfileJson('')).toBeNull();
+    expect(parseCompanyProfileJson('not-json')).toBeNull();
+
+    const parsed = parseCompanyProfileJson(
+      JSON.stringify({
+        oneLiner: '글로벌 MLCC 1위 일본 전자부품 기업이다.',
+        rows: [
+          { label: '주요 사업부', value: '컴포넌트, 디바이스 및 모듈' },
+          { label: '주요 고객사', value: '애플, 글로벌 완성차' },
+        ],
+      }),
+    );
+    expect(parsed).toEqual({
+      oneLiner: '글로벌 MLCC 1위 일본 전자부품 기업이다.',
+      rows: [
+        { label: '주요 사업부', value: '컴포넌트, 디바이스 및 모듈' },
+        { label: '주요 고객사', value: '애플, 글로벌 완성차' },
+      ],
+    });
   });
 });

@@ -1,20 +1,30 @@
 ---
 import {
+  formatListedMarketLabel,
   IMPACT_DIRECTION_LABELS,
   isFeatureEnabled,
   SIGNAL_TYPE_LABELS,
 } from '@second-order/shared';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import AdSlot from '../../../components/AdSlot.astro';
-import { TradingViewWidget } from '../../../components/TradingViewWidget.tsx';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../../lib/db.js';
+import { CompanyWorkspace } from '../../../components/CompanyWorkspace.tsx';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../../../lib/db.js';
+import { isRequestEditorAuthenticated } from '../../../lib/editor-auth.js';
 import { fetchListedCompanyDetail } from '../../../lib/queries/details.js';
+import { computeSnapshotRangeExtremes, loadStockChart } from '../../../lib/stock-chart.js';
 
 const marketParam = Astro.params.market ?? '';
 const tickerParam = Astro.params.ticker ?? '';
 const db = getDbFromLocals(Astro.locals);
 
-const { texts, sectors } = await loadSiteContext(db);
+const [{ texts, sectors }, editorAuth] = await Promise.all([
+  loadSiteContext(db),
+  isRequestEditorAuthenticated(Astro.request, Astro.url, Astro.locals),
+]);
 
 if (!isFeatureEnabled(texts, 'features.enable_company_pages')) {
   return new Response('Not Found', { status: 404 });
@@ -27,6 +37,9 @@ if (!company) {
   return new Response('Company Not Found', { status: 404 });
 }
 
+const initialChart = await loadStockChart(db, company.tvSymbol);
+const extremes = initialChart ? computeSnapshotRangeExtremes(initialChart) : null;
+
 const sector = sectors.find((s) => s.code === company.sectorCode);
 const directionColorVar = (dir: 'benefit' | 'pressure' | 'watch') =>
   dir === 'benefit'
@@ -35,21 +48,49 @@ const directionColorVar = (dir: 'benefit' | 'pressure' | 'watch') =>
       ? 'var(--semantic-pressure)'
       : 'var(--semantic-watch)';
 
-setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 600 });
+const dailyChangeTextClass =
+  initialChart?.dailyDirection === 'up'
+    ? 'text-[var(--semantic-pressure)]'
+    : initialChart?.dailyDirection === 'down'
+      ? 'text-[var(--sector-cobalt)]'
+      : 'text-[var(--ink-muted)]';
+
+const latestRsi = initialChart?.latestRsi14 ?? null;
+const rsiStatusLabel =
+  latestRsi === null ? '' : latestRsi >= 70 ? '과매수' : latestRsi <= 30 ? '과매도' : '중립';
+const rsiStatusClass =
+  latestRsi === null
+    ? 'text-[var(--ink-muted)]'
+    : latestRsi >= 70
+      ? 'text-[var(--semantic-pressure)]'
+      : latestRsi <= 30
+        ? 'text-[var(--sector-cobalt)]'
+        : 'text-[var(--ink-secondary)]';
+
+if (editorAuth.authenticated) {
+  setNoStoreHeaders(Astro.response.headers);
+} else {
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 600 });
+}
 ---
 
 <BaseLayout
-  title={`${company.nameKo} (${company.tvSymbol}) 2차 연쇄 브리핑 & RSI 차트`}
-  description={`${company.nameKo}(${company.tvSymbol})의 TradingView RSI(14) 차트, 누적 2차 연쇄 브리핑 타임라인, 연결 이슈 및 관련 칼럼.`}
+  title={`${company.nameKo} (${company.tvSymbol}) 주가 차트 및 리서치 노트`}
+  description={`${company.nameKo}(${company.tvSymbol})의 일봉 주가·RSI(14) 차트와 관련 리서치 노트.`}
   activeTab="none"
   texts={texts}
+  robotsContent="noindex, follow"
 >
-  <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
     <a
       href="/"
-      class="text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--ink-primary)]"
+      data-smart-back
+      class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
     >
-      {texts['nav.tab_home']} 목록으로 돌아가기
+      <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12.5 5l-5 5 5 5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span>이전으로</span>
     </a>
     {enableMap && (
       <a
@@ -61,129 +102,184 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
     )}
   </div>
 
-  <div class="space-y-8">
-    <!-- Company Identity Masthead -->
-    <section class="border-b border-[var(--border-hairline)] pb-5">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-[1.4]">
-        <span class="font-mono-num rounded bg-[var(--ink-primary)] px-2 py-0.5 font-semibold text-[var(--surface-content)]">
-          {company.tvSymbol}
-        </span>
-        <span class="font-medium text-[var(--ink-secondary)]">
-          {company.market === 'KR' ? '한국 상장사 (KRX)' : '미국 상장사 (US)'}
-        </span>
-        {sector && (
-          <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-            <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${sector.colorHex}`} />
-            {sector.displayLabel}
+  <div class="space-y-6 sm:space-y-7">
+    <!-- Zone 1: Balanced Company Identity (Left) + 4-Metric Key Market Snapshot Strip (Right) -->
+    <section
+      data-testid="company-snapshot-header"
+      class="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6"
+    >
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <h1 class="text-[22px] font-extrabold leading-[1.25] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[26px]">
+            {company.nameKo}
+          </h1>
+          {company.nameEn && company.nameEn !== company.nameKo && (
+            <span class="text-sm font-medium text-[var(--ink-muted)]">{company.nameEn}</span>
+          )}
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs leading-[1.4]">
+          <span class="font-mono-num rounded bg-[var(--ink-primary)] px-2 py-0.5 text-[11px] font-semibold text-[var(--surface-content)]">
+            {company.tvSymbol}
           </span>
-        )}
+          <span class="font-medium text-[var(--ink-secondary)]">
+            {formatListedMarketLabel(company)}
+          </span>
+          {sector && (
+            <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+              <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${sector.colorHex}`} />
+              {sector.displayLabel}
+            </span>
+          )}
+        </div>
       </div>
-      <h1 class="mt-2.5 text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
-        {company.nameKo}
-      </h1>
-      {company.nameEn && company.nameEn !== company.nameKo && (
-        <p class="mt-0.5 text-sm text-[var(--ink-muted)]">{company.nameEn}</p>
+
+      {initialChart && extremes && (
+        <dl
+          data-testid="company-snapshot-strip"
+          class="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3.5 py-2.5 sm:grid-cols-4 lg:flex lg:shrink-0 lg:items-center lg:gap-0 lg:px-0 lg:py-2"
+        >
+          <div class="lg:px-4">
+            <dt class="text-[10.5px] font-semibold text-[var(--ink-muted)]">현재가</dt>
+            <dd class="mt-0.5 flex items-baseline gap-1.5 whitespace-nowrap">
+              <span class="font-mono-num text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
+                {initialChart.latestPriceDisplay}
+              </span>
+              <span class={`font-mono-num text-[11px] font-semibold ${dailyChangeTextClass}`}>
+                {initialChart.dailyChangeDisplay}
+              </span>
+            </dd>
+          </div>
+          <div class="lg:border-l lg:border-[var(--border-hairline)] lg:px-4">
+            <dt class="text-[10.5px] font-semibold text-[var(--ink-muted)]">52주 최고</dt>
+            <dd class="font-mono-num mt-0.5 whitespace-nowrap text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
+              {extremes.high52wDisplay}
+            </dd>
+          </div>
+          <div class="lg:border-l lg:border-[var(--border-hairline)] lg:px-4">
+            <dt class="text-[10.5px] font-semibold text-[var(--ink-muted)]">52주 최저</dt>
+            <dd class="font-mono-num mt-0.5 whitespace-nowrap text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
+              {extremes.low52wDisplay}
+            </dd>
+          </div>
+          <div class="lg:border-l lg:border-[var(--border-hairline)] lg:px-4">
+            <dt class="text-[10.5px] font-semibold text-[var(--ink-muted)]">
+              <span class="font-mono-num">RSI(14)</span>
+            </dt>
+            <dd class="mt-0.5 flex items-baseline gap-1.5 whitespace-nowrap">
+              <span class="font-mono-num text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
+                {latestRsi !== null ? latestRsi.toFixed(1) : '--'}
+              </span>
+              {rsiStatusLabel && (
+                <span class={`text-[11px] font-semibold ${rsiStatusClass}`}>{rsiStatusLabel}</span>
+              )}
+            </dd>
+          </div>
+        </dl>
       )}
     </section>
 
-    <!-- Primary TradingView RSI(14) Chart + Collapsible Technical Summary -->
-    <section class="space-y-5">
-      <TradingViewWidget
-        client:load
-        tvSymbol={company.tvSymbol}
-        companyName={company.nameKo}
-        mode="chart"
-        height={460}
-      />
-
-      <TradingViewWidget
-        client:load
-        tvSymbol={company.tvSymbol}
-        companyName={company.nameKo}
-        mode="technical"
-        height={410}
-        noticeText={texts['legal.tradingview_notice']}
-      />
-    </section>
-
-    <!-- Two-Column Timeline & Related Context -->
-    <div class="grid grid-cols-1 gap-10 lg:grid-cols-12">
-      <!-- Cumulative 2nd-Order Briefing Timeline -->
-      <section class="lg:col-span-8">
-        <h2 class="border-b border-[var(--border-hairline)] pb-3 text-[16px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
-          누적 2차 연쇄 브리핑 타임라인 (<span class="font-mono-num">{company.briefingTimeline.length}</span>건)
-        </h2>
-
-        {company.briefingTimeline.length === 0 ? (
-          <p class="mt-4 text-sm text-[var(--ink-secondary)]">
-            아직 이 종목이 연결된 발행 브리핑이 없습니다.
-          </p>
-        ) : (
-          <div class="divide-y divide-[var(--border-hairline)]">
-            {company.briefingTimeline.map((item) => {
-              const dirColor = directionColorVar(item.impactDirection);
-              return (
-                <article class="py-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div class="flex items-center gap-3">
-                      <span class="inline-flex items-center gap-1.5 font-semibold" style={`color: ${dirColor}`}>
-                        <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${dirColor}`} />
-                        {IMPACT_DIRECTION_LABELS[item.impactDirection]}
-                      </span>
-                      <span class="text-[var(--ink-secondary)]">{SIGNAL_TYPE_LABELS[item.signalType]}</span>
-                    </div>
-                    <span class="font-mono-num text-[var(--ink-muted)]">{item.publishedAt.slice(0, 10)}</span>
-                  </div>
-                  <h3 class="mt-1.5 text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)]">
-                    <a href={`/briefings/${item.slug}`} class="hover:underline">
-                      {item.title}
-                    </a>
-                  </h3>
-                  <p class="mt-1.5 text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">{item.rationale}</p>
-                  <div class="mt-2.5 flex items-center justify-between text-xs">
-                    <a
-                      href={`/briefings/${item.slug}`}
-                      class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
-                    >
-                      브리핑 상세 보기
-                    </a>
-                    {item.sourceUrl && (
-                      <a
-                        href={item.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:underline"
-                      >
-                        원문: {item.sourceName || '출처 링크'}
-                      </a>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+    <!-- Zone 2: 2-Column Editorial Dashboard (8fr Stock Chart Left + 4fr Related Research Notes Right) -->
+    <div class="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:items-start xl:gap-9">
+      <!-- Left Main Column: Stock Price + RSI(14) Chart & Company Mini-Profile Tabs -->
+      <section class="min-w-0">
+        <CompanyWorkspace
+          client:load
+          companyId={company.id}
+          tvSymbol={company.tvSymbol}
+          companyName={company.nameKo}
+          initialSnapshot={initialChart}
+          initialProfile={company.profile}
+          canEdit={editorAuth.authenticated}
+        />
       </section>
 
-      <!-- Right: Connected Issues & Editor Columns -->
-      <aside class="space-y-6 lg:col-span-4 lg:border-l lg:border-[var(--border-hairline)] lg:pl-8">
-        <div class="border-b border-[var(--border-hairline)] pb-5">
-          <h2 class="text-sm font-bold text-[var(--ink-primary)]">
-            연결된 이슈 노드 <span class="font-mono-num text-[var(--ink-muted)]">{company.connectedIssues.length}</span>
-          </h2>
-          {company.connectedIssues.length === 0 ? (
-            <p class="mt-2 text-xs text-[var(--ink-secondary)]">연결된 이슈가 아직 없습니다.</p>
+      <!-- Right Column: Related Research Notes + Optional Linked Issues / Columns -->
+      <aside class="min-w-0 space-y-6">
+        <section>
+          <div class="mb-3.5 flex items-center gap-2">
+            <h2 class="text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+              관련 리서치 노트
+            </h2>
+            <span class="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              <strong class="font-mono-num text-[var(--ink-primary)]">
+                {company.briefingTimeline.length}
+              </strong>
+              건
+            </span>
+          </div>
+
+          {company.briefingTimeline.length === 0 ? (
+            <div class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-6 text-xs leading-[1.6] text-[var(--ink-secondary)]">
+              이 종목과 연결된 리서치 노트가 아직 없습니다.
+            </div>
           ) : (
-            <ul class="mt-3 divide-y divide-[var(--border-hairline)]">
+            <div class="space-y-3">
+              {company.briefingTimeline.map((item) => {
+                const dirColor = directionColorVar(item.impactDirection);
+                return (
+                  <article class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 font-semibold" style={`color: ${dirColor}`}>
+                          <span class="h-1.5 w-1.5 shrink-0 rounded-full" style={`background-color: ${dirColor}`} />
+                          {IMPACT_DIRECTION_LABELS[item.impactDirection]}
+                        </span>
+                        <span class="text-[11px] text-[var(--ink-muted)]">
+                          {SIGNAL_TYPE_LABELS[item.signalType]}
+                        </span>
+                      </div>
+                      <span class="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">
+                        {item.publishedAt.slice(0, 10).replace(/-/g, '.')}
+                      </span>
+                    </div>
+                    <h3 class="mt-2 break-keep text-[15.5px] font-bold leading-[1.42] tracking-[-0.015em] text-[var(--ink-primary)]">
+                      <a href={`/briefings/${item.slug}`} class="transition-colors duration-150 hover:text-[var(--accent-ink)]">
+                        {item.title}
+                      </a>
+                    </h3>
+                    <p class="mt-2 text-[13px] leading-[1.68] text-[var(--ink-secondary)]">
+                      {item.rationale}
+                    </p>
+                    <div class="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-xs">
+                      <a
+                        href={`/briefings/${item.slug}`}
+                        class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+                      >
+                        전문 읽기
+                      </a>
+                      {item.sourceUrl && (
+                        <a
+                          href={item.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="truncate text-[11px] text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
+                        >
+                          출처: {item.sourceName || '원문 링크'}
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {company.connectedIssues.length > 0 && (
+          <section class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4">
+            <h2 class="text-xs font-bold text-[var(--ink-primary)]">
+              연결된 이슈 <span class="font-mono-num text-[var(--ink-muted)]">{company.connectedIssues.length}</span>
+            </h2>
+            <ul class="mt-2.5 divide-y divide-[var(--border-hairline)]">
               {company.connectedIssues.map((iss) => (
-                <li class="py-2.5 first:pt-0">
+                <li class="py-2 first:pt-0 last:pb-0">
                   {enableMap ? (
                     <a
                       href={`/map?issue=${encodeURIComponent(iss.slug)}`}
                       class="block text-xs hover:text-[var(--accent-ink)]"
                     >
-                      <div class="font-bold text-[var(--ink-primary)]">{iss.title}</div>
-                      <div class="mt-1 flex items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
+                      <div class="font-semibold text-[var(--ink-primary)]">{iss.title}</div>
+                      <div class="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
                         <span style={`color: ${directionColorVar(iss.impactDirection)}`} class="font-semibold">
                           {IMPACT_DIRECTION_LABELS[iss.impactDirection]}
                         </span>
@@ -192,42 +288,36 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
                     </a>
                   ) : (
                     <div class="block text-xs">
-                      <div class="font-bold text-[var(--ink-primary)]">{iss.title}</div>
-                      <div class="mt-1 flex items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
-                        <span style={`color: ${directionColorVar(iss.impactDirection)}`} class="font-semibold">
-                          {IMPACT_DIRECTION_LABELS[iss.impactDirection]}
-                        </span>
+                      <div class="font-semibold text-[var(--ink-primary)]">{iss.title}</div>
+                      <div class="mt-0.5 text-[11px] font-semibold" style={`color: ${directionColorVar(iss.impactDirection)}`}>
+                        {IMPACT_DIRECTION_LABELS[iss.impactDirection]}
                       </div>
                     </div>
                   )}
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </section>
+        )}
 
-        <div>
-          <h2 class="text-sm font-bold text-[var(--ink-primary)]">
-            관련 에디터 칼럼 <span class="font-mono-num text-[var(--ink-muted)]">{company.relatedColumns.length}</span>
-          </h2>
-          {company.relatedColumns.length === 0 ? (
-            <p class="mt-2 text-xs text-[var(--ink-secondary)]">이 종목이 태그된 칼럼이 아직 없습니다.</p>
-          ) : (
-            <ul class="mt-3 divide-y divide-[var(--border-hairline)]">
+        {company.relatedColumns.length > 0 && (
+          <section class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4">
+            <h2 class="text-xs font-bold text-[var(--ink-primary)]">
+              관련 칼럼 <span class="font-mono-num text-[var(--ink-muted)]">{company.relatedColumns.length}</span>
+            </h2>
+            <ul class="mt-2.5 divide-y divide-[var(--border-hairline)]">
               {company.relatedColumns.map((col) => (
-                <li class="py-2.5 first:pt-0">
+                <li class="py-2 first:pt-0 last:pb-0">
                   <a href={`/columns/${col.slug}`} class="block text-xs hover:text-[var(--accent-ink)]">
-                    <div class="font-bold text-[var(--ink-primary)]">{col.title}</div>
+                    <div class="font-semibold text-[var(--ink-primary)]">{col.title}</div>
                     <p class="mt-1 line-clamp-2 text-[11px] leading-[1.55] text-[var(--ink-secondary)]">{col.summary}</p>
                   </a>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </section>
+        )}
       </aside>
     </div>
-
-    <AdSlot texts={texts} placement="detail" />
   </div>
 </BaseLayout>

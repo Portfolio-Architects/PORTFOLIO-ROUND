@@ -261,7 +261,7 @@ function verifyComparisonTableDraft(
     rows: verifiedCompanyDetails.map((c) => ({
       companyName: c.nameKo,
       ticker: c.ticker ?? null,
-      role: c.entityType === 'listed_stock' ? `${c.market} 상장 관련사` : '비상장·해외참고 주체',
+      role: c.entityType === 'listed_stock' ? `${c.market} 상장 관련사` : '비상장 참고 주체',
       impactDirection: c.impactDirection,
       evidence: c.rationale || '원문 기사 기반 영향 확인 필요',
     })),
@@ -311,7 +311,7 @@ export function verifySecondOrderCandidate(
   const newContextualEntities: MasterCompanySeed[] = [];
   const resolvedCompanies: MasterCompanySeed[] = [];
   let listedCount = 0;
-  const listedMarkets = new Set<'US' | 'KR'>();
+  const listedMarkets = new Set<'US' | 'KR' | 'GLOBAL'>();
 
   for (const cand of aiOutput.companies) {
     if (cand.entityType === 'listed_stock') {
@@ -333,7 +333,7 @@ export function verifySecondOrderCandidate(
       seenCompanyIds.add(matched.id);
       resolvedCompanies.push(matched);
       listedCount += 1;
-      if (matched.market === 'US' || matched.market === 'KR') {
+      if (matched.market === 'US' || matched.market === 'KR' || matched.market === 'GLOBAL') {
         listedMarkets.add(matched.market);
       }
 
@@ -419,8 +419,10 @@ export function verifySecondOrderCandidate(
     reconciledScope = 'US_KR';
   } else if (listedMarkets.has('KR')) {
     reconciledScope = 'KR';
-  } else {
+  } else if (listedMarkets.has('US')) {
     reconciledScope = 'US';
+  } else {
+    reconciledScope = 'GLOBAL';
   }
 
   // Programmatic numeric & comparison table verification against transient source text

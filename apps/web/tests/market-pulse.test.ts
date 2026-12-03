@@ -6,6 +6,7 @@ import {
   parseNaverResponse,
   parseYahooChartResponse,
   readCachedMarketPulse,
+  type MarketPulseId,
 } from '../src/lib/market-pulse.js';
 
 function makeJsonResponse(body: unknown, status = 200): Response {
@@ -15,13 +16,18 @@ function makeJsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () => {
-  it('parses Yahoo Finance chart payloads accurately including US 10Y bp and flat normalization', () => {
+function specById(id: MarketPulseId) {
+  const spec = MARKET_PULSE_SPECS.find((s) => s.id === id);
+  if (!spec) throw new Error(`Missing spec: ${id}`);
+  return spec;
+}
+
+describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 global indicators)', () => {
+  it('parses Yahoo Finance chart payloads accurately including US 10Y bp, USD commodities, VIX, and flat normalization', () => {
     const fallbackIso = '2026-12-02T00:00:00.000Z';
-    const [spSpec, kospiSpec, fxSpec, bondSpec] = MARKET_PULSE_SPECS;
 
     const sp = parseYahooChartResponse(
-      spSpec!,
+      specById('sp500'),
       {
         chart: {
           result: [
@@ -47,7 +53,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const kospi = parseYahooChartResponse(
-      kospiSpec!,
+      specById('kospi'),
       {
         chart: {
           result: [
@@ -71,7 +77,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const fx = parseYahooChartResponse(
-      fxSpec!,
+      specById('usdkrw'),
       {
         chart: {
           result: [
@@ -96,7 +102,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const bond = parseYahooChartResponse(
-      bondSpec!,
+      specById('us10y'),
       {
         chart: {
           result: [
@@ -119,14 +125,88 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
       changeDisplay: '+13bp',
       direction: 'up',
     });
+
+    const wti = parseYahooChartResponse(
+      specById('wti'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 86.85,
+                chartPreviousClose: 86.99,
+                regularMarketTime: 1796161835,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(wti).toMatchObject({
+      id: 'wti',
+      label: 'WTI 유가',
+      valueDisplay: '$86.85',
+      changeDisplay: '-0.16%',
+      direction: 'down',
+    });
+
+    const gold = parseYahooChartResponse(
+      specById('gold'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 3692.7,
+                chartPreviousClose: 3679.5,
+                regularMarketTime: 1796161835,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(gold).toMatchObject({
+      id: 'gold',
+      label: '금',
+      valueDisplay: '$3,692.7',
+      changeDisplay: '+0.36%',
+      direction: 'up',
+    });
+
+    const vix = parseYahooChartResponse(
+      specById('vix'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 18.38,
+                chartPreviousClose: 19.26,
+                regularMarketTime: 1796161835,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(vix).toMatchObject({
+      id: 'vix',
+      label: 'VIX',
+      valueDisplay: '18.38',
+      changeDisplay: '-4.57%',
+      direction: 'down',
+    });
   });
 
   it('parses Naver Finance fallback responses with direction sign enforcement', () => {
     const fallbackIso = '2026-12-02T00:00:00.000Z';
-    const [spSpec, kospiSpec, fxSpec, bondSpec] = MARKET_PULSE_SPECS;
 
     const sp = parseNaverResponse(
-      spSpec!,
+      specById('sp500'),
       {
         closePrice: '7,404.20',
         compareToPreviousClosePrice: '59.47',
@@ -145,7 +225,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const fx = parseNaverResponse(
-      fxSpec!,
+      specById('usdkrw'),
       {
         result: {
           closePrice: '1,328.00',
@@ -166,7 +246,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const bond = parseNaverResponse(
-      bondSpec!,
+      specById('us10y'),
       {
         result: {
           closePrice: '5.0640',
@@ -187,7 +267,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
 
     const kospiFlat = parseNaverResponse(
-      kospiSpec!,
+      specById('kospi'),
       {
         closePrice: '5,284.58',
         compareToPreviousClosePrice: '0.00',
@@ -203,29 +283,43 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
     });
   });
 
-  it('persists snapshots in D1, serves cached quotes within TTL, and falls back to Naver & stale D1 on outages', async () => {
+  it('persists 8-indicator snapshots in D1, serves cached quotes within TTL, and falls back to Naver & stale D1 on outages', async () => {
     const db = createSeededTestD1();
     try {
+      const yahooPrices: Record<string, { price: number; prev: number }> = {
+        '%5EGSPC': { price: 7404.2, prev: 7344.73 },
+        '%5EIXIC': { price: 24689.01, prev: 24800.05 },
+        'KRW%3DX': { price: 1327.2, prev: 1325.4 },
+        '%5ETNX': { price: 5.054, prev: 4.923 },
+        'CL%3DF': { price: 86.85, prev: 86.99 },
+        'GC%3DF': { price: 3692.7, prev: 3679.5 },
+        '%5EVIX': { price: 18.38, prev: 19.26 },
+      };
+
       const fetchMock = vi.fn<typeof fetch>(async (input) => {
         const url = String(input);
         // Simulate Yahoo failing for KOSPI (so Naver fallback must take over)
         if (url.includes('finance.yahoo.com') && url.includes('%5EKS11')) {
           return makeJsonResponse({ error: 'rate limited' }, 429);
         }
-        if (url.includes('finance.yahoo.com') && url.includes('%5EGSPC')) {
-          return makeJsonResponse({
-            chart: { result: [{ meta: { regularMarketPrice: 7404.2, chartPreviousClose: 7344.73, regularMarketTime: 1796161835 } }] },
-          });
-        }
-        if (url.includes('finance.yahoo.com') && url.includes('KRW%3DX')) {
-          return makeJsonResponse({
-            chart: { result: [{ meta: { regularMarketPrice: 1327.2, chartPreviousClose: 1325.4, regularMarketTime: 1796169422 } }] },
-          });
-        }
-        if (url.includes('finance.yahoo.com') && url.includes('%5ETNX')) {
-          return makeJsonResponse({
-            chart: { result: [{ meta: { regularMarketPrice: 5.054, chartPreviousClose: 4.923, regularMarketTime: 1796155195 } }] },
-          });
+        if (url.includes('finance.yahoo.com')) {
+          for (const [token, vals] of Object.entries(yahooPrices)) {
+            if (url.includes(token)) {
+              return makeJsonResponse({
+                chart: {
+                  result: [
+                    {
+                      meta: {
+                        regularMarketPrice: vals.price,
+                        chartPreviousClose: vals.prev,
+                        regularMarketTime: 1796161835,
+                      },
+                    },
+                  ],
+                },
+              });
+            }
+          }
         }
         if (url.includes('stock.naver.com') && url.includes('KOSPI')) {
           return makeJsonResponse({
@@ -242,13 +336,16 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
       const t0 = Date.parse('2026-12-02T00:00:00.000Z');
       const live = await loadMarketPulse(db, { fetchFn: fetchMock, nowMs: t0 });
       expect(live.stale).toBe(false);
-      expect(live.items).toHaveLength(4);
+      expect(live.items).toHaveLength(8);
       expect(live.items.find((i) => i.id === 'kospi')?.source).toBe('naver');
       expect(live.items.find((i) => i.id === 'sp500')?.source).toBe('yahoo');
+      expect(live.items.find((i) => i.id === 'wti')?.valueDisplay).toBe('$86.85');
+      expect(live.items.find((i) => i.id === 'gold')?.valueDisplay).toBe('$3,692.7');
+      expect(live.items.find((i) => i.id === 'vix')?.valueDisplay).toBe('18.38');
 
       // Verify D1 cache row was persisted
       const saved = await readCachedMarketPulse(db);
-      expect(saved?.items).toHaveLength(4);
+      expect(saved?.items).toHaveLength(8);
 
       // Within 3-minute TTL -> zero upstream fetch calls
       fetchMock.mockClear();
@@ -258,7 +355,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
       });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(cachedHit.stale).toBe(false);
-      expect(cachedHit.items).toHaveLength(4);
+      expect(cachedHit.items).toHaveLength(8);
 
       // After TTL expires, if ALL upstreams fail -> returns stale D1 snapshot cleanly
       const failingFetch = vi.fn<typeof fetch>(async () => makeJsonResponse({}, 503));
@@ -267,7 +364,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache)', () =>
         nowMs: t0 + 10 * 60_000,
       });
       expect(staleFallback.stale).toBe(true);
-      expect(staleFallback.items).toHaveLength(4);
+      expect(staleFallback.items).toHaveLength(8);
       expect(staleFallback.items[0]?.id).toBe('sp500');
     } finally {
       db.close();

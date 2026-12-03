@@ -94,7 +94,12 @@ export async function ingestDraftsIntoD1(
       const vcById = new Map(draft.researchPack.verifiedCompanies.map((vc) => [vc.companyId, vc]));
       for (const missingId of missingEdgeIds) {
         const vc = vcById.get(missingId);
-        if (vc && vc.entityType === 'listed_stock' && vc.ticker && (vc.market === 'US' || vc.market === 'KR')) {
+        if (
+          vc &&
+          vc.entityType === 'listed_stock' &&
+          vc.ticker &&
+          (vc.market === 'US' || vc.market === 'KR' || vc.market === 'GLOBAL')
+        ) {
           const foundByTicker = await db
             .prepare('SELECT id, entity_type FROM companies WHERE market = ? AND UPPER(ticker) = UPPER(?) LIMIT 1')
             .bind(vc.market, vc.ticker)
@@ -252,6 +257,9 @@ export async function ingestCompaniesIntoD1(
             id, entity_type, market, ticker, tv_symbol, name_ko, name_en, aliases_json, sector_code, is_active, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
+            entity_type = excluded.entity_type,
+            market = excluded.market,
+            ticker = excluded.ticker,
             name_ko = excluded.name_ko,
             name_en = excluded.name_en,
             tv_symbol = excluded.tv_symbol,

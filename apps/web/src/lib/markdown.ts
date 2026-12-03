@@ -36,9 +36,20 @@ export interface RenderedMarkdown {
 
 export type ChartTone = 'primary' | 'muted' | 'teal' | 'watch' | 'pressure';
 
+export interface ParsedChartSeries {
+  label: string;
+  tone: ChartTone;
+}
+
+export interface ParsedChartBaseline {
+  value: number;
+  label?: string;
+}
+
 export interface ParsedChartPoint {
   label: string;
   value: number;
+  values?: Array<number | null>;
   badge?: string;
   sub?: string;
   display?: string;
@@ -47,11 +58,13 @@ export interface ParsedChartPoint {
 }
 
 export interface ParsedChartSpec {
-  type: 'bar' | 'line' | 'log-bar';
+  type: 'bar' | 'line' | 'multi-line' | 'log-bar';
   title: string;
   unit: string;
   note?: string;
   source: string;
+  series?: ParsedChartSeries[];
+  baseline?: ParsedChartBaseline;
   points: ParsedChartPoint[];
 }
 
@@ -353,10 +366,63 @@ function formatChartNumber(value: number): string {
 }
 
 const ALLOWED_CHART_TONES = new Set<ChartTone>(['primary', 'muted', 'teal', 'watch', 'pressure']);
+const DEFAULT_SERIES_TONES: readonly ChartTone[] = ['primary', 'pressure', 'teal', 'watch'];
+
+function parseNumericToken(raw: string): number | null {
+  const cleaned = raw.replace(/,/g, '').replace(/%$/, '').trim();
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+function parseSeriesHeader(rawVal: string): ParsedChartSeries[] {
+  const entries = rawVal
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .slice(0, 4);
+
+  const parsed: ParsedChartSeries[] = [];
+  entries.forEach((entry, idx) => {
+    const segs = entry.split('|').map((s) => s.trim());
+    const label = (segs[0] ?? '').slice(0, 40);
+    if (!label) return;
+    let tone: ChartTone = DEFAULT_SERIES_TONES[idx % DEFAULT_SERIES_TONES.length] ?? 'primary';
+    for (const seg of segs.slice(1)) {
+      const eqIdx = seg.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const k = seg.slice(0, eqIdx).trim().toLowerCase();
+      const v = seg.slice(eqIdx + 1).trim().toLowerCase();
+      if (k === 'tone' && ALLOWED_CHART_TONES.has(v as ChartTone)) {
+        tone = v as ChartTone;
+      }
+    }
+    parsed.push({ label, tone });
+  });
+
+  return parsed;
+}
+
+function parseBaselineHeader(rawVal: string): ParsedChartBaseline | undefined {
+  const segs = rawVal.split('|').map((s) => s.trim());
+  const val = parseNumericToken(segs[0] ?? '');
+  if (val === null) return undefined;
+  let label: string | undefined;
+  for (const seg of segs.slice(1)) {
+    const eqIdx = seg.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const k = seg.slice(0, eqIdx).trim().toLowerCase();
+    const v = seg.slice(eqIdx + 1).trim();
+    if (k === 'label' && v) {
+      label = v.slice(0, 40);
+    }
+  }
+  return { value: val, label };
+}
 
 /**
  * Parses a fenced ```chart block into a validated chart spec.
- * Supports `type: bar | line | log-bar`.
+ * Supports `type: bar | line | multi-line | log-bar` (declaring `series:` with 2+ items on `type: line` upgrades to `multi-line`).
  * Returns null if the block is malformed or contains zero valid numeric points.
  */
 export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
@@ -365,12 +431,14 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  let type: 'bar' | 'line' | 'log-bar' = 'bar';
+  let type: 'bar' | 'line' | 'multi-line' | 'log-bar' = 'bar';
   let title = '';
   let unit = '';
   let note = '';
   let source = '';
-  const points: ParsedChartPoint[] = [];
+  let series: ParsedChartSeries[] | undefined;
+  let baseline: ParsedChartBaseline | undefined;
+  const rawDataLines: Array<{ label: string; rawVal: string; colonUsed: boolean }> = [];
 
   for (const line of lines) {
     const colonIdx = line.indexOf(':');
@@ -384,7 +452,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
 
     if (keyLower === 'type') {
       const v = rawVal.toLowerCase();
-      if (v === 'bar' || v === 'line' || v === 'log-bar') {
+      if (v === 'bar' || v === 'line' || v === 'multi-line' || v === 'log-bar') {
         type = v;
       } else {
         return null;
@@ -407,17 +475,90 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       source = rawVal.slice(0, 180);
       continue;
     }
-
-    const segments = colonIdx > 0 ? rawVal.split('|').map((s) => s.trim()) : [rawVal];
-    const numericText = (segments[0] ?? '').replace(/,/g, '').replace(/%$/, '').trim();
-    if (!/^[+-]?\d+(?:\.\d+)?$/.test(numericText)) {
+    if (keyLower === 'series') {
+      const parsedSeries = parseSeriesHeader(rawVal);
+      if (parsedSeries.length >= 2) {
+        series = parsedSeries;
+      }
       continue;
     }
-    const parsedNum = Number(numericText);
-    if (!Number.isFinite(parsedNum)) continue;
+    if (keyLower === 'baseline') {
+      baseline = parseBaselineHeader(rawVal);
+      continue;
+    }
+
+    rawDataLines.push({ label: rawKey.slice(0, 80), rawVal, colonUsed: colonIdx > 0 });
+  }
+
+  if (type === 'line' && series && series.length >= 2) {
+    type = 'multi-line';
+  }
+
+  if (type === 'multi-line') {
+    if (!series || series.length < 2) return null;
+    const expectedLen = series.length;
+    const points: ParsedChartPoint[] = [];
+
+    for (const row of rawDataLines) {
+      let valueTokens: string[];
+      if (row.rawVal.includes('|')) {
+        valueTokens = row.rawVal.split('|').map((t) => t.trim());
+      } else {
+        const commaTokens = row.rawVal.split(',').map((t) => t.trim());
+        const isSimpleCommaList =
+          commaTokens.length === expectedLen &&
+          commaTokens.every((t) => /^(?:[+-]?\d+(?:\.\d+)?%?|null|-)$/i.test(t));
+        if (!isSimpleCommaList) continue;
+        valueTokens = commaTokens;
+      }
+
+      const parsedVals: Array<number | null> = [];
+      for (let i = 0; i < expectedLen; i++) {
+        const tok = valueTokens[i] ?? '';
+        if (!tok || tok === '-' || tok.toLowerCase() === 'null') {
+          parsedVals.push(null);
+        } else {
+          const num = parseNumericToken(tok);
+          parsedVals.push(num);
+        }
+      }
+
+      const firstValid = parsedVals.find((v): v is number => v !== null);
+      if (firstValid === undefined) continue;
+      points.push({
+        label: row.label,
+        value: firstValid,
+        values: parsedVals,
+      });
+    }
+
+    if (points.length === 0) return null;
+    const activeSeriesCount = series.filter((_, sIdx) =>
+      points.some((p) => (p.values?.[sIdx] ?? null) !== null),
+    ).length;
+    if (activeSeriesCount < 2) return null;
+    if (points.length > 24) points.length = 24;
+
+    return {
+      type: 'multi-line',
+      title,
+      unit,
+      note: note || undefined,
+      source,
+      series,
+      baseline,
+      points,
+    };
+  }
+
+  const points: ParsedChartPoint[] = [];
+  for (const row of rawDataLines) {
+    const segments = row.colonUsed ? row.rawVal.split('|').map((s) => s.trim()) : [row.rawVal];
+    const parsedNum = parseNumericToken(segments[0] ?? '');
+    if (parsedNum === null) continue;
 
     const point: ParsedChartPoint = {
-      label: rawKey.slice(0, 80),
+      label: row.label,
       value: parsedNum,
     };
 
@@ -445,7 +586,16 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
     validPoints.length = 24;
   }
 
-  return { type, title, unit, note: note || undefined, source, points: validPoints };
+  return { type, title, unit, note: note || undefined, source, baseline, points: validPoints };
+}
+
+function renderChartFooterHtml(spec: Pick<ParsedChartSpec, 'note' | 'source'>): string {
+  const footerBits: string[] = [];
+  if (spec.note) footerBits.push(`<span>${escapeHtmlText(spec.note)}</span>`);
+  if (spec.source) footerBits.push(`<span>출처: ${escapeHtmlText(spec.source)}</span>`);
+  return footerBits.length > 0
+    ? `<div class="editorial-chart-source editorial-chart-footer">${footerBits.join('')}</div>`
+    : '';
 }
 
 function renderBarChartHtml(spec: ParsedChartSpec): string {
@@ -477,16 +627,21 @@ function renderBarChartHtml(spec: ParsedChartSpec): string {
           barWidth = Math.min(barWidth, Math.max(0, 100 - leftPct));
         }
       }
-      const fillColor = isNeg ? 'var(--semantic-pressure)' : 'var(--sector-cobalt)';
-      const formattedNum = formatChartNumber(pt.value);
-      const unitHtml = spec.unit ? ` <span>${escapeHtmlText(spec.unit)}</span>` : '';
+      const fillColor = pt.tone
+        ? resolveLogBarToneColor(pt.tone)
+        : isNeg
+          ? 'var(--semantic-pressure)'
+          : 'var(--sector-cobalt)';
+      const formattedNum = pt.display ? pt.display : formatChartNumber(pt.value);
+      const unitHtml = !pt.display && spec.unit ? ` <span>${escapeHtmlText(spec.unit)}</span>` : '';
+      const ariaVal = pt.display || `${pt.value}${spec.unit ? ` ${spec.unit}` : ''}`;
 
       return `<div class="editorial-bar-row">
         <div class="editorial-bar-meta">
           <span class="editorial-bar-label">${escapeHtmlText(pt.label)}</span>
-          <span class="editorial-bar-value tabular-num"><span class="font-mono-num">${formattedNum}</span>${unitHtml}</span>
+          <span class="editorial-bar-value tabular-num">${pt.display ? renderMixedMonoHtmlText(pt.display) : `<span class="font-mono-num">${formattedNum}</span>${unitHtml}`}</span>
         </div>
-        <div class="editorial-bar-track" role="img" aria-label="${escapeHtmlAttr(`${pt.label}: ${pt.value}${spec.unit ? ` ${spec.unit}` : ''}`)}">
+        <div class="editorial-bar-track" role="img" aria-label="${escapeHtmlAttr(`${pt.label}: ${ariaVal}`)}">
           ${hasNegative ? `<span class="editorial-bar-zero" style="left:${zeroPct.toFixed(2)}%"></span>` : ''}
           <span class="editorial-bar-fill" style="left:${leftPct.toFixed(2)}%;width:${barWidth.toFixed(2)}%;background-color:${fillColor}"></span>
         </div>
@@ -500,7 +655,264 @@ function renderBarChartHtml(spec: ParsedChartSpec): string {
       ${spec.unit ? `<span class="editorial-chart-unit">단위: ${escapeHtmlText(spec.unit)}</span>` : ''}
     </figcaption>
     <div class="editorial-bar-list">${rowsHtml}</div>
-    ${spec.source ? `<div class="editorial-chart-source">출처: ${escapeHtmlText(spec.source)}</div>` : ''}
+    ${renderChartFooterHtml(spec)}
+  </figure>`;
+}
+
+function renderMixedMonoHtmlText(rawText: string): string {
+  const parts = rawText.split(/(\d[\d.,~+%-]*)/g);
+  return parts
+    .filter((part) => part.length > 0)
+    .map((part) =>
+      /^\d/.test(part)
+        ? `<span class="font-mono-num">${escapeHtmlText(part)}</span>`
+        : escapeHtmlText(part),
+    )
+    .join('');
+}
+
+function computeNiceAxisBounds(rawMin: number, rawMax: number, desiredTicks = 4): {
+  min: number;
+  max: number;
+  ticks: number[];
+} {
+  if (rawMin === rawMax) {
+    const delta = Math.abs(rawMin) > 0 ? Math.abs(rawMin) * 0.15 : 10;
+    const min = Math.floor(rawMin - delta);
+    const max = Math.ceil(rawMax + delta);
+    return { min, max, ticks: [max, (min + max) / 2, min] };
+  }
+
+  const rawSpan = rawMax - rawMin;
+  const paddedMin = rawMin >= 0 ? Math.max(0, rawMin - rawSpan * 0.12) : rawMin - rawSpan * 0.12;
+  const paddedMax = rawMax + rawSpan * 0.14;
+  const approxStep = (paddedMax - paddedMin) / Math.max(2, desiredTicks);
+  const magnitude = 10 ** Math.floor(Math.log10(approxStep));
+  const norm = approxStep / magnitude;
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  const step = niceNorm * magnitude;
+
+  const min = Math.floor(paddedMin / step) * step;
+  const max = Math.ceil(paddedMax / step) * step;
+  const ticks: number[] = [];
+  for (let t = max; t >= min - step * 0.001; t -= step) {
+    ticks.push(Number(t.toFixed(6)));
+    if (ticks.length >= 8) break;
+  }
+  return { min, max, ticks };
+}
+
+function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
+  const seriesList = spec.series ?? [];
+  const points = spec.points;
+  const allVals: number[] = [];
+  for (const pt of points) {
+    for (const v of pt.values ?? []) {
+      if (v !== null) allVals.push(v);
+    }
+  }
+  if (spec.baseline) {
+    allVals.push(spec.baseline.value);
+  }
+
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const { min: minVal, max: maxVal, ticks: yTicks } = computeNiceAxisBounds(rawMin, rawMax, 4);
+  const range = maxVal - minVal || 1;
+  const maxTickChars = Math.max(...yTicks.map((t) => formatChartNumber(t).length));
+
+  const width = 640;
+  const height = 266;
+  const padLeft = Math.min(92, Math.max(46, Math.ceil(maxTickChars * 7.5 + 14)));
+  const padRight = 34;
+  const padTop = 26;
+  const padBottom = 40;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const yFor = (v: number) => padTop + plotH - ((v - minVal) / range) * plotH;
+  const xFor = (idx: number) =>
+    points.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (points.length - 1)) * plotW;
+
+  const gridSvg = yTicks
+    .map((tick) => {
+      const y = yFor(tick).toFixed(1);
+      const isBaselineTick = spec.baseline && Math.abs(tick - spec.baseline.value) < 1e-6;
+      return `<line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="${isBaselineTick ? 'var(--border-strong)' : 'var(--border-hairline)'}" stroke-width="1"${isBaselineTick ? ' stroke-dasharray="4 3"' : ''} />
+        <text x="${padLeft - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-muted)" font-size="11" class="font-mono-num">${escapeHtmlText(formatChartNumber(tick))}</text>`;
+    })
+    .join('');
+
+  let baselineSvg = '';
+  if (spec.baseline) {
+    const by = yFor(spec.baseline.value);
+    const alreadyDrawnAsTick = yTicks.some((t) => Math.abs(t - spec.baseline!.value) < 1e-6);
+    const lineEl = alreadyDrawnAsTick
+      ? ''
+      : `<line x1="${padLeft}" y1="${by.toFixed(1)}" x2="${width - padRight}" y2="${by.toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 3" />`;
+    const lastVals = (points[points.length - 1]?.values ?? []).filter((v): v is number => v !== null);
+    const nearRightEnd = lastVals.some((v) => Math.abs(yFor(v) - by) < 22);
+    const baseLabelX = nearRightEnd ? padLeft + 6 : width - padRight;
+    const baseLabelAnchor = nearRightEnd ? 'start' : 'end';
+    const labelEl = spec.baseline.label
+      ? `<text x="${baseLabelX}" y="${Math.max(14, by - 6).toFixed(1)}" text-anchor="${baseLabelAnchor}" fill="var(--ink-muted)" font-size="10.5">${renderMixedMonoSvgText(spec.baseline.label)}</text>`
+      : '';
+    baselineSvg = `${lineEl}${labelEl}`;
+  }
+
+  const seriesMeta = seriesList.map((s) => ({
+    label: s.label,
+    color: resolveLogBarToneColor(s.tone),
+  }));
+
+  // Draw polylines (breaking cleanly on null values)
+  const polylinesSvg = seriesMeta
+    .map((meta, sIdx) => {
+      const segments: Array<Array<{ x: number; y: number }>> = [];
+      let current: Array<{ x: number; y: number }> = [];
+      points.forEach((pt, pIdx) => {
+        const val = pt.values?.[sIdx] ?? null;
+        if (val === null) {
+          if (current.length > 0) {
+            segments.push(current);
+            current = [];
+          }
+        } else {
+          current.push({ x: xFor(pIdx), y: yFor(val) });
+        }
+      });
+      if (current.length > 0) segments.push(current);
+
+      return segments
+        .filter((seg) => seg.length > 1)
+        .map(
+          (seg) =>
+            `<polyline fill="none" stroke="${meta.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${seg.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')}" />`,
+        )
+        .join('');
+    })
+    .join('');
+
+  // Find first & last valid index for each series
+  const lastValidIdx = seriesMeta.map((_, sIdx) => {
+    for (let i = points.length - 1; i >= 0; i--) {
+      if ((points[i]?.values?.[sIdx] ?? null) !== null) return i;
+    }
+    return -1;
+  });
+  const firstValidIdx = seriesMeta.map((_, sIdx) => {
+    for (let i = 0; i < points.length; i++) {
+      if ((points[i]?.values?.[sIdx] ?? null) !== null) return i;
+    }
+    return -1;
+  });
+
+  const showAllPointLabels = seriesMeta.length === 2 && points.length <= 9;
+  const dotsAndLabelsSvg: string[] = [];
+
+  points.forEach((pt, pIdx) => {
+    const cx = xFor(pIdx);
+    const activeEntries: Array<{ sIdx: number; val: number; y: number; color: string; isLast: boolean; isFirst: boolean }> = [];
+    seriesMeta.forEach((meta, sIdx) => {
+      const val = pt.values?.[sIdx] ?? null;
+      if (val === null) return;
+      const isLast = pIdx === lastValidIdx[sIdx];
+      const isFirst = pIdx === firstValidIdx[sIdx];
+      const cy = yFor(val);
+      dotsAndLabelsSvg.push(
+        isLast
+          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.4" fill="${meta.color}" stroke="var(--surface-content)" stroke-width="1.8" />`
+          : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface-content)" stroke="${meta.color}" stroke-width="2.1" />`,
+      );
+      if (showAllPointLabels || isFirst || isLast) {
+        activeEntries.push({ sIdx, val, y: cy, color: meta.color, isLast, isFirst });
+      }
+    });
+
+    if (activeEntries.length > 0) {
+      // Sort top-to-bottom (smaller y = visually higher) so upper line labels go above dot and lower go below
+      activeEntries.sort((a, b) => a.y - b.y);
+      const placedYs: number[] = [];
+      const xAnchor =
+        points.length > 1
+          ? pIdx === 0
+            ? 'start'
+            : pIdx === points.length - 1
+              ? 'end'
+              : 'middle'
+          : 'middle';
+
+      activeEntries.forEach((entry, rank) => {
+        const preferAbove = activeEntries.length === 1 ? true : rank === 0;
+        let labelY = preferAbove ? entry.y - 9 : entry.y + 15;
+        labelY = Math.max(14, Math.min(padTop + plotH - 3, labelY));
+        for (const prevY of placedYs) {
+          if (Math.abs(labelY - prevY) < 14) {
+            labelY = Math.min(padTop + plotH - 3, prevY + 14);
+          }
+        }
+        placedYs.push(labelY);
+        const textFill = entry.isLast ? entry.color : 'var(--ink-secondary)';
+        const fontWeight = entry.isLast ? '700' : '500';
+        const fontSize = entry.isLast ? '11.5' : '10.5';
+        dotsAndLabelsSvg.push(
+          `<text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${xAnchor}" fill="${textFill}" font-size="${fontSize}" font-weight="${fontWeight}" class="font-mono-num">${escapeHtmlText(formatChartNumber(entry.val))}</text>`,
+        );
+      });
+    }
+
+    const showXLabel =
+      points.length <= 9 || pIdx === 0 || pIdx === points.length - 1 || pIdx % Math.ceil(points.length / 6) === 0;
+    if (showXLabel) {
+      const shortLabel = pt.label.slice(0, 12);
+      const xAnchor =
+        points.length > 1 && shortLabel.length > 4
+          ? pIdx === 0
+            ? 'start'
+            : pIdx === points.length - 1
+              ? 'end'
+              : 'middle'
+          : 'middle';
+      dotsAndLabelsSvg.push(
+        `<text x="${cx.toFixed(1)}" y="${height - 14}" text-anchor="${xAnchor}" fill="var(--ink-secondary)" font-size="11">${renderMixedMonoSvgText(shortLabel)}</text>`,
+      );
+    }
+  });
+
+  const legendHtml = `<div class="editorial-chart-legend" aria-label="범례">${seriesMeta
+    .map(
+      (meta) =>
+        `<span class="editorial-chart-legend-item"><span class="editorial-chart-legend-swatch" style="background-color:${meta.color}"></span><span>${escapeHtmlText(meta.label)}</span></span>`,
+    )
+    .join('')}</div>`;
+
+  const ariaSummary = points
+    .map((pt) => {
+      const pairText = seriesMeta
+        .map((m, idx) => {
+          const v = pt.values?.[idx] ?? null;
+          return v === null ? null : `${m.label} ${formatChartNumber(v)}`;
+        })
+        .filter(Boolean)
+        .join(' / ');
+      return `${pt.label}: ${pairText}`;
+    })
+    .join(', ');
+
+  return `<figure class="editorial-chart" data-editorial-chart="multi-line">
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '시계열 비교 차트')}</div>
+      ${legendHtml}
+    </figcaption>
+    <div class="editorial-line-wrap">
+      <svg viewBox="0 0 ${width} ${height}" class="editorial-line-svg" role="img" aria-label="${escapeHtmlAttr(`${spec.title || '시계열 비교 차트'}: ${ariaSummary}`)}">
+        ${gridSvg}
+        ${baselineSvg}
+        ${polylinesSvg}
+        ${dotsAndLabelsSvg.join('')}
+      </svg>
+    </div>
+    ${renderChartFooterHtml(spec)}
   </figure>`;
 }
 
@@ -736,10 +1148,6 @@ function renderLogBarChartHtml(spec: ParsedChartSpec): string {
     .map((p) => `${p.label} ${p.display || formatChartNumber(p.value)}${spec.unit ? ` ${spec.unit}` : ''}`)
     .join(', ');
 
-  const unitBadge = spec.unit
-    ? `로그 스케일 (눈금당 10배, 단위 ${spec.unit})`
-    : '로그 스케일 (눈금당 10배)';
-
   const footerBits: string[] = [];
   if (spec.note) footerBits.push(`<span>${escapeHtmlText(spec.note)}</span>`);
   if (spec.source) footerBits.push(`<span>출처: ${escapeHtmlText(spec.source)}</span>`);
@@ -751,7 +1159,6 @@ function renderLogBarChartHtml(spec: ParsedChartSpec): string {
   return `<figure class="editorial-chart" data-editorial-chart="log-bar">
     <figcaption class="editorial-chart-header">
       <div class="editorial-chart-title">${escapeHtmlText(spec.title || '로그 스케일 비교 차트')}</div>
-      <span class="editorial-chart-unit">${escapeHtmlText(unitBadge)}</span>
     </figcaption>
     <div class="editorial-line-wrap">
       <svg viewBox="0 0 ${width} ${height}" class="editorial-line-svg" role="img" aria-label="${escapeHtmlAttr(`${spec.title || '로그 스케일 비교 차트'}: ${ariaSummary}`)}">
@@ -824,11 +1231,13 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
       const token = `EDCHARTTOKEN${salt}S${slotIndex++}E`;
       const parsed = parseChartBlock(rawBody);
       const rendered = parsed
-        ? parsed.type === 'line'
-          ? renderLineChartHtml(parsed)
-          : parsed.type === 'log-bar'
-            ? renderLogBarChartHtml(parsed)
-            : renderBarChartHtml(parsed)
+        ? parsed.type === 'multi-line'
+          ? renderMultiLineChartHtml(parsed)
+          : parsed.type === 'line'
+            ? renderLineChartHtml(parsed)
+            : parsed.type === 'log-bar'
+              ? renderLogBarChartHtml(parsed)
+              : renderBarChartHtml(parsed)
         : renderChartFallbackHtml(rawBody);
       chartSlots.set(token, rendered);
       return `\n\n${token}\n\n`;

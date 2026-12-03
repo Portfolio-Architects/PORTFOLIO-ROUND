@@ -1,6 +1,14 @@
 import type { DbClient } from './db.js';
 
-export type MarketPulseId = 'sp500' | 'kospi' | 'usdkrw' | 'us10y';
+export type MarketPulseId =
+  | 'sp500'
+  | 'nasdaq'
+  | 'kospi'
+  | 'usdkrw'
+  | 'us10y'
+  | 'wti'
+  | 'gold'
+  | 'vix';
 export type MarketPulseDirection = 'up' | 'down' | 'flat';
 export type MarketPulseSource = 'yahoo' | 'naver';
 
@@ -27,9 +35,9 @@ interface IndicatorSpec {
   id: MarketPulseId;
   label: string;
   yahooSymbol: string;
-  naverUrl: string;
-  naverKind: 'index' | 'marketIndex';
-  unit: 'points' | 'krw' | 'yield';
+  naverUrl?: string;
+  naverKind?: 'index' | 'marketIndex';
+  unit: 'points' | 'krw' | 'yield' | 'usd';
 }
 
 export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
@@ -38,6 +46,14 @@ export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
     label: 'S&P 500',
     yahooSymbol: '^GSPC',
     naverUrl: 'https://api.stock.naver.com/index/.INX/basic',
+    naverKind: 'index',
+    unit: 'points',
+  },
+  {
+    id: 'nasdaq',
+    label: '나스닥',
+    yahooSymbol: '^IXIC',
+    naverUrl: 'https://api.stock.naver.com/index/.IXIC/basic',
     naverKind: 'index',
     unit: 'points',
   },
@@ -66,6 +82,30 @@ export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
       'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=bond&reutersCode=US10YT=RR',
     naverKind: 'marketIndex',
     unit: 'yield',
+  },
+  {
+    id: 'wti',
+    label: 'WTI 유가',
+    yahooSymbol: 'CL=F',
+    naverUrl:
+      'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=energy&reutersCode=CLcv1',
+    naverKind: 'marketIndex',
+    unit: 'usd',
+  },
+  {
+    id: 'gold',
+    label: '금',
+    yahooSymbol: 'GC=F',
+    naverUrl:
+      'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=GCcv1',
+    naverKind: 'marketIndex',
+    unit: 'usd',
+  },
+  {
+    id: 'vix',
+    label: 'VIX',
+    yahooSymbol: '^VIX',
+    unit: 'points',
   },
 ];
 
@@ -118,7 +158,11 @@ export function buildMarketPulseItem(params: {
     direction === 'up' ? `+${absPct}%` : direction === 'down' ? `-${absPct}%` : '0.00%';
 
   const valueDisplay =
-    spec.unit === 'krw' ? formatDecimal(value, 1) : formatDecimal(value, 2);
+    spec.unit === 'krw'
+      ? formatDecimal(value, 1)
+      : spec.unit === 'usd'
+        ? `$${formatDecimal(value, value >= 1000 ? 1 : 2)}`
+        : formatDecimal(value, 2);
 
   return {
     id: spec.id,
@@ -290,6 +334,7 @@ async function fetchNaverQuote(
   fetchFn: typeof fetch,
   nowIso: string,
 ): Promise<MarketPulseItem | null> {
+  if (!spec.naverUrl) return null;
   try {
     const res = await fetchFn(spec.naverUrl, {
       headers: {

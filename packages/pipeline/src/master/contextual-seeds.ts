@@ -13,7 +13,7 @@ export interface MasterCompanySeed {
 }
 
 /**
- * 미국·한국 상장사가 아니지만 2차 연쇄 효과의 핵심 원인이 되는 비상장/해외참고 엔티티.
+ * 비상장 주체이지만 2차 연쇄 효과의 핵심 원인이 되는 참고 엔티티.
  * ticker와 tvSymbol은 반드시 null이며, 투자 종목 상세나 TradingView 위젯에 노출되지 않는다.
  */
 export const CONTEXTUAL_ENTITY_SEEDS: readonly MasterCompanySeed[] = [
@@ -73,39 +73,6 @@ export const CONTEXTUAL_ENTITY_SEEDS: readonly MasterCompanySeed[] = [
     sectorCode: 'defense_shipbuilding',
   },
   {
-    id: 'ctx-catl',
-    entityType: 'contextual_entity',
-    market: 'GLOBAL',
-    ticker: null,
-    tvSymbol: null,
-    nameKo: 'CATL',
-    nameEn: 'Contemporary Amperex Technology',
-    aliases: ['닝더스다이', 'CATL 배터리'],
-    sectorCode: 'mobility_battery',
-  },
-  {
-    id: 'ctx-byd',
-    entityType: 'contextual_entity',
-    market: 'GLOBAL',
-    ticker: null,
-    tvSymbol: null,
-    nameKo: 'BYD',
-    nameEn: 'BYD Company',
-    aliases: ['비야디'],
-    sectorCode: 'mobility_battery',
-  },
-  {
-    id: 'ctx-tel',
-    entityType: 'contextual_entity',
-    market: 'GLOBAL',
-    ticker: null,
-    tvSymbol: null,
-    nameKo: '도쿄일렉트론',
-    nameEn: 'Tokyo Electron',
-    aliases: ['TEL', 'Tokyo Electron Limited'],
-    sectorCode: 'semiconductor_ai',
-  },
-  {
     id: 'ctx-huawei',
     entityType: 'contextual_entity',
     market: 'GLOBAL',
@@ -127,33 +94,11 @@ export const CONTEXTUAL_ENTITY_SEEDS: readonly MasterCompanySeed[] = [
     aliases: ['TikTok', '틱톡'],
     sectorCode: 'consumer_platform',
   },
-  {
-    id: 'ctx-aramco',
-    entityType: 'contextual_entity',
-    market: 'GLOBAL',
-    ticker: null,
-    tvSymbol: null,
-    nameKo: '사우디 아람코',
-    nameEn: 'Saudi Aramco',
-    aliases: ['아람코', 'Aramco'],
-    sectorCode: 'power_energy',
-  },
-  {
-    id: 'ctx-airbus',
-    entityType: 'contextual_entity',
-    market: 'GLOBAL',
-    ticker: null,
-    tvSymbol: null,
-    nameKo: '에어버스',
-    nameEn: 'Airbus',
-    aliases: ['Airbus SE'],
-    sectorCode: 'defense_shipbuilding',
-  },
 ];
 
 /**
- * 한·미 핵심 상장사의 한국어 명칭·약칭 보강 시드.
- * SEC / OpenDART 전체 상장사 동기화 결과와 병합해 한국어 별칭 매칭률을 극대화한다.
+ * 한·미 및 주요 제3국(일본·중국·홍콩·대만·유럽·중동) 핵심 상장사의 한국어 명칭·별칭 시드.
+ * SEC / OpenDART 전체 상장사 동기화 결과와 병합해 한국어 별칭 및 글로벌 티커 매칭률을 극대화한다.
  */
 export const CURATED_LISTED_STOCK_SEEDS: readonly MasterCompanySeed[] = [
   { id: 'us-dell', entityType: 'listed_stock', market: 'US', ticker: 'DELL', tvSymbol: 'NYSE:DELL', nameKo: '델 테크놀로지스', nameEn: 'Dell Technologies', aliases: ['델', 'Dell'], sectorCode: 'semiconductor_ai' },
@@ -201,4 +146,12 @@ export const CURATED_LISTED_STOCK_SEEDS: readonly MasterCompanySeed[] = [
   { id: 'kr-035720', entityType: 'listed_stock', market: 'KR', ticker: '035720', tvSymbol: 'KRX:035720', nameKo: '카카오', nameEn: 'Kakao', aliases: ['Kakao'], sectorCode: 'consumer_platform' },
   { id: 'kr-005490', entityType: 'listed_stock', market: 'KR', ticker: '005490', tvSymbol: 'KRX:005490', nameKo: 'POSCO홀딩스', nameEn: 'POSCO Holdings', aliases: ['포스코', '포스코홀딩스'], sectorCode: 'materials_industrial' },
   { id: 'kr-010130', entityType: 'listed_stock', market: 'KR', ticker: '010130', tvSymbol: 'KRX:010130', nameKo: '고려아연', nameEn: 'Korea Zinc', aliases: ['Korea Zinc'], sectorCode: 'materials_industrial' },
+  // Verified 3rd-country listed stocks (Japan, Taiwan, China, Hong Kong, Europe, Middle East)
+  { id: 'ctx-murata', entityType: 'listed_stock', market: 'GLOBAL', ticker: '6981', tvSymbol: 'TSE:6981', nameKo: '무라타 제작소', nameEn: 'Murata Manufacturing', aliases: ['무라타', '무라타제작소', 'Murata'], sectorCode: 'materials_industrial' },
+  { id: 'ctx-tel', entityType: 'listed_stock', market: 'GLOBAL', ticker: '8035', tvSymbol: 'TSE:8035', nameKo: '도쿄일렉트론', nameEn: 'Tokyo Electron', aliases: ['TEL', 'Tokyo Electron Limited'], sectorCode: 'semiconductor_ai' },
+  { id: 'ctx-catl', entityType: 'listed_stock', market: 'GLOBAL', ticker: '300750', tvSymbol: 'SZSE:300750', nameKo: 'CATL', nameEn: 'Contemporary Amperex Technology', aliases: ['닝더스다이', 'CATL 배터리'], sectorCode: 'mobility_battery' },
+  { id: 'ctx-byd', entityType: 'listed_stock', market: 'GLOBAL', ticker: '1211', tvSymbol: 'HKEX:1211', nameKo: 'BYD', nameEn: 'BYD Company', aliases: ['비야디'], sectorCode: 'mobility_battery' },
+  { id: 'ctx-airbus', entityType: 'listed_stock', market: 'GLOBAL', ticker: 'AIR', tvSymbol: 'EURONEXT:AIR', nameKo: '에어버스', nameEn: 'Airbus', aliases: ['Airbus SE'], sectorCode: 'defense_shipbuilding' },
+  { id: 'ctx-aramco', entityType: 'listed_stock', market: 'GLOBAL', ticker: '2222', tvSymbol: 'TADAWUL:2222', nameKo: '사우디 아람코', nameEn: 'Saudi Aramco', aliases: ['아람코', 'Aramco'], sectorCode: 'power_energy' },
+  { id: 'global-twse-2327', entityType: 'listed_stock', market: 'GLOBAL', ticker: '2327', tvSymbol: 'TWSE:2327', nameKo: '야게오', nameEn: 'Yageo Corporation', aliases: ['야게오', 'Yageo'], sectorCode: 'materials_industrial' },
 ];

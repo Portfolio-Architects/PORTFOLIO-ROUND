@@ -111,6 +111,9 @@ describe('company master sync & resolver', () => {
     expect(resolver.resolveAny('KRX:005930')?.nameKo).toBe('삼성전자');
     expect(resolver.resolveAny('NASDAQ:MU')?.nameKo).toBe('마이크론 테크놀로지');
     expect(resolver.resolveAny('델')?.tvSymbol).toBe('NYSE:DELL');
+    expect(resolver.resolveAny('무라타')?.tvSymbol).toBe('TSE:6981');
+    expect(resolver.resolveListedStock({ market: 'GLOBAL', ticker: '6981.T', nameKo: '무라타 제작소' })?.tvSymbol).toBe('TSE:6981');
+    expect(resolver.resolveListedStock({ ticker: 'TSE:8035' })?.nameKo).toBe('도쿄일렉트론');
     expect(normalizeCompanyLookupKey('(주)삼성전자')).toBe('삼성전자');
   });
 

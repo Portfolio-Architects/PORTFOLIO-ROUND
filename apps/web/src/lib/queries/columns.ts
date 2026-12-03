@@ -15,6 +15,7 @@ export interface PublishedColumnSummary {
     entityType: EntityType;
     market: 'US' | 'KR' | 'GLOBAL';
     ticker: string | null;
+    tvSymbol: string | null;
     nameKo: string;
   }>;
 }
@@ -38,7 +39,7 @@ export async function fetchPublishedColumns(
       .all<Record<string, unknown>>(),
     db
       .prepare(`
-        SELECT cc.column_id, c.id AS company_id, c.entity_type, c.market, c.ticker, c.name_ko
+        SELECT cc.column_id, c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko
         FROM column_companies cc
         JOIN companies c ON c.id = cc.company_id
       `)
@@ -54,6 +55,7 @@ export async function fetchPublishedColumns(
       entityType: r.entity_type as EntityType,
       market: r.market as 'US' | 'KR' | 'GLOBAL',
       ticker: r.ticker ? String(r.ticker) : null,
+      tvSymbol: r.tv_symbol ? String(r.tv_symbol) : null,
       nameKo: String(r.name_ko),
     });
   }
@@ -107,7 +109,7 @@ export async function fetchPublishedColumnBySlug(
 
   const tagsRes = await db
     .prepare(`
-      SELECT c.id AS company_id, c.entity_type, c.market, c.ticker, c.name_ko
+      SELECT c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko
       FROM column_companies cc
       JOIN companies c ON c.id = cc.company_id
       WHERE cc.column_id = ?
@@ -130,6 +132,7 @@ export async function fetchPublishedColumnBySlug(
       entityType: r.entity_type as EntityType,
       market: r.market as 'US' | 'KR' | 'GLOBAL',
       ticker: r.ticker ? String(r.ticker) : null,
+      tvSymbol: r.tv_symbol ? String(r.tv_symbol) : null,
       nameKo: String(r.name_ko),
     })),
   };

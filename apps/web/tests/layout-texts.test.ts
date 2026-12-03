@@ -8,14 +8,14 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     const db = createSeededTestD1();
     try {
       const initial = await loadSiteContext(db);
-      expect(initial.texts['nav.tab_home']).toBe('오늘의 관점');
+      expect(initial.texts['nav.tab_home']).toBe('라운드 홈');
       expect(initial.texts['brand.name']).toBe('라운드');
-      expect(initial.texts['brand.subtitle']).toBe('다르게 보는 주식과 세상');
-      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 다르게 보는 주식과 세상');
+      expect(initial.texts['brand.subtitle']).toBe('숫자로 다시 읽는 시장과 기업');
+      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 숫자로 다시 읽는 시장과 기업');
       expect(initial.texts['footer.copyright']).toContain('라운드 (Round)');
       expect(isAdEnabled(initial.texts)).toBe(false);
       expect(isFeatureEnabled(initial.texts, 'features.enable_map')).toBe(false);
-      expect(isFeatureEnabled(initial.texts, 'features.enable_company_pages')).toBe(false);
+      expect(isFeatureEnabled(initial.texts, 'features.enable_company_pages')).toBe(true);
       expect(isFeatureEnabled(initial.texts, 'features.enable_columns_tab')).toBe(false);
       expect(initial.sectors).toHaveLength(9);
 
@@ -47,7 +47,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
         .run();
 
       const restored = await loadSiteContext(db);
-      expect(restored.texts['nav.tab_home']).toBe('오늘의 관점');
+      expect(restored.texts['nav.tab_home']).toBe('라운드 홈');
       expect(isAdEnabled(restored.texts)).toBe(false);
       expect(isFeatureEnabled(restored.texts, 'features.enable_map')).toBe(false);
       expect(restored.sectors.find((s) => s.code === 'semiconductor_ai')?.displayLabel).toBe('반도체·AI');

@@ -15,12 +15,14 @@ export function normalizeCompanyLookupKey(raw: string): string {
 export function normalizeTicker(raw: string): string {
   const cleaned = raw.trim().toUpperCase();
   const afterColon = cleaned.includes(':') ? cleaned.split(':').pop() ?? cleaned : cleaned;
-  const withoutKrSuffix = afterColon.replace(/\.KS$|\.KQ$/i, '').trim();
+  const withoutExchangeSuffix = afterColon
+    .replace(/\.(KS|KQ|T|TW|TWO|HK|SS|SZ|PA|SR)$/i, '')
+    .trim();
   // Normalize US class-share hyphen to dot (e.g. BRK-B -> BRK.B) for TradingView/SEC parity
-  if (/^[A-Z]{1,5}-[A-Z]{1,2}$/.test(withoutKrSuffix)) {
-    return withoutKrSuffix.replace('-', '.');
+  if (/^[A-Z]{1,5}-[A-Z]{1,2}$/.test(withoutExchangeSuffix)) {
+    return withoutExchangeSuffix.replace('-', '.');
   }
-  return withoutKrSuffix;
+  return withoutExchangeSuffix;
 }
 
 export interface ResolveQuery {
@@ -79,7 +81,7 @@ export class CompanyResolver {
   }
 
   /**
-   * Resolves ONLY a verified US or KR listed stock.
+   * Resolves ONLY a verified listed stock (US, KR, or curated GLOBAL exchanges).
    * Rejects fabricated tickers and never promotes a contextual_entity to listed_stock.
    */
   resolveListedStock(query: ResolveQuery): MasterCompanySeed | null {
@@ -92,7 +94,7 @@ export class CompanyResolver {
       }
 
       const normTicker = normalizeTicker(rawTicker);
-      if (query.market === 'US' || query.market === 'KR') {
+      if (query.market === 'US' || query.market === 'KR' || query.market === 'GLOBAL') {
         const scoped = this.byMarketTicker.get(`${query.market}:${normTicker}`);
         if (scoped && scoped.entityType === 'listed_stock') return scoped;
       }
