@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ImpactDirection } from '@second-order/shared';
+import type { ImpactDirection } from '@second-order/shared/client';
 import type { StockChartSnapshot } from '../lib/stock-chart.js';
 import {
   alignPostPublishSeries,

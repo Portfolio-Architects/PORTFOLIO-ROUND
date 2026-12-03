@@ -36,6 +36,7 @@ export default defineConfig({
   }),
   integrations: [react()],
   vite: {
+    ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
     plugins: [tailwindcss(), react19CloudflareEdgeAlias()],
     ssr: {
       external: ['node:sqlite', 'node:fs', 'node:path', 'node:url', 'node:crypto'],

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SectorCode, SectorRecord } from '@second-order/shared';
+import type { SectorCode, SectorRecord } from '@second-order/shared/client';
 import {
   formatKrwVolumeParts,
   SECTOR_FLOW_SPECS,

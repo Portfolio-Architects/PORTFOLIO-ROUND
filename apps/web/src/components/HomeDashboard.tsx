@@ -5,7 +5,7 @@ import {
   type SectorCode,
   type SectorRecord,
   type ThesisStatus,
-} from '@second-order/shared';
+} from '@second-order/shared/client';
 import {
   filterFeedAndReconcileDonut,
   type FeedContentTypeFilter,
@@ -13,7 +13,7 @@ import {
   type FeedPeriod,
   type FeedThesisFilter,
   type UnifiedFeedItem,
-} from '../lib/queries/feed.js';
+} from '../lib/feed-filter.js';
 import type { SectorFlowSnapshot } from '../lib/sector-flow.js';
 import { SignatureDonut } from './SignatureDonut.js';
 import { UnifiedFeed } from './UnifiedFeed.js';

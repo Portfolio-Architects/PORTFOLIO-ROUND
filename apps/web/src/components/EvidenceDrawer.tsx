@@ -1,4 +1,4 @@
-import { IMPACT_DIRECTION_LABELS, SIGNAL_TYPE_LABELS } from '@second-order/shared';
+import { IMPACT_DIRECTION_LABELS, SIGNAL_TYPE_LABELS } from '@second-order/shared/client';
 import type {
   GraphColumnLink,
   GraphCompanyNode,

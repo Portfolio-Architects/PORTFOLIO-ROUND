@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CompanyProfile, CompanyProfileRow } from '@second-order/shared';
+import type { CompanyProfile, CompanyProfileRow } from '@second-order/shared/client';
 import type { StockChartSnapshot } from '../lib/stock-chart.js';
 import { StockRsiChart } from './StockRsiChart.tsx';
 

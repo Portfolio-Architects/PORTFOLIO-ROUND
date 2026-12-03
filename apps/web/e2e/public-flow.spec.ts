@@ -794,4 +794,66 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     });
     expect(monoHangul).toEqual([]);
   });
+
+  test('Inline briefing editor hydrates cleanly, opens modal, renders preview, and closes without console errors', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+
+    await page.goto('/');
+    const firstBriefingHref = await page
+      .locator('a[href^="/briefings/"]')
+      .first()
+      .getAttribute('href');
+    expect(firstBriefingHref).toBeTruthy();
+
+    await page.goto(firstBriefingHref!);
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(
+          'astro-island[component-url*="BriefingInlineEditor"][ssr]',
+        ),
+    );
+
+    const editBtn = page.getByTestId('inline-edit-trigger');
+    await expect(editBtn).toBeVisible();
+    await editBtn.click();
+
+    const dialog = page.getByTestId('briefing-inline-editor');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#edit-briefing-title')).not.toHaveValue('');
+    await expect(dialog.locator('#edit-briefing-body')).not.toHaveValue('');
+
+    // Switch to preview tab and confirm server-rendered preview succeeds
+    const previewResPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/editor/briefing') && res.request().method() === 'POST',
+    );
+    await dialog.getByRole('tab', { name: '미리보기' }).click();
+    const previewRes = await previewResPromise;
+    expect(previewRes.status()).toBe(200);
+    await expect(dialog.locator('.editorial-prose')).toBeVisible();
+
+    // Close modal cleanly via Cancel button
+    await dialog.getByRole('button', { name: '취소' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(consoleErrors).toEqual([]);
+  });
 });

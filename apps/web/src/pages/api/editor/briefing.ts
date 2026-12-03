@@ -21,11 +21,11 @@ const EditorBriefingPatchSchema = z.object({
   slug: z.string().trim().min(1).max(160),
   title: z.string().trim().min(1, '제목을 입력해 주세요.').max(180),
   summary: z.string().trim().max(600),
-  bodyMarkdown: z.string().trim().min(1, '본문을 입력해 주세요.').max(50_000),
+  bodyMarkdown: z.string().trim().min(1, '본문을 입력해 주세요.').max(120_000),
   sourceName: z.string().trim().max(160),
   sourceUrl: OptionalHttpUrlSchema,
-  sourceFactSummary: z.string().trim().max(800),
-  baseScenario: z.string().trim().max(1000),
+  sourceFactSummary: z.string().trim().max(1000),
+  baseScenario: z.string().trim().max(1200),
   counterScenario: z.string().trim().max(1000),
   confidencePct: z.number().int().min(0).max(100).nullable().optional(),
   biasNote: z.string().trim().max(1000),
@@ -35,7 +35,7 @@ const EditorBriefingPatchSchema = z.object({
 });
 
 const EditorPreviewSchema = z.object({
-  bodyMarkdown: z.string().max(50_000),
+  bodyMarkdown: z.string().max(120_000),
 });
 
 export const POST: APIRoute = async ({ request, url, locals }) => {

@@ -4,13 +4,13 @@ import {
   IMPACT_DIRECTION_LABELS,
   type SectorCode,
   type SectorRecord,
-} from '@second-order/shared';
+} from '@second-order/shared/client';
 import type {
   BriefingFeedItem,
   ColumnFeedItem,
   FeedCompanyChip,
   UnifiedFeedItem,
-} from '../lib/queries/feed.js';
+} from '../lib/feed-filter.js';
 import { AdSlotInline } from './AdSlotInline.js';
 
 interface UnifiedFeedProps {

@@ -3,7 +3,7 @@ import {
   THESIS_STATUS_LABELS,
   type FollowupLogItem,
   type ThesisStatus,
-} from '@second-order/shared';
+} from '@second-order/shared/client';
 
 export interface EditableBriefingData {
   slug: string;
@@ -166,8 +166,12 @@ export function BriefingInlineEditor({
 
       setSaveSuccess(true);
       const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.delete('edit');
-      window.location.replace(nextUrl.pathname + nextUrl.search + nextUrl.hash);
+      if (nextUrl.searchParams.has('edit')) {
+        nextUrl.searchParams.delete('edit');
+        window.location.replace(nextUrl.pathname + nextUrl.search + nextUrl.hash);
+      } else {
+        window.location.reload();
+      }
     } catch {
       setSaveError('네트워크 오류가 발생했습니다. 다시 시도해 주세요.');
     } finally {
@@ -336,7 +340,7 @@ export function BriefingInlineEditor({
           aria-modal="true"
           aria-label="글 인라인 편집"
           data-testid="briefing-inline-editor"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-6"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3 sm:p-6"
         >
           {!authenticated ? (
             <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] p-5">

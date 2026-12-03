@@ -1,5 +1,4 @@
 import {
-  aggregateSectorCounts,
   countReadableChars,
   estimateReadingMinutes,
   extractExcerpt,
@@ -13,73 +12,25 @@ import {
   type ThesisStatus,
 } from '@second-order/shared';
 import type { DbClient } from '../db.js';
+import type {
+  BriefingFeedItem,
+  ColumnFeedItem,
+  FeedCompanyChip,
+  UnifiedFeedItem,
+} from '../feed-filter.js';
 
-export type FeedPeriod = '7d' | '30d' | 'all';
-export type FeedContentTypeFilter = 'all' | 'briefing' | 'column';
-export type FeedMarketFilter = 'ALL' | 'US' | 'KR' | 'GLOBAL';
-export type FeedThesisFilter = ThesisStatus | 'all';
-
-export interface FeedCompanyChip {
-  id: string;
-  entityType: EntityType;
-  market: 'US' | 'KR' | 'GLOBAL';
-  ticker: string | null;
-  tvSymbol: string | null;
-  nameKo: string;
-  nameEn: string;
-  impactDirection?: ImpactDirection;
-  rationale?: string;
-}
-
-export interface BriefingFeedItem {
-  kind: 'briefing';
-  id: string;
-  slug: string;
-  title: string;
-  summary: string;
-  excerpt: string;
-  coverImageUrl: string;
-  sectorCode: SectorCode;
-  signalType: SignalType;
-  marketScope: MarketScope;
-  thesisStatus: ThesisStatus;
-  confidencePct: number | null;
-  readableCharCount: number;
-  readingMinutes: number;
-  hasTable: boolean;
-  hasChart: boolean;
-  followupCount: number;
-  latestFollowupDate: string | null;
-  sourceName: string;
-  sourceUrl: string;
-  sourceFactSummary: string;
-  surfaceNews: string;
-  hiddenMechanism: string;
-  secondOrderImpact: string;
-  counterScenario: string;
-  nonObviousScore: number;
-  editorNote: string;
-  isPinned: boolean;
-  publishedAt: string;
-  issueSlug: string | null;
-  issueTitle: string | null;
-  companies: FeedCompanyChip[];
-}
-
-export interface ColumnFeedItem {
-  kind: 'column';
-  id: string;
-  slug: string;
-  title: string;
-  summary: string;
-  coverImageUrl: string;
-  sectorCode: SectorCode;
-  isPinned: boolean;
-  publishedAt: string;
-  companies: FeedCompanyChip[];
-}
-
-export type UnifiedFeedItem = BriefingFeedItem | ColumnFeedItem;
+export {
+  filterFeedAndReconcileDonut,
+  type BriefingFeedItem,
+  type ColumnFeedItem,
+  type FeedCompanyChip,
+  type FeedContentTypeFilter,
+  type FeedFilterState,
+  type FeedMarketFilter,
+  type FeedPeriod,
+  type FeedThesisFilter,
+  type UnifiedFeedItem,
+} from '../feed-filter.js';
 
 export async function fetchUnifiedPublishedFeed(
   db: DbClient,
@@ -298,107 +249,4 @@ export async function fetchUnifiedPublishedFeed(
   });
 
   return combined;
-}
-
-export interface FeedFilterState {
-  period: FeedPeriod;
-  contentType: FeedContentTypeFilter;
-  market: FeedMarketFilter;
-  sector: SectorCode | null;
-  signalType?: SignalType | 'all';
-  thesisStatus?: FeedThesisFilter;
-  query: string;
-}
-
-function itemMatchesSignalType(item: UnifiedFeedItem, signalType?: SignalType | 'all'): boolean {
-  if (!signalType || signalType === 'all') return true;
-  if (item.kind !== 'briefing') return false;
-  return item.signalType === signalType;
-}
-
-function itemMatchesThesisStatus(
-  item: UnifiedFeedItem,
-  thesisStatus?: FeedThesisFilter,
-): boolean {
-  if (!thesisStatus || thesisStatus === 'all') return true;
-  if (item.kind !== 'briefing') return false;
-  return item.thesisStatus === thesisStatus;
-}
-
-function itemMatchesMarket(item: UnifiedFeedItem, market: FeedMarketFilter): boolean {
-  if (market === 'ALL') return true;
-  if (item.kind === 'briefing') {
-    if (market === 'GLOBAL') {
-      return item.marketScope === 'GLOBAL' || item.sectorCode === 'macro_shift';
-    }
-    if (item.marketScope === 'US_KR') return true;
-    return item.marketScope === market;
-  }
-  if (market === 'GLOBAL') {
-    return item.sectorCode === 'macro_shift' || item.companies.length === 0;
-  }
-  return item.companies.some((c) => c.market === market);
-}
-
-function itemMatchesPeriod(item: UnifiedFeedItem, period: FeedPeriod, nowMs: number): boolean {
-  if (period === 'all') return true;
-  const days = period === '7d' ? 7 : 30;
-  const pubMs = Date.parse(item.publishedAt);
-  if (Number.isNaN(pubMs)) return true;
-  return nowMs - pubMs <= days * 24 * 60 * 60 * 1000;
-}
-
-function itemMatchesQuery(item: UnifiedFeedItem, rawQuery: string): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return true;
-  const haystackParts: string[] = [item.title];
-  if (item.kind === 'briefing') {
-    haystackParts.push(
-      item.summary,
-      item.excerpt,
-      item.surfaceNews,
-      item.hiddenMechanism,
-      item.secondOrderImpact,
-      item.sourceName,
-      item.issueTitle ?? '',
-    );
-  } else {
-    haystackParts.push(item.summary);
-  }
-  for (const c of item.companies) {
-    haystackParts.push(c.nameKo, c.nameEn, c.ticker ?? '', c.tvSymbol ?? '');
-  }
-  return haystackParts.join(' ').toLowerCase().includes(q);
-}
-
-/**
- * Single source of truth reconciling left Signature Donut counts & right Unified Feed items.
- * Donut counts are computed on `baseFiltered` (period + contentType + market + thesisStatus + query).
- * Right list applies `sector` on top of `baseFiltered`, guaranteeing slice count === visible list count.
- */
-export function filterFeedAndReconcileDonut(
-  allItems: readonly UnifiedFeedItem[],
-  filter: FeedFilterState,
-  nowMs = Date.now(),
-) {
-  const baseFiltered = allItems.filter(
-    (item) =>
-      (filter.contentType === 'all' || item.kind === filter.contentType) &&
-      itemMatchesSignalType(item, filter.signalType) &&
-      itemMatchesThesisStatus(item, filter.thesisStatus) &&
-      itemMatchesPeriod(item, filter.period, nowMs) &&
-      itemMatchesMarket(item, filter.market) &&
-      itemMatchesQuery(item, filter.query),
-  );
-
-  const donut = aggregateSectorCounts(baseFiltered);
-  const visibleItems = filter.sector
-    ? baseFiltered.filter((item) => item.sectorCode === filter.sector)
-    : baseFiltered;
-
-  return {
-    baseFiltered,
-    visibleItems,
-    donut,
-  };
 }

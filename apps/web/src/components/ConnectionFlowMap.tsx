@@ -5,7 +5,7 @@ import {
   type MarketScope,
   type SectorCode,
   type SectorRecord,
-} from '@second-order/shared';
+} from '@second-order/shared/client';
 import type {
   GraphColumnLink,
   GraphCompanyNode,

@@ -28,5 +28,9 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
+    env: {
+      ...process.env,
+      VITE_CACHE_DIR: 'node_modules/.vite-e2e',
+    },
   },
 });
