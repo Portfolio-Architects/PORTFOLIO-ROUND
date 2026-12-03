@@ -20,9 +20,25 @@ export interface ArchivedTasteExample {
   editorNote?: string;
 }
 
+export interface EditDiffPair {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface EditDiffTasteExample {
+  slug: string;
+  title: string;
+  editReason?: string;
+  createdAt?: string;
+  diffs: readonly EditDiffPair[];
+}
+
 export interface OperatorTasteFeedback {
   recentPublished?: readonly PublishedTasteExample[];
   recentArchived?: readonly ArchivedTasteExample[];
+  recentEditDiffs?: readonly EditDiffTasteExample[];
 }
 
 export interface BuildSystemPromptOptions {
@@ -203,6 +219,31 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
         '[운영자가 보관·폐기한 초안 (이런 제목 스타일이나 뻔한 주제는 피하세요)]',
         ...lines,
       ].join('\n'),
+    );
+  }
+
+  const editDiffs = (options.tasteFeedback?.recentEditDiffs ?? [])
+    .filter((item) => Array.isArray(item.diffs) && item.diffs.length > 0)
+    .slice(0, 6);
+  if (editDiffs.length > 0) {
+    const MAX_EDIT_DIFF_BLOCK_CHARS = 1800;
+    const header =
+      '[운영자가 발행 글을 직접 고친 최신 수정 기록 (Before → After — 최우선 문체 신호로 반영)]';
+    const entryLines: string[] = [];
+    for (const entry of editDiffs) {
+      const titleLabel = (entry.title || entry.slug).trim();
+      const reason = entry.editReason?.trim();
+      const topLine = reason ? `- [${titleLabel}] (수정 메모: ${reason})` : `- [${titleLabel}]`;
+      const pairLines = entry.diffs
+        .slice(0, 3)
+        .map((d) => `  · ${d.label}: "${d.before}" → "${d.after}"`);
+      entryLines.push([topLine, ...pairLines].join('\n'));
+    }
+    const block = [header, ...entryLines].join('\n');
+    sections.push(
+      block.length > MAX_EDIT_DIFF_BLOCK_CHARS
+        ? `${block.slice(0, MAX_EDIT_DIFF_BLOCK_CHARS - 1).trimEnd()}…`
+        : block,
     );
   }
 

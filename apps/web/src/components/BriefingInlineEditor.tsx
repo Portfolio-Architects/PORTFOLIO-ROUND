@@ -75,6 +75,10 @@ export function BriefingInlineEditor({
   const [thesisStatus, setThesisStatus] = useState<ThesisStatus>(briefing.thesisStatus);
   const [followupLogs, setFollowupLogs] = useState<FollowupLogItem[]>(briefing.followupLogs);
 
+  // Edit learning log state
+  const [learnStyle, setLearnStyle] = useState(true);
+  const [editReason, setEditReason] = useState('');
+
   // Preview & save state
   const [previewHtml, setPreviewHtml] = useState<string>('');
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -153,6 +157,8 @@ export function BriefingInlineEditor({
           editorNote,
           thesisStatus,
           followupLogs: cleanedLogs,
+          learnStyle,
+          editReason,
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
@@ -183,8 +189,10 @@ export function BriefingInlineEditor({
     bodyMarkdown,
     briefing.slug,
     counterScenario,
+    editReason,
     editorNote,
     followupLogs,
+    learnStyle,
     parsedConfidence,
     saving,
     sourceFactSummary,
@@ -714,6 +722,37 @@ export function BriefingInlineEditor({
                     )}
                   </div>
                 )}
+              </div>
+
+              {/* Compact Style-Learning Log Strip */}
+              <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
+                <label
+                  htmlFor="edit-briefing-learn-style"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ink-secondary)] select-none"
+                >
+                  <input
+                    id="edit-briefing-learn-style"
+                    data-testid="inline-edit-learn-style"
+                    type="checkbox"
+                    checked={learnStyle}
+                    onChange={(e) => setLearnStyle(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--brand-coral)]"
+                  />
+                  <span>문체 학습 반영</span>
+                </label>
+                <label htmlFor="edit-briefing-reason" className="sr-only">
+                  수정 메모 (선택)
+                </label>
+                <input
+                  id="edit-briefing-reason"
+                  data-testid="inline-edit-reason"
+                  type="text"
+                  maxLength={200}
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                  placeholder="수정 메모 (선택 · 예: 상투어 제거, 문장 짧게 분리)"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none"
+                />
               </div>
             </div>
           )}

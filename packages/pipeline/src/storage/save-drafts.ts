@@ -266,7 +266,7 @@ export async function fetchIngestState(
 ): Promise<RemoteIngestState> {
   const empty: RemoteIngestState = {
     urlHashes: new Set(),
-    tasteFeedback: { recentPublished: [], recentArchived: [] },
+    tasteFeedback: { recentPublished: [], recentArchived: [], recentEditDiffs: [] },
   };
   const endpoint = `${siteUrl.replace(/\/$/, '')}/api/ingest/state`;
   try {
@@ -283,6 +283,7 @@ export async function fetchIngestState(
       urlHashes?: unknown;
       recentPublished?: unknown;
       recentArchived?: unknown;
+      recentEditDiffs?: unknown;
     };
     const urlHashes = Array.isArray(json.urlHashes)
       ? new Set(json.urlHashes.filter((h): h is string => typeof h === 'string'))
@@ -309,10 +310,45 @@ export async function fetchIngestState(
             editorNote: typeof r.editorNote === 'string' ? r.editorNote : undefined,
           }))
       : [];
+    const recentEditDiffs = Array.isArray(json.recentEditDiffs)
+      ? json.recentEditDiffs
+          .filter(
+            (r): r is {
+              slug: string;
+              title?: string;
+              editReason?: string;
+              createdAt?: string;
+              diffs?: unknown;
+            } =>
+              Boolean(r) &&
+              typeof r === 'object' &&
+              typeof (r as { slug?: unknown }).slug === 'string' &&
+              Array.isArray((r as { diffs?: unknown }).diffs),
+          )
+          .map((r) => {
+            const diffs = (r.diffs as unknown[]).filter(
+              (d): d is { field: string; label: string; before: string; after: string } =>
+                Boolean(d) &&
+                typeof d === 'object' &&
+                typeof (d as { field?: unknown }).field === 'string' &&
+                typeof (d as { label?: unknown }).label === 'string' &&
+                typeof (d as { before?: unknown }).before === 'string' &&
+                typeof (d as { after?: unknown }).after === 'string',
+            );
+            return {
+              slug: r.slug,
+              title: typeof r.title === 'string' && r.title.trim() ? r.title : r.slug,
+              editReason: typeof r.editReason === 'string' && r.editReason.trim() ? r.editReason : undefined,
+              createdAt: typeof r.createdAt === 'string' ? r.createdAt : undefined,
+              diffs,
+            };
+          })
+          .filter((entry) => entry.diffs.length > 0)
+      : [];
 
     return {
       urlHashes,
-      tasteFeedback: { recentPublished, recentArchived },
+      tasteFeedback: { recentPublished, recentArchived, recentEditDiffs },
     };
   } catch {
     return empty;

@@ -8,6 +8,8 @@ import {
   THESIS_STATUS_LABELS,
 } from '@second-order/shared/client';
 import { PATCH, POST } from '../src/pages/api/editor/briefing.js';
+import { GET as GET_INGEST_STATE } from '../src/pages/api/ingest/state.js';
+import { extractBriefingEditDiffs } from '../src/lib/edit-diff.js';
 import { createEditorSessionToken } from '../src/lib/editor-auth.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
@@ -103,14 +105,22 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
             editorNote: '테스트 에디터 메모',
             thesisStatus: 'revised',
             followupLogs: before!.followupLogs,
+            learnStyle: true,
+            editReason: '상투어 제거하고 문장 간결화',
           }),
         }),
         url: previewUrl,
         locals,
       } as Parameters<typeof PATCH>[0]);
       expect(patchRes.status).toBe(200);
-      const patchJson = (await patchRes.json()) as { ok: boolean };
+      const patchJson = (await patchRes.json()) as {
+        ok: boolean;
+        loggedDiffCount?: number;
+        learnStyle?: boolean;
+      };
       expect(patchJson.ok).toBe(true);
+      expect(patchJson.loggedDiffCount).toBeGreaterThanOrEqual(2);
+      expect(patchJson.learnStyle).toBe(true);
 
       const after = await fetchPublishedBriefingBySlug(db, targetSlug);
       expect(after?.title).toBe(updatedTitle);
@@ -118,8 +128,114 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
       expect(after?.editorNote).toBe('테스트 에디터 메모');
       expect(after?.thesisStatus).toBe('revised');
       expect(after?.bodyMarkdown).toContain('수정 확인 문단.');
+
+      // 3. Second edit with learnStyle: false (typo fix) should log in DB but NOT leak into ingest state
+      const typoPatchRes = await PATCH({
+        request: new Request(previewUrl, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify({
+            slug: before!.slug,
+            title: updatedTitle,
+            summary: '단순 오타 정정 테스트 요약문입니다.',
+            bodyMarkdown: `${before!.bodyMarkdown}\n\n수정 확인 문단.`,
+            sourceName: before!.sourceName,
+            sourceUrl: before!.sourceUrl,
+            sourceFactSummary: before!.sourceFactSummary,
+            baseScenario: before!.baseScenario,
+            counterScenario: before!.counterScenario,
+            confidencePct: before!.confidencePct,
+            biasNote: before!.biasNote,
+            editorNote: '테스트 에디터 메모',
+            thesisStatus: 'revised',
+            followupLogs: before!.followupLogs,
+            learnStyle: false,
+            editReason: '오타만 수정',
+          }),
+        }),
+        url: previewUrl,
+        locals,
+      } as Parameters<typeof PATCH>[0]);
+      expect(typoPatchRes.status).toBe(200);
+
+      const totalLogs = await db
+        .prepare('SELECT COUNT(*) AS cnt FROM briefing_edit_logs WHERE slug = ?')
+        .bind(targetSlug)
+        .first<{ cnt: number }>();
+      expect(Number(totalLogs?.cnt ?? 0)).toBe(2);
+
+      // 4. GET /api/ingest/state exposes ONLY learn_style=1 edit diffs for real-time pipeline feedback
+      const ingestLocals = {
+        runtime: {
+          env: {
+            DB: db,
+            INGEST_API_TOKEN: 'ingest-secret-token',
+          },
+        },
+      } as unknown as App.Locals;
+      const stateRes = await GET_INGEST_STATE({
+        request: new Request(`${origin}/api/ingest/state`, {
+          headers: { Authorization: 'Bearer ingest-secret-token' },
+        }),
+        locals: ingestLocals,
+      } as Parameters<typeof GET_INGEST_STATE>[0]);
+      expect(stateRes.status).toBe(200);
+      const stateJson = (await stateRes.json()) as {
+        recentEditDiffs: Array<{
+          slug: string;
+          editReason?: string;
+          diffs: Array<{ field: string; before: string; after: string }>;
+        }>;
+      };
+      expect(stateJson.recentEditDiffs).toHaveLength(1);
+      expect(stateJson.recentEditDiffs[0]?.editReason).toBe('상투어 제거하고 문장 간결화');
+      expect(stateJson.recentEditDiffs[0]?.diffs.some((d) => d.field === 'title')).toBe(true);
     } finally {
       db.close();
     }
+  });
+
+  it('extracts concise sentence-level prose diffs while ignoring chart code blocks', () => {
+    const base = {
+      title: '원엔 환율 하락',
+      summary: '최저치를 갈아치웠다. 수출 기업 표정은 다르다.',
+      bodyMarkdown: [
+        '첫 문장은 그대로 둔다. 두 번째 문장은 공식을 깨뜨린 신호로 보인다.',
+        '```chart\ntype: bar\nA: 10\n```',
+        '마지막 문단도 유지한다.',
+      ].join('\n\n'),
+      sourceFactSummary: '',
+      baseScenario: '',
+      counterScenario: '',
+      biasNote: '',
+      editorNote: '',
+    };
+    const edited = {
+      ...base,
+      summary: '19년 만에 820원대까지 내려왔다. 업종별 손익이 엇갈린다.',
+      bodyMarkdown: [
+        '첫 문장은 그대로 둔다. 두 번째 문장은 분위기가 달라졌다.',
+        '```chart\ntype: bar\nA: 12\n```',
+        '마지막 문단도 유지한다.',
+      ].join('\n\n'),
+    };
+
+    const res = extractBriefingEditDiffs(base, edited);
+    expect(res.changedFields).toEqual(['summary', 'bodyMarkdown']);
+    expect(res.diffs).toHaveLength(2);
+    expect(res.diffs[0]).toMatchObject({
+      field: 'summary',
+      before: '최저치를 갈아치웠다. 수출 기업 표정은 다르다.',
+      after: '19년 만에 820원대까지 내려왔다. 업종별 손익이 엇갈린다.',
+    });
+    expect(res.diffs[1]).toMatchObject({
+      field: 'bodyMarkdown',
+      before: '두 번째 문장은 공식을 깨뜨린 신호로 보인다.',
+      after: '두 번째 문장은 분위기가 달라졌다.',
+    });
   });
 });

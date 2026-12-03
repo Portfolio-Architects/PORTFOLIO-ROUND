@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { FollowupLogItemSchema, ThesisStatusSchema } from '@second-order/shared';
 import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
+import { extractBriefingEditDiffs } from '../../../lib/edit-diff.js';
 import {
   isRequestEditorAuthenticated,
   isSameOriginMutation,
@@ -32,6 +33,8 @@ const EditorBriefingPatchSchema = z.object({
   editorNote: z.string().trim().max(1000),
   thesisStatus: ThesisStatusSchema,
   followupLogs: z.array(FollowupLogItemSchema).max(50),
+  learnStyle: z.boolean().optional().default(true),
+  editReason: z.string().trim().max(200).optional().default(''),
 });
 
 const EditorPreviewSchema = z.object({
@@ -108,9 +111,25 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
   const data = parsed.data;
   const db = getDbFromLocals(locals);
   const existing = await db
-    .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
+    .prepare(
+      `SELECT id, title, summary, body_markdown, source_fact_summary,
+              base_scenario, counter_scenario, bias_note, editor_note
+       FROM briefings
+       WHERE slug = ?
+       LIMIT 1`,
+    )
     .bind(data.slug)
-    .first<{ id: string }>();
+    .first<{
+      id: string;
+      title: string | null;
+      summary: string | null;
+      body_markdown: string | null;
+      source_fact_summary: string | null;
+      base_scenario: string | null;
+      counter_scenario: string | null;
+      bias_note: string | null;
+      editor_note: string | null;
+    }>();
 
   if (!existing) {
     return new Response(JSON.stringify({ error: '해당 글을 찾을 수 없습니다.' }), {
@@ -118,6 +137,29 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       headers,
     });
   }
+
+  const extractedDiff = extractBriefingEditDiffs(
+    {
+      title: existing.title ?? '',
+      summary: existing.summary ?? '',
+      bodyMarkdown: existing.body_markdown ?? '',
+      sourceFactSummary: existing.source_fact_summary ?? '',
+      baseScenario: existing.base_scenario ?? '',
+      counterScenario: existing.counter_scenario ?? '',
+      biasNote: existing.bias_note ?? '',
+      editorNote: existing.editor_note ?? '',
+    },
+    {
+      title: data.title,
+      summary: data.summary,
+      bodyMarkdown: data.bodyMarkdown,
+      sourceFactSummary: data.sourceFactSummary,
+      baseScenario: data.baseScenario,
+      counterScenario: data.counterScenario,
+      biasNote: data.biasNote,
+      editorNote: data.editorNote,
+    },
+  );
 
   const updatedAt = new Date().toISOString();
   await db
@@ -158,8 +200,44 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     )
     .run();
 
-  return new Response(JSON.stringify({ ok: true, id: existing.id, updatedAt }), {
-    status: 200,
-    headers,
-  });
+  let loggedDiffCount = 0;
+  if (extractedDiff.diffs.length > 0) {
+    try {
+      const logId = `edit-${crypto.randomUUID()}`;
+      await db
+        .prepare(
+          `INSERT INTO briefing_edit_logs (
+             id, briefing_id, slug, changed_fields_json, diffs_json, edit_reason, learn_style, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          logId,
+          existing.id,
+          data.slug,
+          JSON.stringify(extractedDiff.changedFields),
+          JSON.stringify(extractedDiff.diffs),
+          data.editReason,
+          data.learnStyle ? 1 : 0,
+          updatedAt,
+        )
+        .run();
+      loggedDiffCount = extractedDiff.diffs.length;
+    } catch {
+      // Never block saving an edited post if the edit log table is not yet migrated
+    }
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      id: existing.id,
+      updatedAt,
+      loggedDiffCount,
+      learnStyle: data.learnStyle,
+    }),
+    {
+      status: 200,
+      headers,
+    },
+  );
 };

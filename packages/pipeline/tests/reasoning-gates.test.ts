@@ -492,7 +492,7 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(warnings.some((w) => w.includes("'~해봤다' 어미로 반복"))).toBe(true);
   });
 
-  it('parses urlHashes and operator taste signals from /api/ingest/state', async () => {
+  it('parses urlHashes, operator taste signals, and recentEditDiffs from /api/ingest/state and injects diffs into system prompt', async () => {
     const mockFetch: typeof fetch = async () =>
       new Response(
         JSON.stringify({
@@ -500,6 +500,22 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
           count: 2,
           recentPublished: [{ title: '삼성전기가 애플 MLCC 가격을 안 깎아준 이유', sectorCode: 'materials_industrial' }],
           recentArchived: [{ title: '단순 속보 초안', editorNote: '1차 뉴스라 보관' }],
+          recentEditDiffs: [
+            {
+              slug: 'krw-jpy-820-travel-vs-hyundai',
+              title: '엔화 820원대, 여행주는 웃는데 현대차는 부담인 이유',
+              editReason: '기사 상투어 제거',
+              createdAt: '2026-12-03T14:00:00.000Z',
+              diffs: [
+                {
+                  field: 'summary',
+                  label: '부제',
+                  before: '수출 기업 표정은 다르다.',
+                  after: '현대차 같은 수출 기업엔 부담이 커지는 걸까.',
+                },
+              ],
+            },
+          ],
         }),
         { status: 200 },
       );
@@ -512,6 +528,14 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(state.tasteFeedback.recentArchived).toEqual([
       { title: '단순 속보 초안', editorNote: '1차 뉴스라 보관' },
     ]);
+    expect(state.tasteFeedback.recentEditDiffs).toHaveLength(1);
+    expect(state.tasteFeedback.recentEditDiffs?.[0]?.editReason).toBe('기사 상투어 제거');
+
+    const prompt = buildSecondOrderSystemPrompt({ tasteFeedback: state.tasteFeedback });
+    expect(prompt).toContain('운영자가 발행 글을 직접 고친 최신 수정 기록');
+    expect(prompt).toContain('기사 상투어 제거');
+    expect(prompt).toContain('수출 기업 표정은 다르다.');
+    expect(prompt).toContain('현대차 같은 수출 기업엔 부담이 커지는 걸까.');
   });
 
   it('loads repo editorial/taste-profile.json and injects confirmed rules, hypotheses, and A/B choice pairs into the system prompt', () => {

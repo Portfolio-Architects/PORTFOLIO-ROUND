@@ -24,7 +24,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   }
 
   const db = getDbFromLocals(locals);
-  const [rawRes, pubRes, archRes] = await Promise.all([
+  const [rawRes, pubRes, archRes, editLogsRes] = await Promise.all([
     db
       .prepare(`
         SELECT url_hash
@@ -52,6 +52,23 @@ export const GET: APIRoute = async ({ request, locals }) => {
         LIMIT 5
       `)
       .all<{ title: string; editor_note: string }>(),
+    db
+      .prepare(`
+        SELECT l.slug, b.title, l.diffs_json, l.edit_reason, l.created_at
+        FROM briefing_edit_logs l
+        LEFT JOIN briefings b ON b.id = l.briefing_id
+        WHERE l.learn_style = 1
+        ORDER BY l.created_at DESC
+        LIMIT 6
+      `)
+      .all<{
+        slug: string;
+        title: string | null;
+        diffs_json: string;
+        edit_reason: string;
+        created_at: string;
+      }>()
+      .catch(() => ({ results: [] })),
   ]);
 
   const urlHashes = (rawRes.results ?? []).map((r) => r.url_hash);
@@ -63,6 +80,34 @@ export const GET: APIRoute = async ({ request, locals }) => {
     title: r.title,
     editorNote: r.editor_note,
   }));
+  const recentEditDiffs = (editLogsRes.results ?? [])
+    .map((r) => {
+      let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
+      try {
+        const parsed = JSON.parse(r.diffs_json);
+        if (Array.isArray(parsed)) {
+          diffs = parsed.filter(
+            (d): d is { field: string; label: string; before: string; after: string } =>
+              Boolean(d) &&
+              typeof d === 'object' &&
+              typeof (d as { field?: unknown }).field === 'string' &&
+              typeof (d as { label?: unknown }).label === 'string' &&
+              typeof (d as { before?: unknown }).before === 'string' &&
+              typeof (d as { after?: unknown }).after === 'string',
+          );
+        }
+      } catch {
+        diffs = [];
+      }
+      return {
+        slug: r.slug,
+        title: r.title || r.slug,
+        editReason: r.edit_reason || undefined,
+        createdAt: r.created_at,
+        diffs,
+      };
+    })
+    .filter((entry) => entry.diffs.length > 0);
 
   return new Response(
     JSON.stringify({
@@ -70,6 +115,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       count: urlHashes.length,
       recentPublished,
       recentArchived,
+      recentEditDiffs,
     }),
     {
       status: 200,

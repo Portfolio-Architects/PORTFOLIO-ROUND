@@ -243,12 +243,63 @@ export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): Oper
       `)
       .all() as Array<{ title: string; editor_note: string }>;
 
+    let recentEditDiffs: NonNullable<OperatorTasteFeedback['recentEditDiffs']> = [];
+    try {
+      const editRows = db
+        .prepare(`
+          SELECT l.slug, b.title, l.diffs_json, l.edit_reason, l.created_at
+          FROM briefing_edit_logs l
+          LEFT JOIN briefings b ON b.id = l.briefing_id
+          WHERE l.learn_style = 1
+          ORDER BY l.created_at DESC
+          LIMIT 6
+        `)
+        .all() as Array<{
+          slug: string;
+          title: string | null;
+          diffs_json: string;
+          edit_reason: string;
+          created_at: string;
+        }>;
+      recentEditDiffs = editRows
+        .map((r) => {
+          let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
+          try {
+            const parsed = JSON.parse(r.diffs_json);
+            if (Array.isArray(parsed)) {
+              diffs = parsed.filter(
+                (d): d is { field: string; label: string; before: string; after: string } =>
+                  Boolean(d) &&
+                  typeof d === 'object' &&
+                  typeof (d as { field?: unknown }).field === 'string' &&
+                  typeof (d as { label?: unknown }).label === 'string' &&
+                  typeof (d as { before?: unknown }).before === 'string' &&
+                  typeof (d as { after?: unknown }).after === 'string',
+              );
+            }
+          } catch {
+            diffs = [];
+          }
+          return {
+            slug: r.slug,
+            title: r.title || r.slug,
+            editReason: r.edit_reason || undefined,
+            createdAt: r.created_at,
+            diffs,
+          };
+        })
+        .filter((entry) => entry.diffs.length > 0);
+    } catch {
+      recentEditDiffs = [];
+    }
+
     return {
       recentPublished: pubRows.map((r) => ({ title: r.title, sectorCode: r.sector_code })),
       recentArchived: archRows.map((r) => ({ title: r.title, editorNote: r.editor_note })),
+      recentEditDiffs,
     };
   } catch {
-    return { recentPublished: [], recentArchived: [] };
+    return { recentPublished: [], recentArchived: [], recentEditDiffs: [] };
   }
 }
 
