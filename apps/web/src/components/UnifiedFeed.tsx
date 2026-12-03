@@ -150,11 +150,7 @@ function ReportCard({
       data-featured-card={isFeatured ? 'true' : undefined}
       data-sector-code={item.sectorCode}
       data-thesis-status={item.thesisStatus}
-      className={
-        isFeatured
-          ? 'round-anchor-card border-t-[3px] border-t-[var(--brand-coral)] p-5 transition-colors duration-150 hover:border-[var(--border-strong)] hover:border-t-[var(--brand-coral)] sm:p-6'
-          : 'rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5'
-      }
+      className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5"
     >
       {/* Top Meta Line: Sector (left) + Published Date (right) */}
       <div className="mb-2.5 flex items-center justify-between gap-3 text-xs leading-[1.4]">
@@ -187,13 +183,7 @@ function ReportCard({
       {/* Headline + 2~3 Line Concise Summary */}
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <h3
-            className={
-              isFeatured
-                ? 'break-keep text-[18.5px] font-extrabold leading-[1.38] tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[21px]'
-                : 'break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]'
-            }
-          >
+          <h3 className="break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
             <a
               href={`/briefings/${item.slug}`}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -202,13 +192,7 @@ function ReportCard({
             </a>
           </h3>
           {item.excerpt && (
-            <p
-              className={
-                isFeatured
-                  ? 'mt-2.5 line-clamp-3 text-[14px] leading-[1.7] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14.5px]'
-                  : 'mt-2 line-clamp-3 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]'
-              }
-            >
+            <p className="mt-2 line-clamp-3 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
               {item.excerpt}
             </p>
           )}
@@ -219,11 +203,7 @@ function ReportCard({
               src={item.coverImageUrl}
               alt={item.title}
               loading="lazy"
-              className={
-                isFeatured
-                  ? 'h-32 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:h-28 sm:w-44'
-                  : 'h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36'
-              }
+              className="h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36"
             />
           </a>
         )}
