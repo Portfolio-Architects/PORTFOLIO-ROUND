@@ -858,6 +858,19 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     // Close modal cleanly via Cancel button
     await dialog.getByRole('button', { name: '취소' }).click();
     await expect(dialog).toHaveCount(0);
+
+    // Mobile/PWA secret 5-tap trigger on published date: 4 taps stay closed, 5th tap opens editor
+    const unlockTrigger = page.locator('[data-editor-unlock-trigger]').first();
+    await expect(unlockTrigger).toBeVisible();
+    for (let i = 0; i < 4; i += 1) {
+      await unlockTrigger.click();
+    }
+    await expect(dialog).toHaveCount(0);
+    await unlockTrigger.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: '취소' }).click();
+    await expect(dialog).toHaveCount(0);
+
     expect(consoleErrors).toEqual([]);
   });
 });

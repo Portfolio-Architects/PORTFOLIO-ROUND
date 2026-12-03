@@ -275,7 +275,10 @@ if (editorAuth.authenticated || openEditorInitial) {
               <span>{THESIS_STATUS_LABELS[briefing.thesisStatus]}</span>
             </span>
           )}
-          <span class="font-mono-num text-[var(--ink-muted)]">
+          <span
+            data-editor-unlock-trigger
+            class="font-mono-num touch-manipulation select-none text-[var(--ink-muted)]"
+          >
             {briefing.publishedAt.slice(0, 10)}
           </span>
           <span class="text-[var(--ink-muted)]">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import {
   THESIS_STATUS_LABELS,
   type FollowupLogItem,
@@ -225,6 +225,43 @@ export function BriefingInlineEditor({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [authenticated, closeEditor, handleSave, open]);
 
+  // Mobile/PWA secret 5-tap unlock trigger on [data-editor-unlock-trigger] (published date / footer copyright)
+  useEffect(() => {
+    const REQUIRED_TAPS = 5;
+    const TAP_WINDOW_MS = 1500;
+    let tapCount = 0;
+    let lastTapAt = 0;
+
+    const onDocumentClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest('[data-editor-unlock-trigger]')) {
+        tapCount = 0;
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTapAt > TAP_WINDOW_MS) {
+        tapCount = 1;
+      } else {
+        tapCount += 1;
+      }
+      lastTapAt = now;
+      if (tapCount >= REQUIRED_TAPS) {
+        tapCount = 0;
+        lastTapAt = 0;
+        setOpen(true);
+      }
+    };
+
+    const onOpenEvent = () => setOpen(true);
+
+    document.addEventListener('click', onDocumentClick);
+    window.addEventListener('round:open-editor', onOpenEvent);
+    return () => {
+      document.removeEventListener('click', onDocumentClick);
+      window.removeEventListener('round:open-editor', onOpenEvent);
+    };
+  }, []);
+
   // Lock background page scroll while modal is open
   useEffect(() => {
     if (!open) return;
@@ -235,7 +272,7 @@ export function BriefingInlineEditor({
     };
   }, [open]);
 
-  const handleUnlock = async (e: React.FormEvent) => {
+  const handleUnlock = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (authLoading) return;
     setAuthLoading(true);
@@ -348,7 +385,7 @@ export function BriefingInlineEditor({
           aria-modal="true"
           aria-label="글 인라인 편집"
           data-testid="briefing-inline-editor"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3 sm:p-6"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:p-6"
         >
           {!authenticated ? (
             <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] p-5">
@@ -370,13 +407,16 @@ export function BriefingInlineEditor({
               <form onSubmit={handleUnlock} className="mt-4 space-y-3">
                 <input
                   type="password"
+                  name="password"
+                  autoComplete="current-password"
+                  enterKeyHint="done"
                   autoFocus
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="관리자 비밀번호 입력"
                   aria-label="관리자 비밀번호"
-                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-2 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-sm"
                 />
                 {authError && (
                   <p className="text-xs font-medium text-[var(--semantic-pressure)]">{authError}</p>
@@ -384,14 +424,14 @@ export function BriefingInlineEditor({
                 <button
                   type="submit"
                   disabled={authLoading}
-                  className="w-full rounded-lg bg-[var(--ink-primary)] px-4 py-2 text-xs font-bold text-[var(--surface-content)] transition-opacity disabled:opacity-50"
+                  className="w-full rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-bold text-[var(--surface-content)] transition-opacity disabled:opacity-50 sm:py-2"
                 >
                   {authLoading ? '확인 중...' : '편집 모드 잠금 해제'}
                 </button>
               </form>
             </div>
           ) : (
-            <div className="flex h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)]">
+            <div className="flex h-[92dvh] max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] sm:h-[92vh] sm:max-h-[92dvh]">
               {/* Top Editor Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 sm:px-5">
                 <div className="flex items-center gap-3">
@@ -470,7 +510,7 @@ export function BriefingInlineEditor({
               )}
 
               {/* Scrollable Editor / Preview Content */}
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
                 {tab === 'write' ? (
                   <div className="space-y-4">
                     <div>
@@ -485,7 +525,7 @@ export function BriefingInlineEditor({
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-sm font-bold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-[16px] font-bold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-sm"
                       />
                     </div>
 
@@ -501,7 +541,7 @@ export function BriefingInlineEditor({
                         rows={2}
                         value={summary}
                         onChange={(e) => setSummary(e.target.value)}
-                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-sm leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-[16px] leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-sm"
                       />
                     </div>
 
@@ -517,7 +557,7 @@ export function BriefingInlineEditor({
                         rows={16}
                         value={bodyMarkdown}
                         onChange={(e) => setBodyMarkdown(e.target.value)}
-                        className="min-h-[320px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-2.5 text-[13.5px] leading-[1.75] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                        className="min-h-[260px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-2.5 text-[16px] leading-[1.75] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:min-h-[320px] sm:text-[13.5px]"
                       />
                     </div>
 
@@ -751,7 +791,7 @@ export function BriefingInlineEditor({
                   value={editReason}
                   onChange={(e) => setEditReason(e.target.value)}
                   placeholder="수정 메모 (선택 · 예: 상투어 제거, 문장 짧게 분리)"
-                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-[16px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
                 />
               </div>
             </div>
