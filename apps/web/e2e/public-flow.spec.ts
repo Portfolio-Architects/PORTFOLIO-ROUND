@@ -841,6 +841,10 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('#edit-briefing-title')).not.toHaveValue('');
     await expect(dialog.locator('#edit-briefing-body')).not.toHaveValue('');
+    await expect(dialog.getByTestId('inline-edit-logs')).toBeVisible();
+    await expect(dialog.getByTestId('inline-edit-logs').locator('summary')).toContainText(
+      '학습 기록',
+    );
     await expect(dialog.getByTestId('inline-edit-learn-style')).toBeChecked();
     await expect(dialog.getByTestId('inline-edit-reason')).toBeVisible();
     await dialog.getByTestId('inline-edit-reason').fill('테스트 메모');

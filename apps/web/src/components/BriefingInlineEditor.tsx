@@ -37,9 +37,35 @@ const THESIS_OPTIONS: Array<{ value: ThesisStatus; label: string }> = [
   { value: 'none', label: '표시 안 함' },
 ];
 
+interface EditLogDiffItem {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+interface EditLogEntry {
+  id: string;
+  createdAt: string;
+  learnStyle: boolean;
+  editReason: string;
+  diffs: EditLogDiffItem[];
+}
+
 function todayKstIsoDate(): string {
   const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
   return kst.toISOString().slice(0, 10);
+}
+
+function formatKstShortDateTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso.slice(0, 16);
+  const kst = new Date(ms + 9 * 60 * 60 * 1000);
+  const month = String(kst.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(kst.getUTCDate()).padStart(2, '0');
+  const hour = String(kst.getUTCHours()).padStart(2, '0');
+  const min = String(kst.getUTCMinutes()).padStart(2, '0');
+  return `${month}.${day} ${hour}:${min}`;
 }
 
 export function BriefingInlineEditor({
@@ -78,6 +104,8 @@ export function BriefingInlineEditor({
   // Edit learning log state
   const [learnStyle, setLearnStyle] = useState(true);
   const [editReason, setEditReason] = useState('');
+  const [editLogs, setEditLogs] = useState<EditLogEntry[]>([]);
+  const [editLogsLoading, setEditLogsLoading] = useState(false);
 
   // Preview & save state
   const [previewHtml, setPreviewHtml] = useState<string>('');
@@ -271,6 +299,32 @@ export function BriefingInlineEditor({
       document.body.style.overflow = prevOverflow;
     };
   }, [open]);
+
+  // Fetch recent edit/style-learning logs for this article whenever editor modal opens
+  useEffect(() => {
+    if (!open || !authenticated) return;
+    const controller = new AbortController();
+    setEditLogsLoading(true);
+    fetch(`/api/editor/briefing?slug=${encodeURIComponent(briefing.slug)}`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ logs?: EditLogEntry[] }>) : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.logs)) {
+          setEditLogs(data.logs);
+        }
+      })
+      .catch(() => {
+        // Ignore abort/network errors for non-blocking log viewer
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setEditLogsLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [authenticated, briefing.slug, open]);
 
   const handleUnlock = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -738,6 +792,68 @@ export function BriefingInlineEditor({
                             ))}
                           </div>
                         </div>
+                      </div>
+                    </details>
+
+                    {/* Collapsible Recent Style-Learning Edit Logs */}
+                    <details
+                      data-testid="inline-edit-logs"
+                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3.5"
+                    >
+                      <summary className="cursor-pointer text-xs font-bold text-[var(--ink-primary)]">
+                        {(() => {
+                          const learnCount = editLogs.filter((entry) => entry.learnStyle).length;
+                          if (editLogsLoading && editLogs.length === 0) {
+                            return '학습 기록 불러오는 중...';
+                          }
+                          if (editLogs.length > learnCount) {
+                            return `학습 기록 ${learnCount}건 · 전체 수정 ${editLogs.length}건`;
+                          }
+                          return `학습 기록 ${learnCount}건`;
+                        })()}
+                      </summary>
+                      <div className="mt-3 border-t border-[var(--border-hairline)] pt-3">
+                        {editLogs.length === 0 ? (
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            아직 기록된 수정 내역이 없습니다. 글을 수정해 저장하면 바뀐 문장이 여기에 기록됩니다.
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-[var(--border-hairline)]">
+                            {editLogs.map((entry) => (
+                              <li key={entry.id} className="py-2.5 first:pt-0 last:pb-0">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                                  <span className="font-mono-num font-semibold text-[var(--ink-muted)]">
+                                    {formatKstShortDateTime(entry.createdAt)}
+                                  </span>
+                                  {entry.editReason && (
+                                    <span className="font-medium text-[var(--ink-secondary)]">
+                                      {entry.editReason}
+                                    </span>
+                                  )}
+                                  {!entry.learnStyle && (
+                                    <span className="text-[var(--ink-muted)]">학습 제외</span>
+                                  )}
+                                </div>
+                                <ul className="mt-1.5 space-y-1.5 text-xs leading-[1.55]">
+                                  {entry.diffs.map((diff, dIdx) => (
+                                    <li key={dIdx} className="break-keep">
+                                      <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">
+                                        {diff.label}
+                                      </span>
+                                      <span className="text-[var(--ink-muted)] line-through">
+                                        {diff.before}
+                                      </span>
+                                      <span className="mx-1 text-[var(--ink-muted)]">→</span>
+                                      <span className="text-[var(--ink-primary)]">
+                                        {diff.after}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     </details>
                   </div>

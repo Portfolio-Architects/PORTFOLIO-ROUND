@@ -7,7 +7,7 @@ import {
   formatCompanyTickerBadge,
   THESIS_STATUS_LABELS,
 } from '@second-order/shared/client';
-import { PATCH, POST } from '../src/pages/api/editor/briefing.js';
+import { GET, PATCH, POST } from '../src/pages/api/editor/briefing.js';
 import { GET as GET_INGEST_STATE } from '../src/pages/api/ingest/state.js';
 import { extractBriefingEditDiffs } from '../src/lib/edit-diff.js';
 import { createEditorSessionToken } from '../src/lib/editor-auth.js';
@@ -167,6 +167,33 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
         .bind(targetSlug)
         .first<{ cnt: number }>();
       expect(Number(totalLogs?.cnt ?? 0)).toBe(2);
+
+      // 3b. GET /api/editor/briefing?slug=... requires auth and returns full edit history for editor modal
+      const logsUrl = new URL(`${origin}/api/editor/briefing?slug=${encodeURIComponent(targetSlug)}`);
+      const unauthLogsRes = await GET({
+        request: new Request(logsUrl, { method: 'GET' }),
+        url: logsUrl,
+        locals,
+      } as Parameters<typeof GET>[0]);
+      expect(unauthLogsRes.status).toBe(401);
+
+      const authLogsRes = await GET({
+        request: new Request(logsUrl, {
+          method: 'GET',
+          headers: { Cookie: `round_editor_session=${token}` },
+        }),
+        url: logsUrl,
+        locals,
+      } as Parameters<typeof GET>[0]);
+      expect(authLogsRes.status).toBe(200);
+      const authLogsJson = (await authLogsRes.json()) as {
+        logs: Array<{ learnStyle: boolean; editReason: string; diffs: Array<{ field: string }> }>;
+      };
+      expect(authLogsJson.logs).toHaveLength(2);
+      expect(authLogsJson.logs.filter((l) => l.learnStyle)).toHaveLength(1);
+      expect(authLogsJson.logs.some((l) => l.editReason === '상투어 제거하고 문장 간결화')).toBe(
+        true,
+      );
 
       // 4. GET /api/ingest/state exposes ONLY learn_style=1 edit diffs for real-time pipeline feedback
       const ingestLocals = {

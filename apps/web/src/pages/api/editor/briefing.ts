@@ -41,6 +41,75 @@ const EditorPreviewSchema = z.object({
   bodyMarkdown: z.string().max(120_000),
 });
 
+export const GET: APIRoute = async ({ request, url, locals }) => {
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+  setNoStoreHeaders(headers);
+
+  const auth = await isRequestEditorAuthenticated(request, url, locals);
+  if (!auth.authenticated) {
+    return new Response(JSON.stringify({ error: '편집 권한이 필요합니다.' }), {
+      status: 401,
+      headers,
+    });
+  }
+
+  const slug = (url.searchParams.get('slug') ?? '').trim();
+  if (!slug || slug.length > 160) {
+    return new Response(JSON.stringify({ error: '유효한 slug가 필요합니다.' }), {
+      status: 400,
+      headers,
+    });
+  }
+
+  const db = getDbFromLocals(locals);
+  const res = await db
+    .prepare(
+      `SELECT id, diffs_json, edit_reason, learn_style, created_at
+       FROM briefing_edit_logs
+       WHERE slug = ?
+       ORDER BY created_at DESC
+       LIMIT 10`,
+    )
+    .bind(slug)
+    .all<{
+      id: string;
+      diffs_json: string;
+      edit_reason: string;
+      learn_style: number;
+      created_at: string;
+    }>()
+    .catch(() => ({ results: [] }));
+
+  const logs = (res.results ?? []).map((row) => {
+    let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
+    try {
+      const parsed = JSON.parse(row.diffs_json);
+      if (Array.isArray(parsed)) {
+        diffs = parsed.filter(
+          (d): d is { field: string; label: string; before: string; after: string } =>
+            Boolean(d) &&
+            typeof d === 'object' &&
+            typeof (d as { field?: unknown }).field === 'string' &&
+            typeof (d as { label?: unknown }).label === 'string' &&
+            typeof (d as { before?: unknown }).before === 'string' &&
+            typeof (d as { after?: unknown }).after === 'string',
+        );
+      }
+    } catch {
+      diffs = [];
+    }
+    return {
+      id: row.id,
+      createdAt: row.created_at,
+      learnStyle: Number(row.learn_style) === 1,
+      editReason: row.edit_reason ?? '',
+      diffs,
+    };
+  });
+
+  return new Response(JSON.stringify({ logs }), { status: 200, headers });
+};
+
 export const POST: APIRoute = async ({ request, url, locals }) => {
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
   setNoStoreHeaders(headers);
