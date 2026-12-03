@@ -56,7 +56,7 @@ describe('sectors registry', () => {
     ]);
     expect(merged[1]?.displayLabel).toBe('전력·에너지');
     expect(merged[7]?.code).toBe('macro_shift');
-    expect(merged[7]?.displayLabel).toBe('거시·세상의 흐름');
+    expect(merged[7]?.displayLabel).toBe('거시·금융');
   });
 });
 

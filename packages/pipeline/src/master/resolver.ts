@@ -61,6 +61,18 @@ export class CompanyResolver {
         this.byBareTicker.set(normTicker, company);
       }
       this.byTvSymbol.set(company.tvSymbol.toUpperCase(), company);
+
+      // Register home-exchange alias tickers so NYSE/NASDAQ ADR takes precedence automatically
+      for (const rawAlias of company.aliasTickers ?? []) {
+        const upperAlias = rawAlias.trim().toUpperCase();
+        if (upperAlias && !this.byTvSymbol.has(upperAlias)) {
+          this.byTvSymbol.set(upperAlias, company);
+        }
+        const normAlias = normalizeTicker(rawAlias);
+        if (normAlias && !this.byBareTicker.has(normAlias)) {
+          this.byBareTicker.set(normAlias, company);
+        }
+      }
     }
 
     const keys = [company.nameKo, company.nameEn, ...company.aliases];

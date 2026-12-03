@@ -18,6 +18,7 @@ export interface ScenarioStockInput {
 interface ScenarioFlipCardProps {
   baseScenario: string;
   counterScenario: string;
+  biasNote?: string;
   confidencePct?: number | null;
   comparisonStocks?: ScenarioStockInput[];
   publishedDate?: string | null;
@@ -63,12 +64,14 @@ function daysBetween(startIso: string, endIso: string): number {
 export function ScenarioFlipCard({
   baseScenario,
   counterScenario,
+  biasNote = '',
   confidencePct = null,
   comparisonStocks = [],
   publishedDate = null,
 }: ScenarioFlipCardProps) {
   const hasBase = baseScenario.trim().length > 0;
   const hasCounter = counterScenario.trim().length > 0;
+  const hasBias = biasNote.trim().length > 0;
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [pointsBySymbol, setPointsBySymbol] = useState<Record<string, ScenarioPricePoint[]>>(() => {
@@ -165,7 +168,18 @@ export function ScenarioFlipCard({
     return alignPostPublishSeries(inputs, publishedDate);
   }, [comparisonStocks, pointsBySymbol, publishedDate]);
 
-  if (!hasBase && !hasCounter) return null;
+  // Deduplicated X-axis ticks (show every date up to 5 points; otherwise 4 evenly spaced dates)
+  const xTickIndices = useMemo(() => {
+    if (!aligned || aligned.dates.length < 2) return [];
+    const n = aligned.dates.length;
+    if (n <= 5) {
+      return Array.from({ length: n }, (_, i) => i);
+    }
+    const last = n - 1;
+    return Array.from(new Set([0, Math.round(last / 3), Math.round((last * 2) / 3), last]));
+  }, [aligned]);
+
+  if (!hasBase && !hasCounter && !hasBias) return null;
 
   const hasBoth = hasBase && hasCounter;
   const validConfidence =
@@ -194,17 +208,6 @@ export function ScenarioFlipCard({
     setHoverIdx(Math.round(ratio * (aligned.dates.length - 1)));
   };
 
-  // Deduplicated X-axis ticks (show every date up to 5 points; otherwise 4 evenly spaced dates)
-  const xTickIndices = useMemo(() => {
-    if (!aligned || aligned.dates.length < 2) return [];
-    const n = aligned.dates.length;
-    if (n <= 5) {
-      return Array.from({ length: n }, (_, i) => i);
-    }
-    const last = n - 1;
-    return Array.from(new Set([0, Math.round(last / 3), Math.round((last * 2) / 3), last]));
-  }, [aligned]);
-
   const showMarketChart = Boolean(aligned) || (comparisonStocks.length >= 2 && loadingSymbols);
   const showConfidenceBar = validConfidence !== null && counterPct !== null;
 
@@ -212,7 +215,7 @@ export function ScenarioFlipCard({
     <section
       aria-label="시나리오 비교"
       data-testid="scenario-flip-card"
-      className="py-5"
+      className="pt-5 pb-5"
     >
       {/* Post-Publication Real-Data Stock Return Comparison Chart */}
       {showMarketChart && (
@@ -494,50 +497,76 @@ export function ScenarioFlipCard({
         </div>
       )}
 
-      {/* Simultaneous Unboxed Side-by-Side Scenario Columns (Pure Hairline Typography) */}
+      {/* Unified 3-Part Editorial Analysis Card (Base Scenario + Counter Scenario + Caution) */}
       <div
-        className={`grid grid-cols-1 divide-y divide-[var(--border-hairline)] ${
-          showMarketChart || showConfidenceBar
-            ? 'border-t border-[var(--border-hairline)]'
-            : ''
-        } ${hasBoth ? 'md:grid-cols-2 md:divide-x md:divide-y-0' : ''}`}
+        className={`overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] divide-y divide-[var(--border-hairline)] ${
+          showMarketChart || showConfidenceBar ? 'mt-1' : ''
+        }`}
       >
-        {hasBase && (
+        {(hasBase || hasCounter) && (
           <div
-            data-scenario-panel="base"
-            className="py-5 first:pt-5 md:pr-7 md:py-5"
+            className={`grid grid-cols-1 divide-y divide-[var(--border-hairline)] ${
+              hasBoth ? 'md:grid-cols-2 md:divide-x md:divide-y-0' : ''
+            }`}
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full bg-[var(--semantic-benefit)]"
-                aria-hidden="true"
-              />
-              <h3 className="text-[13px] font-bold text-[var(--semantic-benefit)]">
-                기본 시나리오
-              </h3>
-            </div>
-            <p className="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-primary)] sm:text-[14.5px]">
-              {baseScenario}
-            </p>
+            {hasBase && (
+              <div
+                data-scenario-panel="base"
+                className="px-4 py-4 sm:px-5 sm:py-4"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--semantic-benefit)]"
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-[13px] font-bold text-[var(--semantic-benefit)]">
+                    기본 시나리오
+                  </h3>
+                </div>
+                <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
+                  {baseScenario}
+                </p>
+              </div>
+            )}
+
+            {hasCounter && (
+              <div
+                data-scenario-panel="counter"
+                className="px-4 py-4 sm:px-5 sm:py-4"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--semantic-watch)]"
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-[13px] font-bold text-[var(--semantic-watch)]">
+                    반대 시나리오
+                  </h3>
+                </div>
+                <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
+                  {counterScenario}
+                </p>
+              </div>
+            )}
           </div>
         )}
 
-        {hasCounter && (
+        {hasBias && (
           <div
-            data-scenario-panel="counter"
-            className={`py-5 ${hasBase ? 'md:pl-7' : ''}`}
+            data-scenario-panel="caution"
+            className="px-4 py-4 sm:px-5 sm:py-4"
           >
             <div className="flex items-center gap-2">
               <span
-                className="h-2 w-2 shrink-0 rounded-full bg-[var(--semantic-watch)]"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--brand-coral)]"
                 aria-hidden="true"
               />
-              <h3 className="text-[13px] font-bold text-[var(--semantic-watch)]">
-                반대 시나리오
+              <h3 className="text-[13px] font-bold text-[var(--accent-ink)]">
+                주의할 점
               </h3>
             </div>
-            <p className="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-primary)] sm:text-[14.5px]">
-              {counterScenario}
+            <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
+              {biasNote}
             </p>
           </div>
         )}

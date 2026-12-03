@@ -30,12 +30,13 @@ export function stripMarkdownToReadableText(markdown: string): string {
   // 6. Strip HTML tags
   text = text.replace(/<[^>]+>/g, ' ');
 
-  // 7. Strip headings, blockquote markers, list markers, emphasis, inline code ticks, pipes, horizontal rules
+  // 7. Strip headings, blockquote markers, list markers, emphasis/underline, inline code ticks, pipes, horizontal rules
   text = text
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s{0,3}>\s?/gm, '')
     .replace(/^\s{0,3}(?:[-*+]|\d+\.)\s+/gm, '')
     .replace(/^\s*(?:[-*_]){3,}\s*$/gm, ' ')
+    .replace(/==/g, '')
     .replace(/[`*_~|]/g, ' ');
 
   // 8. Collapse whitespace/newlines into single spaces

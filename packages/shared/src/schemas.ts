@@ -485,8 +485,8 @@ export const SIGNAL_TYPE_LABELS: Record<SignalType, string> = {
 };
 
 export const IMPACT_DIRECTION_LABELS: Record<ImpactDirection, string> = {
-  benefit: '2차 수혜',
-  pressure: '원가부담·피해',
+  benefit: '수혜',
+  pressure: '부담',
   watch: '관찰',
 };
 

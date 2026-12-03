@@ -239,6 +239,50 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(html).toContain('<del>X</del>');
   });
 
+  it('renders Korean bold spans ending in punctuation before particles without leaking raw ** asterisks', () => {
+    const md = [
+      '11월 한국은 **반도체 수출(629억 8,000만 달러, 전체의 51.8%)**이 급증하며 **무역흑자 486억 1,000만 달러**를 쌓았다.',
+      '10월 두 나라 격차는 **28.24포인트(1994년 집계 이후 최대)**로 벌어졌고, **51.8%**가 반도체다.',
+      '코드 안의 `**원본유지**`는 그대로 둔다.',
+    ].join('\n\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain('<strong>반도체 수출(629억 8,000만 달러, 전체의 51.8%)</strong>이');
+    expect(html).toContain('<strong>무역흑자 486억 1,000만 달러</strong>를');
+    expect(html).toContain('<strong>28.24포인트(1994년 집계 이후 최대)</strong>로');
+    expect(html).toContain('<strong>51.8%</strong>가');
+    expect(html).toContain('<code>**원본유지**</code>');
+
+    const htmlWithoutCode = html.replace(/<code>[\s\S]*?<\/code>/g, '');
+    expect(htmlWithoutCode).not.toContain('**');
+  });
+
+  it('renders ==underline== syntax and nested bold+underline cleanly while stripping unsafe attributes on <u>', () => {
+    const md = [
+      '==**삼성전기가 창사 이래 처음으로 MLCC 가격 인하 요구를 거절했다**==는 내용이었다.',
+      '==범용 제품은 25~30%, AI 서버용 고부가 제품은 10~20%대 가격 인상== 보도도 이어지고 있다.',
+      '당분간은 ==**장기공급계약(LTA)**==이 핵심이다. <u onclick="alert(1)">안전밑줄</u>',
+      '기준은 2020년=100 이며 `==원본유지==` 는 유지한다.',
+    ].join('\n\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain(
+      '<u><strong>삼성전기가 창사 이래 처음으로 MLCC 가격 인하 요구를 거절했다</strong></u>는',
+    );
+    expect(html).toContain(
+      '<u>범용 제품은 25~30%, AI 서버용 고부가 제품은 10~20%대 가격 인상</u>',
+    );
+    expect(html).toContain('<u><strong>장기공급계약(LTA)</strong></u>이');
+    expect(html).toContain('<u>안전밑줄</u>');
+    expect(html).not.toContain('onclick');
+    expect(html).toContain('2020년=100');
+    expect(html).toContain('<code>==원본유지==</code>');
+
+    const htmlWithoutCode = html.replace(/<code>[\s\S]*?<\/code>/g, '');
+    expect(htmlWithoutCode).not.toContain('==');
+    expect(htmlWithoutCode).not.toContain('**');
+  });
+
   it('builds bounded letter-spacing tightening steps for 1~5 char Korean orphan prevention', () => {
     expect(DEFAULT_ORPHAN_OPTIONS.maxOrphanChars).toBe(5);
     const steps = buildLetterSpacingSteps();

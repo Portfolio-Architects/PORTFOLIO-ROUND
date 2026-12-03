@@ -25,7 +25,7 @@ export interface SectorRecord extends SectorDefinition {
 }
 
 /**
- * 9개 고정 섹터 정의와 시그니처 팔레트 (거시·세상의 흐름 축 포함).
+ * 9개 고정 섹터 정의와 시그니처 팔레트 (거시·금융 축 포함).
  * 화면 표시명(customLabel)은 관리자 CMS에서 자유롭게 변경 가능하지만,
  * 코드와 시그니처 색상은 데이터 일관성과 도넛 아이덴티티를 위해 고정한다.
  */
@@ -74,7 +74,7 @@ export const DEFAULT_SECTORS: readonly SectorDefinition[] = [
   },
   {
     code: 'macro_shift',
-    defaultLabel: '거시·세상의 흐름',
+    defaultLabel: '거시·금융',
     colorHex: '#8C5A3C', // Warm Umber
     sortOrder: 8,
   },

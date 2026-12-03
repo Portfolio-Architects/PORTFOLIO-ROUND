@@ -89,7 +89,10 @@ function CompanyChip({
           <span className="truncate">{chip.nameKo}</span>
         </span>
         {dirLabel && (
-          <span className="shrink-0 text-[11px] font-medium text-[var(--ink-secondary)]">
+          <span
+            className="shrink-0 text-[11px] font-semibold"
+            style={{ color: directionDotVar(chip.impactDirection) }}
+          >
             {dirLabel}
           </span>
         )}
@@ -115,7 +118,12 @@ function CompanyChip({
         <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">비상장</span>
       </span>
       {dirLabel && (
-        <span className="shrink-0 text-[11px] text-[var(--ink-secondary)]">{dirLabel}</span>
+        <span
+          className="shrink-0 text-[11px] font-semibold"
+          style={{ color: directionDotVar(chip.impactDirection) }}
+        >
+          {dirLabel}
+        </span>
       )}
     </span>
   );

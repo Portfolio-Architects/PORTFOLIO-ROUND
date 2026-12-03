@@ -149,9 +149,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     if (viewport.width < 1024) {
       const mobileToc = page.getByTestId('mobile-toc');
       await expect(mobileToc).toBeVisible();
+      await expect(mobileToc).toHaveAttribute('open', '');
       expect(hybridOrder.mobileTocTop).not.toBeNull();
       expect(hybridOrder.mobileTocTop!).toBeLessThan(hybridOrder.proseTop);
-      await mobileToc.locator('summary').click();
       tocNav = page.locator('nav[aria-label="모바일 본문 목차"]');
     }
     await expect(tocNav).toBeVisible();
@@ -210,7 +210,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const colViewport = page.viewportSize()!;
     let colToc = page.locator('nav[aria-label="본문 목차"]');
     if (colViewport.width < 1024) {
-      await page.getByTestId('mobile-toc').locator('summary').click();
+      await expect(page.getByTestId('mobile-toc')).toHaveAttribute('open', '');
       colToc = page.locator('nav[aria-label="모바일 본문 목차"]');
     }
     await expect(colToc).toBeVisible();

@@ -47,7 +47,7 @@ export type ActiveTasteHypothesis = z.infer<typeof ActiveTasteHypothesisSchema>;
 export type TasteChoiceEntry = z.infer<typeof TasteChoiceEntrySchema>;
 export type EditorialTasteProfile = z.infer<typeof EditorialTasteProfileSchema>;
 
-const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 3200;
+const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 6000;
 
 /**
  * Loads `editorial/taste-profile.json` from the repo root so automated daily draft generation

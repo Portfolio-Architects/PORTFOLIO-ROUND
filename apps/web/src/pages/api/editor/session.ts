@@ -44,7 +44,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     );
   }
 
-  let provided = '';
+  let provided: string;
   try {
     const body = (await request.json()) as { password?: unknown };
     provided = typeof body?.password === 'string' ? body.password.trim() : '';

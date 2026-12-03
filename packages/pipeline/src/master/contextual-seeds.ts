@@ -9,6 +9,8 @@ export interface MasterCompanySeed {
   nameKo: string;
   nameEn: string;
   aliases: string[];
+  /** Home-exchange tickers that should automatically normalize to a US NYSE/NASDAQ ADR (e.g. TSE:7203 -> NYSE:TM) */
+  aliasTickers?: string[];
   sectorCode: SectorCode;
 }
 
@@ -99,6 +101,9 @@ export const CONTEXTUAL_ENTITY_SEEDS: readonly MasterCompanySeed[] = [
 /**
  * 한·미 및 주요 제3국(일본·중국·홍콩·대만·유럽·중동) 핵심 상장사의 한국어 명칭·별칭 시드.
  * SEC / OpenDART 전체 상장사 동기화 결과와 병합해 한국어 별칭 및 글로벌 티커 매칭률을 극대화한다.
+ * 원칙: 해외 상장사 중 미국 주요 거래소(NYSE·NASDAQ) 정식 ADR이 있는 기업은 본국 티커 대신
+ *       미국 ADR(예: NYSE:TM, NYSE:TSM, NASDAQ:ASML, NYSE:SONY, NYSE:HMC, NYSE:NVO)을 우선한다.
+ *       OTC ADR만 있는 기업(예: 무라타 제작소 TSE:6981)은 본국 정규 거래소 티커를 유지한다.
  */
 export const CURATED_LISTED_STOCK_SEEDS: readonly MasterCompanySeed[] = [
   { id: 'us-dell', entityType: 'listed_stock', market: 'US', ticker: 'DELL', tvSymbol: 'NYSE:DELL', nameKo: '델 테크놀로지스', nameEn: 'Dell Technologies', aliases: ['델', 'Dell'], sectorCode: 'semiconductor_ai' },
@@ -106,8 +111,15 @@ export const CURATED_LISTED_STOCK_SEEDS: readonly MasterCompanySeed[] = [
   { id: 'us-nvda', entityType: 'listed_stock', market: 'US', ticker: 'NVDA', tvSymbol: 'NASDAQ:NVDA', nameKo: '엔비디아', nameEn: 'NVIDIA', aliases: ['Nvidia', '엔비디아'], sectorCode: 'semiconductor_ai' },
   { id: 'us-amd', entityType: 'listed_stock', market: 'US', ticker: 'AMD', tvSymbol: 'NASDAQ:AMD', nameKo: 'AMD', nameEn: 'Advanced Micro Devices', aliases: ['에이엠디'], sectorCode: 'semiconductor_ai' },
   { id: 'us-avgo', entityType: 'listed_stock', market: 'US', ticker: 'AVGO', tvSymbol: 'NASDAQ:AVGO', nameKo: '브로드컴', nameEn: 'Broadcom', aliases: ['Broadcom'], sectorCode: 'semiconductor_ai' },
-  { id: 'us-tsm', entityType: 'listed_stock', market: 'US', ticker: 'TSM', tvSymbol: 'NYSE:TSM', nameKo: 'TSMC', nameEn: 'Taiwan Semiconductor Manufacturing', aliases: ['대만반도체', 'TSMC ADR'], sectorCode: 'semiconductor_ai' },
-  { id: 'us-asml', entityType: 'listed_stock', market: 'US', ticker: 'ASML', tvSymbol: 'NASDAQ:ASML', nameKo: 'ASML', nameEn: 'ASML Holding', aliases: ['에이에스엠엘'], sectorCode: 'semiconductor_ai' },
+  { id: 'us-tsm', entityType: 'listed_stock', market: 'US', ticker: 'TSM', tvSymbol: 'NYSE:TSM', nameKo: 'TSMC', nameEn: 'Taiwan Semiconductor Manufacturing', aliases: ['대만반도체', 'TSMC ADR'], aliasTickers: ['TWSE:2330', '2330'], sectorCode: 'semiconductor_ai' },
+  { id: 'us-asml', entityType: 'listed_stock', market: 'US', ticker: 'ASML', tvSymbol: 'NASDAQ:ASML', nameKo: 'ASML', nameEn: 'ASML Holding', aliases: ['에이에스엠엘'], aliasTickers: ['EURONEXT:ASML'], sectorCode: 'semiconductor_ai' },
+  { id: 'us-arm', entityType: 'listed_stock', market: 'US', ticker: 'ARM', tvSymbol: 'NASDAQ:ARM', nameKo: 'ARM', nameEn: 'Arm Holdings', aliases: ['암홀딩스'], sectorCode: 'semiconductor_ai' },
+  { id: 'us-sap', entityType: 'listed_stock', market: 'US', ticker: 'SAP', tvSymbol: 'NYSE:SAP', nameKo: 'SAP', nameEn: 'SAP SE', aliases: ['에스에이피'], sectorCode: 'consumer_platform' },
+  { id: 'us-tm', entityType: 'listed_stock', market: 'US', ticker: 'TM', tvSymbol: 'NYSE:TM', nameKo: '토요타 자동차', nameEn: 'Toyota Motor', aliases: ['토요타', '도요타', 'Toyota', 'Toyota Motor'], aliasTickers: ['TSE:7203', '7203'], sectorCode: 'mobility_battery' },
+  { id: 'us-hmc', entityType: 'listed_stock', market: 'US', ticker: 'HMC', tvSymbol: 'NYSE:HMC', nameKo: '혼다', nameEn: 'Honda Motor', aliases: ['혼다자동차', 'Honda'], aliasTickers: ['TSE:7267', '7267'], sectorCode: 'mobility_battery' },
+  { id: 'us-sony', entityType: 'listed_stock', market: 'US', ticker: 'SONY', tvSymbol: 'NYSE:SONY', nameKo: '소니', nameEn: 'Sony Group', aliases: ['소니그룹', 'Sony'], aliasTickers: ['TSE:6758', '6758'], sectorCode: 'consumer_platform' },
+  { id: 'us-baba', entityType: 'listed_stock', market: 'US', ticker: 'BABA', tvSymbol: 'NYSE:BABA', nameKo: '알리바바', nameEn: 'Alibaba Group', aliases: ['Alibaba'], aliasTickers: ['HKEX:9988', '9988'], sectorCode: 'consumer_platform' },
+  { id: 'us-pdd', entityType: 'listed_stock', market: 'US', ticker: 'PDD', tvSymbol: 'NASDAQ:PDD', nameKo: '핀둬둬', nameEn: 'PDD Holdings', aliases: ['테무', 'Temu'], sectorCode: 'consumer_platform' },
   { id: 'us-msft', entityType: 'listed_stock', market: 'US', ticker: 'MSFT', tvSymbol: 'NASDAQ:MSFT', nameKo: '마이크로소프트', nameEn: 'Microsoft', aliases: ['MS', '마소', 'Microsoft'], sectorCode: 'semiconductor_ai' },
   { id: 'us-amzn', entityType: 'listed_stock', market: 'US', ticker: 'AMZN', tvSymbol: 'NASDAQ:AMZN', nameKo: '아마존', nameEn: 'Amazon.com', aliases: ['Amazon', 'AWS'], sectorCode: 'consumer_platform' },
   { id: 'us-googl', entityType: 'listed_stock', market: 'US', ticker: 'GOOGL', tvSymbol: 'NASDAQ:GOOGL', nameKo: '알파벳', nameEn: 'Alphabet', aliases: ['구글', 'Google'], sectorCode: 'consumer_platform' },

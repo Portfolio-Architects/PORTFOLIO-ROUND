@@ -24,13 +24,16 @@ jobs:
           CF_PAGES_DEPLOY_HOOK_URL: ${{ secrets.CF_PAGES_DEPLOY_HOOK_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'portfolio-trade' }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'portfolio-round' }}
           PROD_SITE_URL: ${{ secrets.PROD_SITE_URL || 'https://portfolio-trade.pages.dev' }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
-          BASE_URL="${PROD_SITE_URL%/}"
+          BASE_URL="$(printf '%s' "${PROD_SITE_URL}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          BASE_URL="${BASE_URL%/}"
+          CLOUDFLARE_API_TOKEN="$(printf '%s' "${CLOUDFLARE_API_TOKEN}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "${CLOUDFLARE_ACCOUNT_ID}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
           # Path 1: Cloudflare API Token + Account ID (dedupes webhook builds, waits for deploy, fetches logs on failure)
           if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
@@ -113,7 +116,25 @@ jobs:
           # Path 2: Single-secret Cloudflare Pages Deploy Hook URL
           if [ -n "${CF_PAGES_DEPLOY_HOOK_URL}" ]; then
             echo "Triggering Cloudflare Pages deploy hook for main (${TARGET_SHA:0:7})..."
-            HOOK_JSON="$(curl -fsS -X POST "${CF_PAGES_DEPLOY_HOOK_URL}")"
+
+            # Normalize in case the full `curl -X POST "https://..."` snippet, quotes, or whitespace/newlines were pasted
+            HOOK_URL="$(printf '%s' "${CF_PAGES_DEPLOY_HOOK_URL}" \
+              | grep -oE 'https://api\.cloudflare\.com/client/v4/pages/webhooks/deploy_hooks/[A-Za-z0-9_-]+' \
+              | head -n 1 || true)"
+
+            if [ -z "${HOOK_URL}" ]; then
+              HOOK_URL="$(printf '%s' "${CF_PAGES_DEPLOY_HOOK_URL}" \
+                | grep -oE "https://[^[:space:]\"'<>]+" \
+                | head -n 1 || true)"
+            fi
+
+            if [ -z "${HOOK_URL}" ]; then
+              echo "::error::CF_PAGES_DEPLOY_HOOK_URL does not contain a valid https:// deploy hook URL. Set the secret to https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/<hook-id> (without 'curl -X POST', quotes, or extra whitespace)."
+              exit 1
+            fi
+
+            echo "::add-mask::${HOOK_URL}"
+            HOOK_JSON="$(curl -fsS -X POST "${HOOK_URL}")"
             OK="$(printf '%s' "${HOOK_JSON}" | jq -r '.success // false')"
             HOOK_DEPLOY_ID="$(printf '%s' "${HOOK_JSON}" | jq -r '.result.id // "unknown"')"
 

@@ -114,6 +114,11 @@ describe('company master sync & resolver', () => {
     expect(resolver.resolveAny('무라타')?.tvSymbol).toBe('TSE:6981');
     expect(resolver.resolveListedStock({ market: 'GLOBAL', ticker: '6981.T', nameKo: '무라타 제작소' })?.tvSymbol).toBe('TSE:6981');
     expect(resolver.resolveListedStock({ ticker: 'TSE:8035' })?.nameKo).toBe('도쿄일렉트론');
+    // US NYSE/NASDAQ ADR takes precedence over home-exchange ticker when available
+    expect(resolver.resolveAny('토요타')?.tvSymbol).toBe('NYSE:TM');
+    expect(resolver.resolveListedStock({ ticker: 'TSE:7203' })?.tvSymbol).toBe('NYSE:TM');
+    expect(resolver.resolveListedStock({ market: 'GLOBAL', ticker: '7203.T' })?.tvSymbol).toBe('NYSE:TM');
+    expect(resolver.resolveListedStock({ ticker: 'TWSE:2330' })?.tvSymbol).toBe('NYSE:TSM');
     expect(normalizeCompanyLookupKey('(주)삼성전자')).toBe('삼성전자');
   });
 

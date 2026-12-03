@@ -1,8 +1,12 @@
 import { Marked } from 'marked';
 
 /**
- * Custom GFM parser that requires explicit double tildes (`~~del~~`) for strikethrough
- * so Korean numeric ranges like `8~12주 ... 20~32주` or `25~30% ... 10~20%` never turn into `<del>`.
+ * Custom GFM parser:
+ * 1. Requires explicit double tildes (`~~del~~`) for strikethrough so Korean numeric ranges
+ *    like `8~12주 ... 20~32주` never turn into `<del>`.
+ * 2. Supports `**...**` bold spans even when ending with punctuation right before a Korean particle
+ *    (e.g. `**반도체 수출(51.8%)**이`, `**28.24포인트(최대)**로`), which CommonMark's flanking rules
+ *    otherwise leave as literal `**...**` asterisks.
  */
 const editorialMarked = new Marked({
   gfm: true,
@@ -21,6 +25,50 @@ const editorialMarked = new Marked({
       return undefined;
     },
   },
+  extensions: [
+    {
+      name: 'koreanStrong',
+      level: 'inline',
+      start(src: string) {
+        return src.indexOf('**');
+      },
+      tokenizer(src: string) {
+        if (src.startsWith('***')) return undefined;
+        const cap = /^\*\*(?=\S)((?:(?!\*\*)[^\n])*?\S)\*\*(?!\*)/.exec(src);
+        if (!cap) return undefined;
+        const inner = cap[1] ?? '';
+        return {
+          type: 'strong',
+          raw: cap[0],
+          text: inner,
+          tokens: this.lexer.inlineTokens(inner),
+        };
+      },
+    },
+    {
+      name: 'koreanUnderline',
+      level: 'inline',
+      start(src: string) {
+        return src.indexOf('==');
+      },
+      tokenizer(src: string) {
+        if (src.startsWith('===')) return undefined;
+        const cap = /^==(?=\S)((?:(?!==)[^\n])*?\S)==(?!=)/.exec(src);
+        if (!cap) return undefined;
+        const inner = cap[1] ?? '';
+        return {
+          type: 'koreanUnderline',
+          raw: cap[0],
+          text: inner,
+          tokens: this.lexer.inlineTokens(inner),
+        };
+      },
+      renderer(token) {
+        const innerHtml = this.parser.parseInline(token.tokens ?? []);
+        return `<u>${innerHtml}</u>`;
+      },
+    },
+  ],
 });
 
 export interface TocHeading {
@@ -78,6 +126,7 @@ const ALLOWED_TAGS = new Set([
   'h4',
   'strong',
   'b',
+  'u',
   'em',
   'i',
   'del',
@@ -717,15 +766,15 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
 
   const rawMin = Math.min(...allVals);
   const rawMax = Math.max(...allVals);
-  const { min: minVal, max: maxVal, ticks: yTicks } = computeNiceAxisBounds(rawMin, rawMax, 4);
+  const { min: minVal, max: maxVal, ticks: yTicks } = computeNiceAxisBounds(rawMin, rawMax, 5);
   const range = maxVal - minVal || 1;
   const maxTickChars = Math.max(...yTicks.map((t) => formatChartNumber(t).length));
 
   const width = 640;
-  const height = 266;
+  const height = 276;
   const padLeft = Math.min(92, Math.max(46, Math.ceil(maxTickChars * 7.5 + 14)));
   const padRight = 34;
-  const padTop = 26;
+  const padTop = 30;
   const padBottom = 40;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
@@ -750,14 +799,27 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
     const lineEl = alreadyDrawnAsTick
       ? ''
       : `<line x1="${padLeft}" y1="${by.toFixed(1)}" x2="${width - padRight}" y2="${by.toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 3" />`;
-    const lastVals = (points[points.length - 1]?.values ?? []).filter((v): v is number => v !== null);
-    const nearRightEnd = lastVals.some((v) => Math.abs(yFor(v) - by) < 22);
-    const baseLabelX = nearRightEnd ? padLeft + 6 : width - padRight;
-    const baseLabelAnchor = nearRightEnd ? 'start' : 'end';
-    const labelEl = spec.baseline.label
-      ? `<text x="${baseLabelX}" y="${Math.max(14, by - 6).toFixed(1)}" text-anchor="${baseLabelAnchor}" fill="var(--ink-muted)" font-size="10.5">${renderMixedMonoSvgText(spec.baseline.label)}</text>`
-      : '';
-    baselineSvg = `${lineEl}${labelEl}`;
+    if (spec.baseline.label) {
+      const labelY = Math.max(15, by - 7);
+      // Only move baseline label off the right edge if right-side points sit right in the label's vertical band [labelY-12, by+4]
+      const rightEdgePoints = points.slice(Math.max(0, points.length - 2));
+      const rightBlocked = rightEdgePoints.some((pt) =>
+        (pt.values ?? []).some((v) => {
+          if (v === null) return false;
+          const py = yFor(v);
+          return py >= labelY - 14 && py <= by + 6;
+        }),
+      );
+      const baseLabelX = rightBlocked ? padLeft + 6 : width - padRight;
+      const baseLabelAnchor = rightBlocked ? 'start' : 'end';
+      const estW = Math.max(54, spec.baseline.label.length * 8.5 + 10);
+      const rectX = rightBlocked ? baseLabelX - 3 : baseLabelX - estW + 3;
+      const maskEl = `<rect x="${rectX.toFixed(1)}" y="${(labelY - 11).toFixed(1)}" width="${estW.toFixed(1)}" height="14" rx="2" fill="var(--surface-content)" fill-opacity="0.92" />`;
+      const labelEl = `<text x="${baseLabelX}" y="${labelY.toFixed(1)}" text-anchor="${baseLabelAnchor}" fill="var(--ink-muted)" font-size="10.5">${renderMixedMonoSvgText(spec.baseline.label)}</text>`;
+      baselineSvg = `${lineEl}${maskEl}${labelEl}`;
+    } else {
+      baselineSvg = lineEl;
+    }
   }
 
   const seriesMeta = seriesList.map((s) => ({
@@ -855,8 +917,13 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
         const textFill = entry.isLast ? entry.color : 'var(--ink-secondary)';
         const fontWeight = entry.isLast ? '700' : '500';
         const fontSize = entry.isLast ? '11.5' : '10.5';
+        const valText = formatChartNumber(entry.val);
+        const maskW = Math.max(28, valText.length * 6.8 + 6);
+        const maskX =
+          xAnchor === 'start' ? cx - 2 : xAnchor === 'end' ? cx - maskW + 2 : cx - maskW / 2;
         dotsAndLabelsSvg.push(
-          `<text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${xAnchor}" fill="${textFill}" font-size="${fontSize}" font-weight="${fontWeight}" class="font-mono-num">${escapeHtmlText(formatChartNumber(entry.val))}</text>`,
+          `<rect x="${maskX.toFixed(1)}" y="${(labelY - 10.5).toFixed(1)}" width="${maskW.toFixed(1)}" height="13" rx="2" fill="var(--surface-content)" fill-opacity="0.9" />
+          <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${xAnchor}" fill="${textFill}" font-size="${fontSize}" font-weight="${fontWeight}" class="font-mono-num">${escapeHtmlText(valText)}</text>`,
         );
       });
     }

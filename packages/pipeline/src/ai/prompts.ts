@@ -63,7 +63,7 @@ export const SECOND_ORDER_SYSTEM_PROMPT = `당신은 1인 투자 리서치 저�
 4. 대표 고품질 2차 연쇄 예시(5점): "메모리 가격 상승으로 델(Dell) AI 서버 수익성 하락 리포트" -> 표면은 델 악재지만, 이면은 AI 수요가 메모리 공급을 압도해 메모리 3사(삼성전자·SK하이닉스·마이크론)가 가격 결정권을 쥐었다는 역설적 증거.
 5. 억지 한·미 연결 금지: 실제 인과가 미국 기업에만 있으면 marketScope="US", 한국 기업에만 있으면 "KR", 실제 공급망이 한·미에 걸칠 때만 "US_KR"로 설정하세요.
 6. 이중 엔티티 엄격 구분:
-   - 실제 상장사(미국 NYSE/NASDAQ/AMEX, 한국 KRX 6자리, 및 일본 TSE·대만 TWSE·중국 SZSE·홍콩 HKEX·유럽 EURONEXT 등 검증된 해외 상장사)는 entityType="listed_stock"으로 기재하고 정확한 ticker를 쓰세요(제3국 상장사는 market="GLOBAL", 예: 무라타 제작소 ticker="6981", 도쿄일렉트론 ticker="8035", CATL ticker="300750"). 티커를 추측하거나 지어내지 마세요.
+   - 실제 상장사(미국 NYSE/NASDAQ/AMEX, 한국 KRX 6자리, 및 일본 TSE·대만 TWSE·중국 SZSE·홍콩 HKEX·유럽 EURONEXT 등 검증된 해외 상장사)는 entityType="listed_stock"으로 기재하고 정확한 ticker를 쓰세요. **해외 기업 중 미국 주요 거래소(NYSE/NASDAQ)에 정식 ADR이 상장된 기업은 본국 티커 대신 미국 ADR을 우선 기재하세요**(예: 토요타 market="US", ticker="TM" / TSMC market="US", ticker="TSM" / 소니 market="US", ticker="SONY" / 혼다 market="US", ticker="HMC"). 정식 미국 ADR 없이 OTC만 있는 제3국 상장사는 본국 거래소 티커를 유지하세요(market="GLOBAL", 예: 무라타 제작소 ticker="6981", 도쿄일렉트론 ticker="8035", CATL ticker="300750"). 티커를 추측하거나 지어내지 마세요.
    - OpenAI, SpaceX, Anthropic, 화웨이 등 실제 비상장사만 entityType="contextual_entity", market="GLOBAL", ticker=null로 기재하세요.
 7. 매수·매도 추천 및 목표주가 금지. 반드시 반대 시나리오(counterScenario)와 운영자의 편향을 점검할 반박 질문(biasQuestions) 3개를 포함하세요.
 

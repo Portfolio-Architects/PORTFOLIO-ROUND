@@ -52,9 +52,9 @@ const hasThreeStepSummary = Boolean(
   briefing.surfaceNews || briefing.hiddenMechanism || briefing.secondOrderImpact,
 );
 const effectiveBaseScenario = briefing.baseScenario || briefing.secondOrderImpact;
-const hasScenarioCard = Boolean(effectiveBaseScenario || briefing.counterScenario);
-const hasBiasOrCheckpoints = Boolean(briefing.biasNote || briefing.checkpoints.length > 0);
-const hasVerificationDeck = Boolean(hasScenarioCard || hasBiasOrCheckpoints || briefing.editorNote);
+const hasScenarioCard = Boolean(effectiveBaseScenario || briefing.counterScenario || briefing.biasNote);
+const hasCheckpoints = briefing.checkpoints.length > 0;
+const hasVerificationDeck = Boolean(hasScenarioCard || hasCheckpoints || briefing.editorNote);
 const hasTocNavigation = toc.length > 0 || hasVerificationDeck || briefing.followupLogs.length > 0;
 
 const publishedDateOnly = briefing.publishedAt.slice(0, 10);
@@ -174,7 +174,11 @@ if (editorAuth.authenticated || openEditorInitial) {
   showReadingProgress={true}
   jsonLd={articleJsonLd}
 >
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div
+    data-reading-sheet
+    class={hasTocNavigation ? 'mx-auto w-full max-w-[1080px]' : 'mx-auto w-full max-w-[752px]'}
+  >
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-4">
       <a
         href="/"
@@ -239,9 +243,15 @@ if (editorAuth.authenticated || openEditorInitial) {
     </div>
   </div>
 
-  <div class="grid grid-cols-1 gap-10 lg:grid-cols-12">
+  <div
+    class={
+      hasTocNavigation
+        ? 'grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_280px] xl:gap-12'
+        : 'grid grid-cols-1'
+    }
+  >
     <!-- Main Integrated Report Column -->
-    <article class="space-y-9 lg:col-span-8">
+    <article class="min-w-0 space-y-9">
       <!-- 1. Editorial Header, Compact Source Strip & 3-Step Quick Context Deck -->
       <header
         class={`border-b border-[var(--border-hairline)] ${hasSourceStrip && !hasThreeStepSummary ? 'pb-4' : 'pb-7'}`}
@@ -287,7 +297,7 @@ if (editorAuth.authenticated || openEditorInitial) {
         </h1>
 
         {briefing.summary && (
-          <p class="mt-3.5 max-w-[68ch] break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]">
+          <p class="mt-3.5 break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]">
             {briefing.summary}
           </p>
         )}
@@ -325,7 +335,7 @@ if (editorAuth.authenticated || openEditorInitial) {
               )}
             </div>
             {briefing.sourceFactSummary && (
-              <p class="mt-1.5 max-w-[68ch] break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]">
+              <p class="mt-1.5 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]">
                 {briefing.sourceFactSummary}
               </p>
             )}
@@ -370,17 +380,13 @@ if (editorAuth.authenticated || openEditorInitial) {
       {hasTocNavigation && (
         <details
           data-testid="mobile-toc"
+          open
           class="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 lg:hidden"
         >
           <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
             <span class="inline-flex items-center gap-2">
               <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
               <span>본문 목차</span>
-              {toc.length > 0 && (
-                <span class="font-normal text-[var(--ink-muted)]">
-                  (<span class="font-mono-num">{toc.length}</span>개 섹션)
-                </span>
-              )}
             </span>
             <svg
               class="h-4 w-4 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
@@ -420,7 +426,7 @@ if (editorAuth.authenticated || openEditorInitial) {
                     href="#followup-logs"
                     class="block font-semibold leading-[1.55] text-[var(--accent-ink)]"
                   >
-                    이 글 이후 업데이트 (<span class="font-mono-num">{briefing.followupLogs.length}</span>)
+                    이어지는 글
                   </a>
                 </li>
               )}
@@ -431,7 +437,7 @@ if (editorAuth.authenticated || openEditorInitial) {
 
       <!-- 3. Cover Image & Main Long-form Markdown Body (Tables + Inline Bar/Line/Log-Bar Charts) -->
       {briefing.coverImageUrl && (
-        <figure class="max-w-[68ch] overflow-hidden rounded-xl border border-[var(--border-hairline)]">
+        <figure class="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
           <img src={briefing.coverImageUrl} alt={briefing.title} class="w-full object-cover" />
         </figure>
       )}
@@ -459,23 +465,24 @@ if (editorAuth.authenticated || openEditorInitial) {
             </h2>
           </div>
 
-          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+          <div class="mt-4 border-t border-[var(--border-hairline)]">
             {hasScenarioCard && (
               <ScenarioFlipCard
                 client:visible
                 baseScenario={effectiveBaseScenario}
                 counterScenario={briefing.counterScenario}
+                biasNote={briefing.biasNote}
                 confidencePct={briefing.confidencePct}
                 comparisonStocks={comparisonStocks}
                 publishedDate={publishedDateOnly}
               />
             )}
 
-            {hasBiasOrCheckpoints && (
+            {hasCheckpoints && (
               <section
-                aria-label="주의할 점과 체크포인트"
+                aria-label="체크포인트"
                 data-testid="bias-checkpoints-card"
-                class="py-5"
+                class={hasScenarioCard ? 'border-t border-[var(--border-hairline)] pt-5 pb-2' : 'pt-5 pb-2'}
               >
                 <div class="flex items-center gap-2">
                   <span
@@ -483,56 +490,44 @@ if (editorAuth.authenticated || openEditorInitial) {
                     aria-hidden="true"
                   />
                   <h3 class="text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                    {briefing.biasNote && briefing.checkpoints.length > 0
-                      ? '주의할 점과 체크포인트'
-                      : briefing.biasNote
-                        ? '주의할 점'
-                        : '체크포인트'}
+                    체크포인트
                   </h3>
                 </div>
 
-                {briefing.biasNote && (
-                  <p class="mt-2.5 max-w-[68ch] break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)] sm:text-[14.5px]">
-                    {briefing.biasNote}
-                  </p>
-                )}
-
-                {briefing.checkpoints.length > 0 && (
-                  <ul class="mt-4 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
-                    {briefing.checkpoints.map((cp) => {
-                      const cpColor = checkpointColorVar(cp.status);
-                      return (
-                        <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                          <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
-                              <span
-                                class="h-2 w-2 shrink-0 rounded-full"
-                                style={`background-color: ${cpColor}`}
-                              />
-                              <span class="break-keep">{cp.label}</span>
-                            </div>
-                            {cp.note && (
-                              <p class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                                {cp.note}
-                              </p>
-                            )}
+                <ul class="mt-3.5 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+                  {briefing.checkpoints.map((cp) => {
+                    const cpColor = checkpointColorVar(cp.status);
+                    return (
+                      <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
+                            <span
+                              class="h-2 w-2 shrink-0 rounded-full"
+                              style={`background-color: ${cpColor}`}
+                            />
+                            <span class="break-keep">{cp.label}</span>
                           </div>
-                          <span
-                            class="w-fit shrink-0 text-xs font-bold sm:ml-0 ml-4"
-                            style={`color: ${cpColor}`}
-                          >
-                            {CHECKPOINT_STATUS_LABELS[cp.status]}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                          {cp.note && (
+                            <p class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
+                              {cp.note}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          class="ml-4 w-fit shrink-0 text-xs font-bold sm:ml-0"
+                          style={`color: ${cpColor}`}
+                        >
+                          {CHECKPOINT_STATUS_LABELS[cp.status]}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </section>
             )}
 
             {briefing.editorNote && (
-              <div class="py-5">
+              <div class="border-t border-[var(--border-hairline)] py-5">
                 <div class="flex items-center gap-2">
                   <span
                     class="h-2 w-2 shrink-0 rounded-full bg-[var(--ink-muted)]"
@@ -542,7 +537,7 @@ if (editorAuth.authenticated || openEditorInitial) {
                     에디터 메모
                   </h3>
                 </div>
-                <p class="mt-2.5 max-w-[68ch] break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
+                <p class="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
                   {briefing.editorNote}
                 </p>
               </div>
@@ -561,7 +556,7 @@ if (editorAuth.authenticated || openEditorInitial) {
           <div class="flex items-center gap-2">
             <span class="h-4 w-[3px] rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
             <h2 class="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
-              이 글 이후 업데이트 (<span class="font-mono-num">{briefing.followupLogs.length}</span>건)
+              이어지는 글
             </h2>
           </div>
           <ol class="mt-5 space-y-5 border-l-2 border-[var(--border-hairline)] pl-5">
@@ -724,7 +719,10 @@ if (editorAuth.authenticated || openEditorInitial) {
                       {comp.tvSymbol}
                     </span>
                     {comp.impactDirection && (
-                      <span class="text-xs font-medium text-[var(--ink-secondary)]">
+                      <span
+                        class="text-xs font-semibold"
+                        style={`color: ${directionColorVar(comp.impactDirection)}`}
+                      >
                         {IMPACT_DIRECTION_LABELS[comp.impactDirection]}
                       </span>
                     )}
@@ -782,7 +780,10 @@ if (editorAuth.authenticated || openEditorInitial) {
                     </span>
                     <span>{c.nameKo}</span>
                     {dirLabel && (
-                      <span class="text-[11px] font-medium text-[var(--ink-secondary)]">
+                      <span
+                        class="text-[11px] font-semibold"
+                        style={`color: ${directionColorVar(c.impactDirection)}`}
+                      >
                         {dirLabel}
                       </span>
                     )}
@@ -802,7 +803,14 @@ if (editorAuth.authenticated || openEditorInitial) {
                   )}
                   <span>{c.nameKo}</span>
                   <span class="text-[11px] text-[var(--ink-muted)]">비상장</span>
-                  {dirLabel && <span class="text-[11px]">{dirLabel}</span>}
+                  {dirLabel && (
+                    <span
+                      class="text-[11px] font-semibold"
+                      style={`color: ${directionColorVar(c.impactDirection)}`}
+                    >
+                      {dirLabel}
+                    </span>
+                  )}
                 </span>
               );
             })}
@@ -844,19 +852,12 @@ if (editorAuth.authenticated || openEditorInitial) {
 
     <!-- Desktop Right Sticky TOC Card (Hidden on < lg since mobile gets collapsible top TOC) -->
     {hasTocNavigation && (
-      <aside class="hidden lg:sticky lg:top-20 lg:col-span-4 lg:block lg:self-start">
+      <aside class="hidden lg:sticky lg:top-20 lg:block lg:self-start">
         <div class="round-anchor-card p-5">
           <nav aria-label="본문 목차">
-            <div class="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-              <div class="flex items-center gap-2">
-                <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
-                <h2 class="text-xs font-bold text-[var(--ink-primary)]">목차</h2>
-              </div>
-              {toc.length > 0 && (
-                <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                  {toc.length}
-                </span>
-              )}
+            <div class="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-coral)]" aria-hidden="true" />
+              <h2 class="text-xs font-bold text-[var(--ink-primary)]">목차</h2>
             </div>
             <ul class="mt-3.5 space-y-2 text-xs">
               {toc.map((heading) => (
@@ -888,7 +889,7 @@ if (editorAuth.authenticated || openEditorInitial) {
                     data-toc-link
                     class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
                   >
-                    이 글 이후 업데이트 (<span class="font-mono-num">{briefing.followupLogs.length}</span>)
+                    이어지는 글
                   </a>
                 </li>
               )}
@@ -915,6 +916,7 @@ if (editorAuth.authenticated || openEditorInitial) {
         </div>
       </aside>
     )}
+    </div>
   </div>
 
   <script>
