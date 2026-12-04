@@ -131,18 +131,15 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       />
     )}
 
-    <!-- Prevent dark-mode FOUC -->
+    <!-- Prevent dark-mode FOUC (Mobile <lg always follows OS preference; Desktop >=lg supports manual toggle) -->
     <script is:inline>
       (function () {
         try {
-          var saved = localStorage.getItem('sor-theme');
+          var isDesktop = window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var isDark = saved === 'dark' || (!saved && prefersDark);
-          if (isDark) {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
+          var saved = isDesktop ? localStorage.getItem('sor-theme') : null;
+          var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          document.documentElement.classList.toggle('dark', isDark);
           var meta = document.getElementById('theme-color-meta');
           if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F9F8F6');
         } catch (e) {}
@@ -242,7 +239,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
               id="theme-toggle-btn"
               type="button"
               aria-label="라이트/다크 모드 전환"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-8 lg:w-8"
+              class="hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:inline-flex"
             >
               <svg class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="4" />
@@ -429,21 +426,62 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       </div>
     </footer>
 
-    <!-- Theme toggle script broadcasting custom 'themechange' event to interactive islands -->
+    <!-- Theme sync & desktop toggle script broadcasting custom 'themechange' event to interactive islands -->
     <script is:inline>
       (function () {
+        var desktopMq = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+        var darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
         var btn = document.getElementById('theme-toggle-btn');
-        if (!btn) return;
-        btn.addEventListener('click', function () {
-          var isDark = document.documentElement.classList.toggle('dark');
-          var nextTheme = isDark ? 'dark' : 'light';
-          try {
-            localStorage.setItem('sor-theme', nextTheme);
-          } catch (e) {}
+
+        var applyTheme = function (isDark, notify) {
+          var prevDark = document.documentElement.classList.contains('dark');
+          document.documentElement.classList.toggle('dark', isDark);
           var meta = document.getElementById('theme-color-meta');
           if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F9F8F6');
-          window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: nextTheme } }));
-        });
+          if (notify && prevDark !== isDark) {
+            window.dispatchEvent(
+              new CustomEvent('themechange', { detail: { theme: isDark ? 'dark' : 'light' } }),
+            );
+          }
+        };
+
+        var syncTheme = function () {
+          var isDesktop = desktopMq ? desktopMq.matches : true;
+          var prefersDark = darkMq ? darkMq.matches : false;
+          var saved = null;
+          if (isDesktop) {
+            try {
+              saved = localStorage.getItem('sor-theme');
+            } catch (e) {}
+          }
+          var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          applyTheme(isDark, true);
+        };
+
+        if (darkMq) {
+          if (typeof darkMq.addEventListener === 'function') {
+            darkMq.addEventListener('change', syncTheme);
+          } else if (typeof darkMq.addListener === 'function') {
+            darkMq.addListener(syncTheme);
+          }
+        }
+        if (desktopMq) {
+          if (typeof desktopMq.addEventListener === 'function') {
+            desktopMq.addEventListener('change', syncTheme);
+          } else if (typeof desktopMq.addListener === 'function') {
+            desktopMq.addListener(syncTheme);
+          }
+        }
+
+        if (btn) {
+          btn.addEventListener('click', function () {
+            var nextDark = !document.documentElement.classList.contains('dark');
+            try {
+              localStorage.setItem('sor-theme', nextDark ? 'dark' : 'light');
+            } catch (e) {}
+            applyTheme(nextDark, true);
+          });
+        }
       })();
     </script>
 

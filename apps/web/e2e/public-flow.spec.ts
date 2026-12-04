@@ -88,11 +88,20 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     // Ads are hidden by default (zero empty boxes)
     expect(await page.locator('[data-ad-slot]').count()).toBe(0);
 
-    // Dark mode toggle persists class on <html>
-    await page.locator('#theme-toggle-btn').click();
-    await expect(page.locator('html')).toHaveClass(/dark/);
-    await page.locator('#theme-toggle-btn').click();
-    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    // Theme behavior: desktop toggles via button; mobile hides toggle button and auto-follows OS preference
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      await expect(page.locator('#theme-toggle-btn')).toBeVisible();
+      await page.locator('#theme-toggle-btn').click();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await page.locator('#theme-toggle-btn').click();
+      await expect(page.locator('html')).not.toHaveClass(/dark/);
+    } else {
+      await expect(page.locator('#theme-toggle-btn')).toBeHidden();
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await page.emulateMedia({ colorScheme: 'light' });
+      await expect(page.locator('html')).not.toHaveClass(/dark/);
+    }
 
     expect(consoleErrors).toEqual([]);
   });
@@ -313,14 +322,24 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(lightStyles.monoKoreanEls).toEqual([]);
 
     // Dark mode switches cleanly to warm charcoal (#141312) and warm off-white ink (#EDEBE6)
-    await page.locator('#theme-toggle-btn').click();
+    const isDesktopViewport = (page.viewportSize()?.width ?? 1280) >= 1024;
+    if (isDesktopViewport) {
+      await page.locator('#theme-toggle-btn').click();
+    } else {
+      await expect(page.locator('#theme-toggle-btn')).toBeHidden();
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
     const darkStyles = await page.evaluate(() => {
       const body = getComputedStyle(document.body);
       return { bodyBg: body.backgroundColor, bodyColor: body.color };
     });
     expect(darkStyles.bodyBg).toBe('rgb(20, 19, 18)'); // #141312
     expect(darkStyles.bodyColor).toBe('rgb(237, 235, 230)'); // #EDEBE6
-    await page.locator('#theme-toggle-btn').click();
+    if (isDesktopViewport) {
+      await page.locator('#theme-toggle-btn').click();
+    } else {
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
 
     // 9-sector editorial palette reflected on donut slices (including macro_shift #8C5A3C)
     await expect(page.locator('[data-donut-slice="semiconductor_ai"]')).toHaveAttribute(
