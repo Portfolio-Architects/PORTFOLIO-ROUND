@@ -1,6 +1,7 @@
 export type SiteTextTabGroup =
   | 'brand'
   | 'tab_home'
+  | 'tab_research'
   | 'features'
   | 'about_seo'
   | 'ads'
@@ -33,6 +34,11 @@ export const SITE_TEXT_TAB_GROUPS: ReadonlyArray<{
     id: 'tab_home',
     label: '홈: 라운드 홈',
     description: '홈 상단 안내문, 좌측 시그니처 도넛 차트 제목·부제·워터마크, 빈 화면 문구를 관리합니다.',
+  },
+  {
+    id: 'tab_research',
+    label: '리서치: 주제별 아카이브',
+    description: '단독 리서치 페이지(/research)의 제목, 안내문, 빈 결과 문구를 관리합니다.',
   },
   {
     id: 'features',
@@ -103,6 +109,14 @@ export const SITE_TEXT_REGISTRY = [
     label: '메인 탭 이름 (홈)',
     description: '상단 메인 탭 이름',
     defaultValue: '라운드 홈',
+    valueType: 'text',
+  },
+  {
+    key: 'nav.tab_research',
+    tabGroup: 'brand',
+    label: '리서치 탭 이름',
+    description: '라운드 홈과 나란히 표시되는 단독 리서치 페이지 탭 이름',
+    defaultValue: '리서치',
     valueType: 'text',
   },
   {
@@ -177,6 +191,32 @@ export const SITE_TEXT_REGISTRY = [
     label: '홈 빈 결과 안내문',
     description: '선택한 필터 조건에 해당하는 항목이 없을 때 표시되는 문구',
     defaultValue: '선택한 조건에 맞는 리포트가 아직 없습니다. 기간이나 섹터·가설 상태 필터를 넓혀보세요.',
+    valueType: 'textarea',
+  },
+
+  // Tab: Standalone Research Page (/research)
+  {
+    key: 'research.title',
+    tabGroup: 'tab_research',
+    label: '리서치 페이지 제목',
+    description: '단독 리서치 페이지(/research)의 상단 제목과 메타 타이틀',
+    defaultValue: '리서치',
+    valueType: 'text',
+  },
+  {
+    key: 'research.description',
+    tabGroup: 'tab_research',
+    label: '리서치 페이지 안내문',
+    description: '주제별 리서치 서가를 소개하는 짧은 한 줄 문구',
+    defaultValue: '관심 있는 주제를 골라 관련 기업과 시장 흐름을 이어서 읽어보세요.',
+    valueType: 'textarea',
+  },
+  {
+    key: 'research.empty_state',
+    tabGroup: 'tab_research',
+    label: '리서치 빈 결과 안내문',
+    description: '검색어나 주제 조건에 맞는 글이 없을 때 표시되는 문구',
+    defaultValue: '조건에 맞는 리서치 글이 아직 없습니다. 검색어를 지우거나 다른 주제를 둘러보세요.',
     valueType: 'textarea',
   },
 

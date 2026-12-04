@@ -11,7 +11,7 @@ interface Props {
   title?: string;
   description?: string;
   mastheadDescription?: string;
-  activeTab?: 'home' | 'map' | 'columns' | 'none';
+  activeTab?: 'home' | 'research' | 'map' | 'columns' | 'none';
   texts: ResolvedSiteTexts;
   canonicalPath?: string;
   ogType?: 'website' | 'article';
@@ -57,6 +57,7 @@ const googleVerify = (texts['seo.google_site_verification'] ?? '').trim();
 
 const navItems = [
   { id: 'home', href: '/', label: texts['nav.tab_home'] || '라운드 홈' },
+  { id: 'research', href: '/research', label: texts['nav.tab_research'] || '리서치' },
   ...(enableMap
     ? [{ id: 'map', href: '/map', label: texts['nav.tab_map'] || '기업 연결 지도' }]
     : []),
@@ -64,6 +65,9 @@ const navItems = [
     ? [{ id: 'columns', href: '/columns', label: texts['nav.tab_columns'] || '칼럼' }]
     : []),
 ] as const;
+
+const normalizedPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const searchFormAction = normalizedPath === '/research' ? '/research' : '/';
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색...';
 const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
@@ -196,7 +200,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 
           <!-- Right Utility Controls (Desktop Search + PWA Install + Theme Toggle) -->
           <div class="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
-            <form data-global-search-form action="/" method="get" class="hidden lg:block">
+            <form data-global-search-form action={searchFormAction} method="get" class="hidden lg:block">
               <label class="sr-only" for="global-header-search">종목 및 키워드 검색</label>
               <div class="relative">
                 <input
@@ -353,7 +357,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-content)] lg:hidden"
       >
         <div class="mx-auto w-full max-w-[1920px] px-3.5 py-2.5 sm:px-8">
-          <form data-mobile-search-form action="/" method="get" class="flex items-center gap-1.5 sm:gap-2">
+          <form data-mobile-search-form action={searchFormAction} method="get" class="flex items-center gap-1.5 sm:gap-2">
             <label class="sr-only" for="mobile-header-search">모바일 종목 및 키워드 검색</label>
             <input
               id="mobile-header-search"
@@ -399,6 +403,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           </p>
           <div class="flex flex-wrap items-center gap-5">
             <a href="/" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
+            <a href="/research" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_research']}</a>
             {enableMap && (
               <a href="/map" class="transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>
             )}
@@ -453,8 +458,9 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
         var mobileForm = document.querySelector('[data-mobile-search-form]');
         var mobileClose = document.getElementById('mobile-search-close');
 
-        var isHomePage = function () {
-          return window.location.pathname === '/' || window.location.pathname === '';
+        var isLiveSearchPage = function () {
+          var p = window.location.pathname.replace(/\/$/, '') || '/';
+          return p === '/' || p === '/research';
         };
 
         var broadcastQuery = function (val, source) {
@@ -478,7 +484,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 
         if (desktopInput) {
           desktopInput.addEventListener('input', function () {
-            if (isHomePage()) {
+            if (isLiveSearchPage()) {
               broadcastQuery(desktopInput.value, 'desktop-header');
             }
           });
@@ -486,10 +492,10 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 
         if (desktopForm && desktopInput) {
           desktopForm.addEventListener('submit', function (e) {
-            if (isHomePage()) {
+            if (isLiveSearchPage()) {
               e.preventDefault();
               broadcastQuery(desktopInput.value, 'desktop-header');
-              var feedEl = document.querySelector('[data-feed-section]');
+              var feedEl = document.querySelector('[data-feed-section], [data-research-section]');
               if (feedEl && typeof feedEl.scrollIntoView === 'function') {
                 feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }
@@ -512,7 +518,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 
         if (mobileInput) {
           mobileInput.addEventListener('input', function () {
-            if (isHomePage()) {
+            if (isLiveSearchPage()) {
               broadcastQuery(mobileInput.value, 'mobile-drawer');
             }
           });
@@ -525,11 +531,11 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 
         if (mobileForm && mobileInput) {
           mobileForm.addEventListener('submit', function (e) {
-            if (isHomePage()) {
+            if (isLiveSearchPage()) {
               e.preventDefault();
               broadcastQuery(mobileInput.value, 'mobile-drawer');
               setMobileDrawerOpen(false);
-              var feedEl = document.querySelector('[data-feed-section]');
+              var feedEl = document.querySelector('[data-feed-section], [data-research-section]');
               if (feedEl && typeof feedEl.scrollIntoView === 'function') {
                 feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }

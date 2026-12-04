@@ -123,7 +123,7 @@ function itemMatchesPeriod(item: UnifiedFeedItem, period: FeedPeriod, nowMs: num
   return nowMs - pubMs <= days * 24 * 60 * 60 * 1000;
 }
 
-function itemMatchesQuery(item: UnifiedFeedItem, rawQuery: string): boolean {
+export function itemMatchesQuery(item: UnifiedFeedItem, rawQuery: string): boolean {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
   const haystackParts: string[] = [item.title];
