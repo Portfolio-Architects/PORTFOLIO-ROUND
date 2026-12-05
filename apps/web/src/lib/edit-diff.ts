@@ -3,6 +3,9 @@ export type TrackedEditField =
   | 'summary'
   | 'bodyMarkdown'
   | 'sourceFactSummary'
+  | 'surfaceNews'
+  | 'hiddenMechanism'
+  | 'secondOrderImpact'
   | 'baseScenario'
   | 'counterScenario'
   | 'biasNote'
@@ -13,6 +16,9 @@ export interface BriefingEditableSnapshot {
   summary: string;
   bodyMarkdown: string;
   sourceFactSummary: string;
+  surfaceNews?: string;
+  hiddenMechanism?: string;
+  secondOrderImpact?: string;
   baseScenario: string;
   counterScenario: string;
   biasNote: string;
@@ -34,6 +40,9 @@ export interface ExtractedBriefingEditDiff {
 const SHORT_FIELDS: ReadonlyArray<{ key: Exclude<TrackedEditField, 'bodyMarkdown'>; label: string }> = [
   { key: 'title', label: '제목' },
   { key: 'summary', label: '부제' },
+  { key: 'surfaceNews', label: '1단계 표면 뉴스' },
+  { key: 'hiddenMechanism', label: '2단계 이면 원인' },
+  { key: 'secondOrderImpact', label: '3단계 2차 영향' },
   { key: 'baseScenario', label: '기본 시나리오' },
   { key: 'counterScenario', label: '반대 시나리오' },
   { key: 'biasNote', label: '주의할 점' },
@@ -203,8 +212,8 @@ export function extractBriefingEditDiffs(
 
   // 1. High-priority headline fields first (title, summary)
   for (const spec of SHORT_FIELDS.slice(0, 2)) {
-    const prev = normalizeText(before[spec.key]);
-    const next = normalizeText(after[spec.key]);
+    const prev = normalizeText(before[spec.key] ?? '');
+    const next = normalizeText(after[spec.key] ?? '');
     if (prev !== next) {
       changedFields.push(spec.key);
       if (diffs.length < MAX_DIFF_PAIRS) {
@@ -227,10 +236,10 @@ export function extractBriefingEditDiffs(
     diffs.push(...bodyPairs);
   }
 
-  // 3. Secondary editorial fields (scenarios, biasNote, editorNote, sourceFactSummary)
+  // 3. Secondary editorial fields (3-step summary, scenarios, biasNote, editorNote, sourceFactSummary)
   for (const spec of SHORT_FIELDS.slice(2)) {
-    const prev = normalizeText(before[spec.key]);
-    const next = normalizeText(after[spec.key]);
+    const prev = normalizeText(before[spec.key] ?? '');
+    const next = normalizeText(after[spec.key] ?? '');
     if (prev !== next) {
       changedFields.push(spec.key);
       if (diffs.length < MAX_DIFF_PAIRS) {

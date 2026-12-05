@@ -1,6 +1,10 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { FollowupLogItemSchema, ThesisStatusSchema } from '@second-order/shared';
+import {
+  CheckpointItemSchema,
+  FollowupLogItemSchema,
+  ThesisStatusSchema,
+} from '@second-order/shared';
 import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
 import { extractBriefingEditDiffs } from '../../../lib/edit-diff.js';
 import {
@@ -26,12 +30,16 @@ const EditorBriefingPatchSchema = z.object({
   sourceName: z.string().trim().max(160),
   sourceUrl: OptionalHttpUrlSchema,
   sourceFactSummary: z.string().trim().max(1000),
+  surfaceNews: z.string().trim().max(1500).optional(),
+  hiddenMechanism: z.string().trim().max(1500).optional(),
+  secondOrderImpact: z.string().trim().max(1500).optional(),
   baseScenario: z.string().trim().max(1200),
   counterScenario: z.string().trim().max(1000),
   confidencePct: z.number().int().min(0).max(100).nullable().optional(),
   biasNote: z.string().trim().max(1000),
   editorNote: z.string().trim().max(1000),
   thesisStatus: ThesisStatusSchema,
+  checkpoints: z.array(CheckpointItemSchema).max(10).optional(),
   followupLogs: z.array(FollowupLogItemSchema).max(50),
   learnStyle: z.boolean().optional().default(true),
   editReason: z.string().trim().max(200).optional().default(''),
@@ -182,7 +190,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
   const existing = await db
     .prepare(
       `SELECT id, title, summary, body_markdown, source_fact_summary,
-              base_scenario, counter_scenario, bias_note, editor_note
+              surface_news, hidden_mechanism, second_order_impact,
+              base_scenario, counter_scenario, bias_note, editor_note, checkpoints_json
        FROM briefings
        WHERE slug = ?
        LIMIT 1`,
@@ -194,10 +203,14 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       summary: string | null;
       body_markdown: string | null;
       source_fact_summary: string | null;
+      surface_news: string | null;
+      hidden_mechanism: string | null;
+      second_order_impact: string | null;
       base_scenario: string | null;
       counter_scenario: string | null;
       bias_note: string | null;
       editor_note: string | null;
+      checkpoints_json: string | null;
     }>();
 
   if (!existing) {
@@ -207,12 +220,27 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     });
   }
 
+  const nextSurfaceNews = data.surfaceNews !== undefined ? data.surfaceNews : (existing.surface_news ?? '');
+  const nextHiddenMechanism =
+    data.hiddenMechanism !== undefined ? data.hiddenMechanism : (existing.hidden_mechanism ?? '');
+  const nextSecondOrderImpact =
+    data.secondOrderImpact !== undefined
+      ? data.secondOrderImpact
+      : (existing.second_order_impact ?? '');
+  const nextCheckpointsJson =
+    data.checkpoints !== undefined
+      ? JSON.stringify(data.checkpoints)
+      : (existing.checkpoints_json ?? '[]');
+
   const extractedDiff = extractBriefingEditDiffs(
     {
       title: existing.title ?? '',
       summary: existing.summary ?? '',
       bodyMarkdown: existing.body_markdown ?? '',
       sourceFactSummary: existing.source_fact_summary ?? '',
+      surfaceNews: existing.surface_news ?? '',
+      hiddenMechanism: existing.hidden_mechanism ?? '',
+      secondOrderImpact: existing.second_order_impact ?? '',
       baseScenario: existing.base_scenario ?? '',
       counterScenario: existing.counter_scenario ?? '',
       biasNote: existing.bias_note ?? '',
@@ -223,6 +251,9 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       summary: data.summary,
       bodyMarkdown: data.bodyMarkdown,
       sourceFactSummary: data.sourceFactSummary,
+      surfaceNews: nextSurfaceNews,
+      hiddenMechanism: nextHiddenMechanism,
+      secondOrderImpact: nextSecondOrderImpact,
       baseScenario: data.baseScenario,
       counterScenario: data.counterScenario,
       biasNote: data.biasNote,
@@ -240,12 +271,16 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
            source_name = ?,
            source_url = ?,
            source_fact_summary = ?,
+           surface_news = ?,
+           hidden_mechanism = ?,
+           second_order_impact = ?,
            base_scenario = ?,
            counter_scenario = ?,
            confidence_pct = ?,
            bias_note = ?,
            editor_note = ?,
            thesis_status = ?,
+           checkpoints_json = ?,
            followup_logs_json = ?,
            updated_at = ?
        WHERE id = ?`,
@@ -257,12 +292,16 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       data.sourceName,
       data.sourceUrl,
       data.sourceFactSummary,
+      nextSurfaceNews,
+      nextHiddenMechanism,
+      nextSecondOrderImpact,
       data.baseScenario,
       data.counterScenario,
       data.confidencePct ?? null,
       data.biasNote,
       data.editorNote,
       data.thesisStatus,
+      nextCheckpointsJson,
       JSON.stringify(data.followupLogs),
       updatedAt,
       existing.id,
@@ -296,6 +335,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     }
   }
 
+  const { html: bodyHtml, toc } = renderSafeMarkdown(data.bodyMarkdown);
+
   return new Response(
     JSON.stringify({
       ok: true,
@@ -303,6 +344,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       updatedAt,
       loggedDiffCount,
       learnStyle: data.learnStyle,
+      bodyHtml,
+      toc,
     }),
     {
       status: 200,

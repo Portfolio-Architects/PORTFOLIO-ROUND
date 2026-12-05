@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import {
+  CHECKPOINT_STATUS_LABELS,
   THESIS_STATUS_LABELS,
+  type CheckpointItem,
+  type CheckpointStatus,
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
+import { InlineCommentEditor } from './InlineCommentEditor.js';
 
 export interface EditableBriefingData {
   slug: string;
@@ -13,14 +17,26 @@ export interface EditableBriefingData {
   sourceName: string;
   sourceUrl: string;
   sourceFactSummary: string;
+  surfaceNews: string;
+  hiddenMechanism: string;
+  secondOrderImpact: string;
   baseScenario: string;
   counterScenario: string;
   confidencePct: number | null;
   biasNote: string;
   editorNote: string;
   thesisStatus: ThesisStatus;
+  checkpoints: CheckpointItem[];
   followupLogs: FollowupLogItem[];
 }
+
+const CHECKPOINT_STATUS_OPTIONS: Array<{ value: CheckpointStatus; label: string }> = [
+  { value: 'ok', label: CHECKPOINT_STATUS_LABELS.ok },
+  { value: 'watch', label: CHECKPOINT_STATUS_LABELS.watch },
+  { value: 'broken', label: CHECKPOINT_STATUS_LABELS.broken },
+];
+
+const QUICK_EDIT_STORAGE_KEY = 'round:quick-edit-enabled';
 
 interface BriefingInlineEditorProps {
   briefing: EditableBriefingData;
@@ -78,6 +94,9 @@ export function BriefingInlineEditor({
   const [localDevBypass, setLocalDevBypass] = useState(initialLocalDevBypass);
   const [open, setOpen] = useState(initialOpen);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
+  const [quickEditEnabled, setQuickEditEnabled] = useState(true);
+  const [savedBriefing, setSavedBriefing] = useState<EditableBriefingData>(briefing);
+  const [modalViewport, setModalViewport] = useState<{ top: number; height: number } | null>(null);
 
   // Unlock form state
   const [password, setPassword] = useState('');
@@ -91,6 +110,9 @@ export function BriefingInlineEditor({
   const [sourceName, setSourceName] = useState(briefing.sourceName);
   const [sourceUrl, setSourceUrl] = useState(briefing.sourceUrl);
   const [sourceFactSummary, setSourceFactSummary] = useState(briefing.sourceFactSummary);
+  const [surfaceNews, setSurfaceNews] = useState(briefing.surfaceNews);
+  const [hiddenMechanism, setHiddenMechanism] = useState(briefing.hiddenMechanism);
+  const [secondOrderImpact, setSecondOrderImpact] = useState(briefing.secondOrderImpact);
   const [baseScenario, setBaseScenario] = useState(briefing.baseScenario);
   const [counterScenario, setCounterScenario] = useState(briefing.counterScenario);
   const [confidenceInput, setConfidenceInput] = useState(
@@ -99,6 +121,7 @@ export function BriefingInlineEditor({
   const [biasNote, setBiasNote] = useState(briefing.biasNote);
   const [editorNote, setEditorNote] = useState(briefing.editorNote);
   const [thesisStatus, setThesisStatus] = useState<ThesisStatus>(briefing.thesisStatus);
+  const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>(briefing.checkpoints);
   const [followupLogs, setFollowupLogs] = useState<FollowupLogItem[]>(briefing.followupLogs);
 
   // Edit learning log state
@@ -122,19 +145,87 @@ export function BriefingInlineEditor({
         : null;
 
   const isDirty =
-    title !== briefing.title ||
-    summary !== briefing.summary ||
-    bodyMarkdown !== briefing.bodyMarkdown ||
-    sourceName !== briefing.sourceName ||
-    sourceUrl !== briefing.sourceUrl ||
-    sourceFactSummary !== briefing.sourceFactSummary ||
-    baseScenario !== briefing.baseScenario ||
-    counterScenario !== briefing.counterScenario ||
-    parsedConfidence !== briefing.confidencePct ||
-    biasNote !== briefing.biasNote ||
-    editorNote !== briefing.editorNote ||
-    thesisStatus !== briefing.thesisStatus ||
-    JSON.stringify(followupLogs) !== JSON.stringify(briefing.followupLogs);
+    title !== savedBriefing.title ||
+    summary !== savedBriefing.summary ||
+    bodyMarkdown !== savedBriefing.bodyMarkdown ||
+    sourceName !== savedBriefing.sourceName ||
+    sourceUrl !== savedBriefing.sourceUrl ||
+    sourceFactSummary !== savedBriefing.sourceFactSummary ||
+    surfaceNews !== savedBriefing.surfaceNews ||
+    hiddenMechanism !== savedBriefing.hiddenMechanism ||
+    secondOrderImpact !== savedBriefing.secondOrderImpact ||
+    baseScenario !== savedBriefing.baseScenario ||
+    counterScenario !== savedBriefing.counterScenario ||
+    parsedConfidence !== savedBriefing.confidencePct ||
+    biasNote !== savedBriefing.biasNote ||
+    editorNote !== savedBriefing.editorNote ||
+    thesisStatus !== savedBriefing.thesisStatus ||
+    JSON.stringify(checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
+    JSON.stringify(followupLogs) !== JSON.stringify(savedBriefing.followupLogs);
+
+  // Restore saved quick-edit toggle preference on client mount
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(QUICK_EDIT_STORAGE_KEY);
+      if (saved === '0') setQuickEditEnabled(false);
+    } catch {
+      // ignore storage access errors
+    }
+  }, []);
+
+  const toggleQuickEdit = () => {
+    setQuickEditEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(QUICK_EDIT_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  // Sync modal state whenever an inline drag edit saves
+  const handleInlineBriefingSaved = useCallback((next: EditableBriefingData) => {
+    setSavedBriefing(next);
+    setTitle(next.title);
+    setSummary(next.summary);
+    setBodyMarkdown(next.bodyMarkdown);
+    setSourceName(next.sourceName);
+    setSourceUrl(next.sourceUrl);
+    setSourceFactSummary(next.sourceFactSummary);
+    setSurfaceNews(next.surfaceNews);
+    setHiddenMechanism(next.hiddenMechanism);
+    setSecondOrderImpact(next.secondOrderImpact);
+    setBaseScenario(next.baseScenario);
+    setCounterScenario(next.counterScenario);
+    setConfidenceInput(next.confidencePct !== null ? String(next.confidencePct) : '');
+    setBiasNote(next.biasNote);
+    setEditorNote(next.editorNote);
+    setThesisStatus(next.thesisStatus);
+    setCheckpoints(next.checkpoints);
+    setFollowupLogs(next.followupLogs);
+  }, []);
+
+  // Track visualViewport height while full modal is open so mobile virtual keyboard never hides bottom fields
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') {
+      setModalViewport(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      setModalViewport({ top: vv.offsetTop, height: vv.height });
+    };
+    sync();
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    };
+  }, [open]);
 
   const closeEditor = useCallback(() => {
     if (isDirty && !window.confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?')) {
@@ -164,6 +255,14 @@ export function BriefingInlineEditor({
         }))
         .filter((item) => item.date.length >= 4 && item.note.length > 0);
 
+      const cleanedCheckpoints = checkpoints
+        .map((cp) => ({
+          label: cp.label.trim(),
+          status: cp.status,
+          note: (cp.note ?? '').trim(),
+        }))
+        .filter((cp) => cp.label.length > 0);
+
       const res = await fetch('/api/editor/briefing', {
         method: 'PATCH',
         headers: {
@@ -171,19 +270,23 @@ export function BriefingInlineEditor({
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          slug: briefing.slug,
+          slug: savedBriefing.slug,
           title,
           summary,
           bodyMarkdown,
           sourceName,
           sourceUrl,
           sourceFactSummary,
+          surfaceNews,
+          hiddenMechanism,
+          secondOrderImpact,
           baseScenario,
           counterScenario,
           confidencePct: parsedConfidence,
           biasNote,
           editorNote,
           thesisStatus,
+          checkpoints: cleanedCheckpoints,
           followupLogs: cleanedLogs,
           learnStyle,
           editReason,
@@ -215,18 +318,22 @@ export function BriefingInlineEditor({
     baseScenario,
     biasNote,
     bodyMarkdown,
-    briefing.slug,
+    checkpoints,
     counterScenario,
     editReason,
     editorNote,
     followupLogs,
+    hiddenMechanism,
     learnStyle,
     parsedConfidence,
+    savedBriefing.slug,
     saving,
+    secondOrderImpact,
     sourceFactSummary,
     sourceName,
     sourceUrl,
     summary,
+    surfaceNews,
     thesisStatus,
     title,
   ]);
@@ -392,6 +499,24 @@ export function BriefingInlineEditor({
     }
   };
 
+  const addCheckpointRow = () => {
+    setCheckpoints((prev) => [...prev, { label: '', status: 'watch', note: '' }]);
+  };
+
+  const updateCheckpointRow = (
+    idx: number,
+    field: keyof CheckpointItem,
+    value: string,
+  ) => {
+    setCheckpoints((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
+    );
+  };
+
+  const removeCheckpointRow = (idx: number) => {
+    setCheckpoints((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const addFollowupRow = () => {
     setFollowupLogs((prev) => [...prev, { date: todayKstIsoDate(), tag: '후속 확인', note: '' }]);
   };
@@ -409,29 +534,61 @@ export function BriefingInlineEditor({
   return (
     <>
       {authenticated && (
-        <button
-          type="button"
-          data-testid="inline-edit-trigger"
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
-        >
-          <svg
-            className="h-3.5 w-3.5 shrink-0"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="quick-edit-toggle"
+            aria-pressed={quickEditEnabled}
+            onClick={toggleQuickEdit}
+            title="본문 텍스트를 드래그해 바로 수정"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+              quickEditEnabled
+                ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)] text-[var(--accent-ink)]'
+                : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+            }`}
           >
-            <path
-              d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${
+                quickEditEnabled ? 'bg-[var(--brand-coral)]' : 'bg-[var(--border-strong)]'
+              }`}
             />
-          </svg>
-          <span>글 수정</span>
-        </button>
+            <span>빠른 수정</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="inline-edit-trigger"
+            onClick={() => setOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+          >
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path
+                d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>글 수정</span>
+          </button>
+        </div>
       )}
+
+      <InlineCommentEditor
+        authenticated={authenticated}
+        enabled={quickEditEnabled}
+        modalOpen={open}
+        briefing={savedBriefing}
+        onBriefingSaved={handleInlineBriefingSaved}
+        onAuthExpired={() => setAuthenticated(false)}
+      />
 
       {open && (
         <div
@@ -439,6 +596,15 @@ export function BriefingInlineEditor({
           aria-modal="true"
           aria-label="글 인라인 편집"
           data-testid="briefing-inline-editor"
+          style={
+            modalViewport
+              ? {
+                  top: `${Math.round(modalViewport.top)}px`,
+                  height: `${Math.round(modalViewport.height)}px`,
+                  bottom: 'auto',
+                }
+              : undefined
+          }
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:p-6"
         >
           {!authenticated ? (
@@ -485,7 +651,7 @@ export function BriefingInlineEditor({
               </form>
             </div>
           ) : (
-            <div className="flex h-[92dvh] max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] sm:h-[92vh] sm:max-h-[92dvh]">
+            <div className="flex h-[92%] max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] sm:h-[92vh] sm:max-h-full">
               {/* Top Editor Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 sm:px-5">
                 <div className="flex items-center gap-3">
@@ -738,6 +904,62 @@ export function BriefingInlineEditor({
                               placeholder="예: 65"
                               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                             />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                              체크포인트
+                            </span>
+                            <button
+                              type="button"
+                              onClick={addCheckpointRow}
+                              className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
+                            >
+                              + 항목 추가
+                            </button>
+                          </div>
+                          <div className="space-y-2">
+                            {checkpoints.map((cp, idx) => (
+                              <div
+                                key={idx}
+                                className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 sm:flex-row sm:items-center"
+                              >
+                                <select
+                                  value={cp.status}
+                                  onChange={(e) => updateCheckpointRow(idx, 'status', e.target.value)}
+                                  className="w-24 shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs font-semibold text-[var(--ink-primary)]"
+                                >
+                                  {CHECKPOINT_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  type="text"
+                                  value={cp.label}
+                                  onChange={(e) => updateCheckpointRow(idx, 'label', e.target.value)}
+                                  placeholder="체크포인트 항목"
+                                  className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-primary)]"
+                                />
+                                <input
+                                  type="text"
+                                  value={cp.note ?? ''}
+                                  onChange={(e) => updateCheckpointRow(idx, 'note', e.target.value)}
+                                  placeholder="보조 설명 (선택)"
+                                  className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-secondary)]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removeCheckpointRow(idx)}
+                                  className="shrink-0 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--semantic-pressure)]"
+                                >
+                                  삭제
+                                </button>
+                              </div>
+                            ))}
                           </div>
                         </div>
 

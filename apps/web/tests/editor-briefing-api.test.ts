@@ -117,10 +117,14 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
         ok: boolean;
         loggedDiffCount?: number;
         learnStyle?: boolean;
+        bodyHtml?: string;
+        toc?: Array<{ id: string; text: string; level: number }>;
       };
       expect(patchJson.ok).toBe(true);
       expect(patchJson.loggedDiffCount).toBeGreaterThanOrEqual(2);
       expect(patchJson.learnStyle).toBe(true);
+      expect(patchJson.bodyHtml).toContain('수정 확인 문단.');
+      expect(Array.isArray(patchJson.toc)).toBe(true);
 
       const after = await fetchPublishedBriefingBySlug(db, targetSlug);
       expect(after?.title).toBe(updatedTitle);
@@ -128,6 +132,54 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
       expect(after?.editorNote).toBe('테스트 에디터 메모');
       expect(after?.thesisStatus).toBe('revised');
       expect(after?.bodyMarkdown).toContain('수정 확인 문단.');
+      // Optional fields omitted from PATCH payload must preserve existing DB values
+      expect(after?.checkpoints).toEqual(before!.checkpoints);
+      expect(after?.surfaceNews).toBe(before!.surfaceNews);
+
+      // 2b. Updating checkpoints & 3-step summary via PATCH persists cleanly
+      const updatedCheckpoints = [
+        ...(before!.checkpoints ?? []),
+        { label: '인라인 체크포인트 확인', status: 'ok' as const, note: '정상 확인' },
+      ];
+      const cpPatchRes = await PATCH({
+        request: new Request(previewUrl, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify({
+            slug: before!.slug,
+            title: updatedTitle,
+            summary: updatedSummary,
+            bodyMarkdown: `${before!.bodyMarkdown}\n\n수정 확인 문단.`,
+            sourceName: before!.sourceName,
+            sourceUrl: before!.sourceUrl,
+            sourceFactSummary: before!.sourceFactSummary,
+            surfaceNews: '업데이트된 1단계 요약',
+            baseScenario: before!.baseScenario,
+            counterScenario: before!.counterScenario,
+            confidencePct: before!.confidencePct,
+            biasNote: before!.biasNote,
+            editorNote: '테스트 에디터 메모',
+            thesisStatus: 'revised',
+            checkpoints: updatedCheckpoints,
+            followupLogs: before!.followupLogs,
+            learnStyle: false,
+            editReason: '체크포인트 갱신',
+          }),
+        }),
+        url: previewUrl,
+        locals,
+      } as Parameters<typeof PATCH>[0]);
+      expect(cpPatchRes.status).toBe(200);
+      const afterCp = await fetchPublishedBriefingBySlug(db, targetSlug);
+      expect(afterCp?.surfaceNews).toBe('업데이트된 1단계 요약');
+      expect(afterCp?.checkpoints.at(-1)).toMatchObject({
+        label: '인라인 체크포인트 확인',
+        status: 'ok',
+      });
 
       // 3. Second edit with learnStyle: false (typo fix) should log in DB but NOT leak into ingest state
       const typoPatchRes = await PATCH({
@@ -166,7 +218,7 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
         .prepare('SELECT COUNT(*) AS cnt FROM briefing_edit_logs WHERE slug = ?')
         .bind(targetSlug)
         .first<{ cnt: number }>();
-      expect(Number(totalLogs?.cnt ?? 0)).toBe(2);
+      expect(Number(totalLogs?.cnt ?? 0)).toBe(3);
 
       // 3b. GET /api/editor/briefing?slug=... requires auth and returns full edit history for editor modal
       const logsUrl = new URL(`${origin}/api/editor/briefing?slug=${encodeURIComponent(targetSlug)}`);
@@ -189,7 +241,7 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
       const authLogsJson = (await authLogsRes.json()) as {
         logs: Array<{ learnStyle: boolean; editReason: string; diffs: Array<{ field: string }> }>;
       };
-      expect(authLogsJson.logs).toHaveLength(2);
+      expect(authLogsJson.logs).toHaveLength(3);
       expect(authLogsJson.logs.filter((l) => l.learnStyle)).toHaveLength(1);
       expect(authLogsJson.logs.some((l) => l.editReason === '상투어 제거하고 문장 간결화')).toBe(
         true,

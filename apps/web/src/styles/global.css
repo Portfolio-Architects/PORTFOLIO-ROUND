@@ -568,7 +568,7 @@
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: market-pulse-scroll 34s linear infinite;
+  animation: market-pulse-scroll 44s linear infinite;
 }
 
 .market-marquee-viewport:hover .market-marquee-track,
@@ -950,5 +950,57 @@
 
   .editorial-loop-chart[data-loop-mode='alt'] .editorial-loop-center {
     color: var(--semantic-pressure);
+  }
+}
+
+/* Inline Comment Editor: subtle block triggers & save highlight (zero static box-shadow) */
+.inline-table-edit-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.5rem;
+  margin-bottom: -1.35rem;
+}
+
+.inline-block-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--surface-canvas);
+  padding: 0.18rem 0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.inline-block-edit-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-accent-soft);
+  color: var(--accent-ink);
+}
+
+@keyframes inline-edit-saved-flash {
+  0% {
+    background-color: var(--surface-accent-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.inline-edit-flash {
+  border-radius: 4px;
+  animation: inline-edit-saved-flash 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-edit-flash {
+    animation: none;
   }
 }

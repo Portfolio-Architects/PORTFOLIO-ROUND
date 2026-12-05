@@ -331,9 +331,32 @@ function getOrCreatePopover(): HTMLDivElement {
   return el;
 }
 
+interface UsdKrwRuntimeState {
+  currentRate: number;
+  hasServerRate: boolean;
+  rateFetchStarted: boolean;
+  globalBound: boolean;
+  activeTerm: HTMLElement | null;
+  pinnedByClick: boolean;
+  hideTimer: number | undefined;
+  terms: Set<HTMLElement>;
+}
+
+const usdKrwRuntime: UsdKrwRuntimeState = {
+  currentRate: DEFAULT_USD_KRW_RATE,
+  hasServerRate: false,
+  rateFetchStarted: false,
+  globalBound: false,
+  activeTerm: null,
+  pinnedByClick: false,
+  hideTimer: undefined,
+  terms: new Set<HTMLElement>(),
+};
+
 /**
  * Enhances all Korean USD expressions inside `[data-usd-krw-scope]` containers
  * with subtle dotted underlines and a floating KRW conversion popover.
+ * Idempotent: safe to call repeatedly after inline DOM updates without duplicating listeners.
  */
 export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -341,18 +364,23 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
   const scopes = Array.from(document.querySelectorAll<HTMLElement>(rootSelector));
   if (scopes.length === 0) return;
 
-  let currentRate = DEFAULT_USD_KRW_RATE;
-  let hasServerRate = false;
   for (const scope of scopes) {
     const rawRate = Number(scope.dataset.usdkrw);
     if (Number.isFinite(rawRate) && rawRate > 500 && rawRate < 5000) {
-      currentRate = rawRate;
-      hasServerRate = true;
+      usdKrwRuntime.currentRate = rawRate;
+      usdKrwRuntime.hasServerRate = true;
       break;
     }
   }
 
-  const terms: HTMLElement[] = [];
+  // Prune detached terms left behind by prior inline body replacements
+  for (const existing of Array.from(usdKrwRuntime.terms)) {
+    if (!existing.isConnected) {
+      usdKrwRuntime.terms.delete(existing);
+    }
+  }
+
+  const newTerms: HTMLElement[] = [];
 
   for (const scope of scopes) {
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
@@ -397,11 +425,12 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
         if (match.isBand) span.dataset.isBand = '1';
         span.textContent = match.raw;
 
-        const krwLabel = formatUsdMatchToKrw(match, currentRate);
+        const krwLabel = formatUsdMatchToKrw(match, usdKrwRuntime.currentRate);
         span.setAttribute('aria-label', `${match.raw}, 원화 환산 ${krwLabel}`);
 
         frag.appendChild(span);
-        terms.push(span);
+        newTerms.push(span);
+        usdKrwRuntime.terms.add(span);
         cursor = match.end;
       }
 
@@ -413,15 +442,11 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     }
   }
 
-  if (terms.length === 0) return;
+  if (newTerms.length === 0) return;
 
   const popover = getOrCreatePopover();
   const valueEl = popover.querySelector<HTMLElement>('[data-popover-value]');
   const rateEl = popover.querySelector<HTMLElement>('[data-popover-rate]');
-
-  let activeTerm: HTMLElement | null = null;
-  let pinnedByClick = false;
-  let hideTimer: number | undefined;
 
   const readMatchFromTerm = (term: HTMLElement) => ({
     minUsd: Number(term.dataset.minUsd),
@@ -432,9 +457,9 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
 
   const renderPopoverContent = (term: HTMLElement) => {
     const match = readMatchFromTerm(term);
-    const krwText = formatUsdMatchToKrw(match, currentRate);
+    const krwText = formatUsdMatchToKrw(match, usdKrwRuntime.currentRate);
     if (valueEl) valueEl.textContent = krwText;
-    if (rateEl) rateEl.textContent = formatExchangeRateMeta(currentRate);
+    if (rateEl) rateEl.textContent = formatExchangeRateMeta(usdKrwRuntime.currentRate);
     term.setAttribute('aria-label', `${term.textContent ?? ''}, 원화 환산 ${krwText}`);
   };
 
@@ -444,7 +469,6 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    // Measure popover dimensions cleanly while visible/layout-ready
     const popRect = popover.getBoundingClientRect();
     const popW = popRect.width || 160;
     const popH = popRect.height || 52;
@@ -463,33 +487,33 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
   };
 
   const closePopover = () => {
-    if (hideTimer) {
-      window.clearTimeout(hideTimer);
-      hideTimer = undefined;
+    if (usdKrwRuntime.hideTimer) {
+      window.clearTimeout(usdKrwRuntime.hideTimer);
+      usdKrwRuntime.hideTimer = undefined;
     }
-    if (activeTerm) {
-      activeTerm.setAttribute('aria-expanded', 'false');
-      activeTerm.removeAttribute('aria-describedby');
-      delete activeTerm.dataset.active;
-      activeTerm = null;
+    if (usdKrwRuntime.activeTerm) {
+      usdKrwRuntime.activeTerm.setAttribute('aria-expanded', 'false');
+      usdKrwRuntime.activeTerm.removeAttribute('aria-describedby');
+      delete usdKrwRuntime.activeTerm.dataset.active;
+      usdKrwRuntime.activeTerm = null;
     }
-    pinnedByClick = false;
+    usdKrwRuntime.pinnedByClick = false;
     popover.dataset.open = 'false';
     popover.setAttribute('aria-hidden', 'true');
   };
 
   const openPopover = (term: HTMLElement, pinned: boolean) => {
-    if (hideTimer) {
-      window.clearTimeout(hideTimer);
-      hideTimer = undefined;
+    if (usdKrwRuntime.hideTimer) {
+      window.clearTimeout(usdKrwRuntime.hideTimer);
+      usdKrwRuntime.hideTimer = undefined;
     }
-    if (activeTerm && activeTerm !== term) {
-      activeTerm.setAttribute('aria-expanded', 'false');
-      activeTerm.removeAttribute('aria-describedby');
-      delete activeTerm.dataset.active;
+    if (usdKrwRuntime.activeTerm && usdKrwRuntime.activeTerm !== term) {
+      usdKrwRuntime.activeTerm.setAttribute('aria-expanded', 'false');
+      usdKrwRuntime.activeTerm.removeAttribute('aria-describedby');
+      delete usdKrwRuntime.activeTerm.dataset.active;
     }
-    activeTerm = term;
-    pinnedByClick = pinned;
+    usdKrwRuntime.activeTerm = term;
+    usdKrwRuntime.pinnedByClick = pinned;
     term.setAttribute('aria-expanded', 'true');
     term.setAttribute('aria-describedby', popover.id);
     term.dataset.active = 'true';
@@ -500,32 +524,38 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     positionPopover(term);
   };
 
-  for (const term of terms) {
+  for (const term of newTerms) {
     term.addEventListener('pointerenter', (ev) => {
       if (ev.pointerType !== 'mouse') return;
-      if (pinnedByClick && activeTerm && activeTerm !== term) return;
+      if (window.getSelection?.()?.toString().trim()) return;
+      if (usdKrwRuntime.pinnedByClick && usdKrwRuntime.activeTerm && usdKrwRuntime.activeTerm !== term) {
+        return;
+      }
       openPopover(term, false);
     });
 
     term.addEventListener('pointerleave', (ev) => {
       if (ev.pointerType !== 'mouse') return;
-      if (pinnedByClick) return;
-      hideTimer = window.setTimeout(() => {
-        if (!pinnedByClick) closePopover();
+      if (usdKrwRuntime.pinnedByClick) return;
+      usdKrwRuntime.hideTimer = window.setTimeout(() => {
+        if (!usdKrwRuntime.pinnedByClick) closePopover();
       }, 90);
     });
 
     term.addEventListener('focus', () => {
+      if (window.getSelection?.()?.toString().trim()) return;
       openPopover(term, false);
     });
 
     term.addEventListener('blur', () => {
-      if (!pinnedByClick) closePopover();
+      if (!usdKrwRuntime.pinnedByClick) closePopover();
     });
 
     term.addEventListener('click', (ev) => {
+      // Allow drag-to-edit selection over USD terms without hijacking click
+      if (window.getSelection?.()?.toString().trim()) return;
       ev.stopPropagation();
-      if (activeTerm === term && pinnedByClick) {
+      if (usdKrwRuntime.activeTerm === term && usdKrwRuntime.pinnedByClick) {
         closePopover();
       } else {
         openPopover(term, true);
@@ -535,7 +565,7 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     term.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        if (activeTerm === term && pinnedByClick) {
+        if (usdKrwRuntime.activeTerm === term && usdKrwRuntime.pinnedByClick) {
           closePopover();
         } else {
           openPopover(term, true);
@@ -546,51 +576,57 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     });
   }
 
-  document.addEventListener('click', (ev) => {
-    if (!activeTerm) return;
-    const target = ev.target as Node | null;
-    if (target && (activeTerm.contains(target) || popover.contains(target))) return;
-    closePopover();
-  });
+  if (!usdKrwRuntime.globalBound) {
+    usdKrwRuntime.globalBound = true;
 
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && activeTerm) {
+    document.addEventListener('click', (ev) => {
+      if (!usdKrwRuntime.activeTerm) return;
+      const target = ev.target as Node | null;
+      if (target && (usdKrwRuntime.activeTerm.contains(target) || popover.contains(target))) return;
       closePopover();
-    }
-  });
+    });
 
-  window.addEventListener(
-    'scroll',
-    () => {
-      if (activeTerm) closePopover();
-    },
-    { passive: true },
-  );
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && usdKrwRuntime.activeTerm) {
+        closePopover();
+      }
+    });
 
-  window.addEventListener(
-    'resize',
-    () => {
-      if (activeTerm) positionPopover(activeTerm);
-    },
-    { passive: true },
-  );
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (usdKrwRuntime.activeTerm) closePopover();
+      },
+      { passive: true },
+    );
+
+    window.addEventListener(
+      'resize',
+      () => {
+        if (usdKrwRuntime.activeTerm) positionPopover(usdKrwRuntime.activeTerm);
+      },
+      { passive: true },
+    );
+  }
 
   // If SSR cache didn't have usdkrw yet, lazily fetch live rate once in background
-  if (!hasServerRate && typeof fetch === 'function') {
+  if (!usdKrwRuntime.hasServerRate && !usdKrwRuntime.rateFetchStarted && typeof fetch === 'function') {
+    usdKrwRuntime.rateFetchStarted = true;
     fetch('/api/market-pulse')
       .then((res) => (res.ok ? res.json() : null))
       .then((raw: unknown) => {
         const data = raw as { items?: Array<{ id?: string; value?: number }> } | null;
         const fx = data?.items?.find((item) => item.id === 'usdkrw')?.value;
         if (typeof fx === 'number' && Number.isFinite(fx) && fx > 500 && fx < 5000) {
-          currentRate = fx;
-          for (const term of terms) {
-            const krwText = formatUsdMatchToKrw(readMatchFromTerm(term), currentRate);
+          usdKrwRuntime.currentRate = fx;
+          for (const term of usdKrwRuntime.terms) {
+            if (!term.isConnected) continue;
+            const krwText = formatUsdMatchToKrw(readMatchFromTerm(term), usdKrwRuntime.currentRate);
             term.setAttribute('aria-label', `${term.textContent ?? ''}, 원화 환산 ${krwText}`);
           }
-          if (activeTerm) {
-            renderPopoverContent(activeTerm);
-            positionPopover(activeTerm);
+          if (usdKrwRuntime.activeTerm && usdKrwRuntime.activeTerm.isConnected) {
+            renderPopoverContent(usdKrwRuntime.activeTerm);
+            positionPopover(usdKrwRuntime.activeTerm);
           }
         }
       })

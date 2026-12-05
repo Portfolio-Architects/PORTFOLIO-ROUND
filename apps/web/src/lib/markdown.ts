@@ -1553,7 +1553,9 @@ function makePerCallTokenSalt(): string {
 }
 
 function wrapResponsiveTables(html: string): string {
+  let tableIndex = 0;
   return html.replace(/<table>([\s\S]*?)<\/table>/gi, (_, inner: string) => {
+    const idx = tableIndex++;
     const enhancedInner = inner.replace(
       /<td>([^<]*)<\/td>/gi,
       (fullTd: string, cellText: string) => {
@@ -1564,8 +1566,12 @@ function wrapResponsiveTables(html: string): string {
         return fullTd;
       },
     );
-    return `<div class="editorial-table-wrap"><table>${enhancedInner}</table></div>`;
+    return `<div class="editorial-table-wrap" data-md-table-index="${idx}"><table>${enhancedInner}</table></div>`;
   });
+}
+
+function attachChartIndexAttr(chartHtml: string, chartIndex: number): string {
+  return chartHtml.replace(/^<(figure|div)\b/, `<$1 data-md-chart-index="${chartIndex}"`);
 }
 
 function headingSlug(plainText: string): string {
@@ -1596,7 +1602,8 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
   const preprocessed = (markdown || '').replace(
     /^```chart[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim,
     (_full, rawBody: string) => {
-      const token = `EDCHARTTOKEN${salt}S${slotIndex++}E`;
+      const chartIndex = slotIndex++;
+      const token = `EDCHARTTOKEN${salt}S${chartIndex}E`;
       const parsed = parseChartBlock(rawBody);
       const rendered = parsed
         ? parsed.type === 'loop'
@@ -1609,7 +1616,7 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
                 ? renderLogBarChartHtml(parsed)
                 : renderBarChartHtml(parsed)
         : renderChartFallbackHtml(rawBody);
-      chartSlots.set(token, rendered);
+      chartSlots.set(token, attachChartIndexAttr(rendered, chartIndex));
       return `\n\n${token}\n\n`;
     },
   );

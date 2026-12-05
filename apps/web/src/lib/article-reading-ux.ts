@@ -62,7 +62,14 @@ export function initReadingProgressBar(): void {
   window.addEventListener('resize', schedule, { passive: true });
 }
 
+let tocSpyCleanup: (() => void) | null = null;
+
 export function initTocScrollSpy(): void {
+  if (tocSpyCleanup) {
+    tocSpyCleanup();
+    tocSpyCleanup = null;
+  }
+
   const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
   if (links.length === 0) return;
 
@@ -109,8 +116,9 @@ export function initTocScrollSpy(): void {
     setActive(activeId);
   };
 
+  let observer: IntersectionObserver | null = null;
   if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
+    observer = new IntersectionObserver(
       () => {
         computeActiveFromScroll();
       },
@@ -136,6 +144,11 @@ export function initTocScrollSpy(): void {
 
   computeActiveFromScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
+  tocSpyCleanup = () => {
+    observer?.disconnect();
+    window.removeEventListener('scroll', onScroll);
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
 }
 
 export function initCopyLinkButtons(): void {
@@ -195,8 +208,10 @@ export function initEditorialLoopDiagrams(): void {
   if (figures.length === 0) return;
 
   for (const figure of figures) {
+    if (figure.dataset.loopBound === 'true') continue;
     const tabs = Array.from(figure.querySelectorAll<HTMLButtonElement>('[data-loop-tab]'));
     if (tabs.length < 2) continue;
+    figure.dataset.loopBound = 'true';
 
     const selectMode = (mode: 'base' | 'alt') => {
       figure.dataset.loopMode = mode;
@@ -224,6 +239,61 @@ export function initEditorialLoopDiagrams(): void {
   }
 }
 
+export interface LiveTocHeadingItem {
+  id: string;
+  text: string;
+  level: 2 | 3;
+}
+
+function updateTocNavHeadings(navSelector: string, nextToc: LiveTocHeadingItem[], isDesktop: boolean): void {
+  const nav = document.querySelector<HTMLElement>(navSelector);
+  const ul = nav?.querySelector('ul');
+  if (!ul) return;
+
+  const existingItems = Array.from(ul.children) as HTMLLIElement[];
+  const trailingFixed: HTMLLIElement[] = [];
+  for (const li of existingItems) {
+    const href = li.querySelector('a')?.getAttribute('href') ?? '';
+    if (href === '#verification-deck' || href === '#followup-logs') {
+      trailingFixed.push(li);
+    }
+  }
+
+  ul.innerHTML = '';
+  for (const heading of nextToc) {
+    const li = document.createElement('li');
+    if (heading.level === 3) li.className = 'pl-3';
+    const a = document.createElement('a');
+    a.href = `#${heading.id}`;
+    if (isDesktop) {
+      a.dataset.tocLink = '';
+      a.className = 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]';
+    } else {
+      a.className = 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]';
+    }
+    a.textContent = heading.text;
+    li.appendChild(a);
+    ul.appendChild(li);
+  }
+  for (const fixedLi of trailingFixed) {
+    ul.appendChild(fixedLi);
+  }
+}
+
+export function reinitArticleBodyEnhancements(nextToc?: LiveTocHeadingItem[]): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (Array.isArray(nextToc)) {
+    updateTocNavHeadings('nav[aria-label="본문 목차"]', nextToc, true);
+    updateTocNavHeadings('nav[aria-label="모바일 본문 목차"]', nextToc, false);
+    initMobileTocAutoClose();
+  }
+  initUsdKrwTooltips();
+  initEditorialLoopDiagrams();
+  initTocScrollSpy();
+}
+
+let bodyUpdateListenerBound = false;
+
 export function initArticleReadingUx(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   initReadingProgressBar();
@@ -232,4 +302,12 @@ export function initArticleReadingUx(): void {
   initMobileTocAutoClose();
   initUsdKrwTooltips();
   initEditorialLoopDiagrams();
+
+  if (!bodyUpdateListenerBound) {
+    bodyUpdateListenerBound = true;
+    window.addEventListener('round:briefing-body-updated', (ev: Event) => {
+      const custom = ev as CustomEvent<{ toc?: LiveTocHeadingItem[] }>;
+      reinitArticleBodyEnhancements(custom.detail?.toc);
+    });
+  }
 }

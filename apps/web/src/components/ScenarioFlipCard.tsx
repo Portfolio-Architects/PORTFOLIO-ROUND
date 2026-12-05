@@ -69,9 +69,45 @@ export function ScenarioFlipCard({
   comparisonStocks = [],
   publishedDate = null,
 }: ScenarioFlipCardProps) {
-  const hasBase = baseScenario.trim().length > 0;
-  const hasCounter = counterScenario.trim().length > 0;
-  const hasBias = biasNote.trim().length > 0;
+  const [liveBaseScenario, setLiveBaseScenario] = useState(baseScenario);
+  const [liveCounterScenario, setLiveCounterScenario] = useState(counterScenario);
+  const [liveBiasNote, setLiveBiasNote] = useState(biasNote);
+
+  useEffect(() => {
+    setLiveBaseScenario(baseScenario);
+  }, [baseScenario]);
+
+  useEffect(() => {
+    setLiveCounterScenario(counterScenario);
+  }, [counterScenario]);
+
+  useEffect(() => {
+    setLiveBiasNote(biasNote);
+  }, [biasNote]);
+
+  useEffect(() => {
+    const onFieldsUpdated = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{
+          baseScenario?: string;
+          counterScenario?: string;
+          biasNote?: string;
+        }>
+      ).detail;
+      if (!detail) return;
+      if (typeof detail.baseScenario === 'string') setLiveBaseScenario(detail.baseScenario);
+      if (typeof detail.counterScenario === 'string') {
+        setLiveCounterScenario(detail.counterScenario);
+      }
+      if (typeof detail.biasNote === 'string') setLiveBiasNote(detail.biasNote);
+    };
+    window.addEventListener('round:briefing-fields-updated', onFieldsUpdated);
+    return () => window.removeEventListener('round:briefing-fields-updated', onFieldsUpdated);
+  }, []);
+
+  const hasBase = liveBaseScenario.trim().length > 0;
+  const hasCounter = liveCounterScenario.trim().length > 0;
+  const hasBias = liveBiasNote.trim().length > 0;
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [pointsBySymbol, setPointsBySymbol] = useState<Record<string, ScenarioPricePoint[]>>(() => {
@@ -523,8 +559,11 @@ export function ScenarioFlipCard({
                     기본 시나리오
                   </h3>
                 </div>
-                <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
-                  {baseScenario}
+                <p
+                  data-editable-field="baseScenario"
+                  className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]"
+                >
+                  {liveBaseScenario}
                 </p>
               </div>
             )}
@@ -543,8 +582,11 @@ export function ScenarioFlipCard({
                     반대 시나리오
                   </h3>
                 </div>
-                <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
-                  {counterScenario}
+                <p
+                  data-editable-field="counterScenario"
+                  className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]"
+                >
+                  {liveCounterScenario}
                 </p>
               </div>
             )}
@@ -565,8 +607,11 @@ export function ScenarioFlipCard({
                 주의할 점
               </h3>
             </div>
-            <p className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]">
-              {biasNote}
+            <p
+              data-editable-field="biasNote"
+              className="mt-2 break-keep text-left text-[14px] leading-[1.75] text-[var(--ink-primary)] sm:text-[14.5px]"
+            >
+              {liveBiasNote}
             </p>
           </div>
         )}

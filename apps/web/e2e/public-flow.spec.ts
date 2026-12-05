@@ -38,11 +38,20 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-period-btn="1d"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('sector-flow-legend')).toBeVisible();
 
-    const visibleTotal = Number(await page.getByTestId('feed-visible-count').textContent());
-    const renderedCards = await page.locator('[data-feed-card]').count();
+    // Unfiltered home caps initial feed to 4 items and offers load-more + /research archive link
+    const initialVisible = Number(await page.getByTestId('feed-visible-count').textContent());
+    expect(initialVisible).toBe(4);
+    expect(await page.locator('[data-feed-card]').count()).toBe(4);
+    await expect(page.getByTestId('home-feed-archive-link')).toHaveAttribute('href', '/research');
 
-    expect(visibleTotal).toBe(6);
-    expect(renderedCards).toBe(visibleTotal);
+    const loadMoreBtn = page.getByTestId('home-feed-load-more');
+    await expect(loadMoreBtn).toBeVisible();
+    await loadMoreBtn.click();
+
+    const expandedVisible = Number(await page.getByTestId('feed-visible-count').textContent());
+    expect(expandedVisible).toBe(6);
+    expect(await page.locator('[data-feed-card]').count()).toBe(6);
+    await expect(loadMoreBtn).toHaveCount(0);
 
     // Click macro_shift legend item -> center count, visible count, and DOM card count MUST match
     const macroLegend = page.locator('[data-legend-sector="macro_shift"]');
@@ -894,6 +903,215 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await dialog.getByRole('button', { name: '취소' }).click();
     await expect(dialog).toHaveCount(0);
 
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Drag-to-edit inline commenting updates prose, table, chart, and bottom scenario without reload on desktop & mobile', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/stock-chart**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ points: [] }),
+      }),
+    );
+
+    const capturedPatches: Array<Record<string, unknown>> = [];
+    await page.route('**/api/editor/briefing', async (route) => {
+      const req = route.request();
+      if (req.method() !== 'PATCH') {
+        await route.continue();
+        return;
+      }
+      const payload = req.postDataJSON() as Record<string, unknown>;
+      capturedPatches.push(payload);
+
+      // Render real server HTML via POST preview so seed D1 stays pristine while testing true server markup
+      const previewRes = await page.request.post('/api/editor/briefing', {
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: new URL(page.url()).origin,
+        },
+        data: { bodyMarkdown: String(payload.bodyMarkdown ?? '') },
+      });
+      const previewJson = previewRes.ok()
+        ? ((await previewRes.json()) as { html?: string })
+        : { html: '' };
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          id: 'e2e-mock',
+          updatedAt: new Date().toISOString(),
+          loggedDiffCount: 1,
+          learnStyle: Boolean(payload.learnStyle),
+          bodyHtml: previewJson.html ?? '',
+          toc: [],
+        }),
+      });
+    });
+
+    await page.goto('/');
+    const briefingLinks = await page
+      .locator('a[href^="/briefings/"]')
+      .evaluateAll((els) =>
+        Array.from(new Set(els.map((el) => el.getAttribute('href')).filter(Boolean) as string[])),
+      );
+    expect(briefingLinks.length).toBeGreaterThan(0);
+
+    let chosenHref = briefingLinks[0]!;
+    for (const href of briefingLinks) {
+      await page.goto(href);
+      const hasTable = (await page.locator('[data-md-table-index="0"]').count()) > 0;
+      const hasChart = (await page.locator('[data-md-chart-index="0"]').count()) > 0;
+      const hasScenario = (await page.locator('[data-editable-field="baseScenario"]').count()) > 0;
+      if (hasTable && hasChart && hasScenario) {
+        chosenHref = href;
+        break;
+      }
+    }
+    if (new URL(page.url()).pathname !== chosenHref) {
+      await page.goto(chosenHref);
+    }
+
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(
+          'astro-island[component-url*="BriefingInlineEditor"][ssr]',
+        ),
+    );
+
+    const quickToggle = page.getByTestId('quick-edit-toggle');
+    await expect(quickToggle).toBeVisible();
+    await expect(quickToggle).toHaveAttribute('aria-pressed', 'true');
+
+    // 1. Select text inside a lower prose paragraph -> floating chip -> popover -> apply -> scroll stays & DOM updates -> Undo restores
+    const lastParagraph = page.locator('[data-article-body] > p').last();
+    await lastParagraph.scrollIntoViewIfNeeded();
+    const originalParaText = (await lastParagraph.textContent()) ?? '';
+    expect(originalParaText.trim().length).toBeGreaterThan(8);
+
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await lastParagraph.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let textNode: Text | null = null;
+      let node = walker.nextNode();
+      while (node) {
+        if ((node.nodeValue ?? '').trim().length >= 6) {
+          textNode = node as Text;
+          break;
+        }
+        node = walker.nextNode();
+      }
+      if (!textNode) throw new Error('No selectable text node in paragraph');
+      const raw = textNode.nodeValue ?? '';
+      const start = raw.search(/\S/);
+      const end = Math.min(raw.length, start + 6);
+      const range = document.createRange();
+      range.setStart(textNode, start);
+      range.setEnd(textNode, end);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const triggerBtn = page.getByTestId('inline-comment-trigger');
+    await expect(triggerBtn).toBeVisible();
+    await triggerBtn.click();
+
+    const popover = page.getByTestId('inline-comment-popover');
+    await expect(popover).toBeVisible();
+    const commentInput = page.getByTestId('inline-comment-input');
+    await expect(commentInput).not.toHaveValue('');
+    await commentInput.fill('인라인수정검증');
+    await page.getByTestId('inline-comment-apply').click();
+
+    await expect(popover).toHaveCount(0);
+    await expect(page.locator('[data-article-body]')).toContainText('인라인수정검증');
+    const scrollAfter = await page.evaluate(() => window.scrollY);
+    expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(80);
+
+    // Undo toast restores previous body text cleanly
+    const undoBtn = page.getByTestId('inline-comment-undo');
+    await expect(undoBtn).toBeVisible();
+    await undoBtn.click();
+    await expect(page.locator('[data-article-body]')).not.toContainText('인라인수정검증');
+
+    // 2. Table block inline editor
+    const tableEditBtn = page.getByTestId('inline-table-edit-btn-0');
+    await expect(tableEditBtn).toBeVisible();
+    await tableEditBtn.click();
+    await expect(popover).toBeVisible();
+    const firstHeaderInput = popover.locator('thead input').first();
+    await firstHeaderInput.fill('기업구분');
+    await page.getByTestId('inline-comment-apply').click();
+    await expect(popover).toHaveCount(0);
+    await expect(page.locator('[data-md-table-index="0"] thead')).toContainText('기업구분');
+
+    // 3. Chart block inline editor
+    const chartEditBtn = page.getByTestId('inline-chart-edit-btn-0');
+    await expect(chartEditBtn).toBeVisible();
+    await chartEditBtn.click();
+    await expect(popover).toBeVisible();
+    const chartTitleInput = popover.locator('input[type="text"]').first();
+    await chartTitleInput.fill('수정된 인라인 차트 제목');
+    await page.getByTestId('inline-comment-apply').click();
+    await expect(popover).toHaveCount(0);
+    await expect(page.locator('[data-md-chart-index="0"]')).toContainText('수정된 인라인 차트 제목');
+
+    // 4. Bottom ScenarioFlipCard drag-to-edit updates React island live without reload
+    const baseScenarioEl = page.locator('[data-editable-field="baseScenario"]');
+    await baseScenarioEl.scrollIntoViewIfNeeded();
+    await baseScenarioEl.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const textNode = walker.nextNode() as Text | null;
+      if (!textNode) throw new Error('No text node in baseScenario');
+      const raw = textNode.nodeValue ?? '';
+      const start = raw.search(/\S/);
+      const end = Math.min(raw.length, start + 5);
+      const range = document.createRange();
+      range.setStart(textNode, start);
+      range.setEnd(textNode, end);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    await expect(triggerBtn).toBeVisible();
+    await triggerBtn.click();
+    await expect(popover).toBeVisible();
+    await page.getByTestId('inline-comment-input').fill('시나리오즉시반영');
+    await page.getByTestId('inline-comment-apply').click();
+    await expect(popover).toHaveCount(0);
+    await expect(baseScenarioEl).toContainText('시나리오즉시반영');
+
+    // 5. Toggling quick-edit OFF hides chart/table triggers cleanly
+    await quickToggle.click();
+    await expect(quickToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('inline-chart-edit-btn-0')).toHaveCount(0);
+    await expect(page.getByTestId('inline-table-edit-btn-0')).toHaveCount(0);
+    // Restore default ON preference
+    await quickToggle.click();
+    await expect(quickToggle).toHaveAttribute('aria-pressed', 'true');
+
+    expect(capturedPatches.length).toBeGreaterThanOrEqual(5);
     expect(consoleErrors).toEqual([]);
   });
 });

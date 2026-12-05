@@ -222,12 +222,16 @@ if (editorAuth.authenticated || openEditorInitial) {
           sourceName: briefing.sourceName,
           sourceUrl: briefing.sourceUrl,
           sourceFactSummary: briefing.sourceFactSummary,
+          surfaceNews: briefing.surfaceNews,
+          hiddenMechanism: briefing.hiddenMechanism,
+          secondOrderImpact: briefing.secondOrderImpact,
           baseScenario: briefing.baseScenario,
           counterScenario: briefing.counterScenario,
           confidencePct: briefing.confidencePct,
           biasNote: briefing.biasNote,
           editorNote: briefing.editorNote,
           thesisStatus: briefing.thesisStatus,
+          checkpoints: briefing.checkpoints,
           followupLogs: briefing.followupLogs,
         }}
       />
@@ -310,12 +314,18 @@ if (editorAuth.authenticated || openEditorInitial) {
           )}
         </div>
 
-        <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[30px]">
+        <h1
+          data-editable-field="title"
+          class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[30px]"
+        >
           {briefing.title}
         </h1>
 
         {briefing.summary && (
-          <p class="mt-3.5 break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]">
+          <p
+            data-editable-field="summary"
+            class="mt-3.5 break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]"
+          >
             {briefing.summary}
           </p>
         )}
@@ -330,7 +340,7 @@ if (editorAuth.authenticated || openEditorInitial) {
               <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs [&::-webkit-details-marker]:hidden">
                 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span class="font-semibold text-[var(--ink-muted)]">출처</span>
-                  <span class="font-medium text-[var(--ink-primary)]">
+                  <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
                     {briefing.sourceName || '원문 링크'}
                   </span>
                 </div>
@@ -371,7 +381,10 @@ if (editorAuth.authenticated || openEditorInitial) {
                   </span>
                 </div>
               </summary>
-              <p class="mt-2 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]">
+              <p
+                data-editable-field="sourceFactSummary"
+                class="mt-2 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]"
+              >
                 {briefing.sourceFactSummary}
               </p>
             </details>
@@ -380,7 +393,7 @@ if (editorAuth.authenticated || openEditorInitial) {
               <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
                 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span class="font-semibold text-[var(--ink-muted)]">출처</span>
-                  <span class="font-medium text-[var(--ink-primary)]">
+                  <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
                     {briefing.sourceName || '원문 링크'}
                   </span>
                 </div>
@@ -419,7 +432,10 @@ if (editorAuth.authenticated || openEditorInitial) {
             {briefing.surfaceNews && (
               <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--ink-muted)] bg-[var(--surface-content)] p-4">
                 <div class="text-xs font-bold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
-                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]">
+                <p
+                  data-editable-field="surfaceNews"
+                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]"
+                >
                   {briefing.surfaceNews}
                 </p>
               </div>
@@ -427,7 +443,10 @@ if (editorAuth.authenticated || openEditorInitial) {
             {briefing.hiddenMechanism && (
               <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--sector-cobalt)] bg-[var(--surface-content)] p-4">
                 <div class="text-xs font-bold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
-                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]">
+                <p
+                  data-editable-field="hiddenMechanism"
+                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
+                >
                   {briefing.hiddenMechanism}
                 </p>
               </div>
@@ -435,7 +454,10 @@ if (editorAuth.authenticated || openEditorInitial) {
             {briefing.secondOrderImpact && (
               <div class="rounded-xl border border-[var(--border-hairline)] border-t-[2.5px] border-t-[var(--semantic-benefit)] bg-[var(--surface-content)] p-4">
                 <div class="text-xs font-bold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
-                <p class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]">
+                <p
+                  data-editable-field="secondOrderImpact"
+                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
+                >
                   {briefing.secondOrderImpact}
                 </p>
               </div>
@@ -563,25 +585,35 @@ if (editorAuth.authenticated || openEditorInitial) {
                 </div>
 
                 <ul class="mt-3.5 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
-                  {briefing.checkpoints.map((cp) => {
+                  {briefing.checkpoints.map((cp, cpIdx) => {
                     const cpColor = checkpointColorVar(cp.status);
                     return (
                       <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                         <div class="min-w-0 flex-1">
                           <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
                             <span
+                              data-editable-checkpoint-dot={String(cpIdx)}
                               class="h-2 w-2 shrink-0 rounded-full"
                               style={`background-color: ${cpColor}`}
                             />
-                            <span class="break-keep">{cp.label}</span>
+                            <span
+                              data-editable-field={`checkpoint:${cpIdx}:label`}
+                              class="break-keep"
+                            >
+                              {cp.label}
+                            </span>
                           </div>
                           {cp.note && (
-                            <p class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
+                            <p
+                              data-editable-field={`checkpoint:${cpIdx}:note`}
+                              class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]"
+                            >
                               {cp.note}
                             </p>
                           )}
                         </div>
                         <span
+                          data-editable-checkpoint-status={String(cpIdx)}
                           class="ml-4 w-fit shrink-0 text-xs font-bold sm:ml-0"
                           style={`color: ${cpColor}`}
                         >
@@ -605,7 +637,10 @@ if (editorAuth.authenticated || openEditorInitial) {
                     에디터 메모
                   </h3>
                 </div>
-                <p class="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
+                <p
+                  data-editable-field="editorNote"
+                  class="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]"
+                >
                   {briefing.editorNote}
                 </p>
               </div>
@@ -628,23 +663,32 @@ if (editorAuth.authenticated || openEditorInitial) {
             </h2>
           </div>
           <ol class="mt-5 space-y-5 border-l-2 border-[var(--border-hairline)] pl-5">
-            {briefing.followupLogs.map((log) => (
+            {briefing.followupLogs.map((log, logIdx) => (
               <li class="relative">
                 <span
                   aria-hidden="true"
                   class="absolute top-1.5 -left-[25px] h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-canvas)] bg-[var(--brand-coral)]"
                 />
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="font-mono-num font-bold text-[var(--ink-primary)]">
+                  <span
+                    data-editable-field={`followup:${logIdx}:date`}
+                    class="font-mono-num font-bold text-[var(--ink-primary)]"
+                  >
                     {log.date}
                   </span>
                   {log.tag && (
-                    <span class="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span
+                      data-editable-field={`followup:${logIdx}:tag`}
+                      class="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
+                    >
                       {log.tag}
                     </span>
                   )}
                 </div>
-                <p class="mt-1.5 break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]">
+                <p
+                  data-editable-field={`followup:${logIdx}:note`}
+                  class="mt-1.5 break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]"
+                >
                   {log.note}
                 </p>
               </li>
