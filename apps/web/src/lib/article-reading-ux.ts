@@ -7,6 +7,7 @@ import { initUsdKrwTooltips } from './usd-krw-converter.js';
  * 3. Copy-link buttons with accessible transient confirmation
  * 4. Mobile collapsible TOC auto-close on anchor jump
  * 5. Automatic Korean USD → KRW dotted-underline conversion popover
+ * 6. Interactive editorial loop diagram (`type: loop`) scenario toggle
  */
 
 function copyTextFallback(text: string): boolean {
@@ -187,6 +188,42 @@ export function initMobileTocAutoClose(): void {
   }
 }
 
+export function initEditorialLoopDiagrams(): void {
+  const figures = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-editorial-chart="loop"][data-loop-interactive="true"]'),
+  );
+  if (figures.length === 0) return;
+
+  for (const figure of figures) {
+    const tabs = Array.from(figure.querySelectorAll<HTMLButtonElement>('[data-loop-tab]'));
+    if (tabs.length < 2) continue;
+
+    const selectMode = (mode: 'base' | 'alt') => {
+      figure.dataset.loopMode = mode;
+      for (const tab of tabs) {
+        const isActive = tab.dataset.loopTab === mode;
+        tab.setAttribute('aria-selected', String(isActive));
+      }
+    };
+
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => {
+        const mode = tab.dataset.loopTab === 'alt' ? 'alt' : 'base';
+        selectMode(mode);
+      });
+      tab.addEventListener('keydown', (ev) => {
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          const nextMode = figure.dataset.loopMode === 'alt' ? 'base' : 'alt';
+          selectMode(nextMode);
+          const nextBtn = tabs.find((b) => b.dataset.loopTab === nextMode);
+          nextBtn?.focus();
+        }
+      });
+    }
+  }
+}
+
 export function initArticleReadingUx(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   initReadingProgressBar();
@@ -194,4 +231,5 @@ export function initArticleReadingUx(): void {
   initCopyLinkButtons();
   initMobileTocAutoClose();
   initUsdKrwTooltips();
+  initEditorialLoopDiagrams();
 }

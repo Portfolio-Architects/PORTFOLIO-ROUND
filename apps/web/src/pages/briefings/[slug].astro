@@ -320,44 +320,94 @@ if (editorAuth.authenticated || openEditorInitial) {
           </p>
         )}
 
-        <!-- Optional Editorial Source Citation Strip (Hairline-framed, no AI callout box) -->
+        <!-- Optional Editorial Source Citation Strip (Hairline-framed; summary collapsed by default to avoid duplicating intro) -->
         {hasSourceStrip && (
-          <div class="mt-6 border-t border-[var(--border-hairline)] pt-4">
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span class="font-semibold text-[var(--ink-muted)]">출처</span>
-                <span class="font-medium text-[var(--ink-primary)]">
-                  {briefing.sourceName || '원문 링크'}
-                </span>
-              </div>
-              {briefing.sourceUrl && (
-                <a
-                  href={briefing.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
-                >
-                  <span>원문 열기</span>
-                  <svg
-                    class="h-3 w-3 shrink-0"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    aria-hidden="true"
-                  >
-                    <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
-                    <path d="M12 4L4.5 11.5" stroke-linecap="round" />
-                  </svg>
-                </a>
-              )}
-            </div>
-            {briefing.sourceFactSummary && (
-              <p class="mt-1.5 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]">
+          briefing.sourceFactSummary ? (
+            <details
+              class="group mt-5 border-t border-[var(--border-hairline)] pt-3.5"
+              data-testid="source-citation-details"
+            >
+              <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs [&::-webkit-details-marker]:hidden">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span class="font-semibold text-[var(--ink-muted)]">출처</span>
+                  <span class="font-medium text-[var(--ink-primary)]">
+                    {briefing.sourceName || '원문 링크'}
+                  </span>
+                </div>
+                <div class="flex items-center gap-3">
+                  {briefing.sourceUrl && (
+                    <a
+                      href={briefing.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                    >
+                      <span>원문 열기</span>
+                      <svg
+                        class="h-3 w-3 shrink-0"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M12 4L4.5 11.5" stroke-linecap="round" />
+                      </svg>
+                    </a>
+                  )}
+                  <span class="inline-flex items-center gap-1 font-medium text-[var(--ink-muted)] transition-colors duration-150 group-hover:text-[var(--ink-primary)]">
+                    <span>요약</span>
+                    <svg
+                      class="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 7.5l5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                </div>
+              </summary>
+              <p class="mt-2 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]">
                 {briefing.sourceFactSummary}
               </p>
-            )}
-          </div>
+            </details>
+          ) : (
+            <div class="mt-5 border-t border-[var(--border-hairline)] pt-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span class="font-semibold text-[var(--ink-muted)]">출처</span>
+                  <span class="font-medium text-[var(--ink-primary)]">
+                    {briefing.sourceName || '원문 링크'}
+                  </span>
+                </div>
+                {briefing.sourceUrl && (
+                  <a
+                    href={briefing.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                  >
+                    <span>원문 열기</span>
+                    <svg
+                      class="h-3 w-3 shrink-0"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
+                      <path d="M12 4L4.5 11.5" stroke-linecap="round" />
+                    </svg>
+                  </a>
+                )}
+              </div>
+            </div>
+          )
         )}
 
         <!-- Optional Compact 3-Step Causal Summary (Left-aligned keep-all for narrow 3-col clarity) -->

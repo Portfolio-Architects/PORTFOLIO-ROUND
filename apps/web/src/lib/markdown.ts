@@ -105,14 +105,43 @@ export interface ParsedChartPoint {
   group?: string;
 }
 
+export interface ParsedLoopNode {
+  title: string;
+  desc: string;
+  tag?: string;
+  arrow?: string;
+  tone: ChartTone;
+  altDesc?: string;
+  altTag?: string;
+  altArrow?: string;
+  altTone?: ChartTone;
+}
+
+export interface ParsedLoopExternal {
+  label: string;
+  desc: string;
+  status?: string;
+  altStatus?: string;
+}
+
+export interface ParsedLoopSpec {
+  modes?: [string, string];
+  center?: string;
+  altCenter?: string;
+  altNote?: string;
+  external?: ParsedLoopExternal;
+  nodes: ParsedLoopNode[];
+}
+
 export interface ParsedChartSpec {
-  type: 'bar' | 'line' | 'multi-line' | 'log-bar';
+  type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop';
   title: string;
   unit: string;
   note?: string;
   source: string;
   series?: ParsedChartSeries[];
   baseline?: ParsedChartBaseline;
+  loop?: ParsedLoopSpec;
   points: ParsedChartPoint[];
 }
 
@@ -471,8 +500,8 @@ function parseBaselineHeader(rawVal: string): ParsedChartBaseline | undefined {
 
 /**
  * Parses a fenced ```chart block into a validated chart spec.
- * Supports `type: bar | line | multi-line | log-bar` (declaring `series:` with 2+ items on `type: line` upgrades to `multi-line`).
- * Returns null if the block is malformed or contains zero valid numeric points.
+ * Supports `type: bar | line | multi-line | log-bar | loop` (declaring `series:` with 2+ items on `type: line` upgrades to `multi-line`).
+ * Returns null if the block is malformed or contains zero valid points/nodes.
  */
 export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
   const lines = rawBody
@@ -480,13 +509,17 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  let type: 'bar' | 'line' | 'multi-line' | 'log-bar' = 'bar';
+  let type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop' = 'bar';
   let title = '';
   let unit = '';
   let note = '';
+  let rawNote = '';
   let source = '';
   let series: ParsedChartSeries[] | undefined;
   let baseline: ParsedChartBaseline | undefined;
+  let loopModesRaw = '';
+  let loopCenterRaw = '';
+  let loopExternalRaw = '';
   const rawDataLines: Array<{ label: string; rawVal: string; colonUsed: boolean }> = [];
 
   for (const line of lines) {
@@ -501,7 +534,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
 
     if (keyLower === 'type') {
       const v = rawVal.toLowerCase();
-      if (v === 'bar' || v === 'line' || v === 'multi-line' || v === 'log-bar') {
+      if (v === 'bar' || v === 'line' || v === 'multi-line' || v === 'log-bar' || v === 'loop') {
         type = v;
       } else {
         return null;
@@ -517,6 +550,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       continue;
     }
     if (keyLower === 'note') {
+      rawNote = rawVal.slice(0, 440);
       note = rawVal.slice(0, 220);
       continue;
     }
@@ -535,8 +569,143 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       baseline = parseBaselineHeader(rawVal);
       continue;
     }
+    if (keyLower === 'modes') {
+      loopModesRaw = rawVal.slice(0, 120);
+      continue;
+    }
+    if (keyLower === 'center') {
+      loopCenterRaw = rawVal.slice(0, 100);
+      continue;
+    }
+    if (keyLower === 'external') {
+      loopExternalRaw = rawVal.slice(0, 260);
+      continue;
+    }
 
     rawDataLines.push({ label: rawKey.slice(0, 80), rawVal, colonUsed: colonIdx > 0 });
+  }
+
+  if (type === 'loop') {
+    const nodes: ParsedLoopNode[] = [];
+    for (const row of rawDataLines) {
+      if (!row.colonUsed) continue;
+      const segments = row.rawVal.split('|').map((s) => s.trim());
+      const desc = (segments[0] ?? '').slice(0, 140);
+      if (!row.label || !desc) continue;
+
+      const node: ParsedLoopNode = {
+        title: row.label.slice(0, 48),
+        desc,
+        tone: 'primary',
+      };
+
+      for (const seg of segments.slice(1)) {
+        const eqIdx = seg.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const k = seg.slice(0, eqIdx).trim().toLowerCase();
+        const v = seg.slice(eqIdx + 1).trim();
+        if (!v) continue;
+        if (k === 'tag') node.tag = v.slice(0, 28);
+        else if (k === 'arrow') node.arrow = v.slice(0, 32);
+        else if (k === 'tone' && ALLOWED_CHART_TONES.has(v.toLowerCase() as ChartTone)) {
+          node.tone = v.toLowerCase() as ChartTone;
+        } else if (k === 'alt_desc') node.altDesc = v.slice(0, 140);
+        else if (k === 'alt_tag') node.altTag = v.slice(0, 28);
+        else if (k === 'alt_arrow') node.altArrow = v.slice(0, 32);
+        else if (k === 'alt_tone' && ALLOWED_CHART_TONES.has(v.toLowerCase() as ChartTone)) {
+          node.altTone = v.toLowerCase() as ChartTone;
+        }
+      }
+
+      nodes.push(node);
+      if (nodes.length === 4) break;
+    }
+
+    if (nodes.length !== 4) return null;
+
+    let modes: [string, string] | undefined;
+    if (loopModesRaw) {
+      const parts = loopModesRaw
+        .split(/[,|]/)
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
+      if (parts.length >= 2) {
+        modes = [parts[0]!.slice(0, 32), parts[1]!.slice(0, 32)];
+      }
+    }
+
+    let center: string | undefined;
+    let altCenter: string | undefined;
+    if (loopCenterRaw) {
+      const segs = loopCenterRaw.split('|').map((s) => s.trim());
+      if (segs[0]) center = segs[0].slice(0, 20);
+      for (const seg of segs.slice(1)) {
+        const eqIdx = seg.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const k = seg.slice(0, eqIdx).trim().toLowerCase();
+        const v = seg.slice(eqIdx + 1).trim();
+        if (k === 'alt' && v) altCenter = v.slice(0, 20);
+      }
+    }
+
+    let external: ParsedLoopExternal | undefined;
+    if (loopExternalRaw) {
+      const segs = loopExternalRaw.split('|').map((s) => s.trim());
+      const extLabel = (segs[0] ?? '').slice(0, 40);
+      const positionalDesc: string[] = [];
+      let status: string | undefined;
+      let altStatus: string | undefined;
+      for (const seg of segs.slice(1)) {
+        const eqIdx = seg.indexOf('=');
+        if (eqIdx > 0) {
+          const k = seg.slice(0, eqIdx).trim().toLowerCase();
+          const v = seg.slice(eqIdx + 1).trim();
+          if (k === 'status' && v) status = v.slice(0, 36);
+          else if (k === 'alt_status' && v) altStatus = v.slice(0, 36);
+        } else if (seg) {
+          positionalDesc.push(seg);
+        }
+      }
+      if (extLabel) {
+        external = {
+          label: extLabel,
+          desc: positionalDesc.join(' · ').slice(0, 100),
+          status,
+          altStatus,
+        };
+      }
+    }
+
+    let baseNote = note;
+    let altNote: string | undefined;
+    if (rawNote) {
+      const segs = rawNote.split('|').map((s) => s.trim());
+      baseNote = (segs[0] ?? '').slice(0, 220);
+      for (const seg of segs.slice(1)) {
+        const eqIdx = seg.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const k = seg.slice(0, eqIdx).trim().toLowerCase();
+        const v = seg.slice(eqIdx + 1).trim();
+        if (k === 'alt' && v) altNote = v.slice(0, 220);
+      }
+    }
+
+    return {
+      type: 'loop',
+      title,
+      unit: '',
+      note: baseNote || undefined,
+      source,
+      loop: {
+        modes,
+        center,
+        altCenter,
+        altNote,
+        external,
+        nodes,
+      },
+      points: [],
+    };
   }
 
   if (type === 'line' && series && series.length >= 2) {
@@ -1238,6 +1407,138 @@ function renderLogBarChartHtml(spec: ParsedChartSpec): string {
   </figure>`;
 }
 
+function renderDualLoopSpan(baseText: string, altText?: string): string {
+  if (!altText || altText === baseText) {
+    return escapeHtmlText(baseText);
+  }
+  return `<span class="loop-base">${escapeHtmlText(baseText)}</span><span class="loop-alt">${escapeHtmlText(altText)}</span>`;
+}
+
+function renderLoopArrowSvg(dir: 'right' | 'down' | 'left' | 'up', dashed = false): string {
+  const dashAttr = dashed ? ' stroke-dasharray="2.5 2.5"' : '';
+  if (dir === 'right') {
+    return `<svg class="editorial-loop-svg-desktop" width="26" height="14" viewBox="0 0 26 14" fill="none" aria-hidden="true"><path d="M2 7H23M23 7L17.5 2.5M23 7L17.5 11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/></svg>`;
+  }
+  if (dir === 'left') {
+    return `<svg class="editorial-loop-svg-desktop" width="26" height="14" viewBox="0 0 26 14" fill="none" aria-hidden="true"><path d="M24 7H3M3 7L8.5 2.5M3 7L8.5 11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/></svg>`;
+  }
+  if (dir === 'up') {
+    return `<svg class="editorial-loop-svg-desktop" width="14" height="20" viewBox="0 0 14 20" fill="none" aria-hidden="true"><path d="M7 18V3M7 3L2.8 7.5M7 3L11.2 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/></svg>`;
+  }
+  return `<svg class="editorial-loop-svg-desktop" width="14" height="20" viewBox="0 0 14 20" fill="none" aria-hidden="true"><path d="M7 2V17M7 17L2.8 12.5M7 17L11.2 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/></svg>`;
+}
+
+function renderLoopMobileArrowSvg(isReturn = false): string {
+  if (isReturn) {
+    return `<svg class="editorial-loop-svg-mobile" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.35-3.42M13 2.5v2.7h-2.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  return `<svg class="editorial-loop-svg-mobile" width="14" height="18" viewBox="0 0 14 18" fill="none" aria-hidden="true"><path d="M7 2V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function renderLoopChartHtml(spec: ParsedChartSpec): string {
+  const loop = spec.loop;
+  if (!loop || loop.nodes.length !== 4) return renderChartFallbackHtml('');
+
+  const hasModes = Boolean(loop.modes);
+  const tabsHtml = loop.modes
+    ? `<div class="editorial-loop-tabs" role="tablist" aria-label="시나리오 전환">
+        <button type="button" class="editorial-loop-tab" role="tab" aria-selected="true" data-loop-tab="base">${escapeHtmlText(loop.modes[0])}</button>
+        <button type="button" class="editorial-loop-tab" role="tab" aria-selected="false" data-loop-tab="alt">${escapeHtmlText(loop.modes[1])}</button>
+      </div>`
+    : '';
+
+  const externalHtml = loop.external
+    ? `<div class="editorial-loop-external">
+        <div class="editorial-loop-external-main">
+          <span class="editorial-loop-dot" aria-hidden="true"></span>
+          <span class="editorial-loop-external-label">${escapeHtmlText(loop.external.label)}</span>
+          ${loop.external.desc ? `<span class="editorial-loop-external-desc">${escapeHtmlText(loop.external.desc)}</span>` : ''}
+        </div>
+        ${
+          loop.external.status
+            ? `<span class="editorial-loop-external-status">${renderDualLoopSpan(loop.external.status, loop.external.altStatus)}</span>`
+            : ''
+        }
+      </div>`
+    : '';
+
+  const areaConfig: ReadonlyArray<{
+    nodeArea: string;
+    arrowArea: string;
+    desktopDir: 'right' | 'down' | 'left' | 'up';
+    dashed?: boolean;
+    isReturn?: boolean;
+  }> = [
+    { nodeArea: 'n1', arrowArea: 'a12', desktopDir: 'right' },
+    { nodeArea: 'n2', arrowArea: 'a23', desktopDir: 'down' },
+    { nodeArea: 'n3', arrowArea: 'a34', desktopDir: 'left' },
+    { nodeArea: 'n4', arrowArea: 'a41', desktopDir: 'up', dashed: true, isReturn: true },
+  ];
+
+  const itemsHtml = loop.nodes
+    .map((node, idx) => {
+      const cfg = areaConfig[idx]!;
+      const baseColor = resolveLogBarToneColor(node.tone);
+      const altColor = resolveLogBarToneColor(node.altTone ?? node.tone);
+      const tagHtml =
+        node.tag || node.altTag
+          ? `<span class="editorial-loop-tag">${renderDualLoopSpan(node.tag ?? '', node.altTag)}</span>`
+          : '';
+      const nodeHtml = `<div class="editorial-loop-node" data-loop-area="${cfg.nodeArea}" style="--loop-base-tone:${baseColor};--loop-alt-tone:${altColor}">
+        <div class="editorial-loop-node-head">
+          <span class="editorial-loop-node-title">${escapeHtmlText(node.title)}</span>
+          ${tagHtml}
+        </div>
+        <p class="editorial-loop-node-desc">${renderDualLoopSpan(node.desc, node.altDesc)}</p>
+      </div>`;
+
+      const arrowLabelHtml =
+        node.arrow || node.altArrow
+          ? `<span class="editorial-loop-arrow-label">${renderDualLoopSpan(node.arrow ?? '', node.altArrow)}</span>`
+          : '';
+      const arrowHtml = `<div class="editorial-loop-arrow${cfg.isReturn ? ' is-return' : ''}" data-loop-area="${cfg.arrowArea}" style="--loop-base-tone:${cfg.isReturn ? 'var(--ink-muted)' : baseColor};--loop-alt-tone:${altColor}">
+        ${arrowLabelHtml}
+        ${renderLoopArrowSvg(cfg.desktopDir, Boolean(cfg.dashed))}
+        ${renderLoopMobileArrowSvg(Boolean(cfg.isReturn))}
+      </div>`;
+
+      return `${nodeHtml}${arrowHtml}`;
+    })
+    .join('');
+
+  const centerHtml =
+    loop.center || loop.altCenter
+      ? `<div class="editorial-loop-center" data-loop-area="center" aria-hidden="true">${renderDualLoopSpan(loop.center ?? '순환', loop.altCenter)}</div>`
+      : '<div class="editorial-loop-center" data-loop-area="center" aria-hidden="true">순환</div>';
+
+  const footerBits: string[] = [];
+  if (spec.note || loop.altNote) {
+    footerBits.push(
+      `<span class="editorial-loop-summary">${renderDualLoopSpan(spec.note ?? '', loop.altNote)}</span>`,
+    );
+  }
+  if (spec.source) {
+    footerBits.push(`<span>출처: ${escapeHtmlText(spec.source)}</span>`);
+  }
+  const footerHtml =
+    footerBits.length > 0
+      ? `<div class="editorial-chart-source editorial-chart-footer">${footerBits.join('')}</div>`
+      : '';
+
+  return `<figure class="editorial-chart editorial-loop-chart" data-editorial-chart="loop" data-loop-mode="base"${hasModes ? ' data-loop-interactive="true"' : ''}>
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '순환 흐름도')}</div>
+      ${tabsHtml}
+    </figcaption>
+    ${externalHtml}
+    <div class="editorial-loop-grid">
+      ${itemsHtml}
+      ${centerHtml}
+    </div>
+    ${footerHtml}
+  </figure>`;
+}
+
 function renderChartFallbackHtml(rawBody: string): string {
   return `<div class="editorial-chart-fallback" data-editorial-chart="fallback">
     <div class="editorial-chart-fallback-title">차트 블록 형식을 확인할 수 없어 원본 텍스트로 표시합니다</div>
@@ -1298,13 +1599,15 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
       const token = `EDCHARTTOKEN${salt}S${slotIndex++}E`;
       const parsed = parseChartBlock(rawBody);
       const rendered = parsed
-        ? parsed.type === 'multi-line'
-          ? renderMultiLineChartHtml(parsed)
-          : parsed.type === 'line'
-            ? renderLineChartHtml(parsed)
-            : parsed.type === 'log-bar'
-              ? renderLogBarChartHtml(parsed)
-              : renderBarChartHtml(parsed)
+        ? parsed.type === 'loop'
+          ? renderLoopChartHtml(parsed)
+          : parsed.type === 'multi-line'
+            ? renderMultiLineChartHtml(parsed)
+            : parsed.type === 'line'
+              ? renderLineChartHtml(parsed)
+              : parsed.type === 'log-bar'
+                ? renderLogBarChartHtml(parsed)
+                : renderBarChartHtml(parsed)
         : renderChartFallbackHtml(rawBody);
       chartSlots.set(token, rendered);
       return `\n\n${token}\n\n`;
