@@ -1,9 +1,12 @@
+import { initUsdKrwTooltips } from './usd-krw-converter.js';
+
 /**
  * Lightweight, zero-dependency editorial reading UX helpers for article detail pages:
  * 1. Top reading progress bar (scaleX, rAF-throttled)
  * 2. Desktop TOC active-heading scroll-spy (IntersectionObserver)
  * 3. Copy-link buttons with accessible transient confirmation
  * 4. Mobile collapsible TOC auto-close on anchor jump
+ * 5. Automatic Korean USD → KRW dotted-underline conversion popover
  */
 
 function copyTextFallback(text: string): boolean {
@@ -190,4 +193,5 @@ export function initArticleReadingUx(): void {
   initTocScrollSpy();
   initCopyLinkButtons();
   initMobileTocAutoClose();
+  initUsdKrwTooltips();
 }
