@@ -235,9 +235,11 @@ function resolveSimpleStrategyCode(params: {
   appliedLossKrw: number;
   enableTwoYearSplit: boolean;
   enableSpouseGift: boolean;
-  grossGainKrw: number;
+  gainAfterTlhKrw: number;
+  naiveTaxKrw: number;
 }): UsStockStrategyCode {
-  if (params.enableSpouseGift && params.grossGainKrw > 0) return 'spouse_gift_combo';
+  if (params.naiveTaxKrw <= 0) return 'none';
+  if (params.enableSpouseGift && params.gainAfterTlhKrw > 0) return 'spouse_gift_combo';
   const effectiveTlh = params.enableTlh && params.appliedLossKrw > 0;
   if (effectiveTlh && params.enableTwoYearSplit) return 'tlh_split';
   if (effectiveTlh) return 'tlh_only';
@@ -302,7 +304,8 @@ export function calculateSimpleUsStockTax(input: SimpleUsStockTaxInput): SimpleU
     appliedLossKrw,
     enableTwoYearSplit: input.enableTwoYearSplit,
     enableSpouseGift: input.enableSpouseGift,
-    grossGainKrw,
+    gainAfterTlhKrw,
+    naiveTaxKrw,
   });
 
   // Ranking consistency: if strategyCode === 'none', efficiencyBucket must stay 0
@@ -379,19 +382,22 @@ export function calculatePrecisionUsStockTax(
     Math.max(0, selfNetGainKrw - deductionCap) * US_STOCK_TAX_RATE,
   );
 
-  // Spouse gift applies ONLY to self_overseas profitable lots (never double-applied to spouse_overseas)
+  // Spouse gift applies ONLY to self_overseas profitable lots (never double-applied to spouse_overseas
+  // and never gifting losing lots — remaining ungifted gain still nets against self_overseas losses)
   const selfProfitableMarketValueKrw = selfLots
     .filter((l) => l.pnlKrw > 0)
     .reduce((acc, l) => acc + l.sellValueKrw, 0);
 
   let giftRatio = 0;
+  let selfRemainingGain = selfNetGainKrw;
   let selfFinalTaxKrw = selfImmediateTaxKrw;
   if (input.enableSpouseGift && selfNetGainKrw > 0 && selfProfitableMarketValueKrw > 0) {
     giftRatio = Math.min(1, SPOUSE_GIFT_10Y_LIMIT_KRW / selfProfitableMarketValueKrw);
-    const giftExemptGain = Math.round(selfNetGainKrw * giftRatio);
-    const selfRemainingGain = Math.max(0, selfNetGainKrw - giftExemptGain);
-    selfFinalTaxKrw = Math.round(
-      Math.max(0, selfRemainingGain - deductionCap) * US_STOCK_TAX_RATE,
+    const giftExemptGain = Math.round(selfPositiveGainKrw * giftRatio);
+    selfRemainingGain = Math.max(0, selfPositiveGainKrw - giftExemptGain - selfHarvestedLossKrw);
+    selfFinalTaxKrw = Math.min(
+      selfImmediateTaxKrw,
+      Math.round(Math.max(0, selfRemainingGain - deductionCap) * US_STOCK_TAX_RATE),
     );
   }
 
@@ -402,7 +408,7 @@ export function calculatePrecisionUsStockTax(
     positiveGainKrw: selfPositiveGainKrw,
     harvestedLossKrw: selfHarvestedLossKrw,
     netGainKrw: selfNetGainKrw,
-    deductionAppliedKrw: Math.min(selfNetGainKrw, deductionCap),
+    deductionAppliedKrw: Math.min(selfRemainingGain, deductionCap),
     naiveTaxKrw: selfNaiveTaxKrw,
     immediateTaxKrw: selfImmediateTaxKrw,
     finalTaxKrw: selfFinalTaxKrw,

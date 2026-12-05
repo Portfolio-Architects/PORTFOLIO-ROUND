@@ -112,7 +112,7 @@ export async function submitAnonymousToolRanking(
     }
   }
 
-  // Record session dedup atomically (INSERT OR IGNORE prevents double counting on concurrent clicks)
+  // Step 1: Atomically claim daily session dedup (INSERT OR IGNORE prevents double counting on concurrent clicks)
   const insertSession = await db
     .prepare(
       `INSERT OR IGNORE INTO tool_submission_dedup (dedup_key, tool_id, hit_count, created_at)
@@ -126,15 +126,27 @@ export async function submitAnonymousToolRanking(
     return { accepted: false, reason: 'already_recorded_today', snapshot };
   }
 
+  // Step 2: Atomically reserve daily IP quota (WHERE hit_count < max prevents concurrent burst bypass)
   if (ipDedupKey) {
-    await db
+    const reserveIp = await db
       .prepare(
         `INSERT INTO tool_submission_dedup (dedup_key, tool_id, hit_count, created_at)
          VALUES (?, ?, 1, ?)
-         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1`,
+         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
+         WHERE hit_count < ?`,
       )
-      .bind(ipDedupKey, submission.toolId, nowIso)
+      .bind(ipDedupKey, submission.toolId, nowIso, MAX_DAILY_SUBMISSIONS_PER_IP_PER_TOOL)
       .run();
+
+    if ((reserveIp.meta?.changes ?? 0) === 0) {
+      // Roll back unused session dedup key so IP-limited user is not permanently locked out if network changes
+      await db
+        .prepare('DELETE FROM tool_submission_dedup WHERE dedup_key = ?')
+        .bind(sessionDedupKey)
+        .run();
+      const snapshot = await fetchToolRankingSnapshot(db, submission.toolId, submission.profileBand);
+      return { accepted: false, reason: 'ip_daily_limit', snapshot };
+    }
   }
 
   await db

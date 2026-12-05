@@ -112,6 +112,30 @@ describe('1번 계산기: 해외주식 양도소득세·손익통산 엔진', ()
       expect(badInput.grossGainKrw).toBe(0);
       expect(badInput.harvestableLossKrw).toBe(0);
       expect(badInput.finalOptimizedTaxKrw).toBe(0);
+
+      // TLH로 차익이 이미 0원이면 배우자 증여 스위치가 켜져 있어도 실제 전략은 tlh_only여야 함
+      const tlhWipesGain = calculateSimpleUsStockTax({
+        grossGainKrw: 10_000_000,
+        harvestableLossKrw: 10_000_000,
+        enableTlh: true,
+        enableTwoYearSplit: false,
+        enableSpouseGift: true,
+      });
+      expect(tlhWipesGain.strategyCode).toBe('tlh_only');
+      expect(tlhWipesGain.spouseGiftAdditionalSavedKrw).toBe(0);
+      expect(tlhWipesGain.requiresOneYearHold).toBe(false);
+
+      // 기본공제 250만 이하(naiveTax = 0)에서는 분할 익절 ON이어도 strategyCode는 none, efficiencyBucket은 0 유지
+      const underCapSplit = calculateSimpleUsStockTax({
+        grossGainKrw: 2_000_000,
+        harvestableLossKrw: 0,
+        enableTlh: false,
+        enableTwoYearSplit: true,
+        enableSpouseGift: false,
+      });
+      expect(underCapSplit.naiveTaxKrw).toBe(0);
+      expect(underCapSplit.strategyCode).toBe('none');
+      expect(underCapSplit.efficiencyBucket).toBe(0);
     });
   });
 
@@ -239,10 +263,44 @@ describe('1번 계산기: 해외주식 양도소득세·손익통산 엔진', ()
       expect(res.immediateOptimizedTaxKrw).toBe(4_400_000);
       // finalTax (배우자 증여 ③ ON): 본인 0원 + 배우자 165만 유지 => 165만
       expect(res.selfSummary.finalTaxKrw).toBe(0);
+      expect(res.selfSummary.deductionAppliedKrw).toBe(0);
       expect(res.spouseSummary.finalTaxKrw).toBe(1_650_000);
       expect(res.finalOptimizedTaxKrw).toBe(1_650_000);
       expect(res.requiresOneYearHold).toBe(true);
       expect(res.strategyCode).toBe('spouse_gift_combo');
+    });
+
+    it('정밀 모드에서 수익 종목 평가액이 6억 원을 초과하고 손실 종목이 함께 있으면 수익 종목만 6억 한도 증여 후 잔여 수익과 손실을 통산한다', () => {
+      // NVDA: 평가액 12억(수익 +6억) -> 6억 한도 증여(50%)로 +3억 차익 제거, 본인 계좌 잔여 +3억
+      // INTC: 손실 -1억 -> 본인 계좌 내 잔여 +3억과 상계 -> 순차익 2억 -> (2억 - 250만) * 22% = 4,345만 원
+      const res = calculatePrecisionUsStockTax({
+        lots: [
+          {
+            id: 'nvda-big',
+            ticker: 'NVDA',
+            accountType: 'self_overseas',
+            buyPrice: 500,
+            currentPrice: 1_000,
+            sellShares: 1_200,
+          },
+          {
+            id: 'intc-loss',
+            ticker: 'INTC',
+            accountType: 'self_overseas',
+            buyPrice: 200,
+            currentPrice: 100,
+            sellShares: 1_000,
+          },
+        ],
+        usdKrwRate: 1_000,
+        enableTwoYearSplit: false,
+        enableSpouseGift: true,
+      });
+
+      expect(res.giftRatio).toBeCloseTo(0.5, 6);
+      expect(res.giftLimitExceeded).toBe(true);
+      expect(res.selfSummary.finalTaxKrw).toBe(Math.round((200_000_000 - 2_500_000) * 0.22));
+      expect(res.selfSummary.deductionAppliedKrw).toBe(2_500_000);
     });
   });
 });

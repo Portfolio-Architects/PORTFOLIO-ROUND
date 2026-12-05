@@ -24,7 +24,7 @@ const TOOL_META: Record<
   },
   'tax-saving-accounts': {
     href: '/tools/tax-saving-accounts',
-    title: '연금저축·ISA vs 미국 직투 비교',
+    title: '연금저축 ISA vs 미국 직투 비교',
     subtitle: '2026년 세법 기준 4가지 계좌 전략의 세후 실수령액 격차를 시뮬레이션합니다.',
     cta: '절세계좌 비교하러 가기',
   },

@@ -46,9 +46,22 @@ function StrategyLineChart({
   );
   const maxVal = Math.max(10_000_000, ...allValues);
 
+  const formatAxisEok = (krw: number): string => {
+    if (!Number.isFinite(krw) || krw <= 0) return '0';
+    const totalMan = Math.round(krw / 10_000);
+    if (totalMan >= 10_000) {
+      const eok = totalMan / 10_000;
+      return eok >= 100 ? `${Math.round(eok).toLocaleString('en-US')}억` : `${eok.toFixed(1)}억`;
+    }
+    return `${totalMan.toLocaleString('en-US')}만`;
+  };
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
+  const maxTickLabelLen = Math.max(...ticks.map((t) => formatAxisEok(t).length));
+
   const width = 620;
   const height = 230;
-  const padLeft = 58;
+  const padLeft = Math.min(82, Math.max(58, Math.ceil(maxTickLabelLen * 8 + 16)));
   const padRight = 24;
   const padTop = 18;
   const padBottom = 34;
@@ -60,14 +73,6 @@ function StrategyLineChart({
       ? padLeft + plotW / 2
       : padLeft + ((year - 1) / (horizonYears - 1)) * plotW;
   const yFor = (val: number) => padTop + plotH - (val / maxVal) * plotH;
-
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
-
-  const formatAxisEok = (krw: number): string => {
-    if (krw === 0) return '0';
-    if (krw >= 100_000_000) return `${(krw / 100_000_000).toFixed(1)}억`;
-    return `${Math.round(krw / 10_000).toLocaleString('en-US')}만`;
-  };
 
   return (
     <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
@@ -241,7 +246,7 @@ export function TaxSavingAccountsCalculator({
     { label: '최종 세후 실수령액', value: formatKrwKorean(selected.netAfterTaxKrw) },
     {
       label: '미국 직투 대비 격차',
-      value: `${selected.vsDirectAdvantageKrw >= 0 ? '+' : ''}${formatKrwKorean(selected.vsDirectAdvantageKrw)}`,
+      value: `${selected.vsDirectAdvantageKrw > 0 ? '+' : ''}${formatKrwKorean(selected.vsDirectAdvantageKrw)}`,
     },
     { label: '누적 세액공제 환급', value: formatKrwKorean(selected.cumulativeTaxCreditRefundKrw) },
   ];
@@ -313,7 +318,18 @@ export function TaxSavingAccountsCalculator({
                   aria-pressed={active}
                   onClick={() => {
                     setSalaryBracket(bracket);
-                    recordToolCompletion('tax-saving-accounts', result.grade);
+                    const nextRes = simulateTaxSavingAccounts({
+                      salaryBracket: bracket,
+                      monthlyContributionKrw: monthlyMan * 10_000,
+                      horizonYears,
+                      annualPriceReturnPct,
+                      annualDividendYieldPct,
+                      withdrawalMode,
+                      reinvestTaxCredit,
+                      enableIsaToPensionTransfer,
+                      selectedStrategy,
+                    });
+                    recordToolCompletion('tax-saving-accounts', nextRes.grade);
                   }}
                   className={`rounded-lg border px-3 py-2 text-left transition-colors duration-150 ${
                     active
@@ -562,7 +578,9 @@ export function TaxSavingAccountsCalculator({
                     <span>
                       {item.strategyCode === 'direct_only'
                         ? '비교 기준선'
-                        : `직투 대비 ${item.vsDirectAdvantageKrw >= 0 ? '+' : ''}${formatKrwKorean(item.vsDirectAdvantageKrw)}`}
+                        : item.vsDirectAdvantageKrw === 0
+                          ? '직투와 동일'
+                          : `직투 대비 ${item.vsDirectAdvantageKrw > 0 ? '+' : ''}${formatKrwKorean(item.vsDirectAdvantageKrw)}`}
                     </span>
                     <span>
                       세액공제 {formatKrwKorean(item.cumulativeTaxCreditRefundKrw)} · 총 세금{' '}
@@ -588,7 +606,7 @@ export function TaxSavingAccountsCalculator({
       {/* Right Result & Option C Gamification Panel */}
       <ToolResultPanel
         toolId="tax-saving-accounts"
-        toolTitle="연금저축·ISA vs 미국 직투 비교"
+        toolTitle="연금저축 ISA vs 미국 직투 비교"
         grade={result.grade}
         gradeCaption={gradeCaption}
         headlineLabel={`${selected.label} 세후 실수령액`}

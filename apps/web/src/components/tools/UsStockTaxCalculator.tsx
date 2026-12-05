@@ -49,18 +49,23 @@ export function UsStockTaxCalculator({
   const [enableTlh, setEnableTlh] = useState<boolean>(false);
   const [enableTwoYearSplit, setEnableTwoYearSplit] = useState<boolean>(false);
   const [enableSpouseGift, setEnableSpouseGift] = useState<boolean>(false);
-  const [giftMarketValueManOverride, setGiftMarketValueManOverride] = useState<number | null>(null);
+  const [giftMarketDraft, setGiftMarketDraft] = useState<string | null>(null);
 
   // Precision mode state
   const [usdKrwRate, setUsdKrwRate] = useState<number>(defaultFx);
+  const [usdKrwDraft, setUsdKrwDraft] = useState<string>(String(defaultFx));
   const [lots, setLots] = useState<PrecisionTaxLotInput[]>(() => [...DEFAULT_PRECISION_LOTS]);
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
 
-  const effectiveGiftMarketMan =
-    giftMarketValueManOverride !== null
-      ? Math.max(grossGainMan, giftMarketValueManOverride)
-      : Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
+  const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
+  const effectiveGiftMarketMan = (() => {
+    if (giftMarketDraft === null) return defaultGiftMarketMan;
+    const trimmed = giftMarketDraft.trim();
+    if (!trimmed) return grossGainMan;
+    const krw = parseManWonToKrw(trimmed, grossGainMan);
+    return Math.max(grossGainMan, Math.round(krw / 10_000));
+  })();
 
   const simpleResult = useMemo(
     () =>
@@ -208,8 +213,11 @@ export function UsStockTaxCalculator({
                   onChange={(e) => {
                     const next = Number(e.target.value);
                     setGrossGainMan(next);
-                    if (giftMarketValueManOverride !== null && giftMarketValueManOverride < next) {
-                      setGiftMarketValueManOverride(next);
+                    if (giftMarketDraft !== null) {
+                      const parsed = Number(giftMarketDraft.replace(/,/g, ''));
+                      if (Number.isFinite(parsed) && parsed < next) {
+                        setGiftMarketDraft(String(next));
+                      }
                     }
                   }}
                   className="w-full accent-[var(--brand-coral)]"
@@ -438,10 +446,18 @@ export function UsStockTaxCalculator({
                         min={grossGainMan}
                         max={2_000_000}
                         step={500}
-                        value={effectiveGiftMarketMan}
-                        onChange={(e) => {
-                          const krw = parseManWonToKrw(e.target.value, grossGainMan);
-                          setGiftMarketValueManOverride(Math.max(grossGainMan, Math.round(krw / 10_000)));
+                        value={giftMarketDraft ?? String(defaultGiftMarketMan)}
+                        onChange={(e) => setGiftMarketDraft(e.target.value)}
+                        onBlur={() => {
+                          if (giftMarketDraft === null) return;
+                          const trimmed = giftMarketDraft.trim();
+                          if (!trimmed) {
+                            setGiftMarketDraft(null);
+                            return;
+                          }
+                          const krw = parseManWonToKrw(trimmed, grossGainMan);
+                          const clamped = Math.min(2_000_000, Math.max(grossGainMan, Math.round(krw / 10_000)));
+                          setGiftMarketDraft(String(clamped));
                         }}
                         className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                       />
@@ -481,8 +497,24 @@ export function UsStockTaxCalculator({
                   min={500}
                   max={3000}
                   step={10}
-                  value={usdKrwRate}
-                  onChange={(e) => setUsdKrwRate(Number(e.target.value) || DEFAULT_USD_KRW_RATE)}
+                  value={usdKrwDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setUsdKrwDraft(raw);
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed) && parsed >= 500 && parsed <= 3000) {
+                      setUsdKrwRate(parsed);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = Number(usdKrwDraft);
+                    const clamped =
+                      Number.isFinite(parsed) && parsed > 0
+                        ? Math.min(3000, Math.max(500, Math.round(parsed)))
+                        : defaultFx;
+                    setUsdKrwRate(clamped);
+                    setUsdKrwDraft(String(clamped));
+                  }}
                   className="font-mono-num w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
                 />
                 <span className="text-xs text-[var(--ink-muted)]">원</span>
@@ -631,7 +663,17 @@ export function UsStockTaxCalculator({
                   <input
                     type="checkbox"
                     checked={precisionSplit}
-                    onChange={(e) => setPrecisionSplit(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setPrecisionSplit(checked);
+                      const nextRes = calculatePrecisionUsStockTax({
+                        lots,
+                        usdKrwRate,
+                        enableTwoYearSplit: checked,
+                        enableSpouseGift: precisionSpouseGift,
+                      });
+                      markInteracted(nextRes.grade);
+                    }}
                     className="h-3.5 w-3.5 accent-[var(--brand-coral)]"
                   />
                   <span>2년 분할 익절</span>
@@ -640,7 +682,17 @@ export function UsStockTaxCalculator({
                   <input
                     type="checkbox"
                     checked={precisionSpouseGift}
-                    onChange={(e) => setPrecisionSpouseGift(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setPrecisionSpouseGift(checked);
+                      const nextRes = calculatePrecisionUsStockTax({
+                        lots,
+                        usdKrwRate,
+                        enableTwoYearSplit: precisionSplit,
+                        enableSpouseGift: checked,
+                      });
+                      markInteracted(nextRes.grade);
+                    }}
                     className="h-3.5 w-3.5 accent-[var(--brand-coral)]"
                   />
                   <span>본인 수익분 배우자 증여 (1년 보유)</span>

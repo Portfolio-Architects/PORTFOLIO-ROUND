@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   computeTopPercentile,
   type ToolId,
@@ -87,8 +87,6 @@ export function ToolResultPanel({
   const [pngStatus, setPngStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [completedCount, setCompletedCount] = useState<number>(0);
 
-  const initialBandRef = useRef(initialRanking.requestedBand);
-
   useEffect(() => {
     const syncProgress = () => setCompletedCount(countCompletedTools(readToolProgress()));
     syncProgress();
@@ -110,28 +108,29 @@ export function ToolResultPanel({
   }, [toolId]);
 
   useEffect(() => {
-    if (profileBand === initialBandRef.current && ranking.requestedBand === profileBand) {
+    if (ranking.requestedBand === profileBand) {
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setLoadingBand(true);
     fetch(
       `/api/tools/ranking?tool=${encodeURIComponent(toolId)}&band=${encodeURIComponent(profileBand)}`,
+      { signal: controller.signal },
     )
       .then((res) => (res.ok ? (res.json() as Promise<ToolRankingSnapshot>) : null))
       .then((data) => {
-        if (!cancelled && data && Array.isArray(data.strategies)) {
+        if (!controller.signal.aborted && data && Array.isArray(data.strategies)) {
           setRanking(data);
         }
       })
       .catch(() => {
-        // Keep last good snapshot silently
+        // Keep last good snapshot silently (including AbortError)
       })
       .finally(() => {
-        if (!cancelled) setLoadingBand(false);
+        if (!controller.signal.aborted) setLoadingBand(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [toolId, profileBand, ranking.requestedBand]);
 
@@ -169,7 +168,14 @@ export function ToolResultPanel({
   );
 
   const handleRecordRanking = async () => {
-    if (!canSubmitRanking || submitState === 'submitting' || submitState === 'recorded') return;
+    if (
+      !canSubmitRanking ||
+      submitState === 'submitting' ||
+      submitState === 'recorded' ||
+      submitState === 'duplicate'
+    ) {
+      return;
+    }
     setSubmitState('submitting');
     setSubmitMessage('');
 
@@ -208,6 +214,11 @@ export function ToolResultPanel({
         setSubmitMessage('익명 전략 통계에 1회 기록했습니다. 원금과 종목은 전송되지 않았습니다.');
       } else if (res.status === 409 || data?.reason === 'already_recorded_today') {
         recordToolCompletion(toolId, grade);
+        try {
+          window.localStorage.setItem(`${RECORDED_DAY_PREFIX}${toolId}`, getTodayKey());
+        } catch {
+          // Ignore storage error
+        }
         setSubmitState('duplicate');
         setSubmitMessage('오늘은 이미 이 계산기 결과를 기록했습니다.');
       } else if (res.status === 429 || data?.reason === 'ip_daily_limit') {
@@ -388,13 +399,18 @@ export function ToolResultPanel({
         <button
           type="button"
           data-testid="record-ranking-btn"
-          disabled={!canSubmitRanking || submitState === 'submitting' || submitState === 'recorded'}
+          disabled={
+            !canSubmitRanking ||
+            submitState === 'submitting' ||
+            submitState === 'recorded' ||
+            submitState === 'duplicate'
+          }
           onClick={handleRecordRanking}
           className="w-full rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {submitState === 'submitting'
             ? '익명 통계 기록 중...'
-            : submitState === 'recorded'
+            : submitState === 'recorded' || submitState === 'duplicate'
               ? '오늘 결과 기록 완료'
               : '내 결과 익명 랭킹에 기록'}
         </button>

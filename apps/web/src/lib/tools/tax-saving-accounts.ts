@@ -195,9 +195,12 @@ function computeIsaCycleSettlementTax(isa: IsaBucket, isaTaxFreeLimitKrw: number
   return Math.max(0, grossDomesticTax - foreignTaxCreditOffset);
 }
 
-function computeDirectLiquidationTax(direct: DirectBucket): number {
+function computeDirectLiquidationTax(
+  direct: DirectBucket,
+  deductionRemainingKrw = DIRECT_ANNUAL_DEDUCTION_KRW,
+): number {
   const gain = Math.max(0, direct.value - direct.costBasis);
-  return Math.max(0, gain - DIRECT_ANNUAL_DEDUCTION_KRW) * DIRECT_CGT_RATE;
+  return Math.max(0, gain - Math.max(0, deductionRemainingKrw)) * DIRECT_CGT_RATE;
 }
 
 function computePensionLiquidationTax(
@@ -242,6 +245,7 @@ function simulateSingleStrategy(
   let cumulativeTaxCreditRefundKrw = 0;
   let isaTransferCreditRefundKrw = 0;
   let realizedDirectCgtPaidKrw = 0;
+  let finalYearDirectDeductionRemaining = DIRECT_ANNUAL_DEDUCTION_KRW;
   const yearlyCurve: StrategyYearPoint[] = [];
   const isIsaStrategy = strategyCode === 'isa_only' || strategyCode === 'combo_optimal';
 
@@ -249,6 +253,7 @@ function simulateSingleStrategy(
     isa.yearContribution = 0;
     pension.yearTotalContribution = 0;
     pension.yearCreditedContribution = 0;
+    let yearDirectDeductionRemaining = DIRECT_ANNUAL_DEDUCTION_KRW;
 
     // Beginning-of-year ISA rollover top-up (realistic Jan 2 refill up to 2,000만 annual cap from direct spillover)
     if (isIsaStrategy && direct.value > 0) {
@@ -258,7 +263,9 @@ function simulateSingleStrategy(
         const sellRatio = sweepGross / direct.value;
         const soldCostBasis = direct.costBasis * sellRatio;
         const realizedGain = Math.max(0, sweepGross - soldCostBasis);
-        const sweepCgt = Math.max(0, realizedGain - DIRECT_ANNUAL_DEDUCTION_KRW) * DIRECT_CGT_RATE;
+        const deductionUsed = Math.min(yearDirectDeductionRemaining, realizedGain);
+        yearDirectDeductionRemaining -= deductionUsed;
+        const sweepCgt = Math.max(0, realizedGain - deductionUsed) * DIRECT_CGT_RATE;
         realizedDirectCgtPaidKrw += sweepCgt;
 
         direct.value = Math.max(0, direct.value - sweepGross);
@@ -406,8 +413,18 @@ function simulateSingleStrategy(
       }
     }
 
-    // ISA 3-year windmill maturity settlement & rollover (every 3 years prior to final year)
-    if (isIsaStrategy && year % ISA_CYCLE_YEARS === 0 && year < input.horizonYears && isa.value > 0) {
+    // ISA 3-year windmill maturity settlement & rollover.
+    // On final year maturity (e.g. 3/6/9/12/15y), combo_optimal with pension_55 + transfer enabled
+    // also executes the final ISA-to-pension conversion before pension receipt settlement.
+    const isIsaMaturityYear = isIsaStrategy && year % ISA_CYCLE_YEARS === 0 && isa.value > 0;
+    const shouldRunFinalMaturityTransfer =
+      isIsaMaturityYear &&
+      year === input.horizonYears &&
+      strategyCode === 'combo_optimal' &&
+      input.enableIsaToPensionTransfer &&
+      input.withdrawalMode === 'pension_55';
+
+    if (isIsaMaturityYear && (year < input.horizonYears || shouldRunFinalMaturityTransfer)) {
       const cycleDomesticTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
       isa.settledDomesticTaxPaid += cycleDomesticTax;
       let proceeds = Math.max(0, isa.value - cycleDomesticTax);
@@ -445,8 +462,13 @@ function simulateSingleStrategy(
       }
     }
 
+    if (year === input.horizonYears) {
+      finalYearDirectDeductionRemaining = yearDirectDeductionRemaining;
+    }
+
     // End-of-year hypothetical liquidation value for yearly progression chart
-    const snapDirectTax = computeDirectLiquidationTax(direct);
+    // Respects remaining annual 250만 direct CGT deduction so same-year deduction is never double-counted
+    const snapDirectTax = computeDirectLiquidationTax(direct, yearDirectDeductionRemaining);
     const snapIsaTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
     const snapPensionTax = computePensionLiquidationTax(pension, input.withdrawalMode);
     const unreinvestedCash = input.reinvestTaxCredit ? 0 : cumulativeTaxCreditRefundKrw;
@@ -465,8 +487,8 @@ function simulateSingleStrategy(
     });
   }
 
-  // Final liquidation at horizonYears
-  const finalDirectTax = computeDirectLiquidationTax(direct);
+  // Final liquidation at horizonYears (uses only remaining basic CGT deduction for the final calendar year)
+  const finalDirectTax = computeDirectLiquidationTax(direct, finalYearDirectDeductionRemaining);
   const finalIsaTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
   const finalPensionTax = computePensionLiquidationTax(pension, input.withdrawalMode);
   const unreinvestedCash = input.reinvestTaxCredit ? 0 : cumulativeTaxCreditRefundKrw;

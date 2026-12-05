@@ -60,7 +60,8 @@ describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체
         expect(html).toContain('<u><strong>');
       }
 
-      // Headings must NOT contain decorative punctuation (—, :, ·, single-quote emphasis)
+      // Page title and headings must NOT contain decorative punctuation (—, :, ·, single-quote emphasis)
+      expect(guide.title).not.toMatch(/[—:·'‘’]/);
       const headings = [...renderedPart1.toc, ...renderedPart2.toc];
       expect(headings.length).toBeGreaterThanOrEqual(4);
       for (const h of headings) {

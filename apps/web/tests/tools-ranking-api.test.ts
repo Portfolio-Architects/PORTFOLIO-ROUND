@@ -120,6 +120,68 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
     }
   });
 
+  it('비동기 지연 환경에서 동일 IP의 동시 다중 세션 폭주 요청이 들어와도 일일 IP 3회 한도를 원자적으로 강제한다', async () => {
+    const db = createSeededTestD1();
+    try {
+      const asyncDb = {
+        prepare(sql: string) {
+          const stmt = db.prepare(sql);
+          const wrap = (bound: ReturnType<typeof db.prepare>) => ({
+            bind(...args: unknown[]) {
+              return wrap(bound.bind(...args));
+            },
+            async first<T = Record<string, unknown>>() {
+              await new Promise((r) => setTimeout(r, 8));
+              return bound.first<T>();
+            },
+            async all<T = Record<string, unknown>>() {
+              await new Promise((r) => setTimeout(r, 8));
+              return bound.all<T>();
+            },
+            async run() {
+              await new Promise((r) => setTimeout(r, 8));
+              return bound.run();
+            },
+          });
+          return wrap(stmt);
+        },
+        batch: db.batch.bind(db),
+        exec: db.exec.bind(db),
+      };
+
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          submitAnonymousToolRanking(asyncDb, {
+            submission: {
+              toolId: 'us-stock-tax',
+              profileBand: 'gain_10m_50m',
+              strategyCode: 'tlh_split',
+              efficiencyBucket: 100,
+              sessionId: `burst-session-000${i}`,
+            },
+            clientIp: '198.51.100.99',
+            salt: 'test-burst-salt',
+            nowIso: '2026-12-05T05:00:00.000Z',
+          }),
+        ),
+      );
+
+      expect(results.filter((r) => r.accepted)).toHaveLength(3);
+      expect(results.filter((r) => !r.accepted && r.reason === 'ip_daily_limit')).toHaveLength(3);
+
+      const snapshot = await fetchToolRankingSnapshot(db, 'us-stock-tax', 'gain_10m_50m');
+      expect(snapshot.totalToolSubmissions).toBe(3);
+
+      // 거부된 3개 세션 키는 롤백되어 남아있지 않아야 함 (세션 3건 + IP 1건 = 총 4건)
+      const dedupCount = await db
+        .prepare('SELECT COUNT(*) AS cnt FROM tool_submission_dedup')
+        .first<{ cnt: number }>();
+      expect(dedupCount?.cnt).toBe(4);
+    } finally {
+      db.close();
+    }
+  });
+
   it('GET/POST 라우트가 캐시 헤더, Origin 검증, 400/403/409 상태 코드를 정확히 처리한다', async () => {
     const db = createSeededTestD1();
     try {

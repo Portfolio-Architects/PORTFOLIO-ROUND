@@ -143,6 +143,13 @@ describe('익명 랭킹 기준선·100건 전환·백분위·Zod 검증', () => 
     expect(formatKrwKorean(1_650_000)).toBe('165만 원');
     expect(formatKrwKorean(125_000_000)).toBe('1억 2,500만 원');
     expect(formatKrwKorean(-420_000)).toBe('-42만 원');
+    // Rounding boundaries near 1억 / 2억 / 10억 must carry over instead of outputting "10,000만 원"
+    expect(formatKrwKorean(99_996_000)).toBe('1억 원');
+    expect(formatKrwKorean(199_996_000)).toBe('2억 원');
+    expect(formatKrwKorean(999_996_000)).toBe('10억 원');
+    expect(formatKrwKorean(-99_996_000)).toBe('-1억 원');
+    expect(formatKrwKorean(Number.NaN)).toBe('0원');
+    expect(formatKrwKorean(Number.POSITIVE_INFINITY)).toBe('0원');
 
     const text = buildKakaoShareText({
       toolTitle: '해외주식 양도소득세 계산기',

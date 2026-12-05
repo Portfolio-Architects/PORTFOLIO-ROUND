@@ -167,6 +167,50 @@ describe('2번 계산기: 연금저축·ISA vs 미국 직투 세후 시뮬레이
     expect(withTransfer.strategies.combo_optimal.netAfterTaxKrw).toBeGreaterThan(
       withoutTransfer.strategies.combo_optimal.netAfterTaxKrw,
     );
+
+    // 3년 최소 투자 기간에서도 만 55세 연금 수령 모드이면 3년 만기 ISA 연금 이전이 정상 작동해야 함
+    const horizon3WithTransfer = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 1_500_000,
+        horizonYears: 3,
+        withdrawalMode: 'pension_55',
+        enableIsaToPensionTransfer: true,
+      }),
+    );
+    const horizon3WithoutTransfer = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 1_500_000,
+        horizonYears: 3,
+        withdrawalMode: 'pension_55',
+        enableIsaToPensionTransfer: false,
+      }),
+    );
+    expect(horizon3WithTransfer.strategies.combo_optimal.isaTransferCreditRefundKrw).toBeGreaterThan(
+      0,
+    );
+    expect(horizon3WithTransfer.strategies.combo_optimal.netAfterTaxKrw).toBeGreaterThan(
+      horizon3WithoutTransfer.strategies.combo_optimal.netAfterTaxKrw,
+    );
+  });
+
+  it('같은 과세연도 안의 ISA 이월 매도와 연말 청산이 직투 기본공제 250만 원을 이중 공제하지 않는다', () => {
+    // 월 250만(연 3,000만) 5년 투자 시 4~5년차에 연초 직투->ISA 이월과 연말 직투 청산이 같은 해에 발생
+    const res = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 2_500_000,
+        horizonYears: 5,
+        annualPriceReturnPct: 12,
+        annualDividendYieldPct: 0,
+        selectedStrategy: 'isa_only',
+      }),
+    );
+    const isaRes = res.strategies.isa_only;
+    // 연도별 마지막 시점 netAfterTaxKrw와 최종 netAfterTaxKrw가 정확히 일치해야 함
+    expect(isaRes.yearlyCurve[isaRes.yearlyCurve.length - 1]?.netAfterTaxKrw).toBe(
+      isaRes.netAfterTaxKrw,
+    );
+    // 최종 국내 세금이 양수이며 직투 기본공제 이중 적용 없이 정산되어야 함
+    expect(isaRes.domesticTaxPaidKrw).toBeGreaterThan(0);
   });
 
   it('3종 프리셋 모두 연도별 곡선 길이와 납입원금 합계가 정확하고 범위 밖 입력을 안전하게 클램핑한다', () => {

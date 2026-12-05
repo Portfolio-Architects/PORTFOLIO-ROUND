@@ -79,6 +79,14 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
+    // Track ranking GET requests to verify single band switch does not double-fetch
+    const rankingGetUrls: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'GET' && req.url().includes('/api/tools/ranking')) {
+        rankingGetUrls.push(req.url());
+      }
+    });
+
     await page.goto('/tools/us-stock-tax');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
@@ -95,11 +103,21 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'S');
 
     // Large gain + Spouse gift (6억 cap) displays conditional market value input and separate immediate vs 1-year hold savings
+    rankingGetUrls.length = 0;
     await page.getByTestId('simple-gain-input').fill('40000');
     await page.getByTestId('toggle-spouse-gift').click();
-    await expect(page.getByTestId('gift-market-value-input')).toBeVisible();
-    await page.getByTestId('gift-market-value-input').fill('120000');
+    const giftInput = page.getByTestId('gift-market-value-input');
+    await expect(giftInput).toBeVisible();
+    // Verify real key-by-key typing works without snapping on the first digit (< grossGainMan)
+    await giftInput.click();
+    await giftInput.fill('');
+    await giftInput.pressSequentially('120000');
+    await expect(giftInput).toHaveValue('120000');
     await expect(page.getByTestId('spouse-gift-breakdown')).toBeVisible();
+    // Band switch from gain_10m_50m -> gain_over_50m must trigger exactly 1 GET (never double-fetch)
+    await expect.poll(() => rankingGetUrls.length).toBe(1);
+    await page.waitForTimeout(250);
+    expect(rankingGetUrls).toHaveLength(1);
 
     // Switch to Precision mode and confirm isolated account summaries & adding a lot
     await page.getByTestId('mode-precision-btn').click();
@@ -157,6 +175,13 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
+    const rankingGetUrls: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'GET' && req.url().includes('/api/tools/ranking')) {
+        rankingGetUrls.push(req.url());
+      }
+    });
+
     await page.goto('/tools/tax-saving-accounts');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
@@ -164,9 +189,13 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('서민형');
 
+    rankingGetUrls.length = 0;
     await page.getByTestId('salary-band_50m_55m').click();
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('일반형');
+    await expect.poll(() => rankingGetUrls.length).toBe(1);
+    await page.waitForTimeout(250);
+    expect(rankingGetUrls).toHaveLength(1);
 
     await page.getByTestId('salary-over_55m').click();
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('13.2%');

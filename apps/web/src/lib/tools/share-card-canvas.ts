@@ -18,20 +18,21 @@ export interface ShareCardPayload {
 }
 
 export function formatKrwKorean(amount: number): string {
+  if (!Number.isFinite(amount)) return '0원';
   const rounded = Math.round(amount);
   const abs = Math.abs(rounded);
   const sign = rounded < 0 ? '-' : '';
   if (abs === 0) return '0원';
-  if (abs >= 100_000_000) {
-    const eok = Math.floor(abs / 100_000_000);
-    const man = Math.round((abs % 100_000_000) / 10_000);
-    return man > 0
-      ? `${sign}${eok.toLocaleString('ko-KR')}억 ${man.toLocaleString('ko-KR')}만 원`
-      : `${sign}${eok.toLocaleString('ko-KR')}억 원`;
-  }
   if (abs >= 10_000) {
-    const man = Math.round(abs / 10_000);
-    return `${sign}${man.toLocaleString('ko-KR')}만 원`;
+    const totalMan = Math.round(abs / 10_000);
+    if (totalMan >= 10_000) {
+      const eok = Math.floor(totalMan / 10_000);
+      const man = totalMan % 10_000;
+      return man > 0
+        ? `${sign}${eok.toLocaleString('ko-KR')}억 ${man.toLocaleString('ko-KR')}만 원`
+        : `${sign}${eok.toLocaleString('ko-KR')}억 원`;
+    }
+    return `${sign}${totalMan.toLocaleString('ko-KR')}만 원`;
   }
   return `${sign}${abs.toLocaleString('ko-KR')}원`;
 }
@@ -79,6 +80,24 @@ function drawRoundedRect(
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
+}
+
+function setFittedFont(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  startSizePx: number,
+  minSizePx: number,
+  fontFamily: string,
+  maxWidth: number,
+): number {
+  let sizePx = startSizePx;
+  ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
+  while (sizePx > minSizePx && ctx.measureText(text).width > maxWidth) {
+    sizePx -= 2;
+    ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
+  }
+  return sizePx;
 }
 
 export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Promise<string> {
@@ -143,8 +162,9 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
   ctx.fillText('라운드', 190, 167);
 
   ctx.fillStyle = '#78716C';
-  ctx.font = `500 24px ${sansFont}`;
-  ctx.fillText(payload.toolTitle, 305, 166);
+  const titleMaxW = size - 124 - 305;
+  setFittedFont(ctx, payload.toolTitle, 500, 24, 18, sansFont, titleMaxW);
+  ctx.fillText(payload.toolTitle, 305, 166, titleMaxW);
 
   // Hairline divider
   ctx.strokeStyle = '#E8E4DE';
@@ -166,24 +186,22 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
   ctx.textBaseline = 'middle';
   ctx.fillText(payload.grade, 204, 338);
 
-  // Headline Metric beside Grade Badge
+  // Headline Metric beside Grade Badge (auto-shrunk to prevent right-edge clipping on extreme values)
+  const headlineMaxW = size - 124 - 312;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#57534E';
-  ctx.font = `600 26px ${sansFont}`;
-  ctx.fillText(payload.headlineLabel, 312, 302);
+  setFittedFont(ctx, payload.headlineLabel, 600, 26, 20, sansFont, headlineMaxW);
+  ctx.fillText(payload.headlineLabel, 312, 302, headlineMaxW);
 
   ctx.fillStyle = '#1F1E1C';
-  ctx.font = `800 62px ${sansFont}`;
-  ctx.fillText(payload.headlineValue, 312, 376);
+  setFittedFont(ctx, payload.headlineValue, 800, 62, 36, sansFont, headlineMaxW);
+  ctx.fillText(payload.headlineValue, 312, 376, headlineMaxW);
 
+  const subLineText = `${payload.rankingModeLabel} 상위 ${payload.topPercentile}% · ${payload.strategyLabel}`;
   ctx.fillStyle = '#B84D33';
-  ctx.font = `700 26px ${sansFont}`;
-  ctx.fillText(
-    `${payload.rankingModeLabel} 상위 ${payload.topPercentile}% · ${payload.strategyLabel}`,
-    312,
-    424,
-  );
+  setFittedFont(ctx, subLineText, 700, 26, 18, sansFont, headlineMaxW);
+  ctx.fillText(subLineText, 312, 424, headlineMaxW);
 
   // Structured Metrics Box
   drawRoundedRect(ctx, 124, 480, size - 248, 340, 20);
@@ -205,14 +223,14 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
       ctx.stroke();
     }
     ctx.fillStyle = '#57534E';
-    ctx.font = `600 26px ${sansFont}`;
+    setFittedFont(ctx, metric.label, 600, 26, 20, sansFont, 340);
     ctx.textAlign = 'left';
-    ctx.fillText(metric.label, 164, rowTop + 42);
+    ctx.fillText(metric.label, 164, rowTop + 42, 340);
 
     ctx.fillStyle = '#1F1E1C';
-    ctx.font = `800 32px ${sansFont}`;
+    setFittedFont(ctx, metric.value, 800, 32, 22, sansFont, 390);
     ctx.textAlign = 'right';
-    ctx.fillText(metric.value, size - 164, rowTop + 44);
+    ctx.fillText(metric.value, size - 164, rowTop + 44, 390);
   });
 
   // Footer Watermark & 2026 Disclaimer
@@ -234,11 +252,35 @@ export async function downloadResultCardPng(
   filename: string,
 ): Promise<string> {
   const dataUrl = await renderResultCardPngDataUrl(payload);
+  let href = dataUrl;
+  let blobUrl: string | null = null;
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx > 0) {
+        const binary = atob(dataUrl.slice(commaIdx + 1));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+        href = blobUrl;
+      }
+    }
+  } catch {
+    blobUrl = null;
+    href = dataUrl;
+  }
+
   const link = document.createElement('a');
-  link.href = dataUrl;
+  link.href = href;
   link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+
+  if (blobUrl) {
+    setTimeout(() => URL.revokeObjectURL(blobUrl!), 5_000);
+  }
   return dataUrl;
 }
