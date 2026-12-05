@@ -1,6 +1,7 @@
 export type SiteTextTabGroup =
   | 'brand'
   | 'tab_home'
+  | 'tab_tools'
   | 'tab_research'
   | 'features'
   | 'about_seo'
@@ -34,6 +35,11 @@ export const SITE_TEXT_TAB_GROUPS: ReadonlyArray<{
     id: 'tab_home',
     label: '홈: 라운드 홈',
     description: '홈 상단 안내문, 좌측 시그니처 도넛 차트 제목·부제·워터마크, 빈 화면 문구를 관리합니다.',
+  },
+  {
+    id: 'tab_tools',
+    label: '계산기: 절세·계좌 도구',
+    description: '투자 계산기 허브(/tools)의 제목과 안내문을 관리합니다.',
   },
   {
     id: 'tab_research',
@@ -109,6 +115,14 @@ export const SITE_TEXT_REGISTRY = [
     label: '메인 탭 이름 (홈)',
     description: '상단 메인 탭 이름',
     defaultValue: '라운드 홈',
+    valueType: 'text',
+  },
+  {
+    key: 'nav.tab_tools',
+    tabGroup: 'brand',
+    label: '계산기 탭 이름',
+    description: '상단 메뉴와 모바일 하단바에 표시되는 계산기 허브(/tools) 탭 이름',
+    defaultValue: '계산기',
     valueType: 'text',
   },
   {
@@ -191,6 +205,24 @@ export const SITE_TEXT_REGISTRY = [
     label: '홈 빈 결과 안내문',
     description: '선택한 필터 조건에 해당하는 항목이 없을 때 표시되는 문구',
     defaultValue: '선택한 조건에 맞는 리포트가 아직 없습니다. 기간이나 섹터·가설 상태 필터를 넓혀보세요.',
+    valueType: 'textarea',
+  },
+
+  // Tab: Investment Calculators (/tools)
+  {
+    key: 'tools.title',
+    tabGroup: 'tab_tools',
+    label: '계산기 페이지 제목',
+    description: '투자 계산기 허브(/tools)의 상단 제목과 메타 타이틀',
+    defaultValue: '투자 계산기',
+    valueType: 'text',
+  },
+  {
+    key: 'tools.description',
+    tabGroup: 'tab_tools',
+    label: '계산기 페이지 안내문',
+    description: '투자 계산기 허브를 소개하는 짧은 한 줄 문구',
+    defaultValue: '해외주식 양도세와 절세계좌 실수령액을 직접 비교해 보세요.',
     valueType: 'textarea',
   },
 

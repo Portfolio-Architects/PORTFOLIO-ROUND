@@ -11,7 +11,7 @@ interface Props {
   title?: string;
   description?: string;
   mastheadDescription?: string;
-  activeTab?: 'home' | 'research' | 'map' | 'columns' | 'none';
+  activeTab?: 'home' | 'tools' | 'research' | 'map' | 'columns' | 'none';
   texts: ResolvedSiteTexts;
   canonicalPath?: string;
   ogType?: 'website' | 'article';
@@ -57,6 +57,7 @@ const googleVerify = (texts['seo.google_site_verification'] ?? '').trim();
 
 const navItems = [
   { id: 'home', href: '/', label: texts['nav.tab_home'] || '라운드 홈' },
+  { id: 'tools', href: '/tools', label: texts['nav.tab_tools'] || '계산기' },
   { id: 'research', href: '/research', label: texts['nav.tab_research'] || '리서치' },
   ...(enableMap
     ? [{ id: 'map', href: '/map', label: texts['nav.tab_map'] || '기업 연결 지도' }]
@@ -400,6 +401,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           </p>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[11.5px] sm:gap-x-5 sm:gap-y-2 sm:text-xs">
             <a href="/" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
+            <a href="/tools" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_tools']}</a>
             <a href="/research" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_research']}</a>
             {enableMap && (
               <a href="/map" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>

@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ACCOUNT_PRESETS,
+  simulateTaxSavingAccounts,
+  type TaxSavingAccountsInput,
+} from '../src/lib/tools/tax-saving-accounts.js';
+
+function makeBaseInput(overrides: Partial<TaxSavingAccountsInput> = {}): TaxSavingAccountsInput {
+  return {
+    salaryBracket: 'under_50m',
+    monthlyContributionKrw: 1_000_000,
+    horizonYears: 15,
+    annualPriceReturnPct: 7.5,
+    annualDividendYieldPct: 1.3,
+    withdrawalMode: 'pension_55',
+    reinvestTaxCredit: true,
+    enableIsaToPensionTransfer: true,
+    selectedStrategy: 'combo_optimal',
+    ...overrides,
+  };
+}
+
+describe('2번 계산기: 연금저축·ISA vs 미국 직투 세후 시뮬레이터 (2026 세법)', () => {
+  it('총급여 3구간(5,000만 이하 / 5,000만~5,500만 / 5,500만 초과)의 연금 세액공제율과 ISA 비과세 한도 차이를 정확히 반영한다', () => {
+    const under50 = simulateTaxSavingAccounts(makeBaseInput({ salaryBracket: 'under_50m' }));
+    const mid50to55 = simulateTaxSavingAccounts(makeBaseInput({ salaryBracket: 'band_50m_55m' }));
+    const over55 = simulateTaxSavingAccounts(makeBaseInput({ salaryBracket: 'over_55m' }));
+
+    expect(under50.pensionCreditRatePct).toBe(16.5);
+    expect(under50.isaTaxFreeLimitKrw).toBe(4_000_000);
+
+    expect(mid50to55.pensionCreditRatePct).toBe(16.5);
+    expect(mid50to55.isaTaxFreeLimitKrw).toBe(2_000_000);
+
+    expect(over55.pensionCreditRatePct).toBe(13.2);
+    expect(over55.isaTaxFreeLimitKrw).toBe(2_000_000);
+
+    // ISA 단독: 서민형(400만)인 5,000만 이하가 5,000~5,500만보다 세후 실수령액이 높고, 5,000~5,500만과 5,500만 초과는 동일(일반형 200만)
+    expect(under50.strategies.isa_only.netAfterTaxKrw).toBeGreaterThan(
+      mid50to55.strategies.isa_only.netAfterTaxKrw,
+    );
+    expect(mid50to55.strategies.isa_only.netAfterTaxKrw).toBe(
+      over55.strategies.isa_only.netAfterTaxKrw,
+    );
+
+    // 연금 단독: 5,000만 이하와 5,000~5,500만은 둘 다 16.5%로 동일하며, 5,500만 초과(13.2%)보다 높음
+    expect(under50.strategies.pension_only.netAfterTaxKrw).toBe(
+      mid50to55.strategies.pension_only.netAfterTaxKrw,
+    );
+    expect(mid50to55.strategies.pension_only.netAfterTaxKrw).toBeGreaterThan(
+      over55.strategies.pension_only.netAfterTaxKrw,
+    );
+  });
+
+  it('2025년 개정 외국납부세액 선환급 폐지를 반영해 ISA·연금 계좌도 미국 배당 15% 원천징수가 선차감된다', () => {
+    const dividendHeavy = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 2_000_000,
+        annualPriceReturnPct: 4.5,
+        annualDividendYieldPct: 3.5,
+      }),
+    );
+
+    // 모든 4전략에서 미국 배당 원천징수세(> 0)가 발생해야 함
+    expect(dividendHeavy.strategies.direct_only.usDividendWithholdingPaidKrw).toBeGreaterThan(0);
+    expect(dividendHeavy.strategies.isa_only.usDividendWithholdingPaidKrw).toBeGreaterThan(0);
+    expect(dividendHeavy.strategies.pension_only.usDividendWithholdingPaidKrw).toBeGreaterThan(0);
+    expect(dividendHeavy.strategies.combo_optimal.usDividendWithholdingPaidKrw).toBeGreaterThan(0);
+
+    // 배당 0%로 바꾸면 미국 배당 원천세는 0원
+    const zeroDiv = simulateTaxSavingAccounts(
+      makeBaseInput({
+        annualPriceReturnPct: 8.0,
+        annualDividendYieldPct: 0,
+      }),
+    );
+    expect(zeroDiv.strategies.isa_only.usDividendWithholdingPaidKrw).toBe(0);
+    expect(zeroDiv.strategies.pension_only.usDividendWithholdingPaidKrw).toBe(0);
+  });
+
+  it('만 55세 연금 수령 시 절세 조합이 직투 대비 크게 앞서지만, 중도 해지(16.5%) 토글 시 연금 페널티로 ISA 우위 역전이 발생한다', () => {
+    const normal = simulateTaxSavingAccounts(
+      makeBaseInput({
+        salaryBracket: 'over_55m',
+        monthlyContributionKrw: 1_000_000,
+        horizonYears: 15,
+        withdrawalMode: 'pension_55',
+        enableIsaToPensionTransfer: true,
+      }),
+    );
+
+    expect(normal.strategies.combo_optimal.netAfterTaxKrw).toBeGreaterThan(
+      normal.strategies.direct_only.netAfterTaxKrw,
+    );
+    expect(normal.strategies.pension_only.netAfterTaxKrw).toBeGreaterThan(
+      normal.strategies.direct_only.netAfterTaxKrw,
+    );
+    expect(normal.strategies.combo_optimal.isaTransferCreditRefundKrw).toBeGreaterThan(0);
+    expect(normal.grade).toBe('S');
+
+    // 15년 장기에도 중도 해지 시 연금 단독은 3,000만 원 이상 페널티를 받지만 ISA 단독은 영향 없음
+    const earlyCancel15y = simulateTaxSavingAccounts(
+      makeBaseInput({
+        salaryBracket: 'over_55m',
+        monthlyContributionKrw: 1_000_000,
+        horizonYears: 15,
+        withdrawalMode: 'early_cancel',
+        enableIsaToPensionTransfer: true,
+      }),
+    );
+    expect(earlyCancel15y.strategies.isa_only.netAfterTaxKrw).toBe(
+      normal.strategies.isa_only.netAfterTaxKrw,
+    );
+    expect(
+      normal.strategies.pension_only.netAfterTaxKrw -
+        earlyCancel15y.strategies.pension_only.netAfterTaxKrw,
+    ).toBeGreaterThan(30_000_000);
+
+    // 중기 9년 중도 해지(환급금 재투자 포함) 및 15년 환급금 미재투자 중도 해지에서는 ISA 단독이 1위로 역전
+    const earlyCancel9y = simulateTaxSavingAccounts(
+      makeBaseInput({
+        salaryBracket: 'over_55m',
+        monthlyContributionKrw: 1_000_000,
+        horizonYears: 9,
+        withdrawalMode: 'early_cancel',
+        enableIsaToPensionTransfer: true,
+      }),
+    );
+    expect(earlyCancel9y.bestStrategy.strategyCode).toBe('isa_only');
+    expect(earlyCancel9y.strategies.isa_only.netAfterTaxKrw).toBeGreaterThan(
+      earlyCancel9y.strategies.combo_optimal.netAfterTaxKrw,
+    );
+
+    const earlyCancelNoReinvest = simulateTaxSavingAccounts(
+      makeBaseInput({
+        salaryBracket: 'over_55m',
+        monthlyContributionKrw: 1_000_000,
+        horizonYears: 15,
+        withdrawalMode: 'early_cancel',
+        reinvestTaxCredit: false,
+      }),
+    );
+    expect(earlyCancelNoReinvest.bestStrategy.strategyCode).toBe('isa_only');
+    expect(earlyCancelNoReinvest.strategies.direct_only.netAfterTaxKrw).toBeGreaterThan(
+      earlyCancelNoReinvest.strategies.pension_only.netAfterTaxKrw,
+    );
+  });
+
+  it('ISA 만기 연금저축 이전 토글 ON/OFF에 따라 추가 세액공제 환급과 연금 수령 시 세후 우위가 정확히 달라진다', () => {
+    const withTransfer = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 1_500_000,
+        horizonYears: 15,
+        enableIsaToPensionTransfer: true,
+      }),
+    );
+    const withoutTransfer = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 1_500_000,
+        horizonYears: 15,
+        enableIsaToPensionTransfer: false,
+      }),
+    );
+
+    expect(withTransfer.strategies.combo_optimal.isaTransferCreditRefundKrw).toBeGreaterThan(0);
+    expect(withoutTransfer.strategies.combo_optimal.isaTransferCreditRefundKrw).toBe(0);
+    expect(withTransfer.strategies.combo_optimal.netAfterTaxKrw).toBeGreaterThan(
+      withoutTransfer.strategies.combo_optimal.netAfterTaxKrw,
+    );
+  });
+
+  it('3종 프리셋 모두 연도별 곡선 길이와 납입원금 합계가 정확하고 범위 밖 입력을 안전하게 클램핑한다', () => {
+    for (const preset of ACCOUNT_PRESETS) {
+      const res = simulateTaxSavingAccounts(
+        makeBaseInput({
+          monthlyContributionKrw: preset.monthlyContributionKrw,
+          annualPriceReturnPct: preset.annualPriceReturnPct,
+          annualDividendYieldPct: preset.annualDividendYieldPct,
+          horizonYears: preset.horizonYears,
+        }),
+      );
+      expect(res.strategies.combo_optimal.yearlyCurve).toHaveLength(preset.horizonYears);
+      expect(res.strategies.direct_only.totalPrincipalKrw).toBe(
+        preset.monthlyContributionKrw * 12 * preset.horizonYears,
+      );
+      expect(res.efficiencyScore).toBeGreaterThanOrEqual(0);
+      expect(res.efficiencyScore).toBeLessThanOrEqual(100);
+    }
+
+    const clamped = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: -100,
+        horizonYears: 99,
+        annualPriceReturnPct: 500,
+        annualDividendYieldPct: -5,
+      }),
+    );
+    expect(clamped.input.monthlyContributionKrw).toBe(100_000);
+    expect(clamped.input.horizonYears).toBe(30);
+    expect(clamped.input.annualPriceReturnPct).toBe(20);
+    expect(clamped.input.annualDividendYieldPct).toBe(0);
+  });
+});

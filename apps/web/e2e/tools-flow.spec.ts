@@ -1,0 +1,360 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => {
+  test('Navigation tab, Home Layout A entry, /tools hub, /sitemap.xml & /privacy work cleanly', async ({
+    page,
+    request,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+
+    await page.goto('/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // 3-tab navigation includes 계산기 (/tools)
+    const toolsTab = page.locator('header[data-site-nav] a[data-nav-tab="tools"]');
+    await expect(toolsTab).toBeVisible();
+    await expect(toolsTab).toHaveAttribute('href', '/tools');
+
+    // Home Layout A preserves dashboard and adds concise 2-calculator section below
+    await expect(page.getByTestId('home-tools-section')).toBeVisible();
+    await expect(page.getByTestId('home-tool-card-us-stock-tax')).toHaveAttribute(
+      'href',
+      '/tools/us-stock-tax',
+    );
+    await expect(page.getByTestId('home-tool-card-tax-saving-accounts')).toHaveAttribute(
+      'href',
+      '/tools/tax-saving-accounts',
+    );
+
+    // Navigate to /tools hub via nav tab
+    await toolsTab.click();
+    await expect(page).toHaveURL(/\/tools$/);
+    await expect(page.locator('header[data-site-nav] a[data-nav-tab="tools"]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByTestId('hub-tools-progress')).toBeVisible();
+    await expect(page.getByTestId('hub-open-us-stock-tax')).toBeVisible();
+    await expect(page.getByTestId('hub-open-tax-saving-accounts')).toBeVisible();
+
+    // Sitemap includes all 3 /tools URLs
+    const sitemapRes = await request.get('/sitemap.xml');
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapText = await sitemapRes.text();
+    expect(sitemapText).toContain('/tools</loc>');
+    expect(sitemapText).toContain('/tools/us-stock-tax</loc>');
+    expect(sitemapText).toContain('/tools/tax-saving-accounts</loc>');
+
+    // Privacy page discloses hashed anonymous ranking policy
+    await page.goto('/privacy');
+    await expect(page.locator('main')).toContainText('단방향 해시(SHA-256)');
+    await expect(page.locator('main')).toContainText('원문 IP 주소는 서버에 전송하거나 저장하지 않습니다');
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Calculator 1 (/tools/us-stock-tax): Simple D->S upgrade, Spouse Gift 6억 cap, Precision non-netting, Guide & JSON-LD', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('/tools/us-stock-tax');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // Default state: 1,000만 gain, 500만 loss, strategies OFF -> 165만 원, D grade
+    await expect(page.getByTestId('us-tax-naive')).toHaveText('165만 원');
+    await expect(page.getByTestId('us-tax-final')).toHaveText('165만 원');
+    await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'D');
+
+    // Toggle 1 (TLH) + Toggle 2 (2-year split) -> 0원, S grade
+    await page.getByTestId('toggle-tlh').click();
+    await page.getByTestId('toggle-two-year-split').click();
+    await expect(page.getByTestId('us-tax-final')).toHaveText('0원');
+    await expect(page.getByTestId('us-tax-saved')).toHaveText('165만 원');
+    await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'S');
+
+    // Large gain + Spouse gift (6억 cap) displays conditional market value input and separate immediate vs 1-year hold savings
+    await page.getByTestId('simple-gain-input').fill('40000');
+    await page.getByTestId('toggle-spouse-gift').click();
+    await expect(page.getByTestId('gift-market-value-input')).toBeVisible();
+    await page.getByTestId('gift-market-value-input').fill('120000');
+    await expect(page.getByTestId('spouse-gift-breakdown')).toBeVisible();
+
+    // Switch to Precision mode and confirm isolated account summaries & adding a lot
+    await page.getByTestId('mode-precision-btn').click();
+    await expect(page.getByTestId('precision-mode-panel')).toBeVisible();
+    await expect(page.getByTestId('precision-summary-self_overseas')).toBeVisible();
+    await expect(page.getByTestId('precision-summary-spouse_overseas')).toBeVisible();
+    await expect(page.getByTestId('precision-summary-domestic_krw')).toContainText('세금 0원');
+
+    const initialLots = await page.getByTestId('precision-lot-row').count();
+    await page.getByTestId('add-lot-btn').click();
+    await expect(page.getByTestId('precision-lot-row')).toHaveCount(initialLots + 1);
+
+    // Tier 2 guide renders table with zero raw ** or ==
+    const guideText = (await page.getByTestId('tool-guide-section').textContent()) ?? '';
+    expect(guideText.length).toBeGreaterThan(1500);
+    expect(guideText).not.toContain('**');
+    expect(guideText).not.toContain('==');
+    await expect(page.locator('[data-testid="tool-guide-section"] table')).toBeVisible();
+
+    // JSON-LD contains WebApplication + FAQPage
+    const jsonLdRaw = await page.locator('script[type="application/ld+json"]').textContent();
+    const jsonLd = JSON.parse(jsonLdRaw || '{}') as { '@graph'?: Array<{ '@type': string }> };
+    const types = (jsonLd['@graph'] ?? []).map((n) => n['@type']);
+    expect(types).toContain('WebApplication');
+    expect(types).toContain('FAQPage');
+
+    // Zero horizontal overflow & zero JetBrains Mono on Hangul
+    const layoutChecks = await page.evaluate(() => {
+      const overflowPx = document.documentElement.scrollWidth - window.innerWidth;
+      const monoHangul: string[] = [];
+      for (const el of document.querySelectorAll('*')) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        const style = getComputedStyle(el);
+        if (style.fontFamily.includes('JetBrains Mono')) {
+          let direct = '';
+          for (const node of el.childNodes) {
+            if (node.nodeType === 3) direct += node.textContent || '';
+          }
+          if (/[가-힣]/.test(direct)) monoHangul.push(direct.trim());
+        }
+      }
+      return { overflowPx, monoHangul };
+    });
+    expect(layoutChecks.overflowPx).toBeLessThanOrEqual(2);
+    expect(layoutChecks.monoHangul).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Calculator 2 (/tools/tax-saving-accounts): Presets, 3 salary brackets, early-cancel ISA reversal, Guide & JSON-LD', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('/tools/tax-saving-accounts');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // Salary 3-tier tax rules switch cleanly
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('서민형');
+
+    await page.getByTestId('salary-band_50m_55m').click();
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('일반형');
+
+    await page.getByTestId('salary-over_55m').click();
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('13.2%');
+    await expect(page.getByTestId('active-tax-rule-summary')).toContainText('일반형');
+
+    // Preset switching updates simulation
+    await page.getByTestId('preset-nasdaq100').click();
+    const normalComboNet = await page.getByTestId('strategy-net-combo_optimal').textContent();
+
+    // Early cancel (16.5%) with reinvest OFF reverses rank so ISA takes #1
+    await page.getByTestId('toggle-reinvest-credit').uncheck();
+    await page.getByTestId('withdrawal-early-cancel').click();
+    const earlyComboNet = await page.getByTestId('strategy-net-combo_optimal').textContent();
+    expect(earlyComboNet).not.toBe(normalComboNet);
+    await expect(page.getByTestId('strategy-row-isa_only')).toHaveAttribute('data-rank', '1');
+
+    // Tier 2 guide renders table with zero raw ** or ==
+    const guideText = (await page.getByTestId('tool-guide-section').textContent()) ?? '';
+    expect(guideText.length).toBeGreaterThan(1500);
+    expect(guideText).not.toContain('**');
+    expect(guideText).not.toContain('==');
+    await expect(page.locator('[data-testid="tool-guide-section"] table')).toBeVisible();
+
+    // JSON-LD contains WebApplication + FAQPage
+    const jsonLdRaw = await page.locator('script[type="application/ld+json"]').textContent();
+    const jsonLd = JSON.parse(jsonLdRaw || '{}') as { '@graph'?: Array<{ '@type': string }> };
+    const types = (jsonLd['@graph'] ?? []).map((n) => n['@type']);
+    expect(types).toContain('WebApplication');
+    expect(types).toContain('FAQPage');
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Explicit 1-click anonymous ranking record, 2/2 badge completion, share text/PNG & API dedup guard', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // 1. Record Calculator 1 via UI
+    await page.goto('/tools/us-stock-tax');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('toggle-tlh').click();
+    await page.getByTestId('toggle-two-year-split').click();
+
+    await page.getByTestId('record-ranking-btn').click();
+    await expect(page.getByTestId('record-ranking-feedback')).toContainText('1회 기록');
+    await expect(page.getByTestId('record-ranking-btn')).toBeDisabled();
+
+    // Share text copy & PNG card generation
+    await page.getByTestId('share-copy-text-btn').click();
+    await expect(page.getByTestId('share-copy-text-btn')).toContainText('복사됨');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('share-download-png-btn').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^round-us-stock-tax-s\.png$/);
+
+    // 2. Record Calculator 2 via UI -> completion badge reaches 2/2
+    await page.goto('/tools/tax-saving-accounts');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('record-ranking-btn').click();
+    await expect(page.getByTestId('record-ranking-feedback')).toContainText('1회 기록');
+
+    // Verify 2/2 on /tools hub
+    await page.goto('/tools');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('hub-completion-ratio')).toHaveText('2/2');
+
+    // 3. Direct API checks (unique sessionId so repeated runs stay deterministic)
+    const origin = baseURL ?? 'http://127.0.0.1:4322';
+    const uniqueSession = `e2e-sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const firstPost = await request.post('/api/tools/ranking', {
+      headers: { Origin: origin },
+      data: {
+        toolId: 'us-stock-tax',
+        profileBand: 'gain_10m_50m',
+        strategyCode: 'tlh_split',
+        efficiencyBucket: 100,
+        sessionId: uniqueSession,
+      },
+    });
+    expect(firstPost.status()).toBe(201);
+
+    // Same session duplicate -> 409
+    const dupPost = await request.post('/api/tools/ranking', {
+      headers: { Origin: origin },
+      data: {
+        toolId: 'us-stock-tax',
+        profileBand: 'gain_10m_50m',
+        strategyCode: 'tlh_split',
+        efficiencyBucket: 100,
+        sessionId: uniqueSession,
+      },
+    });
+    expect(dupPost.status()).toBe(409);
+
+    // Invalid consistency (none + efficiencyBucket > 0) -> 400
+    const badCombo = await request.post('/api/tools/ranking', {
+      headers: { Origin: origin },
+      data: {
+        toolId: 'us-stock-tax',
+        profileBand: 'gain_10m_50m',
+        strategyCode: 'none',
+        efficiencyBucket: 50,
+        sessionId: `${uniqueSession}-bad`,
+      },
+    });
+    expect(badCombo.status()).toBe(400);
+
+    // Cross-origin -> 403
+    const badOrigin = await request.post('/api/tools/ranking', {
+      headers: { Origin: 'https://evil.example.com' },
+      data: {
+        toolId: 'us-stock-tax',
+        profileBand: 'gain_10m_50m',
+        strategyCode: 'tlh_split',
+        efficiencyBucket: 100,
+        sessionId: `${uniqueSession}-cors`,
+      },
+    });
+    expect(badOrigin.status()).toBe(403);
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('375px mobile viewport and dark mode render cleanly across /tools routes with zero overflow or unauthorized shadows', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    for (const routePath of ['/tools', '/tools/us-stock-tax', '/tools/tax-saving-accounts']) {
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.goto(routePath);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+      const lightCheck = await page.evaluate(() => {
+        const overflowPx = document.documentElement.scrollWidth - window.innerWidth;
+        const unauthorizedShadows: string[] = [];
+        const monoHangul: string[] = [];
+        for (const el of document.querySelectorAll('*')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          const style = getComputedStyle(el);
+          if (style.boxShadow && style.boxShadow !== 'none') {
+            const allowed =
+              el.classList.contains('round-anchor-card') || el.classList.contains('editorial-chart');
+            if (!allowed) unauthorizedShadows.push(`${el.tagName}.${el.className}`);
+          }
+          if (style.fontFamily.includes('JetBrains Mono')) {
+            let direct = '';
+            for (const node of el.childNodes) {
+              if (node.nodeType === 3) direct += node.textContent || '';
+            }
+            if (/[가-힣]/.test(direct)) monoHangul.push(direct.trim());
+          }
+        }
+        return {
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+          overflowPx,
+          unauthorizedShadows,
+          monoHangul,
+        };
+      });
+
+      expect(lightCheck.bodyBg).toBe('rgb(249, 248, 246)');
+      expect(lightCheck.overflowPx).toBeLessThanOrEqual(1);
+      expect(lightCheck.unauthorizedShadows).toEqual([]);
+      expect(lightCheck.monoHangul).toEqual([]);
+
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      expect(darkBg).toBe('rgb(20, 19, 18)');
+    }
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(consoleErrors).toEqual([]);
+  });
+});

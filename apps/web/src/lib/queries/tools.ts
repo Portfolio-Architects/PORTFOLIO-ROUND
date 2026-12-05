@@ -1,0 +1,279 @@
+import {
+  countReadableChars,
+  estimateReadingMinutes,
+  extractExcerpt,
+  type SectorCode,
+} from '@second-order/shared';
+import type { DbClient } from '../db.js';
+import {
+  buildBaselineRankingSnapshot,
+  buildToolRankingSnapshot,
+  type RawRankingBucketRow,
+  type ToolId,
+  type ToolRankingSnapshot,
+  type ToolRankingSubmission,
+} from '../tools/ranking-stats.js';
+
+const encoder = new TextEncoder();
+const MAX_DAILY_SUBMISSIONS_PER_IP_PER_TOOL = 3;
+const DEDUP_RETENTION_DAYS = 7;
+
+let warnedMissingSalt = false;
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function fetchToolRankingSnapshot(
+  db: DbClient,
+  toolId: ToolId,
+  requestedBand: string,
+): Promise<ToolRankingSnapshot> {
+  try {
+    const res = await db
+      .prepare(`
+        SELECT profile_band, strategy_code, efficiency_bucket, submission_count
+        FROM tool_strategy_buckets
+        WHERE tool_id = ?
+      `)
+      .bind(toolId)
+      .all<RawRankingBucketRow>();
+
+    return buildToolRankingSnapshot(toolId, requestedBand, res.results ?? []);
+  } catch {
+    // Graceful baseline fallback if migration 0010 has not run yet
+    return buildBaselineRankingSnapshot(toolId, requestedBand, 0);
+  }
+}
+
+export interface SubmitToolRankingParams {
+  submission: ToolRankingSubmission;
+  clientIp: string | null;
+  salt: string | null;
+  fallbackOrigin?: string;
+  isProduction?: boolean;
+  nowIso?: string;
+}
+
+export interface SubmitToolRankingResult {
+  accepted: boolean;
+  reason: 'recorded' | 'already_recorded_today' | 'ip_daily_limit';
+  snapshot: ToolRankingSnapshot;
+}
+
+export async function submitAnonymousToolRanking(
+  db: DbClient,
+  params: SubmitToolRankingParams,
+): Promise<SubmitToolRankingResult> {
+  const { submission, clientIp } = params;
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const dayKey = nowIso.slice(0, 10);
+
+  let effectiveSalt = (params.salt ?? '').trim();
+  if (!effectiveSalt) {
+    if (params.isProduction && !warnedMissingSalt) {
+      warnedMissingSalt = true;
+      console.warn(
+        '[tools/ranking] RANKING_HASH_SALT is not configured in production; falling back to daily origin-derived salt.',
+      );
+    }
+    effectiveSalt = `round-fallback-salt:${params.fallbackOrigin ?? 'local'}:${dayKey}`;
+  }
+
+  const sessionDedupKey = `sess:${await sha256Hex(
+    `${submission.toolId}:${submission.sessionId}:${dayKey}`,
+  )}`;
+
+  const existingSession = await db
+    .prepare('SELECT dedup_key FROM tool_submission_dedup WHERE dedup_key = ?')
+    .bind(sessionDedupKey)
+    .first<{ dedup_key: string }>();
+
+  if (existingSession) {
+    const snapshot = await fetchToolRankingSnapshot(db, submission.toolId, submission.profileBand);
+    return { accepted: false, reason: 'already_recorded_today', snapshot };
+  }
+
+  let ipDedupKey: string | null = null;
+  const cleanIp = (clientIp ?? '').trim();
+  if (cleanIp) {
+    ipDedupKey = `ip:${await sha256Hex(
+      `${effectiveSalt}:${submission.toolId}:${cleanIp}:${dayKey}`,
+    )}`;
+    const existingIp = await db
+      .prepare('SELECT hit_count FROM tool_submission_dedup WHERE dedup_key = ?')
+      .bind(ipDedupKey)
+      .first<{ hit_count: number }>();
+
+    if (existingIp && Number(existingIp.hit_count) >= MAX_DAILY_SUBMISSIONS_PER_IP_PER_TOOL) {
+      const snapshot = await fetchToolRankingSnapshot(db, submission.toolId, submission.profileBand);
+      return { accepted: false, reason: 'ip_daily_limit', snapshot };
+    }
+  }
+
+  // Record session dedup atomically (INSERT OR IGNORE prevents double counting on concurrent clicks)
+  const insertSession = await db
+    .prepare(
+      `INSERT OR IGNORE INTO tool_submission_dedup (dedup_key, tool_id, hit_count, created_at)
+       VALUES (?, ?, 1, ?)`,
+    )
+    .bind(sessionDedupKey, submission.toolId, nowIso)
+    .run();
+
+  if ((insertSession.meta?.changes ?? 0) === 0) {
+    const snapshot = await fetchToolRankingSnapshot(db, submission.toolId, submission.profileBand);
+    return { accepted: false, reason: 'already_recorded_today', snapshot };
+  }
+
+  if (ipDedupKey) {
+    await db
+      .prepare(
+        `INSERT INTO tool_submission_dedup (dedup_key, tool_id, hit_count, created_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1`,
+      )
+      .bind(ipDedupKey, submission.toolId, nowIso)
+      .run();
+  }
+
+  await db
+    .prepare(
+      `INSERT INTO tool_strategy_buckets
+         (tool_id, profile_band, strategy_code, efficiency_bucket, submission_count, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?)
+       ON CONFLICT(tool_id, profile_band, strategy_code, efficiency_bucket)
+       DO UPDATE SET
+         submission_count = submission_count + 1,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      submission.toolId,
+      submission.profileBand,
+      submission.strategyCode,
+      submission.efficiencyBucket,
+      nowIso,
+    )
+    .run();
+
+  // Lightweight pruning: delete at most 50 expired dedup records older than 7 days
+  try {
+    const cutoffIso = new Date(
+      Date.parse(nowIso) - DEDUP_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await db
+      .prepare(
+        `DELETE FROM tool_submission_dedup
+         WHERE dedup_key IN (
+           SELECT dedup_key FROM tool_submission_dedup WHERE created_at < ? LIMIT 50
+         )`,
+      )
+      .bind(cutoffIso)
+      .run();
+  } catch {
+    // Non-critical cleanup failure should never break submission
+  }
+
+  const snapshot = await fetchToolRankingSnapshot(db, submission.toolId, submission.profileBand);
+  return { accepted: true, reason: 'recorded', snapshot };
+}
+
+export interface RelatedToolBriefing {
+  slug: string;
+  title: string;
+  excerpt: string;
+  sectorCode: SectorCode;
+  publishedAt: string;
+  readingMinutes: number;
+}
+
+const TOOL_BRIEFING_KEYWORDS: Record<ToolId, readonly string[]> = {
+  'us-stock-tax': [
+    '환율',
+    '달러',
+    '엔화',
+    '미국',
+    '금리',
+    '양도세',
+    '세금',
+    '손익통산',
+    '나스닥',
+    '빅테크',
+    '반도체',
+    '증시',
+  ],
+  'tax-saving-accounts': [
+    '금리',
+    '환율',
+    '배당',
+    '연금',
+    'isa',
+    'etf',
+    '채권',
+    '장기',
+    '미국',
+    '인플레이션',
+    '거시',
+    '현금흐름',
+  ],
+};
+
+export async function fetchRelatedBriefingsForTool(
+  db: DbClient,
+  toolId: ToolId,
+  limit = 3,
+): Promise<RelatedToolBriefing[]> {
+  try {
+    const res = await db
+      .prepare(`
+        SELECT slug, title, summary, sector_code, published_at, body_markdown,
+               surface_news, second_order_impact
+        FROM briefings
+        WHERE status = 'published'
+        ORDER BY is_pinned DESC, published_at DESC
+        LIMIT 30
+      `)
+      .all<Record<string, unknown>>();
+
+    const keywords = TOOL_BRIEFING_KEYWORDS[toolId];
+    const scored = (res.results ?? []).map((row) => {
+      const title = String(row.title ?? '');
+      const summary = String(row.summary ?? '');
+      const bodyMarkdown = String(row.body_markdown ?? '');
+      const surfaceNews = String(row.surface_news ?? '');
+      const secondOrderImpact = String(row.second_order_impact ?? '');
+      const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
+      const publishedAt = String(row.published_at ?? '');
+
+      const haystack = `${title} ${summary} ${secondOrderImpact}`.toLowerCase();
+      let score = sectorCode === 'macro_shift' ? 2 : 0;
+      for (const kw of keywords) {
+        if (haystack.includes(kw)) {
+          score += title.toLowerCase().includes(kw) ? 3 : 1;
+        }
+      }
+
+      const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
+      return {
+        score,
+        item: {
+          slug: String(row.slug ?? ''),
+          title,
+          excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
+          sectorCode,
+          publishedAt,
+          readingMinutes: estimateReadingMinutes(chars),
+        },
+      };
+    });
+
+    scored.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.item.publishedAt.localeCompare(a.item.publishedAt);
+    });
+
+    return scored.slice(0, Math.max(1, limit)).map((entry) => entry.item);
+  } catch {
+    return [];
+  }
+}

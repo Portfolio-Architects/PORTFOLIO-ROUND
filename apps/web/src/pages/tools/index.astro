@@ -1,0 +1,179 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.tsx';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
+import {
+  fetchRelatedBriefingsForTool,
+  fetchToolRankingSnapshot,
+} from '../../lib/queries/tools.js';
+
+const db = getDbFromLocals(Astro.locals);
+const [{ texts, sectors }, usTaxRanking, accountsRanking, relatedBriefings] = await Promise.all([
+  loadSiteContext(db),
+  fetchToolRankingSnapshot(db, 'us-stock-tax', 'gain_10m_50m'),
+  fetchToolRankingSnapshot(db, 'tax-saving-accounts', 'under_50m'),
+  fetchRelatedBriefingsForTool(db, 'us-stock-tax', 4),
+]);
+
+const pageTitle = texts['tools.title'] || '투자 계산기';
+const pageDescription =
+  texts['tools.description'] ||
+  '해외주식 양도세와 절세계좌 실수령액을 직접 비교해 보세요.';
+
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const collectionJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: pageTitle,
+  description: pageDescription,
+  url: `${siteOrigin}/tools`,
+  inLanguage: 'ko-KR',
+};
+
+const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+const topUsTaxStrategy = usTaxRanking.strategies[0];
+const topAccountStrategy = accountsRanking.strategies[0];
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  activeTab="tools"
+  texts={texts}
+  canonicalPath="/tools"
+  jsonLd={collectionJsonLd}
+>
+  <div class="mx-auto w-full max-w-[1080px] space-y-8">
+    <header class="border-b border-[var(--border-hairline)] pb-6">
+      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
+        {pageTitle}
+      </h1>
+      <p class="mt-2 max-w-[64ch] break-keep text-[14.5px] leading-[1.7] text-[var(--ink-secondary)]">
+        {pageDescription}
+      </p>
+    </header>
+
+    <ToolCompletionStrip client:load variant="hub" />
+
+    <!-- Core 2 Calculators -->
+    <section aria-label="핵심 계산기 목록" class="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <article class="round-anchor-card flex flex-col justify-between p-6">
+        <div>
+          <div class="text-xs font-semibold text-[var(--accent-ink)]">양도소득세 · 손익통산</div>
+          <h2 class="mt-1.5 text-[19px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)]">
+            해외주식 양도소득세 계산기
+          </h2>
+          <p class="mt-2.5 break-keep text-[13.5px] leading-[1.7] text-[var(--ink-secondary)]">
+            간편 슬라이더로 10초 만에 세금을 점검하고, 종목별 정밀 입력으로 본인 해외·배우자
+            해외·국내 계좌의 분리 정산과 손익통산 절세액을 확인합니다.
+          </p>
+          {topUsTaxStrategy && (
+            <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+              <span class="font-semibold text-[var(--ink-muted)]">
+                {usTaxRanking.mode === 'live' ? '실집계 1위 전략' : '기준선 1위 전략'}
+              </span>{' '}
+              <strong class="text-[var(--ink-primary)]">{topUsTaxStrategy.label}</strong> (
+              <span class="font-mono-num">{topUsTaxStrategy.sharePct}%</span>)
+            </div>
+          )}
+        </div>
+        <div class="mt-5">
+          <a
+            href="/tools/us-stock-tax"
+            data-testid="hub-open-us-stock-tax"
+            class="inline-flex items-center justify-center rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+          >
+            양도세 계산 시작하기
+          </a>
+        </div>
+      </article>
+
+      <article class="round-anchor-card flex flex-col justify-between p-6">
+        <div>
+          <div class="text-xs font-semibold text-[var(--semantic-benefit)]">
+            연금저축 · IRP · 중개형 ISA
+          </div>
+          <h2 class="mt-1.5 text-[19px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)]">
+            연금저축·ISA vs 미국 직투 비교
+          </h2>
+          <p class="mt-2.5 break-keep text-[13.5px] leading-[1.7] text-[var(--ink-secondary)]">
+            총급여 5,000만·5,500만 분기, 외국납부세액 선환급 폐지, ISA 3년 풍차돌리기, 중도 해지
+            16.5% 페널티까지 2026년 세법 그대로 세후 실수령액을 비교합니다.
+          </p>
+          {topAccountStrategy && (
+            <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+              <span class="font-semibold text-[var(--ink-muted)]">
+                {accountsRanking.mode === 'live' ? '실집계 1위 전략' : '기준선 1위 전략'}
+              </span>{' '}
+              <strong class="text-[var(--ink-primary)]">{topAccountStrategy.label}</strong> (
+              <span class="font-mono-num">{topAccountStrategy.sharePct}%</span>)
+            </div>
+          )}
+        </div>
+        <div class="mt-5">
+          <a
+            href="/tools/tax-saving-accounts"
+            data-testid="hub-open-tax-saving-accounts"
+            class="inline-flex items-center justify-center rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+          >
+            절세계좌 비교 시작하기
+          </a>
+        </div>
+      </article>
+    </section>
+
+    <!-- Related Research Notes -->
+    {relatedBriefings.length > 0 && (
+      <section class="border-t border-[var(--border-hairline)] pt-8">
+        <div class="flex items-baseline justify-between gap-2">
+          <h2 class="text-[17px] font-extrabold tracking-[-0.02em] text-[var(--ink-primary)]">
+            함께 읽는 리서치 노트
+          </h2>
+          <a
+            href="/research"
+            class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            리서치 전체 보기
+          </a>
+        </div>
+        <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {relatedBriefings.map((item) => {
+            const sector = sectorsByCode.get(item.sectorCode);
+            return (
+              <a
+                href={`/briefings/${encodeURIComponent(item.slug)}`}
+                class="group block rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--accent-border)]"
+              >
+                <div class="flex items-center gap-2 text-[11.5px] text-[var(--ink-muted)]">
+                  {sector && (
+                    <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-secondary)]">
+                      <span
+                        class="h-1.5 w-1.5 rounded-full"
+                        style={`background-color: ${sector.colorHex}`}
+                      />
+                      {sector.displayLabel}
+                    </span>
+                  )}
+                  <span class="font-mono-num">{item.publishedAt.slice(0, 10)}</span>
+                  <span>
+                    약 <span class="font-mono-num">{item.readingMinutes}</span>분
+                  </span>
+                </div>
+                <h3 class="mt-1.5 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                  {item.title}
+                </h3>
+                {item.excerpt && (
+                  <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                    {item.excerpt}
+                  </p>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

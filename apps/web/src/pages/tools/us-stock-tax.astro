@@ -1,0 +1,202 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdSlot from '../../components/AdSlot.astro';
+import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculator.tsx';
+import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.tsx';
+import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
+import { renderSafeMarkdown } from '../../lib/markdown.js';
+import { readCachedMarketPulse } from '../../lib/market-pulse.js';
+import {
+  fetchRelatedBriefingsForTool,
+  fetchToolRankingSnapshot,
+} from '../../lib/queries/tools.js';
+
+const db = getDbFromLocals(Astro.locals);
+const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = await Promise.all([
+  loadSiteContext(db),
+  readCachedMarketPulse(db),
+  fetchToolRankingSnapshot(db, 'us-stock-tax', 'gain_10m_50m'),
+  fetchRelatedBriefingsForTool(db, 'us-stock-tax', 3),
+]);
+
+const initialUsdKrwRate =
+  marketPulse?.items.find((item) => item.id === 'usdkrw')?.value ?? null;
+
+const part1 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part1Markdown);
+const part2 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part2Markdown);
+const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const canonicalUrl = `${siteOrigin}/tools/us-stock-tax`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: US_STOCK_TAX_GUIDE.title,
+      description: US_STOCK_TAX_GUIDE.description,
+      url: canonicalUrl,
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'ko-KR',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'KRW',
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: US_STOCK_TAX_GUIDE.faqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer,
+        },
+      })),
+    },
+  ],
+};
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={US_STOCK_TAX_GUIDE.title}
+  description={US_STOCK_TAX_GUIDE.description}
+  activeTab="tools"
+  texts={texts}
+  canonicalPath="/tools/us-stock-tax"
+  jsonLd={jsonLd}
+>
+  <div class="mx-auto w-full max-w-[1080px] space-y-10">
+    <!-- Top Breadcrumb & Title -->
+    <header class="border-b border-[var(--border-hairline)] pb-6">
+      <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+        <a href="/tools" class="font-semibold hover:text-[var(--accent-ink)]">계산기</a>
+        <span aria-hidden="true">/</span>
+        <span>해외주식 양도소득세</span>
+      </div>
+      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
+        {US_STOCK_TAX_GUIDE.title}
+      </h1>
+      <p class="mt-2 max-w-[70ch] break-keep text-[14.5px] leading-[1.7] text-[var(--ink-secondary)]">
+        {US_STOCK_TAX_GUIDE.description}
+      </p>
+    </header>
+
+    <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
+    <section aria-label="해외주식 양도소득세 시뮬레이터">
+      <UsStockTaxCalculator
+        client:load
+        initialUsdKrwRate={initialUsdKrwRate}
+        initialRanking={initialRanking}
+        shareUrl={canonicalUrl}
+      />
+    </section>
+
+    <!-- Tier 2: Built-in 1,500+ Char Practical Guide, Table & FAQ -->
+    <section
+      data-testid="tool-guide-section"
+      aria-label="해외주식 양도소득세 실전 가이드"
+      class="border-t border-[var(--border-hairline)] pt-9"
+    >
+      <div class="mx-auto max-w-[74ch]">
+        <div class="editorial-prose" set:html={part1.html} />
+
+        <AdSlot texts={texts} placement="detail" />
+
+        <div class="editorial-prose" set:html={part2.html} />
+
+        <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
+        <section
+          aria-label="자주 묻는 질문"
+          class="mt-10 border-t border-[var(--border-hairline)] pt-8"
+        >
+          <h2 class="text-[20px] font-extrabold tracking-[-0.022em] text-[var(--ink-primary)]">
+            자주 묻는 질문
+          </h2>
+          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {US_STOCK_TAX_GUIDE.faqs.map((faq) => (
+              <details class="group py-4">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+                  <span class="break-keep">{faq.question}</span>
+                  <span
+                    aria-hidden="true"
+                    class="shrink-0 text-xs text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
+                  >
+                    ▼
+                  </span>
+                </summary>
+                <p class="mt-2.5 break-keep text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <AdSlot texts={texts} placement="detail" />
+      </div>
+    </section>
+
+    <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
+    <section
+      aria-label="다음 계산기 및 관련 리서치 노트"
+      class="space-y-8 border-t border-[var(--border-hairline)] pt-9"
+    >
+      <ToolCompletionStrip client:load variant="next" currentToolId="us-stock-tax" />
+
+      {relatedBriefings.length > 0 && (
+        <div>
+          <div class="flex items-baseline justify-between gap-2">
+            <h2 class="text-[17px] font-extrabold tracking-[-0.02em] text-[var(--ink-primary)]">
+              관련 리서치 노트
+            </h2>
+            <a
+              href="/research"
+              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+            >
+              리서치 전체 보기
+            </a>
+          </div>
+          <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {relatedBriefings.map((item) => {
+              const sector = sectorsByCode.get(item.sectorCode);
+              return (
+                <a
+                  href={`/briefings/${encodeURIComponent(item.slug)}`}
+                  class="group block rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--accent-border)]"
+                >
+                  <div class="flex items-center gap-2 text-[11.5px] text-[var(--ink-muted)]">
+                    {sector && (
+                      <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-secondary)]">
+                        <span
+                          class="h-1.5 w-1.5 rounded-full"
+                          style={`background-color: ${sector.colorHex}`}
+                        />
+                        {sector.displayLabel}
+                      </span>
+                    )}
+                    <span class="font-mono-num">{item.publishedAt.slice(0, 10)}</span>
+                  </div>
+                  <h3 class="mt-1.5 break-keep text-[14.5px] font-bold leading-[1.45] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                    {item.title}
+                  </h3>
+                  {item.excerpt && (
+                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                      {item.excerpt}
+                    </p>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  </div>
+</BaseLayout>

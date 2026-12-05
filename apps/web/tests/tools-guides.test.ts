@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { countReadableChars, hasMarkdownTableOrChart } from '@second-order/shared';
+import { US_STOCK_TAX_GUIDE } from '../src/data/tools/us-stock-tax-guide.js';
+import { TAX_SAVING_ACCOUNTS_GUIDE } from '../src/data/tools/tax-saving-accounts-guide.js';
+import { renderSafeMarkdown } from '../src/lib/markdown.js';
+
+const FORBIDDEN_AI_PHRASES = [
+  '공식이 깨졌다',
+  '신호탄',
+  '판도가 바뀌었다',
+  '게임의 룰이 달라졌다',
+  '계산이 달라졌다',
+  '이야기가 달라진다',
+  '짚어본다',
+  '살펴본다',
+  '알아본다',
+  '촉발',
+  '역설적',
+  '협상력 제고',
+  '수급 상황',
+  '보려고 한다',
+  '할 생각이다',
+  '요컨대',
+  '정리하자면',
+  '무엇보다',
+  '사실상',
+  '남는 장사',
+  '뽑아내다',
+];
+
+const ALL_GUIDES = [
+  { id: 'us-stock-tax', guide: US_STOCK_TAX_GUIDE },
+  { id: 'tax-saving-accounts', guide: TAX_SAVING_ACCOUNTS_GUIDE },
+];
+
+describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체·마크다운 검증', () => {
+  for (const { id, guide } of ALL_GUIDES) {
+    it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다`, () => {
+      const charCount = countReadableChars(guide.fullMarkdown);
+      expect(charCount).toBeGreaterThanOrEqual(1500);
+      expect(charCount).toBeLessThanOrEqual(3200);
+      expect(hasMarkdownTableOrChart(guide.fullMarkdown).hasTable).toBe(true);
+      expect(guide.faqs).toHaveLength(4);
+      for (const faq of guide.faqs) {
+        expect(faq.question.length).toBeGreaterThan(10);
+        expect(faq.answer.length).toBeGreaterThan(30);
+      }
+    });
+
+    it(`${id} 가이드는 AGENTS.md 금지 표현·소제목 장식 기호 및 원시 ** / == 노출이 0건이다`, () => {
+      // Check rendered HTML has zero raw ** or ==
+      const renderedPart1 = renderSafeMarkdown(guide.part1Markdown);
+      const renderedPart2 = renderSafeMarkdown(guide.part2Markdown);
+      const renderedFull = renderSafeMarkdown(guide.fullMarkdown);
+
+      for (const html of [renderedPart1.html, renderedPart2.html, renderedFull.html]) {
+        expect(html).not.toContain('**');
+        expect(html).not.toContain('==');
+        expect(html).toContain('<strong>');
+        expect(html).toContain('<u><strong>');
+      }
+
+      // Headings must NOT contain decorative punctuation (—, :, ·, single-quote emphasis)
+      const headings = [...renderedPart1.toc, ...renderedPart2.toc];
+      expect(headings.length).toBeGreaterThanOrEqual(4);
+      for (const h of headings) {
+        expect(h.text).not.toMatch(/[—:·'‘’]/);
+      }
+
+      // Check zero forbidden AI phrases across body and FAQs
+      const allText = [
+        guide.fullMarkdown,
+        ...guide.faqs.map((f) => `${f.question} ${f.answer}`),
+      ].join('\n');
+      for (const phrase of FORBIDDEN_AI_PHRASES) {
+        expect(allText).not.toContain(phrase);
+      }
+    });
+  }
+});
