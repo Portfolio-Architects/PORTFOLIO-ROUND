@@ -109,27 +109,31 @@ export function ToolResultPanel({
 
   useEffect(() => {
     if (ranking.requestedBand === profileBand) {
+      setLoadingBand(false);
       return;
     }
     const controller = new AbortController();
-    setLoadingBand(true);
-    fetch(
-      `/api/tools/ranking?tool=${encodeURIComponent(toolId)}&band=${encodeURIComponent(profileBand)}`,
-      { signal: controller.signal },
-    )
-      .then((res) => (res.ok ? (res.json() as Promise<ToolRankingSnapshot>) : null))
-      .then((data) => {
-        if (!controller.signal.aborted && data && Array.isArray(data.strategies)) {
-          setRanking(data);
-        }
-      })
-      .catch(() => {
-        // Keep last good snapshot silently (including AbortError)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingBand(false);
-      });
+    const timer = window.setTimeout(() => {
+      setLoadingBand(true);
+      fetch(
+        `/api/tools/ranking?tool=${encodeURIComponent(toolId)}&band=${encodeURIComponent(profileBand)}`,
+        { signal: controller.signal },
+      )
+        .then((res) => (res.ok ? (res.json() as Promise<ToolRankingSnapshot>) : null))
+        .then((data) => {
+          if (!controller.signal.aborted && data && Array.isArray(data.strategies)) {
+            setRanking(data);
+          }
+        })
+        .catch(() => {
+          // Keep last good snapshot silently (including AbortError)
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingBand(false);
+        });
+    }, 120);
     return () => {
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [toolId, profileBand, ranking.requestedBand]);
@@ -353,7 +357,11 @@ export function ToolResultPanel({
               )}
             </p>
           </div>
-          {loadingBand && <span className="text-[11px] text-[var(--ink-muted)]">불러오는 중</span>}
+          {loadingBand && (
+            <span data-testid="ranking-loading-indicator" className="text-[11px] text-[var(--ink-muted)]">
+              불러오는 중
+            </span>
+          )}
         </div>
 
         <ul className="space-y-2.5">

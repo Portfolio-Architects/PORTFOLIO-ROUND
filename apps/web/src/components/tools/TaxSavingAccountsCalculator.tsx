@@ -436,11 +436,13 @@ export function TaxSavingAccountsCalculator({
                 setPriceReturnDraft(cleaned);
                 setActivePreset(null);
                 const parsed = parseNumericDraft(cleaned);
-                const nextReturn = parsed === null ? 0 : Math.min(20, Math.max(0, parsed));
+                if (parsed === null) return;
+                const nextReturn = Math.min(20, Math.max(0, parsed));
                 setAnnualPriceReturnPct(nextReturn);
                 recordNextCompletion({ annualPriceReturnPct: nextReturn });
               }}
               onBlur={() => {
+                const wasIncomplete = parseNumericDraft(priceReturnDraft) === null;
                 const committed = commitNumericDraft(priceReturnDraft, {
                   min: 0,
                   max: 20,
@@ -449,6 +451,9 @@ export function TaxSavingAccountsCalculator({
                 });
                 setAnnualPriceReturnPct(committed.value);
                 setPriceReturnDraft(committed.text);
+                if (wasIncomplete) {
+                  recordNextCompletion({ annualPriceReturnPct: committed.value });
+                }
               }}
               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
             />
@@ -470,11 +475,13 @@ export function TaxSavingAccountsCalculator({
                 setDividendYieldDraft(cleaned);
                 setActivePreset(null);
                 const parsed = parseNumericDraft(cleaned);
-                const nextYield = parsed === null ? 0 : Math.min(10, Math.max(0, parsed));
+                if (parsed === null) return;
+                const nextYield = Math.min(10, Math.max(0, parsed));
                 setAnnualDividendYieldPct(nextYield);
                 recordNextCompletion({ annualDividendYieldPct: nextYield });
               }}
               onBlur={() => {
+                const wasIncomplete = parseNumericDraft(dividendYieldDraft) === null;
                 const committed = commitNumericDraft(dividendYieldDraft, {
                   min: 0,
                   max: 10,
@@ -483,6 +490,9 @@ export function TaxSavingAccountsCalculator({
                 });
                 setAnnualDividendYieldPct(committed.value);
                 setDividendYieldDraft(committed.text);
+                if (wasIncomplete) {
+                  recordNextCompletion({ annualDividendYieldPct: committed.value });
+                }
               }}
               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
             />

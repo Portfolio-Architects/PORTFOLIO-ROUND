@@ -427,6 +427,26 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await gainSlider.fill('1500');
     await expect(gainInput).toHaveValue('1500');
 
+    // Full-width digits normalize cleanly
+    await gainInput.fill('\uFF11\uFF0C\uFF12\uFF15\uFF10');
+    await expect(gainInput).toHaveValue('1250');
+
+    // Delayed ranking fetch abort back to current band must never leave "불러오는 중" stuck
+    await gainInput.fill('1000');
+    await expect.poll(async () => gainInput.inputValue()).toBe('1000');
+    await page.waitForTimeout(250);
+    await page.route('**/api/tools/ranking?tool=us-stock-tax&band=gain_under_10m*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      await route.continue().catch(() => {});
+    });
+    await gainInput.click();
+    await gainInput.press('End');
+    await gainInput.press('Backspace'); // "100" -> gain_under_10m
+    await expect(page.getByTestId('ranking-loading-indicator')).toBeVisible();
+    await gainInput.pressSequentially('0'); // "1000" -> back to already-loaded gain_10m_50m
+    await expect(page.getByTestId('ranking-loading-indicator')).toBeHidden();
+    await page.unroute('**/api/tools/ranking?tool=us-stock-tax&band=gain_under_10m*');
+
     // Simple loss Backspace + key-by-key typing + slider sync + empty blur
     const lossInput = page.getByTestId('simple-loss-input');
     const lossSlider = page.getByTestId('simple-loss-slider');
@@ -498,6 +518,32 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(sellSharesInput).toHaveValue('');
     await sellSharesInput.blur();
     await expect(sellSharesInput).toHaveValue('0');
+
+    // Precision FX input: Backspace to empty, typing "5000" clamps live preview to 3000 (not stuck at 500), blur commits "3000"
+    const fxInput = page.getByTestId('precision-fx-input');
+    const initialFx = await fxInput.inputValue();
+    await sellSharesInput.fill('100');
+    await sellSharesInput.blur();
+    await fxInput.fill('500');
+    await fxInput.blur();
+    const pnlAt500 = await firstLot.textContent();
+    await fxInput.click();
+    await fxInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await fxInput.press('Backspace');
+    }
+    await expect(fxInput).toHaveValue('');
+    await fxInput.pressSequentially('5000');
+    await expect(fxInput).toHaveValue('5000');
+    const pnlAt5000Live = await firstLot.textContent();
+    expect(pnlAt5000Live).not.toBe(pnlAt500);
+    await fxInput.blur();
+    await expect(fxInput).toHaveValue('3000');
+    const pnlAt3000 = await firstLot.textContent();
+    expect(pnlAt5000Live).toBe(pnlAt3000);
+    await fxInput.fill('');
+    await fxInput.blur();
+    await expect(fxInput).toHaveValue(initialFx);
 
     // 2. Calculator 2 (/tools/tax-saving-accounts): price-return-input & dividend-yield-input
     await page.goto('/tools/tax-saving-accounts');
@@ -600,11 +646,44 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await resetAndVisitAccounts();
     await page.getByTestId('horizon-years-slider').fill('20');
     await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+    await expect(page.getByTestId('tool-result-panel')).toContainText('완료 1/2');
+
+    // 7. Clearing price-return-input to "" mid-edit must NOT record a bogus transient 0% "S" grade
+    await resetAndVisitAccounts();
+    await page.getByTestId('toggle-reinvest-credit').uncheck();
+    await page.getByTestId('withdrawal-early-cancel').click();
+    await page.getByTestId('strategy-row-direct_only').click();
+    const divInput = page.getByTestId('dividend-yield-input');
+    await divInput.fill('0');
+    await divInput.blur();
+    await page.evaluate(() => window.localStorage.removeItem('round-tools-progress-v1'));
+    await page.getByTestId('strategy-row-direct_only').click();
+    const gradeBeforeBackspace = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('round-tools-progress-v1');
+      return raw ? JSON.parse(raw)['tax-saving-accounts']?.bestGrade : null;
+    });
+    expect(gradeBeforeBackspace).toBe('D');
+
+    const retInput = page.getByTestId('price-return-input');
+    await retInput.click();
+    await retInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await retInput.press('Backspace');
+    }
+    await expect(retInput).toHaveValue('');
+    await retInput.pressSequentially('8.4');
+    await retInput.blur();
+    const gradeAfterBackspace = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('round-tools-progress-v1');
+      return raw ? JSON.parse(raw)['tax-saving-accounts']?.bestGrade : null;
+    });
+    expect(gradeAfterBackspace).toBe('D');
 
     await page.goto('/tools/us-stock-tax');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await page.getByTestId('toggle-tlh').click();
     await expect(page.getByTestId('tool-completion-count')).toContainText('2/2');
+    await expect(page.getByTestId('tool-result-panel')).toContainText('완료 2/2');
 
     await page.goto('/tools');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));

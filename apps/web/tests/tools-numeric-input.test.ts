@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   commitNumericDraft,
+  formatPlainDecimal,
   parseNumericDraft,
   sanitizeNumericDraft,
 } from '../src/lib/tools/numeric-input.js';
@@ -83,5 +84,37 @@ describe('numeric-input helpers', () => {
     expect(
       commitNumericDraft('9'.repeat(400), { min: 0, max: 20, fallback: 0, decimals: 1 }),
     ).toEqual({ value: 20, text: '20' });
+  });
+
+  it('normalizes full-width digits/punctuation, rejects non-decimal JS literals, rounds decimals accurately, and never outputs scientific notation', () => {
+    expect(sanitizeNumericDraft('\uFF11\uFF12\uFF13\uFF0E\uFF14', { allowDecimal: true })).toBe(
+      '123.4',
+    );
+    expect(sanitizeNumericDraft('\uFF11\uFF0C\uFF12\uFF15\uFF10', { allowDecimal: false })).toBe(
+      '1250',
+    );
+
+    expect(parseNumericDraft('0x10')).toBeNull();
+    expect(parseNumericDraft('1e5')).toBeNull();
+    expect(parseNumericDraft('Infinity')).toBeNull();
+    expect(parseNumericDraft('+5')).toBeNull();
+
+    // Decimal-safe rounding avoids 1.005 * 100 === 100.49999999999999 drift
+    expect(
+      commitNumericDraft('1.005', { min: 0, max: 100, fallback: 0, decimals: 2 }),
+    ).toEqual({ value: 1.01, text: '1.01' });
+    expect(
+      commitNumericDraft('1.15', { min: 0, max: 20, fallback: 0, decimals: 1 }),
+    ).toEqual({ value: 1.2, text: '1.2' });
+
+    // Never outputs scientific notation even when decimals is omitted or >= 7
+    expect(
+      commitNumericDraft('0.0000001', { min: 0, max: 100, fallback: 0 }),
+    ).toEqual({ value: 0.0000001, text: '0.0000001' });
+    expect(
+      commitNumericDraft('0.0000005', { min: 0, max: 100, fallback: 0, decimals: 7 }),
+    ).toEqual({ value: 0.0000005, text: '0.0000005' });
+    expect(formatPlainDecimal(1e-7)).toBe('0.0000001');
+    expect(formatPlainDecimal(1e21)).toBe('1000000000000000000000');
   });
 });

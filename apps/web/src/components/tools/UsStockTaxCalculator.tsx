@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   calculatePrecisionUsStockTax,
   calculateSimpleUsStockTax,
@@ -14,6 +14,7 @@ import {
 } from '../../lib/tools/us-stock-tax.js';
 import {
   commitNumericDraft,
+  formatPlainDecimal,
   parseNumericDraft,
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
@@ -64,6 +65,7 @@ export function UsStockTaxCalculator({
   const [usdKrwDraft, setUsdKrwDraft] = useState<string>(String(defaultFx));
   const [lots, setLots] = useState<PrecisionTaxLotInput[]>(() => [...DEFAULT_PRECISION_LOTS]);
   const [lotDrafts, setLotDrafts] = useState<Record<string, string>>({});
+  const nextLotSeqRef = useRef<number>(1);
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
 
@@ -133,10 +135,12 @@ export function UsStockTaxCalculator({
   };
 
   const handleAddLot = () => {
+    const seq = nextLotSeqRef.current;
+    nextLotSeqRef.current += 1;
     setLots((prev) => [
       ...prev,
       {
-        id: `lot-${Date.now()}-${prev.length}`,
+        id: `lot-${Date.now()}-${seq}`,
         ticker: 'TSLA',
         accountType: 'self_overseas',
         buyPrice: 200,
@@ -157,7 +161,7 @@ export function UsStockTaxCalculator({
   const getLotDraftValue = (
     lot: PrecisionTaxLotInput,
     field: PrecisionLotNumericField,
-  ): string => lotDrafts[`${lot.id}:${field}`] ?? String(lot[field]);
+  ): string => lotDrafts[`${lot.id}:${field}`] ?? formatPlainDecimal(lot[field], 6);
 
   const handleLotNumericChange = (
     lotId: string,
@@ -603,8 +607,8 @@ export function UsStockTaxCalculator({
                     if (cleaned === null) return;
                     setUsdKrwDraft(cleaned);
                     const parsed = parseNumericDraft(cleaned);
-                    if (parsed !== null && parsed >= 500 && parsed <= 3000) {
-                      setUsdKrwRate(Math.round(parsed));
+                    if (parsed !== null && parsed >= 500) {
+                      setUsdKrwRate(Math.min(3000, Math.round(parsed)));
                     }
                   }}
                   onBlur={() => {
