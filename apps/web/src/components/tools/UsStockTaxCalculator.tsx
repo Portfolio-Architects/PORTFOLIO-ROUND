@@ -12,6 +12,11 @@ import {
   type PrecisionAccountType,
   type PrecisionTaxLotInput,
 } from '../../lib/tools/us-stock-tax.js';
+import {
+  commitNumericDraft,
+  parseNumericDraft,
+  sanitizeNumericDraft,
+} from '../../lib/tools/numeric-input.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
@@ -24,12 +29,13 @@ interface UsStockTaxCalculatorProps {
 }
 
 type InputMode = 'simple' | 'precision';
+type PrecisionLotNumericField = 'buyPrice' | 'currentPrice' | 'sellShares';
 
-function parseManWonToKrw(raw: string, fallbackMan: number): number {
-  const num = Number(raw.replace(/,/g, ''));
-  if (!Number.isFinite(num) || num < 0) return fallbackMan * 10_000;
-  return Math.round(num * 10_000);
-}
+const LOT_FIELD_MAX: Record<PrecisionLotNumericField, number> = {
+  buyPrice: 100_000_000,
+  currentPrice: 100_000_000,
+  sellShares: 10_000_000,
+};
 
 export function UsStockTaxCalculator({
   initialUsdKrwRate,
@@ -45,7 +51,9 @@ export function UsStockTaxCalculator({
 
   // Simple mode state (default: 1,000만 gain, 500만 loss, strategies OFF -> 165만 D grade)
   const [grossGainMan, setGrossGainMan] = useState<number>(1_000);
+  const [grossGainDraft, setGrossGainDraft] = useState<string>('1000');
   const [harvestableLossMan, setHarvestableLossMan] = useState<number>(500);
+  const [harvestableLossDraft, setHarvestableLossDraft] = useState<string>('500');
   const [enableTlh, setEnableTlh] = useState<boolean>(false);
   const [enableTwoYearSplit, setEnableTwoYearSplit] = useState<boolean>(false);
   const [enableSpouseGift, setEnableSpouseGift] = useState<boolean>(false);
@@ -55,17 +63,37 @@ export function UsStockTaxCalculator({
   const [usdKrwRate, setUsdKrwRate] = useState<number>(defaultFx);
   const [usdKrwDraft, setUsdKrwDraft] = useState<string>(String(defaultFx));
   const [lots, setLots] = useState<PrecisionTaxLotInput[]>(() => [...DEFAULT_PRECISION_LOTS]);
+  const [lotDrafts, setLotDrafts] = useState<Record<string, string>>({});
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
 
   const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
   const effectiveGiftMarketMan = (() => {
     if (giftMarketDraft === null) return defaultGiftMarketMan;
-    const trimmed = giftMarketDraft.trim();
-    if (!trimmed) return grossGainMan;
-    const krw = parseManWonToKrw(trimmed, grossGainMan);
-    return Math.max(grossGainMan, Math.round(krw / 10_000));
+    const parsed = parseNumericDraft(giftMarketDraft);
+    if (parsed === null) return grossGainMan;
+    return Math.min(2_000_000, Math.max(grossGainMan, Math.round(parsed)));
   })();
+
+  const updateGrossGain = (nextMan: number, syncDraft: boolean) => {
+    setGrossGainMan(nextMan);
+    if (syncDraft) {
+      setGrossGainDraft(String(nextMan));
+    }
+    if (giftMarketDraft !== null) {
+      const parsedGift = parseNumericDraft(giftMarketDraft);
+      if (parsedGift !== null && parsedGift < nextMan) {
+        setGiftMarketDraft(String(nextMan));
+      }
+    }
+  };
+
+  const updateHarvestableLoss = (nextMan: number, syncDraft: boolean) => {
+    setHarvestableLossMan(nextMan);
+    if (syncDraft) {
+      setHarvestableLossDraft(String(nextMan));
+    }
+  };
 
   const simpleResult = useMemo(
     () =>
@@ -126,8 +154,59 @@ export function UsStockTaxCalculator({
     setLots((prev) => prev.map((lot) => (lot.id === id ? { ...lot, [field]: value } : lot)));
   };
 
+  const getLotDraftValue = (
+    lot: PrecisionTaxLotInput,
+    field: PrecisionLotNumericField,
+  ): string => lotDrafts[`${lot.id}:${field}`] ?? String(lot[field]);
+
+  const handleLotNumericChange = (
+    lotId: string,
+    field: PrecisionLotNumericField,
+    rawValue: string,
+  ) => {
+    const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: true });
+    if (cleaned === null) return;
+    const key = `${lotId}:${field}`;
+    setLotDrafts((prev) => ({ ...prev, [key]: cleaned }));
+    const parsed = parseNumericDraft(cleaned);
+    const nextVal = parsed === null ? 0 : Math.min(LOT_FIELD_MAX[field], Math.max(0, parsed));
+    handleUpdateLot(lotId, field, nextVal);
+  };
+
+  const handleLotNumericBlur = (lotId: string, field: PrecisionLotNumericField) => {
+    const key = `${lotId}:${field}`;
+    const draft = lotDrafts[key];
+    if (draft === undefined) return;
+    const committed = commitNumericDraft(draft, {
+      min: 0,
+      max: LOT_FIELD_MAX[field],
+      fallback: 0,
+      decimals: 6,
+    });
+    handleUpdateLot(lotId, field, committed.value);
+    setLotDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const handleRemoveLot = (id: string) => {
+    if (lots.length <= 1) return;
     setLots((prev) => (prev.length > 1 ? prev.filter((lot) => lot.id !== id) : prev));
+    setLotDrafts((prev) => {
+      const prefix = `${id}:`;
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (k.startsWith(prefix)) {
+          changed = true;
+        } else {
+          next[k] = v;
+        }
+      }
+      return changed ? next : prev;
+    });
   };
 
   const gradeCaption =
@@ -210,31 +289,33 @@ export function UsStockTaxCalculator({
                   max={20_000}
                   step={50}
                   value={Math.min(20_000, grossGainMan)}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
-                    setGrossGainMan(next);
-                    if (giftMarketDraft !== null) {
-                      const parsed = Number(giftMarketDraft.replace(/,/g, ''));
-                      if (Number.isFinite(parsed) && parsed < next) {
-                        setGiftMarketDraft(String(next));
-                      }
-                    }
-                  }}
+                  onChange={(e) => updateGrossGain(Number(e.target.value), true)}
                   className="w-full accent-[var(--brand-coral)]"
                 />
                 <div className="flex items-center gap-2">
                   <input
                     id="simple-gain-input"
                     data-testid="simple-gain-input"
-                    type="number"
-                    min={0}
-                    max={200_000}
-                    step={50}
-                    value={grossGainMan}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={grossGainDraft}
                     onChange={(e) => {
-                      const krw = parseManWonToKrw(e.target.value, 0);
-                      const nextMan = Math.min(200_000, Math.round(krw / 10_000));
-                      setGrossGainMan(nextMan);
+                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
+                      if (cleaned === null) return;
+                      setGrossGainDraft(cleaned);
+                      const parsed = parseNumericDraft(cleaned);
+                      const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
+                      updateGrossGain(nextMan, false);
+                    }}
+                    onBlur={() => {
+                      const committed = commitNumericDraft(grossGainDraft, {
+                        min: 0,
+                        max: 200_000,
+                        fallback: 0,
+                        decimals: 0,
+                      });
+                      updateGrossGain(committed.value, true);
                     }}
                     className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                   />
@@ -264,21 +345,33 @@ export function UsStockTaxCalculator({
                   max={10_000}
                   step={50}
                   value={Math.min(10_000, harvestableLossMan)}
-                  onChange={(e) => setHarvestableLossMan(Number(e.target.value))}
+                  onChange={(e) => updateHarvestableLoss(Number(e.target.value), true)}
                   className="w-full accent-[var(--sector-cobalt)]"
                 />
                 <div className="flex items-center gap-2">
                   <input
                     id="simple-loss-input"
                     data-testid="simple-loss-input"
-                    type="number"
-                    min={0}
-                    max={200_000}
-                    step={50}
-                    value={harvestableLossMan}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={harvestableLossDraft}
                     onChange={(e) => {
-                      const krw = parseManWonToKrw(e.target.value, 0);
-                      setHarvestableLossMan(Math.min(200_000, Math.round(krw / 10_000)));
+                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
+                      if (cleaned === null) return;
+                      setHarvestableLossDraft(cleaned);
+                      const parsed = parseNumericDraft(cleaned);
+                      const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
+                      updateHarvestableLoss(nextMan, false);
+                    }}
+                    onBlur={() => {
+                      const committed = commitNumericDraft(harvestableLossDraft, {
+                        min: 0,
+                        max: 200_000,
+                        fallback: 0,
+                        decimals: 0,
+                      });
+                      updateHarvestableLoss(committed.value, true);
                     }}
                     className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                   />
@@ -442,22 +535,30 @@ export function UsStockTaxCalculator({
                       <input
                         id="gift-market-value-input"
                         data-testid="gift-market-value-input"
-                        type="number"
-                        min={grossGainMan}
-                        max={2_000_000}
-                        step={500}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         value={giftMarketDraft ?? String(defaultGiftMarketMan)}
-                        onChange={(e) => setGiftMarketDraft(e.target.value)}
+                        onChange={(e) => {
+                          const cleaned = sanitizeNumericDraft(e.target.value, {
+                            allowDecimal: false,
+                          });
+                          if (cleaned === null) return;
+                          setGiftMarketDraft(cleaned);
+                        }}
                         onBlur={() => {
                           if (giftMarketDraft === null) return;
-                          const trimmed = giftMarketDraft.trim();
-                          if (!trimmed) {
+                          if (!giftMarketDraft.trim()) {
                             setGiftMarketDraft(null);
                             return;
                           }
-                          const krw = parseManWonToKrw(trimmed, grossGainMan);
-                          const clamped = Math.min(2_000_000, Math.max(grossGainMan, Math.round(krw / 10_000)));
-                          setGiftMarketDraft(String(clamped));
+                          const committed = commitNumericDraft(giftMarketDraft, {
+                            min: grossGainMan,
+                            max: 2_000_000,
+                            fallback: grossGainMan,
+                            decimals: 0,
+                          });
+                          setGiftMarketDraft(committed.text);
                         }}
                         className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                       />
@@ -493,27 +594,28 @@ export function UsStockTaxCalculator({
                 <input
                   id="precision-fx-input"
                   data-testid="precision-fx-input"
-                  type="number"
-                  min={500}
-                  max={3000}
-                  step={10}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   value={usdKrwDraft}
                   onChange={(e) => {
-                    const raw = e.target.value;
-                    setUsdKrwDraft(raw);
-                    const parsed = Number(raw);
-                    if (Number.isFinite(parsed) && parsed >= 500 && parsed <= 3000) {
-                      setUsdKrwRate(parsed);
+                    const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
+                    if (cleaned === null) return;
+                    setUsdKrwDraft(cleaned);
+                    const parsed = parseNumericDraft(cleaned);
+                    if (parsed !== null && parsed >= 500 && parsed <= 3000) {
+                      setUsdKrwRate(Math.round(parsed));
                     }
                   }}
                   onBlur={() => {
-                    const parsed = Number(usdKrwDraft);
-                    const clamped =
-                      Number.isFinite(parsed) && parsed > 0
-                        ? Math.min(3000, Math.max(500, Math.round(parsed)))
-                        : defaultFx;
-                    setUsdKrwRate(clamped);
-                    setUsdKrwDraft(String(clamped));
+                    const committed = commitNumericDraft(usdKrwDraft, {
+                      min: 500,
+                      max: 3000,
+                      fallback: defaultFx,
+                      decimals: 0,
+                    });
+                    setUsdKrwRate(committed.value);
+                    setUsdKrwDraft(committed.text);
                   }}
                   className="font-mono-num w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
                 />
@@ -569,47 +671,65 @@ export function UsStockTaxCalculator({
 
                       <div className="grid grid-cols-3 gap-2 sm:col-span-6">
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]">
+                          <label
+                            htmlFor={`${lot.id}-buy-price`}
+                            className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
+                          >
                             매수가 ({unitLabel})
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={lot.buyPrice}
+                            id={`${lot.id}-buy-price`}
+                            data-testid="precision-lot-buy-price"
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={getLotDraftValue(lot, 'buyPrice')}
                             onChange={(e) =>
-                              handleUpdateLot(lot.id, 'buyPrice', Number(e.target.value) || 0)
+                              handleLotNumericChange(lot.id, 'buyPrice', e.target.value)
                             }
+                            onBlur={() => handleLotNumericBlur(lot.id, 'buyPrice')}
                             className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]">
+                          <label
+                            htmlFor={`${lot.id}-current-price`}
+                            className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
+                          >
                             매도가 ({unitLabel})
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={lot.currentPrice}
+                            id={`${lot.id}-current-price`}
+                            data-testid="precision-lot-current-price"
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={getLotDraftValue(lot, 'currentPrice')}
                             onChange={(e) =>
-                              handleUpdateLot(lot.id, 'currentPrice', Number(e.target.value) || 0)
+                              handleLotNumericChange(lot.id, 'currentPrice', e.target.value)
                             }
+                            onBlur={() => handleLotNumericBlur(lot.id, 'currentPrice')}
                             className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]">
+                          <label
+                            htmlFor={`${lot.id}-sell-shares`}
+                            className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
+                          >
                             매도 수량
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={lot.sellShares}
+                            id={`${lot.id}-sell-shares`}
+                            data-testid="precision-lot-sell-shares"
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={getLotDraftValue(lot, 'sellShares')}
                             onChange={(e) =>
-                              handleUpdateLot(lot.id, 'sellShares', Number(e.target.value) || 0)
+                              handleLotNumericChange(lot.id, 'sellShares', e.target.value)
                             }
+                            onBlur={() => handleLotNumericBlur(lot.id, 'sellShares')}
                             className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
                           />
                         </div>

@@ -8,8 +8,14 @@ import {
   type AccountStrategyCode,
   type SalaryBracket,
   type StrategySimulationResult,
+  type TaxSavingAccountsInput,
   type WithdrawalMode,
 } from '../../lib/tools/tax-saving-accounts.js';
+import {
+  commitNumericDraft,
+  parseNumericDraft,
+  sanitizeNumericDraft,
+} from '../../lib/tools/numeric-input.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
@@ -173,7 +179,9 @@ export function TaxSavingAccountsCalculator({
   const [monthlyMan, setMonthlyMan] = useState<number>(50);
   const [horizonYears, setHorizonYears] = useState<number>(15);
   const [annualPriceReturnPct, setAnnualPriceReturnPct] = useState<number>(7.5);
+  const [priceReturnDraft, setPriceReturnDraft] = useState<string>('7.5');
   const [annualDividendYieldPct, setAnnualDividendYieldPct] = useState<number>(1.3);
+  const [dividendYieldDraft, setDividendYieldDraft] = useState<string>('1.3');
   const [withdrawalMode, setWithdrawalMode] = useState<WithdrawalMode>('pension_55');
   const [reinvestTaxCredit, setReinvestTaxCredit] = useState<boolean>(true);
   const [enableIsaToPensionTransfer, setEnableIsaToPensionTransfer] = useState<boolean>(true);
@@ -205,27 +213,39 @@ export function TaxSavingAccountsCalculator({
     ],
   );
 
+  const recordNextCompletion = (overrides: Partial<TaxSavingAccountsInput>) => {
+    const nextRes = simulateTaxSavingAccounts({
+      salaryBracket,
+      monthlyContributionKrw: monthlyMan * 10_000,
+      horizonYears,
+      annualPriceReturnPct,
+      annualDividendYieldPct,
+      withdrawalMode,
+      reinvestTaxCredit,
+      enableIsaToPensionTransfer,
+      selectedStrategy,
+      ...overrides,
+    });
+    recordToolCompletion('tax-saving-accounts', nextRes.grade);
+  };
+
   const applyPreset = (presetId: AccountPresetId) => {
     const preset = ACCOUNT_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     setActivePreset(presetId);
     setMonthlyMan(Math.round(preset.monthlyContributionKrw / 10_000));
     setAnnualPriceReturnPct(preset.annualPriceReturnPct);
+    setPriceReturnDraft(String(preset.annualPriceReturnPct));
     setAnnualDividendYieldPct(preset.annualDividendYieldPct);
+    setDividendYieldDraft(String(preset.annualDividendYieldPct));
     setHorizonYears(preset.horizonYears);
 
-    const preview = simulateTaxSavingAccounts({
-      salaryBracket,
+    recordNextCompletion({
       monthlyContributionKrw: preset.monthlyContributionKrw,
       horizonYears: preset.horizonYears,
       annualPriceReturnPct: preset.annualPriceReturnPct,
       annualDividendYieldPct: preset.annualDividendYieldPct,
-      withdrawalMode,
-      reinvestTaxCredit,
-      enableIsaToPensionTransfer,
-      selectedStrategy,
     });
-    recordToolCompletion('tax-saving-accounts', preview.grade);
   };
 
   const selected = result.selectedResult;
@@ -318,18 +338,7 @@ export function TaxSavingAccountsCalculator({
                   aria-pressed={active}
                   onClick={() => {
                     setSalaryBracket(bracket);
-                    const nextRes = simulateTaxSavingAccounts({
-                      salaryBracket: bracket,
-                      monthlyContributionKrw: monthlyMan * 10_000,
-                      horizonYears,
-                      annualPriceReturnPct,
-                      annualDividendYieldPct,
-                      withdrawalMode,
-                      reinvestTaxCredit,
-                      enableIsaToPensionTransfer,
-                      selectedStrategy,
-                    });
-                    recordToolCompletion('tax-saving-accounts', nextRes.grade);
+                    recordNextCompletion({ salaryBracket: bracket });
                   }}
                   className={`rounded-lg border px-3 py-2 text-left transition-colors duration-150 ${
                     active
@@ -372,8 +381,10 @@ export function TaxSavingAccountsCalculator({
               step={10}
               value={monthlyMan}
               onChange={(e) => {
+                const nextMonthlyMan = Number(e.target.value);
                 setActivePreset(null);
-                setMonthlyMan(Number(e.target.value));
+                setMonthlyMan(nextMonthlyMan);
+                recordNextCompletion({ monthlyContributionKrw: nextMonthlyMan * 10_000 });
               }}
               className="w-full accent-[var(--brand-coral)]"
             />
@@ -397,8 +408,10 @@ export function TaxSavingAccountsCalculator({
               step={1}
               value={horizonYears}
               onChange={(e) => {
+                const nextYears = Number(e.target.value);
                 setActivePreset(null);
-                setHorizonYears(Number(e.target.value));
+                setHorizonYears(nextYears);
+                recordNextCompletion({ horizonYears: nextYears });
               }}
               className="w-full accent-[var(--brand-coral)]"
             />
@@ -412,14 +425,30 @@ export function TaxSavingAccountsCalculator({
             </label>
             <input
               id="price-return-input"
-              type="number"
-              min={0}
-              max={20}
-              step={0.1}
-              value={annualPriceReturnPct}
+              data-testid="price-return-input"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={priceReturnDraft}
               onChange={(e) => {
+                const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
+                if (cleaned === null) return;
+                setPriceReturnDraft(cleaned);
                 setActivePreset(null);
-                setAnnualPriceReturnPct(Number(e.target.value) || 0);
+                const parsed = parseNumericDraft(cleaned);
+                const nextReturn = parsed === null ? 0 : Math.min(20, Math.max(0, parsed));
+                setAnnualPriceReturnPct(nextReturn);
+                recordNextCompletion({ annualPriceReturnPct: nextReturn });
+              }}
+              onBlur={() => {
+                const committed = commitNumericDraft(priceReturnDraft, {
+                  min: 0,
+                  max: 20,
+                  fallback: 0,
+                  decimals: 1,
+                });
+                setAnnualPriceReturnPct(committed.value);
+                setPriceReturnDraft(committed.text);
               }}
               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
             />
@@ -430,14 +459,30 @@ export function TaxSavingAccountsCalculator({
             </label>
             <input
               id="dividend-yield-input"
-              type="number"
-              min={0}
-              max={10}
-              step={0.1}
-              value={annualDividendYieldPct}
+              data-testid="dividend-yield-input"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={dividendYieldDraft}
               onChange={(e) => {
+                const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
+                if (cleaned === null) return;
+                setDividendYieldDraft(cleaned);
                 setActivePreset(null);
-                setAnnualDividendYieldPct(Number(e.target.value) || 0);
+                const parsed = parseNumericDraft(cleaned);
+                const nextYield = parsed === null ? 0 : Math.min(10, Math.max(0, parsed));
+                setAnnualDividendYieldPct(nextYield);
+                recordNextCompletion({ annualDividendYieldPct: nextYield });
+              }}
+              onBlur={() => {
+                const committed = commitNumericDraft(dividendYieldDraft, {
+                  min: 0,
+                  max: 10,
+                  fallback: 0,
+                  decimals: 1,
+                });
+                setAnnualDividendYieldPct(committed.value);
+                setDividendYieldDraft(committed.text);
               }}
               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
             />
@@ -453,7 +498,10 @@ export function TaxSavingAccountsCalculator({
                 type="button"
                 data-testid="withdrawal-pension-55"
                 aria-pressed={withdrawalMode === 'pension_55'}
-                onClick={() => setWithdrawalMode('pension_55')}
+                onClick={() => {
+                  setWithdrawalMode('pension_55');
+                  recordNextCompletion({ withdrawalMode: 'pension_55' });
+                }}
                 className={`rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
                   withdrawalMode === 'pension_55'
                     ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
@@ -466,7 +514,10 @@ export function TaxSavingAccountsCalculator({
                 type="button"
                 data-testid="withdrawal-early-cancel"
                 aria-pressed={withdrawalMode === 'early_cancel'}
-                onClick={() => setWithdrawalMode('early_cancel')}
+                onClick={() => {
+                  setWithdrawalMode('early_cancel');
+                  recordNextCompletion({ withdrawalMode: 'early_cancel' });
+                }}
                 className={`rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
                   withdrawalMode === 'early_cancel'
                     ? 'bg-[var(--semantic-pressure)] text-white'
@@ -484,7 +535,11 @@ export function TaxSavingAccountsCalculator({
                 type="checkbox"
                 data-testid="toggle-reinvest-credit"
                 checked={reinvestTaxCredit}
-                onChange={(e) => setReinvestTaxCredit(e.target.checked)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setReinvestTaxCredit(checked);
+                  recordNextCompletion({ reinvestTaxCredit: checked });
+                }}
                 className="h-4 w-4 accent-[var(--brand-coral)]"
               />
               <span>세액공제 환급금 재투자</span>
@@ -494,7 +549,11 @@ export function TaxSavingAccountsCalculator({
                 type="checkbox"
                 data-testid="toggle-isa-transfer"
                 checked={enableIsaToPensionTransfer}
-                onChange={(e) => setEnableIsaToPensionTransfer(e.target.checked)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setEnableIsaToPensionTransfer(checked);
+                  recordNextCompletion({ enableIsaToPensionTransfer: checked });
+                }}
                 className="h-4 w-4 accent-[var(--brand-coral)]"
               />
               <span>ISA 3년 만기 연금저축 이전 (최대 300만 추가 공제)</span>
@@ -526,18 +585,7 @@ export function TaxSavingAccountsCalculator({
                   aria-pressed={isSelected}
                   onClick={() => {
                     setSelectedStrategy(item.strategyCode);
-                    const nextRes = simulateTaxSavingAccounts({
-                      salaryBracket,
-                      monthlyContributionKrw: monthlyMan * 10_000,
-                      horizonYears,
-                      annualPriceReturnPct,
-                      annualDividendYieldPct,
-                      withdrawalMode,
-                      reinvestTaxCredit,
-                      enableIsaToPensionTransfer,
-                      selectedStrategy: item.strategyCode,
-                    });
-                    recordToolCompletion('tax-saving-accounts', nextRes.grade);
+                    recordNextCompletion({ selectedStrategy: item.strategyCode });
                   }}
                   className={`w-full rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                     isSelected

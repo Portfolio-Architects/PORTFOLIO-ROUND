@@ -386,4 +386,230 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await page.emulateMedia({ colorScheme: 'light' });
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Smooth Backspace, key-by-key decimal typing, slider/preset sync & blur clamping across numeric inputs', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // 1. Calculator 1 (/tools/us-stock-tax): Simple gain/loss + Precision lot decimal inputs
+    await page.goto('/tools/us-stock-tax');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    const gainInput = page.getByTestId('simple-gain-input');
+    const gainSlider = page.getByTestId('simple-gain-slider');
+    await expect(gainInput).toHaveValue('1000');
+    await gainInput.click();
+    await gainInput.press('End');
+    for (let i = 0; i < 4; i += 1) {
+      await gainInput.press('Backspace');
+    }
+    // Must remain empty while editing (never snap back to "0")
+    await expect(gainInput).toHaveValue('');
+    await gainInput.pressSequentially('2500');
+    await expect(gainInput).toHaveValue('2500');
+    await expect(gainSlider).toHaveValue('2500');
+
+    // Over-max clamps cleanly on blur; empty commits to "0" on blur
+    await gainInput.fill('250000');
+    await gainInput.blur();
+    await expect(gainInput).toHaveValue('200000');
+
+    await gainInput.fill('');
+    await expect(gainInput).toHaveValue('');
+    await gainInput.blur();
+    await expect(gainInput).toHaveValue('0');
+
+    // Slider change resyncs text draft
+    await gainSlider.fill('1500');
+    await expect(gainInput).toHaveValue('1500');
+
+    // Simple loss Backspace + key-by-key typing + slider sync + empty blur
+    const lossInput = page.getByTestId('simple-loss-input');
+    const lossSlider = page.getByTestId('simple-loss-slider');
+    await expect(lossInput).toHaveValue('500');
+    await lossInput.click();
+    await lossInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await lossInput.press('Backspace');
+    }
+    await expect(lossInput).toHaveValue('');
+    await lossInput.pressSequentially('350');
+    await expect(lossInput).toHaveValue('350');
+    await expect(lossSlider).toHaveValue('350');
+    await lossInput.fill('');
+    await lossInput.blur();
+    await expect(lossInput).toHaveValue('0');
+
+    // Precision mode lot decimal inputs: buyPrice, currentPrice, sellShares
+    await page.getByTestId('mode-precision-btn').click();
+    await expect(page.getByTestId('precision-mode-panel')).toBeVisible();
+    const firstLot = page.getByTestId('precision-lot-row').first();
+    const buyPriceInput = firstLot.getByTestId('precision-lot-buy-price');
+    const currentPriceInput = firstLot.getByTestId('precision-lot-current-price');
+    const sellSharesInput = firstLot.getByTestId('precision-lot-sell-shares');
+
+    // Backspace "95" -> "" -> type "102." -> verify dot stays -> "75" -> "102.75"
+    await expect(buyPriceInput).toHaveValue('95');
+    await buyPriceInput.click();
+    await buyPriceInput.press('End');
+    await buyPriceInput.press('Backspace');
+    await buyPriceInput.press('Backspace');
+    await expect(buyPriceInput).toHaveValue('');
+    await buyPriceInput.pressSequentially('102.');
+    await expect(buyPriceInput).toHaveValue('102.');
+    await buyPriceInput.pressSequentially('75');
+    await expect(buyPriceInput).toHaveValue('102.75');
+    await buyPriceInput.blur();
+    await expect(buyPriceInput).toHaveValue('102.75');
+
+    // Backspace "145" -> "" -> type "155.5"
+    await expect(currentPriceInput).toHaveValue('145');
+    await currentPriceInput.click();
+    await currentPriceInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await currentPriceInput.press('Backspace');
+    }
+    await expect(currentPriceInput).toHaveValue('');
+    await currentPriceInput.pressSequentially('155.5');
+    await expect(currentPriceInput).toHaveValue('155.5');
+    await currentPriceInput.blur();
+    await expect(currentPriceInput).toHaveValue('155.5');
+
+    // Backspace "140" -> "" -> type "0.05" (intermediate "0." and "0.0" preserved) -> empty blur commits "0"
+    await expect(sellSharesInput).toHaveValue('140');
+    await sellSharesInput.click();
+    await sellSharesInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await sellSharesInput.press('Backspace');
+    }
+    await expect(sellSharesInput).toHaveValue('');
+    await sellSharesInput.pressSequentially('0.0');
+    await expect(sellSharesInput).toHaveValue('0.0');
+    await sellSharesInput.pressSequentially('5');
+    await expect(sellSharesInput).toHaveValue('0.05');
+    await sellSharesInput.blur();
+    await expect(sellSharesInput).toHaveValue('0.05');
+
+    await sellSharesInput.fill('');
+    await expect(sellSharesInput).toHaveValue('');
+    await sellSharesInput.blur();
+    await expect(sellSharesInput).toHaveValue('0');
+
+    // 2. Calculator 2 (/tools/tax-saving-accounts): price-return-input & dividend-yield-input
+    await page.goto('/tools/tax-saving-accounts');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    const priceReturnInput = page.getByTestId('price-return-input');
+    const dividendYieldInput = page.getByTestId('dividend-yield-input');
+
+    // Backspace "7.5" -> "7." -> "7" -> "" -> type "8.4"
+    await expect(priceReturnInput).toHaveValue('7.5');
+    await priceReturnInput.click();
+    await priceReturnInput.press('End');
+    await priceReturnInput.press('Backspace');
+    await expect(priceReturnInput).toHaveValue('7.');
+    await priceReturnInput.press('Backspace');
+    await priceReturnInput.press('Backspace');
+    await expect(priceReturnInput).toHaveValue('');
+    await priceReturnInput.pressSequentially('8.');
+    await expect(priceReturnInput).toHaveValue('8.');
+    await priceReturnInput.pressSequentially('4');
+    await expect(priceReturnInput).toHaveValue('8.4');
+    await priceReturnInput.blur();
+    await expect(priceReturnInput).toHaveValue('8.4');
+
+    // Over-max clamps on blur to 20; empty commits to 0
+    await priceReturnInput.fill('35');
+    await priceReturnInput.blur();
+    await expect(priceReturnInput).toHaveValue('20');
+    await priceReturnInput.fill('');
+    await priceReturnInput.blur();
+    await expect(priceReturnInput).toHaveValue('0');
+
+    // Backspace "1.3" -> "" -> type "0.5" -> over-max clamps to 10
+    await expect(dividendYieldInput).toHaveValue('1.3');
+    await dividendYieldInput.click();
+    await dividendYieldInput.press('End');
+    for (let i = 0; i < 3; i += 1) {
+      await dividendYieldInput.press('Backspace');
+    }
+    await expect(dividendYieldInput).toHaveValue('');
+    await dividendYieldInput.pressSequentially('0.5');
+    await expect(dividendYieldInput).toHaveValue('0.5');
+    await dividendYieldInput.blur();
+    await expect(dividendYieldInput).toHaveValue('0.5');
+    await dividendYieldInput.fill('18');
+    await dividendYieldInput.blur();
+    await expect(dividendYieldInput).toHaveValue('10');
+
+    // Preset click resynchronizes both decimal drafts
+    await page.getByTestId('preset-nasdaq100').click();
+    await expect(priceReturnInput).toHaveValue('9.8');
+    await expect(dividendYieldInput).toHaveValue('0.7');
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Calculator 2 completion badge records consistently on withdrawal toggles, tax checkboxes & sliders (0/2 -> 2/2)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    const resetAndVisitAccounts = async () => {
+      await page.goto('/tools/tax-saving-accounts');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.evaluate(() => window.localStorage.removeItem('round-tools-progress-v1'));
+      await page.reload();
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('tool-completion-count')).toContainText('0/2');
+    };
+
+    // 1. Withdrawal early-cancel button
+    await resetAndVisitAccounts();
+    await page.getByTestId('withdrawal-early-cancel').click();
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    // 2. Withdrawal pension-55 button
+    await resetAndVisitAccounts();
+    await page.getByTestId('withdrawal-pension-55').click();
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    // 3. Reinvest tax-credit checkbox
+    await resetAndVisitAccounts();
+    await page.getByTestId('toggle-reinvest-credit').uncheck();
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    // 4. ISA-to-pension transfer checkbox
+    await resetAndVisitAccounts();
+    await page.getByTestId('toggle-isa-transfer').uncheck();
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    // 5. Monthly contribution range slider
+    await resetAndVisitAccounts();
+    await page.getByTestId('monthly-contrib-slider').fill('120');
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    // 6. Horizon years range slider -> complete Calculator 1 too -> /tools hub shows 2/2
+    await resetAndVisitAccounts();
+    await page.getByTestId('horizon-years-slider').fill('20');
+    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
+
+    await page.goto('/tools/us-stock-tax');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('toggle-tlh').click();
+    await expect(page.getByTestId('tool-completion-count')).toContainText('2/2');
+
+    await page.goto('/tools');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('hub-completion-ratio')).toHaveText('2/2');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });
