@@ -8,6 +8,8 @@ import {
 } from '@second-order/shared/client';
 import {
   filterFeedAndReconcileDonut,
+  HOME_FEED_PAGE_SIZE,
+  sliceHomeFeedWindow,
   type FeedContentTypeFilter,
   type FeedMarketFilter,
   type FeedPeriod,
@@ -84,6 +86,7 @@ export function HomeDashboard({
   const [selectedSector, setSelectedSector] = useState<SectorCode | null>(initialFilter.sector);
   const [thesisStatus, setThesisStatus] = useState<FeedThesisFilter>(initialFilter.thesisStatus);
   const [query, setQuery] = useState<string>(initialFilter.query);
+  const [visibleLimit, setVisibleLimit] = useState<number>(HOME_FEED_PAGE_SIZE);
 
   const sectorsByCode = useMemo(
     () => new Map<SectorCode, SectorRecord>(sectors.map((s) => [s.code, s])),
@@ -177,6 +180,21 @@ export function HomeDashboard({
     query.trim() !== '';
   const hasNarrowingFilter = period !== 'all' || hasNonPeriodFilter;
 
+  useEffect(() => {
+    if (!hasNarrowingFilter) {
+      setVisibleLimit(HOME_FEED_PAGE_SIZE);
+    }
+  }, [hasNarrowingFilter]);
+
+  const feedWindow = useMemo(
+    () =>
+      sliceHomeFeedWindow(visibleItems, {
+        hasActiveFilter: hasNarrowingFilter,
+        visibleLimit,
+      }),
+    [visibleItems, hasNarrowingFilter, visibleLimit],
+  );
+
   const handleResetFilters = () => {
     const itemsInCurrentPeriod = filterFeedAndReconcileDonut(
       initialItems,
@@ -199,6 +217,7 @@ export function HomeDashboard({
     setSelectedSector(null);
     setThesisStatus('all');
     setQuery('');
+    setVisibleLimit(HOME_FEED_PAGE_SIZE);
   };
 
   return (
@@ -233,9 +252,16 @@ export function HomeDashboard({
                   data-testid="feed-visible-count"
                   className="font-mono-num text-[var(--ink-primary)]"
                 >
-                  {visibleItems.length}
+                  {feedWindow.items.length}
                 </strong>
-                건
+                {feedWindow.isCapped ? (
+                  <>
+                    {' '}
+                    / <span className="font-mono-num">{feedWindow.totalCount}</span>건
+                  </>
+                ) : (
+                  '건'
+                )}
               </span>
             </div>
 
@@ -308,7 +334,7 @@ export function HomeDashboard({
 
         {/* Unified Feed Stream */}
         <UnifiedFeed
-          items={visibleItems}
+          items={feedWindow.items}
           sectorsByCode={sectorsByCode}
           emptyStateText={texts.emptyState}
           adConfig={adConfig}
@@ -318,6 +344,38 @@ export function HomeDashboard({
           onSelectCompanyQuery={(term) => setQuery(term)}
           onResetFilters={hasNarrowingFilter ? handleResetFilters : undefined}
         />
+
+        {!hasNarrowingFilter && feedWindow.totalCount > HOME_FEED_PAGE_SIZE && (
+          <div
+            data-testid="home-feed-pagination"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3.5"
+          >
+            {feedWindow.hasMore ? (
+              <button
+                type="button"
+                data-testid="home-feed-load-more"
+                onClick={() => setVisibleLimit((prev) => prev + HOME_FEED_PAGE_SIZE)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--surface-canvas)]"
+              >
+                <span>더 보기</span>
+                <span className="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
+                  {feedWindow.remainingCount}건 남음
+                </span>
+              </button>
+            ) : (
+              <span className="text-xs text-[var(--ink-muted)]">
+                전체 <span className="font-mono-num">{feedWindow.totalCount}</span>건 표시 중
+              </span>
+            )}
+            <a
+              href="/research"
+              data-testid="home-feed-archive-link"
+              className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+            >
+              리서치 전체 보기 →
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

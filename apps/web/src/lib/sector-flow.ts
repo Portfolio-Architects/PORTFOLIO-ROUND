@@ -11,9 +11,20 @@ export interface SectorFlowPeriodMetrics {
   dollarVolume: number;
   dollarVolumeDisplay: string;
   sharePct: number;
+  baselineDollarVolume?: number;
+  shareDeltaPp?: number;
   startDate?: string;
   endDate?: string;
   dateRangeDisplay?: string;
+}
+
+export interface SectorShareShift {
+  ticker: string;
+  label: string;
+  colorHex: string;
+  sectorCode: SectorCode;
+  deltaPp: number;
+  deltaDisplay: string;
 }
 
 export interface SectorFlowItem {
@@ -30,6 +41,12 @@ export interface SectorFlowItem {
 export interface SectorFlowPeriodSummary {
   totalDollarVolume: number;
   totalDollarVolumeDisplay: string;
+  baselineTotalDollarVolume?: number;
+  baselineTotalDollarVolumeDisplay?: string;
+  volumeVsBaselinePct?: number;
+  volumeVsBaselineDisplay?: string;
+  topShareGain?: SectorShareShift | null;
+  topShareLoss?: SectorShareShift | null;
   avgReturnPct: number;
   avgReturnDisplay: string;
   direction: SectorFlowDirection;
@@ -129,7 +146,7 @@ export const SECTOR_FLOW_SPECS: readonly SectorFlowSpec[] = [
 ];
 
 export const SECTOR_FLOW_CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_ROW_ID = 'sector_flow_v4';
+const CACHE_ROW_ID = 'sector_flow_v5';
 const FETCH_TIMEOUT_MS = 5_000;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
@@ -157,8 +174,19 @@ export function formatTradingDateRange(startDate: string, endDate: string): stri
   return startDate === endDate ? endMd : `${startMd}~${endMd}`;
 }
 
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function formatSignedOneDecimal(raw: number, suffix: string): { value: number; display: string } {
+  const rounded = round1(raw);
+  if (rounded > 0) return { value: rounded, display: `+${rounded.toFixed(1)}${suffix}` };
+  if (rounded < 0) return { value: rounded, display: `-${Math.abs(rounded).toFixed(1)}${suffix}` };
+  return { value: 0, display: `0.0${suffix}` };
 }
 
 function formatReturn(rawPct: number): {
@@ -307,9 +335,9 @@ export function parseYahooSectorChart(
   const prev5Close = bars[Math.max(0, n - 6)]!.close;
   const prev20Close = bars[Math.max(0, n - 21)]!.close;
 
-  const sumDollarVol = (slice: DailyBar[]) =>
+  const sumDollarVol = (slice: DailyBar[], useLatestPriceOnLast = true) =>
     slice.reduce((acc, b, idx) => {
-      const price = idx === slice.length - 1 ? latestPrice : b.close;
+      const price = useLatestPriceOnLast && idx === slice.length - 1 ? latestPrice : b.close;
       return acc + price * b.vol;
     }, 0);
 
@@ -318,6 +346,25 @@ export function parseYahooSectorChart(
   const dv1d = latestPrice * latestBar.vol;
   const dv1w = sumDollarVol(slice1w);
   const dv1m = sumDollarVol(slice1m);
+
+  // Non-overlapping preceding 20-trading-day baselines for volume activity & share rotation stats
+  const baseSlice1d = bars.slice(Math.max(0, n - 21), Math.max(0, n - 1));
+  const baseDv1d =
+    baseSlice1d.length >= 5 ? sumDollarVol(baseSlice1d, false) / baseSlice1d.length : undefined;
+
+  const start1wIdx = Math.max(0, n - 5);
+  const baseSlice1w = bars.slice(Math.max(0, start1wIdx - 20), start1wIdx);
+  const baseDv1w =
+    baseSlice1w.length >= 5
+      ? (sumDollarVol(baseSlice1w, false) / baseSlice1w.length) * slice1w.length
+      : undefined;
+
+  const start1mIdx = Math.max(0, n - 20);
+  const baseSlice1m = bars.slice(Math.max(0, start1mIdx - 20), start1mIdx);
+  const baseDv1m =
+    baseSlice1m.length >= 10
+      ? (sumDollarVol(baseSlice1m, false) / baseSlice1m.length) * slice1m.length
+      : undefined;
 
   const endDate = formatUsTradingDate(latestBar.t);
   const start1wDate = formatUsTradingDate(slice1w[0]!.t);
@@ -344,6 +391,7 @@ export function parseYahooSectorChart(
         dollarVolume: Math.round(dv1d),
         dollarVolumeDisplay: formatDollarVolume(dv1d),
         sharePct: 0,
+        ...(baseDv1d !== undefined ? { baselineDollarVolume: Math.round(baseDv1d) } : {}),
         startDate: endDate,
         endDate,
         dateRangeDisplay: formatTradingDateRange(endDate, endDate),
@@ -353,6 +401,7 @@ export function parseYahooSectorChart(
         dollarVolume: Math.round(dv1w),
         dollarVolumeDisplay: formatDollarVolume(dv1w),
         sharePct: 0,
+        ...(baseDv1w !== undefined ? { baselineDollarVolume: Math.round(baseDv1w) } : {}),
         startDate: start1wDate,
         endDate,
         dateRangeDisplay: formatTradingDateRange(start1wDate, endDate),
@@ -362,6 +411,7 @@ export function parseYahooSectorChart(
         dollarVolume: Math.round(dv1m),
         dollarVolumeDisplay: formatDollarVolume(dv1m),
         sharePct: 0,
+        ...(baseDv1m !== undefined ? { baselineDollarVolume: Math.round(baseDv1m) } : {}),
         startDate: start1mDate,
         endDate,
         dateRangeDisplay: formatTradingDateRange(start1mDate, endDate),
@@ -406,6 +456,96 @@ export function finalizeSectorFlowSnapshot(
       }
     }
 
+    const hasBaseline =
+      items.length > 0 &&
+      totalDv > 0 &&
+      items.every(
+        (item) =>
+          typeof item.periods[period].baselineDollarVolume === 'number' &&
+          Number.isFinite(item.periods[period].baselineDollarVolume) &&
+          item.periods[period].baselineDollarVolume! > 0,
+      );
+
+    let baselineFields: Partial<SectorFlowPeriodSummary> = {};
+    if (hasBaseline) {
+      const baselineTotalDv = items.reduce(
+        (acc, item) => acc + (item.periods[period].baselineDollarVolume ?? 0),
+        0,
+      );
+      if (baselineTotalDv > 0) {
+        const vsFmt = formatSignedOneDecimal(
+          ((totalDv - baselineTotalDv) / baselineTotalDv) * 100,
+          '%',
+        );
+
+        let topGainItem: SectorFlowItem | null = null;
+        let topGainDelta = 0;
+        let topLossItem: SectorFlowItem | null = null;
+        let topLossDelta = 0;
+
+        for (const item of items) {
+          const m = item.periods[period];
+          const currentShare = (m.dollarVolume / totalDv) * 100;
+          const baseShare = ((m.baselineDollarVolume ?? 0) / baselineTotalDv) * 100;
+          const deltaPp = round2(currentShare - baseShare);
+          m.shareDeltaPp = deltaPp;
+
+          if (
+            deltaPp > topGainDelta ||
+            (deltaPp > 0 &&
+              deltaPp === topGainDelta &&
+              topGainItem &&
+              m.dollarVolume > topGainItem.periods[period].dollarVolume)
+          ) {
+            topGainItem = item;
+            topGainDelta = deltaPp;
+          }
+          if (
+            deltaPp < topLossDelta ||
+            (deltaPp < 0 &&
+              deltaPp === topLossDelta &&
+              topLossItem &&
+              m.dollarVolume > topLossItem.periods[period].dollarVolume)
+          ) {
+            topLossItem = item;
+            topLossDelta = deltaPp;
+          }
+        }
+
+        const gainFmt = topGainItem ? formatSignedOneDecimal(topGainDelta, '%p') : null;
+        const lossFmt = topLossItem ? formatSignedOneDecimal(topLossDelta, '%p') : null;
+
+        baselineFields = {
+          baselineTotalDollarVolume: Math.round(baselineTotalDv),
+          baselineTotalDollarVolumeDisplay: formatDollarVolume(baselineTotalDv),
+          volumeVsBaselinePct: vsFmt.value,
+          volumeVsBaselineDisplay: vsFmt.display,
+          topShareGain:
+            topGainItem && gainFmt && gainFmt.value > 0
+              ? {
+                  ticker: topGainItem.ticker,
+                  label: topGainItem.label,
+                  colorHex: topGainItem.colorHex,
+                  sectorCode: topGainItem.sectorCode,
+                  deltaPp: gainFmt.value,
+                  deltaDisplay: gainFmt.display,
+                }
+              : null,
+          topShareLoss:
+            topLossItem && lossFmt && lossFmt.value < 0
+              ? {
+                  ticker: topLossItem.ticker,
+                  label: topLossItem.label,
+                  colorHex: topLossItem.colorHex,
+                  sectorCode: topLossItem.sectorCode,
+                  deltaPp: lossFmt.value,
+                  deltaDisplay: lossFmt.display,
+                }
+              : null,
+        };
+      }
+    }
+
     const avgRaw =
       items.length > 0
         ? items.reduce((acc, item) => acc + item.periods[period].returnPct, 0) / items.length
@@ -416,6 +556,7 @@ export function finalizeSectorFlowSnapshot(
     summary[period] = {
       totalDollarVolume: Math.round(totalDv),
       totalDollarVolumeDisplay: formatDollarVolume(totalDv),
+      ...baselineFields,
       avgReturnPct: avgFmt.returnPct,
       avgReturnDisplay: avgFmt.returnDisplay,
       direction: avgFmt.direction,

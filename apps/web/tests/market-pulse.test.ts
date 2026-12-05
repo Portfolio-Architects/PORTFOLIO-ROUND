@@ -22,8 +22,23 @@ function specById(id: MarketPulseId) {
   return spec;
 }
 
-describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 global indicators)', () => {
-  it('parses Yahoo Finance chart payloads accurately including US 10Y bp, USD commodities, VIX, and flat normalization', () => {
+describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 10 global indicators)', () => {
+  it('defines 10 indicators in display order including DXY and BTC', () => {
+    expect(MARKET_PULSE_SPECS.map((spec) => spec.id)).toEqual([
+      'sp500',
+      'nasdaq',
+      'kospi',
+      'usdkrw',
+      'us10y',
+      'dxy',
+      'wti',
+      'gold',
+      'btc',
+      'vix',
+    ]);
+  });
+
+  it('parses Yahoo Finance chart payloads accurately including US 10Y bp, DXY, USD commodities, BTC integer USD, VIX, and flat normalization', () => {
     const fallbackIso = '2026-12-02T00:00:00.000Z';
 
     const sp = parseYahooChartResponse(
@@ -176,6 +191,58 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
       direction: 'up',
     });
 
+    const dxy = parseYahooChartResponse(
+      specById('dxy'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 104.945,
+                chartPreviousClose: 104.898,
+                regularMarketTime: 1796421599,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(dxy).toMatchObject({
+      id: 'dxy',
+      label: '달러인덱스',
+      valueDisplay: '104.95',
+      changeDisplay: '+0.04%',
+      direction: 'up',
+      source: 'yahoo',
+    });
+
+    const btc = parseYahooChartResponse(
+      specById('btc'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 44970.46,
+                chartPreviousClose: 45419.41,
+                regularMarketTime: 1796455635,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(btc).toMatchObject({
+      id: 'btc',
+      label: '비트코인',
+      valueDisplay: '$44,970',
+      changeDisplay: '-0.99%',
+      direction: 'down',
+      source: 'yahoo',
+    });
+
     const vix = parseYahooChartResponse(
       specById('vix'),
       {
@@ -266,6 +333,28 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
       source: 'naver',
     });
 
+    const dxyNaver = parseNaverResponse(
+      specById('dxy'),
+      {
+        result: {
+          closePrice: '104.90',
+          fluctuations: '-0.14',
+          fluctuationsRatio: '-0.13',
+          fluctuationsType: { code: '5' },
+          localTradedAt: '2026-12-04T18:10:00-05:00',
+        },
+      },
+      fallbackIso,
+    );
+    expect(dxyNaver).toMatchObject({
+      id: 'dxy',
+      label: '달러인덱스',
+      valueDisplay: '104.90',
+      changeDisplay: '-0.13%',
+      direction: 'down',
+      source: 'naver',
+    });
+
     const kospiFlat = parseNaverResponse(
       specById('kospi'),
       {
@@ -283,7 +372,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
     });
   });
 
-  it('persists 8-indicator snapshots in D1, serves cached quotes within TTL, and falls back to Naver & stale D1 on outages', async () => {
+  it('persists 10-indicator snapshots in D1, serves cached quotes within TTL, and falls back to Naver & stale D1 on outages', async () => {
     const db = createSeededTestD1();
     try {
       const yahooPrices: Record<string, { price: number; prev: number }> = {
@@ -291,8 +380,10 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
         '%5EIXIC': { price: 24689.01, prev: 24800.05 },
         'KRW%3DX': { price: 1327.2, prev: 1325.4 },
         '%5ETNX': { price: 5.054, prev: 4.923 },
+        'DX-Y.NYB': { price: 104.945, prev: 104.898 },
         'CL%3DF': { price: 86.85, prev: 86.99 },
         'GC%3DF': { price: 3692.7, prev: 3679.5 },
+        'BTC-USD': { price: 44970.46, prev: 45419.41 },
         '%5EVIX': { price: 18.38, prev: 19.26 },
       };
 
@@ -336,16 +427,18 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
       const t0 = Date.parse('2026-12-02T00:00:00.000Z');
       const live = await loadMarketPulse(db, { fetchFn: fetchMock, nowMs: t0 });
       expect(live.stale).toBe(false);
-      expect(live.items).toHaveLength(8);
+      expect(live.items).toHaveLength(10);
       expect(live.items.find((i) => i.id === 'kospi')?.source).toBe('naver');
       expect(live.items.find((i) => i.id === 'sp500')?.source).toBe('yahoo');
+      expect(live.items.find((i) => i.id === 'dxy')?.valueDisplay).toBe('104.95');
       expect(live.items.find((i) => i.id === 'wti')?.valueDisplay).toBe('$86.85');
       expect(live.items.find((i) => i.id === 'gold')?.valueDisplay).toBe('$3,692.7');
+      expect(live.items.find((i) => i.id === 'btc')?.valueDisplay).toBe('$44,970');
       expect(live.items.find((i) => i.id === 'vix')?.valueDisplay).toBe('18.38');
 
       // Verify D1 cache row was persisted
       const saved = await readCachedMarketPulse(db);
-      expect(saved?.items).toHaveLength(8);
+      expect(saved?.items).toHaveLength(10);
 
       // Within 3-minute TTL -> zero upstream fetch calls
       fetchMock.mockClear();
@@ -355,7 +448,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
       });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(cachedHit.stale).toBe(false);
-      expect(cachedHit.items).toHaveLength(8);
+      expect(cachedHit.items).toHaveLength(10);
 
       // After TTL expires, if ALL upstreams fail -> returns stale D1 snapshot cleanly
       const failingFetch = vi.fn<typeof fetch>(async () => makeJsonResponse({}, 503));
@@ -364,7 +457,7 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 8 globa
         nowMs: t0 + 10 * 60_000,
       });
       expect(staleFallback.stale).toBe(true);
-      expect(staleFallback.items).toHaveLength(8);
+      expect(staleFallback.items).toHaveLength(10);
       expect(staleFallback.items[0]?.id).toBe('sp500');
     } finally {
       db.close();

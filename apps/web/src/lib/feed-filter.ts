@@ -177,3 +177,50 @@ export function filterFeedAndReconcileDonut(
     donut,
   };
 }
+
+export const HOME_FEED_PAGE_SIZE = 4;
+
+export interface HomeFeedWindow<T> {
+  items: readonly T[];
+  totalCount: number;
+  remainingCount: number;
+  isCapped: boolean;
+  hasMore: boolean;
+  nextIncrement: number;
+}
+
+export function sliceHomeFeedWindow<T>(
+  visibleItems: readonly T[],
+  options: {
+    hasActiveFilter: boolean;
+    visibleLimit: number;
+    pageSize?: number;
+  },
+): HomeFeedWindow<T> {
+  const pageSize = Math.max(1, options.pageSize ?? HOME_FEED_PAGE_SIZE);
+  const totalCount = visibleItems.length;
+
+  if (options.hasActiveFilter) {
+    return {
+      items: visibleItems,
+      totalCount,
+      remainingCount: 0,
+      isCapped: false,
+      hasMore: false,
+      nextIncrement: 0,
+    };
+  }
+
+  const effectiveLimit = Math.max(pageSize, options.visibleLimit);
+  const items = visibleItems.slice(0, effectiveLimit);
+  const remainingCount = Math.max(0, totalCount - items.length);
+
+  return {
+    items,
+    totalCount,
+    remainingCount,
+    isCapped: remainingCount > 0,
+    hasMore: remainingCount > 0,
+    nextIncrement: Math.min(pageSize, remainingCount),
+  };
+}

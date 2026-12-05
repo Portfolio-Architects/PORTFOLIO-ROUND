@@ -6,8 +6,10 @@ export type MarketPulseId =
   | 'kospi'
   | 'usdkrw'
   | 'us10y'
+  | 'dxy'
   | 'wti'
   | 'gold'
+  | 'btc'
   | 'vix';
 export type MarketPulseDirection = 'up' | 'down' | 'flat';
 export type MarketPulseSource = 'yahoo' | 'naver';
@@ -37,7 +39,7 @@ interface IndicatorSpec {
   yahooSymbol: string;
   naverUrl?: string;
   naverKind?: 'index' | 'marketIndex';
-  unit: 'points' | 'krw' | 'yield' | 'usd';
+  unit: 'points' | 'krw' | 'yield' | 'usd' | 'usd_int';
 }
 
 export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
@@ -84,6 +86,15 @@ export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
     unit: 'yield',
   },
   {
+    id: 'dxy',
+    label: '달러인덱스',
+    yahooSymbol: 'DX-Y.NYB',
+    naverUrl:
+      'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=.DXY',
+    naverKind: 'marketIndex',
+    unit: 'points',
+  },
+  {
     id: 'wti',
     label: 'WTI 유가',
     yahooSymbol: 'CL=F',
@@ -100,6 +111,12 @@ export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
       'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=GCcv1',
     naverKind: 'marketIndex',
     unit: 'usd',
+  },
+  {
+    id: 'btc',
+    label: '비트코인',
+    yahooSymbol: 'BTC-USD',
+    unit: 'usd_int',
   },
   {
     id: 'vix',
@@ -160,9 +177,11 @@ export function buildMarketPulseItem(params: {
   const valueDisplay =
     spec.unit === 'krw'
       ? formatDecimal(value, 1)
-      : spec.unit === 'usd'
-        ? `$${formatDecimal(value, value >= 1000 ? 1 : 2)}`
-        : formatDecimal(value, 2);
+      : spec.unit === 'usd_int'
+        ? `$${formatDecimal(Math.round(value), 0)}`
+        : spec.unit === 'usd'
+          ? `$${formatDecimal(value, value >= 1000 ? 1 : 2)}`
+          : formatDecimal(value, 2);
 
   return {
     id: spec.id,

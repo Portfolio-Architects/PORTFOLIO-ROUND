@@ -18,8 +18,11 @@ function buildChartPayload(params: {
   prev20Close: number;
   baseVol: number;
   latestVol: number;
+  totalBars?: number;
+  recent5Vol?: number;
+  recent20Vol?: number;
 }) {
-  const n = 30;
+  const n = params.totalBars ?? 30;
   const timestamps: number[] = [];
   const closes: number[] = [];
   const volumes: number[] = [];
@@ -29,9 +32,19 @@ function buildChartPayload(params: {
     closes.push(params.baseClose);
     volumes.push(params.baseVol);
   }
-  closes[n - 21] = params.prev20Close;
-  closes[n - 6] = params.prev5Close;
-  closes[n - 2] = params.prev1Close;
+  if (params.recent20Vol !== undefined) {
+    for (let i = Math.max(0, n - 20); i < n; i += 1) {
+      volumes[i] = params.recent20Vol;
+    }
+  }
+  if (params.recent5Vol !== undefined) {
+    for (let i = Math.max(0, n - 5); i < n; i += 1) {
+      volumes[i] = params.recent5Vol;
+    }
+  }
+  if (n >= 21) closes[n - 21] = params.prev20Close;
+  if (n >= 6) closes[n - 6] = params.prev5Close;
+  if (n >= 2) closes[n - 2] = params.prev1Close;
   closes[n - 1] = params.latestClose;
   volumes[n - 1] = params.latestVol;
 
@@ -171,6 +184,147 @@ describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns,
       direction: 'up',
     });
     expect(snapshot.items[0]!.periods['1d'].sharePct).toBeCloseTo(50.86, 1);
+  });
+
+  it('computes 20d baseline volume deltas and top share gain/loss shifts across 1d, 1w, and 1m', () => {
+    // 3 sectors with 45 trading days (clean non-overlapping 20d baselines for 1d, 1w, and 1m)
+    // Baseline daily volumes: XLK=$2B, XLV=$2B, XLF=$2B -> total baseline=$6B/day (33.33% each)
+    // 1d actual: XLK=$3B (+16.67%p gain), XLV=$2B (0%p), XLF=$1B (-16.67%p loss) -> total=$6B (0.0%)
+    // 1w actual (5d): XLK=$3B/d, XLV=$1.5B/d, XLF=$1.5B/d -> wait, let's vary totals too:
+    // Make 1d total = $5.4B (-10.0% vs $6B baseline): XLK=$2.7B (50%), XLV=$1.8B (33.33%), XLF=$0.9B (16.67%)
+    const specs = SECTOR_FLOW_SPECS.slice(0, 3);
+    const items = [
+      parseYahooSectorChart(
+        specs[0]!, // XLK: share jumps 33.33% -> 50% on 1d (+16.7%p)
+        buildChartPayload({
+          totalBars: 45,
+          baseClose: 100,
+          prev20Close: 100,
+          prev5Close: 100,
+          prev1Close: 100,
+          latestClose: 100,
+          baseVol: 20_000_000, // $2B/d
+          recent20Vol: 25_000_000, // $2.5B/d for 1m
+          recent5Vol: 24_000_000, // $2.4B/d for 1w
+          latestVol: 27_000_000, // $2.7B for 1d
+        }),
+        '2026-12-05T00:00:00.000Z',
+      )!,
+      parseYahooSectorChart(
+        specs[1]!, // XLV: steady
+        buildChartPayload({
+          totalBars: 45,
+          baseClose: 100,
+          prev20Close: 100,
+          prev5Close: 100,
+          prev1Close: 100,
+          latestClose: 100,
+          baseVol: 20_000_000, // $2B/d
+          recent20Vol: 20_000_000,
+          recent5Vol: 20_000_000,
+          latestVol: 18_000_000, // $1.8B for 1d
+        }),
+        '2026-12-05T00:00:00.000Z',
+      )!,
+      parseYahooSectorChart(
+        specs[2]!, // XLF: drops sharply
+        buildChartPayload({
+          totalBars: 45,
+          baseClose: 100,
+          prev20Close: 100,
+          prev5Close: 100,
+          prev1Close: 100,
+          latestClose: 100,
+          baseVol: 20_000_000, // $2B/d
+          recent20Vol: 15_000_000, // $1.5B/d for 1m
+          recent5Vol: 16_000_000, // $1.6B/d for 1w
+          latestVol: 9_000_000, // $0.9B for 1d
+        }),
+        '2026-12-05T00:00:00.000Z',
+      )!,
+    ];
+
+    const snapshot = finalizeSectorFlowSnapshot(items, '2026-12-05T00:00:00.000Z', false);
+
+    // 1m: current 20d total = (25*15 + 24*4 + 27 + 20*19 + 18 + 15*15 + 16*4 + 9) * 100M
+    // Verify 1m baseline is strictly the preceding 20 bars ($2B * 20 * 3 = $120B)
+    expect(snapshot.summary['1m'].baselineTotalDollarVolume).toBe(120_000_000_000);
+    expect(snapshot.summary['1m'].topShareGain).toMatchObject({
+      ticker: 'XLK',
+      label: '기술·반도체',
+      sectorCode: 'semiconductor_ai',
+    });
+    expect(snapshot.summary['1m'].topShareGain!.deltaPp).toBeGreaterThan(0);
+    expect(snapshot.summary['1m'].topShareLoss).toMatchObject({
+      ticker: 'XLF',
+      label: '금융',
+      sectorCode: 'macro_shift',
+    });
+    expect(snapshot.summary['1m'].topShareLoss!.deltaPp).toBeLessThan(0);
+
+    // 1d: top gain must be XLK, top loss must be XLF, volume vs 20d avg must be negative
+    expect(snapshot.summary['1d'].baselineTotalDollarVolume).toBeGreaterThan(5_400_000_000);
+    expect(snapshot.summary['1d'].volumeVsBaselinePct).toBeLessThan(0);
+    expect(snapshot.summary['1d'].volumeVsBaselineDisplay).toMatch(/^-\d+\.\d%$/);
+    expect(snapshot.summary['1d'].topShareGain).toMatchObject({
+      ticker: 'XLK',
+      deltaDisplay: expect.stringMatching(/^\+\d+\.\d%p$/),
+    });
+    expect(snapshot.summary['1d'].topShareLoss).toMatchObject({
+      ticker: 'XLF',
+      deltaDisplay: expect.stringMatching(/^-\d+\.\d%p$/),
+    });
+
+    // 1w: non-overlapping preceding 20d scaled to 5d
+    expect(snapshot.summary['1w'].baselineTotalDollarVolume).toBeGreaterThan(0);
+    expect(snapshot.summary['1w'].volumeVsBaselineDisplay).toBeDefined();
+    expect(snapshot.summary['1w'].topShareGain?.ticker).toBe('XLK');
+    expect(snapshot.summary['1w'].topShareLoss?.ticker).toBe('XLF');
+  });
+
+  it('normalizes zero baseline delta and omits share shifts when all sectors are unchanged or history is too short', () => {
+    const specs = SECTOR_FLOW_SPECS.slice(0, 3);
+    const flatItems = specs.map((spec) =>
+      parseYahooSectorChart(
+        spec,
+        buildChartPayload({
+          totalBars: 45,
+          baseClose: 100,
+          prev20Close: 100,
+          prev5Close: 100,
+          prev1Close: 100,
+          latestClose: 100,
+          baseVol: 10_000_000,
+          latestVol: 10_000_000,
+        }),
+        '2026-12-05T00:00:00.000Z',
+      )!,
+    );
+    const flatSnap = finalizeSectorFlowSnapshot(flatItems, '2026-12-05T00:00:00.000Z', false);
+    expect(flatSnap.summary['1d'].volumeVsBaselineDisplay).toBe('0.0%');
+    expect(flatSnap.summary['1d'].topShareGain).toBeNull();
+    expect(flatSnap.summary['1d'].topShareLoss).toBeNull();
+
+    // Short 4-bar history -> insufficient baseline window -> baseline fields omitted cleanly
+    const shortItems = specs.map((spec) =>
+      parseYahooSectorChart(
+        spec,
+        buildChartPayload({
+          totalBars: 4,
+          baseClose: 100,
+          prev20Close: 100,
+          prev5Close: 100,
+          prev1Close: 100,
+          latestClose: 101,
+          baseVol: 10_000_000,
+          latestVol: 12_000_000,
+        }),
+        '2026-12-05T00:00:00.000Z',
+      )!,
+    );
+    const shortSnap = finalizeSectorFlowSnapshot(shortItems, '2026-12-05T00:00:00.000Z', false);
+    expect(shortSnap.summary['1d'].baselineTotalDollarVolume).toBeUndefined();
+    expect(shortSnap.summary['1d'].volumeVsBaselineDisplay).toBeUndefined();
   });
 
   it('caches 9 SPDR snapshots in D1 and falls back to stale cache when upstream fails', async () => {

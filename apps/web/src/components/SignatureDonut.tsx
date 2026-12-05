@@ -8,6 +8,7 @@ import {
   type SectorFlowItem,
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
+  type SectorShareShift,
 } from '../lib/sector-flow.js';
 
 interface SignatureDonutProps {
@@ -195,6 +196,24 @@ export function SignatureDonut({
 
   const hasLiveFlow = Boolean(sectorFlow && sectorFlow.items.length > 0);
   const periodSummary = sectorFlow?.summary[marketPeriod] ?? null;
+  const hasFlowStats = Boolean(
+    hasLiveFlow &&
+      periodSummary &&
+      typeof periodSummary.baselineTotalDollarVolume === 'number' &&
+      periodSummary.baselineTotalDollarVolume > 0 &&
+      typeof periodSummary.volumeVsBaselineDisplay === 'string',
+  );
+  const baselineVol =
+    hasFlowStats && periodSummary?.baselineTotalDollarVolume
+      ? formatVolumeForDisplay(
+          periodSummary.baselineTotalDollarVolume,
+          periodSummary.baselineTotalDollarVolumeDisplay ?? '',
+        )
+      : null;
+  const baselineHeading = marketPeriod === '1m' ? '직전 20일 대비' : '20일 평균 대비';
+  const baselineSubPrefix =
+    marketPeriod === '1d' ? '일평균' : marketPeriod === '1w' ? '5일 평균' : '직전';
+  const shareShiftSubPrefix = marketPeriod === '1m' ? '직전 대비' : '평균 대비';
 
   const activeTicker = hoveredTicker ?? selectedTicker;
   const activeRow = activeTicker
@@ -277,6 +296,77 @@ export function SignatureDonut({
     }
     setSelectedTicker(ticker);
     onSelectSector(sectorCode);
+  };
+
+  const renderShareShiftCell = (
+    kind: 'gain' | 'loss',
+    heading: string,
+    shift: SectorShareShift | null | undefined,
+  ) => {
+    if (!shift) {
+      return (
+        <div
+          data-flow-stat={kind}
+          className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:border-l @[440px]:border-[var(--border-hairline)] @[440px]:px-3.5 @[440px]:py-0.5 @[440px]:last:pr-0"
+        >
+          <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+            {heading}
+          </span>
+          <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[440px]:mt-1 @[440px]:text-[15px]">
+            --
+          </span>
+        </div>
+      );
+    }
+
+    const isSelected = selectedTicker === shift.ticker;
+    const isHovered = hoveredTicker === shift.ticker;
+
+    return (
+      <div className="@[440px]:border-l @[440px]:border-[var(--border-hairline)] @[440px]:px-2 @[440px]:last:pr-0">
+        <button
+          type="button"
+          data-flow-stat={kind}
+          data-flow-ticker={shift.ticker}
+          aria-pressed={isSelected}
+          aria-label={`${heading} ${shift.label} ${shareShiftSubPrefix} ${shift.deltaDisplay} 필터링`}
+          onClick={() => handleToggleRow(shift.ticker, shift.sectorCode)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') setHoveredTicker(shift.ticker);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === 'mouse') setHoveredTicker(null);
+          }}
+          onFocus={() => setHoveredTicker(shift.ticker)}
+          onBlur={() => setHoveredTicker(null)}
+          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:px-2 @[440px]:py-1 ${
+            isSelected
+              ? 'bg-[var(--surface-accent-soft)]'
+              : isHovered
+                ? 'bg-[var(--surface-canvas)]'
+                : 'hover:bg-[var(--surface-canvas)]'
+          }`}
+        >
+          <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+            {heading}
+          </span>
+          <span className="flex min-w-0 items-baseline gap-1.5 @[440px]:mt-1 @[440px]:flex-col @[440px]:gap-0.5">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+              <span
+                className="h-2 w-2 shrink-0 rounded-[2.5px]"
+                style={{ backgroundColor: shift.colorHex }}
+                aria-hidden="true"
+              />
+              <span className="truncate">{shift.label}</span>
+            </span>
+            <span className="shrink-0 text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+              <span className="hidden @[440px]:inline">{shareShiftSubPrefix} </span>
+              <span className="font-mono-num">{shift.deltaDisplay}</span>
+            </span>
+          </span>
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -738,6 +828,37 @@ export function SignatureDonut({
           </ul>
         </div>
       </div>
+
+      {/* Row 3: Compact 3-Column Hairline Flow Rotation Stats (A2) */}
+      {hasFlowStats && periodSummary && baselineVol && (
+        <div
+          data-testid="sector-flow-stats"
+          className="mt-4 border-t border-[var(--border-hairline)] pt-3.5"
+        >
+          <div className="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-3 @[440px]:gap-0">
+            <div
+              data-flow-stat="volume"
+              className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:py-1 @[440px]:pl-0 @[440px]:pr-3"
+            >
+              <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+                {baselineHeading}
+              </span>
+              <span className="flex items-baseline gap-1.5 @[440px]:mt-1 @[440px]:flex-col @[440px]:gap-0.5">
+                <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+                  {periodSummary.volumeVsBaselineDisplay}
+                </span>
+                <span className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+                  {baselineSubPrefix}{' '}
+                  <span className="font-mono-num">{baselineVol.text}</span>
+                </span>
+              </span>
+            </div>
+
+            {renderShareShiftCell('gain', '비중 확대 1위', periodSummary.topShareGain)}
+            {renderShareShiftCell('loss', '비중 축소 1위', periodSummary.topShareLoss)}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

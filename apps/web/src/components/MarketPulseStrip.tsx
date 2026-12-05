@@ -11,7 +11,7 @@ interface MarketPulseStripProps {
 }
 
 const DEFAULT_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
-const EXPECTED_INDICATOR_COUNT = 8;
+const EXPECTED_INDICATOR_COUNT = 10;
 
 function formatKstTimestamp(iso: string): string {
   const ms = Date.parse(iso);
@@ -177,7 +177,7 @@ export function MarketPulseStrip({
         </div>
       )}
 
-      {/* Continuous Horizontal Marquee Ticker: S&P 500, 나스닥, KOSPI, 미 10년물, WTI 유가, 금, VIX */}
+      {/* Continuous Horizontal Marquee Ticker: S&P 500, 나스닥, KOSPI, 미 10년물, 달러인덱스, WTI 유가, 금, 비트코인, VIX */}
       {tickerItems.length > 0 && (
         <div
           data-testid="market-pulse-marquee"

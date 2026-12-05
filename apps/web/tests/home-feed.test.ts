@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { SECTOR_CODES } from '@second-order/shared';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
+  HOME_FEED_PAGE_SIZE,
+  sliceHomeFeedWindow,
+} from '../src/lib/feed-filter.js';
+import {
   fetchUnifiedPublishedFeed,
   filterFeedAndReconcileDonut,
   type ColumnFeedItem,
@@ -201,5 +205,67 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     expect(krRes.visibleItems.map((i) => i.id)).toEqual(['col-kr-only']);
     expect(krRes.donut.total).toBe(1);
     expect(krRes.donut.bySector.get('other')?.count).toBe(0);
+  });
+
+  it('caps unfiltered home feed to 4 items, expands in 4-item steps, and bypasses cap when filters are active', () => {
+    expect(HOME_FEED_PAGE_SIZE).toBe(4);
+    const items = Array.from({ length: 10 }, (_, i) => `item-${i + 1}`);
+
+    // <= 4 items: never capped
+    const shortWin = sliceHomeFeedWindow(items.slice(0, 3), {
+      hasActiveFilter: false,
+      visibleLimit: HOME_FEED_PAGE_SIZE,
+    });
+    expect(shortWin).toEqual({
+      items: ['item-1', 'item-2', 'item-3'],
+      totalCount: 3,
+      remainingCount: 0,
+      isCapped: false,
+      hasMore: false,
+      nextIncrement: 0,
+    });
+
+    // > 4 items, initial window
+    const page1 = sliceHomeFeedWindow(items, {
+      hasActiveFilter: false,
+      visibleLimit: 4,
+    });
+    expect(page1.items).toEqual(['item-1', 'item-2', 'item-3', 'item-4']);
+    expect(page1.totalCount).toBe(10);
+    expect(page1.remainingCount).toBe(6);
+    expect(page1.isCapped).toBe(true);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextIncrement).toBe(4);
+
+    // Expanded by +4
+    const page2 = sliceHomeFeedWindow(items, {
+      hasActiveFilter: false,
+      visibleLimit: 8,
+    });
+    expect(page2.items).toHaveLength(8);
+    expect(page2.remainingCount).toBe(2);
+    expect(page2.isCapped).toBe(true);
+    expect(page2.hasMore).toBe(true);
+    expect(page2.nextIncrement).toBe(2);
+
+    // Expanded past total
+    const page3 = sliceHomeFeedWindow(items, {
+      hasActiveFilter: false,
+      visibleLimit: 12,
+    });
+    expect(page3.items).toHaveLength(10);
+    expect(page3.remainingCount).toBe(0);
+    expect(page3.isCapped).toBe(false);
+    expect(page3.hasMore).toBe(false);
+
+    // Active filter or search bypasses cap completely
+    const filtered = sliceHomeFeedWindow(items, {
+      hasActiveFilter: true,
+      visibleLimit: 4,
+    });
+    expect(filtered.items).toHaveLength(10);
+    expect(filtered.remainingCount).toBe(0);
+    expect(filtered.isCapped).toBe(false);
+    expect(filtered.hasMore).toBe(false);
   });
 });
