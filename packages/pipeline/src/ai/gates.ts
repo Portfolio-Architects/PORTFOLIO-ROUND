@@ -113,7 +113,8 @@ export interface SanitizedTitleResult {
 const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
 const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다)[.!?]?$/;
 const TRANSLATED_REAL_EMPHASIS_RE = /(?:진짜|정말)\s*(?:이유|다른\s*점|원인|배경|핵심)/;
-const GRANDIOSE_COLUMN_CLICHE_RE = /(?:공식이\s*깨졌|신호로\s*보인다|신호탄|판도가\s*바뀌|게임의\s*룰)/;
+const GRANDIOSE_COLUMN_CLICHE_RE =
+  /(?:공식이\s*깨졌|신호로\s*보인다|신호탄|판도가\s*바뀌|게임의\s*룰|표정은\s*다르|최저치를\s*갈아치|희비가\s*엇갈)/;
 
 /**
  * Strips forbidden AI-slop punctuation from Korean draft titles & title suggestions

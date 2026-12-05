@@ -47,7 +47,7 @@ export type ActiveTasteHypothesis = z.infer<typeof ActiveTasteHypothesisSchema>;
 export type TasteChoiceEntry = z.infer<typeof TasteChoiceEntrySchema>;
 export type EditorialTasteProfile = z.infer<typeof EditorialTasteProfileSchema>;
 
-const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 6000;
+const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 8000;
 
 /**
  * Loads `editorial/taste-profile.json` from the repo root so automated daily draft generation
@@ -72,7 +72,7 @@ export function formatTasteProfileForPrompt(
   options: { maxChoices?: number; maxHypotheses?: number; maxChars?: number } = {},
 ): string {
   const maxChoices = options.maxChoices ?? 6;
-  const maxHypotheses = options.maxHypotheses ?? 6;
+  const maxHypotheses = options.maxHypotheses ?? 8;
   const maxChars = options.maxChars ?? DEFAULT_MAX_PROFILE_PROMPT_CHARS;
 
   const blocks: string[] = [];
@@ -86,7 +86,9 @@ export function formatTasteProfileForPrompt(
     );
   }
 
-  const hypotheses = profile.activeHypotheses.slice(0, maxHypotheses);
+  const hypotheses = [...profile.activeHypotheses]
+    .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || b.evidenceCount - a.evidenceCount)
+    .slice(0, maxHypotheses);
   if (hypotheses.length > 0) {
     blocks.push(
       [

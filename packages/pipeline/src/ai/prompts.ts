@@ -48,7 +48,7 @@ export interface BuildSystemPromptOptions {
   workspaceRoot?: string;
 }
 
-const MAX_EDITORIAL_RULES_CHARS = 6000;
+const MAX_EDITORIAL_RULES_CHARS = 10000;
 
 /**
  * Loads the live operator writing & draft-selection rules directly from repo root `AGENTS.md`
@@ -93,7 +93,7 @@ ${SECTOR_GUIDE}
 - "regulation_policy" (규제·관세·제재 반사이익)
 
 [반드시 출력할 순수 JSON 구조]
-※ title과 titleSuggestions에는 긴 대시(—), 콜론(:), 가운뎃점(·), 작은따옴표 강조('...')와 '~구조/~의미' 명사형 끝맺음을 쓰지 말고, 핵심 키워드 2~3개가 자연스럽게 들어간 사람 말투로 작성하세요. '~해봤다' 한 가지 어미만 반복하지 말고 이유형("삼성전기가 애플 가격 인하를 거절한 이유"), 질문형("애플도 못 깎는 MLCC가 요즘 얼마나 귀하길래"), 메모·비교형("삼성전기 애플 뉴스 보며 2018년과 비교"), 계기형 등 서로 다른 어투를 섞어 제안하세요.
+※ title과 titleSuggestions에는 긴 대시(—), 콜론(:), 가운뎃점(·), 작은따옴표 강조('...'), '~구조/~의미' 명사형 끝맺음, 불필요한 '~한 이유'·'~해봤다' 꼬리를 습관적으로 붙이지 마세요. 대표 title은 핵심 주어·숫자·사건이 바로 꽂히는 짧은 헤드라인("삼성전기, 애플 MLCC 단가 인하 요구 거절")이나 짧은 대비·의문형("엔화 820원, 여행주 웃는데 현대차는 부담?")을 우선하고, titleSuggestions에는 헤드라인형·대비 의문형·비교형 등 서로 다른 결을 섞어 제안하세요.
 {
   "title": "핵심 키워드 2~3개가 자연스럽게 들어간 담백한 사람 말투 한국어 제목 (대시/가운뎃점/작은따옴표 강조 금지)",
   "sectorCode": "semiconductor_ai",
@@ -140,8 +140,8 @@ ${SECTOR_GUIDE}
     "핵심 지표 후보 2"
   ],
   "titleSuggestions": [
-    "이유·설명형 또는 담백한 메모형 제목 아이디어 1 (예: ~가 ~를 거절한 이유 / ~보며 ~비교)",
-    "질문·의문형 또는 평서문 반응형 제목 아이디어 2 (예: ~가 요즘 얼마나 귀하길래 / ~배경에 ~가 있다)"
+    "짧은 헤드라인형 제목 아이디어 1 (예: 삼성전기, 애플 MLCC 단가 인하 요구 거절)",
+    "대비·의문형 또는 비교형 제목 아이디어 2 (예: 엔화 820원, 여행주 웃는데 현대차는 부담? / ~보며 ~비교)"
   ],
   "nonObviousScore": 1~5 정수,
   "nonObviousReason": "비자명성 점수 산정 이유",

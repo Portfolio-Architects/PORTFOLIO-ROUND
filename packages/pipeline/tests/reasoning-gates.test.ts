@@ -415,6 +415,8 @@ describe('Gemini primary + Cloudflare Workers AI fallback client', () => {
     const rules = loadEditorialRulesFromAgentsMd();
     expect(rules).toContain('대화 피드백 기록');
     expect(rules).toContain('장식 기호 금지');
+    expect(rules).toContain('원화 규모 앵커');
+    expect(rules).toContain('2026-12-05');
 
     let capturedSystemPrompt = '';
     const mockFetch: typeof fetch = async (_input, init) => {
@@ -551,6 +553,12 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(formatted).toContain('최근 운영자 A/B 선택 대비 기록');
     const latestChoice = profile!.choiceLog.at(-1)!;
     expect(formatted).toContain(latestChoice.chosen);
+    // Most recently seen hypotheses must be preserved even when maxHypotheses is tight
+    const latestHyp = [...profile!.activeHypotheses].sort((a, b) =>
+      b.lastSeen.localeCompare(a.lastSeen),
+    )[0]!;
+    const tightHypFormatted = formatTasteProfileForPrompt(profile!, { maxHypotheses: 1 });
+    expect(tightHypFormatted).toContain(latestHyp.hypothesis);
 
     const capped = formatTasteProfileForPrompt(profile!, { maxChars: 120 });
     expect(capped.length).toBeLessThanOrEqual(120);
@@ -558,18 +566,20 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     const prompt = buildSecondOrderSystemPrompt();
     expect(prompt).toContain('editorial/taste-profile.json');
     expect(prompt).toContain(latestChoice.chosen);
+    expect(prompt).not.toContain('이유형("삼성전기가 애플 가격 인하를 거절한 이유")');
 
     // Nonexistent workspace root fails safely to null without throwing
     expect(loadEditorialTasteProfile('C:/nonexistent-workspace-path-xyz')).toBeNull();
   });
 
-  it('warns when AI preview slop endings or translated emphasis phrases appear in titles', () => {
+  it('warns when AI preview slop endings, translated emphasis phrases, or news idiom cliches appear in titles', () => {
     const warnings: string[] = [];
     enforceEditorialTitleStyle(
       '2018년 호황 때와 진짜 다른 점을 짚어본다',
-      ['애플 MLCC 단가 거절 이유'],
+      ['애플 MLCC 단가 거절에 부품사 표정은 다르다'],
       warnings,
     );
     expect(warnings.some((w) => w.includes('AI 예고체'))).toBe(true);
+    expect(warnings.some((w) => w.includes('거창한 칼럼 상투어'))).toBe(true);
   });
 });

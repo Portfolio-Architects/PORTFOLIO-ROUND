@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-05",
   "promotionThreshold": 2,
   "confirmedRules": [
     {
@@ -12,33 +12,33 @@
       "userConfirmed": true
     },
     {
-      "id": "rule-title-mix-and-reason-search",
+      "id": "rule-title-punchy-headline",
       "axis": "title",
-      "rule": "제목 후보에 '~해봤다' 어미만 반복하지 않고 이유형, 질문형, 메모 비교형, 계기형을 고르게 섞는다. 검색 유입 대표 제목은 핵심 키워드 2~3개가 자연스럽게 들어간 이유형('~한 이유')을 우선한다.",
+      "rule": "제목에서 '~한 이유' 설명 꼬리나 '~해봤다' 어미를 습관적으로 붙이지 않고, 핵심 주어·숫자·사건이 한눈에 들어오는 짧은 헤드라인이나 대비 의문형을 대표 제목으로 우선한다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
       "id": "rule-lead-contrast-hook",
       "axis": "summary_lead",
-      "rule": "부제 첫 문장은 단순 사실 나열이나 긴 사건 요약보다 앞뒤가 대비되는 짧은 반전과 꾸밈 없는 일상 동사로 시작한다.",
+      "rule": "부제는 '~찾아봤다' 개인 메모 어미와 긴 연결절을 덜어내고, 앞뒤가 대비되는 짧은 첫 문장 뒤에 핵심 상황과 물음을 짧게 끊어 던지는 압축 리듬으로 쓴다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
       "id": "rule-no-preview-or-translation-slop",
       "axis": "summary",
-      "rule": "부제와 도입부에서 '~를 짚어본다/살펴본다/알아본다' 같은 목차 예고체와 '진짜/정말' 같은 번역투 강조어, '지금 서 있는 위치' 같은 영어 직역 표현을 쓰지 않는다.",
+      "rule": "부제와 도입부에서 '~를 짚어본다/살펴본다/알아본다' 같은 목차 예고체와 '진짜/정말', '지금 서 있는 위치', '숫자를 따라가 봤다', '~가 먼저다' 같은 영어 직역·번역투를 쓰지 않는다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
       "id": "rule-no-grandiose-cliches",
       "axis": "expression_slop",
-      "rule": "'공식이 깨졌다', '~라는 신호로 보인다', '신호탄', '판도가 바뀌었다', '게임의 룰이 달라졌다', '표정은 다르다', '최저치를 갈아치웠다', '희비가 엇갈린다' 같은 상투어를 쓰지 않고 구체적인 이유와 상황을 일상 말투로 직접 적는다.",
+      "rule": "'공식이 깨졌다', '~라는 신호로 보인다', '신호탄', '판도가 바뀌었다', '게임의 룰이 달라졌다', '표정은 다르다', '최저치를 갈아치웠다', '희비가 엇갈린다' 같은 상투어를 쓰지 않고 구체적인 이유와 상황을 일상 동사로 직접 적는다.",
       "evidenceCount": 2,
       "promotedAt": "2026-12-03",
       "userConfirmed": true
@@ -54,41 +54,57 @@
     {
       "id": "rule-short-plain-sentences",
       "axis": "body_style",
-      "rule": "한 문장에 절을 3~4개 몰아넣지 않고 짧은 1~2문장으로 끊어 쓰며, 보도자료 수식어와 억지 구어체 비유('뽑아내다', '남는 장사', '차오르다')를 섞지 않는다.",
+      "rule": "한 문장에 절을 3~4개 몰아넣지 않고 짧은 1~2문장으로 끊어 쓰며, 보도자료 수식어, 억지 구어체 비유('뽑아내다', '남는 장사', '차오르다'), 문단 첫머리 해설 예고('이유가 바로 드러난다'), 지나치게 정교·대칭적인 정리 문장을 빼고 담백하게 적는다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
-      "id": "rule-no-redundant-stat-padding",
+      "id": "rule-trim-cushion-padding-and-redundancy",
       "axis": "body_style",
-      "rule": "숫자나 단어 자체로 의미가 분명할 때 동의어 부연이나 겹말('99% 수준으로 사실상 풀가동 상태다', '신규 증설을 늘리다')과 완충어('사실상', '~상태다', '~수준으로')를 쓰지 않는다.",
+      "rule": "문단 첫머리 도입 쿠션('표를 나란히 놓고 보면,'), 감정·과장 부사('단단히', '너무', '아직'), 뻔한 은유('~을 타고'), 불필요한 숫자 끝자리, 이미 뜻이 분명한 숫자 뒤 겹말·완충어('사실상', '~상태다', '~수준으로')를 덜어내고 핵심 사실만 한 번에 적는다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
-      "id": "rule-body-opener-first-person-story",
+      "id": "rule-body-opener-direct-fact",
       "axis": "body_opener",
-      "rule": "겉표지(제목·부제 첫 문장)는 짧은 대비·질문으로 시선을 끌되, 본문 단락을 열 때는 제3자 해설 대신 1인칭 반응이나 기억으로 먼저 맥락을 풀고 표는 뒤에 배치한다.",
+      "rule": "본문 단락을 열 때 제3자 해설과 1인칭 감상·회고('처음엔 좀 의아했다', '작년 기억이 떠오른다')를 모두 덜어내고 첫 문장부터 곧장 핵심 사건·숫자·맥락으로 직진하며 표는 뒤에 배치한다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
-      "id": "rule-no-dangling-bullet-checklists",
-      "axis": "body_closing",
-      "rule": "본문 마무리에 '아래 세 가지를 챙겨보려고 한다' 뒤에 '~하는지'로 어미가 잘린 불릿을 나열하지 않고 짧은 산문으로 마무리한다.",
+      "id": "rule-concise-short-subheadings",
+      "axis": "subheadings",
+      "rule": "본문 소제목에서 긴 설명·질문·메모 꼬리를 덜어내고 핵심 주제와 숫자만 남긴 초단문 명사구로 압축하며, 비교표 열 헤더도 최소 명사('구분', '역할', '핵심 내용')로 통일한다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     },
     {
-      "id": "rule-no-diary-soliloquy-closing",
-      "axis": "body_closing",
-      "rule": "결론과 마무리에서 '~보려고 한다', '~할 생각이다' 같은 일기장 독백 어미와 문단 첫머리 요약 접속사('결국', '요컨대', '정리하자면', '무엇보다')를 쓰지 않고 담백한 평서문으로 닫는다.",
+      "id": "rule-conditional-history-and-purposeful-visuals",
+      "axis": "body_structure",
+      "rule": "과거 사례 비교 섹션은 지금 판단에 뚜렷한 차이를 만들 때만 독립 섹션으로 두고 소구점이 약하면 과감히 빼서 압축한다. 본문 숫자를 되풀이하는 중복 막대그래프는 피하고 비교표 중심으로 정리하되 추이·격차·배수 비교처럼 시각 효과가 분명할 때만 차트를 넣는다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-03",
+      "promotedAt": "2026-12-05",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-no-diary-soliloquy-or-dangling-bullets",
+      "axis": "body_closing",
+      "rule": "본문 마무리에 '~하는지' 미완결 불릿 체크리스트, '~보려고 한다'/'~할 생각이다' 일기장 독백 어미, 첫머리 요약 접속사('결국', '요컨대', '정리하자면', '무엇보다')를 쓰지 않고 담백한 평서문 산문으로 닫는다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-05",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-clean-emphasis-hierarchy",
+      "axis": "body_style",
+      "rule": "본문 강조는 단락당 짧은 핵심 수치·키워드 1~2곳 볼드와 섹션 핵심 결론 1곳 추가 강조의 2단계 위계로 통일하고, 화면에 리터럴 ** 기호가 남지 않게 확인한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-05",
       "userConfirmed": true
     }
   ],
