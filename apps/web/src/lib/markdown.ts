@@ -83,10 +83,12 @@ export interface RenderedMarkdown {
 }
 
 export type ChartTone = 'primary' | 'muted' | 'teal' | 'watch' | 'pressure';
+export type ChartAxis = 'left' | 'right';
 
 export interface ParsedChartSeries {
   label: string;
   tone: ChartTone;
+  axis?: ChartAxis;
 }
 
 export interface ParsedChartBaseline {
@@ -137,6 +139,7 @@ export interface ParsedChartSpec {
   type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop';
   title: string;
   unit: string;
+  unitRight?: string;
   note?: string;
   source: string;
   series?: ParsedChartSeries[];
@@ -466,6 +469,7 @@ function parseSeriesHeader(rawVal: string): ParsedChartSeries[] {
     const label = (segs[0] ?? '').slice(0, 40);
     if (!label) return;
     let tone: ChartTone = DEFAULT_SERIES_TONES[idx % DEFAULT_SERIES_TONES.length] ?? 'primary';
+    let axis: ChartAxis | undefined;
     for (const seg of segs.slice(1)) {
       const eqIdx = seg.indexOf('=');
       if (eqIdx <= 0) continue;
@@ -473,9 +477,11 @@ function parseSeriesHeader(rawVal: string): ParsedChartSeries[] {
       const v = seg.slice(eqIdx + 1).trim().toLowerCase();
       if (k === 'tone' && ALLOWED_CHART_TONES.has(v as ChartTone)) {
         tone = v as ChartTone;
+      } else if (k === 'axis' && (v === 'right' || v === 'r')) {
+        axis = 'right';
       }
     }
-    parsed.push({ label, tone });
+    parsed.push(axis ? { label, tone, axis } : { label, tone });
   });
 
   return parsed;
@@ -512,6 +518,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
   let type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop' = 'bar';
   let title = '';
   let unit = '';
+  let unitRight = '';
   let note = '';
   let rawNote = '';
   let source = '';
@@ -545,8 +552,12 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       title = rawVal.slice(0, 140);
       continue;
     }
-    if (keyLower === 'unit') {
+    if (keyLower === 'unit' || keyLower === 'unit_left' || keyLower === 'left_unit') {
       unit = rawVal.slice(0, 32);
+      continue;
+    }
+    if (keyLower === 'unit_right' || keyLower === 'right_unit') {
+      unitRight = rawVal.slice(0, 32);
       continue;
     }
     if (keyLower === 'note') {
@@ -761,6 +772,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       type: 'multi-line',
       title,
       unit,
+      ...(unitRight ? { unitRight } : {}),
       note: note || undefined,
       source,
       series,
@@ -920,62 +932,163 @@ function computeNiceAxisBounds(rawMin: number, rawMax: number, desiredTicks = 4)
   return { min, max, ticks };
 }
 
+function computeAlignedAxisBounds(
+  rawMin: number,
+  rawMax: number,
+  intervals = 4,
+): { min: number; max: number; ticks: number[] } {
+  let lo = rawMin;
+  let hi = rawMax;
+  if (lo === hi) {
+    const delta = Math.abs(lo) > 0 ? Math.abs(lo) * 0.2 : 10;
+    lo -= delta;
+    hi += delta;
+  }
+
+  const rawSpan = hi - lo;
+  const paddedMin = lo >= 0 ? Math.max(0, lo - rawSpan * 0.12) : lo - rawSpan * 0.12;
+  const paddedMax = hi + rawSpan * 0.08;
+  const approxStep = Math.max(1e-9, (paddedMax - paddedMin) / Math.max(2, intervals));
+  const magnitude = 10 ** Math.floor(Math.log10(approxStep));
+  const niceMultipliers = [1, 2, 2.5, 5, 10, 20, 25, 50];
+
+  let step = approxStep;
+  let min = Math.floor(paddedMin / step) * step;
+  for (const mult of niceMultipliers) {
+    const candStep = mult * magnitude;
+    if (candStep < approxStep * 0.999) continue;
+    const candMin = Math.floor(paddedMin / candStep) * candStep;
+    const candMax = candMin + candStep * intervals;
+    if (candMax >= paddedMax - candStep * 0.001) {
+      step = candStep;
+      min = candMin;
+      break;
+    }
+  }
+
+  const max = min + step * intervals;
+  const ticks: number[] = [];
+  for (let i = intervals; i >= 0; i -= 1) {
+    ticks.push(Number((min + step * i).toFixed(6)));
+  }
+  return { min, max, ticks };
+}
+
 function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
   const seriesList = spec.series ?? [];
   const points = spec.points;
-  const allVals: number[] = [];
+  const rawSeriesMeta = seriesList.map((s) => ({
+    label: s.label,
+    color: resolveLogBarToneColor(s.tone),
+    axis: (s.axis === 'right' ? 'right' : 'left') as ChartAxis,
+  }));
+
+  const leftVals: number[] = [];
+  const rightVals: number[] = [];
   for (const pt of points) {
-    for (const v of pt.values ?? []) {
-      if (v !== null) allVals.push(v);
-    }
+    rawSeriesMeta.forEach((meta, sIdx) => {
+      const v = pt.values?.[sIdx] ?? null;
+      if (v === null) return;
+      if (meta.axis === 'right') rightVals.push(v);
+      else leftVals.push(v);
+    });
   }
+
+  const isDualAxis = leftVals.length > 0 && rightVals.length > 0;
+  const seriesMeta = isDualAxis
+    ? rawSeriesMeta
+    : rawSeriesMeta.map((m) => ({ ...m, axis: 'left' as ChartAxis }));
+
+  const primaryLeftVals = isDualAxis ? leftVals : [...leftVals, ...rightVals];
   if (spec.baseline) {
-    allVals.push(spec.baseline.value);
+    primaryLeftVals.push(spec.baseline.value);
   }
 
-  const rawMin = Math.min(...allVals);
-  const rawMax = Math.max(...allVals);
-  const { min: minVal, max: maxVal, ticks: yTicks } = computeNiceAxisBounds(rawMin, rawMax, 5);
-  const range = maxVal - minVal || 1;
-  const maxTickChars = Math.max(...yTicks.map((t) => formatChartNumber(t).length));
+  const leftBounds = isDualAxis
+    ? computeAlignedAxisBounds(Math.min(...primaryLeftVals), Math.max(...primaryLeftVals), 4)
+    : computeNiceAxisBounds(Math.min(...primaryLeftVals), Math.max(...primaryLeftVals), 5);
+  const rightBounds = isDualAxis
+    ? computeAlignedAxisBounds(Math.min(...rightVals), Math.max(...rightVals), 4)
+    : null;
 
+  const { min: leftMin, max: leftMax, ticks: leftTicks } = leftBounds;
+  const leftRange = leftMax - leftMin || 1;
+  const rightMin = rightBounds?.min ?? 0;
+  const rightRange = rightBounds ? rightBounds.max - rightBounds.min || 1 : 1;
+
+  const maxLeftTickChars = Math.max(...leftTicks.map((t) => formatChartNumber(t).length));
+  const maxRightTickChars = rightBounds
+    ? Math.max(...rightBounds.ticks.map((t) => formatChartNumber(t).length))
+    : 0;
+
+  const leftSeriesCount = seriesMeta.filter((m) => m.axis === 'left').length;
+  const rightSeriesCount = seriesMeta.filter((m) => m.axis === 'right').length;
+  const leftAxisColor =
+    isDualAxis && leftSeriesCount === 1
+      ? (seriesMeta.find((m) => m.axis === 'left')?.color ?? 'var(--ink-muted)')
+      : 'var(--ink-muted)';
+  const rightAxisColor =
+    isDualAxis && rightSeriesCount === 1
+      ? (seriesMeta.find((m) => m.axis === 'right')?.color ?? 'var(--ink-muted)')
+      : 'var(--ink-muted)';
+
+  const hasAxisUnits = Boolean(spec.unit || (isDualAxis && spec.unitRight));
   const width = 640;
-  const height = 276;
-  const padLeft = Math.min(92, Math.max(46, Math.ceil(maxTickChars * 7.5 + 14)));
-  const padRight = 34;
-  const padTop = 30;
+  const height = hasAxisUnits ? 284 : 276;
+  const padLeft = Math.min(92, Math.max(46, Math.ceil(maxLeftTickChars * 7.5 + 14)));
+  const padRight = isDualAxis
+    ? Math.min(92, Math.max(46, Math.ceil(maxRightTickChars * 7.5 + 14)))
+    : 34;
+  const padTop = hasAxisUnits ? 36 : 30;
   const padBottom = 40;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const yFor = (v: number) => padTop + plotH - ((v - minVal) / range) * plotH;
+  const yForLeft = (v: number) => padTop + plotH - ((v - leftMin) / leftRange) * plotH;
+  const yForRight = (v: number) => padTop + plotH - ((v - rightMin) / rightRange) * plotH;
+  const yForSeries = (sIdx: number, v: number) =>
+    isDualAxis && seriesMeta[sIdx]?.axis === 'right' ? yForRight(v) : yForLeft(v);
   const xFor = (idx: number) =>
     points.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (points.length - 1)) * plotW;
 
-  const gridSvg = yTicks
-    .map((tick) => {
-      const y = yFor(tick).toFixed(1);
+  const axisUnitsSvg = [
+    spec.unit
+      ? `<text x="${padLeft}" y="15" text-anchor="start" fill="${leftAxisColor}" font-size="10.5" font-weight="600" data-axis-unit="left">${renderMixedMonoSvgText(spec.unit)}</text>`
+      : '',
+    isDualAxis && spec.unitRight
+      ? `<text x="${width - padRight}" y="15" text-anchor="end" fill="${rightAxisColor}" font-size="10.5" font-weight="600" data-axis-unit="right">${renderMixedMonoSvgText(spec.unitRight)}</text>`
+      : '',
+  ].join('');
+
+  const gridSvg = leftTicks
+    .map((tick, tIdx) => {
+      const y = yForLeft(tick).toFixed(1);
       const isBaselineTick = spec.baseline && Math.abs(tick - spec.baseline.value) < 1e-6;
+      const rightTickVal = rightBounds?.ticks[tIdx];
+      const rightTickSvg =
+        isDualAxis && rightTickVal !== undefined
+          ? `<text x="${width - padRight + 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="start" fill="${rightAxisColor}" font-size="11" class="font-mono-num" data-y-tick="right">${escapeHtmlText(formatChartNumber(rightTickVal))}</text>`
+          : '';
       return `<line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="${isBaselineTick ? 'var(--border-strong)' : 'var(--border-hairline)'}" stroke-width="1"${isBaselineTick ? ' stroke-dasharray="4 3"' : ''} />
-        <text x="${padLeft - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="var(--ink-muted)" font-size="11" class="font-mono-num">${escapeHtmlText(formatChartNumber(tick))}</text>`;
+        <text x="${padLeft - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="${leftAxisColor}" font-size="11" class="font-mono-num"${isDualAxis ? ' data-y-tick="left"' : ''}>${escapeHtmlText(formatChartNumber(tick))}</text>${rightTickSvg}`;
     })
     .join('');
 
   let baselineSvg = '';
   if (spec.baseline) {
-    const by = yFor(spec.baseline.value);
-    const alreadyDrawnAsTick = yTicks.some((t) => Math.abs(t - spec.baseline!.value) < 1e-6);
+    const by = yForLeft(spec.baseline.value);
+    const alreadyDrawnAsTick = leftTicks.some((t) => Math.abs(t - spec.baseline!.value) < 1e-6);
     const lineEl = alreadyDrawnAsTick
       ? ''
       : `<line x1="${padLeft}" y1="${by.toFixed(1)}" x2="${width - padRight}" y2="${by.toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 3" />`;
     if (spec.baseline.label) {
-      const labelY = Math.max(15, by - 7);
+      const labelY = Math.max(padTop - 8, by - 7);
       // Only move baseline label off the right edge if right-side points sit right in the label's vertical band [labelY-12, by+4]
       const rightEdgePoints = points.slice(Math.max(0, points.length - 2));
       const rightBlocked = rightEdgePoints.some((pt) =>
-        (pt.values ?? []).some((v) => {
+        (pt.values ?? []).some((v, sIdx) => {
           if (v === null) return false;
-          const py = yFor(v);
+          const py = yForSeries(sIdx, v);
           return py >= labelY - 14 && py <= by + 6;
         }),
       );
@@ -991,11 +1104,6 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
     }
   }
 
-  const seriesMeta = seriesList.map((s) => ({
-    label: s.label,
-    color: resolveLogBarToneColor(s.tone),
-  }));
-
   // Draw polylines (breaking cleanly on null values)
   const polylinesSvg = seriesMeta
     .map((meta, sIdx) => {
@@ -1009,7 +1117,7 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
             current = [];
           }
         } else {
-          current.push({ x: xFor(pIdx), y: yFor(val) });
+          current.push({ x: xFor(pIdx), y: yForSeries(sIdx, val) });
         }
       });
       if (current.length > 0) segments.push(current);
@@ -1049,7 +1157,7 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
       if (val === null) return;
       const isLast = pIdx === lastValidIdx[sIdx];
       const isFirst = pIdx === firstValidIdx[sIdx];
-      const cy = yFor(val);
+      const cy = yForSeries(sIdx, val);
       dotsAndLabelsSvg.push(
         isLast
           ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.4" fill="${meta.color}" stroke="var(--surface-content)" stroke-width="1.8" />`
@@ -1076,7 +1184,7 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
       activeEntries.forEach((entry, rank) => {
         const preferAbove = activeEntries.length === 1 ? true : rank === 0;
         let labelY = preferAbove ? entry.y - 9 : entry.y + 15;
-        labelY = Math.max(14, Math.min(padTop + plotH - 3, labelY));
+        labelY = Math.max(hasAxisUnits ? 27 : 14, Math.min(padTop + plotH - 3, labelY));
         for (const prevY of placedYs) {
           if (Math.abs(labelY - prevY) < 14) {
             labelY = Math.min(padTop + plotH - 3, prevY + 14);
@@ -1116,10 +1224,12 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
   });
 
   const legendHtml = `<div class="editorial-chart-legend" aria-label="범례">${seriesMeta
-    .map(
-      (meta) =>
-        `<span class="editorial-chart-legend-item"><span class="editorial-chart-legend-swatch" style="background-color:${meta.color}"></span><span>${escapeHtmlText(meta.label)}</span></span>`,
-    )
+    .map((meta) => {
+      const axisSuffix = isDualAxis
+        ? ` <span class="editorial-chart-axis-tag">(${meta.axis === 'right' ? '우' : '좌'})</span>`
+        : '';
+      return `<span class="editorial-chart-legend-item"><span class="editorial-chart-legend-swatch" style="background-color:${meta.color}"></span><span>${escapeHtmlText(meta.label)}${axisSuffix}</span></span>`;
+    })
     .join('')}</div>`;
 
   const ariaSummary = points
@@ -1127,7 +1237,13 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
       const pairText = seriesMeta
         .map((m, idx) => {
           const v = pt.values?.[idx] ?? null;
-          return v === null ? null : `${m.label} ${formatChartNumber(v)}`;
+          if (v === null) return null;
+          const unitStr = isDualAxis
+            ? m.axis === 'right'
+              ? spec.unitRight
+              : spec.unit
+            : spec.unit;
+          return `${m.label} ${formatChartNumber(v)}${unitStr ? ` ${unitStr}` : ''}`;
         })
         .filter(Boolean)
         .join(' / ');
@@ -1135,13 +1251,14 @@ function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
     })
     .join(', ');
 
-  return `<figure class="editorial-chart" data-editorial-chart="multi-line">
+  return `<figure class="editorial-chart" data-editorial-chart="multi-line"${isDualAxis ? ' data-dual-axis="true"' : ''}>
     <figcaption class="editorial-chart-header">
       <div class="editorial-chart-title">${escapeHtmlText(spec.title || '시계열 비교 차트')}</div>
       ${legendHtml}
     </figcaption>
     <div class="editorial-line-wrap">
       <svg viewBox="0 0 ${width} ${height}" class="editorial-line-svg" role="img" aria-label="${escapeHtmlAttr(`${spec.title || '시계열 비교 차트'}: ${ariaSummary}`)}">
+        ${axisUnitsSvg}
         ${gridSvg}
         ${baselineSvg}
         ${polylinesSvg}

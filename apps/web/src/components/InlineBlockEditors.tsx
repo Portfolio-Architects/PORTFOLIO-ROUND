@@ -3,6 +3,7 @@ import {
   parseChartBlockForEditor,
   serializeChartBlockFromEditor,
   serializeMarkdownTable,
+  type EditableChartAxis,
   type EditableChartDraft,
   type EditableChartTone,
 } from '../lib/inline-markdown-patch.js';
@@ -126,7 +127,7 @@ export function ChartInlineEditor({
         {mode === 'form' && (
           <>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className={draft.type === 'loop' ? 'sm:col-span-2' : ''}>
+              <div className={draft.type === 'loop' || draft.type === 'multi-line' ? 'sm:col-span-2' : ''}>
                 <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
                   제목
                 </label>
@@ -140,7 +141,7 @@ export function ChartInlineEditor({
               {draft.type !== 'loop' && (
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    단위
+                    {draft.type === 'multi-line' ? '좌측 축 단위' : '단위'}
                   </label>
                   <input
                     type="text"
@@ -151,16 +152,30 @@ export function ChartInlineEditor({
                   />
                 </div>
               )}
+              {draft.type === 'multi-line' && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    우측 축 단위 (이중 Y축)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.unitRight}
+                    onChange={(e) => setDraft((d) => ({ ...d, unitRight: e.target.value }))}
+                    placeholder="선택 (예: %, 배)"
+                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+                  />
+                </div>
+              )}
             </div>
 
             {draft.type === 'multi-line' && (
               <div className="space-y-1.5">
                 <span className="block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  범례 (시리즈)
+                  범례 (시리즈 · 색상 · Y축)
                 </span>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
                   {draft.series.map((s, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5">
+                    <div key={idx} className="flex flex-wrap items-center gap-1.5">
                       <input
                         type="text"
                         value={s.label}
@@ -172,8 +187,47 @@ export function ChartInlineEditor({
                             ),
                           }))
                         }
-                        className="min-w-0 flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                        className="min-w-[120px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
                       />
+                      <select
+                        value={s.tone}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            series: d.series.map((item, i) =>
+                              i === idx
+                                ? { ...item, tone: e.target.value as EditableChartTone }
+                                : item,
+                            ),
+                          }))
+                        }
+                        aria-label={`${s.label || `시리즈 ${idx + 1}`} 색상`}
+                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-secondary)]"
+                      >
+                        {TONE_OPTIONS.filter((opt) => opt.value !== '').map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={s.axis ?? 'left'}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            series: d.series.map((item, i) =>
+                              i === idx
+                                ? { ...item, axis: e.target.value as EditableChartAxis }
+                                : item,
+                            ),
+                          }))
+                        }
+                        aria-label={`${s.label || `시리즈 ${idx + 1}`} Y축`}
+                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-secondary)]"
+                      >
+                        <option value="left">좌측 축</option>
+                        <option value="right">우측 축</option>
+                      </select>
                     </div>
                   ))}
                 </div>

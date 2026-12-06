@@ -149,9 +149,12 @@ export interface EditableChartPointRow {
   group?: string;
 }
 
+export type EditableChartAxis = 'left' | 'right';
+
 export interface EditableChartSeriesRow {
   label: string;
   tone: EditableChartTone;
+  axis?: EditableChartAxis;
 }
 
 export interface EditableLoopNodeRow {
@@ -170,6 +173,7 @@ export interface EditableChartDraft {
   type: EditableChartType;
   title: string;
   unit: string;
+  unitRight: string;
   note: string;
   altNote: string;
   source: string;
@@ -1469,6 +1473,7 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
     type: 'bar',
     title: '',
     unit: '',
+    unitRight: '',
     note: '',
     altNote: '',
     source: '',
@@ -1511,8 +1516,12 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
       draft.title = val;
       continue;
     }
-    if (keyLower === 'unit') {
+    if (keyLower === 'unit' || keyLower === 'unit_left' || keyLower === 'left_unit') {
       draft.unit = val;
+      continue;
+    }
+    if (keyLower === 'unit_right' || keyLower === 'right_unit') {
+      draft.unitRight = val;
       continue;
     }
     if (keyLower === 'source') {
@@ -1551,14 +1560,20 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
         .map((entry, idx) => {
           const segs = entry.split('|').map((p) => p.trim());
           let tone: EditableChartTone = defaultTones[idx % defaultTones.length]!;
+          let axis: EditableChartAxis = 'left';
           for (const seg of segs.slice(1)) {
             const eq = seg.indexOf('=');
-            if (eq > 0 && seg.slice(0, eq).trim().toLowerCase() === 'tone') {
-              const cand = seg.slice(eq + 1).trim().toLowerCase() as EditableChartTone;
+            if (eq <= 0) continue;
+            const k = seg.slice(0, eq).trim().toLowerCase();
+            const v = seg.slice(eq + 1).trim().toLowerCase();
+            if (k === 'tone') {
+              const cand = v as EditableChartTone;
               if (VALID_TONES.has(cand)) tone = cand;
+            } else if (k === 'axis' && (v === 'right' || v === 'r')) {
+              axis = 'right';
             }
           }
-          return { label: segs[0] ?? '', tone };
+          return { label: segs[0] ?? '', tone, axis };
         });
       continue;
     }
@@ -1693,10 +1708,13 @@ export function serializeChartBlockFromEditor(draft: EditableChartDraft): string
   out.push(`type: ${draft.type}`);
   if (draft.title.trim()) out.push(`title: ${draft.title.trim()}`);
   if (draft.type !== 'loop' && draft.unit.trim()) out.push(`unit: ${draft.unit.trim()}`);
+  if (draft.type === 'multi-line' && draft.unitRight.trim()) {
+    out.push(`unit_right: ${draft.unitRight.trim()}`);
+  }
 
   if (draft.type === 'multi-line' && draft.series.length >= 2) {
     const seriesStr = draft.series
-      .map((s) => `${s.label.trim()} | tone=${s.tone}`)
+      .map((s) => `${s.label.trim()} | tone=${s.tone}${s.axis === 'right' ? ' | axis=right' : ''}`)
       .join(', ');
     out.push(`series: ${seriesStr}`);
   }

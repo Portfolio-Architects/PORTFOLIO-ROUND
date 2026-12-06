@@ -272,6 +272,31 @@ describe('inline-markdown-patch engine', () => {
     expect(reparsedLoop).not.toBeNull();
     expect(reparsedLoop?.loop?.nodes).toHaveLength(4);
     expect(reparsedLoop?.loop?.nodes[0]?.desc).toBe('본업 현금 + 회사채 투자');
+
+    const dualBody = [
+      'type: multi-line',
+      'title: 설비투자 vs 성장률',
+      'unit: 억 달러',
+      'unit_right: %',
+      'series: 설비투자 | tone=primary, 성장률 | tone=pressure | axis=right',
+      '2024년: 2450 | 25',
+      '2025년: 4100 | 34',
+      'source: 실적 공시',
+    ].join('\n');
+    const dualDraft = parseChartBlockForEditor(dualBody);
+    expect(dualDraft.type).toBe('multi-line');
+    expect(dualDraft.unit).toBe('억 달러');
+    expect(dualDraft.unitRight).toBe('%');
+    expect(dualDraft.series[0]?.axis).toBe('left');
+    expect(dualDraft.series[1]?.axis).toBe('right');
+
+    dualDraft.unitRight = '% YoY';
+    const dualSerialized = serializeChartBlockFromEditor(dualDraft);
+    expect(dualSerialized).toContain('unit_right: % YoY');
+    expect(dualSerialized).toContain('axis=right');
+    const reparsedDual = parseChartBlock(dualSerialized);
+    expect(reparsedDual?.unitRight).toBe('% YoY');
+    expect(reparsedDual?.series?.[1]?.axis).toBe('right');
   });
 
   it('patches plain fields cleanly including deletion space cleanup', () => {

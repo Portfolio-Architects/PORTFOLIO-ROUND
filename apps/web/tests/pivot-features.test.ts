@@ -223,6 +223,73 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     }
   });
 
+  it('renders dual-axis multi-line charts with aligned left/right Y-axes, axis units, legend (좌)/(우), and safe single-axis fallback', () => {
+    const dualMd = [
+      '```chart',
+      'type: multi-line',
+      'title: 빅테크 설비투자 vs 클라우드 성장률',
+      'unit: 억 달러',
+      'unit_right: %',
+      'series: 빅테크 4사 설비투자 | tone=primary, 클라우드 성장률 | tone=pressure | axis=right',
+      'source: 공시 정리',
+      '2023년: 1500 | 22',
+      '2024년: 2450 | 25',
+      '2025년: 4100 | 27',
+      '2026년 전망: 7400 | 60',
+      '```',
+      '',
+      '```chart',
+      'type: multi-line',
+      'title: 전부 우측 축 폴백 및 XSS',
+      'unit_right: <script>%</script>',
+      'series: A | axis=right, B | axis=right',
+      '2025: 10 | 20',
+      '2026: 15 | 25',
+      '```',
+    ].join('\n');
+
+    const parsedDual = parseChartBlock(dualMd.split('```chart\n')[1]!.split('\n```')[0]!);
+    expect(parsedDual).not.toBeNull();
+    expect(parsedDual?.unit).toBe('억 달러');
+    expect(parsedDual?.unitRight).toBe('%');
+    expect(parsedDual?.series?.[0]?.axis).toBeUndefined();
+    expect(parsedDual?.series?.[1]?.axis).toBe('right');
+
+    const { html } = renderSafeMarkdown(dualMd);
+    expect(html).toContain('data-editorial-chart="multi-line" data-dual-axis="true"');
+    expect(html).toContain('data-axis-unit="left"');
+    expect(html).toContain('data-axis-unit="right"');
+    expect(html).toContain('억 달러');
+    expect(html).toContain('(좌)');
+    expect(html).toContain('(우)');
+    expect(html).toContain('data-y-tick="left"');
+    expect(html).toContain('data-y-tick="right"');
+
+    // Left and right Y-axis ticks must align 1:1 on the exact same count
+    const leftTicks = html.match(/data-y-tick="left"/g) ?? [];
+    const rightTicks = html.match(/data-y-tick="right"/g) ?? [];
+    expect(leftTicks.length).toBeGreaterThanOrEqual(4);
+    expect(rightTicks.length).toBe(leftTicks.length);
+
+    // No NaN / Infinity in SVG coordinates (including all-right fallback chart)
+    expect(html).not.toContain('NaN');
+    expect(html).not.toContain('Infinity');
+
+    // No redundant pill capsule & strict XSS escaping
+    expect(html).not.toContain('editorial-chart-unit');
+    expect(html).not.toMatch(/<script/i);
+
+    // No Hangul inside font-mono-num spans/tspans
+    const monoMatches = Array.from(
+      html.matchAll(/<(?:span|tspan) class="font-mono-num">([^<]*)<\/(?:span|tspan)>/g),
+      (m) => m[1] ?? '',
+    );
+    expect(monoMatches.length).toBeGreaterThan(0);
+    for (const txt of monoMatches) {
+      expect(/[가-힣]/.test(txt)).toBe(false);
+    }
+  });
+
   it('preserves Korean single-tilde numeric ranges without triggering GFM strikethrough while keeping explicit ~~del~~ working', () => {
     const md = [
       '평상시 8~12주이던 MLCC 납기는 최근 품목별로 20~32주, 길게는 40주 이상까지 밀렸다.',
