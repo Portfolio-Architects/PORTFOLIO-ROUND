@@ -1,4 +1,5 @@
 import { Marked } from 'marked';
+import { linkCompaniesInHtml, type LinkableCompany } from './company-autolink.js';
 
 /**
  * Custom GFM parser:
@@ -82,6 +83,10 @@ export interface RenderedMarkdown {
   toc: TocHeading[];
 }
 
+export interface RenderSafeMarkdownOptions {
+  linkableCompanies?: readonly LinkableCompany[];
+}
+
 export type ChartTone = 'primary' | 'muted' | 'teal' | 'watch' | 'pressure';
 export type ChartAxis = 'left' | 'right';
 
@@ -124,6 +129,8 @@ export interface ParsedLoopExternal {
   desc: string;
   status?: string;
   altStatus?: string;
+  arrow?: string;
+  altArrow?: string;
 }
 
 export interface ParsedLoopSpec {
@@ -135,8 +142,24 @@ export interface ParsedLoopSpec {
   nodes: ParsedLoopNode[];
 }
 
+export interface ParsedStackedSegment {
+  value: number;
+  label: string;
+  tone: ChartTone;
+  display?: string;
+}
+
+export interface ParsedStackedColumn {
+  label: string;
+  segments: ParsedStackedSegment[];
+  result?: string;
+  tone?: ChartTone;
+  sub?: string;
+  dashed?: boolean;
+}
+
 export interface ParsedChartSpec {
-  type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop';
+  type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop' | 'stacked-bar';
   title: string;
   unit: string;
   unitRight?: string;
@@ -145,6 +168,7 @@ export interface ParsedChartSpec {
   series?: ParsedChartSeries[];
   baseline?: ParsedChartBaseline;
   loop?: ParsedLoopSpec;
+  stacked?: ParsedStackedColumn[];
   points: ParsedChartPoint[];
 }
 
@@ -506,7 +530,7 @@ function parseBaselineHeader(rawVal: string): ParsedChartBaseline | undefined {
 
 /**
  * Parses a fenced ```chart block into a validated chart spec.
- * Supports `type: bar | line | multi-line | log-bar | loop` (declaring `series:` with 2+ items on `type: line` upgrades to `multi-line`).
+ * Supports `type: bar | line | multi-line | log-bar | loop | stacked-bar` (declaring `series:` with 2+ items on `type: line` upgrades to `multi-line`).
  * Returns null if the block is malformed or contains zero valid points/nodes.
  */
 export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
@@ -515,7 +539,7 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  let type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop' = 'bar';
+  let type: 'bar' | 'line' | 'multi-line' | 'log-bar' | 'loop' | 'stacked-bar' = 'bar';
   let title = '';
   let unit = '';
   let unitRight = '';
@@ -541,7 +565,14 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
 
     if (keyLower === 'type') {
       const v = rawVal.toLowerCase();
-      if (v === 'bar' || v === 'line' || v === 'multi-line' || v === 'log-bar' || v === 'loop') {
+      if (
+        v === 'bar' ||
+        v === 'line' ||
+        v === 'multi-line' ||
+        v === 'log-bar' ||
+        v === 'loop' ||
+        v === 'stacked-bar'
+      ) {
         type = v;
       } else {
         return null;
@@ -666,6 +697,8 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
       const positionalDesc: string[] = [];
       let status: string | undefined;
       let altStatus: string | undefined;
+      let arrow: string | undefined;
+      let altArrow: string | undefined;
       for (const seg of segs.slice(1)) {
         const eqIdx = seg.indexOf('=');
         if (eqIdx > 0) {
@@ -673,6 +706,8 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
           const v = seg.slice(eqIdx + 1).trim();
           if (k === 'status' && v) status = v.slice(0, 36);
           else if (k === 'alt_status' && v) altStatus = v.slice(0, 36);
+          else if (k === 'arrow' && v) arrow = v.slice(0, 32);
+          else if (k === 'alt_arrow' && v) altArrow = v.slice(0, 32);
         } else if (seg) {
           positionalDesc.push(seg);
         }
@@ -683,6 +718,8 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
           desc: positionalDesc.join(' · ').slice(0, 100),
           status,
           altStatus,
+          ...(arrow ? { arrow } : {}),
+          ...(altArrow ? { altArrow } : {}),
         };
       }
     }
@@ -715,6 +752,74 @@ export function parseChartBlock(rawBody: string): ParsedChartSpec | null {
         external,
         nodes,
       },
+      points: [],
+    };
+  }
+
+  if (type === 'stacked-bar') {
+    const columns: ParsedStackedColumn[] = [];
+    for (const row of rawDataLines) {
+      if (!row.colonUsed) continue;
+      const parts = row.rawVal.split('|').map((s) => s.trim());
+      const segPart = parts[0] ?? '';
+      if (!row.label || !segPart) continue;
+
+      const segments: ParsedStackedSegment[] = [];
+      for (const rawSeg of segPart.split('+').map((s) => s.trim())) {
+        if (!rawSeg) continue;
+        const fields = rawSeg.split('/').map((s) => s.trim());
+        const num = parseNumericToken(fields[0] ?? '');
+        if (num === null || num <= 0) continue;
+        const segLabel = (fields[1] ?? '').slice(0, 32);
+        const rawTone = (fields[2] ?? 'muted').toLowerCase();
+        const segTone: ChartTone = ALLOWED_CHART_TONES.has(rawTone as ChartTone)
+          ? (rawTone as ChartTone)
+          : 'muted';
+        const segDisplay = fields[3] ? fields[3].slice(0, 24) : undefined;
+        segments.push({
+          value: num,
+          label: segLabel,
+          tone: segTone,
+          ...(segDisplay ? { display: segDisplay } : {}),
+        });
+      }
+      if (segments.length === 0) continue;
+
+      let result: string | undefined;
+      let colTone: ChartTone | undefined;
+      let sub: string | undefined;
+      let dashed = false;
+      for (const meta of parts.slice(1)) {
+        const eqIdx = meta.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const k = meta.slice(0, eqIdx).trim().toLowerCase();
+        const v = meta.slice(eqIdx + 1).trim();
+        if (k === 'result' && v) result = v.slice(0, 32);
+        else if (k === 'tone' && ALLOWED_CHART_TONES.has(v.toLowerCase() as ChartTone)) {
+          colTone = v.toLowerCase() as ChartTone;
+        } else if (k === 'sub' && v) sub = v.slice(0, 48);
+        else if (k === 'dashed' && v.toLowerCase() === 'true') dashed = true;
+      }
+
+      columns.push({
+        label: row.label.slice(0, 36),
+        segments,
+        ...(result ? { result } : {}),
+        ...(colTone ? { tone: colTone } : {}),
+        ...(sub ? { sub } : {}),
+        ...(dashed ? { dashed } : {}),
+      });
+    }
+
+    if (columns.length < 2) return null;
+
+    return {
+      type: 'stacked-bar',
+      title,
+      unit,
+      note: note || undefined,
+      source,
+      stacked: columns,
       points: [],
     };
   }
@@ -1524,6 +1629,73 @@ function renderLogBarChartHtml(spec: ParsedChartSpec): string {
   </figure>`;
 }
 
+function renderStackedBarChartHtml(spec: ParsedChartSpec): string {
+  const columns = spec.stacked ?? [];
+  if (columns.length < 2) return '';
+
+  const maxTotal = Math.max(
+    1,
+    ...columns.map((col) => col.segments.reduce((acc, seg) => acc + seg.value, 0)),
+  );
+
+  const unitSuffix = spec.unit ? (spec.unit === '만 원' ? '만' : ` ${spec.unit}`) : '';
+
+  const colsHtml = columns
+    .map((col) => {
+      const colTotal = col.segments.reduce((acc, seg) => acc + seg.value, 0);
+      const barPct = Math.max(18, Math.round((colTotal / maxTotal) * 100));
+
+      const segsHtml = col.segments
+        .map((seg, segIdx) => {
+          const sharePct = Math.max(14, (seg.value / colTotal) * 100);
+          const valText = seg.display || `${formatChartNumber(seg.value)}${unitSuffix}`;
+          const subLine =
+            col.segments.length === 1 && segIdx === 0 && col.sub
+              ? `<span class="editorial-stack-seg-sub">${escapeHtmlText(col.sub)}</span>`
+              : '';
+          return `<div class="editorial-stack-seg" data-tone="${seg.tone}"${col.dashed ? ' data-dashed="true"' : ''} style="flex: ${sharePct.toFixed(2)} 1 0%;">
+            ${seg.label ? `<span class="editorial-stack-seg-label">${escapeHtmlText(seg.label)}</span>` : ''}
+            <span class="editorial-stack-seg-val tabular-num">${escapeHtmlText(valText)}</span>
+            ${subLine}
+          </div>`;
+        })
+        .join('');
+
+      const resultHtml = col.result
+        ? `<div class="editorial-stack-result tabular-num" data-tone="${col.tone ?? 'primary'}">${escapeHtmlText(col.result)}</div>`
+        : '';
+
+      return `<div class="editorial-stack-col">
+        ${resultHtml}
+        <div class="editorial-stack-track">
+          <div class="editorial-stack-bar" style="height: ${barPct}%;">
+            ${segsHtml}
+          </div>
+        </div>
+        <div class="editorial-stack-label">${escapeHtmlText(col.label)}</div>
+      </div>`;
+    })
+    .join('');
+
+  const footerBits: string[] = [];
+  if (spec.note) footerBits.push(`<span>${escapeHtmlText(spec.note)}</span>`);
+  if (spec.source) footerBits.push(`<span>출처: ${escapeHtmlText(spec.source)}</span>`);
+  const footerHtml =
+    footerBits.length > 0
+      ? `<div class="editorial-chart-source editorial-chart-footer">${footerBits.join('')}</div>`
+      : '';
+
+  return `<figure class="editorial-chart" data-editorial-chart="stacked-bar">
+    <figcaption class="editorial-chart-header">
+      <div class="editorial-chart-title">${escapeHtmlText(spec.title || '항목 비교 도식')}</div>
+    </figcaption>
+    <div class="editorial-stack-grid" style="--stack-cols: ${columns.length};">
+      ${colsHtml}
+    </div>
+    ${footerHtml}
+  </figure>`;
+}
+
 function renderDualLoopSpan(baseText: string, altText?: string): string {
   if (!altText || altText === baseText) {
     return escapeHtmlText(baseText);
@@ -1564,18 +1736,28 @@ function renderLoopChartHtml(spec: ParsedChartSpec): string {
       </div>`
     : '';
 
+  const hasExternal = Boolean(loop.external);
   const externalHtml = loop.external
-    ? `<div class="editorial-loop-external">
-        <div class="editorial-loop-external-main">
-          <span class="editorial-loop-dot" aria-hidden="true"></span>
-          <span class="editorial-loop-external-label">${escapeHtmlText(loop.external.label)}</span>
-          ${loop.external.desc ? `<span class="editorial-loop-external-desc">${escapeHtmlText(loop.external.desc)}</span>` : ''}
+    ? `<div class="editorial-loop-external" data-loop-area="ext">
+        <div class="editorial-loop-external-head">
+          <span class="editorial-loop-external-title">
+            <span class="editorial-loop-dot" aria-hidden="true"></span>
+            <span class="editorial-loop-external-label">${escapeHtmlText(loop.external.label)}</span>
+          </span>
+          ${
+            loop.external.status
+              ? `<span class="editorial-loop-external-status">${renderDualLoopSpan(loop.external.status, loop.external.altStatus)}</span>`
+              : ''
+          }
         </div>
-        ${
-          loop.external.status
-            ? `<span class="editorial-loop-external-status">${renderDualLoopSpan(loop.external.status, loop.external.altStatus)}</span>`
-            : ''
-        }
+        ${loop.external.desc ? `<p class="editorial-loop-external-desc">${escapeHtmlText(loop.external.desc)}</p>` : ''}
+      </div>
+      <div class="editorial-loop-arrow is-external" data-loop-area="aext">
+        <span class="editorial-loop-arrow-label">${renderDualLoopSpan(loop.external.arrow || '외부 유입', loop.external.altArrow)}</span>
+        <svg class="editorial-loop-svg-external" width="14" height="22" viewBox="0 0 14 22" fill="none" aria-hidden="true">
+          <path d="M7 2V18.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="2.5 2.5"/>
+          <path d="M2.8 14L7 19L11.2 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
       </div>`
     : '';
 
@@ -1647,8 +1829,8 @@ function renderLoopChartHtml(spec: ParsedChartSpec): string {
       <div class="editorial-chart-title">${escapeHtmlText(spec.title || '순환 흐름도')}</div>
       ${tabsHtml}
     </figcaption>
-    ${externalHtml}
-    <div class="editorial-loop-grid">
+    <div class="editorial-loop-grid"${hasExternal ? ' data-has-external="true"' : ''}>
+      ${externalHtml}
       ${itemsHtml}
       ${centerHtml}
     </div>
@@ -1706,7 +1888,10 @@ function headingSlug(plainText: string): string {
   return cleaned || 'section';
 }
 
-export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
+export function renderSafeMarkdown(
+  markdown: string,
+  options?: RenderSafeMarkdownOptions,
+): RenderedMarkdown {
   const toc: TocHeading[] = [];
   const claimedIds = new Set<string>();
 
@@ -1725,13 +1910,15 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
       const rendered = parsed
         ? parsed.type === 'loop'
           ? renderLoopChartHtml(parsed)
-          : parsed.type === 'multi-line'
-            ? renderMultiLineChartHtml(parsed)
-            : parsed.type === 'line'
-              ? renderLineChartHtml(parsed)
-              : parsed.type === 'log-bar'
-                ? renderLogBarChartHtml(parsed)
-                : renderBarChartHtml(parsed)
+          : parsed.type === 'stacked-bar'
+            ? renderStackedBarChartHtml(parsed)
+            : parsed.type === 'multi-line'
+              ? renderMultiLineChartHtml(parsed)
+              : parsed.type === 'line'
+                ? renderLineChartHtml(parsed)
+                : parsed.type === 'log-bar'
+                  ? renderLogBarChartHtml(parsed)
+                  : renderBarChartHtml(parsed)
         : renderChartFallbackHtml(rawBody);
       chartSlots.set(token, attachChartIndexAttr(rendered, chartIndex));
       return `\n\n${token}\n\n`;
@@ -1776,6 +1963,12 @@ export function renderSafeMarkdown(markdown: string): RenderedMarkdown {
 
   // Step 4: Wrap GFM tables in responsive horizontal-scroll containers
   let finalHtml = wrapResponsiveTables(withTocIds);
+
+  // Step 4.5: Auto-link verified listed company mentions inside safe prose/tables
+  // (runs BEFORE restoring chart figures so chart labels/SVGs are never touched)
+  if (options?.linkableCompanies && options.linkableCompanies.length > 0) {
+    finalHtml = linkCompaniesInHtml(finalHtml, options.linkableCompanies);
+  }
 
   // Step 5: Restore trusted server-rendered chart figures (replacer callback prevents $` / $$ substitution!)
   for (const [token, figureHtml] of chartSlots.entries()) {

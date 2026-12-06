@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ImpactDirection } from '@second-order/shared/client';
-import type { StockChartSnapshot } from '../lib/stock-chart.js';
+import { fetchClientStockChart } from '../lib/stock-chart-client-cache.js';
 import {
   alignPostPublishSeries,
   formatReturnPct,
@@ -139,37 +139,21 @@ export function ScenarioFlipCard({
     }
 
     const targets = missingSymbolsKey.split(',').filter(Boolean);
-    const controller = new AbortController();
+    let cancelled = false;
     setLoadingSymbols(true);
 
     Promise.all(
       targets.map(async (sym) => {
-        try {
-          const res = await fetch(`/api/stock-chart?symbol=${encodeURIComponent(sym)}`, {
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-          });
-          if (!res.ok) return null;
-          const payload = (await res.json()) as Partial<StockChartSnapshot> & {
-            snapshot?: StockChartSnapshot;
-          };
-          const points = Array.isArray(payload.points)
-            ? payload.points
-            : Array.isArray(payload.snapshot?.points)
-              ? payload.snapshot.points
-              : null;
-          if (!points || points.length < 2) return null;
-          return {
-            sym,
-            points: points.map((p) => ({ date: p.date, close: p.close })),
-          };
-        } catch {
-          return null;
-        }
+        const snapshot = await fetchClientStockChart(sym, { refresh: false });
+        if (!snapshot || snapshot.points.length < 2) return null;
+        return {
+          sym,
+          points: snapshot.points.map((p) => ({ date: p.date, close: p.close })),
+        };
       }),
     )
       .then((results) => {
-        if (controller.signal.aborted) return;
+        if (cancelled) return;
         setPointsBySymbol((prev) => {
           const next = { ...prev };
           let changed = false;
@@ -183,12 +167,14 @@ export function ScenarioFlipCard({
         });
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (!cancelled) {
           setLoadingSymbols(false);
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [comparisonStocks.length, missingSymbolsKey]);
 
   const aligned = useMemo(() => {

@@ -86,8 +86,8 @@ export function computeCircularBubbleLayout(
   const cx = options.cx ?? BUBBLE_LENS_CX;
   const cy = options.cy ?? BUBBLE_LENS_CY;
   const innerRadius = options.innerRadius ?? BUBBLE_LENS_INNER_RADIUS;
-  const gap = options.gap ?? 5;
-  const inset = options.inset ?? 5;
+  const gap = options.gap ?? 4.5;
+  const inset = options.inset ?? 3;
   const usableR = innerRadius - inset;
 
   const positiveWeights = inputs.map((item) =>
@@ -99,18 +99,18 @@ export function computeCircularBubbleLayout(
       ? positiveWeights.map((w) => w / totalWeight)
       : inputs.map(() => 1 / inputs.length);
 
-  // Area budget ~56% of usable lens area so bubbles feel balanced with crisp breathing gaps
-  const areaBudgetR2 = 0.56 * usableR * usableR;
-  const minR = 28;
-  const maxR = 54;
+  // Area budget ~63% of usable lens area so small sector bubbles stay spacious and crisp
+  const areaBudgetR2 = 0.63 * usableR * usableR;
+  const minR = 31;
+  const maxR = 56;
   let radii = shares.map((s) => clamp(Math.sqrt(s * areaBudgetR2), minR, maxR));
 
   // Safeguard total padded circle area against extreme equal/skewed counts
   const paddedSumR2 = radii.reduce((acc, r) => acc + (r + gap * 0.5) ** 2, 0);
-  const maxAllowedSumR2 = 0.66 * usableR * usableR;
+  const maxAllowedSumR2 = 0.71 * usableR * usableR;
   if (paddedSumR2 > maxAllowedSumR2) {
     const scale = Math.sqrt(maxAllowedSumR2 / paddedSumR2);
-    radii = radii.map((r) => Math.max(24, r * scale));
+    radii = radii.map((r) => Math.max(25, r * scale));
   }
 
   // Deterministic golden-angle seeding ordered by descending radius (largest near center)

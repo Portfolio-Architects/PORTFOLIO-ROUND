@@ -34,12 +34,15 @@ export interface StockChartSnapshot {
   stale: boolean;
 }
 
-export const STOCK_CHART_CACHE_TTL_MS = 15 * 60 * 1000;
+export const STOCK_CHART_CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_KEY_PREFIX = 'stock_chart_v1:';
-const FETCH_TIMEOUT_MS = 6_000;
+const FETCH_TIMEOUT_MS = 4_500;
 const MAX_STORED_POINTS = 260;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
+
+/** Deduplicates concurrent background refreshes per isolate/process for the same symbol. */
+const inflightSymbolRefreshes = new Map<string, Promise<StockChartSnapshot | null>>();
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -402,9 +405,30 @@ export function computeSnapshotRangeExtremes(snapshot: StockChartSnapshot): {
   };
 }
 
+function parseCachedRow(
+  row: { payload_json?: string; updated_at?: string } | null | undefined,
+  nowMs: number,
+): StockChartSnapshot | null {
+  if (!row?.payload_json || !row.updated_at) return null;
+  try {
+    const parsed = JSON.parse(row.payload_json) as StockChartSnapshot;
+    if (!parsed || !Array.isArray(parsed.points) || parsed.points.length < 2) return null;
+
+    const ageMs = nowMs - Date.parse(row.updated_at);
+    return {
+      ...parsed,
+      fetchedAt: row.updated_at,
+      stale: !Number.isFinite(ageMs) || ageMs < 0 || ageMs > STOCK_CHART_CACHE_TTL_MS,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function readCachedStockChart(
   db: DbClient,
   tvSymbol: string,
+  nowMs = Date.now(),
 ): Promise<StockChartSnapshot | null> {
   try {
     const row = await db
@@ -412,19 +436,48 @@ export async function readCachedStockChart(
       .bind(cacheRowId(tvSymbol))
       .first<{ payload_json: string; updated_at: string }>();
 
-    if (!row?.payload_json) return null;
-    const parsed = JSON.parse(row.payload_json) as StockChartSnapshot;
-    if (!parsed || !Array.isArray(parsed.points) || parsed.points.length < 2) return null;
-
-    const ageMs = Date.now() - Date.parse(row.updated_at);
-    return {
-      ...parsed,
-      fetchedAt: row.updated_at,
-      stale: !Number.isFinite(ageMs) || ageMs > STOCK_CHART_CACHE_TTL_MS,
-    };
+    return parseCachedRow(row, nowMs);
   } catch {
     return null;
   }
+}
+
+/**
+ * Reads multiple cached stock chart snapshots from D1 in a single batched IN (...) query.
+ * Keys in the returned Map are normalized uppercase `tvSymbol` strings (e.g. `KRX:000660`).
+ */
+export async function readCachedStockCharts(
+  db: DbClient,
+  tvSymbols: readonly string[],
+  nowMs = Date.now(),
+): Promise<Map<string, StockChartSnapshot>> {
+  const result = new Map<string, StockChartSnapshot>();
+  const normalized = Array.from(
+    new Set(tvSymbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0)),
+  );
+  if (normalized.length === 0) return result;
+
+  try {
+    const ids = normalized.map((s) => cacheRowId(s));
+    const placeholders = ids.map(() => '?').join(', ');
+    const queryRes = await db
+      .prepare(`SELECT id, payload_json, updated_at FROM market_pulse_cache WHERE id IN (${placeholders})`)
+      .bind(...ids)
+      .all<{ id: string; payload_json: string; updated_at: string }>();
+
+    for (const row of queryRes.results ?? []) {
+      const snap = parseCachedRow(row, nowMs);
+      if (!snap) continue;
+      const symFromId = row.id.startsWith(CACHE_KEY_PREFIX)
+        ? row.id.slice(CACHE_KEY_PREFIX.length).toUpperCase()
+        : snap.tvSymbol.toUpperCase();
+      result.set(symFromId, snap);
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+
+  return result;
 }
 
 async function writeCachedStockChart(
@@ -475,31 +528,118 @@ async function fetchYahooCandidate(
   }
 }
 
+function orderCandidatesWithHint(
+  tvSymbol: string,
+  preferredYahooSymbol?: string | null,
+): string[] {
+  const base = resolveYahooSymbolCandidates(tvSymbol);
+  const hint = preferredYahooSymbol?.trim();
+  if (!hint) return base;
+  return [hint, ...base.filter((c) => c !== hint)];
+}
+
+async function fetchAndCacheFreshStockChart(
+  db: DbClient,
+  tvSymbol: string,
+  options: {
+    preferredYahooSymbol?: string | null;
+    fetchImpl: typeof fetch;
+    nowMs: number;
+  },
+): Promise<StockChartSnapshot | null> {
+  const normalizedSymbol = tvSymbol.trim().toUpperCase();
+  const dedupeKey = options.fetchImpl === fetch ? normalizedSymbol : null;
+  if (dedupeKey) {
+    const existing = inflightSymbolRefreshes.get(dedupeKey);
+    if (existing) return existing;
+  }
+
+  const run = (async (): Promise<StockChartSnapshot | null> => {
+    const fetchedAtIso = new Date(options.nowMs).toISOString();
+    const candidates = orderCandidatesWithHint(normalizedSymbol, options.preferredYahooSymbol);
+
+    for (const candidate of candidates) {
+      const fresh = await fetchYahooCandidate(
+        normalizedSymbol,
+        candidate,
+        fetchedAtIso,
+        options.fetchImpl,
+      );
+      if (fresh) {
+        await writeCachedStockChart(db, normalizedSymbol, fresh);
+        return fresh;
+      }
+    }
+    return null;
+  })();
+
+  if (dedupeKey) {
+    inflightSymbolRefreshes.set(dedupeKey, run);
+    void run.finally(() => {
+      if (inflightSymbolRefreshes.get(dedupeKey) === run) {
+        inflightSymbolRefreshes.delete(dedupeKey);
+      }
+    });
+  }
+
+  return run;
+}
+
+export interface LoadStockChartOptions {
+  forceRefresh?: boolean;
+  /**
+   * When true and a cached snapshot exists in D1 (even if stale), returns it immediately
+   * without blocking on Yahoo Finance and refreshes D1 in the background via `waitUntil`.
+   */
+  staleWhileRevalidate?: boolean;
+  /** Pre-read D1 cache row to avoid a duplicate DB lookup when caller already queried in parallel. */
+  preloadedCache?: StockChartSnapshot | null;
+  waitUntil?: (promise: Promise<unknown>) => void;
+  fetchImpl?: typeof fetch;
+  nowMs?: number;
+}
+
 export async function loadStockChart(
   db: DbClient,
   tvSymbol: string,
-  options: { forceRefresh?: boolean; fetchImpl?: typeof fetch; nowMs?: number } = {},
+  options: LoadStockChartOptions = {},
 ): Promise<StockChartSnapshot | null> {
   const nowMs = options.nowMs ?? Date.now();
-  const cached = await readCachedStockChart(db, tvSymbol);
+  const cached =
+    options.preloadedCache !== undefined
+      ? options.preloadedCache
+      : await readCachedStockChart(db, tvSymbol, nowMs);
 
   if (!options.forceRefresh && cached) {
     const ageMs = nowMs - Date.parse(cached.fetchedAt);
     if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < STOCK_CHART_CACHE_TTL_MS) {
       return { ...cached, stale: false };
     }
+
+    if (options.staleWhileRevalidate) {
+      const fetchImpl = options.fetchImpl ?? fetch;
+      const bgRefresh = fetchAndCacheFreshStockChart(db, tvSymbol, {
+        preferredYahooSymbol: cached.yahooSymbol,
+        fetchImpl,
+        nowMs,
+      }).catch(() => null);
+      if (options.waitUntil) {
+        options.waitUntil(bgRefresh);
+      } else {
+        void bgRefresh;
+      }
+      return { ...cached, stale: true };
+    }
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
-  const fetchedAtIso = new Date(nowMs).toISOString();
-  const candidates = resolveYahooSymbolCandidates(tvSymbol);
-
-  for (const candidate of candidates) {
-    const fresh = await fetchYahooCandidate(tvSymbol, candidate, fetchedAtIso, fetchImpl);
-    if (fresh) {
-      await writeCachedStockChart(db, tvSymbol, fresh);
-      return fresh;
-    }
+  const fresh = await fetchAndCacheFreshStockChart(db, tvSymbol, {
+    preferredYahooSymbol: cached?.yahooSymbol,
+    fetchImpl,
+    nowMs,
+  });
+  if (fresh) {
+    return fresh;
   }
 
   if (cached) {

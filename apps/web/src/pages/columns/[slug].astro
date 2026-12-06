@@ -4,6 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { fetchPublishedColumnBySlug } from '../../lib/queries/columns.js';
+import { fetchLinkableCompanies } from '../../lib/queries/details.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 
 const slug = Astro.params.slug ?? '';
@@ -20,7 +21,10 @@ if (!column) {
 const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 const sector = sectors.find((s) => s.code === column.sectorCode);
-const { html, toc } = renderSafeMarkdown(column.bodyMarkdown);
+const linkableCompanies = enableCompanyPages
+  ? await fetchLinkableCompanies(db, { columnId: column.id })
+  : [];
+const { html, toc } = renderSafeMarkdown(column.bodyMarkdown, { linkableCompanies });
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 600 });
 ---
 

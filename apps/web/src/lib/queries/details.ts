@@ -16,6 +16,7 @@ import {
   type ThesisStatus,
 } from '@second-order/shared';
 import type { DbClient } from '../db.js';
+import { parseCompanyAliasesJson, type LinkableCompany } from '../company-autolink.js';
 import type { FeedCompanyChip } from './feed.js';
 
 export interface BriefingDetailCompanyEdge {
@@ -453,4 +454,104 @@ export async function fetchListedCompanyDetail(
       publishedAt: String(r.published_at ?? ''),
     })),
   };
+}
+
+/**
+ * Fetches active verified `listed_stock` companies eligible for automatic in-prose linking.
+ * Includes all curated Korean/global-named listed stocks plus any listed stocks explicitly
+ * attached to the target briefing or column (which receive priority=2 over catalog priority=1).
+ * Strictly excludes `contextual_entity` rows that do not have `/companies/...` pages.
+ */
+export async function fetchLinkableCompanies(
+  db: DbClient,
+  options: { briefingId?: string; columnId?: string } = {},
+): Promise<LinkableCompany[]> {
+  try {
+    const priorityIds = new Set<string>();
+
+    if (options.briefingId) {
+      const [taggedRes, edgeRes] = await Promise.all([
+        db
+          .prepare('SELECT company_id FROM briefing_companies WHERE briefing_id = ?')
+          .bind(options.briefingId)
+          .all<{ company_id: string }>(),
+        db
+          .prepare(
+            `SELECT e.company_id
+             FROM issue_company_edges e
+             JOIN issue_nodes i ON i.id = e.issue_id
+             WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0`,
+          )
+          .bind(options.briefingId)
+          .all<{ company_id: string }>(),
+      ]);
+      for (const r of taggedRes.results ?? []) priorityIds.add(String(r.company_id));
+      for (const r of edgeRes.results ?? []) priorityIds.add(String(r.company_id));
+    }
+
+    if (options.columnId) {
+      const colRes = await db
+        .prepare('SELECT company_id FROM column_companies WHERE column_id = ?')
+        .bind(options.columnId)
+        .all<{ company_id: string }>();
+      for (const r of colRes.results ?? []) priorityIds.add(String(r.company_id));
+    }
+
+    const baseQuery = `
+      SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json
+      FROM companies
+      WHERE entity_type = 'listed_stock'
+        AND is_active = 1
+        AND ticker IS NOT NULL
+        AND TRIM(ticker) != ''
+        AND tv_symbol IS NOT NULL
+        AND TRIM(tv_symbol) != ''
+        AND (
+          market IN ('KR', 'GLOBAL')
+          OR name_ko != name_en
+          ${options.briefingId ? 'OR id IN (SELECT company_id FROM briefing_companies WHERE briefing_id = ?) OR id IN (SELECT company_id FROM issue_company_edges WHERE briefing_id = ? AND hidden_by_admin = 0)' : ''}
+          ${options.columnId ? 'OR id IN (SELECT company_id FROM column_companies WHERE column_id = ?)' : ''}
+        )
+    `;
+
+    const bindParams: unknown[] = [];
+    if (options.briefingId) {
+      bindParams.push(options.briefingId, options.briefingId);
+    }
+    if (options.columnId) {
+      bindParams.push(options.columnId);
+    }
+
+    const stmt = db.prepare(baseQuery);
+    const res =
+      bindParams.length > 0
+        ? await stmt.bind(...bindParams).all<Record<string, unknown>>()
+        : await stmt.all<Record<string, unknown>>();
+
+    const results: LinkableCompany[] = [];
+    for (const row of res.results ?? []) {
+      const market = String(row.market ?? '').toUpperCase();
+      if (market !== 'US' && market !== 'KR' && market !== 'GLOBAL') continue;
+      const ticker = String(row.ticker ?? '').trim();
+      const tvSymbol = String(row.tv_symbol ?? '').trim();
+      const nameKo = String(row.name_ko ?? '').trim();
+      if (!ticker || !tvSymbol || !nameKo) continue;
+
+      const id = String(row.id);
+      results.push({
+        id,
+        market,
+        ticker,
+        tvSymbol,
+        nameKo,
+        nameEn: String(row.name_en ?? '').trim(),
+        aliases: parseCompanyAliasesJson(row.aliases_json),
+        priority: priorityIds.has(id) ? 2 : 1,
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
 }

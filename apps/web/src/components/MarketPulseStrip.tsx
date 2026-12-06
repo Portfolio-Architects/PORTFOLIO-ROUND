@@ -172,7 +172,10 @@ export function MarketPulseStrip({
     >
       {/* Pinned USD/KRW Anchor: mobile top-right beside brand+search, tablet/desktop left side of ticker strip */}
       {fxItem && (
-        <div className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3">
+        <div
+          data-market-fx
+          className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3"
+        >
           {renderItem(fxItem, { pinnedFx: true })}
         </div>
       )}

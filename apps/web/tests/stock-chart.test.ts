@@ -7,6 +7,7 @@ import {
   loadStockChart,
   parseYahooStockChart,
   readCachedStockChart,
+  readCachedStockCharts,
   resolveYahooSymbolCandidates,
 } from '../src/lib/stock-chart.js';
 
@@ -142,6 +143,88 @@ describe('Stock Price & RSI(14) chart service', () => {
       expect(staleHit).not.toBeNull();
       expect(staleHit!.stale).toBe(true);
       expect(await readCachedStockChart(db, 'KRX:052710')).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('serves stale cache immediately with SWR + waitUntil, prioritizes known yahooSymbol, and supports batch cache reads', async () => {
+    const db = createSeededTestD1();
+    try {
+      const initialCloses = Array.from({ length: 30 }, (_, i) => 10_000 + i * 100);
+      const updatedCloses = Array.from({ length: 30 }, (_, i) => 20_000 + i * 100);
+      const initialTs = Date.parse('2026-12-03T05:00:00.000Z');
+      const staleTs = Date.parse('2026-12-03T06:00:00.000Z');
+
+      // Seed KOSDAQ stock (discovers 052710.KQ) and a US stock
+      const seedFetch = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        if (url.includes('052710.KS')) return new Response('{}', { status: 404 });
+        if (url.includes('052710.KQ')) {
+          return new Response(JSON.stringify(makeYahooPayload(initialCloses, 'KRW', 'KOE')), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.includes('AMZN')) {
+          return new Response(JSON.stringify(makeYahooPayload(initialCloses, 'USD', 'NMS')), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+      await loadStockChart(db, 'KRX:052710', { fetchImpl: seedFetch, nowMs: initialTs });
+      await loadStockChart(db, 'NASDAQ:AMZN', { fetchImpl: seedFetch, nowMs: initialTs });
+
+      // Batch cache read fetches both symbols in one query
+      const batch = await readCachedStockCharts(db, ['KRX:052710', 'NASDAQ:AMZN', 'NYSE:MISSING'], initialTs + 60_000);
+      expect(batch.size).toBe(2);
+      expect(batch.get('KRX:052710')?.yahooSymbol).toBe('052710.KQ');
+      expect(batch.get('KRX:052710')?.stale).toBe(false);
+      expect(batch.get('NASDAQ:AMZN')?.currency).toBe('USD');
+
+      // Stale-while-revalidate returns cached snapshot immediately while refreshing via waitUntil
+      // AND tries the previously known working yahooSymbol (052710.KQ) FIRST (only 1 fetch call!)
+      let resolveSlowYahoo!: (res: Response) => void;
+      const slowRefreshFetch = vi.fn<typeof fetch>(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSlowYahoo = resolve;
+          }),
+      );
+      const pendingBg: Promise<unknown>[] = [];
+
+      const swrHit = await loadStockChart(db, 'KRX:052710', {
+        staleWhileRevalidate: true,
+        waitUntil: (p) => pendingBg.push(p),
+        fetchImpl: slowRefreshFetch,
+        nowMs: staleTs,
+      });
+
+      // Returned immediately before Yahoo resolves!
+      expect(swrHit).not.toBeNull();
+      expect(swrHit!.stale).toBe(true);
+      expect(swrHit!.latestPrice).toBe(initialCloses[initialCloses.length - 1]);
+      expect(pendingBg).toHaveLength(1);
+      expect(slowRefreshFetch).toHaveBeenCalledTimes(1);
+      expect(String(slowRefreshFetch.mock.calls[0]?.[0])).toContain('052710.KQ');
+
+      // Complete background refresh and confirm D1 now holds the updated snapshot
+      resolveSlowYahoo(
+        new Response(JSON.stringify(makeYahooPayload(updatedCloses, 'KRW', 'KOE')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      await Promise.all(pendingBg);
+
+      const afterBg = await readCachedStockChart(db, 'KRX:052710', staleTs + 1_000);
+      expect(afterBg).not.toBeNull();
+      expect(afterBg!.stale).toBe(false);
+      expect(afterBg!.latestPrice).toBe(updatedCloses[updatedCloses.length - 1]);
+      expect(slowRefreshFetch).toHaveBeenCalledTimes(1);
     } finally {
       db.close();
     }

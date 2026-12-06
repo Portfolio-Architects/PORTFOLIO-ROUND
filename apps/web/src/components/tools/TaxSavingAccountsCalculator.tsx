@@ -455,7 +455,7 @@ export function TaxSavingAccountsCalculator({
                   recordNextCompletion({ annualPriceReturnPct: committed.value });
                 }
               }}
-              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
+              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
             />
           </div>
           <div className="space-y-1">
@@ -494,7 +494,7 @@ export function TaxSavingAccountsCalculator({
                   recordNextCompletion({ annualDividendYieldPct: committed.value });
                 }
               }}
-              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
+              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
             />
           </div>
         </div>

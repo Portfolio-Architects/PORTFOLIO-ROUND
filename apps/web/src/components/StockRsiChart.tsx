@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   formatSignedPct,
   formatStockPrice,
@@ -6,6 +6,11 @@ import {
   type StockChartRange,
   type StockChartSnapshot,
 } from '../lib/stock-chart.js';
+import {
+  fetchClientStockChart,
+  getClientCachedStockChart,
+  seedClientStockChartCache,
+} from '../lib/stock-chart-client-cache.js';
 
 interface StockRsiChartProps {
   tvSymbol: string;
@@ -106,41 +111,62 @@ export function StockRsiChart({
   const [svgWidth, setSvgWidth] = useState<number>(720);
   const gradId = useId().replace(/:/g, '');
 
-  const fetchChart = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setError(false);
-      const res = await fetch(`/api/stock-chart?symbol=${encodeURIComponent(tvSymbol)}`, {
-        headers: { Accept: 'application/json' },
-        signal,
+  useEffect(() => {
+    let cancelled = false;
+
+    const revalidateInBackground = () => {
+      void fetchClientStockChart(tvSymbol, { refresh: true }).then((fresh) => {
+        if (cancelled || !fresh) return;
+        setSnapshot(fresh);
+        setError(false);
       });
-      if (signal?.aborted) return;
-      if (!res.ok) {
-        if (!snapshotRef.current) setError(true);
-        return;
+    };
+
+    if (initialSnapshot) {
+      seedClientStockChartCache(initialSnapshot);
+      setLoading(false);
+      if (initialSnapshot.stale) {
+        revalidateInBackground();
       }
-      const data = (await res.json()) as StockChartSnapshot;
-      if (signal?.aborted) return;
-      if (data && Array.isArray(data.points) && data.points.length >= 2) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const clientCached = getClientCachedStockChart(tvSymbol);
+    if (clientCached) {
+      setSnapshot(clientCached);
+      setError(false);
+      setLoading(false);
+      if (clientCached.stale) {
+        revalidateInBackground();
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setError(false);
+    setLoading(true);
+    void fetchClientStockChart(tvSymbol, { refresh: false }).then((data) => {
+      if (cancelled) return;
+      if (data) {
         setSnapshot(data);
         setError(false);
-      } else if (!snapshotRef.current) {
-        setError(true);
+        setLoading(false);
+        if (data.stale) {
+          revalidateInBackground();
+        }
+      } else {
+        if (!snapshotRef.current) setError(true);
+        setLoading(false);
       }
-    } catch {
-      if (!signal?.aborted && !snapshotRef.current) setError(true);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [tvSymbol]);
+    });
 
-  useEffect(() => {
-    if (!initialSnapshot || initialSnapshot.stale) {
-      const controller = new AbortController();
-      void fetchChart(controller.signal);
-      return () => controller.abort();
-    }
-    setLoading(false);
-  }, [fetchChart, initialSnapshot]);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSnapshot, tvSymbol]);
 
   useEffect(() => {
     const el = chartWrapRef.current;
@@ -425,10 +451,20 @@ export function StockRsiChart({
       <div ref={chartWrapRef} className="mt-3 w-full">
         {loading && !snapshot ? (
           <div
-            className="flex items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-muted)]"
+            role="status"
+            aria-label="일봉 시세와 RSI(14) 차트 불러오는 중"
+            className="flex flex-col justify-between rounded-lg bg-[var(--surface-canvas)]/70 p-3"
             style={{ height: `${totalHeight}px` }}
           >
-            일봉 시세와 RSI(14) 지표를 불러오는 중입니다...
+            <div className="flex flex-1 flex-col justify-between py-2">
+              <div className="h-px w-full bg-[var(--border-hairline)]/80" />
+              <div className="h-20 w-full animate-pulse rounded-md bg-[var(--surface-recessed)]" />
+              <div className="h-px w-full bg-[var(--border-hairline)]/80" />
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="h-2.5 w-12 animate-pulse rounded bg-[var(--surface-recessed)]" />
+              <div className="h-12 w-full animate-pulse rounded-md bg-[var(--surface-recessed)]" />
+            </div>
           </div>
         ) : error && !snapshot ? (
           <div

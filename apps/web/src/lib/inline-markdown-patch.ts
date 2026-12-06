@@ -188,6 +188,8 @@ export interface EditableChartDraft {
   externalDesc: string;
   externalStatus: string;
   externalAltStatus: string;
+  externalArrow?: string;
+  externalAltArrow?: string;
   loopNodes: EditableLoopNodeRow[];
 }
 
@@ -1609,6 +1611,8 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
           const v = seg.slice(eq + 1).trim();
           if (k === 'status') draft.externalStatus = v;
           else if (k === 'alt_status') draft.externalAltStatus = v;
+          else if (k === 'arrow') draft.externalArrow = v;
+          else if (k === 'alt_arrow') draft.externalAltArrow = v;
         } else if (seg) {
           descParts.push(seg);
         }
@@ -1742,6 +1746,10 @@ export function serializeChartBlockFromEditor(draft: EditableChartDraft): string
       if (draft.externalStatus.trim()) extParts.push(`status=${draft.externalStatus.trim()}`);
       if (draft.externalAltStatus.trim()) {
         extParts.push(`alt_status=${draft.externalAltStatus.trim()}`);
+      }
+      if (draft.externalArrow?.trim()) extParts.push(`arrow=${draft.externalArrow.trim()}`);
+      if (draft.externalAltArrow?.trim()) {
+        extParts.push(`alt_arrow=${draft.externalAltArrow.trim()}`);
       }
       out.push(`external: ${extParts.join(' | ')}`);
     }

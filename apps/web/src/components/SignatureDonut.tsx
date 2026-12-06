@@ -19,7 +19,6 @@ import {
   type SectorFlowItem,
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
-  type SectorShareShift,
 } from '../lib/sector-flow.js';
 
 interface SignatureDonutProps {
@@ -61,15 +60,24 @@ function directionStrokeColor(direction: SectorFlowDirection): string {
 function toneCssVars(tone: SectorBubbleToneLevel): {
   bg: string;
   stroke: string;
+  name: string;
   fg: string;
   sub: string;
 } {
   return {
     bg: `var(--hm-${tone}-bg)`,
     stroke: `var(--hm-${tone}-stroke)`,
+    name: `var(--hm-${tone}-name)`,
     fg: `var(--hm-${tone}-fg)`,
     sub: `var(--hm-${tone}-sub)`,
   };
+}
+
+function resolveVolumeActivityLabel(pct: number | undefined): string | null {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+  if (pct >= 10) return '활발';
+  if (pct <= -10) return '한산';
+  return '보통';
 }
 
 export function SignatureDonut({
@@ -227,24 +235,26 @@ export function SignatureDonut({
 
   const hasLiveFlow = Boolean(sectorFlow && sectorFlow.items.length > 0);
   const periodSummary = sectorFlow?.summary[marketPeriod] ?? null;
-  const hasFlowStats = Boolean(
-    hasLiveFlow &&
-      periodSummary &&
-      typeof periodSummary.baselineTotalDollarVolume === 'number' &&
-      periodSummary.baselineTotalDollarVolume > 0 &&
-      typeof periodSummary.volumeVsBaselineDisplay === 'string',
-  );
-  const baselineVol =
-    hasFlowStats && periodSummary?.baselineTotalDollarVolume
-      ? formatVolumeForDisplay(
-          periodSummary.baselineTotalDollarVolume,
-          periodSummary.baselineTotalDollarVolumeDisplay ?? '',
-        )
-      : null;
-  const baselineHeading = '거래대금 증감';
   const baselineSubPrefix =
     marketPeriod === '1d' ? '20일 평균' : marketPeriod === '1w' ? '5일 평균' : '직전 20일';
-  const shareShiftSubPrefix = marketPeriod === '1m' ? '직전 대비' : '평균 대비';
+  const volumeActivityLabel = resolveVolumeActivityLabel(periodSummary?.volumeVsBaselinePct);
+
+  const { topGainer, topLoser } = useMemo(() => {
+    if (!hasLiveFlow) return { topGainer: null, topLoser: null };
+    let bestUp: (typeof rankedRows)[number] | null = null;
+    let worstDown: (typeof rankedRows)[number] | null = null;
+    for (const row of rankedRows) {
+      const m = row.metrics;
+      if (!m || !Number.isFinite(m.returnPct)) continue;
+      if (m.returnPct > 0 && (!bestUp || m.returnPct > bestUp.metrics!.returnPct)) {
+        bestUp = row;
+      }
+      if (m.returnPct < 0 && (!worstDown || m.returnPct < worstDown.metrics!.returnPct)) {
+        worstDown = row;
+      }
+    }
+    return { topGainer: bestUp, topLoser: worstDown };
+  }, [hasLiveFlow, rankedRows]);
 
   const activeTicker = hoveredTicker ?? selectedTicker;
   const activeRow = activeTicker
@@ -279,65 +289,73 @@ export function SignatureDonut({
     onSelectSector(sectorCode);
   };
 
-  const renderShareShiftCell = (
+  const renderMoverStatCell = (
     kind: 'gain' | 'loss',
     heading: string,
-    shift: SectorShareShift | null | undefined,
+    row: (typeof rankedRows)[number] | null,
+    isFirst: boolean,
   ) => {
-    if (!shift) {
+    const borderClass = isFirst
+      ? '@[320px]:pl-0 @[320px]:pr-1.5 @[440px]:pr-2'
+      : '@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:px-1.5 @[440px]:px-2';
+
+    if (!row || !row.metrics) {
       return (
-        <div
-          data-flow-stat={kind}
-          className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:border-l @[350px]:border-[var(--border-hairline)] @[350px]:px-2.5 @[350px]:py-0.5 @[350px]:last:pr-0 @[440px]:px-3.5"
-        >
-          <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-            {heading}
-          </span>
-          <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[350px]:mt-1 @[350px]:text-[15px]">
-            --
-          </span>
+        <div className={borderClass}>
+          <div
+            data-flow-stat={kind}
+            className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:py-1"
+          >
+            <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+              {heading}
+            </span>
+            <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+              --
+            </span>
+          </div>
         </div>
       );
     }
 
-    const isSelected = selectedTicker === shift.ticker;
-    const isHovered = hoveredTicker === shift.ticker;
+    const isSelected = selectedTicker === row.ticker;
+    const isHovered = hoveredTicker === row.ticker;
 
     return (
-      <div className="@[350px]:border-l @[350px]:border-[var(--border-hairline)] @[350px]:px-1.5 @[350px]:last:pr-0 @[440px]:px-2">
+      <div className={borderClass}>
         <button
           type="button"
           data-flow-stat={kind}
-          data-flow-ticker={shift.ticker}
+          data-flow-ticker={row.ticker}
           aria-pressed={isSelected}
-          aria-label={`${heading} ${shift.label} ${shareShiftSubPrefix} ${shift.deltaDisplay} 필터링`}
-          onClick={() => handleToggleRow(shift.ticker, shift.sectorCode)}
+          aria-label={`${heading} ${row.label} ${row.metrics.returnDisplay} 필터링`}
+          onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
           onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') setHoveredTicker(shift.ticker);
+            if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
           }}
           onPointerLeave={(e) => {
             if (e.pointerType === 'mouse') setHoveredTicker(null);
           }}
-          onFocus={() => setHoveredTicker(shift.ticker)}
+          onFocus={() => setHoveredTicker(row.ticker)}
           onBlur={() => setHoveredTicker(null)}
-          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:px-1.5 @[350px]:py-1 @[440px]:px-2 ${
+          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-1.5 @[320px]:py-1 @[440px]:px-2 ${
             isSelected
               ? 'bg-[var(--surface-accent-soft)]'
               : isHovered
-                ? 'bg-[var(--surface-canvas)]/75'
-                : 'hover:bg-[var(--surface-canvas)]/75'
+                ? 'bg-[var(--surface-recessed)]/75'
+                : 'hover:bg-[var(--surface-recessed)]/75'
           }`}
         >
           <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
             {heading}
           </span>
-          <span className="flex min-w-0 items-baseline gap-1.5 @[350px]:mt-1 @[350px]:flex-col @[350px]:gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
             <span className="truncate text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-              {shift.label}
+              {row.label}
             </span>
-            <span className="shrink-0 text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-              <span className="hidden @[440px]:inline">{shareShiftSubPrefix} </span>
-              <span className="font-mono-num">{shift.deltaDisplay}</span>
+            <span
+              className={`tabular-num shrink-0 text-[11.5px] font-bold leading-[1.3] ${directionTextClass(row.metrics.direction)}`}
+            >
+              {row.metrics.returnDisplay}
             </span>
           </span>
         </button>
@@ -358,14 +376,14 @@ export function SignatureDonut({
     <section
       aria-label="시장 섹터 거래대금 버블 맵"
       data-testid="signature-donut"
-      className="round-anchor-card @container p-5 sm:p-6"
+      className="@container"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
-      <div className="mb-3.5 border-b border-[var(--border-hairline)] pb-3.5">
+      <div className="mb-4 border-b border-[var(--border-ink)] pb-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
-              <h2 className="font-editorial-serif truncate text-[17.5px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18.5px]">
+              <h2 className="font-editorial-serif truncate text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
                 {title}
               </h2>
               {!selectedSector && enableMap && (
@@ -382,7 +400,7 @@ export function SignatureDonut({
                 data-testid="donut-period-range"
                 className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
               >
-                <span className="font-mono-num">{periodSummary.dateRangeDisplay}</span>
+                <span className="tabular-num">{periodSummary.dateRangeDisplay}</span>
                 {marketPeriod === '1d' ? ' 기준' : ''}
               </span>
             )}
@@ -422,106 +440,9 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Fixed 2-Row Editorial KPI Block (locked h-[46px] to guarantee zero SVG layout shift on hover/select) */}
-      <div
-        data-testid="sector-flow-kpi"
-        aria-live="polite"
-        className="mb-2.5 flex h-[46px] flex-col justify-between overflow-hidden"
-      >
-        {activeRow && activeRow.metrics && activeVol ? (
-          <>
-            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-none text-[var(--ink-muted)]">
-              <span className="min-w-0 truncate">
-                <span className="font-semibold text-[var(--ink-primary)]">{activeRow.label}</span>
-                {' · '}
-                <span>거래 비중 </span>
-                <span className="font-mono-num font-semibold text-[var(--ink-secondary)]">
-                  {activeRow.metrics.sharePct.toFixed(1)}%
-                </span>
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
-              <div className="flex min-w-0 items-baseline gap-2">
-                <span
-                  data-testid="donut-center-value"
-                  className="shrink-0 text-[21px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
-                >
-                  <span className="font-mono-num">{activeVol.num}</span>
-                  {activeVol.unit && (
-                    <span className="ml-0.5 text-[13px] font-bold">{activeVol.unit}</span>
-                  )}
-                </span>
-                <span
-                  data-sector-direction={activeRow.metrics.direction}
-                  className={`font-mono-num shrink-0 text-[13.5px] font-bold leading-none ${directionTextClass(activeRow.metrics.direction)}`}
-                >
-                  {activeRow.metrics.returnDisplay}
-                </span>
-              </div>
-              {selectedSector && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHoveredTicker(null);
-                    setSelectedTicker(null);
-                    onSelectSector(null);
-                  }}
-                  className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
-                >
-                  전체 보기
-                </button>
-              )}
-            </div>
-          </>
-        ) : totalVol && periodSummary ? (
-          <>
-            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-              총 거래대금
-            </div>
-            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
-              <span
-                data-testid="donut-center-value"
-                className="shrink-0 text-[21px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
-              >
-                <span className="font-mono-num">{totalVol.num}</span>
-                {totalUnit && (
-                  <span className="ml-0.5 text-[13px] font-bold">{totalUnit}</span>
-                )}
-              </span>
-              <span className="shrink-0 text-[12px] font-semibold leading-none text-[var(--ink-muted)]">
-                <span className="text-[var(--semantic-pressure)]">
-                  상승 <span className="font-mono-num">{periodSummary.upCount}</span>
-                </span>
-                {' · '}
-                <span className="text-[var(--sector-cobalt)]">
-                  하락 <span className="font-mono-num">{periodSummary.downCount}</span>
-                </span>
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-              총 거래대금
-            </div>
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span
-                data-testid="donut-center-value"
-                className="font-mono-num text-[21px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
-              >
-                --
-              </span>
-              <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-                시세 불러오는 중
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Row 3: Circular Frame Bubble Lens + Interactive Outer Focus Ring */}
+      {/* Row 2: Circular Frame Bubble Lens + Interactive Outer Focus Ring */}
       <div className="flex flex-col items-center">
-        <div className="relative mx-auto aspect-square w-full max-w-[336px]">
+        <div className="relative mx-auto aspect-square w-full max-w-[348px]">
           <svg
             viewBox={`0 0 ${BUBBLE_LENS_SIZE} ${BUBBLE_LENS_SIZE}`}
             className="h-full w-full overflow-visible"
@@ -533,7 +454,7 @@ export function SignatureDonut({
               cx={BUBBLE_LENS_CX}
               cy={BUBBLE_LENS_CY}
               r={BUBBLE_LENS_INNER_RADIUS + 3}
-              fill="var(--surface-canvas)"
+              fill="var(--surface-content)"
             />
 
             {/* Calm base Round frame ring */}
@@ -543,8 +464,8 @@ export function SignatureDonut({
               r={BUBBLE_FOCUS_RING_RADIUS}
               fill="none"
               stroke="var(--border-strong)"
-              strokeWidth="4"
-              opacity="0.6"
+              strokeWidth="2.5"
+              opacity="0.55"
             />
 
             {/* Interactive Focus Ring: fills active sector's market share (%) from 12 o'clock */}
@@ -584,9 +505,12 @@ export function SignatureDonut({
                 ? formatVolumeForDisplay(row.metrics.dollarVolume, row.metrics.dollarVolumeDisplay)
                 : null;
               const displayLabel = formatBubbleSectorLabel(row.label, node.r);
-              const showVolLine = hasLiveFlow && bubbleVol !== null && node.r >= 37;
-              const nameFontSize = node.r >= 44 ? 11.2 : node.r >= 37 ? 10.4 : 9.6;
-              const retFontSize = node.r >= 44 ? 13.2 : node.r >= 37 ? 12 : 10.6;
+              const showVolLine = hasLiveFlow && bubbleVol !== null && node.r >= 38;
+              const nameFontSize =
+                node.r >= 46 ? 12 : node.r >= 38 ? 11 : node.r >= 33 ? 10.8 : 10.2;
+              const retFontSize =
+                node.r >= 46 ? 14.4 : node.r >= 38 ? 13.2 : node.r >= 33 ? 12.2 : 11.4;
+              const volFontSize = node.r >= 46 ? 10.8 : 10;
 
               const ariaText = `${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
                 row.metrics
@@ -657,7 +581,7 @@ export function SignatureDonut({
                   {row.reportCount > 0 && (
                     <circle
                       cx={0}
-                      cy={-node.r + 7.5}
+                      cy={-node.r + 7}
                       r={2.2}
                       fill={tone === 'up3' || tone === 'dn3' ? '#ffffff' : 'var(--brand-coral)'}
                       opacity={tone === 'up3' || tone === 'dn3' ? 0.85 : 0.9}
@@ -665,39 +589,43 @@ export function SignatureDonut({
                   )}
 
                   <text
-                    y={showVolLine ? -10 : -4}
+                    y={showVolLine ? -15 : -7.5}
                     textAnchor="middle"
-                    fill={colors.fg}
+                    dominantBaseline="central"
+                    fill={colors.name}
                     fontSize={nameFontSize}
                     fontWeight="700"
-                    letterSpacing="-0.02em"
+                    letterSpacing="-0.025em"
                     className="pointer-events-none select-none"
                   >
                     {displayLabel}
                   </text>
 
                   <text
-                    y={showVolLine ? 6 : 10}
+                    y={showVolLine ? 1 : 8}
                     textAnchor="middle"
+                    dominantBaseline="central"
                     fill={colors.fg}
                     fontSize={retFontSize}
                     fontWeight="800"
-                    className="font-mono-num pointer-events-none select-none"
+                    letterSpacing="-0.02em"
+                    className="tabular-num pointer-events-none select-none"
                   >
                     {row.metrics ? row.metrics.returnDisplay : '--'}
                   </text>
 
                   {showVolLine && bubbleVol && (
                     <text
-                      y={20.5}
+                      y={16.5}
                       textAnchor="middle"
+                      dominantBaseline="central"
                       fill={colors.sub}
-                      fontSize="10"
+                      fontSize={volFontSize}
                       fontWeight="600"
-                      className="pointer-events-none select-none"
+                      letterSpacing="-0.015em"
+                      className="tabular-num pointer-events-none select-none"
                     >
-                      <tspan className="font-mono-num">{bubbleVol.num}</tspan>
-                      {bubbleVol.unit && <tspan>{bubbleVol.unit}</tspan>}
+                      {bubbleVol.text}
                     </text>
                   )}
                 </g>
@@ -705,60 +633,154 @@ export function SignatureDonut({
             })}
           </svg>
         </div>
+      </div>
 
-        {/* Row 4: Fixed Single-Line Representative Holdings Strip (zero layout shift on hover) */}
-        <div
-          data-testid="sector-holdings-readout"
-          aria-live="polite"
-          className="mt-1 flex h-6 w-full items-center justify-center overflow-hidden text-center"
-        >
-          {activeRow && (
+      {/* Row 3: Unified Fixed-Height KPI & Active Sector Detail Block (locked h-[50px] for zero layout shift) */}
+      <div
+        data-testid="sector-flow-kpi"
+        aria-live="polite"
+        className="mt-3.5 flex h-[50px] flex-col justify-between overflow-hidden"
+      >
+        {activeRow && activeRow.metrics && activeVol ? (
+          <>
+            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+              <div className="flex min-w-0 items-baseline gap-2 overflow-hidden">
+                <span className="shrink-0 text-[15px] font-extrabold leading-none tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[16px]">
+                  {activeRow.label}
+                </span>
+                <span
+                  data-testid="donut-center-value"
+                  className="tabular-num shrink-0 text-[15px] font-extrabold leading-none tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[16px]"
+                >
+                  {activeVol.num}
+                  {activeVol.unit && (
+                    <span className="ml-0.5 text-[12px] font-bold">{activeVol.unit}</span>
+                  )}
+                </span>
+                <span
+                  data-sector-direction={activeRow.metrics.direction}
+                  className={`tabular-num shrink-0 text-[13px] font-bold leading-none ${directionTextClass(activeRow.metrics.direction)}`}
+                >
+                  {activeRow.metrics.returnDisplay}
+                </span>
+                <span className="tabular-num truncate text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+                  비중 {activeRow.metrics.sharePct.toFixed(1)}%
+                </span>
+              </div>
+              {selectedSector && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoveredTicker(null);
+                    setSelectedTicker(null);
+                    onSelectSector(null);
+                  }}
+                  className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+                >
+                  전체 보기
+                </button>
+              )}
+            </div>
+
             <div
               data-testid="sector-holdings-tooltip"
-              className="flex max-w-full items-center justify-center gap-1.5 whitespace-nowrap text-[11.5px] leading-none"
+              className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[12px] leading-none"
             >
-              <span className="shrink-0 font-medium text-[var(--ink-muted)]">대표 종목</span>
-              <span className="truncate font-semibold text-[var(--ink-primary)]">
-                {activeRow.topHoldings}
+              <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+                <span className="shrink-0 text-[11.5px] font-medium text-[var(--ink-muted)]">
+                  대표 종목
+                </span>
+                <span className="truncate font-semibold text-[var(--ink-primary)]">
+                  {activeRow.topHoldings}
+                </span>
               </span>
               {activeRow.reportCount > 0 && (
-                <span className="shrink-0 text-[var(--accent-ink)]">
-                  · 노트 <span className="font-mono-num font-semibold">{activeRow.reportCount}</span>건
+                <span className="shrink-0 text-[11.5px] font-medium text-[var(--accent-ink)]">
+                  노트 <span className="tabular-num font-semibold">{activeRow.reportCount}</span>건
                 </span>
               )}
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Row 5: Compact 3-Column Hairline Flow Rotation Stats (A2) */}
-      {hasFlowStats && periodSummary && baselineVol && (
-        <div
-          data-testid="sector-flow-stats"
-          className="mt-3 border-t border-[var(--border-hairline)] pt-3.5"
-        >
-          <div className="grid grid-cols-1 gap-1.5 @[350px]:grid-cols-3 @[350px]:gap-0">
-            <div
-              data-flow-stat="volume"
-              className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:py-1 @[350px]:pl-0 @[350px]:pr-2 @[440px]:pr-3"
-            >
-              <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-                {baselineHeading}
+          </>
+        ) : totalVol && periodSummary ? (
+          <>
+            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+              총 거래대금
+            </div>
+            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+              <span
+                data-testid="donut-center-value"
+                className="tabular-num shrink-0 text-[22px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
+              >
+                {totalVol.num}
+                {totalUnit && (
+                  <span className="ml-0.5 text-[13px] font-bold">{totalUnit}</span>
+                )}
               </span>
-              <span className="flex items-baseline gap-1.5 @[350px]:mt-1 @[350px]:flex-col @[350px]:gap-0.5">
-                <span className="font-mono-num text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-                  {periodSummary.volumeVsBaselineDisplay}
+              <span className="shrink-0 text-[12px] font-semibold leading-none text-[var(--ink-muted)]">
+                <span className="text-[var(--semantic-pressure)]">
+                  상승 <span className="tabular-num">{periodSummary.upCount}</span>
                 </span>
-                <span className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-                  {baselineSubPrefix}{' '}
-                  <span className="font-mono-num">{baselineVol.num}</span>
-                  {baselineVol.unit}
+                {' · '}
+                <span className="text-[var(--sector-cobalt)]">
+                  하락 <span className="tabular-num">{periodSummary.downCount}</span>
                 </span>
               </span>
             </div>
+          </>
+        ) : (
+          <>
+            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+              총 거래대금
+            </div>
+            <div className="flex items-baseline gap-2 whitespace-nowrap">
+              <span
+                data-testid="donut-center-value"
+                className="tabular-num text-[22px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
+              >
+                --
+              </span>
+              <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+                시세 불러오는 중
+              </span>
+            </div>
+          </>
+        )}
+      </div>
 
-            {renderShareShiftCell('gain', '거래 비중 확대', periodSummary.topShareGain)}
-            {renderShareShiftCell('loss', '거래 비중 축소', periodSummary.topShareLoss)}
+      {/* Row 4: Intuitive 3-Column Market Summary (Top Gainer / Top Loser / Volume Activity) */}
+      {hasLiveFlow && periodSummary && (
+        <div
+          data-testid="sector-flow-stats"
+          className="mt-3 border-y border-[var(--border-hairline)] py-3"
+        >
+          <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
+            {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
+            {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
+
+            <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
+              <div
+                data-flow-stat="volume"
+                className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
+              >
+                <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+                  평소 대비 거래
+                </span>
+                {volumeActivityLabel && periodSummary.volumeVsBaselineDisplay ? (
+                  <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
+                    <span className="text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+                      {volumeActivityLabel}
+                    </span>
+                    <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+                      {baselineSubPrefix} {periodSummary.volumeVsBaselineDisplay}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+                    --
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

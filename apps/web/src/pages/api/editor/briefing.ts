@@ -3,15 +3,17 @@ import { z } from 'zod';
 import {
   CheckpointItemSchema,
   FollowupLogItemSchema,
+  isFeatureEnabled,
   ThesisStatusSchema,
 } from '@second-order/shared';
-import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
+import { getDbFromLocals, loadSiteContext, setNoStoreHeaders } from '../../../lib/db.js';
 import { extractBriefingEditDiffs } from '../../../lib/edit-diff.js';
 import {
   isRequestEditorAuthenticated,
   isSameOriginMutation,
 } from '../../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../../lib/markdown.js';
+import { fetchLinkableCompanies } from '../../../lib/queries/details.js';
 
 const OptionalHttpUrlSchema = z
   .string()
@@ -47,6 +49,7 @@ const EditorBriefingPatchSchema = z.object({
 
 const EditorPreviewSchema = z.object({
   bodyMarkdown: z.string().max(120_000),
+  slug: z.string().trim().max(160).optional(),
 });
 
 export const GET: APIRoute = async ({ request, url, locals }) => {
@@ -143,7 +146,23 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         headers,
       });
     }
-    const { html } = renderSafeMarkdown(parsed.data.bodyMarkdown);
+    let linkableCompanies: Awaited<ReturnType<typeof fetchLinkableCompanies>> = [];
+    if (locals?.runtime?.env?.DB) {
+      const db = getDbFromLocals(locals);
+      const { texts } = await loadSiteContext(db);
+      if (isFeatureEnabled(texts, 'features.enable_company_pages')) {
+        let briefingId: string | undefined;
+        if (parsed.data.slug) {
+          const row = await db
+            .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
+            .bind(parsed.data.slug)
+            .first<{ id: string }>();
+          briefingId = row?.id;
+        }
+        linkableCompanies = await fetchLinkableCompanies(db, { briefingId });
+      }
+    }
+    const { html } = renderSafeMarkdown(parsed.data.bodyMarkdown, { linkableCompanies });
     return new Response(JSON.stringify({ html }), { status: 200, headers });
   } catch {
     return new Response(JSON.stringify({ error: '미리보기 생성에 실패했습니다.' }), {
@@ -335,7 +354,11 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     }
   }
 
-  const { html: bodyHtml, toc } = renderSafeMarkdown(data.bodyMarkdown);
+  const { texts } = await loadSiteContext(db);
+  const linkableCompanies = isFeatureEnabled(texts, 'features.enable_company_pages')
+    ? await fetchLinkableCompanies(db, { briefingId: existing.id })
+    : [];
+  const { html: bodyHtml, toc } = renderSafeMarkdown(data.bodyMarkdown, { linkableCompanies });
 
   return new Response(
     JSON.stringify({

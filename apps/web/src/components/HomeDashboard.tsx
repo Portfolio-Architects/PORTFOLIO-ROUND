@@ -222,7 +222,7 @@ export function HomeDashboard({
 
   return (
     /* Preserves 4.5:5.5 (9fr:11fr) desktop grid ratio starting at lg (1024px) for compact laptops & mobile bubble-first order */
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] lg:items-start lg:gap-7 xl:gap-10">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] lg:items-start lg:gap-7 xl:gap-9">
       {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
       <aside className="lg:sticky lg:top-16">
         <SignatureDonut
@@ -238,7 +238,10 @@ export function HomeDashboard({
       </aside>
 
       {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
-      <div data-feed-section className="min-w-0">
+      <div
+        data-feed-section
+        className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9"
+      >
         <section className="border-b border-[var(--border-ink)] pb-3.5">
           {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}
           <div className="flex flex-wrap items-baseline justify-between gap-2.5">

@@ -38,6 +38,10 @@ note: 투자금이 1→2→3→4로 돌며 매출과 칩 주문이 커진다. | 
     expect(html).toContain('data-loop-interactive="true"');
     expect(html).toContain('data-loop-tab="base"');
     expect(html).toContain('data-loop-tab="alt"');
+    expect(html).toContain('data-has-external="true"');
+    expect(html).toContain('data-loop-area="ext"');
+    expect(html).toContain('data-loop-area="aext"');
+    expect(html).toContain('외부 유입');
     expect(html).toContain('class="loop-base"');
     expect(html).toContain('class="loop-alt"');
     expect(html).not.toContain('data-editorial-chart="fallback"');

@@ -497,7 +497,7 @@ export function BriefingInlineEditor({
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ bodyMarkdown }),
+        body: JSON.stringify({ slug: savedBriefing.slug, bodyMarkdown }),
       });
       if (res.ok) {
         const data = (await res.json()) as { html?: string };

@@ -37,7 +37,11 @@ if (!company) {
   return new Response('Company Not Found', { status: 404 });
 }
 
-const initialChart = await loadStockChart(db, company.tvSymbol);
+const runtimeCtx = Astro.locals.runtime?.ctx;
+const initialChart = await loadStockChart(db, company.tvSymbol, {
+  staleWhileRevalidate: true,
+  waitUntil: runtimeCtx?.waitUntil ? (p) => runtimeCtx.waitUntil(p) : undefined,
+});
 const extremes = initialChart ? computeSnapshotRangeExtremes(initialChart) : null;
 
 const sector = sectors.find((s) => s.code === company.sectorCode);

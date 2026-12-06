@@ -1,3 +1,4 @@
+import { prefetchStockChart } from './stock-chart-client-cache.js';
 import { initUsdKrwTooltips } from './usd-krw-converter.js';
 
 /**
@@ -293,6 +294,46 @@ export function reinitArticleBodyEnhancements(nextToc?: LiveTocHeadingItem[]): v
 }
 
 let bodyUpdateListenerBound = false;
+let companyLinkDragGuardBound = false;
+
+export function initCompanyInlineLinkDragGuard(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (companyLinkDragGuardBound) return;
+  companyLinkDragGuardBound = true;
+
+  document.addEventListener('click', (ev) => {
+    const target = ev.target as Element | null;
+    if (!target?.closest('a.company-inline-link')) return;
+    if (window.getSelection?.()?.toString().trim()) {
+      ev.preventDefault();
+    }
+  });
+}
+
+export function initStockChartDetailsPrefetch(): void {
+  const items = Array.from(
+    document.querySelectorAll<HTMLDetailsElement>(
+      'details[data-stock-chart-details][data-tv-symbol]',
+    ),
+  );
+  if (items.length === 0) return;
+
+  for (const details of items) {
+    if (details.dataset.prefetchBound === 'true') continue;
+    details.dataset.prefetchBound = 'true';
+
+    const tvSymbol = details.dataset.tvSymbol ?? '';
+    if (!tvSymbol) continue;
+
+    const trigger = () => prefetchStockChart(tvSymbol);
+    const summary = details.querySelector('summary');
+    summary?.addEventListener('pointerenter', trigger, { passive: true, once: true });
+    summary?.addEventListener('focusin', trigger, { passive: true, once: true });
+    details.addEventListener('toggle', () => {
+      if (details.open) trigger();
+    });
+  }
+}
 
 export function initArticleReadingUx(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -302,6 +343,8 @@ export function initArticleReadingUx(): void {
   initMobileTocAutoClose();
   initUsdKrwTooltips();
   initEditorialLoopDiagrams();
+  initCompanyInlineLinkDragGuard();
+  initStockChartDetailsPrefetch();
 
   if (!bodyUpdateListenerBound) {
     bodyUpdateListenerBound = true;

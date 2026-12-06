@@ -76,6 +76,12 @@ describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체
       for (const phrase of FORBIDDEN_AI_PHRASES) {
         expect(allText).not.toContain(phrase);
       }
+
+      if (id === 'us-stock-tax') {
+        expect(renderedPart2.html).toContain('data-editorial-chart="stacked-bar"');
+        expect(renderedPart2.html).toContain('새 매수가 리셋');
+        expect(renderedPart2.html).toContain('세금 0원');
+      }
     });
   }
 });

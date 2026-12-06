@@ -23,9 +23,13 @@ import {
 import { isRequestEditorAuthenticated } from '../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
-import { fetchPublishedBriefingBySlug } from '../../lib/queries/details.js';
+import { fetchLinkableCompanies, fetchPublishedBriefingBySlug } from '../../lib/queries/details.js';
 import { selectComparisonStocks } from '../../lib/scenario-comparison.js';
-import { readCachedStockChart } from '../../lib/stock-chart.js';
+import {
+  loadStockChart,
+  readCachedStockCharts,
+  type StockChartSnapshot,
+} from '../../lib/stock-chart.js';
 
 const slug = Astro.params.slug ?? '';
 const db = getDbFromLocals(Astro.locals);
@@ -51,7 +55,6 @@ const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_page
 const sector = sectors.find((s) => s.code === briefing.sectorCode);
 const researchTopic = getResearchTopicForSector(briefing.sectorCode);
 const researchTopicHref = researchTopic ? `/research?topic=${researchTopic.id}` : '/research';
-const { html: bodyHtml, toc } = renderSafeMarkdown(briefing.bodyMarkdown);
 
 const hasSourceStrip = Boolean(
   briefing.sourceName || briefing.sourceUrl || briefing.sourceFactSummary,
@@ -63,7 +66,6 @@ const effectiveBaseScenario = briefing.baseScenario || briefing.secondOrderImpac
 const hasScenarioCard = Boolean(effectiveBaseScenario || briefing.counterScenario || briefing.biasNote);
 const hasCheckpoints = briefing.checkpoints.length > 0;
 const hasVerificationDeck = Boolean(hasScenarioCard || hasCheckpoints || briefing.editorNote);
-const hasTocNavigation = toc.length > 0 || hasVerificationDeck || briefing.followupLogs.length > 0;
 
 const publishedDateOnly = briefing.publishedAt.slice(0, 10);
 const postPublishFollowups = briefing.followupLogs.filter((entry) => {
@@ -94,21 +96,54 @@ const comparisonTargets = selectComparisonStocks(
   3,
 );
 
+const firstListedSymbol = enableCompanyPages ? (listedCompanies[0]?.tvSymbol ?? null) : null;
+const symbolsToPreload = [
+  ...(hasScenarioCard && comparisonTargets.length >= 2
+    ? comparisonTargets.map((t) => t.tvSymbol)
+    : []),
+  ...(firstListedSymbol ? [firstListedSymbol] : []),
+];
+
+const [linkableCompanies, cachedChartsMap] = await Promise.all([
+  enableCompanyPages
+    ? fetchLinkableCompanies(db, { briefingId: briefing.id })
+    : Promise.resolve([]),
+  symbolsToPreload.length > 0
+    ? readCachedStockCharts(db, symbolsToPreload)
+    : Promise.resolve(new Map<string, StockChartSnapshot>()),
+]);
+
+const { html: bodyHtml, toc } = renderSafeMarkdown(briefing.bodyMarkdown, {
+  linkableCompanies,
+});
+const hasTocNavigation = toc.length > 0 || hasVerificationDeck || briefing.followupLogs.length > 0;
+
+const firstListedChart = firstListedSymbol
+  ? (cachedChartsMap.get(firstListedSymbol.trim().toUpperCase()) ?? null)
+  : null;
+
+const runtimeCtx = Astro.locals.runtime?.ctx;
+if (firstListedSymbol && runtimeCtx?.waitUntil && (!firstListedChart || firstListedChart.stale)) {
+  runtimeCtx.waitUntil(
+    loadStockChart(db, firstListedSymbol, {
+      preloadedCache: firstListedChart,
+    }).catch(() => null),
+  );
+}
+
 const comparisonStocks: ScenarioStockInput[] =
   hasScenarioCard && comparisonTargets.length >= 2
-    ? await Promise.all(
-        comparisonTargets.map(async (target) => {
-          const cached = await readCachedStockChart(db, target.tvSymbol);
-          return {
-            tvSymbol: target.tvSymbol,
-            nameKo: target.nameKo,
-            impactDirection: target.impactDirection,
-            initialPoints: cached
-              ? cached.points.map((p) => ({ date: p.date, close: p.close }))
-              : undefined,
-          };
-        }),
-      )
+    ? comparisonTargets.map((target) => {
+        const cached = cachedChartsMap.get(target.tvSymbol.trim().toUpperCase());
+        return {
+          tvSymbol: target.tvSymbol,
+          nameKo: target.nameKo,
+          impactDirection: target.impactDirection,
+          initialPoints: cached
+            ? cached.points.map((p) => ({ date: p.date, close: p.close }))
+            : undefined,
+        };
+      })
     : [];
 const pressureEdges = briefing.edges.filter(
   (e) => e.impactDirection === 'pressure' || e.impactDirection === 'watch',
@@ -801,7 +836,12 @@ if (editorAuth.authenticated || openEditorInitial) {
 
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
             {listedCompanies.map((comp, idx) => (
-              <details open={idx === 0} class="py-4">
+              <details
+                open={idx === 0}
+                data-stock-chart-details={idx > 0 ? '' : undefined}
+                data-tv-symbol={idx > 0 ? comp.tvSymbol! : undefined}
+                class="py-4"
+              >
                 <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold text-[var(--ink-primary)]">
                   <span class="flex flex-wrap items-center gap-2">
                     <span>{comp.nameKo}</span>
@@ -829,6 +869,7 @@ if (editorAuth.authenticated || openEditorInitial) {
                     client:visible
                     tvSymbol={comp.tvSymbol!}
                     companyName={comp.nameKo}
+                    initialSnapshot={idx === 0 ? firstListedChart : undefined}
                     compact={true}
                   />
                 </div>
