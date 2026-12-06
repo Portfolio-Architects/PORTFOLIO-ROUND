@@ -59,8 +59,7 @@ const PART_2_MARKDOWN = `## 배우자 증여 6억 한도와 1년 보유 규정
 
 export const US_STOCK_TAX_GUIDE: ToolGuideContent = {
   title: '해외주식 양도소득세 계산기',
-  description:
-    '2026년 기준 250만 원 공제, 계좌 내 손익통산, 2년 분할 익절, 배우자 증여 6억 한도와 1년 이월과세까지 한 번에 계산합니다.',
+  description: '손익통산, 분할 익절, 배우자 증여 절세액 계산',
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

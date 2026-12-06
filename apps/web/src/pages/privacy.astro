@@ -15,8 +15,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
   texts={texts}
 >
   <article class="max-w-[68ch] space-y-7 py-2">
-    <header class="border-b border-[var(--border-hairline)] pb-5">
-      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
+    <header class="border-b border-[var(--border-ink)] pb-5">
+      <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
         개인정보처리방침 · 저작권 및 투자 면책 안내
       </h1>
       <p class="mt-2 text-sm text-[var(--ink-secondary)]">
@@ -24,8 +24,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </p>
     </header>
 
-    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
-      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">1. 투자 유의 및 면책 고지</h2>
+    <section class="border-b border-[var(--border-hairline)] pb-6 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)]">
+      <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">1. 투자 유의 및 면책 고지</h2>
       <p>{texts['legal.disclaimer']}</p>
       <p>
         본 사이트의 모든 글은 운영자 본인의 밸류체인 정리, 개인 편향 기록, 반대 시나리오 점검 및 사후 복기를 목적으로 작성되며,
@@ -33,8 +33,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </p>
     </section>
 
-    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
-      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시 출처 준수 원칙</h2>
+    <section class="border-b border-[var(--border-hairline)] pb-6 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)]">
+      <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시 출처 준수 원칙</h2>
       <ul class="list-disc space-y-1.5 pl-5">
         <li>본 서비스는 미국 SEC EDGAR, 한국 금융감독원 OpenDART 공식 공시 및 공개 RSS 피드를 참고 자료로 활용하며, 모든 발행 글은 운영자가 직접 검증·작성합니다.</li>
         <li>유료·로그인 페이월 기사 및 증권사 유료 리포트 PDF는 수집·재배포하지 않으며, 외부 기사·공시에 근거한 글은 원문 출처 URL 링크를 표기합니다.</li>
@@ -43,11 +43,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </ul>
     </section>
 
-    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)] sm:p-6">
-      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">3. 개인정보 및 쿠키·광고 처리방침</h2>
+    <section class="space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)]">
+      <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">3. 개인정보 및 쿠키·광고 처리방침</h2>
       <ul class="list-disc space-y-1.5 pl-5">
         <li>본 서비스는 일반 방문자의 회원가입, 댓글 또는 개인 식별 정보 수집을 요구하지 않습니다.</li>
-        <li>라이트/다크 모드 설정과 투자 계산기 완료 뱃지 진행도(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">round-tools-progress-v1</code>)는 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
+        <li>라이트/다크 모드 설정과 계산기 사용 상태는 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
         <li>투자 계산기(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools</code>)에서 사용자가 직접 익명 전략 랭킹 기록 버튼을 누른 경우에도 입력한 투자 금액, 보유 종목, 원문 IP 주소는 서버에 전송하거나 저장하지 않습니다. 중복 기록과 자동화 어뷰징 방지를 위해 매일 변경되는 키로 단방향 해시(SHA-256) 처리한 중복 방지 키만 최대 7일간 보관한 뒤 자동 삭제하며, 통계 테이블에는 전략 유형과 구간별 익명 집계 건수만 누적합니다.</li>
         <li>Google AdSense 등 제3자 광고가 활성화된 경우, 제3자 공급업체가 쿠키를 사용해 관심 기반 광고를 게재할 수 있으며 이용자는 브라우저 설정 또는 Google 광고 설정에서 이를 거부할 수 있습니다.</li>
         <li>사이트 운영 원칙 및 문의 안내는 <a href="/about" class="font-semibold text-[var(--accent-ink)] underline underline-offset-4">사이트 안내·문의</a> 페이지에서 확인하실 수 있습니다.</li>

@@ -106,7 +106,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '브랜드 부제',
     description: '로고 옆과 메타 설명에 노출되는 한 줄 정체성',
-    defaultValue: '숫자로 다시 읽는 시장과 기업',
+    defaultValue: '뉴스 다음을 읽는 리서치',
     valueType: 'text',
   },
   {
@@ -179,8 +179,8 @@ export const SITE_TEXT_REGISTRY = [
     key: 'home.donut_title',
     tabGroup: 'tab_home',
     label: '도넛 차트 제목',
-    description: '좌측 시그니처 섹터 도넛 차트 제목',
-    defaultValue: '시장 자금 흐름',
+    description: '좌측 시그니처 섹터 버블 맵 제목',
+    defaultValue: '미국 섹터 자금 흐름',
     valueType: 'text',
   },
   {
@@ -196,7 +196,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 워터마크',
     description: '스크린샷 공유 시 브랜드 각인을 위한 도넛 하단 표기',
-    defaultValue: '라운드 | 숫자로 다시 읽는 시장과 기업',
+    defaultValue: '라운드 | 뉴스 다음을 읽는 리서치',
     valueType: 'text',
   },
   {

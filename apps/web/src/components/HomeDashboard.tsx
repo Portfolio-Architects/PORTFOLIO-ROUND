@@ -221,10 +221,10 @@ export function HomeDashboard({
   };
 
   return (
-    /* Preserves user-confirmed 4.5:5.5 (9fr:11fr) desktop grid ratio & mobile donut-first order */
-    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] xl:items-start xl:gap-10">
-      {/* Left Column (45% width on desktop, sticky): Live 9-Sector SPDR Dollar Volume Donut Anchor Card */}
-      <aside className="xl:sticky xl:top-16">
+    /* Preserves 4.5:5.5 (9fr:11fr) desktop grid ratio starting at lg (1024px) for compact laptops & mobile bubble-first order */
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] lg:items-start lg:gap-7 xl:gap-10">
+      {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
+      <aside className="lg:sticky lg:top-16">
         <SignatureDonut
           sectors={sectors}
           initialSectorFlow={initialSectorFlow}
@@ -239,18 +239,49 @@ export function HomeDashboard({
 
       {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
       <div data-feed-section className="min-w-0">
-        <section className="pb-3.5">
-          {/* Row 1: Editorial Feed Title + Count Pill + Active Clear Chips */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <section className="border-b border-[var(--border-ink)] pb-3.5">
+          {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}
+          <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+            <h1 className="font-editorial-serif text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
+              {texts.heroTitle}
+            </h1>
+
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[18px] font-extrabold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
-                {texts.heroTitle}
-              </h1>
-              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {activeSectorLabel && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSector(null)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
+                >
+                  <span>섹터: {activeSectorLabel}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {activeThesisLabel && (
+                <button
+                  type="button"
+                  onClick={() => setThesisStatus('all')}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface-recessed)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-primary)]"
+                >
+                  <span>가설: {activeThesisLabel}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface-recessed)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-primary)]"
+                >
+                  <span>검색어: &quot;{query.trim()}&quot;</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              <span className="text-xs text-[var(--ink-muted)]">
                 표시 중{' '}
                 <strong
                   data-testid="feed-visible-count"
-                  className="font-mono-num text-[var(--ink-primary)]"
+                  className="font-mono-num font-semibold text-[var(--ink-primary)]"
                 >
                   {feedWindow.items.length}
                 </strong>
@@ -264,70 +295,35 @@ export function HomeDashboard({
                 )}
               </span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {activeSectorLabel && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedSector(null)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]"
-                >
-                  <span>섹터: {activeSectorLabel}</span>
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {activeThesisLabel && (
-                <button
-                  type="button"
-                  onClick={() => setThesisStatus('all')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
-                >
-                  <span>가설: {activeThesisLabel}</span>
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-              {query.trim() && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-content)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
-                >
-                  <span>검색어: &quot;{query.trim()}&quot;</span>
-                  <span aria-hidden="true">×</span>
-                </button>
-              )}
-            </div>
           </div>
 
           {/* Optional Content Type switcher (when columns tab is enabled) */}
           {features.enableColumnsTab && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
-                {(
-                  [
-                    { value: 'all', label: '전체' },
-                    { value: 'briefing', label: '리포트' },
-                    { value: 'column', label: '칼럼' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    data-type-filter={opt.value}
-                    onClick={() => {
-                      setContentType(opt.value);
-                      if (opt.value === 'column') setThesisStatus('all');
-                    }}
-                    className={`rounded-[6px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
-                      contentType === opt.value
-                        ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                        : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              {(
+                [
+                  { value: 'all', label: '전체' },
+                  { value: 'briefing', label: '리포트' },
+                  { value: 'column', label: '칼럼' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  data-type-filter={opt.value}
+                  onClick={() => {
+                    setContentType(opt.value);
+                    if (opt.value === 'column') setThesisStatus('all');
+                  }}
+                  className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs transition-colors duration-150 ${
+                    contentType === opt.value
+                      ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                      : 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           )}
         </section>
@@ -348,14 +344,14 @@ export function HomeDashboard({
         {!hasNarrowingFilter && feedWindow.totalCount > HOME_FEED_PAGE_SIZE && (
           <div
             data-testid="home-feed-pagination"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3.5"
+            className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4"
           >
             {feedWindow.hasMore ? (
               <button
                 type="button"
                 data-testid="home-feed-load-more"
                 onClick={() => setVisibleLimit((prev) => prev + HOME_FEED_PAGE_SIZE)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--surface-canvas)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--surface-recessed)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--border-hairline)]"
               >
                 <span>더 보기</span>
                 <span className="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
@@ -372,7 +368,7 @@ export function HomeDashboard({
               data-testid="home-feed-archive-link"
               className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
             >
-              리서치 전체 보기 →
+              리서치 전체 보기
             </a>
           </div>
         )}

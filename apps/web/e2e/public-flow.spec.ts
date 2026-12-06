@@ -34,9 +34,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('footer a[href="/about"]')).toBeVisible();
     await expect(page.locator('footer a[href="/privacy"]')).toBeVisible();
 
-    // Default donut market period is '1d' ('1일')
+    // Default market period is '1d' ('1일')
     await expect(page.locator('[data-period-btn="1d"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('sector-flow-legend')).toBeVisible();
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
 
     // Unfiltered home caps initial feed to 4 items and offers load-more + /research archive link
     const initialVisible = Number(await page.getByTestId('feed-visible-count').textContent());
@@ -53,15 +53,15 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(await page.locator('[data-feed-card]').count()).toBe(6);
     await expect(loadMoreBtn).toHaveCount(0);
 
-    // Click macro_shift legend item -> center count, visible count, and DOM card count MUST match
-    const macroLegend = page.locator('[data-legend-sector="macro_shift"]');
-    const expectedMacroCount = Number(await macroLegend.getAttribute('data-legend-count'));
+    // Click macro_shift bubble -> visible count and DOM card count MUST match
+    const macroBubble = page.locator('[data-donut-slice="macro_shift"]').first();
+    const expectedMacroCount = Number(await macroBubble.getAttribute('data-sector-count'));
     expect(expectedMacroCount).toBeGreaterThanOrEqual(1);
-    await macroLegend.click();
+    await macroBubble.click();
     await expect(page.getByTestId('feed-visible-count')).toHaveText(String(expectedMacroCount));
     expect(await page.locator('[data-feed-card]').count()).toBe(expectedMacroCount);
     expect(page.url()).toContain('sector=macro_shift');
-    await macroLegend.click(); // unselect
+    await macroBubble.click(); // unselect
 
     // Default unfiltered home highlights the first/pinned report as a featured lead card
     await expect(page.locator('[data-feed-card][data-featured-card="true"]')).toHaveCount(1);
@@ -324,8 +324,8 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         monoKoreanEls,
       };
     });
-    expect(lightStyles.bodyBg).toBe('rgb(249, 248, 246)'); // #F9F8F6
-    expect(lightStyles.bodyColor).toBe('rgb(31, 30, 28)'); // #1F1E1C
+    expect(lightStyles.bodyBg).toBe('rgb(244, 242, 235)'); // #F4F2EB
+    expect(lightStyles.bodyColor).toBe('rgb(20, 20, 19)'); // #141413
     expect(lightStyles.headerBackdrop).toBe('none');
     expect(lightStyles.unauthorizedShadowEls).toEqual([]);
     expect(lightStyles.monoKoreanEls).toEqual([]);
@@ -779,30 +779,30 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
 
     await page.goto('/');
 
-    // 2x2 mini-ring grid is removed; 9 SPDR sectors rendered in dollar-volume descending order
+    // Circular Frame Bubble Map renders 9 SPDR sectors in dollar-volume descending order
     await expect(page.getByTestId('donut-summary-grid')).toHaveCount(0);
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
-    await expect(page.locator('[data-legend-ticker]')).toHaveCount(9);
+    await expect(page.getByTestId('sector-focus-ring')).toBeAttached();
 
-    // 1D default: center shows $15.2B total dollar volume (2-line center, no avg-return line); #1 ranked row is XLK
+    // 1D default: KPI shows $15.2B total dollar volume; #1 ranked bubble is XLK
     await expect(page.getByTestId('donut-center-value')).toHaveText('$15.2B');
-    await expect(page.getByTestId('donut-center-avg-return')).toHaveCount(0);
-    await expect(page.locator('[data-legend-ticker]').first()).toHaveAttribute(
-      'data-legend-ticker',
+    await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
+      'data-donut-ticker',
       'XLK',
     );
 
-    // Switch to 1W -> center updates to $74.4B and #1 ranked row shifts to XLV ($15.1B)
+    // Switch to 1W -> KPI updates to $74.4B and #1 ranked bubble shifts to XLV ($15.1B)
     await page.locator('[data-period-btn="1w"]').click();
     await expect(page.getByTestId('donut-center-value')).toHaveText('$74.4B');
-    await expect(page.locator('[data-legend-ticker]').first()).toHaveAttribute(
-      'data-legend-ticker',
+    await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
+      'data-donut-ticker',
       'XLV',
     );
 
-    // Clicking XLK updates center readout to $14.2B and syncs ?sector=semiconductor_ai URL filter
-    await page.locator('[data-legend-ticker="XLK"]').click();
+    // Clicking XLK updates KPI readout to $14.2B, fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
+    await page.locator('[data-donut-ticker="XLK"]').click();
     await expect(page.getByTestId('donut-center-value')).toHaveText('$14.2B');
+    await expect(page.getByTestId('sector-focus-ring')).toHaveAttribute('data-focus-share', '19.1');
     expect(page.url()).toContain('sector=semiconductor_ai');
 
     // Verify zero JetBrains Mono on Hangul inside SignatureDonut

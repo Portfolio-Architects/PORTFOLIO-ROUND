@@ -168,11 +168,11 @@ export function MarketPulseStrip({
       data-testid="market-pulse-strip"
       role="region"
       aria-label="주요 시장 지표"
-      className="-mt-8 sm:mt-2.5 sm:flex sm:items-center sm:gap-2.5 lg:mt-0 lg:min-w-0 lg:flex-1 lg:max-w-[740px] lg:rounded-lg lg:border lg:border-[var(--border-hairline)] lg:bg-[var(--surface-content)] lg:px-3.5 lg:py-1.5 xl:max-w-[880px]"
+      className="-mt-8 sm:mt-2.5 sm:flex sm:items-center sm:gap-2.5 lg:mt-0 lg:min-w-0 lg:flex-1 lg:max-w-[740px] lg:py-0.5 xl:max-w-[880px]"
     >
       {/* Pinned USD/KRW Anchor: mobile top-right beside brand+search, tablet/desktop left side of ticker strip */}
       {fxItem && (
-        <div className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-hairline)] sm:pr-3">
+        <div className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3">
           {renderItem(fxItem, { pinnedFx: true })}
         </div>
       )}

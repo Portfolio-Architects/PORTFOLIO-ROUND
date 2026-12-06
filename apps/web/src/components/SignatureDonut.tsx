@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SectorCode, SectorRecord } from '@second-order/shared/client';
 import {
+  BUBBLE_FOCUS_RING_RADIUS,
+  BUBBLE_LENS_CX,
+  BUBBLE_LENS_CY,
+  BUBBLE_LENS_INNER_RADIUS,
+  BUBBLE_LENS_SIZE,
+  computeCircularBubbleLayout,
+  formatBubbleSectorLabel,
+  resolveSectorBubbleTone,
+  type SectorBubbleToneLevel,
+} from '../lib/sector-bubble-layout.js';
+import {
   formatKrwVolumeParts,
   SECTOR_FLOW_SPECS,
   type FormattedVolumeParts,
@@ -39,6 +50,26 @@ function directionTextClass(direction: SectorFlowDirection): string {
   if (direction === 'up') return 'text-[var(--semantic-pressure)]';
   if (direction === 'down') return 'text-[var(--sector-cobalt)]';
   return 'text-[var(--ink-muted)]';
+}
+
+function directionStrokeColor(direction: SectorFlowDirection): string {
+  if (direction === 'up') return 'var(--semantic-pressure)';
+  if (direction === 'down') return 'var(--sector-cobalt)';
+  return 'var(--brand-coral)';
+}
+
+function toneCssVars(tone: SectorBubbleToneLevel): {
+  bg: string;
+  stroke: string;
+  fg: string;
+  sub: string;
+} {
+  return {
+    bg: `var(--hm-${tone}-bg)`,
+    stroke: `var(--hm-${tone}-stroke)`,
+    fg: `var(--hm-${tone}-fg)`,
+    sub: `var(--hm-${tone}-sub)`,
+  };
 }
 
 export function SignatureDonut({
@@ -210,9 +241,9 @@ export function SignatureDonut({
           periodSummary.baselineTotalDollarVolumeDisplay ?? '',
         )
       : null;
-  const baselineHeading = marketPeriod === '1m' ? '직전 20일 대비' : '20일 평균 대비';
+  const baselineHeading = '거래대금 증감';
   const baselineSubPrefix =
-    marketPeriod === '1d' ? '일평균' : marketPeriod === '1w' ? '5일 평균' : '직전';
+    marketPeriod === '1d' ? '20일 평균' : marketPeriod === '1w' ? '5일 평균' : '직전 20일';
   const shareShiftSubPrefix = marketPeriod === '1m' ? '직전 대비' : '평균 대비';
 
   const activeTicker = hoveredTicker ?? selectedTicker;
@@ -220,72 +251,22 @@ export function SignatureDonut({
     ? rankedRows.find((r) => r.ticker === activeTicker) ?? null
     : null;
 
-  // Bold thick donut geometry: 240x240 viewBox, r=88, strokeWidth=38 (outer 107, inner hole 138px)
-  // Large slices (>= 8% and wide enough for text) display crisp white curved labels directly inside the ring.
-  const svgSize = 240;
-  const cx = 120;
-  const cy = 120;
-  const radius = 88;
-  const strokeWidth = 38;
-  const circumference = 2 * Math.PI * radius;
-  const totalWeight = rankedRows.reduce(
-    (acc, row) => acc + (hasLiveFlow ? (row.metrics?.dollarVolume ?? 0) : 1),
-    0,
-  );
-  const gapPx = rankedRows.length > 1 ? 2.2 : 0;
+  // Deterministic circular-frame bubble packing (area proportional to dollar volume)
+  const bubbleLayout = useMemo(() => {
+    const inputs = rankedRows.map((row) => ({
+      id: row.ticker,
+      weight: hasLiveFlow ? Math.max(0, row.metrics?.dollarVolume ?? 0) : 1,
+    }));
+    const nodes = computeCircularBubbleLayout(inputs);
+    return new Map(nodes.map((node) => [node.id, node]));
+  }, [hasLiveFlow, rankedRows]);
 
-  let cumulativeFraction = 0;
-  const segments = rankedRows.map((row) => {
-    const weight = hasLiveFlow ? (row.metrics?.dollarVolume ?? 0) : 1;
-    const fraction = totalWeight > 0 ? weight / totalWeight : 0;
-    const startFraction = cumulativeFraction;
-    const endFraction = startFraction + fraction;
-    const rawLength = fraction * circumference;
-    const dashLength = Math.max(2, rawLength - gapPx);
-    const offset = -startFraction * circumference;
-    cumulativeFraction = endFraction;
-
-    // Build centered curved textPath arc for slices large enough to hold the sector label cleanly
-    const startTheta = -Math.PI / 2 + startFraction * 2 * Math.PI;
-    const endTheta = -Math.PI / 2 + endFraction * 2 * Math.PI;
-    const midTheta = (startTheta + endTheta) / 2;
-    const midNorm = ((midTheta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    // Flip text upright along the bottom arc (4 o'clock to 8 o'clock); keep top & side arcs flowing clockwise
-    const isBottomHalf = midNorm > Math.PI / 6 && midNorm < Math.PI - Math.PI / 6;
-
-    const padRad = Math.min(0.025, (endTheta - startTheta) * 0.06);
-    const a1 = startTheta + padRad;
-    const a2 = endTheta - padRad;
-    const usableArcPx = Math.max(0, (a2 - a1) * radius);
-
-    // Estimate label width in SVG units at fontSize 9.5px (measured ~8.5px per Korean char, ~3px per middot)
-    const estLabelPx = Array.from(row.label).reduce(
-      (acc, ch) => acc + (ch === '·' ? 3 : 8.5),
-      0,
-    );
-    const showInnerLabel = hasLiveFlow && fraction >= 0.08 && usableArcPx >= estLabelPx + 4;
-
-    let arcPathD = '';
-    if (showInnerLabel) {
-      const largeArc = a2 - a1 > Math.PI ? 1 : 0;
-      const x1 = cx + radius * Math.cos(a1);
-      const y1 = cy + radius * Math.sin(a1);
-      const x2 = cx + radius * Math.cos(a2);
-      const y2 = cy + radius * Math.sin(a2);
-      arcPathD = isBottomHalf
-        ? `M ${x2.toFixed(1)} ${y2.toFixed(1)} A ${radius} ${radius} 0 ${largeArc} 0 ${x1.toFixed(1)} ${y1.toFixed(1)}`
-        : `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-    }
-
-    return {
-      row,
-      fraction,
-      dashLength,
-      offset,
-      showInnerLabel,
-      arcPathD,
-    };
-  });
+  const ringCirc = 2 * Math.PI * BUBBLE_FOCUS_RING_RADIUS;
+  const activeSharePct = activeRow?.metrics ? Math.max(0, Math.min(100, activeRow.metrics.sharePct)) : 0;
+  const focusRingArcLen = (activeSharePct / 100) * ringCirc;
+  const focusRingColor = activeRow?.metrics
+    ? directionStrokeColor(activeRow.metrics.direction)
+    : 'var(--brand-coral)';
 
   const handleToggleRow = (ticker: string, sectorCode: SectorCode) => {
     setHoveredTicker(null);
@@ -307,12 +288,12 @@ export function SignatureDonut({
       return (
         <div
           data-flow-stat={kind}
-          className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:border-l @[440px]:border-[var(--border-hairline)] @[440px]:px-3.5 @[440px]:py-0.5 @[440px]:last:pr-0"
+          className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:border-l @[350px]:border-[var(--border-hairline)] @[350px]:px-2.5 @[350px]:py-0.5 @[350px]:last:pr-0 @[440px]:px-3.5"
         >
           <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
             {heading}
           </span>
-          <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[440px]:mt-1 @[440px]:text-[15px]">
+          <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[350px]:mt-1 @[350px]:text-[15px]">
             --
           </span>
         </div>
@@ -323,7 +304,7 @@ export function SignatureDonut({
     const isHovered = hoveredTicker === shift.ticker;
 
     return (
-      <div className="@[440px]:border-l @[440px]:border-[var(--border-hairline)] @[440px]:px-2 @[440px]:last:pr-0">
+      <div className="@[350px]:border-l @[350px]:border-[var(--border-hairline)] @[350px]:px-1.5 @[350px]:last:pr-0 @[440px]:px-2">
         <button
           type="button"
           data-flow-stat={kind}
@@ -339,25 +320,20 @@ export function SignatureDonut({
           }}
           onFocus={() => setHoveredTicker(shift.ticker)}
           onBlur={() => setHoveredTicker(null)}
-          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:px-2 @[440px]:py-1 ${
+          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:px-1.5 @[350px]:py-1 @[440px]:px-2 ${
             isSelected
               ? 'bg-[var(--surface-accent-soft)]'
               : isHovered
-                ? 'bg-[var(--surface-canvas)]'
-                : 'hover:bg-[var(--surface-canvas)]'
+                ? 'bg-[var(--surface-canvas)]/75'
+                : 'hover:bg-[var(--surface-canvas)]/75'
           }`}
         >
           <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
             {heading}
           </span>
-          <span className="flex min-w-0 items-baseline gap-1.5 @[440px]:mt-1 @[440px]:flex-col @[440px]:gap-0.5">
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-              <span
-                className="h-2 w-2 shrink-0 rounded-[2.5px]"
-                style={{ backgroundColor: shift.colorHex }}
-                aria-hidden="true"
-              />
-              <span className="truncate">{shift.label}</span>
+          <span className="flex min-w-0 items-baseline gap-1.5 @[350px]:mt-1 @[350px]:flex-col @[350px]:gap-0.5">
+            <span className="truncate text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+              {shift.label}
             </span>
             <span className="shrink-0 text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
               <span className="hidden @[440px]:inline">{shareShiftSubPrefix} </span>
@@ -369,28 +345,33 @@ export function SignatureDonut({
     );
   };
 
+  const totalVol = periodSummary
+    ? formatVolumeForDisplay(periodSummary.totalDollarVolume, periodSummary.totalDollarVolumeDisplay)
+    : null;
+  const totalUnit = totalVol?.unit && !totalVol.unit.endsWith('원') ? `${totalVol.unit}원` : (totalVol?.unit ?? '');
+
+  const activeVol = activeRow?.metrics
+    ? formatVolumeForDisplay(activeRow.metrics.dollarVolume, activeRow.metrics.dollarVolumeDisplay)
+    : null;
+
   return (
     <section
-      aria-label="시장 섹터 거래대금 도넛 차트"
+      aria-label="시장 섹터 거래대금 버블 맵"
       data-testid="signature-donut"
-      className="round-anchor-card @container p-4 sm:p-5"
+      className="round-anchor-card @container p-5 sm:p-6"
     >
-      {/* Row 1: Section Title + Active US Trading Date Range (Left) | Market Period Pill Switcher (Right) */}
-      <div className="mb-4 border-b border-[var(--border-hairline)] pb-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full bg-[var(--brand-coral)]"
-                aria-hidden="true"
-              />
-              <h2 className="truncate text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+      {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
+      <div className="mb-3.5 border-b border-[var(--border-hairline)] pb-3.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
+            <div className="flex min-w-0 items-baseline gap-2.5">
+              <h2 className="font-editorial-serif truncate text-[17.5px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18.5px]">
                 {title}
               </h2>
               {!selectedSector && enableMap && (
                 <a
                   href="/map"
-                  className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                  className="shrink-0 border-b border-[var(--border-strong)] pb-px text-[11px] font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]"
                 >
                   연결 지도
                 </a>
@@ -399,10 +380,10 @@ export function SignatureDonut({
             {periodSummary?.dateRangeDisplay && (
               <span
                 data-testid="donut-period-range"
-                className="pl-4 text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)] @[400px]:pl-0"
+                className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
               >
-                미국 증시{' '}
                 <span className="font-mono-num">{periodSummary.dateRangeDisplay}</span>
+                {marketPeriod === '1d' ? ' 기준' : ''}
               </span>
             )}
           </div>
@@ -410,13 +391,13 @@ export function SignatureDonut({
           <div
             role="group"
             aria-label="시장 섹터 집계 기간"
-            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
+            className="inline-flex items-baseline gap-3.5"
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
               const active = marketPeriod === opt.value;
               const optRange = sectorFlow?.summary[opt.value]?.dateRangeDisplay;
               const optTooltip = optRange
-                ? `${opt.tooltip} (미국 증시 ${optRange})`
+                ? `${opt.tooltip} (${optRange})`
                 : opt.tooltip;
               return (
                 <button
@@ -427,10 +408,10 @@ export function SignatureDonut({
                   aria-label={optTooltip}
                   aria-pressed={active}
                   onClick={() => setMarketPeriod(opt.value)}
-                  className={`rounded-[6px] border px-2.5 py-1 text-xs leading-[1.3] transition-colors duration-150 ${
+                  className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
                     active
-                      ? 'border-[var(--border-hairline)] bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
-                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                      ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                      : 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -441,273 +422,42 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Bold square donut with inside slice labels; side-by-side when card >= 540px */}
-      <div className="grid grid-cols-1 items-center gap-4 @[540px]:grid-cols-[minmax(0,55fr)_minmax(240px,45fr)] @[540px]:gap-5">
-        {/* Thick Donut SVG Ring + Curved Inside Labels + Proportional Center Readout */}
-        <div className="flex min-w-0 flex-col items-center justify-center gap-2">
-          <div className="relative flex aspect-square w-full max-w-[272px] items-center justify-center @[540px]:max-w-[288px]">
-            <svg
-              viewBox={`0 0 ${svgSize} ${svgSize}`}
-              className="h-full w-full overflow-visible"
-            >
-              <defs>
-                {segments.map(({ row, showInnerLabel, arcPathD }) =>
-                  showInnerLabel ? (
-                    <path
-                      key={`arc-def-${row.ticker}`}
-                      id={`donut-arc-${row.ticker}`}
-                      d={arcPathD}
-                      fill="none"
-                    />
-                  ) : null,
-                )}
-              </defs>
-
-              <g transform={`rotate(-90 ${cx} ${cy})`}>
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={radius}
-                  fill="none"
-                  strokeWidth={strokeWidth}
-                  className="stroke-[var(--surface-recessed)]"
-                />
-                {segments.map(({ row, dashLength, offset }) => {
-                  const isSelected = selectedTicker === row.ticker;
-                  const isHovered = hoveredTicker === row.ticker;
-                  const isDimmed = activeTicker !== null && activeTicker !== row.ticker;
-                  return (
-                    <circle
-                      key={row.ticker}
-                      cx={cx}
-                      cy={cy}
-                      r={radius}
-                      fill="none"
-                      stroke={row.colorHex}
-                      strokeWidth={isSelected || isHovered ? strokeWidth + 3.5 : strokeWidth}
-                      strokeDasharray={`${dashLength.toFixed(2)} ${circumference.toFixed(2)}`}
-                      strokeDashoffset={offset.toFixed(2)}
-                      opacity={!hasLiveFlow ? 0.35 : isDimmed ? 0.25 : 1}
-                      data-donut-slice={row.sectorCode}
-                      data-donut-ticker={row.ticker}
-                      data-dollar-volume={row.metrics?.dollarVolume ?? 0}
-                      data-return-pct={row.metrics?.returnPct ?? 0}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
-                        row.metrics
-                          ? usdKrwRate
-                            ? `${formatVolumeForDisplay(row.metrics.dollarVolume, row.metrics.dollarVolumeDisplay).text} (${row.metrics.dollarVolumeDisplay})`
-                            : row.metrics.dollarVolumeDisplay
-                          : '-'
-                      }, 수익률 ${row.metrics?.returnDisplay ?? '-'} 필터링`}
-                      onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleToggleRow(row.ticker, row.sectorCode);
-                        }
-                      }}
-                      onPointerEnter={(e) => {
-                        if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
-                      }}
-                      onPointerLeave={(e) => {
-                        if (e.pointerType === 'mouse') setHoveredTicker(null);
-                      }}
-                      className="cursor-pointer transition-[opacity,stroke-width] duration-150 focus:outline-none"
-                    />
-                  );
-                })}
-              </g>
-
-              {/* Curved White Sector Labels Directly Inside Larger Ring Slices (>= 8%) */}
-              <g className="pointer-events-none select-none">
-                {segments.map(({ row, showInnerLabel }) => {
-                  if (!showInnerLabel) return null;
-                  const isDimmed = activeTicker !== null && activeTicker !== row.ticker;
-                  return (
-                    <text
-                      key={`inner-label-${row.ticker}`}
-                      data-donut-label={row.ticker}
-                      fill="#ffffff"
-                      fontSize="9.5"
-                      fontWeight="700"
-                      letterSpacing="-0.02em"
-                      dominantBaseline="central"
-                      textAnchor="middle"
-                      opacity={isDimmed ? 0.35 : 0.96}
-                      className="transition-opacity duration-150"
-                    >
-                      <textPath href={`#donut-arc-${row.ticker}`} startOffset="50%">
-                        {row.label}
-                      </textPath>
-                    </text>
-                  );
-                })}
-              </g>
-
-              {/* Proportional SVG Center Readout */}
-              <g className="pointer-events-none select-none" textAnchor="middle">
-                {activeRow && activeRow.metrics ? (() => {
-                  const vol = formatVolumeForDisplay(
-                    activeRow.metrics.dollarVolume,
-                    activeRow.metrics.dollarVolumeDisplay,
-                  );
-                  const centerUnit =
-                    vol.unit && !vol.unit.endsWith('원') ? `${vol.unit}원` : vol.unit;
-                  const dirColor =
-                    activeRow.metrics.direction === 'up'
-                      ? 'var(--semantic-pressure)'
-                      : activeRow.metrics.direction === 'down'
-                        ? 'var(--sector-cobalt)'
-                        : 'var(--ink-muted)';
-                  return (
-                    <>
-                      <text
-                        x={cx}
-                        y={cy - 20}
-                        fontSize="11.5"
-                        fontWeight="600"
-                        fill="var(--ink-secondary)"
-                      >
-                        {activeRow.label}
-                      </text>
-                      <text
-                        x={cx}
-                        y={cy + 9}
-                        data-testid="donut-center-value"
-                        fontSize="24"
-                        fontWeight="800"
-                        fill="var(--ink-primary)"
-                      >
-                        <tspan className="font-mono-num">{vol.num}</tspan>
-                        {centerUnit && (
-                          <tspan fontSize="14.5" fontWeight="700" dx="1">
-                            {centerUnit}
-                          </tspan>
-                        )}
-                      </text>
-                      <text
-                        x={cx}
-                        y={cy + 29}
-                        fontSize="11"
-                        fontWeight="600"
-                        fill="var(--ink-muted)"
-                      >
-                        <tspan className="font-mono-num" fill="var(--ink-primary)">
-                          {Math.round(activeRow.metrics.sharePct)}%
-                        </tspan>
-                        {' · '}
-                        <tspan className="font-mono-num" fill={dirColor}>
-                          {activeRow.metrics.returnDisplay}
-                        </tspan>
-                      </text>
-                    </>
-                  );
-                })() : periodSummary ? (() => {
-                  const totalVol = formatVolumeForDisplay(
-                    periodSummary.totalDollarVolume,
-                    periodSummary.totalDollarVolumeDisplay,
-                  );
-                  const centerUnit =
-                    totalVol.unit && !totalVol.unit.endsWith('원')
-                      ? `${totalVol.unit}원`
-                      : totalVol.unit;
-                  return (
-                    <>
-                      <text
-                        x={cx}
-                        y={cy - 12}
-                        fontSize="11.5"
-                        fontWeight="600"
-                        fill="var(--ink-secondary)"
-                      >
-                        거래대금
-                      </text>
-                      <text
-                        x={cx}
-                        y={cy + 17}
-                        data-testid="donut-center-value"
-                        fontSize="25"
-                        fontWeight="800"
-                        fill="var(--ink-primary)"
-                      >
-                        <tspan className="font-mono-num">{totalVol.num}</tspan>
-                        {centerUnit && (
-                          <tspan fontSize="15" fontWeight="700" dx="1">
-                            {centerUnit}
-                          </tspan>
-                        )}
-                      </text>
-                    </>
-                  );
-                })() : (
-                  <>
-                    <text
-                      x={cx}
-                      y={cy - 14}
-                      fontSize="11.5"
-                      fontWeight="600"
-                      fill="var(--ink-secondary)"
-                    >
-                      거래대금
-                    </text>
-                    <text
-                      x={cx}
-                      y={cy + 10}
-                      data-testid="donut-center-value"
-                      fontSize="23"
-                      fontWeight="800"
-                      fill="var(--ink-muted)"
-                      className="font-mono-num"
-                    >
-                      --
-                    </text>
-                    <text
-                      x={cx}
-                      y={cy + 27}
-                      fontSize="10.5"
-                      fontWeight="500"
-                      fill="var(--ink-muted)"
-                    >
-                      시세 불러오는 중
-                    </text>
-                  </>
-                )}
-              </g>
-            </svg>
-          </div>
-
-          {/* Fixed-Height Representative Holdings Strip (aligned directly beneath donut, zero legend overlap) */}
-          <div
-            data-testid="sector-holdings-readout"
-            aria-live="polite"
-            className="flex min-h-[26px] w-full items-center justify-center text-center"
-          >
-            {activeRow && (
-              <div
-                data-testid="sector-holdings-tooltip"
-                className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-0.5 text-[11px] leading-[1.35]"
-              >
+      {/* Row 2: Fixed 2-Row Editorial KPI Block (locked h-[46px] to guarantee zero SVG layout shift on hover/select) */}
+      <div
+        data-testid="sector-flow-kpi"
+        aria-live="polite"
+        className="mb-2.5 flex h-[46px] flex-col justify-between overflow-hidden"
+      >
+        {activeRow && activeRow.metrics && activeVol ? (
+          <>
+            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-none text-[var(--ink-muted)]">
+              <span className="min-w-0 truncate">
+                <span className="font-semibold text-[var(--ink-primary)]">{activeRow.label}</span>
+                {' · '}
+                <span>거래 비중 </span>
+                <span className="font-mono-num font-semibold text-[var(--ink-secondary)]">
+                  {activeRow.metrics.sharePct.toFixed(1)}%
+                </span>
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+              <div className="flex min-w-0 items-baseline gap-2">
                 <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: activeRow.colorHex }}
-                  aria-hidden="true"
-                />
-                <span className="font-medium text-[var(--ink-muted)]">대표 종목</span>
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  {activeRow.topHoldings}
+                  data-testid="donut-center-value"
+                  className="shrink-0 text-[21px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
+                >
+                  <span className="font-mono-num">{activeVol.num}</span>
+                  {activeVol.unit && (
+                    <span className="ml-0.5 text-[13px] font-bold">{activeVol.unit}</span>
+                  )}
+                </span>
+                <span
+                  data-sector-direction={activeRow.metrics.direction}
+                  className={`font-mono-num shrink-0 text-[13.5px] font-bold leading-none ${directionTextClass(activeRow.metrics.direction)}`}
+                >
+                  {activeRow.metrics.returnDisplay}
                 </span>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Sub-Column (40%): 9-Sector SPDR Ranking List (sorted by dollar volume desc) */}
-        <div className="min-w-0">
-          <div className="mb-1.5 flex h-5 items-center justify-between px-2 text-[10.5px] font-semibold text-[var(--ink-muted)]">
-            <span className="inline-flex items-center gap-2">
-              <span>섹터 · ETF</span>
               {selectedSector && (
                 <button
                   type="button"
@@ -716,146 +466,299 @@ export function SignatureDonut({
                     setSelectedTicker(null);
                     onSelectSector(null);
                   }}
-                  className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[10px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+                  className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
                 >
                   전체 보기
                 </button>
               )}
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="w-[62px] text-right">
-                {usdKrwRate ? '거래대금(원)' : '거래대금'}
+            </div>
+          </>
+        ) : totalVol && periodSummary ? (
+          <>
+            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+              총 거래대금
+            </div>
+            <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+              <span
+                data-testid="donut-center-value"
+                className="shrink-0 text-[21px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
+              >
+                <span className="font-mono-num">{totalVol.num}</span>
+                {totalUnit && (
+                  <span className="ml-0.5 text-[13px] font-bold">{totalUnit}</span>
+                )}
               </span>
-              <span className="w-[52px] text-right">수익률</span>
-            </span>
-          </div>
-          <ul data-testid="sector-flow-legend" className="flex flex-col gap-0.5">
+              <span className="shrink-0 text-[12px] font-semibold leading-none text-[var(--ink-muted)]">
+                <span className="text-[var(--semantic-pressure)]">
+                  상승 <span className="font-mono-num">{periodSummary.upCount}</span>
+                </span>
+                {' · '}
+                <span className="text-[var(--sector-cobalt)]">
+                  하락 <span className="font-mono-num">{periodSummary.downCount}</span>
+                </span>
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+              총 거래대금
+            </div>
+            <div className="flex items-baseline gap-2 whitespace-nowrap">
+              <span
+                data-testid="donut-center-value"
+                className="font-mono-num text-[21px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
+              >
+                --
+              </span>
+              <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+                시세 불러오는 중
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Row 3: Circular Frame Bubble Lens + Interactive Outer Focus Ring */}
+      <div className="flex flex-col items-center">
+        <div className="relative mx-auto aspect-square w-full max-w-[336px]">
+          <svg
+            viewBox={`0 0 ${BUBBLE_LENS_SIZE} ${BUBBLE_LENS_SIZE}`}
+            className="h-full w-full overflow-visible"
+            role="group"
+            aria-label="9개 미국 섹터 ETF 거래대금 및 수익률 원형 버블 맵"
+          >
+            {/* Soft warm circular backdrop */}
+            <circle
+              cx={BUBBLE_LENS_CX}
+              cy={BUBBLE_LENS_CY}
+              r={BUBBLE_LENS_INNER_RADIUS + 3}
+              fill="var(--surface-canvas)"
+            />
+
+            {/* Calm base Round frame ring */}
+            <circle
+              cx={BUBBLE_LENS_CX}
+              cy={BUBBLE_LENS_CY}
+              r={BUBBLE_FOCUS_RING_RADIUS}
+              fill="none"
+              stroke="var(--border-strong)"
+              strokeWidth="4"
+              opacity="0.6"
+            />
+
+            {/* Interactive Focus Ring: fills active sector's market share (%) from 12 o'clock */}
+            <g transform={`rotate(-90 ${BUBBLE_LENS_CX} ${BUBBLE_LENS_CY})`}>
+              <circle
+                data-testid="sector-focus-ring"
+                data-focus-share={activeRow?.metrics ? activeSharePct.toFixed(1) : '0'}
+                cx={BUBBLE_LENS_CX}
+                cy={BUBBLE_LENS_CY}
+                r={BUBBLE_FOCUS_RING_RADIUS}
+                fill="none"
+                stroke={focusRingColor}
+                strokeWidth="5.5"
+                strokeLinecap="round"
+                strokeDasharray={`${focusRingArcLen.toFixed(2)} ${ringCirc.toFixed(2)}`}
+                opacity={activeRow && activeRow.metrics ? 0.92 : 0}
+                className="sector-focus-ring-arc pointer-events-none"
+              />
+            </g>
+
+            {/* 9 Area-Proportional Sector Bubbles */}
             {rankedRows.map((row) => {
+              const node = bubbleLayout.get(row.ticker);
+              if (!node) return null;
+
               const isSelected = selectedTicker === row.ticker;
               const isHovered = hoveredTicker === row.ticker;
-              const rowVol = row.metrics
+              const isFocused = isSelected || isHovered;
+              const isDimmed = activeTicker !== null && !isFocused;
+
+              const tone: SectorBubbleToneLevel =
+                hasLiveFlow && row.metrics
+                  ? resolveSectorBubbleTone(row.metrics.returnPct, row.metrics.direction)
+                  : 'flat';
+              const colors = toneCssVars(tone);
+              const bubbleVol = row.metrics
                 ? formatVolumeForDisplay(row.metrics.dollarVolume, row.metrics.dollarVolumeDisplay)
                 : null;
-              const rowTitle =
-                row.metrics && usdKrwRate
-                  ? `대표 종목: ${row.topHoldings} · ${rowVol!.text} (${row.metrics.dollarVolumeDisplay})`
-                  : `대표 종목: ${row.topHoldings}`;
-              return (
-                <li key={row.ticker}>
-                  <button
-                    type="button"
-                    data-legend-sector={row.sectorCode}
-                    data-legend-ticker={row.ticker}
-                    data-legend-count={row.reportCount}
-                    data-legend-dv={row.metrics?.dollarVolume ?? 0}
-                    title={rowTitle}
-                    aria-pressed={isSelected}
-                    onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
-                    }}
-                    onPointerLeave={(e) => {
-                      if (e.pointerType === 'mouse') setHoveredTicker(null);
-                    }}
-                    onFocus={() => setHoveredTicker(row.ticker)}
-                    onBlur={() => setHoveredTicker(null)}
-                    className={`flex w-full items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs leading-[1.35] transition-colors duration-150 ${
-                      isSelected
-                        ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]'
-                        : isHovered
-                          ? 'border-[var(--border-hairline)] bg-[var(--surface-canvas)]'
-                          : 'border-transparent hover:bg-[var(--surface-canvas)]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
-                        style={{ backgroundColor: row.colorHex }}
-                      />
-                      <span
-                        className={`truncate ${
-                          isSelected
-                            ? 'font-bold text-[var(--ink-primary)]'
-                            : 'font-medium text-[var(--ink-primary)]'
-                        }`}
-                      >
-                        {row.label}
-                      </span>
-                      <span className="font-mono-num shrink-0 text-[10px] font-medium text-[var(--ink-muted)]">
-                        {row.ticker}
-                      </span>
-                      {row.reportCount > 0 && (
-                        <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                            isSelected
-                              ? 'bg-[var(--surface-content)] text-[var(--accent-ink)]'
-                              : 'bg-[var(--surface-recessed)] text-[var(--ink-secondary)]'
-                          }`}
-                        >
-                          글 <span className="font-mono-num">{row.reportCount}</span>
-                        </span>
-                      )}
-                    </span>
+              const displayLabel = formatBubbleSectorLabel(row.label, node.r);
+              const showVolLine = hasLiveFlow && bubbleVol !== null && node.r >= 37;
+              const nameFontSize = node.r >= 44 ? 11.2 : node.r >= 37 ? 10.4 : 9.6;
+              const retFontSize = node.r >= 44 ? 13.2 : node.r >= 37 ? 12 : 10.6;
 
-                    <span className="flex shrink-0 items-baseline gap-2">
-                      <span className="inline-flex w-[62px] items-baseline justify-end text-right text-[11px] font-semibold text-[var(--ink-primary)]">
-                        {rowVol ? (
-                          <>
-                            <span className="font-mono-num">{rowVol.num}</span>
-                            {rowVol.unit && (
-                              <span className="text-[10.5px] font-semibold">{rowVol.unit}</span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="font-mono-num">--</span>
-                        )}
-                      </span>
-                      <span
-                        data-sector-direction={row.metrics?.direction ?? 'flat'}
-                        className={`font-mono-num w-[52px] text-right text-xs font-semibold ${
-                          row.metrics
-                            ? directionTextClass(row.metrics.direction)
-                            : 'text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {row.metrics ? row.metrics.returnDisplay : '--'}
-                      </span>
-                    </span>
-                  </button>
-                </li>
+              const ariaText = `${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
+                row.metrics
+                  ? usdKrwRate && bubbleVol
+                    ? `${bubbleVol.text} (${row.metrics.dollarVolumeDisplay})`
+                    : row.metrics.dollarVolumeDisplay
+                  : '-'
+              }, 비중 ${row.metrics ? `${row.metrics.sharePct.toFixed(1)}%` : '-'}, 수익률 ${
+                row.metrics?.returnDisplay ?? '-'
+              } 필터링`;
+
+              return (
+                <g
+                  key={row.ticker}
+                  transform={`translate(${node.x} ${node.y})`}
+                  opacity={!hasLiveFlow ? 0.55 : isDimmed ? 0.34 : 1}
+                  data-donut-slice={row.sectorCode}
+                  data-donut-ticker={row.ticker}
+                  data-sector-count={row.reportCount}
+                  data-dollar-volume={row.metrics?.dollarVolume ?? 0}
+                  data-return-pct={row.metrics?.returnPct ?? 0}
+                  data-bubble-tone={tone}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={ariaText}
+                  onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleToggleRow(row.ticker, row.sectorCode);
+                    }
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse') setHoveredTicker(null);
+                  }}
+                  onFocus={() => setHoveredTicker(row.ticker)}
+                  onBlur={() => setHoveredTicker(null)}
+                  className="sector-bubble-group focus:outline-none"
+                >
+                  <title>
+                    {`${row.label} (${row.ticker}) · ${row.topHoldings}${
+                      bubbleVol ? ` · ${bubbleVol.text}` : ''
+                    }${row.metrics ? ` · ${row.metrics.returnDisplay}` : ''}`}
+                  </title>
+
+                  {isFocused && (
+                    <circle
+                      r={node.r + 2.5}
+                      fill="none"
+                      stroke="var(--ink-primary)"
+                      strokeWidth="1.5"
+                      opacity="0.32"
+                    />
+                  )}
+
+                  <circle
+                    r={node.r}
+                    fill={colors.bg}
+                    stroke={colors.stroke}
+                    strokeWidth={isFocused ? 1.8 : 1}
+                  />
+
+                  {/* Subtle coral indicator dot when editorial notes exist for this sector */}
+                  {row.reportCount > 0 && (
+                    <circle
+                      cx={0}
+                      cy={-node.r + 7.5}
+                      r={2.2}
+                      fill={tone === 'up3' || tone === 'dn3' ? '#ffffff' : 'var(--brand-coral)'}
+                      opacity={tone === 'up3' || tone === 'dn3' ? 0.85 : 0.9}
+                    />
+                  )}
+
+                  <text
+                    y={showVolLine ? -10 : -4}
+                    textAnchor="middle"
+                    fill={colors.fg}
+                    fontSize={nameFontSize}
+                    fontWeight="700"
+                    letterSpacing="-0.02em"
+                    className="pointer-events-none select-none"
+                  >
+                    {displayLabel}
+                  </text>
+
+                  <text
+                    y={showVolLine ? 6 : 10}
+                    textAnchor="middle"
+                    fill={colors.fg}
+                    fontSize={retFontSize}
+                    fontWeight="800"
+                    className="font-mono-num pointer-events-none select-none"
+                  >
+                    {row.metrics ? row.metrics.returnDisplay : '--'}
+                  </text>
+
+                  {showVolLine && bubbleVol && (
+                    <text
+                      y={20.5}
+                      textAnchor="middle"
+                      fill={colors.sub}
+                      fontSize="10"
+                      fontWeight="600"
+                      className="pointer-events-none select-none"
+                    >
+                      <tspan className="font-mono-num">{bubbleVol.num}</tspan>
+                      {bubbleVol.unit && <tspan>{bubbleVol.unit}</tspan>}
+                    </text>
+                  )}
+                </g>
               );
             })}
-          </ul>
+          </svg>
+        </div>
+
+        {/* Row 4: Fixed Single-Line Representative Holdings Strip (zero layout shift on hover) */}
+        <div
+          data-testid="sector-holdings-readout"
+          aria-live="polite"
+          className="mt-1 flex h-6 w-full items-center justify-center overflow-hidden text-center"
+        >
+          {activeRow && (
+            <div
+              data-testid="sector-holdings-tooltip"
+              className="flex max-w-full items-center justify-center gap-1.5 whitespace-nowrap text-[11.5px] leading-none"
+            >
+              <span className="shrink-0 font-medium text-[var(--ink-muted)]">대표 종목</span>
+              <span className="truncate font-semibold text-[var(--ink-primary)]">
+                {activeRow.topHoldings}
+              </span>
+              {activeRow.reportCount > 0 && (
+                <span className="shrink-0 text-[var(--accent-ink)]">
+                  · 노트 <span className="font-mono-num font-semibold">{activeRow.reportCount}</span>건
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Row 3: Compact 3-Column Hairline Flow Rotation Stats (A2) */}
+      {/* Row 5: Compact 3-Column Hairline Flow Rotation Stats (A2) */}
       {hasFlowStats && periodSummary && baselineVol && (
         <div
           data-testid="sector-flow-stats"
-          className="mt-4 border-t border-[var(--border-hairline)] pt-3.5"
+          className="mt-3 border-t border-[var(--border-hairline)] pt-3.5"
         >
-          <div className="grid grid-cols-1 gap-1.5 @[440px]:grid-cols-3 @[440px]:gap-0">
+          <div className="grid grid-cols-1 gap-1.5 @[350px]:grid-cols-3 @[350px]:gap-0">
             <div
               data-flow-stat="volume"
-              className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[440px]:flex-col @[440px]:items-stretch @[440px]:justify-start @[440px]:gap-0 @[440px]:py-1 @[440px]:pl-0 @[440px]:pr-3"
+              className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[350px]:flex-col @[350px]:items-stretch @[350px]:justify-start @[350px]:gap-0 @[350px]:py-1 @[350px]:pl-0 @[350px]:pr-2 @[440px]:pr-3"
             >
               <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
                 {baselineHeading}
               </span>
-              <span className="flex items-baseline gap-1.5 @[440px]:mt-1 @[440px]:flex-col @[440px]:gap-0.5">
-                <span className="font-mono-num text-[14px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+              <span className="flex items-baseline gap-1.5 @[350px]:mt-1 @[350px]:flex-col @[350px]:gap-0.5">
+                <span className="font-mono-num text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
                   {periodSummary.volumeVsBaselineDisplay}
                 </span>
                 <span className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
                   {baselineSubPrefix}{' '}
-                  <span className="font-mono-num">{baselineVol.text}</span>
+                  <span className="font-mono-num">{baselineVol.num}</span>
+                  {baselineVol.unit}
                 </span>
               </span>
             </div>
 
-            {renderShareShiftCell('gain', '비중 확대 1위', periodSummary.topShareGain)}
-            {renderShareShiftCell('loss', '비중 축소 1위', periodSummary.topShareLoss)}
+            {renderShareShiftCell('gain', '거래 비중 확대', periodSummary.topShareGain)}
+            {renderShareShiftCell('loss', '거래 비중 축소', periodSummary.topShareLoss)}
           </div>
         </div>
       )}

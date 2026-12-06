@@ -39,8 +39,7 @@ const PART_2_MARKDOWN = `## ISA 3년 풍차돌리기와 중도 해지 함정
 
 export const TAX_SAVING_ACCOUNTS_GUIDE: ToolGuideContent = {
   title: '연금저축 ISA vs 미국 직투 비교 시뮬레이터',
-  description:
-    '2026년 세법(총급여 5,000만·5,500만 분기, 외국납부세액 선환급 폐지, ISA 3년 풍차돌리기, 중도해지 16.5%) 기준으로 세후 실수령액을 비교합니다.',
+  description: '4가지 계좌 전략의 세후 실수령액 비교',
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

@@ -11,11 +11,8 @@ import {
   type ShareCardPayload,
 } from '../../lib/tools/share-card-canvas.js';
 import {
-  countCompletedTools,
   getOrCreateToolSessionId,
-  readToolProgress,
   recordToolCompletion,
-  TOOL_PROGRESS_EVENT,
 } from '../../lib/tools/tool-progress.js';
 import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
 
@@ -85,13 +82,8 @@ export function ToolResultPanel({
   const [submitMessage, setSubmitMessage] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const [pngStatus, setPngStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [completedCount, setCompletedCount] = useState<number>(0);
 
   useEffect(() => {
-    const syncProgress = () => setCompletedCount(countCompletedTools(readToolProgress()));
-    syncProgress();
-    window.addEventListener(TOOL_PROGRESS_EVENT, syncProgress);
-    window.addEventListener('storage', syncProgress);
     try {
       const recordedDay = window.localStorage.getItem(`${RECORDED_DAY_PREFIX}${toolId}`);
       if (recordedDay === getTodayKey()) {
@@ -101,10 +93,6 @@ export function ToolResultPanel({
     } catch {
       // Ignore storage errors
     }
-    return () => {
-      window.removeEventListener(TOOL_PROGRESS_EVENT, syncProgress);
-      window.removeEventListener('storage', syncProgress);
-    };
   }, [toolId]);
 
   useEffect(() => {
@@ -469,13 +457,9 @@ export function ToolResultPanel({
           </button>
         </div>
 
-        <div className="flex items-center justify-between pt-1 text-[11.5px] text-[var(--ink-muted)]">
-          <span>개인 원금·종목은 전송되지 않습니다.</span>
-          <span>
-            완료{' '}
-            <strong className="font-mono-num text-[var(--ink-primary)]">{completedCount}/2</strong>
-          </span>
-        </div>
+        <p className="pt-1 text-[11.5px] text-[var(--ink-muted)]">
+          개인 원금·종목은 전송되지 않습니다.
+        </p>
       </div>
     </aside>
   );

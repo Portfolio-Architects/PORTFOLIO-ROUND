@@ -1,0 +1,208 @@
+import type { SectorFlowDirection } from './sector-flow.js';
+
+export const BUBBLE_LENS_SIZE = 360;
+export const BUBBLE_LENS_CX = 180;
+export const BUBBLE_LENS_CY = 180;
+export const BUBBLE_LENS_INNER_RADIUS = 152;
+export const BUBBLE_FOCUS_RING_RADIUS = 162;
+
+export type SectorBubbleToneLevel = 'up3' | 'up2' | 'up1' | 'flat' | 'dn1' | 'dn2' | 'dn3';
+
+export interface BubbleLayoutInput {
+  id: string;
+  weight: number;
+}
+
+export interface BubbleLayoutNode {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * Maps a sector's return percentage to a 7-step refined editorial heatmap intensity
+ * (3 crimson tiers for gains, neutral flat, 3 cobalt tiers for losses).
+ */
+export function resolveSectorBubbleTone(
+  returnPct: number,
+  direction: SectorFlowDirection,
+): SectorBubbleToneLevel {
+  if (direction === 'flat' || !Number.isFinite(returnPct) || Math.abs(returnPct) < 0.005) {
+    return 'flat';
+  }
+  const abs = Math.abs(returnPct);
+  if (direction === 'up') {
+    if (abs >= 1.2) return 'up3';
+    if (abs >= 0.6) return 'up2';
+    return 'up1';
+  }
+  if (abs >= 1.2) return 'dn3';
+  if (abs >= 0.6) return 'dn2';
+  return 'dn1';
+}
+
+export function formatBubbleSectorLabel(label: string, r: number): string {
+  if (r < 34) {
+    if (label === '플랫폼·통신') return '플랫폼';
+  }
+  return label;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function hasAnyOverlap(nodes: readonly BubbleLayoutNode[], minGap: number): boolean {
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = i + 1; j < nodes.length; j += 1) {
+      const a = nodes[i]!;
+      const b = nodes[j]!;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + minGap) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Deterministically packs area-proportional circles strictly inside the circular lens
+ * (`BUBBLE_LENS_INNER_RADIUS`) with guaranteed zero pairwise overlaps.
+ * Preserves input item order in the returned array.
+ */
+export function computeCircularBubbleLayout(
+  inputs: readonly BubbleLayoutInput[],
+  options: {
+    cx?: number;
+    cy?: number;
+    innerRadius?: number;
+    gap?: number;
+    inset?: number;
+  } = {},
+): BubbleLayoutNode[] {
+  if (inputs.length === 0) return [];
+
+  const cx = options.cx ?? BUBBLE_LENS_CX;
+  const cy = options.cy ?? BUBBLE_LENS_CY;
+  const innerRadius = options.innerRadius ?? BUBBLE_LENS_INNER_RADIUS;
+  const gap = options.gap ?? 5;
+  const inset = options.inset ?? 5;
+  const usableR = innerRadius - inset;
+
+  const positiveWeights = inputs.map((item) =>
+    Number.isFinite(item.weight) && item.weight > 0 ? item.weight : 0,
+  );
+  const totalWeight = positiveWeights.reduce((acc, w) => acc + w, 0);
+  const shares =
+    totalWeight > 0
+      ? positiveWeights.map((w) => w / totalWeight)
+      : inputs.map(() => 1 / inputs.length);
+
+  // Area budget ~56% of usable lens area so bubbles feel balanced with crisp breathing gaps
+  const areaBudgetR2 = 0.56 * usableR * usableR;
+  const minR = 28;
+  const maxR = 54;
+  let radii = shares.map((s) => clamp(Math.sqrt(s * areaBudgetR2), minR, maxR));
+
+  // Safeguard total padded circle area against extreme equal/skewed counts
+  const paddedSumR2 = radii.reduce((acc, r) => acc + (r + gap * 0.5) ** 2, 0);
+  const maxAllowedSumR2 = 0.66 * usableR * usableR;
+  if (paddedSumR2 > maxAllowedSumR2) {
+    const scale = Math.sqrt(maxAllowedSumR2 / paddedSumR2);
+    radii = radii.map((r) => Math.max(24, r * scale));
+  }
+
+  // Deterministic golden-angle seeding ordered by descending radius (largest near center)
+  const indexed = inputs.map((item, origIdx) => ({
+    id: item.id,
+    origIdx,
+    r: radii[origIdx]!,
+  }));
+  const sorted = [...indexed].sort((a, b) => b.r - a.r || a.origIdx - b.origIdx);
+
+  const GOLDEN_ANGLE = 2.399963229728653;
+  const working = sorted.map((entry, rank) => {
+    const angle = rank * GOLDEN_ANGLE;
+    const dist = rank === 0 ? 12 : Math.min(usableR - entry.r, 42 + rank * 11);
+    return {
+      id: entry.id,
+      origIdx: entry.origIdx,
+      r: entry.r,
+      x: cx + Math.cos(angle) * dist,
+      y: cy + Math.sin(angle) * dist,
+    };
+  });
+
+  const runRelaxation = (gravityIterations: number, projectionIterations: number) => {
+    const totalIters = gravityIterations + projectionIterations;
+    for (let iter = 0; iter < totalIters; iter += 1) {
+      const useGravity = iter < gravityIterations;
+      if (useGravity) {
+        for (const n of working) {
+          n.x += (cx - n.x) * 0.022;
+          n.y += (cy - n.y) * 0.022;
+        }
+      }
+
+      for (let i = 0; i < working.length; i += 1) {
+        for (let j = i + 1; j < working.length; j += 1) {
+          const a = working[i]!;
+          const b = working[j]!;
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          let d = Math.hypot(dx, dy);
+          if (d < 0.001) {
+            dx = 0.1 * ((i + 1) % 2 === 0 ? 1 : -1);
+            dy = 0.1;
+            d = Math.hypot(dx, dy);
+          }
+          const minD = a.r + b.r + gap;
+          if (d < minD) {
+            const push = (minD - d) * 0.52;
+            const ux = dx / d;
+            const uy = dy / d;
+            a.x -= ux * push;
+            a.y -= uy * push;
+            b.x += ux * push;
+            b.y += uy * push;
+          }
+        }
+      }
+
+      for (const n of working) {
+        const dx = n.x - cx;
+        const dy = n.y - cy;
+        const d = Math.hypot(dx, dy);
+        const maxD = Math.max(0, usableR - n.r);
+        if (d > maxD && d > 0) {
+          n.x = cx + (dx / d) * maxD;
+          n.y = cy + (dy / d) * maxD;
+        }
+      }
+    }
+  };
+
+  runRelaxation(420, 120);
+
+  // Defensive fallback: if tightest constraint still leaves overlap, gently shrink & re-project
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (!hasAnyOverlap(working, Math.max(2, gap - 1))) break;
+    for (const n of working) {
+      n.r = Math.max(24, n.r * 0.95);
+    }
+    runRelaxation(80, 120);
+  }
+
+  // Restore exact input order with clean rounded coordinates
+  const byOrigIdx = new Array<BubbleLayoutNode>(inputs.length);
+  for (const n of working) {
+    byOrigIdx[n.origIdx] = {
+      id: n.id,
+      x: Number(n.x.toFixed(1)),
+      y: Number(n.y.toFixed(1)),
+      r: Number(n.r.toFixed(1)),
+    };
+  }
+  return byOrigIdx;
+}

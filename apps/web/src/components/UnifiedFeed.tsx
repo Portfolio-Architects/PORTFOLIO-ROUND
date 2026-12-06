@@ -43,7 +43,9 @@ function directionDotVar(direction?: 'benefit' | 'pressure' | 'watch'): string {
   return 'var(--semantic-watch)';
 }
 
-function CompanyChip({
+const DIRECTION_ORDER: Array<'benefit' | 'pressure' | 'watch'> = ['benefit', 'pressure', 'watch'];
+
+function CompanyInlineLink({
   chip,
   enableCompanyPages,
   onSelectCompanyQuery,
@@ -52,17 +54,21 @@ function CompanyChip({
   enableCompanyPages: boolean;
   onSelectCompanyQuery?: (term: string) => void;
 }) {
-  const dirLabel = chip.impactDirection ? IMPACT_DIRECTION_LABELS[chip.impactDirection] : null;
-
   if (chip.entityType === 'listed_stock' && chip.ticker) {
     const searchTerm = chip.ticker || chip.nameKo;
     const href = enableCompanyPages
       ? `/companies/${chip.market.toLowerCase()}/${encodeURIComponent(chip.ticker)}`
       : `/?q=${encodeURIComponent(searchTerm)}`;
+    const tickerBadge = formatCompanyTickerBadge({
+      market: chip.market,
+      ticker: chip.ticker,
+      tvSymbol: chip.tvSymbol,
+    });
 
     return (
       <a
         href={href}
+        title={tickerBadge}
         data-company-chip="listed_stock"
         onClick={(e) => {
           if (!enableCompanyPages && onSelectCompanyQuery) {
@@ -70,62 +76,95 @@ function CompanyChip({
             onSelectCompanyQuery(searchTerm);
           }
         }}
-        className="flex w-full items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold leading-[1.35] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] sm:inline-flex sm:w-auto sm:justify-start sm:gap-1.5 sm:px-2.5 sm:py-1"
+        className="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] decoration-1 underline-offset-[3px] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          {chip.impactDirection && (
-            <span
-              className="h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
-            />
-          )}
-          <span className="font-mono-num min-w-[72px] shrink-0 text-[11px] font-medium text-[var(--ink-muted)] sm:min-w-0">
-            {formatCompanyTickerBadge({
-              market: chip.market,
-              ticker: chip.ticker,
-              tvSymbol: chip.tvSymbol,
-            })}
-          </span>
-          <span className="truncate">{chip.nameKo}</span>
-        </span>
-        {dirLabel && (
-          <span
-            className="shrink-0 text-[11px] font-semibold"
-            style={{ color: directionDotVar(chip.impactDirection) }}
-          >
-            {dirLabel}
-          </span>
-        )}
+        {chip.nameKo}
       </a>
     );
   }
 
-  // Contextual entity (unlisted reference): explicitly non-clickable reference badge
+  // Contextual entity (unlisted reference): explicitly non-clickable reference tag
   return (
     <span
       data-company-chip="contextual_entity"
       title="비상장 참고 주체입니다"
-      className="flex w-full items-center justify-between gap-2 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-3 py-1.5 text-xs font-medium leading-[1.35] text-[var(--ink-secondary)] sm:inline-flex sm:w-auto sm:justify-start sm:gap-1.5 sm:px-2.5 sm:py-1"
+      className="text-[var(--ink-secondary)]"
     >
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        {chip.impactDirection && (
-          <span
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
-          />
-        )}
-        <span className="truncate">{chip.nameKo}</span>
-        <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">비상장</span>
-      </span>
-      {dirLabel && (
-        <span
-          className="shrink-0 text-[11px] font-semibold"
-          style={{ color: directionDotVar(chip.impactDirection) }}
-        >
-          {dirLabel}
-        </span>
-      )}
+      {chip.nameKo}
+      <span className="ml-0.5 text-[11px] text-[var(--ink-muted)]">(비상장)</span>
     </span>
+  );
+}
+
+function GroupedCompanyList({
+  companies,
+  enableCompanyPages,
+  onSelectCompanyQuery,
+}: {
+  companies: readonly FeedCompanyChip[];
+  enableCompanyPages: boolean;
+  onSelectCompanyQuery?: (term: string) => void;
+}) {
+  if (companies.length === 0) return null;
+
+  const grouped: Array<{
+    key: string;
+    label: string;
+    colorVar: string;
+    items: FeedCompanyChip[];
+  }> = [];
+
+  for (const dir of DIRECTION_ORDER) {
+    const matches = companies.filter((c) => c.impactDirection === dir);
+    if (matches.length > 0) {
+      grouped.push({
+        key: dir,
+        label: IMPACT_DIRECTION_LABELS[dir],
+        colorVar: directionDotVar(dir),
+        items: matches,
+      });
+    }
+  }
+
+  const ungrouped = companies.filter((c) => !c.impactDirection);
+  if (ungrouped.length > 0) {
+    grouped.push({
+      key: 'other',
+      label: '관련',
+      colorVar: 'var(--ink-muted)',
+      items: ungrouped,
+    });
+  }
+
+  return (
+    <div className="mt-3.5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-[12.5px] leading-[1.6]">
+      {grouped.map((group) => (
+        <div key={group.key} className="inline-flex flex-wrap items-baseline gap-y-0.5">
+          <span
+            className="mr-2 shrink-0 text-[11px] font-bold"
+            style={{ color: group.colorVar }}
+          >
+            {group.label}
+          </span>
+          <span className="inline-flex flex-wrap items-baseline">
+            {group.items.map((chip, idx) => (
+              <Fragment key={chip.id}>
+                {idx > 0 && (
+                  <span aria-hidden="true" className="mr-1.5 text-[var(--ink-muted)]">
+                    ,
+                  </span>
+                )}
+                <CompanyInlineLink
+                  chip={chip}
+                  enableCompanyPages={enableCompanyPages}
+                  onSelectCompanyQuery={onSelectCompanyQuery}
+                />
+              </Fragment>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -150,32 +189,28 @@ function ReportCard({
       data-featured-card={isFeatured ? 'true' : undefined}
       data-sector-code={item.sectorCode}
       data-thesis-status={item.thesisStatus}
-      className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5"
+      className="py-6 first:pt-5"
     >
       {/* Top Meta Line: Sector (left) + Published Date (right) */}
-      <div className="mb-2.5 flex items-center justify-between gap-3 text-xs leading-[1.4]">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="mb-2.5 flex items-baseline justify-between gap-3 text-xs leading-[1.4]">
+        <div className="flex min-w-0 items-baseline gap-2.5">
           {item.isPinned && (
-            <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
+            <span className="shrink-0 text-[11px] font-bold text-[var(--ink-primary)]">
               고정
             </span>
           )}
           {sector && (
-            <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-[var(--ink-primary)]">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: sector.colorHex }}
-              />
-              <span className="truncate">{sector.displayLabel}</span>
+            <span className="truncate font-semibold text-[var(--accent-ink)]">
+              {sector.displayLabel}
             </span>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+        <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
           <span className="font-mono-num">{formatKoreanDate(item.publishedAt)}</span>
           <span aria-hidden="true">·</span>
           <span>
-            약 <span className="font-mono-num">{item.readingMinutes}</span>분
+            읽는 시간 <span className="font-mono-num">{item.readingMinutes}</span>분
           </span>
         </div>
       </div>
@@ -183,7 +218,7 @@ function ReportCard({
       {/* Headline + 2~3 Line Concise Summary */}
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <h3 className="break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+          <h3 className="font-editorial-serif break-keep text-[18.5px] font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[21px]">
             <a
               href={`/briefings/${item.slug}`}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -192,7 +227,7 @@ function ReportCard({
             </a>
           </h3>
           {item.excerpt && (
-            <p className="mt-2 line-clamp-3 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+            <p className="mt-2.5 line-clamp-3 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
               {item.excerpt}
             </p>
           )}
@@ -203,29 +238,22 @@ function ReportCard({
               src={item.coverImageUrl}
               alt={item.title}
               loading="lazy"
-              className="h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36"
+              className="h-24 w-full rounded-lg object-cover sm:w-36"
             />
           </a>
         )}
       </div>
 
-      {/* Related Companies */}
-      {item.companies.length > 0 && (
-        <div className="mt-3.5 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
-          {item.companies.map((chip) => (
-            <CompanyChip
-              key={chip.id}
-              chip={chip}
-              enableCompanyPages={enableCompanyPages}
-              onSelectCompanyQuery={onSelectCompanyQuery}
-            />
-          ))}
-        </div>
-      )}
+      {/* Related Companies (Role-grouped inline editorial list) */}
+      <GroupedCompanyList
+        companies={item.companies}
+        enableCompanyPages={enableCompanyPages}
+        onSelectCompanyQuery={onSelectCompanyQuery}
+      />
 
-      {/* Bottom Action Row */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
+      {/* Quiet Editorial Action Row */}
+      <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-baseline gap-4">
           <a
             href={`/briefings/${item.slug}`}
             className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
@@ -271,22 +299,18 @@ function ColumnCard({
     <article
       data-feed-card="column"
       data-sector-code={item.sectorCode}
-      className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5"
+      className="py-6 first:pt-5"
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs leading-[1.4]">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs leading-[1.4]">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           {item.isPinned && (
-            <span className="rounded-full border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-ink)]">
-              대표 고정
+            <span className="text-[11px] font-bold text-[var(--ink-primary)]">
+              고정
             </span>
           )}
           <span className="font-semibold text-[var(--semantic-watch)]">에디터 칼럼</span>
           {sector && (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: sector.colorHex }}
-              />
+            <span className="font-semibold text-[var(--accent-ink)]">
               {sector.displayLabel}
             </span>
           )}
@@ -298,7 +322,7 @@ function ColumnCard({
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <h3 className="break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+          <h3 className="font-editorial-serif break-keep text-[18.5px] font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[21px]">
             <a
               href={`/columns/${item.slug}`}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -306,7 +330,7 @@ function ColumnCard({
               {item.title}
             </a>
           </h3>
-          <p className="mt-2 line-clamp-2 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+          <p className="mt-2.5 line-clamp-2 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
             {item.summary}
           </p>
         </div>
@@ -316,26 +340,19 @@ function ColumnCard({
               src={item.coverImageUrl}
               alt={item.title}
               loading="lazy"
-              className="h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:w-36"
+              className="h-24 w-full rounded-lg object-cover sm:w-36"
             />
           </a>
         )}
       </div>
 
-      {item.companies.length > 0 && (
-        <div className="mt-3.5 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
-          {item.companies.map((chip) => (
-            <CompanyChip
-              key={chip.id}
-              chip={chip}
-              enableCompanyPages={enableCompanyPages}
-              onSelectCompanyQuery={onSelectCompanyQuery}
-            />
-          ))}
-        </div>
-      )}
+      <GroupedCompanyList
+        companies={item.companies}
+        enableCompanyPages={enableCompanyPages}
+        onSelectCompanyQuery={onSelectCompanyQuery}
+      />
 
-      <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
+      <div className="mt-3.5">
         <a
           href={`/columns/${item.slug}`}
           className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
@@ -367,14 +384,14 @@ export function UnifiedFeed({
     return (
       <div
         data-testid="feed-empty-state"
-        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-6 py-12 text-left"
+        className="border-b border-[var(--border-hairline)] py-12 text-left"
       >
         <p className="text-sm leading-[1.7] text-[var(--ink-secondary)]">{emptyStateText}</p>
         {onResetFilters && (
           <button
             type="button"
             onClick={onResetFilters}
-            className="mt-4 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+            className="mt-4 cursor-pointer rounded-lg bg-[var(--surface-recessed)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--border-hairline)]"
           >
             필터 초기화
           </button>
@@ -384,7 +401,7 @@ export function UnifiedFeed({
   }
 
   return (
-    <div data-testid="unified-feed-list" className="space-y-3.5">
+    <div data-testid="unified-feed-list" className="divide-y divide-[var(--border-hairline)]">
       {items.map((item, idx) => (
         <Fragment key={`${item.kind}-${item.id}`}>
           {item.kind === 'briefing' ? (

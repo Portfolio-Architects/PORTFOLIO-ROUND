@@ -199,43 +199,13 @@ export interface RelatedToolBriefing {
   readingMinutes: number;
 }
 
-const TOOL_BRIEFING_KEYWORDS: Record<ToolId, readonly string[]> = {
-  'us-stock-tax': [
-    '환율',
-    '달러',
-    '엔화',
-    '미국',
-    '금리',
-    '양도세',
-    '세금',
-    '손익통산',
-    '나스닥',
-    '빅테크',
-    '반도체',
-    '증시',
-  ],
-  'tax-saving-accounts': [
-    '금리',
-    '환율',
-    '배당',
-    '연금',
-    'isa',
-    'etf',
-    '채권',
-    '장기',
-    '미국',
-    '인플레이션',
-    '거시',
-    '현금흐름',
-  ],
-};
-
 export async function fetchRelatedBriefingsForTool(
   db: DbClient,
-  toolId: ToolId,
+  _toolId: ToolId,
   limit = 3,
 ): Promise<RelatedToolBriefing[]> {
   try {
+    const safeLimit = Math.max(1, limit);
     const res = await db
       .prepare(`
         SELECT slug, title, summary, sector_code, published_at, body_markdown,
@@ -243,12 +213,12 @@ export async function fetchRelatedBriefingsForTool(
         FROM briefings
         WHERE status = 'published'
         ORDER BY is_pinned DESC, published_at DESC
-        LIMIT 30
+        LIMIT ?
       `)
+      .bind(safeLimit)
       .all<Record<string, unknown>>();
 
-    const keywords = TOOL_BRIEFING_KEYWORDS[toolId];
-    const scored = (res.results ?? []).map((row) => {
+    return (res.results ?? []).map((row) => {
       const title = String(row.title ?? '');
       const summary = String(row.summary ?? '');
       const bodyMarkdown = String(row.body_markdown ?? '');
@@ -256,35 +226,17 @@ export async function fetchRelatedBriefingsForTool(
       const secondOrderImpact = String(row.second_order_impact ?? '');
       const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
       const publishedAt = String(row.published_at ?? '');
-
-      const haystack = `${title} ${summary} ${secondOrderImpact}`.toLowerCase();
-      let score = sectorCode === 'macro_shift' ? 2 : 0;
-      for (const kw of keywords) {
-        if (haystack.includes(kw)) {
-          score += title.toLowerCase().includes(kw) ? 3 : 1;
-        }
-      }
-
       const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
+
       return {
-        score,
-        item: {
-          slug: String(row.slug ?? ''),
-          title,
-          excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
-          sectorCode,
-          publishedAt,
-          readingMinutes: estimateReadingMinutes(chars),
-        },
+        slug: String(row.slug ?? ''),
+        title,
+        excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
+        sectorCode,
+        publishedAt,
+        readingMinutes: estimateReadingMinutes(chars),
       };
     });
-
-    scored.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      return b.item.publishedAt.localeCompare(a.item.publishedAt);
-    });
-
-    return scored.slice(0, Math.max(1, limit)).map((entry) => entry.item);
   } catch {
     return [];
   }

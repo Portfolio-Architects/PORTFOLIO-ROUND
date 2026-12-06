@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "라운드 | 숫자로 다시 읽는 시장과 기업",
+  "name": "라운드 | 뉴스 다음을 읽는 리서치",
   "short_name": "라운드",
-  "description": "숫자로 다시 읽는 시장과 기업",
+  "description": "뉴스 다음을 읽는 리서치",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F9F8F6",
-  "theme_color": "#F9F8F6",
+  "background_color": "#F4F2EB",
+  "theme_color": "#F4F2EB",
   "categories": ["finance", "news"],
   "icons": [
     {

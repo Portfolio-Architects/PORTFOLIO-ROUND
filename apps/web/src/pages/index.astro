@@ -8,7 +8,6 @@ import {
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
 import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
-import { ToolCompletionStrip } from '../components/tools/ToolCompletionStrip.tsx';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
 import { readCachedSectorFlow } from '../lib/sector-flow.js';
@@ -110,64 +109,59 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     serverNowMs={serverNowMs}
   />
 
-  <!-- Layout A: Concise 2-Calculator Entry Section Below Existing 4.5:5.5 Home Dashboard -->
+  <!-- Concise 2-Calculator Entry Section Below 4.5:5.5 Home Dashboard -->
   <section
     data-testid="home-tools-section"
     aria-label="실전 절세 계산기"
-    class="mt-10 border-t border-[var(--border-hairline)] pt-8 sm:mt-12 sm:pt-10"
+    class="mt-12 border-t border-[var(--border-ink)] pt-8 sm:mt-14 sm:pt-10"
   >
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 class="text-[18px] font-extrabold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
+        <h2 class="font-editorial-serif text-[19px] font-bold leading-[1.32] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
           {texts['tools.title'] || '투자 계산기'}
         </h2>
-        <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
+        <p class="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
           {texts['tools.description']}
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-4">
-        <ToolCompletionStrip client:load variant="home" />
-        <a
-          href="/tools"
-          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-        >
-          계산기 전체 보기
-        </a>
-      </div>
+      <a
+        href="/tools"
+        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+      >
+        계산기 전체 보기
+      </a>
     </div>
 
-    <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
       <a
         href="/tools/us-stock-tax"
         data-testid="home-tool-card-us-stock-tax"
-        class="group block rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 transition-colors duration-150 hover:border-[var(--accent-border)]"
+        class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
       >
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+        <div class="flex items-baseline justify-between gap-2">
+          <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
             해외주식 양도소득세 계산기
           </h3>
-          <span class="text-xs font-semibold text-[var(--accent-ink)]">바로 계산 →</span>
+          <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
         </div>
-        <p class="mt-2 break-keep text-[13px] leading-[1.65] text-[var(--ink-secondary)]">
-          250만 원 기본공제부터 손익통산, 연말·연초 2년 분할 익절, 배우자 증여 6억 한도까지
-          스위치를 켜며 예상 절세액을 확인합니다.
+        <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+          손익통산, 분할 익절, 배우자 증여 절세액 계산
         </p>
       </a>
 
       <a
         href="/tools/tax-saving-accounts"
         data-testid="home-tool-card-tax-saving-accounts"
-        class="group block rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 transition-colors duration-150 hover:border-[var(--accent-border)]"
+        class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
       >
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+        <div class="flex items-baseline justify-between gap-2">
+          <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
             연금저축 ISA vs 미국 직투 비교
           </h3>
-          <span class="text-xs font-semibold text-[var(--accent-ink)]">바로 비교 →</span>
+          <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
         </div>
-        <p class="mt-2 break-keep text-[13px] leading-[1.65] text-[var(--ink-secondary)]">
-          총급여 5,000만·5,500만 구간과 2025년 배당 원천징수 개정을 반영해 4가지 계좌 전략의
-          세후 실수령액 격차를 시뮬레이션합니다.
+        <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+          4가지 계좌 전략의 세후 실수령액 비교
         </p>
       </a>
     </div>

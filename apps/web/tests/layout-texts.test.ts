@@ -10,8 +10,8 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       const initial = await loadSiteContext(db);
       expect(initial.texts['nav.tab_home']).toBe('라운드 홈');
       expect(initial.texts['brand.name']).toBe('라운드');
-      expect(initial.texts['brand.subtitle']).toBe('숫자로 다시 읽는 시장과 기업');
-      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 숫자로 다시 읽는 시장과 기업');
+      expect(initial.texts['brand.subtitle']).toBe('뉴스 다음을 읽는 리서치');
+      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 뉴스 다음을 읽는 리서치');
       expect(initial.texts['footer.copyright']).toContain('라운드 (Round)');
       expect(isAdEnabled(initial.texts)).toBe(false);
       expect(isFeatureEnabled(initial.texts, 'features.enable_map')).toBe(false);

@@ -69,13 +69,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-10">
     <!-- Top Breadcrumb & Title -->
-    <header class="border-b border-[var(--border-hairline)] pb-6">
+    <header class="border-b border-[var(--border-ink)] pb-6">
       <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
         <a href="/tools" class="font-semibold hover:text-[var(--accent-ink)]">계산기</a>
         <span aria-hidden="true">/</span>
         <span>연금저축 ISA vs 미국 직투</span>
       </div>
-      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
+      <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
         {TAX_SAVING_ACCOUNTS_GUIDE.title}
       </h1>
       <p class="mt-2 max-w-[70ch] break-keep text-[14.5px] leading-[1.7] text-[var(--ink-secondary)]">
@@ -110,7 +110,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           aria-label="자주 묻는 질문"
           class="mt-10 border-t border-[var(--border-hairline)] pt-8"
         >
-          <h2 class="text-[20px] font-extrabold tracking-[-0.022em] text-[var(--ink-primary)]">
+          <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
             자주 묻는 질문
           </h2>
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
@@ -145,9 +145,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       <ToolCompletionStrip client:load variant="next" currentToolId="tax-saving-accounts" />
 
       {relatedBriefings.length > 0 && (
-        <div>
+        <div class="border-t border-[var(--border-ink)] pt-8">
           <div class="flex items-baseline justify-between gap-2">
-            <h2 class="text-[17px] font-extrabold tracking-[-0.02em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               관련 리서치 노트
             </h2>
             <a
@@ -157,31 +157,30 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               리서치 전체 보기
             </a>
           </div>
-          <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="mt-4 grid grid-cols-1 gap-x-8 md:grid-cols-3">
             {relatedBriefings.map((item) => {
               const sector = sectorsByCode.get(item.sectorCode);
               return (
                 <a
                   href={`/briefings/${encodeURIComponent(item.slug)}`}
-                  class="group block rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--accent-border)]"
+                  class="group block border-b border-[var(--border-hairline)] py-4 transition-colors duration-150"
                 >
-                  <div class="flex items-center gap-2 text-[11.5px] text-[var(--ink-muted)]">
+                  <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">
                     {sector && (
-                      <span class="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-secondary)]">
-                        <span
-                          class="h-1.5 w-1.5 rounded-full"
-                          style={`background-color: ${sector.colorHex}`}
-                        />
+                      <span class="font-semibold text-[var(--accent-ink)]">
                         {sector.displayLabel}
                       </span>
                     )}
-                    <span class="font-mono-num">{item.publishedAt.slice(0, 10)}</span>
+                    <span class="font-mono-num">{item.publishedAt.slice(0, 10).replace(/-/g, '.')}</span>
+                    <span>
+                      읽는 시간 <span class="font-mono-num">{item.readingMinutes}</span>분
+                    </span>
                   </div>
-                  <h3 class="mt-1.5 break-keep text-[14.5px] font-bold leading-[1.45] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                  <h3 class="font-editorial-serif mt-1.5 break-keep text-[15.5px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
                     {item.title}
                   </h3>
                   {item.excerpt && (
-                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.65] text-[var(--ink-secondary)]">
                       {item.excerpt}
                     </p>
                   )}

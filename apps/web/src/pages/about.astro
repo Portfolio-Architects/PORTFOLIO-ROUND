@@ -20,8 +20,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
   texts={texts}
 >
   <article class="max-w-[68ch] space-y-8 py-2">
-    <header class="border-b border-[var(--border-hairline)] pb-6">
-      <h1 class="break-keep text-[24px] font-extrabold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]">
+    <header class="border-b border-[var(--border-ink)] pb-6">
+      <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
         {aboutTitle}
       </h1>
       <p class="mt-2 text-sm text-[var(--ink-secondary)]">
@@ -31,8 +31,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
 
     <div class="editorial-prose" set:html={html} />
 
-    <section class="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:p-6">
-      <h2 class="text-[16px] font-bold text-[var(--ink-primary)]">문의 및 정정 요청</h2>
+    <section class="rounded-2xl bg-[var(--surface-recessed)] p-5 text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:p-6">
+      <h2 class="font-editorial-serif text-[16.5px] font-bold text-[var(--ink-primary)]">문의 및 정정 요청</h2>
       {contactEmail ? (
         <p class="mt-2">
           기재된 수치나 공시 출처에 오류가 있거나 사이트 운영 관련 문의가 있다면 아래 이메일로 연락해 주세요.

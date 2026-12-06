@@ -276,7 +276,7 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
     }
   });
 
-  it('도구별 관련 발행 브리핑 매칭 쿼리가 최대 3편을 반환하고 비발행 초안을 제외한다', async () => {
+  it('도구별 관련 발행 브리핑 쿼리가 최신 발행순으로 최대 3편을 반환하고 비발행 초안을 제외한다', async () => {
     const db = createSeededTestD1();
     try {
       const usTaxBriefings = await fetchRelatedBriefingsForTool(db, 'us-stock-tax', 3);
@@ -284,6 +284,7 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
 
       expect(usTaxBriefings).toHaveLength(3);
       expect(accountBriefings).toHaveLength(3);
+      expect(usTaxBriefings.map((b) => b.slug)).toEqual(accountBriefings.map((b) => b.slug));
       for (const item of [...usTaxBriefings, ...accountBriefings]) {
         expect(item.slug).toBeTruthy();
         expect(item.title).toBeTruthy();

@@ -53,7 +53,13 @@ function itemExcerpt(item: UnifiedFeedItem): string {
   return item.kind === 'briefing' ? item.excerpt : item.summary;
 }
 
-function ResearchCompanyChip({
+const RESEARCH_DIRECTION_ORDER: Array<'benefit' | 'pressure' | 'watch'> = [
+  'benefit',
+  'pressure',
+  'watch',
+];
+
+function ResearchCompanyInlineLink({
   chip,
   enableCompanyPages,
   onSelectQuery,
@@ -62,17 +68,21 @@ function ResearchCompanyChip({
   enableCompanyPages: boolean;
   onSelectQuery: (term: string) => void;
 }) {
-  const dirLabel = chip.impactDirection ? IMPACT_DIRECTION_LABELS[chip.impactDirection] : null;
-
   if (chip.entityType === 'listed_stock' && chip.ticker) {
     const searchTerm = chip.ticker || chip.nameKo;
     const href = enableCompanyPages
       ? `/companies/${chip.market.toLowerCase()}/${encodeURIComponent(chip.ticker)}`
       : `/research?q=${encodeURIComponent(searchTerm)}`;
+    const tickerBadge = formatCompanyTickerBadge({
+      market: chip.market,
+      ticker: chip.ticker,
+      tvSymbol: chip.tvSymbol,
+    });
 
     return (
       <a
         href={href}
+        title={tickerBadge}
         data-company-chip="listed_stock"
         onClick={(e) => {
           if (!enableCompanyPages) {
@@ -80,30 +90,9 @@ function ResearchCompanyChip({
             onSelectQuery(searchTerm);
           }
         }}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-semibold leading-[1.35] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)]"
+        className="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] decoration-1 underline-offset-[3px] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
       >
-        {chip.impactDirection && (
-          <span
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
-          />
-        )}
-        <span className="font-mono-num shrink-0 text-[11px] font-medium text-[var(--ink-muted)]">
-          {formatCompanyTickerBadge({
-            market: chip.market,
-            ticker: chip.ticker,
-            tvSymbol: chip.tvSymbol,
-          })}
-        </span>
-        <span className="truncate">{chip.nameKo}</span>
-        {dirLabel && (
-          <span
-            className="shrink-0 text-[11px] font-semibold"
-            style={{ color: directionDotVar(chip.impactDirection) }}
-          >
-            {dirLabel}
-          </span>
-        )}
+        {chip.nameKo}
       </a>
     );
   }
@@ -112,25 +101,88 @@ function ResearchCompanyChip({
     <span
       data-company-chip="contextual_entity"
       title="비상장 참고 주체입니다"
-      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-2.5 py-1 text-xs font-medium leading-[1.35] text-[var(--ink-secondary)]"
+      className="text-[var(--ink-secondary)]"
     >
-      {chip.impactDirection && (
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: directionDotVar(chip.impactDirection) }}
-        />
-      )}
-      <span className="truncate">{chip.nameKo}</span>
-      <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">비상장</span>
-      {dirLabel && (
-        <span
-          className="shrink-0 text-[11px] font-semibold"
-          style={{ color: directionDotVar(chip.impactDirection) }}
-        >
-          {dirLabel}
-        </span>
-      )}
+      {chip.nameKo}
+      <span className="ml-0.5 text-[11px] text-[var(--ink-muted)]">(비상장)</span>
     </span>
+  );
+}
+
+function ResearchGroupedCompanies({
+  companies,
+  hiddenCount,
+  enableCompanyPages,
+  onSelectQuery,
+}: {
+  companies: readonly FeedCompanyChip[];
+  hiddenCount: number;
+  enableCompanyPages: boolean;
+  onSelectQuery: (term: string) => void;
+}) {
+  if (companies.length === 0) return null;
+
+  const grouped: Array<{
+    key: string;
+    label: string;
+    colorVar: string;
+    items: FeedCompanyChip[];
+  }> = [];
+
+  for (const dir of RESEARCH_DIRECTION_ORDER) {
+    const matches = companies.filter((c) => c.impactDirection === dir);
+    if (matches.length > 0) {
+      grouped.push({
+        key: dir,
+        label: IMPACT_DIRECTION_LABELS[dir],
+        colorVar: directionDotVar(dir),
+        items: matches,
+      });
+    }
+  }
+
+  const ungrouped = companies.filter((c) => !c.impactDirection);
+  if (ungrouped.length > 0) {
+    grouped.push({
+      key: 'other',
+      label: '관련',
+      colorVar: 'var(--ink-muted)',
+      items: ungrouped,
+    });
+  }
+
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px] leading-[1.6]">
+      {grouped.map((group) => (
+        <div key={group.key} className="inline-flex flex-wrap items-baseline gap-y-0.5">
+          <span
+            className="mr-1.5 shrink-0 text-[11px] font-bold"
+            style={{ color: group.colorVar }}
+          >
+            {group.label}
+          </span>
+          <span className="inline-flex flex-wrap items-baseline">
+            {group.items.map((chip, idx) => (
+              <Fragment key={chip.id}>
+                {idx > 0 && (
+                  <span aria-hidden="true" className="mr-1.5 text-[var(--ink-muted)]">
+                    ,
+                  </span>
+                )}
+                <ResearchCompanyInlineLink
+                  chip={chip}
+                  enableCompanyPages={enableCompanyPages}
+                  onSelectQuery={onSelectQuery}
+                />
+              </Fragment>
+            ))}
+          </span>
+        </div>
+      ))}
+      {hiddenCount > 0 && (
+        <span className="text-[11px] font-medium text-[var(--ink-muted)]">+{hiddenCount}</span>
+      )}
+    </div>
   );
 }
 
@@ -161,9 +213,6 @@ function ResearchCard({
   const contextLabel = compact
     ? sector?.displayLabel
     : (mappedTopic?.label ?? sector?.displayLabel);
-  const contextColor = compact
-    ? (sector?.colorHex ?? 'var(--ink-muted)')
-    : (mappedTopic?.colorHex ?? sector?.colorHex ?? 'var(--ink-muted)');
 
   const visibleChips = compact ? item.companies.slice(0, 3) : item.companies;
   const hiddenChipCount = Math.max(0, item.companies.length - visibleChips.length);
@@ -172,33 +221,29 @@ function ResearchCard({
     <article
       data-research-card={item.slug}
       data-sector-code={item.sectorCode}
-      className="flex h-full flex-col justify-between rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5"
+      className="flex h-full flex-col justify-between border-b border-[var(--border-hairline)] py-5"
     >
       <div>
         {/* Top Meta Line */}
-        <div className="mb-2.5 flex items-center justify-between gap-3 text-xs leading-[1.4]">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="mb-2 flex items-baseline justify-between gap-3 text-xs leading-[1.4]">
+          <div className="flex min-w-0 items-baseline gap-2">
             {item.isPinned && (
-              <span className="shrink-0 font-bold text-[var(--accent-ink)]">고정</span>
+              <span className="shrink-0 text-[11px] font-bold text-[var(--ink-primary)]">고정</span>
             )}
             {showContextLabel && contextLabel && (
-              <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-[var(--ink-primary)]">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: contextColor }}
-                />
-                <span className="truncate">{contextLabel}</span>
+              <span className="truncate font-semibold text-[var(--accent-ink)]">
+                {contextLabel}
               </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+          <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
             <span className="font-mono-num">{formatKoreanDate(item.publishedAt)}</span>
             {item.kind === 'briefing' && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>
-                  약 <span className="font-mono-num">{item.readingMinutes}</span>분
+                  읽는 시간 <span className="font-mono-num">{item.readingMinutes}</span>분
                 </span>
               </>
             )}
@@ -208,7 +253,7 @@ function ResearchCard({
         {/* Title + Concise Excerpt + Optional Cover */}
         <div className="flex flex-col gap-3.5 sm:flex-row">
           <div className="min-w-0 flex-1">
-            <h3 className="break-keep text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17.5px]">
+            <h3 className="font-editorial-serif break-keep text-[17.5px] font-bold leading-[1.4] tracking-[-0.026em] text-[var(--ink-primary)] sm:text-[19px]">
               <a
                 href={href}
                 className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -218,7 +263,7 @@ function ResearchCard({
             </h3>
             {excerpt && (
               <p
-                className={`mt-2 text-[13.5px] leading-[1.68] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px] ${
+                className={`mt-2 break-keep text-[13.5px] leading-[1.7] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px] ${
                   compact ? 'line-clamp-2' : 'line-clamp-3'
                 }`}
               >
@@ -233,34 +278,23 @@ function ResearchCard({
                 src={item.coverImageUrl}
                 alt={item.title}
                 loading="lazy"
-                className="h-24 w-full rounded-lg border border-[var(--border-hairline)] object-cover sm:h-20 sm:w-32"
+                className="h-24 w-full rounded-lg object-cover sm:h-20 sm:w-32"
               />
             </a>
           )}
         </div>
       </div>
 
-      {/* Bottom Chips & Action */}
-      <div className="mt-4">
-        {visibleChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {visibleChips.map((chip) => (
-              <ResearchCompanyChip
-                key={chip.id}
-                chip={chip}
-                enableCompanyPages={enableCompanyPages}
-                onSelectQuery={onSelectQuery}
-              />
-            ))}
-            {hiddenChipCount > 0 && (
-              <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                +{hiddenChipCount}
-              </span>
-            )}
-          </div>
-        )}
+      {/* Bottom Grouped Companies & Action */}
+      <div className="mt-3.5">
+        <ResearchGroupedCompanies
+          companies={visibleChips}
+          hiddenCount={hiddenChipCount}
+          enableCompanyPages={enableCompanyPages}
+          onSelectQuery={onSelectQuery}
+        />
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-xs">
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 text-xs">
           <a
             href={href}
             className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
@@ -368,14 +402,14 @@ export function ResearchArchive({
   return (
     <div ref={sectionRef} data-research-section className="mx-auto w-full max-w-[1200px] min-w-0">
       {/* Page Header */}
-      <header className="pb-5">
+      <header className="pb-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2.5">
           <div>
-            <h1 className="text-[22px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[26px]">
+            <h1 className="font-editorial-serif text-[23px] font-bold leading-[1.3] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
               {texts.title}
             </h1>
             {texts.description && (
-              <p className="mt-1.5 max-w-[68ch] break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:text-[14px]">
+              <p className="mt-1.5 max-w-[68ch] break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)] sm:text-[14px]">
                 {texts.description}
               </p>
             )}
@@ -385,24 +419,24 @@ export function ResearchArchive({
           </span>
         </div>
 
-        {/* Topic Switcher Strip (Hides empty 0-post topics automatically) */}
+        {/* Topic Switcher Strip (Editorial underline tabs, hides empty 0-post topics automatically) */}
         <nav
           aria-label="리서치 주제 분류"
-          className="mt-5 flex items-center gap-2 overflow-x-auto border-b border-[var(--border-hairline)] pb-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="mt-5 flex items-center gap-5 overflow-x-auto border-b border-[var(--border-ink)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <button
             type="button"
             data-research-topic="all"
             aria-pressed={selectedTopic === null}
             onClick={() => handleSelectTopic(null)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+            className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
               selectedTopic === null
-                ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >
             <span>주제별 모아보기</span>
-            <span className="font-mono-num text-[11px] opacity-80">{view.totalCount}</span>
+            <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.totalCount}</span>
           </button>
 
           {view.activeTopics.map(({ topic, count }) => {
@@ -414,18 +448,14 @@ export function ResearchArchive({
                 data-research-topic={topic.id}
                 aria-pressed={isActive}
                 onClick={() => handleSelectTopic(topic.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+                className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
                   isActive
-                    ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                    ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                    : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: topic.colorHex }}
-                />
                 <span>{topic.label}</span>
-                <span className="font-mono-num text-[11px] opacity-80">{count}</span>
+                <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{count}</span>
               </button>
             );
           })}
@@ -443,14 +473,10 @@ export function ResearchArchive({
             <div className="space-y-10 pt-2">
               {view.shelves.map((shelf, idx) => (
                 <Fragment key={shelf.topic.id}>
-                  <section data-research-shelf={shelf.topic.id} className="space-y-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
+                  <section data-research-shelf={shelf.topic.id} className="space-y-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 self-center rounded-full"
-                          style={{ backgroundColor: shelf.topic.colorHex }}
-                        />
-                        <h2 className="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+                        <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
                           {shelf.topic.label}
                         </h2>
                         <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
@@ -461,7 +487,7 @@ export function ResearchArchive({
                         type="button"
                         data-shelf-more={shelf.topic.id}
                         onClick={() => handleSelectTopic(shelf.topic.id, true)}
-                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
                       >
                         <span>
                           전체 <span className="font-mono-num">{shelf.totalCount}</span>편
@@ -483,7 +509,7 @@ export function ResearchArchive({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
                       {shelf.items.map((item) => (
                         <ResearchCard
                           key={`${item.kind}:${item.id}`}
@@ -510,20 +536,17 @@ export function ResearchArchive({
               ))}
 
               {view.otherItems.length > 0 && (
-                <section data-research-shelf="other" className="space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="h-2.5 w-2.5 shrink-0 self-center rounded-full bg-[var(--ink-muted)]" />
-                      <h2 className="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
-                        기타
-                      </h2>
-                    </div>
+                <section data-research-shelf="other" className="space-y-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
+                    <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
+                      기타
+                    </h2>
                     <span className="text-xs text-[var(--ink-muted)]">
                       <span className="font-mono-num">{view.otherItems.length}</span>편
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
                     {view.otherItems.map((item) => (
                       <ResearchCard
                         key={`${item.kind}:${item.id}`}
@@ -550,11 +573,7 @@ export function ResearchArchive({
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               {view.selectedTopicDef ? (
                 <>
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 self-center rounded-full"
-                    style={{ backgroundColor: view.selectedTopicDef.colorHex }}
-                  />
-                  <h2 className="text-[18px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[20px]">
+                  <h2 className="font-editorial-serif text-[19px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
                     {view.selectedTopicDef.label}
                   </h2>
                   {query.trim() ? (
@@ -568,7 +587,7 @@ export function ResearchArchive({
                   )}
                 </>
               ) : (
-                <h2 className="text-[17px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+                <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
                   &ldquo;{query.trim()}&rdquo; 검색 결과
                 </h2>
               )}
@@ -627,7 +646,7 @@ export function ResearchArchive({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
               {view.focusedItems.map((item, idx) => (
                 <Fragment key={`${item.kind}:${item.id}`}>
                   <ResearchCard

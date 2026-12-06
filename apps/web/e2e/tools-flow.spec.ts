@@ -51,7 +51,7 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       'aria-current',
       'page',
     );
-    await expect(page.getByTestId('hub-tools-progress')).toBeVisible();
+    await expect(page.getByTestId('hub-tools-progress')).toHaveCount(0);
     await expect(page.getByTestId('hub-open-us-stock-tax')).toBeVisible();
     await expect(page.getByTestId('hub-open-tax-saving-accounts')).toBeVisible();
 
@@ -259,16 +259,17 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     ]);
     expect(download.suggestedFilename()).toMatch(/^round-us-stock-tax-s\.png$/);
 
-    // 2. Record Calculator 2 via UI -> completion badge reaches 2/2
+    // 2. Record Calculator 2 via UI -> clean next-calculator navigation without gamified progress bar
     await page.goto('/tools/tax-saving-accounts');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await page.getByTestId('record-ranking-btn').click();
     await expect(page.getByTestId('record-ranking-feedback')).toContainText('1회 기록');
+    await expect(page.getByTestId('tool-next-challenge')).toBeVisible();
 
-    // Verify 2/2 on /tools hub
+    // Verify /tools hub remains clean without 0/2 completion bar
     await page.goto('/tools');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await expect(page.getByTestId('hub-completion-ratio')).toHaveText('2/2');
+    await expect(page.getByTestId('hub-tools-progress')).toHaveCount(0);
 
     // 3. Direct API checks (unique sessionId so repeated runs stay deterministic)
     const origin = baseURL ?? 'http://127.0.0.1:4322';
@@ -372,7 +373,7 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
         };
       });
 
-      expect(lightCheck.bodyBg).toBe('rgb(249, 248, 246)');
+      expect(lightCheck.bodyBg).toBe('rgb(244, 242, 235)'); // #F4F2EB
       expect(lightCheck.overflowPx).toBeLessThanOrEqual(1);
       expect(lightCheck.unauthorizedShadows).toEqual([]);
       expect(lightCheck.monoHangul).toEqual([]);
@@ -600,7 +601,7 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Calculator 2 completion badge records consistently on withdrawal toggles, tax checkboxes & sliders (0/2 -> 2/2)', async ({
+  test('Calculator 2 localStorage progress records consistently without bogus transient grade on backspace', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -614,41 +615,10 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       await page.evaluate(() => window.localStorage.removeItem('round-tools-progress-v1'));
       await page.reload();
       await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-      await expect(page.getByTestId('tool-completion-count')).toContainText('0/2');
+      await expect(page.getByTestId('tool-next-challenge')).toBeVisible();
     };
 
-    // 1. Withdrawal early-cancel button
-    await resetAndVisitAccounts();
-    await page.getByTestId('withdrawal-early-cancel').click();
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-
-    // 2. Withdrawal pension-55 button
-    await resetAndVisitAccounts();
-    await page.getByTestId('withdrawal-pension-55').click();
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-
-    // 3. Reinvest tax-credit checkbox
-    await resetAndVisitAccounts();
-    await page.getByTestId('toggle-reinvest-credit').uncheck();
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-
-    // 4. ISA-to-pension transfer checkbox
-    await resetAndVisitAccounts();
-    await page.getByTestId('toggle-isa-transfer').uncheck();
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-
-    // 5. Monthly contribution range slider
-    await resetAndVisitAccounts();
-    await page.getByTestId('monthly-contrib-slider').fill('120');
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-
-    // 6. Horizon years range slider -> complete Calculator 1 too -> /tools hub shows 2/2
-    await resetAndVisitAccounts();
-    await page.getByTestId('horizon-years-slider').fill('20');
-    await expect(page.getByTestId('tool-completion-count')).toContainText('1/2');
-    await expect(page.getByTestId('tool-result-panel')).toContainText('완료 1/2');
-
-    // 7. Clearing price-return-input to "" mid-edit must NOT record a bogus transient 0% "S" grade
+    // Clearing price-return-input to "" mid-edit must NOT record a bogus transient 0% "S" grade
     await resetAndVisitAccounts();
     await page.getByTestId('toggle-reinvest-credit').uncheck();
     await page.getByTestId('withdrawal-early-cancel').click();
@@ -678,16 +648,6 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       return raw ? JSON.parse(raw)['tax-saving-accounts']?.bestGrade : null;
     });
     expect(gradeAfterBackspace).toBe('D');
-
-    await page.goto('/tools/us-stock-tax');
-    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await page.getByTestId('toggle-tlh').click();
-    await expect(page.getByTestId('tool-completion-count')).toContainText('2/2');
-    await expect(page.getByTestId('tool-result-panel')).toContainText('완료 2/2');
-
-    await page.goto('/tools');
-    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await expect(page.getByTestId('hub-completion-ratio')).toHaveText('2/2');
 
     expect(consoleErrors).toEqual([]);
   });
