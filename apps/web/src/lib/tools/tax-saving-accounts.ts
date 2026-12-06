@@ -68,8 +68,8 @@ export const ACCOUNT_PRESETS: readonly AccountPreset[] = [
   {
     id: 'nasdaq100',
     label: '나스닥100 적립',
-    summary: '월 100만 · 가격 9.8% · 배당 0.7%',
-    monthlyContributionKrw: 1_000_000,
+    summary: '월 50만 · 가격 9.8% · 배당 0.7%',
+    monthlyContributionKrw: 500_000,
     annualPriceReturnPct: 9.8,
     annualDividendYieldPct: 0.7,
     horizonYears: 15,
@@ -77,8 +77,8 @@ export const ACCOUNT_PRESETS: readonly AccountPreset[] = [
   {
     id: 'us_dividend',
     label: '미국 배당성장 ETF',
-    summary: '월 200만 · 가격 4.5% · 배당 3.5%',
-    monthlyContributionKrw: 2_000_000,
+    summary: '월 50만 · 가격 4.5% · 배당 3.5%',
+    monthlyContributionKrw: 500_000,
     annualPriceReturnPct: 4.5,
     annualDividendYieldPct: 3.5,
     horizonYears: 15,

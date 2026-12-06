@@ -17,8 +17,8 @@ const TOOL_META: Record<
   },
   'tax-saving-accounts': {
     href: '/tools/tax-saving-accounts',
-    title: '연금저축 ISA vs 미국 직투 비교',
-    subtitle: '4가지 계좌 전략의 세후 실수령액 비교',
+    title: '절세계좌 시뮬레이터',
+    subtitle: '연금저축·ISA vs 미국 직투 세후 실수령액 비교',
     cta: '비교하기',
   },
 };

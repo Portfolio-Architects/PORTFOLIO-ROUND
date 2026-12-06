@@ -6,15 +6,11 @@ import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
-import {
-  fetchRelatedBriefingsForTool,
-  fetchToolRankingSnapshot,
-} from '../../lib/queries/tools.js';
+import { fetchRelatedBriefingsForTool } from '../../lib/queries/tools.js';
 
 const db = getDbFromLocals(Astro.locals);
-const [{ texts, sectors }, initialRanking, relatedBriefings] = await Promise.all([
+const [{ texts, sectors }, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
-  fetchToolRankingSnapshot(db, 'tax-saving-accounts', 'under_50m'),
   fetchRelatedBriefingsForTool(db, 'tax-saving-accounts', 3),
 ]);
 
@@ -73,7 +69,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
         <a href="/tools" class="font-semibold hover:text-[var(--accent-ink)]">계산기</a>
         <span aria-hidden="true">/</span>
-        <span>연금저축 ISA vs 미국 직투</span>
+        <span>절세계좌 시뮬레이터</span>
       </div>
       <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
         {TAX_SAVING_ACCOUNTS_GUIDE.title}
@@ -85,11 +81,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
-      <TaxSavingAccountsCalculator
-        client:load
-        initialRanking={initialRanking}
-        shareUrl={canonicalUrl}
-      />
+      <TaxSavingAccountsCalculator client:load />
     </section>
 
     <!-- Tier 2: Built-in 1,500+ Char Practical Guide, Table & FAQ -->
@@ -140,12 +132,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
     <section
       aria-label="다음 계산기 및 관련 리서치 노트"
-      class="space-y-8 border-t border-[var(--border-hairline)] pt-9"
+      class="border-t border-[var(--border-hairline)] pt-9"
     >
       <ToolCompletionStrip client:load variant="next" currentToolId="tax-saving-accounts" />
 
       {relatedBriefings.length > 0 && (
-        <div class="border-t border-[var(--border-ink)] pt-8">
+        <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               관련 리서치 노트

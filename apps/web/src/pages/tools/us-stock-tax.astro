@@ -146,12 +146,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
     <section
       aria-label="다음 계산기 및 관련 리서치 노트"
-      class="space-y-8 border-t border-[var(--border-hairline)] pt-9"
+      class="border-t border-[var(--border-hairline)] pt-9"
     >
       <ToolCompletionStrip client:load variant="next" currentToolId="us-stock-tax" />
 
       {relatedBriefings.length > 0 && (
-        <div class="border-t border-[var(--border-ink)] pt-8">
+        <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               관련 리서치 노트

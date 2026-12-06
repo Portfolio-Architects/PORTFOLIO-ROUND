@@ -26,6 +26,11 @@
     --semantic-benefit: #1f8a5b;
     --semantic-pressure: #c83e4d;
     --semantic-watch: #b66e12;
+    /* Editorial muted 4-color strategy chart palette (light) */
+    --strat-combo: #c85e44;
+    --strat-pension: #46627f;
+    --strat-isa: #4f7c69;
+    --strat-direct: #9b9488;
     /* Editorial sector bubble heatmap tokens (light) */
     --hm-up3-bg: #c83e4d;
     --hm-up3-stroke: #c83e4d;
@@ -83,6 +88,11 @@
     --selection-bg: rgba(107, 158, 255, 0.36);
     --selection-ink: #ffffff;
     --inline-flash-bg: rgba(240, 138, 110, 0.24);
+    /* Editorial muted 4-color strategy chart palette (dark) */
+    --strat-combo: #e8886e;
+    --strat-pension: #82a3c4;
+    --strat-isa: #74aa93;
+    --strat-direct: #7f786f;
     --card-shadow: none;
     --sector-cobalt: #6b9eff;
     --semantic-benefit: #3ecf8e;

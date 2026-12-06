@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   ACCOUNT_PRESETS,
   ACCOUNT_STRATEGY_LABELS,
-  SALARY_BRACKET_RULES,
   simulateTaxSavingAccounts,
   type AccountPresetId,
   type AccountStrategyCode,
@@ -16,61 +15,109 @@ import {
   parseNumericDraft,
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
-import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
-import { ToolResultPanel } from './ToolResultPanel.js';
-
-interface TaxSavingAccountsCalculatorProps {
-  initialRanking: ToolRankingSnapshot;
-  shareUrl: string;
-}
 
 const STRATEGY_COLORS: Record<AccountStrategyCode, string> = {
-  combo_optimal: 'var(--brand-coral)',
-  pension_only: 'var(--sector-cobalt)',
-  isa_only: 'var(--semantic-benefit)',
-  direct_only: 'var(--ink-muted)',
+  combo_optimal: 'var(--strat-combo)',
+  pension_only: 'var(--strat-pension)',
+  isa_only: 'var(--strat-isa)',
+  direct_only: 'var(--strat-direct)',
 };
 
-function StrategyLineChart({
+function computeNiceGapTicks(minVal: number, maxVal: number): {
+  domainMin: number;
+  domainMax: number;
+  ticks: number[];
+} {
+  const span = Math.max(1_000_000, maxVal - minVal);
+  const rawStep = span / 4;
+  const pow10 = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / pow10;
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  const step = niceNorm * pow10;
+
+  const domainMin = minVal < 0 ? Math.floor(minVal / step) * step : 0;
+  const domainMax = maxVal > 0 ? Math.ceil(maxVal / step) * step : step;
+
+  const ticks: number[] = [];
+  for (let v = domainMin; v <= domainMax + step * 0.01; v += step) {
+    ticks.push(Math.round(v));
+  }
+  if (!ticks.includes(0) && domainMin < 0 && domainMax > 0) {
+    ticks.push(0);
+    ticks.sort((a, b) => a - b);
+  }
+  return { domainMin, domainMax, ticks };
+}
+
+function formatGapTickKrw(krw: number, signed = true): string {
+  if (!Number.isFinite(krw) || Math.abs(krw) < 5_000) return '0';
+  const sign = signed ? (krw > 0 ? '+' : '−') : krw < 0 ? '−' : '';
+  const absMan = Math.round(Math.abs(krw) / 10_000);
+  if (absMan >= 10_000) {
+    const eok = absMan / 10_000;
+    const formatted = Number.isInteger(eok)
+      ? eok.toLocaleString('ko-KR')
+      : eok >= 10
+        ? eok.toFixed(1)
+        : eok.toFixed(2).replace(/\.?0+$/, '');
+    return `${sign}${formatted}억`;
+  }
+  return `${sign}${absMan.toLocaleString('ko-KR')}만`;
+}
+
+function StrategyGapChart({
   strategies,
   horizonYears,
+  selectedStrategy,
 }: {
   strategies: Record<AccountStrategyCode, StrategySimulationResult>;
   horizonYears: number;
+  selectedStrategy: AccountStrategyCode;
 }) {
-  const order: readonly AccountStrategyCode[] = [
+  const taxSavingOrder: readonly Exclude<AccountStrategyCode, 'direct_only'>[] = [
+    'isa_only',
+    'pension_only',
+    'combo_optimal',
+  ];
+  const legendOrder: readonly Exclude<AccountStrategyCode, 'direct_only'>[] = [
     'combo_optimal',
     'pension_only',
     'isa_only',
-    'direct_only',
   ];
 
-  const allValues = order.flatMap((code) =>
-    strategies[code].yearlyCurve.map((pt) => pt.netAfterTaxKrw),
-  );
-  const maxVal = Math.max(10_000_000, ...allValues);
-
-  const formatAxisEok = (krw: number): string => {
-    if (!Number.isFinite(krw) || krw <= 0) return '0';
-    const totalMan = Math.round(krw / 10_000);
-    if (totalMan >= 10_000) {
-      const eok = totalMan / 10_000;
-      return eok >= 100 ? `${Math.round(eok).toLocaleString('en-US')}억` : `${eok.toFixed(1)}억`;
-    }
-    return `${totalMan.toLocaleString('en-US')}만`;
+  const directCurve = strategies.direct_only.yearlyCurve;
+  const gapSeries: Record<
+    Exclude<AccountStrategyCode, 'direct_only'>,
+    Array<{ year: number; gapKrw: number }>
+  > = {
+    combo_optimal: strategies.combo_optimal.yearlyCurve.map((pt, idx) => ({
+      year: pt.year,
+      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
+    })),
+    pension_only: strategies.pension_only.yearlyCurve.map((pt, idx) => ({
+      year: pt.year,
+      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
+    })),
+    isa_only: strategies.isa_only.yearlyCurve.map((pt, idx) => ({
+      year: pt.year,
+      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
+    })),
   };
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
-  const maxTickLabelLen = Math.max(...ticks.map((t) => formatAxisEok(t).length));
+  const allGaps = legendOrder.flatMap((code) => gapSeries[code].map((pt) => pt.gapKrw));
+  const rawMin = Math.min(0, ...allGaps);
+  const rawMax = Math.max(0, ...allGaps);
+  const { domainMin, domainMax, ticks } = computeNiceGapTicks(rawMin, rawMax);
+  const domainSpan = Math.max(1, domainMax - domainMin);
 
-  const width = 620;
-  const height = 230;
-  const padLeft = Math.min(82, Math.max(58, Math.ceil(maxTickLabelLen * 8 + 16)));
-  const padRight = 24;
-  const padTop = 18;
-  const padBottom = 34;
+  const width = 560;
+  const height = 232;
+  const padLeft = 64;
+  const padRight = 76;
+  const padTop = 20;
+  const padBottom = 32;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -78,36 +125,119 @@ function StrategyLineChart({
     horizonYears <= 1
       ? padLeft + plotW / 2
       : padLeft + ((year - 1) / (horizonYears - 1)) * plotW;
-  const yFor = (val: number) => padTop + plotH - (val / maxVal) * plotH;
+  const yFor = (val: number) => padTop + plotH - ((val - domainMin) / domainSpan) * plotH;
+  const zeroY = yFor(0);
+
+  const activeFocus: Exclude<AccountStrategyCode, 'direct_only'> =
+    selectedStrategy === 'direct_only' ? 'combo_optimal' : selectedStrategy;
+
+  // Draw non-focused lines first, active focused line + soft area on top
+  const renderOrder = [
+    ...taxSavingOrder.filter((c) => c !== activeFocus),
+    activeFocus,
+  ];
+
+  // Collision-safe right-edge endpoint labels (minimum 15px vertical spacing)
+  const rawEndLabels = legendOrder.map((code) => {
+    const pts = gapSeries[code];
+    const last = pts[pts.length - 1];
+    const gapVal = last?.gapKrw ?? 0;
+    return {
+      code,
+      gapVal,
+      targetY: yFor(gapVal),
+      labelY: yFor(gapVal),
+    };
+  });
+  rawEndLabels.sort((a, b) => a.targetY - b.targetY);
+  const minLabelGap = 15;
+  for (let i = 1; i < rawEndLabels.length; i += 1) {
+    const prev = rawEndLabels[i - 1]!;
+    const curr = rawEndLabels[i]!;
+    if (curr.labelY - prev.labelY < minLabelGap) {
+      curr.labelY = prev.labelY + minLabelGap;
+    }
+  }
+  const maxLabelY = padTop + plotH + 4;
+  const lastIdx = rawEndLabels.length - 1;
+  if (lastIdx >= 0 && rawEndLabels[lastIdx]!.labelY > maxLabelY) {
+    rawEndLabels[lastIdx]!.labelY = maxLabelY;
+    for (let i = lastIdx - 1; i >= 0; i -= 1) {
+      const next = rawEndLabels[i + 1]!;
+      const curr = rawEndLabels[i]!;
+      if (next.labelY - curr.labelY < minLabelGap) {
+        curr.labelY = Math.max(padTop + 4, next.labelY - minLabelGap);
+      }
+    }
+  }
+
+  const activePts = gapSeries[activeFocus];
+  const activeAreaD =
+    activePts.length >= 2
+      ? [
+          `M ${xFor(activePts[0]!.year).toFixed(1)} ${zeroY.toFixed(1)}`,
+          ...activePts.map((pt) => `L ${xFor(pt.year).toFixed(1)} ${yFor(pt.gapKrw).toFixed(1)}`),
+          `L ${xFor(activePts[activePts.length - 1]!.year).toFixed(1)} ${zeroY.toFixed(1)}`,
+          'Z',
+        ].join(' ')
+      : '';
+
+  const xTicks = [1, Math.max(2, Math.round(horizonYears / 2)), horizonYears].filter(
+    (v, idx, arr) => arr.indexOf(v) === idx,
+  );
 
   return (
-    <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-bold text-[var(--ink-primary)]">
-          연도별 세후 실수령 자산 추이
-        </h3>
+    <div
+      data-testid="strategy-gap-chart"
+      className="space-y-3 border-t border-[var(--border-hairline)] pt-5"
+    >
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+            미국 직투 대비 연도별 누적 격차
+          </h3>
+          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+            0원 기준선 = 미국 직투 단독
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] text-[var(--ink-secondary)]">
-          {order.map((code) => (
+          {legendOrder.map((code) => (
             <span key={code} className="inline-flex items-center gap-1.5">
               <span
                 className="inline-block h-[3px] w-3 rounded-full"
                 style={{ backgroundColor: STRATEGY_COLORS[code] }}
               />
-              <span>{ACCOUNT_STRATEGY_LABELS[code]}</span>
+              <span className={code === activeFocus ? 'font-bold text-[var(--ink-primary)]' : ''}>
+                {ACCOUNT_STRATEGY_LABELS[code]}
+              </span>
             </span>
           ))}
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto">
+      <div className="w-full">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label="4가지 절세 계좌 전략의 연도별 세후 실수령 자산 추이 그래프"
-          className="block h-auto w-full min-w-[320px]"
+          aria-label="미국 직투 대비 3가지 절세 전략의 연도별 세후 누적 격차 그래프"
+          className="block h-auto w-full"
         >
+          {/* Subtle blush wash below 0 baseline when negative gap exists (e.g., early cancel) */}
+          {domainMin < 0 && (
+            <rect
+              x={padLeft}
+              y={zeroY}
+              width={plotW}
+              height={Math.max(0, padTop + plotH - zeroY)}
+              fill="var(--semantic-pressure)"
+              fillOpacity="0.05"
+            />
+          )}
+
+          {/* Horizontal Gridlines & Nice Ticks */}
           {ticks.map((tick) => {
             const y = yFor(tick);
+            const isZero = tick === 0;
             return (
               <g key={tick}>
                 <line
@@ -115,65 +245,110 @@ function StrategyLineChart({
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke="var(--border-hairline)"
-                  strokeWidth="1"
+                  stroke={isZero ? 'var(--border-strong)' : 'var(--border-hairline)'}
+                  strokeWidth={isZero ? '1.4' : '1'}
+                  strokeDasharray={isZero ? '4 3' : undefined}
                 />
                 <text
                   x={padLeft - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="var(--ink-muted)"
-                  fontSize="10.5"
+                  fill={isZero ? 'var(--ink-primary)' : 'var(--ink-muted)'}
+                  fontSize="11"
+                  fontWeight={isZero ? '700' : '500'}
+                  className="tabular-num"
                 >
-                  {formatAxisEok(tick)}
+                  {formatGapTickKrw(tick, true)}
                 </text>
               </g>
             );
           })}
 
-          {order.map((code) => {
-            const pts = strategies[code].yearlyCurve;
+          {/* Soft Area Fill Under Focused Strategy Curve */}
+          {activeAreaD && (
+            <path
+              d={activeAreaD}
+              fill={STRATEGY_COLORS[activeFocus]}
+              fillOpacity="0.1"
+            />
+          )}
+
+          {/* 3 Cumulative Advantage Curves */}
+          {renderOrder.map((code) => {
+            const pts = gapSeries[code];
+            const isFocused = code === activeFocus;
             const pathD = pts
-              .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xFor(pt.year).toFixed(1)} ${yFor(pt.netAfterTaxKrw).toFixed(1)}`)
+              .map(
+                (pt, idx) =>
+                  `${idx === 0 ? 'M' : 'L'} ${xFor(pt.year).toFixed(1)} ${yFor(pt.gapKrw).toFixed(1)}`,
+              )
               .join(' ');
+            const last = pts[pts.length - 1];
             return (
-              <path
-                key={code}
-                d={pathD}
-                fill="none"
-                stroke={STRATEGY_COLORS[code]}
-                strokeWidth={code === 'combo_optimal' ? 2.6 : 2}
-                strokeDasharray={code === 'direct_only' ? '4 3' : undefined}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
+              <g key={code}>
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={STRATEGY_COLORS[code]}
+                  strokeWidth={isFocused ? 2.8 : 1.9}
+                  strokeOpacity={isFocused ? 1 : 0.78}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                {last && (
+                  <circle
+                    cx={xFor(last.year)}
+                    cy={yFor(last.gapKrw)}
+                    r={isFocused ? 4.2 : 3}
+                    fill={STRATEGY_COLORS[code]}
+                    stroke="var(--surface-recessed)"
+                    strokeWidth="1.5"
+                  />
+                )}
+              </g>
             );
           })}
 
-          {[1, Math.max(2, Math.round(horizonYears / 2)), horizonYears]
-            .filter((v, idx, arr) => arr.indexOf(v) === idx)
-            .map((yr) => (
+          {/* Collision-Free Right-Edge Final Gap Labels */}
+          {rawEndLabels.map((item) => {
+            const isFocused = item.code === activeFocus;
+            return (
               <text
-                key={yr}
-                x={xFor(yr)}
-                y={height - 10}
-                textAnchor="middle"
-                fill="var(--ink-muted)"
-                fontSize="11"
+                key={`end-${item.code}`}
+                x={width - padRight + 8}
+                y={item.labelY + 4}
+                textAnchor="start"
+                fill={STRATEGY_COLORS[item.code]}
+                fontSize={isFocused ? '11.5' : '10.5'}
+                fontWeight={isFocused ? '800' : '600'}
+                className="tabular-num"
               >
-                {yr}년차
+                {formatGapTickKrw(item.gapVal, true)}
               </text>
-            ))}
+            );
+          })}
+
+          {/* X-Axis Year Labels */}
+          {xTicks.map((yr) => (
+            <text
+              key={yr}
+              x={xFor(yr)}
+              y={height - 8}
+              textAnchor="middle"
+              fill="var(--ink-muted)"
+              fontSize="11"
+              className="tabular-num"
+            >
+              {yr}년차
+            </text>
+          ))}
         </svg>
       </div>
     </div>
   );
 }
 
-export function TaxSavingAccountsCalculator({
-  initialRanking,
-  shareUrl,
-}: TaxSavingAccountsCalculatorProps) {
+export function TaxSavingAccountsCalculator() {
   const [activePreset, setActivePreset] = useState<AccountPresetId | null>('sp500');
   const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>('under_50m');
   const [monthlyMan, setMonthlyMan] = useState<number>(50);
@@ -186,6 +361,7 @@ export function TaxSavingAccountsCalculator({
   const [reinvestTaxCredit, setReinvestTaxCredit] = useState<boolean>(true);
   const [enableIsaToPensionTransfer, setEnableIsaToPensionTransfer] = useState<boolean>(true);
   const [selectedStrategy, setSelectedStrategy] = useState<AccountStrategyCode>('combo_optimal');
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   const result = useMemo(
     () =>
@@ -250,85 +426,199 @@ export function TaxSavingAccountsCalculator({
 
   const selected = result.selectedResult;
   const maxNet = Math.max(1, result.bestStrategy.netAfterTaxKrw);
-  const advantageText =
-    selected.vsDirectAdvantageKrw > 0
-      ? `미국 직투보다 ${formatKrwKorean(selected.vsDirectAdvantageKrw)} 더 수령`
-      : selected.vsDirectAdvantageKrw < 0
-        ? `미국 직투보다 ${formatKrwKorean(Math.abs(selected.vsDirectAdvantageKrw))} 적게 수령`
-        : '미국 직투 단독 기준선';
-
-  const gradeCaption =
-    withdrawalMode === 'early_cancel'
-      ? `중도 해지 16.5% 기타소득세 반영 결과입니다. 현재 조건 최고 전략은 ${result.bestStrategy.label}입니다.`
-      : `선택한 ${selected.label} 전략은 4개 전략 중 세후 효율 ${result.efficiencyScore}점입니다.`;
-
-  const shareMetrics = [
-    { label: '최종 세후 실수령액', value: formatKrwKorean(selected.netAfterTaxKrw) },
-    {
-      label: '미국 직투 대비 격차',
-      value: `${selected.vsDirectAdvantageKrw > 0 ? '+' : ''}${formatKrwKorean(selected.vsDirectAdvantageKrw)}`,
-    },
-    { label: '누적 세액공제 환급', value: formatKrwKorean(selected.cumulativeTaxCreditRefundKrw) },
-  ];
+  const directResult = result.strategies.direct_only;
+  const vsChallenger =
+    selectedStrategy !== 'direct_only'
+      ? selected
+      : result.bestStrategy.strategyCode !== 'direct_only'
+        ? result.bestStrategy
+        : result.strategies.combo_optimal;
+  const vsDiffKrw = vsChallenger.netAfterTaxKrw - directResult.netAfterTaxKrw;
+  const presetShortLabels: Record<AccountPresetId, string> = {
+    sp500: 'S&P500 적립',
+    nasdaq100: '나스닥100',
+    us_dividend: '미국 배당성장',
+  };
+  const presetEtfPairs: Record<AccountPresetId, { taxSaving: string; direct: string }> = {
+    sp500: { taxSaving: 'KODEX·TIGER 미국S&P500', direct: 'VOO' },
+    nasdaq100: { taxSaving: 'KODEX·TIGER 미국나스닥100', direct: 'QQQ' },
+    us_dividend: { taxSaving: 'KODEX·ACE 미국배당다우존스', direct: 'SCHD' },
+  };
+  const activeEtfPair = activePreset ? presetEtfPairs[activePreset] : null;
+  const annualMan = monthlyMan * 12;
+  const overflowAllocation = (() => {
+    if (vsChallenger.strategyCode === 'pension_only' && annualMan > 1_800) {
+      return {
+        taxSavingText: '연금·IRP 1,800만',
+        spillText: `직투 ${(annualMan - 1_800).toLocaleString('ko-KR')}만`,
+      };
+    }
+    if (vsChallenger.strategyCode === 'isa_only' && annualMan > 2_000) {
+      return {
+        taxSavingText: 'ISA 2,000만',
+        spillText: `직투 ${(annualMan - 2_000).toLocaleString('ko-KR')}만`,
+      };
+    }
+    if (vsChallenger.strategyCode === 'combo_optimal' && annualMan > 2_900) {
+      return {
+        taxSavingText: '연금 900만 · ISA 2,000만',
+        spillText: `직투 ${(annualMan - 2_900).toLocaleString('ko-KR')}만`,
+      };
+    }
+    return null;
+  })();
+  const salaryCompactLabels: Record<SalaryBracket, string> = {
+    under_50m: '5,000만 이하',
+    band_50m_55m: '5,000~5,500만',
+    over_55m: '5,500만 초과',
+  };
 
   return (
     <div
       data-testid="tax-saving-accounts-calculator"
-      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8"
+      className="mx-auto w-full max-w-[760px]"
     >
-      {/* Left Interactive Simulator */}
-      <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
-        {/* 3 One-Click Presets */}
-        <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold text-[var(--ink-primary)]">
-              대표 투자 프리셋
-            </h2>
-            <span className="text-[11.5px] text-[var(--ink-muted)]">
-              클릭 한 번으로 바로 비교합니다
+      {/* Interactive Simulator Workspace */}
+      <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
+        {/* 1. Compact 1-Line Investment Presets */}
+        <div
+          role="group"
+          aria-label="대표 투자 프리셋"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
+        >
+          {ACCOUNT_PRESETS.map((preset) => {
+            const isSelected = activePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                data-testid={`preset-${preset.id}`}
+                aria-pressed={isSelected}
+                onClick={() => applyPreset(preset.id)}
+                className={`cursor-pointer truncate rounded-lg px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                  isSelected
+                    ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
+                    : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {presetShortLabels[preset.id]}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 2. Instant VS Hero Result Panel (Always visible above the fold) */}
+        <div
+          data-testid="vs-hero-summary"
+          aria-live="polite"
+          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] font-medium text-[var(--ink-muted)] tabular-num">
+            <span>
+              {horizonYears}년 · 월 {monthlyMan.toLocaleString('ko-KR')}만 원 기준
             </span>
+            {withdrawalMode === 'early_cancel' ? (
+              <span className="font-semibold text-[var(--semantic-pressure)]">중도 해지 16.5% 적용</span>
+            ) : (
+              <span>세후 실수령액 비교</span>
+            )}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {ACCOUNT_PRESETS.map((preset) => {
-              const isSelected = activePreset === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  data-testid={`preset-${preset.id}`}
-                  aria-pressed={isSelected}
-                  onClick={() => applyPreset(preset.id)}
-                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-150 ${
-                    isSelected
-                      ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:border-[var(--border-strong)]'
-                  }`}
-                >
-                  <div className="text-xs font-bold text-[var(--ink-primary)]">{preset.label}</div>
-                  <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)] tabular-num">
-                    {preset.summary}
-                  </div>
-                </button>
-              );
-            })}
+
+          <div
+            data-testid="vs-hero-verdict"
+            className="mt-1.5 break-keep text-[19px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] tabular-num sm:text-[21px]"
+          >
+            {vsDiffKrw > 0 ? (
+              <>
+                절세계좌가{' '}
+                <span className="text-[var(--semantic-benefit)]">
+                  +{formatKrwKorean(vsDiffKrw)}
+                </span>{' '}
+                더 유리
+              </>
+            ) : vsDiffKrw < 0 ? (
+              <>
+                미국 직투가{' '}
+                <span className="text-[var(--semantic-pressure)]">
+                  +{formatKrwKorean(Math.abs(vsDiffKrw))}
+                </span>{' '}
+                더 유리
+              </>
+            ) : (
+              '절세계좌와 미국 직투 동일'
+            )}
+          </div>
+
+          <div
+            data-testid="vs-hero-etf-pair"
+            className="mt-1 h-[18px] truncate text-[11.5px] leading-[18px] font-medium text-[var(--ink-secondary)] tabular-num"
+          >
+            {activeEtfPair ? (
+              <>
+                <span>{activeEtfPair.taxSaving}</span>
+                <span className="mx-1.5 text-[var(--ink-muted)]">vs</span>
+                <span>{activeEtfPair.direct}</span>
+              </>
+            ) : (
+              <span>
+                직접 입력 · 주가 {annualPriceReturnPct}% · 배당 {annualDividendYieldPct}%
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-[var(--border-hairline)] pt-3">
+            <div className="min-w-0">
+              <div className="truncate text-[11.5px] font-semibold text-[var(--accent-ink)]">
+                {vsChallenger.label}
+              </div>
+              <div
+                data-testid="vs-hero-tax-saving-net"
+                className="mt-0.5 text-[16px] font-extrabold leading-[1.25] tracking-[-0.02em] text-[var(--ink-primary)] tabular-num sm:text-[18px]"
+              >
+                {formatKrwKorean(vsChallenger.netAfterTaxKrw)}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--ink-muted)] tabular-num">
+                세금 {formatKrwKorean(vsChallenger.totalTaxPaidKrw)}
+              </div>
+            </div>
+
+            <span
+              aria-hidden="true"
+              className="px-1 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[var(--ink-muted)]"
+            >
+              VS
+            </span>
+
+            <div className="min-w-0 text-right">
+              <div className="truncate text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                미국 직투 단독
+              </div>
+              <div
+                data-testid="vs-hero-direct-net"
+                className="mt-0.5 text-[16px] font-extrabold leading-[1.25] tracking-[-0.02em] text-[var(--ink-secondary)] tabular-num sm:text-[18px]"
+              >
+                {formatKrwKorean(directResult.netAfterTaxKrw)}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--ink-muted)] tabular-num">
+                세금 {formatKrwKorean(directResult.totalTaxPaidKrw)}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* 3-Tier Salary Bracket */}
-        <div className="space-y-2.5">
+        {/* 3. Compact 1-Line Salary Bracket Selector */}
+        <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-xs font-bold text-[var(--ink-primary)]">총급여 구간</span>
+            <span className="text-xs font-bold text-[var(--ink-primary)]">총급여</span>
             <span
               data-testid="active-tax-rule-summary"
-              className="text-[11.5px] font-semibold text-[var(--accent-ink)]"
+              className="tabular-num text-[11px] font-semibold text-[var(--accent-ink)]"
             >
-              연금 공제 <span className="font-mono-num">{result.pensionCreditRatePct}%</span> · ISA{' '}
-              {result.isaTypeLabel}
+              연금 공제 {result.pensionCreditRatePct}% · ISA {result.isaTypeLabel}
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-1.5">
             {(['under_50m', 'band_50m_55m', 'over_55m'] as const).map((bracket) => {
-              const rule = SALARY_BRACKET_RULES[bracket];
               const active = salaryBracket === bracket;
               return (
                 <button
@@ -340,30 +630,22 @@ export function TaxSavingAccountsCalculator({
                     setSalaryBracket(bracket);
                     recordNextCompletion({ salaryBracket: bracket });
                   }}
-                  className={`rounded-lg border px-3 py-2 text-left transition-colors duration-150 ${
+                  className={`cursor-pointer truncate rounded-lg border px-2 py-2 text-center text-[11.5px] transition-colors duration-150 sm:text-xs ${
                     active
-                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
+                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  <div className="text-xs font-bold">{rule.shortLabel}</div>
-                  <div
-                    className={`mt-0.5 text-[11px] ${
-                      active ? 'opacity-85' : 'text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    공제 <span className="font-mono-num">{(rule.pensionCreditRate * 100).toFixed(1)}%</span> ·
-                    ISA <span className="font-mono-num">{rule.isaTaxFreeLimitKrw / 10_000}</span>만
-                  </div>
+                  {salaryCompactLabels[bracket]}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Contribution, Horizon & Return Controls */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
+        {/* 4. Contribution & Horizon Sliders */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+          <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="monthly-contrib-slider" className="text-xs font-bold text-[var(--ink-primary)]">
                 월 투자 금액
@@ -382,15 +664,39 @@ export function TaxSavingAccountsCalculator({
               value={monthlyMan}
               onChange={(e) => {
                 const nextMonthlyMan = Number(e.target.value);
-                setActivePreset(null);
                 setMonthlyMan(nextMonthlyMan);
                 recordNextCompletion({ monthlyContributionKrw: nextMonthlyMan * 10_000 });
               }}
               className="w-full accent-[var(--brand-coral)]"
             />
+            {overflowAllocation && (
+              <div
+                data-testid="monthly-overflow-note"
+                role="status"
+                className="mt-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-3 py-2 text-[11.5px] leading-[1.45] tabular-num"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-coral)]"
+                  />
+                  <span className="font-bold text-[var(--accent-ink)]">연 한도 초과</span>
+                  <span className="font-medium text-[var(--ink-secondary)]">
+                    초과분은 직투 자동 분산
+                  </span>
+                </div>
+                <div className="mt-0.5 pl-3 font-semibold text-[var(--ink-primary)]">
+                  <span>{overflowAllocation.taxSavingText}</span>
+                  <span className="mx-1 text-[var(--ink-muted)]">·</span>
+                  <span className="font-bold text-[var(--accent-ink)]">
+                    {overflowAllocation.spillText}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="horizon-years-slider" className="text-xs font-bold text-[var(--ink-primary)]">
                 투자 기간
@@ -409,7 +715,6 @@ export function TaxSavingAccountsCalculator({
               value={horizonYears}
               onChange={(e) => {
                 const nextYears = Number(e.target.value);
-                setActivePreset(null);
                 setHorizonYears(nextYears);
                 recordNextCompletion({ horizonYears: nextYears });
               }}
@@ -418,157 +723,193 @@ export function TaxSavingAccountsCalculator({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label htmlFor="price-return-input" className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
-              연 예상 주가상승률 (%)
-            </label>
-            <input
-              id="price-return-input"
-              data-testid="price-return-input"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={priceReturnDraft}
-              onChange={(e) => {
-                const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
-                if (cleaned === null) return;
-                setPriceReturnDraft(cleaned);
-                setActivePreset(null);
-                const parsed = parseNumericDraft(cleaned);
-                if (parsed === null) return;
-                const nextReturn = Math.min(20, Math.max(0, parsed));
-                setAnnualPriceReturnPct(nextReturn);
-                recordNextCompletion({ annualPriceReturnPct: nextReturn });
-              }}
-              onBlur={() => {
-                const wasIncomplete = parseNumericDraft(priceReturnDraft) === null;
-                const committed = commitNumericDraft(priceReturnDraft, {
-                  min: 0,
-                  max: 20,
-                  fallback: 0,
-                  decimals: 1,
-                });
-                setAnnualPriceReturnPct(committed.value);
-                setPriceReturnDraft(committed.text);
-                if (wasIncomplete) {
-                  recordNextCompletion({ annualPriceReturnPct: committed.value });
-                }
-              }}
-              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
-            />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="dividend-yield-input" className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
-              연 배당률 (% · 미국 15% 선차감)
-            </label>
-            <input
-              id="dividend-yield-input"
-              data-testid="dividend-yield-input"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={dividendYieldDraft}
-              onChange={(e) => {
-                const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
-                if (cleaned === null) return;
-                setDividendYieldDraft(cleaned);
-                setActivePreset(null);
-                const parsed = parseNumericDraft(cleaned);
-                if (parsed === null) return;
-                const nextYield = Math.min(10, Math.max(0, parsed));
-                setAnnualDividendYieldPct(nextYield);
-                recordNextCompletion({ annualDividendYieldPct: nextYield });
-              }}
-              onBlur={() => {
-                const wasIncomplete = parseNumericDraft(dividendYieldDraft) === null;
-                const committed = commitNumericDraft(dividendYieldDraft, {
-                  min: 0,
-                  max: 10,
-                  fallback: 0,
-                  decimals: 1,
-                });
-                setAnnualDividendYieldPct(committed.value);
-                setDividendYieldDraft(committed.text);
-                if (wasIncomplete) {
-                  recordNextCompletion({ annualDividendYieldPct: committed.value });
-                }
-              }}
-              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
-            />
-          </div>
-        </div>
-
-        {/* Tax Law Toggles: Withdrawal Mode, Credit Reinvestment, ISA->Pension Transfer */}
-        <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[var(--ink-primary)]">수령 방식</span>
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
-              <button
-                type="button"
-                data-testid="withdrawal-pension-55"
-                aria-pressed={withdrawalMode === 'pension_55'}
-                onClick={() => {
-                  setWithdrawalMode('pension_55');
-                  recordNextCompletion({ withdrawalMode: 'pension_55' });
-                }}
-                className={`rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
-                  withdrawalMode === 'pension_55'
-                    ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-secondary)]'
-                }`}
-              >
-                만 55세 연금 수령 (5.5%)
-              </button>
-              <button
-                type="button"
-                data-testid="withdrawal-early-cancel"
-                aria-pressed={withdrawalMode === 'early_cancel'}
-                onClick={() => {
-                  setWithdrawalMode('early_cancel');
-                  recordNextCompletion({ withdrawalMode: 'early_cancel' });
-                }}
-                className={`rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
-                  withdrawalMode === 'early_cancel'
-                    ? 'bg-[var(--semantic-pressure)] text-white'
-                    : 'text-[var(--ink-secondary)]'
-                }`}
-              >
-                중도 해지 (16.5%)
-              </button>
+        {/* 5. Collapsible Advanced Conditions (Returns, Withdrawal Mode & Tax-Rule Switches) */}
+        <div className="border-t border-[var(--border-hairline)] pt-3.5">
+          <button
+            type="button"
+            data-testid="toggle-advanced-settings"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 text-left"
+          >
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="shrink-0 text-xs font-bold text-[var(--ink-primary)]">세부 조건</span>
+              <span className="truncate text-[11.5px] text-[var(--ink-muted)] tabular-num">
+                주가 {annualPriceReturnPct}% · 배당 {annualDividendYieldPct}% ·{' '}
+                <span className={withdrawalMode === 'early_cancel' ? 'font-semibold text-[var(--semantic-pressure)]' : ''}>
+                  {withdrawalMode === 'early_cancel' ? '중도 해지 16.5%' : '55세 연금 수령'}
+                </span>
+              </span>
             </div>
-          </div>
+            <span className="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">
+              {showAdvanced ? '접기' : '변경'}
+            </span>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--ink-primary)]">
-              <input
-                type="checkbox"
-                data-testid="toggle-reinvest-credit"
-                checked={reinvestTaxCredit}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setReinvestTaxCredit(checked);
-                  recordNextCompletion({ reinvestTaxCredit: checked });
-                }}
-                className="h-4 w-4 accent-[var(--brand-coral)]"
-              />
-              <span>세액공제 환급금 재투자</span>
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--ink-primary)]">
-              <input
-                type="checkbox"
-                data-testid="toggle-isa-transfer"
-                checked={enableIsaToPensionTransfer}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setEnableIsaToPensionTransfer(checked);
-                  recordNextCompletion({ enableIsaToPensionTransfer: checked });
-                }}
-                className="h-4 w-4 accent-[var(--brand-coral)]"
-              />
-              <span>ISA 3년 만기 연금저축 이전 (최대 300만 추가 공제)</span>
-            </label>
-          </div>
+          {showAdvanced && (
+            <div data-testid="advanced-settings-panel" className="mt-3.5 space-y-4 border-t border-[var(--border-hairline)] pt-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="price-return-input" className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
+                    연 예상 주가상승률 (%)
+                  </label>
+                  <input
+                    id="price-return-input"
+                    data-testid="price-return-input"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={priceReturnDraft}
+                    onChange={(e) => {
+                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
+                      if (cleaned === null) return;
+                      setPriceReturnDraft(cleaned);
+                      setActivePreset(null);
+                      const parsed = parseNumericDraft(cleaned);
+                      if (parsed === null) return;
+                      const nextReturn = Math.min(20, Math.max(0, parsed));
+                      setAnnualPriceReturnPct(nextReturn);
+                      recordNextCompletion({ annualPriceReturnPct: nextReturn });
+                    }}
+                    onBlur={() => {
+                      const wasIncomplete = parseNumericDraft(priceReturnDraft) === null;
+                      const committed = commitNumericDraft(priceReturnDraft, {
+                        min: 0,
+                        max: 20,
+                        fallback: 0,
+                        decimals: 1,
+                      });
+                      setAnnualPriceReturnPct(committed.value);
+                      setPriceReturnDraft(committed.text);
+                      if (wasIncomplete) {
+                        recordNextCompletion({ annualPriceReturnPct: committed.value });
+                      }
+                    }}
+                    className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dividend-yield-input" className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
+                    연 배당률 (% · 미국 15% 선차감)
+                  </label>
+                  <input
+                    id="dividend-yield-input"
+                    data-testid="dividend-yield-input"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={dividendYieldDraft}
+                    onChange={(e) => {
+                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
+                      if (cleaned === null) return;
+                      setDividendYieldDraft(cleaned);
+                      setActivePreset(null);
+                      const parsed = parseNumericDraft(cleaned);
+                      if (parsed === null) return;
+                      const nextYield = Math.min(10, Math.max(0, parsed));
+                      setAnnualDividendYieldPct(nextYield);
+                      recordNextCompletion({ annualDividendYieldPct: nextYield });
+                    }}
+                    onBlur={() => {
+                      const wasIncomplete = parseNumericDraft(dividendYieldDraft) === null;
+                      const committed = commitNumericDraft(dividendYieldDraft, {
+                        min: 0,
+                        max: 10,
+                        fallback: 0,
+                        decimals: 1,
+                      });
+                      setAnnualDividendYieldPct(committed.value);
+                      setDividendYieldDraft(committed.text);
+                      if (wasIncomplete) {
+                        recordNextCompletion({ annualDividendYieldPct: committed.value });
+                      }
+                    }}
+                    className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--ink-primary)]">수령 방식</span>
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-0.5">
+                  <button
+                    type="button"
+                    data-testid="withdrawal-pension-55"
+                    aria-pressed={withdrawalMode === 'pension_55'}
+                    onClick={() => {
+                      setWithdrawalMode('pension_55');
+                      recordNextCompletion({ withdrawalMode: 'pension_55' });
+                    }}
+                    className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                      withdrawalMode === 'pension_55'
+                        ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    만 55세 연금 (5.5%)
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="withdrawal-early-cancel"
+                    aria-pressed={withdrawalMode === 'early_cancel'}
+                    onClick={() => {
+                      setWithdrawalMode('early_cancel');
+                      recordNextCompletion({ withdrawalMode: 'early_cancel' });
+                    }}
+                    className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                      withdrawalMode === 'early_cancel'
+                        ? 'bg-[var(--semantic-pressure)] text-white'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    중도 해지 (16.5%)
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+                <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
+                  <span>세액공제 환급금 재투자</span>
+                  <span className="relative inline-flex shrink-0 items-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      data-testid="toggle-reinvest-credit"
+                      checked={reinvestTaxCredit}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setReinvestTaxCredit(checked);
+                        recordNextCompletion({ reinvestTaxCredit: checked });
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span className="h-[20px] w-[36px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
+                    <span className="pointer-events-none absolute top-[2px] left-[2px] h-[16px] w-[16px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
+                  <span>ISA 3년 만기 연금저축 이전 (최대 300만 추가 공제)</span>
+                  <span className="relative inline-flex shrink-0 items-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      data-testid="toggle-isa-transfer"
+                      checked={enableIsaToPensionTransfer}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setEnableIsaToPensionTransfer(checked);
+                        recordNextCompletion({ enableIsaToPensionTransfer: checked });
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span className="h-[20px] w-[36px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
+                    <span className="pointer-events-none absolute top-[2px] left-[2px] h-[16px] w-[16px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 4-Strategy After-Tax Comparison Bars (Click to Select Strategy) */}
@@ -578,7 +919,7 @@ export function TaxSavingAccountsCalculator({
               4가지 계좌 전략 세후 실수령액 비교
             </h3>
             <span className="text-[11.5px] text-[var(--ink-muted)]">
-              전략을 누르면 우측 등급과 랭킹 기준이 바뀝니다
+              전략 선택 시 위 VS 비교와 그래프 기준이 바뀝니다
             </span>
           </div>
 
@@ -605,7 +946,7 @@ export function TaxSavingAccountsCalculator({
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono-num text-xs font-bold text-[var(--ink-muted)]">
+                      <span className="tabular-num text-xs font-bold text-[var(--ink-muted)]">
                         #{rankIdx + 1}
                       </span>
                       <span className="text-[13px] font-bold text-[var(--ink-primary)]">
@@ -622,9 +963,9 @@ export function TaxSavingAccountsCalculator({
                     </div>
                   </div>
 
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-[3px] bg-[var(--surface-recessed)]">
+                  <div className="mt-2 h-[7px] w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
                     <div
-                      className="h-full rounded-[3px] transition-all duration-300"
+                      className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${widthPct}%`,
                         backgroundColor: STRATEGY_COLORS[item.strategyCode],
@@ -651,8 +992,12 @@ export function TaxSavingAccountsCalculator({
           </div>
         </div>
 
-        {/* Yearly Growth Line Chart */}
-        <StrategyLineChart strategies={result.strategies} horizonYears={horizonYears} />
+        {/* Yearly Cumulative Advantage vs Direct Account Chart */}
+        <StrategyGapChart
+          strategies={result.strategies}
+          horizonYears={horizonYears}
+          selectedStrategy={selectedStrategy}
+        />
 
         <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
           2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
@@ -660,26 +1005,6 @@ export function TaxSavingAccountsCalculator({
           15% 원천징수를 선차감해 계산합니다.
         </p>
       </div>
-
-      {/* Right Result & Option C Gamification Panel */}
-      <ToolResultPanel
-        toolId="tax-saving-accounts"
-        toolTitle="연금저축 ISA vs 미국 직투 비교"
-        grade={result.grade}
-        gradeCaption={gradeCaption}
-        headlineLabel={`${selected.label} 세후 실수령액`}
-        headlineValue={formatKrwKorean(selected.netAfterTaxKrw)}
-        subCaption={advantageText}
-        profileBand={result.profileBand}
-        profileBandLabel={`총급여 ${SALARY_BRACKET_RULES[salaryBracket].label}`}
-        strategyCode={result.strategyCode}
-        strategyLabel={selected.label}
-        efficiencyBucket={result.efficiencyBucket}
-        canSubmitRanking={true}
-        shareUrl={shareUrl}
-        shareMetrics={shareMetrics}
-        initialRanking={initialRanking}
-      />
     </div>
   );
 }
