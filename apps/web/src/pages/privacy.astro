@@ -49,6 +49,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
         <li>본 서비스는 일반 방문자의 회원가입, 댓글 또는 개인 식별 정보 수집을 요구하지 않습니다.</li>
         <li>라이트/다크 모드 설정과 계산기 사용 상태는 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
         <li>투자 계산기(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools</code>)에서 사용자가 직접 익명 전략 랭킹 기록 버튼을 누른 경우에도 입력한 투자 금액, 보유 종목, 원문 IP 주소는 서버에 전송하거나 저장하지 않습니다. 중복 기록과 자동화 어뷰징 방지를 위해 매일 변경되는 키로 단방향 해시(SHA-256) 처리한 중복 방지 키만 최대 7일간 보관한 뒤 자동 삭제하며, 통계 테이블에는 전략 유형과 구간별 익명 집계 건수만 누적합니다.</li>
+        <li>방문 통계 분석을 위해 Google Analytics(GA4)가 활성화된 경우, 익명화된 접속 통계 수집을 위해 쿠키가 사용될 수 있으며 이용자는 브라우저 쿠키 설정 또는 Google 애널리틱스 차단 브라우저 부가기능을 통해 수집을 거부할 수 있습니다.</li>
         <li>Google AdSense 등 제3자 광고가 활성화된 경우, 제3자 공급업체가 쿠키를 사용해 관심 기반 광고를 게재할 수 있으며 이용자는 브라우저 설정 또는 Google 광고 설정에서 이를 거부할 수 있습니다.</li>
         <li>사이트 운영 원칙 및 문의 안내는 <a href="/about" class="font-semibold text-[var(--accent-ink)] underline underline-offset-4">사이트 안내·문의</a> 페이지에서 확인하실 수 있습니다.</li>
       </ul>

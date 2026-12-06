@@ -27,11 +27,15 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
         .prepare("UPDATE site_texts SET custom_value = 'true' WHERE key = 'features.enable_map'")
         .run();
       await db
+        .prepare("UPDATE site_texts SET custom_value = 'G-NBZVEWQKMW' WHERE key = 'seo.ga4_measurement_id'")
+        .run();
+      await db
         .prepare("UPDATE sectors SET custom_label = 'AI·HBM 반도체' WHERE code = 'semiconductor_ai'")
         .run();
 
       const updated = await loadSiteContext(db);
       expect(updated.texts['nav.tab_home']).toBe('밸류체인 관점 허브');
+      expect(updated.texts['seo.ga4_measurement_id']).toBe('G-NBZVEWQKMW');
       expect(isAdEnabled(updated.texts)).toBe(true);
       expect(isFeatureEnabled(updated.texts, 'features.enable_map')).toBe(true);
       expect(updated.sectors.find((s) => s.code === 'semiconductor_ai')?.displayLabel).toBe('AI·HBM 반도체');
@@ -39,7 +43,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       // Reset to defaults via null
       await db
         .prepare(
-          "UPDATE site_texts SET custom_value = NULL WHERE key IN ('nav.tab_home', 'ads.enabled', 'features.enable_map')",
+          "UPDATE site_texts SET custom_value = NULL WHERE key IN ('nav.tab_home', 'ads.enabled', 'features.enable_map', 'seo.ga4_measurement_id')",
         )
         .run();
       await db
@@ -48,6 +52,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
 
       const restored = await loadSiteContext(db);
       expect(restored.texts['nav.tab_home']).toBe('라운드 홈');
+      expect(restored.texts['seo.ga4_measurement_id']).toBe('');
       expect(isAdEnabled(restored.texts)).toBe(false);
       expect(isFeatureEnabled(restored.texts, 'features.enable_map')).toBe(false);
       expect(restored.sectors.find((s) => s.code === 'semiconductor_ai')?.displayLabel).toBe('반도체·AI');

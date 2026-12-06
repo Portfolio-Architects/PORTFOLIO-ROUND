@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import {
   CHECKPOINT_STATUS_LABELS,
+  GA4_IGNORE_STORAGE_KEY,
   THESIS_STATUS_LABELS,
   type CheckpointItem,
   type CheckpointStatus,
@@ -162,6 +163,16 @@ export function BriefingInlineEditor({
     thesisStatus !== savedBriefing.thesisStatus ||
     JSON.stringify(checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
     JSON.stringify(followupLogs) !== JSON.stringify(savedBriefing.followupLogs);
+
+  // Automatically mark owner devices to skip GA4 once authenticated in production
+  useEffect(() => {
+    if (!authenticated || localDevBypass) return;
+    try {
+      window.localStorage.setItem(GA4_IGNORE_STORAGE_KEY, '1');
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [authenticated, localDevBypass]);
 
   // Restore saved quick-edit toggle preference on client mount
   useEffect(() => {

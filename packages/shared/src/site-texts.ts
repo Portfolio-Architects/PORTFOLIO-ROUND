@@ -319,6 +319,14 @@ export const SITE_TEXT_REGISTRY = [
     defaultValue: '',
     valueType: 'text',
   },
+  {
+    key: 'seo.ga4_measurement_id',
+    tabGroup: 'about_seo',
+    label: 'Google Analytics 4 측정 ID',
+    description: '예: G-XXXXXXXXXX (운영 도메인에서만 로드되며, localhost·프리뷰·본인 제외 브라우저에서는 로드하지 않습니다)',
+    defaultValue: '',
+    valueType: 'text',
+  },
 
   // Ad Slots & AdSense Verification
   {
@@ -515,4 +523,10 @@ export function isFeatureEnabled(
   key: FeatureToggleKey,
 ): boolean {
   return texts[key] === 'true';
+}
+
+export const GA4_IGNORE_STORAGE_KEY = 'round-ga-ignore';
+
+export function isValidGa4MeasurementId(value: string | undefined | null): boolean {
+  return /^G-[A-Z0-9]{6,16}$/.test((value ?? '').trim());
 }

@@ -6,6 +6,7 @@ import {
   isFeatureEnabled,
   type ResolvedSiteTexts,
 } from '@second-order/shared';
+import { buildGa4InlineBootstrapScript } from '../lib/analytics.js';
 
 interface Props {
   title?: string;
@@ -54,6 +55,7 @@ const isValidAdClient = /^ca-pub-\d{10,20}$/.test(adClient);
 
 const naverVerify = (texts['seo.naver_site_verification'] ?? '').trim();
 const googleVerify = (texts['seo.google_site_verification'] ?? '').trim();
+const ga4BootstrapScript = buildGa4InlineBootstrapScript(texts['seo.ga4_measurement_id']);
 
 const navItems = [
   { id: 'home', href: '/', label: texts['nav.tab_home'] || '라운드 홈' },
@@ -123,6 +125,8 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@500;600;700&display=swap"
     />
+
+    {ga4BootstrapScript && <script is:inline set:html={ga4BootstrapScript} />}
 
     {(adEnabled || adReviewScriptEnabled) && isValidAdClient && (
       <script
