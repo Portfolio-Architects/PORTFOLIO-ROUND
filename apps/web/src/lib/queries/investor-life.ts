@@ -1,0 +1,235 @@
+import {
+  countReadableChars,
+  estimateReadingMinutes,
+  extractExcerpt,
+  type SectorCode,
+} from '@second-order/shared';
+import { type DbClient } from '../db.js';
+import {
+  buildBaselineInvestorLifeStats,
+  buildInvestorLifeStatsSnapshot,
+  type InvestorLifeStatsSnapshot,
+  type RawInvestorLifeBucketRow,
+} from '../investor-life/stats.js';
+import type { InvestorLifeStatsSubmission } from '../investor-life/stats-schema.js';
+import type { BirthTierId } from '../investor-life/types.js';
+
+const encoder = new TextEncoder();
+const MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER = 3;
+const DEDUP_RETENTION_DAYS = 7;
+
+let warnedMissingSalt = false;
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function fetchInvestorLifeStatsSnapshot(
+  db: DbClient,
+  birthTier: BirthTierId,
+): Promise<InvestorLifeStatsSnapshot> {
+  try {
+    const res = await db
+      .prepare(`
+        SELECT ending_id, submission_count
+        FROM investor_life_ending_buckets
+        WHERE birth_tier = ?
+      `)
+      .bind(birthTier)
+      .all<RawInvestorLifeBucketRow>();
+
+    return buildInvestorLifeStatsSnapshot(birthTier, res.results ?? []);
+  } catch {
+    // Graceful baseline fallback if migration 0012 has not run yet
+    return buildBaselineInvestorLifeStats(birthTier, 0);
+  }
+}
+
+export interface SubmitInvestorLifeRunParams {
+  submission: InvestorLifeStatsSubmission;
+  clientIp: string | null;
+  salt: string | null;
+  fallbackOrigin?: string;
+  isProduction?: boolean;
+  nowIso?: string;
+}
+
+export interface SubmitInvestorLifeRunResult {
+  accepted: boolean;
+  reason: 'recorded' | 'already_recorded_today' | 'ip_daily_limit';
+  snapshot: InvestorLifeStatsSnapshot;
+}
+
+export async function submitAnonymousInvestorLifeRun(
+  db: DbClient,
+  params: SubmitInvestorLifeRunParams,
+): Promise<SubmitInvestorLifeRunResult> {
+  const { submission, clientIp } = params;
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const dayKey = nowIso.slice(0, 10);
+
+  let effectiveSalt = (params.salt ?? '').trim();
+  if (!effectiveSalt) {
+    if (params.isProduction && !warnedMissingSalt) {
+      warnedMissingSalt = true;
+      console.warn(
+        '[investor-life/stats] RANKING_HASH_SALT is not configured in production; falling back to daily origin-derived salt.',
+      );
+    }
+    effectiveSalt = `round-investor-life-salt:${params.fallbackOrigin ?? 'local'}:${dayKey}`;
+  }
+
+  const sessionDedupKey = `sess:${await sha256Hex(
+    `${submission.birthTier}:${submission.sessionId}:${dayKey}`,
+  )}`;
+
+  const existingSession = await db
+    .prepare('SELECT dedup_key FROM investor_life_submission_dedup WHERE dedup_key = ?')
+    .bind(sessionDedupKey)
+    .first<{ dedup_key: string }>();
+
+  if (existingSession) {
+    const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+    return { accepted: false, reason: 'already_recorded_today', snapshot };
+  }
+
+  let ipDedupKey: string | null = null;
+  const cleanIp = (clientIp ?? '').trim();
+  if (cleanIp) {
+    ipDedupKey = `ip:${await sha256Hex(
+      `${effectiveSalt}:${submission.birthTier}:${cleanIp}:${dayKey}`,
+    )}`;
+    const existingIp = await db
+      .prepare('SELECT hit_count FROM investor_life_submission_dedup WHERE dedup_key = ?')
+      .bind(ipDedupKey)
+      .first<{ hit_count: number }>();
+
+    if (existingIp && Number(existingIp.hit_count) >= MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER) {
+      const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+      return { accepted: false, reason: 'ip_daily_limit', snapshot };
+    }
+  }
+
+  // Step 1: Atomically claim daily session dedup key
+  const insertSession = await db
+    .prepare(
+      `INSERT OR IGNORE INTO investor_life_submission_dedup (dedup_key, birth_tier, hit_count, created_at)
+       VALUES (?, ?, 1, ?)`,
+    )
+    .bind(sessionDedupKey, submission.birthTier, nowIso)
+    .run();
+
+  if ((insertSession.meta?.changes ?? 0) === 0) {
+    const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+    return { accepted: false, reason: 'already_recorded_today', snapshot };
+  }
+
+  // Step 2: Atomically reserve daily IP quota (prevents concurrent burst bypass)
+  if (ipDedupKey) {
+    const reserveIp = await db
+      .prepare(
+        `INSERT INTO investor_life_submission_dedup (dedup_key, birth_tier, hit_count, created_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
+         WHERE hit_count < ?`,
+      )
+      .bind(ipDedupKey, submission.birthTier, nowIso, MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER)
+      .run();
+
+    if ((reserveIp.meta?.changes ?? 0) === 0) {
+      await db
+        .prepare('DELETE FROM investor_life_submission_dedup WHERE dedup_key = ?')
+        .bind(sessionDedupKey)
+        .run();
+      const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+      return { accepted: false, reason: 'ip_daily_limit', snapshot };
+    }
+  }
+
+  // Step 3: Upsert anonymous ending bucket count
+  await db
+    .prepare(
+      `INSERT INTO investor_life_ending_buckets
+         (birth_tier, ending_id, submission_count, updated_at)
+       VALUES (?, ?, 1, ?)
+       ON CONFLICT(birth_tier, ending_id)
+       DO UPDATE SET
+         submission_count = submission_count + 1,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(submission.birthTier, submission.endingId, nowIso)
+    .run();
+
+  // Step 4: Prune at most 50 expired dedup records older than 7 days
+  try {
+    const cutoffIso = new Date(
+      Date.parse(nowIso) - DEDUP_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await db
+      .prepare(
+        `DELETE FROM investor_life_submission_dedup
+         WHERE dedup_key IN (
+           SELECT dedup_key FROM investor_life_submission_dedup WHERE created_at < ? LIMIT 50
+         )`,
+      )
+      .bind(cutoffIso)
+      .run();
+  } catch {
+    // Non-critical cleanup failure must never break submission
+  }
+
+  const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+  return { accepted: true, reason: 'recorded', snapshot };
+}
+
+export interface RelatedInvestorLifeBriefing {
+  slug: string;
+  title: string;
+  excerpt: string;
+  sectorCode: SectorCode;
+  publishedAt: string;
+  readingMinutes: number;
+}
+
+export async function fetchRelatedBriefingsForInvestorLife(
+  db: DbClient,
+  limit = 3,
+): Promise<RelatedInvestorLifeBriefing[]> {
+  try {
+    const safeLimit = Math.max(1, limit);
+    const res = await db
+      .prepare(`
+        SELECT slug, title, summary, sector_code, published_at, body_markdown,
+               surface_news, second_order_impact
+        FROM briefings
+        WHERE status = 'published'
+        ORDER BY is_pinned DESC, published_at DESC
+        LIMIT ?
+      `)
+      .bind(safeLimit)
+      .all<Record<string, unknown>>();
+
+    return (res.results ?? []).map((row) => {
+      const title = String(row.title ?? '');
+      const summary = String(row.summary ?? '');
+      const bodyMarkdown = String(row.body_markdown ?? '');
+      const surfaceNews = String(row.surface_news ?? '');
+      const secondOrderImpact = String(row.second_order_impact ?? '');
+      const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
+      const publishedAt = String(row.published_at ?? '');
+      const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
+
+      return {
+        slug: String(row.slug ?? ''),
+        title,
+        excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
+        sectorCode,
+        publishedAt,
+        readingMinutes: estimateReadingMinutes(chars),
+      };
+    });
+  } catch {
+    return [];
+  }
+}

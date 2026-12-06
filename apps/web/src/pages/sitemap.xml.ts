@@ -51,6 +51,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   const entries: Array<{ loc: string; lastmod?: string | null; priority: string }> = [
     { loc: `${siteOrigin}/`, priority: '1.0' },
+    { loc: `${siteOrigin}/investor-life`, priority: '0.9' },
     { loc: `${siteOrigin}/tools`, priority: '0.9' },
     { loc: `${siteOrigin}/tools/us-stock-tax`, priority: '0.9' },
     { loc: `${siteOrigin}/tools/tax-saving-accounts`, priority: '0.9' },

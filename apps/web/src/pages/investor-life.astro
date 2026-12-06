@@ -1,0 +1,255 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AdSlot from '../components/AdSlot.astro';
+import { InvestorLifeSim } from '../components/investor-life/InvestorLifeSim.tsx';
+import { INVESTOR_LIFE_ARCHIVE_GUIDE } from '../data/investor-life/archive-guide.js';
+import { BIRTH_TIER_IDS } from '../lib/investor-life/birth.js';
+import type { InvestorLifeStatsSnapshot } from '../lib/investor-life/stats.js';
+import type { BirthTierId } from '../lib/investor-life/types.js';
+import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import { renderSafeMarkdown } from '../lib/markdown.js';
+import {
+  fetchInvestorLifeStatsSnapshot,
+  fetchRelatedBriefingsForInvestorLife,
+} from '../lib/queries/investor-life.js';
+
+const db = getDbFromLocals(Astro.locals);
+const rawSeedParam = Astro.url.searchParams.get('seed');
+const parsedSeed =
+  rawSeedParam && /^\d{1,10}$/.test(rawSeedParam) ? Number.parseInt(rawSeedParam, 10) : null;
+const initialSeed = parsedSeed !== null && Number.isFinite(parsedSeed) && parsedSeed > 0 ? parsedSeed : null;
+
+const [{ texts, sectors }, tierSnapshots, relatedBriefings] = await Promise.all([
+  loadSiteContext(db),
+  Promise.all(
+    BIRTH_TIER_IDS.map(async (tier) => [tier, await fetchInvestorLifeStatsSnapshot(db, tier)] as const),
+  ),
+  fetchRelatedBriefingsForInvestorLife(db, 3),
+]);
+
+const initialStatsByTier = Object.fromEntries(tierSnapshots) as Record<
+  BirthTierId,
+  InvestorLifeStatsSnapshot
+>;
+
+const part1 = renderSafeMarkdown(INVESTOR_LIFE_ARCHIVE_GUIDE.part1Markdown);
+const part2 = renderSafeMarkdown(INVESTOR_LIFE_ARCHIVE_GUIDE.part2Markdown);
+const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(
+  /\/$/,
+  '',
+);
+const canonicalUrl = `${siteOrigin}/investor-life`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: INVESTOR_LIFE_ARCHIVE_GUIDE.title,
+      description: INVESTOR_LIFE_ARCHIVE_GUIDE.description,
+      url: canonicalUrl,
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'ko-KR',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'KRW',
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer,
+        },
+      })),
+    },
+  ],
+};
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={INVESTOR_LIFE_ARCHIVE_GUIDE.title}
+  description={INVESTOR_LIFE_ARCHIVE_GUIDE.description}
+  activeTab="none"
+  texts={texts}
+  canonicalPath="/investor-life"
+  jsonLd={jsonLd}
+>
+  <div class="mx-auto w-full max-w-[1080px] space-y-10">
+    <!-- Top Breadcrumb & Title -->
+    <header class="border-b border-[var(--border-ink)] pb-6">
+      <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+        <a href="/" class="font-semibold hover:text-[var(--accent-ink)]">라운드 홈</a>
+        <span aria-hidden="true">/</span>
+        <span>투자자 인생 시뮬레이션</span>
+      </div>
+      <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
+        {INVESTOR_LIFE_ARCHIVE_GUIDE.title}
+      </h1>
+      <p class="mt-2 max-w-[72ch] break-keep text-[14.5px] leading-[1.7] text-[var(--ink-secondary)]">
+        {INVESTOR_LIFE_ARCHIVE_GUIDE.description}
+      </p>
+    </header>
+
+    <!-- Tier 1: Interactive Korean Investor Life Simulation (Zero AdSlots inside manipulation zone) -->
+    <section aria-label="대한민국 개인 투자자 인생 시뮬레이터">
+      <InvestorLifeSim
+        client:load
+        initialStatsByTier={initialStatsByTier}
+        shareUrl={canonicalUrl}
+        initialSeed={initialSeed}
+      />
+    </section>
+
+    <!-- Tier 2: Built-in 1,500+ Char Household & Lifecycle Guide, Comparison Table & FAQ -->
+    <section
+      data-testid="investor-life-guide-section"
+      aria-label="생애주기 투자와 한국 가구 자산 가이드"
+      class="border-t border-[var(--border-hairline)] pt-9"
+    >
+      <div class="mx-auto max-w-[74ch]">
+        <div class="editorial-prose" set:html={part1.html} />
+
+        <AdSlot texts={texts} placement="detail" />
+
+        <div class="editorial-prose" set:html={part2.html} />
+
+        <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
+        <section
+          aria-label="자주 묻는 질문"
+          class="mt-10 border-t border-[var(--border-hairline)] pt-8"
+        >
+          <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+            자주 묻는 질문
+          </h2>
+          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => (
+              <details class="group py-4">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+                  <span class="break-keep">{faq.question}</span>
+                  <span
+                    aria-hidden="true"
+                    class="shrink-0 text-xs text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
+                  >
+                    ▼
+                  </span>
+                </summary>
+                <p class="mt-2.5 break-keep text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <AdSlot texts={texts} placement="detail" />
+      </div>
+    </section>
+
+    <!-- Tier 3: Calculators Cross-Links & Related Research Briefings -->
+    <section
+      aria-label="절세 계산기와 관련 리서치 노트"
+      class="border-t border-[var(--border-hairline)] pt-9"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+          함께 쓰는 투자 계산기
+        </h2>
+        <a
+          href="/tools"
+          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          계산기 전체 보기
+        </a>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+        <a
+          href="/tools/us-stock-tax"
+          class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              해외주식 양도소득세 계산기
+            </h3>
+            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+          </div>
+          <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+            손익통산, 분할 익절, 배우자 증여 절세액 계산
+          </p>
+        </a>
+
+        <a
+          href="/tools/tax-saving-accounts"
+          class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              연금저축 ISA vs 미국 직투 비교
+            </h3>
+            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
+          </div>
+          <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+            4가지 계좌 전략의 세후 실수령액 비교
+          </p>
+        </a>
+      </div>
+
+      {relatedBriefings.length > 0 && (
+        <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
+          <div class="flex items-baseline justify-between gap-2">
+            <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+              관련 리서치 노트
+            </h2>
+            <a
+              href="/research"
+              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+            >
+              리서치 전체 보기
+            </a>
+          </div>
+          <div class="mt-4 grid grid-cols-1 gap-x-8 md:grid-cols-3">
+            {relatedBriefings.map((item) => {
+              const sector = sectorsByCode.get(item.sectorCode);
+              return (
+                <a
+                  href={`/briefings/${encodeURIComponent(item.slug)}`}
+                  class="group block border-b border-[var(--border-hairline)] py-4 transition-colors duration-150"
+                >
+                  <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">
+                    {sector && (
+                      <span class="font-semibold text-[var(--accent-ink)]">
+                        {sector.displayLabel}
+                      </span>
+                    )}
+                    <span class="font-mono-num">{item.publishedAt.slice(0, 10).replace(/-/g, '.')}</span>
+                    <span>
+                      약 <span class="font-mono-num">{item.readingMinutes}</span>분
+                    </span>
+                  </div>
+                  <h3 class="font-editorial-serif mt-1.5 break-keep text-[15.5px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                    {item.title}
+                  </h3>
+                  {item.excerpt && (
+                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.65] text-[var(--ink-secondary)]">
+                      {item.excerpt}
+                    </p>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  </div>
+</BaseLayout>

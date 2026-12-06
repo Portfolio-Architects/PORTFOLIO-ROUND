@@ -1,0 +1,1929 @@
+import type { LifeEventDefinition } from './types.js';
+
+export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
+  {
+    id: 'life_23_dating_budget',
+    category: 'life',
+    minAge: 21,
+    maxAge: 29,
+    priority: 58,
+    title: '20대 연애와 주말 데이트 비용',
+    description:
+      '마음이 잘 맞는 연인이 생겼습니다. 주말마다 분위기 좋은 식당과 여행을 다니다 보니 카드 명세서가 슬슬 무거워집니다.',
+    condition: (state) => !state.flags.includes('married'),
+    choices: [
+      {
+        id: 'shared_date_account',
+        label: '커플 데이트 통장을 만들어 예산 안에서 알뜰히 즐기기',
+        detail: '사랑과 저축 습관을 함께 지킵니다.',
+        effect: {
+          cashDeltaMan: 200,
+          statsDelta: { happiness: 9, literacy: 5 },
+          outcomeText: '돈 이야기를 솔직하게 나누니 데이트도 편해지고 둘 다 저축액이 늘었습니다.',
+        },
+      },
+      {
+        id: 'spend_freely_memories',
+        label: '청춘은 한 번뿐이라며 멋진 여행과 식사에 아낌없이 쓰기',
+        detail: '행복감은 크게 오르지만 종잣돈 형성이 늦어집니다.',
+        effect: {
+          cashDeltaMan: -600,
+          statsDelta: { happiness: 13, literacy: -2 },
+          outcomeText: '잊지 못할 추억을 가득 남겼지만 통장 잔고는 한동안 제자리였습니다.',
+        },
+      },
+      {
+        id: 'walk_and_cook_dates',
+        label: '공원 산책과 집밥 요리 데이트로 건강하게 만나기',
+        detail: '건강과 지갑을 모두 챙깁니다.',
+        effect: {
+          cashDeltaMan: 350,
+          statsDelta: { happiness: 8, health: 6 },
+          outcomeText: '소박하지만 따뜻한 시간을 보내며 서로의 가치관을 깊이 확인했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_29_marriage_decision',
+    category: 'life',
+    minAge: 27,
+    maxAge: 38,
+    priority: 80,
+    title: '결혼과 두 사람의 살림 합치기',
+    description:
+      '오래 만난 연인과 평생을 함께할지 진지하게 이야기했습니다. 결혼식 비용과 신혼집 마련, 맞벌이 가계 설계가 눈앞에 놓였습니다.',
+    condition: (state) => !state.flags.includes('married'),
+    choices: [
+      {
+        id: 'marry_practical_dual_income',
+        label: '실속 있는 결혼식을 올리고 맞벌이 시너지로 자산 합치기',
+        detail: '가계 소득이 크게 늘고 행복감이 높아집니다.',
+        effect: {
+          cashDeltaMan: -1500,
+          incomeDeltaMan: 2400,
+          livingCostDeltaMan: 900,
+          statsDelta: { happiness: 14, health: 4, literacy: 4 },
+          addFlags: ['married'],
+          milestoneTag: '결혼과 맞벌이 시작',
+          outcomeText: '화려한 허례허식을 줄이고 두 사람의 소득과 저축 목표를 하나로 합쳤습니다.',
+        },
+      },
+      {
+        id: 'marry_grand_ceremony',
+        label: '평생 한 번인 만큼 호텔 예식과 유럽 신혼여행을 성대하게 치르기',
+        detail: '최고의 기억을 남기지만 초기 자금이 크게 빠집니다.',
+        effect: {
+          cashDeltaMan: -4500,
+          incomeDeltaMan: 2200,
+          livingCostDeltaMan: 1100,
+          statsDelta: { happiness: 16, literacy: -2 },
+          addFlags: ['married'],
+          milestoneTag: '성대한 결혼식',
+          outcomeText: '축복 속에 근사한 출발을 했지만 신혼 초 2년은 저축을 다시 채워야 했습니다.',
+        },
+      },
+      {
+        id: 'stay_single_freedom',
+        label: '지금은 비혼 자유와 내 커리어 자산 형성에 집중하기',
+        detail: '높은 저축률과 시간 자유를 유지합니다.',
+        effect: {
+          usStockDeltaMan: 700,
+          statsDelta: { career: 5, literacy: 5, happiness: 5 },
+          outcomeText: '내 삶의 리듬을 온전히 지키며 높은 저축률로 자산을 빠르게 쌓아 갑니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_32_childbirth_choice',
+    category: 'life',
+    minAge: 29,
+    maxAge: 42,
+    priority: 78,
+    title: '새 가족 출산과 육아의 시작',
+    description:
+      '부부 사이에 아이를 가질지 깊은 대화를 나눕니다. 육아 비용과 시간은 크지만 삶의 의미가 완전히 달라지는 선택입니다.',
+    condition: (state) => state.flags.includes('married') && !state.flags.includes('has_child'),
+    choices: [
+      {
+        id: 'have_child_plan_budget',
+        label: '아이를 맞이하고 육아 예산과 저축 계획을 새로 짜기',
+        detail: '생활비는 늘지만 깊은 행복감과 가장의 책임감이 생깁니다.',
+        effect: {
+          cashDeltaMan: -1000,
+          livingCostDeltaMan: 950,
+          statsDelta: { happiness: 16, health: -4, literacy: 3 },
+          addFlags: ['has_child'],
+          milestoneTag: '자녀 출산',
+          outcomeText: '아이를 품에 안은 날, 돈의 숫자를 넘어 지켜야 할 소중한 이유가 생겼습니다.',
+        },
+      },
+      {
+        id: 'dink_focus_freedom',
+        label: '부부 둘만의 삶에 집중하며 여행과 노후 자산을 넉넉히 준비하기',
+        detail: '높은 저축 여력과 여유로운 일상을 지킵니다.',
+        effect: {
+          usStockDeltaMan: 1000,
+          statsDelta: { happiness: 9, health: 6, literacy: 4 },
+          outcomeText: '서로의 시간을 온전히 누리며 두 사람의 경제적 자유를 앞당기기로 했습니다.',
+        },
+      },
+      {
+        id: 'prepare_more_first',
+        label: '주거와 비상금을 조금 더 쌓은 뒤 다시 상의하기로 미루기',
+        detail: '재무적 안정판을 먼저 두껍게 만듭니다.',
+        effect: {
+          cashDeltaMan: 700,
+          statsDelta: { literacy: 5, happiness: 3 },
+          outcomeText: '조급해하지 않고 가계 안전망을 탄탄히 다져 둔 뒤 다음 단계를 보기로 했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_37_child_education_cost',
+    category: 'life',
+    minAge: 35,
+    maxAge: 50,
+    priority: 74,
+    title: '자녀 사교육비와 노후 자금 사이의 줄다리기',
+    description:
+      '아이가 초등 고학년 중학생이 되면서 영어 수학 학원비가 매달 150만 원 가까이 나가기 시작했습니다. 주변 학부모들은 더 많은 학원을 보냅니다.',
+    condition: (state) => state.flags.includes('has_child'),
+    choices: [
+      {
+        id: 'balanced_edu_keep_pension',
+        label: '내 노후 연금 저축은 절대 건드리지 않는 선에서 핵심 과목만 지원하기',
+        detail: '자녀 교육과 노후 자립의 건강한 균형을 잡습니다.',
+        effect: {
+          livingCostDeltaMan: 350,
+          statsDelta: { literacy: 8, happiness: 6, health: 2 },
+          outcomeText: '과도한 학원 뺑뺑이 대신 아이가 좋아하는 분야와 내 노후를 함께 지켰습니다.',
+        },
+      },
+      {
+        id: 'all_in_edu_academy',
+        label: '투자 적립을 줄여서라도 최고 수준 사교육에 전액 밀어 주기',
+        detail: '자녀 교육 만족은 크지만 가계 저축이 크게 깎입니다.',
+        effect: {
+          livingCostDeltaMan: 950,
+          cashDeltaMan: -1500,
+          statsDelta: { happiness: 3, health: -4, literacy: -2 },
+          outcomeText: '매달 교육비 영수증이 쌓이면서 내 은퇴 준비가 몇 년씩 뒤로 밀렸습니다.',
+        },
+      },
+      {
+        id: 'teach_finance_at_home',
+        label: '사교육 대신 가족 독서와 경제 습관을 직접 가르치기',
+        detail: '비용은 아끼고 가족 유대와 행복이 깊어집니다.',
+        effect: {
+          usStockDeltaMan: 500,
+          statsDelta: { happiness: 10, health: 4, literacy: 6 },
+          outcomeText: '아이와 함께 경제 뉴스를 읽고 용돈을 관리하며 돈보다 귀한 습관을 선물했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_48_child_univ_tuition',
+    category: 'life',
+    minAge: 46,
+    maxAge: 57,
+    priority: 72,
+    title: '자녀 대학 등록금과 유학 자금 요청',
+    description:
+      '아이가 대학에 입학하며 등록금과 자취방 보증금, 어학연수 비용으로 제법 큰 목돈이 필요해졌습니다.',
+    condition: (state) => state.flags.includes('has_child'),
+    choices: [
+      {
+        id: 'support_tuition_only',
+        label: '등록금은 지원하되 생활비 일부는 스스로 알바하며 자립하게 하기',
+        detail: '자녀의 경제 감각과 내 은퇴 자금을 모두 지킵니다.',
+        effect: {
+          cashDeltaMan: -2200,
+          statsDelta: { happiness: 8, literacy: 6 },
+          outcomeText: '합리적인 지원 선을 긋자 아이도 돈의 소중함을 알고 당당히 자립해 나갔습니다.',
+        },
+      },
+      {
+        id: 'full_abroad_support',
+        label: '해외 유학까지 전액 지원하며 모든 기회를 열어 주기',
+        detail: '큰 목돈이 빠져나가지만 부모로서 뿌듯함이 큽니다.',
+        effect: {
+          cashDeltaMan: -6500,
+          statsDelta: { happiness: 11, health: -2 },
+          outcomeText: '은퇴 자금 상당 부분을 썼지만 넓은 세상으로 나아가는 아이를 보며 웃었습니다.',
+        },
+      },
+      {
+        id: 'guide_scholarship_loan',
+        label: '국가장학금과 저금리 학자금 제도를 함께 알아보고 부담 나누기',
+        detail: '은퇴 자금을 지키면서 합리적으로 지원합니다.',
+        effect: {
+          cashDeltaMan: -900,
+          statsDelta: { literacy: 5, happiness: 5 },
+          outcomeText: '장학 제도를 꼼꼼히 챙긴 덕분에 노후 자금을 크게 깎지 않고 학업을 도왔습니다.',
+        },
+      },
+      {
+        id: 'use_prepared_child_fund',
+        label: '미리 모아 둔 자녀 교육 적립 계좌에서 깔끔히 꺼내 쓰기',
+        detail: '금융감각 65 이상 보유 시 해금되는 계획형 선택지입니다.',
+        unlockLabel: '사전 준비 해금',
+        isSpecial: true,
+        condition: (state) => state.stats.literacy >= 65,
+        effect: {
+          cashDeltaMan: -1000,
+          statsDelta: { happiness: 12, literacy: 6, health: 3 },
+          outcomeText: '일찍부터 따로 불려 둔 교육 계좌 덕분에 노후 자산을 전혀 훼손하지 않았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_28_first_car_choice',
+    category: 'life',
+    minAge: 25,
+    maxAge: 39,
+    priority: 62,
+    title: '첫 자동차 구매의 유혹',
+    description:
+      '주변 친구들이 하나둘 새 차를 뽑아 주말마다 근교로 드라이브를 갑니다. 60개월 풀할부 견적서가 손에 들어왔습니다.',
+    choices: [
+      {
+        id: 'buy_reliable_used_cash',
+        label: '할부 없이 현금으로 1500만 원대 검증된 중고차 사기',
+        detail: '이동 편의와 저축률을 균형 있게 챙깁니다.',
+        effect: {
+          cashDeltaMan: -1500,
+          livingCostDeltaMan: 220,
+          statsDelta: { happiness: 7, literacy: 6 },
+          outcomeText: '감가상각이 끝난 실속 중고차를 현금으로 사니 매달 할부 스트레스가 없습니다.',
+        },
+      },
+      {
+        id: 'public_transit_invest',
+        label: '차 유지비 대신 대중교통과 렌터카를 쓰며 차값을 주식에 넣기',
+        detail: '10년 뒤 수억 원 차이를 만드는 강력한 절약입니다.',
+        effect: {
+          usStockDeltaMan: 1200,
+          statsDelta: { literacy: 9, health: 4, happiness: 1 },
+          outcomeText: '차를 미룬 5년 동안 모은 보험료와 할부금이 훗날 큰 자산 씨앗이 되었습니다.',
+        },
+      },
+      {
+        id: 'buy_new_car_installment',
+        label: '60개월 할부로 꿈꾸던 준대형 신차 계약하기',
+        detail: '드라이브 만족도는 최고지만 고정비가 크게 뜁니다.',
+        effect: {
+          debtDeltaMan: 4200,
+          livingCostDeltaMan: 520,
+          statsDelta: { happiness: 11, literacy: -4 },
+          addFlags: ['impulse_spender'],
+          outcomeText: '새 차 냄새는 황홀했지만 매달 빠지는 할부금과 보험료가 만만치 않았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_34_parents_hospital_bill',
+    category: 'life',
+    minAge: 30,
+    maxAge: 55,
+    priority: 72,
+    title: '부모님 갑작스러운 수술비와 간병',
+    description:
+      '고향에서 부모님이 크게 다치셔서 수술과 입원이 필요하다는 급한 전화가 왔습니다. 당장 병원비와 돌봄 인력이 필요합니다.',
+    choices: [
+      {
+        id: 'cover_bill_and_care',
+        label: '비상금에서 수술비를 지원하고 연차를 내어 곁을 지키기',
+        detail: '돈은 나가지만 평생 후회 없는 선택을 합니다.',
+        effect: {
+          cashDeltaMan: -1800,
+          statsDelta: { happiness: 8, health: -2 },
+          outcomeText: '미리 모아 둔 비상금 덕분에 돈 걱정보다 부모님 회복에만 집중할 수 있었습니다.',
+        },
+      },
+      {
+        id: 'split_with_siblings_insurance',
+        label: '실손보험 청구를 꼼꼼히 챙기고 가족과 비용을 투명하게 나누기',
+        detail: '감정 소모와 재무 충격을 모두 줄입니다.',
+        effect: {
+          cashDeltaMan: -750,
+          statsDelta: { literacy: 7, happiness: 6 },
+          outcomeText: '보험 약관과 본인부담상한제를 꼼꼼히 챙겨 실제 부담을 절반 이하로 줄였습니다.',
+        },
+      },
+      {
+        id: 'borrow_for_hospital',
+        label: '현금이 모자라 급하게 신용대출을 받아 병원비 해결하기',
+        detail: '비상금 없는 투자의 위험을 실감합니다.',
+        effect: {
+          debtDeltaMan: 2000,
+          statsDelta: { happiness: 2, health: -4, literacy: 4 },
+          outcomeText: '가족을 지켜 다행이었지만 다음부터는 반드시 현금 비상금을 두기로 했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_36_burnout_health_warning',
+    category: 'life',
+    minAge: 26,
+    maxAge: 57,
+    priority: 92,
+    title: '건강검진 적신호와 번아웃 경고',
+    description:
+      '수년간 야근과 스트레스, 계좌 걱정이 쌓인 탓에 건강검진 결과표에 정밀 검사 권고와 혈압 수치가 빨갛게 찍혀 나왔습니다.',
+    condition: (state) => state.stats.health <= 48,
+    choices: [
+      {
+        id: 'full_recovery_routine',
+        label: '병원 치료와 주 4회 운동 식단 관리를 최우선으로 돌리기',
+        detail: '건강 위기를 막고 체력을 크게 회복합니다.',
+        effect: {
+          cashDeltaMan: -500,
+          statsDelta: { health: 18, happiness: 8, career: -2 },
+          addFlags: ['burnout_warning'],
+          milestoneTag: '건강 회복 전환점',
+          outcomeText: '돈을 아무리 모아도 몸이 무너지면 끝이라는 걸 깨닫고 생활 습관을 완전히 바꿨습니다.',
+        },
+      },
+      {
+        id: 'light_exercise_keep_work',
+        label: '일은 줄이지 않고 영양제와 주말 걷기만 시작하기',
+        detail: '소폭 회복하지만 피로가 완전히 가시진 않습니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { health: 7, happiness: 2 },
+          addFlags: ['burnout_warning'],
+          outcomeText: '조금씩 숨을 고르려 노력했지만 바쁜 업무 탓에 회복 속도가 더딥니다.',
+        },
+      },
+      {
+        id: 'ignore_warning_keep_grinding',
+        label: '지금이 돈 벌 시기라며 검진 결과를 서랍에 넣어 두기',
+        detail: '소득은 챙기지만 건강이 위험 구간으로 떨어집니다.',
+        effect: {
+          cashDeltaMan: 600,
+          statsDelta: { health: -12, happiness: -6, career: 3 },
+          addFlags: ['burnout_warning'],
+          outcomeText: '눈앞의 실적만 보며 무리하다 몸에서 점점 더 센 경고 신호가 울리기 시작합니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_40_critical_hospitalization',
+    category: 'life',
+    minAge: 32,
+    maxAge: 58,
+    priority: 96,
+    title: '과로로 쓰러진 응급실의 밤',
+    description:
+      '체력이 바닥난 상태에서 무리하다가 퇴근길에 쓰러져 응급실에 실려 왔습니다. 의사는 당장 일을 멈추고 회복하지 않으면 큰일 난다고 경고합니다.',
+    condition: (state) => state.stats.health <= 28,
+    choices: [
+      {
+        id: 'take_medical_leave',
+        label: '치료비와 휴직을 감수하고 석 달간 완전히 쉬며 회복하기',
+        detail: '건강 파국을 막고 다시 일어섭니다.',
+        effect: {
+          cashDeltaMan: -1800,
+          statsDelta: { health: 22, happiness: 6, career: -4 },
+          milestoneTag: '과로 입원 후 회복',
+          outcomeText: '병원 천장을 바라보며 삶의 우선순위를 완전히 새로 썼습니다. 간신히 몸을 추슬렀습니다.',
+        },
+      },
+      {
+        id: 'short_rest_return',
+        label: '일주일만 쉬고 곧바로 업무와 투자에 복귀하기',
+        detail: '완전한 회복에 실패해 건강이 여전히 위태롭습니다.',
+        effect: {
+          cashDeltaMan: -600,
+          statsDelta: { health: 5, happiness: -4 },
+          outcomeText: '급하게 복귀했지만 예전 같은 체력이 돌아오지 않아 늘 피곤합니다.',
+        },
+      },
+      {
+        id: 'force_push_collapse',
+        label: '진통제로 버티며 프로젝트 마감을 끝까지 밀어붙이기',
+        detail: '건강이 바닥까지 떨어질 수 있는 위험한 선택입니다.',
+        effect: {
+          cashDeltaMan: 400,
+          statsDelta: { health: -20, happiness: -10 },
+          addFlags: ['health_collapsed'],
+          outcomeText: '끝내 몸이 버티지 못하고 장기 요양이 필요한 상태에 이르렀습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_31_friend_money_borrow',
+    category: 'life',
+    minAge: 25,
+    maxAge: 52,
+    priority: 54,
+    title: '오랜 친구의 2000만 원 급전 부탁',
+    description:
+      '학창 시절부터 가장 친했던 친구가 사업 자금이 급하다며 석 달만 2000만 원을 빌려달라고 눈시울을 붉힙니다.',
+    choices: [
+      {
+        id: 'firm_no_protect_friendship',
+        label: '가족 원칙상 큰돈 거래는 어렵다고 솔직하게 거절하기',
+        detail: '자산을 지키고 최악의 관계 파탄을 피합니다.',
+        effect: {
+          statsDelta: { literacy: 7, happiness: -1 },
+          addFlags: ['scam_cautious'],
+          outcomeText: '한동안 서먹했지만 나중에 친구 사정이 정리되자 오히려 고맙다고 연락이 왔습니다.',
+        },
+      },
+      {
+        id: 'gift_small_200',
+        label: '빌려주는 대신 안 돌려받아도 되는 200만 원만 위로금으로 건네기',
+        detail: '손실 상한을 정해 놓고 마음을 지킵니다.',
+        effect: {
+          cashDeltaMan: -200,
+          statsDelta: { happiness: 6, literacy: 5 },
+          outcomeText: '감당 가능한 선에서만 돕는 지혜 덕분에 친구와 마음 상하지 않고 넘어갔습니다.',
+        },
+      },
+      {
+        id: 'lend_full_2000',
+        label: '우정을 믿고 차용증 없이 2000만 원을 송금하기',
+        detail: '돌려받지 못할 가능성이 매우 높습니다.',
+        effect: {
+          cashDeltaMan: -2000,
+          statsDelta: { happiness: -9, health: -3, literacy: 3 },
+          outcomeText: '석 달이 지나고 연락이 뜸해지며 돈과 오래된 친구를 한꺼번에 잃었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_33_class_reunion_compare',
+    category: 'life',
+    minAge: 28,
+    maxAge: 50,
+    priority: 48,
+    title: '10년 만의 동창회와 자산 비교의 밤',
+    description:
+      '동창회 테이블에서 누군가는 강남 아파트 이야기를, 누군가는 코인 대박 이야기를 꺼냅니다. 집에 돌아오는 길이 왠지 무겁습니다.',
+    choices: [
+      {
+        id: 'focus_own_scorecard',
+        label: '남의 속도 대신 작년보다 나아진 내 삶에만 집중하기',
+        detail: '행복감과 투자 평정심이 크게 높아집니다.',
+        effect: {
+          statsDelta: { happiness: 10, health: 4, literacy: 5 },
+          outcomeText: '비교는 끝이 없다는 걸 깨닫고 나만의 재무 계획표에만 집중하기로 했습니다.',
+        },
+      },
+      {
+        id: 'learn_good_habits',
+        label: '자랑은 흘려듣고 성실히 모은 친구의 절세 노하우만 물어보기',
+        detail: '건강한 자극을 실력으로 바꿉니다.',
+        effect: {
+          statsDelta: { literacy: 7, career: 3, happiness: 3 },
+          outcomeText: '질투 대신 배울 점을 찾자 동창회가 유익한 정보 교류의 장이 되었습니다.',
+        },
+      },
+      {
+        id: 'revenge_risky_bet',
+        label: '뒤처진 기분에 휩싸여 내일 당장 고위험 종목 비중 높이기',
+        detail: '비교 심리가 투자 원칙을 망가뜨립니다.',
+        effect: {
+          setAllocation: { cashPct: 5, krStockPct: 15, usStockPct: 30, highRiskPct: 50 },
+          statsDelta: { happiness: -4, health: -3, literacy: -3 },
+          outcomeText: '조급한 마음에 비중을 과하게 늘렸다가 시장이 흔들릴 때마다 속을 태웠습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_35_home_repair_leak',
+    category: 'life',
+    minAge: 30,
+    maxAge: 58,
+    priority: 58,
+    title: '보유 아파트 누수와 인테리어 목돈 지출',
+    description:
+      '아랫집 천장에서 물이 샌다는 연락이 왔습니다. 배관 공사와 노후 창호 교체까지 합치면 목돈이 필요합니다.',
+    condition: (state) => state.housing === 'owner',
+    choices: [
+      {
+        id: 'fix_properly_insurance',
+        label: '일상생활배상책임보험을 활용해 깔끔하게 수리 마무리하기',
+        detail: '비용을 최소화하며 집 가치를 지킵니다.',
+        effect: {
+          cashDeltaMan: -450,
+          statsDelta: { literacy: 7, happiness: 4 },
+          outcomeText: '숨어 있던 특약 보험을 찾아내 배상비 대부분을 해결하고 이웃과도 원만히 풀었습니다.',
+        },
+      },
+      {
+        id: 'full_remodel_comfort',
+        label: '수리하는 김에 주방과 거실까지 올수리해 주거 만족 높이기',
+        detail: '지출은 크지만 매일 사는 집의 행복감이 뜁니다.',
+        effect: {
+          cashDeltaMan: -2800,
+          statsDelta: { happiness: 12, health: 4 },
+          outcomeText: '환해진 집에서 가족과 보내는 시간이 훨씬 즐거워졌고 집 가치도 올라갔습니다.',
+        },
+      },
+      {
+        id: 'minimal_patch_save',
+        label: '누수 부위만 최소 비용으로 급하게 수선하기',
+        detail: '현금은 아끼지만 다소 불편함이 남습니다.',
+        effect: {
+          cashDeltaMan: -250,
+          statsDelta: { happiness: -2, literacy: 2 },
+          outcomeText: '당장 큰돈을 아껴 투자 계좌를 지켰지만 집 상태가 늘 신경 쓰입니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_30_seoul_rent_hike',
+    category: 'life',
+    minAge: 22,
+    maxAge: 42,
+    priority: 64,
+    title: '서울 상경 자취방 월세 인상 통보',
+    description:
+      '계약 갱신 시점이 되자 집주인이 보증금과 월세를 크게 올려 달라고 합니다. 상경 생활의 주거비 무게가 피부에 와닿습니다.',
+    condition: (state) =>
+      state.flags.includes('moved_to_seoul') && state.housing === 'monthly_rent',
+    choices: [
+      {
+        id: 'move_youth_jeonse',
+        label: '청년 버팀목 전세 대출을 활용해 주거비 절반으로 줄이기',
+        detail: '정책 금융을 잘 써서 서울 생활의 숨통을 틔웁니다.',
+        effect: {
+          setHousing: 'jeonse',
+          livingCostDeltaMan: -300,
+          statsDelta: { literacy: 8, happiness: 6, health: 3 },
+          addFlags: ['jeonse_tenant'],
+          outcomeText: '발품을 팔아 저금리 전세로 옮기자 매달 저축할 돈이 눈에 띄게 늘었습니다.',
+        },
+      },
+      {
+        id: 'move_outer_seoul_save',
+        label: '통근이 20분 늘어나도 저렴한 외곽 역세권으로 이사하기',
+        detail: '월세를 아껴 종잣돈을 지킵니다.',
+        effect: {
+          cashDeltaMan: -200,
+          livingCostDeltaMan: -180,
+          statsDelta: { literacy: 4, health: -2 },
+          outcomeText: '좁더라도 깔끔하고 저렴한 방을 찾아 서울 정착 종잣돈을 차곡차곡 모읍니다.',
+        },
+      },
+      {
+        id: 'pay_hike_stay_close',
+        label: '출퇴근 체력을 지키기 위해 오른 월세를 감수하고 남기',
+        detail: '건강과 시간을 지킵니다.',
+        effect: {
+          livingCostDeltaMan: 240,
+          statsDelta: { health: 5, happiness: 4 },
+          outcomeText: '돈은 더 나가지만 아낀 출퇴근 시간으로 커리어 역량을 키우는 데 집중했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_32_hometown_return_talk',
+    category: 'life',
+    minAge: 26,
+    maxAge: 46,
+    priority: 62,
+    title: '고향 잔류의 여유와 서울 친구들의 소식',
+    description:
+      '명절에 내려온 서울 친구들은 높은 연봉 이야기를 하지만, 빡빡한 주거비와 통근에 지쳐 보입니다. 나는 고향에서의 삶을 돌아봅니다.',
+    condition: (state) =>
+      state.flags.includes('stayed_hometown') &&
+      (state.currentRegion === 'regional_metro' || state.currentRegion === 'rural_town'),
+    choices: [
+      {
+        id: 'double_down_hometown_compound',
+        label: '낮은 생활비의 강점을 살려 해외 주식 적립액을 더 늘리기',
+        detail: '고향을 지키며 복리로 자유를 사는 루트를 강화합니다.',
+        effect: {
+          usStockDeltaMan: 950,
+          statsDelta: { happiness: 8, health: 6, literacy: 5 },
+          addFlags: ['us_stock_believer'],
+          outcomeText: '저녁이 있는 고향 삶과 글로벌 주식 복리가 만나 남부럽지 않은 자산이 쌓입니다.',
+        },
+      },
+      {
+        id: 'build_local_community',
+        label: '지역 모임과 가족 시간을 풍성하게 가꾸며 여유 누리기',
+        detail: '행복과 건강이 최상으로 올라갑니다.',
+        effect: {
+          statsDelta: { happiness: 11, health: 8 },
+          outcomeText: '돈 숫자 경쟁에서 벗어나 든든한 이웃과 가족 곁에서 깊은 평온을 느꼈습니다.',
+        },
+      },
+      {
+        id: 'plan_late_seoul_jump',
+        label: '모아 둔 종잣돈을 들고 서울로 이직 도전해 보기',
+        detail: '거주지를 서울로 옮겨 새 챕터를 엽니다.',
+        effect: {
+          setRegion: 'seoul_other',
+          incomeMultiplier: 1.18,
+          cashDeltaMan: -600,
+          statsDelta: { career: 8, health: -2 },
+          addFlags: ['moved_to_seoul'],
+          removeFlags: ['stayed_hometown'],
+          milestoneTag: '경력 축적 후 서울 상경',
+          outcomeText: '고향에서 모은 든든한 종잣돈을 발판 삼아 당당하게 서울 무대로 올라왔습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_35_gangnam_mom_cafe_pressure',
+    category: 'life',
+    minAge: 30,
+    maxAge: 48,
+    priority: 64,
+    title: '강남 이웃 모임과 소비 기준 압박',
+    description:
+      '동네 모임에 나가면 해외 캠프, 고급 레스토랑, 신형 수입차 이야기가 자연스럽게 오갑니다. 내 생활비 기준이 슬쩍 흔들립니다.',
+    condition: (state) => state.currentRegion === 'seoul_gangnam',
+    choices: [
+      {
+        id: 'choose_own_quiet_standard',
+        label: '보여 주기 소비를 끊고 나만의 소박한 즐거움 지키기',
+        detail: '강남에서 자기 삶을 찾는 특수 결말에 다가갑니다.',
+        effect: {
+          livingCostDeltaMan: -350,
+          statsDelta: { happiness: 11, health: 7, literacy: 5 },
+          outcomeText: '남의 시선에서 자유로워지자 강남의 인프라만 알차게 누리는 여유가 생겼습니다.',
+        },
+      },
+      {
+        id: 'keep_up_lifestyle',
+        label: '주변 수준에 맞춰 소비를 유지하며 네트워크 지키기',
+        detail: '체면과 인맥은 유지되지만 저축 여력이 줄어듭니다.',
+        effect: {
+          cashDeltaMan: -1500,
+          livingCostDeltaMan: 400,
+          statsDelta: { career: 3, happiness: 1, literacy: -3 },
+          outcomeText: '좋은 정보도 얻었지만 과도한 생활비 때문에 계좌 잔고가 생각보다 안 늘었습니다.',
+        },
+      },
+      {
+        id: 'move_quiet_suburb_park',
+        label: '숲과 공원이 가까운 수도권 외곽으로 이사해 여유 찾기',
+        detail: '주거비를 낮추고 건강과 행복을 크게 얻습니다.',
+        effect: {
+          setRegion: 'metro_suburb',
+          livingCostDeltaMan: -450,
+          statsDelta: { health: 9, happiness: 10 },
+          outcomeText: '치열한 경쟁 동네를 벗어나자 숨통이 트이고 가족의 웃음이 훨씬 잦아졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_27_overseas_travel_dream',
+    category: 'life',
+    minAge: 23,
+    maxAge: 48,
+    priority: 40,
+    title: '오래 꿈꿔 온 2주 유럽 미국 자유여행',
+    description:
+      '긴 연휴와 연차를 붙이면 평생 가 보고 싶었던 장거리 해외여행을 다녀올 수 있습니다. 경비는 500만 원 정도 듭니다.',
+    choices: [
+      {
+        id: 'go_dream_trip_happy',
+        label: '체력이 좋을 때 망설이지 말고 떠나 평생 추억 만들기',
+        detail: '행복과 건강이 크게 충전됩니다.',
+        effect: {
+          cashDeltaMan: -500,
+          statsDelta: { happiness: 13, health: 6 },
+          outcomeText: '낯선 도시를 걸으며 넓어진 시야와 에너지가 이후 몇 년의 원동력이 되었습니다.',
+        },
+      },
+      {
+        id: 'domestic_nature_save',
+        label: '비용 10분의 1로 제주나 강원도 자연에서 푹 쉬고 차액 투자하기',
+        detail: '휴식과 복리를 모두 챙기는 실속 선택입니다.',
+        effect: {
+          cashDeltaMan: -60,
+          usStockDeltaMan: 450,
+          statsDelta: { happiness: 7, health: 6, literacy: 3 },
+          outcomeText: '가까운 바다와 산에서 충분히 쉬고 남긴 돈으로 주식 수량을 늘렸습니다.',
+        },
+      },
+      {
+        id: 'skip_trip_save_all',
+        label: '여행은 은퇴 뒤로 미루고 전액 저축하기',
+        detail: '자산은 늘지만 일상의 설렘이 조금 줄어듭니다.',
+        effect: {
+          cashDeltaMan: 400,
+          statsDelta: { happiness: -2, literacy: 4 },
+          outcomeText: '통장은 든든해졌지만 가끔은 지금 누릴 즐거움도 필요하다는 생각이 들었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_34_exercise_habit',
+    category: 'life',
+    minAge: 24,
+    maxAge: 56,
+    priority: 42,
+    title: '꾸준한 운동 루틴과 체력 투자',
+    description:
+      '계단만 올라가도 숨이 차기 시작했습니다. 퇴근 후 헬스장이나 러닝, 수영을 정기적으로 다닐지 고민됩니다.',
+    choices: [
+      {
+        id: 'daily_run_strength',
+        label: '주 3회 근력 운동과 러닝을 평생 루틴으로 만들기',
+        detail: '건강과 행복이 크게 오르고 미래 병원비를 아낍니다.',
+        effect: {
+          cashDeltaMan: -120,
+          statsDelta: { health: 13, happiness: 8 },
+          outcomeText: '몸에 근육과 체력이 붙으니 업무 집중력도, 하락장 멘탈도 훨씬 단단해졌습니다.',
+        },
+      },
+      {
+        id: 'weekend_hiking_club',
+        label: '주말 등산 동호회에 들어가 건강과 좋은 사람들을 얻기',
+        detail: '비용은 거의 들지 않고 활력이 살아납니다.',
+        effect: {
+          statsDelta: { health: 10, happiness: 10 },
+          outcomeText: '땀 흘리며 정상에 오르는 상쾌함이 일주일 스트레스를 말끔히 지워 주었습니다.',
+        },
+      },
+      {
+        id: 'too_busy_skip_sport',
+        label: '바쁘다는 핑계로 운동 등록을 다음 달로 미루기',
+        detail: '당장 시간은 아끼지만 체력이 서서히 깎입니다.',
+        effect: {
+          statsDelta: { health: -5, career: 2 },
+          outcomeText: '일과 투자 공부에 밀려 운동을 미루다 보니 어깨와 허리가 자주 뻐근합니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_38_voice_phishing_call',
+    category: 'life',
+    minAge: 25,
+    maxAge: 59,
+    priority: 52,
+    title: '검찰과 은행을 사칭한 정교한 보이스피싱 전화',
+    description:
+      '내 이름과 계좌 일부까지 정확히 아는 상대가 명의 도용 사건에 연루되었다며 안전 계좌로 자산을 옮기라고 다그칩니다.',
+    choices: [
+      {
+        id: 'hang_up_verify_official',
+        label: '공공기관은 이체를 요구하지 않는다는 원칙대로 즉시 끊고 확인하기',
+        detail: '자산을 완벽히 방어하고 사기 차단 이력이 쌓입니다.',
+        effect: {
+          statsDelta: { literacy: 8, happiness: 3 },
+          addFlags: ['scam_dodged', 'scam_cautious'],
+          incrementScamsDodged: 1,
+          outcomeText: '심장이 철렁했지만 전화를 끊고 대표번호로 확인해 정교한 사기를 막아냈습니다.',
+        },
+      },
+      {
+        id: 'warn_parents_too',
+        label: '차단한 뒤 곧장 부모님과 가족에게도 최신 사기 수법 공유하기',
+        detail: '금융감각 60 이상 또는 사기 경계 보유 시 해금됩니다.',
+        unlockLabel: '가족 방어 해금',
+        isSpecial: true,
+        condition: (state) => state.stats.literacy >= 60 || state.flags.includes('scam_cautious'),
+        effect: {
+          statsDelta: { literacy: 9, happiness: 7 },
+          addFlags: ['scam_dodged', 'scam_cautious'],
+          incrementScamsDodged: 1,
+          outcomeText: '가족 단톡방에 수법을 공유해 온 가족의 계좌 보안까지 한층 강화했습니다.',
+        },
+      },
+      {
+        id: 'panic_transfer_loss',
+        label: '당황한 나머지 원격 제어 앱을 설치해 자금을 빼앗기기',
+        detail: '순간의 공포가 큰 자산 피해로 이어집니다.',
+        effect: {
+          cashDeltaMan: -2500,
+          statsDelta: { happiness: -11, health: -5, literacy: 3 },
+          addFlags: ['scam_victim'],
+          outcomeText: '정신을 차렸을 때는 이미 돈이 빠져나간 뒤였습니다. 보안 의식을 뼈저리게 새겼습니다.',
+        },
+      },
+      {
+        id: 'ignore_unknown_number',
+        label: '모르는 번호의 급한 요구는 아예 응대하지 않고 끊기',
+        detail: '안전하게 지나갑니다.',
+        effect: {
+          statsDelta: { literacy: 5, happiness: 2 },
+          incrementScamsDodged: 1,
+          outcomeText: '수상한 연락은 듣지 않고 끊는 습관이 큰 피해를 막았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_36_spouse_money_clash',
+    category: 'life',
+    minAge: 29,
+    maxAge: 50,
+    priority: 62,
+    title: '부부 간 소비와 투자 성향 충돌',
+    description:
+      '한 사람은 안전 예적금과 현재 소비를, 다른 한 사람은 공격적인 주식 적립을 원해 가계 운영으로 의견이 부딪혔습니다.',
+    condition: (state) => state.flags.includes('married'),
+    choices: [
+      {
+        id: 'agree_joint_and_personal',
+        label: '공동 저축 목표를 먼저 정하고 각자 자유 용돈을 존중하기',
+        detail: '부부 행복과 장기 저축이 함께 탄탄해집니다.',
+        effect: {
+          statsDelta: { happiness: 12, literacy: 7 },
+          outcomeText: '투명한 공동 목표와 적당한 개인 자유를 합의하자 돈 문제로 다툴 일이 사라졌습니다.',
+        },
+      },
+      {
+        id: 'show_long_term_plan',
+        label: '은퇴 시뮬레이션 숫자를 함께 보며 투자 비중을 차분히 설득하기',
+        detail: '같은 방향을 바라보는 든든한 동반자가 됩니다.',
+        effect: {
+          usStockDeltaMan: 600,
+          statsDelta: { literacy: 8, happiness: 7 },
+          outcomeText: '감정 대신 20년 뒤 노후 숫자를 함께 그려 보자 자연스럽게 의견이 모였습니다.',
+        },
+      },
+      {
+        id: 'separate_accounts_quietly',
+        label: '생활비만 반반 내고 각자 계좌는 서로 묻지 않기로 하기',
+        detail: '당장 갈등은 줄지만 공동 자산 시너지가 약해집니다.',
+        effect: {
+          statsDelta: { happiness: 2, literacy: 1 },
+          outcomeText: '부딪힐 일은 줄었지만 큰 결정을 내릴 때 합을 맞추기가 조금 느려졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_42_parents_support_monthly',
+    category: 'life',
+    minAge: 38,
+    maxAge: 57,
+    priority: 52,
+    title: '은퇴하신 부모님 생활비 지원 고민',
+    description:
+      '부모님이 은퇴하신 뒤 국민연금만으로는 생활이 빠듯해 보입니다. 매달 일정 금액을 보내 드릴지 형제들과 상의합니다.',
+    choices: [
+      {
+        id: 'support_sustainable_amount',
+        label: '내 가계가 무너지지 않는 선에서 매달 꾸준히 용돈 드리기',
+        detail: '마음의 평온과 가족 사랑을 지킵니다.',
+        effect: {
+          livingCostDeltaMan: 300,
+          statsDelta: { happiness: 10, health: 2 },
+          outcomeText: '무리하지 않는 선을 정해 꾸준히 챙겨 드리니 부모님 얼굴이 한결 밝아졌습니다.',
+        },
+      },
+      {
+        id: 'help_housing_pension_setup',
+        label: '부모님 보유 주택을 활용한 주택연금과 기초연금 신청 돕기',
+        detail: '제도를 활용해 가족 모두의 부담을 줄입니다.',
+        effect: {
+          statsDelta: { literacy: 9, happiness: 9 },
+          outcomeText: '주택연금 제도를 알아봐 드린 덕분에 부모님도 당당하게 노후 생활비를 쓰십니다.',
+        },
+      },
+      {
+        id: 'send_big_lump_sum',
+        label: '내 저축을 크게 줄여 넉넉하게 생활비 전액을 맡기',
+        detail: '효도의 보람은 크지만 노후 자금 축적이 느려집니다.',
+        effect: {
+          cashDeltaMan: -1500,
+          livingCostDeltaMan: 500,
+          statsDelta: { happiness: 9, health: -3 },
+          outcomeText: '자식 도리를 다해 뿌듯하지만 내 은퇴 준비는 더 빠듯해졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_45_luxury_hobby_temptation',
+    category: 'life',
+    minAge: 32,
+    maxAge: 55,
+    priority: 36,
+    title: '골프 시계 카메라 고가 취미의 유혹',
+    description:
+      '직장 동료들이 주말마다 필드에 나가고 고급 장비 이야기를 나눕니다. 나도 슬슬 멋진 취미 하나쯤 가져 볼까 싶습니다.',
+    choices: [
+      {
+        id: 'pick_budget_hobby',
+        label: '장비 욕심 대신 독서 러닝 자전거 같은 가성비 취미 즐기기',
+        detail: '지갑과 건강을 동시에 지킵니다.',
+        effect: {
+          cashDeltaMan: -100,
+          statsDelta: { health: 9, happiness: 8, literacy: 3 },
+          outcomeText: '돈이 많이 들지 않아도 몸과 마음이 맑아지는 나만의 취미를 찾았습니다.',
+        },
+      },
+      {
+        id: 'enjoy_golf_within_limit',
+        label: '연간 취미 예산을 정해 두고 가끔 라운딩과 인맥 즐기기',
+        detail: '균형 잡힌 여가와 네트워킹을 얻습니다.',
+        effect: {
+          cashDeltaMan: -550,
+          statsDelta: { happiness: 9, career: 4, health: 4 },
+          outcomeText: '예산 안에서 즐기니 죄책감 없이 스트레스를 풀고 좋은 인연도 얻었습니다.',
+        },
+      },
+      {
+        id: 'splurge_luxury_collection',
+        label: '그동안 열심히 살았으니 명품 시계와 풀세트를 과감히 지르기',
+        detail: '잠시 뿌듯하지만 꽤 큰 현금이 빠져나갑니다.',
+        effect: {
+          cashDeltaMan: -2400,
+          statsDelta: { happiness: 9, literacy: -3 },
+          addFlags: ['impulse_spender'],
+          outcomeText: '손목 위의 만족감은 컸지만 투자 계좌로 갔으면 어땠을까 가끔 계산해 봅니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_44_family_quality_time',
+    category: 'life',
+    minAge: 34,
+    maxAge: 56,
+    priority: 44,
+    title: '가족이 함께 웃은 주말 캠핑과 대화',
+    description:
+      '바쁘게 달려온 탓에 가족들과 마주 앉아 제대로 이야기 나눈 지가 오래되었습니다. 이번 주말은 모든 알림을 끄기로 했습니다.',
+    choices: [
+      {
+        id: 'disconnect_family_weekend',
+        label: '주식 앱과 회사 메일을 끄고 온전히 가족과 시간 보내기',
+        detail: '행복과 건강이 크게 차오릅니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { happiness: 13, health: 7 },
+          outcomeText: '돈을 모으는 목적 자체가 바로 이 평범하고 따뜻한 웃음이라는 걸 다시 느꼈습니다.',
+        },
+      },
+      {
+        id: 'plan_family_bucket_list',
+        label: '가족과 함께 5년 뒤 여행과 생활 목표를 종이에 적어 보기',
+        detail: '가족 모두가 저축의 즐거움을 공유합니다.',
+        effect: {
+          statsDelta: { happiness: 10, literacy: 5, health: 3 },
+          outcomeText: '함께 꿈꾸는 목표가 생기니 절약도 투자가 아니라 즐거운 준비가 되었습니다.',
+        },
+      },
+      {
+        id: 'check_charts_secretly',
+        label: '함께 있으면서도 틈틈이 스마트폰으로 해외 시세 확인하기',
+        detail: '마음이 온전히 쉬지 못합니다.',
+        effect: {
+          statsDelta: { happiness: -3, health: -2, literacy: 2 },
+          outcomeText: '눈앞의 소중한 시간 대신 숫자판만 보다가 미안한 마음이 남았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_49_inheritance_talk',
+    category: 'life',
+    minAge: 44,
+    maxAge: 58,
+    priority: 48,
+    title: '부모님의 작은 유산과 가족 상속 정리',
+    description:
+      '연로하신 부모님이 미리 재산 정리를 이야기하십니다. 많든 적든 형제들 사이에 오해가 생기지 않게 풀어야 합니다.',
+    choices: [
+      {
+        id: 'fair_transparent_agreement',
+        label: '욕심내지 않고 형제들과 투명하고 화목하게 협의하기',
+        detail: '가정 화목과 적정한 자산을 함께 지킵니다.',
+        effect: (state) => ({
+          cashDeltaMan:
+            state.profile.birthTier === 'top5'
+              ? 18000
+              : state.profile.birthTier === 'upper'
+                ? 8000
+                : state.profile.birthTier === 'middle'
+                  ? 3000
+                  : 500,
+          statsDelta: { happiness: 9, health: 3 },
+          outcomeText: '돈보다 가족의 화목을 앞세우며 원만히 정리해 마음의 빚이 남지 않았습니다.',
+        }),
+      },
+      {
+        id: 'let_parents_spend_all',
+        label: '물려주시지 말고 부모님 노후 건강과 여행에 다 쓰시라고 권하기',
+        detail: '돈을 떠나 깊은 행복감과 자부심을 얻습니다.',
+        effect: {
+          statsDelta: { happiness: 14, health: 5 },
+          outcomeText: '내 힘으로 일군 자산에 자부심을 느끼며 부모님이 편안히 누리시길 응원했습니다.',
+        },
+      },
+      {
+        id: 'consult_inheritance_tax',
+        label: '세무 상담을 받아 상속세와 양도세 손실 없이 깔끔히 설계하기',
+        detail: '금융감각을 발휘해 세금 누수를 줄입니다.',
+        effect: (state) => ({
+          usStockDeltaMan:
+            state.profile.birthTier === 'top5'
+              ? 21000
+              : state.profile.birthTier === 'upper'
+                ? 9500
+                : state.profile.birthTier === 'middle'
+                  ? 3500
+                  : 600,
+          statsDelta: { literacy: 8, happiness: 6 },
+          outcomeText: '세금 규정을 미리 점검해 불필요한 분쟁과 세부담을 모두 줄였습니다.',
+        }),
+      },
+    ],
+  },
+  {
+    id: 'life_53_rural_move_dream',
+    category: 'life',
+    minAge: 50,
+    maxAge: 58,
+    priority: 46,
+    title: '50대 소도시 이주와 귀촌 로망',
+    description:
+      '복잡한 대도시 생활에 피로가 쌓여 공기가 맑고 물가가 저렴한 소도시로 옮겨 살면 어떨지 진지하게 고민해 봅니다.',
+    choices: [
+      {
+        id: 'try_one_month_first',
+        label: '덜컥 집을 사지 않고 한 달 살기로 먼저 현실을 체험해 보기',
+        detail: '실패 없는 신중한 노후 설계입니다.',
+        effect: {
+          cashDeltaMan: -300,
+          statsDelta: { health: 8, happiness: 9, literacy: 6 },
+          outcomeText: '병원 접근성과 겨울 난방비까지 직접 겪어 보며 현실적인 노후 기준을 세웠습니다.',
+        },
+      },
+      {
+        id: 'move_regional_lower_cost',
+        label: '생활비가 저렴한 지방 거점 도시로 옮겨 여유 자금 늘리기',
+        detail: '고정비를 줄여 은퇴 자금 수명을 크게 늘립니다.',
+        effect: {
+          setRegion: 'regional_metro',
+          livingCostDeltaMan: -450,
+          statsDelta: { health: 9, happiness: 8 },
+          outcomeText: '병원과 문화 시설이 갖춰진 쾌적한 지방 도시로 옮겨 생활 여유가 두 배가 되었습니다.',
+        },
+      },
+      {
+        id: 'stay_near_hospitals_city',
+        label: '나이가 들수록 대형 병원과 대중교통이 중요하니 도시에 남기',
+        detail: '실용적인 노후 인프라를 지킵니다.',
+        effect: {
+          statsDelta: { health: 5, literacy: 5, happiness: 4 },
+          outcomeText: '로망보다 의료 접근성과 익숙한 이웃을 지키는 쪽이 현명하다고 판단했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_55_child_wedding_help',
+    category: 'life',
+    minAge: 52,
+    maxAge: 59,
+    priority: 62,
+    title: '성인이 된 자녀의 결혼 자금 지원',
+    description:
+      '어느새 훌쩍 자란 자녀가 결혼 소식을 전해 왔습니다. 신혼집 보탬을 얼마나 해 줄지 부부가 마주 앉았습니다.',
+    condition: (state) => state.flags.includes('has_child'),
+    choices: [
+      {
+        id: 'give_clear_budget_keep_own',
+        label: '내 노후 자금을 지키며 감당 가능한 선에서 정성껏 축하금 주기',
+        detail: '축복과 노후 안정 사이 현명한 선을 지킵니다.',
+        effect: {
+          cashDeltaMan: -3000,
+          statsDelta: { happiness: 13, literacy: 5 },
+          outcomeText: '아낌없이 축복하면서도 부모의 경제 자립선을 지켜 양쪽 모두 마음 편히 출발했습니다.',
+        },
+      },
+      {
+        id: 'give_generous_home_help',
+        label: '신혼집 보증금에 크게 보태 주며 든든히 밀어 주기',
+        detail: '자산은 크게 줄지만 부모로서 벅찬 행복을 느낍니다.',
+        effect: {
+          cashDeltaMan: -8000,
+          statsDelta: { happiness: 15, health: 2 },
+          outcomeText: '큰돈을 보태 주었지만 환하게 웃는 아이를 보며 평생 일한 보람을 느꼈습니다.',
+        },
+      },
+      {
+        id: 'teach_self_made_small_gift',
+        label: '작은 축하금과 함께 내 투자 원칙 노트를 선물하기',
+        detail: '노후 자산을 온전히 지키며 지혜를 전합니다.',
+        effect: {
+          cashDeltaMan: -1000,
+          statsDelta: { happiness: 9, literacy: 6 },
+          outcomeText: '스스로 일구는 힘과 평생 쌓은 경제 감각을 물려주며 당당히 응원했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_dental_appliance',
+    category: 'life',
+    minAge: 26,
+    maxAge: 57,
+    priority: 26,
+    title: '갑작스러운 치과 치료와 가전 교체',
+    description:
+      '미루던 치과 치료와 오래된 냉장고 보일러 고장이 한꺼번에 찾아왔습니다. 예상 밖 생활비 지출이 생깁니다.',
+    choices: [
+      {
+        id: 'fix_health_first',
+        label: '아끼지 말고 제때 치과 치료를 받아 더 큰 병원비 막기',
+        detail: '건강 악화를 예방합니다.',
+        effect: {
+          cashDeltaMan: -450,
+          statsDelta: { health: 8, happiness: 3 },
+          outcomeText: '작은 병을 제때 고치니 나중의 큰 치료비와 고생을 덜었습니다.',
+        },
+      },
+      {
+        id: 'buy_refurb_save',
+        label: '치료는 받되 가전은 중고나 에너지 효율 높은 실속형으로 교체하기',
+        detail: '전기세와 목돈을 함께 아낍니다.',
+        effect: {
+          cashDeltaMan: -280,
+          livingCostDeltaMan: -60,
+          statsDelta: { health: 6, literacy: 5 },
+          outcomeText: '쓸 곳엔 쓰고 아낄 곳엔 아끼는 실속 소비로 지출 충격을 줄였습니다.',
+        },
+      },
+      {
+        id: 'delay_dental_save',
+        label: '치과 치료를 미루고 가전만 급히 해결하기',
+        detail: '당장 현금은 아끼지만 건강이 조금씩 나빠집니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { health: -6, happiness: -2 },
+          outcomeText: '당장 지출은 줄였지만 씹을 때마다 신경이 쓰여 삶의 질이 떨어졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_inflation_grocery',
+    category: 'life',
+    minAge: 22,
+    maxAge: 58,
+    priority: 28,
+    title: '장바구니 물가 상승과 외식비 부담',
+    description:
+      '점심 한 끼에 만 원을 훌쩍 넘기고 마트 장바구니 금액이 체감상 훌쩍 뛰었습니다. 생활비 방어가 필요합니다.',
+    choices: [
+      {
+        id: 'cook_home_meal_prep',
+        label: '주말 밀프렙과 집밥 비중을 늘려 식비와 건강 동시에 챙기기',
+        detail: '생활비가 내려가고 건강이 올라갑니다.',
+        effect: {
+          livingCostDeltaMan: -220,
+          statsDelta: { health: 7, literacy: 4, happiness: 3 },
+          outcomeText: '직접 장을 봐서 요리하니 식비가 확 줄고 소화와 컨디션도 좋아졌습니다.',
+        },
+      },
+      {
+        id: 'keep_convenience_pay_more',
+        label: '시간을 아끼기 위해 배달과 외식 습관 그대로 유지하기',
+        detail: '편하지만 고정 지출이 늘어납니다.',
+        effect: {
+          livingCostDeltaMan: 220,
+          statsDelta: { happiness: 4, health: -2 },
+          outcomeText: '편리함은 지켰지만 매달 카드 명세서가 예전보다 한층 무거워졌습니다.',
+        },
+      },
+      {
+        id: 'use_card_benefits_budget',
+        label: '할인 혜택과 장보기 목록을 정리해 낭비만 쏙 빼내기',
+        detail: '스트레스 없이 알뜰하게 방어합니다.',
+        effect: {
+          livingCostDeltaMan: -120,
+          cashDeltaMan: 150,
+          statsDelta: { literacy: 5, happiness: 3 },
+          outcomeText: '버리는 식재료만 없애도 한 달 식비가 눈에 띄게 가벼워졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_pet_adoption',
+    category: 'life',
+    minAge: 25,
+    maxAge: 54,
+    priority: 24,
+    title: '반려동물 입양 고민',
+    description:
+      '퇴근 후 텅 빈 집을 반겨 줄 반려견이나 반려묘를 맞이하고 싶어졌습니다. 사료비와 향후 병원비도 함께 고려해야 합니다.',
+    choices: [
+      {
+        id: 'adopt_with_pet_fund',
+        label: '반려동물 전용 비상금 통장까지 함께 만들며 책임감 있게 입양하기',
+        detail: '행복감이 크게 올라가고 준비된 소비를 합니다.',
+        effect: {
+          cashDeltaMan: -300,
+          livingCostDeltaMan: 180,
+          statsDelta: { happiness: 14, health: 5 },
+          outcomeText: '매일 저녁 함께 산책하며 지친 마음을 위로받는 든든한 가족이 생겼습니다.',
+        },
+      },
+      {
+        id: 'volunteer_shelter_weekend',
+        label: '경제적 시간적 부담을 생각해 주말 유기동물 봉사로 마음 채우기',
+        detail: '고정비 부담 없이 따뜻한 보람을 느낍니다.',
+        effect: {
+          statsDelta: { happiness: 9, health: 4 },
+          outcomeText: '주말마다 동물들을 돌보며 큰 위로와 건강한 생활 리듬을 얻었습니다.',
+        },
+      },
+      {
+        id: 'pass_keep_light_life',
+        label: '출장과 여행 자유를 위해 다음 기회로 미루기',
+        detail: '가벼운 고정비를 유지합니다.',
+        effect: {
+          cashDeltaMan: 150,
+          statsDelta: { literacy: 2, happiness: 2 },
+          outcomeText: '끝까지 책임질 여건이 더 확실할 때 결정하기로 마음을 정리했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_book_club_network',
+    category: 'life',
+    minAge: 24,
+    maxAge: 56,
+    priority: 22,
+    title: '주말 인문 경제 독서 모임 초대',
+    description:
+      '다양한 직업군의 사람들이 모여 한 달에 두 번 책을 읽고 생각을 나누는 모임에 초대받았습니다.',
+    choices: [
+      {
+        id: 'join_econ_history_club',
+        label: '꾸준히 참여해 다양한 업종 시야와 투자 감각 넓히기',
+        detail: '금융감각과 행복이 함께 자랍니다.',
+        effect: {
+          statsDelta: { literacy: 7, career: 4, happiness: 6 },
+          outcomeText: '다른 업계 사람들의 현장 이야기를 들으며 시장을 입체적으로 보게 되었습니다.',
+        },
+      },
+      {
+        id: 'read_alone_quietly',
+        label: '모임 대신 혼자 도서관에서 조용히 책 읽으며 쉬기',
+        detail: '에너지를 아끼며 내실을 다집니다.',
+        effect: {
+          statsDelta: { literacy: 5, health: 4, happiness: 5 },
+          outcomeText: '누구 눈치도 보지 않고 차분히 생각을 정리하는 주말이 큰 휴식이 되었습니다.',
+        },
+      },
+      {
+        id: 'spend_weekend_family',
+        label: '주말에는 온전히 가족과 가까운 지인 챙기기',
+        detail: '행복감이 크게 올라갑니다.',
+        effect: {
+          statsDelta: { happiness: 9, health: 4 },
+          outcomeText: '가까운 사람들과 나누는 따뜻한 식사가 가장 큰 힘이 되었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_year_end_donation',
+    category: 'life',
+    minAge: 28,
+    maxAge: 58,
+    priority: 21,
+    title: '연말 나눔과 작은 기부',
+    description:
+      '한 해를 마무리하며 지역 아동센터나 장학 재단에 소액을 기부해 볼지 생각해 봅니다. 기부금 세액공제 혜택도 있습니다.',
+    choices: [
+      {
+        id: 'donate_regular_small',
+        label: '수입의 작은 비율을 정기 후원하며 세액공제와 보람 챙기기',
+        detail: '행복감과 마음의 여유가 깊어집니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { happiness: 11, health: 3, literacy: 2 },
+          outcomeText: '내가 가진 걸 조금 나눌 수 있다는 사실만으로도 이미 풍요로운 삶임을 느꼈습니다.',
+        },
+      },
+      {
+        id: 'volunteer_talent_time',
+        label: '돈 대신 청소년 진로 멘토링 재능 기부에 참여하기',
+        detail: '돈을 쓰지 않고도 큰 보람을 얻습니다.',
+        effect: {
+          statsDelta: { happiness: 10, career: 3, health: 2 },
+          outcomeText: '어린 학생들에게 내 시행착오를 나누어 주며 스스로도 초심을 되찾았습니다.',
+        },
+      },
+      {
+        id: 'focus_own_savings_first',
+        label: '아직 내 목표 달성이 먼저이니 계좌 저축에 집중하기',
+        detail: '자산 축적 속도를 유지합니다.',
+        effect: {
+          cashDeltaMan: 200,
+          statsDelta: { literacy: 3 },
+          outcomeText: '먼저 내 기반을 탄탄하게 세운 뒤 나중에 더 크게 나누기로 마음먹었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_jeonse_scam_check',
+    category: 'life',
+    minAge: 23,
+    maxAge: 45,
+    priority: 52,
+    title: '새 전셋집 계약 앞둔 등기부등본 점검',
+    description:
+      '시세보다 유난히 저렴하고 깔끔한 신축 빌라 전세 매물이 나왔습니다. 중개인은 다른 손님이 곧 계약한다며 가계약금을 재촉합니다.',
+    condition: (state) => state.housing !== 'owner',
+    choices: [
+      {
+        id: 'check_registry_avoid_trap',
+        label: '선순위 근저당과 매매가 대비 전세가율을 직접 확인해 깡통전세 피하기',
+        detail: '전세 사기를 완벽히 차단합니다.',
+        effect: {
+          statsDelta: { literacy: 10, happiness: 4 },
+          addFlags: ['scam_dodged', 'scam_cautious'],
+          incrementScamsDodged: 1,
+          outcomeText: '근저당과 공시지가를 확인해 위험 매물임을 알아채고 소중한 보증금을 지켰습니다.',
+        },
+      },
+      {
+        id: 'pay_more_safe_apt',
+        label: '조금 비싸더라도 보증보험이 확실한 안전한 아파트 단지 고르기',
+        detail: '안전한 주거 환경을 확보합니다.',
+        effect: {
+          cashDeltaMan: -300,
+          setHousing: 'jeonse',
+          statsDelta: { happiness: 6, health: 3, literacy: 5 },
+          addFlags: ['jeonse_tenant'],
+          incrementScamsDodged: 1,
+          outcomeText: '싼 게 비지떡이라는 말을 기억하며 검증된 안전한 집을 택했습니다.',
+        },
+      },
+      {
+        id: 'rush_deposit_scam_hit',
+        label: '좋은 매물을 놓칠까 봐 서류 확인 없이 급히 계약금 넣기',
+        detail: '보증금 분쟁에 휘말려 큰 손해를 봅니다.',
+        effect: {
+          cashDeltaMan: -3200,
+          statsDelta: { happiness: -12, health: -6, literacy: 4 },
+          addFlags: ['scam_victim'],
+          milestoneTag: '전세 사기 피해',
+          outcomeText: '집이 경매로 넘어가며 피땀 흘려 모은 보증금 상당 부분을 돌려받지 못했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_45_health_insurance_check',
+    category: 'life',
+    minAge: 38,
+    maxAge: 56,
+    priority: 32,
+    title: '40대 중반 종합건강검진과 실손 보험 점검',
+    description:
+      '주변에서 하나둘 큰 병이나 수술 소식이 들려오는 나이가 되었습니다. 내 몸과 의료비 방어망을 점검합니다.',
+    choices: [
+      {
+        id: 'comprehensive_checkup',
+        label: '내시경과 심혈관 정밀검진을 받고 식습관 개선하기',
+        detail: '건강 수명을 크게 늘립니다.',
+        effect: {
+          cashDeltaMan: -200,
+          statsDelta: { health: 12, happiness: 5 },
+          outcomeText: '작은 이상 신호를 일찍 발견해 약과 운동으로 가볍게 바로잡았습니다.',
+        },
+      },
+      {
+        id: 'medical_reserve_bucket',
+        label: '과한 보험 대신 전용 의료 비상금 계좌를 따로 쌓기',
+        detail: '합리적 리스크 관리로 비용을 아낍니다.',
+        effect: {
+          cashDeltaMan: 300,
+          statsDelta: { literacy: 7, health: 4 },
+          outcomeText: '꼭 필요한 실손만 남기고 현금 의료비 통장을 채워 유연하게 대비했습니다.',
+        },
+      },
+      {
+        id: 'skip_checkup_busy',
+        label: '아픈 데가 없으니 올해 검진은 건너뛰기',
+        detail: '건강 관리가 소홀해집니다.',
+        effect: {
+          statsDelta: { health: -5 },
+          outcomeText: '괜찮겠지 하고 넘겼지만 나이가 들수록 정기 점검이 필수라는 걸 나중에 알았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_51_national_pension_check',
+    category: 'life',
+    minAge: 48,
+    maxAge: 58,
+    priority: 50,
+    title: '국민연금 예상 수령액 조회의 날',
+    description:
+      '국민연금공단 앱에서 65세 이후 매달 받을 예상 연금액을 처음 조회해 보았습니다. 생각보다 적을 수도, 든든할 수도 있는 숫자입니다.',
+    choices: [
+      {
+        id: 'fill_gap_with_private_pension',
+        label: '부족한 월 생활비만큼 개인연금과 배당주로 메우는 계획 세우기',
+        detail: '3층 연금 구조를 탄탄하게 완성합니다.',
+        effect: {
+          usStockDeltaMan: 800,
+          statsDelta: { literacy: 9, happiness: 6 },
+          addFlags: ['pension_disciplined', 'dividend_builder'],
+          outcomeText: '막연하던 노후 불안이 구체적인 월 현금흐름 표로 바뀌니 마음이 가벼워졌습니다.',
+        },
+      },
+      {
+        id: 'voluntary_extra_contribution',
+        label: '납부 공백 기간을 추납해 국민연금 수령액을 최대한 높이기',
+        detail: '물가 연동 종신 연금을 늘립니다.',
+        effect: {
+          cashDeltaMan: -900,
+          statsDelta: { literacy: 8, happiness: 7, health: 3 },
+          addFlags: ['pension_disciplined'],
+          outcomeText: '평생 물가에 맞춰 오르는 종신 연금의 가치를 알고 빠진 기간을 채웠습니다.',
+        },
+      },
+      {
+        id: 'work_longer_plan',
+        label: '60세 이후에도 즐겁게 할 수 있는 가벼운 일자리를 미리 준비하기',
+        detail: '건강과 현금흐름을 동시에 챙깁니다.',
+        effect: {
+          statsDelta: { health: 6, happiness: 7, career: 5 },
+          outcomeText: '은퇴 뒤에도 월 150만 원만 벌 수 있으면 자산 수명이 두 배로 늘어난다는 걸 알았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_56_retirement_hobby_plan',
+    category: 'life',
+    minAge: 54,
+    maxAge: 59,
+    priority: 48,
+    title: '은퇴 후 매일 아침을 채울 인생 2막 준비',
+    description:
+      '명함을 내려놓은 뒤 하루 24시간을 무엇으로 채울지 미리 그려 봅니다. 돈만큼 중요한 질문입니다.',
+    choices: [
+      {
+        id: 'build_active_community',
+        label: '운동 동호회와 지역 독서 모임에 미리 자리 잡기',
+        detail: '건강과 행복한 노후 관계망을 얻습니다.',
+        effect: {
+          statsDelta: { health: 10, happiness: 12 },
+          outcomeText: '직장 밖에서도 반갑게 인사할 이웃과 친구들이 생겨 은퇴가 기다려집니다.',
+        },
+      },
+      {
+        id: 'learn_second_craft',
+        label: '목공 바리스타 글쓰기 등 오래 해 보고 싶던 취미 배우기',
+        detail: '삶의 활력이 새로 살아납니다.',
+        effect: {
+          cashDeltaMan: -250,
+          statsDelta: { happiness: 13, health: 5 },
+          outcomeText: '돈벌이와 무관하게 몰입할 수 있는 즐거움을 찾으며 눈빛이 다시 반짝입니다.',
+        },
+      },
+      {
+        id: 'organize_family_legacy',
+        label: '가족과 자산 목록과 긴급 연락망을 투명하게 정리해 두기',
+        detail: '책임감 있는 가장의 마무리입니다.',
+        effect: {
+          statsDelta: { literacy: 7, happiness: 8 },
+          outcomeText: '계좌와 보험, 연금 내역을 한눈에 정리해 가족 모두의 안심을 만들었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_59_eve_of_retirement',
+    category: 'life',
+    minAge: 59,
+    maxAge: 59,
+    priority: 99,
+    title: '쉰아홉 은퇴 전날 밤의 회고',
+    description:
+      '열 살 세뱃돈 봉투를 쥐던 날부터 어느덧 50년이 흘렀습니다. 내일이면 60세 은퇴를 맞습니다. 마지막 한 해를 어떻게 매듭지을까요.',
+    choices: [
+      {
+        id: 'gratitude_family_feast',
+        label: '함께 버텨 준 가족과 감사한 사람들에게 따뜻한 저녁 대접하기',
+        detail: '행복한 기억으로 50년 여정을 닫습니다.',
+        effect: {
+          cashDeltaMan: -300,
+          statsDelta: { happiness: 14, health: 6 },
+          milestoneTag: '60세 은퇴 완주',
+          outcomeText: '흔들린 날도 많았지만 소중한 사람들과 웃으며 60세를 맞이합니다.',
+        },
+      },
+      {
+        id: 'final_ledger_reflection',
+        label: '50년 가계부와 투자 기록을 돌아보며 내 인생 원칙 정리하기',
+        detail: '금융감각과 자부심이 가득 채워집니다.',
+        effect: {
+          statsDelta: { literacy: 8, happiness: 10 },
+          milestoneTag: '60세 은퇴 완주',
+          outcomeText: '작은 습관 하나하나가 모여 오늘의 나를 만들었음을 조용히 확인합니다.',
+        },
+      },
+      {
+        id: 'morning_walk_new_start',
+        label: '일찍 일어나 동네 공원을 걸으며 건강한 60대 첫날 준비하기',
+        detail: '건강과 평온함으로 새 장을 엽니다.',
+        effect: {
+          statsDelta: { health: 12, happiness: 10 },
+          milestoneTag: '60세 은퇴 완주',
+          outcomeText: '은퇴는 끝이 아니라 내 시간을 온전히 되찾는 새 출발임을 느끼며 걸어 나갑니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_sleep_routine',
+    category: 'life',
+    minAge: 22,
+    maxAge: 57,
+    priority: 18,
+    title: '새벽 스마트폰과 수면 부족의 악순환',
+    description:
+      '밤마다 미국장 시세와 커뮤니티 글을 들여다보다 새벽 2시가 넘어 잠드는 날이 잦아졌습니다.',
+    choices: [
+      {
+        id: 'phone_out_bedroom',
+        label: '밤 11시 이후 스마트폰을 거실에 두고 7시간 숙면 지키기',
+        detail: '건강과 다음 날 판단력이 눈에 띄게 좋아집니다.',
+        effect: {
+          statsDelta: { health: 9, happiness: 6, literacy: 3 },
+          outcomeText: '실시간 호가창을 끊고 푹 자니 오히려 충동 매매가 사라지고 몸도 가벼워졌습니다.',
+        },
+      },
+      {
+        id: 'set_auto_order_only',
+        label: '정기 자동매수만 걸어 두고 시세 확인은 주 1회로 줄이기',
+        detail: '투자와 일상을 깔끔히 분리합니다.',
+        effect: {
+          statsDelta: { literacy: 7, health: 6, happiness: 4 },
+          outcomeText: '자동화 시스템을 믿고 시세창을 닫자 삶의 여유가 되살아났습니다.',
+        },
+      },
+      {
+        id: 'watch_live_market_nightly',
+        label: '실시간 대응이 중요하다며 계속 새벽장을 지켜보기',
+        detail: '체력과 감정 소모가 커집니다.',
+        effect: {
+          statsDelta: { health: -6, happiness: -3 },
+          outcomeText: '피곤한 눈으로 출근하는 날이 늘며 본업과 건강 모두 조금씩 흔들렸습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_minimal_declutter',
+    category: 'life',
+    minAge: 24,
+    maxAge: 58,
+    priority: 18,
+    title: '주말 집 정리와 불필요한 물건 비우기',
+    description:
+      '옷장과 서랍에 사 놓고 쓰지 않는 물건들이 가득합니다. 주말 동안 집을 비우며 소비 습관을 돌아봅니다.',
+    choices: [
+      {
+        id: 'sell_unused_invest',
+        label: '안 쓰는 물건을 중고로 팔아 투자 계좌에 보태고 소비 줄이기',
+        detail: '작은 현금과 가벼운 소비 습관을 얻습니다.',
+        effect: {
+          cashDeltaMan: 220,
+          livingCostDeltaMan: -100,
+          statsDelta: { literacy: 5, happiness: 6 },
+          outcomeText: '물건을 정리하고 나니 정말 필요한 것만 사는 미니멀 소비 감각이 생겼습니다.',
+        },
+      },
+      {
+        id: 'donate_clothes_refresh',
+        label: '깨끗한 옷과 책을 기부하며 공간의 여유 되찾기',
+        detail: '행복감과 쾌적한 일상을 얻습니다.',
+        effect: {
+          statsDelta: { happiness: 8, health: 4 },
+          outcomeText: '넓어진 집을 보며 물건보다 경험과 여백이 더 큰 만족을 준다는 걸 느꼈습니다.',
+        },
+      },
+      {
+        id: 'keep_all_just_in_case',
+        label: '언젠가 쓸 것 같아 그대로 두고 쉬기',
+        detail: '체력을 아낍니다.',
+        effect: {
+          statsDelta: { health: 3, happiness: 2 },
+          outcomeText: '주말 오후를 느긋하게 쉬며 다음 주를 준비했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_season_trip_parents',
+    category: 'life',
+    minAge: 26,
+    maxAge: 55,
+    priority: 20,
+    title: '부모님과 함께하는 가을 단풍 여행',
+    description:
+      '점점 걸음이 느려지신 부모님과 오랜만에 1박 2일 국내 여행을 다녀올 기회가 생겼습니다.',
+    choices: [
+      {
+        id: 'go_trip_parents_full',
+        label: '일정을 비우고 부모님과 좋은 숙소에서 추억 남기기',
+        detail: '돈으로 살 수 없는 가족의 행복이 쌓입니다.',
+        effect: {
+          cashDeltaMan: -250,
+          statsDelta: { happiness: 12, health: 4 },
+          outcomeText: '사진을 찍으며 환하게 웃으시는 부모님을 보며 이번 해 가장 잘한 지출이라 느꼈습니다.',
+        },
+      },
+      {
+        id: 'day_trip_nearby_park',
+        label: '가까운 수목원으로 당일치기 나들이 다녀오기',
+        detail: '부담 없이 따뜻한 시간을 보냅니다.',
+        effect: {
+          cashDeltaMan: -60,
+          statsDelta: { happiness: 8, health: 4 },
+          outcomeText: '멀리 가지 않아도 함께 밥 먹고 걷는 것만으로 충분한 위로가 되었습니다.',
+        },
+      },
+      {
+        id: 'send_allowance_instead',
+        label: '바빠서 여행은 못 가고 용돈만 송금해 드리기',
+        detail: '시간은 아끼지만 마음에 작은 아쉬움이 남습니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { career: 2, happiness: 1 },
+          outcomeText: '마음은 전했지만 다음에는 꼭 시간을 내어 함께 걸어야겠다고 다짐했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_suburb_commute_life',
+    category: 'life',
+    minAge: 28,
+    maxAge: 52,
+    priority: 42,
+    title: '수도권 광역교통 개통과 동네 변화',
+    description:
+      '거주 중인 수도권 신도시에 새 전철 노선이 개통되며 출퇴근 시간이 줄어들고 동네 분위기가 한층 활기차졌습니다.',
+    condition: (state) => state.currentRegion === 'metro_suburb',
+    choices: [
+      {
+        id: 'use_saved_time_family',
+        label: '줄어든 통근 시간을 가족 저녁 식사와 운동에 쓰기',
+        detail: '건강과 행복이 함께 올라갑니다.',
+        effect: {
+          statsDelta: { health: 9, happiness: 10 },
+          outcomeText: '저녁이 있는 삶이 돌아오며 오랫동안 수도권에서 버틴 보람이 느껴졌습니다.',
+        },
+      },
+      {
+        id: 'use_saved_time_invest',
+        label: '아낀 하루 한 시간을 기업 분석과 커리어 공부에 투자하기',
+        detail: '소득 역량과 금융감각이 올라갑니다.',
+        effect: {
+          incomeDeltaMan: 300,
+          statsDelta: { career: 6, literacy: 6 },
+          outcomeText: '새로 생긴 하루 한 시간이 매년 꾸준한 역량 격차로 쌓여 갑니다.',
+        },
+      },
+      {
+        id: 'enjoy_local_cafe_slow',
+        label: '동네 공원과 도서관을 누비며 느긋하게 일상 즐기기',
+        detail: '안정적인 행복을 누립니다.',
+        effect: {
+          statsDelta: { happiness: 8, health: 6 },
+          outcomeText: '익숙해진 동네에서 소박하지만 단단한 일상을 이어갑니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_annual_reflection',
+    category: 'life',
+    minAge: 21,
+    maxAge: 58,
+    priority: 10,
+    title: '조용한 연말 가계부와 한 해 정리',
+    description:
+      '큰 사고 없이 지나간 한 해의 마지막 주입니다. 새해를 앞두고 어떤 방향에 무게를 둘지 정합니다.',
+    choices: [
+      {
+        id: 'focus_savings_next_year',
+        label: '내년 저축률을 5% 더 끌어올리고 복리에 집중하기',
+        detail: '현금과 투자 자산이 꾸준히 쌓입니다.',
+        effect: {
+          usStockDeltaMan: 350,
+          statsDelta: { literacy: 5, happiness: 2 },
+          outcomeText: '특별한 사건이 없는 평범한 해가 복리에게는 가장 좋은 해라는 걸 느꼈습니다.',
+        },
+      },
+      {
+        id: 'focus_career_next_year',
+        label: '내년 연봉과 실력을 한 단계 올리는 데 힘 쏟기',
+        detail: '소득 역량이 올라갑니다.',
+        effect: {
+          incomeDeltaMan: 300,
+          statsDelta: { career: 6, health: -1 },
+          outcomeText: '새해 목표를 또렷하게 적어 두고 한 걸음 더 나아갈 준비를 마쳤습니다.',
+        },
+      },
+      {
+        id: 'focus_health_happiness',
+        label: '내년은 건강과 소중한 사람들을 가장 먼저 챙기기',
+        detail: '건강과 행복이 고르게 올라갑니다.',
+        effect: {
+          statsDelta: { health: 7, happiness: 8 },
+          outcomeText: '무리하지 않고 즐겁게 오래 완주하는 페이스를 다시 다잡았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_annual_spring_reset',
+    category: 'life',
+    minAge: 21,
+    maxAge: 58,
+    priority: 9,
+    title: '봄바람과 함께 찾아온 일상의 작은 여유',
+    description:
+      '벚꽃이 핀 주말 오후, 바쁜 일상을 잠시 멈추고 앞으로의 1년을 어떻게 보낼지 숨을 고릅니다.',
+    choices: [
+      {
+        id: 'spring_invest_check',
+        label: '포트폴리오 배분과 자동이체 금액을 차분히 점검하기',
+        detail: '금융감각과 저축 습관이 단단해집니다.',
+        effect: {
+          cashDeltaMan: 250,
+          statsDelta: { literacy: 5, happiness: 3 },
+          outcomeText: '흔들리지 않는 규칙을 다시 확인하고 가볍게 한 해를 이어갔습니다.',
+        },
+      },
+      {
+        id: 'spring_health_walk',
+        label: '새로운 걷기 코스를 정해 매일 30분씩 걷기 시작하기',
+        detail: '체력과 기분이 상쾌해집니다.',
+        effect: {
+          statsDelta: { health: 8, happiness: 6 },
+          outcomeText: '매일 걷는 짧은 시간이 복잡한 생각을 정리해 주는 최고의 약이 되었습니다.',
+        },
+      },
+      {
+        id: 'spring_skill_read',
+        label: '올해 꼭 읽고 싶은 전문 서적 5권을 골라 읽기 시작하기',
+        detail: '커리어와 금융 시야가 넓어집니다.',
+        effect: {
+          statsDelta: { career: 5, literacy: 4, happiness: 2 },
+          outcomeText: '꾸준한 독서가 대화의 깊이와 판단의 정확도를 한층 높여 주었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_annual_autumn_plan',
+    category: 'life',
+    minAge: 21,
+    maxAge: 58,
+    priority: 8,
+    title: '선선한 가을 저녁의 중간 점검',
+    description:
+      '어느덧 한 해의 하반기에 접어들었습니다. 지출과 체력, 업무 균형을 가볍게 조율합니다.',
+    choices: [
+      {
+        id: 'autumn_trim_waste',
+        label: '새는 구독과 충동 지출을 정리해 연말 비상금 채우기',
+        detail: '현금 흐름이 깔끔해집니다.',
+        effect: {
+          cashDeltaMan: 300,
+          statsDelta: { literacy: 5, happiness: 2 },
+          outcomeText: '작은 소비 구멍을 막는 것만으로도 연말 통장이 한결 든든해졌습니다.',
+        },
+      },
+      {
+        id: 'autumn_career_focus',
+        label: '하반기 핵심 성과를 정리해 연말 평가에 대비하기',
+        detail: '소득 역량이 올라갑니다.',
+        effect: {
+          incomeDeltaMan: 250,
+          statsDelta: { career: 6 },
+          outcomeText: '일한 기록을 차분히 정리해 두니 연말 협상에서 자신감이 생겼습니다.',
+        },
+      },
+      {
+        id: 'autumn_rest_picnic',
+        label: '주말 나들이와 충분한 수면으로 체력 회복하기',
+        detail: '건강과 행복을 챙깁니다.',
+        effect: {
+          statsDelta: { health: 7, happiness: 7 },
+          outcomeText: '지치지 않고 끝까지 가기 위해 적절한 쉼표를 찍어 주었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_annual_summer_break',
+    category: 'life',
+    minAge: 21,
+    maxAge: 58,
+    priority: 7,
+    title: '여름휴가와 재충전의 시간',
+    description:
+      '무더위가 한창인 8월, 짧은 여름휴가를 어떻게 보낼지 결정합니다.',
+    choices: [
+      {
+        id: 'summer_rest_recharge',
+        label: '시원한 계곡이나 바다에서 아무 생각 없이 푹 쉬기',
+        detail: '건강과 행복이 회복됩니다.',
+        effect: {
+          cashDeltaMan: -120,
+          statsDelta: { health: 8, happiness: 9 },
+          outcomeText: '온전히 쉰 덕분에 하반기를 버틸 에너지가 넉넉히 채워졌습니다.',
+        },
+      },
+      {
+        id: 'summer_staycation_invest',
+        label: '집에서 시원하게 쉬며 아낀 휴가비를 투자 계좌에 넣기',
+        detail: '소박한 휴식과 자산 성장을 함께 챙깁니다.',
+        effect: {
+          usStockDeltaMan: 300,
+          statsDelta: { literacy: 4, health: 4, happiness: 4 },
+          outcomeText: '인파를 피해 집에서 편히 쉬면서도 자산까지 알뜰히 불렸습니다.',
+        },
+      },
+      {
+        id: 'summer_study_workshop',
+        label: '관심 분야 단기 워크숍에 참여해 새 영감 얻기',
+        detail: '소득 역량과 시야가 넓어집니다.',
+        effect: {
+          cashDeltaMan: -100,
+          statsDelta: { career: 6, literacy: 4, happiness: 4 },
+          outcomeText: '새로운 사람들과 생각을 나누며 신선한 자극을 받았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'life_general_annual_winter_warmth',
+    category: 'life',
+    minAge: 21,
+    maxAge: 58,
+    priority: 6,
+    title: '첫눈 내린 겨울 저녁의 가계 점검',
+    description:
+      '올해도 크고 작은 선택들을 지나 겨울에 닿았습니다. 따뜻한 차 한 잔과 함께 다음 해를 준비합니다.',
+    choices: [
+      {
+        id: 'winter_rebalance_calm',
+        label: '올해 수익과 손실을 담담히 기록하고 원칙 재확인하기',
+        detail: '금융감각이 한 층 깊어집니다.',
+        effect: {
+          cashDeltaMan: 200,
+          statsDelta: { literacy: 6, happiness: 3 },
+          outcomeText: '숫자에 일희일비하지 않는 단단한 태도가 몸에 배기 시작했습니다.',
+        },
+      },
+      {
+        id: 'winter_health_check',
+        label: '겨울철 면역력과 수면 리듬을 꼼꼼히 챙기기',
+        detail: '건강을 안정적으로 지킵니다.',
+        effect: {
+          statsDelta: { health: 8, happiness: 5 },
+          outcomeText: '감기 한 번 없이 건강한 겨울을 보내며 체력을 지켰습니다.',
+        },
+      },
+      {
+        id: 'winter_career_prep',
+        label: '내년 목표 프로젝트와 직무 역량을 미리 설계하기',
+        detail: '소득 역량이 높아집니다.',
+        effect: {
+          incomeDeltaMan: 250,
+          statsDelta: { career: 6, happiness: 2 },
+          outcomeText: '한발 먼저 준비한 덕분에 새해 시작이 한결 여유로웠습니다.',
+        },
+      },
+    ],
+  },
+];

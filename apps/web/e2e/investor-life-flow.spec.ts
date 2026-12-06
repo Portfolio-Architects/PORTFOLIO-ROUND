@@ -1,0 +1,323 @@
+import fs from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', () => {
+  test('Home entry, /tools cross-link, /sitemap.xml & /privacy expose /investor-life cleanly', async ({
+    page,
+    request,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+
+    await page.goto('/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // Preserve existing 3-tab navigation (home, tools, research)
+    const navTabs = page.locator('header[data-site-nav] a[data-nav-tab]');
+    await expect(navTabs).toHaveCount(3);
+
+    // Home featured investor-life entry section navigates to /investor-life
+    await expect(page.getByTestId('home-investor-life-section')).toBeVisible();
+    await page.getByTestId('home-open-investor-life').click();
+    await expect(page).toHaveURL(/\/investor-life$/);
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('investor-life-sim')).toBeVisible();
+
+    // /tools cross-links to /investor-life
+    await page.goto('/tools');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('tools-open-investor-life')).toHaveAttribute(
+      'href',
+      '/investor-life',
+    );
+
+    // /sitemap.xml includes /investor-life and omits /bear-market
+    const sitemapRes = await request.get('/sitemap.xml');
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapText = await sitemapRes.text();
+    expect(sitemapText).toContain('/investor-life</loc>');
+    expect(sitemapText).not.toContain('/bear-market</loc>');
+
+    // /privacy discloses /investor-life anonymous hashed stats
+    await page.goto('/privacy');
+    await expect(page.locator('main')).toContainText('/investor-life');
+    await expect(page.locator('main')).toContainText('단방향 해시(SHA-256)');
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Birth roll & reroll -> 10-to-60 yearly play with 1-click & keyboard -> portfolio adjustment -> epilogue SVG chart, codex persistence, PNG card & API', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('/investor-life');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.evaluate(() => {
+      window.localStorage.removeItem('round-investor-life-codex-v1');
+      window.localStorage.removeItem('round-investor-life-session-v1');
+    });
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // Codex starts at 0 / 28 and expands cleanly
+    await expect(page.getByTestId('il-codex-count')).toHaveText('0 / 28');
+    await page.getByTestId('il-codex-toggle').click();
+    await expect(page.getByTestId('il-codex-list')).toBeVisible();
+    await expect(page.getByTestId('il-codex-item-early_fire_quiet')).toHaveAttribute(
+      'data-unlocked',
+      'false',
+    );
+    await page.getByTestId('il-codex-toggle').click();
+
+    // Roll birth & test reroll button
+    await page.getByTestId('il-birth-btn').click();
+    await expect(page.getByTestId('il-birth-card')).toBeVisible();
+    await expect(page.getByTestId('il-birth-year')).toBeVisible();
+    await expect(page.getByTestId('il-birth-region')).toBeVisible();
+    await expect(page.getByTestId('il-birth-tier')).toBeVisible();
+
+    await page.getByTestId('il-reroll-btn').click();
+    await expect(page.getByTestId('il-birth-card')).toBeVisible();
+
+    // Start playing from deterministic seed so flow is smooth & fast
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-birth-card')).toBeVisible();
+    await page.getByTestId('il-start-life-btn').click();
+
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.getByTestId('il-age-display')).toContainText('10세');
+    await expect(page.getByTestId('il-event-title')).toContainText('열 살 설날 세뱃돈 봉투');
+
+    // Choice 1 via mouse click -> advances immediately to age 11 + records chronicle + updates stats
+    await page.getByTestId('il-choice-0').click();
+    await expect(page.getByTestId('il-age-display')).toContainText('11세');
+    await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+    await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+
+    // Choice 2 via keyboard shortcut '1' -> advances cleanly to age 12
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('il-age-display')).toContainText('12세');
+
+    // Play rapidly through to age 20 using 1-click / keyboard cadence
+    for (let step = 0; step < 8; step += 1) {
+      await page.getByTestId('il-choice-0').click();
+    }
+    await expect(page.getByTestId('il-age-display')).toContainText('20세');
+
+    // At age 20+, test quick portfolio preset toggle
+    const mobileToggle = page.getByTestId('il-mobile-panel-toggle');
+    if (await mobileToggle.isVisible()) {
+      await mobileToggle.click();
+    }
+    await page.getByTestId('il-preset-us_focus').click();
+    await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
+    await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
+    if (await mobileToggle.isVisible()) {
+      await mobileToggle.click();
+    }
+
+    // Complete remaining years up to epilogue (60세 은퇴 or early ending)
+    for (let guard = 0; guard < 45; guard += 1) {
+      if (await page.getByTestId('il-epilogue-stage').isVisible()) {
+        break;
+      }
+      const choices = page.locator('[data-testid^="il-choice-"]');
+      const count = await choices.count();
+      if (count === 0) break;
+      await choices.nth(guard % count).click();
+    }
+
+    // Verify Epilogue Stage
+    const epilogue = page.getByTestId('il-epilogue-stage');
+    await expect(epilogue).toBeVisible();
+    await expect(page.getByTestId('il-ending-title')).toBeVisible();
+    await expect(page.getByTestId('il-ending-newly-unlocked')).toBeVisible();
+    await expect(page.getByTestId('il-final-networth')).toBeVisible();
+    await expect(page.getByTestId('il-butterfly-report')).toBeVisible();
+    await expect(page.getByTestId('il-networth-chart')).toBeVisible();
+    await expect(page.getByTestId('il-chart-player-path')).toBeVisible();
+
+    // Codex updated to 1 / 28
+    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 28');
+
+    // Anonymous stats record button
+    const [statsRes] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/investor-life/stats') && res.request().method() === 'POST',
+      ),
+      page.getByTestId('il-record-stats-btn').click(),
+    ]);
+    expect([201, 409, 429]).toContain(statsRes.status());
+    await expect(page.getByTestId('il-record-stats-feedback')).toBeVisible();
+
+    // Copy share text button
+    await page.getByTestId('il-copy-text-btn').click();
+    await expect(page.getByTestId('il-copy-text-btn')).toHaveText('복사됨');
+
+    // Download 1200x630 PNG life chronicle card & verify IHDR dimensions
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('il-download-png-btn').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^round-investor-life-\d{4}-.+\.png$/);
+    const downloadedPath = await download.path();
+    expect(downloadedPath).toBeTruthy();
+    if (downloadedPath) {
+      const pngBytes = await fs.readFile(downloadedPath);
+      expect(pngBytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      expect(pngBytes.readUInt32BE(16)).toBe(1200);
+      expect(pngBytes.readUInt32BE(20)).toBe(630);
+    }
+
+    // Tier 2 guide check: >= 1,500 chars, table visible, zero raw ** or ==
+    const guideText = (await page.getByTestId('investor-life-guide-section').textContent()) ?? '';
+    expect(guideText.length).toBeGreaterThan(1500);
+    expect(guideText).not.toContain('**');
+    expect(guideText).not.toContain('==');
+    await expect(page.locator('[data-testid="investor-life-guide-section"] table')).toBeVisible();
+
+    // JSON-LD has WebApplication + FAQPage
+    const jsonLdRaw = await page.locator('script[type="application/ld+json"]').textContent();
+    const jsonLd = JSON.parse(jsonLdRaw || '{}') as { '@graph'?: Array<{ '@type': string }> };
+    const types = (jsonLd['@graph'] ?? []).map((n) => n['@type']);
+    expect(types).toContain('WebApplication');
+    expect(types).toContain('FAQPage');
+
+    // Reload and confirm codex persists 1 / 28
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 28');
+
+    // Direct API security checks
+    const origin = baseURL ?? 'http://127.0.0.1:4322';
+    const uniqueSess = `e2e-il-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const getApi = await request.get('/api/investor-life/stats?tier=middle');
+    expect(getApi.status()).toBe(200);
+
+    const postBadFields = await request.post('/api/investor-life/stats', {
+      headers: { Origin: origin },
+      data: {
+        birthTier: 'middle',
+        endingId: 'steady_ordinary_life',
+        sessionId: `${uniqueSess}-bad`,
+        finalNetWorthMan: 80000,
+      },
+    });
+    expect(postBadFields.status()).toBe(400);
+
+    const postBadOrigin = await request.post('/api/investor-life/stats', {
+      headers: { Origin: 'https://evil.example.com' },
+      data: {
+        birthTier: 'middle',
+        endingId: 'steady_ordinary_life',
+        sessionId: `${uniqueSess}-cors`,
+      },
+    });
+    expect(postBadOrigin.status()).toBe(403);
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Mobile 390px viewport and dark mode render cleanly with zero overflow, unauthorized shadows, or mono Hangul', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    const runLayoutAudit = async () =>
+      page.evaluate(() => {
+        const overflowPx = document.documentElement.scrollWidth - window.innerWidth;
+        const unauthorizedShadows: string[] = [];
+        const monoHangul: string[] = [];
+        for (const el of document.querySelectorAll('*')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          const style = getComputedStyle(el);
+          if (style.boxShadow && style.boxShadow !== 'none') {
+            const allowed =
+              el.classList.contains('round-anchor-card') || el.classList.contains('editorial-chart');
+            if (!allowed) unauthorizedShadows.push(`${el.tagName}.${el.className}`);
+          }
+          if (style.fontFamily.includes('JetBrains Mono')) {
+            let direct = '';
+            for (const node of el.childNodes) {
+              if (node.nodeType === 3) direct += node.textContent || '';
+            }
+            if (/[가-힣]/.test(direct)) monoHangul.push(direct.trim());
+          }
+        }
+        return {
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+          overflowPx,
+          unauthorizedShadows,
+          monoHangul,
+        };
+      });
+
+    // Birth card light audit (with codex open)
+    await page.getByTestId('il-codex-toggle').click();
+    const birthLight = await runLayoutAudit();
+    expect(birthLight.bodyBg).toBe('rgb(244, 242, 235)');
+    expect(birthLight.overflowPx).toBeLessThanOrEqual(1);
+    expect(birthLight.unauthorizedShadows).toEqual([]);
+    expect(birthLight.monoHangul).toEqual([]);
+
+    // Playing stage audit
+    await page.getByTestId('il-start-life-btn').click();
+    const playLight = await runLayoutAudit();
+    expect(playLight.overflowPx).toBeLessThanOrEqual(1);
+    expect(playLight.unauthorizedShadows).toEqual([]);
+    expect(playLight.monoHangul).toEqual([]);
+
+    // Advance rapidly to epilogue and audit dark mode on 390px
+    for (let guard = 0; guard < 55; guard += 1) {
+      if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
+      await page.getByTestId('il-choice-0').click();
+    }
+    await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
+    await page.getByTestId('il-codex-toggle').click();
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const epilogueDark = await runLayoutAudit();
+    expect(epilogueDark.bodyBg).toBe('rgb(20, 19, 18)');
+    expect(epilogueDark.overflowPx).toBeLessThanOrEqual(1);
+    expect(epilogueDark.unauthorizedShadows).toEqual([]);
+    expect(epilogueDark.monoHangul).toEqual([]);
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(consoleErrors).toEqual([]);
+  });
+});

@@ -1,0 +1,473 @@
+import type {
+  BirthProfile,
+  BirthTierId,
+  CareerId,
+  CohortId,
+  HousingStatus,
+  LifeStats,
+  RegionId,
+  TraitId,
+} from './types.js';
+
+export interface PrngStep {
+  value: number;
+  nextState: number;
+}
+
+/**
+ * Deterministic mulberry32 step returning a float in [0, 1) and the next uint32 state.
+ */
+export function nextRandom(state: number): PrngStep {
+  const next = (state + 0x6d2b79f5) | 0;
+  let t = Math.imul(next ^ (next >>> 15), 1 | next);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  const value = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return { value, nextState: next >>> 0 };
+}
+
+export function normalizeSeed(seed?: number): number {
+  if (typeof seed === 'number' && Number.isFinite(seed)) {
+    const normalized = Math.floor(Math.abs(seed)) >>> 0;
+    return normalized === 0 ? 0x9e3779b9 : normalized;
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0]! || 0x9e3779b9;
+  }
+  return ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 0x9e3779b9;
+}
+
+export interface CohortMeta {
+  id: CohortId;
+  label: string;
+  minYear: number;
+  maxYear: number;
+  weight: number;
+  summary: string;
+}
+
+export const COHORT_LIST: readonly CohortMeta[] = [
+  {
+    id: 'gen_x_industrial',
+    label: '산업화 말기 X세대',
+    minYear: 1965,
+    maxYear: 1974,
+    weight: 0.2,
+    summary: '3저 호황과 1997년 외환위기를 사회 초년과 30대에 정면으로 통과합니다.',
+  },
+  {
+    id: 'imf_dotcom',
+    label: 'IMF 닷컴 세대',
+    minYear: 1975,
+    maxYear: 1984,
+    weight: 0.26,
+    summary: '취업 문턱의 외환위기와 닷컴 붕괴, 30대 금융위기, 40대 동학개미 장세를 거칩니다.',
+  },
+  {
+    id: 'millennial_yeonkkeul',
+    label: '밀레니얼 영끌 세대',
+    minYear: 1985,
+    maxYear: 1994,
+    weight: 0.3,
+    summary: '저금리 시대에 취업해 2020년 코로나 반등과 2021년 영끌, 2022년 금리 쇼크를 마주합니다.',
+  },
+  {
+    id: 'gen_z_ai',
+    label: 'Z세대 서학개미 AI 세대',
+    minYear: 1995,
+    maxYear: 2005,
+    weight: 0.24,
+    summary: '10대부터 미국주식과 AI 산업 변화를 접하며 미래 경기 순환까지 완주합니다.',
+  },
+] as const;
+
+export interface RegionMeta {
+  id: RegionId;
+  label: string;
+  shortLabel: string;
+  weight: number;
+  cities: readonly string[];
+  housingPriceMultiplier: number;
+  livingCostMultiplier: number;
+  rentAnnualMan: number;
+  jeonseDepositMan: number;
+  careerStartBonus: number;
+  literacyStartBonus: number;
+  commuteHealthDelta: number;
+  summary: string;
+}
+
+export const REGION_META: Record<RegionId, RegionMeta> = {
+  seoul_gangnam: {
+    id: 'seoul_gangnam',
+    label: '서울 강남권',
+    shortLabel: '서울 강남',
+    weight: 0.04,
+    cities: ['서울 강남구', '서울 서초구', '서울 송파구'],
+    housingPriceMultiplier: 2.15,
+    livingCostMultiplier: 1.28,
+    rentAnnualMan: 1680,
+    jeonseDepositMan: 52000,
+    careerStartBonus: 7,
+    literacyStartBonus: 6,
+    commuteHealthDelta: 0,
+    summary: '교육과 금융 정보 접근성이 가장 높지만 주거 진입 장벽과 소비 비교 압박도 큽니다.',
+  },
+  seoul_other: {
+    id: 'seoul_other',
+    label: '서울 강북 및 기타',
+    shortLabel: '서울 기타',
+    weight: 0.15,
+    cities: ['서울 마포구', '서울 노원구', '서울 관악구', '서울 성동구', '서울 강서구'],
+    housingPriceMultiplier: 1.42,
+    livingCostMultiplier: 1.12,
+    rentAnnualMan: 1200,
+    jeonseDepositMan: 34000,
+    careerStartBonus: 4,
+    literacyStartBonus: 3,
+    commuteHealthDelta: 0,
+    summary: '일자리 접근성과 대중교통이 유리하지만 서울 내 집 마련 문턱을 넘어야 합니다.',
+  },
+  metro_suburb: {
+    id: 'metro_suburb',
+    label: '경기 인천 수도권',
+    shortLabel: '수도권',
+    weight: 0.31,
+    cities: ['경기 수원시', '경기 용인시', '경기 성남시', '인천 연수구', '경기 고양시', '경기 화성시'],
+    housingPriceMultiplier: 1.0,
+    livingCostMultiplier: 1.0,
+    rentAnnualMan: 900,
+    jeonseDepositMan: 24000,
+    careerStartBonus: 2,
+    literacyStartBonus: 1,
+    commuteHealthDelta: -1,
+    summary: '신도시 청약과 현실적인 내 집 마련 기회가 있는 대신 서울 출퇴근 피로가 쌓입니다.',
+  },
+  regional_metro: {
+    id: 'regional_metro',
+    label: '5대 광역시',
+    shortLabel: '광역시',
+    weight: 0.24,
+    cities: ['부산 해운대구', '대구 수성구', '대전 유성구', '광주 서구', '울산 남구'],
+    housingPriceMultiplier: 0.68,
+    livingCostMultiplier: 0.88,
+    rentAnnualMan: 660,
+    jeonseDepositMan: 15000,
+    careerStartBonus: 0,
+    literacyStartBonus: 0,
+    commuteHealthDelta: 1,
+    summary: '주거비 부담이 낮아 복리 저축에 유리하며, 서울 상경과 지역 공기업 잔류 갈림길이 열립니다.',
+  },
+  rural_town: {
+    id: 'rural_town',
+    label: '지방 중소도시 및 군',
+    shortLabel: '지방 중소도시',
+    weight: 0.26,
+    cities: ['충남 천안시', '충북 청주시', '전북 전주시', '경남 창원시', '강원 춘천시', '경북 구미시', '전남 순천시'],
+    housingPriceMultiplier: 0.48,
+    livingCostMultiplier: 0.78,
+    rentAnnualMan: 540,
+    jeonseDepositMan: 11000,
+    careerStartBonus: -3,
+    literacyStartBonus: -2,
+    commuteHealthDelta: 1,
+    summary: '초기 교육 인프라가 아쉽지만 스무 살 상경 도전이나 낮은 주거비 기반 복리 역전이 가능합니다.',
+  },
+};
+
+export const REGION_LIST: readonly RegionMeta[] = [
+  REGION_META.seoul_gangnam,
+  REGION_META.seoul_other,
+  REGION_META.metro_suburb,
+  REGION_META.regional_metro,
+  REGION_META.rural_town,
+] as const;
+
+export interface BirthTierMeta {
+  id: BirthTierId;
+  label: string;
+  shortLabel: string;
+  weight: number;
+  initialCashMan: number;
+  age20SupportMan: number;
+  studentLoanRisk: number;
+  baselineAnnualLivingDelta: number;
+  baselineNetWorth60Man: number;
+  summary: string;
+}
+
+export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
+  top5: {
+    id: 'top5',
+    label: '부모 소득 최상위 5%',
+    shortLabel: '최상위 5%',
+    weight: 0.05,
+    initialCashMan: 220,
+    age20SupportMan: 5500,
+    studentLoanRisk: 0,
+    baselineAnnualLivingDelta: 650,
+    baselineNetWorth60Man: 135000,
+    summary: '넉넉한 교육 지원과 초기 종잣돈으로 출발하지만 높은 소비 기준을 관리해야 합니다.',
+  },
+  upper: {
+    id: 'upper',
+    label: '부모 소득 상위 6에서 20%',
+    shortLabel: '상위 6~20%',
+    weight: 0.15,
+    initialCashMan: 110,
+    age20SupportMan: 2200,
+    studentLoanRisk: 0.1,
+    baselineAnnualLivingDelta: 300,
+    baselineNetWorth60Man: 88000,
+    summary: '학자금 걱정 없이 진로를 준비할 여력이 있으며 안정적인 출발선에 섭니다.',
+  },
+  middle: {
+    id: 'middle',
+    label: '부모 소득 중위 21에서 70%',
+    shortLabel: '중위 21~70%',
+    weight: 0.5,
+    initialCashMan: 45,
+    age20SupportMan: 600,
+    studentLoanRisk: 0.35,
+    baselineAnnualLivingDelta: 0,
+    baselineNetWorth60Man: 54000,
+    summary: '대한민국 평균 가구에서 출발해 본인의 소득 역량과 투자 습관으로 차이를 만듭니다.',
+  },
+  lower: {
+    id: 'lower',
+    label: '부모 소득 하위 71에서 90%',
+    shortLabel: '하위 71~90%',
+    weight: 0.2,
+    initialCashMan: 20,
+    age20SupportMan: 100,
+    studentLoanRisk: 0.65,
+    baselineAnnualLivingDelta: -150,
+    baselineNetWorth60Man: 34000,
+    summary: '대학 등록금과 생활비를 스스로 해결해야 할 가능성이 높아 초기 현금 관리가 중요합니다.',
+  },
+  bottom10: {
+    id: 'bottom10',
+    label: '부모 소득 하위 91에서 100%',
+    shortLabel: '하위 10%',
+    weight: 0.1,
+    initialCashMan: 10,
+    age20SupportMan: 0,
+    studentLoanRisk: 0.85,
+    baselineAnnualLivingDelta: -250,
+    baselineNetWorth60Man: 23000,
+    summary: '가족 지원 없이 맨손으로 시작하지만 작은 저축 습관과 복리가 가장 극적인 역전을 만듭니다.',
+  },
+};
+
+export const BIRTH_TIER_IDS: readonly BirthTierId[] = [
+  'top5',
+  'upper',
+  'middle',
+  'lower',
+  'bottom10',
+] as const;
+
+export function isBirthTierId(value: string | null | undefined): value is BirthTierId {
+  return Boolean(value && BIRTH_TIER_IDS.includes(value as BirthTierId));
+}
+
+export interface TraitMeta {
+  id: TraitId;
+  label: string;
+  summary: string;
+  statBonus: Partial<LifeStats>;
+}
+
+export const TRAIT_LIST: readonly TraitMeta[] = [
+  {
+    id: 'number_sense',
+    label: '숫자에 밝은 편',
+    summary: '금리와 복리 계산에 감이 빨라 금융감각이 높게 출발합니다.',
+    statBonus: { literacy: 9, career: 2 },
+  },
+  {
+    id: 'competitive',
+    label: '승부욕이 강함',
+    summary: '성취 동력이 강해 소득 역량이 빠르게 오르지만 스트레스를 받기 쉽습니다.',
+    statBonus: { career: 9, happiness: -2 },
+  },
+  {
+    id: 'cautious',
+    label: '신중하고 꼼꼼함',
+    summary: '충동 소비와 사기를 잘 피하며 금융감각과 건강이 안정적입니다.',
+    statBonus: { literacy: 6, health: 4 },
+  },
+  {
+    id: 'social',
+    label: '사람 만나는 걸 좋아함',
+    summary: '주변 인맥과 행복감이 높아 이직 기회와 가족 만족도에 강점이 있습니다.',
+    statBonus: { happiness: 9, career: 3 },
+  },
+  {
+    id: 'stamina',
+    label: '체력이 좋음',
+    summary: '야근과 통근을 잘 버티며 건강 바닥 위기를 덜 겪습니다.',
+    statBonus: { health: 11 },
+  },
+  {
+    id: 'curious',
+    label: '호기심이 많음',
+    summary: '새로운 기술과 투자 수단을 빨리 익혀 시야가 넓습니다.',
+    statBonus: { career: 5, literacy: 6 },
+  },
+] as const;
+
+export const CAREER_LABELS: Record<CareerId, string> = {
+  student: '학생',
+  conglomerate: '대기업 직장인',
+  tech_it: 'IT 개발 기획자',
+  sme_office: '중소기업 직장인',
+  public_servant: '공무원 공기업',
+  professional: '전문직',
+  startup_founder: '창업자 사업가',
+  fulltime_trader: '전업 투자자',
+  freelancer: '프리랜서 자영업',
+  retired: '은퇴',
+};
+
+export const HOUSING_LABELS: Record<HousingStatus, string> = {
+  parents: '부모님 댁',
+  monthly_rent: '월세',
+  jeonse: '전세',
+  owner: '자가 보유',
+};
+
+function pickWeighted<T extends { weight: number }>(
+  items: readonly T[],
+  roll: number,
+): T {
+  let acc = 0;
+  for (const item of items) {
+    acc += item.weight;
+    if (roll < acc) return item;
+  }
+  return items[items.length - 1]!;
+}
+
+export function generateBirthProfile(seedInput?: number): {
+  profile: BirthProfile;
+  nextRngState: number;
+} {
+  const seed = normalizeSeed(seedInput);
+  let rng = seed;
+
+  const r1 = nextRandom(rng);
+  rng = r1.nextState;
+  const cohort = pickWeighted(COHORT_LIST, r1.value);
+
+  const r2 = nextRandom(rng);
+  rng = r2.nextState;
+  const yearSpan = cohort.maxYear - cohort.minYear + 1;
+  const birthYear = cohort.minYear + Math.min(yearSpan - 1, Math.floor(r2.value * yearSpan));
+
+  const r3 = nextRandom(rng);
+  rng = r3.nextState;
+  const region = pickWeighted(REGION_LIST, r3.value);
+
+  const r4 = nextRandom(rng);
+  rng = r4.nextState;
+  const cityIdx = Math.min(region.cities.length - 1, Math.floor(r4.value * region.cities.length));
+  const birthCityName = region.cities[cityIdx]!;
+
+  // Exact uniform 1..100 percentile -> income decile 1..10 & exact 5-tier weights (5/15/50/20/10)
+  const r5 = nextRandom(rng);
+  rng = r5.nextState;
+  const exactTopPercentile = Math.max(1, Math.min(100, Math.floor(r5.value * 100) + 1));
+
+  let incomeDecile: number;
+  let birthTier: BirthTierId;
+  let birthPercentileLabel: string;
+
+  if (exactTopPercentile <= 5) {
+    incomeDecile = 10;
+    birthTier = 'top5';
+    birthPercentileLabel = `소득 상위 ${exactTopPercentile}%`;
+  } else if (exactTopPercentile <= 20) {
+    incomeDecile = exactTopPercentile <= 10 ? 10 : 9;
+    birthTier = 'upper';
+    birthPercentileLabel = `소득 상위 ${exactTopPercentile}%`;
+  } else if (exactTopPercentile <= 70) {
+    // 21..70 maps evenly to deciles 8..4
+    incomeDecile = 10 - Math.floor((exactTopPercentile - 1) / 10);
+    birthTier = 'middle';
+    birthPercentileLabel = `소득 상위 ${exactTopPercentile}%`;
+  } else if (exactTopPercentile <= 90) {
+    incomeDecile = exactTopPercentile <= 80 ? 3 : 2;
+    birthTier = 'lower';
+    birthPercentileLabel = `소득 하위 ${101 - exactTopPercentile}%`;
+  } else {
+    incomeDecile = 1;
+    birthTier = 'bottom10';
+    birthPercentileLabel = `소득 하위 ${101 - exactTopPercentile}%`;
+  }
+
+  const tierMeta = BIRTH_TIER_META[birthTier];
+
+  const r6 = nextRandom(rng);
+  rng = r6.nextState;
+  const traitIdx = Math.min(TRAIT_LIST.length - 1, Math.floor(r6.value * TRAIT_LIST.length));
+  const trait = TRAIT_LIST[traitIdx]!;
+
+  // Combined probability of cohort x region x birth tier
+  const combinedProbPct = Number(
+    (cohort.weight * region.weight * tierMeta.weight * 100).toFixed(2),
+  );
+
+  return {
+    profile: {
+      seed,
+      birthYear,
+      cohortId: cohort.id,
+      cohortLabel: cohort.label,
+      birthRegion: region.id,
+      birthRegionLabel: region.label,
+      birthCityName,
+      incomeDecile,
+      birthTier,
+      birthTierLabel: tierMeta.label,
+      birthPercentileLabel,
+      trait: trait.id,
+      traitLabel: trait.label,
+      traitSummary: trait.summary,
+      rarityPct: Math.max(0.01, combinedProbPct),
+    },
+    nextRngState: rng,
+  };
+}
+
+/**
+ * Formats an amount in 만원 (10,000 KRW) into clean Korean currency text.
+ * Example: 12450 -> "1억 2,450만 원", -3500 -> "-3,500만 원", 0 -> "0만 원"
+ */
+export function formatKrwMan(manValue: number, options?: { compact?: boolean }): string {
+  if (!Number.isFinite(manValue)) return '0만 원';
+  const rounded = Math.round(manValue);
+  const sign = rounded < 0 ? '-' : '';
+  const abs = Math.abs(rounded);
+
+  if (options?.compact) {
+    if (abs >= 10000) {
+      const eok = abs / 10000;
+      const formatted = eok >= 10 ? eok.toFixed(0) : eok.toFixed(1).replace(/\.0$/, '');
+      return `${sign}${formatted}억`;
+    }
+    if (abs === 0) return '0원';
+    return `${sign}${abs.toLocaleString('ko-KR')}만`;
+  }
+
+  if (abs >= 10000) {
+    const eok = Math.floor(abs / 10000);
+    const rem = abs % 10000;
+    if (rem === 0) {
+      return `${sign}${eok.toLocaleString('ko-KR')}억 원`;
+    }
+    return `${sign}${eok.toLocaleString('ko-KR')}억 ${rem.toLocaleString('ko-KR')}만 원`;
+  }
+  return `${sign}${abs.toLocaleString('ko-KR')}만 원`;
+}
