@@ -45,7 +45,7 @@ jobs:
           OPENDART_API_KEY: ${{ secrets.OPENDART_API_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'SecondOrderRadar/1.0 (contact@example.com)' }}
           INGEST_API_TOKEN: ${{ secrets.INGEST_API_TOKEN }}
-          PROD_SITE_URL: ${{ secrets.PROD_SITE_URL }}
+          PROD_SITE_URL: ${{ secrets.PROD_SITE_URL || 'https://roundfolio.net' }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             npm run sync-companies --workspace=packages/pipeline -- --dry-run

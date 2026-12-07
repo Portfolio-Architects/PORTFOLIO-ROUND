@@ -171,4 +171,36 @@ describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
       'POST https://radar.example.com/api/ingest/drafts',
     ]);
   });
+
+  it('reports exact missing env var name(s) when DRY_RUN is false', async () => {
+    await expect(
+      runCiEntrypoint({
+        dryRun: false,
+        prodSiteUrl: 'https://roundfolio.net',
+        ingestApiToken: '   ',
+      }),
+    ).rejects.toThrow(
+      'Missing required environment variable(s) when DRY_RUN is false: INGEST_API_TOKEN (both PROD_SITE_URL and INGEST_API_TOKEN are required)',
+    );
+
+    await expect(
+      runCiEntrypoint({
+        dryRun: false,
+        prodSiteUrl: '',
+        ingestApiToken: 'secret-token',
+      }),
+    ).rejects.toThrow(
+      'Missing required environment variable(s) when DRY_RUN is false: PROD_SITE_URL (both PROD_SITE_URL and INGEST_API_TOKEN are required)',
+    );
+
+    await expect(
+      runCiEntrypoint({
+        dryRun: false,
+        prodSiteUrl: '',
+        ingestApiToken: '',
+      }),
+    ).rejects.toThrow(
+      'Missing required environment variable(s) when DRY_RUN is false: PROD_SITE_URL, INGEST_API_TOKEN (both PROD_SITE_URL and INGEST_API_TOKEN are required)',
+    );
+  });
 });

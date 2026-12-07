@@ -25,12 +25,17 @@ export interface CiRunnerResult {
 
 export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<CiRunnerResult> {
   const dryRun = options.dryRun ?? (process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run'));
-  const prodSiteUrl = options.prodSiteUrl ?? process.env.PROD_SITE_URL ?? '';
-  const ingestToken = options.ingestApiToken ?? process.env.INGEST_API_TOKEN ?? '';
+  const prodSiteUrl = (options.prodSiteUrl ?? process.env.PROD_SITE_URL ?? '').trim();
+  const ingestToken = (options.ingestApiToken ?? process.env.INGEST_API_TOKEN ?? '').trim();
   const stepSummaryPath = options.stepSummaryPath ?? process.env.GITHUB_STEP_SUMMARY ?? '';
 
   if (!dryRun && (!prodSiteUrl || !ingestToken)) {
-    throw new Error('PROD_SITE_URL and INGEST_API_TOKEN are required when DRY_RUN is false');
+    const missing: string[] = [];
+    if (!prodSiteUrl) missing.push('PROD_SITE_URL');
+    if (!ingestToken) missing.push('INGEST_API_TOKEN');
+    throw new Error(
+      `Missing required environment variable(s) when DRY_RUN is false: ${missing.join(', ')} (both PROD_SITE_URL and INGEST_API_TOKEN are required)`,
+    );
   }
 
   // Fetch already-processed raw_items hashes + recent operator published/archived titles from prod D1
