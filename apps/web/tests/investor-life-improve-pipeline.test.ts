@@ -52,6 +52,12 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.fitness).toEqual(runB.fitness);
     expect(runA.metrics).toEqual(runB.metrics);
     expect(runA.endingDistribution).toEqual(runB.endingDistribution);
+    expect(runA.endingDistribution).toHaveLength(46);
+    expect(runA.eventPoolSize).toBeGreaterThanOrEqual(220);
+    expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
+    expect(runA.metrics.middleMedianNetWorthMan).toBeGreaterThan(0);
+    expect(Number.isFinite(runA.metrics.over10EokRatePct)).toBe(true);
+    expect(Number.isFinite(runA.metrics.safetyFamilyBankruptcyRatePct)).toBe(true);
     expect(runA.fitness.totalScore).toBeGreaterThan(40);
     expect(runA.fitness.totalScore).toBeLessThanOrEqual(100);
     expect(runA.metrics.invariantErrorCount).toBe(0);

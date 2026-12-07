@@ -84,8 +84,8 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
-    // Codex starts at 0 / 28 and expands cleanly
-    await expect(page.getByTestId('il-codex-count')).toHaveText('0 / 28');
+    // Codex starts at 0 / 46 and expands cleanly
+    await expect(page.getByTestId('il-codex-count')).toHaveText('0 / 46');
     await page.getByTestId('il-codex-toggle').click();
     await expect(page.getByTestId('il-codex-list')).toBeVisible();
     await expect(page.getByTestId('il-codex-item-early_fire_quiet')).toHaveAttribute(
@@ -217,8 +217,8 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await expect(page.getByTestId('il-reaction-feedback')).toContainText('의견을 남겼습니다');
     await expect(page.getByTestId('il-reaction-fun')).toBeDisabled();
 
-    // Codex updated to 1 / 28
-    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 28');
+    // Codex updated to 1 / 46
+    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 46');
 
     // Anonymous stats record button
     const [statsRes] = await Promise.all([
@@ -263,10 +263,10 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(types).toContain('WebApplication');
     expect(types).toContain('FAQPage');
 
-    // Reload and confirm codex persists 1 / 28
+    // Reload and confirm codex persists 1 / 46
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 28');
+    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 46');
 
     // Direct API security checks
     const origin = baseURL ?? 'http://127.0.0.1:4322';

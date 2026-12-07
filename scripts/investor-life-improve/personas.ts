@@ -86,6 +86,7 @@ function scoreWithNoise(
 
 function evaluateBaseWealthDelta(eff: EventChoiceEffect): number {
   const netAssets =
+    (eff.windfallCashMan ?? 0) +
     (eff.cashDeltaMan ?? 0) +
     (eff.krStockDeltaMan ?? 0) +
     (eff.usStockDeltaMan ?? 0) +
@@ -148,7 +149,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
       return scoreWithNoise(
         choices,
         (ch) => {
-          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket);
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
           let score = 0;
           score += (eff.statsDelta?.career ?? 0) * 3.2;
           score += (eff.statsDelta?.literacy ?? 0) * 1.1;
@@ -157,7 +160,23 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           score += (eff.incomeDeltaMan ?? 0) / 140;
           if (eff.incomeMultiplier) score += (eff.incomeMultiplier - 1) * 45;
           score += evaluateBaseWealthDelta(eff) * 0.7;
-          if (eff.addFlags?.some((f) => ['top_university', 'job_hopper', 'side_hustler'].includes(f))) {
+          if (
+            eff.addFlags?.some((f) =>
+              [
+                'top_university',
+                'job_hopper',
+                'side_hustler',
+                'arc_corporate_active',
+                'arc_global_active',
+                'arc_side_active',
+                'arc_corp_line',
+                'arc_corp_merit',
+                'arc_global_visa_ok',
+                'arc_side_lean',
+                'arc_side_profitable',
+              ].includes(f),
+            )
+          ) {
             score += 6;
           }
           if (eff.setCareer === 'conglomerate' || eff.setCareer === 'tech_it' || eff.setCareer === 'professional') {
@@ -194,7 +213,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
       return scoreWithNoise(
         choices,
         (ch) => {
-          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket);
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
           let score = 0;
           score += (eff.statsDelta?.literacy ?? 0) * 3.4;
           score += (eff.statsDelta?.career ?? 0) * 1.0;
@@ -202,7 +223,8 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           score += (eff.statsDelta?.happiness ?? 0) * 0.6;
           score += ((eff.usStockDeltaMan ?? 0) + (eff.krStockDeltaMan ?? 0)) / 220;
           score -= Math.max(0, eff.debtDeltaMan ?? 0) / 250;
-          score -= Math.max(0, eff.livingCostDeltaMan ?? 0) / 140;
+          score -= Math.max(0, eff.livingCostDeltaMan ?? 0) / 120;
+          if ((eff.livingCostDeltaMan ?? 0) < 0) score += 3;
           if (eff.incrementScamsDodged) score += 10;
           if (
             eff.addFlags?.some((f) =>
@@ -214,6 +236,12 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
                 'dividend_builder',
                 'pension_disciplined',
                 'crash_buyer',
+                'arc_lev_contrarian',
+                'arc_lev_contrarian_hit',
+                'arc_leverage_success',
+                'arc_fam_structured',
+                'arc_side_lean',
+                'arc_global_active',
               ].includes(f),
             )
           ) {
@@ -243,7 +271,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
       return scoreWithNoise(
         choices,
         (ch) => {
-          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket);
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
           let score = 0;
           score += (eff.highRiskDeltaMan ?? 0) / 120;
           score += ((eff.krStockDeltaMan ?? 0) + (eff.usStockDeltaMan ?? 0)) / 300;
@@ -254,7 +284,19 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           }
           if (
             eff.addFlags?.some((f) =>
-              ['startup_founder', 'fulltime_trader', 'yeonkkeul_buyer', 'margin_addicted'].includes(f),
+              [
+                'startup_founder',
+                'fulltime_trader',
+                'yeonkkeul_buyer',
+                'margin_addicted',
+                'arc_startup_active',
+                'arc_startup_bold',
+                'arc_realestate_active',
+                'arc_re_gap',
+                'arc_leverage_active',
+                'arc_lev_concentrated',
+                'arc_side_shop',
+              ].includes(f),
             )
           ) {
             score += 9;
@@ -288,19 +330,30 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
       return scoreWithNoise(
         choices,
         (ch) => {
-          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket);
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
           let score = 0;
           score += (eff.statsDelta?.happiness ?? 0) * 3.0;
           score += (eff.statsDelta?.health ?? 0) * 2.6;
           score += (eff.statsDelta?.literacy ?? 0) * 0.7;
-          score += (eff.cashDeltaMan ?? 0) / 280;
+          score += ((eff.cashDeltaMan ?? 0) + (eff.windfallCashMan ?? 0)) / 280;
           score -= Math.max(0, eff.debtDeltaMan ?? 0) / 160;
           score -= Math.max(0, eff.highRiskDeltaMan ?? 0) / 140;
           if ((eff.debtDeltaMan ?? 0) < 0) score += 6;
           if (eff.setCareer === 'public_servant') score += 11;
           if (
             eff.addFlags?.some((f) =>
-              ['married', 'has_child', 'safety_first', 'public_track', 'scam_cautious'].includes(f),
+              [
+                'married',
+                'has_child',
+                'safety_first',
+                'public_track',
+                'scam_cautious',
+                'arc_family_active',
+                'arc_fam_structured',
+                'arc_fam_overburdened',
+              ].includes(f),
             )
           ) {
             score += 8;
@@ -350,7 +403,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
       return scoreWithNoise(
         choices,
         (ch) => {
-          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket);
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
           const healthWeight = state.stats.health < 45 ? 3.2 : 1.2;
           const happyWeight = state.stats.happiness < 45 ? 2.5 : 1.1;
           const debtPenalty = state.otherDebtMan > 2000 ? 1 / 150 : 1 / 400;
@@ -364,6 +419,7 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           if (eff.incomeMultiplier) score += (eff.incomeMultiplier - 1) * 30;
           score -= Math.max(0, eff.debtDeltaMan ?? 0) * debtPenalty;
           if (eff.incrementScamsDodged) score += 7;
+          if (eff.startArcId) score += 3.5;
           return score;
         },
         rngState,

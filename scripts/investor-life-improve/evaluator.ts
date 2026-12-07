@@ -92,8 +92,13 @@ export interface DiagnosisReport {
     age38AvgCareer: number;
     age38AvgLiteracy: number;
     tierMedianNetWorthMan: Record<BirthTierId, number>;
+    middleMedianNetWorthMan: number;
     tierMonotonicPairs: number;
     lowerUpwardMobilityRatePct: number;
+    over10EokRatePct: number;
+    safetyFamilyBankruptcyRatePct: number;
+    arcEntryRatePct: number;
+    arcCompletionRatePct: number;
     invariantErrorCount: number;
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
@@ -109,6 +114,7 @@ export interface DiagnosisReport {
 
 export interface EvaluateSimulationOptions {
   runs?: number;
+  seedOffset?: number;
   offline?: boolean;
   siteUrl?: string;
   ingestToken?: string;
@@ -184,11 +190,13 @@ export async function fetchRemoteLiveTelemetry(options: {
 
 export function evaluateSimulationSync(options: {
   runs?: number;
+  seedOffset?: number;
   liveTelemetry?: InvestorLifeTelemetrySummary | null;
   tuningOverride?: InvestorLifeTuningConfig;
   generatedEventsOverride?: readonly LifeEventDefinition[];
 }): DiagnosisReport {
   const runs = Math.max(12, Math.floor(options.runs ?? 5000));
+  const seedOffset = Math.max(0, Math.floor(options.seedOffset ?? 0));
   const liveTelemetry = options.liveTelemetry ?? null;
 
   return withInvestorLifeRuntimeConfig(
@@ -232,6 +240,12 @@ export function evaluateSimulationSync(options: {
       let age38LiteracySum = 0;
       let lowerTotal = 0;
       let lowerUpwardSuccess = 0;
+      let completedCount = 0;
+      let over10EokCount = 0;
+      let safetyFamilyTotal = 0;
+      let safetyFamilyBankrupt = 0;
+      let arcEnteredRuns = 0;
+      let arcCompletedRuns = 0;
       let invariantErrorCount = 0;
       const sampleInvariantErrors: string[] = [];
 
@@ -245,7 +259,7 @@ export function evaluateSimulationSync(options: {
       for (let i = 0; i < runs; i += 1) {
         const persona = STRATEGY_PERSONAS[i % STRATEGY_PERSONAS.length]!;
         personaCounts[persona.id] += 1;
-        const seed = deterministicRunSeed(i);
+        const seed = deterministicRunSeed(seedOffset + i);
         let botRng = (seed ^ 0x9e3779b9) >>> 0;
         let state = startPlayingLife(createInitialLifeState(seed));
 
@@ -321,7 +335,24 @@ export function evaluateSimulationSync(options: {
 
         const endingId = state.result.ending.id;
         endingCounts[endingId] += 1;
+        completedCount += 1;
         netWorthByTier[state.profile.birthTier].push(state.result.finalNetWorthMan);
+
+        if (state.result.finalNetWorthMan >= 100000) {
+          over10EokCount += 1;
+        }
+        if (persona.id === 'safety_family') {
+          safetyFamilyTotal += 1;
+          if (state.endReason === 'bankruptcy' || endingId === 'margin_night_bankrupt') {
+            safetyFamilyBankrupt += 1;
+          }
+        }
+        if (state.activeArcIds.length > 0) {
+          arcEnteredRuns += 1;
+        }
+        if (state.flags.some((f) => f.startsWith('arc_') && (f.endsWith('_success') || f.endsWith('_fail')))) {
+          arcCompletedRuns += 1;
+        }
 
         if (state.profile.birthTier === 'lower' || state.profile.birthTier === 'bottom10') {
           lowerTotal += 1;
@@ -514,11 +545,22 @@ export function evaluateSimulationSync(options: {
       const monotonicScore = (tierMonotonicPairs / 4) * 5;
 
       const lowerUpwardMobilityRate = lowerTotal > 0 ? lowerUpwardSuccess / lowerTotal : 0;
+      const over10EokRate = completedCount > 0 ? over10EokCount / completedCount : 0;
+      const safetyFamilyBankruptcyRate =
+        safetyFamilyTotal > 0 ? safetyFamilyBankrupt / safetyFamilyTotal : 0;
+      const arcEntryRate = completedCount > 0 ? arcEnteredRuns / completedCount : 0;
+      const arcCompletionRate = completedCount > 0 ? arcCompletedRuns / completedCount : 0;
+
+      // Realistic Korean strategy difficulty band: 12%~28% full marks, penalized below 8% or above 32%
       let mobilityScore = 5;
       if (lowerUpwardMobilityRate < 0.08) {
-        mobilityScore = clamp((lowerUpwardMobilityRate / 0.08) * 5, 0, 5);
-      } else if (lowerUpwardMobilityRate > 0.65) {
-        mobilityScore = clamp(5 - (lowerUpwardMobilityRate - 0.65) * 10, 0, 5);
+        mobilityScore = clamp((lowerUpwardMobilityRate / 0.08) * 3.5, 0, 3.5);
+      } else if (lowerUpwardMobilityRate < 0.12) {
+        mobilityScore = clamp(3.5 + ((lowerUpwardMobilityRate - 0.08) / 0.04) * 1.5, 3.5, 5);
+      } else if (lowerUpwardMobilityRate > 0.32) {
+        mobilityScore = clamp(4.2 - (lowerUpwardMobilityRate - 0.32) * 12, 0, 4.2);
+      } else if (lowerUpwardMobilityRate > 0.28) {
+        mobilityScore = clamp(5 - ((lowerUpwardMobilityRate - 0.28) / 0.04) * 0.8, 4.2, 5);
       }
 
       const invariantScore = invariantErrorCount === 0 ? 5 : 0;
@@ -667,16 +709,16 @@ export function evaluateSimulationSync(options: {
         });
       }
 
-      if (lowerTotal > 0 && (lowerUpwardMobilityRate < 0.08 || lowerUpwardMobilityRate > 0.65)) {
+      if (lowerTotal > 0 && (lowerUpwardMobilityRate < 0.08 || lowerUpwardMobilityRate > 0.32)) {
         const pct = round2(lowerUpwardMobilityRate * 100);
         candidates.push({
           axis: 'economic_realism',
           severity: lowerUpwardMobilityRate < 0.08 ? 82 : 76,
           targetId: 'lower_upward_mobility',
-          summary: `하위 출발층 5억 이상 달성 비율 ${pct}% (권장 범위 8~65%)`,
+          summary: `하위 출발층 5억 이상 달성 비율 ${pct}% (권장 범위 12~28%)`,
           suggestedDirection:
-            lowerUpwardMobilityRate > 0.65
-              ? 'incomeDamping 강화 또는 고수익 선택지 편향 완화로 현실적 난이도 조정'
+            lowerUpwardMobilityRate > 0.32
+              ? '소득 감쇠·생활비·선택지 기회비용 강화로 현실적 난이도 조정'
               : '하위 출발층 역전 기회 사건 가중치 상향',
         });
       }
@@ -743,8 +785,13 @@ export function evaluateSimulationSync(options: {
           age38AvgCareer: age38Reached > 0 ? round2(age38CareerSum / age38Reached) : 0,
           age38AvgLiteracy: age38Reached > 0 ? round2(age38LiteracySum / age38Reached) : 0,
           tierMedianNetWorthMan,
+          middleMedianNetWorthMan: tierMedianNetWorthMan.middle,
           tierMonotonicPairs,
           lowerUpwardMobilityRatePct: round2(lowerUpwardMobilityRate * 100),
+          over10EokRatePct: round2(over10EokRate * 100),
+          safetyFamilyBankruptcyRatePct: round2(safetyFamilyBankruptcyRate * 100),
+          arcEntryRatePct: round2(arcEntryRate * 100),
+          arcCompletionRatePct: round2(arcCompletionRate * 100),
           invariantErrorCount,
           liveCompletionRatePct,
           livePeakDropBucket,
@@ -776,6 +823,7 @@ export async function evaluateSimulation(
 
   return evaluateSimulationSync({
     runs: options.runs,
+    seedOffset: options.seedOffset,
     liveTelemetry,
     tuningOverride: options.tuningOverride,
     generatedEventsOverride: options.generatedEventsOverride,
@@ -798,8 +846,8 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(`| 종합 건강도 | **${report.fitness.totalScore}** | 100 | ${report.fitness.liveEngagementIncluded ? '5축 합산' : '4축 85점 기준 100점 정규화'} |`);
   lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 쏠림 사건 ${report.metrics.skewedEventCount}건 |`);
   lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종 |`);
-  lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/28종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}) |`);
-  lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 38세 97+ 비율 ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
+  lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length}종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}) |`);
+  lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 중위 중앙값 ${report.metrics.middleMedianNetWorthMan.toLocaleString('en-US')}만, 10억+ ${report.metrics.over10EokRatePct}%, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 안정형 파산 ${report.metrics.safetyFamilyBankruptcyRatePct}%, 38세 97+ ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 아크 진입 ${report.metrics.arcEntryRatePct}%/완료 ${report.metrics.arcCompletionRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
   lines.push(
     `| 실유저 참여도 | ${report.fitness.humanEngagementScore ?? '대기'} | 15 | ${report.fitness.liveEngagementIncluded ? `완주율 ${report.metrics.liveCompletionRatePct ?? 0}%, 긍정 반응 ${report.metrics.livePositiveReactionRatePct ?? 0}%` : `실유저 ${report.liveRuns}판 (20판 미만 미반영)`} |`,
   );
@@ -855,7 +903,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   }
   lines.push('');
 
-  lines.push('## 28개 결말 분포');
+  lines.push(`## ${INVESTOR_LIFE_ENDINGS.length}개 결말 분포`);
   lines.push('');
   lines.push('| 결말 ID | 결말명 | 분류 | 건수 | 비중 |');
   lines.push('| --- | --- | --- | ---: | ---: |');

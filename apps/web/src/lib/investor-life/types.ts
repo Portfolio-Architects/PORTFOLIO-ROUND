@@ -40,13 +40,17 @@ export type MarketRegime = 'expansion' | 'sideways' | 'correction' | 'crash' | '
 export type EndingCategory = 'general' | 'special' | 'hidden';
 
 export type EndingId =
-  // Hidden (5)
+  // Hidden (9)
   | 'early_fire_quiet'
   | 'bottom_comeback_compound'
   | 'childhood_shareholder_50y'
   | 'margin_night_bankrupt'
   | 'fulltime_trader_solitude'
-  // Era / Region Special (7)
+  | 'arc_startup_exit'
+  | 'arc_contrarian_cycle_master'
+  | 'quiet_millionaire_minimalist'
+  | 'phoenix_debt_comeback'
+  // Era / Region / Arc Special (12)
   | 'imf_survivor_builder'
   | 'regional_to_seoul_roots'
   | 'hometown_compound_freedom'
@@ -54,7 +58,12 @@ export type EndingId =
   | 'yeonkkeul_wave_survivor'
   | 'genz_us_ai_builder'
   | 'suburb_commuter_pillar'
-  // General (16)
+  | 'arc_reconstruction_jackpot'
+  | 'arc_global_dollar_settler'
+  | 'arc_corporate_executive'
+  | 'arc_family_shield_balance'
+  | 'arc_solo_business_owner'
+  // General (25)
   | 'health_cost_retirement'
   | 'startup_game_changer'
   | 'high_birth_slipped'
@@ -70,7 +79,16 @@ export type EndingId =
   | 'family_and_time_first'
   | 'ordinary_salary_billion'
   | 'safety_deposit_citizen'
-  | 'steady_ordinary_life';
+  | 'steady_ordinary_life'
+  | 'arc_startup_debt_closure'
+  | 'arc_jeonse_trap_wipeout'
+  | 'arc_returnee_restart'
+  | 'arc_midlife_layoff_pivot'
+  | 'arc_fomo_burnout_scar'
+  | 'arc_family_burden_thin_retire'
+  | 'arc_self_employed_squeeze'
+  | 'thin_retirement_working_60s'
+  | 'inflation_eroded_saver';
 
 export interface PortfolioAllocation {
   cashPct: number;
@@ -121,8 +139,24 @@ export interface YearlyMarketData {
 
 export type EventCategory = 'youth' | 'career' | 'market' | 'life';
 
+export interface ScheduledArcEvent {
+  eventId: string;
+  arcId: string;
+  targetAge: number;
+  maxAge: number;
+}
+
+export interface ChoiceResolveContext {
+  /** When true, stochastic bets return neutral surface preview without peeking at RNG roll */
+  isPreview?: boolean;
+  /** Quality-audit only: force deterministic outcome branch so both success & failure copy are audited */
+  forceOutcome?: 'success' | 'failure';
+}
+
 export interface EventChoiceEffect {
   cashDeltaMan?: number;
+  /** Explicit external cash inflow (bonus, severance, exit payout, inheritance) */
+  windfallCashMan?: number;
   krStockDeltaMan?: number;
   usStockDeltaMan?: number;
   highRiskDeltaMan?: number;
@@ -147,6 +181,13 @@ export interface EventChoiceEffect {
   addChildhoodHabit?: string;
   incrementScamsDodged?: number;
   triggerEarlyFire?: boolean;
+  startArcId?: string;
+  scheduleEvent?: {
+    eventId: string;
+    arcId: string;
+    delayYears: number;
+    windowYears?: number;
+  };
   milestoneTag?: string;
   outcomeText?: string;
 }
@@ -160,7 +201,11 @@ export interface LifeEventChoice {
   condition?: (state: LifeSimState, market: YearlyMarketData) => boolean;
   effect:
     | EventChoiceEffect
-    | ((state: LifeSimState, market: YearlyMarketData) => EventChoiceEffect);
+    | ((
+        state: LifeSimState,
+        market: YearlyMarketData,
+        ctx?: ChoiceResolveContext,
+      ) => EventChoiceEffect);
 }
 
 export interface DeclarativeEventAuditMeta {
@@ -184,6 +229,8 @@ export interface LifeEventDefinition {
   maxAge: number;
   priority?: number;
   selectionWeight?: number;
+  /** True for Stage 2~4 arc chapters that only fire when scheduled by a prior choice */
+  isScheduledOnly?: boolean;
   declarativeAudit?: DeclarativeEventAuditMeta;
   title: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   description: string | ((state: LifeSimState, market: YearlyMarketData) => string);
@@ -274,6 +321,9 @@ export interface LifeSimState {
   allocation: PortfolioAllocation;
   flags: string[];
   seenEventIds: string[];
+  scheduledEvents: ScheduledArcEvent[];
+  activeArcIds: string[];
+  lowestNetWorthMan: number;
   crashesSurvived: number;
   scamsDodged: number;
   homeOwnedYears: number;

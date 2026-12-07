@@ -9,8 +9,8 @@
     "band92PlusMinRawDelta": 10
   },
   "incomeDamping": {
-    "thresholdMan": 6200,
-    "ratio": 0.36
+    "thresholdMan": 5800,
+    "ratio": 0.3
   },
   "eventWeightOverrides": {
     "youth_school_festival_booth": 1.65,

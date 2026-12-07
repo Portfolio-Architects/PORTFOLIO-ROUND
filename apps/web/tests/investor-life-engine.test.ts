@@ -27,7 +27,15 @@ import {
 } from '../src/lib/investor-life/engine.js';
 import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
 import {
+  resolveContextualInvestEffect,
+  resolveDebtRepayEffect,
+  rollDeterministicOutcome,
+} from '../src/lib/investor-life/choice-helpers.js';
+import { ARC_EVENTS } from '../src/lib/investor-life/events-arcs.js';
+import {
+  auditEndingsWritingCompliance,
   auditEventsEraAnachronisms,
+  auditEventWritingCompliance,
   PRE_2000_FORBIDDEN,
   PRE_2010_FORBIDDEN,
 } from '../src/lib/investor-life/quality-rules.js';
@@ -52,17 +60,21 @@ function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState
     mortgageDebtMan: 0,
     otherDebtMan: 0,
     annualIncomeMan: 5500,
+    annualLivingCostMan: 3200,
+    lowestNetWorthMan: 5000,
     allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
     flags: [],
+    scheduledEvents: [],
+    activeArcIds: [],
     crashesSurvived: 1,
     scamsDodged: 0,
     ...overrides,
   };
 }
 
-describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트 풀(150+)·28개 결말 검증', () => {
-  it('150종 이상 고유 이벤트 풀의 ID 중복 0건, 사건당 3~5개 선택지, 상시 3개 이상 선택 가능을 보장한다', () => {
-    expect(ALL_LIFE_EVENTS.length).toBeGreaterThanOrEqual(150);
+describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트 풀(220+)·7개 연작 아크·46개 결말 검증', () => {
+  it('220종 이상 고유 이벤트 풀의 ID 중복 0건, 사건당 3~5개 선택지, 상시 3개 이상 선택 가능을 보장한다', () => {
+    expect(ALL_LIFE_EVENTS.length).toBeGreaterThanOrEqual(220);
 
     const idSet = new Set<string>();
     for (const ev of ALL_LIFE_EVENTS) {
@@ -236,15 +248,21 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(gangnamIds).not.toEqual(ruralIds);
   });
 
-  it('28개 인생 결말(일반 16, 특수 7, 히든 5)이 모두 도달 가능하며 데드 결말이 0건이다', () => {
-    expect(INVESTOR_LIFE_ENDINGS).toHaveLength(28);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'general')).toHaveLength(16);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'special')).toHaveLength(7);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'hidden')).toHaveLength(5);
+  it('46개 인생 결말(일반 25, 특수 12, 히든 9)이 모두 도달 가능하며 데드 결말이 0건이다', () => {
+    expect(INVESTOR_LIFE_ENDINGS).toHaveLength(46);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'general')).toHaveLength(25);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'special')).toHaveLength(12);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'hidden')).toHaveLength(9);
 
     const baseProfile = generateBirthProfile(555).profile;
+    const midSeoul = {
+      ...baseProfile,
+      birthYear: 1986,
+      birthTier: 'middle' as const,
+      birthRegion: 'seoul_other' as const,
+    };
     const cases: Array<{ expected: EndingId; state: LifeSimState; reason: LifeEndReason }> = [
-      // Hidden 5
+      // Hidden 9
       {
         expected: 'early_fire_quiet',
         reason: 'early_fire',
@@ -254,7 +272,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'bottom_comeback_compound',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthTier: 'bottom10' },
+          profile: { ...midSeoul, birthTier: 'bottom10' },
           usStockMan: 110000,
         }),
       },
@@ -262,11 +280,11 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'childhood_shareholder_50y',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           flags: ['childhood_shareholder'],
-          krStockMan: 25000,
-          usStockMan: 25000,
+          krStockMan: 22000,
+          usStockMan: 22000,
         }),
       },
       {
@@ -278,43 +296,89 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'fulltime_trader_solitude',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           career: 'fulltime_trader',
           flags: ['fulltime_trader'],
-          usStockMan: 45000,
+          usStockMan: 35000,
         }),
       },
-      // Special 7
+      {
+        expected: 'arc_startup_exit',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_startup_success'],
+          cashMan: 40000,
+          usStockMan: 30000,
+        }),
+      },
+      {
+        expected: 'arc_contrarian_cycle_master',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_leverage_success'],
+          stats: { career: 55, literacy: 72, happiness: 58, health: 62 },
+          cashMan: 20000,
+          usStockMan: 25000,
+        }),
+      },
+      {
+        expected: 'quiet_millionaire_minimalist',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          annualLivingCostMan: 1720,
+          cashMan: 30000,
+          krStockMan: 20000,
+          usStockMan: 55000,
+        }),
+      },
+      {
+        expected: 'phoenix_debt_comeback',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          lowestNetWorthMan: -2500,
+          cashMan: 20000,
+          usStockMan: 20000,
+        }),
+      },
+      // Special 12
       {
         expected: 'imf_survivor_builder',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1972, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: { ...midSeoul, birthYear: 1972 },
           currentRegion: 'seoul_other',
           flags: ['survived_imf'],
           housing: 'owner',
-          homeValueMan: 70000,
-          cashMan: 20000,
+          homeValueMan: 50000,
+          cashMan: 15000,
         }),
       },
       {
         expected: 'regional_to_seoul_roots',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'rural_town' },
+          profile: { ...midSeoul, birthRegion: 'rural_town' },
           currentRegion: 'seoul_other',
           housing: 'owner',
-          homeValueMan: 65000,
+          homeValueMan: 55000,
         }),
       },
       {
         expected: 'hometown_compound_freedom',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'regional_metro' },
+          profile: { ...midSeoul, birthRegion: 'regional_metro' },
           currentRegion: 'regional_metro',
-          usStockMan: 50000,
+          usStockMan: 40000,
           cashMan: 15000,
         }),
       },
@@ -322,7 +386,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'gangnam_own_pace',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1990, birthTier: 'middle', birthRegion: 'seoul_gangnam' },
+          profile: { ...midSeoul, birthRegion: 'seoul_gangnam' },
           currentRegion: 'seoul_gangnam',
           stats: { career: 60, literacy: 60, happiness: 82, health: 78 },
         }),
@@ -331,35 +395,91 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'yeonkkeul_wave_survivor',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1991, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: { ...midSeoul, birthYear: 1991 },
           currentRegion: 'seoul_other',
           flags: ['yeonkkeul_buyer'],
           housing: 'owner',
-          homeValueMan: 60000,
+          homeValueMan: 42000,
         }),
       },
       {
         expected: 'genz_us_ai_builder',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 2000, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: { ...midSeoul, birthYear: 2000 },
           currentRegion: 'seoul_other',
           flags: ['us_stock_believer'],
-          usStockMan: 45000,
+          usStockMan: 32000,
         }),
       },
       {
         expected: 'suburb_commuter_pillar',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'metro_suburb' },
+          profile: { ...midSeoul, birthRegion: 'metro_suburb' },
           currentRegion: 'metro_suburb',
           flags: ['married', 'has_child'],
-          cashMan: 30000,
-          usStockMan: 30000,
+          cashMan: 25000,
+          usStockMan: 25000,
         }),
       },
-      // General 16
+      {
+        expected: 'arc_reconstruction_jackpot',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_realestate_success'],
+          housing: 'owner',
+          homeValueMan: 55000,
+        }),
+      },
+      {
+        expected: 'arc_global_dollar_settler',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_global_success'],
+          usStockMan: 45000,
+        }),
+      },
+      {
+        expected: 'arc_corporate_executive',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_corporate_success'],
+          cashMan: 25000,
+          usStockMan: 25000,
+        }),
+      },
+      {
+        expected: 'arc_family_shield_balance',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_family_success'],
+          stats: { career: 55, literacy: 55, happiness: 68, health: 65 },
+          cashMan: 15000,
+          krStockMan: 10000,
+          usStockMan: 10000,
+        }),
+      },
+      {
+        expected: 'arc_solo_business_owner',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_side_success'],
+          cashMan: 20000,
+          usStockMan: 20000,
+        }),
+      },
+      // General 25
       {
         expected: 'health_cost_retirement',
         reason: 'health_crisis',
@@ -372,18 +492,19 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'startup_game_changer',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           career: 'startup_founder',
           flags: ['startup_founder'],
-          cashMan: 80000,
+          cashMan: 65000,
+          usStockMan: 15000,
         }),
       },
       {
         expected: 'high_birth_slipped',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'top5', birthRegion: 'seoul_other' },
+          profile: { ...midSeoul, birthTier: 'top5' },
           currentRegion: 'seoul_other',
           cashMan: 5000,
           krStockMan: 5000,
@@ -394,7 +515,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'high_birth_steward',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'upper', birthRegion: 'seoul_other' },
+          profile: { ...midSeoul, birthTier: 'upper' },
           currentRegion: 'seoul_other',
           cashMan: 40000,
           krStockMan: 40000,
@@ -402,10 +523,94 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         }),
       },
       {
+        expected: 'arc_startup_debt_closure',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_startup_fail'],
+          cashMan: 12000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_jeonse_trap_wipeout',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_realestate_fail'],
+          cashMan: 10000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_returnee_restart',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_global_fail'],
+          cashMan: 15000,
+          krStockMan: 5000,
+          usStockMan: 10000,
+        }),
+      },
+      {
+        expected: 'arc_midlife_layoff_pivot',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_corporate_fail'],
+          cashMan: 15000,
+          krStockMan: 5000,
+          usStockMan: 10000,
+        }),
+      },
+      {
+        expected: 'arc_fomo_burnout_scar',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_leverage_fail'],
+          cashMan: 10000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_family_burden_thin_retire',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_family_fail'],
+          cashMan: 10000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_self_employed_squeeze',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_side_fail'],
+          cashMan: 12000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
         expected: 'scam_proof_defender',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           scamsDodged: 3,
           stats: { career: 55, literacy: 80, happiness: 55, health: 65 },
@@ -415,7 +620,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'three_crash_survivor',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           crashesSurvived: 4,
           cashMan: 25000,
@@ -426,29 +631,29 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'dividend_pension_retiree',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           flags: ['dividend_builder'],
-          cashMan: 25000,
-          usStockMan: 30000,
+          cashMan: 22000,
+          usStockMan: 24000,
         }),
       },
       {
         expected: 'stock_focus_renter',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           housing: 'monthly_rent',
-          krStockMan: 35000,
-          usStockMan: 35000,
+          krStockMan: 22000,
+          usStockMan: 24000,
         }),
       },
       {
         expected: 'debt_free_home_peace',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           housing: 'owner',
           homeValueMan: 45000,
@@ -460,17 +665,17 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'career_salary_climber',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           stats: { career: 84, literacy: 55, happiness: 55, health: 65 },
-          annualIncomeMan: 11000,
+          annualIncomeMan: 9500,
         }),
       },
       {
         expected: 'public_servant_steady',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           career: 'public_servant',
           flags: ['public_track'],
@@ -480,7 +685,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'late_bloomer_40s',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           flags: ['late_awakening'],
           cashMan: 20000,
@@ -491,7 +696,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'family_and_time_first',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           flags: ['married'],
           stats: { career: 55, literacy: 55, happiness: 84, health: 70 },
@@ -501,7 +706,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expected: 'ordinary_salary_billion',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           housing: 'owner',
           homeValueMan: 70000,
@@ -513,22 +718,48 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         }),
       },
       {
+        expected: 'inflation_eroded_saver',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          housing: 'jeonse',
+          allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
+          cashMan: 18000,
+          krStockMan: 2000,
+          usStockMan: 2000,
+        }),
+      },
+      {
         expected: 'safety_deposit_citizen',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
+          housing: 'jeonse',
           allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
-          cashMan: 25000,
-          krStockMan: 2000,
-          usStockMan: 2000,
+          cashMan: 26000,
+          krStockMan: 3000,
+          usStockMan: 3000,
+        }),
+      },
+      {
+        expected: 'thin_retirement_working_60s',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          housing: 'jeonse',
+          cashMan: 6000,
+          krStockMan: 5000,
+          usStockMan: 5000,
         }),
       },
       {
         expected: 'steady_ordinary_life',
         reason: 'retirement_60',
         state: makeBaseEndedState({
-          profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' },
+          profile: midSeoul,
           currentRegion: 'seoul_other',
           cashMan: 8000,
           krStockMan: 8000,
@@ -543,7 +774,324 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(result.id, `Expected ending ${c.expected}`).toBe(c.expected);
       reached.add(result.id);
     }
-    expect(reached.size).toBe(28);
+    expect(reached.size).toBe(46);
+  });
+
+  it('7개 멀티챕터 연작 아크가 Stage 1 -> Stage 2 -> Stage 3/4로 예약·분기되고 판당 최대 2개 아크로 제한된다', () => {
+    expect(ARC_EVENTS).toHaveLength(26);
+    const stage1Events = ARC_EVENTS.filter((e) => !e.isScheduledOnly);
+    const followUpEvents = ARC_EVENTS.filter((e) => e.isScheduledOnly);
+    expect(stage1Events).toHaveLength(7);
+    expect(followUpEvents).toHaveLength(19);
+
+    const { profile, nextRngState } = generateBirthProfile(70707);
+    const base = buildLifeStateFromProfile(
+      { ...profile, birthYear: 1990, birthRegion: 'seoul_other', birthTier: 'middle' },
+      nextRngState,
+      'playing',
+    );
+    const startupS1 = ARC_EVENTS.find((e) => e.id === 'arc_startup_s1_founding')!;
+    const market2018 = resolveMarketYear(2018, 'expansion', 123).market;
+    let state: LifeSimState = {
+      ...base,
+      age: 28,
+      year: 2018,
+      career: 'tech_it',
+      annualIncomeMan: 5500,
+      cashMan: 6000,
+      currentMarket: market2018,
+      currentEvent: startupS1,
+    };
+
+    // Stage 1 enters arc_startup and schedules Stage 2 three years later
+    state = resolveYearlyChoice(state, 'arc_startup_cofound_lean');
+    expect(state.activeArcIds).toContain('arc_startup');
+    expect(state.flags).toContain('arc_startup_active');
+    expect(state.scheduledEvents.some((s) => s.eventId === 'arc_startup_s2_crunch' && s.targetAge === 31)).toBe(
+      true,
+    );
+
+    // Advance until Stage 2 fires via scheduler (avoiding high-priority collision years)
+    const triggeredArcStages: string[] = [];
+    for (let step = 0; step < 18 && state.phase === 'playing'; step += 1) {
+      const ev = state.currentEvent!;
+      if (ev.id.startsWith('arc_startup_s')) {
+        triggeredArcStages.push(ev.id);
+      }
+      const choices = getVisibleChoices(ev, state, state.currentMarket);
+      state = resolveYearlyChoice(state, choices[0]!.id);
+    }
+
+    expect(triggeredArcStages).toContain('arc_startup_s2_crunch');
+    expect(triggeredArcStages).toContain('arc_startup_s3_inflection');
+    expect(triggeredArcStages).toContain('arc_startup_s4_settlement');
+    expect(
+      state.flags.includes('arc_startup_success') || state.flags.includes('arc_startup_fail'),
+    ).toBe(true);
+
+    // Once activeArcIds.length >= 2, no 3rd Stage 1 arc can be entered
+    const cappedState: LifeSimState = {
+      ...base,
+      age: 34,
+      year: 2024,
+      career: 'conglomerate',
+      activeArcIds: ['arc_startup', 'arc_global'],
+    };
+    for (const s1 of stage1Events) {
+      expect(s1.condition?.(cappedState, cappedState.currentMarket)).toBe(false);
+    }
+  });
+
+  it('고위험 확률 선택지는 시드 결정성과 isPreview 봇 투시 차단을 보장하고, 공짜 주식·부채 탕감을 원천 차단한다', () => {
+    const base = startPlayingLife(createInitialLifeState(202607));
+    const outcomes = new Set<string>();
+
+    for (let seed = 1; seed <= 80; seed += 1) {
+      const s = { ...base, age: 32, profile: { ...base.profile, seed } };
+      const params = {
+        state: s,
+        eventId: 'test_gamble',
+        choiceId: 'bold_bet',
+        successProb: 0.45,
+        preview: { debtDeltaMan: 1000, outcomeText: 'preview_neutral' },
+        success: { windfallCashMan: 5000, outcomeText: 'win_branch' },
+        failure: { cashDeltaMan: -3000, outcomeText: 'lose_branch' },
+      };
+
+      // Deterministic repeatability
+      const first = rollDeterministicOutcome(params);
+      const second = rollDeterministicOutcome(params);
+      expect(first).toEqual(second);
+      outcomes.add(first.outcomeText ?? '');
+
+      // Preview must NEVER leak win/lose outcome
+      const preview = rollDeterministicOutcome({ ...params, ctx: { isPreview: true } });
+      expect(preview).toEqual(params.preview);
+
+      // Force outcomes for dual-branch quality audits
+      expect(rollDeterministicOutcome({ ...params, ctx: { forceOutcome: 'success' } })).toEqual(
+        params.success,
+      );
+      expect(rollDeterministicOutcome({ ...params, ctx: { forceOutcome: 'failure' } })).toEqual(
+        params.failure,
+      );
+    }
+    expect(outcomes.has('win_branch')).toBe(true);
+    expect(outcomes.has('lose_branch')).toBe(true);
+
+    // Contextual invest strictly shifts from cashMan (zero free equity creation)
+    const thinCashState: LifeSimState = {
+      ...base,
+      age: 30,
+      year: 2024,
+      cashMan: 250,
+      usStockMan: 1000,
+      otherDebtMan: 0,
+    };
+    const thinEff = resolveContextualInvestEffect({
+      state: thinCashState,
+      market: thinCashState.currentMarket,
+      targetBucket: 'usStockMan',
+      amountMan: 1500,
+      minBufferMan: 600,
+      successText: '정상 매수',
+    });
+    expect((thinEff.usStockDeltaMan ?? 0) + (thinEff.cashDeltaMan ?? 0)).toBeLessThanOrEqual(0);
+    expect(thinEff.usStockDeltaMan ?? 0).toBeLessThanOrEqual(thinCashState.cashMan);
+
+    // Contextual debt repay never erases debt beyond available cash (zero free debt printing)
+    const lowCashDebtState: LifeSimState = {
+      ...base,
+      age: 32,
+      cashMan: 200,
+      otherDebtMan: 5000,
+    };
+    const repayEff = resolveDebtRepayEffect({
+      state: lowCashDebtState,
+      market: lowCashDebtState.currentMarket,
+      maxRepayMan: 3000,
+      successText: '상환 완료',
+    });
+    expect(Math.abs(repayEff.debtDeltaMan ?? 0)).toBeLessThanOrEqual(lowCashDebtState.cashMan);
+    expect(repayEff.cashDeltaMan ?? 0).toBe(repayEff.debtDeltaMan ?? 0);
+
+    // Engine-level double-entry guard: adult equity addition without explicit cash/debt outflow transfers strictly from cashMan
+    const synthEvent = {
+      id: 'test_double_entry_equity',
+      category: 'market' as const,
+      minAge: 20,
+      maxAge: 59,
+      title: '복식부기 검증',
+      description: '현금 한도 내 자산 이동만 허용합니다.',
+      choices: [
+        {
+          id: 'c1',
+          label: '주식 편입',
+          detail: '현금에서 주식 이동',
+          effect: { krStockDeltaMan: 2000 },
+        },
+        {
+          id: 'c2',
+          label: '부채 상환',
+          detail: '현금에서 부채 상환',
+          effect: { debtDeltaMan: -2000 },
+        },
+        {
+          id: 'c3',
+          label: '유지',
+          detail: '유지',
+          effect: {},
+        },
+      ],
+    };
+    const neutralMarket = {
+      ...base.currentMarket,
+      kospiPct: 3.72,
+      usStockKrwPct: 4.18,
+      highRiskPct: 5.3,
+      depositRatePct: 2.36,
+      inflationPct: 2.0,
+      loanRatePct: 4.0,
+    };
+    const adultLowCash: LifeSimState = {
+      ...base,
+      age: 28,
+      year: 2024,
+      currentRegion: 'seoul_other',
+      career: 'sme_office',
+      housing: 'parents',
+      annualIncomeMan: 2000,
+      annualLivingCostMan: 2500,
+      allocation: { cashPct: 100, krStockPct: 0, usStockPct: 0, highRiskPct: 0 },
+      cashMan: 400,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 3000,
+      currentMarket: neutralMarket,
+      currentEvent: synthEvent,
+    };
+    const afterEquity = resolveYearlyChoice(adultLowCash, 'c1');
+    // Only up to 400 cash could move into krStock (not 2000 minted out of thin air)
+    expect(afterEquity.krStockMan).toBeLessThanOrEqual(400);
+
+    const afterRepay = resolveYearlyChoice(adultLowCash, 'c2');
+    // Could repay at most 400 from cashMan (debt cannot drop by 2000 for free)
+    expect(afterRepay.otherDebtMan).toBeGreaterThanOrEqual(2600);
+
+    // Dual-branch writing & endings compliance across all 222+ events and 46 endings
+    expect(auditEventWritingCompliance(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS)).toEqual([]);
+  });
+
+  it('19세 학자금 회피 일관성, 이자 선차감, 51세 조기 FIRE, 리밸런싱 후 공짜주식 차단, 저현금 아크 플래그 및 아크 나비효과 보존을 보장한다', () => {
+    const { profile, nextRngState } = generateBirthProfile(123456);
+    const b10Profile = {
+      ...profile,
+      birthYear: 1995,
+      birthTier: 'bottom10' as const,
+      birthRegion: 'seoul_other' as const,
+    };
+    const b10Base = buildLifeStateFromProfile(b10Profile, nextRngState, 'playing');
+
+    // 1. Choosing work_avoid_student_loan at age 19 must NOT slap automatic student loan debt
+    const loanEv = ALL_LIFE_EVENTS.find((e) => e.id === 'youth_19_first_account_loan')!;
+    const age19State: LifeSimState = {
+      ...b10Base,
+      age: 19,
+      year: 2014,
+      cashMan: 100,
+      otherDebtMan: 0,
+      currentEvent: loanEv,
+    };
+    const afterAvoidLoan = resolveYearlyChoice(age19State, 'work_avoid_student_loan');
+    expect(afterAvoidLoan.flags).toContain('avoided_student_loan');
+    expect(afterAvoidLoan.otherDebtMan).toBe(0);
+
+    // 2. Mandatory otherInterest must be deducted BEFORE discretionary lifestyle / filial spending
+    const neutralMkt = {
+      ...b10Base.currentMarket,
+      kospiPct: 2.0,
+      usStockKrwPct: 2.0,
+      highRiskPct: 2.0,
+      depositRatePct: 2.5,
+      loanRatePct: 8.0,
+      inflationPct: 2.0,
+    };
+    const quietEvent = ALL_LIFE_EVENTS.find((e) => e.id === 'life_general_sleep_routine')!;
+    const indebtedPublicServant: LifeSimState = {
+      ...b10Base,
+      age: 26,
+      year: 2021,
+      career: 'public_servant',
+      housing: 'parents',
+      annualIncomeMan: 3450,
+      annualLivingCostMan: 2500,
+      cashMan: 0,
+      otherDebtMan: 4600,
+      currentMarket: neutralMkt,
+      currentEvent: quietEvent,
+    };
+    const afterOneYear = resolveYearlyChoice(indebtedPublicServant, quietEvent.choices[0]!.id);
+    // Debt must NOT grow when income (3450) exceeds living (2380) + interest (~391)
+    expect(afterOneYear.otherDebtMan).toBeLessThanOrEqual(indebtedPublicServant.otherDebtMan);
+
+    // 3. Early FIRE at maxAge (51 -> settles at 52) must always award early_fire_quiet
+    const fireEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_fire_10eok_offer')!;
+    expect(fireEv.maxAge).toBe(51);
+    const fireState: LifeSimState = {
+      ...b10Base,
+      age: 51,
+      year: 2046,
+      cashMan: 40000,
+      usStockMan: 70000,
+      stats: { career: 70, literacy: 75, happiness: 70, health: 70 },
+      currentEvent: fireEv,
+    };
+    const afterFire = resolveYearlyChoice(fireState, 'accept_early_fire');
+    expect(afterFire.phase).toBe('ended');
+    expect(afterFire.result?.ending.id).toBe('early_fire_quiet');
+    expect(afterFire.result?.finalAge).toBe(52);
+
+    // 4. arc_lev_cut_loss returns partial cash proceeds instead of burning 100% of trimmed highRisk
+    const levS2 = ARC_EVENTS.find((e) => e.id === 'arc_leverage_s2_whipsaw')!;
+    const cutLoss = levS2.choices.find((c) => c.id === 'arc_lev_cut_loss')!;
+    const cutEff = resolveChoiceEffect(levS2.id, cutLoss, { ...b10Base, highRiskMan: 5000 }, neutralMkt);
+    expect(cutEff.highRiskDeltaMan).toBe(-2750);
+    expect(cutEff.cashDeltaMan).toBeGreaterThan(1500);
+
+    // 5. market_single_stock_crash:check_moat_shift_etf cannot mint free US stock if krStockMan was rebalanced to 0
+    const singleCrash = ALL_LIFE_EVENTS.find((e) => e.id === 'market_single_stock_crash')!;
+    const shiftChoice = singleCrash.choices.find((c) => c.id === 'check_moat_shift_etf')!;
+    const zeroKrEff = resolveChoiceEffect(singleCrash.id, shiftChoice, { ...b10Base, krStockMan: 0 }, neutralMkt);
+    expect(zeroKrEff.krStockDeltaMan).toBe(0);
+    expect(zeroKrEff.usStockDeltaMan).toBe(0);
+
+    // 6. Low-cash arc_global_frugal_fx preserves arc_global_visa_ok flag
+    const globalS2 = ARC_EVENTS.find((e) => e.id === 'arc_global_s2_visa')!;
+    const frugalFx = globalS2.choices.find((c) => c.id === 'arc_global_frugal_fx')!;
+    const lowCashGlobal = resolveChoiceEffect(
+      globalS2.id,
+      frugalFx,
+      { ...b10Base, cashMan: 100, stats: { career: 60, literacy: 60, happiness: 60, health: 60 } },
+      neutralMkt,
+    );
+    expect(lowCashGlobal.addFlags).toContain('arc_global_visa_ok');
+
+    // 7. buildButterflyReport preserves completed multi-chapter arc turning points even with 5+ childhood habits
+    const crowdedButterfly = buildButterflyReport({
+      ...b10Base,
+      flags: [
+        'childhood_shareholder',
+        'econ_club',
+        'resell_hustler',
+        'allowance_ledger',
+        'top_university',
+        'arc_startup_success',
+      ],
+    });
+    expect(crowdedButterfly).toHaveLength(4);
+    expect(crowdedButterfly.some((b) => b.habit.includes('공동창업'))).toBe(true);
   });
 
   it('선택지 순서가 (seed, age, event.id) 기준으로 결정적 셔플되어 해금 선택지가 항상 마지막에 고정되지 않는다', () => {

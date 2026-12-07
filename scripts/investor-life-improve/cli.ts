@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INVESTOR_LIFE_ENDINGS } from '../../apps/web/src/lib/investor-life/endings.js';
 import {
   compileDeclarativeEvents,
   DeclarativeLifeEventsArraySchema,
@@ -641,7 +642,7 @@ async function main(): Promise<void> {
       offline,
     });
     console.log(
-      `[diagnose] Fitness Score: ${report.fitness.totalScore}/100 (runs=${report.runs}, mode=${report.liveTelemetryMode}, skewed=${report.metrics.skewedEventCount}, zeroExposure=${report.metrics.zeroExposureEventCount}, reachedEndings=${report.metrics.reachedEndingsCount}/28)`,
+      `[diagnose] Fitness Score: ${report.fitness.totalScore}/100 (runs=${report.runs}, mode=${report.liveTelemetryMode}, skewed=${report.metrics.skewedEventCount}, zeroExposure=${report.metrics.zeroExposureEventCount}, reachedEndings=${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length})`,
     );
     if (paths) {
       console.log(`[diagnose] Written: ${paths.mdPath}`);

@@ -18,6 +18,7 @@ import {
   DeclarativeLifeEventsArraySchema,
 } from '../../apps/web/src/lib/investor-life/generated-events.js';
 import {
+  auditEndingsWritingCompliance,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
@@ -76,49 +77,77 @@ function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState
     mortgageDebtMan: 0,
     otherDebtMan: 0,
     annualIncomeMan: 5500,
+    annualLivingCostMan: 3200,
+    lowestNetWorthMan: 5000,
     allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
     flags: [],
+    scheduledEvents: [],
+    activeArcIds: [],
     crashesSurvived: 1,
     scamsDodged: 0,
     ...overrides,
   };
 }
 
-function verifyAll28EndingsReachable(): string[] {
+function verifyAll46EndingsReachable(): string[] {
   const errors: string[] = [];
-  if (INVESTOR_LIFE_ENDINGS.length !== 28) {
-    errors.push(`Expected 28 endings, got ${INVESTOR_LIFE_ENDINGS.length}`);
+  if (INVESTOR_LIFE_ENDINGS.length !== 46) {
+    errors.push(`Expected 46 endings, got ${INVESTOR_LIFE_ENDINGS.length}`);
   }
   const baseProfile = generateBirthProfile(555).profile;
+  const midSeoul = { ...baseProfile, birthYear: 1986, birthTier: 'middle' as const, birthRegion: 'seoul_other' as const };
   const cases: Array<{ expected: EndingId; state: LifeSimState; reason: LifeEndReason }> = [
+    // Hidden (9)
     { expected: 'early_fire_quiet', reason: 'early_fire', state: makeBaseEndedState({ age: 48, cashMan: 110000 }) },
-    { expected: 'bottom_comeback_compound', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'bottom10' }, usStockMan: 110000 }) },
-    { expected: 'childhood_shareholder_50y', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 }, currentRegion: 'seoul_other', flags: ['childhood_shareholder'], krStockMan: 25000, usStockMan: 25000 }) },
+    { expected: 'bottom_comeback_compound', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'bottom10' }, usStockMan: 110000 }) },
+    { expected: 'childhood_shareholder_50y', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['childhood_shareholder'], krStockMan: 22000, usStockMan: 22000 }) },
     { expected: 'margin_night_bankrupt', reason: 'bankruptcy', state: makeBaseEndedState({ cashMan: 0, krStockMan: 0, usStockMan: 0, otherDebtMan: 15000 }) },
-    { expected: 'fulltime_trader_solitude', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 }, currentRegion: 'seoul_other', career: 'fulltime_trader', flags: ['fulltime_trader'], usStockMan: 45000 }) },
-    { expected: 'imf_survivor_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1972, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['survived_imf'], housing: 'owner', homeValueMan: 70000, cashMan: 20000 }) },
-    { expected: 'regional_to_seoul_roots', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'rural_town' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 65000 }) },
-    { expected: 'hometown_compound_freedom', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'regional_metro' }, currentRegion: 'regional_metro', usStockMan: 50000, cashMan: 15000 }) },
-    { expected: 'gangnam_own_pace', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1990, birthTier: 'middle', birthRegion: 'seoul_gangnam' }, currentRegion: 'seoul_gangnam', stats: { career: 60, literacy: 60, happiness: 82, health: 78 } }) },
-    { expected: 'yeonkkeul_wave_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1991, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['yeonkkeul_buyer'], housing: 'owner', homeValueMan: 60000 }) },
-    { expected: 'genz_us_ai_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 2000, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['us_stock_believer'], usStockMan: 45000 }) },
-    { expected: 'suburb_commuter_pillar', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'metro_suburb' }, currentRegion: 'metro_suburb', flags: ['married', 'has_child'], cashMan: 30000, usStockMan: 30000 }) },
+    { expected: 'fulltime_trader_solitude', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'fulltime_trader', flags: ['fulltime_trader'], usStockMan: 35000 }) },
+    { expected: 'arc_startup_exit', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_startup_success'], cashMan: 40000, usStockMan: 30000 }) },
+    { expected: 'arc_contrarian_cycle_master', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_leverage_success'], stats: { career: 55, literacy: 72, happiness: 58, health: 62 }, cashMan: 20000, usStockMan: 25000 }) },
+    { expected: 'quiet_millionaire_minimalist', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', annualLivingCostMan: 1720, cashMan: 30000, krStockMan: 20000, usStockMan: 55000 }) },
+    { expected: 'phoenix_debt_comeback', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', lowestNetWorthMan: -2500, cashMan: 20000, usStockMan: 20000 }) },
+
+    // Special (12)
+    { expected: 'imf_survivor_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthYear: 1972 }, currentRegion: 'seoul_other', flags: ['survived_imf'], housing: 'owner', homeValueMan: 50000, cashMan: 15000 }) },
+    { expected: 'regional_to_seoul_roots', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthRegion: 'rural_town' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 55000 }) },
+    { expected: 'hometown_compound_freedom', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthRegion: 'regional_metro' }, currentRegion: 'regional_metro', usStockMan: 40000, cashMan: 15000 }) },
+    { expected: 'gangnam_own_pace', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthRegion: 'seoul_gangnam' }, currentRegion: 'seoul_gangnam', stats: { career: 60, literacy: 60, happiness: 80, health: 75 } }) },
+    { expected: 'yeonkkeul_wave_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthYear: 1991 }, currentRegion: 'seoul_other', flags: ['yeonkkeul_buyer'], housing: 'owner', homeValueMan: 48000 }) },
+    { expected: 'genz_us_ai_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthYear: 2000 }, currentRegion: 'seoul_other', flags: ['us_stock_believer'], usStockMan: 32000 }) },
+    { expected: 'suburb_commuter_pillar', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthRegion: 'metro_suburb' }, currentRegion: 'metro_suburb', flags: ['married', 'has_child'], cashMan: 25000, usStockMan: 25000 }) },
+    { expected: 'arc_reconstruction_jackpot', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_realestate_success'], housing: 'owner', homeValueMan: 55000 }) },
+    { expected: 'arc_global_dollar_settler', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_global_success'], usStockMan: 45000 }) },
+    { expected: 'arc_corporate_executive', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_corporate_success'], cashMan: 25000, usStockMan: 25000 }) },
+    { expected: 'arc_family_shield_balance', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_family_success'], stats: { career: 55, literacy: 55, happiness: 68, health: 65 }, cashMan: 15000, krStockMan: 10000, usStockMan: 10000 }) },
+    { expected: 'arc_solo_business_owner', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_side_success'], cashMan: 20000, usStockMan: 20000 }) },
+
+    // General (25)
     { expected: 'health_cost_retirement', reason: 'health_crisis', state: makeBaseEndedState({ stats: { career: 70, literacy: 60, happiness: 40, health: 0 }, cashMan: 45000 }) },
-    { expected: 'startup_game_changer', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', career: 'startup_founder', flags: ['startup_founder'], cashMan: 80000 }) },
-    { expected: 'high_birth_slipped', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'top5', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 5000, krStockMan: 5000, usStockMan: 5000 }) },
-    { expected: 'high_birth_steward', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'upper', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 40000, krStockMan: 40000, usStockMan: 50000 }) },
-    { expected: 'scam_proof_defender', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', scamsDodged: 3, stats: { career: 55, literacy: 80, happiness: 55, health: 65 } }) },
-    { expected: 'three_crash_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', crashesSurvived: 4, cashMan: 25000, usStockMan: 25000 }) },
-    { expected: 'dividend_pension_retiree', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['dividend_builder'], cashMan: 25000, usStockMan: 30000 }) },
-    { expected: 'stock_focus_renter', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'monthly_rent', krStockMan: 35000, usStockMan: 35000 }) },
-    { expected: 'debt_free_home_peace', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 45000, mortgageDebtMan: 0, stats: { career: 55, literacy: 55, happiness: 70, health: 65 } }) },
-    { expected: 'career_salary_climber', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', stats: { career: 84, literacy: 55, happiness: 55, health: 65 }, annualIncomeMan: 11000 }) },
-    { expected: 'public_servant_steady', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', career: 'public_servant', flags: ['public_track'] }) },
-    { expected: 'late_bloomer_40s', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['late_awakening'], cashMan: 20000, usStockMan: 20000 }) },
-    { expected: 'family_and_time_first', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['married'], stats: { career: 55, literacy: 55, happiness: 84, health: 70 } }) },
-    { expected: 'ordinary_salary_billion', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 70000, mortgageDebtMan: 5000, cashMan: 20000, krStockMan: 10000, usStockMan: 15000, stats: { career: 55, literacy: 55, happiness: 52, health: 60 } }) },
-    { expected: 'safety_deposit_citizen', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 }, cashMan: 25000, krStockMan: 2000, usStockMan: 2000 }) },
-    { expected: 'steady_ordinary_life', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 8000, krStockMan: 8000, usStockMan: 8000 }) },
+    { expected: 'startup_game_changer', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'startup_founder', flags: ['startup_founder'], cashMan: 65000, usStockMan: 15000 }) },
+    { expected: 'high_birth_slipped', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'top5' }, currentRegion: 'seoul_other', cashMan: 5000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'high_birth_steward', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'upper' }, currentRegion: 'seoul_other', cashMan: 40000, krStockMan: 40000, usStockMan: 50000 }) },
+    { expected: 'arc_startup_debt_closure', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_startup_fail'], cashMan: 12000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'arc_jeonse_trap_wipeout', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_realestate_fail'], cashMan: 10000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'arc_returnee_restart', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_global_fail'], cashMan: 15000, krStockMan: 5000, usStockMan: 10000 }) },
+    { expected: 'arc_midlife_layoff_pivot', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_corporate_fail'], cashMan: 15000, krStockMan: 5000, usStockMan: 10000 }) },
+    { expected: 'arc_fomo_burnout_scar', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_leverage_fail'], cashMan: 10000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'arc_family_burden_thin_retire', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_family_fail'], cashMan: 10000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'arc_self_employed_squeeze', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_side_fail'], cashMan: 12000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'scam_proof_defender', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', scamsDodged: 3, stats: { career: 55, literacy: 80, happiness: 55, health: 65 } }) },
+    { expected: 'three_crash_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', crashesSurvived: 4, cashMan: 20000, usStockMan: 22000 }) },
+    { expected: 'dividend_pension_retiree', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['dividend_builder'], cashMan: 22000, usStockMan: 24000 }) },
+    { expected: 'stock_focus_renter', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'monthly_rent', krStockMan: 22000, usStockMan: 24000 }) },
+    { expected: 'debt_free_home_peace', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 45000, mortgageDebtMan: 0, stats: { career: 55, literacy: 55, happiness: 70, health: 65 } }) },
+    { expected: 'career_salary_climber', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', stats: { career: 84, literacy: 55, happiness: 55, health: 65 }, annualIncomeMan: 9500 }) },
+    { expected: 'public_servant_steady', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'public_servant', flags: ['public_track'] }) },
+    { expected: 'late_bloomer_40s', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['late_awakening'], cashMan: 18000, usStockMan: 18000 }) },
+    { expected: 'family_and_time_first', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['married'], stats: { career: 55, literacy: 55, happiness: 84, health: 70 } }) },
+    { expected: 'ordinary_salary_billion', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 70000, mortgageDebtMan: 5000, cashMan: 20000, krStockMan: 10000, usStockMan: 15000, stats: { career: 55, literacy: 55, happiness: 52, health: 60 } }) },
+    { expected: 'inflation_eroded_saver', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 }, cashMan: 18000, krStockMan: 2000, usStockMan: 2000 }) },
+    { expected: 'safety_deposit_citizen', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 }, cashMan: 26000, krStockMan: 3000, usStockMan: 3000 }) },
+    { expected: 'thin_retirement_working_60s', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', cashMan: 6000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'steady_ordinary_life', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', cashMan: 8000, krStockMan: 8000, usStockMan: 8000 }) },
   ];
 
   const reached = new Set<EndingId>();
@@ -129,8 +158,8 @@ function verifyAll28EndingsReachable(): string[] {
     }
     reached.add(res.id);
   }
-  if (reached.size !== 28) {
-    errors.push(`Reached only ${reached.size}/28 endings`);
+  if (reached.size !== 46) {
+    errors.push(`Reached only ${reached.size}/46 endings`);
   }
   return errors;
 }
@@ -310,8 +339,11 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...eraDetails.slice(0, 6));
   }
 
-  // Gate 3: AGENTS.md writing compliance (forbidden phrases, decorative punctuation, raw markdown, grade labels)
-  const writingViolations = auditEventWritingCompliance(allEvents);
+  // Gate 3: AGENTS.md writing compliance across all events and all 46 endings
+  const writingViolations = [
+    ...auditEventWritingCompliance(allEvents),
+    ...auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS),
+  ];
   const writingDetails = writingViolations.map((v) => v.detail);
   gates.push({
     name: 'writing_compliance',
@@ -322,8 +354,8 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...writingDetails.slice(0, 6));
   }
 
-  // Gate 4: 28 endings reachability + 200-seed simulation integrity
-  const endingErrors = verifyAll28EndingsReachable();
+  // Gate 4: 46 endings reachability + 200-seed simulation integrity
+  const endingErrors = verifyAll46EndingsReachable();
   const simErrors = run200SeedIntegritySimulation(parsedTuning!, compiledGeneratedEvents);
   const integrityDetails = [...endingErrors, ...simErrors];
   gates.push({

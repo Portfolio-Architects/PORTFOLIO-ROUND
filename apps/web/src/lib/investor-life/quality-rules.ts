@@ -7,7 +7,7 @@ import {
   startPlayingLife,
 } from './engine.js';
 import { resolveMarketYear } from './market-timeline.js';
-import type { LifeEventDefinition, LifeSimState } from './types.js';
+import type { EndingDefinition, LifeEventDefinition, LifeSimState } from './types.js';
 
 export interface EraAnachronismRule {
   term: RegExp;
@@ -146,12 +146,97 @@ export const AUDIT_ALL_FLAGS: readonly string[] = [
   'yeonkkeul_buyer',
   'us_stock_believer',
   'scam_cautious',
+  'scam_victim',
   'dividend_builder',
   'pension_disciplined',
   'job_hopper',
   'public_track',
   'late_awakening',
   'side_hustler',
+  'margin_addicted',
+  'student_loan',
+  'avoided_student_loan',
+  'safety_first',
+  'no_home_stock_focus',
+  'jeonse_tenant',
+  'crash_buyer',
+  'gangnam_pressure',
+  'moved_to_seoul',
+  'moved_to_seoul_youth',
+  'stayed_hometown',
+  'survived_gfc',
+  'survived_covid',
+  'survived_2022',
+  'home_sold_once',
+  'paid_off_mortgage',
+  'scam_dodged',
+  'early_fire_accepted',
+  'high_birth_slipped',
+  'burnout_warning',
+  'health_collapsed',
+  'arc_startup_active',
+  'arc_startup_bold',
+  'arc_startup_lean',
+  'arc_startup_scaled',
+  'arc_startup_distressed',
+  'arc_startup_deal_ready',
+  'arc_startup_insolvent',
+  'arc_startup_success',
+  'arc_startup_fail',
+  'arc_realestate_active',
+  'arc_re_recon',
+  'arc_re_gap',
+  'arc_re_held',
+  'arc_re_strained',
+  'arc_re_reverse_hit',
+  'arc_re_dumped',
+  'arc_realestate_success',
+  'arc_realestate_fail',
+  'arc_global_active',
+  'arc_global_local',
+  'arc_global_expat',
+  'arc_global_visa_ok',
+  'arc_global_visa_fail',
+  'arc_global_settled',
+  'arc_global_returning',
+  'arc_global_success',
+  'arc_global_fail',
+  'arc_corporate_active',
+  'arc_corp_line',
+  'arc_corp_merit',
+  'arc_corp_shortlist',
+  'arc_corp_sidelined',
+  'arc_corp_promoted',
+  'arc_corp_laid_off',
+  'arc_corporate_success',
+  'arc_corporate_fail',
+  'arc_leverage_active',
+  'arc_lev_concentrated',
+  'arc_lev_contrarian',
+  'arc_lev_big_gain',
+  'arc_lev_halved',
+  'arc_lev_contrarian_hit',
+  'arc_lev_scarred',
+  'arc_lev_mastered',
+  'arc_lev_fomo_lost',
+  'arc_leverage_success',
+  'arc_leverage_fail',
+  'arc_family_active',
+  'arc_fam_structured',
+  'arc_fam_overburdened',
+  'arc_fam_balanced',
+  'arc_fam_drained',
+  'arc_family_success',
+  'arc_family_fail',
+  'arc_side_active',
+  'arc_side_lean',
+  'arc_side_shop',
+  'arc_side_profitable',
+  'arc_side_squeezed',
+  'arc_side_established',
+  'arc_side_trapped',
+  'arc_side_success',
+  'arc_side_fail',
 ] as const;
 
 export interface QualityViolation {
@@ -190,7 +275,9 @@ export function auditEventsEraAnachronisms(
   const housings = ['parents', 'monthly_rent', 'jeonse', 'owner'] as const;
   const regions = REGION_LIST.map((r) => r.id);
   const regimes = ['expansion', 'sideways', 'correction', 'crash', 'rate_shock'] as const;
+  const birthTiers = ['middle', 'bottom10', 'top5'] as const;
   const allFlags = [...AUDIT_ALL_FLAGS];
+  const marriedNoChildFlags = ['married'];
   const emptyFlags: string[] = [];
 
   // Precompute market snapshots once across every year we might inspect
@@ -203,15 +290,16 @@ export function auditEventsEraAnachronisms(
 
   // Reusable probe objects to avoid millions of short-lived heap allocations
   const probeProfile = { ...base.profile };
-  const probeStats = { career: 100, literacy: 100, happiness: 100, health: 100 };
+  const probeStatsHigh = { career: 100, literacy: 100, happiness: 100, health: 100 };
+  const probeStatsLowHealth = { career: 65, literacy: 65, happiness: 50, health: 25 };
   const probeState: LifeSimState = {
     ...base,
     profile: probeProfile,
-    stats: probeStats,
+    stats: probeStatsHigh,
     flags: allFlags,
-    cashMan: 50000,
+    cashMan: 18000,
     krStockMan: 20000,
-    usStockMan: 1000,
+    usStockMan: 5000,
     highRiskMan: 5000,
     homeValueMan: 0,
     mortgageDebtMan: 0,
@@ -302,34 +390,40 @@ export function auditEventsEraAnachronisms(
         probeState.age = age;
         probeState.year = yr;
         probeState.currentMarket = probeMarket;
-        probeState.cashMan = 50000;
+        probeState.cashMan = 18000;
         probeState.krStockMan = 20000;
-        probeState.usStockMan = 1000;
+        probeState.usStockMan = 5000;
         probeState.highRiskMan = 5000;
         probeState.otherDebtMan = 5000;
 
-        outer: for (const flags of [allFlags, emptyFlags]) {
-          probeState.flags = flags;
-          for (const career of careers) {
-            probeState.career = career;
-            for (const housing of housings) {
-              probeState.housing = housing;
-              probeState.homeValueMan = housing === 'owner' ? 60000 : 0;
-              probeState.mortgageDebtMan = housing === 'owner' ? 30000 : 0;
-              for (const region of regions) {
-                probeProfile.birthRegion = region;
-                probeState.currentRegion = region;
-                for (const regime of regimes) {
-                  probeMarket.regime = regime;
-                  if (ev.condition(probeState, probeMarket)) {
-                    matchState = {
-                      ...probeState,
-                      profile: { ...probeProfile },
-                      currentMarket: { ...probeMarket },
-                      flags: [...flags],
-                      stats: { ...probeStats },
-                    };
-                    break outer;
+        outer: for (const stats of [probeStatsHigh, probeStatsLowHealth]) {
+          probeState.stats = stats;
+          for (const tier of birthTiers) {
+            probeProfile.birthTier = tier;
+            for (const flags of [allFlags, marriedNoChildFlags, emptyFlags]) {
+              probeState.flags = flags;
+              for (const career of careers) {
+                probeState.career = career;
+                for (const housing of housings) {
+                  probeState.housing = housing;
+                  probeState.homeValueMan = housing === 'owner' ? 60000 : 0;
+                  probeState.mortgageDebtMan = housing === 'owner' ? 12000 : 0;
+                  for (const region of regions) {
+                    probeProfile.birthRegion = region;
+                    probeState.currentRegion = region;
+                    for (const regime of regimes) {
+                      probeMarket.regime = regime;
+                      if (ev.condition(probeState, probeMarket)) {
+                        matchState = {
+                          ...probeState,
+                          profile: { ...probeProfile },
+                          currentMarket: { ...probeMarket },
+                          flags: [...flags],
+                          stats: { ...stats },
+                        };
+                        break outer;
+                      }
+                    }
                   }
                 }
               }
@@ -350,10 +444,20 @@ export function auditEventsEraAnachronisms(
         if (isDeclarative && ch.detail) {
           copyParts.push(ch.detail);
         }
-        const eff = typeof ch.effect === 'function' ? ch.effect(matchState, mkt) : ch.effect;
-        if (eff.outcomeText) copyParts.push(eff.outcomeText);
-        if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
-        if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
+        if (typeof ch.effect === 'function') {
+          const effSuccess = ch.effect(matchState, mkt, { forceOutcome: 'success' });
+          const effFailure = ch.effect(matchState, mkt, { forceOutcome: 'failure' });
+          for (const eff of [effSuccess, effFailure]) {
+            if (eff.outcomeText) copyParts.push(eff.outcomeText);
+            if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
+            if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
+          }
+        } else {
+          const eff = ch.effect;
+          if (eff.outcomeText) copyParts.push(eff.outcomeText);
+          if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
+          if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
+        }
       }
       const combined = copyParts.join(' | ');
       for (const rule of ERA_ANACHRONISM_RULES) {
@@ -433,6 +537,12 @@ export function auditEventWritingCompliance(
   for (const yr of sampleYears) {
     const yrMarket = resolveMarketYear(yr, 'sideways', 2026 + yr).market;
     const yrState = { ...sampleState, year: yr, currentMarket: yrMarket };
+    const stressedState: LifeSimState = {
+      ...yrState,
+      cashMan: 120,
+      otherDebtMan: 5000,
+      currentMarket: { ...yrMarket, inflationPct: 6.0, loanRatePct: 8.5, regime: 'rate_shock' },
+    };
     for (const ev of events) {
       const title = resolveEventTitle(ev, yrState, yrMarket);
       const desc = resolveEventDescription(ev, yrState, yrMarket);
@@ -446,20 +556,88 @@ export function auditEventWritingCompliance(
         if (ch.unlockLabel) {
           checkText(ev.id, `choice.${ch.id}.unlockLabel`, ch.unlockLabel, yr, true);
         }
-        const eff = typeof ch.effect === 'function' ? ch.effect(yrState, yrMarket) : ch.effect;
-        if (eff.outcomeText) {
-          checkText(ev.id, `choice.${ch.id}.outcomeText`, eff.outcomeText, yr, false);
-        }
-        if (eff.milestoneTag) {
-          checkText(ev.id, `choice.${ch.id}.milestoneTag`, eff.milestoneTag, yr, true);
-        }
-        if (eff.setCareerTitle) {
-          checkText(ev.id, `choice.${ch.id}.setCareerTitle`, eff.setCareerTitle, yr, true);
+        const effectsToCheck =
+          typeof ch.effect === 'function'
+            ? [
+                { tag: 'success', eff: ch.effect(yrState, yrMarket, { forceOutcome: 'success' }) },
+                {
+                  tag: 'failure',
+                  eff: ch.effect(stressedState, stressedState.currentMarket, {
+                    forceOutcome: 'failure',
+                  }),
+                },
+              ]
+            : [{ tag: 'static', eff: ch.effect }];
+        const seenTexts = new Set<string>();
+        for (const { tag, eff } of effectsToCheck) {
+          if (eff.outcomeText && !seenTexts.has(`o:${eff.outcomeText}`)) {
+            seenTexts.add(`o:${eff.outcomeText}`);
+            checkText(ev.id, `choice.${ch.id}.${tag}.outcomeText`, eff.outcomeText, yr, false);
+          }
+          if (eff.milestoneTag && !seenTexts.has(`m:${eff.milestoneTag}`)) {
+            seenTexts.add(`m:${eff.milestoneTag}`);
+            checkText(ev.id, `choice.${ch.id}.${tag}.milestoneTag`, eff.milestoneTag, yr, true);
+          }
+          if (eff.setCareerTitle && !seenTexts.has(`c:${eff.setCareerTitle}`)) {
+            seenTexts.add(`c:${eff.setCareerTitle}`);
+            checkText(ev.id, `choice.${ch.id}.${tag}.setCareerTitle`, eff.setCareerTitle, yr, true);
+          }
         }
       }
     }
   }
 
+  return violations;
+}
+
+/**
+ * Checks all endings' title, summary, narrative, and unlockHint against AGENTS.md rules.
+ */
+export function auditEndingsWritingCompliance(
+  endings: readonly EndingDefinition[],
+): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  const check = (endingId: string, field: string, text: string, checkDecorative: boolean) => {
+    if (checkDecorative && hasDecorativePunctuation(text)) {
+      violations.push({
+        kind: 'decorative_punctuation',
+        eventId: endingId,
+        field,
+        detail: `Decorative punctuation in ending ${endingId}.${field}: "${text}"`,
+      });
+    }
+    if (text.includes('**') || text.includes('==')) {
+      violations.push({
+        kind: 'raw_markdown',
+        eventId: endingId,
+        field,
+        detail: `Raw markdown symbol in ending ${endingId}.${field}: "${text}"`,
+      });
+    }
+    if (GRADE_RANK_PATTERN.test(text)) {
+      violations.push({
+        kind: 'grade_rank',
+        eventId: endingId,
+        field,
+        detail: `Grade rank label in ending ${endingId}.${field}: "${text}"`,
+      });
+    }
+    for (const phrase of findForbiddenAiPhrases(text)) {
+      violations.push({
+        kind: 'forbidden_phrase',
+        eventId: endingId,
+        field,
+        detail: `Forbidden AI phrase "${phrase}" in ending ${endingId}.${field}`,
+      });
+    }
+  };
+
+  for (const ending of endings) {
+    check(ending.id, 'title', ending.title, true);
+    check(ending.id, 'summary', ending.summary, false);
+    check(ending.id, 'narrative', ending.narrative, false);
+    check(ending.id, 'unlockHint', ending.unlockHint, true);
+  }
   return violations;
 }
 

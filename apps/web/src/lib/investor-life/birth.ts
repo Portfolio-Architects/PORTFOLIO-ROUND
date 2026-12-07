@@ -207,7 +207,7 @@ export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
     age20SupportMan: 30000,
     studentLoanRisk: 0,
     baselineAnnualLivingDelta: 80,
-    baselineNetWorth60Man: 135000,
+    baselineNetWorth60Man: 80000,
     summary: '넉넉한 교육 지원과 초기 종잣돈으로 출발하지만 높은 소비 기준을 관리해야 합니다.',
   },
   upper: {
@@ -216,10 +216,10 @@ export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
     shortLabel: '상위 6~20%',
     weight: 0.15,
     initialCashMan: 160,
-    age20SupportMan: 14000,
+    age20SupportMan: 15000,
     studentLoanRisk: 0.1,
     baselineAnnualLivingDelta: 50,
-    baselineNetWorth60Man: 88000,
+    baselineNetWorth60Man: 54000,
     summary: '학자금 걱정 없이 진로를 준비할 여력이 있으며 안정적인 출발선에 섭니다.',
   },
   middle: {
@@ -228,10 +228,10 @@ export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
     shortLabel: '중위 21~70%',
     weight: 0.5,
     initialCashMan: 60,
-    age20SupportMan: 4400,
+    age20SupportMan: 4200,
     studentLoanRisk: 0.35,
     baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 54000,
+    baselineNetWorth60Man: 38000,
     summary: '대한민국 평균 가구에서 출발해 본인의 소득 역량과 투자 습관으로 차이를 만듭니다.',
   },
   lower: {
@@ -243,7 +243,7 @@ export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
     age20SupportMan: 0,
     studentLoanRisk: 0.65,
     baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 34000,
+    baselineNetWorth60Man: 22000,
     summary: '대학 등록금과 생활비를 스스로 해결해야 할 가능성이 높아 초기 현금 관리가 중요합니다.',
   },
   bottom10: {
@@ -255,7 +255,7 @@ export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
     age20SupportMan: 0,
     studentLoanRisk: 0.85,
     baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 23000,
+    baselineNetWorth60Man: 19000,
     summary: '가족 지원 없이 맨손으로 시작하지만 작은 저축 습관과 복리가 가장 극적인 역전을 만듭니다.',
   },
 };

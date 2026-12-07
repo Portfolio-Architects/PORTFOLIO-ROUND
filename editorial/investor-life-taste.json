@@ -50,6 +50,30 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-07",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-v2-46-endings-symmetric-arcs",
+      "axis": "ending_architecture",
+      "rule": "기존 28종 결말 ID를 100% 보존하면서 7개 멀티챕터 연작 아크의 성공과 실패 쌍둥이 결말 14종과 현실 히든 결말 4종을 더해 총 46종(일반 25, 특수 12, 히든 9) 대칭 구조를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-v2-contextual-hybrid-choices",
+      "axis": "choice_mechanics",
+      "rule": "공짜 주식 발행과 현금 차감 없는 부채 탕감을 금지하고, 금리·장세·현금 버퍼 판독 선택지와 시드 기반 결정적 확률 승부수를 혼합하되 봇 프리뷰(isPreview)에서는 숨은 주사위 결과를 차단하고 품질 감사(forceOutcome)에서는 성공과 실패 양쪽 분기를 전수 검증한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-v2-realistic-korean-difficulty",
+      "axis": "economic_balance",
+      "rule": "현실 한국 전략 난이도 기준선으로 중위 출발 60세 순자산 중앙값 3.5~4.2억, 하위 20% 5억 돌파율 15~22%, 전체 10억 이상 10~15%, 단일 결말 독점 방지(최대 14% 이하), 안전가족형 파산율 6% 미만, 출발 분위 단조성 4/4를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [],
@@ -64,6 +88,17 @@
       "delta": 29.77,
       "accepted": true,
       "summary": "Cycle 1 구조 개선으로 선택지 스탯 왜곡 오버라이드 173건을 전면 제거하고 실제 이벤트 트레이드오프를 바로잡아 쏠림 사건 1건과 평균 엔트로피 0.78을 확보했으며, 주택 매수 LTV와 DSR 안전장치 및 생활비 중복 배수 수정으로 안전지향 페르소나 파산율을 42.5%에서 6.5%로 낮추고, 결말 문구와 임계치를 일치시켜 자연 도달 28/28종과 최대 비중 9.4%를 달성하고, 출발 분위 생활비 역전을 정상화해 단조성 4/4와 하위층 5억 이상 43.49% 및 196/196 노출을 복구함",
+      "roundsUsed": 1
+    },
+    {
+      "id": "cyc-20261207074214-2",
+      "timestamp": "2026-12-07T07:42:14.485Z",
+      "mode": "apply",
+      "beforeScore": 90.25,
+      "afterScore": 94.91,
+      "delta": 4.66,
+      "accepted": true,
+      "summary": "v2.0 개편으로 결말을 28종에서 46종(일반 25, 특수 12, 히든 9)으로 확장하고 7개 멀티챕터 연작 분기 아크(총 222종 사건)와 맥락 판독 및 결정적 확률 혼합 선택지(isPreview 투시 차단, forceOutcome 양쪽 분기 감사)를 도입함. 복식부기 자산 정산, 비주담대 이자 선차감 및 19세 학자금 대출 중복·모순 차단, 주거비·DSR 보정, choiceStatOverrides 0건 기준 5,000판 실측에서 건강도 94.91점, 쏠림 0건(평균 엔트로피 0.80), 노출 222/222종, 자연 도달 46/46종(최대 10.54%), 중위 중앙값 3.81억, 하위층 5억+ 18.11%, 10억+ 10.90%, 안정형 파산 1.08%, 단조성 4/4 및 독립 5구간 전부 46/46·4/4 교차검증을 통과함",
       "roundsUsed": 1
     }
   ]
