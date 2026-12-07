@@ -121,6 +121,85 @@ export const FORBIDDEN_AI_PHRASES: readonly string[] = [
 export const DECORATIVE_PUNCTUATION = /[—:·'‘’]/;
 export const GRADE_RANK_PATTERN = /[SABCD]등급/;
 
+export interface ChoiceTelegraphRule {
+  pattern: RegExp;
+  reason: string;
+}
+
+/**
+ * Single Source of Truth preventing outcome-telegraphing textbook labels and self-sabotaging
+ * strawman choices (especially critical for stock-savvy Round visitors who see only 1-line labels).
+ */
+export const CHOICE_TELEGRAPH_TITLE_RULES: readonly ChoiceTelegraphRule[] = [
+  { pattern: /보이스피싱|급전\s*사기/, reason: 'scam title spoils trap before decision' },
+  { pattern: /원금\s*비보장/, reason: 'title pre-warns principal loss before decision' },
+  { pattern: /우량\s*기업/, reason: 'hindsight bluechip label in title' },
+  { pattern: /불필요한\s*물건/, reason: 'pre-judges choice in title' },
+] as const;
+
+export const CHOICE_TELEGRAPH_LABEL_RULES: readonly ChoiceTelegraphRule[] = [
+  { pattern: /우량/, reason: 'bluechip answer-spoiler word in choice label' },
+  { pattern: /살아남을/, reason: 'hindsight survival spoiler in choice label' },
+  { pattern: /검증된/, reason: 'pre-validated spoiler adjective in choice label' },
+  {
+    pattern: /알뜰히|실속\s*있는|건전한|깔끔[히하]|차분[히하]|묵묵히|흔들림\s*없이|완벽히/,
+    reason: 'moralizing virtuous adverb telegraphs textbook choice',
+  },
+  {
+    pattern: /원칙대로|원칙을\s*지키|금지\s*원칙|선을\s*지키|무조건\s*거절/,
+    reason: 'lecturing principle wording telegraphs correct choice',
+  },
+  {
+    pattern:
+      /과열\s*대신|과열된\s*집값\s*추격\s*대신|과도한|과한\s*(자산|보험)|비싼\s*(테마|유행)|보여\s*주기\s*소비|불필요한|손실이\s*비대칭/,
+    reason: 'pre-judges alternative option as bad inside rival label',
+  },
+  { pattern: /현실적인|감당\s*가능한/, reason: 'telegraphs sensible adult choice' },
+  { pattern: /잊어버리기/, reason: 'self-sabotaging strawman choice' },
+  {
+    pattern: /기죽기\s*싫어|소외되기\s*싫어|뒤처진\s*기분/,
+    reason: 'self-confessing insecurity strawman choice',
+  },
+  {
+    pattern: /핑계로|갈등이\s*싫어|차마\s*거절/,
+    reason: 'self-confessing weakness strawman choice',
+  },
+  {
+    pattern: /번거로워|서류가\s*복잡해|아픈\s*데가\s*없으니/,
+    reason: 'lazy-excuse strawman choice',
+  },
+  {
+    pattern: /재미없어|무서우니|무섭지만|두려워/,
+    reason: 'fear/boredom strawman choice',
+  },
+  { pattern: /우정을\s*믿고/, reason: 'naive-trust strawman choice' },
+  {
+    pattern: /매료돼|이번\s*한\s*번만|공짜\s*돈/,
+    reason: 'naive-greed strawman choice',
+  },
+  {
+    pattern: /한\s*번뿐|다시\s*안\s*오니|열심히\s*살았으니|고생한\s*보상|인생\s*즐기며/,
+    reason: 'self-indulgent caricature strawman choice',
+  },
+  { pattern: /영혼을\s*끌어모아/, reason: 'caricature leverage strawman wording' },
+  {
+    pattern: /전부\s*쓰고|전액\s*소비|아낌없이\s*쓰기/,
+    reason: 'obvious reckless-spending strawman choice',
+  },
+  { pattern: /쇼츠와\s*게임/, reason: 'obvious time-waster strawman choice' },
+  { pattern: /몰빵하기|추격\s*매수/, reason: 'pejorative investing strawman wording' },
+  {
+    pattern: /서류\s*확인을\s*줄이고|오해를\s*빨리\s*풀려고/,
+    reason: 'scam-trap self-confession wording',
+  },
+  {
+    pattern: /사기라는|깡통전세\s*피하기|위험\s*매물\s*피하기|작전주\s*수법|허위\s*공시/,
+    reason: 'explicit scam-spoiler in choice label',
+  },
+  { pattern: /손절하기|손절\s*청산/, reason: 'pejorative panic-sell framing' },
+  { pattern: /대피하기|피신하기/, reason: 'panicky retreat framing for defensive choice' },
+] as const;
+
 export const ERA_AUDIT_SAMPLE_YEARS: readonly number[] = [
   1975, 1980, 1985, 1987, 1990, 1992, 1995, 1996, 1999, 2003, 2005, 2009, 2012, 2014, 2015, 2018,
   2021,
@@ -244,6 +323,35 @@ export const AUDIT_ALL_FLAGS: readonly string[] = [
   'arc_side_trapped',
   'arc_side_success',
   'arc_side_fail',
+  'arc_dividend_active',
+  'arc_div_growth',
+  'arc_div_yield',
+  'arc_div_resilient',
+  'arc_div_trap',
+  'arc_dividend_success',
+  'arc_dividend_fail',
+  'arc_pivot_active',
+  'arc_pivot_study',
+  'arc_pivot_allin',
+  'arc_pivot_cleared',
+  'arc_pivot_stalled',
+  'arc_pivot_success',
+  'arc_pivot_fail',
+  'arc_value_active',
+  'arc_val_deep',
+  'arc_val_staged',
+  'arc_val_tenbagger',
+  'arc_val_trap',
+  'arc_value_success',
+  'arc_value_fail',
+  'all_weather_builder',
+  'angel_backer',
+  'global_nomad_track',
+  'rural_homestead',
+  'rental_landlord',
+  'freelance_veteran',
+  'knowledge_author',
+  'debt_rebuilder',
 ] as const;
 
 export interface QualityViolation {
@@ -253,7 +361,8 @@ export interface QualityViolation {
     | 'forbidden_phrase'
     | 'grade_rank'
     | 'raw_markdown'
-    | 'preview_dishonesty';
+    | 'preview_dishonesty'
+    | 'choice_telegraphing';
   eventId: string;
   field: string;
   year?: number;
@@ -695,6 +804,62 @@ export function auditEventWritingCompliance(
           if (eff.setCareerTitle && !seenTexts.has(`c:${eff.setCareerTitle}`)) {
             seenTexts.add(`c:${eff.setCareerTitle}`);
             checkText(ev.id, `choice.${ch.id}.${tag}.setCareerTitle`, eff.setCareerTitle, yr, true);
+          }
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Checks event titles and choice labels for outcome-telegraphing adjectives, scam spoilers,
+ * and self-sabotaging strawman phrasing that flatten real human dilemmas on an investing site.
+ */
+export function auditChoiceTelegraphing(
+  events: readonly LifeEventDefinition[],
+  sampleYears: readonly number[] = [1982, 1993, 1997, 2006, 2014, 2020, 2024],
+): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  const sampleState = startPlayingLife(createInitialLifeState(2026));
+  const seen = new Set<string>();
+
+  for (const yr of sampleYears) {
+    const yrMarket = resolveMarketYear(yr, 'sideways', 2026 + yr).market;
+    const yrState = { ...sampleState, year: yr, currentMarket: yrMarket };
+
+    for (const ev of events) {
+      const title = resolveEventTitle(ev, yrState, yrMarket);
+      for (const rule of CHOICE_TELEGRAPH_TITLE_RULES) {
+        if (rule.pattern.test(title)) {
+          const key = `${ev.id}|title|${rule.pattern.source}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          violations.push({
+            kind: 'choice_telegraphing',
+            eventId: ev.id,
+            field: 'title',
+            year: yr,
+            detail: `Choice telegraphing (${rule.reason}) in ${ev.id}.title (${yr}): "${title}"`,
+          });
+        }
+      }
+
+      for (const ch of ev.choices) {
+        const label = resolveChoiceLabel(ch, yrState, yrMarket);
+        for (const rule of CHOICE_TELEGRAPH_LABEL_RULES) {
+          if (rule.pattern.test(label)) {
+            const key = `${ev.id}|${ch.id}|${rule.pattern.source}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            violations.push({
+              kind: 'choice_telegraphing',
+              eventId: ev.id,
+              field: `choice.${ch.id}.label`,
+              year: yr,
+              detail: `Choice telegraphing (${rule.reason}) in ${ev.id}:${ch.id} (${yr}): "${label}"`,
+            });
           }
         }
       }

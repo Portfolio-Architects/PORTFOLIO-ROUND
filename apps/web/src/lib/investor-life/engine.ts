@@ -133,7 +133,7 @@ function clampStat(val: number): number {
 /**
  * Smooth diminishing returns for positive stat gains above 70 (70~84 and 85~99)
  * so career & literacy remain dynamic across a 50-year life instead of saturating
- * near 97~100 by age 38, while keeping early/mid growth crisp and all 46 endings reachable.
+ * near 97~100 by age 38, while keeping early/mid growth crisp and all 60 endings reachable.
  */
 export function applyScaledStatDelta(current: number, rawDelta: number | undefined): number {
   if (!rawDelta) return current;

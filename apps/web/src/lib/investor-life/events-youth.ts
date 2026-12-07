@@ -14,47 +14,89 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'buy_first_stock',
-        label: '부모님 계좌로 우량주 1주 사기',
+        label: '부모님 계좌로 국내 대기업 주식 1주 사기',
         detail: '어린 나이에 주주가 되어 변동성을 처음 겪습니다.',
-        effect: {
-          krStockDeltaMan: 25,
-          statsDelta: { literacy: 7, career: 2, happiness: -1 },
-          addFlags: ['childhood_shareholder'],
-          addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
-          milestoneTag: '첫 주식 1주',
-          outcomeText: '세뱃돈으로 첫 주식을 샀습니다. 뉴스에 회사 이름이 나올 때마다 눈길이 갑니다.',
+        effect: (_state, market, ctx) => {
+          const isCrashYear =
+            ctx?.forceOutcome === 'failure' ||
+            (ctx?.forceOutcome !== 'success' && market.kospiPct <= -10);
+          if (isCrashYear) {
+            return {
+              krStockDeltaMan: 25,
+              statsDelta: { literacy: 6, career: 2, happiness: -1 },
+              addFlags: ['childhood_shareholder'],
+              addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
+              milestoneTag: '첫 주식 1주',
+              outcomeText:
+                '세뱃돈으로 대기업 주식 1주를 샀지만 첫해부터 증시가 크게 흔들리며 평가액이 줄어들었습니다.',
+            };
+          }
+          return {
+            krStockDeltaMan: 25,
+            statsDelta: { literacy: 7, career: 2, happiness: 0 },
+            addFlags: ['childhood_shareholder'],
+            addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
+            milestoneTag: '첫 주식 1주',
+            outcomeText:
+              '세뱃돈으로 대기업 주식 1주를 샀습니다. 뉴스에 회사 이름이 나올 때마다 눈길이 갑니다.',
+          };
         },
       },
       {
         id: 'open_savings_book',
-        label: '어린이 적금 통장에 전부 넣기',
+        label: (_state, market) =>
+          market.depositRatePct >= 8
+            ? `연 ${Math.round(market.depositRatePct)}%대 은행 적금 통장에 넣어 두기`
+            : '내 이름 은행 적금 통장에 넣어 종잣돈 모으기',
         detail: '통장 숫자가 늘어나는 재미를 먼저 배웁니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 25,
-          statsDelta: { literacy: 5, career: 4, happiness: 3, health: 2 },
+          statsDelta: { literacy: 5, career: 3, happiness: 3, health: 2 },
           addFlags: ['allowance_ledger'],
           addChildhoodHabit: '열 살부터 세뱃돈을 통장에 모아 저축 습관을 들였습니다',
-          outcomeText: '은행 창구에서 자기 이름 통장을 만들며 저축의 기본을 익혔습니다.',
-        },
+          outcomeText:
+            market.depositRatePct >= 8
+              ? '높은 이자가 붙는 본인 이름 적금 통장을 만들며 원금을 불리는 감각을 익혔습니다.'
+              : '은행 창구에서 자기 이름 통장을 만들며 저축의 기본을 익혔습니다.',
+        }),
       },
       {
         id: 'buy_game_console',
-        label: '갖고 싶던 게임기와 장난감 사기',
-        detail: '당장 친구들에게 인기 최고가 되지만 돈은 금방 사라집니다.',
+        label: (_state, market) =>
+          market.year < 1995
+            ? '배우고 싶던 영어 학원과 운동 장비에 쓰기'
+            : '배우고 싶던 컴퓨터 학원과 운동 장비에 쓰기',
+        detail: '금융자산 대신 어릴 때 실력과 체력에 먼저 투자합니다.',
+        effect: (_state, market) => ({
+          cashDeltaMan: 0,
+          statsDelta: { career: 4, health: 4, happiness: 6, literacy: -1 },
+          addChildhoodHabit:
+            market.year < 1995
+              ? '열 살 세뱃돈을 영어 공부와 운동 장비에 쓰며 실력과 체력을 먼저 키웠습니다'
+              : '열 살 세뱃돈을 컴퓨터 공부와 운동 장비에 쓰며 실력과 체력을 먼저 키웠습니다',
+          outcomeText:
+            market.year < 1995
+              ? '세뱃돈으로 영어 공부와 운동 장비를 챙기며 실력과 체력을 함께 키웠습니다.'
+              : '세뱃돈으로 컴퓨터 학원과 운동 장비를 챙기며 실력과 체력을 함께 키웠습니다.',
+        }),
+      },
+      {
+        id: 'split_half_save_enjoy',
+        label: '절반은 저축하고 절반은 가족 선물과 취미에 쓰기',
+        detail: '저축 습관과 현재 즐거움 사이 균형을 잡습니다.',
         effect: {
-          cashDeltaMan: -10,
-          statsDelta: { happiness: 11, health: 3, literacy: -2 },
-          addFlags: ['impulse_spender'],
-          addChildhoodHabit: '열 살 세뱃돈을 갖고 싶던 물건에 바로 쓰며 소비 즐거움을 먼저 알았습니다',
-          outcomeText: '며칠 내내 신나게 놀았지만 빈 지갑을 보며 돈이 빨리 줄어든다는 걸 느꼈습니다.',
+          cashDeltaMan: 12,
+          statsDelta: { literacy: 4, happiness: 6, health: 3, career: 1 },
+          addChildhoodHabit: '열 살 세뱃돈을 저축과 소비로 절반씩 나누며 예산 감각을 익혔습니다',
+          outcomeText: '세뱃돈 절반은 통장에 넣고 나머지는 가족과 나누며 돈 쓰는 균형을 배웠습니다.',
         },
       },
       {
         id: 'split_us_etf_genz',
         label: (_state, market) =>
           market.year < 2019
-            ? '부모님과 함께 미국 글로벌 기업 펀드 시작하기'
-            : '해외 주식 소수점 투자로 시작하기',
+            ? '부모님과 함께 미국 기업 펀드 계좌 열기'
+            : '부모님 계좌로 미국 주식 소수점 매수하기',
         detail: '1995년 이후 출생 세대 전용 선택지입니다.',
         unlockLabel: 'Z세대 해금',
         isSpecial: true,
@@ -111,15 +153,25 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'sell_scared',
-        label: '더 떨어지기 전에 팔고 예금으로 옮기기',
+        label: '손실을 여기서 멈추고 예금 통장으로 옮기기',
         detail: '마음은 편해지지만 주식 공포가 남습니다.',
         effect: {
           cashDeltaMan: 22,
           krStockDeltaMan: -25,
-          statsDelta: { happiness: 11, health: 8, literacy: -1 },
+          statsDelta: { happiness: 11, health: 8, career: 2, literacy: 0 },
           addFlags: ['safety_first'],
           removeFlags: ['childhood_shareholder'],
           outcomeText: '손실을 확정 짓고 예금으로 옮겼습니다. 당분간 주식 얘기는 듣기 싫어졌습니다.',
+        },
+      },
+      {
+        id: 'study_financial_report',
+        label: '회사 제품과 뉴스를 찾아보며 주가 하락 이유 조사하기',
+        detail: '주가 변동 뒤에 숨은 실적과 뉴스를 읽는 습관을 들입니다.',
+        effect: {
+          statsDelta: { literacy: 8, career: 5, happiness: 1 },
+          addFlags: ['knowledge_author'],
+          outcomeText: '공책에 주가가 내린 이유를 적어 보며 가격과 기업 실적을 구분하기 시작했습니다.',
         },
       },
     ],
@@ -136,7 +188,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'write_allowance_ledger',
-        label: '용돈기입장을 쓰며 반값 대체품 고르기',
+        label: '비슷한 기능의 반값 운동화를 사고 남는 돈 모으기',
         detail: '가격 대비 가치를 따지는 습관을 들입니다.',
         effect: {
           statsDelta: { literacy: 6, happiness: 1 },
@@ -147,7 +199,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_trend_shoe',
-        label: '모아 둔 돈을 털어 유행 신발 사기',
+        label: '모아 둔 용돈으로 친구들과 같은 한정판 운동화 신기',
         detail: '친구들과 어울리는 즐거움을 택합니다.',
         effect: {
           cashDeltaMan: -15,
@@ -164,6 +216,19 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: 10,
           statsDelta: { career: 4, health: 2, happiness: 3 },
           outcomeText: '직접 땀 흘려 번 돈은 쉽게 쓰기 아깝다는 걸 일찍 깨달았습니다.',
+        },
+      },
+      {
+        id: 'group_buy_discount',
+        label: '친구들과 공동 구매로 묶음 할인받아 저렴하게 맞추기',
+        detail: '사교적 기질일 때 열리는 협상과 관계 균형 선택지입니다.',
+        unlockLabel: '사교성 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'social',
+        effect: {
+          cashDeltaMan: -6,
+          statsDelta: { happiness: 6, literacy: 4, career: 2 },
+          outcomeText: '친구들과 함께 가격을 흥정해 절반 가까이 아끼면서도 관계를 챙겼습니다.',
         },
       },
     ],
@@ -206,6 +271,18 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { literacy: 9, happiness: 5, career: 3 },
           outcomeText: '입시 문제집 대신 세상 돌아가는 원리를 읽으며 자기만의 관점을 키웠습니다.',
+        },
+      },
+      {
+        id: 'dawn_workout_and_study',
+        label: '새벽 운동과 학원 수업을 병행해 체력으로 밀어붙이기',
+        detail: '강한 체력 기질일 때 열리는 병행 선택지입니다.',
+        unlockLabel: '체력 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'stamina',
+        effect: {
+          statsDelta: { career: 8, health: 4, happiness: 2 },
+          outcomeText: '남들보다 탄탄한 체력 덕분에 학업과 운동을 함께 끌고 갔습니다.',
         },
       },
     ],
@@ -290,7 +367,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'hide_feelings_spend',
-        label: '친구들 앞에서 기죽기 싫어 무리해서 어울리기',
+        label: '또래 모임과 동아리 활동은 그대로 이어 가며 관계 지키기',
         detail: '잠시 자존심은 지키지만 소비 습관이 흔들립니다.',
         effect: {
           cashDeltaMan: -20,
@@ -392,13 +469,25 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'pc_room_daily',
         label: (_state, market) =>
           market.year < 1998
-            ? '친구들과 매일 오락실과 만화방에서 놀기'
-            : '친구들과 매일 PC방에서 게임하기',
+            ? '방과 후 친구들과 만화방과 동네에서 어울려 놀기'
+            : '방과 후 친구들과 PC방에서 어울리며 스트레스 풀기',
         detail: '스트레스는 풀리지만 용돈과 시간이 빠르게 녹습니다.',
         effect: {
           cashDeltaMan: -10,
           statsDelta: { happiness: 12, health: -1, career: -2 },
           outcomeText: '친구들과 잊지 못할 추억을 쌓았지만 시험 기간마다 진땀을 뺐습니다.',
+        },
+      },
+      {
+        id: 'curious_library_clippings',
+        label: '도서관에서 과학 잡지와 신문 스크랩으로 호기심 채우기',
+        detail: '호기심 기질일 때 열리는 자기주도 탐구 선택지입니다.',
+        unlockLabel: '호기심 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'curious',
+        effect: {
+          statsDelta: { literacy: 6, career: 5, happiness: 3 },
+          outcomeText: '관심 가는 기술과 산업 기사를 모으다 보니 스스로 질문을 던지는 힘이 자랐습니다.',
         },
       },
     ],
@@ -513,6 +602,17 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '힘든 해였지만 가족과 더 단단해지며 회복 탄력성을 얻었습니다.',
         },
       },
+      {
+        id: 'help_part_time_errands',
+        label: '동네 심부름과 절약 가계부로 집안 생활비 보태기',
+        detail: '위기 때 지출을 줄이고 현금을 만드는 감각을 몸으로 익힙니다.',
+        effect: {
+          cashDeltaMan: 20,
+          statsDelta: { literacy: 6, career: 6, happiness: 2, health: -2 },
+          addFlags: ['debt_rebuilder'],
+          outcomeText: '작은 돈이라도 직접 아끼고 보태며 위기를 넘기는 생활력을 길렀습니다.',
+        },
+      },
     ],
   },
   {
@@ -538,7 +638,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'fear_stock_market',
-        label: '주식은 위험하다는 말을 듣고 예금만 믿기',
+        label: '원금이 줄지 않는 은행 예적금 구조부터 배우기',
         detail: '안전 지향 성향이 강해집니다.',
         effect: {
           statsDelta: { happiness: 2, literacy: -1 },
@@ -553,6 +653,16 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { career: 6, health: 1 },
           outcomeText: '바깥 소음에 흔들리지 않고 당장 맡은 학업을 챙겼습니다.',
+        },
+      },
+      {
+        id: 'compare_fx_and_gold',
+        label: '달러와 금 시세가 같이 오르는 이유를 정리해 보기',
+        detail: '위기 때 서로 반대로 움직이는 자산 조합의 원리를 일찍 배웁니다.',
+        effect: {
+          statsDelta: { literacy: 8, career: 3, happiness: 2 },
+          addFlags: ['all_weather_builder'],
+          outcomeText: '주식이 빠질 때 환율과 금이 방패가 된다는 자산 분산 원리에 눈을 떴습니다.',
         },
       },
     ],
@@ -570,7 +680,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'study_index_etf',
-        label: '유튜브 과열 대신 지수 ETF와 복리 원리 공부하기',
+        label: '시장 지수 ETF와 복리 수익 구조 공부하기',
         detail: '소음과 기본기를 구분하는 눈이 생깁니다.',
         effect: (state) => {
           const move = Math.min(state.cashMan, 15);
@@ -595,11 +705,21 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'scroll_shorts_all_day',
-        label: '침대에 누워 쇼츠와 게임으로 시간 보내기',
-        detail: '편안하게 쉬며 스트레스를 풀지만 집중력이 느슨해집니다.',
+        label: '남는 시간에 집에서 운동하고 밀린 수면 보충하기',
+        detail: '편안하게 쉬며 체력과 스트레스를 챙기지만 공부 집중력이 느슨해집니다.',
         effect: {
           statsDelta: { happiness: 11, health: 4, career: -2, literacy: -1 },
-          outcomeText: '편한 일상에 몸과 마음을 푹 쉬게 했지만 생활 리듬이 조금 느슨해졌습니다.',
+          outcomeText: '비대면 기간 동안 푹 쉬며 체력을 끌어올렸지만 공부 리듬은 다소 느슨해졌습니다.',
+        },
+      },
+      {
+        id: 'start_small_blog_notes',
+        label: '공부한 경제와 기술 내용을 블로그와 노트로 정리하기',
+        detail: '기록하는 습관이 훗날 콘텐츠와 분석 역량으로 이어집니다.',
+        effect: {
+          statsDelta: { literacy: 7, career: 7, happiness: 2 },
+          addFlags: ['knowledge_author'],
+          outcomeText: '배운 내용을 자기 말로 정리해 올리며 읽고 쓰는 실력이 빠르게 늘었습니다.',
         },
       },
     ],
@@ -657,6 +777,16 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           milestoneTag: '실무 기술 트랙 선택',
           outcomeText: '자격증과 실무 기술을 먼저 쌓으며 남보다 빠른 경제 자립을 준비했습니다.',
         }),
+      },
+      {
+        id: 'arts_sports_creative_track',
+        label: '디자인 방송 체육 등 예체능 실기 진로에 도전하기',
+        detail: '입시 줄 세우기 대신 개성과 전문 실기로 독립 진로를 엽니다.',
+        effect: {
+          statsDelta: { happiness: 9, health: 6, career: 4, literacy: 1 },
+          addFlags: ['freelance_veteran'],
+          outcomeText: '남들과 다른 실기 분야에 뛰어들어 개성 있는 경력의 첫걸음을 뗐습니다.',
+        },
       },
     ],
   },
@@ -760,6 +890,18 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '매일 사 먹는 작은 간식비가 한 달이면 꽤 큰돈이 된다는 걸 나중에 알았습니다.',
         },
       },
+      {
+        id: 'walk_one_stop_stamina',
+        label: '한 정거장 먼저 내려 걸어가며 체력과 사색 시간 챙기기',
+        detail: '강한 체력 기질일 때 열리는 통학 루틴 선택지입니다.',
+        unlockLabel: '체력 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'stamina',
+        effect: {
+          statsDelta: { health: 7, happiness: 4, literacy: 3 },
+          outcomeText: '매일 20분씩 걷는 습관이 체력과 하루 생각을 정리하는 여유로 이어졌습니다.',
+        },
+      },
     ],
   },
   {
@@ -774,7 +916,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'diversified_portfolio',
-        label: '우량주와 지수 분산 전략으로 차분히 운용하기',
+        label: '대형주와 시장 지수 분산 전략으로 운용하기',
         detail: '수익률 1등은 아니어도 손실 관리 원칙을 배웁니다.',
         effect: {
           statsDelta: { literacy: 9, career: 2 },
@@ -786,8 +928,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'all_in_theme_stock',
         label: (_state, market) =>
           market.year < 1999
-            ? '상금만 노리고 급등 소형주에 몰빵하기'
-            : '상금만 노리고 급등 테마주에 몰빵하기',
+            ? '단기 수익률 1등을 노려 소형 성장주에 집중하기'
+            : '단기 수익률 1등을 노려 변동성 큰 테마주에 집중하기',
         detail: '운이 좋으면 상금을 타지만 투기 습관이 생길 수 있습니다.',
         effect: (state, _market, ctx) =>
           rollDeterministicOutcome({
@@ -888,6 +1030,20 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '당장 시급보다 입시와 건강을 지키는 쪽을 택했습니다.',
         },
       },
+      {
+        id: 'social_raise_hourly_pay',
+        label: '단골 손님 응대로 실력을 인정받아 시급 인상 협상하기',
+        detail: '사교성 기질일 때 열리는 실전 협상 선택지입니다.',
+        unlockLabel: '사교성 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'social',
+        effect: {
+          cashDeltaMan: 65,
+          statsDelta: { career: 6, happiness: 5, health: -2 },
+          addFlags: ['teen_part_time'],
+          outcomeText: '밝은 응대로 단골을 늘린 덕분에 사장님이 먼저 시급을 올려 주셨습니다.',
+        },
+      },
     ],
   },
   {
@@ -983,6 +1139,21 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         },
       },
       {
+        id: 'gap_year_retake_exam',
+        label: (_state, market) =>
+          market.year < 1993
+            ? '재수를 택해 1년 더 대입 학력고사 성적 끌어올리기'
+            : '재수를 택해 1년 더 상위권 진학에 재도전하기',
+        detail: '비용과 체력은 들지만 입시 결과를 한 단계 끌어올립니다.',
+        effect: {
+          cashDeltaMan: -150,
+          statsDelta: { career: 11, literacy: 3, health: -4, happiness: -2 },
+          addFlags: ['top_university'],
+          milestoneTag: '재수 끝 상위권 진학',
+          outcomeText: '1년을 더 쏟아부은 끝에 원하는 학과에 들어가며 끈기와 집중력을 증명했습니다.',
+        },
+      },
+      {
         id: 'seoul_univ_migration',
         label: '지방을 떠나 서울권 대학으로 상경하기',
         detail: '지방 광역시 출신 전용 상경 분기입니다. 주거비가 오르지만 기회가 넓어집니다.',
@@ -1050,8 +1221,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'credit_card_enjoy_20',
         label: (_state, market) =>
           market.year < 2002
-            ? '신용카드 할부로 최신 전자제품과 여행 먼저 즐기기'
-            : '신용카드 할부로 노트북과 여행 먼저 즐기기',
+            ? '할부로 대학 생활 장비와 첫 여행 경비 먼저 쓰기'
+            : '할부로 노트북과 스무 살 첫 여행 경비 먼저 쓰기',
         detail: '스무 살 기분은 최고지만 할부금이 따라옵니다.',
         effect: {
           cashDeltaMan: -60,
@@ -1059,6 +1230,17 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           statsDelta: { happiness: 10, literacy: -5 },
           addFlags: ['impulse_spender'],
           outcomeText: '성인이 된 해방감을 마음껏 누렸지만 다음 달 카드 명세서가 무겁습니다.',
+        },
+      },
+      {
+        id: 'keep_cash_liquidity_buffer',
+        label: '투자보다 비상금 예금 통장을 먼저 채워 변동성 대비하기',
+        detail: '주식보다 현금 안전판부터 쌓아 20대 초반 충격을 막습니다.',
+        effect: {
+          cashDeltaMan: 60,
+          statsDelta: { health: 4, happiness: 5, literacy: 4 },
+          addFlags: ['safety_first', 'allowance_ledger'],
+          outcomeText: '스무 살 첫 계좌를 비상금 통장으로 채우며 심리적 여유를 먼저 확보했습니다.',
         },
       },
       {
@@ -1115,11 +1297,24 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'read_comics_novel',
-        label: '판타지 소설과 만화책 정주행하기',
+        label: '장편 소설과 인문 에세이로 여유와 시야 채우기',
         detail: '충분히 쉬면서 상상력과 행복을 채웁니다.',
         effect: {
           statsDelta: { happiness: 8, health: 3 },
           outcomeText: '방학을 푹 쉬고 나니 새 학기를 시작할 에너지가 가득 찼습니다.',
+        },
+      },
+      {
+        id: 'read_financial_crises_history',
+        label: '역사 속 금융 위기와 대공황 사례집을 집중해 읽기',
+        detail: '신중함 기질일 때 열리는 리스크 감각 선택지입니다.',
+        unlockLabel: '신중함 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'cautious',
+        effect: {
+          statsDelta: { literacy: 7, health: 2, happiness: 2 },
+          addFlags: ['scam_cautious'],
+          outcomeText: '버블이 어떻게 커지고 꺼지는지 역사책으로 미리 보며 과열을 경계하는 눈이 생겼습니다.',
         },
       },
     ],
@@ -1136,7 +1331,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'refuse_politely',
-        label: '돈거래는 안 된다고 정중히 거절하기',
+        label: '친구 사이 돈거래는 어렵다고 거절하기',
         detail: '지인 간 금전 원칙을 일찍 세웁니다.',
         effect: {
           statsDelta: { literacy: 6, happiness: -1 },
@@ -1156,7 +1351,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'lend_all_savings',
-        label: '우정을 믿고 모아 둔 돈을 전부 빌려주기',
+        label: '상환 날짜를 약속받고 모아 둔 용돈을 빌려주기',
         detail: '믿음으로 깊은 우정을 얻거나 비싼 수업료를 냅니다.',
         effect: (state, _market, ctx) =>
           rollDeterministicOutcome({
@@ -1216,12 +1411,25 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'enjoy_festival',
-        label: '부스 운영보다 다른 반 구경 다니기',
+        label: '운영 부담을 내려놓고 친구들과 축제 즐기기',
         detail: '체력을 아끼며 축제를 즐깁니다.',
         effect: {
           cashDeltaMan: -10,
           statsDelta: { happiness: 7, health: 3 },
           outcomeText: '부담 없이 하루를 신나게 즐기며 학업 스트레스를 털었습니다.',
+        },
+      },
+      {
+        id: 'aim_top_sales_record',
+        label: '판매 목표를 세워 전교 1등 매출 기록에 도전하기',
+        detail: '승부욕 기질일 때 열리는 목표 돌파 선택지입니다.',
+        unlockLabel: '승부욕 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'competitive',
+        effect: {
+          cashDeltaMan: 20,
+          statsDelta: { career: 7, happiness: 5, health: -2 },
+          outcomeText: '시간대별 가격 조정과 동선 개선으로 학교 축제 최고 매출을 기록했습니다.',
         },
       },
     ],
@@ -1308,6 +1516,18 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '불필요한 군것질을 줄이니 몸도 가벼워지고 지갑도 두둑해졌습니다.',
         },
       },
+      {
+        id: 'compare_snack_unit_prices',
+        label: '동네 분식집 3곳 가격표를 비교해 가성비 지도를 만들기',
+        detail: '숫자 감각 기질일 때 열리는 가격 분석 선택지입니다.',
+        unlockLabel: '숫자 감각 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'number_sense',
+        effect: {
+          statsDelta: { literacy: 7, career: 4, happiness: 3 },
+          outcomeText: '같은 메뉴라도 중량과 단가가 다르다는 걸 표로 정리하며 비교 소비 감각을 키웠습니다.',
+        },
+      },
     ],
   },
   {
@@ -1343,8 +1563,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'quit_find_better_place',
         label: (_state, market) =>
           market.year < 2005
-            ? '깔끔히 그만두고 체계가 잡힌 큰 매장으로 옮기기'
-            : '깔끔히 그만두고 큰 프랜차이즈 매장으로 옮기기',
+            ? '일을 정리하고 체계가 잡힌 큰 매장으로 옮기기'
+            : '일을 정리하고 큰 프랜차이즈 매장으로 옮기기',
         detail: '감정 소모를 줄이고 더 나은 환경을 택합니다.',
         effect: {
           cashDeltaMan: 25,
@@ -1354,7 +1574,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stay_quiet_endure',
-        label: '갈등이 싫어 학기 말까지 참고 일해 경력 채우기',
+        label: '학기 말까지 약속한 기간을 채우고 경력 남기기',
         detail: '마음에 아쉬움은 남지만 일정을 끊지 않고 급여와 추천을 챙깁니다.',
         effect: {
           cashDeltaMan: 50,
@@ -1448,11 +1668,11 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'forget_plan_in_week',
-        label: '계획은 세웠지만 일주일 만에 잊어버리기',
+        label: '정해진 비율 없이 필요할 때마다 자유롭게 쓰기',
         detail: '마음은 편하지만 저축은 제자리입니다.',
         effect: {
           statsDelta: { happiness: 4, literacy: -1 },
-          outcomeText: '작심삼일로 끝났지만 나중에 자동이체가 필요하다는 교훈을 얻었습니다.',
+          outcomeText: '엄격한 규칙 대신 자유롭게 쓰다 보니 통장 잔고는 제자리에 머물렀습니다.',
         },
       },
     ],
@@ -1522,7 +1742,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'keep_money_invest',
         label: (_state, market) =>
           market.year < 2005
-            ? '연수 비용을 아껴 내 첫 우량주 종잣돈으로 부탁하기'
+            ? '연수 비용을 아껴 내 첫 국내 주식 종잣돈으로 부탁하기'
             : '연수 비용을 아껴 내 첫 해외 주식 종잣돈으로 부탁하기',
         detail: '일찍부터 자본을 쌓습니다.',
         effect: (_state, market) => ({
@@ -1532,8 +1752,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           addFlags: market.year < 2005 ? ['childhood_shareholder'] : ['us_stock_believer'],
           outcomeText:
             market.year < 2005
-              ? '연수 대신 우량주 계좌를 선택해 10대에 첫 종잣돈을 굴리기 시작했습니다.'
-              : '여행 대신 미국 우량주 계좌를 선택해 10대에 첫 종잣돈을 굴리기 시작했습니다.',
+              ? '연수 대신 국내 주식 계좌를 선택해 10대에 첫 종잣돈을 굴리기 시작했습니다.'
+              : '여행 대신 미국 주식 계좌를 선택해 10대에 첫 종잣돈을 굴리기 시작했습니다.',
         }),
       },
       {
@@ -1636,11 +1856,26 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'celebrate_full_spend',
-        label: '첫 월급 기념으로 전부 쓰고 추억 남기기',
+        label: '첫 월급으로 가족 외식과 갖고 싶던 물건 사기',
         detail: '즐겁지만 잔고는 다시 0원이 됩니다.',
         effect: {
           statsDelta: { happiness: 9, literacy: -2 },
           outcomeText: '신나게 축하했지만 다음 달을 위해선 자동이체가 필수라는 걸 깨달았습니다.',
+        },
+      },
+      {
+        id: 'lock_half_emergency_deposit',
+        label: '첫 월급 절반을 비상금 정기예금으로 묶어 두기',
+        detail: '신중함 기질이나 용돈 관리 이력이 있을 때 열리는 방어 선택지입니다.',
+        unlockLabel: '선저축 해금',
+        isSpecial: true,
+        condition: (state) =>
+          state.profile.trait === 'cautious' || state.flags.includes('allowance_ledger'),
+        effect: {
+          cashDeltaMan: 65,
+          statsDelta: { literacy: 6, health: 3, happiness: 3 },
+          addFlags: ['allowance_ledger'],
+          outcomeText: '첫 월급부터 비상금 통장을 따로 잠가 두며 흔들리지 않는 저축 기반을 짰습니다.',
         },
       },
     ],

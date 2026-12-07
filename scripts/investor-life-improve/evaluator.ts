@@ -276,6 +276,9 @@ export function evaluateSimulationSync(options: {
         arc_leverage: 'arc_leverage',
         arc_family_care: 'arc_family',
         arc_side_business: 'arc_side',
+        arc_dividend_income: 'arc_dividend',
+        arc_career_pivot: 'arc_pivot',
+        arc_value_conviction: 'arc_value',
       };
       const arcCounters = new Map<
         string,
@@ -1220,7 +1223,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   }
   lines.push('');
 
-  lines.push('## 7개 멀티챕터 연작 아크 균형');
+  lines.push('## 10개 멀티챕터 연작 아크 균형');
   lines.push('');
   lines.push('| 아크 ID | 진입 | 완주 | 완주율 | 성공 | 실패 | 성공률 |');
   lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');

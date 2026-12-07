@@ -52,9 +52,9 @@
       "userConfirmed": true
     },
     {
-      "id": "rule-v2-46-endings-symmetric-arcs",
+      "id": "rule-v3-60-endings-4choice-branches",
       "axis": "ending_architecture",
-      "rule": "기존 28종 결말 ID를 100% 보존하면서 7개 멀티챕터 연작 아크의 성공과 실패 쌍둥이 결말 14종과 현실 히든 결말 4종을 더해 총 46종(일반 25, 특수 12, 히든 9) 대칭 구조를 유지한다.",
+      "rule": "기존 46종 결말 ID를 100% 보존하면서 10개 멀티챕터 연작 아크(35종 사건), 핵심 분기점 48종 상시 4지선다, 기질·플래그·스탯 기반 조건부 4번째 경로 55종과 14종 신규 결말을 더해 총 60종(일반 31, 특수 16, 히든 13) 대칭 구조를 유지한다.",
       "evidenceCount": 2,
       "promotedAt": "2026-12-07",
       "userConfirmed": true
@@ -71,6 +71,14 @@
       "id": "rule-v2-realistic-korean-difficulty",
       "axis": "economic_balance",
       "rule": "현실 한국 전략 난이도 기준선으로 중위 출발 60세 순자산 중앙값 3.5~4.2억, 하위 20% 5억 돌파율 15~22%, 전체 10억 이상 10~15%, 단일 결말 독점 방지(최대 14% 이하), 안전가족형 파산율 6% 미만, 출발 분위 단조성 4/4를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-no-choice-telegraphing",
+      "axis": "choice_dilemma",
+      "rule": "주식 관심 방문자가 1줄 버튼 문구만 보고도 정답을 눈치채지 않도록 선택지 라벨과 사건 제목에서 정답 꼬리표(우량주·살아남을·검증된·알뜰히·차분히·원칙대로 등), 사기 자백 제목(보이스피싱·원금 비보장 등), 허수아비 자백 문구(잊어버리기·기죽기 싫어·전액 소비·쇼츠와 게임 등)를 금지하고 실제 기회비용과 장세 맥락이 살아 있는 중립 선택지로 구성한다.",
       "evidenceCount": 2,
       "promotedAt": "2026-12-07",
       "userConfirmed": true

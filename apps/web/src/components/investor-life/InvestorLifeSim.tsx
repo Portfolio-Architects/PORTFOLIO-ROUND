@@ -932,7 +932,7 @@ export function InvestorLifeSim({
                 <div>
                   <div className="text-[11.5px] text-[var(--ink-muted)]">분기 사건</div>
                   <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">220</span>종 이상
+                    <span className="font-mono-num">230</span>종 이상
                   </div>
                 </div>
                 <div>

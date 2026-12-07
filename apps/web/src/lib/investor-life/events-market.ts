@@ -22,7 +22,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'three_lows_split_buy',
-        label: '여유 자금 일부만 우량 대형주에 분할 투자하기',
+        label: '여유 자금 일부만 국내 대형주에 나누어 투자하기',
         detail: '과열기에도 현금을 남기며 호황 과실을 나눕니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -41,7 +41,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'three_lows_save_deposit',
-        label: '연 10%대 정기예금으로 묵묵히 원금 지키기',
+        label: '연 10%대 정기예금으로 확정 이자 챙기기',
         detail: '고금리 예적금의 안정성을 택합니다.',
         effect: (state, market, ctx) =>
           resolveSafeDefenseEffect({
@@ -88,6 +88,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             },
           }),
       },
+      {
+        id: 'three_lows_real_asset_mix',
+        label: '예금 주식 금 실물에 골고루 나누어 물가와 호황을 함께 대비하기',
+        detail: '한쪽에 치우치지 않는 사계절 분산 감각을 일찍 익힙니다.',
+        effect: {
+          setAllocation: { cashPct: 35, krStockPct: 35, usStockPct: 25, highRiskPct: 5 },
+          statsDelta: { literacy: 7, health: 4, happiness: 4 },
+          addFlags: ['all_weather_builder'],
+          outcomeText: '주식과 예금, 금 실물에 고루 나누어 담아 호황 뒤의 물가 반등까지 대비했습니다.',
+        },
+      },
     ],
   },
   {
@@ -103,7 +114,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'imf_cut_debt_buy_bluechip',
-        label: '빚부터 정리하고 살아남을 수출 대장주를 조금씩 담기',
+        label: '대출을 먼저 줄이고 수출 대형주를 조금씩 담기',
         detail: 'IMF를 정면 돌파하며 이후 10년의 자산 기반을 세웁니다.',
         effect: (state, market, ctx) => {
           const totalDebt = state.otherDebtMan + state.mortgageDebtMan;
@@ -138,7 +149,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'imf_high_rate_deposit',
-        label: '모든 위험을 줄이고 연 13% 이상 고금리 예금으로 피신하기',
+        label: '주식 비중을 줄이고 연 13%대 고금리 예금으로 옮기기',
         detail: '원금을 지키며 위기를 통과합니다.',
         effect: (state, market, ctx) =>
           resolveSafeDefenseEffect({
@@ -182,6 +193,23 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               };
         },
       },
+      {
+        id: 'imf_dollar_gold_hedge',
+        label: '외환 충격을 보고 현금 일부를 외화 자산과 금 실물로 분산하기',
+        detail: '원화 약세와 위기 장세에서 살아남는 통화 분산 감각을 세웁니다.',
+        effect: (state, market, ctx) =>
+          resolveContextualInvestEffect({
+            state,
+            market,
+            ctx,
+            targetBucket: 'usStockMan',
+            amountMan: 700,
+            minBufferMan: 500,
+            statsDelta: { literacy: 8, health: 3, happiness: 3 },
+            addFlags: ['survived_imf', 'all_weather_builder'],
+            successText: '원화 자산에만 묶여 있던 위험을 체감하고 외화와 실물 자산 방어막을 만들었습니다.',
+          }),
+      },
     ],
   },
   {
@@ -197,7 +225,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'dotcom_rebalance_value',
-        label: '테마주를 정리하고 실적 나오는 우량주로 갈아타기',
+        label: '인터넷주를 정리하고 이익이 나는 대형주로 갈아타기',
         detail: '거품 붕괴의 충격을 최소화합니다.',
         effect: {
           setAllocation: { cashPct: 30, krStockPct: 35, usStockPct: 35, highRiskPct: 0 },
@@ -208,7 +236,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'dotcom_hold_broad_index',
-        label: '개별주 대신 지수 펀드 적립으로 차분히 버티기',
+        label: '개별주 대신 시장 지수 펀드 적립으로 비중 유지하기',
         detail: '시장 전체의 회복을 기다립니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -263,6 +291,21 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           });
         },
       },
+      {
+        id: 'dotcom_bond_gold_defense',
+        label: '주식 비중을 줄이고 채권과 정기예금으로 사계절 방어막 짜기',
+        detail: '변동성을 낮추면서 자산 배분 균형을 재정비합니다.',
+        effect: (state, market, ctx) =>
+          resolveSafeDefenseEffect({
+            state,
+            market,
+            ctx,
+            setAllocation: { cashPct: 45, krStockPct: 20, usStockPct: 35, highRiskPct: 0 },
+            statsDelta: { literacy: 6, health: 5, happiness: 5 },
+            addFlags: ['all_weather_builder'],
+            calmText: '버블 붕괴를 계기로 채권과 현금, 주식의 사계절 균형 비중을 정립했습니다.',
+          }),
+      },
     ],
   },
   {
@@ -292,7 +335,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'china_fund_keep_dca',
-        label: '정해진 금액대로 매달 적립식 투자만 묵묵히 이어가기',
+        label: '정해진 금액대로 매달 적립식 투자 비중 유지하기',
         detail: '기계적 리듬을 유지합니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -308,7 +351,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'china_fund_lump_sum_top',
-        label: '예금을 깨고 수익률 1등 펀드에 한 번에 몰아넣기',
+        label: '예금 만기 자금을 수익률 상위 주식 펀드에 집중 투자하기',
         detail: '고점 추격 매수의 위험을 안게 됩니다.',
         effect: (state, _market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -344,6 +387,22 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           });
         },
       },
+      {
+        id: 'china_fund_rental_officetel',
+        label: '증시 과열이 부담스러워 소형 임대 부동산 계약금으로 현금 돌리기',
+        detail: '주식 대신 임대 수익이 들어오는 실물 현금흐름을 확보합니다.',
+        effect: (state) => {
+          const pay = Math.min(state.cashMan, 1400);
+          return {
+            cashDeltaMan: -pay,
+            incomeDeltaMan: pay >= 600 ? 360 : 180,
+            statsDelta: { literacy: 5, career: 3, happiness: 5 },
+            addFlags: ['rental_landlord'],
+            milestoneTag: '수익형 소형 임대 첫 진입',
+            outcomeText: '펀드 열풍에서 한 발 물러나 매달 월세가 들어오는 소형 임대 자산에 눈을 돌렸습니다.',
+          };
+        },
+      },
     ],
   },
   {
@@ -359,7 +418,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'gfc_buy_us_kr_panic',
-        label: '공포 속에서도 비상금 일부로 한미 우량 지수를 분할 매수하기',
+        label: '비상금 일부를 꺼내 한미 대표 지수에 나누어 매수하기',
         detail: '금융위기를 자산 점프의 기회로 바꿉니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -378,7 +437,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'gfc_hold_close_app',
-        label: '추가 매수는 무섭지만 기존 주식을 팔지 않고 버티기',
+        label: '추가 매수는 멈추고 기존 주식 비중만 그대로 보유하기',
         detail: '하락장에서 가장 흔히 실패하는 투매를 피합니다.',
         effect: {
           statsDelta: { literacy: 4, career: 1, health: 4, happiness: 3 },
@@ -389,13 +448,24 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'gfc_panic_sell_bottom',
-        label: '더 떨어질까 봐 보유 주식을 절반 이상 손절하기',
+        label: '추가 하락에 대비해 보유 주식 절반을 현금으로 확보하기',
         detail: '당장 잠은 오지만 반등장을 놓칩니다.',
         effect: {
           setAllocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
           statsDelta: { health: 6, happiness: 3, literacy: -2 },
           addFlags: ['survived_gfc', 'safety_first'],
           outcomeText: '바닥 부근에서 팔고 나니 밤잠은 편해졌지만 몇 달 뒤 급반등하는 지수를 보며 속이 쓰렸습니다.',
+        },
+      },
+      {
+        id: 'gfc_all_weather_rebalance',
+        label: '환율 급등에 달러 비중을 줄이고 국내 주식과 현금 채권 균형 맞추기',
+        detail: '오른 자산을 덜고 내린 자산을 채우는 기계적 리밸런싱을 실천합니다.',
+        effect: {
+          setAllocation: { cashPct: 30, krStockPct: 30, usStockPct: 35, highRiskPct: 5 },
+          statsDelta: { literacy: 8, health: 4, happiness: 5 },
+          addFlags: ['survived_gfc', 'all_weather_builder'],
+          outcomeText: '환율 급등으로 오른 외화 차익을 덜어 국내 주식과 채권 비중을 기계적으로 맞췄습니다.',
         },
       },
     ],
@@ -432,7 +502,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stick_domestic_dividend',
-        label: '환율 변동이 부담스러워 국내 배당 우량주로 모아가기',
+        label: '환율 변동 없는 국내 고배당 종목 중심으로 모아가기',
         detail: '익숙한 원화 자산으로 차분히 현금흐름을 만듭니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -449,7 +519,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'leave_money_in_bank',
-        label: '주식 시장이 재미없어 1%대 예적금에만 넣어 두기',
+        label: '증시 박스권에 지쳐 원금 보장 예적금 비중을 높이기',
         detail: '마음은 편하지만 자산 격차가 벌어지기 시작합니다.',
         effect: {
           setAllocation: { cashPct: 75, krStockPct: 15, usStockPct: 10, highRiskPct: 0 },
@@ -457,6 +527,24 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           addFlags: ['safety_first'],
           outcomeText: '안전을 택했지만 저금리 시대에 예금 이자만으로는 자산이 잘 불지 않았습니다.',
         },
+      },
+      {
+        id: 'boxpi_global_nomad_portfolio',
+        label: '내 집 매수 대신 미국 지수와 외화 비중을 70%까지 올려 이동 자유 챙기기',
+        detail: '부동산에 묶이지 않는 글로벌 유동성 전략을 선택합니다.',
+        effect: (state, market, ctx) =>
+          resolveContextualInvestEffect({
+            state,
+            market,
+            ctx,
+            targetBucket: 'usStockMan',
+            amountMan: 900,
+            minBufferMan: 600,
+            setAllocation: { cashPct: 20, krStockPct: 10, usStockPct: 65, highRiskPct: 5 },
+            statsDelta: { literacy: 7, happiness: 6, health: 3 },
+            addFlags: ['us_stock_believer', 'global_nomad_track'],
+            successText: '국내 부동산에 묶이는 대신 달러 지수 자산을 늘리며 언제든 떠날 자유를 확보했습니다.',
+          }),
       },
     ],
   },
@@ -473,7 +561,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'crypto_cap_5pct',
-        label: '전체 자산의 5% 이내만 경험 삼아 담고 선을 지키기',
+        label: '전체 자산의 5% 이내로 가상자산 비중 한도 정해 담기',
         detail: 'FOMO를 다스리면서 새 자산군을 관찰합니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -489,7 +577,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'crypto_skip_index',
-        label: '변동성이 과한 자산은 거르고 본업과 주식에 집중하기',
+        label: '가상자산은 제외하고 기존 주식과 본업에 집중하기',
         detail: '원칙을 지킵니다.',
         effect: {
           statsDelta: { literacy: 6, health: 4, career: 1 },
@@ -499,7 +587,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'crypto_big_bet',
-        label: '신용대출까지 보태 알트코인에 크게 베팅하기',
+        label: '단기 대출을 활용해 상승세가 큰 알트코인 비중 늘리기',
         detail: '고위험 급등락의 롤러코스터에 올라탑니다.',
         effect: (state, _market, ctx) =>
           rollDeterministicOutcome({
@@ -533,6 +621,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               outcomeText: '김치 프리미엄 끝자락에 빚을 내 진입했다가 폭락과 대출 이자를 동시에 맞았습니다.',
             },
           }),
+      },
+      {
+        id: 'crypto_write_analysis',
+        label: '매매 대신 블록체인 산업과 규제 흐름을 정리해 기고와 강의에 활용하기',
+        detail: '열풍을 투기가 아닌 산업 공부와 콘텐츠 자산으로 바꿉니다.',
+        effect: {
+          incomeDeltaMan: 300,
+          statsDelta: { literacy: 8, career: 6, happiness: 3 },
+          addFlags: ['knowledge_author'],
+          outcomeText: '차트 대신 기술 구조와 규제를 정리해 올리자 업계 칼럼과 강연 제안이 이어졌습니다.',
+        },
       },
     ],
   },
@@ -568,7 +667,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'covid_hold_allocation',
-        label: '불안하지만 기존 자산 배분 그대로 버티며 매달 적립하기',
+        label: '기존 자산 배분 비율을 바꾸지 않고 매달 적립 이어가기',
         detail: '규칙을 지킨 평온한 생존입니다.',
         effect: {
           statsDelta: { literacy: 4, career: 1, health: 4, happiness: 4 },
@@ -578,7 +677,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'covid_buy_inverse_fear',
-        label: '더 떨어질 거라 보고 하락 베팅 상품에 들어가기',
+        label: '추가 하락에 대비해 인버스 하락 헤지 상품에 투자하기',
         detail: '유동성 급반등에 역풍을 맞습니다.',
         effect: (state, _market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -617,6 +716,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           });
         },
       },
+      {
+        id: 'covid_all_weather_hedge',
+        label: '주식 채권 금 현금을 4분할해 유동성 장세와 물가 반등을 함께 대비하기',
+        detail: '급락 이후 올 물가 변수까지 고려해 사계절 배분을 완성합니다.',
+        effect: {
+          setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 45, highRiskPct: 5 },
+          statsDelta: { literacy: 7, health: 5, happiness: 5 },
+          addFlags: ['survived_covid', 'all_weather_builder'],
+          outcomeText: '초저금리 유동성과 향후 물가 반등을 동시에 대비하는 사계절 배분을 세웠습니다.',
+        },
+      },
     ],
   },
   {
@@ -632,7 +742,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'yeonkkeul_buy_now',
-        label: '신용대출까지 영혼을 끌어모아 내 집 매수하기',
+        label: '저금리 주담대와 신용대출을 최대로 끌어 내 집 매수하기',
         detail: '2021 영끌 세대 전용 서사가 열립니다. 다가올 금리 쇼크를 버텨야 합니다.',
         effect: (state) =>
           state.age >= 24 && state.career !== 'student'
@@ -661,7 +771,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'skip_fomo_us_stocks',
-        label: '과열된 집값 추격 대신 미국 지수와 현금 비중 지키기',
+        label: '주택 매수를 미루고 미국 지수와 현금 비중 유지하기',
         detail: '금리 상승기에 유연하게 대응할 체력을 남깁니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -679,7 +789,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_affordable_outer',
-        label: '대출 비율 50% 이내의 현실적인 주택만 매수하기',
+        label: '대출 비율을 50% 이내로 맞춰 외곽 주택 매수하기',
         detail: '감당 가능한 원리금 선을 지킵니다.',
         effect: (state, market) => {
           const homePrice = getRegionalHomePriceMan(state.currentRegion, market.year) * 0.88;
@@ -705,6 +815,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               };
         },
       },
+      {
+        id: 'yeonkkeul_global_nomad_rent',
+        label: '집값 추격을 포기하고 월세로 살며 달러 자산과 원격 커리어에 집중하기',
+        detail: '고점 부채 대신 외화 자산과 가벼운 고정비를 선택합니다.',
+        effect: {
+          setAllocation: { cashPct: 20, krStockPct: 15, usStockPct: 60, highRiskPct: 5 },
+          statsDelta: { literacy: 6, happiness: 6, health: 5 },
+          addFlags: ['no_home_stock_focus', 'global_nomad_track'],
+          outcomeText: '큰 대출에 묶이지 않고 가벼운 월세와 달러 지수 적립으로 이동의 자유를 지켰습니다.',
+        },
+      },
     ],
   },
   {
@@ -720,7 +841,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'rate_shock_cut_cost_hold',
-        label: '지출을 조이고 고금리 이자를 버티며 우량 자산을 지켜내기',
+        label: '생활비를 줄여 대출 이자를 막고 보유 자산 유지하기',
         detail: '가장 힘든 1년을 버텨 내면 다음 상승장이 기다립니다.',
         effect: {
           livingCostDeltaMan: -250,
@@ -732,7 +853,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'rate_shock_move_high_deposit',
-        label: '고위험 자산을 정리하고 연 4%대 예금과 채권으로 대피하기',
+        label: '주식과 위험자산 비중을 줄여 연 4%대 예금과 채권으로 옮기기',
         detail: '현금흐름을 방어하고 이자 부담을 줄입니다.',
         effect: (state, market, ctx) => ({
           ...resolveDebtRepayEffect({
@@ -763,6 +884,22 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             statsDelta: { literacy: 10, happiness: -1 },
             addFlags: ['survived_2022', 'crash_buyer', 'us_stock_believer'],
             successText: '주변이 기술주 끝났다며 떠날 때 여유 현금으로 조금씩 더 모아 둔 게 힘이 되었습니다.',
+          }),
+      },
+      {
+        id: 'rate_shock_debt_reboot',
+        label: '비상금과 소비 축소로 변동금리 신용대출 원금부터 털어내기',
+        detail: '고금리 구간에서 가장 확실한 수익인 이자 절감에 집중합니다.',
+        effect: (state, market, ctx) =>
+          resolveDebtRepayEffect({
+            state,
+            market,
+            ctx,
+            maxRepayMan: 1800,
+            statsDelta: { literacy: 7, health: 4, happiness: 4 },
+            addFlags: ['survived_2022', 'debt_rebuilder'],
+            successText: '금리 급등기에 변동금리 대출부터 털어내며 가계 현금흐름의 구멍을 막았습니다.',
+            noDebtText: '갚을 변동금리 대출이 없어 고금리 예금으로 비상금 방어막을 한층 두껍게 쌓았습니다.',
           }),
       },
     ],
@@ -853,6 +990,44 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           });
         },
       },
+      {
+        id: 'ai_angel_startup_invest',
+        label: '상장주 외에 AI 분야 초기 팀에 소액 엔젤 투자로 참여해 보기',
+        detail: '변동성과 실패 위험이 높지만 초기 생태계에 직접 투자합니다.',
+        effect: (state, _market, ctx) => {
+          const invest = Math.min(state.cashMan, 1200);
+          const winGain = Math.round(invest * 2.5);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'market_era_2024_ai_rally',
+            choiceId: 'ai_angel_startup_invest',
+            successProb: 0.34 + (state.stats.literacy >= 65 ? 0.1 : 0),
+            ctx,
+            preview: {
+              cashDeltaMan: -invest,
+              statsDelta: { literacy: 5, career: 5, happiness: 3 },
+              addFlags: ['angel_backer'],
+            },
+            success: {
+              cashDeltaMan: -invest,
+              windfallCashMan: winGain,
+              statsDelta: { literacy: 7, career: 6, happiness: 7 },
+              addFlags: ['angel_backer'],
+              milestoneTag: 'AI 초기 팀 엔젤 투자 성공',
+              outcomeText:
+                invest > 0
+                  ? '초기 투자한 AI 소프트웨어 팀이 빠르게 성장하며 큰 구주 매각 수익을 안겼습니다.'
+                  : '직접 출자는 작았지만 초기 팀 자문에 참여하며 산업 최전선의 감각을 얻었습니다.',
+            },
+            failure: {
+              cashDeltaMan: -invest,
+              statsDelta: { literacy: 5, career: 3, happiness: -2 },
+              addFlags: ['angel_backer'],
+              outcomeText: '기술 경쟁이 치열해지며 초기 팀이 문을 닫아 엔젤 투자금은 수업료로 남았습니다.',
+            },
+          });
+        },
+      },
     ],
   },
   // Regional Real Estate & Housing Events
@@ -886,7 +1061,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stay_jeonse_grow_stocks',
-        label: '과도한 대출 대신 전세로 살며 주식 복리에 집중하기',
+        label: '주담대를 안지 않고 전세로 살며 주식 적립에 집중하기',
         detail: '무주택 주식 집중 전략가의 길을 걷습니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({
@@ -914,6 +1089,22 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           addFlags: ['bought_home'],
           milestoneTag: '수도권 실거주 매수',
           outcomeText: '무리한 서울 대출 대신 감당 가능한 수도권 신축으로 실속을 챙겼습니다.',
+        },
+      },
+      {
+        id: 'buy_small_rental_unit',
+        label: '실거주는 전세를 유지하고 수익형 소형 오피스텔로 임대 현금흐름 만들기',
+        detail: '자가 대출 대신 월세 수익이 나오는 수익형 부동산에 진입합니다.',
+        effect: (state) => {
+          const pay = Math.min(state.cashMan, 1600);
+          return {
+            cashDeltaMan: -pay,
+            incomeDeltaMan: pay >= 700 ? 420 : 200,
+            statsDelta: { literacy: 6, career: 3, happiness: 4 },
+            addFlags: ['rental_landlord'],
+            milestoneTag: '수익형 임대 자산 보유',
+            outcomeText: '실거주 무리수 대신 매달 월세가 들어오는 소형 수익형 매물로 임대 경험을 시작했습니다.',
+          };
         },
       },
     ],
@@ -1032,6 +1223,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '자산이 지방에 묶이지 않게 현금 유동성을 확보하며 다음 도약을 준비합니다.',
         },
       },
+      {
+        id: 'buy_rural_homestead_house',
+        label: '광역시 도심 대신 인근 소도시 전원주택으로 옮겨 주거비와 스트레스를 낮추기',
+        detail: '낮은 매입가와 여유로운 환경으로 지방 자급 노후 기반을 엽니다.',
+        effect: {
+          setRegion: 'rural_town',
+          buyHome: { priceMultiplier: 0.72, ltvRatio: 0.35 },
+          livingCostDeltaMan: -240,
+          statsDelta: { health: 8, happiness: 8, literacy: 2 },
+          addFlags: ['rural_homestead', 'bought_home'],
+          milestoneTag: '소도시 전원주택 정착',
+          outcomeText: '복잡한 도심을 벗어나 인근 소도시에 마당 있는 집을 마련하며 삶의 속도를 낮췄습니다.',
+        },
+      },
     ],
   },
   {
@@ -1082,6 +1287,24 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           milestoneTag: '고금리 주택 매도 정리',
           outcomeText: '무리한 대출을 안고 가기보다 집을 정리해 빚 없는 가벼운 몸으로 돌아왔습니다.',
         },
+      },
+      {
+        id: 'shop_lowest_refinance_rate',
+        label: '은행별 대환 금리와 중도상환 수수료를 비교해 최저 금리로 갈아타기',
+        detail: '숫자 감각이나 금융감각 64 이상일 때 열리는 금리 최적화 선택지입니다.',
+        unlockLabel: '금리 최적화',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'number_sense' || state.stats.literacy >= 64,
+        effect: (state, market, ctx) =>
+          resolveDebtRepayEffect({
+            state,
+            market,
+            ctx,
+            maxRepayMan: 1600,
+            statsDelta: { literacy: 6, happiness: 3, health: 2 },
+            addFlags: ['debt_rebuilder'],
+            successText: '여러 은행 조건표를 비교해 대환 대출과 일부 상환으로 매달 이자 부담을 낮췄습니다.',
+          }),
       },
     ],
   },
@@ -1149,6 +1372,25 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           statsDelta: { happiness: 8, career: 5, literacy: 3, health: -1 },
           milestoneTag: '상급지 아파트 갈아타기',
           outcomeText: '생활 인프라와 학군이 더 좋은 단지로 옮기며 자산 체급을 키웠습니다.',
+        },
+      },
+      {
+        id: 'add_small_rental_property',
+        label: '상환 여력으로 소형 임대 매물을 추가로 검토해 월세 파이프라인 열기',
+        detail: '사교성 기질이나 임대 경험이 있을 때 열리는 수익형 확장 선택지입니다.',
+        unlockLabel: '임대 확장 해금',
+        isSpecial: true,
+        condition: (state) =>
+          state.profile.trait === 'social' || state.flags.includes('rental_landlord'),
+        effect: (state) => {
+          const pay = Math.min(state.cashMan, 1200);
+          return {
+            cashDeltaMan: -pay,
+            incomeDeltaMan: pay >= 500 ? 520 : 220,
+            statsDelta: { literacy: 7, career: 6, happiness: 6 },
+            addFlags: ['rental_landlord'],
+            outcomeText: '주담대 부담이 줄어든 여력으로 소형 임대 수익원을 붙여 현금흐름을 넓혔습니다.',
+          };
         },
       },
     ],
@@ -1227,19 +1469,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     priority: 72,
     title: (_state, market) =>
       market.year < 2012
-        ? '유료 ARS 종목 추천과 증권 사설 모임 권유'
-        : 'VIP 주식 리딩방 월 15% 확정 수익 권유',
+        ? '유료 ARS 종목 추천과 증권 정보 모임 제안'
+        : '비공개 투자 정보방과 유료 종목 추천 제안',
     description: (_state, market) =>
       market.year < 2012
-        ? '증권사 객장 지인과 유료 투자 모임에서 세력 매집주 정보를 준다며 고액 회비와 투자금을 유도합니다.'
-        : '메신저 초대방에서 유명 애널리스트를 사칭한 운영자가 세력 매집주 정보를 준다며 가입비와 투자금을 유도합니다.',
+        ? '증권사 객장 지인이 소개한 유료 투자 모임에서 전직 조사역이라는 운영자가 기관 매집 종목을 먼저 알려 준다며 회원 가입을 권합니다.'
+        : '지인이 초대해 준 비공개 투자 모임에서 전직 애널리스트라는 운영자가 기관 수급 종목을 먼저 알려 준다며 유료 회원 가입을 권합니다.',
     choices: [
       {
         id: 'report_and_block',
         label: (_state, market) =>
           market.year < 2012
-            ? '확정 고수익은 사기라는 원칙대로 바로 거절하고 신고하기'
-            : '확정 고수익은 사기라는 원칙대로 바로 차단 신고하기',
+            ? '제안을 끊고 금융당국에 미등록 자문 의심 신고하기'
+            : '방을 차단하고 금융당국에 불법 자문 의심 신고하기',
         detail: '자산을 지키고 사기 방어 기록이 쌓입니다.',
         effect: (_state, market) => ({
           statsDelta: { literacy: 7, happiness: 6, health: 3 },
@@ -1253,7 +1495,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'pay_fee_test',
-        label: '혹시 몰라 유료 회원비만 먼저 내고 단기 신호 따라 사 보기',
+        label: '한 달 회비만 내고 추천 종목 흐름부터 시험해 보기',
         detail: '초반 수익에 휩쓸리면 고점 물량 떠넘기기에 당할 위험이 매우 큽니다.',
         effect: (state, market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -1296,8 +1538,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'ignore_quietly',
         label: (_state, market) =>
           market.year < 2012
-            ? '관심 없으니 연락을 끊고 조용히 자리 피하기'
-            : '관심 없으니 알림만 끄고 조용히 나가기',
+            ? '따로 대응하지 않고 연락을 끊은 채 내 계좌에 집중하기'
+            : '알림을 끄고 방을 나와 내 계좌에 집중하기',
         detail: '피해 없이 지나갑니다.',
         effect: {
           statsDelta: { career: 5, health: 4, happiness: 3 },
@@ -1307,7 +1549,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'econ_literacy_dissect',
-        label: '공시와 거래량을 대조해 작전주 수법을 간파하고 지인까지 막기',
+        label: '공시와 거래량 흐름을 직접 대조해 본 뒤 지인에게 알리기',
         detail: '금융감각 65 이상 또는 경제 동아리 출신 전용 선택지입니다.',
         unlockLabel: '금융감각 간파',
         isSpecial: true,
@@ -1333,12 +1575,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         : '지인의 상장 임박 비상장 주식과 코인 제안',
     description: (_state, market) =>
       market.year < 2017
-        ? '오래 알고 지낸 지인이 곧 상장하면 다섯 배가 된다며 특별 배정 비상장 주식을 권합니다. 내일까지 입금해야 한다고 재촉합니다.'
-        : '오래 알고 지낸 지인이 곧 대형 거래소에 상장하면 다섯 배가 된다며 특별 배정 물량을 권합니다. 내일까지 입금해야 한다고 재촉합니다.',
+        ? '오래 알고 지낸 지인이 곧 상장을 앞둔 비상장 배정 물량이 남았다며 함께 참여할지 묻습니다. 마감 기한이 내일 오후까지라고 합니다.'
+        : '오래 알고 지낸 지인이 곧 거래소 상장을 앞둔 특별 배정 물량이 남았다며 함께 참여할지 묻습니다. 마감 기한이 내일 오후까지라고 합니다.',
     choices: [
       {
         id: 'refuse_time_pressure',
-        label: '입금을 재촉하는 투자 제안은 무조건 거절하기',
+        label: '입금 마감이 촉박한 비공개 배정 제안은 참여하지 않기',
         detail: '가장 큰 자산 손실 위험을 깨끗하게 차단합니다.',
         effect: {
           statsDelta: { literacy: 6, happiness: 6, health: 3 },
@@ -1349,7 +1591,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'invest_small_favor',
-        label: '지인 체면과 의리를 생각해 500만 원만 넣어 주기',
+        label: '관계를 생각해 부담 없는 500만 원만 참여해 보기',
         detail: '관계는 지키려 하지만 상장 무산으로 손실을 볼 확률이 높습니다.',
         effect: (state, _market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -1387,7 +1629,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'invest_large_greed',
-        label: '다섯 배 상장 차익 기대에 큰돈을 송금하기',
+        label: '상장 차익을 기대하며 여유 자금 1600만 원 배정받기',
         detail: '일확천금 유혹 뒤에 사기 피해 위험이 크게 도사립니다.',
         effect: (state, _market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -1426,7 +1668,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'audit_check_pro_dodge',
-        label: '감사보고서와 예탁결제원 등록 여부를 확인해 허위 공시 적발하기',
+        label: '감사보고서와 예탁결제원 등록 내역부터 직접 확인하기',
         detail: '금융감각 70 이상 또는 사기 경계 플래그 보유 시 해금됩니다.',
         unlockLabel: '사기 간파 해금',
         isSpecial: true,
@@ -1474,8 +1716,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'chase_theme_stock',
         label: (_state, market) =>
           market.year < 1999
-            ? '소외되기 싫어 급등 소형주에 추격 매수하기'
-            : '소외되기 싫어 급등 테마주에 추격 매수하기',
+            ? '단기 상승 흐름을 노려 급등 소형주에 올라타기'
+            : '단기 상승 흐름을 노려 급등 테마주에 올라타기',
         detail: '고점에 물려 긴 시간 고생할 확률이 높습니다.',
         effect: (state, market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -1514,8 +1756,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'study_sector_value_chain',
         label: (_state, market) =>
           market.year < 1999
-            ? '급등주 대신 실제 실적이 찍히는 공급망 우량주 분석하기'
-            : '테마주 대신 실제 실적이 찍히는 공급망 우량주 분석하기',
+            ? '급등주 대신 실적이 찍히는 공급망 대표 기업 분석하기'
+            : '테마주 대신 실적이 찍히는 공급망 대표 기업 분석하기',
         detail: '호기심을 건전한 리서치로 승화합니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -1600,7 +1842,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'skip_complex_tax',
-        label: '계좌 관리가 번거로워 기존 일반 계좌 그대로 쓰기',
+        label: '중도 인출 제약을 피해 기존 일반 계좌 그대로 쓰기',
         detail: '편하지만 장기 세금 비용이 쌓입니다.',
         effect: {
           statsDelta: { happiness: 2, literacy: -1 },
@@ -1718,7 +1960,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'use_dividend_buy_high_risk',
-        label: '공짜 돈이라 생각하고 배당금을 고위험 성장주에 넣기',
+        label: '현금흐름이 생긴 김에 배당금을 고위험 성장주에 재투자하기',
         detail: '원금은 지키면서 추가 수익을 노립니다.',
         effect: (state) => {
           const div = Math.min(400, Math.max(120, Math.round((state.krStockMan + state.usStockMan) * 0.025)));
@@ -1728,6 +1970,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             statsDelta: { literacy: 5, career: 3, happiness: 3 },
             outcomeText: '원금을 건드리지 않는 범위에서 배당금만 성장 자산에 과감히 도전했습니다.',
           };
+        },
+      },
+      {
+        id: 'optimize_dividend_tax_schedule',
+        label: '배당락 일정과 세금을 계산해 세후 배당 재투자 비중 최적화하기',
+        detail: '숫자 감각 기질일 때 열리는 세후 복리 최적화 선택지입니다.',
+        unlockLabel: '숫자 감각 해금',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'number_sense',
+        effect: {
+          statsDelta: { literacy: 8, career: 2, happiness: 3 },
+          addFlags: ['dividend_builder', 'pension_disciplined'],
+          outcomeText: '배당소득세 구간과 재투자 시점을 정교하게 맞춰 세후 복리 효율을 끌어올렸습니다.',
         },
       },
     ],
@@ -1747,10 +2002,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'never_touch_margin',
-        label: (_state, market) =>
-          market.year < 2019
-            ? '신용 대출 금지 원칙을 지키며 약정 자체를 차단하기'
-            : '빚투 금지 원칙을 지키며 신용 약정 자체를 차단하기',
+        label: '신용 거래 약정 자체를 차단하고 현금 계좌만 유지하기',
         detail: '강제 청산 위험을 영원히 제거합니다.',
         effect: {
           statsDelta: { literacy: 6, health: 3 },
@@ -1760,7 +2012,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'use_credit_margin',
-        label: '이번 한 번만이라며 신용대출을 끌어 집중 매수하기',
+        label: '저점 반등을 노려 신용융자 레버리지로 비중 확대하기',
         detail: '고위험 레버리지 경로에 들어섭니다.',
         effect: {
           highRiskDeltaMan: 2600,
@@ -1856,7 +2108,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'sell_safe_assets_cover',
-        label: '안전 예금과 우량 주식을 팔아 담보만 채우고 버티기',
+        label: '보유 예금과 대형 주식을 팔아 담보만 채우고 버티기',
         detail: '우량 자산을 희생해 급한 불을 끕니다.',
         effect: (state) => {
           const targetRepay = Math.min(state.otherDebtMan, 3200);
@@ -1949,7 +2201,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'crash_buy_disciplined',
-        label: '비상금 일부로 우량 지수를 나눠 사며 반등을 기다리기',
+        label: '비상금 일부로 대표 지수를 나누어 사며 반등 기다리기',
         detail: '폭락장 생존과 장기 복리의 가장 강한 한 수입니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -1980,13 +2232,28 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'crash_sell_to_cash',
-        label: '더 큰 손실이 두려워 주식을 대거 현금화하기',
+        label: '추가 하락 리스크를 끊고 주식 비중을 대거 현금화하기',
         detail: '단기 안도감과 숙면은 얻지만 반등 기회를 놓칠 수 있습니다.',
         effect: {
           setAllocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
           statsDelta: { happiness: 6, health: 7, literacy: -2 },
           addFlags: ['safety_first'],
           outcomeText: '현금으로 옮겨 밤잠은 편해졌지만 이후 반등 속도를 따라잡기 쉽지 않았습니다.',
+        },
+      },
+      {
+        id: 'crash_all_weather_balance',
+        label: '주식 비중을 무리하게 늘리지 않고 채권 금 현금과 4분할 균형 유지하기',
+        detail: '신중함 기질이나 올웨더 이력이 있을 때 열리는 사계절 대응 선택지입니다.',
+        unlockLabel: '사계절 균형',
+        isSpecial: true,
+        condition: (state) =>
+          state.profile.trait === 'cautious' || state.flags.includes('all_weather_builder'),
+        effect: {
+          setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 40, highRiskPct: 5 },
+          statsDelta: { literacy: 6, health: 5, happiness: 4 },
+          addFlags: ['all_weather_builder'],
+          outcomeText: '폭락장에서도 극단적인 몰빵이나 투매 없이 사계절 비중으로 낙폭을 방어했습니다.',
         },
       },
     ],
@@ -2041,6 +2308,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '본전 생각에 무리한 종목으로 갈아탔다가 변동성만 커졌습니다.',
         },
       },
+      {
+        id: 'review_past_crash_diary',
+        label: '과거 하락장 기록을 꺼내 보며 감정 매매 없이 적립 비중만 지키기',
+        detail: '열 살 주주 경험이나 신중함 기질일 때 열리는 멘탈 방어 선택지입니다.',
+        unlockLabel: '경험 복기',
+        isSpecial: true,
+        condition: (state) =>
+          state.flags.includes('childhood_shareholder') || state.profile.trait === 'cautious',
+        effect: {
+          statsDelta: { literacy: 7, health: 4, happiness: 4 },
+          outcomeText: '예전 하락장에서 적어 둔 기록을 다시 읽으며 흔들리지 않고 적립 속도를 지켰습니다.',
+        },
+      },
     ],
   },
   {
@@ -2084,7 +2364,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_beaten_growth_stocks',
-        label: '금리 쇼크로 싸진 우량 성장주를 천천히 분할 매수하기',
+        label: '금리 쇼크로 가격이 내린 성장주를 천천히 나누어 매수하기',
         detail: '금리 인하기 반등을 미리 준비합니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -2166,6 +2446,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           };
         },
       },
+      {
+        id: 'expansion_all_weather_trim',
+        label: '상승장 수익 일부를 채권과 현금으로 옮겨 사계절 균형 되돌리기',
+        detail: '신중함 기질일 때 열리는 과열기 리밸런싱 선택지입니다.',
+        unlockLabel: '신중함 균형',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'cautious',
+        effect: {
+          setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 40, highRiskPct: 5 },
+          statsDelta: { literacy: 6, health: 4, happiness: 4 },
+          addFlags: ['all_weather_builder'],
+          outcomeText: '장세가 뜨거울수록 오른 주식을 덜어 안전자산 비중을 원래 비율로 맞췄습니다.',
+        },
+      },
     ],
   },
   {
@@ -2214,7 +2508,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stop_dca_spend_cash',
-        label: '투자 흥미가 식어 적립을 멈추고 소비로 눈 돌리기',
+        label: '적립 금액을 잠시 줄이고 여행과 생활 여유에 먼저 쓰기',
         detail: '당장은 즐겁지만 복리 공백이 생깁니다.',
         effect: {
           cashDeltaMan: -400,
@@ -2240,8 +2534,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'ipo_equal_small_cash',
         label: (_state, market) =>
           market.year < 2021
-            ? '대출 없이 여유 현금 범위에서만 차분하게 공모주 청약하기'
-            : '대출 없이 여유 현금으로 균등 배정만 깔끔하게 신청하기',
+            ? '대출 없이 여유 현금 범위에서만 공모주 청약하기'
+            : '대출 없이 여유 현금으로 균등 배정만 신청하기',
         detail: '리스크 없이 소소한 수익을 챙깁니다.',
         effect: (state, market) => {
           const hasDeposit = state.cashMan >= 250;
@@ -2462,9 +2756,9 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'move_dc_to_tdf_etf',
         label: (_state, market) =>
           market.year < 2000
-            ? '장기 적립금 70%를 우량주 분산 수익증권으로 교체하기'
+            ? '장기 적립금 70%를 대형주 분산 수익증권으로 교체하기'
             : market.year < 2006
-              ? '장기 적립금 70%를 글로벌 인덱스 펀드와 우량주로 교체하기'
+              ? '장기 적립금 70%를 글로벌 인덱스 펀드와 대형주로 교체하기'
               : market.year < 2016
                 ? '퇴직연금 70%를 글로벌 인덱스 펀드와 지수형으로 교체하기'
                 : '퇴직연금 70%를 글로벌 지수 ETF와 TDF로 교체하기',
@@ -2486,10 +2780,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'balanced_dc_50_50',
         label: (_state, market) =>
           market.year < 2000
-            ? '예금 50%와 우량 주식형 수익증권 50%로 안전하게 분산하기'
+            ? '예금 50%와 대형 주식형 수익증권 50%로 분산하기'
             : market.year < 2008
-              ? '예금 50%와 인덱스 펀드 50%로 안전하게 분산하기'
-              : '예금 50%와 지수 ETF 50%로 안전하게 분산하기',
+              ? '예금 50%와 인덱스 펀드 50%로 절반씩 나누기'
+              : '예금 50%와 지수 ETF 50%로 절반씩 나누기',
         detail: '변동성을 줄이면서도 물가를 이깁니다.',
         effect: {
           setAllocation: { cashPct: 35, krStockPct: 15, usStockPct: 45, highRiskPct: 5 },
@@ -2526,7 +2820,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'pay_from_cash_reserve',
-        label: '따로 모아 둔 비상금 통장에서 흔들림 없이 해결하기',
+        label: '따로 모아 둔 비상금 통장에서 바로 꺼내 해결하기',
         detail: '주식을 손절하지 않고 위기를 넘깁니다.',
         effect: (state, _market, ctx) => {
           const hasReserve =
@@ -2625,7 +2919,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'check_moat_shift_etf',
         label: (_state, market) =>
           market.year < 2000
-            ? '개별 기업 리스크를 인정하고 우량주 여러 종목으로 분산하기'
+            ? '개별 기업 리스크를 인정하고 대형주 여러 종목으로 분산하기'
             : market.year < 2008
               ? '개별 기업 리스크를 인정하고 폭넓은 인덱스 펀드로 분산하기'
               : '개별 기업 리스크를 인정하고 폭넓은 지수 ETF로 분산하기',
@@ -2689,6 +2983,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               outcomeText: '한 종목 비중이 절반을 넘긴 채 실적 부진이 길어지며 마음고생이 깊어졌습니다.',
             },
           });
+        },
+      },
+      {
+        id: 'curious_competitor_deep_dive',
+        label: '경쟁사 실적과 업황 보고서를 직접 비교한 뒤 교체 매수 판단하기',
+        detail: '호기심 기질일 때 열리는 산업 비교 분석 선택지입니다.',
+        unlockLabel: '호기심 분석',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'curious',
+        effect: {
+          statsDelta: { literacy: 8, career: 4, happiness: 1 },
+          addFlags: ['knowledge_author'],
+          outcomeText: '경쟁사 실적과 점유율 변화를 직접 비교한 뒤 종목 교체 기준을 세웠습니다.',
         },
       },
     ],
@@ -2787,6 +3094,21 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '은퇴 후에도 30년 넘게 굴려야 할 돈이라 보고 성장 비중을 유지했습니다.',
         },
       },
+      {
+        id: 'all_weather_retirement_glide',
+        label: '주식 채권 금 현금을 4등분한 사계절 인출 포트폴리오로 전환하기',
+        detail: '올웨더 경험이나 금융감각 64 이상일 때 열리는 은퇴 배분 선택지입니다.',
+        unlockLabel: '올웨더 은퇴',
+        isSpecial: true,
+        condition: (state) =>
+          state.flags.includes('all_weather_builder') || state.stats.literacy >= 64,
+        effect: {
+          setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 45, highRiskPct: 0 },
+          statsDelta: { literacy: 7, health: 5, happiness: 5 },
+          addFlags: ['all_weather_builder'],
+          outcomeText: '은퇴 직전 하락장과 인플레이션을 모두 견딜 수 있는 사계절 인출 구조로 갈아탔습니다.',
+        },
+      },
     ],
   },
   {
@@ -2804,7 +3126,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'celebrate_modest_accelerate',
-        label: '소박하게 자축하고 글로벌 분산 적립 속도를 유지하기',
+        label: '별도 소비 없이 글로벌 분산 적립 속도를 그대로 유지하기',
         detail: '1억에서 3억으로 가는 시간을 크게 단축합니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -2821,7 +3143,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_dream_car_reward',
-        label: '고생한 보상으로 4000만 원대 신차 뽑기',
+        label: '1억 달성 기념으로 4000만 원대 신차 구입하기',
         detail: '만족감은 크지만 복리 엔진이 잠시 식습니다.',
         effect: {
           cashDeltaMan: -2400,
@@ -2840,6 +3162,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           statsDelta: { literacy: 5, happiness: 4, health: 5 },
           milestoneTag: '첫 종잣돈 1억 확보',
           outcomeText: '기회가 왔을 때 바로 움직일 수 있도록 절반을 유동성 높은 현금으로 정리했습니다.',
+        },
+      },
+      {
+        id: 'first_100m_all_weather',
+        label: '1억을 계기로 주식 채권 금 현금 4분할 올웨더 배분표를 세우기',
+        detail: '어느 장세가 와도 흔들리지 않는 사계절 분산 구조를 잡습니다.',
+        effect: {
+          setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 45, highRiskPct: 5 },
+          statsDelta: { literacy: 8, health: 4, happiness: 4 },
+          addFlags: ['all_weather_builder'],
+          milestoneTag: '1억 올웨더 분산 설계',
+          outcomeText: '종잣돈 1억을 기점으로 주식과 채권, 현금, 금 비중을 규칙적으로 관리하기 시작했습니다.',
         },
       },
     ],
@@ -2869,7 +3203,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'diversify_four_pillars',
         label: (_state, market) =>
           market.year < 2005
-            ? '예금 우량주 글로벌 분산 배당으로 균형 배분 정립하기'
+            ? '예금 대형주 글로벌 분산 배당으로 균형 배분 정립하기'
             : '예금 한국주식 미국주식 배당으로 균형 배분 정립하기',
         detail: '커진 덩치를 안정적으로 키우는 자산가의 전략입니다.',
         effect: {
@@ -2883,7 +3217,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'keep_high_conviction_us',
         label: (_state, market) =>
           market.year < 2005
-            ? '국내외 우량 성장주 비중을 70%까지 높여 10억을 앞당기기'
+            ? '국내외 대표 성장주 비중을 70%까지 높여 10억을 앞당기기'
             : market.year < 2017
               ? '미국 대표 지수와 글로벌 기술주 비중을 70%까지 높이기'
               : '미국 지수와 빅테크 비중을 70%까지 높여 10억을 앞당기기',
@@ -2907,6 +3241,25 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           outcomeText: '어느 정도 안전망이 생기니 무리하게 쫓기기보다 일상의 여유가 커졌습니다.',
         },
       },
+      {
+        id: 'add_rental_income_slice',
+        label: '실거주 외에 수익형 임대 비중을 20% 편입해 현금흐름 다각화하기',
+        detail: '자가 보유 이력이 있을 때 열리는 임대 자산 확장 선택지입니다.',
+        unlockLabel: '임대 다각화',
+        isSpecial: true,
+        condition: (state) => state.flags.includes('bought_home') || state.housing === 'owner',
+        effect: (state) => {
+          const pay = Math.min(state.cashMan, 1800);
+          return {
+            cashDeltaMan: -pay,
+            incomeDeltaMan: pay >= 700 ? 460 : 220,
+            statsDelta: { literacy: 5, happiness: 5, career: 3 },
+            addFlags: ['rental_landlord'],
+            milestoneTag: '순자산 5억 임대 현금흐름 확장',
+            outcomeText: '자산 5억 구간에서 금융자산과 임대 수익을 나란히 세워 은퇴 현금흐름을 두껍게 했습니다.',
+          };
+        },
+      },
     ],
   },
   {
@@ -2925,7 +3278,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'adopt_low_cost_index',
         label: (_state, market) =>
           market.year < 2000
-            ? '우량주 장기 분할 매수로 투자 전략 단순화하기'
+            ? '대형주 장기 분할 매수로 투자 전략 단순화하기'
             : market.year < 2008
               ? '수수료 낮은 인덱스 펀드 장기 적립으로 전략 단순화하기'
               : '수수료 낮은 지수 ETF 장기 적립으로 전략 단순화하기',
@@ -2975,16 +3328,16 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     priority: 46,
     title: (_state, market) =>
       market.year < 2003
-        ? '은행 창구의 고수익 수익증권과 원금 비보장 신탁 권유'
-        : '은행 창구의 원금 비보장 ELS 파생상품 권유',
+        ? '은행 창구의 고금리 수익증권과 신탁 상품 권유'
+        : '은행 창구의 고금리 주가연계 ELS 상품 권유',
     description: (_state, market) =>
       market.year < 2003
-        ? '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 이자가 두 배 높다며 복잡한 실적배당 신탁 상품을 권합니다.'
-        : '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 이자가 두 배 높다며 복잡한 주가연계 파생상품을 권합니다.',
+        ? '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 제시 수익률이 두 배 높은 실적배당 신탁 상품을 권합니다.'
+        : '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 제시 수익률이 두 배 높은 주가연계 파생상품을 권합니다.',
     choices: [
       {
         id: 'refuse_opaque_product',
-        label: '구조가 복잡하고 손실이 비대칭인 상품은 정중히 거절하기',
+        label: '약관과 손실 조건이 복잡한 연계 상품은 가입하지 않기',
         detail: '고위험 불완전판매 피해를 사전에 막습니다.',
         effect: {
           statsDelta: { literacy: 7, happiness: 4, health: 2 },
@@ -2997,10 +3350,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'put_in_plain_etf_deposit',
         label: (_state, market) =>
           market.year < 2000
-            ? '대신 투명한 정기예금과 우량주 분산 매수로 직접 나누어 담기'
+            ? '정기예금과 대형주 분산 매수로 직접 나누어 담기'
             : market.year < 2008
-              ? '대신 투명한 정기예금과 저보수 인덱스 펀드로 직접 나누어 담기'
-              : '대신 투명한 정기예금과 저보수 지수 ETF로 직접 나누어 담기',
+              ? '정기예금과 저보수 인덱스 펀드로 직접 나누어 담기'
+              : '정기예금과 저보수 지수 ETF로 직접 나누어 담기',
         detail: '수수료를 아끼고 직접 통제권을 쥡니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({
@@ -3112,7 +3465,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 25,
     maxAge: 56,
     priority: 26,
-    title: '보유 중이던 우량 기업의 대형 호재 발표',
+    title: '보유 중이던 핵심 기업의 대형 호재 발표',
     description:
       '몇 년 전부터 꾸준히 모아 둔 핵심 기업이 대규모 수주와 실적 서프라이즈를 발표하며 주가가 단숨에 40% 가까이 뛰었습니다.',
     condition: (state) => state.krStockMan + state.usStockMan >= 2500,
@@ -3349,7 +3702,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 28,
     maxAge: 48,
     priority: 62,
-    title: '여유로운 출발선과 투자 방심의 유혹',
+    title: '여유로운 출발선과 생활비 기준의 갈림길',
     description:
       '부모님 지원 덕분에 또래보다 여유 있게 출발했지만, 최근 몇 년간 수익률 점검도 미루고 고급 소비만 늘어나고 있습니다.',
     condition: (state) =>
@@ -3414,7 +3767,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'enjoy_lifestyle_drift',
-        label: '인생 즐기며 살자며 외제차와 고급 취미에 아낌없이 쓰기',
+        label: '자산 관리보다 현재 삶의 질을 높여 수입차와 취미 즐기기',
         detail: '행복은 올라가지만 자산이 서서히 줄어듭니다.',
         effect: {
           cashDeltaMan: -1400,
@@ -3529,7 +3882,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'ladder_deposits_etf',
         label: (_state, market) =>
           market.year < 2000
-            ? '절반은 1년 정기예금, 절반은 우량주 분산 계좌로 나누기'
+            ? '절반은 1년 정기예금, 절반은 대형주 분산 계좌로 나누기'
             : market.year < 2008
               ? '절반은 1년 정기예금, 절반은 글로벌 인덱스 펀드로 나누기'
               : '절반은 1년 정기예금, 절반은 글로벌 지수 ETF로 나누기',
@@ -3615,10 +3968,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'prefer_broad_low_fee',
         label: (_state, market) =>
           market.year < 2000
-            ? '비싼 유행 상품 대신 보수 낮은 시장 대표 우량주 분산 고르기'
+            ? '신규 유망 상품 대신 보수 낮은 시장 대표 대형주 고르기'
             : market.year < 2008
-              ? '비싼 테마 펀드 대신 보수 낮은 시장 대표 인덱스 펀드 고르기'
-              : '비싼 테마 ETF 대신 보수 0.05%대 시장 대표 지수 고르기',
+              ? '신규 테마 펀드 대신 보수 낮은 시장 대표 인덱스 펀드 고르기'
+              : '신규 테마 ETF 대신 보수 0.05%대 시장 대표 지수 고르기',
         detail: '장기 수수료 누수를 막는 정석입니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -3652,10 +4005,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'all_in_theme_ad',
         label: (_state, market) =>
           market.year < 2000
-            ? '화려한 미래 전망에 매료돼 큰돈을 유행 수익증권에 넣기'
+            ? '초기 성장 산업에 베팅해 신규 수익증권에 크게 담기'
             : market.year < 2008
-              ? '화려한 미래 전망에 매료돼 큰돈을 테마 펀드에 넣기'
-              : '화려한 미래 전망에 매료돼 큰돈을 테마 ETF에 넣기',
+              ? '초기 성장 산업에 베팅해 신규 테마 펀드에 크게 담기'
+              : '초기 성장 산업에 베팅해 신규 테마 ETF에 크게 담기',
         detail: '고점 상장 리스크를 떠안습니다.',
         effect: (state, market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -3738,7 +4091,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'postpone_next_year',
-        label: '서류가 복잡해 다음 연휴로 미루기',
+        label: '시간과 에너지를 아끼고 기존 계약 그대로 유지하기',
         detail: '당장은 편하지만 누수가 계속됩니다.',
         effect: {
           statsDelta: { happiness: 6, health: 6 },
@@ -3855,7 +4208,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stay_deposit_only',
-        label: '이제 와서 변동성이 무서우니 예적금으로 끝까지 가기',
+        label: '원금 보전을 최우선으로 두고 예적금 중심 유지하기',
         detail: '안전지향 노선을 유지합니다.',
         effect: (state, market, ctx) =>
           resolveSafeDefenseEffect({
@@ -3902,7 +4255,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_modest_home',
-        label: '이사 걱정을 끝내기 위해 감당 가능한 소형 주택 매수하기',
+        label: '이사 걱정을 끝내기 위해 대출을 끼고 소형 주택 매수하기',
         detail: '내 집 한 채의 안정을 얻습니다.',
         effect: (state, market) => {
           const homePrice = getRegionalHomePriceMan(state.currentRegion, market.year) * 0.85;
@@ -4104,7 +4457,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'prioritize_own_retirement',
-        label: '자녀에게 짐이 안 되도록 내 노후 자산부터 완벽히 지키기',
+        label: '자녀 증여보다 내 은퇴 자금 확보를 먼저 챙기기',
         detail: '부모의 경제 자립이 자녀에게 최고의 선물입니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({

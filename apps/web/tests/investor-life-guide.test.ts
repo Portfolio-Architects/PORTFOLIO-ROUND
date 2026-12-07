@@ -22,7 +22,7 @@ import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day
 import { INVESTOR_LIFE_BASELINE_DISTRIBUTIONS } from '../src/lib/investor-life/stats.js';
 import { renderSafeMarkdown } from '../src/lib/markdown.js';
 
-describe('인생 시뮬레이션 Tier 2 가이드·46개 결말·220+ 이벤트 문체(AGENTS.md) 및 기준선 검증', () => {
+describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 문체(AGENTS.md) 및 기준선 검증', () => {
   it('Tier 2 가이드가 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다', () => {
     const charCount = countReadableChars(INVESTOR_LIFE_ARCHIVE_GUIDE.fullMarkdown);
     expect(charCount).toBeGreaterThanOrEqual(1500);
@@ -37,7 +37,7 @@ describe('인생 시뮬레이션 Tier 2 가이드·46개 결말·220+ 이벤트 
     }
   });
 
-  it('AGENTS.md 금지 표현·장식 기호·원시 ** / == 노출이 가이드·46개 결말·전체 이벤트 풀에서 0건이다', () => {
+  it('AGENTS.md 금지 표현·장식 기호·원시 ** / == 노출이 가이드·60개 결말·전체 이벤트 풀에서 0건이다', () => {
     const renderedPart1 = renderSafeMarkdown(INVESTOR_LIFE_ARCHIVE_GUIDE.part1Markdown);
     const renderedPart2 = renderSafeMarkdown(INVESTOR_LIFE_ARCHIVE_GUIDE.part2Markdown);
     const renderedFull = renderSafeMarkdown(INVESTOR_LIFE_ARCHIVE_GUIDE.fullMarkdown);
@@ -73,7 +73,7 @@ describe('인생 시뮬레이션 Tier 2 가이드·46개 결말·220+ 이벤트 
     const endingViolations = auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS);
     expect(
       endingViolations.map((v) => v.detail),
-      'AGENTS.md writing violations in 46 endings',
+      'AGENTS.md writing violations in 60 endings',
     ).toEqual([]);
 
     const hospitalityCalm = resolveInvestorLifeHospitality(null);

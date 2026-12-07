@@ -692,7 +692,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_re_panic_dump',
-        label: '더 버티기 어려워 급매로 손절 청산하기',
+        label: '현금흐름 압박을 끊고 급매로 매도 정리하기',
         detail: '추가 빚은 막지만 투자금 상당 부분을 잃고 나옵니다.',
         effect: {
           cashDeltaMan: -1350,
@@ -1567,7 +1567,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'arc_corp_lock_reward',
-        label: '임원 성과 보상과 퇴직금 구조를 깔끔히 마무리하기',
+        label: '임원 성과 보상과 퇴직금 수령 구조를 확정하기',
         detail: '임원 등용에 성공했다면 큰 보상을, 퇴직했다면 재정착을 마칩니다.',
         effect: (state, _market, ctx) => {
           const won =
@@ -1867,7 +1867,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'arc_lev_take_contrarian_gain',
-        label: '과열 신호를 보고 이익을 확정해 안전자산으로 대피하기',
+        label: '과열 신호를 보고 이익을 확정해 안전자산으로 옮기기',
         detail: '역발상 진입에 성공했다면 큰 수확, 쫓아다녔다면 뒤늦은 손실 정리가 됩니다.',
         effect: (state, _market, ctx) => {
           const mastered =
@@ -1908,7 +1908,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_lev_double_down',
-        label: '본전과 한 방을 노려 추가 대출로 마지막 승부 걸기',
+        label: '반등 타이밍을 노려 추가 대출로 비중을 더 싣기',
         detail: '낮은 확률로 대역전하지만 실패하면 10년 치 손실이 남습니다.',
         effect: (state, market, ctx) =>
           rollDeterministicOutcome({
@@ -1960,7 +1960,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_lev_accept_scar',
-        label: '추격 매수의 10년을 인정하고 레버리지 계좌 영구 해지하기',
+        label: '집중 레버리지 전략을 접고 신용 계좌 영구 해지하기',
         detail: '더 이상의 파국을 막고 원칙으로 복귀합니다.',
         effect: {
           removeFlags: ['margin_addicted'],
@@ -2089,7 +2089,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_fam_shoulder_alone',
-        label: '차마 거절하지 못해 병원비와 가족 빚 보증까지 혼자 떠안기',
+        label: '가족을 우선해 병원비와 채무 보증까지 직접 맡기',
         detail: '효도의 마음은 크지만 내 가계와 노후가 크게 흔들립니다.',
         effect: {
           cashDeltaMan: -1150,
@@ -2722,6 +2722,1172 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 removeFlags: ['arc_side_active'],
                 outcomeText: '큰 차익은 없었지만 빚을 더 키우지 않고 정리한 것만으로도 다행이라 여겼습니다.',
               };
+        },
+      },
+    ],
+  },
+
+  // =========================================================================
+  // ARC 8: 배당과 현금흐름 파이프라인 설계 (arc_dividend_income) - 3 Stages
+  // =========================================================================
+  {
+    id: 'arc_div_s1_blueprint',
+    category: 'market',
+    minAge: 29,
+    maxAge: 42,
+    priority: 64,
+    title: '월급 외 배당과 현금흐름 계좌 설계',
+    description: (_state, market) =>
+      market.year < 2006
+        ? '시세 차익만 노리는 투자가 피곤하게 느껴집니다. 배당주와 채권 이자, 수익형 자산으로 매달 현금이 들어오는 계좌를 따로 키울지 고민됩니다.'
+        : '시세 차익만 노리는 투자가 피곤하게 느껴집니다. 배당주와 배당 ETF, 수익형 자산으로 매달 현금이 들어오는 계좌를 따로 키울지 고민됩니다.',
+    condition: (state) =>
+      state.career !== 'student' &&
+      state.activeArcIds.length < 2 &&
+      !state.activeArcIds.includes('arc_dividend_income'),
+    choices: [
+      {
+        id: 'arc_div_start_growth',
+        label: (_state, market) =>
+          market.year < 2006
+            ? '배당이 매년 늘어나는 대형 배당주 적립 계좌 열기'
+            : '배당이 매년 늘어나는 배당 성장주와 ETF 적립 계좌 열기',
+        detail: '초기 분배율은 낮지만 장기 배당 성장으로 현금흐름 아크를 엽니다.',
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 900);
+          return {
+            cashDeltaMan: -invest,
+            usStockDeltaMan: Math.round(invest * 0.5),
+            krStockDeltaMan: invest - Math.round(invest * 0.5),
+            statsDelta: { literacy: 6, happiness: 3 },
+            addFlags: ['arc_dividend_active', 'arc_div_growth', 'dividend_builder'],
+            startArcId: 'arc_dividend_income',
+            scheduleEvent: {
+              eventId: 'arc_div_s2_yield_trap',
+              arcId: 'arc_dividend_income',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '배당 성장 계좌 출발',
+            outcomeText: '주가 등락보다 배당금 증가 추이를 기록하며 두 번째 월급 통장을 시작했습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_div_start_high_yield',
+        label: '당장 연 7%대 분배금이 나오는 고배당 종목과 채권 담기',
+        detail: '초반 현금흐름 체감은 빠르지만 원금 변동과 세금 변수가 따릅니다.',
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 900);
+          return {
+            cashDeltaMan: -invest,
+            krStockDeltaMan: invest,
+            statsDelta: { happiness: 6, career: 2, literacy: 3 },
+            addFlags: ['arc_dividend_active', 'arc_div_yield', 'dividend_builder'],
+            startArcId: 'arc_dividend_income',
+            scheduleEvent: {
+              eventId: 'arc_div_s2_yield_trap',
+              arcId: 'arc_dividend_income',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '고배당 현금흐름 계좌 시작',
+            outcomeText: '분기마다 통장에 꽂히는 배당금을 보며 현금흐름 투자의 재미를 붙였습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_div_skip_growth',
+        label: '배당 계좌는 미루고 총수익 중심 성장주와 본업에 집중하기',
+        detail: '배당 연작에 들어가지 않고 기존 전략과 체력을 유지합니다.',
+        effect: {
+          statsDelta: { career: 5, health: 4, happiness: 3 },
+          outcomeText: '당장 배당을 쪼개 받기보다 본업 소득과 시세 성장에 힘을 싣기로 했습니다.',
+        },
+      },
+      {
+        id: 'arc_div_tax_blueprint',
+        label: (_state, market) =>
+          market.year < 2016
+            ? '비과세 저축과 한미 배당주 세후 수익표로 혼합 설계하기'
+            : 'ISA 절세계좌와 한미 배당주 세후 수익표로 혼합 설계하기',
+        detail: '숫자 감각 기질이나 금융감각 62 이상일 때 열리는 세후 설계 선택지입니다.',
+        unlockLabel: '세후 배당 설계',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'number_sense' || state.stats.literacy >= 62,
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 1000);
+          return {
+            cashDeltaMan: -invest,
+            usStockDeltaMan: Math.round(invest * 0.6),
+            krStockDeltaMan: invest - Math.round(invest * 0.6),
+            statsDelta: { literacy: 7, career: 3, health: -2 },
+            addFlags: ['arc_dividend_active', 'arc_div_growth', 'dividend_builder', 'pension_disciplined'],
+            startArcId: 'arc_dividend_income',
+            scheduleEvent: {
+              eventId: 'arc_div_s2_yield_trap',
+              arcId: 'arc_dividend_income',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '절세 배당 파이프라인 설계',
+            outcomeText: '세금과 건강보험료 구간까지 미리 계산해 세후 배당 재투자 구조를 짰습니다.',
+          };
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_div_s2_yield_trap',
+    category: 'market',
+    minAge: 33,
+    maxAge: 52,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '배당 삭감과 원금 하락의 현금흐름 시험대',
+    description:
+      '배당 계좌를 키운 지 몇 년 만에 경기 둔화가 찾아왔습니다. 고배당 종목 일부가 배당을 줄였고 주가도 25% 넘게 밀렸습니다.',
+    condition: (state) => state.flags.includes('arc_dividend_active'),
+    choices: [
+      {
+        id: 'arc_div_rebalance_quality',
+        label: '배당 성향이 무리한 종목을 정리하고 배당 성장 종목으로 교체하기',
+        detail: '현금흐름 지속성을 점검하며 회복 기반을 다집니다.',
+        effect: (state, _market, ctx) => {
+          const prob =
+            0.52 +
+            (state.flags.includes('arc_div_growth') ? 0.12 : -0.06) +
+            (state.stats.literacy - 55) * 0.006;
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_div_s2_yield_trap',
+            choiceId: 'arc_div_rebalance_quality',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { literacy: 5, career: 2, health: -1 },
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              windfallCashMan: 600,
+              statsDelta: { literacy: 6, happiness: 5, career: 2 },
+              addFlags: ['arc_div_resilient'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '배당 여력이 탄탄한 기업으로 갈아타자 이듬해부터 배당금과 원금이 함께 회복했습니다.',
+            },
+            failure: {
+              cashDeltaMan: -550,
+              statsDelta: { literacy: 3, happiness: -3, health: -2 },
+              addFlags: ['arc_div_trap'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '교체 과정에서 매도 손실이 확정되며 예상보다 회복 속도가 더뎌졌습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_div_chase_double_digit',
+        label: '줄어든 배당을 메우려고 분배율 10%대 고배당 상품으로 옮겨 타기',
+        detail: '당장 배당은 늘지만 원금 잠식 위험이 크게 커집니다.',
+        effect: (state, market, ctx) => {
+          const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
+          const invest = Math.min(availableLiquid, 900);
+          const winGain = Math.round(invest * 0.35);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_div_s2_yield_trap',
+            choiceId: 'arc_div_chase_double_digit',
+            successProb: market.regime === 'expansion' ? 0.36 : 0.24,
+            ctx,
+            preview: {
+              cashDeltaMan: -invest,
+              highRiskDeltaMan: invest,
+              statsDelta: { happiness: 4, career: 2, health: -2 },
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              cashDeltaMan: -invest,
+              highRiskDeltaMan: invest,
+              windfallCashMan: winGain,
+              statsDelta: { happiness: 5, career: 2, literacy: 2 },
+              addFlags: ['arc_div_resilient'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText:
+                invest > 0
+                  ? '시장 반등과 맞물려 높은 분배금을 받으면서도 원금을 방어해 냈습니다.'
+                  : '추가 투입 여력이 적어 기존 보유분만 조정하며 고비를 넘겼습니다.',
+            },
+            failure: {
+              cashDeltaMan: -invest,
+              statsDelta: { happiness: -4, literacy: 2, health: -3 },
+              addFlags: ['arc_div_trap'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '높은 분배금을 받는 사이 기초 자산 가격이 더 크게 빠져 제 살 깎아 먹기가 되었습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_div_tax_shield_shift',
+        label: (_state, market) =>
+          market.year < 2016
+            ? '이자 배당 세금을 줄이도록 연금저축과 채권 비중으로 재정비하기'
+            : '금융소득 세금을 줄이도록 ISA와 연금저축 비중으로 재정비하기',
+        detail: '세후 실수령 효율을 높여 장기 현금흐름을 방어합니다.',
+        effect: (state, _market, ctx) => {
+          const prob = 0.56 + (state.stats.literacy >= 60 ? 0.14 : 0);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_div_s2_yield_trap',
+            choiceId: 'arc_div_tax_shield_shift',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { literacy: 5, health: 3, happiness: 3 },
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              statsDelta: { literacy: 6, health: 4, happiness: 5 },
+              addFlags: ['arc_div_resilient', 'pension_disciplined'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '세금 누수를 막고 과세 이연 구조를 갖추며 배당 재투자 효율이 크게 살아났습니다.',
+            },
+            failure: {
+              statsDelta: { literacy: 3, health: 3, happiness: 2 },
+              addFlags: ['arc_div_trap'],
+              scheduleEvent: {
+                eventId: 'arc_div_s3_paycheck',
+                arcId: 'arc_dividend_income',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '계좌 이전 시점이 늦어 세금 부담과 평가 손실을 동시에 떠안았습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_div_retreat_deposit',
+        label: '배당주 비중을 줄이고 원금이 확실한 정기예금으로 축소하기',
+        detail: '마음의 안정은 되찾지만 배당 파이프라인 체급이 줄어듭니다.',
+        effect: {
+          setAllocation: { cashPct: 55, krStockPct: 15, usStockPct: 30, highRiskPct: 0 },
+          statsDelta: { health: 6, happiness: 6, literacy: 1 },
+          addFlags: ['arc_div_trap', 'safety_first'],
+          scheduleEvent: {
+            eventId: 'arc_div_s3_paycheck',
+            arcId: 'arc_dividend_income',
+            delayYears: 4,
+            windowYears: 4,
+          },
+          outcomeText: '배당 삭감 충격 이후 예적금 비중을 크게 늘리며 변동성에서 한 발 물러섰습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_div_s3_paycheck',
+    category: 'market',
+    minAge: 37,
+    maxAge: 58,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '매달 들어오는 두 번째 월급의 결산',
+    description:
+      '수년간 다듬어 온 배당과 이자 계좌가 이제 은퇴 설계의 한 축이 되었습니다. 그동안 버텨 온 방식이 매달 통장 숫자로 드러납니다.',
+    condition: (state) => state.flags.includes('arc_dividend_active'),
+    choices: [
+      {
+        id: 'arc_div_finalize_paycheck',
+        label: '배당과 이자 수령 일정을 은퇴 생활비 통장에 연결하기',
+        detail: '배당 체력을 지켜냈다면 두 번째 월급 설계자로, 훼손됐다면 배당 함정 교훈으로 마감합니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_div_resilient') &&
+              !state.flags.includes('arc_div_trap'));
+          return won
+            ? {
+                windfallCashMan: 2200,
+                statsDelta: { literacy: 7, happiness: 7, health: 4 },
+                addFlags: ['arc_dividend_success', 'dividend_builder'],
+                removeFlags: ['arc_dividend_active'],
+                milestoneTag: '두 번째 월급 배당 계좌 완성',
+                outcomeText: '원금을 지키면서 매달 들어오는 배당과 이자가 은퇴 생활비의 든든한 기반이 되었습니다.',
+              }
+            : {
+                cashDeltaMan: -450,
+                statsDelta: { literacy: 4, happiness: 0, health: 1 },
+                addFlags: ['arc_dividend_fail'],
+                removeFlags: ['arc_dividend_active'],
+                milestoneTag: '고배당 원금 잠식 정리',
+                outcomeText: '분배금은 들어왔지만 줄어든 원금과 세금 부담을 정리하며 배당 함정의 값을 치렀습니다.',
+              };
+        },
+      },
+      {
+        id: 'arc_div_reinvest_all_end',
+        label: '은퇴 전까지 분배금을 전액 재투자해 계좌 체급 더 키우기',
+        detail: '기반이 탄탄하면 복리가 배가되고, 약하면 성과가 기대에 못 미칩니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_div_resilient'));
+          return won
+            ? {
+                windfallCashMan: 2800,
+                statsDelta: { literacy: 8, career: 3, happiness: 4 },
+                addFlags: ['arc_dividend_success', 'dividend_builder'],
+                removeFlags: ['arc_dividend_active'],
+                outcomeText: '배당을 쓰지 않고 재투자한 세월이 쌓여 은퇴 직전 계좌가 눈에 띄게 커졌습니다.',
+              }
+            : {
+                statsDelta: { literacy: 5, career: 2, happiness: -1 },
+                addFlags: ['arc_dividend_fail'],
+                removeFlags: ['arc_dividend_active'],
+                outcomeText: '재투자를 이어갔지만 초기에 깎인 원금 격차를 끝내 다 메우지는 못했습니다.',
+              };
+        },
+      },
+      {
+        id: 'arc_div_spend_family_enjoy',
+        label: '매 분기 배당금으로 가족 여행과 건강 관리비 충당하기',
+        detail: '삶의 만족도와 체력을 우선 챙기며 배당 서사를 마무리합니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_div_resilient') &&
+              state.stats.literacy >= 58);
+          return {
+            statsDelta: { happiness: 10, health: 7, literacy: 2 },
+            addFlags: [won ? 'arc_dividend_success' : 'arc_dividend_fail'],
+            removeFlags: ['arc_dividend_active'],
+            outcomeText: won
+              ? '배당이 가족의 여유와 건강을 받쳐 주는 선순환 구조를 만들었습니다.'
+              : '배당을 생활비에 보태며 즐겁게 지냈지만 원금 규모는 생각보다 작게 남았습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_div_sell_simplify',
+        label: '고배당 종목을 정리하고 표준 지수와 예금으로 단순화하기',
+        detail: '배당 집중 전략을 접고 관리 부담을 줄입니다.',
+        effect: {
+          setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 45, highRiskPct: 0 },
+          statsDelta: { health: 6, happiness: 4, literacy: 4 },
+          addFlags: ['arc_dividend_fail'],
+          removeFlags: ['arc_dividend_active'],
+          outcomeText: '배당 종목 관리 스트레스를 내려놓고 단순한 분산 배분으로 노후를 정리했습니다.',
+        },
+      },
+    ],
+  },
+
+  // =========================================================================
+  // ARC 9: 중년 전문 자격과 제2 커리어 전환 (arc_career_pivot) - 3 Stages
+  // =========================================================================
+  {
+    id: 'arc_pivot_s1_crossroad',
+    category: 'career',
+    minAge: 34,
+    maxAge: 46,
+    priority: 64,
+    title: '마흔 앞둔 전문 자격과 제2 커리어 도전',
+    description:
+      '지금 직무만으로는 50대 이후가 불안해집니다. 전문 자격증 시험을 준비하거나 완전히 다른 전문 분야로 갈아탈지 결정할 시기입니다.',
+    condition: (state) =>
+      state.career !== 'student' &&
+      state.career !== 'professional' &&
+      state.activeArcIds.length < 2 &&
+      !state.activeArcIds.includes('arc_career_pivot'),
+    choices: [
+      {
+        id: 'arc_pivot_night_study',
+        label: '직장을 다니며 야간과 주말에 전문 자격 시험 준비하기',
+        detail: '월급 안전망은 지키지만 체력 소모가 큰 장기전에 들어갑니다.',
+        effect: {
+          cashDeltaMan: -200,
+          statsDelta: { career: 7, literacy: 7, health: -3, happiness: 1 },
+          addFlags: ['arc_pivot_active', 'arc_pivot_study'],
+          startArcId: 'arc_career_pivot',
+          scheduleEvent: {
+            eventId: 'arc_pivot_s2_exam_wall',
+            arcId: 'arc_career_pivot',
+            delayYears: 3,
+            windowYears: 3,
+          },
+          milestoneTag: '중년 전문 자격 도전 시작',
+          outcomeText: '퇴근 뒤 독서실에 앉아 하루 세 시간씩 낯선 법전과 기출 문제를 파고듭니다.',
+        },
+      },
+      {
+        id: 'arc_pivot_full_sabbatical',
+        label: '비상금을 걸고 1년 휴직이나 퇴사 후 수험에 올인하기',
+        detail: '합격 속도는 빠르지만 소득 공백과 생활비 부담이 큽니다.',
+        effect: (state) => {
+          const spend = Math.min(state.cashMan, 1400);
+          return {
+            cashDeltaMan: -spend,
+            debtDeltaMan: spend < 900 ? 900 - spend : 0,
+            incomeMultiplier: 0.86,
+            statsDelta: { career: 8, happiness: 2, health: -3 },
+            addFlags: ['arc_pivot_active', 'arc_pivot_allin'],
+            startArcId: 'arc_career_pivot',
+            scheduleEvent: {
+              eventId: 'arc_pivot_s2_exam_wall',
+              arcId: 'arc_career_pivot',
+              delayYears: 3,
+              windowYears: 3,
+            },
+            milestoneTag: '배수진 제2 커리어 수험',
+            outcomeText: '월급 통장을 멈추고 배수진을 쳤습니다. 이제 결과로 증명해야 하는 1년이 시작됩니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_pivot_stay_track',
+        label: '새 시험 대신 기존 경력 연장과 가족 휴식 챙기기',
+        detail: '커리어 전환 연작에 들어가지 않고 안정과 체력을 지킵니다.',
+        effect: {
+          statsDelta: { health: 6, happiness: 6, literacy: 2 },
+          outcomeText: '불확실한 수험 생활보다 지금 쌓아 온 경력과 일상을 지키는 쪽을 택했습니다.',
+        },
+      },
+      {
+        id: 'arc_pivot_adjacent_project',
+        label: '기존 실무 경력을 살려 인접 전문 분야 전환 프로젝트 맡기',
+        detail: '호기심 기질이나 소득역량 72 이상일 때 열리는 실전 전환 선택지입니다.',
+        unlockLabel: '실전 직무 전환',
+        isSpecial: true,
+        condition: (state) => state.profile.trait === 'curious' || state.stats.career >= 72,
+        effect: {
+          cashDeltaMan: -350,
+          incomeDeltaMan: 180,
+          statsDelta: { career: 8, literacy: 3, health: -4, happiness: 2 },
+          addFlags: ['arc_pivot_active', 'arc_pivot_study'],
+          startArcId: 'arc_career_pivot',
+          scheduleEvent: {
+            eventId: 'arc_pivot_s2_exam_wall',
+            arcId: 'arc_career_pivot',
+            delayYears: 3,
+            windowYears: 3,
+          },
+          milestoneTag: '인접 전문 분야 전환 착수',
+          outcomeText: '현장 경험을 발판 삼아 자격과 실무를 동시에 옮겨 타는 전환 계획을 실행합니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_pivot_s2_exam_wall',
+    category: 'career',
+    minAge: 37,
+    maxAge: 52,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '불합격 통지와 경력 공백의 고비',
+    description:
+      '수년간 준비한 시험에서 간발의 차로 고배를 마셨거나 새 분야 정착이 예상보다 더딥니다. 한 번 더 밀어붙일지 여기서 접을지 갈림길에 섰습니다.',
+    condition: (state) => state.flags.includes('arc_pivot_active'),
+    choices: [
+      {
+        id: 'arc_pivot_retry_one_more',
+        label: '약점 과목을 보완해 마지막 1년 재도전에 승부 걸기',
+        detail: '역량과 집중도에 따라 최종 합격과 장기 수험 피로가 갈립니다.',
+        effect: (state, _market, ctx) => {
+          const prob =
+            0.46 +
+            (state.flags.includes('arc_pivot_allin') ? 0.1 : 0.04) +
+            (state.stats.career - 58) * 0.007;
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_pivot_s2_exam_wall',
+            choiceId: 'arc_pivot_retry_one_more',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { career: 6, health: -4, happiness: 1 },
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+            },
+            success: {
+              setCareer: 'professional',
+              setCareerTitle: '자격 전환 전문직',
+              incomeDeltaMan: 1300,
+              statsDelta: { career: 9, happiness: 8, health: -2 },
+              addFlags: ['arc_pivot_cleared'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+              milestoneTag: '중년 전문 자격 최종 합격',
+              outcomeText: '마지막 재도전 끝에 합격자 명단에 이름을 올렸습니다. 정년 없는 새 명함이 열립니다.',
+            },
+            failure: {
+              cashDeltaMan: -900,
+              statsDelta: { health: -6, happiness: -5, career: 2 },
+              addFlags: ['arc_pivot_stalled'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 3,
+                windowYears: 3,
+              },
+              outcomeText: '또 한 해가 지나며 수험 비용과 체력 소모가 한계에 다다랐습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_pivot_consulting_angle',
+        label: '자격증 대신 공부한 지식으로 실무 자문과 강사 시장 뚫기',
+        detail: '시험 문턱은 우회하고 실전 수요로 승부합니다.',
+        effect: (state, _market, ctx) => {
+          const prob = 0.44 + (state.stats.literacy - 55) * 0.006 + (state.stats.career - 55) * 0.005;
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_pivot_s2_exam_wall',
+            choiceId: 'arc_pivot_consulting_angle',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { literacy: 5, career: 5, happiness: 2 },
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+            },
+            success: {
+              setCareer: 'freelancer',
+              setCareerTitle: '실무 자문 전문가',
+              incomeDeltaMan: 850,
+              statsDelta: { literacy: 6, career: 6, happiness: 5 },
+              addFlags: ['arc_pivot_cleared', 'knowledge_author'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+              outcomeText: '시험 공부로 다진 전문 지식을 실무 자문과 강의로 풀어내며 새 판로를 열었습니다.',
+            },
+            failure: {
+              cashDeltaMan: -500,
+              statsDelta: { literacy: 3, happiness: -2, career: 2 },
+              addFlags: ['arc_pivot_stalled'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 3,
+                windowYears: 3,
+              },
+              outcomeText: '자격증 없이 외부 자문 시장을 뚫기에는 단가와 신뢰 벽이 생각보다 높았습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_pivot_network_partner',
+        label: '스터디와 업계 선후배 인맥을 통해 공동 사무소 합류 타진하기',
+        detail: '사교성과 경력이 뒷받침되면 실무 파트너로 도약합니다.',
+        effect: (state, _market, ctx) => {
+          const prob =
+            0.42 +
+            (state.profile.trait === 'social' ? 0.16 : 0) +
+            (state.stats.happiness - 55) * 0.005;
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_pivot_s2_exam_wall',
+            choiceId: 'arc_pivot_network_partner',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { happiness: 5, career: 4, health: 1 },
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+            },
+            success: {
+              incomeDeltaMan: 900,
+              statsDelta: { happiness: 7, career: 6, health: 2 },
+              addFlags: ['arc_pivot_cleared'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 4,
+                windowYears: 3,
+              },
+              outcomeText: '함께 공부하던 동료들과 실무 파트너십을 꾸려 안정적으로 새 분야에 안착했습니다.',
+            },
+            failure: {
+              cashDeltaMan: -600,
+              statsDelta: { happiness: -2, health: -1, literacy: 2 },
+              addFlags: ['arc_pivot_stalled'],
+              scheduleEvent: {
+                eventId: 'arc_pivot_s3_second_act',
+                arcId: 'arc_career_pivot',
+                delayYears: 3,
+                windowYears: 3,
+              },
+              outcomeText: '공동 합류 조건이 맞지 않아 끝내 각자 길을 가게 되며 시간만 흘렀습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_pivot_return_work',
+        label: '생계 부담을 줄이기 위해 수험을 접고 기존 업계로 복귀하기',
+        detail: '더 이상의 소득 공백을 막고 건강과 가계 안정을 되찾습니다.',
+        effect: {
+          statsDelta: { health: 7, happiness: 5, literacy: 2 },
+          addFlags: ['arc_pivot_stalled'],
+          scheduleEvent: {
+            eventId: 'arc_pivot_s3_second_act',
+            arcId: 'arc_career_pivot',
+            delayYears: 3,
+            windowYears: 3,
+          },
+          outcomeText: '수험서를 덮고 다시 익숙한 일터로 돌아왔습니다. 마음은 가벼워졌지만 아쉬움이 남습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_pivot_s3_second_act',
+    category: 'career',
+    minAge: 41,
+    maxAge: 58,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '새 명함과 인생 2막의 정착',
+    description:
+      '마흔 전후에 내린 커리어 전환의 긴 여정이 마무리에 닿았습니다. 정년 이후까지 이어 갈 일과 자산 구조를 확정합니다.',
+    condition: (state) => state.flags.includes('arc_pivot_active'),
+    choices: [
+      {
+        id: 'arc_pivot_cement_practice',
+        label: '새 전문 역량과 고객 기반을 60대 이후까지 이어 갈 구조로 굳히기',
+        detail: '전환에 성공했다면 제2 전성기로, 지연됐다면 수업료 결산으로 마무리됩니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_pivot_cleared') &&
+              !state.flags.includes('arc_pivot_stalled'));
+          return won
+            ? {
+                windfallCashMan: 2400,
+                incomeDeltaMan: 400,
+                statsDelta: { career: 7, happiness: 7, literacy: 4 },
+                addFlags: ['arc_pivot_success'],
+                removeFlags: ['arc_pivot_active'],
+                milestoneTag: '제2 커리어 전문가 정착',
+                outcomeText: '마흔의 도전이 50대 후반까지 이어지는 단단한 전문 소득 기반이 되었습니다.',
+              }
+            : {
+                cashDeltaMan: -400,
+                statsDelta: { health: 2, happiness: 1, career: 3 },
+                addFlags: ['arc_pivot_fail'],
+                removeFlags: ['arc_pivot_active'],
+                milestoneTag: '전환 수업료 정리',
+                outcomeText: '원하던 자격 전환에는 닿지 못했지만 공백 기간의 지출을 정리하고 일상을 회복했습니다.',
+              };
+        },
+      },
+      {
+        id: 'arc_pivot_teach_write',
+        label: '전환 과정에서 쌓은 지식을 강의와 저술로 남겨 수익 다각화하기',
+        detail: '합격 여부와 관계없이 지식 자산의 가치를 극대화합니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_pivot_cleared'));
+          return {
+            windfallCashMan: won ? 1600 : 600,
+            statsDelta: { literacy: 7, happiness: 6, career: 4 },
+            addFlags: [won ? 'arc_pivot_success' : 'arc_pivot_fail', 'knowledge_author'],
+            removeFlags: ['arc_pivot_active'],
+            outcomeText: won
+              ? '전문 실무와 강의를 병행하며 은퇴 뒤에도 끊기지 않는 일거리를 만들었습니다.'
+              : '시험은 접었지만 공부한 내용을 글과 강의로 정리해 작은 부수입을 열었습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_pivot_balanced_hours',
+        label: '소득 욕심을 조절하고 주 4일 체제로 건강과 가정 챙기기',
+        detail: '체력과 행복을 높이며 인생 2막을 마무리합니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_pivot_cleared') &&
+              state.stats.career >= 60);
+          return {
+            statsDelta: { health: 8, happiness: 8, career: 2 },
+            addFlags: [won ? 'arc_pivot_success' : 'arc_pivot_fail'],
+            removeFlags: ['arc_pivot_active'],
+            outcomeText: won
+              ? '새 전문 자격 덕분에 일하는 날을 줄이고도 충분한 생활비와 여유를 함께 얻었습니다.'
+              : '전환 욕심을 내려놓고 몸이 버틸 수 있는 속도로 남은 직장 생활을 정리했습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_pivot_reset_expenses',
+        label: '전환 도전을 완전히 접고 고정비 절감과 자산 운용에 집중하기',
+        detail: '커리어 승부를 접고 금융자산 방어로 방향을 바꿉니다.',
+        effect: {
+          livingCostDeltaMan: -420,
+          statsDelta: { literacy: 9, health: 7, happiness: 4 },
+          addFlags: ['arc_pivot_fail'],
+          removeFlags: ['arc_pivot_active'],
+          outcomeText: '일터 승부 대신 지출 통제와 투자 계좌 관리로 은퇴 전략을 단순화했습니다.',
+        },
+      },
+    ],
+  },
+
+  // =========================================================================
+  // ARC 10: 개별 기업 집중 발굴과 장기 주주 여정 (arc_value_conviction) - 3 Stages
+  // =========================================================================
+  {
+    id: 'arc_val_s1_discovery',
+    category: 'market',
+    minAge: 26,
+    maxAge: 42,
+    priority: 64,
+    title: '숨은 저평가 기업 발굴과 집중 투자 고민',
+    description:
+      '업황이 얼어붙은 산업 속에서 현금이 넉넉하고 수주가 늘어나는 중소형 기업 하나를 발견했습니다. 시장은 아직 관심이 없지만 내 계산으로는 크게 저평가돼 보입니다.',
+    condition: (state) =>
+      state.activeArcIds.length < 2 && !state.activeArcIds.includes('arc_value_conviction'),
+    choices: [
+      {
+        id: 'arc_val_deep_bet',
+        label: '사업보고서와 현장을 확인하고 자산 25%를 집중 매수하기',
+        detail: '확신이 맞으면 인생의 승부처가 되지만 틀리면 큰 손실을 안습니다.',
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 1400);
+          return {
+            cashDeltaMan: -invest,
+            krStockDeltaMan: invest,
+            statsDelta: { literacy: 6, career: 2, happiness: 2 },
+            addFlags: ['arc_value_active', 'arc_val_deep'],
+            startArcId: 'arc_value_conviction',
+            scheduleEvent: {
+              eventId: 'arc_val_s2_drawdown',
+              arcId: 'arc_value_conviction',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '저평가 기업 집중 발굴',
+            outcomeText: '주변에 말하지 않고 조용히 지분을 모으며 장기 기업 주주 여정을 시작했습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_val_staged_entry',
+        label: '실적 확인을 병행하며 15% 비중으로 나누어 진입하기',
+        detail: '비중은 다소 작지만 변동성 충격을 줄인 채 기업 발굴 아크를 엽니다.',
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 800);
+          return {
+            cashDeltaMan: -invest,
+            krStockDeltaMan: invest,
+            statsDelta: { literacy: 5, health: 2, happiness: 2 },
+            addFlags: ['arc_value_active', 'arc_val_staged'],
+            startArcId: 'arc_value_conviction',
+            scheduleEvent: {
+              eventId: 'arc_val_s2_drawdown',
+              arcId: 'arc_value_conviction',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '분할 기업 발굴 진입',
+            outcomeText: '분기 실적을 확인할 때마다 조금씩 수량을 늘리며 기업 변화를 추적합니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_val_skip_index',
+        label: '개별 기업 집중 리스크를 피해 분산 배분과 본업 유지하기',
+        detail: '기업 발굴 연작에 들어가지 않고 안정적인 분산 전략을 지킵니다.',
+        effect: {
+          statsDelta: { health: 5, happiness: 5, career: 3 },
+          outcomeText: '한 기업에 신경을 쏟기보다 넓은 시장 분산과 본업에 집중하기로 했습니다.',
+        },
+      },
+      {
+        id: 'arc_val_supply_chain_basket',
+        label: '경쟁사와 핵심 부품 공급망까지 비교해 3개 종목 묶음 매수하기',
+        detail: '숫자 감각이나 경제 동아리, 열 살 주주 이력이 있을 때 열리는 심층 분석 선택지입니다.',
+        unlockLabel: '공급망 비교 분석',
+        isSpecial: true,
+        condition: (state) =>
+          state.profile.trait === 'number_sense' ||
+          state.flags.includes('econ_club') ||
+          state.flags.includes('childhood_shareholder'),
+        effect: (state) => {
+          const invest = Math.min(state.cashMan, 1200);
+          return {
+            cashDeltaMan: -invest,
+            krStockDeltaMan: Math.round(invest * 0.6),
+            usStockDeltaMan: invest - Math.round(invest * 0.6),
+            statsDelta: { literacy: 7, career: 2, health: -2 },
+            addFlags: ['arc_value_active', 'arc_val_deep'],
+            startArcId: 'arc_value_conviction',
+            scheduleEvent: {
+              eventId: 'arc_val_s2_drawdown',
+              arcId: 'arc_value_conviction',
+              delayYears: 4,
+              windowYears: 3,
+            },
+            milestoneTag: '공급망 바스켓 집중 투자',
+            outcomeText: '단일 기업 리스크를 줄이면서 업황 회복 수혜를 노리는 3종목 바스켓을 짰습니다.',
+          };
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_val_s2_drawdown',
+    category: 'market',
+    minAge: 30,
+    maxAge: 51,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '핵심 보유 기업의 실적 부진과 주가 반토막',
+    description:
+      '공을 들여 발굴한 기업의 주가가 일시적 원가 상승과 수주 지연 소식에 40% 넘게 빠졌습니다. 저점 매수 기회인지 가치 함정인지 판단해야 합니다.',
+    condition: (state) => state.flags.includes('arc_value_active'),
+    choices: [
+      {
+        id: 'arc_val_add_conviction',
+        label: '수주 잔고와 현금을 믿고 하락 구간에 추가 매수하기',
+        detail: '실적이 반등하면 큰 수익으로 돌아오지만 함정이면 손실이 두 배가 됩니다.',
+        effect: (state, market, ctx) => {
+          const availableLiquid = state.cashMan + state.usStockMan;
+          const invest = Math.min(availableLiquid, 1200);
+          const winGain = Math.round(invest * 0.65);
+          const prob =
+            0.44 +
+            (state.stats.literacy - 58) * 0.008 +
+            (market.regime === 'crash' || market.regime === 'correction' ? 0.08 : 0);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_val_s2_drawdown',
+            choiceId: 'arc_val_add_conviction',
+            successProb: prob,
+            ctx,
+            preview: {
+              cashDeltaMan: -invest,
+              krStockDeltaMan: invest,
+              statsDelta: { literacy: 5, health: -2 },
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              cashDeltaMan: -invest,
+              krStockDeltaMan: invest,
+              windfallCashMan: winGain,
+              statsDelta: { literacy: 8, happiness: 7, health: -1 },
+              addFlags: ['arc_val_tenbagger'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              milestoneTag: '반토막 구간 확신 매수 적중',
+              outcomeText:
+                invest > 0
+                  ? '이듬해 원가가 안정되고 수주가 매출로 찍히며 주가가 매수가 대비 세 배 넘게 뛰어올랐습니다.'
+                  : '추가 매수 자금은 없었지만 기존 물량을 끝까지 지켜내며 큰 반등을 맞았습니다.',
+            },
+            failure: {
+              cashDeltaMan: -invest,
+              statsDelta: { literacy: 3, happiness: -6, health: -4 },
+              addFlags: ['arc_val_trap'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '일시적 부진이 아니라 산업 구조 변화였습니다. 추가 매수 자금까지 함께 묶였습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_val_trim_half',
+        label: '비중을 절반 줄여 리스크를 통제하고 나머지만 장기 보유하기',
+        detail: '극단적인 손실은 막으면서 반등 여지는 남겨 둡니다.',
+        effect: (state, _market, ctx) => {
+          const prob = 0.5 + (state.flags.includes('arc_val_staged') ? 0.08 : 0);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_val_s2_drawdown',
+            choiceId: 'arc_val_trim_half',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { literacy: 4, health: 3, happiness: 2 },
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              windfallCashMan: 900,
+              statsDelta: { literacy: 5, health: 4, happiness: 5 },
+              addFlags: ['arc_val_tenbagger'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '비중을 줄여 심리적 여유를 찾은 덕분에 남은 절반으로 큰 상승 구간을 끝까지 누렸습니다.',
+            },
+            failure: {
+              cashDeltaMan: -500,
+              statsDelta: { literacy: 4, health: 3, happiness: 0 },
+              addFlags: ['arc_val_trap'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '절반을 덜어낸 덕에 파국은 피했지만 남은 물량도 끝내 본전을 회복하지 못했습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_val_check_governance',
+        label: '주주총회와 공시를 직접 추적하며 경영진 대응을 검증하기',
+        detail: '금융감각이 높으면 가치 훼손 여부를 가려내 반전 기회를 잡습니다.',
+        effect: (state, _market, ctx) => {
+          const prob = 0.42 + (state.stats.literacy - 55) * 0.009;
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_val_s2_drawdown',
+            choiceId: 'arc_val_check_governance',
+            successProb: prob,
+            ctx,
+            preview: {
+              statsDelta: { literacy: 6, career: 3, health: -2 },
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+            },
+            success: {
+              windfallCashMan: 1100,
+              statsDelta: { literacy: 8, career: 4, happiness: 4 },
+              addFlags: ['arc_val_tenbagger', 'knowledge_author'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '자사주 매입과 구조조정 공시를 확인하고 버텨내며 기업 재평가의 수혜를 고스란히 얻었습니다.',
+            },
+            failure: {
+              cashDeltaMan: -600,
+              statsDelta: { literacy: 6, career: 2, happiness: -2 },
+              addFlags: ['arc_val_trap'],
+              scheduleEvent: {
+                eventId: 'arc_val_s3_verdict',
+                arcId: 'arc_value_conviction',
+                delayYears: 4,
+                windowYears: 4,
+              },
+              outcomeText: '유상증자와 지배구조 악화 공시를 확인하고 뒤늦게 뼈아픈 가치 함정임을 인정했습니다.',
+            },
+          });
+        },
+      },
+      {
+        id: 'arc_val_exit_to_index',
+        label: '가치 훼손을 인정하고 매도해 시장 지수 분산으로 되돌리기',
+        detail: '개별주 집중의 미련을 접고 체력과 안정을 되찾습니다.',
+        effect: {
+          cashDeltaMan: -650,
+          statsDelta: { health: 6, happiness: 5, literacy: 4 },
+          addFlags: ['arc_val_trap'],
+          scheduleEvent: {
+            eventId: 'arc_val_s3_verdict',
+            arcId: 'arc_value_conviction',
+            delayYears: 4,
+            windowYears: 4,
+          },
+          outcomeText: '손실을 확정 짓고 나왔지만 개별 종목 뉴스에 밤잠 설치던 피로는 단번에 사라졌습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'arc_val_s3_verdict',
+    category: 'market',
+    minAge: 35,
+    maxAge: 58,
+    priority: 10,
+    isScheduledOnly: true,
+    title: '긴 기다림 끝 기업 가치의 최종 성적표',
+    description:
+      '수년간 추적해 온 발굴 기업의 운명이 결판났습니다. 장기 집중 투자의 최종 수익과 교훈을 포트폴리오에 반영합니다.',
+    condition: (state) => state.flags.includes('arc_value_active'),
+    choices: [
+      {
+        id: 'arc_val_harvest_tenbagger',
+        label: '장기 보유 지분을 분할 정리해 은퇴 핵심 자산으로 굳히기',
+        detail: '기업 재평가에 성공했다면 텐배거 결실을, 함정이었다면 분산 교훈을 남깁니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_val_tenbagger') &&
+              !state.flags.includes('arc_val_trap'));
+          return won
+            ? {
+                windfallCashMan: 4600,
+                statsDelta: { literacy: 8, happiness: 8, health: 4 },
+                addFlags: ['arc_value_success'],
+                removeFlags: ['arc_value_active'],
+                milestoneTag: '장기 발굴 텐배거 수확',
+                outcomeText: '남들이 외면하던 시절에 모아 둔 지분이 수년 만에 자산의 체급을 완전히 바꿨습니다.',
+              }
+            : {
+                cashDeltaMan: -400,
+                statsDelta: { literacy: 5, happiness: 0, health: 2 },
+                addFlags: ['arc_value_fail'],
+                removeFlags: ['arc_value_active'],
+                milestoneTag: '가치 함정 정리와 분산 복귀',
+                outcomeText: '싸 보였던 숫자 뒤에 숨은 산업 쇠퇴를 몸으로 겪고 넓은 분산 투자의 값을 새겼습니다.',
+              };
+        },
+      },
+      {
+        id: 'arc_val_keep_core_stake',
+        label: '핵심 지분 절반은 끝까지 남겨 배당과 장기 성장 이어가기',
+        detail: '우승 기업이면 복리가 더 커지고, 부진 기업이면 기회비용이 남습니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_val_tenbagger'));
+          return won
+            ? {
+                windfallCashMan: 3400,
+                statsDelta: { literacy: 7, career: 4, happiness: 6 },
+                addFlags: ['arc_value_success', 'dividend_builder'],
+                removeFlags: ['arc_value_active'],
+                outcomeText: '투자 원금은 이미 회수한 채 남은 지분에서 매년 배당과 성장을 함께 누립니다.',
+              }
+            : {
+                statsDelta: { literacy: 4, career: 2, happiness: -1 },
+                addFlags: ['arc_value_fail'],
+                removeFlags: ['arc_value_active'],
+                outcomeText: '미련을 못 버리고 남겨 둔 지분이 오랜 기간 계좌의 수익률을 묶어 두었습니다.',
+              };
+        },
+      },
+      {
+        id: 'arc_val_share_research_note',
+        label: '수년간의 기업 분석 기록을 정리해 투자 분석 노트로 남기기',
+        detail: '성패를 기록으로 남겨 금융감각과 지식 자산을 함께 키웁니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' &&
+              state.flags.includes('arc_val_tenbagger') &&
+              state.stats.literacy >= 60);
+          return {
+            windfallCashMan: won ? 2800 : 500,
+            statsDelta: { literacy: 9, happiness: 5, career: 3 },
+            addFlags: [won ? 'arc_value_success' : 'arc_value_fail', 'knowledge_author'],
+            removeFlags: ['arc_value_active'],
+            outcomeText: won
+              ? '성공한 기업 분석 기록을 글로 남기며 리서치 감각과 자산을 함께 수확했습니다.'
+              : '실패의 원인을 조목조목 기록한 덕분에 이후 어떤 투자에서도 같은 실수를 반복하지 않았습니다.',
+          };
+        },
+      },
+      {
+        id: 'arc_val_close_and_rest',
+        label: '개별 종목 추적에서 완전히 손을 떼고 마음 편한 분산으로 전환하기',
+        detail: '건강과 일상의 평온을 되찾으며 집중 투자 서사를 닫습니다.',
+        effect: {
+          setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 50, highRiskPct: 0 },
+          statsDelta: { health: 7, happiness: 7, literacy: 3 },
+          addFlags: ['arc_value_fail'],
+          removeFlags: ['arc_value_active'],
+          outcomeText: '개별 공시와 실적 발표에 일희일비하던 습관을 내려놓고 넓은 시장에 올라탔습니다.',
         },
       },
     ],

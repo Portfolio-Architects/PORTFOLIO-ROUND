@@ -40,7 +40,7 @@ export type MarketRegime = 'expansion' | 'sideways' | 'correction' | 'crash' | '
 export type EndingCategory = 'general' | 'special' | 'hidden';
 
 export type EndingId =
-  // Hidden (9)
+  // Hidden (13)
   | 'early_fire_quiet'
   | 'bottom_comeback_compound'
   | 'childhood_shareholder_50y'
@@ -50,7 +50,11 @@ export type EndingId =
   | 'arc_contrarian_cycle_master'
   | 'quiet_millionaire_minimalist'
   | 'phoenix_debt_comeback'
-  // Era / Region / Arc Special (12)
+  | 'arc_conviction_tenbagger'
+  | 'multi_cycle_all_weather'
+  | 'angel_network_patron'
+  | 'solo_global_nomad'
+  // Era / Region / Arc Special (16)
   | 'imf_survivor_builder'
   | 'regional_to_seoul_roots'
   | 'hometown_compound_freedom'
@@ -63,7 +67,11 @@ export type EndingId =
   | 'arc_corporate_executive'
   | 'arc_family_shield_balance'
   | 'arc_solo_business_owner'
-  // General (25)
+  | 'arc_cashflow_architect'
+  | 'arc_second_act_master'
+  | 'rural_return_homesteader'
+  | 'multi_home_rent_landlord'
+  // General (31)
   | 'health_cost_retirement'
   | 'startup_game_changer'
   | 'high_birth_slipped'
@@ -87,6 +95,12 @@ export type EndingId =
   | 'arc_fomo_burnout_scar'
   | 'arc_family_burden_thin_retire'
   | 'arc_self_employed_squeeze'
+  | 'arc_yield_trap_erosion'
+  | 'arc_pivot_sunk_cost'
+  | 'arc_value_trap_lesson'
+  | 'freelance_craft_veteran'
+  | 'knowledge_creator_author'
+  | 'debt_recovery_rebuilder'
   | 'thin_retirement_working_60s'
   | 'inflation_eroded_saver';
 

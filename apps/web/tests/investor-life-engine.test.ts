@@ -34,6 +34,7 @@ import {
 import { ARC_EVENTS } from '../src/lib/investor-life/events-arcs.js';
 import {
   auditChoicePreviewHonesty,
+  auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
@@ -79,10 +80,12 @@ function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState
   };
 }
 
-describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트 풀(220+)·7개 연작 아크·46개 결말 검증', () => {
-  it('220종 이상 고유 이벤트 풀의 ID 중복 0건, 사건당 3~5개 선택지, 상시 3개 이상 선택 가능을 보장한다', () => {
-    expect(ALL_LIFE_EVENTS.length).toBeGreaterThanOrEqual(220);
+describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트 풀(230+)·10개 연작 아크·60개 결말 검증', () => {
+  it('230종 이상 고유 이벤트 풀의 ID 중복 0건, 사건당 3~5개 선택지, 상시 3개 이상 선택 가능 및 4지선다 확장을 보장한다', () => {
+    expect(ALL_LIFE_EVENTS.length).toBeGreaterThanOrEqual(230);
 
+    let unconditional4ChoiceCount = 0;
+    let conditionalChoiceCount = 0;
     const idSet = new Set<string>();
     for (const ev of ALL_LIFE_EVENTS) {
       expect(idSet.has(ev.id), `Duplicate event id: ${ev.id}`).toBe(false);
@@ -96,6 +99,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(ev.choices.length, `Event ${ev.id} choice count`).toBeLessThanOrEqual(5);
 
       const unconditionalChoices = ev.choices.filter((c) => !c.condition);
+      const conditionalChoices = ev.choices.filter((c) => Boolean(c.condition));
+      if (unconditionalChoices.length >= 4) unconditional4ChoiceCount += 1;
+      conditionalChoiceCount += conditionalChoices.length;
       expect(
         unconditionalChoices.length,
         `Event ${ev.id} unconditional choices must be >= 3`,
@@ -104,6 +110,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       const choiceIds = new Set(ev.choices.map((c) => c.id));
       expect(choiceIds.size, `Duplicate choice id in ${ev.id}`).toBe(ev.choices.length);
     }
+
+    expect(unconditional4ChoiceCount).toBeGreaterThanOrEqual(45);
+    expect(conditionalChoiceCount).toBeGreaterThanOrEqual(50);
   });
 
   it('200개 다양한 출생 시드 완주에서 중복 사건 0건, NaN/Infinity 0건, 배분 합계 100% 불변식을 만족한다', () => {
@@ -255,11 +264,11 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(gangnamIds).not.toEqual(ruralIds);
   });
 
-  it('46개 인생 결말(일반 25, 특수 12, 히든 9)이 모두 도달 가능하며 데드 결말이 0건이다', () => {
-    expect(INVESTOR_LIFE_ENDINGS).toHaveLength(46);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'general')).toHaveLength(25);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'special')).toHaveLength(12);
-    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'hidden')).toHaveLength(9);
+  it('60개 인생 결말(일반 31, 특수 16, 히든 13)이 모두 도달 가능하며 데드 결말이 0건이다', () => {
+    expect(INVESTOR_LIFE_ENDINGS).toHaveLength(60);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'general')).toHaveLength(31);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'special')).toHaveLength(16);
+    expect(INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'hidden')).toHaveLength(13);
 
     const baseProfile = generateBirthProfile(555).profile;
     const midSeoul = {
@@ -331,6 +340,55 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           stats: { career: 55, literacy: 72, happiness: 58, health: 62 },
           cashMan: 20000,
           usStockMan: 25000,
+        }),
+      },
+      {
+        expected: 'arc_conviction_tenbagger',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_value_success'],
+          cashMan: 20000,
+          usStockMan: 25000,
+        }),
+      },
+      {
+        expected: 'multi_cycle_all_weather',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['all_weather_builder'],
+          crashesSurvived: 2,
+          cashMan: 15000,
+          krStockMan: 15000,
+          usStockMan: 26000,
+        }),
+      },
+      {
+        expected: 'angel_network_patron',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['angel_backer'],
+          stats: { career: 68, literacy: 66, happiness: 55, health: 60 },
+          cashMan: 25000,
+          krStockMan: 15000,
+          usStockMan: 25000,
+        }),
+      },
+      {
+        expected: 'solo_global_nomad',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          housing: 'monthly_rent',
+          flags: ['global_nomad_track'],
+          cashMan: 12000,
+          usStockMan: 24000,
         }),
       },
       {
@@ -486,7 +544,52 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           usStockMan: 20000,
         }),
       },
-      // General 25
+      {
+        expected: 'arc_cashflow_architect',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_dividend_success'],
+          cashMan: 12000,
+          krStockMan: 12000,
+          usStockMan: 16000,
+        }),
+      },
+      {
+        expected: 'arc_second_act_master',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_pivot_success'],
+          cashMan: 15000,
+          usStockMan: 15000,
+        }),
+      },
+      {
+        expected: 'rural_return_homesteader',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'rural_town',
+          flags: ['rural_homestead'],
+          stats: { career: 55, literacy: 55, happiness: 70, health: 68 },
+        }),
+      },
+      {
+        expected: 'multi_home_rent_landlord',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['rental_landlord'],
+          housing: 'owner',
+          homeValueMan: 50000,
+          cashMan: 10000,
+        }),
+      },
+      // General 31
       {
         expected: 'health_cost_retirement',
         reason: 'health_crisis',
@@ -614,6 +717,42 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         }),
       },
       {
+        expected: 'arc_yield_trap_erosion',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_dividend_fail'],
+          cashMan: 10000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_pivot_sunk_cost',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_pivot_fail'],
+          cashMan: 12000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
+        expected: 'arc_value_trap_lesson',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['arc_value_fail'],
+          cashMan: 10000,
+          krStockMan: 5000,
+          usStockMan: 5000,
+        }),
+      },
+      {
         expected: 'scam_proof_defender',
         reason: 'retirement_60',
         state: makeBaseEndedState({
@@ -630,8 +769,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           profile: midSeoul,
           currentRegion: 'seoul_other',
           crashesSurvived: 4,
-          cashMan: 25000,
-          usStockMan: 25000,
+          cashMan: 26000,
+          krStockMan: 10000,
+          usStockMan: 14000,
         }),
       },
       {
@@ -641,8 +781,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           profile: midSeoul,
           currentRegion: 'seoul_other',
           flags: ['dividend_builder'],
-          cashMan: 22000,
-          usStockMan: 24000,
+          cashMan: 26000,
+          krStockMan: 10000,
+          usStockMan: 14000,
         }),
       },
       {
@@ -676,6 +817,32 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           currentRegion: 'seoul_other',
           stats: { career: 84, literacy: 55, happiness: 55, health: 65 },
           annualIncomeMan: 9500,
+        }),
+      },
+      {
+        expected: 'freelance_craft_veteran',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          career: 'freelancer',
+          flags: ['freelance_veteran'],
+          cashMan: 10000,
+          krStockMan: 10000,
+          usStockMan: 10000,
+        }),
+      },
+      {
+        expected: 'knowledge_creator_author',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['knowledge_author'],
+          stats: { career: 55, literacy: 68, happiness: 55, health: 60 },
+          cashMan: 10000,
+          krStockMan: 10000,
+          usStockMan: 10000,
         }),
       },
       {
@@ -751,6 +918,20 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         }),
       },
       {
+        expected: 'debt_recovery_rebuilder',
+        reason: 'retirement_60',
+        state: makeBaseEndedState({
+          profile: midSeoul,
+          currentRegion: 'seoul_other',
+          flags: ['debt_rebuilder'],
+          lowestNetWorthMan: -800,
+          otherDebtMan: 0,
+          cashMan: 8000,
+          krStockMan: 6000,
+          usStockMan: 6000,
+        }),
+      },
+      {
         expected: 'thin_retirement_working_60s',
         reason: 'retirement_60',
         state: makeBaseEndedState({
@@ -781,15 +962,15 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(result.id, `Expected ending ${c.expected}`).toBe(c.expected);
       reached.add(result.id);
     }
-    expect(reached.size).toBe(46);
+    expect(reached.size).toBe(60);
   });
 
-  it('7개 멀티챕터 연작 아크가 Stage 1 -> Stage 2 -> Stage 3/4로 예약·분기되고 판당 최대 2개 아크로 제한된다', () => {
-    expect(ARC_EVENTS).toHaveLength(26);
+  it('10개 멀티챕터 연작 아크가 Stage 1 -> Stage 2 -> Stage 3/4로 예약·분기되고 판당 최대 2개 아크로 제한된다', () => {
+    expect(ARC_EVENTS).toHaveLength(35);
     const stage1Events = ARC_EVENTS.filter((e) => !e.isScheduledOnly);
     const followUpEvents = ARC_EVENTS.filter((e) => e.isScheduledOnly);
-    expect(stage1Events).toHaveLength(7);
-    expect(followUpEvents).toHaveLength(19);
+    expect(stage1Events).toHaveLength(10);
+    expect(followUpEvents).toHaveLength(25);
 
     const { profile, nextRngState } = generateBirthProfile(70707);
     const base = buildLifeStateFromProfile(
@@ -847,6 +1028,39 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     for (const s1 of stage1Events) {
       expect(s1.condition?.(cappedState, cappedState.currentMarket)).toBe(false);
     }
+
+    // Verify new arc_value_conviction schedules Stage 2 -> Stage 3 and resolves cleanly
+    const valueS1 = ARC_EVENTS.find((e) => e.id === 'arc_val_s1_discovery')!;
+    let valueState: LifeSimState = {
+      ...base,
+      age: 31,
+      year: 2021,
+      career: 'conglomerate',
+      annualIncomeMan: 6000,
+      cashMan: 6500,
+      krStockMan: 2500,
+      usStockMan: 2500,
+      currentMarket: resolveMarketYear(2021, 'expansion', 321).market,
+      currentEvent: valueS1,
+    };
+    valueState = resolveYearlyChoice(valueState, 'arc_val_deep_bet');
+    expect(valueState.activeArcIds).toContain('arc_value_conviction');
+    expect(valueState.flags).toContain('arc_value_active');
+    const triggeredValueStages: string[] = [];
+    for (let step = 0; step < 16 && valueState.phase === 'playing'; step += 1) {
+      const ev = valueState.currentEvent!;
+      if (ev.id.startsWith('arc_val_s')) {
+        triggeredValueStages.push(ev.id);
+      }
+      const choices = getVisibleChoices(ev, valueState, valueState.currentMarket);
+      valueState = resolveYearlyChoice(valueState, choices[0]!.id);
+    }
+    expect(triggeredValueStages).toContain('arc_val_s2_drawdown');
+    expect(triggeredValueStages).toContain('arc_val_s3_verdict');
+    expect(
+      valueState.flags.includes('arc_value_success') ||
+        valueState.flags.includes('arc_value_fail'),
+    ).toBe(true);
   });
 
   it('고위험 확률 선택지는 시드 결정성과 isPreview 봇 투시 차단을 보장하고, 공짜 주식·부채 탕감을 원천 차단한다', () => {
@@ -1115,7 +1329,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       const firstOrder = getVisibleChoices(newYearEvent, state, state.currentMarket).map((c) => c.id);
       const secondOrder = getVisibleChoices(newYearEvent, state, state.currentMarket).map((c) => c.id);
       expect(firstOrder).toEqual(secondOrder);
-      expect(firstOrder).toHaveLength(4);
+      expect(firstOrder).toHaveLength(5);
       expect(firstOrder).toContain('split_us_etf_genz');
       specialPositions.add(firstOrder.indexOf('split_us_etf_genz'));
 
@@ -1125,8 +1339,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(afterChoice.flags).toContain('us_stock_believer');
     }
 
-    // Special choice should be distributed across all 4 slots (0, 1, 2, 3), never pinned to index 3
-    expect(specialPositions.size).toBe(4);
+    // Special choice should be distributed across all 5 slots (0..4), never pinned to index 4
+    expect(specialPositions.size).toBe(5);
 
     // Changing age alters shuffle order deterministically for the same seed and event
     const { profile, nextRngState } = generateBirthProfile(424242);
@@ -2040,5 +2254,64 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       Math.abs(sellSafeEff.cashDeltaMan ?? 0) + Math.abs(sellSafeEff.usStockDeltaMan ?? 0),
     ).toBe(500);
     expect(sellSafeEff.debtDeltaMan).toBe(-500);
+  });
+
+  it('전체 231개 사건에 정답 스포일러·허수아비 선택지 문구가 0건이고 첫 턴이 시대 금리·장세에 반응하는 4파전 딜레마를 제공한다', () => {
+    expect(auditChoiceTelegraphing(ALL_LIFE_EVENTS)).toEqual([]);
+
+    const syntheticTelegraphEvent: LifeEventDefinition = {
+      id: 'test_telegraph_spoiler',
+      category: 'market',
+      minAge: 20,
+      maxAge: 50,
+      priority: 50,
+      title: '검찰 사칭 보이스피싱 전화',
+      description: '설명입니다.',
+      choices: [
+        {
+          id: 'c1',
+          label: '부모님 계좌로 우량주 1주 사기',
+          detail: '설명',
+          effect: { outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'c2',
+          label: '계획은 세웠지만 일주일 만에 잊어버리기',
+          detail: '설명',
+          effect: { outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'c3',
+          label: '정기예금에 넣어 두기',
+          detail: '설명',
+          effect: { outcomeText: '완료했습니다.' },
+        },
+      ],
+    };
+    const caught = auditChoiceTelegraphing([syntheticTelegraphEvent], [2024]);
+    expect(caught.some((v) => v.field === 'title')).toBe(true);
+    expect(caught.some((v) => v.field === 'choice.c1.label')).toBe(true);
+    expect(caught.some((v) => v.field === 'choice.c2.label')).toBe(true);
+
+    const turn1 = ALL_LIFE_EVENTS.find((e) => e.id === 'youth_10_new_year_money')!;
+    const { profile, nextRngState } = generateBirthProfile(1987);
+    const imfState = buildLifeStateFromProfile(
+      { ...profile, birthYear: 1987, birthRegion: 'seoul_other', birthTier: 'middle' },
+      nextRngState,
+      'playing',
+    );
+    const imfMarket = resolveMarketYear(1997, 'crash', 100).market;
+    const stockCh = turn1.choices.find((c) => c.id === 'buy_first_stock')!;
+    const saveCh = turn1.choices.find((c) => c.id === 'open_savings_book')!;
+    const skillCh = turn1.choices.find((c) => c.id === 'buy_game_console')!;
+
+    expect(resolveChoiceLabel(stockCh, imfState, imfMarket)).not.toContain('우량주');
+    expect(resolveChoiceLabel(saveCh, imfState, imfMarket)).toContain('%대');
+    const stockCrashEff = resolveChoiceEffect(turn1.id, stockCh, imfState, imfMarket);
+    expect(stockCrashEff.outcomeText).toContain('흔들리며');
+    const skillEff = resolveChoiceEffect(turn1.id, skillCh, imfState, imfMarket);
+    expect(skillEff.cashDeltaMan).toBe(0);
+    expect(skillEff.statsDelta?.career).toBeGreaterThan(0);
+    expect(skillEff.addFlags ?? []).not.toContain('impulse_spender');
   });
 });

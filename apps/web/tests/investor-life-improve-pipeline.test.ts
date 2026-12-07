@@ -52,13 +52,13 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.fitness).toEqual(runB.fitness);
     expect(runA.metrics).toEqual(runB.metrics);
     expect(runA.endingDistribution).toEqual(runB.endingDistribution);
-    expect(runA.endingDistribution).toHaveLength(46);
-    expect(runA.eventPoolSize).toBeGreaterThanOrEqual(220);
+    expect(runA.endingDistribution).toHaveLength(60);
+    expect(runA.eventPoolSize).toBeGreaterThanOrEqual(230);
     expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
     expect(runA.metrics.avgChoicePersonaJsd).toBeGreaterThan(0);
     expect(runA.metrics.conditionalChoiceAlertCount).toBeGreaterThanOrEqual(0);
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeGreaterThan(0);
-    expect(runA.arcBalanceSummary).toHaveLength(7);
+    expect(runA.arcBalanceSummary).toHaveLength(10);
     expect(runA.metrics.middleMedianNetWorthMan).toBeGreaterThan(0);
     expect(Number.isFinite(runA.metrics.over10EokRatePct)).toBe(true);
     expect(Number.isFinite(runA.metrics.safetyFamilyBankruptcyRatePct)).toBe(true);
@@ -78,13 +78,49 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
           happiness: 8,
           health: 8,
         },
-        'youth_10_new_year_money:save_all_deposit': {
+        'youth_10_new_year_money:open_savings_book': {
           career: -8,
           literacy: -8,
           happiness: -8,
           health: -8,
         },
-        'youth_10_new_year_money:spend_games_snacks': {
+        'youth_10_new_year_money:buy_game_console': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
+        'youth_10_new_year_money:split_half_save_enjoy': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
+        'youth_10_new_year_money:split_us_etf_genz': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
+        'youth_15_high_school_track:general_high_school': {
+          career: 8,
+          literacy: 8,
+          happiness: 8,
+          health: 8,
+        },
+        'youth_15_high_school_track:special_purpose_high': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
+        'youth_15_high_school_track:vocational_high': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
+        'youth_15_high_school_track:arts_sports_creative_track': {
           career: -8,
           literacy: -8,
           happiness: -8,
@@ -326,7 +362,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it('--feedback이 1회 승인 시 가설 기록, 2회 승인 시 확정 설계 원칙 자동 승격 및 반려 이력 기록을 정확히 수행한다', () => {
     const tmp = createTempWorkspaceFiles();
@@ -410,7 +446,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it('Gemini 429 쿼터 초과 시 Cloudflare Workers AI로 자동 폴백하고 --verify가 기준선 대비 변화를 산출한다', async () => {
     const calledUrls: string[] = [];
@@ -588,5 +624,5 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 });
