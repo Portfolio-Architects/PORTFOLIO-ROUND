@@ -8,14 +8,19 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 21,
     priority: 96,
     title: '스무 살 첫 현장 취업 제안',
-    description:
-      '특성화고에서 익힌 실무 기술 덕분에 또래들이 대학에 다닐 때 정직원 채용 제안을 받았습니다.',
+    description: (_state, market) =>
+      market.year < 2010
+        ? '실업계고에서 익힌 실무 기술 덕분에 또래들이 대학에 다닐 때 정직원 채용 제안을 받았습니다.'
+        : '특성화고에서 익힌 실무 기술 덕분에 또래들이 대학에 다닐 때 정직원 채용 제안을 받았습니다.',
     condition: (state) =>
       state.career === 'student' && state.flags.includes('vocational_early_start'),
     choices: [
       {
         id: 'take_early_job_sme',
-        label: '중견 제조 IT 현장직으로 바로 입사하기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '중견 제조 전자 현장직으로 바로 입사하기'
+            : '중견 제조 IT 현장직으로 바로 입사하기',
         detail: '20세부터 월급과 저축이 시작됩니다.',
         effect: {
           setCareer: 'sme_office',
@@ -140,15 +145,21 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'join_tech_it',
-        label: 'IT 개발 기획 직군으로 합류하기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '전자 통신 소프트웨어 직군으로 합류하기'
+            : 'IT 개발 기획 직군으로 합류하기',
         detail: '연봉 상승폭과 이직 기회가 크지만 변화 속도가 빠릅니다.',
-        effect: (state) => ({
+        effect: (state, market) => ({
           setCareer: 'tech_it',
-          setCareerTitle: 'IT 개발 기획자',
+          setCareerTitle: market.year < 1998 ? '전자 소프트웨어 사원' : 'IT 개발 기획자',
           incomeDeltaMan: 4400 + Math.round(state.stats.career * 16),
           statsDelta: { career: 10, literacy: 4, health: -3 },
-          milestoneTag: 'IT 커리어 시작',
-          outcomeText: '빠르게 성장하는 IT 업계에 합류해 높은 초봉과 스톡옵션 기회를 얻었습니다.',
+          milestoneTag: market.year < 1998 ? '전자 통신 커리어 시작' : 'IT 커리어 시작',
+          outcomeText:
+            market.year < 1998
+              ? '빠르게 성장하는 전자 정보통신 업계에 합류해 높은 성장 기회를 얻었습니다.'
+              : '빠르게 성장하는 IT 업계에 합류해 높은 초봉과 스톡옵션 기회를 얻었습니다.',
         }),
       },
       {
@@ -337,20 +348,30 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 38,
     priority: 66,
     title: '퇴근 후 월급 외 파이프라인 실험',
-    description:
-      '주변에서 블로그, 전자책, 스마트스토어, 주말 배달 등으로 월 50만 원에서 200만 원씩 부수입을 만든다는 이야기가 들립니다.',
+    description: (_state, market) =>
+      market.year < 2010
+        ? '주변에서 퇴근 후 과외나 번역, 야간 학원 강의, 주말 현장 부업으로 월 50만 원에서 200만 원씩 부수입을 만든다는 이야기가 들립니다.'
+        : market.year < 2016
+          ? '주변에서 블로그와 오픈마켓 판매, 실무 강의, 주말 아르바이트로 월 50만 원에서 200만 원씩 부수입을 만든다는 이야기가 들립니다.'
+          : '주변에서 블로그, 전자책, 스마트스토어, 주말 배달 등으로 월 50만 원에서 200만 원씩 부수입을 만든다는 이야기가 들립니다.',
     condition: (state) => state.career !== 'student' && state.career !== 'fulltime_trader',
     choices: [
       {
         id: 'build_knowledge_side',
-        label: '내 업무 지식을 정리해 글과 강의 부업 시작하기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '퇴근 후 과외와 번역, 실무 강의 부업 시작하기'
+            : '내 업무 지식을 정리해 글과 강의 부업 시작하기',
         detail: '체력은 쓰지만 본업과 시너지가 나는 부수입이 생깁니다.',
-        effect: {
+        effect: (_state, market) => ({
           incomeDeltaMan: 750,
           statsDelta: { career: 7, literacy: 5, health: -5 },
           addFlags: ['side_hustler'],
-          outcomeText: '퇴근 후 두 시간씩 쌓은 콘텐츠가 매달 꾸준한 현금흐름을 만들기 시작했습니다.',
-        },
+          outcomeText:
+            market.year < 2010
+              ? '퇴근 후 두 시간씩 쌓은 강의와 번역이 매달 꾸준한 현금흐름을 만들기 시작했습니다.'
+              : '퇴근 후 두 시간씩 쌓은 콘텐츠가 매달 꾸준한 현금흐름을 만들기 시작했습니다.',
+        }),
       },
       {
         id: 'weekend_delivery_cash',
@@ -375,18 +396,24 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'resell_commerce_pro',
-        label: '10대 중고거래 경험을 살려 온라인 커머스 운영하기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '10대 거래 경험을 살려 도소매 위탁 부업 운영하기'
+            : '10대 중고거래 경험을 살려 온라인 커머스 운영하기',
         detail: '유년기 중고 리셀 경험 보유 시 해금됩니다.',
         unlockLabel: '리셀 경험 해금',
         isSpecial: true,
         condition: (state) => state.flags.includes('resell_hustler'),
-        effect: {
+        effect: (_state, market) => ({
           incomeDeltaMan: 1350,
           cashDeltaMan: 600,
           statsDelta: { career: 8, literacy: 6, health: -4 },
           addFlags: ['side_hustler'],
-          outcomeText: '어릴 때 익힌 시세 감각과 소싱 노하우가 그대로 터져 큰 부수입이 열렸습니다.',
-        },
+          outcomeText:
+            market.year < 2010
+              ? '어릴 때 익힌 시세 감각과 거래 노하우가 그대로 터져 큰 부수입이 열렸습니다.'
+              : '어릴 때 익힌 시세 감각과 소싱 노하우가 그대로 터져 큰 부수입이 열렸습니다.',
+        }),
       },
     ],
   },
@@ -397,8 +424,12 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 42,
     priority: 76,
     title: '헤드헌터의 연봉 30% 인상 스카우트',
-    description:
-      '업계 경쟁사나 성장 중인 스타트업에서 핵심 포지션으로 와 달라며 파격적인 연봉을 제안했습니다.',
+    description: (_state, market) =>
+      market.year < 2000
+        ? '업계 경쟁사나 급성장 중인 신설 기업에서 핵심 포지션으로 와 달라며 파격적인 연봉을 제안했습니다.'
+        : market.year < 2012
+          ? '업계 경쟁사나 성장 중인 벤처기업에서 핵심 포지션으로 와 달라며 파격적인 연봉을 제안했습니다.'
+          : '업계 경쟁사나 성장 중인 스타트업에서 핵심 포지션으로 와 달라며 파격적인 연봉을 제안했습니다.',
     condition: (state) => state.career !== 'student' && state.career !== 'fulltime_trader',
     choices: [
       {
@@ -415,11 +446,19 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'take_startup_stock_option',
-        label: '현금 연봉은 조금 낮추고 스톡옵션 비중을 크게 받기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '현금 연봉은 조금 낮추고 신설 회사 지분 참여 조건 받기'
+            : '현금 연봉은 조금 낮추고 스톡옵션 비중을 크게 받기',
         detail: '높은 리스크를 감수하고 큰 보상을 노립니다.',
-        effect: (state) => ({
+        effect: (state, market) => ({
           setCareer: 'tech_it',
-          setCareerTitle: '스타트업 핵심 멤버',
+          setCareerTitle:
+            market.year < 1998
+              ? '신설 기업 핵심 멤버'
+              : market.year < 2012
+                ? '벤처기업 핵심 멤버'
+                : '스타트업 핵심 멤버',
           incomeMultiplier: 1.12,
           highRiskDeltaMan: state.stats.career >= 65 ? 2400 : 800,
           statsDelta: { career: 9, health: -5, happiness: 2 },
@@ -429,7 +468,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stay_stable_company',
-        label: '현재 회사의 안정성과 워라밸을 지키며 남기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '현재 회사의 안정성과 저녁 있는 삶을 지키며 남기'
+            : '현재 회사의 안정성과 워라밸을 지키며 남기',
         detail: '건강과 가족 시간을 지킵니다.',
         effect: {
           incomeMultiplier: 1.05,
@@ -575,16 +617,21 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         id: 'launch_startup',
         label: '종잣돈 일부를 출자해 대표로 창업하기',
         detail: '높은 리스크지만 성공하면 자산 천장이 완전히 열립니다.',
-        effect: {
+        effect: (_state, market) => ({
           setCareer: 'startup_founder',
-          setCareerTitle: '스타트업 창업자',
+          setCareerTitle:
+            market.year < 1997
+              ? '중소기업 창업자'
+              : market.year < 2012
+                ? '벤처 사업 창업자'
+                : '스타트업 창업자',
           cashDeltaMan: -2500,
           incomeDeltaMan: -600,
           statsDelta: { career: 12, health: -6, happiness: 4 },
           addFlags: ['startup_founder'],
           milestoneTag: '창업 도전',
           outcomeText: '사직서를 내고 내 이름의 법인을 세웠습니다. 모든 책임과 보상이 내 몫입니다.',
-        },
+        }),
       },
       {
         id: 'angel_invest_keep_job',
@@ -615,14 +662,18 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 30,
     maxAge: 52,
     priority: 92,
-    title: '창업 3년 차 자금 고갈 데스밸리',
+    title: (_state, market) =>
+      market.year < 2010 ? '창업 3년 차 자금 고갈 위기' : '창업 3년 차 자금 고갈 데스밸리',
     description:
       '초기 고객은 늘고 있지만 개발비와 인건비가 매달 빠르게 빠져나갑니다. 석 달 뒤면 법인 통장이 바닥날 위기입니다.',
     condition: (state) => state.career === 'startup_founder',
     choices: [
       {
         id: 'pivot_lean_profitable',
-        label: '고정비를 절반으로 줄이고 수익 모델로 피벗하기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '고정비를 절반으로 줄이고 수익 사업 중심으로 전환하기'
+            : '고정비를 절반으로 줄이고 수익 모델로 피벗하기',
         detail: '고통스럽지만 흑자 전환의 발판을 만듭니다.',
         effect: {
           incomeDeltaMan: 3200,
@@ -634,15 +685,18 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'raise_external_funding',
-        label: '벤처캐피탈 투자 유치로 공격적 확장하기',
+        label: (_state, market) =>
+          market.year < 1997
+            ? '외부 투자자와 전략적 제휴 자금 유치로 확장하기'
+            : '벤처캐피탈 투자 유치로 공격적 확장하기',
         detail: '성공하면 큰 보상을 얻지만 실패 압박도 큽니다.',
-        effect: (state) =>
+        effect: (state, market) =>
           state.stats.career >= 70
             ? {
                 incomeDeltaMan: 4500,
                 cashDeltaMan: 8000,
                 statsDelta: { career: 12, happiness: 6, health: -5 },
-                milestoneTag: '시리즈 투자 유치 성공',
+                milestoneTag: market.year < 2010 ? '외부 투자 유치 성공' : '시리즈 투자 유치 성공',
                 outcomeText: '탄탄한 지표로 기관 투자를 유치하며 회사 가치가 몇 배로 뛰었습니다.',
               }
             : {
@@ -655,13 +709,13 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         id: 'close_cleanly_rehire',
         label: '개인 빚이 커지기 전에 깔끔히 정리하고 경력직 복귀하기',
         detail: '실패를 자산 삼아 다시 월급 루트로 돌아옵니다.',
-        effect: {
+        effect: (_state, market) => ({
           setCareer: 'tech_it',
-          setCareerTitle: '창업 경험 IT 매니저',
+          setCareerTitle: market.year < 1998 ? '창업 경험 중견 매니저' : '창업 경험 IT 매니저',
           incomeDeltaMan: 2400,
           statsDelta: { health: 6, happiness: 3, career: 5 },
           outcomeText: '연대보증 빚을 남기지 않고 접었습니다. 창업 경험 덕에 높은 연봉으로 복귀했습니다.',
-        },
+        }),
       },
     ],
   },
@@ -769,7 +823,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 34,
     maxAge: 44,
     priority: 72,
-    title: '팀장 승진 제안과 워라밸 갈림길',
+    title: (_state, market) =>
+      market.year < 2015 ? '팀장 승진 제안과 일상 균형 갈림길' : '팀장 승진 제안과 워라밸 갈림길',
     description:
       '경영진에서 조직을 이끌 팀장 자리를 제안했습니다. 연봉과 권한이 크게 늘지만 주말에도 연락이 끊이지 않을 자리입니다.',
     condition: (state) =>
@@ -1132,13 +1187,16 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         id: 'cut_living_cost_hard',
         label: '불필요한 고정비를 30% 줄여 저축률을 끌어올리기',
         detail: '가장 확실한 세후 수익을 만듭니다.',
-        effect: {
+        effect: (_state, market) => ({
           livingCostDeltaMan: -450,
           cashDeltaMan: 800,
           statsDelta: { literacy: 7, happiness: -1 },
           addFlags: ['late_awakening'],
-          outcomeText: '구독과 외식, 차 유지비를 정리하자 매년 수백만 원이 새로 남기 시작했습니다.',
-        },
+          outcomeText:
+            market.year < 2015
+              ? '불필요한 회비와 외식, 차 유지비를 정리하자 매년 수백만 원이 새로 남기 시작했습니다.'
+              : '구독과 외식, 차 유지비를 정리하자 매년 수백만 원이 새로 남기 시작했습니다.',
+        }),
       },
       {
         id: 'keep_current_pace',
@@ -1175,7 +1233,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'self_cert_low_cost',
-        label: '저렴한 온라인 실무 자격증만 알짜로 취득하기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '저렴한 야간 실무 자격증만 알짜로 취득하기'
+            : '저렴한 온라인 실무 자격증만 알짜로 취득하기',
         detail: '가성비 좋게 이력을 보강합니다.',
         effect: {
           cashDeltaMan: -250,
@@ -1186,7 +1247,12 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'invest_tuition_instead',
-        label: '학비 1800만 원을 그냥 글로벌 지수 ETF에 묻어두기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '학비 1800만 원을 그냥 우량주 분산 계좌에 묻어두기'
+            : market.year < 2008
+              ? '학비 1800만 원을 그냥 글로벌 인덱스 펀드에 묻어두기'
+              : '학비 1800만 원을 그냥 글로벌 지수 ETF에 묻어두기',
         detail: '교육비 대신 자본 복리를 택합니다.',
         effect: {
           usStockDeltaMan: 1500,
@@ -1809,14 +1875,14 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         id: 'move_larger_company',
         label: '미련 없이 이직을 준비해 더 탄탄한 회사로 옮기기',
         detail: '위기를 계기로 연봉과 회사 안정성을 높입니다.',
-        effect: {
+        effect: (_state, market) => ({
           setCareer: 'tech_it',
-          setCareerTitle: '중견 IT 경력직',
+          setCareerTitle: market.year < 1998 ? '중견 기업 경력직' : '중견 IT 경력직',
           incomeMultiplier: 1.18,
           statsDelta: { career: 9, happiness: 4 },
           addFlags: ['job_hopper'],
           outcomeText: '빠르게 결단해 탄탄한 회사로 이직하며 오히려 커리어가 한 단계 올라섰습니다.',
-        },
+        }),
       },
       {
         id: 'stay_save_company',
@@ -1854,7 +1920,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     title: '스톡옵션 행사와 세금 결정',
     description:
       '몇 년 전 받아 둔 회사 스톡옵션 행사 기간이 열렸습니다. 한꺼번에 행사하면 높은 소득세 구간에 걸립니다.',
-    condition: (state) => state.career === 'tech_it' || state.career === 'conglomerate',
+    condition: (state, market) =>
+      market.year >= 2000 && (state.career === 'tech_it' || state.career === 'conglomerate'),
     choices: [
       {
         id: 'split_exercise_tax',
@@ -1991,8 +2058,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 58,
     priority: 26,
     title: '13월의 월급 연말정산 시즌',
-    description:
-      '연말정산 간소화 자료가 열렸습니다. 공제 항목을 꼼꼼히 챙기느냐에 따라 환급액이 크게 달라집니다.',
+    description: (_state, market) =>
+      market.year < 2006
+        ? '연말정산 영수증과 공제 서류를 챙길 시기입니다. 항목을 꼼꼼히 챙기느냐에 따라 환급액이 크게 달라집니다.'
+        : '연말정산 간소화 자료가 열렸습니다. 공제 항목을 꼼꼼히 챙기느냐에 따라 환급액이 크게 달라집니다.',
     condition: (state) => state.career !== 'student',
     choices: [
       {
@@ -2044,7 +2113,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'hire_tax_accountant',
-        label: '세무사와 경비 처리를 체계화하고 노란우산 공제 가입하기',
+        label: (_state, market) =>
+          market.year < 2008
+            ? '세무사와 경비 처리를 체계화하고 소득공제 저축 챙기기'
+            : '세무사와 경비 처리를 체계화하고 노란우산 공제 가입하기',
         detail: '합법적 절세로 매년 세후 소득을 지킵니다.',
         effect: {
           cashDeltaMan: -300,
@@ -2123,9 +2195,12 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 34,
     maxAge: 52,
     priority: 56,
-    title: '지방 혁신도시 본사 이전과 발령',
-    description:
-      '근무지나 관계사가 지방 혁신도시로 이전하면서 사택 지원과 높은 이주 수당을 제시했습니다.',
+    title: (_state, market) =>
+      market.year < 2013 ? '지방 지역 본부 발령과 사택 지원' : '지방 혁신도시 본사 이전과 발령',
+    description: (_state, market) =>
+      market.year < 2013
+        ? '근무지나 관계사가 지방 산업 거점으로 확장하면서 사택 지원과 높은 이주 수당을 제시했습니다.'
+        : '근무지나 관계사가 지방 혁신도시로 이전하면서 사택 지원과 높은 이주 수당을 제시했습니다.',
     condition: (state) =>
       (state.career === 'public_servant' || state.career === 'conglomerate') &&
       (state.currentRegion === 'seoul_other' || state.currentRegion === 'metro_suburb'),
@@ -2332,12 +2407,16 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         id: 'study_global_market',
         label: 'TF 자료를 참고해 해외 경쟁사 기업 분석에 활용하기',
         detail: '투자 안목이 넓어집니다.',
-        effect: {
-          usStockDeltaMan: 400,
+        effect: (_state, market) => ({
+          usStockDeltaMan: market.year < 2005 ? 0 : 400,
+          krStockDeltaMan: market.year < 2005 ? 400 : 0,
           statsDelta: { literacy: 8, career: 3 },
-          addFlags: ['us_stock_believer'],
-          outcomeText: '현업에서 본 글로벌 기업 경쟁력이 해외 주식 투자 아이디어로 이어졌습니다.',
-        },
+          addFlags: market.year < 2005 ? [] : ['us_stock_believer'],
+          outcomeText:
+            market.year < 2005
+              ? '현업에서 본 글로벌 기업 경쟁력이 국내 수출 대형주 분석 아이디어로 이어졌습니다.'
+              : '현업에서 본 글로벌 기업 경쟁력이 해외 주식 투자 아이디어로 이어졌습니다.',
+        }),
       },
     ],
   },
@@ -2544,14 +2623,22 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'track_expense_app',
-        label: '가계부 앱으로 새는 구독료와 배달비 정리하기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '종이 가계부로 새는 외식비와 회식비 정리하기'
+            : market.year < 2016
+              ? '가계부 앱으로 새는 통신비와 외식비 정리하기'
+              : '가계부 앱으로 새는 구독료와 배달비 정리하기',
         detail: '생활 습관을 부드럽게 개선합니다.',
-        effect: {
+        effect: (_state, market) => ({
           livingCostDeltaMan: -150,
           cashDeltaMan: 250,
           statsDelta: { literacy: 5, health: 2 },
-          outcomeText: '배달비와 커피값만 줄여도 1년에 수백만 원이 남는다는 걸 확인했습니다.',
-        },
+          outcomeText:
+            market.year < 2016
+              ? '외식비와 술자리 지출만 줄여도 1년에 수백만 원이 남는다는 걸 확인했습니다.'
+              : '배달비와 커피값만 줄여도 1년에 수백만 원이 남는다는 걸 확인했습니다.',
+        }),
       },
       {
         id: 'live_yolo_20s',
@@ -2590,7 +2677,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'build_digital_product',
-        label: '빈 시간에 템플릿과 온라인 강의를 만들어 두기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '빈 시간에 전문 교재 집필과 외부 특강을 준비하기'
+            : '빈 시간에 템플릿과 온라인 강의를 만들어 두기',
         detail: '비수기에도 수익이 들어오는 구조를 만듭니다.',
         effect: {
           incomeDeltaMan: 700,
@@ -2698,21 +2788,27 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'prepare_seoul_tech',
-        label: '오히려 서울 IT 기업 이직을 준비해 무대 옮기기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '오히려 서울 본사 성장 기업 이직을 준비해 무대 옮기기'
+            : '오히려 서울 IT 기업 이직을 준비해 무대 옮기기',
         detail: '서울 상경 루트로 전환합니다.',
-        effect: {
+        effect: (_state, market) => ({
           setRegion: 'seoul_other',
           setHousing: 'monthly_rent',
           setCareer: 'tech_it',
-          setCareerTitle: '서울 IT 경력직',
+          setCareerTitle: market.year < 1998 ? '서울 본사 경력직' : '서울 IT 경력직',
           incomeMultiplier: 1.2,
           cashDeltaMan: -300,
           statsDelta: { career: 10, health: -3 },
           addFlags: ['moved_to_seoul'],
           removeFlags: ['stayed_hometown'],
-          milestoneTag: '서울 IT 이직 상경',
-          outcomeText: '더 큰 성장 시장을 찾아 서울 IT 업계로 무대를 옮겼습니다.',
-        },
+          milestoneTag: market.year < 1998 ? '서울 이직 상경' : '서울 IT 이직 상경',
+          outcomeText:
+            market.year < 1998
+              ? '더 큰 성장 시장을 찾아 서울 본사 성장 기업으로 무대를 옮겼습니다.'
+              : '더 큰 성장 시장을 찾아 서울 IT 업계로 무대를 옮겼습니다.',
+        }),
       },
     ],
   },
@@ -2723,8 +2819,12 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 36,
     priority: 62,
     title: '강남 동창들의 연봉과 자산 자랑',
-    description:
-      '강남 학창 시절 친구들과 모이니 전문직, 외국계, 스타트업 성공 이야기가 오갑니다. 묘한 조급함이 밀려옵니다.',
+    description: (_state, market) =>
+      market.year < 1997
+        ? '강남 학창 시절 친구들과 모이니 전문직, 대기업, 사업 성공 이야기가 오갑니다. 묘한 조급함이 밀려옵니다.'
+        : market.year < 2012
+          ? '강남 학창 시절 친구들과 모이니 전문직, 외국계, 벤처 성공 이야기가 오갑니다. 묘한 조급함이 밀려옵니다.'
+          : '강남 학창 시절 친구들과 모이니 전문직, 외국계, 스타트업 성공 이야기가 오갑니다. 묘한 조급함이 밀려옵니다.',
     condition: (state) => state.profile.birthRegion === 'seoul_gangnam',
     choices: [
       {
@@ -2784,7 +2884,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'find_pangyo_local_job',
-        label: '집 근처 판교나 수도권 거점 회사로 이직하기',
+        label: (_state, market) =>
+          market.year < 2011
+            ? '집 근처 분당이나 수원 등 수도권 거점 회사로 이직하기'
+            : '집 근처 판교나 수도권 거점 회사로 이직하기',
         detail: '통근 시간을 줄여 건강과 행복을 되찾습니다.',
         effect: {
           incomeMultiplier: 1.08,

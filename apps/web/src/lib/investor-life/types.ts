@@ -153,7 +153,7 @@ export interface EventChoiceEffect {
 
 export interface LifeEventChoice {
   id: string;
-  label: string;
+  label: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   detail: string;
   unlockLabel?: string;
   isSpecial?: boolean;
@@ -169,7 +169,7 @@ export interface LifeEventDefinition {
   minAge: number;
   maxAge: number;
   priority?: number;
-  title: string;
+  title: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   description: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   condition?: (state: LifeSimState, market: YearlyMarketData) => boolean;
   choices: LifeEventChoice[];

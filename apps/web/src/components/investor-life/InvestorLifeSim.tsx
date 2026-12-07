@@ -14,7 +14,9 @@ import {
   PORTFOLIO_PRESETS,
   quickBuyHome,
   quickSellHome,
+  resolveChoiceLabel,
   resolveEventDescription,
+  resolveEventTitle,
   resolveYearlyChoice,
   startPlayingLife,
   updatePortfolioAllocation,
@@ -102,10 +104,10 @@ export interface InvestorLifeSimProps {
 }
 
 const STAT_META = [
-  { key: 'career' as const, label: '소득역량' },
-  { key: 'literacy' as const, label: '금융감각' },
-  { key: 'happiness' as const, label: '행복' },
-  { key: 'health' as const, label: '건강' },
+  { key: 'career' as const, label: '소득역량', shortLabel: '소득' },
+  { key: 'literacy' as const, label: '금융감각', shortLabel: '금융' },
+  { key: 'happiness' as const, label: '행복', shortLabel: '행복' },
+  { key: 'health' as const, label: '건강', shortLabel: '건강' },
 ];
 
 const ALLOC_META: Array<{
@@ -131,7 +133,8 @@ export function InvestorLifeSim({
   const [codex, setCodex] = useState<CodexStorage>({ unlocked: {} });
   const [codexOpen, setCodexOpen] = useState(false);
   const [newlyUnlockedEndingId, setNewlyUnlockedEndingId] = useState<EndingId | null>(null);
-  const [quickPanelOpenMobile, setQuickPanelOpenMobile] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<'none' | 'assets' | 'chronicle'>('none');
+  const [isDesktop, setIsDesktop] = useState<boolean>(true);
 
   const [statsByTier, setStatsByTier] =
     useState<Record<BirthTierId, InvestorLifeStatsSnapshot>>(initialStatsByTier);
@@ -144,6 +147,56 @@ export function InvestorLifeSim({
   useEffect(() => {
     setCodex(readCodexFromStorage());
   }, []);
+
+  // Track lg (1024px) breakpoint so mobile drawers & desktop inline sidebar never duplicate testids
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setIsDesktop(mq.matches);
+      if (mq.matches) {
+        setMobileSheet('none');
+      }
+    };
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
+
+  // Collapse bulky Astro page intro header on mobile (<lg) while actively playing
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isPlaying = simState.phase === 'playing';
+    document.documentElement.dataset.ilPlaying = isPlaying ? 'true' : 'false';
+    if (!isPlaying) {
+      setMobileSheet('none');
+    }
+    return () => {
+      delete document.documentElement.dataset.ilPlaying;
+    };
+  }, [simState.phase]);
+
+  // Body scroll lock & Escape dismissal while a mobile bottom sheet is open
+  useEffect(() => {
+    if (mobileSheet === 'none' || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMobileSheet('none');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileSheet]);
 
   // Automatically record discovered ending into browser local codex when a run ends
   useEffect(() => {
@@ -195,6 +248,10 @@ export function InvestorLifeSim({
     setNewlyUnlockedEndingId(null);
     setRecordStatus('idle');
     setCopyStatus('idle');
+    setMobileSheet('none');
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const handleChoose = useCallback((choiceId: string) => {
@@ -242,9 +299,9 @@ export function InvestorLifeSim({
     return getVisibleChoices(simState.currentEvent, simState, simState.currentMarket);
   }, [simState]);
 
-  // Keyboard shortcuts 1~5 for rapid 1-click cadence
+  // Keyboard shortcuts 1~5 for rapid 1-click cadence (paused while a mobile sheet is open)
   useEffect(() => {
-    if (simState.phase !== 'playing' || visibleChoices.length === 0) return;
+    if (simState.phase !== 'playing' || visibleChoices.length === 0 || mobileSheet !== 'none') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -268,7 +325,7 @@ export function InvestorLifeSim({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [simState.phase, visibleChoices, handleChoose]);
+  }, [simState.phase, visibleChoices, mobileSheet, handleChoose]);
 
   const handleRecordAnonymousStats = useCallback(async () => {
     if (!simState.result || recordStatus === 'submitting') return;
@@ -361,6 +418,291 @@ export function InvestorLifeSim({
     ];
     return groups;
   }, []);
+
+  const renderAllocationSummary = () => (
+    <span data-testid="il-alloc-summary" className="tabular-num">
+      예금 <span className="font-mono-num">{simState.allocation.cashPct}%</span> / 국내{' '}
+      <span className="font-mono-num">{simState.allocation.krStockPct}%</span> / 미국{' '}
+      <span className="font-mono-num">{simState.allocation.usStockPct}%</span> / 고위험{' '}
+      <span className="font-mono-num">{simState.allocation.highRiskPct}%</span>
+    </span>
+  );
+
+  const renderChronicleEntries = () =>
+    simState.chronicle.length > 0 ? (
+      <div className="divide-y divide-[var(--border-hairline)]">
+        {simState.chronicle.slice(0, 25).map((entry) => (
+          <div key={`${entry.age}-${entry.eventId}`} className="py-2.5 text-[12.5px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-mono-num font-bold text-[var(--ink-primary)]">
+                  {entry.age}
+                </span>
+                <span className="font-semibold text-[var(--ink-primary)]">세</span>{' '}
+                <span className="text-[var(--ink-muted)]">
+                  (<span className="font-mono-num">{entry.year}</span>)
+                </span>{' '}
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  {entry.choiceLabel}
+                </span>
+                {entry.milestoneTag && (
+                  <span className="ml-2 font-bold text-[var(--accent-ink)]">
+                    {entry.milestoneTag}
+                  </span>
+                )}
+              </div>
+              <span className="shrink-0 tabular-num font-semibold text-[var(--ink-secondary)]">
+                {formatKrwMan(entry.netWorthMan, { compact: true })}
+              </span>
+            </div>
+            <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
+              {entry.outcomeText}
+            </p>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <p className="py-6 text-center text-[13px] text-[var(--ink-muted)]">
+        아직 기록된 연대기가 없습니다. 첫 선택을 내리면 해마다 기록이 쌓입니다.
+      </p>
+    );
+
+  const renderPortfolioAndHousingCards = (inMobileSheet: boolean) => (
+    <>
+      {/* Asset Breakdown Card */}
+      <div
+        className={
+          inMobileSheet
+            ? 'space-y-3'
+            : 'rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5'
+        }
+      >
+        {!inMobileSheet && (
+          <div className="border-b border-[var(--border-hairline)] pb-2.5">
+            <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
+              자산 구성과 배분
+            </h3>
+            {simState.age >= 20 && (
+              <p className="mt-1 text-[11px] text-[var(--ink-muted)]">{renderAllocationSummary()}</p>
+            )}
+          </div>
+        )}
+
+        <dl
+          className={
+            inMobileSheet
+              ? 'grid grid-cols-2 gap-x-4 gap-y-1 text-[12px] tabular-num'
+              : 'mt-3 space-y-1.5 text-[12.5px] tabular-num'
+          }
+        >
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--ink-secondary)]">예적금</dt>
+            <dd className="font-semibold text-[var(--ink-primary)]">
+              {formatKrwMan(simState.cashMan, { compact: inMobileSheet })}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--ink-secondary)]">국내주식</dt>
+            <dd className="font-semibold text-[var(--ink-primary)]">
+              {formatKrwMan(simState.krStockMan, { compact: inMobileSheet })}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--ink-secondary)]">미국주식</dt>
+            <dd className="font-semibold text-[var(--ink-primary)]">
+              {formatKrwMan(simState.usStockMan, { compact: inMobileSheet })}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--ink-secondary)]">고위험</dt>
+            <dd className="font-semibold text-[var(--ink-primary)]">
+              {formatKrwMan(simState.highRiskMan, { compact: inMobileSheet })}
+            </dd>
+          </div>
+          {simState.homeValueMan > 0 && (
+            <div
+              className={`flex justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 ${
+                inMobileSheet ? 'col-span-2' : ''
+              }`}
+            >
+              <dt className="text-[var(--ink-secondary)]">보유 주택 시세</dt>
+              <dd className="font-semibold text-[var(--ink-primary)]">
+                {formatKrwMan(simState.homeValueMan)}
+              </dd>
+            </div>
+          )}
+          {simState.mortgageDebtMan + simState.otherDebtMan > 0 && (
+            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+              <dt className="text-[var(--ink-secondary)]">총 부채</dt>
+              <dd className="font-semibold text-[var(--semantic-pressure)]">
+                -{formatKrwMan(simState.mortgageDebtMan + simState.otherDebtMan)}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {simState.age >= 20 ? (
+          <div className="mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-4 lg:pt-4">
+            <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)] lg:mb-2">
+              전략 프리셋 즉시 적용
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PORTFOLIO_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`il-preset-${preset.id}`}
+                  onClick={() =>
+                    setSimState((prev) => updatePortfolioAllocation(prev, preset.allocation))
+                  }
+                  className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/70 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Stacked proportion bar */}
+            <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-3.5">
+              {ALLOC_META.map((item) => (
+                <div
+                  key={item.key}
+                  style={{
+                    width: `${simState.allocation[item.key]}%`,
+                    backgroundColor: item.barColor,
+                  }}
+                />
+              ))}
+            </div>
+
+            {/* +/-10% 1-click allocators */}
+            <div className="mt-2.5 space-y-1.5 lg:mt-3 lg:space-y-2">
+              {ALLOC_META.map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
+                    <span
+                      className="inline-block h-2 w-2 rounded-full"
+                      style={{ backgroundColor: item.barColor }}
+                    />
+                    {item.label}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`il-alloc-dec-${item.key}`}
+                      aria-label={`${item.label} 비중 10% 줄이기`}
+                      onClick={() => handleAdjustAllocation(item.key, -10)}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                    >
+                      -
+                    </button>
+                    <span
+                      data-testid={`il-alloc-${item.key}`}
+                      className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
+                    >
+                      {simState.allocation[item.key]}%
+                    </span>
+                    <button
+                      type="button"
+                      data-testid={`il-alloc-inc-${item.key}`}
+                      aria-label={`${item.label} 비중 10% 늘리기`}
+                      onClick={() => handleAdjustAllocation(item.key, 10)}
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p
+            data-testid="il-age20-notice"
+            className="mt-3 border-t border-[var(--border-hairline)] pt-3 text-[12.5px] leading-[1.6] text-[var(--ink-muted)] lg:mt-4"
+          >
+            성인이 되는 20세부터 4종 자산 배분과 부동산 매매 조절이 열립니다.
+          </p>
+        )}
+      </div>
+
+      {/* Quick Regional Housing Action Card (20세 이상) */}
+      {simState.age >= 20 && (
+        <div
+          className={
+            inMobileSheet
+              ? 'border-t border-[var(--border-hairline)] pt-3'
+              : 'rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5'
+          }
+        >
+          <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
+            <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
+              {currentRegionMeta.shortLabel} 주거 관리
+            </h3>
+            <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+              {HOUSING_LABELS[simState.housing]}
+            </span>
+          </div>
+
+          {simState.housing === 'owner' ? (
+            <div className="mt-3 space-y-2.5 text-[12.5px] tabular-num">
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-secondary)]">주택 순자산</span>
+                <span className="font-bold text-[var(--ink-primary)]">
+                  {formatKrwMan(simState.homeValueMan - simState.mortgageDebtMan)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-secondary)]">남은 주담대</span>
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  {formatKrwMan(simState.mortgageDebtMan)}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="il-quick-sell-home"
+                onClick={() => setSimState((prev) => quickSellHome(prev))}
+                className="mt-1 w-full cursor-pointer rounded-lg border border-[var(--border-strong)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] lg:py-2"
+              >
+                보유 주택 매도 후 전세 전환
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-2 text-[12.5px] tabular-num">
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-secondary)]">현재 지역 평균 집값</span>
+                <span className="font-bold text-[var(--ink-primary)]">
+                  {formatKrwMan(buyHomeInfo.priceMan)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-secondary)]">필요 자기자본 35%</span>
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  {formatKrwMan(buyHomeInfo.requiredDownMan)}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="il-quick-buy-home"
+                disabled={!buyHomeInfo.canBuy}
+                onClick={() => setSimState((prev) => quickBuyHome(prev))}
+                className={`mt-1 w-full rounded-lg px-3 py-2.5 text-xs font-semibold transition-opacity lg:py-2 ${
+                  buyHomeInfo.canBuy
+                    ? 'cursor-pointer bg-[var(--ink-primary)] text-[var(--surface-content)] hover:opacity-90'
+                    : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
+                }`}
+              >
+                {buyHomeInfo.canBuy ? '이 지역 내 집 매수하기' : '자기자본 부족 (매수 대기)'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   const renderCodexDrawer = () => (
     <div className="border-t border-[var(--border-hairline)] pt-5">
@@ -610,26 +952,49 @@ export function InvestorLifeSim({
       {/* STAGE 2: YEARLY CHRONICLE PLAY (10 ~ 59세)                          */}
       {/* =================================================================== */}
       {simState.phase === 'playing' && simState.currentEvent && (
-        <div data-testid="il-playing-stage" className="space-y-5">
-          {/* Top Compact Profile & 4-Axis Stat Header */}
-          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-[var(--border-hairline)] pb-3.5">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <div data-testid="il-playing-stage" className="space-y-2 lg:space-y-5">
+          {/* Top Ultra-Compact 2-Row HUD on Mobile / Full Profile Header on Desktop */}
+          <div
+            data-testid="il-hud"
+            className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-2 lg:p-5"
+          >
+            {/* Row 1: Age (Year) + Net Worth + Mobile Drawer Actions (Desktop: Age/Year/Era + Net Worth/Income) */}
+            <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-2 lg:pb-3.5">
+              <div className="flex min-w-0 items-baseline gap-x-1.5 lg:block">
+                <div className="flex shrink-0 items-baseline gap-x-1 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
                   <span
                     data-testid="il-age-display"
-                    className="font-editorial-serif text-[21px] font-bold text-[var(--ink-primary)] sm:text-[23px]"
+                    className="font-editorial-serif text-[16px] font-bold leading-none text-[var(--ink-primary)] lg:text-[23px]"
                   >
                     <span className="font-mono-num">{simState.age}</span>세
                   </span>
-                  <span className="text-[13.5px] font-semibold text-[var(--ink-secondary)]">
-                    <span className="font-mono-num">{simState.year}</span>년
+                  <span className="text-[11px] font-semibold text-[var(--ink-secondary)] lg:text-[13.5px]">
+                    <span className="lg:hidden">(</span>
+                    <span className="font-mono-num">{simState.year}</span>
+                    <span className="hidden lg:inline">년</span>
+                    <span className="lg:hidden">)</span>
                   </span>
-                  <span className="text-xs font-semibold text-[var(--accent-ink)]">
+                  <span className="hidden text-xs font-semibold text-[var(--accent-ink)] lg:inline">
                     {simState.currentMarket.eraTag}
                   </span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)]">
+
+                {/* Mobile Bold Net Worth inline in Row 1 (compact at 1억+ so 360px never clips) */}
+                <span
+                  data-testid={!isDesktop ? 'il-networth-display' : undefined}
+                  className={`truncate tabular-num text-[13.5px] font-bold leading-none lg:hidden ${
+                    currentNetWorthMan < 0
+                      ? 'text-[var(--semantic-pressure)]'
+                      : 'text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {Math.abs(currentNetWorthMan) >= 10000
+                    ? formatKrwMan(currentNetWorthMan, { compact: true })
+                    : formatKrwMan(currentNetWorthMan)}
+                </span>
+
+                {/* Desktop profile subline */}
+                <div className="mt-1 hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)] lg:flex">
                   <span>{currentRegionMeta.shortLabel}</span>
                   <span>{simState.careerTitle}</span>
                   <span>{HOUSING_LABELS[simState.housing]}</span>
@@ -637,20 +1002,49 @@ export function InvestorLifeSim({
                 </div>
               </div>
 
-              <div className="flex items-baseline gap-4 text-right tabular-num">
+              {/* Mobile Compact Action Buttons */}
+              <div className="flex shrink-0 items-center gap-1 lg:hidden">
+                <button
+                  type="button"
+                  data-testid="il-mobile-panel-toggle"
+                  onClick={() => {
+                    setIsDesktop(false);
+                    setMobileSheet('assets');
+                  }}
+                  className="cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-recessed)]/70 px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-primary)] transition-colors active:bg-[var(--surface-recessed)]"
+                >
+                  자산·부동산
+                </button>
+                <button
+                  type="button"
+                  data-testid="il-mobile-chronicle-toggle"
+                  onClick={() => {
+                    setIsDesktop(false);
+                    setMobileSheet('chronicle');
+                  }}
+                  className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-secondary)] transition-colors active:bg-[var(--surface-recessed)]"
+                >
+                  연대기
+                </button>
+              </div>
+
+              {/* Desktop Net Worth & Annual Income */}
+              <div className="hidden items-baseline gap-4 text-right tabular-num lg:flex">
                 <div>
                   <div className="text-[11px] text-[var(--ink-muted)]">현재 순자산</div>
                   <div
-                    data-testid="il-networth-display"
-                    className={`text-[18px] font-bold sm:text-[20px] ${
-                      currentNetWorthMan < 0 ? 'text-[var(--semantic-pressure)]' : 'text-[var(--ink-primary)]'
+                    data-testid={isDesktop ? 'il-networth-display' : undefined}
+                    className={`text-[20px] font-bold ${
+                      currentNetWorthMan < 0
+                        ? 'text-[var(--semantic-pressure)]'
+                        : 'text-[var(--ink-primary)]'
                     }`}
                   >
                     {formatKrwMan(currentNetWorthMan)}
                   </div>
                 </div>
                 {simState.annualIncomeMan > 0 && (
-                  <div className="hidden sm:block">
+                  <div>
                     <div className="text-[11px] text-[var(--ink-muted)]">세후 연봉</div>
                     <div className="text-[15px] font-bold text-[var(--ink-primary)]">
                       {formatKrwMan(simState.annualIncomeMan)}
@@ -660,21 +1054,26 @@ export function InvestorLifeSim({
               </div>
             </div>
 
-            {/* 4-Axis Hairline Stat Bars with Live Deltas */}
-            <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
+            {/* Row 2: 1-Row 4-Column Compact Stat Strip with Live Deltas */}
+            <div className="mt-1.5 grid grid-cols-4 gap-1.5 lg:mt-3.5 lg:gap-x-4 lg:gap-y-2.5">
               {STAT_META.map((s) => {
                 const val = simState.stats[s.key];
                 const delta = simState.lastStatDeltas[s.key];
                 return (
-                  <div key={s.key}>
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-semibold text-[var(--ink-secondary)]">{s.label}</span>
-                      <span className="flex items-baseline gap-1.5">
+                  <div key={s.key} className="min-w-0">
+                    <div className="flex items-baseline justify-between gap-0.5 text-[11px] lg:text-xs">
+                      <span className="truncate font-semibold text-[var(--ink-secondary)]">
+                        <span className="lg:hidden">{s.shortLabel}</span>
+                        <span className="hidden lg:inline">{s.label}</span>
+                      </span>
+                      <span className="flex shrink-0 items-baseline gap-0.5 lg:gap-1.5">
                         {delta !== 0 && (
                           <span
                             data-testid={`il-stat-delta-${s.key}`}
-                            className={`font-mono-num text-[11px] font-bold ${
-                              delta > 0 ? 'text-[var(--semantic-benefit)]' : 'text-[var(--semantic-pressure)]'
+                            className={`font-mono-num text-[10px] font-bold lg:text-[11px] ${
+                              delta > 0
+                                ? 'text-[var(--semantic-benefit)]'
+                                : 'text-[var(--semantic-pressure)]'
                             }`}
                           >
                             {delta > 0 ? `+${delta}` : delta}
@@ -688,7 +1087,7 @@ export function InvestorLifeSim({
                         </span>
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                    <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-1 lg:h-1.5">
                       <div
                         className={`h-full rounded-full transition-all duration-200 ${getStatToneClass(val)}`}
                         style={{ width: `${val}%` }}
@@ -698,49 +1097,46 @@ export function InvestorLifeSim({
                 );
               })}
             </div>
-          </div>
 
-          {/* Mobile Toggle for Quick Asset & Housing Panel */}
-          <div className="lg:hidden">
-            <button
-              type="button"
-              data-testid="il-mobile-panel-toggle"
-              onClick={() => setQuickPanelOpenMobile((v) => !v)}
-              className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+            {/* Mobile concise 1-line profile summary */}
+            <div
+              data-testid="il-mobile-profile-line"
+              className="mt-1 truncate text-[11px] leading-[1.3] text-[var(--ink-secondary)] lg:hidden"
             >
-              <span>
-                자산 배분 및 부동산 관리{' '}
-                {simState.age >= 20
-                  ? `(예금 ${simState.allocation.cashPct}% / 국내 ${simState.allocation.krStockPct}% / 미국 ${simState.allocation.usStockPct}%)`
-                  : '(20세 개방)'}
-              </span>
-              <span className="text-[var(--ink-muted)]">{quickPanelOpenMobile ? '접기' : '열기'}</span>
-            </button>
+              {currentRegionMeta.shortLabel} · {simState.careerTitle} · {HOUSING_LABELS[simState.housing]}
+            </div>
           </div>
 
           {/* Main 2-Column Playing Grid */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-5">
             {/* Left Main Event & Chronicle Column */}
-            <div className="min-w-0 space-y-5 lg:col-span-8">
+            <div className="min-w-0 space-y-2 lg:col-span-8 lg:space-y-5">
               {/* Previous turn concise 1-line feedback */}
               {simState.lastFeedback && (
                 <div
                   data-testid="il-last-feedback"
-                  className="border-y border-[var(--border-hairline)] py-2.5 text-[13px] leading-[1.6] text-[var(--ink-secondary)]"
+                  className="border-y border-[var(--border-hairline)] py-1 text-[11.5px] leading-[1.35] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
                 >
-                  <span className="mr-2 font-bold text-[var(--ink-primary)]">직전 결과</span>
-                  <span className="break-keep">{simState.lastFeedback}</span>
+                  <p className="line-clamp-1 lg:line-clamp-none">
+                    <span className="mr-1.5 font-bold text-[var(--ink-primary)] lg:mr-2">
+                      직전 결과
+                    </span>
+                    <span className="break-keep">{simState.lastFeedback}</span>
+                  </p>
                 </div>
               )}
 
               {/* Current Year Decision Card */}
               <div
                 data-testid="il-event-card"
-                className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6"
+                className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 lg:p-6"
               >
                 {/* Market Context Line */}
-                <div className="mb-4 border-b border-[var(--border-hairline)] pb-3">
-                  <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-[12px] text-[var(--ink-secondary)]">
+                <div className="mb-2 border-b border-[var(--border-hairline)] pb-1.5 lg:mb-4 lg:pb-3">
+                  <div
+                    data-testid="il-market-strip"
+                    className="flex items-baseline justify-between gap-1 whitespace-nowrap text-[10.5px] text-[var(--ink-secondary)] sm:text-[11px] lg:flex-wrap lg:justify-start lg:gap-x-3.5 lg:gap-y-1 lg:text-[12px]"
+                  >
                     <span>
                       코스피{' '}
                       <span
@@ -754,7 +1150,8 @@ export function InvestorLifeSim({
                       </span>
                     </span>
                     <span>
-                      미국주식{' '}
+                      <span className="lg:hidden">미국</span>
+                      <span className="hidden lg:inline">미국주식</span>{' '}
                       <span
                         className={`font-mono-num font-bold ${
                           simState.currentMarket.usStockKrwPct >= 0
@@ -772,29 +1169,34 @@ export function InvestorLifeSim({
                       </span>
                     </span>
                     <span>
-                      대출금리{' '}
+                      <span className="lg:hidden">금리</span>
+                      <span className="hidden lg:inline">대출금리</span>{' '}
                       <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
                         {simState.currentMarket.loanRatePct.toFixed(1)}%
                       </span>
                     </span>
                   </div>
-                  <p className="mt-1 break-keep text-[12px] text-[var(--ink-muted)]">
+                  <p className="mt-1 hidden break-keep text-[12px] text-[var(--ink-muted)] lg:block">
                     {simState.currentMarket.headline}
                   </p>
                 </div>
 
                 <h2
                   data-testid="il-event-title"
-                  className="font-editorial-serif break-keep text-[20px] font-bold leading-[1.36] tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[22px]"
+                  className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[22px] lg:leading-[1.36]"
                 >
-                  {simState.currentEvent.title}
+                  {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
                 </h2>
-                <p className="mt-2.5 break-keep text-[14.5px] leading-[1.72] text-[var(--ink-secondary)]">
+                <p className="mt-1 break-keep text-[12.5px] leading-[1.46] text-[var(--ink-secondary)] lg:mt-2.5 lg:text-[14.5px] lg:leading-[1.72]">
                   {resolveEventDescription(simState.currentEvent, simState, simState.currentMarket)}
                 </p>
 
-                {/* 3~5 Choices (1-click or keyboard 1~5) */}
-                <div className="mt-5 space-y-2.5">
+                {/* 3~5 Equal-Weight 1-Line Choices (zero unlock labels, highlights, or spoilers) */}
+                <div
+                  className={`mt-2.5 lg:mt-5 lg:space-y-2.5 ${
+                    visibleChoices.length >= 5 ? 'space-y-1' : 'space-y-1.5'
+                  }`}
+                >
                   {visibleChoices.map((choice, idx) => (
                     <button
                       key={choice.id}
@@ -802,44 +1204,35 @@ export function InvestorLifeSim({
                       data-testid={`il-choice-${idx}`}
                       data-choice-id={choice.id}
                       onClick={() => handleChoose(choice.id)}
-                      className={`group flex w-full cursor-pointer items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 ${
-                        choice.isSpecial
-                          ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]/55 hover:bg-[var(--surface-accent-soft)]'
-                          : 'border-[var(--border-hairline)] bg-[var(--surface-content)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]/70'
+                      className={`group flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] text-left transition-colors duration-150 active:bg-[var(--surface-recessed)]/80 [@media(hover:hover)]:hover:border-[var(--border-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 lg:gap-3 lg:px-4 lg:py-3 ${
+                        visibleChoices.length >= 5 ? 'px-2.5 py-1.5' : 'px-3 py-2'
                       }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border font-mono-num text-[11px] font-bold ${
-                          choice.isSpecial
-                            ? 'border-[var(--accent-border)] text-[var(--accent-ink)]'
-                            : 'border-[var(--border-strong)] text-[var(--ink-secondary)] group-hover:border-[var(--ink-primary)] group-hover:text-[var(--ink-primary)]'
-                        }`}
+                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] font-mono-num text-[11px] font-bold text-[var(--ink-secondary)] [@media(hover:hover)]:group-hover:border-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--ink-primary)]"
                       >
                         {idx + 1}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                          <span className="break-keep text-[14.5px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-                            {choice.label}
-                          </span>
-                          {choice.unlockLabel && (
-                            <span className="shrink-0 text-[11.5px] font-bold text-[var(--accent-ink)]">
-                              {choice.unlockLabel}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 break-keep text-[12.5px] leading-[1.52] text-[var(--ink-secondary)]">
-                          {choice.detail}
-                        </p>
-                      </div>
+                      <span className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.34] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[14.5px] lg:font-bold lg:leading-[1.42]">
+                        {resolveChoiceLabel(choice, simState, simState.currentMarket)}
+                      </span>
                     </button>
                   ))}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between text-[11.5px] text-[var(--ink-muted)]">
+                <div className="mt-2 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]">
                   <span>
-                    진행률 <span className="font-mono-num font-semibold">{Math.min(50, simState.age - 10)}</span> / <span className="font-mono-num">50</span>년 (숫자키 <span className="font-mono-num">1</span>~<span className="font-mono-num">{visibleChoices.length}</span> 단축 선택)
+                    진행률{' '}
+                    <span className="font-mono-num font-semibold">
+                      {Math.min(50, simState.age - 10)}
+                    </span>{' '}
+                    / <span className="font-mono-num">50</span>년
+                    <span className="hidden lg:inline">
+                      {' '}
+                      (숫자키 <span className="font-mono-num">1</span>~
+                      <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택)
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -851,11 +1244,11 @@ export function InvestorLifeSim({
                 </div>
               </div>
 
-              {/* Live Chronicle Log Feed */}
-              {simState.chronicle.length > 0 && (
+              {/* Desktop Inline Chronicle Log Feed */}
+              {isDesktop && simState.chronicle.length > 0 && (
                 <div
                   data-testid="il-chronicle-feed"
-                  className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5"
+                  className="hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 lg:block"
                 >
                   <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
                     <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
@@ -865,248 +1258,88 @@ export function InvestorLifeSim({
                       누적 <span className="font-mono-num">{simState.chronicle.length}</span>년
                     </span>
                   </div>
-                  <div className="mt-2 max-h-[260px] divide-y divide-[var(--border-hairline)] overflow-y-auto pr-1">
-                    {simState.chronicle.slice(0, 15).map((entry) => (
-                      <div key={`${entry.age}-${entry.eventId}`} className="py-2.5 text-[12.5px]">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="font-mono-num font-bold text-[var(--ink-primary)]">
-                              {entry.age}
-                            </span>
-                            <span className="font-semibold text-[var(--ink-primary)]">세</span>{' '}
-                            <span className="text-[var(--ink-muted)]">
-                              (<span className="font-mono-num">{entry.year}</span>)
-                            </span>{' '}
-                            <span className="font-semibold text-[var(--ink-primary)]">
-                              {entry.choiceLabel}
-                            </span>
-                            {entry.milestoneTag && (
-                              <span className="ml-2 font-bold text-[var(--accent-ink)]">
-                                {entry.milestoneTag}
-                              </span>
-                            )}
-                          </div>
-                          <span className="shrink-0 tabular-num font-semibold text-[var(--ink-secondary)]">
-                            {formatKrwMan(entry.netWorthMan, { compact: true })}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
-                          {entry.outcomeText}
-                        </p>
-                      </div>
-                    ))}
+                  <div className="mt-2 max-h-[260px] overflow-y-auto pr-1">
+                    {renderChronicleEntries()}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Right Quick Portfolio & Real-Estate Panel */}
-            <aside
-              data-testid="il-quick-panel"
-              className={`min-w-0 space-y-4 lg:col-span-4 ${
-                quickPanelOpenMobile ? 'block' : 'hidden lg:block'
-              }`}
+            {/* Desktop Right Quick Portfolio & Real-Estate Sidebar */}
+            {isDesktop && (
+              <aside
+                data-testid="il-quick-panel"
+                className="hidden min-w-0 space-y-4 lg:col-span-4 lg:block"
+              >
+                {renderPortfolioAndHousingCards(false)}
+              </aside>
+            )}
+          </div>
+
+          {/* Mobile Bottom Sheet Modal Drawers (자산·부동산 / 연대기) */}
+          {mobileSheet !== 'none' && (
+            <div
+              data-testid={
+                mobileSheet === 'assets' ? 'il-mobile-sheet-assets' : 'il-mobile-sheet-chronicle'
+              }
+              role="dialog"
+              aria-modal="true"
+              aria-label={mobileSheet === 'assets' ? '자산 배분 및 부동산 관리' : '살아온 연대기'}
+              className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
             >
-              {/* Asset Breakdown Card */}
-              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5">
-                <h3 className="font-editorial-serif border-b border-[var(--border-hairline)] pb-2.5 text-[15.5px] font-bold text-[var(--ink-primary)]">
-                  자산 구성과 배분
-                </h3>
+              {/* Backdrop */}
+              <div
+                data-testid="il-mobile-sheet-backdrop"
+                aria-hidden="true"
+                onClick={() => setMobileSheet('none')}
+                className="absolute inset-0 bg-black/45"
+              />
 
-                <dl className="mt-3 space-y-1.5 text-[12.5px] tabular-num">
-                  <div className="flex justify-between">
-                    <dt className="text-[var(--ink-secondary)]">예적금 현금</dt>
-                    <dd className="font-semibold text-[var(--ink-primary)]">
-                      {formatKrwMan(simState.cashMan)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[var(--ink-secondary)]">국내주식</dt>
-                    <dd className="font-semibold text-[var(--ink-primary)]">
-                      {formatKrwMan(simState.krStockMan)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[var(--ink-secondary)]">미국주식</dt>
-                    <dd className="font-semibold text-[var(--ink-primary)]">
-                      {formatKrwMan(simState.usStockMan)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[var(--ink-secondary)]">고위험 테마</dt>
-                    <dd className="font-semibold text-[var(--ink-primary)]">
-                      {formatKrwMan(simState.highRiskMan)}
-                    </dd>
-                  </div>
-                  {simState.homeValueMan > 0 && (
-                    <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1.5">
-                      <dt className="text-[var(--ink-secondary)]">보유 주택 시세</dt>
-                      <dd className="font-semibold text-[var(--ink-primary)]">
-                        {formatKrwMan(simState.homeValueMan)}
-                      </dd>
-                    </div>
-                  )}
-                  {simState.mortgageDebtMan + simState.otherDebtMan > 0 && (
-                    <div className="flex justify-between">
-                      <dt className="text-[var(--ink-secondary)]">총 부채</dt>
-                      <dd className="font-semibold text-[var(--semantic-pressure)]">
-                        -{formatKrwMan(simState.mortgageDebtMan + simState.otherDebtMan)}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-
-                {simState.age >= 20 ? (
-                  <div className="mt-4 border-t border-[var(--border-hairline)] pt-4">
-                    <div className="mb-2 text-xs font-semibold text-[var(--ink-secondary)]">
-                      전략 프리셋 즉시 적용
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {PORTFOLIO_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          data-testid={`il-preset-${preset.id}`}
-                          onClick={() =>
-                            setSimState((prev) => updatePortfolioAllocation(prev, preset.allocation))
-                          }
-                          className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/70 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Stacked proportion bar */}
-                    <div className="mt-3.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                      {ALLOC_META.map((item) => (
-                        <div
-                          key={item.key}
-                          style={{
-                            width: `${simState.allocation[item.key]}%`,
-                            backgroundColor: item.barColor,
-                          }}
-                        />
-                      ))}
-                    </div>
-
-                    {/* +/-10% 1-click allocators */}
-                    <div className="mt-3 space-y-2">
-                      {ALLOC_META.map((item) => (
-                        <div
-                          key={item.key}
-                          className="flex items-center justify-between gap-2 text-xs"
-                        >
-                          <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                            <span
-                              className="inline-block h-2 w-2 rounded-full"
-                              style={{ backgroundColor: item.barColor }}
-                            />
-                            {item.label}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              aria-label={`${item.label} 비중 10% 줄이기`}
-                              onClick={() => handleAdjustAllocation(item.key, -10)}
-                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                            >
-                              -
-                            </button>
-                            <span
-                              data-testid={`il-alloc-${item.key}`}
-                              className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
-                            >
-                              {simState.allocation[item.key]}%
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`${item.label} 비중 10% 늘리기`}
-                              onClick={() => handleAdjustAllocation(item.key, 10)}
-                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mt-4 border-t border-[var(--border-hairline)] pt-3 text-[12px] leading-[1.6] text-[var(--ink-muted)]">
-                    성인이 되는 20세부터 4종 자산 배분과 부동산 매매 조절이 열립니다.
-                  </p>
-                )}
-              </div>
-
-              {/* Quick Regional Housing Action Card (20세 이상) */}
-              {simState.age >= 20 && (
-                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5">
-                  <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
-                    <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
-                      {currentRegionMeta.shortLabel} 주거 관리
+              {/* Matte Editorial Sheet Container (zero box-shadow) */}
+              <div className="relative z-10 flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface-content)]">
+                <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]" />
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-2.5">
+                  <div className="min-w-0">
+                    <h3 className="font-editorial-serif text-[16px] font-bold text-[var(--ink-primary)]">
+                      {mobileSheet === 'assets' ? '자산 배분과 부동산 관리' : '살아온 연대기'}
                     </h3>
-                    <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                      {HOUSING_LABELS[simState.housing]}
-                    </span>
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
+                      {mobileSheet === 'assets' ? (
+                        simState.age >= 20 ? (
+                          renderAllocationSummary()
+                        ) : (
+                          '20세부터 자산 배분과 부동산 관리가 열립니다'
+                        )
+                      ) : (
+                        <>
+                          누적 <span className="font-mono-num">{simState.chronicle.length}</span>년 기록
+                        </>
+                      )}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    data-testid="il-mobile-sheet-close"
+                    onClick={() => setMobileSheet('none')}
+                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                  >
+                    닫기
+                  </button>
+                </div>
 
-                  {simState.housing === 'owner' ? (
-                    <div className="mt-3 space-y-2.5 text-[12.5px] tabular-num">
-                      <div className="flex justify-between">
-                        <span className="text-[var(--ink-secondary)]">주택 순자산</span>
-                        <span className="font-bold text-[var(--ink-primary)]">
-                          {formatKrwMan(simState.homeValueMan - simState.mortgageDebtMan)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[var(--ink-secondary)]">남은 주담대</span>
-                        <span className="font-semibold text-[var(--ink-primary)]">
-                          {formatKrwMan(simState.mortgageDebtMan)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid="il-quick-sell-home"
-                        onClick={() => setSimState((prev) => quickSellHome(prev))}
-                        className="mt-1 w-full cursor-pointer rounded-lg border border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
-                      >
-                        보유 주택 매도 후 전세 전환
-                      </button>
-                    </div>
+                <div
+                  data-testid={mobileSheet === 'assets' ? 'il-quick-panel' : 'il-chronicle-feed'}
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]"
+                >
+                  {mobileSheet === 'assets' ? (
+                    <div className="space-y-3">{renderPortfolioAndHousingCards(true)}</div>
                   ) : (
-                    <div className="mt-3 space-y-2 text-[12.5px] tabular-num">
-                      <div className="flex justify-between">
-                        <span className="text-[var(--ink-secondary)]">현재 지역 평균 집값</span>
-                        <span className="font-bold text-[var(--ink-primary)]">
-                          {formatKrwMan(buyHomeInfo.priceMan)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[var(--ink-secondary)]">필요 자기자본 35%</span>
-                        <span className="font-semibold text-[var(--ink-primary)]">
-                          {formatKrwMan(buyHomeInfo.requiredDownMan)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid="il-quick-buy-home"
-                        disabled={!buyHomeInfo.canBuy}
-                        onClick={() => setSimState((prev) => quickBuyHome(prev))}
-                        className={`mt-1 w-full rounded-lg px-3 py-2 text-xs font-semibold transition-opacity ${
-                          buyHomeInfo.canBuy
-                            ? 'cursor-pointer bg-[var(--ink-primary)] text-[var(--surface-content)] hover:opacity-90'
-                            : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {buyHomeInfo.canBuy ? '이 지역 내 집 매수하기' : '자기자본 부족 (매수 대기)'}
-                      </button>
-                    </div>
+                    renderChronicleEntries()
                   )}
                 </div>
-              )}
-            </aside>
-          </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

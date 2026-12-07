@@ -84,9 +84,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   canonicalPath="/investor-life"
   jsonLd={jsonLd}
 >
-  <div class="mx-auto w-full max-w-[1080px] space-y-10">
+  <div data-il-page-wrap class="mx-auto w-full max-w-[1080px] space-y-10">
     <!-- Top Breadcrumb & Title -->
-    <header class="border-b border-[var(--border-ink)] pb-6">
+    <header data-il-page-header class="border-b border-[var(--border-ink)] pb-6">
       <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
         <a href="/" class="font-semibold hover:text-[var(--accent-ink)]">라운드 홈</a>
         <span aria-hidden="true">/</span>
@@ -101,7 +101,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </header>
 
     <!-- Tier 1: Interactive Korean Investor Life Simulation (Zero AdSlots inside manipulation zone) -->
-    <section aria-label="대한민국 개인 투자자 인생 시뮬레이터">
+    <section data-il-sim-section aria-label="대한민국 개인 투자자 인생 시뮬레이터">
       <InvestorLifeSim
         client:load
         initialStatsByTier={initialStatsByTier}
@@ -253,3 +253,19 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </section>
   </div>
 </BaseLayout>
+
+<style is:global>
+  @media (max-width: 1023.98px) {
+    html[data-il-playing='true'] [data-il-page-header] {
+      display: none;
+    }
+
+    html[data-il-playing='true'] [data-il-page-wrap] {
+      margin-top: -1.125rem;
+    }
+
+    html[data-il-playing='true'] [data-il-sim-section] {
+      margin-top: 0 !important;
+    }
+  }
+</style>

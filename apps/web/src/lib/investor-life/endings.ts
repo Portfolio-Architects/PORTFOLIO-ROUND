@@ -445,6 +445,7 @@ export function estimateSameTierPercentile(birthTier: BirthTierId, netWorthMan: 
 export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
   const impacts: ButterflyImpact[] = [];
   const hasFlag = (f: string) => state.flags.includes(f);
+  const { birthYear } = state.profile;
 
   if (hasFlag('childhood_shareholder')) {
     impacts.push({
@@ -455,13 +456,19 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
   if (hasFlag('econ_club')) {
     impacts.push({
       habit: '고등학교 경제 금융 동아리 활동',
-      impact: '재무제표와 금리를 읽는 눈이 일찍 열려 성인기 리딩방과 비상장 사기 방어 선택지가 해금되었습니다.',
+      impact:
+        birthYear < 1982
+          ? '재무제표와 금리를 읽는 눈이 일찍 열려 성인기 고수익 사기와 비상장 함정을 걸러내는 밑거름이 되었습니다.'
+          : '재무제표와 금리를 읽는 눈이 일찍 열려 성인기 리딩방과 비상장 사기를 걸러내는 밑거름이 되었습니다.',
     });
   }
   if (hasFlag('resell_hustler')) {
     impacts.push({
-      habit: '10대 중고거래 리셀 경험',
-      impact: '가격과 마진을 계산하는 실전 감각이 쌓여 20~30대 커머스 부업과 협상 역량으로 연결되었습니다.',
+      habit: birthYear < 1990 ? '10대 물건 거래와 시세 감각 경험' : '10대 중고거래 리셀 경험',
+      impact:
+        birthYear < 1990
+          ? '가격과 마진을 계산하는 실전 감각이 쌓여 20~30대 유통 부업과 협상 역량으로 연결되었습니다.'
+          : '가격과 마진을 계산하는 실전 감각이 쌓여 20~30대 커머스 부업과 협상 역량으로 연결되었습니다.',
     });
   }
   if (hasFlag('allowance_ledger')) {
@@ -472,7 +479,7 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
   }
   if (hasFlag('vocational_early_start')) {
     impacts.push({
-      habit: '특성화고 실무 기술 트랙 선택',
+      habit: birthYear < 1995 ? '실업계고 실무 기술 트랙 선택' : '특성화고 실무 기술 트랙 선택',
       impact: '학자금 빚 없이 또래보다 4년 먼저 월급을 받기 시작해 초기 복리 구간을 앞당겼습니다.',
     });
   }

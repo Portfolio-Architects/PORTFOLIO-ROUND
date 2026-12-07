@@ -308,7 +308,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'split_with_siblings_insurance',
-        label: '실손보험 청구를 꼼꼼히 챙기고 가족과 비용을 투명하게 나누기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '가입한 건강보험과 의료비 공제를 챙기고 가족과 비용 나누기'
+            : '실손보험 청구를 꼼꼼히 챙기고 가족과 비용을 투명하게 나누기',
         detail: '감정 소모와 재무 충격을 모두 줄입니다.',
         effect: {
           cashDeltaMan: -750,
@@ -469,8 +472,12 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 50,
     priority: 48,
     title: '10년 만의 동창회와 자산 비교의 밤',
-    description:
-      '동창회 테이블에서 누군가는 강남 아파트 이야기를, 누군가는 코인 대박 이야기를 꺼냅니다. 집에 돌아오는 길이 왠지 무겁습니다.',
+    description: (_state, market) =>
+      market.year < 1997
+        ? '동창회 테이블에서 누군가는 강남 아파트 이야기를, 누군가는 주식 대박 이야기를 꺼냅니다. 집에 돌아오는 길이 왠지 무겁습니다.'
+        : market.year < 2017
+          ? '동창회 테이블에서 누군가는 강남 아파트 이야기를, 누군가는 코스닥 대박 이야기를 꺼냅니다. 집에 돌아오는 길이 왠지 무겁습니다.'
+          : '동창회 테이블에서 누군가는 강남 아파트 이야기를, 누군가는 코인 대박 이야기를 꺼냅니다. 집에 돌아오는 길이 왠지 무겁습니다.',
     choices: [
       {
         id: 'focus_own_scorecard',
@@ -559,7 +566,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'move_youth_jeonse',
-        label: '청년 버팀목 전세 대출을 활용해 주거비 절반으로 줄이기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '국민주택기금 저금리 전세 대출을 활용해 주거비 부담 줄이기'
+            : '청년 버팀목 전세 대출을 활용해 주거비 절반으로 줄이기',
         detail: '정책 금융을 잘 써서 서울 생활의 숨통을 틔웁니다.',
         effect: {
           setHousing: 'jeonse',
@@ -776,7 +786,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 25,
     maxAge: 59,
     priority: 52,
-    title: '검찰과 은행을 사칭한 정교한 보이스피싱 전화',
+    title: (_state, market) =>
+      market.year < 2006
+        ? '수사기관과 은행을 사칭한 급전 사기 전화'
+        : '검찰과 은행을 사칭한 정교한 보이스피싱 전화',
     description:
       '내 이름과 계좌 일부까지 정확히 아는 상대가 명의 도용 사건에 연루되었다며 안전 계좌로 자산을 옮기라고 다그칩니다.',
     choices: [
@@ -798,16 +811,22 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         unlockLabel: '가족 방어 해금',
         isSpecial: true,
         condition: (state) => state.stats.literacy >= 60 || state.flags.includes('scam_cautious'),
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { literacy: 9, happiness: 7 },
           addFlags: ['scam_dodged', 'scam_cautious'],
           incrementScamsDodged: 1,
-          outcomeText: '가족 단톡방에 수법을 공유해 온 가족의 계좌 보안까지 한층 강화했습니다.',
-        },
+          outcomeText:
+            market.year < 2012
+              ? '부모님과 가족에게 직접 전화해 사기 수법을 알리며 온 가족의 계좌 보안을 챙겼습니다.'
+              : '가족 단톡방에 수법을 공유해 온 가족의 계좌 보안까지 한층 강화했습니다.',
+        }),
       },
       {
         id: 'panic_transfer_loss',
-        label: '당황한 나머지 원격 제어 앱을 설치해 자금을 빼앗기기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '당황한 나머지 현금인출기에서 안내대로 송금해 피해를 보기'
+            : '당황한 나머지 원격 제어 앱을 설치해 자금을 빼앗기기',
         detail: '순간의 공포가 큰 자산 피해로 이어집니다.',
         effect: {
           cashDeltaMan: -2500,
@@ -891,12 +910,20 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'help_housing_pension_setup',
-        label: '부모님 보유 주택을 활용한 주택연금과 기초연금 신청 돕기',
+        label: (_state, market) =>
+          market.year < 2008
+            ? '부모님 보유 주택 규모를 줄여 노후 생활비 여유 마련해 드리기'
+            : market.year < 2014
+              ? '부모님 보유 주택을 활용한 주택연금과 기초노령연금 신청 돕기'
+              : '부모님 보유 주택을 활용한 주택연금과 기초연금 신청 돕기',
         detail: '제도를 활용해 가족 모두의 부담을 줄입니다.',
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { literacy: 9, happiness: 9 },
-          outcomeText: '주택연금 제도를 알아봐 드린 덕분에 부모님도 당당하게 노후 생활비를 쓰십니다.',
-        },
+          outcomeText:
+            market.year < 2008
+              ? '주택 규모를 합리적으로 조정해 드린 덕분에 부모님도 여유롭게 노후 생활비를 쓰십니다.'
+              : '주택연금 제도를 알아봐 드린 덕분에 부모님도 당당하게 노후 생활비를 쓰십니다.',
+        }),
       },
       {
         id: 'send_big_lump_sum',
@@ -961,12 +988,17 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 56,
     priority: 44,
     title: '가족이 함께 웃은 주말 캠핑과 대화',
-    description:
-      '바쁘게 달려온 탓에 가족들과 마주 앉아 제대로 이야기 나눈 지가 오래되었습니다. 이번 주말은 모든 알림을 끄기로 했습니다.',
+    description: (_state, market) =>
+      market.year < 2011
+        ? '바쁘게 달려온 탓에 가족들과 마주 앉아 제대로 이야기 나눈 지가 오래되었습니다. 이번 주말은 일과 뉴스를 모두 내려놓기로 했습니다.'
+        : '바쁘게 달려온 탓에 가족들과 마주 앉아 제대로 이야기 나눈 지가 오래되었습니다. 이번 주말은 모든 알림을 끄기로 했습니다.',
     choices: [
       {
         id: 'disconnect_family_weekend',
-        label: '주식 앱과 회사 메일을 끄고 온전히 가족과 시간 보내기',
+        label: (_state, market) =>
+          market.year < 2011
+            ? '경제 신문과 회사 연락을 접고 온전히 가족과 시간 보내기'
+            : '주식 앱과 회사 메일을 끄고 온전히 가족과 시간 보내기',
         detail: '행복과 건강이 크게 차오릅니다.',
         effect: {
           cashDeltaMan: -150,
@@ -985,7 +1017,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'check_charts_secretly',
-        label: '함께 있으면서도 틈틈이 스마트폰으로 해외 시세 확인하기',
+        label: (_state, market) =>
+          market.year < 2011
+            ? '함께 있으면서도 틈틈이 신문과 뉴스로 주가 흐름 확인하기'
+            : '함께 있으면서도 틈틈이 스마트폰으로 해외 시세 확인하기',
         detail: '마음이 온전히 쉬지 못합니다.',
         effect: {
           statsDelta: { happiness: -3, health: -2, literacy: 2 },
@@ -1189,7 +1224,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'cook_home_meal_prep',
-        label: '주말 밀프렙과 집밥 비중을 늘려 식비와 건강 동시에 챙기기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '주말 밑반찬 준비와 집밥 비중을 늘려 식비와 건강 동시에 챙기기'
+            : '주말 밀프렙과 집밥 비중을 늘려 식비와 건강 동시에 챙기기',
         detail: '생활비가 내려가고 건강이 올라갑니다.',
         effect: {
           livingCostDeltaMan: -220,
@@ -1199,7 +1237,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'keep_convenience_pay_more',
-        label: '시간을 아끼기 위해 배달과 외식 습관 그대로 유지하기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '시간을 아끼기 위해 외식과 사 먹는 습관을 그대로 유지하기'
+            : '시간을 아끼기 위해 배달과 외식 습관 그대로 유지하기',
         detail: '편하지만 고정 지출이 늘어납니다.',
         effect: {
           livingCostDeltaMan: 220,
@@ -1355,7 +1396,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'check_registry_avoid_trap',
-        label: '선순위 근저당과 매매가 대비 전세가율을 직접 확인해 깡통전세 피하기',
+        label: (_state, market) =>
+          market.year < 2013
+            ? '선순위 근저당과 매매가 대비 전세가율을 직접 확인해 위험 매물 피하기'
+            : '선순위 근저당과 매매가 대비 전세가율을 직접 확인해 깡통전세 피하기',
         detail: '전세 사기를 완벽히 차단합니다.',
         effect: {
           statsDelta: { literacy: 10, happiness: 4 },
@@ -1366,7 +1410,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'pay_more_safe_apt',
-        label: '조금 비싸더라도 보증보험이 확실한 안전한 아파트 단지 고르기',
+        label: (_state, market) =>
+          market.year < 2014
+            ? '조금 비싸더라도 근저당이 없는 안전한 아파트 단지 고르기'
+            : '조금 비싸더라도 보증보험이 확실한 안전한 아파트 단지 고르기',
         detail: '안전한 주거 환경을 확보합니다.',
         effect: {
           cashDeltaMan: -300,
@@ -1397,7 +1444,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 38,
     maxAge: 56,
     priority: 32,
-    title: '40대 중반 종합건강검진과 실손 보험 점검',
+    title: (_state, market) =>
+      market.year < 2005
+        ? '40대 중반 종합건강검진과 의료비 보장 점검'
+        : '40대 중반 종합건강검진과 실손 보험 점검',
     description:
       '주변에서 하나둘 큰 병이나 수술 소식이 들려오는 나이가 되었습니다. 내 몸과 의료비 방어망을 점검합니다.',
     choices: [
@@ -1415,11 +1465,14 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         id: 'medical_reserve_bucket',
         label: '과한 보험 대신 전용 의료 비상금 계좌를 따로 쌓기',
         detail: '합리적 리스크 관리로 비용을 아낍니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 300,
           statsDelta: { literacy: 7, health: 4 },
-          outcomeText: '꼭 필요한 실손만 남기고 현금 의료비 통장을 채워 유연하게 대비했습니다.',
-        },
+          outcomeText:
+            market.year < 2005
+              ? '꼭 필요한 보장만 남기고 현금 의료비 통장을 채워 유연하게 대비했습니다.'
+              : '꼭 필요한 실손만 남기고 현금 의료비 통장을 채워 유연하게 대비했습니다.',
+        }),
       },
       {
         id: 'skip_checkup_busy',
@@ -1440,7 +1493,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     priority: 50,
     title: '국민연금 예상 수령액 조회의 날',
     description:
-      '국민연금공단 앱에서 65세 이후 매달 받을 예상 연금액을 처음 조회해 보았습니다. 생각보다 적을 수도, 든든할 수도 있는 숫자입니다.',
+      '국민연금 예상 수령액 조회로 65세 이후 매달 받을 연금액을 처음 확인해 보았습니다. 생각보다 적을 수도, 든든할 수도 있는 숫자입니다.',
     choices: [
       {
         id: 'fill_gap_with_private_pension',
@@ -1564,13 +1617,21 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 22,
     maxAge: 57,
     priority: 18,
-    title: '새벽 스마트폰과 수면 부족의 악순환',
-    description:
-      '밤마다 미국장 시세와 커뮤니티 글을 들여다보다 새벽 2시가 넘어 잠드는 날이 잦아졌습니다.',
+    title: (_state, market) =>
+      market.year < 2011
+        ? '늦은 밤 뉴스와 시세 확인으로 쌓이는 수면 부족'
+        : '새벽 스마트폰과 수면 부족의 악순환',
+    description: (_state, market) =>
+      market.year < 2011
+        ? '밤마다 TV 경제 방송과 해외 증시 뉴스를 챙겨 보다가 새벽이 넘어 잠드는 날이 잦아졌습니다.'
+        : '밤마다 미국장 시세와 커뮤니티 글을 들여다보다 새벽 2시가 넘어 잠드는 날이 잦아졌습니다.',
     choices: [
       {
         id: 'phone_out_bedroom',
-        label: '밤 11시 이후 스마트폰을 거실에 두고 7시간 숙면 지키기',
+        label: (_state, market) =>
+          market.year < 2011
+            ? '밤 11시 이후 TV와 시세 확인을 끄고 7시간 숙면 지키기'
+            : '밤 11시 이후 스마트폰을 거실에 두고 7시간 숙면 지키기',
         detail: '건강과 다음 날 판단력이 눈에 띄게 좋아집니다.',
         effect: {
           statsDelta: { health: 9, happiness: 6, literacy: 3 },
@@ -1814,7 +1875,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'autumn_trim_waste',
-        label: '새는 구독과 충동 지출을 정리해 연말 비상금 채우기',
+        label: (_state, market) =>
+          market.year < 2015
+            ? '새는 고정비와 충동 지출을 정리해 연말 비상금 채우기'
+            : '새는 구독과 충동 지출을 정리해 연말 비상금 채우기',
         detail: '현금 흐름이 깔끔해집니다.',
         effect: {
           cashDeltaMan: 300,

@@ -50,19 +50,28 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'split_us_etf_genz',
-        label: '해외 주식 소수점 투자로 시작하기',
+        label: (_state, market) =>
+          market.year < 2019
+            ? '부모님과 함께 미국 글로벌 기업 펀드 시작하기'
+            : '해외 주식 소수점 투자로 시작하기',
         detail: '1995년 이후 출생 세대 전용 선택지입니다.',
         unlockLabel: 'Z세대 해금',
         isSpecial: true,
         condition: (state) => state.profile.birthYear >= 1995,
-        effect: {
+        effect: (_state, market) => ({
           usStockDeltaMan: 35,
           statsDelta: { literacy: 10, career: 3 },
           addFlags: ['childhood_shareholder', 'us_stock_believer'],
-          addChildhoodHabit: '열 살에 미국 주식 소수점 계좌를 열어 글로벌 기업에 눈을 떴습니다',
+          addChildhoodHabit:
+            market.year < 2019
+              ? '열 살에 미국 주식 펀드 계좌를 열어 글로벌 기업에 눈을 떴습니다'
+              : '열 살에 미국 주식 소수점 계좌를 열어 글로벌 기업에 눈을 떴습니다',
           milestoneTag: '10대 미국주식 첫 매수',
-          outcomeText: '자주 쓰는 스마트폰과 검색 회사의 주주가 되며 해외 시장에 흥미를 붙였습니다.',
-        },
+          outcomeText:
+            market.year < 2019
+              ? '자주 쓰는 컴퓨터와 검색 회사의 주주가 되며 해외 시장에 흥미를 붙였습니다.'
+              : '자주 쓰는 스마트폰과 검색 회사의 주주가 되며 해외 시장에 흥미를 붙였습니다.',
+        }),
       },
     ],
   },
@@ -207,8 +216,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 14,
     priority: 82,
     title: '지방 학교의 조용한 오후와 정보 격차',
-    description:
-      '대도시 친구들은 방학마다 코딩이나 경제 캠프에 간다는데, 우리 동네에는 변변한 전문 학원도 많지 않습니다.',
+    description: (_state, market) =>
+      market.year < 2012
+        ? '대도시 친구들은 방학마다 영어 캠프나 경시대회 학원에 간다는데, 우리 동네에는 변변한 전문 학원도 많지 않습니다.'
+        : '대도시 친구들은 방학마다 코딩이나 경제 캠프에 간다는데, 우리 동네에는 변변한 전문 학원도 많지 않습니다.',
     condition: (state) =>
       state.currentRegion === 'rural_town' || state.currentRegion === 'regional_metro',
     choices: [
@@ -296,9 +307,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 13,
     maxAge: 15,
     priority: 85,
-    title: '넉넉한 집안의 두둑한 용돈 카드',
-    description:
-      '부모님이 체크카드를 건네며 필요한 책이나 학용품은 부족함 없이 쓰라고 합니다. 또래보다 훨씬 넉넉한 한도입니다.',
+    title: (_state, market) =>
+      market.year < 2005 ? '넉넉한 집안의 두둑한 용돈 통장' : '넉넉한 집안의 두둑한 용돈 카드',
+    description: (_state, market) =>
+      market.year < 2005
+        ? '부모님이 두둑한 용돈 통장을 건네며 필요한 책이나 학용품은 부족함 없이 쓰라고 합니다. 또래보다 훨씬 넉넉한 액수입니다.'
+        : '부모님이 체크카드를 건네며 필요한 책이나 학용품은 부족함 없이 쓰라고 합니다. 또래보다 훨씬 넉넉한 한도입니다.',
     condition: (state) =>
       state.profile.birthTier === 'top5' || state.profile.birthTier === 'upper',
     choices: [
@@ -329,7 +343,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'invest_in_tutoring',
-        label: '외국어와 프로그래밍 과외에 집중 투자하기',
+        label: (_state, market) =>
+          market.year < 1995
+            ? '외국어와 수학 경시 과외에 집중 투자하기'
+            : '외국어와 프로그래밍 과외에 집중 투자하기',
         detail: '미래 소득 역량을 크게 끌어올립니다.',
         effect: {
           statsDelta: { career: 10, literacy: 4, health: -2 },
@@ -350,7 +367,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'coding_math_club',
-        label: '수학 코딩 동아리에서 문제 풀기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '수학 과학 탐구 동아리에서 문제 풀기'
+            : market.year < 2013
+              ? '수학 컴퓨터 동아리에서 문제 풀기'
+              : '수학 코딩 동아리에서 문제 풀기',
         detail: '논리력과 소득 역량 기반이 단단해집니다.',
         effect: {
           statsDelta: { career: 7, literacy: 5, health: -1 },
@@ -368,7 +390,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'pc_room_daily',
-        label: '친구들과 매일 PC방에서 게임하기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '친구들과 매일 오락실과 만화방에서 놀기'
+            : '친구들과 매일 PC방에서 게임하기',
         detail: '스트레스는 풀리지만 용돈과 시간이 빠르게 녹습니다.',
         effect: {
           cashDeltaMan: -15,
@@ -384,21 +409,30 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 14,
     maxAge: 16,
     priority: 72,
-    title: '중고거래와 한정판 리셀 도전',
-    description:
-      '인기 있는 참고서나 한정판 굿즈가 중고 장터에서 웃돈을 받고 거래되는 걸 발견했습니다. 시세 차익이 눈에 보입니다.',
+    title: (_state, market) =>
+      market.year < 2010 ? '헌책방과 벼룩시장 참고서 거래 도전' : '중고거래와 한정판 리셀 도전',
+    description: (_state, market) =>
+      market.year < 2010
+        ? '인기 있는 참고서나 수집품이 동네 헌책방과 학교 장터에서 웃돈을 받고 거래되는 걸 발견했습니다. 시세 차익이 눈에 보입니다.'
+        : '인기 있는 참고서나 한정판 굿즈가 중고 장터에서 웃돈을 받고 거래되는 걸 발견했습니다. 시세 차익이 눈에 보입니다.',
     choices: [
       {
         id: 'start_resell_trade',
-        label: '시세를 조사해 소액 중고 리셀을 해 보기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '시세를 조사해 소액 중고 거래를 해 보기'
+            : '시세를 조사해 소액 중고 리셀을 해 보기',
         detail: '수요와 공급, 마진 계산을 몸으로 배웁니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 65,
           statsDelta: { literacy: 8, career: 6, happiness: 2 },
           addFlags: ['resell_hustler'],
-          addChildhoodHabit: '중학생 때 중고거래 리셀로 시세 차익과 거래 원리를 익혔습니다',
+          addChildhoodHabit:
+            market.year < 2010
+              ? '중학생 때 참고서와 물품 중고 거래로 시세 차익 원리를 익혔습니다'
+              : '중학생 때 중고거래 리셀로 시세 차익과 거래 원리를 익혔습니다',
           outcomeText: '직접 물건을 사고팔며 가격 결정 원리와 협상 감각을 익혔습니다.',
-        },
+        }),
       },
       {
         id: 'avoid_scam_study',
@@ -427,13 +461,16 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         unlockLabel: '숫자 감각 해금',
         isSpecial: true,
         condition: (state) => state.profile.trait === 'number_sense' || state.stats.literacy >= 52,
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 120,
           statsDelta: { literacy: 10, career: 8 },
           addFlags: ['resell_hustler', 'scam_cautious'],
           addChildhoodHabit: '10대 시절 시세 데이터를 기록해 중고거래로 첫 종잣돈을 벌었습니다',
-          outcomeText: '엑셀에 거래가를 기록하며 10대 나이에 100만 원 넘는 종잣돈을 모았습니다.',
-        },
+          outcomeText:
+            market.year < 1998
+              ? '공책에 거래가를 꼼꼼히 기록하며 10대 나이에 100만 원 넘는 종잣돈을 모았습니다.'
+              : '엑셀에 거래가를 기록하며 10대 나이에 100만 원 넘는 종잣돈을 모았습니다.',
+        }),
       },
     ],
   },
@@ -587,27 +624,39 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'special_purpose_high',
-        label: '특목고 자사고에 도전해 상위권 경쟁하기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '과학고 외국어고 등 특수목적고에 도전해 경쟁하기'
+            : '특목고 자사고에 도전해 상위권 경쟁하기',
         detail: '소득 역량 잠재력이 크게 열리지만 건강 소모가 큽니다.',
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { career: 11, literacy: 4, health: -6, happiness: -3 },
-          addChildhoodHabit: '특목 자사고에서 높은 목표를 향해 치열하게 준비했습니다',
-          milestoneTag: '특목 자사고 진학',
+          addChildhoodHabit:
+            market.year < 2010
+              ? '특수목적고에서 높은 목표를 향해 치열하게 준비했습니다'
+              : '특목 자사고에서 높은 목표를 향해 치열하게 준비했습니다',
+          milestoneTag: market.year < 2010 ? '특수목적고 진학' : '특목 자사고 진학',
           outcomeText: '치열한 면학 분위기 속에서 높은 목표 의식과 인맥을 얻었습니다.',
-        },
+        }),
       },
       {
         id: 'vocational_high',
-        label: '특성화고 마이스터고로 진학해 실무 기술 익히기',
+        label: (_state, market) =>
+          market.year < 2010
+            ? '실업계 고등학교로 진학해 실무 기술 익히기'
+            : '특성화고 마이스터고로 진학해 실무 기술 익히기',
         detail: '대학 학자금 부담 없이 이른 나이에 소득을 시작할 수 있습니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 40,
           statsDelta: { career: 7, literacy: 5, health: 3 },
           addFlags: ['vocational_early_start'],
-          addChildhoodHabit: '특성화고에서 현장 기술을 익혀 또래보다 일찍 소득을 준비했습니다',
+          addChildhoodHabit:
+            market.year < 2010
+              ? '실업계고에서 현장 기술을 익혀 또래보다 일찍 소득을 준비했습니다'
+              : '특성화고에서 현장 기술을 익혀 또래보다 일찍 소득을 준비했습니다',
           milestoneTag: '실무 기술 트랙 선택',
           outcomeText: '자격증과 실무 기술을 먼저 쌓으며 남보다 빠른 경제 자립을 준비했습니다.',
-        },
+        }),
       },
     ],
   },
@@ -680,7 +729,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'listen_audio_econ',
-        label: '이동 중에 경제 팟캐스트와 영어 단어 듣기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '이동 중에 라디오 경제 방송과 영어 단어장 챙겨 보기'
+            : market.year < 2011
+              ? '이동 중에 MP3 영어 회화와 경제 뉴스 듣기'
+              : '이동 중에 경제 팟캐스트와 영어 단어 듣기',
         detail: '통학 시간을 실력으로 바꿉니다.',
         effect: {
           statsDelta: { literacy: 7, career: 6, health: -2 },
@@ -741,7 +795,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'skip_mock_focus_exam',
-        label: '대회 대신 내신과 수능 과목에 집중하기',
+        label: (_state, market) =>
+          market.year < 1993
+            ? '대회 대신 내신과 학력고사 과목에 집중하기'
+            : '대회 대신 내신과 수능 과목에 집중하기',
         detail: '본업 역량을 착실히 끌어올립니다.',
         effect: {
           statsDelta: { career: 7, health: -1 },
@@ -770,8 +827,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 18,
     priority: 75,
     title: '열일곱 첫 주말 아르바이트 제안',
-    description:
-      '동네 편의점과 카페에서 주말 단기 아르바이트를 구합니다. 처음으로 내 통장에 시급이 찍힐 기회입니다.',
+    description: (_state, market) =>
+      market.year < 2000
+        ? '동네 서점과 제과점에서 주말 단기 아르바이트를 구합니다. 처음으로 내 손에 급여가 들어올 기회입니다.'
+        : '동네 편의점과 카페에서 주말 단기 아르바이트를 구합니다. 처음으로 내 통장에 시급이 찍힐 기회입니다.',
     choices: [
       {
         id: 'work_and_save',
@@ -787,7 +846,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'work_and_buy_laptop',
-        label: '알바비로 노트북과 자격증 강의 결제하기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '알바비로 참고서와 자격증 학원비 결제하기'
+            : market.year < 2006
+              ? '알바비로 컴퓨터와 자격증 교재 장만하기'
+              : '알바비로 노트북과 자격증 강의 결제하기',
         detail: '자기 계발에 재투자합니다.',
         effect: {
           cashDeltaMan: 40,
@@ -820,7 +884,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'push_through_csat',
-        label: '잠을 줄여 정시 수능까지 끝까지 밀어붙이기',
+        label: (_state, market) =>
+          market.year < 1993
+            ? '잠을 줄여 대입 학력고사까지 끝까지 밀어붙이기'
+            : '잠을 줄여 정시 수능까지 끝까지 밀어붙이기',
         detail: '최상위 대학 진학 가능성이 올라가지만 건강을 크게 씁니다.',
         effect: {
           statsDelta: { career: 10, health: -10, happiness: -6 },
@@ -962,7 +1029,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'credit_card_enjoy_20',
-        label: '신용카드 할부로 노트북과 여행 먼저 즐기기',
+        label: (_state, market) =>
+          market.year < 2002
+            ? '신용카드 할부로 최신 전자제품과 여행 먼저 즐기기'
+            : '신용카드 할부로 노트북과 여행 먼저 즐기기',
         detail: '스무 살 기분은 최고지만 할부금이 따라옵니다.',
         effect: {
           cashDeltaMan: -60,
@@ -1128,7 +1198,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'take_data_class',
-        label: '엑셀과 파이썬 기초 특강 듣기',
+        label: (_state, market) =>
+          market.year < 1995
+            ? '주산 부기와 기초 컴퓨터 특강 듣기'
+            : market.year < 2015
+              ? '엑셀과 컴퓨터 활용 능력 특강 듣기'
+              : '엑셀과 파이썬 기초 특강 듣기',
         detail: '직장인이 된 뒤 바로 쓰이는 실무 무기입니다.',
         effect: {
           statsDelta: { career: 8, literacy: 4, health: -1 },
@@ -1202,14 +1277,20 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 17,
     maxAge: 19,
     priority: 64,
-    title: '아르바이트 주휴수당과 근로계약서',
-    description:
-      '주말에 일하던 가게에서 근로계약서를 쓰지 않고 최저시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.',
+    title: (_state, market) =>
+      market.year < 2005 ? '아르바이트 급여 정산과 근무 약속' : '아르바이트 주휴수당과 근로계약서',
+    description: (_state, market) =>
+      market.year < 2005
+        ? '주말에 일하던 가게에서 처음 약속한 시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.'
+        : '주말에 일하던 가게에서 근로계약서를 쓰지 않고 최저시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.',
     condition: (state) => state.flags.includes('teen_part_time'),
     choices: [
       {
         id: 'demand_contract_lawfully',
-        label: '근로기준법을 확인해 정당하게 계약서와 수당 요구하기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '근로 기준을 확인해 약속한 급여를 정당하게 요구하기'
+            : '근로기준법을 확인해 정당하게 계약서와 수당 요구하기',
         detail: '자기 권리와 계약서를 읽는 힘을 기릅니다.',
         effect: {
           cashDeltaMan: 80,
@@ -1220,7 +1301,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'quit_find_better_place',
-        label: '깔끔히 그만두고 큰 프랜차이즈 매장으로 옮기기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '깔끔히 그만두고 체계가 잡힌 큰 매장으로 옮기기'
+            : '깔끔히 그만두고 큰 프랜차이즈 매장으로 옮기기',
         detail: '감정 소모를 줄이고 더 나은 환경을 택합니다.',
         effect: {
           cashDeltaMan: 50,
@@ -1391,14 +1475,21 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'keep_money_invest',
-        label: '연수 비용을 아껴 내 첫 해외 주식 종잣돈으로 부탁하기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '연수 비용을 아껴 내 첫 우량주 종잣돈으로 부탁하기'
+            : '연수 비용을 아껴 내 첫 해외 주식 종잣돈으로 부탁하기',
         detail: '일찍부터 자본을 쌓습니다.',
-        effect: {
-          usStockDeltaMan: 180,
+        effect: (_state, market) => ({
+          usStockDeltaMan: market.year < 2005 ? 0 : 180,
+          krStockDeltaMan: market.year < 2005 ? 180 : 0,
           statsDelta: { literacy: 9, career: 2 },
-          addFlags: ['us_stock_believer'],
-          outcomeText: '여행 대신 미국 우량주 계좌를 선택해 10대에 제법 큰 자산을 굴리기 시작했습니다.',
-        },
+          addFlags: market.year < 2005 ? ['childhood_shareholder'] : ['us_stock_believer'],
+          outcomeText:
+            market.year < 2005
+              ? '연수 대신 우량주 계좌를 선택해 10대에 제법 큰 자산을 굴리기 시작했습니다.'
+              : '여행 대신 미국 우량주 계좌를 선택해 10대에 제법 큰 자산을 굴리기 시작했습니다.',
+        }),
       },
       {
         id: 'domestic_camp_balance',
@@ -1476,7 +1567,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'study_tax_deductions',
-        label: '국민연금과 소득세 항목을 하나씩 찾아보기',
+        label: (_state, market) =>
+          market.year < 1988
+            ? '의료보험과 소득세 공제 항목을 하나씩 찾아보기'
+            : '국민연금과 소득세 항목을 하나씩 찾아보기',
         detail: '세후 소득과 절세 개념을 일찍 익힙니다.',
         effect: {
           cashDeltaMan: 140,

@@ -116,7 +116,14 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await page.getByTestId('il-choice-0').click();
     await expect(page.getByTestId('il-age-display')).toContainText('11세');
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
-    await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+    const mobileChronicleToggle = page.getByTestId('il-mobile-chronicle-toggle');
+    if (await mobileChronicleToggle.isVisible()) {
+      await mobileChronicleToggle.click();
+      await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+      await page.getByTestId('il-mobile-sheet-close').click();
+    } else {
+      await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+    }
 
     // Choice 2 via keyboard shortcut '1' -> advances cleanly to age 12
     await page.keyboard.press('1');
@@ -136,8 +143,9 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await page.getByTestId('il-preset-us_focus').click();
     await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
     await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
+    await expect(page.getByTestId('il-alloc-summary')).toContainText('고위험 5%');
     if (await mobileToggle.isVisible()) {
-      await mobileToggle.click();
+      await page.getByTestId('il-mobile-sheet-close').click();
     }
 
     // Complete remaining years up to epilogue (60세 은퇴 or early ending)
@@ -243,7 +251,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Mobile 390px viewport and dark mode render cleanly with zero overflow, unauthorized shadows, or mono Hangul', async ({
+  test('Mobile 390x780 zero-swipe 1-screen play, equal-weight shuffled choices, bottom-sheet drawers & dark mode audit', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -251,9 +259,10 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 780 });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/investor-life?seed=20260401');
+    // Seed 4 -> 1998 GenZ birth so split_us_etf_genz is unlocked at age 10 and shuffled to index 2 (not last)
+    await page.goto('/investor-life?seed=4');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
     const runLayoutAudit = async () =>
@@ -294,19 +303,198 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(birthLight.unauthorizedShadows).toEqual([]);
     expect(birthLight.monoHangul).toEqual([]);
 
-    // Playing stage audit
+    // Enter playing phase -> bulky top Astro header collapses on mobile
     await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+
+    // 1. Unlocked special choice has identical styling, zero '해금' badge, zero spoiler detail, and is shuffled
+    await page.mouse.move(0, 0);
+    const choicesCheck = await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid^="il-choice-"]'));
+      return buttons.map((btn) => ({
+        choiceId: btn.getAttribute('data-choice-id'),
+        text: (btn.textContent ?? '').trim(),
+        className: btn.className,
+      }));
+    });
+    expect(choicesCheck).toHaveLength(4);
+    const specialChoiceIdx = choicesCheck.findIndex((c) => c.choiceId === 'split_us_etf_genz');
+    expect(specialChoiceIdx).toBeGreaterThanOrEqual(0);
+    expect(specialChoiceIdx).toBeLessThan(3); // Shuffled away from last position
+    for (let idx = 0; idx < choicesCheck.length; idx += 1) {
+      const c = choicesCheck[idx]!;
+      expect(c.text).not.toContain('해금');
+      expect(c.text).not.toContain('전용 선택지');
+      expect(c.text).not.toContain('변동성을 처음 겪습니다');
+      expect(c.className).toBe(choicesCheck[0]!.className);
+      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
+        'background-color',
+        'rgb(250, 249, 245)',
+      );
+      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
+        'border-color',
+        'rgb(220, 215, 202)',
+      );
+    }
+
+    // 2. Verify Turn 1 AND Turn 2 (with 직전 결과) fit cleanly inside 390x780 without vertical swipe
+    const assertFitsSingleMobileScreen = async () => {
+      const metrics = await page.evaluate(() => {
+        const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
+        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const hud = document.querySelector('[data-testid="il-hud"]')!.getBoundingClientRect();
+        const eventCard = document.querySelector('[data-testid="il-event-card"]')!.getBoundingClientRect();
+        const choiceRects = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
+          (el) => el.getBoundingClientRect(),
+        );
+        return {
+          mastheadBottom: masthead.bottom,
+          bottomNavTop: bottomNav.top,
+          hudTop: hud.top,
+          eventCardBottom: eventCard.bottom,
+          maxChoiceBottom: Math.max(...choiceRects.map((r) => r.bottom)),
+          choiceCount: choiceRects.length,
+        };
+      });
+      expect(metrics.choiceCount).toBeGreaterThanOrEqual(3);
+      expect(metrics.hudTop).toBeGreaterThanOrEqual(metrics.mastheadBottom - 1);
+      expect(metrics.maxChoiceBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
+      expect(metrics.eventCardBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
+    };
+
+    await assertFitsSingleMobileScreen();
+
     const playLight = await runLayoutAudit();
     expect(playLight.overflowPx).toBeLessThanOrEqual(1);
     expect(playLight.unauthorizedShadows).toEqual([]);
     expect(playLight.monoHangul).toEqual([]);
 
-    // Advance rapidly to epilogue and audit dark mode on 390px
-    for (let guard = 0; guard < 55; guard += 1) {
+    // 3. Age 10: tapping 자산·부동산 opens visible in-viewport bottom sheet with 20세 notice, closes via Escape
+    await page.getByTestId('il-mobile-panel-toggle').click();
+    const age10Sheet = page.getByTestId('il-mobile-sheet-assets');
+    await expect(age10Sheet).toBeVisible();
+    await expect(page.getByTestId('il-age20-notice')).toBeVisible();
+    const age10NoticeBox = await page.getByTestId('il-age20-notice').boundingBox();
+    expect(age10NoticeBox).not.toBeNull();
+    expect(age10NoticeBox!.y).toBeGreaterThan(0);
+    expect(age10NoticeBox!.y + age10NoticeBox!.height).toBeLessThanOrEqual(780);
+    await page.keyboard.press('Escape');
+    await expect(age10Sheet).toBeHidden();
+
+    // Advance 1 turn -> Turn 2 with 직전 결과 still fits inside ONE 390x780 viewport!
+    await page.getByTestId('il-choice-0').click();
+    await expect(page.getByTestId('il-age-display')).toContainText('11세');
+    await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+    await assertFitsSingleMobileScreen();
+
+    // 4. Tapping 연대기 opens mobile chronicle bottom sheet cleanly in viewport
+    await page.getByTestId('il-mobile-chronicle-toggle').click();
+    const chronSheet = page.getByTestId('il-mobile-sheet-chronicle');
+    await expect(chronSheet).toBeVisible();
+    await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+    await expect(page.getByTestId('il-chronicle-feed')).toContainText('10세');
+    await page.getByTestId('il-mobile-sheet-close').click();
+    await expect(chronSheet).toBeHidden();
+
+    // Advance to age 20 to verify adult 4-asset allocation bottom sheet & housing panel
+    for (let step = 0; step < 9; step += 1) {
+      await page.getByTestId('il-choice-0').click();
+    }
+    await expect(page.getByTestId('il-age-display')).toContainText('20세');
+
+    // 5. Open 자산·부동산 at age 20+: immediately visible in viewport, 4 assets sum to 100%, preset & +10% work
+    await page.getByTestId('il-mobile-panel-toggle').click();
+    await expect(page.getByTestId('il-mobile-sheet-assets')).toBeVisible();
+
+    const summaryBefore = (await page.getByTestId('il-alloc-summary').textContent()) ?? '';
+    expect(summaryBefore).toContain('예금');
+    expect(summaryBefore).toContain('국내');
+    expect(summaryBefore).toContain('미국');
+    expect(summaryBefore).toContain('고위험');
+    const pctsBefore = [...summaryBefore.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
+    expect(pctsBefore).toHaveLength(4);
+    expect(pctsBefore.reduce((a, b) => a + b, 0)).toBe(100);
+
+    await page.getByTestId('il-preset-us_focus').click();
+    await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
+    await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
+    await expect(page.getByTestId('il-alloc-highRiskPct')).toHaveText('5%');
+
+    await page.getByTestId('il-alloc-inc-cashPct').click();
+    await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('25%');
+    const summaryAfter = (await page.getByTestId('il-alloc-summary').textContent()) ?? '';
+    const pctsAfter = [...summaryAfter.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
+    expect(pctsAfter.reduce((a, b) => a + b, 0)).toBe(100);
+
+    // Audit open bottom sheet layout in light & dark mode (zero shadow, zero overflow, zero mono Hangul)
+    const sheetLightAudit = await runLayoutAudit();
+    expect(sheetLightAudit.overflowPx).toBeLessThanOrEqual(1);
+    expect(sheetLightAudit.unauthorizedShadows).toEqual([]);
+    expect(sheetLightAudit.monoHangul).toEqual([]);
+
+    // Keyboard shortcut '1' must stay paused while bottom sheet is open
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('il-age-display')).toContainText('20세');
+    // Housing action button is rendered inside the adult bottom sheet
+    await expect(page.getByTestId('il-quick-buy-home')).toBeAttached();
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const sheetDarkAudit = await runLayoutAudit();
+    expect(sheetDarkAudit.overflowPx).toBeLessThanOrEqual(1);
+    expect(sheetDarkAudit.unauthorizedShadows).toEqual([]);
+    expect(sheetDarkAudit.monoHangul).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // Close via backdrop click at top of viewport (above the bottom sheet)
+    await page.getByTestId('il-mobile-sheet-backdrop').click({ position: { x: 195, y: 40 } });
+    await expect(page.getByTestId('il-mobile-sheet-assets')).toBeHidden();
+
+    // 6. Stress-verify 5-choice unlocked turn + 직전 결과 on both 390x780 & 390x664 (iPhone Safari height)
+    // and verify 1억+ net worth never truncates on 360x640
+    await page.goto('/investor-life?seed=1');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    for (const idx of [1, 1, 0, 1, 1, 0, 3, 1, 1, 0, 0, 1]) {
+      await page.getByTestId(`il-choice-${idx}`).click();
+    }
+    await expect(page.getByTestId('il-event-title')).toContainText('첫 직장 입사와 커리어 출발선');
+    await expect(page.locator('[data-testid^="il-choice-"]')).toHaveCount(5);
+    await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+    await assertFitsSingleMobileScreen();
+
+    // Also fits inside compact 390x664 (iPhone Safari visible toolbar height)
+    await page.setViewportSize({ width: 390, height: 664 });
+    await assertFitsSingleMobileScreen();
+
+    // Verify 360x640 narrow screen has zero horizontal overflow and zero net worth clipping at 1억+
+    await page.setViewportSize({ width: 360, height: 640 });
+    for (let step = 0; step < 6; step += 1) {
+      await page.getByTestId('il-choice-0').click();
+    }
+    const narrowCheck = await page.evaluate(() => {
+      const nw = document.querySelector('[data-testid="il-networth-display"]');
+      const mkt = document.querySelector('[data-testid="il-market-strip"]');
+      return {
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        nwTruncated: nw ? nw.scrollWidth > nw.clientWidth + 1 : false,
+        mktOverflow: mkt ? mkt.scrollWidth > mkt.clientWidth + 1 : false,
+      };
+    });
+    expect(narrowCheck.docOverflow).toBeLessThanOrEqual(1);
+    expect(narrowCheck.nwTruncated).toBe(false);
+    expect(narrowCheck.mktOverflow).toBe(false);
+
+    // Restore 390x780, advance rapidly to epilogue and audit dark mode
+    await page.setViewportSize({ width: 390, height: 780 });
+    for (let guard = 0; guard < 45; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
       await page.getByTestId('il-choice-0').click();
     }
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
+    await expect(page.locator('[data-il-page-header]')).toBeVisible();
     await page.getByTestId('il-codex-toggle').click();
 
     await page.emulateMedia({ colorScheme: 'dark' });

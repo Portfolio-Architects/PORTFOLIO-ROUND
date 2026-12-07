@@ -9,8 +9,15 @@ import {
   TRAIT_LIST,
 } from '../src/lib/investor-life/birth.js';
 import { ENDING_BY_ID, INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
-import { ALL_LIFE_EVENTS, createInitialLifeState, startPlayingLife } from '../src/lib/investor-life/engine.js';
-import { getAllHistoricalYears } from '../src/lib/investor-life/market-timeline.js';
+import {
+  ALL_LIFE_EVENTS,
+  createInitialLifeState,
+  resolveChoiceLabel,
+  resolveEventDescription,
+  resolveEventTitle,
+  startPlayingLife,
+} from '../src/lib/investor-life/engine.js';
+import { getAllHistoricalYears, resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
 import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day-hospitality.js';
 import { INVESTOR_LIFE_BASELINE_DISTRIBUTIONS } from '../src/lib/investor-life/stats.js';
 import { renderSafeMarkdown } from '../src/lib/markdown.js';
@@ -93,27 +100,35 @@ describe('인생 시뮬레이션 Tier 2 가이드·28개 결말·190+ 이벤트 
     }
 
     const sampleState = startPlayingLife(createInitialLifeState(2026));
+    const sampleYears = [1982, 1993, 2006, 2014, 2024];
     const eventTexts: string[] = [];
-    for (const ev of ALL_LIFE_EVENTS) {
-      expect(ev.title, `Event ${ev.id} title`).not.toMatch(DECORATIVE_PUNCTUATION);
-      const desc =
-        typeof ev.description === 'function'
-          ? ev.description(sampleState, sampleState.currentMarket)
-          : ev.description;
-      eventTexts.push(ev.title, desc);
-      for (const ch of ev.choices) {
-        expect(ch.label, `Choice ${ev.id}.${ch.id} label`).not.toMatch(DECORATIVE_PUNCTUATION);
-        if (ch.unlockLabel) {
-          expect(ch.unlockLabel, `Choice ${ev.id}.${ch.id} unlockLabel`).not.toMatch(
+    for (const yr of sampleYears) {
+      const yrMarket = resolveMarketYear(yr, 'sideways', 2026 + yr).market;
+      const yrState = { ...sampleState, year: yr, currentMarket: yrMarket };
+      for (const ev of ALL_LIFE_EVENTS) {
+        const title = resolveEventTitle(ev, yrState, yrMarket);
+        expect(title, `Event ${ev.id} (${yr}) title`).not.toMatch(DECORATIVE_PUNCTUATION);
+        const desc = resolveEventDescription(ev, yrState, yrMarket);
+        eventTexts.push(title, desc);
+        for (const ch of ev.choices) {
+          const label = resolveChoiceLabel(ch, yrState, yrMarket);
+          expect(label, `Choice ${ev.id}.${ch.id} (${yr}) label`).not.toMatch(
             DECORATIVE_PUNCTUATION,
           );
-        }
-        eventTexts.push(ch.label, ch.detail);
-        const eff = typeof ch.effect === 'function' ? ch.effect(sampleState, sampleState.currentMarket) : ch.effect;
-        if (eff.outcomeText) eventTexts.push(eff.outcomeText);
-        if (eff.milestoneTag) {
-          expect(eff.milestoneTag, `Milestone ${ev.id}.${ch.id}`).not.toMatch(DECORATIVE_PUNCTUATION);
-          eventTexts.push(eff.milestoneTag);
+          if (ch.unlockLabel) {
+            expect(ch.unlockLabel, `Choice ${ev.id}.${ch.id} unlockLabel`).not.toMatch(
+              DECORATIVE_PUNCTUATION,
+            );
+          }
+          eventTexts.push(label, ch.detail);
+          const eff = typeof ch.effect === 'function' ? ch.effect(yrState, yrMarket) : ch.effect;
+          if (eff.outcomeText) eventTexts.push(eff.outcomeText);
+          if (eff.milestoneTag) {
+            expect(eff.milestoneTag, `Milestone ${ev.id}.${ch.id} (${yr})`).not.toMatch(
+              DECORATIVE_PUNCTUATION,
+            );
+            eventTexts.push(eff.milestoneTag);
+          }
         }
       }
     }

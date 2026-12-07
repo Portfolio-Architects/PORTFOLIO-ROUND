@@ -1,6 +1,7 @@
 import {
   BIRTH_TIER_META,
   CAREER_LABELS,
+  formatKrwMan,
   generateBirthProfile,
   nextRandom,
   REGION_META,
@@ -82,18 +83,30 @@ function clampStat(val: number): number {
 }
 
 /**
- * Diminishing returns for positive stat gains above 60 so stats stay dynamic (40~92)
- * across a 50-year life instead of saturating to 100 by age 28.
+ * Smooth diminishing returns for positive stat gains above 70 (70~84 and 85~99)
+ * so career & literacy remain dynamic across a 50-year life instead of saturating
+ * near 97~100 by age 38, while keeping early/mid growth crisp and all 28 endings reachable.
  */
-function applyScaledStatDelta(current: number, rawDelta: number | undefined): number {
+export function applyScaledStatDelta(current: number, rawDelta: number | undefined): number {
   if (!rawDelta) return current;
   if (rawDelta < 0) return clampStat(current + rawDelta);
-  let factor = 0.72;
-  if (current >= 85) factor = 0.25;
-  else if (current >= 72) factor = 0.42;
-  else if (current >= 60) factor = 0.58;
-  const scaled = Math.max(1, Math.round(rawDelta * factor));
-  return clampStat(current + scaled);
+
+  let gain: number;
+  if (current >= 92) {
+    gain = rawDelta >= 10 ? 1 : 0;
+  } else if (current >= 85) {
+    gain = rawDelta >= 7 ? 1 : 0;
+  } else if (current >= 78) {
+    gain = Math.round(rawDelta * 0.18);
+  } else if (current >= 70) {
+    gain = Math.round(rawDelta * 0.28);
+  } else if (current >= 60) {
+    gain = Math.max(1, Math.round(rawDelta * 0.5));
+  } else {
+    gain = Math.max(1, Math.round(rawDelta * 0.7));
+  }
+
+  return clampStat(current + gain);
 }
 
 function cleanMan(val: number): number {
@@ -174,12 +187,62 @@ export function computeSameTierBaselineMan(birthTier: BirthTierId, age: number):
   return cleanMan(start20 + (tier.baselineNetWorth60Man - start20) * curved);
 }
 
+function hashChoiceShuffleSeed(seed: number, age: number, eventId: string): number {
+  let h = ((seed >>> 0) ^ Math.imul(age + 31, 0x9e3779b1)) >>> 0;
+  for (let i = 0; i < eventId.length; i += 1) {
+    h = Math.imul(h ^ eventId.charCodeAt(i), 0x85ebca6b) >>> 0;
+    h = ((h << 13) | (h >>> 19)) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) || 0x9e3779b9;
+}
+
+function countVisibleChoices(
+  event: LifeEventDefinition,
+  state: LifeSimState,
+  market: YearlyMarketData = state.currentMarket,
+): number {
+  let count = 0;
+  for (const c of event.choices) {
+    if (!c.condition || c.condition(state, market)) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Returns visible choices deterministically shuffled per (seed, age, event.id)
+ * so unlocked conditional choices do not always sit at button #4/#5 while preserving
+ * exact choice.id mapping and stable order across re-renders within the same turn.
+ */
 export function getVisibleChoices(
   event: LifeEventDefinition,
   state: LifeSimState,
   market: YearlyMarketData = state.currentMarket,
 ): LifeEventChoice[] {
-  return event.choices.filter((c) => !c.condition || c.condition(state, market));
+  const filtered = event.choices.filter((c) => !c.condition || c.condition(state, market));
+  if (filtered.length <= 1) return filtered;
+
+  const shuffled = [...filtered];
+  let rng = hashChoiceShuffleSeed(state.profile.seed, state.age, event.id);
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const step = nextRandom(rng);
+    rng = step.nextState;
+    const j = Math.floor(step.value * (i + 1));
+    const tmp = shuffled[i]!;
+    shuffled[i] = shuffled[j]!;
+    shuffled[j] = tmp;
+  }
+  return shuffled;
+}
+
+export function resolveEventTitle(
+  event: LifeEventDefinition,
+  state: LifeSimState,
+  market: YearlyMarketData = state.currentMarket,
+): string {
+  return typeof event.title === 'function' ? event.title(state, market) : event.title;
 }
 
 export function resolveEventDescription(
@@ -188,6 +251,14 @@ export function resolveEventDescription(
   market: YearlyMarketData = state.currentMarket,
 ): string {
   return typeof event.description === 'function' ? event.description(state, market) : event.description;
+}
+
+export function resolveChoiceLabel(
+  choice: LifeEventChoice,
+  state: LifeSimState,
+  market: YearlyMarketData = state.currentMarket,
+): string {
+  return typeof choice.label === 'function' ? choice.label(state, market) : choice.label;
 }
 
 function selectNextEvent(
@@ -200,8 +271,7 @@ function selectNextEvent(
     if (seen.has(ev.id)) return false;
     if (state.age < ev.minAge || state.age > ev.maxAge) return false;
     if (ev.condition && !ev.condition(state, market)) return false;
-    const visible = getVisibleChoices(ev, state, market);
-    return visible.length >= 3;
+    return countVisibleChoices(ev, state, market) >= 3;
   });
 
   if (candidates.length === 0) {
@@ -212,7 +282,7 @@ function selectNextEvent(
           state.age >= ev.minAge &&
           state.age <= ev.maxAge &&
           (!ev.condition || ev.condition(state, market)) &&
-          getVisibleChoices(ev, state, market).length >= 3,
+          countVisibleChoices(ev, state, market) >= 3,
       ) ?? LIFE_EVENTS[LIFE_EVENTS.length - 1]!;
     return { event: fallback, nextRngState: rngState };
   }
@@ -431,7 +501,7 @@ export function quickBuyHome(state: LifeSimState): LifeSimState {
     mortgageDebtMan,
     mortgageRatePct: state.currentMarket.loanRatePct,
     flags,
-    lastFeedback: `${REGION_META[state.currentRegion].shortLabel} 자가를 ${Math.round(check.priceMan / 10000)}억 원대에 매수했습니다.`,
+    lastFeedback: `${REGION_META[state.currentRegion].shortLabel} 자가를 ${formatKrwMan(check.priceMan, { compact: true })}대에 매수했습니다.`,
   };
 }
 
@@ -843,15 +913,17 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       ? afterChoice.crashesSurvived + 1
       : afterChoice.crashesSurvived;
 
+  const resolvedEventTitle = resolveEventTitle(event, state, market);
+  const resolvedChoiceLabel = resolveChoiceLabel(choice, state, market);
   const outcomeText =
-    resolvedEffect.outcomeText ?? `${choice.label} 선택을 마치고 한 해를 정산했습니다.`;
+    resolvedEffect.outcomeText ?? `${resolvedChoiceLabel} 선택을 마치고 한 해를 정산했습니다.`;
 
   const entry: ChronicleEntry = {
     age: afterChoice.age,
     year: afterChoice.year,
     eventId: event.id,
-    eventTitle: event.title,
-    choiceLabel: choice.label,
+    eventTitle: resolvedEventTitle,
+    choiceLabel: resolvedChoiceLabel,
     outcomeText,
     netWorthMan,
     isMilestone: Boolean(resolvedEffect.milestoneTag),

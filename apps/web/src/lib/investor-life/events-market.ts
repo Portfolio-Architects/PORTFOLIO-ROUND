@@ -254,7 +254,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     priority: 88,
     title: '지루한 박스피와 해외 직구 ETF 발견',
     description:
-      '코스피는 몇 년째 2000선 안팎에서 제자리걸음인데 미국 S&P 500과 빅테크 기업들은 연일 신고가를 경신합니다.',
+      '코스피는 몇 년째 2000선 안팎에서 제자리걸음인데 미국 S&P 500과 미국 대형 기술주들은 연일 신고가를 경신합니다.',
     condition: (_state, market) => market.year >= 2012 && market.year <= 2016,
     choices: [
       {
@@ -584,7 +584,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           statsDelta: { happiness: 6, health: -1, literacy: 6 },
           addFlags: ['bought_home'],
           milestoneTag: '수도권 실거주 매수',
-          outcomeText: '무리한 서울 영끌 대신 감당 가능한 수도권 신축으로 실속을 챙겼습니다.',
+          outcomeText: '무리한 서울 대출 대신 감당 가능한 수도권 신축으로 실속을 챙겼습니다.',
         },
       },
     ],
@@ -799,14 +799,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'use_hug_legal_action',
-        label: '전세보증보험과 임차권 등기명령으로 단호히 대응하기',
+        label: (_state, market) =>
+          market.year < 2014
+            ? '전입신고 확정일자와 임차권 등기명령으로 단호히 대응하기'
+            : '전세보증보험과 임차권 등기명령으로 단호히 대응하기',
         detail: '보증금을 전액 지켜내며 법적 대응력을 키웁니다.',
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { literacy: 10, happiness: 3, health: -2 },
           addFlags: ['scam_cautious'],
           incrementScamsDodged: 1,
-          outcomeText: '미리 가입해 둔 보증보험과 내용증명 덕분에 보증금을 한 푼도 잃지 않았습니다.',
-        },
+          outcomeText:
+            market.year < 2014
+              ? '확정일자와 내용증명 덕분에 보증금을 한 푼도 잃지 않았습니다.'
+              : '미리 가입해 둔 보증보험과 내용증명 덕분에 보증금을 한 푼도 잃지 않았습니다.',
+        }),
       },
       {
         id: 'extend_lower_rent',
@@ -837,35 +843,52 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 23,
     maxAge: 56,
     priority: 72,
-    title: 'VIP 주식 리딩방 월 15% 확정 수익 권유',
-    description:
-      '메신저 초대방에서 유명 애널리스트를 사칭한 운영자가 세력 매집주 정보를 준다며 가입비와 투자금을 유도합니다.',
+    title: (_state, market) =>
+      market.year < 2012
+        ? '유료 ARS 종목 추천과 증권 사설 모임 권유'
+        : 'VIP 주식 리딩방 월 15% 확정 수익 권유',
+    description: (_state, market) =>
+      market.year < 2012
+        ? '증권사 객장 지인과 유료 투자 모임에서 세력 매집주 정보를 준다며 고액 회비와 투자금을 유도합니다.'
+        : '메신저 초대방에서 유명 애널리스트를 사칭한 운영자가 세력 매집주 정보를 준다며 가입비와 투자금을 유도합니다.',
     choices: [
       {
         id: 'report_and_block',
-        label: '확정 고수익은 사기라는 원칙대로 바로 차단 신고하기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '확정 고수익은 사기라는 원칙대로 바로 거절하고 신고하기'
+            : '확정 고수익은 사기라는 원칙대로 바로 차단 신고하기',
         detail: '자산을 지키고 사기 방어 기록이 쌓입니다.',
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { literacy: 7, happiness: 3 },
           addFlags: ['scam_dodged', 'scam_cautious'],
           incrementScamsDodged: 1,
-          outcomeText: '공짜 점심은 없다는 원칙대로 방을 나가고 신고까지 마쳤습니다.',
-        },
+          outcomeText:
+            market.year < 2012
+              ? '공짜 점심은 없다는 원칙대로 제안을 끊고 신고까지 마쳤습니다.'
+              : '공짜 점심은 없다는 원칙대로 방을 나가고 신고까지 마쳤습니다.',
+        }),
       },
       {
         id: 'pay_fee_test',
         label: '혹시 몰라 유료 회원비만 먼저 내고 따라 사 보기',
         detail: '전형적인 고점 물량 떠넘기기에 당합니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: -1600,
           statsDelta: { happiness: -7, literacy: 2 },
           addFlags: ['scam_victim'],
-          outcomeText: '매수 신호 직후 주가가 폭락하고 방이 폭파되며 쓰라린 손실을 봤습니다.',
-        },
+          outcomeText:
+            market.year < 2012
+              ? '매수 신호 직후 주가가 폭락하고 모임이 해산되며 쓰라린 손실을 봤습니다.'
+              : '매수 신호 직후 주가가 폭락하고 방이 폭파되며 쓰라린 손실을 봤습니다.',
+        }),
       },
       {
         id: 'ignore_quietly',
-        label: '관심 없으니 알림만 끄고 조용히 나가기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '관심 없으니 연락을 끊고 조용히 자리 피하기'
+            : '관심 없으니 알림만 끄고 조용히 나가기',
         detail: '피해 없이 지나갑니다.',
         effect: {
           statsDelta: { literacy: 4, happiness: 2 },
@@ -895,9 +918,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 28,
     maxAge: 58,
     priority: 72,
-    title: '지인의 상장 임박 비상장 주식과 코인 제안',
-    description:
-      '오래 알고 지낸 지인이 곧 대형 거래소에 상장하면 다섯 배가 된다며 특별 배정 물량을 권합니다. 내일까지 입금해야 한다고 재촉합니다.',
+    title: (_state, market) =>
+      market.year < 2017
+        ? '지인의 상장 임박 비상장 주식 제안'
+        : '지인의 상장 임박 비상장 주식과 코인 제안',
+    description: (_state, market) =>
+      market.year < 2017
+        ? '오래 알고 지낸 지인이 곧 상장하면 다섯 배가 된다며 특별 배정 비상장 주식을 권합니다. 내일까지 입금해야 한다고 재촉합니다.'
+        : '오래 알고 지낸 지인이 곧 대형 거래소에 상장하면 다섯 배가 된다며 특별 배정 물량을 권합니다. 내일까지 입금해야 한다고 재촉합니다.',
     choices: [
       {
         id: 'refuse_time_pressure',
@@ -955,13 +983,21 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 22,
     maxAge: 52,
     priority: 64,
-    title: '단톡방 300% 수익 인증과 테마주 광풍',
-    description:
-      '친구들 단체 채팅방에 연일 상한가 수익 인증 캡처가 올라옵니다. 나만 느릿느릿 지수 ETF를 모으는 기분이 듭니다.',
+    title: (_state, market) =>
+      market.year < 2012
+        ? '증권사 객장과 투자 모임의 300% 대박 소문'
+        : '단톡방 300% 수익 인증과 테마주 광풍',
+    description: (_state, market) =>
+      market.year < 2012
+        ? '지인 투자 동호회와 신문 경제면마다 연일 상한가 급등주 이야기가 넘쳐납니다. 나만 느릿느릿 분산 적립을 하는 기분이 듭니다.'
+        : '친구들 단체 채팅방에 연일 상한가 수익 인증 캡처가 올라옵니다. 나만 느릿느릿 지수 ETF를 모으는 기분이 듭니다.',
     choices: [
       {
         id: 'mute_room_stick_plan',
-        label: '단톡방 알림을 끄고 내 장기 적립 원칙 지키기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '주변 소문을 흘려듣고 내 장기 적립 원칙 지키기'
+            : '단톡방 알림을 끄고 내 장기 적립 원칙 지키기',
         detail: '남의 수익률에 흔들리지 않는 멘탈이 쌓입니다.',
         effect: {
           usStockDeltaMan: 400,
@@ -1006,25 +1042,47 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 24,
     maxAge: 55,
     priority: 74,
-    title: 'ISA와 연금저축 절세계좌 세팅',
-    description:
-      '일반 계좌에서 배당소득세와 양도소득세가 꼬박꼬박 빠져나가는 걸 확인했습니다. 절세계좌 구조를 새로 짤 시점입니다.',
+    title: (_state, market) =>
+      market.year < 1994
+        ? '재형저축과 세금우대 종합통장 세팅'
+        : market.year < 2016
+          ? '개인연금저축과 장기주택마련저축 절세 세팅'
+          : 'ISA와 연금저축 절세계좌 세팅',
+    description: (_state, market) =>
+      market.year < 1994
+        ? '일반 예금과 계좌에서 이자소득세가 꼬박꼬박 빠져나가는 걸 확인했습니다. 비과세와 세금우대 통장 구조를 새로 짤 시점입니다.'
+        : market.year < 2016
+          ? '일반 계좌에서 이자와 배당 세금이 꼬박꼬박 빠져나가는 걸 확인했습니다. 소득공제와 비과세 절세 통장을 새로 짤 시점입니다.'
+          : '일반 계좌에서 배당소득세와 양도소득세가 꼬박꼬박 빠져나가는 걸 확인했습니다. 절세계좌 구조를 새로 짤 시점입니다.',
     choices: [
       {
         id: 'build_tax_shield_combo',
-        label: '연금저축 600만 원과 ISA 한도를 매년 채우는 루틴 만들기',
+        label: (_state, market) =>
+          market.year < 1994
+            ? '재형저축과 세금우대 저축 한도를 매년 채우는 루틴 만들기'
+            : market.year < 2016
+              ? '개인연금저축과 장기주택마련저축 한도를 매년 채우기'
+              : '연금저축 600만 원과 ISA 한도를 매년 채우는 루틴 만들기',
         detail: '세액공제와 과세이연 복리가 수십 년간 누적됩니다.',
-        effect: {
+        effect: (_state, market) => ({
           usStockDeltaMan: 900,
           statsDelta: { literacy: 10, happiness: 4 },
           addFlags: ['pension_disciplined'],
-          milestoneTag: '절세계좌 루틴 구축',
-          outcomeText: '매년 세금 환급금을 다시 재투자하는 선순환이 평생 자산의 든든한 기둥이 되었습니다.',
-        },
+          milestoneTag: market.year < 2016 ? '세금우대 절세 루틴 구축' : '절세계좌 루틴 구축',
+          outcomeText:
+            market.year < 1994
+              ? '비과세와 세금우대 저축 한도를 매년 채우는 습관이 평생 자산의 든든한 기둥이 되었습니다.'
+              : '매년 세금 환급금을 다시 재투자하는 선순환이 평생 자산의 든든한 기둥이 되었습니다.',
+        }),
       },
       {
         id: 'use_isa_only_flex',
-        label: '55세까지 묶이는 연금 대신 3년 만기 ISA만 활용하기',
+        label: (_state, market) =>
+          market.year < 1994
+            ? '장기 묶임 대신 1년 만기 세금우대 정기예금만 활용하기'
+            : market.year < 2016
+              ? '노후까지 묶이는 연금 대신 비과세 장기저축만 활용하기'
+              : '55세까지 묶이는 연금 대신 3년 만기 ISA만 활용하기',
         detail: '유동성과 비과세 혜택의 균형을 잡습니다.',
         effect: {
           krStockDeltaMan: 500,
@@ -1053,7 +1111,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     title: '12월 해외주식 양도소득세 손익통산',
     description:
       '올해 미국주식에서 수익이 크게 났습니다. 연말이 지나기 전에 250만 원 기본공제와 손실 종목 손익통산을 챙길 수 있습니다.',
-    condition: (state) => state.usStockMan >= 3000,
+    condition: (state, market) => market.year >= 2012 && state.usStockMan >= 3000,
     choices: [
       {
         id: 'harvest_tax_loss_gain',
@@ -1107,8 +1165,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 58,
     priority: 66,
     title: '배당금이 월세만큼 들어오기 시작한 달',
-    description:
-      '꾸준히 모아 둔 우량 배당주와 월배당 ETF에서 분기마다 적지 않은 현금이 들어옵니다. 이 배당금을 어떻게 쓸지 정할 때입니다.',
+    description: (_state, market) =>
+      market.year < 2012
+        ? '꾸준히 모아 둔 우량 배당주와 채권 이자에서 분기마다 적지 않은 현금이 들어옵니다. 이 배당금을 어떻게 쓸지 정할 때입니다.'
+        : market.year < 2022
+          ? '꾸준히 모아 둔 우량 배당주와 배당 ETF에서 분기마다 적지 않은 현금이 들어옵니다. 이 배당금을 어떻게 쓸지 정할 때입니다.'
+          : '꾸준히 모아 둔 우량 배당주와 월배당 ETF에서 분기마다 적지 않은 현금이 들어옵니다. 이 배당금을 어떻게 쓸지 정할 때입니다.',
     condition: (state) => state.krStockMan + state.usStockMan >= 8000,
     choices: [
       {
@@ -1155,8 +1217,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 54,
     priority: 58,
     title: '증권사 신용융자 레버리지 한도 안내',
-    description:
-      '확신이 드는 종목이 크게 조정받았습니다. 증권사 앱에 신용융자와 담보대출로 지금 당장 두 배까지 매수할 수 있다는 안내가 뜹니다.',
+    description: (_state, market) =>
+      market.year < 2011
+        ? '확신이 드는 종목이 크게 조정받았습니다. 증권사 창구와 안내문에 신용융자와 담보대출로 지금 당장 두 배까지 매수할 수 있다는 조건이 눈에 띕니다.'
+        : '확신이 드는 종목이 크게 조정받았습니다. 증권사 앱에 신용융자와 담보대출로 지금 당장 두 배까지 매수할 수 있다는 안내가 뜹니다.',
     choices: [
       {
         id: 'never_touch_margin',
@@ -1271,17 +1335,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'accept_early_fire',
-        label: '지금 조용히 회사를 떠나 파이어족으로 자유를 선택하기',
+        label: (_state, market) =>
+          market.year < 2019
+            ? '지금 조용히 회사를 떠나 일찍 은퇴하고 자유를 선택하기'
+            : '지금 조용히 회사를 떠나 파이어족으로 자유를 선택하기',
         detail: '조기 은퇴 히든 결말로 즉시 인생을 마무리합니다.',
         unlockLabel: '조기 FIRE 해금',
         isSpecial: true,
-        effect: {
+        effect: (_state, market) => ({
           triggerEarlyFire: true,
           addFlags: ['early_fire_accepted'],
           statsDelta: { happiness: 15, health: 12 },
-          milestoneTag: '조기 은퇴 FIRE 달성',
+          milestoneTag: market.year < 2019 ? '조기 은퇴 달성' : '조기 은퇴 FIRE 달성',
           outcomeText: '더 큰 숫자 대신 남은 인생의 시간을 샀습니다. 조용하고 단단한 자유를 시작합니다.',
-        },
+        }),
       },
       {
         id: 'keep_working_coast_fire',
@@ -1335,7 +1402,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'crash_hold_calmly',
-        label: '계좌 앱을 지우고 본업에 집중하며 그대로 버티기',
+        label: (_state, market) =>
+          market.year < 2011
+            ? '시세판과 경제 뉴스를 덮고 본업에 집중하며 그대로 버티기'
+            : '계좌 앱을 지우고 본업에 집중하며 그대로 버티기',
         detail: '투매를 막고 체력과 멘탈을 지킵니다.',
         effect: {
           statsDelta: { literacy: 7, health: 3 },
@@ -1545,13 +1615,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'ipo_equal_small_cash',
-        label: '대출 없이 여유 현금으로 균등 배정만 깔끔하게 신청하기',
+        label: (_state, market) =>
+          market.year < 2021
+            ? '대출 없이 여유 현금 범위에서만 차분하게 공모주 청약하기'
+            : '대출 없이 여유 현금으로 균등 배정만 깔끔하게 신청하기',
         detail: '리스크 없이 소소한 수익을 챙깁니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 260,
           statsDelta: { literacy: 6, happiness: 4 },
-          outcomeText: '욕심부리지 않고 균등 배정만 참여해 커피값과 보너스를 알뜰히 챙겼습니다.',
-        },
+          outcomeText:
+            market.year < 2021
+              ? '욕심부리지 않고 여유 현금만으로 참여해 쏠쏠한 차익을 알뜰히 챙겼습니다.'
+              : '욕심부리지 않고 균등 배정만 참여해 커피값과 보너스를 알뜰히 챙겼습니다.',
+        }),
       },
       {
         id: 'ipo_loan_big_bet',
@@ -1593,7 +1669,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'keep_unhedged_us_assets',
-        label: '환노출 미국 지수 비중을 꾸준히 유지해 자연 방어막 만들기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '수출 대형주와 글로벌 자산 비중을 유지해 자연 방어막 만들기'
+            : '환노출 미국 지수 비중을 꾸준히 유지해 자연 방어막 만들기',
         detail: '위기 때 달러가 쿠션 역할을 해 줍니다.',
         effect: {
           usStockDeltaMan: 800,
@@ -1604,13 +1683,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_dollar_deposit',
-        label: '안전 현금 일부를 달러 예금과 미국 국채로 나누어 두기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '안전 현금 일부를 금 실물과 정기예금으로 나누어 두기'
+            : '안전 현금 일부를 달러 예금과 미국 국채로 나누어 두기',
         detail: '안정적인 통화 분산을 구축합니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: 650,
           statsDelta: { literacy: 8, happiness: 4 },
-          outcomeText: '원화와 달러에 현금을 나누어 두니 환율 뉴스에도 마음이 한결 편해졌습니다.',
-        },
+          outcomeText:
+            market.year < 1998
+              ? '예금과 실물 안전자산에 나누어 두니 환율 뉴스에도 마음이 한결 편해졌습니다.'
+              : '원화와 달러에 현금을 나누어 두니 환율 뉴스에도 마음이 한결 편해졌습니다.',
+        }),
       },
       {
         id: 'short_term_fx_trade',
@@ -1679,25 +1764,42 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 28,
     maxAge: 55,
     priority: 52,
-    title: '방치된 퇴직연금 DC형 운용 점검',
-    description:
-      '오랜만에 퇴직연금 계좌를 열어 보니 수년째 연 2%대 원리금 보장 상품에 그대로 묶여 있었습니다.',
+    title: (_state, market) =>
+      market.year < 2006
+        ? '방치된 퇴직금 적립과 장기 운용 점검'
+        : '방치된 퇴직연금 DC형 운용 점검',
+    description: (_state, market) =>
+      market.year < 2006
+        ? '오랜만에 퇴직 적립금과 장기 저축 통장을 열어 보니 수년째 낮은 이자 상품에 그대로 묶여 있었습니다.'
+        : '오랜만에 퇴직연금 계좌를 열어 보니 수년째 연 2%대 원리금 보장 상품에 그대로 묶여 있었습니다.',
     condition: (state) => state.career !== 'student' && state.career !== 'fulltime_trader',
     choices: [
       {
         id: 'move_dc_to_tdf_etf',
-        label: '퇴직연금 70%를 글로벌 지수 ETF와 TDF로 교체하기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '장기 적립금 70%를 우량주 분산 수익증권으로 교체하기'
+            : market.year < 2006
+              ? '장기 적립금 70%를 글로벌 인덱스 펀드와 우량주로 교체하기'
+              : market.year < 2016
+                ? '퇴직연금 70%를 글로벌 인덱스 펀드와 지수형으로 교체하기'
+                : '퇴직연금 70%를 글로벌 지수 ETF와 TDF로 교체하기',
         detail: '잠자던 퇴직금을 강력한 복리 엔진으로 바꿉니다.',
         effect: {
           usStockDeltaMan: 1100,
           statsDelta: { literacy: 9, happiness: 4 },
           addFlags: ['pension_disciplined', 'us_stock_believer'],
-          outcomeText: '잠들어 있던 퇴직연금을 깨우자 은퇴 예상 자금이 수억 원 가까이 달라졌습니다.',
+          outcomeText: '잠들어 있던 노후 적립금을 깨우자 은퇴 예상 자금이 수억 원 가까이 달라졌습니다.',
         },
       },
       {
         id: 'balanced_dc_50_50',
-        label: '예금 50%와 지수 ETF 50%로 안전하게 분산하기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '예금 50%와 우량 주식형 수익증권 50%로 안전하게 분산하기'
+            : market.year < 2008
+              ? '예금 50%와 인덱스 펀드 50%로 안전하게 분산하기'
+              : '예금 50%와 지수 ETF 50%로 안전하게 분산하기',
         detail: '변동성을 줄이면서도 물가를 이깁니다.',
         effect: {
           usStockDeltaMan: 550,
@@ -1776,7 +1878,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'check_moat_shift_etf',
-        label: '개별 기업 리스크를 인정하고 폭넓은 지수 ETF로 분산하기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '개별 기업 리스크를 인정하고 우량주 여러 종목으로 분산하기'
+            : market.year < 2008
+              ? '개별 기업 리스크를 인정하고 폭넓은 인덱스 펀드로 분산하기'
+              : '개별 기업 리스크를 인정하고 폭넓은 지수 ETF로 분산하기',
         detail: '종목 쏠림 위험을 구조적으로 줄입니다.',
         effect: {
           krStockDeltaMan: -900,
@@ -1970,7 +2077,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'diversify_four_pillars',
-        label: '예금 한국주식 미국주식 배당으로 균형 배분 정립하기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '예금 우량주 글로벌 분산 배당으로 균형 배분 정립하기'
+            : '예금 한국주식 미국주식 배당으로 균형 배분 정립하기',
         detail: '커진 덩치를 안정적으로 키우는 자산가의 전략입니다.',
         effect: {
           setAllocation: { cashPct: 20, krStockPct: 20, usStockPct: 55, highRiskPct: 5 },
@@ -1981,7 +2091,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'keep_high_conviction_us',
-        label: '미국 지수와 빅테크 비중을 70%까지 높여 10억을 앞당기기',
+        label: (_state, market) =>
+          market.year < 2005
+            ? '국내외 우량 성장주 비중을 70%까지 높여 10억을 앞당기기'
+            : market.year < 2017
+              ? '미국 대표 지수와 글로벌 기술주 비중을 70%까지 높이기'
+              : '미국 지수와 빅테크 비중을 70%까지 높여 10억을 앞당기기',
         detail: '빠른 자산 도약을 노립니다.',
         effect: {
           setAllocation: { cashPct: 10, krStockPct: 15, usStockPct: 70, highRiskPct: 5 },
@@ -2011,12 +2126,19 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 55,
     priority: 24,
     title: '서점에서 만난 투자 고전 한 권',
-    description:
-      '주말 서점에서 인덱스 펀드와 행동재무학을 다룬 고전 책을 집어 들었습니다.',
+    description: (_state, market) =>
+      market.year < 2000
+        ? '주말 서점에서 가치투자와 분산 투자 원칙을 다룬 고전 책을 집어 들었습니다.'
+        : '주말 서점에서 인덱스 펀드와 행동재무학을 다룬 고전 책을 집어 들었습니다.',
     choices: [
       {
         id: 'adopt_low_cost_index',
-        label: '수수료 낮은 지수 ETF 장기 적립으로 전략 단순화하기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '우량주 장기 분할 매수로 투자 전략 단순화하기'
+            : market.year < 2008
+              ? '수수료 낮은 인덱스 펀드 장기 적립으로 전략 단순화하기'
+              : '수수료 낮은 지수 ETF 장기 적립으로 전략 단순화하기',
         detail: '불필요한 매매 회전율과 수수료를 줄입니다.',
         effect: {
           usStockDeltaMan: 350,
@@ -2037,7 +2159,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'browse_and_move_on',
-        label: '가볍게 목차만 훑어보고 카페에서 휴식하기',
+        label: (_state, market) =>
+          market.year < 1995
+            ? '가볍게 목차만 훑어보고 조용히 주말 휴식하기'
+            : '가볍게 목차만 훑어보고 카페에서 휴식하기',
         detail: '주말 여유를 즐깁니다.',
         effect: {
           statsDelta: { happiness: 5, health: 3 },
@@ -2052,9 +2177,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 27,
     maxAge: 58,
     priority: 46,
-    title: '은행 창구의 원금 비보장 ELS 파생상품 권유',
-    description:
-      '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 이자가 두 배 높다며 복잡한 주가연계 파생상품을 권합니다.',
+    title: (_state, market) =>
+      market.year < 2003
+        ? '은행 창구의 고수익 수익증권과 원금 비보장 신탁 권유'
+        : '은행 창구의 원금 비보장 ELS 파생상품 권유',
+    description: (_state, market) =>
+      market.year < 2003
+        ? '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 이자가 두 배 높다며 복잡한 실적배당 신탁 상품을 권합니다.'
+        : '예금 만기를 갱신하러 은행에 갔더니 직원이 정기예금보다 이자가 두 배 높다며 복잡한 주가연계 파생상품을 권합니다.',
     choices: [
       {
         id: 'refuse_opaque_product',
@@ -2069,7 +2199,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'put_in_plain_etf_deposit',
-        label: '대신 투명한 정기예금과 저보수 지수 ETF로 직접 나누어 담기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '대신 투명한 정기예금과 우량주 분산 매수로 직접 나누어 담기'
+            : market.year < 2008
+              ? '대신 투명한 정기예금과 저보수 인덱스 펀드로 직접 나누어 담기'
+              : '대신 투명한 정기예금과 저보수 지수 ETF로 직접 나누어 담기',
         detail: '수수료를 아끼고 직접 통제권을 쥡니다.',
         effect: {
           cashDeltaMan: 300,
@@ -2083,12 +2218,15 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'trust_bank_and_sign',
         label: '은행 직원이 추천하니 안전하겠지 하고 서명하기',
         detail: '하락장이 오면 예상치 못한 원금 손실을 겪습니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: -1400,
           statsDelta: { happiness: -6, literacy: 4 },
           addFlags: ['scam_victim'],
-          outcomeText: '기초 지수가 녹인 구간을 건드리며 원금의 큰 부분을 잃고 나서야 약관을 읽었습니다.',
-        },
+          outcomeText:
+            market.year < 2003
+              ? '편입 자산이 크게 하락하며 원금의 큰 부분을 잃고 나서야 약관을 읽었습니다.'
+              : '기초 지수가 녹인 구간을 건드리며 원금의 큰 부분을 잃고 나서야 약관을 읽었습니다.',
+        }),
       },
     ],
   },
@@ -2190,7 +2328,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'add_small_gold_hedge',
-        label: 'KRX 금현물 계좌로 10% 정도만 비과세 헤지 편입하기',
+        label: (_state, market) =>
+          market.year < 2014
+            ? '금통장과 실물 골드바로 10% 정도만 안전자산 편입하기'
+            : 'KRX 금현물 계좌로 10% 정도만 비과세 헤지 편입하기',
         detail: '세금 혜택과 포트폴리오 방어력을 함께 챙깁니다.',
         effect: {
           cashDeltaMan: 500,
@@ -2379,7 +2520,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'ladder_deposits_etf',
-        label: '절반은 1년 정기예금, 절반은 글로벌 지수 ETF로 나누기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '절반은 1년 정기예금, 절반은 우량주 분산 계좌로 나누기'
+            : market.year < 2008
+              ? '절반은 1년 정기예금, 절반은 글로벌 인덱스 펀드로 나누기'
+              : '절반은 1년 정기예금, 절반은 글로벌 지수 ETF로 나누기',
         detail: '안정성과 성장성을 조화롭게 섞습니다.',
         effect: {
           cashDeltaMan: 300,
@@ -2402,7 +2548,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_long_bond_etf',
-        label: '금리 인하를 기대하며 장기 국채 ETF에 비중을 싣기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '금리 인하를 기대하며 장기 국공채와 채권 저축에 비중을 싣기'
+            : market.year < 2008
+              ? '금리 인하를 기대하며 장기 국채와 채권형 펀드에 비중을 싣기'
+              : '금리 인하를 기대하며 장기 국채 ETF에 비중을 싣기',
         detail: '경기 침체 방어와 자본 차익을 노립니다.',
         effect: {
           cashDeltaMan: 650,
@@ -2418,13 +2569,27 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 23,
     maxAge: 56,
     priority: 25,
-    title: '차세대 신산업 테마 ETF 출시 러시',
-    description:
-      '자산운용사들이 앞다퉈 새로운 혁신 테마 ETF를 내놓고 대대적으로 광고합니다. 보수가 일반 지수 ETF보다 세 배 비쌉니다.',
+    title: (_state, market) =>
+      market.year < 2000
+        ? '차세대 신산업 테마 수익증권 출시 러시'
+        : market.year < 2008
+          ? '차세대 신산업 테마 펀드 출시 러시'
+          : '차세대 신산업 테마 ETF 출시 러시',
+    description: (_state, market) =>
+      market.year < 2000
+        ? '투자신탁사와 증권사들이 앞다퉈 유망 신산업 수익증권을 내놓고 대대적으로 광고합니다. 수수료가 일반 우량주 계좌보다 훨씬 비쌉니다.'
+        : market.year < 2008
+          ? '자산운용사와 증권사들이 앞다퉈 새로운 유망 테마 펀드를 내놓고 대대적으로 광고합니다. 보수가 일반 인덱스 펀드보다 세 배 비쌉니다.'
+          : '자산운용사들이 앞다퉈 새로운 혁신 테마 ETF를 내놓고 대대적으로 광고합니다. 보수가 일반 지수 ETF보다 세 배 비쌉니다.',
     choices: [
       {
         id: 'prefer_broad_low_fee',
-        label: '비싼 테마 ETF 대신 보수 0.05%대 시장 대표 지수 고르기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '비싼 유행 상품 대신 보수 낮은 시장 대표 우량주 분산 고르기'
+            : market.year < 2008
+              ? '비싼 테마 펀드 대신 보수 낮은 시장 대표 인덱스 펀드 고르기'
+              : '비싼 테마 ETF 대신 보수 0.05%대 시장 대표 지수 고르기',
         detail: '장기 수수료 누수를 막는 정석입니다.',
         effect: {
           usStockDeltaMan: 500,
@@ -2445,7 +2610,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'all_in_theme_ad',
-        label: '화려한 미래 전망에 매료돼 큰돈을 테마 ETF에 넣기',
+        label: (_state, market) =>
+          market.year < 2000
+            ? '화려한 미래 전망에 매료돼 큰돈을 유행 수익증권에 넣기'
+            : market.year < 2008
+              ? '화려한 미래 전망에 매료돼 큰돈을 테마 펀드에 넣기'
+              : '화려한 미래 전망에 매료돼 큰돈을 테마 ETF에 넣기',
         detail: '고점 상장 리스크를 떠안습니다.',
         effect: {
           cashDeltaMan: -900,
@@ -2554,14 +2724,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 40,
     maxAge: 52,
     priority: 46,
-    title: '마흔 넘겨 처음 열어 본 미국주식 계좌',
+    title: (_state, market) =>
+      market.year < 2012
+        ? '마흔 넘겨 처음 열어 본 해외 주식 펀드 계좌'
+        : '마흔 넘겨 처음 열어 본 미국주식 계좌',
     description:
       '그동안 예적금과 국내 계좌만 써 왔는데, 노후 자산을 지키려면 글로벌 분산이 필요하다는 이야기를 듣고 고민에 빠졌습니다.',
     condition: (state) => state.usStockMan < 2000,
     choices: [
       {
         id: 'start_us_dca_40s',
-        label: '지금이라도 매달 미국 S&P 500 지수 적립을 시작하기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '지금이라도 매달 미국 S&P 500 인덱스 펀드 적립 시작하기'
+            : '지금이라도 매달 미국 S&P 500 지수 적립을 시작하기',
         detail: '40대 대기만성 자산 전환의 시작입니다.',
         effect: {
           usStockDeltaMan: 900,
@@ -2573,7 +2749,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'focus_kr_dividend_pension',
-        label: '해외 대신 국내 배당 ETF와 연금저축에 집중하기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '해외 대신 국내 배당주와 연금저축에 집중하기'
+            : '해외 대신 국내 배당 ETF와 연금저축에 집중하기',
         detail: '익숙한 원화 배당으로 노후를 채웁니다.',
         effect: {
           krStockDeltaMan: 700,
@@ -2678,11 +2857,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'invest_half_trust',
         label: '가족을 믿고 4000만 원 지분 투자에 참여하기',
         detail: '가게가 흔들리면 돈과 관계를 함께 잃을 위험이 큽니다.',
-        effect: {
+        effect: (_state, market) => ({
           cashDeltaMan: -2800,
           statsDelta: { happiness: -7, health: -3, literacy: 4 },
-          outcomeText: '배달 수수료와 인건비 부담으로 적자가 쌓이며 돈도 명절 분위기도 무거워졌습니다.',
-        },
+          outcomeText:
+            market.year < 2015
+              ? '임대료와 인건비 부담으로 적자가 쌓이며 돈도 명절 분위기도 무거워졌습니다.'
+              : '배달 수수료와 인건비 부담으로 적자가 쌓이며 돈도 명절 분위기도 무거워졌습니다.',
+        }),
       },
     ],
   },
