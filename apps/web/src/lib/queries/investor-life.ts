@@ -159,48 +159,78 @@ export async function submitAnonymousInvestorLifeRun(
   }
 
   // Step 3: Batch upsert anonymous open summary + wealth_band + life_axis buckets
+  // Roll back Step 1/2 dedup claims on write failure (e.g. pre-0014 migration or transient DB error)
+  // so the user is never permanently locked out of today's submission quota.
   const retired60Inc = submission.endReason === 'retirement_60' ? 1 : 0;
   const cyberLongevityInc =
     submission.endReason === 'cyber_transcendence' || submission.finalAge >= 100 ? 1 : 0;
 
-  await runDbBatch(db, [
-    db
-      .prepare(
-        `INSERT INTO investor_life_open_summary
-           (birth_tier, total_runs, lifespan_age_sum, retired_60_count, cyber_longevity_count, updated_at)
-         VALUES (?, 1, ?, ?, ?, ?)
-         ON CONFLICT(birth_tier)
-         DO UPDATE SET
-           total_runs = total_runs + 1,
-           lifespan_age_sum = lifespan_age_sum + excluded.lifespan_age_sum,
-           retired_60_count = retired_60_count + excluded.retired_60_count,
-           cyber_longevity_count = cyber_longevity_count + excluded.cyber_longevity_count,
-           updated_at = excluded.updated_at`,
-      )
-      .bind(submission.birthTier, submission.finalAge, retired60Inc, cyberLongevityInc, nowIso),
-    db
-      .prepare(
-        `INSERT INTO investor_life_open_buckets
-           (birth_tier, dimension, bucket_key, run_count, updated_at)
-         VALUES (?, 'wealth_band', ?, 1, ?)
-         ON CONFLICT(birth_tier, dimension, bucket_key)
-         DO UPDATE SET
-           run_count = run_count + 1,
-           updated_at = excluded.updated_at`,
-      )
-      .bind(submission.birthTier, submission.wealthBand, nowIso),
-    db
-      .prepare(
-        `INSERT INTO investor_life_open_buckets
-           (birth_tier, dimension, bucket_key, run_count, updated_at)
-         VALUES (?, 'life_axis', ?, 1, ?)
-         ON CONFLICT(birth_tier, dimension, bucket_key)
-         DO UPDATE SET
-           run_count = run_count + 1,
-           updated_at = excluded.updated_at`,
-      )
-      .bind(submission.birthTier, submission.lifeAxis, nowIso),
-  ]);
+  try {
+    await runDbBatch(db, [
+      db
+        .prepare(
+          `INSERT INTO investor_life_open_summary
+             (birth_tier, total_runs, lifespan_age_sum, retired_60_count, cyber_longevity_count, updated_at)
+           VALUES (?, 1, ?, ?, ?, ?)
+           ON CONFLICT(birth_tier)
+           DO UPDATE SET
+             total_runs = total_runs + 1,
+             lifespan_age_sum = lifespan_age_sum + excluded.lifespan_age_sum,
+             retired_60_count = retired_60_count + excluded.retired_60_count,
+             cyber_longevity_count = cyber_longevity_count + excluded.cyber_longevity_count,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(submission.birthTier, submission.finalAge, retired60Inc, cyberLongevityInc, nowIso),
+      db
+        .prepare(
+          `INSERT INTO investor_life_open_buckets
+             (birth_tier, dimension, bucket_key, run_count, updated_at)
+           VALUES (?, 'wealth_band', ?, 1, ?)
+           ON CONFLICT(birth_tier, dimension, bucket_key)
+           DO UPDATE SET
+             run_count = run_count + 1,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(submission.birthTier, submission.wealthBand, nowIso),
+      db
+        .prepare(
+          `INSERT INTO investor_life_open_buckets
+             (birth_tier, dimension, bucket_key, run_count, updated_at)
+           VALUES (?, 'life_axis', ?, 1, ?)
+           ON CONFLICT(birth_tier, dimension, bucket_key)
+           DO UPDATE SET
+             run_count = run_count + 1,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(submission.birthTier, submission.lifeAxis, nowIso),
+    ]);
+  } catch (batchErr) {
+    try {
+      await db
+        .prepare('DELETE FROM investor_life_submission_dedup WHERE dedup_key = ?')
+        .bind(sessionDedupKey)
+        .run();
+      if (ipDedupKey) {
+        await db
+          .prepare(
+            `UPDATE investor_life_submission_dedup
+             SET hit_count = hit_count - 1
+             WHERE dedup_key = ? AND hit_count > 0`,
+          )
+          .bind(ipDedupKey)
+          .run();
+        await db
+          .prepare(
+            'DELETE FROM investor_life_submission_dedup WHERE dedup_key = ? AND hit_count <= 0',
+          )
+          .bind(ipDedupKey)
+          .run();
+      }
+    } catch {
+      // Best-effort rollback; preserve original batch failure
+    }
+    throw batchErr;
+  }
 
   // Step 4: Prune at most 50 expired dedup records older than 7 days
   try {

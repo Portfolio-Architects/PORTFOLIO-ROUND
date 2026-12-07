@@ -141,9 +141,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       while (state.phase === 'playing' && turns < 120) {
         expect(state.currentEvent).not.toBeNull();
         const ev = state.currentEvent!;
-        if (state.age < 95) {
-          expect(seenInRun.has(ev.id), `Repeated event ${ev.id} in seed ${i} at age ${state.age}`).toBe(false);
-        }
+        expect(seenInRun.has(ev.id), `Repeated event ${ev.id} in seed ${i} at age ${state.age}`).toBe(false);
         seenInRun.add(ev.id);
 
         const choices = getVisibleChoices(ev, state, state.currentMarket);
@@ -170,6 +168,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(state.phase).toBe('ended');
       expect(state.result).not.toBeNull();
       expect(state.netWorthHistory.length).toBeGreaterThanOrEqual(2);
+      const lastPoint = state.netWorthHistory[state.netWorthHistory.length - 1]!;
+      expect(lastPoint.netWorthMan).toBe(state.result!.finalNetWorthMan);
       expect(auditOpenEndingConsistency([state])).toEqual([]);
       endingsReachedNaturally.add(state.result!.ending.id);
     }

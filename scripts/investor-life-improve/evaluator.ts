@@ -11,7 +11,11 @@ import {
   startPlayingLife,
   withInvestorLifeRuntimeConfig,
 } from '../../apps/web/src/lib/investor-life/engine.js';
-import { LIFE_AXIS_IDS, WEALTH_BAND_IDS } from '../../apps/web/src/lib/investor-life/era-context.js';
+import {
+  LIFE_AXIS_IDS,
+  LIFE_AXIS_LABELS,
+  WEALTH_BAND_IDS,
+} from '../../apps/web/src/lib/investor-life/era-context.js';
 import { auditOpenEndingConsistency } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import type { InvestorLifeTuningConfig } from '../../apps/web/src/lib/investor-life/tuning.js';
 import type {
@@ -1289,6 +1293,17 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(`| 60세 은퇴 정산 / 100세+ 장수 | ${report.metrics.retired60RatePct}% / ${report.metrics.cyberLongevityRatePct}% | 선택 은퇴 및 먼 미래 생체 연장 |`);
   lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
   lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);
+  lines.push('');
+
+  lines.push('## 10개 삶의 축 분포');
+  lines.push('');
+  lines.push('| 삶의 축 ID | 라벨 | 건수 | 비중 |');
+  lines.push('| --- | --- | ---: | ---: |');
+  for (const axisId of LIFE_AXIS_IDS) {
+    const cnt = report.metrics.lifeAxisCounts[axisId] ?? 0;
+    const pct = report.runs > 0 ? round2((cnt / report.runs) * 100) : 0;
+    lines.push(`| \`${axisId}\` | ${LIFE_AXIS_LABELS[axisId]} | ${cnt} | ${pct}% |`);
+  }
   lines.push('');
 
   lines.push('## 우선 개선 과제 TOP 5');

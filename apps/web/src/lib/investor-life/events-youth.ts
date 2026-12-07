@@ -1,4 +1,5 @@
 import { rollDeterministicOutcome } from './choice-helpers.js';
+import { getAdaptiveCityLabel } from './era-context.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -14,12 +15,14 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '0세 첫울음과 돌잡이 상 앞의 선택',
-    description: (state, market) =>
-      market.year < 1955
-        ? `${state.profile.birthYear}년, ${state.profile.birthCityName}의 온돌방에서 첫울음을 터뜨렸습니다. 첫돌 상 위에 실과 붓, 엽전, 쌀이 나란히 놓였습니다.`
+    description: (state, market) => {
+      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
+      return market.year < 1955
+        ? `${state.profile.birthYear}년, ${city}의 온돌방에서 첫울음을 터뜨렸습니다. 첫돌 상 위에 실과 붓, 동전, 쌀이 나란히 놓였습니다.`
         : market.year >= 2056
-          ? `${state.profile.birthYear}년, ${state.profile.birthCityName}에서 새 생명이 태어났습니다. 첫돌 상 위에 책과 동전, 작은 로봇 장난감, 명주실이 놓였습니다.`
-          : `${state.profile.birthYear}년, ${state.profile.birthCityName}에서 첫울음을 터뜨렸습니다. 가족들이 둘러앉은 돌잡이 상 위에 연필과 돈, 실, 공이 나란히 놓였습니다.`,
+          ? `${state.profile.birthYear}년, ${city}에서 새 생명이 태어났습니다. 첫돌 상 위에 책과 동전, 작은 로봇 장난감, 명주실이 놓였습니다.`
+          : `${state.profile.birthYear}년, ${city}에서 첫울음을 터뜨렸습니다. 가족들이 둘러앉은 돌잡이 상 위에 연필과 돈, 실, 공이 나란히 놓였습니다.`;
+    },
     choices: [
       {
         id: 'dol_grab_coin',
@@ -79,7 +82,7 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 5,
     priority: 84,
     depthAffinity: 'everyday',
-    title: '다섯 살 동네 마당과 제일 아끼는 장난감',
+    title: (state) => `${state.age}세 동네 마당과 제일 아끼는 장난감`,
     description: (_state, market) =>
       market.year < 1965
         ? '골목 마당에 동네 아이들이 모였습니다. 손에 쥔 구슬과 딱지, 나무 팽이를 가지고 어떻게 놀지 마음대로 고릅니다.'
@@ -137,7 +140,7 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 7,
     priority: 86,
     depthAffinity: 'everyday',
-    title: '일곱 살 첫 가게 심부름과 거스름돈 동전',
+    title: (state) => `${state.age}세 첫 가게 심부름과 거스름돈 동전`,
     description: (_state, market) =>
       market.year < 1965
         ? '엄마가 두부 한 모를 사 오라며 잔돈을 꼭 쥐여 주었습니다. 동네 구멍가게에서 두부를 사고 손에 거스름돈이 남았습니다.'
@@ -196,12 +199,12 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 8,
     priority: 82,
     depthAffinity: 'everyday',
-    title: (_state, market) =>
+    title: (state, market) =>
       market.year < 1945
-        ? '여덟 살 보통학교 첫 등굣길'
+        ? `${state.age}세 보통학교 첫 등굣길`
         : market.year < 1996
-          ? '여덟 살 국민학교 첫 등굣길'
-          : '여덟 살 초등학교 첫 등굣길',
+          ? `${state.age}세 국민학교 첫 등굣길`
+          : `${state.age}세 초등학교 첫 등굣길`,
     description:
       '몸집만 한 책가방을 메고 처음 교실 문을 열었습니다. 쉬는 시간마다 어떤 자리에 제일 오래 머물게 될까요.',
     choices: [
@@ -260,13 +263,16 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'alley_snack_friends',
-        label: '문방구 앞에서 친구들과 뽑기하고 분식 나눠 먹기',
+        label: (_state, market) =>
+          market.year < 1955
+            ? '골목 엿장수와 구멍가게 앞에서 친구들과 군것질 나눠 먹기'
+            : '문방구 앞에서 친구들과 뽑기하고 분식 나눠 먹기',
         detail: '유년기의 가장 신나는 추억을 쌓습니다.',
         effect: {
           cashDeltaMan: -5,
           statsDelta: { happiness: 9, health: 2 },
           investDepthDelta: -1,
-          outcomeText: '손에 소스 묻혀 가며 친구들과 깔깔 웃던 골목 오후가 오래 기억에 남았습니다.',
+          outcomeText: '친구들과 군것질을 나눠 먹으며 깔깔 웃던 골목 오후가 오래 기억에 남았습니다.',
         },
       },
       {
@@ -291,7 +297,10 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'alley_collect_cards_stickers',
-        label: '인기 딱지나 스티커를 모아 친구들과 교환하며 도감 채우기',
+        label: (_state, market) =>
+          market.year < 1965
+            ? '잘 만든 종이 딱지와 유리구슬을 모아 친구들과 교환하기'
+            : '인기 딱지와 카드를 모아 친구들과 교환하며 하나씩 채우기',
         detail: '희소성과 가치 차이를 놀이로 체감합니다.',
         effect: {
           statsDelta: { literacy: 5, happiness: 5, career: 2 },
@@ -308,9 +317,14 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 9,
     priority: 74,
     depthAffinity: 'everyday',
-    title: '처음 받아 든 나만의 용돈과 문방구 쇼윈도',
-    description:
-      '심부름과 칭찬 도장을 모아 처음으로 내 마음대로 써도 되는 용돈을 받았습니다. 문방구 유리창 너머 갖고 싶은 물건이 눈에 밟힙니다.',
+    title: (_state, market) =>
+      market.year < 1965
+        ? '처음 받아 든 나만의 용돈과 동네 가게 앞'
+        : '처음 받아 든 나만의 용돈과 문방구 진열대',
+    description: (_state, market) =>
+      market.year < 1965
+        ? '심부름을 잘 해내 처음으로 내 마음대로 써도 되는 잔돈을 받았습니다. 동네 가게 앞에 놓인 먹거리와 장난감이 자꾸 눈에 밟힙니다.'
+        : '심부름과 칭찬 도장을 모아 처음으로 내 마음대로 써도 되는 용돈을 받았습니다. 문방구 진열대 너머 갖고 싶은 물건이 눈에 밟힙니다.',
     choices: [
       {
         id: 'coin_buy_favorite_now',
@@ -325,7 +339,10 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'coin_save_for_bicycle',
-        label: '더 멋진 자전거를 사려고 저금통에 차곡차곡 모으기',
+        label: (_state, market) =>
+          market.year < 1955
+            ? '더 좋은 학용품과 새 신발을 사려고 저금통에 차곡차곡 모으기'
+            : '더 멋진 자전거를 사려고 저금통에 차곡차곡 모으기',
         detail: '기다림 끝에 더 큰 목표를 이루는 경험을 합니다.',
         effect: {
           cashDeltaMan: 20,
@@ -337,12 +354,15 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'coin_treat_siblings',
-        label: '동생이나 친구에게 아이스크림 하나씩 사 주며 뽐내기',
+        label: (_state, market) =>
+          market.year < 1955
+            ? '동생이나 친구에게 엿과 눈깔사탕을 하나씩 나눠 주며 뽐내기'
+            : '동생이나 친구에게 아이스크림 하나씩 사 주며 뽐내기',
         detail: '나누는 즐거움과 따뜻한 관계를 얻습니다.',
         effect: {
           statsDelta: { happiness: 8, career: 2, health: 2 },
           investDepthDelta: 0,
-          outcomeText: '같이 아이스크림을 물고 웃으며 나누어 쓰는 즐거움을 처음 알았습니다.',
+          outcomeText: '같이 달콤한 간식을 나눠 먹으며 함께 쓰는 즐거움을 처음 알았습니다.',
         },
       },
       {
@@ -381,13 +401,16 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'summer_shop_notebook',
-        label: '동네 빵집과 가게에서 손님이 제일 많은 시간 조사하기',
+        label: (_state, market) =>
+          market.year < 1955
+            ? '동네 장터와 떡집에서 손님이 제일 많은 시간 살펴보기'
+            : '동네 빵집과 가게에서 손님이 제일 많은 시간 조사하기',
         detail: '장사와 경제 흐름에 눈이 트이기 시작합니다.',
         effect: {
           statsDelta: { literacy: 7, career: 4, happiness: 2 },
           investDepthDelta: 4,
           rippleLabel: '방학 숙제로 동네 가게 장사를 관찰하며 흥미를 붙임',
-          outcomeText: '빵 굽는 시간에 줄이 서는 걸 적어 내며 가게가 돈 버는 원리에 눈을 떴습니다.',
+          outcomeText: '가게 앞에 줄이 서는 시간을 적어 내며 장사가 돌아가는 원리에 눈을 떴습니다.',
         },
       },
       {
@@ -402,12 +425,15 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'summer_swimming_bike',
-        label: '숙제는 빠르게 끝내고 수영과 자전거 타기 마스터하기',
+        label: (_state, market) =>
+          market.year < 1955
+            ? '숙제는 빠르게 끝내고 개울가 물놀이와 달리기 실력 키우기'
+            : '숙제는 빠르게 끝내고 수영과 자전거 타기 익히기',
         detail: '평생 가는 운동 신경과 자신감을 얻습니다.',
         effect: {
           statsDelta: { health: 9, happiness: 6 },
           investDepthDelta: -1,
-          outcomeText: '보조 바퀴를 떼고 동네를 쌩쌩 달리며 여름방학을 신나게 보냈습니다.',
+          outcomeText: '얼굴이 그을리도록 동네를 누비며 여름방학을 신나게 보냈습니다.',
         },
       },
     ],

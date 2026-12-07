@@ -804,8 +804,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '비상금과 보험을 총동원해 전문 재활 치료까지 끝까지 받기',
         detail: '비용과 시간은 들지만 후유증을 최소화합니다.',
         effect: (state, _market, ctx) => {
-          const cost = Math.min(state.cashMan, 1800);
-          const surviveProb = Math.min(0.95, 0.8 + (state.stats.health / 100) * 0.14);
+          const cost = Math.min(state.cashMan, 1200);
+          const surviveProb = Math.min(0.96, 0.84 + (state.stats.health / 100) * 0.12);
           return rollDeterministicOutcome({
             state,
             eventId: 'mortality_crisis_accident',
@@ -814,11 +814,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 8, happiness: 2 },
+              statsDelta: { health: 12, happiness: 4, career: 2 },
             },
             success: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 16, happiness: 5 },
+              statsDelta: { health: 16, happiness: 6, career: 2 },
               milestoneTag: '큰 사고 극복',
               rippleLabel: '큰 사고를 재활로 이겨 내고 매일을 소중히 여김',
               outcomeText: '고된 재활 훈련을 견뎌 내며 다시 두 발로 일상으로 돌아왔습니다.',
@@ -837,7 +837,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '응급 처치만 마치고 생계를 위해 서둘러 일터로 돌아가기',
         detail: '수입 공백은 줄지만 합병증 위험이 큽니다.',
         effect: (state, _market, ctx) => {
-          const surviveProb = Math.min(0.84, 0.6 + (state.stats.health / 100) * 0.22);
+          const surviveProb = Math.min(0.88, 0.68 + (state.stats.health / 100) * 0.2);
           return rollDeterministicOutcome({
             state,
             eventId: 'mortality_crisis_accident',
@@ -845,10 +845,10 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             successProb: surviveProb,
             ctx,
             preview: {
-              statsDelta: { career: 3, health: -4 },
+              statsDelta: { career: 8, literacy: 4, health: 1, happiness: 1 },
             },
             success: {
-              statsDelta: { career: 4, health: 4, happiness: 1 },
+              statsDelta: { career: 9, literacy: 4, health: 4, happiness: 2 },
               outcomeText: '통증을 참아 가며 겨우 고비를 넘겨 일터 자리를 지켜냈습니다.',
             },
             failure: {
@@ -864,7 +864,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '당분간 일을 쉬고 가족 곁에서 천천히 몸을 추스르기',
         detail: '자산은 조금 줄지만 회복 가능성이 높습니다.',
         effect: (state, _market, ctx) => {
-          const cost = Math.min(state.cashMan, 900);
+          const cost = Math.min(state.cashMan, 850);
           const surviveProb = Math.min(0.94, 0.78 + (state.stats.health / 100) * 0.14);
           return rollDeterministicOutcome({
             state,
@@ -874,11 +874,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 10, happiness: 6 },
+              statsDelta: { career: -3, health: 8, happiness: 7 },
             },
             success: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 18, happiness: 9 },
+              statsDelta: { career: -2, health: 15, happiness: 9 },
               outcomeText: '가족의 보살핌 덕분에 몸과 마음의 상처를 딛고 다시 일어섰습니다.',
             },
             failure: {
@@ -944,8 +944,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '정밀 시술을 받고 근무 시간을 절반으로 줄여 버티기',
         detail: '수입을 일부 유지하면서 회복을 도모합니다.',
         effect: (state, _market, ctx) => {
-          const cost = Math.min(state.cashMan, 1000);
-          const surviveProb = Math.min(0.9, 0.72 + (state.stats.health / 100) * 0.16);
+          const cost = Math.min(state.cashMan, 850);
+          const surviveProb = Math.min(0.92, 0.76 + (state.stats.health / 100) * 0.16);
           return rollDeterministicOutcome({
             state,
             eventId: 'mortality_crisis_exhaustion',
@@ -954,11 +954,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 10 },
+              statsDelta: { health: 10, career: 3, happiness: 3 },
             },
             success: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 18, happiness: 4 },
+              statsDelta: { health: 18, career: 4, happiness: 6 },
               outcomeText: '시술을 무사히 마치고 야근을 끊어 내며 위험한 고비를 건넜습니다.',
             },
             failure: {
@@ -984,11 +984,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               windfallCashMan: 0,
-              statsDelta: { career: 5, health: -8 },
+              statsDelta: { career: 8, literacy: 4, health: -4 },
             },
             success: {
               windfallCashMan: 1200,
-              statsDelta: { career: 8, health: 4, happiness: -2 },
+              statsDelta: { career: 9, literacy: 4, health: 4, happiness: -2 },
               outcomeText: '아슬아슬하게 고비를 넘기고 큰 보상을 챙겼지만 몸에 깊은 피로가 남았습니다.',
             },
             failure: {

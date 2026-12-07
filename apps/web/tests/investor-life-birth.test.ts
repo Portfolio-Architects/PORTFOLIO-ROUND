@@ -188,6 +188,6 @@ describe('출생 통계 분포(10,000회 몬테카를로), 52년 역사 시장 �
     expect(redDay.isRedDay).toBe(true);
     expect(redDay.triggeredIndexId).toBe('nasdaq');
     expect(redDay.description).toContain('-3.4%');
-    expect(redDay.ctaLabel).toBe('50년 살아보기');
+    expect(redDay.ctaLabel).toBe('한 평생 살아보기');
   });
 });

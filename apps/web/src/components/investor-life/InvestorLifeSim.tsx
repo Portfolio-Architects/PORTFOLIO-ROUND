@@ -26,12 +26,15 @@ import {
   updatePortfolioAllocation,
 } from '../../lib/investor-life/engine.js';
 import {
+  getAdaptiveBirthTierSummary,
   getAdaptiveBucketLabels,
   getAdaptiveCityLabel,
   getAdaptiveHousingLabel,
   getAdaptiveMarketLabels,
   getAdaptivePortfolioPresets,
+  getAdaptiveRegionSummary,
   getAdaptiveStatLabels,
+  getAdaptiveTraitSummary,
   getEraDisplayName,
   getInvestDepthTier,
 } from '../../lib/investor-life/era-context.js';
@@ -212,6 +215,15 @@ export function InvestorLifeSim({
     document.documentElement.dataset.ilPlaying = isPlaying ? 'true' : 'false';
     if (!isPlaying) {
       setMobileSheet('none');
+    } else if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      const rafId = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      });
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        delete document.documentElement.dataset.ilPlaying;
+      };
     }
     return () => {
       delete document.documentElement.dataset.ilPlaying;
@@ -486,6 +498,31 @@ export function InvestorLifeSim({
     simState.profile.birthCityName,
     simState.profile.birthYear,
   );
+  const adaptiveRegionSummary = getAdaptiveRegionSummary(
+    simState.profile.birthRegion,
+    simState.profile.birthYear,
+    currentRegionMeta.summary,
+  );
+  const adaptiveBirthTierSummary = getAdaptiveBirthTierSummary(
+    simState.profile.birthTier,
+    simState.profile.birthYear,
+    currentTierMeta.summary,
+  );
+  const adaptiveTraitSummary = getAdaptiveTraitSummary(
+    simState.profile.trait,
+    simState.profile.birthYear,
+    simState.profile.traitSummary,
+  );
+  const displayedLifeAxes = useMemo(() => {
+    const top6 = activeTierStats.lifeAxes.slice(0, 6);
+    const myAxis = simState.result?.openEnding.lifeAxis;
+    if (!myAxis || top6.some((item) => item.key === myAxis)) {
+      return top6;
+    }
+    const mine = activeTierStats.lifeAxes.find((item) => item.key === myAxis);
+    if (!mine) return top6;
+    return [...top6.slice(0, 5), mine];
+  }, [activeTierStats.lifeAxes, simState.result?.openEnding.lifeAxis]);
   const ledgerRows = useMemo(() => buildCumulativeSummaryRows(simState), [simState]);
   const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
 
@@ -542,8 +579,8 @@ export function InvestorLifeSim({
             {simState.ledger.activeRipples.slice(0, 8).map((r) => (
               <li key={`${r.age}-${r.label}`} className="flex items-baseline justify-between gap-2 py-1.5">
                 <span className="break-keep text-[var(--ink-primary)]">{r.label}</span>
-                <span className="shrink-0 font-mono-num text-[11px] text-[var(--ink-muted)]">
-                  {r.age}세
+                <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
+                  <span className="font-mono-num">{r.age}</span>세
                 </span>
               </li>
             ))}
@@ -836,7 +873,11 @@ export function InvestorLifeSim({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">필요 자기자본 35%</span>
+                <span className="text-[var(--ink-secondary)]">
+                  {buyHomeInfo.requiredDownMan >= buyHomeInfo.priceMan
+                    ? '필요 현금 (전액)'
+                    : '필요 자기자본 35%'}
+                </span>
                 <span className="font-semibold text-[var(--ink-primary)]">
                   {formatKrwMan(buyHomeInfo.requiredDownMan)}
                 </span>
@@ -852,7 +893,11 @@ export function InvestorLifeSim({
                     : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
                 }`}
               >
-                {buyHomeInfo.canBuy ? '이 지역 내 집 마련하기' : '자기자본 부족 (대기)'}
+                {buyHomeInfo.canBuy
+                  ? '이 지역 내 집 마련하기'
+                  : buyHomeInfo.liquidAssetsMan < buyHomeInfo.requiredDownMan
+                    ? '자기자본 부족 (대기)'
+                    : '소득과 대출 한도 부족 (대기)'}
               </button>
             </div>
           )}
@@ -876,9 +921,9 @@ export function InvestorLifeSim({
         <span className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
           <span
             data-testid="il-archive-count"
-            className="font-mono-num font-bold text-[var(--ink-primary)]"
+            className="font-bold text-[var(--ink-primary)]"
           >
-            {archive.records.length}편
+            <span className="font-mono-num">{archive.records.length}</span>편
           </span>
           <span aria-hidden="true">{archiveOpen ? '접기' : '펼치기'}</span>
         </span>
@@ -908,11 +953,13 @@ export function InvestorLifeSim({
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11.5px] text-[var(--ink-muted)]">
-                    <span className="font-mono-num">
-                      {rec.birthYear}~{rec.finalYear} ({rec.finalAge}세)
+                    <span>
+                      <span className="font-mono-num">{rec.birthYear}</span>~
+                      <span className="font-mono-num">{rec.finalYear}</span> (
+                      <span className="font-mono-num">{rec.finalAge}</span>세)
                     </span>
                     <span>{rec.birthCityName}</span>
-                    <span>{BIRTH_TIER_META[rec.birthTier].shortLabel}</span>
+                    <span>{BIRTH_TIER_META[rec.birthTier]?.shortLabel ?? rec.birthTier}</span>
                     <span>{rec.turnCount}회 선택</span>
                   </div>
                   {rec.legacyLine && (
@@ -1029,7 +1076,7 @@ export function InvestorLifeSim({
                     {simState.profile.birthRegionLabel} ({adaptiveBirthCity})
                   </div>
                   <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {currentRegionMeta.summary}
+                    {adaptiveRegionSummary}
                   </p>
                 </div>
 
@@ -1042,7 +1089,7 @@ export function InvestorLifeSim({
                     {simState.profile.birthPercentileLabel} ({currentTierMeta.shortLabel})
                   </div>
                   <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {currentTierMeta.summary}
+                    {adaptiveBirthTierSummary}
                   </p>
                 </div>
 
@@ -1052,7 +1099,7 @@ export function InvestorLifeSim({
                     {simState.profile.traitLabel}
                   </div>
                   <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {simState.profile.traitSummary}
+                    {adaptiveTraitSummary}
                   </p>
                 </div>
               </div>
@@ -1947,7 +1994,7 @@ export function InvestorLifeSim({
 
               <div className="space-y-2.5">
                 <div className="text-xs font-bold text-[var(--ink-secondary)]">삶의 핵심 축</div>
-                {activeTierStats.lifeAxes.slice(0, 6).map((item) => {
+                {displayedLifeAxes.map((item) => {
                   const isMine = item.key === simState.result?.openEnding.lifeAxis;
                   return (
                     <div key={item.key}>

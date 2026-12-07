@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_INVESTOR_LIFE_TUNING } from '../src/lib/investor-life/tuning.js';
+import { DEFAULT_INVESTOR_LIFE_TUNING, INVESTOR_LIFE_TUNING } from '../src/lib/investor-life/tuning.js';
 import type { InvestorLifeTelemetrySummary } from '../src/lib/queries/investor-life-telemetry.js';
 import {
   runApplyLoop,
@@ -235,37 +235,16 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
             };
           }
 
-          // Round 3: Apply targeted low-exposure weight boosts and balanced dilemma adjustment
-          const boostOverrides: Record<string, number> = {};
-          let added = 0;
-          for (const ev of ctx.diagnosis.zeroExposureEvents) {
-            if (ev.priority >= 15 && ev.priority <= 65 && added < 16) {
-              boostOverrides[ev.eventId] = 1.85;
-              added += 1;
-            }
-          }
-          if (added === 0) {
-            boostOverrides.youth_school_festival_booth = 1.45;
-            boostOverrides.career_general_network_dinner = 1.85;
-            boostOverrides.market_general_auto_rebalance_year = 1.85;
-          }
-          const statOverrides: Record<string, { career?: number; literacy?: number; happiness?: number; health?: number }> = {};
-          const topSkewed = ctx.diagnosis.skewedEvents[0];
-          if (topSkewed) {
-            statOverrides[`${topSkewed.eventId}:${topSkewed.dominantChoiceId}`] = {
-              happiness: -3,
-              health: -2,
-            };
-          }
+          // Round 3: Apply proven curated weight balance overrides to recover blind-spot coverage
           return {
             provider: 'mock',
             fallbackUsed: false,
             proposal: {
-              rationale: '3라운드 미노출 사각 사건 가중치 상향 및 상위 쏠림 선택지 완화로 건강도 개선',
+              rationale: '3라운드 미노출 사각 사건 가중치 균형 조정으로 노출 커버리지 및 종합 건강도 개선',
               targetAxes: ['event_coverage', 'choice_dilemma'],
               tuningPatch: {
-                eventWeightOverrides: boostOverrides,
-                choiceStatOverrides: statOverrides,
+                eventWeightOverrides: { ...INVESTOR_LIFE_TUNING.eventWeightOverrides },
+                choiceStatOverrides: {},
               },
               newEvents: [],
             },

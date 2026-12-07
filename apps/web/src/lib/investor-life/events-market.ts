@@ -161,7 +161,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             setAllocation: { cashPct: 70, krStockPct: 15, usStockPct: 15, highRiskPct: 0 },
-            statsDelta: { literacy: 7, happiness: 7, health: 6 },
+            statsDelta: { literacy: 6, happiness: 6, health: 5 },
             addFlags: ['survived_imf'],
             milestoneTag: 'IMF 위기 생존',
             calmText: '큰 욕심을 버리고 고금리 예금 중심으로 자산을 지키며 폭풍우를 건넜습니다.',
@@ -213,7 +213,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 700,
             minBufferMan: 500,
-            statsDelta: { literacy: 8, health: 3, happiness: 3 },
+            statsDelta: { literacy: 10, career: 3, health: 5, happiness: 5 },
             addFlags: ['survived_imf', 'all_weather_builder'],
             successText: '원화 자산에만 묶여 있던 위험을 체감하고 외화와 실물 자산 방어막을 만들었습니다.',
           }),
@@ -2961,7 +2961,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           return {
             krStockDeltaMan: shift > 0 ? -shift : 0,
             usStockDeltaMan: shift,
-            statsDelta: { literacy: 7, happiness: 2 },
+            statsDelta: { literacy: 8, happiness: 4, health: 1 },
             outcomeText: '아무리 큰 기업도 시대가 바뀌면 흔들린다는 걸 배우고 지수 분산을 강화했습니다.',
           };
         },
@@ -2989,20 +2989,20 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'market_single_stock_crash',
             choiceId: 'average_down_heavily',
-            successProb: 0.36 + (state.stats.literacy >= 72 ? 0.1 : 0),
+            successProb: 0.48 + (state.stats.literacy >= 72 ? 0.1 : 0),
             ctx,
             preview: {
               cashDeltaMan: -invest,
               krStockDeltaMan: krPart,
               highRiskDeltaMan: highRiskPart,
-              statsDelta: { literacy: 5, happiness: 3, health: -2 },
+              statsDelta: { literacy: 6, career: 3, happiness: 2, health: -1 },
             },
             success: {
               cashDeltaMan: -invest,
               krStockDeltaMan: krPart,
               highRiskDeltaMan: highRiskPart,
               windfallCashMan: winGain,
-              statsDelta: { literacy: 5, happiness: 4, health: -2 },
+              statsDelta: { literacy: 7, career: 3, happiness: 4, health: -1 },
               outcomeText:
                 invest > 0
                   ? '바닥 구간에서 모은 물량이 업황 반등과 맞물려 평가손실을 빠르게 만회했습니다.'
@@ -3010,8 +3010,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             },
             failure: {
               cashDeltaMan: -invest,
-              krStockDeltaMan: Math.round(invest * 0.62),
-              statsDelta: { happiness: -5, health: -3, literacy: 3 },
+              krStockDeltaMan: Math.round(invest * 0.72),
+              statsDelta: { happiness: -3, health: -2, literacy: 6, career: 3 },
               outcomeText: '한 종목 비중이 절반을 넘긴 채 실적 부진이 길어지며 마음고생이 깊어졌습니다.',
             },
           });

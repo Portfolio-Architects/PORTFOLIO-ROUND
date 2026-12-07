@@ -1397,8 +1397,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '공무원 연금이 채권 역할을 해 주니 자산은 성장형으로 굴립니다.',
         effect: {
           setAllocation: { cashPct: 15, krStockPct: 25, usStockPct: 55, highRiskPct: 5 },
-          incomeDeltaMan: 420,
-          statsDelta: { literacy: 9, career: 3, happiness: 4 },
+          incomeDeltaMan: 450,
+          statsDelta: { literacy: 10, career: 4, happiness: 5, health: 2 },
           addFlags: ['pension_disciplined', 'us_stock_believer'],
           outcomeText: '연금이 든든한 안전자산이라는 걸 깨닫고 여유 자금을 꾸준히 주식에 쌓았습니다.',
         },
@@ -1408,8 +1408,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         label: '핵심 기획 부서에 지원해 승진 가도를 밟기',
         detail: '직급과 급여가 올라가지만 야근이 늘어납니다.',
         effect: {
-          incomeMultiplier: 1.2,
-          statsDelta: { career: 12, literacy: 4, health: -2, happiness: 2 },
+          incomeMultiplier: 1.22,
+          statsDelta: { career: 13, literacy: 5, health: -1, happiness: 3 },
           outcomeText: '바쁜 부서에서 실적을 쌓아 동기들보다 한발 먼저 승진했습니다.',
         },
       },
@@ -1418,7 +1418,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         label: '정시 퇴근 부서를 택해 가족과 건강 챙기기',
         detail: '행복과 건강이 최상으로 유지됩니다.',
         effect: {
-          statsDelta: { health: 6, happiness: 6, literacy: 1 },
+          statsDelta: { health: 5, happiness: 5, literacy: 1 },
           outcomeText: '퇴근 후 저녁이 있는 삶을 누리며 소박하지만 단단한 일상을 지켰습니다.',
         },
       },

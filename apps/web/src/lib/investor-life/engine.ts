@@ -2016,6 +2016,36 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       rippleLabel: resolvedEffect.rippleLabel,
       statDeltas,
     };
+    const terminalFinancialAssets = cleanMan(
+      afterChoice.cashMan +
+        afterChoice.krStockMan +
+        afterChoice.usStockMan +
+        afterChoice.highRiskMan,
+    );
+    const terminalHomeEquity = cleanMan(afterChoice.homeValueMan - afterChoice.mortgageDebtMan);
+    const terminalPoint = {
+      age: afterChoice.age,
+      year: afterChoice.year,
+      netWorthMan: netWorthAfterChoice,
+      financialAssetsMan: terminalFinancialAssets,
+      homeEquityMan: terminalHomeEquity,
+      baselineNetWorthMan: computeSameTierBaselineMan(
+        afterChoice.profile.birthTier,
+        afterChoice.age,
+      ),
+      regime: market.regime,
+      milestoneLabel: resolvedEffect.milestoneTag,
+    };
+    const finalHistory = [...afterChoice.netWorthHistory];
+    const lastHist = finalHistory[finalHistory.length - 1];
+    if (lastHist && lastHist.age === afterChoice.age) {
+      finalHistory[finalHistory.length - 1] = {
+        ...terminalPoint,
+        milestoneLabel: resolvedEffect.milestoneTag ?? lastHist.milestoneLabel,
+      };
+    } else {
+      finalHistory.push(terminalPoint);
+    }
     const finalState: LifeSimState = {
       ...afterChoice,
       seenEventIds,
@@ -2024,6 +2054,7 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       lastTransition,
       ledger: nextLedger,
       chronicle: [entry, ...afterChoice.chronicle],
+      netWorthHistory: finalHistory,
       phase: 'ended',
       currentEvent: null,
       endReason: immediateEndReason,
@@ -2097,9 +2128,10 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     }
   }
 
-  // Variable time density settlement loop (1..maxSkip calendar years; extends cleanly if no unseen event exists yet)
+  // Variable time density settlement loop (1..maxSkip calendar years; continues settling quiet years
+  // until an unseen event becomes eligible or mortality/MAX_LIFESPAN_AGE ends the life so zero events repeat)
   const maxSkip = getMaxSkipYearsForAge(afterChoice.age);
-  const hardSkipCap = maxSkip + 8;
+  const maxLoopSteps = Math.max(maxSkip + 8, MAX_LIFESPAN_AGE - afterChoice.age + 2);
   let workingState: LifeSimState = {
     ...afterChoice,
     seenEventIds,
@@ -2112,7 +2144,7 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
   let endReason: LifeEndReason | null = null;
   let forcedMortalityCrisisEvent: LifeEventDefinition | null = null;
 
-  for (let stepIdx = 0; stepIdx < hardSkipCap; stepIdx += 1) {
+  for (let stepIdx = 0; stepIdx < maxLoopSteps; stepIdx += 1) {
     const settled = settleOneCalendarYear(workingState, workingMarket);
     workingState = settled.nextState;
     totalMarketCompoundDeltaMan = cleanMan(

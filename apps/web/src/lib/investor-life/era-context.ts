@@ -1,9 +1,12 @@
 import type {
+  BirthTierId,
   EraPhase,
   HousingStatus,
   InvestDepthTier,
   LifeAxisId,
   PortfolioAllocation,
+  RegionId,
+  TraitId,
   WealthBandId,
 } from './types.js';
 
@@ -188,10 +191,85 @@ export function getAdaptiveHousingLabel(housing: HousingStatus, year: number): s
 }
 
 export function getAdaptiveCityLabel(cityName: string, year: number): string {
-  if (year < 1945 && cityName.startsWith('서울')) {
-    return `경성 (${cityName})`;
+  if (year < 1945) {
+    if (cityName === '서울 강남구' || cityName === '서울 서초구' || cityName === '서울 송파구') {
+      return '경성 한강 남쪽';
+    }
+    if (cityName.startsWith('서울')) return '경성 (서울)';
+    if (cityName === '경기 성남시') return '경기 광주군';
+    if (cityName === '경기 고양시') return '경기 고양군';
+    if (cityName === '경기 화성시') return '경기 화성군';
+    if (cityName === '인천 연수구') return '인천항';
+    if (cityName === '부산 해운대구') return '부산 동래';
+    if (cityName === '대구 수성구') return '대구부';
+    if (cityName === '대전 유성구') return '대전 읍내';
+    if (cityName === '광주 서구') return '광주 읍내';
+    if (cityName === '울산 남구') return '울산 읍내';
+    return cityName.replace(/시$/, '읍');
+  }
+  if (year < 1975) {
+    if (cityName === '서울 강남구' || cityName === '서울 서초구' || cityName === '서울 송파구') {
+      return '서울 영동권';
+    }
+    if (cityName === '경기 성남시') return '경기 광주권';
   }
   return cityName;
+}
+
+export function getAdaptiveRegionSummary(regionId: RegionId, year: number, modernSummary: string): string {
+  if (year >= 1965) return modernSummary;
+  switch (regionId) {
+    case 'seoul_gangnam':
+      return '서울 도심 인근의 너른 들판과 나루터가 가까운 터로, 시대가 열리면 큰 변화가 밀려올 자리입니다.';
+    case 'seoul_other':
+      return '상점과 학교, 일감이 가장 먼저 모이는 수도 한복판이지만 집값과 생활비 부담도 만만치 않습니다.';
+    case 'metro_suburb':
+      return '수도권 철도와 장터를 오가기 좋은 근교 생활권으로, 도심 일자리와 시골 인심이 함께 맞물립니다.';
+    case 'regional_metro':
+      return '항구와 철도, 지역 상권이 살아 있는 큰 고장으로, 고향에 뿌리내릴지 서울로 올라갈지 갈림길이 열립니다.';
+    case 'rural_town':
+      return '논밭과 장날 풍경이 익숙한 고향 마을에서 출발해 성인이 되면 상경이나 지역 정착을 고르게 됩니다.';
+  }
+}
+
+export function getAdaptiveBirthTierSummary(
+  tierId: BirthTierId,
+  year: number,
+  modernSummary: string,
+): string {
+  if (year >= 1965) return modernSummary;
+  switch (tierId) {
+    case 'top5':
+      return '집안의 토대와 배움 여력이 넉넉하게 열려 있지만 격변기에는 가진 터전을 지켜내는 눈이 필요합니다.';
+    case 'upper':
+      return '굶주림 걱정 없이 글공부와 기술을 익힐 여유가 있으며 비교적 든든한 바탕 위에서 출발합니다.';
+    case 'middle':
+      return '보통 살림의 가정에서 출발해 본인의 손재주와 성실함, 시대를 읽는 선택으로 앞날을 열어 갑니다.';
+    case 'lower':
+      return '어릴 때부터 집안일을 거들고 스스로 밥벌이를 챙겨야 할 가능성이 높아 알뜰한 살림 감각이 중요합니다.';
+    case 'bottom10':
+      return '맨손으로 거친 세월을 건너야 하지만 작은 저축 습관과 버티는 힘이 가장 큰 반전을 만들어 냅니다.';
+  }
+}
+
+export function getAdaptiveTraitSummary(traitId: TraitId, year: number, modernSummary: string): string {
+  if (year >= 1965 && traitId !== 'number_sense') return modernSummary;
+  switch (traitId) {
+    case 'number_sense':
+      return year < 1965
+        ? '셈이 빠르고 값의 차이를 잘 가려내어 장사와 살림 꾸리는 감각이 일찍 틉니다.'
+        : '계산과 돈 흐름에 감이 빨라 어릴 때부터 돈 감각이 높게 출발합니다.';
+    case 'competitive':
+      return '승부욕과 끈기가 강해 일 실력이 빠르게 늘지만 무리하다 지치지 않도록 돌봐야 합니다.';
+    case 'cautious':
+      return '돌다리도 두드려 보는 성격 덕분에 허튼 지출과 사기를 잘 피해 갑니다.';
+    case 'social':
+      return '사람들과 금방 어울려 동네 인심과 일터 인연이 두텁게 쌓입니다.';
+    case 'stamina':
+      return '타고난 체력이 튼튼해 고된 일과 거친 세월을 꿋꿋이 버텨 냅니다.';
+    case 'curious':
+      return '새 문물과 세상 돌아가는 일에 눈이 밝아 변화가 올 때 길을 빨리 찾습니다.';
+  }
 }
 
 export interface AdaptiveMarketLabels {

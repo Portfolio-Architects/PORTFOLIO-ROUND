@@ -355,12 +355,43 @@ describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/in
       const fallbackGetBody = (await fallbackGet.json()) as { mode: string };
       expect(fallbackGetBody.mode).toBe('baseline');
 
-      const missingTablePost = await postJson({
-        ...validPayload,
-        sessionId: 'valid-life-sess-503',
-      });
+      const missingTablePost = await postJson(
+        {
+          ...validPayload,
+          sessionId: 'valid-life-sess-503',
+        },
+        { 'CF-Connecting-IP': '198.51.100.53' },
+      );
       expect(missingTablePost.status).toBe(503);
       expect(missingTablePost.headers.get('Cache-Control')).toContain('no-store');
+
+      // Verify failed write rolled back session & IP dedup claims so retrying after 0014 migration succeeds (201, not 409)
+      await db.exec(`
+        CREATE TABLE investor_life_open_summary (
+          birth_tier TEXT PRIMARY KEY,
+          total_runs INTEGER NOT NULL DEFAULT 0,
+          lifespan_age_sum INTEGER NOT NULL DEFAULT 0,
+          retired_60_count INTEGER NOT NULL DEFAULT 0,
+          cyber_longevity_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE investor_life_open_buckets (
+          birth_tier TEXT NOT NULL,
+          dimension TEXT NOT NULL,
+          bucket_key TEXT NOT NULL,
+          run_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (birth_tier, dimension, bucket_key)
+        );
+      `);
+      const retryAfterMigration = await postJson(
+        {
+          ...validPayload,
+          sessionId: 'valid-life-sess-503',
+        },
+        { 'CF-Connecting-IP': '198.51.100.53' },
+      );
+      expect(retryAfterMigration.status).toBe(201);
     } finally {
       db.close();
     }

@@ -1,5 +1,6 @@
+import { isBirthTierId } from './birth.js';
 import { ENDING_BY_ID } from './endings.js';
-import { classifyWealthBand, LIFE_AXIS_LABELS } from './era-context.js';
+import { classifyWealthBand, getAdaptiveCityLabel, LIFE_AXIS_LABELS } from './era-context.js';
 import type {
   BirthTierId,
   EndingId,
@@ -136,6 +137,21 @@ export function migrateLegacyCodexV1(rawV1: string | null): LifeArchiveRecord[] 
   }
 }
 
+function isValidArchiveRecord(value: unknown): value is LifeArchiveRecord {
+  if (!value || typeof value !== 'object') return false;
+  const r = value as Partial<LifeArchiveRecord>;
+  return (
+    typeof r.id === 'string' &&
+    typeof r.runSignature === 'string' &&
+    typeof r.title === 'string' &&
+    typeof r.birthYear === 'number' &&
+    typeof r.finalYear === 'number' &&
+    typeof r.finalAge === 'number' &&
+    typeof r.finalNetWorthMan === 'number' &&
+    isBirthTierId(r.birthTier)
+  );
+}
+
 export function readLifeArchive(storageOverride?: StorageLike | null): LifeArchiveStorage {
   const storage = getBrowserStorage(storageOverride);
   if (!storage) return { version: 2, records: [] };
@@ -145,7 +161,10 @@ export function readLifeArchive(storageOverride?: StorageLike | null): LifeArchi
     if (rawV2) {
       const parsed = JSON.parse(rawV2) as LifeArchiveStorage;
       if (parsed && parsed.version === 2 && Array.isArray(parsed.records)) {
-        return { version: 2, records: parsed.records.slice(0, MAX_ARCHIVE_ENTRIES) };
+        const validRecords = parsed.records
+          .filter(isValidArchiveRecord)
+          .slice(0, MAX_ARCHIVE_ENTRIES);
+        return { version: 2, records: validRecords };
       }
     }
 
@@ -196,7 +215,7 @@ export function buildArchiveRecordFromState(
     seed: profile.seed,
     birthYear: profile.birthYear,
     finalYear: result.finalYear,
-    birthCityName: profile.birthCityName,
+    birthCityName: getAdaptiveCityLabel(profile.birthCityName, profile.birthYear),
     birthTier: profile.birthTier,
     cohortLabel: profile.cohortLabel,
     finalAge: result.finalAge,

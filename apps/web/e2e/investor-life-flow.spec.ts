@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', () => {
-  test('Home entry, /tools cross-link, /sitemap.xml & /privacy expose /investor-life cleanly', async ({
+test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.0) E2E', () => {
+  test('Home entry, /tools cross-link, /sitemap.xml & /privacy expose /investor-life v4.0 cleanly', async ({
     page,
     request,
   }) => {
@@ -33,8 +33,9 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     const navTabs = page.locator('header[data-site-nav] a[data-nav-tab]');
     await expect(navTabs).toHaveCount(3);
 
-    // Home featured investor-life entry section navigates to /investor-life
+    // Home featured life simulation entry section navigates to /investor-life
     await expect(page.getByTestId('home-investor-life-section')).toBeVisible();
+    await expect(page.getByTestId('home-investor-life-section')).toContainText('한 평생');
     await page.getByTestId('home-open-investor-life').click();
     await expect(page).toHaveURL(/\/investor-life$/);
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
@@ -47,6 +48,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       'href',
       '/investor-life',
     );
+    await expect(page.getByTestId('tools-open-investor-life')).toContainText('0세로 태어나');
 
     // /sitemap.xml includes /investor-life and omits /bear-market
     const sitemapRes = await request.get('/sitemap.xml');
@@ -55,17 +57,18 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(sitemapText).toContain('/investor-life</loc>');
     expect(sitemapText).not.toContain('/bear-market</loc>');
 
-    // /privacy discloses /investor-life anonymous hashed stats & batch telemetry
+    // /privacy discloses /investor-life v4.0 local archive, 10-year age buckets & hashed stats
     await page.goto('/privacy');
     await expect(page.locator('main')).toContainText('/investor-life');
+    await expect(page.locator('main')).toContainText('내 인생 아카이브');
     await expect(page.locator('main')).toContainText('단방향 해시(SHA-256)');
-    await expect(page.locator('main')).toContainText('5세 단위 연령 구간');
+    await expect(page.locator('main')).toContainText('10세 단위 연령 구간');
     await expect(page.locator('main')).toContainText('엔딩 반응');
 
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Birth roll & reroll -> 10-to-60 yearly play with 1-click & keyboard -> portfolio adjustment -> epilogue SVG chart, codex persistence, PNG card & API', async ({
+  test('Desktop v4.0 full-life play: v1->v2 archive migration, 0-to-end variable skip, 2-layer ledger, open ending SVG chart, infinite archive, PNG card & 0014 D1 API', async ({
     page,
     request,
     baseURL,
@@ -77,67 +80,116 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
 
     await page.goto('/investor-life');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    // 1. Verify safe one-time v1 codex -> v2 infinite archive localStorage migration
     await page.evaluate(() => {
+      window.localStorage.removeItem('round-investor-life-archive-v2');
+      window.localStorage.removeItem('round-investor-life-session-v1');
+      window.localStorage.setItem(
+        'round-investor-life-codex-v1',
+        JSON.stringify({
+          unlocked: {
+            early_fire_quiet: {
+              count: 2,
+              firstUnlockedAt: '2026-12-01T00:00:00.000Z',
+              bestNetWorthMan: 120000,
+            },
+          },
+        }),
+      );
+    });
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-archive-count')).toHaveText('1편');
+    await page.getByTestId('il-archive-toggle').click();
+    await expect(page.getByTestId('il-archive-list')).toBeVisible();
+    await expect(page.getByTestId('il-archive-item-v1_early_fire_quiet')).toBeVisible();
+    const v1StillPreserved = await page.evaluate(() =>
+      Boolean(window.localStorage.getItem('round-investor-life-codex-v1')),
+    );
+    expect(v1StillPreserved).toBe(true);
+
+    // Clear storage for a clean fresh run
+    await page.evaluate(() => {
+      window.localStorage.removeItem('round-investor-life-archive-v2');
       window.localStorage.removeItem('round-investor-life-codex-v1');
       window.localStorage.removeItem('round-investor-life-session-v1');
     });
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-archive-count')).toHaveText('0편');
 
-    // Codex starts at 0 / 46 and expands cleanly
-    await expect(page.getByTestId('il-codex-count')).toHaveText('0 / 46');
-    await page.getByTestId('il-codex-toggle').click();
-    await expect(page.getByTestId('il-codex-list')).toBeVisible();
-    await expect(page.getByTestId('il-codex-item-early_fire_quiet')).toHaveAttribute(
-      'data-unlocked',
-      'false',
-    );
-    await page.getByTestId('il-codex-toggle').click();
-
-    // Roll birth & test reroll button
+    // Roll birth & verify zero probability badge ('이 조합 확률')
     await page.getByTestId('il-birth-btn').click();
     await expect(page.getByTestId('il-birth-card')).toBeVisible();
     await expect(page.getByTestId('il-birth-year')).toBeVisible();
     await expect(page.getByTestId('il-birth-region')).toBeVisible();
     await expect(page.getByTestId('il-birth-tier')).toBeVisible();
+    await expect(page.getByTestId('il-birth-card')).not.toContainText('이 조합 확률');
 
     await page.getByTestId('il-reroll-btn').click();
     await expect(page.getByTestId('il-birth-card')).toBeVisible();
 
-    // Start playing from deterministic seed so flow is smooth & fast
+    // Start playing deterministic 1983 modern seed from age 0
     await page.goto('/investor-life?seed=20260401');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('il-birth-card')).toBeVisible();
+    await expect(page.getByTestId('il-birth-year')).toHaveText('1983');
     await page.getByTestId('il-start-life-btn').click();
 
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
-    await expect(page.getByTestId('il-age-display')).toContainText('10세');
-    await expect(page.getByTestId('il-event-title')).toContainText('열 살 설날 세뱃돈 봉투');
+    await expect(page.getByTestId('il-age-display')).toContainText('0세');
+    await expect(page.getByTestId('il-event-title')).toContainText('0세 첫울음과 돌잡이 상 앞의 선택');
+    // At age 0..14 everyday tier, stock ticker stays hidden and era 1-line scene is shown
+    await expect(page.getByTestId('il-era-headline')).toBeVisible();
+    await expect(page.getByTestId('il-market-strip')).toHaveCount(0);
 
-    // Choice 1 via mouse click -> advances immediately to age 11 + records chronicle + updates stats
+    // Choice 1 via mouse click -> advances via variable skip, shows Layer 1 feedback & Layer 2 ledger/chronicle
     await page.getByTestId('il-choice-0').click();
-    await expect(page.getByTestId('il-age-display')).toContainText('11세');
+    const ageAfterTurn1 = Number.parseInt(
+      ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+      10,
+    );
+    expect(ageAfterTurn1).toBeGreaterThanOrEqual(1);
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+
     const mobileChronicleToggle = page.getByTestId('il-mobile-chronicle-toggle');
     if (await mobileChronicleToggle.isVisible()) {
       await mobileChronicleToggle.click();
       await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+      await page.getByTestId('il-mobile-ledger-tab').click();
+      await expect(page.getByTestId('il-cumulative-ledger')).toBeVisible();
       await page.getByTestId('il-mobile-sheet-close').click();
     } else {
       await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
+      await page.getByTestId('il-ledger-tab').click();
+      await expect(page.getByTestId('il-cumulative-ledger')).toBeVisible();
     }
 
-    // Choice 2 via keyboard shortcut '1' -> advances cleanly to age 12
+    // Choice 2 via keyboard shortcut '1' -> advances age cleanly
     await page.keyboard.press('1');
-    await expect(page.getByTestId('il-age-display')).toContainText('12세');
+    const ageAfterTurn2 = Number.parseInt(
+      ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+      10,
+    );
+    expect(ageAfterTurn2).toBeGreaterThanOrEqual(ageAfterTurn1);
 
-    // Play rapidly through to age 20 using 1-click / keyboard cadence
-    for (let step = 0; step < 8; step += 1) {
+    // Advance until age >= 20 to verify adult portfolio controls & financial market strip
+    for (let guard = 0; guard < 20; guard += 1) {
+      const curAge = Number.parseInt(
+        ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+        10,
+      );
+      if (curAge >= 20) break;
       await page.getByTestId('il-choice-0').click();
     }
-    await expect(page.getByTestId('il-age-display')).toContainText('20세');
+    const adultAge = Number.parseInt(
+      ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+      10,
+    );
+    expect(adultAge).toBeGreaterThanOrEqual(20);
+    await expect(page.getByTestId('il-market-strip')).toBeVisible();
 
-    // At age 20+, test quick portfolio preset toggle
     const mobileToggle = page.getByTestId('il-mobile-panel-toggle');
     if (await mobileToggle.isVisible()) {
       await mobileToggle.click();
@@ -145,7 +197,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await page.getByTestId('il-preset-us_focus').click();
     await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
     await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
-    await expect(page.getByTestId('il-alloc-summary')).toContainText('고위험 5%');
+    await expect(page.getByTestId('il-alloc-highRiskPct')).toHaveText('5%');
     if (await mobileToggle.isVisible()) {
       await page.getByTestId('il-mobile-sheet-close').click();
     }
@@ -168,8 +220,8 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       }
     });
 
-    // Complete remaining years up to epilogue (60세 은퇴 or early ending)
-    for (let guard = 0; guard < 45; guard += 1) {
+    // Complete remaining turns through full life (death or 60-year retirement)
+    for (let guard = 0; guard < 90; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) {
         break;
       }
@@ -179,15 +231,18 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       await choices.nth(guard % count).click();
     }
 
-    // Verify Epilogue Stage
+    // Verify Open Ending Epilogue Stage
     const epilogue = page.getByTestId('il-epilogue-stage');
     await expect(epilogue).toBeVisible();
     await expect(page.getByTestId('il-ending-title')).toBeVisible();
-    await expect(page.getByTestId('il-ending-newly-unlocked')).toBeVisible();
+    await expect(page.getByTestId('il-ending-axis')).toBeVisible();
     await expect(page.getByTestId('il-final-networth')).toBeVisible();
     await expect(page.getByTestId('il-butterfly-report')).toBeVisible();
     await expect(page.getByTestId('il-networth-chart')).toBeVisible();
     await expect(page.getByTestId('il-chart-player-path')).toBeVisible();
+    await expect(page.getByTestId('il-stats-section')).toBeVisible();
+    // Player's own life axis is always highlighted in stats breakdown
+    await expect(page.getByTestId('il-stats-section')).toContainText('내 궤적');
 
     // Verify 1-time anonymous completion batch telemetry fired cleanly with zero KRW amounts
     await expect
@@ -217,10 +272,10 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await expect(page.getByTestId('il-reaction-feedback')).toContainText('의견을 남겼습니다');
     await expect(page.getByTestId('il-reaction-fun')).toBeDisabled();
 
-    // Codex updated to 1 / 46
-    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 46');
+    // Infinite archive updated to 1편
+    await expect(page.getByTestId('il-archive-count')).toHaveText('1편');
 
-    // Anonymous stats record button
+    // Anonymous stats record button (hits local D1 0014 tables)
     const [statsRes] = await Promise.all([
       page.waitForResponse(
         (res) => res.url().includes('/api/investor-life/stats') && res.request().method() === 'POST',
@@ -239,7 +294,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       page.waitForEvent('download'),
       page.getByTestId('il-download-png-btn').click(),
     ]);
-    expect(download.suggestedFilename()).toMatch(/^round-investor-life-\d{4}-.+\.png$/);
+    expect(download.suggestedFilename()).toMatch(/^round-life-\d{4}-\d+y-.+\.png$/);
     const downloadedPath = await download.path();
     expect(downloadedPath).toBeTruthy();
     if (downloadedPath) {
@@ -263,23 +318,30 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(types).toContain('WebApplication');
     expect(types).toContain('FAQPage');
 
-    // Reload and confirm codex persists 1 / 46
+    // Reload and confirm infinite archive persists 1편
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 46');
+    await expect(page.getByTestId('il-archive-count')).toHaveText('1편');
 
-    // Direct API security checks
+    // Direct API security checks (v4.0 open-stats schema)
     const origin = baseURL ?? 'http://127.0.0.1:4322';
     const uniqueSess = `e2e-il-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const getApi = await request.get('/api/investor-life/stats?tier=middle');
     expect(getApi.status()).toBe(200);
+    const getApiJson = (await getApi.json()) as { avgLifespanAge: number; wealthBands: unknown[]; lifeAxes: unknown[] };
+    expect(getApiJson.avgLifespanAge).toBeGreaterThan(70);
+    expect(getApiJson.wealthBands).toHaveLength(6);
+    expect(getApiJson.lifeAxes.length).toBeGreaterThanOrEqual(6);
 
     const postBadFields = await request.post('/api/investor-life/stats', {
       headers: { Origin: origin },
       data: {
         birthTier: 'middle',
-        endingId: 'steady_ordinary_life',
+        finalAge: 84,
+        endReason: 'natural_passing',
+        wealthBand: '3_to_6eok',
+        lifeAxis: 'compound_investor',
         sessionId: `${uniqueSess}-bad`,
         finalNetWorthMan: 80000,
       },
@@ -290,7 +352,10 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       headers: { Origin: 'https://evil.example.com' },
       data: {
         birthTier: 'middle',
-        endingId: 'steady_ordinary_life',
+        finalAge: 84,
+        endReason: 'natural_passing',
+        wealthBand: '3_to_6eok',
+        lifeAxis: 'compound_investor',
         sessionId: `${uniqueSess}-cors`,
       },
     });
@@ -305,7 +370,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       data: {
         kind: 'reaction',
         runId: `${uniqueSess}-tel`,
-        endingId: 'steady_ordinary_life',
+        endingId: 'compound_investor',
         reactionCode: 'fun',
         finalNetWorthMan: 50000,
       },
@@ -317,7 +382,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       data: {
         kind: 'reaction',
         runId: `${uniqueSess}-tel-cors`,
-        endingId: 'steady_ordinary_life',
+        endingId: 'compound_investor',
         reactionCode: 'fun',
       },
     });
@@ -326,7 +391,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Mobile 390x780 zero-swipe 1-screen play, equal-weight shuffled choices, bottom-sheet drawers & dark mode audit', async ({
+  test('Mobile 390x780 & 390x664 zero-swipe 1-screen play across 1901 historic & 2012 future eras, 2-tab bottom-sheet drawers, 360x640 narrow audit & dark mode', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -336,9 +401,6 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
 
     await page.setViewportSize({ width: 390, height: 780 });
     await page.emulateMedia({ colorScheme: 'light' });
-    // Seed 4 -> 1998 GenZ birth so split_us_etf_genz is unlocked at age 10 and shuffled to index 2 (not last)
-    await page.goto('/investor-life?seed=4');
-    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
     const runLayoutAudit = async () =>
       page.evaluate(() => {
@@ -370,50 +432,6 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
         };
       });
 
-    // Birth card light audit (with codex open)
-    await page.getByTestId('il-codex-toggle').click();
-    const birthLight = await runLayoutAudit();
-    expect(birthLight.bodyBg).toBe('rgb(244, 242, 235)');
-    expect(birthLight.overflowPx).toBeLessThanOrEqual(1);
-    expect(birthLight.unauthorizedShadows).toEqual([]);
-    expect(birthLight.monoHangul).toEqual([]);
-
-    // Enter playing phase -> bulky top Astro header collapses on mobile
-    await page.getByTestId('il-start-life-btn').click();
-    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
-    await expect(page.locator('[data-il-page-header]')).toBeHidden();
-
-    // 1. Unlocked special choice has identical styling, zero '해금' badge, zero spoiler detail, and is shuffled
-    await page.mouse.move(0, 0);
-    const choicesCheck = await page.evaluate(() => {
-      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid^="il-choice-"]'));
-      return buttons.map((btn) => ({
-        choiceId: btn.getAttribute('data-choice-id'),
-        text: (btn.textContent ?? '').trim(),
-        className: btn.className,
-      }));
-    });
-    expect(choicesCheck).toHaveLength(4);
-    const specialChoiceIdx = choicesCheck.findIndex((c) => c.choiceId === 'split_us_etf_genz');
-    expect(specialChoiceIdx).toBeGreaterThanOrEqual(0);
-    expect(specialChoiceIdx).toBeLessThan(3); // Shuffled away from last position
-    for (let idx = 0; idx < choicesCheck.length; idx += 1) {
-      const c = choicesCheck[idx]!;
-      expect(c.text).not.toContain('해금');
-      expect(c.text).not.toContain('전용 선택지');
-      expect(c.text).not.toContain('변동성을 처음 겪습니다');
-      expect(c.className).toBe(choicesCheck[0]!.className);
-      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
-        'background-color',
-        'rgb(250, 249, 245)',
-      );
-      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
-        'border-color',
-        'rgb(220, 215, 202)',
-      );
-    }
-
-    // 2. Verify Turn 1 AND Turn 2 (with 직전 결과) fit cleanly inside 390x780 without vertical swipe
     const assertFitsSingleMobileScreen = async () => {
       const metrics = await page.evaluate(() => {
         const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
@@ -438,55 +456,127 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       expect(metrics.eventCardBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
     };
 
+    // Part A: 1901 Historic Era Birth (seed=7) -> era-adaptive city/copy, 0세 single-screen play & 2-tab mobile sheet
+    await page.goto('/investor-life?seed=7');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-birth-year')).toHaveText('1901');
+    await expect(page.getByTestId('il-birth-card')).toContainText('대한제국 말기');
+    await expect(page.getByTestId('il-birth-card')).not.toContainText('이 조합 확률');
+    await expect(page.getByTestId('il-birth-card')).not.toContainText('신도시 청약');
+
+    await page.getByTestId('il-archive-toggle').click();
+    const birthLight = await runLayoutAudit();
+    expect(birthLight.bodyBg).toBe('rgb(244, 242, 235)');
+    expect(birthLight.overflowPx).toBeLessThanOrEqual(1);
+    expect(birthLight.unauthorizedShadows).toEqual([]);
+    expect(birthLight.monoHangul).toEqual([]);
+
+    await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.getByTestId('il-age-display')).toContainText('0세');
+    await expect(page.getByTestId('il-era-headline')).toBeVisible();
+    await expect(page.getByTestId('il-market-strip')).toHaveCount(0);
+
+    // Turn 1 fits cleanly inside ONE 390x780 viewport
     await assertFitsSingleMobileScreen();
 
-    const playLight = await runLayoutAudit();
-    expect(playLight.overflowPx).toBeLessThanOrEqual(1);
-    expect(playLight.unauthorizedShadows).toEqual([]);
-    expect(playLight.monoHangul).toEqual([]);
-
-    // 3. Age 10: tapping 자산·부동산 opens visible in-viewport bottom sheet with 20세 notice, closes via Escape
-    await page.getByTestId('il-mobile-panel-toggle').click();
-    const age10Sheet = page.getByTestId('il-mobile-sheet-assets');
-    await expect(age10Sheet).toBeVisible();
-    await expect(page.getByTestId('il-age20-notice')).toBeVisible();
-    const age10NoticeBox = await page.getByTestId('il-age20-notice').boundingBox();
-    expect(age10NoticeBox).not.toBeNull();
-    expect(age10NoticeBox!.y).toBeGreaterThan(0);
-    expect(age10NoticeBox!.y + age10NoticeBox!.height).toBeLessThanOrEqual(780);
-    await page.keyboard.press('Escape');
-    await expect(age10Sheet).toBeHidden();
-
-    // Advance 1 turn -> Turn 2 with 직전 결과 still fits inside ONE 390x780 viewport!
+    // Advance 1 turn -> Turn 2 with Layer-1 직전 결과 delta strip STILL fits inside ONE 390x780 viewport
     await page.getByTestId('il-choice-0').click();
-    await expect(page.getByTestId('il-age-display')).toContainText('11세');
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
     await assertFitsSingleMobileScreen();
 
-    // 4. Tapping 연대기 opens mobile chronicle bottom sheet cleanly in viewport
+    // Open 자산·주거 at childhood -> shows age-20 notice inside viewport & closes via Escape
+    await page.getByTestId('il-mobile-panel-toggle').click();
+    const youthSheet = page.getByTestId('il-mobile-sheet-assets');
+    await expect(youthSheet).toBeVisible();
+    await expect(page.getByTestId('il-age20-notice')).toBeVisible();
+    const noticeBox = await page.getByTestId('il-age20-notice').boundingBox();
+    expect(noticeBox).not.toBeNull();
+    expect(noticeBox!.y).toBeGreaterThan(0);
+    expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(780);
+    await page.keyboard.press('Escape');
+    await expect(youthSheet).toBeHidden();
+
+    // Open 누적·연대기 2-tab mobile sheet -> verify 연대기 + 누적 영향 tab
     await page.getByTestId('il-mobile-chronicle-toggle').click();
     const chronSheet = page.getByTestId('il-mobile-sheet-chronicle');
     await expect(chronSheet).toBeVisible();
-    await expect(page.getByTestId('il-chronicle-feed')).toBeVisible();
-    await expect(page.getByTestId('il-chronicle-feed')).toContainText('10세');
+    await expect(page.getByTestId('il-chronicle-feed')).toContainText('0세');
+    await page.getByTestId('il-mobile-ledger-tab').click();
+    await expect(page.getByTestId('il-cumulative-ledger')).toBeVisible();
     await page.getByTestId('il-mobile-sheet-close').click();
     await expect(chronSheet).toBeHidden();
 
-    // Advance to age 20 to verify adult 4-asset allocation bottom sheet & housing panel
-    for (let step = 0; step < 9; step += 1) {
+    // Part B: 2012 Future Alpha Era (seed=4) -> 5-choice unlocked turn at age 10, 390x664 fit, adult sheet, 360x640 narrow audit & dark mode
+    await page.goto('/investor-life?seed=4');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.getByTestId('il-birth-year')).toHaveText('2012');
+    await page.getByTestId('il-start-life-btn').click();
+
+    // Advance early childhood turns to reach age 10 (열 살 설날 세뱃돈 봉투 with unlocked split_us_etf_genz)
+    for (let step = 0; step < 8; step += 1) {
+      const curAge = Number.parseInt(
+        ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+        10,
+      );
+      if (curAge >= 10) break;
       await page.getByTestId('il-choice-0').click();
     }
-    await expect(page.getByTestId('il-age-display')).toContainText('20세');
+    await expect(page.getByTestId('il-age-display')).toContainText('10세');
+    await expect(page.getByTestId('il-event-title')).toContainText('열 살 설날 세뱃돈 봉투');
 
-    // 5. Open 자산·부동산 at age 20+: immediately visible in viewport, 4 assets sum to 100%, preset & +10% work
+    // 5-choice unlocked turn: identical styling, zero '해금' badge, zero spoiler text, fits 390x780 & 390x664
+    await page.mouse.move(0, 0);
+    const choicesCheck = await page.evaluate(() => {
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[data-testid^="il-choice-"]'),
+      );
+      return buttons.map((btn) => ({
+        choiceId: btn.getAttribute('data-choice-id'),
+        text: (btn.textContent ?? '').trim(),
+        className: btn.className,
+      }));
+    });
+    expect(choicesCheck).toHaveLength(5);
+    expect(choicesCheck.some((c) => c.choiceId === 'split_us_etf_genz')).toBe(true);
+    for (let idx = 0; idx < choicesCheck.length; idx += 1) {
+      const c = choicesCheck[idx]!;
+      expect(c.text).not.toContain('해금');
+      expect(c.text).not.toContain('전용 선택지');
+      expect(c.className).toBe(choicesCheck[0]!.className);
+      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
+        'background-color',
+        'rgb(250, 249, 245)',
+      );
+      await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
+        'border-color',
+        'rgb(220, 215, 202)',
+      );
+    }
+    await assertFitsSingleMobileScreen();
+
+    // Compact 390x664 (iPhone Safari toolbar visible) still fits 5 choices + Layer-1 feedback!
+    await page.setViewportSize({ width: 390, height: 664 });
+    await assertFitsSingleMobileScreen();
+    await page.setViewportSize({ width: 390, height: 780 });
+
+    // Advance to age >= 20 to verify adult 4-asset allocation bottom sheet & housing panel
+    for (let step = 0; step < 14; step += 1) {
+      const curAge = Number.parseInt(
+        ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+        10,
+      );
+      if (curAge >= 20) break;
+      await page.getByTestId('il-choice-0').click();
+    }
+    const adultAgeText = (await page.getByTestId('il-age-display').textContent()) ?? '';
+    expect(Number.parseInt(adultAgeText.replace(/\D/g, ''), 10)).toBeGreaterThanOrEqual(20);
+
     await page.getByTestId('il-mobile-panel-toggle').click();
     await expect(page.getByTestId('il-mobile-sheet-assets')).toBeVisible();
 
     const summaryBefore = (await page.getByTestId('il-alloc-summary').textContent()) ?? '';
-    expect(summaryBefore).toContain('예금');
-    expect(summaryBefore).toContain('국내');
-    expect(summaryBefore).toContain('미국');
-    expect(summaryBefore).toContain('고위험');
     const pctsBefore = [...summaryBefore.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
     expect(pctsBefore).toHaveLength(4);
     expect(pctsBefore.reduce((a, b) => a + b, 0)).toBe(100);
@@ -502,7 +592,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     const pctsAfter = [...summaryAfter.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
     expect(pctsAfter.reduce((a, b) => a + b, 0)).toBe(100);
 
-    // Audit open bottom sheet layout in light & dark mode (zero shadow, zero overflow, zero mono Hangul)
+    // Light & dark audit while sheet is open
     const sheetLightAudit = await runLayoutAudit();
     expect(sheetLightAudit.overflowPx).toBeLessThanOrEqual(1);
     expect(sheetLightAudit.unauthorizedShadows).toEqual([]);
@@ -510,8 +600,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
 
     // Keyboard shortcut '1' must stay paused while bottom sheet is open
     await page.keyboard.press('1');
-    await expect(page.getByTestId('il-age-display')).toContainText('20세');
-    // Housing action button is rendered inside the adult bottom sheet
+    await expect(page.getByTestId('il-age-display')).toHaveText(adultAgeText);
     await expect(page.getByTestId('il-quick-buy-home')).toBeAttached();
 
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -522,31 +611,14 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(sheetDarkAudit.monoHangul).toEqual([]);
     await page.emulateMedia({ colorScheme: 'light' });
 
-    // Close via backdrop click at top of viewport (above the bottom sheet)
+    // Close via backdrop click above the sheet
     await page.getByTestId('il-mobile-sheet-backdrop').click({ position: { x: 195, y: 40 } });
     await expect(page.getByTestId('il-mobile-sheet-assets')).toBeHidden();
 
-    // 6. Stress-verify 5-choice unlocked turn + 직전 결과 on both 390x780 & 390x664 (iPhone Safari height)
-    // and verify 1억+ net worth never truncates on 360x640
-    await page.goto('/investor-life?seed=5');
-    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await page.getByTestId('il-start-life-btn').click();
-    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
-    for (const idx of [2, 2, 0, 1, 2, 1, 2, 0, 0, 0, 2, 2]) {
-      await page.getByTestId(`il-choice-${idx}`).click();
-    }
-    await expect(page.getByTestId('il-event-title')).toContainText('첫 직장 입사와 커리어 출발선');
-    await expect(page.locator('[data-testid^="il-choice-"]')).toHaveCount(5);
-    await expect(page.getByTestId('il-last-feedback')).toBeVisible();
-    await assertFitsSingleMobileScreen();
-
-    // Also fits inside compact 390x664 (iPhone Safari visible toolbar height)
-    await page.setViewportSize({ width: 390, height: 664 });
-    await assertFitsSingleMobileScreen();
-
-    // Verify 360x640 narrow screen has zero horizontal overflow and zero net worth clipping at 1억+
+    // Narrow 360x640 check: zero horizontal overflow, zero net worth clipping, zero market strip overflow
     await page.setViewportSize({ width: 360, height: 640 });
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 5; step += 1) {
+      if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
       await page.getByTestId('il-choice-0').click();
     }
     const narrowCheck = await page.evaluate(() => {
@@ -562,15 +634,18 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(narrowCheck.nwTruncated).toBe(false);
     expect(narrowCheck.mktOverflow).toBe(false);
 
-    // Restore 390x780, advance rapidly to epilogue and audit dark mode
+    // Restore 390x780, finish life to epilogue and audit dark mode
     await page.setViewportSize({ width: 390, height: 780 });
-    for (let guard = 0; guard < 45; guard += 1) {
+    for (let guard = 0; guard < 90; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
-      await page.getByTestId('il-choice-0').click();
+      const choices = page.locator('[data-testid^="il-choice-"]');
+      const count = await choices.count();
+      if (count === 0) break;
+      await choices.nth(0).click();
     }
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
     await expect(page.locator('[data-il-page-header]')).toBeVisible();
-    await page.getByTestId('il-codex-toggle').click();
+    await page.getByTestId('il-archive-toggle').click();
 
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveClass(/dark/);
@@ -609,12 +684,17 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.getByTestId('il-age-display')).toContainText('0세');
 
-    // Play 4 turns (ages 10 -> 14) so picks.length === 4 >= 3
+    // Play 4 turns so picks.length === 4 >= 3
     for (let step = 0; step < 4; step += 1) {
       await page.getByTestId('il-choice-0').click();
     }
-    await expect(page.getByTestId('il-age-display')).toContainText('14세');
+    const ageAtAbandon = Number.parseInt(
+      ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+      10,
+    );
+    expect(ageAtAbandon).toBeGreaterThanOrEqual(4);
 
     // Trigger pagehide so the real navigator.sendBeacon handler fires and hits the real API (201)
     const [beaconRes] = await Promise.all([
@@ -654,7 +734,7 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     const payload = JSON.parse(rawBody) as Record<string, unknown>;
     expect(payload.kind).toBe('run_batch');
     expect(payload.outcomeType).toBe('abandoned');
-    expect(payload.finalAge).toBe(14);
+    expect(payload.finalAge).toBe(ageAtAbandon);
     expect(Array.isArray(payload.picks)).toBe(true);
     expect((payload.picks as unknown[]).length).toBe(4);
     expect('finalNetWorthMan' in payload).toBe(false);

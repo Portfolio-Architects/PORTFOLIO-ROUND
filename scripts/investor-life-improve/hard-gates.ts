@@ -201,7 +201,7 @@ function run200SeedIntegritySimulation(
           errors.push(`Null currentEvent in seed ${i}`);
           break;
         }
-        if (seen.has(ev.id) && state.age < 95) {
+        if (seen.has(ev.id)) {
           errors.push(`Repeated event ${ev.id} in seed ${i} at age ${state.age}`);
           break;
         }
@@ -235,6 +235,12 @@ function run200SeedIntegritySimulation(
       if (state.phase !== 'ended' || !state.result) {
         errors.push(`Seed ${i} did not terminate cleanly within 120 turns (age ${state.age})`);
       } else {
+        const lastHist = state.netWorthHistory[state.netWorthHistory.length - 1];
+        if (!lastHist || lastHist.netWorthMan !== state.result.finalNetWorthMan) {
+          errors.push(
+            `Terminal netWorthHistory mismatch in seed ${i}: history=${lastHist?.netWorthMan} vs final=${state.result.finalNetWorthMan}`,
+          );
+        }
         endedStates.push(state);
       }
       if (errors.length >= 10) break;
