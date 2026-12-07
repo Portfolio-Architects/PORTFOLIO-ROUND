@@ -140,8 +140,8 @@ export function resolveContextualInvestEffect(
       [bucketField]: Math.round(partial * 0.9),
       statsDelta: {
         literacy: Math.max(0, (statsDelta?.literacy ?? 3) - 3),
-        happiness: -3,
-        health: -2,
+        happiness: Math.min(statsDelta?.happiness ?? 0, -3),
+        health: Math.min(statsDelta?.health ?? 0, -2),
       },
       outcomeText:
         thinCashText ??
@@ -153,16 +153,19 @@ export function resolveContextualInvestEffect(
 
   if (ctx?.forceOutcome !== 'success') {
     if (thinCash) {
-      const affordable = Math.max(0, Math.min(state.cashMan, Math.round(amountMan * 0.45)));
-      const friction = state.cashMan < 300 ? 150 : 0;
+      const friction = state.cashMan < 300 ? Math.min(state.cashMan, 120) : 0;
+      const affordable = Math.max(
+        0,
+        Math.min(state.cashMan - friction, Math.round(amountMan * 0.45)),
+      );
       return {
         cashDeltaMan: -(affordable + friction),
         [bucketField]: affordable,
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, Math.round((statsDelta?.literacy ?? 4) * 0.5)),
-          happiness: -3,
-          health: -2,
+          happiness: Math.min(statsDelta?.happiness ?? 0, -3),
+          health: Math.min(statsDelta?.health ?? 0, -2),
         },
         ...(addFlags && affordable >= 200 ? { addFlags } : {}),
         outcomeText:
@@ -180,8 +183,8 @@ export function resolveContextualInvestEffect(
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, (statsDelta?.literacy ?? 4) - 2),
-          happiness: -3,
-          health: -1,
+          happiness: Math.min(statsDelta?.happiness ?? 0, -3),
+          health: Math.min(statsDelta?.health ?? 0, -1),
         },
         ...(setAllocation ? { setAllocation } : {}),
         ...(addFlags ? { addFlags } : {}),
@@ -200,7 +203,10 @@ export function resolveContextualInvestEffect(
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, (statsDelta?.literacy ?? 4) - 2),
-          happiness: -2,
+          happiness: Math.min(statsDelta?.happiness ?? 0, -2),
+          ...(statsDelta?.health !== undefined && statsDelta.health < 0
+            ? { health: statsDelta.health }
+            : {}),
         },
         ...(setAllocation ? { setAllocation } : {}),
         ...(addFlags ? { addFlags } : {}),

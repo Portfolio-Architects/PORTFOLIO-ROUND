@@ -33,6 +33,37 @@ export interface SkewedEventReport {
   choiceShares: Array<{ choiceId: string; sharePct: number }>;
 }
 
+export interface DeadChoiceEventReport {
+  eventId: string;
+  category: string;
+  minAge: number;
+  maxAge: number;
+  totalPicks: number;
+  deadChoiceIds: string[];
+  minUnconditionalSharePct: number;
+  normalizedEntropy: number;
+  choiceShares: Array<{ choiceId: string; sharePct: number }>;
+}
+
+export interface ConditionalChoiceAlert {
+  eventId: string;
+  choiceId: string;
+  visibleCount: number;
+  pickCount: number;
+  conditionalPickRatePct: number;
+  issue: 'never_visible' | 'dead_unlock' | 'dominant_unlock';
+}
+
+export interface ArcBalanceRow {
+  arcId: string;
+  entered: number;
+  completed: number;
+  completionRatePct: number;
+  successCount: number;
+  failCount: number;
+  successRatePct: number;
+}
+
 export interface BlindSpotEventReport {
   eventId: string;
   category: string;
@@ -81,10 +112,14 @@ export interface DiagnosisReport {
   fitness: FitnessScoreBreakdown;
   metrics: {
     avgChoiceNormalizedEntropy: number;
+    avgChoicePersonaJsd: number;
     evaluatedChoiceEvents: number;
     skewedEventCount: number;
+    deadChoiceEventCount: number;
+    conditionalChoiceAlertCount: number;
     exposedEventCount: number;
     zeroExposureEventCount: number;
+    maxNonMilestoneExposurePct: number;
     reachedEndingsCount: number;
     maxEndingSharePct: number;
     maxEndingId: EndingId;
@@ -106,6 +141,9 @@ export interface DiagnosisReport {
   };
   topBottlenecks: DiagnosisBottleneck[];
   skewedEvents: SkewedEventReport[];
+  deadChoiceEvents: DeadChoiceEventReport[];
+  conditionalChoiceAlerts: ConditionalChoiceAlert[];
+  arcBalanceSummary: ArcBalanceRow[];
   zeroExposureEvents: BlindSpotEventReport[];
   rareExposureEvents: BlindSpotEventReport[];
   endingDistribution: EndingDistributionRow[];
@@ -141,16 +179,20 @@ function median(values: number[]): number {
   return Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
-function normalizedShannonEntropy(probabilities: number[], numCategories: number): number {
-  if (numCategories <= 1) return 1;
+function shannonEntropyBits(probabilities: number[]): number {
   let h = 0;
   for (const p of probabilities) {
     if (p > 0) {
       h -= p * Math.log2(p);
     }
   }
+  return h;
+}
+
+function normalizedShannonEntropy(probabilities: number[], numCategories: number): number {
+  if (numCategories <= 1) return 1;
   const maxH = Math.log2(numCategories);
-  return maxH > 0 ? clamp(h / maxH, 0, 1) : 1;
+  return maxH > 0 ? clamp(shannonEntropyBits(probabilities) / maxH, 0, 1) : 1;
 }
 
 export function deterministicRunSeed(runIndex: number): number {
@@ -208,10 +250,42 @@ export function evaluateSimulationSync(options: {
       const activeEvents = getActiveLifeEvents();
       const eventExposure = new Map<string, number>();
       const strategicPicks = new Map<string, Map<string, number>>();
+      const personaPicks = new Map<string, Map<PersonaId, Map<string, number>>>();
+      const conditionalStats = new Map<string, { eventId: string; choiceId: string; visible: number; picked: number }>();
       for (const ev of activeEvents) {
         eventExposure.set(ev.id, 0);
         strategicPicks.set(ev.id, new Map<string, number>());
+        personaPicks.set(ev.id, new Map<PersonaId, Map<string, number>>());
+        for (const ch of ev.choices) {
+          if (ch.condition) {
+            conditionalStats.set(`${ev.id}:${ch.id}`, {
+              eventId: ev.id,
+              choiceId: ch.id,
+              visible: 0,
+              picked: 0,
+            });
+          }
+        }
       }
+
+      const ARC_FLAG_PREFIX: Record<string, string> = {
+        arc_startup: 'arc_startup',
+        arc_realestate: 'arc_realestate',
+        arc_global: 'arc_global',
+        arc_corporate: 'arc_corporate',
+        arc_leverage: 'arc_leverage',
+        arc_family_care: 'arc_family',
+        arc_side_business: 'arc_side',
+      };
+      const arcCounters = new Map<
+        string,
+        { entered: number; successCount: number; failCount: number }
+      >(
+        Object.keys(ARC_FLAG_PREFIX).map((id) => [
+          id,
+          { entered: 0, successCount: 0, failCount: 0 },
+        ]),
+      );
 
       const personaCounts: Record<PersonaId, number> = {
         random_explorer: 0,
@@ -300,9 +374,28 @@ export function evaluateSimulationSync(options: {
           botRng = picked.rngState;
 
           if (persona.isStrategic) {
+            for (const ch of choices) {
+              if (ch.condition) {
+                const cStat = conditionalStats.get(`${ev.id}:${ch.id}`);
+                if (cStat) cStat.visible += 1;
+              }
+            }
+            if (picked.choice.condition) {
+              const cStat = conditionalStats.get(`${ev.id}:${picked.choice.id}`);
+              if (cStat) cStat.picked += 1;
+            }
             const counts = strategicPicks.get(ev.id);
             if (counts) {
               counts.set(picked.choice.id, (counts.get(picked.choice.id) ?? 0) + 1);
+            }
+            const byPersona = personaPicks.get(ev.id);
+            if (byPersona) {
+              let pm = byPersona.get(persona.id);
+              if (!pm) {
+                pm = new Map<string, number>();
+                byPersona.set(persona.id, pm);
+              }
+              pm.set(picked.choice.id, (pm.get(picked.choice.id) ?? 0) + 1);
             }
           }
 
@@ -349,6 +442,18 @@ export function evaluateSimulationSync(options: {
         }
         if (state.activeArcIds.length > 0) {
           arcEnteredRuns += 1;
+          for (const arcId of state.activeArcIds) {
+            const counter = arcCounters.get(arcId);
+            const prefix = ARC_FLAG_PREFIX[arcId];
+            if (counter && prefix) {
+              counter.entered += 1;
+              if (state.flags.includes(`${prefix}_success`)) {
+                counter.successCount += 1;
+              } else if (state.flags.includes(`${prefix}_fail`)) {
+                counter.failCount += 1;
+              }
+            }
+          }
         }
         if (state.flags.some((f) => f.startsWith('arc_') && (f.endsWith('_success') || f.endsWith('_fail')))) {
           arcCompletedRuns += 1;
@@ -379,7 +484,11 @@ export function evaluateSimulationSync(options: {
 
       // 1. Choice Dilemma Score (25 pts)
       const skewedEvents: SkewedEventReport[] = [];
+      const deadChoiceEvents: DeadChoiceEventReport[] = [];
+      const strategicPersonaIds = STRATEGY_PERSONAS.filter((p) => p.isStrategic).map((p) => p.id);
       let entropySum = 0;
+      let jsdSum = 0;
+      let jsdEvaluatedCount = 0;
       let evaluatedChoiceEvents = 0;
 
       for (const ev of activeEvents) {
@@ -395,8 +504,10 @@ export function evaluateSimulationSync(options: {
         const useLiveOnly = liveTotal >= 5 && botTotal === 0;
         const probs: number[] = [];
         const choiceShares: Array<{ choiceId: string; sharePct: number }> = [];
+        const deadChoiceIds: string[] = [];
         let dominantChoiceId = ev.choices[0]!.id;
         let dominantShare = -1;
+        let minUnconditionalShare = 1;
 
         for (const ch of ev.choices) {
           const pBot = botTotal > 0 ? (botMap.get(ch.id) ?? 0) / botTotal : 0;
@@ -412,10 +523,41 @@ export function evaluateSimulationSync(options: {
             dominantShare = p;
             dominantChoiceId = ch.id;
           }
+          if (!ch.condition) {
+            if (p < minUnconditionalShare) minUnconditionalShare = p;
+            if (botTotal + liveTotal >= 25 && p < 0.02) {
+              deadChoiceIds.push(ch.id);
+            }
+          }
         }
 
         const normH = normalizedShannonEntropy(probs, ev.choices.length);
         entropySum += normH;
+        const byPersona = personaPicks.get(ev.id);
+        if (byPersona && ev.choices.length > 1) {
+          const personaDists: number[][] = [];
+          for (const pid of strategicPersonaIds) {
+            const pm = byPersona.get(pid);
+            if (!pm) continue;
+            let pTot = 0;
+            for (const c of pm.values()) pTot += c;
+            if (pTot >= 5) {
+              personaDists.push(ev.choices.map((ch) => (pm.get(ch.id) ?? 0) / pTot));
+            }
+          }
+          if (personaDists.length >= 2) {
+            const meanDist = ev.choices.map(
+              (_, idx) => personaDists.reduce((acc, d) => acc + d[idx]!, 0) / personaDists.length,
+            );
+            const hMeanBits = shannonEntropyBits(meanDist);
+            const avgPersonaHBits =
+              personaDists.reduce((acc, d) => acc + shannonEntropyBits(d), 0) / personaDists.length;
+            const maxJsdBits = Math.min(Math.log2(personaDists.length), Math.log2(ev.choices.length));
+            jsdSum += maxJsdBits > 0 ? clamp((hMeanBits - avgPersonaHBits) / maxJsdBits, 0, 1) : 0;
+            jsdEvaluatedCount += 1;
+          }
+        }
+        const sortedShares = [...choiceShares].sort((a, b) => b.sharePct - a.sharePct);
 
         if (dominantShare >= 0.82) {
           skewedEvents.push({
@@ -427,7 +569,21 @@ export function evaluateSimulationSync(options: {
             dominantChoiceId,
             dominantSharePct: Number((dominantShare * 100).toFixed(1)),
             normalizedEntropy: round2(normH),
-            choiceShares: choiceShares.sort((a, b) => b.sharePct - a.sharePct),
+            choiceShares: sortedShares,
+          });
+        }
+
+        if (deadChoiceIds.length > 0) {
+          deadChoiceEvents.push({
+            eventId: ev.id,
+            category: ev.category,
+            minAge: ev.minAge,
+            maxAge: ev.maxAge,
+            totalPicks: botTotal + liveTotal,
+            deadChoiceIds,
+            minUnconditionalSharePct: Number((minUnconditionalShare * 100).toFixed(1)),
+            normalizedEntropy: round2(normH),
+            choiceShares: sortedShares,
           });
         }
       }
@@ -438,14 +594,73 @@ export function evaluateSimulationSync(options: {
           a.normalizedEntropy - b.normalizedEntropy ||
           b.totalPicks - a.totalPicks,
       );
+      deadChoiceEvents.sort(
+        (a, b) =>
+          a.minUnconditionalSharePct - b.minUnconditionalSharePct ||
+          a.normalizedEntropy - b.normalizedEntropy ||
+          b.totalPicks - a.totalPicks,
+      );
 
       const avgChoiceNormalizedEntropy =
         evaluatedChoiceEvents > 0 ? entropySum / evaluatedChoiceEvents : 0;
+      const avgChoicePersonaJsd = jsdEvaluatedCount > 0 ? jsdSum / jsdEvaluatedCount : 0;
       const skewedRate =
         evaluatedChoiceEvents > 0 ? skewedEvents.length / evaluatedChoiceEvents : 0;
       const choiceDilemmaScore = round2(
         clamp(25 * (0.7 * avgChoiceNormalizedEntropy + 0.3 * (1 - skewedRate)), 0, 25),
       );
+
+      const conditionalChoiceAlerts: ConditionalChoiceAlert[] = [];
+      for (const stat of conditionalStats.values()) {
+        if (runs >= 500 && stat.visible === 0) {
+          conditionalChoiceAlerts.push({
+            eventId: stat.eventId,
+            choiceId: stat.choiceId,
+            visibleCount: 0,
+            pickCount: 0,
+            conditionalPickRatePct: 0,
+            issue: 'never_visible',
+          });
+        } else if (stat.visible >= 25) {
+          const rate = stat.picked / stat.visible;
+          const ratePct = Number((rate * 100).toFixed(1));
+          if (rate < 0.03) {
+            conditionalChoiceAlerts.push({
+              eventId: stat.eventId,
+              choiceId: stat.choiceId,
+              visibleCount: stat.visible,
+              pickCount: stat.picked,
+              conditionalPickRatePct: ratePct,
+              issue: 'dead_unlock',
+            });
+          } else if (rate >= 0.95) {
+            conditionalChoiceAlerts.push({
+              eventId: stat.eventId,
+              choiceId: stat.choiceId,
+              visibleCount: stat.visible,
+              pickCount: stat.picked,
+              conditionalPickRatePct: ratePct,
+              issue: 'dominant_unlock',
+            });
+          }
+        }
+      }
+      conditionalChoiceAlerts.sort(
+        (a, b) => a.conditionalPickRatePct - b.conditionalPickRatePct || b.visibleCount - a.visibleCount,
+      );
+
+      const arcBalanceSummary: ArcBalanceRow[] = [...arcCounters.entries()].map(([arcId, c]) => {
+        const completed = c.successCount + c.failCount;
+        return {
+          arcId,
+          entered: c.entered,
+          completed,
+          completionRatePct: c.entered > 0 ? round2((completed / c.entered) * 100) : 0,
+          successCount: c.successCount,
+          failCount: c.failCount,
+          successRatePct: completed > 0 ? round2((c.successCount / completed) * 100) : 0,
+        };
+      });
 
       // 2. Event Coverage Score (20 pts)
       const zeroExposureEvents: BlindSpotEventReport[] = [];
@@ -454,6 +669,7 @@ export function evaluateSimulationSync(options: {
       let exposedEventCount = 0;
       let healthyExposureCount = 0;
       let overExposedNonMilestone = 0;
+      let maxNonMilestoneExposureShare = 0;
 
       for (const ev of activeEvents) {
         const exp = eventExposure.get(ev.id) ?? 0;
@@ -481,8 +697,14 @@ export function evaluateSimulationSync(options: {
         }
 
         const isUniversalMilestone = ev.minAge === ev.maxAge || (ev.priority ?? 40) >= 92;
-        if (!isUniversalMilestone && exp / runs > 0.65) {
-          overExposedNonMilestone += 1;
+        if (!isUniversalMilestone) {
+          const share = exp / runs;
+          if (share > maxNonMilestoneExposureShare) {
+            maxNonMilestoneExposureShare = share;
+          }
+          if (share > 0.65) {
+            overExposedNonMilestone += 1;
+          }
         }
       }
 
@@ -652,7 +874,18 @@ export function evaluateSimulationSync(options: {
           severity: Math.round(sk.dominantSharePct),
           targetId: sk.eventId,
           summary: `${sk.eventId} 선택지 ${sk.dominantChoiceId} 쏠림 ${sk.dominantSharePct}% (엔트로피 ${sk.normalizedEntropy})`,
-          suggestedDirection: `choiceStatOverrides로 비주류 선택지 보상을 보강해 가짜 딜레마 해소`,
+          suggestedDirection: `사건 트레이드오프 재설계 또는 choiceStatOverrides로 비주류 선택지 보상을 보강해 가짜 딜레마 해소`,
+        });
+      }
+
+      const skewedIdSet = new Set(skewedEvents.map((s) => s.eventId));
+      for (const dc of deadChoiceEvents.filter((d) => !skewedIdSet.has(d.eventId)).slice(0, 3)) {
+        candidates.push({
+          axis: 'choice_dilemma',
+          severity: Math.round(68 - dc.minUnconditionalSharePct * 4),
+          targetId: dc.eventId,
+          summary: `${dc.eventId} 상시 선택지 ${dc.deadChoiceIds.join(', ')} 선택률 ${dc.minUnconditionalSharePct}% (엔트로피 ${dc.normalizedEntropy})`,
+          suggestedDirection: '지배당하는 허수아비 선택지에 현실적 트레이드오프 보상 또는 확률 유혹 분기 부여',
         });
       }
 
@@ -667,14 +900,83 @@ export function evaluateSimulationSync(options: {
         });
       }
 
-      if (maxEndingShare > 0.22) {
+      for (const ca of conditionalChoiceAlerts.slice(0, 2)) {
+        candidates.push({
+          axis: 'choice_dilemma',
+          severity: ca.issue === 'never_visible' ? 72 : 62,
+          targetId: `${ca.eventId}:${ca.choiceId}`,
+          summary: `조건부 선택지 ${ca.eventId}:${ca.choiceId} 상태 이상 (${ca.issue}, 노출 ${ca.visibleCount}회 중 ${ca.conditionalPickRatePct}%)`,
+          suggestedDirection: '해금 선택지가 100% 공짜 정답이거나 3% 미만 함정이 되지 않도록 트레이드오프 조정',
+        });
+      }
+
+      if (maxEndingShare > 0.14) {
         candidates.push({
           axis: 'ending_diversity',
-          severity: Math.round(55 + (maxEndingShare - 0.22) * 150),
+          severity: Math.round(55 + (maxEndingShare - 0.14) * 150),
           targetId: topEnding.endingId,
-          summary: `단일 결말 ${topEnding.endingId}(${topEnding.title}) 비중 ${topEnding.sharePct}% 집중`,
+          summary: `단일 결말 ${topEnding.endingId}(${topEnding.title}) 비중 ${topEnding.sharePct}% 집중 (기준 14% 이하)`,
           suggestedDirection: '결말 분포 편중 완화를 위해 스탯 체감·소득 감쇠 또는 사건 가중치 분산',
         });
+      }
+
+      if (runs >= 500) {
+        if (tierMedianNetWorthMan.middle < 35000 || tierMedianNetWorthMan.middle > 42000) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: 74,
+            targetId: 'middle_median_net_worth',
+            summary: `중위 출발 60세 순자산 중앙값 ${tierMedianNetWorthMan.middle.toLocaleString('en-US')}만 (권장 3.5~4.2억)`,
+            suggestedDirection: '소득 감쇠·생활비·주거비 곡선을 조정해 중위 3.5~4.2억 기준선 유지',
+          });
+        }
+        if (over10EokRate < 0.1 || over10EokRate > 0.15) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: 70,
+            targetId: 'over_10eok_rate',
+            summary: `전체 10억 이상 달성률 ${round2(over10EokRate * 100)}% (권장 10~15%)`,
+            suggestedDirection: '상위 복리 수익률과 고소득 감쇠 구간 균형 조정',
+          });
+        }
+        if (safetyFamilyBankruptcyRate >= 0.06) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: 85,
+            targetId: 'safety_family_bankruptcy',
+            summary: `안정 가족형 파산율 ${round2(safetyFamilyBankruptcyRate * 100)}% (기준 6% 미만)`,
+            suggestedDirection: '주거비 DSR 안전장치 및 보수적 선택지 부채 함정 점검',
+          });
+        }
+        for (const arc of arcBalanceSummary) {
+          if (arc.entered >= 40 && arc.completionRatePct < 88) {
+            candidates.push({
+              axis: 'ending_diversity',
+              severity: 66,
+              targetId: `${arc.arcId}_completion`,
+              summary: `연작 아크 ${arc.arcId} 완주율 저하 ${arc.completionRatePct}% (${arc.completed}/${arc.entered})`,
+              suggestedDirection: '중도 파산·노령 지연으로 결말에 못 닿는 아크 부채 충격과 단계 간격 완화',
+            });
+          }
+          if (arc.completed >= 40 && (arc.successRatePct < 28 || arc.successRatePct > 75)) {
+            candidates.push({
+              axis: 'ending_diversity',
+              severity: 64,
+              targetId: arc.arcId,
+              summary: `연작 아크 ${arc.arcId} 성공률 편중 ${arc.successRatePct}% (${arc.successCount}/${arc.completed})`,
+              suggestedDirection: '중간 단계 분기 난이도와 성공·실패 확률 보정으로 쌍둥이 결말 균형 확보',
+            });
+          }
+        }
+        if (maxNonMilestoneExposureShare > 0.65) {
+          candidates.push({
+            axis: 'event_coverage',
+            severity: 62,
+            targetId: 'non_milestone_overexposure',
+            summary: `비고정 사건 최대 노출률 ${round2(maxNonMilestoneExposureShare * 100)}% (기준 65% 이하)`,
+            suggestedDirection: '상위 과다 노출 일반 사건의 eventWeightOverrides 하향 분산',
+          });
+        }
       }
 
       const deadEndings = endingDistribution.filter((e) => e.count === 0);
@@ -774,10 +1076,14 @@ export function evaluateSimulationSync(options: {
         },
         metrics: {
           avgChoiceNormalizedEntropy: round2(avgChoiceNormalizedEntropy),
+          avgChoicePersonaJsd: round2(avgChoicePersonaJsd),
           evaluatedChoiceEvents,
           skewedEventCount: skewedEvents.length,
+          deadChoiceEventCount: deadChoiceEvents.length,
+          conditionalChoiceAlertCount: conditionalChoiceAlerts.length,
           exposedEventCount,
           zeroExposureEventCount: zeroExposureEvents.length,
+          maxNonMilestoneExposurePct: round2(maxNonMilestoneExposureShare * 100),
           reachedEndingsCount,
           maxEndingSharePct: topEnding.sharePct,
           maxEndingId: topEnding.endingId,
@@ -799,6 +1105,9 @@ export function evaluateSimulationSync(options: {
         },
         topBottlenecks,
         skewedEvents: skewedEvents.slice(0, 20),
+        deadChoiceEvents: deadChoiceEvents.slice(0, 20),
+        conditionalChoiceAlerts: conditionalChoiceAlerts.slice(0, 20),
+        arcBalanceSummary,
         zeroExposureEvents,
         rareExposureEvents: rareExposureEvents.slice(0, 20),
         endingDistribution,
@@ -844,8 +1153,8 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push('| 항목 | 점수 | 만점 | 핵심 수치 |');
   lines.push('| --- | ---: | ---: | --- |');
   lines.push(`| 종합 건강도 | **${report.fitness.totalScore}** | 100 | ${report.fitness.liveEngagementIncluded ? '5축 합산' : '4축 85점 기준 100점 정규화'} |`);
-  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 쏠림 사건 ${report.metrics.skewedEventCount}건 |`);
-  lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종 |`);
+  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 전략 분화 JSD ${report.metrics.avgChoicePersonaJsd}, 쏠림 ${report.metrics.skewedEventCount}건, 사문화 ${report.metrics.deadChoiceEventCount}건, 해금 경보 ${report.metrics.conditionalChoiceAlertCount}건 |`);
+  lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종, 비고정 최대 노출 ${report.metrics.maxNonMilestoneExposurePct}% |`);
   lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length}종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}) |`);
   lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 중위 중앙값 ${report.metrics.middleMedianNetWorthMan.toLocaleString('en-US')}만, 10억+ ${report.metrics.over10EokRatePct}%, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 안정형 파산 ${report.metrics.safetyFamilyBankruptcyRatePct}%, 38세 97+ ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 아크 진입 ${report.metrics.arcEntryRatePct}%/완료 ${report.metrics.arcCompletionRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
   lines.push(
@@ -878,6 +1187,47 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
         `| \`${sk.eventId}\` | ${sk.minAge}~${sk.maxAge}세 | \`${sk.dominantChoiceId}\` | ${sk.dominantSharePct}% | ${sk.normalizedEntropy} | ${sk.totalPicks} |`,
       );
     }
+  }
+  lines.push('');
+
+  lines.push('## 사문화 선택지 상위 사건 (상시 선택지 2% 미만)');
+  lines.push('');
+  if (report.deadChoiceEvents.length === 0) {
+    lines.push('상시 선택지 2% 미만 사문화 사건이 0건입니다.');
+  } else {
+    lines.push('| 사건 ID | 나이 | 사문화 선택지 | 최소 비중 | 엔트로피 | 표본 수 |');
+    lines.push('| --- | --- | --- | ---: | ---: | ---: |');
+    for (const dc of report.deadChoiceEvents.slice(0, 12)) {
+      lines.push(
+        `| \`${dc.eventId}\` | ${dc.minAge}~${dc.maxAge}세 | \`${dc.deadChoiceIds.join(', ')}\` | ${dc.minUnconditionalSharePct}% | ${dc.normalizedEntropy} | ${dc.totalPicks} |`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## 조건부 해금 선택지 경보');
+  lines.push('');
+  if (report.conditionalChoiceAlerts.length === 0) {
+    lines.push('조건부 해금 선택지 이상 항목이 0건입니다.');
+  } else {
+    lines.push('| 사건 ID | 선택지 ID | 상태 | 노출 수 | 선택률 |');
+    lines.push('| --- | --- | --- | ---: | ---: |');
+    for (const ca of report.conditionalChoiceAlerts) {
+      lines.push(
+        `| \`${ca.eventId}\` | \`${ca.choiceId}\` | ${ca.issue} | ${ca.visibleCount} | ${ca.conditionalPickRatePct}% |`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## 7개 멀티챕터 연작 아크 균형');
+  lines.push('');
+  lines.push('| 아크 ID | 진입 | 완주 | 완주율 | 성공 | 실패 | 성공률 |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+  for (const arc of report.arcBalanceSummary) {
+    lines.push(
+      `| \`${arc.arcId}\` | ${arc.entered} | ${arc.completed} | ${arc.completionRatePct}% | ${arc.successCount} | ${arc.failCount} | ${arc.successRatePct}% |`,
+    );
   }
   lines.push('');
 

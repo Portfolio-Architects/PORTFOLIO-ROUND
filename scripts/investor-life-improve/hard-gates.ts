@@ -18,10 +18,12 @@ import {
   DeclarativeLifeEventsArraySchema,
 } from '../../apps/web/src/lib/investor-life/generated-events.js';
 import {
+  auditChoicePreviewHonesty,
   auditEndingsWritingCompliance,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  ERA_AUDIT_ALL_HISTORICAL_YEARS,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import {
   InvestorLifeTuningSchema,
@@ -40,6 +42,7 @@ export interface HardGateResult {
     | 'declarative_schema'
     | 'era_anachronisms'
     | 'writing_compliance'
+    | 'preview_honesty'
     | 'endings_and_integrity'
     | 'repo_checks';
   passed: boolean;
@@ -327,8 +330,8 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     return { passed: false, gates, failureReasons };
   }
 
-  // Gate 2: Exhaustive era anachronism audit across all events (1975~2021)
-  const eraViolations = auditEventsEraAnachronisms(allEvents);
+  // Gate 2: Exhaustive era anachronism audit across ALL 47 historical years (1975~2021)
+  const eraViolations = auditEventsEraAnachronisms(allEvents, ERA_AUDIT_ALL_HISTORICAL_YEARS);
   const eraDetails = eraViolations.map((v) => v.detail);
   gates.push({
     name: 'era_anachronisms',
@@ -352,6 +355,18 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
   });
   if (writingDetails.length > 0) {
     failureReasons.push(...writingDetails.slice(0, 6));
+  }
+
+  // Gate 3.5: Stochastic choice preview honesty (forbids inflated preview rewards exceeding actual outcomes)
+  const previewViolations = auditChoicePreviewHonesty(allEvents);
+  const previewDetails = previewViolations.map((v) => v.detail);
+  gates.push({
+    name: 'preview_honesty',
+    passed: previewDetails.length === 0,
+    details: previewDetails.slice(0, 15),
+  });
+  if (previewDetails.length > 0) {
+    failureReasons.push(...previewDetails.slice(0, 6));
   }
 
   // Gate 4: 46 endings reachability + 200-seed simulation integrity

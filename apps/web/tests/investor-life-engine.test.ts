@@ -33,14 +33,21 @@ import {
 } from '../src/lib/investor-life/choice-helpers.js';
 import { ARC_EVENTS } from '../src/lib/investor-life/events-arcs.js';
 import {
+  auditChoicePreviewHonesty,
   auditEndingsWritingCompliance,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  ERA_AUDIT_ALL_HISTORICAL_YEARS,
   PRE_2000_FORBIDDEN,
   PRE_2010_FORBIDDEN,
 } from '../src/lib/investor-life/quality-rules.js';
 import { DEFAULT_INVESTOR_LIFE_TUNING } from '../src/lib/investor-life/tuning.js';
-import type { EndingId, LifeEndReason, LifeSimState } from '../src/lib/investor-life/types.js';
+import type {
+  EndingId,
+  LifeEndReason,
+  LifeEventDefinition,
+  LifeSimState,
+} from '../src/lib/investor-life/types.js';
 
 function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState {
   const base = startPlayingLife(createInitialLifeState(7777));
@@ -1300,5 +1307,738 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(literacySum38 / count38).toBeLessThan(94);
     expect(maxCareer38).toBeLessThan(97);
     expect(maxLiteracy38).toBeLessThan(97);
+  });
+
+  it('프리뷰 정직성(preview <= max(success,failure)), 47년 확장 시대 고증, 창업가 10억 결말 우선순위, 학생·1인 월세 정산이 모두 보장된다', () => {
+    // 1. All production events must have zero stochastic preview inflation
+    expect(auditChoicePreviewHonesty(ALL_LIFE_EVENTS)).toEqual([]);
+
+    // Synthetic inflated preview must be caught by auditChoicePreviewHonesty
+    const fakePreviewEvent: LifeEventDefinition = {
+      id: 'test_inflated_preview',
+      category: 'market',
+      minAge: 25,
+      maxAge: 45,
+      priority: 50,
+      title: '확률 테스트 사건',
+      description: '프리뷰 과장을 검사하는 사건입니다.',
+      choices: [
+        {
+          id: 'inflated_opt',
+          label: '승부수 던지기',
+          detail: '프리뷰를 부풀린 테스트 선택지입니다.',
+          effect: (state, _market, ctx) =>
+            rollDeterministicOutcome({
+              state,
+              eventId: 'test_inflated_preview',
+              choiceId: 'inflated_opt',
+              successProb: 0.4,
+              ctx,
+              preview: {
+                cashDeltaMan: 500,
+                highRiskDeltaMan: 900,
+                statsDelta: { career: 6 },
+                outcomeText: '프리뷰 테스트입니다.',
+              },
+              success: {
+                cashDeltaMan: -300,
+                highRiskDeltaMan: 500,
+                statsDelta: { career: 2 },
+                outcomeText: '성공했습니다.',
+              },
+              failure: {
+                cashDeltaMan: -300,
+                statsDelta: { career: -2 },
+                outcomeText: '실패했습니다.',
+              },
+            }),
+        },
+        {
+          id: 'safe_opt',
+          label: '현금 지키기',
+          detail: '안정적으로 넘어갑니다.',
+          effect: { statsDelta: { health: 1 }, outcomeText: '안정적으로 넘겼습니다.' },
+        },
+      ],
+    };
+    const honestyViolations = auditChoicePreviewHonesty([fakePreviewEvent]);
+    expect(honestyViolations.some((v) => v.field.endsWith('.highRiskDeltaMan'))).toBe(true);
+    expect(honestyViolations.some((v) => v.field.endsWith('.statsDelta.career'))).toBe(true);
+    expect(honestyViolations.some((v) => v.field.endsWith('.netWorthDelta'))).toBe(true);
+
+    // 2. All 47 historical years (1975~2021) including expanded rules (테마주<1999, 마이너스 통장<1994)
+    expect(auditEventsEraAnachronisms(ALL_LIFE_EVENTS, ERA_AUDIT_ALL_HISTORICAL_YEARS)).toEqual([]);
+
+    const expandedAnachronismEvents: LifeEventDefinition[] = [
+      {
+        id: 'test_theme_stock_1990',
+        category: 'market',
+        minAge: 20,
+        maxAge: 35,
+        priority: 50,
+        title: '급등 테마주 매수 고민',
+        description: '1990년에 급등 테마주에 올라탈지 고민합니다.',
+        choices: [
+          { id: 'a', label: '매수', detail: '매수합니다.', effect: { outcomeText: '매수했습니다.' } },
+          { id: 'b', label: '관망', detail: '관망합니다.', effect: { outcomeText: '관망했습니다.' } },
+        ],
+      },
+      {
+        id: 'test_minus_bankbook_1990',
+        category: 'market',
+        minAge: 20,
+        maxAge: 35,
+        priority: 50,
+        title: '마이너스 통장 개설 고민',
+        description: '1990년에 마이너스 통장을 뚫을지 고민합니다.',
+        choices: [
+          { id: 'a', label: '개설', detail: '개설합니다.', effect: { outcomeText: '개설했습니다.' } },
+          { id: 'b', label: '포기', detail: '포기합니다.', effect: { outcomeText: '포기했습니다.' } },
+        ],
+      },
+    ];
+    expect(auditEventsEraAnachronisms(expandedAnachronismEvents, [1990]).length).toBeGreaterThanOrEqual(
+      2,
+    );
+
+    // 3. startup_founder reaching 10억+ without startup arc must resolve to startup_game_changer,
+    //    NOT ordinary_salary_billion ("평범한 월급으로 10억을 쌓은 직장인")
+    const baseMiddle = startPlayingLife(createInitialLifeState(7777));
+    const richStartupFounder = makeBaseEndedState({
+      profile: { ...baseMiddle.profile, birthTier: 'middle' },
+      career: 'startup_founder',
+      cashMan: 55000,
+      krStockMan: 55000,
+      usStockMan: 0,
+      highRiskMan: 0,
+      flags: ['married'],
+    });
+    expect(evaluateLifeEnding(richStartupFounder, 'retirement_60').id).toBe('startup_game_changer');
+
+    // 4. College student & unmarried 1-person studio renter pay realistic housing/living costs
+    const neutralEvent: LifeEventDefinition = {
+      id: 'test_neutral_cashflow_year',
+      category: 'life',
+      minAge: 20,
+      maxAge: 40,
+      priority: 50,
+      title: '평범한 한 해',
+      description: '일상을 유지합니다.',
+      choices: [
+        {
+          id: 'stay',
+          label: '일상 유지',
+          detail: '큰 지출 없이 한 해를 보냅니다.',
+          effect: { outcomeText: '차분히 한 해를 보냈습니다.' },
+        },
+        {
+          id: 'rest',
+          label: '휴식',
+          detail: '쉬어갑니다.',
+          effect: { outcomeText: '쉬어갔습니다.' },
+        },
+      ],
+    };
+    const flatMarket = {
+      ...resolveMarketYear(2015, 'sideways', 42).market,
+      kospiPct: 0,
+      usStockKrwPct: 0,
+      highRiskPct: 0,
+      housingPct: 0,
+      depositRatePct: 2.0,
+      inflationPct: 1.5,
+      loanRatePct: 3.5,
+    };
+    const baseAdult = startPlayingLife(createInitialLifeState(2026));
+
+    const studentRenter: LifeSimState = {
+      ...baseAdult,
+      age: 20,
+      year: 2015,
+      career: 'student',
+      housing: 'monthly_rent',
+      currentRegion: 'seoul_other',
+      annualIncomeMan: 600,
+      annualLivingCostMan: 2200,
+      cashMan: 3000,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      flags: [],
+      currentEvent: neutralEvent,
+      currentMarket: flatMarket,
+    };
+    const afterStudent = resolveYearlyChoice(studentRenter, 'stay');
+    const studentDrop = computeNetWorthMan(studentRenter) - computeNetWorthMan(afterStudent);
+    expect(afterStudent.phase).toBe('playing');
+    expect(studentDrop).toBeLessThan(1200);
+
+    const singleRenter: LifeSimState = {
+      ...studentRenter,
+      age: 29,
+      career: 'sme_office',
+      annualIncomeMan: 4200,
+      cashMan: 4000,
+      flags: [],
+    };
+    const marriedRenter: LifeSimState = {
+      ...singleRenter,
+      flags: ['married'],
+    };
+    const afterSingle = resolveYearlyChoice(singleRenter, 'stay');
+    const afterMarried = resolveYearlyChoice(marriedRenter, 'stay');
+    expect(computeNetWorthMan(afterSingle)).toBeGreaterThan(computeNetWorthMan(afterMarried));
+
+    // 5. Unmarried 1-person jeonse renter also pays 1-person studio jeonse/living rather than family apartment
+    const singleJeonse: LifeSimState = {
+      ...singleRenter,
+      housing: 'jeonse',
+      currentRegion: 'seoul_gangnam',
+    };
+    const marriedJeonse: LifeSimState = {
+      ...singleJeonse,
+      flags: ['married'],
+    };
+    expect(computeNetWorthMan(resolveYearlyChoice(singleJeonse, 'stay'))).toBeGreaterThan(
+      computeNetWorthMan(resolveYearlyChoice(marriedJeonse, 'stay')),
+    );
+
+    // 6. Strengthened preview honesty catches hidden guaranteed losses, unfunded equity, and phantom flags
+    const hiddenLossAndFreeEquityEvent: LifeEventDefinition = {
+      id: 'test_hidden_loss_and_free_equity',
+      category: 'market',
+      minAge: 25,
+      maxAge: 45,
+      priority: 50,
+      title: '숨은 손실과 무자금 주식 테스트',
+      description: '프리뷰 은폐를 검사합니다.',
+      choices: [
+        {
+          id: 'sneaky_opt',
+          label: '위험 승부',
+          detail: '숨은 손실 테스트입니다.',
+          effect: (state, _market, ctx) =>
+            rollDeterministicOutcome({
+              state,
+              eventId: 'test_hidden_loss_and_free_equity',
+              choiceId: 'sneaky_opt',
+              successProb: 0.3,
+              ctx,
+              preview: {
+                cashDeltaMan: -1000,
+                krStockDeltaMan: 1000,
+                highRiskDeltaMan: 400,
+                addFlags: ['scam_cautious'],
+                statsDelta: { career: 2 },
+              },
+              success: {
+                cashDeltaMan: -1100,
+                krStockDeltaMan: 1000,
+                highRiskDeltaMan: 400,
+                statsDelta: { career: 2, health: -2 },
+                outcomeText: '성공했습니다.',
+              },
+              failure: {
+                cashDeltaMan: -1700,
+                statsDelta: { career: -1, health: -5 },
+                outcomeText: '실패했습니다.',
+              },
+            }),
+        },
+        {
+          id: 'safe_opt',
+          label: '관망',
+          detail: '넘깁니다.',
+          effect: { statsDelta: { health: 1 }, outcomeText: '넘겼습니다.' },
+        },
+      ],
+    };
+    const sneakyViolations = auditChoicePreviewHonesty([hiddenLossAndFreeEquityEvent]);
+    expect(sneakyViolations.some((v) => v.field.endsWith('.statsDelta.health'))).toBe(true);
+    expect(sneakyViolations.some((v) => v.field.endsWith('.cashDeltaMan'))).toBe(true);
+    expect(sneakyViolations.some((v) => v.field.endsWith('.unfundedEquity'))).toBe(true);
+    expect(sneakyViolations.some((v) => v.field.endsWith('.addFlags.scam_cautious'))).toBe(true);
+
+    // 7. Era audit catches 빚투 (<2019), spaced 전세 사기 (<2022), and conditional-choice anachronisms
+    const conditionalEraEvent: LifeEventDefinition = {
+      id: 'test_conditional_era_anachronism',
+      category: 'market',
+      minAge: 25,
+      maxAge: 45,
+      priority: 50,
+      title: '조건부 시대 고증 테스트',
+      description: '일반 설명입니다.',
+      choices: [
+        { id: 'a', label: '신용 투자', detail: '설명', effect: { outcomeText: '완료했습니다.' } },
+        { id: 'b', label: '예금 유지', detail: '설명', effect: { outcomeText: '완료했습니다.' } },
+        {
+          id: 'c_owner_only',
+          label: '빚투와 전세 사기 경계하기',
+          detail: '자가 보유 전용 선택지입니다.',
+          condition: (s) => s.housing === 'owner',
+          effect: { outcomeText: '완료했습니다.' },
+        },
+      ],
+    };
+    const condEraViolations = auditEventsEraAnachronisms([conditionalEraEvent], [1995]);
+    expect(condEraViolations.some((v) => v.detail.includes('빚투'))).toBe(true);
+    expect(condEraViolations.some((v) => v.detail.includes('전세 사기'))).toBe(true);
+
+    // 8. resolveContextualInvestEffect headwinds never improve negative base health penalties
+    const stretchedOwner: LifeSimState = {
+      ...singleRenter,
+      housing: 'owner',
+      cashMan: 200,
+      otherDebtMan: 4000,
+      currentMarket: { ...flatMarket, loanRatePct: 7.5, regime: 'expansion', kospiPct: 26 },
+    };
+    const thinEff = resolveContextualInvestEffect({
+      state: stretchedOwner,
+      market: stretchedOwner.currentMarket,
+      targetBucket: 'usStockMan',
+      amountMan: 1000,
+      minBufferMan: 600,
+      statsDelta: { literacy: 6, health: -4, happiness: -2 },
+      successText: '성공했습니다.',
+    });
+    expect(thinEff.statsDelta?.health).toBeLessThanOrEqual(-4);
+    const forcedFailEff = resolveContextualInvestEffect({
+      state: stretchedOwner,
+      market: stretchedOwner.currentMarket,
+      ctx: { forceOutcome: 'failure' },
+      targetBucket: 'usStockMan',
+      amountMan: 1000,
+      minBufferMan: 600,
+      statsDelta: { literacy: 6, health: -4, happiness: -2 },
+      successText: '성공했습니다.',
+    });
+    expect(forcedFailEff.statsDelta?.health).toBeLessThanOrEqual(-4);
+
+    // 9. Margin call liquidation conserves surplus proceeds when sold highRisk > otherDebt
+    const marginCallEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_margin_call_crisis')!;
+    const marginState: LifeSimState = {
+      ...singleRenter,
+      highRiskMan: 10000,
+      otherDebtMan: 2000,
+      cashMan: 500,
+      flags: ['margin_addicted'],
+      currentEvent: marginCallEv,
+      currentMarket: { ...flatMarket, regime: 'crash' },
+    };
+    const liqChoice = marginCallEv.choices.find((c) => c.id === 'liquidate_clean_quit_margin')!;
+    const liqEff =
+      typeof liqChoice.effect === 'function'
+        ? liqChoice.effect(marginState, marginState.currentMarket)
+        : liqChoice.effect;
+    expect(liqEff.highRiskDeltaMan).toBe(-6000);
+    expect(liqEff.debtDeltaMan).toBe(-2000);
+    expect(liqEff.cashDeltaMan).toBe(4000);
+  });
+
+  it('정량 복식부기 엔진, 비투자 사건 highRiskMan 오염 차단, 저현금 비차입 매수 부채 방지 및 무자본 수익 차단을 보장한다', () => {
+    const base = startPlayingLife(createInitialLifeState(2026));
+    const flatMarket = {
+      ...resolveMarketYear(2020, 'sideways', 42).market,
+      kospiPct: 0,
+      usStockKrwPct: 0,
+      highRiskPct: 0,
+      housingPct: 0,
+      depositRatePct: 0,
+      inflationPct: 0,
+      loanRatePct: 0,
+    };
+
+    // 1. Engine quantitative double-entry blocks unfunded equity minting, free debt erasure,
+    //    unintended debt on unleveraged equity purchases, and empty-bucket stock swaps
+    const attackEvent: LifeEventDefinition = {
+      id: 'test_quant_double_entry_attacks',
+      category: 'market',
+      minAge: 20,
+      maxAge: 59,
+      priority: 50,
+      title: '정량 복식부기 방어 테스트',
+      description: '엔진 수준의 복식부기 방어를 점검합니다.',
+      choices: [
+        {
+          id: 'mint_equity',
+          label: '소액 출금으로 대량 고위험 편입 시도',
+          detail: '테스트',
+          effect: { cashDeltaMan: -100, highRiskDeltaMan: 5000, outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'free_debt_cut',
+          label: '소액 출금으로 대량 부채 탕감 시도',
+          detail: '테스트',
+          effect: { cashDeltaMan: -100, debtDeltaMan: -2000, outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'unleveraged_overbuy',
+          label: '보유 현금 초과 비차입 매수 시도',
+          detail: '테스트',
+          effect: { cashDeltaMan: -1000, highRiskDeltaMan: 1000, outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'empty_swap',
+          label: '빈 국내주 계좌에서 미국주 스왑 시도',
+          detail: '테스트',
+          effect: { krStockDeltaMan: -900, usStockDeltaMan: 900, outcomeText: '완료했습니다.' },
+        },
+      ],
+    };
+
+    const lowCashState: LifeSimState = {
+      ...base,
+      age: 30,
+      year: 2020,
+      career: 'sme_office',
+      housing: 'parents',
+      currentRegion: 'seoul_other',
+      annualIncomeMan: 2000,
+      annualLivingCostMan: 2500,
+      allocation: { cashPct: 100, krStockPct: 0, usStockPct: 0, highRiskPct: 0 },
+      cashMan: 400,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      currentMarket: flatMarket,
+      currentEvent: attackEvent,
+    };
+
+    const afterMint = resolveYearlyChoice(lowCashState, 'mint_equity');
+    expect(afterMint.highRiskMan).toBeLessThanOrEqual(400);
+    expect(afterMint.otherDebtMan).toBe(0);
+
+    const afterFreeDebt = resolveYearlyChoice(
+      { ...lowCashState, otherDebtMan: 3000 },
+      'free_debt_cut',
+    );
+    expect(afterFreeDebt.otherDebtMan).toBeGreaterThanOrEqual(2600);
+
+    const afterOverbuy = resolveYearlyChoice(lowCashState, 'unleveraged_overbuy');
+    expect(afterOverbuy.otherDebtMan).toBe(0);
+    expect(afterOverbuy.highRiskMan).toBeLessThanOrEqual(400);
+
+    const afterEmptySwap = resolveYearlyChoice(
+      { ...lowCashState, cashMan: 0 },
+      'empty_swap',
+    );
+    expect(afterEmptySwap.usStockMan).toBe(0);
+
+    // 2. Non-investment events must never mutate highRiskMan
+    const nonInvestmentChecks: Array<[string, string]> = [
+      ['life_31_friend_money_borrow', 'lend_full_2000'],
+      ['life_general_jeonse_scam_check', 'rush_deposit_scam_hit'],
+      ['career_35_startup_exit_offer', 'keep_growing_independent'],
+      ['career_51_early_retirement_package', 'take_package_cafe'],
+      ['market_general_stock_split_boom', 'hold_long_term_winner'],
+      ['arc_realestate_s2_shock', 'arc_re_bridge_loan'],
+    ];
+    const richState: LifeSimState = {
+      ...lowCashState,
+      cashMan: 15000,
+      krStockMan: 6000,
+      usStockMan: 8000,
+      highRiskMan: 2000,
+    };
+    const zeroLiquidState: LifeSimState = {
+      ...lowCashState,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+    };
+    for (const [eventId, choiceId] of nonInvestmentChecks) {
+      const ev = ALL_LIFE_EVENTS.find((e) => e.id === eventId)!;
+      const ch = ev.choices.find((c) => c.id === choiceId)!;
+      for (const ctx of [
+        { isPreview: true },
+        { forceOutcome: 'success' as const },
+        { forceOutcome: 'failure' as const },
+      ]) {
+        const eff = resolveChoiceEffect(eventId, ch, richState, flatMarket, ctx);
+        expect(eff.highRiskDeltaMan ?? 0, `${eventId}:${choiceId} must not touch highRiskMan`).toBe(0);
+      }
+    }
+
+    // 3. hold_long_term_winner appreciates held stock without draining cash or minting on 0 holdings
+    const splitEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_general_stock_split_boom')!;
+    const holdCh = splitEv.choices.find((c) => c.id === 'hold_long_term_winner')!;
+    const holdSuc = resolveChoiceEffect(splitEv.id, holdCh, richState, flatMarket, {
+      forceOutcome: 'success',
+    });
+    expect((holdSuc.windfallCashMan ?? 0) + (holdSuc.cashDeltaMan ?? 0)).toBe(0);
+    expect(holdSuc.usStockDeltaMan).toBeGreaterThan(0);
+    expect(holdSuc.highRiskDeltaMan ?? 0).toBe(0);
+    const holdZeroSuc = resolveChoiceEffect(splitEv.id, holdCh, zeroLiquidState, flatMarket, {
+      forceOutcome: 'success',
+    });
+    expect(holdZeroSuc.windfallCashMan ?? 0).toBe(0);
+    expect(holdZeroSuc.usStockDeltaMan ?? 0).toBe(0);
+    expect(holdZeroSuc.krStockDeltaMan ?? 0).toBe(0);
+
+    // 4. revenge_risky_bet pays zero windfall on zero invested capital and never advertises upfront preview windfall
+    const reunionEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_33_class_reunion_compare')!;
+    const revengeCh = reunionEv.choices.find((c) => c.id === 'revenge_risky_bet')!;
+    const revPrevRich = resolveChoiceEffect(reunionEv.id, revengeCh, richState, flatMarket, {
+      isPreview: true,
+    });
+    expect(revPrevRich.windfallCashMan ?? 0).toBe(0);
+    const revPrevZero = resolveChoiceEffect(reunionEv.id, revengeCh, zeroLiquidState, flatMarket, {
+      isPreview: true,
+    });
+    const revSucZero = resolveChoiceEffect(reunionEv.id, revengeCh, zeroLiquidState, flatMarket, {
+      forceOutcome: 'success',
+    });
+    expect(revPrevZero.windfallCashMan ?? 0).toBe(0);
+    expect(revPrevZero.highRiskDeltaMan ?? 0).toBe(0);
+    expect(revSucZero.windfallCashMan ?? 0).toBe(0);
+    expect(revSucZero.highRiskDeltaMan ?? 0).toBe(0);
+
+    // 5. Low-cash winning cash-funded bets never push player into otherDebtMan
+    const bankEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_general_bank_product_pitch')!;
+    const bankCh = bankEv.choices.find((c) => c.id === 'trust_bank_and_sign')!;
+    const bankSucLow = resolveChoiceEffect(bankEv.id, bankCh, lowCashState, flatMarket, {
+      forceOutcome: 'success',
+    });
+    expect(Math.abs(bankSucLow.cashDeltaMan ?? 0)).toBeLessThanOrEqual(lowCashState.cashMan);
+    expect(bankSucLow.highRiskDeltaMan).toBe(400);
+    expect(bankSucLow.windfallCashMan).toBe(180);
+
+    // 6. Upgraded auditChoicePreviewHonesty catches success unfunded equity, low-cash debt,
+    //    upfront cash-bet preview windfall, and zero-capital profit
+    const badAccountingEvent: LifeEventDefinition = {
+      id: 'test_bad_accounting_audit',
+      category: 'market',
+      minAge: 25,
+      maxAge: 50,
+      priority: 50,
+      title: '회계 누수 감사 테스트',
+      description: '무자금 주식과 무자본 수익을 탐지합니다.',
+      choices: [
+        {
+          id: 'unfunded_win',
+          label: '고정 현금 출금 후 초과 주식 지급',
+          detail: '테스트',
+          effect: (state, _market, ctx) =>
+            rollDeterministicOutcome({
+              state,
+              eventId: 'test_bad_accounting_audit',
+              choiceId: 'unfunded_win',
+              successProb: 0.3,
+              ctx,
+              preview: { cashDeltaMan: -1000, highRiskDeltaMan: 1000 },
+              success: { cashDeltaMan: -1000, highRiskDeltaMan: 1450, outcomeText: '성공했습니다.' },
+              failure: { cashDeltaMan: -1000, outcomeText: '실패했습니다.' },
+            }),
+        },
+        {
+          id: 'zero_cap_windfall',
+          label: '무자본 상태에서도 고정 수익 지급',
+          detail: '테스트',
+          effect: (state, _market, ctx) => {
+            const shift = Math.min(state.cashMan, 1000);
+            return rollDeterministicOutcome({
+              state,
+              eventId: 'test_bad_accounting_audit',
+              choiceId: 'zero_cap_windfall',
+              successProb: 0.3,
+              ctx,
+              preview: { cashDeltaMan: -shift, highRiskDeltaMan: shift, windfallCashMan: 400 },
+              success: {
+                cashDeltaMan: -shift,
+                highRiskDeltaMan: shift,
+                windfallCashMan: 500,
+                outcomeText: '성공했습니다.',
+              },
+              failure: { cashDeltaMan: -shift, outcomeText: '실패했습니다.' },
+            });
+          },
+        },
+        {
+          id: 'mixed_leveraged_overdraft',
+          label: '현금 부족 상태에서 혼합 레버리지 초과 출금 시도',
+          detail: '테스트',
+          effect: {
+            cashDeltaMan: -500,
+            debtDeltaMan: 1000,
+            highRiskDeltaMan: 1500,
+            outcomeText: '완료했습니다.',
+          },
+        },
+        {
+          id: 'zero_cap_failure_debt',
+          label: '무자본 실패 분기 고정 손실',
+          detail: '테스트',
+          effect: (state, _market, ctx) => {
+            const shift = Math.min(state.cashMan, 800);
+            return rollDeterministicOutcome({
+              state,
+              eventId: 'test_bad_accounting_audit',
+              choiceId: 'zero_cap_failure_debt',
+              successProb: 0.3,
+              ctx,
+              preview: { cashDeltaMan: -shift, highRiskDeltaMan: shift },
+              success: {
+                cashDeltaMan: -shift,
+                highRiskDeltaMan: shift,
+                windfallCashMan: Math.round(shift * 0.5),
+                outcomeText: '성공했습니다.',
+              },
+              failure: { cashDeltaMan: -800, outcomeText: '실패했습니다.' },
+            });
+          },
+        },
+        {
+          id: 'safe_pass',
+          label: '관망하기',
+          detail: '테스트',
+          effect: { statsDelta: { health: 1 }, outcomeText: '관망했습니다.' },
+        },
+      ],
+    };
+    const accountingViolations = auditChoicePreviewHonesty([badAccountingEvent]);
+    expect(accountingViolations.some((v) => v.field.endsWith('unfunded_win.success.unfundedEquity'))).toBe(true);
+    expect(accountingViolations.some((v) => v.field.endsWith('unfunded_win.success.unintendedDebt'))).toBe(true);
+    expect(accountingViolations.some((v) => v.field.endsWith('unfunded_win.success.zeroCapitalProfit'))).toBe(true);
+    expect(accountingViolations.some((v) => v.field.endsWith('zero_cap_windfall.preview.upfrontWindfall'))).toBe(true);
+    expect(accountingViolations.some((v) => v.field.endsWith('zero_cap_windfall.success.zeroCapitalProfit'))).toBe(true);
+    expect(
+      accountingViolations.some((v) => v.field.endsWith('mixed_leveraged_overdraft.static.unintendedDebt')),
+    ).toBe(true);
+    expect(
+      accountingViolations.some((v) => v.field.endsWith('zero_cap_failure_debt.failure.zeroCapitalProfit')),
+    ).toBe(true);
+
+    // 7. Strict multi-delta engine conservation:
+    //    - Mandatory expense portion never funds equity
+    //    - Mixed-leveraged cash portion never creates unintended extra debt
+    //    - Negative equity executes before cashDeltaMan < 0 so losses are never cannibalized
+    //    - Over-requested debt repayment never destroys excess cash beyond actual debt
+    const strictMultiDeltaEvent: LifeEventDefinition = {
+      id: 'test_strict_multi_delta',
+      category: 'market',
+      minAge: 20,
+      maxAge: 59,
+      priority: 50,
+      title: '다중 델타 복식부기 검증',
+      description: '복합 현금·주식·부채 델타 보존을 검증합니다.',
+      choices: [
+        {
+          id: 'expense_plus_equity',
+          label: '필수 지출과 주식 매수 동시 처리',
+          detail: '테스트',
+          effect: { cashDeltaMan: -1500, highRiskDeltaMan: 500, outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'mixed_leveraged_buy',
+          label: '현금과 대출 혼합 매수',
+          detail: '테스트',
+          effect: {
+            cashDeltaMan: -500,
+            debtDeltaMan: 1000,
+            highRiskDeltaMan: 1500,
+            outcomeText: '완료했습니다.',
+          },
+        },
+        {
+          id: 'dual_crash_loss',
+          label: '주식 손실과 현금 지출 동시 발생',
+          detail: '테스트',
+          effect: { cashDeltaMan: -500, krStockDeltaMan: -500, outcomeText: '완료했습니다.' },
+        },
+        {
+          id: 'over_repay_debt',
+          label: '잔여 부채 초과 상환 요청',
+          detail: '테스트',
+          effect: { cashDeltaMan: -1000, debtDeltaMan: -1000, outcomeText: '완료했습니다.' },
+        },
+      ],
+    };
+    const zeroFlowState: LifeSimState = {
+      ...lowCashState,
+      annualIncomeMan: 0,
+      annualLivingCostMan: 0,
+      currentEvent: strictMultiDeltaEvent,
+    };
+
+    // Mandatory expense 1000 consumes all 1000 cash -> 0 cash left -> 0 highRisk minted
+    const afterExpEq = resolveYearlyChoice(
+      { ...zeroFlowState, cashMan: 1000 },
+      'expense_plus_equity',
+    );
+    expect(afterExpEq.highRiskMan).toBe(0);
+    expect(afterExpEq.otherDebtMan).toBe(0);
+    expect(afterExpEq.cashMan).toBe(0);
+
+    // Mixed leveraged buy with 0 cash borrows ONLY explicit 1000 (not 1500)
+    const afterMixedLev = resolveYearlyChoice(
+      { ...zeroFlowState, cashMan: 0 },
+      'mixed_leveraged_buy',
+    );
+    expect(afterMixedLev.otherDebtMan).toBe(1000);
+    expect(afterMixedLev.highRiskMan).toBeLessThanOrEqual(1000);
+
+    // Simultaneous krStock -500 and cash -500 on (cash=0, kr=500) incurs BOTH losses (debt >= 500)
+    const afterDualLoss = resolveYearlyChoice(
+      { ...zeroFlowState, cashMan: 0, krStockMan: 500 },
+      'dual_crash_loss',
+    );
+    expect(afterDualLoss.krStockMan).toBe(0);
+    expect(afterDualLoss.otherDebtMan).toBeGreaterThanOrEqual(500);
+
+    // Over-requested debt repay on (cash=400, debt=200) pays only 200 and preserves ~200 cash
+    const afterOverRepay = resolveYearlyChoice(
+      { ...zeroFlowState, cashMan: 400, otherDebtMan: 200 },
+      'over_repay_debt',
+    );
+    expect(afterOverRepay.otherDebtMan).toBe(0);
+    expect(afterOverRepay.cashMan).toBeGreaterThanOrEqual(190);
+
+    // 8. resolveContextualInvestEffect thinCash strictly respects cashMan (0 debt on cash=0 and cash=100)
+    for (const thinCash of [0, 100]) {
+      const thinState: LifeSimState = {
+        ...zeroFlowState,
+        cashMan: thinCash,
+      };
+      const eff = resolveContextualInvestEffect({
+        state: thinState,
+        market: flatMarket,
+        targetBucket: 'usStockMan',
+        amountMan: 1000,
+        minBufferMan: 600,
+        successText: '성공',
+      });
+      expect(Math.abs(eff.cashDeltaMan ?? 0)).toBeLessThanOrEqual(thinCash);
+      expect(eff.usStockDeltaMan ?? 0).toBeLessThanOrEqual(Math.abs(eff.cashDeltaMan ?? 0));
+    }
+
+    // 9. Cross-age-20 youth_19_first_salary_taste:buy_parents_gift preserves +25 cash & +30 krStock at age 20
+    const firstSalaryEv = ALL_LIFE_EVENTS.find((e) => e.id === 'youth_19_first_salary_taste')!;
+    const afterFirstSalary20 = resolveYearlyChoice(
+      { ...zeroFlowState, age: 20, cashMan: 0, krStockMan: 0, currentEvent: firstSalaryEv },
+      'buy_parents_gift',
+    );
+    expect(afterFirstSalary20.cashMan).toBeGreaterThanOrEqual(20);
+    expect(afterFirstSalary20.krStockMan).toBeGreaterThanOrEqual(25);
+
+    // 10. market_margin_call_crisis:sell_safe_assets_cover never destroys surplus safe assets above otherDebtMan
+    const marginEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_margin_call_crisis')!;
+    const sellSafeCh = marginEv.choices.find((c) => c.id === 'sell_safe_assets_cover')!;
+    const sellSafeEff = resolveChoiceEffect(
+      marginEv.id,
+      sellSafeCh,
+      { ...richState, otherDebtMan: 500 },
+      flatMarket,
+    );
+    expect(
+      Math.abs(sellSafeEff.cashDeltaMan ?? 0) + Math.abs(sellSafeEff.usStockDeltaMan ?? 0),
+    ).toBe(500);
+    expect(sellSafeEff.debtDeltaMan).toBe(-500);
   });
 });

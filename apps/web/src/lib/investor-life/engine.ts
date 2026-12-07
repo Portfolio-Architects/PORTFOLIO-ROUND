@@ -823,76 +823,155 @@ function applyChoiceEffect(
     buckets.cashMan = cleanMan(buckets.cashMan + effect.windfallCashMan);
   }
 
-  // Cash & Asset deltas with strict double-entry accounting (zero free equity printing)
-  if (effect.cashDeltaMan) {
-    if (effect.cashDeltaMan >= 0) {
-      buckets.cashMan = cleanMan(buckets.cashMan + effect.cashDeltaMan);
-    } else {
-      const { remainingShortfall } = withdrawFromFinancialAssets(buckets, -effect.cashDeltaMan);
+  // Cash & Asset deltas with strict quantitative double-entry accounting:
+  // - Zero unfunded equity minting (mandatory expenses/losses NEVER fund equity or debt repayment)
+  // - Zero free debt erasure and zero excess cash destruction when repaying beyond actual debt
+  // - Zero unintended otherDebtMan overflow for equity purchases (unleveraged or mixed-leveraged)
+  // - Explicit negative equity deltas execute before cashDeltaMan < 0 so losses are never cannibalized
+  const explicitCashInflow =
+    effect.cashDeltaMan && effect.cashDeltaMan > 0 ? cleanMan(effect.cashDeltaMan) : 0;
+  if (explicitCashInflow > 0) {
+    buckets.cashMan = cleanMan(buckets.cashMan + explicitCashInflow);
+  }
+
+  const equityEntries: Array<
+    ['krStockMan' | 'usStockMan' | 'highRiskMan', number | undefined]
+  > = [
+    ['krStockMan', effect.krStockDeltaMan],
+    ['usStockMan', effect.usStockDeltaMan],
+    ['highRiskMan', effect.highRiskDeltaMan],
+  ];
+
+  // Process negative equity deltas first so actual sold/lost equity is measured quantitatively
+  let actualEquityOutflow = 0;
+  for (const [bucketKey, rawDelta] of equityEntries) {
+    if (rawDelta && rawDelta < 0) {
+      const actualSold = Math.min(buckets[bucketKey], cleanMan(-rawDelta));
+      buckets[bucketKey] = cleanMan(buckets[bucketKey] - actualSold);
+      actualEquityOutflow = cleanMan(actualEquityOutflow + actualSold);
+    }
+  }
+
+  // Equity proceeds that already landed in cashDeltaMan > 0 must not be double-counted as direct swap funding
+  const directEquitySwapFunding = Math.max(0, cleanMan(actualEquityOutflow - explicitCashInflow));
+
+  const totalPositiveEquityRequested = cleanMan(
+    Math.max(0, effect.krStockDeltaMan ?? 0) +
+      Math.max(0, effect.usStockDeltaMan ?? 0) +
+      Math.max(0, effect.highRiskDeltaMan ?? 0),
+  );
+  const explicitDebtFunding =
+    effect.debtDeltaMan && effect.debtDeltaMan > 0 ? cleanMan(effect.debtDeltaMan) : 0;
+  const requestedDebtRepay =
+    effect.debtDeltaMan && effect.debtDeltaMan < 0 ? cleanMan(-effect.debtDeltaMan) : 0;
+
+  let actualDebtRepayCashOutflow = 0;
+  let actualEquityCashOutflow = 0;
+  if (effect.cashDeltaMan && effect.cashDeltaMan < 0) {
+    const requestedOutflow = cleanMan(-effect.cashDeltaMan);
+
+    // Separate cashDeltaMan < 0 into non-overlapping buckets:
+    // (1) debt repayment cash, (2) adult equity purchase cash, (3) genuine mandatory expense/loss
+    const debtRepayNeedingCash = Math.max(0, cleanMan(requestedDebtRepay - directEquitySwapFunding));
+    const requestedDebtCashPortion = Math.min(requestedOutflow, debtRepayNeedingCash);
+    const afterDebtRequest = cleanMan(requestedOutflow - requestedDebtCashPortion);
+
+    const swapLeftForEquity = Math.max(0, cleanMan(directEquitySwapFunding - requestedDebtRepay));
+    const equityNeedingCash =
+      state.age >= 20
+        ? Math.max(0, cleanMan(totalPositiveEquityRequested - explicitDebtFunding - swapLeftForEquity))
+        : 0;
+    const requestedEquityCashPortion = Math.min(afterDebtRequest, equityNeedingCash);
+
+    const mandatoryExpenseOutflow = cleanMan(
+      requestedOutflow - requestedDebtCashPortion - requestedEquityCashPortion,
+    );
+
+    // 1. Mandatory non-equity expenses/losses may overflow into otherDebtMan and NEVER fund equity/repay
+    if (mandatoryExpenseOutflow > 0) {
+      const { remainingShortfall } = withdrawFromFinancialAssets(buckets, mandatoryExpenseOutflow);
       if (remainingShortfall > 0) {
         otherDebtMan = cleanMan(otherDebtMan + remainingShortfall);
       }
     }
+
+    // 2. Debt repayment cash is capped at both repayable debt and available liquid assets
+    if (requestedDebtCashPortion > 0) {
+      const repayableDebt = cleanMan(otherDebtMan + mortgageDebtMan);
+      const debtCap = Math.max(
+        0,
+        cleanMan(repayableDebt - Math.min(repayableDebt, directEquitySwapFunding)),
+      );
+      const availableLiquid = cleanMan(
+        buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan,
+      );
+      actualDebtRepayCashOutflow = Math.min(requestedDebtCashPortion, debtCap, availableLiquid);
+      if (actualDebtRepayCashOutflow > 0) {
+        withdrawFromFinancialAssets(buckets, actualDebtRepayCashOutflow);
+      }
+    }
+
+    // 3. Equity purchase cash is strictly capped at available liquid assets (never creates otherDebtMan)
+    if (requestedEquityCashPortion > 0) {
+      const availableLiquid = cleanMan(
+        buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan,
+      );
+      actualEquityCashOutflow = Math.min(requestedEquityCashPortion, availableLiquid);
+      if (actualEquityCashOutflow > 0) {
+        withdrawFromFinancialAssets(buckets, actualEquityCashOutflow);
+      }
+    }
   }
-  const hasExplicitCashOutflow = typeof effect.cashDeltaMan === 'number' && effect.cashDeltaMan < 0;
-  const hasExplicitDebtFunding = typeof effect.debtDeltaMan === 'number' && effect.debtDeltaMan > 0;
-  const hasExplicitEquityOutflow =
-    (typeof effect.krStockDeltaMan === 'number' && effect.krStockDeltaMan < 0) ||
-    (typeof effect.usStockDeltaMan === 'number' && effect.usStockDeltaMan < 0) ||
-    (typeof effect.highRiskDeltaMan === 'number' && effect.highRiskDeltaMan < 0);
 
-  const applyEquityAddition = (
-    bucketKey: 'krStockMan' | 'usStockMan' | 'highRiskMan',
-    rawDelta: number | undefined,
-  ) => {
-    if (!rawDelta) return;
-    if (rawDelta < 0) {
-      buckets[bucketKey] = Math.max(0, cleanMan(buckets[bucketKey] + rawDelta));
-      return;
-    }
-    if (
-      state.age < 20 ||
-      hasExplicitCashOutflow ||
-      hasExplicitDebtFunding ||
-      hasExplicitEquityOutflow
-    ) {
-      buckets[bucketKey] = cleanMan(buckets[bucketKey] + rawDelta);
-      return;
-    }
-    // Adult asset addition without explicit cash/debt/equity funding shifts strictly from existing cashMan
-    const fromCash = Math.min(buckets.cashMan, cleanMan(rawDelta));
-    if (fromCash > 0) {
-      buckets.cashMan = cleanMan(buckets.cashMan - fromCash);
-      buckets[bucketKey] = cleanMan(buckets[bucketKey] + fromCash);
-    }
-  };
-  applyEquityAddition('krStockMan', effect.krStockDeltaMan);
-  applyEquityAddition('usStockMan', effect.usStockDeltaMan);
-  applyEquityAddition('highRiskMan', effect.highRiskDeltaMan);
-
-  // Debt delta (negative repays other/mortgage debt cleanly, strictly deducting cash if not already deducted)
+  // Debt delta (positive adds debt and provides explicit investment funding; negative repays strictly within funds)
+  let remainingDirectSwap = directEquitySwapFunding;
   if (effect.debtDeltaMan) {
     if (effect.debtDeltaMan > 0) {
-      otherDebtMan = cleanMan(otherDebtMan + effect.debtDeltaMan);
+      otherDebtMan = cleanMan(otherDebtMan + explicitDebtFunding);
     } else {
-      let repay = cleanMan(-effect.debtDeltaMan);
-      const fundedExplicitly = hasExplicitCashOutflow || hasExplicitEquityOutflow;
-      if (!fundedExplicitly) {
-        repay = Math.min(buckets.cashMan, repay);
+      const totalDebtBefore = cleanMan(otherDebtMan + mortgageDebtMan);
+      const cappedRepay = Math.min(totalDebtBefore, requestedDebtRepay);
+      const fromSwap = Math.min(cappedRepay, remainingDirectSwap);
+      remainingDirectSwap = cleanMan(remainingDirectSwap - fromSwap);
+      const fromExplicitCash = Math.min(cleanMan(cappedRepay - fromSwap), actualDebtRepayCashOutflow);
+      const remainingNeed = cleanMan(cappedRepay - fromSwap - fromExplicitCash);
+      const fromCash = remainingNeed > 0 ? Math.min(buckets.cashMan, remainingNeed) : 0;
+      if (fromCash > 0) {
+        buckets.cashMan = cleanMan(buckets.cashMan - fromCash);
       }
-      const totalDebtBefore = otherDebtMan + mortgageDebtMan;
-      const actualRepay = Math.min(totalDebtBefore, repay);
+      const actualRepay = cleanMan(fromSwap + fromExplicitCash + fromCash);
       let rem = actualRepay;
       const repayOther = Math.min(otherDebtMan, rem);
       otherDebtMan = cleanMan(otherDebtMan - repayOther);
-      rem -= repayOther;
+      rem = cleanMan(rem - repayOther);
       if (rem > 0 && mortgageDebtMan > 0) {
         const repayMortgage = Math.min(mortgageDebtMan, rem);
         mortgageDebtMan = cleanMan(mortgageDebtMan - repayMortgage);
       }
-      if (!fundedExplicitly && actualRepay > 0) {
-        buckets.cashMan = cleanMan(buckets.cashMan - actualRepay);
-      }
+    }
+  }
+
+  // Remaining explicit funding budget for positive equity additions (strict quantitative cap)
+  let remainingExplicitEquityFunding = cleanMan(
+    actualEquityCashOutflow + remainingDirectSwap + explicitDebtFunding,
+  );
+  for (const [bucketKey, rawDelta] of equityEntries) {
+    if (!rawDelta || rawDelta <= 0) continue;
+    const requestedAdd = cleanMan(rawDelta);
+    if (state.age < 20) {
+      buckets[bucketKey] = cleanMan(buckets[bucketKey] + requestedAdd);
+      continue;
+    }
+    const fundedDirectly = Math.min(requestedAdd, remainingExplicitEquityFunding);
+    remainingExplicitEquityFunding = cleanMan(remainingExplicitEquityFunding - fundedDirectly);
+    const extraNeeded = cleanMan(requestedAdd - fundedDirectly);
+    const fromCash = extraNeeded > 0 ? Math.min(buckets.cashMan, extraNeeded) : 0;
+    if (fromCash > 0) {
+      buckets.cashMan = cleanMan(buckets.cashMan - fromCash);
+    }
+    const totalAdded = cleanMan(fundedDirectly + fromCash);
+    if (totalAdded > 0) {
+      buckets[bucketKey] = cleanMan(buckets[bucketKey] + totalAdded);
     }
   }
 
@@ -1139,11 +1218,24 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     let housingCost = 0;
     let mortgagePrincipalPay = 0;
 
+    const isSingleHousehold =
+      !afterChoice.flags.includes('married') && !afterChoice.flags.includes('has_child');
+
     if (afterChoice.housing === 'monthly_rent') {
-      housingCost = regionMeta.rentAnnualMan;
+      // College students in a dorm/studio and unmarried single 1-person studio renters
+      // do not pay full multi-person household apartment rent
+      housingCost =
+        afterChoice.career === 'student'
+          ? cleanMan(regionMeta.rentAnnualMan * 0.36)
+          : isSingleHousehold
+            ? cleanMan(regionMeta.rentAnnualMan * 0.78)
+            : regionMeta.rentAnnualMan;
     } else if (afterChoice.housing === 'jeonse') {
+      // Single 1-person studio jeonse carries a smaller deposit than a multi-person family apartment
       housingCost = cleanMan(
-        regionMeta.jeonseDepositMan * (Math.max(2.0, market.loanRatePct) / 100) * 0.45,
+        regionMeta.jeonseDepositMan *
+          (Math.max(2.0, market.loanRatePct) / 100) *
+          (afterChoice.career === 'student' ? 0.3 : isSingleHousehold ? 0.33 : 0.45),
       );
     } else if (afterChoice.housing === 'owner') {
       // Real-terms mortgage interest (subtracting partial inflation erosion on fixed KRW principal)
@@ -1172,10 +1264,13 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     );
     const effectiveBaseLiving =
       afterChoice.career === 'student'
-        ? cleanMan(regionalBaseLiving * (afterChoice.housing === 'parents' ? 0.22 : 0.55))
+        ? cleanMan(regionalBaseLiving * (afterChoice.housing === 'parents' ? 0.22 : 0.28))
         : afterChoice.housing === 'parents'
           ? cleanMan(regionalBaseLiving * 0.85)
-          : regionalBaseLiving;
+          : isSingleHousehold &&
+              (afterChoice.housing === 'monthly_rent' || afterChoice.housing === 'jeonse')
+            ? cleanMan(regionalBaseLiving * 0.86)
+            : regionalBaseLiving;
 
     // Realistic Korean filial support transfer for employed adults from lower/bottom10 households
     // scales progressively out of positive cashflow margin AFTER essentials, housing, and debt interest

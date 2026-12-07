@@ -55,6 +55,10 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.endingDistribution).toHaveLength(46);
     expect(runA.eventPoolSize).toBeGreaterThanOrEqual(220);
     expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
+    expect(runA.metrics.avgChoicePersonaJsd).toBeGreaterThan(0);
+    expect(runA.metrics.conditionalChoiceAlertCount).toBeGreaterThanOrEqual(0);
+    expect(runA.metrics.maxNonMilestoneExposurePct).toBeGreaterThan(0);
+    expect(runA.arcBalanceSummary).toHaveLength(7);
     expect(runA.metrics.middleMedianNetWorthMan).toBeGreaterThan(0);
     expect(Number.isFinite(runA.metrics.over10EokRatePct)).toBe(true);
     expect(Number.isFinite(runA.metrics.safetyFamilyBankruptcyRatePct)).toBe(true);
@@ -95,6 +99,10 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(starterSkew).toBeDefined();
     expect(starterSkew!.dominantChoiceId).toBe('buy_first_stock');
     expect(starterSkew!.dominantSharePct).toBeGreaterThanOrEqual(82);
+    expect(skewedRun.metrics.deadChoiceEventCount).toBeGreaterThanOrEqual(1);
+    expect(
+      skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_10_new_year_money'),
+    ).toBe(true);
     expect(skewedRun.fitness.choiceDilemmaScore).toBeLessThanOrEqual(
       runA.fitness.choiceDilemmaScore,
     );
@@ -448,6 +456,9 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     });
     expect(prompts.userPrompt).toContain('"statScaling"');
     expect(prompts.userPrompt).toContain('"incomeDamping"');
+    expect(prompts.userPrompt).toContain('"topDeadChoiceEvents"');
+    expect(prompts.userPrompt).toContain('"conditionalChoiceAlerts"');
+    expect(prompts.userPrompt).toContain('"arcBalanceSummary"');
     expect(prompts.userPrompt).toContain('"conditions"');
     expect(prompts.userPrompt).toContain('"outcomeText"');
 

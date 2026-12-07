@@ -237,6 +237,7 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
       runShellChecks: false,
     });
     expect(goodGate.passed, goodGate.failureReasons.join(' | ')).toBe(true);
+    expect(goodGate.gates.find((g) => g.name === 'preview_honesty')?.passed).toBe(true);
 
     // Era anachronism: ISA / 코인 allowed at 1985 -> blocked by shared quality-rules & hard gates
     const anachronisticEvent = makeValidDeclarativeEvent({

@@ -571,7 +571,10 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     return ENDING_BY_ID.arc_solo_business_owner;
   }
 
-  // 4. Billion-Won Career & Stewardship Milestones (never buried by 4~5억 regional endings)
+  // 4. Billion-Won Career, Startup & Stewardship Milestones (never buried by 4~5억 regional endings)
+  if ((state.career === 'startup_founder' || hasFlag('startup_founder')) && netWorthMan >= 75000) {
+    return ENDING_BY_ID.startup_game_changer;
+  }
   if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan >= 100000) {
     return ENDING_BY_ID.high_birth_steward;
   }
@@ -635,9 +638,6 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   }
 
   // 6. General Endings ordered from distinct career/wealth milestones to realistic survival outcomes
-  if ((state.career === 'startup_founder' || hasFlag('startup_founder')) && netWorthMan >= 75000) {
-    return ENDING_BY_ID.startup_game_changer;
-  }
   if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan < 28000) {
     return ENDING_BY_ID.high_birth_slipped;
   }
@@ -650,14 +650,14 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   ) {
     return ENDING_BY_ID.stock_focus_renter;
   }
+  if ((hasFlag('dividend_builder') || hasFlag('pension_disciplined')) && financialAssetsMan >= 42000) {
+    return ENDING_BY_ID.dividend_pension_retiree;
+  }
   if ((state.stats.career >= 76 || hasFlag('job_hopper')) && state.annualIncomeMan >= 6000) {
     return ENDING_BY_ID.career_salary_climber;
   }
   if (hasFlag('late_awakening') && netWorthMan >= 32000) {
     return ENDING_BY_ID.late_bloomer_40s;
-  }
-  if ((hasFlag('dividend_builder') || hasFlag('pension_disciplined')) && financialAssetsMan >= 42000) {
-    return ENDING_BY_ID.dividend_pension_retiree;
   }
   if (state.housing === 'owner' && state.mortgageDebtMan <= 100 && state.stats.happiness >= 60) {
     return ENDING_BY_ID.debt_free_home_peace;
