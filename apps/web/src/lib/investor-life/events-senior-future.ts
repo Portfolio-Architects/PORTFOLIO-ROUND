@@ -669,7 +669,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '초장수나 상속을 내다보며 복리를 이어 갑니다.',
         effect: {
           setAllocation: { cashPct: 25, krStockPct: 20, usStockPct: 55, highRiskPct: 0 },
-          statsDelta: { literacy: 6, happiness: 3 },
+          statsDelta: { literacy: 9, career: 3, happiness: 4 },
           investDepthDelta: 5,
           outcomeText: '여든 이후에도 시간은 남아 있다며 글로벌 지수 중심 구성을 유지했습니다.',
         },
@@ -1012,7 +1012,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 58,
     minYear: 2027,
     maxYear: 2055,
-    priority: 90,
+    priority: 92,
     depthAffinity: 'practical',
     title: 'AI 에이전트 도입과 사무실 일자리 재편',
     description:
@@ -1382,7 +1382,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 2400),
           bioAugmentDelta: 1,
-          bioMaintenanceDeltaMan: 520,
+          bioMaintenanceDeltaMan: 420,
           statsDelta: { health: 17, happiness: 5 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented'],
@@ -1398,7 +1398,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 800),
           bioAugmentDelta: 1,
-          bioMaintenanceDeltaMan: 240,
+          bioMaintenanceDeltaMan: 180,
           statsDelta: { health: 12, happiness: 5, literacy: 4 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented'],
@@ -1454,7 +1454,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 4200),
           bioAugmentDelta: 1,
-          bioMaintenanceDeltaMan: 950,
+          bioMaintenanceDeltaMan: 780,
           statsDelta: { health: 22, happiness: 5 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented', 'cyber_organ_implanted'],
@@ -1471,7 +1471,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 1600),
           bioAugmentDelta: 1,
-          bioMaintenanceDeltaMan: 420,
+          bioMaintenanceDeltaMan: 320,
           statsDelta: { health: 14, happiness: 5, literacy: 3 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented', 'cyber_organ_implanted'],

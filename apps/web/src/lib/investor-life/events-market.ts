@@ -3191,7 +3191,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '부동산 진입 발판을 안정적으로 마련합니다.',
         effect: {
           setAllocation: { cashPct: 50, krStockPct: 15, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { literacy: 5, happiness: 4, health: 5 },
+          statsDelta: { literacy: 5, happiness: 7, health: 7 },
           milestoneTag: '첫 종잣돈 1억 확보',
           outcomeText: '기회가 왔을 때 바로 움직일 수 있도록 절반을 유동성 높은 현금으로 정리했습니다.',
         },

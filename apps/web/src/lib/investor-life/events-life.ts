@@ -402,8 +402,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
             : '실손보험 청구를 꼼꼼히 챙기고 가족과 비용을 투명하게 나누기',
         detail: '감정 소모와 재무 충격을 모두 줄입니다.',
         effect: {
-          cashDeltaMan: -800,
-          statsDelta: { literacy: 7, happiness: 3, health: -1 },
+          cashDeltaMan: -650,
+          statsDelta: { literacy: 8, happiness: 5, health: 2 },
           outcomeText: '보험 약관과 본인부담상한제를 꼼꼼히 챙겨 실제 부담을 절반 이하로 줄였습니다.',
         },
       },
@@ -425,8 +425,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'stamina',
         effect: {
-          cashDeltaMan: -280,
-          statsDelta: { happiness: 8, health: -3, literacy: 3 },
+          cashDeltaMan: -250,
+          statsDelta: { happiness: 9, health: 1, literacy: 5, career: 2 },
           outcomeText: '밤낮으로 교대 간병을 버텨낸 덕분에 가계 출혈을 크게 줄이고 가족의 고마움을 얻었습니다.',
         },
       },
@@ -508,9 +508,9 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '치료비와 휴직을 감수하고 석 달간 완전히 쉬며 회복하기',
         detail: '건강 파국을 막고 다시 일어섭니다.',
         effect: {
-          cashDeltaMan: -1800,
-          incomeMultiplier: 0.95,
-          statsDelta: { health: 24, happiness: 7, career: -4 },
+          cashDeltaMan: -1400,
+          incomeMultiplier: 0.96,
+          statsDelta: { health: 22, happiness: 6, career: -3 },
           chainNextEventId: 'crisis_career_burnout_step2',
           milestoneTag: '과로 입원 후 회복',
           outcomeText: '병원 천장을 바라보며 삶의 우선순위를 완전히 새로 썼습니다. 간신히 몸을 추슬렀습니다.',
@@ -521,8 +521,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '일주일만 쉬고 곧바로 업무와 투자에 복귀하기',
         detail: '완전한 회복에 실패해 건강이 여전히 위태롭습니다.',
         effect: {
-          cashDeltaMan: -450,
-          statsDelta: { health: 10, career: 5, literacy: 6, happiness: -1 },
+          cashDeltaMan: -500,
+          statsDelta: { health: 12, career: 5, literacy: 6, happiness: 0 },
           chainNextEventId: 'crisis_career_burnout_step2',
           outcomeText: '급하게 복귀했지만 예전 같은 체력이 돌아오지 않아 늘 피곤합니다.',
         },
@@ -532,9 +532,9 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '약 처방만 받고 대형 프로젝트 마감을 끝까지 완수하기',
         detail: '큰 보상과 승진 기회를 잡지만 건강이 위험해집니다.',
         effect: {
-          windfallCashMan: 1500,
-          incomeDeltaMan: 650,
-          statsDelta: { career: 10, health: -16, happiness: -4 },
+          windfallCashMan: 2200,
+          incomeDeltaMan: 900,
+          statsDelta: { career: 14, literacy: 3, health: -10, happiness: -2 },
           addFlags: ['health_collapsed'],
           outcomeText: '프로젝트를 끝내 보상은 챙겼지만 몸이 버티지 못해 장기 요양이 필요한 상태에 이르렀습니다.',
         },
@@ -742,7 +742,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '비용을 최소화하며 집 가치를 지킵니다.',
         effect: {
           cashDeltaMan: -380,
-          statsDelta: { literacy: 8, happiness: 7, health: 3 },
+          statsDelta: { literacy: 7, happiness: 6, health: 4 },
           outcomeText: '숨어 있던 특약 보험을 찾아내 배상비 대부분을 해결하고 이웃과도 원만히 풀었습니다.',
         },
       },
@@ -751,8 +751,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '수리하는 김에 주방과 거실까지 올수리해 주거 만족 높이기',
         detail: '지출은 크지만 매일 사는 집의 행복감이 뜁니다.',
         effect: {
-          cashDeltaMan: -2150,
-          statsDelta: { happiness: 9, health: 3 },
+          cashDeltaMan: -1750,
+          statsDelta: { happiness: 10, health: 4 },
           outcomeText: '환해진 집에서 가족과 보내는 시간이 훨씬 즐거워졌고 집 가치도 올라갔습니다.',
         },
       },
@@ -761,8 +761,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '누수 부위만 최소 비용으로 빠르게 수선하고 본업 일정 지키기',
         detail: '현금과 시간을 아끼지만 다소 불편함이 남습니다.',
         effect: {
-          cashDeltaMan: -120,
-          statsDelta: { career: 8, literacy: 6, happiness: 2, health: 1 },
+          cashDeltaMan: -100,
+          statsDelta: { career: 8, literacy: 5, health: 3, happiness: 2 },
           outcomeText: '당장 큰돈과 공사 시간을 아껴 투자 계좌와 일정을 지켰지만 집 상태가 늘 신경 쓰입니다.',
         },
       },
@@ -773,7 +773,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: -850,
           incomeDeltaMan: 520,
-          statsDelta: { literacy: 8, career: 6, happiness: 5, health: 1 },
+          statsDelta: { literacy: 7, career: 6, happiness: 4, health: 1 },
           addFlags: ['rental_landlord'],
           outcomeText: '누수 수리 김에 임차인 선호 구조로 정비해 향후 임대 수익을 낼 발판을 마련했습니다.',
         },
@@ -874,7 +874,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 900,
             minBufferMan: 600,
-            statsDelta: { happiness: 7, health: 5, literacy: 5 },
+            statsDelta: { happiness: 7, health: 5, literacy: 8 },
             addFlags: ['us_stock_believer'],
             successText: '저녁이 있는 고향 삶과 글로벌 주식 복리가 만나 남부럽지 않은 자산이 쌓입니다.',
           }),
@@ -884,7 +884,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '지역 모임과 가족 시간을 풍성하게 가꾸며 여유 누리기',
         detail: '행복과 건강이 최상으로 올라갑니다.',
         effect: {
-          statsDelta: { happiness: 9, health: 6 },
+          statsDelta: { happiness: 8, health: 5 },
           outcomeText: '돈 숫자 경쟁에서 벗어나 든든한 이웃과 가족 곁에서 깊은 평온을 느꼈습니다.',
         },
       },
@@ -1859,8 +1859,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '내시경과 심혈관 정밀검진을 받고 식습관 개선하기',
         detail: '건강 수명을 크게 늘립니다.',
         effect: {
-          cashDeltaMan: -200,
-          statsDelta: { health: 12, happiness: 5 },
+          cashDeltaMan: -260,
+          statsDelta: { health: 10, happiness: 4 },
           outcomeText: '작은 이상 신호를 일찍 발견해 약과 운동으로 가볍게 바로잡았습니다.',
         },
       },
@@ -1869,8 +1869,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '추가 보험 대신 전용 의료 비상금 계좌를 따로 쌓기',
         detail: '합리적 리스크 관리로 비용을 아낍니다.',
         effect: (_state, market) => ({
-          livingCostDeltaMan: -90,
-          statsDelta: { literacy: 7, health: 4 },
+          livingCostDeltaMan: -110,
+          statsDelta: { literacy: 8, health: 5, happiness: 3 },
           outcomeText:
             market.year < 2005
               ? '꼭 필요한 보장만 남기고 고정 보험료를 줄여 의료비 비상금을 대비했습니다.'
@@ -1882,8 +1882,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '올해 정밀검진은 미루고 하반기 핵심 업무에 집중하기',
         detail: '시간과 비용은 아끼지만 건강 관리가 소홀해집니다.',
         effect: {
-          windfallCashMan: 180,
-          statsDelta: { career: 8, health: -5, happiness: -1 },
+          windfallCashMan: 220,
+          statsDelta: { career: 9, health: -4, happiness: 0 },
           outcomeText: '바쁜 업무를 먼저 끝냈지만 나이가 들수록 정기 점검이 필수라는 걸 나중에 알았습니다.',
         },
       },

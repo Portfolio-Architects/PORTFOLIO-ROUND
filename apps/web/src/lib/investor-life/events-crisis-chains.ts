@@ -455,8 +455,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '연봉이 조금 줄더라도 야근 없는 부서로 옮기기',
         detail: '소득을 살짝 양보하고 수명과 건강을 지킵니다.',
         effect: {
-          incomeMultiplier: 0.9,
-          statsDelta: { health: 14, happiness: 8, career: -2 },
+          incomeMultiplier: 0.94,
+          statsDelta: { health: 14, happiness: 8, literacy: 4 },
           investDepthDelta: 0,
           rippleLabel: '건강 경고 이후 야근 없는 일터로 속도를 낮춤',
           outcomeText: '저녁이 있는 자리로 옮기고 나니 몸의 경고 신호가 서서히 잦아들었습니다.',
@@ -467,8 +467,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '비상금으로 석 달 무급 휴직을 쓰고 생활 습관부터 고치기',
         detail: '현금은 쓰지만 체력을 크게 끌어올립니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 800),
-          statsDelta: { health: 18, happiness: 10 },
+          cashDeltaMan: -Math.min(state.cashMan, 900),
+          statsDelta: { health: 17, happiness: 8 },
           investDepthDelta: -1,
           outcomeText: '잠시 멈춰 서서 운동과 식단을 되찾으며 남은 수십 년을 버틸 체력을 얻었습니다.',
         }),
@@ -479,8 +479,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         detail: '커리어를 이어 가면서 건강 위험을 관리합니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 400),
-          livingCostDeltaMan: 120,
-          statsDelta: { health: 8, career: 4, happiness: 1 },
+          livingCostDeltaMan: 100,
+          statsDelta: { health: 8, career: 5, literacy: 2, happiness: 1 },
           investDepthDelta: 1,
           outcomeText: '병원 검진을 빠뜨리지 않으며 커리어와 건강 사이 줄타기를 이어 갔습니다.',
         }),
@@ -727,6 +727,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '수술 대신 약물 치료와 장기 요양으로 버텨 보기',
         detail: '비용은 아끼지만 병세가 악화될 위험이 있습니다.',
         effect: (state, _market, ctx) => {
+          const cost = Math.min(state.cashMan, 400);
           const surviveProb = Math.min(0.84, 0.56 + (state.stats.health / 100) * 0.25);
           return rollDeterministicOutcome({
             state,
@@ -735,16 +736,17 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             successProb: surviveProb,
             ctx,
             preview: {
-              cashDeltaMan: -Math.min(state.cashMan, 500),
-              statsDelta: { health: 2 },
+              cashDeltaMan: -cost,
+              statsDelta: { health: 5, literacy: 4, happiness: 3 },
             },
             success: {
-              cashDeltaMan: -Math.min(state.cashMan, 500),
-              statsDelta: { health: 8, happiness: 3 },
+              cashDeltaMan: -cost,
+              statsDelta: { health: 10, literacy: 5, happiness: 5 },
               outcomeText: '오랜 요양 끝에 다행히 병세가 가라앉아 일상을 되찾았습니다.',
             },
             failure: {
-              statsDelta: { health: -35 },
+              cashDeltaMan: -cost,
+              statsDelta: { health: -30, literacy: 4, happiness: 3 },
               triggerPassing: 'health_passing',
               outcomeText: '약물로 버티려던 사이 병세가 급격히 나빠져 끝내 일어나지 못했습니다.',
             },

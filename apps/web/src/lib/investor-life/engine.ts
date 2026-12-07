@@ -74,7 +74,7 @@ export const ALL_LIFE_EVENTS: readonly LifeEventDefinition[] = [
 ];
 
 const MILESTONE_STOP_AGES = new Set<number>([
-  6, 10, 15, 16, 18, 19, 20, 25, 30, 35, 40, 50, 59, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 115,
+  6, 10, 15, 16, 17, 18, 19, 20, 25, 30, 35, 40, 50, 59, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 115,
   125,
 ]);
 
@@ -1496,10 +1496,10 @@ function settleOneCalendarYear(
   }
 
   // True real purchasing-power market return rates (subtracting inflation & retail tax/fee/FX drag)
-  const effectiveInflation = clamp(market.inflationPct, 0.5, 9.0);
-  const cashRealPct = clamp(market.depositRatePct * 0.846 - effectiveInflation, -3.5, 3.8);
-  const krRealPct = clamp(market.kospiPct - effectiveInflation - 1.64, -55, 58);
-  const usRealPct = clamp(market.usStockKrwPct - effectiveInflation - 2.08, -45, 48);
+  const effectiveInflation = clamp(market.inflationPct, 0.5, 13.5);
+  const cashRealPct = clamp(market.depositRatePct * 0.846 - effectiveInflation, -3.8, 3.8);
+  const krRealPct = clamp(market.kospiPct - effectiveInflation - 1.78, -55, 58);
+  const usRealPct = clamp(market.usStockKrwPct - effectiveInflation - 2.22, -45, 48);
   const highRiskRealPct = clamp(market.highRiskPct - effectiveInflation - 3.3, -75, 85);
   const regionHousingTilt =
     curState.currentRegion === 'seoul_gangnam'
@@ -1635,9 +1635,9 @@ function settleOneCalendarYear(
     const familySupportOutflow =
       curState.age >= 24 && career !== 'student' && career !== 'retired' && preSupportMargin > 0
         ? curState.profile.birthTier === 'bottom10'
-          ? Math.min(preSupportMargin, cleanMan(Math.max(380, annualIncomeMan * 0.18)))
+          ? Math.min(preSupportMargin, cleanMan(Math.max(400, annualIncomeMan * 0.19)))
           : curState.profile.birthTier === 'lower'
-            ? Math.min(preSupportMargin, cleanMan(Math.max(180, annualIncomeMan * 0.1)))
+            ? Math.min(preSupportMargin, cleanMan(Math.max(220, annualIncomeMan * 0.13)))
             : 0
         : 0;
 
@@ -1645,7 +1645,7 @@ function settleOneCalendarYear(
       0,
       annualIncomeMan - effectiveBaseLiving - housingCost - otherInterest - familySupportOutflow,
     );
-    const incomeLifestyleAdd = cleanMan(netDiscretionary * 0.58);
+    const incomeLifestyleAdd = cleanMan(netDiscretionary * 0.595);
     const livingBase = effectiveBaseLiving + incomeLifestyleAdd;
 
     const totalOutflow = livingBase + familySupportOutflow + housingCost + otherInterest;
@@ -1770,7 +1770,7 @@ function settleOneCalendarYear(
     const baseSeniorLiving = cleanMan(
       curState.annualLivingCostMan *
         regionMeta.livingCostMultiplier *
-        (curState.age >= 75 ? 0.62 : 0.72),
+        (curState.age >= 75 ? 0.65 : 0.74),
     );
     const totalOutflow =
       baseSeniorLiving + medicalCareAdd + housingCost + otherInterest + bioMaintenanceCostMan;

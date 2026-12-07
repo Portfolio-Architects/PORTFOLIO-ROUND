@@ -134,6 +134,64 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     ],
   },
   {
+    id: 'youth_4_picture_book_evening',
+    category: 'youth',
+    minAge: 3,
+    maxAge: 5,
+    priority: 84,
+    depthAffinity: 'everyday',
+    title: (state) => `${state.age}세 잠들기 전 이야기와 가족의 저녁`,
+    description: (_state, market) =>
+      market.year < 1965
+        ? '저녁상을 치운 뒤 가족이 안방에 둘러앉았습니다. 호롱불과 라디오 소리 아래 잠들기 전 무엇을 하며 시간을 보낼지 고릅니다.'
+        : market.year >= 2056
+          ? '저녁 식사를 마치고 거실 조명이 부드럽게 어두워졌습니다. 잠들기 전 어떤 놀이와 이야기로 하루를 마무리할까요.'
+          : '저녁 식사를 마치고 가족이 거실에 둘러앉았습니다. 잠들기 전 그림책과 놀이 가운데 무엇을 하자고 조를까요.',
+    choices: [
+      {
+        id: 'eve_count_coins_game',
+        label: '어른들 곁에서 동전과 나무 블록을 세며 숫자 놀이 하기',
+        detail: '셈과 규칙에 일찍 흥미를 붙입니다.',
+        effect: {
+          statsDelta: { literacy: 6, career: 3, happiness: 2 },
+          investDepthDelta: 3,
+          rippleLabel: '어린 시절 가족과 숫자 놀이를 즐기며 셈 감각이 자람',
+          outcomeText: '손가락을 접어 가며 숫자를 세다 보니 어른들보다 먼저 답을 맞혀 칭찬받았습니다.',
+        },
+      },
+      {
+        id: 'eve_read_picture_story',
+        label: '옛이야기와 그림책을 읽어 달라며 끝까지 질문하기',
+        detail: '문해력과 호기심이 부쩍 자랍니다.',
+        effect: {
+          statsDelta: { career: 6, literacy: 4, happiness: 3 },
+          investDepthDelta: 1,
+          outcomeText: '왜 그러냐고 꼬리에 꼬리를 물며 묻는 사이 글자와 이야기가 금세 친숙해졌습니다.',
+        },
+      },
+      {
+        id: 'eve_wrestle_and_stretch',
+        label: '방바닥에서 아빠 엄마와 씨름하고 뒹굴며 웃기',
+        detail: '튼튼한 몸과 가족의 정을 채웁니다.',
+        effect: {
+          statsDelta: { health: 8, happiness: 6 },
+          investDepthDelta: -1,
+          outcomeText: '숨이 차도록 웃고 뒹굴다 품에 안겨 금세 깊은 잠에 빠져들었습니다.',
+        },
+      },
+      {
+        id: 'eve_sing_and_draw',
+        label: '노래를 따라 부르며 가족 얼굴을 공책에 그리기',
+        detail: '밝은 감성과 사교성이 자라납니다.',
+        effect: {
+          statsDelta: { happiness: 9, health: 4, career: 2 },
+          investDepthDelta: 0,
+          outcomeText: '삐뚤빼뚤 그린 가족 얼굴을 벽에 붙여 두고 온 식구가 환하게 웃었습니다.',
+        },
+      },
+    ],
+  },
+  {
     id: 'youth_6_first_errand',
     category: 'youth',
     minAge: 4,
@@ -788,6 +846,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 13,
     maxAge: 15,
+    minYear: 1965,
     priority: 85,
     title: '집안 형편을 처음 실감한 저녁',
     description:
@@ -888,6 +947,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 13,
     maxAge: 14,
+    minYear: 1965,
     priority: 50,
     title: '중학교 입학과 첫 자율 시간',
     description:
@@ -2114,6 +2174,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 11,
     maxAge: 14,
+    minYear: 1965,
     priority: 36,
     title: '처음 세워 본 저축 목표',
     description:
@@ -2358,6 +2419,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 10,
     maxAge: 19,
+    minYear: 1965,
     priority: 34,
     title: '어른 한 분의 진심 어린 조언',
     description:
@@ -2400,6 +2462,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 10,
     maxAge: 19,
+    minYear: 1965,
     priority: 34,
     title: '방과 후 제일 자주 손이 가는 취미',
     description:

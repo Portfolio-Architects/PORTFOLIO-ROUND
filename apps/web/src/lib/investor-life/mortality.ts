@@ -37,13 +37,15 @@ export function getBaseKoreanMortalityProb(age: number): number {
 }
 
 export function getEraMedicineMultiplier(year: number): number {
-  if (year >= 1950 && year <= 1953) return 2.35;
-  if (year < 1945) return 2.15;
-  if (year < 1965) return 1.55;
-  if (year < 1980) return 1.24;
-  if (year <= 2026) return 1.0;
-  if (year <= 2055) return 0.88;
-  return 0.74;
+  if (year >= 1950 && year <= 1953) return 2.45;
+  if (year < 1945) return 2.25;
+  if (year < 1965) return 1.75;
+  if (year < 1980) return 1.48;
+  if (year < 1998) return 1.28;
+  if (year <= 2026) return 1.04;
+  if (year <= 2055) return 0.9;
+  if (year <= 2075) return 0.76;
+  return 0.54;
 }
 
 export function getHealthMortalityMultiplier(health: number): number {
@@ -63,8 +65,11 @@ export function getBioAugmentMortalityMultiplier(
   if (bioAugmentLevel <= 0) return 1.0;
   const base =
     bioAugmentLevel === 1 ? 0.54 : bioAugmentLevel === 2 ? 0.3 : 0.16;
-  if (unpaidMaintenance || health < 28) {
-    return Math.min(1.25, base * 2.5);
+  if (health < 28) {
+    return Math.min(1.15, base * 2.0);
+  }
+  if (unpaidMaintenance) {
+    return Math.min(0.95, base * 1.75);
   }
   return base;
 }

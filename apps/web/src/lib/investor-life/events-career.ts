@@ -555,19 +555,20 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
           const smoothJump =
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
-              state.stats.career >= 55 &&
+              state.stats.career >= 50 &&
               market.regime !== 'crash');
           return smoothJump
             ? {
-                incomeMultiplier: 1.2,
-                statsDelta: { career: 9, health: -4, happiness: 3 },
+                incomeMultiplier: 1.24,
+                windfallCashMan: 350,
+                statsDelta: { career: 10, literacy: 2, health: -3, happiness: 3 },
                 addFlags: ['job_hopper'],
                 milestoneTag: '연봉 점프 이직',
                 outcomeText: '익숙한 곳을 떠난 결단이 연봉과 경력 가치를 크게 끌어올렸습니다.',
               }
             : {
-                incomeMultiplier: 1.07,
-                statsDelta: { career: 4, health: -6, happiness: -4 },
+                incomeMultiplier: 1.12,
+                statsDelta: { career: 7, health: -4, happiness: -1 },
                 addFlags: ['job_hopper'],
                 outcomeText: '역량이 덜 채워졌거나 업황이 얼어붙은 시기에 옮겨 적응과 실적 압박이 컸습니다.',
               };

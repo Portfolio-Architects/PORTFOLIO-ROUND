@@ -9,7 +9,10 @@ import {
   runFeedbackCommand,
   runVerifyCommand,
 } from '../../../scripts/investor-life-improve/cli.js';
-import { evaluateSimulationSync } from '../../../scripts/investor-life-improve/evaluator.js';
+import {
+  evaluateSimulationSync,
+  FIXED_MILESTONE_IDS,
+} from '../../../scripts/investor-life-improve/evaluator.js';
 import { PERSONA_IDS } from '../../../scripts/investor-life-improve/personas.js';
 import {
   buildPatchPrompts,
@@ -60,7 +63,13 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
     expect(runA.metrics.avgChoicePersonaJsd).toBeGreaterThan(0);
     expect(runA.metrics.conditionalChoiceAlertCount).toBeGreaterThanOrEqual(0);
+    expect(FIXED_MILESTONE_IDS.has('youth_0_birth_cradle')).toBe(true);
+    expect(FIXED_MILESTONE_IDS.has('life_60_retirement_crossroad')).toBe(true);
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeGreaterThan(0);
+    expect(runA.metrics.maxNonMilestoneExposurePct).toBeLessThan(70);
+    expect(runA.metrics.avgLifespanAll).toBeGreaterThan(78);
+    expect(runA.metrics.avgLifespanPre1965).toBeLessThan(runA.metrics.avgLifespanModern);
+    expect(runA.metrics.avgLifespanModern).toBeLessThan(runA.metrics.avgLifespanFuture);
     expect(runA.arcBalanceSummary).toHaveLength(10);
     expect(runA.metrics.middleMedianNetWorthMan).toBeGreaterThan(0);
     expect(Number.isFinite(runA.metrics.over10EokRatePct)).toBe(true);

@@ -219,6 +219,11 @@ function normalizedShannonEntropy(probabilities: number[], numCategories: number
   return maxH > 0 ? clamp(shannonEntropyBits(probabilities) / maxH, 0, 1) : 1;
 }
 
+export const FIXED_MILESTONE_IDS: ReadonlySet<string> = new Set<string>([
+  'youth_0_birth_cradle',
+  'life_60_retirement_crossroad',
+]);
+
 export function deterministicRunSeed(runIndex: number): number {
   const s = (Math.imul(runIndex + 1, 2654435761) ^ 0x5bf03635) >>> 0;
   return s === 0 ? 0x9e3779b9 : s;
@@ -360,6 +365,7 @@ export function evaluateSimulationSync(options: {
       let minTurns = Number.POSITIVE_INFINITY;
       let maxTurns = 0;
       let lifespanAllSum = 0;
+      let lifespanAllCount = 0;
       let lifespanPre1965Sum = 0;
       let lifespanPre1965Count = 0;
       let lifespanModernSum = 0;
@@ -490,19 +496,21 @@ export function evaluateSimulationSync(options: {
         turnsSum += turns;
         if (turns < minTurns) minTurns = turns;
         if (turns > maxTurns) maxTurns = turns;
-        lifespanAllSum += state.result.finalAge;
-        if (state.profile.birthYear < 1965) {
-          lifespanPre1965Sum += state.result.finalAge;
-          lifespanPre1965Count += 1;
-        } else if (state.profile.birthYear <= 2005) {
-          lifespanModernSum += state.result.finalAge;
-          lifespanModernCount += 1;
-        } else {
-          lifespanFutureSum += state.result.finalAge;
-          lifespanFutureCount += 1;
-        }
         if (state.result.endReason === 'retirement_60') {
           retired60Count += 1;
+        } else {
+          lifespanAllSum += state.result.finalAge;
+          lifespanAllCount += 1;
+          if (state.profile.birthYear < 1965) {
+            lifespanPre1965Sum += state.result.finalAge;
+            lifespanPre1965Count += 1;
+          } else if (state.profile.birthYear <= 2005) {
+            lifespanModernSum += state.result.finalAge;
+            lifespanModernCount += 1;
+          } else {
+            lifespanFutureSum += state.result.finalAge;
+            lifespanFutureCount += 1;
+          }
         }
         if (state.result.endReason === 'cyber_transcendence' || state.result.finalAge >= 100) {
           cyberLongevityCount += 1;
@@ -558,7 +566,8 @@ export function evaluateSimulationSync(options: {
       }
       const avgTurns = completedCount > 0 ? round2(turnsSum / completedCount) : 0;
       const safeMinTurns = completedCount > 0 ? minTurns : 0;
-      const avgLifespanAll = completedCount > 0 ? round2(lifespanAllSum / completedCount) : 0;
+      const avgLifespanAll =
+        lifespanAllCount > 0 ? round2(lifespanAllSum / lifespanAllCount) : 0;
       const avgLifespanPre1965 =
         lifespanPre1965Count > 0 ? round2(lifespanPre1965Sum / lifespanPre1965Count) : 0;
       const avgLifespanModern =
@@ -803,7 +812,8 @@ export function evaluateSimulationSync(options: {
           });
         }
 
-        const isUniversalMilestone = ev.minAge === ev.maxAge || (ev.priority ?? 40) >= 92;
+        const isUniversalMilestone =
+          FIXED_MILESTONE_IDS.has(ev.id) || ev.minAge === ev.maxAge || (ev.priority ?? 40) >= 92;
         if (!isUniversalMilestone) {
           const share = exp / runs;
           if (share > maxNonMilestoneExposureShare) {
@@ -1289,7 +1299,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push('| 지표 | 수치 | 비고 |');
   lines.push('| --- | --- | --- |');
   lines.push(`| 평균 턴 수 | ${report.metrics.avgTurns}회 (최소 ${report.metrics.minTurns}, 최대 ${report.metrics.maxTurns}) | 목표 45~55회 |`);
-  lines.push(`| 평균 수명 | 전체 ${report.metrics.avgLifespanAll}세 | 1900~1964 ${report.metrics.avgLifespanPre1965}세 / 1965~2005 ${report.metrics.avgLifespanModern}세 / 2006~2026 ${report.metrics.avgLifespanFuture}세 |`);
+  lines.push(`| 평균 수명 (60세 은퇴 제외) | 전체 ${report.metrics.avgLifespanAll}세 | 1900~1964 ${report.metrics.avgLifespanPre1965}세 / 1965~2005 ${report.metrics.avgLifespanModern}세 / 2006~2026 ${report.metrics.avgLifespanFuture}세 |`);
   lines.push(`| 60세 은퇴 정산 / 100세+ 장수 | ${report.metrics.retired60RatePct}% / ${report.metrics.cyberLongevityRatePct}% | 선택 은퇴 및 먼 미래 생체 연장 |`);
   lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
   lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);

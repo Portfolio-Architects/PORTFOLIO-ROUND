@@ -36,6 +36,10 @@ import {
 } from '../src/lib/investor-life/engine.js';
 import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
 import {
+  getBioAugmentMortalityMultiplier,
+  getEraMedicineMultiplier,
+} from '../src/lib/investor-life/mortality.js';
+import {
   resolveContextualInvestEffect,
   resolveDebtRepayEffect,
   rollDeterministicOutcome,
@@ -2501,5 +2505,64 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     const addedDup = appendLifeArchiveRecord(added1.archive, newRecord, mockStorage);
     expect(addedDup.added).toBe(false);
     expect(addedDup.archive.records).toHaveLength(2);
+  });
+
+  it('1955~1964 출생 코호트 10대(1965~1974년) 이벤트 풀 다양성, 3~5세 유년기 분기, 시대별 의료·바이오 수명 계수를 보장한다', () => {
+    // 1. Calendar years 1965~1974 must have >= 10 unique non-scheduled youth (10~19) events
+    for (let yr = 1965; yr <= 1974; yr += 1) {
+      const eligible = ALL_LIFE_EVENTS.filter(
+        (ev) =>
+          !ev.isScheduledOnly &&
+          !ev.isCrisisSubStep &&
+          !ev.isMortalityCrisis &&
+          ev.maxAge >= 10 &&
+          ev.minAge <= 19 &&
+          (ev.minYear === undefined || yr >= ev.minYear) &&
+          (ev.maxYear === undefined || yr <= ev.maxYear),
+      );
+      expect(eligible.length, `Thin youth event pool in ${yr}`).toBeGreaterThanOrEqual(10);
+    }
+
+    // 2. 1955~1964 birth cohorts complete ages 10~19 with >= 6 unique non-duplicate youth turns
+    for (let birthYear = 1955; birthYear <= 1964; birthYear += 1) {
+      const { profile, nextRngState } = generateBirthProfile(birthYear * 97 + 13);
+      let state = buildLifeStateFromProfile(
+        { ...profile, birthYear, birthRegion: 'seoul_other', birthTier: 'middle' },
+        nextRngState,
+        'playing',
+      );
+      const seen = new Set<string>();
+      let youthTurns = 0;
+      let guard = 0;
+      while (state.phase === 'playing' && state.age < 20 && guard < 40 && state.currentEvent) {
+        const ev = state.currentEvent;
+        expect(seen.has(ev.id), `Duplicate youth event ${ev.id} for birthYear=${birthYear}`).toBe(
+          false,
+        );
+        seen.add(ev.id);
+        if (state.age >= 10 && state.age <= 19) youthTurns += 1;
+        const choices = getVisibleChoices(ev, state, state.currentMarket);
+        expect(choices.length).toBeGreaterThanOrEqual(3);
+        state = resolveYearlyChoice(state, choices[guard % choices.length]!.id);
+        guard += 1;
+      }
+      expect(youthTurns, `Too few youth turns for birthYear=${birthYear}`).toBeGreaterThanOrEqual(6);
+    }
+
+    // 3. Age 3~5 early childhood offers >= 2 distinct universal events so no single non-milestone hits 100%
+    const age3Events = ALL_LIFE_EVENTS.filter(
+      (ev) => !ev.isScheduledOnly && !ev.isCrisisSubStep && ev.minAge <= 3 && ev.maxAge >= 3,
+    );
+    expect(age3Events.length).toBeGreaterThanOrEqual(2);
+
+    // 4. Era medicine mortality multiplier decreases across eras and unpaid bio maintenance degrades toward baseline without exceeding natural mortality
+    expect(getEraMedicineMultiplier(1955)).toBeGreaterThan(getEraMedicineMultiplier(1985));
+    expect(getEraMedicineMultiplier(1985)).toBeGreaterThan(getEraMedicineMultiplier(2020));
+    expect(getEraMedicineMultiplier(2020)).toBeGreaterThan(getEraMedicineMultiplier(2040));
+    expect(getEraMedicineMultiplier(2040)).toBeGreaterThan(getEraMedicineMultiplier(2085));
+    expect(getBioAugmentMortalityMultiplier(1, 70, true)).toBeLessThanOrEqual(0.95);
+    expect(getBioAugmentMortalityMultiplier(2, 70, false)).toBeLessThan(
+      getBioAugmentMortalityMultiplier(1, 70, false),
+    );
   });
 });

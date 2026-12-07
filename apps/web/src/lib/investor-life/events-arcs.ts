@@ -2140,12 +2140,12 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           const balanced =
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
-              (state.flags.includes('arc_fam_structured') || state.stats.literacy >= 60));
+              (state.flags.includes('arc_fam_structured') || state.stats.literacy >= 56));
           return balanced
             ? {
-                cashDeltaMan: -650,
-                livingCostDeltaMan: -100,
-                statsDelta: { literacy: 8, career: 5, health: 1, happiness: 4 },
+                cashDeltaMan: -600,
+                livingCostDeltaMan: -120,
+                statsDelta: { literacy: 8, career: 5, health: 3, happiness: 5 },
                 addFlags: ['arc_fam_balanced'],
                 scheduleEvent: {
                   eventId: 'arc_family_s3_closure',
@@ -2156,8 +2156,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 outcomeText: '공적 지원 제도와 가족 분담을 꼼꼼히 챙겨 본업과 노후 저축을 함께 지켜냈습니다.',
               }
             : {
-                cashDeltaMan: -1400,
-                statsDelta: { health: -5, happiness: -2, literacy: 3 },
+                cashDeltaMan: -1300,
+                statsDelta: { health: -4, happiness: -1, literacy: 4 },
                 addFlags: ['arc_fam_drained'],
                 scheduleEvent: {
                   eventId: 'arc_family_s3_closure',
@@ -2172,18 +2172,53 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'arc_fam_reduce_work',
         label: '승진과 야근을 내려놓고 직접 돌봄 시간을 늘리기',
-        detail: '연봉은 줄어들지만 부모님 곁을 지키는 따뜻함이 남습니다.',
-        effect: {
-          incomeMultiplier: 0.9,
-          statsDelta: { happiness: 11, health: 4, career: -4 },
-          addFlags: ['arc_fam_drained'],
-          scheduleEvent: {
-            eventId: 'arc_family_s3_closure',
-            arcId: 'arc_family_care',
-            delayYears: 4,
-            windowYears: 3,
-          },
-          outcomeText: '직장 승진 기회는 놓쳤지만 부모님과 마주 앉아 손을 잡아 드린 시간이 남았습니다.',
+        detail: '연봉은 줄어들지만 사전 분담과 여유 자금이 있으면 가계 균형도 함께 지킬 수 있습니다.',
+        effect: (state, _market, ctx) => {
+          const prob =
+            0.28 +
+            (state.flags.includes('arc_fam_structured') ? 0.18 : 0) +
+            (state.cashMan >= 6000 ? 0.1 : 0);
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'arc_family_s2_strain',
+            choiceId: 'arc_fam_reduce_work',
+            successProb: prob,
+            ctx,
+            preview: {
+              incomeMultiplier: 0.9,
+              statsDelta: { happiness: 8, health: 3, career: -4 },
+              scheduleEvent: {
+                eventId: 'arc_family_s3_closure',
+                arcId: 'arc_family_care',
+                delayYears: 4,
+                windowYears: 3,
+              },
+            },
+            success: {
+              incomeMultiplier: 0.9,
+              statsDelta: { happiness: 11, health: 4, career: -3 },
+              addFlags: ['arc_fam_balanced'],
+              scheduleEvent: {
+                eventId: 'arc_family_s3_closure',
+                arcId: 'arc_family_care',
+                delayYears: 4,
+                windowYears: 3,
+              },
+              outcomeText: '승진은 양보했지만 가족과 시간을 맞추고 지출을 정리해 가계 균형과 부모님 곁을 함께 지켜냈습니다.',
+            },
+            failure: {
+              incomeMultiplier: 0.9,
+              statsDelta: { happiness: 8, health: 3, career: -4 },
+              addFlags: ['arc_fam_drained'],
+              scheduleEvent: {
+                eventId: 'arc_family_s3_closure',
+                arcId: 'arc_family_care',
+                delayYears: 4,
+                windowYears: 3,
+              },
+              outcomeText: '직장 승진 기회는 놓쳤지만 부모님과 마주 앉아 손을 잡아 드린 시간이 남았습니다.',
+            },
+          });
         },
       },
       {
@@ -2278,7 +2313,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               state.flags.includes('arc_fam_balanced') &&
-              financial >= 14000);
+              financial >= 8000);
           return {
             livingCostDeltaMan: -160,
             incomeDeltaMan: 300,
@@ -3240,8 +3275,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '역량과 집중도에 따라 최종 합격과 장기 수험 피로가 갈립니다.',
         effect: (state, _market, ctx) => {
           const prob =
-            0.46 +
-            (state.flags.includes('arc_pivot_allin') ? 0.1 : 0.04) +
+            0.58 +
+            (state.flags.includes('arc_pivot_allin') ? 0.12 : 0.05) +
             (state.stats.career - 58) * 0.007;
           return rollDeterministicOutcome({
             state,
@@ -3293,7 +3328,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '자격증 대신 공부한 지식으로 실무 자문과 강사 시장 뚫기',
         detail: '시험 문턱은 우회하고 실전 수요로 승부합니다.',
         effect: (state, _market, ctx) => {
-          const prob = 0.44 + (state.stats.literacy - 55) * 0.006 + (state.stats.career - 55) * 0.005;
+          const prob = 0.56 + (state.stats.literacy - 55) * 0.006 + (state.stats.career - 55) * 0.005;
           return rollDeterministicOutcome({
             state,
             eventId: 'arc_pivot_s2_exam_wall',
@@ -3344,7 +3379,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '사교성과 경력이 뒷받침되면 실무 파트너로 도약합니다.',
         effect: (state, _market, ctx) => {
           const prob =
-            0.42 +
+            0.56 +
             (state.profile.trait === 'social' ? 0.16 : 0) +
             (state.stats.happiness - 55) * 0.005;
           return rollDeterministicOutcome({
@@ -3477,9 +3512,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               state.flags.includes('arc_pivot_cleared') &&
-              state.stats.career >= 60);
+              state.stats.career >= 50);
           return {
-            statsDelta: { health: 8, happiness: 8, career: 2 },
+            statsDelta: { health: 7, happiness: 7, career: 2 },
             addFlags: [won ? 'arc_pivot_success' : 'arc_pivot_fail'],
             removeFlags: ['arc_pivot_active'],
             outcomeText: won
@@ -3493,8 +3528,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '전환 도전을 완전히 접고 고정비 절감과 자산 운용에 집중하기',
         detail: '커리어 승부를 접고 금융자산 방어로 방향을 바꿉니다.',
         effect: {
-          livingCostDeltaMan: -420,
-          statsDelta: { literacy: 9, health: 7, happiness: 4 },
+          livingCostDeltaMan: -320,
+          statsDelta: { literacy: 7, health: 7, happiness: 4 },
           addFlags: ['arc_pivot_fail'],
           removeFlags: ['arc_pivot_active'],
           outcomeText: '일터 승부 대신 지출 통제와 투자 계좌 관리로 은퇴 전략을 단순화했습니다.',
@@ -3626,7 +3661,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           const invest = Math.min(availableLiquid, 1200);
           const winGain = Math.round(invest * 0.65);
           const prob =
-            0.44 +
+            0.56 +
             (state.stats.literacy - 58) * 0.008 +
             (market.regime === 'crash' || market.regime === 'correction' ? 0.08 : 0);
           return rollDeterministicOutcome({
@@ -3684,7 +3719,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '비중을 절반 줄여 리스크를 통제하고 나머지만 장기 보유하기',
         detail: '극단적인 손실은 막으면서 반등 여지는 남겨 둡니다.',
         effect: (state, _market, ctx) => {
-          const prob = 0.5 + (state.flags.includes('arc_val_staged') ? 0.08 : 0);
+          const prob = 0.58 + (state.flags.includes('arc_val_staged') ? 0.08 : 0);
           return rollDeterministicOutcome({
             state,
             eventId: 'arc_val_s2_drawdown',
@@ -3732,7 +3767,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '주주총회와 공시를 직접 추적하며 경영진 대응을 검증하기',
         detail: '금융감각이 높으면 가치 훼손 여부를 가려내 반전 기회를 잡습니다.',
         effect: (state, _market, ctx) => {
-          const prob = 0.42 + (state.stats.literacy - 55) * 0.009;
+          const prob = 0.56 + (state.stats.literacy - 55) * 0.009;
           return rollDeterministicOutcome({
             state,
             eventId: 'arc_val_s2_drawdown',
@@ -3781,8 +3816,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '개별주 집중의 미련을 접고 체력과 안정을 되찾습니다.',
         effect: {
           cashDeltaMan: -650,
-          statsDelta: { health: 6, happiness: 5, literacy: 4 },
-          addFlags: ['arc_val_trap'],
+          statsDelta: { health: 5, happiness: 4, literacy: 2 },
+          addFlags: ['arc_value_trap'],
           scheduleEvent: {
             eventId: 'arc_val_s3_verdict',
             arcId: 'arc_value_conviction',
@@ -3868,7 +3903,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               state.flags.includes('arc_val_tenbagger') &&
-              state.stats.literacy >= 60);
+              state.stats.literacy >= 50);
           return {
             windfallCashMan: won ? 2800 : 500,
             statsDelta: { literacy: 9, happiness: 5, career: 3 },
@@ -3886,7 +3921,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '건강과 일상의 평온을 되찾으며 집중 투자 서사를 닫습니다.',
         effect: {
           setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 50, highRiskPct: 0 },
-          statsDelta: { health: 7, happiness: 7, literacy: 3 },
+          statsDelta: { health: 5, happiness: 5, literacy: 2 },
           addFlags: ['arc_value_fail'],
           removeFlags: ['arc_value_active'],
           outcomeText: '개별 공시와 실적 발표에 일희일비하던 습관을 내려놓고 넓은 시장에 올라탔습니다.',
