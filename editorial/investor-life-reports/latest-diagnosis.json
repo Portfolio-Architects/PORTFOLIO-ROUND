@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T17:12:38.967Z",
+  "generatedAt": "2026-12-07T17:35:11.852Z",
   "runs": 5000,
   "eventPoolSize": 319,
   "personaCounts": {
@@ -15,10 +15,10 @@
   "liveRuns": 0,
   "liveVotes": 0,
   "fitness": {
-    "totalScore": 95.81,
+    "totalScore": 95.8,
     "choiceDilemmaScore": 22.42,
-    "eventCoverageScore": 19.98,
-    "endingDiversityScore": 19.04,
+    "eventCoverageScore": 19.96,
+    "endingDiversityScore": 19.05,
     "economicRealismScore": 20,
     "humanEngagementScore": null,
     "liveEngagementIncluded": false,
@@ -26,66 +26,66 @@
   },
   "metrics": {
     "avgChoiceNormalizedEntropy": 0.85,
-    "avgChoicePersonaJsd": 0.49,
+    "avgChoicePersonaJsd": 0.48,
     "evaluatedChoiceEvents": 317,
     "skewedEventCount": 0,
     "deadChoiceEventCount": 0,
     "conditionalChoiceAlertCount": 0,
     "exposedEventCount": 319,
     "zeroExposureEventCount": 0,
-    "maxNonMilestoneExposurePct": 51.68,
+    "maxNonMilestoneExposurePct": 51.42,
     "reachedEndingsCount": 60,
-    "maxEndingSharePct": 7.22,
-    "maxEndingId": "rural_return_homesteader",
+    "maxEndingSharePct": 7.3,
+    "maxEndingId": "family_and_time_first",
     "age38Stat97PlusRatePct": 0,
-    "age38AvgCareer": 74.03,
-    "age38AvgLiteracy": 74.65,
+    "age38AvgCareer": 74,
+    "age38AvgLiteracy": 74.72,
     "tierMedianNetWorthMan": {
-      "top5": 77742,
-      "upper": 51069,
-      "middle": 36477,
-      "lower": 23598,
-      "bottom10": 16396
+      "top5": 76264,
+      "upper": 49087,
+      "middle": 35786,
+      "lower": 22621,
+      "bottom10": 16190
     },
-    "middleMedianNetWorthMan": 36477,
+    "middleMedianNetWorthMan": 35786,
     "tierMonotonicPairs": 4,
-    "lowerUpwardMobilityRatePct": 21.22,
-    "over10EokRatePct": 12.96,
-    "safetyFamilyBankruptcyRatePct": 2.8,
-    "arcEntryRatePct": 55.48,
-    "arcCompletionRatePct": 55.34,
-    "avgTurns": 49.09,
+    "lowerUpwardMobilityRatePct": 20.42,
+    "over10EokRatePct": 12.72,
+    "safetyFamilyBankruptcyRatePct": 2.52,
+    "arcEntryRatePct": 55.32,
+    "arcCompletionRatePct": 55.16,
+    "avgTurns": 49.06,
     "minTurns": 10,
     "maxTurns": 70,
-    "avgLifespanAll": 88.17,
-    "avgLifespanPre1965": 83.09,
-    "avgLifespanModern": 89.31,
-    "avgLifespanFuture": 93.31,
-    "retired60RatePct": 20.8,
-    "cyberLongevityRatePct": 14.2,
-    "uniqueOpenEndingTitles": 4680,
+    "avgLifespanAll": 88.07,
+    "avgLifespanPre1965": 82.87,
+    "avgLifespanModern": 89.26,
+    "avgLifespanFuture": 93.2,
+    "retired60RatePct": 20.84,
+    "cyberLongevityRatePct": 14.16,
+    "uniqueOpenEndingTitles": 4696,
     "openEndingConsistencyErrors": 0,
-    "everydayAvgInvestDepth": 28.06,
-    "investorAvgInvestDepth": 81.08,
+    "everydayAvgInvestDepth": 28.15,
+    "investorAvgInvestDepth": 80.99,
     "lifeAxisCounts": {
-      "ordinary_steady": 170,
-      "family_warmth": 454,
-      "home_roots": 605,
-      "career_craft": 513,
-      "compound_investor": 885,
-      "entrepreneur_builder": 123,
-      "crisis_survivor": 323,
-      "minimal_freedom": 1283,
-      "late_care_giver": 176,
-      "bio_longevity": 468
+      "ordinary_steady": 167,
+      "family_warmth": 453,
+      "home_roots": 594,
+      "career_craft": 504,
+      "compound_investor": 889,
+      "entrepreneur_builder": 120,
+      "crisis_survivor": 349,
+      "minimal_freedom": 1289,
+      "late_care_giver": 174,
+      "bio_longevity": 461
     },
     "wealthBandCounts": {
-      "debt": 966,
-      "under_1eok": 315,
-      "1_to_3eok": 1007,
+      "debt": 973,
+      "under_1eok": 337,
+      "1_to_3eok": 1001,
       "3_to_6eok": 1262,
-      "6_to_10eok": 802,
-      "over_10eok": 648
+      "6_to_10eok": 791,
+      "over_10eok": 636
     },
     "invariantErrorCount": 0,
     "liveCompletionRatePct": null,
@@ -99,97 +99,105 @@
   "arcBalanceSummary": [
     {
       "arcId": "arc_startup",
-      "entered": 251,
-      "completed": 251,
-      "completionRatePct": 100,
-      "successCount": 99,
-      "failCount": 152,
-      "successRatePct": 39.44
+      "entered": 243,
+      "completed": 242,
+      "completionRatePct": 99.59,
+      "successCount": 91,
+      "failCount": 151,
+      "successRatePct": 37.6
     },
     {
       "arcId": "arc_realestate",
-      "entered": 453,
-      "completed": 449,
+      "entered": 452,
+      "completed": 448,
       "completionRatePct": 99.12,
-      "successCount": 225,
-      "failCount": 224,
-      "successRatePct": 50.11
+      "successCount": 217,
+      "failCount": 231,
+      "successRatePct": 48.44
     },
     {
       "arcId": "arc_global",
-      "entered": 373,
-      "completed": 371,
+      "entered": 370,
+      "completed": 368,
       "completionRatePct": 99.46,
-      "successCount": 187,
+      "successCount": 184,
       "failCount": 184,
-      "successRatePct": 50.4
+      "successRatePct": 50
     },
     {
       "arcId": "arc_corporate",
       "entered": 192,
       "completed": 190,
       "completionRatePct": 98.96,
-      "successCount": 93,
-      "failCount": 97,
-      "successRatePct": 48.95
+      "successCount": 91,
+      "failCount": 99,
+      "successRatePct": 47.89
     },
     {
       "arcId": "arc_leverage",
-      "entered": 557,
-      "completed": 549,
-      "completionRatePct": 98.56,
-      "successCount": 176,
-      "failCount": 373,
-      "successRatePct": 32.06
+      "entered": 543,
+      "completed": 535,
+      "completionRatePct": 98.53,
+      "successCount": 183,
+      "failCount": 352,
+      "successRatePct": 34.21
     },
     {
       "arcId": "arc_family_care",
-      "entered": 299,
-      "completed": 298,
-      "completionRatePct": 99.67,
-      "successCount": 179,
+      "entered": 294,
+      "completed": 293,
+      "completionRatePct": 99.66,
+      "successCount": 174,
       "failCount": 119,
-      "successRatePct": 60.07
+      "successRatePct": 59.39
     },
     {
       "arcId": "arc_side_business",
       "entered": 473,
       "completed": 467,
       "completionRatePct": 98.73,
-      "successCount": 279,
-      "failCount": 188,
-      "successRatePct": 59.74
+      "successCount": 267,
+      "failCount": 200,
+      "successRatePct": 57.17
     },
     {
       "arcId": "arc_dividend_income",
-      "entered": 341,
-      "completed": 340,
+      "entered": 342,
+      "completed": 341,
       "completionRatePct": 99.71,
-      "successCount": 136,
-      "failCount": 204,
-      "successRatePct": 40
+      "successCount": 132,
+      "failCount": 209,
+      "successRatePct": 38.71
     },
     {
       "arcId": "arc_career_pivot",
-      "entered": 484,
-      "completed": 482,
+      "entered": 493,
+      "completed": 491,
       "completionRatePct": 99.59,
-      "successCount": 199,
-      "failCount": 283,
-      "successRatePct": 41.29
+      "successCount": 196,
+      "failCount": 295,
+      "successRatePct": 39.92
     },
     {
       "arcId": "arc_value_conviction",
-      "entered": 378,
-      "completed": 377,
+      "entered": 385,
+      "completed": 384,
       "completionRatePct": 99.74,
       "successCount": 216,
-      "failCount": 161,
-      "successRatePct": 57.29
+      "failCount": 168,
+      "successRatePct": 56.25
     }
   ],
   "zeroExposureEvents": [],
   "rareExposureEvents": [
+    {
+      "eventId": "youth_part_time_dispute",
+      "category": "youth",
+      "minAge": 17,
+      "maxAge": 22,
+      "priority": 74,
+      "exposures": 4
+    },
     {
       "eventId": "mortality_crisis_era_hardship",
       "category": "life",
@@ -201,81 +209,88 @@
   ],
   "endingDistribution": [
     {
-      "endingId": "rural_return_homesteader",
-      "title": "도시의 속도를 내려놓고 소도시에서 자급 노후를 꾸린 귀촌인",
-      "category": "special",
-      "count": 361,
-      "sharePct": 7.22
-    },
-    {
       "endingId": "family_and_time_first",
       "title": "수익률보다 가족과 시간을 지켜낸 삶",
       "category": "general",
-      "count": 357,
-      "sharePct": 7.14
+      "count": 365,
+      "sharePct": 7.3
+    },
+    {
+      "endingId": "rural_return_homesteader",
+      "title": "도시의 속도를 내려놓고 소도시에서 자급 노후를 꾸린 귀촌인",
+      "category": "special",
+      "count": 355,
+      "sharePct": 7.1
     },
     {
       "endingId": "inflation_eroded_saver",
       "title": "원금은 지켰지만 물가에 깎인 통장",
       "category": "general",
-      "count": 252,
-      "sharePct": 5.04
+      "count": 255,
+      "sharePct": 5.1
     },
     {
       "endingId": "angel_network_patron",
       "title": "동료와 후배의 도전에 투자해 함께 큰 초기 투자자",
       "category": "hidden",
-      "count": 212,
-      "sharePct": 4.24
-    },
-    {
-      "endingId": "arc_fomo_burnout_scar",
-      "title": "남의 수익률에 흔들려 10년을 날린 추격매수자",
-      "category": "general",
-      "count": 193,
-      "sharePct": 3.86
+      "count": 205,
+      "sharePct": 4.1
     },
     {
       "endingId": "high_birth_slipped",
       "title": "유리한 출발선에서 방심으로 미끄러진 삶",
       "category": "general",
-      "count": 192,
-      "sharePct": 3.84
+      "count": 189,
+      "sharePct": 3.78
     },
     {
-      "endingId": "three_crash_survivor",
-      "title": "세 번의 폭락장을 견딘 생존자",
+      "endingId": "arc_fomo_burnout_scar",
+      "title": "남의 수익률에 흔들려 10년을 날린 추격매수자",
       "category": "general",
-      "count": 145,
-      "sharePct": 2.9
+      "count": 183,
+      "sharePct": 3.66
     },
     {
       "endingId": "safety_deposit_citizen",
       "title": "예적금으로 조용히 완주한 안전지향 시민",
       "category": "general",
-      "count": 144,
-      "sharePct": 2.88
+      "count": 151,
+      "sharePct": 3.02
     },
     {
-      "endingId": "thin_retirement_working_60s",
-      "title": "예순에도 일을 놓지 못하는 얇은 노후",
+      "endingId": "three_crash_survivor",
+      "title": "세 번의 폭락장을 견딘 생존자",
       "category": "general",
-      "count": 131,
-      "sharePct": 2.62
+      "count": 144,
+      "sharePct": 2.88
     },
     {
       "endingId": "phoenix_debt_comeback",
       "title": "마이너스 계좌의 바닥을 찍고 다시 일어난 오뚝이",
       "category": "hidden",
-      "count": 127,
-      "sharePct": 2.54
+      "count": 133,
+      "sharePct": 2.66
+    },
+    {
+      "endingId": "thin_retirement_working_60s",
+      "title": "예순에도 일을 놓지 못하는 얇은 노후",
+      "category": "general",
+      "count": 133,
+      "sharePct": 2.66
     },
     {
       "endingId": "arc_jeonse_trap_wipeout",
       "title": "역전세와 보증금 사고로 계좌를 비운 세대",
       "category": "general",
-      "count": 122,
-      "sharePct": 2.44
+      "count": 118,
+      "sharePct": 2.36
+    },
+    {
+      "endingId": "freelance_craft_veteran",
+      "title": "조직 밖에서 내 이름값으로 평생을 버틴 독립 전문가",
+      "category": "general",
+      "count": 114,
+      "sharePct": 2.28
     },
     {
       "endingId": "multi_cycle_all_weather",
@@ -285,123 +300,102 @@
       "sharePct": 2.28
     },
     {
-      "endingId": "freelance_craft_veteran",
-      "title": "조직 밖에서 내 이름값으로 평생을 버틴 독립 전문가",
-      "category": "general",
-      "count": 113,
-      "sharePct": 2.26
-    },
-    {
       "endingId": "arc_contrarian_cycle_master",
       "title": "과열과 폭락을 정반대로 건넌 역발상 투자자",
       "category": "hidden",
-      "count": 107,
-      "sharePct": 2.14
-    },
-    {
-      "endingId": "arc_conviction_tenbagger",
-      "title": "긴 저평가를 견뎌내 텐배거를 쥔 발굴 투자자",
-      "category": "hidden",
-      "count": 103,
-      "sharePct": 2.06
+      "count": 109,
+      "sharePct": 2.18
     },
     {
       "endingId": "arc_pivot_sunk_cost",
       "title": "전환의 수업료를 안고 일상을 다시 세운 도전자",
       "category": "general",
-      "count": 95,
-      "sharePct": 1.9
+      "count": 102,
+      "sharePct": 2.04
     },
     {
-      "endingId": "arc_yield_trap_erosion",
-      "title": "높은 분배율에 원금이 깎인 배당 투자자",
-      "category": "general",
-      "count": 93,
-      "sharePct": 1.86
-    },
-    {
-      "endingId": "arc_returnee_restart",
-      "title": "해외 경력을 접고 한국에서 다시 쌓은 역이민자",
-      "category": "general",
-      "count": 89,
-      "sharePct": 1.78
+      "endingId": "arc_conviction_tenbagger",
+      "title": "긴 저평가를 견뎌내 텐배거를 쥔 발굴 투자자",
+      "category": "hidden",
+      "count": 97,
+      "sharePct": 1.94
     },
     {
       "endingId": "arc_self_employed_squeeze",
       "title": "임대료와 인건비에 쫓겨 버텨낸 자영업자",
       "category": "general",
-      "count": 85,
-      "sharePct": 1.7
+      "count": 90,
+      "sharePct": 1.8
     },
     {
-      "endingId": "debt_free_home_peace",
-      "title": "대출 없는 내 집 한 채와 평온한 노후",
+      "endingId": "arc_yield_trap_erosion",
+      "title": "높은 분배율에 원금이 깎인 배당 투자자",
       "category": "general",
-      "count": 85,
-      "sharePct": 1.7
+      "count": 90,
+      "sharePct": 1.8
     },
     {
       "endingId": "gangnam_own_pace",
       "title": "강남의 비교 게임에서 자기 삶을 찾은 사람",
       "category": "special",
-      "count": 85,
-      "sharePct": 1.7
+      "count": 90,
+      "sharePct": 1.8
     },
     {
-      "endingId": "arc_solo_business_owner",
-      "title": "월급 밖에서 자기 현금흐름을 세운 1인 사업가",
-      "category": "special",
-      "count": 83,
-      "sharePct": 1.66
-    },
-    {
-      "endingId": "arc_reconstruction_jackpot",
-      "title": "분담금의 겨울을 버텨 새 집을 쥔 재건축 승부사",
-      "category": "special",
-      "count": 81,
-      "sharePct": 1.62
-    },
-    {
-      "endingId": "arc_startup_debt_closure",
-      "title": "폐업 정리와 빚을 안고 돌아온 전직 대표",
+      "endingId": "arc_returnee_restart",
+      "title": "해외 경력을 접고 한국에서 다시 쌓은 역이민자",
       "category": "general",
-      "count": 76,
-      "sharePct": 1.52
+      "count": 87,
+      "sharePct": 1.74
+    },
+    {
+      "endingId": "debt_free_home_peace",
+      "title": "대출 없는 내 집 한 채와 평온한 노후",
+      "category": "general",
+      "count": 87,
+      "sharePct": 1.74
     },
     {
       "endingId": "health_cost_retirement",
       "title": "자산은 남았지만 건강을 많이 쓴 은퇴",
       "category": "general",
-      "count": 74,
-      "sharePct": 1.48
+      "count": 84,
+      "sharePct": 1.68
     },
     {
-      "endingId": "ordinary_salary_billion",
-      "title": "평범한 월급으로 10억을 쌓은 직장인",
+      "endingId": "arc_solo_business_owner",
+      "title": "월급 밖에서 자기 현금흐름을 세운 1인 사업가",
+      "category": "special",
+      "count": 80,
+      "sharePct": 1.6
+    },
+    {
+      "endingId": "arc_reconstruction_jackpot",
+      "title": "분담금의 겨울을 버텨 새 집을 쥔 재건축 승부사",
+      "category": "special",
+      "count": 78,
+      "sharePct": 1.56
+    },
+    {
+      "endingId": "arc_startup_debt_closure",
+      "title": "폐업 정리와 빚을 안고 돌아온 전직 대표",
       "category": "general",
-      "count": 74,
-      "sharePct": 1.48
+      "count": 77,
+      "sharePct": 1.54
     },
     {
       "endingId": "startup_game_changer",
       "title": "창업으로 인생의 판을 바꾼 승부사",
       "category": "general",
+      "count": 73,
+      "sharePct": 1.46
+    },
+    {
+      "endingId": "ordinary_salary_billion",
+      "title": "평범한 월급으로 10억을 쌓은 직장인",
+      "category": "general",
       "count": 72,
       "sharePct": 1.44
-    },
-    {
-      "endingId": "arc_second_act_master",
-      "title": "마흔의 전환으로 두 번째 전성기를 연 전문가",
-      "category": "special",
-      "count": 71,
-      "sharePct": 1.42
-    },
-    {
-      "endingId": "quiet_millionaire_minimalist",
-      "title": "소비 욕심을 비워 조용히 10억을 넘긴 미니멀리스트",
-      "category": "hidden",
-      "count": 71,
-      "sharePct": 1.42
     },
     {
       "endingId": "arc_family_burden_thin_retire",
@@ -411,15 +405,22 @@
       "sharePct": 1.4
     },
     {
-      "endingId": "high_birth_steward",
-      "title": "높은 출발선을 끝까지 지킨 관리자",
+      "endingId": "stock_focus_renter",
+      "title": "집 대신 주식에 집중해 복리를 키운 전략가",
       "category": "general",
+      "count": 70,
+      "sharePct": 1.4
+    },
+    {
+      "endingId": "arc_second_act_master",
+      "title": "마흔의 전환으로 두 번째 전성기를 연 전문가",
+      "category": "special",
       "count": 69,
       "sharePct": 1.38
     },
     {
-      "endingId": "stock_focus_renter",
-      "title": "집 대신 주식에 집중해 복리를 키운 전략가",
+      "endingId": "high_birth_steward",
+      "title": "높은 출발선을 끝까지 지킨 관리자",
       "category": "general",
       "count": 69,
       "sharePct": 1.38
@@ -435,71 +436,71 @@
       "endingId": "bottom_comeback_compound",
       "title": "하위 20%에서 복리로 운명을 뒤집은 사람",
       "category": "hidden",
-      "count": 67,
-      "sharePct": 1.34
+      "count": 68,
+      "sharePct": 1.36
     },
     {
-      "endingId": "arc_global_dollar_settler",
-      "title": "달러 연봉과 해외 복리로 국경을 넘은 정착자",
-      "category": "special",
-      "count": 65,
-      "sharePct": 1.3
+      "endingId": "quiet_millionaire_minimalist",
+      "title": "소비 욕심을 비워 조용히 10억을 넘긴 미니멀리스트",
+      "category": "hidden",
+      "count": 67,
+      "sharePct": 1.34
     },
     {
       "endingId": "multi_home_rent_landlord",
       "title": "실거주 너머 임대 현금흐름까지 구축한 부동산 자산가",
       "category": "special",
-      "count": 59,
-      "sharePct": 1.18
+      "count": 61,
+      "sharePct": 1.22
     },
     {
-      "endingId": "scam_proof_defender",
-      "title": "유혹과 사기를 걸러낸 냉철한 방어자",
-      "category": "general",
-      "count": 55,
-      "sharePct": 1.1
+      "endingId": "arc_global_dollar_settler",
+      "title": "달러 연봉과 해외 복리로 국경을 넘은 정착자",
+      "category": "special",
+      "count": 60,
+      "sharePct": 1.2
     },
     {
       "endingId": "arc_value_trap_lesson",
       "title": "싸 보였던 기업의 함정에서 분산의 값을 배운 주주",
       "category": "general",
-      "count": 52,
-      "sharePct": 1.04
+      "count": 58,
+      "sharePct": 1.16
+    },
+    {
+      "endingId": "scam_proof_defender",
+      "title": "유혹과 사기를 걸러낸 냉철한 방어자",
+      "category": "general",
+      "count": 56,
+      "sharePct": 1.12
     },
     {
       "endingId": "childhood_shareholder_50y",
       "title": "열 살 세뱃돈 1주로 시작한 50년 주주",
       "category": "hidden",
-      "count": 51,
-      "sharePct": 1.02
+      "count": 53,
+      "sharePct": 1.06
     },
     {
       "endingId": "public_servant_steady",
       "title": "연금과 성실함으로 채운 공직자의 삶",
       "category": "general",
-      "count": 49,
-      "sharePct": 0.98
-    },
-    {
-      "endingId": "hometown_compound_freedom",
-      "title": "고향을 지키며 복리로 자유를 산 사람",
-      "category": "special",
-      "count": 44,
-      "sharePct": 0.88
+      "count": 53,
+      "sharePct": 1.06
     },
     {
       "endingId": "imf_survivor_builder",
       "title": "IMF의 폐허를 건너 집과 계좌를 세운 세대",
       "category": "special",
-      "count": 44,
-      "sharePct": 0.88
+      "count": 43,
+      "sharePct": 0.86
     },
     {
       "endingId": "debt_recovery_rebuilder",
       "title": "빚의 무게를 털어내고 다시 흑자 가계를 세운 재기 생활인",
       "category": "general",
-      "count": 43,
-      "sharePct": 0.86
+      "count": 42,
+      "sharePct": 0.84
     },
     {
       "endingId": "dividend_pension_retiree",
@@ -509,13 +510,6 @@
       "sharePct": 0.74
     },
     {
-      "endingId": "arc_startup_exit",
-      "title": "지분을 현금으로 바꾼 엑시트 창업가",
-      "category": "hidden",
-      "count": 35,
-      "sharePct": 0.7
-    },
-    {
       "endingId": "genz_us_ai_builder",
       "title": "10대부터 미국주식과 AI 시대를 자란 세대",
       "category": "special",
@@ -523,11 +517,18 @@
       "sharePct": 0.68
     },
     {
-      "endingId": "arc_cashflow_architect",
-      "title": "배당과 이자로 두 번째 월급을 세운 설계자",
+      "endingId": "hometown_compound_freedom",
+      "title": "고향을 지키며 복리로 자유를 산 사람",
       "category": "special",
-      "count": 31,
-      "sharePct": 0.62
+      "count": 34,
+      "sharePct": 0.68
+    },
+    {
+      "endingId": "arc_startup_exit",
+      "title": "지분을 현금으로 바꾼 엑시트 창업가",
+      "category": "hidden",
+      "count": 33,
+      "sharePct": 0.66
     },
     {
       "endingId": "arc_midlife_layoff_pivot",
@@ -537,60 +538,81 @@
       "sharePct": 0.62
     },
     {
-      "endingId": "late_bloomer_40s",
-      "title": "40대에 눈을 떠 노후를 바꾼 대기만성",
-      "category": "general",
-      "count": 31,
-      "sharePct": 0.62
+      "endingId": "arc_cashflow_architect",
+      "title": "배당과 이자로 두 번째 월급을 세운 설계자",
+      "category": "special",
+      "count": 29,
+      "sharePct": 0.58
     },
     {
       "endingId": "margin_night_bankrupt",
       "title": "본전 욕심에 10년을 돌아온 밤",
       "category": "hidden",
-      "count": 25,
-      "sharePct": 0.5
+      "count": 27,
+      "sharePct": 0.54
     },
     {
-      "endingId": "arc_corporate_executive",
-      "title": "조직의 끝까지 올라가 보상을 거머쥔 임원",
-      "category": "special",
-      "count": 24,
-      "sharePct": 0.48
+      "endingId": "late_bloomer_40s",
+      "title": "40대에 눈을 떠 노후를 바꾼 대기만성",
+      "category": "general",
+      "count": 26,
+      "sharePct": 0.52
     },
     {
       "endingId": "suburb_commuter_pillar",
       "title": "왕복 세 시간 통근길에서 자산을 일군 가장",
       "category": "special",
-      "count": 23,
-      "sharePct": 0.46
-    },
-    {
-      "endingId": "fulltime_trader_solitude",
-      "title": "전업 투자자의 고독한 승부",
-      "category": "hidden",
-      "count": 22,
-      "sharePct": 0.44
+      "count": 24,
+      "sharePct": 0.48
     },
     {
       "endingId": "steady_ordinary_life",
       "title": "흔들리면서도 끝내 완주한 보통의 삶",
       "category": "general",
+      "count": 22,
+      "sharePct": 0.44
+    },
+    {
+      "endingId": "arc_corporate_executive",
+      "title": "조직의 끝까지 올라가 보상을 거머쥔 임원",
+      "category": "special",
       "count": 21,
       "sharePct": 0.42
+    },
+    {
+      "endingId": "fulltime_trader_solitude",
+      "title": "전업 투자자의 고독한 승부",
+      "category": "hidden",
+      "count": 16,
+      "sharePct": 0.32
     },
     {
       "endingId": "solo_global_nomad",
       "title": "월세와 달러 자산으로 자유를 누린 글로벌 유목민",
       "category": "hidden",
-      "count": 18,
-      "sharePct": 0.36
+      "count": 16,
+      "sharePct": 0.32
     },
     {
       "endingId": "knowledge_creator_author",
       "title": "글과 강의로 지식 자산을 남긴 생활 리서처",
       "category": "general",
-      "count": 17,
-      "sharePct": 0.34
+      "count": 15,
+      "sharePct": 0.3
+    },
+    {
+      "endingId": "early_fire_quiet",
+      "title": "조용히 자유를 산 파이어족",
+      "category": "hidden",
+      "count": 14,
+      "sharePct": 0.28
+    },
+    {
+      "endingId": "regional_to_seoul_roots",
+      "title": "지방에서 상경해 서울에 뿌리내린 사람",
+      "category": "special",
+      "count": 14,
+      "sharePct": 0.28
     },
     {
       "endingId": "yeonkkeul_wave_survivor",
@@ -600,25 +622,11 @@
       "sharePct": 0.28
     },
     {
-      "endingId": "regional_to_seoul_roots",
-      "title": "지방에서 상경해 서울에 뿌리내린 사람",
-      "category": "special",
-      "count": 12,
-      "sharePct": 0.24
-    },
-    {
       "endingId": "career_salary_climber",
       "title": "연봉과 이직으로 정면 돌파한 커리어형",
       "category": "general",
       "count": 11,
       "sharePct": 0.22
-    },
-    {
-      "endingId": "early_fire_quiet",
-      "title": "조용히 자유를 산 파이어족",
-      "category": "hidden",
-      "count": 2,
-      "sharePct": 0.04
     }
   ],
   "sampleInvariantErrors": []

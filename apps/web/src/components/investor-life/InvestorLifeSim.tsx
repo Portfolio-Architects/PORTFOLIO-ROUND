@@ -230,6 +230,26 @@ export function InvestorLifeSim({
     };
   }, [simState.phase]);
 
+  // Keep mobile single-screen play anchored at top across turn transitions (prevents focus/scroll-anchor drift)
+  useEffect(() => {
+    if (
+      simState.phase !== 'playing' ||
+      typeof window === 'undefined' ||
+      window.innerWidth >= 1024
+    ) {
+      return;
+    }
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      if (window.scrollY > 0) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [simState.phase, simState.turnCount]);
+
   // Body scroll lock & Escape dismissal while a mobile bottom sheet is open
   useEffect(() => {
     if (mobileSheet === 'none' || typeof document === 'undefined') return;

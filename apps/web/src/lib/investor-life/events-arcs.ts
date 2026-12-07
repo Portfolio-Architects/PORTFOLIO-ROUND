@@ -1729,7 +1729,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '대박 아니면 반토막이 걸린 고위험 확률 승부수입니다.',
         effect: (state, market, ctx) => {
           const prob =
-            0.34 +
+            0.42 +
             (market.regime === 'expansion' ? 0.14 : market.regime === 'crash' ? -0.15 : 0) +
             (state.stats.literacy >= 68 ? 0.08 : 0);
           return rollDeterministicOutcome({
@@ -1788,7 +1788,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               (state.flags.includes('arc_lev_contrarian') ||
-                (state.cashMan >= 2200 && state.stats.literacy >= 60)));
+                (state.cashMan >= 1500 && state.stats.literacy >= 55)));
           if (!ready) {
             return {
               cashDeltaMan: -Math.min(state.cashMan, 1000),
@@ -1915,7 +1915,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'arc_leverage_s3_reckoning',
             choiceId: 'arc_lev_double_down',
-            successProb: market.regime === 'expansion' ? 0.36 : 0.2,
+            successProb: market.regime === 'expansion' ? 0.44 : 0.28,
             ctx,
             preview: {
               debtDeltaMan: 2200,
@@ -2175,9 +2175,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '연봉은 줄어들지만 사전 분담과 여유 자금이 있으면 가계 균형도 함께 지킬 수 있습니다.',
         effect: (state, _market, ctx) => {
           const prob =
-            0.28 +
-            (state.flags.includes('arc_fam_structured') ? 0.18 : 0) +
-            (state.cashMan >= 6000 ? 0.1 : 0);
+            0.2 +
+            (state.flags.includes('arc_fam_structured') ? 0.16 : 0) +
+            (state.cashMan >= 6000 ? 0.08 : 0);
           return rollDeterministicOutcome({
             state,
             eventId: 'arc_family_s2_strain',
@@ -2313,7 +2313,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               state.flags.includes('arc_fam_balanced') &&
-              financial >= 8000);
+              financial >= 10000);
           return {
             livingCostDeltaMan: -160,
             incomeDeltaMan: 300,
@@ -2427,7 +2427,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '준비도와 역량에 따라 안정적 수익원 확보와 피로 누적이 갈립니다.',
         effect: (state, _market, ctx) => {
           const prob =
-            0.48 +
+            0.43 +
             (state.flags.includes('arc_side_lean') ? 0.12 : -0.06) +
             (state.stats.career - 55) * 0.006 +
             (state.stats.literacy - 55) * 0.005;
@@ -2616,7 +2616,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             eventId: 'arc_side_s3_independence',
             choiceId: 'arc_side_expand_loan',
             successProb:
-              (state.flags.includes('arc_side_profitable') ? 0.54 : 0.28) +
+              (state.flags.includes('arc_side_profitable') ? 0.48 : 0.24) +
               (market.regime === 'expansion' ? 0.1 : -0.06),
             ctx,
             preview: {
@@ -3817,7 +3817,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: -650,
           statsDelta: { health: 5, happiness: 4, literacy: 2 },
-          addFlags: ['arc_value_trap'],
+          addFlags: ['arc_val_trap'],
           scheduleEvent: {
             eventId: 'arc_val_s3_verdict',
             arcId: 'arc_value_conviction',

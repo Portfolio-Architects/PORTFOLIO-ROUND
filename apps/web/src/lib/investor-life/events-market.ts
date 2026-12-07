@@ -2161,7 +2161,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     category: 'market',
     minAge: 38,
     maxAge: 51,
-    priority: 82,
+    priority: 90,
     title: '순자산 10억 돌파와 조기 은퇴 갈림길',
     description:
       '오랜 적립과 복리가 결실을 맺어 52세 이전에 순자산 10억 원과 금융자산 6억 원을 함께 넘겼습니다. 4% 인출 규칙으로 계산해 보니 검소하게 살면 지금 회사를 떠나 자유를 살 수 있습니다.',
@@ -2187,6 +2187,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           setCareer: 'retired',
           setCareerTitle: market.year < 2019 ? '조기 은퇴자' : '조기 은퇴 파이어족',
           incomeMultiplier: 0,
+          livingCostDeltaMan: -600,
           addFlags: ['early_fire_accepted'],
           statsDelta: { happiness: 14, health: 10, literacy: 4 },
           rippleLabel: '조기 은퇴를 택해 일찍 직장을 떠나 자산 인출 생활을 시작함',

@@ -6,7 +6,11 @@ import {
   LEGACY_CODEX_STORAGE_KEY_V1,
   readLifeArchive,
 } from '../src/lib/investor-life/archive-storage.js';
-import { generateBirthProfile } from '../src/lib/investor-life/birth.js';
+import {
+  BIRTH_TIER_IDS,
+  generateBirthProfile,
+  REGION_LIST,
+} from '../src/lib/investor-life/birth.js';
 import {
   buildButterflyReport,
   buildLifeSimResult,
@@ -46,6 +50,7 @@ import {
 } from '../src/lib/investor-life/choice-helpers.js';
 import { ARC_EVENTS } from '../src/lib/investor-life/events-arcs.js';
 import {
+  AUDIT_ALL_FLAGS,
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
@@ -2523,39 +2528,100 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(eligible.length, `Thin youth event pool in ${yr}`).toBeGreaterThanOrEqual(10);
     }
 
-    // 2. 1955~1964 birth cohorts complete ages 10~19 with >= 6 unique non-duplicate youth turns
+    // 2. 1955~1964 birth cohorts across all 5 tiers x 5 regions complete ages 10~19 with >= 7 non-duplicate turns and never skip age 19
     for (let birthYear = 1955; birthYear <= 1964; birthYear += 1) {
-      const { profile, nextRngState } = generateBirthProfile(birthYear * 97 + 13);
-      let state = buildLifeStateFromProfile(
-        { ...profile, birthYear, birthRegion: 'seoul_other', birthTier: 'middle' },
-        nextRngState,
-        'playing',
-      );
-      const seen = new Set<string>();
-      let youthTurns = 0;
-      let guard = 0;
-      while (state.phase === 'playing' && state.age < 20 && guard < 40 && state.currentEvent) {
-        const ev = state.currentEvent;
-        expect(seen.has(ev.id), `Duplicate youth event ${ev.id} for birthYear=${birthYear}`).toBe(
-          false,
-        );
-        seen.add(ev.id);
-        if (state.age >= 10 && state.age <= 19) youthTurns += 1;
-        const choices = getVisibleChoices(ev, state, state.currentMarket);
-        expect(choices.length).toBeGreaterThanOrEqual(3);
-        state = resolveYearlyChoice(state, choices[guard % choices.length]!.id);
-        guard += 1;
+      for (const birthTier of BIRTH_TIER_IDS) {
+        for (const regionMeta of REGION_LIST) {
+          const { profile, nextRngState } = generateBirthProfile(
+            birthYear * 97 + BIRTH_TIER_IDS.indexOf(birthTier) * 17 + REGION_LIST.indexOf(regionMeta) * 31 + 13,
+          );
+          let state = buildLifeStateFromProfile(
+            { ...profile, birthYear, birthRegion: regionMeta.id, birthTier },
+            nextRngState,
+            'playing',
+          );
+          const seen = new Set<string>();
+          const youthAges: number[] = [];
+          let guard = 0;
+          while (state.phase === 'playing' && state.age < 20 && guard < 40 && state.currentEvent) {
+            const ev = state.currentEvent;
+            expect(
+              seen.has(ev.id),
+              `Duplicate youth event ${ev.id} for ${birthYear}/${birthTier}/${regionMeta.id}`,
+            ).toBe(false);
+            seen.add(ev.id);
+            if (state.age >= 10 && state.age <= 19) youthAges.push(state.age);
+            const choices = getVisibleChoices(ev, state, state.currentMarket);
+            expect(choices.length).toBeGreaterThanOrEqual(3);
+            state = resolveYearlyChoice(state, choices[guard % choices.length]!.id);
+            guard += 1;
+          }
+          expect(
+            youthAges.length,
+            `Too few youth turns for ${birthYear}/${birthTier}/${regionMeta.id}`,
+          ).toBeGreaterThanOrEqual(7);
+          expect(
+            youthAges.includes(19),
+            `Age 19 skipped (event pool exhaustion) for ${birthYear}/${birthTier}/${regionMeta.id}`,
+          ).toBe(true);
+        }
       }
-      expect(youthTurns, `Too few youth turns for birthYear=${birthYear}`).toBeGreaterThanOrEqual(6);
     }
 
-    // 3. Age 3~5 early childhood offers >= 2 distinct universal events so no single non-milestone hits 100%
+    // 3. Age 3~5 early childhood offers >= 2 distinct universal events and stays era-accurate pre-1927 (no radio before 1927)
     const age3Events = ALL_LIFE_EVENTS.filter(
       (ev) => !ev.isScheduledOnly && !ev.isCrisisSubStep && ev.minAge <= 3 && ev.maxAge >= 3,
     );
     expect(age3Events.length).toBeGreaterThanOrEqual(2);
+    const probeBase = startPlayingLife(createInitialLifeState(2026));
+    const pictureBookEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'youth_4_picture_book_evening')!;
+    const market1910 = resolveMarketYear(1910, 'sideways', 1).market;
+    expect(resolveEventDescription(pictureBookEv, probeBase, market1910)).not.toContain('라디오');
 
-    // 4. Era medicine mortality multiplier decreases across eras and unpaid bio maintenance degrades toward baseline without exceeding natural mortality
+    const firstSalaryEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'youth_19_first_salary_taste')!;
+    const market1970 = resolveMarketYear(1970, 'expansion', 1).market;
+    expect(resolveEventDescription(firstSalaryEv, probeBase, market1970)).not.toContain('인턴');
+    const taxChoice = firstSalaryEv.choices.find((c) => c.id === 'study_tax_deductions')!;
+    expect(resolveChoiceLabel(taxChoice, probeBase, market1970)).not.toContain('의료보험');
+    const spendChoice = firstSalaryEv.choices.find((c) => c.id === 'celebrate_full_spend')!;
+    expect(
+      resolveChoiceEffect(firstSalaryEv.id, spendChoice, probeBase, market1970).outcomeText,
+    ).not.toContain('자동이체');
+
+    // 4. All emitted addFlags/removeFlags must exist in AUDIT_ALL_FLAGS (prevents typo/orphan flags like arc_value_trap)
+    const knownFlags = new Set<string>(AUDIT_ALL_FLAGS);
+    const market2024 = resolveMarketYear(2024, 'expansion', 1).market;
+    for (const ev of ALL_LIFE_EVENTS) {
+      for (const ch of ev.choices) {
+        const effects =
+          typeof ch.effect === 'function'
+            ? [
+                ch.effect(probeBase, market2024, { forceOutcome: 'success' }),
+                ch.effect(probeBase, market2024, { forceOutcome: 'failure' }),
+                ch.effect(probeBase, market2024, { isPreview: true }),
+              ]
+            : [ch.effect];
+        for (const eff of effects) {
+          for (const flag of [...(eff.addFlags ?? []), ...(eff.removeFlags ?? [])]) {
+            expect(knownFlags.has(flag), `Undeclared flag "${flag}" in ${ev.id}:${ch.id}`).toBe(true);
+          }
+        }
+      }
+    }
+
+    // 5. Mortality crisis death branches must not grant positive literacy/happiness upon passing away
+    const acuteIllness = ALL_LIFE_EVENTS.find((ev) => ev.id === 'mortality_crisis_acute_illness')!;
+    for (const ch of acuteIllness.choices) {
+      if (typeof ch.effect === 'function') {
+        const failEff = ch.effect(probeBase, market2024, { forceOutcome: 'failure' });
+        if (failEff.triggerPassing) {
+          expect(failEff.statsDelta?.literacy ?? 0, `Positive literacy on death in ${ch.id}`).toBeLessThanOrEqual(0);
+          expect(failEff.statsDelta?.happiness ?? 0, `Positive happiness on death in ${ch.id}`).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+
+    // 6. Era medicine mortality multiplier decreases across eras and unpaid bio maintenance degrades toward baseline without exceeding natural mortality
     expect(getEraMedicineMultiplier(1955)).toBeGreaterThan(getEraMedicineMultiplier(1985));
     expect(getEraMedicineMultiplier(1985)).toBeGreaterThan(getEraMedicineMultiplier(2020));
     expect(getEraMedicineMultiplier(2020)).toBeGreaterThan(getEraMedicineMultiplier(2040));

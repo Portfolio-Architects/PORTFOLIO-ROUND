@@ -356,6 +356,16 @@ export const AUDIT_ALL_FLAGS: readonly string[] = [
   'freelance_veteran',
   'knowledge_author',
   'debt_rebuilder',
+  'survived_korean_war',
+  'war_refugee_south',
+  'family_care_pillar',
+  'bankruptcy_rehab_done',
+  'bankrupted',
+  'bio_maintenance_unpaid',
+  'grandchild_supported',
+  'charity_donor',
+  'bio_augmented',
+  'cyber_organ_implanted',
 ] as const;
 
 export interface QualityViolation {

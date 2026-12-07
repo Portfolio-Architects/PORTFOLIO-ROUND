@@ -746,7 +746,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             },
             failure: {
               cashDeltaMan: -cost,
-              statsDelta: { health: -30, literacy: 4, happiness: 3 },
+              statsDelta: { health: -30 },
               triggerPassing: 'health_passing',
               outcomeText: '약물로 버티려던 사이 병세가 급격히 나빠져 끝내 일어나지 못했습니다.',
             },

@@ -1637,7 +1637,7 @@ function settleOneCalendarYear(
         ? curState.profile.birthTier === 'bottom10'
           ? Math.min(preSupportMargin, cleanMan(Math.max(400, annualIncomeMan * 0.19)))
           : curState.profile.birthTier === 'lower'
-            ? Math.min(preSupportMargin, cleanMan(Math.max(220, annualIncomeMan * 0.13)))
+            ? Math.min(preSupportMargin, cleanMan(Math.max(240, annualIncomeMan * 0.145)))
             : 0
         : 0;
 

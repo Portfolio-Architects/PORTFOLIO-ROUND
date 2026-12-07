@@ -348,7 +348,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     maxYear: 1974,
     priority: 78,
     depthAffinity: 'everyday',
-    title: '산업화 초기, 야간 상업학교와 공단 견습 갈림길',
+    title: '산업화 초기 야간 상업학교와 공단 견습 갈림길',
     description:
       '수출 공장과 은행, 대도시 상권이 빠르게 커지고 있습니다. 열여덟 전후로 어떤 배움과 일터를 발판 삼을지 정해야 합니다.',
     choices: [

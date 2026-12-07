@@ -256,6 +256,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
 <style is:global>
   @media (max-width: 1023.98px) {
+    html[data-il-playing='true'] {
+      overflow-anchor: none;
+    }
+
     html[data-il-playing='true'] [data-il-page-header] {
       display: none;
     }

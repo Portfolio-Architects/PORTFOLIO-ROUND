@@ -142,11 +142,13 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     depthAffinity: 'everyday',
     title: (state) => `${state.age}세 잠들기 전 이야기와 가족의 저녁`,
     description: (_state, market) =>
-      market.year < 1965
-        ? '저녁상을 치운 뒤 가족이 안방에 둘러앉았습니다. 호롱불과 라디오 소리 아래 잠들기 전 무엇을 하며 시간을 보낼지 고릅니다.'
-        : market.year >= 2056
-          ? '저녁 식사를 마치고 거실 조명이 부드럽게 어두워졌습니다. 잠들기 전 어떤 놀이와 이야기로 하루를 마무리할까요.'
-          : '저녁 식사를 마치고 가족이 거실에 둘러앉았습니다. 잠들기 전 그림책과 놀이 가운데 무엇을 하자고 조를까요.',
+      market.year < 1927
+        ? '저녁상을 치운 뒤 가족이 안방에 둘러앉았습니다. 호롱불 아래 어른들 이야기가 오가는 밤, 잠들기 전 무엇을 하며 시간을 보낼지 고릅니다.'
+        : market.year < 1965
+          ? '저녁상을 치운 뒤 가족이 안방에 둘러앉았습니다. 호롱불과 라디오 소리 아래 잠들기 전 무엇을 하며 시간을 보낼지 고릅니다.'
+          : market.year >= 2056
+            ? '저녁 식사를 마치고 거실 조명이 부드럽게 어두워졌습니다. 잠들기 전 어떤 놀이와 이야기로 하루를 마무리할까요.'
+            : '저녁 식사를 마치고 가족이 거실에 둘러앉았습니다. 잠들기 전 그림책과 놀이 가운데 무엇을 하자고 조를까요.',
     choices: [
       {
         id: 'eve_count_coins_game',
@@ -2306,6 +2308,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 17,
     maxAge: 19,
+    minYear: 1965,
     priority: 86,
     title: '고향 잔류와 서울 상경 사이의 고민',
     description:
@@ -2358,17 +2361,22 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 17,
     maxAge: 21,
+    minYear: 1965,
     priority: 72,
     title: '생애 첫 월급 명세서',
-    description:
-      '방학 인턴이나 단기 근무를 마치고 처음으로 세금과 보험료가 빠진 실수령 월급 명세서를 받았습니다.',
+    description: (_state, market) =>
+      market.year < 1977
+        ? '방학 견습이나 단기 근무를 마치고 처음으로 세금과 저축 공제가 빠진 실수령 월급 봉투를 받았습니다.'
+        : '방학 인턴이나 단기 근무를 마치고 처음으로 세금과 보험료가 빠진 실수령 월급 명세서를 받았습니다.',
     choices: [
       {
         id: 'study_tax_deductions',
         label: (_state, market) =>
-          market.year < 1988
-            ? '의료보험과 소득세 공제 항목을 하나씩 찾아보기'
-            : '국민연금과 소득세 항목을 하나씩 찾아보기',
+          market.year < 1977
+            ? '근로소득세와 저축 공제 항목을 하나씩 찾아보기'
+            : market.year < 1988
+              ? '의료보험과 소득세 공제 항목을 하나씩 찾아보기'
+              : '국민연금과 소득세 항목을 하나씩 찾아보기',
         detail: '세후 소득과 절세 개념을 일찍 익힙니다.',
         effect: {
           cashDeltaMan: 70,
@@ -2392,10 +2400,13 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'celebrate_full_spend',
         label: '첫 월급으로 가족 외식과 갖고 싶던 물건 사기',
         detail: '즐겁지만 잔고는 다시 0원이 됩니다.',
-        effect: {
+        effect: (_state, market) => ({
           statsDelta: { happiness: 9, literacy: -2 },
-          outcomeText: '신나게 축하했지만 다음 달을 위해선 자동이체가 필수라는 걸 깨달았습니다.',
-        },
+          outcomeText:
+            market.year < 1985
+              ? '신나게 축하했지만 다음 달을 위해선 월급날 먼저 떼어 두는 습관이 필수라는 걸 깨달았습니다.'
+              : '신나게 축하했지만 다음 달을 위해선 자동이체가 필수라는 걸 깨달았습니다.',
+        }),
       },
       {
         id: 'lock_half_emergency_deposit',
