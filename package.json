@@ -17,6 +17,7 @@
     "db:seed:local": "npm run db:seed:local --workspace=apps/web",
     "pipeline:sync-companies": "npm run sync-companies --workspace=packages/pipeline --",
     "pipeline:run": "npm run run-pipeline --workspace=packages/pipeline --",
+    "improve:investor-life": "tsx scripts/investor-life-improve/cli.ts",
     "test:e2e": "npm run test:e2e --workspace=apps/web"
   },
   "devDependencies": {

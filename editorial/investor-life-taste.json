@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-07",
+  "promotionThreshold": 2,
+  "confirmedDesignRules": [
+    {
+      "id": "rule-no-unlock-spoiler",
+      "axis": "ui_choice",
+      "rule": "조건부 선택지와 해금 선택지에 해금 뱃지, 강조 색, 스포일러 상세 설명을 붙이지 않고 일반 선택지와 동일한 1줄 버튼으로 결정적 셔플 노출한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-mobile-one-screen",
+      "axis": "ui_layout",
+      "rule": "모바일 390px 화면에서 플레이 중 상단 안내 헤더를 접고 HUD, 직전 결과, 사건 카드, 선택지 3~5개가 스와이프 없이 한 화면에 들어오도록 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-era-historical-accuracy",
+      "axis": "content_era",
+      "rule": "1975~2021년 역사 구간에서 당시 존재하지 않던 금융상품, 기술, 신조어(ISA, 코인, 스마트폰, 영끌 등)를 노출하지 않고 시대별 용어(재형저축, 개인연금 등)로 맞춘다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-no-forced-sentiment-or-ranks",
+      "axis": "content_tone",
+      "rule": "억지 감성 과장, S~D 서열 등급, 일기장 독백, AI 슬롭 콜아웃 박스를 쓰지 않고 담백한 연대기 문체와 얇은 구분선 위계를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-stat-diminishing-returns",
+      "axis": "balance_stats",
+      "rule": "스탯 70 이상 구간에 체감 곡선을 유지해 38세 조기 만점 포화를 막고 50년 내내 성장과 선택의 여지를 남긴다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-agents-gemini-compliance",
+      "axis": "editorial_rules",
+      "rule": "모든 사건, 결말, UI 문구는 AGENTS.md 금지 표현과 장식 기호 규칙 및 GEMINI.md 최소 요소 원칙을 엄격히 준수한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-07",
+      "userConfirmed": true
+    }
+  ],
+  "activeHypotheses": [],
+  "rejectedExperiments": [],
+  "cycleHistory": [
+    {
+      "id": "cyc-20261207042811-1",
+      "timestamp": "2026-12-07T04:28:11.673Z",
+      "mode": "apply",
+      "beforeScore": 64.38,
+      "afterScore": 94.15,
+      "delta": 29.77,
+      "accepted": true,
+      "summary": "Cycle 1 구조 개선으로 선택지 스탯 왜곡 오버라이드 173건을 전면 제거하고 실제 이벤트 트레이드오프를 바로잡아 쏠림 사건 1건과 평균 엔트로피 0.78을 확보했으며, 주택 매수 LTV와 DSR 안전장치 및 생활비 중복 배수 수정으로 안전지향 페르소나 파산율을 42.5%에서 6.5%로 낮추고, 결말 문구와 임계치를 일치시켜 자연 도달 28/28종과 최대 비중 9.4%를 달성하고, 출발 분위 생활비 역전을 정상화해 단조성 4/4와 하위층 5억 이상 43.49% 및 196/196 노출을 복구함",
+      "roundsUsed": 1
+    }
+  ]
+}

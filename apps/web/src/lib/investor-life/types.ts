@@ -163,12 +163,28 @@ export interface LifeEventChoice {
     | ((state: LifeSimState, market: YearlyMarketData) => EventChoiceEffect);
 }
 
+export interface DeclarativeEventAuditMeta {
+  minYear?: number;
+  maxYear?: number;
+  regions?: RegionId[];
+  careers?: CareerId[];
+  housing?: HousingStatus[];
+  regimes?: MarketRegime[];
+  requireFlags?: string[];
+  forbidFlags?: string[];
+  minStats?: Partial<LifeStats>;
+  minNetWorthMan?: number;
+  maxNetWorthMan?: number;
+}
+
 export interface LifeEventDefinition {
   id: string;
   category: EventCategory;
   minAge: number;
   maxAge: number;
   priority?: number;
+  selectionWeight?: number;
+  declarativeAudit?: DeclarativeEventAuditMeta;
   title: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   description: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   condition?: (state: LifeSimState, market: YearlyMarketData) => boolean;

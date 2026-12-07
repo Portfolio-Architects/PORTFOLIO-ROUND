@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAREER_LABELS, generateBirthProfile, REGION_LIST } from '../src/lib/investor-life/birth.js';
+import { generateBirthProfile } from '../src/lib/investor-life/birth.js';
 import {
   buildButterflyReport,
   evaluateLifeEnding,
@@ -16,14 +16,22 @@ import {
   normalizeAllocation,
   quickBuyHome,
   quickSellHome,
+  resolveChoiceEffect,
   resolveChoiceLabel,
   resolveEventDescription,
   resolveEventTitle,
   resolveYearlyChoice,
   startPlayingLife,
   updatePortfolioAllocation,
+  withInvestorLifeRuntimeConfig,
 } from '../src/lib/investor-life/engine.js';
 import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
+import {
+  auditEventsEraAnachronisms,
+  PRE_2000_FORBIDDEN,
+  PRE_2010_FORBIDDEN,
+} from '../src/lib/investor-life/quality-rules.js';
+import { DEFAULT_INVESTOR_LIFE_TUNING } from '../src/lib/investor-life/tuning.js';
 import type { EndingId, LifeEndReason, LifeSimState } from '../src/lib/investor-life/types.js';
 
 function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState {
@@ -614,176 +622,16 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(butterflyText1970).not.toContain('특성화고');
     expect(butterflyText1970).not.toContain('리셀');
 
-    // 3. Exhaustive ALL-196-events direct year-by-year anachronism scan across 1975~2021
-    const eraRules: Array<{ term: RegExp; minYear: number }> = [
-      { term: /ISA/, minYear: 2016 },
-      { term: /IRP/, minYear: 2012 },
-      { term: /퇴직연금|DC형|DB형/, minYear: 2005 },
-      { term: /연금저축|개인연금/, minYear: 1994 },
-      { term: /코스닥/, minYear: 1996 },
-      { term: /ETF/, minYear: 2002 },
-      { term: /월배당/, minYear: 2022 },
-      { term: /소수점/, minYear: 2020 },
-      { term: /TDF/, minYear: 2016 },
-      { term: /ELS/, minYear: 2003 },
-      { term: /KRX\s*금/, minYear: 2014 },
-      { term: /코인|가상자산|암호화폐|비트코인|알트코인/, minYear: 2017 },
-      { term: /단톡방|카톡|리딩방|메신저/, minYear: 2011 },
-      { term: /스마트폰|모바일\s*앱|주식\s*앱|가계부\s*앱|원격\s*제어\s*앱|앱/, minYear: 2010 },
-      { term: /유튜브|쇼츠|팟캐스트/, minYear: 2010 },
-      { term: /스마트스토어|배달\s*수수료|주말\s*배달|배달비/, minYear: 2015 },
-      { term: /블로그|전자책|온라인/, minYear: 2003 },
-      { term: /PC방/, minYear: 1998 },
-      { term: /파이썬|코딩/, minYear: 2012 },
-      { term: /생성형|챗GPT/, minYear: 2020 },
-      { term: /영끌|동학개미|서학개미/, minYear: 2019 },
-      { term: /파이어족|FIRE/, minYear: 2019 },
-      { term: /보이스피싱/, minYear: 2006 },
-      { term: /밀프렙|워라밸|구독료/, minYear: 2015 },
-      { term: /체크카드/, minYear: 2002 },
-      { term: /보증보험/, minYear: 2013 },
-      { term: /버팀목/, minYear: 2015 },
-      { term: /노란우산|주택연금/, minYear: 2007 },
-      { term: /기초연금/, minYear: 2014 },
-      { term: /균등/, minYear: 2021 },
-      { term: /실손/, minYear: 2005 },
-      { term: /판교/, minYear: 2010 },
-      { term: /혁신도시/, minYear: 2013 },
-      { term: /스타트업|데스밸리/, minYear: 2010 },
-      { term: /스톡옵션|벤처/, minYear: 1997 },
-      { term: /리셀|중고거래/, minYear: 2008 },
-      { term: /특성화고|마이스터고|자사고/, minYear: 2010 },
-      { term: /수능/, minYear: 1993 },
-      { term: /국민연금/, minYear: 1988 },
-      { term: /연말정산\s*간소화/, minYear: 2006 },
-      { term: /인덱스\s*펀드/, minYear: 2000 },
-      { term: /빅테크/, minYear: 2017 },
-      { term: /깡통전세/, minYear: 2013 },
-      { term: /\bIT\b/, minYear: 1998 },
-      { term: /달러\s*예금|미국\s*국채/, minYear: 1998 },
-      { term: /해외\s*주식|해외주식/, minYear: 2005 },
-    ];
-    const allFlags = [
-      'childhood_shareholder',
-      'econ_club',
-      'resell_hustler',
-      'allowance_ledger',
-      'vocational_early_start',
-      'top_university',
-      'teen_part_time',
-      'impulse_spender',
-      'married',
-      'has_child',
-      'bought_home',
-      'startup_founder',
-      'fulltime_trader',
-      'survived_imf',
-      'yeonkkeul_buyer',
-      'us_stock_believer',
-      'scam_cautious',
-      'dividend_builder',
-      'pension_disciplined',
-      'job_hopper',
-      'public_track',
-      'late_awakening',
-      'side_hustler',
-    ];
-    const careers = Object.keys(CAREER_LABELS) as Array<keyof typeof CAREER_LABELS>;
-    const housings = ['parents', 'monthly_rent', 'jeonse', 'owner'] as const;
-    const regions = REGION_LIST.map((r) => r.id);
-    const regimes = ['expansion', 'sideways', 'correction', 'crash', 'rate_shock'] as const;
-    const sampleYears = [1975, 1980, 1985, 1987, 1990, 1992, 1995, 1996, 1999, 2003, 2005, 2009, 2012, 2014, 2015, 2018, 2021];
-
-    for (const ev of ALL_LIFE_EVENTS) {
-      for (const yr of sampleYears) {
-        if (yr < 1965 + ev.minAge || yr > 2005 + ev.maxAge) continue;
-        const market = resolveMarketYear(yr, 'sideways', 100 + yr).market;
-        const age = Math.min(ev.maxAge, Math.max(ev.minAge, yr - 1965));
-        const birthYear = yr - age;
-        if (birthYear < 1965 || birthYear > 2005) continue;
-
-        let matchState: LifeSimState | null = null;
-        if (!ev.condition) {
-          matchState = {
-            ...base,
-            profile: { ...base.profile, birthYear },
-            age,
-            year: yr,
-            currentMarket: market,
-            flags: allFlags,
-            stats: { career: 85, literacy: 85, happiness: 85, health: 85 },
-            cashMan: 50000,
-            krStockMan: 20000,
-            usStockMan: 20000,
-            highRiskMan: 5000,
-            annualIncomeMan: 8000,
-          };
-        } else {
-          outer: for (const career of careers) {
-            for (const housing of housings) {
-              for (const region of regions) {
-                for (const regime of regimes) {
-                  const m = { ...market, regime };
-                  const st: LifeSimState = {
-                    ...base,
-                    profile: { ...base.profile, birthYear, birthRegion: region },
-                    age,
-                    year: yr,
-                    currentRegion: region,
-                    career,
-                    housing,
-                    currentMarket: m,
-                    flags: allFlags,
-                    stats: { career: 85, literacy: 85, happiness: 85, health: 85 },
-                    cashMan: 50000,
-                    krStockMan: 20000,
-                    usStockMan: 1000,
-                    highRiskMan: 5000,
-                    homeValueMan: housing === 'owner' ? 60000 : 0,
-                    mortgageDebtMan: housing === 'owner' ? 30000 : 0,
-                    otherDebtMan: 5000,
-                    annualIncomeMan: 8000,
-                  };
-                  if (ev.condition(st, m)) {
-                    matchState = st;
-                    break outer;
-                  }
-                }
-              }
-            }
-          }
-        }
-        if (!matchState) continue;
-
-        const mkt = matchState.currentMarket;
-        const copyParts = [
-          resolveEventTitle(ev, matchState, mkt),
-          resolveEventDescription(ev, matchState, mkt),
-        ];
-        for (const ch of ev.choices) {
-          if (ch.condition && !ch.condition(matchState, mkt)) continue;
-          copyParts.push(resolveChoiceLabel(ch, matchState, mkt));
-          const eff = typeof ch.effect === 'function' ? ch.effect(matchState, mkt) : ch.effect;
-          if (eff.outcomeText) copyParts.push(eff.outcomeText);
-          if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
-          if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
-        }
-        const combined = copyParts.join(' | ');
-        for (const rule of eraRules) {
-          if (yr < rule.minYear) {
-            expect(combined, `Anachronism in ${ev.id} at ${yr} (< ${rule.minYear})`).not.toMatch(
-              rule.term,
-            );
-          }
-        }
-      }
-    }
+    // 3. Exhaustive ALL-events direct year-by-year anachronism scan across 1975~2021 (shared Single Source of Truth)
+    const eraViolations = auditEventsEraAnachronisms(ALL_LIFE_EVENTS);
+    expect(
+      eraViolations.map((v) => v.detail),
+      'Era anachronisms detected across 1975~2021',
+    ).toEqual([]);
 
     // 4. Full 80-seed historical play audit across 1965~1982 cohorts (covering 1975~2009 extensively)
-    const pre2000Forbidden =
-      /ISA|IRP|ETF|TDF|코인|가상자산|단톡방|메신저|스마트폰|앱|유튜브|쇼츠|배달|스마트스토어|온라인|전자책|블로그|팟캐스트|파이썬|코딩|영끌|보이스피싱|리딩방|밀프렙|구독|생성형|서학개미|동학개미|체크카드|보증보험|버팀목|노란우산|KRX|실손|워라밸|파이어족|리셀|판교|혁신도시|주택연금|기초연금|DC형|ELS|소수점|스타트업|균등|특성화고|마이스터고|자사고|연말정산\s*간소화|인덱스\s*펀드/;
-    const pre2010Forbidden =
-      /ISA|IRP|TDF|코인|가상자산|단톡방|메신저|스마트폰|앱|유튜브|쇼츠|스마트스토어|전자책|팟캐스트|파이썬|코딩|영끌|리딩방|밀프렙|구독|생성형|서학개미|동학개미|보증보험|버팀목|KRX|워라밸|파이어족|리셀|판교|혁신도시|소수점|스타트업|균등|특성화고|마이스터고|자사고|월배당|빅테크/;
+    const pre2000Forbidden = PRE_2000_FORBIDDEN;
+    const pre2010Forbidden = PRE_2010_FORBIDDEN;
 
     let checkedPre2000Turns = 0;
     let checkedPre2010Turns = 0;
@@ -847,16 +695,18 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       }
     }
 
-    // Boundary unit checks for applyScaledStatDelta
-    expect(applyScaledStatDelta(50, 10)).toBe(57); // <60: 70%
-    expect(applyScaledStatDelta(64, 10)).toBe(69); // 60..69: 50%
-    expect(applyScaledStatDelta(74, 10)).toBe(77); // 70..77: 28%
-    expect(applyScaledStatDelta(80, 10)).toBe(82); // 78..84: 18%
-    expect(applyScaledStatDelta(80, 4)).toBe(81); // 78..84: +4 -> +1 (smooth, not zero)
-    expect(applyScaledStatDelta(86, 6)).toBe(86); // 85..91: +6 -> 0
-    expect(applyScaledStatDelta(86, 7)).toBe(87); // 85..91: +7 -> +1
-    expect(applyScaledStatDelta(93, 8)).toBe(93); // 92+: +8 -> 0
-    expect(applyScaledStatDelta(93, 10)).toBe(94); // 92+: +10 -> +1
+    // Boundary unit checks for applyScaledStatDelta against canonical default curve
+    withInvestorLifeRuntimeConfig({ tuning: DEFAULT_INVESTOR_LIFE_TUNING }, () => {
+      expect(applyScaledStatDelta(50, 10)).toBe(57); // <60: 70%
+      expect(applyScaledStatDelta(64, 10)).toBe(69); // 60..69: 50%
+      expect(applyScaledStatDelta(74, 10)).toBe(77); // 70..77: 28%
+      expect(applyScaledStatDelta(80, 10)).toBe(82); // 78..84: 18%
+      expect(applyScaledStatDelta(80, 4)).toBe(81); // 78..84: +4 -> +1 (smooth, not zero)
+      expect(applyScaledStatDelta(86, 6)).toBe(86); // 85..91: +6 -> 0
+      expect(applyScaledStatDelta(86, 7)).toBe(87); // 85..91: +7 -> +1
+      expect(applyScaledStatDelta(93, 8)).toBe(93); // 92+: +8 -> 0
+      expect(applyScaledStatDelta(93, 10)).toBe(94); // 92+: +10 -> +1
+    });
     expect(applyScaledStatDelta(75, -10)).toBe(65); // negative deltas apply in full
 
     // Deliberate career+literacy stat-maxing across 60 seeds must NOT saturate to 97~100 by age 38
@@ -881,7 +731,12 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         let best = choices[0]!;
         let bestScore = Number.NEGATIVE_INFINITY;
         for (const ch of choices) {
-          const eff = typeof ch.effect === 'function' ? ch.effect(state, state.currentMarket) : ch.effect;
+          const eff = resolveChoiceEffect(
+            state.currentEvent.id,
+            ch,
+            state,
+            state.currentMarket,
+          );
           const score = (eff.statsDelta?.career ?? 0) + (eff.statsDelta?.literacy ?? 0);
           if (score > bestScore) {
             bestScore = score;

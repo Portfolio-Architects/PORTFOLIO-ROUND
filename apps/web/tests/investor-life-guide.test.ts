@@ -9,55 +9,17 @@ import {
   TRAIT_LIST,
 } from '../src/lib/investor-life/birth.js';
 import { ENDING_BY_ID, INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
+import { ALL_LIFE_EVENTS } from '../src/lib/investor-life/engine.js';
+import { getAllHistoricalYears } from '../src/lib/investor-life/market-timeline.js';
 import {
-  ALL_LIFE_EVENTS,
-  createInitialLifeState,
-  resolveChoiceLabel,
-  resolveEventDescription,
-  resolveEventTitle,
-  startPlayingLife,
-} from '../src/lib/investor-life/engine.js';
-import { getAllHistoricalYears, resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
+  auditEventWritingCompliance,
+  DECORATIVE_PUNCTUATION,
+  FORBIDDEN_AI_PHRASES,
+  GRADE_RANK_PATTERN,
+} from '../src/lib/investor-life/quality-rules.js';
 import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day-hospitality.js';
 import { INVESTOR_LIFE_BASELINE_DISTRIBUTIONS } from '../src/lib/investor-life/stats.js';
 import { renderSafeMarkdown } from '../src/lib/markdown.js';
-
-const FORBIDDEN_AI_PHRASES = [
-  '공식이 깨졌다',
-  '신호탄',
-  '판도가 바뀌었다',
-  '게임의 룰이 달라졌다',
-  '계산이 달라졌다',
-  '이야기가 달라진다',
-  '짚어본다',
-  '살펴본다',
-  '알아본다',
-  '촉발',
-  '역설적',
-  '부각',
-  '심화',
-  '협상력 제고',
-  '수급 상황',
-  '보려고 한다',
-  '할 생각이다',
-  '결국',
-  '요컨대',
-  '정리하자면',
-  '무엇보다',
-  '사실상',
-  '나란히 놓고 보면',
-  '단단히',
-  '너무',
-  '이유가 바로 드러난다',
-  '남는 장사',
-  '뽑아내다',
-  '표정은 다르다',
-  '갈아치웠다',
-  '희비가 엇갈린다',
-  '배팅',
-];
-
-const DECORATIVE_PUNCTUATION = /[—:·'‘’]/;
 
 describe('인생 시뮬레이션 Tier 2 가이드·28개 결말·190+ 이벤트 문체(AGENTS.md) 및 기준선 검증', () => {
   it('Tier 2 가이드가 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다', () => {
@@ -96,42 +58,16 @@ describe('인생 시뮬레이션 Tier 2 가이드·28개 결말·190+ 이벤트 
     for (const ending of INVESTOR_LIFE_ENDINGS) {
       expect(ending.title, `Ending ${ending.id} title`).not.toMatch(DECORATIVE_PUNCTUATION);
       expect(ending.unlockHint, `Ending ${ending.id} hint`).not.toMatch(DECORATIVE_PUNCTUATION);
-      expect(`${ending.title} ${ending.summary} ${ending.narrative}`).not.toMatch(/[SABCD]등급/);
+      expect(`${ending.title} ${ending.summary} ${ending.narrative}`).not.toMatch(
+        GRADE_RANK_PATTERN,
+      );
     }
 
-    const sampleState = startPlayingLife(createInitialLifeState(2026));
-    const sampleYears = [1982, 1993, 2006, 2014, 2024];
-    const eventTexts: string[] = [];
-    for (const yr of sampleYears) {
-      const yrMarket = resolveMarketYear(yr, 'sideways', 2026 + yr).market;
-      const yrState = { ...sampleState, year: yr, currentMarket: yrMarket };
-      for (const ev of ALL_LIFE_EVENTS) {
-        const title = resolveEventTitle(ev, yrState, yrMarket);
-        expect(title, `Event ${ev.id} (${yr}) title`).not.toMatch(DECORATIVE_PUNCTUATION);
-        const desc = resolveEventDescription(ev, yrState, yrMarket);
-        eventTexts.push(title, desc);
-        for (const ch of ev.choices) {
-          const label = resolveChoiceLabel(ch, yrState, yrMarket);
-          expect(label, `Choice ${ev.id}.${ch.id} (${yr}) label`).not.toMatch(
-            DECORATIVE_PUNCTUATION,
-          );
-          if (ch.unlockLabel) {
-            expect(ch.unlockLabel, `Choice ${ev.id}.${ch.id} unlockLabel`).not.toMatch(
-              DECORATIVE_PUNCTUATION,
-            );
-          }
-          eventTexts.push(label, ch.detail);
-          const eff = typeof ch.effect === 'function' ? ch.effect(yrState, yrMarket) : ch.effect;
-          if (eff.outcomeText) eventTexts.push(eff.outcomeText);
-          if (eff.milestoneTag) {
-            expect(eff.milestoneTag, `Milestone ${ev.id}.${ch.id} (${yr})`).not.toMatch(
-              DECORATIVE_PUNCTUATION,
-            );
-            eventTexts.push(eff.milestoneTag);
-          }
-        }
-      }
-    }
+    const eventViolations = auditEventWritingCompliance(ALL_LIFE_EVENTS);
+    expect(
+      eventViolations.map((v) => v.detail),
+      'AGENTS.md writing violations in event pool',
+    ).toEqual([]);
 
     const hospitalityCalm = resolveInvestorLifeHospitality(null);
     const hospitalityRed = resolveInvestorLifeHospitality({
@@ -168,7 +104,6 @@ describe('인생 시뮬레이션 Tier 2 가이드·28개 결말·190+ 이벤트 
       hospitalityCalm.description,
       hospitalityRed.title,
       hospitalityRed.description,
-      ...eventTexts,
     ].join('\n');
 
     for (const phrase of FORBIDDEN_AI_PHRASES) {

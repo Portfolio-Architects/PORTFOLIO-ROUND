@@ -26,6 +26,7 @@ import {
   downloadInvestorLifeCardPng,
 } from '../../lib/investor-life/share-card-canvas.js';
 import type { InvestorLifeStatsSnapshot } from '../../lib/investor-life/stats.js';
+import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type {
   BirthTierId,
   EndingCategory,
@@ -85,6 +86,17 @@ function getOrCreateSessionId(): string {
   }
 }
 
+function createTelemetryRunId(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `ilr_${Date.now().toString(36)}_${rand}`;
+}
+
+const ENDING_REACTION_OPTIONS: ReadonlyArray<{ code: TelemetryReactionCode; label: string }> = [
+  { code: 'fun', label: '재밌었다' },
+  { code: 'moved', label: '여운이 남았다' },
+  { code: 'predictable', label: '뻔했다' },
+];
+
 function formatSignedPct(val: number): string {
   if (!Number.isFinite(val)) return '0.0%';
   const rounded = Math.abs(val) < 0.05 ? 0 : val;
@@ -141,11 +153,54 @@ export function InvestorLifeSim({
   const [recordStatus, setRecordStatus] = useState<'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'>('idle');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const [pngBusy, setPngBusy] = useState(false);
+  const [reactionCode, setReactionCode] = useState<TelemetryReactionCode | null>(null);
+  const [reactionBusy, setReactionBusy] = useState(false);
 
   const recordedEndingRef = useRef<string | null>(null);
+  const simStateRef = useRef<LifeSimState>(simState);
+  const runIdRef = useRef<string>(createTelemetryRunId());
+  const picksRef = useRef<Array<{ eventId: string; choiceId: string }>>([]);
+  const sentTelemetryRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    simStateRef.current = simState;
+  }, [simState]);
 
   useEffect(() => {
     setCodex(readCodexFromStorage());
+  }, []);
+
+  // Send 1-time anonymous abandonment batch if player leaves after >= 3 turns
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPageHide = () => {
+      if (sentTelemetryRef.current) return;
+      const cur = simStateRef.current;
+      if (cur.phase !== 'playing' || picksRef.current.length < 3) return;
+      sentTelemetryRef.current = true;
+      const body = JSON.stringify({
+        kind: 'run_batch',
+        runId: runIdRef.current,
+        outcomeType: 'abandoned',
+        finalAge: Math.max(12, Math.min(60, cur.age)),
+        picks: picksRef.current.slice(0, 55),
+      });
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const queued = navigator.sendBeacon(
+          '/api/investor-life/telemetry',
+          new Blob([body], { type: 'application/json' }),
+        );
+        if (queued) return;
+      }
+      void fetch('/api/investor-life/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
 
   // Track lg (1024px) breakpoint so mobile drawers & desktop inline sidebar never duplicate testids
@@ -230,24 +285,52 @@ export function InvestorLifeSim({
       writeCodexToStorage(next);
       return next;
     });
+
+    // Silently dispatch 1-time anonymous completion telemetry batch (zero KRW amounts, zero PII)
+    if (!sentTelemetryRef.current && picksRef.current.length > 0 && typeof fetch === 'function') {
+      sentTelemetryRef.current = true;
+      const body = JSON.stringify({
+        kind: 'run_batch',
+        runId: runIdRef.current,
+        outcomeType: 'completed',
+        finalAge: Math.max(12, Math.min(60, simState.result.finalAge)),
+        picks: picksRef.current.slice(0, 55),
+      });
+      void fetch('/api/investor-life/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
   }, [simState]);
 
   const unlockedCount = useMemo(() => Object.keys(codex.unlocked).length, [codex]);
 
   const handleRollBirth = useCallback(() => {
     const fresh = createInitialLifeState();
+    runIdRef.current = createTelemetryRunId();
+    picksRef.current = [];
+    sentTelemetryRef.current = false;
     setSimState(fresh);
     setHasRolled(true);
     setNewlyUnlockedEndingId(null);
     setRecordStatus('idle');
     setCopyStatus('idle');
+    setReactionCode(null);
+    setReactionBusy(false);
   }, []);
 
   const handleStartLife = useCallback(() => {
+    runIdRef.current = createTelemetryRunId();
+    picksRef.current = [];
+    sentTelemetryRef.current = false;
     setSimState((prev) => startPlayingLife(prev));
     setNewlyUnlockedEndingId(null);
     setRecordStatus('idle');
     setCopyStatus('idle');
+    setReactionCode(null);
+    setReactionBusy(false);
     setMobileSheet('none');
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -255,7 +338,15 @@ export function InvestorLifeSim({
   }, []);
 
   const handleChoose = useCallback((choiceId: string) => {
-    setSimState((prev) => resolveYearlyChoice(prev, choiceId));
+    setSimState((prev) => {
+      if (prev.phase === 'playing' && prev.currentEvent) {
+        const evId = prev.currentEvent.id;
+        if (!picksRef.current.some((p) => p.eventId === evId)) {
+          picksRef.current.push({ eventId: evId, choiceId });
+        }
+      }
+      return resolveYearlyChoice(prev, choiceId);
+    });
   }, []);
 
   const handleAdjustAllocation = useCallback(
@@ -378,6 +469,32 @@ export function InvestorLifeSim({
       setTimeout(() => setCopyStatus('idle'), 2400);
     }
   }, [simState, shareUrl]);
+
+  const handleSelectReaction = useCallback(
+    async (code: TelemetryReactionCode) => {
+      if (!simState.result || reactionCode !== null || reactionBusy) return;
+      setReactionCode(code);
+      setReactionBusy(true);
+      try {
+        await fetch('/api/investor-life/telemetry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'reaction',
+            runId: runIdRef.current,
+            endingId: simState.result.ending.id,
+            reactionCode: code,
+          }),
+          keepalive: true,
+        });
+      } catch {
+        // Best-effort anonymous reaction feedback
+      } finally {
+        setReactionBusy(false);
+      }
+    },
+    [simState.result, reactionCode, reactionBusy],
+  );
 
   const handleDownloadPng = useCallback(async () => {
     if (!simState.result || pngBusy) return;
@@ -1476,6 +1593,46 @@ export function InvestorLifeSim({
               >
                 {copyStatus === 'copied' ? '복사됨' : '결과 텍스트 복사'}
               </button>
+            </div>
+
+            {/* Minimal 1-Line Hairline Ending Reaction */}
+            <div
+              data-testid="il-ending-reaction"
+              className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--border-hairline)] pt-3.5 text-xs"
+            >
+              <span className="text-[var(--ink-muted)]">이 인생은 어땠나요</span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {ENDING_REACTION_OPTIONS.map((opt) => {
+                  const selected = reactionCode === opt.code;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      data-testid={`il-reaction-${opt.code}`}
+                      disabled={reactionCode !== null || reactionBusy}
+                      aria-pressed={selected}
+                      onClick={() => handleSelectReaction(opt.code)}
+                      className={`transition-colors ${
+                        selected
+                          ? 'font-bold text-[var(--accent-ink)] underline underline-offset-4'
+                          : reactionCode !== null
+                            ? 'cursor-default text-[var(--ink-muted)]'
+                            : 'cursor-pointer font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:underline hover:underline-offset-4'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                {reactionCode !== null && (
+                  <span
+                    data-testid="il-reaction-feedback"
+                    className="text-[var(--ink-muted)]"
+                  >
+                    의견을 남겼습니다
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

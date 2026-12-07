@@ -55,10 +55,12 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(sitemapText).toContain('/investor-life</loc>');
     expect(sitemapText).not.toContain('/bear-market</loc>');
 
-    // /privacy discloses /investor-life anonymous hashed stats
+    // /privacy discloses /investor-life anonymous hashed stats & batch telemetry
     await page.goto('/privacy');
     await expect(page.locator('main')).toContainText('/investor-life');
     await expect(page.locator('main')).toContainText('단방향 해시(SHA-256)');
+    await expect(page.locator('main')).toContainText('5세 단위 연령 구간');
+    await expect(page.locator('main')).toContainText('엔딩 반응');
 
     expect(consoleErrors).toEqual([]);
   });
@@ -148,6 +150,24 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       await page.getByTestId('il-mobile-sheet-close').click();
     }
 
+    // Track automatic 1-time completion telemetry batch dispatched when epilogue is reached
+    const telemetryRequests: Array<{ body: Record<string, unknown>; status: number }> = [];
+    page.on('response', (res) => {
+      if (
+        res.url().includes('/api/investor-life/telemetry') &&
+        res.request().method() === 'POST'
+      ) {
+        const raw = res.request().postData();
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+        } catch {
+          parsed = {};
+        }
+        telemetryRequests.push({ body: parsed, status: res.status() });
+      }
+    });
+
     // Complete remaining years up to epilogue (60세 은퇴 or early ending)
     for (let guard = 0; guard < 45; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) {
@@ -168,6 +188,34 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     await expect(page.getByTestId('il-butterfly-report')).toBeVisible();
     await expect(page.getByTestId('il-networth-chart')).toBeVisible();
     await expect(page.getByTestId('il-chart-player-path')).toBeVisible();
+
+    // Verify 1-time anonymous completion batch telemetry fired cleanly with zero KRW amounts
+    await expect
+      .poll(() => telemetryRequests.filter((r) => r.body.kind === 'run_batch').length, {
+        timeout: 5000,
+      })
+      .toBe(1);
+    const completionBatch = telemetryRequests.find((r) => r.body.kind === 'run_batch')!;
+    expect(completionBatch.status).toBe(201);
+    expect(completionBatch.body.outcomeType).toBe('completed');
+    expect(Array.isArray(completionBatch.body.picks)).toBe(true);
+    expect((completionBatch.body.picks as unknown[]).length).toBeGreaterThanOrEqual(10);
+    expect('finalNetWorthMan' in completionBatch.body).toBe(false);
+    expect('cashMan' in completionBatch.body).toBe(false);
+
+    // Minimal 1-line hairline ending reaction UI
+    await expect(page.getByTestId('il-ending-reaction')).toBeVisible();
+    const [reactionRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/investor-life/telemetry') &&
+          res.request().method() === 'POST',
+      ),
+      page.getByTestId('il-reaction-moved').click(),
+    ]);
+    expect(reactionRes.status()).toBe(201);
+    await expect(page.getByTestId('il-reaction-feedback')).toContainText('의견을 남겼습니다');
+    await expect(page.getByTestId('il-reaction-fun')).toBeDisabled();
 
     // Codex updated to 1 / 28
     await expect(page.getByTestId('il-codex-count')).toHaveText('1 / 28');
@@ -247,6 +295,33 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
       },
     });
     expect(postBadOrigin.status()).toBe(403);
+
+    // Telemetry endpoint security checks
+    const unauthTelemetryGet = await request.get('/api/investor-life/telemetry');
+    expect(unauthTelemetryGet.status()).toBe(401);
+
+    const badTelemetryPayload = await request.post('/api/investor-life/telemetry', {
+      headers: { Origin: origin },
+      data: {
+        kind: 'reaction',
+        runId: `${uniqueSess}-tel`,
+        endingId: 'steady_ordinary_life',
+        reactionCode: 'fun',
+        finalNetWorthMan: 50000,
+      },
+    });
+    expect(badTelemetryPayload.status()).toBe(400);
+
+    const badTelemetryOrigin = await request.post('/api/investor-life/telemetry', {
+      headers: { Origin: 'https://evil.example.com' },
+      data: {
+        kind: 'reaction',
+        runId: `${uniqueSess}-tel-cors`,
+        endingId: 'steady_ordinary_life',
+        reactionCode: 'fun',
+      },
+    });
+    expect(badTelemetryOrigin.status()).toBe(403);
 
     expect(consoleErrors).toEqual([]);
   });
@@ -453,11 +528,11 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
 
     // 6. Stress-verify 5-choice unlocked turn + 직전 결과 on both 390x780 & 390x664 (iPhone Safari height)
     // and verify 1억+ net worth never truncates on 360x640
-    await page.goto('/investor-life?seed=1');
+    await page.goto('/investor-life?seed=5');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
-    for (const idx of [1, 1, 0, 1, 1, 0, 3, 1, 1, 0, 0, 1]) {
+    for (const idx of [2, 2, 0, 1, 2, 1, 2, 0, 0, 0, 2, 2]) {
       await page.getByTestId(`il-choice-${idx}`).click();
     }
     await expect(page.getByTestId('il-event-title')).toContainText('첫 직장 입사와 커리어 출발선');
@@ -506,6 +581,98 @@ test.describe('Flagship Korean Investor Life Simulation (/investor-life) E2E', (
     expect(epilogueDark.monoHangul).toEqual([]);
 
     await page.emulateMedia({ colorScheme: 'light' });
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Mid-run pagehide after >= 3 turns dispatches 1-time anonymous abandonment telemetry batch via sendBeacon', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // Spy on Blob payload handed to navigator.sendBeacon while keeping real network delivery intact
+    await page.addInitScript(() => {
+      const captured: string[] = [];
+      (window as unknown as { __capturedBeacons?: string[] }).__capturedBeacons = captured;
+      const origBeacon = navigator.sendBeacon.bind(navigator);
+      navigator.sendBeacon = ((url: string | URL, data?: BodyInit | null) => {
+        if (String(url).includes('/api/investor-life/telemetry') && data instanceof Blob) {
+          void data.text().then((txt) => captured.push(txt));
+        }
+        return origBeacon(url, data);
+      }) as typeof navigator.sendBeacon;
+    });
+
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+    // Play 4 turns (ages 10 -> 14) so picks.length === 4 >= 3
+    for (let step = 0; step < 4; step += 1) {
+      await page.getByTestId('il-choice-0').click();
+    }
+    await expect(page.getByTestId('il-age-display')).toContainText('14세');
+
+    // Trigger pagehide so the real navigator.sendBeacon handler fires and hits the real API (201)
+    const [beaconRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/investor-life/telemetry') &&
+          res.request().method() === 'POST',
+      ),
+      page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+      }),
+    ]);
+
+    expect(beaconRes.status()).toBe(201);
+    const serverAck = (await beaconRes.json()) as {
+      accepted: boolean;
+      reason: string;
+      kind: string;
+    };
+    expect(serverAck).toEqual({ accepted: true, reason: 'recorded', kind: 'run_batch' });
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              ((window as unknown as { __capturedBeacons?: string[] }).__capturedBeacons ?? [])
+                .length,
+          ),
+        { timeout: 3000 },
+      )
+      .toBe(1);
+    const rawBody = await page.evaluate(
+      () =>
+        ((window as unknown as { __capturedBeacons?: string[] }).__capturedBeacons ?? [])[0] ?? '',
+    );
+    const payload = JSON.parse(rawBody) as Record<string, unknown>;
+    expect(payload.kind).toBe('run_batch');
+    expect(payload.outcomeType).toBe('abandoned');
+    expect(payload.finalAge).toBe(14);
+    expect(Array.isArray(payload.picks)).toBe(true);
+    expect((payload.picks as unknown[]).length).toBe(4);
+    expect('finalNetWorthMan' in payload).toBe(false);
+    expect('cashMan' in payload).toBe(false);
+    expect('annualIncomeMan' in payload).toBe(false);
+
+    // Firing pagehide a second time must be deduplicated client-side (zero duplicate telemetry requests)
+    let extraTelemetryPosts = 0;
+    page.on('request', (req) => {
+      if (req.url().includes('/api/investor-life/telemetry') && req.method() === 'POST') {
+        extraTelemetryPosts += 1;
+      }
+    });
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    });
+    await page.waitForTimeout(300);
+    expect(extraTelemetryPosts).toBe(0);
     expect(consoleErrors).toEqual([]);
   });
 });

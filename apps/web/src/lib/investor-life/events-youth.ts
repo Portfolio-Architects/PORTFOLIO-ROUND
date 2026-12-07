@@ -17,7 +17,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '어린 나이에 주주가 되어 변동성을 처음 겪습니다.',
         effect: {
           krStockDeltaMan: 30,
-          statsDelta: { literacy: 8, career: 2 },
+          statsDelta: { literacy: 7, career: 2, happiness: -1 },
           addFlags: ['childhood_shareholder'],
           addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
           milestoneTag: '첫 주식 1주',
@@ -29,8 +29,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '어린이 적금 통장에 전부 넣기',
         detail: '통장 숫자가 늘어나는 재미를 먼저 배웁니다.',
         effect: {
-          cashDeltaMan: 35,
-          statsDelta: { literacy: 5, happiness: 2 },
+          cashDeltaMan: 40,
+          statsDelta: { literacy: 5, career: 4, happiness: 3, health: 2 },
           addFlags: ['allowance_ledger'],
           addChildhoodHabit: '열 살부터 세뱃돈을 통장에 모아 저축 습관을 들였습니다',
           outcomeText: '은행 창구에서 자기 이름 통장을 만들며 저축의 기본을 익혔습니다.',
@@ -42,7 +42,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '당장 친구들에게 인기 최고가 되지만 돈은 금방 사라집니다.',
         effect: {
           cashDeltaMan: -10,
-          statsDelta: { happiness: 10, literacy: -3 },
+          statsDelta: { happiness: 11, health: 3, literacy: -2 },
           addFlags: ['impulse_spender'],
           addChildhoodHabit: '열 살 세뱃돈을 갖고 싶던 물건에 바로 쓰며 소비 즐거움을 먼저 알았습니다',
           outcomeText: '며칠 내내 신나게 놀았지만 빈 지갑을 보며 돈이 빨리 줄어든다는 걸 느꼈습니다.',
@@ -60,8 +60,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         condition: (state) => state.profile.birthYear >= 1995,
         effect: (_state, market) => ({
           usStockDeltaMan: 35,
-          statsDelta: { literacy: 10, career: 3 },
-          addFlags: ['childhood_shareholder', 'us_stock_believer'],
+          statsDelta: { literacy: 8, career: 2, happiness: -1 },
+          addFlags: ['us_stock_believer'],
           addChildhoodHabit:
             market.year < 2019
               ? '열 살에 미국 주식 펀드 계좌를 열어 글로벌 기업에 눈을 떴습니다'
@@ -91,7 +91,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '회사가 망한 건 아니니 그냥 두기',
         detail: '변동성을 견디는 첫 근육을 기릅니다.',
         effect: {
-          statsDelta: { literacy: 8, happiness: -2 },
+          statsDelta: { literacy: 8, happiness: 2, health: 2 },
           addChildhoodHabit: '어릴 때 20% 하락을 버텨 보며 파란 계좌에 덜 흔들리게 되었습니다',
           outcomeText: '주가가 내려도 회사 물건이 잘 팔리는 걸 보며 장기 보유 감각을 익혔습니다.',
         },
@@ -101,9 +101,9 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '모아 둔 용돈으로 1주 더 사기',
         detail: '싸졌을 때 더 담는 경험을 일찍 해 봅니다.',
         effect: {
-          cashDeltaMan: -10,
+          cashDeltaMan: -15,
           krStockDeltaMan: 15,
-          statsDelta: { literacy: 10, career: 2 },
+          statsDelta: { literacy: 7, career: 3, happiness: -3, health: -2 },
           addFlags: ['crash_buyer'],
           outcomeText: '용돈을 보태 평균 단가를 낮췄습니다. 하락장이 꼭 나쁜 것만은 아니라는 감이 생겼습니다.',
         },
@@ -113,9 +113,9 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '더 떨어지기 전에 팔고 예금으로 옮기기',
         detail: '마음은 편해지지만 주식 공포가 남습니다.',
         effect: {
-          cashDeltaMan: 20,
+          cashDeltaMan: 22,
           krStockDeltaMan: -25,
-          statsDelta: { happiness: 3, literacy: -2 },
+          statsDelta: { happiness: 7, health: 6, literacy: -2 },
           removeFlags: ['childhood_shareholder'],
           outcomeText: '손실을 확정 짓고 예금으로 옮겼습니다. 당분간 주식 얘기는 듣기 싫어졌습니다.',
         },
@@ -271,8 +271,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '용돈을 아끼고 장학금을 목표로 공부하기',
         detail: '강한 독립심과 소득 역량의 씨앗을 심습니다.',
         effect: {
-          cashDeltaMan: 20,
-          statsDelta: { career: 9, literacy: 6, happiness: -2 },
+          cashDeltaMan: 15,
+          statsDelta: { career: 5, literacy: 4, happiness: -3, health: -2 },
           addFlags: ['allowance_ledger'],
           addChildhoodHabit: '중학생 때 집안 사정을 이해하고 스스로 자립할 목표를 세웠습니다',
           outcomeText: '내 힘으로 일어서겠다는 다짐이 공부와 저축의 원동력이 되었습니다.',
@@ -283,7 +283,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '도서관에서 금융과 세금 기초 책부터 읽기',
         detail: '돈의 규칙을 모르면 손해 본다는 걸 일찍 배웁니다.',
         effect: {
-          statsDelta: { literacy: 10, career: 4 },
+          statsDelta: { literacy: 6, career: 2, happiness: 1 },
           addFlags: ['scam_cautious'],
           outcomeText: '이자와 복리 구조를 일찍 이해하며 대출과 사기를 경계하는 눈을 갖게 되었습니다.',
         },
@@ -294,7 +294,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '잠시 자존심은 지키지만 소비 습관이 흔들립니다.',
         effect: {
           cashDeltaMan: -20,
-          statsDelta: { happiness: 3, literacy: -4 },
+          statsDelta: { happiness: 6, health: 3, literacy: -3 },
           addFlags: ['impulse_spender'],
           outcomeText: '없는 형편을 감추려다 지갑이 늘 비어 있는 패턴이 생겼습니다.',
         },
@@ -663,9 +663,9 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_16_econ_club',
     category: 'youth',
-    minAge: 16,
-    maxAge: 16,
-    priority: 88,
+    minAge: 15,
+    maxAge: 17,
+    priority: 74,
     title: '고등학교 동아리 박람회',
     description:
       '신입생 동아리 모집 포스터가 복도에 가득합니다. 어떤 동아리에 들어가느냐에 따라 10대 후반의 관심사가 달라집니다.',
@@ -909,7 +909,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '해외 대학이나 실무 진로로 시야 넓히기',
         detail: '다른 선택지를 탐색합니다.',
         effect: {
-          statsDelta: { literacy: 6, happiness: 5, career: 4 },
+          statsDelta: { career: 6, literacy: 8, happiness: 6 },
           outcomeText: '한 줄 세우기 경쟁 밖에도 길이 많다는 걸 알게 되었습니다.',
         },
       },
@@ -1275,15 +1275,16 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     id: 'youth_part_time_dispute',
     category: 'youth',
     minAge: 17,
-    maxAge: 19,
-    priority: 64,
+    maxAge: 22,
+    priority: 74,
     title: (_state, market) =>
       market.year < 2005 ? '아르바이트 급여 정산과 근무 약속' : '아르바이트 주휴수당과 근로계약서',
     description: (_state, market) =>
       market.year < 2005
         ? '주말에 일하던 가게에서 처음 약속한 시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.'
         : '주말에 일하던 가게에서 근로계약서를 쓰지 않고 최저시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.',
-    condition: (state) => state.flags.includes('teen_part_time'),
+    condition: (state) =>
+      state.flags.includes('teen_part_time') && (state.age <= 19 || state.career === 'student'),
     choices: [
       {
         id: 'demand_contract_lawfully',
@@ -1294,7 +1295,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '자기 권리와 계약서를 읽는 힘을 기릅니다.',
         effect: {
           cashDeltaMan: 80,
-          statsDelta: { career: 7, literacy: 6, happiness: 3 },
+          statsDelta: { career: 5, literacy: 7, happiness: -1, health: -2 },
           addFlags: ['scam_cautious'],
           outcomeText: '정확한 근거로 요구해 밀린 수당을 받았습니다. 계약서 읽는 습관이 생겼습니다.',
         },
@@ -1307,8 +1308,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             : '깔끔히 그만두고 큰 프랜차이즈 매장으로 옮기기',
         detail: '감정 소모를 줄이고 더 나은 환경을 택합니다.',
         effect: {
-          cashDeltaMan: 50,
-          statsDelta: { health: 3, happiness: 4, career: 3 },
+          cashDeltaMan: 60,
+          statsDelta: { health: 6, happiness: 7, career: 5 },
           outcomeText: '체계가 잡힌 곳으로 옮겨 훨씬 쾌적하게 일했습니다.',
         },
       },
@@ -1505,7 +1506,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_18_rural_vs_seoul_choice',
     category: 'youth',
-    minAge: 18,
+    minAge: 17,
     maxAge: 19,
     priority: 86,
     title: '고향 잔류와 서울 상경 사이의 고민',
@@ -1558,10 +1559,10 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_19_first_salary_taste',
     category: 'youth',
-    minAge: 19,
-    maxAge: 19,
-    priority: 62,
-    title: '열아홉 첫 월급 명세서',
+    minAge: 17,
+    maxAge: 21,
+    priority: 72,
+    title: '생애 첫 월급 명세서',
     description:
       '방학 인턴이나 단기 근무를 마치고 처음으로 세금과 보험료가 빠진 실수령 월급 명세서를 받았습니다.',
     choices: [
@@ -1605,7 +1606,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 10,
     maxAge: 19,
-    priority: 10,
+    priority: 34,
     title: '어른 한 분의 진심 어린 조언',
     description:
       '명절이나 학교 행사에서 오랜 사회 경험을 가진 어른이 너만의 시간과 돈을 어떻게 쓸지 진지하게 물었습니다.',
@@ -1645,7 +1646,7 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     category: 'youth',
     minAge: 10,
     maxAge: 19,
-    priority: 9,
+    priority: 34,
     title: '방과 후 작은 습관 하나 만들기',
     description:
       '올해는 매일 30분씩 꾸준히 해 볼 습관을 하나 고르려 합니다.',

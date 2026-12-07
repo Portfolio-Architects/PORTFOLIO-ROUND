@@ -1,0 +1,353 @@
+import { spawnSync } from 'node:child_process';
+import { generateBirthProfile } from '../../apps/web/src/lib/investor-life/birth.js';
+import {
+  evaluateLifeEnding,
+  INVESTOR_LIFE_ENDINGS,
+} from '../../apps/web/src/lib/investor-life/endings.js';
+import {
+  BASE_LIFE_EVENTS,
+  computeNetWorthMan,
+  createInitialLifeState,
+  getVisibleChoices,
+  resolveYearlyChoice,
+  startPlayingLife,
+  withInvestorLifeRuntimeConfig,
+} from '../../apps/web/src/lib/investor-life/engine.js';
+import {
+  compileDeclarativeEvents,
+  DeclarativeLifeEventsArraySchema,
+} from '../../apps/web/src/lib/investor-life/generated-events.js';
+import {
+  auditEventPoolIntegrity,
+  auditEventsEraAnachronisms,
+  auditEventWritingCompliance,
+} from '../../apps/web/src/lib/investor-life/quality-rules.js';
+import {
+  InvestorLifeTuningSchema,
+  type InvestorLifeTuningConfig,
+} from '../../apps/web/src/lib/investor-life/tuning.js';
+import type {
+  EndingId,
+  LifeEndReason,
+  LifeEventDefinition,
+  LifeSimState,
+} from '../../apps/web/src/lib/investor-life/types.js';
+import { resolveRepoRoot } from './taste.js';
+
+export interface HardGateResult {
+  name:
+    | 'declarative_schema'
+    | 'era_anachronisms'
+    | 'writing_compliance'
+    | 'endings_and_integrity'
+    | 'repo_checks';
+  passed: boolean;
+  details: string[];
+}
+
+export interface HardGateSuiteResult {
+  passed: boolean;
+  gates: HardGateResult[];
+  failureReasons: string[];
+}
+
+export interface RunHardGatesOptions {
+  rawTuning: unknown;
+  rawGeneratedEvents: unknown;
+  runShellChecks?: boolean;
+  repoRoot?: string;
+}
+
+function makeBaseEndedState(overrides: Partial<LifeSimState> = {}): LifeSimState {
+  const base = startPlayingLife(createInitialLifeState(7777));
+  return {
+    ...base,
+    phase: 'ended',
+    age: 60,
+    year: base.profile.birthYear + 60,
+    career: 'sme_office',
+    housing: 'jeonse',
+    stats: { career: 55, literacy: 55, happiness: 55, health: 60 },
+    cashMan: 10000,
+    krStockMan: 10000,
+    usStockMan: 10000,
+    highRiskMan: 0,
+    homeValueMan: 0,
+    mortgageDebtMan: 0,
+    otherDebtMan: 0,
+    annualIncomeMan: 5500,
+    allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
+    flags: [],
+    crashesSurvived: 1,
+    scamsDodged: 0,
+    ...overrides,
+  };
+}
+
+function verifyAll28EndingsReachable(): string[] {
+  const errors: string[] = [];
+  if (INVESTOR_LIFE_ENDINGS.length !== 28) {
+    errors.push(`Expected 28 endings, got ${INVESTOR_LIFE_ENDINGS.length}`);
+  }
+  const baseProfile = generateBirthProfile(555).profile;
+  const cases: Array<{ expected: EndingId; state: LifeSimState; reason: LifeEndReason }> = [
+    { expected: 'early_fire_quiet', reason: 'early_fire', state: makeBaseEndedState({ age: 48, cashMan: 110000 }) },
+    { expected: 'bottom_comeback_compound', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'bottom10' }, usStockMan: 110000 }) },
+    { expected: 'childhood_shareholder_50y', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 }, currentRegion: 'seoul_other', flags: ['childhood_shareholder'], krStockMan: 25000, usStockMan: 25000 }) },
+    { expected: 'margin_night_bankrupt', reason: 'bankruptcy', state: makeBaseEndedState({ cashMan: 0, krStockMan: 0, usStockMan: 0, otherDebtMan: 15000 }) },
+    { expected: 'fulltime_trader_solitude', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthTier: 'middle', birthRegion: 'seoul_other', birthYear: 1990 }, currentRegion: 'seoul_other', career: 'fulltime_trader', flags: ['fulltime_trader'], usStockMan: 45000 }) },
+    { expected: 'imf_survivor_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1972, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['survived_imf'], housing: 'owner', homeValueMan: 70000, cashMan: 20000 }) },
+    { expected: 'regional_to_seoul_roots', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'rural_town' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 65000 }) },
+    { expected: 'hometown_compound_freedom', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1988, birthTier: 'middle', birthRegion: 'regional_metro' }, currentRegion: 'regional_metro', usStockMan: 50000, cashMan: 15000 }) },
+    { expected: 'gangnam_own_pace', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1990, birthTier: 'middle', birthRegion: 'seoul_gangnam' }, currentRegion: 'seoul_gangnam', stats: { career: 60, literacy: 60, happiness: 82, health: 78 } }) },
+    { expected: 'yeonkkeul_wave_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1991, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['yeonkkeul_buyer'], housing: 'owner', homeValueMan: 60000 }) },
+    { expected: 'genz_us_ai_builder', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 2000, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['us_stock_believer'], usStockMan: 45000 }) },
+    { expected: 'suburb_commuter_pillar', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'metro_suburb' }, currentRegion: 'metro_suburb', flags: ['married', 'has_child'], cashMan: 30000, usStockMan: 30000 }) },
+    { expected: 'health_cost_retirement', reason: 'health_crisis', state: makeBaseEndedState({ stats: { career: 70, literacy: 60, happiness: 40, health: 0 }, cashMan: 45000 }) },
+    { expected: 'startup_game_changer', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', career: 'startup_founder', flags: ['startup_founder'], cashMan: 80000 }) },
+    { expected: 'high_birth_slipped', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'top5', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 5000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'high_birth_steward', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'upper', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 40000, krStockMan: 40000, usStockMan: 50000 }) },
+    { expected: 'scam_proof_defender', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', scamsDodged: 3, stats: { career: 55, literacy: 80, happiness: 55, health: 65 } }) },
+    { expected: 'three_crash_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', crashesSurvived: 4, cashMan: 25000, usStockMan: 25000 }) },
+    { expected: 'dividend_pension_retiree', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['dividend_builder'], cashMan: 25000, usStockMan: 30000 }) },
+    { expected: 'stock_focus_renter', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'monthly_rent', krStockMan: 35000, usStockMan: 35000 }) },
+    { expected: 'debt_free_home_peace', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 45000, mortgageDebtMan: 0, stats: { career: 55, literacy: 55, happiness: 70, health: 65 } }) },
+    { expected: 'career_salary_climber', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', stats: { career: 84, literacy: 55, happiness: 55, health: 65 }, annualIncomeMan: 11000 }) },
+    { expected: 'public_servant_steady', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', career: 'public_servant', flags: ['public_track'] }) },
+    { expected: 'late_bloomer_40s', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['late_awakening'], cashMan: 20000, usStockMan: 20000 }) },
+    { expected: 'family_and_time_first', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', flags: ['married'], stats: { career: 55, literacy: 55, happiness: 84, health: 70 } }) },
+    { expected: 'ordinary_salary_billion', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 70000, mortgageDebtMan: 5000, cashMan: 20000, krStockMan: 10000, usStockMan: 15000, stats: { career: 55, literacy: 55, happiness: 52, health: 60 } }) },
+    { expected: 'safety_deposit_citizen', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 }, cashMan: 25000, krStockMan: 2000, usStockMan: 2000 }) },
+    { expected: 'steady_ordinary_life', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...baseProfile, birthYear: 1986, birthTier: 'middle', birthRegion: 'seoul_other' }, currentRegion: 'seoul_other', cashMan: 8000, krStockMan: 8000, usStockMan: 8000 }) },
+  ];
+
+  const reached = new Set<EndingId>();
+  for (const c of cases) {
+    const res = evaluateLifeEnding(c.state, c.reason);
+    if (res.id !== c.expected) {
+      errors.push(`Ending mismatch: expected ${c.expected}, got ${res.id}`);
+    }
+    reached.add(res.id);
+  }
+  if (reached.size !== 28) {
+    errors.push(`Reached only ${reached.size}/28 endings`);
+  }
+  return errors;
+}
+
+function run200SeedIntegritySimulation(
+  tuning: InvestorLifeTuningConfig,
+  generatedEvents: readonly LifeEventDefinition[],
+): string[] {
+  const errors: string[] = [];
+  withInvestorLifeRuntimeConfig({ tuning, generatedEvents }, () => {
+    for (let i = 1; i <= 200; i += 1) {
+      let state = startPlayingLife(createInitialLifeState(i * 1103515245 + 12345));
+      const seen = new Set<string>();
+      let turns = 0;
+
+      while (state.phase === 'playing' && turns < 60) {
+        const ev = state.currentEvent;
+        if (!ev) {
+          errors.push(`Null currentEvent in seed ${i}`);
+          break;
+        }
+        if (seen.has(ev.id)) {
+          errors.push(`Repeated event ${ev.id} in seed ${i}`);
+          break;
+        }
+        seen.add(ev.id);
+        const choices = getVisibleChoices(ev, state, state.currentMarket);
+        if (choices.length < 3) {
+          errors.push(`Event ${ev.id} had <3 choices in seed ${i}`);
+          break;
+        }
+        state = resolveYearlyChoice(state, choices[(i + turns) % choices.length]!.id);
+        turns += 1;
+
+        const sum =
+          state.allocation.cashPct +
+          state.allocation.krStockPct +
+          state.allocation.usStockPct +
+          state.allocation.highRiskPct;
+        if (
+          sum !== 100 ||
+          state.cashMan < 0 ||
+          state.krStockMan < 0 ||
+          state.usStockMan < 0 ||
+          state.highRiskMan < 0 ||
+          !Number.isFinite(computeNetWorthMan(state))
+        ) {
+          errors.push(`Invariant violation in seed ${i} at age ${state.age}`);
+          break;
+        }
+      }
+
+      if (state.phase !== 'ended' || !state.result) {
+        errors.push(`Seed ${i} did not terminate cleanly`);
+      }
+      if (errors.length >= 10) break;
+    }
+  });
+  return errors;
+}
+
+function runCommandChecked(command: string, args: string[], cwd: string): { ok: boolean; error?: string } {
+  const isWin = process.platform === 'win32';
+  const result = spawnSync(isWin ? 'cmd.exe' : command, isWin ? ['/c', command, ...args] : args, {
+    cwd,
+    encoding: 'utf-8',
+    timeout: 180_000,
+  });
+  if (result.status === 0) return { ok: true };
+  const combined = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim();
+  return {
+    ok: false,
+    error: `${command} ${args.join(' ')} failed (exit ${result.status ?? 'null'}): ${combined.slice(-600)}`,
+  };
+}
+
+export function runRepoShellHardGate(repoRoot = resolveRepoRoot()): HardGateResult {
+  const shellDetails: string[] = [];
+  const checks: Array<[string, string[]]> = [
+    ['npm', ['--workspace', 'apps/web', 'run', 'typecheck']],
+    ['npm', ['run', 'lint']],
+    ['npm', ['--workspace', 'apps/web', 'run', 'test']],
+  ];
+  for (const [cmd, args] of checks) {
+    const res = runCommandChecked(cmd, args, repoRoot);
+    if (!res.ok && res.error) {
+      shellDetails.push(res.error);
+      break;
+    }
+  }
+  return {
+    name: 'repo_checks',
+    passed: shellDetails.length === 0,
+    details: shellDetails,
+  };
+}
+
+/**
+ * Runs all mandatory hard gates before accepting any declarative or TS improvement patch.
+ * Fails fast on schema error, otherwise collects structured failure reasons for LLM retry feedback.
+ */
+export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult {
+  const gates: HardGateResult[] = [];
+  const failureReasons: string[] = [];
+
+  // Gate 1: Declarative Zod schemas & ID reference integrity
+  let parsedTuning: InvestorLifeTuningConfig | null = null;
+  let compiledGeneratedEvents: LifeEventDefinition[] = [];
+  const schemaDetails: string[] = [];
+
+  const tuningRes = InvestorLifeTuningSchema.safeParse(options.rawTuning);
+  if (!tuningRes.success) {
+    for (const issue of tuningRes.error.issues) {
+      schemaDetails.push(`tuning.json ${issue.path.join('.')}: ${issue.message}`);
+    }
+  } else {
+    parsedTuning = tuningRes.data;
+  }
+
+  const eventsRes = DeclarativeLifeEventsArraySchema.safeParse(options.rawGeneratedEvents);
+  if (!eventsRes.success) {
+    for (const issue of eventsRes.error.issues) {
+      schemaDetails.push(`generated-events.json ${issue.path.join('.')}: ${issue.message}`);
+    }
+  } else {
+    compiledGeneratedEvents = compileDeclarativeEvents(eventsRes.data);
+  }
+
+  const allEvents = [...BASE_LIFE_EVENTS, ...compiledGeneratedEvents];
+  const baseIds = new Set(BASE_LIFE_EVENTS.map((e) => e.id));
+  for (const gen of compiledGeneratedEvents) {
+    if (baseIds.has(gen.id)) {
+      schemaDetails.push(`Generated event ID "${gen.id}" collides with a base event`);
+    }
+  }
+
+  if (parsedTuning) {
+    const choiceCatalog = new Map<string, Set<string>>();
+    for (const ev of allEvents) {
+      choiceCatalog.set(ev.id, new Set(ev.choices.map((c) => c.id)));
+    }
+    for (const evId of Object.keys(parsedTuning.eventWeightOverrides)) {
+      if (!choiceCatalog.has(evId)) {
+        schemaDetails.push(`eventWeightOverrides references unknown eventId "${evId}"`);
+      }
+    }
+    for (const key of Object.keys(parsedTuning.choiceStatOverrides)) {
+      const [evId, chId] = key.split(':');
+      if (!evId || !chId || !choiceCatalog.get(evId)?.has(chId)) {
+        schemaDetails.push(`choiceStatOverrides references unknown "${key}"`);
+      }
+    }
+  }
+
+  const poolErrors = auditEventPoolIntegrity(allEvents);
+  schemaDetails.push(...poolErrors);
+
+  gates.push({
+    name: 'declarative_schema',
+    passed: schemaDetails.length === 0,
+    details: schemaDetails,
+  });
+  if (schemaDetails.length > 0) {
+    failureReasons.push(...schemaDetails.slice(0, 8));
+    return { passed: false, gates, failureReasons };
+  }
+
+  // Gate 2: Exhaustive era anachronism audit across all events (1975~2021)
+  const eraViolations = auditEventsEraAnachronisms(allEvents);
+  const eraDetails = eraViolations.map((v) => v.detail);
+  gates.push({
+    name: 'era_anachronisms',
+    passed: eraDetails.length === 0,
+    details: eraDetails.slice(0, 15),
+  });
+  if (eraDetails.length > 0) {
+    failureReasons.push(...eraDetails.slice(0, 6));
+  }
+
+  // Gate 3: AGENTS.md writing compliance (forbidden phrases, decorative punctuation, raw markdown, grade labels)
+  const writingViolations = auditEventWritingCompliance(allEvents);
+  const writingDetails = writingViolations.map((v) => v.detail);
+  gates.push({
+    name: 'writing_compliance',
+    passed: writingDetails.length === 0,
+    details: writingDetails.slice(0, 15),
+  });
+  if (writingDetails.length > 0) {
+    failureReasons.push(...writingDetails.slice(0, 6));
+  }
+
+  // Gate 4: 28 endings reachability + 200-seed simulation integrity
+  const endingErrors = verifyAll28EndingsReachable();
+  const simErrors = run200SeedIntegritySimulation(parsedTuning!, compiledGeneratedEvents);
+  const integrityDetails = [...endingErrors, ...simErrors];
+  gates.push({
+    name: 'endings_and_integrity',
+    passed: integrityDetails.length === 0,
+    details: integrityDetails.slice(0, 10),
+  });
+  if (integrityDetails.length > 0) {
+    failureReasons.push(...integrityDetails.slice(0, 6));
+  }
+
+  // Gate 5: Full repository typecheck + lint + test suite (when running against disk files)
+  if (options.runShellChecks) {
+    const root = options.repoRoot ?? resolveRepoRoot();
+    const shellGate = runRepoShellHardGate(root);
+    gates.push(shellGate);
+    if (shellGate.details.length > 0) {
+      failureReasons.push(...shellGate.details);
+    }
+  }
+
+  return {
+    passed: gates.every((g) => g.passed),
+    gates,
+    failureReasons,
+  };
+}
