@@ -19,6 +19,10 @@ export interface EraAnachronismRule {
  * Shared identically by Vitest regression tests and the self-improvement hard gates.
  */
 export const ERA_ANACHRONISM_RULES: readonly EraAnachronismRule[] = [
+  { term: /신용카드/, minYear: 1980 },
+  { term: /아파트\s*청약|청약\s*통장/, minYear: 1978 },
+  { term: /코스피/, minYear: 1975 },
+  { term: /KTX/, minYear: 2004 },
   { term: /ISA/, minYear: 2016 },
   { term: /IRP/, minYear: 2012 },
   { term: /퇴직연금|DC형|DB형/, minYear: 2005 },
@@ -201,17 +205,17 @@ export const CHOICE_TELEGRAPH_LABEL_RULES: readonly ChoiceTelegraphRule[] = [
 ] as const;
 
 export const ERA_AUDIT_SAMPLE_YEARS: readonly number[] = [
-  1975, 1980, 1985, 1987, 1990, 1992, 1995, 1996, 1999, 2003, 2005, 2009, 2012, 2014, 2015, 2018,
-  2021,
+  1905, 1919, 1929, 1945, 1950, 1962, 1973, 1975, 1980, 1985, 1987, 1990, 1992, 1995, 1996, 1999,
+  2003, 2005, 2009, 2012, 2014, 2015, 2018, 2021, 2024,
 ] as const;
 
 export const ERA_AUDIT_ALL_HISTORICAL_YEARS: readonly number[] = Array.from(
-  { length: 2021 - 1975 + 1 },
-  (_, idx) => 1975 + idx,
+  { length: 2026 - 1900 + 1 },
+  (_, idx) => 1900 + idx,
 );
 
 export const WRITING_AUDIT_SAMPLE_YEARS: readonly number[] = [
-  1982, 1993, 2006, 2014, 2024,
+  1919, 1950, 1970, 1982, 1993, 2006, 2014, 2024, 2040, 2075,
 ] as const;
 
 export const AUDIT_ALL_FLAGS: readonly string[] = [
@@ -362,7 +366,8 @@ export interface QualityViolation {
     | 'grade_rank'
     | 'raw_markdown'
     | 'preview_dishonesty'
-    | 'choice_telegraphing';
+    | 'choice_telegraphing'
+    | 'open_ending_inconsistency';
   eventId: string;
   field: string;
   year?: number;
@@ -440,13 +445,15 @@ export function auditEventsEraAnachronisms(
     const targetYears = isDeclarative ? ERA_AUDIT_ALL_HISTORICAL_YEARS : sampleYears;
 
     for (const yr of targetYears) {
-      if (yr < 1965 + ev.minAge || yr > 2005 + ev.maxAge) continue;
+      if (yr < 1900 + ev.minAge || yr > 2026 + ev.maxAge) continue;
+      if (ev.minYear !== undefined && yr < ev.minYear) continue;
+      if (ev.maxYear !== undefined && yr > ev.maxYear) continue;
       if (ev.declarativeAudit?.minYear !== undefined && yr < ev.declarativeAudit.minYear) continue;
       if (ev.declarativeAudit?.maxYear !== undefined && yr > ev.declarativeAudit.maxYear) continue;
 
       const market = marketByYear.get(yr) ?? resolveMarketYear(yr, 'sideways', 100 + yr).market;
-      const minValidAge = Math.max(ev.minAge, yr - 2005);
-      const maxValidAge = Math.min(ev.maxAge, yr - 1965);
+      const minValidAge = Math.max(ev.minAge, yr - 2026);
+      const maxValidAge = Math.min(ev.maxAge, yr - 1900);
       if (minValidAge > maxValidAge) continue;
       const candidateAges =
         minValidAge === maxValidAge ? [maxValidAge] : [maxValidAge, minValidAge];
@@ -456,7 +463,7 @@ export function auditEventsEraAnachronisms(
       ): LifeSimState | null => {
         for (const age of candidateAges) {
           const birthYear = yr - age;
-          if (birthYear < 1965 || birthYear > 2005) continue;
+          if (birthYear < 1900 || birthYear > 2026) continue;
 
           const probeMarket = { ...market };
           probeProfile.birthYear = birthYear;
@@ -933,8 +940,11 @@ export function auditEventPoolIntegrity(events: readonly LifeEventDefinition[]):
     }
     idSet.add(ev.id);
 
-    if (ev.minAge < 10 || ev.maxAge > 59 || ev.minAge > ev.maxAge) {
+    if (ev.minAge < 0 || ev.maxAge > 132 || ev.minAge > ev.maxAge) {
       errors.push(`Invalid age range for ${ev.id}: ${ev.minAge}..${ev.maxAge}`);
+    }
+    if (ev.minYear !== undefined && ev.maxYear !== undefined && ev.minYear > ev.maxYear) {
+      errors.push(`Invalid year range for ${ev.id}: ${ev.minYear}..${ev.maxYear}`);
     }
     if (ev.choices.length < 3 || ev.choices.length > 5) {
       errors.push(`Invalid choice count for ${ev.id}: ${ev.choices.length} (expected 3..5)`);
@@ -962,6 +972,7 @@ function estimateDoubleEntryNetWorthDelta(
     usStockDeltaMan?: number;
     highRiskDeltaMan?: number;
     debtDeltaMan?: number;
+    debtForgiveMan?: number;
   },
   probeState: Pick<
     LifeSimState,
@@ -1074,6 +1085,15 @@ function estimateDoubleEntryNetWorthDelta(
       const rMort = Math.min(mortgageDebt, rem);
       mortgageDebt -= rMort;
     }
+  }
+
+  if (eff.debtForgiveMan && eff.debtForgiveMan > 0) {
+    let forgive = eff.debtForgiveMan;
+    const fOther = Math.min(otherDebt, forgive);
+    otherDebt -= fOther;
+    forgive -= fOther;
+    const fMort = Math.min(mortgageDebt, forgive);
+    mortgageDebt -= fMort;
   }
 
   let remainingEqFunding = actualEquityCashOutflow + remainingDirectSwap + explicitDebtFunding;
@@ -1543,5 +1563,111 @@ export function auditChoicePreviewHonesty(
     }
   }
 
+  return violations;
+}
+
+/**
+ * Verifies deterministic open-ending consistency against final net worth, age, endReason,
+ * and AGENTS.md writing compliance so negative wealth or pre-60 passing can never produce
+ * contradictory prose.
+ */
+export function auditOpenEndingConsistency(
+  endedStates: readonly LifeSimState[],
+): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  for (const state of endedStates) {
+    const res = state.result;
+    if (!res) continue;
+    const oe = res.openEnding;
+    const id = `seed:${state.profile.seed}:${res.finalAge}`;
+    const fullText = [oe.title, oe.subtitle, ...oe.paragraphs, oe.legacyLine].join(' ');
+
+    if (oe.title.trim().length < 6 || oe.paragraphs.length < 3 || oe.legacyLine.trim().length < 10) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'structure',
+        detail: `Incomplete open ending structure in ${id}: title="${oe.title}"`,
+      });
+    }
+    if (hasDecorativePunctuation(oe.title)) {
+      violations.push({
+        kind: 'decorative_punctuation',
+        eventId: id,
+        field: 'openEnding.title',
+        detail: `Decorative punctuation in openEnding.title (${id}): "${oe.title}"`,
+      });
+    }
+    if (fullText.includes('**') || fullText.includes('==')) {
+      violations.push({
+        kind: 'raw_markdown',
+        eventId: id,
+        field: 'openEnding',
+        detail: `Raw markdown symbol in openEnding (${id})`,
+      });
+    }
+    if (GRADE_RANK_PATTERN.test(fullText)) {
+      violations.push({
+        kind: 'grade_rank',
+        eventId: id,
+        field: 'openEnding',
+        detail: `Grade rank label in openEnding (${id})`,
+      });
+    }
+    for (const phrase of findForbiddenAiPhrases(fullText)) {
+      violations.push({
+        kind: 'forbidden_phrase',
+        eventId: id,
+        field: 'openEnding',
+        detail: `Forbidden AI phrase "${phrase}" in openEnding (${id})`,
+      });
+    }
+
+    // Strict wealth-text truthfulness (prevents negative-wealth / asset-surplus contradictions)
+    if (res.finalNetWorthMan < 0) {
+      if (oe.wealthBand !== 'debt') {
+        violations.push({
+          kind: 'open_ending_inconsistency',
+          eventId: id,
+          field: 'wealthBand',
+          detail: `Negative net worth ${res.finalNetWorthMan} classified as ${oe.wealthBand} in ${id}`,
+        });
+      }
+      if (/자산은\s*남았|넉넉한\s*자산|거액의\s*자산|수십억/.test(fullText)) {
+        violations.push({
+          kind: 'open_ending_inconsistency',
+          eventId: id,
+          field: 'wealthProse',
+          detail: `Wealth contradiction for negative netWorth ${res.finalNetWorthMan} in ${id}: "${oe.title}"`,
+        });
+      }
+    }
+
+    // Strict age & endReason truthfulness
+    if (res.finalAge < 60 && /예순의\s*은퇴\s*정산|백세\s*너머/.test(fullText)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'ageProse',
+        detail: `Age contradiction for finalAge ${res.finalAge} in ${id}: "${oe.title}"`,
+      });
+    }
+    if (res.endReason === 'retirement_60' && res.finalAge !== 60) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endReason',
+        detail: `retirement_60 ended at age ${res.finalAge} instead of 60 in ${id}`,
+      });
+    }
+    if (res.endReason === 'cyber_transcendence' && (state.bioAugmentLevel < 2 || res.finalAge < 100)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endReason',
+        detail: `cyber_transcendence triggered at age ${res.finalAge} bio=${state.bioAugmentLevel} in ${id}`,
+      });
+    }
+  }
   return violations;
 }

@@ -118,7 +118,7 @@ describe('인생 시뮬레이션 익명 배치 텔레메트리 D1 (0013) & /api/
       });
       expect(dupReact).toEqual({ accepted: false, reason: 'already_recorded', kind: 'reaction' });
 
-      // 4. Abandoned run batch at age 33 -> mapped to 30-34 bucket
+      // 4. Abandoned run batch at age 33 -> mapped to 30-39 decade bucket
       const aband = await submitInvestorLifeTelemetry(db, {
         payload: {
           kind: 'run_batch',
@@ -142,8 +142,8 @@ describe('인생 시뮬레이션 익명 배치 텔레메트리 D1 (0013) & /api/
       expect(summary.funnel.completedRuns).toBe(1);
       expect(summary.funnel.abandonedRuns).toBe(1);
       expect(summary.funnel.completionRatePct).toBe(50);
-      expect(summary.funnel.buckets.find((b) => b.ageBucket === '60')?.completed).toBe(1);
-      expect(summary.funnel.buckets.find((b) => b.ageBucket === '30-34')?.abandoned).toBe(1);
+      expect(summary.funnel.buckets.find((b) => b.ageBucket === '60-69')?.completed).toBe(1);
+      expect(summary.funnel.buckets.find((b) => b.ageBucket === '30-39')?.abandoned).toBe(1);
 
       const newYearStats = summary.choices.find((c) => c.eventId === 'youth_10_new_year_money');
       expect(newYearStats?.totalPicks).toBe(2);

@@ -8,7 +8,7 @@ import {
   REGION_LIST,
   TRAIT_LIST,
 } from '../src/lib/investor-life/birth.js';
-import { ENDING_BY_ID, INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
+import { INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
 import { ALL_LIFE_EVENTS } from '../src/lib/investor-life/engine.js';
 import { getAllHistoricalYears } from '../src/lib/investor-life/market-timeline.js';
 import {
@@ -19,7 +19,8 @@ import {
   GRADE_RANK_PATTERN,
 } from '../src/lib/investor-life/quality-rules.js';
 import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day-hospitality.js';
-import { INVESTOR_LIFE_BASELINE_DISTRIBUTIONS } from '../src/lib/investor-life/stats.js';
+import { INVESTOR_LIFE_OPEN_BASELINES } from '../src/lib/investor-life/stats.js';
+import { LIFE_AXIS_IDS, WEALTH_BAND_IDS } from '../src/lib/investor-life/era-context.js';
 import { renderSafeMarkdown } from '../src/lib/markdown.js';
 
 describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 문체(AGENTS.md) 및 기준선 검증', () => {
@@ -118,15 +119,19 @@ describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 
     }
   });
 
-  it('5개 출발 분위별 기준선 결말 분포가 각각 합 100이고 유효한 결말 ID만 참조한다', () => {
+  it('5개 출발 분위별 기준선 자산 구간·삶의 축 분포가 각각 합 100이고 유효한 키만 참조한다', () => {
     for (const tier of BIRTH_TIER_IDS) {
-      const dist = INVESTOR_LIFE_BASELINE_DISTRIBUTIONS[tier];
-      const entries = Object.entries(dist);
-      expect(entries.length).toBeGreaterThanOrEqual(6);
-      const sum = entries.reduce((acc, [, pct]) => acc + (pct ?? 0), 0);
-      expect(sum, `Tier ${tier} baseline sum`).toBe(100);
-      for (const [endingId] of entries) {
-        expect(endingId in ENDING_BY_ID, `Valid ending ${endingId}`).toBe(true);
+      const spec = INVESTOR_LIFE_OPEN_BASELINES[tier];
+      expect(spec.avgLifespanAge).toBeGreaterThan(65);
+      expect(spec.avgLifespanAge).toBeLessThan(100);
+      const wealthEntries = Object.entries(spec.wealthBands);
+      expect(wealthEntries).toHaveLength(WEALTH_BAND_IDS.length);
+      expect(wealthEntries.reduce((acc, [, pct]) => acc + (pct ?? 0), 0), `Tier ${tier} wealth sum`).toBe(100);
+      const axisEntries = Object.entries(spec.lifeAxes);
+      expect(axisEntries.length).toBeGreaterThanOrEqual(6);
+      expect(axisEntries.reduce((acc, [, pct]) => acc + (pct ?? 0), 0), `Tier ${tier} axis sum`).toBe(100);
+      for (const [axisId] of axisEntries) {
+        expect(LIFE_AXIS_IDS.includes(axisId as (typeof LIFE_AXIS_IDS)[number]), `Valid axis ${axisId}`).toBe(true);
       }
     }
   });

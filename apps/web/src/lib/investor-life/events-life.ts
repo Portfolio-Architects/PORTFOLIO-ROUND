@@ -311,6 +311,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     category: 'life',
     minAge: 25,
     maxAge: 39,
+    minYear: 1982,
     priority: 62,
     title: '첫 자동차 구매 고민',
     description:
@@ -509,6 +510,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -1800,
           incomeMultiplier: 0.95,
           statsDelta: { health: 24, happiness: 7, career: -4 },
+          chainNextEventId: 'crisis_career_burnout_step2',
           milestoneTag: '과로 입원 후 회복',
           outcomeText: '병원 천장을 바라보며 삶의 우선순위를 완전히 새로 썼습니다. 간신히 몸을 추슬렀습니다.',
         },
@@ -520,6 +522,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: -450,
           statsDelta: { health: 10, career: 5, literacy: 6, happiness: -1 },
+          chainNextEventId: 'crisis_career_burnout_step2',
           outcomeText: '급하게 복귀했지만 예전 같은 체력이 돌아오지 않아 늘 피곤합니다.',
         },
       },
@@ -738,7 +741,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '비용을 최소화하며 집 가치를 지킵니다.',
         effect: {
           cashDeltaMan: -450,
-          statsDelta: { literacy: 6, happiness: 3 },
+          statsDelta: { literacy: 8, happiness: 4, health: 2 },
           outcomeText: '숨어 있던 특약 보험을 찾아내 배상비 대부분을 해결하고 이웃과도 원만히 풀었습니다.',
         },
       },
@@ -748,7 +751,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '지출은 크지만 매일 사는 집의 행복감이 뜁니다.',
         effect: {
           cashDeltaMan: -2400,
-          statsDelta: { happiness: 12, health: 5 },
+          statsDelta: { happiness: 9, health: 3 },
           outcomeText: '환해진 집에서 가족과 보내는 시간이 훨씬 즐거워졌고 집 가치도 올라갔습니다.',
         },
       },
@@ -758,7 +761,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '현금과 시간을 아끼지만 다소 불편함이 남습니다.',
         effect: {
           cashDeltaMan: -120,
-          statsDelta: { career: 6, literacy: 4, happiness: -1 },
+          statsDelta: { career: 8, literacy: 6, happiness: -1 },
           outcomeText: '당장 큰돈과 공사 시간을 아껴 투자 계좌와 일정을 지켰지만 집 상태가 늘 신경 쓰입니다.',
         },
       },
@@ -768,8 +771,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '보유 주택의 향후 임대 수익성과 자산 가치를 함께 끌어올립니다.',
         effect: {
           cashDeltaMan: -950,
-          incomeDeltaMan: 260,
-          statsDelta: { literacy: 5, career: 3, happiness: 4 },
+          incomeDeltaMan: 380,
+          statsDelta: { literacy: 7, career: 5, happiness: 4 },
           addFlags: ['rental_landlord'],
           outcomeText: '누수 수리 김에 임차인 선호 구조로 정비해 향후 임대 수익을 낼 발판을 마련했습니다.',
         },
@@ -1223,8 +1226,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 57,
     priority: 52,
     title: '은퇴하신 부모님 생활비 지원 고민',
-    description:
-      '부모님이 은퇴하신 뒤 국민연금만으로는 생활이 빠듯해 보입니다. 매달 일정 금액을 보내 드릴지 형제들과 상의합니다.',
+    description: (_state, market) =>
+      market.year < 1988
+        ? '부모님이 은퇴하신 뒤 모아 두신 노후 자금만으로는 생활이 빠듯해 보입니다. 매달 일정 금액을 보내 드릴지 형제들과 상의합니다.'
+        : '부모님이 은퇴하신 뒤 국민연금만으로는 생활이 빠듯해 보입니다. 매달 일정 금액을 보내 드릴지 형제들과 상의합니다.',
     choices: [
       {
         id: 'support_sustainable_amount',
@@ -1330,7 +1335,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '행복과 건강이 크게 채워집니다.',
         effect: {
           cashDeltaMan: -150,
-          statsDelta: { happiness: 13, health: 7 },
+          statsDelta: { happiness: 10, health: 5 },
           outcomeText: '돈을 모으는 목적 자체가 바로 이 평범하고 따뜻한 웃음이라는 걸 다시 느꼈습니다.',
         },
       },
@@ -1339,7 +1344,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '가족과 함께 5년 뒤 여행과 생활 목표를 종이에 적어 보기',
         detail: '가족 모두가 저축의 즐거움을 공유합니다.',
         effect: {
-          statsDelta: { happiness: 9, literacy: 7, health: 2 },
+          statsDelta: { happiness: 9, literacy: 8, health: 3 },
           outcomeText: '함께 꿈꾸는 목표가 생기니 절약도 투자가 아니라 즐거운 준비가 되었습니다.',
         },
       },
@@ -1351,8 +1356,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
             : '휴식 틈틈이 스마트폰으로 해외 시세와 업무 메일 챙기기',
         detail: '마음이 온전히 쉬지 못하지만 일과 시장 감각을 놓지 않습니다.',
         effect: {
-          incomeDeltaMan: 260,
-          statsDelta: { career: 7, literacy: 5, happiness: -3, health: -2 },
+          incomeDeltaMan: 360,
+          statsDelta: { career: 9, literacy: 6, happiness: -2, health: -2 },
           outcomeText: '일과 시장 흐름은 놓치지 않았지만 가족과 눈을 맞추는 시간이 줄어 미안함이 남았습니다.',
         },
       },
@@ -1567,7 +1572,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '건강 악화를 예방합니다.',
         effect: {
           cashDeltaMan: -450,
-          statsDelta: { health: 8, happiness: 3 },
+          statsDelta: { health: 7, happiness: 2 },
           outcomeText: '작은 병을 제때 고치니 나중의 큰 치료비와 고생을 덜었습니다.',
         },
       },
@@ -1577,8 +1582,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '전기세와 목돈을 함께 아낍니다.',
         effect: {
           cashDeltaMan: -280,
-          livingCostDeltaMan: -60,
-          statsDelta: { health: 6, literacy: 5 },
+          livingCostDeltaMan: -90,
+          statsDelta: { health: 6, literacy: 7, happiness: 2 },
           outcomeText: '쓸 곳엔 쓰고 아낄 곳엔 아끼는 실속 소비로 지출 충격을 줄였습니다.',
         },
       },
@@ -1588,7 +1593,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '당장 현금과 시간을 아끼지만 건강이 조금씩 나빠집니다.',
         effect: {
           cashDeltaMan: -80,
-          statsDelta: { career: 7, literacy: 2, health: -5, happiness: -1 },
+          statsDelta: { career: 9, literacy: 4, health: -4, happiness: -1 },
           outcomeText: '당장 지출과 시간을 줄였지만 씹을 때마다 신경이 쓰여 삶의 질이 떨어졌습니다.',
         },
       },
@@ -1887,6 +1892,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     category: 'life',
     minAge: 48,
     maxAge: 58,
+    minYear: 1994,
     priority: 50,
     title: '국민연금 예상 수령액 조회의 날',
     description:
@@ -1989,9 +1995,9 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 59,
     maxAge: 59,
     priority: 99,
-    title: '쉰아홉 은퇴 전날 밤의 회고',
+    title: '쉰아홉, 예순을 앞둔 밤의 회고',
     description:
-      '열 살 세뱃돈 봉투를 쥐던 날부터 어느덧 50년이 흘렀습니다. 내일이면 60세 은퇴를 맞습니다. 마지막 한 해를 어떻게 매듭지을까요.',
+      '어린 시절부터 달려온 세월이 어느덧 예순을 하루 앞두고 있습니다. 내일 예순의 갈림길에서 은퇴 정산을 할지 두 번째 삶을 이어 갈지 생각에 잠깁니다.',
     choices: [
       {
         id: 'gratitude_family_feast',

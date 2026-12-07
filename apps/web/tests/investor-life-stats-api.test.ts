@@ -7,10 +7,22 @@ import {
 } from '../src/lib/queries/investor-life.js';
 import { GET, POST } from '../src/pages/api/investor-life/stats.js';
 
-describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-life/stats API', () => {
-  it('100건 미만 기준선 -> 100건 이상 실집계 자동 전환, 세션 일 1회·IP 일 3회 제한, 원문 IP 미저장 및 7일 만료 정리를 검증한다', async () => {
+describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/investor-life/stats API', () => {
+  it('100건 미만 기준선 -> 100건 이상 실집계 자동 전환, 평균 수명·자산 구간·삶의 축 집계, 세션 일 1회·IP 일 3회 제한 및 원문 IP 미저장을 검증한다', async () => {
     const db = createSeededTestD1();
     try {
+      // Schema hygiene: zero KRW amount / income / raw IP / PII columns in 0014 tables
+      for (const table of ['investor_life_open_summary', 'investor_life_open_buckets']) {
+        const cols = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+        const names = cols.results.map((c) => c.name.toLowerCase());
+        expect(names.length).toBeGreaterThanOrEqual(4);
+        for (const forbidden of ['net_worth', 'amount', 'income', 'ip', 'email', 'user_id']) {
+          expect(names.some((n) => n.includes(forbidden)), `${table} contains ${forbidden}`).toBe(
+            false,
+          );
+        }
+      }
+
       await db
         .prepare(
           `INSERT INTO investor_life_submission_dedup (dedup_key, birth_tier, hit_count, created_at)
@@ -24,12 +36,16 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const initial = await fetchInvestorLifeStatsSnapshot(db, 'middle');
       expect(initial.mode).toBe('baseline');
       expect(initial.totalCompletions).toBe(0);
-      expect(initial.topEndings.length).toBeGreaterThanOrEqual(5);
+      expect(initial.wealthBands).toHaveLength(6);
+      expect(initial.lifeAxes.length).toBeGreaterThanOrEqual(5);
 
       const first = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'ordinary_salary_billion',
+          finalAge: 84,
+          endReason: 'natural_passing',
+          wealthBand: '3_to_6eok',
+          lifeAxis: 'compound_investor',
           sessionId: 'life-session-0001',
         },
         clientIp: rawIp,
@@ -59,7 +75,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const dupSession = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'ordinary_salary_billion',
+          finalAge: 84,
+          endReason: 'natural_passing',
+          wealthBand: '3_to_6eok',
+          lifeAxis: 'compound_investor',
           sessionId: 'life-session-0001',
         },
         clientIp: rawIp,
@@ -72,7 +91,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const second = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'debt_free_home_peace',
+          finalAge: 60,
+          endReason: 'retirement_60',
+          wealthBand: '1_to_3eok',
+          lifeAxis: 'home_roots',
           sessionId: 'life-session-0002',
         },
         clientIp: rawIp,
@@ -82,7 +104,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const third = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'debt_free_home_peace',
+          finalAge: 118,
+          endReason: 'cyber_transcendence',
+          wealthBand: 'over_10eok',
+          lifeAxis: 'bio_longevity',
           sessionId: 'life-session-0003',
         },
         clientIp: rawIp,
@@ -92,7 +117,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const fourth = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'debt_free_home_peace',
+          finalAge: 79,
+          endReason: 'natural_passing',
+          wealthBand: '1_to_3eok',
+          lifeAxis: 'ordinary_steady',
           sessionId: 'life-session-0004',
         },
         clientIp: rawIp,
@@ -105,13 +133,32 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       expect(fourth.reason).toBe('ip_daily_limit');
       expect(fourth.snapshot.totalCompletions).toBe(3);
 
+      // Seed 96 more runs to reach 99 (still baseline), then 100th flips live
       await db
         .prepare(
-          `INSERT INTO investor_life_ending_buckets
-             (birth_tier, ending_id, submission_count, updated_at)
-           VALUES ('middle', 'early_fire_quiet', 96, ?)
-           ON CONFLICT(birth_tier, ending_id)
-           DO UPDATE SET submission_count = submission_count + 96`,
+          `UPDATE investor_life_open_summary
+           SET total_runs = total_runs + 96,
+               lifespan_age_sum = lifespan_age_sum + (96 * 80),
+               retired_60_count = retired_60_count + 19,
+               cyber_longevity_count = cyber_longevity_count + 9
+           WHERE birth_tier = 'middle'`,
+        )
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO investor_life_open_buckets (birth_tier, dimension, bucket_key, run_count, updated_at)
+           VALUES ('middle', 'wealth_band', '3_to_6eok', 96, ?)
+           ON CONFLICT(birth_tier, dimension, bucket_key)
+           DO UPDATE SET run_count = run_count + 96`,
+        )
+        .bind(nowIso)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO investor_life_open_buckets (birth_tier, dimension, bucket_key, run_count, updated_at)
+           VALUES ('middle', 'life_axis', 'compound_investor', 96, ?)
+           ON CONFLICT(birth_tier, dimension, bucket_key)
+           DO UPDATE SET run_count = run_count + 96`,
         )
         .bind(nowIso)
         .run();
@@ -123,7 +170,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const hundredth = await submitAnonymousInvestorLifeRun(db, {
         submission: {
           birthTier: 'middle',
-          endingId: 'early_fire_quiet',
+          finalAge: 88,
+          endReason: 'natural_passing',
+          wealthBand: '3_to_6eok',
+          lifeAxis: 'compound_investor',
           sessionId: 'life-session-0100',
         },
         clientIp: '198.51.100.77',
@@ -133,8 +183,11 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       expect(hundredth.accepted).toBe(true);
       expect(hundredth.snapshot.totalCompletions).toBe(LIVE_STATS_MIN_COMPLETIONS);
       expect(hundredth.snapshot.mode).toBe('live');
-      expect(hundredth.snapshot.topEndings[0]?.endingId).toBe('early_fire_quiet');
-      expect(hundredth.snapshot.topEndings[0]?.sharePct).toBe(97);
+      expect(hundredth.snapshot.avgLifespanAge).toBe(80.3);
+      expect(hundredth.snapshot.retired60SharePct).toBe(20);
+      expect(hundredth.snapshot.cyberLongevitySharePct).toBe(10);
+      expect(hundredth.snapshot.lifeAxes[0]?.key).toBe('compound_investor');
+      expect(hundredth.snapshot.lifeAxes[0]?.sharePct).toBe(98);
     } finally {
       db.close();
     }
@@ -166,7 +219,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
           });
           return wrap(stmt);
         },
-        batch: db.batch.bind(db),
+        async batch<T = unknown>(stmts: Array<{ __raw: ReturnType<typeof db.prepare> }>) {
+          await new Promise((r) => setTimeout(r, 4));
+          return db.batch<T>(stmts.map((s) => s.__raw));
+        },
         exec: db.exec.bind(db),
       };
 
@@ -175,7 +231,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
           submitAnonymousInvestorLifeRun(asyncDb as unknown as typeof db, {
             submission: {
               birthTier: 'lower',
-              endingId: 'bottom_comeback_compound',
+              finalAge: 81,
+              endReason: 'natural_passing',
+              wealthBand: '1_to_3eok',
+              lifeAxis: 'crisis_survivor',
               sessionId: `burst-life-sess-0${i}`,
             },
             clientIp: '198.51.100.99',
@@ -219,9 +278,10 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       } as Parameters<typeof GET>[0]);
       expect(getRes.status).toBe(200);
       expect(getRes.headers.get('Cache-Control')).toContain('s-maxage=120');
-      const getBody = (await getRes.json()) as { mode: string; birthTier: string };
+      const getBody = (await getRes.json()) as { mode: string; birthTier: string; avgLifespanAge: number };
       expect(getBody.mode).toBe('baseline');
       expect(getBody.birthTier).toBe('upper');
+      expect(getBody.avgLifespanAge).toBeGreaterThan(70);
 
       const badGet = await GET({
         locals,
@@ -245,40 +305,37 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
           url: postUrl,
         } as Parameters<typeof POST>[0]);
 
+      const validPayload = {
+        birthTier: 'top5',
+        finalAge: 91,
+        endReason: 'natural_passing',
+        wealthBand: 'over_10eok',
+        lifeAxis: 'compound_investor',
+        sessionId: 'valid-life-sess-ok',
+      };
+
       // Cross-origin -> 403
-      const corsRes = await postJson(
-        { birthTier: 'middle', endingId: 'steady_ordinary_life', sessionId: 'valid-life-sess-1' },
-        { Origin: 'https://evil.example.com' },
-      );
+      const corsRes = await postJson(validPayload, { Origin: 'https://evil.example.com' });
       expect(corsRes.status).toBe(403);
 
       // Forbidden netWorth/amount field -> 400 (.strict())
       const amountRes = await postJson({
-        birthTier: 'middle',
-        endingId: 'steady_ordinary_life',
+        ...validPayload,
         sessionId: 'valid-life-sess-amt',
         finalNetWorthMan: 120000,
       });
       expect(amountRes.status).toBe(400);
 
-      // Invalid endingId -> 400
-      const badEndingRes = await postJson({
-        birthTier: 'middle',
-        endingId: 'nonexistent_ending',
-        sessionId: 'valid-life-sess-end',
+      // Invalid lifeAxis -> 400
+      const badAxisRes = await postJson({
+        ...validPayload,
+        lifeAxis: 'nonexistent_axis',
+        sessionId: 'valid-life-sess-axis',
       });
-      expect(badEndingRes.status).toBe(400);
+      expect(badAxisRes.status).toBe(400);
 
       // Valid POST -> 201, duplicate -> 409
-      const validPost = () =>
-        postJson(
-          {
-            birthTier: 'top5',
-            endingId: 'high_birth_steward',
-            sessionId: 'valid-life-sess-ok',
-          },
-          { 'CF-Connecting-IP': '198.51.100.12' },
-        );
+      const validPost = () => postJson(validPayload, { 'CF-Connecting-IP': '198.51.100.12' });
       const created = await validPost();
       expect(created.status).toBe(201);
       expect(created.headers.get('Cache-Control')).toContain('no-store');
@@ -286,9 +343,9 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       const dup = await validPost();
       expect(dup.status).toBe(409);
 
-      // Graceful 503 when migration 0012 tables are absent
+      // Graceful baseline GET & 503 POST when 0014 tables are absent
       await db.exec(
-        'DROP TABLE investor_life_submission_dedup; DROP TABLE investor_life_ending_buckets;',
+        'DROP TABLE investor_life_open_summary; DROP TABLE investor_life_open_buckets;',
       );
       const fallbackGet = await GET({
         locals,
@@ -299,8 +356,7 @@ describe('인생 시뮬레이션 익명 결말 집계 D1 쿼리 & /api/investor-
       expect(fallbackGetBody.mode).toBe('baseline');
 
       const missingTablePost = await postJson({
-        birthTier: 'middle',
-        endingId: 'steady_ordinary_life',
+        ...validPayload,
         sessionId: 'valid-life-sess-503',
       });
       expect(missingTablePost.status).toBe(503);

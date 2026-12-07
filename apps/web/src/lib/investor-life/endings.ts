@@ -1,4 +1,5 @@
 import { BIRTH_TIER_META, formatKrwMan } from './birth.js';
+import { composeOpenLifeEnding } from './open-ending.js';
 import type {
   BirthTierId,
   ButterflyImpact,
@@ -646,14 +647,16 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   const isSeoulNow =
     state.currentRegion === 'seoul_gangnam' || state.currentRegion === 'seoul_other';
 
-  // 1. Critical / Hidden outcomes (9 hidden + early health crisis)
-  if (endReason === 'bankruptcy' || hasFlag('bankrupted') || netWorthMan <= -10000) {
+  // 1. Critical / Hidden outcomes (13 hidden + health/debt guarded cleanly)
+  if (hasFlag('bankrupted') || netWorthMan <= -10000) {
     return ENDING_BY_ID.margin_night_bankrupt;
   }
-  if (endReason === 'early_fire' && state.age <= 53) {
+  if (hasFlag('early_fire_accepted') && netWorthMan >= 60000) {
     return ENDING_BY_ID.early_fire_quiet;
   }
-  if (endReason === 'health_crisis' || (state.stats.health <= 38 && netWorthMan >= 30000)) {
+  if (
+    ((endReason === 'health_passing' || state.stats.health <= 38) && netWorthMan >= 15000)
+  ) {
     return ENDING_BY_ID.health_cost_retirement;
   }
   if (state.lowestNetWorthMan <= -2000 && netWorthMan >= 35000) {
@@ -1074,6 +1077,7 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
 
 export function buildLifeSimResult(state: LifeSimState, endReason: LifeEndReason): LifeSimResult {
   const ending = evaluateLifeEnding(state, endReason);
+  const openEnding = composeOpenLifeEnding(state, endReason);
   const finalFinancialAssetsMan =
     state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
   const finalHomeEquityMan = state.homeValueMan - state.mortgageDebtMan;
@@ -1099,9 +1103,13 @@ export function buildLifeSimResult(state: LifeSimState, endReason: LifeEndReason
 
   return {
     ending,
+    openEnding,
     endReason,
     finalAge: state.age,
     finalYear: state.year,
+    turnCount: state.turnCount,
+    investDepth: state.investDepth,
+    bioAugmentLevel: state.bioAugmentLevel,
     finalNetWorthMan,
     peakNetWorthMan,
     finalFinancialAssetsMan,
@@ -1112,5 +1120,6 @@ export function buildLifeSimResult(state: LifeSimState, endReason: LifeEndReason
     peerComparisonLine,
     butterflyEffects: buildButterflyReport(state),
     keyMilestones,
+    ledger: state.ledger,
   };
 }

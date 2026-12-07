@@ -49,36 +49,68 @@ export interface CohortMeta {
 
 export const COHORT_LIST: readonly CohortMeta[] = [
   {
+    id: 'colonial_dawn',
+    label: '근대 개항과 일제강점기 세대',
+    minYear: 1900,
+    maxYear: 1929,
+    weight: 0.07,
+    summary: '대한제국 말기와 일제강점기, 광복과 6.25 전쟁, 전후 재건까지 근현대 격변을 온몸으로 건넙니다.',
+  },
+  {
+    id: 'war_reconstruct',
+    label: '해방과 전쟁 복구 세대',
+    minYear: 1930,
+    maxYear: 1949,
+    weight: 0.09,
+    summary: '전쟁 피난과 화폐개혁, 초기 산업화와 경제개발 계획을 거쳐 현대 한국의 기반을 세웁니다.',
+  },
+  {
+    id: 'baby_boom_miracle',
+    label: '전후 베이비붐 세대',
+    minYear: 1950,
+    maxYear: 1964,
+    weight: 0.1,
+    summary: '고도성장기와 올림픽 호황, 외환위기를 지나 초고령 사회 노후까지 긴 세월을 살아냅니다.',
+  },
+  {
     id: 'gen_x_industrial',
     label: '산업화 말기 X세대',
     minYear: 1965,
     maxYear: 1974,
-    weight: 0.2,
-    summary: '3저 호황과 1997년 외환위기를 사회 초년과 30대에 정면으로 통과합니다.',
+    weight: 0.13,
+    summary: '3저 호황과 1997년 외환위기를 사회 초년과 30대에 정면으로 통과하고 AI 시대 노후를 맞습니다.',
   },
   {
     id: 'imf_dotcom',
     label: 'IMF 닷컴 세대',
     minYear: 1975,
     maxYear: 1984,
-    weight: 0.26,
-    summary: '취업 문턱의 외환위기와 닷컴 붕괴, 30대 금융위기, 40대 동학개미 장세를 거칩니다.',
+    weight: 0.17,
+    summary: '취업 문턱의 외환위기와 닷컴 붕괴, 30대 금융위기, 40대 동학개미 장세를 거쳐 노년을 맞습니다.',
   },
   {
     id: 'millennial_yeonkkeul',
     label: '밀레니얼 영끌 세대',
     minYear: 1985,
     maxYear: 1994,
-    weight: 0.3,
-    summary: '저금리 시대에 취업해 2020년 코로나 반등과 2021년 영끌, 2022년 금리 쇼크를 마주합니다.',
+    weight: 0.19,
+    summary: '저금리 시대에 취업해 2020년 코로나 반등과 2021년 영끌, 2022년 금리 쇼크와 AI 전환기를 건넙니다.',
   },
   {
     id: 'gen_z_ai',
     label: 'Z세대 서학개미 AI 세대',
     minYear: 1995,
     maxYear: 2005,
-    weight: 0.24,
-    summary: '10대부터 미국주식과 AI 산업 변화를 접하며 미래 경기 순환까지 완주합니다.',
+    weight: 0.15,
+    summary: '10대부터 글로벌 시장과 AI 산업 변화를 접하며 근미래와 초장수 바이오 시대까지 살아갑니다.',
+  },
+  {
+    id: 'gen_alpha_cyber',
+    label: '알파 미래 바이오 세대',
+    minYear: 2006,
+    maxYear: 2026,
+    weight: 0.1,
+    summary: 'AI 자동화와 초고령 사회에서 자라나 2056년 이후 인공장기와 노화 지연 시대를 직접 살아갑니다.',
   },
 ] as const;
 
@@ -319,6 +351,7 @@ export const TRAIT_LIST: readonly TraitMeta[] = [
 ] as const;
 
 export const CAREER_LABELS: Record<CareerId, string> = {
+  infant: '어린아이',
   student: '학생',
   conglomerate: '대기업 직장인',
   tech_it: 'IT 개발 기획자',

@@ -20,6 +20,7 @@ export const PERSONA_IDS = [
   'literacy_compounder',
   'risk_gambler',
   'safety_family',
+  'everyday_life',
   'adaptive_human',
 ] as const;
 
@@ -158,7 +159,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           score += (eff.statsDelta?.happiness ?? 0) * 0.4;
           score += (eff.statsDelta?.health ?? 0) * (state.stats.health < 38 ? 2.8 : 0.6);
           score += (eff.incomeDeltaMan ?? 0) / 140;
-          if (eff.incomeMultiplier) score += (eff.incomeMultiplier - 1) * 45;
+          if (eff.incomeMultiplier !== undefined) score += (eff.incomeMultiplier - 1) * 45;
+          if (eff.bioAugmentDelta && eff.bioAugmentDelta > 0) score += 7;
+          if (eff.triggerOptionalRetirement60) score -= 4;
           score += evaluateBaseWealthDelta(eff) * 0.7;
           if (
             eff.addFlags?.some((f) =>
@@ -248,6 +251,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
             score += 8;
           }
           if (eff.triggerEarlyFire) score += 12;
+          if (eff.bioAugmentDelta && eff.bioAugmentDelta > 0) score += 9;
+          if (eff.triggerCyberTranscendence) score += 10;
+          if (eff.triggerOptionalRetirement60) score -= 5;
           return score;
         },
         rngState,
@@ -304,6 +310,9 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           score += (eff.statsDelta?.career ?? 0) * 0.9;
           score += (eff.statsDelta?.happiness ?? 0) * 0.7;
           score += (eff.statsDelta?.health ?? 0) * (state.stats.health < 25 ? 2.0 : 0.2);
+          if (eff.bioAugmentDelta && eff.bioAugmentDelta > 0) score += 8;
+          if (eff.triggerCyberTranscendence) score += 12;
+          if (eff.triggerOptionalRetirement60) score -= 6;
           return score;
         },
         rngState,
@@ -359,10 +368,57 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
             score += 8;
           }
           if (eff.buyHome && !eff.buyHome.isYeonkkeul) score += 7;
+          if (eff.triggerOptionalRetirement60) score += 2.5;
           return score;
         },
         rngState,
         3.5,
+      );
+    },
+  },
+  {
+    id: 'everyday_life',
+    label: '일상 생활 중심형',
+    isStrategic: true,
+    decidePreTurnActions(state, rngState) {
+      if (state.age < 20) return { state, rngState };
+      let cur = applyPresetIfDifferent(state, 'safe');
+      if (cur.housing !== 'owner' && cur.age >= 32) {
+        const info = canQuickBuyHome(cur);
+        if (info.canBuy && info.liquidAssetsMan >= info.requiredDownMan * 1.2) {
+          cur = quickBuyHome(cur);
+        }
+      }
+      return { state: cur, rngState };
+    },
+    pickChoice(state, eventId, choices, rngState) {
+      return scoreWithNoise(
+        choices,
+        (ch) => {
+          const eff = resolveChoiceEffect(eventId, ch, state, state.currentMarket, {
+            isPreview: true,
+          });
+          let score = 0;
+          score += (eff.statsDelta?.happiness ?? 0) * 2.4;
+          score += (eff.statsDelta?.health ?? 0) * 2.2;
+          score += (eff.statsDelta?.career ?? 0) * 1.1;
+          score += (eff.statsDelta?.literacy ?? 0) * 0.4;
+          score += ((eff.cashDeltaMan ?? 0) + (eff.windfallCashMan ?? 0)) / 360;
+          // Actively avoids deep investing jargon / stock bets so investDepth stays in everyday tier
+          score -= Math.max(0, eff.investDepthDelta ?? 0) * 2.4;
+          score -= Math.max(0, (eff.krStockDeltaMan ?? 0) + (eff.usStockDeltaMan ?? 0)) / 220;
+          score -= Math.max(0, eff.highRiskDeltaMan ?? 0) / 110;
+          score -= Math.max(0, eff.debtDeltaMan ?? 0) / 140;
+          if ((eff.debtDeltaMan ?? 0) < 0 || (eff.debtForgiveMan ?? 0) > 0) score += 6;
+          if (eff.pensionDeltaMan && eff.pensionDeltaMan > 0) score += 5;
+          if (eff.triggerOptionalRetirement60) score += 2.0;
+          if (eff.setCareer === 'fulltime_trader' || eff.setCareer === 'startup_founder') {
+            score -= 10;
+          }
+          return score;
+        },
+        rngState,
+        4.5,
       );
     },
   },
@@ -416,10 +472,12 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
           score += (eff.statsDelta?.health ?? 0) * healthWeight;
           score += evaluateBaseWealthDelta(eff) * 1.2;
           score += (eff.incomeDeltaMan ?? 0) / 220;
-          if (eff.incomeMultiplier) score += (eff.incomeMultiplier - 1) * 30;
+          if (eff.incomeMultiplier !== undefined) score += (eff.incomeMultiplier - 1) * 30;
           score -= Math.max(0, eff.debtDeltaMan ?? 0) * debtPenalty;
           if (eff.incrementScamsDodged) score += 7;
           if (eff.startArcId) score += 3.5;
+          if (eff.bioAugmentDelta && eff.bioAugmentDelta > 0 && state.cashMan >= 6000) score += 6;
+          if (eff.triggerOptionalRetirement60) score -= 2;
           return score;
         },
         rngState,

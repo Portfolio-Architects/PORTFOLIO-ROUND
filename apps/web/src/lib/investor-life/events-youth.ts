@@ -1,7 +1,420 @@
 import { rollDeterministicOutcome } from './choice-helpers.js';
 import type { LifeEventDefinition } from './types.js';
 
-export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
+/**
+ * Early childhood events (ages 0 ~ 9), dynamically adapting across all 250 years (1900 ~ 2160+).
+ * Authentic kid-level scenes and choices whose habits ripple into adulthood.
+ */
+export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
+  {
+    id: 'youth_0_birth_cradle',
+    category: 'youth',
+    minAge: 0,
+    maxAge: 0,
+    priority: 100,
+    depthAffinity: 'everyday',
+    title: '0세 첫울음과 돌잡이 상 앞의 선택',
+    description: (state, market) =>
+      market.year < 1955
+        ? `${state.profile.birthYear}년, ${state.profile.birthCityName}의 온돌방에서 첫울음을 터뜨렸습니다. 첫돌 상 위에 실과 붓, 엽전, 쌀이 나란히 놓였습니다.`
+        : market.year >= 2056
+          ? `${state.profile.birthYear}년, ${state.profile.birthCityName}에서 새 생명이 태어났습니다. 첫돌 상 위에 책과 동전, 작은 로봇 장난감, 명주실이 놓였습니다.`
+          : `${state.profile.birthYear}년, ${state.profile.birthCityName}에서 첫울음을 터뜨렸습니다. 가족들이 둘러앉은 돌잡이 상 위에 연필과 돈, 실, 공이 나란히 놓였습니다.`,
+    choices: [
+      {
+        id: 'dol_grab_coin',
+        label: '반짝이는 동전과 지폐 쪽으로 손을 뻗기',
+        detail: '어린 시절부터 숫자 감각과 호기심이 일찍 트입니다.',
+        effect: {
+          cashDeltaMan: 20,
+          statsDelta: { literacy: 4, happiness: 2 },
+          investDepthDelta: 3,
+          addChildhoodHabit: '돌잡이 상에서 반짝이는 동전을 쥐며 숫자에 관심을 보였습니다',
+          rippleLabel: '돌잡이에서 동전을 쥐며 숫자 감각이 일찍 싹틈',
+          outcomeText: '동전을 꼭 쥔 아기를 보며 어른들이 나중에 큰 부자 되겠다며 환하게 웃었습니다.',
+        },
+      },
+      {
+        id: 'dol_grab_pencil',
+        label: '붓과 연필, 그림책 쪽을 덥석 집어 들기',
+        detail: '읽고 배우는 집중력이 자라납니다.',
+        effect: {
+          statsDelta: { career: 5, literacy: 2 },
+          investDepthDelta: 1,
+          addChildhoodHabit: '돌잡이에서 연필을 집어 들며 글과 배움에 호기심을 보였습니다',
+          rippleLabel: '어릴 때부터 책과 글에 남다른 집중력을 보임',
+          outcomeText: '조그만 손으로 연필을 꽉 쥔 모습을 보고 가족들이 공부 잘하겠다며 박수를 쳤습니다.',
+        },
+      },
+      {
+        id: 'dol_grab_thread',
+        label: '길게 놓인 명주실과 공을 잡고 방긋 웃기',
+        detail: '튼튼한 체력과 건강한 기운을 받습니다.',
+        effect: {
+          statsDelta: { health: 6, happiness: 4 },
+          investDepthDelta: 0,
+          addChildhoodHabit: '돌잡이에서 명주실을 잡고 밝고 튼튼하게 자랐습니다',
+          rippleLabel: '타고난 건강한 기운으로 유년기를 보냄',
+          outcomeText: '명주실을 양손에 감고 웃는 아기를 보며 온 가족이 건강하게 오래 살길 빌었습니다.',
+        },
+      },
+      {
+        id: 'dol_grab_family_hand',
+        label: '물건 대신 앞에 앉은 부모님 손을 먼저 잡기',
+        detail: '사람과 어울리는 따뜻한 성품이 싹틉니다.',
+        effect: {
+          statsDelta: { happiness: 7, health: 3 },
+          investDepthDelta: -1,
+          addChildhoodHabit: '물건보다 사람 손을 먼저 잡는 정 많은 아이로 자랐습니다',
+          rippleLabel: '사람과의 인연을 소중히 여기는 성품이 자람',
+          outcomeText: '상 위 물건 대신 부모님 손을 잡는 아기를 안아 올리며 집안이 웃음바다가 되었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_4_playground_toy',
+    category: 'youth',
+    minAge: 3,
+    maxAge: 5,
+    priority: 84,
+    depthAffinity: 'everyday',
+    title: '다섯 살 동네 마당과 제일 아끼는 장난감',
+    description: (_state, market) =>
+      market.year < 1965
+        ? '골목 마당에 동네 아이들이 모였습니다. 손에 쥔 구슬과 딱지, 나무 팽이를 가지고 어떻게 놀지 마음대로 고릅니다.'
+        : market.year >= 2056
+          ? '단지 놀이터에 또래 친구들이 모였습니다. 새로 받은 조립 로봇과 홀로그램 공을 들고 어떻게 놀지 정합니다.'
+          : '동네 놀이터에 또래 아이들이 모였습니다. 제일 아끼는 조립 블록과 미니카를 들고 어떻게 놀지 고릅니다.',
+    choices: [
+      {
+        id: 'toy_share_friends',
+        label: '친구들과 장난감을 돌아가며 나눠 놀기',
+        detail: '금방 친해지고 웃음 많은 성격이 자랍니다.',
+        effect: {
+          statsDelta: { happiness: 7, health: 3, career: 1 },
+          investDepthDelta: 0,
+          outcomeText: '사이좋게 나눠 놀고 나니 동네에서 제일 인기가 많은 꼬마가 되었습니다.',
+        },
+      },
+      {
+        id: 'toy_build_tall_tower',
+        label: '구석에 앉아 끝까지 제일 높은 탑을 혼자 완성하기',
+        detail: '끝까지 파고드는 집중력과 승부욕이 싹틉니다.',
+        effect: {
+          statsDelta: { career: 5, literacy: 3, happiness: 1 },
+          investDepthDelta: 1,
+          outcomeText: '무너져도 몇 번이고 다시 쌓아 올려 어른들을 깜짝 놀라게 했습니다.',
+        },
+      },
+      {
+        id: 'toy_trade_marbles',
+        label: '다른 아이가 가진 멋진 장난감과 바꿔 놀자고 제안하기',
+        detail: '어린 나이에 교환과 흥정 감각을 처음 맛봅니다.',
+        effect: {
+          statsDelta: { literacy: 5, career: 3, happiness: 2 },
+          investDepthDelta: 3,
+          rippleLabel: '놀이터 장난감 교환에서 일찍 거래 감각을 익힘',
+          outcomeText: '서로 갖고 싶은 걸 바꿔 놀며 주고받는 재미를 처음 알았습니다.',
+        },
+      },
+      {
+        id: 'toy_run_tag_sunset',
+        label: '장난감은 내려놓고 해 질 때까지 술래잡기하며 뛰기',
+        detail: '지치지 않는 어린 시절 체력을 만듭니다.',
+        effect: {
+          statsDelta: { health: 8, happiness: 5 },
+          investDepthDelta: -1,
+          outcomeText: '얼굴이 빨개지도록 뛰어놀고 저녁 밥 두 그릇을 뚝딱 비웠습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_6_first_errand',
+    category: 'youth',
+    minAge: 4,
+    maxAge: 7,
+    priority: 86,
+    depthAffinity: 'everyday',
+    title: '일곱 살 첫 가게 심부름과 거스름돈 동전',
+    description: (_state, market) =>
+      market.year < 1965
+        ? '엄마가 두부 한 모를 사 오라며 잔돈을 꼭 쥐여 주었습니다. 동네 구멍가게에서 두부를 사고 손에 거스름돈이 남았습니다.'
+        : '엄마가 두부와 파를 사 오라며 지폐를 쥐여 주었습니다. 동네 가게에서 계산을 마치고 나니 동전 몇 개가 손에 남았습니다.',
+    choices: [
+      {
+        id: 'errand_return_exact',
+        label: '거스름돈 동전 하나 안 빠뜨리고 그대로 엄마 손에 올려놓기',
+        detail: '믿음직한 아이가 되고 용돈을 따로 받습니다.',
+        effect: {
+          cashDeltaMan: 10,
+          statsDelta: { literacy: 4, happiness: 4, career: 2 },
+          investDepthDelta: 1,
+          outcomeText: '기특하다며 엄마가 동전 하나를 따로 용돈으로 쥐여 주었습니다.',
+        },
+      },
+      {
+        id: 'errand_ask_candy',
+        label: '남은 동전으로 사탕 하나 사 먹어도 되냐고 솔직히 묻기',
+        detail: '눈치 보지 않고 대화하는 솔직한 성격이 자랍니다.',
+        effect: {
+          statsDelta: { happiness: 7, health: 2, career: 2 },
+          investDepthDelta: 0,
+          outcomeText: '엄마가 웃으며 허락해 주어 입안 가득 달콤한 사탕을 물고 돌아왔습니다.',
+        },
+      },
+      {
+        id: 'errand_piggy_bank',
+        label: '심부름 삯으로 받은 동전을 돼지저금통에 딸랑 넣기',
+        detail: '모으는 재미가 싹트기 시작합니다.',
+        effect: {
+          cashDeltaMan: 15,
+          statsDelta: { literacy: 5, happiness: 3 },
+          investDepthDelta: 3,
+          addFlags: ['allowance_ledger'],
+          rippleLabel: '첫 심부름 삯을 돼지저금통에 모으기 시작함',
+          outcomeText: '묵직해지는 돼지저금통을 흔들어 보며 소리 듣는 재미에 빠졌습니다.',
+        },
+      },
+      {
+        id: 'errand_check_prices',
+        label: '가게 진열대 가격표를 구경하며 과자와 두부 값 비교해 보기',
+        detail: '물건 값의 차이를 일찍 눈에 익힙니다.',
+        effect: {
+          statsDelta: { literacy: 6, career: 3 },
+          investDepthDelta: 4,
+          outcomeText: '두부 한 모 값으로 사탕이 몇 개인지 손가락으로 세며 집에 돌아왔습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_7_school_entry',
+    category: 'youth',
+    minAge: 6,
+    maxAge: 8,
+    priority: 82,
+    depthAffinity: 'everyday',
+    title: (_state, market) =>
+      market.year < 1945
+        ? '여덟 살 보통학교 첫 등굣길'
+        : market.year < 1996
+          ? '여덟 살 국민학교 첫 등굣길'
+          : '여덟 살 초등학교 첫 등굣길',
+    description:
+      '몸집만 한 책가방을 메고 처음 교실 문을 열었습니다. 쉬는 시간마다 어떤 자리에 제일 오래 머물게 될까요.',
+    choices: [
+      {
+        id: 'school_playground_ball',
+        label: '쉬는 시간 종 치자마자 운동장으로 나가 공 차며 놀기',
+        detail: '기초 체력과 씩씩한 기운을 얻습니다.',
+        effect: {
+          statsDelta: { health: 8, happiness: 6 },
+          investDepthDelta: -1,
+          outcomeText: '운동장 흙먼지를 묻히고 다니며 반에서 제일 튼튼한 아이가 되었습니다.',
+        },
+      },
+      {
+        id: 'school_story_books',
+        label: '교실 뒤 책꽂이에서 동화책과 위인전 꺼내 읽기',
+        detail: '어휘력과 상상력이 쑥쑥 자랍니다.',
+        effect: {
+          statsDelta: { career: 5, literacy: 4, happiness: 3 },
+          investDepthDelta: 1,
+          outcomeText: '이야기 속 세상을 따라가다 보니 어느새 책 읽기가 제일 좋아졌습니다.',
+        },
+      },
+      {
+        id: 'school_chat_seatmate',
+        label: '옆자리 짝꿍에게 먼저 말 걸고 지우개 나눠 쓰기',
+        detail: '평생 갈 친화력의 씨앗을 심습니다.',
+        effect: {
+          statsDelta: { happiness: 8, career: 3 },
+          investDepthDelta: 0,
+          outcomeText: '첫날부터 단짝 친구를 사귀어 학교 가는 발걸음이 매일 가벼웠습니다.',
+        },
+      },
+      {
+        id: 'school_drawing_crafts',
+        label: '도화지에 만화와 발명품을 그리며 뚝딱 만들기',
+        detail: '손재주와 창의력이 싹틉니다.',
+        effect: {
+          statsDelta: { career: 4, happiness: 6, literacy: 2 },
+          investDepthDelta: 0,
+          outcomeText: '공책 귀퉁이마다 기발한 그림을 그려 친구들에게 인기를 끌었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_8_neighborhood_friends',
+    category: 'youth',
+    minAge: 8,
+    maxAge: 9,
+    priority: 80,
+    depthAffinity: 'everyday',
+    title: '여덟 아홉 살 방과 후 동네 골목 풍경',
+    description:
+      '숙제를 대충 끝내고 나면 저녁밥 부르는 소리가 들릴 때까지 온전히 내 시간입니다. 방과 후를 어떻게 보낼까요.',
+    choices: [
+      {
+        id: 'alley_snack_friends',
+        label: '문방구 앞에서 친구들과 뽑기하고 분식 나눠 먹기',
+        detail: '유년기의 가장 신나는 추억을 쌓습니다.',
+        effect: {
+          cashDeltaMan: -5,
+          statsDelta: { happiness: 9, health: 2 },
+          investDepthDelta: -1,
+          outcomeText: '손에 소스 묻혀 가며 친구들과 깔깔 웃던 골목 오후가 오래 기억에 남았습니다.',
+        },
+      },
+      {
+        id: 'alley_follow_market',
+        label: '엄마 아빠 따라 시장과 은행 심부름 구경하기',
+        detail: '어른들 세상과 돈 오가는 풍경을 자연스레 봅니다.',
+        effect: {
+          statsDelta: { literacy: 6, happiness: 3, career: 2 },
+          investDepthDelta: 3,
+          outcomeText: '시장 상인 흥정과 통장 도장 찍는 소리를 구경하며 어른들 세상을 배웠습니다.',
+        },
+      },
+      {
+        id: 'alley_secret_base',
+        label: '동네 빈터에 친구들과 비밀 기지 만들고 탐험하기',
+        detail: '모험심과 체력이 함께 자랍니다.',
+        effect: {
+          statsDelta: { health: 6, happiness: 6, career: 2 },
+          investDepthDelta: 0,
+          outcomeText: '나무판자와 박스로 우리만의 아지트를 만들며 대장이 된 기분을 누렸습니다.',
+        },
+      },
+      {
+        id: 'alley_collect_cards_stickers',
+        label: '인기 딱지나 스티커를 모아 친구들과 교환하며 도감 채우기',
+        detail: '희소성과 가치 차이를 놀이로 체감합니다.',
+        effect: {
+          statsDelta: { literacy: 5, happiness: 5, career: 2 },
+          investDepthDelta: 2,
+          outcomeText: '귀한 딱지 하나가 일반 딱지 열 장과 바뀐다는 걸 골목에서 몸소 깨달았습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_8_allowance_coin',
+    category: 'youth',
+    minAge: 8,
+    maxAge: 9,
+    priority: 74,
+    depthAffinity: 'everyday',
+    title: '처음 받아 든 나만의 용돈과 문방구 쇼윈도',
+    description:
+      '심부름과 칭찬 도장을 모아 처음으로 내 마음대로 써도 되는 용돈을 받았습니다. 문방구 유리창 너머 갖고 싶은 물건이 눈에 밟힙니다.',
+    choices: [
+      {
+        id: 'coin_buy_favorite_now',
+        label: '오래 눈여겨봤던 장난감과 간식을 곧장 사서 신나게 놀기',
+        detail: '당장 큰 기쁨을 누리지만 지갑은 금세 가벼워집니다.',
+        effect: {
+          cashDeltaMan: -5,
+          statsDelta: { happiness: 9, health: 1 },
+          investDepthDelta: -1,
+          outcomeText: '손에 쥔 새 장난감을 품에 안고 하루 종일 세상을 다 가진 기분이었습니다.',
+        },
+      },
+      {
+        id: 'coin_save_for_bicycle',
+        label: '더 멋진 자전거를 사려고 저금통에 차곡차곡 모으기',
+        detail: '기다림 끝에 더 큰 목표를 이루는 경험을 합니다.',
+        effect: {
+          cashDeltaMan: 20,
+          statsDelta: { literacy: 5, health: 3, happiness: 2 },
+          investDepthDelta: 3,
+          addFlags: ['allowance_ledger'],
+          outcomeText: '참고 모은 저금통이 채워질 때마다 목표에 가까워지는 뿌듯함을 맛보았습니다.',
+        },
+      },
+      {
+        id: 'coin_treat_siblings',
+        label: '동생이나 친구에게 아이스크림 하나씩 사 주며 뽐내기',
+        detail: '나누는 즐거움과 따뜻한 관계를 얻습니다.',
+        effect: {
+          statsDelta: { happiness: 8, career: 2, health: 2 },
+          investDepthDelta: 0,
+          outcomeText: '같이 아이스크림을 물고 웃으며 나누어 쓰는 즐거움을 처음 알았습니다.',
+        },
+      },
+      {
+        id: 'coin_write_wishlist',
+        label: '공책에 사고 싶은 물건 가격을 적어 두고 며칠 고민해 보기',
+        detail: '충동을 한 번 걸러 보는 습관이 생깁니다.',
+        effect: {
+          cashDeltaMan: 10,
+          statsDelta: { literacy: 6, career: 3 },
+          investDepthDelta: 4,
+          outcomeText: '며칠 지나고 보니 꼭 안 사도 될 물건이 많다는 걸 어릴 때부터 알게 되었습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'youth_9_curiosity_hobby',
+    category: 'youth',
+    minAge: 9,
+    maxAge: 9,
+    priority: 72,
+    depthAffinity: 'everyday',
+    title: '아홉 살 여름방학 탐구 숙제',
+    description:
+      '긴 여름방학 동안 자유 주제를 하나 골라 관찰 일기를 써 가야 합니다. 어떤 주제가 제일 재미있어 보이나요.',
+    choices: [
+      {
+        id: 'summer_bugs_nature',
+        label: '잠자리채를 들고 뒷산 곤충과 식물 관찰 일기 쓰기',
+        detail: '체력과 자연에 대한 호기심이 자랍니다.',
+        effect: {
+          statsDelta: { health: 7, happiness: 6, career: 2 },
+          investDepthDelta: -1,
+          outcomeText: '땀을 뻘뻘 흘리며 잡은 사슴벌레를 그려 내며 개학날 칭찬을 받았습니다.',
+        },
+      },
+      {
+        id: 'summer_shop_notebook',
+        label: '동네 빵집과 가게에서 손님이 제일 많은 시간 조사하기',
+        detail: '장사와 경제 흐름에 눈이 트이기 시작합니다.',
+        effect: {
+          statsDelta: { literacy: 7, career: 4, happiness: 2 },
+          investDepthDelta: 4,
+          rippleLabel: '방학 숙제로 동네 가게 장사를 관찰하며 흥미를 붙임',
+          outcomeText: '빵 굽는 시간에 줄이 서는 걸 적어 내며 가게가 돈 버는 원리에 눈을 떴습니다.',
+        },
+      },
+      {
+        id: 'summer_family_interview',
+        label: '할머니 할아버지 옛날이야기를 받아 적어 가족 신문 만들기',
+        detail: '가족 사랑과 시대 감각이 깊어집니다.',
+        effect: {
+          statsDelta: { happiness: 8, career: 3, literacy: 2 },
+          investDepthDelta: 0,
+          outcomeText: '어른들이 살아온 거친 세월 이야기를 들으며 가족이 더 가까워졌습니다.',
+        },
+      },
+      {
+        id: 'summer_swimming_bike',
+        label: '숙제는 빠르게 끝내고 수영과 자전거 타기 마스터하기',
+        detail: '평생 가는 운동 신경과 자신감을 얻습니다.',
+        effect: {
+          statsDelta: { health: 9, happiness: 6 },
+          investDepthDelta: -1,
+          outcomeText: '보조 바퀴를 떼고 동네를 쌩쌩 달리며 여름방학을 신나게 보냈습니다.',
+        },
+      },
+    ],
+  },
+];
+
+const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_10_new_year_money',
     category: 'youth',
@@ -14,8 +427,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'buy_first_stock',
-        label: '부모님 계좌로 국내 대기업 주식 1주 사기',
-        detail: '어린 나이에 주주가 되어 변동성을 처음 겪습니다.',
+        label: '아빠가 뉴스에서 자주 보는 회사 주식 1주 사 달라 하기',
+        detail: '어린 나이에 주주가 되어 주가가 오르내리는 걸 처음 겪습니다.',
         effect: (_state, market, ctx) => {
           const isCrashYear =
             ctx?.forceOutcome === 'failure' ||
@@ -24,21 +437,25 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             return {
               krStockDeltaMan: 25,
               statsDelta: { literacy: 6, career: 2, happiness: -1 },
+              investDepthDelta: 9,
               addFlags: ['childhood_shareholder'],
               addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
+              rippleLabel: '열 살에 첫 주식 1주를 사며 투자에 호기심을 붙임',
               milestoneTag: '첫 주식 1주',
               outcomeText:
-                '세뱃돈으로 대기업 주식 1주를 샀지만 첫해부터 증시가 크게 흔들리며 평가액이 줄어들었습니다.',
+                '세뱃돈으로 큰 회사 주식 1주를 샀지만 첫해부터 주가가 크게 흔들리며 값이 내려갔습니다.',
             };
           }
           return {
             krStockDeltaMan: 25,
             statsDelta: { literacy: 7, career: 2, happiness: 0 },
+            investDepthDelta: 9,
             addFlags: ['childhood_shareholder'],
             addChildhoodHabit: '열 살 세뱃돈으로 첫 주식 1주를 매수했습니다',
+            rippleLabel: '열 살에 첫 주식 1주를 사며 투자에 호기심을 붙임',
             milestoneTag: '첫 주식 1주',
             outcomeText:
-              '세뱃돈으로 대기업 주식 1주를 샀습니다. 뉴스에 회사 이름이 나올 때마다 눈길이 갑니다.',
+              '세뱃돈으로 큰 회사 주식 1주를 샀습니다. 텔레비전에 회사 이름이 나올 때마다 눈길이 갑니다.',
           };
         },
       },
@@ -46,57 +463,60 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         id: 'open_savings_book',
         label: (_state, market) =>
           market.depositRatePct >= 8
-            ? `연 ${Math.round(market.depositRatePct)}%대 은행 적금 통장에 넣어 두기`
-            : '내 이름 은행 적금 통장에 넣어 종잣돈 모으기',
+            ? `엄마한테 맡겨 연 ${Math.round(market.depositRatePct)}%대 내 이름 통장에 넣어 두기`
+            : '엄마한테 맡겨 내 이름 은행 통장에 차곡차곡 넣어 두기',
         detail: '통장 숫자가 늘어나는 재미를 먼저 배웁니다.',
         effect: (_state, market) => ({
           cashDeltaMan: 25,
           statsDelta: { literacy: 5, career: 3, happiness: 3, health: 2 },
+          investDepthDelta: 1,
           addFlags: ['allowance_ledger'],
           addChildhoodHabit: '열 살부터 세뱃돈을 통장에 모아 저축 습관을 들였습니다',
           outcomeText:
             market.depositRatePct >= 8
-              ? '높은 이자가 붙는 본인 이름 적금 통장을 만들며 원금을 불리는 감각을 익혔습니다.'
-              : '은행 창구에서 자기 이름 통장을 만들며 저축의 기본을 익혔습니다.',
+              ? '높은 이자가 붙는 내 이름 통장을 만들며 돈이 불어나는 재미를 처음 알았습니다.'
+              : '은행 창구에서 내 이름이 찍힌 통장을 받아 들고 뿌듯해했습니다.',
         }),
       },
       {
         id: 'buy_game_console',
         label: (_state, market) =>
           market.year < 1995
-            ? '배우고 싶던 영어 학원과 운동 장비에 쓰기'
-            : '배우고 싶던 컴퓨터 학원과 운동 장비에 쓰기',
-        detail: '금융자산 대신 어릴 때 실력과 체력에 먼저 투자합니다.',
+            ? '갖고 싶던 축구화와 만화책 전집 바로 사기'
+            : '갖고 싶던 게임기와 축구화 바로 사기',
+        detail: '돈은 바로 쓰지만 신나는 어린 시절 추억과 활력을 얻습니다.',
         effect: (_state, market) => ({
           cashDeltaMan: 0,
           statsDelta: { career: 4, health: 4, happiness: 6, literacy: -1 },
+          investDepthDelta: -2,
           addChildhoodHabit:
             market.year < 1995
-              ? '열 살 세뱃돈을 영어 공부와 운동 장비에 쓰며 실력과 체력을 먼저 키웠습니다'
-              : '열 살 세뱃돈을 컴퓨터 공부와 운동 장비에 쓰며 실력과 체력을 먼저 키웠습니다',
+              ? '열 살 세뱃돈으로 축구화와 만화책을 사며 신나게 뛰어놀았습니다'
+              : '열 살 세뱃돈으로 갖고 싶던 게임기와 축구화를 사며 신나게 보냈습니다',
           outcomeText:
             market.year < 1995
-              ? '세뱃돈으로 영어 공부와 운동 장비를 챙기며 실력과 체력을 함께 키웠습니다.'
-              : '세뱃돈으로 컴퓨터 학원과 운동 장비를 챙기며 실력과 체력을 함께 키웠습니다.',
+              ? '새 축구화를 신고 운동장을 누비며 친구들과 잊지 못할 방학을 보냈습니다.'
+              : '오래 벼르던 게임기와 축구화를 손에 넣고 며칠 내내 신나게 놀았습니다.',
         }),
       },
       {
         id: 'split_half_save_enjoy',
-        label: '절반은 저축하고 절반은 가족 선물과 취미에 쓰기',
-        detail: '저축 습관과 현재 즐거움 사이 균형을 잡습니다.',
+        label: '절반은 저금통에 넣고 반은 친구들과 떡볶이 쏘기',
+        detail: '모으는 기분과 쓰는 즐거움을 반반 챙깁니다.',
         effect: {
           cashDeltaMan: 12,
           statsDelta: { literacy: 4, happiness: 6, health: 3, career: 1 },
-          addChildhoodHabit: '열 살 세뱃돈을 저축과 소비로 절반씩 나누며 예산 감각을 익혔습니다',
-          outcomeText: '세뱃돈 절반은 통장에 넣고 나머지는 가족과 나누며 돈 쓰는 균형을 배웠습니다.',
+          investDepthDelta: 0,
+          addChildhoodHabit: '열 살 세뱃돈을 저금과 간식 값으로 반반 나누어 썼습니다',
+          outcomeText: '절반은 저금통에 넣고 나머지로 친구들에게 떡볶이를 사 주며 어깨가 으쓱해졌습니다.',
         },
       },
       {
         id: 'split_us_etf_genz',
         label: (_state, market) =>
           market.year < 2019
-            ? '부모님과 함께 미국 기업 펀드 계좌 열기'
-            : '부모님 계좌로 미국 주식 소수점 매수하기',
+            ? '자주 쓰는 컴퓨터 회사 들어 있는 미국 펀드 사 달라 하기'
+            : '자주 쓰는 핸드폰 회사 미국 주식 조금 사 달라 하기',
         detail: '1995년 이후 출생 세대 전용 선택지입니다.',
         unlockLabel: 'Z세대 해금',
         isSpecial: true,
@@ -104,11 +524,13 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: (_state, market) => ({
           usStockDeltaMan: 25,
           statsDelta: { literacy: 8, career: 2, happiness: -1 },
+          investDepthDelta: 10,
           addFlags: ['us_stock_believer'],
           addChildhoodHabit:
             market.year < 2019
-              ? '열 살에 미국 주식 펀드 계좌를 열어 글로벌 기업에 눈을 떴습니다'
-              : '열 살에 미국 주식 소수점 계좌를 열어 글로벌 기업에 눈을 떴습니다',
+              ? '열 살에 미국 주식 펀드 계좌를 열어 해외 기업에 눈을 떴습니다'
+              : '열 살에 미국 주식 소수점 계좌를 열어 해외 기업에 눈을 떴습니다',
+          rippleLabel: '열 살에 해외 기업 주주가 되며 투자 시야가 열림',
           milestoneTag: '10대 미국주식 첫 매수',
           outcomeText:
             market.year < 2019
@@ -188,33 +610,36 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'write_allowance_ledger',
-        label: '비슷한 기능의 반값 운동화를 사고 남는 돈 모으기',
+        label: '비슷한 모양의 저렴한 운동화를 사고 남은 용돈은 저금통에 넣기',
         detail: '가격 대비 가치를 따지는 습관을 들입니다.',
         effect: {
           statsDelta: { literacy: 6, happiness: 1 },
+          investDepthDelta: 2,
           addFlags: ['allowance_ledger'],
-          addChildhoodHabit: '초등학생 때 용돈기입장을 쓰며 충동 소비를 줄였습니다',
-          outcomeText: '남들 눈치보다 내 통장 잔고를 먼저 보는 기준이 자리 잡았습니다.',
+          addChildhoodHabit: '초등학생 때 용돈을 아껴 쓰는 습관을 들였습니다',
+          outcomeText: '남들 눈치보다 내 지갑 잔고를 먼저 보는 습관이 자리 잡았습니다.',
         },
       },
       {
         id: 'buy_trend_shoe',
-        label: '모아 둔 용돈으로 친구들과 같은 한정판 운동화 신기',
+        label: '모아 둔 용돈 다 털어 친구들과 같은 한정판 운동화 신기',
         detail: '친구들과 어울리는 즐거움을 택합니다.',
         effect: {
           cashDeltaMan: -15,
           statsDelta: { happiness: 7, literacy: -2 },
+          investDepthDelta: -1,
           addFlags: ['impulse_spender'],
-          outcomeText: '한 달 동안 기분 좋게 신었지만 다음 유행이 오자 금방 시들해졌습니다.',
+          outcomeText: '한 달 동안 신나게 신었지만 다음 유행이 오자 금방 시들해졌습니다.',
         },
       },
       {
         id: 'earn_by_chores',
-        label: '집안일 심부름으로 부족한 돈을 직접 벌기',
-        detail: '노동과 소비의 교환 비율을 몸으로 체감합니다.',
+        label: '설거지랑 심부름으로 부족한 돈을 엄마한테 직접 벌어 보태기',
+        detail: '직접 땀 흘려 돈을 버는 감각을 체감합니다.',
         effect: {
           cashDeltaMan: 10,
           statsDelta: { career: 4, health: 2, happiness: 3 },
+          investDepthDelta: 0,
           outcomeText: '직접 땀 흘려 번 돈은 쉽게 쓰기 아깝다는 걸 일찍 깨달았습니다.',
         },
       },
@@ -793,41 +1218,51 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_16_econ_club',
     category: 'youth',
-    minAge: 15,
+    minAge: 16,
     maxAge: 17,
-    priority: 74,
+    priority: 84,
     title: '고등학교 동아리 박람회',
     description:
       '신입생 동아리 모집 포스터가 복도에 가득합니다. 어떤 동아리에 들어가느냐에 따라 10대 후반의 관심사가 달라집니다.',
     choices: [
       {
         id: 'join_econ_club',
-        label: '경제 금융 동아리 가입하기',
-        detail: '재무제표와 금리를 배우며 사기 간파 역량이 해금됩니다.',
+        label: '신문 읽고 회사 이야기 나누는 경제 동아리 들어가기',
+        detail: '돈과 금리 흐름을 일찍 익히며 투자 감각이 열립니다.',
         effect: {
           statsDelta: { literacy: 12, career: 4 },
+          investDepthDelta: 8,
           addFlags: ['econ_club', 'scam_cautious'],
-          addChildhoodHabit: '고등학교 경제 동아리에서 재무제표와 금리 흐름을 배웠습니다',
+          scheduleEvent: {
+            eventId: 'youth_17_mock_investing',
+            arcId: 'youth_econ_club',
+            delayYears: 1,
+            windowYears: 2,
+          },
+          addChildhoodHabit: '고등학교 경제 동아리에서 신문과 기업 이야기를 자주 읽었습니다',
+          rippleLabel: '고등학교 경제 동아리에서 돈과 시장에 눈을 뜸',
           milestoneTag: '경제 동아리 활동',
-          outcomeText: '매주 신문을 읽고 기업 실적을 토론하며 금융 문해력이 부쩍 자랐습니다.',
+          outcomeText: '매주 신문을 읽고 기업 이야기를 나누며 경제 감각이 부쩍 자랐습니다.',
         },
       },
       {
         id: 'join_stem_club',
-        label: '공학 소프트웨어 동아리 가입하기',
-        detail: '이공계와 기술 커리어 역량을 크게 키웁니다.',
+        label: '실험하고 직접 만드는 과학 컴퓨터 동아리 들어가기',
+        detail: '이공계와 실무 역량을 크게 키웁니다.',
         effect: {
           statsDelta: { career: 10, literacy: 3 },
-          outcomeText: '프로젝트를 직접 만들어 보며 문제 해결 실력을 키웠습니다.',
+          investDepthDelta: 1,
+          outcomeText: '친구들과 밤새 작품을 만들며 문제를 해결하는 재미를 알았습니다.',
         },
       },
       {
         id: 'join_band_sports',
-        label: '밴드나 체육 동아리에서 청춘 즐기기',
+        label: '밴드부나 축구 동아리에서 땀 흘리며 청춘 즐기기',
         detail: '지치지 않는 체력과 평생 친구를 얻습니다.',
         effect: {
           statsDelta: { happiness: 10, health: 7 },
-          outcomeText: '입시 스트레스를 건강한 취미로 풀며 고교 시절을 즐겁게 보냈습니다.',
+          investDepthDelta: -2,
+          outcomeText: '입시 스트레스를 악기와 공으로 풀며 웃음이 끊이지 않는 고교 시절을 보냈습니다.',
         },
       },
       {
@@ -840,6 +1275,12 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { literacy: 12, career: 5, health: -3, happiness: 1 },
           addFlags: ['econ_club', 'scam_cautious'],
+          scheduleEvent: {
+            eventId: 'youth_17_mock_investing',
+            arcId: 'youth_econ_club',
+            delayYears: 1,
+            windowYears: 2,
+          },
           addChildhoodHabit: '어릴 적 주식 경험을 살려 고교 투자 스터디를 직접 이끌었습니다',
           outcomeText: '실제 보유 경험을 친구들과 나누며 경제 동아리 부장까지 맡았습니다.',
         },
@@ -908,8 +1349,8 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     id: 'youth_17_mock_investing',
     category: 'youth',
     minAge: 16,
-    maxAge: 17,
-    priority: 70,
+    maxAge: 18,
+    priority: 80,
     title: '전국 청소년 모의투자 대회',
     description:
       '학교 게시판에 가상 자금 1억 원으로 석 달간 수익률을 겨루는 청소년 모의투자 대회 공고가 붙었습니다.',
@@ -1220,17 +1661,23 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'credit_card_enjoy_20',
         label: (_state, market) =>
-          market.year < 2002
-            ? '할부로 대학 생활 장비와 첫 여행 경비 먼저 쓰기'
-            : '할부로 노트북과 스무 살 첫 여행 경비 먼저 쓰기',
-        detail: '스무 살 기분은 최고지만 할부금이 따라옵니다.',
-        effect: {
+          market.year < 1980
+            ? '외상과 소액 빚을 내서 대학 생활 장비와 첫 여행 경비 먼저 쓰기'
+            : market.year < 2002
+              ? '할부로 대학 생활 장비와 첫 여행 경비 먼저 쓰기'
+              : '할부로 노트북과 스무 살 첫 여행 경비 먼저 쓰기',
+        detail: '스무 살 기분은 최고지만 갚아야 할 돈이 따라옵니다.',
+        effect: (_state, market) => ({
           cashDeltaMan: -60,
           debtDeltaMan: 450,
           statsDelta: { happiness: 10, literacy: -5 },
+          investDepthDelta: -1,
           addFlags: ['impulse_spender'],
-          outcomeText: '성인이 된 해방감을 마음껏 누렸지만 다음 달 카드 명세서가 무겁습니다.',
-        },
+          outcomeText:
+            market.year < 1980
+              ? '성인이 된 해방감을 마음껏 누렸지만 다음 달 갚아야 할 외상값이 무겁습니다.'
+              : '성인이 된 해방감을 마음껏 누렸지만 다음 달 할부 청구서가 무겁습니다.',
+        }),
       },
       {
         id: 'keep_cash_liquidity_buffer',
@@ -1892,29 +2339,32 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'ask_about_compounding',
-        label: '장기 저축과 복리 습관 이야기를 귀담아듣기',
-        detail: '금융감각이 탄탄해집니다.',
+        label: '용돈이랑 첫 월급을 어떻게 불려야 하는지 물어보기',
+        detail: '돈 감각이 탄탄해집니다.',
         effect: {
           statsDelta: { literacy: 7, happiness: 2 },
-          outcomeText: '작은 돈이라도 일찍 굴리는 사람이 시간을 이긴다는 조언을 새겼습니다.',
+          investDepthDelta: 5,
+          outcomeText: '작은 돈이라도 일찍 모으기 시작하면 시간이 편이 된다는 말을 마음에 새겼습니다.',
         },
       },
       {
         id: 'ask_about_career',
-        label: '평생 써먹을 직업 역량을 어떻게 키울지 묻기',
-        detail: '소득 역량이 올라갑니다.',
+        label: '좋아하는 일과 먹고사는 일을 어떻게 고르는지 물어보기',
+        detail: '진로 감각이 올라갑니다.',
         effect: {
           statsDelta: { career: 7, literacy: 2 },
-          outcomeText: '시대와 상관없이 대체하기 어려운 실력을 기르는 방향을 잡았습니다.',
+          investDepthDelta: 0,
+          outcomeText: '남들 따라가기보다 오래 버틸 수 있는 내 실력을 키우는 방향을 잡았습니다.',
         },
       },
       {
         id: 'ask_about_happy_life',
-        label: '돈보다 건강과 인간관계를 지키는 법 묻기',
+        label: '어른이 되어도 안 지치고 즐겁게 사는 비결 물어보기',
         detail: '행복과 건강이 올라갑니다.',
         effect: {
           statsDelta: { happiness: 6, health: 6 },
-          outcomeText: '오래 버티는 사람이 웃으려면 체력과 마음이 먼저라는 말을 기억했습니다.',
+          investDepthDelta: -1,
+          outcomeText: '결승선까지 웃으며 가려면 체력과 좋은 사람이 제일 중요하다는 말을 기억했습니다.',
         },
       },
     ],
@@ -1925,37 +2375,48 @@ export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 10,
     maxAge: 19,
     priority: 34,
-    title: '방과 후 작은 습관 하나 만들기',
+    title: '방과 후 제일 자주 손이 가는 취미',
     description:
-      '올해는 매일 30분씩 꾸준히 해 볼 습관을 하나 고르려 합니다.',
+      '학교 끝나고 집으로 돌아오는 길, 올해는 매일 30분씩 빠져들 취미를 하나 정해 봅니다.',
     choices: [
       {
         id: 'habit_news_clipping',
-        label: '하루 한 편 경제 기사 요약하기',
-        detail: '금융감각이 꾸준히 쌓입니다.',
+        label: '아빠가 보는 신문 경제면이랑 회사 소식 훑어보기',
+        detail: '돈 감각이 조금씩 쌓입니다.',
         effect: {
           statsDelta: { literacy: 7, career: 3 },
-          outcomeText: '금리 환율 물가 같은 단어가 낯설지 않게 되었습니다.',
+          investDepthDelta: 5,
+          outcomeText: '금리랑 물가 같은 말이 조금씩 귀에 들어오기 시작했습니다.',
         },
       },
       {
         id: 'habit_running',
-        label: '매일 동네 공원 달리기',
+        label: '동네 운동장에서 매일 달리기랑 줄넘기 하기',
         detail: '기초 체력이 올라갑니다.',
         effect: {
           statsDelta: { health: 8, happiness: 4 },
-          outcomeText: '꾸준한 운동 습관이 학업 집중력까지 끌어올렸습니다.',
+          investDepthDelta: -1,
+          outcomeText: '땀을 흘리고 나니 밤에 꿀잠을 자고 아침에 눈이 번쩍 뜨였습니다.',
         },
       },
       {
         id: 'habit_math_english',
-        label: '매일 수학 영어 문제 10개 풀기',
-        detail: '학업과 커리어 기초가 단단해집니다.',
+        label: '문제집 몇 장씩 미리 풀고 좋아하는 과목 파고들기',
+        detail: '공부 기초가 단단해집니다.',
         effect: {
           statsDelta: { career: 7, health: -1 },
-          outcomeText: '작은 반복이 쌓여 학년 말 성적표에 뚜렷한 변화를 만들었습니다.',
+          investDepthDelta: 0,
+          outcomeText: '매일 조금씩 풀다 보니 시험 기간에 덜 허둥대게 되었습니다.',
         },
       },
     ],
   },
+];
+
+export const YOUTH_EVENTS: readonly LifeEventDefinition[] = [
+  ...EARLY_CHILDHOOD_EVENTS,
+  ...MODERN_YOUTH_EVENTS.map((ev) => ({
+    ...ev,
+    minYear: ev.minYear ?? 1975,
+  })),
 ];

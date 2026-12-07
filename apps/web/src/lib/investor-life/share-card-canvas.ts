@@ -1,4 +1,9 @@
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from './birth.js';
+import {
+  getAdaptiveCityLabel,
+  getAdaptiveStatLabels,
+  getInvestDepthTier,
+} from './era-context.js';
 import type { LifeSimState } from './types.js';
 
 export interface InvestorLifeSharePayload {
@@ -11,16 +16,20 @@ export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): s
   const result = state.result;
   if (!result) return shareUrl;
 
-  const startLine = `${state.profile.birthYear}년생 ${state.profile.birthCityName} ${state.profile.birthPercentileLabel}`;
-  const endLine = `${result.finalAge}세 종료 ${result.ending.title}`;
+  const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
+  const statLabelItems = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
+  const openEnding = result.openEnding;
+  const startLine = `${state.profile.birthYear}년생 ${cityLabel} ${state.profile.birthPercentileLabel}`;
+  const spanLine = `${state.profile.birthYear}~${result.finalYear} (${openEnding.lifespanLabel})`;
   const firstButterfly = result.butterflyEffects[0]?.habit ?? '';
+  const statSummary = statLabelItems.map((s) => `${s.label} ${state.stats[s.key]}`).join(' / ');
 
   const lines = [
-    '[라운드 대한민국 투자자 인생 시뮬레이션]',
+    '[라운드 대한민국 한 평생 시뮬레이션]',
     `출발선 ${startLine}`,
-    `도달한 결말 ${endLine}`,
+    `생애 기록 ${spanLine} ${openEnding.title}`,
     `최종 순자산 ${formatKrwMan(result.finalNetWorthMan)} (같은 출발선 상위 ${result.estimatedTopPercentile}%)`,
-    `인생 지표 소득역량 ${state.stats.career} / 금융감각 ${state.stats.literacy} / 행복 ${state.stats.happiness} / 건강 ${state.stats.health}`,
+    `삶의 지표 ${statSummary}`,
   ];
   if (firstButterfly) {
     lines.push(`어릴 때 분기 ${firstButterfly}`);
@@ -199,11 +208,15 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.font = `700 22px ${serifFont}`;
   ctx.fillText('라운드', 114, 84);
 
+  const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
+  const statLabelItems = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
+  const openEnding = result.openEnding;
+
   ctx.fillStyle = '#706B62';
   ctx.font = `500 16px ${sansFont}`;
-  ctx.fillText('대한민국 투자자 인생 연대기', 188, 83);
+  ctx.fillText('대한민국 250년 인생 연대기', 188, 83);
 
-  const originText = `${state.profile.birthYear}년생  ${state.profile.birthCityName}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
+  const originText = `${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#545049';
   ctx.font = `600 15px ${sansFont}`;
@@ -217,11 +230,8 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.lineTo(width - 72, 104);
   ctx.stroke();
 
-  // Ending eyebrow + serif headline
-  const eyebrow =
-    result.ending.category === 'general'
-      ? `${result.finalAge}세 완주 결말`
-      : `${result.finalAge}세 완주 결말 (${result.ending.categoryLabel})`;
+  // Open ending eyebrow + serif headline
+  const eyebrow = `${openEnding.lifespanLabel} / ${openEnding.lifeAxisLabel}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#B84D33';
   ctx.font = `700 13.5px ${sansFont}`;
@@ -237,8 +247,8 @@ export async function renderInvestorLifeCardPngDataUrl(
   );
 
   ctx.fillStyle = '#141413';
-  setFittedFont(ctx, result.ending.title, 700, 31, 21, serifFont, width - 144);
-  ctx.fillText(result.ending.title, 72, 168);
+  setFittedFont(ctx, openEnding.title, 700, 31, 21, serifFont, width - 144);
+  ctx.fillText(openEnding.title, 72, 168);
 
   // Left chart panel (10~60 net worth life curve + same-tier average + milestone pins)
   const chartX = 72;
@@ -378,7 +388,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#706B62';
   ctx.font = `500 11.5px ${monoFont}`;
-  ctx.fillText(`${history[0]?.age ?? 10} -> ${result.finalAge}`, chartX + chartW - 22, legendY + 4);
+  ctx.fillText(`${history[0]?.age ?? 0} -> ${result.finalAge}`, chartX + chartW - 22, legendY + 4);
 
   // Right metrics column
   const colX = 702;
@@ -433,12 +443,10 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.lineTo(colX + colW, 374);
   ctx.stroke();
 
-  const statItems = [
-    { label: '소득역량', value: state.stats.career },
-    { label: '금융감각', value: state.stats.literacy },
-    { label: '행복', value: state.stats.happiness },
-    { label: '건강', value: state.stats.health },
-  ];
+  const statItems = statLabelItems.map((s) => ({
+    label: s.label,
+    value: state.stats[s.key],
+  }));
   const statGap = 14;
   const statColW = (colW - statGap * 3) / 4;
 
@@ -475,10 +483,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.lineTo(width - 72, 470);
   ctx.stroke();
 
-  const butterflyHabit = result.butterflyEffects[0]?.habit ?? '';
-  const butterflySummary = butterflyHabit
-    ? `나비효과 ${butterflyHabit}에서 이어져 ${result.ending.summary}`
-    : result.ending.summary;
+  const butterflySummary = openEnding.legacyLine || openEnding.subtitle;
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#141413';

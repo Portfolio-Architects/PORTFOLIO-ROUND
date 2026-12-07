@@ -11,11 +11,16 @@ import {
   startPlayingLife,
   withInvestorLifeRuntimeConfig,
 } from '../../apps/web/src/lib/investor-life/engine.js';
+import { LIFE_AXIS_IDS, WEALTH_BAND_IDS } from '../../apps/web/src/lib/investor-life/era-context.js';
+import { auditOpenEndingConsistency } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import type { InvestorLifeTuningConfig } from '../../apps/web/src/lib/investor-life/tuning.js';
 import type {
   BirthTierId,
   EndingId,
+  LifeAxisId,
   LifeEventDefinition,
+  LifeSimState,
+  WealthBandId,
 } from '../../apps/web/src/lib/investor-life/types.js';
 import type { InvestorLifeTelemetrySummary } from '../../apps/web/src/lib/queries/investor-life-telemetry.js';
 import { STRATEGY_PERSONAS, type PersonaId } from './personas.js';
@@ -134,6 +139,21 @@ export interface DiagnosisReport {
     safetyFamilyBankruptcyRatePct: number;
     arcEntryRatePct: number;
     arcCompletionRatePct: number;
+    avgTurns: number;
+    minTurns: number;
+    maxTurns: number;
+    avgLifespanAll: number;
+    avgLifespanPre1965: number;
+    avgLifespanModern: number;
+    avgLifespanFuture: number;
+    retired60RatePct: number;
+    cyberLongevityRatePct: number;
+    uniqueOpenEndingTitles: number;
+    openEndingConsistencyErrors: number;
+    everydayAvgInvestDepth: number;
+    investorAvgInvestDepth: number;
+    lifeAxisCounts: Record<LifeAxisId, number>;
+    wealthBandCounts: Record<WealthBandId, number>;
     invariantErrorCount: number;
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
@@ -296,12 +316,21 @@ export function evaluateSimulationSync(options: {
         literacy_compounder: 0,
         risk_gambler: 0,
         safety_family: 0,
+        everyday_life: 0,
         adaptive_human: 0,
       };
 
       const endingCounts = Object.fromEntries(
         ENDING_IDS.map((id) => [id, 0]),
       ) as Record<EndingId, number>;
+
+      const lifeAxisCounts = Object.fromEntries(
+        LIFE_AXIS_IDS.map((id) => [id, 0]),
+      ) as Record<LifeAxisId, number>;
+
+      const wealthBandCounts = Object.fromEntries(
+        WEALTH_BAND_IDS.map((id) => [id, 0]),
+      ) as Record<WealthBandId, number>;
 
       const netWorthByTier: Record<BirthTierId, number[]> = {
         top5: [],
@@ -323,6 +352,24 @@ export function evaluateSimulationSync(options: {
       let safetyFamilyBankrupt = 0;
       let arcEnteredRuns = 0;
       let arcCompletedRuns = 0;
+      let turnsSum = 0;
+      let minTurns = Number.POSITIVE_INFINITY;
+      let maxTurns = 0;
+      let lifespanAllSum = 0;
+      let lifespanPre1965Sum = 0;
+      let lifespanPre1965Count = 0;
+      let lifespanModernSum = 0;
+      let lifespanModernCount = 0;
+      let lifespanFutureSum = 0;
+      let lifespanFutureCount = 0;
+      let retired60Count = 0;
+      let cyberLongevityCount = 0;
+      let everydayDepthSum = 0;
+      let everydayDepthCount = 0;
+      let investorDepthSum = 0;
+      let investorDepthCount = 0;
+      const uniqueOpenEndingTitles = new Set<string>();
+      const endedStatesForAudit: LifeSimState[] = [];
       let invariantErrorCount = 0;
       const sampleInvariantErrors: string[] = [];
 
@@ -344,8 +391,8 @@ export function evaluateSimulationSync(options: {
         let recordedAge38 = false;
         let turns = 0;
 
-        while (state.phase === 'playing' && turns < 60 && state.currentEvent) {
-          if (!recordedAge38 && state.age === 38) {
+        while (state.phase === 'playing' && turns < 120 && state.currentEvent) {
+          if (!recordedAge38 && state.age >= 38) {
             recordedAge38 = true;
             age38Reached += 1;
             age38CareerSum += state.stats.career;
@@ -362,8 +409,8 @@ export function evaluateSimulationSync(options: {
           const ev = state.currentEvent;
           if (!ev) break;
 
-          if (seenInRun.has(ev.id)) {
-            recordInvariantError(`Duplicate event ${ev.id} in seed ${seed}`);
+          if (seenInRun.has(ev.id) && state.age < 95) {
+            recordInvariantError(`Duplicate event ${ev.id} in seed ${seed} at age ${state.age}`);
           }
           seenInRun.add(ev.id);
           eventExposure.set(ev.id, (eventExposure.get(ev.id) ?? 0) + 1);
@@ -425,13 +472,44 @@ export function evaluateSimulationSync(options: {
         }
 
         if (state.phase !== 'ended' || !state.result) {
-          recordInvariantError(`Run failed to terminate within 60 turns for seed ${seed}`);
+          recordInvariantError(`Run failed to terminate within 120 turns for seed ${seed} (age ${state.age})`);
           continue;
         }
 
         const endingId = state.result.ending.id;
         endingCounts[endingId] += 1;
+        lifeAxisCounts[state.result.openEnding.lifeAxis] += 1;
+        wealthBandCounts[state.result.openEnding.wealthBand] += 1;
+        uniqueOpenEndingTitles.add(state.result.openEnding.title);
+        endedStatesForAudit.push(state);
         completedCount += 1;
+        turnsSum += turns;
+        if (turns < minTurns) minTurns = turns;
+        if (turns > maxTurns) maxTurns = turns;
+        lifespanAllSum += state.result.finalAge;
+        if (state.profile.birthYear < 1965) {
+          lifespanPre1965Sum += state.result.finalAge;
+          lifespanPre1965Count += 1;
+        } else if (state.profile.birthYear <= 2005) {
+          lifespanModernSum += state.result.finalAge;
+          lifespanModernCount += 1;
+        } else {
+          lifespanFutureSum += state.result.finalAge;
+          lifespanFutureCount += 1;
+        }
+        if (state.result.endReason === 'retirement_60') {
+          retired60Count += 1;
+        }
+        if (state.result.endReason === 'cyber_transcendence' || state.result.finalAge >= 100) {
+          cyberLongevityCount += 1;
+        }
+        if (persona.id === 'everyday_life') {
+          everydayDepthSum += state.investDepth;
+          everydayDepthCount += 1;
+        } else if (persona.id === 'literacy_compounder' || persona.id === 'risk_gambler') {
+          investorDepthSum += state.investDepth;
+          investorDepthCount += 1;
+        }
         netWorthByTier[state.profile.birthTier].push(state.result.finalNetWorthMan);
 
         if (state.result.finalNetWorthMan >= 100000) {
@@ -439,7 +517,7 @@ export function evaluateSimulationSync(options: {
         }
         if (persona.id === 'safety_family') {
           safetyFamilyTotal += 1;
-          if (state.endReason === 'bankruptcy' || endingId === 'margin_night_bankrupt') {
+          if (state.lowestNetWorthMan <= -10000 || state.result.finalNetWorthMan <= -10000) {
             safetyFamilyBankrupt += 1;
           }
         }
@@ -469,6 +547,28 @@ export function evaluateSimulationSync(options: {
           }
         }
       }
+
+      const openEndingAuditViolations = auditOpenEndingConsistency(endedStatesForAudit);
+      for (const v of openEndingAuditViolations) {
+        recordInvariantError(v.detail);
+      }
+      const avgTurns = completedCount > 0 ? round2(turnsSum / completedCount) : 0;
+      const safeMinTurns = completedCount > 0 ? minTurns : 0;
+      const avgLifespanAll = completedCount > 0 ? round2(lifespanAllSum / completedCount) : 0;
+      const avgLifespanPre1965 =
+        lifespanPre1965Count > 0 ? round2(lifespanPre1965Sum / lifespanPre1965Count) : 0;
+      const avgLifespanModern =
+        lifespanModernCount > 0 ? round2(lifespanModernSum / lifespanModernCount) : 0;
+      const avgLifespanFuture =
+        lifespanFutureCount > 0 ? round2(lifespanFutureSum / lifespanFutureCount) : 0;
+      const retired60RatePct =
+        completedCount > 0 ? round2((retired60Count / completedCount) * 100) : 0;
+      const cyberLongevityRatePct =
+        completedCount > 0 ? round2((cyberLongevityCount / completedCount) * 100) : 0;
+      const everydayAvgInvestDepth =
+        everydayDepthCount > 0 ? round2(everydayDepthSum / everydayDepthCount) : 0;
+      const investorAvgInvestDepth =
+        investorDepthCount > 0 ? round2(investorDepthSum / investorDepthCount) : 0;
 
       // Build live telemetry lookup
       const liveRuns = liveTelemetry?.funnel.totalRuns ?? 0;
@@ -1101,6 +1201,21 @@ export function evaluateSimulationSync(options: {
           safetyFamilyBankruptcyRatePct: round2(safetyFamilyBankruptcyRate * 100),
           arcEntryRatePct: round2(arcEntryRate * 100),
           arcCompletionRatePct: round2(arcCompletionRate * 100),
+          avgTurns,
+          minTurns: safeMinTurns,
+          maxTurns,
+          avgLifespanAll,
+          avgLifespanPre1965,
+          avgLifespanModern,
+          avgLifespanFuture,
+          retired60RatePct,
+          cyberLongevityRatePct,
+          uniqueOpenEndingTitles: uniqueOpenEndingTitles.size,
+          openEndingConsistencyErrors: openEndingAuditViolations.length,
+          everydayAvgInvestDepth,
+          investorAvgInvestDepth,
+          lifeAxisCounts,
+          wealthBandCounts,
           invariantErrorCount,
           liveCompletionRatePct,
           livePeakDropBucket,
@@ -1163,6 +1278,17 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(
     `| 실유저 참여도 | ${report.fitness.humanEngagementScore ?? '대기'} | 15 | ${report.fitness.liveEngagementIncluded ? `완주율 ${report.metrics.liveCompletionRatePct ?? 0}%, 긍정 반응 ${report.metrics.livePositiveReactionRatePct ?? 0}%` : `실유저 ${report.liveRuns}판 (20판 미만 미반영)`} |`,
   );
+  lines.push('');
+
+  lines.push('## v4.0 250년 생애·수명·몰입 지표');
+  lines.push('');
+  lines.push('| 지표 | 수치 | 비고 |');
+  lines.push('| --- | --- | --- |');
+  lines.push(`| 평균 턴 수 | ${report.metrics.avgTurns}회 (최소 ${report.metrics.minTurns}, 최대 ${report.metrics.maxTurns}) | 목표 45~55회 |`);
+  lines.push(`| 평균 수명 | 전체 ${report.metrics.avgLifespanAll}세 | 1900~1964 ${report.metrics.avgLifespanPre1965}세 / 1965~2005 ${report.metrics.avgLifespanModern}세 / 2006~2026 ${report.metrics.avgLifespanFuture}세 |`);
+  lines.push(`| 60세 은퇴 정산 / 100세+ 장수 | ${report.metrics.retired60RatePct}% / ${report.metrics.cyberLongevityRatePct}% | 선택 은퇴 및 먼 미래 생체 연장 |`);
+  lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
+  lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);
   lines.push('');
 
   lines.push('## 우선 개선 과제 TOP 5');

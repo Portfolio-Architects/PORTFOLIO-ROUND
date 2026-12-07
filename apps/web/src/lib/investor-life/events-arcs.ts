@@ -2960,9 +2960,11 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'arc_div_tax_shield_shift',
         label: (_state, market) =>
-          market.year < 2016
-            ? '이자 배당 세금을 줄이도록 연금저축과 채권 비중으로 재정비하기'
-            : '금융소득 세금을 줄이도록 ISA와 연금저축 비중으로 재정비하기',
+          market.year < 1994
+            ? '이자 배당 세금을 줄이도록 장기 저축과 채권 비중으로 재정비하기'
+            : market.year < 2016
+              ? '이자 배당 세금을 줄이도록 연금저축과 채권 비중으로 재정비하기'
+              : '금융소득 세금을 줄이도록 ISA와 연금저축 비중으로 재정비하기',
         detail: '세후 실수령 효율을 높여 장기 현금흐름을 방어합니다.',
         effect: (state, _market, ctx) => {
           const prob = 0.56 + (state.stats.literacy >= 60 ? 0.14 : 0);

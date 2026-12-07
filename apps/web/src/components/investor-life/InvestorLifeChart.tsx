@@ -87,10 +87,17 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
         label: formatKrwMan(val, { compact: true }),
       }));
 
-    // X ticks (every 10 years of age)
+    // Dynamic X ticks for 0..finalAge (step 10 up to 85, step 20 for 86..132)
+    const maxAge = safeHistory[safeHistory.length - 1]?.age ?? 60;
+    const ageStep = maxAge > 85 ? 20 : 10;
     const xTicks = safeHistory
       .map((pt, idx) => ({ age: pt.age, year: pt.year, idx, x: toX(idx) }))
-      .filter((item, idx, arr) => idx === 0 || idx === arr.length - 1 || item.age % 10 === 0);
+      .filter(
+        (item, idx, arr) =>
+          idx === 0 ||
+          idx === arr.length - 1 ||
+          (item.age > 0 && item.age % ageStep === 0 && maxAge - item.age >= ageStep * 0.55),
+      );
 
     // Non-overlapping top-lane milestone markers spread evenly across the full timeline (max 4)
     const rawMilestones = safeHistory
@@ -166,11 +173,13 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
       ? history[hoveredIdx]!
       : history[history.length - 1];
 
+  const finalAge = history[history.length - 1]?.age ?? 60;
+
   return (
     <figure
       data-testid="il-networth-chart"
       className="editorial-chart"
-      aria-label="10세부터 60세 인생 순자산 곡선"
+      aria-label={`0세부터 ${finalAge}세 인생 순자산 곡선`}
     >
       <div className="editorial-chart-header">
         <div className="min-w-0">

@@ -128,31 +128,35 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               krStockDeltaMan: invest,
               statsDelta: { literacy: 10, career: 4, happiness: -2 },
               addFlags: ['survived_imf', 'crash_buyer'],
+              chainNextEventId: 'crisis_imf_step2',
               milestoneTag: 'IMF 외환위기 정면 돌파',
               outcomeText: '공포가 절정에 달한 겨울에 현금으로 빚을 줄이고 수출 대장주를 조금씩 담았습니다.',
             };
           }
-          return resolveContextualInvestEffect({
-            state,
-            market,
-            ctx,
-            targetBucket: 'krStockMan',
-            amountMan: 1000,
-            minBufferMan: 600,
-            statsDelta: { literacy: 10, career: 4, happiness: -2 },
-            addFlags: ['survived_imf', 'crash_buyer'],
-            milestoneTag: 'IMF 외환위기 정면 돌파',
-            successText: '공포가 절정에 달한 겨울에 현금 여력으로 수출 대장주를 담아 전환점을 만들었습니다.',
-            thinCashText: '고금리 한파 속에 현금 여력이 얇아 소액만 겨우 담고 버티는 데 집중했습니다.',
-          });
+          return {
+            ...resolveContextualInvestEffect({
+              state,
+              market,
+              ctx,
+              targetBucket: 'krStockMan',
+              amountMan: 1000,
+              minBufferMan: 600,
+              statsDelta: { literacy: 10, career: 4, happiness: -2 },
+              addFlags: ['survived_imf', 'crash_buyer'],
+              milestoneTag: 'IMF 외환위기 정면 돌파',
+              successText: '공포가 절정에 달한 겨울에 현금 여력으로 수출 대장주를 담아 전환점을 만들었습니다.',
+              thinCashText: '고금리 한파 속에 현금 여력이 얇아 소액만 겨우 담고 버티는 데 집중했습니다.',
+            }),
+            chainNextEventId: 'crisis_imf_step2',
+          };
         },
       },
       {
         id: 'imf_high_rate_deposit',
         label: '주식 비중을 줄이고 연 13%대 고금리 예금으로 옮기기',
         detail: '원금을 지키며 위기를 통과합니다.',
-        effect: (state, market, ctx) =>
-          resolveSafeDefenseEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveSafeDefenseEffect({
             state,
             market,
             ctx,
@@ -163,6 +167,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             calmText: '큰 욕심을 버리고 고금리 예금 중심으로 자산을 지키며 폭풍우를 건넜습니다.',
             inflationErosionText: '원금은 안전하게 지켰지만 치솟은 물가와 환율 변동 탓에 체감 여유는 줄었습니다.',
           }),
+          chainNextEventId: 'crisis_imf_step2',
+        }),
       },
       {
         id: 'imf_distressed_home_buy',
@@ -183,12 +189,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
                 buyHome: { priceMultiplier: 0.82, ltvRatio: 0.45 },
                 statsDelta: { literacy: 9, happiness: 5, health: -3 },
                 addFlags: ['survived_imf', 'bought_home'],
+                chainNextEventId: 'crisis_imf_step2',
                 milestoneTag: 'IMF 급매 내 집 마련',
                 outcomeText: '모두가 집을 팔던 시기에 무리하지 않는 대출로 내 집을 마련했습니다.',
               }
             : {
                 statsDelta: { literacy: 7, career: 4, happiness: 2 },
                 addFlags: ['survived_imf'],
+                chainNextEventId: 'crisis_imf_step2',
                 outcomeText: '아직 자금이 부족해 급매 매수는 접고 청약 저축과 현금 방어에 집중했습니다.',
               };
         },
@@ -197,8 +205,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'imf_dollar_gold_hedge',
         label: '외환 충격을 보고 현금 일부를 외화 자산과 금 실물로 분산하기',
         detail: '원화 약세와 위기 장세에서 살아남는 통화 분산 감각을 세웁니다.',
-        effect: (state, market, ctx) =>
-          resolveContextualInvestEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveContextualInvestEffect({
             state,
             market,
             ctx,
@@ -209,6 +217,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             addFlags: ['survived_imf', 'all_weather_builder'],
             successText: '원화 자산에만 묶여 있던 위험을 체감하고 외화와 실물 자산 방어막을 만들었습니다.',
           }),
+          chainNextEventId: 'crisis_imf_step2',
+        }),
       },
     ],
   },
@@ -420,8 +430,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'gfc_buy_us_kr_panic',
         label: '비상금 일부를 꺼내 한미 대표 지수에 나누어 매수하기',
         detail: '금융위기를 자산 점프의 기회로 바꿉니다.',
-        effect: (state, market, ctx) =>
-          resolveContextualInvestEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveContextualInvestEffect({
             state,
             market,
             ctx,
@@ -434,6 +444,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             successText: '손이 떨렸지만 비상금 여력으로 분할 매수 원칙을 지켜 반등 탄력을 키웠습니다.',
             thinCashText: '현금 여력이 얇아 바닥장에서도 소액만 겨우 옮기고 생활비 방어에 급급했습니다.',
           }),
+          chainNextEventId: 'crisis_gfc_step2',
+        }),
       },
       {
         id: 'gfc_hold_close_app',
@@ -442,6 +454,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { literacy: 4, career: 1, health: 4, happiness: 3 },
           addFlags: ['survived_gfc'],
+          chainNextEventId: 'crisis_gfc_step2',
           milestoneTag: '금융위기 투매 방어',
           outcomeText: '계좌를 덮어 두고 본업에 집중해 손실을 확정 짓지 않고 건너왔습니다.',
         },
@@ -454,6 +467,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           setAllocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
           statsDelta: { health: 6, happiness: 3, literacy: -2 },
           addFlags: ['survived_gfc', 'safety_first'],
+          chainNextEventId: 'crisis_gfc_step2',
           outcomeText: '바닥 부근에서 팔고 나니 밤잠은 편해졌지만 몇 달 뒤 급반등하는 지수를 보며 속이 쓰렸습니다.',
         },
       },
@@ -465,6 +479,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           setAllocation: { cashPct: 30, krStockPct: 30, usStockPct: 35, highRiskPct: 5 },
           statsDelta: { literacy: 8, health: 4, happiness: 5 },
           addFlags: ['survived_gfc', 'all_weather_builder'],
+          chainNextEventId: 'crisis_gfc_step2',
           outcomeText: '환율 급등으로 오른 외화 차익을 덜어 국내 주식과 채권 비중을 기계적으로 맞췄습니다.',
         },
       },
@@ -650,8 +665,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'covid_steady_buy_both',
         label: '비상금 일부를 투입해 국내 대장주와 미국 빅테크를 나누어 담기',
         detail: '코로나 반등의 핵심 수혜를 안정적으로 누립니다.',
-        effect: (state, market, ctx) =>
-          resolveContextualInvestEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveContextualInvestEffect({
             state,
             market,
             ctx,
@@ -664,6 +679,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             successText: '공포 속에서 비상금 여력으로 분할 매수해 반등장의 탄력을 온전히 누렸습니다.',
             thinCashText: '비상금이 얇아 급락장에서도 소액만 겨우 매수하고 현금 방어에 머물렀습니다.',
           }),
+          chainNextEventId: 'crisis_covid_step2',
+        }),
       },
       {
         id: 'covid_hold_allocation',
@@ -672,6 +689,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { literacy: 4, career: 1, health: 4, happiness: 4 },
           addFlags: ['survived_covid'],
+          chainNextEventId: 'crisis_covid_step2',
           outcomeText: '시장이 가장 시끄러울 때 뉴스를 끄고 월 적립만 유지해 깨끗이 회복했습니다.',
         },
       },
@@ -683,37 +701,40 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
           const invest = Math.min(availableLiquid, 1000);
           const winGain = Math.round(invest * 0.4);
-          return rollDeterministicOutcome({
-            state,
-            eventId: 'market_era_2020_covid',
-            choiceId: 'covid_buy_inverse_fear',
-            successProb: 0.22,
-            ctx,
-            preview: {
-              cashDeltaMan: -invest,
-              highRiskDeltaMan: invest,
-              statsDelta: { happiness: 2, literacy: 1 },
-              addFlags: ['survived_covid'],
-            },
-            success: {
-              cashDeltaMan: -invest,
-              highRiskDeltaMan: invest,
-              windfallCashMan: winGain,
-              statsDelta: { happiness: 3, literacy: 1 },
-              addFlags: ['survived_covid'],
-              outcomeText:
-                invest > 0
-                  ? '짧은 2차 하락 구간에서 빠르게 청산해 소폭 차익을 남기고 빠져나왔습니다.'
-                  : '투입할 여유 자금이 없어 관망했고 급변동 장세를 지켜봤습니다.',
-            },
-            failure: {
-              cashDeltaMan: -invest,
-              highRiskDeltaMan: Math.round(invest * 0.35),
-              statsDelta: { happiness: -5, literacy: 2 },
-              addFlags: ['survived_covid'],
-              outcomeText: '중앙은행 유동성 반등 속도를 과소평가해 쓰라린 손실을 봤습니다.',
-            },
-          });
+          return {
+            ...rollDeterministicOutcome({
+              state,
+              eventId: 'market_era_2020_covid',
+              choiceId: 'covid_buy_inverse_fear',
+              successProb: 0.22,
+              ctx,
+              preview: {
+                cashDeltaMan: -invest,
+                highRiskDeltaMan: invest,
+                statsDelta: { happiness: 2, literacy: 1 },
+                addFlags: ['survived_covid'],
+              },
+              success: {
+                cashDeltaMan: -invest,
+                highRiskDeltaMan: invest,
+                windfallCashMan: winGain,
+                statsDelta: { happiness: 3, literacy: 1 },
+                addFlags: ['survived_covid'],
+                outcomeText:
+                  invest > 0
+                    ? '짧은 2차 하락 구간에서 빠르게 청산해 소폭 차익을 남기고 빠져나왔습니다.'
+                    : '투입할 여유 자금이 없어 관망했고 급변동 장세를 지켜봤습니다.',
+              },
+              failure: {
+                cashDeltaMan: -invest,
+                highRiskDeltaMan: Math.round(invest * 0.35),
+                statsDelta: { happiness: -5, literacy: 2 },
+                addFlags: ['survived_covid'],
+                outcomeText: '중앙은행 유동성 반등 속도를 과소평가해 쓰라린 손실을 봤습니다.',
+              },
+            }),
+            chainNextEventId: 'crisis_covid_step2',
+          };
         },
       },
       {
@@ -724,6 +745,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 45, highRiskPct: 5 },
           statsDelta: { literacy: 7, health: 5, happiness: 5 },
           addFlags: ['survived_covid', 'all_weather_builder'],
+          chainNextEventId: 'crisis_covid_step2',
           outcomeText: '초저금리 유동성과 향후 물가 반등을 동시에 대비하는 사계절 배분을 세웠습니다.',
         },
       },
@@ -847,6 +869,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           livingCostDeltaMan: -250,
           statsDelta: { literacy: 10, health: -3, happiness: -2 },
           addFlags: ['survived_2022'],
+          chainNextEventId: 'crisis_2022_rate_step2',
           milestoneTag: '2022 금리 쇼크 인내',
           outcomeText: '이자 부담과 파란 계좌를 묵묵히 견디며 핵심 자산을 팔지 않고 지켰습니다.',
         },
@@ -867,14 +890,15 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             noDebtText: '고금리 시대에 맞게 위험 비중을 줄이고 예금과 채권으로 안전망을 높였습니다.',
           }),
           setAllocation: { cashPct: 50, krStockPct: 15, usStockPct: 35, highRiskPct: 0 },
+          chainNextEventId: 'crisis_2022_rate_step2',
         }),
       },
       {
         id: 'rate_shock_dca_nasdaq',
         label: '급락한 미국 기술주와 지수를 매달 기계적으로 더 사기',
         detail: '2023년 이후 AI 반등의 큰 수혜를 얻습니다.',
-        effect: (state, market, ctx) =>
-          resolveContextualInvestEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveContextualInvestEffect({
             state,
             market,
             ctx,
@@ -885,13 +909,15 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             addFlags: ['survived_2022', 'crash_buyer', 'us_stock_believer'],
             successText: '주변이 기술주 끝났다며 떠날 때 여유 현금으로 조금씩 더 모아 둔 게 힘이 되었습니다.',
           }),
+          chainNextEventId: 'crisis_2022_rate_step2',
+        }),
       },
       {
         id: 'rate_shock_debt_reboot',
         label: '비상금과 소비 축소로 변동금리 신용대출 원금부터 털어내기',
         detail: '고금리 구간에서 가장 확실한 수익인 이자 절감에 집중합니다.',
-        effect: (state, market, ctx) =>
-          resolveDebtRepayEffect({
+        effect: (state, market, ctx) => ({
+          ...resolveDebtRepayEffect({
             state,
             market,
             ctx,
@@ -901,6 +927,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             successText: '금리 급등기에 변동금리 대출부터 털어내며 가계 현금흐름의 구멍을 막았습니다.',
             noDebtText: '갚을 변동금리 대출이 없어 고금리 예금으로 비상금 방어막을 한층 두껍게 쌓았습니다.',
           }),
+          chainNextEventId: 'crisis_2022_rate_step2',
+        }),
       },
     ],
   },
@@ -2149,17 +2177,21 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'accept_early_fire',
         label: (_state, market) =>
           market.year < 2019
-            ? '지금 조용히 회사를 떠나 일찍 은퇴하고 자유를 선택하기'
-            : '지금 조용히 회사를 떠나 파이어족으로 자유를 선택하기',
-        detail: '조기 은퇴 히든 결말로 즉시 인생을 마무리합니다.',
+            ? '지금 조용히 회사를 떠나 일찍 은퇴하고 자산 인출 생활 시작하기'
+            : '지금 조용히 회사를 떠나 파이어족으로 자유로운 삶 이어 가기',
+        detail: '직장을 떠나 은퇴 상태로 전환해 남은 인생을 계속 살아갑니다.',
         unlockLabel: '조기 FIRE 해금',
         isSpecial: true,
         effect: (_state, market) => ({
           triggerEarlyFire: true,
+          setCareer: 'retired',
+          setCareerTitle: market.year < 2019 ? '조기 은퇴자' : '조기 은퇴 파이어족',
+          incomeMultiplier: 0,
           addFlags: ['early_fire_accepted'],
           statsDelta: { happiness: 14, health: 10, literacy: 4 },
+          rippleLabel: '조기 은퇴를 택해 일찍 직장을 떠나 자산 인출 생활을 시작함',
           milestoneTag: market.year < 2019 ? '조기 은퇴 달성' : '조기 은퇴 FIRE 달성',
-          outcomeText: '더 큰 숫자 대신 남은 인생의 시간을 샀습니다. 조용하고 단단한 자유를 시작합니다.',
+          outcomeText: '더 큰 숫자 대신 남은 인생의 시간을 샀습니다. 이제 자산으로 긴 노후를 직접 살아냅니다.',
         }),
       },
       {
@@ -4155,6 +4187,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     category: 'market',
     minAge: 40,
     maxAge: 52,
+    minYear: 2005,
     priority: 46,
     title: (_state, market) =>
       market.year < 2012

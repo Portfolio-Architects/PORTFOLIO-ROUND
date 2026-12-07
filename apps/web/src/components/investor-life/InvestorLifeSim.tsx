@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  appendLifeArchiveRecord,
+  buildArchiveRecordFromState,
+  readLifeArchive,
+  type LifeArchiveStorage,
+} from '../../lib/investor-life/archive-storage.js';
+import {
   BIRTH_TIER_META,
   formatKrwMan,
-  HOUSING_LABELS,
   REGION_META,
 } from '../../lib/investor-life/birth.js';
-import { INVESTOR_LIFE_ENDINGS } from '../../lib/investor-life/endings.js';
+import { buildCumulativeSummaryRows } from '../../lib/investor-life/cumulative-ledger.js';
 import {
   canQuickBuyHome,
   computeNetWorthMan,
   createInitialLifeState,
   getVisibleChoices,
-  PORTFOLIO_PRESETS,
   quickBuyHome,
   quickSellHome,
   resolveChoiceLabel,
@@ -22,6 +26,16 @@ import {
   updatePortfolioAllocation,
 } from '../../lib/investor-life/engine.js';
 import {
+  getAdaptiveBucketLabels,
+  getAdaptiveCityLabel,
+  getAdaptiveHousingLabel,
+  getAdaptiveMarketLabels,
+  getAdaptivePortfolioPresets,
+  getAdaptiveStatLabels,
+  getEraDisplayName,
+  getInvestDepthTier,
+} from '../../lib/investor-life/era-context.js';
+import {
   buildInvestorLifeShareText,
   downloadInvestorLifeCardPng,
 } from '../../lib/investor-life/share-card-canvas.js';
@@ -29,49 +43,13 @@ import type { InvestorLifeStatsSnapshot } from '../../lib/investor-life/stats.js
 import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type {
   BirthTierId,
-  EndingCategory,
-  EndingId,
   LifeSimState,
+  LifeStats,
   PortfolioAllocation,
 } from '../../lib/investor-life/types.js';
 import { InvestorLifeChart } from './InvestorLifeChart.tsx';
 
-interface CodexEntry {
-  count: number;
-  firstUnlockedAt: string;
-  bestNetWorthMan: number;
-}
-
-interface CodexStorage {
-  unlocked: Partial<Record<EndingId, CodexEntry>>;
-}
-
-const CODEX_STORAGE_KEY = 'round-investor-life-codex-v1';
 const SESSION_STORAGE_KEY = 'round-investor-life-session-v1';
-
-function readCodexFromStorage(): CodexStorage {
-  if (typeof window === 'undefined') return { unlocked: {} };
-  try {
-    const raw = window.localStorage.getItem(CODEX_STORAGE_KEY);
-    if (!raw) return { unlocked: {} };
-    const parsed = JSON.parse(raw) as CodexStorage;
-    if (!parsed || typeof parsed.unlocked !== 'object' || parsed.unlocked === null) {
-      return { unlocked: {} };
-    }
-    return parsed;
-  } catch {
-    return { unlocked: {} };
-  }
-}
-
-function writeCodexToStorage(codex: CodexStorage): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(CODEX_STORAGE_KEY, JSON.stringify(codex));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 function getOrCreateSessionId(): string {
   if (typeof window === 'undefined') return 'ssr-session-id';
@@ -103,6 +81,11 @@ function formatSignedPct(val: number): string {
   return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}%`;
 }
 
+function formatSignedMan(val: number): string {
+  if (!Number.isFinite(val) || val === 0) return '0원';
+  return `${val > 0 ? '+' : ''}${formatKrwMan(val, { compact: true })}`;
+}
+
 function getStatToneClass(val: number): string {
   if (val < 35) return 'bg-[var(--semantic-pressure)]';
   if (val >= 70) return 'bg-[var(--semantic-benefit)]';
@@ -115,22 +98,20 @@ export interface InvestorLifeSimProps {
   initialSeed?: number | null;
 }
 
-const STAT_META = [
-  { key: 'career' as const, label: '소득역량', shortLabel: '소득' },
-  { key: 'literacy' as const, label: '금융감각', shortLabel: '금융' },
-  { key: 'happiness' as const, label: '행복', shortLabel: '행복' },
-  { key: 'health' as const, label: '건강', shortLabel: '건강' },
-];
+const STAT_KEYS: ReadonlyArray<keyof LifeStats> = ['career', 'literacy', 'happiness', 'health'];
 
-const ALLOC_META: Array<{
-  key: keyof PortfolioAllocation;
-  label: string;
-  barColor: string;
-}> = [
-  { key: 'cashPct', label: '예적금', barColor: 'var(--strat-direct)' },
-  { key: 'krStockPct', label: '국내주식', barColor: 'var(--strat-isa)' },
-  { key: 'usStockPct', label: '미국주식', barColor: 'var(--strat-combo)' },
-  { key: 'highRiskPct', label: '고위험 테마', barColor: 'var(--strat-pension)' },
+const ALLOC_BAR_COLORS: Record<keyof PortfolioAllocation, string> = {
+  cashPct: 'var(--strat-direct)',
+  krStockPct: 'var(--strat-isa)',
+  usStockPct: 'var(--strat-combo)',
+  highRiskPct: 'var(--strat-pension)',
+};
+
+const ALLOC_KEYS: ReadonlyArray<keyof PortfolioAllocation> = [
+  'cashPct',
+  'krStockPct',
+  'usStockPct',
+  'highRiskPct',
 ];
 
 export function InvestorLifeSim({
@@ -142,21 +123,23 @@ export function InvestorLifeSim({
   const [simState, setSimState] = useState<LifeSimState>(() =>
     createInitialLifeState(initialSeed ?? 20260401),
   );
-  const [codex, setCodex] = useState<CodexStorage>({ unlocked: {} });
-  const [codexOpen, setCodexOpen] = useState(false);
-  const [newlyUnlockedEndingId, setNewlyUnlockedEndingId] = useState<EndingId | null>(null);
+  const [archive, setArchive] = useState<LifeArchiveStorage>({ version: 2, records: [] });
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<'none' | 'assets' | 'chronicle'>('none');
+  const [chronicleTab, setChronicleTab] = useState<'ledger' | 'log'>('log');
   const [isDesktop, setIsDesktop] = useState<boolean>(true);
 
   const [statsByTier, setStatsByTier] =
     useState<Record<BirthTierId, InvestorLifeStatsSnapshot>>(initialStatsByTier);
-  const [recordStatus, setRecordStatus] = useState<'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'>('idle');
+  const [recordStatus, setRecordStatus] = useState<
+    'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'
+  >('idle');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const [pngBusy, setPngBusy] = useState(false);
   const [reactionCode, setReactionCode] = useState<TelemetryReactionCode | null>(null);
   const [reactionBusy, setReactionBusy] = useState(false);
 
-  const recordedEndingRef = useRef<string | null>(null);
+  const recordedRunRef = useRef<string | null>(null);
   const simStateRef = useRef<LifeSimState>(simState);
   const runIdRef = useRef<string>(createTelemetryRunId());
   const picksRef = useRef<Array<{ eventId: string; choiceId: string }>>([]);
@@ -167,7 +150,7 @@ export function InvestorLifeSim({
   }, [simState]);
 
   useEffect(() => {
-    setCodex(readCodexFromStorage());
+    setArchive(readLifeArchive());
   }, []);
 
   // Send 1-time anonymous abandonment batch if player leaves after >= 3 turns
@@ -182,8 +165,8 @@ export function InvestorLifeSim({
         kind: 'run_batch',
         runId: runIdRef.current,
         outcomeType: 'abandoned',
-        finalAge: Math.max(12, Math.min(60, cur.age)),
-        picks: picksRef.current.slice(0, 55),
+        finalAge: Math.max(0, Math.min(135, cur.age)),
+        picks: picksRef.current.slice(0, 100),
       });
       if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
         const queued = navigator.sendBeacon(
@@ -253,37 +236,17 @@ export function InvestorLifeSim({
     };
   }, [mobileSheet]);
 
-  // Automatically record discovered ending into browser local codex when a run ends
+  // Automatically record completed life into infinite local archive when a run ends
   useEffect(() => {
     if (simState.phase !== 'ended' || !simState.result) return;
-    const endingId = simState.result.ending.id;
-    const runSignature = `${simState.profile.seed}:${endingId}:${simState.age}`;
-    if (recordedEndingRef.current === runSignature) return;
-    recordedEndingRef.current = runSignature;
+    const runSignature = `${simState.profile.seed}:${simState.result.finalAge}:${simState.result.endReason}:${simState.result.turnCount}`;
+    if (recordedRunRef.current === runSignature) return;
+    recordedRunRef.current = runSignature;
 
-    setCodex((prev) => {
-      const existing = prev.unlocked[endingId];
-      const isNew = !existing;
-      if (isNew) {
-        setNewlyUnlockedEndingId(endingId);
-      } else {
-        setNewlyUnlockedEndingId(null);
-      }
-      const next: CodexStorage = {
-        unlocked: {
-          ...prev.unlocked,
-          [endingId]: {
-            count: (existing?.count ?? 0) + 1,
-            firstUnlockedAt: existing?.firstUnlockedAt ?? new Date().toISOString(),
-            bestNetWorthMan: Math.max(
-              existing?.bestNetWorthMan ?? Number.NEGATIVE_INFINITY,
-              simState.result!.finalNetWorthMan,
-            ),
-          },
-        },
-      };
-      writeCodexToStorage(next);
-      return next;
+    setArchive((prev) => {
+      const record = buildArchiveRecordFromState(simState);
+      if (!record) return prev;
+      return appendLifeArchiveRecord(prev, record).archive;
     });
 
     // Silently dispatch 1-time anonymous completion telemetry batch (zero KRW amounts, zero PII)
@@ -293,8 +256,8 @@ export function InvestorLifeSim({
         kind: 'run_batch',
         runId: runIdRef.current,
         outcomeType: 'completed',
-        finalAge: Math.max(12, Math.min(60, simState.result.finalAge)),
-        picks: picksRef.current.slice(0, 55),
+        finalAge: Math.max(0, Math.min(135, simState.result.finalAge)),
+        picks: picksRef.current.slice(0, 100),
       });
       void fetch('/api/investor-life/telemetry', {
         method: 'POST',
@@ -305,8 +268,6 @@ export function InvestorLifeSim({
     }
   }, [simState]);
 
-  const unlockedCount = useMemo(() => Object.keys(codex.unlocked).length, [codex]);
-
   const handleRollBirth = useCallback(() => {
     const fresh = createInitialLifeState();
     runIdRef.current = createTelemetryRunId();
@@ -314,7 +275,6 @@ export function InvestorLifeSim({
     sentTelemetryRef.current = false;
     setSimState(fresh);
     setHasRolled(true);
-    setNewlyUnlockedEndingId(null);
     setRecordStatus('idle');
     setCopyStatus('idle');
     setReactionCode(null);
@@ -326,7 +286,6 @@ export function InvestorLifeSim({
     picksRef.current = [];
     sentTelemetryRef.current = false;
     setSimState((prev) => startPlayingLife(prev));
-    setNewlyUnlockedEndingId(null);
     setRecordStatus('idle');
     setCopyStatus('idle');
     setReactionCode(null);
@@ -357,7 +316,6 @@ export function InvestorLifeSim({
         if (nextVal === current) return prev;
         const diff = nextVal - current;
 
-        // Take or give the diff against the largest other bucket (prioritizing cashPct first when increasing risk)
         const others: Array<keyof PortfolioAllocation> = [
           'cashPct',
           'usStockPct',
@@ -427,7 +385,10 @@ export function InvestorLifeSim({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           birthTier: simState.profile.birthTier,
-          endingId: simState.result.ending.id,
+          finalAge: simState.result.finalAge,
+          endReason: simState.result.endReason,
+          wealthBand: simState.result.openEnding.wealthBand,
+          lifeAxis: simState.result.openEnding.lifeAxis,
           sessionId: getOrCreateSessionId(),
         }),
       });
@@ -482,7 +443,7 @@ export function InvestorLifeSim({
           body: JSON.stringify({
             kind: 'reaction',
             runId: runIdRef.current,
-            endingId: simState.result.ending.id,
+            endingId: simState.result.openEnding.lifeAxis,
             reactionCode: code,
           }),
           keepalive: true,
@@ -502,7 +463,7 @@ export function InvestorLifeSim({
     try {
       await downloadInvestorLifeCardPng(
         { state: simState, shareUrl },
-        `round-investor-life-${simState.profile.birthYear}-${simState.result.ending.id}.png`,
+        `round-life-${simState.profile.birthYear}-${simState.result.finalAge}y-${simState.result.openEnding.lifeAxis}.png`,
       );
     } finally {
       setPngBusy(false);
@@ -515,41 +476,88 @@ export function InvestorLifeSim({
   const buyHomeInfo = canQuickBuyHome(simState);
   const activeTierStats = statsByTier[simState.profile.birthTier];
 
-  const groupedEndings = useMemo(() => {
-    const groups: Array<{ category: EndingCategory; title: string; items: typeof INVESTOR_LIFE_ENDINGS }> = [
-      {
-        category: 'general',
-        title: '일반 결말',
-        items: INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'general'),
-      },
-      {
-        category: 'special',
-        title: '시대와 지역 특수 결말',
-        items: INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'special'),
-      },
-      {
-        category: 'hidden',
-        title: '히든 결말',
-        items: INVESTOR_LIFE_ENDINGS.filter((e) => e.category === 'hidden'),
-      },
-    ];
-    return groups;
-  }, []);
+  const depthTier = getInvestDepthTier(simState.investDepth);
+  const statLabelItems = getAdaptiveStatLabels(depthTier);
+  const bucketLabels = getAdaptiveBucketLabels(simState.year, depthTier);
+  const marketLabels = getAdaptiveMarketLabels(simState.year, depthTier);
+  const housingLabel = getAdaptiveHousingLabel(simState.housing, simState.year);
+  const adaptivePresets = getAdaptivePortfolioPresets(simState.year, depthTier);
+  const adaptiveBirthCity = getAdaptiveCityLabel(
+    simState.profile.birthCityName,
+    simState.profile.birthYear,
+  );
+  const ledgerRows = useMemo(() => buildCumulativeSummaryRows(simState), [simState]);
+  const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
+
+  const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
+    const found = statLabelItems.find((item) => item.key === key);
+    return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
+  };
+
+  const getAllocLabel = (key: keyof PortfolioAllocation): string => {
+    if (key === 'cashPct') return bucketLabels.cash;
+    if (key === 'krStockPct') return bucketLabels.krStock;
+    if (key === 'usStockPct') return bucketLabels.usStock;
+    return bucketLabels.highRisk;
+  };
 
   const renderAllocationSummary = () => (
     <span data-testid="il-alloc-summary" className="tabular-num">
-      예금 <span className="font-mono-num">{simState.allocation.cashPct}%</span> / 국내{' '}
-      <span className="font-mono-num">{simState.allocation.krStockPct}%</span> / 미국{' '}
-      <span className="font-mono-num">{simState.allocation.usStockPct}%</span> / 고위험{' '}
+      {bucketLabels.shortCash} <span className="font-mono-num">{simState.allocation.cashPct}%</span> /{' '}
+      {bucketLabels.shortKr} <span className="font-mono-num">{simState.allocation.krStockPct}%</span> /{' '}
+      {bucketLabels.shortUs} <span className="font-mono-num">{simState.allocation.usStockPct}%</span> /{' '}
+      {bucketLabels.shortHighRisk}{' '}
       <span className="font-mono-num">{simState.allocation.highRiskPct}%</span>
     </span>
+  );
+
+  const renderCumulativeLedgerPanel = () => (
+    <div data-testid="il-cumulative-ledger" className="space-y-3">
+      {ledgerRows.length > 0 ? (
+        <dl className="grid grid-cols-1 gap-2.5 border-b border-[var(--border-hairline)] pb-3 text-[12px] sm:grid-cols-2">
+          {ledgerRows.map((row) => (
+            <div key={row.id} className="min-w-0">
+              <dt className="text-[11px] text-[var(--ink-muted)]">{row.label}</dt>
+              <dd className="mt-0.5 break-keep tabular-num font-bold text-[var(--ink-primary)]">
+                {row.value}
+              </dd>
+              <p className="mt-0.5 break-keep text-[11px] text-[var(--ink-secondary)]">
+                {row.subtext}
+              </p>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="py-3 text-[12.5px] text-[var(--ink-muted)]">
+          선택을 이어 가면 자산, 소득, 습관의 누적 효과가 이곳에 쌓입니다.
+        </p>
+      )}
+
+      {simState.ledger.activeRipples.length > 0 && (
+        <div>
+          <div className="mb-1.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+            지금까지 쌓인 결정의 흔적
+          </div>
+          <ul className="divide-y divide-[var(--border-hairline)] text-[12px]">
+            {simState.ledger.activeRipples.slice(0, 8).map((r) => (
+              <li key={`${r.age}-${r.label}`} className="flex items-baseline justify-between gap-2 py-1.5">
+                <span className="break-keep text-[var(--ink-primary)]">{r.label}</span>
+                <span className="shrink-0 font-mono-num text-[11px] text-[var(--ink-muted)]">
+                  {r.age}세
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 
   const renderChronicleEntries = () =>
     simState.chronicle.length > 0 ? (
       <div className="divide-y divide-[var(--border-hairline)]">
-        {simState.chronicle.slice(0, 25).map((entry) => (
-          <div key={`${entry.age}-${entry.eventId}`} className="py-2.5 text-[12.5px]">
+        {simState.chronicle.slice(0, 30).map((entry, idx) => (
+          <div key={`${entry.age}-${entry.eventId}-${idx}`} className="py-2.5 text-[12.5px]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="min-w-0">
                 <span className="font-mono-num font-bold text-[var(--ink-primary)]">
@@ -557,7 +565,8 @@ export function InvestorLifeSim({
                 </span>
                 <span className="font-semibold text-[var(--ink-primary)]">세</span>{' '}
                 <span className="text-[var(--ink-muted)]">
-                  (<span className="font-mono-num">{entry.year}</span>)
+                  (<span className="font-mono-num">{entry.year}</span>
+                  {(entry.yearsElapsed ?? 1) > 1 ? `, +${entry.yearsElapsed}년` : ''})
                 </span>{' '}
                 <span className="font-semibold text-[var(--ink-primary)]">
                   {entry.choiceLabel}
@@ -568,9 +577,22 @@ export function InvestorLifeSim({
                   </span>
                 )}
               </div>
-              <span className="shrink-0 tabular-num font-semibold text-[var(--ink-secondary)]">
-                {formatKrwMan(entry.netWorthMan, { compact: true })}
-              </span>
+              <div className="flex shrink-0 items-baseline gap-1.5 tabular-num">
+                {entry.netWorthDeltaMan !== undefined && entry.netWorthDeltaMan !== 0 && (
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      entry.netWorthDeltaMan > 0
+                        ? 'text-[var(--semantic-benefit)]'
+                        : 'text-[var(--semantic-pressure)]'
+                    }`}
+                  >
+                    {formatSignedMan(entry.netWorthDeltaMan)}
+                  </span>
+                )}
+                <span className="font-semibold text-[var(--ink-secondary)]">
+                  {formatKrwMan(entry.netWorthMan, { compact: true })}
+                </span>
+              </div>
             </div>
             <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
               {entry.outcomeText}
@@ -580,7 +602,7 @@ export function InvestorLifeSim({
       </div>
     ) : (
       <p className="py-6 text-center text-[13px] text-[var(--ink-muted)]">
-        아직 기록된 연대기가 없습니다. 첫 선택을 내리면 해마다 기록이 쌓입니다.
+        아직 기록된 연대기가 없습니다. 첫 선택을 내리면 삶의 궤적이 차곡차곡 쌓입니다.
       </p>
     );
 
@@ -597,7 +619,7 @@ export function InvestorLifeSim({
         {!inMobileSheet && (
           <div className="border-b border-[var(--border-hairline)] pb-2.5">
             <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
-              자산 구성과 배분
+              {depthTier === 'everyday' ? '보유 자산과 저축 배분' : '자산 구성과 배분'}
             </h3>
             {simState.age >= 20 && (
               <p className="mt-1 text-[11px] text-[var(--ink-muted)]">{renderAllocationSummary()}</p>
@@ -613,25 +635,25 @@ export function InvestorLifeSim({
           }
         >
           <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">예적금</dt>
+            <dt className="text-[var(--ink-secondary)]">{bucketLabels.cash}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.cashMan, { compact: inMobileSheet })}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">국내주식</dt>
+            <dt className="text-[var(--ink-secondary)]">{bucketLabels.krStock}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.krStockMan, { compact: inMobileSheet })}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">미국주식</dt>
+            <dt className="text-[var(--ink-secondary)]">{bucketLabels.usStock}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.usStockMan, { compact: inMobileSheet })}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">고위험</dt>
+            <dt className="text-[var(--ink-secondary)]">{bucketLabels.highRisk}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.highRiskMan, { compact: inMobileSheet })}
             </dd>
@@ -656,15 +678,33 @@ export function InvestorLifeSim({
               </dd>
             </div>
           )}
+          {simState.annualPensionMan > 0 && (
+            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+              <dt className="text-[var(--ink-secondary)]">연간 노후 연금</dt>
+              <dd className="font-semibold text-[var(--semantic-benefit)]">
+                {formatKrwMan(simState.annualPensionMan)}
+              </dd>
+            </div>
+          )}
+          {simState.bioMaintenanceCostMan > 0 && (
+            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+              <dt className="text-[var(--ink-secondary)]">
+                생체 연장 유지비 ({simState.bioAugmentLevel}단계)
+              </dt>
+              <dd className="font-semibold text-[var(--semantic-pressure)]">
+                -{formatKrwMan(simState.bioMaintenanceCostMan)}/년
+              </dd>
+            </div>
+          )}
         </dl>
 
         {simState.age >= 20 ? (
           <div className="mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-4 lg:pt-4">
             <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)] lg:mb-2">
-              전략 프리셋 즉시 적용
+              {depthTier === 'everyday' ? '돈 관리 방식 바로 바꾸기' : '자산 배분 프리셋 적용'}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              {PORTFOLIO_PRESETS.map((preset) => (
+              {adaptivePresets.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
@@ -681,12 +721,12 @@ export function InvestorLifeSim({
 
             {/* Stacked proportion bar */}
             <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-3.5">
-              {ALLOC_META.map((item) => (
+              {ALLOC_KEYS.map((key) => (
                 <div
-                  key={item.key}
+                  key={key}
                   style={{
-                    width: `${simState.allocation[item.key]}%`,
-                    backgroundColor: item.barColor,
+                    width: `${simState.allocation[key]}%`,
+                    backgroundColor: ALLOC_BAR_COLORS[key],
                   }}
                 />
               ))}
@@ -694,46 +734,46 @@ export function InvestorLifeSim({
 
             {/* +/-10% 1-click allocators */}
             <div className="mt-2.5 space-y-1.5 lg:mt-3 lg:space-y-2">
-              {ALLOC_META.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                    <span
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ backgroundColor: item.barColor }}
-                    />
-                    {item.label}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid={`il-alloc-dec-${item.key}`}
-                      aria-label={`${item.label} 비중 10% 줄이기`}
-                      onClick={() => handleAdjustAllocation(item.key, -10)}
-                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
-                    >
-                      -
-                    </button>
-                    <span
-                      data-testid={`il-alloc-${item.key}`}
-                      className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
-                    >
-                      {simState.allocation[item.key]}%
+              {ALLOC_KEYS.map((key) => {
+                const itemLabel = getAllocLabel(key);
+                return (
+                  <div key={key} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: ALLOC_BAR_COLORS[key] }}
+                      />
+                      {itemLabel}
                     </span>
-                    <button
-                      type="button"
-                      data-testid={`il-alloc-inc-${item.key}`}
-                      aria-label={`${item.label} 비중 10% 늘리기`}
-                      onClick={() => handleAdjustAllocation(item.key, 10)}
-                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
-                    >
-                      +
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid={`il-alloc-dec-${key}`}
+                        aria-label={`${itemLabel} 비중 10% 줄이기`}
+                        onClick={() => handleAdjustAllocation(key, -10)}
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                      >
+                        -
+                      </button>
+                      <span
+                        data-testid={`il-alloc-${key}`}
+                        className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
+                      >
+                        {simState.allocation[key]}%
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`il-alloc-inc-${key}`}
+                        aria-label={`${itemLabel} 비중 10% 늘리기`}
+                        onClick={() => handleAdjustAllocation(key, 10)}
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -741,7 +781,7 @@ export function InvestorLifeSim({
             data-testid="il-age20-notice"
             className="mt-3 border-t border-[var(--border-hairline)] pt-3 text-[12.5px] leading-[1.6] text-[var(--ink-muted)] lg:mt-4"
           >
-            성인이 되는 20세부터 4종 자산 배분과 부동산 매매 조절이 열립니다.
+            성인이 되는 20세부터 자산 배분과 주거 매매 조절이 열립니다.
           </p>
         )}
       </div>
@@ -760,7 +800,7 @@ export function InvestorLifeSim({
               {currentRegionMeta.shortLabel} 주거 관리
             </h3>
             <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-              {HOUSING_LABELS[simState.housing]}
+              {housingLabel}
             </span>
           </div>
 
@@ -773,7 +813,7 @@ export function InvestorLifeSim({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">남은 주담대</span>
+                <span className="text-[var(--ink-secondary)]">남은 주택 대출</span>
                 <span className="font-semibold text-[var(--ink-primary)]">
                   {formatKrwMan(simState.mortgageDebtMan)}
                 </span>
@@ -812,7 +852,7 @@ export function InvestorLifeSim({
                     : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
                 }`}
               >
-                {buyHomeInfo.canBuy ? '이 지역 내 집 매수하기' : '자기자본 부족 (매수 대기)'}
+                {buyHomeInfo.canBuy ? '이 지역 내 집 마련하기' : '자기자본 부족 (대기)'}
               </button>
             </div>
           )}
@@ -821,74 +861,69 @@ export function InvestorLifeSim({
     </>
   );
 
-  const renderCodexDrawer = () => (
+  const renderArchiveDrawer = () => (
     <div className="border-t border-[var(--border-hairline)] pt-5">
       <button
         type="button"
-        data-testid="il-codex-toggle"
-        onClick={() => setCodexOpen((v) => !v)}
-        aria-expanded={codexOpen}
+        data-testid="il-archive-toggle"
+        onClick={() => setArchiveOpen((v) => !v)}
+        aria-expanded={archiveOpen}
         className="flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left"
       >
         <span className="font-editorial-serif text-[16px] font-bold text-[var(--ink-primary)]">
-          발견한 인생 도감
+          내 인생 아카이브
         </span>
         <span className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
-          <span data-testid="il-codex-count" className="font-mono-num font-bold text-[var(--ink-primary)]">
-            {unlockedCount} / {INVESTOR_LIFE_ENDINGS.length}
+          <span
+            data-testid="il-archive-count"
+            className="font-mono-num font-bold text-[var(--ink-primary)]"
+          >
+            {archive.records.length}편
           </span>
-          <span aria-hidden="true">{codexOpen ? '접기' : '펼치기'}</span>
+          <span aria-hidden="true">{archiveOpen ? '접기' : '펼치기'}</span>
         </span>
       </button>
 
-      {codexOpen && (
-        <div data-testid="il-codex-list" className="mt-4 space-y-6">
-          {groupedEndings.map((group) => (
-            <div key={group.category}>
-              <h4 className="mb-2.5 text-xs font-bold text-[var(--ink-secondary)]">
-                {group.title} (<span className="font-mono-num">{group.items.length}</span>)
-              </h4>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {group.items.map((ending) => {
-                  const record = codex.unlocked[ending.id];
-                  const isUnlocked = Boolean(record);
-                  return (
-                    <div
-                      key={ending.id}
-                      data-testid={`il-codex-item-${ending.id}`}
-                      data-unlocked={isUnlocked ? 'true' : 'false'}
-                      className={`rounded-xl border px-3.5 py-3 ${
-                        isUnlocked
-                          ? 'border-[var(--border-strong)] bg-[var(--surface-content)]'
-                          : 'border-[var(--border-hairline)] bg-[var(--surface-recessed)]/65'
-                      }`}
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`break-keep text-[13.5px] font-bold ${
-                            isUnlocked ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'
-                          }`}
-                        >
-                          {isUnlocked ? ending.title : '아직 발견하지 못한 인생'}
-                        </span>
-                        <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
-                          {isUnlocked ? `${record!.count}회` : ending.categoryLabel}
-                        </span>
-                      </div>
-                      <p className="mt-1 break-keep text-[12px] leading-[1.55] text-[var(--ink-secondary)]">
-                        {isUnlocked ? ending.summary : ending.unlockHint}
-                      </p>
-                      {isUnlocked && record && (
-                        <p className="mt-1 text-[11.5px] tabular-num text-[var(--accent-ink)]">
-                          최고 순자산 {formatKrwMan(record.bestNetWorthMan)}
-                        </p>
-                      )}
+      {archiveOpen && (
+        <div data-testid="il-archive-list" className="mt-4 space-y-3">
+          {archive.records.length === 0 ? (
+            <p className="py-3 text-[13px] text-[var(--ink-muted)]">
+              아직 완주한 생애 기록이 없습니다. 한 평생을 마치면 고유한 생애 기록이 이곳에 차곡차곡 쌓입니다.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+              {archive.records.slice(0, 40).map((rec) => (
+                <div key={rec.id} data-testid={`il-archive-item-${rec.id}`} className="py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="break-keep text-[14px] font-bold text-[var(--ink-primary)]">
+                        {rec.title}
+                      </span>
+                      <span className="ml-2 text-[11.5px] font-semibold text-[var(--accent-ink)]">
+                        {rec.lifeAxisLabel}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                    <span className="shrink-0 tabular-num text-xs font-bold text-[var(--ink-secondary)]">
+                      {formatKrwMan(rec.finalNetWorthMan)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11.5px] text-[var(--ink-muted)]">
+                    <span className="font-mono-num">
+                      {rec.birthYear}~{rec.finalYear} ({rec.finalAge}세)
+                    </span>
+                    <span>{rec.birthCityName}</span>
+                    <span>{BIRTH_TIER_META[rec.birthTier].shortLabel}</span>
+                    <span>{rec.turnCount}회 선택</span>
+                  </div>
+                  {rec.legacyLine && (
+                    <p className="mt-1 break-keep text-[12.5px] leading-[1.55] text-[var(--ink-secondary)]">
+                      {rec.legacyLine}
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
     </div>
@@ -908,37 +943,39 @@ export function InvestorLifeSim({
             <div className="mx-auto max-w-[64ch] space-y-6 py-4 text-center">
               <div className="space-y-3">
                 <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
-                  어떤 시대, 어느 동네, 어떤 가정에서 태어날까요
+                  어떤 시대, 어느 동네에서 한 평생을 시작할까요
                 </h2>
                 <p className="break-keep text-[14.5px] leading-[1.75] text-[var(--ink-secondary)]">
-                  대한민국 실제 인구 비중과 가구 소득 분위 통계에 따라 출발선이 매 판 랜덤으로 배정됩니다.
-                  열 살 세뱃돈부터 예순 은퇴까지 매년 한 번의 선택으로 나만의 투자 연대기를 써 내려가 보세요.
+                  1900년부터 2026년 사이 한국 어딘가에 0세로 태어납니다. 평온한 해는 자동으로 정산되고
+                  큰 분기점은 깊게 선택하며, 나의 선택이 차곡차곡 쌓여 고유한 생애 기록을 남깁니다.
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 border-y border-[var(--border-hairline)] py-4 text-left sm:grid-cols-4">
                 <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">출생 세대</div>
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">출생 시대</div>
                   <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">1965</span>~<span className="font-mono-num">2005</span>년생
+                    <span className="font-mono-num">1900</span>~
+                    <span className="font-mono-num">2026</span>년생
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">출생 권역</div>
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">플레이 범위</div>
                   <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    전국 <span className="font-mono-num">5</span>개 권역
+                    <span className="font-mono-num">0</span>세부터 한 평생
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">분기 사건</div>
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">진행 리듬</div>
                   <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">230</span>종 이상
+                    약 <span className="font-mono-num">45</span>~
+                    <span className="font-mono-num">55</span>회 선택
                   </div>
                 </div>
                 <div>
                   <div className="text-[11.5px] text-[var(--ink-muted)]">인생 결말</div>
                   <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">{INVESTOR_LIFE_ENDINGS.length}</span>개 도감
+                    열린 무한 결말
                   </div>
                 </div>
               </div>
@@ -950,7 +987,7 @@ export function InvestorLifeSim({
                   onClick={handleRollBirth}
                   className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
                 >
-                  대한민국 투자자로 태어나기
+                  대한민국에서 태어나기
                 </button>
               </div>
             </div>
@@ -958,28 +995,28 @@ export function InvestorLifeSim({
             <div data-testid="il-birth-card" className="space-y-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
                 <div>
-                  <div className="text-xs font-semibold text-[var(--accent-ink)]">출생 배정 완료</div>
+                  <div className="text-xs font-semibold text-[var(--accent-ink)]">출생 기록</div>
                   <h2 className="font-editorial-serif mt-1 break-keep text-[22px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:text-[26px]">
                     <span data-testid="il-birth-year" className="font-mono-num">
                       {simState.profile.birthYear}
                     </span>
-                    년생 {simState.profile.birthCityName} 출생
+                    년생 {adaptiveBirthCity} 출생
                   </h2>
                 </div>
-                <div className="text-xs text-[var(--ink-secondary)]">
-                  이 조합 확률 <span className="font-mono-num font-bold text-[var(--ink-primary)]">{simState.profile.rarityPct.toFixed(2)}%</span>
+                <div className="text-xs font-semibold text-[var(--ink-secondary)]">
+                  {getEraDisplayName(simState.profile.birthYear)}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">세대 구간</div>
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">태어난 시대</div>
                   <div className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]">
                     {simState.profile.cohortLabel}
                   </div>
                   <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    <span className="font-mono-num">{simState.profile.birthYear + 10}</span>년 열 살부터{' '}
-                    <span className="font-mono-num">{simState.profile.birthYear + 60}</span>년 은퇴까지 살아갑니다.
+                    <span className="font-mono-num">{simState.profile.birthYear}</span>년 0세로 태어나
+                    시대의 파도와 선택을 건너며 한 평생을 살아갑니다.
                   </p>
                 </div>
 
@@ -989,7 +1026,7 @@ export function InvestorLifeSim({
                     data-testid="il-birth-region"
                     className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]"
                   >
-                    {simState.profile.birthRegionLabel} ({simState.profile.birthCityName})
+                    {simState.profile.birthRegionLabel} ({adaptiveBirthCity})
                   </div>
                   <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
                     {currentRegionMeta.summary}
@@ -997,7 +1034,7 @@ export function InvestorLifeSim({
                 </div>
 
                 <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">부모 가구 소득 분위</div>
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">가정 형편</div>
                   <div
                     data-testid="il-birth-tier"
                     className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]"
@@ -1022,22 +1059,25 @@ export function InvestorLifeSim({
 
               {/* Initial 4-axis preview */}
               <div className="grid grid-cols-2 gap-4 border-t border-[var(--border-hairline)] pt-4 sm:grid-cols-4">
-                {STAT_META.map((s) => (
-                  <div key={s.key}>
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-semibold text-[var(--ink-secondary)]">{s.label}</span>
-                      <span className="font-mono-num font-bold text-[var(--ink-primary)]">
-                        {simState.stats[s.key]}
-                      </span>
+                {STAT_KEYS.map((key) => {
+                  const meta = getStatDisplay(key);
+                  return (
+                    <div key={key}>
+                      <div className="flex items-baseline justify-between text-xs">
+                        <span className="font-semibold text-[var(--ink-secondary)]">{meta.label}</span>
+                        <span className="font-mono-num font-bold text-[var(--ink-primary)]">
+                          {simState.stats[key]}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                        <div
+                          className={`h-full rounded-full ${getStatToneClass(simState.stats[key])}`}
+                          style={{ width: `${simState.stats[key]}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                      <div
-                        className={`h-full rounded-full ${getStatToneClass(simState.stats[s.key])}`}
-                        style={{ width: `${simState.stats[s.key]}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -1047,7 +1087,7 @@ export function InvestorLifeSim({
                   onClick={handleStartLife}
                   className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3.5 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:flex-none"
                 >
-                  10세부터 살아보기
+                  0세부터 살아보기
                 </button>
                 <button
                   type="button"
@@ -1055,27 +1095,27 @@ export function InvestorLifeSim({
                   onClick={handleRollBirth}
                   className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-3.5 text-[14px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:flex-none"
                 >
-                  다른 운명으로 다시 태어나기
+                  다른 시대로 다시 태어나기
                 </button>
               </div>
             </div>
           )}
 
-          <div className="mt-6">{renderCodexDrawer()}</div>
+          <div className="mt-6">{renderArchiveDrawer()}</div>
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* STAGE 2: YEARLY CHRONICLE PLAY (10 ~ 59세)                          */}
+      {/* STAGE 2: FULL-LIFE CHRONICLE PLAY (0세 ~ 사망 / 60세 선택 은퇴)      */}
       {/* =================================================================== */}
       {simState.phase === 'playing' && simState.currentEvent && (
         <div data-testid="il-playing-stage" className="space-y-2 lg:space-y-5">
-          {/* Top Ultra-Compact 2-Row HUD on Mobile / Full Profile Header on Desktop */}
+          {/* Top Compact 2-Row HUD on Mobile / Full Profile Header on Desktop */}
           <div
             data-testid="il-hud"
             className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-2 lg:p-5"
           >
-            {/* Row 1: Age (Year) + Net Worth + Mobile Drawer Actions (Desktop: Age/Year/Era + Net Worth/Income) */}
+            {/* Row 1 */}
             <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-2 lg:pb-3.5">
               <div className="flex min-w-0 items-baseline gap-x-1.5 lg:block">
                 <div className="flex shrink-0 items-baseline gap-x-1 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
@@ -1096,7 +1136,7 @@ export function InvestorLifeSim({
                   </span>
                 </div>
 
-                {/* Mobile Bold Net Worth inline in Row 1 (compact at 1억+ so 360px never clips) */}
+                {/* Mobile Bold Net Worth inline in Row 1 */}
                 <span
                   data-testid={!isDesktop ? 'il-networth-display' : undefined}
                   className={`truncate tabular-num text-[13.5px] font-bold leading-none lg:hidden ${
@@ -1114,8 +1154,13 @@ export function InvestorLifeSim({
                 <div className="mt-1 hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)] lg:flex">
                   <span>{currentRegionMeta.shortLabel}</span>
                   <span>{simState.careerTitle}</span>
-                  <span>{HOUSING_LABELS[simState.housing]}</span>
+                  <span>{housingLabel}</span>
                   <span>{currentTierMeta.shortLabel} 출발</span>
+                  {simState.bioAugmentLevel > 0 && (
+                    <span className="font-semibold text-[var(--accent-ink)]">
+                      생체 연장 {simState.bioAugmentLevel}단계
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1130,7 +1175,7 @@ export function InvestorLifeSim({
                   }}
                   className="cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-recessed)]/70 px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-primary)] transition-colors active:bg-[var(--surface-recessed)]"
                 >
-                  자산·부동산
+                  자산·주거
                 </button>
                 <button
                   type="button"
@@ -1141,11 +1186,11 @@ export function InvestorLifeSim({
                   }}
                   className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-secondary)] transition-colors active:bg-[var(--surface-recessed)]"
                 >
-                  연대기
+                  누적·연대기
                 </button>
               </div>
 
-              {/* Desktop Net Worth & Annual Income */}
+              {/* Desktop Net Worth, Income, Pension */}
               <div className="hidden items-baseline gap-4 text-right tabular-num lg:flex">
                 <div>
                   <div className="text-[11px] text-[var(--ink-muted)]">현재 순자산</div>
@@ -1162,9 +1207,17 @@ export function InvestorLifeSim({
                 </div>
                 {simState.annualIncomeMan > 0 && (
                   <div>
-                    <div className="text-[11px] text-[var(--ink-muted)]">세후 연봉</div>
+                    <div className="text-[11px] text-[var(--ink-muted)]">연 소득</div>
                     <div className="text-[15px] font-bold text-[var(--ink-primary)]">
                       {formatKrwMan(simState.annualIncomeMan)}
+                    </div>
+                  </div>
+                )}
+                {simState.age >= 60 && simState.annualPensionMan > 0 && (
+                  <div>
+                    <div className="text-[11px] text-[var(--ink-muted)]">노후 연금</div>
+                    <div className="text-[15px] font-bold text-[var(--semantic-benefit)]">
+                      {formatKrwMan(simState.annualPensionMan)}
                     </div>
                   </div>
                 )}
@@ -1173,20 +1226,21 @@ export function InvestorLifeSim({
 
             {/* Row 2: 1-Row 4-Column Compact Stat Strip with Live Deltas */}
             <div className="mt-1.5 grid grid-cols-4 gap-1.5 lg:mt-3.5 lg:gap-x-4 lg:gap-y-2.5">
-              {STAT_META.map((s) => {
-                const val = simState.stats[s.key];
-                const delta = simState.lastStatDeltas[s.key];
+              {STAT_KEYS.map((key) => {
+                const meta = getStatDisplay(key);
+                const val = simState.stats[key];
+                const delta = simState.lastStatDeltas[key];
                 return (
-                  <div key={s.key} className="min-w-0">
+                  <div key={key} className="min-w-0">
                     <div className="flex items-baseline justify-between gap-0.5 text-[11px] lg:text-xs">
                       <span className="truncate font-semibold text-[var(--ink-secondary)]">
-                        <span className="lg:hidden">{s.shortLabel}</span>
-                        <span className="hidden lg:inline">{s.label}</span>
+                        <span className="lg:hidden">{meta.shortLabel}</span>
+                        <span className="hidden lg:inline">{meta.label}</span>
                       </span>
                       <span className="flex shrink-0 items-baseline gap-0.5 lg:gap-1.5">
                         {delta !== 0 && (
                           <span
-                            data-testid={`il-stat-delta-${s.key}`}
+                            data-testid={`il-stat-delta-${key}`}
                             className={`font-mono-num text-[10px] font-bold lg:text-[11px] ${
                               delta > 0
                                 ? 'text-[var(--semantic-benefit)]'
@@ -1197,7 +1251,7 @@ export function InvestorLifeSim({
                           </span>
                         )}
                         <span
-                          data-testid={`il-stat-val-${s.key}`}
+                          data-testid={`il-stat-val-${key}`}
                           className="font-mono-num font-bold text-[var(--ink-primary)]"
                         >
                           {val}
@@ -1220,82 +1274,118 @@ export function InvestorLifeSim({
               data-testid="il-mobile-profile-line"
               className="mt-1 truncate text-[11px] leading-[1.3] text-[var(--ink-secondary)] lg:hidden"
             >
-              {currentRegionMeta.shortLabel} · {simState.careerTitle} · {HOUSING_LABELS[simState.housing]}
+              {currentRegionMeta.shortLabel} / {simState.careerTitle} / {housingLabel}
             </div>
           </div>
 
           {/* Main 2-Column Playing Grid */}
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-5">
-            {/* Left Main Event & Chronicle Column */}
+            {/* Left Main Event & Cumulative Chronicle Column */}
             <div className="min-w-0 space-y-2 lg:col-span-8 lg:space-y-5">
-              {/* Previous turn concise 1-line feedback */}
-              {simState.lastFeedback && (
+              {/* Layer 1: Compact Turn + Auto-Skip Delta Strip (hairline only, zero AI-slop box) */}
+              {simState.lastTransition && (
                 <div
                   data-testid="il-last-feedback"
-                  className="border-y border-[var(--border-hairline)] py-1 text-[11.5px] leading-[1.35] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
+                  className="border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
                 >
-                  <p className="line-clamp-1 lg:line-clamp-none">
-                    <span className="mr-1.5 font-bold text-[var(--ink-primary)] lg:mr-2">
-                      직전 결과
-                    </span>
-                    <span className="break-keep">{simState.lastFeedback}</span>
-                  </p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                    <p className="min-w-0 flex-1 line-clamp-1 lg:line-clamp-none">
+                      <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
+                        {simState.lastTransition.yearsElapsed === 0
+                          ? `${simState.lastTransition.toAge}세 연속 분기`
+                          : `${simState.lastTransition.fromAge}→${simState.lastTransition.toAge}세`}
+                      </span>
+                      <span className="break-keep">{simState.lastTransition.outcomeText}</span>
+                    </p>
+                    {simState.lastTransition.netWorthDeltaMan !== 0 && (
+                      <span
+                        data-testid="il-last-nw-delta"
+                        className={`shrink-0 tabular-num font-bold ${
+                          simState.lastTransition.netWorthDeltaMan > 0
+                            ? 'text-[var(--semantic-benefit)]'
+                            : 'text-[var(--semantic-pressure)]'
+                        }`}
+                      >
+                        {formatSignedMan(simState.lastTransition.netWorthDeltaMan)}
+                      </span>
+                    )}
+                  </div>
+                  {simState.lastTransition.skippedNote && (
+                    <p className="mt-0.5 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
+                      {simState.lastTransition.skippedNote}
+                    </p>
+                  )}
                 </div>
               )}
 
-              {/* Current Year Decision Card */}
+              {/* Current Decision Card */}
               <div
                 data-testid="il-event-card"
                 className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 lg:p-6"
               >
-                {/* Market Context Line */}
+                {/* Era / Market Context Line */}
                 <div className="mb-2 border-b border-[var(--border-hairline)] pb-1.5 lg:mb-4 lg:pb-3">
-                  <div
-                    data-testid="il-market-strip"
-                    className="flex items-baseline justify-between gap-1 whitespace-nowrap text-[10.5px] text-[var(--ink-secondary)] sm:text-[11px] lg:flex-wrap lg:justify-start lg:gap-x-3.5 lg:gap-y-1 lg:text-[12px]"
-                  >
-                    <span>
-                      코스피{' '}
-                      <span
-                        className={`font-mono-num font-bold ${
-                          simState.currentMarket.kospiPct >= 0
-                            ? 'text-[var(--semantic-benefit)]'
-                            : 'text-[var(--semantic-pressure)]'
-                        }`}
+                  {showFinancialTicker ? (
+                    <>
+                      <div
+                        data-testid="il-market-strip"
+                        className="flex items-baseline justify-between gap-1 whitespace-nowrap text-[10.5px] text-[var(--ink-secondary)] sm:text-[11px] lg:flex-wrap lg:justify-start lg:gap-x-3.5 lg:gap-y-1 lg:text-[12px]"
                       >
-                        {formatSignedPct(simState.currentMarket.kospiPct)}
+                        <span>
+                          <span className="lg:hidden">{marketLabels.krShort}</span>
+                          <span className="hidden lg:inline">{marketLabels.krLabel}</span>{' '}
+                          <span
+                            className={`font-mono-num font-bold ${
+                              simState.currentMarket.kospiPct >= 0
+                                ? 'text-[var(--semantic-benefit)]'
+                                : 'text-[var(--semantic-pressure)]'
+                            }`}
+                          >
+                            {formatSignedPct(simState.currentMarket.kospiPct)}
+                          </span>
+                        </span>
+                        <span>
+                          <span className="lg:hidden">{marketLabels.usShort}</span>
+                          <span className="hidden lg:inline">{marketLabels.usLabel}</span>{' '}
+                          <span
+                            className={`font-mono-num font-bold ${
+                              simState.currentMarket.usStockKrwPct >= 0
+                                ? 'text-[var(--semantic-benefit)]'
+                                : 'text-[var(--semantic-pressure)]'
+                            }`}
+                          >
+                            {formatSignedPct(simState.currentMarket.usStockKrwPct)}
+                          </span>
+                        </span>
+                        <span>
+                          {marketLabels.housingLabel}{' '}
+                          <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                            {formatSignedPct(simState.currentMarket.housingPct)}
+                          </span>
+                        </span>
+                        <span>
+                          <span className="lg:hidden">{marketLabels.rateShort}</span>
+                          <span className="hidden lg:inline">{marketLabels.rateLabel}</span>{' '}
+                          <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                            {simState.currentMarket.loanRatePct.toFixed(1)}%
+                          </span>
+                        </span>
+                      </div>
+                      <p className="mt-1 hidden break-keep text-[12px] text-[var(--ink-muted)] lg:block">
+                        {simState.currentMarket.headline}
+                      </p>
+                    </>
+                  ) : (
+                    <p
+                      data-testid="il-era-headline"
+                      className="break-keep text-[11.5px] text-[var(--ink-secondary)] lg:text-[12.5px]"
+                    >
+                      <span className="mr-2 font-semibold text-[var(--accent-ink)]">
+                        {simState.currentMarket.eraTag}
                       </span>
-                    </span>
-                    <span>
-                      <span className="lg:hidden">미국</span>
-                      <span className="hidden lg:inline">미국주식</span>{' '}
-                      <span
-                        className={`font-mono-num font-bold ${
-                          simState.currentMarket.usStockKrwPct >= 0
-                            ? 'text-[var(--semantic-benefit)]'
-                            : 'text-[var(--semantic-pressure)]'
-                        }`}
-                      >
-                        {formatSignedPct(simState.currentMarket.usStockKrwPct)}
-                      </span>
-                    </span>
-                    <span>
-                      주택{' '}
-                      <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                        {formatSignedPct(simState.currentMarket.housingPct)}
-                      </span>
-                    </span>
-                    <span>
-                      <span className="lg:hidden">금리</span>
-                      <span className="hidden lg:inline">대출금리</span>{' '}
-                      <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                        {simState.currentMarket.loanRatePct.toFixed(1)}%
-                      </span>
-                    </span>
-                  </div>
-                  <p className="mt-1 hidden break-keep text-[12px] text-[var(--ink-muted)] lg:block">
-                    {simState.currentMarket.headline}
-                  </p>
+                      <span>{simState.currentMarket.headline}</span>
+                    </p>
+                  )}
                 </div>
 
                 <h2
@@ -1308,7 +1398,7 @@ export function InvestorLifeSim({
                   {resolveEventDescription(simState.currentEvent, simState, simState.currentMarket)}
                 </p>
 
-                {/* 3~5 Equal-Weight 1-Line Choices (zero unlock labels, highlights, or spoilers) */}
+                {/* 3~5 Equal-Weight 1-Line Choices */}
                 <div
                   className={`mt-2.5 lg:mt-5 lg:space-y-2.5 ${
                     visibleChoices.length >= 5 ? 'space-y-1' : 'space-y-1.5'
@@ -1340,15 +1430,13 @@ export function InvestorLifeSim({
 
                 <div className="mt-2 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]">
                   <span>
-                    진행률{' '}
-                    <span className="font-mono-num font-semibold">
-                      {Math.min(50, simState.age - 10)}
-                    </span>{' '}
-                    / <span className="font-mono-num">50</span>년
+                    <span className="font-mono-num font-semibold">{simState.age}</span>세 (
+                    <span className="font-mono-num font-semibold">{simState.turnCount + 1}</span>
+                    번째 선택)
                     <span className="hidden lg:inline">
                       {' '}
-                      (숫자키 <span className="font-mono-num">1</span>~
-                      <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택)
+                      숫자키 <span className="font-mono-num">1</span>~
+                      <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택
                     </span>
                   </span>
                   <button
@@ -1356,33 +1444,57 @@ export function InvestorLifeSim({
                     onClick={handleRollBirth}
                     className="cursor-pointer font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
                   >
-                    새 인생 리롤
+                    새 인생 다시 시작
                   </button>
                 </div>
               </div>
 
-              {/* Desktop Inline Chronicle Log Feed */}
+              {/* Layer 2: Desktop Inline Cumulative Ledger + Chronicle Panel */}
               {isDesktop && simState.chronicle.length > 0 && (
                 <div
                   data-testid="il-chronicle-feed"
                   className="hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 lg:block"
                 >
                   <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
-                    <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
-                      살아온 연대기
-                    </h3>
+                    <div className="flex items-baseline gap-4">
+                      <button
+                        type="button"
+                        onClick={() => setChronicleTab('log')}
+                        className={`cursor-pointer font-editorial-serif text-[15.5px] font-bold transition-colors ${
+                          chronicleTab === 'log'
+                            ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        살아온 연대기
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="il-ledger-tab"
+                        onClick={() => setChronicleTab('ledger')}
+                        className={`cursor-pointer font-editorial-serif text-[15.5px] font-bold transition-colors ${
+                          chronicleTab === 'ledger'
+                            ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        선택 누적 영향
+                      </button>
+                    </div>
                     <span className="text-xs text-[var(--ink-muted)]">
-                      누적 <span className="font-mono-num">{simState.chronicle.length}</span>년
+                      누적 <span className="font-mono-num">{simState.chronicle.length}</span>회 선택
                     </span>
                   </div>
-                  <div className="mt-2 max-h-[260px] overflow-y-auto pr-1">
-                    {renderChronicleEntries()}
+                  <div className="mt-3 max-h-[280px] overflow-y-auto pr-1">
+                    {chronicleTab === 'ledger'
+                      ? renderCumulativeLedgerPanel()
+                      : renderChronicleEntries()}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Desktop Right Quick Portfolio & Real-Estate Sidebar */}
+            {/* Desktop Right Quick Portfolio & Housing Sidebar */}
             {isDesktop && (
               <aside
                 data-testid="il-quick-panel"
@@ -1393,7 +1505,7 @@ export function InvestorLifeSim({
             )}
           </div>
 
-          {/* Mobile Bottom Sheet Modal Drawers (자산·부동산 / 연대기) */}
+          {/* Mobile Bottom Sheet Modal Drawers (자산·주거 / 누적·연대기) */}
           {mobileSheet !== 'none' && (
             <div
               data-testid={
@@ -1401,10 +1513,9 @@ export function InvestorLifeSim({
               }
               role="dialog"
               aria-modal="true"
-              aria-label={mobileSheet === 'assets' ? '자산 배분 및 부동산 관리' : '살아온 연대기'}
+              aria-label={mobileSheet === 'assets' ? '자산 배분 및 주거 관리' : '누적 영향과 연대기'}
               className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
             >
-              {/* Backdrop */}
               <div
                 data-testid="il-mobile-sheet-backdrop"
                 aria-hidden="true"
@@ -1412,27 +1523,48 @@ export function InvestorLifeSim({
                 className="absolute inset-0 bg-black/45"
               />
 
-              {/* Matte Editorial Sheet Container (zero box-shadow) */}
               <div className="relative z-10 flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface-content)]">
                 <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]" />
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-2.5">
                   <div className="min-w-0">
-                    <h3 className="font-editorial-serif text-[16px] font-bold text-[var(--ink-primary)]">
-                      {mobileSheet === 'assets' ? '자산 배분과 부동산 관리' : '살아온 연대기'}
-                    </h3>
-                    <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
-                      {mobileSheet === 'assets' ? (
-                        simState.age >= 20 ? (
-                          renderAllocationSummary()
-                        ) : (
-                          '20세부터 자산 배분과 부동산 관리가 열립니다'
-                        )
-                      ) : (
-                        <>
-                          누적 <span className="font-mono-num">{simState.chronicle.length}</span>년 기록
-                        </>
-                      )}
-                    </p>
+                    {mobileSheet === 'assets' ? (
+                      <>
+                        <h3 className="font-editorial-serif text-[16px] font-bold text-[var(--ink-primary)]">
+                          자산 배분과 주거 관리
+                        </h3>
+                        <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
+                          {simState.age >= 20
+                            ? renderAllocationSummary()
+                            : '20세부터 자산 배분과 주거 관리가 열립니다'}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="flex items-baseline gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setChronicleTab('log')}
+                          className={`cursor-pointer font-editorial-serif text-[15px] font-bold ${
+                            chronicleTab === 'log'
+                              ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-4'
+                              : 'text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          살아온 연대기
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="il-mobile-ledger-tab"
+                          onClick={() => setChronicleTab('ledger')}
+                          className={`cursor-pointer font-editorial-serif text-[15px] font-bold ${
+                            chronicleTab === 'ledger'
+                              ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-4'
+                              : 'text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          누적 영향
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1450,6 +1582,8 @@ export function InvestorLifeSim({
                 >
                   {mobileSheet === 'assets' ? (
                     <div className="space-y-3">{renderPortfolioAndHousingCards(true)}</div>
+                  ) : chronicleTab === 'ledger' ? (
+                    renderCumulativeLedgerPanel()
                   ) : (
                     renderChronicleEntries()
                   )}
@@ -1461,36 +1595,31 @@ export function InvestorLifeSim({
       )}
 
       {/* =================================================================== */}
-      {/* STAGE 3: EPILOGUE & LIFE CHRONICLE REPORT                           */}
+      {/* STAGE 3: OPEN ENDING & INFINITE LIFE ARCHIVE REPORT                 */}
       {/* =================================================================== */}
       {simState.phase === 'ended' && simState.result && (
         <div data-testid="il-epilogue-stage" className="space-y-6">
-          {/* Ending Showcase Card */}
+          {/* Open Ending Showcase Card */}
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-8">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
               <div className="flex flex-wrap items-baseline gap-2.5 text-xs">
                 <span
-                  data-testid="il-ending-category"
+                  data-testid="il-ending-axis"
                   className="font-bold text-[var(--accent-ink)]"
                 >
-                  {simState.result.ending.categoryLabel} 결말
+                  {simState.result.openEnding.lifeAxisLabel}
                 </span>
                 <span className="text-[var(--ink-secondary)]">
-                  <span className="font-mono-num">{simState.result.finalAge}</span>세 종료 (
-                  <span className="font-mono-num">{simState.result.finalYear}</span>년)
+                  <span className="font-mono-num">{simState.profile.birthYear}</span>~
+                  <span className="font-mono-num">{simState.result.finalYear}</span> (
+                  {simState.result.openEnding.lifespanLabel})
                 </span>
-                {newlyUnlockedEndingId === simState.result.ending.id && (
-                  <span
-                    data-testid="il-ending-newly-unlocked"
-                    className="font-bold text-[var(--semantic-benefit)]"
-                  >
-                    처음 발견한 결말
-                  </span>
-                )}
+                <span className="text-[var(--ink-muted)]">
+                  총 <span className="font-mono-num">{simState.result.turnCount}</span>회 선택
+                </span>
               </div>
               <div className="text-xs text-[var(--ink-secondary)]">
-                <span className="font-mono-num">{simState.profile.birthYear}</span>년생{' '}
-                {simState.profile.birthCityName} / {currentTierMeta.shortLabel}
+                {adaptiveBirthCity} / {currentTierMeta.shortLabel}
               </div>
             </div>
 
@@ -1498,17 +1627,24 @@ export function InvestorLifeSim({
               data-testid="il-ending-title"
               className="font-editorial-serif mt-4 break-keep text-[24px] font-bold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]"
             >
-              {simState.result.ending.title}
+              {simState.result.openEnding.title}
             </h2>
             <p className="mt-2 break-keep text-[15px] font-semibold leading-[1.6] text-[var(--ink-primary)]">
-              {simState.result.ending.summary}
+              {simState.result.openEnding.subtitle}
             </p>
-            <p className="mt-2.5 max-w-[70ch] break-keep text-[14.5px] leading-[1.78] text-[var(--ink-secondary)]">
-              {simState.result.ending.narrative}
+            <div className="mt-3 max-w-[70ch] space-y-2.5 text-[14.5px] leading-[1.78] text-[var(--ink-secondary)]">
+              {simState.result.openEnding.paragraphs.map((para, i) => (
+                <p key={i} className="break-keep">
+                  {para}
+                </p>
+              ))}
+            </div>
+            <p className="mt-4 border-t border-[var(--border-hairline)] pt-3.5 break-keep text-[13.5px] font-semibold leading-[1.65] text-[var(--ink-primary)]">
+              {simState.result.openEnding.legacyLine}
             </p>
 
             {/* Starting Line vs Arrival Metrics */}
-            <div className="mt-6 grid grid-cols-2 gap-4 border-y border-[var(--border-hairline)] py-5 sm:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--border-hairline)] py-5 sm:grid-cols-4">
               <div className="tabular-num">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">최종 순자산</div>
                 <div
@@ -1548,22 +1684,25 @@ export function InvestorLifeSim({
 
             {/* Final 4-Axis Stats */}
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {STAT_META.map((s) => (
-                <div key={s.key}>
-                  <div className="flex items-baseline justify-between text-xs">
-                    <span className="font-semibold text-[var(--ink-secondary)]">{s.label}</span>
-                    <span className="font-mono-num font-bold text-[var(--ink-primary)]">
-                      {simState.stats[s.key]}
-                    </span>
+              {STAT_KEYS.map((key) => {
+                const meta = getStatDisplay(key);
+                return (
+                  <div key={key}>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-semibold text-[var(--ink-secondary)]">{meta.label}</span>
+                      <span className="font-mono-num font-bold text-[var(--ink-primary)]">
+                        {simState.stats[key]}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                      <div
+                        className={`h-full rounded-full ${getStatToneClass(simState.stats[key])}`}
+                        style={{ width: `${simState.stats[key]}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                    <div
-                      className={`h-full rounded-full ${getStatToneClass(simState.stats[s.key])}`}
-                      style={{ width: `${simState.stats[s.key]}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Share & Play Again Action Row */}
@@ -1625,10 +1764,7 @@ export function InvestorLifeSim({
                   );
                 })}
                 {reactionCode !== null && (
-                  <span
-                    data-testid="il-reaction-feedback"
-                    className="text-[var(--ink-muted)]"
-                  >
+                  <span data-testid="il-reaction-feedback" className="text-[var(--ink-muted)]">
                     의견을 남겼습니다
                   </span>
                 )}
@@ -1636,7 +1772,7 @@ export function InvestorLifeSim({
             </div>
           </div>
 
-          {/* 10~60 Net Worth SVG Chart */}
+          {/* 0~FinalAge Net Worth SVG Chart */}
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-5 py-2 sm:px-6">
             <InvestorLifeChart
               history={simState.netWorthHistory}
@@ -1644,27 +1780,30 @@ export function InvestorLifeSim({
             />
           </div>
 
-          {/* Childhood Butterfly Effect & Key Milestones */}
+          {/* Cumulative Impact Ledger & Key Milestones */}
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <section
               data-testid="il-butterfly-report"
               className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6"
             >
               <h3 className="font-editorial-serif border-b border-[var(--border-ink)] pb-2.5 text-[17px] font-bold text-[var(--ink-primary)]">
-                어린 시절 경제 습관의 나비효과
+                선택이 쌓아 올린 궤적
               </h3>
-              <ul className="mt-3 divide-y divide-[var(--border-hairline)]">
-                {simState.result.butterflyEffects.map((item) => (
-                  <li key={item.habit} className="py-3 first:pt-1 last:pb-0">
-                    <div className="break-keep text-[13.5px] font-bold text-[var(--ink-primary)]">
-                      {item.habit}
-                    </div>
-                    <p className="mt-1 break-keep text-[13px] leading-[1.65] text-[var(--ink-secondary)]">
-                      {item.impact}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-3">{renderCumulativeLedgerPanel()}</div>
+              {simState.result.butterflyEffects.length > 0 && (
+                <ul className="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] pt-2">
+                  {simState.result.butterflyEffects.slice(0, 3).map((item) => (
+                    <li key={item.habit} className="py-2.5 last:pb-0">
+                      <div className="break-keep text-[13px] font-bold text-[var(--ink-primary)]">
+                        {item.habit}
+                      </div>
+                      <p className="mt-0.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                        {item.impact}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6">
@@ -1673,8 +1812,8 @@ export function InvestorLifeSim({
               </h3>
               {simState.result.keyMilestones.length > 0 ? (
                 <ul className="mt-3 divide-y divide-[var(--border-hairline)]">
-                  {[...simState.result.keyMilestones].reverse().map((m) => (
-                    <li key={`${m.age}-${m.eventId}`} className="py-2.5 first:pt-1 last:pb-0">
+                  {[...simState.result.keyMilestones].reverse().map((m, idx) => (
+                    <li key={`${m.age}-${m.eventId}-${idx}`} className="py-2.5 first:pt-1 last:pb-0">
                       <div className="flex items-baseline justify-between gap-2 text-[13px]">
                         <span className="font-bold text-[var(--ink-primary)]">
                           <span className="font-mono-num">{m.age}</span>세 {m.milestoneTag}
@@ -1697,7 +1836,7 @@ export function InvestorLifeSim({
             </section>
           </div>
 
-          {/* Anonymous Same-Birth-Tier Ending Stats & Codex */}
+          {/* Anonymous Same-Birth-Tier Lifespan, Wealth Band & Life Axis Stats + Infinite Archive */}
           <div
             data-testid="il-stats-section"
             className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6"
@@ -1705,7 +1844,7 @@ export function InvestorLifeSim({
             <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
               <div>
                 <h3 className="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">
-                  {activeTierStats.birthTierLabel} 출발 참여자 결말 분포
+                  {activeTierStats.birthTierLabel} 출발 참여자 생애 분포
                 </h3>
                 <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                   {activeTierStats.mode === 'live'
@@ -1728,7 +1867,7 @@ export function InvestorLifeSim({
                   ? '기록 중'
                   : recordStatus === 'recorded'
                     ? '익명 기록 완료'
-                    : '내 결말 익명 기록하기'}
+                    : '내 생애 익명 기록하기'}
               </button>
             </div>
 
@@ -1738,50 +1877,110 @@ export function InvestorLifeSim({
                 className="mt-2.5 text-xs text-[var(--ink-secondary)]"
               >
                 {recordStatus === 'recorded' &&
-                  '순자산 금액 없이 출발 분위와 결말 유형만 익명으로 집계했습니다.'}
+                  '순자산 금액 없이 출발 분위, 수명, 자산 구간, 삶의 축만 익명으로 집계했습니다.'}
                 {recordStatus === 'duplicate' &&
                   '오늘 같은 출발 분위 기록이 이미 반영되었습니다.'}
                 {recordStatus === 'limited' &&
                   '하루 최대 기록 한도에 도달했습니다. 내일 다시 참여할 수 있습니다.'}
                 {recordStatus === 'error' &&
-                  '잠시 집계 저장소 연결이 원활하지 않습니다. 로컬 도감에는 이미 저장되었습니다.'}
+                  '잠시 집계 저장소 연결이 원활하지 않습니다. 내 인생 아카이브에는 이미 저장되었습니다.'}
               </p>
             )}
 
-            <div className="mt-4 space-y-2.5">
-              {activeTierStats.topEndings.slice(0, 6).map((item) => {
-                const isMine = item.endingId === simState.result?.ending.id;
-                return (
-                  <div key={item.endingId}>
-                    <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-                      <span
-                        className={`break-keep ${
-                          isMine
-                            ? 'font-bold text-[var(--accent-ink)]'
-                            : 'font-medium text-[var(--ink-primary)]'
-                        }`}
-                      >
-                        {isMine ? `내 결말 ${item.title}` : item.title}
-                      </span>
-                      <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-secondary)]">
-                        {item.sharePct}%
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, item.sharePct)}%`,
-                          backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+            {/* 3 Lifespan Summary Numbers */}
+            <div className="mt-4 grid grid-cols-3 gap-3 border-b border-[var(--border-hairline)] pb-4 tabular-num">
+              <div>
+                <div className="text-[11px] text-[var(--ink-muted)]">평균 수명</div>
+                <div className="mt-0.5 text-[16px] font-bold text-[var(--ink-primary)]">
+                  <span className="font-mono-num">{activeTierStats.avgLifespanAge}</span>세
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[var(--ink-muted)]">60세 은퇴 정산</div>
+                <div className="mt-0.5 text-[16px] font-bold text-[var(--ink-primary)]">
+                  <span className="font-mono-num">{activeTierStats.retired60SharePct}</span>%
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[var(--ink-muted)]">100세 이상 장수</div>
+                <div className="mt-0.5 text-[16px] font-bold text-[var(--ink-primary)]">
+                  <span className="font-mono-num">{activeTierStats.cyberLongevitySharePct}</span>%
+                </div>
+              </div>
             </div>
 
-            <div className="mt-6">{renderCodexDrawer()}</div>
+            {/* Wealth Band + Life Axis 2-Column Breakdown */}
+            <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="space-y-2.5">
+                <div className="text-xs font-bold text-[var(--ink-secondary)]">최종 자산 구간</div>
+                {activeTierStats.wealthBands.map((item) => {
+                  const isMine = item.key === simState.result?.openEnding.wealthBand;
+                  return (
+                    <div key={item.key}>
+                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                        <span
+                          className={
+                            isMine
+                              ? 'font-bold text-[var(--accent-ink)]'
+                              : 'font-medium text-[var(--ink-primary)]'
+                          }
+                        >
+                          {isMine ? `내 구간 ${item.label}` : item.label}
+                        </span>
+                        <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-secondary)]">
+                          {item.sharePct}%
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, item.sharePct)}%`,
+                            backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="text-xs font-bold text-[var(--ink-secondary)]">삶의 핵심 축</div>
+                {activeTierStats.lifeAxes.slice(0, 6).map((item) => {
+                  const isMine = item.key === simState.result?.openEnding.lifeAxis;
+                  return (
+                    <div key={item.key}>
+                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                        <span
+                          className={
+                            isMine
+                              ? 'font-bold text-[var(--accent-ink)]'
+                              : 'font-medium text-[var(--ink-primary)]'
+                          }
+                        >
+                          {isMine ? `내 궤적 ${item.label}` : item.label}
+                        </span>
+                        <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-secondary)]">
+                          {item.sharePct}%
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, item.sharePct)}%`,
+                            backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-6">{renderArchiveDrawer()}</div>
           </div>
 
           <p className="text-center text-xs text-[var(--ink-muted)]">

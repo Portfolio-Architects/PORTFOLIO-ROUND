@@ -412,20 +412,21 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'career_27_salary_negotiation',
             choiceId: 'competitive_double_digit_ask',
-            successProb: 0.48 + (state.stats.career >= 62 ? 0.14 : 0),
+            successProb: 0.54 + (state.stats.career >= 62 ? 0.14 : 0),
             ctx,
             preview: {
-              incomeMultiplier: 1.08,
-              statsDelta: { career: 6, happiness: 2 },
+              incomeMultiplier: 1.15,
+              statsDelta: { career: 8, happiness: 3 },
             },
             success: {
-              incomeMultiplier: 1.14,
-              statsDelta: { career: 8, happiness: 5 },
-              outcomeText: '객관적인 시장 연봉표로 끝까지 밀어붙여 두 자릿수 인상을 관철했습니다.',
+              incomeMultiplier: 1.22,
+              windfallCashMan: 450,
+              statsDelta: { career: 10, happiness: 6 },
+              outcomeText: '객관적인 시장 연봉표로 끝까지 밀어붙여 두 자릿수 인상과 특별 성과급까지 관철했습니다.',
             },
             failure: {
-              incomeMultiplier: 1.03,
-              statsDelta: { career: 4, happiness: -2, literacy: 2 },
+              incomeMultiplier: 1.05,
+              statsDelta: { career: 5, happiness: -2, literacy: 3 },
               outcomeText: '요구한 인상 폭은 꺾였지만 협상 테이블에서 존재감을 확실히 각인시켰습니다.',
             },
           }),
@@ -1751,7 +1752,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'take_package_irp',
-        label: '명예퇴직을 수락하고 위로금을 IRP와 배당 계좌로 운용하기',
+        label: (_state, market) =>
+          market.year < 2012
+            ? '명예퇴직을 수락하고 위로금을 정기예금과 배당주로 운용하기'
+            : '명예퇴직을 수락하고 위로금을 IRP와 배당 계좌로 운용하기',
         detail: '퇴직소득세 감면과 현금흐름을 확보하며 가벼운 일로 옮깁니다.',
         effect: {
           setCareer: 'freelancer',
@@ -1868,7 +1872,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           statsDelta: { literacy: 8, happiness: 3 },
           addFlags: ['pension_disciplined'],
-          outcomeText: '국민연금 퇴직연금 개인연금 수령 순서를 정리해 세금 누수를 막았습니다.',
+          outcomeText: '노후 연금과 저축 수령 순서를 정리해 세금 누수를 막았습니다.',
         },
       },
       {
@@ -2144,9 +2148,11 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'max_pension_tax_credit',
         label: (_state, market) =>
-          market.year < 2012
-            ? '남은 근로소득 기간에 개인연금 저축 한도를 꽉 채우기'
-            : '남은 근로소득 기간에 연금저축과 IRP 한도를 꽉 채우기',
+          market.year < 1994
+            ? '남은 근로소득 기간에 장기 저축과 노후 자금을 꽉 채우기'
+            : market.year < 2012
+              ? '남은 근로소득 기간에 개인연금 저축 한도를 꽉 채우기'
+              : '남은 근로소득 기간에 연금저축과 IRP 한도를 꽉 채우기',
         detail: '세액공제와 노후 연금을 마지막까지 끌어올립니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({

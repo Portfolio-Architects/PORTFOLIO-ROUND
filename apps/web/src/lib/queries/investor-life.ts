@@ -4,12 +4,13 @@ import {
   extractExcerpt,
   type SectorCode,
 } from '@second-order/shared';
-import { type DbClient } from '../db.js';
+import { type DbClient, runDbBatch } from '../db.js';
 import {
   buildBaselineInvestorLifeStats,
   buildInvestorLifeStatsSnapshot,
   type InvestorLifeStatsSnapshot,
-  type RawInvestorLifeBucketRow,
+  type RawOpenBucketRow,
+  type RawOpenSummaryRow,
 } from '../investor-life/stats.js';
 import type { InvestorLifeStatsSubmission } from '../investor-life/stats-schema.js';
 import type { BirthTierId } from '../investor-life/types.js';
@@ -30,18 +31,28 @@ export async function fetchInvestorLifeStatsSnapshot(
   birthTier: BirthTierId,
 ): Promise<InvestorLifeStatsSnapshot> {
   try {
-    const res = await db
-      .prepare(`
-        SELECT ending_id, submission_count
-        FROM investor_life_ending_buckets
-        WHERE birth_tier = ?
-      `)
-      .bind(birthTier)
-      .all<RawInvestorLifeBucketRow>();
+    const [summary, bucketsRes] = await Promise.all([
+      db
+        .prepare(`
+          SELECT birth_tier, total_runs, lifespan_age_sum, retired_60_count, cyber_longevity_count
+          FROM investor_life_open_summary
+          WHERE birth_tier = ?
+        `)
+        .bind(birthTier)
+        .first<RawOpenSummaryRow>(),
+      db
+        .prepare(`
+          SELECT dimension, bucket_key, run_count
+          FROM investor_life_open_buckets
+          WHERE birth_tier = ?
+        `)
+        .bind(birthTier)
+        .all<RawOpenBucketRow>(),
+    ]);
 
-    return buildInvestorLifeStatsSnapshot(birthTier, res.results ?? []);
+    return buildInvestorLifeStatsSnapshot(birthTier, summary ?? null, bucketsRes.results ?? []);
   } catch {
-    // Graceful baseline fallback if migration 0012 has not run yet
+    // Graceful baseline fallback if migration 0014 has not run yet
     return buildBaselineInvestorLifeStats(birthTier, 0);
   }
 }
@@ -147,19 +158,49 @@ export async function submitAnonymousInvestorLifeRun(
     }
   }
 
-  // Step 3: Upsert anonymous ending bucket count
-  await db
-    .prepare(
-      `INSERT INTO investor_life_ending_buckets
-         (birth_tier, ending_id, submission_count, updated_at)
-       VALUES (?, ?, 1, ?)
-       ON CONFLICT(birth_tier, ending_id)
-       DO UPDATE SET
-         submission_count = submission_count + 1,
-         updated_at = excluded.updated_at`,
-    )
-    .bind(submission.birthTier, submission.endingId, nowIso)
-    .run();
+  // Step 3: Batch upsert anonymous open summary + wealth_band + life_axis buckets
+  const retired60Inc = submission.endReason === 'retirement_60' ? 1 : 0;
+  const cyberLongevityInc =
+    submission.endReason === 'cyber_transcendence' || submission.finalAge >= 100 ? 1 : 0;
+
+  await runDbBatch(db, [
+    db
+      .prepare(
+        `INSERT INTO investor_life_open_summary
+           (birth_tier, total_runs, lifespan_age_sum, retired_60_count, cyber_longevity_count, updated_at)
+         VALUES (?, 1, ?, ?, ?, ?)
+         ON CONFLICT(birth_tier)
+         DO UPDATE SET
+           total_runs = total_runs + 1,
+           lifespan_age_sum = lifespan_age_sum + excluded.lifespan_age_sum,
+           retired_60_count = retired_60_count + excluded.retired_60_count,
+           cyber_longevity_count = cyber_longevity_count + excluded.cyber_longevity_count,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(submission.birthTier, submission.finalAge, retired60Inc, cyberLongevityInc, nowIso),
+    db
+      .prepare(
+        `INSERT INTO investor_life_open_buckets
+           (birth_tier, dimension, bucket_key, run_count, updated_at)
+         VALUES (?, 'wealth_band', ?, 1, ?)
+         ON CONFLICT(birth_tier, dimension, bucket_key)
+         DO UPDATE SET
+           run_count = run_count + 1,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(submission.birthTier, submission.wealthBand, nowIso),
+    db
+      .prepare(
+        `INSERT INTO investor_life_open_buckets
+           (birth_tier, dimension, bucket_key, run_count, updated_at)
+         VALUES (?, 'life_axis', ?, 1, ?)
+         ON CONFLICT(birth_tier, dimension, bucket_key)
+         DO UPDATE SET
+           run_count = run_count + 1,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(submission.birthTier, submission.lifeAxis, nowIso),
+  ]);
 
   // Step 4: Prune at most 50 expired dedup records older than 7 days
   try {

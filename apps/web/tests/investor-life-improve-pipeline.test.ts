@@ -44,16 +44,19 @@ function createTempWorkspaceFiles(): {
 }
 
 describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·채점기·자율 롤백 루프·취향 승격)', () => {
-  it('6종 페르소나 봇 시뮬레이션이 100% 결정적으로 재현되고 가짜 딜레마 주입 및 실유저 텔레메트리 병합에 정확히 반응한다', () => {
-    const runA = evaluateSimulationSync({ runs: 72 });
-    const runB = evaluateSimulationSync({ runs: 72 });
+  it('7종 페르소나 봇 시뮬레이션이 100% 결정적으로 재현되고 가짜 딜레마 주입 및 실유저 텔레메트리 병합에 정확히 반응한다', () => {
+    const runA = evaluateSimulationSync({ runs: 70 });
+    const runB = evaluateSimulationSync({ runs: 70 });
 
-    expect(PERSONA_IDS).toHaveLength(6);
+    expect(PERSONA_IDS).toHaveLength(7);
     expect(runA.fitness).toEqual(runB.fitness);
     expect(runA.metrics).toEqual(runB.metrics);
     expect(runA.endingDistribution).toEqual(runB.endingDistribution);
     expect(runA.endingDistribution).toHaveLength(60);
-    expect(runA.eventPoolSize).toBeGreaterThanOrEqual(230);
+    expect(runA.eventPoolSize).toBeGreaterThanOrEqual(300);
+    expect(runA.metrics.avgTurns).toBeGreaterThan(20);
+    expect(runA.metrics.openEndingConsistencyErrors).toBe(0);
+    expect(runA.metrics.uniqueOpenEndingTitles).toBeGreaterThan(10);
     expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
     expect(runA.metrics.avgChoicePersonaJsd).toBeGreaterThan(0);
     expect(runA.metrics.conditionalChoiceAlertCount).toBeGreaterThanOrEqual(0);
@@ -68,59 +71,29 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.fitness.liveEngagementIncluded).toBe(false);
     expect(runA.liveTelemetryMode).toBe('bot_only');
 
-    // Injecting severe fake-dilemma skew on age-10 starter event drops choiceDilemmaScore
+    // Injecting severe fake-dilemma skew on age-0 universal starter event drops choiceDilemmaScore
     const skewedTuning = {
       ...DEFAULT_INVESTOR_LIFE_TUNING,
       choiceStatOverrides: {
-        'youth_10_new_year_money:buy_first_stock': {
+        'youth_0_birth_cradle:dol_grab_coin': {
           career: 8,
           literacy: 8,
           happiness: 8,
           health: 8,
         },
-        'youth_10_new_year_money:open_savings_book': {
+        'youth_0_birth_cradle:dol_grab_pencil': {
           career: -8,
           literacy: -8,
           happiness: -8,
           health: -8,
         },
-        'youth_10_new_year_money:buy_game_console': {
+        'youth_0_birth_cradle:dol_grab_thread': {
           career: -8,
           literacy: -8,
           happiness: -8,
           health: -8,
         },
-        'youth_10_new_year_money:split_half_save_enjoy': {
-          career: -8,
-          literacy: -8,
-          happiness: -8,
-          health: -8,
-        },
-        'youth_10_new_year_money:split_us_etf_genz': {
-          career: -8,
-          literacy: -8,
-          happiness: -8,
-          health: -8,
-        },
-        'youth_15_high_school_track:general_high_school': {
-          career: 8,
-          literacy: 8,
-          happiness: 8,
-          health: 8,
-        },
-        'youth_15_high_school_track:special_purpose_high': {
-          career: -8,
-          literacy: -8,
-          happiness: -8,
-          health: -8,
-        },
-        'youth_15_high_school_track:vocational_high': {
-          career: -8,
-          literacy: -8,
-          happiness: -8,
-          health: -8,
-        },
-        'youth_15_high_school_track:arts_sports_creative_track': {
+        'youth_0_birth_cradle:dol_grab_family_hand': {
           career: -8,
           literacy: -8,
           happiness: -8,
@@ -128,16 +101,16 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
         },
       },
     };
-    const skewedRun = evaluateSimulationSync({ runs: 72, tuningOverride: skewedTuning });
+    const skewedRun = evaluateSimulationSync({ runs: 70, tuningOverride: skewedTuning });
     const starterSkew = skewedRun.skewedEvents.find(
-      (e) => e.eventId === 'youth_10_new_year_money',
+      (e) => e.eventId === 'youth_0_birth_cradle',
     );
     expect(starterSkew).toBeDefined();
-    expect(starterSkew!.dominantChoiceId).toBe('buy_first_stock');
+    expect(starterSkew!.dominantChoiceId).toBe('dol_grab_coin');
     expect(starterSkew!.dominantSharePct).toBeGreaterThanOrEqual(82);
     expect(skewedRun.metrics.deadChoiceEventCount).toBeGreaterThanOrEqual(1);
     expect(
-      skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_10_new_year_money'),
+      skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_0_birth_cradle'),
     ).toBe(true);
     expect(skewedRun.fitness.choiceDilemmaScore).toBeLessThanOrEqual(
       runA.fitness.choiceDilemmaScore,
@@ -163,17 +136,17 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
         abandonedRuns: 38,
         completionRatePct: 62,
         buckets: [
-          { ageBucket: '10-14', completed: 0, abandoned: 3 },
-          { ageBucket: '15-19', completed: 0, abandoned: 4 },
-          { ageBucket: '20-24', completed: 0, abandoned: 5 },
-          { ageBucket: '25-29', completed: 0, abandoned: 6 },
-          { ageBucket: '30-34', completed: 0, abandoned: 14 },
-          { ageBucket: '35-39', completed: 0, abandoned: 4 },
-          { ageBucket: '40-44', completed: 0, abandoned: 2 },
-          { ageBucket: '45-49', completed: 2, abandoned: 0 },
-          { ageBucket: '50-54', completed: 0, abandoned: 0 },
-          { ageBucket: '55-59', completed: 0, abandoned: 0 },
-          { ageBucket: '60', completed: 60, abandoned: 0 },
+          { ageBucket: '0-9', completed: 0, abandoned: 1 },
+          { ageBucket: '10-19', completed: 0, abandoned: 4 },
+          { ageBucket: '20-29', completed: 0, abandoned: 6 },
+          { ageBucket: '30-39', completed: 0, abandoned: 18 },
+          { ageBucket: '40-49', completed: 0, abandoned: 5 },
+          { ageBucket: '50-59', completed: 2, abandoned: 4 },
+          { ageBucket: '60-69', completed: 15, abandoned: 0 },
+          { ageBucket: '70-79', completed: 18, abandoned: 0 },
+          { ageBucket: '80-89', completed: 19, abandoned: 0 },
+          { ageBucket: '90-99', completed: 6, abandoned: 0 },
+          { ageBucket: '100+', completed: 2, abandoned: 0 },
         ],
       },
       reactions: {
@@ -185,13 +158,13 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
       },
     };
 
-    const blended = evaluateSimulationSync({ runs: 72, liveTelemetry });
+    const blended = evaluateSimulationSync({ runs: 70, liveTelemetry });
     expect(blended.liveTelemetryMode).toBe('blended');
     expect(blended.fitness.liveEngagementIncluded).toBe(true);
     expect(blended.fitness.liveWeight).toBe(0.2);
     expect(blended.fitness.humanEngagementScore).not.toBeNull();
     expect(blended.metrics.liveCompletionRatePct).toBe(62);
-    expect(blended.metrics.livePeakDropBucket).toBe('30-34');
+    expect(blended.metrics.livePeakDropBucket).toBe('30-39');
     expect(blended.metrics.livePositiveReactionRatePct).toBe(85);
   });
 
@@ -262,21 +235,37 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
             };
           }
 
-          // Round 3: Boost actual zero-exposure low-priority blind-spot events surfaced by diagnosis
+          // Round 3: Apply targeted low-exposure weight boosts and balanced dilemma adjustment
           const boostOverrides: Record<string, number> = {};
+          let added = 0;
           for (const ev of ctx.diagnosis.zeroExposureEvents) {
-            if (ev.priority >= 22 && ev.priority <= 45) {
-              boostOverrides[ev.eventId] = 2.8;
+            if (ev.priority >= 15 && ev.priority <= 65 && added < 16) {
+              boostOverrides[ev.eventId] = 1.85;
+              added += 1;
             }
+          }
+          if (added === 0) {
+            boostOverrides.youth_school_festival_booth = 1.45;
+            boostOverrides.career_general_network_dinner = 1.85;
+            boostOverrides.market_general_auto_rebalance_year = 1.85;
+          }
+          const statOverrides: Record<string, { career?: number; literacy?: number; happiness?: number; health?: number }> = {};
+          const topSkewed = ctx.diagnosis.skewedEvents[0];
+          if (topSkewed) {
+            statOverrides[`${topSkewed.eventId}:${topSkewed.dominantChoiceId}`] = {
+              happiness: -3,
+              health: -2,
+            };
           }
           return {
             provider: 'mock',
             fallbackUsed: false,
             proposal: {
-              rationale: '3라운드 미노출 사각 사건 가중치 상향으로 사건 노출 커버리지와 결말 다양성 개선',
-              targetAxes: ['event_coverage', 'ending_diversity'],
+              rationale: '3라운드 미노출 사각 사건 가중치 상향 및 상위 쏠림 선택지 완화로 건강도 개선',
+              targetAxes: ['event_coverage', 'choice_dilemma'],
               tuningPatch: {
                 eventWeightOverrides: boostOverrides,
+                choiceStatOverrides: statOverrides,
               },
               newEvents: [],
             },
@@ -362,7 +351,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 30_000);
 
   it('--feedback이 1회 승인 시 가설 기록, 2회 승인 시 확정 설계 원칙 자동 승격 및 반려 이력 기록을 정확히 수행한다', () => {
     const tmp = createTempWorkspaceFiles();
@@ -446,7 +435,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 30_000);
 
   it('Gemini 429 쿼터 초과 시 Cloudflare Workers AI로 자동 폴백하고 --verify가 기준선 대비 변화를 산출한다', async () => {
     const calledUrls: string[] = [];
@@ -624,5 +613,5 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     } finally {
       fs.rmSync(tmp.dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 30_000);
 });

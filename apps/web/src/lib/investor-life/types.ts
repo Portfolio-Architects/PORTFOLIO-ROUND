@@ -1,8 +1,42 @@
 export type CohortId =
+  | 'colonial_dawn'
+  | 'war_reconstruct'
+  | 'baby_boom_miracle'
   | 'gen_x_industrial'
   | 'imf_dotcom'
   | 'millennial_yeonkkeul'
-  | 'gen_z_ai';
+  | 'gen_z_ai'
+  | 'gen_alpha_cyber';
+
+export type EraPhase =
+  | 'pre_market_colonial'
+  | 'liberation_war'
+  | 'industrial_early'
+  | 'modern_korea'
+  | 'near_future_ai'
+  | 'far_future_bio';
+
+export type InvestDepthTier = 'everyday' | 'practical' | 'deep';
+
+export type LifeAxisId =
+  | 'ordinary_steady'
+  | 'family_warmth'
+  | 'home_roots'
+  | 'career_craft'
+  | 'compound_investor'
+  | 'entrepreneur_builder'
+  | 'crisis_survivor'
+  | 'minimal_freedom'
+  | 'late_care_giver'
+  | 'bio_longevity';
+
+export type WealthBandId =
+  | 'debt'
+  | 'under_1eok'
+  | '1_to_3eok'
+  | '3_to_6eok'
+  | '6_to_10eok'
+  | 'over_10eok';
 
 export type RegionId =
   | 'seoul_gangnam'
@@ -22,6 +56,7 @@ export type TraitId =
   | 'curious';
 
 export type CareerId =
+  | 'infant'
   | 'student'
   | 'conglomerate'
   | 'tech_it'
@@ -175,9 +210,12 @@ export interface EventChoiceEffect {
   usStockDeltaMan?: number;
   highRiskDeltaMan?: number;
   debtDeltaMan?: number;
+  /** Court-ordered debt write-down (개인회생/채무조정) that reduces debt without cash minting */
+  debtForgiveMan?: number;
   incomeDeltaMan?: number;
   incomeMultiplier?: number;
   livingCostDeltaMan?: number;
+  pensionDeltaMan?: number;
   statsDelta?: Partial<LifeStats>;
   setCareer?: CareerId;
   setCareerTitle?: string;
@@ -194,7 +232,26 @@ export interface EventChoiceEffect {
   removeFlags?: string[];
   addChildhoodHabit?: string;
   incrementScamsDodged?: number;
+  /** Early FIRE now transitions career to retired & continues playing through longevity */
   triggerEarlyFire?: boolean;
+  /** Adjusts internal investment domain depth (0..100) silently based on player choices */
+  investDepthDelta?: number;
+  /** Far-future (2056+) artificial organ / longevity augmentation stage delta (clamped 0..3) */
+  bioAugmentDelta?: number;
+  /** Annual far-future bio-organ maintenance cost delta in 만원 */
+  bioMaintenanceDeltaMan?: number;
+  /** Age 60 optional retirement settlement trigger */
+  triggerOptionalRetirement60?: boolean;
+  /** Far-future 115+ digital consciousness transcendence ending trigger */
+  triggerCyberTranscendence?: boolean;
+  /** Fatal crisis branch failure or voluntary natural closure */
+  triggerPassing?: 'natural_passing' | 'health_passing' | 'crisis_passing';
+  /** Activates reverse mortgage annual cashflow for senior homeowners */
+  enableReverseMortgage?: boolean;
+  /** Immediately chains to another event in the SAME calendar year (delayYears = 0) */
+  chainNextEventId?: string;
+  /** Concise ripple line logged in CumulativeImpactLedger */
+  rippleLabel?: string;
   startArcId?: string;
   scheduleEvent?: {
     eventId: string;
@@ -241,10 +298,19 @@ export interface LifeEventDefinition {
   category: EventCategory;
   minAge: number;
   maxAge: number;
+  minYear?: number;
+  maxYear?: number;
   priority?: number;
   selectionWeight?: number;
+  minInvestDepth?: number;
+  maxInvestDepth?: number;
+  depthAffinity?: InvestDepthTier;
   /** True for Stage 2~4 arc chapters that only fire when scheduled by a prior choice */
   isScheduledOnly?: boolean;
+  /** True for same-year multi-step inflection follow-up events triggered via chainNextEventId */
+  isCrisisSubStep?: boolean;
+  /** True for pre-60 fatal health/accident/era survival branch cards triggered by mortality roll */
+  isMortalityCrisis?: boolean;
   declarativeAudit?: DeclarativeEventAuditMeta;
   title: string | ((state: LifeSimState, market: YearlyMarketData) => string);
   description: string | ((state: LifeSimState, market: YearlyMarketData) => string);
@@ -252,14 +318,63 @@ export interface LifeEventDefinition {
   choices: LifeEventChoice[];
 }
 
+export interface CumulativeRipple {
+  age: number;
+  year: number;
+  label: string;
+  category: 'habit' | 'career' | 'finance' | 'family' | 'health' | 'era';
+}
+
+export interface CumulativeImpactLedger {
+  choiceCashFlowMan: number;
+  choiceIncomeDeltaMan: number;
+  choiceLivingCostDeltaMan: number;
+  marketCompoundGainMan: number;
+  choiceStatTotals: LifeStats;
+  activeRipples: CumulativeRipple[];
+}
+
+export interface TurnTransitionSummary {
+  fromAge: number;
+  toAge: number;
+  fromYear: number;
+  toYear: number;
+  yearsElapsed: number;
+  choiceLabel: string;
+  outcomeText: string;
+  netWorthDeltaMan: number;
+  incomeDeltaMan: number;
+  livingCostDeltaMan: number;
+  statDeltas: LifeStats;
+  skippedNote?: string;
+}
+
+export interface ComposedLifeEnding {
+  signature: string;
+  title: string;
+  subtitle: string;
+  paragraphs: string[];
+  legacyLine: string;
+  lifespanLabel: string;
+  lifeAxis: LifeAxisId;
+  lifeAxisLabel: string;
+  wealthBand: WealthBandId;
+  tags: string[];
+}
+
 export interface ChronicleEntry {
   age: number;
   year: number;
+  toAge?: number;
+  toYear?: number;
+  yearsElapsed?: number;
   eventId: string;
   eventTitle: string;
   choiceLabel: string;
   outcomeText: string;
   netWorthMan: number;
+  netWorthDeltaMan?: number;
+  rippleLabel?: string;
   isMilestone: boolean;
   milestoneTag?: string;
   statDeltas: LifeStats;
@@ -276,7 +391,12 @@ export interface NetWorthPoint {
   milestoneLabel?: string;
 }
 
-export type LifeEndReason = 'retirement_60' | 'early_fire' | 'bankruptcy' | 'health_crisis';
+export type LifeEndReason =
+  | 'natural_passing'
+  | 'health_passing'
+  | 'crisis_passing'
+  | 'cyber_transcendence'
+  | 'retirement_60';
 
 export interface EndingDefinition {
   id: EndingId;
@@ -295,9 +415,13 @@ export interface ButterflyImpact {
 
 export interface LifeSimResult {
   ending: EndingDefinition;
+  openEnding: ComposedLifeEnding;
   endReason: LifeEndReason;
   finalAge: number;
   finalYear: number;
+  turnCount: number;
+  investDepth: number;
+  bioAugmentLevel: number;
   finalNetWorthMan: number;
   peakNetWorthMan: number;
   finalFinancialAssetsMan: number;
@@ -308,6 +432,7 @@ export interface LifeSimResult {
   peerComparisonLine: string;
   butterflyEffects: ButterflyImpact[];
   keyMilestones: ChronicleEntry[];
+  ledger: CumulativeImpactLedger;
 }
 
 export interface LifeSimState {
@@ -316,6 +441,13 @@ export interface LifeSimState {
   phase: 'birth' | 'playing' | 'ended';
   age: number;
   year: number;
+  turnCount: number;
+  investDepth: number;
+  bioAugmentLevel: number;
+  bioMaintenanceCostMan: number;
+  annualPensionMan: number;
+  reverseMortgageActive: boolean;
+  pendingBankruptcyRehab: boolean;
   currentRegion: RegionId;
   career: CareerId;
   careerTitle: string;
@@ -342,6 +474,8 @@ export interface LifeSimState {
   scamsDodged: number;
   homeOwnedYears: number;
   childhoodHabits: string[];
+  ledger: CumulativeImpactLedger;
+  lastTransition: TurnTransitionSummary | null;
   currentMarket: YearlyMarketData;
   currentEvent: LifeEventDefinition | null;
   lastFeedback: string | null;

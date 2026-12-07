@@ -1,0 +1,477 @@
+import { BIRTH_TIER_META, formatKrwMan, REGION_META } from './birth.js';
+import {
+  classifyWealthBand,
+  getAdaptiveCityLabel,
+  getAdaptiveHousingLabel,
+  getEraDisplayName,
+  getInvestDepthTier,
+  LIFE_AXIS_LABELS,
+} from './era-context.js';
+import type {
+  ComposedLifeEnding,
+  LifeAxisId,
+  LifeEndReason,
+  LifeSimState,
+  WealthBandId,
+} from './types.js';
+
+export function classifyLifeAxis(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+  netWorthMan: number,
+): LifeAxisId {
+  if (endReason === 'cyber_transcendence') {
+    return 'bio_longevity';
+  }
+
+  const hasFlag = (f: string) => state.flags.includes(f);
+  const stocksMan = state.krStockMan + state.usStockMan;
+
+  const scores: Array<{ axis: LifeAxisId; score: number }> = [
+    {
+      axis: 'bio_longevity',
+      score:
+        (state.bioAugmentLevel >= 2 && state.age >= 100
+          ? 76
+          : state.bioAugmentLevel >= 1 && state.age >= 104
+            ? 66
+            : state.bioAugmentLevel >= 2 && state.age >= 88
+              ? 48
+              : 0),
+    },
+    {
+      axis: 'crisis_survivor',
+      score:
+        (hasFlag('bankruptcy_rehab_done') ? 64 : 0) +
+        (hasFlag('survived_korean_war') ? 52 : 0) +
+        (state.lowestNetWorthMan <= -4000 && netWorthMan >= 15000 ? 44 : 0) +
+        (state.crashesSurvived >= 8 ? 22 : 0),
+    },
+    {
+      axis: 'entrepreneur_builder',
+      score:
+        (state.career === 'startup_founder' ? 52 : 0) +
+        (hasFlag('arc_startup_success') ? 32 : 0) +
+        (hasFlag('startup_founder') || hasFlag('arc_startup_active') ? 30 : 0) +
+        (hasFlag('arc_side_success') ? 34 : 0) +
+        (hasFlag('side_hustler') ? 14 : 0),
+    },
+    {
+      axis: 'compound_investor',
+      score:
+        (state.investDepth >= 64 ? 26 : state.investDepth >= 48 ? 14 : 0) +
+        (stocksMan >= 45000 ? 30 : stocksMan >= 22000 ? 18 : 0) +
+        (hasFlag('early_fire_accepted') ? 30 : 0) +
+        (hasFlag('childhood_shareholder') ? 12 : 0) +
+        (hasFlag('arc_value_success') ||
+        hasFlag('arc_leverage_success') ||
+        hasFlag('arc_dividend_success')
+          ? 22
+          : 0),
+    },
+    {
+      axis: 'home_roots',
+      score:
+        (state.housing === 'owner' ? 24 : 0) +
+        (state.homeOwnedYears >= 20 ? 26 : state.homeOwnedYears >= 10 ? 16 : 0) +
+        (state.homeValueMan >= 45000 && state.homeValueMan >= stocksMan ? 18 : 0) +
+        (hasFlag('arc_realestate_success') ? 22 : 0),
+    },
+    {
+      axis: 'career_craft',
+      score:
+        (state.stats.career >= 78 ? 32 : state.stats.career >= 66 ? 18 : 0) +
+        (state.career === 'professional' ||
+        state.career === 'public_servant' ||
+        state.career === 'freelancer'
+          ? 18
+          : 0) +
+        (hasFlag('arc_corporate_success') || hasFlag('arc_pivot_success') ? 26 : 0) +
+        (hasFlag('job_hopper') ? 12 : 0),
+    },
+    {
+      axis: 'family_warmth',
+      score:
+        (hasFlag('married') ? 18 : 0) +
+        (hasFlag('has_child') ? 18 : 0) +
+        (state.stats.happiness >= 74 ? 26 : state.stats.happiness >= 62 ? 14 : 0) +
+        (state.investDepth < 46 ? 10 : 0),
+    },
+    {
+      axis: 'late_care_giver',
+      score:
+        (hasFlag('arc_family_active') || hasFlag('arc_family_success') ? 44 : 0) +
+        (hasFlag('grandchild_supported') ? 28 : 0) +
+        (hasFlag('family_care_pillar') ? 28 : 0),
+    },
+    {
+      axis: 'minimal_freedom',
+      score:
+        (state.annualLivingCostMan <= 2200 ? 28 : state.annualLivingCostMan <= 2550 ? 14 : 0) +
+        (hasFlag('rural_homestead') ? 32 : 0) +
+        (hasFlag('global_nomad_track') ? 32 : 0) +
+        (state.allocation.cashPct >= 60 && state.investDepth < 44 ? 18 : 0),
+    },
+    {
+      axis: 'ordinary_steady',
+      score: 40,
+    },
+  ];
+
+  scores.sort((a, b) => b.score - a.score);
+  return scores[0]?.axis ?? 'ordinary_steady';
+}
+
+function getShortCityName(cityName: string, birthYear: number): string {
+  if (birthYear < 1945 && cityName.startsWith('서울')) return '경성';
+  const parts = cityName.split(' ');
+  if (parts.length >= 2) {
+    const first = parts[0]!;
+    const second = parts[1]!;
+    if (first === '서울') return second.replace(/구$/, '');
+    if (['경기', '충남', '충북', '전북', '전남', '경북', '경남', '강원'].includes(first)) {
+      return second.replace(/[시군구]$/, '');
+    }
+    return first;
+  }
+  return cityName;
+}
+
+function getEraPrefix(state: LifeSimState): string {
+  const { birthYear, birthCityName } = state.profile;
+  const city = getShortCityName(birthCityName, birthYear);
+  if (state.flags.includes('survived_korean_war')) return `${city}에서 전쟁을 건너`;
+  if (birthYear < 1930) return `${city}에서 격변의 세기를 건너`;
+  if (birthYear < 1950) return `${city}에서 전후 세월을 뚫고`;
+  if (birthYear < 1965) return `${city}에서 산업화 세월을 밟아`;
+  if (state.flags.includes('survived_imf') && birthYear <= 1982) {
+    return `${city}에서 외환위기를 넘겨`;
+  }
+  if (state.flags.includes('moved_to_seoul')) return `${city}에서 상경해`;
+  if (birthYear >= 2006) return `${birthYear}년 ${city}에서 자라`;
+  return `${birthYear}년생 ${city} 출신으로`;
+}
+
+function getTrajectoryClause(
+  state: LifeSimState,
+  lifeAxis: LifeAxisId,
+  wealthBand: WealthBandId,
+): string {
+  const hasFlag = (f: string) => state.flags.includes(f);
+  const depthTier = getInvestDepthTier(state.investDepth);
+
+  if (wealthBand === 'debt') {
+    if (hasFlag('bankruptcy_rehab_done')) return '채무의 바닥을 버텨 내며';
+    if (lifeAxis === 'entrepreneur_builder') return '사업의 풍파와 빚을 안고';
+    if (lifeAxis === 'family_warmth' || lifeAxis === 'late_care_giver') {
+      return '가족의 짐을 짊어지고';
+    }
+    return '적자 가계의 무게를 견디며';
+  }
+
+  switch (lifeAxis) {
+    case 'bio_longevity':
+      return state.bioAugmentLevel >= 2
+        ? '인공장기로 백 년의 벽을 넘어'
+        : '바이오 의학으로 시간을 늘려';
+    case 'crisis_survivor':
+      return hasFlag('bankruptcy_rehab_done')
+        ? '빚의 바닥에서 다시 일어서'
+        : '거센 위기들을 몸으로 버텨';
+    case 'entrepreneur_builder':
+      return hasFlag('arc_startup_success')
+        ? '사업의 고비를 뚫고 결실을 거둬'
+        : '자기 일의 현장을 지켜 내며';
+    case 'compound_investor':
+      return hasFlag('early_fire_accepted')
+        ? '이른 자립과 복리로 시간을 사며'
+        : '오랜 분산과 복리로 자산을 키워';
+    case 'home_roots':
+      return state.mortgageDebtMan <= 100
+        ? '빚 없는 내 집을 세워'
+        : '내 집 한 채에 뿌리를 내려';
+    case 'career_craft':
+      return '본업 실력과 경력을 갈고닦아';
+    case 'family_warmth':
+      return '가족과 보낸 시간을 앞세워';
+    case 'late_care_giver':
+      return '가족 돌봄의 책임을 지켜 내며';
+    case 'minimal_freedom':
+      return depthTier === 'everyday'
+        ? '소박한 일상과 여유를 지켜'
+        : '낮은 고정비로 자기 속도를 지켜';
+    case 'ordinary_steady':
+      return wealthBand === 'over_10eok' || wealthBand === '6_to_10eok'
+        ? '성실한 하루를 차곡차곡 쌓아'
+        : '흔들리는 날에도 일상을 지켜';
+  }
+}
+
+function getClosureNoun(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+  lifeAxis: LifeAxisId,
+  wealthBand: WealthBandId,
+): string {
+  const age = state.age;
+  if (endReason === 'retirement_60') {
+    if (wealthBand === 'debt') return '60세에 숨을 고른 생활인';
+    if (wealthBand === 'over_10eok') return '60세에 여유를 쥔 은퇴자';
+    if (lifeAxis === 'compound_investor') return '60세 은퇴를 연 투자자';
+    if (lifeAxis === 'family_warmth') return '60세에 가족과 웃는 가장';
+    return '60세 은퇴를 마친 사람';
+  }
+  if (endReason === 'cyber_transcendence') {
+    return `${age}세에 디지털로 이어진 개척자`;
+  }
+  if (age < 60) {
+    if (endReason === 'crisis_passing') return `${age}세에 멈춘 치열한 기록`;
+    return `${age}세에 일찍 닫힌 한 평생`;
+  }
+  if (age >= 100) {
+    return state.bioAugmentLevel >= 1
+      ? `${age}년을 산 초장수 세대`
+      : `${age}년을 건넌 백 세 어른`;
+  }
+  if (wealthBand === 'debt') return `${age}세를 버텨 낸 생활인`;
+  if (wealthBand === 'over_10eok') return `${age}세를 누린 자산가`;
+  if (lifeAxis === 'family_warmth' || lifeAxis === 'late_care_giver') {
+    return `${age}세를 채운 든든한 가장`;
+  }
+  if (lifeAxis === 'compound_investor') return `${age}년을 완주한 장기 투자자`;
+  if (lifeAxis === 'career_craft') return `${age}세를 걸어온 현장 전문가`;
+  return `${age}년을 살아낸 보통 사람`;
+}
+
+function buildLifespanLabel(age: number, endReason: LifeEndReason): string {
+  if (endReason === 'retirement_60') return '60세 은퇴 정산';
+  if (endReason === 'cyber_transcendence') return `향년 ${age}세 의식 전이`;
+  return `향년 ${age}세`;
+}
+
+function buildTruthfulSubtitle(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+  netWorthMan: number,
+  wealthBand: WealthBandId,
+): string {
+  const age = state.age;
+  const nwText = formatKrwMan(netWorthMan);
+  const eraName = getEraDisplayName(state.year);
+
+  if (endReason === 'retirement_60') {
+    if (wealthBand === 'debt') {
+      return `순자산 ${nwText}의 적자 부담을 안은 채 예순의 정산 시점에서 한 걸음 멈춰 섰습니다.`;
+    }
+    if (wealthBand === 'under_1eok') {
+      return `순자산 ${nwText}으로 넉넉하지는 않지만 예순까지 버텨 내며 은퇴 정산을 마쳤습니다.`;
+    }
+    if (wealthBand === '1_to_3eok') {
+      return `순자산 ${nwText}을 손에 쥐고 예순의 갈림길에서 차분히 은퇴 정산을 선택했습니다.`;
+    }
+    if (wealthBand === '3_to_6eok') {
+      return `순자산 ${nwText}의 든든한 기반을 세우고 예순에 스스로 은퇴 정산을 택했습니다.`;
+    }
+    return `순자산 ${nwText}의 묵직한 결실을 거두고 예순에 여유 있게 은퇴 정산을 마쳤습니다.`;
+  }
+
+  if (endReason === 'cyber_transcendence') {
+    return `${eraName}에 인공장기와 의식 전이를 선택해 ${age}년의 육신 기록을 넘어 다음 장으로 이어졌습니다.`;
+  }
+
+  if (age < 60) {
+    if (wealthBand === 'debt') {
+      return `삶의 위기와 부채(${nwText})가 겹친 끝에 ${age}세의 이른 나이로 여정을 멈췄습니다.`;
+    }
+    return `아직 남은 시간이 많던 ${age}세에 갑작스러운 고비를 넘지 못하고 순자산 ${nwText}을 남긴 채 멈췄습니다.`;
+  }
+
+  if (wealthBand === 'debt') {
+    return `${age}년의 세월을 끝까지 걸어냈지만 마지막 통장에는 ${nwText}의 부채 흔적이 남았습니다.`;
+  }
+  if (wealthBand === 'under_1eok') {
+    return `큰돈을 모으지는 못했지만 ${nwText}의 소박한 살림으로 ${age}년의 긴 세월을 살아냈습니다.`;
+  }
+  if (wealthBand === '1_to_3eok') {
+    return `${nwText}의 소박하지만 단단한 기반 위에서 ${age}세까지 자신의 속도로 완주했습니다.`;
+  }
+  if (wealthBand === '3_to_6eok') {
+    return `${nwText}의 안정적인 자산과 함께 ${eraName}까지 ${age}년의 생애를 채웠습니다.`;
+  }
+  if (wealthBand === '6_to_10eok') {
+    return `긴 세월의 선택이 모여 ${nwText}의 여유로운 노후와 함께 ${age}세로 평생을 마무리했습니다.`;
+  }
+  return `출발선의 조건을 넘어 ${nwText}의 묵직한 자산과 이야기를 남기고 ${age}년의 여정을 닫았습니다.`;
+}
+
+function buildLegacyLine(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+  netWorthMan: number,
+  wealthBand: WealthBandId,
+): string {
+  const hasFamily = state.flags.includes('married') || state.flags.includes('has_child');
+  const hasCharity = state.flags.includes('charity_donor') || state.flags.includes('angel_backer');
+
+  if (endReason === 'cyber_transcendence') {
+    return netWorthMan > 0
+      ? `남긴 자산 ${formatKrwMan(netWorthMan)}은 신탁 기금으로 정리되고 기억의 기록만 디지털 공간에 남았습니다.`
+      : '물질적 유산보다 100년 넘게 살아낸 생생한 기억 자체가 다음 세대의 기록으로 남았습니다.';
+  }
+  if (endReason === 'retirement_60') {
+    if (wealthBand === 'debt') {
+      return '예순의 정산표에는 아직 갚아야 할 빚이 남아 있어 은퇴 뒤에도 검소한 생활이 이어집니다.';
+    }
+    if (wealthBand === 'under_1eok') {
+      return '통장 잔고는 얇지만 연금과 소일거리를 곁들여 담담하게 예순 이후를 준비합니다.';
+    }
+    return `예순까지 모은 ${formatKrwMan(netWorthMan)}을 바탕으로 남은 노후의 시간을 직접 설계합니다.`;
+  }
+  if (wealthBand === 'debt') {
+    return hasFamily
+      ? '남긴 부채는 한정승인으로 정리되었고 가족들에게는 끝까지 버텨 낸 기억만 남았습니다.'
+      : '크지 않은 짐과 부채 기록만 남기고 조용히 생의 장부를 덮었습니다.';
+  }
+  if (wealthBand === 'under_1eok') {
+    return hasFamily
+      ? `소박한 살림(${formatKrwMan(netWorthMan)})이지만 평생 함께 나눈 식탁과 사진첩이 가족의 유산이 되었습니다.`
+      : '필요한 만큼만 쓰고 남기지 않은 가벼운 삶으로 마지막 인사를 건넸습니다.';
+  }
+  if (hasCharity) {
+    return `남긴 자산 ${formatKrwMan(netWorthMan)} 가운데 일부를 장학과 이웃 나눔으로 환원하며 따뜻한 이름을 남겼습니다.`;
+  }
+  if (hasFamily) {
+    return `남긴 ${formatKrwMan(netWorthMan)}의 자산과 삶의 원칙이 자녀와 가족의 다음 출발선으로 이어졌습니다.`;
+  }
+  return `혼자 힘으로 일군 ${formatKrwMan(netWorthMan)}의 결실과 기록을 남긴 채 담담히 여정을 마쳤습니다.`;
+}
+
+function buildNarrativeParagraphs(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+  netWorthMan: number,
+  wealthBand: WealthBandId,
+  lifeAxis: LifeAxisId,
+): string[] {
+  const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
+  const tierShort = BIRTH_TIER_META[state.profile.birthTier].shortLabel;
+  const habitText =
+    state.childhoodHabits[0] ??
+    state.ledger.activeRipples[state.ledger.activeRipples.length - 1]?.label ??
+    '어린 시절의 소소한 일상 선택들이 성격을 빚어냈습니다';
+
+  // Paragraph 1: Origin & Youth roots
+  const p1 = `${state.profile.birthYear}년 ${cityLabel}의 ${tierShort} 가정에서 ${state.profile.traitLabel} 기질로 태어났습니다. ${habitText.endsWith('다') ? `${habitText}.` : `${habitText}에서 시작된 태도가 평생의 선택 기준이 되었습니다.`}`;
+
+  // Paragraph 2: Adult life, crises, everyday vs investor depth
+  const depthTier = getInvestDepthTier(state.investDepth);
+  const regionShort = REGION_META[state.currentRegion].shortLabel;
+  const housingLabel = getAdaptiveHousingLabel(state.housing, state.year);
+  const depthSentence =
+    depthTier === 'everyday'
+      ? '복잡한 시세판보다 일상과 가족, 당장의 살림을 챙기는 평범한 선택을 주로 이어 갔습니다.'
+      : depthTier === 'practical'
+        ? '본업과 생활의 균형을 맞추면서도 중요한 고비마다 저축과 자산 관리를 챙겼습니다.'
+        : '투자 공부를 깊게 파고들며 경기 순환과 자산 배분으로 긴 시간의 복리를 시험했습니다.';
+  const crisisSentence =
+    state.crashesSurvived >= 2
+      ? `살아가는 동안 ${state.crashesSurvived}차례의 큰 경제 충격을 정면으로 건너며 버티는 힘을 길렀습니다.`
+      : state.flags.includes('survived_korean_war')
+        ? '전쟁과 피난의 거친 세월을 살아남은 기억이 평생의 기준이 되었습니다.'
+        : `${regionShort}의 ${housingLabel}에서 ${state.careerTitle}의 자리를 지키며 묵묵히 세월을 쌓았습니다.`;
+  const p2 = `${depthSentence} ${crisisSentence}`;
+
+  // Paragraph 3: Final chapter & truthful state (zero contradiction)
+  let p3: string;
+  if (endReason === 'retirement_60') {
+    p3 =
+      wealthBand === 'debt' || wealthBand === 'under_1eok'
+        ? `60세의 문턱에서 최종 순자산 ${formatKrwMan(netWorthMan)}과 건강 ${state.stats.health}점, 행복 ${state.stats.happiness}점을 받아 들고 숨을 고르기로 했습니다.`
+        : `60세 은퇴 갈림길에서 최종 순자산 ${formatKrwMan(netWorthMan)}과 건강 ${state.stats.health}점, 행복 ${state.stats.happiness}점으로 한 단락을 정리했습니다.`;
+  } else if (endReason === 'cyber_transcendence') {
+    p3 = `${state.year}년 ${state.age}세에 육신의 한계를 넘어 디지털 의식 전이를 택했습니다. ${LIFE_AXIS_LABELS[lifeAxis]}의 궤적을 끝까지 밀어붙인 드문 마무리입니다.`;
+  } else if (state.age < 60) {
+    p3 = `예기치 못한 고비가 일찍 찾아와 ${state.year}년 ${state.age}세로 기록이 멈췄습니다. 짧은 세월이었지만 ${state.turnCount}번의 선택마다 고민의 흔적이 고스란히 남아 있습니다.`;
+  } else if (state.bioAugmentLevel >= 1) {
+    p3 = `2056년 이후 열린 바이오 시술로 몸을 보수하며 ${state.year}년 ${state.age}세까지 긴 세월을 건넜습니다. 유지비와 건강의 균형을 저울질하며 유한한 생의 끝을 스스로 마주했습니다.`;
+  } else if (wealthBand === 'debt') {
+    p3 = `${state.year}년 ${state.age}세로 긴 삶을 닫는 순간까지 재무적 여유는 넉넉하지 못했지만, ${state.turnCount}번의 크고 작은 결정 속에 한 사람의 치열한 시간이 담겼습니다.`;
+  } else {
+    p3 = `${state.year}년 ${state.age}세에 이르러 순자산 ${formatKrwMan(netWorthMan)}, 행복 ${state.stats.happiness}점, 건강 ${state.stats.health}점으로 ${LIFE_AXIS_LABELS[lifeAxis]}의 한 평생을 차분히 마무리했습니다.`;
+  }
+
+  return [p1, p2, p3];
+}
+
+function hashSignature(raw: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i += 1) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(36);
+}
+
+export function composeOpenLifeEnding(
+  state: LifeSimState,
+  endReason: LifeEndReason,
+): ComposedLifeEnding {
+  const financialAssetsMan =
+    state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
+  const homeEquityMan = state.homeValueMan - state.mortgageDebtMan;
+  const netWorthMan = financialAssetsMan + homeEquityMan - state.otherDebtMan;
+
+  const wealthBand: WealthBandId = classifyWealthBand(netWorthMan);
+  const lifeAxis: LifeAxisId = classifyLifeAxis(state, endReason, netWorthMan);
+  const lifeAxisLabel = LIFE_AXIS_LABELS[lifeAxis];
+  const lifespanLabel = buildLifespanLabel(state.age, endReason);
+
+  const prefix = getEraPrefix(state);
+  const trajectory = getTrajectoryClause(state, lifeAxis, wealthBand);
+  const closure = getClosureNoun(state, endReason, lifeAxis, wealthBand);
+  const title = `${prefix} ${trajectory} ${closure}`.replace(/\s+/g, ' ').trim();
+
+  const subtitle = buildTruthfulSubtitle(state, endReason, netWorthMan, wealthBand);
+  const paragraphs = buildNarrativeParagraphs(state, endReason, netWorthMan, wealthBand, lifeAxis);
+  const legacyLine = buildLegacyLine(state, endReason, netWorthMan, wealthBand);
+
+  const depthTier = getInvestDepthTier(state.investDepth);
+  const depthTag =
+    depthTier === 'everyday'
+      ? '일상 중심 경로'
+      : depthTier === 'practical'
+        ? '생활 균형 경로'
+        : '투자 심화 경로';
+
+  const tags = [
+    `${Math.floor(state.profile.birthYear / 10) * 10}년대생`,
+    lifeAxisLabel,
+    depthTag,
+    lifespanLabel,
+  ];
+
+  const sigInput = [
+    state.profile.cohortId,
+    state.profile.birthRegion,
+    lifeAxis,
+    wealthBand,
+    endReason,
+    Math.floor(state.age / 5) * 5,
+    state.bioAugmentLevel,
+    depthTier,
+    title,
+  ].join('|');
+
+  return {
+    signature: `ol_${hashSignature(sigInput)}`,
+    title,
+    subtitle,
+    paragraphs,
+    legacyLine,
+    lifespanLabel,
+    lifeAxis,
+    lifeAxisLabel,
+    wealthBand,
+    tags,
+  };
+}

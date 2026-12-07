@@ -32,8 +32,8 @@ describe('출생 통계 분포(10,000회 몬테카를로), 52년 역사 시장 �
 
     for (let i = 1; i <= trials; i += 1) {
       const { profile } = generateBirthProfile(i * 2654435761);
-      expect(profile.birthYear).toBeGreaterThanOrEqual(1965);
-      expect(profile.birthYear).toBeLessThanOrEqual(2005);
+      expect(profile.birthYear).toBeGreaterThanOrEqual(1900);
+      expect(profile.birthYear).toBeLessThanOrEqual(2026);
       expect(profile.incomeDecile).toBeGreaterThanOrEqual(1);
       expect(profile.incomeDecile).toBeLessThanOrEqual(10);
       expect(profile.rarityPct).toBeGreaterThan(0);
@@ -78,10 +78,10 @@ describe('출생 통계 분포(10,000회 몬테카를로), 52년 역사 시장 �
     }
   });
 
-  it('1975~2026년 52년 역사 시장 데이터와 2027~2065년 마르코프 미래 생성기가 결측·NaN 없이 동작한다', () => {
+  it('1900~2026년 127년 역사 시장 데이터와 2027~2160년 미래 생성기가 결측·NaN 없이 동작한다', () => {
     const historical = getAllHistoricalYears();
     expect(historical).toHaveLength(HISTORICAL_END_YEAR - HISTORICAL_START_YEAR + 1);
-    expect(historical).toHaveLength(52);
+    expect(historical).toHaveLength(127);
 
     for (const row of historical) {
       expect(row.isHistorical).toBe(true);

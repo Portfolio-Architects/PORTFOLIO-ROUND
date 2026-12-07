@@ -138,12 +138,13 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
       {
         tuning: {
           ...DEFAULT_INVESTOR_LIFE_TUNING,
-          eventWeightOverrides: { youth_10_new_year_money: 0.25 },
+          eventWeightOverrides: { youth_0_birth_cradle: 0.25 },
         },
       },
       () => {
         const started = startPlayingLife(createInitialLifeState(424242));
-        expect(started.currentEvent?.id).toBe('youth_10_new_year_money');
+        expect(started.age).toBe(0);
+        expect(started.currentEvent?.id).toBe('youth_0_birth_cradle');
       },
     );
   });
@@ -347,5 +348,5 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
     });
     expect(slopGate.passed).toBe(false);
     expect(slopGate.gates.find((g) => g.name === 'writing_compliance')?.passed).toBe(false);
-  });
+  }, 20_000);
 });

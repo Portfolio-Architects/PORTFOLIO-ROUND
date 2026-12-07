@@ -24,6 +24,7 @@ import {
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  auditOpenEndingConsistency,
   ERA_AUDIT_ALL_HISTORICAL_YEARS,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import {
@@ -102,10 +103,10 @@ function verifyAll60EndingsReachable(): string[] {
   const midSeoul = { ...baseProfile, birthYear: 1986, birthTier: 'middle' as const, birthRegion: 'seoul_other' as const };
   const cases: Array<{ expected: EndingId; state: LifeSimState; reason: LifeEndReason }> = [
     // Hidden (13)
-    { expected: 'early_fire_quiet', reason: 'early_fire', state: makeBaseEndedState({ age: 48, cashMan: 110000 }) },
+    { expected: 'early_fire_quiet', reason: 'natural_passing', state: makeBaseEndedState({ age: 78, flags: ['early_fire_accepted'], cashMan: 110000 }) },
     { expected: 'bottom_comeback_compound', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'bottom10' }, usStockMan: 110000 }) },
     { expected: 'childhood_shareholder_50y', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['childhood_shareholder'], krStockMan: 22000, usStockMan: 22000 }) },
-    { expected: 'margin_night_bankrupt', reason: 'bankruptcy', state: makeBaseEndedState({ cashMan: 0, krStockMan: 0, usStockMan: 0, otherDebtMan: 15000 }) },
+    { expected: 'margin_night_bankrupt', reason: 'natural_passing', state: makeBaseEndedState({ cashMan: 0, krStockMan: 0, usStockMan: 0, otherDebtMan: 15000 }) },
     { expected: 'fulltime_trader_solitude', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'fulltime_trader', flags: ['fulltime_trader'], usStockMan: 35000 }) },
     { expected: 'arc_startup_exit', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_startup_success'], cashMan: 40000, usStockMan: 30000 }) },
     { expected: 'arc_contrarian_cycle_master', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['arc_leverage_success'], stats: { career: 55, literacy: 72, happiness: 58, health: 62 }, cashMan: 20000, usStockMan: 25000 }) },
@@ -135,7 +136,7 @@ function verifyAll60EndingsReachable(): string[] {
     { expected: 'multi_home_rent_landlord', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['rental_landlord'], housing: 'owner', homeValueMan: 50000, cashMan: 10000 }) },
 
     // General (31)
-    { expected: 'health_cost_retirement', reason: 'health_crisis', state: makeBaseEndedState({ stats: { career: 70, literacy: 60, happiness: 40, health: 0 }, cashMan: 45000 }) },
+    { expected: 'health_cost_retirement', reason: 'health_passing', state: makeBaseEndedState({ stats: { career: 70, literacy: 60, happiness: 40, health: 0 }, cashMan: 45000 }) },
     { expected: 'startup_game_changer', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'startup_founder', flags: ['startup_founder'], cashMan: 65000, usStockMan: 15000 }) },
     { expected: 'high_birth_slipped', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'top5' }, currentRegion: 'seoul_other', cashMan: 5000, krStockMan: 5000, usStockMan: 5000 }) },
     { expected: 'high_birth_steward', reason: 'retirement_60', state: makeBaseEndedState({ profile: { ...midSeoul, birthTier: 'upper' }, currentRegion: 'seoul_other', cashMan: 40000, krStockMan: 40000, usStockMan: 50000 }) },
@@ -187,20 +188,21 @@ function run200SeedIntegritySimulation(
   generatedEvents: readonly LifeEventDefinition[],
 ): string[] {
   const errors: string[] = [];
+  const endedStates: LifeSimState[] = [];
   withInvestorLifeRuntimeConfig({ tuning, generatedEvents }, () => {
     for (let i = 1; i <= 200; i += 1) {
       let state = startPlayingLife(createInitialLifeState(i * 1103515245 + 12345));
       const seen = new Set<string>();
       let turns = 0;
 
-      while (state.phase === 'playing' && turns < 60) {
+      while (state.phase === 'playing' && turns < 120) {
         const ev = state.currentEvent;
         if (!ev) {
           errors.push(`Null currentEvent in seed ${i}`);
           break;
         }
-        if (seen.has(ev.id)) {
-          errors.push(`Repeated event ${ev.id} in seed ${i}`);
+        if (seen.has(ev.id) && state.age < 95) {
+          errors.push(`Repeated event ${ev.id} in seed ${i} at age ${state.age}`);
           break;
         }
         seen.add(ev.id);
@@ -231,11 +233,17 @@ function run200SeedIntegritySimulation(
       }
 
       if (state.phase !== 'ended' || !state.result) {
-        errors.push(`Seed ${i} did not terminate cleanly`);
+        errors.push(`Seed ${i} did not terminate cleanly within 120 turns (age ${state.age})`);
+      } else {
+        endedStates.push(state);
       }
       if (errors.length >= 10) break;
     }
   });
+  const openEndingErrors = auditOpenEndingConsistency(endedStates);
+  for (const v of openEndingErrors.slice(0, 10)) {
+    errors.push(v.detail);
+  }
   return errors;
 }
 

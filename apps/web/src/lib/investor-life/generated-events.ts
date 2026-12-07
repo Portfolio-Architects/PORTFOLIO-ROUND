@@ -22,6 +22,7 @@ const RegionIdEnum = z.enum([
 ] as const);
 
 const CareerIdEnum = z.enum([
+  'infant',
   'student',
   'conglomerate',
   'tech_it',
@@ -56,7 +57,7 @@ const FlagSchema = z
 export const DeclarativeConditionSchema = z
   .object({
     regions: z.array(RegionIdEnum).min(1).max(5).optional(),
-    careers: z.array(CareerIdEnum).min(1).max(10).optional(),
+    careers: z.array(CareerIdEnum).min(1).max(11).optional(),
     housing: z.array(HousingStatusEnum).min(1).max(4).optional(),
     regimes: z.array(MarketRegimeEnum).min(1).max(5).optional(),
     requireFlags: z.array(FlagSchema).min(1).max(5).optional(),
@@ -148,10 +149,10 @@ export const DeclarativeLifeEventSchema = z
       .trim()
       .regex(/^gen_[a-z0-9_]{4,56}$/, 'Generated event ID must start with "gen_"'),
     category: EventCategoryEnum,
-    minAge: z.number().int().min(10).max(59),
-    maxAge: z.number().int().min(10).max(59),
-    minYear: z.number().int().min(1975).max(2065).optional(),
-    maxYear: z.number().int().min(1975).max(2065).optional(),
+    minAge: z.number().int().min(0).max(132),
+    maxAge: z.number().int().min(0).max(132),
+    minYear: z.number().int().min(1900).max(2160).optional(),
+    maxYear: z.number().int().min(1900).max(2160).optional(),
     priority: z.number().int().min(20).max(87).default(50),
     weight: z.number().min(0.25).max(3.0).default(1),
     conditions: DeclarativeConditionSchema.optional(),
@@ -259,6 +260,8 @@ export function compileDeclarativeEvent(spec: DeclarativeLifeEvent): LifeEventDe
     category: spec.category as EventCategory,
     minAge: spec.minAge,
     maxAge: spec.maxAge,
+    ...(spec.minYear !== undefined ? { minYear: spec.minYear } : {}),
+    ...(spec.maxYear !== undefined ? { maxYear: spec.maxYear } : {}),
     priority: spec.priority,
     selectionWeight: spec.weight,
     declarativeAudit: {

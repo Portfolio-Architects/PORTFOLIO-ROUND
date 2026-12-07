@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getActiveLifeEvents } from './engine.js';
-import { EndingIdSchema } from './stats-schema.js';
+import { EndingIdSchema, LifeAxisSchema } from './stats-schema.js';
 
 export const TELEMETRY_OUTCOME_TYPES = ['completed', 'abandoned'] as const;
 export type TelemetryOutcomeType = (typeof TELEMETRY_OUTCOME_TYPES)[number];
@@ -9,32 +9,32 @@ export const TELEMETRY_REACTION_CODES = ['fun', 'moved', 'predictable'] as const
 export type TelemetryReactionCode = (typeof TELEMETRY_REACTION_CODES)[number];
 
 export const AGE_BUCKETS = [
-  '10-14',
-  '15-19',
-  '20-24',
-  '25-29',
-  '30-34',
-  '35-39',
-  '40-44',
-  '45-49',
-  '50-54',
-  '55-59',
-  '60',
+  '0-9',
+  '10-19',
+  '20-29',
+  '30-39',
+  '40-49',
+  '50-59',
+  '60-69',
+  '70-79',
+  '80-89',
+  '90-99',
+  '100+',
 ] as const;
 export type AgeBucket = (typeof AGE_BUCKETS)[number];
 
 export function toAgeBucket(finalAge: number): AgeBucket {
-  if (finalAge >= 60) return '60';
-  if (finalAge >= 55) return '55-59';
-  if (finalAge >= 50) return '50-54';
-  if (finalAge >= 45) return '45-49';
-  if (finalAge >= 40) return '40-44';
-  if (finalAge >= 35) return '35-39';
-  if (finalAge >= 30) return '30-34';
-  if (finalAge >= 25) return '25-29';
-  if (finalAge >= 20) return '20-24';
-  if (finalAge >= 15) return '15-19';
-  return '10-14';
+  if (finalAge >= 100) return '100+';
+  if (finalAge >= 90) return '90-99';
+  if (finalAge >= 80) return '80-89';
+  if (finalAge >= 70) return '70-79';
+  if (finalAge >= 60) return '60-69';
+  if (finalAge >= 50) return '50-59';
+  if (finalAge >= 40) return '40-49';
+  if (finalAge >= 30) return '30-39';
+  if (finalAge >= 20) return '20-29';
+  if (finalAge >= 10) return '10-19';
+  return '0-9';
 }
 
 const RunIdSchema = z
@@ -100,8 +100,8 @@ const RunBatchTelemetryBaseSchema = z
     kind: z.literal('run_batch'),
     runId: RunIdSchema,
     outcomeType: z.enum(TELEMETRY_OUTCOME_TYPES),
-    finalAge: z.number().int().min(12).max(60),
-    picks: z.array(TelemetryPickSchema).min(1).max(55),
+    finalAge: z.number().int().min(0).max(135),
+    picks: z.array(TelemetryPickSchema).min(1).max(100),
   })
   .strict();
 
@@ -113,7 +113,7 @@ export const ReactionTelemetrySchema = z
   .object({
     kind: z.literal('reaction'),
     runId: RunIdSchema,
-    endingId: EndingIdSchema,
+    endingId: z.union([LifeAxisSchema, EndingIdSchema]),
     reactionCode: z.enum(TELEMETRY_REACTION_CODES),
   })
   .strict();

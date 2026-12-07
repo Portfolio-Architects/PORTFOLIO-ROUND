@@ -7,14 +7,24 @@ import {
   REGION_META,
   TRAIT_LIST,
 } from './birth.js';
+import {
+  buildTurnTransitionSummary,
+  createEmptyLedger,
+  recordLedgerStep,
+} from './cumulative-ledger.js';
 import { buildLifeSimResult } from './endings.js';
+import { getInvestDepthTier } from './era-context.js';
 import { ARC_EVENTS } from './events-arcs.js';
 import { CAREER_EVENTS } from './events-career.js';
+import { CRISIS_CHAIN_EVENTS } from './events-crisis-chains.js';
+import { HISTORIC_ERA_EVENTS } from './events-era-historic.js';
 import { LIFE_EVENTS } from './events-life.js';
 import { MARKET_EVENTS } from './events-market.js';
+import { SENIOR_FUTURE_EVENTS } from './events-senior-future.js';
 import { YOUTH_EVENTS } from './events-youth.js';
 import { GENERATED_LIFE_EVENTS } from './generated-events.js';
 import { getRegionalHomePriceMan, resolveMarketYear } from './market-timeline.js';
+import { checkAnnualMortality, MAX_LIFESPAN_AGE } from './mortality.js';
 import { INVESTOR_LIFE_TUNING, type InvestorLifeTuningConfig } from './tuning.js';
 import type {
   BirthProfile,
@@ -22,6 +32,7 @@ import type {
   ChoiceResolveContext,
   ChronicleEntry,
   EventChoiceEffect,
+  InvestDepthTier,
   LifeEndReason,
   LifeEventChoice,
   LifeEventDefinition,
@@ -32,18 +43,40 @@ import type {
   YearlyMarketData,
 } from './types.js';
 
+function tagLegacyPool(
+  events: readonly LifeEventDefinition[],
+  defaultDepth: InvestDepthTier,
+  defaultMinYear = 1975,
+): LifeEventDefinition[] {
+  return events.map((ev) => ({
+    ...ev,
+    minYear: ev.minYear ?? defaultMinYear,
+    depthAffinity:
+      ev.depthAffinity ??
+      (ev.category === 'market' && (ev.priority ?? 40) >= 88 ? 'practical' : defaultDepth),
+  }));
+}
+
 export const BASE_LIFE_EVENTS: readonly LifeEventDefinition[] = [
   ...YOUTH_EVENTS,
-  ...CAREER_EVENTS,
-  ...MARKET_EVENTS,
-  ...LIFE_EVENTS,
-  ...ARC_EVENTS,
+  ...HISTORIC_ERA_EVENTS,
+  ...tagLegacyPool(CAREER_EVENTS, 'practical', 1975),
+  ...tagLegacyPool(MARKET_EVENTS, 'deep', 1975),
+  ...tagLegacyPool(LIFE_EVENTS, 'everyday', 1975),
+  ...tagLegacyPool(ARC_EVENTS, 'practical', 1975),
+  ...CRISIS_CHAIN_EVENTS,
+  ...SENIOR_FUTURE_EVENTS,
 ];
 
 export const ALL_LIFE_EVENTS: readonly LifeEventDefinition[] = [
   ...BASE_LIFE_EVENTS,
   ...GENERATED_LIFE_EVENTS,
 ];
+
+const MILESTONE_STOP_AGES = new Set<number>([
+  6, 10, 15, 16, 18, 19, 20, 25, 30, 35, 40, 50, 59, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 115,
+  125,
+]);
 
 let runtimeTuningOverride: InvestorLifeTuningConfig | null = null;
 let runtimeGeneratedEventsOverride: readonly LifeEventDefinition[] | null = null;
@@ -225,15 +258,28 @@ export function computeNetWorthMan(state: Pick<
 
 export function computeSameTierBaselineMan(birthTier: BirthTierId, age: number): number {
   const tier = BIRTH_TIER_META[birthTier];
+  if (age <= 9) {
+    const t = clamp(age / 9, 0, 1);
+    return cleanMan(tier.initialCashMan * (0.35 + 0.65 * t));
+  }
   if (age <= 19) {
     const t = Math.max(0, (age - 10) / 9);
     return cleanMan(tier.initialCashMan + tier.initialCashMan * 1.4 * t);
   }
-  const progress = clamp((age - 20) / (RETIREMENT_AGE - 20), 0, 1);
-  // Realistic compounding S-curve from age 20 start to age 60 tier baseline
-  const start20 = tier.initialCashMan * 2.4 + tier.age20SupportMan * 0.9;
-  const curved = Math.pow(progress, 1.75);
-  return cleanMan(start20 + (tier.baselineNetWorth60Man - start20) * curved);
+  if (age <= RETIREMENT_AGE) {
+    const progress = clamp((age - 20) / (RETIREMENT_AGE - 20), 0, 1);
+    // Realistic compounding S-curve from age 20 start to age 60 tier baseline
+    const start20 = tier.initialCashMan * 2.4 + tier.age20SupportMan * 0.9;
+    const curved = Math.pow(progress, 1.75);
+    return cleanMan(start20 + (tier.baselineNetWorth60Man - start20) * curved);
+  }
+  // Ages 61..132: gentle senior plateau through 70 then modest retirement drawdown
+  const seniorYears = age - RETIREMENT_AGE;
+  const multiplier =
+    seniorYears <= 10
+      ? 1 + seniorYears * 0.008
+      : Math.max(0.55, 1.08 - (seniorYears - 10) * 0.011);
+  return cleanMan(tier.baselineNetWorth60Man * multiplier);
 }
 
 function hashChoiceShuffleSeed(seed: number, age: number, eventId: string): number {
@@ -354,6 +400,130 @@ function getEffectiveEventPriority(
   return clamp(basePriority + delta, 10, 87);
 }
 
+function isEventEligibleForYear(ev: LifeEventDefinition, calendarYear: number): boolean {
+  if (ev.minYear !== undefined && calendarYear < ev.minYear) return false;
+  if (ev.maxYear !== undefined && calendarYear > ev.maxYear) return false;
+  return true;
+}
+
+function isEventEligibleForDepth(ev: LifeEventDefinition, investDepth: number): boolean {
+  if (ev.minInvestDepth !== undefined && investDepth < ev.minInvestDepth) return false;
+  if (ev.maxInvestDepth !== undefined && investDepth > ev.maxInvestDepth) return false;
+  return true;
+}
+
+function getDepthAffinityAdjustment(
+  ev: LifeEventDefinition,
+  tier: InvestDepthTier,
+): { prioShift: number; weightMult: number } {
+  const aff = ev.depthAffinity;
+  if (!aff) return { prioShift: 0, weightMult: 1 };
+  if (tier === 'everyday') {
+    if (aff === 'everyday') return { prioShift: 6, weightMult: 1.8 };
+    if (aff === 'practical') return { prioShift: 0, weightMult: 1.0 };
+    return { prioShift: -10, weightMult: 0.35 };
+  }
+  if (tier === 'practical') {
+    if (aff === 'practical') return { prioShift: 3, weightMult: 1.25 };
+    return { prioShift: 0, weightMult: 1.0 };
+  }
+  if (aff === 'deep') return { prioShift: 7, weightMult: 1.85 };
+  if (aff === 'practical') return { prioShift: 2, weightMult: 1.1 };
+  return { prioShift: -4, weightMult: 0.72 };
+}
+
+function findUnseenMortalityCrisis(
+  state: LifeSimState,
+  market: YearlyMarketData,
+  rngState: number,
+): { event: LifeEventDefinition | null; nextRngState: number } {
+  const activeEvents = getActiveLifeEvents();
+  const seen = new Set(state.seenEventIds);
+  const candidates = activeEvents.filter(
+    (ev) =>
+      ev.isMortalityCrisis &&
+      !seen.has(ev.id) &&
+      state.age >= ev.minAge &&
+      state.age <= ev.maxAge &&
+      isEventEligibleForYear(ev, market.year) &&
+      (!ev.condition || ev.condition(state, market)) &&
+      hasAtLeastThreeVisibleChoices(ev, state, market),
+  );
+  if (candidates.length === 0) return { event: null, nextRngState: rngState };
+  const step = nextRandom(rngState);
+  const idx = Math.min(candidates.length - 1, Math.floor(step.value * candidates.length));
+  return { event: candidates[idx]!, nextRngState: step.nextState };
+}
+
+function hasAnyUnseenMortalityCrisis(state: LifeSimState, market: YearlyMarketData): boolean {
+  const activeEvents = getActiveLifeEvents();
+  const seen = new Set(state.seenEventIds);
+  return activeEvents.some(
+    (ev) =>
+      ev.isMortalityCrisis &&
+      !seen.has(ev.id) &&
+      state.age >= ev.minAge &&
+      state.age <= ev.maxAge &&
+      isEventEligibleForYear(ev, market.year) &&
+      (!ev.condition || ev.condition(state, market)) &&
+      hasAtLeastThreeVisibleChoices(ev, state, market),
+  );
+}
+
+function hasAnyUnseenEventAt(state: LifeSimState, market: YearlyMarketData): boolean {
+  const activeEvents = getActiveLifeEvents();
+  const seen = new Set(state.seenEventIds);
+  for (let i = 0; i < activeEvents.length; i += 1) {
+    const ev = activeEvents[i]!;
+    if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
+    if (seen.has(ev.id)) continue;
+    if (state.age < ev.minAge || state.age > ev.maxAge) continue;
+    if (!isEventEligibleForYear(ev, market.year)) continue;
+    if (!isEventEligibleForDepth(ev, state.investDepth)) continue;
+    if (ev.condition && !ev.condition(state, market)) continue;
+    if (!hasAtLeastThreeVisibleChoices(ev, state, market)) continue;
+    return true;
+  }
+  return false;
+}
+
+function hasCriticalUnseenEventAt(state: LifeSimState, market: YearlyMarketData): boolean {
+  const activeEvents = getActiveLifeEvents();
+  const seen = new Set(state.seenEventIds);
+  // Check due scheduled arc event
+  if (
+    state.scheduledEvents.some(
+      (entry) =>
+        !seen.has(entry.eventId) &&
+        state.age >= entry.targetAge &&
+        state.age <= entry.maxAge &&
+        activeEvents.some(
+          (ev) =>
+            ev.id === entry.eventId &&
+            isEventEligibleForYear(ev, market.year) &&
+            (!ev.condition || ev.condition(state, market)) &&
+            hasAtLeastThreeVisibleChoices(ev, state, market),
+        ),
+    )
+  ) {
+    return true;
+  }
+
+  for (let i = 0; i < activeEvents.length; i += 1) {
+    const ev = activeEvents[i]!;
+    if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
+    if ((ev.priority ?? 40) < 88) continue;
+    if (seen.has(ev.id)) continue;
+    if (state.age < ev.minAge || state.age > ev.maxAge) continue;
+    if (!isEventEligibleForYear(ev, market.year)) continue;
+    if (!isEventEligibleForDepth(ev, state.investDepth)) continue;
+    if (ev.condition && !ev.condition(state, market)) continue;
+    if (!hasAtLeastThreeVisibleChoices(ev, state, market)) continue;
+    return true;
+  }
+  return false;
+}
+
 function selectNextEvent(
   state: LifeSimState,
   market: YearlyMarketData,
@@ -363,19 +533,42 @@ function selectNextEvent(
   const tuning = getActiveTuningConfig();
   const weightOverrides = tuning.eventWeightOverrides;
   const seen = new Set(state.seenEventIds);
-  const scored: Array<{ ev: LifeEventDefinition; prio: number }> = [];
+  const depthTier = getInvestDepthTier(state.investDepth);
+
+  // Non-fatal bankruptcy rehabilitation branch takes priority when debt threshold was breached
+  if (state.pendingBankruptcyRehab) {
+    const rehabIds = ['crisis_bankruptcy_rehab', 'crisis_bankruptcy_rehab_2'];
+    for (const rehabId of rehabIds) {
+      if (seen.has(rehabId)) continue;
+      const rehabEv = activeEvents.find((ev) => ev.id === rehabId);
+      if (
+        rehabEv &&
+        (!rehabEv.condition || rehabEv.condition(state, market)) &&
+        hasAtLeastThreeVisibleChoices(rehabEv, state, market)
+      ) {
+        return { event: rehabEv, nextRngState: rngState };
+      }
+    }
+  }
+
+  const scored: Array<{ ev: LifeEventDefinition; prio: number; depthWeight: number }> = [];
   let hasCriticalMilestone = false;
 
   for (let i = 0; i < activeEvents.length; i += 1) {
     const ev = activeEvents[i]!;
-    if (ev.isScheduledOnly) continue;
+    if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
     if (state.age < ev.minAge || state.age > ev.maxAge) continue;
+    if (!isEventEligibleForYear(ev, market.year)) continue;
+    if (!isEventEligibleForDepth(ev, state.investDepth)) continue;
     if (seen.has(ev.id)) continue;
     if (ev.condition && !ev.condition(state, market)) continue;
     if (!hasAtLeastThreeVisibleChoices(ev, state, market)) continue;
-    const prio = getEffectiveEventPriority(ev, weightOverrides);
+    const basePrio = getEffectiveEventPriority(ev, weightOverrides);
+    const depthAdj = getDepthAffinityAdjustment(ev, depthTier);
+    const prio =
+      basePrio >= 88 ? basePrio : clamp(basePrio + depthAdj.prioShift, 10, 87);
     if (prio >= 95) hasCriticalMilestone = true;
-    scored.push({ ev, prio });
+    scored.push({ ev, prio, depthWeight: depthAdj.weightMult });
   }
 
   // Due scheduled multi-chapter arc follow-up events take priority unless a critical milestone (>= 95) fires
@@ -388,6 +581,7 @@ function selectNextEvent(
       const scheduledEv = activeEvents.find((ev) => ev.id === entry.eventId);
       if (
         scheduledEv &&
+        isEventEligibleForYear(scheduledEv, market.year) &&
         (!scheduledEv.condition || scheduledEv.condition(state, market)) &&
         hasAtLeastThreeVisibleChoices(scheduledEv, state, market)
       ) {
@@ -397,14 +591,35 @@ function selectNextEvent(
   }
 
   if (scored.length === 0) {
-    // Extremely rare safety fallback if every single event in the pool was seen
+    // Era- and age-appropriate safety fallback if every single unseen event in the current band was exhausted
     let fallback: LifeEventDefinition | undefined;
+    const fallbackCandidates: LifeEventDefinition[] = [];
     for (let i = 0; i < activeEvents.length; i += 1) {
       const ev = activeEvents[i]!;
-      if (ev.isScheduledOnly) continue;
+      if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
       if (
         state.age >= ev.minAge &&
         state.age <= ev.maxAge &&
+        isEventEligibleForYear(ev, market.year) &&
+        (!ev.condition || ev.condition(state, market)) &&
+        hasAtLeastThreeVisibleChoices(ev, state, market)
+      ) {
+        fallbackCandidates.push(ev);
+      }
+    }
+    if (fallbackCandidates.length > 0) {
+      const step = nextRandom(rngState);
+      const idx = Math.min(
+        fallbackCandidates.length - 1,
+        Math.floor(step.value * fallbackCandidates.length),
+      );
+      return { event: fallbackCandidates[idx]!, nextRngState: step.nextState };
+    }
+    for (let i = 0; i < activeEvents.length; i += 1) {
+      const ev = activeEvents[i]!;
+      if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
+      if (
+        isEventEligibleForYear(ev, market.year) &&
         (!ev.condition || ev.condition(state, market)) &&
         hasAtLeastThreeVisibleChoices(ev, state, market)
       ) {
@@ -412,7 +627,10 @@ function selectNextEvent(
         break;
       }
     }
-    return { event: fallback ?? LIFE_EVENTS[LIFE_EVENTS.length - 1]!, nextRngState: rngState };
+    return {
+      event: fallback ?? SENIOR_FUTURE_EVENTS[SENIOR_FUTURE_EVENTS.length - 1] ?? LIFE_EVENTS[LIFE_EVENTS.length - 1]!,
+      nextRngState: rngState,
+    };
   }
 
   // Sort by effective priority descending, pick deterministically from top tier with category variety
@@ -424,14 +642,14 @@ function selectNextEvent(
   const minBandPriority = topPriority - bandMargin;
   const lastCategory = state.chronicle[0]?.eventId.split('_')[0] ?? '';
 
-  const topBand: LifeEventDefinition[] = [];
-  const variedBand: LifeEventDefinition[] = [];
+  const topBand: Array<{ ev: LifeEventDefinition; depthWeight: number }> = [];
+  const variedBand: Array<{ ev: LifeEventDefinition; depthWeight: number }> = [];
   for (let i = 0; i < scored.length; i += 1) {
     const item = scored[i]!;
     if (item.prio < minBandPriority) break;
-    topBand.push(item.ev);
+    topBand.push({ ev: item.ev, depthWeight: item.depthWeight });
     if (item.ev.category !== lastCategory) {
-      variedBand.push(item.ev);
+      variedBand.push({ ev: item.ev, depthWeight: item.depthWeight });
     }
   }
   const pool = variedBand.length > 0 && topPriority < 92 ? variedBand : topBand;
@@ -441,15 +659,18 @@ function selectNextEvent(
   let allUniform = true;
   const weights: number[] = new Array(pool.length);
   for (let i = 0; i < pool.length; i += 1) {
-    const ev = pool[i]!;
-    const w = Math.max(0.05, (ev.selectionWeight ?? 1) * (weightOverrides[ev.id] ?? 1));
+    const item = pool[i]!;
+    const w = Math.max(
+      0.05,
+      (item.ev.selectionWeight ?? 1) * (weightOverrides[item.ev.id] ?? 1) * item.depthWeight,
+    );
     weights[i] = w;
     totalWeight += w;
     if (w !== 1) allUniform = false;
   }
   if (allUniform) {
     const idx = Math.min(pool.length - 1, Math.floor(step.value * pool.length));
-    return { event: pool[idx]!, nextRngState: step.nextState };
+    return { event: pool[idx]!.ev, nextRngState: step.nextState };
   }
 
   const target = step.value * totalWeight;
@@ -457,10 +678,10 @@ function selectNextEvent(
   for (let i = 0; i < pool.length; i += 1) {
     cumulative += weights[i]!;
     if (target < cumulative) {
-      return { event: pool[i]!, nextRngState: step.nextState };
+      return { event: pool[i]!.ev, nextRngState: step.nextState };
     }
   }
-  return { event: pool[pool.length - 1]!, nextRngState: step.nextState };
+  return { event: pool[pool.length - 1]!.ev, nextRngState: step.nextState };
 }
 
 export function createInitialLifeState(seed?: number): LifeSimState {
@@ -479,22 +700,8 @@ export function buildLifeStateFromProfile(
 
   const stats: LifeStats = {
     career: clampStat(
-      40 +
+      34 +
         regionMeta.careerStartBonus +
-        (profile.birthTier === 'top5'
-          ? 12
-          : profile.birthTier === 'upper'
-            ? 6
-            : profile.birthTier === 'middle'
-              ? 0
-              : profile.birthTier === 'lower'
-                ? -8
-                : -14) +
-        (traitMeta.statBonus.career ?? 0),
-    ),
-    literacy: clampStat(
-      38 +
-        regionMeta.literacyStartBonus +
         (profile.birthTier === 'top5'
           ? 10
           : profile.birthTier === 'upper'
@@ -503,22 +710,36 @@ export function buildLifeStateFromProfile(
               ? 0
               : profile.birthTier === 'lower'
                 ? -6
-                : -10) +
+                : -11) +
+        (traitMeta.statBonus.career ?? 0),
+    ),
+    literacy: clampStat(
+      32 +
+        regionMeta.literacyStartBonus +
+        (profile.birthTier === 'top5'
+          ? 9
+          : profile.birthTier === 'upper'
+            ? 4
+            : profile.birthTier === 'middle'
+              ? 0
+              : profile.birthTier === 'lower'
+                ? -5
+                : -9) +
         (traitMeta.statBonus.literacy ?? 0),
     ),
-    happiness: clampStat(56 + (traitMeta.statBonus.happiness ?? 0)),
-    health: clampStat(72 + (traitMeta.statBonus.health ?? 0)),
+    happiness: clampStat(60 + (traitMeta.statBonus.happiness ?? 0)),
+    health: clampStat(78 + (traitMeta.statBonus.health ?? 0)),
   };
 
-  const startAge = 10;
-  const startYear = profile.birthYear + startAge;
+  const startAge = 0;
+  const startYear = profile.birthYear;
   const { market, nextRngState: rngAfterMarket } = resolveMarketYear(
     startYear,
     'sideways',
     rngInput,
   );
 
-  const initialCash = cleanMan(tierMeta.initialCashMan);
+  const initialCash = cleanMan(tierMeta.initialCashMan * 0.45);
   const baseLiving = cleanMan(2560 + tierMeta.baselineAnnualLivingDelta);
 
   const baseState: LifeSimState = {
@@ -527,12 +748,19 @@ export function buildLifeStateFromProfile(
     phase,
     age: startAge,
     year: startYear,
+    turnCount: 0,
     currentRegion: profile.birthRegion,
-    career: 'student',
-    careerTitle: CAREER_LABELS.student,
+    career: 'infant',
+    careerTitle: CAREER_LABELS.infant,
     housing: 'parents',
     stats,
     lastStatDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+    investDepth: 0,
+    bioAugmentLevel: 0,
+    bioMaintenanceCostMan: 0,
+    annualPensionMan: 0,
+    reverseMortgageActive: false,
+    pendingBankruptcyRehab: false,
     cashMan: initialCash,
     krStockMan: 0,
     usStockMan: 0,
@@ -556,6 +784,8 @@ export function buildLifeStateFromProfile(
     currentMarket: market,
     currentEvent: null,
     lastFeedback: null,
+    lastTransition: null,
+    ledger: createEmptyLedger(),
     chronicle: [],
     netWorthHistory: [
       {
@@ -642,7 +872,9 @@ export function canQuickBuyHome(state: LifeSimState): {
   liquidAssetsMan: number;
 } {
   const priceMan = getRegionalHomePriceMan(state.currentRegion, state.year);
-  const requiredDownMan = cleanMan(priceMan * 0.35);
+  const isRetiredCashOnly =
+    (state.age >= 60 || state.career === 'retired') && state.annualIncomeMan <= 0;
+  const requiredDownMan = isRetiredCashOnly ? priceMan : cleanMan(priceMan * 0.35);
   const liquidAssetsMan = cleanMan(
     state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan,
   );
@@ -659,8 +891,9 @@ export function canQuickBuyHome(state: LifeSimState): {
       (state.annualIncomeMan - regionalBaseLiving * 0.88) * 0.72,
     ) - estOtherDebtService,
   );
-  const dsrAffordable =
-    state.annualIncomeMan > 0
+  const dsrAffordable = isRetiredCashOnly
+    ? state.otherDebtMan === 0 && liquidAssetsMan >= cleanMan(priceMan * 1.15)
+    : state.annualIncomeMan > 0
       ? state.otherDebtMan < 5000 && estAnnualDebtService <= affordableMortgageAnnual
       : liquidAssetsMan >= cleanMan(priceMan * 0.55);
   const canBuy =
@@ -730,6 +963,7 @@ export function quickSellHome(state: LifeSimState): LifeSimState {
 function applyChoiceEffect(
   state: LifeSimState,
   effect: EventChoiceEffect,
+  eventCategory: LifeEventDefinition['category'],
 ): {
   nextState: LifeSimState;
   statDeltas: LifeStats;
@@ -753,8 +987,11 @@ function applyChoiceEffect(
   let annualLivingCostMan = state.annualLivingCostMan;
   let allocation = state.allocation;
 
-  // Handle home sale first if upgrade event does sellHome + buyHome
-  if (effect.sellHome && homeValueMan > 0) {
+  // Handle home sale first if upgrade event does sellHome + buyHome, or if switching housing away from owner
+  const shouldSellExistingHome =
+    effect.sellHome ||
+    (effect.setHousing !== undefined && effect.setHousing !== 'owner' && !effect.buyHome);
+  if (shouldSellExistingHome && homeValueMan > 0) {
     const netSale = cleanMan(homeValueMan * 0.97) - mortgageDebtMan;
     if (netSale >= 0) {
       buckets.cashMan = cleanMan(buckets.cashMan + netSale);
@@ -951,6 +1188,18 @@ function applyChoiceEffect(
     }
   }
 
+  // Court-approved debt write-down / restructuring (legitimately reduces debt without cash outflow)
+  if (effect.debtForgiveMan && effect.debtForgiveMan > 0) {
+    let forgive = cleanMan(effect.debtForgiveMan);
+    const forgiveOther = Math.min(otherDebtMan, forgive);
+    otherDebtMan = cleanMan(otherDebtMan - forgiveOther);
+    forgive = cleanMan(forgive - forgiveOther);
+    if (forgive > 0 && mortgageDebtMan > 0) {
+      const forgiveMort = Math.min(mortgageDebtMan, forgive);
+      mortgageDebtMan = cleanMan(mortgageDebtMan - forgiveMort);
+    }
+  }
+
   // Remaining explicit funding budget for positive equity additions (strict quantitative cap)
   let remainingExplicitEquityFunding = cleanMan(
     actualEquityCashOutflow + remainingDirectSwap + explicitDebtFunding,
@@ -990,7 +1239,7 @@ function applyChoiceEffect(
     }
     annualIncomeMan = clamp(cleanMan(annualIncomeMan + delta), 0, 16500);
   }
-  if (effect.incomeMultiplier) {
+  if (effect.incomeMultiplier !== undefined) {
     const damping = getActiveTuningConfig().incomeDamping;
     if (effect.incomeMultiplier > 1 && annualIncomeMan > 0) {
       const rawNext = cleanMan(annualIncomeMan * effect.incomeMultiplier);
@@ -1068,8 +1317,59 @@ function applyChoiceEffect(
     ];
   }
 
-  // Age 20 automatic first-job safety fallback if still student by 25
-  if (state.age >= 25 && career === 'student') {
+  // Senior pension, reverse mortgage, far-future bio augmentation & adaptive investment depth
+  const annualPensionMan = Math.max(
+    0,
+    cleanMan(state.annualPensionMan + (effect.pensionDeltaMan ?? 0)),
+  );
+  const bioAugmentLevel = clamp(
+    state.bioAugmentLevel + (effect.bioAugmentDelta ?? 0),
+    0,
+    3,
+  );
+  const bioMaintenanceCostMan = Math.max(
+    0,
+    cleanMan(state.bioMaintenanceCostMan + (effect.bioMaintenanceDeltaMan ?? 0)),
+  );
+  const reverseMortgageActive = state.reverseMortgageActive || Boolean(effect.enableReverseMortgage);
+
+  let investDepthDelta = effect.investDepthDelta;
+  if (investDepthDelta === undefined) {
+    if (state.age < 10) {
+      investDepthDelta = 0;
+    } else if (
+      (effect.krStockDeltaMan ?? 0) > 0 ||
+      (effect.usStockDeltaMan ?? 0) > 0 ||
+      (effect.highRiskDeltaMan ?? 0) > 0 ||
+      effect.setCareer === 'fulltime_trader'
+    ) {
+      investDepthDelta = 5;
+    } else if (
+      eventCategory === 'market' &&
+      ((effect.statsDelta?.literacy ?? 0) >= 3 ||
+        (effect.setAllocation &&
+          (effect.setAllocation.krStockPct ?? 0) +
+            (effect.setAllocation.usStockPct ?? 0) +
+            (effect.setAllocation.highRiskPct ?? 0) >=
+            55))
+    ) {
+      investDepthDelta = 4;
+    } else if ((effect.statsDelta?.literacy ?? 0) >= 5) {
+      investDepthDelta = 3;
+    } else if (eventCategory === 'life' && (effect.statsDelta?.happiness ?? 0) >= 4) {
+      investDepthDelta = -1;
+    } else {
+      investDepthDelta = 0;
+    }
+  }
+  const investDepth = clamp(cleanMan(state.investDepth + investDepthDelta), 0, 100);
+
+  // Age 7 student transition & Age 25 adult first-job safety fallback
+  if (state.age >= 7 && career === 'infant') {
+    career = 'student';
+    careerTitle = CAREER_LABELS.student;
+  }
+  if (state.age >= 25 && (career === 'student' || career === 'infant')) {
     career = 'sme_office';
     careerTitle = CAREER_LABELS.sme_office;
     annualIncomeMan = Math.max(annualIncomeMan, cleanMan(3300 + nextStats.career * 14));
@@ -1089,6 +1389,11 @@ function applyChoiceEffect(
       careerTitle,
       annualIncomeMan,
       annualLivingCostMan,
+      annualPensionMan,
+      bioAugmentLevel,
+      bioMaintenanceCostMan,
+      reverseMortgageActive,
+      investDepth,
       allocation,
       stats: nextStats,
       lastStatDeltas: statDeltas,
@@ -1102,46 +1407,53 @@ function applyChoiceEffect(
   };
 }
 
+function getMaxSkipYearsForAge(age: number): number {
+  if (age < 10) return 3;
+  if (age < 20) return 2;
+  if (age < 40) return 2;
+  if (age < 60) return 2;
+  if (age < 85) return 3;
+  return 4;
+}
+
 /**
- * Resolves the current year's choice in 1 click:
- * 1. Applies choice effect
- * 2. Settles that year's income, living cost, housing, debt interest, and market returns
- * 3. Appends chronicle log & net-worth snapshot
- * 4. Checks early termination or 60-year retirement, else advances +1 year and selects next event
+ * Settles exactly one calendar year of real market returns, income/pension/living costs,
+ * housing/debt amortization, aging drift, and non-fatal bankruptcy rehab trigger.
  */
-export function resolveYearlyChoice(state: LifeSimState, choiceId: string): LifeSimState {
-  if (state.phase !== 'playing' || !state.currentEvent) return state;
-
-  const event = state.currentEvent;
-  const market = state.currentMarket;
-  const choice = event.choices.find(
-    (c) => c.id === choiceId && (!c.condition || c.condition(state, market)),
-  );
-  if (!choice) return state;
-
-  const resolvedEffect = resolveChoiceEffect(event.id, choice, state, market);
-
-  const { nextState: afterChoice, statDeltas } = applyChoiceEffect(state, resolvedEffect);
-
-  // Settle yearly income, living costs, interest, and market returns
+function settleOneCalendarYear(
+  curState: LifeSimState,
+  market: YearlyMarketData,
+): {
+  nextState: LifeSimState;
+  marketCompoundDeltaMan: number;
+  netWorthMan: number;
+  financialAssetsMan: number;
+  homeEquityMan: number;
+} {
   const buckets = {
-    cashMan: afterChoice.cashMan,
-    krStockMan: afterChoice.krStockMan,
-    usStockMan: afterChoice.usStockMan,
-    highRiskMan: afterChoice.highRiskMan,
+    cashMan: curState.cashMan,
+    krStockMan: curState.krStockMan,
+    usStockMan: curState.usStockMan,
+    highRiskMan: curState.highRiskMan,
   };
-  let homeValueMan = afterChoice.homeValueMan;
-  let mortgageDebtMan = afterChoice.mortgageDebtMan;
-  let otherDebtMan = afterChoice.otherDebtMan;
-  let annualIncomeMan = afterChoice.annualIncomeMan;
-  let mortgageRatePct = afterChoice.mortgageRatePct;
-  const nextStats = { ...afterChoice.stats };
-  let homeOwnedYears = afterChoice.homeOwnedYears;
+  let homeValueMan = curState.homeValueMan;
+  let mortgageDebtMan = curState.mortgageDebtMan;
+  let otherDebtMan = curState.otherDebtMan;
+  let annualIncomeMan = curState.annualIncomeMan;
+  let annualPensionMan = curState.annualPensionMan;
+  let bioMaintenanceCostMan = curState.bioMaintenanceCostMan;
+  let mortgageRatePct = curState.mortgageRatePct;
+  let career = curState.career;
+  let careerTitle = curState.careerTitle;
+  const nextStats = { ...curState.stats };
+  let homeOwnedYears = curState.homeOwnedYears;
+  const nextFlags = [...curState.flags];
+  let pendingBankruptcyRehab = curState.pendingBankruptcyRehab;
 
-  // Age 20 adult transition: realistic parental support or student tuition debt
-  const nextFlags = [...afterChoice.flags];
-  if (afterChoice.age === 19) {
-    const support = BIRTH_TIER_META[afterChoice.profile.birthTier].age20SupportMan;
+  // Age 19 -> 20 adult transition: realistic parental support or student tuition debt (fires once)
+  if (curState.age === 19 && !nextFlags.includes('age19_settled')) {
+    nextFlags.push('age19_settled');
+    const support = BIRTH_TIER_META[curState.profile.birthTier].age20SupportMan;
     if (support > 0) {
       const gifted = Math.round(support * 0.9);
       const giftKr = cleanMan(gifted * 0.2);
@@ -1155,29 +1467,46 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     const avoidedLoan = nextFlags.includes('avoided_student_loan');
     const alreadyTookLoan = nextFlags.includes('student_loan');
     const workedSelfSupport = nextFlags.includes('teen_part_time');
-    if (!isVocational && !avoidedLoan && afterChoice.profile.birthTier === 'lower') {
+    if (!isVocational && !avoidedLoan && curState.profile.birthTier === 'lower') {
       const addDebt = alreadyTookLoan ? 350 : workedSelfSupport ? 750 : 1200;
       otherDebtMan = cleanMan(otherDebtMan + addDebt);
       if (!nextFlags.includes('student_loan')) nextFlags.push('student_loan');
-    } else if (!isVocational && !avoidedLoan && afterChoice.profile.birthTier === 'bottom10') {
+    } else if (!isVocational && !avoidedLoan && curState.profile.birthTier === 'bottom10') {
       const addDebt = alreadyTookLoan ? 750 : workedSelfSupport ? 1150 : 1750;
       otherDebtMan = cleanMan(otherDebtMan + addDebt);
       if (!nextFlags.includes('student_loan')) nextFlags.push('student_loan');
     }
   }
 
-  // True real purchasing-power market return rates (subtracting inflation & realistic retail tax/fee/FX drag)
+  // Age 60 pension auto-initialization (fires once if player hasn't already configured pension)
+  if (curState.age >= 60 && !nextFlags.includes('senior_pension_initialized')) {
+    nextFlags.push('senior_pension_initialized');
+    if (annualPensionMan <= 0) {
+      const basePension =
+        market.year < 1988
+          ? 420
+          : career === 'public_servant'
+            ? 2040
+            : curState.profile.birthTier === 'top5' || curState.profile.birthTier === 'upper'
+              ? 1380
+              : 1080;
+      const habitBonus = nextFlags.includes('pension_routine') ? 360 : 0;
+      annualPensionMan = cleanMan(basePension + habitBonus);
+    }
+  }
+
+  // True real purchasing-power market return rates (subtracting inflation & retail tax/fee/FX drag)
   const effectiveInflation = clamp(market.inflationPct, 0.5, 9.0);
   const cashRealPct = clamp(market.depositRatePct * 0.846 - effectiveInflation, -3.5, 3.8);
   const krRealPct = clamp(market.kospiPct - effectiveInflation - 1.64, -55, 58);
   const usRealPct = clamp(market.usStockKrwPct - effectiveInflation - 2.08, -45, 48);
   const highRiskRealPct = clamp(market.highRiskPct - effectiveInflation - 3.3, -75, 85);
   const regionHousingTilt =
-    afterChoice.currentRegion === 'seoul_gangnam'
+    curState.currentRegion === 'seoul_gangnam'
       ? 0.7
-      : afterChoice.currentRegion === 'seoul_other'
+      : curState.currentRegion === 'seoul_other'
         ? 0.4
-        : afterChoice.currentRegion === 'rural_town'
+        : curState.currentRegion === 'rural_town'
           ? -0.5
           : 0;
   const housingRealPct = clamp(
@@ -1186,60 +1515,90 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     14,
   );
 
-  // Apply market returns to existing holdings
+  const assetsBeforeReturns =
+    buckets.cashMan +
+    buckets.krStockMan +
+    buckets.usStockMan +
+    buckets.highRiskMan +
+    homeValueMan;
+
   buckets.cashMan = Math.max(0, cleanMan(buckets.cashMan * (1 + cashRealPct / 100)));
   buckets.krStockMan = Math.max(0, cleanMan(buckets.krStockMan * (1 + krRealPct / 100)));
   buckets.usStockMan = Math.max(0, cleanMan(buckets.usStockMan * (1 + usRealPct / 100)));
   buckets.highRiskMan = Math.max(0, cleanMan(buckets.highRiskMan * (1 + highRiskRealPct / 100)));
 
-  if (afterChoice.housing === 'owner' && homeValueMan > 0) {
+  if (curState.housing === 'owner' && homeValueMan > 0) {
     homeValueMan = Math.max(5000, cleanMan(homeValueMan * (1 + housingRealPct / 100)));
     homeOwnedYears += 1;
-    // Variable rate blends gently toward current market loan rate
     mortgageRatePct = Number((mortgageRatePct * 0.55 + market.loanRatePct * 0.45).toFixed(2));
   }
 
-  // Adult cashflow settlement (age 20+)
-  if (afterChoice.age >= 20) {
-    const regionMeta = REGION_META[afterChoice.currentRegion];
+  const assetsAfterReturns =
+    buckets.cashMan +
+    buckets.krStockMan +
+    buckets.usStockMan +
+    buckets.highRiskMan +
+    homeValueMan;
+  const marketCompoundDeltaMan = cleanMan(assetsAfterReturns - assetsBeforeReturns);
 
-    // Organic career wage drift (realistic real wage curve above inflation)
+  if (curState.age < 10) {
+    // Early childhood (0..9): tiny piggy-bank / family gift growth
+    const earlyGift =
+      curState.profile.birthTier === 'top5'
+        ? 14
+        : curState.profile.birthTier === 'upper'
+          ? 8
+          : curState.profile.birthTier === 'middle'
+            ? 4
+            : 2;
+    buckets.cashMan = cleanMan(buckets.cashMan + earlyGift);
+  } else if (curState.age < 20) {
+    // Youth (10..19): small yearly pocket money accumulation
+    const pocketSave =
+      curState.profile.birthTier === 'top5'
+        ? 45
+        : curState.profile.birthTier === 'upper'
+          ? 28
+          : curState.profile.birthTier === 'middle'
+            ? 15
+            : 8;
+    buckets.cashMan = cleanMan(buckets.cashMan + pocketSave);
+  } else if (curState.age < 60) {
+    // Adult cashflow settlement (20..59)
+    const regionMeta = REGION_META[curState.currentRegion];
+
     if (
       annualIncomeMan > 0 &&
-      afterChoice.career !== 'student' &&
-      afterChoice.career !== 'fulltime_trader'
+      career !== 'student' &&
+      career !== 'infant' &&
+      career !== 'fulltime_trader' &&
+      career !== 'retired'
     ) {
       const careerBoost = (nextStats.career - 52) * 0.00018;
       const ageGrowth =
-        afterChoice.age < 41 ? 0.0045 + careerBoost : afterChoice.age < 50 ? -0.002 : -0.027;
+        curState.age < 41 ? 0.0045 + careerBoost : curState.age < 50 ? -0.002 : -0.027;
       annualIncomeMan = clamp(cleanMan(annualIncomeMan * (1 + ageGrowth)), 1800, 17000);
     }
 
     let housingCost = 0;
     let mortgagePrincipalPay = 0;
-
     const isSingleHousehold =
-      !afterChoice.flags.includes('married') && !afterChoice.flags.includes('has_child');
+      !nextFlags.includes('married') && !nextFlags.includes('has_child');
 
-    if (afterChoice.housing === 'monthly_rent') {
-      // College students in a dorm/studio and unmarried single 1-person studio renters
-      // do not pay full multi-person household apartment rent
+    if (curState.housing === 'monthly_rent') {
       housingCost =
-        afterChoice.career === 'student'
+        career === 'student'
           ? cleanMan(regionMeta.rentAnnualMan * 0.36)
           : isSingleHousehold
             ? cleanMan(regionMeta.rentAnnualMan * 0.78)
             : regionMeta.rentAnnualMan;
-    } else if (afterChoice.housing === 'jeonse') {
-      // Single 1-person studio jeonse carries a smaller deposit than a multi-person family apartment
+    } else if (curState.housing === 'jeonse') {
       housingCost = cleanMan(
         regionMeta.jeonseDepositMan *
           (Math.max(2.0, market.loanRatePct) / 100) *
-          (afterChoice.career === 'student' ? 0.3 : isSingleHousehold ? 0.33 : 0.45),
+          (career === 'student' ? 0.3 : isSingleHousehold ? 0.33 : 0.45),
       );
-    } else if (afterChoice.housing === 'owner') {
-      // Real-terms mortgage interest (subtracting partial inflation erosion on fixed KRW principal)
-      // and realistic 30-year base amortization (with optional extra paydown from positive surplus below)
+    } else if (curState.housing === 'owner') {
       const realMortgageRatePct = clamp(mortgageRatePct - effectiveInflation * 0.55, 1.5, 6.8);
       const interest = cleanMan(mortgageDebtMan * (realMortgageRatePct / 100));
       mortgagePrincipalPay =
@@ -1250,39 +1609,34 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       housingCost = interest + mortgagePrincipalPay + upkeepTax;
     }
 
-    // Mandatory non-mortgage interest is computed first (subsidized student-loan rate while enrolled <24)
-    // so stretched households never spend phantom luxury or filial budgets before servicing debt interest
     const realOtherRatePct =
-      afterChoice.career === 'student' && afterChoice.age < 24 && otherDebtMan <= 3500
+      career === 'student' && curState.age < 24 && otherDebtMan <= 3500
         ? clamp(market.loanRatePct * 0.4 - effectiveInflation * 0.5, 0.5, 2.5)
         : clamp(market.loanRatePct + 1.5 - effectiveInflation * 0.5, 3.0, 11.0);
     const otherInterest = cleanMan(otherDebtMan * (realOtherRatePct / 100));
 
-    // Lifestyle inflation scales strictly off net discretionary margin AFTER fixed essentials, housing, and interest
     const regionalBaseLiving = cleanMan(
-      afterChoice.annualLivingCostMan * regionMeta.livingCostMultiplier,
+      curState.annualLivingCostMan * regionMeta.livingCostMultiplier,
     );
     const effectiveBaseLiving =
-      afterChoice.career === 'student'
-        ? cleanMan(regionalBaseLiving * (afterChoice.housing === 'parents' ? 0.22 : 0.28))
-        : afterChoice.housing === 'parents'
+      career === 'student'
+        ? cleanMan(regionalBaseLiving * (curState.housing === 'parents' ? 0.22 : 0.28))
+        : curState.housing === 'parents'
           ? cleanMan(regionalBaseLiving * 0.85)
           : isSingleHousehold &&
-              (afterChoice.housing === 'monthly_rent' || afterChoice.housing === 'jeonse')
+              (curState.housing === 'monthly_rent' || curState.housing === 'jeonse')
             ? cleanMan(regionalBaseLiving * 0.86)
             : regionalBaseLiving;
 
-    // Realistic Korean filial support transfer for employed adults from lower/bottom10 households
-    // scales progressively out of positive cashflow margin AFTER essentials, housing, and debt interest
     const preSupportMargin = Math.max(
       0,
       annualIncomeMan - effectiveBaseLiving - housingCost - otherInterest,
     );
     const familySupportOutflow =
-      afterChoice.age >= 24 && afterChoice.career !== 'student' && preSupportMargin > 0
-        ? afterChoice.profile.birthTier === 'bottom10'
+      curState.age >= 24 && career !== 'student' && career !== 'retired' && preSupportMargin > 0
+        ? curState.profile.birthTier === 'bottom10'
           ? Math.min(preSupportMargin, cleanMan(Math.max(380, annualIncomeMan * 0.18)))
-          : afterChoice.profile.birthTier === 'lower'
+          : curState.profile.birthTier === 'lower'
             ? Math.min(preSupportMargin, cleanMan(Math.max(180, annualIncomeMan * 0.1)))
             : 0
         : 0;
@@ -1303,24 +1657,21 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
 
     if (annualSurplus >= 0) {
       let investable = annualSurplus;
-      // Automatically pay down high-interest non-mortgage debt first
       if (otherDebtMan > 0 && investable > 0) {
         const payOther = Math.min(otherDebtMan, cleanMan(investable * 0.5));
         otherDebtMan = cleanMan(otherDebtMan - payOther);
         investable = cleanMan(investable - payOther);
       }
-      // Homeowners with surplus gradually prepay remaining mortgage principal (stronger after age 44)
       if (mortgageDebtMan > 0 && investable > 0) {
-        const prepayShare = afterChoice.age >= 44 ? 0.45 : 0.2;
+        const prepayShare = curState.age >= 44 ? 0.45 : 0.2;
         const payMort = Math.min(mortgageDebtMan, cleanMan(investable * prepayShare));
         mortgageDebtMan = cleanMan(mortgageDebtMan - payMort);
         investable = cleanMan(investable - payMort);
       }
-
       if (investable > 0) {
-        const addKr = cleanMan((investable * afterChoice.allocation.krStockPct) / 100);
-        const addUs = cleanMan((investable * afterChoice.allocation.usStockPct) / 100);
-        const addHr = cleanMan((investable * afterChoice.allocation.highRiskPct) / 100);
+        const addKr = cleanMan((investable * curState.allocation.krStockPct) / 100);
+        const addUs = cleanMan((investable * curState.allocation.usStockPct) / 100);
+        const addHr = cleanMan((investable * curState.allocation.highRiskPct) / 100);
         const addCash = Math.max(0, investable - addKr - addUs - addHr);
         buckets.cashMan = cleanMan(buckets.cashMan + addCash);
         buckets.krStockMan = cleanMan(buckets.krStockMan + addKr);
@@ -1328,36 +1679,181 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
         buckets.highRiskMan = cleanMan(buckets.highRiskMan + addHr);
       }
     } else {
-      // Deficit: withdraw from financial buckets, then accumulate other debt
       const { remainingShortfall } = withdrawFromFinancialAssets(buckets, -annualSurplus);
       if (remainingShortfall > 0) {
-        otherDebtMan = cleanMan(otherDebtMan + remainingShortfall);
+        // After both personal rehab events are exhausted, court minimum-subsistence protection caps runaway spiral
+        const rehabExhausted =
+          curState.seenEventIds.includes('crisis_bankruptcy_rehab') &&
+          curState.seenEventIds.includes('crisis_bankruptcy_rehab_2');
+        const addedDebt = rehabExhausted ? Math.min(remainingShortfall, 900) : remainingShortfall;
+        otherDebtMan = cleanMan(otherDebtMan + addedDebt);
       }
     }
 
-    // Gentle aging & suburban commute health drift so exercise/rest choices stay meaningful
-    if (afterChoice.age >= 36 && afterChoice.age % 3 === 0 && nextStats.health > 35) {
+    if (curState.age >= 36 && curState.age % 3 === 0 && nextStats.health > 32) {
       nextStats.health = clampStat(nextStats.health - 1);
     }
     if (
-      afterChoice.currentRegion === 'metro_suburb' &&
-      afterChoice.age % 2 === 0 &&
-      afterChoice.career !== 'student' &&
-      afterChoice.career !== 'fulltime_trader'
+      curState.currentRegion === 'metro_suburb' &&
+      curState.age % 2 === 0 &&
+      career !== 'student' &&
+      career !== 'fulltime_trader' &&
+      career !== 'retired'
     ) {
       nextStats.health = clampStat(nextStats.health - 1);
     }
   } else {
-    // Ages 10-19 small yearly pocket money accumulation
-    const pocketSave =
-      afterChoice.profile.birthTier === 'top5'
-        ? 45
-        : afterChoice.profile.birthTier === 'upper'
-          ? 28
-          : afterChoice.profile.birthTier === 'middle'
-            ? 15
-            : 8;
-    buckets.cashMan = cleanMan(buckets.cashMan + pocketSave);
+    // Senior & Far-Future Longevity cashflow settlement (60..132)
+    const regionMeta = REGION_META[curState.currentRegion];
+    const autoRetireAge = curState.bioAugmentLevel >= 1 ? 85 : 72;
+    if (career !== 'retired' && curState.age >= autoRetireAge) {
+      career = 'retired';
+      careerTitle = CAREER_LABELS.retired;
+      annualIncomeMan = 0;
+    } else if (career !== 'retired' && annualIncomeMan > 0) {
+      annualIncomeMan = Math.max(1200, cleanMan(annualIncomeMan * 0.95));
+    }
+
+    const activeWage = career === 'retired' ? 0 : annualIncomeMan;
+    const reverseMortgagePayout =
+      curState.reverseMortgageActive && homeValueMan > mortgageDebtMan
+        ? Math.min(
+            cleanMan(homeValueMan - mortgageDebtMan),
+            cleanMan(homeValueMan * 0.028),
+          )
+        : 0;
+    if (reverseMortgagePayout > 0) {
+      mortgageDebtMan = cleanMan(mortgageDebtMan + reverseMortgagePayout);
+    }
+
+    const totalSeniorInflow = annualPensionMan + activeWage + reverseMortgagePayout;
+
+    let housingCost = 0;
+    let mortgagePrincipalPay = 0;
+    if (curState.housing === 'monthly_rent') {
+      housingCost = cleanMan(regionMeta.rentAnnualMan * 0.72);
+    } else if (curState.housing === 'jeonse') {
+      housingCost = cleanMan(
+        regionMeta.jeonseDepositMan * (Math.max(2.0, market.loanRatePct) / 100) * 0.32,
+      );
+    } else if (curState.housing === 'owner') {
+      const upkeepTax = cleanMan(homeValueMan * 0.0075);
+      if (curState.reverseMortgageActive) {
+        housingCost = upkeepTax;
+      } else {
+        const realMortgageRatePct = clamp(mortgageRatePct - effectiveInflation * 0.55, 1.5, 6.8);
+        const interest = cleanMan(mortgageDebtMan * (realMortgageRatePct / 100));
+        mortgagePrincipalPay =
+          mortgageDebtMan > 0
+            ? Math.min(mortgageDebtMan, Math.max(300, cleanMan(mortgageDebtMan * 0.04)))
+            : 0;
+        housingCost = interest + mortgagePrincipalPay + upkeepTax;
+      }
+    }
+
+    const realOtherRatePct = clamp(market.loanRatePct + 1.2 - effectiveInflation * 0.5, 2.5, 9.5);
+    const otherInterest = cleanMan(otherDebtMan * (realOtherRatePct / 100));
+
+    // Bio-augmentation maintenance cost escalates gently in extreme old age (95+)
+    if (curState.bioAugmentLevel >= 1 && curState.age >= 95 && bioMaintenanceCostMan > 0) {
+      bioMaintenanceCostMan = Math.min(18000, cleanMan(bioMaintenanceCostMan * 1.04));
+    }
+
+    const medicalCareAdd =
+      curState.age >= 80
+        ? nextStats.health < 45
+          ? 340
+          : 150
+        : nextStats.health < 40
+          ? 200
+          : 60;
+    const baseSeniorLiving = cleanMan(
+      curState.annualLivingCostMan *
+        regionMeta.livingCostMultiplier *
+        (curState.age >= 75 ? 0.62 : 0.72),
+    );
+    const totalOutflow =
+      baseSeniorLiving + medicalCareAdd + housingCost + otherInterest + bioMaintenanceCostMan;
+    const seniorSurplus = totalSeniorInflow - totalOutflow;
+
+    if (mortgagePrincipalPay > 0) {
+      mortgageDebtMan = Math.max(0, cleanMan(mortgageDebtMan - mortgagePrincipalPay));
+    }
+
+    const unpaidIdx = nextFlags.indexOf('bio_maintenance_unpaid');
+    if (seniorSurplus >= 0) {
+      if (unpaidIdx !== -1) nextFlags.splice(unpaidIdx, 1);
+      let investable = seniorSurplus;
+      if (otherDebtMan > 0 && investable > 0) {
+        const payOther = Math.min(otherDebtMan, cleanMan(investable * 0.6));
+        otherDebtMan = cleanMan(otherDebtMan - payOther);
+        investable = cleanMan(investable - payOther);
+      }
+      if (investable > 0) {
+        // Senior surpluses tilt conservatively toward cash + balanced allocation
+        const addCash = cleanMan(investable * Math.max(0.45, curState.allocation.cashPct / 100));
+        const rem = Math.max(0, investable - addCash);
+        const eqWeight = Math.max(
+          1,
+          curState.allocation.krStockPct +
+            curState.allocation.usStockPct +
+            curState.allocation.highRiskPct,
+        );
+        const addKr = cleanMan((rem * curState.allocation.krStockPct) / eqWeight);
+        const addUs = cleanMan((rem * curState.allocation.usStockPct) / eqWeight);
+        const addHr = Math.max(0, rem - addKr - addUs);
+        buckets.cashMan = cleanMan(buckets.cashMan + addCash);
+        buckets.krStockMan = cleanMan(buckets.krStockMan + addKr);
+        buckets.usStockMan = cleanMan(buckets.usStockMan + addUs);
+        buckets.highRiskMan = cleanMan(buckets.highRiskMan + addHr);
+      }
+    } else {
+      let { remainingShortfall } = withdrawFromFinancialAssets(buckets, -seniorSurplus);
+      // Senior homeowners automatically tap home equity (reverse mortgage / downsizing) before unsecured debt
+      if (remainingShortfall > 0 && curState.housing === 'owner' && homeValueMan > mortgageDebtMan) {
+        const equityTap = Math.min(remainingShortfall, cleanMan(homeValueMan - mortgageDebtMan));
+        mortgageDebtMan = cleanMan(mortgageDebtMan + equityTap);
+        remainingShortfall = cleanMan(remainingShortfall - equityTap);
+      }
+      if (remainingShortfall > 0) {
+        if (bioMaintenanceCostMan > 0 && unpaidIdx === -1) {
+          nextFlags.push('bio_maintenance_unpaid');
+        }
+        // Public senior welfare / health-insurance safety net caps unsecured debt spiral
+        const nonBioCap = otherDebtMan >= 1200 ? 0 : Math.min(remainingShortfall, 1200 - otherDebtMan);
+        const bioCap =
+          bioMaintenanceCostMan > 0 && otherDebtMan < 3500
+            ? Math.min(remainingShortfall, 3500 - otherDebtMan, 450)
+            : 0;
+        const addedDebt = Math.max(nonBioCap, bioCap);
+        if (addedDebt > 0) {
+          otherDebtMan = cleanMan(otherDebtMan + addedDebt);
+        }
+      } else if (unpaidIdx !== -1) {
+        nextFlags.splice(unpaidIdx, 1);
+      }
+    }
+
+    // Gentle biological aging health drift (softened by far-future bio augmentation)
+    if (curState.age >= 100) {
+      const drop = curState.bioAugmentLevel >= 2 ? 1 : 2;
+      nextStats.health = Math.max(5, clampStat(nextStats.health - drop));
+    } else if (curState.age >= 80 && curState.age % 2 === 0) {
+      const drop = curState.bioAugmentLevel >= 1 ? 1 : 2;
+      nextStats.health = Math.max(8, clampStat(nextStats.health - drop));
+    } else if (
+      curState.age >= 60 &&
+      curState.age % (curState.bioAugmentLevel >= 1 ? 3 : 2) === 0
+    ) {
+      nextStats.health = Math.max(12, clampStat(nextStats.health - 1));
+    }
+  }
+
+  const nextAge = curState.age + 1;
+  const nextYear = curState.profile.birthYear + nextAge;
+  if (nextAge >= 7 && career === 'infant') {
+    career = 'student';
+    careerTitle = CAREER_LABELS.student;
   }
 
   const netWorthMan = computeNetWorthMan({
@@ -1371,91 +1867,395 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
   );
   const homeEquityMan = cleanMan(homeValueMan - mortgageDebtMan);
 
+  // Non-fatal bankruptcy rehabilitation trigger (replaces abrupt bankruptcy game-over)
+  if (
+    netWorthMan <= BANKRUPTCY_NET_WORTH_MAN &&
+    (!curState.seenEventIds.includes('crisis_bankruptcy_rehab') ||
+      !curState.seenEventIds.includes('crisis_bankruptcy_rehab_2'))
+  ) {
+    pendingBankruptcyRehab = true;
+  }
+
   const isCrashYear =
     market.regime === 'crash' ||
+    market.year === 1929 ||
+    market.year === 1950 ||
     market.year === 1997 ||
     market.year === 2000 ||
     market.year === 2008 ||
     market.year === 2022;
   const crashesSurvived =
-    afterChoice.age >= 20 && isCrashYear
-      ? afterChoice.crashesSurvived + 1
-      : afterChoice.crashesSurvived;
+    curState.age >= 20 && isCrashYear ? curState.crashesSurvived + 1 : curState.crashesSurvived;
 
-  const resolvedEventTitle = resolveEventTitle(event, state, market);
-  const resolvedChoiceLabel = resolveChoiceLabel(choice, state, market);
-  const outcomeText =
-    resolvedEffect.outcomeText ?? `${resolvedChoiceLabel} 선택을 마치고 한 해를 정산했습니다.`;
-
-  const entry: ChronicleEntry = {
-    age: afterChoice.age,
-    year: afterChoice.year,
-    eventId: event.id,
-    eventTitle: resolvedEventTitle,
-    choiceLabel: resolvedChoiceLabel,
-    outcomeText,
-    netWorthMan,
-    isMilestone: Boolean(resolvedEffect.milestoneTag),
-    milestoneTag: resolvedEffect.milestoneTag,
-    statDeltas,
-  };
-
-  const nextAge = afterChoice.age + 1;
-  const nextYear = afterChoice.profile.birthYear + nextAge;
-  const seenEventIds = [...afterChoice.seenEventIds, event.id];
-
-  const historyPoint = {
-    age: nextAge,
-    year: nextYear,
-    netWorthMan,
-    financialAssetsMan,
-    homeEquityMan,
-    baselineNetWorthMan: computeSameTierBaselineMan(afterChoice.profile.birthTier, nextAge),
-    regime: market.regime,
-    milestoneLabel: resolvedEffect.milestoneTag,
-  };
-  const netWorthHistory = [...afterChoice.netWorthHistory, historyPoint];
-
-  // Determine end conditions
-  let endReason: LifeEndReason | null = null;
-  if (resolvedEffect.triggerEarlyFire) {
-    endReason = 'early_fire';
-  } else if (nextStats.health <= 0 || afterChoice.flags.includes('health_collapsed')) {
-    endReason = 'health_crisis';
-  } else if (
-    netWorthMan <= BANKRUPTCY_NET_WORTH_MAN ||
-    afterChoice.flags.includes('bankrupted')
-  ) {
-    endReason = 'bankruptcy';
-  } else if (nextAge >= RETIREMENT_AGE) {
-    endReason = 'retirement_60';
-  }
-
-  const lowestNetWorthMan = Math.min(afterChoice.lowestNetWorthMan, netWorthMan);
-  const scheduledEvents = afterChoice.scheduledEvents.filter(
-    (s) => s.eventId !== event.id && !seenEventIds.includes(s.eventId) && s.maxAge >= nextAge,
-  );
-
-  const settledState: LifeSimState = {
-    ...afterChoice,
+  const nextState: LifeSimState = {
+    ...curState,
     ...buckets,
     homeValueMan,
     mortgageDebtMan,
     mortgageRatePct,
     otherDebtMan,
     annualIncomeMan,
+    annualPensionMan,
+    bioMaintenanceCostMan,
+    career,
+    careerTitle,
     stats: nextStats,
     flags: nextFlags,
     age: nextAge,
     year: nextYear,
-    seenEventIds,
-    scheduledEvents,
-    lowestNetWorthMan,
+    lowestNetWorthMan: Math.min(curState.lowestNetWorthMan, netWorthMan),
     crashesSurvived,
     homeOwnedYears,
+    pendingBankruptcyRehab,
+  };
+
+  return {
+    nextState,
+    marketCompoundDeltaMan,
+    netWorthMan,
+    financialAssetsMan,
+    homeEquityMan,
+  };
+}
+
+/**
+ * Resolves the current turn's choice in 1 click:
+ * 1. Applies choice effect & updates cumulative ledger
+ * 2. Handles optional 60-year retirement, transcendence, or mortality-crisis outcomes
+ * 3. If choice chains into a same-year sub-step (`chainNextEventId`), advances immediately at age + 0
+ * 4. Otherwise settles 1..maxSkip calendar years (recording every annual point, checking Korean life-table
+ *    mortality, bankruptcy rehab, scheduled arcs, and critical inflection points) and selects the next event.
+ */
+export function resolveYearlyChoice(state: LifeSimState, choiceId: string): LifeSimState {
+  if (state.phase !== 'playing' || !state.currentEvent) return state;
+
+  const event = state.currentEvent;
+  const market = state.currentMarket;
+  const choice = event.choices.find(
+    (c) => c.id === choiceId && (!c.condition || c.condition(state, market)),
+  );
+  if (!choice) return state;
+
+  const resolvedEffect = resolveChoiceEffect(event.id, choice, state, market);
+  const netWorthBeforeChoice = computeNetWorthMan(state);
+  const { nextState: afterChoiceRaw, statDeltas } = applyChoiceEffect(
+    state,
+    resolvedEffect,
+    event.category,
+  );
+  const afterChoice: LifeSimState = {
+    ...afterChoiceRaw,
+    turnCount: state.turnCount + 1,
+    pendingBankruptcyRehab:
+      event.id === 'crisis_bankruptcy_rehab' || event.id === 'crisis_bankruptcy_rehab_2'
+        ? false
+        : afterChoiceRaw.pendingBankruptcyRehab,
+  };
+
+  const netWorthAfterChoice = computeNetWorthMan(afterChoice);
+  const choiceNetWorthDeltaMan = cleanMan(netWorthAfterChoice - netWorthBeforeChoice);
+  const incomeDeltaMan = cleanMan(afterChoice.annualIncomeMan - state.annualIncomeMan);
+  const livingCostDeltaMan = cleanMan(
+    afterChoice.annualLivingCostMan - state.annualLivingCostMan,
+  );
+
+  const resolvedEventTitle = resolveEventTitle(event, state, market);
+  const resolvedChoiceLabel = resolveChoiceLabel(choice, state, market);
+  const outcomeText =
+    resolvedEffect.outcomeText ?? `${resolvedChoiceLabel} 선택을 마치고 기록을 남겼습니다.`;
+  const seenEventIds = [...afterChoice.seenEventIds, event.id];
+
+  // Immediate explicit ending choices (60-year optional retirement, transcendence, or fatal mortality crisis outcome)
+  let immediateEndReason: LifeEndReason | null = null;
+  if (resolvedEffect.triggerOptionalRetirement60) {
+    immediateEndReason = 'retirement_60';
+  } else if (resolvedEffect.triggerCyberTranscendence) {
+    immediateEndReason = 'cyber_transcendence';
+  } else if (resolvedEffect.triggerPassing) {
+    immediateEndReason = resolvedEffect.triggerPassing;
+  }
+
+  if (immediateEndReason) {
+    const nextLedger = recordLedgerStep({
+      prevLedger: afterChoice.ledger,
+      age: afterChoice.age,
+      year: afterChoice.year,
+      eventCategory: event.category,
+      choiceNetWorthDeltaMan,
+      marketCompoundDeltaMan: 0,
+      incomeDeltaMan,
+      livingCostDeltaMan,
+      statDeltas,
+      rippleLabel: resolvedEffect.rippleLabel ?? resolvedEffect.milestoneTag,
+    });
+    const lastTransition = buildTurnTransitionSummary({
+      fromAge: state.age,
+      toAge: afterChoice.age,
+      fromYear: state.year,
+      toYear: afterChoice.year,
+      yearsElapsed: 0,
+      choiceLabel: resolvedChoiceLabel,
+      outcomeText,
+      netWorthDeltaMan: choiceNetWorthDeltaMan,
+      incomeDeltaMan,
+      livingCostDeltaMan,
+      statDeltas,
+    });
+    const entry: ChronicleEntry = {
+      age: afterChoice.age,
+      year: afterChoice.year,
+      eventId: event.id,
+      eventTitle: resolvedEventTitle,
+      choiceLabel: resolvedChoiceLabel,
+      outcomeText,
+      netWorthMan: netWorthAfterChoice,
+      netWorthDeltaMan: choiceNetWorthDeltaMan,
+      yearsElapsed: 0,
+      isMilestone: true,
+      milestoneTag: resolvedEffect.milestoneTag,
+      rippleLabel: resolvedEffect.rippleLabel,
+      statDeltas,
+    };
+    const finalState: LifeSimState = {
+      ...afterChoice,
+      seenEventIds,
+      lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
+      lastFeedback: outcomeText,
+      lastTransition,
+      ledger: nextLedger,
+      chronicle: [entry, ...afterChoice.chronicle],
+      phase: 'ended',
+      currentEvent: null,
+      endReason: immediateEndReason,
+    };
+    return {
+      ...finalState,
+      result: buildLifeSimResult(finalState, immediateEndReason),
+    };
+  }
+
+  // Same-year multi-step inflection chain (yearsElapsed = 0, no duplicate calendar settlement)
+  if (resolvedEffect.chainNextEventId && !seenEventIds.includes(resolvedEffect.chainNextEventId)) {
+    const activeEvents = getActiveLifeEvents();
+    const chainedEv = activeEvents.find((ev) => ev.id === resolvedEffect.chainNextEventId);
+    if (
+      chainedEv &&
+      (!chainedEv.condition || chainedEv.condition(afterChoice, market)) &&
+      hasAtLeastThreeVisibleChoices(chainedEv, afterChoice, market)
+    ) {
+      const nextLedger = recordLedgerStep({
+        prevLedger: afterChoice.ledger,
+        age: afterChoice.age,
+        year: afterChoice.year,
+        eventCategory: event.category,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        incomeDeltaMan,
+        livingCostDeltaMan,
+        statDeltas,
+        rippleLabel: resolvedEffect.rippleLabel ?? resolvedEffect.milestoneTag,
+      });
+      const lastTransition = buildTurnTransitionSummary({
+        fromAge: state.age,
+        toAge: afterChoice.age,
+        fromYear: state.year,
+        toYear: afterChoice.year,
+        yearsElapsed: 0,
+        choiceLabel: resolvedChoiceLabel,
+        outcomeText,
+        netWorthDeltaMan: choiceNetWorthDeltaMan,
+        incomeDeltaMan,
+        livingCostDeltaMan,
+        statDeltas,
+        isSameYearChain: true,
+      });
+      const entry: ChronicleEntry = {
+        age: afterChoice.age,
+        year: afterChoice.year,
+        eventId: event.id,
+        eventTitle: resolvedEventTitle,
+        choiceLabel: resolvedChoiceLabel,
+        outcomeText,
+        netWorthMan: netWorthAfterChoice,
+        netWorthDeltaMan: choiceNetWorthDeltaMan,
+        yearsElapsed: 0,
+        isMilestone: Boolean(resolvedEffect.milestoneTag),
+        milestoneTag: resolvedEffect.milestoneTag,
+        rippleLabel: resolvedEffect.rippleLabel,
+        statDeltas,
+      };
+      return {
+        ...afterChoice,
+        seenEventIds,
+        lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
+        lastFeedback: outcomeText,
+        lastTransition,
+        ledger: nextLedger,
+        chronicle: [entry, ...afterChoice.chronicle],
+        currentEvent: chainedEv,
+      };
+    }
+  }
+
+  // Variable time density settlement loop (1..maxSkip calendar years; extends cleanly if no unseen event exists yet)
+  const maxSkip = getMaxSkipYearsForAge(afterChoice.age);
+  const hardSkipCap = maxSkip + 8;
+  let workingState: LifeSimState = {
+    ...afterChoice,
+    seenEventIds,
+  };
+  let workingMarket = market;
+  let workingRng = afterChoice.rngState;
+  const nextHistory = [...afterChoice.netWorthHistory];
+  let totalMarketCompoundDeltaMan = 0;
+  let yearsElapsed = 0;
+  let endReason: LifeEndReason | null = null;
+  let forcedMortalityCrisisEvent: LifeEventDefinition | null = null;
+
+  for (let stepIdx = 0; stepIdx < hardSkipCap; stepIdx += 1) {
+    const settled = settleOneCalendarYear(workingState, workingMarket);
+    workingState = settled.nextState;
+    totalMarketCompoundDeltaMan = cleanMan(
+      totalMarketCompoundDeltaMan + settled.marketCompoundDeltaMan,
+    );
+    yearsElapsed += 1;
+
+    nextHistory.push({
+      age: workingState.age,
+      year: workingState.year,
+      netWorthMan: settled.netWorthMan,
+      financialAssetsMan: settled.financialAssetsMan,
+      homeEquityMan: settled.homeEquityMan,
+      baselineNetWorthMan: computeSameTierBaselineMan(
+        workingState.profile.birthTier,
+        workingState.age,
+      ),
+      regime: workingMarket.regime,
+      milestoneLabel: stepIdx === 0 ? resolvedEffect.milestoneTag : undefined,
+    });
+
+    // Resolve market for the newly reached calendar year
+    const { market: nextMarket, nextRngState: rngAfterMarket } = resolveMarketYear(
+      workingState.year,
+      workingMarket.regime,
+      workingRng,
+    );
+    workingMarket = nextMarket;
+    workingRng = rngAfterMarket;
+    workingState = {
+      ...workingState,
+      currentMarket: workingMarket,
+      rngState: workingRng,
+    };
+
+    // Check Korean life-table mortality x era medicine x health x bio augmentation
+    const hasUnseenCrisis =
+      workingState.age < 60 && hasAnyUnseenMortalityCrisis(workingState, workingMarket);
+    const mortality = checkAnnualMortality(
+      workingState,
+      workingState.year,
+      workingRng,
+      hasUnseenCrisis,
+    );
+    workingRng = mortality.nextRngState;
+    workingState = { ...workingState, rngState: workingRng };
+
+    if (mortality.outcome === 'natural_passing' || mortality.outcome === 'health_passing') {
+      endReason = mortality.outcome;
+      break;
+    }
+    if (mortality.outcome === 'trigger_crisis_card') {
+      const picked = findUnseenMortalityCrisis(workingState, workingMarket, workingRng);
+      workingRng = picked.nextRngState;
+      workingState = { ...workingState, rngState: workingRng };
+      if (picked.event) {
+        forcedMortalityCrisisEvent = picked.event;
+        break;
+      }
+      // If no crisis card remains unseen for extreme zero health, end via health_passing
+      if (workingState.stats.health <= 0) {
+        endReason = 'health_passing';
+        break;
+      }
+    }
+
+    if (workingState.age >= MAX_LIFESPAN_AGE) {
+      endReason = 'natural_passing';
+      break;
+    }
+
+    // Stop skipping early if bankruptcy rehab, critical era/arc event, or milestone with unseen event is due
+    if (workingState.pendingBankruptcyRehab) break;
+    if (hasCriticalUnseenEventAt(workingState, workingMarket)) break;
+
+    const hasUnseen = hasAnyUnseenEventAt(workingState, workingMarket);
+    if (
+      hasUnseen &&
+      (stepIdx + 1 >= maxSkip || MILESTONE_STOP_AGES.has(workingState.age))
+    ) {
+      break;
+    }
+  }
+
+  const finalNetWorth = computeNetWorthMan(workingState);
+  const totalTurnNetWorthDeltaMan = cleanMan(finalNetWorth - netWorthBeforeChoice);
+
+  const nextLedger = recordLedgerStep({
+    prevLedger: afterChoice.ledger,
+    age: state.age,
+    year: state.year,
+    eventCategory: event.category,
+    choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+    incomeDeltaMan,
+    livingCostDeltaMan,
+    statDeltas,
+    rippleLabel: resolvedEffect.rippleLabel ?? resolvedEffect.milestoneTag,
+  });
+
+  const lastTransition = buildTurnTransitionSummary({
+    fromAge: state.age,
+    toAge: workingState.age,
+    fromYear: state.year,
+    toYear: workingState.year,
+    yearsElapsed,
+    choiceLabel: resolvedChoiceLabel,
+    outcomeText,
+    netWorthDeltaMan: totalTurnNetWorthDeltaMan,
+    incomeDeltaMan,
+    livingCostDeltaMan,
+    statDeltas,
+    isRetired: workingState.career === 'retired' || workingState.age >= 60,
+  });
+
+  const entry: ChronicleEntry = {
+    age: state.age,
+    year: state.year,
+    eventId: event.id,
+    eventTitle: resolvedEventTitle,
+    choiceLabel: resolvedChoiceLabel,
+    outcomeText,
+    netWorthMan: finalNetWorth,
+    netWorthDeltaMan: totalTurnNetWorthDeltaMan,
+    yearsElapsed,
+    isMilestone: Boolean(resolvedEffect.milestoneTag),
+    milestoneTag: resolvedEffect.milestoneTag,
+    rippleLabel: resolvedEffect.rippleLabel,
+    statDeltas,
+  };
+
+  const scheduledEvents = workingState.scheduledEvents.filter(
+    (s) => s.eventId !== event.id && !seenEventIds.includes(s.eventId) && s.maxAge >= workingState.age,
+  );
+
+  const settledState: LifeSimState = {
+    ...workingState,
+    scheduledEvents,
     lastFeedback: outcomeText,
+    lastTransition,
+    ledger: nextLedger,
     chronicle: [entry, ...afterChoice.chronicle],
-    netWorthHistory,
+    netWorthHistory: nextHistory,
   };
 
   if (endReason) {
@@ -1471,25 +2271,21 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     };
   }
 
-  // Advance to next calendar year market & pick next conditional event
-  const { market: nextMarket, nextRngState: rngAfterMarket } = resolveMarketYear(
-    nextYear,
-    market.regime,
-    settledState.rngState,
-  );
-  const stateForPick: LifeSimState = {
-    ...settledState,
-    currentMarket: nextMarket,
-    rngState: rngAfterMarket,
-  };
+  if (forcedMortalityCrisisEvent) {
+    return {
+      ...settledState,
+      currentEvent: forcedMortalityCrisisEvent,
+    };
+  }
+
   const { event: nextEvent, nextRngState } = selectNextEvent(
-    stateForPick,
-    nextMarket,
-    rngAfterMarket,
+    settledState,
+    workingMarket,
+    settledState.rngState,
   );
 
   return {
-    ...stateForPick,
+    ...settledState,
     rngState: nextRngState,
     currentEvent: nextEvent,
   };
