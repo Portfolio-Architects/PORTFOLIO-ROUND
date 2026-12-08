@@ -1,3 +1,4 @@
+import { INVESTOR_LIFE_TITLE } from '../../data/investor-life/archive-guide.js';
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from './birth.js';
 import {
   getAdaptiveCityLabel,
@@ -25,7 +26,7 @@ export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): s
   const statSummary = statLabelItems.map((s) => `${s.label} ${state.stats[s.key]}`).join(' / ');
 
   const lines = [
-    '[라운드 대한민국 한 평생 시뮬레이션]',
+    `[라운드 ${INVESTOR_LIFE_TITLE}]`,
     `출발선 ${startLine}`,
     `생애 기록 ${spanLine} ${openEnding.title}`,
     `최종 순자산 ${formatKrwMan(result.finalNetWorthMan)} (같은 출발선 상위 ${result.estimatedTopPercentile}%)`,
@@ -214,7 +215,7 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   ctx.fillStyle = '#706B62';
   ctx.font = `500 16px ${sansFont}`;
-  ctx.fillText('대한민국 250년 인생 연대기', 188, 83);
+  ctx.fillText(INVESTOR_LIFE_TITLE, 188, 83);
 
   const originText = `${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
   ctx.textAlign = 'right';

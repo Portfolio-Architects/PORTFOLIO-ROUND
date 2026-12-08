@@ -70,6 +70,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --surface-canvas: #141312;
     --surface-content: #1a1917;
     --surface-recessed: #211f1d;
@@ -137,6 +138,7 @@
   }
 
   html {
+    color-scheme: light;
     font-family: 'Pretendard Variable', 'Pretendard', -apple-system, 'Apple SD Gothic Neo',
       'Malgun Gothic', 'Segoe UI', sans-serif;
     background-color: var(--surface-canvas);
@@ -145,6 +147,13 @@
     text-rendering: optimizeLegibility;
     scroll-padding-top: calc(6.75rem + env(safe-area-inset-top, 0px));
     scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  button,
+  a,
+  summary,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   @media (min-width: 1024px) {
@@ -203,6 +212,14 @@
 .sector-bubble-group {
   cursor: pointer;
   transition: opacity 180ms ease;
+}
+
+.sector-bubble-focus-ring {
+  transition: opacity 150ms ease;
+}
+
+.sector-bubble-group:focus-visible .sector-bubble-focus-ring {
+  opacity: 1;
 }
 
 /* Desktop TOC Scroll-Spy Active Link */
@@ -892,7 +909,6 @@
 }
 
 .market-marquee-viewport:hover .market-marquee-track,
-.market-marquee-viewport:focus-within .market-marquee-track,
 .market-marquee-track[data-paused='true'] {
   animation-play-state: paused;
 }
@@ -966,7 +982,7 @@
   }
 
   [data-site-masthead][data-compact='true'] [data-masthead-brand] {
-    min-height: 28px;
+    min-height: 32px;
     gap: 0.4375rem;
   }
 
@@ -995,18 +1011,19 @@
 
   [data-site-masthead][data-compact='true'] #mobile-search-toggle {
     top: 0;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
   }
 
   [data-site-masthead][data-compact='true'] [data-testid='market-pulse-strip'] {
-    margin-top: -28px;
+    margin-top: -32px;
   }
 
   [data-site-masthead][data-compact='true'] [data-market-fx] {
-    min-height: 28px;
-    margin-left: 88px;
-    padding-right: 36px;
+    min-height: 32px;
+    margin-left: auto;
+    width: fit-content;
+    padding-right: 40px;
   }
 
   [data-site-masthead][data-compact='true'] [data-testid='market-pulse-marquee'] {
@@ -1017,6 +1034,7 @@
     opacity: 0;
     overflow: hidden;
     pointer-events: none;
+    visibility: hidden;
   }
 
   [data-site-masthead][data-compact='true'] .market-marquee-track {
@@ -1041,6 +1059,7 @@
 
   [data-site-masthead][data-compact='true'] [data-market-fx] {
     margin-left: 0;
+    width: auto;
     border-right: 0;
     padding-right: 40px;
   }

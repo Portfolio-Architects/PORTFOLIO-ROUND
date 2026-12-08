@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
 import type { NetWorthPoint } from '../../lib/investor-life/types.js';
 
@@ -168,6 +168,65 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
     };
   }, [history]);
 
+  const selectIndexFromClientX = useCallback(
+    (clientX: number, svgEl: SVGSVGElement) => {
+      if (history.length === 0) return;
+      const rect = svgEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      if (history.length === 1) {
+        setHoveredIdx(0);
+        return;
+      }
+      const svgX = ((clientX - rect.left) / rect.width) * chart.width;
+      const ratio = (svgX - chart.padL) / chart.plotW;
+      const clamped = Math.max(0, Math.min(1, ratio));
+      setHoveredIdx(Math.round(clamped * (history.length - 1)));
+    },
+    [history.length, chart.width, chart.padL, chart.plotW],
+  );
+
+  const handlePointerDown = useCallback(
+    (e: PointerEvent<SVGSVGElement>) => {
+      selectIndexFromClientX(e.clientX, e.currentTarget);
+    },
+    [selectIndexFromClientX],
+  );
+
+  const handlePointerMove = useCallback(
+    (e: PointerEvent<SVGSVGElement>) => {
+      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pointerType === 'touch' || e.pointerType === 'pen') {
+        selectIndexFromClientX(e.clientX, e.currentTarget);
+      }
+    },
+    [selectIndexFromClientX],
+  );
+
+  const handlePointerLeave = useCallback((e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse') {
+      setHoveredIdx(null);
+    }
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent<SVGSVGElement>) => {
+      if (history.length === 0) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setHoveredIdx((prev) => Math.max(0, (prev ?? history.length - 1) - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setHoveredIdx((prev) => Math.min(history.length - 1, (prev ?? history.length - 1) + 1));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setHoveredIdx(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setHoveredIdx(history.length - 1);
+      }
+    },
+    [history.length],
+  );
+
   const activePoint =
     hoveredIdx !== null && history[hoveredIdx]
       ? history[hoveredIdx]!
@@ -178,7 +237,7 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
   return (
     <figure
       data-testid="il-networth-chart"
-      className="editorial-chart"
+      className="editorial-chart !my-0"
       aria-label={`0세부터 ${finalAge}세 인생 순자산 곡선`}
     >
       <div className="editorial-chart-header">
@@ -208,7 +267,11 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
       </div>
 
       {activePoint && (
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--ink-secondary)]">
+        <div
+          data-testid="il-chart-active-readout"
+          aria-live="polite"
+          className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--ink-secondary)]"
+        >
           <div className="tabular-num">
             <span className="font-semibold text-[var(--ink-primary)]">
               <span className="font-mono-num">{activePoint.age}</span>세
@@ -232,11 +295,20 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
 
       <div className="editorial-line-wrap">
         <svg
+          data-testid="il-networth-chart-svg"
           viewBox={`0 0 ${chart.width} ${chart.height}`}
-          className="editorial-line-svg"
+          className="editorial-line-svg touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)]"
           role="img"
-          aria-label="연령별 순자산과 같은 출발선 평균 곡선 비교 차트"
-          onMouseLeave={() => setHoveredIdx(null)}
+          tabIndex={0}
+          aria-label="연령별 순자산과 같은 출발선 평균 곡선 비교 차트. 좌우 화살표 키나 터치로 나이별 순자산을 확인할 수 있습니다."
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+          onKeyDown={handleKeyDown}
+          onFocus={() =>
+            setHoveredIdx((prev) => prev ?? (history.length > 0 ? history.length - 1 : null))
+          }
+          onBlur={() => setHoveredIdx(null)}
         >
           <defs>
             <linearGradient id="ilAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -349,7 +421,7 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
             </text>
           ))}
 
-          {/* Hover vertical guideline & interactive slice hitboxes */}
+          {/* Hover/Touch/Keyboard vertical guideline */}
           {hoveredIdx !== null && history[hoveredIdx] && (
             <g pointerEvents="none">
               <line
@@ -370,23 +442,6 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
               />
             </g>
           )}
-
-          {history.map((pt, idx) => {
-            const x = chart.toX(idx);
-            const sliceW = history.length > 1 ? chart.plotW / (history.length - 1) : chart.plotW;
-            return (
-              <rect
-                key={`${pt.age}-${pt.year}`}
-                x={Math.max(chart.padL, x - sliceW / 2)}
-                y={chart.padT}
-                width={sliceW}
-                height={chart.plotH}
-                fill="transparent"
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onFocus={() => setHoveredIdx(idx)}
-              />
-            );
-          })}
         </svg>
       </div>
     </figure>

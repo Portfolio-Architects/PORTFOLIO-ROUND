@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   appendLifeArchiveRecord,
@@ -11,13 +14,14 @@ import {
   generateBirthProfile,
   REGION_LIST,
 } from '../src/lib/investor-life/birth.js';
+import { inferRippleCategory } from '../src/lib/investor-life/cumulative-ledger.js';
 import {
   buildButterflyReport,
   buildLifeSimResult,
   evaluateLifeEnding,
   INVESTOR_LIFE_ENDINGS,
 } from '../src/lib/investor-life/endings.js';
-import { composeOpenLifeEnding } from '../src/lib/investor-life/open-ending.js';
+import { classifyLifeAxis, composeOpenLifeEnding } from '../src/lib/investor-life/open-ending.js';
 import {
   ALL_LIFE_EVENTS,
   applyScaledStatDelta,
@@ -839,7 +843,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           housing: 'owner',
           homeValueMan: 45000,
           mortgageDebtMan: 0,
-          stats: { career: 55, literacy: 55, happiness: 70, health: 65 },
+          stats: { career: 55, literacy: 55, happiness: 78, health: 65 },
         }),
       },
       {
@@ -932,7 +936,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           currentRegion: 'seoul_other',
           housing: 'jeonse',
           allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-          cashMan: 18000,
+          cashMan: 16000,
           krStockMan: 2000,
           usStockMan: 2000,
         }),
@@ -971,9 +975,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           profile: midSeoul,
           currentRegion: 'seoul_other',
           housing: 'jeonse',
-          cashMan: 6000,
-          krStockMan: 5000,
-          usStockMan: 5000,
+          cashMan: 4000,
+          krStockMan: 4000,
+          usStockMan: 4000,
         }),
       },
       {
@@ -2630,5 +2634,891 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(getBioAugmentMortalityMultiplier(2, 70, false)).toBeLessThan(
       getBioAugmentMortalityMultiplier(1, 70, false),
     );
+  });
+
+  it('노후 저자산 적자 방지, 바이오 유지비 상한, 주택담보 LTV 상한, 은퇴 후 커리어 결말과 생애축 분류 정합성을 보장한다', () => {
+    const quietZeroCostEvent: LifeEventDefinition = {
+      id: 'test_quiet_senior_year',
+      category: 'life',
+      minAge: 60,
+      maxAge: 130,
+      priority: 50,
+      title: '조용한 노후 일상 점검',
+      description: '올해는 큰 지출 없이 생활 리듬과 건강만 차분히 살핍니다.',
+      choices: [
+        {
+          id: 'calm_routine',
+          label: '동네 산책과 가계부 정리로 차분히 보내기',
+          detail: '추가 비용 없이 평온하게 보냅니다.',
+          effect: {
+            statsDelta: { health: 1, happiness: 1 },
+            outcomeText: '무리 없는 일상을 지키며 한 해를 보냈습니다.',
+          },
+        },
+        {
+          id: 'community_tea',
+          label: '이웃들과 차를 나누며 소식을 나누기',
+          detail: '관계를 유지합니다.',
+          effect: {
+            statsDelta: { happiness: 2 },
+            outcomeText: '이웃들과 안부를 나누며 마음을 챙겼습니다.',
+          },
+        },
+        {
+          id: 'library_reading',
+          label: '도서관에서 책을 읽으며 시간을 보내기',
+          detail: '조용히 독서합니다.',
+          effect: {
+            statsDelta: { literacy: 2 },
+            outcomeText: '도서관에서 조용히 책을 읽으며 한 해를 넘겼습니다.',
+          },
+        },
+      ],
+    };
+
+    // 1. Low-asset retired senior (age 85) with 0 financial assets must NOT accumulate unsecured otherDebtMan
+    const baseSeed = startPlayingLife(createInitialLifeState(4242));
+    const lowAssetSenior: LifeSimState = {
+      ...baseSeed,
+      age: 85,
+      year: 2045,
+      career: 'retired',
+      careerTitle: '은퇴자',
+      housing: 'monthly_rent',
+      annualIncomeMan: 0,
+      annualPensionMan: 1200,
+      annualLivingCostMan: 2600,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      stats: { career: 50, literacy: 50, happiness: 65, health: 75 },
+      currentMarket: resolveMarketYear(2045, 'sideways', 2045).market,
+      currentEvent: quietZeroCostEvent,
+    };
+    const afterLowAssetSenior = resolveYearlyChoice(lowAssetSenior, 'calm_routine');
+    expect(afterLowAssetSenior.otherDebtMan).toBe(0);
+
+    // 2. Bio-augmented senior (age 96) with 0 cash triggers bio_maintenance_unpaid and caps maintenance cost without unsecured debt,
+    //    and does NOT clear bio_maintenance_unpaid on subsequent years after maintenance drops to <= 180 or 0 (prevents free immortality).
+    const unpaidBioSenior: LifeSimState = {
+      ...lowAssetSenior,
+      age: 96,
+      year: 2096,
+      bioAugmentLevel: 2,
+      bioMaintenanceCostMan: 3200,
+      currentMarket: resolveMarketYear(2096, 'sideways', 2096).market,
+    };
+    const afterUnpaidBio = resolveYearlyChoice(unpaidBioSenior, 'calm_routine');
+    expect(afterUnpaidBio.otherDebtMan).toBe(0);
+    expect(afterUnpaidBio.flags).toContain('bio_maintenance_unpaid');
+    expect(afterUnpaidBio.bioMaintenanceCostMan).toBeLessThanOrEqual(180);
+
+    // Next year even with surplus pension, bio_maintenance_unpaid MUST persist when bioMaintenanceCostMan <= 180 or 0
+    const afterUnpaidBioYr2 = resolveYearlyChoice(
+      {
+        ...afterUnpaidBio,
+        phase: 'playing',
+        result: null,
+        annualPensionMan: 2600,
+        bioMaintenanceCostMan: 0,
+        stats: { ...afterUnpaidBio.stats, health: 80 },
+        currentEvent: quietZeroCostEvent,
+      },
+      'calm_routine',
+    );
+    expect(afterUnpaidBioYr2.flags).toContain('bio_maintenance_unpaid');
+
+    // 3. Senior homeowner equity tap stops at 85% LTV and reverse mortgage stays non-recourse even in a housing crash
+    const seniorHomeowner: LifeSimState = {
+      ...lowAssetSenior,
+      age: 82,
+      year: 2042,
+      housing: 'owner',
+      homeValueMan: 40000,
+      homeOwnedYears: 22,
+      mortgageDebtMan: 36400,
+      annualPensionMan: 900,
+      currentMarket: resolveMarketYear(2042, 'sideways', 2042).market,
+    };
+    const afterHomeTap = resolveYearlyChoice(seniorHomeowner, 'calm_routine');
+    expect(afterHomeTap.otherDebtMan).toBe(0);
+    expect(afterHomeTap.mortgageDebtMan).toBeLessThanOrEqual(afterHomeTap.homeValueMan);
+
+    const reverseMortgageCrashSenior: LifeSimState = {
+      ...seniorHomeowner,
+      reverseMortgageActive: true,
+      homeValueMan: 35000,
+      mortgageDebtMan: 34500,
+      currentMarket: {
+        ...resolveMarketYear(2042, 'crash', 2042).market,
+        regime: 'crash',
+        housingPct: -18,
+      },
+    };
+    const afterReverseCrash = resolveYearlyChoice(reverseMortgageCrashSenior, 'calm_routine');
+    expect(afterReverseCrash.otherDebtMan).toBe(0);
+    expect(afterReverseCrash.mortgageDebtMan).toBeLessThanOrEqual(afterReverseCrash.homeValueMan);
+
+    // 3b. Broke senior encountering future_climate_housing:clim_move_cooler_region does NOT incur unsecured debt
+    const climateEvent = ALL_LIFE_EVENTS.find((ev) => ev.id === 'future_climate_housing')!;
+    expect(climateEvent).toBeDefined();
+    const afterClimateMove = resolveYearlyChoice(
+      {
+        ...lowAssetSenior,
+        age: 70,
+        year: 2040,
+        cashMan: 0,
+        otherDebtMan: 0,
+        currentEvent: climateEvent,
+        currentMarket: resolveMarketYear(2040, 'sideways', 2040).market,
+      },
+      'clim_move_cooler_region',
+    );
+    expect(afterClimateMove.otherDebtMan).toBe(0);
+
+    // 4. career_salary_climber ending stays reachable after automatic retirement at age 65+ (annualIncomeMan === 0)
+    const retiredCareerClimber = makeBaseEndedState({
+      age: 78,
+      year: 2058,
+      career: 'retired',
+      annualIncomeMan: 0,
+      annualPensionMan: 3200,
+      stats: { career: 80, literacy: 55, happiness: 55, health: 65 },
+      cashMan: 15000,
+      krStockMan: 10000,
+      usStockMan: 10000,
+    });
+    expect(evaluateLifeEnding(retiredCareerClimber, 'natural_passing').id).toBe(
+      'career_salary_climber',
+    );
+
+    // 5. classifyLifeAxis does not give minimal_freedom double-flag bonus to a Seoul homeowner
+    const seoulOwnerWithFlags = makeBaseEndedState({
+      age: 80,
+      currentRegion: 'seoul_other',
+      housing: 'owner',
+      homeOwnedYears: 22,
+      homeValueMan: 50000,
+      mortgageDebtMan: 0,
+      annualLivingCostMan: 2600,
+      flags: ['rural_homestead', 'global_nomad_track'],
+      cashMan: 12000,
+      krStockMan: 5000,
+      usStockMan: 5000,
+    });
+    expect(classifyLifeAxis(seoulOwnerWithFlags, 'natural_passing', 72000)).toBe('home_roots');
+
+    // 6. Expanded v4.0 quality audits pass with 0 violations on active event pool
+    expect(auditChoicePreviewHonesty(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditChoiceTelegraphing(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditEventWritingCompliance(ALL_LIFE_EVENTS)).toEqual([]);
+  });
+
+  it('6단계 가족·자산 사이클(결혼·비혼, 출산·딩크, 중년 비혼, 중년 이혼·재산분할, 재혼·재건, 황혼 이혼·졸혼)의 회계 정합성·시대 고증·열린 결말 일치성을 보장한다', () => {
+    const base = startPlayingLife(createInitialLifeState(2026));
+
+    // 1. Stage 1A & 1B: Marriage vs single_by_choice + childbirth scheduling & historic separation
+    const modernMar = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_29_marriage_decision')!;
+    const histMar = ALL_LIFE_EVENTS.find((ev) => ev.id === 'hist_general_family_wedding')!;
+    expect(modernMar.priority).toBeGreaterThanOrEqual(92);
+    expect(histMar.priority).toBeGreaterThanOrEqual(92);
+
+    const marState: LifeSimState = {
+      ...base,
+      age: 31,
+      year: 2018,
+      cashMan: 6000,
+      annualIncomeMan: 4800,
+      annualLivingCostMan: 2600,
+      currentMarket: resolveMarketYear(2018, 'sideways', 2018).market,
+      currentEvent: modernMar,
+    };
+    const afterSingle = resolveYearlyChoice(marState, 'stay_single_freedom');
+    expect(afterSingle.flags).toContain('single_by_choice');
+    expect(afterSingle.flags).not.toContain('married');
+
+    const afterMarried = resolveYearlyChoice(marState, 'marry_practical_dual_income');
+    expect(afterMarried.flags).toContain('married');
+    expect(afterMarried.flags).not.toContain('has_child');
+    expect(
+      afterMarried.scheduledEvents.some((s) => s.eventId === 'life_32_childbirth_choice') ||
+        afterMarried.currentEvent?.id === 'life_32_childbirth_choice',
+    ).toBe(true);
+
+    // Historic wedding must NOT auto-grant has_child; it schedules historic childbirth pre-1972
+    const histMarState: LifeSimState = {
+      ...base,
+      age: 24,
+      year: 1962,
+      cashMan: 1200,
+      annualIncomeMan: 2600,
+      currentMarket: resolveMarketYear(1962, 'sideways', 1962).market,
+      currentEvent: histMar,
+    };
+    const afterHistMar = resolveYearlyChoice(histMarState, 'simple_warm_wedding');
+    expect(afterHistMar.flags).toContain('married');
+    expect(afterHistMar.flags).not.toContain('has_child');
+    expect(
+      afterHistMar.scheduledEvents.some((s) => s.eventId === 'hist_family_childbirth_choice') ||
+        afterHistMar.currentEvent?.id === 'hist_family_childbirth_choice',
+    ).toBe(true);
+
+    // 2. Stage 2A & 2B: Childbirth vs DINK era accuracy (no '딩크' pre-2000) & zero-cash dink_couple flag preservation
+    const modernChild = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_32_childbirth_choice')!;
+    const histChild = ALL_LIFE_EVENTS.find((ev) => ev.id === 'hist_family_childbirth_choice')!;
+    const dinkChoice = modernChild.choices.find((c) => c.id === 'dink_focus_freedom')!;
+    const mkt1995 = resolveMarketYear(1995, 'sideways', 1995).market;
+    const mkt2010 = resolveMarketYear(2010, 'sideways', 2010).market;
+    expect(resolveChoiceLabel(dinkChoice, marState, mkt1995)).not.toContain('딩크');
+    expect(resolveChoiceLabel(dinkChoice, marState, mkt2010)).toContain('딩크');
+
+    const zeroCashDinkProbe: LifeSimState = {
+      ...marState,
+      age: 34,
+      year: 2010,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      flags: ['married'],
+      currentMarket: mkt2010,
+      currentEvent: modernChild,
+    };
+    const afterZeroCashDink = resolveYearlyChoice(zeroCashDinkProbe, 'dink_focus_freedom');
+    expect(afterZeroCashDink.flags).toContain('dink_couple');
+    expect(afterZeroCashDink.flags).not.toContain('has_child');
+    expect(afterZeroCashDink.cashMan).toBeGreaterThanOrEqual(0);
+
+    const histChildState: LifeSimState = {
+      ...histMarState,
+      age: 27,
+      year: 1965,
+      flags: ['married'],
+      currentMarket: resolveMarketYear(1965, 'expansion', 1965).market,
+      currentEvent: histChild,
+    };
+    const afterHistChild = resolveYearlyChoice(histChildState, 'hist_have_child_warm');
+    expect(afterHistChild.flags).toContain('has_child');
+
+    // 3. Stage 3: Midlife single crossroad era check (no '개인연금' pre-1994) & flag transition
+    const midSingleEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_40_single_midlife_crossroad')!;
+    const soloFortressChoice = midSingleEv.choices.find((c) => c.id === 'solo_home_pension_fortress')!;
+    const mkt1985 = resolveMarketYear(1985, 'sideways', 1985).market;
+    expect(resolveChoiceLabel(soloFortressChoice, marState, mkt1985)).not.toContain('개인연금');
+    expect(resolveChoiceLabel(soloFortressChoice, marState, mkt2010)).toContain('개인연금');
+
+    const midSingleState: LifeSimState = {
+      ...marState,
+      age: 42,
+      year: 2010,
+      flags: ['single_by_choice'],
+      currentMarket: mkt2010,
+      currentEvent: midSingleEv,
+    };
+    const afterLateMar = resolveYearlyChoice(midSingleState, 'late_marriage_partner');
+    expect(afterLateMar.flags).toContain('married');
+    expect(afterLateMar.flags).not.toContain('single_by_choice');
+
+    // 4. Stage 4: Midlife divorce asset division (homeowner + zero-liquid edge cases + contested litigation)
+    const divorceEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_40_midlife_divorce_crossroad')!;
+    const ownerMarriedState: LifeSimState = {
+      ...marState,
+      age: 43,
+      year: 2020,
+      housing: 'owner',
+      homeValueMan: 60000,
+      mortgageDebtMan: 20000,
+      cashMan: 10000,
+      krStockMan: 10000,
+      usStockMan: 10000,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 7000,
+      annualLivingCostMan: 3200,
+      flags: ['married', 'dink_couple'],
+      currentMarket: resolveMarketYear(2020, 'sideways', 2020).market,
+      currentEvent: divorceEv,
+    };
+    const nwBeforeDivorce = computeNetWorthMan(ownerMarriedState);
+    const afterAmicableDiv = resolveYearlyChoice(ownerMarriedState, 'divorce_amicable_split');
+    expect(afterAmicableDiv.flags).toContain('divorced');
+    expect(afterAmicableDiv.flags).not.toContain('married');
+    expect(afterAmicableDiv.flags).not.toContain('dink_couple');
+    expect(afterAmicableDiv.housing).toBe('monthly_rent');
+    expect(afterAmicableDiv.homeValueMan).toBe(0);
+    expect(afterAmicableDiv.mortgageDebtMan).toBe(0);
+    expect(afterAmicableDiv.cashMan).toBeGreaterThanOrEqual(0);
+    expect(afterAmicableDiv.krStockMan).toBeGreaterThanOrEqual(0);
+    expect(afterAmicableDiv.usStockMan).toBeGreaterThanOrEqual(0);
+    expect(computeNetWorthMan(afterAmicableDiv)).toBeLessThan(nwBeforeDivorce * 0.8);
+    expect(afterAmicableDiv.annualIncomeMan).toBeLessThan(ownerMarriedState.annualIncomeMan);
+    expect(afterAmicableDiv.annualLivingCostMan).toBeLessThan(ownerMarriedState.annualLivingCostMan);
+    expect(
+      afterAmicableDiv.scheduledEvents.some((s) => s.eventId === 'life_46_remarriage_rebuild_crossroad'),
+    ).toBe(true);
+
+    // Divorce with child raises living cost (single-parent / child support burden)
+    const parentDivState: LifeSimState = {
+      ...ownerMarriedState,
+      flags: ['married', 'has_child'],
+    };
+    const afterParentDiv = resolveYearlyChoice(parentDivState, 'divorce_amicable_split');
+    expect(afterParentDiv.annualLivingCostMan).toBeGreaterThan(parentDivState.annualLivingCostMan);
+
+    // Zero-liquid renter divorce must not produce negative cash or phantom debt overflow
+    const zeroLiquidDivState: LifeSimState = {
+      ...ownerMarriedState,
+      housing: 'monthly_rent',
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 4500,
+    };
+    const afterZeroDiv = resolveYearlyChoice(zeroLiquidDivState, 'divorce_amicable_split');
+    expect(afterZeroDiv.cashMan).toBeGreaterThanOrEqual(0);
+    expect(afterZeroDiv.flags).toContain('divorced');
+
+    // Contested litigation: success keeps strictly more wealth than failure
+    const contestedChoice = divorceEv.choices.find((c) => c.id === 'divorce_contested_litigation')!;
+    const sucLit = resolveChoiceEffect(divorceEv.id, contestedChoice, ownerMarriedState, ownerMarriedState.currentMarket, {
+      forceOutcome: 'success',
+    });
+    const failLit = resolveChoiceEffect(divorceEv.id, contestedChoice, ownerMarriedState, ownerMarriedState.currentMarket, {
+      forceOutcome: 'failure',
+    });
+    expect(sucLit.cashDeltaMan ?? 0).toBeGreaterThan(failLit.cashDeltaMan ?? 0);
+
+    // 5. Stage 5: Post-divorce remarriage vs solo rebuild
+    const remarEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_46_remarriage_rebuild_crossroad')!;
+    expect(remarEv.isScheduledOnly).toBe(true);
+    const remarState: LifeSimState = {
+      ...ownerMarriedState,
+      age: 48,
+      year: 2025,
+      flags: ['divorced'],
+      currentMarket: resolveMarketYear(2025, 'sideways', 2025).market,
+      currentEvent: remarEv,
+    };
+    const afterRemarry = resolveYearlyChoice(remarState, 'remarry_separate_assets');
+    expect(afterRemarry.flags).toContain('married');
+    expect(afterRemarry.flags).toContain('remarried');
+
+    // 6. Stage 6: Twilight divorce & jolhon era accuracy (no 분할연금 pre-1999, no 졸혼 pre-2015) & pension/home split
+    const twilightEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'senior_65_twilight_divorce_jolhon')!;
+    const twDivChoice = twilightEv.choices.find((c) => c.id === 'twilight_divorce_split')!;
+    const twJolChoice = twilightEv.choices.find((c) => c.id === 'twilight_jolhon_separate')!;
+    const mkt1998 = resolveMarketYear(1998, 'sideways', 1998).market;
+    const mkt1999 = resolveMarketYear(1999, 'sideways', 1999).market;
+    const mkt2014 = resolveMarketYear(2014, 'sideways', 2014).market;
+    const mkt2015 = resolveMarketYear(2015, 'sideways', 2015).market;
+
+    expect(resolveEventDescription(twilightEv, ownerMarriedState, mkt1998)).not.toContain('분할연금');
+    expect(resolveChoiceLabel(twDivChoice, ownerMarriedState, mkt1998)).not.toContain('분할연금');
+    expect(resolveChoiceLabel(twDivChoice, ownerMarriedState, mkt1999)).toContain('분할연금');
+    expect(resolveEventTitle(twilightEv, ownerMarriedState, mkt2014)).not.toContain('졸혼');
+    expect(resolveChoiceLabel(twJolChoice, ownerMarriedState, mkt2014)).not.toContain('졸혼');
+    expect(resolveEventTitle(twilightEv, ownerMarriedState, mkt2015)).toContain('졸혼');
+    expect(resolveChoiceLabel(twJolChoice, ownerMarriedState, mkt2015)).toContain('졸혼');
+
+    const seniorMarriedState: LifeSimState = {
+      ...ownerMarriedState,
+      age: 66,
+      year: 2020,
+      career: 'retired',
+      annualIncomeMan: 0,
+      annualPensionMan: 1600,
+      flags: ['married', 'has_child'],
+      currentMarket: resolveMarketYear(2020, 'sideways', 2020).market,
+      currentEvent: twilightEv,
+    };
+    const afterTwDiv = resolveYearlyChoice(seniorMarriedState, 'twilight_divorce_split');
+    expect(afterTwDiv.flags).toContain('twilight_divorce');
+    expect(afterTwDiv.flags).toContain('divorced');
+    expect(afterTwDiv.flags).not.toContain('married');
+    expect(afterTwDiv.annualPensionMan).toBeLessThan(seniorMarriedState.annualPensionMan);
+    expect(afterTwDiv.otherDebtMan).toBe(0);
+
+    const afterJolhon = resolveYearlyChoice(seniorMarriedState, 'twilight_jolhon_separate');
+    expect(afterJolhon.flags).toContain('married');
+    expect(afterJolhon.flags).toContain('jolhon_living');
+    expect(afterJolhon.housing).toBe('owner');
+
+    // 7. Open-ending truthfulness, cumulative ledger category, and non-parent senior event copy
+    const familyProfiles: Array<{ label: string; flags: string[]; age: number; year: number }> = [
+      { label: 'single', flags: ['single_by_choice'], age: 82, year: 2042 },
+      { label: 'dink', flags: ['married', 'dink_couple'], age: 84, year: 2044 },
+      { label: 'divorced_solo', flags: ['divorced'], age: 79, year: 2039 },
+      { label: 'divorced_parent', flags: ['divorced', 'has_child'], age: 81, year: 2041 },
+      { label: 'remarried', flags: ['divorced', 'married', 'remarried'], age: 85, year: 2045 },
+      { label: 'twilight_div', flags: ['divorced', 'twilight_divorce', 'has_child'], age: 83, year: 2043 },
+      { label: 'jolhon', flags: ['married', 'jolhon_living'], age: 86, year: 2046 },
+      { label: 'cohabit', flags: ['single_by_choice', 'cohabiting_partner'], age: 80, year: 2040 },
+    ];
+    const endedProbes = familyProfiles.map((fp) => {
+      const s = makeBaseEndedState({
+        age: fp.age,
+        year: fp.year,
+        flags: fp.flags,
+        stats: { career: 62, literacy: 64, happiness: 78, health: 68 },
+      });
+      const res = buildLifeSimResult(s, 'natural_passing');
+      return { ...s, result: res };
+    });
+    expect(auditOpenEndingConsistency(endedProbes)).toEqual([]);
+
+    // Non-parents must never get child-legacy prose
+    const dinkEnded = endedProbes[1]!.result!.openEnding;
+    expect(dinkEnded.legacyLine).not.toContain('자녀와 가족의 다음 출발선');
+    expect(dinkEnded.paragraphs[1]).toContain('딩크');
+
+    // Ledger family category inference covers all new family-cycle ripples
+    for (const label of [
+      '비혼을 택해 1인 가구 고정비와 자유를 유지함',
+      '자녀 없이 딩크 가계로 저축 여력을 높임',
+      '협의 이혼으로 자산을 분할하고 1인 가계로 독립함',
+      '이혼을 딛고 재혼해 새 가계를 꾸림',
+      '자산은 함께 지키며 졸혼으로 독립된 노후를 보냄',
+    ]) {
+      expect(inferRippleCategory('life', 40, label)).toBe('family');
+    }
+
+    // Non-parent seniors see adapted non-parent wording on senior_72_grandchild_gift
+    const giftEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'senior_72_grandchild_gift')!;
+    const soloSenior = makeBaseEndedState({ age: 74, year: 2035, flags: ['single_by_choice'] });
+    expect(resolveEventTitle(giftEv, soloSenior, mkt2015)).not.toContain('자녀');
+    expect(resolveEventDescription(giftEv, soloSenior, mkt2015)).not.toContain('자녀');
+  });
+
+  it('역모기지 매도 해제, 깡통 주담대 이혼 정산, 복합 가족 플래그(재혼+황혼이혼·비혼+동거·1995 이전 시대어) 및 비자녀 초장수 정합성을 보장한다', () => {
+    const base = startPlayingLife(createInitialLifeState(2026));
+    const mkt2030 = resolveMarketYear(2030, 'sideways', 2030).market;
+    const mkt2022 = resolveMarketYear(2022, 'crash', 2022).market;
+    const mkt1975 = resolveMarketYear(1975, 'sideways', 1975).market;
+    const mkt2075 = resolveMarketYear(2075, 'expansion', 2075).market;
+
+    // 1. Reverse mortgage active must clear to false upon twilight divorce sellHome AND quickSellHome
+    const twilightEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'senior_65_twilight_divorce_jolhon')!;
+    const revMortOwner: LifeSimState = {
+      ...base,
+      age: 68,
+      year: 2030,
+      career: 'retired',
+      housing: 'owner',
+      homeValueMan: 50000,
+      mortgageDebtMan: 10000,
+      reverseMortgageActive: true,
+      cashMan: 5000,
+      krStockMan: 2000,
+      usStockMan: 2000,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 2000,
+      flags: ['married', 'has_child'],
+      currentMarket: mkt2030,
+      currentEvent: twilightEv,
+    };
+    const afterTwRev = resolveYearlyChoice(revMortOwner, 'twilight_divorce_split');
+    expect(afterTwRev.housing).toBe('monthly_rent');
+    expect(afterTwRev.homeValueMan).toBe(0);
+    expect(afterTwRev.reverseMortgageActive).toBe(false);
+
+    const afterQuickRev = quickSellHome(revMortOwner);
+    expect(afterQuickRev.housing).toBe('jeonse');
+    expect(afterQuickRev.homeValueMan).toBe(0);
+    expect(afterQuickRev.reverseMortgageActive).toBe(false);
+
+    // 2. Underwater mortgage (homeValue < mortgageDebt) + zero cash on Stage 4 & Stage 6 divorce => 0 positive split
+    const divorceEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_40_midlife_divorce_crossroad')!;
+    const underwaterMarried: LifeSimState = {
+      ...base,
+      age: 42,
+      year: 2022,
+      housing: 'owner',
+      homeValueMan: 20000,
+      mortgageDebtMan: 28000,
+      cashMan: 0,
+      krStockMan: 1000,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 6000,
+      flags: ['married', 'has_child'],
+      currentMarket: mkt2022,
+      currentEvent: divorceEv,
+    };
+    const amicableEff = resolveChoiceEffect(
+      divorceEv.id,
+      divorceEv.choices.find((c) => c.id === 'divorce_amicable_split')!,
+      underwaterMarried,
+      mkt2022,
+    );
+    expect(amicableEff.cashDeltaMan).toBe(0);
+    const afterUnderwaterDiv = resolveYearlyChoice(underwaterMarried, 'divorce_amicable_split');
+    expect(afterUnderwaterDiv.cashMan).toBeGreaterThanOrEqual(0);
+    expect(afterUnderwaterDiv.homeValueMan).toBe(0);
+    expect(afterUnderwaterDiv.mortgageDebtMan).toBe(0);
+
+    const twUnderEff = resolveChoiceEffect(
+      twilightEv.id,
+      twilightEv.choices.find((c) => c.id === 'twilight_divorce_split')!,
+      { ...underwaterMarried, age: 66, year: 2030, currentMarket: mkt2030 },
+      mkt2030,
+    );
+    expect(twUnderEff.cashDeltaMan).toBe(0);
+
+    // 3. Compound flag truthfulness (remarried+twilight_divorce, single+cohabiting, remarried legacy, pre-1995 era wording)
+    const compoundProfiles = [
+      {
+        birthYear: 1960,
+        age: 78,
+        year: 2038,
+        flags: ['has_child', 'divorced', 'remarried', 'twilight_divorce'],
+        happiness: 85,
+      },
+      {
+        birthYear: 1980,
+        age: 78,
+        year: 2058,
+        flags: ['single_by_choice', 'cohabiting_partner'],
+        happiness: 78,
+      },
+      {
+        birthYear: 1970,
+        age: 80,
+        year: 2050,
+        flags: ['married', 'divorced', 'remarried'],
+        happiness: 76,
+      },
+      {
+        birthYear: 1905,
+        age: 70,
+        year: 1975,
+        flags: ['single_by_choice'],
+        happiness: 72,
+      },
+      {
+        birthYear: 1905,
+        age: 70,
+        year: 1975,
+        flags: ['divorced', 'has_child'],
+        happiness: 72,
+      },
+    ];
+    const endedCompounds = compoundProfiles.map((cp) => {
+      const s = makeBaseEndedState({
+        profile: { ...base.profile, birthYear: cp.birthYear },
+        age: cp.age,
+        year: cp.year,
+        flags: cp.flags,
+        cashMan: 35000,
+        krStockMan: 0,
+        usStockMan: 0,
+        highRiskMan: 0,
+        homeValueMan: 0,
+        mortgageDebtMan: 0,
+        otherDebtMan: 0,
+        stats: { career: 58, literacy: 58, happiness: cp.happiness, health: 68 },
+      });
+      return { ...s, result: buildLifeSimResult(s, 'natural_passing') };
+    });
+    expect(auditOpenEndingConsistency(endedCompounds)).toEqual([]);
+
+    // Cohabiting + single_by_choice butterfly report reflects cohabitation, not solo 1-person household
+    const cohabitBf = buildButterflyReport(endedCompounds[1]!);
+    expect(cohabitBf.some((b) => b.habit.includes('동거'))).toBe(true);
+    expect(cohabitBf.some((b) => b.habit.includes('1인 가구'))).toBe(false);
+
+    // Pre-1995 butterfly reports avoid modern 비혼 / 한부모 / 재산 분할 terms
+    const histSingleBf = buildButterflyReport(endedCompounds[3]!);
+    expect(histSingleBf.some((b) => /비혼|1인 가구/.test(b.habit + b.impact))).toBe(false);
+    const histDivBf = buildButterflyReport(endedCompounds[4]!);
+    expect(histDivBf.some((b) => /한부모|재산 분할/.test(b.habit + b.impact))).toBe(false);
+
+    // 4. Non-parent seniors on senior_72_grandchild_gift, cyber_generation_gap, cyber_115_transcendence
+    const soloOld: LifeSimState = {
+      ...base,
+      age: 92,
+      year: 2075,
+      bioAugmentLevel: 2,
+      cashMan: 10000,
+      flags: ['single_by_choice'],
+      currentMarket: mkt2075,
+    };
+    const giftEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'senior_72_grandchild_gift')!;
+    const giftEff = resolveChoiceEffect(
+      giftEv.id,
+      giftEv.choices.find((c) => c.id === 'gift_generous_support')!,
+      soloOld,
+      mkt2075,
+    );
+    expect(giftEff.addFlags ?? []).not.toContain('grandchild_supported');
+
+    const genGapEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'cyber_generation_gap')!;
+    expect(resolveEventTitle(genGapEv, soloOld, mkt2075)).not.toContain('증손주');
+    expect(resolveEventDescription(genGapEv, soloOld, mkt2075)).not.toContain('4대');
+    const genSeedEff = resolveChoiceEffect(
+      genGapEv.id,
+      genGapEv.choices.find((c) => c.id === 'gen_early_seed_share')!,
+      soloOld,
+      mkt2075,
+    );
+    expect(genSeedEff.addFlags ?? []).not.toContain('grandchild_supported');
+
+    const transEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'cyber_115_transcendence')!;
+    const transEff = resolveChoiceEffect(
+      transEv.id,
+      transEv.choices.find((c) => c.id === 'transcend_give_all_and_close')!,
+      { ...soloOld, age: 118 },
+      mkt2075,
+    );
+    expect(transEff.addFlags ?? []).not.toContain('grandchild_supported');
+
+    // 5. Era audit checks Stage 5 remarriage event (previously skipped) & pre-1991/1995 rules
+    const remarryEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_46_remarriage_rebuild_crossroad')!;
+    expect(
+      resolveEventDescription(
+        remarryEv,
+        { ...base, age: 45, year: 1975, flags: ['divorced', 'has_child'], currentMarket: mkt1975 },
+        mkt1975,
+      ),
+    ).not.toContain('한부모');
+    expect(auditEventsEraAnachronisms([divorceEv, remarryEv, twilightEv])).toEqual([]);
+  });
+
+  it('Cycle 6 정합성: pension_disciplined 60세 연금 보너스 작동, 적자 결말 모순 0건, 무부채 자가·은퇴 서사 일치, 데드 플래그 참조 0건을 보장한다', () => {
+    const base = startPlayingLife(createInitialLifeState(2026));
+    const mkt2025 = resolveMarketYear(2025, 'sideways', 2025).market;
+    const crossroadEv = ALL_LIFE_EVENTS.find((ev) => ev.id === 'life_60_retirement_crossroad')!;
+
+    // 1. pension_disciplined flag grants +200만/yr habit bonus when senior pension initializes at age 60
+    const age60Base: LifeSimState = {
+      ...base,
+      profile: { ...base.profile, birthTier: 'middle' },
+      age: 60,
+      year: 2025,
+      career: 'sme_office',
+      housing: 'jeonse',
+      annualPensionMan: 0,
+      cashMan: 15000,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      flags: ['age19_settled'],
+      currentMarket: mkt2025,
+      currentEvent: crossroadEv,
+    };
+    const withoutFlag = resolveYearlyChoice(age60Base, 'continue_calm_pension');
+    const withFlag = resolveYearlyChoice(
+      { ...age60Base, flags: ['age19_settled', 'pension_disciplined'] },
+      'continue_calm_pension',
+    );
+    expect(withFlag.annualPensionMan - withoutFlag.annualPensionMan).toBe(200);
+
+    // Pre-60 small private pension add-on must NOT cancel base national pension at age 60
+    const withPre60Addon = resolveYearlyChoice(
+      { ...age60Base, annualPensionMan: 260 },
+      'continue_active_work',
+    );
+    expect(withPre60Addon.annualPensionMan).toBeGreaterThanOrEqual(1100);
+
+    // 2. Negative net worth never triggers positive/principal-safe endings; otherDebtMan blocks debt_free_home_peace
+    const negSafety = makeBaseEndedState({
+      age: 82,
+      year: 2050,
+      career: 'retired',
+      housing: 'monthly_rent',
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      otherDebtMan: 3200,
+      allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
+      stats: { career: 55, literacy: 55, happiness: 86, health: 74 },
+      flags: ['married', 'has_child', 'safety_first'],
+    });
+    const negSafetyRes = buildLifeSimResult(negSafety, 'natural_passing');
+    expect(negSafetyRes.ending.id).not.toBe('safety_deposit_citizen');
+    expect(negSafetyRes.ending.id).not.toBe('inflation_eroded_saver');
+    expect(negSafetyRes.ending.id).not.toBe('family_and_time_first');
+    expect(auditOpenEndingConsistency([{ ...negSafety, result: negSafetyRes }])).toEqual([]);
+
+    const ownerWithOtherDebt = makeBaseEndedState({
+      age: 76,
+      year: 2048,
+      career: 'retired',
+      careerTitle: '은퇴자',
+      housing: 'owner',
+      homeValueMan: 50000,
+      homeOwnedYears: 24,
+      mortgageDebtMan: 0,
+      otherDebtMan: 4000,
+      cashMan: 5000,
+      krStockMan: 0,
+      usStockMan: 0,
+      stats: { career: 55, literacy: 55, happiness: 82, health: 70 },
+      flags: ['bought_home'],
+    });
+    const ownerDebtRes = buildLifeSimResult(ownerWithOtherDebt, 'natural_passing');
+    expect(ownerDebtRes.ending.id).not.toBe('debt_free_home_peace');
+    expect(ownerDebtRes.openEnding.title).not.toContain('빚 없는 내 집을 세워');
+    expect(ownerDebtRes.openEnding.paragraphs.join(' ')).not.toContain('은퇴자의 자리를 지키며');
+    expect(
+      auditOpenEndingConsistency([{ ...ownerWithOtherDebt, result: ownerDebtRes }]),
+    ).toEqual([]);
+
+    // 3. Family butterfly impact is preserved even when both childhood and arc impacts exist
+    const richTrajectory = makeBaseEndedState({
+      age: 74,
+      year: 2046,
+      flags: [
+        'childhood_shareholder',
+        'econ_club',
+        'allowance_ledger',
+        'arc_startup_success',
+        'arc_global_success',
+        'twilight_divorce',
+      ],
+    });
+    const richBf = buildButterflyReport(richTrajectory);
+    expect(richBf.some((b) => b.habit.includes('황혼 이혼'))).toBe(true);
+
+    // 4. Static flag reference integrity: every flag checked in engine/endings/open-ending/events must be written somewhere
+    const libDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../src/lib/investor-life',
+    );
+    const tsFiles = fs
+      .readdirSync(libDir)
+      .filter((f) => f.endsWith('.ts') && f !== 'quality-rules.ts');
+    const written = new Set<string>(['bankrupted']); // legacy synthetic ending flag
+    const read = new Set<string>();
+    for (const file of tsFiles) {
+      const src = fs.readFileSync(path.join(libDir, file), 'utf-8');
+      for (const m of src.matchAll(/(?:addFlags\s*:\s*[^\n]+|nextFlags\.push\([^\n]+|flagSet\.add\([^\n]+)/g)) {
+        for (const s of m[0].matchAll(/'([a-z0-9_]+)'/g)) {
+          written.add(s[1]!);
+        }
+      }
+      // Also capture multi-line addFlags arrays/ternaries
+      for (const m of src.matchAll(/addFlags\s*:[\s\S]{0,220}?(?:,|\n\s*[a-zA-Z]+:|\})/g)) {
+        for (const s of m[0].matchAll(/'([a-z0-9_]+)'/g)) {
+          written.add(s[1]!);
+        }
+      }
+      for (const m of src.matchAll(
+        /(?:flags\.includes|hasFlag|nextFlags\.includes|nextFlags\.indexOf)\(\s*'([a-z0-9_]+)'/g,
+      )) {
+        read.add(m[1]!);
+      }
+    }
+    const deadReadFlags = [...read].filter((fl) => !written.has(fl));
+    expect(deadReadFlags, `Unwritten read-only flags detected: ${deadReadFlags.join(', ')}`).toEqual(
+      [],
+    );
+  });
+
+  it('Cycle 7 노후 주담대 무상 탕감 차단, 유휴 현금 고금리 부채 상환, highRiskPct=0 보존 및 사기 소액 테스트 정합성을 검증한다', () => {
+    const base = startPlayingLife(createInitialLifeState(777));
+    const neutralEvent = ALL_LIFE_EVENTS.find((e) => e.id === 'senior_76_caregiver_plan')!;
+
+    // 1. Cash-zero underwater senior homeowner must NOT receive free mortgage principal forgiveness
+    const underwaterSenior: LifeSimState = {
+      ...base,
+      age: 72,
+      year: 2044,
+      career: 'retired',
+      careerTitle: '은퇴자',
+      housing: 'owner',
+      homeValueMan: 30000,
+      mortgageDebtMan: 27000, // 90% LTV (above 85% equity-tap cap)
+      reverseMortgageActive: false,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 800,
+      annualLivingCostMan: 2400,
+      flags: ['senior_pension_initialized'],
+      currentEvent: neutralEvent,
+    };
+    const underwaterAfter = resolveYearlyChoice(underwaterSenior, 'care_home_helper_service');
+    expect(underwaterAfter.mortgageDebtMan).toBeGreaterThanOrEqual(27000);
+
+    // 2. Senior with idle cash > 1,500만 and otherDebtMan > 0 retires expensive unsecured debt while keeping 1,500만 buffer
+    const seniorCashDebt: LifeSimState = {
+      ...base,
+      age: 68,
+      year: 2040,
+      career: 'retired',
+      careerTitle: '은퇴자',
+      housing: 'jeonse',
+      cashMan: 5000,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 2000,
+      annualIncomeMan: 0,
+      annualPensionMan: 1400,
+      annualLivingCostMan: 1600,
+      allocation: { cashPct: 70, krStockPct: 15, usStockPct: 15, highRiskPct: 0 },
+      flags: ['senior_pension_initialized'],
+      currentEvent: neutralEvent,
+    };
+    const afterDebtPay = resolveYearlyChoice(seniorCashDebt, 'care_home_helper_service');
+    expect(afterDebtPay.otherDebtMan).toBe(0);
+    expect(afterDebtPay.cashMan).toBeGreaterThanOrEqual(1500);
+    expect(afterDebtPay.highRiskMan).toBe(0);
+
+    // 3. Senior surplus allocation with highRiskPct === 0 never leaks rounding remainder into highRiskMan
+    const seniorSurplusNoHr: LifeSimState = {
+      ...base,
+      age: 66,
+      year: 2038,
+      career: 'retired',
+      careerTitle: '은퇴자',
+      housing: 'owner',
+      homeValueMan: 40000,
+      mortgageDebtMan: 0,
+      cashMan: 2000,
+      krStockMan: 1000,
+      usStockMan: 1000,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 2600,
+      annualLivingCostMan: 1200,
+      allocation: { cashPct: 50, krStockPct: 25, usStockPct: 25, highRiskPct: 0 },
+      flags: ['senior_pension_initialized'],
+      currentEvent: neutralEvent,
+    };
+    const afterSurplus = resolveYearlyChoice(seniorSurplusNoHr, 'care_home_helper_service');
+    expect(afterSurplus.highRiskMan).toBe(0);
+
+    // 4. senior_74_scam_call_defense:senior_scam_test_small never converts cash into permanent highRiskMan
+    const scamEv = ALL_LIFE_EVENTS.find((e) => e.id === 'senior_74_scam_call_defense')!;
+    const testChoice = scamEv.choices.find((c) => c.id === 'senior_scam_test_small')!;
+    expect(typeof testChoice.effect).toBe('function');
+    if (typeof testChoice.effect === 'function') {
+      const mkt = resolveMarketYear(2038, 'expansion', 777).market;
+      for (const ctx of [
+        { isPreview: true } as const,
+        { forceOutcome: 'success' as const },
+        { forceOutcome: 'failure' as const },
+      ]) {
+        const eff = testChoice.effect(seniorCashDebt, mkt, ctx);
+        expect(eff.highRiskDeltaMan ?? 0).toBe(0);
+      }
+    }
   });
 });

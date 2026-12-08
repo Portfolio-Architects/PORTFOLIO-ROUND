@@ -237,6 +237,8 @@ function ReportCard({
             <img
               src={item.coverImageUrl}
               alt={item.title}
+              width={144}
+              height={96}
               loading="lazy"
               className="h-24 w-full rounded-lg object-cover sm:w-36"
             />
@@ -339,6 +341,8 @@ function ColumnCard({
             <img
               src={item.coverImageUrl}
               alt={item.title}
+              width={144}
+              height={96}
               loading="lazy"
               className="h-24 w-full rounded-lg object-cover sm:w-36"
             />

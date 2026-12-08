@@ -19,10 +19,10 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     category: 'hidden',
     categoryLabel: '히든',
     title: '조용히 자유를 산 파이어족',
-    summary: '쉰둘이 되기 전에 순자산 10억과 금융자산 6억을 쌓고 스스로 은퇴 시계를 앞당겼습니다.',
+    summary: '쉰둘이 되기 전에 순자산 10억과 금융자산 5억을 쌓고 스스로 은퇴 시계를 앞당겼습니다.',
     narrative:
       '화려한 소비 대신 높은 저축률과 꾸준한 복리에 집중해 남들보다 일찍 자유를 손에 쥐었습니다. 돈 자체보다 남은 인생의 시간을 먼저 사들인 드문 완주입니다.',
-    unlockHint: '52세 이전 순자산 10억과 금융자산 6억 돌파 후 조기 은퇴 수락',
+    unlockHint: '52세 이전 순자산 10억과 금융자산 5억 돌파 후 조기 은퇴 수락',
   },
   {
     id: 'bottom_comeback_compound',
@@ -52,7 +52,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '과도한 빚과 레버리지의 무게를 견디지 못하고 순자산이 무너졌습니다.',
     narrative:
       '한 번의 큰 승부로 격차를 좁히려다 시장의 변동성에 계좌와 현금흐름이 동시에 꺾였습니다. 빚이 섞인 투자에서는 한 번의 실수가 수십 년의 시간을 지워 버립니다.',
-    unlockHint: '레버리지나 부채 누적으로 순자산 마이너스 1억 이하 도달',
+    unlockHint: '레버리지나 부채 누적으로 순자산 마이너스 7천만 원 이하 도달',
   },
   {
     id: 'fulltime_trader_solitude',
@@ -62,7 +62,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '월급이라는 안전벨트를 풀고 오롯이 시장과 마주해 끝까지 살아남았습니다.',
     narrative:
       '매일의 등락을 혼자 견뎌야 하는 고독한 길이었지만 철저한 현금 버퍼와 리스크 통제로 전업의 세계에서 완주했습니다. 아무나 흉내 낼 수 없는 승부입니다.',
-    unlockHint: '전업 투자자 전환 후 순자산 3억 원 이상으로 완주',
+    unlockHint: '전업 투자자 전환 후 순자산 2억 5천만 원 이상으로 완주',
   },
   {
     id: 'arc_startup_exit',
@@ -122,7 +122,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '한 자산에 기대지 않는 사계절 분산 구조를 세워 호황과 침체를 모두 부드럽게 건넜습니다.',
     narrative:
       '물가 급등기에는 실물과 현금이, 경기 확장기에는 글로벌 주식이 계좌를 받쳐 주었습니다. 극단적인 대박 대신 무너지지 않는 구조를 완성한 전략가의 은퇴입니다.',
-    unlockHint: '사계절 분산 선택과 현금 6천만 원, 주식 2억 2천만 원, 순자산 4억 원 이상 달성',
+    unlockHint: '사계절 분산 선택과 폭락 2회 생존, 현금 1억 2천만 원, 국내주식 8천만 원, 미국주식 1억 5천만 원, 순자산 5억 5천만 원 이상 달성',
   },
   {
     id: 'angel_network_patron',
@@ -132,7 +132,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '인맥과 실무 안목으로 유망한 초기 팀을 후원하며 사람과 자산을 함께 키웠습니다.',
     narrative:
       '혼자 앞만 보고 달리기보다 신뢰할 동료의 도전에 자본과 조언을 보탰습니다. 좋은 사람에게 걸었던 안목이 재무적 보상과 든든한 동반자로 돌아왔습니다.',
-    unlockHint: '초기 팀 엔젤 투자나 후배 후원 분기를 거쳐 순자산 4억 4천만 원 이상 달성',
+    unlockHint: '초기 팀 엔젤 투자나 후배 후원 분기를 거쳐 소득역량 68, 금융감각 65, 순자산 6억 2천만 원 이상 달성',
   },
   {
     id: 'solo_global_nomad',
@@ -142,7 +142,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '부동산에 묶이지 않고 해외 주식과 이동 자유를 택해 가볍고 넓은 50년을 살았습니다.',
     narrative:
       '한 도시에 큰 대출로 발이 묶이는 대신 유동성과 외화 자산을 최우선으로 챙겼습니다. 원하는 곳에서 일하고 쉬는 삶의 방식을 끝까지 지켜낸 자유로운 완주입니다.',
-    unlockHint: '무주택 유지와 글로벌 유목 선택지, 미국주식 2억 원 및 순자산 3억 원 이상 달성',
+    unlockHint: '무주택 유지와 글로벌 유목 선택지, 미국주식 1억 5천만 원 및 순자산 2억 5천만 원 이상 달성',
   },
 
   // =========================================================================
@@ -166,17 +166,17 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '지방에서 빈손으로 올라와 좁은 자취방을 거쳐 서울에 당당히 자리 잡았습니다.',
     narrative:
       '높은 월세와 낯선 도시의 벽 앞에서 포기하지 않고 소득 역량을 키워 냈습니다. 고향을 떠난 날의 용기가 서울의 등기와 든든한 자산으로 돌아왔습니다.',
-    unlockHint: '지방 중소도시나 광역시 출발 후 서울 상경 정착 및 자가 4억 6천만 원 또는 순자산 6억 2천만 원 이상',
+    unlockHint: '지방 중소도시나 광역시 출발 후 서울 상경 정착 및 자가 2억 8천만 원 또는 순자산 3억 8천만 원 이상',
   },
   {
     id: 'hometown_compound_freedom',
     category: 'special',
     categoryLabel: '특수',
     title: '고향을 지키며 복리로 자유를 산 사람',
-    summary: '수도권 경쟁에 휩쓸리지 않고 낮은 주거비와 글로벌 복리로 금융자산 4억 6천만 원을 넘겼습니다.',
+    summary: '수도권 경쟁에 휩쓸리지 않고 낮은 주거비와 글로벌 복리로 금융자산 4억 4천만 원을 넘겼습니다.',
     narrative:
       '서울 집값에 월급을 쏟아붓는 대신 고향의 여유로운 생활비와 높은 저축률을 무기로 삼았습니다. 어디에 사느냐보다 얼마나 오래 모으느냐가 답이었습니다.',
-    unlockHint: '지방 중소도시나 광역시 잔류 및 금융자산 4억 6천만 원 이상 달성',
+    unlockHint: '지방 중소도시나 광역시 잔류 및 금융자산 4억 4천만 원, 순자산 2억 5천만 원 이상 달성',
   },
   {
     id: 'gangnam_own_pace',
@@ -196,7 +196,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '저금리 끝자락에 집을 사고 이어진 고금리 쇼크를 끝까지 견뎌냈습니다.',
     narrative:
       '이자가 두 배 가까이 뛰며 밤잠을 설치던 시기를 허리띠를 졸라매며 버텨 냈습니다. 흔들리면서도 집을 지켜낸 인내가 은퇴 시점의 든든한 자산으로 남았습니다.',
-    unlockHint: '1985~1996년생으로 2021 영끌 매수 후 자가 보유 및 순자산 2억 8천만 원 이상 완주',
+    unlockHint: '1980~1998년생으로 2021 영끌 매수 후 자가 보유 또는 10년 이상 실거주 및 순자산 1억 5천만 원 이상 완주',
   },
   {
     id: 'genz_us_ai_builder',
@@ -206,7 +206,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '일찍부터 글로벌 시장에 눈을 떠 미국주식 중심으로 미래 사이클을 건넜습니다.',
     narrative:
       '국내 울타리를 넘어 세계 기술 기업의 주주로 성장했습니다. 10대 시절 열어 둔 해외 계좌가 수십 년의 기술 혁신을 고스란히 자산으로 옮겨 담았습니다.',
-    unlockHint: '1995년 이후 출생 후 미국주식 자산 2억 2천만 원 이상 보유 완주',
+    unlockHint: '1995년 이후 출생 후 미국주식 자산 1억 8천만 원 이상 보유 완주',
   },
   {
     id: 'suburb_commuter_pillar',
@@ -246,7 +246,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '치열한 조직 개편과 검증을 통과해 임원 승진과 보상 패키지를 손에 넣었습니다.',
     narrative:
       '숱한 인사 태풍과 성과 압박 속에서도 실적으로 자리를 지켜내며 조직의 정상에 올랐습니다. 높은 책임의 대가로 받은 보상과 퇴직금이 노후 자산을 크게 끌어올렸습니다.',
-    unlockHint: '사내 승진 연작 아크에서 임원 완주 및 순자산 4억 5천만 원 이상 달성',
+    unlockHint: '사내 승진 연작 아크에서 임원 완주 및 순자산 3억 원 이상 달성',
   },
   {
     id: 'arc_family_shield_balance',
@@ -296,7 +296,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '높은 도시 고정비에서 벗어나 지방 소도시에서 건강과 여유가 살아 있는 노후를 열었습니다.',
     narrative:
       '생활비를 낮춘 대신 맑은 공기와 여유로운 하루를 손에 넣었습니다. 화려한 외형보다 매일의 컨디션과 마음의 평온을 택한 담백한 선택이 빛을 발했습니다.',
-    unlockHint: '지방 소도시 이주나 귀촌 분기를 거쳐 지방 정착, 건강 62 및 행복 64 이상 달성',
+    unlockHint: '지방 소도시 이주나 귀촌 분기를 거쳐 지방 정착, 건강 68, 행복 70 및 순자산 2억 8천만 원 이상 달성',
   },
   {
     id: 'multi_home_rent_landlord',
@@ -320,7 +320,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '앞만 보고 달리며 돈은 모았지만 정작 즐길 체력을 많이 소진했습니다.',
     narrative:
       '야근과 스트레스, 밤샘 시세 확인을 버티며 계좌를 채웠지만 몸의 경고등을 뒤늦게 봤습니다. 60세 이후의 가장 큰 수익률은 건강에서 나온다는 여운을 남깁니다.',
-    unlockHint: '건강 위기 조기 종료 또는 건강 38 이하와 순자산 3억 이상 완주',
+    unlockHint: '건강 위기 조기 종료 또는 건강 38 이하와 순자산 1억 5천만 원 이상 완주',
   },
   {
     id: 'startup_game_changer',
@@ -359,7 +359,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     title: '폐업 정리와 빚을 안고 돌아온 전직 대표',
     summary: '사업의 꿈을 접고 남은 정리 비용과 대출을 갚아 가며 직장인의 자리로 돌아왔습니다.',
     narrative:
-      '매출이 꺾인 시점에 손절을 미루다 남은 보증과 미지급금이 수년간 가계를 눌렀습니다. 비싼 수업료를 치렀지만 다시 일어서 60세까지 성실히 완주했습니다.',
+      '매출이 꺾인 시점에 손절을 미루다 남은 보증과 미지급금이 수년간 가계를 눌렀습니다. 비싼 수업료를 치렀지만 다시 일어서 끝까지 성실히 완주했습니다.',
     unlockHint: '창업 연작 아크에서 폐업 정리 후 순자산 6억 미만 완주',
   },
   {
@@ -379,7 +379,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     title: '해외 경력을 접고 한국에서 다시 쌓은 역이민자',
     summary: '비자와 현지 물가의 벽에 부딪혀 귀국한 뒤 국내 커리어와 자산을 새로 다졌습니다.',
     narrative:
-      '해외 생활을 정리하고 돌아오는 과정에서 정착 비용과 경력 공백을 감수해야 했습니다. 화려한 해외 정착 대신 익숙한 땅에서 다시 일상을 세워 예순까지 걸어왔습니다.',
+      '해외 생활을 정리하고 돌아오는 과정에서 정착 비용과 경력 공백을 감수해야 했습니다. 화려한 해외 정착 대신 익숙한 땅에서 다시 일상을 세워 긴 세월을 걸어왔습니다.',
     unlockHint: '해외 커리어 연작 아크에서 귀국 재정착 후 순자산 7억 미만 완주',
   },
   {
@@ -409,7 +409,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     title: '가족을 먼저 챙기다 내 노후가 얇아진 가장',
     summary: '부모 간병과 친인척 지원에 자산을 먼저 쓰느라 정작 본인 노후 준비가 얇아졌습니다.',
     narrative:
-      '가족의 어려움을 외면하지 못해 비상금과 은퇴 자금을 먼저 꺼내 썼습니다. 마음의 도리는 다했지만 예순을 앞둔 통장 잔고가 현실의 무게를 일깨워 줍니다.',
+      '가족의 어려움을 외면하지 못해 비상금과 은퇴 자금을 먼저 꺼내 썼습니다. 마음의 도리는 다했지만 노후를 마주한 통장 잔고가 현실의 무게를 일깨워 줍니다.',
     unlockHint: '가족 돌봄 연작 아크에서 과부담 지원 후 순자산 5억 미만 완주',
   },
   {
@@ -440,7 +440,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '시장이 무너지는 공포를 세 차례 이상 통과하고도 계좌를 지켜냈습니다.',
     narrative:
       '모두가 주식을 던지던 날에도 원칙대로 자리를 지키거나 차분히 분할 매수했습니다. 폭락장을 버틸 줄 아는 사람만이 장기 우상향의 열매를 따냅니다.',
-    unlockHint: '폭락장 3회 이상 통과 및 순자산 3억 8천만 원 이상 완주',
+    unlockHint: '폭락장 3회 이상 통과 및 순자산 3억 6천만 원 이상 완주',
   },
   {
     id: 'dividend_pension_retiree',
@@ -450,7 +450,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '연금저축과 배당 자산을 차곡차곡 쌓아 매달 월급 같은 현금흐름을 만들었습니다.',
     narrative:
       '은퇴 후 원금을 깨 쓰는 불안 대신 꼬박꼬박 들어오는 연금과 배당의 안전망을 구축했습니다. 절세계좌를 꾸준히 챙긴 습관이 노후의 여유로 돌아왔습니다.',
-    unlockHint: '절세 연금 또는 배당 루틴 구축 및 금융자산 4억 2천만 원 이상',
+    unlockHint: '절세 연금 또는 배당 루틴 구축 및 금융자산 2억 6천만 원 이상',
   },
   {
     id: 'stock_focus_renter',
@@ -460,17 +460,17 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '부동산 대출에 묶이지 않고 유동성 높은 글로벌 주식에 집중해 큰 자산을 쌓았습니다.',
     narrative:
       '내 집 마련이라는 공식 대신 기업 지분의 복리에 자본을 집중했습니다. 무거운 이자 부담 없이 언제든 원하는 곳에서 살 수 있는 유연한 부를 만들었습니다.',
-    unlockHint: '무주택 유지 상태에서 국내외 주식 자산 4억 원 이상 달성',
+    unlockHint: '무주택 유지 상태에서 순자산 1억 원 및 국내외 주식 자산 2억 5천만 원 이상 달성',
   },
   {
     id: 'debt_free_home_peace',
     category: 'general',
     categoryLabel: '일반',
     title: '대출 없는 내 집 한 채와 평온한 노후',
-    summary: '근저당 없는 내 집과 편안한 마음으로 60세 은퇴선에 들어섰습니다.',
+    summary: '근저당과 대출 부담 없는 내 집과 편안한 마음으로 노후를 맞았습니다.',
     narrative:
       '화려한 대박은 없었지만 빚을 깔끔히 털어낸 내 집 한 채가 노후 주거 불안을 완전히 지웠습니다. 밤마다 편안히 잠들 수 있는 삶입니다.',
-    unlockHint: '자가 보유, 주담대 잔액 100만 원 이하, 행복 60 이상 완주',
+    unlockHint: '자가 보유, 대출 잔액 100만 원 이하, 행복 78 이상 완주',
   },
   {
     id: 'career_salary_climber',
@@ -480,7 +480,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '압도적인 본업 실력과 과감한 이직으로 높은 소득 파이프라인을 만들었습니다.',
     narrative:
       '시장 수익률보다 내 몸값을 올리는 데 집중해 매년 두둑한 저축 여력을 만들어 냈습니다. 가장 확실한 첫 번째 자산은 언제나 자신의 실력이었습니다.',
-    unlockHint: '소득역량 76 이상 또는 이직 도약과 함께 세후 연봉 6천만 원 이상',
+    unlockHint: '소득역량 74 이상 또는 이직 도약과 함께 세후 연봉 5천 5백만 원 이상 또는 은퇴 후 순자산 2억 5천만 원 이상',
   },
   {
     id: 'public_servant_steady',
@@ -500,7 +500,7 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '조금 늦게 출발했지만 마흔 이후 마음을 다잡고 노후 자산을 반전시켰습니다.',
     narrative:
       '20대와 30대의 시행착오를 탓하기보다 마흔에 지출과 투자를 새로 세팅했습니다. 늦었다고 생각한 순간이 평생에서 가장 빠른 날이었음을 보여 주었습니다.',
-    unlockHint: '40대 재무 각성 후 순자산 3억 2천만 원 이상 완주',
+    unlockHint: '40대 재무 각성 후 순자산 2억 8천만 원 이상 완주',
   },
   {
     id: 'family_and_time_first',
@@ -509,8 +509,8 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     title: '수익률보다 가족과 시간을 지켜낸 삶',
     summary: '계좌 숫자 경쟁에서 한 발 물러서 사랑하는 사람들과 풍성한 추억을 쌓았습니다.',
     narrative:
-      '더 벌 수 있는 기회보다 가족과의 저녁과 주말 여행을 자주 택했습니다. 예순에 돌아본 앨범 속에 돈으로 환산할 수 없는 부가 가득합니다.',
-    unlockHint: '결혼 또는 자녀와 함께 행복 74 이상으로 완주',
+      '더 벌 수 있는 기회보다 가족과의 저녁과 주말 여행을 자주 택했습니다. 돌아본 앨범 속에 돈으로 환산할 수 없는 부가 가득합니다.',
+    unlockHint: '결혼 또는 자녀와 함께 행복 84, 건강 70 이상으로 완주',
   },
   {
     id: 'ordinary_salary_billion',
@@ -527,10 +527,10 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     category: 'general',
     categoryLabel: '일반',
     title: '원금은 지켰지만 물가에 깎인 통장',
-    summary: '무주택 상태에서 예적금 위주로 원금을 지켰지만 물가 상승에 실질 순자산이 2억 8천만 원 미만에 머물렀습니다.',
+    summary: '무주택 상태에서 예적금 위주로 원금을 지켰지만 물가 상승에 실질 순자산이 2억 2천만 원 미만에 머물렀습니다.',
     narrative:
       '손실 없는 안전한 길만 골라 걸었지만 수십 년간 누적된 물가 상승이 통장의 구매력을 조용히 갉아먹었습니다. 아무 위험도 지지 않는 선택에도 보이지 않는 대가가 따릅니다.',
-    unlockHint: '무주택과 안전 예적금 성향 유지 후 순자산 2억 8천만 원 미만 완주',
+    unlockHint: '무주택과 안전 예적금 성향 유지 후 순자산 2억 2천만 원 미만 완주',
   },
   {
     id: 'safety_deposit_citizen',
@@ -539,18 +539,18 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     title: '예적금으로 조용히 완주한 안전지향 시민',
     summary: '단 한 번도 큰 변동성에 휘둘리지 않고 원금을 지키며 차분히 은퇴했습니다.',
     narrative:
-      '높은 수익률 대신 마음의 평안을 선택했습니다. 물가 상승으로 자산 증식 속도는 느렸지만 원금을 잃어 잠 못 드는 밤 없이 평온하게 60세에 닿았습니다.',
-    unlockHint: '예적금 비중 60% 이상 유지 상태로 순자산 2억 8천만 원 이상 또는 자가 완주',
+      '높은 수익률 대신 마음의 평안을 선택했습니다. 물가 상승으로 자산 증식 속도는 느렸지만 원금을 잃어 잠 못 드는 밤 없이 평온하게 노후에 닿았습니다.',
+    unlockHint: '순자산 0원 이상에서 예적금 비중 68% 이상 유지 완주',
   },
   {
     id: 'thin_retirement_working_60s',
     category: 'general',
     categoryLabel: '일반',
     title: '예순에도 일을 놓지 못하는 얇은 노후',
-    summary: '파산은 피했지만 순자산 2억 원 미만으로 60세를 맞아 은퇴 뒤에도 소일거리를 이어갑니다.',
+    summary: '파산은 피했지만 순자산 1억 2천 5백만 원 미만으로 노후를 맞아 은퇴 뒤에도 소일거리를 이어갑니다.',
     narrative:
-      '큰 사고 없이 하루하루를 성실히 살아냈지만 높은 생활비와 낮은 투자 비중이 겹쳐 은퇴 자금이 넉넉히 쌓이지 못했습니다. 국민연금과 파트타임 일로 담담히 60대를 시작합니다.',
-    unlockHint: '파산 없이 60세에 도달했으나 순자산 2억 원 미만',
+      '큰 사고 없이 하루하루를 성실히 살아냈지만 높은 생활비와 낮은 투자 비중이 겹쳐 은퇴 자금이 넉넉히 쌓이지 못했습니다. 연금과 소일거리로 담담히 노후를 이어갑니다.',
+    unlockHint: '파산 없이 완주했으나 순자산 1억 2천 5백만 원 미만',
   },
   {
     id: 'arc_yield_trap_erosion',
@@ -600,27 +600,27 @@ export const INVESTOR_LIFE_ENDINGS: readonly EndingDefinition[] = [
     summary: '꾸준히 기록한 분석 글과 강의 경험이 부수입과 신뢰로 쌓여 단단한 노후를 받쳤습니다.',
     narrative:
       '시장을 읽고 공부한 내용을 글과 강의로 정리하면서 스스로의 판단 기준도 함께 깊어졌습니다. 자본 수익과 지식 콘텐츠가 나란히 쌓인 차분한 은퇴입니다.',
-    unlockHint: '글쓰기나 강의 기록 분기를 거치고 금융감각 60, 순자산 2억 4천만 원 이상 달성',
+    unlockHint: '글쓰기나 강의 기록 분기를 거치고 금융감각 56, 순자산 2억 원 이상 달성',
   },
   {
     id: 'debt_recovery_rebuilder',
     category: 'general',
     categoryLabel: '일반',
     title: '빚의 무게를 털어내고 다시 흑자 가계를 세운 재기 생활인',
-    summary: '마이너스 구간을 건너며 부채를 털어내고 빚 없는 흑자 계좌로 60세에 도착했습니다.',
+    summary: '마이너스 구간을 건너며 부채를 털어내고 빚 없는 흑자 계좌로 노후에 도착했습니다.',
     narrative:
-      '한때 빚과 이자에 쫓기던 시절이 있었지만 포기하지 않고 상환 우선순위를 지켜냈습니다. 거창한 부자는 아니어도 빚 독촉 없는 평온한 60대를 자기 힘으로 되찾았습니다.',
-    unlockHint: '부채 상환 재기 경로 또는 순자산 마이너스 경험 후 기타 부채 300만 원 이하, 순자산 1억 2천만~3억 5천만 원 회복',
+      '한때 빚과 이자에 쫓기던 시절이 있었지만 포기하지 않고 상환 우선순위를 지켜냈습니다. 거창한 부자는 아니어도 빚 독촉 없는 평온한 노후를 자기 힘으로 되찾았습니다.',
+    unlockHint: '부채 상환 재기 경로 또는 순자산 마이너스 경험 후 기타 부채 300만 원 이하, 순자산 1억 5천만~3억 5천만 원 회복',
   },
   {
     id: 'steady_ordinary_life',
     category: 'general',
     categoryLabel: '일반',
     title: '흔들리면서도 끝내 완주한 보통의 삶',
-    summary: '기쁜 해와 버거운 해를 고루 건너며 나만의 속도로 예순에 도착했습니다.',
+    summary: '기쁜 해와 버거운 해를 고루 건너며 나만의 속도로 완주에 도착했습니다.',
     narrative:
-      '완벽한 선택만 하지는 못했고 가끔은 흔들렸지만 포기하지 않고 50년 세월을 걸어냈습니다. 평범해 보이는 하루하루가 모여 가장 현실적인 한 사람의 역사가 되었습니다.',
-    unlockHint: '60세 은퇴까지 완주',
+      '완벽한 선택만 하지는 못했고 가끔은 흔들렸지만 포기하지 않고 긴 세월을 걸어냈습니다. 평범해 보이는 하루하루가 모여 가장 현실적인 한 사람의 역사가 되었습니다.',
+    unlockHint: '파산 없이 끝까지 완주',
   },
 ];
 
@@ -648,10 +648,10 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     state.currentRegion === 'seoul_gangnam' || state.currentRegion === 'seoul_other';
 
   // 1. Critical / Hidden outcomes (13 hidden + health/debt guarded cleanly)
-  if (hasFlag('bankrupted') || netWorthMan <= -10000) {
+  if (hasFlag('bankrupted') || netWorthMan <= -7000) {
     return ENDING_BY_ID.margin_night_bankrupt;
   }
-  if (hasFlag('early_fire_accepted') && netWorthMan >= 60000) {
+  if (hasFlag('early_fire_accepted') && netWorthMan >= 35000) {
     return ENDING_BY_ID.early_fire_quiet;
   }
   if (
@@ -704,40 +704,43 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   }
   if (
     hasFlag('global_nomad_track') &&
-    state.housing === 'monthly_rent' &&
+    state.housing !== 'owner' &&
     !hasFlag('married') &&
-    state.usStockMan >= 24000 &&
-    netWorthMan >= 34000 &&
+    state.usStockMan >= 15000 &&
+    netWorthMan >= 25000 &&
     netWorthMan < 100000
   ) {
     return ENDING_BY_ID.solo_global_nomad;
   }
-  if (hasFlag('childhood_shareholder') && state.age >= 58 && stocksMan >= 40000) {
+  if (hasFlag('childhood_shareholder') && state.age >= 58 && stocksMan >= 40000 && netWorthMan >= 20000) {
     return ENDING_BY_ID.childhood_shareholder_50y;
   }
-  if ((state.career === 'fulltime_trader' || hasFlag('fulltime_trader')) && netWorthMan >= 30000) {
+  if ((state.career === 'fulltime_trader' || hasFlag('fulltime_trader')) && netWorthMan >= 25000) {
     return ENDING_BY_ID.fulltime_trader_solitude;
   }
 
   // 2. Era & Region Specific Cohort Special Endings that require narrow birth-year windows
   if (
-    birthYear >= 1985 &&
-    birthYear <= 1996 &&
+    birthYear >= 1980 &&
+    birthYear <= 1998 &&
     hasFlag('yeonkkeul_buyer') &&
-    state.housing === 'owner' &&
-    netWorthMan >= 28000
+    (state.housing === 'owner' || state.homeOwnedYears >= 10) &&
+    netWorthMan >= 15000
   ) {
     return ENDING_BY_ID.yeonkkeul_wave_survivor;
   }
 
   // 3. Multi-Chapter Arc Light Special Endings (5)
-  if (hasFlag('arc_realestate_success') && (state.housing === 'owner' || netWorthMan >= 42000)) {
+  if (
+    hasFlag('arc_realestate_success') &&
+    ((state.housing === 'owner' && netWorthMan >= 15000) || netWorthMan >= 42000)
+  ) {
     return ENDING_BY_ID.arc_reconstruction_jackpot;
   }
   if (hasFlag('arc_global_success') && netWorthMan >= 40000) {
     return ENDING_BY_ID.arc_global_dollar_settler;
   }
-  if (hasFlag('arc_corporate_success') && netWorthMan >= 45000) {
+  if (hasFlag('arc_corporate_success') && netWorthMan >= 30000) {
     return ENDING_BY_ID.arc_corporate_executive;
   }
   if (hasFlag('arc_family_success') && state.stats.happiness >= 58 && netWorthMan >= 28000) {
@@ -746,7 +749,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (hasFlag('arc_side_success') && netWorthMan >= 35000) {
     return ENDING_BY_ID.arc_solo_business_owner;
   }
-  if (hasFlag('arc_dividend_success') && financialAssetsMan >= 30000) {
+  if (hasFlag('arc_dividend_success') && financialAssetsMan >= 30000 && netWorthMan >= 15000) {
     return ENDING_BY_ID.arc_cashflow_architect;
   }
   if (hasFlag('arc_pivot_success') && netWorthMan >= 32000) {
@@ -771,9 +774,9 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (
     hasFlag('rural_homestead') &&
     state.currentRegion === 'rural_town' &&
-    state.stats.health >= 66 &&
-    state.stats.happiness >= 68 &&
-    netWorthMan >= 24000
+    state.stats.health >= 68 &&
+    state.stats.happiness >= 70 &&
+    netWorthMan >= 28000
   ) {
     return ENDING_BY_ID.rural_return_homesteader;
   }
@@ -783,20 +786,26 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (
     isRegionalStart &&
     isSeoulNow &&
-    ((state.housing === 'owner' && netWorthMan >= 46000) || netWorthMan >= 62000)
+    ((state.housing === 'owner' && netWorthMan >= 28000) || netWorthMan >= 38000)
   ) {
     return ENDING_BY_ID.regional_to_seoul_roots;
   }
-  if (isRegionalStart && isRegionalNow && financialAssetsMan >= 46000) {
+  if (isRegionalStart && isRegionalNow && financialAssetsMan >= 44000 && netWorthMan >= 25000) {
     return ENDING_BY_ID.hometown_compound_freedom;
   }
-  if (birthRegion === 'seoul_gangnam' && state.stats.happiness >= 72 && state.stats.health >= 68) {
+  if (
+    birthRegion === 'seoul_gangnam' &&
+    state.stats.happiness >= 72 &&
+    state.stats.health >= 68 &&
+    netWorthMan >= 0
+  ) {
     return ENDING_BY_ID.gangnam_own_pace;
   }
   if (
     birthYear >= 1995 &&
     (hasFlag('childhood_shareholder') || hasFlag('us_stock_believer')) &&
-    state.usStockMan >= 22000
+    state.usStockMan >= 18000 &&
+    netWorthMan >= 0
   ) {
     return ENDING_BY_ID.genz_us_ai_builder;
   }
@@ -844,42 +853,65 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan < 28000) {
     return ENDING_BY_ID.high_birth_slipped;
   }
-  if (state.scamsDodged >= 3 && !hasFlag('scam_victim') && state.stats.literacy >= 72) {
+  if (state.scamsDodged >= 3 && !hasFlag('scam_victim') && state.stats.literacy >= 72 && netWorthMan >= 0) {
     return ENDING_BY_ID.scam_proof_defender;
+  }
+  if (hasFlag('late_awakening') && netWorthMan >= 28000) {
+    return ENDING_BY_ID.late_bloomer_40s;
   }
   if (
     state.housing !== 'owner' &&
-    (stocksMan >= 34000 || (hasFlag('no_home_stock_focus') && stocksMan >= 24000))
+    netWorthMan >= 10000 &&
+    (stocksMan >= 25000 || (hasFlag('no_home_stock_focus') && stocksMan >= 15000))
   ) {
     return ENDING_BY_ID.stock_focus_renter;
   }
   if (state.crashesSurvived >= 3 && netWorthMan >= 36000) {
     return ENDING_BY_ID.three_crash_survivor;
   }
-  if (hasFlag('late_awakening') && netWorthMan >= 28000) {
-    return ENDING_BY_ID.late_bloomer_40s;
-  }
-  if ((hasFlag('dividend_builder') || hasFlag('pension_disciplined')) && financialAssetsMan >= 30000) {
+  if (
+    (hasFlag('dividend_builder') || hasFlag('pension_disciplined')) &&
+    financialAssetsMan >= 26000 &&
+    netWorthMan >= 10000
+  ) {
     return ENDING_BY_ID.dividend_pension_retiree;
   }
-  if ((state.stats.career >= 72 || hasFlag('job_hopper')) && state.annualIncomeMan >= 5000) {
+  if (
+    netWorthMan >= 0 &&
+    (state.stats.career >= 74 || hasFlag('job_hopper')) &&
+    (state.annualIncomeMan >= 5500 ||
+      (state.age >= 65 && state.stats.career >= 74 && netWorthMan >= 25000))
+  ) {
     return ENDING_BY_ID.career_salary_climber;
   }
   if ((state.career === 'freelancer' || hasFlag('freelance_veteran')) && netWorthMan >= 24000) {
     return ENDING_BY_ID.freelance_craft_veteran;
   }
-  if (hasFlag('knowledge_author') && state.stats.literacy >= 60 && netWorthMan >= 24000) {
+  if (hasFlag('knowledge_author') && state.stats.literacy >= 56 && netWorthMan >= 20000) {
     return ENDING_BY_ID.knowledge_creator_author;
   }
-  if (state.housing === 'owner' && state.mortgageDebtMan <= 100 && state.stats.happiness >= 60) {
-    return ENDING_BY_ID.debt_free_home_peace;
+  if (
+    (hasFlag('debt_rebuilder') || state.lowestNetWorthMan <= -500) &&
+    state.otherDebtMan <= 300 &&
+    netWorthMan >= 15000 &&
+    netWorthMan < 35000
+  ) {
+    return ENDING_BY_ID.debt_recovery_rebuilder;
   }
-  if (state.stats.happiness >= 74 && (hasFlag('married') || hasFlag('has_child'))) {
-    return ENDING_BY_ID.family_and_time_first;
+  if (
+    state.housing === 'owner' &&
+    state.mortgageDebtMan <= 100 &&
+    state.otherDebtMan <= 100 &&
+    state.stats.happiness >= 78 &&
+    state.stats.health >= 65 &&
+    netWorthMan >= 0
+  ) {
+    return ENDING_BY_ID.debt_free_home_peace;
   }
   if (
     state.housing !== 'owner' &&
-    netWorthMan < 28000 &&
+    netWorthMan >= 0 &&
+    netWorthMan < 22000 &&
     (state.allocation.cashPct >= 50 ||
       (financialAssetsMan > 0 && state.cashMan / financialAssetsMan >= 0.55) ||
       hasFlag('safety_first'))
@@ -887,23 +919,24 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     return ENDING_BY_ID.inflation_eroded_saver;
   }
   if (
-    state.allocation.cashPct >= 60 ||
-    (financialAssetsMan > 0 && state.cashMan / financialAssetsMan >= 0.65)
+    netWorthMan >= 0 &&
+    (state.allocation.cashPct >= 68 ||
+      (financialAssetsMan > 0 && state.cashMan / financialAssetsMan >= 0.72))
   ) {
     return ENDING_BY_ID.safety_deposit_citizen;
   }
-  if (state.career === 'public_servant' || hasFlag('public_track')) {
+  if (netWorthMan >= 0 && (state.career === 'public_servant' || hasFlag('public_track'))) {
     return ENDING_BY_ID.public_servant_steady;
   }
   if (
-    (hasFlag('debt_rebuilder') || state.lowestNetWorthMan <= -500) &&
-    state.otherDebtMan <= 300 &&
-    netWorthMan >= 12000 &&
-    netWorthMan < 35000
+    netWorthMan >= 0 &&
+    state.stats.happiness >= 84 &&
+    state.stats.health >= 70 &&
+    (hasFlag('married') || hasFlag('has_child'))
   ) {
-    return ENDING_BY_ID.debt_recovery_rebuilder;
+    return ENDING_BY_ID.family_and_time_first;
   }
-  if (netWorthMan < 20000) {
+  if (netWorthMan < 12500) {
     return ENDING_BY_ID.thin_retirement_working_60s;
   }
 
@@ -935,16 +968,19 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
     childhoodImpacts.push({
       habit: '고등학교 경제 금융 동아리 활동',
       impact:
-        birthYear < 1982
+        birthYear < 1982 || state.year < 2011
           ? '재무제표와 금리를 읽는 눈이 일찍 열려 성인기 고수익 사기와 비상장 함정을 걸러내는 밑거름이 되었습니다.'
           : '재무제표와 금리를 읽는 눈이 일찍 열려 성인기 리딩방과 비상장 사기를 걸러내는 밑거름이 되었습니다.',
     });
   }
   if (hasFlag('resell_hustler')) {
     childhoodImpacts.push({
-      habit: birthYear < 1990 ? '10대 물건 거래와 시세 감각 경험' : '10대 중고거래 리셀 경험',
+      habit:
+        birthYear < 1990 || state.year < 2008
+          ? '10대 물건 거래와 시세 감각 경험'
+          : '10대 중고거래 리셀 경험',
       impact:
-        birthYear < 1990
+        birthYear < 1990 || state.year < 2008
           ? '가격과 마진을 계산하는 실전 감각이 쌓여 20~30대 유통 부업과 협상 역량으로 연결되었습니다.'
           : '가격과 마진을 계산하는 실전 감각이 쌓여 20~30대 커머스 부업과 협상 역량으로 연결되었습니다.',
     });
@@ -957,7 +993,10 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
   }
   if (hasFlag('vocational_early_start')) {
     childhoodImpacts.push({
-      habit: birthYear < 1995 ? '실업계고 실무 기술 트랙 선택' : '특성화고 실무 기술 트랙 선택',
+      habit:
+        birthYear < 1995 || state.year < 2010
+          ? '실업계고 실무 기술 트랙 선택'
+          : '특성화고 실무 기술 트랙 선택',
       impact: '학자금 빚 없이 또래보다 4년 먼저 월급을 받기 시작해 초기 복리 구간을 앞당겼습니다.',
     });
   }
@@ -1062,8 +1101,59 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
     });
   }
 
-  const maxChildhoodSlots = Math.max(2, 4 - arcImpacts.length);
-  const impacts = [...childhoodImpacts.slice(0, maxChildhoodSlots), ...arcImpacts].slice(0, 4);
+  const familyImpacts: ButterflyImpact[] = [];
+  if (hasFlag('twilight_divorce')) {
+    familyImpacts.push({
+      habit: state.year >= 1991 ? '노년기 황혼 이혼과 자산 분할' : '노년기 황혼 이혼과 살림 정리',
+      impact: '은퇴 이후 자산과 노후 살림을 나누며 남은 생애를 홀로 다시 설계하는 큰 변곡점이 되었습니다.',
+    });
+  } else if (hasFlag('jolhon_living')) {
+    familyImpacts.push({
+      habit: state.year >= 2015 ? '은퇴 이후 졸혼과 별거 선택' : '은퇴 이후 노년 별거 선택',
+      impact: '자산을 쪼개지 않고 각자의 공간을 확보해 노년의 정서와 가계를 함께 지켰습니다.',
+    });
+  } else if (hasFlag('remarried')) {
+    familyImpacts.push({
+      habit: '이혼 이후 재혼과 가계 재편',
+      impact: '중년의 살림 분할 충격을 딛고 새 동반자와 가계를 다시 세우며 현금흐름을 회복했습니다.',
+    });
+  } else if (hasFlag('divorced')) {
+    familyImpacts.push({
+      habit: state.year >= 1991 ? '중년 이혼과 재산 분할' : '중년 이혼과 살림 정리',
+      impact: hasFlag('has_child')
+        ? state.year >= 1995
+          ? '공동 자산 분할과 양육 부담을 안고 한부모로 생활비와 자산을 다시 일으켜야 했습니다.'
+          : '살림 정리와 양육 부담을 안고 홀로 아이를 키우며 가계를 다시 일으켜야 했습니다.'
+        : state.year >= 1995
+          ? '공동 자산 분할 뒤 1인 가계 구조에 맞춰 지출과 자산 전략을 전면 재정비했습니다.'
+          : '살림 정리 뒤 홀로 사는 구조에 맞춰 지출과 저축 계획을 전면 재정비했습니다.',
+    });
+  } else if (hasFlag('dink_couple') && hasFlag('married') && !hasFlag('has_child')) {
+    familyImpacts.push({
+      habit: state.year >= 2000 ? '자녀 없는 딩크 가계 선택' : '자녀 없는 부부 중심 가계 선택',
+      impact: '양육비 대신 맞벌이 저축 여력을 장기 자산에 집중해 자산 곡선의 기울기를 끌어올렸습니다.',
+    });
+  } else if (hasFlag('cohabiting_partner') && !hasFlag('married')) {
+    familyImpacts.push({
+      habit: state.year >= 2000 ? '동거 공동체와 생활비 분담 선택' : '가까운 인연과의 공동 살림 선택',
+      impact: '법적 혼인 대신 생활 공간과 지출을 나누며 정서적 안정과 낮은 고정비를 함께 지켰습니다.',
+    });
+  } else if (hasFlag('single_by_choice') && !hasFlag('married')) {
+    familyImpacts.push({
+      habit: state.year >= 1995 ? '비혼 1인 가구 자립 선택' : '홀로서기 자립 선택',
+      impact: '낮은 고정비와 높은 기동력을 유지하며 혼자 힘으로 주거와 노후 기반을 쌓았습니다.',
+    });
+  }
+
+  const familySlots = familyImpacts.length > 0 ? 1 : 0;
+  const maxArcSlots = Math.min(arcImpacts.length, Math.max(1, 3 - familySlots));
+  const maxChildhoodSlots = Math.max(1, 4 - maxArcSlots - familySlots);
+  const combined = [
+    ...childhoodImpacts.slice(0, maxChildhoodSlots),
+    ...arcImpacts.slice(0, maxArcSlots),
+    ...familyImpacts.slice(0, familySlots),
+  ].slice(0, 4);
+  const impacts = combined;
 
   if (impacts.length === 0) {
     impacts.push({

@@ -1,3 +1,6 @@
+export const INVESTOR_LIFE_TITLE = '투자 인생 시뮬레이션';
+export const INVESTOR_LIFE_SHORT_TITLE = '투자 인생';
+
 export interface InvestorLifeFaqItem {
   question: string;
   answer: string;
@@ -44,7 +47,7 @@ const PART_2_MARKDOWN = `## 1900년부터 2150년까지 한국인이 건너는 �
 노후에 접어들수록 수익률을 끌어올리는 전략보다 **폭락 직후 헐값 매도를 막아 주는 현금 완충 장치와 연금 현금흐름**이 중요해집니다. 2년에서 3년 치 생활비를 안전한 예금에 따로 두고 건강과 가족의 시간을 함께 챙길 때, 숫자를 넘어 스스로 납득할 수 있는 한 평생 기록이 남습니다. ==**자산을 불리는 시기와 지키는 시기, 그리고 몸과 마음을 돌보는 시기를 구분해 건널 때 길어진 수명이 부담이 아니라 여유로 바뀝니다.**==`;
 
 export const INVESTOR_LIFE_ARCHIVE_GUIDE: InvestorLifeArchiveGuide = {
-  title: '대한민국 한 평생 시뮬레이션',
+  title: INVESTOR_LIFE_TITLE,
   description:
     '1900년부터 2026년 사이 한국 어딘가에 0세로 태어나 평온한 해는 넘기고 큰 분기점은 깊게 선택하며 한 평생을 살아 보는 인생 시뮬레이션입니다.',
   part1Markdown: PART_1_MARKDOWN,

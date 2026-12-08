@@ -377,6 +377,9 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       expect(lightCheck.overflowPx).toBeLessThanOrEqual(1);
       expect(lightCheck.unauthorizedShadows).toEqual([]);
       expect(lightCheck.monoHangul).toEqual([]);
+      if (routePath === '/tools/us-stock-tax') {
+        await expect(page.getByTestId('tool-strategy-ranking')).not.toContainText('실집계 전환');
+      }
 
       await page.emulateMedia({ colorScheme: 'dark' });
       await expect(page.locator('html')).toHaveClass(/dark/);

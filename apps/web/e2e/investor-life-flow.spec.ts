@@ -29,26 +29,55 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.goto('/');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
-    // Preserve existing 3-tab navigation (home, tools, research)
+    // 4-tab main navigation order: home -> life (2nd tab) -> tools -> research
     const navTabs = page.locator('header[data-site-nav] a[data-nav-tab]');
-    await expect(navTabs).toHaveCount(3);
+    await expect(navTabs).toHaveCount(4);
+    const tabOrder = await navTabs.evaluateAll((els) =>
+      els.map((el) => ({
+        id: el.getAttribute('data-nav-tab'),
+        href: el.getAttribute('href'),
+        label: (el.textContent ?? '').trim(),
+      })),
+    );
+    expect(tabOrder).toEqual([
+      { id: 'home', href: '/', label: '라운드 홈' },
+      { id: 'life', href: '/investor-life', label: '투자 인생' },
+      { id: 'tools', href: '/tools', label: '계산기' },
+      { id: 'research', href: '/research', label: '리서치' },
+    ]);
 
     // Home featured life simulation entry section navigates to /investor-life
     await expect(page.getByTestId('home-investor-life-section')).toBeVisible();
+    await expect(page.getByTestId('home-investor-life-section')).toContainText('투자 인생 시뮬레이션');
     await expect(page.getByTestId('home-investor-life-section')).toContainText('한 평생');
     await page.getByTestId('home-open-investor-life').click();
     await expect(page).toHaveURL(/\/investor-life$/);
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('investor-life-sim')).toBeVisible();
+    await expect(page.locator('header[data-site-nav] a[data-nav-tab="life"]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.locator('main h1')).toContainText('투자 인생 시뮬레이션');
+    await expect(page.locator('main a[href="/tools/tax-saving-accounts"] h3')).toHaveText(
+      '절세계좌 시뮬레이터',
+    );
+    const footerNavHrefs = await page
+      .locator('footer a')
+      .evaluateAll((els) => els.slice(0, 4).map((el) => el.getAttribute('href')));
+    expect(footerNavHrefs).toEqual(['/', '/investor-life', '/tools', '/research']);
 
-    // /tools cross-links to /investor-life
+    // /tools cross-links to /investor-life with unified title & no internal baseline threshold wording
     await page.goto('/tools');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('tools-open-investor-life')).toHaveAttribute(
       'href',
       '/investor-life',
     );
+    await expect(page.getByTestId('tools-open-investor-life')).toContainText('투자 인생 시뮬레이션');
     await expect(page.getByTestId('tools-open-investor-life')).toContainText('0세로 태어나');
+    await expect(page.locator('main')).not.toContainText('기준선 1위 전략');
+    await expect(page.locator('main')).not.toContainText('실집계 1위 전략');
 
     // /sitemap.xml includes /investor-life and omits /bear-market
     const sitemapRes = await request.get('/sitemap.xml');
@@ -59,6 +88,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
 
     // /privacy discloses /investor-life v4.0 local archive, 10-year age buckets & hashed stats
     await page.goto('/privacy');
+    await expect(page.locator('main')).toContainText('투자 인생 시뮬레이션');
     await expect(page.locator('main')).toContainText('/investor-life');
     await expect(page.locator('main')).toContainText('내 인생 아카이브');
     await expect(page.locator('main')).toContainText('단방향 해시(SHA-256)');
@@ -144,6 +174,15 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.getByTestId('il-era-headline')).toBeVisible();
     await expect(page.getByTestId('il-market-strip')).toHaveCount(0);
 
+    // Turn 0 immediate restart skips 2-step confirmation
+    await page.getByTestId('il-restart-btn').click();
+    await expect(page.getByTestId('il-birth-stage')).toBeVisible();
+
+    // Restart deterministic 1983 modern seed from age 0
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('il-start-life-btn').click();
+
     // Choice 1 via mouse click -> advances via variable skip, shows Layer 1 feedback & Layer 2 ledger/chronicle
     await page.getByTestId('il-choice-0').click();
     const ageAfterTurn1 = Number.parseInt(
@@ -151,6 +190,30 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       10,
     );
     expect(ageAfterTurn1).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+
+    // 2-step restart confirmation guard after >= 1 turn: 1st click keeps run alive; Escape & cancel close; confirm resets to birth
+    await page.getByTestId('il-restart-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.getByTestId('il-restart-confirm-group')).toContainText('다시 시작할까요?');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('il-restart-btn')).toBeVisible();
+
+    await page.getByTestId('il-restart-btn').click();
+    await expect(page.getByTestId('il-restart-confirm-group')).toContainText('다시 시작할까요?');
+    await page.getByTestId('il-restart-cancel-btn').click();
+    await expect(page.getByTestId('il-restart-btn')).toBeVisible();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+    await page.getByTestId('il-restart-btn').click();
+    await page.getByTestId('il-restart-confirm-btn').click();
+    await expect(page.getByTestId('il-birth-stage')).toBeVisible();
+
+    // Restart deterministic 1983 modern seed from age 0 and advance turn 1 cleanly
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('il-start-life-btn').click();
+    await page.getByTestId('il-choice-0').click();
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
 
     const mobileChronicleToggle = page.getByTestId('il-mobile-chronicle-toggle');
@@ -240,9 +303,61 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.getByTestId('il-butterfly-report')).toBeVisible();
     await expect(page.getByTestId('il-networth-chart')).toBeVisible();
     await expect(page.getByTestId('il-chart-player-path')).toBeVisible();
+    // Single hairline figure without outer rounded border card wrapper, preserving 24px gap below chart
+    const chartLayoutCheck = await page.getByTestId('il-networth-chart').evaluate((el) => {
+      const nextEl = el.nextElementSibling;
+      const chartRect = el.getBoundingClientRect();
+      const nextRect = nextEl?.getBoundingClientRect();
+      return {
+        parentTestId: el.parentElement?.getAttribute('data-testid'),
+        gapBelowPx: nextRect ? Math.round(nextRect.top - chartRect.bottom) : 0,
+      };
+    });
+    expect(chartLayoutCheck.parentTestId).toBe('il-epilogue-stage');
+    expect(chartLayoutCheck.gapBelowPx).toBeGreaterThanOrEqual(20);
+
+    const chartSvg = page.getByTestId('il-networth-chart-svg');
+    const readout = page.getByTestId('il-chart-active-readout');
+    const finalReadoutText = (await readout.textContent()) ?? '';
+    // Keyboard navigation across ages (ArrowLeft / Home / End) with unclipped inset focus outline
+    await chartSvg.focus();
+    await page.keyboard.press('ArrowLeft');
+    const chartFocusOutline = await chartSvg.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        outlineStyle: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth,
+        outlineOffset: cs.outlineOffset,
+      };
+    });
+    expect(chartFocusOutline).toEqual({
+      outlineStyle: 'solid',
+      outlineWidth: '2px',
+      outlineOffset: '-2px',
+    });
+    const steppedReadoutText = (await readout.textContent()) ?? '';
+    expect(steppedReadoutText).not.toBe(finalReadoutText);
+    await page.keyboard.press('Home');
+    await expect(readout).toContainText('0세');
+    await page.keyboard.press('End');
+    expect((await readout.textContent()) ?? '').toBe(finalReadoutText);
+
+    // Pointer tap/scrub interaction on chart SVG updates active age cleanly
+    const svgBox = await chartSvg.boundingBox();
+    expect(svgBox).not.toBeNull();
+    await chartSvg.dispatchEvent('pointerdown', {
+      clientX: svgBox!.x + svgBox!.width * 0.25,
+      clientY: svgBox!.y + svgBox!.height * 0.5,
+      pointerType: 'touch',
+      buttons: 1,
+    });
+    const touchedReadoutText = (await readout.textContent()) ?? '';
+    expect(touchedReadoutText).not.toBe(finalReadoutText);
+
     await expect(page.getByTestId('il-stats-section')).toBeVisible();
-    // Player's own life axis is always highlighted in stats breakdown
+    // Player's own life axis is always highlighted & internal live threshold count stays hidden
     await expect(page.getByTestId('il-stats-section')).toContainText('내 궤적');
+    await expect(page.getByTestId('il-stats-section')).not.toContainText('실집계 전환');
 
     // Verify 1-time anonymous completion batch telemetry fired cleanly with zero KRW amounts
     await expect
@@ -471,9 +586,21 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(birthLight.unauthorizedShadows).toEqual([]);
     expect(birthLight.monoHangul).toEqual([]);
 
+    const birthMastheadHeight = await page
+      .locator('[data-site-masthead]')
+      .evaluate((el) => el.getBoundingClientRect().height);
+
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
     await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('data-il-playing', 'true');
+    // Mobile playing state immediately compacts top masthead to 1 row while keeping bottom nav
+    await expect
+      .poll(() =>
+        page.locator('[data-site-masthead]').evaluate((el) => el.getBoundingClientRect().height),
+      )
+      .toBeLessThan(birthMastheadHeight);
+    await expect(page.locator('header[data-site-nav]')).toBeVisible();
     await expect(page.getByTestId('il-age-display')).toContainText('0세');
     await expect(page.getByTestId('il-era-headline')).toBeVisible();
     await expect(page.getByTestId('il-market-strip')).toHaveCount(0);
@@ -585,6 +712,11 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
     await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
     await expect(page.getByTestId('il-alloc-highRiskPct')).toHaveText('5%');
+
+    const incBtnBox = await page.getByTestId('il-alloc-inc-cashPct').boundingBox();
+    expect(incBtnBox).not.toBeNull();
+    expect(incBtnBox!.width).toBeGreaterThanOrEqual(36);
+    expect(incBtnBox!.height).toBeGreaterThanOrEqual(36);
 
     await page.getByTestId('il-alloc-inc-cashPct').click();
     await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('25%');

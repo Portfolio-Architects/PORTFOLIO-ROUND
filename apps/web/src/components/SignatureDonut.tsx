@@ -560,6 +560,15 @@ export function SignatureDonut({
                     }${row.metrics ? ` · ${row.metrics.returnDisplay}` : ''}`}
                   </title>
 
+                  <circle
+                    r={node.r + 4}
+                    fill="none"
+                    stroke="var(--accent-ink)"
+                    strokeWidth="2.2"
+                    opacity="0"
+                    className="sector-bubble-focus-ring pointer-events-none"
+                  />
+
                   {isFocused && (
                     <circle
                       r={node.r + 2.5}

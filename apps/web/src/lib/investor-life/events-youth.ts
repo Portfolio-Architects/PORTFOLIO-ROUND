@@ -642,7 +642,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '회사가 망한 건 아니니 그냥 두기',
         detail: '변동성을 견디는 첫 근육을 기릅니다.',
         effect: {
-          statsDelta: { literacy: 8, happiness: 3, health: 2 },
+          statsDelta: { literacy: 6, happiness: 4, health: 3 },
           addChildhoodHabit: '어릴 때 20% 하락을 버텨 보며 파란 계좌에 덜 흔들리게 되었습니다',
           outcomeText: '주가가 내려도 회사 물건이 잘 팔리는 걸 보며 장기 보유 감각을 익혔습니다.',
         },
@@ -654,7 +654,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: -15,
           krStockDeltaMan: 15,
-          statsDelta: { literacy: 6, career: 3, happiness: -3, health: -2 },
+          statsDelta: { literacy: 5, career: 2, happiness: 0, health: -1 },
           addFlags: ['crash_buyer'],
           outcomeText: '용돈을 보태 평균 단가를 낮췄습니다. 하락장이 꼭 나쁜 것만은 아니라는 감이 생겼습니다.',
         },
@@ -666,7 +666,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: 22,
           krStockDeltaMan: -25,
-          statsDelta: { happiness: 11, health: 8, career: 2, literacy: 0 },
+          statsDelta: { happiness: 10, health: 7, career: 3, literacy: 3 },
           addFlags: ['safety_first'],
           removeFlags: ['childhood_shareholder'],
           outcomeText: '손실을 확정 짓고 예금으로 옮겼습니다. 당분간 주식 얘기는 듣기 싫어졌습니다.',
@@ -677,7 +677,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '회사 제품과 뉴스를 찾아보며 주가 하락 이유 조사하기',
         detail: '주가 변동 뒤에 숨은 실적과 뉴스를 읽는 습관을 들입니다.',
         effect: {
-          statsDelta: { literacy: 8, career: 5, happiness: 1 },
+          statsDelta: { literacy: 5, career: 6, happiness: 1 },
           addFlags: ['knowledge_author'],
           outcomeText: '공책에 주가가 내린 이유를 적어 보며 가격과 기업 실적을 구분하기 시작했습니다.',
         },
@@ -760,7 +760,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '상위권 선행반에 들어가 정면 승부하기',
         detail: '학습 역량이 크게 오르지만 피로와 압박이 쌓입니다.',
         effect: {
-          statsDelta: { career: 11, health: -6, happiness: -5 },
+          statsDelta: { career: 12, literacy: 2, health: -4, happiness: -3 },
           addFlags: ['gangnam_pressure'],
           addChildhoodHabit: '강남 학원가에서 치열한 경쟁을 버티며 높은 학습 역량을 쌓았습니다',
           outcomeText: '성적은 최상위권에 올랐지만 쉬는 날에도 마음 편히 놀기 어려워졌습니다.',
@@ -771,7 +771,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '핵심 과목만 챙기고 운동 시간 지키기',
         detail: '비교 게임에 휩쓸리지 않고 자기 리듬을 지킵니다.',
         effect: {
-          statsDelta: { career: 5, health: 6, happiness: 6 },
+          statsDelta: { career: 4, health: 5, happiness: 5 },
           outcomeText: '주변 속도에 쫓기지 않고 체력과 집중력을 함께 챙겼습니다.',
         },
       },
@@ -827,7 +827,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '동네 친구들과 뛰어놀며 체력과 인맥 쌓기',
         detail: '행복감과 건강이 탄탄해집니다.',
         effect: {
-          statsDelta: { health: 9, happiness: 9, career: 1 },
+          statsDelta: { health: 8, happiness: 7, career: 0 },
           outcomeText: '학업 스트레스가 적은 환경에서 건강한 몸과 든든한 고향 친구들을 얻었습니다.',
         },
       },
@@ -836,8 +836,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '방학마다 집안일과 동네 일손 거들기',
         detail: '돈이 어떻게 돌고 남는지 현장에서 배웁니다.',
         effect: {
-          cashDeltaMan: 15,
-          statsDelta: { literacy: 5, career: 5, health: 2 },
+          cashDeltaMan: 25,
+          statsDelta: { literacy: 7, career: 6, happiness: 4, health: 2 },
           outcomeText: '장사 원가와 손님 응대를 가까이서 보며 실물 경제 감각이 트였습니다.',
         },
       },
@@ -1252,7 +1252,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '일반 인문계 고등학교에서 균형 있게 준비하기',
         detail: '무난하게 대학 진학과 다양한 진로를 열어 둡니다.',
         effect: {
-          statsDelta: { career: 5, happiness: 4, health: 2 },
+          statsDelta: { career: 6, happiness: 6, health: 5, literacy: 3 },
           outcomeText: '가까운 인문계고에 진학해 성적과 일상의 균형을 맞추기로 했습니다.',
         },
       },
@@ -1296,7 +1296,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '디자인 방송 체육 등 예체능 실기 진로에 도전하기',
         detail: '입시 줄 세우기 대신 개성과 전문 실기로 독립 진로를 엽니다.',
         effect: {
-          statsDelta: { happiness: 9, health: 6, career: 4, literacy: 1 },
+          statsDelta: { happiness: 8, health: 4, career: 3, literacy: 0 },
           addFlags: ['freelance_veteran'],
           outcomeText: '남들과 다른 실기 분야에 뛰어들어 개성 있는 경력의 첫걸음을 뗐습니다.',
         },
@@ -1528,8 +1528,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '주말 알바를 하고 급여 대부분을 저축하기',
         detail: '노동의 가치와 현금 흐름을 일찍 깨닫습니다.',
         effect: {
-          cashDeltaMan: 75,
-          statsDelta: { literacy: 6, career: 4, health: -4 },
+          cashDeltaMan: 90,
+          statsDelta: { literacy: 8, career: 4, happiness: 2, health: -2 },
           addFlags: ['teen_part_time'],
           addChildhoodHabit: '고등학생 때 주말 아르바이트로 첫 노동 소득을 모아 봤습니다',
           outcomeText: '서서 일하며 번 시급이 얼마나 소중한지 체감하고 소비가 한결 신중해졌습니다.',
@@ -2028,7 +2028,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '물가가 오르면 현금 가치가 준다는 걸 정리해 보기',
         detail: '인플레이션과 자산 보유의 이유를 일찍 이해합니다.',
         effect: {
-          statsDelta: { literacy: 8, career: 2 },
+          statsDelta: { literacy: 9, career: 3, happiness: 2 },
           outcomeText: '저금통에 돈을 그냥 두기만 하면 구매력이 줄어든다는 사실을 깨달았습니다.',
         },
       },
@@ -2038,7 +2038,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '숫자로 설득하는 연봉 협상의 예행연습입니다.',
         effect: {
           cashDeltaMan: 10,
-          statsDelta: { career: 6, literacy: 4, happiness: 3 },
+          statsDelta: { career: 6, literacy: 3, happiness: 2 },
           outcomeText: '근거를 갖춰 제안하자 부모님도 웃으며 용돈을 조금 올려 주셨습니다.',
         },
       },
@@ -2047,7 +2047,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '군것질을 줄이고 집밥 위주로 아끼기',
         detail: '건강과 저축을 동시에 챙깁니다.',
         effect: {
-          statsDelta: { health: 5, literacy: 4 },
+          statsDelta: { health: 7, happiness: 4, literacy: 4 },
           outcomeText: '불필요한 군것질을 줄이니 몸도 가벼워지고 지갑도 두둑해졌습니다.',
         },
       },
@@ -2069,8 +2069,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     id: 'youth_part_time_dispute',
     category: 'youth',
     minAge: 17,
-    maxAge: 22,
-    priority: 74,
+    maxAge: 24,
+    priority: 84,
     title: (_state, market) =>
       market.year < 2005 ? '아르바이트 급여 정산과 근무 약속' : '아르바이트 주휴수당과 근로계약서',
     description: (_state, market) =>
@@ -2078,7 +2078,9 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         ? '주말에 일하던 가게에서 처음 약속한 시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.'
         : '주말에 일하던 가게에서 근로계약서를 쓰지 않고 최저시급보다 적게 주려 합니다. 어떻게 대응할지 고민됩니다.',
     condition: (state) =>
-      state.flags.includes('teen_part_time') && (state.age <= 19 || state.career === 'student'),
+      state.flags.includes('teen_part_time') ||
+      (state.career === 'student' && state.age >= 19) ||
+      (state.age <= 24 && state.annualIncomeMan > 0 && state.annualIncomeMan <= 3600),
     choices: [
       {
         id: 'demand_contract_lawfully',
@@ -2089,7 +2091,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '자기 권리와 계약서를 읽는 힘을 기릅니다.',
         effect: {
           cashDeltaMan: 40,
-          statsDelta: { career: 5, literacy: 7, happiness: -1, health: -2 },
+          statsDelta: { career: 5, literacy: 8, happiness: 0, health: -1 },
           addFlags: ['scam_cautious'],
           outcomeText: '정확한 근거로 요구해 밀린 수당을 받았습니다. 계약서 읽는 습관이 생겼습니다.',
         },
@@ -2102,8 +2104,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             : '일을 정리하고 큰 프랜차이즈 매장으로 옮기기',
         detail: '감정 소모를 줄이고 더 나은 환경을 택합니다.',
         effect: {
-          cashDeltaMan: 25,
-          statsDelta: { health: 6, happiness: 7, career: 5 },
+          cashDeltaMan: 20,
+          statsDelta: { health: 6, happiness: 6, career: 3 },
           outcomeText: '체계가 잡힌 곳으로 옮겨 훨씬 쾌적하게 일했습니다.',
         },
       },
@@ -2112,8 +2114,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '학기 말까지 약속한 기간을 채우고 경력 남기기',
         detail: '마음에 아쉬움은 남지만 일정을 끊지 않고 급여와 추천을 챙깁니다.',
         effect: {
-          cashDeltaMan: 50,
-          statsDelta: { career: 7, health: 1, happiness: -2 },
+          cashDeltaMan: 65,
+          statsDelta: { career: 9, literacy: 3, health: 1, happiness: -1 },
           outcomeText: '아쉬움이 남았지만 학기 말까지 맡은 일을 끝마치며 현장 경험을 채웠습니다.',
         },
       },
@@ -2198,7 +2200,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '저축 소비 나눔 세 통으로 나누어 관리하기',
         detail: '균형 잡힌 돈 감각과 만족감을 얻습니다.',
         effect: {
-          statsDelta: { literacy: 5, happiness: 6 },
+          statsDelta: { literacy: 5, happiness: 5, health: 2 },
           outcomeText: '돈을 모으는 재미와 쓰는 보람을 함께 느꼈습니다.',
         },
       },
@@ -2207,7 +2209,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '정해진 비율 없이 필요할 때마다 자유롭게 쓰기',
         detail: '마음은 편하지만 저축은 제자리입니다.',
         effect: {
-          statsDelta: { happiness: 4, literacy: -1 },
+          statsDelta: { happiness: 6, health: 3, career: 1, literacy: -1 },
           outcomeText: '엄격한 규칙 대신 자유롭게 쓰다 보니 통장 잔고는 제자리에 머물렀습니다.',
         },
       },
@@ -2228,7 +2230,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '전세와 월세, 주택담보대출 차이를 물어보기',
         detail: '주거비 구조를 일찍 이해합니다.',
         effect: {
-          statsDelta: { literacy: 8, career: 2 },
+          statsDelta: { literacy: 7, career: 1 },
           outcomeText: '주거 형태에 따라 매달 나가는 고정비가 크게 달라진다는 걸 처음 알았습니다.',
         },
       },
@@ -2237,7 +2239,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '이사 준비를 도우며 가족을 응원하기',
         detail: '가족 유대와 건강을 챙깁니다.',
         effect: {
-          statsDelta: { happiness: 6, health: 3 },
+          statsDelta: { happiness: 7, health: 5 },
           outcomeText: '가족과 함께 집을 정리하며 어떤 상황에서도 중심을 잡는 법을 배웠습니다.',
         },
       },
@@ -2246,7 +2248,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '어른이 되면 꼭 안정적인 주거를 만들겠다고 다짐하기',
         detail: '소득과 저축 목표가 또렷해집니다.',
         effect: {
-          statsDelta: { career: 6, literacy: 3 },
+          statsDelta: { career: 7, literacy: 3, happiness: 2 },
           outcomeText: '내 공간을 지키려면 탄탄한 소득과 자산이 필요하다는 걸 마음속에 새겼습니다.',
         },
       },

@@ -357,8 +357,8 @@ export function HomeDashboard({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--surface-recessed)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--border-hairline)]"
               >
                 <span>더 보기</span>
-                <span className="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                  {feedWindow.remainingCount}건 남음
+                <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                  <span className="font-mono-num">{feedWindow.remainingCount}</span>건 남음
                 </span>
               </button>
             ) : (

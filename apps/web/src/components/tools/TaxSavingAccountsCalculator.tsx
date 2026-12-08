@@ -965,7 +965,7 @@ export function TaxSavingAccountsCalculator() {
 
                   <div className="mt-2 h-[7px] w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className="h-full rounded-full transition-[width] duration-300"
                       style={{
                         width: `${widthPct}%`,
                         backgroundColor: STRATEGY_COLORS[item.strategyCode],

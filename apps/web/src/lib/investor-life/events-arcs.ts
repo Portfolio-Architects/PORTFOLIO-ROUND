@@ -46,9 +46,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               : market.year < 2010
                 ? '벤처 법인 공동대표'
                 : '스타트업 공동대표',
-          cashDeltaMan: -1500,
-          incomeMultiplier: 0.82,
-          statsDelta: { career: 8, health: -5, happiness: 3 },
+          cashDeltaMan: -1400,
+          incomeMultiplier: 0.85,
+          statsDelta: { career: 9, health: -4, happiness: 4 },
           addFlags: ['startup_founder', 'arc_startup_active', 'arc_startup_bold'],
           startArcId: 'arc_startup',
           scheduleEvent: {
@@ -68,9 +68,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         effect: (_state, market) => ({
           setCareer: 'startup_founder',
           setCareerTitle: market.year < 2010 ? '소규모 사업체 대표' : '초기 창업 대표',
-          cashDeltaMan: -850,
-          incomeMultiplier: 0.86,
-          statsDelta: { career: 6, literacy: 4, health: -4 },
+          cashDeltaMan: -800,
+          incomeMultiplier: 0.88,
+          statsDelta: { career: 7, literacy: 5, health: -3, happiness: 1 },
           addFlags: ['startup_founder', 'arc_startup_active', 'arc_startup_lean'],
           startArcId: 'arc_startup',
           scheduleEvent: {
@@ -88,7 +88,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '사업 리스크는 감당하기 어려워 현재 직장에 남기',
         detail: '창업 연작 대신 예측 가능한 월급과 체력을 지킵니다.',
         effect: {
-          statsDelta: { health: 5, happiness: 5, literacy: 3 },
+          statsDelta: { health: 4, happiness: 4, literacy: 2 },
           outcomeText: '지분의 매력보다 흔들리지 않는 월급과 저녁 시간을 지키는 쪽을 택했습니다.',
         },
       },
@@ -1645,7 +1645,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     category: 'market',
     minAge: 24,
     maxAge: 38,
-    priority: 64,
+    priority: 60,
     title: (_state, market) =>
       market.year < 2011 ? '투자 모임의 집중 베팅 유혹' : '지인 투자방의 집중 베팅과 레버리지 유혹',
     description: (_state, market) =>
@@ -1667,7 +1667,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             cashDeltaMan: -cashIn,
             debtDeltaMan: 1600,
             highRiskDeltaMan: cashIn + 1600,
-            statsDelta: { happiness: 2, health: -3, literacy: -2 },
+            statsDelta: { happiness: 3, career: 3, health: -2, literacy: -1 },
             addFlags: ['arc_leverage_active', 'arc_lev_concentrated', 'margin_addicted'],
             startArcId: 'arc_leverage',
             scheduleEvent: {
@@ -1687,7 +1687,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '시장 과열과 폭락을 거꾸로 타는 역발상 서사를 엽니다.',
         effect: {
           setAllocation: { cashPct: 45, krStockPct: 20, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { literacy: 6, happiness: 1 },
+          statsDelta: { literacy: 7, career: 2, happiness: 3, health: 1 },
           addFlags: ['arc_leverage_active', 'arc_lev_contrarian'],
           startArcId: 'arc_leverage',
           scheduleEvent: {
@@ -1705,7 +1705,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '남의 수익률은 보지 않고 기존 적립 계획만 지키기',
         detail: '집중 투자 연작에 들어가지 않고 평온함을 유지합니다.',
         effect: {
-          statsDelta: { literacy: 5, health: 4, happiness: 4 },
+          statsDelta: { literacy: 5, health: 4, happiness: 3 },
           outcomeText: '화려한 수익 자랑을 닫아 두고 내가 감당할 수 있는 속도로만 계좌를 굴렸습니다.',
         },
       },
@@ -1729,9 +1729,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '대박 아니면 반토막이 걸린 고위험 확률 승부수입니다.',
         effect: (state, market, ctx) => {
           const prob =
-            0.42 +
-            (market.regime === 'expansion' ? 0.14 : market.regime === 'crash' ? -0.15 : 0) +
-            (state.stats.literacy >= 68 ? 0.08 : 0);
+            0.48 +
+            (market.regime === 'expansion' ? 0.14 : market.regime === 'crash' ? -0.14 : 0) +
+            (state.stats.literacy >= 64 ? 0.08 : 0);
           return rollDeterministicOutcome({
             state,
             eventId: 'arc_leverage_s2_whipsaw',
@@ -1788,7 +1788,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               (state.flags.includes('arc_lev_contrarian') ||
-                (state.cashMan >= 1500 && state.stats.literacy >= 55)));
+                (state.cashMan >= 1200 && state.stats.literacy >= 54)));
           if (!ready) {
             return {
               cashDeltaMan: -Math.min(state.cashMan, 1000),
@@ -1874,7 +1874,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
               (state.flags.includes('arc_lev_contrarian_hit') ||
-                (state.flags.includes('arc_lev_big_gain') && state.stats.literacy >= 60)));
+                (state.flags.includes('arc_lev_big_gain') && state.stats.literacy >= 54)));
           return mastered
             ? {
                 windfallCashMan: 6800,
@@ -1965,7 +1965,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           removeFlags: ['margin_addicted'],
           addFlags: ['arc_lev_fomo_lost'],
-          statsDelta: { health: 6, literacy: 6, happiness: 1 },
+          statsDelta: { health: 8, literacy: 7, happiness: 3 },
           scheduleEvent: {
             eventId: 'arc_leverage_s4_aftermath',
             arcId: 'arc_leverage',
@@ -2019,12 +2019,19 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         id: 'arc_lev_heal_calm',
         label: '시세판 확인을 끊고 일상의 평온함을 되찾기',
         detail: '행복과 건강을 회복하며 소박한 분산으로 돌아옵니다.',
-        effect: {
-          setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 45, highRiskPct: 0 },
-          statsDelta: { health: 7, happiness: 7, literacy: 4 },
-          addFlags: ['arc_leverage_fail'],
-          removeFlags: ['arc_leverage_active', 'margin_addicted'],
-          outcomeText: '수익률 자랑에서 눈을 떼고 나니 비로소 밤에 깊이 잠들 수 있게 되었습니다.',
+        effect: (state, _market, ctx) => {
+          const won =
+            ctx?.forceOutcome === 'success' ||
+            (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_lev_mastered'));
+          return {
+            setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 45, highRiskPct: 0 },
+            statsDelta: { health: 7, happiness: 7, literacy: 4 },
+            addFlags: [won ? 'arc_leverage_success' : 'arc_leverage_fail'],
+            removeFlags: ['arc_leverage_active', 'margin_addicted'],
+            outcomeText: won
+              ? '역발상 사이클을 잘 마친 뒤 수익률 자랑에서 눈을 떼고 차분한 일상으로 돌아왔습니다.'
+              : '수익률 자랑에서 눈을 떼고 나니 비로소 밤에 깊이 잠들 수 있게 되었습니다.',
+          };
         },
       },
       {
@@ -2427,8 +2434,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '준비도와 역량에 따라 안정적 수익원 확보와 피로 누적이 갈립니다.',
         effect: (state, _market, ctx) => {
           const prob =
-            0.43 +
-            (state.flags.includes('arc_side_lean') ? 0.12 : -0.06) +
+            0.45 +
+            (state.flags.includes('arc_side_lean') ? 0.12 : -0.04) +
             (state.stats.career - 55) * 0.006 +
             (state.stats.literacy - 55) * 0.005;
           return rollDeterministicOutcome({
@@ -2438,8 +2445,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              incomeDeltaMan: 500,
-              statsDelta: { career: 5, literacy: 4, health: -3 },
+              incomeDeltaMan: 360,
+              statsDelta: { career: 4, literacy: 5, happiness: 1, health: -2 },
               scheduleEvent: {
                 eventId: 'arc_side_s3_independence',
                 arcId: 'arc_side_business',
@@ -2448,8 +2455,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               },
             },
             success: {
-              incomeDeltaMan: 700,
-              statsDelta: { career: 6, literacy: 5, health: -2, happiness: 3 },
+              incomeDeltaMan: 750,
+              statsDelta: { career: 6, literacy: 6, happiness: 3, health: -2 },
               addFlags: ['arc_side_profitable'],
               scheduleEvent: {
                 eventId: 'arc_side_s3_independence',
@@ -2480,7 +2487,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '성공하면 소득 천장이 열리지만 실패하면 고정비 늪에 빠집니다.',
         effect: (state, market, ctx) => {
           const prob =
-            0.38 +
+            0.42 +
             (state.stats.career - 58) * 0.007 +
             (market.regime === 'expansion' ? 0.1 : market.regime === 'crash' ? -0.14 : 0);
           return rollDeterministicOutcome({
@@ -2491,8 +2498,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               setCareer: 'freelancer',
-              incomeDeltaMan: 400,
-              statsDelta: { career: 6, happiness: 3, health: -4 },
+              incomeDeltaMan: 460,
+              statsDelta: { career: 6, happiness: 4, health: -3 },
               scheduleEvent: {
                 eventId: 'arc_side_s3_independence',
                 arcId: 'arc_side_business',
@@ -2538,7 +2545,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '무리한 확장을 접고 본업 위주로 규모를 줄여 버티기',
         detail: '건강은 지키지만 사업 성장 동력이 약해집니다.',
         effect: {
-          statsDelta: { health: 5, happiness: 3, literacy: 2 },
+          statsDelta: { health: 6, happiness: 6, literacy: 3 },
           addFlags: ['arc_side_squeezed'],
           scheduleEvent: {
             eventId: 'arc_side_s3_independence',
@@ -2616,7 +2623,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             eventId: 'arc_side_s3_independence',
             choiceId: 'arc_side_expand_loan',
             successProb:
-              (state.flags.includes('arc_side_profitable') ? 0.48 : 0.24) +
+              (state.flags.includes('arc_side_profitable') ? 0.48 : 0.28) +
               (market.regime === 'expansion' ? 0.1 : -0.06),
             ctx,
             preview: {
@@ -2794,7 +2801,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             cashDeltaMan: -invest,
             usStockDeltaMan: Math.round(invest * 0.5),
             krStockDeltaMan: invest - Math.round(invest * 0.5),
-            statsDelta: { literacy: 6, happiness: 3 },
+            statsDelta: { literacy: 7, happiness: 5, health: 2 },
             addFlags: ['arc_dividend_active', 'arc_div_growth', 'dividend_builder'],
             startArcId: 'arc_dividend_income',
             scheduleEvent: {
@@ -2836,7 +2843,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '배당 계좌는 미루고 총수익 중심 성장주와 본업에 집중하기',
         detail: '배당 연작에 들어가지 않고 기존 전략과 체력을 유지합니다.',
         effect: {
-          statsDelta: { career: 5, health: 4, happiness: 3 },
+          statsDelta: { career: 5, health: 3, happiness: 2 },
           outcomeText: '당장 배당을 쪼개 받기보다 본업 소득과 시세 성장에 힘을 싣기로 했습니다.',
         },
       },
@@ -2866,7 +2873,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               windowYears: 3,
             },
             milestoneTag: '절세 배당 파이프라인 설계',
-            outcomeText: '세금과 건강보험료 구간까지 미리 계산해 세후 배당 재투자 구조를 짰습니다.',
+            outcomeText: '세금과 금융소득 과세 구간까지 미리 계산해 세후 배당 재투자 구조를 짰습니다.',
           };
         },
       },
@@ -2900,7 +2907,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              statsDelta: { literacy: 5, career: 2, health: -1 },
+              statsDelta: { literacy: 8, career: 2, happiness: 3, health: 0 },
               scheduleEvent: {
                 eventId: 'arc_div_s3_paycheck',
                 arcId: 'arc_dividend_income',
@@ -2910,7 +2917,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             },
             success: {
               windfallCashMan: 600,
-              statsDelta: { literacy: 6, happiness: 5, career: 2 },
+              statsDelta: { literacy: 8, career: 2, happiness: 5, health: 1 },
               addFlags: ['arc_div_resilient'],
               scheduleEvent: {
                 eventId: 'arc_div_s3_paycheck',
@@ -3010,7 +3017,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              statsDelta: { literacy: 5, health: 3, happiness: 3 },
+              statsDelta: { literacy: 6, health: 4, happiness: 4 },
               scheduleEvent: {
                 eventId: 'arc_div_s3_paycheck',
                 arcId: 'arc_dividend_income',
@@ -3019,7 +3026,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               },
             },
             success: {
-              statsDelta: { literacy: 6, health: 4, happiness: 5 },
+              pensionDeltaMan: 180,
+              statsDelta: { literacy: 7, health: 5, happiness: 5 },
               addFlags: ['arc_div_resilient', 'pension_disciplined'],
               scheduleEvent: {
                 eventId: 'arc_div_s3_paycheck',
@@ -3049,7 +3057,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '마음의 안정은 되찾지만 배당 파이프라인 체급이 줄어듭니다.',
         effect: {
           setAllocation: { cashPct: 55, krStockPct: 15, usStockPct: 30, highRiskPct: 0 },
-          statsDelta: { health: 6, happiness: 6, literacy: 1 },
+          statsDelta: { health: 5, happiness: 4, literacy: 0 },
           addFlags: ['arc_div_trap', 'safety_first'],
           scheduleEvent: {
             eventId: 'arc_div_s3_paycheck',
@@ -3095,7 +3103,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               }
             : {
                 cashDeltaMan: -450,
-                statsDelta: { literacy: 4, happiness: 0, health: 1 },
+                statsDelta: { literacy: 5, happiness: 3, health: 2 },
                 addFlags: ['arc_dividend_fail'],
                 removeFlags: ['arc_dividend_active'],
                 milestoneTag: '고배당 원금 잠식 정리',
@@ -3138,7 +3146,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               state.flags.includes('arc_div_resilient') &&
               state.stats.literacy >= 58);
           return {
-            statsDelta: { happiness: 10, health: 7, literacy: 2 },
+            statsDelta: { happiness: 7, health: 5, literacy: 2 },
             addFlags: [won ? 'arc_dividend_success' : 'arc_dividend_fail'],
             removeFlags: ['arc_dividend_active'],
             outcomeText: won
@@ -3153,7 +3161,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '배당 집중 전략을 접고 관리 부담을 줄입니다.',
         effect: {
           setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 45, highRiskPct: 0 },
-          statsDelta: { health: 6, happiness: 4, literacy: 4 },
+          statsDelta: { health: 6, happiness: 6, literacy: 5, career: 2 },
           addFlags: ['arc_dividend_fail'],
           removeFlags: ['arc_dividend_active'],
           outcomeText: '배당 종목 관리 스트레스를 내려놓고 단순한 분산 배분으로 노후를 정리했습니다.',
@@ -3285,7 +3293,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              statsDelta: { career: 6, health: -4, happiness: 1 },
+              statsDelta: { career: 8, health: -2, happiness: 2 },
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
                 arcId: 'arc_career_pivot',
@@ -3297,7 +3305,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               setCareer: 'professional',
               setCareerTitle: '자격 전환 전문직',
               incomeDeltaMan: 1300,
-              statsDelta: { career: 9, happiness: 8, health: -2 },
+              statsDelta: { career: 10, happiness: 8, health: -1 },
               addFlags: ['arc_pivot_cleared'],
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
@@ -3336,7 +3344,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              statsDelta: { literacy: 5, career: 5, happiness: 2 },
+              statsDelta: { literacy: 6, career: 3, happiness: 1 },
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
                 arcId: 'arc_career_pivot',
@@ -3348,7 +3356,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               setCareer: 'freelancer',
               setCareerTitle: '실무 자문 전문가',
               incomeDeltaMan: 850,
-              statsDelta: { literacy: 6, career: 6, happiness: 5 },
+              statsDelta: { literacy: 7, career: 5, happiness: 4 },
               addFlags: ['arc_pivot_cleared', 'knowledge_author'],
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
@@ -3389,7 +3397,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              statsDelta: { happiness: 5, career: 4, health: 1 },
+              statsDelta: { happiness: 6, career: 5, health: 2 },
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
                 arcId: 'arc_career_pivot',
@@ -3399,7 +3407,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             },
             success: {
               incomeDeltaMan: 900,
-              statsDelta: { happiness: 7, career: 6, health: 2 },
+              statsDelta: { happiness: 8, career: 7, health: 3 },
               addFlags: ['arc_pivot_cleared'],
               scheduleEvent: {
                 eventId: 'arc_pivot_s3_second_act',
@@ -3562,7 +3570,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -invest,
             krStockDeltaMan: invest,
-            statsDelta: { literacy: 6, career: 2, happiness: 2 },
+            statsDelta: { literacy: 7, career: 4, happiness: 2 },
             addFlags: ['arc_value_active', 'arc_val_deep'],
             startArcId: 'arc_value_conviction',
             scheduleEvent: {
@@ -3585,7 +3593,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -invest,
             krStockDeltaMan: invest,
-            statsDelta: { literacy: 5, health: 2, happiness: 2 },
+            statsDelta: { literacy: 7, health: 4, happiness: 4 },
             addFlags: ['arc_value_active', 'arc_val_staged'],
             startArcId: 'arc_value_conviction',
             scheduleEvent: {
@@ -3604,7 +3612,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '개별 기업 집중 리스크를 피해 분산 배분과 본업 유지하기',
         detail: '기업 발굴 연작에 들어가지 않고 안정적인 분산 전략을 지킵니다.',
         effect: {
-          statsDelta: { health: 5, happiness: 5, career: 3 },
+          statsDelta: { health: 4, happiness: 4, career: 2 },
           outcomeText: '한 기업에 신경을 쏟기보다 넓은 시장 분산과 본업에 집중하기로 했습니다.',
         },
       },
@@ -3624,7 +3632,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             cashDeltaMan: -invest,
             krStockDeltaMan: Math.round(invest * 0.6),
             usStockDeltaMan: invest - Math.round(invest * 0.6),
-            statsDelta: { literacy: 7, career: 2, health: -2 },
+            statsDelta: { literacy: 9, career: 3, happiness: 2, health: -1 },
             addFlags: ['arc_value_active', 'arc_val_deep'],
             startArcId: 'arc_value_conviction',
             scheduleEvent: {

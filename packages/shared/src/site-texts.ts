@@ -118,6 +118,14 @@ export const SITE_TEXT_REGISTRY = [
     valueType: 'text',
   },
   {
+    key: 'nav.tab_life',
+    tabGroup: 'brand',
+    label: '투자 인생 탭 이름',
+    description: '상단 메뉴와 모바일 하단바 2번째 위치에 표시되는 투자 인생 시뮬레이션(/investor-life) 탭 이름',
+    defaultValue: '투자 인생',
+    valueType: 'text',
+  },
+  {
     key: 'nav.tab_tools',
     tabGroup: 'brand',
     label: '계산기 탭 이름',
@@ -154,7 +162,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '검색창 플레이스홀더',
     description: '상단 종목·키워드 검색 입력창 안내문',
-    defaultValue: '키워드, 종목명, 티커(MU, 005930) 검색...',
+    defaultValue: '키워드, 종목명, 티커(MU, 005930) 검색…',
     valueType: 'text',
   },
 

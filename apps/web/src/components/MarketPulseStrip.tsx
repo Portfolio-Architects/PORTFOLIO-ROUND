@@ -174,7 +174,7 @@ export function MarketPulseStrip({
       {fxItem && (
         <div
           data-market-fx
-          className="ml-[152px] flex min-h-8 items-center justify-end pr-[38px] sm:ml-0 sm:min-h-0 sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3"
+          className="ml-auto flex min-h-8 w-fit items-center justify-end pr-[42px] sm:ml-0 sm:min-h-0 sm:w-auto sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3"
         >
           {renderItem(fxItem, { pinnedFx: true })}
         </div>
@@ -184,47 +184,59 @@ export function MarketPulseStrip({
       {tickerItems.length > 0 && (
         <div
           data-testid="market-pulse-marquee"
+          role="button"
+          tabIndex={0}
+          aria-pressed={paused}
+          aria-label={paused ? '시장 지표 흐름 다시 재생' : '시장 지표 흐름 일시정지'}
           onClick={() => setPaused((p) => !p)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setPaused((p) => !p);
+            }
+          }}
           title={paused ? '다시 흐르게 하려면 클릭하세요' : '멈추려면 클릭하거나 마우스를 올리세요'}
-          className="market-marquee-viewport mt-2 min-w-0 flex-1 cursor-pointer border-t border-[var(--border-hairline)] pt-1.5 sm:mt-0 sm:border-t-0 sm:pt-0"
+          className="mt-2 min-w-0 flex-1 cursor-pointer border-t border-[var(--border-hairline)] pt-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] sm:mt-0 sm:border-t-0 sm:pt-0"
         >
-          <div
-            className="market-marquee-track items-center"
-            data-paused={paused ? 'true' : 'false'}
-          >
-            {/* Track 1: Accessible primary items */}
-            <div className="flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5">
-              {tickerItems.map((item, idx) => (
-                <div key={item.id} className="flex shrink-0 items-center gap-4 sm:gap-5">
-                  {idx > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
-                    />
-                  )}
-                  {renderItem(item)}
-                </div>
-              ))}
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
-              />
-            </div>
-
-            {/* Track 2: Seamless loop clone (hidden from screen readers & reduced-motion) */}
+          <div className="market-marquee-viewport">
             <div
-              aria-hidden="true"
-              className="market-marquee-clone flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5"
+              className="market-marquee-track items-center"
+              data-paused={paused ? 'true' : 'false'}
             >
-              {tickerItems.map((item, idx) => (
-                <div key={`${item.id}-clone-wrap`} className="flex shrink-0 items-center gap-4 sm:gap-5">
-                  {idx > 0 && (
-                    <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
-                  )}
-                  {renderItem(item, { isClone: true })}
-                </div>
-              ))}
-              <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
+              {/* Track 1: Accessible primary items */}
+              <div className="flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5">
+                {tickerItems.map((item, idx) => (
+                  <div key={item.id} className="flex shrink-0 items-center gap-4 sm:gap-5">
+                    {idx > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
+                      />
+                    )}
+                    {renderItem(item)}
+                  </div>
+                ))}
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]"
+                />
+              </div>
+
+              {/* Track 2: Seamless loop clone (hidden from screen readers & reduced-motion) */}
+              <div
+                aria-hidden="true"
+                className="market-marquee-clone flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5"
+              >
+                {tickerItems.map((item, idx) => (
+                  <div key={`${item.id}-clone-wrap`} className="flex shrink-0 items-center gap-4 sm:gap-5">
+                    {idx > 0 && (
+                      <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
+                    )}
+                    {renderItem(item, { isClone: true })}
+                  </div>
+                ))}
+                <span className="h-2.5 w-px shrink-0 bg-[var(--border-hairline)]" />
+              </div>
             </div>
           </div>
         </div>

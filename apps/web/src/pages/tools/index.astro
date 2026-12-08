@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { INVESTOR_LIFE_TITLE } from '../../data/investor-life/archive-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import {
   fetchRelatedBriefingsForTool,
@@ -68,7 +69,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           {topUsTaxStrategy && (
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
               <span class="font-semibold text-[var(--ink-muted)]">
-                {usTaxRanking.mode === 'live' ? '실집계 1위 전략' : '기준선 1위 전략'}
+                {usTaxRanking.mode === 'live' ? '참여자 1위 전략' : '대표 절세 전략'}
               </span>{' '}
               <strong class="text-[var(--ink-primary)]">{topUsTaxStrategy.label}</strong> (
               <span class="font-mono-num">{topUsTaxStrategy.sharePct}%</span>)
@@ -100,7 +101,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           {topAccountStrategy && (
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
               <span class="font-semibold text-[var(--ink-muted)]">
-                {accountsRanking.mode === 'live' ? '실집계 1위 전략' : '기준선 1위 전략'}
+                {accountsRanking.mode === 'live' ? '참여자 1위 전략' : '대표 절세 전략'}
               </span>{' '}
               <strong class="text-[var(--ink-primary)]">{topAccountStrategy.label}</strong> (
               <span class="font-mono-num">{topAccountStrategy.sharePct}%</span>)
@@ -120,7 +121,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </section>
 
     <!-- Cross-link Banner to Flagship Investor-Life Simulation -->
-    <section aria-label="대한민국 한 평생 시뮬레이션 안내" class="border-t border-[var(--border-hairline)] pt-6">
+    <section aria-label={`${INVESTOR_LIFE_TITLE} 안내`} class="border-t border-[var(--border-hairline)] pt-6">
       <a
         href="/investor-life"
         data-testid="tools-open-investor-life"
@@ -128,7 +129,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       >
         <div class="min-w-0">
           <h2 class="font-editorial-serif text-[16.5px] font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-            대한민국 한 평생 시뮬레이션
+            {INVESTOR_LIFE_TITLE}
           </h2>
           <p class="mt-1 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
             1900년부터 2026년 사이 한국 어딘가에 0세로 태어나 평온한 해는 넘기고 큰 분기점은 깊게 선택하며 한 평생을 살아보세요.

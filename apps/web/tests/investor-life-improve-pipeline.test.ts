@@ -12,6 +12,7 @@ import {
 import {
   evaluateSimulationSync,
   FIXED_MILESTONE_IDS,
+  formatDiagnosisMarkdown,
 } from '../../../scripts/investor-life-improve/evaluator.js';
 import { PERSONA_IDS } from '../../../scripts/investor-life-improve/personas.js';
 import {
@@ -68,12 +69,32 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeGreaterThan(0);
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeLessThan(70);
     expect(runA.metrics.avgLifespanAll).toBeGreaterThan(78);
-    expect(runA.metrics.avgLifespanPre1965).toBeLessThan(runA.metrics.avgLifespanModern);
-    expect(runA.metrics.avgLifespanModern).toBeLessThan(runA.metrics.avgLifespanFuture);
+    // runs: 70 yields only ~6 non-retired future-cohort (birthYear > 2005) runs, so a single early
+    // mortality roll creates ±7y sampling noise; verify cohort lifespan monotonicity on runs: 700.
+    const cohortLifespanRun = evaluateSimulationSync({ runs: 700 });
+    expect(cohortLifespanRun.metrics.avgLifespanAll).toBeGreaterThan(78);
+    expect(cohortLifespanRun.metrics.avgLifespanPre1965).toBeLessThan(
+      cohortLifespanRun.metrics.avgLifespanModern,
+    );
+    expect(cohortLifespanRun.metrics.avgLifespanModern).toBeLessThan(
+      cohortLifespanRun.metrics.avgLifespanFuture,
+    );
     expect(runA.arcBalanceSummary).toHaveLength(10);
     expect(runA.metrics.middleMedianNetWorthMan).toBeGreaterThan(0);
     expect(Number.isFinite(runA.metrics.over10EokRatePct)).toBe(true);
     expect(Number.isFinite(runA.metrics.safetyFamilyBankruptcyRatePct)).toBe(true);
+    expect(runA.metrics.debtWealthBandRatePct).toBeGreaterThanOrEqual(0);
+    expect(runA.metrics.debtWealthBandRatePct).toBeLessThanOrEqual(100);
+    expect(runA.metrics.seniorOnsetDebtCount).toBeGreaterThanOrEqual(0);
+    expect(runA.metrics.lifeAxisMaxSharePct).toBeGreaterThan(0);
+    expect(runA.metrics.lifeAxisMinSharePct).toBeGreaterThanOrEqual(0);
+    expect(runA.metrics.lifeAxisNormalizedEntropy).toBeGreaterThan(0);
+    expect(runA.metrics.lowEntropyEventCount).toBe(runA.lowEntropyEvents.length);
+    const markdown = formatDiagnosisMarkdown(runA);
+    expect(markdown).toContain('# 투자 인생 시뮬레이션 진단 리포트');
+    expect(markdown).toContain('노후 적자 요약');
+    expect(markdown).toContain('저엔트로피 사건 상위 목록');
+    expect(markdown).toContain('10개 삶의 축 분포');
     expect(runA.fitness.totalScore).toBeGreaterThan(40);
     expect(runA.fitness.totalScore).toBeLessThanOrEqual(100);
     expect(runA.metrics.invariantErrorCount).toBe(0);
@@ -175,7 +196,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(blended.metrics.liveCompletionRatePct).toBe(62);
     expect(blended.metrics.livePeakDropBucket).toBe('30-39');
     expect(blended.metrics.livePositiveReactionRatePct).toBe(85);
-  });
+  }, 20000);
 
   it('--apply 3라운드 자율 루프가 게이트 실패·점수 하락 시 자동 롤백하고 이전 실패 사유를 전달해 개선 패치를 채택한다', async () => {
     const tmp = createTempWorkspaceFiles();
@@ -474,6 +495,11 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(prompts.userPrompt).toContain('"arcBalanceSummary"');
     expect(prompts.userPrompt).toContain('"conditions"');
     expect(prompts.userPrompt).toContain('"outcomeText"');
+    expect(prompts.userPrompt).toContain('0..132');
+    expect(prompts.userPrompt).toContain('1900..2160');
+    expect(prompts.userPrompt).toContain('"debtWealthBandRatePct"');
+    expect(prompts.userPrompt).toContain('"lifeAxisMaxSharePct"');
+    expect(prompts.userPrompt).toContain('"topLowEntropyEvents"');
 
     const res = await proposer.propose({
       round: 1,

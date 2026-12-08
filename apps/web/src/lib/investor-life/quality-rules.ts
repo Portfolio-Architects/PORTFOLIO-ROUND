@@ -19,7 +19,12 @@ export interface EraAnachronismRule {
  * Shared identically by Vitest regression tests and the self-improvement hard gates.
  */
 export const ERA_ANACHRONISM_RULES: readonly EraAnachronismRule[] = [
-  { term: /신용카드/, minYear: 1980 },
+  { term: /신용카드|카드값|카드\s*할부/, minYear: 1980 },
+  { term: /건강보험|의료보험/, minYear: 1977 },
+  { term: /프랜차이즈/, minYear: 1985 },
+  { term: /오피스텔/, minYear: 1986 },
+  { term: /전세\s*대출|전세자금대출|주담대/, minYear: 1998 },
+  { term: /신용\s*점수|신용\s*등급/, minYear: 1998 },
   { term: /아파트\s*청약|청약\s*통장/, minYear: 1978 },
   { term: /코스피/, minYear: 1975 },
   { term: /KTX/, minYear: 2004 },
@@ -76,6 +81,11 @@ export const ERA_ANACHRONISM_RULES: readonly EraAnachronismRule[] = [
   { term: /로보어드바이저/, minYear: 2016 },
   { term: /오마카세|호캉스/, minYear: 2016 },
   { term: /토스|카카오뱅크|케이뱅크|당근마켓/, minYear: 2017 },
+  { term: /재산\s*분할/, minYear: 1991 },
+  { term: /비혼|한부모/, minYear: 1995 },
+  { term: /분할연금/, minYear: 1999 },
+  { term: /딩크/, minYear: 2000 },
+  { term: /졸혼/, minYear: 2015 },
 ] as const;
 
 export const PRE_2000_FORBIDDEN =
@@ -229,6 +239,14 @@ export const AUDIT_ALL_FLAGS: readonly string[] = [
   'impulse_spender',
   'married',
   'has_child',
+  'single_by_choice',
+  'dink_couple',
+  'divorced',
+  'remarried',
+  'cohabiting_partner',
+  'twilight_divorce',
+  'jolhon_living',
+  'spouse_conflict_strained',
   'bought_home',
   'startup_founder',
   'fulltime_trader',
@@ -366,6 +384,8 @@ export const AUDIT_ALL_FLAGS: readonly string[] = [
   'charity_donor',
   'bio_augmented',
   'cyber_organ_implanted',
+  'age19_settled',
+  'senior_pension_initialized',
 ] as const;
 
 export interface QualityViolation {
@@ -415,6 +435,9 @@ export function auditEventsEraAnachronisms(
   const birthTiers = ['middle', 'bottom10', 'top5'] as const;
   const allFlags = [...AUDIT_ALL_FLAGS];
   const marriedNoChildFlags = ['married'];
+  const divorcedFlags = ['divorced'];
+  const divorcedParentFlags = ['divorced', 'has_child'];
+  const singleFlags = ['single_by_choice'];
   const emptyFlags: string[] = [];
 
   // Precompute market snapshots once across every year we might inspect
@@ -445,8 +468,16 @@ export function auditEventsEraAnachronisms(
   };
 
   const statChoices = [probeStatsHigh, probeStatsLowHealth] as const;
-  const flagChoices = [allFlags, marriedNoChildFlags, emptyFlags] as const;
-  const ALL_DIM_BITS = 0b1111111; // 0:stats, 1:tier, 2:flags, 3:career, 4:housing, 5:region, 6:regime
+  const flagChoices = [
+    allFlags,
+    marriedNoChildFlags,
+    divorcedFlags,
+    divorcedParentFlags,
+    singleFlags,
+    emptyFlags,
+  ] as const;
+  const seedChoices = [base.profile.seed, 2027, 2028, 2029, 2030, 100, 101, 102] as const;
+  const ALL_DIM_BITS = 0b11111111; // 0:stats, 1:tier, 2:flags, 3:career, 4:housing, 5:region, 6:regime, 7:seed
 
   for (const ev of events) {
     const isDeclarative = Boolean(ev.declarativeAudit) || ev.id.startsWith('gen_');
@@ -492,6 +523,7 @@ export function auditEventsEraAnachronisms(
             get(target, prop, receiver) {
               if (prop === 'birthTier') leafTouched |= 1 << 1;
               else if (prop === 'birthRegion') leafTouched |= 1 << 5;
+              else if (prop === 'seed') leafTouched |= 1 << 7;
               return Reflect.get(target, prop, receiver);
             },
             ownKeys(target) {
@@ -528,7 +560,7 @@ export function auditEventsEraAnachronisms(
           });
 
           const searchDim = (dim: number): { found: boolean; touched: number } => {
-            if (dim === 7) {
+            if (dim === 8) {
               leafTouched = 0;
               if (pred(trackedState, trackedMarket)) {
                 foundState = {
@@ -558,7 +590,9 @@ export function auditEventsEraAnachronisms(
                         ? housings.length
                         : dim === 5
                           ? regions.length
-                          : regimes.length;
+                          : dim === 6
+                            ? regimes.length
+                            : seedChoices.length;
 
             for (let i = 0; i < count; i += 1) {
               if (dim === 0) {
@@ -578,8 +612,10 @@ export function auditEventsEraAnachronisms(
                 const reg = regions[i]!;
                 probeProfile.birthRegion = reg;
                 probeState.currentRegion = reg;
-              } else {
+              } else if (dim === 6) {
                 probeMarket.regime = regimes[i]!;
+              } else {
+                probeProfile.seed = seedChoices[i]!;
               }
 
               const res = searchDim(dim + 1);
@@ -690,12 +726,14 @@ export function auditEventsEraAnachronisms(
           for (const eff of [effSuccess, effFailure]) {
             if (eff.outcomeText) copyParts.push(eff.outcomeText);
             if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
+            if (eff.rippleLabel) copyParts.push(eff.rippleLabel);
             if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
           }
         } else {
           const eff = ch.effect;
           if (eff.outcomeText) copyParts.push(eff.outcomeText);
           if (eff.milestoneTag) copyParts.push(eff.milestoneTag);
+          if (eff.rippleLabel) copyParts.push(eff.rippleLabel);
           if (eff.setCareerTitle) copyParts.push(eff.setCareerTitle);
         }
       }
@@ -836,7 +874,9 @@ export function auditEventWritingCompliance(
  */
 export function auditChoiceTelegraphing(
   events: readonly LifeEventDefinition[],
-  sampleYears: readonly number[] = [1982, 1993, 1997, 2006, 2014, 2020, 2024],
+  sampleYears: readonly number[] = [
+    1919, 1950, 1970, 1982, 1993, 1997, 2006, 2014, 2020, 2024, 2040, 2075,
+  ],
 ): QualityViolation[] {
   const violations: QualityViolation[] = [];
   const sampleState = startPlayingLife(createInitialLifeState(2026));
@@ -1261,6 +1301,86 @@ export function auditChoicePreviewHonesty(
       annualIncomeMan: 11000,
       flags: ['married', 'startup_founder', 'arc_startup_active', 'arc_startup_scaled'],
     },
+    {
+      tag: 'historic_1950',
+      age: 28,
+      year: 1950,
+      regime: 'crash' as const,
+      career: 'sme_office' as const,
+      housing: 'monthly_rent' as const,
+      cashMan: 800,
+      krStockMan: 200,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 200,
+      annualIncomeMan: 2600,
+      annualPensionMan: 0,
+      bioAugmentLevel: 0,
+      bioMaintenanceCostMan: 0,
+      flags: [] as string[],
+    },
+    {
+      tag: 'senior_retired_72',
+      age: 72,
+      year: 2038,
+      regime: 'sideways' as const,
+      career: 'retired' as const,
+      housing: 'owner' as const,
+      cashMan: 9000,
+      krStockMan: 6000,
+      usStockMan: 8000,
+      highRiskMan: 0,
+      homeValueMan: 55000,
+      mortgageDebtMan: 5000,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 1600,
+      bioAugmentLevel: 0,
+      bioMaintenanceCostMan: 0,
+      flags: ['married', 'has_child'],
+    },
+    {
+      tag: 'cyber_bio_95',
+      age: 95,
+      year: 2072,
+      regime: 'expansion' as const,
+      career: 'retired' as const,
+      housing: 'owner' as const,
+      cashMan: 6000,
+      krStockMan: 4000,
+      usStockMan: 12000,
+      highRiskMan: 1000,
+      homeValueMan: 60000,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 1800,
+      bioAugmentLevel: 1,
+      bioMaintenanceCostMan: 420,
+      flags: ['bio_augmented'],
+    },
+    {
+      tag: 'senior_zero_cash_80',
+      age: 80,
+      year: 2060,
+      regime: 'sideways' as const,
+      career: 'retired' as const,
+      housing: 'monthly_rent' as const,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 1200,
+      bioAugmentLevel: 1,
+      bioMaintenanceCostMan: 420,
+      flags: ['bio_augmented'],
+    },
   ];
 
   const probes = probeSetups.map((p) => {
@@ -1280,6 +1400,18 @@ export function auditChoicePreviewHonesty(
       mortgageDebtMan: p.mortgageDebtMan,
       otherDebtMan: p.otherDebtMan,
       annualIncomeMan: p.annualIncomeMan,
+      annualPensionMan:
+        'annualPensionMan' in p && p.annualPensionMan !== undefined
+          ? p.annualPensionMan
+          : base.annualPensionMan,
+      bioAugmentLevel:
+        'bioAugmentLevel' in p && p.bioAugmentLevel !== undefined
+          ? p.bioAugmentLevel
+          : base.bioAugmentLevel,
+      bioMaintenanceCostMan:
+        'bioMaintenanceCostMan' in p && p.bioMaintenanceCostMan !== undefined
+          ? p.bioMaintenanceCostMan
+          : base.bioMaintenanceCostMan,
       flags: [...p.flags],
       stats: { career: 60, literacy: 60, happiness: 60, health: 65 },
     };
@@ -1576,10 +1708,57 @@ export function auditChoicePreviewHonesty(
   return violations;
 }
 
+const POSITIVE_OR_PRINCIPAL_SAFE_ENDING_IDS: ReadonlySet<string> = new Set([
+  'early_fire_quiet',
+  'bottom_comeback_compound',
+  'childhood_shareholder_50y',
+  'fulltime_trader_solitude',
+  'arc_startup_exit',
+  'arc_contrarian_cycle_master',
+  'arc_conviction_tenbagger',
+  'multi_cycle_all_weather',
+  'angel_network_patron',
+  'solo_global_nomad',
+  'quiet_millionaire_minimalist',
+  'phoenix_debt_comeback',
+  'imf_survivor_builder',
+  'regional_to_seoul_roots',
+  'hometown_compound_freedom',
+  'gangnam_own_pace',
+  'yeonkkeul_wave_survivor',
+  'genz_us_ai_builder',
+  'suburb_commuter_pillar',
+  'arc_reconstruction_jackpot',
+  'arc_global_dollar_settler',
+  'arc_corporate_executive',
+  'arc_family_shield_balance',
+  'arc_solo_business_owner',
+  'arc_cashflow_architect',
+  'arc_second_act_master',
+  'rural_return_homesteader',
+  'multi_home_rent_landlord',
+  'startup_game_changer',
+  'high_birth_steward',
+  'scam_proof_defender',
+  'three_crash_survivor',
+  'dividend_pension_retiree',
+  'stock_focus_renter',
+  'debt_free_home_peace',
+  'career_salary_climber',
+  'freelance_craft_veteran',
+  'knowledge_creator_author',
+  'public_servant_steady',
+  'late_bloomer_40s',
+  'family_and_time_first',
+  'ordinary_salary_billion',
+  'inflation_eroded_saver',
+  'safety_deposit_citizen',
+  'debt_recovery_rebuilder',
+]);
+
 /**
- * Verifies deterministic open-ending consistency against final net worth, age, endReason,
- * and AGENTS.md writing compliance so negative wealth or pre-60 passing can never produce
- * contradictory prose.
+ * Verifies deterministic open-ending, 60-ending, and butterfly-report consistency against
+ * final net worth, debt, housing, age, endReason, era accuracy, and AGENTS.md writing compliance.
  */
 export function auditOpenEndingConsistency(
   endedStates: readonly LifeSimState[],
@@ -1591,6 +1770,8 @@ export function auditOpenEndingConsistency(
     const oe = res.openEnding;
     const id = `seed:${state.profile.seed}:${res.finalAge}`;
     const fullText = [oe.title, oe.subtitle, ...oe.paragraphs, oe.legacyLine].join(' ');
+    const butterflyText = res.butterflyEffects.map((b) => `${b.habit} ${b.impact}`).join(' ');
+    const combinedEndingText = `${fullText} ${butterflyText}`;
 
     if (oe.title.trim().length < 6 || oe.paragraphs.length < 3 || oe.legacyLine.trim().length < 10) {
       violations.push({
@@ -1608,7 +1789,7 @@ export function auditOpenEndingConsistency(
         detail: `Decorative punctuation in openEnding.title (${id}): "${oe.title}"`,
       });
     }
-    if (fullText.includes('**') || fullText.includes('==')) {
+    if (combinedEndingText.includes('**') || combinedEndingText.includes('==')) {
       violations.push({
         kind: 'raw_markdown',
         eventId: id,
@@ -1616,7 +1797,7 @@ export function auditOpenEndingConsistency(
         detail: `Raw markdown symbol in openEnding (${id})`,
       });
     }
-    if (GRADE_RANK_PATTERN.test(fullText)) {
+    if (GRADE_RANK_PATTERN.test(combinedEndingText)) {
       violations.push({
         kind: 'grade_rank',
         eventId: id,
@@ -1624,7 +1805,7 @@ export function auditOpenEndingConsistency(
         detail: `Grade rank label in openEnding (${id})`,
       });
     }
-    for (const phrase of findForbiddenAiPhrases(fullText)) {
+    for (const phrase of findForbiddenAiPhrases(combinedEndingText)) {
       violations.push({
         kind: 'forbidden_phrase',
         eventId: id,
@@ -1633,7 +1814,7 @@ export function auditOpenEndingConsistency(
       });
     }
 
-    // Strict wealth-text truthfulness (prevents negative-wealth / asset-surplus contradictions)
+    // Strict 60-ending & wealth-text truthfulness (zero negative-wealth / debt-free / housing contradictions)
     if (res.finalNetWorthMan < 0) {
       if (oe.wealthBand !== 'debt') {
         violations.push({
@@ -1641,6 +1822,14 @@ export function auditOpenEndingConsistency(
           eventId: id,
           field: 'wealthBand',
           detail: `Negative net worth ${res.finalNetWorthMan} classified as ${oe.wealthBand} in ${id}`,
+        });
+      }
+      if (POSITIVE_OR_PRINCIPAL_SAFE_ENDING_IDS.has(res.ending.id)) {
+        violations.push({
+          kind: 'open_ending_inconsistency',
+          eventId: id,
+          field: 'endingWealthMismatch',
+          detail: `Negative net worth ${res.finalNetWorthMan} assigned incompatible ending ${res.ending.id} in ${id}`,
         });
       }
       if (/자산은\s*남았|넉넉한\s*자산|거액의\s*자산|수십억/.test(fullText)) {
@@ -1651,6 +1840,44 @@ export function auditOpenEndingConsistency(
           detail: `Wealth contradiction for negative netWorth ${res.finalNetWorthMan} in ${id}: "${oe.title}"`,
         });
       }
+    }
+    if (
+      res.ending.id === 'debt_free_home_peace' &&
+      (state.housing !== 'owner' || state.mortgageDebtMan > 100 || state.otherDebtMan > 100)
+    ) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endingDebtFreeHome',
+        detail: `debt_free_home_peace assigned with housing=${state.housing}, mortgage=${state.mortgageDebtMan}, otherDebt=${state.otherDebtMan} in ${id}`,
+      });
+    }
+    if (res.ending.id === 'stock_focus_renter' && state.housing === 'owner') {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endingRenterMismatch',
+        detail: `stock_focus_renter assigned while housing=owner in ${id}`,
+      });
+    }
+    if (
+      /빚\s*없는\s*내\s*집을\s*세워/.test(oe.title) &&
+      (state.housing !== 'owner' || state.mortgageDebtMan > 100 || state.otherDebtMan > 100)
+    ) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'homeRootsDebtProse',
+        detail: `Debt-free home title contradicts housing=${state.housing}, mortgage=${state.mortgageDebtMan}, otherDebt=${state.otherDebtMan} in ${id}: "${oe.title}"`,
+      });
+    }
+    if (/(은퇴자|영유아|학생)의\s*자리를\s*지키며/.test(fullText)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'careerTitleProse',
+        detail: `Awkward careerTitle prose in openEnding (${id}): "${fullText}"`,
+      });
     }
 
     // Strict age & endReason truthfulness
@@ -1677,6 +1904,67 @@ export function auditOpenEndingConsistency(
         field: 'endReason',
         detail: `cyber_transcendence triggered at age ${res.finalAge} bio=${state.bioAugmentLevel} in ${id}`,
       });
+    }
+
+    // Strict family-status truthfulness (non-parents never receive child-inheritance prose; solo never called 가장)
+    const hasChild = state.flags.includes('has_child');
+    const hasSpouse = state.flags.includes('married');
+    const hasPartner = state.flags.includes('cohabiting_partner');
+    const isRemarried = state.flags.includes('remarried');
+    const isTwilightDivorced = state.flags.includes('twilight_divorce');
+    if (!hasChild && /자녀와\s*가족의\s*다음\s*출발선/.test(fullText)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'familyProse',
+        detail: `Child-legacy contradiction for non-parent in ${id}: "${oe.legacyLine}"`,
+      });
+    }
+    if (!hasSpouse && !hasChild && /든든한\s*가장|가족과\s*웃는\s*가장/.test(oe.title)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'familyTitle',
+        detail: `Householder title contradiction for solo/divorced non-parent in ${id}: "${oe.title}"`,
+      });
+    }
+    if (hasPartner && !hasSpouse && /홀로\s*완주한/.test(oe.title)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'cohabitTitle',
+        detail: `Solo-finish title contradicts cohabiting_partner in ${id}: "${oe.title}"`,
+      });
+    }
+    if (isRemarried && /평생\s*함께한\s*배우자/.test(oe.legacyLine)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'remarriedLegacy',
+        detail: `Lifelong-spouse legacy contradicts remarried trajectory in ${id}: "${oe.legacyLine}"`,
+      });
+    }
+    if (isTwilightDivorced && /두\s*번째\s*가정의\s*온기/.test(oe.title)) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'twilightDivorceTitle',
+        detail: `Remarried-warmth title contradicts twilight_divorce in ${id}: "${oe.title}"`,
+      });
+    }
+
+    // Full historical era accuracy across openEnding & butterflyEffects
+    for (const rule of ERA_ANACHRONISM_RULES) {
+      if (state.year < rule.minYear && rule.term.test(combinedEndingText)) {
+        const match = combinedEndingText.match(rule.term);
+        violations.push({
+          kind: 'era_anachronism',
+          eventId: id,
+          field: 'endingEra',
+          year: state.year,
+          detail: `Ending/butterfly anachronism "${match?.[0] ?? rule.term.source}" in ${id} (${state.year} < ${rule.minYear})`,
+        });
+      }
     }
   }
   return violations;

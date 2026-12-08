@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { INVESTOR_LIFE_TITLE } from '../data/investor-life/archive-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 
 const db = getDbFromLocals(Astro.locals);
@@ -47,8 +48,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">3. 개인정보 및 쿠키·광고 처리방침</h2>
       <ul class="list-disc space-y-1.5 pl-5">
         <li>본 서비스는 일반 방문자의 회원가입, 댓글 또는 개인 식별 정보 수집을 요구하지 않습니다.</li>
-        <li>라이트/다크 모드 설정, 계산기 사용 상태 및 한 평생 시뮬레이션 내 인생 아카이브 기록은 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
-        <li>투자 계산기(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools</code>)와 한 평생 시뮬레이션(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/investor-life</code>)에서 익명 집계 기록 버튼을 누르거나 시뮬레이션 밸런스 개선용 1회 배치 익명 텔레메트리가 전송될 때에도 입력한 투자 금액, 순자산, 연봉, 보유 종목, 원문 IP 주소 등 개인 식별 정보는 일절 서버에 전송하거나 저장하지 않습니다. 시뮬레이션 품질 개선 텔레메트리는 사건별 선택지 빈도, 10세 단위 연령 구간 완주·이탈 건수, 사용자가 선택적으로 클릭한 엔딩 반응(재밌었다·여운이 남았다·뻔했다)의 익명 합산 건수만 기록합니다. 중복 기록과 자동화 어뷰징 방지를 위해 매일 변경되는 키로 단방향 해시(SHA-256) 처리한 중복 방지 키만 최대 7일간 보관한 뒤 자동 삭제합니다.</li>
+        <li>라이트/다크 모드 설정, 계산기 사용 상태 및 {INVESTOR_LIFE_TITLE} 내 인생 아카이브 기록은 브라우저의 로컬 저장소(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">localStorage</code>)에만 저장됩니다.</li>
+        <li>투자 계산기(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools</code>)와 {INVESTOR_LIFE_TITLE}(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/investor-life</code>)에서 익명 집계 기록 버튼을 누르거나 시뮬레이션 밸런스 개선용 1회 배치 익명 텔레메트리가 전송될 때에도 입력한 투자 금액, 순자산, 연봉, 보유 종목 등 개인 식별 정보와 원문 IP 주소는 서버에 전송하거나 저장하지 않습니다. 시뮬레이션 품질 개선 텔레메트리는 사건별 선택지 빈도, 10세 단위 연령 구간 완주·이탈 건수, 사용자가 선택적으로 클릭한 엔딩 반응(재밌었다·여운이 남았다·뻔했다)의 익명 합산 건수만 기록합니다. 중복 기록과 자동화 어뷰징 방지를 위해 매일 변경되는 키로 단방향 해시(SHA-256) 처리한 중복 방지 키만 최대 7일간 보관한 뒤 자동 삭제합니다.</li>
         <li>방문 통계 분석을 위해 Google Analytics(GA4)가 활성화된 경우, 익명화된 접속 통계 수집을 위해 쿠키가 사용될 수 있으며 이용자는 브라우저 쿠키 설정 또는 Google 애널리틱스 차단 브라우저 부가기능을 통해 수집을 거부할 수 있습니다.</li>
         <li>Google AdSense 등 제3자 광고가 활성화된 경우, 제3자 공급업체가 쿠키를 사용해 관심 기반 광고를 게재할 수 있으며 이용자는 브라우저 설정 또는 Google 광고 설정에서 이를 거부할 수 있습니다.</li>
         <li>사이트 운영 원칙 및 문의 안내는 <a href="/about" class="font-semibold text-[var(--accent-ink)] underline underline-offset-4">사이트 안내·문의</a> 페이지에서 확인하실 수 있습니다.</li>

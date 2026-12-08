@@ -68,8 +68,12 @@ describe('site_texts registry', () => {
     expect(resolved['home.donut_watermark']).toBe('라운드 | 뉴스 다음을 읽는 리서치');
     expect(resolved['footer.copyright']).toContain('라운드 (Round)');
     expect(resolved['nav.tab_home']).toBe('라운드 홈');
+    expect(resolved['nav.tab_life']).toBe('투자 인생');
+    expect(resolved['nav.tab_tools']).toBe('계산기');
+    expect(resolved['nav.tab_research']).toBe('리서치');
     expect(resolved['nav.tab_map']).toBe('기업 연결 지도');
     expect(resolved['nav.tab_columns']).toBe('칼럼');
+    expect(resolved['nav.search_placeholder']).toBe('키워드, 종목명, 티커(MU, 005930) 검색…');
     expect(resolved['legal.disclaimer']).toContain('투자자문이 아닙니다');
     expect(isAdEnabled(resolved)).toBe(false);
     expect(isAdReviewScriptEnabled(resolved)).toBe(false);
@@ -83,6 +87,7 @@ describe('site_texts registry', () => {
   it('prefers custom_value from DB when non-empty and falls back when null/empty', () => {
     const resolved = resolveSiteTexts([
       { key: 'nav.tab_home', custom_value: '데일리 관점 저널' },
+      { key: 'nav.tab_life', custom_value: '인생 게임' },
       { key: 'nav.tab_map', custom_value: null },
       { key: 'ads.enabled', custom_value: 'true' },
       { key: 'features.enable_map', custom_value: 'true' },
@@ -90,11 +95,15 @@ describe('site_texts registry', () => {
       { key: 'ads.review_script_enabled', custom_value: 'true' },
     ]);
     expect(resolved['nav.tab_home']).toBe('데일리 관점 저널');
+    expect(resolved['nav.tab_life']).toBe('인생 게임');
     expect(resolved['nav.tab_map']).toBe('기업 연결 지도');
     expect(isAdEnabled(resolved)).toBe(true);
     expect(isAdReviewScriptEnabled(resolved)).toBe(true);
     expect(isFeatureEnabled(resolved, 'features.enable_map')).toBe(true);
     expect(isFeatureEnabled(resolved, 'features.enable_company_pages')).toBe(false);
+
+    const restoredLife = resolveSiteTexts([{ key: 'nav.tab_life', custom_value: null }]);
+    expect(restoredLife['nav.tab_life']).toBe('투자 인생');
   });
 });
 

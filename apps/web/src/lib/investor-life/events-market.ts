@@ -31,10 +31,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             targetBucket: 'krStockMan',
             amountMan: 900,
-            minBufferMan: 700,
+            minBufferMan: 600,
             chaseRisk: true,
             setAllocation: { cashPct: 35, krStockPct: 45, usStockPct: 15, highRiskPct: 5 },
-            statsDelta: { literacy: 8, happiness: 4 },
+            statsDelta: { literacy: 10, happiness: 5, career: 3 },
             milestoneTag: '3저 호황 증시 참여',
             successText: '객장 열기에 취하지 않고 여유 현금 일부만 우량주에 담아 조정장 여력을 남겼습니다.',
           }),
@@ -49,7 +49,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             setAllocation: { cashPct: 75, krStockPct: 15, usStockPct: 10, highRiskPct: 0 },
-            statsDelta: { happiness: 4, health: 2, literacy: 3 },
+            statsDelta: { happiness: 7, health: 6, literacy: 3 },
             addFlags: ['safety_first'],
             calmText: '은행 이자만으로도 든든한 시대라 안전자산 중심으로 원금을 지켰습니다.',
           }),
@@ -93,8 +93,9 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '예금 주식 금 실물에 골고루 나누어 물가와 호황을 함께 대비하기',
         detail: '한쪽에 치우치지 않는 사계절 분산 감각을 일찍 익힙니다.',
         effect: {
+          cashDeltaMan: -180,
           setAllocation: { cashPct: 35, krStockPct: 35, usStockPct: 25, highRiskPct: 5 },
-          statsDelta: { literacy: 7, health: 4, happiness: 4 },
+          statsDelta: { literacy: 5, health: 3, happiness: 3 },
           addFlags: ['all_weather_builder'],
           outcomeText: '주식과 예금, 금 실물에 고루 나누어 담아 호황 뒤의 물가 반등까지 대비했습니다.',
         },
@@ -239,7 +240,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '거품 붕괴의 충격을 최소화합니다.',
         effect: {
           setAllocation: { cashPct: 30, krStockPct: 35, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { literacy: 7, health: 2, happiness: 2 },
+          statsDelta: { literacy: 7, career: 3, health: 2, happiness: 2 },
           addFlags: ['scam_cautious'],
           outcomeText: '매출 없는 꿈의 주식을 정리하고 현금흐름이 찍히는 기업 중심으로 재편했습니다.',
         },
@@ -311,7 +312,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             setAllocation: { cashPct: 45, krStockPct: 20, usStockPct: 35, highRiskPct: 0 },
-            statsDelta: { literacy: 6, health: 5, happiness: 5 },
+            statsDelta: { literacy: 6, health: 4, happiness: 5 },
             addFlags: ['all_weather_builder'],
             calmText: '버블 붕괴를 계기로 채권과 현금, 주식의 사계절 균형 비중을 정립했습니다.',
           }),
@@ -452,7 +453,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '추가 매수는 멈추고 기존 주식 비중만 그대로 보유하기',
         detail: '하락장에서 가장 흔히 실패하는 투매를 피합니다.',
         effect: {
-          statsDelta: { literacy: 4, career: 1, health: 4, happiness: 3 },
+          statsDelta: { literacy: 4, career: 2, health: 5, happiness: 4 },
           addFlags: ['survived_gfc'],
           chainNextEventId: 'crisis_gfc_step2',
           milestoneTag: '금융위기 투매 방어',
@@ -465,7 +466,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '당장 잠은 오지만 반등장을 놓칩니다.',
         effect: {
           setAllocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 },
-          statsDelta: { health: 6, happiness: 3, literacy: -2 },
+          statsDelta: { health: 7, happiness: 4, literacy: -2 },
           addFlags: ['survived_gfc', 'safety_first'],
           chainNextEventId: 'crisis_gfc_step2',
           outcomeText: '바닥 부근에서 팔고 나니 밤잠은 편해졌지만 몇 달 뒤 급반등하는 지수를 보며 속이 쓰렸습니다.',
@@ -477,7 +478,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '오른 자산을 덜고 내린 자산을 채우는 기계적 리밸런싱을 실천합니다.',
         effect: {
           setAllocation: { cashPct: 30, krStockPct: 30, usStockPct: 35, highRiskPct: 5 },
-          statsDelta: { literacy: 8, health: 4, happiness: 5 },
+          statsDelta: { literacy: 8, health: 4, happiness: 4 },
           addFlags: ['survived_gfc', 'all_weather_builder'],
           chainNextEventId: 'crisis_gfc_step2',
           outcomeText: '환율 급등으로 오른 외화 차익을 덜어 국내 주식과 채권 비중을 기계적으로 맞췄습니다.',
@@ -687,7 +688,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '기존 자산 배분 비율을 바꾸지 않고 매달 적립 이어가기',
         detail: '규칙을 지킨 평온한 생존입니다.',
         effect: {
-          statsDelta: { literacy: 4, career: 1, health: 4, happiness: 4 },
+          statsDelta: { literacy: 4, career: 2, health: 5, happiness: 4 },
           addFlags: ['survived_covid'],
           chainNextEventId: 'crisis_covid_step2',
           outcomeText: '시장이 가장 시끄러울 때 뉴스를 끄고 월 적립만 유지해 깨끗이 회복했습니다.',
@@ -711,14 +712,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               preview: {
                 cashDeltaMan: -invest,
                 highRiskDeltaMan: invest,
-                statsDelta: { happiness: 2, literacy: 1 },
+                statsDelta: { happiness: 3, literacy: 1 },
                 addFlags: ['survived_covid'],
               },
               success: {
                 cashDeltaMan: -invest,
                 highRiskDeltaMan: invest,
                 windfallCashMan: winGain,
-                statsDelta: { happiness: 3, literacy: 1 },
+                statsDelta: { happiness: 4, literacy: 1 },
                 addFlags: ['survived_covid'],
                 outcomeText:
                   invest > 0
@@ -743,7 +744,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '급락 이후 올 물가 변수까지 고려해 사계절 배분을 완성합니다.',
         effect: {
           setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 45, highRiskPct: 5 },
-          statsDelta: { literacy: 7, health: 5, happiness: 5 },
+          statsDelta: { literacy: 7, health: 4, happiness: 4 },
           addFlags: ['survived_covid', 'all_weather_builder'],
           chainNextEventId: 'crisis_covid_step2',
           outcomeText: '초저금리 유동성과 향후 물가 반등을 동시에 대비하는 사계절 배분을 세웠습니다.',
@@ -772,14 +773,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               ? {
                   sellHome: true,
                   buyHome: { priceMultiplier: 1.12, ltvRatio: 0.72, isYeonkkeul: true },
-                  statsDelta: { happiness: 4, health: -4, literacy: 2 },
+                  statsDelta: { happiness: 6, career: 3, health: -3, literacy: 2 },
                   addFlags: ['yeonkkeul_buyer', 'bought_home'],
                   milestoneTag: '2021 영끌 상급지 갈아타기',
                   outcomeText: '기존 집을 팔고 대출 한도를 끝까지 채워 상급지로 갈아탔습니다. 이제 금리 변동을 버텨야 합니다.',
                 }
               : {
                   buyHome: { priceMultiplier: 1.08, ltvRatio: 0.72, isYeonkkeul: true },
-                  statsDelta: { happiness: 3, health: -4, literacy: 2 },
+                  statsDelta: { happiness: 5, career: 3, health: -3, literacy: 2 },
                   addFlags: ['yeonkkeul_buyer', 'bought_home'],
                   milestoneTag: '2021 영끌 내 집 마련',
                   outcomeText: '대출 한도를 끝까지 채워 집을 샀습니다. 이제 금리 변동을 버티는 싸움이 시작됩니다.',
@@ -787,7 +788,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             : {
                 cashDeltaMan: -Math.min(state.cashMan, 400),
                 highRiskDeltaMan: Math.min(state.cashMan, 400),
-                statsDelta: { literacy: 4, career: 3, happiness: 1 },
+                statsDelta: { literacy: 4, career: 4, happiness: 2 },
                 outcomeText: '아직 주택 대출 자격이 부족해 보유 현금 일부만 성장 자산으로 옮겨 종잣돈을 준비했습니다.',
               },
       },
@@ -802,9 +803,9 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             targetBucket: 'usStockMan',
             amountMan: 900,
-            minBufferMan: 800,
+            minBufferMan: 650,
             chaseRisk: true,
-            statsDelta: { literacy: 8, happiness: 3 },
+            statsDelta: { literacy: 9, happiness: 4, health: 2 },
             addFlags: ['no_home_stock_focus', 'us_stock_believer'],
             successText: '무리한 대출을 피하고 현금 여력을 남긴 채 미국 지수 중심으로 차분히 옮겨 담았습니다.',
           }),
@@ -826,13 +827,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           return canAfford
             ? {
                 buyHome: { priceMultiplier: 0.88, ltvRatio: 0.48 },
-                statsDelta: { literacy: 7, happiness: 5 },
+                statsDelta: { literacy: 7, happiness: 7, health: 3 },
                 addFlags: ['bought_home'],
                 milestoneTag: '감당 가능한 내 집 마련',
                 outcomeText: '금리가 올라도 버틸 수 있는 대출 규모를 계산해 실거주 집을 마련했습니다.',
               }
             : {
-                statsDelta: { literacy: 6, happiness: 4, health: 3 },
+                statsDelta: { literacy: 6, happiness: 6, health: 5 },
                 outcomeText: '무리한 대출 대신 청약 저축과 현금 비중을 지키며 다음 기회를 기다렸습니다.',
               };
         },
@@ -840,12 +841,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'yeonkkeul_global_nomad_rent',
         label: '집값 추격을 포기하고 월세로 살며 달러 자산과 원격 커리어에 집중하기',
-        detail: '고점 부채 대신 외화 자산과 가벼운 고정비를 선택합니다.',
+        detail: '고점 부채 대신 외화 자산과 이동 자유를 택하지만 월세 변동 부담이 따릅니다.',
         effect: {
+          livingCostDeltaMan: 160,
           setAllocation: { cashPct: 20, krStockPct: 15, usStockPct: 60, highRiskPct: 5 },
-          statsDelta: { literacy: 6, happiness: 6, health: 5 },
+          statsDelta: { literacy: 5, career: 5, happiness: 3, health: -1 },
           addFlags: ['no_home_stock_focus', 'global_nomad_track'],
-          outcomeText: '큰 대출에 묶이지 않고 가벼운 월세와 달러 지수 적립으로 이동의 자유를 지켰습니다.',
+          outcomeText: '큰 대출에 묶이지 않고 월세와 달러 지수 적립으로 이동의 자유를 지켰지만 임대료 인상 압박은 남아 있습니다.',
         },
       },
     ],
@@ -1078,10 +1080,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'buy_seoul_home_now',
         label: '가용 자산을 모아 서울 내 집 마련 계약서 쓰기',
-        detail: '주담대 이자가 시작되지만 주거 안정과 실물 자산을 확보합니다.',
+        detail: '주택 대출 이자가 시작되지만 주거 안정과 실물 자산을 확보합니다.',
         effect: {
           buyHome: { priceMultiplier: 0.96, ltvRatio: 0.6 },
-          statsDelta: { happiness: 8, health: -2, literacy: 4 },
+          statsDelta: { happiness: 8, health: -2, career: 2, literacy: 4 },
           addFlags: ['bought_home'],
           milestoneTag: '서울 내 집 마련',
           outcomeText: '드디어 서울에 내 이름 등기가 찍혔습니다. 대출 상환 계획도 치밀하게 세웠습니다.',
@@ -1089,7 +1091,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'stay_jeonse_grow_stocks',
-        label: '주담대를 안지 않고 전세로 살며 주식 적립에 집중하기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '주택 대출 없이 전세로 살며 주식 적립에 집중하기'
+            : '주담대를 안지 않고 전세로 살며 주식 적립에 집중하기',
         detail: '무주택 주식 집중 전략가의 길을 걷습니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({
@@ -1113,7 +1118,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           setRegion: 'metro_suburb',
           buyHome: { priceMultiplier: 0.95, ltvRatio: 0.45 },
-          statsDelta: { happiness: 6, health: -1, literacy: 6 },
+          statsDelta: { happiness: 8, health: 1, literacy: 6 },
           addFlags: ['bought_home'],
           milestoneTag: '수도권 실거주 매수',
           outcomeText: '무리한 서울 대출 대신 감당 가능한 수도권 신축으로 실속을 챙겼습니다.',
@@ -1121,14 +1126,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'buy_small_rental_unit',
-        label: '실거주는 전세를 유지하고 수익형 소형 오피스텔로 임대 현금흐름 만들기',
+        label: (_state, market) =>
+          market.year < 1986
+            ? '전세를 유지하고 소형 상가로 임대 현금흐름 만들기'
+            : '전세를 유지하고 소형 오피스텔로 임대 현금흐름 만들기',
         detail: '자가 대출 대신 월세 수익이 나오는 수익형 부동산에 진입합니다.',
         effect: (state) => {
           const pay = Math.min(state.cashMan, 1600);
           return {
             cashDeltaMan: -pay,
             incomeDeltaMan: pay >= 700 ? 420 : 200,
-            statsDelta: { literacy: 6, career: 3, happiness: 4 },
+            statsDelta: { literacy: 6, career: 3, happiness: 3 },
             addFlags: ['rental_landlord'],
             milestoneTag: '수익형 임대 자산 보유',
             outcomeText: '실거주 무리수 대신 매달 월세가 들어오는 소형 수익형 매물로 임대 경험을 시작했습니다.',
@@ -1159,7 +1167,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '분양가 상한제 안전마진으로 내 집을 마련합니다.',
         effect: {
           buyHome: { priceMultiplier: 0.88, ltvRatio: 0.55 },
-          statsDelta: { happiness: 9, literacy: 5 },
+          statsDelta: { happiness: 9, literacy: 5, health: -1 },
           addFlags: ['bought_home'],
           milestoneTag: '수도권 신도시 청약 당첨',
           outcomeText: '오래 기다린 청약 통장이 빛을 발했습니다. 합리적인 가격에 새집을 얻었습니다.',
@@ -1177,7 +1185,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 1000,
             minBufferMan: 700,
-            statsDelta: { literacy: 7, happiness: 2 },
+            statsDelta: { literacy: 8, career: 2, happiness: 3 },
             addFlags: ['no_home_stock_focus'],
             successText: '부동산에 목돈을 묶기보다 환금성 좋은 금융자산으로 현금을 옮겨 키웠습니다.',
           }),
@@ -1188,7 +1196,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '다음 기회를 기다리며 시드를 키웁니다.',
         effect: {
           setHousing: 'jeonse',
-          statsDelta: { literacy: 5, happiness: 2, health: 2 },
+          statsDelta: { literacy: 5, happiness: 4, health: 4, career: 1 },
           addFlags: ['jeonse_tenant'],
           outcomeText: '조급하게 청약 통장을 쓰지 않고 더 좋은 입지를 노리며 종잣돈을 지켰습니다.',
         },
@@ -1273,9 +1281,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 29,
     maxAge: 56,
     priority: 82,
-    title: '주담대 변동금리 인상 통지서',
-    description:
-      '은행에서 주택담보대출 변동금리가 1.5%p 넘게 올라간다는 알림 문자가 도착했습니다. 매달 원리금 부담이 확 무거워집니다.',
+    title: (_state, market) =>
+      market.year < 1998 ? '주택 대출 변동금리 인상 통지서' : '주담대 변동금리 인상 통지서',
+    description: (_state, market) =>
+      market.year < 1998
+        ? '은행에서 주택자금 대출 변동금리가 1.5%p 넘게 올라간다는 통지서가 도착했습니다. 매달 원리금 부담이 확 무거워집니다.'
+        : '은행에서 주택담보대출 변동금리가 1.5%p 넘게 올라간다는 알림 문자가 도착했습니다. 매달 원리금 부담이 확 무거워집니다.',
     condition: (state, market) =>
       state.housing === 'owner' && state.mortgageDebtMan >= 8000 && market.loanRatePct >= 4.5,
     choices: [
@@ -1349,7 +1360,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'payoff_mortgage_complete',
-        label: '남은 주담대를 전액 상환하고 완전한 무부채 집 만들기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '남은 주택 대출을 전액 상환하고 무부채 집 만들기'
+            : '남은 주담대를 전액 상환하고 완전한 무부채 집 만들기',
         detail: '대출 없는 내 집 한 채와 평온한 노후 결말의 핵심 조건입니다.',
         effect: (state, market, ctx) => {
           const canClear = state.cashMan >= state.mortgageDebtMan;
@@ -1359,7 +1373,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               debtDeltaMan: -state.mortgageDebtMan,
               statsDelta: { happiness: 11, health: 6, literacy: 4 },
               addFlags: ['paid_off_mortgage'],
-              milestoneTag: '주담대 전액 상환',
+              milestoneTag: '주택 대출 전액 상환',
               outcomeText: '은행 근저당을 말소한 날 밤, 평생 중 가장 깊고 편안한 잠을 잤습니다.',
             };
           }
@@ -1369,7 +1383,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             maxRepayMan: Math.min(state.cashMan, state.mortgageDebtMan),
             statsDelta: { happiness: 7, health: 4, literacy: 4 },
-            successText: '가용 현금을 모두 투입해 주담대 잔액을 크게 줄이며 완납을 눈앞에 두었습니다.',
+            successText: '가용 현금을 모두 투입해 주택 대출 잔액을 크게 줄이며 완납을 눈앞에 두었습니다.',
           });
         },
       },
@@ -1417,7 +1431,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             incomeDeltaMan: pay >= 500 ? 520 : 220,
             statsDelta: { literacy: 7, career: 6, happiness: 6 },
             addFlags: ['rental_landlord'],
-            outcomeText: '주담대 부담이 줄어든 여력으로 소형 임대 수익원을 붙여 현금흐름을 넓혔습니다.',
+            outcomeText: '주택 대출 부담이 줄어든 여력으로 소형 임대 수익원을 붙여 현금흐름을 넓혔습니다.',
           };
         },
       },
@@ -1733,7 +1747,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             : '단톡방 알림을 끄고 내 장기 적립 원칙 지키기',
         detail: '남의 수익률에 흔들리지 않는 멘탈이 쌓입니다.',
         effect: (_state, market) => ({
-          statsDelta: { literacy: 8, happiness: 5, health: 3 },
+          statsDelta: { literacy: 6, happiness: 4, health: 3 },
           outcomeText:
             market.year < 1999
               ? '몇 달 뒤 급등주가 제자리로 돌아왔을 때 비로소 내 선택의 가치를 실감했습니다.'
@@ -1760,13 +1774,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { happiness: 1, literacy: -2 },
+              statsDelta: { happiness: 3, literacy: -1 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { happiness: 4, literacy: -2 },
+              statsDelta: { happiness: 5, literacy: -1 },
               outcomeText:
                 invest > 0
                   ? '운 좋게 짧게 수익을 냈지만 차트를 수시로 보는 습관이 생겼습니다.'
@@ -1795,7 +1809,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'krStockMan',
             amountMan: 500,
             minBufferMan: 500,
-            statsDelta: { literacy: 9, career: 2 },
+            statsDelta: { literacy: 8, career: 2 },
             successText: '소문 뒤의 재무제표를 확인한 뒤 여유 현금으로 공급망 우량주를 담았습니다.',
           }),
       },
@@ -2033,7 +2047,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '신용 거래 약정 자체를 차단하고 현금 계좌만 유지하기',
         detail: '강제 청산 위험을 영원히 제거합니다.',
         effect: {
-          statsDelta: { literacy: 6, health: 3 },
+          statsDelta: { literacy: 6, health: 5, happiness: 3 },
           addFlags: ['scam_cautious'],
           outcomeText: '아무리 좋아 보이는 자리라도 대출 주식은 하지 않는다는 철칙을 지켰습니다.',
         },
@@ -2045,7 +2059,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           highRiskDeltaMan: 2600,
           debtDeltaMan: 2600,
-          statsDelta: { health: -5, happiness: -2, literacy: -3 },
+          statsDelta: { health: -3, happiness: 3, career: 2, literacy: -2 },
           addFlags: ['margin_addicted'],
           outcomeText: '이자 비용과 반대매매 선을 매일 계산하는 아슬아슬한 줄타기가 시작되었습니다.',
         },
@@ -2062,7 +2076,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'krStockMan',
             amountMan: 600,
             minBufferMan: 450,
-            statsDelta: { literacy: 9, career: 3, happiness: 3 },
+            statsDelta: { literacy: 7, career: 2, happiness: 3, health: 1 },
             successText: '감당할 수 있는 현금으로만 매수해 주가가 흔들려도 흔들리지 않았습니다.',
           }),
       },
@@ -2164,13 +2178,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     priority: 90,
     title: '순자산 10억 돌파와 조기 은퇴 갈림길',
     description:
-      '오랜 적립과 복리가 결실을 맺어 52세 이전에 순자산 10억 원과 금융자산 6억 원을 함께 넘겼습니다. 4% 인출 규칙으로 계산해 보니 검소하게 살면 지금 회사를 떠나 자유를 살 수 있습니다.',
+      '52세 전에 순자산 10억과 금융자산 5억을 넘겼습니다. 4% 인출 기준이면 지금 퇴사해도 생활이 가능합니다.',
     condition: (state) => {
       const financial =
         state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
       const netWorth =
         financial + state.homeValueMan - state.mortgageDebtMan - state.otherDebtMan;
-      return netWorth >= 100000 && financial >= 60000 && state.stats.literacy >= 60;
+      return netWorth >= 100000 && financial >= 50000 && state.stats.literacy >= 56;
     },
     choices: [
       {
@@ -2189,7 +2203,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           incomeMultiplier: 0,
           livingCostDeltaMan: -600,
           addFlags: ['early_fire_accepted'],
-          statsDelta: { happiness: 14, health: 10, literacy: 4 },
+          statsDelta: { happiness: 16, health: 12, literacy: 6 },
           rippleLabel: '조기 은퇴를 택해 일찍 직장을 떠나 자산 인출 생활을 시작함',
           milestoneTag: market.year < 2019 ? '조기 은퇴 달성' : '조기 은퇴 FIRE 달성',
           outcomeText: '더 큰 숫자 대신 남은 인생의 시간을 샀습니다. 이제 자산으로 긴 노후를 직접 살아냅니다.',
@@ -2212,7 +2226,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '현금흐름 은퇴 기반을 굳힙니다.',
         effect: {
           setAllocation: { cashPct: 25, krStockPct: 20, usStockPct: 50, highRiskPct: 5 },
-          statsDelta: { literacy: 9, happiness: 6, health: 4 },
+          statsDelta: { literacy: 9, happiness: 5, health: 3 },
           addFlags: ['dividend_builder'],
           milestoneTag: '배당 은퇴 전환',
           outcomeText: '큰 욕심 대신 자산을 지키고 현금흐름을 키우는 단계로 자연스럽게 넘어갔습니다.',
@@ -2469,12 +2483,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '현금을 모두 털어 고위험 성장 자산 비중을 최대로 높이기',
         detail: '상승 탄력은 크지만 반전 시 충격도 큽니다.',
         effect: (state) => {
-          const shift = Math.min(state.cashMan, 800);
+          const shift = Math.min(state.cashMan, 1200);
           return {
             cashDeltaMan: -shift,
             highRiskDeltaMan: shift,
             setAllocation: { cashPct: 5, krStockPct: 20, usStockPct: 35, highRiskPct: 40 },
-            statsDelta: { happiness: 5, career: 2, health: -2, literacy: -1 },
+            statsDelta: { happiness: 5, health: -2, literacy: -1 },
             outcomeText: '화려한 수익률에 자신감이 커져 성장 자산 비중을 크게 늘렸지만 방어막은 얇아졌습니다.',
           };
         },
@@ -2488,7 +2502,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         condition: (state) => state.profile.trait === 'cautious',
         effect: {
           setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 40, highRiskPct: 5 },
-          statsDelta: { literacy: 6, health: 4, happiness: 4 },
+          statsDelta: { literacy: 9, health: 6, happiness: 5 },
           addFlags: ['all_weather_builder'],
           outcomeText: '장세가 뜨거울수록 오른 주식을 덜어 안전자산 비중을 원래 비율로 맞췄습니다.',
         },
@@ -2518,7 +2532,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 600,
             minBufferMan: 500,
-            statsDelta: { literacy: 8, health: 2 },
+            statsDelta: { literacy: 8, happiness: 2, health: 2 },
             successText: '지루한 시기에 여유 현금으로 모은 주식 수량이 다음 상승장의 바탕이 되었습니다.',
           }),
       },
@@ -2544,8 +2558,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '적립 금액을 잠시 줄이고 여행과 생활 여유에 먼저 쓰기',
         detail: '당장은 즐겁지만 복리 공백이 생깁니다.',
         effect: {
-          cashDeltaMan: -400,
-          statsDelta: { happiness: 6, literacy: -2 },
+          cashDeltaMan: -300,
+          statsDelta: { happiness: 9, health: 5, literacy: -1 },
           outcomeText: '지루함을 못 참고 적립을 쉬는 사이 중요한 매집 시기를 놓쳤습니다.',
         },
       },
@@ -2556,7 +2570,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     category: 'market',
     minAge: 23,
     maxAge: 55,
-    priority: 50,
+    priority: 58,
     title: '대어급 공모주 청약 광풍',
     description: (_state, market) =>
       market.year < 1994
@@ -2573,7 +2587,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state, market) => {
           const hasDeposit = state.cashMan >= 250;
           return {
-            windfallCashMan: hasDeposit ? 45 : 0,
+            windfallCashMan: hasDeposit ? 55 : 0,
             statsDelta: { literacy: 5, happiness: hasDeposit ? 3 : 1 },
             outcomeText: !hasDeposit
               ? '청약 증거금으로 쓸 여유 현금이 부족해 눈으로만 지켜보고 넘어갔습니다.'
@@ -2593,22 +2607,22 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             eventId: 'market_ipo_subscription_fever',
             choiceId: 'ipo_loan_big_bet',
             successProb:
-              (market.regime === 'expansion' ? 0.5 : 0.24) +
+              (market.regime === 'expansion' ? 0.52 : 0.28) +
               (state.stats.literacy >= 72 ? 0.08 : 0),
             ctx,
             preview: {
-              debtDeltaMan: 950,
-              highRiskDeltaMan: 950,
-              statsDelta: { happiness: 3 },
+              debtDeltaMan: 1600,
+              highRiskDeltaMan: 1600,
+              statsDelta: { happiness: 7, literacy: 3, career: 4 },
             },
             success: {
-              windfallCashMan: 950,
-              highRiskDeltaMan: 950,
-              statsDelta: { happiness: 4, literacy: -1 },
+              windfallCashMan: 1600,
+              highRiskDeltaMan: 1600,
+              statsDelta: { happiness: 8, literacy: 4, career: 5 },
               outcomeText: '상장일 상승으로 대출 이자를 제하고도 제법 짭짤한 차익을 거뒀습니다.',
             },
             failure: {
-              cashDeltaMan: -750,
+              cashDeltaMan: -850,
               statsDelta: { happiness: -5, literacy: 4 },
               outcomeText: '공모가 아래로 시초가가 형성되며 대출 이자까지 이중 손실을 봤습니다.',
             },
@@ -2619,7 +2633,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '소소한 공모주 대신 본업과 핵심 포트폴리오에 집중하기',
         detail: '에너지 분산 없이 중심을 지킵니다.',
         effect: {
-          statsDelta: { career: 4, literacy: 4, health: 2 },
+          statsDelta: { career: 6, literacy: 3, health: 2 },
           outcomeText: '청약 일정에 매달리지 않고 본업 집중력을 유지했습니다.',
         },
       },
@@ -2804,7 +2818,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 600,
             minBufferMan: 500,
-            statsDelta: { literacy: 10, career: 3, happiness: 2 },
+            statsDelta: { literacy: 9, happiness: 1 },
             addFlags: ['pension_disciplined', 'us_stock_believer'],
             successText: '잠들어 있던 노후 적립금을 성장 자산으로 옮기며 장기 수익 기반을 다졌습니다.',
           }),
@@ -2820,7 +2834,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '변동성을 줄이면서도 물가를 이깁니다.',
         effect: {
           setAllocation: { cashPct: 35, krStockPct: 15, usStockPct: 45, highRiskPct: 5 },
-          statsDelta: { literacy: 6, happiness: 4, health: 3 },
+          pensionDeltaMan: 120,
+          statsDelta: { literacy: 6, happiness: 5, health: 4 },
           addFlags: ['pension_disciplined'],
           outcomeText: '퇴직금의 성격에 맞춰 안정성과 성장성을 반반으로 설계했습니다.',
         },
@@ -2834,7 +2849,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             market,
             ctx,
-            statsDelta: { happiness: 6, health: 4 },
+            statsDelta: { happiness: 8, health: 7 },
             addFlags: ['safety_first'],
             calmText: '수익은 작아도 원금이 깨지지 않는 안전판으로 남겨 두었습니다.',
           }),
@@ -3241,7 +3256,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '커진 덩치를 안정적으로 키우는 자산가의 전략입니다.',
         effect: {
           setAllocation: { cashPct: 20, krStockPct: 20, usStockPct: 55, highRiskPct: 5 },
-          statsDelta: { literacy: 9, happiness: 7 },
+          statsDelta: { literacy: 8, happiness: 6 },
           milestoneTag: '순자산 5억 돌파',
           outcomeText: '월급보다 자산 수익이 더 중요해진 구간에 맞춰 흔들리지 않는 배분을 굳혔습니다.',
         },
@@ -3257,7 +3272,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '빠른 자산 도약을 노립니다.',
         effect: {
           setAllocation: { cashPct: 10, krStockPct: 15, usStockPct: 70, highRiskPct: 5 },
-          statsDelta: { literacy: 7, happiness: 4 },
+          statsDelta: { literacy: 8, career: 2, happiness: 3 },
           addFlags: ['us_stock_believer'],
           milestoneTag: '순자산 5억 돌파',
           outcomeText: '성장 엔진의 출력을 유지하며 10억 고지를 향해 속도를 냈습니다.',
@@ -3285,8 +3300,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           const pay = Math.min(state.cashMan, 1800);
           return {
             cashDeltaMan: -pay,
-            incomeDeltaMan: pay >= 700 ? 460 : 220,
-            statsDelta: { literacy: 5, happiness: 5, career: 3 },
+            incomeDeltaMan: pay >= 700 ? 520 : 260,
+            statsDelta: { literacy: 7, happiness: 6, career: 4 },
             addFlags: ['rental_landlord'],
             milestoneTag: '순자산 5억 임대 현금흐름 확장',
             outcomeText: '자산 5억 구간에서 금융자산과 임대 수익을 나란히 세워 은퇴 현금흐름을 두껍게 했습니다.',
@@ -3347,7 +3362,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             : '가볍게 목차만 훑어보고 카페에서 휴식하기',
         detail: '주말 여유를 즐깁니다.',
         effect: {
-          statsDelta: { happiness: 5, health: 3 },
+          statsDelta: { happiness: 7, health: 6 },
           outcomeText: '머리 식히는 주말 오후가 한 주간의 피로를 말끔히 씻어 주었습니다.',
         },
       },
@@ -3396,7 +3411,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 400,
             minBufferMan: 500,
-            statsDelta: { literacy: 9, career: 2, happiness: 3 },
+            statsDelta: { literacy: 8, career: 1, happiness: 3 },
             successText: '높은 판매 수수료 상품 대신 투명한 직접 운용으로 수익률을 지켰습니다.',
           }),
           incrementScamsDodged: 1,
@@ -3511,7 +3526,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           const gain = Math.min(320, Math.max(80, Math.round((state.krStockMan + state.usStockMan) * 0.04)));
           return {
             windfallCashMan: gain,
-            statsDelta: { literacy: 8, happiness: 5 },
+            statsDelta: { literacy: 8, happiness: 5, health: 2 },
             outcomeText: '욕심과 두려움 사이에서 분할 매도 원칙을 지켜 일부 차익을 안전하게 챙겼습니다.',
           };
         },
@@ -3537,13 +3552,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
               (state.stats.literacy >= 68 ? 0.08 : 0),
             ctx,
             preview: {
-              statsDelta: { literacy: 7, career: 5, happiness: 4 },
+              statsDelta: { literacy: 8, career: 2, happiness: 3 },
             },
             success: {
               windfallCashMan: upsideGain,
               cashDeltaMan: -upsideGain,
               [targetBucketField]: upsideGain,
-              statsDelta: { literacy: 7, career: 5, happiness: 5 },
+              statsDelta: { literacy: 8, career: 2, happiness: 5 },
               outcomeText: '좋은 기업을 일찍 팔지 않고 동행한 끝에 추가 실적 성장까지 누렸습니다.',
             },
             failure: {
@@ -3565,7 +3580,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             krStockDeltaMan: -fromKr,
             usStockDeltaMan: -fromUs,
             windfallCashMan: fromKr + fromUs + 180,
-            statsDelta: { happiness: 9, health: 3 },
+            statsDelta: { happiness: 11, health: 6, career: 2 },
             outcomeText: '일부 차익을 현금으로 확정하고 가족과 뜻깊은 저녁을 나눴습니다.',
           };
         },
@@ -3594,7 +3609,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             market,
             ctx,
-            statsDelta: { literacy: 6, happiness: 4, health: 3 },
+            statsDelta: { literacy: 6, happiness: 5, health: 4 },
             calmText: '주식과 반대로 움직이는 안전자산을 일부 더해 계좌 흔들림을 줄였습니다.',
           }),
       },
@@ -3610,7 +3625,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 500,
             minBufferMan: 500,
-            statsDelta: { literacy: 9, career: 2, happiness: 1 },
+            statsDelta: { literacy: 8, happiness: 1 },
             successText: '장기적으로는 이익을 내는 기업이 인플레이션을 이긴다는 기준을 지켰습니다.',
           }),
       },
@@ -3632,13 +3647,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { happiness: 4, literacy: 2 },
+              statsDelta: { happiness: 5, career: 2, literacy: 3 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { happiness: 4, literacy: 2 },
+              statsDelta: { happiness: 5, career: 2, literacy: 3 },
               outcomeText:
                 invest > 0
                   ? '지정학 불안이 이어지며 원자재 헤지가 쏠쏠한 방어 수익을 안겨 주었습니다.'
@@ -3669,7 +3684,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '권리분석과 시세 파악만 공부해 실거주 안목을 키우기',
         detail: '금융과 부동산 감각이 동시에 올라갑니다.',
         effect: {
-          statsDelta: { literacy: 9, career: 2 },
+          cashDeltaMan: -150,
+          statsDelta: { literacy: 8, career: 1, health: -2, happiness: -1 },
           addFlags: ['scam_cautious'],
           outcomeText: '등기부등본과 권리관계를 스스로 읽게 되며 부동산 사기를 피할 눈이 생겼습니다.',
         },
@@ -3686,7 +3702,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 450,
             minBufferMan: 500,
-            statsDelta: { health: 4, happiness: 4, literacy: 4 },
+            statsDelta: { health: 6, happiness: 5, career: 4, literacy: 4 },
             successText: '임장 다닐 시간에 본업과 체력을 챙기며 깔끔한 금융자산 투자에 집중했습니다.',
           }),
       },
@@ -3702,18 +3718,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'market_general_real_estate_auction',
             choiceId: 'joint_bid_small_commercial',
-            successProb: Math.min(0.62, Math.max(0.2, 0.28 + (state.stats.literacy - 50) * 0.008)),
+            successProb: Math.min(0.62, Math.max(0.22, 0.3 + (state.stats.literacy - 50) * 0.008)),
             ctx,
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { literacy: 6, happiness: 3 },
+              statsDelta: { literacy: 6, career: 3, happiness: 3 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { literacy: 6, happiness: 3 },
+              statsDelta: { literacy: 6, career: 4, happiness: 3 },
               outcomeText:
                 invest > 0
                   ? '꼼꼼한 권리분석 덕분에 시세보다 싸게 낙찰받아 쏠쏠한 차익을 냈습니다.'
@@ -3753,7 +3769,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 700,
             minBufferMan: 800,
-            statsDelta: { literacy: 9, career: 4, happiness: 3 },
+            statsDelta: { literacy: 7, career: 1, happiness: -1 },
             successText: '물려받은 여유를 당연하게 여기지 않고 지출 한도와 분산 원칙을 세웠습니다.',
           }),
           livingCostDeltaMan: -300,
@@ -3771,18 +3787,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'market_general_high_birth_complacency',
             choiceId: 'chase_private_club_deal',
-            successProb: 0.22 + (state.stats.literacy >= 78 ? 0.1 : 0),
+            successProb: 0.26 + (state.stats.literacy >= 76 ? 0.1 : 0),
             ctx,
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { happiness: 4, literacy: 2 },
+              statsDelta: { career: 4, happiness: 4, literacy: 2 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { happiness: 5, literacy: 2 },
+              statsDelta: { career: 5, happiness: 5, literacy: 2 },
               outcomeText:
                 invest > 0
                   ? '까다롭게 계약서를 확인한 덕분에 사모 투자에서 예상 밖의 수익을 돌려받았습니다.'
@@ -3803,9 +3819,9 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '자산 관리보다 현재 삶의 질을 높여 수입차와 취미 즐기기',
         detail: '행복은 올라가지만 자산이 서서히 줄어듭니다.',
         effect: {
-          cashDeltaMan: -1400,
+          cashDeltaMan: -950,
           livingCostDeltaMan: 200,
-          statsDelta: { happiness: 9, literacy: -3 },
+          statsDelta: { happiness: 11, health: 5, career: 2, literacy: -1 },
           addFlags: ['impulse_spender', 'high_birth_slipped'],
           outcomeText: '화려한 일상은 즐거웠지만 자산은 매년 조금씩 뒷걸음질 치기 시작했습니다.',
         },
@@ -3928,7 +3944,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 500,
             minBufferMan: 600,
-            statsDelta: { literacy: 7, happiness: 3 },
+            statsDelta: { literacy: 6, happiness: 2 },
             successText: '만기를 쪼개 예치하고 여유 현금을 성장 자산에 섞으니 시장 변동에도 느긋해졌습니다.',
           }),
       },
@@ -3942,7 +3958,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             setAllocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-            statsDelta: { happiness: 4, health: 2 },
+            statsDelta: { happiness: 5, health: 3 },
             addFlags: ['safety_first'],
             calmText: '원금이 줄지 않는다는 확실함 덕분에 마음이 편안했습니다.',
           }),
@@ -4014,7 +4030,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 450,
             minBufferMan: 500,
-            statsDelta: { literacy: 8, happiness: 2 },
+            statsDelta: { literacy: 7, happiness: 2, health: 2 },
             successText: '유행 테마는 정점에 상품이 나온다는 경험칙을 기억하며 대표 지수를 지켰습니다.',
           }),
       },
@@ -4030,7 +4046,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 350,
             minBufferMan: 500,
-            statsDelta: { literacy: 6, happiness: 3 },
+            statsDelta: { literacy: 6, career: 4, happiness: 4 },
             successText: '핵심 자산을 흔들지 않는 선에서 산업 공부 재미도 함께 챙겼습니다.',
           }),
       },
@@ -4051,18 +4067,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'market_general_esg_sector_hype',
             choiceId: 'all_in_theme_ad',
-            successProb: market.regime === 'expansion' ? 0.34 : 0.18,
+            successProb: market.regime === 'expansion' ? 0.38 : 0.22,
             ctx,
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { literacy: -1, happiness: -1 },
+              statsDelta: { happiness: 3, career: 2, literacy: 0 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { happiness: 4, literacy: 1 },
+              statsDelta: { happiness: 5, career: 2, literacy: 1 },
               outcomeText:
                 invest > 0
                   ? '초기 테마 랠리를 운 좋게 타고 들어가 높은 보수를 상쇄하는 수익을 냈습니다.'
@@ -4095,15 +4111,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '고정비를 영구적으로 줄여 복리 여력을 키웁니다.',
         effect: {
           livingCostDeltaMan: -240,
-          statsDelta: { literacy: 6, happiness: 1, health: -2 },
+          statsDelta: { literacy: 8, happiness: 3, health: 0 },
           outcomeText: '새는 고정비를 막자 매년 남는 저축 여력이 눈에 띄게 늘었습니다.',
         },
       },
       {
         id: 'call_bank_rate_cut',
-        label: '금리인하요구권을 신청해 대출 이자를 낮추기',
+        label: (_state, market) =>
+          market.year < 2003
+            ? '은행 창구에서 대출 금리 조정을 상담해 이자 낮추기'
+            : '금리인하요구권을 신청해 대출 이자를 낮추기',
         detail: '권리를 챙겨 이자 비용을 줄입니다.',
-        effect: (state, _market, ctx) => {
+        effect: (state, market, ctx) => {
           const hasDebt =
             ctx?.forceOutcome === 'success'
               ? true
@@ -4113,12 +4132,15 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           return hasDebt
             ? {
                 livingCostDeltaMan: -180,
-                statsDelta: { literacy: 6, career: 5, happiness: 4 },
+                statsDelta: { literacy: 5, career: 4, happiness: 3 },
                 outcomeText: '신용도와 소득 자료를 제출해 대출 금리를 낮추고 연간 이자 지출을 줄였습니다.',
               }
             : {
-                statsDelta: { literacy: 5, career: 4, happiness: 3 },
-                outcomeText: '대출 잔액이 적어 금리 인하 대상은 아니었지만 신용 점수 관리법을 점검했습니다.',
+                statsDelta: { literacy: 4, career: 3, happiness: 2 },
+                outcomeText:
+                  market.year < 1998
+                    ? '대출 잔액이 적어 금리 인하 대상은 아니었지만 은행 거래 신용을 점검했습니다.'
+                    : '대출 잔액이 적어 금리 인하 대상은 아니었지만 신용 점수 관리법을 점검했습니다.',
               };
         },
       },
@@ -4145,11 +4167,12 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'balanced_dividend_finish',
-        label: '배당과 연금, 현금을 고르게 맞춰 평온한 노후 현금흐름 완성하기',
+        label: '배당과 연금, 현금을 고르게 맞춰 노후 현금흐름 완성하기',
         detail: '안정적인 은퇴 인출 구조를 완성합니다.',
         effect: {
+          pensionDeltaMan: 160,
           setAllocation: { cashPct: 30, krStockPct: 20, usStockPct: 45, highRiskPct: 5 },
-          statsDelta: { literacy: 7, happiness: 6, health: 3 },
+          statsDelta: { literacy: 8, happiness: 7, health: 4 },
           addFlags: ['dividend_builder', 'pension_disciplined'],
           outcomeText: '매달 들어올 연금과 배당 표를 그려 보니 60세 이후가 든든하게 보입니다.',
         },
@@ -4270,7 +4293,10 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'jeonse_stable_2yr',
-        label: '저금리 전세 대출을 활용해 주거비를 아끼고 주식에 적립하기',
+        label: (_state, market) =>
+          market.year < 1998
+            ? '전세 보증금을 유지하며 주거비를 아끼고 주식에 적립하기'
+            : '저금리 전세 대출을 활용해 주거비를 아끼고 주식에 적립하기',
         detail: '주거비 효율을 극대화합니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({
@@ -4280,7 +4306,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 500,
             minBufferMan: 500,
-            statsDelta: { literacy: 7, happiness: 3 },
+            statsDelta: { literacy: 8, happiness: 5, health: 3 },
             addFlags: ['jeonse_tenant'],
             successText: '낮은 주거비 구조를 유지하며 여유 현금을 꾸준히 금융자산으로 옮겼습니다.',
           }),
@@ -4328,7 +4354,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 800,
             minBufferMan: 450,
-            statsDelta: { literacy: 8, career: 3, happiness: 2 },
+            statsDelta: { literacy: 7, career: 2, happiness: 1 },
             addFlags: ['no_home_stock_focus'],
             successText: '주거비 구조를 월세로 바꾸고 여유 현금을 글로벌 주식 시장으로 옮겼습니다.',
           }),
@@ -4343,7 +4369,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 30,
     maxAge: 54,
     priority: 24,
-    title: '친척의 프랜차이즈 매장 동업 제안',
+    title: (_state, market) =>
+      market.year < 1985 ? '친척의 개인 점포 동업 제안' : '친척의 프랜차이즈 매장 동업 제안',
     description:
       '가까운 친척이 목 좋은 자리에 가게를 연다며 절반 지분으로 동업 투자하자고 부탁합니다.',
     choices: [
@@ -4352,7 +4379,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '가족 간 동업은 관계가 상하기 쉬워 정중히 거절하기',
         detail: '자산과 가족 관계를 모두 지킵니다.',
         effect: {
-          statsDelta: { literacy: 7, happiness: 3 },
+          statsDelta: { literacy: 8, happiness: -1 },
           addFlags: ['scam_cautious'],
           outcomeText: '돈거래 대신 개업 날 화환과 응원으로 마음을 전하며 관계를 지켰습니다.',
         },
@@ -4363,13 +4390,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         detail: '실무 감각으로 친척의 리스크까지 줄여 줍니다.',
         effect: {
           cashDeltaMan: -300,
-          statsDelta: { literacy: 6, happiness: 6 },
+          statsDelta: { literacy: 6, career: 2, happiness: 6 },
           outcomeText: '무리한 권리금을 막아 주어 친척이 고마워했고 관계도 돈독해졌습니다.',
         },
       },
       {
         id: 'invest_half_trust',
-        label: '가족을 믿고 4000만 원 지분 투자에 참여하기',
+        label: '친척 사업에 목돈 지분 투자로 함께 참여하기',
         detail: '가게가 흔들리면 돈과 관계를 함께 잃을 위험이 큽니다.',
         effect: (state, market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
@@ -4379,18 +4406,18 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'market_general_family_business_invest',
             choiceId: 'invest_half_trust',
-            successProb: 0.25 + (state.stats.literacy >= 72 ? 0.12 : 0),
+            successProb: 0.3 + (state.stats.literacy >= 72 ? 0.12 : 0),
             ctx,
             preview: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { happiness: 6, literacy: 2 },
+              statsDelta: { career: 5, happiness: 6, literacy: 2 },
             },
             success: {
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
               windfallCashMan: winGain,
-              statsDelta: { happiness: 6, literacy: 3 },
+              statsDelta: { career: 6, happiness: 6, literacy: 3 },
               outcomeText:
                 invest > 0
                   ? '상권 분석이 맞아떨어져 매장이 자리 잡으며 투자금 외 배당까지 나눠 받았습니다.'
@@ -4484,8 +4511,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '2000만 원 증여 한도로 자녀 지수 계좌 열기',
         detail: '좋은 금융 습관을 다음 세대에 물려줍니다.',
         effect: {
-          cashDeltaMan: -1200,
-          statsDelta: { happiness: 10, literacy: 5 },
+          cashDeltaMan: -800,
+          statsDelta: { happiness: 11, literacy: 8 },
           outcomeText: '아이와 함께 기업 이야기를 나누며 돈과 복리를 가르치는 소중한 계기가 되었습니다.',
         },
       },
@@ -4501,7 +4528,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 500,
             minBufferMan: 400,
-            statsDelta: { literacy: 10, career: 4, happiness: 5, health: 3 },
+            statsDelta: { literacy: 9, career: 3, happiness: 4, health: 2 },
             successText: '내 노후를 스스로 책임지는 것이 자녀의 미래를 돕는 길이라 정하고 적립을 이어갔습니다.',
           }),
       },
@@ -4510,8 +4537,8 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '원금 보장되는 어린이 저축 상품에 매달 소액 넣기',
         detail: '소박하고 안전하게 준비합니다.',
         effect: {
-          cashDeltaMan: -400,
-          statsDelta: { happiness: 6, health: 4, career: 1 },
+          cashDeltaMan: -350,
+          statsDelta: { happiness: 7, health: 6, literacy: 2 },
           outcomeText: '부담 없는 금액으로 꾸준히 아이의 첫 출발 자금을 모아 갑니다.',
         },
       },
@@ -4540,7 +4567,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'highRiskMan',
             amountMan: 350,
             minBufferMan: 600,
-            statsDelta: { literacy: 7, career: 4, happiness: 2 },
+            statsDelta: { literacy: 6, career: 3, happiness: 1 },
             successText: '감당할 수 있는 작은 비중만 정해 두니 변동성이 오히려 리밸런싱 기회가 되었습니다.',
           }),
       },
@@ -4564,10 +4591,15 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         id: 'heavy_30pct_alt_bet',
         label: '변동성이 곧 기회라며 30% 이상 과감히 담기',
         detail: '수익과 리스크가 동시에 크게 출렁입니다.',
-        effect: {
-          setAllocation: { cashPct: 10, krStockPct: 15, usStockPct: 40, highRiskPct: 35 },
-          statsDelta: { health: -3, happiness: 3, career: 2 },
-          outcomeText: '계좌 등락 폭이 커지며 매일 아침 시세를 먼저 확인하게 되었습니다.',
+        effect: (state) => {
+          const shift = Math.min(state.cashMan, 900);
+          return {
+            cashDeltaMan: -shift,
+            highRiskDeltaMan: shift,
+            setAllocation: { cashPct: 10, krStockPct: 15, usStockPct: 40, highRiskPct: 35 },
+            statsDelta: { health: -2, happiness: 4 },
+            outcomeText: '계좌 등락 폭이 커지며 매일 아침 시세를 먼저 확인하게 되었습니다.',
+          };
         },
       },
     ],

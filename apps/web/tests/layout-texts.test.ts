@@ -9,6 +9,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     try {
       const initial = await loadSiteContext(db);
       expect(initial.texts['nav.tab_home']).toBe('라운드 홈');
+      expect(initial.texts['nav.tab_life']).toBe('투자 인생');
       expect(initial.texts['brand.name']).toBe('라운드');
       expect(initial.texts['brand.subtitle']).toBe('뉴스 다음을 읽는 리서치');
       expect(initial.texts['home.donut_watermark']).toBe('라운드 | 뉴스 다음을 읽는 리서치');
@@ -21,6 +22,11 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
 
       await db
         .prepare("UPDATE site_texts SET custom_value = '밸류체인 관점 허브' WHERE key = 'nav.tab_home'")
+        .run();
+      await db
+        .prepare(
+          "INSERT INTO site_texts (key, tab_group, label, default_value, custom_value, value_type) VALUES ('nav.tab_life', 'brand', '투자 인생 탭 이름', '투자 인생', '생애 시뮬', 'text') ON CONFLICT(key) DO UPDATE SET custom_value = excluded.custom_value",
+        )
         .run();
       await db.prepare("UPDATE site_texts SET custom_value = 'true' WHERE key = 'ads.enabled'").run();
       await db
@@ -35,6 +41,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
 
       const updated = await loadSiteContext(db);
       expect(updated.texts['nav.tab_home']).toBe('밸류체인 관점 허브');
+      expect(updated.texts['nav.tab_life']).toBe('생애 시뮬');
       expect(updated.texts['seo.ga4_measurement_id']).toBe('G-NBZVEWQKMW');
       expect(isAdEnabled(updated.texts)).toBe(true);
       expect(isFeatureEnabled(updated.texts, 'features.enable_map')).toBe(true);
@@ -43,7 +50,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       // Reset to defaults via null
       await db
         .prepare(
-          "UPDATE site_texts SET custom_value = NULL WHERE key IN ('nav.tab_home', 'ads.enabled', 'features.enable_map', 'seo.ga4_measurement_id')",
+          "UPDATE site_texts SET custom_value = NULL WHERE key IN ('nav.tab_home', 'nav.tab_life', 'ads.enabled', 'features.enable_map', 'seo.ga4_measurement_id')",
         )
         .run();
       await db
@@ -52,6 +59,7 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
 
       const restored = await loadSiteContext(db);
       expect(restored.texts['nav.tab_home']).toBe('라운드 홈');
+      expect(restored.texts['nav.tab_life']).toBe('투자 인생');
       expect(restored.texts['seo.ga4_measurement_id']).toBe('');
       expect(isAdEnabled(restored.texts)).toBe(false);
       expect(isFeatureEnabled(restored.texts, 'features.enable_map')).toBe(false);

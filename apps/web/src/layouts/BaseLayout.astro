@@ -12,7 +12,7 @@ interface Props {
   title?: string;
   description?: string;
   mastheadDescription?: string;
-  activeTab?: 'home' | 'tools' | 'research' | 'map' | 'columns' | 'none';
+  activeTab?: 'home' | 'life' | 'tools' | 'research' | 'map' | 'columns' | 'none';
   texts: ResolvedSiteTexts;
   canonicalPath?: string;
   ogType?: 'website' | 'article';
@@ -59,6 +59,7 @@ const ga4BootstrapScript = buildGa4InlineBootstrapScript(texts['seo.ga4_measurem
 
 const navItems = [
   { id: 'home', href: '/', label: texts['nav.tab_home'] || '라운드 홈' },
+  { id: 'life', href: '/investor-life', label: texts['nav.tab_life'] || '투자 인생' },
   { id: 'tools', href: '/tools', label: texts['nav.tab_tools'] || '계산기' },
   { id: 'research', href: '/research', label: texts['nav.tab_research'] || '리서치' },
   ...(enableMap
@@ -71,8 +72,9 @@ const navItems = [
 
 const normalizedPath = Astro.url.pathname.replace(/\/$/, '') || '/';
 const searchFormAction = normalizedPath === '/research' ? '/research' : '/';
+const hasMastheadMetrics = Astro.slots.has('masthead-metrics');
 
-const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색...';
+const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
 const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---
 
@@ -116,6 +118,9 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     {safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}
 
     <!-- Editorial Typography (Noto Serif KR headlines + Pretendard body/UI + JetBrains Mono strictly for tickers/figures) -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
@@ -152,6 +157,12 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     </script>
   </head>
   <body class="flex min-h-screen flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)] antialiased">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-[var(--ink-primary)] focus:px-3.5 focus:py-2 focus:text-xs focus:font-semibold focus:text-[var(--surface-content)] focus:outline-2 focus:outline-offset-2 focus:outline-[var(--accent-ink)]"
+    >
+      본문 바로가기
+    </a>
     {showReadingProgress && (
       <div
         id="reading-progress-track"
@@ -178,7 +189,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           <!-- Primary Editable Tabs -->
           <nav
             aria-label="주요 메뉴"
-            class="flex h-full min-w-0 items-stretch gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-7 lg:gap-8 [&::-webkit-scrollbar]:hidden"
+            class="flex h-full min-w-0 items-stretch gap-4 overflow-x-auto [scrollbar-width:none] sm:gap-7 lg:gap-8 [&::-webkit-scrollbar]:hidden"
           >
             {navItems.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -211,7 +222,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   type="search"
                   value={initialQuery}
                   placeholder={searchPlaceholder}
-                  class="w-60 rounded-none border-0 border-b border-[var(--border-strong)] bg-transparent py-1 pr-7 pl-0.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink-secondary)] focus:border-[var(--ink-primary)] focus:outline-none"
+                  class="w-60 rounded-none border-0 border-b border-[var(--border-strong)] bg-transparent py-1 pr-7 pl-0.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink-secondary)] focus:border-[var(--ink-primary)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
                 />
                 <button
                   type="submit"
@@ -292,11 +303,16 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       >
         <div class="relative flex flex-col lg:flex-row lg:items-end lg:justify-between lg:gap-6">
           <!-- Left: Brand Mark + Name + Subtitle (2-row left-aligned with top-aligned mark on mobile) + 1-line Description -->
-          <div class="min-w-0 sm:pr-11 lg:shrink-0 lg:pr-0">
+          <div
+            class:list={[
+              'min-w-0 sm:pr-11 lg:shrink-0 lg:pr-0',
+              hasMastheadMetrics ? 'max-w-[calc(100%-178px)] sm:max-w-none' : 'pr-11',
+            ]}
+          >
             <a
               href="/"
               data-masthead-brand
-              class="relative z-10 flex w-fit items-center gap-2 sm:gap-2.5"
+              class="relative z-10 flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
             >
               <svg
                 data-masthead-logo
@@ -325,7 +341,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                 </span>
                 <span
                   data-masthead-subtitle
-                  class="text-[10px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:pl-[13px] sm:text-[13px] sm:leading-[1.3] sm:tracking-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
+                  class="max-w-full truncate text-[10px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:max-w-none sm:overflow-visible sm:pl-[13px] sm:text-[13px] sm:leading-[1.3] sm:tracking-normal sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
                 >
                   {brandSubtitle}
                 </span>
@@ -348,7 +364,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             aria-label="빠른 검색 열기"
             aria-expanded="false"
             aria-controls="mobile-search-drawer"
-            class="absolute top-[1px] right-0 z-20 inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)] sm:top-0 sm:h-8 sm:w-8 lg:hidden"
+            class="absolute top-0 right-0 z-20 inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)] lg:hidden"
           >
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="9" cy="9" r="6" />
@@ -357,7 +373,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           </button>
 
           <!-- Right: Optional Inline Metrics Slot (rendered only when populated) -->
-          {Astro.slots.has('masthead-metrics') && (
+          {hasMastheadMetrics && (
             <div class="w-full min-w-0 lg:flex lg:flex-1 lg:justify-end">
               <slot name="masthead-metrics" />
             </div>
@@ -380,7 +396,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
               type="search"
               value={initialQuery}
               placeholder={searchPlaceholder}
-              class="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] focus:outline-none sm:px-3"
+              class="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] sm:px-3"
             />
             <button
               type="submit"
@@ -402,7 +418,11 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     </section>
 
     <!-- Zone 3: Main Editorial Workspace -->
-    <main class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 sm:px-8 sm:py-9 xl:px-12 2xl:px-[4vw]">
+    <main
+      id="main-content"
+      tabindex="-1"
+      class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 focus:outline-none sm:px-8 sm:py-9 xl:px-12 2xl:px-[4vw]"
+    >
       <slot />
     </main>
 
@@ -419,6 +439,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] sm:gap-x-5 sm:text-xs lg:shrink-0 lg:flex-nowrap">
             <div class="flex shrink-0 items-center gap-x-3.5 sm:gap-x-4 xl:gap-x-5">
               <a href="/" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
+              <a href="/investor-life" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_life']}</a>
               <a href="/tools" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_tools']}</a>
               <a href="/research" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_research']}</a>
               {enableMap && (

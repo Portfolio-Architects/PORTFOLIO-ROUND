@@ -15,6 +15,7 @@ import {
   LIFE_AXIS_IDS,
   LIFE_AXIS_LABELS,
   WEALTH_BAND_IDS,
+  WEALTH_BAND_LABELS,
 } from '../../apps/web/src/lib/investor-life/era-context.js';
 import { auditOpenEndingConsistency } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import type { InvestorLifeTuningConfig } from '../../apps/web/src/lib/investor-life/tuning.js';
@@ -41,6 +42,8 @@ export interface SkewedEventReport {
   normalizedEntropy: number;
   choiceShares: Array<{ choiceId: string; sharePct: number }>;
 }
+
+export type LowEntropyEventReport = SkewedEventReport;
 
 export interface DeadChoiceEventReport {
   eventId: string;
@@ -158,6 +161,12 @@ export interface DiagnosisReport {
     investorAvgInvestDepth: number;
     lifeAxisCounts: Record<LifeAxisId, number>;
     wealthBandCounts: Record<WealthBandId, number>;
+    debtWealthBandRatePct: number;
+    seniorOnsetDebtCount: number;
+    lifeAxisMaxSharePct: number;
+    lifeAxisMinSharePct: number;
+    lifeAxisNormalizedEntropy: number;
+    lowEntropyEventCount: number;
     invariantErrorCount: number;
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
@@ -165,6 +174,7 @@ export interface DiagnosisReport {
   };
   topBottlenecks: DiagnosisBottleneck[];
   skewedEvents: SkewedEventReport[];
+  lowEntropyEvents: LowEntropyEventReport[];
   deadChoiceEvents: DeadChoiceEventReport[];
   conditionalChoiceAlerts: ConditionalChoiceAlert[];
   arcBalanceSummary: ArcBalanceRow[];
@@ -378,6 +388,7 @@ export function evaluateSimulationSync(options: {
       let everydayDepthCount = 0;
       let investorDepthSum = 0;
       let investorDepthCount = 0;
+      let seniorOnsetDebtCount = 0;
       const uniqueOpenEndingTitles = new Set<string>();
       const endedStatesForAudit: LifeSimState[] = [];
       let invariantErrorCount = 0;
@@ -399,6 +410,8 @@ export function evaluateSimulationSync(options: {
 
         const seenInRun = new Set<string>();
         let recordedAge38 = false;
+        let recordedAge60 = false;
+        let surplusAtAge60 = false;
         let turns = 0;
 
         while (state.phase === 'playing' && turns < 120 && state.currentEvent) {
@@ -410,6 +423,10 @@ export function evaluateSimulationSync(options: {
             if (state.stats.career >= 97 || state.stats.literacy >= 97) {
               age38Stat97Plus += 1;
             }
+          }
+          if (!recordedAge60 && state.age >= 60) {
+            recordedAge60 = true;
+            surplusAtAge60 = computeNetWorthMan(state) >= 0;
           }
 
           const pre = persona.decidePreTurnActions(state, botRng);
@@ -490,6 +507,13 @@ export function evaluateSimulationSync(options: {
         endingCounts[endingId] += 1;
         lifeAxisCounts[state.result.openEnding.lifeAxis] += 1;
         wealthBandCounts[state.result.openEnding.wealthBand] += 1;
+        if (
+          state.result.openEnding.wealthBand === 'debt' &&
+          surplusAtAge60 &&
+          state.result.finalAge > 60
+        ) {
+          seniorOnsetDebtCount += 1;
+        }
         uniqueOpenEndingTitles.add(state.result.openEnding.title);
         endedStatesForAudit.push(state);
         completedCount += 1;
@@ -600,6 +624,7 @@ export function evaluateSimulationSync(options: {
 
       // 1. Choice Dilemma Score (25 pts)
       const skewedEvents: SkewedEventReport[] = [];
+      const lowEntropyEvents: LowEntropyEventReport[] = [];
       const deadChoiceEvents: DeadChoiceEventReport[] = [];
       const strategicPersonaIds = STRATEGY_PERSONAS.filter((p) => p.isStrategic).map((p) => p.id);
       let entropySum = 0;
@@ -641,7 +666,7 @@ export function evaluateSimulationSync(options: {
           }
           if (!ch.condition) {
             if (p < minUnconditionalShare) minUnconditionalShare = p;
-            if (botTotal + liveTotal >= 25 && p < 0.02) {
+            if (botTotal + liveTotal >= 15 && p < 0.02) {
               deadChoiceIds.push(ch.id);
             }
           }
@@ -689,6 +714,20 @@ export function evaluateSimulationSync(options: {
           });
         }
 
+        if (normH < 0.75) {
+          lowEntropyEvents.push({
+            eventId: ev.id,
+            category: ev.category,
+            minAge: ev.minAge,
+            maxAge: ev.maxAge,
+            totalPicks: botTotal + liveTotal,
+            dominantChoiceId,
+            dominantSharePct: Number((dominantShare * 100).toFixed(1)),
+            normalizedEntropy: Number(normH.toFixed(3)),
+            choiceShares: sortedShares,
+          });
+        }
+
         if (deadChoiceIds.length > 0) {
           deadChoiceEvents.push({
             eventId: ev.id,
@@ -709,6 +748,12 @@ export function evaluateSimulationSync(options: {
           b.dominantSharePct - a.dominantSharePct ||
           a.normalizedEntropy - b.normalizedEntropy ||
           b.totalPicks - a.totalPicks,
+      );
+      lowEntropyEvents.sort(
+        (a, b) =>
+          a.normalizedEntropy - b.normalizedEntropy ||
+          b.totalPicks - a.totalPicks ||
+          b.dominantSharePct - a.dominantSharePct,
       );
       deadChoiceEvents.sort(
         (a, b) =>
@@ -858,8 +903,40 @@ export function evaluateSimulationSync(options: {
       const topEnding = endingDistribution[0]!;
       const maxEndingShare = totalEndingsObserved > 0 ? topEnding.count / totalEndingsObserved : 0;
       const monopolyPenalty = maxEndingShare > 0.28 ? (maxEndingShare - 0.28) * 35 : 0;
+
+      const lifeAxisProbs = LIFE_AXIS_IDS.map((id) =>
+        completedCount > 0 ? (lifeAxisCounts[id] ?? 0) / completedCount : 0,
+      );
+      const lifeAxisEntropyRaw = normalizedShannonEntropy(lifeAxisProbs, LIFE_AXIS_IDS.length);
+      const lifeAxisNormalizedEntropy = round2(lifeAxisEntropyRaw);
+      let lifeAxisMaxShare = 0;
+      let lifeAxisMinShare = 1;
+      let lifeAxisMaxId: LifeAxisId = LIFE_AXIS_IDS[0]!;
+      let lifeAxisMinId: LifeAxisId = LIFE_AXIS_IDS[0]!;
+      for (let idx = 0; idx < LIFE_AXIS_IDS.length; idx += 1) {
+        const p = lifeAxisProbs[idx] ?? 0;
+        if (p >= lifeAxisMaxShare) {
+          lifeAxisMaxShare = p;
+          lifeAxisMaxId = LIFE_AXIS_IDS[idx]!;
+        }
+        if (p <= lifeAxisMinShare) {
+          lifeAxisMinShare = p;
+          lifeAxisMinId = LIFE_AXIS_IDS[idx]!;
+        }
+      }
+      const lifeAxisMaxSharePct = round2(lifeAxisMaxShare * 100);
+      const lifeAxisMinSharePct = round2(lifeAxisMinShare * 100);
+      const lifeAxisMonopolyPenalty =
+        runs >= 500 && lifeAxisMaxShare > 0.2 ? (lifeAxisMaxShare - 0.2) * 20 : 0;
+
       const endingDiversityScore = round2(
-        clamp(20 * (0.65 * endingEntropyNorm + 0.35 * reachedEndingRate) - monopolyPenalty, 0, 20),
+        clamp(
+          20 * (0.55 * endingEntropyNorm + 0.35 * reachedEndingRate + 0.1 * lifeAxisEntropyRaw) -
+            monopolyPenalty -
+            lifeAxisMonopolyPenalty,
+          0,
+          20,
+        ),
       );
 
       // 4. Economic Realism Score (20 pts)
@@ -902,9 +979,19 @@ export function evaluateSimulationSync(options: {
         mobilityScore = clamp(5 - ((lowerUpwardMobilityRate - 0.28) / 0.04) * 0.8, 4.2, 5);
       }
 
+      const debtWealthBandRate =
+        completedCount > 0 ? (wealthBandCounts.debt ?? 0) / completedCount : 0;
+      const debtWealthBandRatePct = round2(debtWealthBandRate * 100);
+      const debtRealismPenalty =
+        runs >= 500 && debtWealthBandRate > 0.11
+          ? clamp((debtWealthBandRate - 0.11) * 20, 0, 3)
+          : runs >= 500 && debtWealthBandRate < 0.02
+            ? clamp((0.02 - debtWealthBandRate) * 40, 0, 1)
+            : 0;
+
       const invariantScore = invariantErrorCount === 0 ? 5 : 0;
       const economicRealismScore = round2(
-        clamp(age38Score + monotonicScore + mobilityScore + invariantScore, 0, 20),
+        clamp(age38Score + monotonicScore + mobilityScore + invariantScore - debtRealismPenalty, 0, 20),
       );
 
       // 5. Human Engagement Score (15 pts when liveRuns >= 20, else normalize 4 axes to 100)
@@ -1038,6 +1125,81 @@ export function evaluateSimulationSync(options: {
       }
 
       if (runs >= 500) {
+        if (debtWealthBandRate > 0.11) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: Math.min(94, Math.round(72 + (debtWealthBandRate - 0.11) * 180)),
+            targetId: 'senior_debt_band_rate',
+            summary: `최종 적자 결말(wealthBand=debt) 비율 ${debtWealthBandRatePct}% (권장 4~9%, 60세 흑자->노후 적자 ${seniorOnsetDebtCount}건)`,
+            suggestedDirection:
+              '노후 기초연금·소비 축소·무담보 적자 방지 및 바이오 시술 진입 조건을 정비해 60세 이후 비현실적 부채 누적 차단',
+          });
+        }
+        if (lifeAxisMaxShare > 0.2 || lifeAxisMinShare < 0.04) {
+          candidates.push({
+            axis: 'ending_diversity',
+            severity: Math.min(
+              90,
+              Math.round(
+                68 +
+                  Math.max(0, lifeAxisMaxShare - 0.2) * 160 +
+                  Math.max(0, 0.04 - lifeAxisMinShare) * 200,
+              ),
+            ),
+            targetId: lifeAxisMaxShare > 0.2 ? lifeAxisMaxId : lifeAxisMinId,
+            summary: `개방형 생애축 편중 — 최대 ${lifeAxisMaxId} ${lifeAxisMaxSharePct}% (기준 18% 이하) / 최소 ${lifeAxisMinId} ${lifeAxisMinSharePct}% (기준 4.5% 이상)`,
+            suggestedDirection:
+              'open-ending.ts 생애축 가중치 중복 합산 제거 및 유입 사건 선택지 트레이드오프 균형화',
+          });
+        }
+        if (avgChoiceNormalizedEntropy < 0.89) {
+          const topLowIds = lowEntropyEvents.slice(0, 4).map((e) => e.eventId);
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(88, Math.round(66 + (0.89 - avgChoiceNormalizedEntropy) * 220)),
+            targetId: topLowIds.join(', ') || 'choice_entropy',
+            summary: `평균 선택지 엔트로피 ${round2(avgChoiceNormalizedEntropy)} (목표 0.90+, 0.75 미만 저엔트로피 ${lowEntropyEvents.length}건)`,
+            suggestedDirection: `하위 저엔트로피 사건(${topLowIds.join(', ')})의 우위 선택지 기회비용 보강 및 비주류 선택지 균형 조정`,
+          });
+        }
+        if (rareExposureEvents.length > 0) {
+          const rareIds = rareExposureEvents.slice(0, 4).map((e) => e.eventId);
+          candidates.push({
+            axis: 'event_coverage',
+            severity: Math.min(78, 56 + rareExposureEvents.length * 4),
+            targetId: rareIds.join(', '),
+            summary: `희소 노출 사건 ${rareExposureEvents.length}건 (${healthyThreshold}회 미만: ${rareIds.join(', ')})`,
+            suggestedDirection: '희소 사건의 연령·연도 범위 및 우선순위·조건을 완화해 자연 노출 확보',
+          });
+        }
+        if (runs >= 2000 && evaluatedChoiceEvents < activeEvents.length) {
+          const missingEvalCount = activeEvents.length - evaluatedChoiceEvents;
+          candidates.push({
+            axis: 'event_coverage',
+            severity: Math.min(72, 55 + missingEvalCount * 4),
+            targetId: 'unevaluated_choice_events',
+            summary: `전략 봇 표본 부족으로 선택지 딜레마 미평가 사건 ${missingEvalCount}건 (${evaluatedChoiceEvents}/${activeEvents.length})`,
+            suggestedDirection: '미평가 사건의 조건·우선순위를 완화해 전략 봇 10회 이상 표본 확보',
+          });
+        }
+        const lowReachEndings = endingDistribution.filter((e) => e.count > 0 && e.sharePct < 0.35);
+        if (lowReachEndings.length > 0) {
+          const sampleLow = lowReachEndings
+            .slice(-4)
+            .reverse()
+            .map((e) => `${e.endingId}(${e.sharePct}%)`);
+          candidates.push({
+            axis: 'ending_diversity',
+            severity: Math.min(76, 54 + lowReachEndings.length * 3),
+            targetId: lowReachEndings
+              .slice(-3)
+              .reverse()
+              .map((e) => e.endingId)
+              .join(', '),
+            summary: `하위 도달 결말 ${lowReachEndings.length}종 (< 0.35%: ${sampleLow.join(', ')})`,
+            suggestedDirection: '은퇴 후 소득 초기화 등 v4.0 조건 충돌 해소 및 결말 판정 임계치 보정',
+          });
+        }
         if (tierMedianNetWorthMan.middle < 35000 || tierMedianNetWorthMan.middle > 42000) {
           candidates.push({
             axis: 'economic_realism',
@@ -1230,6 +1392,12 @@ export function evaluateSimulationSync(options: {
           investorAvgInvestDepth,
           lifeAxisCounts,
           wealthBandCounts,
+          debtWealthBandRatePct,
+          seniorOnsetDebtCount,
+          lifeAxisMaxSharePct,
+          lifeAxisMinSharePct,
+          lifeAxisNormalizedEntropy,
+          lowEntropyEventCount: lowEntropyEvents.length,
           invariantErrorCount,
           liveCompletionRatePct,
           livePeakDropBucket,
@@ -1237,6 +1405,7 @@ export function evaluateSimulationSync(options: {
         },
         topBottlenecks,
         skewedEvents: skewedEvents.slice(0, 20),
+        lowEntropyEvents: lowEntropyEvents.slice(0, 40),
         deadChoiceEvents: deadChoiceEvents.slice(0, 20),
         conditionalChoiceAlerts: conditionalChoiceAlerts.slice(0, 20),
         arcBalanceSummary,
@@ -1273,7 +1442,7 @@ export async function evaluateSimulation(
 
 export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   const lines: string[] = [];
-  lines.push('# 투자자 인생 시뮬레이션 진단 리포트');
+  lines.push('# 투자 인생 시뮬레이션 진단 리포트');
   lines.push('');
   lines.push(
     `생성 시각 ${report.generatedAt} / 시뮬레이션 ${report.runs.toLocaleString('en-US')}판 / 전체 사건 ${report.eventPoolSize}종 / 신호 모드 ${report.liveTelemetryMode === 'blended' ? `하이브리드 (실유저 ${report.liveRuns}판, 가중치 ${report.fitness.liveWeight})` : '봇 단독'}`,
@@ -1285,10 +1454,10 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push('| 항목 | 점수 | 만점 | 핵심 수치 |');
   lines.push('| --- | ---: | ---: | --- |');
   lines.push(`| 종합 건강도 | **${report.fitness.totalScore}** | 100 | ${report.fitness.liveEngagementIncluded ? '5축 합산' : '4축 85점 기준 100점 정규화'} |`);
-  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 전략 분화 JSD ${report.metrics.avgChoicePersonaJsd}, 쏠림 ${report.metrics.skewedEventCount}건, 사문화 ${report.metrics.deadChoiceEventCount}건, 해금 경보 ${report.metrics.conditionalChoiceAlertCount}건 |`);
-  lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종, 비고정 최대 노출 ${report.metrics.maxNonMilestoneExposurePct}% |`);
-  lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length}종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}) |`);
-  lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 중위 중앙값 ${report.metrics.middleMedianNetWorthMan.toLocaleString('en-US')}만, 10억+ ${report.metrics.over10EokRatePct}%, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 안정형 파산 ${report.metrics.safetyFamilyBankruptcyRatePct}%, 38세 97+ ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 아크 진입 ${report.metrics.arcEntryRatePct}%/완료 ${report.metrics.arcCompletionRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
+  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 전략 분화 JSD ${report.metrics.avgChoicePersonaJsd}, 쏠림 ${report.metrics.skewedEventCount}건, 저엔트로피(<0.75) ${report.metrics.lowEntropyEventCount}건, 사문화 ${report.metrics.deadChoiceEventCount}건, 해금 경보 ${report.metrics.conditionalChoiceAlertCount}건 |`);
+  lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종, 희소 ${report.rareExposureEvents.length}종, 비고정 최대 노출 ${report.metrics.maxNonMilestoneExposurePct}% |`);
+  lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length}종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}), 생애축 엔트로피 ${report.metrics.lifeAxisNormalizedEntropy} (최대 ${report.metrics.lifeAxisMaxSharePct}% / 최소 ${report.metrics.lifeAxisMinSharePct}%) |`);
+  lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 중위 중앙값 ${report.metrics.middleMedianNetWorthMan.toLocaleString('en-US')}만, 10억+ ${report.metrics.over10EokRatePct}%, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 적자 결말 ${report.metrics.debtWealthBandRatePct}%, 안정형 파산 ${report.metrics.safetyFamilyBankruptcyRatePct}%, 38세 97+ ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 아크 진입 ${report.metrics.arcEntryRatePct}%/완료 ${report.metrics.arcCompletionRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
   lines.push(
     `| 실유저 참여도 | ${report.fitness.humanEngagementScore ?? '대기'} | 15 | ${report.fitness.liveEngagementIncluded ? `완주율 ${report.metrics.liveCompletionRatePct ?? 0}%, 긍정 반응 ${report.metrics.livePositiveReactionRatePct ?? 0}%` : `실유저 ${report.liveRuns}판 (20판 미만 미반영)`} |`,
   );
@@ -1301,8 +1470,25 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(`| 평균 턴 수 | ${report.metrics.avgTurns}회 (최소 ${report.metrics.minTurns}, 최대 ${report.metrics.maxTurns}) | 목표 45~55회 |`);
   lines.push(`| 평균 수명 (60세 은퇴 제외) | 전체 ${report.metrics.avgLifespanAll}세 | 1900~1964 ${report.metrics.avgLifespanPre1965}세 / 1965~2005 ${report.metrics.avgLifespanModern}세 / 2006~2026 ${report.metrics.avgLifespanFuture}세 |`);
   lines.push(`| 60세 은퇴 정산 / 100세+ 장수 | ${report.metrics.retired60RatePct}% / ${report.metrics.cyberLongevityRatePct}% | 선택 은퇴 및 먼 미래 생체 연장 |`);
+  lines.push(`| 노후 적자 결말 (` + '`wealthBand=debt`' + `) | ${report.metrics.debtWealthBandRatePct}% (60세 흑자->노후 적자 ${report.metrics.seniorOnsetDebtCount}건) | 권장 4% ~ 9% |`);
+  lines.push(`| 개방형 생애축 편중 | 최대 ${report.metrics.lifeAxisMaxSharePct}% / 최소 ${report.metrics.lifeAxisMinSharePct}% (정규화 엔트로피 ${report.metrics.lifeAxisNormalizedEntropy}) | 목표 최대 18% 이하, 최소 4.5% 이상 |`);
   lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
   lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);
+  lines.push('');
+
+  lines.push('## 최종 자산 구간 분포 및 노후 적자 요약');
+  lines.push('');
+  lines.push('| 자산 구간 ID | 라벨 | 건수 | 비중 |');
+  lines.push('| --- | --- | ---: | ---: |');
+  for (const bandId of WEALTH_BAND_IDS) {
+    const cnt = report.metrics.wealthBandCounts[bandId] ?? 0;
+    const pct = report.runs > 0 ? round2((cnt / report.runs) * 100) : 0;
+    lines.push(`| \`${bandId}\` | ${WEALTH_BAND_LABELS[bandId]} | ${cnt} | ${pct}% |`);
+  }
+  lines.push('');
+  lines.push(
+    `적자 결말 총 ${report.metrics.wealthBandCounts.debt ?? 0}건(${report.metrics.debtWealthBandRatePct}%) 가운데 60세 시점 흑자였다가 노후(61세+) 적자로 전환된 사례는 ${report.metrics.seniorOnsetDebtCount}건입니다.`,
+  );
   lines.push('');
 
   lines.push('## 10개 삶의 축 분포');
@@ -1339,6 +1525,21 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
     for (const sk of report.skewedEvents.slice(0, 12)) {
       lines.push(
         `| \`${sk.eventId}\` | ${sk.minAge}~${sk.maxAge}세 | \`${sk.dominantChoiceId}\` | ${sk.dominantSharePct}% | ${sk.normalizedEntropy} | ${sk.totalPicks} |`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## 저엔트로피 사건 상위 목록 (정규화 엔트로피 0.75 미만)');
+  lines.push('');
+  if (report.lowEntropyEvents.length === 0) {
+    lines.push('정규화 엔트로피 0.75 미만 사건이 0건입니다.');
+  } else {
+    lines.push('| 사건 ID | 분류 | 나이 | 지배 선택지 | 비중 | 엔트로피 | 표본 수 |');
+    lines.push('| --- | --- | --- | --- | ---: | ---: | ---: |');
+    for (const le of report.lowEntropyEvents.slice(0, 20)) {
+      lines.push(
+        `| \`${le.eventId}\` | ${le.category} | ${le.minAge}~${le.maxAge}세 | \`${le.dominantChoiceId}\` | ${le.dominantSharePct}% | ${le.normalizedEntropy} | ${le.totalPicks} |`,
       );
     }
   }
@@ -1385,15 +1586,17 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   }
   lines.push('');
 
-  lines.push('## 사각지대 미노출 사건');
+  lines.push('## 사각지대 미노출 및 희소 노출 사건');
   lines.push('');
-  if (report.zeroExposureEvents.length === 0) {
-    lines.push('미노출 사건이 0건입니다.');
+  if (report.zeroExposureEvents.length === 0 && report.rareExposureEvents.length === 0) {
+    lines.push('미노출 및 희소 노출 사건이 0건입니다.');
   } else {
-    lines.push('| 사건 ID | 분류 | 나이 | 우선순위 |');
-    lines.push('| --- | --- | --- | ---: |');
-    for (const ev of report.zeroExposureEvents.slice(0, 20)) {
-      lines.push(`| \`${ev.eventId}\` | ${ev.category} | ${ev.minAge}~${ev.maxAge}세 | ${ev.priority} |`);
+    lines.push('| 사건 ID | 분류 | 나이 | 우선순위 | 노출 수 |');
+    lines.push('| --- | --- | --- | ---: | ---: |');
+    for (const ev of [...report.zeroExposureEvents, ...report.rareExposureEvents].slice(0, 20)) {
+      lines.push(
+        `| \`${ev.eventId}\` | ${ev.category} | ${ev.minAge}~${ev.maxAge}세 | ${ev.priority} | ${ev.exposures} |`,
+      );
     }
   }
   lines.push('');

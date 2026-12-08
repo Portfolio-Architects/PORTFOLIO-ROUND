@@ -141,6 +141,7 @@ export function InvestorLifeSim({
   const [pngBusy, setPngBusy] = useState(false);
   const [reactionCode, setReactionCode] = useState<TelemetryReactionCode | null>(null);
   const [reactionBusy, setReactionBusy] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
 
   const recordedRunRef = useRef<string | null>(null);
   const simStateRef = useRef<LifeSimState>(simState);
@@ -300,6 +301,26 @@ export function InvestorLifeSim({
     }
   }, [simState]);
 
+  useEffect(() => {
+    if (!confirmRestart) return;
+    const timer = window.setTimeout(() => setConfirmRestart(false), 4000);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setConfirmRestart(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [confirmRestart]);
+
+  useEffect(() => {
+    setConfirmRestart(false);
+  }, [simState.phase, simState.turnCount]);
+
   const handleRollBirth = useCallback(() => {
     const fresh = createInitialLifeState();
     runIdRef.current = createTelemetryRunId();
@@ -307,6 +328,7 @@ export function InvestorLifeSim({
     sentTelemetryRef.current = false;
     setSimState(fresh);
     setHasRolled(true);
+    setConfirmRestart(false);
     setRecordStatus('idle');
     setCopyStatus('idle');
     setReactionCode(null);
@@ -318,6 +340,7 @@ export function InvestorLifeSim({
     picksRef.current = [];
     sentTelemetryRef.current = false;
     setSimState((prev) => startPlayingLife(prev));
+    setConfirmRestart(false);
     setRecordStatus('idle');
     setCopyStatus('idle');
     setReactionCode(null);
@@ -808,7 +831,7 @@ export function InvestorLifeSim({
                         data-testid={`il-alloc-dec-${key}`}
                         aria-label={`${itemLabel} 비중 10% 줄이기`}
                         onClick={() => handleAdjustAllocation(key, -10)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
                       >
                         -
                       </button>
@@ -823,7 +846,7 @@ export function InvestorLifeSim({
                         data-testid={`il-alloc-inc-${key}`}
                         aria-label={`${itemLabel} 비중 10% 늘리기`}
                         onClick={() => handleAdjustAllocation(key, 10)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-6 lg:w-6"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
                       >
                         +
                       </button>
@@ -1327,7 +1350,7 @@ export function InvestorLifeSim({
                     </div>
                     <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-1 lg:h-1.5">
                       <div
-                        className={`h-full rounded-full transition-all duration-200 ${getStatToneClass(val)}`}
+                        className={`h-full rounded-full transition-[width] duration-200 ${getStatToneClass(val)}`}
                         style={{ width: `${val}%` }}
                       />
                     </div>
@@ -1495,8 +1518,8 @@ export function InvestorLifeSim({
                   ))}
                 </div>
 
-                <div className="mt-2 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]">
-                  <span>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]">
+                  <span className="min-w-0 truncate">
                     <span className="font-mono-num font-semibold">{simState.age}</span>세 (
                     <span className="font-mono-num font-semibold">{simState.turnCount + 1}</span>
                     번째 선택)
@@ -1506,13 +1529,47 @@ export function InvestorLifeSim({
                       <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택
                     </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleRollBirth}
-                    className="cursor-pointer font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
-                  >
-                    새 인생 다시 시작
-                  </button>
+                  {confirmRestart ? (
+                    <span
+                      data-testid="il-restart-confirm-group"
+                      className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
+                    >
+                      <span className="font-medium text-[var(--ink-secondary)]">
+                        다시 시작할까요?
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="il-restart-confirm-btn"
+                        onClick={handleRollBirth}
+                        className="cursor-pointer font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                      >
+                        확인
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="il-restart-cancel-btn"
+                        onClick={() => setConfirmRestart(false)}
+                        className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                      >
+                        취소
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="il-restart-btn"
+                      onClick={() => {
+                        if (simState.turnCount >= 1) {
+                          setConfirmRestart(true);
+                        } else {
+                          handleRollBirth();
+                        }
+                      }}
+                      className="shrink-0 cursor-pointer whitespace-nowrap font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                    >
+                      새 인생 다시 시작
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1665,7 +1722,7 @@ export function InvestorLifeSim({
       {/* STAGE 3: OPEN ENDING & INFINITE LIFE ARCHIVE REPORT                 */}
       {/* =================================================================== */}
       {simState.phase === 'ended' && simState.result && (
-        <div data-testid="il-epilogue-stage" className="space-y-6">
+        <div data-testid="il-epilogue-stage" className="flex flex-col gap-6">
           {/* Open Ending Showcase Card */}
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-8">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
@@ -1840,12 +1897,10 @@ export function InvestorLifeSim({
           </div>
 
           {/* 0~FinalAge Net Worth SVG Chart */}
-          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-5 py-2 sm:px-6">
-            <InvestorLifeChart
-              history={simState.netWorthHistory}
-              birthTierShortLabel={currentTierMeta.shortLabel}
-            />
-          </div>
+          <InvestorLifeChart
+            history={simState.netWorthHistory}
+            birthTierShortLabel={currentTierMeta.shortLabel}
+          />
 
           {/* Cumulative Impact Ledger & Key Milestones */}
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -1916,7 +1971,7 @@ export function InvestorLifeSim({
                 <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                   {activeTierStats.mode === 'live'
                     ? `실제 익명 참여 ${activeTierStats.totalCompletions.toLocaleString('ko-KR')}건 기준`
-                    : `통계 시뮬레이션 기준선 (실참여 ${activeTierStats.minLiveThreshold}건 이상부터 실집계 전환)`}
+                    : '통계 시뮬레이션 기준'}
                 </p>
               </div>
               <button

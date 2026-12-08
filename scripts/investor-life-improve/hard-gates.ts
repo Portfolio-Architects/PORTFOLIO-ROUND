@@ -154,7 +154,7 @@ function verifyAll60EndingsReachable(): string[] {
     { expected: 'three_crash_survivor', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', crashesSurvived: 4, cashMan: 26000, krStockMan: 10000, usStockMan: 14000 }) },
     { expected: 'dividend_pension_retiree', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['dividend_builder'], cashMan: 26000, krStockMan: 10000, usStockMan: 14000 }) },
     { expected: 'stock_focus_renter', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'monthly_rent', krStockMan: 22000, usStockMan: 24000 }) },
-    { expected: 'debt_free_home_peace', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 45000, mortgageDebtMan: 0, stats: { career: 55, literacy: 55, happiness: 70, health: 65 } }) },
+    { expected: 'debt_free_home_peace', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 45000, mortgageDebtMan: 0, stats: { career: 55, literacy: 55, happiness: 78, health: 65 } }) },
     { expected: 'career_salary_climber', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', stats: { career: 84, literacy: 55, happiness: 55, health: 65 }, annualIncomeMan: 9500 }) },
     { expected: 'freelance_craft_veteran', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', career: 'freelancer', flags: ['freelance_veteran'], cashMan: 10000, krStockMan: 10000, usStockMan: 10000 }) },
     { expected: 'knowledge_creator_author', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['knowledge_author'], stats: { career: 55, literacy: 68, happiness: 55, health: 60 }, cashMan: 10000, krStockMan: 10000, usStockMan: 10000 }) },
@@ -162,10 +162,10 @@ function verifyAll60EndingsReachable(): string[] {
     { expected: 'late_bloomer_40s', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['late_awakening'], cashMan: 18000, usStockMan: 18000 }) },
     { expected: 'family_and_time_first', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['married'], stats: { career: 55, literacy: 55, happiness: 84, health: 70 } }) },
     { expected: 'ordinary_salary_billion', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'owner', homeValueMan: 70000, mortgageDebtMan: 5000, cashMan: 20000, krStockMan: 10000, usStockMan: 15000, stats: { career: 55, literacy: 55, happiness: 52, health: 60 } }) },
-    { expected: 'inflation_eroded_saver', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 }, cashMan: 18000, krStockMan: 2000, usStockMan: 2000 }) },
+    { expected: 'inflation_eroded_saver', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 }, cashMan: 16000, krStockMan: 2000, usStockMan: 2000 }) },
     { expected: 'safety_deposit_citizen', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', allocation: { cashPct: 75, krStockPct: 10, usStockPct: 15, highRiskPct: 0 }, cashMan: 26000, krStockMan: 3000, usStockMan: 3000 }) },
     { expected: 'debt_recovery_rebuilder', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', flags: ['debt_rebuilder'], lowestNetWorthMan: -800, otherDebtMan: 0, cashMan: 8000, krStockMan: 6000, usStockMan: 6000 }) },
-    { expected: 'thin_retirement_working_60s', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', cashMan: 6000, krStockMan: 5000, usStockMan: 5000 }) },
+    { expected: 'thin_retirement_working_60s', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', housing: 'jeonse', cashMan: 4000, krStockMan: 4000, usStockMan: 4000 }) },
     { expected: 'steady_ordinary_life', reason: 'retirement_60', state: makeBaseEndedState({ profile: midSeoul, currentRegion: 'seoul_other', cashMan: 8000, krStockMan: 8000, usStockMan: 8000 }) },
   ];
 
@@ -359,7 +359,7 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     return { passed: false, gates, failureReasons };
   }
 
-  // Gate 2: Exhaustive era anachronism audit across ALL 47 historical years (1975~2021)
+  // Gate 2: Exhaustive era anachronism audit across ALL historical years (1900~2026)
   const eraViolations = auditEventsEraAnachronisms(allEvents, ERA_AUDIT_ALL_HISTORICAL_YEARS);
   const eraDetails = eraViolations.map((v) => v.detail);
   gates.push({
@@ -371,7 +371,7 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...eraDetails.slice(0, 6));
   }
 
-  // Gate 3: AGENTS.md writing compliance + anti-telegraphing choice neutrality across all events and all 60 endings
+  // Gate 3: AGENTS.md writing compliance + v4.0 historic/future anti-telegraphing choice neutrality across all events and all 60 endings
   const writingViolations = [
     ...auditEventWritingCompliance(allEvents),
     ...auditChoiceTelegraphing(allEvents),
@@ -387,7 +387,7 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...writingDetails.slice(0, 6));
   }
 
-  // Gate 3.5: Stochastic choice preview honesty (forbids inflated preview rewards exceeding actual outcomes)
+  // Gate 3.5: Stochastic choice preview honesty & double-entry accounting across 10 probes (incl. 1950 historic, 72 retired, 95 bio, 80 zero-cash senior)
   const previewViolations = auditChoicePreviewHonesty(allEvents);
   const previewDetails = previewViolations.map((v) => v.detail);
   gates.push({

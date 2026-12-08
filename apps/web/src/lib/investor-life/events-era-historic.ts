@@ -156,7 +156,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '배움을 넓히지만 학비와 체력 부담이 따릅니다.',
         effect: {
           cashDeltaMan: -40,
-          statsDelta: { career: 10, literacy: 6, health: -2 },
+          statsDelta: { career: 9, literacy: 6, health: -2 },
           investDepthDelta: 2,
           addFlags: ['top_university'],
           milestoneTag: '상급학교 진학',
@@ -168,8 +168,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '철공 목수 재단 같은 손기술 도제로 들어가기',
         detail: '시대가 흔들려도 굶지 않는 평생 기술을 익힙니다.',
         effect: {
-          cashDeltaMan: 45,
-          statsDelta: { career: 8, health: 4, literacy: 3 },
+          cashDeltaMan: 60,
+          statsDelta: { career: 8, health: 6, happiness: 4, literacy: 4 },
           investDepthDelta: 1,
           addFlags: ['vocational_early_start'],
           milestoneTag: '현장 기술 입문',
@@ -182,7 +182,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '고향 집안일을 물려받아 가족 곁을 지키기',
         detail: '안정된 정서와 가족 유대를 지킵니다.',
         effect: {
-          statsDelta: { happiness: 9, health: 6, career: 3 },
+          statsDelta: { happiness: 8, health: 5, career: 2 },
           investDepthDelta: -1,
           addFlags: ['stayed_hometown'],
           outcomeText: '멀리 떠나지 않고 가족과 이웃 곁에서 차분히 자리를 잡기로 했습니다.',
@@ -196,8 +196,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           setRegion: 'seoul_other',
           setHousing: 'monthly_rent',
-          cashDeltaMan: 30,
-          statsDelta: { career: 8, literacy: 5, health: -2, happiness: 2 },
+          cashDeltaMan: 50,
+          statsDelta: { career: 9, literacy: 7, health: -1, happiness: 3 },
           investDepthDelta: 3,
           addFlags: ['moved_to_seoul', 'moved_to_seoul_youth'],
           milestoneTag: '십대 상경 도전',
@@ -368,8 +368,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '수출 공단과 기계 정비 현장에 들어가 일찍 급여 모으기',
         detail: '현장 기술과 종잣돈을 또래보다 먼저 쌓습니다.',
         effect: {
-          cashDeltaMan: 70,
-          statsDelta: { career: 8, literacy: 3, health: 2 },
+          cashDeltaMan: 160,
+          statsDelta: { career: 9, literacy: 4, health: 4, happiness: 1 },
           investDepthDelta: 1,
           addFlags: ['vocational_early_start'],
           milestoneTag: '산업화 현장 입문',
@@ -394,7 +394,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '무리한 상경 대신 안정된 생활 기반을 다집니다.',
         effect: {
           cashDeltaMan: 30,
-          statsDelta: { happiness: 9, health: 7, career: 2 },
+          statsDelta: { happiness: 8, health: 6, career: 2 },
           investDepthDelta: -1,
           addFlags: ['stayed_hometown'],
           outcomeText: '가족과 밥상을 나누며 고향 상권에서 차분히 내 몫을 익혀 나갔습니다.',
@@ -517,8 +517,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '수수료와 발품이 들지만 터전을 지킵니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 140),
-          statsDelta: { literacy: 8, career: 5, happiness: 4, health: 1 },
-          investDepthDelta: 3,
+          statsDelta: { literacy: 8, career: 5, happiness: 4, health: 2 },
+          investDepthDelta: 2,
           addFlags: ['scam_cautious'],
           rippleLabel: '토지 서류를 끝까지 챙겨 문서 관리 습관을 들임',
           outcomeText: '며칠을 쫓아다닌 끝에 서류를 마쳐 집안의 작은 터전을 온전히 지켜냈습니다.',
@@ -529,7 +529,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '이웃들과 힘을 모아 공동으로 서류를 정리하고 비용 나누기',
         detail: '마을 유대와 비용 절감을 함께 얻습니다.',
         effect: {
-          statsDelta: { happiness: 7, literacy: 4, health: 2 },
+          statsDelta: { happiness: 8, health: 5, literacy: 3 },
           investDepthDelta: 1,
           outcomeText: '이웃끼리 글 아는 사람을 중심으로 서류를 도우며 어려운 고비를 넘겼습니다.',
         },
@@ -544,15 +544,15 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             ? {
                 cashDeltaMan: -cost,
                 krStockDeltaMan: cost,
-                incomeDeltaMan: 220,
-                statsDelta: { literacy: 8, career: 6, happiness: 3 },
+                incomeDeltaMan: 320,
+                statsDelta: { literacy: 9, career: 7, happiness: 3 },
                 investDepthDelta: 6,
                 milestoneTag: '근대 땅터 매입',
                 outcomeText: '모아 둔 밑천으로 작은 터전을 사들여 장기 기반을 마련했습니다.',
               }
             : {
-                windfallCashMan: 140,
-                statsDelta: { literacy: 7, career: 4, happiness: 4 },
+                windfallCashMan: 180,
+                statsDelta: { literacy: 8, career: 5, happiness: 4 },
                 investDepthDelta: 2,
                 outcomeText: '밑천이 넉넉하지 않아 매입은 접고 가족 생계비부터 지켰습니다.',
               };
@@ -563,8 +563,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '땅에 매이지 않고 읍내나 도시에서 기술로 밥벌이 찾기',
         detail: '농촌을 떠나 도시 임금 생활로 옮깁니다.',
         effect: {
-          incomeDeltaMan: 320,
-          statsDelta: { career: 6, health: -1, happiness: 3 },
+          incomeDeltaMan: 420,
+          statsDelta: { career: 8, health: 1, happiness: 4 },
           investDepthDelta: 0,
           outcomeText: '소작과 서류 다툼에서 벗어나 도시 상권에서 새로운 일자리를 구했습니다.',
         },
@@ -658,14 +658,15 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             preview: {
               cashDeltaMan: -capital,
               krStockDeltaMan: capital,
-              statsDelta: { career: 5, literacy: 4 },
+              incomeDeltaMan: 350,
+              statsDelta: { career: 8, literacy: 5, happiness: 3 },
               investDepthDelta: 5,
             },
             success: {
               cashDeltaMan: -capital,
               krStockDeltaMan: capital,
               incomeDeltaMan: 650,
-              statsDelta: { career: 8, literacy: 5, happiness: 5 },
+              statsDelta: { career: 9, literacy: 6, happiness: 5 },
               investDepthDelta: 5,
               setCareer: 'startup_founder',
               setCareerTitle: '상점 주인',
@@ -690,7 +691,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           setCareer: 'sme_office',
           setCareerTitle: '근대 직장인',
           incomeDeltaMan: 420,
-          statsDelta: { career: 7, literacy: 4, health: 1 },
+          statsDelta: { career: 6, literacy: 4, health: 3 },
           investDepthDelta: 2,
           outcomeText: '규칙적인 급여를 받으며 새로운 기술과 소식을 빠르게 접했습니다.',
         },
@@ -700,7 +701,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '큰 모험 대신 저축과 금을 조금씩 모아 집터 노리기',
         detail: '흔들리지 않는 안전 기반을 쌓습니다.',
         effect: {
-          statsDelta: { literacy: 5, health: 4, happiness: 4 },
+          statsDelta: { literacy: 4, health: 6, happiness: 6 },
           investDepthDelta: 2,
           addFlags: ['safety_first'],
           outcomeText: '무리한 확장을 피하고 매달 남는 돈을 차곡차곡 쌓아 두었습니다.',
@@ -715,7 +716,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -move,
             krStockDeltaMan: move,
-            statsDelta: { literacy: 6, career: 5, health: -2 },
+            statsDelta: { literacy: 9, career: 4, health: -1 },
             investDepthDelta: 6,
             outcomeText: '철도 운임과 시세 차이를 계산하며 유통의 원리를 몸으로 익혔습니다.',
           };
@@ -782,8 +783,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '원금과 마음의 평온을 지킵니다.',
         effect: {
           setAllocation: { cashPct: 55, krStockPct: 10, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { health: 5, happiness: 4, literacy: 3 },
-          investDepthDelta: 1,
+          statsDelta: { health: 6, happiness: 5, literacy: 4 },
+          investDepthDelta: 0,
           outcomeText: '위험한 외상 거래를 끊고 금과 현금 중심으로 조용히 불황을 넘겼습니다.',
         },
       },
@@ -792,7 +793,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '현금 대신 품앗이와 물물교환으로 동네 살림 이어 가기',
         detail: '돈이 마른 시절에도 사람과 식탁을 지킵니다.',
         effect: {
-          statsDelta: { happiness: 8, health: 4, career: 2 },
+          statsDelta: { happiness: 7, health: 3, career: 2 },
           investDepthDelta: -1,
           outcomeText: '돈이 돌지 않던 해에 이웃과 곡식과 일손을 나누며 따뜻한 정을 쌓았습니다.',
         },
@@ -1005,8 +1006,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -amt,
             usStockDeltaMan: amt,
-            statsDelta: { literacy: 6, happiness: 3 },
-            investDepthDelta: 5,
+            statsDelta: { literacy: 9, happiness: 4, health: 2 },
+            investDepthDelta: 4,
             outcomeText: '조금씩 사 모은 금반지가 세월이 흐를수록 든든한 비상 자산이 되었습니다.',
           };
         },
@@ -1016,8 +1017,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '우편저금과 은행 통장에 안전하게 저축해 두기',
         detail: '보관 걱정은 없지만 물가 변동에 약합니다.',
         effect: {
-          statsDelta: { health: 4, happiness: 4, literacy: 2 },
-          investDepthDelta: 1,
+          statsDelta: { health: 6, happiness: 6, literacy: 3 },
+          investDepthDelta: 0,
           addFlags: ['safety_first'],
           outcomeText: '도둑 맞을 걱정 없는 통장에 넣어 두고 마음을 편히 가졌습니다.',
         },
@@ -1031,7 +1032,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -amt,
             krStockDeltaMan: amt,
-            statsDelta: { literacy: 6, career: 4 },
+            statsDelta: { literacy: 5, career: 6 },
             investDepthDelta: 6,
             outcomeText: '매일 쌀을 찧는 정미소 지분에서 해마다 소소한 배당이 돌아왔습니다.',
           };
@@ -1042,8 +1043,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '재산 불리기보다 집안 식구들 배움과 건강에 쓰기',
         detail: '사람에게 투자하는 선택입니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 250),
-          statsDelta: { happiness: 8, health: 5, career: 2 },
+          cashDeltaMan: -Math.min(state.cashMan, 350),
+          statsDelta: { happiness: 7, health: 4, career: 2 },
           investDepthDelta: -1,
           outcomeText: '금붙이보다 가족의 배움과 건강을 먼저 챙기며 마음이 풍족해졌습니다.',
         }),
@@ -1209,8 +1210,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '금붙이와 비상 식량만 챙겨 가족과 즉시 남쪽으로 떠나기',
         detail: '세간은 잃지만 가족 생명과 비상 자산을 지킵니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 400),
-          statsDelta: { health: -2, literacy: 4, happiness: 2 },
+          cashDeltaMan: -Math.min(state.cashMan, 280),
+          statsDelta: { health: 2, literacy: 8, happiness: 3 },
           addFlags: ['survived_korean_war', 'war_refugee_south'],
           chainNextEventId: 'hist_1950_korean_war_s2',
           milestoneTag: '6.25 남행 피난',
@@ -1223,7 +1224,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '거동이 불편한 어르신과 이웃까지 챙겨 천천히 피난하기',
         detail: '체력 소모가 크지만 가족과 이웃을 끝까지 지킵니다.',
         effect: {
-          statsDelta: { health: -6, happiness: 7, career: 2 },
+          statsDelta: { health: -3, happiness: 9, career: 2 },
           addFlags: ['survived_korean_war', 'family_care_pillar'],
           chainNextEventId: 'hist_1950_korean_war_s2',
           outcomeText: '발걸음은 더뎠지만 끝내 가족 누구 하나 잃지 않고 남쪽 피난지에 닿았습니다.',
@@ -1234,9 +1235,9 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '먼 길 대신 고향 뒷산과 친척 집에서 전선이 지나가길 버티기',
         detail: '집터와 비축 곡식을 지키지만 극심한 긴장과 굶주림을 견딥니다.',
         effect: {
-          windfallCashMan: 280,
+          windfallCashMan: 260,
           livingCostDeltaMan: -120,
-          statsDelta: { health: -3, literacy: 7, career: 5, happiness: 1 },
+          statsDelta: { health: -3, literacy: 6, career: 5, happiness: 2 },
           addFlags: ['survived_korean_war'],
           chainNextEventId: 'hist_1950_korean_war_s2',
           outcomeText: '밤낮으로 숨죽이며 버틴 끝에 고향 땅의 양식과 터전을 지켜 내고 다음 국면을 맞았습니다.',
@@ -1247,8 +1248,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '군 보급이나 구호 수송 일에 나서 가족 식량 배급 확보하기',
         detail: '위험은 크지만 가족 생계와 보급을 챙깁니다.',
         effect: {
-          cashDeltaMan: 150,
-          statsDelta: { career: 6, health: -6, happiness: 1 },
+          cashDeltaMan: 260,
+          statsDelta: { career: 9, literacy: 2, health: -4, happiness: 2 },
           addFlags: ['survived_korean_war'],
           chainNextEventId: 'hist_1950_korean_war_s2',
           outcomeText: '위험한 수송길을 오가며 가족이 굶지 않을 식량을 구해 왔습니다.',
@@ -1276,7 +1277,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '밑천 없이도 현금 흐름을 만듭니다.',
         effect: {
           cashDeltaMan: 260,
-          statsDelta: { career: 6, literacy: 5, health: -3 },
+          statsDelta: { career: 6, literacy: 5, health: -2 },
           investDepthDelta: 2,
           chainNextEventId: 'hist_1950_korean_war_s3',
           outcomeText: '국수와 잡화를 팔며 피난지 한복판에서 꺾이지 않는 생활력을 증명했습니다.',
@@ -1287,8 +1288,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '부두 하역과 미군 부대 인근 일감으로 매일 품삯 벌기',
         detail: '고되지만 매일 식량을 사 올 현금을 쥡니다.',
         effect: {
-          cashDeltaMan: 220,
-          statsDelta: { health: -4, career: 5, happiness: 2 },
+          cashDeltaMan: 380,
+          statsDelta: { health: -1, career: 7, happiness: 3 },
           investDepthDelta: 0,
           chainNextEventId: 'hist_1950_korean_war_s3',
           outcomeText: '새벽부터 부두에서 땀 흘리며 판자촌 가족의 저녁상을 지켜냈습니다.',
@@ -1299,7 +1300,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '천막 학교에서 아이들을 가르치며 배움의 끈을 잇기',
         detail: '돈은 적어도 지역 사회의 존경과 보람을 얻습니다.',
         effect: {
-          statsDelta: { happiness: 8, career: 5, health: 1 },
+          statsDelta: { happiness: 7, career: 3, health: 1 },
           investDepthDelta: 0,
           chainNextEventId: 'hist_1950_korean_war_s3',
           outcomeText: '포화 속에서도 칠판을 세우고 아이들을 가르치며 내일을 준비했습니다.',
@@ -1311,7 +1312,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '위기 때 실물 자산의 힘을 실감합니다.',
         effect: {
           cashDeltaMan: 320,
-          statsDelta: { literacy: 7, happiness: 3 },
+          statsDelta: { literacy: 7, happiness: 2 },
           investDepthDelta: 4,
           chainNextEventId: 'hist_1950_korean_war_s3',
           outcomeText: '피난길에 챙긴 작은 금붙이가 가족을 살리고 재기 밑천이 되었습니다.',
@@ -1408,8 +1409,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 100),
           livingCostDeltaMan: -180,
-          statsDelta: { literacy: 8, health: 6, happiness: 5 },
-          investDepthDelta: 2,
+          statsDelta: { literacy: 8, health: 6, happiness: 6 },
+          investDepthDelta: 1,
           outcomeText: '잠시 현금이 묶여 빠듯했지만 지출을 줄이며 통화 개혁 충격을 넘겼습니다.',
         }),
       },
@@ -1422,8 +1423,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -move,
             usStockDeltaMan: move,
-            statsDelta: { literacy: 8, career: 2 },
-            investDepthDelta: 6,
+            statsDelta: { literacy: 10, career: 4, happiness: 2 },
+            investDepthDelta: 5,
             rippleLabel: '화폐개혁 충격 이후 실물 분산 원칙을 세움',
             outcomeText: '종이돈 한 가지에만 기대면 안 된다는 교훈을 몸으로 새겼습니다.',
           };
@@ -1438,15 +1439,15 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return state.housing !== 'owner' && liquid >= 4500
             ? {
                 buyHome: { priceMultiplier: 0.72, ltvRatio: 0.35 },
-                statsDelta: { happiness: 8, literacy: 5, health: 2 },
+                statsDelta: { happiness: 9, literacy: 6, health: 4 },
                 investDepthDelta: 3,
                 addFlags: ['bought_home'],
                 milestoneTag: '전후 내 집 마련',
                 outcomeText: '현금 가치가 흔들리던 시기에 작은 집 한 칸을 사 두어 큰 안정을 얻었습니다.',
               }
             : {
-                statsDelta: { literacy: 5, happiness: 3 },
-                investDepthDelta: 2,
+                statsDelta: { literacy: 6, career: 5, happiness: 5, health: 3 },
+                investDepthDelta: 1,
                 outcomeText: '집 살 밑천이 모자라 전세방 보증금을 지키는 쪽으로 방향을 잡았습니다.',
               };
         },
@@ -1456,9 +1457,9 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '믿을 만한 이웃들과 소액 계를 만들어 목돈을 다시 모으기',
         detail: '은행 밖 생활 금융으로 숨통을 틔웁니다.',
         effect: {
-          cashDeltaMan: 180,
-          statsDelta: { happiness: 6, literacy: 4 },
-          investDepthDelta: 1,
+          cashDeltaMan: 260,
+          statsDelta: { happiness: 8, health: 4, career: 4, literacy: 3 },
+          investDepthDelta: 0,
           outcomeText: '이웃들과 서로 의지하며 작은 목돈을 다시 모아 나갔습니다.',
         },
       },
@@ -1773,7 +1774,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     depthAffinity: 'practical',
     title: '1970년 경부고속도로 개통과 전국 일일 생활권',
     description:
-      '서울과 부산을 잇는 고속도로가 뚫리며 물류와 공장, 강남과 지방 공단 풍경이 하루가 다르게 변하고 있습니다.',
+      '서울과 부산을 잇는 고속도로가 뚫리며 물류와 공장, 한강 이남 영동과 지방 공단 풍경이 하루가 다르게 변하고 있습니다.',
     choices: [
       {
         id: 'work_heavy_industry_boom',
@@ -1801,7 +1802,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
                 krStockDeltaMan: buy,
                 statsDelta: { literacy: 8, happiness: 4 },
                 investDepthDelta: 6,
-                milestoneTag: '강남 개발 초기 투자',
+                milestoneTag: '한강 이남 개발 초기 투자',
                 outcomeText: '배밭이던 한강 남쪽에 다리와 도로가 놓이는 걸 보고 일찍 발을 디뎠습니다.',
               }
             : {
@@ -1946,14 +1947,14 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             preview: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
-              statsDelta: { happiness: 2, literacy: 2 },
+              statsDelta: { happiness: 4, career: 4, literacy: 3 },
               investDepthDelta: 3,
             },
             success: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
               windfallCashMan: Math.round(stake * 0.45),
-              statsDelta: { happiness: 5, literacy: 4 },
+              statsDelta: { happiness: 6, career: 4, literacy: 4 },
               investDepthDelta: 3,
               outcomeText:
                 stake > 0
@@ -1986,7 +1987,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '돈 모임 대신 차와 음식을 나누는 친목 모임만 함께하기',
         detail: '돈 걱정 없이 좋은 이웃 관계를 유지합니다.',
         effect: {
-          statsDelta: { happiness: 8, health: 4 },
+          statsDelta: { happiness: 7, health: 3 },
           investDepthDelta: -1,
           outcomeText: '돈은 섞지 않고 마음만 나누며 오래가는 동네 친구들을 얻었습니다.',
         },
@@ -2011,8 +2012,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '약값을 아끼지 말고 의원 진찰을 받으며 푹 쉬기',
         detail: '당장 돈은 들지만 건강을 온전히 되찾습니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 220),
-          statsDelta: { health: 12, happiness: 5 },
+          cashDeltaMan: -Math.min(state.cashMan, 280),
+          statsDelta: { health: 11, happiness: 5 },
           investDepthDelta: 0,
           outcomeText: '며칠 푹 쉬고 약을 챙겨 먹으니 몸이 한결 가벼워졌습니다.',
         }),
@@ -2022,7 +2023,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '집에서 따뜻한 죽을 끓여 먹으며 이틀만 쉬고 돌아가기',
         detail: '비용을 아끼며 적당히 추스릅니다.',
         effect: {
-          statsDelta: { health: 5, happiness: 3, career: 2 },
+          statsDelta: { health: 6, happiness: 5, career: 4, literacy: 2 },
           investDepthDelta: 0,
           outcomeText: '가족이 끓여 준 죽을 먹고 기운을 차려 다시 일터로 나갔습니다.',
         },
@@ -2032,8 +2033,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '밀린 일감을 놓칠 수 없어 참고 일터에 나가기',
         detail: '당장 수입은 지키지만 체력이 크게 깎입니다.',
         effect: {
-          cashDeltaMan: 260,
-          statsDelta: { career: 5, health: -7, happiness: -2 },
+          cashDeltaMan: 360,
+          statsDelta: { career: 8, literacy: 3, health: -4, happiness: -1 },
           investDepthDelta: 0,
           outcomeText: '일을 마쳐 품삯은 챙겼지만 한동안 잔기침이 오래 따라다녔습니다.',
         },
@@ -2043,7 +2044,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '이번 일을 계기로 새벽 산책과 규칙적인 식사 습관 들이기',
         detail: '앞으로의 건강을 지키는 습관을 만듭니다.',
         effect: {
-          statsDelta: { health: 10, happiness: 6, career: -1 },
+          statsDelta: { health: 8, happiness: 6, literacy: 2, career: -1 },
           investDepthDelta: -1,
           rippleLabel: '아픈 뒤부터 규칙적인 식사와 산책을 지킴',
           outcomeText: '건강을 잃으면 다 잃는다는 생각에 매일 아침 몸을 풀기 시작했습니다.',
@@ -2055,12 +2056,16 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     id: 'hist_general_family_wedding',
     category: 'life',
     minAge: 21,
-    maxAge: 45,
+    maxAge: 42,
     minYear: 1900,
     maxYear: 1974,
-    priority: 70,
+    priority: 92,
     depthAffinity: 'everyday',
-    condition: (state) => !state.flags.includes('married'),
+    condition: (state) =>
+      !state.flags.includes('married') &&
+      !state.flags.includes('single_by_choice') &&
+      !state.flags.includes('divorced') &&
+      state.age >= 21 + (Math.abs(state.profile.seed) % 6),
     title: '중매와 연애, 평생을 함께할 반려자와의 혼사',
     description:
       '집안 어른들과 이웃의 소개로 마음 맞는 인연을 만났습니다. 혼례를 올리고 가정을 꾸릴지, 지금의 자유와 일에 집중할지 정합니다.',
@@ -2069,13 +2074,20 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         id: 'simple_warm_wedding',
         label: '소박하게 혼례를 올리고 맞벌이로 함께 살림 꾸리기',
         detail: '행복과 든든한 동반자를 얻습니다.',
-        effect: (state) => ({
+        effect: (state, market) => ({
           cashDeltaMan: -Math.min(state.cashMan, 450),
-          incomeDeltaMan: 420,
+          incomeDeltaMan: 460,
           livingCostDeltaMan: 220,
-          statsDelta: { happiness: 13, health: 4, career: 2 },
+          statsDelta: { happiness: 13, health: 4, career: 3, literacy: 4 },
           investDepthDelta: 0,
-          addFlags: ['married', 'has_child'],
+          addFlags: ['married'],
+          scheduleEvent: {
+            eventId:
+              market.year <= 1971 ? 'hist_family_childbirth_choice' : 'life_32_childbirth_choice',
+            arcId: 'family_cycle',
+            delayYears: 3,
+            windowYears: 7,
+          },
           milestoneTag: '가정 꾸리기',
           rippleLabel: '반려자와 함께 소박한 가정을 세움',
           outcomeText: '화려하지는 않아도 웃음이 끊이지 않는 따뜻한 가정을 꾸렸습니다.',
@@ -2085,14 +2097,22 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         id: 'grand_family_feast',
         label: '동네 잔치를 크게 열어 양가 어른들 체면을 세워 드리기',
         detail: '지출은 크지만 양가 유대와 기쁨이 큽니다.',
-        effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 950),
-          incomeDeltaMan: 350,
-          livingCostDeltaMan: 280,
-          statsDelta: { happiness: 15, health: 2, literacy: -1 },
+        effect: (state, market) => ({
+          cashDeltaMan: -Math.min(state.cashMan, 900),
+          incomeDeltaMan: 400,
+          livingCostDeltaMan: 260,
+          statsDelta: { happiness: 15, health: 2, career: 4, literacy: -1 },
           investDepthDelta: -1,
-          addFlags: ['married', 'has_child'],
+          addFlags: ['married'],
+          scheduleEvent: {
+            eventId:
+              market.year <= 1971 ? 'hist_family_childbirth_choice' : 'life_32_childbirth_choice',
+            arcId: 'family_cycle',
+            delayYears: 3,
+            windowYears: 7,
+          },
           milestoneTag: '성대한 혼례',
+          rippleLabel: '온 동네 축복 속에 혼례를 올리고 가정을 세움',
           outcomeText: '모아 둔 돈이 제법 들었지만 온 동네 축복 속에 잊지 못할 혼례를 올렸습니다.',
         }),
       },
@@ -2101,9 +2121,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '집 한 칸과 일터 기반을 조금 더 다진 뒤 생각하기',
         detail: '경제 기반을 먼저 세웁니다.',
         effect: {
-          incomeDeltaMan: 300,
-          statsDelta: { career: 6, literacy: 5, happiness: 1 },
+          incomeDeltaMan: 320,
+          statsDelta: { career: 6, literacy: 6, happiness: 2 },
           investDepthDelta: 2,
+          rippleLabel: '혼사를 미루고 살림 밑천을 먼저 모음',
           outcomeText: '당장 혼사보다 살림 밑천을 먼저 충분히 모아 두기로 했습니다.',
         },
       },
@@ -2112,9 +2133,91 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '혼자만의 자유와 일에 집중하며 홀로 살아가기',
         detail: '지출 부담이 낮고 이동이 자유롭습니다.',
         effect: {
-          statsDelta: { career: 5, health: 5, happiness: 5 },
+          livingCostDeltaMan: -100,
+          statsDelta: { career: 6, literacy: 5, health: 5, happiness: 5 },
           investDepthDelta: 1,
+          addFlags: ['single_by_choice'],
+          milestoneTag: '홀로서기 선택',
+          rippleLabel: '혼인 대신 홀로 책임지는 자립 일상을 택함',
           outcomeText: '누구에게도 얽매이지 않고 스스로 책임지는 단단한 일상을 택했습니다.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'hist_family_childbirth_choice',
+    category: 'life',
+    minAge: 23,
+    maxAge: 44,
+    minYear: 1900,
+    maxYear: 1974,
+    priority: 92,
+    depthAffinity: 'everyday',
+    condition: (state) =>
+      state.flags.includes('married') &&
+      !state.flags.includes('has_child') &&
+      !state.flags.includes('dink_couple'),
+    title: '혼인 뒤 새 식구 맞이할 준비와 살림 고민',
+    description: (_state, market) =>
+      market.year < 1955
+        ? '혼례를 올린 뒤 양가 어른들이 슬슬 아이 소식을 기다립니다. 빠듯한 세월 속에 새 식구를 맞을지, 둘이서 살림 기반을 먼저 세울지 의논합니다.'
+        : '혼인 후 몇 해가 지나며 아이를 낳아 기를지 부부가 진지하게 이야기합니다. 양육 부담과 집안의 기대 사이에서 앞으로의 살림을 정합니다.',
+    choices: [
+      {
+        id: 'hist_have_child_warm',
+        label: '아이를 낳아 기르며 가계와 일손을 새로 맞추기',
+        detail: '양육비는 늘지만 가정의 기쁨과 삶의 원동력이 커집니다.',
+        effect: (state) => ({
+          cashDeltaMan: -Math.min(state.cashMan, 220),
+          livingCostDeltaMan: 260,
+          statsDelta: { career: 3, happiness: 14, health: -1, literacy: 3 },
+          investDepthDelta: 0,
+          addFlags: ['has_child'],
+          milestoneTag: '새 식구 출산',
+          rippleLabel: '아이를 맞이하며 가정의 책임을 안음',
+          outcomeText: '어려운 시절이지만 아이 웃음소리가 집안에 퍼지며 일할 힘이 새로 솟았습니다.',
+        }),
+      },
+      {
+        id: 'hist_have_child_hometown',
+        label: '친정과 본가 가까운 곳에서 가족 도움을 받으며 아이 키우기',
+        detail: '생활비와 체력 부담을 줄이며 온 가족이 함께 아이를 키웁니다.',
+        effect: (state) => ({
+          cashDeltaMan: -Math.min(state.cashMan, 120),
+          livingCostDeltaMan: 150,
+          statsDelta: { happiness: 11, health: 5, career: 1, literacy: 2 },
+          investDepthDelta: 0,
+          addFlags: ['has_child'],
+          milestoneTag: '온 가족 육아 시작',
+          rippleLabel: '가족과 이웃의 도움으로 아이를 길러 냄',
+          outcomeText: '집안 어른들과 이웃의 도움을 나누며 빠듯한 살림 속에서도 아이를 건강히 키웠습니다.',
+        }),
+      },
+      {
+        id: 'hist_couple_focus_livelihood',
+        label: '아이 없이 부부 둘이서 장사와 일터 기반부터 차근차근 다지기',
+        detail: '둘만의 소득과 저축 여력을 온전히 살림 확장에 모읍니다.',
+        effect: {
+          incomeDeltaMan: 340,
+          livingCostDeltaMan: -100,
+          statsDelta: { career: 6, literacy: 7, happiness: 6, health: 4 },
+          investDepthDelta: 2,
+          addFlags: ['dink_couple'],
+          milestoneTag: '부부 중심 살림 선택',
+          rippleLabel: '자녀 없이 부부 둘의 살림과 저축에 집중함',
+          outcomeText: '주변의 시선보다 두 사람의 살림과 생계 기반을 먼저 세우며 여유로운 가계를 꾸렸습니다.',
+        },
+      },
+      {
+        id: 'hist_delay_save_home',
+        label: '셋방을 벗어나 집 한 칸 마련할 때까지 출산 계획을 미루기',
+        detail: '지출을 아끼고 주거 안정을 먼저 챙깁니다.',
+        effect: {
+          livingCostDeltaMan: -140,
+          statsDelta: { career: 5, literacy: 8, health: 4, happiness: 4 },
+          investDepthDelta: 1,
+          rippleLabel: '주거 안정을 먼저 챙기며 출산을 미룸',
+          outcomeText: '당장 부담을 늘리기보다 내 집 터전을 먼저 다지며 다음 기회를 기다리기로 했습니다.',
         },
       },
     ],
@@ -2139,7 +2242,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 180),
           livingCostDeltaMan: -60,
-          statsDelta: { literacy: 5, health: 5, happiness: 4 },
+          statsDelta: { literacy: 6, health: 5, happiness: 3 },
           investDepthDelta: 1,
           outcomeText: '부지런히 준비해 둔 덕분에 한겨울 추위에도 따뜻하고 알뜰하게 보냈습니다.',
         }),
@@ -2149,7 +2252,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '현금을 아껴 두었다가 필요할 때마다 조금씩 사 쓰기',
         detail: '수중 현금을 유지하며 유연하게 씁니다.',
         effect: {
-          statsDelta: { happiness: 3, career: 2, literacy: 1 },
+          livingCostDeltaMan: -80,
+          statsDelta: { happiness: 6, health: 4, career: 4, literacy: 3 },
           investDepthDelta: 0,
           outcomeText: '한꺼번에 큰돈을 쓰지 않고 형편에 맞춰 그때그때 장을 보았습니다.',
         },
@@ -2159,7 +2263,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '이웃들과 함께 김장을 담그고 땔감도 공동으로 구하기',
         detail: '비용을 줄이면서 따뜻한 인심을 나눕니다.',
         effect: {
-          statsDelta: { happiness: 9, health: 5, literacy: 3 },
+          statsDelta: { happiness: 8, health: 4, literacy: 1 },
           investDepthDelta: 0,
           outcomeText: '마당에 둘러앉아 김치를 담그고 수육을 나누며 정겨운 가을을 보냈습니다.',
         },
@@ -2169,8 +2273,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '살림 준비는 간소하게 줄이고 밀린 일감으로 수입 늘리기',
         detail: '소득을 늘려 겨울 비용을 충당합니다.',
         effect: {
-          cashDeltaMan: 220,
-          statsDelta: { career: 6, health: -2 },
+          cashDeltaMan: 260,
+          statsDelta: { career: 7, literacy: 2, health: -1 },
           investDepthDelta: 1,
           outcomeText: '바쁜 가을 철 일감을 더 맡아 넉넉하게 겨울 생활비를 마련했습니다.',
         },
@@ -2196,7 +2300,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '수리비는 들지만 오랫동안 안심하고 삽니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 320),
-          statsDelta: { health: 6, happiness: 6, literacy: 2 },
+          statsDelta: { health: 7, happiness: 6, literacy: 2 },
           investDepthDelta: 0,
           outcomeText: '비를 새지 않게 말끔히 고치고 나니 큰 비가 와도 발 뻗고 잤습니다.',
         }),
@@ -2206,7 +2310,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '이웃 손을 빌려 직접 기와와 흙담을 손보기',
         detail: '돈을 아끼고 손재주가 늡니다.',
         effect: {
-          statsDelta: { career: 4, happiness: 6, health: -1 },
+          statsDelta: { career: 6, happiness: 7, health: 1, literacy: 2 },
           investDepthDelta: 0,
           outcomeText: '온몸에 흙이 묻었지만 비용을 크게 아끼고 이웃과 막걸리 한 잔을 나눴습니다.',
         },
@@ -2217,7 +2321,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '이사 비용은 들지만 주거 환경이 나아집니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 400),
-          statsDelta: { happiness: 7, health: 5, literacy: 3 },
+          statsDelta: { happiness: 7, health: 6, literacy: 3 },
           investDepthDelta: 1,
           outcomeText: '볕 잘 드는 새 골목으로 옮겨 가족들 얼굴이 한결 밝아졌습니다.',
         }),
@@ -2227,9 +2331,9 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '당장 새는 곳만 임시로 막고 목돈은 그대로 지키기',
         detail: '저축을 지키지만 불편이 조금 남습니다.',
         effect: {
-          windfallCashMan: 220,
-          livingCostDeltaMan: -120,
-          statsDelta: { literacy: 7, career: 6, happiness: 3, health: 1 },
+          windfallCashMan: 160,
+          livingCostDeltaMan: -100,
+          statsDelta: { literacy: 7, career: 4, happiness: 1, health: 0 },
           investDepthDelta: 2,
           outcomeText: '큰 지출을 미루고 종잣돈을 지켜 다음 기회를 기다리기로 했습니다.',
         },

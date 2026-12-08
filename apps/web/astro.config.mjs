@@ -28,6 +28,9 @@ function react19CloudflareEdgeAlias() {
 
 export default defineConfig({
   output: 'server',
+  devToolbar: {
+    enabled: false,
+  },
   adapter: cloudflare({
     platformProxy: {
       enabled: true,

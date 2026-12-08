@@ -277,6 +277,8 @@ function ResearchCard({
               <img
                 src={item.coverImageUrl}
                 alt={item.title}
+                width={128}
+                height={80}
                 loading="lazy"
                 className="h-24 w-full rounded-lg object-cover sm:h-20 sm:w-32"
               />

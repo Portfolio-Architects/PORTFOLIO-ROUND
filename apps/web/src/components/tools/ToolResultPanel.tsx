@@ -132,7 +132,7 @@ export function ToolResultPanel({
   );
 
   const rankingModeLabel =
-    ranking.mode === 'live' ? '실제 참여자 기준' : '세법 시나리오 기준선';
+    ranking.mode === 'live' ? '실제 참여자 기준' : '세법 시나리오 기준';
 
   const sharePayload: ShareCardPayload = useMemo(
     () => ({
@@ -335,13 +335,7 @@ export function ToolResultPanel({
                   {ranking.bandFallbackToAll ? ' (전체 구간 통합)' : ''}
                 </>
               ) : (
-                <>
-                  세법 시나리오 기준선 (실집계 전환{' '}
-                  <span className="font-mono-num">
-                    {ranking.totalToolSubmissions}/{ranking.liveThreshold}
-                  </span>
-                  )
-                </>
+                <>세법 시나리오 기준</>
               )}
             </p>
           </div>
@@ -377,7 +371,7 @@ export function ToolResultPanel({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-[3px] bg-[var(--surface-recessed)]">
                   <div
-                    className="h-full rounded-[3px] transition-all duration-300"
+                    className="h-full rounded-[3px] transition-[width] duration-300"
                     style={{
                       width: `${Math.max(4, Math.min(100, entry.sharePct))}%`,
                       backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
@@ -405,7 +399,7 @@ export function ToolResultPanel({
           className="w-full rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {submitState === 'submitting'
-            ? '익명 통계 기록 중...'
+            ? '익명 통계 기록 중…'
             : submitState === 'recorded' || submitState === 'duplicate'
               ? '오늘 결과 기록 완료'
               : '내 결과 익명 랭킹에 기록'}
@@ -450,7 +444,7 @@ export function ToolResultPanel({
             className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] disabled:opacity-50"
           >
             {pngStatus === 'saving'
-              ? '이미지 생성 중...'
+              ? '이미지 생성 중…'
               : pngStatus === 'saved'
                 ? 'PNG 저장 완료'
                 : '성적표 PNG 저장'}

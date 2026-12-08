@@ -32,7 +32,13 @@ export function inferRippleCategory(
 ): CumulativeRipple['category'] {
   if (age < 20) return 'habit';
   if (/인공|바이오|전쟁|피난|외환위기|IMF|금융위기|코로나|화폐/.test(label)) return 'era';
-  if (/결혼|자녀|가족|부모|손주|간병|유산/.test(label)) return 'family';
+  if (
+    /결혼|혼례|비혼|딩크|출산|육아|자녀|이혼|재혼|졸혼|별거|동거|한부모|부부|반려자|동반|가정|가족|부모|손주|간병|유산/.test(
+      label,
+    )
+  ) {
+    return 'family';
+  }
   if (/건강|운동|수술|입원|요양|회복/.test(label)) return 'health';
   if (eventCategory === 'career') return 'career';
   if (eventCategory === 'market') return 'finance';

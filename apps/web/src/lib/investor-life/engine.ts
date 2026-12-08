@@ -412,10 +412,24 @@ function isEventEligibleForDepth(ev: LifeEventDefinition, investDepth: number): 
   return true;
 }
 
+const CORE_FAMILY_CROSSROAD_IDS = new Set<string>([
+  'life_29_marriage_decision',
+  'hist_general_family_wedding',
+  'life_32_childbirth_choice',
+  'hist_family_childbirth_choice',
+  'life_40_single_midlife_crossroad',
+  'life_40_midlife_divorce_crossroad',
+  'life_46_remarriage_rebuild_crossroad',
+  'senior_65_twilight_divorce_jolhon',
+]);
+
 function getDepthAffinityAdjustment(
   ev: LifeEventDefinition,
   tier: InvestDepthTier,
 ): { prioShift: number; weightMult: number } {
+  if (CORE_FAMILY_CROSSROAD_IDS.has(ev.id)) {
+    return { prioShift: 0, weightMult: 1 };
+  }
   const aff = ev.depthAffinity;
   if (!aff) return { prioShift: 0, weightMult: 1 };
   if (tier === 'everyday') {
@@ -450,9 +464,17 @@ function findUnseenMortalityCrisis(
       hasAtLeastThreeVisibleChoices(ev, state, market),
   );
   if (candidates.length === 0) return { event: null, nextRngState: rngState };
+  const weights = candidates.map((ev) => (ev.maxYear !== undefined ? 3 : 1));
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
   const step = nextRandom(rngState);
-  const idx = Math.min(candidates.length - 1, Math.floor(step.value * candidates.length));
-  return { event: candidates[idx]!, nextRngState: step.nextState };
+  let cursor = step.value * totalWeight;
+  for (let i = 0; i < candidates.length; i += 1) {
+    cursor -= weights[i]!;
+    if (cursor <= 0) {
+      return { event: candidates[i]!, nextRngState: step.nextState };
+    }
+  }
+  return { event: candidates[candidates.length - 1]!, nextRngState: step.nextState };
 }
 
 function hasAnyUnseenMortalityCrisis(state: LifeSimState, market: YearlyMarketData): boolean {
@@ -953,6 +975,7 @@ export function quickSellHome(state: LifeSimState): LifeSimState {
     housing: 'jeonse',
     homeValueMan: 0,
     mortgageDebtMan: 0,
+    reverseMortgageActive: false,
     cashMan,
     otherDebtMan,
     flags,
@@ -991,7 +1014,8 @@ function applyChoiceEffect(
   const shouldSellExistingHome =
     effect.sellHome ||
     (effect.setHousing !== undefined && effect.setHousing !== 'owner' && !effect.buyHome);
-  if (shouldSellExistingHome && homeValueMan > 0) {
+  const soldExistingHome = Boolean(shouldSellExistingHome && homeValueMan > 0);
+  if (soldExistingHome) {
     const netSale = cleanMan(homeValueMan * 0.97) - mortgageDebtMan;
     if (netSale >= 0) {
       buckets.cashMan = cleanMan(buckets.cashMan + netSale);
@@ -1331,7 +1355,10 @@ function applyChoiceEffect(
     0,
     cleanMan(state.bioMaintenanceCostMan + (effect.bioMaintenanceDeltaMan ?? 0)),
   );
-  const reverseMortgageActive = state.reverseMortgageActive || Boolean(effect.enableReverseMortgage);
+  const reverseMortgageActive =
+    housing === 'owner' &&
+    homeValueMan > 0 &&
+    ((!soldExistingHome && state.reverseMortgageActive) || Boolean(effect.enableReverseMortgage));
 
   let investDepthDelta = effect.investDepthDelta;
   if (investDepthDelta === undefined) {
@@ -1478,20 +1505,28 @@ function settleOneCalendarYear(
     }
   }
 
-  // Age 60 pension auto-initialization (fires once if player hasn't already configured pension)
+  // Age 60 pension initialization: guarantees base national pension is never cancelled by small
+  // pre-60 personal pension add-ons, and always credits the pension_disciplined habit bonus once.
   if (curState.age >= 60 && !nextFlags.includes('senior_pension_initialized')) {
     nextFlags.push('senior_pension_initialized');
-    if (annualPensionMan <= 0) {
-      const basePension =
-        market.year < 1988
-          ? 420
-          : career === 'public_servant'
-            ? 2040
-            : curState.profile.birthTier === 'top5' || curState.profile.birthTier === 'upper'
-              ? 1380
-              : 1080;
-      const habitBonus = nextFlags.includes('pension_routine') ? 360 : 0;
-      annualPensionMan = cleanMan(basePension + habitBonus);
+    const basePension =
+      market.year < 1988
+        ? 420
+        : career === 'public_servant'
+          ? 1680
+          : curState.profile.birthTier === 'top5' || curState.profile.birthTier === 'upper'
+            ? 1120
+            : curState.profile.birthTier === 'middle'
+              ? 880
+              : curState.profile.birthTier === 'lower'
+                ? 780
+                : 660;
+    const habitBonus = nextFlags.includes('pension_disciplined') ? 200 : 0;
+    const configuredThreshold = market.year < 1988 ? 360 : 800;
+    if (annualPensionMan < configuredThreshold) {
+      annualPensionMan = cleanMan(annualPensionMan + basePension + habitBonus);
+    } else if (habitBonus > 0) {
+      annualPensionMan = cleanMan(annualPensionMan + habitBonus);
     }
   }
 
@@ -1715,18 +1750,39 @@ function settleOneCalendarYear(
     }
 
     const activeWage = career === 'retired' ? 0 : annualIncomeMan;
+    const currentFinancialMan =
+      buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan;
+    // Korea Basic Pension (기초연금, 2014+) & prior senior welfare allowance (1998+) for low-asset retirees
+    const basicPensionAdd =
+      curState.age >= 65 &&
+      market.year >= 2014 &&
+      activeWage === 0 &&
+      annualPensionMan < 1200 &&
+      currentFinancialMan < 12000
+        ? 380
+        : curState.age >= 65 &&
+            market.year >= 1998 &&
+            activeWage === 0 &&
+            annualPensionMan < 900 &&
+            currentFinancialMan < 6000
+          ? 240
+          : 0;
+    const maxReverseMortgageDebt = cleanMan(homeValueMan * 0.85);
+    const reverseMortgageHeadroom = Math.max(0, maxReverseMortgageDebt - mortgageDebtMan);
     const reverseMortgagePayout =
-      curState.reverseMortgageActive && homeValueMan > mortgageDebtMan
-        ? Math.min(
-            cleanMan(homeValueMan - mortgageDebtMan),
-            cleanMan(homeValueMan * 0.028),
-          )
+      curState.reverseMortgageActive && reverseMortgageHeadroom > 0
+        ? Math.min(reverseMortgageHeadroom, cleanMan(homeValueMan * 0.028))
         : 0;
     if (reverseMortgagePayout > 0) {
       mortgageDebtMan = cleanMan(mortgageDebtMan + reverseMortgagePayout);
     }
+    // Korean statutory reverse mortgage (주택연금) is non-recourse: debt cannot exceed home value after a crash
+    if (curState.reverseMortgageActive && mortgageDebtMan > homeValueMan) {
+      mortgageDebtMan = homeValueMan;
+    }
 
-    const totalSeniorInflow = annualPensionMan + activeWage + reverseMortgagePayout;
+    const totalSeniorInflow =
+      annualPensionMan + basicPensionAdd + activeWage + reverseMortgagePayout;
 
     let housingCost = 0;
     let mortgagePrincipalPay = 0;
@@ -1751,6 +1807,14 @@ function settleOneCalendarYear(
       }
     }
 
+    // Retirees holding high-interest unsecured debt alongside idle excess cash above a 1,500만 emergency buffer
+    // retire expensive otherDebtMan before paying another year of deadweight interest.
+    if (otherDebtMan > 0 && buckets.cashMan > 1500) {
+      const idleDebtPay = Math.min(otherDebtMan, cleanMan(buckets.cashMan - 1500));
+      buckets.cashMan = cleanMan(buckets.cashMan - idleDebtPay);
+      otherDebtMan = cleanMan(otherDebtMan - idleDebtPay);
+    }
+
     const realOtherRatePct = clamp(market.loanRatePct + 1.2 - effectiveInflation * 0.5, 2.5, 9.5);
     const otherInterest = cleanMan(otherDebtMan * (realOtherRatePct / 100));
 
@@ -1759,7 +1823,7 @@ function settleOneCalendarYear(
       bioMaintenanceCostMan = Math.min(18000, cleanMan(bioMaintenanceCostMan * 1.04));
     }
 
-    const medicalCareAdd =
+    const rawMedicalCareAdd =
       curState.age >= 80
         ? nextStats.health < 45
           ? 340
@@ -1767,22 +1831,39 @@ function settleOneCalendarYear(
         : nextStats.health < 40
           ? 200
           : 60;
+    // Health insurance out-of-pocket cap (본인부담상한제) protects low-asset retirees from runaway medical bills
+    const medicalCareAdd =
+      currentFinancialMan < 3000 && activeWage === 0
+        ? Math.min(rawMedicalCareAdd, 120)
+        : rawMedicalCareAdd;
+    const ageLivingFactor =
+      curState.age >= 85 ? 0.66 : curState.age >= 75 ? 0.75 : 0.84;
+    const liquidityTightenFactor =
+      currentFinancialMan < 2500
+        ? 0.72
+        : currentFinancialMan < 6000
+          ? 0.86
+          : 1.0;
     const baseSeniorLiving = cleanMan(
       curState.annualLivingCostMan *
         regionMeta.livingCostMultiplier *
-        (curState.age >= 75 ? 0.65 : 0.74),
+        ageLivingFactor *
+        liquidityTightenFactor,
     );
     const totalOutflow =
       baseSeniorLiving + medicalCareAdd + housingCost + otherInterest + bioMaintenanceCostMan;
     const seniorSurplus = totalSeniorInflow - totalOutflow;
 
-    if (mortgagePrincipalPay > 0) {
-      mortgageDebtMan = Math.max(0, cleanMan(mortgageDebtMan - mortgagePrincipalPay));
-    }
-
     const unpaidIdx = nextFlags.indexOf('bio_maintenance_unpaid');
+    const canClearUnpaidBio = curState.bioAugmentLevel === 0 || bioMaintenanceCostMan > 180;
     if (seniorSurplus >= 0) {
-      if (unpaidIdx !== -1) nextFlags.splice(unpaidIdx, 1);
+      if (mortgagePrincipalPay > 0) {
+        mortgageDebtMan = Math.max(0, cleanMan(mortgageDebtMan - mortgagePrincipalPay));
+      }
+      if (unpaidIdx !== -1 && canClearUnpaidBio) nextFlags.splice(unpaidIdx, 1);
+      if (curState.bioAugmentLevel >= 1 && bioMaintenanceCostMan === 0 && unpaidIdx === -1) {
+        nextFlags.push('bio_maintenance_unpaid');
+      }
       let investable = seniorSurplus;
       if (otherDebtMan > 0 && investable > 0) {
         const payOther = Math.min(otherDebtMan, cleanMan(investable * 0.6));
@@ -1790,18 +1871,28 @@ function settleOneCalendarYear(
         investable = cleanMan(investable - payOther);
       }
       if (investable > 0) {
-        // Senior surpluses tilt conservatively toward cash + balanced allocation
+        // Senior surpluses tilt conservatively toward cash + balanced allocation with exact double-entry conservation
         const addCash = cleanMan(investable * Math.max(0.45, curState.allocation.cashPct / 100));
         const rem = Math.max(0, investable - addCash);
-        const eqWeight = Math.max(
-          1,
+        const eqSum =
           curState.allocation.krStockPct +
-            curState.allocation.usStockPct +
-            curState.allocation.highRiskPct,
-        );
-        const addKr = cleanMan((rem * curState.allocation.krStockPct) / eqWeight);
-        const addUs = cleanMan((rem * curState.allocation.usStockPct) / eqWeight);
-        const addHr = Math.max(0, rem - addKr - addUs);
+          curState.allocation.usStockPct +
+          curState.allocation.highRiskPct;
+        let addKr = 0;
+        let addUs = 0;
+        let addHr = 0;
+        if (rem > 0 && eqSum > 0) {
+          if (curState.allocation.highRiskPct === 0) {
+            addKr = cleanMan((rem * curState.allocation.krStockPct) / eqSum);
+            addUs = Math.max(0, rem - addKr);
+          } else {
+            addKr = cleanMan((rem * curState.allocation.krStockPct) / eqSum);
+            addUs = cleanMan((rem * curState.allocation.usStockPct) / eqSum);
+            addHr = Math.max(0, rem - addKr - addUs);
+          }
+        } else if (rem > 0) {
+          buckets.cashMan = cleanMan(buckets.cashMan + rem);
+        }
         buckets.cashMan = cleanMan(buckets.cashMan + addCash);
         buckets.krStockMan = cleanMan(buckets.krStockMan + addKr);
         buckets.usStockMan = cleanMan(buckets.usStockMan + addUs);
@@ -1809,28 +1900,42 @@ function settleOneCalendarYear(
       }
     } else {
       let { remainingShortfall } = withdrawFromFinancialAssets(buckets, -seniorSurplus);
-      // Senior homeowners automatically tap home equity (reverse mortgage / downsizing) before unsecured debt
-      if (remainingShortfall > 0 && curState.housing === 'owner' && homeValueMan > mortgageDebtMan) {
-        const equityTap = Math.min(remainingShortfall, cleanMan(homeValueMan - mortgageDebtMan));
+      // Only reduce mortgageDebtMan by the portion of mortgagePrincipalPay actually funded by income or liquid assets
+      // (prevents underwater/cash-zero seniors from receiving free mortgage principal forgiveness).
+      if (mortgagePrincipalPay > 0) {
+        const paidPrincipal = Math.max(0, cleanMan(mortgagePrincipalPay - remainingShortfall));
+        const unpaidPrincipal = cleanMan(mortgagePrincipalPay - paidPrincipal);
+        if (paidPrincipal > 0) {
+          mortgageDebtMan = Math.max(0, cleanMan(mortgageDebtMan - paidPrincipal));
+        }
+        if (unpaidPrincipal > 0) {
+          remainingShortfall = Math.max(0, cleanMan(remainingShortfall - unpaidPrincipal));
+        }
+      }
+      // Senior homeowners tap home equity up to 85% LTV (reverse mortgage / downsizing) so price dips don't create negative equity
+      const maxTapDebt = cleanMan(homeValueMan * 0.85);
+      if (remainingShortfall > 0 && curState.housing === 'owner' && maxTapDebt > mortgageDebtMan) {
+        const equityTap = Math.min(remainingShortfall, cleanMan(maxTapDebt - mortgageDebtMan));
         mortgageDebtMan = cleanMan(mortgageDebtMan + equityTap);
         remainingShortfall = cleanMan(remainingShortfall - equityTap);
       }
       if (remainingShortfall > 0) {
-        if (bioMaintenanceCostMan > 0 && unpaidIdx === -1) {
+        // Retirees with depleted assets are cushioned by basic pension, health-insurance cap, and public care
+        // rather than receiving unrealistic multi-thousand-man unsecured bank loans at ages 80-100.
+        if (bioMaintenanceCostMan > 0) {
+          if (unpaidIdx === -1) {
+            nextFlags.push('bio_maintenance_unpaid');
+            bioMaintenanceCostMan = Math.min(bioMaintenanceCostMan, 180);
+          } else {
+            bioMaintenanceCostMan = 0;
+          }
+        } else if (curState.bioAugmentLevel >= 1 && unpaidIdx === -1) {
           nextFlags.push('bio_maintenance_unpaid');
         }
-        // Public senior welfare / health-insurance safety net caps unsecured debt spiral
-        const nonBioCap = otherDebtMan >= 1200 ? 0 : Math.min(remainingShortfall, 1200 - otherDebtMan);
-        const bioCap =
-          bioMaintenanceCostMan > 0 && otherDebtMan < 3500
-            ? Math.min(remainingShortfall, 3500 - otherDebtMan, 450)
-            : 0;
-        const addedDebt = Math.max(nonBioCap, bioCap);
-        if (addedDebt > 0) {
-          otherDebtMan = cleanMan(otherDebtMan + addedDebt);
-        }
-      } else if (unpaidIdx !== -1) {
+      } else if (unpaidIdx !== -1 && canClearUnpaidBio) {
         nextFlags.splice(unpaidIdx, 1);
+      } else if (curState.bioAugmentLevel >= 1 && bioMaintenanceCostMan === 0 && unpaidIdx === -1) {
+        nextFlags.push('bio_maintenance_unpaid');
       }
     }
 

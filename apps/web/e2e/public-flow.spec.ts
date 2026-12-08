@@ -28,11 +28,78 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.getByTestId('signature-donut')).toBeVisible();
     await expect(page.getByTestId('unified-feed-list')).toBeVisible();
 
-    // Public header & footer MUST NOT expose CMS links
+    // Public header & footer MUST NOT expose CMS links; skip link & preconnects exist
     await expect(page.locator('header a[href^="/admin"]')).toHaveCount(0);
     await expect(page.locator('footer a[href^="/admin"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="/about"]')).toBeVisible();
     await expect(page.locator('footer a[href="/privacy"]')).toBeVisible();
+    await expect(page.locator('a[href="#main-content"]')).toHaveText('본문 바로가기');
+    await expect(page.locator('main#main-content')).toHaveAttribute('tabindex', '-1');
+    await expect(page.locator('link[rel="preconnect"][href="https://cdn.jsdelivr.net"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="preconnect"][href="https://fonts.googleapis.com"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="preconnect"][href="https://fonts.gstatic.com"]')).toHaveCount(1);
+
+    // Search input keyboard focus outline renders visibly (solid 2px, not cancelled by focus:outline-none)
+    const isDesktop = (page.viewportSize()?.width ?? 1280) >= 1024;
+    if (isDesktop) {
+      await page.locator('header[data-site-nav] a[data-nav-tab="research"]').focus();
+      await page.keyboard.press('Tab');
+      const searchOutline = await page.locator('#global-header-search').evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          isActive: document.activeElement === el,
+          outlineStyle: cs.outlineStyle,
+          outlineWidth: cs.outlineWidth,
+        };
+      });
+      expect(searchOutline).toEqual({
+        isActive: true,
+        outlineStyle: 'solid',
+        outlineWidth: '2px',
+      });
+    } else {
+      await page.locator('#mobile-search-toggle').click();
+      await expect(page.locator('#mobile-header-search')).toBeVisible();
+      await page.locator('#mobile-search-drawer button[type="submit"]').focus();
+      await page.keyboard.press('Shift+Tab');
+      const mobileSearchOutline = await page.locator('#mobile-header-search').evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          isActive: document.activeElement === el,
+          outlineStyle: cs.outlineStyle,
+          outlineWidth: cs.outlineWidth,
+        };
+      });
+      expect(mobileSearchOutline).toEqual({
+        isActive: true,
+        outlineStyle: 'solid',
+        outlineWidth: '2px',
+      });
+      await page.locator('#mobile-search-close').click();
+    }
+
+    // Keyboard Tab onto a sector bubble reveals its dedicated SVG focus ring
+    await page.locator('[data-period-btn="1m"]').focus();
+    let focusedBubbleRingOpacity = '0';
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press('Tab');
+      const isBubble = await page.evaluate(() =>
+        Boolean(document.activeElement?.classList.contains('sector-bubble-group')),
+      );
+      if (isBubble) {
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const ring = document.activeElement?.querySelector('.sector-bubble-focus-ring');
+              return ring ? Number.parseFloat(getComputedStyle(ring).opacity) : 0;
+            }),
+          )
+          .toBeGreaterThan(0.95);
+        focusedBubbleRingOpacity = '1';
+        break;
+      }
+    }
+    expect(focusedBubbleRingOpacity).toBe('1');
 
     // Default market period is '1d' ('1일')
     await expect(page.locator('[data-period-btn="1d"]')).toHaveAttribute('aria-pressed', 'true');
@@ -167,9 +234,11 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     if (viewport.width < 1024) {
       const mobileToc = page.getByTestId('mobile-toc');
       await expect(mobileToc).toBeVisible();
-      await expect(mobileToc).toHaveAttribute('open', '');
+      await expect(mobileToc).not.toHaveAttribute('open', '');
       expect(hybridOrder.mobileTocTop).not.toBeNull();
       expect(hybridOrder.mobileTocTop!).toBeLessThan(hybridOrder.proseTop);
+      await mobileToc.locator('summary').click();
+      await expect(mobileToc).toHaveAttribute('open', '');
       tocNav = page.locator('nav[aria-label="모바일 본문 목차"]');
     }
     await expect(tocNav).toBeVisible();
@@ -182,6 +251,10 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(firstTocHref).toBeTruthy();
     expect(firstTocHref).not.toContain('39');
     await expect(page.locator(`.editorial-prose [id="${firstTocHref!.slice(1)}"]`)).toBeVisible();
+    if (viewport.width < 1024) {
+      await tocNav.locator('a').first().click();
+      await expect(page.getByTestId('mobile-toc')).not.toHaveAttribute('open', '');
+    }
 
     // Legacy mini-map stays hidden when enable_map is OFF; TradingView company charts & links are enabled
     await expect(page.getByTestId('briefing-legacy-minimap')).toHaveCount(0);
@@ -228,7 +301,10 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const colViewport = page.viewportSize()!;
     let colToc = page.locator('nav[aria-label="본문 목차"]');
     if (colViewport.width < 1024) {
-      await expect(page.getByTestId('mobile-toc')).toHaveAttribute('open', '');
+      const mobileColToc = page.getByTestId('mobile-toc');
+      await expect(mobileColToc).not.toHaveAttribute('open', '');
+      await mobileColToc.locator('summary').click();
+      await expect(mobileColToc).toHaveAttribute('open', '');
       colToc = page.locator('nav[aria-label="모바일 본문 목차"]');
     }
     await expect(colToc).toBeVisible();
@@ -340,10 +416,16 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     }
     const darkStyles = await page.evaluate(() => {
       const body = getComputedStyle(document.body);
-      return { bodyBg: body.backgroundColor, bodyColor: body.color };
+      const html = getComputedStyle(document.documentElement);
+      return {
+        bodyBg: body.backgroundColor,
+        bodyColor: body.color,
+        colorScheme: html.colorScheme,
+      };
     });
     expect(darkStyles.bodyBg).toBe('rgb(20, 19, 18)'); // #141312
     expect(darkStyles.bodyColor).toBe('rgb(237, 235, 230)'); // #EDEBE6
+    expect(darkStyles.colorScheme).toBe('dark');
     if (isDesktopViewport) {
       await page.locator('#theme-toggle-btn').click();
     } else {
@@ -615,12 +697,94 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       expect(checks.mastheadTop).toBe(0);
       expect(checks.mastheadHeight).toBeLessThanOrEqual(115);
       expect(checks.spRect.top).toBeGreaterThanOrEqual(checks.fxRect.bottom);
+
+      // 360px narrow mobile audit: brand, USD/KRW anchor & search button never overlap and nav fits 4 tabs cleanly
+      await page.setViewportSize({ width: 360, height: 640 });
+      const narrowMasthead = await page.evaluate(() => {
+        const brand = document.querySelector('a[data-masthead-brand]')!.getBoundingClientRect();
+        const fx = document.querySelector('[data-market-item="usdkrw"]')!.getBoundingClientRect();
+        const searchBtn = document.getElementById('mobile-search-toggle')!.getBoundingClientRect();
+        const nav = document.querySelector('header[data-site-nav] nav')!;
+        return {
+          brandRight: brand.right,
+          fxLeft: fx.left,
+          fxRight: fx.right,
+          searchLeft: searchBtn.left,
+          searchWidth: searchBtn.width,
+          searchHeight: searchBtn.height,
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+          navOverflow: nav.scrollWidth - nav.clientWidth,
+        };
+      });
+      expect(narrowMasthead.brandRight).toBeLessThanOrEqual(narrowMasthead.fxLeft + 1);
+      expect(narrowMasthead.fxRight).toBeLessThanOrEqual(narrowMasthead.searchLeft + 1);
+      expect(narrowMasthead.searchWidth).toBeGreaterThanOrEqual(36);
+      expect(narrowMasthead.searchHeight).toBeGreaterThanOrEqual(36);
+      expect(narrowMasthead.docOverflow).toBeLessThanOrEqual(1);
+      expect(narrowMasthead.navOverflow).toBeLessThanOrEqual(1);
+
+      // Scroll down to trigger compact 1-row masthead and verify brand, USD/KRW & 32px search button never overlap
+      await page.evaluate(() => window.scrollTo(0, 260));
+      await expect(page.locator('section[data-site-masthead]')).toHaveAttribute(
+        'data-compact',
+        'true',
+      );
+      const compactMasthead = await page.evaluate(() => {
+        const brand = document.querySelector('a[data-masthead-brand]')!.getBoundingClientRect();
+        const fx = document.querySelector('[data-market-item="usdkrw"]')!.getBoundingClientRect();
+        const searchBtn = document.getElementById('mobile-search-toggle')!.getBoundingClientRect();
+        const marqueeEl = document.querySelector('[data-testid="market-pulse-marquee"]')!;
+        return {
+          brandRight: brand.right,
+          fxLeft: fx.left,
+          fxRight: fx.right,
+          searchLeft: searchBtn.left,
+          searchWidth: searchBtn.width,
+          searchHeight: searchBtn.height,
+          marqueeVisibility: getComputedStyle(marqueeEl).visibility,
+        };
+      });
+      expect(compactMasthead.brandRight).toBeLessThanOrEqual(compactMasthead.fxLeft + 1);
+      expect(compactMasthead.fxRight).toBeLessThanOrEqual(compactMasthead.searchLeft + 1);
+      expect(compactMasthead.searchWidth).toBeGreaterThanOrEqual(32);
+      expect(compactMasthead.searchHeight).toBeGreaterThanOrEqual(32);
+      expect(compactMasthead.marqueeVisibility).toBe('hidden');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.setViewportSize(viewport);
     } else if (viewport.width >= 1024) {
       // Desktop: non-sticky masthead below sticky top nav bar, single inline row on right
       expect(checks.mastheadPosition).toBe('static');
       expect(Math.abs(checks.fxRect.top - checks.spRect.top)).toBeLessThanOrEqual(2);
       expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.navRect.bottom);
     }
+
+    // Marquee keyboard pause/resume via Enter & Space genuinely toggles animation-play-state with unmasked outline
+    const marquee = page.getByTestId('market-pulse-marquee');
+    const track = marquee.locator('.market-marquee-track');
+    await expect(marquee).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('a[data-masthead-brand]').focus();
+    await page.keyboard.press('Tab');
+    if (viewport.width < 1024) {
+      // On mobile/tablet, #mobile-search-toggle sits between brand and marquee
+      await page.keyboard.press('Tab');
+    }
+    const marqueeFocused = await marquee.evaluate((el) => ({
+      isActive: document.activeElement === el,
+      outlineStyle: getComputedStyle(el).outlineStyle,
+      maskImage: getComputedStyle(el).maskImage,
+    }));
+    expect(marqueeFocused.isActive).toBe(true);
+    expect(marqueeFocused.outlineStyle).toBe('solid');
+    expect(marqueeFocused.maskImage).toBe('none');
+    await expect(track).toHaveCSS('animation-play-state', 'running');
+    await page.keyboard.press('Enter');
+    await expect(marquee).toHaveAttribute('aria-pressed', 'true');
+    await expect(track).toHaveAttribute('data-paused', 'true');
+    await expect(track).toHaveCSS('animation-play-state', 'paused');
+    await page.keyboard.press('Space');
+    await expect(marquee).toHaveAttribute('aria-pressed', 'false');
+    await expect(track).toHaveAttribute('data-paused', 'false');
+    await expect(track).toHaveCSS('animation-play-state', 'running');
 
     // Non-home pages (e.g. /about) MUST NOT render market pulse strip
     await page.goto('/about');
