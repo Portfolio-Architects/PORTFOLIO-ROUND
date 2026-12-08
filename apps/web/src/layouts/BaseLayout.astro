@@ -21,6 +21,7 @@ interface Props {
   robotsContent?: string;
   showReadingProgress?: boolean;
   jsonLd?: Record<string, unknown> | null;
+  htmlAttributes?: Record<string, string | undefined>;
 }
 
 const {
@@ -36,6 +37,7 @@ const {
   robotsContent,
   showReadingProgress = false,
   jsonLd = null,
+  htmlAttributes = {},
 } = Astro.props;
 
 const brandName = texts['brand.name'] || '라운드';
@@ -79,7 +81,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
 ---
 
 <!doctype html>
-<html lang="ko">
+<html lang="ko" {...htmlAttributes}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

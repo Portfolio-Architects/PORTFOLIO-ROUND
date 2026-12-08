@@ -209,27 +209,70 @@ export function InvestorLifeSim({
     return () => window.removeEventListener('resize', sync);
   }, []);
 
-  // Collapse bulky Astro page intro header on mobile (<lg) while actively playing
+  // Sync immersive game viewport layout attributes on <html> across birth, playing, and ended phases
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const isPlaying = simState.phase === 'playing';
+    document.documentElement.dataset.ilPhase = simState.phase;
     document.documentElement.dataset.ilPlaying = isPlaying ? 'true' : 'false';
     if (!isPlaying) {
       setMobileSheet('none');
-    } else if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      const rafId = window.requestAnimationFrame(() => {
+    }
+    if (typeof window === 'undefined') return;
+
+    const isMobileViewport = window.innerWidth < 1024;
+    if (isMobileViewport) {
+      if ((simState.phase === 'playing' || simState.phase === 'birth') && window.scrollY > 0) {
         window.scrollTo({ top: 0, behavior: 'auto' });
-      });
+        const rafId = window.requestAnimationFrame(() => {
+          if (window.scrollY > 0) {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        });
+        return () => {
+          window.cancelAnimationFrame(rafId);
+        };
+      }
+      return;
+    }
+
+    if (simState.phase === 'playing') {
+      const alignDesktopPlay = () => {
+        const simSection = document.querySelector<HTMLElement>('[data-il-sim-section]');
+        const playStage = document.querySelector<HTMLElement>('[data-testid="il-playing-stage"]');
+        const siteNav = document.querySelector<HTMLElement>('header[data-site-nav]');
+        if (!simSection || !playStage) return;
+        const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 48;
+        const playBottomAtTop = window.scrollY + playStage.getBoundingClientRect().bottom;
+        if (window.scrollY > 0 || playBottomAtTop > window.innerHeight - 12) {
+          const targetY = Math.max(
+            0,
+            Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - 16),
+          );
+          if (Math.abs(window.scrollY - targetY) > 1) {
+            window.scrollTo({ top: targetY, behavior: 'auto' });
+          }
+        }
+      };
+      alignDesktopPlay();
+      const rafId = window.requestAnimationFrame(alignDesktopPlay);
       return () => {
         window.cancelAnimationFrame(rafId);
-        delete document.documentElement.dataset.ilPlaying;
       };
     }
+
+    if (simState.phase === 'birth' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [simState.phase]);
+
+  useEffect(() => {
     return () => {
+      if (typeof document === 'undefined') return;
+      delete document.documentElement.dataset.ilPhase;
       delete document.documentElement.dataset.ilPlaying;
     };
-  }, [simState.phase]);
+  }, []);
 
   // Keep mobile single-screen play anchored at top across turn transitions (prevents focus/scroll-anchor drift)
   useEffect(() => {
@@ -333,6 +376,9 @@ export function InvestorLifeSim({
     setCopyStatus('idle');
     setReactionCode(null);
     setReactionBusy(false);
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const handleStartLife = useCallback(() => {
@@ -950,7 +996,7 @@ export function InvestorLifeSim({
   );
 
   const renderArchiveDrawer = () => (
-    <div className="border-t border-[var(--border-hairline)] pt-5">
+    <div data-il-archive-drawer className="border-t border-[var(--border-hairline)] pt-3.5 sm:pt-5">
       <button
         type="button"
         data-testid="il-archive-toggle"
@@ -1027,45 +1073,50 @@ export function InvestorLifeSim({
       {simState.phase === 'birth' && (
         <div
           data-testid="il-birth-stage"
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-8"
+          className="flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-8"
         >
           {!hasRolled ? (
-            <div className="mx-auto max-w-[64ch] space-y-6 py-4 text-center">
-              <div className="space-y-3">
-                <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
-                  어떤 시대, 어느 동네에서 한 평생을 시작할까요
-                </h2>
-                <p className="break-keep text-[14.5px] leading-[1.75] text-[var(--ink-secondary)]">
-                  1900년부터 2026년 사이 한국 어딘가에 0세로 태어납니다. 평온한 해는 자동으로 정산되고
-                  큰 분기점은 깊게 선택하며, 나의 선택이 차곡차곡 쌓여 고유한 생애 기록을 남깁니다.
-                </p>
-              </div>
+            <div className="mx-auto flex w-full max-w-[64ch] flex-1 flex-col justify-between gap-6 py-2 text-center sm:justify-center sm:gap-7 sm:py-4">
+              <div className="my-auto space-y-5 sm:my-0 sm:space-y-6">
+                <div className="space-y-2.5 sm:space-y-3">
+                  <div className="text-xs font-semibold text-[var(--accent-ink)] lg:hidden">
+                    투자 인생 시뮬레이션
+                  </div>
+                  <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
+                    어떤 시대, 어느 동네에서 한 평생을 시작할까요
+                  </h2>
+                  <p className="break-keep text-[14px] leading-[1.72] text-[var(--ink-secondary)] sm:text-[14.5px] sm:leading-[1.75]">
+                    1900년부터 2026년 사이 한국 어딘가에 0세로 태어납니다. 평온한 해는 자동으로 정산되고
+                    큰 분기점은 깊게 선택하며, 나의 선택이 차곡차곡 쌓여 고유한 생애 기록을 남깁니다.
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-2 gap-3 border-y border-[var(--border-hairline)] py-4 text-left sm:grid-cols-4">
-                <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">출생 시대</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">1900</span>~
-                    <span className="font-mono-num">2026</span>년생
+                <div className="grid grid-cols-2 gap-3 border-y border-[var(--border-hairline)] py-4 text-left sm:grid-cols-4">
+                  <div>
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">출생 시대</div>
+                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
+                      <span className="font-mono-num">1900</span>~
+                      <span className="font-mono-num">2026</span>년생
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">플레이 범위</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    <span className="font-mono-num">0</span>세부터 한 평생
+                  <div>
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">플레이 범위</div>
+                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
+                      <span className="font-mono-num">0</span>세부터 한 평생
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">진행 리듬</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    약 <span className="font-mono-num">45</span>~
-                    <span className="font-mono-num">55</span>회 선택
+                  <div>
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">진행 리듬</div>
+                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
+                      약 <span className="font-mono-num">45</span>~
+                      <span className="font-mono-num">55</span>회 선택
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">인생 결말</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                    열린 무한 결말
+                  <div>
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">인생 결말</div>
+                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
+                      열린 무한 결말
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1075,18 +1126,21 @@ export function InvestorLifeSim({
                   type="button"
                   data-testid="il-birth-btn"
                   onClick={handleRollBirth}
-                  className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+                  className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto"
                 >
                   대한민국에서 태어나기
                 </button>
               </div>
             </div>
           ) : (
-            <div data-testid="il-birth-card" className="space-y-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
+            <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-4 sm:gap-6">
+              <div
+                data-il-birth-header
+                className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-3 sm:pb-4"
+              >
                 <div>
                   <div className="text-xs font-semibold text-[var(--accent-ink)]">출생 기록</div>
-                  <h2 className="font-editorial-serif mt-1 break-keep text-[22px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:text-[26px]">
+                  <h2 className="font-editorial-serif mt-0.5 break-keep text-[20px] font-bold leading-[1.32] text-[var(--ink-primary)] sm:mt-1 sm:text-[26px] sm:leading-[1.35]">
                     <span data-testid="il-birth-year" className="font-mono-num">
                       {simState.profile.birthYear}
                     </span>
@@ -1098,84 +1152,115 @@ export function InvestorLifeSim({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">태어난 시대</div>
-                  <div className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]">
-                    {simState.profile.cohortLabel}
-                  </div>
-                  <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    <span className="font-mono-num">{simState.profile.birthYear}</span>년 0세로 태어나
-                    시대의 파도와 선택을 건너며 한 평생을 살아갑니다.
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">출생 권역</div>
-                  <div
-                    data-testid="il-birth-region"
-                    className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]"
-                  >
-                    {simState.profile.birthRegionLabel} ({adaptiveBirthCity})
-                  </div>
-                  <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {adaptiveRegionSummary}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">가정 형편</div>
-                  <div
-                    data-testid="il-birth-tier"
-                    className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]"
-                  >
-                    {simState.profile.birthPercentileLabel} ({currentTierMeta.shortLabel})
-                  </div>
-                  <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {adaptiveBirthTierSummary}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-[var(--surface-recessed)] p-4">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">타고난 기질</div>
-                  <div className="mt-1 text-[16px] font-bold text-[var(--ink-primary)]">
-                    {simState.profile.traitLabel}
-                  </div>
-                  <p className="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-                    {adaptiveTraitSummary}
-                  </p>
-                </div>
-              </div>
-
-              {/* Initial 4-axis preview */}
-              <div className="grid grid-cols-2 gap-4 border-t border-[var(--border-hairline)] pt-4 sm:grid-cols-4">
-                {STAT_KEYS.map((key) => {
-                  const meta = getStatDisplay(key);
-                  return (
-                    <div key={key}>
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="font-semibold text-[var(--ink-secondary)]">{meta.label}</span>
-                        <span className="font-mono-num font-bold text-[var(--ink-primary)]">
-                          {simState.stats[key]}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                        <div
-                          className={`h-full rounded-full ${getStatToneClass(simState.stats[key])}`}
-                          style={{ width: `${simState.stats[key]}%` }}
-                        />
-                      </div>
+              <div className="my-auto flex flex-col gap-3.5 sm:gap-5 lg:my-0">
+                <div data-il-birth-grid className="grid grid-cols-2 gap-2.5 sm:gap-4">
+                  <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+                    <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
+                      태어난 시대
                     </div>
-                  );
-                })}
+                    <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]">
+                      {simState.profile.cohortLabel}
+                    </div>
+                    <p
+                      data-il-birth-desc
+                      className="mt-1 break-keep text-[11.5px] leading-[1.5] text-[var(--ink-secondary)] sm:mt-1.5 sm:text-[13px] sm:leading-[1.6]"
+                    >
+                      <span className="font-mono-num">{simState.profile.birthYear}</span>년 0세로 태어나
+                      시대의 파도와 선택을 건너며 한 평생을 살아갑니다.
+                    </p>
+                  </div>
+
+                  <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+                    <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
+                      출생 권역
+                    </div>
+                    <div
+                      data-testid="il-birth-region"
+                      className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]"
+                    >
+                      {simState.profile.birthRegionLabel} ({adaptiveBirthCity})
+                    </div>
+                    <p
+                      data-il-birth-desc
+                      className="mt-1 break-keep text-[11.5px] leading-[1.5] text-[var(--ink-secondary)] sm:mt-1.5 sm:text-[13px] sm:leading-[1.6]"
+                    >
+                      {adaptiveRegionSummary}
+                    </p>
+                  </div>
+
+                  <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+                    <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
+                      가정 형편
+                    </div>
+                    <div
+                      data-testid="il-birth-tier"
+                      className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]"
+                    >
+                      {simState.profile.birthPercentileLabel} ({currentTierMeta.shortLabel})
+                    </div>
+                    <p
+                      data-il-birth-desc
+                      className="mt-1 break-keep text-[11.5px] leading-[1.5] text-[var(--ink-secondary)] sm:mt-1.5 sm:text-[13px] sm:leading-[1.6]"
+                    >
+                      {adaptiveBirthTierSummary}
+                    </p>
+                  </div>
+
+                  <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+                    <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
+                      타고난 기질
+                    </div>
+                    <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]">
+                      {simState.profile.traitLabel}
+                    </div>
+                    <p
+                      data-il-birth-desc
+                      className="mt-1 break-keep text-[11.5px] leading-[1.5] text-[var(--ink-secondary)] sm:mt-1.5 sm:text-[13px] sm:leading-[1.6]"
+                    >
+                      {adaptiveTraitSummary}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Initial 4-axis preview */}
+                <div
+                  data-il-birth-stats
+                  className="grid grid-cols-4 gap-2 border-t border-[var(--border-hairline)] pt-3 sm:gap-4 sm:pt-4"
+                >
+                  {STAT_KEYS.map((key) => {
+                    const meta = getStatDisplay(key);
+                    return (
+                      <div key={key} className="min-w-0">
+                        <div className="flex items-baseline justify-between gap-0.5 text-[11px] sm:text-xs">
+                          <span className="truncate font-semibold text-[var(--ink-secondary)]">
+                            <span className="sm:hidden">{meta.shortLabel}</span>
+                            <span className="hidden sm:inline">{meta.label}</span>
+                          </span>
+                          <span className="font-mono-num shrink-0 font-bold text-[var(--ink-primary)]">
+                            {simState.stats[key]}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] sm:mt-1.5">
+                          <div
+                            className={`h-full rounded-full ${getStatToneClass(simState.stats[key])}`}
+                            style={{ width: `${simState.stats[key]}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div
+                data-il-birth-actions
+                className="mt-auto flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 lg:mt-0"
+              >
                 <button
                   type="button"
                   data-testid="il-start-life-btn"
                   onClick={handleStartLife}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3.5 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:flex-none"
+                  className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3.5 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto"
                 >
                   0세부터 살아보기
                 </button>
@@ -1183,7 +1268,7 @@ export function InvestorLifeSim({
                   type="button"
                   data-testid="il-reroll-btn"
                   onClick={handleRollBirth}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-3.5 text-[14px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:flex-none"
+                  className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-2.5 text-[13.5px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:w-auto sm:py-3.5 sm:text-[14px]"
                 >
                   다른 시대로 다시 태어나기
                 </button>
@@ -1191,7 +1276,9 @@ export function InvestorLifeSim({
             </div>
           )}
 
-          <div className="mt-6">{renderArchiveDrawer()}</div>
+          <div data-il-archive-wrap className="mt-4 shrink-0 sm:mt-6 lg:mt-auto lg:pt-6">
+            {renderArchiveDrawer()}
+          </div>
         </div>
       )}
 
@@ -1199,11 +1286,14 @@ export function InvestorLifeSim({
       {/* STAGE 2: FULL-LIFE CHRONICLE PLAY (0세 ~ 사망 / 60세 선택 은퇴)      */}
       {/* =================================================================== */}
       {simState.phase === 'playing' && simState.currentEvent && (
-        <div data-testid="il-playing-stage" className="space-y-2 lg:space-y-5">
+        <div
+          data-testid="il-playing-stage"
+          className="flex flex-col gap-2 lg:block lg:space-y-5"
+        >
           {/* Top Compact 2-Row HUD on Mobile / Full Profile Header on Desktop */}
           <div
             data-testid="il-hud"
-            className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-2 lg:p-5"
+            className="shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-2 lg:p-5"
           >
             {/* Row 1 */}
             <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-2 lg:pb-3.5">
@@ -1369,14 +1459,14 @@ export function InvestorLifeSim({
           </div>
 
           {/* Main 2-Column Playing Grid */}
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-5">
+          <div data-il-play-grid className="flex flex-1 flex-col gap-2 lg:grid lg:grid-cols-12 lg:gap-5">
             {/* Left Main Event & Cumulative Chronicle Column */}
-            <div className="min-w-0 space-y-2 lg:col-span-8 lg:space-y-5">
+            <div data-il-play-col className="flex min-w-0 flex-1 flex-col gap-2 lg:col-span-8 lg:block lg:space-y-5">
               {/* Layer 1: Compact Turn + Auto-Skip Delta Strip (hairline only, zero AI-slop box) */}
               {simState.lastTransition && (
                 <div
                   data-testid="il-last-feedback"
-                  className="border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
+                  className="shrink-0 border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <p className="min-w-0 flex-1 line-clamp-1 lg:line-clamp-none">
@@ -1411,10 +1501,13 @@ export function InvestorLifeSim({
               {/* Current Decision Card */}
               <div
                 data-testid="il-event-card"
-                className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 lg:p-6"
+                className="flex flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 lg:min-h-[430px] lg:p-6"
               >
                 {/* Era / Market Context Line */}
-                <div className="mb-2 border-b border-[var(--border-hairline)] pb-1.5 lg:mb-4 lg:pb-3">
+                <div
+                  data-il-event-meta
+                  className="mb-2 shrink-0 border-b border-[var(--border-hairline)] pb-1.5 lg:mb-4 lg:pb-3"
+                >
                   {showFinancialTicker ? (
                     <>
                       <div
@@ -1478,98 +1571,116 @@ export function InvestorLifeSim({
                   )}
                 </div>
 
-                <h2
-                  data-testid="il-event-title"
-                  className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[22px] lg:leading-[1.36]"
-                >
-                  {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
-                </h2>
-                <p className="mt-1 break-keep text-[12.5px] leading-[1.46] text-[var(--ink-secondary)] lg:mt-2.5 lg:text-[14.5px] lg:leading-[1.72]">
-                  {resolveEventDescription(simState.currentEvent, simState, simState.currentMarket)}
-                </p>
-
-                {/* 3~5 Equal-Weight 1-Line Choices */}
                 <div
-                  className={`mt-2.5 lg:mt-5 lg:space-y-2.5 ${
-                    visibleChoices.length >= 5 ? 'space-y-1' : 'space-y-1.5'
-                  }`}
+                  data-il-prompt-body
+                  className="flex flex-1 flex-col justify-center py-1 lg:block lg:flex-none lg:py-0"
                 >
-                  {visibleChoices.map((choice, idx) => (
-                    <button
-                      key={choice.id}
-                      type="button"
-                      data-testid={`il-choice-${idx}`}
-                      data-choice-id={choice.id}
-                      onClick={() => handleChoose(choice.id)}
-                      className={`group flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] text-left transition-colors duration-150 active:bg-[var(--surface-recessed)]/80 [@media(hover:hover)]:hover:border-[var(--border-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 lg:gap-3 lg:px-4 lg:py-3 ${
-                        visibleChoices.length >= 5 ? 'px-2.5 py-1.5' : 'px-3 py-2'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] font-mono-num text-[11px] font-bold text-[var(--ink-secondary)] [@media(hover:hover)]:group-hover:border-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--ink-primary)]"
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.34] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[14.5px] lg:font-bold lg:leading-[1.42]">
-                        {resolveChoiceLabel(choice, simState, simState.currentMarket)}
-                      </span>
-                    </button>
-                  ))}
+                  <h2
+                    data-testid="il-event-title"
+                    className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[22px] lg:leading-[1.36]"
+                  >
+                    {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
+                  </h2>
+                  <p
+                    data-il-event-desc
+                    className="mt-1 break-keep text-[12.5px] leading-[1.46] text-[var(--ink-secondary)] lg:mt-2.5 lg:text-[14.5px] lg:leading-[1.72]"
+                  >
+                    {resolveEventDescription(simState.currentEvent, simState, simState.currentMarket)}
+                  </p>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]">
-                  <span className="min-w-0 truncate">
-                    <span className="font-mono-num font-semibold">{simState.age}</span>세 (
-                    <span className="font-mono-num font-semibold">{simState.turnCount + 1}</span>
-                    번째 선택)
-                    <span className="hidden lg:inline">
-                      {' '}
-                      숫자키 <span className="font-mono-num">1</span>~
-                      <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택
-                    </span>
-                  </span>
-                  {confirmRestart ? (
-                    <span
-                      data-testid="il-restart-confirm-group"
-                      className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
-                    >
-                      <span className="font-medium text-[var(--ink-secondary)]">
-                        다시 시작할까요?
+                {/* 3~5 Equal-Weight 1-Line Choices (anchored in thumb zone on mobile) */}
+                <div data-il-choices-block className="mt-auto shrink-0 pt-2.5 lg:pt-5">
+                  <div
+                    data-il-choices-list
+                    data-choice-count={visibleChoices.length}
+                    className={`flex flex-col lg:gap-2.5 ${
+                      visibleChoices.length >= 5 ? 'gap-1' : 'gap-1.5'
+                    }`}
+                  >
+                    {visibleChoices.map((choice, idx) => (
+                      <button
+                        key={choice.id}
+                        type="button"
+                        data-testid={`il-choice-${idx}`}
+                        data-choice-id={choice.id}
+                        onClick={() => handleChoose(choice.id)}
+                        className={`group flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] text-left transition-colors duration-150 active:bg-[var(--surface-recessed)]/80 [@media(hover:hover)]:hover:border-[var(--border-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 lg:gap-3 lg:px-4 lg:py-3 ${
+                          visibleChoices.length >= 5 ? 'px-2.5 py-1.5' : 'px-3 py-2'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] font-mono-num text-[11px] font-bold text-[var(--ink-secondary)] [@media(hover:hover)]:group-hover:border-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--ink-primary)]"
+                        >
+                          {idx + 1}
+                        </span>
+                        <span
+                          data-il-choice-label
+                          className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.34] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[14.5px] lg:font-bold lg:leading-[1.42]"
+                        >
+                          {resolveChoiceLabel(choice, simState, simState.currentMarket)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div
+                    data-il-card-footer
+                    className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="font-mono-num font-semibold">{simState.age}</span>세 (
+                      <span className="font-mono-num font-semibold">{simState.turnCount + 1}</span>
+                      번째 선택)
+                      <span className="hidden lg:inline">
+                        {' '}
+                        숫자키 <span className="font-mono-num">1</span>~
+                        <span className="font-mono-num">{visibleChoices.length}</span> 단축 선택
                       </span>
-                      <button
-                        type="button"
-                        data-testid="il-restart-confirm-btn"
-                        onClick={handleRollBirth}
-                        className="cursor-pointer font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
-                      >
-                        확인
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="il-restart-cancel-btn"
-                        onClick={() => setConfirmRestart(false)}
-                        className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
-                      >
-                        취소
-                      </button>
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="il-restart-btn"
-                      onClick={() => {
-                        if (simState.turnCount >= 1) {
-                          setConfirmRestart(true);
-                        } else {
-                          handleRollBirth();
-                        }
-                      }}
-                      className="shrink-0 cursor-pointer whitespace-nowrap font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
-                    >
-                      새 인생 다시 시작
-                    </button>
-                  )}
+                    {confirmRestart ? (
+                      <span
+                        data-testid="il-restart-confirm-group"
+                        className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
+                      >
+                        <span className="font-medium text-[var(--ink-secondary)]">
+                          다시 시작할까요?
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="il-restart-confirm-btn"
+                          onClick={handleRollBirth}
+                          className="cursor-pointer font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                        >
+                          확인
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="il-restart-cancel-btn"
+                          onClick={() => setConfirmRestart(false)}
+                          className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                        >
+                          취소
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="il-restart-btn"
+                        onClick={() => {
+                          if (simState.turnCount >= 1) {
+                            setConfirmRestart(true);
+                          } else {
+                            handleRollBirth();
+                          }
+                        }}
+                        className="shrink-0 cursor-pointer whitespace-nowrap font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                      >
+                        새 인생 다시 시작
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

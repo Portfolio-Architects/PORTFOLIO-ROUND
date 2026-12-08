@@ -547,20 +547,26 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         };
       });
 
-    const assertFitsSingleMobileScreen = async () => {
+    const assertFitsSingleMobileScreen = async (opts?: { expectFullFill?: boolean }) => {
       const metrics = await page.evaluate(() => {
         const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
         const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
         const hud = document.querySelector('[data-testid="il-hud"]')!.getBoundingClientRect();
         const eventCard = document.querySelector('[data-testid="il-event-card"]')!.getBoundingClientRect();
+        const guide = document
+          .querySelector('[data-testid="investor-life-guide-section"]')!
+          .getBoundingClientRect();
         const choiceRects = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
           (el) => el.getBoundingClientRect(),
         );
         return {
+          innerHeight: window.innerHeight,
           mastheadBottom: masthead.bottom,
           bottomNavTop: bottomNav.top,
           hudTop: hud.top,
           eventCardBottom: eventCard.bottom,
+          guideTop: guide.top,
+          minChoiceTop: Math.min(...choiceRects.map((r) => r.top)),
           maxChoiceBottom: Math.max(...choiceRects.map((r) => r.bottom)),
           choiceCount: choiceRects.length,
         };
@@ -569,15 +575,112 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       expect(metrics.hudTop).toBeGreaterThanOrEqual(metrics.mastheadBottom - 1);
       expect(metrics.maxChoiceBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
       expect(metrics.eventCardBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
+      expect(metrics.guideTop).toBeGreaterThanOrEqual(metrics.bottomNavTop - 1);
+      expect(metrics.guideTop).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
+      if (opts?.expectFullFill) {
+        expect(metrics.bottomNavTop - metrics.eventCardBottom).toBeLessThanOrEqual(16);
+      }
+      return metrics;
     };
+
+    // Part 0: Unrolled mobile entry screen fills 100% of first viewport with slim masthead & hidden page intro header
+    await page.goto('/investor-life');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
+    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    const landingMetrics = await page.evaluate(() => {
+      const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
+      const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+      const birthStage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
+      const birthBtn = document.querySelector('[data-testid="il-birth-btn"]')!.getBoundingClientRect();
+      const guide = document
+        .querySelector('[data-testid="investor-life-guide-section"]')!
+        .getBoundingClientRect();
+      return {
+        innerHeight: window.innerHeight,
+        mastheadHeight: masthead.height,
+        mastheadBottom: masthead.bottom,
+        bottomNavTop: bottomNav.top,
+        birthStageTop: birthStage.top,
+        birthStageBottom: birthStage.bottom,
+        birthBtnBottom: birthBtn.bottom,
+        guideTop: guide.top,
+      };
+    });
+    expect(landingMetrics.mastheadHeight).toBeLessThanOrEqual(54);
+    expect(landingMetrics.birthStageTop).toBeGreaterThanOrEqual(landingMetrics.mastheadBottom - 1);
+    expect(landingMetrics.birthBtnBottom).toBeLessThanOrEqual(landingMetrics.bottomNavTop + 1);
+    expect(landingMetrics.bottomNavTop - landingMetrics.birthStageBottom).toBeLessThanOrEqual(16);
+    expect(landingMetrics.guideTop).toBeGreaterThanOrEqual(landingMetrics.innerHeight - 1);
+
+    // Manual scroll on entry screen smoothly reveals Tier 2 guide below the fold
+    await page.getByTestId('investor-life-guide-section').scrollIntoViewIfNeeded();
+    const guideVisibleAfterScroll = await page
+      .getByTestId('investor-life-guide-section')
+      .evaluate((el) => el.getBoundingClientRect().top < window.innerHeight);
+    expect(guideVisibleAfterScroll).toBe(true);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
 
     // Part A: 1901 Historic Era Birth (seed=7) -> era-adaptive city/copy, 0세 single-screen play & 2-tab mobile sheet
     await page.goto('/investor-life?seed=7');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
+    await expect(page.locator('[data-il-page-header]')).toBeHidden();
     await expect(page.getByTestId('il-birth-year')).toHaveText('1901');
     await expect(page.getByTestId('il-birth-card')).toContainText('대한제국 말기');
     await expect(page.getByTestId('il-birth-card')).not.toContainText('이 조합 확률');
     await expect(page.getByTestId('il-birth-card')).not.toContainText('신도시 청약');
+
+    const rolledBirthMetrics = await page.evaluate(() => {
+      const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
+      const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+      const birthStage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
+      const guide = document
+        .querySelector('[data-testid="investor-life-guide-section"]')!
+        .getBoundingClientRect();
+      return {
+        innerHeight: window.innerHeight,
+        mastheadHeight: masthead.height,
+        bottomNavTop: bottomNav.top,
+        birthStageBottom: birthStage.bottom,
+        guideTop: guide.top,
+      };
+    });
+    expect(rolledBirthMetrics.mastheadHeight).toBeLessThanOrEqual(54);
+    expect(rolledBirthMetrics.birthStageBottom).toBeGreaterThanOrEqual(
+      rolledBirthMetrics.bottomNavTop - 16,
+    );
+    expect(rolledBirthMetrics.guideTop).toBeGreaterThanOrEqual(rolledBirthMetrics.innerHeight - 1);
+
+    // Rolled birth card on compact phones (360x640, 390x664) still keeps both CTAs & archive above bottom nav
+    for (const compactVp of [
+      { width: 360, height: 640 },
+      { width: 390, height: 664 },
+    ]) {
+      await page.setViewportSize(compactVp);
+      const compactBirth = await page.evaluate(() => {
+        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const birthStage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
+        const startBtn = document.querySelector('[data-testid="il-start-life-btn"]')!.getBoundingClientRect();
+        const rerollBtn = document.querySelector('[data-testid="il-reroll-btn"]')!.getBoundingClientRect();
+        const guide = document
+          .querySelector('[data-testid="investor-life-guide-section"]')!
+          .getBoundingClientRect();
+        return {
+          innerHeight: window.innerHeight,
+          bottomNavTop: bottomNav.top,
+          birthStageBottom: birthStage.bottom,
+          startBtnBottom: startBtn.bottom,
+          rerollBtnBottom: rerollBtn.bottom,
+          guideTop: guide.top,
+        };
+      });
+      expect(compactBirth.startBtnBottom).toBeLessThanOrEqual(compactBirth.bottomNavTop + 1);
+      expect(compactBirth.rerollBtnBottom).toBeLessThanOrEqual(compactBirth.bottomNavTop + 1);
+      expect(compactBirth.birthStageBottom).toBeLessThanOrEqual(compactBirth.bottomNavTop + 1);
+      expect(compactBirth.guideTop).toBeGreaterThanOrEqual(compactBirth.innerHeight - 1);
+    }
+    await page.setViewportSize({ width: 390, height: 780 });
 
     await page.getByTestId('il-archive-toggle').click();
     const birthLight = await runLayoutAudit();
@@ -586,32 +689,73 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(birthLight.unauthorizedShadows).toEqual([]);
     expect(birthLight.monoHangul).toEqual([]);
 
-    const birthMastheadHeight = await page
-      .locator('[data-site-masthead]')
-      .evaluate((el) => el.getBoundingClientRect().height);
+    const birthMastheadHeight = rolledBirthMetrics.mastheadHeight;
 
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
     await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'playing');
     await expect(page.locator('html')).toHaveAttribute('data-il-playing', 'true');
-    // Mobile playing state immediately compacts top masthead to 1 row while keeping bottom nav
-    await expect
-      .poll(() =>
-        page.locator('[data-site-masthead]').evaluate((el) => el.getBoundingClientRect().height),
-      )
-      .toBeLessThan(birthMastheadHeight);
+    // Both birth and playing keep top masthead slim (1 row) while preserving bottom nav
+    const playingMastheadHeight = await page
+      .locator('[data-site-masthead]')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(playingMastheadHeight).toBeLessThanOrEqual(54);
+    expect(Math.abs(playingMastheadHeight - birthMastheadHeight)).toBeLessThanOrEqual(1);
     await expect(page.locator('header[data-site-nav]')).toBeVisible();
     await expect(page.getByTestId('il-age-display')).toContainText('0세');
     await expect(page.getByTestId('il-era-headline')).toBeVisible();
     await expect(page.getByTestId('il-market-strip')).toHaveCount(0);
 
-    // Turn 1 fits cleanly inside ONE 390x780 viewport
-    await assertFitsSingleMobileScreen();
+    // Turn 1 fills 100% of ONE 390x780 viewport with zero Tier 2 guide peeking
+    await assertFitsSingleMobileScreen({ expectFullFill: true });
 
-    // Advance 1 turn -> Turn 2 with Layer-1 직전 결과 delta strip STILL fits inside ONE 390x780 viewport
+    // Tall mobile 412x915 (Galaxy/Pixel class): event card fills viewport, prompt sits upper-center, choices anchor in thumb zone, guide stays below fold
+    await page.setViewportSize({ width: 412, height: 915 });
+    const tallMetrics = await assertFitsSingleMobileScreen({ expectFullFill: true });
+    const thumbLayout = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="il-event-card"]')!.getBoundingClientRect();
+      const prompt = document.querySelector('[data-il-prompt-body]')!.getBoundingClientRect();
+      const firstChoice = document.querySelector('[data-testid="il-choice-0"]')!.getBoundingClientRect();
+      const lastChoices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]'));
+      const lastChoice = lastChoices[lastChoices.length - 1]!.getBoundingClientRect();
+      const titleSize = Number.parseFloat(
+        getComputedStyle(document.querySelector('[data-testid="il-event-title"]')!).fontSize,
+      );
+      return {
+        cardTop: card.top,
+        cardBottom: card.bottom,
+        promptMidY: (prompt.top + prompt.bottom) / 2,
+        firstChoiceTop: firstChoice.top,
+        lastChoiceBottom: lastChoice.bottom,
+        titleSize,
+      };
+    });
+    expect(thumbLayout.titleSize).toBeGreaterThanOrEqual(21);
+    expect(thumbLayout.promptMidY).toBeLessThan(thumbLayout.firstChoiceTop);
+    expect(thumbLayout.firstChoiceTop).toBeGreaterThan((thumbLayout.cardTop + thumbLayout.cardBottom) / 2 - 40);
+    expect(thumbLayout.cardBottom - thumbLayout.lastChoiceBottom).toBeLessThanOrEqual(80);
+    expect(tallMetrics.guideTop).toBeGreaterThanOrEqual(914);
+
+    // Scrolling down during play reveals Tier 2 guide cleanly without snapping back
+    await page.evaluate(() => window.scrollTo({ top: 520, behavior: 'auto' }));
+    await page.waitForTimeout(150);
+    const playScrollCheck = await page.evaluate(() => ({
+      scrollY: window.scrollY,
+      innerHeight: window.innerHeight,
+      guideTop: document
+        .querySelector('[data-testid="investor-life-guide-section"]')!
+        .getBoundingClientRect().top,
+    }));
+    expect(playScrollCheck.scrollY).toBeGreaterThanOrEqual(400);
+    expect(playScrollCheck.guideTop).toBeLessThan(playScrollCheck.innerHeight);
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
+
+    // Advance 1 turn -> Turn 2 with Layer-1 직전 결과 delta strip STILL fills ONE 390x780 viewport
     await page.getByTestId('il-choice-0').click();
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
-    await assertFitsSingleMobileScreen();
+    await assertFitsSingleMobileScreen({ expectFullFill: true });
 
     // Open 자산·주거 at childhood -> shows age-20 notice inside viewport & closes via Escape
     await page.getByTestId('il-mobile-panel-toggle').click();
@@ -683,10 +827,35 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     }
     await assertFitsSingleMobileScreen();
 
-    // Compact 390x664 (iPhone Safari toolbar visible) still fits 5 choices + Layer-1 feedback!
-    await page.setViewportSize({ width: 390, height: 664 });
-    await assertFitsSingleMobileScreen();
+    // Compact 390x664 & boundary heights (360x640, 360x740, 390x844) all fit 5 choices + Layer-1 feedback cleanly
+    for (const playVp of [
+      { width: 360, height: 640 },
+      { width: 390, height: 664 },
+      { width: 360, height: 740 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(playVp);
+      await assertFitsSingleMobileScreen({ expectFullFill: true });
+    }
     await page.setViewportSize({ width: 390, height: 780 });
+
+    // Opening mobile quick-search drawer overlays cleanly without pushing game card behind bottom nav
+    await page.locator('#mobile-search-toggle').click();
+    await expect(page.locator('#mobile-search-drawer')).toBeVisible();
+    const searchOpenState = await page.evaluate(() => {
+      const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
+      const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+      const card = document.querySelector('[data-testid="il-event-card"]')!.getBoundingClientRect();
+      return {
+        mastheadHeight: masthead.height,
+        cardBottom: card.bottom,
+        bottomNavTop: bottomNav.top,
+      };
+    });
+    expect(searchOpenState.mastheadHeight).toBeLessThanOrEqual(54);
+    expect(searchOpenState.cardBottom).toBeLessThanOrEqual(searchOpenState.bottomNavTop + 1);
+    await page.locator('#mobile-search-close').click();
+    await expect(page.locator('#mobile-search-drawer')).toBeHidden();
 
     // Advance to age >= 20 to verify adult 4-asset allocation bottom sheet & housing panel
     for (let step = 0; step < 14; step += 1) {
@@ -776,7 +945,12 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await choices.nth(0).click();
     }
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'ended');
     await expect(page.locator('[data-il-page-header]')).toBeVisible();
+    const epilogueMastheadHeight = await page
+      .locator('[data-site-masthead]')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(epilogueMastheadHeight).toBeGreaterThan(birthMastheadHeight);
     await page.getByTestId('il-archive-toggle').click();
 
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -885,6 +1059,117 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     });
     await page.waitForTimeout(300);
     expect(extraTelemetryPosts).toBe(0);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Desktop 1280x720, 1024x900, 1440x900 & 1920x1080 + SSR HTML keep PC intro header visible while pushing Tier 2 guide below the first viewport during entry and play', async ({
+    page,
+    request,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // SSR HTML ships initial birth phase attributes before React hydration (zero mobile header/masthead FOUC)
+    const ssrRes = await request.get('/investor-life');
+    expect(ssrRes.status()).toBe(200);
+    const ssrHtml = await ssrRes.text();
+    expect(ssrHtml).toMatch(/<html[^>]*data-il-phase="birth"/);
+    expect(ssrHtml).toMatch(/<html[^>]*data-il-playing="false"/);
+
+    for (const vp of [
+      { width: 1280, height: 720 },
+      { width: 1024, height: 900 },
+      { width: 1440, height: 900 },
+      { width: 1920, height: 1080 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/investor-life');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+      // Entry screen keeps PC page title & description visible while CTA stays grouped & Tier 2 guide stays below
+      await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
+      await expect(page.locator('[data-il-page-header]')).toBeVisible();
+      await expect(page.locator('[data-il-page-header] h1')).toBeVisible();
+      await expect(page.locator('[data-il-page-header] p')).toBeVisible();
+      const entryMetrics = await page.evaluate(() => {
+        const stage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
+        const statsGrid = document
+          .querySelector('[data-testid="il-birth-stage"] .grid')!
+          .getBoundingClientRect();
+        const btn = document.querySelector('[data-testid="il-birth-btn"]')!.getBoundingClientRect();
+        const guide = document
+          .querySelector('[data-testid="investor-life-guide-section"]')!
+          .getBoundingClientRect();
+        return {
+          birthStageBottom: stage.bottom,
+          btnGapFromStats: btn.top - statsGrid.bottom,
+          guideTop: guide.top,
+        };
+      });
+      if (vp.height >= 900) {
+        expect(entryMetrics.birthStageBottom).toBeLessThanOrEqual(vp.height);
+      }
+      expect(entryMetrics.btnGapFromStats).toBeLessThanOrEqual(64);
+      expect(entryMetrics.guideTop).toBeGreaterThanOrEqual(vp.height - 1);
+
+      // Roll & start playing -> HUD & all choices frame cleanly without Tier 2 guide intrusion
+      await page.getByTestId('il-birth-btn').click();
+      await expect(page.getByTestId('il-birth-card')).toBeVisible();
+      const rolledGuideTop = await page
+        .getByTestId('investor-life-guide-section')
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(rolledGuideTop).toBeGreaterThanOrEqual(vp.height - 1);
+
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'playing');
+      await expect(page.locator('[data-il-page-header]')).toBeVisible();
+
+      const playInitialMetrics = await page.evaluate(() => {
+        const navHeight = document.querySelector('header[data-site-nav]')!.getBoundingClientRect().height;
+        const hudTop = document.querySelector('[data-testid="il-hud"]')!.getBoundingClientRect().top;
+        const choiceRects = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
+          (el) => el.getBoundingClientRect(),
+        );
+        const guideTop = document
+          .querySelector('[data-testid="investor-life-guide-section"]')!
+          .getBoundingClientRect().top;
+        return {
+          navHeight,
+          hudTop,
+          maxChoiceBottom: Math.max(...choiceRects.map((r) => r.bottom)),
+          guideTop,
+        };
+      });
+      expect(playInitialMetrics.hudTop).toBeGreaterThanOrEqual(playInitialMetrics.navHeight - 1);
+      expect(playInitialMetrics.maxChoiceBottom).toBeLessThanOrEqual(vp.height + 1);
+      expect(playInitialMetrics.guideTop).toBeGreaterThanOrEqual(vp.height - 1);
+
+      // Even when scrolled so the game board aligns directly beneath the sticky top nav, Tier 2 guide stays out of the playing screen
+      await page.evaluate(() => {
+        const simSection = document.querySelector('[data-il-sim-section]')!;
+        const navHeight = document.querySelector('header[data-site-nav]')!.getBoundingClientRect().height;
+        const targetY = Math.max(0, window.scrollY + simSection.getBoundingClientRect().top - navHeight - 16);
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+      const playGuideTopWhenFocused = await page
+        .getByTestId('investor-life-guide-section')
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(playGuideTopWhenFocused).toBeGreaterThanOrEqual(vp.height - 1);
+
+      // Scrolling down further still reveals Tier 2 guide cleanly
+      await page.getByTestId('investor-life-guide-section').scrollIntoViewIfNeeded();
+      await expect(page.getByTestId('investor-life-guide-section')).toBeVisible();
+
+      // Restarting at turn 0 returns to birth & restores scrollY=0 so PC intro header is back in view
+      await page.getByTestId('il-restart-btn').click();
+      await expect(page.getByTestId('il-birth-stage')).toBeVisible();
+      const afterRestartScrollY = await page.evaluate(() => window.scrollY);
+      expect(afterRestartScrollY).toBe(0);
+    }
+
     expect(consoleErrors).toEqual([]);
   });
 });
