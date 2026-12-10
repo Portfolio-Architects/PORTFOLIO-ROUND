@@ -2,6 +2,7 @@ import type { BirthTierId, LifeAxisId, LifeEndReason, RegionId, WealthBandId } f
 import type { TelemetryReactionCode } from './investor-life/telemetry-schema.js';
 import type { ToolId } from './tools/ranking-stats.js';
 import type { ToolGrade } from './tools/us-stock-tax.js';
+import type { ReverseLimitMode, ReverseSellScenario } from './tools/us-stock-tax-reverse.js';
 
 /**
  * Must stay identical to `GA4_IGNORE_STORAGE_KEY` in `@second-order/shared`
@@ -299,7 +300,7 @@ export function trackToolOptionSelect(params: {
   optionGroup: string;
   optionValue: string;
   enabled?: boolean;
-  mode?: 'simple' | 'precision';
+  mode?: 'simple' | 'precision' | 'reverse';
 }): boolean {
   return trackGa4Event('tool_option_select', {
     tool_id: params.toolId,
@@ -338,6 +339,19 @@ export function trackToolShare(params: {
     item_id: params.toolId,
     grade: params.grade,
     strategy_code: params.strategyCode,
+  });
+}
+
+export function trackToolReverseShare(params: {
+  limitMode: ReverseLimitMode;
+  scenario: ReverseSellScenario;
+}): boolean {
+  return trackGa4Event('share', {
+    method: 'copy_text',
+    content_type: 'tool_reverse_plan',
+    item_id: 'us-stock-tax',
+    limit_mode: params.limitMode,
+    scenario: params.scenario,
   });
 }
 

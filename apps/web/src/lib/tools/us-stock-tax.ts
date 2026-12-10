@@ -7,6 +7,21 @@ export const DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER = 2.5;
 export const MAX_SIMPLE_GAIN_KRW = 2_000_000_000;
 export const MAX_SIMPLE_LOSS_KRW = 2_000_000_000;
 
+export {
+  calculateReverseSellPlan,
+  computeUsStockYearEndCutoff,
+  DEPENDENT_INCOME_LIMIT_KRW,
+  evaluateDependentDeductionWarning,
+  REVERSE_ROUNDTRIP_FEE_RATE,
+  type DependentDeductionWarning,
+  type DependentWarningLevel,
+  type ReverseLimitMode,
+  type ReverseSellPlanInput,
+  type ReverseSellPlanResult,
+  type ReverseSellScenario,
+  type UsStockYearEndCutoff,
+} from './us-stock-tax-reverse.js';
+
 export type ToolGrade = 'S' | 'A' | 'B' | 'C' | 'D';
 
 export type UsStockProfileBand = 'gain_under_10m' | 'gain_10m_50m' | 'gain_over_50m';

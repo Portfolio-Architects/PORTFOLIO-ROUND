@@ -22,6 +22,7 @@ import {
   trackToolNextClick,
   trackToolOptionSelect,
   trackToolRankingSubmit,
+  trackToolReverseShare,
   trackToolShare,
   type LifeMilestoneKey,
 } from '../src/lib/analytics-events.js';
@@ -385,6 +386,16 @@ describe('GA4 custom event tracking helpers', () => {
       grade: 'A',
       strategyCode: 'tlh_split',
     });
+    trackToolOptionSelect({
+      toolId: 'us-stock-tax',
+      optionGroup: 'reverse_limit',
+      optionValue: 'dependent_100m',
+      mode: 'reverse',
+    });
+    trackToolReverseShare({
+      limitMode: 'dependent_100m',
+      scenario: 'profit_within_limit',
+    });
     trackToolNextClick('us-stock-tax', 'tax-saving-accounts');
 
     expect(mock.calls).toEqual([
@@ -487,6 +498,27 @@ describe('GA4 custom event tracking helpers', () => {
           item_id: 'us-stock-tax',
           grade: 'A',
           strategy_code: 'tlh_split',
+        },
+      ],
+      [
+        'event',
+        'tool_option_select',
+        {
+          tool_id: 'us-stock-tax',
+          option_group: 'reverse_limit',
+          option_value: 'dependent_100m',
+          mode: 'reverse',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'copy_text',
+          content_type: 'tool_reverse_plan',
+          item_id: 'us-stock-tax',
+          limit_mode: 'dependent_100m',
+          scenario: 'profit_within_limit',
         },
       ],
       [

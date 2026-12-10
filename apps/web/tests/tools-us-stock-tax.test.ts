@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculatePrecisionUsStockTax,
+  calculateReverseSellPlan,
   calculateSimpleUsStockTax,
+  computeUsStockYearEndCutoff,
+  DEPENDENT_INCOME_LIMIT_KRW,
+  evaluateDependentDeductionWarning,
   SPOUSE_GIFT_10Y_LIMIT_KRW,
 } from '../src/lib/tools/us-stock-tax.js';
 
@@ -301,6 +305,184 @@ describe('1번 계산기: 해외주식 양도소득세·손익통산 엔진', ()
       expect(res.giftLimitExceeded).toBe(true);
       expect(res.selfSummary.finalTaxKrw).toBe(Math.round((200_000_000 - 2_500_000) * 0.22));
       expect(res.selfSummary.deductionAppliedKrw).toBe(2_500_000);
+    });
+  });
+
+  describe('연말정산 부양가족(100만 원) 경고 판별 (evaluateDependentDeductionWarning)', () => {
+    it('100만 원 이하 none, 100만 초과~250만 이하 tax_free_trap, 250만 초과 over_deduction을 정확히 판별한다', () => {
+      expect(evaluateDependentDeductionWarning(0).level).toBe('none');
+      expect(evaluateDependentDeductionWarning(DEPENDENT_INCOME_LIMIT_KRW).level).toBe('none');
+      expect(evaluateDependentDeductionWarning(-500_000).level).toBe('none');
+
+      const trap = evaluateDependentDeductionWarning(2_400_000);
+      expect(trap.level).toBe('tax_free_trap');
+      expect(trap.excessOverDependentLimitKrw).toBe(1_400_000);
+      expect(trap.marginalTaxSavedOver100mKrw).toBe(Math.round(1_400_000 * 0.22));
+
+      const trapCap = evaluateDependentDeductionWarning(2_500_000);
+      expect(trapCap.level).toBe('tax_free_trap');
+      expect(trapCap.marginalTaxSavedOver100mKrw).toBe(330_000);
+
+      const over = evaluateDependentDeductionWarning(5_000_000);
+      expect(over.level).toBe('over_deduction');
+      expect(over.marginalTaxSavedOver100mKrw).toBe(330_000);
+    });
+  });
+
+  describe('매도 수량 역산 엔진 (calculateReverseSellPlan)', () => {
+    it('수익 종목: 250만 원 / 부양가족 100만 원 기준 비과세 매도 주수(정수 내림·소수점 내림)와 보유 수량 캡을 정확히 계산한다', () => {
+      // 평단 $100, 현재가 $150, 환율 1,400 -> 주당 차익 +70,000원
+      // 250만 / 7만 = 35.714... -> 정수 35주, 소수점 35.71주
+      const basic = calculateReverseSellPlan({
+        realizedNetPnlKrw: 0,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 150,
+        usdKrwRate: 1_400,
+      });
+      expect(basic.scenario).toBe('profit_within_limit');
+      expect(basic.recommendedWholeShares).toBe(35);
+      expect(basic.recommendedFractionalShares).toBe(35.71);
+      expect(basic.expectedStockPnlKrw).toBe(35 * 70_000);
+      expect(basic.projectedTaxKrw).toBe(0);
+      expect(basic.dependentWarning.level).toBe('tax_free_trap');
+
+      // 부양가족 100만 원 기준 -> 100만 / 7만 = 14.285... -> 정수 14주, 소수점 14.28주, 경고 none
+      const dep = calculateReverseSellPlan({
+        realizedNetPnlKrw: 0,
+        limitMode: 'dependent_100m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 150,
+        usdKrwRate: 1_400,
+      });
+      expect(dep.scenario).toBe('profit_within_limit');
+      expect(dep.recommendedWholeShares).toBe(14);
+      expect(dep.recommendedFractionalShares).toBe(14.28);
+      expect(dep.dependentWarning.level).toBe('none');
+
+      // 보유 수량 20주 입력 시 20주로 캡
+      const capped = calculateReverseSellPlan({
+        realizedNetPnlKrw: 0,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 150,
+        usdKrwRate: 1_400,
+        ownedShares: 20,
+      });
+      expect(capped.cappedByOwnedShares).toBe(true);
+      expect(capped.recommendedWholeShares).toBe(20);
+      expect(capped.recommendedFractionalShares).toBe(20);
+
+      // 기실현 손실 -100만 원이 있으면 250만 한도까지 총 350만 원 차익 매도 가능 -> 50주
+      const withPriorLoss = calculateReverseSellPlan({
+        realizedNetPnlKrw: -1_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 150,
+        usdKrwRate: 1_400,
+      });
+      expect(withPriorLoss.remainingAllowanceKrw).toBe(3_500_000);
+      expect(withPriorLoss.recommendedWholeShares).toBe(50);
+
+      // 고가주(1주 차익 300만 > 250만 한도)는 정수 0주, 소수점 0.83주 안내
+      const highPrice = calculateReverseSellPlan({
+        realizedNetPnlKrw: 0,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 1_000,
+        currentPriceUsd: 4_000,
+        usdKrwRate: 1_000,
+      });
+      expect(highPrice.scenario).toBe('profit_within_limit');
+      expect(highPrice.recommendedWholeShares).toBe(0);
+      expect(highPrice.recommendedFractionalShares).toBe(0.83);
+      expect(highPrice.projectedTaxKrw).toBe(0);
+    });
+
+    it('손실 종목: 초과 수익 상쇄에 필요한 최소 손절 주수(올림), 보유 수량 부족 시 잔여 세액, 거래비용 비교를 계산한다', () => {
+      // 기실현 +600만 (초과분 350만, 기본 세금 77만), 평단 $100 -> 현재가 $70 (-$30 * 1,000 = -30,000원/주)
+      // 350만 / 3만 = 116.666... -> 올림 117주 손절 시 세금 0원 (77만 원 전액 절감)
+      const fullOffset = calculateReverseSellPlan({
+        realizedNetPnlKrw: 6_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 70,
+        usdKrwRate: 1_000,
+      });
+      expect(fullOffset.scenario).toBe('loss_offset_needed');
+      expect(fullOffset.excessGainKrw).toBe(3_500_000);
+      expect(fullOffset.recommendedWholeShares).toBe(117);
+      expect(fullOffset.projectedTaxKrw).toBe(0);
+      expect(fullOffset.estimatedTaxSavedKrw).toBe(770_000);
+      expect(fullOffset.estimatedRoundTripCostKrw).toBeGreaterThan(0);
+      expect(fullOffset.netBenefitAfterFeeKrw).toBeGreaterThan(0);
+
+      // 보유 수량이 50주뿐이면 150만 원만 상쇄 -> 잔여 순차익 450만 -> 세금 44만 원, 절세 33만 원
+      const partial = calculateReverseSellPlan({
+        realizedNetPnlKrw: 6_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 70,
+        usdKrwRate: 1_000,
+        ownedShares: 50,
+      });
+      expect(partial.cappedByOwnedShares).toBe(true);
+      expect(partial.recommendedWholeShares).toBe(50);
+      expect(partial.projectedNetPnlKrw).toBe(4_500_000);
+      expect(partial.projectedTaxKrw).toBe(440_000);
+      expect(partial.estimatedTaxSavedKrw).toBe(330_000);
+    });
+
+    it('이미 한도 초과, 손절 불필요, 평단가=현재가 및 잘못된 입력을 안전하게 분류한다', () => {
+      expect(
+        calculateReverseSellPlan({
+          realizedNetPnlKrw: 3_000_000,
+          limitMode: 'basic_250m',
+          buyPriceUsd: 100,
+          currentPriceUsd: 120,
+          usdKrwRate: 1_400,
+        }).scenario,
+      ).toBe('profit_limit_exceeded');
+
+      expect(
+        calculateReverseSellPlan({
+          realizedNetPnlKrw: 1_500_000,
+          limitMode: 'basic_250m',
+          buyPriceUsd: 100,
+          currentPriceUsd: 80,
+          usdKrwRate: 1_400,
+        }).scenario,
+      ).toBe('loss_not_needed');
+
+      expect(
+        calculateReverseSellPlan({
+          realizedNetPnlKrw: 0,
+          limitMode: 'basic_250m',
+          buyPriceUsd: 100,
+          currentPriceUsd: 100,
+          usdKrwRate: 1_400,
+        }).scenario,
+      ).toBe('flat_or_invalid');
+    });
+  });
+
+  describe('연말 T+1 귀속 마감일 계산 (computeUsStockYearEndCutoff)', () => {
+    it('2026년·2027년·2028년 달력과 12월 31일 한국 증시 휴장을 반영해 안전한 마감일을 산출한다', () => {
+      // 2026: 12/31(목) KRX 휴장 -> 마지막 국내 영업일 12/30(수) -> 미국 정규장 12/29(화) -> KST 12월 30일(수) 새벽
+      const y2026 = computeUsStockYearEndCutoff(2026);
+      expect(y2026.taxYear).toBe(2026);
+      expect(y2026.safeUsTradeDateIso).toBe('2026-12-29');
+      expect(y2026.safeKstDeadlineLabel).toBe('12월 30일(수) 새벽 장 마감 전');
+      expect(y2026.nextYearTaxYear).toBe(2027);
+
+      // 2027: 12/31(금) KRX 휴장 -> 마지막 국내 영업일 12/30(목) -> 미국 정규장 12/29(수) -> KST 12월 30일(목) 새벽
+      const y2027 = computeUsStockYearEndCutoff(2027);
+      expect(y2027.safeUsTradeDateIso).toBe('2027-12-29');
+      expect(y2027.safeKstDeadlineLabel).toBe('12월 30일(목) 새벽 장 마감 전');
+
+      // 2028: 12/31(일), 마지막 평일 12/29(금) KRX 휴장 -> 마지막 국내 영업일 12/28(목) -> 미국 정규장 12/27(수) -> KST 12월 28일(목) 새벽
+      const y2028 = computeUsStockYearEndCutoff(2028);
+      expect(y2028.safeUsTradeDateIso).toBe('2028-12-27');
+      expect(y2028.safeKstDeadlineLabel).toBe('12월 28일(목) 새벽 장 마감 전');
     });
   });
 });

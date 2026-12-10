@@ -126,10 +126,52 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(page.getByTestId('precision-summary-self_overseas')).toBeVisible();
     await expect(page.getByTestId('precision-summary-spouse_overseas')).toBeVisible();
     await expect(page.getByTestId('precision-summary-domestic_krw')).toContainText('세금 0원');
+    // Default spouse lot (AAPL 40 shares * +$55 * FX > 100만) triggers spouse dependent note
+    await expect(page.getByTestId('precision-spouse-dependent-note')).toBeVisible();
 
     const initialLots = await page.getByTestId('precision-lot-row').count();
     await page.getByTestId('add-lot-btn').click();
     await expect(page.getByTestId('precision-lot-row')).toHaveCount(initialLots + 1);
+
+    // Simple mode: 100만 < netGain <= 250만 shows dependent deduction trap warning; <= 100만 hides it
+    await page.getByTestId('mode-simple-btn').click();
+    await page.getByTestId('simple-gain-input').fill('200');
+    await page.getByTestId('toggle-tlh').click(); // turn OFF TLH
+    await expect(page.getByTestId('us-tax-final')).toHaveText('0원');
+    await expect(page.getByTestId('dependent-deduction-warning')).toBeVisible();
+    await page.getByTestId('simple-gain-input').fill('90');
+    await expect(page.getByTestId('dependent-deduction-warning')).toHaveCount(0);
+
+    // Year-end settlement cutoff note uses plain Korean wording
+    await expect(page.getByTestId('year-end-cutoff-note')).toContainText('새벽 장 마감 전');
+
+    // Switch to Reverse sell-quantity mode (centered single-column, no right ToolResultPanel)
+    await page.getByTestId('mode-reverse-btn').click();
+    await expect(page.getByTestId('reverse-mode-panel')).toBeVisible();
+    await expect(page.getByTestId('tool-result-panel')).toHaveCount(0);
+    await expect(page.getByTestId('reverse-hero-verdict')).toContainText('양도세 0원');
+    const basicSharesText = await page.getByTestId('reverse-target-shares').textContent();
+
+    // Extra settings (owned shares & FX) stay collapsed by default and expand cleanly on demand
+    await expect(page.getByTestId('reverse-extra-panel')).toHaveCount(0);
+    await page.getByTestId('reverse-toggle-extra-btn').click();
+    await expect(page.getByTestId('reverse-extra-panel')).toBeVisible();
+
+    // Dependent 100만 limit shrinks allowed shares and hides the 250만 dependent warning
+    await page.getByTestId('reverse-limit-dependent').click();
+    await expect(page.getByTestId('reverse-dependent-warning')).toHaveCount(0);
+    const depSharesText = await page.getByTestId('reverse-target-shares').textContent();
+    expect(depSharesText).not.toBe(basicSharesText);
+
+    // 2-situation switcher: clicking "손실 난 종목 팔기" immediately switches to loss-harvest shares
+    await page.getByTestId('reverse-limit-basic').click();
+    await page.getByTestId('reverse-intent-loss').click();
+    await expect(page.getByTestId('reverse-hero-verdict')).toContainText('팔면');
+    await expect(page.getByTestId('reverse-hero-verdict')).toContainText('절약');
+
+    // Reverse share copy button works cleanly
+    await page.getByTestId('reverse-copy-plan-btn').click();
+    await expect(page.getByTestId('reverse-copy-plan-btn')).toContainText('복사됨');
 
     // Tier 2 guide renders table with zero raw ** or ==
     const guideText = (await page.getByTestId('tool-guide-section').textContent()) ?? '';
@@ -390,6 +432,12 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
       expect(lightCheck.monoHangul).toEqual([]);
       if (routePath === '/tools/us-stock-tax') {
         await expect(page.getByTestId('tool-strategy-ranking')).not.toContainText('실집계 전환');
+        await page.getByTestId('mode-reverse-btn').click();
+        await expect(page.getByTestId('reverse-mode-panel')).toBeVisible();
+        const reverseOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(reverseOverflow).toBeLessThanOrEqual(1);
       }
 
       await page.emulateMedia({ colorScheme: 'dark' });

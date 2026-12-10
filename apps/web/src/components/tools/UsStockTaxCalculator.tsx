@@ -7,15 +7,18 @@ import {
 import {
   calculatePrecisionUsStockTax,
   calculateSimpleUsStockTax,
+  computeUsStockYearEndCutoff,
   DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER,
   DEFAULT_PRECISION_LOTS,
   DEFAULT_USD_KRW_RATE,
+  evaluateDependentDeductionWarning,
   PRECISION_ACCOUNT_LABELS,
   SPOUSE_GIFT_10Y_LIMIT_KRW,
   US_STOCK_PROFILE_BAND_LABELS,
   US_STOCK_STRATEGY_LABELS,
   type PrecisionAccountType,
   type PrecisionTaxLotInput,
+  type ReverseLimitMode,
 } from '../../lib/tools/us-stock-tax.js';
 import {
   commitNumericDraft,
@@ -27,14 +30,16 @@ import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
+import { UsStockReversePlanner } from './UsStockReversePlanner.js';
 
 interface UsStockTaxCalculatorProps {
   initialUsdKrwRate: number | null;
   initialRanking: ToolRankingSnapshot;
   shareUrl: string;
+  referenceYear?: number;
 }
 
-type InputMode = 'simple' | 'precision';
+type InputMode = 'simple' | 'precision' | 'reverse';
 type PrecisionLotNumericField = 'buyPrice' | 'currentPrice' | 'sellShares';
 
 const LOT_FIELD_MAX: Record<PrecisionLotNumericField, number> = {
@@ -47,6 +52,7 @@ export function UsStockTaxCalculator({
   initialUsdKrwRate,
   initialRanking,
   shareUrl,
+  referenceYear = 2026,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
@@ -54,6 +60,8 @@ export function UsStockTaxCalculator({
       : DEFAULT_USD_KRW_RATE;
 
   const [mode, setMode] = useState<InputMode>('simple');
+  const [reverseInitialLimitMode, setReverseInitialLimitMode] =
+    useState<ReverseLimitMode>('basic_250m');
 
   // Simple mode state (default: 1,000만 gain, 500만 loss, strategies OFF -> 165만 D grade)
   const [grossGainMan, setGrossGainMan] = useState<number>(1_000);
@@ -64,7 +72,7 @@ export function UsStockTaxCalculator({
   const [enableTwoYearSplit, setEnableTwoYearSplit] = useState<boolean>(false);
   const [enableSpouseGift, setEnableSpouseGift] = useState<boolean>(false);
   const [giftMarketDraft, setGiftMarketDraft] = useState<string | null>(null);
-  const [openHelpKey, setOpenHelpKey] = useState<'tlh' | 'split' | 'gift' | null>(null);
+  const [openHelpKey, setOpenHelpKey] = useState<'tlh' | 'split' | 'gift' | 'dependent' | null>(null);
   const [showGiftValueEditor, setShowGiftValueEditor] = useState<boolean>(false);
 
   // Precision mode state
@@ -188,7 +196,38 @@ export function UsStockTaxCalculator({
     [lots, usdKrwRate, precisionSplit, precisionSpouseGift],
   );
 
-  const active = mode === 'simple' ? simpleResult : precisionResult;
+  const active = mode === 'precision' ? precisionResult : simpleResult;
+  const yearEndCutoff = useMemo(() => computeUsStockYearEndCutoff(referenceYear), [referenceYear]);
+  const simpleDependentWarning = useMemo(
+    () => evaluateDependentDeductionWarning(simpleResult.gainAfterTlhKrw),
+    [simpleResult.gainAfterTlhKrw],
+  );
+  const precisionSpouseDependentWarning = useMemo(
+    () => evaluateDependentDeductionWarning(precisionResult.spouseSummary.netGainKrw),
+    [precisionResult.spouseSummary.netGainKrw],
+  );
+
+  const handleChangeFxDraft = (rawValue: string) => {
+    const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
+    if (cleaned === null) return;
+    setUsdKrwDraft(cleaned);
+    const parsed = parseNumericDraft(cleaned);
+    if (parsed !== null && parsed >= 500) {
+      recordFirstInteract('lot_edit');
+      setUsdKrwRate(Math.min(3000, Math.round(parsed)));
+    }
+  };
+
+  const handleBlurFxDraft = () => {
+    const committed = commitNumericDraft(usdKrwDraft, {
+      min: 500,
+      max: 3000,
+      fallback: defaultFx,
+      decimals: 0,
+    });
+    setUsdKrwRate(committed.value);
+    setUsdKrwDraft(committed.text);
+  };
 
   const markInteracted = (nextGrade: typeof active.grade) => {
     recordToolCompletion('us-stock-tax', nextGrade);
@@ -294,16 +333,22 @@ export function UsStockTaxCalculator({
     { label: '세금 방어율', value: `${active.defenseRatePct}%` },
   ];
 
+  const isReverseMode = mode === 'reverse';
+
   return (
     <div
       data-testid="us-stock-tax-calculator"
-      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8"
+      className={
+        isReverseMode
+          ? 'mx-auto w-full max-w-[760px]'
+          : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8'
+      }
     >
       {/* Left Interactive Workspace */}
       <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
         {/* Mode Switcher */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-          <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
+          <div className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
             <button
               type="button"
               data-testid="mode-simple-btn"
@@ -319,7 +364,7 @@ export function UsStockTaxCalculator({
                   });
                 }
               }}
-              className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 mode === 'simple'
                   ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -342,7 +387,7 @@ export function UsStockTaxCalculator({
                   });
                 }
               }}
-              className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 mode === 'precision'
                   ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -350,10 +395,46 @@ export function UsStockTaxCalculator({
             >
               세부 입력
             </button>
+            <button
+              type="button"
+              data-testid="mode-reverse-btn"
+              aria-pressed={mode === 'reverse'}
+              onClick={() => {
+                if (mode !== 'reverse') {
+                  setReverseInitialLimitMode('basic_250m');
+                  setMode('reverse');
+                  recordFirstInteract('mode_switch');
+                  trackToolOptionSelect({
+                    toolId: 'us-stock-tax',
+                    optionGroup: 'mode',
+                    optionValue: 'reverse',
+                  });
+                }
+              }}
+              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                mode === 'reverse'
+                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              매도 수량 계산
+            </button>
           </div>
         </div>
 
-        {mode === 'simple' ? (
+        {mode === 'reverse' ? (
+          <UsStockReversePlanner
+            usdKrwRate={usdKrwRate}
+            usdKrwDraft={usdKrwDraft}
+            defaultFx={defaultFx}
+            shareUrl={shareUrl}
+            yearEndCutoff={yearEndCutoff}
+            initialLimitMode={reverseInitialLimitMode}
+            onChangeFxDraft={handleChangeFxDraft}
+            onBlurFxDraft={handleBlurFxDraft}
+            onFirstInteract={recordFirstInteract}
+          />
+        ) : mode === 'simple' ? (
           <div className="space-y-6">
             {/* Gain & Loss Sliders */}
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -907,26 +988,8 @@ export function UsStockTaxCalculator({
                   inputMode="numeric"
                   autoComplete="off"
                   value={usdKrwDraft}
-                  onChange={(e) => {
-                    const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
-                    if (cleaned === null) return;
-                    setUsdKrwDraft(cleaned);
-                    const parsed = parseNumericDraft(cleaned);
-                    if (parsed !== null && parsed >= 500) {
-                      recordFirstInteract('lot_edit');
-                      setUsdKrwRate(Math.min(3000, Math.round(parsed)));
-                    }
-                  }}
-                  onBlur={() => {
-                    const committed = commitNumericDraft(usdKrwDraft, {
-                      min: 500,
-                      max: 3000,
-                      fallback: defaultFx,
-                      decimals: 0,
-                    });
-                    setUsdKrwRate(committed.value);
-                    setUsdKrwDraft(committed.text);
-                  }}
+                  onChange={(e) => handleChangeFxDraft(e.target.value)}
+                  onBlur={handleBlurFxDraft}
                   className="font-mono-num w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
                 />
                 <span className="text-xs text-[var(--ink-muted)]">원</span>
@@ -1170,6 +1233,15 @@ export function UsStockTaxCalculator({
                         수익 {formatKrwKorean(acc.positiveGainKrw)} · 손실 상계{' '}
                         {formatKrwKorean(acc.harvestedLossKrw)}
                       </div>
+                      {acc.accountType === 'spouse_overseas' &&
+                        precisionSpouseDependentWarning.level !== 'none' && (
+                          <div
+                            data-testid="precision-spouse-dependent-note"
+                            className="mt-1 break-keep text-[11px] font-medium text-[var(--semantic-pressure)] tabular-num"
+                          >
+                            수익 100만 원 초과 · 연말정산 배우자 공제에서 빠질 수 있음
+                          </div>
+                        )}
                     </div>
                     <div className="text-right tabular-num">
                       <div className="font-bold text-[var(--ink-primary)]">
@@ -1188,112 +1260,186 @@ export function UsStockTaxCalculator({
           </div>
         )}
 
-        {/* Before -> After Tax Summary Strip */}
-        <div className="border-t border-[var(--border-hairline)] pt-5">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[13.5px] font-bold text-[var(--ink-primary)]">예상 세금 요약</h2>
-            <span
-              data-testid="tax-rule-basis"
-              className="tabular-num text-[11.5px] font-medium text-[var(--ink-secondary)]"
-            >
-              연 250만 원 공제 후 22% 적용
-            </span>
-          </div>
+        {/* Before -> After Tax Summary Strip (Simple & Precision modes) */}
+        {!isReverseMode && (
+          <>
+            <div className="border-t border-[var(--border-hairline)] pt-5">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-[13.5px] font-bold text-[var(--ink-primary)]">예상 세금 요약</h2>
+                <span
+                  data-testid="tax-rule-basis"
+                  className="tabular-num text-[11.5px] font-medium text-[var(--ink-secondary)]"
+                >
+                  연 250만 원 공제 후 22% 적용
+                </span>
+              </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-              <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                전략 미적용 시 예상 세금
-              </div>
-              <div
-                data-testid="us-tax-naive"
-                className="mt-1 text-[17px] font-extrabold text-[var(--ink-secondary)] tabular-num"
-              >
-                {formatKrwKorean(active.naiveTaxKrw)}
-              </div>
-              {mode === 'simple' && (
-                <div className="mt-1 text-[11px] text-[var(--ink-muted)] tabular-num">
-                  {grossGainMan > 250
-                    ? `(${formatKrwKorean(grossGainMan * 10_000)} − 250만 원) × 22%`
-                    : '기본공제 250만 원 이하'}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                    전략 미적용 시 예상 세금
+                  </div>
+                  <div
+                    data-testid="us-tax-naive"
+                    className="mt-1 text-[17px] font-extrabold text-[var(--ink-secondary)] tabular-num"
+                  >
+                    {formatKrwKorean(active.naiveTaxKrw)}
+                  </div>
+                  {mode === 'simple' && (
+                    <div className="mt-1 text-[11px] text-[var(--ink-muted)] tabular-num">
+                      {grossGainMan > 250
+                        ? `(${formatKrwKorean(grossGainMan * 10_000)} − 250만 원) × 22%`
+                        : '기본공제 250만 원 이하'}
+                    </div>
+                  )}
                 </div>
-              )}
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                    {active.requiresOneYearHold ? '최종 예상 세금 (1년 보유 포함)' : '최종 예상 양도세'}
+                  </div>
+                  <div
+                    data-testid="us-tax-final"
+                    className="mt-1 text-[17px] font-extrabold text-[var(--ink-primary)] tabular-num"
+                  >
+                    {formatKrwKorean(active.finalOptimizedTaxKrw)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                  <div className="text-[11.5px] font-semibold text-[var(--semantic-benefit)]">
+                    총 절세 방어 금액
+                  </div>
+                  <div
+                    data-testid="us-tax-saved"
+                    className="mt-1 text-[17px] font-extrabold text-[var(--semantic-benefit)] tabular-num"
+                  >
+                    {formatKrwKorean(active.taxSavedKrw)}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-              <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                {active.requiresOneYearHold ? '최종 예상 세금 (1년 보유 포함)' : '최종 예상 양도세'}
-              </div>
-              <div
-                data-testid="us-tax-final"
-                className="mt-1 text-[17px] font-extrabold text-[var(--ink-primary)] tabular-num"
-              >
-                {formatKrwKorean(active.finalOptimizedTaxKrw)}
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-              <div className="text-[11.5px] font-semibold text-[var(--semantic-benefit)]">
-                총 절세 방어 금액
-              </div>
-              <div
-                data-testid="us-tax-saved"
-                className="mt-1 text-[17px] font-extrabold text-[var(--semantic-benefit)] tabular-num"
-              >
-                {formatKrwKorean(active.taxSavedKrw)}
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Honest separation between immediate year-end vs 1-year hold spouse gift savings */}
-        {active.requiresOneYearHold && (
-          <div
-            data-testid="spouse-gift-breakdown"
-            className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)] tabular-num"
-          >
-            <span>
-              당해 연말 즉시 절세:{' '}
-              <strong className="text-[var(--ink-primary)]">
-                {formatKrwKorean(active.immediateTaxSavedKrw)}
-              </strong>
-            </span>
-            <span>
-              배우자 증여(1년 보유 필요) 추가 절세:{' '}
-              <strong className="text-[var(--accent-ink)]">
-                {formatKrwKorean(active.spouseGiftAdditionalSavedKrw)}
-              </strong>
-            </span>
-          </div>
+            {/* Dependent personal deduction trap warning (100만 < netGain <= 250만, CGT = 0원) */}
+            {mode === 'simple' && simpleDependentWarning.level === 'tax_free_trap' && (
+              <div
+                data-testid="dependent-deduction-warning"
+                className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-xs leading-[1.6] text-[var(--ink-secondary)]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="break-keep">
+                    <strong className="text-[var(--semantic-pressure)]">배우자·자녀 계좌 주의</strong> ·
+                    양도세는 <span className="tabular-num">0</span>원이지만 수익이{' '}
+                    <strong className="text-[var(--ink-primary)] tabular-num">100만 원</strong>을 넘으면
+                    연말정산 부양가족 공제에서 빠집니다.{' '}
+                    <button
+                      type="button"
+                      data-testid="jump-reverse-dependent-btn"
+                      onClick={() => {
+                        setReverseInitialLimitMode('dependent_100m');
+                        setMode('reverse');
+                        recordFirstInteract('mode_switch');
+                        trackToolOptionSelect({
+                          toolId: 'us-stock-tax',
+                          optionGroup: 'mode',
+                          optionValue: 'reverse',
+                        });
+                      }}
+                      className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-3 hover:decoration-current"
+                    >
+                      100만 원 맞춤 주수 계산하기
+                    </button>
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="배우자·자녀 100만 원 기준 설명 보기"
+                    aria-expanded={openHelpKey === 'dependent'}
+                    onClick={() =>
+                      setOpenHelpKey((prev) => (prev === 'dependent' ? null : 'dependent'))
+                    }
+                    className={`mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
+                      openHelpKey === 'dependent'
+                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                        : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    ?
+                  </button>
+                </div>
+                {openHelpKey === 'dependent' && (
+                  <p className="break-keep text-[11.5px] leading-[1.6] text-[var(--ink-muted)] tabular-num">
+                    기본공제 250만 원을 빼기 전 수익이 100만 원을 넘으면 연말정산 기본공제(150만 원)와
+                    자녀세액공제·해당 가족 카드·보험료 공제가 함께 빠집니다. 100만~250만 구간에서 추가로
+                    아끼는 양도세는 최대 {formatKrwKorean(simpleDependentWarning.marginalTaxSavedOver100mKrw)}
+                    이므로 부양가족 계좌라면 100만 원 이하로 파는 편이 안전합니다.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Honest separation between immediate year-end vs 1-year hold spouse gift savings */}
+            {active.requiresOneYearHold && (
+              <div
+                data-testid="spouse-gift-breakdown"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)] tabular-num"
+              >
+                <span>
+                  당해 연말 즉시 절세:{' '}
+                  <strong className="text-[var(--ink-primary)]">
+                    {formatKrwKorean(active.immediateTaxSavedKrw)}
+                  </strong>
+                </span>
+                <span>
+                  배우자 증여(1년 보유 필요) 추가 절세:{' '}
+                  <strong className="text-[var(--accent-ink)]">
+                    {formatKrwKorean(active.spouseGiftAdditionalSavedKrw)}
+                  </strong>
+                </span>
+              </div>
+            )}
+          </>
         )}
 
-        <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-          2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.
-        </p>
+        {/* Year-end settlement cutoff note + tax disclaimer */}
+        <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+          <p data-testid="year-end-cutoff-note" className="break-keep text-[var(--ink-secondary)] tabular-num">
+            <strong className="text-[var(--ink-primary)]">
+              {yearEndCutoff.taxYear}년 세금 반영 마지막 매도일:
+            </strong>{' '}
+            한국시간{' '}
+            <strong className="text-[var(--ink-primary)]">{yearEndCutoff.safeKstDeadlineLabel}</strong>
+            까지 (12월 31일 한국 휴장 반영 · 증권사 공지 확인)
+          </p>
+          <p>
+            2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.
+          </p>
+        </div>
       </div>
 
-      {/* Right Result & Option C Gamification Panel */}
-      <ToolResultPanel
-        toolId="us-stock-tax"
-        toolTitle="해외주식 양도소득세 계산기"
-        grade={active.grade}
-        gradeCaption={gradeCaption}
-        headlineLabel="줄인 예상 양도세"
-        headlineValue={formatKrwKorean(active.taxSavedKrw)}
-        subCaption={
-          active.naiveTaxKrw > 0
-            ? `최종 예상 세금 ${formatKrwKorean(active.finalOptimizedTaxKrw)} · 방어율 ${active.defenseRatePct}%`
-            : '기본공제 250만 원 이하 비과세 구간'
-        }
-        profileBand={active.profileBand}
-        profileBandLabel={US_STOCK_PROFILE_BAND_LABELS[active.profileBand]}
-        strategyCode={active.strategyCode}
-        strategyLabel={US_STOCK_STRATEGY_LABELS[active.strategyCode]}
-        efficiencyBucket={active.efficiencyBucket}
-        canSubmitRanking={active.naiveTaxKrw > 0}
-        submitDisabledReason="예상 세금이 발생하는 구간(차익 250만 원 초과)에서 익명 랭킹에 기록할 수 있습니다."
-        shareUrl={shareUrl}
-        shareMetrics={shareMetrics}
-        initialRanking={initialRanking}
-      />
+      {/* Right Result & Option C Gamification Panel (Simple & Precision modes) */}
+      {!isReverseMode && (
+        <ToolResultPanel
+          toolId="us-stock-tax"
+          toolTitle="해외주식 양도소득세 계산기"
+          grade={active.grade}
+          gradeCaption={gradeCaption}
+          headlineLabel="줄인 예상 양도세"
+          headlineValue={formatKrwKorean(active.taxSavedKrw)}
+          subCaption={
+            active.naiveTaxKrw > 0
+              ? `최종 예상 세금 ${formatKrwKorean(active.finalOptimizedTaxKrw)} · 방어율 ${active.defenseRatePct}%`
+              : '기본공제 250만 원 이하 비과세 구간'
+          }
+          profileBand={active.profileBand}
+          profileBandLabel={US_STOCK_PROFILE_BAND_LABELS[active.profileBand]}
+          strategyCode={active.strategyCode}
+          strategyLabel={US_STOCK_STRATEGY_LABELS[active.strategyCode]}
+          efficiencyBucket={active.efficiencyBucket}
+          canSubmitRanking={active.naiveTaxKrw > 0}
+          submitDisabledReason="예상 세금이 발생하는 구간(차익 250만 원 초과)에서 익명 랭킹에 기록할 수 있습니다."
+          shareUrl={shareUrl}
+          shareMetrics={shareMetrics}
+          initialRanking={initialRanking}
+        />
+      )}
     </div>
   );
 }

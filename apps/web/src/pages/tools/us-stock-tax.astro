@@ -29,6 +29,7 @@ const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
 const canonicalUrl = `${siteOrigin}/tools/us-stock-tax`;
+const referenceYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -95,6 +96,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialUsdKrwRate={initialUsdKrwRate}
         initialRanking={initialRanking}
         shareUrl={canonicalUrl}
+        referenceYear={referenceYear}
       />
     </section>
 

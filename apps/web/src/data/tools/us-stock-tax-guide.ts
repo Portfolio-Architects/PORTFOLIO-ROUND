@@ -69,7 +69,7 @@ note: 1,500만 원에 사서 2,500만 원이 된 미국 주식 기준 (부부 10
 
 export const US_STOCK_TAX_GUIDE: ToolGuideContent = {
   title: '해외주식 양도소득세 계산기',
-  description: '손익통산, 분할 익절, 배우자 증여 절세액 계산',
+  description: '비과세 250만 원·부양가족 100만 원 맞춤 매도 수량과 손익통산·분할 익절·배우자 증여 절세액 계산',
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,
