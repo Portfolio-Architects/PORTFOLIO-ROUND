@@ -23,7 +23,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'settle_retire_60',
         label: '예순에 은퇴 정산을 마치고 여기서 인생 기록 닫기',
-        detail: '지금까지의 순자산과 선택 궤적으로 열린 결말 리포트를 즉시 확인합니다.',
+        detail: '지금까지의 순자산과 선택 궤적으로 생애 기록 리포트를 즉시 확인합니다.',
         effect: {
           triggerOptionalRetirement60: true,
           statsDelta: { happiness: 6, health: 4 },

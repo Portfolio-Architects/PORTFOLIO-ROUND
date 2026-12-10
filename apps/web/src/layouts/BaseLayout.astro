@@ -179,19 +179,22 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       </div>
     )}
 
-    <!-- Zone 1: Solid Opaque Navigation Tab Bar
-         Mobile & narrow view (< lg): fixed bottom bar with safe-area support + quick search drawer
+    <!-- Zone 1: Navigation Bar
+         Mobile & narrow view (< lg): borderless equal-width bottom bar with coral active dot
          Desktop / wide view (>= lg): sticky 48px top header (No public CMS link) -->
     <header
       data-site-nav
-      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse border-t border-[var(--border-hairline)] bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-t-0 lg:border-b lg:pb-0"
+      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-2.5 before:bg-gradient-to-t before:from-[var(--surface-canvas)] before:to-transparent lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-b lg:border-[var(--border-hairline)] lg:pb-0 lg:before:hidden"
     >
-      <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 xl:px-12 2xl:px-[4vw]">
-        <div class="flex h-13 items-center justify-between gap-3 lg:h-12 lg:gap-4">
-          <!-- Primary Editable Tabs -->
+      <div
+        data-site-nav-dock
+        class="mx-auto w-full max-w-[460px] px-2 lg:max-w-[1920px] lg:px-8 xl:px-12 2xl:px-[4vw]"
+      >
+        <div class="flex h-13 items-stretch lg:h-12 lg:items-center lg:justify-between lg:gap-4">
+          <!-- Primary Editable Tabs (borderless equal-width grid on < lg, editorial inline row on >= lg) -->
           <nav
             aria-label="주요 메뉴"
-            class="flex h-full min-w-0 items-stretch gap-4 overflow-x-auto [scrollbar-width:none] sm:gap-7 lg:gap-8 [&::-webkit-scrollbar]:hidden"
+            class="grid h-full w-full grid-flow-col auto-cols-fr items-stretch lg:flex lg:w-auto lg:min-w-0 lg:items-stretch lg:gap-8"
           >
             {navItems.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -201,20 +204,20 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   data-nav-tab={tab.id}
                   aria-current={isActive ? 'page' : undefined}
                   class:list={[
-                    'relative inline-flex shrink-0 items-center whitespace-nowrap text-[13px] font-semibold leading-[1.4] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)]',
+                    'relative inline-flex min-w-0 items-center justify-center px-1 pb-1 text-center text-[13px] leading-none whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:shrink-0 lg:px-0 lg:pb-0 lg:font-semibold lg:leading-[1.4]',
                     isActive
-                      ? 'text-[var(--ink-primary)] after:absolute after:top-0 after:right-0 after:left-0 after:h-[2px] after:bg-[var(--ink-primary)] lg:after:top-auto lg:after:bottom-0'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                      ? 'font-bold tracking-[-0.01em] text-[var(--ink-primary)] after:absolute after:bottom-[10px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[var(--brand-coral)] lg:tracking-normal lg:after:inset-x-0 lg:after:bottom-0 lg:after:left-0 lg:after:h-[2px] lg:after:w-auto lg:after:translate-x-0 lg:after:rounded-none lg:after:bg-[var(--ink-primary)]'
+                      : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] lg:text-[var(--ink-secondary)]',
                   ]}
                 >
-                  {tab.label}
+                  <span class="truncate">{tab.label}</span>
                 </a>
               );
             })}
           </nav>
 
           <!-- Right Utility Controls (Desktop Search + PWA Install + Theme Toggle) -->
-          <div class="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
+          <div class="hidden lg:flex lg:shrink-0 lg:items-center lg:gap-3">
             <form data-global-search-form action={searchFormAction} method="get" class="hidden lg:block">
               <label class="sr-only" for="global-header-search">종목 및 키워드 검색</label>
               <div class="relative">

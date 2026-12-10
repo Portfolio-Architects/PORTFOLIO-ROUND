@@ -500,10 +500,18 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const inspectPlacement = async () => {
       return page.evaluate(() => {
         const el = document.querySelector('header[data-site-nav]')!;
+        const dock = el.querySelector<HTMLElement>('[data-site-nav-dock]')!;
         const rect = el.getBoundingClientRect();
         const style = getComputedStyle(el);
+        const dockStyle = getComputedStyle(dock);
         const activeTab = el.querySelector<HTMLElement>('[data-nav-tab="home"]')!;
+        const activeStyle = getComputedStyle(activeTab);
         const afterStyle = getComputedStyle(activeTab, '::after');
+        const tabRects = Array.from(el.querySelectorAll<HTMLElement>('[data-nav-tab]')).map((tab) =>
+          tab.getBoundingClientRect(),
+        );
+        const tabWidths = tabRects.map((r) => r.width);
+        const tabGaps = tabRects.slice(1).map((r, i) => r.left - tabRects[i]!.right);
         return {
           position: style.position,
           top: rect.top,
@@ -512,21 +520,35 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
           innerHeight: window.innerHeight,
           borderTopWidth: style.borderTopWidth,
           borderBottomWidth: style.borderBottomWidth,
-          afterTop: afterStyle.top,
+          dockBorderRadius: Number.parseFloat(dockStyle.borderTopLeftRadius),
+          dockBorderTopWidth: dockStyle.borderTopWidth,
+          dockBorderBottomWidth: dockStyle.borderBottomWidth,
+          activeBg: activeStyle.backgroundColor,
+          afterWidth: afterStyle.width,
+          afterHeight: afterStyle.height,
           afterBottom: afterStyle.bottom,
+          tabWidthSpread: Math.max(...tabWidths) - Math.min(...tabWidths),
+          tabGapSpread: tabGaps.length > 1 ? Math.max(...tabGaps) - Math.min(...tabGaps) : 0,
         };
       });
     };
 
     if (viewport.width < 1024) {
-      // Mobile / narrow viewport: pinned at bottom, zero overlap over footer links when scrolled to end
+      // Mobile / narrow viewport: borderless equal-width bottom bar with coral active dot, zero footer overlap
       const mobileState = await inspectPlacement();
       expect(mobileState.position).toBe('fixed');
       expect(Math.abs(mobileState.bottom - mobileState.innerHeight)).toBeLessThanOrEqual(1);
       expect(mobileState.top).toBeGreaterThan(mobileState.innerHeight / 2);
-      expect(mobileState.borderTopWidth).toBe('1px');
+      expect(mobileState.borderTopWidth).toBe('0px');
       expect(mobileState.borderBottomWidth).toBe('0px');
-      expect(mobileState.afterTop).toBe('0px');
+      expect(mobileState.dockBorderRadius).toBe(0);
+      expect(mobileState.dockBorderTopWidth).toBe('0px');
+      expect(mobileState.dockBorderBottomWidth).toBe('0px');
+      expect(mobileState.activeBg).toBe('rgba(0, 0, 0, 0)');
+      expect(mobileState.afterWidth).toBe('4px');
+      expect(mobileState.afterHeight).toBe('4px');
+      expect(mobileState.tabWidthSpread).toBeLessThanOrEqual(1);
+      expect(mobileState.tabGapSpread).toBeLessThanOrEqual(1);
       await expect(page.locator('#global-header-search')).toBeHidden();
 
       // Scroll to very bottom -> footer links stay cleanly above the bottom nav bar
@@ -570,14 +592,21 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await expect(page.locator('#global-header-search')).toBeVisible();
       await expect(page.locator('[data-masthead-description]')).toBeVisible();
 
-      // Resizing desktop window to narrow view (900px) switches nav bar to bottom fixed bar
+      // Resizing desktop window to narrow view (900px) switches nav bar to borderless equal-width bottom bar
       await page.setViewportSize({ width: 900, height: 760 });
       const narrowState = await inspectPlacement();
       expect(narrowState.position).toBe('fixed');
       expect(Math.abs(narrowState.bottom - narrowState.innerHeight)).toBeLessThanOrEqual(1);
-      expect(narrowState.borderTopWidth).toBe('1px');
+      expect(narrowState.borderTopWidth).toBe('0px');
       expect(narrowState.borderBottomWidth).toBe('0px');
-      expect(narrowState.afterTop).toBe('0px');
+      expect(narrowState.dockBorderRadius).toBe(0);
+      expect(narrowState.dockBorderTopWidth).toBe('0px');
+      expect(narrowState.dockBorderBottomWidth).toBe('0px');
+      expect(narrowState.activeBg).toBe('rgba(0, 0, 0, 0)');
+      expect(narrowState.afterWidth).toBe('4px');
+      expect(narrowState.afterHeight).toBe('4px');
+      expect(narrowState.tabWidthSpread).toBeLessThanOrEqual(1);
+      expect(narrowState.tabGapSpread).toBeLessThanOrEqual(1);
       await expect(page.locator('#global-header-search')).toBeHidden();
     }
   });

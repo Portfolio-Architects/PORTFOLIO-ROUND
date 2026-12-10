@@ -1082,40 +1082,31 @@ export function InvestorLifeSim({
                   <div className="text-xs font-semibold text-[var(--accent-ink)] lg:hidden">
                     투자 인생 시뮬레이션
                   </div>
-                  <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
-                    어떤 시대, 어느 동네에서 한 평생을 시작할까요
+                  <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[28px]">
+                    이번 생은 몇 년도, 어느 동네에서 시작될까요
                   </h2>
-                  <p className="break-keep text-[14px] leading-[1.72] text-[var(--ink-secondary)] sm:text-[14.5px] sm:leading-[1.75]">
-                    1900년부터 2026년 사이 한국 어딘가에 0세로 태어납니다. 평온한 해는 자동으로 정산되고
-                    큰 분기점은 깊게 선택하며, 나의 선택이 차곡차곡 쌓여 고유한 생애 기록을 남깁니다.
+                  <p className="mx-auto max-w-[44ch] break-keep text-[14px] leading-[1.72] text-[var(--ink-secondary)] [text-wrap:balance] sm:text-[14.5px] sm:leading-[1.75]">
+                    태어날 해와 동네, 집안 형편은 고를 수 없습니다. 출발선은 정해져 나오지만 그다음 선택은 온전히 내 몫입니다.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 border-y border-[var(--border-hairline)] py-4 text-left sm:grid-cols-4">
-                  <div>
-                    <div className="text-[11.5px] text-[var(--ink-muted)]">출생 시대</div>
-                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                      <span className="font-mono-num">1900</span>~
-                      <span className="font-mono-num">2026</span>년생
+                <div className="flex flex-col gap-2.5 border-y border-[var(--border-hairline)] py-4 text-left sm:grid sm:grid-cols-3 sm:gap-4">
+                  <div className="flex items-baseline justify-between gap-3 sm:block">
+                    <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">태어난 해</div>
+                    <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+                      <span className="font-mono-num tracking-[0.06em]">????</span>년
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11.5px] text-[var(--ink-muted)]">플레이 범위</div>
-                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                      <span className="font-mono-num">0</span>세부터 한 평생
+                  <div className="flex items-baseline justify-between gap-3 sm:block">
+                    <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">출생지</div>
+                    <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+                      비공개
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11.5px] text-[var(--ink-muted)]">진행 리듬</div>
-                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                      약 <span className="font-mono-num">45</span>~
-                      <span className="font-mono-num">55</span>회 선택
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11.5px] text-[var(--ink-muted)]">인생 결말</div>
-                    <div className="mt-0.5 text-[14px] font-bold text-[var(--ink-primary)]">
-                      열린 무한 결말
+                  <div className="flex items-baseline justify-between gap-3 sm:block">
+                    <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">가정 형편</div>
+                    <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+                      탄생 후 확인
                     </div>
                   </div>
                 </div>

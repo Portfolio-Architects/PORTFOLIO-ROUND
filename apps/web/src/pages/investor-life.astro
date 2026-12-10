@@ -260,9 +260,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
 <style is:global>
   :root {
-    /* Mobile slim masthead (49px) + top/bottom frame (16px) + fixed bottom nav (53px) = 118px */
+    /* Mobile slim masthead (49px) + top/bottom frame (18px) + borderless bottom nav (52px) = 119px */
     --il-mobile-stage-h: calc(
-      100vh - 118px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      100vh - 119px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
     );
     /* Desktop birth entry keeps page header visible while framing card cleanly above the fold */
     --il-desktop-birth-h: calc(100vh - 23.25rem);
@@ -273,7 +273,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   @supports (height: 100dvh) {
     :root {
       --il-mobile-stage-h: calc(
-        100dvh - 118px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+        100dvh - 119px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
       );
       --il-desktop-birth-h: calc(100dvh - 23.25rem);
       --il-desktop-play-h: calc(100dvh - 5rem);
@@ -369,7 +369,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
     html[data-il-phase='birth'] [data-testid='investor-life-guide-section'],
     html[data-il-phase='playing'] [data-testid='investor-life-guide-section'] {
-      margin-top: calc(4rem + env(safe-area-inset-bottom, 0px)) !important;
+      margin-top: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important;
     }
   }
 
