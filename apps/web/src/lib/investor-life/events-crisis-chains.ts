@@ -114,17 +114,24 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'gfc2_paydown_loan_first',
-        label: '치솟는 대출 이자를 줄이기 위해 현금으로 빚부터 갚기',
+        label: (state) =>
+          state.otherDebtMan + state.mortgageDebtMan > 0
+            ? '치솟는 대출 이자를 줄이려 현금으로 빚부터 갚기'
+            : '고금리 예금과 비상 현금으로 가계 방어선 굳히기',
         detail: '이자 압박을 줄이고 밤잠을 지킵니다.',
         effect: (state) => {
-          const repay = Math.min(state.cashMan, state.otherDebtMan + state.mortgageDebtMan, 1000);
+          const totalDebt = state.otherDebtMan + state.mortgageDebtMan;
+          const repay = Math.min(state.cashMan, totalDebt, 1000);
           return {
             cashDeltaMan: -repay,
             debtDeltaMan: -repay,
             statsDelta: { health: 8, happiness: 6, literacy: 5 },
             investDepthDelta: 1,
             addFlags: ['survived_gfc'],
-            outcomeText: '불확실한 수익률 대신 확실한 이자 절감을 택해 가계를 지켰습니다.',
+            outcomeText:
+              repay > 0
+                ? '불확실한 수익률 대신 확실한 이자 절감을 택해 가계를 지켰습니다.'
+                : '빚 없는 강점을 살려 비상 현금과 예금 비중을 굳히며 금융위기를 넘겼습니다.',
           };
         },
       },
@@ -237,17 +244,24 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'rate2_switch_fixed_repay',
-        label: '고정금리 갈아타기와 원금 일부 상환으로 이자 압박 줄이기',
+        label: (state) =>
+          state.otherDebtMan + state.mortgageDebtMan > 0
+            ? '고정금리 대환과 원금 상환으로 이자 압박 줄이기'
+            : '고금리 예금 만기를 나눠 비상 현금 수익 챙기기',
         detail: '현금은 줄지만 가계 숨통을 틔웁니다.',
         effect: (state) => {
-          const repay = Math.min(state.cashMan, state.otherDebtMan + state.mortgageDebtMan, 900);
+          const totalDebt = state.otherDebtMan + state.mortgageDebtMan;
+          const repay = Math.min(state.cashMan, totalDebt, 900);
           return {
             cashDeltaMan: -repay,
             debtDeltaMan: -repay,
             statsDelta: { literacy: 7, health: 4, happiness: 3 },
             investDepthDelta: 4,
             addFlags: ['survived_2022'],
-            outcomeText: '변동금리 불안을 끊고 원금을 줄여 고금리 겨울을 버틸 여력을 만들었습니다.',
+            outcomeText:
+              repay > 0
+                ? '변동금리 불안을 끊고 원금을 줄여 고금리 겨울을 버틸 여력을 만들었습니다.'
+                : '대출이 없어 고금리 예금 만기를 쪼개 굴리며 안전한 이자 수익을 챙겼습니다.',
           };
         },
       },
@@ -455,8 +469,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '연봉이 조금 줄더라도 야근 없는 부서로 옮기기',
         detail: '소득을 살짝 양보하고 수명과 건강을 지킵니다.',
         effect: {
-          incomeMultiplier: 0.97,
-          statsDelta: { health: 13, happiness: 8, literacy: 5, career: 3 },
+          incomeMultiplier: 0.96,
+          statsDelta: { health: 12, happiness: 8, literacy: 5, career: 4 },
           investDepthDelta: 0,
           rippleLabel: '건강 경고 이후 야근 없는 일터로 속도를 낮춤',
           outcomeText: '저녁이 있는 자리로 옮기고 나니 몸의 경고 신호가 서서히 잦아들었습니다.',
@@ -467,8 +481,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '비상금으로 석 달 무급 휴직을 쓰고 생활 습관부터 고치기',
         detail: '현금은 쓰지만 체력을 크게 끌어올립니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 750),
-          statsDelta: { health: 15, happiness: 8, career: 2, literacy: 2 },
+          cashDeltaMan: -Math.min(state.cashMan, 600),
+          statsDelta: { health: 15, happiness: 9, career: 2, literacy: 3 },
           investDepthDelta: -1,
           outcomeText: '잠시 멈춰 서서 운동과 식단을 되찾으며 남은 수십 년을 버틸 체력을 얻었습니다.',
         }),
@@ -478,9 +492,9 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '지금 자리를 유지하되 정기 검진과 약물 관리에 비용 쓰기',
         detail: '커리어를 이어 가면서 건강 위험을 관리합니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 400),
-          livingCostDeltaMan: 90,
-          statsDelta: { health: 5, career: 6, literacy: 2, happiness: -1 },
+          cashDeltaMan: -Math.min(state.cashMan, 350),
+          livingCostDeltaMan: 60,
+          statsDelta: { health: 4, career: 7, literacy: 4, happiness: 0 },
           investDepthDelta: 1,
           outcomeText: '병원 검진을 빠뜨리지 않으며 커리어와 건강 사이 줄타기를 이어 갔습니다.',
         }),

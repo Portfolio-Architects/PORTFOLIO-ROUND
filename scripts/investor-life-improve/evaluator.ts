@@ -7,6 +7,7 @@ import {
   createInitialLifeState,
   getActiveLifeEvents,
   getVisibleChoices,
+  resolveChoiceLabel,
   resolveYearlyChoice,
   startPlayingLife,
   withInvestorLifeRuntimeConfig,
@@ -17,7 +18,12 @@ import {
   WEALTH_BAND_IDS,
   WEALTH_BAND_LABELS,
 } from '../../apps/web/src/lib/investor-life/era-context.js';
-import { auditOpenEndingConsistency } from '../../apps/web/src/lib/investor-life/quality-rules.js';
+import {
+  auditHumanCommonSenseDilemma,
+  auditOpenEndingConsistency,
+  detectChoiceContextMismatch,
+  type HumanDilemmaIssue,
+} from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import type { InvestorLifeTuningConfig } from '../../apps/web/src/lib/investor-life/tuning.js';
 import type {
   BirthTierId,
@@ -44,6 +50,18 @@ export interface SkewedEventReport {
 }
 
 export type LowEntropyEventReport = SkewedEventReport;
+
+export interface LowJsdEventReport {
+  eventId: string;
+  category: string;
+  minAge: number;
+  maxAge: number;
+  activePersonas: number;
+  totalPicks: number;
+  personaJsd: number;
+  normalizedEntropy: number;
+  choiceShares: Array<{ choiceId: string; sharePct: number }>;
+}
 
 export interface DeadChoiceEventReport {
   eventId: string;
@@ -167,6 +185,9 @@ export interface DiagnosisReport {
     lifeAxisMinSharePct: number;
     lifeAxisNormalizedEntropy: number;
     lowEntropyEventCount: number;
+    lowJsdEventCount: number;
+    choiceContextMismatchCount: number;
+    obviousDilemmaEventCount: number;
     invariantErrorCount: number;
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
@@ -175,6 +196,8 @@ export interface DiagnosisReport {
   topBottlenecks: DiagnosisBottleneck[];
   skewedEvents: SkewedEventReport[];
   lowEntropyEvents: LowEntropyEventReport[];
+  lowJsdEvents: LowJsdEventReport[];
+  obviousDilemmaEvents: HumanDilemmaIssue[];
   deadChoiceEvents: DeadChoiceEventReport[];
   conditionalChoiceAlerts: ConditionalChoiceAlert[];
   arcBalanceSummary: ArcBalanceRow[];
@@ -287,6 +310,7 @@ export function evaluateSimulationSync(options: {
     },
     () => {
       const activeEvents = getActiveLifeEvents();
+      const obviousDilemmaEvents = auditHumanCommonSenseDilemma(activeEvents);
       const eventExposure = new Map<string, number>();
       const strategicPicks = new Map<string, Map<string, number>>();
       const personaPicks = new Map<string, Map<PersonaId, Map<string, number>>>();
@@ -391,6 +415,7 @@ export function evaluateSimulationSync(options: {
       let seniorOnsetDebtCount = 0;
       const uniqueOpenEndingTitles = new Set<string>();
       const endedStatesForAudit: LifeSimState[] = [];
+      let choiceContextMismatchCount = 0;
       let invariantErrorCount = 0;
       const sampleInvariantErrors: string[] = [];
 
@@ -445,6 +470,15 @@ export function evaluateSimulationSync(options: {
           const choices = getVisibleChoices(ev, state, state.currentMarket);
           if (choices.length < 3) {
             recordInvariantError(`Event ${ev.id} offered ${choices.length} choices at age ${state.age}`);
+          }
+          for (const ch of choices) {
+            const mismatch = detectChoiceContextMismatch(
+              resolveChoiceLabel(ch, state, state.currentMarket),
+              state,
+            );
+            if (mismatch) {
+              choiceContextMismatchCount += 1;
+            }
           }
 
           const picked = persona.pickChoice(state, ev.id, choices, botRng);
@@ -625,6 +659,7 @@ export function evaluateSimulationSync(options: {
       // 1. Choice Dilemma Score (25 pts)
       const skewedEvents: SkewedEventReport[] = [];
       const lowEntropyEvents: LowEntropyEventReport[] = [];
+      const lowJsdEvents: LowJsdEventReport[] = [];
       const deadChoiceEvents: DeadChoiceEventReport[] = [];
       const strategicPersonaIds = STRATEGY_PERSONAS.filter((p) => p.isStrategic).map((p) => p.id);
       let entropySum = 0;
@@ -674,6 +709,7 @@ export function evaluateSimulationSync(options: {
 
         const normH = normalizedShannonEntropy(probs, ev.choices.length);
         entropySum += normH;
+        const sortedShares = [...choiceShares].sort((a, b) => b.sharePct - a.sharePct);
         const byPersona = personaPicks.get(ev.id);
         if (byPersona && ev.choices.length > 1) {
           const personaDists: number[][] = [];
@@ -694,11 +730,25 @@ export function evaluateSimulationSync(options: {
             const avgPersonaHBits =
               personaDists.reduce((acc, d) => acc + shannonEntropyBits(d), 0) / personaDists.length;
             const maxJsdBits = Math.min(Math.log2(personaDists.length), Math.log2(ev.choices.length));
-            jsdSum += maxJsdBits > 0 ? clamp((hMeanBits - avgPersonaHBits) / maxJsdBits, 0, 1) : 0;
+            const evJsd =
+              maxJsdBits > 0 ? clamp((hMeanBits - avgPersonaHBits) / maxJsdBits, 0, 1) : 0;
+            jsdSum += evJsd;
             jsdEvaluatedCount += 1;
+            if (personaDists.length >= 3 && botTotal >= 25 && evJsd < 0.25) {
+              lowJsdEvents.push({
+                eventId: ev.id,
+                category: ev.category,
+                minAge: ev.minAge,
+                maxAge: ev.maxAge,
+                activePersonas: personaDists.length,
+                totalPicks: botTotal,
+                personaJsd: Number(evJsd.toFixed(3)),
+                normalizedEntropy: Number(normH.toFixed(3)),
+                choiceShares: sortedShares,
+              });
+            }
           }
         }
-        const sortedShares = [...choiceShares].sort((a, b) => b.sharePct - a.sharePct);
 
         if (dominantShare >= 0.82) {
           skewedEvents.push({
@@ -754,6 +804,12 @@ export function evaluateSimulationSync(options: {
           a.normalizedEntropy - b.normalizedEntropy ||
           b.totalPicks - a.totalPicks ||
           b.dominantSharePct - a.dominantSharePct,
+      );
+      lowJsdEvents.sort(
+        (a, b) =>
+          a.personaJsd - b.personaJsd ||
+          b.totalPicks - a.totalPicks ||
+          a.normalizedEntropy - b.normalizedEntropy,
       );
       deadChoiceEvents.sort(
         (a, b) =>
@@ -1162,6 +1218,36 @@ export function evaluateSimulationSync(options: {
             suggestedDirection: `하위 저엔트로피 사건(${topLowIds.join(', ')})의 우위 선택지 기회비용 보강 및 비주류 선택지 균형 조정`,
           });
         }
+        if (choiceContextMismatchCount > 0) {
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(92, 68 + Math.round(Math.log10(choiceContextMismatchCount + 1) * 10)),
+            targetId: 'choice_context_mismatch',
+            summary: `실행 중 상태-라벨 모순 선택지 노출 ${choiceContextMismatchCount}건 (무부채 상환·무주식 매도 등)`,
+            suggestedDirection: '해당 선택지 라벨을 state 기반 동적 함수로 전환하고 무현금·무부채 분기 문구 정합성 확보',
+          });
+        }
+        if (obviousDilemmaEvents.length > 0) {
+          const ids = [...new Set(obviousDilemmaEvents.map((e) => e.eventId))].slice(0, 4);
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(88, 66 + obviousDilemmaEvents.length * 4),
+            targetId: ids.join(', '),
+            summary: `인간 상식 기준 뻔한 딜레마(일방 지배·함정·만장일치 정답) ${obviousDilemmaEvents.length}건 (${ids.join(', ')})`,
+            suggestedDirection: '지배당하는 선택지의 현실 기회비용·보상을 보강하고 정답 쏠림 선택지에 체감 비용을 부여해 회색지대 딜레마 확보',
+          });
+        }
+        const severeLowJsd = lowJsdEvents.filter((e) => e.personaJsd < 0.16);
+        if (severeLowJsd.length > 0) {
+          const ids = severeLowJsd.slice(0, 4).map((e) => e.eventId);
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(76, 56 + severeLowJsd.length * 4),
+            targetId: ids.join(', '),
+            summary: `다중 페르소나 전략 분화 저하 사건(JSD < 0.16) ${severeLowJsd.length}건 (${ids.join(', ')})`,
+            suggestedDirection: '선택지별 스탯·자산·리스크 축을 명확히 분리해 전략 페르소나별 의미 있는 선택 분화 확보',
+          });
+        }
         if (rareExposureEvents.length > 0) {
           const rareIds = rareExposureEvents.slice(0, 4).map((e) => e.eventId);
           candidates.push({
@@ -1398,6 +1484,9 @@ export function evaluateSimulationSync(options: {
           lifeAxisMinSharePct,
           lifeAxisNormalizedEntropy,
           lowEntropyEventCount: lowEntropyEvents.length,
+          lowJsdEventCount: lowJsdEvents.length,
+          choiceContextMismatchCount,
+          obviousDilemmaEventCount: obviousDilemmaEvents.length,
           invariantErrorCount,
           liveCompletionRatePct,
           livePeakDropBucket,
@@ -1406,6 +1495,8 @@ export function evaluateSimulationSync(options: {
         topBottlenecks,
         skewedEvents: skewedEvents.slice(0, 20),
         lowEntropyEvents: lowEntropyEvents.slice(0, 40),
+        lowJsdEvents: lowJsdEvents.slice(0, 30),
+        obviousDilemmaEvents: obviousDilemmaEvents.slice(0, 30),
         deadChoiceEvents: deadChoiceEvents.slice(0, 20),
         conditionalChoiceAlerts: conditionalChoiceAlerts.slice(0, 20),
         arcBalanceSummary,
@@ -1454,7 +1545,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push('| 항목 | 점수 | 만점 | 핵심 수치 |');
   lines.push('| --- | ---: | ---: | --- |');
   lines.push(`| 종합 건강도 | **${report.fitness.totalScore}** | 100 | ${report.fitness.liveEngagementIncluded ? '5축 합산' : '4축 85점 기준 100점 정규화'} |`);
-  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 전략 분화 JSD ${report.metrics.avgChoicePersonaJsd}, 쏠림 ${report.metrics.skewedEventCount}건, 저엔트로피(<0.75) ${report.metrics.lowEntropyEventCount}건, 사문화 ${report.metrics.deadChoiceEventCount}건, 해금 경보 ${report.metrics.conditionalChoiceAlertCount}건 |`);
+  lines.push(`| 선택지 딜레마 | ${report.fitness.choiceDilemmaScore} | 25 | 평균 엔트로피 ${report.metrics.avgChoiceNormalizedEntropy}, 전략 분화 JSD ${report.metrics.avgChoicePersonaJsd}, 쏠림 ${report.metrics.skewedEventCount}건, 저엔트로피(<0.75) ${report.metrics.lowEntropyEventCount}건, 저분화(JSD<0.25) ${report.metrics.lowJsdEventCount}건, 사문화 ${report.metrics.deadChoiceEventCount}건, 해금 경보 ${report.metrics.conditionalChoiceAlertCount}건, 상태모순 ${report.metrics.choiceContextMismatchCount}건, 상식뻔함 ${report.metrics.obviousDilemmaEventCount}건 |`);
   lines.push(`| 사건 노출 커버리지 | ${report.fitness.eventCoverageScore} | 20 | 노출 ${report.metrics.exposedEventCount}/${report.eventPoolSize}종, 미노출 ${report.metrics.zeroExposureEventCount}종, 희소 ${report.rareExposureEvents.length}종, 비고정 최대 노출 ${report.metrics.maxNonMilestoneExposurePct}% |`);
   lines.push(`| 결말 다양성 | ${report.fitness.endingDiversityScore} | 20 | 자연 도달 ${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length}종, 최대 비중 ${report.metrics.maxEndingSharePct}% (${report.metrics.maxEndingId}), 생애축 엔트로피 ${report.metrics.lifeAxisNormalizedEntropy} (최대 ${report.metrics.lifeAxisMaxSharePct}% / 최소 ${report.metrics.lifeAxisMinSharePct}%) |`);
   lines.push(`| 경제 현실성 | ${report.fitness.economicRealismScore} | 20 | 중위 중앙값 ${report.metrics.middleMedianNetWorthMan.toLocaleString('en-US')}만, 10억+ ${report.metrics.over10EokRatePct}%, 하위층 5억+ ${report.metrics.lowerUpwardMobilityRatePct}%, 적자 결말 ${report.metrics.debtWealthBandRatePct}%, 안정형 파산 ${report.metrics.safetyFamilyBankruptcyRatePct}%, 38세 97+ ${report.metrics.age38Stat97PlusRatePct}%, 단조성 ${report.metrics.tierMonotonicPairs}/4, 아크 진입 ${report.metrics.arcEntryRatePct}%/완료 ${report.metrics.arcCompletionRatePct}%, 오류 ${report.metrics.invariantErrorCount}건 |`);
@@ -1541,6 +1632,34 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
       lines.push(
         `| \`${le.eventId}\` | ${le.category} | ${le.minAge}~${le.maxAge}세 | \`${le.dominantChoiceId}\` | ${le.dominantSharePct}% | ${le.normalizedEntropy} | ${le.totalPicks} |`,
       );
+    }
+  }
+  lines.push('');
+
+  lines.push('## 전략 분화 저하 사건 상위 목록 (다중 페르소나 JSD 0.25 미만)');
+  lines.push('');
+  if (report.lowJsdEvents.length === 0) {
+    lines.push('다중 페르소나 JSD 0.25 미만 사건이 0건입니다.');
+  } else {
+    lines.push('| 사건 ID | 분류 | 나이 | 활성 페르소나 | JSD | 엔트로피 | 표본 수 |');
+    lines.push('| --- | --- | --- | ---: | ---: | ---: | ---: |');
+    for (const lj of report.lowJsdEvents.slice(0, 20)) {
+      lines.push(
+        `| \`${lj.eventId}\` | ${lj.category} | ${lj.minAge}~${lj.maxAge}세 | ${lj.activePersonas} | ${lj.personaJsd} | ${lj.normalizedEntropy} | ${lj.totalPicks} |`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## 인간 상식 기준 뻔한 딜레마 진단');
+  lines.push('');
+  if (report.obviousDilemmaEvents.length === 0) {
+    lines.push('인간 상식 기준 일방 지배·함정·만장일치 정답 사건이 0건입니다.');
+  } else {
+    lines.push('| 사건 ID | 유형 | 대상 선택지 | 진단 내용 |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const ob of report.obviousDilemmaEvents.slice(0, 20)) {
+      lines.push(`| \`${ob.eventId}\` | ${ob.kind} | \`${ob.choiceId}\` | ${ob.detail} |`);
     }
   }
   lines.push('');

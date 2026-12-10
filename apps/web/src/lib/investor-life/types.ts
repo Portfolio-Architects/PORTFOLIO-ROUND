@@ -349,6 +349,14 @@ export interface TurnTransitionSummary {
   skippedNote?: string;
 }
 
+export interface ComposedLifeStatusSnapshot {
+  relationshipLabel: string | null;
+  creditLabel: string | null;
+  stanceLabel: string | null;
+  ties: number;
+  credit: number;
+}
+
 export interface ComposedLifeEnding {
   signature: string;
   title: string;
@@ -360,6 +368,7 @@ export interface ComposedLifeEnding {
   lifeAxisLabel: string;
   wealthBand: WealthBandId;
   tags: string[];
+  statusSnapshot?: ComposedLifeStatusSnapshot;
 }
 
 export interface ChronicleEntry {

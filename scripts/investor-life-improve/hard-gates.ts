@@ -18,12 +18,15 @@ import {
   DeclarativeLifeEventsArraySchema,
 } from '../../apps/web/src/lib/investor-life/generated-events.js';
 import {
+  auditChoiceContextHonesty,
+  auditChoiceLabelErgonomics,
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
   ERA_AUDIT_ALL_HISTORICAL_YEARS,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
@@ -371,10 +374,11 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...eraDetails.slice(0, 6));
   }
 
-  // Gate 3: AGENTS.md writing compliance + v4.0 historic/future anti-telegraphing choice neutrality across all events and all 60 endings
+  // Gate 3: AGENTS.md writing compliance + anti-telegraphing + mobile label ergonomics across all events and all 60 endings
   const writingViolations = [
     ...auditEventWritingCompliance(allEvents),
     ...auditChoiceTelegraphing(allEvents),
+    ...auditChoiceLabelErgonomics(allEvents),
     ...auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS),
   ];
   const writingDetails = writingViolations.map((v) => v.detail);
@@ -387,9 +391,15 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...writingDetails.slice(0, 6));
   }
 
-  // Gate 3.5: Stochastic choice preview honesty & double-entry accounting across 10 probes (incl. 1950 historic, 72 retired, 95 bio, 80 zero-cash senior)
-  const previewViolations = auditChoicePreviewHonesty(allEvents);
-  const previewDetails = previewViolations.map((v) => v.detail);
+  // Gate 3.5: Stochastic choice preview honesty, double-entry accounting, state-context honesty & human common-sense dilemma audit
+  const previewViolations = [
+    ...auditChoicePreviewHonesty(allEvents),
+    ...auditChoiceContextHonesty(allEvents),
+  ];
+  const humanDilemmaDetails = auditHumanCommonSenseDilemma(allEvents).map(
+    (h) => `[human_dilemma:${h.kind}] ${h.eventId}:${h.choiceId} - ${h.detail}`,
+  );
+  const previewDetails = [...previewViolations.map((v) => v.detail), ...humanDilemmaDetails];
   gates.push({
     name: 'preview_honesty',
     passed: previewDetails.length === 0,

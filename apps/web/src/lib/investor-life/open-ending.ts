@@ -7,6 +7,7 @@ import {
   getInvestDepthTier,
   LIFE_AXIS_LABELS,
 } from './era-context.js';
+import { deriveLifeStatusProfile } from './status-axes.js';
 import type {
   ComposedLifeEnding,
   LifeAxisId,
@@ -557,9 +558,20 @@ function buildNarrativeParagraphs(
         ? '전쟁과 피난의 거친 세월을 살아남은 기억이 평생의 기준이 되었습니다.'
         : steadyPlaceSentence;
   const familySentence = buildFamilyTrajectorySentence(state);
-  const p2 = familySentence
-    ? `${depthSentence} ${familySentence} ${crisisSentence}`
-    : `${depthSentence} ${crisisSentence}`;
+  const statusProfile = deriveLifeStatusProfile(state);
+  const statusSentence =
+    state.age >= 25 && statusProfile.creditLabel && statusProfile.stanceLabel
+      ? statusProfile.creditTone === 'prime'
+        ? `${statusProfile.stanceLabel} 기조로 살림을 꾸리며 평생 ${statusProfile.creditLabel} 상태를 지켜 냈습니다.`
+        : statusProfile.creditTone === 'warning' || statusProfile.creditTone === 'caution'
+          ? `${statusProfile.stanceLabel} 선택을 이어 가는 동안 ${statusProfile.creditLabel} 부담과 씨름한 시기가 남았습니다.`
+          : statusProfile.tiesTone === 'strong'
+            ? `${statusProfile.stanceLabel} 흐름 속에서 주변과 가족의 신뢰를 두텁게 쌓아 올렸습니다.`
+            : ''
+      : '';
+  const p2 = [depthSentence, familySentence, statusSentence, crisisSentence]
+    .filter(Boolean)
+    .join(' ');
 
   // Paragraph 3: Final chapter & truthful state (zero contradiction)
   let p3: string;
@@ -664,6 +676,8 @@ export function composeOpenLifeEnding(
     title,
   ].join('|');
 
+  const statusProfile = deriveLifeStatusProfile(state);
+
   return {
     signature: `ol_${hashSignature(sigInput)}`,
     title,
@@ -675,5 +689,16 @@ export function composeOpenLifeEnding(
     lifeAxisLabel,
     wealthBand,
     tags,
+    ...(statusProfile.isAdult
+      ? {
+          statusSnapshot: {
+            relationshipLabel: statusProfile.relationshipLabel,
+            creditLabel: statusProfile.creditLabel,
+            stanceLabel: statusProfile.stanceLabel,
+            ties: statusProfile.ties,
+            credit: statusProfile.credit,
+          },
+        }
+      : {}),
   };
 }

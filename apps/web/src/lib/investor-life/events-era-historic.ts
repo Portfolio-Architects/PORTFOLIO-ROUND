@@ -1,4 +1,4 @@
-import { rollDeterministicOutcome } from './choice-helpers.js';
+import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -690,8 +690,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           setCareer: 'sme_office',
           setCareerTitle: '근대 직장인',
-          incomeDeltaMan: 420,
-          statsDelta: { career: 6, literacy: 4, health: 3 },
+          incomeDeltaMan: 480,
+          statsDelta: { career: 8, literacy: 6, health: 5, happiness: 2 },
           investDepthDelta: 2,
           outcomeText: '규칙적인 급여를 받으며 새로운 기술과 소식을 빠르게 접했습니다.',
         },
@@ -739,7 +739,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'cut_debt_tighten_belt',
-        label: '지출을 바짝 줄이고 빚부터 갚으며 긴 겨울 버티기',
+        label: (state) =>
+          state.otherDebtMan + state.mortgageDebtMan > 0
+            ? '지출을 줄이고 빚부터 갚으며 긴 겨울 버티기'
+            : '지출을 바짝 줄이고 현금과 곡식을 아끼며 버티기',
         detail: '고단하지만 파탄을 막고 신용을 지킵니다.',
         effect: (state) => {
           const repay = Math.min(state.cashMan, state.otherDebtMan + state.mortgageDebtMan, 800);
@@ -750,7 +753,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             statsDelta: { literacy: 7, health: -2, happiness: 1 },
             investDepthDelta: 3,
             rippleLabel: '대공황 불황을 절약과 부채 정리로 버텨 냄',
-            outcomeText: '허리띠를 졸라매고 빚을 덜어내며 불황의 바닥을 무사히 건넜습니다.',
+            outcomeText:
+              repay > 0
+                ? '허리띠를 졸라매고 빚을 덜어내며 불황의 바닥을 무사히 건넜습니다.'
+                : '허리띠를 졸라매고 생활비를 줄이며 불황의 바닥을 무사히 건넜습니다.',
           };
         },
       },
@@ -897,8 +903,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '큰 작업장의 반장으로 남아 안정된 월급 받기',
         detail: '부침 없이 꾸준히 가계를 꾸립니다.',
         effect: {
-          incomeDeltaMan: 300,
-          statsDelta: { career: 5, health: 4, happiness: 3 },
+          incomeDeltaMan: 380,
+          statsDelta: { career: 6, health: 7, happiness: 6, literacy: 3 },
           investDepthDelta: 0,
           outcomeText: '후배들을 가르치며 안정적인 급여로 가족 살림을 받쳤습니다.',
         },
@@ -1926,8 +1932,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '부담 없는 소액 계에만 들어 이웃 정과 저축 함께 챙기기',
         detail: '위험을 줄이면서 목돈을 모읍니다.',
         effect: {
-          cashDeltaMan: 240,
-          statsDelta: { happiness: 6, literacy: 4 },
+          windfallCashMan: 260,
+          statsDelta: { happiness: 6, health: 3, literacy: 5 },
           investDepthDelta: 1,
           outcomeText: '서로 얼굴을 잘 아는 이웃들과 소액 계를 무사히 마쳐 알뜰히 목돈을 탔습니다.',
         },
@@ -1942,7 +1948,12 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'hist_general_gye_club',
             choiceId: 'join_large_early_number',
-            successProb: 0.58,
+            successProb: computeCalibratedSuccessProb({
+              baseProb: 0.56,
+              state,
+              tiesWeight: 0.5,
+              literacyWeight: 0.5,
+            }),
             ctx,
             preview: {
               cashDeltaMan: -stake,
@@ -1987,7 +1998,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '돈 모임 대신 차와 음식을 나누는 친목 모임만 함께하기',
         detail: '돈 걱정 없이 좋은 이웃 관계를 유지합니다.',
         effect: {
-          statsDelta: { happiness: 7, health: 3 },
+          statsDelta: { happiness: 11, health: 7 },
           investDepthDelta: -1,
           outcomeText: '돈은 섞지 않고 마음만 나누며 오래가는 동네 친구들을 얻었습니다.',
         },
@@ -2213,8 +2224,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '셋방을 벗어나 집 한 칸 마련할 때까지 출산 계획을 미루기',
         detail: '지출을 아끼고 주거 안정을 먼저 챙깁니다.',
         effect: {
-          livingCostDeltaMan: -140,
-          statsDelta: { career: 5, literacy: 8, health: 4, happiness: 4 },
+          livingCostDeltaMan: -240,
+          statsDelta: { career: 4, literacy: 10, health: 6, happiness: 4 },
           investDepthDelta: 1,
           rippleLabel: '주거 안정을 먼저 챙기며 출산을 미룸',
           outcomeText: '당장 부담을 늘리기보다 내 집 터전을 먼저 다지며 다음 기회를 기다리기로 했습니다.',
@@ -2440,7 +2451,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '고향 못 가는 이웃들과 모여 소박하게 명절 음식 나누기',
         detail: '적은 비용으로 따뜻한 정을 나눕니다.',
         effect: {
-          statsDelta: { happiness: 8, health: 4 },
+          statsDelta: { happiness: 9, health: 6, career: 3 },
           investDepthDelta: 0,
           outcomeText: '객지 이웃들과 떡과 과일을 나누며 든든한 동네 인연을 다졌습니다.',
         },

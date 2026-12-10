@@ -25,6 +25,7 @@ import { YOUTH_EVENTS } from './events-youth.js';
 import { GENERATED_LIFE_EVENTS } from './generated-events.js';
 import { getRegionalHomePriceMan, resolveMarketYear } from './market-timeline.js';
 import { checkAnnualMortality, MAX_LIFESPAN_AGE } from './mortality.js';
+import { deriveLifeStatusProfile } from './status-axes.js';
 import { INVESTOR_LIFE_TUNING, type InvestorLifeTuningConfig } from './tuning.js';
 import type {
   BirthProfile,
@@ -944,13 +945,18 @@ export function quickBuyHome(state: LifeSimState): LifeSimState {
     ? state.flags
     : [...state.flags, 'bought_home'];
 
+  const creditAdjustPct = deriveLifeStatusProfile(state).mortgageRateAdjustPct;
+  const effectiveMortgageRatePct = Number(
+    clamp(state.currentMarket.loanRatePct + creditAdjustPct, 1.5, 18.0).toFixed(2),
+  );
+
   return {
     ...state,
     ...buckets,
     housing: 'owner',
     homeValueMan: check.priceMan,
     mortgageDebtMan,
-    mortgageRatePct: state.currentMarket.loanRatePct,
+    mortgageRatePct: effectiveMortgageRatePct,
     flags,
     lastFeedback: `${REGION_META[state.currentRegion].shortLabel} 자가를 ${formatKrwMan(check.priceMan, { compact: true })}대에 매수했습니다.`,
   };
@@ -1075,7 +1081,10 @@ function applyChoiceEffect(
     }
     homeValueMan = priceMan;
     mortgageDebtMan = actualMortgage;
-    mortgageRatePct = state.currentMarket.loanRatePct;
+    const creditAdjustPct = deriveLifeStatusProfile(state).mortgageRateAdjustPct;
+    mortgageRatePct = Number(
+      clamp(state.currentMarket.loanRatePct + creditAdjustPct, 1.5, 18.0).toFixed(2),
+    );
     housing = 'owner';
   }
 
@@ -1562,10 +1571,13 @@ function settleOneCalendarYear(
   buckets.usStockMan = Math.max(0, cleanMan(buckets.usStockMan * (1 + usRealPct / 100)));
   buckets.highRiskMan = Math.max(0, cleanMan(buckets.highRiskMan * (1 + highRiskRealPct / 100)));
 
+  const creditAdjustPct = deriveLifeStatusProfile(curState).mortgageRateAdjustPct;
+
   if (curState.housing === 'owner' && homeValueMan > 0) {
     homeValueMan = Math.max(5000, cleanMan(homeValueMan * (1 + housingRealPct / 100)));
     homeOwnedYears += 1;
-    mortgageRatePct = Number((mortgageRatePct * 0.55 + market.loanRatePct * 0.45).toFixed(2));
+    const targetLoanRatePct = clamp(market.loanRatePct + creditAdjustPct, 1.5, 18.0);
+    mortgageRatePct = Number((mortgageRatePct * 0.55 + targetLoanRatePct * 0.45).toFixed(2));
   }
 
   const assetsAfterReturns =
@@ -1647,7 +1659,7 @@ function settleOneCalendarYear(
     const realOtherRatePct =
       career === 'student' && curState.age < 24 && otherDebtMan <= 3500
         ? clamp(market.loanRatePct * 0.4 - effectiveInflation * 0.5, 0.5, 2.5)
-        : clamp(market.loanRatePct + 1.5 - effectiveInflation * 0.5, 3.0, 11.0);
+        : clamp(market.loanRatePct + 1.5 + creditAdjustPct - effectiveInflation * 0.5, 2.5, 11.5);
     const otherInterest = cleanMan(otherDebtMan * (realOtherRatePct / 100));
 
     const regionalBaseLiving = cleanMan(

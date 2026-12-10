@@ -42,6 +42,16 @@ import {
   buildInvestorLifeShareText,
   downloadInvestorLifeCardPng,
 } from '../../lib/investor-life/share-card-canvas.js';
+import { deriveLifeStatusProfile } from '../../lib/investor-life/status-axes.js';
+import {
+  buildResultBeatIfMajor,
+  deriveActiveForeshadowing,
+  deriveEventMemoryLine,
+  detectEventAtmosphere,
+  getLifeChapter,
+  isNewChapterEntry,
+  type ResultBeatPayload,
+} from '../../lib/investor-life/story-immersion.js';
 import type { InvestorLifeStatsSnapshot } from '../../lib/investor-life/stats.js';
 import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type {
@@ -142,6 +152,7 @@ export function InvestorLifeSim({
   const [reactionCode, setReactionCode] = useState<TelemetryReactionCode | null>(null);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [pendingBeat, setPendingBeat] = useState<ResultBeatPayload | null>(null);
 
   const recordedRunRef = useRef<string | null>(null);
   const simStateRef = useRef<LifeSimState>(simState);
@@ -371,6 +382,7 @@ export function InvestorLifeSim({
     sentTelemetryRef.current = false;
     setSimState(fresh);
     setHasRolled(true);
+    setPendingBeat(null);
     setConfirmRestart(false);
     setRecordStatus('idle');
     setCopyStatus('idle');
@@ -386,6 +398,7 @@ export function InvestorLifeSim({
     picksRef.current = [];
     sentTelemetryRef.current = false;
     setSimState((prev) => startPlayingLife(prev));
+    setPendingBeat(null);
     setConfirmRestart(false);
     setRecordStatus('idle');
     setCopyStatus('idle');
@@ -398,15 +411,16 @@ export function InvestorLifeSim({
   }, []);
 
   const handleChoose = useCallback((choiceId: string) => {
-    setSimState((prev) => {
-      if (prev.phase === 'playing' && prev.currentEvent) {
-        const evId = prev.currentEvent.id;
-        if (!picksRef.current.some((p) => p.eventId === evId)) {
-          picksRef.current.push({ eventId: evId, choiceId });
-        }
-      }
-      return resolveYearlyChoice(prev, choiceId);
-    });
+    const prev = simStateRef.current;
+    if (prev.phase !== 'playing' || !prev.currentEvent) return;
+    const evId = prev.currentEvent.id;
+    if (!picksRef.current.some((p) => p.eventId === evId)) {
+      picksRef.current.push({ eventId: evId, choiceId });
+    }
+    const next = resolveYearlyChoice(prev, choiceId);
+    const beat = buildResultBeatIfMajor(prev, next);
+    setSimState(next);
+    setPendingBeat(beat);
   }, []);
 
   const handleAdjustAllocation = useCallback(
@@ -449,9 +463,10 @@ export function InvestorLifeSim({
     return getVisibleChoices(simState.currentEvent, simState, simState.currentMarket);
   }, [simState]);
 
-  // Keyboard shortcuts 1~5 for rapid 1-click cadence (paused while a mobile sheet is open)
+  // Keyboard shortcuts: Enter/Space/1 dismisses a major result beat; 1~5 picks choices on decision cards
   useEffect(() => {
-    if (simState.phase !== 'playing' || visibleChoices.length === 0 || mobileSheet !== 'none') return;
+    if (simState.phase !== 'playing' || mobileSheet !== 'none') return;
+    if (!pendingBeat && visibleChoices.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -462,6 +477,13 @@ export function InvestorLifeSim({
           target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+      if (pendingBeat) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === '1') {
+          e.preventDefault();
+          setPendingBeat(null);
+        }
         return;
       }
       const num = Number(e.key);
@@ -475,7 +497,7 @@ export function InvestorLifeSim({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [simState.phase, visibleChoices, mobileSheet, handleChoose]);
+  }, [simState.phase, visibleChoices, mobileSheet, pendingBeat, handleChoose]);
 
   const handleRecordAnonymousStats = useCallback(async () => {
     if (!simState.result || recordStatus === 'submitting') return;
@@ -613,6 +635,24 @@ export function InvestorLifeSim({
     return [...top6.slice(0, 5), mine];
   }, [activeTierStats.lifeAxes, simState.result?.openEnding.lifeAxis]);
   const ledgerRows = useMemo(() => buildCumulativeSummaryRows(simState), [simState]);
+  const lifeStatus = useMemo(() => deriveLifeStatusProfile(simState), [simState]);
+  const lifeChapter = useMemo(() => getLifeChapter(simState.age), [simState.age]);
+  const enteringNewChapter = useMemo(() => isNewChapterEntry(simState), [simState]);
+  const eventAtmosphere = useMemo(
+    () =>
+      simState.currentEvent
+        ? detectEventAtmosphere(simState, simState.currentEvent, simState.currentMarket)
+        : 'calm',
+    [simState],
+  );
+  const eventMemoryLine = useMemo(
+    () =>
+      simState.currentEvent
+        ? deriveEventMemoryLine(simState, simState.currentEvent, simState.currentMarket)
+        : null,
+    [simState],
+  );
+  const activeForeshadowing = useMemo(() => deriveActiveForeshadowing(simState), [simState]);
   const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
 
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
@@ -639,6 +679,48 @@ export function InvestorLifeSim({
 
   const renderCumulativeLedgerPanel = () => (
     <div data-testid="il-cumulative-ledger" className="space-y-3">
+      {lifeStatus.isAdult && (
+        <dl
+          data-testid="il-status-axes"
+          className="grid grid-cols-1 gap-2.5 border-b border-[var(--border-hairline)] pb-3 text-[12px] sm:grid-cols-3"
+        >
+          <div className="min-w-0">
+            <dt className="text-[11px] text-[var(--ink-muted)]">관계</dt>
+            <dd className="mt-0.5 break-keep font-bold text-[var(--ink-primary)]">
+              {lifeStatus.relationshipLabel}
+            </dd>
+            <p className="mt-0.5 break-keep text-[11px] leading-[1.45] text-[var(--ink-secondary)]">
+              {lifeStatus.relationshipSummary}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] text-[var(--ink-muted)]">신용</dt>
+            <dd
+              className={`mt-0.5 break-keep font-bold ${
+                lifeStatus.creditTone === 'prime'
+                  ? 'text-[var(--semantic-benefit)]'
+                  : lifeStatus.creditTone === 'warning' || lifeStatus.creditTone === 'caution'
+                    ? 'text-[var(--semantic-pressure)]'
+                    : 'text-[var(--ink-primary)]'
+              }`}
+            >
+              {lifeStatus.creditLabel}
+            </dd>
+            <p className="mt-0.5 break-keep text-[11px] leading-[1.45] text-[var(--ink-secondary)]">
+              {lifeStatus.creditSummary}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] text-[var(--ink-muted)]">자산 성향</dt>
+            <dd className="mt-0.5 break-keep font-bold text-[var(--ink-primary)]">
+              {lifeStatus.stanceLabel}
+            </dd>
+            <p className="mt-0.5 break-keep text-[11px] leading-[1.45] text-[var(--ink-secondary)]">
+              {lifeStatus.stanceSummary}
+            </p>
+          </div>
+        </dl>
+      )}
       {ledgerRows.length > 0 ? (
         <dl className="grid grid-cols-1 gap-2.5 border-b border-[var(--border-hairline)] pb-3 text-[12px] sm:grid-cols-2">
           {ledgerRows.map((row) => (
@@ -1289,21 +1371,18 @@ export function InvestorLifeSim({
             {/* Row 1 */}
             <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-2 lg:pb-3.5">
               <div className="flex min-w-0 items-baseline gap-x-1.5 lg:block">
-                <div className="flex shrink-0 items-baseline gap-x-1 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
+                <div className="flex shrink-0 items-baseline gap-x-1.5 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
+                  <span
+                    data-testid="il-year-display"
+                    className="font-mono-num text-[15.5px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] lg:text-[22px]"
+                  >
+                    {simState.year}년
+                  </span>
                   <span
                     data-testid="il-age-display"
-                    className="font-editorial-serif text-[16px] font-bold leading-none text-[var(--ink-primary)] lg:text-[23px]"
+                    className="font-editorial-serif text-[15.5px] font-bold leading-none text-[var(--ink-primary)] lg:text-[22px]"
                   >
                     <span className="font-mono-num">{simState.age}</span>세
-                  </span>
-                  <span className="text-[11px] font-semibold text-[var(--ink-secondary)] lg:text-[13.5px]">
-                    <span className="lg:hidden">(</span>
-                    <span className="font-mono-num">{simState.year}</span>
-                    <span className="hidden lg:inline">년</span>
-                    <span className="lg:hidden">)</span>
-                  </span>
-                  <span className="hidden text-xs font-semibold text-[var(--accent-ink)] lg:inline">
-                    {simState.currentMarket.eraTag}
                   </span>
                 </div>
 
@@ -1326,6 +1405,21 @@ export function InvestorLifeSim({
                   <span>{currentRegionMeta.shortLabel}</span>
                   <span>{simState.careerTitle}</span>
                   <span>{housingLabel}</span>
+                  {lifeStatus.relationshipLabel && <span>{lifeStatus.relationshipLabel}</span>}
+                  {lifeStatus.creditLabel && (
+                    <span
+                      className={
+                        lifeStatus.creditTone === 'prime'
+                          ? 'font-semibold text-[var(--semantic-benefit)]'
+                          : lifeStatus.creditTone === 'warning' || lifeStatus.creditTone === 'caution'
+                            ? 'font-semibold text-[var(--semantic-pressure)]'
+                            : undefined
+                      }
+                    >
+                      {lifeStatus.creditLabel}
+                    </span>
+                  )}
+                  {lifeStatus.stanceLabel && <span>{lifeStatus.stanceLabel}</span>}
                   <span>{currentTierMeta.shortLabel} 출발</span>
                   {simState.bioAugmentLevel > 0 && (
                     <span className="font-semibold text-[var(--accent-ink)]">
@@ -1446,6 +1540,10 @@ export function InvestorLifeSim({
               className="mt-1 truncate text-[11px] leading-[1.3] text-[var(--ink-secondary)] lg:hidden"
             >
               {currentRegionMeta.shortLabel} / {simState.careerTitle} / {housingLabel}
+              {lifeStatus.relationshipLabel ? ` / ${lifeStatus.relationshipLabel}` : ''}
+              {lifeStatus.creditLabel && lifeStatus.creditTone !== 'steady'
+                ? ` / ${lifeStatus.creditLabel}`
+                : ''}
             </div>
           </div>
 
@@ -1454,13 +1552,13 @@ export function InvestorLifeSim({
             {/* Left Main Event & Cumulative Chronicle Column */}
             <div data-il-play-col className="flex min-w-0 flex-1 flex-col gap-2 lg:col-span-8 lg:block lg:space-y-5">
               {/* Layer 1: Compact Turn + Auto-Skip Delta Strip (hairline only, zero AI-slop box) */}
-              {simState.lastTransition && (
+              {!pendingBeat && simState.lastTransition && (
                 <div
                   data-testid="il-last-feedback"
                   className="shrink-0 border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                    <p className="min-w-0 flex-1 line-clamp-1 lg:line-clamp-none">
+                    <p className="min-w-0 flex-1 line-clamp-2 lg:line-clamp-none">
                       <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
                         {simState.lastTransition.yearsElapsed === 0
                           ? `${simState.lastTransition.toAge}세 연속 분기`
@@ -1489,11 +1587,102 @@ export function InvestorLifeSim({
                 </div>
               )}
 
-              {/* Current Decision Card */}
+              {/* Current Decision Card (or 1-Beat Inflection Result Card on Major Milestones) */}
               <div
                 data-testid="il-event-card"
-                className="flex flex-1 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3 lg:min-h-[430px] lg:p-6"
+                data-il-atmosphere={pendingBeat ? (pendingBeat.tone === 'negative' ? 'crisis' : 'milestone') : eventAtmosphere}
+                className={`flex flex-1 flex-col rounded-2xl border bg-[var(--surface-content)] p-3 lg:min-h-[430px] lg:p-6 ${
+                  pendingBeat
+                    ? pendingBeat.tone === 'negative'
+                      ? 'border-[var(--semantic-pressure)]/35 border-t-2 border-t-[var(--semantic-pressure)]'
+                      : 'border-[var(--border-strong)] border-t-2 border-t-[var(--ink-primary)]'
+                    : eventAtmosphere === 'crisis'
+                      ? 'border-[var(--semantic-pressure)]/35 border-t-2 border-t-[var(--semantic-pressure)]'
+                      : eventAtmosphere === 'milestone'
+                        ? 'border-[var(--border-strong)] border-t-2 border-t-[var(--ink-primary)]'
+                        : 'border-[var(--border-hairline)]'
+                }`}
               >
+                {pendingBeat ? (
+                  <div data-testid="il-result-beat" className="flex flex-1 flex-col">
+                    <div className="mb-3 shrink-0 border-b border-[var(--border-hairline)] pb-2 lg:mb-5 lg:pb-3">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <span
+                          className={`font-mono-num text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[26px] ${
+                            pendingBeat.tone === 'negative'
+                              ? 'text-[var(--semantic-pressure)]'
+                              : 'text-[var(--accent-ink)]'
+                          }`}
+                        >
+                          {pendingBeat.year}년
+                        </span>
+                        <span className="text-[12.5px] font-semibold text-[var(--ink-secondary)] lg:text-[14px]">
+                          {pendingBeat.age}세 {pendingBeat.headlineTag}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-keep text-[11.5px] text-[var(--ink-muted)] lg:text-[12.5px]">
+                        {pendingBeat.choiceLabel}
+                      </p>
+                    </div>
+
+                    <div className="my-auto py-2 lg:py-4">
+                      <p className="font-editorial-serif break-keep text-[16px] font-bold leading-[1.58] text-[var(--ink-primary)] lg:text-[20px] lg:leading-[1.68]">
+                        {pendingBeat.outcomeText}
+                      </p>
+
+                      {(pendingBeat.netWorthDeltaMan !== 0 ||
+                        STAT_KEYS.some((k) => pendingBeat.statDeltas[k] !== 0)) && (
+                        <div className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[12.5px] tabular-num lg:mt-5 lg:text-[13.5px]">
+                          {pendingBeat.netWorthDeltaMan !== 0 && (
+                            <span
+                              className={`font-bold ${
+                                pendingBeat.netWorthDeltaMan > 0
+                                  ? 'text-[var(--semantic-benefit)]'
+                                  : 'text-[var(--semantic-pressure)]'
+                              }`}
+                            >
+                              순자산 {formatSignedMan(pendingBeat.netWorthDeltaMan)}
+                            </span>
+                          )}
+                          {STAT_KEYS.map((key) => {
+                            const delta = pendingBeat.statDeltas[key];
+                            if (delta === 0) return null;
+                            const meta = getStatDisplay(key);
+                            return (
+                              <span
+                                key={key}
+                                className={`font-semibold ${
+                                  delta > 0
+                                    ? 'text-[var(--semantic-benefit)]'
+                                    : 'text-[var(--semantic-pressure)]'
+                                }`}
+                              >
+                                {meta.label} {delta > 0 ? `+${delta}` : delta}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-auto shrink-0 pt-3 lg:pt-5">
+                      <button
+                        type="button"
+                        data-testid="il-result-beat-continue"
+                        onClick={() => setPendingBeat(null)}
+                        className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:w-auto lg:text-[14.5px]"
+                      >
+                        {pendingBeat.yearsElapsed === 0
+                          ? `${pendingBeat.toYear}년 같은 해 다음 분기로`
+                          : `${pendingBeat.toYear}년 ${pendingBeat.toAge}세로 이어가기`}
+                      </button>
+                      <p className="mt-2 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
+                        Enter 또는 숫자키 1로 바로 넘어가기
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 {/* Era / Market Context Line */}
                 <div
                   data-il-event-meta
@@ -1554,9 +1743,6 @@ export function InvestorLifeSim({
                       data-testid="il-era-headline"
                       className="break-keep text-[11.5px] text-[var(--ink-secondary)] lg:text-[12.5px]"
                     >
-                      <span className="mr-2 font-semibold text-[var(--accent-ink)]">
-                        {simState.currentMarket.eraTag}
-                      </span>
                       <span>{simState.currentMarket.headline}</span>
                     </p>
                   )}
@@ -1566,6 +1752,40 @@ export function InvestorLifeSim({
                   data-il-prompt-body
                   className="flex flex-1 flex-col justify-center py-1 lg:block lg:flex-none lg:py-0"
                 >
+                  {enteringNewChapter && (
+                    <div
+                      data-testid="il-chapter-banner"
+                      data-il-chapter-banner
+                      className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] lg:mb-2 lg:text-[12px]"
+                    >
+                      <span className="font-bold text-[var(--ink-primary)]">
+                        {lifeChapter.label}
+                      </span>
+                      <span className="text-[var(--ink-muted)]">{lifeChapter.subtitle}</span>
+                    </div>
+                  )}
+                  <div
+                    data-il-card-dateline
+                    className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 lg:mb-2.5 lg:gap-x-2.5"
+                  >
+                    <span
+                      data-testid="il-card-year"
+                      data-il-card-year
+                      className={`font-mono-num text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[26px] ${
+                        eventAtmosphere === 'crisis'
+                          ? 'text-[var(--semantic-pressure)]'
+                          : 'text-[var(--accent-ink)]'
+                      }`}
+                    >
+                      {simState.year}년
+                    </span>
+                    <span
+                      data-il-card-era
+                      className="text-[12px] font-semibold leading-none text-[var(--ink-secondary)] lg:text-[13.5px]"
+                    >
+                      {simState.currentMarket.eraTag}
+                    </span>
+                  </div>
                   <h2
                     data-testid="il-event-title"
                     className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[22px] lg:leading-[1.36]"
@@ -1578,6 +1798,15 @@ export function InvestorLifeSim({
                   >
                     {resolveEventDescription(simState.currentEvent, simState, simState.currentMarket)}
                   </p>
+                  {eventMemoryLine && (
+                    <p
+                      data-testid="il-memory-line"
+                      data-il-memory-line
+                      className="mt-1.5 break-keep text-[11.5px] leading-[1.42] text-[var(--ink-muted)] lg:mt-2 lg:text-[13px] lg:leading-[1.6]"
+                    >
+                      {eventMemoryLine}
+                    </p>
+                  )}
                 </div>
 
                 {/* 3~5 Equal-Weight 1-Line Choices (anchored in thumb zone on mobile) */}
@@ -1616,11 +1845,29 @@ export function InvestorLifeSim({
                     ))}
                   </div>
 
+                  {activeForeshadowing && (
+                    <div
+                      data-testid="il-foreshadowing"
+                      data-il-foreshadowing
+                      className="mt-2 flex items-baseline gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] leading-[1.35] text-[var(--ink-secondary)] lg:mt-3 lg:pt-2.5 lg:text-[12px]"
+                    >
+                      <span className="shrink-0 font-semibold text-[var(--accent-ink)]">
+                        진행 흐름
+                      </span>
+                      <span className="min-w-0 truncate">{activeForeshadowing}</span>
+                    </div>
+                  )}
+
                   <div
                     data-il-card-footer
                     className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]"
                   >
                     <span className="min-w-0 truncate">
+                      {!enteringNewChapter && (
+                        <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">
+                          {lifeChapter.label}
+                        </span>
+                      )}
                       <span className="font-mono-num font-semibold">{simState.age}</span>세 (
                       <span className="font-mono-num font-semibold">{simState.turnCount + 1}</span>
                       번째 선택)
@@ -1673,6 +1920,8 @@ export function InvestorLifeSim({
                     )}
                   </div>
                 </div>
+                  </>
+                )}
               </div>
 
               {/* Layer 2: Desktop Inline Cumulative Ledger + Chronicle Panel */}
@@ -1903,6 +2152,32 @@ export function InvestorLifeSim({
                 </div>
               </div>
             </div>
+
+            {simState.result.openEnding.statusSnapshot && (
+              <div
+                data-testid="il-ending-status-axes"
+                className="grid grid-cols-3 gap-3 border-b border-[var(--border-hairline)] py-3.5"
+              >
+                <div>
+                  <div className="text-[11px] text-[var(--ink-muted)]">관계</div>
+                  <div className="mt-0.5 break-keep text-[13.5px] font-bold text-[var(--ink-primary)]">
+                    {simState.result.openEnding.statusSnapshot.relationshipLabel}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--ink-muted)]">신용</div>
+                  <div className="mt-0.5 break-keep text-[13.5px] font-bold text-[var(--ink-primary)]">
+                    {simState.result.openEnding.statusSnapshot.creditLabel}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--ink-muted)]">자산 성향</div>
+                  <div className="mt-0.5 break-keep text-[13.5px] font-bold text-[var(--ink-primary)]">
+                    {simState.result.openEnding.statusSnapshot.stanceLabel}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <p className="mt-4 break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]">
               {simState.result.peerComparisonLine}

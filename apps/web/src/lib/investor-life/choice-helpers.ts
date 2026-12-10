@@ -1,4 +1,5 @@
 import { nextRandom } from './birth.js';
+import { deriveLifeStatusProfile } from './status-axes.js';
 import type {
   ChoiceResolveContext,
   EventChoiceEffect,
@@ -65,6 +66,64 @@ export function rollDeterministicOutcome(params: DeterministicOutcomeParams): Ev
   return value < prob ? success : failure;
 }
 
+export interface SuccessProbCalibration {
+  baseProb: number;
+  state: LifeSimState;
+  market?: YearlyMarketData;
+  literacyWeight?: number;
+  careerWeight?: number;
+  healthWeight?: number;
+  tiesWeight?: number;
+  creditWeight?: number;
+  regimeBonus?: Partial<Record<YearlyMarketData['regime'], number>>;
+  minProb?: number;
+  maxProb?: number;
+}
+
+/**
+ * Calibrates a stochastic choice's success probability from player stats, hidden status axes
+ * (ties/credit), and market regime without ever leaking the roll into preview scoring.
+ */
+export function computeCalibratedSuccessProb(params: SuccessProbCalibration): number {
+  const {
+    baseProb,
+    state,
+    market = state.currentMarket,
+    literacyWeight = 0,
+    careerWeight = 0,
+    healthWeight = 0,
+    tiesWeight = 0,
+    creditWeight = 0,
+    regimeBonus,
+    minProb = 0.12,
+    maxProb = 0.88,
+  } = params;
+
+  let prob = baseProb;
+  if (literacyWeight !== 0) {
+    prob += ((state.stats.literacy - 50) / 50) * 0.14 * literacyWeight;
+  }
+  if (careerWeight !== 0) {
+    prob += ((state.stats.career - 50) / 50) * 0.14 * careerWeight;
+  }
+  if (healthWeight !== 0) {
+    prob += ((state.stats.health - 55) / 45) * 0.12 * healthWeight;
+  }
+  if (tiesWeight !== 0 || creditWeight !== 0) {
+    const profile = deriveLifeStatusProfile(state);
+    if (tiesWeight !== 0) {
+      prob += ((profile.ties - 55) / 45) * 0.12 * tiesWeight;
+    }
+    if (creditWeight !== 0) {
+      prob += ((profile.credit - 55) / 45) * 0.12 * creditWeight;
+    }
+  }
+  if (regimeBonus) {
+    prob += regimeBonus[market.regime] ?? 0;
+  }
+  return clamp(prob, clamp(minProb, 0.05, 0.95), clamp(maxProb, 0.05, 0.95));
+}
+
 export interface ContextualInvestParams {
   state: LifeSimState;
   market: YearlyMarketData;
@@ -82,6 +141,7 @@ export interface ContextualInvestParams {
   addFlags?: string[];
   milestoneTag?: string;
   successText: string;
+  zeroCashText?: string;
   thinCashText?: string;
   highDebtText?: string;
   overheatedText?: string;
@@ -90,6 +150,7 @@ export interface ContextualInvestParams {
 /**
  * Context-reading investment helper:
  * - Zero free equity creation (strictly transfers from real cashMan).
+ * - Never claims partial investment when cashMan is depleted (< 50만); returns truthful zero-cash deferral.
  * - Penalizes textbook investment choices when cash buffer is thin, high-interest debt is heavy,
  *   or an overheated expansion is chased without sufficient financial literacy.
  */
@@ -109,6 +170,7 @@ export function resolveContextualInvestEffect(
     addFlags,
     milestoneTag,
     successText,
+    zeroCashText,
     thinCashText,
     highDebtText,
     overheatedText,
@@ -152,12 +214,27 @@ export function resolveContextualInvestEffect(
   }
 
   if (ctx?.forceOutcome !== 'success') {
+    if (state.cashMan < 50) {
+      return {
+        statsDelta: {
+          career: statsDelta?.career ?? 0,
+          literacy: Math.max(1, Math.round((statsDelta?.literacy ?? 4) * 0.4)),
+          happiness: Math.min(statsDelta?.happiness ?? 0, -2),
+          health: Math.min(statsDelta?.health ?? 0, -1),
+        },
+        outcomeText:
+          zeroCashText ??
+          '당장 움직일 현금이 부족해 투자를 미루고 비상금부터 챙겼습니다.',
+      };
+    }
+
     if (thinCash) {
-      const friction = state.cashMan < 300 ? Math.min(state.cashMan, 120) : 0;
-      const affordable = Math.max(
-        0,
-        Math.min(state.cashMan - friction, Math.round(amountMan * 0.45)),
-      );
+      const desiredPartial = Math.max(50, Math.round(amountMan * 0.45));
+      const affordable = Math.min(state.cashMan, desiredPartial);
+      const friction =
+        state.cashMan < 300 && state.cashMan - affordable >= 50
+          ? Math.min(60, state.cashMan - affordable)
+          : 0;
       return {
         cashDeltaMan: -(affordable + friction),
         [bucketField]: affordable,
@@ -293,7 +370,7 @@ export function resolveDebtRepayEffect(params: ContextualDebtRepayParams): Event
       },
       ...(addFlags ? { addFlags } : {}),
       outcomeText:
-        noDebtText ?? '갚을 대출이 없어 지출 구조를 점검하고 비상금을 차분히 유지했습니다.',
+        noDebtText ?? '갚을 대출이 없어 지출 구조를 점검하고 비상금을 넉넉히 남겼습니다.',
     };
   }
 
@@ -317,13 +394,14 @@ export function resolveDebtRepayEffect(params: ContextualDebtRepayParams): Event
   }
 
   const highRateBonus = market.loanRatePct >= 6.0 ? 2 : 0;
+  const creditPrimeBonus = deriveLifeStatusProfile(state).credit >= 76 ? 1 : 0;
   return {
     ...(windfallCashMan > 0 ? { windfallCashMan } : {}),
     cashDeltaMan: -actualRepay,
     debtDeltaMan: -actualRepay,
     statsDelta: {
       ...(statsDelta ?? {}),
-      literacy: (statsDelta?.literacy ?? 4) + highRateBonus,
+      literacy: (statsDelta?.literacy ?? 4) + highRateBonus + creditPrimeBonus,
     },
     ...(addFlags ? { addFlags } : {}),
     ...(removeFlags ? { removeFlags } : {}),

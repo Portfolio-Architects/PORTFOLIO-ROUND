@@ -876,6 +876,9 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   ) {
     return ENDING_BY_ID.dividend_pension_retiree;
   }
+  if (hasFlag('knowledge_author') && state.stats.literacy >= 56 && netWorthMan >= 20000) {
+    return ENDING_BY_ID.knowledge_creator_author;
+  }
   if (
     netWorthMan >= 0 &&
     (state.stats.career >= 74 || hasFlag('job_hopper')) &&
@@ -886,9 +889,6 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   }
   if ((state.career === 'freelancer' || hasFlag('freelance_veteran')) && netWorthMan >= 24000) {
     return ENDING_BY_ID.freelance_craft_veteran;
-  }
-  if (hasFlag('knowledge_author') && state.stats.literacy >= 56 && netWorthMan >= 20000) {
-    return ENDING_BY_ID.knowledge_creator_author;
   }
   if (
     (hasFlag('debt_rebuilder') || state.lowestNetWorthMan <= -500) &&

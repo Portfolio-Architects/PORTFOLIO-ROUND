@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-10",
   "promotionThreshold": 2,
   "confirmedDesignRules": [
     {
@@ -138,6 +138,22 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-08",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-v4-choice-context-honesty-and-jsd",
+      "axis": "choice_algorithm",
+      "rule": "모든 선택지는 플레이어의 실제 상태(무부채·무주식·자가보유·은퇴·현금 0원)와 모순되는 라벨이나 가짜 일부 투자 결과를 노출하지 않으며(auditChoiceContextHonesty 0건), 모바일 1줄 가독성(36자 이하, auditChoiceLabelErgonomics 0건)을 지키고, 확률형 승부수는 플레이어 스탯·숨은 상태축(관계·신용)·시장 장세에 연동되는 computeCalibratedSuccessProb를 적용하되 다중 페르소나 전략 분화(JSD)와 25,000판 5-시드 교차검증으로 쏠림·사문화·해금경보 0건을 상시 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-v4-human-grayzone-dilemma-and-anti-textbook",
+      "axis": "choice_dilemma",
+      "rule": "사기 자백 제목(노년층을 노린·수사기관이라며 등), 교과서식 정답 예고 문구(원금 손실이 싫으니·치료는 다음 달로 미루고 등), 계절 스탯 자판기(봄바람·가을 점검·연말 가계부 등)를 금지하고 똑똑한 성인도 3초 이상 고민할 회색지대 현실 딜레마와 실제 기회비용으로 구성하며, 3종 합리적 성인 관점 메타 감사(auditHumanCommonSenseDilemma)에서 일방 지배, 함정, 만장일치 정답 0건을 상시 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [],
@@ -219,6 +235,28 @@
       "accepted": true,
       "summary": "Cycle 7 2차 적대적 구조·메타 RSI로 노후 회계 누수, 역사 시대착오 13건, 숨은 0% 사문화 선택지, 60종 결말 해금 힌트 불일치를 일괄 해소함. 엔진 노후 정산에서 현금 0원·고LTV 자가 보유자의 미납 주담대 원금이 매년 무상 탕감되던 버그(5,000판당 141건)를 실제 납부액 차감으로 닫고, 비상금 1,500만 원 초과 유휴 현금의 고금리 기타 부채(otherDebtMan) 자동 상환과 highRiskPct=0 잔액 반올림 누수 차단, senior_74_scam_call_defense의 비정상 highRiskMan 전환 제거를 반영함. 60종 결말의 구형 해금 힌트 12건과 60세 고정 문구 8건을 실제 판정 로직과 250년 수명 구조에 일치시켰으며, 건강보험/의료보험(1977+)·카드값(1980+)·프랜차이즈(1985+)·오피스텔(1986+)·전세대출/주담대·신용점수(1998+)·1968 영동 개발 등 13건의 역사 시대착오를 수정하고 quality-rules ERA_ANACHRONISM_RULES에 영구 편입함. evaluator 사문화 탐지 표본 하한을 25 -> 15로 강화해 소규모 커리어 사건(career_34_public_study_leave 0% 사문화)과 저엔트로피 사건 10여 종을 실제 트레이드오프로 정비함. personas.ts 무수정과 choiceStatOverrides 0건 기준 5,000판 97.71 -> 97.73점(저엔트로피 2건, 쏠림 0, 사문화 0, 조건부 경보 0, 평가 324/324, 결말 60/60, 삶의 축 5.44~15.42%, 적자 8.38%, 중위 3.92억, 10억+ 13.46%, 단조성 4/4, 오류 0) 및 독립 5구간 25,000판 교차검증(최소 97.65, 평균 97.73, 최대 97.78, 전 구간 병목 0·저엔트로피 0~2건·평가 324/324·60/60·4/4·10개 아크 완료율 97.72~100%·성공률 34.33~61.69%·삶의 축 5.44~15.42%·적자 6.72~8.38%)을 전수 통과함",
       "roundsUsed": 2
+    },
+    {
+      "id": "cyc-20261210110500-8",
+      "timestamp": "2026-12-10T02:06:44.000Z",
+      "mode": "apply",
+      "beforeScore": 95.27,
+      "afterScore": 97.81,
+      "delta": 2.54,
+      "accepted": true,
+      "summary": "Cycle 8 선택지 알고리즘 집중 RSI로 미커밋 상태축 작업의 family_warmth 이중 가산 회귀(97.73 -> 95.27, family_warmth 29.78%)를 복구하고 선택지 엔진·상태 적응형 제시·전략 분화(JSD)·모바일 라벨 가독성·메타 RSI 감사를 전면 고도화함. choice-helpers에 스탯·숨은 상태축(관계·신용)·시장 장세 연동 확률 보정기(computeCalibratedSuccessProb)를 신설해 확률형 승부수에 연결하고, resolveContextualInvestEffect 현금 0원 가짜 일부 투자 버그(2,500판당 1,500+건)와 저현금 마찰 손실을 정직한 현금 부족 보류 및 최소 실투자 보장으로 수정했으며, resolveDebtRepayEffect 우량 신용 보너스를 추가함. 무부채·무주식·자가보유·은퇴·무현금 상태에서 모순되던 정적 선택지 20여 종을 상태 적응형 동적 라벨·효과로 전환해 런타임 상태 모순 약 5,500건을 0건으로 제거했고, 36자 초과 과장 라벨 24종을 모두 36자 이하로 압축함. 메타 RSI로 quality-rules에 auditChoiceContextHonesty·auditChoiceLabelErgonomics를 추가해 hard-gates(writing_compliance·preview_honesty)에 편입하고, evaluator와 proposer에 다중 페르소나 저분화(lowJsdEvents, JSD<0.25) 및 런타임 상태 모순(choiceContextMismatchCount) 추적을 탑재함. 저분화·저엔트로피 사건과 출발 분위(lower/middle) 여백을 정비해 personas.ts 무수정 및 choiceStatOverrides 0건 기준 5,000판 95.27 -> 97.81점(Cycle 7 97.73 경신, 평균 엔트로피 0.92, JSD 0.52, 쏠림 0, 사문화 0, 해금 경보 0, 상태 모순 0, 평가 324/324, 결말 60/60, 삶의 축 6.20~12.72%·엔트로피 0.99, 적자 8.02%, 중위 3.56억, 10억+ 11.98%, 단조성 4/4, 오류 0, 병목 0) 및 독립 5구간 25,000판 교차검증(최소 97.73, 평균 97.78, 최대 97.85, 전 구간 쏠림 0·사문화 0·해금경보 0·상태모순 0·평가 324/324·60/60·4/4·JSD 0.52·삶의 축 6.20~12.72%·적자 7.70~8.12%·중위 3.51~3.71억·아크 완주율 97.77~100%)을 전수 통과함",
+      "roundsUsed": 5
+    },
+    {
+      "id": "cyc-20261210120500-9",
+      "timestamp": "2026-12-10T03:11:00.000Z",
+      "mode": "apply",
+      "beforeScore": 97.81,
+      "afterScore": 97.78,
+      "delta": -0.03,
+      "accepted": true,
+      "summary": "Cycle 9 인간 상식 기준 뻔한 질문 전면 리워크와 메타 감사 탑재를 완료함. quality-rules에 3종 합리적 성인 의사결정 관점(신중 자산가, 균형 생활인, 야망 추격자)으로 일방 지배(pareto_dominated), 함정(unviable_trap), 만장일치 정답(unanimous_winner)을 탐지하는 auditHumanCommonSenseDilemma를 신설하고, 사기 자백 제목, 교과서 정답 예고 라벨, 계절 스탯 자판기 제목을 차단하도록 auditChoiceTelegraphing을 확장해 hard-gates(writing_compliance, preview_honesty)와 evaluator, proposer에 영구 편입함. 착수 당시 적발된 정답 예고 위반 29건과 인간 상식 뻔한 딜레마 23건을 포함해 40여 종 사건을 회색지대 현실 딜레마로 재설계함(사기 유혹 8종을 출장 법인카드 알림, 시세 대비 4천만 원 싼 역세권 전세, 전직 애널리스트 유료 리서치, 대학 선배 재무이사 구주, 은행 PB 7% ELS, 은퇴 동호회 8% 상가 지분 등으로 전환하고, 계절 자판기 8종을 연말 상여금과 연차 5일, 5월 가정의 달 경조사, 추석 3분기 마감과 귀성, 성수기 2배 휴가비, 연말 절세 한도 D-14, 부서장 자리 승계 등으로 교체하며, 교과서 퀴즈와 일방 지배 사건 30여 종에 실제 기회비용과 상태 연동 확률을 부여함). personas.ts 무수정 및 choiceStatOverrides 0건 기준 5,000판 97.78점(정답 예고 위반 29 -> 0건, 상식 뻔함 23 -> 0건, 저엔트로피 0건, 쏠림 0건, 사문화 0건, 해금 경보 0건, 상태 모순 0건, 평가 324/324, 결말 60/60, 최소 결말 비중 0.60%, 삶의 축 5.94~12.44%, 적자 7.86%, 중위 3.68억, 단조성 4/4, 오류 0건, 병목 0건) 및 독립 5구간 25,000판 교차검증(최소 97.68, 평균 97.75, 최대 97.84, 전 구간 쏠림 0, 사문화 0, 해금경보 0, 상태모순 0, 상식뻔함 0, 평가 324/324, 60/60, 최소 결말 비중 0.46%+, 4/4, JSD 0.52, 적자 7.48~7.98%, 중위 3.52~3.68억, 아크 완주율 97.56~100%)을 전수 통과함",
+      "roundsUsed": 6
     }
   ]
 }

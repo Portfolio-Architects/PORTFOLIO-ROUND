@@ -1,4 +1,5 @@
-import { rollDeterministicOutcome } from './choice-helpers.js';
+import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
+import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -211,7 +212,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'seq_use_cash_wait',
-        label: '주식 매도를 멈추고 비상금 예금으로 올해 생활비 버티기',
+        label: (state) =>
+          state.krStockMan + state.usStockMan + state.highRiskMan > 0
+            ? '주식 매도를 멈추고 비상금 예금으로 올해 생활비 버티기'
+            : '정기예금 만기를 쪼개 올해 생활비부터 안전하게 확보하기',
         detail: '바닥 매도를 피해 회복장을 기다립니다.',
         effect: {
           statsDelta: { literacy: 7, happiness: 4, health: 3 },
@@ -517,9 +521,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '직접 장을 보고 가족과 이웃에게 따뜻한 집밥 나누기',
         detail: '소박한 일상에서 큰 보람을 느낍니다.',
         effect: {
-          statsDelta: { happiness: 10, health: 6 },
+          livingCostDeltaMan: -180,
+          statsDelta: { happiness: 9, health: 7, literacy: 3 },
           investDepthDelta: -1,
-          outcomeText: '정성껏 끓인 국과 반찬을 나누며 집안에 늘 온기가 머물렀습니다.',
+          outcomeText: '정성껏 끓인 국과 반찬을 나누며 생활비도 아끼고 집안에 늘 온기가 머물렀습니다.',
         },
       },
     ],
@@ -674,72 +679,75 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 92,
     priority: 60,
     depthAffinity: 'everyday',
-    title: (_state, market) =>
-      market.year < 2010
-        ? '노후 목돈을 노린 고수익 투자 권유 전화'
-        : '노년층을 노린 원금 보장 고수익 투자 권유',
-    description: (_state, market) =>
-      market.year < 2010
-        ? '은행보다 이자를 세 배 준다는 낯선 투자 회사 직원이 찾아와 노후 퇴직금을 맡기라고 권합니다.'
-        : '지인 소개로 연결된 상담원이 매달 높은 확정 수익을 준다며 노후 자금 이체를 서두릅니다.',
+    title: '은퇴 동기 모임에서 나온 연 8%대 지역 상가 조합 지분 제안',
+    description: (state) => {
+      const cast = deriveLifeCast(state.profile);
+      return `오랜 은퇴 모임에서 옛 단짝 ${withParticle(cast.friendCall, 'iGa')} 임대가 거의 확정된 지역 상가 조합 지분을 연 8%대 배당 조건으로 함께 들어가자고 권합니다.`;
+    },
     choices: [
       {
         id: 'senior_scam_verify_family',
-        label: '가족과 은행 창구에 먼저 확인하고 제안을 거절하기',
-        detail: '노후 목돈을 안전하게 지켜 냅니다.',
+        label: '수익률보다 원금이 우선이라 보고 은행 예금과 국채만 유지하기',
+        detail: '배당 기회는 접지만 노후 원금을 확실하게 지켜 냅니다.',
         effect: {
           incrementScamsDodged: 1,
-          statsDelta: { literacy: 5, happiness: 3, health: 2 },
+          statsDelta: { literacy: 5, happiness: 2, health: 4 },
           investDepthDelta: 1,
           addFlags: ['scam_cautious'],
-          outcomeText: '서두르는 말투가 수상해 가족과 은행에 물어본 덕분에 큰 사기를 피했습니다.',
+          outcomeText: '서류보다 구두 약속이 앞서는 점이 걸려 거절한 뒤 은행 예금과 국채를 지켰습니다.',
         },
       },
       {
         id: 'senior_scam_test_small',
-        label: '호기심에 소액만 넣어 보고 약속대로 수익이 나오는지 살피기',
-        detail: '소액 손실 위험을 감수하고 직접 확인합니다.',
+        label: '오랜 동기가 직접 참여한다니 1년 만기 소액 지분으로 들어가 보기',
+        detail: '임대가 순조로우면 배당을 받지만 미분양 시 원금 손실 위험이 있습니다.',
         effect: (state, _market, ctx) => {
           const stake = Math.min(state.cashMan, 1000);
           return rollDeterministicOutcome({
             state,
             eventId: 'senior_74_scam_call_defense',
             choiceId: 'senior_scam_test_small',
-            successProb: 0.25,
+            successProb: computeCalibratedSuccessProb({
+              baseProb: 0.3,
+              state,
+              literacyWeight: 0.7,
+              minProb: 0.16,
+              maxProb: 0.48,
+            }),
             ctx,
             preview: {
               cashDeltaMan: 0,
               windfallCashMan: Math.round(stake * 0.35),
-              statsDelta: { literacy: 2, happiness: 4 },
+              statsDelta: { career: 4, literacy: 2, happiness: 6 },
               investDepthDelta: 2,
             },
             success: {
               cashDeltaMan: 0,
               windfallCashMan: Math.round(stake * 0.45),
-              statsDelta: { literacy: 2, happiness: 4 },
+              statsDelta: { career: 4, literacy: 3, happiness: 6 },
               outcomeText:
                 stake > 0
-                  ? '초기에 조금 받고 이상한 낌새를 채 바로 원금을 빼내 손실을 면했습니다.'
+                  ? '초기 임대 수익을 일부 챙긴 뒤 공실 징후를 보고 만기 전에 원금을 회수했습니다.'
                   : '여유 현금이 없어 발을 들이지 않고 지나갔습니다.',
             },
             failure: {
               cashDeltaMan: -Math.round(stake * 0.85),
               statsDelta: { literacy: 3, happiness: -5 },
               addFlags: ['scam_victim'],
-              outcomeText: '연락이 끊기며 노후 비상금 일부를 허무하게 날려 속이 크게 쓰렸습니다.',
+              outcomeText: '시행사 자금난과 공실이 겹치며 노후 비상금 일부를 허무하게 잃었습니다.',
             },
           });
         },
       },
       {
         id: 'senior_scam_report_police',
-        label: '비슷한 피해를 막기 위해 동네 어르신들에게 알리고 신고하기',
-        detail: '이웃 자산까지 함께 지켜 냅니다.',
+        label: '등기부와 시행사 재무를 직접 떼어 보고 이상 정황을 모임에 알리기',
+        detail: '품이 들고 어색해질 수 있지만 모임 동기들의 자산까지 점검합니다.',
         effect: {
           incrementScamsDodged: 1,
-          statsDelta: { happiness: 6, literacy: 3, health: 1 },
+          statsDelta: { happiness: 6, career: 3, literacy: 2, health: 1 },
           investDepthDelta: 1,
-          outcomeText: '경로당과 이웃들에게 수법을 알려 주어 동네 어르신들의 목돈까지 지켜냈습니다.',
+          outcomeText: '등기부와 분양 계약서를 직접 대조해 과장된 조건임을 밝혀 동기들의 목돈까지 지켜냈습니다.',
         },
       },
     ],
@@ -1255,7 +1263,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 850),
           livingCostDeltaMan: 240,
-          statsDelta: { health: 9, happiness: 7 },
+          statsDelta: { health: 10, happiness: 9, career: 2 },
           investDepthDelta: 0,
           rippleLabel: '가사 간병 로봇을 들여 체력과 여가 시간을 늘림',
           outcomeText: '무거운 장바구니와 집안일을 로봇이 덜어 주며 하루에 두 시간의 여유가 생겼습니다.',
@@ -1282,7 +1290,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '비용을 아끼고 스스로 움직이는 활력을 지킵니다.',
         effect: {
           livingCostDeltaMan: -140,
-          statsDelta: { health: 9, happiness: 7, literacy: 2 },
+          statsDelta: { health: 9, happiness: 8, literacy: 4 },
           investDepthDelta: 0,
           outcomeText: '직접 밥을 짓고 청소하며 몸을 움직이는 게 최고의 운동이라며 구독료를 아꼈습니다.',
         },
@@ -1626,7 +1634,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -4200,
           bioAugmentDelta: 1,
           bioMaintenanceDeltaMan: 780,
-          statsDelta: { health: 20, happiness: 5, literacy: 1 },
+          statsDelta: { health: 17, career: 5, happiness: 3, literacy: 1 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented', 'cyber_organ_implanted'],
           chainNextEventId: 'crisis_bio_rejection_step2',
@@ -1643,7 +1651,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -Math.min(state.cashMan, 1600),
           bioAugmentDelta: 1,
           bioMaintenanceDeltaMan: 260,
-          statsDelta: { health: 14, happiness: 5, literacy: 3 },
+          statsDelta: { health: 12, happiness: 4, literacy: 5 },
           investDepthDelta: 1,
           addFlags: ['bio_augmented', 'cyber_organ_implanted'],
           chainNextEventId: 'crisis_bio_rejection_step2',
@@ -1667,7 +1675,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '기계 장기를 거절하고 자연 수명을 받아들이며 유산 지키기',
         detail: '가족에게 남길 자산과 자연스러운 생의 마무리를 지킵니다.',
         effect: {
-          statsDelta: { happiness: 14, health: 6, literacy: 6, career: 2 },
+          statsDelta: { happiness: 14, health: 6, literacy: 5, career: 2 },
           investDepthDelta: 0,
           outcomeText: '기계에 의지해 세월을 붙잡기보다 자연의 섭리 안에서 담담히 살아가기로 했습니다.',
         },

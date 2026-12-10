@@ -48,6 +48,7 @@ import {
   getEraMedicineMultiplier,
 } from '../src/lib/investor-life/mortality.js';
 import {
+  computeCalibratedSuccessProb,
   resolveContextualInvestEffect,
   resolveDebtRepayEffect,
   rollDeterministicOutcome,
@@ -55,12 +56,16 @@ import {
 import { ARC_EVENTS } from '../src/lib/investor-life/events-arcs.js';
 import {
   AUDIT_ALL_FLAGS,
+  auditChoiceContextHonesty,
+  auditChoiceLabelErgonomics,
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
+  detectChoiceContextMismatch,
   ERA_AUDIT_ALL_HISTORICAL_YEARS,
   PRE_2000_FORBIDDEN,
   PRE_2010_FORBIDDEN,
@@ -3520,5 +3525,298 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         expect(eff.highRiskDeltaMan ?? 0).toBe(0);
       }
     }
+  });
+
+  it('Cycle 8 선택지 알고리즘 정직성(현금 0원 맥락 투자, 상태·시황 연동 확률, 동적 라벨 모순 0건, 36자 가독성)을 검증한다', () => {
+    const base = startPlayingLife(createInitialLifeState(808));
+    const expansionMarket = resolveMarketYear(2024, 'expansion', 808).market;
+    const crashMarket = resolveMarketYear(2022, 'crash', 808).market;
+
+    // 1. Zero-cash contextual invest returns truthful deferral without burning cash or claiming partial fill
+    const zeroCashState: LifeSimState = {
+      ...base,
+      age: 34,
+      year: 2024,
+      career: 'sme_office',
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      mortgageDebtMan: 0,
+    };
+    const zeroCashEff = resolveContextualInvestEffect({
+      state: zeroCashState,
+      market: expansionMarket,
+      targetBucket: 'usStockMan',
+      amountMan: 600,
+      minBufferMan: 500,
+      statsDelta: { literacy: 6 },
+      successText: '여유 현금을 미국 지수에 넣었습니다.',
+    });
+    expect(zeroCashEff.cashDeltaMan ?? 0).toBe(0);
+    expect(zeroCashEff.usStockDeltaMan ?? 0).toBe(0);
+    expect(zeroCashEff.outcomeText).not.toContain('일부만');
+
+    // 2. Thin-cash (100만) contextual invest never burns cash into 0 equity
+    const thinCashEff = resolveContextualInvestEffect({
+      state: { ...zeroCashState, cashMan: 100 },
+      market: expansionMarket,
+      targetBucket: 'usStockMan',
+      amountMan: 600,
+      minBufferMan: 500,
+      statsDelta: { literacy: 6 },
+      successText: '여유 현금을 미국 지수에 넣었습니다.',
+    });
+    expect(thinCashEff.usStockDeltaMan ?? 0).toBeGreaterThanOrEqual(50);
+    expect(Math.abs(thinCashEff.cashDeltaMan ?? 0)).toBeLessThanOrEqual(100);
+
+    // 3. computeCalibratedSuccessProb respects bounds and responds to stats, status axes, and regime
+    const lowLitState: LifeSimState = {
+      ...zeroCashState,
+      stats: { career: 35, literacy: 25, happiness: 40, health: 40 },
+      otherDebtMan: 6000,
+    };
+    const highLitState: LifeSimState = {
+      ...zeroCashState,
+      cashMan: 12000,
+      stats: { career: 85, literacy: 88, happiness: 82, health: 80 },
+      flags: ['married', 'has_child', 'pension_disciplined', 'scam_cautious'],
+    };
+    const lowProb = computeCalibratedSuccessProb({
+      baseProb: 0.45,
+      state: lowLitState,
+      market: crashMarket,
+      literacyWeight: 1,
+      tiesWeight: 0.6,
+      creditWeight: 0.6,
+      regimeBonus: { expansion: 0.1, crash: -0.1 },
+      minProb: 0.15,
+      maxProb: 0.85,
+    });
+    const highProb = computeCalibratedSuccessProb({
+      baseProb: 0.45,
+      state: highLitState,
+      market: expansionMarket,
+      literacyWeight: 1,
+      tiesWeight: 0.6,
+      creditWeight: 0.6,
+      regimeBonus: { expansion: 0.1, crash: -0.1 },
+      minProb: 0.15,
+      maxProb: 0.85,
+    });
+    expect(lowProb).toBeGreaterThanOrEqual(0.15);
+    expect(highProb).toBeLessThanOrEqual(0.85);
+    expect(highProb).toBeGreaterThan(lowProb);
+
+    // 4. resolveDebtRepayEffect grants prime-credit bonus and truthful no-debt text
+    const lowRateMarket = { ...expansionMarket, loanRatePct: 4.0 };
+    const primeDebtEff = resolveDebtRepayEffect({
+      state: { ...highLitState, otherDebtMan: 1200 },
+      market: lowRateMarket,
+      maxRepayMan: 1200,
+      statsDelta: { literacy: 5 },
+      successText: '대출 원금을 줄였습니다.',
+    });
+    expect(primeDebtEff.debtDeltaMan).toBe(-1200);
+    expect(primeDebtEff.statsDelta?.literacy).toBe(6);
+
+    const noDebtEff = resolveDebtRepayEffect({
+      state: highLitState,
+      market: lowRateMarket,
+      maxRepayMan: 1500,
+      statsDelta: { literacy: 5 },
+      successText: '대출 원금을 줄였습니다.',
+    });
+    expect(noDebtEff.debtDeltaMan ?? 0).toBe(0);
+    expect(noDebtEff.outcomeText).toContain('대출이 없어');
+
+    // 5. Full catalog passes state-context honesty and mobile label ergonomics (<= 36 chars) with 0 violations
+    expect(auditChoiceContextHonesty(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditChoiceLabelErgonomics(ALL_LIFE_EVENTS, 36)).toEqual([]);
+
+    // 6. Synthetic contradictions & bloated labels are caught accurately
+    expect(detectChoiceContextMismatch('고금리 대출 원금부터 전액 상환하기', zeroCashState)).not.toBeNull();
+    expect(detectChoiceContextMismatch('보유 주식 일부를 매도해 현금화하기', zeroCashState)).not.toBeNull();
+    const ownerState: LifeSimState = {
+      ...zeroCashState,
+      housing: 'owner',
+      homeValueMan: 40000,
+    };
+    expect(detectChoiceContextMismatch('내 이름으로 첫 집 마련 계약금 넣기', ownerState)).not.toBeNull();
+    expect(
+      detectChoiceContextMismatch('승진과 야근을 버텨 연봉 협상 노리기', {
+        ...zeroCashState,
+        career: 'retired',
+      }),
+    ).not.toBeNull();
+    expect(
+      auditChoiceLabelErgonomics(
+        [
+          {
+            ...ALL_LIFE_EVENTS[0]!,
+            id: 'synthetic_bloat_event',
+            choices: [
+              {
+                id: 'too_long_choice',
+                label: '이 선택지 라벨은 모바일 한 화면 가독성 기준인 서른여섯 글자를 훨씬 초과하는 긴 문구입니다',
+                detail: '설명',
+                effect: { outcomeText: '결과' },
+              },
+            ],
+          },
+        ],
+        36,
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('Cycle 9 인간 상식 딜레마 감사(일방 지배·함정·만장일치 0건)와 확장 정답 예고 문구 차단을 검증한다', () => {
+    // 1. Full catalog passes human common-sense dilemma audit and expanded telegraphing audit with 0 issues
+    expect(auditHumanCommonSenseDilemma(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditChoiceTelegraphing(ALL_LIFE_EVENTS)).toEqual([]);
+
+    // 2. Synthetic strict Pareto dominance is flagged
+    const paretoEv: LifeEventDefinition = {
+      id: 'synth_pareto',
+      category: 'life',
+      minAge: 30,
+      maxAge: 45,
+      title: '합성 일방 지배 테스트',
+      description: '설명입니다.',
+      choices: [
+        {
+          id: 'strict_winner',
+          label: '모든 조건이 더 나은 선택지',
+          detail: '설명',
+          effect: {
+            cashDeltaMan: 0,
+            statsDelta: { career: 6, literacy: 6, happiness: 6, health: 6 },
+            outcomeText: '결과',
+          },
+        },
+        {
+          id: 'strict_loser',
+          label: '모든 조건이 밀리는 선택지',
+          detail: '설명',
+          effect: {
+            cashDeltaMan: -300,
+            statsDelta: { career: 2, literacy: 2, happiness: 2, health: 2 },
+            outcomeText: '결과',
+          },
+        },
+      ],
+    };
+    const paretoIssues = auditHumanCommonSenseDilemma([paretoEv]);
+    expect(paretoIssues.some((i) => i.kind === 'pareto_dominated' && i.choiceId === 'strict_loser')).toBe(
+      true,
+    );
+
+    // 3. Synthetic unviable cartoon trap (trails best by >= 22 pts across all 3 adult lenses) is flagged
+    const trapEv: LifeEventDefinition = {
+      id: 'synth_trap',
+      category: 'market',
+      minAge: 30,
+      maxAge: 45,
+      title: '합성 함정 테스트',
+      description: '설명입니다.',
+      choices: [
+        {
+          id: 'solid_a',
+          label: '장기 수익과 커리어 중심 선택',
+          detail: '설명',
+          effect: {
+            statsDelta: { career: 8, literacy: 7, happiness: 2, health: 2 },
+            outcomeText: '결과',
+          },
+        },
+        {
+          id: 'solid_b',
+          label: '건강과 가족 여유 중심 선택',
+          detail: '설명',
+          effect: {
+            statsDelta: { career: 2, literacy: 2, happiness: 9, health: 8 },
+            outcomeText: '결과',
+          },
+        },
+        {
+          id: 'cartoon_trap',
+          label: '약간의 현금을 챙기지만 크게 망가지는 선택',
+          detail: '설명',
+          effect: {
+            windfallCashMan: 100,
+            statsDelta: { career: -2, literacy: -2, happiness: -2, health: -2 },
+            outcomeText: '결과',
+          },
+        },
+      ],
+    };
+    const trapIssues = auditHumanCommonSenseDilemma([trapEv]);
+    expect(trapIssues.some((i) => i.kind === 'unviable_trap' && i.choiceId === 'cartoon_trap')).toBe(
+      true,
+    );
+
+    // 4. Synthetic unanimous winner (wins by >= 8.5 pts across all 3 adult lenses) is flagged
+    const unanimousEv: LifeEventDefinition = {
+      id: 'synth_unanimous',
+      category: 'career',
+      minAge: 30,
+      maxAge: 45,
+      title: '합성 만장일치 정답 테스트',
+      description: '설명입니다.',
+      choices: [
+        {
+          id: 'obvious_best',
+          label: '세 관점 모두 압도하는 선택지',
+          detail: '설명',
+          effect: {
+            cashDeltaMan: -100,
+            statsDelta: { career: 10, literacy: 10, happiness: 10, health: 10 },
+            outcomeText: '결과',
+          },
+        },
+        {
+          id: 'weak_alt',
+          label: '현금만 살짝 아끼는 대안',
+          detail: '설명',
+          effect: {
+            cashDeltaMan: 0,
+            statsDelta: { career: 3, literacy: 3, happiness: 3, health: 3 },
+            outcomeText: '결과',
+          },
+        },
+      ],
+    };
+    const unanimousIssues = auditHumanCommonSenseDilemma([unanimousEv]);
+    expect(
+      unanimousIssues.some((i) => i.kind === 'unanimous_winner' && i.choiceId === 'obvious_best'),
+    ).toBe(true);
+
+    // 5. Expanded telegraphing rules catch scam confessions, seasonal filler titles, and textbook hint labels
+    const telegraphViolations = auditChoiceTelegraphing([
+      {
+        id: 'synth_telegraph',
+        category: 'life',
+        minAge: 30,
+        maxAge: 45,
+        title: '노년층을 노린 투자 전화와 봄바람과 함께 찾아온 점검',
+        description: '설명입니다.',
+        choices: [
+          {
+            id: 'bad_label_1',
+            label: '원금 손실이 싫으니 예금만 유지하기',
+            detail: '설명',
+            effect: { outcomeText: '결과' },
+          },
+          {
+            id: 'bad_label_2',
+            label: '치료는 다음 달로 미루고 버티기',
+            detail: '설명',
+            effect: { outcomeText: '결과' },
+          },
+        ],
+      },
+    ]);
+    expect(telegraphViolations.length).toBeGreaterThanOrEqual(4);
   });
 });

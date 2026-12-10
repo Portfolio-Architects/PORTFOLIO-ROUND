@@ -90,10 +90,17 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.metrics.lifeAxisMinSharePct).toBeGreaterThanOrEqual(0);
     expect(runA.metrics.lifeAxisNormalizedEntropy).toBeGreaterThan(0);
     expect(runA.metrics.lowEntropyEventCount).toBe(runA.lowEntropyEvents.length);
+    expect(runA.metrics.lowJsdEventCount).toBe(runA.lowJsdEvents.length);
+    expect(runA.metrics.choiceContextMismatchCount).toBe(0);
+    expect(runA.metrics.obviousDilemmaEventCount).toBe(0);
+    expect(runA.obviousDilemmaEvents).toEqual([]);
     const markdown = formatDiagnosisMarkdown(runA);
     expect(markdown).toContain('# 투자 인생 시뮬레이션 진단 리포트');
     expect(markdown).toContain('노후 적자 요약');
     expect(markdown).toContain('저엔트로피 사건 상위 목록');
+    expect(markdown).toContain('전략 분화 저하 사건 상위 목록');
+    expect(markdown).toContain('인간 상식 기준 뻔한 딜레마 진단');
+    expect(markdown).toContain('상식뻔함 0건');
     expect(markdown).toContain('10개 삶의 축 분포');
     expect(runA.fitness.totalScore).toBeGreaterThan(40);
     expect(runA.fitness.totalScore).toBeLessThanOrEqual(100);
@@ -141,6 +148,10 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(skewedRun.metrics.deadChoiceEventCount).toBeGreaterThanOrEqual(1);
     expect(
       skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_0_birth_cradle'),
+    ).toBe(true);
+    expect(skewedRun.metrics.obviousDilemmaEventCount).toBeGreaterThanOrEqual(1);
+    expect(
+      skewedRun.obviousDilemmaEvents.some((e) => e.eventId === 'youth_0_birth_cradle'),
     ).toBe(true);
     expect(skewedRun.fitness.choiceDilemmaScore).toBeLessThanOrEqual(
       runA.fitness.choiceDilemmaScore,

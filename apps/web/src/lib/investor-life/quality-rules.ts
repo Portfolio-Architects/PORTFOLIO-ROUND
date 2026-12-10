@@ -1,13 +1,19 @@
 import { CAREER_LABELS, REGION_LIST } from './birth.js';
 import {
   createInitialLifeState,
+  resolveChoiceEffect,
   resolveChoiceLabel,
   resolveEventDescription,
   resolveEventTitle,
   startPlayingLife,
 } from './engine.js';
 import { resolveMarketYear } from './market-timeline.js';
-import type { EndingDefinition, LifeEventDefinition, LifeSimState } from './types.js';
+import type {
+  EndingDefinition,
+  EventChoiceEffect,
+  LifeEventDefinition,
+  LifeSimState,
+} from './types.js';
 
 export interface EraAnachronismRule {
   term: RegExp;
@@ -146,9 +152,15 @@ export interface ChoiceTelegraphRule {
  */
 export const CHOICE_TELEGRAPH_TITLE_RULES: readonly ChoiceTelegraphRule[] = [
   { pattern: /보이스피싱|급전\s*사기/, reason: 'scam title spoils trap before decision' },
+  { pattern: /노년층을\s*노린|수사기관이라며|명의도용\s*전화/, reason: 'explicit scam-confession title spoils gray-zone dilemma' },
   { pattern: /원금\s*비보장/, reason: 'title pre-warns principal loss before decision' },
   { pattern: /우량\s*기업/, reason: 'hindsight bluechip label in title' },
   { pattern: /불필요한\s*물건/, reason: 'pre-judges choice in title' },
+  { pattern: /수면\s*부족의\s*악순환|숨은\s*금융\s*수수료|방치된\s*퇴직연금/, reason: 'textbook chore framing spoils obvious right choice' },
+  {
+    pattern: /봄바람과\s*함께\s*찾아온|선선한\s*가을\s*저녁의\s*중간\s*점검|조용한\s*연말\s*가계부|첫눈\s*내린\s*겨울\s*저녁/,
+    reason: 'generic seasonal stat-vending filler title lacks concrete trade-off',
+  },
 ] as const;
 
 export const CHOICE_TELEGRAPH_LABEL_RULES: readonly ChoiceTelegraphRule[] = [
@@ -212,6 +224,26 @@ export const CHOICE_TELEGRAPH_LABEL_RULES: readonly ChoiceTelegraphRule[] = [
   },
   { pattern: /손절하기|손절\s*청산/, reason: 'pejorative panic-sell framing' },
   { pattern: /대피하기|피신하기/, reason: 'panicky retreat framing for defensive choice' },
+  {
+    pattern: /불법\s*자문\s*의심|원금\s*손실이\s*싫으니|약관과\s*손실\s*조건이\s*복잡한|입금\s*마감이\s*촉박한|가계약금부터\s*걸기/,
+    reason: 'scam or fear confession telegraphs obvious answer',
+  },
+  {
+    pattern: /변동성\s*큰\s*테마주|무리한\s*고배당|손실을\s*빨리\s*메우려고|평단가를\s*낮추겠다며/,
+    reason: 'pejorative trap framing telegraphs mistake',
+  },
+  {
+    pattern: /더\s*큰\s*병원비\s*막기|식비와\s*건강\s*동시에\s*챙기기|낭비만\s*쏙\s*빼내기|매달\s*30만\s*원\s*절감|충동\s*지출/,
+    reason: 'textbook moralizing benefit baked into choice label',
+  },
+  {
+    pattern: /치료는\s*다음\s*달로\s*미루고|정밀검진은\s*미루고|운동\s*등록은\s*미루고|휴식\s*틈틈이\s*스마트폰|분쟁\s*없이\s*몇\s*달\s*더\s*기다려/,
+    reason: 'obvious procrastination or neglect strawman choice',
+  },
+  {
+    pattern: /60개월\s*할부로\s*신형|수입차와\s*취미\s*즐기기/,
+    reason: 'caricature lifestyle-splurge strawman choice',
+  },
 ] as const;
 
 export const ERA_AUDIT_SAMPLE_YEARS: readonly number[] = [
@@ -397,6 +429,8 @@ export interface QualityViolation {
     | 'raw_markdown'
     | 'preview_dishonesty'
     | 'choice_telegraphing'
+    | 'choice_context_mismatch'
+    | 'choice_label_bloat'
     | 'open_ending_inconsistency';
   eventId: string;
   field: string;
@@ -1968,4 +2002,516 @@ export function auditOpenEndingConsistency(
     }
   }
   return violations;
+}
+
+/**
+ * Single Source of Truth patterns detecting choice labels that contradict the player's live state
+ * (e.g. repaying existing debt when debt=0, selling held stocks when stocks=0, buying a first home
+ * when already homeowner, or negotiating salary/promotions when already retired).
+ */
+export const CHOICE_CONTEXT_MISMATCH_PATTERNS = {
+  repayExistingDebt:
+    /기존\s*대출.*상환|학자금.*원금부터\s*갚|대출\s*원금.*(상환|갚)|가계\s*대출부터\s*정리|대출\s*상환표를\s*짜|고정금리\s*(대환|갈아타기)|원금.*일부.*(상환|갚)|빚부터\s*갚|빚\s*정리에\s*쏟|더\s*큰\s*빚이\s*쌓이기|명예퇴직금으로\s*(대출|빚)을\s*정리/,
+  sellHeldStocks:
+    /주식\s*매도를\s*멈추|보유\s*(중인\s*)?주식.*매도|무리한\s*고배당을\s*정리|배당\s*성향이\s*무리한\s*종목을\s*정리|고배당\s*종목을\s*정리/,
+  buyFirstHome: /내\s*집\s*마련\s*계약금|내\s*이름으로\s*첫\s*집/,
+  activeWorkPromotion: /승진과\s*야근|승진\s*욕심|이직\s*기회\s*탐색/,
+} as const;
+
+export function detectChoiceContextMismatch(
+  label: string,
+  state: Pick<
+    LifeSimState,
+    'otherDebtMan' | 'mortgageDebtMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan' | 'housing' | 'career'
+  >,
+): string | null {
+  const totalDebt = state.otherDebtMan + state.mortgageDebtMan;
+  const totalStocks = state.krStockMan + state.usStockMan + state.highRiskMan;
+  if (totalDebt <= 0 && CHOICE_CONTEXT_MISMATCH_PATTERNS.repayExistingDebt.test(label)) {
+    return 'zero_debt_repay_label';
+  }
+  if (totalStocks <= 0 && CHOICE_CONTEXT_MISMATCH_PATTERNS.sellHeldStocks.test(label)) {
+    return 'zero_stock_sell_label';
+  }
+  if (state.housing === 'owner' && CHOICE_CONTEXT_MISMATCH_PATTERNS.buyFirstHome.test(label)) {
+    return 'already_owner_first_home_label';
+  }
+  if (state.career === 'retired' && CHOICE_CONTEXT_MISMATCH_PATTERNS.activeWorkPromotion.test(label)) {
+    return 'retired_work_promotion_label';
+  }
+  return null;
+}
+
+/**
+ * Probes every event and choice across edge states (zero debt, zero stocks, existing homeowner,
+ * retired career, and zero cash) to guarantee labels stay coherent with live state and zero-cash
+ * contextual investment choices never falsely claim partial equity purchases.
+ */
+export function auditChoiceContextHonesty(
+  events: readonly LifeEventDefinition[],
+): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  const base = startPlayingLife(createInitialLifeState(2026));
+  const seen = new Set<string>();
+
+  const push = (eventId: string, field: string, detail: string) => {
+    const key = `${eventId}|${field}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    violations.push({
+      kind: 'choice_context_mismatch',
+      eventId,
+      field,
+      detail,
+    });
+  };
+
+  for (const ev of events) {
+    const probeAge = Math.min(ev.maxAge, Math.max(ev.minAge, 35));
+    const probeYear = Math.min(ev.maxYear ?? 2024, Math.max(ev.minYear ?? 2024, 2024));
+    const market = resolveMarketYear(probeYear, 'sideways', 400 + probeYear).market;
+    const commonBase: LifeSimState = {
+      ...base,
+      age: probeAge,
+      year: probeYear,
+      currentMarket: market,
+      stats: { career: 65, literacy: 65, happiness: 65, health: 65 },
+      flags: ['married', 'has_child', 'arc_startup_active', 'arc_family_active', 'arc_dividend_active'],
+      cashMan: 6000,
+      krStockMan: 4000,
+      usStockMan: 4000,
+      highRiskMan: 500,
+      annualIncomeMan: 6000,
+    };
+
+    const edgeProbes: Array<{ tag: string; state: LifeSimState }> = [
+      {
+        tag: 'zero_debt',
+        state: { ...commonBase, otherDebtMan: 0, mortgageDebtMan: 0 },
+      },
+      {
+        tag: 'zero_stock',
+        state: { ...commonBase, krStockMan: 0, usStockMan: 0, highRiskMan: 0 },
+      },
+      {
+        tag: 'owner_housing',
+        state: {
+          ...commonBase,
+          housing: 'owner',
+          homeValueMan: 50000,
+          mortgageDebtMan: 12000,
+          cashMan: 15000,
+        },
+      },
+      {
+        tag: 'retired_career',
+        state: { ...commonBase, career: 'retired', annualIncomeMan: 0 },
+      },
+      {
+        tag: 'zero_cash',
+        state: { ...commonBase, cashMan: 0, krStockMan: 0, usStockMan: 0, highRiskMan: 0 },
+      },
+    ];
+
+    for (const { tag, state: probeState } of edgeProbes) {
+      if (ev.condition && !ev.condition(probeState, market)) continue;
+      for (const ch of ev.choices) {
+        if (ch.condition && !ch.condition(probeState, market)) continue;
+        const label = resolveChoiceLabel(ch, probeState, market);
+        const mismatch = detectChoiceContextMismatch(label, probeState);
+        if (mismatch) {
+          push(
+            ev.id,
+            `choice.${ch.id}.${mismatch}`,
+            `Context mismatch (${mismatch}, probe=${tag}) in ${ev.id}:${ch.id}: "${label}"`,
+          );
+        }
+        if (tag === 'zero_cash' && typeof ch.effect === 'function') {
+          const eff = ch.effect(probeState, market);
+          const posEq =
+            Math.max(0, eff.krStockDeltaMan ?? 0) +
+            Math.max(0, eff.usStockDeltaMan ?? 0) +
+            Math.max(0, eff.highRiskDeltaMan ?? 0);
+          if (posEq === 0 && eff.outcomeText && /일부만\s*옮겼습니다/.test(eff.outcomeText)) {
+            push(
+              ev.id,
+              `choice.${ch.id}.zero_cash_false_invest`,
+              `Zero-cash invest contradiction in ${ev.id}:${ch.id} — moved 0 equity but outcomeText claims partial transfer`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Enforces mobile 1-screen choice ergonomics (max label length <= maxChars across sample years)
+ * so 3~5 choice cards stay scannable without wrapping into 3+ lines on 390px viewports.
+ */
+export function auditChoiceLabelErgonomics(
+  events: readonly LifeEventDefinition[],
+  maxChars = 36,
+  sampleYears: readonly number[] = WRITING_AUDIT_SAMPLE_YEARS,
+): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  const base = startPlayingLife(createInitialLifeState(2026));
+  const seen = new Set<string>();
+
+  for (const yr of sampleYears) {
+    const market = resolveMarketYear(yr, 'sideways', 2026 + yr).market;
+    const states: LifeSimState[] = [
+      {
+        ...base,
+        year: yr,
+        currentMarket: market,
+        flags: ['married', 'has_child'],
+        housing: 'jeonse',
+        otherDebtMan: 2000,
+        krStockMan: 2000,
+      },
+      {
+        ...base,
+        year: yr,
+        currentMarket: market,
+        flags: [],
+        housing: 'owner',
+        otherDebtMan: 0,
+        mortgageDebtMan: 0,
+        krStockMan: 0,
+        usStockMan: 0,
+        highRiskMan: 0,
+      },
+    ];
+    for (const st of states) {
+      for (const ev of events) {
+        for (const ch of ev.choices) {
+          const label = resolveChoiceLabel(ch, st, market);
+          if (label.length > maxChars) {
+            const key = `${ev.id}|${ch.id}|${label}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            violations.push({
+              kind: 'choice_label_bloat',
+              eventId: ev.id,
+              field: `choice.${ch.id}.label`,
+              year: yr,
+              detail: `Choice label exceeds ${maxChars} chars (${label.length}) in ${ev.id}:${ch.id} (${yr}): "${label}"`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
+export type HumanDilemmaIssueKind =
+  | 'pareto_dominated'
+  | 'unviable_trap'
+  | 'unanimous_winner';
+
+export interface HumanDilemmaIssue {
+  eventId: string;
+  category: LifeEventDefinition['category'];
+  minAge: number;
+  maxAge: number;
+  title: string;
+  kind: HumanDilemmaIssueKind;
+  choiceId: string;
+  rivalChoiceId?: string;
+  choiceLabel: string;
+  gapOrMargin: number;
+  detail: string;
+}
+
+function humanNetWealthMan(eff: EventChoiceEffect): number {
+  return (
+    (eff.windfallCashMan ?? 0) +
+    (eff.cashDeltaMan ?? 0) +
+    (eff.krStockDeltaMan ?? 0) +
+    (eff.usStockDeltaMan ?? 0) +
+    (eff.highRiskDeltaMan ?? 0) -
+    (eff.debtDeltaMan ?? 0)
+  );
+}
+
+function hasHumanStructuralPivot(eff: EventChoiceEffect): boolean {
+  return Boolean(
+    eff.setCareer ||
+      eff.setHousing ||
+      eff.setRegion ||
+      eff.buyHome ||
+      eff.sellHome ||
+      eff.startArcId ||
+      eff.triggerEarlyFire ||
+      eff.triggerOptionalRetirement60 ||
+      eff.triggerCyberTranscendence ||
+      eff.bioAugmentDelta ||
+      eff.enableReverseMortgage ||
+      eff.triggerPassing ||
+      eff.scheduleEvent ||
+      eff.chainNextEventId,
+  );
+}
+
+function scoreHumanAdultLenses(eff: EventChoiceEffect): {
+  prudent: number;
+  balanced: number;
+  ambitious: number;
+} {
+  const nw = humanNetWealthMan(eff);
+  const hr = eff.highRiskDeltaMan ?? 0;
+  const eq = (eff.krStockDeltaMan ?? 0) + (eff.usStockDeltaMan ?? 0);
+  const debt = eff.debtDeltaMan ?? 0;
+  const inc = eff.incomeDeltaMan ?? 0;
+  const mult = eff.incomeMultiplier ?? 1;
+  const lc = eff.livingCostDeltaMan ?? 0;
+  const pen = eff.pensionDeltaMan ?? 0;
+  const st = eff.statsDelta ?? {};
+  const c = st.career ?? 0;
+  const l = st.literacy ?? 0;
+  const ha = st.happiness ?? 0;
+  const he = st.health ?? 0;
+  const buyHome = eff.buyHome;
+
+  const allocEquityPct = eff.setAllocation
+    ? (eff.setAllocation.krStockPct ?? 0) +
+      (eff.setAllocation.usStockPct ?? 0) +
+      (eff.setAllocation.highRiskPct ?? 0)
+    : null;
+
+  const prudent =
+    (nw - hr * 0.25) / 350 +
+    eq / 600 +
+    inc / 160 +
+    (mult - 1) * 40 -
+    lc / 140 +
+    pen / 180 +
+    l * 2.2 +
+    c * 1.9 +
+    he * 1.4 +
+    ha * 1.1 +
+    (debt > 0 && hr > 0 ? -3 : 0) +
+    (buyHome ? (buyHome.isYeonkkeul ? -2 : 6) : 0) +
+    (allocEquityPct !== null ? (allocEquityPct - 50) * 0.05 : 0);
+
+  const balanced =
+    (nw - hr * 0.4) / 400 +
+    inc / 220 +
+    (mult - 1) * 28 -
+    lc / 130 +
+    pen / 150 +
+    ha * 2.5 +
+    he * 2.4 +
+    c * 1.2 +
+    l * 1.1 +
+    (buyHome ? (buyHome.isYeonkkeul ? -4 : 7) : 0) +
+    (allocEquityPct !== null ? (50 - allocEquityPct) * 0.06 : 0);
+
+  const ambitious =
+    (nw + hr * 0.35 + eq * 0.25) / 350 +
+    inc / 120 +
+    (mult - 1) * 52 -
+    lc / 180 +
+    pen / 240 +
+    c * 2.8 +
+    l * 1.7 +
+    ha * 0.7 +
+    he * 0.8 +
+    (buyHome ? 2 : 0) +
+    (allocEquityPct !== null ? (allocEquityPct - 50) * 0.08 : 0);
+
+  return { prudent, balanced, ambitious };
+}
+
+/**
+ * Common-sense human dilemma audit (independent of bot personas.ts):
+ * Evaluates all non-scheduled events across three realistic adult decision lenses
+ * (prudent wealth builder, balanced work-life adult, ambitious climber) with zero random noise
+ * and zero artificial gambler bonuses. Flags:
+ * 1) Strict Pareto dominance (even best-case branch of B is strictly worse than A on every axis)
+ * 2) Unviable cartoon traps (choice trails best by >= 22 pts across ALL three human lenses)
+ * 3) Unanimous obvious winners (same #1 wins by >= 8.5 pts across ALL three human lenses)
+ */
+export function auditHumanCommonSenseDilemma(
+  events: readonly LifeEventDefinition[],
+): HumanDilemmaIssue[] {
+  const issues: HumanDilemmaIssue[] = [];
+  const base = startPlayingLife(createInitialLifeState(2026));
+
+  for (const ev of events) {
+    if (ev.isScheduledOnly) continue;
+    const uncond = ev.choices.filter((c) => !c.condition && !c.isSpecial);
+    if (uncond.length < 2) continue;
+
+    const age = Math.min(ev.maxAge, Math.max(ev.minAge, 34));
+    const year = Math.min(ev.maxYear ?? 2026, Math.max(ev.minYear ?? 2020, 2022));
+    const market = resolveMarketYear(year, 'sideways', 2026 + year).market;
+    const probe: LifeSimState = {
+      ...base,
+      age,
+      year,
+      currentMarket: market,
+      career: age >= 61 ? 'retired' : age < 20 ? 'student' : 'sme_office',
+      housing: 'jeonse',
+      cashMan: 3500,
+      krStockMan: 2500,
+      usStockMan: 3500,
+      otherDebtMan: 1500,
+      mortgageDebtMan: 0,
+      stats: { career: 58, literacy: 60, happiness: 58, health: 60 },
+    };
+    const title = resolveEventTitle(ev, probe, market);
+
+    const rows = uncond.map((ch) => {
+      const prev = resolveChoiceEffect(ev.id, ch, probe, market, { isPreview: true });
+      const suc = resolveChoiceEffect(ev.id, ch, probe, market, { forceOutcome: 'success' });
+      const fail = resolveChoiceEffect(ev.id, ch, probe, market, { forceOutcome: 'failure' });
+      const isStochastic =
+        humanNetWealthMan(suc) !== humanNetWealthMan(fail) ||
+        JSON.stringify(suc.statsDelta ?? {}) !== JSON.stringify(fail.statsDelta ?? {});
+
+      const sPrev = scoreHumanAdultLenses(prev);
+      const sSuc = scoreHumanAdultLenses(suc);
+      const sFail = scoreHumanAdultLenses(fail);
+
+      const scores = isStochastic
+        ? {
+            prudent: sSuc.prudent * 0.5 + sFail.prudent * 0.5,
+            balanced: sSuc.balanced * 0.45 + sFail.balanced * 0.55,
+            ambitious: sSuc.ambitious * 0.68 + sFail.ambitious * 0.32,
+          }
+        : sPrev;
+
+      return {
+        id: ch.id,
+        label: resolveChoiceLabel(ch, probe, market),
+        eff: prev,
+        suc,
+        isStochastic,
+        scores,
+        pivot: hasHumanStructuralPivot(prev) || hasHumanStructuralPivot(suc),
+        hasAllocOrInvest: Boolean(
+          prev.setAllocation ||
+            (prev.krStockDeltaMan ?? 0) !== 0 ||
+            (prev.usStockDeltaMan ?? 0) !== 0 ||
+            (prev.highRiskDeltaMan ?? 0) !== 0 ||
+            (suc.highRiskDeltaMan ?? 0) !== 0,
+        ),
+      };
+    });
+
+    // 1. Strict Pareto dominance (ignoring risk-return allocation shifts & structural life pivots)
+    const paretoFlagged = new Set<string>();
+    for (let i = 0; i < rows.length; i += 1) {
+      for (let j = 0; j < rows.length; j += 1) {
+        if (i === j) continue;
+        const a = rows[i]!;
+        const b = rows[j]!;
+        if (paretoFlagged.has(b.id)) continue;
+        if (a.pivot || b.pivot) continue;
+        if (b.hasAllocOrInvest && !a.hasAllocOrInvest) continue;
+        const bBest = b.isStochastic ? b.suc : b.eff;
+        const aSt = a.eff.statsDelta ?? {};
+        const bSt = bBest.statsDelta ?? {};
+        const aVec = [
+          humanNetWealthMan(a.eff),
+          a.eff.incomeDeltaMan ?? 0,
+          -(a.eff.livingCostDeltaMan ?? 0),
+          a.eff.pensionDeltaMan ?? 0,
+          aSt.career ?? 0,
+          aSt.literacy ?? 0,
+          aSt.happiness ?? 0,
+          aSt.health ?? 0,
+        ];
+        const bVec = [
+          humanNetWealthMan(bBest),
+          bBest.incomeDeltaMan ?? 0,
+          -(bBest.livingCostDeltaMan ?? 0),
+          bBest.pensionDeltaMan ?? 0,
+          bSt.career ?? 0,
+          bSt.literacy ?? 0,
+          bSt.happiness ?? 0,
+          bSt.health ?? 0,
+        ];
+        const geAll = aVec.every((v, idx) => v >= bVec[idx]!);
+        const gtOne = aVec.some((v, idx) => v > bVec[idx]!);
+        if (geAll && gtOne) {
+          paretoFlagged.add(b.id);
+          issues.push({
+            eventId: ev.id,
+            category: ev.category,
+            minAge: ev.minAge,
+            maxAge: ev.maxAge,
+            title,
+            kind: 'pareto_dominated',
+            choiceId: b.id,
+            rivalChoiceId: a.id,
+            choiceLabel: b.label,
+            gapOrMargin: 0,
+            detail: `${a.id} 선택지가 모든 지표에서 ${b.id} 선택지를 일방 지배함`,
+          });
+        }
+      }
+    }
+
+    // 2. Unviable cartoon traps (minGap >= 22 across all 3 human adult lenses)
+    const maxP = Math.max(...rows.map((r) => r.scores.prudent));
+    const maxB = Math.max(...rows.map((r) => r.scores.balanced));
+    const maxA = Math.max(...rows.map((r) => r.scores.ambitious));
+    for (const r of rows) {
+      if (r.pivot || paretoFlagged.has(r.id)) continue;
+      const minGap = Math.min(
+        maxP - r.scores.prudent,
+        maxB - r.scores.balanced,
+        maxA - r.scores.ambitious,
+      );
+      if (minGap >= 22) {
+        issues.push({
+          eventId: ev.id,
+          category: ev.category,
+          minAge: ev.minAge,
+          maxAge: ev.maxAge,
+          title,
+          kind: 'unviable_trap',
+          choiceId: r.id,
+          choiceLabel: r.label,
+          gapOrMargin: Number(minGap.toFixed(1)),
+          detail: `3종 합리적 성인 기준 모두에서 최선 대비 ${minGap.toFixed(1)}점 이상 밀리는 함정 선택지`,
+        });
+      }
+    }
+
+    // 3. Unanimous obvious winner across all 3 human adult lenses (minMargin >= 8.5)
+    const topP = [...rows].sort((x, y) => y.scores.prudent - x.scores.prudent);
+    const topB = [...rows].sort((x, y) => y.scores.balanced - x.scores.balanced);
+    const topA = [...rows].sort((x, y) => y.scores.ambitious - x.scores.ambitious);
+    if (topP[0]!.id === topB[0]!.id && topB[0]!.id === topA[0]!.id) {
+      const minMargin = Math.min(
+        topP[0]!.scores.prudent - topP[1]!.scores.prudent,
+        topB[0]!.scores.balanced - topB[1]!.scores.balanced,
+        topA[0]!.scores.ambitious - topA[1]!.scores.ambitious,
+      );
+      if (minMargin >= 8.5) {
+        issues.push({
+          eventId: ev.id,
+          category: ev.category,
+          minAge: ev.minAge,
+          maxAge: ev.maxAge,
+          title,
+          kind: 'unanimous_winner',
+          choiceId: topP[0]!.id,
+          choiceLabel: topP[0]!.label,
+          gapOrMargin: Number(minMargin.toFixed(1)),
+          detail: `3종 합리적 성인 기준 모두가 ${topP[0]!.id}를 최소 +${minMargin.toFixed(1)}점 차 단독 정답으로 선택`,
+        });
+      }
+    }
+  }
+
+  return issues;
 }
