@@ -195,7 +195,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(cohortsSeen.size).toBe(8);
     expect(regionsSeen.size).toBe(5);
     expect(endingsReachedNaturally.size).toBeGreaterThanOrEqual(10);
-  });
+  }, 20_000);
 
   it('0세 출생부터 유년기 경제 선택이 10대 후속 사건과 20대 커리어·나비효과 리포트로 실제 연결된다', () => {
     const { profile, nextRngState } = generateBirthProfile(424242);

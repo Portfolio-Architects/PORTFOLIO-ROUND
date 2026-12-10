@@ -102,10 +102,11 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(page.getByTestId('us-tax-saved')).toHaveText('165만 원');
     await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'S');
 
-    // Large gain + Spouse gift (6억 cap) displays conditional market value input and separate immediate vs 1-year hold savings
+    // Large gain + Spouse gift (6억 cap) displays summary & expandable market value editor
     rankingGetUrls.length = 0;
     await page.getByTestId('simple-gain-input').fill('40000');
     await page.getByTestId('toggle-spouse-gift').click();
+    await page.getByTestId('toggle-gift-value-editor').click();
     const giftInput = page.getByTestId('gift-market-value-input');
     await expect(giftInput).toBeVisible();
     // Verify real key-by-key typing works without snapping on the first digit (< grossGainMan)
@@ -185,32 +186,38 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await page.goto('/tools/tax-saving-accounts');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
+    // Result-first VS hero panel & ETF pair render immediately above the fold
+    await expect(page.getByTestId('vs-hero-summary')).toBeVisible();
+    await expect(page.getByTestId('vs-hero-verdict')).toContainText('더 유리');
+    await expect(page.getByTestId('vs-hero-etf-pair')).toContainText('VOO');
+    await expect(page.getByTestId('strategy-gap-chart')).toBeVisible();
+
     // Salary 3-tier tax rules switch cleanly
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('서민형');
 
-    rankingGetUrls.length = 0;
     await page.getByTestId('salary-band_50m_55m').click();
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('16.5%');
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('일반형');
-    await expect.poll(() => rankingGetUrls.length).toBe(1);
-    await page.waitForTimeout(250);
-    expect(rankingGetUrls).toHaveLength(1);
 
     await page.getByTestId('salary-over_55m').click();
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('13.2%');
     await expect(page.getByTestId('active-tax-rule-summary')).toContainText('일반형');
 
-    // Preset switching updates simulation
+    // Preset switching updates simulation & representative ETF pair
     await page.getByTestId('preset-nasdaq100').click();
+    await expect(page.getByTestId('vs-hero-etf-pair')).toContainText('QQQ');
     const normalComboNet = await page.getByTestId('strategy-net-combo_optimal').textContent();
 
-    // Early cancel (16.5%) with reinvest OFF reverses rank so ISA takes #1
-    await page.getByTestId('toggle-reinvest-credit').uncheck();
+    // Open collapsible advanced settings: early cancel (16.5%) with reinvest OFF reverses rank so ISA takes #1
+    await page.getByTestId('toggle-advanced-settings').click();
+    await expect(page.getByTestId('advanced-settings-panel')).toBeVisible();
+    await page.getByTestId('toggle-reinvest-credit').uncheck({ force: true });
     await page.getByTestId('withdrawal-early-cancel').click();
     const earlyComboNet = await page.getByTestId('strategy-net-combo_optimal').textContent();
     expect(earlyComboNet).not.toBe(normalComboNet);
     await expect(page.getByTestId('strategy-row-isa_only')).toHaveAttribute('data-rank', '1');
+    expect(rankingGetUrls).toHaveLength(0);
 
     // Tier 2 guide renders table with zero raw ** or ==
     const guideText = (await page.getByTestId('tool-guide-section').textContent()) ?? '';
@@ -259,11 +266,15 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     ]);
     expect(download.suggestedFilename()).toMatch(/^round-us-stock-tax-s\.png$/);
 
-    // 2. Record Calculator 2 via UI -> clean next-calculator navigation without gamified progress bar
+    // 2. Calculator 2 (/tools/tax-saving-accounts) interaction updates localStorage progress & exposes clean next-calculator navigation
     await page.goto('/tools/tax-saving-accounts');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    await page.getByTestId('record-ranking-btn').click();
-    await expect(page.getByTestId('record-ranking-feedback')).toContainText('1회 기록');
+    await page.getByTestId('preset-nasdaq100').click();
+    const calc2Recorded = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('round-tools-progress-v1');
+      return raw ? Boolean(JSON.parse(raw)['tax-saving-accounts']) : false;
+    });
+    expect(calc2Recorded).toBe(true);
     await expect(page.getByTestId('tool-next-challenge')).toBeVisible();
 
     // Verify /tools hub remains clean without 0/2 completion bar
@@ -549,9 +560,11 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await fxInput.blur();
     await expect(fxInput).toHaveValue(initialFx);
 
-    // 2. Calculator 2 (/tools/tax-saving-accounts): price-return-input & dividend-yield-input
+    // 2. Calculator 2 (/tools/tax-saving-accounts): expand collapsible advanced settings for price-return & dividend-yield
     await page.goto('/tools/tax-saving-accounts');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('toggle-advanced-settings').click();
+    await expect(page.getByTestId('advanced-settings-panel')).toBeVisible();
 
     const priceReturnInput = page.getByTestId('price-return-input');
     const dividendYieldInput = page.getByTestId('dividend-yield-input');
@@ -623,7 +636,9 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
 
     // Clearing price-return-input to "" mid-edit must NOT record a bogus transient 0% "S" grade
     await resetAndVisitAccounts();
-    await page.getByTestId('toggle-reinvest-credit').uncheck();
+    await page.getByTestId('toggle-advanced-settings').click();
+    await expect(page.getByTestId('advanced-settings-panel')).toBeVisible();
+    await page.getByTestId('toggle-reinvest-credit').uncheck({ force: true });
     await page.getByTestId('withdrawal-early-cancel').click();
     await page.getByTestId('strategy-row-direct_only').click();
     const divInput = page.getByTestId('dividend-yield-input');

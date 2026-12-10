@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-10",
+  "promotionThreshold": 2,
+  "confirmedEngineeringRules": [
+    {
+      "id": "rule-app-warm-editorial-tokens",
+      "domain": "home",
+      "axis": "design_system",
+      "rule": "라이트 웜 오프화이트(#F4F2EB)와 다크 웜 차콜(#141312) 토큰, 3단계 표면 위계, JetBrains Mono 한글 미사용, 글래스모피즘(backdrop-blur) 및 AI 슬롭 콜아웃 박스(border-l-[3px]) 금지를 앱 전역에서 유지한다.",
+      "evidenceCount": 3,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-minimal-info-density",
+      "domain": "app_wide",
+      "axis": "ui_density",
+      "rule": "이미 축·수치·종목 칩·발행일로 드러난 정보를 중복 설명하는 메타 캡슐·뱃지와 내부 데이터 출처 안내를 임의로 넣지 않고, 짧은 일상 명사와 핵심 면책 문구만 남긴다.",
+      "evidenceCount": 6,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-adr-first-ticker",
+      "domain": "company_detail",
+      "axis": "data_contract",
+      "rule": "해외 상장사 중 미국 정규 거래소(NYSE·NASDAQ)에 정식 ADR이 상장된 기업은 본국 티커 대신 미국 ADR을 우선 표기·연결하고, OTC만 있는 기업은 본국 정규 거래소 티커를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-mutation-api-guard",
+      "domain": "infra_security",
+      "axis": "security",
+      "rule": "모든 POST·PATCH·PUT·DELETE API 라우트는 Bearer 토큰 인증 또는 isSameOriginMutation 동일 출처 검증과 Cache-Control no-store 헤더, 명시적 스키마 검증을 통과해야 한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-tools-result-first-and-clean-input",
+      "domain": "tools",
+      "axis": "ux_contract",
+      "rule": "계산기와 시뮬레이터는 결과 우선 배치와 빈칸 백스페이스·소수점 단계 입력을 방해하지 않는 숫자 입력 UX를 유지하고, 가이드 본문에 원시 마크다운 강조 기호(** 또는 ==)가 노출되지 않게 검증한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-anti-goodhart-constraints",
+      "domain": "app_wide",
+      "axis": "quality_gates",
+      "rule": "품질 점수를 올리기 위해 기존 테스트를 건너뛰거나 삭제하거나 @ts-ignore·eslint-disable 억제 주석을 늘리거나 app-engineering-budgets.json 기준을 완화하는 행위를 하드 게이트로 차단한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-app-cloudflare-pages-verify",
+      "domain": "infra_security",
+      "axis": "deployment",
+      "rule": "main 푸시 후에는 Cloudflare Pages(portfolio-round) 프로덕션 배포 완료와 https://roundfolio.net/ 실서버 HTTP·SEO·보안 스모크 검증까지 완료해야 배포 성공으로 본다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-10",
+      "userConfirmed": true
+    }
+  ],
+  "activeHypotheses": [],
+  "rejectedExperiments": [],
+  "cycleHistory": [
+    {
+      "id": "app-cyc-20261210083953-1",
+      "timestamp": "2026-12-10T08:39:53.627Z",
+      "mode": "verify",
+      "domain": "app_wide",
+      "beforeScore": 87.08,
+      "afterScore": 100,
+      "delta": 12.92,
+      "accepted": true,
+      "summary": "Cycle 1: 전역 보안 헤더, 콜아웃 제거, InvestorLifeSim 번들 분할, 장대 파일 정리, Astro 힌트 0건, choiceLog 압축, E2E 42건 정비",
+      "commitSha": "e06d30e",
+      "gatesPassed": true
+    }
+  ]
+}

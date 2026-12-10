@@ -507,19 +507,11 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
           applyTheme(isDark, true);
         };
 
-        if (darkMq) {
-          if (typeof darkMq.addEventListener === 'function') {
-            darkMq.addEventListener('change', syncTheme);
-          } else if (typeof darkMq.addListener === 'function') {
-            darkMq.addListener(syncTheme);
-          }
+        if (darkMq && typeof darkMq.addEventListener === 'function') {
+          darkMq.addEventListener('change', syncTheme);
         }
-        if (desktopMq) {
-          if (typeof desktopMq.addEventListener === 'function') {
-            desktopMq.addEventListener('change', syncTheme);
-          } else if (typeof desktopMq.addListener === 'function') {
-            desktopMq.addListener(syncTheme);
-          }
+        if (desktopMq && typeof desktopMq.addEventListener === 'function') {
+          desktopMq.addEventListener('change', syncTheme);
         }
 
         if (btn) {

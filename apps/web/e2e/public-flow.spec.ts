@@ -313,9 +313,14 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(firstColHref).toBeTruthy();
     await expect(page.locator(`.editorial-prose [id="${firstColHref!.slice(1)}"]`)).toBeVisible();
 
-    // /about and /privacy return 200
+    // /about and /privacy return 200 with global security headers from SSR middleware
     const aboutRes = await page.goto('/about');
     expect(aboutRes?.status()).toBe(200);
+    const aboutHeaders = aboutRes!.headers();
+    expect(aboutHeaders['x-content-type-options']).toBe('nosniff');
+    expect(aboutHeaders['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(aboutHeaders['permissions-policy']).toContain('camera=()');
+    expect(aboutHeaders['x-frame-options']).toBe('SAMEORIGIN');
     await expect(page.locator('main h1')).toContainText('사이트 안내');
 
     const privacyRes = await page.goto('/privacy');
@@ -414,6 +419,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await expect(page.locator('#theme-toggle-btn')).toBeHidden();
       await page.emulateMedia({ colorScheme: 'dark' });
     }
+    await expect(page.locator('html')).toHaveClass(/dark/);
     const darkStyles = await page.evaluate(() => {
       const body = getComputedStyle(document.body);
       const html = getComputedStyle(document.documentElement);
@@ -431,16 +437,31 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     } else {
       await page.emulateMedia({ colorScheme: 'light' });
     }
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
 
-    // 9-sector editorial palette reflected on donut slices (including macro_shift #8C5A3C)
+    // Editorial palette CSS tokens + bubble map slices
+    const sectorTokens = await page.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      return {
+        cobalt: rootStyle.getPropertyValue('--sector-cobalt').trim().toUpperCase(),
+        coral: rootStyle.getPropertyValue('--brand-coral').trim().toUpperCase(),
+        hmUp3: rootStyle.getPropertyValue('--hm-up3-bg').trim().toUpperCase(),
+        hmDn3: rootStyle.getPropertyValue('--hm-dn3-bg').trim().toUpperCase(),
+      };
+    });
+    expect(sectorTokens.cobalt).toBe('#2B5CE6');
+    expect(sectorTokens.coral).toBe('#D96B4F');
+    expect(sectorTokens.hmUp3).toBe('#C83E4D');
+    expect(sectorTokens.hmDn3).toBe('#2B5CE6');
     await expect(page.locator('[data-donut-slice="semiconductor_ai"]')).toHaveAttribute(
-      'stroke',
-      '#2B5CE6',
+      'data-donut-ticker',
+      'XLK',
     );
     await expect(page.locator('[data-donut-slice="macro_shift"]')).toHaveAttribute(
-      'stroke',
-      '#8C5A3C',
+      'data-donut-ticker',
+      'XLF',
     );
+    await expect(page.locator('[data-donut-slice="semiconductor_ai"] circle').first()).toBeVisible();
 
     // Detail page prose & charts also maintain zero mono Hangul and zero box-shadow
     await page.goto('/briefings/dell-ai-server-margin-squeeze-memory-pricing-power');
@@ -669,6 +690,22 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
+    // Force SSR MarketPulseStrip prop to hydrate with null snapshot so mocked 4-item /api/market-pulse is deterministic regardless of local D1 cache
+    await page.route('**/', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      let html = await response.text();
+      html = html.replace(
+        /props="\{&quot;initialSnapshot&quot;:\[0,(?:null|\{[\s\S]*?\})\]\}"/,
+        'props="{&quot;initialSnapshot&quot;:[0,null]}"',
+      );
+      await route.fulfill({ response, body: html });
+    });
+
     await page.route('**/api/sector-flow', (route) => route.abort());
     await page.route('**/api/market-pulse', async (route) => {
       await route.fulfill({
@@ -683,6 +720,8 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const strip = page.getByTestId('market-pulse-strip');
     await expect(strip).toBeVisible();
     await expect(strip.locator('[data-market-item]')).toHaveCount(4);
+    await expect(strip.locator('[data-market-item="sp500"] [data-market-direction="up"]')).toBeVisible();
+    await expect(strip.locator('[data-market-item="kospi"] [data-market-direction="down"]')).toBeVisible();
 
     // Must NEVER live inside the sticky navigation bar (<header data-site-nav>)
     await expect(page.locator('header[data-site-nav] [data-testid="market-pulse-strip"]')).toHaveCount(0);
@@ -961,7 +1000,44 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
-    await page.route('**/api/market-pulse', (route) => route.abort());
+    // Force SSR page props to hydrate with null flow + deterministic 1,400 KRW/USD FX so client fetch path against mocked APIs is deterministic
+    await page.route('**/', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      let html = await response.text();
+      html = html.replace(
+        /&quot;initialSectorFlow&quot;:\[0,(?:null|\{[\s\S]*?\})\],&quot;initialUsdKrwRate&quot;:\[0,[^\]]*\]/,
+        '&quot;initialSectorFlow&quot;:[0,null],&quot;initialUsdKrwRate&quot;:[0,1400]',
+      );
+      await route.fulfill({ response, body: html });
+    });
+
+    await page.route('**/api/market-pulse', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              id: 'usdkrw',
+              label: '원/달러',
+              shortLabel: '원/달러',
+              value: 1400,
+              priceDisplay: '1,400.0',
+              changePct: 0.1,
+              changeDisplay: '+0.10%',
+              direction: 'up',
+            },
+          ],
+          fetchedAt: new Date().toISOString(),
+          stale: false,
+        }),
+      });
+    });
     await page.route('**/api/sector-flow', async (route) => {
       await route.fulfill({
         status: 200,
@@ -977,24 +1053,24 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
     await expect(page.getByTestId('sector-focus-ring')).toBeAttached();
 
-    // 1D default: KPI shows $15.2B total dollar volume; #1 ranked bubble is XLK
-    await expect(page.getByTestId('donut-center-value')).toHaveText('$15.2B');
+    // 1D default: KPI shows 21.3조원 ($15.22B × 1,400 KRW/USD); #1 ranked bubble is XLK
+    await expect(page.getByTestId('donut-center-value')).toHaveText('21.3조원');
     await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
       'data-donut-ticker',
       'XLK',
     );
 
-    // Switch to 1W -> KPI updates to $74.4B and #1 ranked bubble shifts to XLV ($15.1B)
+    // Switch to 1W -> KPI updates to 104.2조원 ($74.4B × 1,400) and #1 ranked bubble shifts to XLV ($15.1B)
     await page.locator('[data-period-btn="1w"]').click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('$74.4B');
+    await expect(page.getByTestId('donut-center-value')).toHaveText('104.2조원');
     await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
       'data-donut-ticker',
       'XLV',
     );
 
-    // Clicking XLK updates KPI readout to $14.2B, fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
+    // Clicking XLK updates KPI readout to 19.9조 ($14.2B × 1,400), fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
     await page.locator('[data-donut-ticker="XLK"]').click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('$14.2B');
+    await expect(page.getByTestId('donut-center-value')).toHaveText('19.9조');
     await expect(page.getByTestId('sector-focus-ring')).toHaveAttribute('data-focus-share', '19.1');
     expect(page.url()).toContain('sector=semiconductor_ai');
 

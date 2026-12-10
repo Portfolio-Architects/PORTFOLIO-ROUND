@@ -1,0 +1,91 @@
+name: App Engineering Report & RSI Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    # Weekly Monday 08:00 KST -> Sunday 23:00 UTC
+    - cron: '0 23 * * 0'
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: 'Run Playwright desktop & mobile E2E suites'
+        required: false
+        type: boolean
+        default: false
+      run_prod_probe:
+        description: 'Probe live production endpoints (roundfolio.net)'
+        required: false
+        type: boolean
+        default: true
+      run_investor_life_verify:
+        description: 'Include /investor-life simulation hard-gate verification'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-report-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engineering-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium & seed local D1 (optional E2E)
+        if: ${{ inputs.run_e2e == true }}
+        run: |
+          npm exec --workspace=apps/web -- playwright install --with-deps chromium
+          npm exec --workspace=apps/web -- wrangler d1 migrations apply second-order-db --local -y
+          npm exec --workspace=apps/web -- wrangler d1 execute second-order-db --local -y --file=./seeds/seed-local.sql
+
+      - name: Run App-Wide Engineering Report & RSI Hard Gates
+        env:
+          PROD_SITE_URL: ${{ secrets.PROD_SITE_URL || 'https://roundfolio.net' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--verify --write-report --no-history --summary-file "${GITHUB_STEP_SUMMARY}")
+          if [ "${{ inputs.run_e2e == true }}" = "true" ]; then
+            ARGS+=(--with-e2e)
+          fi
+          if [ "${{ inputs.run_investor_life_verify == true }}" = "true" ]; then
+            ARGS+=(--with-investor-life)
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ARGS+=(--offline)
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.run_prod_probe }}" != "true" ]; then
+            ARGS+=(--offline)
+          fi
+          npm run rsi:app -- "${ARGS[@]}"
+
+      - name: Upload Engineering Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineering-report-${{ github.run_number }}
+          path: |
+            editorial/engineering-reports/latest-report.md
+            editorial/engineering-reports/latest-report.json
+            editorial/engineering-reports/rsi-backlog.md
+          retention-days: 30

@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-10T07:44:52.744Z",
+  "proposal": {
+    "cycleGoal": "투자 인생 시뮬레이션 핵심 병목 해소 (투자 인생 시뮬레이션 클라이언트 번들 예산 초과)",
+    "targetDomain": "investor_life",
+    "targetAxes": [
+      "performance_bundle"
+    ],
+    "bottleneckIds": [
+      "perf_investor_life_bundle_oversized"
+    ],
+    "rationale": "[high] 투자 인생 시뮬레이션 클라이언트 번들 예산 초과: Largest client chunk _astro/InvestorLifeSim.GfLCmAxT.js (304.1 KB gzip / 1081.9 KB raw) exceeds budget 160 KB",
+    "expectedMetricDeltas": [
+      "투자 인생 시뮬레이션 클라이언트 번들 예산 초과 해소 (Largest client chunk _astro/InvestorLifeSim.GfLCmAxT.js (304.1 KB gzip / 1081.9 KB raw) exceeds budget 160 KB -> 정상 기준 충족)"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "투자 인생 이벤트 데이터 풀과 차트·아카이브 UI를 동적 import로 지연 분할해 초기 하이드레이션 JS를 줄인다.",
+        "targetFiles": [
+          "apps/web/src/components/investor-life/InvestorLifeSim.tsx",
+          "apps/web/src/lib/investor-life/engine.ts"
+        ],
+        "verification": "npm run rsi:app -- --verify --offline"
+      }
+    ],
+    "rollbackPlan": "개선 커밋 전 git diff 범위만 되돌리고 npm run rsi:app -- --verify --offline 로 기준선 복원을 확인한다.",
+    "antiRegressionChecks": [
+      "npm run lint && npm run typecheck && npm test && npm run build 전부 통과",
+      "editorial/app-engineering-budgets.json 예산 완화 금지 및 억제 주석 증가 0건",
+      "기존 단위 테스트 개수 감소 금지 및 E2E 핵심 플로우 유지"
+    ]
+  },
+  "provider": "deterministic",
+  "fallbackUsed": false
+}

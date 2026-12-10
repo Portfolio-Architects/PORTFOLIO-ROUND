@@ -1,0 +1,96 @@
+import type { ComponentType } from 'react';
+import type { InvestorLifePlayingStageProps } from '../../components/investor-life/InvestorLifePlayingStage.tsx';
+import {
+  hasHistoricalMarketTimeline,
+  registerHistoricalMarketTimeline,
+} from './market-timeline-core.js';
+import type { YearlyMarketData } from './types.js';
+
+export type InvestorLifeEngineCore = typeof import('./engine-core.js');
+export type InvestorLifeStoryImmersion = typeof import('./story-immersion.js');
+
+export interface InvestorLifeClientRuntime {
+  engine: InvestorLifeEngineCore;
+  storyImmersion: InvestorLifeStoryImmersion;
+  PlayingStage: ComponentType<InvestorLifePlayingStageProps>;
+}
+
+let cachedRuntime: InvestorLifeClientRuntime | null = null;
+let loadPromise: Promise<InvestorLifeClientRuntime> | null = null;
+let timelineLoadPromise: Promise<void> | null = null;
+
+async function fetchHistoricalMarketTimeline(): Promise<void> {
+  if (hasHistoricalMarketTimeline() || typeof fetch !== 'function') return;
+  if (timelineLoadPromise) return timelineLoadPromise;
+
+  timelineLoadPromise = (async () => {
+    try {
+      const res = await fetch('/data/investor-life/market-timeline.json', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as Record<string, YearlyMarketData>;
+      registerHistoricalMarketTimeline(data);
+    } catch {
+      // Graceful Markov fallback in market-timeline-core if static data fetch fails offline
+    } finally {
+      timelineLoadPromise = null;
+    }
+  })();
+
+  return timelineLoadPromise;
+}
+
+export function getLoadedInvestorLifeRuntime(): InvestorLifeClientRuntime | null {
+  return cachedRuntime;
+}
+
+/**
+ * Lazily loads the split InvestorLife playing UI + engine core, 2 balanced event-pool chunks,
+ * and the static 1900~2026 market-timeline JSON dataset in parallel on first interaction.
+ * If an earlier background prefetch missed market-timeline.json due to a transient error,
+ * subsequent calls automatically retry loading the historical dataset before starting a run.
+ */
+export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeClientRuntime> {
+  if (cachedRuntime) {
+    if (!hasHistoricalMarketTimeline()) {
+      await fetchHistoricalMarketTimeline();
+    }
+    return cachedRuntime;
+  }
+  if (!loadPromise) {
+    loadPromise = (async () => {
+      try {
+        const [, playEntry, earlyPack, lifePack] = await Promise.all([
+          fetchHistoricalMarketTimeline(),
+          import('./play-runtime-entry.js'),
+          import('./event-pack-early.js'),
+          import('./event-pack-life.js'),
+        ]);
+        if (!playEntry.engine.hasRegisteredLifeEvents()) {
+          const baseEvents = [
+            ...earlyPack.YOUTH_EVENTS,
+            ...earlyPack.HISTORIC_ERA_EVENTS,
+            ...earlyPack.TAGGED_CAREER_EVENTS,
+            ...lifePack.TAGGED_MARKET_EVENTS,
+            ...lifePack.TAGGED_LIFE_EVENTS,
+            ...lifePack.TAGGED_ARC_EVENTS,
+            ...earlyPack.CRISIS_CHAIN_EVENTS,
+            ...lifePack.SENIOR_FUTURE_EVENTS,
+          ];
+          playEntry.engine.registerLifeEventPools(baseEvents, earlyPack.GENERATED_LIFE_EVENTS);
+        }
+        cachedRuntime = {
+          engine: playEntry.engine,
+          storyImmersion: playEntry.storyImmersion,
+          PlayingStage: playEntry.InvestorLifePlayingStage,
+        };
+        return cachedRuntime;
+      } catch (err) {
+        loadPromise = null;
+        throw err;
+      }
+    })();
+  }
+  return loadPromise;
+}

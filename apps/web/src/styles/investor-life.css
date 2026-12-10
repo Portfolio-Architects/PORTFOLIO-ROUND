@@ -1,0 +1,552 @@
+:root {
+  /* Mobile slim masthead (49px) + top/bottom frame (18px) + borderless bottom nav (52px) = 119px */
+  --il-mobile-stage-h: calc(
+    100vh - 119px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+  /* Desktop birth entry keeps page header visible while framing card cleanly above the fold */
+  --il-desktop-birth-h: calc(100vh - 23.25rem);
+  /* Desktop playing reserves a full viewport below sticky top nav so Tier 2 guide stays below the fold */
+  --il-desktop-play-h: calc(100vh - 5rem);
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --il-mobile-stage-h: calc(
+      100dvh - 119px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+    --il-desktop-birth-h: calc(100dvh - 23.25rem);
+    --il-desktop-play-h: calc(100dvh - 5rem);
+  }
+}
+
+@media (max-width: 1023.98px) {
+  html[data-il-phase='birth'],
+  html[data-il-phase='playing'] {
+    overflow-anchor: none;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead],
+  html[data-il-phase='playing'] [data-site-masthead] {
+    border-bottom-color: var(--border-hairline);
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-inner],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-inner] {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-brand],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-brand] {
+    min-height: 32px;
+    gap: 0.4375rem;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-brand-text],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-brand-text] {
+    gap: 0;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-logo],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-logo] {
+    width: 22px;
+    height: 22px;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-title],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-title] {
+    font-size: 15.5px;
+    line-height: 1.15;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-subtitle],
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-description],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-subtitle],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-description] {
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] #mobile-search-toggle,
+  html[data-il-phase='playing'] [data-site-masthead] #mobile-search-toggle {
+    top: 0;
+    width: 32px;
+    height: 32px;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] #mobile-search-drawer,
+  html[data-il-phase='playing'] [data-site-masthead] #mobile-search-drawer {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    border-bottom: 1px solid var(--border-strong);
+  }
+
+  html[data-il-phase='birth'] [data-il-page-header],
+  html[data-il-phase='playing'] [data-il-page-header] {
+    display: none;
+  }
+
+  html[data-il-phase='birth'] #main-content,
+  html[data-il-phase='playing'] #main-content {
+    padding-top: 0.5rem;
+  }
+
+  html[data-il-phase='birth'] [data-il-sim-section],
+  html[data-il-phase='playing'] [data-il-sim-section] {
+    margin-top: 0 !important;
+  }
+
+  html[data-il-phase='birth'] [data-testid='il-birth-stage'],
+  html[data-il-phase='playing'] [data-testid='il-playing-stage'] {
+    min-height: var(--il-mobile-stage-h);
+  }
+
+  html[data-il-phase='birth'] [data-testid='investor-life-guide-section'],
+  html[data-il-phase='playing'] [data-testid='investor-life-guide-section'] {
+    margin-top: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-subtitle],
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-subtitle] {
+    max-width: 0;
+    padding-left: 0;
+  }
+
+  html[data-il-phase='birth'] [data-site-masthead] [data-masthead-subtitle]::before,
+  html[data-il-phase='playing'] [data-site-masthead] [data-masthead-subtitle]::before {
+    opacity: 0;
+  }
+}
+
+/* Compact mobile birth framing (<= 759px tall): keep both CTAs & archive cleanly above bottom nav */
+@media (max-width: 1023.98px) and (max-height: 759px) {
+  html[data-il-phase='birth'] [data-testid='il-birth-stage'] {
+    padding: 0.75rem;
+  }
+
+  [data-testid='il-birth-card'] {
+    gap: 0.625rem;
+  }
+
+  [data-il-birth-header] {
+    padding-bottom: 0.5rem;
+  }
+
+  [data-il-birth-header] h2 {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+
+  [data-il-birth-grid] {
+    gap: 0.5rem;
+  }
+
+  [data-il-birth-box] {
+    padding: 0.5625rem 0.625rem;
+  }
+
+  [data-il-birth-desc] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-top: 0.25rem;
+    font-size: 0.6875rem;
+    line-height: 1.38;
+  }
+
+  [data-il-birth-stats] {
+    padding-top: 0.5rem;
+  }
+
+  [data-il-birth-actions] {
+    gap: 0.375rem;
+    padding-top: 0;
+  }
+
+  [data-testid='il-start-life-btn'] {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    font-size: 0.875rem;
+  }
+
+  [data-testid='il-reroll-btn'] {
+    padding-top: 0.4375rem;
+    padding-bottom: 0.4375rem;
+    font-size: 0.8125rem;
+  }
+
+  [data-il-archive-wrap] {
+    margin-top: 0.625rem;
+  }
+
+  [data-il-archive-drawer] {
+    padding-top: 0.625rem;
+  }
+}
+
+/* Ultra-compact mobile birth framing (<= 679px tall: 360x640, 375x667, 390x664) */
+@media (max-width: 1023.98px) and (max-height: 679px) {
+  [data-testid='il-birth-card'] {
+    gap: 0.5rem;
+  }
+
+  [data-il-birth-box] {
+    padding: 0.45rem 0.5625rem;
+  }
+}
+
+/* Ultra-compact mobile playing screens (<= 699px tall: 360x640, 375x667, 390x664) */
+@media (max-width: 1023.98px) and (max-height: 699px) {
+  [data-testid='il-playing-stage'],
+  [data-il-play-grid],
+  [data-il-play-col] {
+    gap: 0.375rem;
+  }
+
+  [data-testid='il-hud'] {
+    padding: 0.375rem 0.625rem;
+  }
+
+  [data-testid='il-last-feedback'] {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-size: 0.6875rem;
+  }
+
+  [data-testid='il-event-card'] {
+    padding: 0.625rem 0.75rem;
+  }
+
+  [data-il-event-meta] {
+    margin-bottom: 0.375rem;
+    padding-bottom: 0.3125rem;
+  }
+
+  [data-il-prompt-body] {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  [data-il-card-dateline] {
+    margin-bottom: 0.25rem;
+  }
+
+  [data-il-chapter-banner] {
+    margin-bottom: 0.1875rem;
+    font-size: 0.625rem;
+  }
+
+  [data-il-card-year] {
+    font-size: 1rem;
+  }
+
+  [data-il-card-era] {
+    font-size: 0.6875rem;
+  }
+
+  [data-il-memory-line] {
+    margin-top: 0.1875rem;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+
+  [data-il-foreshadowing] {
+    margin-top: 0.3125rem;
+    padding-top: 0.25rem;
+    font-size: 0.65625rem;
+  }
+
+  [data-testid='il-event-title'] {
+    font-size: 1rem;
+    line-height: 1.24;
+  }
+
+  [data-il-event-desc] {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.38;
+  }
+
+  [data-il-choices-block] {
+    padding-top: 0.375rem;
+  }
+
+  [data-il-choices-list] {
+    gap: 0.25rem;
+  }
+
+  [data-il-choices-list] [data-testid^='il-choice-'] {
+    padding: 0.3125rem 0.625rem;
+    gap: 0.4375rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-testid^='il-choice-'] {
+    padding: 0.25rem 0.5625rem;
+  }
+
+  [data-il-choices-list] [data-il-choice-label] {
+    font-size: 0.75rem;
+    line-height: 1.26;
+  }
+
+  [data-il-card-footer] {
+    margin-top: 0.375rem;
+    padding-top: 0.25rem;
+  }
+}
+
+/* Mobile landscape: keep vertical framing compact when viewport height is short */
+@media (max-width: 1023.98px) and (max-height: 500px) {
+  html[data-il-phase='birth'] [data-testid='il-birth-stage'] {
+    padding: 0.75rem 1.25rem;
+  }
+}
+
+/* Standard mobile screens (740px~819px tall: 360x740, 390x740, 390x780) */
+@media (max-width: 1023.98px) and (min-height: 740px) {
+  [data-testid='il-event-card'] {
+    padding: 0.75rem 0.875rem;
+  }
+
+  [data-il-event-meta] {
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.375rem;
+  }
+
+  [data-il-prompt-body] {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  [data-il-card-dateline] {
+    margin-bottom: 0.375rem;
+  }
+
+  [data-il-card-year] {
+    font-size: 1.3125rem;
+  }
+
+  [data-testid='il-event-title'] {
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+
+  [data-il-event-desc] {
+    margin-top: 0.375rem;
+    font-size: 0.84375rem;
+    line-height: 1.54;
+  }
+
+  [data-il-choices-block] {
+    padding-top: 0.5rem;
+  }
+
+  [data-il-choices-list] {
+    gap: 0.375rem;
+  }
+
+  [data-il-choices-list] [data-testid^='il-choice-'] {
+    min-height: 38px;
+    padding: 0.4375rem 0.75rem;
+    gap: 0.5rem;
+  }
+
+  [data-il-choices-list] [data-il-choice-label] {
+    font-size: 0.8125rem;
+    line-height: 1.32;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] {
+    gap: 0.3125rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-testid^='il-choice-'] {
+    min-height: 34px;
+    padding: 0.3125rem 0.6875rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-il-choice-label] {
+    font-size: 0.78125rem;
+    line-height: 1.28;
+  }
+
+  [data-il-card-footer] {
+    margin-top: 0.5rem;
+    padding-top: 0.375rem;
+  }
+}
+
+@media (min-width: 385px) and (max-width: 1023.98px) and (min-height: 740px) {
+  [data-testid='il-event-title'] {
+    font-size: 1.1875rem;
+  }
+}
+
+/* Upper-medium mobile screens (820px~889px tall: 360x840, 390x844 iPhone 13/14/15) */
+@media (max-width: 1023.98px) and (min-height: 820px) {
+  [data-testid='il-event-card'] {
+    padding: 0.9375rem 1rem 0.875rem;
+  }
+
+  [data-il-event-meta] {
+    margin-bottom: 0.625rem;
+    padding-bottom: 0.5rem;
+  }
+
+  [data-il-card-dateline] {
+    margin-bottom: 0.5rem;
+  }
+
+  [data-il-card-year] {
+    font-size: 1.5rem;
+  }
+
+  [data-testid='il-event-title'] {
+    font-size: 1.25rem;
+    line-height: 1.34;
+  }
+
+  [data-il-event-desc] {
+    margin-top: 0.5rem;
+    font-size: 0.90625rem;
+    line-height: 1.62;
+  }
+
+  [data-il-choices-block] {
+    padding-top: 0.625rem;
+  }
+
+  [data-il-choices-list] {
+    gap: 0.5rem;
+  }
+
+  [data-il-choices-list] [data-testid^='il-choice-'] {
+    min-height: 44px;
+    padding: 0.5625rem 0.875rem;
+    gap: 0.625rem;
+  }
+
+  [data-il-choices-list] [data-il-choice-label] {
+    font-size: 0.84375rem;
+    line-height: 1.36;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] {
+    gap: 0.375rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-testid^='il-choice-'] {
+    min-height: 38px;
+    padding: 0.4375rem 0.75rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-il-choice-label] {
+    font-size: 0.8125rem;
+    line-height: 1.32;
+  }
+
+  [data-il-card-footer] {
+    margin-top: 0.625rem;
+    padding-top: 0.5rem;
+  }
+}
+
+@media (min-width: 385px) and (max-width: 1023.98px) and (min-height: 820px) {
+  [data-testid='il-event-title'] {
+    font-size: 1.3125rem;
+  }
+}
+
+/* Tall mobile & portrait tablet screens (>= 890px tall: 412x915, 430x932, 768x1024) */
+@media (max-width: 1023.98px) and (min-height: 890px) {
+  [data-testid='il-hud'] {
+    padding: 0.75rem 0.9375rem;
+  }
+
+  [data-testid='il-event-card'] {
+    padding: 1.25rem 1.125rem 1rem;
+  }
+
+  [data-il-event-meta] {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.625rem;
+  }
+
+  [data-il-card-dateline] {
+    margin-bottom: 0.625rem;
+  }
+
+  [data-il-card-year] {
+    font-size: 1.6875rem;
+  }
+
+  [data-il-card-era] {
+    font-size: 0.8125rem;
+  }
+
+  [data-testid='il-event-title'] {
+    font-size: 1.375rem;
+    line-height: 1.36;
+  }
+
+  [data-il-event-desc] {
+    margin-top: 0.75rem;
+    font-size: 0.96875rem;
+    line-height: 1.72;
+  }
+
+  [data-il-choices-block] {
+    padding-top: 0.75rem;
+  }
+
+  [data-il-choices-list] {
+    gap: 0.625rem;
+  }
+
+  [data-il-choices-list] [data-testid^='il-choice-'] {
+    min-height: 48px;
+    padding: 0.75rem 0.9375rem;
+  }
+
+  [data-il-choices-list] [data-il-choice-label] {
+    font-size: 0.875rem;
+    line-height: 1.42;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] {
+    gap: 0.5rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-testid^='il-choice-'] {
+    min-height: 44px;
+    padding: 0.625rem 0.875rem;
+  }
+
+  [data-il-choices-list][data-choice-count='5'] [data-il-choice-label] {
+    font-size: 0.84375rem;
+    line-height: 1.38;
+  }
+
+  [data-il-card-footer] {
+    margin-top: 0.75rem;
+    padding-top: 0.625rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  html[data-il-phase='birth'] [data-testid='il-birth-stage'] {
+    min-height: var(--il-desktop-birth-h);
+  }
+
+  html[data-il-phase='playing'] [data-il-sim-section] {
+    min-height: var(--il-desktop-play-h);
+  }
+}

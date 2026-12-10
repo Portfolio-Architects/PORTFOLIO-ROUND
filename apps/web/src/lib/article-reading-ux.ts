@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from './clipboard.js';
 import { prefetchStockChart } from './stock-chart-client-cache.js';
 import { initUsdKrwTooltips } from './usd-krw-converter.js';
 
@@ -10,24 +11,6 @@ import { initUsdKrwTooltips } from './usd-krw-converter.js';
  * 5. Automatic Korean USD → KRW dotted-underline conversion popover
  * 6. Interactive editorial loop diagram (`type: loop`) scenario toggle
  */
-
-function copyTextFallback(text: string): boolean {
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.top = '-9999px';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
-}
 
 export function initReadingProgressBar(): void {
   const fill = document.getElementById('reading-progress-fill');
@@ -160,18 +143,7 @@ export function initCopyLinkButtons(): void {
     let resetTimer: number | undefined;
     btn.addEventListener('click', async () => {
       const url = window.location.href;
-      let copied = false;
-      try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          await navigator.clipboard.writeText(url);
-          copied = true;
-        }
-      } catch {
-        copied = copyTextFallback(url);
-      }
-      if (!copied) {
-        copied = copyTextFallback(url);
-      }
+      const copied = await copyTextToClipboard(url);
 
       const labelEl = btn.querySelector<HTMLElement>('[data-copy-label]');
       const defaultLabel = btn.dataset.copyDefaultLabel || '링크 복사';

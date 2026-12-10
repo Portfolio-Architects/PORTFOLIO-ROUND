@@ -5,7 +5,7 @@ import {
   resolveSafeDefenseEffect,
   rollDeterministicOutcome,
 } from './choice-helpers.js';
-import { getRegionalHomePriceMan } from './market-timeline.js';
+import { getRegionalHomePriceMan } from './market-timeline-core.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import type { LifeEventDefinition } from './types.js';
 

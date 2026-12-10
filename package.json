@@ -10,7 +10,8 @@
   "scripts": {
     "lint": "eslint .",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/pipeline && npm run build --workspace=apps/web",
-    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web",
+    "typecheck:app-rsi": "tsc -p scripts/app-rsi/tsconfig.json --noEmit",
+    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web && npm run typecheck:app-rsi",
     "test": "npm test --workspace=packages/shared && npm test --workspace=packages/pipeline && npm test --workspace=apps/web",
     "dev": "npm run dev --workspace=apps/web",
     "db:migrate:local": "npm run db:migrate:local --workspace=apps/web",
@@ -18,6 +19,8 @@
     "pipeline:sync-companies": "npm run sync-companies --workspace=packages/pipeline --",
     "pipeline:run": "npm run run-pipeline --workspace=packages/pipeline --",
     "improve:investor-life": "tsx scripts/investor-life-improve/cli.ts",
+    "report:engineering": "tsx scripts/app-rsi/cli.ts --report",
+    "rsi:app": "tsx scripts/app-rsi/cli.ts",
     "test:e2e": "npm run test:e2e --workspace=apps/web"
   },
   "devDependencies": {

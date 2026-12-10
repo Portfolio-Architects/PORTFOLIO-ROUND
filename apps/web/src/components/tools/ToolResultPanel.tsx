@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { copyTextToClipboard } from '../../lib/clipboard.js';
 import {
   computeTopPercentile,
   type ToolId,
@@ -228,31 +229,7 @@ export function ToolResultPanel({
 
   const handleCopyText = async () => {
     const text = buildKakaoShareText(sharePayload);
-    let copied = false;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        // Fall through to legacy textarea copy (e.g. in-app WebView or non-HTTPS dev)
-      }
-    }
-    if (!copied) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.top = '-9999px';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(ta);
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextToClipboard(text);
     if (copied) {
       recordToolCompletion(toolId, grade);
       setCopyStatus('copied');

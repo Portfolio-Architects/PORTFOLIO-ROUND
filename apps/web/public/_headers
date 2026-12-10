@@ -1,3 +1,9 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Frame-Options: SAMEORIGIN
+
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
   Content-Type: application/javascript; charset=utf-8
@@ -5,3 +11,7 @@
 /manifest.webmanifest
   Cache-Control: public, max-age=3600
   Content-Type: application/manifest+json; charset=utf-8
+
+/data/investor-life/*
+  Cache-Control: public, max-age=86400
+  Content-Type: application/json; charset=utf-8

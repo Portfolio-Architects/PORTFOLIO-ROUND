@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { getActiveLifeEvents } from './engine.js';
+import { BASE_LIFE_EVENTS, RUNTIME_LIFE_EVENTS } from './event-catalog.js';
+import { getRuntimeGeneratedEventsOverride } from './runtime-config.js';
 import { EndingIdSchema, LifeAxisSchema } from './stats-schema.js';
+import type { LifeEventDefinition } from './types.js';
 
 export const TELEMETRY_OUTCOME_TYPES = ['completed', 'abandoned'] as const;
 export type TelemetryOutcomeType = (typeof TELEMETRY_OUTCOME_TYPES)[number];
@@ -51,12 +53,25 @@ const TelemetryPickSchema = z
   })
   .strict();
 
-function buildRegisteredEventChoiceMap(): Map<string, Set<string>> {
+let cachedDefaultEventChoiceMap: Map<string, Set<string>> | null = null;
+
+function buildEventChoiceMap(events: readonly LifeEventDefinition[]): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>();
-  for (const ev of getActiveLifeEvents()) {
+  for (const ev of events) {
     map.set(ev.id, new Set(ev.choices.map((c) => c.id)));
   }
   return map;
+}
+
+function buildRegisteredEventChoiceMap(): Map<string, Set<string>> {
+  const runtimeOverride = getRuntimeGeneratedEventsOverride();
+  if (runtimeOverride) {
+    return buildEventChoiceMap([...BASE_LIFE_EVENTS, ...runtimeOverride]);
+  }
+  if (!cachedDefaultEventChoiceMap) {
+    cachedDefaultEventChoiceMap = buildEventChoiceMap(RUNTIME_LIFE_EVENTS);
+  }
+  return cachedDefaultEventChoiceMap;
 }
 
 function validateRunBatchPicks(

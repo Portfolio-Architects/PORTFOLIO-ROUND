@@ -238,7 +238,12 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(ageAfterTurn2).toBeGreaterThanOrEqual(ageAfterTurn1);
 
     // Advance until age >= 20 to verify adult portfolio controls & financial market strip
-    for (let guard = 0; guard < 20; guard += 1) {
+    for (let guard = 0; guard < 28; guard += 1) {
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
       const curAge = Number.parseInt(
         ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
         10,
@@ -283,14 +288,23 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       }
     });
 
-    // Complete remaining turns through full life (death or 60-year retirement)
-    for (let guard = 0; guard < 90; guard += 1) {
+    // Complete remaining turns through full life (death or 60-year retirement), dismissing 1-beat result cards
+    for (let guard = 0; guard < 140; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) {
         break;
       }
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await expect(page.getByTestId('il-result-beat')).toBeVisible();
+        await beatBtn.click();
+        continue;
+      }
       const choices = page.locator('[data-testid^="il-choice-"]');
       const count = await choices.count();
-      if (count === 0) break;
+      if (count === 0) {
+        await page.waitForTimeout(50);
+        continue;
+      }
       await choices.nth(guard % count).click();
     }
 
@@ -786,7 +800,12 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.getByTestId('il-start-life-btn').click();
 
     // Advance early childhood turns to reach age 10 (열 살 설날 세뱃돈 봉투 with unlocked split_us_etf_genz)
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 12; step += 1) {
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
       const curAge = Number.parseInt(
         ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
         10,
@@ -858,13 +877,21 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.locator('#mobile-search-drawer')).toBeHidden();
 
     // Advance to age >= 20 to verify adult 4-asset allocation bottom sheet & housing panel
-    for (let step = 0; step < 14; step += 1) {
+    for (let step = 0; step < 22; step += 1) {
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
       const curAge = Number.parseInt(
         ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
         10,
       );
       if (curAge >= 20) break;
       await page.getByTestId('il-choice-0').click();
+    }
+    if (await page.getByTestId('il-result-beat-continue').isVisible()) {
+      await page.getByTestId('il-result-beat-continue').click();
     }
     const adultAgeText = (await page.getByTestId('il-age-display').textContent()) ?? '';
     expect(Number.parseInt(adultAgeText.replace(/\D/g, ''), 10)).toBeGreaterThanOrEqual(20);
@@ -920,7 +947,15 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.setViewportSize({ width: 360, height: 640 });
     for (let step = 0; step < 5; step += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
       await page.getByTestId('il-choice-0').click();
+    }
+    if (await page.getByTestId('il-result-beat-continue').isVisible()) {
+      await page.getByTestId('il-result-beat-continue').click();
     }
     const narrowCheck = await page.evaluate(() => {
       const nw = document.querySelector('[data-testid="il-networth-display"]');
@@ -937,11 +972,19 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
 
     // Restore 390x780, finish life to epilogue and audit dark mode
     await page.setViewportSize({ width: 390, height: 780 });
-    for (let guard = 0; guard < 90; guard += 1) {
+    for (let guard = 0; guard < 140; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
       const choices = page.locator('[data-testid^="il-choice-"]');
       const count = await choices.count();
-      if (count === 0) break;
+      if (count === 0) {
+        await page.waitForTimeout(50);
+        continue;
+      }
       await choices.nth(0).click();
     }
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
@@ -1096,7 +1139,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       const entryMetrics = await page.evaluate(() => {
         const stage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
         const statsGrid = document
-          .querySelector('[data-testid="il-birth-stage"] .grid')!
+          .querySelector('[data-testid="il-birth-stage"] [data-il-birth-preview]')!
           .getBoundingClientRect();
         const btn = document.querySelector('[data-testid="il-birth-btn"]')!.getBoundingClientRect();
         const guide = document
@@ -1171,5 +1214,107 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     }
 
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('Runtime resilience: retries transient market-timeline fetch, shows retryable error on chunk failure, and ignores stale start after reroll', async ({
+    browser,
+    baseURL,
+  }) => {
+    const origin = baseURL ?? 'http://127.0.0.1:4321';
+
+    // 1. Transient failure of market-timeline.json during initial prefetch must retry cleanly when starting play
+    {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      let timelineAttempts = 0;
+      await page.route('**/data/investor-life/market-timeline.json', async (route) => {
+        timelineAttempts += 1;
+        if (timelineAttempts === 1) {
+          await route.abort('failed');
+        } else {
+          await route.continue();
+        }
+      });
+
+      await page.goto(`${origin}/investor-life?seed=20260401`);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect.poll(() => timelineAttempts).toBe(1);
+
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+      expect(timelineAttempts).toBeGreaterThanOrEqual(2);
+      await context.close();
+    }
+
+    // 2. Dynamic chunk failure shows user-facing error with zero unhandled pageerror, and retry recovers cleanly
+    {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const pageErrors: string[] = [];
+      page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+      let shouldFailChunk = true;
+      await page.route('**/event-pack-early*', async (route) => {
+        if (shouldFailChunk) {
+          await route.abort('failed');
+        } else {
+          await route.continue();
+        }
+      });
+
+      await page.goto(`${origin}/investor-life?seed=20260401`);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.waitForTimeout(300);
+
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-start-error')).toBeVisible();
+      await expect(page.getByTestId('il-birth-stage')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+
+      // Network recovers -> clicking start again succeeds cleanly
+      shouldFailChunk = false;
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+      await context.close();
+    }
+
+    // 3. Clicking reroll while start chunks are still in flight cancels stale start so discarded birth never launches
+    {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      let releaseChunk!: () => void;
+      const chunkGate = new Promise<void>((resolve) => {
+        releaseChunk = resolve;
+      });
+      await page.route('**/event-pack-early*', async (route) => {
+        await chunkGate;
+        await route.continue();
+      });
+
+      await page.goto(`${origin}/investor-life`);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.getByTestId('il-birth-btn').click();
+      await expect(page.getByTestId('il-birth-year')).toBeVisible();
+      const firstYear = ((await page.getByTestId('il-birth-year').textContent()) ?? '').trim();
+
+      await page.getByTestId('il-start-life-btn').click();
+      await page.getByTestId('il-reroll-btn').click();
+      const rerolledYear = ((await page.getByTestId('il-birth-year').textContent()) ?? '').trim();
+
+      releaseChunk();
+      await page.waitForTimeout(500);
+
+      await expect(page.getByTestId('il-birth-stage')).toBeVisible();
+      await expect(page.getByTestId('il-playing-stage')).toHaveCount(0);
+      await expect(page.getByTestId('il-birth-year')).toHaveText(rerolledYear);
+
+      // Starting now launches the rerolled profile, not the stale one
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+      await expect(page.getByTestId('il-year-display')).toHaveText(`${rerolledYear}년`);
+      expect(firstYear).toMatch(/^\d{4}$/);
+      await context.close();
+    }
   });
 });

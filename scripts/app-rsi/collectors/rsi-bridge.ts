@@ -1,0 +1,205 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { InvestorLifeTasteSchema } from '../../investor-life-improve/taste.js';
+import { EditorialTasteProfileSchema } from '../../../packages/pipeline/src/ai/taste-profile.js';
+import {
+  AppRsiTasteSchema,
+  EngineeringBudgetsSchema,
+  type EngineeringBudgets,
+  type SubDomainRsiSnapshot,
+} from '../types.js';
+
+export function auditSubDomainRsiAndSchemas(
+  repoRoot: string,
+  budgets: EngineeringBudgets,
+): {
+  subDomainRsi: SubDomainRsiSnapshot;
+  editorialSchemasValid: boolean;
+  editorialSchemaErrors: string[];
+} {
+  const editorialSchemaErrors: string[] = [];
+
+  // 1. Validate editorial/app-engineering-budgets.json if present
+  const budgetsPath = path.join(repoRoot, 'editorial', 'app-engineering-budgets.json');
+  if (fs.existsSync(budgetsPath)) {
+    try {
+      const parsed = EngineeringBudgetsSchema.safeParse(
+        JSON.parse(fs.readFileSync(budgetsPath, 'utf-8')),
+      );
+      if (!parsed.success) {
+        editorialSchemaErrors.push(
+          `app-engineering-budgets.json: ${parsed.error.issues[0]?.message ?? 'invalid schema'}`,
+        );
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `app-engineering-budgets.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // 2. Investor-Life RSI
+  const ilDiagPath = path.join(
+    repoRoot,
+    'editorial',
+    'investor-life-reports',
+    'latest-diagnosis.json',
+  );
+  const ilTastePath = path.join(repoRoot, 'editorial', 'investor-life-taste.json');
+
+  let ilReportPresent = false;
+  let ilGeneratedAt: string | null = null;
+  let ilAgeDays: number | null = null;
+  let ilFitnessScore: number | null = null;
+  let ilBottleneckCount = 0;
+  let ilInvariantErrorCount = 0;
+
+  if (fs.existsSync(ilDiagPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(ilDiagPath, 'utf-8')) as {
+        generatedAt?: string;
+        fitness?: { totalScore?: number };
+        topBottlenecks?: unknown[];
+        metrics?: { invariantErrorCount?: number };
+      };
+      ilReportPresent = true;
+      ilGeneratedAt = typeof parsed.generatedAt === 'string' ? parsed.generatedAt : null;
+      if (ilGeneratedAt) {
+        const parsedTs = Date.parse(ilGeneratedAt);
+        if (!Number.isNaN(parsedTs)) {
+          ilAgeDays = Math.max(0, Number(((Date.now() - parsedTs) / 86_400_000).toFixed(1)));
+        }
+      }
+      ilFitnessScore =
+        typeof parsed.fitness?.totalScore === 'number' ? parsed.fitness.totalScore : null;
+      ilBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
+      ilInvariantErrorCount =
+        typeof parsed.metrics?.invariantErrorCount === 'number'
+          ? parsed.metrics.invariantErrorCount
+          : 0;
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `investor-life latest-diagnosis.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  let ilConfirmedRuleCount = 0;
+  let ilCycleCount = 0;
+  if (fs.existsSync(ilTastePath)) {
+    try {
+      const parsed = InvestorLifeTasteSchema.safeParse(
+        JSON.parse(fs.readFileSync(ilTastePath, 'utf-8')),
+      );
+      if (!parsed.success) {
+        editorialSchemaErrors.push(
+          `investor-life-taste.json: ${parsed.error.issues[0]?.message ?? 'invalid schema'}`,
+        );
+      } else {
+        ilConfirmedRuleCount = parsed.data.confirmedDesignRules.length;
+        ilCycleCount = parsed.data.cycleHistory.length;
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `investor-life-taste.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // 3. Editorial Writing Taste Profile
+  const writingTastePath = path.join(repoRoot, 'editorial', 'taste-profile.json');
+  let writingPresent = false;
+  let writingUpdatedAt: string | null = null;
+  let writingRuleCount = 0;
+  let writingHypCount = 0;
+  let writingChoiceLogCount = 0;
+
+  if (fs.existsSync(writingTastePath)) {
+    try {
+      const parsed = EditorialTasteProfileSchema.safeParse(
+        JSON.parse(fs.readFileSync(writingTastePath, 'utf-8')),
+      );
+      if (!parsed.success) {
+        editorialSchemaErrors.push(
+          `taste-profile.json: ${parsed.error.issues[0]?.message ?? 'invalid schema'}`,
+        );
+      } else {
+        writingPresent = true;
+        writingUpdatedAt = parsed.data.updatedAt;
+        writingRuleCount = parsed.data.confirmedRules.length;
+        writingHypCount = parsed.data.activeHypotheses.length;
+        writingChoiceLogCount = parsed.data.choiceLog.length;
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `taste-profile.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // 4. App-Wide RSI Taste
+  const appTastePath = path.join(repoRoot, 'editorial', 'app-rsi-taste.json');
+  let appTastePresent = false;
+  let appUpdatedAt: string | null = null;
+  let appRuleCount = 0;
+  let appHypCount = 0;
+  let appRejCount = 0;
+  let appCycleCount = 0;
+
+  if (fs.existsSync(appTastePath)) {
+    try {
+      const parsed = AppRsiTasteSchema.safeParse(
+        JSON.parse(fs.readFileSync(appTastePath, 'utf-8')),
+      );
+      if (!parsed.success) {
+        editorialSchemaErrors.push(
+          `app-rsi-taste.json: ${parsed.error.issues[0]?.message ?? 'invalid schema'}`,
+        );
+      } else {
+        appTastePresent = true;
+        appUpdatedAt = parsed.data.updatedAt;
+        appRuleCount = parsed.data.confirmedEngineeringRules.length;
+        appHypCount = parsed.data.activeHypotheses.length;
+        appRejCount = parsed.data.rejectedExperiments.length;
+        appCycleCount = parsed.data.cycleHistory.length;
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `app-rsi-taste.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  return {
+    subDomainRsi: {
+      investorLife: {
+        reportPresent: ilReportPresent,
+        generatedAt: ilGeneratedAt,
+        ageDays: ilAgeDays,
+        fitnessScore: ilFitnessScore,
+        bottleneckCount: ilBottleneckCount,
+        invariantErrorCount: ilInvariantErrorCount,
+        confirmedRuleCount: ilConfirmedRuleCount,
+        cycleCount: ilCycleCount,
+      },
+      editorialWriting: {
+        tasteProfilePresent: writingPresent,
+        updatedAt: writingUpdatedAt,
+        confirmedRuleCount: writingRuleCount,
+        activeHypothesisCount: writingHypCount,
+        choiceLogCount: writingChoiceLogCount,
+        needsCompression: writingChoiceLogCount > budgets.rsi.maxTasteChoiceLogEntries,
+      },
+      appRsi: {
+        tastePresent: appTastePresent,
+        updatedAt: appUpdatedAt,
+        confirmedRuleCount: appRuleCount,
+        activeHypothesisCount: appHypCount,
+        rejectedExperimentCount: appRejCount,
+        cycleCount: appCycleCount,
+      },
+    },
+    editorialSchemasValid: editorialSchemaErrors.length === 0,
+    editorialSchemaErrors,
+  };
+}

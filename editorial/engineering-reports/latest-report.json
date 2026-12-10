@@ -1,0 +1,942 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-10T10:03:49.557Z",
+  "git": {
+    "branch": "main",
+    "commitSha": "e06d30e",
+    "dirty": true
+  },
+  "budgets": {
+    "version": 1,
+    "updatedAt": "2026-12-10",
+    "bundle": {
+      "maxTotalClientJsGzipKb": 450,
+      "maxSingleClientChunkGzipKb": 160,
+      "maxTotalClientCssGzipKb": 35,
+      "maxWorkerBundleGzipKb": 900
+    },
+    "runtime": {
+      "maxProdTtfbMs": 900,
+      "minProdAvailabilityPct": 99
+    },
+    "codeQuality": {
+      "maxSuppressionCount": 5,
+      "maxSkippedTests": 0,
+      "maxOversizedFiles": 20,
+      "oversizedFileLineThreshold": 800,
+      "maxAstroHints": 10
+    },
+    "rsi": {
+      "minEngineeringScore": 80,
+      "maxScoreRegressionTolerance": 1.5,
+      "maxInvestorLifeReportAgeDays": 14,
+      "maxTasteChoiceLogEntries": 20,
+      "minInvestorLifeFitnessScore": 95
+    }
+  },
+  "score": {
+    "totalScore": 100,
+    "coreLocalScore": 100,
+    "rawScore": 94,
+    "rawMaxScore": 94,
+    "evaluationMode": "local_with_e2e",
+    "axes": [
+      {
+        "id": "build_static",
+        "label": "빌드와 정적 검증",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "린트 passed, 타입체크 passed(힌트 0), 빌드 passed"
+      },
+      {
+        "id": "test_verification",
+        "label": "테스트와 회귀 방어",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "단위 테스트 259통과/0실패, 억제 주석 0건, E2E passed"
+      },
+      {
+        "id": "performance_bundle",
+        "label": "성능과 번들 효율",
+        "score": 18,
+        "maxScore": 18,
+        "summary": "클라이언트 JS 427.7KB(최대 청크 105.4KB), 워커 869.9KB"
+      },
+      {
+        "id": "security_infra",
+        "label": "보안과 인프라 위생",
+        "score": 13,
+        "maxScore": 13,
+        "summary": "비보호 변경 API 0건, 전역 보안 헤더 4/4종, 마이그레이션 14건"
+      },
+      {
+        "id": "seo_a11y_editorial",
+        "label": "SEO 접근성 디자인 규약",
+        "score": 15,
+        "maxScore": 15,
+        "summary": "페이지 SEO 누락 0건, 접근성 경고 0건, 편집 디자인 위반 0건"
+      },
+      {
+        "id": "rsi_operations",
+        "label": "하위 RSI와 운영 상태",
+        "score": 8,
+        "maxScore": 8,
+        "summary": "인생 시뮬 97.78점, 글쓰기 로그 16건, 앱 RSI 규칙 7건"
+      }
+    ]
+  },
+  "qualityGates": {
+    "lint": {
+      "id": "lint",
+      "label": "ESLint",
+      "command": "npm run lint",
+      "status": "passed",
+      "durationMs": 5775,
+      "exitCode": 0,
+      "summary": "0 errors, 0 warnings",
+      "errorCount": 0,
+      "warningCount": 0
+    },
+    "typecheck": {
+      "status": "passed",
+      "durationMs": 24102,
+      "workspaces": [
+        {
+          "id": "typecheck:packages/shared",
+          "label": "packages/shared",
+          "command": "npm run typecheck --workspace=packages/shared",
+          "status": "passed",
+          "durationMs": 1668,
+          "exitCode": 0,
+          "summary": "0 errors"
+        },
+        {
+          "id": "typecheck:packages/pipeline",
+          "label": "packages/pipeline",
+          "command": "npm run typecheck --workspace=packages/pipeline",
+          "status": "passed",
+          "durationMs": 1661,
+          "exitCode": 0,
+          "summary": "0 errors"
+        },
+        {
+          "id": "typecheck:apps/web",
+          "label": "apps/web",
+          "command": "npm run typecheck --workspace=apps/web",
+          "status": "passed",
+          "durationMs": 17120,
+          "exitCode": 0,
+          "summary": "0 errors, 0 warnings, 0 hints"
+        },
+        {
+          "id": "typecheck:scripts/app-rsi",
+          "label": "scripts/app-rsi",
+          "command": "npm run typecheck:app-rsi",
+          "status": "passed",
+          "durationMs": 3653,
+          "exitCode": 0,
+          "summary": "0 errors"
+        }
+      ],
+      "astroErrors": 0,
+      "astroWarnings": 0,
+      "astroHints": 0,
+      "astroHintFiles": []
+    },
+    "build": {
+      "status": "passed",
+      "durationMs": 10754,
+      "workspaces": [
+        {
+          "id": "build:packages/shared",
+          "label": "packages/shared",
+          "command": "npm run build --workspace=packages/shared",
+          "status": "passed",
+          "durationMs": 1892,
+          "exitCode": 0,
+          "summary": "built in 1.9s"
+        },
+        {
+          "id": "build:packages/pipeline",
+          "label": "packages/pipeline",
+          "command": "npm run build --workspace=packages/pipeline",
+          "status": "passed",
+          "durationMs": 1824,
+          "exitCode": 0,
+          "summary": "built in 1.8s"
+        },
+        {
+          "id": "build:apps/web",
+          "label": "apps/web",
+          "command": "npm run build --workspace=apps/web",
+          "status": "passed",
+          "durationMs": 7038,
+          "exitCode": 0,
+          "summary": "built in 7.0s"
+        }
+      ]
+    },
+    "unitTests": {
+      "status": "passed",
+      "durationMs": 26792,
+      "totalFilesPassed": 48,
+      "totalFilesFailed": 0,
+      "totalTestsPassed": 259,
+      "totalTestsFailed": 0,
+      "totalTestsSkipped": 0,
+      "workspaces": [
+        {
+          "workspace": "packages/shared",
+          "status": "passed",
+          "durationMs": 1716,
+          "testFilesPassed": 2,
+          "testFilesFailed": 0,
+          "testsPassed": 17,
+          "testsFailed": 0,
+          "testsSkipped": 0
+        },
+        {
+          "workspace": "packages/pipeline",
+          "status": "passed",
+          "durationMs": 4190,
+          "testFilesPassed": 7,
+          "testFilesFailed": 0,
+          "testsPassed": 44,
+          "testsFailed": 0,
+          "testsSkipped": 0
+        },
+        {
+          "workspace": "apps/web",
+          "status": "passed",
+          "durationMs": 20886,
+          "testFilesPassed": 39,
+          "testFilesFailed": 0,
+          "testsPassed": 198,
+          "testsFailed": 0,
+          "testsSkipped": 0
+        }
+      ]
+    },
+    "e2e": {
+      "status": "passed",
+      "durationMs": 183956,
+      "testsPassed": 44,
+      "testsFailed": 0,
+      "testsSkipped": 0,
+      "summary": "44 passed, 0 skipped"
+    }
+  },
+  "bundle": {
+    "available": true,
+    "distDir": "apps/web/dist",
+    "totalClientJsRawBytes": 1473433,
+    "totalClientJsGzipBytes": 437960,
+    "largestClientChunk": {
+      "path": "_astro/event-pack-life.C_XR6wxc.js",
+      "category": "client_js",
+      "rawBytes": 401268,
+      "gzipBytes": 107904
+    },
+    "totalClientCssRawBytes": 110242,
+    "totalClientCssGzipBytes": 19486,
+    "totalWorkerRawBytes": 3883390,
+    "totalWorkerGzipBytes": 890747,
+    "largestWorkerChunk": {
+      "path": "_worker.js/chunks/event-pack-life_DRytcKt-.mjs",
+      "category": "worker_js",
+      "rawBytes": 607475,
+      "gzipBytes": 135789
+    },
+    "totalStaticAssetBytes": 79040,
+    "clientJsCount": 37,
+    "clientCssCount": 2,
+    "workerChunkCount": 87,
+    "topClientJsChunks": [
+      {
+        "path": "_astro/event-pack-life.C_XR6wxc.js",
+        "category": "client_js",
+        "rawBytes": 401268,
+        "gzipBytes": 107904
+      },
+      {
+        "path": "_astro/event-pack-early.D3ph4Sun.js",
+        "category": "client_js",
+        "rawBytes": 288706,
+        "gzipBytes": 82851
+      },
+      {
+        "path": "_astro/client.C5RI7xnT.js",
+        "category": "client_js",
+        "rawBytes": 215568,
+        "gzipBytes": 67092
+      },
+      {
+        "path": "_astro/play-runtime-entry.DP3qkg2l.js",
+        "category": "client_js",
+        "rawBytes": 102458,
+        "gzipBytes": 31142
+      },
+      {
+        "path": "_astro/InvestorLifeSim.CRLE8QDv.js",
+        "category": "client_js",
+        "rawBytes": 58007,
+        "gzipBytes": 20256
+      },
+      {
+        "path": "_astro/InlineCommentEditor.D_Oz3OU_.js",
+        "category": "client_js",
+        "rawBytes": 70124,
+        "gzipBytes": 18437
+      },
+      {
+        "path": "_astro/HomeDashboard.8HLElzzx.js",
+        "category": "client_js",
+        "rawBytes": 35643,
+        "gzipBytes": 10679
+      },
+      {
+        "path": "_astro/UsStockTaxCalculator.DX9SRvth.js",
+        "category": "client_js",
+        "rawBytes": 38855,
+        "gzipBytes": 9527
+      }
+    ],
+    "topWorkerChunks": [
+      {
+        "path": "_worker.js/chunks/event-pack-life_DRytcKt-.mjs",
+        "category": "worker_js",
+        "rawBytes": 607475,
+        "gzipBytes": 135789
+      },
+      {
+        "path": "_worker.js/chunks/_@astro-renderers_DrqToXsO.mjs",
+        "category": "worker_js",
+        "rawBytes": 601032,
+        "gzipBytes": 107996
+      },
+      {
+        "path": "_worker.js/chunks/event-pack-early_DJpjnZ7z.mjs",
+        "category": "worker_js",
+        "rawBytes": 426836,
+        "gzipBytes": 102765
+      },
+      {
+        "path": "_worker.js/chunks/astro/server_2Yu2x65A.mjs",
+        "category": "worker_js",
+        "rawBytes": 258256,
+        "gzipBytes": 52349
+      },
+      {
+        "path": "_worker.js/chunks/play-runtime-entry_DsoABBYj.mjs",
+        "category": "worker_js",
+        "rawBytes": 190916,
+        "gzipBytes": 39172
+      },
+      {
+        "path": "_worker.js/chunks/markdown_naAG2u9a.mjs",
+        "category": "worker_js",
+        "rawBytes": 135784,
+        "gzipBytes": 30874
+      },
+      {
+        "path": "_worker.js/chunks/render-context_CqX_4WGQ.mjs",
+        "category": "worker_js",
+        "rawBytes": 123460,
+        "gzipBytes": 29836
+      },
+      {
+        "path": "_worker.js/chunks/InlineCommentEditor_WrxehFIe.mjs",
+        "category": "worker_js",
+        "rawBytes": 137951,
+        "gzipBytes": 25863
+      }
+    ],
+    "budgetBreaches": [],
+    "workerNodeBuiltinLeaks": []
+  },
+  "staticAudit": {
+    "routeInventory": {
+      "publicPages": [
+        {
+          "route": "/about",
+          "filePath": "apps/web/src/pages/about.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/briefings/[slug]",
+          "filePath": "apps/web/src/pages/briefings/[slug].astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/columns/[slug]",
+          "filePath": "apps/web/src/pages/columns/[slug].astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": true,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/columns",
+          "filePath": "apps/web/src/pages/columns/index.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/companies/[market]/[ticker]",
+          "filePath": "apps/web/src/pages/companies/[market]/[ticker].astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": true,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/",
+          "filePath": "apps/web/src/pages/index.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": false,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/investor-life",
+          "filePath": "apps/web/src/pages/investor-life.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/map",
+          "filePath": "apps/web/src/pages/map.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/privacy",
+          "filePath": "apps/web/src/pages/privacy.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": false,
+          "hasJsonLd": false,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/research",
+          "filePath": "apps/web/src/pages/research.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/tools",
+          "filePath": "apps/web/src/pages/tools/index.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/tools/tax-saving-accounts",
+          "filePath": "apps/web/src/pages/tools/tax-saving-accounts.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        },
+        {
+          "route": "/tools/us-stock-tax",
+          "filePath": "apps/web/src/pages/tools/us-stock-tax.astro",
+          "usesBaseLayout": true,
+          "hasTitle": true,
+          "hasDescription": true,
+          "hasCanonicalPath": true,
+          "hasJsonLd": true,
+          "hasNoindex": false,
+          "inSitemap": true,
+          "issues": []
+        }
+      ],
+      "apiEndpoints": [
+        {
+          "route": "/api/editor/briefing",
+          "filePath": "apps/web/src/pages/api/editor/briefing.ts",
+          "methods": [
+            "GET",
+            "POST",
+            "PATCH"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/editor/company-profile",
+          "filePath": "apps/web/src/pages/api/editor/company-profile.ts",
+          "methods": [
+            "PATCH"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/editor/session",
+          "filePath": "apps/web/src/pages/api/editor/session.ts",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/ingest/companies",
+          "filePath": "apps/web/src/pages/api/ingest/companies.ts",
+          "methods": [
+            "POST"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/ingest/drafts",
+          "filePath": "apps/web/src/pages/api/ingest/drafts.ts",
+          "methods": [
+            "POST"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/ingest/state",
+          "filePath": "apps/web/src/pages/api/ingest/state.ts",
+          "methods": [
+            "GET"
+          ],
+          "hasMutation": false,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/investor-life/stats",
+          "filePath": "apps/web/src/pages/api/investor-life/stats.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/investor-life/telemetry",
+          "filePath": "apps/web/src/pages/api/investor-life/telemetry.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/market-pulse",
+          "filePath": "apps/web/src/pages/api/market-pulse.ts",
+          "methods": [
+            "GET"
+          ],
+          "hasMutation": false,
+          "hasAuthOrOriginGuard": false,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/media/[...key]",
+          "filePath": "apps/web/src/pages/api/media/[...key].ts",
+          "methods": [
+            "GET"
+          ],
+          "hasMutation": false,
+          "hasAuthOrOriginGuard": false,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/sector-flow",
+          "filePath": "apps/web/src/pages/api/sector-flow.ts",
+          "methods": [
+            "GET"
+          ],
+          "hasMutation": false,
+          "hasAuthOrOriginGuard": false,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/stock-chart",
+          "filePath": "apps/web/src/pages/api/stock-chart.ts",
+          "methods": [
+            "GET"
+          ],
+          "hasMutation": false,
+          "hasAuthOrOriginGuard": false,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        },
+        {
+          "route": "/api/tools/ranking",
+          "filePath": "apps/web/src/pages/api/tools/ranking.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ],
+          "hasMutation": true,
+          "hasAuthOrOriginGuard": true,
+          "hasNoStoreOnMutation": true,
+          "hasSchemaValidation": true,
+          "issues": []
+        }
+      ],
+      "unguardedMutationApis": [],
+      "missingNoStoreMutationApis": [],
+      "missingSeoPages": []
+    },
+    "securityHeaders": {
+      "headersFilePresent": true,
+      "hasGlobalSection": true,
+      "presentHeaders": [
+        "x-content-type-options",
+        "referrer-policy",
+        "permissions-policy",
+        "x-frame-options"
+      ],
+      "missingRecommendedHeaders": []
+    },
+    "a11yAndDesign": {
+      "imagesMissingAlt": [],
+      "buttonsMissingType": [],
+      "unsafeBlankTargets": [],
+      "aiSlopCallouts": [],
+      "glassmorphismViolations": [],
+      "monoHangulViolations": [],
+      "rawMarkdownInGuides": [],
+      "guideWritingViolations": []
+    },
+    "codeHygiene": {
+      "sourceFileCount": 207,
+      "tsIgnoreCount": 0,
+      "tsExpectErrorCount": 0,
+      "eslintDisableCount": 0,
+      "totalSuppressions": 0,
+      "skippedTestCount": 0,
+      "focusedTestCount": 0,
+      "todoCount": 0,
+      "consoleLogInSrcCount": 0,
+      "rawSetHtmlCount": 0,
+      "oversizedFiles": [
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-market.ts",
+          "lines": 4754
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-arcs.ts",
+          "lines": 3964
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-career.ts",
+          "lines": 3709
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-life.ts",
+          "lines": 3015
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-youth.ts",
+          "lines": 2562
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/quality-rules.ts",
+          "lines": 2518
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-era-historic.ts",
+          "lines": 2472
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/engine-core.ts",
+          "lines": 2382
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-senior-future.ts",
+          "lines": 2074
+        },
+        {
+          "filePath": "apps/web/src/lib/markdown.ts",
+          "lines": 1983
+        },
+        {
+          "filePath": "apps/web/src/lib/inline-markdown-patch.ts",
+          "lines": 1821
+        },
+        {
+          "filePath": "scripts/investor-life-improve/evaluator.ts",
+          "lines": 1756
+        },
+        {
+          "filePath": "apps/web/src/components/InlineCommentEditor.tsx",
+          "lines": 1367
+        },
+        {
+          "filePath": "apps/web/src/components/tools/UsStockTaxCalculator.tsx",
+          "lines": 1205
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-crisis-chains.ts",
+          "lines": 1129
+        },
+        {
+          "filePath": "apps/web/src/pages/briefings/[slug].astro",
+          "lines": 1066
+        },
+        {
+          "filePath": "apps/web/src/components/tools/TaxSavingAccountsCalculator.tsx",
+          "lines": 1011
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/endings.ts",
+          "lines": 949
+        }
+      ]
+    },
+    "migrations": {
+      "count": 14,
+      "monotonic": true,
+      "issues": []
+    },
+    "subDomainRsi": {
+      "investorLife": {
+        "reportPresent": true,
+        "generatedAt": "2026-12-10T03:23:16.376Z",
+        "ageDays": 0.3,
+        "fitnessScore": 97.78,
+        "bottleneckCount": 0,
+        "invariantErrorCount": 0,
+        "confirmedRuleCount": 19,
+        "cycleCount": 9
+      },
+      "editorialWriting": {
+        "tasteProfilePresent": true,
+        "updatedAt": "2026-12-10",
+        "confirmedRuleCount": 21,
+        "activeHypothesisCount": 4,
+        "choiceLogCount": 16,
+        "needsCompression": false
+      },
+      "appRsi": {
+        "tastePresent": true,
+        "updatedAt": "2026-12-10",
+        "confirmedRuleCount": 7,
+        "activeHypothesisCount": 0,
+        "rejectedExperimentCount": 0,
+        "cycleCount": 1
+      }
+    },
+    "editorialSchemasValid": true,
+    "editorialSchemaErrors": []
+  },
+  "prodProbe": {
+    "mode": "offline",
+    "baseUrl": null,
+    "checkedAt": "2026-12-10T10:03:49.555Z",
+    "routeChecks": [],
+    "securityChecks": [],
+    "availabilityPct": null,
+    "avgTtfbMs": null,
+    "maxTtfbMs": null,
+    "securityHeadersPresent": [],
+    "securityHeadersMissing": [],
+    "sitemapUrlCount": null,
+    "issues": []
+  },
+  "domainMatrix": [
+    {
+      "domain": "home",
+      "label": "홈과 섹터 버블 맵",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "홈 페이지 SEO 규약 정상",
+        "버블 맵·시세 스트립 단위 테스트 통과"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "research_briefings",
+      "label": "리서치 아카이브와 브리핑 상세",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "아카이브·상세 페이지 정상",
+        "API 엔드포인트 13개 중 편집 API 보호됨"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "tools",
+      "label": "절세 계산기와 계좌 시뮬레이터",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "계산기 라우트 SEO 3/3 정상",
+        "가이드 원시 마크다운 0건"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "investor_life",
+      "label": "투자 인생 시뮬레이션",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "시뮬 건강도 97.78/100 (병목 0건, 누적 9사이클)"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "company_detail",
+      "label": "종목 상세와 연결 지도",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "종목 상세·연결 지도 라우트 등록 정상",
+        "종목 상세 noindex 정책 확인됨"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "pipeline",
+      "label": "자동 수집 파이프라인과 글쓰기 규칙",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "파이프라인 테스트 44통과/0실패",
+        "글쓰기 규칙 21건, 선택 로그 16건"
+      ],
+      "topIssue": null
+    },
+    {
+      "domain": "infra_security",
+      "label": "인프라 보안과 배포 환경",
+      "status": "healthy",
+      "score": 100,
+      "openIssues": 0,
+      "highlights": [
+        "전역 보안 헤더 4/4종, 마이그레이션 14건",
+        "워커 번들 869.9KB gzip / 클라이언트 JS 427.7KB gzip"
+      ],
+      "topIssue": null
+    }
+  ],
+  "topBottlenecks": [],
+  "deltaFromPrevious": {
+    "previousTimestamp": "2026-12-10T09:37:36.086Z",
+    "previousCommitSha": "e06d30e",
+    "previousEvaluationMode": "local_with_e2e",
+    "modeComparable": true,
+    "scoreDelta": 0,
+    "coreLocalScoreDelta": 0,
+    "clientJsGzipKbDelta": 0.1,
+    "workerGzipKbDelta": -0.7,
+    "suppressionDelta": 0,
+    "bottleneckDelta": 0,
+    "testsPassedDelta": 1
+  }
+}

@@ -1,6 +1,6 @@
 import { isBirthTierId } from './birth.js';
-import { ENDING_BY_ID } from './endings.js';
 import { classifyWealthBand, getAdaptiveCityLabel, LIFE_AXIS_LABELS } from './era-context.js';
+import { LEGACY_V1_ENDING_TITLES } from './legacy-v1-ending-titles.js';
 import type {
   BirthTierId,
   EndingId,
@@ -102,7 +102,7 @@ export function migrateLegacyCodexV1(rawV1: string | null): LifeArchiveRecord[] 
     const records: LifeArchiveRecord[] = [];
     for (const [endingId, entry] of Object.entries(parsed.unlocked)) {
       if (!entry || typeof entry !== 'object') continue;
-      const def = ENDING_BY_ID[endingId as EndingId];
+      const legacyTitle = LEGACY_V1_ENDING_TITLES[endingId as EndingId];
       const bestNw = Number.isFinite(entry.bestNetWorthMan) ? Math.round(entry.bestNetWorthMan!) : 0;
       const lifeAxis = mapLegacyEndingToAxis(endingId);
       const wealthBand = classifyWealthBand(bestNw);
@@ -119,8 +119,8 @@ export function migrateLegacyCodexV1(rawV1: string | null): LifeArchiveRecord[] 
         finalAge: 60,
         endReason: 'retirement_60',
         lifespanLabel: '60세 은퇴 정산',
-        title: def ? def.title : endingId,
-        subtitle: def ? def.summary : '이전 버전에서 발견한 인생 기록입니다.',
+        title: legacyTitle ?? endingId,
+        subtitle: '이전 버전에서 발견한 인생 기록입니다.',
         legacyLine: `이전 버전 기록 (${Math.max(1, Number(entry.count) || 1)}회 도달)`,
         finalNetWorthMan: bestNw,
         lifeAxis,
