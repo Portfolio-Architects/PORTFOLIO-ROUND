@@ -53,6 +53,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build shared contract package
+        run: npm run build --workspace=packages/shared
+
       - name: Install Playwright Chromium & seed local D1 (optional E2E)
         if: ${{ inputs.run_e2e == true }}
         run: |

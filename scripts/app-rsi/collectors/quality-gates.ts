@@ -261,7 +261,49 @@ export function collectQualityGates(
     };
   }
 
-  // 2. Typecheck (per workspace + direct scripts/app-rsi check)
+  // 2. Build (per workspace in dependency order — must run before downstream typecheck so
+  //    packages/shared/dist/*.d.ts declarations exist on fresh CI checkouts)
+  let build: QualityGatesAudit['build'];
+  if (options.skipBuild) {
+    build = {
+      status: 'skipped',
+      durationMs: 0,
+      workspaces: WORKSPACES.map((ws) => ({
+        id: `build:${ws}`,
+        label: ws,
+        command: `npm run build --workspace=${ws}`,
+        status: 'skipped',
+        durationMs: 0,
+        exitCode: null,
+        summary: 'Skipped by flag',
+      })),
+    };
+  } else {
+    const wsResults: CommandCheckResult[] = [];
+    let totalDuration = 0;
+    for (const ws of WORKSPACES) {
+      const out = run('npm', ['run', 'build', `--workspace=${ws}`], repoRoot, 240_000);
+      totalDuration += out.durationMs;
+      const passed = out.exitCode === 0;
+      wsResults.push({
+        id: `build:${ws}`,
+        label: ws,
+        command: `npm run build --workspace=${ws}`,
+        status: passed ? 'passed' : 'failed',
+        durationMs: out.durationMs,
+        exitCode: out.exitCode,
+        summary: passed ? `built in ${(out.durationMs / 1000).toFixed(1)}s` : `failed (exit ${out.exitCode ?? 'null'})`,
+        ...(!passed ? { errorExcerpt: out.error ?? makeExcerpt(out.stdout, out.stderr) } : {}),
+      });
+    }
+    build = {
+      status: wsResults.every((r) => r.status === 'passed') ? 'passed' : 'failed',
+      durationMs: totalDuration,
+      workspaces: wsResults,
+    };
+  }
+
+  // 3. Typecheck (per workspace + direct scripts/app-rsi check)
   let typecheck: QualityGatesAudit['typecheck'];
   const typecheckTargets = [
     ...WORKSPACES.map((ws) => ({
@@ -343,47 +385,6 @@ export function collectQualityGates(
       astroWarnings,
       astroHints,
       astroHintFiles,
-    };
-  }
-
-  // 3. Build (per workspace in dependency order)
-  let build: QualityGatesAudit['build'];
-  if (options.skipBuild) {
-    build = {
-      status: 'skipped',
-      durationMs: 0,
-      workspaces: WORKSPACES.map((ws) => ({
-        id: `build:${ws}`,
-        label: ws,
-        command: `npm run build --workspace=${ws}`,
-        status: 'skipped',
-        durationMs: 0,
-        exitCode: null,
-        summary: 'Skipped by flag',
-      })),
-    };
-  } else {
-    const wsResults: CommandCheckResult[] = [];
-    let totalDuration = 0;
-    for (const ws of WORKSPACES) {
-      const out = run('npm', ['run', 'build', `--workspace=${ws}`], repoRoot, 240_000);
-      totalDuration += out.durationMs;
-      const passed = out.exitCode === 0;
-      wsResults.push({
-        id: `build:${ws}`,
-        label: ws,
-        command: `npm run build --workspace=${ws}`,
-        status: passed ? 'passed' : 'failed',
-        durationMs: out.durationMs,
-        exitCode: out.exitCode,
-        summary: passed ? `built in ${(out.durationMs / 1000).toFixed(1)}s` : `failed (exit ${out.exitCode ?? 'null'})`,
-        ...(!passed ? { errorExcerpt: out.error ?? makeExcerpt(out.stdout, out.stderr) } : {}),
-      });
-    }
-    build = {
-      status: wsResults.every((r) => r.status === 'passed') ? 'passed' : 'failed',
-      durationMs: totalDuration,
-      workspaces: wsResults,
     };
   }
 

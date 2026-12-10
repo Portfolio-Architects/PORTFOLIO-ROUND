@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/pipeline && npm run build --workspace=apps/web",
     "typecheck:app-rsi": "tsc -p scripts/app-rsi/tsconfig.json --noEmit",
-    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web && npm run typecheck:app-rsi",
+    "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web && npm run typecheck:app-rsi",
     "test": "npm test --workspace=packages/shared && npm test --workspace=packages/pipeline && npm test --workspace=apps/web",
     "dev": "npm run dev --workspace=apps/web",
     "db:migrate:local": "npm run db:migrate:local --workspace=apps/web",

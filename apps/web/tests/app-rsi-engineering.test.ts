@@ -230,8 +230,13 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       testsSkipped: 2,
     });
 
+    const callOrder: string[] = [];
+    const baseRunner = createPassingCommandRunner();
     const gates = collectQualityGates({
-      runner: createPassingCommandRunner(),
+      runner: (cmd, args, cwd, timeoutMs) => {
+        callOrder.push(`${cmd} ${args.join(' ')}`);
+        return baseRunner(cmd, args, cwd, timeoutMs);
+      },
       runE2e: true,
     });
     expect(gates.lint.status).toBe('passed');
@@ -242,6 +247,15 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
     expect(gates.unitTests.totalTestsPassed).toBe(75);
     expect(gates.e2e.status).toBe('passed');
     expect(gates.e2e.testsPassed).toBe(12);
+    // Fresh CI checkouts have no packages/shared/dist yet, so shared build must precede downstream typechecks
+    const sharedBuildIdx = callOrder.findIndex((c) => c.includes('build --workspace=packages/shared'));
+    const pipelineTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck --workspace=packages/pipeline'));
+    const webTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck --workspace=apps/web'));
+    const appRsiTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck:app-rsi'));
+    expect(sharedBuildIdx).toBeGreaterThanOrEqual(0);
+    expect(sharedBuildIdx).toBeLessThan(pipelineTypecheckIdx);
+    expect(sharedBuildIdx).toBeLessThan(webTypecheckIdx);
+    expect(sharedBuildIdx).toBeLessThan(appRsiTypecheckIdx);
   });
 
   it('번들 감사가 실제 gzip 크기를 계측하고 dist 부재와 예산 초과를 정확히 탐지한다', () => {
