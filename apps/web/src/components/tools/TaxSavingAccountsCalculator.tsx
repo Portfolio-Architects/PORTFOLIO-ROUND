@@ -1,4 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  trackToolFirstInteract,
+  trackToolOptionSelect,
+  type ToolInteractTrigger,
+} from '../../lib/analytics-events.js';
 import {
   ACCOUNT_PRESETS,
   ACCOUNT_STRATEGY_LABELS,
@@ -362,6 +367,13 @@ export function TaxSavingAccountsCalculator() {
   const [enableIsaToPensionTransfer, setEnableIsaToPensionTransfer] = useState<boolean>(true);
   const [selectedStrategy, setSelectedStrategy] = useState<AccountStrategyCode>('combo_optimal');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const hasTrackedInteractRef = useRef<boolean>(false);
+
+  const recordFirstInteract = (trigger: ToolInteractTrigger) => {
+    if (hasTrackedInteractRef.current) return;
+    hasTrackedInteractRef.current = true;
+    trackToolFirstInteract('tax-saving-accounts', trigger);
+  };
 
   const result = useMemo(
     () =>
@@ -408,6 +420,12 @@ export function TaxSavingAccountsCalculator() {
   const applyPreset = (presetId: AccountPresetId) => {
     const preset = ACCOUNT_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    recordFirstInteract('preset');
+    trackToolOptionSelect({
+      toolId: 'tax-saving-accounts',
+      optionGroup: 'preset',
+      optionValue: presetId,
+    });
     setActivePreset(presetId);
     setMonthlyMan(Math.round(preset.monthlyContributionKrw / 10_000));
     setAnnualPriceReturnPct(preset.annualPriceReturnPct);
@@ -627,6 +645,14 @@ export function TaxSavingAccountsCalculator() {
                   data-testid={`salary-${bracket}`}
                   aria-pressed={active}
                   onClick={() => {
+                    if (salaryBracket !== bracket) {
+                      recordFirstInteract('salary_bracket');
+                      trackToolOptionSelect({
+                        toolId: 'tax-saving-accounts',
+                        optionGroup: 'salary_bracket',
+                        optionValue: bracket,
+                      });
+                    }
                     setSalaryBracket(bracket);
                     recordNextCompletion({ salaryBracket: bracket });
                   }}
@@ -664,6 +690,7 @@ export function TaxSavingAccountsCalculator() {
               value={monthlyMan}
               onChange={(e) => {
                 const nextMonthlyMan = Number(e.target.value);
+                recordFirstInteract('slider');
                 setMonthlyMan(nextMonthlyMan);
                 recordNextCompletion({ monthlyContributionKrw: nextMonthlyMan * 10_000 });
               }}
@@ -715,6 +742,7 @@ export function TaxSavingAccountsCalculator() {
               value={horizonYears}
               onChange={(e) => {
                 const nextYears = Number(e.target.value);
+                recordFirstInteract('slider');
                 setHorizonYears(nextYears);
                 recordNextCompletion({ horizonYears: nextYears });
               }}
@@ -729,7 +757,18 @@ export function TaxSavingAccountsCalculator() {
             type="button"
             data-testid="toggle-advanced-settings"
             aria-expanded={showAdvanced}
-            onClick={() => setShowAdvanced((prev) => !prev)}
+            onClick={() => {
+              const nextOpen = !showAdvanced;
+              setShowAdvanced(nextOpen);
+              if (nextOpen) {
+                recordFirstInteract('advanced_toggle');
+                trackToolOptionSelect({
+                  toolId: 'tax-saving-accounts',
+                  optionGroup: 'advanced',
+                  optionValue: 'open',
+                });
+              }
+            }}
             className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 text-left"
           >
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -768,6 +807,7 @@ export function TaxSavingAccountsCalculator() {
                       const parsed = parseNumericDraft(cleaned);
                       if (parsed === null) return;
                       const nextReturn = Math.min(20, Math.max(0, parsed));
+                      recordFirstInteract('input');
                       setAnnualPriceReturnPct(nextReturn);
                       recordNextCompletion({ annualPriceReturnPct: nextReturn });
                     }}
@@ -807,6 +847,7 @@ export function TaxSavingAccountsCalculator() {
                       const parsed = parseNumericDraft(cleaned);
                       if (parsed === null) return;
                       const nextYield = Math.min(10, Math.max(0, parsed));
+                      recordFirstInteract('input');
                       setAnnualDividendYieldPct(nextYield);
                       recordNextCompletion({ annualDividendYieldPct: nextYield });
                     }}
@@ -837,6 +878,14 @@ export function TaxSavingAccountsCalculator() {
                     data-testid="withdrawal-pension-55"
                     aria-pressed={withdrawalMode === 'pension_55'}
                     onClick={() => {
+                      if (withdrawalMode !== 'pension_55') {
+                        recordFirstInteract('withdrawal_mode');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'withdrawal_mode',
+                          optionValue: 'pension_55',
+                        });
+                      }
                       setWithdrawalMode('pension_55');
                       recordNextCompletion({ withdrawalMode: 'pension_55' });
                     }}
@@ -853,6 +902,14 @@ export function TaxSavingAccountsCalculator() {
                     data-testid="withdrawal-early-cancel"
                     aria-pressed={withdrawalMode === 'early_cancel'}
                     onClick={() => {
+                      if (withdrawalMode !== 'early_cancel') {
+                        recordFirstInteract('withdrawal_mode');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'withdrawal_mode',
+                          optionValue: 'early_cancel',
+                        });
+                      }
                       setWithdrawalMode('early_cancel');
                       recordNextCompletion({ withdrawalMode: 'early_cancel' });
                     }}
@@ -878,6 +935,13 @@ export function TaxSavingAccountsCalculator() {
                       checked={reinvestTaxCredit}
                       onChange={(e) => {
                         const checked = e.target.checked;
+                        recordFirstInteract('strategy_toggle');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'tax_rule_switch',
+                          optionValue: 'reinvest_credit',
+                          enabled: checked,
+                        });
                         setReinvestTaxCredit(checked);
                         recordNextCompletion({ reinvestTaxCredit: checked });
                       }}
@@ -898,6 +962,13 @@ export function TaxSavingAccountsCalculator() {
                       checked={enableIsaToPensionTransfer}
                       onChange={(e) => {
                         const checked = e.target.checked;
+                        recordFirstInteract('strategy_toggle');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'tax_rule_switch',
+                          optionValue: 'isa_transfer',
+                          enabled: checked,
+                        });
                         setEnableIsaToPensionTransfer(checked);
                         recordNextCompletion({ enableIsaToPensionTransfer: checked });
                       }}
@@ -935,6 +1006,14 @@ export function TaxSavingAccountsCalculator() {
                   data-rank={rankIdx + 1}
                   aria-pressed={isSelected}
                   onClick={() => {
+                    if (selectedStrategy !== item.strategyCode) {
+                      recordFirstInteract('strategy_select');
+                      trackToolOptionSelect({
+                        toolId: 'tax-saving-accounts',
+                        optionGroup: 'strategy',
+                        optionValue: item.strategyCode,
+                      });
+                    }
                     setSelectedStrategy(item.strategyCode);
                     recordNextCompletion({ selectedStrategy: item.strategyCode });
                   }}

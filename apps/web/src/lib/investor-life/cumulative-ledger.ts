@@ -1,4 +1,5 @@
 import { formatKrwMan } from './birth.js';
+import { getAdaptiveStatLabels, getInvestDepthTier } from './era-context.js';
 import type {
   CumulativeImpactLedger,
   CumulativeRipple,
@@ -107,6 +108,9 @@ export function buildTurnTransitionSummary(params: {
   choiceLabel: string;
   outcomeText: string;
   netWorthDeltaMan: number;
+  choiceNetWorthDeltaMan?: number;
+  marketCompoundDeltaMan?: number;
+  cashflowDeltaMan?: number;
   incomeDeltaMan: number;
   livingCostDeltaMan: number;
   statDeltas: LifeStats;
@@ -125,6 +129,14 @@ export function buildTurnTransitionSummary(params: {
         : `평온한 ${quietYears}년을 지나며 저축과 복리를 자동 정산했습니다`;
   }
 
+  const netWorthDeltaMan = cleanInt(params.netWorthDeltaMan);
+  const choiceNetWorthDeltaMan = cleanInt(params.choiceNetWorthDeltaMan ?? netWorthDeltaMan);
+  const marketCompoundDeltaMan = cleanInt(params.marketCompoundDeltaMan ?? 0);
+  const cashflowDeltaMan =
+    params.cashflowDeltaMan !== undefined
+      ? cleanInt(params.cashflowDeltaMan)
+      : cleanInt(netWorthDeltaMan - choiceNetWorthDeltaMan - marketCompoundDeltaMan);
+
   return {
     fromAge: params.fromAge,
     toAge: params.toAge,
@@ -133,7 +145,10 @@ export function buildTurnTransitionSummary(params: {
     yearsElapsed: params.yearsElapsed,
     choiceLabel: params.choiceLabel,
     outcomeText: params.outcomeText,
-    netWorthDeltaMan: cleanInt(params.netWorthDeltaMan),
+    netWorthDeltaMan,
+    choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan,
+    cashflowDeltaMan,
     incomeDeltaMan: cleanInt(params.incomeDeltaMan),
     livingCostDeltaMan: cleanInt(params.livingCostDeltaMan),
     statDeltas: params.statDeltas,
@@ -141,16 +156,31 @@ export function buildTurnTransitionSummary(params: {
   };
 }
 
-export interface CumulativeSummaryRow {
-  id: 'wealth' | 'cashflow' | 'trajectory' | 'ripples';
+export type CumulativeImpactTone = 'benefit' | 'pressure' | 'neutral';
+
+export interface CumulativeMoneyMetric {
+  id: 'choice_cash' | 'compound' | 'income' | 'living_cost';
   label: string;
   value: string;
-  subtext: string;
+  tone: CumulativeImpactTone;
 }
 
-function formatSignedMan(val: number): string {
+export interface CumulativeStatMetric {
+  key: keyof LifeStats;
+  label: string;
+  value: string;
+  tone: CumulativeImpactTone;
+}
+
+export interface CumulativeImpactModel {
+  moneyMetrics: CumulativeMoneyMetric[];
+  statMetrics: CumulativeStatMetric[];
+  highlights: string[];
+}
+
+function formatSignedCompactMan(val: number): string {
   const rounded = cleanInt(val);
-  if (rounded === 0) return '0만 원';
+  if (rounded === 0) return '0원';
   return `${rounded > 0 ? '+' : ''}${formatKrwMan(rounded, { compact: true })}`;
 }
 
@@ -160,48 +190,76 @@ function formatSignedStat(val: number): string {
   return rounded > 0 ? `+${rounded}` : `${rounded}`;
 }
 
-export function buildCumulativeSummaryRows(
+export function buildCumulativeImpactModel(
   state: Pick<
     LifeSimState,
-    'ledger' | 'annualIncomeMan' | 'annualLivingCostMan' | 'annualPensionMan' | 'bioMaintenanceCostMan' | 'crashesSurvived' | 'scamsDodged'
+    'ledger' | 'investDepth' | 'crashesSurvived' | 'scamsDodged'
   >,
-): CumulativeSummaryRow[] {
+): CumulativeImpactModel {
   const { ledger } = state;
-  const rippleCount = ledger.activeRipples.length;
+  const moneyMetrics: CumulativeMoneyMetric[] = [];
 
-  return [
-    {
-      id: 'wealth',
-      label: '선택과 시간의 자산 누적',
-      value: `선택 ${formatSignedMan(ledger.choiceCashFlowMan)} / 시간 복리 ${formatSignedMan(ledger.marketCompoundGainMan)}`,
-      subtext:
-        state.crashesSurvived > 0 || state.scamsDodged > 0
-          ? `위기 통과 ${state.crashesSurvived}회 / 유혹 차단 ${state.scamsDodged}회`
-          : '매 턴의 선택과 지나온 해의 정산이 합쳐진 궤적입니다',
-    },
-    {
-      id: 'cashflow',
-      label: '연 소득과 고정비 변화',
-      value: `소득 ${formatSignedMan(ledger.choiceIncomeDeltaMan)} / 생활비 ${formatSignedMan(ledger.choiceLivingCostDeltaMan)}`,
-      subtext:
-        state.annualPensionMan > 0 || state.bioMaintenanceCostMan > 0
-          ? `연금 ${formatKrwMan(state.annualPensionMan, { compact: true })}${state.bioMaintenanceCostMan > 0 ? ` / 바이오 유지비 ${formatKrwMan(state.bioMaintenanceCostMan, { compact: true })}` : ''}`
-          : `현재 연 수입 ${formatKrwMan(state.annualIncomeMan, { compact: true })} / 기준 생활비 ${formatKrwMan(state.annualLivingCostMan, { compact: true })}`,
-    },
-    {
-      id: 'trajectory',
-      label: '선택으로 쌓은 삶의 지표',
-      value: `일 ${formatSignedStat(ledger.choiceStatTotals.career)} / 돈 ${formatSignedStat(ledger.choiceStatTotals.literacy)} / 행복 ${formatSignedStat(ledger.choiceStatTotals.happiness)} / 건강 ${formatSignedStat(ledger.choiceStatTotals.health)}`,
-      subtext: '출발 기질 위에 내 결정이 더해 온 누적 변화입니다',
-    },
-    {
-      id: 'ripples',
-      label: '이어지는 나비효과',
-      value: rippleCount > 0 ? `${rippleCount}건 진행 중` : '첫 분기 기록 대기',
-      subtext:
-        rippleCount > 0
-          ? ledger.activeRipples[0]!.label
-          : '큰 결정을 내리면 이곳에 장기 여파가 쌓입니다',
-    },
-  ];
+  const choiceCash = cleanInt(ledger.choiceCashFlowMan);
+  if (choiceCash !== 0) {
+    moneyMetrics.push({
+      id: 'choice_cash',
+      label: '선택 손익',
+      value: formatSignedCompactMan(choiceCash),
+      tone: choiceCash > 0 ? 'benefit' : 'pressure',
+    });
+  }
+
+  const compoundGain = cleanInt(ledger.marketCompoundGainMan);
+  if (compoundGain !== 0) {
+    moneyMetrics.push({
+      id: 'compound',
+      label: '시간 복리',
+      value: formatSignedCompactMan(compoundGain),
+      tone: compoundGain > 0 ? 'benefit' : 'pressure',
+    });
+  }
+
+  const incomeDelta = cleanInt(ledger.choiceIncomeDeltaMan);
+  if (incomeDelta !== 0) {
+    moneyMetrics.push({
+      id: 'income',
+      label: '연 소득',
+      value: formatSignedCompactMan(incomeDelta),
+      tone: incomeDelta > 0 ? 'benefit' : 'pressure',
+    });
+  }
+
+  const livingCostDelta = cleanInt(ledger.choiceLivingCostDeltaMan);
+  if (livingCostDelta !== 0) {
+    moneyMetrics.push({
+      id: 'living_cost',
+      label: '연 생활비',
+      value: formatSignedCompactMan(livingCostDelta),
+      tone: livingCostDelta > 0 ? 'pressure' : 'benefit',
+    });
+  }
+
+  const statLabels = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
+  const statMetrics: CumulativeStatMetric[] = [];
+  for (const item of statLabels) {
+    const delta = cleanInt(ledger.choiceStatTotals[item.key]);
+    if (delta !== 0) {
+      statMetrics.push({
+        key: item.key,
+        label: item.label,
+        value: formatSignedStat(delta),
+        tone: delta > 0 ? 'benefit' : 'pressure',
+      });
+    }
+  }
+
+  const highlights: string[] = [];
+  if (state.crashesSurvived > 0) {
+    highlights.push(`위기 통과 ${state.crashesSurvived}회`);
+  }
+  if (state.scamsDodged > 0) {
+    highlights.push(`유혹 차단 ${state.scamsDodged}회`);
+  }
+
+  return { moneyMetrics, statMetrics, highlights };
 }

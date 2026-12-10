@@ -53,6 +53,12 @@ export function InvestorLifePortfolioPanel({
   const adaptivePresets = getAdaptivePortfolioPresets(simState.year, depthTier);
   const housingLabel = getAdaptiveHousingLabel(simState.housing, simState.year);
   const currentRegionMeta = REGION_META[simState.currentRegion];
+  const totalLiquidMan =
+    simState.cashMan + simState.krStockMan + simState.usStockMan + simState.highRiskMan;
+  const formatActualShare = (amountMan: number): string | null => {
+    if (simState.age < 20 || totalLiquidMan <= 0) return null;
+    return `${Math.round((amountMan / totalLiquidMan) * 100)}%`;
+  };
 
   const getAllocLabel = (key: keyof PortfolioAllocation): string => {
     if (key === 'cashPct') return bucketLabels.cash;
@@ -77,7 +83,7 @@ export function InvestorLifePortfolioPanel({
             </h3>
             {simState.age >= 20 && (
               <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
-                <AllocationSummaryInline simState={simState} />
+                목표 <AllocationSummaryInline simState={simState} />
               </p>
             )}
           </div>
@@ -94,24 +100,44 @@ export function InvestorLifePortfolioPanel({
             <dt className="text-[var(--ink-secondary)]">{bucketLabels.cash}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.cashMan, { compact: inMobileSheet })}
+              {formatActualShare(simState.cashMan) && (
+                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                  {formatActualShare(simState.cashMan)}
+                </span>
+              )}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--ink-secondary)]">{bucketLabels.krStock}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.krStockMan, { compact: inMobileSheet })}
+              {formatActualShare(simState.krStockMan) && (
+                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                  {formatActualShare(simState.krStockMan)}
+                </span>
+              )}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--ink-secondary)]">{bucketLabels.usStock}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.usStockMan, { compact: inMobileSheet })}
+              {formatActualShare(simState.usStockMan) && (
+                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                  {formatActualShare(simState.usStockMan)}
+                </span>
+              )}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--ink-secondary)]">{bucketLabels.highRisk}</dt>
             <dd className="font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.highRiskMan, { compact: inMobileSheet })}
+              {formatActualShare(simState.highRiskMan) && (
+                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                  {formatActualShare(simState.highRiskMan)}
+                </span>
+              )}
             </dd>
           </div>
           {simState.homeValueMan > 0 && (

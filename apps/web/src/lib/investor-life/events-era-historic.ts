@@ -1,4 +1,5 @@
 import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
+import { formatKoreanYoungAge } from './era-context.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -20,8 +21,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     maxYear: 1974,
     priority: 92,
     depthAffinity: 'everyday',
-    title: (_state, market) =>
-      market.year < 1945 ? '열 살 무렵 글공부와 집안 일손' : '열 살 무렵 학교와 동네 심부름',
+    title: (state, market) =>
+      market.year < 1945
+        ? `${formatKoreanYoungAge(state.age)} 글공부와 집안 일손`
+        : `${formatKoreanYoungAge(state.age)} 학교와 동네 심부름`,
     description: (_state, market) =>
       market.year < 1945
         ? '집안 형편이 넉넉하지 않아 아침마다 책보를 챙길지 밭과 가게 일손을 거들지 고민이 깊어집니다.'
@@ -146,7 +149,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     maxYear: 1974,
     priority: 94,
     depthAffinity: 'everyday',
-    title: '열다섯 기술 도제와 진학의 갈림길',
+    title: (state) => `${formatKoreanYoungAge(state.age, 'short')} 기술 도제와 진학의 갈림길`,
     description:
       '어린 티를 벗고 평생 먹고살 길을 정할 나이입니다. 상급학교로 진학할지, 기술을 배울지, 큰 도시로 나갈지 결정해야 합니다.',
     choices: [
@@ -350,7 +353,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     depthAffinity: 'everyday',
     title: '산업화 초기 야간 상업학교와 공단 견습 갈림길',
     description:
-      '수출 공장과 은행, 대도시 상권이 빠르게 커지고 있습니다. 열여덟 전후로 어떤 배움과 일터를 발판 삼을지 정해야 합니다.',
+      '수출 공장과 은행, 대도시 상권이 빠르게 커지고 있습니다. 앞으로 어떤 배움과 일터를 발판 삼을지 정해야 합니다.',
     choices: [
       {
         id: 'ind_commercial_bookkeeping',

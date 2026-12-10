@@ -9,6 +9,14 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  trackLifeAbandon,
+  trackLifeBirthRoll,
+  trackLifeComplete,
+  trackLifeMilestonesForTurn,
+  trackLifePlayStart,
+  type LifeMilestoneKey,
+} from '../../lib/analytics-events.js';
+import {
   appendLifeArchiveRecord,
   buildArchiveRecordFromState,
   readLifeArchive,
@@ -142,6 +150,8 @@ export function InvestorLifeSim({
   const runIdRef = useRef<string>(createTelemetryRunId());
   const picksRef = useRef<Array<{ eventId: string; choiceId: string }>>([]);
   const sentTelemetryRef = useRef<boolean>(false);
+  const sentGaAbandonRef = useRef<boolean>(false);
+  const sentMilestonesRef = useRef<Set<LifeMilestoneKey>>(new Set());
   const startRequestIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
 
@@ -177,9 +187,13 @@ export function InvestorLifeSim({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPageHide = () => {
-      if (sentTelemetryRef.current) return;
       const cur = simStateRef.current;
-      if (!cur || cur.phase !== 'playing' || picksRef.current.length < 3) return;
+      if (!cur || cur.phase !== 'playing') return;
+      if (!sentGaAbandonRef.current && cur.turnCount >= 1) {
+        sentGaAbandonRef.current = true;
+        trackLifeAbandon({ age: cur.age, turnCount: cur.turnCount, birthTier: cur.profile.birthTier, birthYear: cur.profile.birthYear });
+      }
+      if (sentTelemetryRef.current || picksRef.current.length < 3) return;
       sentTelemetryRef.current = true;
       const body = JSON.stringify({
         kind: 'run_batch',
@@ -293,6 +307,18 @@ export function InvestorLifeSim({
     const runSignature = `${simState.profile.seed}:${simState.result.finalAge}:${simState.result.endReason}:${simState.result.turnCount}`;
     if (recordedRunRef.current === runSignature) return;
     recordedRunRef.current = runSignature;
+    sentGaAbandonRef.current = true;
+    const { result, profile } = simState;
+    trackLifeComplete({
+      birthTier: profile.birthTier,
+      birthYear: profile.birthYear,
+      finalAge: result.finalAge,
+      turnCount: result.turnCount,
+      endReason: result.endReason,
+      wealthBand: result.openEnding.wealthBand,
+      lifeAxis: result.openEnding.lifeAxis,
+      estimatedTopPercentile: result.estimatedTopPercentile,
+    });
 
     setArchive((prev) => {
       const record = buildArchiveRecordFromState(simState);
@@ -319,11 +345,16 @@ export function InvestorLifeSim({
   }, [simState]);
 
   const handleRollBirth = useCallback(() => {
+    const prevPhase = simStateRef.current?.phase;
+    const rollType = prevPhase === 'playing' ? 'restart_playing' : prevPhase === 'ended' ? 'play_again' : hasRolled ? 'reroll' : 'initial';
     const fresh = createBirthPreview();
     startRequestIdRef.current += 1;
     runIdRef.current = createTelemetryRunId();
     picksRef.current = [];
     sentTelemetryRef.current = false;
+    sentGaAbandonRef.current = false;
+    sentMilestonesRef.current.clear();
+    trackLifeBirthRoll({ rollType, birthTier: fresh.profile.birthTier, birthYear: fresh.profile.birthYear, birthRegion: fresh.profile.birthRegion });
     setBirthPreview(fresh);
     setSimState(null);
     setHasRolled(true);
@@ -334,7 +365,7 @@ export function InvestorLifeSim({
     if (typeof window !== 'undefined' && window.scrollY > 0) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
-  }, [prefetchPlayRuntime]);
+  }, [hasRolled, prefetchPlayRuntime]);
 
   const handleStartLife = useCallback(async () => {
     if (startingPlay) return;
@@ -344,6 +375,8 @@ export function InvestorLifeSim({
     runIdRef.current = createTelemetryRunId();
     picksRef.current = [];
     sentTelemetryRef.current = false;
+    sentGaAbandonRef.current = false;
+    sentMilestonesRef.current.clear();
     try {
       const runtime = await ensureInvestorLifeRuntimeLoaded();
       if (!isMountedRef.current || startRequestIdRef.current !== reqId) {
@@ -356,6 +389,7 @@ export function InvestorLifeSim({
       );
       setSimState(runtime.engine.startPlayingLife(initial));
       setPendingBeat(null);
+      trackLifePlayStart({ birthTier: birthPreview.profile.birthTier, birthYear: birthPreview.profile.birthYear, birthRegion: birthPreview.profile.birthRegion, isReplay: archive.records.length > 0, fromSeed: initialSeed !== null && birthPreview.profile.seed === initialSeed });
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
@@ -369,7 +403,7 @@ export function InvestorLifeSim({
         setStartingPlay(false);
       }
     }
-  }, [birthPreview, startingPlay]);
+  }, [archive.records.length, birthPreview, initialSeed, startingPlay]);
 
   const handleRetryEpilogue = useCallback(() => {
     setEpilogueLoader((prev) => ({
@@ -387,6 +421,7 @@ export function InvestorLifeSim({
       picksRef.current.push({ eventId: evId, choiceId });
     }
     const next = runtime.engine.resolveYearlyChoice(prev, choiceId);
+    trackLifeMilestonesForTurn(next.turnCount, next.age, next.profile.birthTier, sentMilestonesRef.current);
     if (next.phase === 'ended') {
       void loadEpilogueStage().catch(() => {});
     }

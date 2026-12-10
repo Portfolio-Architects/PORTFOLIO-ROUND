@@ -1,4 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
+import {
+  trackLifeEndingReaction,
+  trackLifeShare,
+  trackLifeStatsSubmit,
+} from '../../lib/analytics-events.js';
 import { copyTextToClipboard } from '../../lib/clipboard.js';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from '../../lib/investor-life/birth.js';
@@ -101,17 +106,29 @@ export default function InvestorLifeEpilogueStage({
       if (data.snapshot) {
         onUpdateTierStats(simState.profile.birthTier, data.snapshot);
       }
-      if (res.status === 201 && data.accepted) {
-        setRecordStatus('recorded');
-      } else if (res.status === 409) {
-        setRecordStatus('duplicate');
-      } else if (res.status === 429) {
-        setRecordStatus('limited');
-      } else {
-        setRecordStatus('error');
-      }
+      const nextStatus =
+        res.status === 201 && data.accepted
+          ? 'recorded'
+          : res.status === 409
+            ? 'duplicate'
+            : res.status === 429
+              ? 'limited'
+              : 'error';
+      setRecordStatus(nextStatus);
+      trackLifeStatsSubmit({
+        birthTier: simState.profile.birthTier,
+        lifeAxis: result.openEnding.lifeAxis,
+        wealthBand: result.openEnding.wealthBand,
+        status: nextStatus,
+      });
     } catch {
       setRecordStatus('error');
+      trackLifeStatsSubmit({
+        birthTier: simState.profile.birthTier,
+        lifeAxis: result.openEnding.lifeAxis,
+        wealthBand: result.openEnding.wealthBand,
+        status: 'error',
+      });
     }
   }, [simState.profile.birthTier, result, recordStatus, onUpdateTierStats]);
 
@@ -120,16 +137,29 @@ export default function InvestorLifeEpilogueStage({
       '../../lib/investor-life/share-card-canvas.js'
     );
     const text = buildInvestorLifeShareText({ state: simState, shareUrl });
-    await copyTextToClipboard(text);
+    const copied = await copyTextToClipboard(text);
+    if (copied && result) {
+      trackLifeShare({
+        method: 'copy_text',
+        lifeAxis: result.openEnding.lifeAxis,
+        birthTier: simState.profile.birthTier,
+        wealthBand: result.openEnding.wealthBand,
+      });
+    }
     setCopyStatus('copied');
     setTimeout(() => setCopyStatus('idle'), 2400);
-  }, [simState, shareUrl]);
+  }, [result, simState, shareUrl]);
 
   const handleSelectReaction = useCallback(
     async (code: TelemetryReactionCode) => {
       if (!result || reactionCode !== null || reactionBusy) return;
       setReactionCode(code);
       setReactionBusy(true);
+      trackLifeEndingReaction({
+        reactionCode: code,
+        lifeAxis: result.openEnding.lifeAxis,
+        endReason: result.endReason,
+      });
       try {
         await fetch('/api/investor-life/telemetry', {
           method: 'POST',
@@ -162,6 +192,12 @@ export default function InvestorLifeEpilogueStage({
         { state: simState, shareUrl },
         `round-life-${simState.profile.birthYear}-${result.finalAge}y-${result.openEnding.lifeAxis}.png`,
       );
+      trackLifeShare({
+        method: 'download_png',
+        lifeAxis: result.openEnding.lifeAxis,
+        birthTier: simState.profile.birthTier,
+        wealthBand: result.openEnding.wealthBand,
+      });
     } finally {
       setPngBusy(false);
     }
@@ -386,7 +422,7 @@ export default function InvestorLifeEpilogueStage({
             선택이 쌓아 올린 궤적
           </h3>
           <div className="mt-3">
-            <InvestorLifeCumulativeLedgerPanel simState={simState} />
+            <InvestorLifeCumulativeLedgerPanel simState={simState} showStatusAxes={false} />
           </div>
           {result.butterflyEffects.length > 0 && (
             <ul className="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] pt-2">

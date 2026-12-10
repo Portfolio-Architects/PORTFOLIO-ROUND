@@ -1,5 +1,5 @@
 import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
-import { getAdaptiveCityLabel } from './era-context.js';
+import { getAdaptiveCityLabel, formatKoreanYoungAge } from './era-context.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
 
@@ -349,7 +349,7 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 9,
     priority: 80,
     depthAffinity: 'everyday',
-    title: '여덟 아홉 살 방과 후 동네 골목 풍경',
+    title: (state) => `${formatKoreanYoungAge(state.age)} 방과 후 동네 골목 풍경`,
     description: (state) => {
       const cast = deriveLifeCast(state.profile);
       return `숙제를 대충 끝내고 골목으로 나오니 단짝 ${withParticle(cast.friendCall, 'iGa')} 먼저 기다리고 있습니다. 저녁밥 부르는 소리가 들릴 때까지 어떻게 놀지 정합니다.`;
@@ -666,9 +666,9 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 11,
     maxAge: 12,
     priority: 90,
-    title: '열한 살 첫 주가 하락 충격',
-    description:
-      '작년에 세뱃돈으로 사 둔 주식이 반년 만에 20% 넘게 빠졌습니다. 파란 숫자를 볼 때마다 속이 쓰립니다.',
+    title: (state) => `${formatKoreanYoungAge(state.age)} 첫 주가 하락 충격`,
+    description: (state) =>
+      `${state.age === 11 ? '작년에' : '열 살 때'} 세뱃돈으로 사 둔 주식이 반년 만에 20% 넘게 빠졌습니다. 파란 숫자를 볼 때마다 속이 쓰립니다.`,
     condition: (state) => state.flags.includes('childhood_shareholder'),
     choices: [
       {
@@ -1359,7 +1359,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             eventId: 'youth_17_mock_investing',
             arcId: 'youth_econ_club',
             delayYears: 1,
-            windowYears: 2,
+            windowYears: 1,
           },
           addChildhoodHabit: '고등학교 경제 동아리에서 신문과 기업 이야기를 자주 읽었습니다',
           rippleLabel: '고등학교 경제 동아리에서 돈과 시장에 눈을 뜸',
@@ -1401,7 +1401,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             eventId: 'youth_17_mock_investing',
             arcId: 'youth_econ_club',
             delayYears: 1,
-            windowYears: 2,
+            windowYears: 1,
           },
           addChildhoodHabit: '어릴 적 주식 경험을 살려 고교 투자 스터디를 직접 이끌었습니다',
           outcomeText: '실제 보유 경험을 친구들과 나누며 경제 동아리 부장까지 맡았습니다.',
@@ -1473,6 +1473,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 16,
     maxAge: 18,
     priority: 80,
+    condition: (state) => state.age <= 18,
     title: '전국 청소년 모의투자 대회',
     description:
       '학교 게시판에 가상 자금 1억 원으로 석 달간 수익률을 겨루는 청소년 모의투자 대회 공고가 붙었습니다.',
@@ -1548,7 +1549,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 17,
     maxAge: 18,
     priority: 75,
-    title: '열일곱 첫 주말 아르바이트 제안',
+    title: (state) => `${formatKoreanYoungAge(state.age, 'short')} 첫 주말 아르바이트 제안`,
     description: (_state, market) =>
       market.year < 2000
         ? '동네 서점과 제과점에서 주말 단기 아르바이트를 구합니다. 처음으로 내 손에 급여가 들어올 기회입니다.'

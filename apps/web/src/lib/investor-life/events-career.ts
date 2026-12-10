@@ -4,6 +4,11 @@ import {
   resolveDebtRepayEffect,
   rollDeterministicOutcome,
 } from './choice-helpers.js';
+import {
+  formatDecadeSubBand,
+  formatKoreanNativeAgeBand,
+  formatKoreanYoungAge,
+} from './era-context.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
@@ -15,7 +20,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 20,
     maxAge: 21,
     priority: 96,
-    title: '스무 살 첫 현장 취업 제안',
+    title: (state) => `${formatKoreanYoungAge(state.age)} 첫 현장 취업 제안`,
     description: (_state, market) =>
       market.year < 2010
         ? '실업계고에서 익힌 실무 기술 덕분에 또래들이 대학에 다닐 때 정직원 채용 제안을 받았습니다.'
@@ -29,16 +34,16 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
           market.year < 1998
             ? '중견 제조 전자 현장직으로 바로 입사하기'
             : '중견 제조 IT 현장직으로 바로 입사하기',
-        detail: '20세부터 월급과 저축이 시작됩니다.',
-        effect: {
+        detail: '이른 나이에 월급과 저축이 시작됩니다.',
+        effect: (state) => ({
           setCareer: 'sme_office',
           setCareerTitle: '실무 기술직 사원',
           incomeDeltaMan: 3100,
           windfallCashMan: 600,
           statsDelta: { career: 6, literacy: 7, health: 1, happiness: 2 },
-          milestoneTag: '스무 살 조기 취업',
+          milestoneTag: `${formatKoreanYoungAge(state.age)} 조기 취업`,
           outcomeText: '남들보다 4년 먼저 월급을 받으며 종잣돈을 모으기 시작했습니다.',
-        },
+        }),
       },
       {
         id: 'work_and_night_uni',
@@ -76,7 +81,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 20,
     maxAge: 22,
     priority: 72,
-    title: '스물한 살 대학 방학의 선택',
+    title: (state) => `${formatKoreanYoungAge(state.age)} 대학 방학의 선택`,
     description:
       '동기들이 토익 학원, 인턴십, 장기 배낭여행으로 갈라집니다. 취업을 앞둔 방학을 어떻게 쓸지 정해야 합니다.',
     condition: (state) => state.career === 'student',
@@ -1603,9 +1608,9 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 40,
     maxAge: 48,
     priority: 78,
-    title: '마흔 중반 멈춰 선 연봉과 뒤늦은 각성',
-    description:
-      '마흔을 넘기고 통장과 노후 자금을 계산해 보니 이대로는 은퇴가 빠듯합니다. 지금이라도 소득과 자산 구조를 바꿔야 할지 결단할 때입니다.',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 멈춰 선 연봉과 뒤늦은 각성`,
+    description: (state) =>
+      `${state.age === 40 ? '마흔에 들어서' : '마흔을 넘기고'} 통장과 노후 자금을 계산해 보니 이대로는 은퇴가 빠듯합니다. 지금이라도 소득과 자산 구조를 바꿔야 할지 결단할 때입니다.`,
     condition: (state) => state.career !== 'student' && !state.flags.includes('late_awakening'),
     choices: [
       {
@@ -1716,7 +1721,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             targetBucket: 'usStockMan',
-            amountMan: 900,
+            amountMan: 1800,
             minBufferMan: 450,
             statsDelta: { literacy: 7, health: 4, happiness: 2 },
             successText: '학위 간판보다 현금을 분산 계좌에 일찍 넣는 쪽이 확실하다고 판단했습니다.',
@@ -1777,7 +1782,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'negotiate_advisor_role',
         label: '전문위원 직군으로 전환해 스트레스를 줄이기',
-        detail: '적당한 소득과 건강한 50대를 맞습니다.',
+        detail: '적당한 소득과 건강한 중후반을 지킵니다.',
         effect: {
           incomeMultiplier: 1.0,
           statsDelta: { health: 9, happiness: 8, literacy: 2 },
@@ -1806,7 +1811,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 49,
     maxAge: 56,
     priority: 80,
-    title: '50대 명예퇴직 위로금 제안',
+    title: (state) =>
+      state.age < 50 ? '40대 후반 명예퇴직 위로금 제안' : '50대 명예퇴직 위로금 제안',
     description:
       '회사에서 근속 연수에 따라 수억 원 가까운 명예퇴직 위로금을 내걸었습니다. 남을지, 목돈을 쥐고 제2의 일을 찾을지 결정해야 합니다.',
     condition: (state) =>
@@ -1823,7 +1829,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '퇴직소득세 감면과 현금흐름을 확보하며 가벼운 일로 옮깁니다.',
         effect: {
           setCareer: 'freelancer',
-          setCareerTitle: '50대 컨설턴트',
+          setCareerTitle: '독립 경력 컨설턴트',
           windfallCashMan: 3600,
           usStockDeltaMan: 1200,
           incomeMultiplier: 0.58,
@@ -1890,18 +1896,18 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             ? '명예퇴직금으로 빚을 정리하고 소도시로 내려가기'
             : '명예퇴직금을 쥐고 생활비 적은 소도시로 내려가기',
         detail: '고정비를 크게 낮추고 건강한 지방 노후를 일찍 시작합니다.',
-        effect: {
+        effect: (state) => ({
           setCareer: 'freelancer',
-          setCareerTitle: '귀촌 50대 생활인',
+          setCareerTitle: '소도시 귀촌 생활인',
           setRegion: 'rural_town',
           windfallCashMan: 3200,
           incomeMultiplier: 0.52,
           livingCostDeltaMan: -340,
           statsDelta: { health: 8, happiness: 8, literacy: 3, career: -5 },
           addFlags: ['rural_homestead'],
-          milestoneTag: '50대 소도시 귀촌 전환',
-          outcomeText: '명예퇴직금으로 숨통을 트고 생활비 부담이 적은 소도시에서 여유로운 50대를 열었습니다.',
-        },
+          milestoneTag: state.age < 50 ? '40대 후반 소도시 귀촌' : '50대 소도시 귀촌 전환',
+          outcomeText: '명예퇴직금으로 숨통을 트고 생활비 부담이 적은 소도시에서 여유로운 새 일상을 열었습니다.',
+        }),
       },
     ],
   },
@@ -1911,7 +1917,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 52,
     maxAge: 58,
     priority: 64,
-    title: '50대 중반 경력 살린 자문과 강의',
+    title: (state) => `${formatDecadeSubBand(state.age)} 경력 살린 자문과 강의`,
     description:
       '수십 년간 쌓은 현장 경험을 들려 달라는 업계 자문과 대학 특강 의뢰가 들어옵니다.',
     condition: (state) => state.career !== 'student',
@@ -2625,7 +2631,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 42,
     maxAge: 52,
     priority: 30,
-    title: '마흔 중반 커리어 중간 점검',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 커리어 중간 점검`,
     description:
       '입사 동기들이 하나둘 다른 길로 흩어집니다. 남은 직장 생활 10년을 어떤 전략으로 보낼지 정리할 시점입니다.',
     condition: (state) => state.career !== 'student' && state.career !== 'retired',
@@ -3670,7 +3676,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 45,
     maxAge: 56,
     priority: 26,
-    title: '50대 앞둔 처우 재협상',
+    title: (state) => (state.age < 50 ? '50대 앞둔 처우 재협상' : '50대 연차 처우 재협상'),
     description:
       '연차가 높아지면서 회사에서 연봉 인상 폭을 줄이려 합니다. 그동안의 기여를 어떻게 증명할지 고민됩니다.',
     condition: (state) => state.career !== 'student' && state.career !== 'fulltime_trader',

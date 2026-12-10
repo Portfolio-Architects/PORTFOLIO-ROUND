@@ -36,6 +36,10 @@ export interface ResultBeatPayload {
   choiceLabel: string;
   outcomeText: string;
   netWorthDeltaMan: number;
+  choiceNetWorthDeltaMan?: number;
+  marketCompoundDeltaMan?: number;
+  cashflowDeltaMan?: number;
+  fromYear?: number;
   statDeltas: LifeSimState['lastStatDeltas'];
   tone: 'positive' | 'negative' | 'neutral';
 }
@@ -384,23 +388,24 @@ export function buildResultBeatIfMajor(
   nextState: LifeSimState,
 ): ResultBeatPayload | null {
   if (nextState.phase !== 'playing' || !nextState.lastTransition) return null;
-  const latestEntry = nextState.chronicle[nextState.chronicle.length - 1];
+  const latestEntry = nextState.chronicle[0];
   if (!latestEntry) return null;
 
   const tr = nextState.lastTransition;
   const prevEvId = latestEntry.eventId;
   const isSameYearCrisis = tr.yearsElapsed === 0;
-  const isNamedMilestone = Boolean(latestEntry.isMilestone && latestEntry.milestoneTag);
   const isMajorEvent =
     BEAT_TRIGGER_EVENT_IDS.has(prevEvId) ||
     BEAT_TRIGGER_EVENT_PREFIXES.some((p) => prevEvId.startsWith(p));
-  const isBigNetWorthSwing = prevState.age >= 20 && Math.abs(tr.netWorthDeltaMan) >= 4500;
+  const choiceDelta = tr.choiceNetWorthDeltaMan ?? tr.netWorthDeltaMan;
+  const isBigNetWorthSwing =
+    prevState.age >= 20 &&
+    (Math.abs(choiceDelta) >= 4500 || Math.abs(tr.netWorthDeltaMan) >= 14000);
   const isBioUpgrade = nextState.bioAugmentLevel > prevState.bioAugmentLevel;
   const isHomeChange = prevState.housing !== 'owner' && nextState.housing === 'owner';
 
   if (
     !isSameYearCrisis &&
-    !isNamedMilestone &&
     !isMajorEvent &&
     !isBigNetWorthSwing &&
     !isBioUpgrade &&
@@ -414,10 +419,11 @@ export function buildResultBeatIfMajor(
     tr.statDeltas.literacy +
     tr.statDeltas.happiness +
     tr.statDeltas.health;
+  const toneBasisDelta = Math.abs(choiceDelta) >= 2500 ? choiceDelta : tr.netWorthDeltaMan;
   const tone: ResultBeatPayload['tone'] =
-    tr.netWorthDeltaMan <= -2500 || statSum <= -6
+    toneBasisDelta <= -2500 || statSum <= -6
       ? 'negative'
-      : tr.netWorthDeltaMan >= 2500 || statSum >= 8
+      : toneBasisDelta >= 2500 || statSum >= 8
         ? 'positive'
         : 'neutral';
 
@@ -426,6 +432,7 @@ export function buildResultBeatIfMajor(
     age: latestEntry.age,
     fromAge: tr.fromAge,
     toAge: tr.toAge,
+    fromYear: tr.fromYear,
     toYear: tr.toYear,
     yearsElapsed: tr.yearsElapsed,
     headlineTag:
@@ -441,6 +448,9 @@ export function buildResultBeatIfMajor(
     choiceLabel: tr.choiceLabel,
     outcomeText: tr.outcomeText,
     netWorthDeltaMan: tr.netWorthDeltaMan,
+    choiceNetWorthDeltaMan: tr.choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan: tr.marketCompoundDeltaMan,
+    cashflowDeltaMan: tr.cashflowDeltaMan,
     statDeltas: tr.statDeltas,
     tone,
   };

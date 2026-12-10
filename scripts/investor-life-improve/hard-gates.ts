@@ -23,6 +23,7 @@ import {
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
+  auditEventAgeCopyConsistency,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
@@ -374,9 +375,10 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...eraDetails.slice(0, 6));
   }
 
-  // Gate 3: AGENTS.md writing compliance + anti-telegraphing + mobile label ergonomics across all events and all 60 endings
+  // Gate 3: AGENTS.md writing compliance + age-copy consistency + anti-telegraphing + mobile label ergonomics across all events and all 60 endings
   const writingViolations = [
     ...auditEventWritingCompliance(allEvents),
+    ...auditEventAgeCopyConsistency(allEvents),
     ...auditChoiceTelegraphing(allEvents),
     ...auditChoiceLabelErgonomics(allEvents),
     ...auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS),

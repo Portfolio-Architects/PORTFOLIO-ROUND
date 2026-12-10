@@ -1420,7 +1420,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'arc_corp_prep_planb',
         label: '사내 정치 피로감을 느끼고 외부 이직과 독립 대비 시작하기',
-        detail: '임원 가능성과 승진 속도는 낮아지지만 마흔 이후 생존 준비를 미리 합니다.',
+        detail: '임원 가능성과 승진 속도는 낮아지지만 중년 이후 생존 준비를 미리 합니다.',
         effect: {
           incomeMultiplier: 0.96,
           statsDelta: { literacy: 5, health: 4, happiness: 3 },
@@ -1443,7 +1443,12 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 52,
     priority: 10,
     isScheduledOnly: true,
-    title: '임원 최종 등용과 마흔의 희망퇴직 권고',
+    title: (state) =>
+      state.age < 40
+        ? '임원 최종 등용과 조기 희망퇴직 권고'
+        : state.age < 50
+          ? '임원 최종 등용과 마흔의 희망퇴직 권고'
+          : '임원 최종 등용과 50대 희망퇴직 권고',
     description:
       '연말 인사 발표를 앞두고 인사팀 면담 자리에 불려 갔습니다. 임원 승진 계약서와 희망퇴직 안내서가 같은 시기에 돌고 있습니다.',
     condition: (state) => state.flags.includes('arc_corporate_active'),
@@ -1499,7 +1504,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 delayYears: 3,
                 windowYears: 3,
               },
-              milestoneTag: '마흔의 희망퇴직',
+              milestoneTag:
+                state.age < 40 ? '조기 희망퇴직' : state.age < 50 ? '마흔의 희망퇴직' : '50대 희망퇴직',
               outcomeText: '최종 명단에서 고배를 마시고 권고 퇴직 위로금을 받으며 회사를 나왔습니다.',
             },
           });
@@ -1507,7 +1513,12 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_corp_voluntary_exit',
-        label: '희망퇴직 위로금을 챙겨 마흔에 새로운 생계 판 짜기',
+        label: (state) =>
+          state.age < 40
+            ? '희망퇴직 위로금을 챙겨 일찍 새 생계 판 짜기'
+            : state.age < 50
+              ? '희망퇴직 위로금을 챙겨 마흔에 새 생계 판 짜기'
+              : '희망퇴직 위로금을 챙겨 50대에 새 생계 판 짜기',
         detail: '위로금을 확보하지만 연봉이 크게 줄어 재설계가 필요합니다.',
         effect: {
           setCareer: 'freelancer',
@@ -3202,7 +3213,10 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 34,
     maxAge: 46,
     priority: 64,
-    title: '마흔 앞둔 전문 자격과 제2 커리어 도전',
+    title: (state) =>
+      state.age < 40
+        ? '마흔 앞둔 전문 자격과 제2 커리어 도전'
+        : '40대 전문 자격과 제2 커리어 도전',
     description:
       '지금 직무만으로는 50대 이후가 불안해집니다. 전문 자격증 시험을 준비하거나 완전히 다른 전문 분야로 갈아탈지 결정할 시기입니다.',
     condition: (state) =>
@@ -3482,7 +3496,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
     isScheduledOnly: true,
     title: '새 명함과 인생 2막의 정착',
     description:
-      '마흔 전후에 내린 커리어 전환의 긴 여정이 마무리에 닿았습니다. 정년 이후까지 이어 갈 일과 자산 구조를 확정합니다.',
+      '전문 자격과 커리어 전환의 긴 여정이 마무리에 닿았습니다. 정년 이후까지 이어 갈 일과 자산 구조를 확정합니다.',
     condition: (state) => state.flags.includes('arc_pivot_active'),
     choices: [
       {
@@ -3503,7 +3517,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 addFlags: ['arc_pivot_success'],
                 removeFlags: ['arc_pivot_active'],
                 milestoneTag: '제2 커리어 전문가 정착',
-                outcomeText: '마흔의 도전이 50대 후반까지 이어지는 단단한 전문 소득 기반이 되었습니다.',
+                outcomeText: '중년의 전환 도전이 은퇴 앞까지 이어지는 단단한 전문 소득 기반이 되었습니다.',
               }
             : {
                 cashDeltaMan: -400,

@@ -1,9 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GA4_IGNORE_STORAGE_KEY, isValidGa4MeasurementId } from '@second-order/shared';
 import {
   buildGa4InlineBootstrapScript,
   isNonProductionAnalyticsHost,
 } from '../src/lib/analytics.js';
+import {
+  CLIENT_GA4_IGNORE_STORAGE_KEY,
+  collectCrossedLifeMilestones,
+  toBirthDecade,
+  toTopPercentileBand,
+  trackGa4Event,
+  trackLifeAbandon,
+  trackLifeBirthRoll,
+  trackLifeComplete,
+  trackLifeEndingReaction,
+  trackLifeMilestonesForTurn,
+  trackLifePlayStart,
+  trackLifeShare,
+  trackLifeStatsSubmit,
+  trackToolFirstInteract,
+  trackToolNextClick,
+  trackToolOptionSelect,
+  trackToolRankingSubmit,
+  trackToolShare,
+  type LifeMilestoneKey,
+} from '../src/lib/analytics-events.js';
 
 interface SandboxOptions {
   href: string;
@@ -170,5 +191,309 @@ describe('GA4 measurement ID validation & self-visit exclusion bootstrap', () =>
       throwOnStorage: true,
     });
     expect(res.appendedScripts).toHaveLength(1);
+  });
+});
+
+interface ClientWindowMockOptions {
+  hostname?: string;
+  webdriver?: boolean;
+  ignored?: boolean;
+  throwOnStorage?: boolean;
+  withGtag?: boolean;
+}
+
+function installClientWindowMock(options: ClientWindowMockOptions = {}) {
+  const calls: Array<unknown[]> = [];
+  const gtag = (...args: unknown[]) => {
+    calls.push(args);
+  };
+  const storageMap = new Map<string, string>();
+  if (options.ignored) {
+    storageMap.set(CLIENT_GA4_IGNORE_STORAGE_KEY, '1');
+  }
+
+  const windowObj: Record<string, unknown> = {
+    location: {
+      hostname: options.hostname ?? 'roundfolio.net',
+    },
+    navigator: {
+      webdriver: options.webdriver ?? false,
+    },
+    localStorage: {
+      getItem(key: string) {
+        if (options.throwOnStorage) throw new Error('Storage disabled');
+        return storageMap.get(key) ?? null;
+      },
+    },
+  };
+  if (options.withGtag !== false) {
+    windowObj.gtag = gtag;
+  }
+
+  vi.stubGlobal('window', windowObj);
+  return { calls, windowObj };
+}
+
+describe('GA4 custom event tracking helpers', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps client ignore storage key synced with @second-order/shared', () => {
+    expect(CLIENT_GA4_IGNORE_STORAGE_KEY).toBe(GA4_IGNORE_STORAGE_KEY);
+  });
+
+  it('dispatches sanitized events only on production non-webdriver non-ignored sessions', () => {
+    const prod = installClientWindowMock();
+    expect(
+      trackGa4Event('tool_option_select', {
+        tool_id: 'us-stock-tax',
+        enabled: true,
+        empty: '   ',
+        missing: undefined,
+        badNum: Number.NaN,
+        longText: 'a'.repeat(120),
+      }),
+    ).toBe(true);
+    expect(prod.calls).toEqual([
+      [
+        'event',
+        'tool_option_select',
+        {
+          tool_id: 'us-stock-tax',
+          enabled: 1,
+          longText: 'a'.repeat(100),
+        },
+      ],
+    ]);
+
+    expect(trackGa4Event('BadEventName')).toBe(false);
+    expect(trackGa4Event('invalid-hyphen')).toBe(false);
+
+    for (const blocked of [
+      { hostname: 'localhost' },
+      { hostname: '127.0.0.1' },
+      { hostname: 'abc.portfolio-round.pages.dev' },
+      { webdriver: true },
+      { ignored: true },
+      { withGtag: false },
+    ]) {
+      const mock = installClientWindowMock(blocked);
+      expect(trackGa4Event('life_play_start', { birth_tier: 'middle' })).toBe(false);
+      expect(mock.calls).toEqual([]);
+    }
+
+    const storageErr = installClientWindowMock({ throwOnStorage: true });
+    expect(trackGa4Event('life_play_start', { birth_tier: 'middle' })).toBe(true);
+    expect(storageErr.calls).toHaveLength(1);
+  });
+
+  it('tracks /investor-life funnel milestones once per run without duplication', () => {
+    const mock = installClientWindowMock();
+    const sent = new Set<LifeMilestoneKey>();
+
+    expect(collectCrossedLifeMilestones(1, 5, sent)).toEqual([]);
+    expect(trackLifeMilestonesForTurn(3, 21, 'middle', sent)).toEqual(['turn_3', 'age_20']);
+    expect(trackLifeMilestonesForTurn(4, 25, 'middle', sent)).toEqual([]);
+    expect(trackLifeMilestonesForTurn(18, 62, 'middle', sent)).toEqual(['age_40', 'age_60']);
+    expect(trackLifeMilestonesForTurn(28, 84, 'middle', sent)).toEqual(['age_80']);
+    expect(trackLifeMilestonesForTurn(30, 90, 'middle', sent)).toEqual([]);
+
+    expect(mock.calls).toEqual([
+      ['event', 'life_milestone', { milestone: 'turn_3', age: 21, turn_count: 3, birth_tier: 'middle' }],
+      ['event', 'life_milestone', { milestone: 'age_20', age: 21, turn_count: 3, birth_tier: 'middle' }],
+      ['event', 'life_milestone', { milestone: 'age_40', age: 62, turn_count: 18, birth_tier: 'middle' }],
+      ['event', 'life_milestone', { milestone: 'age_60', age: 62, turn_count: 18, birth_tier: 'middle' }],
+      ['event', 'life_milestone', { milestone: 'age_80', age: 84, turn_count: 28, birth_tier: 'middle' }],
+    ]);
+  });
+
+  it('emits structured low-cardinality payloads for /investor-life and tax calculators', () => {
+    expect(toBirthDecade(1987)).toBe(1980);
+    expect(toTopPercentileBand(8)).toBe('top_10');
+    expect(toTopPercentileBand(22)).toBe('top_25');
+    expect(toTopPercentileBand(45)).toBe('top_50');
+    expect(toTopPercentileBand(78)).toBe('bottom_50');
+
+    const mock = installClientWindowMock();
+
+    trackLifeBirthRoll({
+      rollType: 'initial',
+      birthTier: 'lower',
+      birthYear: 1994,
+      birthRegion: 'seoul_other',
+    });
+    trackLifePlayStart({
+      birthTier: 'lower',
+      birthYear: 1994,
+      birthRegion: 'seoul_other',
+      isReplay: false,
+      fromSeed: true,
+    });
+    trackLifeAbandon({
+      age: 34,
+      turnCount: 7,
+      birthTier: 'lower',
+      birthYear: 1994,
+    });
+    trackLifeComplete({
+      birthTier: 'lower',
+      birthYear: 1994,
+      finalAge: 86,
+      turnCount: 31,
+      endReason: 'natural_passing',
+      wealthBand: '3_to_6eok',
+      lifeAxis: 'compound_investor',
+      estimatedTopPercentile: 18,
+    });
+    trackLifeEndingReaction({
+      reactionCode: 'fun',
+      lifeAxis: 'compound_investor',
+      endReason: 'natural_passing',
+    });
+    trackLifeStatsSubmit({
+      birthTier: 'lower',
+      lifeAxis: 'compound_investor',
+      wealthBand: '3_to_6eok',
+      status: 'recorded',
+    });
+    trackLifeShare({
+      method: 'download_png',
+      lifeAxis: 'compound_investor',
+      birthTier: 'lower',
+      wealthBand: '3_to_6eok',
+    });
+
+    trackToolFirstInteract('us-stock-tax', 'slider');
+    trackToolOptionSelect({
+      toolId: 'us-stock-tax',
+      optionGroup: 'strategy_switch',
+      optionValue: 'tlh',
+      enabled: true,
+      mode: 'simple',
+    });
+    trackToolRankingSubmit({
+      toolId: 'us-stock-tax',
+      grade: 'A',
+      strategyCode: 'tlh_split',
+      profileBand: 'gain_10m_50m',
+      status: 'recorded',
+    });
+    trackToolShare({
+      toolId: 'us-stock-tax',
+      method: 'copy_text',
+      grade: 'A',
+      strategyCode: 'tlh_split',
+    });
+    trackToolNextClick('us-stock-tax', 'tax-saving-accounts');
+
+    expect(mock.calls).toEqual([
+      [
+        'event',
+        'life_birth_roll',
+        { roll_type: 'initial', birth_tier: 'lower', birth_decade: 1990, birth_region: 'seoul_other' },
+      ],
+      [
+        'event',
+        'life_play_start',
+        {
+          birth_tier: 'lower',
+          birth_decade: 1990,
+          birth_region: 'seoul_other',
+          is_replay: 0,
+          from_seed: 1,
+        },
+      ],
+      [
+        'event',
+        'life_abandon',
+        {
+          age: 34,
+          turn_count: 7,
+          birth_tier: 'lower',
+          birth_decade: 1990,
+          transport_type: 'beacon',
+        },
+      ],
+      [
+        'event',
+        'life_complete',
+        {
+          birth_tier: 'lower',
+          birth_decade: 1990,
+          final_age: 86,
+          turn_count: 31,
+          end_reason: 'natural_passing',
+          wealth_band: '3_to_6eok',
+          life_axis: 'compound_investor',
+          top_percentile_band: 'top_25',
+        },
+      ],
+      [
+        'event',
+        'life_ending_reaction',
+        { reaction_code: 'fun', life_axis: 'compound_investor', end_reason: 'natural_passing' },
+      ],
+      [
+        'event',
+        'life_stats_submit',
+        {
+          birth_tier: 'lower',
+          life_axis: 'compound_investor',
+          wealth_band: '3_to_6eok',
+          status: 'recorded',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'download_png',
+          content_type: 'investor_life',
+          item_id: 'compound_investor',
+          birth_tier: 'lower',
+          wealth_band: '3_to_6eok',
+        },
+      ],
+      ['event', 'tool_first_interact', { tool_id: 'us-stock-tax', trigger: 'slider' }],
+      [
+        'event',
+        'tool_option_select',
+        {
+          tool_id: 'us-stock-tax',
+          option_group: 'strategy_switch',
+          option_value: 'tlh',
+          enabled: 1,
+          mode: 'simple',
+        },
+      ],
+      [
+        'event',
+        'tool_ranking_submit',
+        {
+          tool_id: 'us-stock-tax',
+          grade: 'A',
+          strategy_code: 'tlh_split',
+          profile_band: 'gain_10m_50m',
+          status: 'recorded',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'copy_text',
+          content_type: 'tool_result',
+          item_id: 'us-stock-tax',
+          grade: 'A',
+          strategy_code: 'tlh_split',
+        },
+      ],
+      [
+        'event',
+        'tool_next_click',
+        { from_tool_id: 'us-stock-tax', to_tool_id: 'tax-saving-accounts' },
+      ],
+    ]);
   });
 });

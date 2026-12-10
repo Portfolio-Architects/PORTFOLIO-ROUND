@@ -27,7 +27,12 @@ import type {
   LifeStats,
   PortfolioAllocation,
 } from '../../lib/investor-life/types.js';
-import { formatSignedMan, formatSignedPct, STAT_KEYS } from './investor-life-ui-helpers.js';
+import {
+  formatSignedMan,
+  formatSignedPct,
+  formatTurnDeltaBreakdown,
+  STAT_KEYS,
+} from './investor-life-ui-helpers.js';
 import { InvestorLifeHud } from './InvestorLifeHud.tsx';
 import {
   InvestorLifeChronicleList,
@@ -192,6 +197,20 @@ export default function InvestorLifePlayingStage({
   );
   const activeForeshadowing = useMemo(() => deriveActiveForeshadowing(simState), [simState]);
   const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
+  const lastTurnBreakdown = simState.lastTransition
+    ? formatTurnDeltaBreakdown(simState.lastTransition)
+    : null;
+  const pendingBeatBreakdown = pendingBeat
+    ? formatTurnDeltaBreakdown({
+        fromYear: pendingBeat.fromYear ?? pendingBeat.year,
+        toYear: pendingBeat.toYear,
+        yearsElapsed: pendingBeat.yearsElapsed,
+        netWorthDeltaMan: pendingBeat.netWorthDeltaMan,
+        choiceNetWorthDeltaMan: pendingBeat.choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: pendingBeat.marketCompoundDeltaMan,
+        cashflowDeltaMan: pendingBeat.cashflowDeltaMan,
+      })
+    : null;
 
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
@@ -251,6 +270,14 @@ export default function InvestorLifePlayingStage({
                   </span>
                 )}
               </div>
+              {lastTurnBreakdown && (
+                <p
+                  data-testid="il-last-nw-breakdown"
+                  className="mt-0.5 tabular-num text-[10.5px] leading-[1.35] text-[var(--ink-muted)] lg:text-[11.5px]"
+                >
+                  {lastTurnBreakdown}
+                </p>
+              )}
               {simState.lastTransition.skippedNote && (
                 <p className="mt-0.5 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
                   {simState.lastTransition.skippedNote}
@@ -334,6 +361,14 @@ export default function InvestorLifePlayingStage({
                         );
                       })}
                     </div>
+                  )}
+                  {pendingBeatBreakdown && (
+                    <p
+                      data-testid="il-result-beat-breakdown"
+                      className="mt-1.5 tabular-num text-[11.5px] text-[var(--ink-muted)] lg:text-[12.5px]"
+                    >
+                      {pendingBeatBreakdown}
+                    </p>
                   )}
                 </div>
 

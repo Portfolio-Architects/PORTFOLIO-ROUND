@@ -1,4 +1,5 @@
 import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
+import { formatKoreanNativeAgeBand } from './era-context.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
 
@@ -100,7 +101,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           pensionDeltaMan: 960,
           statsDelta: { happiness: 6, health: 2 },
           investDepthDelta: 0,
-          outcomeText: '당장 매달 통장에 찍히는 연금 덕분에 60대 초반 생활이 한결 넉넉해졌습니다.',
+          outcomeText: '당장 매달 통장에 찍히는 연금 덕분에 은퇴 초반 생활이 한결 넉넉해졌습니다.',
         },
       },
       {
@@ -149,7 +150,8 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 70,
     priority: 72,
     depthAffinity: 'everyday',
-    title: '60대 재취업과 동네 소일거리 제안',
+    title: (state) =>
+      state.age < 70 ? '60대 재취업과 동네 소일거리 제안' : '70대 소일거리와 현장 자문 제안',
     description:
       '오랜 경력을 알고 찾아온 지인이 일주일에 사흘만 나와 일을 봐 달라고 합니다. 체력과 수입, 여유 사이에서 고민됩니다.',
     choices: [
@@ -536,7 +538,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 86,
     priority: 76,
     depthAffinity: 'everyday',
-    title: '일흔 너머 찾아온 큰 수술과 간병비 걱정',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 찾아온 큰 수술과 간병비 걱정`,
     description:
       '관절과 혈관 검진에서 수술이 필요하다는 소견이 나왔습니다. 치료 수준과 간병 방식을 어떻게 정할지 가족과 의논합니다.',
     choices: [
@@ -759,7 +761,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 94,
     priority: 68,
     depthAffinity: 'everyday',
-    title: '일흔 중반, 거동과 노후 돌봄 거처 결정',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 거동과 노후 돌봄 거처 결정`,
     description:
       '혼자 장을 보고 집안일을 챙기기가 예전 같지 않습니다. 앞으로의 돌봄과 생활 방식을 어떻게 꾸릴지 정합니다.',
     choices: [
@@ -822,7 +824,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 96,
     priority: 58,
     depthAffinity: 'practical',
-    title: '여든을 앞두고 흩어진 통장과 자산 정리하기',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 흩어진 통장과 자산 정리하기`,
     description:
       '평생 쓰던 은행 통장과 증권 계좌, 서류가 여러 곳에 흩어져 있습니다. 지금 한 번 깔끔하게 모아 둘지 고민합니다.',
     choices: [
@@ -845,7 +847,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           setAllocation: { cashPct: 25, krStockPct: 20, usStockPct: 55, highRiskPct: 0 },
           statsDelta: { literacy: 9, career: 3, happiness: 4 },
           investDepthDelta: 5,
-          outcomeText: '여든 이후에도 시간은 남아 있다며 글로벌 지수 중심 구성을 유지했습니다.',
+          outcomeText: '앞으로도 살아갈 세월이 남아 있다며 글로벌 지수 중심 구성을 유지했습니다.',
         },
       },
       {
@@ -867,20 +869,20 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 100,
     priority: 74,
     depthAffinity: 'everyday',
-    title: '여든의 유언장과 마지막 유산 정리',
-    description:
-      '지나온 팔십 년을 돌아보며 남길 것과 정리할 것을 차분히 적어 내려갑니다. 어떤 뜻을 유언장에 담을까요.',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 유언장과 마지막 유산 정리`,
+    description: (state) =>
+      `지나온 ${state.age}년의 세월을 돌아보며 남길 것과 정리할 것을 차분히 적어 내려갑니다. 어떤 뜻을 유언장에 담을까요.`,
     choices: [
       {
         id: 'will_equal_family_share',
         label: '분쟁이 없도록 가족에게 공평하고 투명한 배분 원칙 남기기',
         detail: '떠난 뒤에도 가족의 화목을 지킵니다.',
-        effect: {
+        effect: (state) => ({
           statsDelta: { happiness: 9, literacy: 6, health: 4 },
           investDepthDelta: 0,
-          milestoneTag: '여든의 유언 정리',
+          milestoneTag: `${state.age}세 유언 정리`,
           outcomeText: '서운함이 남지 않도록 뜻을 또렷이 적어 두며 평온한 마음을 얻었습니다.',
-        },
+        }),
       },
       {
         id: 'will_spend_on_life_now',
@@ -960,8 +962,8 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     priority: 62,
     depthAffinity: 'everyday',
     title: '예상보다 길어진 세월과 생활비 조절',
-    description:
-      '팔십을 훌쩍 넘기고 보니 젊을 때 계산했던 것보다 세월이 훨씬 길게 이어집니다. 남은 자산과 생활비 속도를 다시 맞춥니다.',
+    description: (state) =>
+      `어느덧 ${state.age}세에 닿고 보니 젊을 때 계산했던 것보다 세월이 훨씬 길게 이어집니다. 남은 자산과 생활비 속도를 다시 맞춥니다.`,
     choices: [
       {
         id: 'long_simplify_budget',
@@ -1050,7 +1052,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 128,
     priority: 48,
     depthAffinity: 'everyday',
-    title: '구순 너머, 햇볕 드는 창가의 고요한 가을',
+    title: (state) => `${formatKoreanNativeAgeBand(state.age)}, 햇볕 드는 창가의 고요한 가을`,
     description:
       '세상이 몇 번이나 바뀌는 동안 수많은 계절을 건너왔습니다. 맑은 가을 햇볕 아래 오늘 하루를 어떻게 보낼까요.',
     choices: [
@@ -1328,7 +1330,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'aged_plan_longer_career',
-        label: '예순 이후에도 일할 수 있는 전문 자격과 건강 체력 다지기',
+        label: (state) =>
+          state.age < 60
+            ? '예순 이후에도 일할 수 있는 전문 자격과 건강 체력 다지기'
+            : '나이 들어서도 이어 갈 소일거리와 건강 체력 다지기',
         detail: '오래 일할 수 있는 실력과 몸이 최고의 연금이 됩니다.',
         effect: {
           statsDelta: { career: 7, health: 6, happiness: 2 },
@@ -1701,7 +1706,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '자산 일부를 헐어 최신 차세대 부품으로 업그레이드하기',
         detail: '120~130세 구간까지 안정적으로 수명을 더 늘립니다.',
         condition: (state) => state.cashMan + state.krStockMan + state.usStockMan >= 4000,
-        effect: {
+        effect: (state) => ({
           cashDeltaMan: -3200,
           bioAugmentDelta: 1,
           bioMaintenanceDeltaMan: 450,
@@ -1709,8 +1714,11 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           investDepthDelta: 1,
           removeFlags: ['bio_maintenance_unpaid'],
           milestoneTag: '인공장기 2차 업그레이드',
-          outcomeText: '새 부품으로 교체하고 나니 한 세기를 훌쩍 넘긴 나이에도 또렷한 활력이 돌아왔습니다.',
-        },
+          outcomeText:
+            state.age >= 100
+              ? '새 부품으로 교체하고 나니 백 세를 넘긴 나이에도 또렷한 활력이 돌아왔습니다.'
+              : `새 부품으로 교체하고 나니 ${state.age}세의 나이에도 또렷한 활력이 돌아왔습니다.`,
+        }),
       },
       {
         id: 'maint_downgrade_economy',
@@ -1763,9 +1771,14 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     maxYear: 2160,
     priority: 66,
     depthAffinity: 'everyday',
-    title: '신경 기억 보조 칩과 한 세기의 기억 보존',
-    description:
-      '백 세 가까이 살다 보니 오래전 가족의 얼굴과 목소리가 흐려지기 시작합니다. 기억을 보존해 주는 신경 보조 칩 이식을 제안받았습니다.',
+    title: (state) =>
+      state.age >= 95
+        ? '신경 기억 보조 칩과 한 세기의 기억 보존'
+        : '신경 기억 보조 칩과 평생의 기억 보존',
+    description: (state) =>
+      state.age >= 95
+        ? '백 세 가까이 살다 보니 오래전 가족의 얼굴과 목소리가 흐려지기 시작합니다. 기억을 보존해 주는 신경 보조 칩 이식을 제안받았습니다.'
+        : `긴 세월을 건너 ${state.age}세에 닿다 보니 오래전 가족의 얼굴과 목소리가 흐려지기 시작합니다. 기억을 보존해 주는 신경 보조 칩 이식을 제안받았습니다.`,
     choices: [
       {
         id: 'memchip_implant',
@@ -1776,7 +1789,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           bioMaintenanceDeltaMan: 240,
           statsDelta: { health: 6, happiness: 5, literacy: 6, career: 3 },
           investDepthDelta: 2,
-          rippleLabel: '신경 기억 보조 칩으로 한 세기의 추억을 지켜 냄',
+          rippleLabel:
+            state.age >= 95
+              ? '신경 기억 보조 칩으로 한 세기의 추억을 지켜 냄'
+              : '신경 기억 보조 칩으로 평생의 추억을 지켜 냄',
           outcomeText: '잊혀 가던 어린 시절 골목 풍경과 가족의 웃음소리가 다시 선명하게 떠올랐습니다.',
         }),
       },
@@ -1816,23 +1832,29 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     depthAffinity: 'practical',
     condition: (state) => state.bioAugmentLevel >= 1,
     title: '백 세 시대의 새로운 일과 원격 자문',
-    description:
-      '바이오 시술로 건강을 되찾고 나니 80~90대에도 일할 기력이 충분합니다. 한 세기를 건넌 통찰을 필요로 하는 자리가 들어왔습니다.',
+    description: (state) =>
+      `바이오 시술로 건강을 되찾고 나니 ${state.age}세에도 일할 기력이 충분합니다. ${state.age >= 100 ? '한 세기를 건넌' : '긴 세월을 건넌'} 통찰을 필요로 하는 자리가 들어왔습니다.`,
     choices: [
       {
         id: 'cent_take_advisory',
         label: '오랜 경험과 역사 감각을 살려 원격 자문역 맡기',
         detail: '바이오 유지비를 보태고 활력을 유지합니다.',
-        effect: {
+        effect: (state) => ({
           cashDeltaMan: 1600,
           statsDelta: { career: 5, happiness: 7, health: 2 },
           investDepthDelta: 2,
-          outcomeText: '한 세기 넘는 경제사를 몸으로 겪은 조언이 젊은 세대에게 큰 울림을 주었습니다.',
-        },
+          outcomeText:
+            state.age >= 100
+              ? '한 세기 넘는 경제사를 몸으로 겪은 조언이 젊은 세대에게 큰 울림을 주었습니다.'
+              : '수십 년의 경제사를 몸으로 겪은 조언이 젊은 세대에게 큰 울림을 주었습니다.',
+        }),
       },
       {
         id: 'cent_teach_history',
-        label: '젊은 세대에게 지난 100년의 생활사와 경제사를 들려주기',
+        label: (state) =>
+          state.age >= 100
+            ? '젊은 세대에게 지난 100년의 생활사와 경제사를 들려주기'
+            : '젊은 세대에게 평생 겪은 생활사와 경제사를 들려주기',
         detail: '돈보다 세대를 잇는 보람을 얻습니다.',
         effect: {
           statsDelta: { happiness: 11, health: 5, literacy: 3 },
@@ -1869,7 +1891,9 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     description: (state) =>
       state.flags.includes('has_child')
         ? '4대가 한 식탁에 둘러앉는 시대가 되었습니다. 오래 사는 어른의 유지비와 젊은 세대의 출발선 지원 사이에서 솔직한 대화가 오갑니다.'
-        : '백 살 가까이 살아가며 여러 세대 아래 청년들과 교류하는 시대가 되었습니다. 내 노후 유지비와 다음 세대 지원 사이에서 마음을 정합니다.',
+        : state.age >= 95
+          ? '백 살 가까이 살아가며 여러 세대 아래 청년들과 교류하는 시대가 되었습니다. 내 노후 유지비와 다음 세대 지원 사이에서 마음을 정합니다.'
+          : `${state.age}세까지 살아가며 여러 세대 아래 청년들과 교류하는 시대가 되었습니다. 내 노후 유지비와 다음 세대 지원 사이에서 마음을 정합니다.`,
     choices: [
       {
         id: 'gen_early_seed_share',
@@ -1896,9 +1920,14 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           livingCostDeltaMan: -120,
           statsDelta: { literacy: 9, health: 6, happiness: 5 },
           investDepthDelta: 2,
-          outcomeText: state.flags.includes('has_child')
-            ? '백 살이 넘어도 자식에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.'
-            : '백 살이 넘어도 남에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.',
+          outcomeText:
+            state.age >= 100
+              ? state.flags.includes('has_child')
+                ? '백 살이 넘어도 자식에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.'
+                : '백 살이 넘어도 남에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.'
+              : state.flags.includes('has_child')
+                ? '나이가 들어도 자식에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.'
+                : '나이가 들어도 남에게 손 벌리지 않는 꼿꼿한 어른으로 존경받았습니다.',
         }),
       },
       {
@@ -2007,9 +2036,9 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
     priority: 99,
     depthAffinity: 'everyday',
     condition: (state) => state.bioAugmentLevel >= 2,
-    title: '115세 너머, 유한한 생의 마지막 갈림길',
-    description:
-      '백십 년을 훌쩍 넘겨 두 세기를 건너온 끝에, 육신과 기계 장치 모두 마지막 한계선에 닿았습니다. 이 긴 여행을 어떻게 매듭지을까요.',
+    title: (state) => `${state.age}세, 유한한 생의 마지막 갈림길`,
+    description: (state) =>
+      `${state.age}년의 긴 세월을 건너온 끝에, 육신과 기계 장치 모두 마지막 한계선에 닿았습니다. 이 긴 여행을 어떻게 매듭지을까요.`,
     choices: [
       {
         id: 'transcend_digital_mind',

@@ -44,6 +44,11 @@ import {
 } from '../src/lib/investor-life/engine.js';
 import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
 import {
+  formatDecadeSubBand,
+  formatKoreanNativeAgeBand,
+  formatKoreanYoungAge,
+} from '../src/lib/investor-life/era-context.js';
+import {
   getBioAugmentMortalityMultiplier,
   getEraMedicineMultiplier,
 } from '../src/lib/investor-life/mortality.js';
@@ -61,6 +66,7 @@ import {
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
   auditEndingsWritingCompliance,
+  auditEventAgeCopyConsistency,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
   auditHumanCommonSenseDilemma,
@@ -3818,5 +3824,230 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       },
     ]);
     expect(telegraphViolations.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('모든 이벤트의 제목·설명·선택지·결과·직함 문구가 실제 발동 가능 나이(minAge..maxAge 및 예약 구간)와 모순되지 않는다', () => {
+    // 1. Live event pool must have zero age-copy mismatches across every reachable age
+    const poolViolations = auditEventAgeCopyConsistency(ALL_LIFE_EVENTS);
+    expect(
+      poolViolations,
+      poolViolations.map((v) => v.detail).join('\n'),
+    ).toEqual([]);
+
+    // 2. Regression check for the reported 83세 "일흔 중반" bug & persistent age-hardcoded careerTitle
+    expect(formatKoreanNativeAgeBand(72)).toBe('일흔 초반');
+    expect(formatKoreanNativeAgeBand(75)).toBe('일흔 중반');
+    expect(formatKoreanNativeAgeBand(80)).toBe('여든');
+    expect(formatKoreanNativeAgeBand(83)).toBe('여든 초반');
+    expect(formatKoreanNativeAgeBand(94)).toBe('아흔 중반');
+    expect(formatKoreanNativeAgeBand(100)).toBe('백 세');
+    expect(formatDecadeSubBand(38)).toBe('30대 후반');
+    expect(formatDecadeSubBand(55)).toBe('50대 중반');
+    expect(formatKoreanYoungAge(12)).toBe('열두 살');
+    expect(formatKoreanYoungAge(17, 'short')).toBe('열일곱');
+
+    const caregiverEv = ALL_LIFE_EVENTS.find((e) => e.id === 'senior_76_caregiver_plan')!;
+    const base = startPlayingLife(createInitialLifeState(2026));
+    const m2064 = resolveMarketYear(2064, 'expansion', 2064).market;
+    const titleAt83 = resolveEventTitle(caregiverEv, { ...base, age: 83, year: 2064, currentMarket: m2064 }, m2064);
+    expect(titleAt83).toBe('여든 초반, 거동과 노후 돌봄 거처 결정');
+
+    const mockInvestEv = ALL_LIFE_EVENTS.find((e) => e.id === 'youth_17_mock_investing')!;
+    expect(mockInvestEv.condition?.({ ...base, age: 18 }, base.currentMarket)).toBe(true);
+    expect(mockInvestEv.condition?.({ ...base, age: 19 }, base.currentMarket)).toBe(false);
+
+    // 3. Synthetic age-copy mismatch is caught reliably by the audit
+    const syntheticViolations = auditEventAgeCopyConsistency([
+      {
+        id: 'synth_age_mismatch',
+        category: 'life',
+        minAge: 72,
+        maxAge: 94,
+        title: '일흔 중반, 거동과 노후 돌봄 거처 결정',
+        description: '설명입니다.',
+        choices: [
+          {
+            id: 'c1',
+            label: '선택 1',
+            detail: '설명',
+            effect: { setCareerTitle: '50대 컨설턴트', outcomeText: '결과' },
+          },
+          {
+            id: 'c2',
+            label: '선택 2',
+            detail: '설명',
+            effect: { outcomeText: '결과' },
+          },
+          {
+            id: 'c3',
+            label: '선택 3',
+            detail: '설명',
+            effect: { outcomeText: '결과' },
+          },
+        ],
+      },
+    ]);
+    expect(syntheticViolations.some((v) => v.field === 'title')).toBe(true);
+    expect(syntheticViolations.some((v) => v.field.includes('setCareerTitle'))).toBe(true);
+  });
+
+  it('자산 배분 선택지 실리밸런싱, 목표비중 기반 적자 인출, 미래 복리 양(+)의 실질 수익률 및 턴 순자산 분해 항등식을 보장한다', () => {
+    const base = startPlayingLife(createInitialLifeState(2064));
+    const flatMarket = {
+      ...resolveMarketYear(2064, 'sideways', 2064).market,
+      kospiPct: 0.95,
+      usStockKrwPct: 1.3,
+      highRiskPct: 2.0,
+      housingPct: 0.25,
+      depositRatePct: 0,
+      inflationPct: 0,
+      loanRatePct: 2.5,
+    };
+
+    // 1. Choosing a setAllocation card actually rebalances existing liquid buckets (zero net-worth creation)
+    const simplifyEv = ALL_LIFE_EVENTS.find((e) => e.id === 'senior_78_simplify_assets')!;
+    const retireeBefore: LifeSimState = {
+      ...base,
+      age: 78,
+      year: 2060,
+      career: 'retired',
+      careerTitle: '은퇴 생활인',
+      housing: 'parents',
+      cashMan: 1000,
+      krStockMan: 1000,
+      usStockMan: 12000,
+      highRiskMan: 6000,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 2200,
+      annualLivingCostMan: 1800,
+      allocation: { cashPct: 10, krStockPct: 10, usStockPct: 60, highRiskPct: 20 },
+      flags: ['senior_pension_initialized'],
+      currentMarket: flatMarket,
+      currentEvent: simplifyEv,
+    };
+    const afterSimplify = resolveYearlyChoice(retireeBefore, 'simp_consolidate_safe');
+    expect(afterSimplify.allocation).toEqual({
+      cashPct: 60,
+      krStockPct: 15,
+      usStockPct: 25,
+      highRiskPct: 0,
+    });
+    expect(afterSimplify.highRiskMan).toBe(0);
+    expect(afterSimplify.cashMan).toBeGreaterThanOrEqual(9000);
+    expect(afterSimplify.lastTransition?.choiceNetWorthDeltaMan).toBe(0);
+
+    // 2. Multi-year senior deficit trims overweight risk assets first rather than draining cash to 0%
+    const neutralSeniorEv = ALL_LIFE_EVENTS.find((e) => e.id === 'senior_76_caregiver_plan')!;
+    const overweightRetiree: LifeSimState = {
+      ...retireeBefore,
+      age: 76,
+      year: 2058,
+      cashMan: 3000,
+      krStockMan: 1000,
+      usStockMan: 14000,
+      highRiskMan: 2000,
+      annualPensionMan: 800,
+      annualLivingCostMan: 2400,
+      allocation: { cashPct: 50, krStockPct: 20, usStockPct: 30, highRiskPct: 0 },
+      currentEvent: neutralSeniorEv,
+    };
+    const afterDrawdown = resolveYearlyChoice(overweightRetiree, 'care_home_helper_service');
+    expect(afterDrawdown.cashMan).toBeGreaterThan(2000);
+    expect(afterDrawdown.highRiskMan).toBeLessThan(2000);
+    expect(afterDrawdown.usStockMan).toBeLessThan(14000);
+
+    // 3. Exact accounting identity across every turn of 30 full runs: choice + market + cashflow === total
+    for (let s = 1; s <= 30; s += 1) {
+      let cur = startPlayingLife(createInitialLifeState(s * 9973 + 11));
+      let guard = 0;
+      while (cur.phase === 'playing' && cur.currentEvent && guard < 120) {
+        const ch = getVisibleChoices(cur.currentEvent, cur, cur.currentMarket)[(s + guard) % 3]!;
+        cur = resolveYearlyChoice(cur, ch.id);
+        const tr = cur.lastTransition!;
+        expect(tr.choiceNetWorthDeltaMan).toBeDefined();
+        expect(tr.marketCompoundDeltaMan).toBeDefined();
+        expect(tr.cashflowDeltaMan).toBeDefined();
+        expect(
+          tr.choiceNetWorthDeltaMan! + tr.marketCompoundDeltaMan! + tr.cashflowDeltaMan!,
+        ).toBe(tr.netWorthDeltaMan);
+        guard += 1;
+      }
+    }
+
+    // 4. Future 2027-2086 real geometric compounding is positive for equities and ordered US > KR > Cash
+    const cashRates: number[] = [];
+    const krRates: number[] = [];
+    const usRates: number[] = [];
+    const hrRates: number[] = [];
+    for (let s = 1; s <= 25; s += 1) {
+      let rng = s * 7919 + 17;
+      let prevRegime: 'expansion' | 'sideways' | 'correction' | 'crash' | 'rate_shock' = 'expansion';
+      for (let y = 2027; y <= 2086; y += 1) {
+        const res = resolveMarketYear(y, prevRegime, rng);
+        rng = res.nextRngState;
+        prevRegime = res.market.regime;
+        const m = res.market;
+        const inf = Math.min(13.5, Math.max(0.5, m.inflationPct));
+        cashRates.push(Math.min(3.8, Math.max(-3.8, m.depositRatePct * 0.846 - inf)));
+        krRates.push(Math.min(58, Math.max(-55, m.kospiPct - inf - 0.95)));
+        usRates.push(Math.min(48, Math.max(-45, m.usStockKrwPct - inf - 1.3)));
+        hrRates.push(Math.min(85, Math.max(-75, m.highRiskPct - inf - 2.0)));
+      }
+    }
+    const geoPct = (rates: number[]) =>
+      (Math.exp(rates.reduce((sum, r) => sum + Math.log(Math.max(0.05, 1 + r / 100)), 0) / rates.length) - 1) * 100;
+    const cashGeo = geoPct(cashRates);
+    const krGeo = geoPct(krRates);
+    const usGeo = geoPct(usRates);
+    const hrGeo = geoPct(hrRates);
+    expect(krGeo).toBeGreaterThan(cashGeo);
+    expect(usGeo).toBeGreaterThan(krGeo);
+    expect(hrGeo).toBeGreaterThan(cashGeo);
+
+    // 5. Aligned choice labels & effects: tuition invest 1800, 30% partial profit trim, year-end bonus seed
+    const richAdult: LifeSimState = {
+      ...base,
+      age: 45,
+      year: 2024,
+      cashMan: 6000,
+      krStockMan: 4000,
+      usStockMan: 6000,
+      highRiskMan: 0,
+      flags: ['married', 'has_child'],
+    };
+    const mbaEv = ALL_LIFE_EVENTS.find((e) => e.id === 'career_45_mba_or_cert')!;
+    const tuitionEff = resolveChoiceEffect(
+      mbaEv.id,
+      mbaEv.choices.find((c) => c.id === 'invest_tuition_instead')!,
+      richAdult,
+      flatMarket,
+    );
+    expect(tuitionEff.usStockDeltaMan).toBe(1800);
+    expect(tuitionEff.cashDeltaMan).toBe(-1800);
+
+    const splitEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_general_stock_split_boom')!;
+    const trimEff = resolveChoiceEffect(
+      splitEv.id,
+      splitEv.choices.find((c) => c.id === 'trim_30_lock_profit')!,
+      richAdult,
+      flatMarket,
+    );
+    expect(trimEff.krStockDeltaMan).toBe(-1200);
+    expect(trimEff.usStockDeltaMan).toBe(-1800);
+    expect(trimEff.cashDeltaMan).toBe(3000);
+    expect(trimEff.windfallCashMan).toBeGreaterThan(0);
+
+    const reflectEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_general_annual_reflection')!;
+    const saveEff = resolveChoiceEffect(
+      reflectEv.id,
+      reflectEv.choices.find((c) => c.id === 'focus_savings_next_year')!,
+      richAdult,
+      flatMarket,
+    );
+    expect(saveEff.windfallCashMan).toBeGreaterThan(0);
+    expect(saveEff.usStockDeltaMan).toBe(saveEff.windfallCashMan);
   });
 });

@@ -14,6 +14,7 @@ import {
   type DeclarativeLifeEvent,
 } from '../src/lib/investor-life/generated-events.js';
 import {
+  auditEventAgeCopyConsistency,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
@@ -348,5 +349,21 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
     });
     expect(slopGate.passed).toBe(false);
     expect(slopGate.gates.find((g) => g.name === 'writing_compliance')?.passed).toBe(false);
+
+    // Age-copy mismatch in declarative event -> blocked by shared quality-rules & hard gates
+    const ageMismatchEvent = makeValidDeclarativeEvent({
+      id: 'gen_bad_age_copy',
+      minAge: 72,
+      maxAge: 94,
+      title: '일흔 중반, 거동과 노후 돌봄 거처 결정',
+    });
+    expect(auditEventAgeCopyConsistency(compileDeclarativeEvents([ageMismatchEvent])).length).toBeGreaterThan(0);
+    const ageGate = runHardGates({
+      rawTuning: INVESTOR_LIFE_TUNING,
+      rawGeneratedEvents: [ageMismatchEvent],
+      runShellChecks: false,
+    });
+    expect(ageGate.passed).toBe(false);
+    expect(ageGate.gates.find((g) => g.name === 'writing_compliance')?.passed).toBe(false);
   }, 20_000);
 });

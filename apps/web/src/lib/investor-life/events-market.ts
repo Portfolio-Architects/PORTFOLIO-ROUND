@@ -1907,12 +1907,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'use_isa_only_flex',
-        label: (_state, market) =>
+        label: (state, market) =>
           market.year < 1994
             ? '장기 묶임 대신 1년 만기 세금우대 정기예금만 활용하기'
             : market.year < 2016
               ? '노후까지 묶이는 연금 대신 비과세 장기저축만 활용하기'
-              : '55세까지 묶이는 연금 대신 3년 만기 ISA만 활용하기',
+              : state.age >= 52
+                ? '오래 묶이는 연금 대신 3년 만기 ISA만 활용하기'
+                : '55세까지 묶이는 연금 대신 3년 만기 ISA만 활용하기',
         detail: '유동성과 비과세 혜택의 균형을 잡습니다.',
         effect: (state, market, ctx) =>
           resolveContextualInvestEffect({
@@ -3654,11 +3656,17 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
         label: '30%만 분할 익절해 현금과 지수로 옮기고 나머지는 보유하기',
         detail: '수익 확정과 추가 상승을 모두 잡습니다.',
         effect: (state) => {
+          const sellKr = Math.round(state.krStockMan * 0.3);
+          const sellUs = Math.round(state.usStockMan * 0.3);
+          const soldTotal = sellKr + sellUs;
           const gain = Math.min(320, Math.max(80, Math.round((state.krStockMan + state.usStockMan) * 0.04)));
           return {
+            ...(sellKr > 0 ? { krStockDeltaMan: -sellKr } : {}),
+            ...(sellUs > 0 ? { usStockDeltaMan: -sellUs } : {}),
+            ...(soldTotal > 0 ? { cashDeltaMan: soldTotal } : {}),
             windfallCashMan: gain,
             statsDelta: { literacy: 8, happiness: 3, health: 4 },
-            outcomeText: '욕심과 두려움 사이에서 분할 매도 원칙을 지켜 일부 차익을 안전하게 챙겼습니다.',
+            outcomeText: '욕심과 두려움 사이에서 30% 분할 매도 원칙을 지켜 일부 차익을 안전하게 챙겼습니다.',
           };
         },
       },
@@ -4359,10 +4367,13 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 52,
     minYear: 2005,
     priority: 46,
-    title: (_state, market) =>
-      market.year < 2012
-        ? '마흔 넘겨 처음 열어 본 해외 주식 펀드 계좌'
-        : '마흔 넘겨 처음 열어 본 미국주식 계좌',
+    title: (state, market) => {
+      const prefix =
+        state.age > 50 ? '쉰 넘어' : state.age === 50 ? '쉰에' : state.age === 40 ? '마흔에' : '마흔 넘겨';
+      return market.year < 2012
+        ? `${prefix} 처음 열어 본 해외 주식 펀드 계좌`
+        : `${prefix} 처음 열어 본 미국주식 계좌`;
+    },
     description:
       '그동안 예적금과 국내 계좌만 써 왔는데, 노후 자산을 지키려면 글로벌 분산이 필요하다는 이야기를 듣고 고민에 빠졌습니다.',
     condition: (state) => state.usStockMan < 2000,
@@ -4373,7 +4384,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           market.year < 2012
             ? '지금이라도 매달 미국 S&P 500 인덱스 펀드 적립 시작하기'
             : '지금이라도 매달 미국 S&P 500 지수 적립을 시작하기',
-        detail: '40대 대기만성 자산 전환의 시작입니다.',
+        detail: '중년 대기만성 자산 전환의 시작입니다.',
         effect: (state, market, ctx) => ({
           ...resolveContextualInvestEffect({
             state,
@@ -4384,7 +4395,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             minBufferMan: 350,
             statsDelta: { literacy: 9, career: 5, happiness: 6 },
             addFlags: ['late_awakening', 'us_stock_believer'],
-            successText: '늦었다고 망설이지 않고 시작한 글로벌 분산이 50대 계좌의 든든한 축이 되었습니다.',
+            successText: '늦었다고 망설이지 않고 시작한 글로벌 분산이 노후 계좌의 든든한 축이 되었습니다.',
           }),
           setAllocation: { cashPct: 25, krStockPct: 20, usStockPct: 50, highRiskPct: 5 },
         }),
@@ -4654,7 +4665,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'open_child_index_account',
-        label: '2000만 원 증여 한도로 자녀 지수 계좌 열기',
+        label: '비과세 증여 한도 활용해 800만 원 자녀 계좌 열기',
         detail: '좋은 금융 습관을 다음 세대에 물려줍니다.',
         effect: {
           cashDeltaMan: -800,

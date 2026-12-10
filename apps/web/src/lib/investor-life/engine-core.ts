@@ -781,6 +781,176 @@ export function startPlayingLife(state: LifeSimState): LifeSimState {
   };
 }
 
+const LIQUID_BUCKET_KEYS: ReadonlyArray<keyof Pick<LifeSimState, 'cashMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan'>> = [
+  'cashMan',
+  'krStockMan',
+  'usStockMan',
+  'highRiskMan',
+];
+
+const BUCKET_ALLOC_KEY: Record<
+  'cashMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan',
+  keyof PortfolioAllocation
+> = {
+  cashMan: 'cashPct',
+  krStockMan: 'krStockPct',
+  usStockMan: 'usStockPct',
+  highRiskMan: 'highRiskPct',
+};
+
+function apportionInteger(
+  total: number,
+  weights: ReadonlyArray<{ key: 'cashMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan'; weight: number; cap?: number }>,
+): Record<'cashMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan', number> {
+  const result: Record<'cashMan' | 'krStockMan' | 'usStockMan' | 'highRiskMan', number> = {
+    cashMan: 0,
+    krStockMan: 0,
+    usStockMan: 0,
+    highRiskMan: 0,
+  };
+  const target = Math.max(0, cleanMan(total));
+  if (target <= 0) return result;
+
+  const active = weights.filter((w) => w.weight > 0 && (w.cap === undefined || w.cap > 0));
+  const weightSum = active.reduce((acc, w) => acc + w.weight, 0);
+  if (weightSum <= 0) return result;
+
+  const rows = active.map((w) => {
+    const raw = (target * w.weight) / weightSum;
+    const cap = w.cap !== undefined ? Math.max(0, cleanMan(w.cap)) : Number.POSITIVE_INFINITY;
+    const base = Math.min(cap, Math.floor(raw));
+    return { key: w.key, weight: w.weight, cap, raw, base, frac: raw - Math.floor(raw) };
+  });
+
+  let assigned = 0;
+  for (const row of rows) {
+    result[row.key] = row.base;
+    assigned += row.base;
+  }
+
+  let remainder = cleanMan(target - assigned);
+  if (remainder > 0) {
+    const ranked = [...rows].sort((a, b) => b.frac - a.frac || b.weight - a.weight);
+    while (remainder > 0) {
+      let progressed = false;
+      for (const row of ranked) {
+        if (remainder <= 0) break;
+        if (result[row.key] < row.cap) {
+          result[row.key] = cleanMan(result[row.key] + 1);
+          remainder = cleanMan(remainder - 1);
+          progressed = true;
+        }
+      }
+      if (!progressed) break;
+    }
+  }
+  return result;
+}
+
+/**
+ * Rebalances liquid buckets in-place to match target allocation with exact integer conservation
+ * and zero leakage into 0%-allocated buckets.
+ */
+function rebalanceBucketsToAllocation(
+  buckets: { cashMan: number; krStockMan: number; usStockMan: number; highRiskMan: number },
+  allocation: PortfolioAllocation,
+): void {
+  const totalLiquid = cleanMan(
+    buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan,
+  );
+  if (totalLiquid <= 0) return;
+
+  const next = apportionInteger(
+    totalLiquid,
+    LIQUID_BUCKET_KEYS.map((key) => ({ key, weight: allocation[BUCKET_ALLOC_KEY[key]] })),
+  );
+  buckets.cashMan = next.cashMan;
+  buckets.krStockMan = next.krStockMan;
+  buckets.usStockMan = next.usStockMan;
+  buckets.highRiskMan = next.highRiskMan;
+}
+
+/**
+ * Directs new investable cashflow into underweight target buckets first (cashflow rebalancing)
+ * while strictly keeping 0%-allocated buckets untouched and conserving exact integer sum.
+ */
+function depositAlignedWithAllocation(
+  buckets: { cashMan: number; krStockMan: number; usStockMan: number; highRiskMan: number },
+  amount: number,
+  allocation: PortfolioAllocation,
+): void {
+  const deposit = Math.max(0, cleanMan(amount));
+  if (deposit <= 0) return;
+
+  const totalAfter = cleanMan(
+    buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan + deposit,
+  );
+  const deficitWeights = LIQUID_BUCKET_KEYS.map((key) => {
+    const pct = allocation[BUCKET_ALLOC_KEY[key]];
+    if (pct <= 0) return { key, weight: 0 };
+    const desired = (totalAfter * pct) / 100;
+    return { key, weight: Math.max(0, desired - buckets[key]) };
+  });
+  const totalDeficit = deficitWeights.reduce((acc, w) => acc + w.weight, 0);
+  const weights =
+    totalDeficit > 0
+      ? deficitWeights
+      : LIQUID_BUCKET_KEYS.map((key) => ({ key, weight: allocation[BUCKET_ALLOC_KEY[key]] }));
+
+  const adds = apportionInteger(deposit, weights);
+  for (const key of LIQUID_BUCKET_KEYS) {
+    buckets[key] = cleanMan(buckets[key] + adds[key]);
+  }
+}
+
+/**
+ * Withdraws annual living/deficit drawdowns from overweight buckets relative to target allocation
+ * first so long-horizon drawdowns do not drain cash to 0% while leaving volatile risk assets at 90%+.
+ */
+function withdrawAlignedWithAllocation(
+  buckets: { cashMan: number; krStockMan: number; usStockMan: number; highRiskMan: number },
+  amountNeeded: number,
+  allocation: PortfolioAllocation,
+): { remainingShortfall: number } {
+  const need = Math.max(0, cleanMan(amountNeeded));
+  if (need <= 0) return { remainingShortfall: 0 };
+
+  const totalLiquid = cleanMan(
+    buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan,
+  );
+  if (totalLiquid <= need) {
+    buckets.cashMan = 0;
+    buckets.krStockMan = 0;
+    buckets.usStockMan = 0;
+    buckets.highRiskMan = 0;
+    return { remainingShortfall: cleanMan(need - totalLiquid) };
+  }
+
+  const totalAfter = cleanMan(totalLiquid - need);
+  const excessWeights = LIQUID_BUCKET_KEYS.map((key) => {
+    const pct = allocation[BUCKET_ALLOC_KEY[key]];
+    const desired = (totalAfter * pct) / 100;
+    return { key, weight: Math.max(0, buckets[key] - desired), cap: buckets[key] };
+  });
+  const totalExcess = excessWeights.reduce((acc, w) => acc + w.weight, 0);
+  const weights =
+    totalExcess > 0
+      ? excessWeights
+      : LIQUID_BUCKET_KEYS.map((key) => ({ key, weight: buckets[key], cap: buckets[key] }));
+
+  const cuts = apportionInteger(need, weights);
+  let withdrawn = 0;
+  for (const key of LIQUID_BUCKET_KEYS) {
+    const take = Math.min(buckets[key], cuts[key]);
+    buckets[key] = cleanMan(buckets[key] - take);
+    withdrawn = cleanMan(withdrawn + take);
+  }
+  if (withdrawn < need) {
+    return withdrawFromFinancialAssets(buckets, cleanMan(need - withdrawn));
+  }
+  return { remainingShortfall: 0 };
+}
+
 /**
  * Rebalances existing liquid financial assets into the requested 4-asset allocation
  * with zero loss and exact integer sum preservation.
@@ -790,26 +960,18 @@ export function updatePortfolioAllocation(
   nextInput: Partial<PortfolioAllocation>,
 ): LifeSimState {
   const allocation = normalizeAllocation(nextInput, state.allocation);
-  const totalLiquid = cleanMan(
-    state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan,
-  );
-
-  if (totalLiquid <= 0) {
-    return { ...state, allocation };
-  }
-
-  const krStockMan = cleanMan((totalLiquid * allocation.krStockPct) / 100);
-  const usStockMan = cleanMan((totalLiquid * allocation.usStockPct) / 100);
-  const highRiskMan = cleanMan((totalLiquid * allocation.highRiskPct) / 100);
-  const cashMan = Math.max(0, totalLiquid - krStockMan - usStockMan - highRiskMan);
+  const buckets = {
+    cashMan: state.cashMan,
+    krStockMan: state.krStockMan,
+    usStockMan: state.usStockMan,
+    highRiskMan: state.highRiskMan,
+  };
+  rebalanceBucketsToAllocation(buckets, allocation);
 
   return {
     ...state,
     allocation,
-    cashMan,
-    krStockMan,
-    usStockMan,
-    highRiskMan,
+    ...buckets,
   };
 }
 
@@ -1237,9 +1399,12 @@ function applyChoiceEffect(
     annualLivingCostMan = clamp(cleanMan(annualLivingCostMan + effect.livingCostDeltaMan), 1680, 12000);
   }
 
-  // Allocation update
+  // Allocation update (for adults, immediately rebalances existing liquid buckets into the chosen target)
   if (effect.setAllocation) {
     allocation = normalizeAllocation(effect.setAllocation, allocation);
+    if (state.age >= 20) {
+      rebalanceBucketsToAllocation(buckets, allocation);
+    }
   }
 
   // Stats deltas (with diminishing returns above 60)
@@ -1479,12 +1644,12 @@ function settleOneCalendarYear(
     }
   }
 
-  // True real purchasing-power market return rates (subtracting inflation & retail tax/fee/FX drag)
+  // True real purchasing-power market return rates (subtracting inflation & realistic retail fee/tax friction)
   const effectiveInflation = clamp(market.inflationPct, 0.5, 13.5);
   const cashRealPct = clamp(market.depositRatePct * 0.846 - effectiveInflation, -3.8, 3.8);
-  const krRealPct = clamp(market.kospiPct - effectiveInflation - 1.78, -55, 58);
-  const usRealPct = clamp(market.usStockKrwPct - effectiveInflation - 2.22, -45, 48);
-  const highRiskRealPct = clamp(market.highRiskPct - effectiveInflation - 3.3, -75, 85);
+  const krRealPct = clamp(market.kospiPct - effectiveInflation - 0.95, -55, 58);
+  const usRealPct = clamp(market.usStockKrwPct - effectiveInflation - 1.3, -45, 48);
+  const highRiskRealPct = clamp(market.highRiskPct - effectiveInflation - 2.0, -75, 85);
   const regionHousingTilt =
     curState.currentRegion === 'seoul_gangnam'
       ? 0.7
@@ -1632,7 +1797,7 @@ function settleOneCalendarYear(
       0,
       annualIncomeMan - effectiveBaseLiving - housingCost - otherInterest - familySupportOutflow,
     );
-    const incomeLifestyleAdd = cleanMan(netDiscretionary * 0.595);
+    const incomeLifestyleAdd = cleanMan(netDiscretionary * 0.735);
     const livingBase = effectiveBaseLiving + incomeLifestyleAdd;
 
     const totalOutflow = livingBase + familySupportOutflow + housingCost + otherInterest;
@@ -1656,17 +1821,14 @@ function settleOneCalendarYear(
         investable = cleanMan(investable - payMort);
       }
       if (investable > 0) {
-        const addKr = cleanMan((investable * curState.allocation.krStockPct) / 100);
-        const addUs = cleanMan((investable * curState.allocation.usStockPct) / 100);
-        const addHr = cleanMan((investable * curState.allocation.highRiskPct) / 100);
-        const addCash = Math.max(0, investable - addKr - addUs - addHr);
-        buckets.cashMan = cleanMan(buckets.cashMan + addCash);
-        buckets.krStockMan = cleanMan(buckets.krStockMan + addKr);
-        buckets.usStockMan = cleanMan(buckets.usStockMan + addUs);
-        buckets.highRiskMan = cleanMan(buckets.highRiskMan + addHr);
+        depositAlignedWithAllocation(buckets, investable, curState.allocation);
       }
     } else {
-      const { remainingShortfall } = withdrawFromFinancialAssets(buckets, -annualSurplus);
+      const { remainingShortfall } = withdrawAlignedWithAllocation(
+        buckets,
+        -annualSurplus,
+        curState.allocation,
+      );
       if (remainingShortfall > 0) {
         // After both personal rehab events are exhausted, court minimum-subsistence protection caps runaway spiral
         const rehabExhausted =
@@ -1802,8 +1964,17 @@ function settleOneCalendarYear(
         ageLivingFactor *
         liquidityTightenFactor,
     );
+    const seniorWealthLifestyleAdd =
+      currentFinancialMan > 10000
+        ? cleanMan(Math.min(14000, (currentFinancialMan - 10000) * 0.042))
+        : 0;
     const totalOutflow =
-      baseSeniorLiving + medicalCareAdd + housingCost + otherInterest + bioMaintenanceCostMan;
+      baseSeniorLiving +
+      seniorWealthLifestyleAdd +
+      medicalCareAdd +
+      housingCost +
+      otherInterest +
+      bioMaintenanceCostMan;
     const seniorSurplus = totalSeniorInflow - totalOutflow;
 
     const unpaidIdx = nextFlags.indexOf('bio_maintenance_unpaid');
@@ -1823,35 +1994,14 @@ function settleOneCalendarYear(
         investable = cleanMan(investable - payOther);
       }
       if (investable > 0) {
-        // Senior surpluses tilt conservatively toward cash + balanced allocation with exact double-entry conservation
-        const addCash = cleanMan(investable * Math.max(0.45, curState.allocation.cashPct / 100));
-        const rem = Math.max(0, investable - addCash);
-        const eqSum =
-          curState.allocation.krStockPct +
-          curState.allocation.usStockPct +
-          curState.allocation.highRiskPct;
-        let addKr = 0;
-        let addUs = 0;
-        let addHr = 0;
-        if (rem > 0 && eqSum > 0) {
-          if (curState.allocation.highRiskPct === 0) {
-            addKr = cleanMan((rem * curState.allocation.krStockPct) / eqSum);
-            addUs = Math.max(0, rem - addKr);
-          } else {
-            addKr = cleanMan((rem * curState.allocation.krStockPct) / eqSum);
-            addUs = cleanMan((rem * curState.allocation.usStockPct) / eqSum);
-            addHr = Math.max(0, rem - addKr - addUs);
-          }
-        } else if (rem > 0) {
-          buckets.cashMan = cleanMan(buckets.cashMan + rem);
-        }
-        buckets.cashMan = cleanMan(buckets.cashMan + addCash);
-        buckets.krStockMan = cleanMan(buckets.krStockMan + addKr);
-        buckets.usStockMan = cleanMan(buckets.usStockMan + addUs);
-        buckets.highRiskMan = cleanMan(buckets.highRiskMan + addHr);
+        depositAlignedWithAllocation(buckets, investable, curState.allocation);
       }
     } else {
-      let { remainingShortfall } = withdrawFromFinancialAssets(buckets, -seniorSurplus);
+      let { remainingShortfall } = withdrawAlignedWithAllocation(
+        buckets,
+        -seniorSurplus,
+        curState.allocation,
+      );
       // Only reduce mortgageDebtMan by the portion of mortgagePrincipalPay actually funded by income or liquid assets
       // (prevents underwater/cash-zero seniors from receiving free mortgage principal forgiveness).
       if (mortgagePrincipalPay > 0) {
@@ -2054,6 +2204,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       choiceLabel: resolvedChoiceLabel,
       outcomeText,
       netWorthDeltaMan: choiceNetWorthDeltaMan,
+      choiceNetWorthDeltaMan,
+      marketCompoundDeltaMan: 0,
+      cashflowDeltaMan: 0,
       incomeDeltaMan,
       livingCostDeltaMan,
       statDeltas,
@@ -2067,6 +2220,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       outcomeText,
       netWorthMan: netWorthAfterChoice,
       netWorthDeltaMan: choiceNetWorthDeltaMan,
+      choiceNetWorthDeltaMan,
+      marketCompoundDeltaMan: 0,
+      cashflowDeltaMan: 0,
       yearsElapsed: 0,
       isMilestone: true,
       milestoneTag: resolvedEffect.milestoneTag,
@@ -2152,6 +2308,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
         choiceLabel: resolvedChoiceLabel,
         outcomeText,
         netWorthDeltaMan: choiceNetWorthDeltaMan,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0,
         incomeDeltaMan,
         livingCostDeltaMan,
         statDeltas,
@@ -2166,6 +2325,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
         outcomeText,
         netWorthMan: netWorthAfterChoice,
         netWorthDeltaMan: choiceNetWorthDeltaMan,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0,
         yearsElapsed: 0,
         isMilestone: Boolean(resolvedEffect.milestoneTag),
         milestoneTag: resolvedEffect.milestoneTag,
@@ -2288,6 +2450,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
 
   const finalNetWorth = computeNetWorthMan(workingState);
   const totalTurnNetWorthDeltaMan = cleanMan(finalNetWorth - netWorthBeforeChoice);
+  const totalCashflowDeltaMan = cleanMan(
+    totalTurnNetWorthDeltaMan - choiceNetWorthDeltaMan - totalMarketCompoundDeltaMan,
+  );
 
   const nextLedger = recordLedgerStep({
     prevLedger: afterChoice.ledger,
@@ -2311,6 +2476,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     choiceLabel: resolvedChoiceLabel,
     outcomeText,
     netWorthDeltaMan: totalTurnNetWorthDeltaMan,
+    choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+    cashflowDeltaMan: totalCashflowDeltaMan,
     incomeDeltaMan,
     livingCostDeltaMan,
     statDeltas,
@@ -2326,6 +2494,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     outcomeText,
     netWorthMan: finalNetWorth,
     netWorthDeltaMan: totalTurnNetWorthDeltaMan,
+    choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+    cashflowDeltaMan: totalCashflowDeltaMan,
     yearsElapsed,
     isMilestone: Boolean(resolvedEffect.milestoneTag),
     milestoneTag: resolvedEffect.milestoneTag,

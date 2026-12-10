@@ -499,3 +499,78 @@ export function classifyWealthBand(netWorthMan: number): WealthBandId {
   if (netWorthMan < 100000) return '6_to_10eok';
   return 'over_10eok';
 }
+
+const KOREAN_NATIVE_DECADE_PREFIX: Readonly<Record<number, string>> = {
+  30: '서른',
+  40: '마흔',
+  50: '쉰',
+  60: '예순',
+  70: '일흔',
+  80: '여든',
+  90: '아흔',
+};
+
+const KOREAN_YOUNG_AGE_WITH_SAL: Readonly<Record<number, string>> = {
+  8: '여덟 살',
+  9: '아홉 살',
+  10: '열 살',
+  11: '열한 살',
+  12: '열두 살',
+  13: '열세 살',
+  14: '열네 살',
+  15: '열다섯 살',
+  16: '열여섯 살',
+  17: '열일곱 살',
+  18: '열여덟 살',
+  19: '열아홉 살',
+  20: '스무 살',
+  21: '스물한 살',
+  22: '스물두 살',
+};
+
+const KOREAN_YOUNG_AGE_SHORT: Readonly<Record<number, string>> = {
+  14: '열넷',
+  15: '열다섯',
+  16: '열여섯',
+  17: '열일곱',
+  18: '열여덟',
+  19: '열아홉',
+};
+
+/**
+ * Formats an adult age into an exact live Korean decade sub-band
+ * (e.g. 38 -> "30대 후반", 42 -> "40대 초반", 55 -> "50대 중반", 83 -> "80대 초반", 102 -> "102세").
+ */
+export function formatDecadeSubBand(age: number): string {
+  if (age < 10 || age >= 100) return `${age}세`;
+  const decade = Math.floor(age / 10) * 10;
+  const ones = age % 10;
+  const sub = ones <= 3 ? '초반' : ones <= 6 ? '중반' : '후반';
+  return `${decade}대 ${sub}`;
+}
+
+/**
+ * Formats an adult age into natural native Korean age-band phrasing
+ * (e.g. 72 -> "일흔 초반", 75 -> "일흔 중반", 80 -> "여든", 83 -> "여든 초반", 94 -> "아흔 중반", 100 -> "백 세").
+ */
+export function formatKoreanNativeAgeBand(age: number): string {
+  if (age >= 100) return age === 100 ? '백 세' : `${age}세`;
+  const decade = Math.floor(age / 10) * 10;
+  const prefix = KOREAN_NATIVE_DECADE_PREFIX[decade];
+  if (!prefix) return `${age}세`;
+  const ones = age % 10;
+  if (ones === 0) return prefix;
+  if (ones <= 3) return `${prefix} 초반`;
+  if (ones <= 6) return `${prefix} 중반`;
+  return `${prefix} 후반`;
+}
+
+/**
+ * Formats ages 8~22 in exact native Korean ("열한 살", "스물한 살") or compact headline form ("열다섯", "열일곱").
+ */
+export function formatKoreanYoungAge(age: number, style: 'sal' | 'short' = 'sal'): string {
+  if (style === 'short') {
+    return KOREAN_YOUNG_AGE_SHORT[age] ?? `${age}세`;
+  }
+  return KOREAN_YOUNG_AGE_WITH_SAL[age] ?? `${age}세`;
+}

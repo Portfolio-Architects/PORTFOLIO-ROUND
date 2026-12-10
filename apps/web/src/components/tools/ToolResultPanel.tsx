@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { trackToolRankingSubmit, trackToolShare } from '../../lib/analytics-events.js';
 import { copyTextToClipboard } from '../../lib/clipboard.js';
 import {
   computeTopPercentile,
@@ -205,6 +206,7 @@ export function ToolResultPanel({
         }
         setSubmitState('recorded');
         setSubmitMessage('익명 전략 통계에 1회 기록했습니다. 원금과 종목은 전송되지 않았습니다.');
+        trackToolRankingSubmit({ toolId, grade, strategyCode, profileBand, status: 'recorded' });
       } else if (res.status === 409 || data?.reason === 'already_recorded_today') {
         recordToolCompletion(toolId, grade);
         try {
@@ -214,16 +216,20 @@ export function ToolResultPanel({
         }
         setSubmitState('duplicate');
         setSubmitMessage('오늘은 이미 이 계산기 결과를 기록했습니다.');
+        trackToolRankingSubmit({ toolId, grade, strategyCode, profileBand, status: 'duplicate' });
       } else if (res.status === 429 || data?.reason === 'ip_daily_limit') {
         setSubmitState('limited');
         setSubmitMessage('같은 네트워크에서 오늘 기록 한도에 도달했습니다.');
+        trackToolRankingSubmit({ toolId, grade, strategyCode, profileBand, status: 'limited' });
       } else {
         setSubmitState('error');
         setSubmitMessage('기록을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+        trackToolRankingSubmit({ toolId, grade, strategyCode, profileBand, status: 'error' });
       }
     } catch {
       setSubmitState('error');
       setSubmitMessage('네트워크 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.');
+      trackToolRankingSubmit({ toolId, grade, strategyCode, profileBand, status: 'error' });
     }
   };
 
@@ -232,6 +238,7 @@ export function ToolResultPanel({
     const copied = await copyTextToClipboard(text);
     if (copied) {
       recordToolCompletion(toolId, grade);
+      trackToolShare({ toolId, method: 'copy_text', grade, strategyCode });
       setCopyStatus('copied');
       setTimeout(() => setCopyStatus('idle'), 2000);
     }
@@ -243,6 +250,7 @@ export function ToolResultPanel({
     try {
       await downloadResultCardPng(sharePayload, `round-${toolId}-${grade.toLowerCase()}.png`);
       recordToolCompletion(toolId, grade);
+      trackToolShare({ toolId, method: 'download_png', grade, strategyCode });
       setPngStatus('saved');
       setTimeout(() => setPngStatus('idle'), 2500);
     } catch {

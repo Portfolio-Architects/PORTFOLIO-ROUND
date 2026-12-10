@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatTurnDeltaBreakdown } from '../src/components/investor-life/investor-life-ui-helpers.js';
 import {
   ALL_LIFE_EVENTS,
   createInitialLifeState,
@@ -184,6 +185,9 @@ describe('스토리 몰입 5대 장치 (반복 인물, 기억 콜백, 결과 호
           totalBeats += 1;
           expect(beat.outcomeText.length).toBeGreaterThan(5);
           expect(beat.headlineTag.length).toBeGreaterThan(1);
+          expect(beat.age).toBe(state.age);
+          expect(beat.year).toBe(state.year);
+          expect(beat.choiceNetWorthDeltaMan).toBeDefined();
         }
         totalTurns += 1;
         state = next;
@@ -195,5 +199,28 @@ describe('스토리 몰입 5대 장치 (반복 인물, 기억 콜백, 결과 호
     expect(beatsPerRun).toBeGreaterThanOrEqual(2);
     expect(beatsPerRun).toBeLessThanOrEqual(16);
     expect(beatRate).toBeLessThan(0.32);
+
+    // Breakdown formatter clearly separates 0-won choices from multi-year market/cashflow without decorative punctuation
+    const formatted = formatTurnDeltaBreakdown({
+      fromYear: 2061,
+      toYear: 2064,
+      yearsElapsed: 3,
+      netWorthDeltaMan: -25000,
+      choiceNetWorthDeltaMan: 0,
+      marketCompoundDeltaMan: -19000,
+      cashflowDeltaMan: -6000,
+    });
+    expect(formatted).toBe('선택 0원 / 2061~2063년 투자 -1.9억 / 생활정산 -6,000만');
+    expect(
+      formatTurnDeltaBreakdown({
+        fromYear: 2024,
+        toYear: 2024,
+        yearsElapsed: 0,
+        netWorthDeltaMan: -1500,
+        choiceNetWorthDeltaMan: -1500,
+        marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0,
+      }),
+    ).toBeNull();
   });
 });

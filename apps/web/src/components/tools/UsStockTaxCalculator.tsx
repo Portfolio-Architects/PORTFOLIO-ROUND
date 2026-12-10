@@ -1,5 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  trackToolFirstInteract,
+  trackToolOptionSelect,
+  type ToolInteractTrigger,
+} from '../../lib/analytics-events.js';
+import {
   calculatePrecisionUsStockTax,
   calculateSimpleUsStockTax,
   DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER,
@@ -68,8 +73,15 @@ export function UsStockTaxCalculator({
   const [lots, setLots] = useState<PrecisionTaxLotInput[]>(() => [...DEFAULT_PRECISION_LOTS]);
   const [lotDrafts, setLotDrafts] = useState<Record<string, string>>({});
   const nextLotSeqRef = useRef<number>(1);
+  const hasTrackedInteractRef = useRef<boolean>(false);
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
+
+  const recordFirstInteract = (trigger: ToolInteractTrigger) => {
+    if (hasTrackedInteractRef.current) return;
+    hasTrackedInteractRef.current = true;
+    trackToolFirstInteract('us-stock-tax', trigger);
+  };
 
   const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
   const effectiveGiftMarketMan = (() => {
@@ -79,7 +91,8 @@ export function UsStockTaxCalculator({
     return Math.min(2_000_000, Math.max(grossGainMan, Math.round(parsed)));
   })();
 
-  const updateGrossGain = (nextMan: number, syncDraft: boolean) => {
+  const updateGrossGain = (nextMan: number, syncDraft: boolean, trigger?: ToolInteractTrigger) => {
+    if (trigger) recordFirstInteract(trigger);
     setGrossGainMan(nextMan);
     if (syncDraft) {
       setGrossGainDraft(String(nextMan));
@@ -92,7 +105,12 @@ export function UsStockTaxCalculator({
     }
   };
 
-  const updateHarvestableLoss = (nextMan: number, syncDraft: boolean) => {
+  const updateHarvestableLoss = (
+    nextMan: number,
+    syncDraft: boolean,
+    trigger?: ToolInteractTrigger,
+  ) => {
+    if (trigger) recordFirstInteract(trigger);
     setHarvestableLossMan(nextMan);
     if (syncDraft) {
       setHarvestableLossDraft(String(nextMan));
@@ -177,6 +195,13 @@ export function UsStockTaxCalculator({
   };
 
   const handleAddLot = () => {
+    recordFirstInteract('lot_edit');
+    trackToolOptionSelect({
+      toolId: 'us-stock-tax',
+      optionGroup: 'precision_lot',
+      optionValue: 'add',
+      mode: 'precision',
+    });
     const seq = nextLotSeqRef.current;
     nextLotSeqRef.current += 1;
     setLots((prev) => [
@@ -197,6 +222,7 @@ export function UsStockTaxCalculator({
     field: K,
     value: PrecisionTaxLotInput[K],
   ) => {
+    recordFirstInteract('lot_edit');
     setLots((prev) => prev.map((lot) => (lot.id === id ? { ...lot, [field]: value } : lot)));
   };
 
@@ -282,7 +308,17 @@ export function UsStockTaxCalculator({
               type="button"
               data-testid="mode-simple-btn"
               aria-pressed={mode === 'simple'}
-              onClick={() => setMode('simple')}
+              onClick={() => {
+                if (mode !== 'simple') {
+                  setMode('simple');
+                  recordFirstInteract('mode_switch');
+                  trackToolOptionSelect({
+                    toolId: 'us-stock-tax',
+                    optionGroup: 'mode',
+                    optionValue: 'simple',
+                  });
+                }
+              }}
               className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 mode === 'simple'
                   ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
@@ -295,7 +331,17 @@ export function UsStockTaxCalculator({
               type="button"
               data-testid="mode-precision-btn"
               aria-pressed={mode === 'precision'}
-              onClick={() => setMode('precision')}
+              onClick={() => {
+                if (mode !== 'precision') {
+                  setMode('precision');
+                  recordFirstInteract('mode_switch');
+                  trackToolOptionSelect({
+                    toolId: 'us-stock-tax',
+                    optionGroup: 'mode',
+                    optionValue: 'precision',
+                  });
+                }
+              }}
               className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 mode === 'precision'
                   ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
@@ -331,7 +377,7 @@ export function UsStockTaxCalculator({
                   max={20_000}
                   step={50}
                   value={Math.min(20_000, grossGainMan)}
-                  onChange={(e) => updateGrossGain(Number(e.target.value), true)}
+                  onChange={(e) => updateGrossGain(Number(e.target.value), true, 'slider')}
                   className="w-full accent-[var(--brand-coral)]"
                 />
                 <div className="flex items-center gap-2">
@@ -348,7 +394,7 @@ export function UsStockTaxCalculator({
                       setGrossGainDraft(cleaned);
                       const parsed = parseNumericDraft(cleaned);
                       const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-                      updateGrossGain(nextMan, false);
+                      updateGrossGain(nextMan, false, 'input');
                     }}
                     onBlur={() => {
                       const committed = commitNumericDraft(grossGainDraft, {
@@ -387,7 +433,7 @@ export function UsStockTaxCalculator({
                   max={10_000}
                   step={50}
                   value={Math.min(10_000, harvestableLossMan)}
-                  onChange={(e) => updateHarvestableLoss(Number(e.target.value), true)}
+                  onChange={(e) => updateHarvestableLoss(Number(e.target.value), true, 'slider')}
                   className="w-full accent-[var(--sector-cobalt)]"
                 />
                 <div className="flex items-center gap-2">
@@ -404,7 +450,7 @@ export function UsStockTaxCalculator({
                       setHarvestableLossDraft(cleaned);
                       const parsed = parseNumericDraft(cleaned);
                       const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-                      updateHarvestableLoss(nextMan, false);
+                      updateHarvestableLoss(nextMan, false, 'input');
                     }}
                     onBlur={() => {
                       const committed = commitNumericDraft(harvestableLossDraft, {
@@ -436,6 +482,14 @@ export function UsStockTaxCalculator({
                       setEnableTwoYearSplit(false);
                       setEnableSpouseGift(false);
                       setShowGiftValueEditor(false);
+                      recordFirstInteract('strategy_toggle');
+                      trackToolOptionSelect({
+                        toolId: 'us-stock-tax',
+                        optionGroup: 'strategy_switch',
+                        optionValue: 'reset_all',
+                        enabled: false,
+                        mode: 'simple',
+                      });
                     }}
                     className="cursor-pointer text-[11.5px] font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
                   >
@@ -507,6 +561,14 @@ export function UsStockTaxCalculator({
                           onChange={(e) => {
                             const checked = e.target.checked;
                             setEnableTlh(checked);
+                            recordFirstInteract('strategy_toggle');
+                            trackToolOptionSelect({
+                              toolId: 'us-stock-tax',
+                              optionGroup: 'strategy_switch',
+                              optionValue: 'tlh',
+                              enabled: checked,
+                              mode: 'simple',
+                            });
                             const nextRes = calculateSimpleUsStockTax({
                               grossGainKrw: grossGainMan * 10_000,
                               harvestableLossKrw: harvestableLossMan * 10_000,
@@ -596,6 +658,14 @@ export function UsStockTaxCalculator({
                           onChange={(e) => {
                             const checked = e.target.checked;
                             setEnableTwoYearSplit(checked);
+                            recordFirstInteract('strategy_toggle');
+                            trackToolOptionSelect({
+                              toolId: 'us-stock-tax',
+                              optionGroup: 'strategy_switch',
+                              optionValue: 'two_year_split',
+                              enabled: checked,
+                              mode: 'simple',
+                            });
                             const nextRes = calculateSimpleUsStockTax({
                               grossGainKrw: grossGainMan * 10_000,
                               harvestableLossKrw: harvestableLossMan * 10_000,
@@ -689,6 +759,14 @@ export function UsStockTaxCalculator({
                             const checked = e.target.checked;
                             setEnableSpouseGift(checked);
                             if (!checked) setShowGiftValueEditor(false);
+                            recordFirstInteract('strategy_toggle');
+                            trackToolOptionSelect({
+                              toolId: 'us-stock-tax',
+                              optionGroup: 'strategy_switch',
+                              optionValue: 'spouse_gift',
+                              enabled: checked,
+                              mode: 'simple',
+                            });
                             const nextRes = calculateSimpleUsStockTax({
                               grossGainKrw: grossGainMan * 10_000,
                               harvestableLossKrw: harvestableLossMan * 10_000,
@@ -835,6 +913,7 @@ export function UsStockTaxCalculator({
                     setUsdKrwDraft(cleaned);
                     const parsed = parseNumericDraft(cleaned);
                     if (parsed !== null && parsed >= 500) {
+                      recordFirstInteract('lot_edit');
                       setUsdKrwRate(Math.min(3000, Math.round(parsed)));
                     }
                   }}
@@ -1017,6 +1096,14 @@ export function UsStockTaxCalculator({
                     onChange={(e) => {
                       const checked = e.target.checked;
                       setPrecisionSplit(checked);
+                      recordFirstInteract('strategy_toggle');
+                      trackToolOptionSelect({
+                        toolId: 'us-stock-tax',
+                        optionGroup: 'strategy_switch',
+                        optionValue: 'two_year_split',
+                        enabled: checked,
+                        mode: 'precision',
+                      });
                       const nextRes = calculatePrecisionUsStockTax({
                         lots,
                         usdKrwRate,
@@ -1036,6 +1123,14 @@ export function UsStockTaxCalculator({
                     onChange={(e) => {
                       const checked = e.target.checked;
                       setPrecisionSpouseGift(checked);
+                      recordFirstInteract('strategy_toggle');
+                      trackToolOptionSelect({
+                        toolId: 'us-stock-tax',
+                        optionGroup: 'strategy_switch',
+                        optionValue: 'spouse_gift',
+                        enabled: checked,
+                        mode: 'precision',
+                      });
                       const nextRes = calculatePrecisionUsStockTax({
                         lots,
                         usdKrwRate,

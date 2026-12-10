@@ -1,3 +1,4 @@
+import { trackToolNextClick } from '../../lib/analytics-events.js';
 import type { ToolId } from '../../lib/tools/ranking-stats.js';
 
 interface ToolCompletionStripProps {
@@ -36,6 +37,7 @@ export function ToolCompletionStrip({ variant, currentToolId }: ToolCompletionSt
     <a
       href={other.href}
       data-testid="tool-next-challenge"
+      onClick={() => trackToolNextClick(currentToolId, otherId)}
       className="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

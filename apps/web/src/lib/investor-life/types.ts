@@ -343,6 +343,12 @@ export interface TurnTransitionSummary {
   choiceLabel: string;
   outcomeText: string;
   netWorthDeltaMan: number;
+  /** Immediate net-worth impact of the chosen card before annual compounding/cashflow */
+  choiceNetWorthDeltaMan?: number;
+  /** Real market/housing compounding gain or loss across settled calendar years */
+  marketCompoundDeltaMan?: number;
+  /** Net living/income/pension/debt/support cashflow across settled calendar years */
+  cashflowDeltaMan?: number;
   incomeDeltaMan: number;
   livingCostDeltaMan: number;
   statDeltas: LifeStats;
@@ -383,6 +389,9 @@ export interface ChronicleEntry {
   outcomeText: string;
   netWorthMan: number;
   netWorthDeltaMan?: number;
+  choiceNetWorthDeltaMan?: number;
+  marketCompoundDeltaMan?: number;
+  cashflowDeltaMan?: number;
   rippleLabel?: string;
   isMilestone: boolean;
   milestoneTag?: string;

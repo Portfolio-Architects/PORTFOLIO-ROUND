@@ -39,6 +39,44 @@ export function formatSignedMan(val: number): string {
   return `${val > 0 ? '+' : ''}${formatKrwMan(val, { compact: true })}`;
 }
 
+export function formatTurnDeltaBreakdown(params: {
+  fromYear: number;
+  toYear: number;
+  yearsElapsed: number;
+  netWorthDeltaMan: number;
+  choiceNetWorthDeltaMan?: number;
+  marketCompoundDeltaMan?: number;
+  cashflowDeltaMan?: number;
+}): string | null {
+  const {
+    fromYear,
+    toYear,
+    yearsElapsed,
+    netWorthDeltaMan,
+    choiceNetWorthDeltaMan,
+    marketCompoundDeltaMan,
+    cashflowDeltaMan,
+  } = params;
+  if (yearsElapsed <= 0) return null;
+  const choice = choiceNetWorthDeltaMan ?? netWorthDeltaMan;
+  const market = marketCompoundDeltaMan ?? 0;
+  const cashflow = cashflowDeltaMan ?? netWorthDeltaMan - choice - market;
+  if (market === 0 && cashflow === 0) return null;
+
+  const periodLabel =
+    yearsElapsed > 1 && toYear > fromYear
+      ? `${fromYear}~${toYear - 1}년`
+      : `${fromYear}년`;
+  const parts: string[] = [`선택 ${formatSignedMan(choice)}`];
+  if (market !== 0) {
+    parts.push(`${periodLabel} 투자 ${formatSignedMan(market)}`);
+  }
+  if (cashflow !== 0) {
+    parts.push(`생활정산 ${formatSignedMan(cashflow)}`);
+  }
+  return parts.join(' / ');
+}
+
 export function getStatToneClass(val: number): string {
   if (val < 35) return 'bg-[var(--semantic-pressure)]';
   if (val >= 70) return 'bg-[var(--semantic-benefit)]';

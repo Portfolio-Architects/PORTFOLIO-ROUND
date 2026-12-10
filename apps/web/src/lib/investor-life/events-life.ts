@@ -3,6 +3,7 @@ import {
   resolveContextualInvestEffect,
   rollDeterministicOutcome,
 } from './choice-helpers.js';
+import { formatDecadeSubBand, formatKoreanNativeAgeBand } from './era-context.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
@@ -265,14 +266,18 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     maxAge: 52,
     minYear: 1900,
     priority: 90,
-    title: (_state, market) =>
-      market.year < 1995
-        ? '마흔 무렵 홀로 선 살림과 뒤늦은 인연'
-        : '마흔의 비혼 자립과 늦은 결혼 갈림길',
-    description: (_state, market) =>
-      market.year < 1995
-        ? '마흔 무렵까지 혼자 꾸려 온 살림이 자리를 잡았습니다. 뒤늦은 인연과 혼인할지, 홀로 거처와 노후를 세울지 정할 때입니다.'
-        : '마흔을 넘기며 1인 가구 일상이 익숙해졌습니다. 늦은 결혼, 혼자 노후 거처와 연금 완성, 동거 공동체 사이에서 고릅니다.',
+    title: (state, market) => {
+      const band = formatKoreanNativeAgeBand(state.age);
+      return market.year < 1995
+        ? `${band}, 홀로 선 살림과 뒤늦은 인연`
+        : `${band}, 비혼 자립과 늦은 결혼 갈림길`;
+    },
+    description: (state, market) => {
+      const band = formatKoreanNativeAgeBand(state.age);
+      return market.year < 1995
+        ? `${band}까지 혼자 꾸려 온 살림이 자리를 잡았습니다. 뒤늦은 인연과 혼인할지, 홀로 거처와 노후를 세울지 정할 때입니다.`
+        : `${band}까지 혼자 꾸려 온 1인 가구 일상이 익숙해졌습니다. 늦은 결혼, 혼자 노후 거처와 연금 완성, 동거 공동체 사이에서 고릅니다.`;
+    },
     condition: (state) =>
       !state.flags.includes('married') &&
       !state.flags.includes('divorced') &&
@@ -289,8 +294,9 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           statsDelta: { happiness: 11, health: 5, career: 4, literacy: 4 },
           addFlags: ['married'],
           removeFlags: ['single_by_choice'],
-          milestoneTag: '마흔의 늦은 결혼',
-          rippleLabel: '마흔 무렵 만난 인연과 가정을 이룸',
+          milestoneTag:
+            state.age < 40 ? '30대 늦은 결혼' : state.age < 50 ? '마흔의 늦은 결혼' : '50대 늦은 결혼',
+          rippleLabel: `${formatKoreanNativeAgeBand(state.age)}에 만난 인연과 가정을 이룸`,
           outcomeText: '서두르지 않고 기다린 끝에 가치관이 잘 맞는 동반자와 따뜻한 가정을 꾸렸습니다.',
         }),
       },
@@ -2387,19 +2393,19 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 38,
     maxAge: 56,
     priority: 32,
-    title: (_state, market) =>
+    title: (state, market) =>
       market.year < 2005
-        ? '40대 중반, 고가 정밀검진과 암보험 추가 가입 갈림길'
-        : '40대 중반, 정밀검진과 실손 특약 보강 갈림길',
+        ? `${formatDecadeSubBand(state.age)}, 고가 정밀검진과 암보험 추가 가입 갈림길`
+        : `${formatDecadeSubBand(state.age)}, 정밀검진과 실손 특약 보강 갈림길`,
     description:
       '주변에서 하나둘 큰 병이나 수술 소식이 들려오는 나이가 되었습니다. 고가 정밀검진과 추가 보험에 비용을 쓸지, 현금 비상금으로 대비할지 정합니다.',
     choices: [
       {
         id: 'comprehensive_checkup',
-        label: '150만 원대 정밀검진을 받고 고액 보장 특약까지 보강하기',
+        label: '정밀검진과 고액 보장 특약을 300만 원대로 보강하기',
         detail: '비용은 들지만 조기 발견과 의료비 방어망을 두껍게 만듭니다.',
         effect: {
-          cashDeltaMan: -360,
+          cashDeltaMan: -320,
           statsDelta: { health: 9, happiness: 3 },
           outcomeText: '작은 이상 신호를 일찍 발견해 약과 운동으로 가볍게 바로잡았습니다.',
         },
@@ -2805,7 +2811,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '연차 수당까지 현금으로 받고 상여금 전액을 투자 시드로 묶기',
         detail: '피로는 남지만 고정비를 줄이고 내년 시드를 두껍게 만듭니다.',
         effect: {
-          livingCostDeltaMan: -150,
+          windfallCashMan: 220,
+          cashDeltaMan: -220,
+          usStockDeltaMan: 220,
+          livingCostDeltaMan: -100,
           statsDelta: { literacy: 8, health: 4, happiness: 3 },
           outcomeText: '연말 지출을 절제하고 수당과 상여를 그대로 종잣돈 계좌에 보탰습니다.',
         },
