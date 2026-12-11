@@ -2482,7 +2482,8 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     incomeDeltaMan,
     livingCostDeltaMan,
     statDeltas,
-    isRetired: workingState.career === 'retired' || workingState.age >= 60,
+    isRetired: state.career === 'retired' || workingState.career === 'retired' || state.age >= 60,
+    hasPension: state.annualPensionMan > 0 || workingState.annualPensionMan > 0,
   });
 
   const entry: ChronicleEntry = {

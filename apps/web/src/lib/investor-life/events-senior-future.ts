@@ -1,4 +1,4 @@
-import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
+import { computeCalibratedSuccessProb, rollDeterministicOutcome, zeroCashOr } from './choice-helpers.js';
 import { formatKoreanNativeAgeBand } from './era-context.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
@@ -249,7 +249,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             statsDelta: { literacy: 9, career: 2, health: -1 },
             investDepthDelta: 6,
             chainNextEventId: 'crisis_senior_crash_step2',
-            outcomeText: '은퇴 이후에도 하락장은 기회라며 여유 자금 일부를 분할해 담았습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              '은퇴 이후에도 하락장은 기회라며 여유 자금 일부를 분할해 담았습니다.',
+            ),
           };
         },
       },
@@ -617,34 +620,51 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             ? '내 씀씀이를 줄이더라도 자녀와 손주 출발선을 힘껏 돕기'
             : '내 씀씀이를 줄이더라도 조카의 새 출발선을 힘껏 돕기',
         detail: '자산은 줄지만 가족의 기쁨과 유대가 커집니다.',
-        effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 3200),
-          statsDelta: { happiness: 11, health: 0 },
-          investDepthDelta: 0,
-          addFlags: state.flags.includes('has_child')
-            ? ['grandchild_supported']
-            : ['family_care_pillar'],
-          rippleLabel: state.flags.includes('has_child')
-            ? '노후 자금 일부를 자녀와 손주 출발선에 보탬'
-            : '노후 자금 일부를 조카와 집안 후배의 출발선에 보탬',
-          outcomeText: state.flags.includes('has_child')
-            ? '자녀가 환하게 웃는 모습을 보며 평생 모아 온 보람을 깊이 느꼈습니다.'
-            : '조카가 환하게 웃는 모습을 보며 평생 모아 온 보람을 깊이 느꼈습니다.',
-        }),
+        effect: (state) => {
+          const gift = Math.min(state.cashMan, 3200);
+          const hasChild = state.flags.includes('has_child');
+          return {
+            cashDeltaMan: -gift,
+            statsDelta: { happiness: 11, health: 0 },
+            investDepthDelta: 0,
+            addFlags: hasChild ? ['grandchild_supported'] : ['family_care_pillar'],
+            ...(gift > 0
+              ? {
+                  rippleLabel: hasChild
+                    ? '노후 자금 일부를 자녀와 손주 출발선에 보탬'
+                    : '노후 자금 일부를 조카와 집안 후배의 출발선에 보탬',
+                }
+              : {}),
+            outcomeText:
+              gift > 0
+                ? hasChild
+                  ? '자녀가 환하게 웃는 모습을 보며 평생 모아 온 보람을 깊이 느꼈습니다.'
+                  : '조카가 환하게 웃는 모습을 보며 평생 모아 온 보람을 깊이 느꼈습니다.'
+                : hasChild
+                  ? '여유 현금이 부족해 큰돈은 못 건넸지만 진심 어린 응원으로 자녀와 마음을 나누었습니다.'
+                  : '여유 현금이 부족해 큰돈은 못 건넸지만 진심 어린 응원으로 조카와 마음을 나누었습니다.',
+          };
+        },
       },
       {
         id: 'gift_moderate_cap',
         label: '내 노후 생활비를 지키는 한도 안에서 정해진 금액만 증여하기',
         detail: '도움과 자립의 선을 균형 있게 지킵니다.',
-        effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 1200),
-          statsDelta: { happiness: 8, literacy: 5, health: 4 },
-          investDepthDelta: 0,
-          addFlags: state.flags.includes('has_child')
-            ? ['grandchild_supported']
-            : ['family_care_pillar'],
-          outcomeText: '감당할 수 있는 선을 솔직히 이야기하고 지원해 서로 마음이 편해졌습니다.',
-        }),
+        effect: (state) => {
+          const gift = Math.min(state.cashMan, 1200);
+          return {
+            cashDeltaMan: -gift,
+            statsDelta: { happiness: 8, literacy: 5, health: 4 },
+            investDepthDelta: 0,
+            addFlags: state.flags.includes('has_child')
+              ? ['grandchild_supported']
+              : ['family_care_pillar'],
+            outcomeText:
+              gift > 0
+                ? '감당할 수 있는 선을 솔직히 이야기하고 지원해 서로 마음이 편해졌습니다.'
+                : '지금 현금 형편을 솔직히 이야기하고 마음만 전하자 서로 부담이 덜어졌습니다.',
+          };
+        },
       },
       {
         id: 'gift_stock_account_seed',
@@ -653,14 +673,23 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             ? '현금 대신 손주 이름으로 장기 적립 계좌를 열어 씨앗만 심어 주기'
             : '현금 대신 조카 이름으로 장기 적립 계좌를 열어 씨앗만 심어 주기',
         detail: '큰돈을 쓰지 않고 복리 습관을 물려줍니다.',
-        effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 500),
-          statsDelta: { literacy: 9, happiness: 6 },
-          investDepthDelta: 4,
-          outcomeText: state.flags.includes('has_child')
-            ? '물고기 대신 낚시법을 물려주고 싶다며 손주 첫 계좌에 종잣돈을 넣어 주었습니다.'
-            : '물고기 대신 낚시법을 물려주고 싶다며 조카 첫 계좌에 종잣돈을 넣어 주었습니다.',
-        }),
+        effect: (state) => {
+          const seed = Math.min(state.cashMan, 500);
+          const hasChild = state.flags.includes('has_child');
+          return {
+            cashDeltaMan: -seed,
+            statsDelta: { literacy: 9, happiness: 6 },
+            investDepthDelta: 4,
+            outcomeText:
+              seed > 0
+                ? hasChild
+                  ? '물고기 대신 낚시법을 물려주고 싶다며 손주 첫 계좌에 종잣돈을 넣어 주었습니다.'
+                  : '물고기 대신 낚시법을 물려주고 싶다며 조카 첫 계좌에 종잣돈을 넣어 주었습니다.'
+                : hasChild
+                  ? '당장 넣어 줄 여유 현금은 없었지만 손주에게 오래 모으는 저축 습관 이야기를 들려주었습니다.'
+                  : '당장 넣어 줄 여유 현금은 없었지만 조카에게 오래 모으는 저축 습관 이야기를 들려주었습니다.',
+          };
+        },
       },
       {
         id: 'gift_keep_own_care_fund',
@@ -735,8 +764,11 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             failure: {
               cashDeltaMan: -Math.round(stake * 0.85),
               statsDelta: { literacy: 3, happiness: -5 },
-              addFlags: ['scam_victim'],
-              outcomeText: '시행사 자금난과 공실이 겹치며 노후 비상금 일부를 허무하게 잃었습니다.',
+              addFlags: stake > 0 ? ['scam_victim'] : [],
+              outcomeText: zeroCashOr(
+                stake,
+                '시행사 자금난과 공실이 겹치며 노후 비상금 일부를 허무하게 잃었습니다.',
+              ),
             },
           });
         },
@@ -1229,7 +1261,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             statsDelta: { literacy: 8, career: 2 },
             investDepthDelta: 8,
             chainNextEventId: 'crisis_future_ai_shock_step2',
-            outcomeText: 'AI가 월급을 위협한다면 AI 기업의 주주가 되겠다며 글로벌 기술주 비중을 늘렸습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              'AI가 월급을 위협한다면 AI 기업의 주주가 되겠다며 글로벌 기술주 비중을 늘렸습니다.',
+            ),
           };
         },
       },
@@ -1282,7 +1317,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             usStockDeltaMan: buy,
             statsDelta: { literacy: 8, career: 4 },
             investDepthDelta: 6,
-            outcomeText: '집집마다 로봇이 들어오는 풍경을 보고 관련 공급망 기업에 먼저 투자했습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              '집집마다 로봇이 들어오는 풍경을 보고 관련 공급망 기업에 먼저 투자했습니다.',
+            ),
           };
         },
       },
@@ -1378,7 +1416,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             usStockDeltaMan: buy,
             statsDelta: { literacy: 8, career: 2 },
             investDepthDelta: 7,
-            outcomeText: '한 기업에 걸지 않고 전력망과 위성 생태계 전반에 고르게 자금을 나누었습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              '한 기업에 걸지 않고 전력망과 위성 생태계 전반에 고르게 자금을 나누었습니다.',
+            ),
           };
         },
       },
@@ -1417,7 +1458,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(stake * 0.4),
               statsDelta: { literacy: 5, happiness: -4 },
               investDepthDelta: 5,
-              outcomeText: '일정 지연과 증자 소식에 주가가 크게 밀리며 신산업 투자의 쓴맛을 봤습니다.',
+              outcomeText: zeroCashOr(
+                stake,
+                '일정 지연과 증자 소식에 주가가 크게 밀리며 신산업 투자의 쓴맛을 봤습니다.',
+              ),
             },
           });
         },
@@ -1533,7 +1577,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             usStockDeltaMan: buy,
             statsDelta: { literacy: 10, health: 3, happiness: 2 },
             investDepthDelta: 6,
-            outcomeText: '누구나 오래 건강하게 살고 싶어 한다는 흐름을 보고 바이오 헬스케어에 투자했습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              '누구나 오래 건강하게 살고 싶어 한다는 흐름을 보고 바이오 헬스케어에 투자했습니다.',
+            ),
           };
         },
       },
@@ -2008,7 +2055,10 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(stake * 0.4),
               statsDelta: { literacy: 5, happiness: -4 },
               investDepthDelta: 5,
-              outcomeText: '신기술 규제 강화로 급락을 맞아 분산의 중요성을 다시 확인했습니다.',
+              outcomeText: zeroCashOr(
+                stake,
+                '신기술 규제 강화로 급락을 맞아 분산의 중요성을 다시 확인했습니다.',
+              ),
             },
           });
         },

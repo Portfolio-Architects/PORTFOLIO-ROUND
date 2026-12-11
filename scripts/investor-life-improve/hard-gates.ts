@@ -22,6 +22,7 @@ import {
   auditChoiceLabelErgonomics,
   auditChoicePreviewHonesty,
   auditChoiceTelegraphing,
+  auditCumulativeLedgerConsistency,
   auditEndingsWritingCompliance,
   auditEventAgeCopyConsistency,
   auditEventPoolIntegrity,
@@ -29,8 +30,12 @@ import {
   auditEventWritingCompliance,
   auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
+  auditOutcomeTextConsistency,
+  auditStoryImmersionConsistency,
+  auditTurnLedgerAndBeatConsistency,
   ERA_AUDIT_ALL_HISTORICAL_YEARS,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
+import { buildResultBeatIfMajor } from '../../apps/web/src/lib/investor-life/story-immersion.js';
 import {
   InvestorLifeTuningSchema,
   type InvestorLifeTuningConfig,
@@ -49,6 +54,7 @@ export interface HardGateResult {
     | 'era_anachronisms'
     | 'writing_compliance'
     | 'preview_honesty'
+    | 'narrative_and_ledger'
     | 'endings_and_integrity'
     | 'repo_checks';
   passed: boolean;
@@ -190,8 +196,9 @@ function verifyAll60EndingsReachable(): string[] {
 function run200SeedIntegritySimulation(
   tuning: InvestorLifeTuningConfig,
   generatedEvents: readonly LifeEventDefinition[],
-): string[] {
+): { simErrors: string[]; ledgerErrors: string[] } {
   const errors: string[] = [];
+  const ledgerErrors: string[] = [];
   const endedStates: LifeSimState[] = [];
   withInvestorLifeRuntimeConfig({ tuning, generatedEvents }, () => {
     for (let i = 1; i <= 200; i += 1) {
@@ -215,7 +222,16 @@ function run200SeedIntegritySimulation(
           errors.push(`Event ${ev.id} had <3 choices in seed ${i}`);
           break;
         }
-        state = resolveYearlyChoice(state, choices[(i + turns) % choices.length]!.id);
+        const prevState = state;
+        const nextState = resolveYearlyChoice(prevState, choices[(i + turns) % choices.length]!.id);
+        if (ledgerErrors.length < 15) {
+          const beat = buildResultBeatIfMajor(prevState, nextState);
+          const turnLedgerViolations = auditTurnLedgerAndBeatConsistency(prevState, nextState, beat);
+          for (const v of turnLedgerViolations) {
+            if (ledgerErrors.length < 15) ledgerErrors.push(v.detail);
+          }
+        }
+        state = nextState;
         turns += 1;
 
         const sum =
@@ -254,7 +270,11 @@ function run200SeedIntegritySimulation(
   for (const v of openEndingErrors.slice(0, 10)) {
     errors.push(v.detail);
   }
-  return errors;
+  const finalLedgerErrors = auditCumulativeLedgerConsistency(endedStates);
+  for (const v of finalLedgerErrors.slice(0, 10)) {
+    if (ledgerErrors.length < 15) ledgerErrors.push(v.detail);
+  }
+  return { simErrors: errors, ledgerErrors };
 }
 
 function runCommandChecked(command: string, args: string[], cwd: string): { ok: boolean; error?: string } {
@@ -411,9 +431,29 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...previewDetails.slice(0, 6));
   }
 
-  // Gate 4: 60 endings reachability + 200-seed simulation integrity
+  // Gate 4: 60 endings reachability + 200-seed simulation integrity + Cycle 10 outcomeText / cumulative-ledger / story-immersion meta-audit
   const endingErrors = verifyAll60EndingsReachable();
-  const simErrors = run200SeedIntegritySimulation(parsedTuning!, compiledGeneratedEvents);
+  const { simErrors, ledgerErrors } = run200SeedIntegritySimulation(
+    parsedTuning!,
+    compiledGeneratedEvents,
+  );
+  const outcomeAndStoryViolations = [
+    ...auditOutcomeTextConsistency(allEvents),
+    ...auditStoryImmersionConsistency(allEvents),
+  ];
+  const narrativeLedgerDetails = [
+    ...outcomeAndStoryViolations.map((v) => v.detail),
+    ...ledgerErrors,
+  ];
+  gates.push({
+    name: 'narrative_and_ledger',
+    passed: narrativeLedgerDetails.length === 0,
+    details: narrativeLedgerDetails.slice(0, 15),
+  });
+  if (narrativeLedgerDetails.length > 0) {
+    failureReasons.push(...narrativeLedgerDetails.slice(0, 6));
+  }
+
   const integrityDetails = [...endingErrors, ...simErrors];
   gates.push({
     name: 'endings_and_integrity',

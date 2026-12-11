@@ -71,7 +71,10 @@ import {
   auditEventWritingCompliance,
   auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
+  auditOutcomeTextConsistency,
+  auditStoryImmersionConsistency,
   detectChoiceContextMismatch,
+  detectKoreanParticleRoMismatch,
   ERA_AUDIT_ALL_HISTORICAL_YEARS,
   PRE_2000_FORBIDDEN,
   PRE_2010_FORBIDDEN,
@@ -4049,5 +4052,230 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     );
     expect(saveEff.windfallCashMan).toBeGreaterThan(0);
     expect(saveEff.usStockDeltaMan).toBe(saveEff.windfallCashMan);
+  });
+
+  it('Cycle 10 메타 감사기(결과 문구·서사 몰입)가 전 324종 사건에서 위반 0건을 유지하고 결함 주입을 즉시 적발한다', () => {
+    expect(auditOutcomeTextConsistency(ALL_LIFE_EVENTS)).toEqual([]);
+    expect(auditStoryImmersionConsistency(ALL_LIFE_EVENTS)).toEqual([]);
+
+    // Negative injection 1: asymmetric zero-liquid failure outcomeText must be caught
+    const syntheticAsymmetricEvent: LifeEventDefinition = {
+      id: 'test_asymmetric_zero_cash',
+      category: 'market',
+      minAge: 25,
+      maxAge: 50,
+      priority: 40,
+      title: '임시 투자 테스트',
+      description: '테스트 사건 설명입니다.',
+      choices: [
+        {
+          id: 'bad_bet',
+          label: '소액 투자하기',
+          detail: '테스트',
+          effect: (state, _market, ctx) => {
+            const stake = Math.min(state.cashMan, 500);
+            return rollDeterministicOutcome({
+              state,
+              eventId: 'test_asymmetric_zero_cash',
+              choiceId: 'bad_bet',
+              successProb: 0.5,
+              ctx,
+              preview: { cashDeltaMan: -stake, highRiskDeltaMan: stake, statsDelta: { literacy: 2 } },
+              success: {
+                cashDeltaMan: -stake,
+                highRiskDeltaMan: stake,
+                windfallCashMan: stake,
+                statsDelta: { literacy: 2 },
+                outcomeText: stake > 0 ? '수익을 냈습니다.' : '여유 현금이 없어 관망했습니다.',
+              },
+              failure: {
+                cashDeltaMan: -stake,
+                statsDelta: { literacy: 1 },
+                outcomeText: '원금 상당 부분을 잃었습니다.',
+              },
+            });
+          },
+        },
+        {
+          id: 'opt2',
+          label: '그냥 지켜보기',
+          detail: '테스트',
+          effect: { statsDelta: { health: 1 }, outcomeText: '지켜봤습니다.' },
+        },
+        {
+          id: 'opt3',
+          label: '저축 유지하기',
+          detail: '테스트',
+          effect: { statsDelta: { happiness: 1 }, outcomeText: '저축했습니다.' },
+        },
+      ],
+    };
+    const asymmetricFindings = auditOutcomeTextConsistency([syntheticAsymmetricEvent]);
+    expect(
+      asymmetricFindings.some((v) => v.field.includes('asymmetric_zero_liquid_failure')),
+    ).toBe(true);
+
+    // Negative injection 2: zero-debt payoff outcomeText must be caught
+    const syntheticZeroDebtEvent: LifeEventDefinition = {
+      id: 'test_zero_debt_outcome',
+      category: 'market',
+      minAge: 30,
+      maxAge: 55,
+      priority: 40,
+      title: '부채 정리 테스트',
+      description: '테스트 사건 설명입니다.',
+      choices: [
+        {
+          id: 'bad_repay',
+          label: '자산 정리하기',
+          detail: '테스트',
+          effect: {
+            statsDelta: { happiness: 4 },
+            outcomeText: '은퇴 전날 빚을 정리하고 나니 어깨가 가볍습니다.',
+          },
+        },
+        {
+          id: 'opt2',
+          label: '지켜보기',
+          detail: '테스트',
+          effect: { statsDelta: { health: 1 }, outcomeText: '지켜봤습니다.' },
+        },
+        {
+          id: 'opt3',
+          label: '유지하기',
+          detail: '테스트',
+          effect: { statsDelta: { literacy: 1 }, outcomeText: '유지했습니다.' },
+        },
+      ],
+    };
+    const zeroDebtFindings = auditOutcomeTextConsistency([syntheticZeroDebtEvent]);
+    expect(zeroDebtFindings.some((v) => v.field.includes('zero_debt_repay_outcome'))).toBe(true);
+
+    // Negative injection 3: Korean particle 으로/로 mismatch detector (including postpositions & valid road/compound nouns)
+    expect(detectKoreanParticleRoMismatch('대기업 과장로 달려온 세월입니다.')).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('대기업 과장로는 버티기 어렵습니다.')).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('직장인로서 결정했습니다.')).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('투자자으로서 버텼습니다.')).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('길으로 나섰습니다.')).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('대기업 과장으로 달려온 세월입니다.')).toBeNull();
+    expect(detectKoreanParticleRoMismatch('독립 프리랜서로 달려온 세월입니다.')).toBeNull();
+    expect(detectKoreanParticleRoMismatch('테헤란로와 중앙로 비상통행로를 지나왔습니다.')).toBeNull();
+
+    // Negative injection 4: zero-cash free pension deferral & zero-cash direct stock buy must be caught
+    const syntheticFreePensionEvent: LifeEventDefinition = {
+      id: 'test_zero_cash_free_pension',
+      category: 'market',
+      minAge: 35,
+      maxAge: 55,
+      priority: 40,
+      title: '연금 투자 테스트',
+      description: '테스트 사건 설명입니다.',
+      choices: [
+        {
+          id: 'bad_pension',
+          label: '연금 투자하기',
+          detail: '테스트',
+          effect: {
+            pensionDeltaMan: 120,
+            statsDelta: { literacy: 2 },
+            outcomeText: '당장 움직일 현금이 부족해 투자를 미루고 비상금부터 챙겼습니다.',
+          },
+        },
+        {
+          id: 'bad_direct_buy',
+          label: '주식 담기',
+          detail: '테스트',
+          effect: {
+            statsDelta: { literacy: 2 },
+            outcomeText: '공포가 극에 달한 장세에서 수출 기업 지분을 담았습니다.',
+          },
+        },
+        {
+          id: 'opt3',
+          label: '유지하기',
+          detail: '테스트',
+          effect: { statsDelta: { health: 1 }, outcomeText: '유지했습니다.' },
+        },
+      ],
+    };
+    const freePensionFindings = auditOutcomeTextConsistency([syntheticFreePensionEvent]);
+    expect(freePensionFindings.some((v) => v.field.includes('zero_cash_free_pension_outcome'))).toBe(
+      true,
+    );
+    expect(freePensionFindings.some((v) => v.field.includes('zero_cash_false_invest_outcome'))).toBe(
+      true,
+    );
+
+    // Negative injection 5: debt>0 with cash=0 (actualRepay=0) must never claim partial repayment
+    const baseState = startPlayingLife(createInitialLifeState(2026));
+    const flatMkt = resolveMarketYear(2022, 'sideways', 422).market;
+    const zeroCashDebtState: LifeSimState = {
+      ...baseState,
+      age: 35,
+      year: 2022,
+      cashMan: 0,
+      otherDebtMan: 5000,
+      mortgageDebtMan: 0,
+      currentMarket: flatMkt,
+    };
+    const zeroCashRepay = resolveDebtRepayEffect({
+      state: zeroCashDebtState,
+      market: flatMkt,
+      maxRepayMan: 1500,
+      successText: '원금을 줄였습니다.',
+      lowCashText: '여유 현금이 얇아 원금은 조금만 줄이고 생활비를 조였습니다.',
+    });
+    expect(zeroCashRepay.debtDeltaMan ?? 0).toBe(0);
+    expect(zeroCashRepay.outcomeText).toContain('줄이지 못하고');
+    expect(zeroCashRepay.outcomeText).not.toMatch(/소액만\s*상환|조금만\s*줄이/);
+
+    // Tiny cash (<50) under forceOutcome=failure must not deduct cash while outputting zero-cash deferral
+    const tinyCashFail = resolveContextualInvestEffect({
+      state: { ...zeroCashDebtState, cashMan: 30, otherDebtMan: 0 },
+      market: flatMkt,
+      ctx: { forceOutcome: 'failure' },
+      targetBucket: 'krStockMan',
+      amountMan: 500,
+      successText: '주식을 담았습니다.',
+    });
+    expect(tinyCashFail.cashDeltaMan ?? 0).toBe(0);
+    expect(tinyCashFail.krStockDeltaMan ?? 0).toBe(0);
+    expect(tinyCashFail.outcomeText).toContain('투자를 미루고');
+
+    const syntheticZeroRepayLieEvent: LifeEventDefinition = {
+      id: 'test_zero_repay_lie',
+      category: 'market',
+      minAge: 30,
+      maxAge: 55,
+      priority: 40,
+      title: '무현금 상환 테스트',
+      description: '테스트 사건 설명입니다.',
+      choices: [
+        {
+          id: 'bad_partial_repay_lie',
+          label: '대출 줄이기',
+          detail: '테스트',
+          effect: {
+            livingCostDeltaMan: -80,
+            statsDelta: { happiness: -2 },
+            outcomeText: '당장 꺼낼 현금이 부족해 소액만 상환하고 생활비를 줄여 다음 상환을 준비했습니다.',
+          },
+        },
+        {
+          id: 'opt2',
+          label: '지켜보기',
+          detail: '테스트',
+          effect: { statsDelta: { health: 1 }, outcomeText: '지켜봤습니다.' },
+        },
+        {
+          id: 'opt3',
+          label: '유지하기',
+          detail: '테스트',
+          effect: { statsDelta: { literacy: 1 }, outcomeText: '유지했습니다.' },
+        },
+      ],
+    };
+    const zeroRepayFindings = auditOutcomeTextConsistency([syntheticZeroRepayLieEvent]);
+    expect(zeroRepayFindings.some((v) => v.field.includes('zero_repay_debt_outcome'))).toBe(true);
   });
 });

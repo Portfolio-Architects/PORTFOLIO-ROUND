@@ -1135,7 +1135,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
               cashDeltaMan: -invest,
               statsDelta: { literacy: 5, career: 3, happiness: -2 },
               addFlags: ['angel_backer'],
-              outcomeText: '사업은 접었지만 계약 조건을 명확히 해 둔 덕에 우정까지 깨지지는 않았습니다.',
+              outcomeText:
+                invest > 0
+                  ? '사업은 접었지만 계약 조건을 명확히 해 둔 덕에 우정까지 깨지지는 않았습니다.'
+                  : '여유 현금이 없어 자금은 넣지 않았고 친구와 편히 지냈습니다.',
             },
           });
         },
@@ -1218,7 +1221,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(shift * 0.65),
               setAllocation: { cashPct: 5, krStockPct: 15, usStockPct: 30, highRiskPct: 50 },
               statsDelta: { career: 1, happiness: -3, health: -2, literacy: 1 },
-              outcomeText: '조급한 마음에 비중을 과하게 늘렸다가 시장이 흔들릴 때마다 속을 태웠습니다.',
+              outcomeText:
+                shift > 0
+                  ? '조급한 마음에 비중을 과하게 늘렸다가 시장이 흔들릴 때마다 속을 태웠습니다.'
+                  : '옮길 가용 자금이 없어 목표 비중만 바꾸고 관망했습니다.',
             },
           });
         },
@@ -1999,7 +2005,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '실패 없는 신중한 노후 설계입니다.',
         effect: {
           cashDeltaMan: -150,
-          statsDelta: { health: 6, happiness: 6, literacy: 10 },
+          statsDelta: { literacy: 13, health: 6, happiness: 5 },
           outcomeText: '병원 접근성과 겨울 난방비까지 직접 겪어 보며 현실적인 노후 기준을 세웠습니다.',
         },
       },
@@ -2010,8 +2016,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           setRegion: 'regional_metro',
           cashDeltaMan: -320,
-          livingCostDeltaMan: -360,
-          statsDelta: { health: 7, happiness: 7, career: 2, literacy: 3 },
+          livingCostDeltaMan: -380,
+          statsDelta: { literacy: 4, health: 7, happiness: 7, career: 1 },
           outcomeText: '병원과 문화 시설이 갖춰진 쾌적한 지방 도시로 옮겨 생활 여유가 크게 늘었습니다.',
         },
       },
@@ -2020,7 +2026,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '나이가 들수록 대형 병원과 대중교통이 중요하니 도시에 남기',
         detail: '실용적인 노후 인프라와 본업 기반을 지킵니다.',
         effect: {
-          statsDelta: { career: 8, health: 6, literacy: 5, happiness: 4 },
+          statsDelta: { career: 10, literacy: 4, health: 4, happiness: 2 },
           outcomeText: '로망보다 의료 접근성과 익숙한 일터, 이웃을 지키는 쪽이 현명하다고 판단했습니다.',
         },
       },
@@ -2033,7 +2039,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -850,
           incomeMultiplier: 0.92,
           livingCostDeltaMan: -420,
-          statsDelta: { health: 8, happiness: 8, career: -2 },
+          statsDelta: { health: 8, happiness: 8, career: -3 },
           addFlags: ['rural_homestead'],
           milestoneTag: '소도시 귀촌 자급 노후 결정',
           outcomeText: '정착 비용과 줄어든 수입을 감수하고 소도시로 완전히 이주하며 맑은 공기와 여유를 손에 넣었습니다.',
@@ -2450,20 +2456,19 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         id: 'fill_gap_with_private_pension',
         label: '부족한 월 생활비만큼 개인연금과 배당주로 메우는 계획 세우기',
         detail: '3층 연금 구조를 탄탄하게 완성합니다.',
-        effect: (state, market, ctx) => ({
-          ...resolveContextualInvestEffect({
+        effect: (state, market, ctx) =>
+          resolveContextualInvestEffect({
             state,
             market,
             ctx,
             targetBucket: 'usStockMan',
             amountMan: 700,
             minBufferMan: 600,
+            pensionDeltaMan: 240,
             statsDelta: { literacy: 9, happiness: 5, health: 2 },
             addFlags: ['pension_disciplined', 'dividend_builder'],
             successText: '막연하던 노후 불안이 구체적인 월 현금흐름 표로 바뀌니 마음이 가벼워졌습니다.',
           }),
-          pensionDeltaMan: 240,
-        }),
       },
       {
         id: 'voluntary_extra_contribution',
@@ -2504,7 +2509,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '운동 동호회와 지역 독서 모임에 미리 자리 잡기',
         detail: '건강과 행복한 노후 관계망을 얻습니다.',
         effect: {
-          statsDelta: { health: 8, happiness: 9 },
+          statsDelta: { health: 9, happiness: 8 },
           outcomeText: '직장 밖에서도 반갑게 인사할 이웃과 친구들이 생겨 은퇴가 기다려집니다.',
         },
       },
@@ -2514,7 +2519,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '삶의 활력이 새로 살아납니다.',
         effect: {
           cashDeltaMan: -200,
-          statsDelta: { career: 3, happiness: 11, health: 5 },
+          statsDelta: { career: 2, happiness: 11, health: 5 },
           outcomeText: '돈벌이와 무관하게 몰입할 수 있는 즐거움을 찾으며 눈빛이 다시 반짝입니다.',
         },
       },
@@ -2525,7 +2530,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           pensionDeltaMan: 160,
           livingCostDeltaMan: -140,
-          statsDelta: { literacy: 9, happiness: 9, health: 5 },
+          statsDelta: { literacy: 11, happiness: 8, health: 5 },
           outcomeText: '계좌와 보험, 연금 내역을 한눈에 정리해 새는 비용을 막고 가족 모두의 안심을 만들었습니다.',
         },
       },
@@ -2535,7 +2540,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '살아온 기록을 책과 강의로 엮어 보람과 부수입을 함께 얻습니다.',
         effect: {
           windfallCashMan: 650,
-          statsDelta: { literacy: 8, happiness: 8, career: 6 },
+          statsDelta: { career: 10, literacy: 6, happiness: 6 },
           addFlags: ['knowledge_author'],
           milestoneTag: '50년 투자 경험 저술',
           outcomeText: '직접 겪은 시장과 가계의 기록을 책으로 묶어 내며 은퇴 뒤에도 찾는 사람이 생겼습니다.',
@@ -2664,7 +2669,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
               cashDeltaMan: -invest,
               highRiskDeltaMan: Math.round(invest * 0.6),
               statsDelta: { health: -6, happiness: -3, literacy: 2 },
-              outcomeText: '피곤한 눈으로 출근하는 날이 늘며 단기 매매 손실과 체력 저하를 함께 겪었습니다.',
+              outcomeText:
+                invest > 0
+                  ? '피곤한 눈으로 출근하는 날이 늘며 단기 매매 손실과 체력 저하를 함께 겪었습니다.'
+                  : '여유 투자금이 없어 관망만 하며 밤잠을 설쳤습니다.',
             },
           });
         },

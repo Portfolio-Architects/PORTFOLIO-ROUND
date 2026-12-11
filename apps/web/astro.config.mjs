@@ -27,23 +27,23 @@ function react19CloudflareEdgeAlias() {
 }
 
 /**
- * Choice `detail` prose strings across `events-*.ts` (~93 KB raw / ~26 KB gzip)
+ * Choice `detail` and `unlockLabel` prose strings across `events-*.ts` (~95 KB raw / ~27 KB gzip)
  * are audited by Node static quality tests (`quality-rules.ts`) but are never
- * rendered in the browser UI or read by the runtime engine. Replacing them with
- * empty strings during client builds keeps source files intact while cutting
- * dead bytes from browser event-pack chunks.
+ * rendered in the browser UI or read by the runtime engine (rule-no-unlock-spoiler).
+ * Replacing them during production builds keeps source files intact while cutting
+ * dead bytes from browser event-pack chunks and the Cloudflare Worker bundle.
  */
 function stripUnusedInvestorLifeChoiceDetail() {
   const EVENT_FILE_RE = /\/lib\/investor-life\/events-[^/]+\.ts(?:\?.*)?$/;
-  const DETAIL_LINE_RE = /^([ \t]*detail:\s*)(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")(,?[ \t]*)$/gm;
+  const UNUSED_META_LINE_RE =
+    /^[ \t]*(?:detail|unlockLabel):\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"),?[ \t]*\r?\n/gm;
   return {
     name: 'strip-unused-investor-life-choice-detail',
     enforce: 'pre',
-    transform(code, id, options) {
-      if (options?.ssr) return null;
+    transform(code, id) {
       const normalizedId = id.replace(/\\/g, '/');
       if (!EVENT_FILE_RE.test(normalizedId)) return null;
-      const transformed = code.replace(DETAIL_LINE_RE, "$1''$2");
+      const transformed = code.replace(UNUSED_META_LINE_RE, '');
       if (transformed === code) return null;
       return { code: transformed, map: null };
     },

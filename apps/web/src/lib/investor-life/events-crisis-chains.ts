@@ -1,4 +1,4 @@
-import { rollDeterministicOutcome } from './choice-helpers.js';
+import { rollDeterministicOutcome, zeroCashOr } from './choice-helpers.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -61,9 +61,12 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             krStockDeltaMan: buy,
             statsDelta: { literacy: 8, health: -2 },
             investDepthDelta: 7,
-            addFlags: ['survived_imf', 'crash_buyer'],
-            milestoneTag: 'IMF 연말 분할 매수',
-            outcomeText: '거리마다 실직 소식이 돌던 연말에 손 떨리며 주식 비중을 늘렸습니다.',
+            addFlags: buy > 0 ? ['survived_imf', 'crash_buyer'] : ['survived_imf'],
+            milestoneTag: buy > 0 ? 'IMF 연말 분할 매수' : undefined,
+            outcomeText: zeroCashOr(
+              buy,
+              '거리마다 실직 소식이 돌던 연말에 손 떨리며 주식 비중을 늘렸습니다.',
+            ),
           };
         },
       },
@@ -197,8 +200,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             usStockDeltaMan: buy,
             statsDelta: { literacy: 5, career: 2, happiness: 2 },
             investDepthDelta: 7,
-            addFlags: ['survived_covid', 'us_stock_believer'],
-            outcomeText: '재택과 온라인 전환이 일상이 되는 걸 보며 글로벌 기술주에 힘을 실었습니다.',
+            addFlags: buy > 0 ? ['survived_covid', 'us_stock_believer'] : ['survived_covid'],
+            outcomeText: zeroCashOr(
+              buy,
+              '재택과 온라인 전환이 일상이 되는 걸 보며 글로벌 기술주에 힘을 실었습니다.',
+            ),
           };
         },
       },
@@ -288,8 +294,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             usStockDeltaMan: buy,
             statsDelta: { literacy: 7, happiness: -1 },
             investDepthDelta: 7,
-            addFlags: ['survived_2022', 'crash_buyer'],
-            outcomeText: '금리 공포가 가장 컸던 겨울에 나눠 담은 지수가 훗날 효자가 되었습니다.',
+            addFlags: buy > 0 ? ['survived_2022', 'crash_buyer'] : ['survived_2022'],
+            outcomeText: zeroCashOr(
+              buy,
+              '금리 공포가 가장 컸던 겨울에 나눠 담은 지수가 훗날 효자가 되었습니다.',
+            ),
           };
         },
       },

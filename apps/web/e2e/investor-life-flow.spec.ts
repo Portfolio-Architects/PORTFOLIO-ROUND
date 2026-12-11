@@ -970,14 +970,83 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(narrowCheck.nwTruncated).toBe(false);
     expect(narrowCheck.mktOverflow).toBe(false);
 
-    // Restore 390x780, finish life to epilogue and audit dark mode
+    // Restore 390x780, verify Cycle 10 adult breakdown/Result Beat/ledger mobile 1-screen fit, finish life to epilogue and audit dark mode
     await page.setViewportSize({ width: 390, height: 780 });
+    let auditedAdultBreakdown = false;
+    let auditedMobileResultBeat = false;
     for (let guard = 0; guard < 140; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
       const beatBtn = page.getByTestId('il-result-beat-continue');
       if (await beatBtn.isVisible()) {
+        if (!auditedMobileResultBeat) {
+          auditedMobileResultBeat = true;
+          for (const vp of [
+            { width: 390, height: 780 },
+            { width: 390, height: 664 },
+          ]) {
+            await page.setViewportSize(vp);
+            const beatMetrics = await page.evaluate(() => {
+              const btn = document.querySelector('[data-testid="il-result-beat-continue"]')!.getBoundingClientRect();
+              const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+              return {
+                btnBottom: Math.round(btn.bottom),
+                bottomNavTop: Math.round(bottomNav.top),
+                overflowPx: document.documentElement.scrollWidth - window.innerWidth,
+              };
+            });
+            expect(beatMetrics.overflowPx).toBeLessThanOrEqual(1);
+            expect(beatMetrics.btnBottom).toBeLessThanOrEqual(beatMetrics.bottomNavTop + 1);
+          }
+          await page.setViewportSize({ width: 390, height: 780 });
+          const beatAudit = await runLayoutAudit();
+          expect(beatAudit.overflowPx).toBeLessThanOrEqual(1);
+          expect(beatAudit.unauthorizedShadows).toEqual([]);
+          expect(beatAudit.monoHangul).toEqual([]);
+        }
         await beatBtn.click();
         continue;
+      }
+      if (!auditedAdultBreakdown && (await page.getByTestId('il-last-nw-breakdown').isVisible())) {
+        auditedAdultBreakdown = true;
+        for (const vp of [
+          { width: 390, height: 780 },
+          { width: 390, height: 664 },
+          { width: 360, height: 640 },
+        ]) {
+          await page.setViewportSize(vp);
+          const breakdownMetrics = await page.evaluate(() => {
+            const bdEl = document.querySelector('[data-testid="il-last-nw-breakdown"]')!;
+            const bd = bdEl.getBoundingClientRect();
+            const card = document.querySelector('[data-testid="il-event-card"]')!.getBoundingClientRect();
+            const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+            return {
+              breakdownHeight: Math.round(bd.height),
+              breakdownClipped: bdEl.scrollWidth > bdEl.clientWidth + 1,
+              cardBottom: Math.round(card.bottom),
+              bottomNavTop: Math.round(bottomNav.top),
+              overflowPx: document.documentElement.scrollWidth - window.innerWidth,
+            };
+          });
+          expect(breakdownMetrics.overflowPx).toBeLessThanOrEqual(1);
+          expect(breakdownMetrics.breakdownHeight).toBeLessThanOrEqual(24);
+          expect(breakdownMetrics.breakdownClipped).toBe(false);
+          if (vp.width >= 390) {
+            expect(breakdownMetrics.cardBottom).toBeLessThanOrEqual(breakdownMetrics.bottomNavTop + 1);
+          }
+        }
+        await page.setViewportSize({ width: 390, height: 780 });
+        await page.getByTestId('il-mobile-chronicle-toggle').click();
+        const chronicleAudit = await runLayoutAudit();
+        expect(chronicleAudit.overflowPx).toBeLessThanOrEqual(1);
+        expect(chronicleAudit.unauthorizedShadows).toEqual([]);
+        expect(chronicleAudit.monoHangul).toEqual([]);
+        await page.getByTestId('il-mobile-ledger-tab').click();
+        await expect(page.getByTestId('il-cumulative-ledger')).toBeVisible();
+        const ledgerAudit = await runLayoutAudit();
+        expect(ledgerAudit.overflowPx).toBeLessThanOrEqual(1);
+        expect(ledgerAudit.unauthorizedShadows).toEqual([]);
+        expect(ledgerAudit.monoHangul).toEqual([]);
+        await page.getByTestId('il-mobile-sheet-close').click();
       }
       const choices = page.locator('[data-testid^="il-choice-"]');
       const count = await choices.count();
@@ -987,6 +1056,8 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       }
       await choices.nth(0).click();
     }
+    expect(auditedAdultBreakdown).toBe(true);
+    expect(auditedMobileResultBeat).toBe(true);
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'ended');
     await expect(page.locator('[data-il-page-header]')).toBeVisible();

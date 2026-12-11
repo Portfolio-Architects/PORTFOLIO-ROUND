@@ -3,6 +3,7 @@ import {
   resolveContextualInvestEffect,
   resolveDebtRepayEffect,
   rollDeterministicOutcome,
+  zeroCashOr,
 } from './choice-helpers.js';
 import {
   formatDecadeSubBand,
@@ -920,7 +921,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             failure: {
               cashDeltaMan: -invest,
               statsDelta: { literacy: 4, career: 3, happiness: -2 },
-              outcomeText: '초기 사업이 궤도에 오르지 못해 출자금 대부분을 수업료로 남겼습니다.',
+              outcomeText: zeroCashOr(
+                invest,
+                '초기 사업이 궤도에 오르지 못해 출자금 대부분을 수업료로 남겼습니다.',
+              ),
             },
           });
         },
@@ -1117,7 +1121,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         label: '핵심 수익 부서로 자원해 끝까지 버텨내기',
         detail: '스트레스는 크지만 월급 파이프라인을 지킵니다.',
         effect: {
-          statsDelta: { career: 8, health: -7, happiness: -4 },
+          incomeDeltaMan: 350,
+          statsDelta: { career: 10, literacy: 3, health: -6, happiness: -4 },
           outcomeText: '어려운 부서를 도맡아 구조조정 한파를 버텨냈습니다. 사내 신뢰가 두터워졌습니다.',
         },
       },
@@ -1128,7 +1133,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           windfallCashMan: 2400,
           incomeMultiplier: 0.9,
-          statsDelta: { health: 6, happiness: 2, career: 3 },
+          statsDelta: { literacy: 7, health: 4, happiness: 2, career: 2 },
           outcomeText: '위로금으로 생활비를 버티며 직무를 다듬어 무사히 재취업에 성공했습니다.',
         },
       },
@@ -1146,7 +1151,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
                 setCareerTitle: '독립 프리랜서',
                 windfallCashMan: 1600,
                 incomeMultiplier: 0.96,
-                statsDelta: { happiness: 6, career: 4, health: 4 },
+                statsDelta: { happiness: 7, career: 6, health: 2 },
                 outcomeText: '회사에 기대지 않고 내 이름으로 거래처를 뚫는 독립 생활을 시작했습니다.',
               }
             : {
@@ -1154,7 +1159,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
                 setCareerTitle: '독립 프리랜서',
                 windfallCashMan: 1400,
                 incomeMultiplier: 0.78,
-                statsDelta: { happiness: 1, health: 2, career: 2 },
+                statsDelta: { happiness: 1, health: 1, career: 2 },
                 outcomeText: '거래처 확보가 쉽지 않아 위로금을 아껴 쓰며 버티는 첫해를 보냈습니다.',
               };
         },
@@ -1165,8 +1170,8 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '연고지를 옮기는 대신 안정적인 고용과 낮은 고정비를 확보합니다.',
         effect: {
           setRegion: 'regional_metro',
-          livingCostDeltaMan: -240,
-          statsDelta: { health: 6, happiness: 5, career: 3 },
+          livingCostDeltaMan: -220,
+          statsDelta: { health: 8, happiness: 7, career: 1 },
           addFlags: ['rural_homestead'],
           outcomeText: '구조조정 파도를 피해 지방 지사로 옮기면서 고용과 생활 여유를 함께 지켰습니다.',
         },
@@ -1686,9 +1691,9 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         label: '학비를 투자해 야간 대학원에서 인맥과 전문성 쌓기',
         detail: '단기 현금은 줄지만 중장기 연봉 천장이 높아집니다.',
         effect: {
-          cashDeltaMan: -1800,
-          incomeMultiplier: 1.14,
-          statsDelta: { career: 10, health: -5, happiness: 2 },
+          cashDeltaMan: -1500,
+          incomeMultiplier: 1.16,
+          statsDelta: { career: 12, health: -4, happiness: 1 },
           outcomeText: '퇴근 후 수업을 듣느라 고됐지만 업계 인맥과 높은 연봉 기회를 얻었습니다.',
         },
       },
@@ -1701,31 +1706,35 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '가성비 좋게 이력을 보강합니다.',
         effect: {
           cashDeltaMan: -250,
-          incomeDeltaMan: 450,
-          statsDelta: { career: 6, literacy: 4 },
+          incomeDeltaMan: 320,
+          statsDelta: { career: 5, literacy: 2, happiness: 3, health: 2 },
           outcomeText: '큰돈을 들이지 않고도 실무에 바로 쓰이는 자격을 갖췄습니다.',
         },
       },
       {
         id: 'invest_tuition_instead',
-        label: (_state, market) =>
-          market.year < 2000
-            ? '학비 1800만 원을 그냥 대형주 분산 계좌에 묻어두기'
+        label: (state, market) => {
+          const prefix = state.cashMan >= 1800 ? '학비 1800만 원을 그냥' : '학비로 나갈 여유 자금을';
+          return market.year < 2000
+            ? `${prefix} 대형주 분산 계좌에 묻어두기`
             : market.year < 2008
-              ? '학비 1800만 원을 그냥 글로벌 인덱스 펀드에 묻어두기'
-              : '학비 1800만 원을 그냥 글로벌 지수 ETF에 묻어두기',
-        detail: '교육비 대신 자본 복리를 택합니다.',
-        effect: (state, market, ctx) =>
-          resolveContextualInvestEffect({
+              ? `${prefix} 글로벌 인덱스 펀드에 묻어두기`
+              : `${prefix} 글로벌 지수 ETF에 묻어두기`;
+        },
+        detail: '교육비 대신 자본 복리와 일상 체력을 택합니다.',
+        effect: (state, market, ctx) => {
+          const investCap = Math.min(1800, Math.max(400, state.cashMan));
+          return resolveContextualInvestEffect({
             state,
             market,
             ctx,
             targetBucket: 'usStockMan',
-            amountMan: 1800,
-            minBufferMan: 450,
-            statsDelta: { literacy: 7, health: 4, happiness: 2 },
+            amountMan: investCap,
+            minBufferMan: 300,
+            statsDelta: { literacy: 11, health: 4, happiness: 2 },
             successText: '학위 간판보다 현금을 분산 계좌에 일찍 넣는 쪽이 확실하다고 판단했습니다.',
-          }),
+          });
+        },
       },
       {
         id: 'social_exec_network_mba',
@@ -1735,9 +1744,9 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'social',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 900),
-          incomeDeltaMan: 300,
-          statsDelta: { career: 6, happiness: 6, health: -2 },
+          cashDeltaMan: -Math.min(state.cashMan, 800),
+          incomeDeltaMan: 450,
+          statsDelta: { career: 8, literacy: 3, happiness: 7, health: -1 },
           addFlags: ['angel_backer'],
           outcomeText: '주말 경영 과정에서 다양한 업계 대표와 임원을 만나 사업과 투자 시야가 넓어졌습니다.',
         }),
@@ -2409,13 +2418,19 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '부채 없는 가벼운 출발선을 만듭니다.',
         effect: (state) => {
           const pay = Math.min(state.cashMan, state.otherDebtMan, 1000);
+          const cleared = state.otherDebtMan - pay <= 100;
           return {
             cashDeltaMan: -pay,
             debtDeltaMan: -pay,
-            livingCostDeltaMan: -60,
-            statsDelta: { happiness: 7, health: 4, literacy: 4 },
-            removeFlags: ['student_loan'],
-            outcomeText: '학자금 빚을 빠르게 정리하자 매달 저축하는 속도가 확 붙었습니다.',
+            livingCostDeltaMan: pay > 0 ? -60 : 0,
+            statsDelta: { happiness: 7, health: 3, literacy: 2 },
+            removeFlags: cleared ? ['student_loan'] : [],
+            outcomeText:
+              pay === 0
+                ? '당장 여윳돈이 부족해 목돈 상환은 미뤘지만 보너스가 생길 때마다 갚아 나갈 계획을 세웠습니다.'
+                : cleared
+                  ? '학자금 빚을 빠르게 정리하자 매달 저축하는 속도가 확 붙었습니다.'
+                  : '보너스를 모아 학자금 원금 일부를 먼저 덜어내자 매달 이자 부담이 한결 가벼워졌습니다.',
           };
         },
       },
@@ -2431,21 +2446,21 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 300,
             minBufferMan: 150,
-            statsDelta: { literacy: 10, career: 6, happiness: 1 },
+            statsDelta: { literacy: 11, career: 4, happiness: 1 },
             successText: '대출 금리보다 기대수익이 높은 장기 분산 자산에 먼저 씨앗을 뿌렸습니다.',
           }),
       },
       {
         id: 'standard_schedule',
         label: '자동이체로 정해진 일정대로 천천히 갚기',
-        detail: '일상 여유를 지키며 꾸준히 상환합니다.',
+        detail: '일상 여유와 커리어 집중 시간을 지킵니다.',
         effect: (state, market, ctx) =>
           resolveDebtRepayEffect({
             state,
             market,
             ctx,
             maxRepayMan: 350,
-            statsDelta: { career: 6, happiness: 6, health: 5 },
+            statsDelta: { career: 7, happiness: 6, health: 4 },
             successText: '무리하지 않고 월급에서 조금씩 떼어 내며 안정적으로 갚아 나갑니다.',
           }),
       },
@@ -2463,7 +2478,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
             market,
             ctx,
             maxRepayMan: 1200,
-            statsDelta: { literacy: 7, career: 3, health: 2 },
+            statsDelta: { literacy: 7, career: 4, happiness: 2, health: 2 },
             addFlags: ['debt_rebuilder', 'allowance_ledger'],
             successText: '급여에서 상환 자금을 먼저 분리해 예상보다 2년 빠르게 학자금 빚을 덜어냈습니다.',
             noDebtText: '남은 학자금 빚이 없어 상환 예정 자금을 비상금과 적립 계좌로 돌렸습니다.',
@@ -2972,7 +2987,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '전업 투자자의 생존 원칙을 지킵니다.',
         effect: {
           setAllocation: { cashPct: 35, krStockPct: 20, usStockPct: 40, highRiskPct: 5 },
-          statsDelta: { literacy: 8, happiness: 6, health: 4 },
+          statsDelta: { literacy: 8, happiness: 7, health: 4 },
           addFlags: ['scam_cautious'],
           outcomeText: '상승장일수록 자만을 경계하며 수익 일부를 현금 안전마진으로 옮겨 두었습니다.',
         },
@@ -2983,7 +2998,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '변동성을 낮추고 영구 자산을 굳힙니다.',
         effect: {
           setAllocation: { cashPct: 20, krStockPct: 15, usStockPct: 60, highRiskPct: 5 },
-          statsDelta: { literacy: 10, health: 4, happiness: 5, career: 1 },
+          statsDelta: { literacy: 10, health: 4, happiness: 6, career: 1 },
           addFlags: ['dividend_builder', 'us_stock_believer'],
           outcomeText: '힘들게 번 수익을 지키기 위해 지수와 배당 중심으로 포트폴리오를 다졌습니다.',
         },
@@ -2994,7 +3009,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         detail: '큰 수익을 노리지만 하락장 위험도 커집니다.',
         effect: (state, _market, ctx) => {
           const availableLiquid = state.cashMan + state.krStockMan + state.usStockMan;
-          const invest = Math.min(availableLiquid, 550);
+          const invest = Math.min(availableLiquid, 450);
           const winBase = Math.min(state.highRiskMan + invest, 3200);
           const winGain = Math.round(winBase * 0.9);
           return rollDeterministicOutcome({
@@ -3013,7 +3028,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
               setAllocation: { cashPct: 5, krStockPct: 15, usStockPct: 30, highRiskPct: 50 },
               cashDeltaMan: -invest,
               highRiskDeltaMan: invest,
-              statsDelta: { career: 2, happiness: 3, health: -2 },
+              statsDelta: { career: 1, happiness: 2, health: -3 },
             },
             success: {
               setAllocation: { cashPct: 5, krStockPct: 15, usStockPct: 30, highRiskPct: 50 },
@@ -3030,7 +3045,10 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
               setAllocation: { cashPct: 5, krStockPct: 15, usStockPct: 30, highRiskPct: 50 },
               highRiskDeltaMan: -Math.min(state.highRiskMan, 1800),
               statsDelta: { happiness: -5, health: -5, literacy: 3 },
-              outcomeText: '고점 추격 직후 차익 매물이 쏟아지며 수익 상당 부분을 반납했습니다.',
+              outcomeText: zeroCashOr(
+                winBase,
+                '고점 추격 직후 차익 매물이 쏟아지며 수익 상당 부분을 반납했습니다.',
+              ),
             },
           });
         },
@@ -3520,13 +3538,13 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'join_regional_giant',
         label: '사택 지원받고 연봉 높은 지역 거점 대기업 입사하기',
-        detail: '낮은 주거비와 대기업 연봉의 시너지가 폭발합니다.',
+        detail: '교대와 현장 부담은 따르지만 주거비 절감과 연봉 상승 폭이 큽니다.',
         effect: {
           setCareer: 'conglomerate',
           setCareerTitle: '지역 거점 대기업 연구원',
-          incomeMultiplier: 1.24,
+          incomeMultiplier: 1.25,
           livingCostDeltaMan: -280,
-          statsDelta: { career: 8, literacy: 4, happiness: 5, health: 2 },
+          statsDelta: { career: 9, literacy: 3, happiness: 5, health: 2 },
           addFlags: ['stayed_hometown'],
           milestoneTag: '지역 거점 대기업 합류',
           outcomeText: '서울 못지않은 연봉에 주거비까지 아끼며 빠른 속도로 자산을 불립니다.',
@@ -3537,7 +3555,7 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
         label: '교대나 현장 부담을 피해 현재 직장 유지하기',
         detail: '일상 자유도를 지킵니다.',
         effect: {
-          statsDelta: { health: 6, happiness: 6, literacy: 1 },
+          statsDelta: { health: 5, happiness: 5, literacy: 1 },
           outcomeText: '익숙한 환경에서 무리하지 않고 꾸준히 생활을 이어갑니다.',
         },
       },
@@ -3553,9 +3571,9 @@ export const CAREER_EVENTS: readonly LifeEventDefinition[] = [
           setHousing: 'monthly_rent',
           setCareer: 'tech_it',
           setCareerTitle: market.year < 1998 ? '서울 본사 경력직' : '서울 IT 경력직',
-          incomeMultiplier: 1.22,
+          incomeMultiplier: 1.18,
           cashDeltaMan: -250,
-          statsDelta: { career: 11, literacy: 5, happiness: 2, health: -2 },
+          statsDelta: { career: 10, literacy: 10, happiness: 0, health: -3 },
           addFlags: ['moved_to_seoul'],
           removeFlags: ['stayed_hometown'],
           milestoneTag: market.year < 1998 ? '서울 이직 상경' : '서울 IT 이직 상경',

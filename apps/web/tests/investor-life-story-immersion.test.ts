@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatTurnDeltaBreakdown } from '../src/components/investor-life/investor-life-ui-helpers.js';
+import {
+  buildTurnDeltaBreakdownParts,
+  formatTurnDeltaBreakdown,
+} from '../src/components/investor-life/investor-life-ui-helpers.js';
 import {
   ALL_LIFE_EVENTS,
   createInitialLifeState,
@@ -9,6 +12,7 @@ import {
   startPlayingLife,
 } from '../src/lib/investor-life/engine.js';
 import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
+import { auditStoryImmersionConsistency } from '../src/lib/investor-life/quality-rules.js';
 import {
   buildResultBeatIfMajor,
   deriveActiveForeshadowing,
@@ -222,5 +226,339 @@ describe('스토리 몰입 5대 장치 (반복 인물, 기억 콜백, 결과 호
         cashflowDeltaMan: 0,
       }),
     ).toBeNull();
+  });
+
+  it('Cycle 10 서사 몰입 정합성: 으로/로 조사, 비모순 화자·연령·시대 콜백, 톤-헤드라인 일치, 구조화 분해 부품을 보장한다', () => {
+    // 1. Korean 으로/로 particle helper (batchim -> 으로, no batchim or ㄹ batchim -> 로)
+    expect(withParticle('대기업 과장', 'euroRo')).toBe('대기업 과장으로');
+    expect(withParticle('공기업 직원', 'euroRo')).toBe('공기업 직원으로');
+    expect(withParticle('독립 프리랜서', 'euroRo')).toBe('독립 프리랜서로');
+    expect(withParticle('자산가', 'euroRo')).toBe('자산가로');
+    expect(withParticle('개발자', 'euroRo')).toBe('개발자로');
+    expect(withParticle('건물', 'euroRo')).toBe('건물로');
+
+    const base = startPlayingLife(createInitialLifeState(20261211));
+    const calmMarket = resolveMarketYear(2023, 'sideways', 42).market;
+
+    // 2. life_60_retirement_crossroad uses correct particle & handles retired cleanly
+    const retEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_60_retirement_crossroad')!;
+    const retLineCong = deriveEventMemoryLine(
+      { ...base, age: 60, year: 2023, career: 'conglomerate', careerTitle: '대기업 과장', flags: ['married'] },
+      retEv,
+      calmMarket,
+    );
+    expect(retLineCong).toContain('대기업 과장으로');
+    expect(retLineCong).not.toContain('과장로');
+
+    const retLineRetired = deriveEventMemoryLine(
+      { ...base, age: 60, year: 2023, career: 'retired', careerTitle: '조기 은퇴자', flags: [] },
+      retEv,
+      calmMarket,
+    );
+    expect(retLineRetired).not.toContain('은퇴자로 달려온');
+
+    // 3. market_scam_unlisted_coin does NOT contradict '대학 선배' description with childhood friend
+    const unlistedEv = ALL_LIFE_EVENTS.find((e) => e.id === 'market_scam_unlisted_coin')!;
+    const unlistedMem = deriveEventMemoryLine(
+      { ...base, age: 35, year: 2023, flags: ['scam_cautious'], scamsDodged: 1 },
+      unlistedEv,
+      calmMarket,
+    );
+    expect(unlistedMem ?? '').not.toMatch(/단짝\s+\S+[이가]\s+먼저\s+말을\s+꺼냈/);
+
+    // 4. Expired or already-seen scheduled events never leak into active foreshadowing
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 42,
+        scheduledEvents: [{ eventId: 'arc_startup_s2_crunch', arcId: 'arc_startup', targetAge: 34, maxAge: 38 }],
+      }),
+    ).toBeNull();
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 34,
+        seenEventIds: ['arc_startup_s2_crunch'],
+        scheduledEvents: [{ eventId: 'arc_startup_s2_crunch', arcId: 'arc_startup', targetAge: 35, maxAge: 38 }],
+      }),
+    ).toBeNull();
+
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 15,
+        year: 2020,
+        scheduledEvents: [{ eventId: 'youth_17_mock_investing', arcId: 'youth', targetAge: 17, maxAge: 18 }],
+      }),
+    ).toBe('모의 투자 결산 시점 다가옴 (곧 분기)');
+
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 15,
+        year: 1965,
+        scheduledEvents: [{ eventId: 'youth_17_mock_investing', arcId: 'youth', targetAge: 17, maxAge: 18 }],
+      }),
+    ).toBe('경제 동아리 결산 시점 다가옴 (곧 분기)');
+
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 24,
+        year: 1965,
+        scheduledEvents: [{ eventId: 'hist_family_childbirth_choice', arcId: 'family_cycle', targetAge: 26, maxAge: 32 }],
+      }),
+    ).toBe('자녀 계획과 가계 살림 갈림길 다가옴 (곧 분기)');
+
+    expect(
+      deriveActiveForeshadowing({
+        ...base,
+        age: 30,
+        year: 1976,
+        scheduledEvents: [{ eventId: 'hist_family_childbirth_choice', arcId: 'family_cycle', targetAge: 28, maxAge: 32 }],
+      }),
+    ).toBeNull();
+
+    // 4b. Arc follow-up memory callbacks use the same arc's prior chronicle age and never leak childhood activeRipples
+    const arcCrunchEv = ALL_LIFE_EVENTS.find((e) => e.id === 'arc_startup_s2_crunch')!;
+    const arcWithChronicle: LifeSimState = {
+      ...base,
+      age: 42,
+      year: 2023,
+      ledger: {
+        ...base.ledger,
+        activeRipples: [
+          { age: 38, year: 2019, label: '다른 투자 선택', category: 'finance' },
+          { age: 10, year: 1991, label: '열 살 세뱃돈 습관', category: 'habit' },
+        ],
+      },
+      chronicle: [
+        {
+          age: 40,
+          year: 2021,
+          yearsElapsed: 1,
+          eventId: 'arc_div_s1_blueprint',
+          eventTitle: '배당 설계',
+          choiceLabel: '선택',
+          outcomeText: '진행했습니다.',
+          netWorthMan: 8000,
+          netWorthDeltaMan: 0,
+          isMilestone: false,
+          statDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+        },
+        {
+          age: 39,
+          year: 2020,
+          yearsElapsed: 1,
+          eventId: 'arc_startup_s1_founding',
+          eventTitle: '창업 시작',
+          choiceLabel: '선택',
+          outcomeText: '창업했습니다.',
+          netWorthMan: 7000,
+          netWorthDeltaMan: 0,
+          isMilestone: true,
+          statDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+        },
+        {
+          age: 10,
+          year: 1991,
+          yearsElapsed: 1,
+          eventId: 'youth_10_sebaetdon_stock',
+          eventTitle: '세뱃돈',
+          choiceLabel: '선택',
+          outcomeText: '모았습니다.',
+          netWorthMan: 10,
+          netWorthDeltaMan: 10,
+          isMilestone: false,
+          statDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+        },
+      ],
+    };
+    const arcMem = deriveEventMemoryLine(arcWithChronicle, arcCrunchEv, calmMarket);
+    expect(arcMem).toBe('39세에 내린 결정이 몇 해의 시간을 건너 본격적인 시험대에 올랐습니다.');
+    expect(arcMem).not.toContain('10세');
+    expect(arcMem).not.toContain('40세');
+
+    // Multi-stage & crash-market arc callback must pick immediately preceding stage (s2=39 over s1=35) even for market-category arcs
+    const arcValDrawdownEv = ALL_LIFE_EVENTS.find((e) => e.id === 'arc_val_s3_verdict')!;
+    const crashMarket = { ...resolveMarketYear(2022, 'crash', 622).market, regime: 'crash' as const };
+    const multiStageMarketArcState: LifeSimState = {
+      ...arcWithChronicle,
+      age: 43,
+      year: 2022,
+      flags: ['childhood_shareholder'],
+      crashesSurvived: 2,
+      lowestNetWorthMan: -3000,
+      chronicle: [
+        arcWithChronicle.chronicle[0]!,
+        { ...arcWithChronicle.chronicle[1]!, age: 39, eventId: 'arc_val_s2_drawdown' },
+        { ...arcWithChronicle.chronicle[1]!, age: 35, eventId: 'arc_val_s1_discovery' },
+        arcWithChronicle.chronicle[2]!,
+      ],
+    };
+    const multiStageMem = deriveEventMemoryLine(multiStageMarketArcState, arcValDrawdownEv, crashMarket);
+    expect(multiStageMem).toBe('39세에 내린 결정이 몇 해의 시간을 건너 본격적인 시험대에 올랐습니다.');
+    expect(multiStageMem).not.toContain('35세');
+    expect(multiStageMem).not.toContain('10세');
+
+    const arcWithoutSameArc: LifeSimState = {
+      ...arcWithChronicle,
+      chronicle: arcWithChronicle.chronicle.filter((c) => !c.eventId.startsWith('arc_startup_')),
+    };
+    expect(deriveEventMemoryLine(arcWithoutSameArc, arcCrunchEv, calmMarket)).toBe(
+      '몇 해 전 선택해 둔 흐름이 이제 본격적인 결과로 돌아올 차례입니다.',
+    );
+
+    expect(auditStoryImmersionConsistency(ALL_LIFE_EVENTS)).toEqual([]);
+
+    // 5. buildResultBeatIfMajor aligns passive market swing headline & tone without claiming choice swing
+    const prevState: LifeSimState = {
+      ...base,
+      age: 42,
+      year: 2020,
+      cashMan: 3000,
+      usStockMan: 15000,
+    };
+    const nextState: LifeSimState = {
+      ...prevState,
+      age: 45,
+      year: 2023,
+      usStockMan: 31000,
+      chronicle: [
+        {
+          age: 42,
+          year: 2020,
+          yearsElapsed: 3,
+          eventId: 'market_general_auto_rebalance_year',
+          eventTitle: '연초 자산 배분 정기 점검의 날',
+          choiceLabel: '균형 배분 유지',
+          outcomeText: '흐트러진 비중을 맞췄습니다.',
+          netWorthMan: 34000,
+          netWorthDeltaMan: 16000,
+          choiceNetWorthDeltaMan: 0,
+          marketCompoundDeltaMan: 15500,
+          cashflowDeltaMan: 500,
+          isMilestone: false,
+          statDeltas: { career: 0, literacy: 4, happiness: 0, health: 0 },
+        },
+      ],
+      lastTransition: {
+        fromAge: 42,
+        toAge: 45,
+        fromYear: 2020,
+        toYear: 2023,
+        yearsElapsed: 3,
+        choiceLabel: '균형 배분 유지',
+        outcomeText: '흐트러진 비중을 맞췄습니다.',
+        netWorthDeltaMan: 16000,
+        choiceNetWorthDeltaMan: 0,
+        marketCompoundDeltaMan: 15500,
+        cashflowDeltaMan: 500,
+        incomeDeltaMan: 400,
+        livingCostDeltaMan: -100,
+        statDeltas: { career: 0, literacy: 4, happiness: 0, health: 0 },
+      },
+    };
+    const passiveBeat = buildResultBeatIfMajor(prevState, nextState);
+    expect(passiveBeat).not.toBeNull();
+    expect(passiveBeat!.tone).toBe('positive');
+    expect(passiveBeat!.headlineTag).toBe('시장 복리 도약');
+    expect(passiveBeat!.incomeDeltaMan).toBe(400);
+    expect(passiveBeat!.livingCostDeltaMan).toBe(-100);
+
+    // 5b. Severe passive crash with positive statSum must NEVER emit positive tone
+    const crashNextState: LifeSimState = {
+      ...nextState,
+      usStockMan: 1000,
+      chronicle: [
+        {
+          ...nextState.chronicle[0]!,
+          eventId: 'arc_corporate_s4_landing',
+          netWorthMan: 4000,
+          netWorthDeltaMan: -14000,
+          choiceNetWorthDeltaMan: 0,
+          marketCompoundDeltaMan: -14500,
+          cashflowDeltaMan: 500,
+          statDeltas: { career: 0, literacy: 2, happiness: 5, health: 5 },
+        },
+      ],
+      lastTransition: {
+        ...nextState.lastTransition!,
+        netWorthDeltaMan: -14000,
+        choiceNetWorthDeltaMan: 0,
+        marketCompoundDeltaMan: -14500,
+        cashflowDeltaMan: 500,
+        statDeltas: { career: 0, literacy: 2, happiness: 5, health: 5 },
+      },
+    };
+    const crashBeat = buildResultBeatIfMajor(prevState, crashNextState);
+    expect(crashBeat).not.toBeNull();
+    expect(crashBeat!.tone).toBe('negative');
+    expect(crashBeat!.headlineTag).toBe('장세 자산 충격');
+
+    // 5c. Opposing large choiceDelta vs netWorthDeltaMan must NEVER emit contradicting tone or choice-swing headline
+    const opposingLossState: LifeSimState = {
+      ...nextState,
+      chronicle: [
+        {
+          ...nextState.chronicle[0]!,
+          netWorthDeltaMan: -20400,
+          choiceNetWorthDeltaMan: 3800,
+          marketCompoundDeltaMan: -24200,
+          cashflowDeltaMan: 0,
+        },
+      ],
+      lastTransition: {
+        ...nextState.lastTransition!,
+        netWorthDeltaMan: -20400,
+        choiceNetWorthDeltaMan: 3800,
+        marketCompoundDeltaMan: -24200,
+        cashflowDeltaMan: 0,
+      },
+    };
+    const opposingLossBeat = buildResultBeatIfMajor(prevState, opposingLossState);
+    expect(opposingLossBeat).not.toBeNull();
+    expect(opposingLossBeat!.tone).toBe('neutral');
+    expect(opposingLossBeat!.headlineTag).toBe('인생 전환점');
+
+    const opposingGainState: LifeSimState = {
+      ...nextState,
+      chronicle: [
+        {
+          ...nextState.chronicle[0]!,
+          netWorthDeltaMan: 18200,
+          choiceNetWorthDeltaMan: -3200,
+          marketCompoundDeltaMan: 21400,
+          cashflowDeltaMan: 0,
+        },
+      ],
+      lastTransition: {
+        ...nextState.lastTransition!,
+        netWorthDeltaMan: 18200,
+        choiceNetWorthDeltaMan: -3200,
+        marketCompoundDeltaMan: 21400,
+        cashflowDeltaMan: 0,
+      },
+    };
+    const opposingGainBeat = buildResultBeatIfMajor(prevState, opposingGainState);
+    expect(opposingGainBeat).not.toBeNull();
+    expect(opposingGainBeat!.tone).toBe('neutral');
+    expect(opposingGainBeat!.headlineTag).toBe('인생 전환점');
+
+    // 6. Structured breakdown parts carry semantic tones while keeping formatTurnDeltaBreakdown identical
+    const parts = buildTurnDeltaBreakdownParts({
+      fromYear: 2061,
+      toYear: 2064,
+      yearsElapsed: 3,
+      netWorthDeltaMan: -25000,
+      choiceNetWorthDeltaMan: 0,
+      marketCompoundDeltaMan: -19000,
+      cashflowDeltaMan: -6000,
+    });
+    expect(parts).toEqual([
+      { id: 'choice', label: '선택', valueText: '0원', tone: 'neutral' },
+      { id: 'market', label: '2061~2063년 투자', valueText: '-1.9억', tone: 'pressure' },
+      { id: 'cashflow', label: '생활정산', valueText: '-6,000만', tone: 'pressure' },
+    ]);
   });
 });

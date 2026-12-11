@@ -39,7 +39,14 @@ export function formatSignedMan(val: number): string {
   return `${val > 0 ? '+' : ''}${formatKrwMan(val, { compact: true })}`;
 }
 
-export function formatTurnDeltaBreakdown(params: {
+export interface TurnDeltaBreakdownPart {
+  id: 'choice' | 'market' | 'cashflow';
+  label: string;
+  valueText: string;
+  tone: 'benefit' | 'pressure' | 'neutral';
+}
+
+export function buildTurnDeltaBreakdownParts(params: {
   fromYear: number;
   toYear: number;
   yearsElapsed: number;
@@ -47,7 +54,7 @@ export function formatTurnDeltaBreakdown(params: {
   choiceNetWorthDeltaMan?: number;
   marketCompoundDeltaMan?: number;
   cashflowDeltaMan?: number;
-}): string | null {
+}): TurnDeltaBreakdownPart[] {
   const {
     fromYear,
     toYear,
@@ -57,24 +64,71 @@ export function formatTurnDeltaBreakdown(params: {
     marketCompoundDeltaMan,
     cashflowDeltaMan,
   } = params;
-  if (yearsElapsed <= 0) return null;
+  if (yearsElapsed <= 0) return [];
   const choice = choiceNetWorthDeltaMan ?? netWorthDeltaMan;
   const market = marketCompoundDeltaMan ?? 0;
   const cashflow = cashflowDeltaMan ?? netWorthDeltaMan - choice - market;
-  if (market === 0 && cashflow === 0) return null;
+  if (market === 0 && cashflow === 0) return [];
 
   const periodLabel =
-    yearsElapsed > 1 && toYear > fromYear
-      ? `${fromYear}~${toYear - 1}년`
-      : `${fromYear}년`;
-  const parts: string[] = [`선택 ${formatSignedMan(choice)}`];
+    yearsElapsed > 1 && toYear > fromYear ? `${fromYear}~${toYear - 1}년` : `${fromYear}년`;
+  const toTone = (n: number): 'benefit' | 'pressure' | 'neutral' =>
+    n > 0 ? 'benefit' : n < 0 ? 'pressure' : 'neutral';
+
+  const parts: TurnDeltaBreakdownPart[] = [
+    {
+      id: 'choice',
+      label: '선택',
+      valueText: formatSignedMan(choice),
+      tone: toTone(choice),
+    },
+  ];
   if (market !== 0) {
-    parts.push(`${periodLabel} 투자 ${formatSignedMan(market)}`);
+    parts.push({
+      id: 'market',
+      label: `${periodLabel} 투자`,
+      valueText: formatSignedMan(market),
+      tone: toTone(market),
+    });
   }
   if (cashflow !== 0) {
-    parts.push(`생활정산 ${formatSignedMan(cashflow)}`);
+    parts.push({
+      id: 'cashflow',
+      label: '생활정산',
+      valueText: formatSignedMan(cashflow),
+      tone: toTone(cashflow),
+    });
   }
-  return parts.join(' / ');
+  return parts;
+}
+
+export function formatTurnDeltaBreakdown(params: {
+  fromYear: number;
+  toYear: number;
+  yearsElapsed: number;
+  netWorthDeltaMan: number;
+  choiceNetWorthDeltaMan?: number;
+  marketCompoundDeltaMan?: number;
+  cashflowDeltaMan?: number;
+}): string | null {
+  const parts = buildTurnDeltaBreakdownParts(params);
+  if (parts.length === 0) return null;
+  return parts.map((p) => `${p.label} ${p.valueText}`).join(' / ');
+}
+
+export function getBreakdownToneClass(tone: TurnDeltaBreakdownPart['tone']): string {
+  if (tone === 'benefit') return 'text-[var(--semantic-benefit)]';
+  if (tone === 'pressure') return 'text-[var(--semantic-pressure)]';
+  return 'text-[var(--ink-secondary)]';
+}
+
+export function getDeltaToneClass(val: number, invert = false): string {
+  const positive = invert ? val < 0 : val > 0;
+  return positive ? 'text-[var(--semantic-benefit)]' : 'text-[var(--semantic-pressure)]';
+}
+
+export function compactBreakdownLabel(label: string): string {
+  return label.replace(/^(\d{2})(\d{2})~(\d{2})(\d{2})년 투자$/, '$2~$4년 투자');
 }
 
 export function getStatToneClass(val: number): string {

@@ -116,17 +116,23 @@ export function buildTurnTransitionSummary(params: {
   statDeltas: LifeStats;
   isSameYearChain?: boolean;
   isRetired?: boolean;
+  hasPension?: boolean;
 }): TurnTransitionSummary {
   let skippedNote: string | undefined;
   if (params.isSameYearChain) {
     skippedNote = '같은 해 이어지는 핵심 갈림길로 바로 연결되었습니다';
   } else if (params.yearsElapsed > 1) {
     const quietYears = params.yearsElapsed - 1;
-    skippedNote = params.isRetired
-      ? `평온한 ${quietYears}년을 지나며 연금과 노후 생활비를 정산했습니다`
-      : params.fromAge < 20
-        ? `${params.yearsElapsed}년이 흐르며 차분히 성장했습니다`
-        : `평온한 ${quietYears}년을 지나며 저축과 복리를 자동 정산했습니다`;
+    skippedNote =
+      params.fromAge >= 60
+        ? params.hasPension && params.fromYear >= 1988
+          ? `${quietYears}년을 지나며 연금과 노후 생활비를 정산했습니다`
+          : `${quietYears}년을 지나며 노후 생활비와 보유 자산을 정산했습니다`
+        : params.isRetired
+          ? `${quietYears}년을 지나며 보유 자산 수익과 생활비를 정산했습니다`
+          : params.fromAge < 20
+            ? `${params.yearsElapsed}년이 흐르며 성장했습니다`
+            : `${quietYears}년을 지나며 저축과 복리를 자동 정산했습니다`;
   }
 
   const netWorthDeltaMan = cleanInt(params.netWorthDeltaMan);

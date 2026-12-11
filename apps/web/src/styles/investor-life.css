@@ -221,6 +221,36 @@
     font-size: 0.6875rem;
   }
 
+  [data-testid='il-last-feedback'][data-has-breakdown='true'] [data-il-last-outcome] {
+    -webkit-line-clamp: 1;
+  }
+
+  [data-testid='il-last-nw-breakdown'] {
+    font-size: 0.625rem;
+    line-height: 1.25;
+  }
+
+  [data-il-beat-header] {
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.375rem;
+  }
+
+  [data-il-beat-body] {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  [data-il-beat-outcome] {
+    font-size: 0.9375rem;
+    line-height: 1.48;
+  }
+
+  [data-testid='il-result-beat-continue'] {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    font-size: 0.8125rem;
+  }
+
   [data-testid='il-event-card'] {
     padding: 0.625rem 0.75rem;
   }

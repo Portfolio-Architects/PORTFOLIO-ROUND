@@ -642,7 +642,7 @@ async function main(): Promise<void> {
       offline,
     });
     console.log(
-      `[diagnose] Fitness Score: ${report.fitness.totalScore}/100 (runs=${report.runs}, mode=${report.liveTelemetryMode}, skewed=${report.metrics.skewedEventCount}, deadChoices=${report.metrics.deadChoiceEventCount}, condAlerts=${report.metrics.conditionalChoiceAlertCount}, jsd=${report.metrics.avgChoicePersonaJsd}, zeroExposure=${report.metrics.zeroExposureEventCount}, reachedEndings=${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length})`,
+      `[diagnose] Fitness Score: ${report.fitness.totalScore}/100 (runs=${report.runs}, mode=${report.liveTelemetryMode}, skewed=${report.metrics.skewedEventCount}, deadChoices=${report.metrics.deadChoiceEventCount}, condAlerts=${report.metrics.conditionalChoiceAlertCount}, jsd=${report.metrics.avgChoicePersonaJsd}, lowJsd=${report.metrics.lowJsdEventCount}, metaErr=${report.metrics.outcomeConsistencyErrorCount}/${report.metrics.ledgerConsistencyErrorCount}/${report.metrics.storyImmersionErrorCount}, zeroExposure=${report.metrics.zeroExposureEventCount}, reachedEndings=${report.metrics.reachedEndingsCount}/${INVESTOR_LIFE_ENDINGS.length})`,
     );
     if (paths) {
       console.log(`[diagnose] Written: ${paths.mdPath}`);

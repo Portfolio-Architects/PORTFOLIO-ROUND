@@ -39,6 +39,8 @@ export interface ResultBeatPayload {
   choiceNetWorthDeltaMan?: number;
   marketCompoundDeltaMan?: number;
   cashflowDeltaMan?: number;
+  incomeDeltaMan?: number;
+  livingCostDeltaMan?: number;
   fromYear?: number;
   statDeltas: LifeSimState['lastStatDeltas'];
   tone: 'positive' | 'negative' | 'neutral';
@@ -75,11 +77,20 @@ export function hasHangulBatchim(word: string): boolean {
   return (code - 0xac00) % 28 !== 0;
 }
 
-export function withParticle(word: string, kind: 'iGa' | 'eunNeun' | 'eulReul' | 'waGwa'): string {
-  const batchim = hasHangulBatchim(word);
+export function withParticle(
+  word: string,
+  kind: 'iGa' | 'eunNeun' | 'eulReul' | 'waGwa' | 'euroRo',
+): string {
+  const trimmed = word.trim();
+  if (!trimmed) return word;
+  const code = trimmed.charCodeAt(trimmed.length - 1);
+  const isHangul = code >= 0xac00 && code <= 0xd7a3;
+  const jong = isHangul ? (code - 0xac00) % 28 : 0;
+  const batchim = jong !== 0;
   if (kind === 'iGa') return `${word}${batchim ? '이' : '가'}`;
   if (kind === 'eunNeun') return `${word}${batchim ? '은' : '는'}`;
   if (kind === 'eulReul') return `${word}${batchim ? '을' : '를'}`;
+  if (kind === 'euroRo') return `${word}${batchim && jong !== 8 ? '으로' : '로'}`;
   return `${word}${batchim ? '과' : '와'}`;
 }
 
@@ -188,7 +199,7 @@ export function detectEventAtmosphere(
   return 'calm';
 }
 
-const SCHEDULED_FORESHADOW_MAP: Record<string, (year: number) => string> = {
+const SCHEDULED_FORESHADOW_MAP: Record<string, (year: number) => string | null> = {
   arc_startup_s2_crunch: (y) => (y < 2010 ? '신설 사업체 자금 고비 다가옴' : '창업 3년 차 자금 시험대 다가옴'),
   arc_startup_s3_inflection: () => '사업 확장과 매각 갈림길 다가옴',
   arc_startup_s4_settlement: () => '창업 최종 결산 앞두고 있음',
@@ -215,8 +226,14 @@ const SCHEDULED_FORESHADOW_MAP: Record<string, (year: number) => string> = {
   arc_val_s2_drawdown: () => '장기 보유 기업 주가 시험대 다가옴',
   arc_val_s3_verdict: () => '장기 가치투자 최종 성적표 다가옴',
   life_32_childbirth_choice: () => '자녀 계획과 가계 설계 갈림길 다가옴',
+  hist_family_childbirth_choice: (y) =>
+    y <= 1974 ? '자녀 계획과 가계 살림 갈림길 다가옴' : null,
   life_46_remarriage_rebuild_crossroad: () => '이혼 후 홀로서기와 재혼 분기 다가옴',
+  youth_17_mock_investing: (y) =>
+    y < 1975 ? '경제 동아리 결산 시점 다가옴' : '모의 투자 결산 시점 다가옴',
 };
+
+export const SCHEDULED_FORESHADOW_KEYS: readonly string[] = Object.keys(SCHEDULED_FORESHADOW_MAP);
 
 /**
  * Returns a single concise foreshadowing line for active multi-chapter arcs or pending recovery flows.
@@ -229,10 +246,12 @@ export function deriveActiveForeshadowing(state: LifeSimState): string | null {
     const sorted = [...state.scheduledEvents].sort((a, b) => a.targetAge - b.targetAge);
     for (const entry of sorted) {
       if (state.currentEvent && state.currentEvent.id === entry.eventId) continue;
+      if (entry.maxAge < state.age || state.seenEventIds.includes(entry.eventId)) continue;
       const resolver = SCHEDULED_FORESHADOW_MAP[entry.eventId];
       if (resolver) {
-        const yearsLeft = Math.max(1, entry.targetAge - state.age);
         const base = resolver(state.year);
+        if (!base) continue;
+        const yearsLeft = Math.max(1, entry.targetAge - state.age);
         return yearsLeft <= 2 ? `${base} (곧 분기)` : base;
       }
     }
@@ -257,42 +276,52 @@ export function deriveEventMemoryLine(
   const birthCity = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
   const hasFlag = (f: string) => state.flags.includes(f);
 
-  // 1. Recurring childhood friend callbacks (events where description does not already name the friend)
-  if (id === 'life_33_class_reunion_compare' || id === 'market_scam_unlisted_coin') {
+  // 1. Recurring childhood friend callbacks (events where description does not already name another speaker)
+  if (id === 'life_33_class_reunion_compare') {
     return `어릴 적 ${birthCity} 시절부터 알고 지낸 단짝 ${withParticle(cast.friendCall, 'iGa')} 먼저 말을 꺼냈습니다.`;
   }
+  if (id === 'market_scam_unlisted_coin' && (hasFlag('scam_cautious') || state.scamsDodged > 0)) {
+    return '예전에도 솔깃한 제안을 한 발 물러서 살폈던 경험이 먼저 떠오릅니다.';
+  }
   if (id === 'life_31_friend_money_borrow' || id === 'arc_startup_s1_founding') {
-    return `${birthCity} 시절부터 수십 년 인연을 이어 온 사이라 계산기만으로 쉽게 끊기 어렵습니다.`;
+    const tenure = state.age >= 38 ? '수십 년' : '오랜 세월';
+    return `${birthCity} 시절부터 ${tenure} 인연을 이어 온 사이라 계산기만으로 쉽게 끊기 어렵습니다.`;
   }
 
   // 2. Workplace mentor callbacks
   if (
-    id === 'career_27_salary_negotiation' ||
-    id === 'career_29_headhunter_scout' ||
-    id === 'arc_corporate_s1_faction'
+    state.career !== 'retired' &&
+    (id === 'career_27_salary_negotiation' ||
+      id === 'career_29_headhunter_scout' ||
+      id === 'arc_corporate_s1_faction')
   ) {
     if (hasFlag('moved_to_seoul')) {
-      return `${birthCity}에서 상경해 자리를 잡은 뒤 ${withParticle(cast.mentor, 'iGa')} 이번 결정을 유심히 지켜보고 있습니다.`;
+      return `${birthCity}에서 상경해 자리 잡은 뒤로 호흡을 맞춰 온 ${withParticle(cast.mentor, 'iGa')} 이번 결정을 유심히 지켜보고 있습니다.`;
     }
     return `일터에서 오랫동안 호흡을 맞춰 온 ${withParticle(cast.mentor, 'iGa')} 조용히 의중을 물어 왔습니다.`;
   }
-  if (id === 'career_31_mentor_ceo_talk') {
+  if (state.career !== 'retired' && id === 'career_31_mentor_ceo_talk') {
     return hasFlag('job_hopper')
       ? '여러 일터를 거치며 쌓은 평판 덕분에 찾아온 자리입니다.'
-      : '한자리에서 묵묵히 쌓아 온 신뢰가 결국 기회로 돌아왔습니다.';
+      : '한자리에서 꾸준히 쌓아 온 신뢰가 큰 기회로 돌아왔습니다.';
   }
 
   // 3. Spouse / family callbacks
+  if (hasFlag('married') && id === 'senior_65_twilight_divorce_jolhon') {
+    return `배우자 ${cast.partnerTitle}와 긴 세월을 돌아보며 남은 노년의 거리를 진지하게 마주합니다.`;
+  }
+  if (hasFlag('married') && id === 'life_55_child_wedding_help') {
+    return `배우자 ${cast.partnerTitle}와 자녀의 새 출발을 응원하면서도 노후 여력을 함께 계산해 봅니다.`;
+  }
   if (
     hasFlag('married') &&
     (id === 'life_32_childbirth_choice' ||
       id === 'life_37_child_education_cost' ||
       id === 'life_44_family_quality_time' ||
-      id === 'life_48_child_univ_tuition' ||
-      id === 'life_55_child_wedding_help' ||
-      id === 'senior_65_twilight_divorce_jolhon')
+      id === 'life_48_child_univ_tuition')
   ) {
-    return `배우자 ${cast.partnerTitle}와 식탁에 마주 앉아 가계부와 앞으로의 계획을 함께 펼쳐 놓았습니다.`;
+    const planWord = state.year < 1950 ? '살림과 앞으로의 계획을' : '가계부와 앞으로의 계획을';
+    return `배우자 ${cast.partnerTitle}와 식탁에 마주 앉아 ${planWord} 함께 펼쳐 놓았습니다.`;
   }
   if (id === 'life_40_midlife_divorce_crossroad') {
     return `${birthCity}에서 시작해 함께 살림을 꾸려 온 세월이 머릿속을 스쳐 지나갑니다.`;
@@ -300,10 +329,27 @@ export function deriveEventMemoryLine(
 
   // 4. Hometown / regional roots callbacks
   if (id === 'career_24_regional_vs_seoul_job' || id === 'life_32_hometown_return_talk') {
-    return `${birthCity}에서 보낸 세월과 앞으로의 생활비를 머릿속으로 차분히 저울질해 봅니다.`;
+    return `${birthCity}에서 보낸 세월과 앞으로의 생활비를 머릿속으로 저울질해 봅니다.`;
   }
 
-  // 5. Market crash / investing history callbacks
+  // 5. Scheduled multi-chapter arc follow-up callbacks (precede generic market regime lines so market-category arcs keep their own progression memory)
+  if (event.isScheduledOnly && id.startsWith('arc_')) {
+    const arcPrefix = id.match(/^(arc_[a-z]+_)/)?.[1];
+    const prevArcEntry = arcPrefix
+      ? state.chronicle.find(
+          (entry) =>
+            entry.eventId.startsWith(arcPrefix) &&
+            entry.eventId !== id &&
+            entry.age < state.age,
+        )
+      : undefined;
+    if (prevArcEntry) {
+      return `${prevArcEntry.age}세에 내린 결정이 몇 해의 시간을 건너 본격적인 시험대에 올랐습니다.`;
+    }
+    return '몇 해 전 선택해 둔 흐름이 이제 본격적인 결과로 돌아올 차례입니다.';
+  }
+
+  // 6. Market crash / investing history callbacks
   if (
     event.category === 'market' &&
     (market.regime === 'crash' ||
@@ -314,31 +360,27 @@ export function deriveEventMemoryLine(
       return `이미 큰 하락장을 ${state.crashesSurvived}번 건너온 기억이 흔들리는 장세 앞에서 다시 떠오릅니다.`;
     }
     if (hasFlag('childhood_shareholder') && state.age >= 22) {
-      return '열 살 세뱃돈으로 처음 주식 1주를 사던 날의 기억이 아직도 남아 있습니다.';
+      return state.profile.birthYear + 10 >= 1975
+        ? '열 살 세뱃돈으로 처음 주식 1주를 사던 날의 기억이 아직도 남아 있습니다.'
+        : '열 살 설날 세뱃돈을 처음 따로 모아 두던 날의 기억이 아직도 남아 있습니다.';
     }
     if (state.lowestNetWorthMan <= -2000 && state.age >= 26) {
       return '한때 마이너스 순자산으로 빚에 쫓기던 시절의 기억이 경계심을 깨웁니다.';
     }
   }
 
-  // 6. Retirement / senior crossroads callbacks
+  // 7. Retirement / senior crossroads callbacks
   if (id === 'life_60_retirement_crossroad') {
-    const partnerClause = hasFlag('married') ? `배우자 ${cast.partnerTitle}와 ` : '';
-    return `${birthCity}에서 시작해 ${partnerClause}${state.careerTitle}로 달려온 예순 해의 갈림길입니다.`;
+    const hasCurrentSpouse =
+      hasFlag('married') && !hasFlag('twilight_divorce') && !hasFlag('jolhon_living');
+    const partnerClause = hasCurrentSpouse ? `배우자 ${cast.partnerTitle}와 ` : '';
+    if (state.career === 'retired' || /은퇴/.test(state.careerTitle)) {
+      return `${birthCity}에서 시작해 ${partnerClause}일찍이 일터를 내려놓고 예순 해의 갈림길에 섰습니다.`;
+    }
+    return `${birthCity}에서 시작해 ${partnerClause}${withParticle(state.careerTitle, 'euroRo')} 달려온 예순 해의 갈림길입니다.`;
   }
   if (id === 'senior_85_longevity_budget') {
     return `오랜 세월 알고 지낸 ${withParticle(cast.friendCall, 'waGwa')} 안부를 나누던 무렵 찾아온 고민입니다.`;
-  }
-
-  // 7. Scheduled multi-chapter arc follow-up callbacks
-  if (event.isScheduledOnly && id.startsWith('arc_')) {
-    const lastArcRipple = [...state.ledger.activeRipples]
-      .reverse()
-      .find((r) => r.age < state.age);
-    if (lastArcRipple) {
-      return `${lastArcRipple.age}세에 내린 결정이 몇 해의 시간을 건너 본격적인 시험대에 올랐습니다.`;
-    }
-    return '몇 해 전 선택해 둔 흐름이 이제 본격적인 결과로 돌아올 차례입니다.';
   }
 
   // 8. Early adulthood childhood-habit callback on first job or first bonus
@@ -419,13 +461,46 @@ export function buildResultBeatIfMajor(
     tr.statDeltas.literacy +
     tr.statDeltas.happiness +
     tr.statDeltas.health;
-  const toneBasisDelta = Math.abs(choiceDelta) >= 2500 ? choiceDelta : tr.netWorthDeltaMan;
+  const marketDelta = tr.marketCompoundDeltaMan ?? 0;
+  const nwDelta = tr.netWorthDeltaMan;
   const tone: ResultBeatPayload['tone'] =
-    toneBasisDelta <= -2500 || statSum <= -6
-      ? 'negative'
-      : toneBasisDelta >= 2500 || statSum >= 8
-        ? 'positive'
-        : 'neutral';
+    nwDelta <= -4500
+      ? choiceDelta >= 2500
+        ? 'neutral'
+        : 'negative'
+      : nwDelta >= 4500
+        ? choiceDelta <= -2500 || statSum <= -6
+          ? 'neutral'
+          : 'positive'
+        : choiceDelta <= -2500
+          ? 'negative'
+          : choiceDelta >= 2500
+            ? 'positive'
+            : statSum <= -6 && choiceDelta <= 0
+              ? 'negative'
+              : statSum >= 8 && choiceDelta >= 0
+                ? 'positive'
+                : 'neutral';
+
+  const fallbackHeadlineTag = isSameYearCrisis
+    ? '긴급 연속 분기'
+    : isHomeChange
+      ? '내 집 마련'
+      : isBioUpgrade
+        ? '생체 연장 전환'
+        : tone === 'negative'
+          ? choiceDelta <= -2500 && nwDelta < 0
+            ? '큰 자산 충격'
+            : marketDelta <= -4000 && nwDelta < 0
+              ? '장세 자산 충격'
+              : '거친 전환점'
+          : tone === 'positive'
+            ? choiceDelta >= 2500 && nwDelta > 0
+              ? '큰 자산 도약'
+              : marketDelta >= 4000 && nwDelta > 0
+                ? '시장 복리 도약'
+                : '인생 전환점'
+            : '인생 전환점';
 
   return {
     year: latestEntry.year,
@@ -435,15 +510,7 @@ export function buildResultBeatIfMajor(
     fromYear: tr.fromYear,
     toYear: tr.toYear,
     yearsElapsed: tr.yearsElapsed,
-    headlineTag:
-      latestEntry.milestoneTag ??
-      (isSameYearCrisis
-        ? '긴급 연속 분기'
-        : tr.netWorthDeltaMan <= -2500
-          ? '큰 자산 충격'
-          : tr.netWorthDeltaMan >= 2500
-            ? '큰 자산 도약'
-            : '인생 전환점'),
+    headlineTag: latestEntry.milestoneTag ?? fallbackHeadlineTag,
     eventTitle: latestEntry.eventTitle,
     choiceLabel: tr.choiceLabel,
     outcomeText: tr.outcomeText,
@@ -451,6 +518,8 @@ export function buildResultBeatIfMajor(
     choiceNetWorthDeltaMan: tr.choiceNetWorthDeltaMan,
     marketCompoundDeltaMan: tr.marketCompoundDeltaMan,
     cashflowDeltaMan: tr.cashflowDeltaMan,
+    incomeDeltaMan: tr.incomeDeltaMan,
+    livingCostDeltaMan: tr.livingCostDeltaMan,
     statDeltas: tr.statDeltas,
     tone,
   };

@@ -19,11 +19,16 @@ import {
   WEALTH_BAND_LABELS,
 } from '../../apps/web/src/lib/investor-life/era-context.js';
 import {
+  auditCumulativeLedgerConsistency,
   auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
+  auditOutcomeTextConsistency,
+  auditStoryImmersionConsistency,
+  auditTurnLedgerAndBeatConsistency,
   detectChoiceContextMismatch,
   type HumanDilemmaIssue,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
+import { buildResultBeatIfMajor } from '../../apps/web/src/lib/investor-life/story-immersion.js';
 import type { InvestorLifeTuningConfig } from '../../apps/web/src/lib/investor-life/tuning.js';
 import type {
   BirthTierId,
@@ -188,6 +193,9 @@ export interface DiagnosisReport {
     lowJsdEventCount: number;
     choiceContextMismatchCount: number;
     obviousDilemmaEventCount: number;
+    outcomeConsistencyErrorCount: number;
+    ledgerConsistencyErrorCount: number;
+    storyImmersionErrorCount: number;
     invariantErrorCount: number;
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
@@ -311,6 +319,8 @@ export function evaluateSimulationSync(options: {
     () => {
       const activeEvents = getActiveLifeEvents();
       const obviousDilemmaEvents = auditHumanCommonSenseDilemma(activeEvents);
+      const outcomeAuditViolations = auditOutcomeTextConsistency(activeEvents);
+      const storyImmersionStaticViolations = auditStoryImmersionConsistency(activeEvents);
       const eventExposure = new Map<string, number>();
       const strategicPicks = new Map<string, Map<string, number>>();
       const personaPicks = new Map<string, Map<PersonaId, Map<string, number>>>();
@@ -416,6 +426,8 @@ export function evaluateSimulationSync(options: {
       const uniqueOpenEndingTitles = new Set<string>();
       const endedStatesForAudit: LifeSimState[] = [];
       let choiceContextMismatchCount = 0;
+      let ledgerTurnErrorCount = 0;
+      let storyBeatErrorCount = 0;
       let invariantErrorCount = 0;
       const sampleInvariantErrors: string[] = [];
 
@@ -510,8 +522,24 @@ export function evaluateSimulationSync(options: {
             }
           }
 
-          state = resolveYearlyChoice(state, picked.choice.id);
+          const prevState = state;
+          state = resolveYearlyChoice(prevState, picked.choice.id);
           turns += 1;
+
+          if (i < 500) {
+            const beat = buildResultBeatIfMajor(prevState, state);
+            const turnAuditViolations = auditTurnLedgerAndBeatConsistency(prevState, state, beat);
+            for (const v of turnAuditViolations) {
+              if (v.kind === 'story_immersion_mismatch') {
+                storyBeatErrorCount += 1;
+              } else {
+                ledgerTurnErrorCount += 1;
+              }
+              if (sampleInvariantErrors.length < 20) {
+                sampleInvariantErrors.push(v.detail);
+              }
+            }
+          }
 
           const allocSum =
             state.allocation.cashPct +
@@ -621,6 +649,19 @@ export function evaluateSimulationSync(options: {
       const openEndingAuditViolations = auditOpenEndingConsistency(endedStatesForAudit);
       for (const v of openEndingAuditViolations) {
         recordInvariantError(v.detail);
+      }
+      const cumulativeLedgerViolations = auditCumulativeLedgerConsistency(endedStatesForAudit);
+      const outcomeConsistencyErrorCount = outcomeAuditViolations.length;
+      const ledgerConsistencyErrorCount = ledgerTurnErrorCount + cumulativeLedgerViolations.length;
+      const storyImmersionErrorCount = storyImmersionStaticViolations.length + storyBeatErrorCount;
+      for (const v of [
+        ...outcomeAuditViolations.slice(0, 5),
+        ...cumulativeLedgerViolations.slice(0, 5),
+        ...storyImmersionStaticViolations.slice(0, 5),
+      ]) {
+        if (sampleInvariantErrors.length < 20) {
+          sampleInvariantErrors.push(v.detail);
+        }
       }
       const avgTurns = completedCount > 0 ? round2(turnsSum / completedCount) : 0;
       const safeMinTurns = completedCount > 0 ? minTurns : 0;
@@ -1237,6 +1278,35 @@ export function evaluateSimulationSync(options: {
             suggestedDirection: '지배당하는 선택지의 현실 기회비용·보상을 보강하고 정답 쏠림 선택지에 체감 비용을 부여해 회색지대 딜레마 확보',
           });
         }
+        if (outcomeConsistencyErrorCount > 0) {
+          const ids = [...new Set(outcomeAuditViolations.map((v) => v.eventId))].slice(0, 4);
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(95, 74 + outcomeConsistencyErrorCount * 2),
+            targetId: ids.join(', ') || 'outcome_text_consistency',
+            summary: `결과 문구(outcomeText) 상태·수치 정합성 위반 ${outcomeConsistencyErrorCount}건 (${ids.join(', ')})`,
+            suggestedDirection: '무현금 실패 분기·무부채 상환·무주식 매도 결과 문구를 실제 변동과 일치하게 분기 처리',
+          });
+        }
+        if (ledgerConsistencyErrorCount > 0) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: Math.min(96, 76 + ledgerConsistencyErrorCount * 3),
+            targetId: 'cumulative_ledger_consistency',
+            summary: `누적 장부·스킵 요약·파급 태그 정합성 위반 ${ledgerConsistencyErrorCount}건`,
+            suggestedDirection: '누적 장부 보존 법칙과 연령·연금·시대 조건별 스킵 요약 및 파급 태그 규칙 보정',
+          });
+        }
+        if (storyImmersionErrorCount > 0) {
+          const ids = [...new Set(storyImmersionStaticViolations.map((v) => v.eventId))].slice(0, 4);
+          candidates.push({
+            axis: 'choice_dilemma',
+            severity: Math.min(94, 72 + storyImmersionErrorCount * 3),
+            targetId: ids.join(', ') || 'story_immersion_consistency',
+            summary: `서사 몰입(인물·기억·복선·결과 비트) 정합성 위반 ${storyImmersionErrorCount}건`,
+            suggestedDirection: '화자·조사·연령·시대·톤-헤드라인 불일치를 story-immersion.ts에서 제거',
+          });
+        }
         const severeLowJsd = lowJsdEvents.filter((e) => e.personaJsd < 0.16);
         if (severeLowJsd.length > 0) {
           const ids = severeLowJsd.slice(0, 4).map((e) => e.eventId);
@@ -1487,6 +1557,9 @@ export function evaluateSimulationSync(options: {
           lowJsdEventCount: lowJsdEvents.length,
           choiceContextMismatchCount,
           obviousDilemmaEventCount: obviousDilemmaEvents.length,
+          outcomeConsistencyErrorCount,
+          ledgerConsistencyErrorCount,
+          storyImmersionErrorCount,
           invariantErrorCount,
           liveCompletionRatePct,
           livePeakDropBucket,
@@ -1564,6 +1637,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(`| 노후 적자 결말 (` + '`wealthBand=debt`' + `) | ${report.metrics.debtWealthBandRatePct}% (60세 흑자->노후 적자 ${report.metrics.seniorOnsetDebtCount}건) | 권장 4% ~ 9% |`);
   lines.push(`| 개방형 생애축 편중 | 최대 ${report.metrics.lifeAxisMaxSharePct}% / 최소 ${report.metrics.lifeAxisMinSharePct}% (정규화 엔트로피 ${report.metrics.lifeAxisNormalizedEntropy}) | 목표 최대 18% 이하, 최소 4.5% 이상 |`);
   lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
+  lines.push(`| 결과 문구 / 누적 장부 / 서사 몰입 감사 | ${report.metrics.outcomeConsistencyErrorCount}건 / ${report.metrics.ledgerConsistencyErrorCount}건 / ${report.metrics.storyImmersionErrorCount}건 | 각 0건 필수 |`);
   lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);
   lines.push('');
 
@@ -1662,6 +1736,15 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
       lines.push(`| \`${ob.eventId}\` | ${ob.kind} | \`${ob.choiceId}\` | ${ob.detail} |`);
     }
   }
+  lines.push('');
+
+  lines.push('## 결과 문구·누적 장부·서사 몰입 메타 감사');
+  lines.push('');
+  lines.push('| 감사 영역 | 위반 건수 | 기준 |');
+  lines.push('| --- | ---: | --- |');
+  lines.push(`| 결과 문구 정합성 (\`outcomeText\`) | ${report.metrics.outcomeConsistencyErrorCount} | 0건 |`);
+  lines.push(`| 누적 장부·스킵 요약·파급 태그 | ${report.metrics.ledgerConsistencyErrorCount} | 0건 |`);
+  lines.push(`| 서사 몰입 (인물·기억·복선·결과 비트) | ${report.metrics.storyImmersionErrorCount} | 0건 |`);
   lines.push('');
 
   lines.push('## 사문화 선택지 상위 사건 (상시 선택지 2% 미만)');

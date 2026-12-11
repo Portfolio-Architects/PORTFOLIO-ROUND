@@ -1,4 +1,4 @@
-import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
+import { computeCalibratedSuccessProb, rollDeterministicOutcome, zeroCashOr } from './choice-helpers.js';
 import { formatKoreanYoungAge } from './era-context.js';
 import type { LifeEventDefinition } from './types.js';
 
@@ -483,7 +483,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(stake * 0.45),
               statsDelta: { literacy: 6, career: 3, happiness: -3 },
               investDepthDelta: 4,
-              outcomeText: '도산한 가게가 생겨 원금 상당 부분을 돌려받지 못했습니다.',
+              outcomeText: zeroCashOr(
+                stake,
+                '도산한 가게가 생겨 원금 상당 부분을 돌려받지 못했습니다.',
+              ),
             },
           });
         },
@@ -1740,7 +1743,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(stake * 0.4),
               statsDelta: { literacy: 6, career: 3, happiness: -4 },
               investDepthDelta: 4,
-              outcomeText: '빌려 간 가게가 부도를 내며 원금 대부분을 날리는 쓴맛을 봤습니다.',
+              outcomeText: zeroCashOr(
+                stake,
+                '빌려 간 가게가 부도를 내며 원금 대부분을 날리는 쓴맛을 봤습니다.',
+              ),
             },
           });
         },
@@ -1756,7 +1762,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             krStockDeltaMan: buy,
             statsDelta: { literacy: 8, career: 3 },
             investDepthDelta: 7,
-            outcomeText: '공장이 늘어나는 모습을 보며 국내 기업 지분에 조금씩 돈을 실었습니다.',
+            outcomeText: zeroCashOr(
+              buy,
+              '공장이 늘어나는 모습을 보며 국내 기업 지분에 조금씩 돈을 실었습니다.',
+            ),
           };
         },
       },
@@ -1896,8 +1905,11 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             krStockDeltaMan: buy,
             statsDelta: { literacy: 8, happiness: 1 },
             investDepthDelta: 7,
-            addFlags: ['crash_buyer'],
-            outcomeText: '기름값 충격으로 얼어붙은 시장에서 조용히 수출 기업 지분을 담았습니다.',
+            addFlags: buy > 0 ? ['crash_buyer'] : [],
+            outcomeText: zeroCashOr(
+              buy,
+              '기름값 충격으로 얼어붙은 시장에서 조용히 수출 기업 지분을 담았습니다.',
+            ),
           };
         },
       },
@@ -1980,7 +1992,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
               highRiskDeltaMan: Math.round(stake * 0.2),
               statsDelta: { happiness: -6, literacy: 5 },
               investDepthDelta: 2,
-              outcomeText: '계주가 도망치며 동네가 발칵 뒤집혔고 소중한 돈을 크게 잃었습니다.',
+              outcomeText: zeroCashOr(
+                stake,
+                '계주가 도망치며 동네가 발칵 뒤집혔고 소중한 돈을 크게 잃었습니다.',
+              ),
             },
           });
         },

@@ -93,6 +93,9 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.metrics.lowJsdEventCount).toBe(runA.lowJsdEvents.length);
     expect(runA.metrics.choiceContextMismatchCount).toBe(0);
     expect(runA.metrics.obviousDilemmaEventCount).toBe(0);
+    expect(runA.metrics.outcomeConsistencyErrorCount).toBe(0);
+    expect(runA.metrics.ledgerConsistencyErrorCount).toBe(0);
+    expect(runA.metrics.storyImmersionErrorCount).toBe(0);
     expect(runA.obviousDilemmaEvents).toEqual([]);
     const markdown = formatDiagnosisMarkdown(runA);
     expect(markdown).toContain('# 투자 인생 시뮬레이션 진단 리포트');
@@ -100,6 +103,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(markdown).toContain('저엔트로피 사건 상위 목록');
     expect(markdown).toContain('전략 분화 저하 사건 상위 목록');
     expect(markdown).toContain('인간 상식 기준 뻔한 딜레마 진단');
+    expect(markdown).toContain('결과 문구·누적 장부·서사 몰입 메타 감사');
     expect(markdown).toContain('상식뻔함 0건');
     expect(markdown).toContain('10개 삶의 축 분포');
     expect(runA.fitness.totalScore).toBeGreaterThan(40);

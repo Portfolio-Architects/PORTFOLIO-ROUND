@@ -124,6 +124,18 @@ export function computeCalibratedSuccessProb(params: SuccessProbCalibration): nu
   return clamp(prob, clamp(minProb, 0.05, 0.95), clamp(maxProb, 0.05, 0.95));
 }
 
+export const ZERO_CASH_PASS_TEXT = '여유 현금이 없어 관망했습니다.';
+export const ZERO_CASH_DEFER_TEXT =
+  '당장 움직일 현금이 부족해 투자를 미루고 비상금부터 챙겼습니다.';
+
+export function zeroCashOr(
+  amount: number,
+  text: string,
+  fallback: string = ZERO_CASH_PASS_TEXT,
+): string {
+  return amount > 0 ? text : fallback;
+}
+
 export interface ContextualInvestParams {
   state: LifeSimState;
   market: YearlyMarketData;
@@ -137,6 +149,8 @@ export interface ContextualInvestParams {
   chaseRisk?: boolean;
   /** Optional allocation preset applied when context succeeds */
   setAllocation?: Partial<PortfolioAllocation>;
+  /** Optional annual pension boost applied only when cash >= 50 is committed */
+  pensionDeltaMan?: number;
   statsDelta?: Partial<LifeStats>;
   addFlags?: string[];
   milestoneTag?: string;
@@ -166,6 +180,7 @@ export function resolveContextualInvestEffect(
     minBufferMan = 600,
     chaseRisk = false,
     setAllocation,
+    pensionDeltaMan,
     statsDelta,
     addFlags,
     milestoneTag,
@@ -196,20 +211,24 @@ export function resolveContextualInvestEffect(
 
   // Quality audit mode forces headwind branch text inspection
   if (ctx?.forceOutcome === 'failure') {
-    const partial = Math.min(state.cashMan, Math.round(amountMan * 0.45));
+    const partial = state.cashMan < 50 ? 0 : Math.min(state.cashMan, Math.round(amountMan * 0.45));
     return {
-      cashDeltaMan: -partial,
-      [bucketField]: Math.round(partial * 0.9),
+      ...(partial > 0
+        ? { cashDeltaMan: -partial, [bucketField]: Math.round(partial * 0.9) }
+        : {}),
+      ...(pensionDeltaMan && partial > 0 ? { pensionDeltaMan } : {}),
       statsDelta: {
         literacy: Math.max(0, (statsDelta?.literacy ?? 3) - 3),
         happiness: Math.min(statsDelta?.happiness ?? 0, -3),
         health: Math.min(statsDelta?.health ?? 0, -2),
       },
       outcomeText:
-        thinCashText ??
-        highDebtText ??
-        overheatedText ??
-        '비상금 여력이 부족하거나 금리 부담이 큰 시점에 매수를 밀어붙여 현금흐름이 빠듯해졌습니다.',
+        state.cashMan < 50
+          ? (zeroCashText ?? ZERO_CASH_DEFER_TEXT)
+          : (thinCashText ??
+            highDebtText ??
+            overheatedText ??
+            '비상금 여력이 부족하거나 금리 부담이 큰 시점에 매수를 밀어붙여 현금흐름이 빠듯해졌습니다.'),
     };
   }
 
@@ -222,9 +241,7 @@ export function resolveContextualInvestEffect(
           happiness: Math.min(statsDelta?.happiness ?? 0, -2),
           health: Math.min(statsDelta?.health ?? 0, -1),
         },
-        outcomeText:
-          zeroCashText ??
-          '당장 움직일 현금이 부족해 투자를 미루고 비상금부터 챙겼습니다.',
+        outcomeText: zeroCashText ?? ZERO_CASH_DEFER_TEXT,
       };
     }
 
@@ -238,6 +255,7 @@ export function resolveContextualInvestEffect(
       return {
         cashDeltaMan: -(affordable + friction),
         [bucketField]: affordable,
+        ...(pensionDeltaMan ? { pensionDeltaMan } : {}),
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, Math.round((statsDelta?.literacy ?? 4) * 0.5)),
@@ -257,6 +275,7 @@ export function resolveContextualInvestEffect(
       return {
         cashDeltaMan: -(reduced + Math.max(0, interestDrag)),
         [bucketField]: reduced,
+        ...(pensionDeltaMan ? { pensionDeltaMan } : {}),
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, (statsDelta?.literacy ?? 4) - 2),
@@ -277,6 +296,7 @@ export function resolveContextualInvestEffect(
       return {
         cashDeltaMan: -actual,
         [bucketField]: netEquity,
+        ...(pensionDeltaMan ? { pensionDeltaMan } : {}),
         statsDelta: {
           career: statsDelta?.career ?? 0,
           literacy: Math.max(1, (statsDelta?.literacy ?? 4) - 2),
@@ -299,6 +319,7 @@ export function resolveContextualInvestEffect(
     cashDeltaMan: -actualInvest,
     [bucketField]: actualInvest,
     ...(setAllocation ? { setAllocation } : {}),
+    ...(pensionDeltaMan && state.cashMan >= 50 ? { pensionDeltaMan } : {}),
     statsDelta: {
       ...(statsDelta ?? {}),
     },
@@ -349,15 +370,21 @@ export function resolveDebtRepayEffect(params: ContextualDebtRepayParams): Event
   const availableCash = state.cashMan + windfallCashMan;
 
   if (ctx?.forceOutcome === 'failure') {
+    const partial =
+      totalDebt > 0 ? Math.min(availableCash, Math.min(totalDebt, maxRepayMan), 200) : 0;
     return {
+      ...(partial > 0 ? { cashDeltaMan: -partial, debtDeltaMan: -partial } : {}),
       statsDelta: {
         literacy: Math.max(1, (statsDelta?.literacy ?? 4) - 2),
         happiness: -2,
       },
       outcomeText:
-        lowCashText ??
-        noDebtText ??
-        '당장 쓸 수 있는 현금이 부족해 대출 원금을 계획만큼 줄이지 못했습니다.',
+        totalDebt <= 0
+          ? (noDebtText ?? '갚을 대출이 없어 지출 구조를 점검하고 비상금을 넉넉히 남겼습니다.')
+          : partial > 0
+            ? (lowCashText ??
+              '당장 꺼낼 현금이 부족해 소액만 상환하고 생활비를 줄여 다음 상환을 준비했습니다.')
+            : '당장 꺼낼 현금이 없어 이번엔 원금을 줄이지 못하고 생활비를 줄여 다음 상환을 준비했습니다.',
     };
   }
 
@@ -388,8 +415,10 @@ export function resolveDebtRepayEffect(params: ContextualDebtRepayParams): Event
         health: -1,
       },
       outcomeText:
-        lowCashText ??
-        '당장 꺼낼 현금이 부족해 소액만 상환하고 생활비를 줄여 다음 상환을 준비했습니다.',
+        actualRepay <= 0
+          ? '당장 꺼낼 현금이 없어 이번엔 원금을 줄이지 못하고 생활비를 줄여 다음 상환을 준비했습니다.'
+          : (lowCashText ??
+            '당장 꺼낼 현금이 부족해 소액만 상환하고 생활비를 줄여 다음 상환을 준비했습니다.'),
     };
   }
 

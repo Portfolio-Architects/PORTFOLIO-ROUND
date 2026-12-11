@@ -6,7 +6,11 @@ import {
 } from '../../lib/investor-life/cumulative-ledger.js';
 import { deriveLifeStatusProfile } from '../../lib/investor-life/status-axes.js';
 import type { ChronicleEntry, LifeSimState } from '../../lib/investor-life/types.js';
-import { formatSignedMan } from './investor-life-ui-helpers.js';
+import {
+  buildTurnDeltaBreakdownParts,
+  formatSignedMan,
+  getBreakdownToneClass,
+} from './investor-life-ui-helpers.js';
 
 function getImpactToneClass(tone: CumulativeImpactTone): string {
   if (tone === 'benefit') return 'text-[var(--semantic-benefit)]';
@@ -82,7 +86,7 @@ export function InvestorLifeCumulativeLedgerPanel({
       {hasMoney && (
         <dl
           data-testid="il-ledger-money"
-          className={`flex flex-wrap gap-x-7 gap-y-2.5 ${
+          className={`grid grid-cols-2 gap-x-5 gap-y-2.5 sm:flex sm:flex-wrap sm:gap-x-7 ${
             hasStatsOrHighlights || hasRipples ? 'border-b border-[var(--border-hairline)] pb-3' : ''
           }`}
         >
@@ -149,6 +153,10 @@ export function InvestorLifeCumulativeLedgerPanel({
                 <span className="min-w-0 break-keep text-[var(--ink-primary)]">{r.label}</span>
                 <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
                   <span className="font-mono-num">{r.age}</span>세
+                  <span className="hidden sm:inline">
+                    {' '}
+                    (<span className="font-mono-num">{r.year}</span>)
+                  </span>
                 </span>
               </li>
             ))}
@@ -170,49 +178,75 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
 
   return (
     <div className="divide-y divide-[var(--border-hairline)]">
-      {chronicle.slice(0, 30).map((entry, idx) => (
-        <div key={`${entry.age}-${entry.eventId}-${idx}`} className="py-2.5 text-[12.5px]">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="min-w-0">
-              <span className="font-mono-num font-bold text-[var(--ink-primary)]">
-                {entry.age}
-              </span>
-              <span className="font-semibold text-[var(--ink-primary)]">세</span>{' '}
-              <span className="text-[var(--ink-muted)]">
-                (<span className="font-mono-num">{entry.year}</span>
-                {(entry.yearsElapsed ?? 1) > 1 ? `, +${entry.yearsElapsed}년` : ''})
-              </span>{' '}
-              <span className="font-semibold text-[var(--ink-primary)]">
-                {entry.choiceLabel}
-              </span>
-              {entry.milestoneTag && (
-                <span className="ml-2 font-bold text-[var(--accent-ink)]">
-                  {entry.milestoneTag}
+      {chronicle.slice(0, 30).map((entry, idx) => {
+        const entryBreakdown =
+          entry.netWorthDeltaMan !== undefined && (entry.yearsElapsed ?? 1) >= 1
+            ? buildTurnDeltaBreakdownParts({
+                fromYear: entry.year,
+                toYear: entry.year + (entry.yearsElapsed ?? 1),
+                yearsElapsed: entry.yearsElapsed ?? 1,
+                netWorthDeltaMan: entry.netWorthDeltaMan,
+                choiceNetWorthDeltaMan: entry.choiceNetWorthDeltaMan,
+                marketCompoundDeltaMan: entry.marketCompoundDeltaMan,
+                cashflowDeltaMan: entry.cashflowDeltaMan,
+              })
+            : [];
+        return (
+          <div key={`${entry.age}-${entry.eventId}-${idx}`} className="py-2.5 text-[12.5px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-mono-num font-bold text-[var(--ink-primary)]">
+                  {entry.age}
                 </span>
-              )}
-            </div>
-            <div className="flex shrink-0 items-baseline gap-1.5 tabular-num">
-              {entry.netWorthDeltaMan !== undefined && entry.netWorthDeltaMan !== 0 && (
-                <span
-                  className={`text-[11px] font-semibold ${
-                    entry.netWorthDeltaMan > 0
-                      ? 'text-[var(--semantic-benefit)]'
-                      : 'text-[var(--semantic-pressure)]'
-                  }`}
-                >
-                  {formatSignedMan(entry.netWorthDeltaMan)}
+                <span className="font-semibold text-[var(--ink-primary)]">세</span>{' '}
+                <span className="text-[var(--ink-muted)]">
+                  (<span className="font-mono-num">{entry.year}</span>
+                  {(entry.yearsElapsed ?? 1) > 1 ? `, +${entry.yearsElapsed}년` : ''})
+                </span>{' '}
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  {entry.choiceLabel}
                 </span>
-              )}
-              <span className="font-semibold text-[var(--ink-secondary)]">
-                {formatKrwMan(entry.netWorthMan, { compact: true })}
-              </span>
+                {entry.milestoneTag && (
+                  <span className="ml-2 font-bold text-[var(--accent-ink)]">
+                    {entry.milestoneTag}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-baseline gap-1.5 tabular-num">
+                {entry.netWorthDeltaMan !== undefined && entry.netWorthDeltaMan !== 0 && (
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      entry.netWorthDeltaMan > 0
+                        ? 'text-[var(--semantic-benefit)]'
+                        : 'text-[var(--semantic-pressure)]'
+                    }`}
+                  >
+                    {formatSignedMan(entry.netWorthDeltaMan)}
+                  </span>
+                )}
+                <span className="font-semibold text-[var(--ink-secondary)]">
+                  {formatKrwMan(entry.netWorthMan, { compact: true })}
+                </span>
+              </div>
             </div>
+            <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
+              {entry.outcomeText}
+            </p>
+            {entryBreakdown.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num text-[11px] text-[var(--ink-muted)]">
+                {entryBreakdown.map((part) => (
+                  <span key={part.id}>
+                    {part.label}{' '}
+                    <span className={`font-semibold ${getBreakdownToneClass(part.tone)}`}>
+                      {part.valueText}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
-            {entry.outcomeText}
-          </p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

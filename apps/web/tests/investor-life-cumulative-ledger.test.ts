@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCumulativeImpactModel,
+  buildTurnTransitionSummary,
   createEmptyLedger,
 } from '../src/lib/investor-life/cumulative-ledger.js';
 import {
+  auditCumulativeLedgerConsistency,
+  auditTurnLedgerAndBeatConsistency,
   DECORATIVE_PUNCTUATION,
   FORBIDDEN_AI_PHRASES,
 } from '../src/lib/investor-life/quality-rules.js';
+import {
+  createInitialLifeState,
+  getActiveLifeEvents,
+  getVisibleChoices,
+  resolveYearlyChoice,
+  startPlayingLife,
+} from '../src/lib/investor-life/engine.js';
+import { buildResultBeatIfMajor } from '../src/lib/investor-life/story-immersion.js';
+import type { LifeSimState } from '../src/lib/investor-life/types.js';
 
 describe('buildCumulativeImpactModel (선택 누적 영향 패널 간결화)', () => {
   it('초반 1턴처럼 변동 없는 0 항목은 숨기고 변동된 항목만 반환한다', () => {
@@ -87,5 +99,106 @@ describe('buildCumulativeImpactModel (선택 누적 영향 패널 간결화)', (
     expect(model.moneyMetrics).toEqual([
       { id: 'living_cost', label: '연 생활비', value: '-300만', tone: 'benefit' },
     ]);
+  });
+
+  it('스킵 요약(skippedNote)이 연령·연금·시대(1988 국민연금 이전) 조건을 지키고 전 턴 누적 장부 감사를 통과한다', () => {
+    const emptyStats = { career: 0, literacy: 0, happiness: 0, health: 0 };
+
+    // Pre-60 early retirement must NOT claim '연금과 노후 생활비'
+    const earlyFireSkip = buildTurnTransitionSummary({
+      fromAge: 48,
+      toAge: 52,
+      fromYear: 2020,
+      toYear: 2024,
+      yearsElapsed: 4,
+      choiceLabel: '조기 은퇴',
+      outcomeText: '근로 소득을 멈췄습니다.',
+      netWorthDeltaMan: 1000,
+      incomeDeltaMan: 0,
+      livingCostDeltaMan: 0,
+      statDeltas: emptyStats,
+      isRetired: true,
+      hasPension: false,
+    });
+    expect(earlyFireSkip.skippedNote).toContain('보유 자산 수익과 생활비');
+    expect(earlyFireSkip.skippedNote).not.toContain('연금');
+
+    // Pre-1988 senior (no National Pension yet) must NOT claim '연금'
+    const pre1988SeniorSkip = buildTurnTransitionSummary({
+      fromAge: 62,
+      toAge: 65,
+      fromYear: 1965,
+      toYear: 1968,
+      yearsElapsed: 3,
+      choiceLabel: '은퇴 생활',
+      outcomeText: '가족과 지냅니다.',
+      netWorthDeltaMan: 100,
+      incomeDeltaMan: 0,
+      livingCostDeltaMan: 0,
+      statDeltas: emptyStats,
+      isRetired: true,
+      hasPension: true,
+    });
+    expect(pre1988SeniorSkip.skippedNote).not.toContain('연금');
+
+    // Post-1988 senior with pension mentions '연금과 노후 생활비'
+    const modernSeniorSkip = buildTurnTransitionSummary({
+      fromAge: 64,
+      toAge: 67,
+      fromYear: 2024,
+      toYear: 2027,
+      yearsElapsed: 3,
+      choiceLabel: '은퇴 관리',
+      outcomeText: '안정적으로 지냅니다.',
+      netWorthDeltaMan: 500,
+      incomeDeltaMan: 0,
+      livingCostDeltaMan: 0,
+      statDeltas: emptyStats,
+      isRetired: true,
+      hasPension: true,
+    });
+    expect(modernSeniorSkip.skippedNote).toContain('연금과 노후 생활비');
+
+    // End-to-end 20-seed turn-by-turn & final cumulative ledger audit
+    const ended = [];
+    for (let s = 1; s <= 20; s += 1) {
+      let state = startPlayingLife(createInitialLifeState(s * 7919 + 31));
+      let guard = 0;
+      while (state.phase === 'playing' && state.currentEvent && guard < 120) {
+        const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+        const prev = state;
+        const next = resolveYearlyChoice(prev, choices[(s + guard) % choices.length]!.id);
+        const beat = buildResultBeatIfMajor(prev, next);
+        expect(auditTurnLedgerAndBeatConsistency(prev, next, beat)).toEqual([]);
+        state = next;
+        guard += 1;
+      }
+      if (state.phase === 'ended') ended.push(state);
+    }
+    expect(ended.length).toBe(20);
+    expect(auditCumulativeLedgerConsistency(ended)).toEqual([]);
+
+    // Early-retirement turn (career changes to retired at age < 60 with multi-year skip) must NOT claim active saving
+    const earlyFireEv = getActiveLifeEvents().find((e) => e.id === 'market_fire_10eok_offer')!;
+    const preFire = startPlayingLife(createInitialLifeState(20261211));
+    const readyFire: LifeSimState = {
+      ...preFire,
+      age: 46,
+      year: preFire.profile.birthYear + 46,
+      career: 'conglomerate',
+      cashMan: 60000,
+      usStockMan: 60000,
+      annualIncomeMan: 8000,
+      currentEvent: earlyFireEv,
+    };
+    const postFire = resolveYearlyChoice(readyFire, 'accept_early_fire');
+    expect(postFire.career).toBe('retired');
+    if (postFire.lastTransition?.skippedNote) {
+      expect(postFire.lastTransition.skippedNote).not.toContain('저축과 복리를');
+      expect(postFire.lastTransition.skippedNote).toContain('보유 자산 수익과 생활비');
+    }
+    expect(
+      auditTurnLedgerAndBeatConsistency(readyFire, postFire, buildResultBeatIfMajor(readyFire, postFire)),
+    ).toEqual([]);
   });
 });

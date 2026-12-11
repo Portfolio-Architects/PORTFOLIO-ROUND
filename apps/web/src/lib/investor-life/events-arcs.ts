@@ -442,22 +442,22 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_startup_insolvent'));
           return won
             ? {
-                windfallCashMan: state.flags.includes('arc_startup_bold') ? 20000 : 15000,
+                windfallCashMan: state.flags.includes('arc_startup_bold') ? 19000 : 14500,
                 setCareer: 'freelancer',
                 setCareerTitle: '엑시트 창업가',
-                statsDelta: { happiness: 11, health: 7, literacy: 6 },
+                statsDelta: { literacy: 10, happiness: 4, health: 2 },
                 addFlags: ['arc_startup_success'],
                 removeFlags: ['arc_startup_active'],
                 milestoneTag: '창업 지분 현금화 엑시트',
                 outcomeText: '지분 매각 대금이 입금되며 수년간의 고생이 단단한 자산으로 결실을 맺었습니다.',
               }
             : {
-                cashDeltaMan: -800,
-                debtDeltaMan: 1600,
+                cashDeltaMan: -600,
+                debtDeltaMan: 1300,
                 setCareer: 'sme_office',
                 setCareerTitle: '전직 창업자 직장인',
-                incomeDeltaMan: 800,
-                statsDelta: { health: 2, happiness: -4, literacy: 5 },
+                incomeDeltaMan: 400,
+                statsDelta: { literacy: 10, career: 2, happiness: -3, health: -1 },
                 addFlags: ['arc_startup_fail'],
                 removeFlags: ['arc_startup_active'],
                 milestoneTag: '폐업 정산과 직장 복귀',
@@ -475,20 +475,20 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_startup_deal_ready'));
           return won
             ? {
-                windfallCashMan: 14000,
-                incomeDeltaMan: 900,
-                statsDelta: { career: 6, happiness: 8, health: 4 },
+                windfallCashMan: 11000,
+                incomeDeltaMan: 1400,
+                statsDelta: { career: 10, literacy: 3, happiness: 4, health: -2 },
                 addFlags: ['arc_startup_success'],
                 removeFlags: ['arc_startup_active'],
                 milestoneTag: '알짜 사업 정착',
                 outcomeText: '핵심 지분 일부를 현금화하고 알짜 수익 사업을 남겨 안정적인 기반을 세웠습니다.',
               }
             : {
-                debtDeltaMan: 1200,
+                debtDeltaMan: 1100,
                 setCareer: 'freelancer',
                 setCareerTitle: '재기 준비 프리랜서',
-                incomeDeltaMan: 600,
-                statsDelta: { health: 3, happiness: -2, career: 3 },
+                incomeDeltaMan: 1100,
+                statsDelta: { career: 9, literacy: 2, health: -2, happiness: -2 },
                 addFlags: ['arc_startup_fail'],
                 removeFlags: ['arc_startup_active'],
                 outcomeText: '남은 거래처만 추려 혼자 일하며 폐업 과정에서 생긴 빚을 조금씩 갚아 나갑니다.',
@@ -506,9 +506,11 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return {
             setCareer: 'sme_office',
             setCareerTitle: '경력직 직장인',
-            ...(won ? { windfallCashMan: 9000 } : { debtDeltaMan: 900 }),
-            incomeDeltaMan: 950,
-            statsDelta: { health: 6, happiness: 2, literacy: 6 },
+            ...(won ? { windfallCashMan: 9500 } : { debtDeltaMan: 800 }),
+            incomeDeltaMan: 500,
+            statsDelta: won
+              ? { health: 10, happiness: 10, literacy: 2 }
+              : { health: 9, happiness: 7, literacy: 1 },
             addFlags: [won ? 'arc_startup_success' : 'arc_startup_fail'],
             removeFlags: ['arc_startup_active'],
             outcomeText: won
@@ -761,13 +763,13 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               windfallCashMan: 5000,
-              statsDelta: { happiness: 8, literacy: 6 },
+              statsDelta: { career: 6, happiness: 8, literacy: 2 },
               addFlags: ['arc_realestate_success'],
               removeFlags: ['arc_realestate_active'],
             },
             success: {
               windfallCashMan: 12000,
-              statsDelta: { happiness: 11, health: 4, literacy: 6 },
+              statsDelta: { career: 8, happiness: 10, health: 2, literacy: 3 },
               addFlags: ['arc_realestate_success', 'bought_home'],
               removeFlags: ['arc_realestate_active'],
               milestoneTag: '재건축 준공 자산 도약',
@@ -787,9 +789,13 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'arc_re_sell_before_keys',
-        label: '입주 직전 매도해 현금과 부채를 한 번에 정리하기',
+        label: (state) =>
+          state.mortgageDebtMan + state.otherDebtMan > 0
+            ? '입주 직전 매도해 현금과 부채를 한 번에 정리하기'
+            : '입주 직전 매도해 시세 차익을 현금으로 확정하기',
         detail: '변동성 노출을 끝내고 확정 정산합니다.',
         effect: (state, _market, ctx) => {
+          const hasDebt = state.mortgageDebtMan + state.otherDebtMan > 0;
           const cleanWin =
             ctx?.forceOutcome === 'success' ||
             (ctx?.forceOutcome !== 'failure' &&
@@ -799,19 +805,23 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return cleanWin
             ? {
                 windfallCashMan: 9000,
-                statsDelta: { literacy: 7, happiness: 7, health: 4 },
+                statsDelta: { literacy: 12, happiness: 4, health: 2 },
                 addFlags: ['arc_realestate_success'],
                 removeFlags: ['arc_realestate_active'],
                 milestoneTag: '재건축 입주권 매도 차익',
-                outcomeText: '입주 전 깔끔하게 차익을 실현해 대출을 줄이고 금융자산 여력을 키웠습니다.',
+                outcomeText: hasDebt
+                  ? '입주 전 깔끔하게 차익을 실현해 대출을 줄이고 금융자산 여력을 키웠습니다.'
+                  : '입주 전 깔끔하게 차익을 실현해 금융자산 여력을 넉넉히 키웠습니다.',
               }
             : {
                 cashDeltaMan: -1800,
                 debtDeltaMan: 1600,
-                statsDelta: { happiness: -6, health: -3, literacy: 5 },
+                statsDelta: { happiness: -5, health: -3, literacy: 8 },
                 addFlags: ['arc_realestate_fail'],
                 removeFlags: ['arc_realestate_active'],
-                outcomeText: '손실을 확정 짓고 얽혀 있던 보증금과 대출 문제를 겨우 매듭지었습니다.',
+                outcomeText: hasDebt
+                  ? '손실을 확정 짓고 얽혀 있던 보증금과 대출 문제를 겨우 매듭지었습니다.'
+                  : '손실을 확정 짓고 얽혀 있던 보증금 정산 문제를 겨우 매듭지었습니다.',
               };
         },
       },
@@ -827,7 +837,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_re_reverse_hit'));
           return {
             ...(salvage ? { windfallCashMan: 4500 } : { cashDeltaMan: -1200 }),
-            statsDelta: { health: 6, happiness: salvage ? 5 : -3, literacy: 6 },
+            statsDelta: { health: 10, happiness: salvage ? 9 : 1, literacy: 3 },
             addFlags: [salvage ? 'arc_realestate_success' : 'arc_realestate_fail'],
             removeFlags: ['arc_realestate_active'],
             outcomeText: salvage
@@ -1068,7 +1078,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return stable
             ? {
                 incomeMultiplier: 1.14,
-                statsDelta: { career: 7, literacy: 6, happiness: 4 },
+                statsDelta: { literacy: 10, career: 4, happiness: 2 },
                 addFlags: ['arc_global_settled'],
                 scheduleEvent: {
                   eventId: 'arc_global_s4_verdict',
@@ -1082,7 +1092,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             : {
                 cashDeltaMan: -1400,
                 incomeMultiplier: 0.86,
-                statsDelta: { happiness: -5, health: -4 },
+                statsDelta: { literacy: 5, happiness: -5, health: -4 },
                 addFlags: ['arc_global_returning'],
                 scheduleEvent: {
                   eventId: 'arc_global_s4_verdict',
@@ -1099,9 +1109,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '해외 경력을 정리하고 한국으로 역이민해 다시 자리 잡기',
         detail: '귀국 이사 비용과 국내 재적응 구간을 감수합니다.',
         effect: {
-          cashDeltaMan: -1200,
-          incomeMultiplier: 0.9,
-          statsDelta: { happiness: 5, health: 4, career: -2 },
+          cashDeltaMan: -1100,
+          incomeMultiplier: 0.91,
+          statsDelta: { happiness: 10, health: 9, career: -2 },
           addFlags: ['arc_global_returning'],
           scheduleEvent: {
             eventId: 'arc_global_s4_verdict',
@@ -1126,8 +1136,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               cashDeltaMan: -900,
-              livingCostDeltaMan: 220,
-              statsDelta: { career: 4, health: -4 },
+              livingCostDeltaMan: 200,
+              statsDelta: { career: 9, literacy: 2, health: -4 },
               scheduleEvent: {
                 eventId: 'arc_global_s4_verdict',
                 arcId: 'arc_global',
@@ -1136,9 +1146,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               },
             },
             success: {
-              cashDeltaMan: -800,
-              incomeMultiplier: 1.1,
-              statsDelta: { career: 6, happiness: 4, health: -3 },
+              cashDeltaMan: -700,
+              incomeMultiplier: 1.12,
+              statsDelta: { career: 11, literacy: 3, happiness: 2, health: -3 },
               addFlags: ['arc_global_settled'],
               scheduleEvent: {
                 eventId: 'arc_global_s4_verdict',
@@ -1602,8 +1612,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_corp_laid_off'));
           return won
             ? {
-                windfallCashMan: 5500,
-                statsDelta: { career: 6, happiness: 8, health: 2 },
+                windfallCashMan: 5800,
+                statsDelta: { literacy: 9, career: 4, happiness: 3, health: -1 },
                 addFlags: ['arc_corporate_success'],
                 removeFlags: ['arc_corporate_active'],
                 milestoneTag: '임원 보상 정산 완료',
@@ -1612,7 +1622,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             : {
                 incomeDeltaMan: 450,
                 livingCostDeltaMan: -180,
-                statsDelta: { health: 5, happiness: 3, literacy: 4 },
+                statsDelta: { literacy: 8, health: 3, happiness: 1 },
                 addFlags: ['arc_corporate_fail'],
                 removeFlags: ['arc_corporate_active'],
                 milestoneTag: '퇴직 후 생계 재구축',
@@ -1625,9 +1635,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '고정비를 줄이고 부담 적은 현장 일자리로 오래 버티기',
         detail: '건강을 지키며 60세까지 무리 없이 완주합니다.',
         effect: {
-          livingCostDeltaMan: -320,
-          incomeDeltaMan: 400,
-          statsDelta: { health: 10, happiness: 9, literacy: 2 },
+          livingCostDeltaMan: -340,
+          incomeDeltaMan: 350,
+          statsDelta: { health: 11, happiness: 10, career: -2 },
           addFlags: ['arc_corporate_fail'],
           removeFlags: ['arc_corporate_active'],
           outcomeText: '화려한 직함 대신 매달 꼬박꼬박 들어오는 소박한 급여와 평온한 저녁을 찾았습니다.',
@@ -1643,16 +1653,16 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_corp_promoted'));
           return won
             ? {
-                windfallCashMan: 3200,
-                incomeDeltaMan: 700,
-                statsDelta: { career: 6, happiness: 7, health: 4 },
+                windfallCashMan: 3000,
+                incomeDeltaMan: 850,
+                statsDelta: { career: 10, literacy: 3, health: -1, happiness: 2 },
                 addFlags: ['arc_corporate_success'],
                 removeFlags: ['arc_corporate_active'],
                 outcomeText: '임원 경력을 살린 자문 계약이 이어지며 은퇴 직전까지 높은 현금흐름을 유지했습니다.',
               }
             : {
-                incomeDeltaMan: 550,
-                statsDelta: { career: 4, health: 5, happiness: 5 },
+                incomeDeltaMan: 650,
+                statsDelta: { career: 9, literacy: 2, health: -1, happiness: 1 },
                 addFlags: ['arc_corporate_fail'],
                 removeFlags: ['arc_corporate_active'],
                 outcomeText: '희망퇴직의 충격을 딛고 예전 거래처 인맥으로 소중한 생계 기반을 다시 세웠습니다.',
@@ -1872,7 +1882,10 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               delayYears: 3,
               windowYears: 3,
             },
-            outcomeText: '아픈 손절을 실행하며 다시는 빚을 섞어 투자하지 않기로 마음을 다잡았습니다.',
+            outcomeText:
+              trim > 0
+                ? '아픈 손절을 실행하며 다시는 빚을 섞어 투자하지 않기로 마음을 다잡았습니다.'
+                : '고위험 보유 물량이 크지 않아 추가 진입을 멈추고 다시는 빚을 섞어 투자하지 않기로 마음을 다잡았습니다.',
           };
         },
       },
@@ -2740,17 +2753,18 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_side_trapped'));
           return won
             ? {
-                windfallCashMan: 4200,
-                incomeDeltaMan: 500,
-                statsDelta: { happiness: 8, literacy: 6, career: 5 },
+                windfallCashMan: 4000,
+                incomeDeltaMan: 650,
+                statsDelta: { career: 10, literacy: 4, health: -1, happiness: 3 },
                 addFlags: ['arc_side_success'],
                 removeFlags: ['arc_side_active'],
                 milestoneTag: '1인 사업 현금흐름 완성',
                 outcomeText: '월급에 기대지 않고 자기 이름으로 쌓은 현금흐름이 노후의 든든한 기둥이 되었습니다.',
               }
             : {
-                cashDeltaMan: -500,
-                statsDelta: { health: -2, happiness: 1, literacy: 4 },
+                cashDeltaMan: -400,
+                incomeDeltaMan: 250,
+                statsDelta: { career: 7, literacy: 3, health: -2 },
                 addFlags: ['arc_side_fail'],
                 removeFlags: ['arc_side_active'],
                 milestoneTag: '자영업 고투 마무리',
@@ -2763,7 +2777,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '마진이 얇아도 단골 손님과 내 일터를 끝까지 지키기',
         detail: '수익은 아쉽지만 스스로 버텨낸 자영업자의 길을 걷습니다.',
         effect: {
-          statsDelta: { health: -2, happiness: 4, career: 3 },
+          incomeDeltaMan: 350,
+          statsDelta: { happiness: 8, career: 6, health: 1 },
           addFlags: ['arc_side_fail'],
           removeFlags: ['arc_side_active'],
           outcomeText: '큰돈은 못 모았지만 내 손으로 일터를 지켜내며 버틴 세월이 묵직하게 남았습니다.',
@@ -2779,15 +2794,15 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             (ctx?.forceOutcome !== 'failure' && state.flags.includes('arc_side_established'));
           return won
             ? {
-                windfallCashMan: 6200,
-                statsDelta: { happiness: 7, health: 6, literacy: 5 },
+                windfallCashMan: 6400,
+                statsDelta: { literacy: 9, health: 8, happiness: 6 },
                 addFlags: ['arc_side_success'],
                 removeFlags: ['arc_side_active'],
                 outcomeText: '탄탄히 키운 사업 권리를 좋은 조건으로 넘기고 가벼운 몸으로 은퇴를 준비합니다.',
               }
             : {
-                cashDeltaMan: -400,
-                statsDelta: { health: 5, happiness: 2, literacy: 4 },
+                cashDeltaMan: -350,
+                statsDelta: { literacy: 7, health: 7, happiness: 3 },
                 addFlags: ['arc_side_fail'],
                 removeFlags: ['arc_side_active'],
                 outcomeText: '큰 차익은 없었지만 빚을 더 키우지 않고 정리한 것만으로도 다행이라 여겼습니다.',
@@ -3025,7 +3040,10 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 delayYears: 4,
                 windowYears: 4,
               },
-              outcomeText: '높은 분배금을 받는 사이 기초 자산 가격이 더 크게 빠져 제 살 깎아 먹기가 되었습니다.',
+              outcomeText:
+                invest > 0
+                  ? '높은 분배금을 받는 사이 기초 자산 가격이 더 크게 빠져 제 살 깎아 먹기가 되었습니다.'
+                  : '추가 투입 여력이 없어 지켜보다가 고배당 상품의 원금 잠식 사례를 눈으로 확인했습니다.',
             },
           });
         },
@@ -3742,7 +3760,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               outcomeText:
                 invest > 0
                   ? '이듬해 원가가 안정되고 수주가 매출로 찍히며 주가가 매수가 대비 세 배 넘게 뛰어올랐습니다.'
-                  : '추가 매수 자금은 없었지만 기존 물량을 끝까지 지켜내며 큰 반등을 맞았습니다.',
+                  : state.krStockMan + state.usStockMan + state.highRiskMan > 0
+                    ? '추가 매수 자금은 없었지만 기존 물량을 끝까지 지켜내며 큰 반등을 맞았습니다.'
+                    : '추가 투입할 여유 자금은 없었지만 실적 반등 흐름을 끝까지 추적하며 투자 안목을 키웠습니다.',
             },
             failure: {
               cashDeltaMan: -invest,
@@ -3754,7 +3774,10 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                 delayYears: 4,
                 windowYears: 4,
               },
-              outcomeText: '일시적 부진이 아니라 산업 구조 변화였습니다. 추가 매수 자금까지 함께 묶였습니다.',
+              outcomeText:
+                invest > 0
+                  ? '일시적 부진이 아니라 산업 구조 변화였습니다. 추가 매수 자금까지 함께 묶였습니다.'
+                  : '일시적 부진이 아니라 산업 구조 변화였습니다. 추가 투입 현금은 없었지만 기존 물량의 회복이 더뎌졌습니다.',
             },
           });
         },
