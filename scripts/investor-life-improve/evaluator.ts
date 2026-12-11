@@ -26,6 +26,7 @@ import {
   auditStoryImmersionConsistency,
   auditTurnLedgerAndBeatConsistency,
   detectChoiceContextMismatch,
+  HUB_ACTION_CATALOG_IDS,
   type HumanDilemmaIssue,
 } from '../../apps/web/src/lib/investor-life/quality-rules.js';
 import { buildResultBeatIfMajor } from '../../apps/web/src/lib/investor-life/story-immersion.js';
@@ -197,6 +198,13 @@ export interface DiagnosisReport {
     ledgerConsistencyErrorCount: number;
     storyImmersionErrorCount: number;
     invariantErrorCount: number;
+    hubActionsTotal: number;
+    hubActionsPerRun: number;
+    hubActionsUsedDistinct: number;
+    hubActionsCatalogSize: number;
+    hubTopActionId: string;
+    hubTopActionSharePct: number;
+    hubUnusedActionIds: string[];
     liveCompletionRatePct: number | null;
     livePeakDropBucket: string | null;
     livePositiveReactionRatePct: number | null;
@@ -322,6 +330,7 @@ export function evaluateSimulationSync(options: {
       const outcomeAuditViolations = auditOutcomeTextConsistency(activeEvents);
       const storyImmersionStaticViolations = auditStoryImmersionConsistency(activeEvents);
       const eventExposure = new Map<string, number>();
+      const hubActionUsage = new Map<string, number>();
       const strategicPicks = new Map<string, Map<string, number>>();
       const personaPicks = new Map<string, Map<PersonaId, Map<string, number>>>();
       const conditionalStats = new Map<string, { eventId: string; choiceId: string; visible: number; picked: number }>();
@@ -471,6 +480,13 @@ export function evaluateSimulationSync(options: {
           botRng = pre.rngState;
 
           const auditStep = (prevS: LifeSimState, nextS: LifeSimState) => {
+            if (prevS.turnMode === 'hub' && nextS.age === prevS.age) {
+              for (const actId of nextS.usedActionIdsThisPeriod) {
+                if (!prevS.usedActionIdsThisPeriod.includes(actId)) {
+                  hubActionUsage.set(actId, (hubActionUsage.get(actId) ?? 0) + 1);
+                }
+              }
+            }
             if (i < 500) {
               const beat = buildResultBeatIfMajor(prevS, nextS);
               const turnAuditViolations = auditTurnLedgerAndBeatConsistency(prevS, nextS, beat);
@@ -1102,6 +1118,25 @@ export function evaluateSimulationSync(options: {
         clamp(age38Score + monotonicScore + mobilityScore + invariantScore - debtRealismPenalty, 0, 20),
       );
 
+      let hubActionsTotal = 0;
+      let hubTopActionId = '';
+      let hubTopActionCount = 0;
+      for (const [actId, cnt] of hubActionUsage.entries()) {
+        hubActionsTotal += cnt;
+        if (cnt > hubTopActionCount) {
+          hubTopActionCount = cnt;
+          hubTopActionId = actId;
+        }
+      }
+      const hubActionsCatalogSize = HUB_ACTION_CATALOG_IDS.length;
+      const hubUnusedActionIds = HUB_ACTION_CATALOG_IDS.filter(
+        (id) => (hubActionUsage.get(id) ?? 0) === 0,
+      );
+      const hubActionsUsedDistinct = hubActionsCatalogSize - hubUnusedActionIds.length;
+      const hubActionsPerRun = completedCount > 0 ? round2(hubActionsTotal / completedCount) : 0;
+      const hubTopActionSharePct =
+        hubActionsTotal > 0 ? round2((hubTopActionCount / hubActionsTotal) * 100) : 0;
+
       // 5. Human Engagement Score (15 pts when liveRuns >= 20, else normalize 4 axes to 100)
       let humanEngagementScore: number | null = null;
       let liveCompletionRatePct: number | null = null;
@@ -1339,6 +1374,24 @@ export function evaluateSimulationSync(options: {
             suggestedDirection: '희소 사건의 연령·연도 범위 및 우선순위·조건을 완화해 자연 노출 확보',
           });
         }
+        if (runs >= 1000 && hubUnusedActionIds.length > 0) {
+          candidates.push({
+            axis: 'event_coverage',
+            severity: Math.min(72, 52 + hubUnusedActionIds.length * 3),
+            targetId: hubUnusedActionIds.slice(0, 4).join(', '),
+            summary: `능동 허브 미사용 행동 ${hubUnusedActionIds.length}/${hubActionsCatalogSize}종 (${hubUnusedActionIds.slice(0, 4).join(', ')})`,
+            suggestedDirection: '페르소나 허브 성향과 행동 효용을 정비해 전 허브 행동이 자연스럽게 선택되도록 균형화',
+          });
+        }
+        if (runs >= 1000 && hubTopActionSharePct > 38) {
+          candidates.push({
+            axis: 'economic_realism',
+            severity: Math.min(74, Math.round(54 + (hubTopActionSharePct - 38) * 1.5)),
+            targetId: hubTopActionId || 'hub_action_concentration',
+            summary: `능동 허브 단일 행동 ${hubTopActionId} 집중도 ${hubTopActionSharePct}% (권장 38% 이하)`,
+            suggestedDirection: '반복 행동 체감 곡선 도입 및 허브 4축 행동 보상 다변화',
+          });
+        }
         if (runs >= 2000 && evaluatedChoiceEvents < activeEvents.length) {
           const missingEvalCount = activeEvents.length - evaluatedChoiceEvents;
           candidates.push({
@@ -1572,6 +1625,13 @@ export function evaluateSimulationSync(options: {
           ledgerConsistencyErrorCount,
           storyImmersionErrorCount,
           invariantErrorCount,
+          hubActionsTotal,
+          hubActionsPerRun,
+          hubActionsUsedDistinct,
+          hubActionsCatalogSize,
+          hubTopActionId,
+          hubTopActionSharePct,
+          hubUnusedActionIds,
           liveCompletionRatePct,
           livePeakDropBucket,
           livePositiveReactionRatePct,
@@ -1650,6 +1710,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push(`| 열린 결말 고유 제목 / 모순 오류 | ${report.metrics.uniqueOpenEndingTitles}종 / ${report.metrics.openEndingConsistencyErrors}건 | 0건 필수 |`);
   lines.push(`| 결과 문구 / 누적 장부 / 서사 몰입 감사 | ${report.metrics.outcomeConsistencyErrorCount}건 / ${report.metrics.ledgerConsistencyErrorCount}건 / ${report.metrics.storyImmersionErrorCount}건 | 각 0건 필수 |`);
   lines.push(`| 자동 난이도 분화 (investDepth) | 일상형 ${report.metrics.everydayAvgInvestDepth} vs 투자형 ${report.metrics.investorAvgInvestDepth} | 선택 기반 자동 분화 |`);
+  lines.push(`| 능동 허브 행동 다양성 | ${report.metrics.hubActionsUsedDistinct}/${report.metrics.hubActionsCatalogSize}종 (판당 ${report.metrics.hubActionsPerRun}회, 최다 \`${report.metrics.hubTopActionId}\` ${report.metrics.hubTopActionSharePct}%) | 미사용 ${report.metrics.hubUnusedActionIds.length}종 (최다 38% 이하 권장) |`);
   lines.push('');
 
   lines.push('## 최종 자산 구간 분포 및 노후 적자 요약');

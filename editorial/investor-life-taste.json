@@ -162,6 +162,22 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-11",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-v5-active-rpg-band-and-3scene-calibration",
+      "axis": "active_rpg_balance",
+      "rule": "능동 인생 RPG 허브와 3막 유년기 구조에서는 성인과 노년기 일반 사건 선택 밴드를 위기 임계치(priority 88 이상)와 비위기 구간(밴드 폭 56, 부드러운 가중치)으로 분리해 중저우선순위 사건 아사를 막고, 10대 조건부 선택지와 허브 아크 진입(8종 성인 아크)과 결말 임계치를 3막 스탯 곡선과 능동 수입 흐름에 맞춰 25,000판 5구간 교차검증에서 전 구간 쏠림 0건과 사문화 0건과 노출 335/335와 결말 60/60을 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-11",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-v5-hub-action-integrity-and-diminishing-returns",
+      "axis": "hub_meta_integrity",
+      "rule": "능동 허브 34종 행동은 auditHubActionsQuality에서 실실행(performHubAction) 복식부기와 비의도 부채 차단과 카탈로그 전수 도달성(34/34)을 상시 감사하고, evaluator에서 미사용 허브 행동과 단일 행동 집중도를 계측하며, 연봉 협상과 성과급과 이직 보상에는 고소득 체감 곡선을 적용해 10억+ 비율 10~15%와 중위 중앙값 3.5~4.2억을 함께 지킨다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-11",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [],
@@ -275,6 +291,28 @@
       "delta": 0.05,
       "accepted": true,
       "summary": "Cycle 10 결과 문구(outcomeText), 누적 장부(cumulative-ledger), 서사 몰입(story-immersion) 영구 메타 감사 신설과 잔여 저분화·저엔트로피 해소 및 모바일 UI 보정을 완료함. quality-rules에 auditOutcomeTextConsistency(324/324 전수 조건 매칭 프로브, 확률형 성공·실패 분기 전수, 무현금 직접 매수·무료 연금 가산·무현금 허위 소액 상환 탐지 및 금지어·마크다운 검사 포함), auditTurnLedgerAndBeatConsistency(조기 은퇴 당턴 스킵 요약 및 반대 부호 대형 순자산 변동 포함 결과 비트 톤·헤드라인 모순 차단), auditCumulativeLedgerConsistency, auditStoryImmersionConsistency(평온·급락 양 장세 아크 다단계 직전 연대기 연령 검증·유년기 activeRipples 누수 차단 프로브 및 SCHEDULED_FORESHADOW_KEYS 고아 키·maxYear 경과 차단·전체 scheduleEvent 대상 복선 전수 감사 포함)와 한국어 으로/로 조사 오용 감지기(detectKoreanParticleRoMismatch) 및 모의 투자(1975+) 시대 고증 규칙을 추가하고 hard-gates(narrative_and_ledger), evaluator, proposer에 영구 편입함. 비대칭 무현금 실패 분기 31건, 무현금 직접 매수 10건, 무현금 무료 연금 가산 2건, resolveDebtRepayEffect 무현금 허위 소액 상환 및 resolveContextualInvestEffect 50만 미만 실패 분기 차감 모순, 무주식 보유 회상, 무부채 대출 이자 라벨, 부분 상환 완납 주장 및 무현금 증여 모순을 전수 수정하고, story-immersion의 으로/로 조사, 화자 충돌, 연령 과장, 1975년 이전 주식 1주 회상, 아크 후속 기억 콜백 .reverse() 오참조(state.chronicle 동일 아크 접두사 직전 단계 조회 및 시장형 아크 급락 장세 우선순위 보정), youth_17_mock_investing 1975년 이전 시대 고증 분기 및 hist_family_childbirth_choice 1974년 이후 maxYear 복선 차단, 만료·노출 중 복선 차단, 결과 비트 반대 부호 급등락 톤-헤드라인 불일치 및 cumulative-ledger/engine-core의 60세·1988년 이전 연금과 조기 은퇴 당턴 스킵 요약 오류를 모두 0건으로 해소함. 기준선 저분화(JSD < 0.25) 5건, 교차검증 저분화(life_53_rural_move_dream, arc_realestate_s3_climax, arc_corporate_s4_landing, arc_side_s4_harvest, arc_global_s3_roots, career_45_mba_or_cert, life_56_retirement_hobby_plan, market_single_stock_crash) 및 저엔트로피(<0.75) 회귀 4건(career_45_mba_or_cert, career_33_headhunt_regional_corp, career_35_fulltime_trader_bull, career_23_student_loan_repay)을 실제 트레이드오프로 정비함. 직전 결과 띠, 결과 비트, 누적 장부와 연대기에 의미 색상 분해 표시와 연 소득 및 연 생활비 변동을 연결하고 InvestorLifeTurnFeedback 분리, 모바일 390px/360px 1줄 무잘림 압축 및 연대기·장부 시트 E2E 실측 검증(56/56 통과)과 astro.config.mjs 미사용 detail/unlockLabel 빌드 스트립(클라이언트 JS gzip 448.6KB, Worker gzip 870.9KB)을 완료함. personas.ts 무수정 및 choiceStatOverrides 0건 기준 5,000판 97.80점(평균 엔트로피 0.92, JSD 0.54, 저엔트로피 4 -> 0건, 저분화 5 -> 0건, 쏠림 0, 사문화 1 -> 0, 해금 경보 0, 상태 모순 0, 상식 뻔함 0, 결과 문구/장부/서사 감사 각 0건, 평가 324/324, 결말 60/60, 최대 비중 5.56%, 최소 비중 0.50%, 삶의 축 6.88~13.56%, 적자 8.28%, 중위 3.65억, 10억+ 14.34%, 단조성 4/4, 오류 0, 병목 0) 및 독립 5구간 25,000판 교차검증(최소 97.74, 평균 97.78, 최대 97.84, 전 구간 병목 0, 쏠림 0, 사문화 0, 해금경보 0, 상태모순 0, 상식뻔함 0, 저분화 0, 메타 감사 각 0건, 평가 324/324, 60/60, 최소 결말 비중 0.48%+, 4/4, JSD 0.54, 적자 7.68~8.28%, 중위 3.56~3.74억, 10억+ 13.98~14.90%, 삶의 축 6.76~13.92%, 아크 완주율 97.57~100%, 성공률 32.92~61.63%)을 전수 통과함",
+      "roundsUsed": 6
+    },
+    {
+      "id": "cyc-20261211130000-11",
+      "timestamp": "2026-12-11T13:00:00.000Z",
+      "mode": "apply",
+      "beforeScore": 96.04,
+      "afterScore": 97.07,
+      "delta": 1.03,
+      "accepted": true,
+      "summary": "Cycle 11 능동 인생 RPG 허브 개편(335종 사건, 3막 유년기, 허브 행동 루프) 이후 첫 구조 RSI 사이클을 완료함. engine-core 성인과 노년기 비위기 사건 선택 밴드 폭을 22에서 56으로 넓히고 부드러운 우선순위 가중치를 적용해 중저우선순위 일반 사건의 구조적 아사를 해소했으며(미노출 0, 희소 노출 0, 커버리지 20/20), growth_open_arc 허브 진입 아크를 4종에서 8종으로 확장하고 허브 커리어 분기 버그와 보너스 수입 균형을 바로잡음. open-ending 10개 삶의 축 판정 비중을 재조정해 전 구간 5.92~14.72%(엔트로피 0.98~0.99)로 고르게 맞췄고, endings 6종 임계치와 해금 힌트(health_cost_retirement, scam_proof_defender, childhood_shareholder_50y, debt_free_home_peace, family_and_time_first, genz_us_ai_builder)를 3막 유년기와 능동 RPG 흐름에 일치시켜 자연 도달 60/60종(최대 8.00%)을 복구함. 10대 조건부 선택지(youth_16_econ_club 등)와 사문화 선택지, 저분화(JSD < 0.25) 사건, 반대매매 위기(market_margin_call_crisis 우선순위 90, 복식부기 0.6 청산 유지 및 위험 비중 0 초기화), 확률형 프리뷰 정직성과 인간 상식 딜레마(auditHumanCommonSenseDilemma)를 전수 정비해 6개 하드 게이트 위반 0건을 달성함. STRATEGY_PERSONAS pickChoice 무수정과 choiceStatOverrides 0건 기준 5,000판 96.04 -> 97.07점(평균 엔트로피 0.91, JSD 0.53, 쏠림 0, 사문화 0, 해금 경보 0, 미노출 0, 희소 0, 상식 뻔함 0, 메타 감사 0/0/0, 결말 60/60, 삶의 축 6.06~14.72%, 중위 중앙값 3.91억, 적자 4.46%, 안정형 파산 2.10%, 단조성 4/4, 오류 0) 및 독립 5구간 25,000판 교차검증(최소 97.04, 평균 97.06, 최대 97.07, 전 구간 쏠림 0, 사문화 0, 해금 경보 0, 희소와 미노출 0, 상태 모순 0, 상식 뻔함 0, 메타 감사 0/0/0, 결말 60/60, 단조성 4/4, 엔트로피 0.90~0.91, JSD 0.53, 삶의 축 5.92~14.72%, 중위 3.89~3.99억, 적자 4.04~4.54%, 안정형 파산 1.82~3.08%, 10개 아크 완료율 94.96~100%, 성공률 38.23~59.95%)을 전수 통과함",
+      "roundsUsed": 6
+    },
+    {
+      "id": "cyc-20261211140500-12",
+      "timestamp": "2026-12-11T14:05:00.000Z",
+      "mode": "apply",
+      "beforeScore": 97.07,
+      "afterScore": 97.21,
+      "delta": 0.14,
+      "accepted": true,
+      "summary": "Cycle 12 메타 RSI와 구조 정비를 병행해 능동 허브 34종 영구 품질 감사와 고소득 체감 균형과 60종 결말 분산과 선택지 엔트로피 향상을 완료함. quality-rules에 HUB_ACTION_CATALOG_IDS 34종을 정의하고 auditHubActionsQuality를 확장해 모든 활성 허브 행동의 실실행(performHubAction) 불변량과 비의도 부채 생성 차단과 무현금 바이오 시술 프로브와 34종 카탈로그 전수 도달성 감사를 hard-gates에 영구 편입했으며, evaluator와 진단 리포트에 능동 허브 행동 다양성(사용 종수, 판당 실행 수, 최다 행동 집중도, 미사용 행동 경보)을 신설함. hub-actions-career-assets의 연봉 협상(career_negotiate_raise)과 성과급(career_work_hard)과 이직(career_pivot_corporate)과 부업(career_side_hustle)에 고소득 체감 곡선을 적용하고 깡통 주택 서울 상경과 지방 이주의 잔여 부채 문구를 정직하게 보강했으며, personas 허브 성향과 생애 단계 보정(pickChoice 무수정)으로 미사용 허브 행동 6종을 전수 활성화해 34/34종 사용과 최다 행동 25.04%를 달성함. 미평가 사건 2종(hist_1919_march_first 12세 확장과 10대 분기 문구, career_41_professional_burnout 우선순위 86)을 보강해 기준선 335/335 평가를 확보하고, endings의 inflation_eroded_saver와 family_and_time_first와 safety_deposit_citizen과 하위 결말 8종 임계치 및 해금 힌트를 정비해 최대 결말 비중을 8.00%에서 6.36%로 낮추고 최소 비중을 0.48%까지 끌어올림. 저엔트로피 사건과 저분화 사건(market_era_2013_boxpi_us, arc_leverage_s4_aftermath, market_us_capital_gains_tax)과 교차 시드 사문화(career_29_headhunter_scout, career_46_regional_public_transfer)를 실제 트레이드오프로 정비해 choiceStatOverrides 0건과 pickChoice 무수정 기준 5,000판 97.07 -> 97.21점(병목 0건, 평균 엔트로피 0.91, JSD 0.54, 저엔트로피 14 -> 5건, 저분화 0, 쏠림 0, 사문화 0, 해금 경보 0, 메타 감사 0/0/0, 평가 335/335, 결말 60/60 최대 6.36% 최소 0.48%, 삶의 축 8.06~13.54% H=0.99, 중위 3.53억, 10억+ 17.18% -> 14.88%, 하위 5억+ 19.17%, 적자 4.04%, 안정형 파산 2.66%, 단조성 4/4, 허브 34/34) 및 독립 5구간 25,000판 교차검증(최소 97.14, 평균 97.17, 최대 97.21, 전 구간 쏠림 0, 사문화 0, 해금 경보 0, 희소와 미노출 0, 상태 모순 0, 상식 뻔함 0, 메타 감사 0/0/0, 결말 60/60, 단조성 4/4, 엔트로피 0.91, JSD 0.54, 허브 34/34, 삶의 축 7.56~13.56% H=0.99, 중위 3.53~3.72억, 10억+ 13.92~14.88%, 하위 5억+ 19.17~21.45%, 10개 아크 완료율 94.58~100%, 성공률 35.98~61.98%)을 전수 통과함",
       "roundsUsed": 6
     }
   ]

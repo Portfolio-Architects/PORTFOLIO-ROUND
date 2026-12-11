@@ -605,7 +605,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -Math.min(state.cashMan, market.year < 1975 ? 260 : 650),
           incomeDeltaMan: market.year < 1975 ? 380 : 1050,
           livingCostDeltaMan: market.year < 1975 ? 80 : 180,
-          statsDelta: { happiness: 11, health: 6, career: 2, literacy: 1 },
+          statsDelta: { happiness: 13, health: 7, career: 1 },
           addFlags: ['married', 'remarried'],
           milestoneTag: '재혼과 새 가정 출발',
           rippleLabel: '이혼을 딛고 재혼해 새 가계를 꾸림',
@@ -623,7 +623,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           cashDeltaMan: -Math.min(state.cashMan, market.year < 1975 ? 180 : 450),
           incomeDeltaMan: market.year < 1975 ? 240 : 650,
           livingCostDeltaMan: market.year < 1975 ? 60 : 180,
-          statsDelta: { literacy: 9, happiness: 9, health: 4, career: 4 },
+          statsDelta: { literacy: 12, happiness: 6, health: 2, career: 2 },
           addFlags: ['married', 'remarried'],
           milestoneTag: market.year < 1990 ? '재산 분리 합의 재혼' : '별산 합의 재혼',
           rippleLabel: '재산 분리 합의 아래 안정적인 재혼을 택함',
@@ -640,7 +640,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state, market) => ({
           incomeDeltaMan: market.year < 1975 ? 240 : 480,
           livingCostDeltaMan: -180,
-          statsDelta: { career: 9, literacy: 8, health: 3, happiness: 4 },
+          statsDelta: { career: 12, literacy: 6, health: 2, happiness: 1 },
           milestoneTag: state.flags.includes('has_child')
             ? market.year < 1995
               ? '홀로 양육과 살림 재건'
@@ -663,7 +663,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '법적 재산 얽힘 없이 고정비 절감과 정서적 위로를 얻습니다.',
         effect: {
           livingCostDeltaMan: -320,
-          statsDelta: { happiness: 10, health: 7, literacy: 5, career: 3 },
+          statsDelta: { happiness: 9, health: 8, literacy: 2 },
           addFlags: ['cohabiting_partner'],
           milestoneTag: '동거 동반자 선택',
           rippleLabel: '혼인신고 없는 동반 관계로 정서와 고정비를 지킴',
@@ -910,8 +910,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'stamina',
         effect: {
-          cashDeltaMan: -250,
-          statsDelta: { happiness: 9, health: 1, literacy: 5, career: 2 },
+          cashDeltaMan: -350,
+          statsDelta: { happiness: 9, health: -3, literacy: 4, career: 2 },
           outcomeText: '밤낮으로 교대 간병을 버텨낸 덕분에 가계 출혈을 크게 줄이고 가족의 고마움을 얻었습니다.',
         },
       },
@@ -1003,7 +1003,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     title: '과로로 쓰러진 응급실의 밤',
     description:
       '체력이 바닥난 상태에서 무리하다가 퇴근길에 쓰러져 응급실에 실려 왔습니다. 의사는 당장 일을 멈추고 회복하지 않으면 큰일 난다고 경고합니다.',
-    condition: (state) => state.stats.health <= 31,
+    condition: (state) => state.stats.health <= 38,
     choices: [
       {
         id: 'take_medical_leave',
@@ -1159,7 +1159,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     category: 'life',
     minAge: 28,
     maxAge: 50,
-    priority: 48,
+    priority: 62,
     title: '10년 만의 동창회와 자산 비교의 밤',
     description: (_state, market) =>
       market.year < 1997
@@ -1173,7 +1173,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '남의 속도 대신 작년보다 나아진 내 삶에만 집중하기',
         detail: '행복감과 투자 평정심이 크게 높아집니다.',
         effect: {
-          statsDelta: { happiness: 6, health: 5 },
+          statsDelta: { happiness: 7, health: 3 },
           outcomeText: '비교는 끝이 없다는 걸 깨닫고 나만의 재무 계획표에만 집중하기로 했습니다.',
         },
       },
@@ -1182,7 +1182,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '자랑은 흘려듣고 성실히 모은 친구의 절세 노하우만 물어보기',
         detail: '건강한 자극을 실력으로 바꿉니다.',
         effect: {
-          statsDelta: { literacy: 8, career: 6, happiness: 4 },
+          livingCostDeltaMan: -100,
+          statsDelta: { literacy: 9, career: 7, happiness: 3, health: 2 },
           outcomeText: '질투 대신 배울 점을 찾자 동창회가 유익한 정보 교류의 장이 되었습니다.',
         },
       },
@@ -1241,10 +1242,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'social_alumni_angel_club',
         label: '동창들과 사업 협업과 투자 스터디 모임을 새로 꾸리기',
-        detail: '사교성 기질일 때 열리는 동창 네트워크 확장 선택지입니다.',
+        detail: '사교성 기질이거나 행복 76 이상일 때 열리는 동창 네트워크 확장 선택지입니다.',
         unlockLabel: '동창 협업',
         isSpecial: true,
-        condition: (state) => state.profile.trait === 'social',
+        condition: (state) => state.profile.trait === 'social' || state.stats.happiness >= 76,
         effect: {
           incomeDeltaMan: 260,
           statsDelta: { happiness: 7, career: 5, literacy: 4 },
@@ -1333,9 +1334,9 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '정책 금융을 잘 써서 서울 생활의 숨통을 틔웁니다.',
         effect: {
           setHousing: 'jeonse',
-          cashDeltaMan: -150,
-          livingCostDeltaMan: -240,
-          statsDelta: { literacy: 8, happiness: 4, health: 1 },
+          cashDeltaMan: -100,
+          livingCostDeltaMan: -280,
+          statsDelta: { literacy: 11, happiness: 5, health: 4 },
           addFlags: ['jeonse_tenant'],
           outcomeText: '발품을 팔아 저금리 전세로 옮기자 매달 저축할 돈이 눈에 띄게 늘었습니다.',
         },
@@ -1347,7 +1348,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         effect: {
           cashDeltaMan: -120,
           livingCostDeltaMan: -280,
-          statsDelta: { literacy: 8, career: 5, health: -1 },
+          statsDelta: { literacy: 5, career: 7, health: -1 },
           outcomeText: '좁더라도 깔끔하고 저렴한 방을 찾아 서울 정착 종잣돈을 차곡차곡 모읍니다.',
         },
       },
@@ -1485,13 +1486,13 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'curious_observe_spending_column',
         label: '동네 소비 흐름을 관찰해 가계 경제 분석 칼럼 주제로 활용하기',
-        detail: '호기심 기질일 때 열리는 관찰자 시점 선택지입니다.',
+        detail: '호기심 기질이거나 금융감각 56 이상일 때 열리는 관찰자 시점 선택지입니다.',
         unlockLabel: '호기심 관찰',
         isSpecial: true,
-        condition: (state) => state.profile.trait === 'curious',
+        condition: (state) => state.profile.trait === 'curious' || state.stats.literacy >= 56,
         effect: {
           incomeDeltaMan: 380,
-          statsDelta: { literacy: 9, happiness: 8, health: 3, career: 5 },
+          statsDelta: { literacy: 8, happiness: 7, health: 2, career: 4 },
           addFlags: ['knowledge_author'],
           outcomeText: '주변 소비 트렌드를 한 발 떨어져 글로 정리하면서 소비 비교에서 벗어났습니다.',
         },
@@ -1589,7 +1590,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '주말 등산 동호회에 들어가 건강과 좋은 사람들을 얻기',
         detail: '평일은 업무에 쓰고 주말에 체력과 인맥을 함께 챙깁니다.',
         effect: {
-          statsDelta: { health: 9, happiness: 9, career: 1 },
+          statsDelta: { health: 8, happiness: 8, career: 1 },
           outcomeText: '땀 흘리며 정상에 오르는 상쾌함이 일주일 스트레스를 말끔히 지워 주었습니다.',
         },
       },
@@ -1611,7 +1612,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'competitive',
         effect: {
-          statsDelta: { health: 9, career: 5, happiness: 6 },
+          statsDelta: { health: 11, career: 8, happiness: 7, literacy: 2 },
           outcomeText: '기록 단축 목표를 세우자 운동이 습관으로 굳어 체력과 업무 집중력이 같이 뛰었습니다.',
         },
       },
@@ -1943,7 +1944,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
                 : state.profile.birthTier === 'middle'
                   ? 1400
                   : 200,
-          statsDelta: { happiness: 8, health: 5, career: 5, literacy: 2 },
+          statsDelta: { happiness: 7, health: 4, career: 4, literacy: 1 },
           outcomeText: '돈보다 가족의 화목을 앞세우며 원만히 정리해 마음의 빚이 남지 않았습니다.',
         }),
       },
@@ -1952,7 +1953,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '물려주시지 말고 부모님 노후 건강과 여행에 다 쓰시라고 권하기',
         detail: '돈을 떠나 깊은 행복감과 자부심을 얻습니다.',
         effect: {
-          statsDelta: { happiness: 12, health: 7, career: 2 },
+          statsDelta: { happiness: 10, health: 5 },
           outcomeText: '내 힘으로 일군 자산에 자부심을 느끼며 부모님이 편안히 누리시길 응원했습니다.',
         },
       },
@@ -1993,7 +1994,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
                 : state.profile.birthTier === 'middle'
                   ? 1500
                   : 400,
-          statsDelta: { happiness: 7, literacy: 7, health: 4 },
+          statsDelta: { happiness: 8, literacy: 8, health: 5, career: 1 },
           outcomeText: '복잡한 공동 지분 대신 현금 정산을 제안해 형제 관계와 세무 처리를 모두 지켰습니다.',
         }),
       },
@@ -2014,8 +2015,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '덜컥 집을 사지 않고 한 달 살기로 먼저 현실을 체험해 보기',
         detail: '실패 없는 신중한 노후 설계입니다.',
         effect: {
-          cashDeltaMan: -150,
-          statsDelta: { literacy: 13, health: 6, happiness: 5 },
+          cashDeltaMan: -120,
+          statsDelta: { literacy: 11, health: 6, happiness: 5, career: 2 },
           outcomeText: '병원 접근성과 겨울 난방비까지 직접 겪어 보며 현실적인 노후 기준을 세웠습니다.',
         },
       },
@@ -2036,7 +2037,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '나이가 들수록 대형 병원과 대중교통이 중요하니 도시에 남기',
         detail: '실용적인 노후 인프라와 본업 기반을 지킵니다.',
         effect: {
-          statsDelta: { career: 10, literacy: 4, health: 4, happiness: 2 },
+          statsDelta: { career: 10, literacy: 2, health: 4, happiness: 2 },
           outcomeText: '로망보다 의료 접근성과 익숙한 일터, 이웃을 지키는 쪽이 현명하다고 판단했습니다.',
         },
       },
@@ -2080,7 +2081,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           const gift = Math.min(2600, Math.max(400, Math.round(liquid * 0.14)));
           return {
             cashDeltaMan: -gift,
-            statsDelta: { happiness: 10, literacy: 7, health: 5, career: 2 },
+            statsDelta: { happiness: 10, literacy: 4, health: 7 },
             outcomeText: '아낌없이 축복하면서도 부모의 경제 자립선을 지켜 양쪽 모두 마음 편히 출발했습니다.',
           };
         },
@@ -2095,7 +2096,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           const gift = Math.min(6000, Math.max(1800, Math.round(liquid * 0.36)));
           return {
             cashDeltaMan: -gift,
-            statsDelta: { happiness: 15, health: 3, career: 3 },
+            statsDelta: { happiness: 16, health: 2, career: 1 },
             outcomeText: '큰돈을 보태 주었지만 환하게 웃는 아이를 보며 평생 일한 보람을 느꼈습니다.',
           };
         },
@@ -2110,7 +2111,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
           const gift = Math.min(800, Math.max(200, Math.round(liquid * 0.05)));
           return {
             cashDeltaMan: -gift,
-            statsDelta: { career: 7, happiness: 5, health: 2, literacy: 9 },
+            statsDelta: { career: 10, happiness: 4, health: 6, literacy: 12 },
             outcomeText: '스스로 일구는 힘과 평생 쌓은 경제 감각을 물려주며 당당히 응원했습니다.',
           };
         },
@@ -2289,7 +2290,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     category: 'life',
     minAge: 28,
     maxAge: 58,
-    priority: 21,
+    priority: 36,
     title: '연말 나눔과 작은 기부',
     description:
       '한 해를 마무리하며 지역 아동센터나 장학 재단에 소액을 기부해 볼지 생각해 봅니다. 기부금 세액공제 혜택도 있습니다.',
@@ -2486,8 +2487,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '물가 연동 종신 연금을 늘립니다.',
         effect: {
           cashDeltaMan: -650,
-          pensionDeltaMan: 440,
-          statsDelta: { literacy: 6, happiness: 9, health: 6 },
+          pensionDeltaMan: 380,
+          statsDelta: { literacy: 5, happiness: 8, health: 5 },
           addFlags: ['pension_disciplined'],
           outcomeText: '평생 물가에 맞춰 오르는 종신 연금의 가치를 알고 빠진 기간을 채웠습니다.',
         },
@@ -2497,8 +2498,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '60세 이후에도 즐겁게 할 수 있는 가벼운 일자리를 미리 준비하기',
         detail: '건강과 현금흐름을 동시에 챙깁니다.',
         effect: {
-          incomeDeltaMan: 320,
-          statsDelta: { health: 1, happiness: 3, career: 8 },
+          incomeDeltaMan: 420,
+          statsDelta: { health: 3, happiness: 5, career: 9 },
           outcomeText: '은퇴 뒤에도 월 150만 원만 벌 수 있으면 자산 수명이 두 배로 늘어난다는 걸 알았습니다.',
         },
       },
@@ -2883,7 +2884,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '비싼 선물 대신 양가와 지인을 직접 찾아가 식사와 산책 함께하기',
         detail: '주말 시간을 쓰는 대신 비용 부담을 낮추며 관계를 챙깁니다.',
         effect: {
-          statsDelta: { health: 5, happiness: 4 },
+          statsDelta: { health: 8, happiness: 8 },
           outcomeText: '봉투 금액보다 얼굴을 마주하고 함께 걷는 시간이 오히려 따뜻한 기억으로 남았습니다.',
         },
       },
@@ -2892,7 +2893,8 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         label: '업계 선후배 경조사에 빠짐없이 얼굴을 비추며 평판과 인맥 챙기기',
         detail: '시간과 비용이 들지만 업계 네트워크와 신뢰가 넓어집니다.',
         effect: {
-          statsDelta: { career: 8, literacy: 6, happiness: 3 },
+          cashDeltaMan: -180,
+          statsDelta: { career: 8, literacy: 4, health: -2, happiness: 2 },
           outcomeText: '바쁜 와중에도 자리를 챙긴 덕분에 뜻밖의 업계 정보와 협업 제안을 얻었습니다.',
         },
       },

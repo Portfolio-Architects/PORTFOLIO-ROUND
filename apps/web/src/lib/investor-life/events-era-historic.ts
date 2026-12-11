@@ -431,7 +431,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -shift,
             usStockDeltaMan: shift,
-            statsDelta: { literacy: 8, happiness: 4, health: 2 },
+            statsDelta: { literacy: 9, happiness: 3, health: 1 },
             investDepthDelta: 5,
             rippleLabel: '화폐 혼란기에 금과 현물로 재산을 지킴',
             outcomeText: '종이돈 대신 손에 잡히는 금과 곡물로 바꿔 두며 혼란기를 버텨냈습니다.',
@@ -443,8 +443,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '관청과 은행 교환 창구에서 정식 화폐로 바꾸기',
         detail: '손실은 있어도 법적 분쟁을 피합니다.',
         effect: {
-          cashDeltaMan: -150,
-          statsDelta: { health: 3, happiness: 3, literacy: 3 },
+          cashDeltaMan: -80,
+          statsDelta: { health: 8, happiness: 8, literacy: 3 },
           investDepthDelta: 1,
           outcomeText: '긴 줄 끝에 일부 손해를 보았지만 안전한 신화폐로 정리해 마음을 놓았습니다.',
         },
@@ -459,19 +459,19 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             state,
             eventId: 'hist_1905_currency_turmoil',
             choiceId: 'lend_to_merchants',
-            successProb: 0.58,
+            successProb: 0.62,
             ctx,
             preview: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
-              statsDelta: { literacy: 6, career: 3, happiness: 1 },
+              statsDelta: { literacy: 6, career: 5, happiness: 2 },
               investDepthDelta: 6,
             },
             success: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
               windfallCashMan: Math.round(stake * 0.5),
-              statsDelta: { literacy: 7, career: 4, happiness: 4 },
+              statsDelta: { literacy: 7, career: 5, happiness: 4 },
               investDepthDelta: 6,
               outcomeText:
                 stake > 0
@@ -496,8 +496,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '돈 굴리기 대신 본업 일감을 늘려 생계에 집중하기',
         detail: '시세 변동을 피하고 몸으로 버팁니다.',
         effect: {
-          incomeDeltaMan: 200,
-          statsDelta: { career: 5, health: -2, happiness: 2 },
+          incomeDeltaMan: 260,
+          statsDelta: { career: 8, health: -2, happiness: 1 },
           investDepthDelta: -1,
           outcomeText: '화폐 소동에 휘둘리지 않고 매일의 품삯과 일감을 지키며 넘겼습니다.',
         },
@@ -580,11 +580,11 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'hist_1919_march_first',
     category: 'life',
-    minAge: 16,
+    minAge: 12,
     maxAge: 75,
     minYear: 1919,
-    maxYear: 1922,
-    priority: 92,
+    maxYear: 1924,
+    priority: 95,
     depthAffinity: 'everyday',
     title: '만세 소리가 울린 봄과 닫힌 상점 문',
     description:
@@ -592,15 +592,21 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
     choices: [
       {
         id: 'close_shop_join_crowd',
-        label: '일터를 접고 이웃들과 함께 거리로 나가 뜻을 보태기',
+        label: (state) =>
+          state.age < 19
+            ? '책가방을 내려놓고 이웃들과 거리로 나가 뜻을 보태기'
+            : '일터를 접고 이웃들과 함께 거리로 나가 뜻을 보태기',
         detail: '생계 손실과 위험을 감수하지만 자긍심이 남습니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 140),
+          cashDeltaMan: -Math.min(state.cashMan, state.age < 19 ? 40 : 140),
           statsDelta: { happiness: 11, career: 4, literacy: 3, health: -2 },
           investDepthDelta: 0,
           milestoneTag: '1919년 봄의 기억',
           rippleLabel: '격변의 봄에 이웃과 뜻을 함께함',
-          outcomeText: '며칠 장사를 쉬고 위험도 감수했지만 평생 잊지 못할 자긍심이 가슴에 남았습니다.',
+          outcomeText:
+            state.age < 19
+              ? '어린 나이에도 거리로 나가 이웃과 마음을 모은 기억이 평생 자긍심으로 남았습니다.'
+              : '며칠 장사를 쉬고 위험도 감수했지만 평생 잊지 못할 자긍심이 가슴에 남았습니다.',
         }),
       },
       {
@@ -615,7 +621,10 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
       },
       {
         id: 'protect_family_livelihood',
-        label: '어린 가족을 지키기 위해 조용히 집안과 생계를 챙기기',
+        label: (state) =>
+          state.age < 19
+            ? '집으로 돌아와 가족과 살림을 조용히 지키기'
+            : '어린 가족을 지키기 위해 조용히 집안과 생계를 챙기기',
         detail: '가족의 안전과 생계를 최우선에 둡니다.',
         effect: {
           cashDeltaMan: 160,

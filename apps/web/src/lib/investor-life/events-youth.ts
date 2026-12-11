@@ -1293,12 +1293,13 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'found_investment_study',
         label: '직접 청소년 투자 스터디 만들기',
-        detail: '어릴 때 주식을 사 본 경험이 있을 때 열리는 선택지입니다.',
-        unlockLabel: '열 살 주주 해금',
+        detail: '어릴 때 주식을 사 봤거나 금융감각이 42 이상일 때 열리는 선택지입니다.',
+        unlockLabel: '조기 투자 해금',
         isSpecial: true,
-        condition: (state) => state.flags.includes('childhood_shareholder'),
+        condition: (state) =>
+          state.flags.includes('childhood_shareholder') || state.stats.literacy >= 42,
         effect: {
-          statsDelta: { literacy: 12, career: 5, health: -3, happiness: 1 },
+          statsDelta: { literacy: 14, career: 6, health: -2, happiness: 1 },
           addFlags: ['econ_club', 'scam_cautious'],
           scheduleEvent: {
             eventId: 'youth_17_mock_investing',
@@ -1306,8 +1307,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
             delayYears: 1,
             windowYears: 1,
           },
-          addChildhoodHabit: '어릴 적 주식 경험을 살려 고교 투자 스터디를 직접 이끌었습니다',
-          outcomeText: '실제 보유 경험을 친구들과 나누며 경제 동아리 부장까지 맡았습니다.',
+          addChildhoodHabit: '일찍 쌓은 경제 관심으로 고교 투자 스터디를 직접 이끌었습니다',
+          outcomeText: '평소 익혀 둔 경제 상식을 친구들과 나누며 투자 스터디 부장까지 맡았습니다.',
         },
       },
     ],
@@ -1434,10 +1435,13 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'econ_club_team_award',
         label: '경제 동아리 팀으로 기업 분석 보고서까지 제출하기',
-        detail: '경제 동아리 활동 이력이 있을 때 해금됩니다.',
-        unlockLabel: '경제 동아리 해금',
+        detail: '어린 시절 경제 관심이나 금융감각 46 이상일 때 해금됩니다.',
+        unlockLabel: '경제 탐구 해금',
         isSpecial: true,
-        condition: (state) => state.flags.includes('econ_club'),
+        condition: (state) =>
+          state.flags.includes('econ_club') ||
+          state.flags.includes('childhood_shareholder') ||
+          state.stats.literacy >= 46,
         effect: {
           cashDeltaMan: 20,
           statsDelta: { literacy: 9, career: 5, health: -5, happiness: 0 },
@@ -1569,7 +1573,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '상위권 대학 진학에 집중하기',
         detail: '20대 대기업 전문직 커리어 문을 넓힙니다.',
         effect: (state) =>
-          state.stats.career >= 58
+          state.stats.career >= 44
             ? {
                 statsDelta: { career: 10, happiness: 5, health: -3 },
                 addFlags: ['top_university'],

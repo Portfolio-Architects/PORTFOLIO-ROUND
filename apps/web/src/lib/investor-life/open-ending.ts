@@ -53,30 +53,31 @@ export function classifyLifeAxis(
     {
       axis: 'crisis_survivor',
       score:
-        (hasFlag('bankruptcy_rehab_done') ? 64 : 0) +
-        (hasFlag('survived_korean_war') ? 52 : 0) +
-        (state.lowestNetWorthMan <= -4000 && netWorthMan >= 15000 ? 44 : 0) +
-        (state.crashesSurvived >= 8 ? 22 : 0),
+        (hasFlag('bankruptcy_rehab_done') ? 66 : 0) +
+        (hasFlag('survived_korean_war') ? 54 : 0) +
+        (hasFlag('health_collapsed') ? 34 : 0) +
+        (state.lowestNetWorthMan <= -2500 && netWorthMan >= 10000 ? 48 : 0) +
+        (state.crashesSurvived >= 6 ? 26 : 0),
     },
     {
       axis: 'entrepreneur_builder',
       score:
         (state.career === 'startup_founder' || hasFlag('startup_founder') || hasFlag('arc_startup_active')
-          ? 48
+          ? 44
           : 0) +
         (hasFlag('arc_startup_success') ? 26 : 0) +
-        (hasFlag('arc_side_success') ? 46 : hasFlag('arc_side_active') ? 32 : 0) +
+        (hasFlag('arc_side_success') ? 46 : hasFlag('arc_side_active') ? 34 : 0) +
         Math.min(
-          38,
-          (hasFlag('freelance_veteran') ? 24 : 0) +
-            (hasFlag('rental_landlord') ? 18 : 0) +
-            (hasFlag('side_hustler') ? 12 : 0),
+          30,
+          (hasFlag('freelance_veteran') ? 16 : 0) +
+            (hasFlag('rental_landlord') ? 16 : 0) +
+            (hasFlag('side_hustler') ? 10 : 0),
         ),
     },
     {
       axis: 'compound_investor',
       score:
-        (state.investDepth >= 64 ? 24 : state.investDepth >= 48 ? 14 : 0) +
+        (state.investDepth >= 64 ? 22 : state.investDepth >= 48 ? 13 : 0) +
         (stocksMan >= 46000 ? 28 : stocksMan >= 24000 ? 16 : 0) +
         (hasFlag('early_fire_accepted') ? 28 : 0) +
         (hasFlag('childhood_shareholder') ? 12 : 0) +
@@ -89,7 +90,7 @@ export function classifyLifeAxis(
     {
       axis: 'home_roots',
       score:
-        (state.housing === 'owner' ? 22 : 0) +
+        (state.housing === 'owner' ? 23 : 0) +
         (state.housing === 'owner'
           ? state.homeOwnedYears >= 20
             ? 26
@@ -97,10 +98,10 @@ export function classifyLifeAxis(
               ? 16
               : 0
           : state.homeOwnedYears >= 20
-            ? 14
+            ? 15
             : 0) +
         (state.housing === 'owner' && state.homeValueMan >= 48000 && state.homeValueMan >= stocksMan
-          ? 14
+          ? 15
           : 0) +
         (hasFlag('arc_realestate_success') ? 22 : 0),
     },
@@ -120,20 +121,20 @@ export function classifyLifeAxis(
     {
       axis: 'family_warmth',
       score:
-        (hasFlag('married') ? 12 : 0) +
-        (hasFlag('has_child') ? 13 : 0) +
+        (hasFlag('married') ? 15 : 0) +
+        (hasFlag('has_child') ? 14 : 0) +
         (hasFlag('remarried') && hasFlag('married') ? 4 : 0) +
-        (state.stats.happiness >= 78 ? 22 : state.stats.happiness >= 66 ? 11 : 0) +
-        (state.investDepth < 42 ? 10 : 0) -
-        (hasFlag('twilight_divorce') || (hasFlag('divorced') && !hasFlag('married')) ? 12 : 0),
+        (state.stats.happiness >= 90 ? 15 : state.stats.happiness >= 78 ? 8 : 0) +
+        (state.investDepth < 32 ? 6 : 0) -
+        (hasFlag('twilight_divorce') || (hasFlag('divorced') && !hasFlag('married')) ? 14 : 0),
     },
     {
       axis: 'late_care_giver',
       score:
-        (hasFlag('arc_family_success') ? 52 : hasFlag('arc_family_active') ? 44 : 0) +
-        (hasFlag('family_care_pillar') ? 32 : 0) +
-        (hasFlag('grandchild_supported') ? 30 : 0) +
-        (hasFlag('charity_donor') && state.age >= 65 ? 12 : 0),
+        (hasFlag('arc_family_success') ? 62 : hasFlag('arc_family_active') ? 54 : 0) +
+        (hasFlag('family_care_pillar') ? 47 : 0) +
+        (hasFlag('grandchild_supported') ? 36 : 0) +
+        (hasFlag('charity_donor') && state.age >= 65 ? 20 : 0),
     },
     {
       axis: 'minimal_freedom',
@@ -152,7 +153,7 @@ export function classifyLifeAxis(
     {
       axis: 'ordinary_steady',
       score:
-        44 +
+        45 +
         (state.stats.happiness >= 55 &&
         state.stats.health >= 50 &&
         netWorthMan >= 0 &&

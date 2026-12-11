@@ -1547,9 +1547,9 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '맞춤 예방 의학 프로그램에 가입해 건강 수명 챙기기',
         detail: '비용은 들지만 중병 위험을 크게 낮춥니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 500),
-          livingCostDeltaMan: 120,
-          statsDelta: { health: 13, happiness: 6 },
+          cashDeltaMan: -Math.min(state.cashMan, 550),
+          livingCostDeltaMan: 180,
+          statsDelta: { health: 11, happiness: 5, career: 2 },
           investDepthDelta: 0,
           rippleLabel: '유전자 맞춤 예방 의학으로 건강한 몸을 관리함',
           outcomeText: '작은 이상 신호를 미리 잡아내며 또래보다 훨씬 건강한 체력을 유지하게 되었습니다.',
@@ -1560,8 +1560,8 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '국가 기본 검진과 직접 챙기는 운동 식단으로 충분하다 보기',
         detail: '구독료를 아끼고 기본기에 집중합니다.',
         effect: {
-          livingCostDeltaMan: -140,
-          statsDelta: { health: 8, happiness: 7, literacy: 3 },
+          livingCostDeltaMan: -180,
+          statsDelta: { health: 7, happiness: 6, literacy: 4 },
           investDepthDelta: 0,
           outcomeText: '비싼 기기보다 규칙적인 수면과 걷기가 최고라며 알차게 몸을 돌보았습니다.',
         },
@@ -1575,7 +1575,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -buy,
             usStockDeltaMan: buy,
-            statsDelta: { literacy: 10, health: 3, happiness: 2 },
+            statsDelta: { literacy: 11, career: 5, health: 2, happiness: 3 },
             investDepthDelta: 6,
             outcomeText: zeroCashOr(
               buy,

@@ -48,7 +48,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { happiness: 5, health: 1 },
+          statsDelta: { happiness: 3, health: 1 },
           relationshipDeltas: { mother: 13 },
           addFlags: nextClose >= 85 ? ['family_care_pillar'] : undefined,
           outcomeText: '어머니와 따뜻한 식사를 함께하며 서로의 안부를 챙겼습니다. 마음이 한결 든든해집니다.',
@@ -67,7 +67,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { happiness: 4, literacy: 2 },
+          statsDelta: { happiness: 3, literacy: 1 },
           relationshipDeltas: { father: 13 },
           outcomeText: '아버지와 오래 이야기를 나누며 세월을 건너온 어른의 조언을 마음에 새겼습니다.',
         },
@@ -87,7 +87,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { happiness: 6, career: bonusTip ? 3 : 0, literacy: bonusTip ? 2 : 0 },
+          statsDelta: { happiness: 4, career: bonusTip ? 3 : 0, literacy: bonusTip ? 2 : 0 },
           relationshipDeltas: { friend: 13 },
           outcomeText: bonusTip
             ? `단짝 ${withParticle(friendName, 'waGwa')} 밤늦도록 이야기하다가 업계 흐름과 알짜 정보를 얻어 왔습니다.`
@@ -157,7 +157,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { happiness: 7, health: 1 },
+          statsDelta: { happiness: 4, health: 1 },
           relationshipDeltas: { partner: 13 },
           removeFlags: ['spouse_conflict_strained'],
           outcomeText: isMarried
@@ -255,7 +255,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { happiness: 7, health: 1 },
+          statsDelta: { happiness: 4, health: 1 },
           relationshipDeltas: { child: 14 },
           outcomeText: `자녀 ${withParticle(childName, 'waGwa')} 눈을 맞추며 나눈 시간이 어떤 숫자보다 큰 보람으로 남았습니다.`,
         },
@@ -276,7 +276,7 @@ export function resolveRelationsOrGrowthHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { health: 8, happiness: 3 },
+          statsDelta: { health: 6, happiness: 2 },
           removeFlags: ['burnout_warning'],
           outcomeText: '꾸준히 땀을 흘리고 몸을 돌보며 지치지 않는 체력을 되찾았습니다.',
         },
@@ -324,7 +324,7 @@ export function resolveRelationsOrGrowthHubAction(
     }
 
     case 'growth_bold_bet': {
-      const stake = Math.min(4000, Math.max(800, cleanMan(state.cashMan * 0.28)));
+      const stake = Math.min(3500, Math.max(800, cleanMan(state.cashMan * 0.28)));
       const regimeAdj =
         state.currentMarket.regime === 'expansion'
           ? 0.08
@@ -334,16 +334,16 @@ export function resolveRelationsOrGrowthHubAction(
               ? -0.08
               : 0;
       const prob = clamp(
-        0.42 +
-          (state.stats.literacy - 50) * 0.009 +
-          (state.profile.trait === 'number_sense' ? 0.06 : 0) +
+        0.38 +
+          (state.stats.literacy - 50) * 0.007 +
+          (state.profile.trait === 'number_sense' ? 0.05 : 0) +
           regimeAdj,
-        0.22,
-        0.76,
+        0.2,
+        0.66,
       );
       const won = roll() < prob;
       if (won) {
-        const profit = cleanMan(stake * (0.45 + roll() * 0.45));
+        const profit = cleanMan(stake * (0.35 + roll() * 0.35));
         return {
           axis: 'growth',
           actionLabel: view.label,
@@ -353,13 +353,13 @@ export function resolveRelationsOrGrowthHubAction(
           feedTone: 'positive',
           effect: {
             windfallCashMan: profit,
-            statsDelta: { literacy: 4, happiness: 5 },
+            statsDelta: { literacy: 3, happiness: 3 },
             investDepthDelta: 7,
             outcomeText: `면밀히 살핀 투자 승부가 맞아떨어지며 ${formatKrwMan(profit, { compact: true })} 수익을 거뒀습니다.`,
           },
         };
       }
-      const loss = cleanMan(stake * (0.35 + roll() * 0.3));
+      const loss = cleanMan(stake * (0.42 + roll() * 0.32));
       return {
         axis: 'growth',
         actionLabel: view.label,
@@ -415,6 +415,48 @@ export function resolveRelationsOrGrowthHubAction(
     case 'growth_open_arc': {
       const status = deriveLifeStatusProfile(state);
       const rawCandidates: Array<{ eventId: string; arcId: string; fallbackOk: boolean }> = [
+        {
+          eventId: 'arc_corporate_s1_faction',
+          arcId: 'arc_corporate',
+          fallbackOk:
+            age >= 28 &&
+            age <= 40 &&
+            (state.career === 'conglomerate' ||
+              state.career === 'tech_it' ||
+              state.career === 'sme_office') &&
+            !state.seenEventIds.includes('arc_corporate_s1_faction') &&
+            !state.activeArcIds.includes('arc_corporate'),
+        },
+        {
+          eventId: 'arc_side_s1_seed',
+          arcId: 'arc_side_business',
+          fallbackOk:
+            age >= 27 &&
+            age <= 40 &&
+            state.career !== 'student' &&
+            state.career !== 'startup_founder' &&
+            !state.seenEventIds.includes('arc_side_s1_seed') &&
+            !state.activeArcIds.includes('arc_side_business'),
+        },
+        {
+          eventId: 'arc_realestate_s1_entry',
+          arcId: 'arc_realestate',
+          fallbackOk:
+            age >= 28 &&
+            age <= 44 &&
+            !state.seenEventIds.includes('arc_realestate_s1_entry') &&
+            !state.activeArcIds.includes('arc_realestate'),
+        },
+        {
+          eventId: 'arc_leverage_s1_temptation',
+          arcId: 'arc_leverage',
+          fallbackOk:
+            age >= 25 &&
+            age <= 42 &&
+            state.cashMan >= 800 &&
+            !state.seenEventIds.includes('arc_leverage_s1_temptation') &&
+            !state.activeArcIds.includes('arc_leverage'),
+        },
         {
           eventId: 'arc_val_s1_discovery',
           arcId: 'arc_value_conviction',

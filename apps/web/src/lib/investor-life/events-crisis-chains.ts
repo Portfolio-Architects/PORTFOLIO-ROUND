@@ -334,11 +334,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '법원 개인회생을 신청해 채무를 조정하고 바닥부터 다시 시작하기',
         detail: '신용 제약은 남지만 빚의 대부분을 덜어 내고 생을 이어 갑니다.',
         effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.72);
+          const forgive = Math.round(state.otherDebtMan * 0.8);
           return {
             debtForgiveMan: forgive,
-            livingCostDeltaMan: -280,
-            statsDelta: { health: 4, literacy: 7, happiness: -2 },
+            livingCostDeltaMan: -340,
+            statsDelta: { health: 4, literacy: 11, career: 2, happiness: -2 },
             investDepthDelta: 2,
             addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
             removeFlags: ['bankrupted'],
@@ -353,12 +353,12 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '가진 자산을 정리하고 채권자와 분할 상환 합의를 맺기',
         detail: '자산을 비우는 대신 신용을 최대한 지켜 냅니다.',
         effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.55);
+          const forgive = Math.round(state.otherDebtMan * 0.62);
           return {
             sellHome: state.housing === 'owner',
             debtForgiveMan: forgive,
             livingCostDeltaMan: -220,
-            statsDelta: { career: 3, literacy: 6, health: -2 },
+            statsDelta: { career: 4, literacy: 7, health: -1, happiness: 1 },
             investDepthDelta: 2,
             addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
             removeFlags: ['bankrupted'],
@@ -375,9 +375,9 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
           const forgive = Math.round(state.otherDebtMan * 0.5);
           return {
             debtForgiveMan: forgive,
-            incomeDeltaMan: 450,
+            incomeDeltaMan: 650,
             livingCostDeltaMan: -300,
-            statsDelta: { career: 6, health: -8, happiness: -3 },
+            statsDelta: { career: 10, health: -5, happiness: -2 },
             investDepthDelta: 0,
             addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
             removeFlags: ['bankrupted'],
@@ -388,14 +388,14 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'rehab_family_help_restart',
         label: '가족에게 사정을 솔직히 털어놓고 함께 살림을 합쳐 재기하기',
-        detail: '자존심은 상하지만 생활비를 크게 줄여 일어섭니다.',
+        detail: '살림을 합쳐 생활비를 크게 줄이고 가족의 지지로 몸과 마음을 추스릅니다.',
         effect: (state) => {
           const forgive = Math.round(state.otherDebtMan * 0.6);
           return {
             debtForgiveMan: forgive,
             setHousing: 'parents',
-            livingCostDeltaMan: -320,
-            statsDelta: { happiness: 3, health: 5, literacy: 4 },
+            livingCostDeltaMan: -420,
+            statsDelta: { happiness: 7, health: 10, literacy: 2 },
             investDepthDelta: 0,
             addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
             removeFlags: ['bankrupted'],
@@ -420,11 +420,11 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'rehab2_public_relief',
         label: '신용회복위원회 채무조정으로 원금 감면과 장기 분할 받기',
-        detail: '부채 부담을 크게 덜고 기초 생활에 집중합니다.',
+        detail: '부채 부담을 크게 덜고 기존 일터를 유지하며 기초 생활에 집중합니다.',
         effect: (state) => ({
-          debtForgiveMan: Math.round(state.otherDebtMan * 0.78),
-          livingCostDeltaMan: -240,
-          statsDelta: { health: 4, literacy: 6 },
+          debtForgiveMan: Math.round(state.otherDebtMan * 0.8),
+          livingCostDeltaMan: -260,
+          statsDelta: { career: 4, literacy: 7, health: 4, happiness: 1 },
           investDepthDelta: 1,
           addFlags: ['debt_rebuilder'],
           outcomeText: '공공 채무조정 제도의 도움을 받아 숨통을 틔우고 소박한 일상을 다시 꾸렸습니다.',
@@ -478,8 +478,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '연봉이 조금 줄더라도 야근 없는 부서로 옮기기',
         detail: '소득을 살짝 양보하고 수명과 건강을 지킵니다.',
         effect: {
-          incomeMultiplier: 0.96,
-          statsDelta: { health: 12, happiness: 8, literacy: 5, career: 4 },
+          incomeMultiplier: 0.97,
+          statsDelta: { health: 14, happiness: 10, literacy: 3, career: 4 },
           investDepthDelta: 0,
           rippleLabel: '건강 경고 이후 야근 없는 일터로 속도를 낮춤',
           outcomeText: '저녁이 있는 자리로 옮기고 나니 몸의 경고 신호가 서서히 잦아들었습니다.',
@@ -490,8 +490,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '비상금으로 석 달 무급 휴직을 쓰고 생활 습관부터 고치기',
         detail: '현금은 쓰지만 체력을 크게 끌어올립니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 600),
-          statsDelta: { health: 15, happiness: 9, career: 2, literacy: 3 },
+          cashDeltaMan: -Math.min(state.cashMan, 400),
+          statsDelta: { health: 13, happiness: 7, career: 2, literacy: 9 },
           investDepthDelta: -1,
           outcomeText: '잠시 멈춰 서서 운동과 식단을 되찾으며 남은 수십 년을 버틸 체력을 얻었습니다.',
         }),
@@ -502,8 +502,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         detail: '커리어를 이어 가면서 건강 위험을 관리합니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 350),
-          livingCostDeltaMan: 60,
-          statsDelta: { health: 4, career: 7, literacy: 4, happiness: 0 },
+          livingCostDeltaMan: 120,
+          statsDelta: { health: 2, career: 7, literacy: 3, happiness: -2 },
           investDepthDelta: 1,
           outcomeText: '병원 검진을 빠뜨리지 않으며 커리어와 건강 사이 줄타기를 이어 갔습니다.',
         }),

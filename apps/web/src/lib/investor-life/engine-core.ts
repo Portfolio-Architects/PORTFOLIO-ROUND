@@ -831,19 +831,22 @@ function selectNextEvent(
     return { event: childhoodScored[childhoodScored.length - 1]!.ev, nextRngState: step.nextState };
   }
 
-  // Hard high-priority milestone/era events (priority >= 88) fire directly from the top band
-  const bandMargin = topPriority >= 88 ? 4 : 22;
+  // Hard high-priority milestone/era events (priority >= 88) fire directly from the top band.
+  // For normal adult/senior pools (< 88), widen the band with smooth priority weighting so
+  // lower-priority general events remain reachable without starving narrative milestones.
+  const isCriticalBand = topPriority >= 88;
+  const bandMargin = isCriticalBand ? 4 : 56;
   const minBandPriority = topPriority - bandMargin;
   const lastCategory = state.chronicle[0]?.eventId.split('_')[0] ?? '';
 
-  const topBand: Array<{ ev: LifeEventDefinition; depthWeight: number }> = [];
-  const variedBand: Array<{ ev: LifeEventDefinition; depthWeight: number }> = [];
+  const topBand: Array<{ ev: LifeEventDefinition; prio: number; depthWeight: number }> = [];
+  const variedBand: Array<{ ev: LifeEventDefinition; prio: number; depthWeight: number }> = [];
   for (let i = 0; i < scored.length; i += 1) {
     const item = scored[i]!;
     if (item.prio < minBandPriority) break;
-    topBand.push({ ev: item.ev, depthWeight: item.depthWeight });
+    topBand.push({ ev: item.ev, prio: item.prio, depthWeight: item.depthWeight });
     if (item.ev.category !== lastCategory) {
-      variedBand.push({ ev: item.ev, depthWeight: item.depthWeight });
+      variedBand.push({ ev: item.ev, prio: item.prio, depthWeight: item.depthWeight });
     }
   }
   const pool = variedBand.length > 0 && topPriority < 92 ? variedBand : topBand;
@@ -854,9 +857,10 @@ function selectNextEvent(
   const weights: number[] = new Array(pool.length);
   for (let i = 0; i < pool.length; i += 1) {
     const item = pool[i]!;
+    const prioWeight = isCriticalBand ? 1 : Math.pow(Math.max(15, item.prio) / 50, 1.35);
     const w = Math.max(
       0.05,
-      (item.ev.selectionWeight ?? 1) * (weightOverrides[item.ev.id] ?? 1) * item.depthWeight,
+      (item.ev.selectionWeight ?? 1) * (weightOverrides[item.ev.id] ?? 1) * item.depthWeight * prioWeight,
     );
     weights[i] = w;
     totalWeight += w;

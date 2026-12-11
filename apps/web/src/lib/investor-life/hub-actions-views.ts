@@ -108,50 +108,76 @@ function getCareerAxisActions(
   });
 
   if (age < 60) {
-    const corpEligible = state.stats.career >= 46;
-    actions.push({
-      id: 'career_pivot_corporate',
-      axis: 'career',
-      label: year < 1975 ? '더 큰 상사나 관청 자리로 옮기기' : '조건 좋은 회사나 전문 직군으로 이직하기',
-      subtitle: corpEligible
-        ? '경력을 발판 삼아 더 높은 연봉 직군으로 옮깁니다'
-        : '일 실력 46 이상이 되면 이직 문이 열립니다',
-      disabled: !corpEligible,
-      disabledReason: corpEligible ? undefined : '일 실력 46 이상 필요',
-      alreadyUsed: used.has('career_pivot_corporate'),
-    });
+    if (career !== 'professional') {
+      const needsProJump = career === 'conglomerate' || career === 'tech_it';
+      const corpEligible = needsProJump
+        ? state.stats.career >= 78 && state.stats.literacy >= 64
+        : state.stats.career >= 46;
+      actions.push({
+        id: 'career_pivot_corporate',
+        axis: 'career',
+        label: needsProJump
+          ? '전문직 자격과 핵심 보직으로 체급 올리기'
+          : year < 1975
+            ? '더 큰 상사나 관청 자리로 옮기기'
+            : '조건 좋은 회사나 전문 직군으로 이직하기',
+        subtitle: corpEligible
+          ? '경력을 발판 삼아 더 높은 연봉 직군으로 옮깁니다'
+          : needsProJump
+            ? '일 실력 78과 돈 감각 64 이상이 되면 전문직 문이 열립니다'
+            : '일 실력 46 이상이 되면 이직 문이 열립니다',
+        disabled: !corpEligible,
+        disabledReason: corpEligible
+          ? undefined
+          : needsProJump
+            ? '일 실력 78, 돈 감각 64 이상 필요'
+            : '일 실력 46 이상 필요',
+        alreadyUsed: used.has('career_pivot_corporate'),
+      });
+    }
 
     const willIgniteStartup =
       career !== 'startup_founder' &&
+      career !== 'freelancer' &&
       year >= 1975 &&
       age >= 26 &&
       age <= 36 &&
+      state.stats.career >= 52 &&
+      state.cashMan >= 1200 &&
       state.activeArcIds.length < 2 &&
       !state.activeArcIds.includes('arc_startup') &&
       !state.seenEventIds.includes('arc_startup_s1_founding') &&
       (canTriggerEvent ? canTriggerEvent('arc_startup_s1_founding') : false);
 
-    actions.push({
-      id: 'career_pivot_independent',
-      axis: 'career',
-      label:
-        career === 'startup_founder'
-          ? '사업체 안정화와 신규 투자 유치하기'
-          : year < 1980
-            ? '내 이름으로 작은 가게 독립 준비하기'
-            : '내 사업이나 프리랜서 독립 도전하기',
-      subtitle:
-        career === 'startup_founder'
-          ? '운영 자금을 확보하고 사업 기반을 차근차근 다집니다'
-          : '월급 밖에서 내 이름으로 소득을 만드는 길로 전환합니다',
-      costLabel:
-        career === 'startup_founder' || willIgniteStartup
-          ? undefined
-          : state.cashMan >= 600
-            ? '-450만'
-            : '소자본 독립',
-      alreadyUsed: used.has('career_pivot_independent'),
-    });
+    if (career !== 'freelancer') {
+      const indepEligible =
+        career === 'startup_founder' || willIgniteStartup || (age >= 24 && state.stats.career >= 48);
+      actions.push({
+        id: 'career_pivot_independent',
+        axis: 'career',
+        label:
+          career === 'startup_founder'
+            ? '사업체 안정화와 신규 투자 유치하기'
+            : year < 1980
+              ? '내 이름으로 작은 가게 독립 준비하기'
+              : '내 사업이나 프리랜서 독립 도전하기',
+        subtitle:
+          career === 'startup_founder'
+            ? '운영 자금을 확보하고 사업 기반을 차근차근 다집니다'
+            : indepEligible
+              ? '월급 밖에서 내 이름으로 소득을 만드는 길로 전환합니다'
+              : '24세 이상이며 일 실력 48을 쌓으면 독립 길이 열립니다',
+        costLabel:
+          !indepEligible || career === 'startup_founder' || willIgniteStartup
+            ? undefined
+            : state.cashMan >= 600
+              ? '-450만'
+              : '소자본 독립',
+        disabled: !indepEligible,
+        disabledReason: indepEligible ? undefined : '24세 이상, 일 실력 48 이상 필요',
+        alreadyUsed: used.has('career_pivot_independent'),
+      });
+    }
   }
 
   actions.push({
@@ -550,7 +576,7 @@ function getGrowthAxisActions(state: LifeSimState): HubActionView[] {
       id: 'growth_open_arc',
       axis: 'growth',
       label: '새로운 장기 도전 기회 찾아보기',
-      subtitle: '조건에 맞는 큰 도전(발굴, 해외, 전환, 배당)을 직접 엽니다',
+      subtitle: '현재 경력과 자산에 맞는 큰 도전 흐름을 직접 엽니다',
       alreadyUsed: used.has('growth_open_arc'),
     });
   }

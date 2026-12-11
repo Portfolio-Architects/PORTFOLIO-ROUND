@@ -293,6 +293,8 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
               rationale: '3라운드 미노출 사각 사건 가중치 균형 조정으로 노출 커버리지 및 종합 건강도 개선',
               targetAxes: ['event_coverage', 'choice_dilemma'],
               tuningPatch: {
+                statScaling: { ...INVESTOR_LIFE_TUNING.statScaling },
+                incomeDamping: { ...INVESTOR_LIFE_TUNING.incomeDamping },
                 eventWeightOverrides: { ...INVESTOR_LIFE_TUNING.eventWeightOverrides },
                 choiceStatOverrides: {},
               },

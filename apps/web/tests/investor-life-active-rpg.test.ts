@@ -46,6 +46,7 @@ import {
   detectOutcomeContextMismatch,
   ERA_ANACHRONISM_RULES,
   FORBIDDEN_AI_PHRASES,
+  HUB_ACTION_CATALOG_IDS,
 } from '../src/lib/investor-life/quality-rules.js';
 import {
   getActiveRelationships,
@@ -381,6 +382,10 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
       stats: { career: 65, literacy: 65, happiness: 60, health: 65 },
       seenEventIds: [
         ...adult.seenEventIds,
+        'arc_corporate_s1_faction',
+        'arc_side_s1_seed',
+        'arc_realestate_s1_entry',
+        'arc_leverage_s1_temptation',
         'arc_val_s1_discovery',
         'arc_global_s1_offer',
         'arc_div_s1_blueprint',
@@ -936,5 +941,64 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
         underwaterOwner,
       ),
     ).toBeNull();
+  });
+
+  it('Cycle 12 메타 감사(34종 허브 도달성·무현금 바이오 복식부기·깡통 이사 정직성)를 보장한다', () => {
+    expect(HUB_ACTION_CATALOG_IDS.length).toBe(34);
+    expect(auditHubActionsQuality()).toEqual([]);
+
+    const base = startPlayingLife(createInitialLifeState(20261212));
+    const bioZeroCash: LifeSimState = {
+      ...base,
+      turnMode: 'hub',
+      actionsRemaining: 2,
+      age: 62,
+      year: 2070,
+      career: 'retired',
+      careerTitle: '은퇴',
+      housing: 'jeonse',
+      currentRegion: 'seoul_other',
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 5000,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      annualIncomeMan: 0,
+      annualPensionMan: 1200,
+    };
+    const afterBio = performHubAction(bioZeroCash, 'growth_bio_clinic');
+    expect(afterBio.bioAugmentLevel).toBe(bioZeroCash.bioAugmentLevel + 1);
+    expect(afterBio.otherDebtMan).toBe(0);
+    expect(afterBio.cashMan).toBeGreaterThanOrEqual(0);
+    expect(afterBio.usStockMan).toBeLessThan(5000);
+
+    const underwaterRuralMover: LifeSimState = {
+      ...base,
+      turnMode: 'hub',
+      actionsRemaining: 2,
+      age: 48,
+      year: 2032,
+      career: 'sme_office',
+      careerTitle: '중견기업 차장',
+      housing: 'owner',
+      currentRegion: 'seoul_other',
+      homeValueMan: 20000,
+      mortgageDebtMan: 25000,
+      otherDebtMan: 0,
+      cashMan: 600,
+    };
+    const ruralRes = resolveHubAction(underwaterRuralMover, 'assets_move_rural')!;
+    expect(ruralRes.effect.outcomeText).toContain('차액');
+    expect(ruralRes.effect.outcomeText).toContain('부채');
+    expect(ruralRes.effect.outcomeText).not.toContain('유동 자금을 확보');
+
+    const underwaterSeoulMover: LifeSimState = {
+      ...underwaterRuralMover,
+      age: 34,
+      currentRegion: 'regional_metro',
+    };
+    const seoulRes = resolveHubAction(underwaterSeoulMover, 'assets_move_seoul')!;
+    expect(seoulRes.effect.outcomeText).toContain('차액');
+    expect(seoulRes.effect.outcomeText).toContain('부채');
   });
 });

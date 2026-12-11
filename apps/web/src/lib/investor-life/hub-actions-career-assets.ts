@@ -56,7 +56,7 @@ export function resolveCareerOrAssetsHubAction(
           feedTitle: '노년 자문 활동',
           feedTone: 'positive',
           effect: {
-            windfallCashMan: 340,
+            windfallCashMan: 270,
             statsDelta: { career: 2, happiness: 4, health: -2 },
             outcomeText: '오랜 경험을 나눈 보람과 함께 알찬 활동비를 손에 쥐었습니다.',
           },
@@ -72,7 +72,8 @@ export function resolveCareerOrAssetsHubAction(
       );
       const bigHit = roll() < prob;
       if (career === 'startup_founder' || career === 'freelancer') {
-        const bonus = bigHit ? 780 : 280;
+        const bonus = bigHit ? 320 : 120;
+        const incomeAdd = bigHit && state.annualIncomeMan < 9500 ? 120 : 0;
         return {
           axis: 'career',
           actionLabel: view.label,
@@ -82,15 +83,15 @@ export function resolveCareerOrAssetsHubAction(
           feedTone: 'positive',
           effect: {
             windfallCashMan: bonus,
-            incomeDeltaMan: bigHit ? 320 : 0,
-            statsDelta: { career: bigHit ? 5 : 3, health: -3, happiness: bigHit ? 2 : -1 },
+            incomeDeltaMan: incomeAdd,
+            statsDelta: { career: bigHit ? 4 : 2, health: -3, happiness: bigHit ? 1 : -1 },
             outcomeText: bigHit
               ? `발로 뛴 영업이 대형 계약으로 이어지며 ${formatKrwMan(bonus, { compact: true })} 추가 수익을 올렸습니다.`
               : `꾸준히 거래처를 챙기며 ${formatKrwMan(bonus, { compact: true })} 매출을 보탰습니다.`,
           },
         };
       }
-      const bonus = bigHit ? 520 : 0;
+      const bonus = bigHit ? (state.annualIncomeMan < 6500 ? 240 : 90) : 0;
       return {
         axis: 'career',
         actionLabel: view.label,
@@ -100,7 +101,7 @@ export function resolveCareerOrAssetsHubAction(
         feedTone: 'positive',
         effect: {
           windfallCashMan: bonus,
-          statsDelta: { career: bigHit ? 5 : 3, health: -3, happiness: bigHit ? 2 : -1 },
+          statsDelta: { career: bigHit ? 4 : 2, health: -3, happiness: bigHit ? 1 : -1 },
           relationshipDeltas: mentor ? { mentor: bigHit ? 5 : 2 } : undefined,
           outcomeText: bigHit
             ? `맡은 과제를 제때 끝내 성과급 ${withParticle(formatKrwMan(bonus, { compact: true }), 'waGwa')} 높은 평가를 받았습니다.`
@@ -110,9 +111,9 @@ export function resolveCareerOrAssetsHubAction(
     }
 
     case 'career_first_job': {
-      const strong = state.stats.career >= 58;
+      const strong = state.stats.career >= 46;
       const nextCareer: CareerId = strong
-        ? year >= 1998 && (state.profile.trait === 'curious' || state.stats.literacy >= 54)
+        ? year >= 1998 && (state.profile.trait === 'curious' || state.stats.literacy >= 48)
           ? 'tech_it'
           : 'conglomerate'
         : state.profile.trait === 'cautious'
@@ -120,10 +121,10 @@ export function resolveCareerOrAssetsHubAction(
           : 'sme_office';
       const startIncome =
         nextCareer === 'conglomerate' || nextCareer === 'tech_it'
-          ? 4400
+          ? 3900
           : nextCareer === 'public_servant'
-            ? 3500
-            : 3200;
+            ? 3450
+            : 3250;
       const title =
         year < 1975
           ? nextCareer === 'public_servant'
@@ -173,6 +174,12 @@ export function resolveCareerOrAssetsHubAction(
         const nextTitle = isIndependent
           ? state.careerTitle
           : nextPromotedTitle(career, state.careerTitle, year);
+        const raiseMult =
+          state.annualIncomeMan < 6200
+            ? 1.046
+            : state.annualIncomeMan < 8000
+              ? 1.015
+              : 1.004;
         return {
           axis: 'career',
           actionLabel: view.label,
@@ -181,16 +188,16 @@ export function resolveCareerOrAssetsHubAction(
           feedTitle: isIndependent ? '단가 인상 성사' : '협상과 승진 성사',
           feedTone: 'positive',
           effect: {
-            incomeMultiplier: 1.12,
+            incomeMultiplier: raiseMult,
             setCareerTitle: isIndependent ? undefined : nextTitle,
-            statsDelta: { career: 4, happiness: 5 },
+            statsDelta: { career: 3, happiness: 3 },
             relationshipDeltas: mentor ? { mentor: 4 } : undefined,
             rippleLabel: isIndependent
               ? '거래처 단가 인상과 사업 수익성 개선 성사'
               : `${nextTitle} 승진과 보상 인상 성사`,
             outcomeText: isIndependent
               ? '그동안 쌓은 신뢰를 바탕으로 거래처 단가를 올리며 사업 수익성을 끌어올렸습니다.'
-              : `그동안 쌓은 실적을 인정받아 ${nextTitle} 직책과 함께 연봉을 크게 끌어올렸습니다.`,
+              : `그동안 쌓은 실적을 인정받아 ${nextTitle} 직책과 함께 연봉을 끌어올렸습니다.`,
           },
         };
       }
@@ -222,9 +229,9 @@ export function resolveCareerOrAssetsHubAction(
       const won = roll() < prob;
       if (won) {
         const targetCareer: CareerId =
-          state.stats.career >= 72
+          state.stats.career >= 78 && state.stats.literacy >= 64
             ? 'professional'
-            : year >= 1998 && state.stats.literacy >= 56
+            : year >= 1998 && state.stats.literacy >= 52
               ? 'tech_it'
               : 'conglomerate';
         const targetTitle =
@@ -233,7 +240,11 @@ export function resolveCareerOrAssetsHubAction(
               ? '전문 기술인'
               : '대형 상사 과장'
             : CAREER_LABELS[targetCareer];
-        const liftMan = Math.max(550, cleanMan(state.annualIncomeMan * 0.16));
+        const rawLift =
+          state.annualIncomeMan < 9500
+            ? state.annualIncomeMan * 0.08
+            : state.annualIncomeMan * 0.04;
+        const liftMan = Math.min(950, Math.max(250, cleanMan(rawLift)));
         return {
           axis: 'career',
           actionLabel: view.label,
@@ -246,7 +257,7 @@ export function resolveCareerOrAssetsHubAction(
             setCareer: targetCareer,
             setCareerTitle: targetTitle,
             incomeDeltaMan: liftMan,
-            statsDelta: { career: 5, happiness: 4, health: -2 },
+            statsDelta: { career: 4, happiness: 3, health: -2 },
             addFlags: ['job_hopper'],
             milestoneTag: `${targetTitle} 이직`,
             rippleLabel: `${targetTitle} 자리로 옮기며 소득 수준을 끌어올림`,
@@ -271,11 +282,14 @@ export function resolveCareerOrAssetsHubAction(
     case 'career_pivot_independent': {
       const canIgniteStartupArc =
         career !== 'startup_founder' &&
+        career !== 'freelancer' &&
         career !== 'retired' &&
         career !== 'student' &&
         year >= 1975 &&
         age >= 26 &&
         age <= 36 &&
+        state.stats.career >= 52 &&
+        state.cashMan >= 1200 &&
         state.activeArcIds.length < 2 &&
         !state.activeArcIds.includes('arc_startup') &&
         !state.seenEventIds.includes('arc_startup_s1_founding') &&
@@ -308,13 +322,13 @@ export function resolveCareerOrAssetsHubAction(
           feedTone: won ? 'positive' : 'neutral',
           effect: won
             ? {
-                windfallCashMan: 1100,
-                incomeDeltaMan: 450,
-                statsDelta: { career: 4, happiness: 3, health: -3 },
+                windfallCashMan: 680,
+                incomeDeltaMan: 260,
+                statsDelta: { career: 3, happiness: 2, health: -2 },
                 outcomeText: '핵심 거래선이 늘어나며 회사 현금흐름이 한층 안정되었습니다.',
               }
             : {
-                statsDelta: { literacy: 3, health: -2 },
+                statsDelta: { literacy: 2, health: -2 },
                 outcomeText: '고정비와 거래 조건을 손보며 다음 분기 버틸 여력을 다졌습니다.',
               },
         };
@@ -344,7 +358,7 @@ export function resolveCareerOrAssetsHubAction(
     }
 
     case 'career_side_hustle': {
-      const earn = cleanMan(260 + state.stats.career * 4 + roll() * 180);
+      const earn = cleanMan(135 + state.stats.career * 1.7 + roll() * 85);
       return {
         axis: 'career',
         actionLabel: view.label,
@@ -354,7 +368,7 @@ export function resolveCareerOrAssetsHubAction(
         feedTone: 'positive',
         effect: {
           windfallCashMan: earn,
-          statsDelta: { career: 2, literacy: 2, health: -3 },
+          statsDelta: { career: 2, literacy: 1, health: -3 },
           addFlags: ['side_hustler'],
           outcomeText: `틈틈이 부업 일감을 챙겨 ${formatKrwMan(earn, { compact: true })} 추가 현금을 모았습니다.`,
         },
@@ -377,7 +391,7 @@ export function resolveCareerOrAssetsHubAction(
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,
-          statsDelta: { health: 7, happiness: 7 },
+          statsDelta: { health: 6, happiness: 5 },
           removeFlags: ['burnout_warning'],
           outcomeText: '잠시 일을 내려놓고 푹 쉬어 가며 바닥나던 체력과 기분을 되살렸습니다.',
         },
@@ -531,13 +545,18 @@ export function resolveCareerOrAssetsHubAction(
     case 'assets_move_seoul': {
       const cost = state.cashMan >= 450 ? -350 : 0;
       const sellingHome = state.housing === 'owner';
+      const saleNetEquity = sellingHome
+        ? cleanMan(state.homeValueMan * 0.97) - state.mortgageDebtMan
+        : 0;
+      const isUnderwater = sellingHome && saleNetEquity < 0;
+      const shortfallLabel = isUnderwater ? formatKrwMan(Math.abs(saleNetEquity), { compact: true }) : '';
       return {
         axis: 'assets',
         actionLabel: view.label,
         eventCategory: 'career',
         nextRngState: rng,
         feedTitle: '서울 상경',
-        feedTone: 'positive',
+        feedTone: isUnderwater ? 'neutral' : 'positive',
         effect: {
           sellHome: sellingHome ? true : undefined,
           setRegion: 'seoul_other',
@@ -547,13 +566,15 @@ export function resolveCareerOrAssetsHubAction(
               ? 'monthly_rent'
               : state.housing,
           cashDeltaMan: cost,
-          incomeDeltaMan: career === 'student' || career === 'retired' ? 0 : 480,
+          incomeDeltaMan: career === 'student' || career === 'retired' ? 0 : 440,
           statsDelta: { career: 4, health: -2, happiness: 2 },
           addFlags: sellingHome ? ['moved_to_seoul', 'home_sold_once'] : ['moved_to_seoul'],
           milestoneTag: '서울 상경 도전',
           rippleLabel: '고향을 떠나 서울로 옮겨 더 큰 일자리 무대에 도전함',
           outcomeText: sellingHome
-            ? '고향 집을 정리하고 전세로 서울에 올라와 더 넓은 일자리와 기회를 잡았습니다.'
+            ? isUnderwater
+              ? `고향 집을 정리하며 남은 대출 차액 ${withParticle(shortfallLabel, 'eulReul')} 부채로 남긴 채 서울로 올라와 새 기회에 도전했습니다.`
+              : '고향 집을 정리하고 전세로 서울에 올라와 더 넓은 일자리와 기회를 잡았습니다.'
             : '생활비는 빡빡해졌지만 더 넓은 일자리와 기회를 찾아 서울에 자리를 잡았습니다.',
         },
       };
@@ -564,13 +585,15 @@ export function resolveCareerOrAssetsHubAction(
       const saleNetEquity = sellingHome
         ? cleanMan(state.homeValueMan * 0.97) - state.mortgageDebtMan
         : 0;
+      const isUnderwater = sellingHome && saleNetEquity < 0;
+      const shortfallLabel = isUnderwater ? formatKrwMan(Math.abs(saleNetEquity), { compact: true }) : '';
       return {
         axis: 'assets',
         actionLabel: view.label,
         eventCategory: 'life',
         nextRngState: rng,
         feedTitle: '지방 정착',
-        feedTone: 'positive',
+        feedTone: isUnderwater ? 'neutral' : 'positive',
         effect: {
           sellHome: sellingHome ? true : undefined,
           setRegion: 'rural_town',
@@ -585,9 +608,11 @@ export function resolveCareerOrAssetsHubAction(
           milestoneTag: '지방 여유 정착',
           rippleLabel: '복잡한 도심을 떠나 지방 중소도시로 옮겨 고정비를 낮춤',
           outcomeText: sellingHome
-            ? saleNetEquity > 0
-              ? '도심 집을 정리해 유동 자금을 확보하고 지방 중소도시로 내려와 한결 여유로운 일상을 되찾았습니다.'
-              : '도심 집을 정리하고 지방 중소도시로 내려와 고정비 부담을 낮추며 일상을 새로 꾸렸습니다.'
+            ? isUnderwater
+              ? `도심 집을 정리하며 남은 대출 차액 ${withParticle(shortfallLabel, 'eulReul')} 부채로 남긴 채 지방 중소도시로 내려와 고정비를 낮췄습니다.`
+              : saleNetEquity > 0
+                ? '도심 집을 정리해 유동 자금을 확보하고 지방 중소도시로 내려와 한결 여유로운 일상을 되찾았습니다.'
+                : '도심 집을 정리하고 지방 중소도시로 내려와 고정비 부담을 낮추며 일상을 새로 꾸렸습니다.'
             : '주거비와 생활비 부담을 크게 덜어 내며 한결 여유로운 일상을 되찾았습니다.',
         },
       };

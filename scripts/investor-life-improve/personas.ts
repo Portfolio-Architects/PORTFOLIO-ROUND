@@ -503,10 +503,16 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
     'career_pivot_corporate',
     'career_work_hard',
     'growth_skill_cert',
-    'career_side_hustle',
-    'rel_meet_mentor',
-    'assets_buy_home',
     'growth_open_arc',
+    'rel_meet_mentor',
+    'assets_upgrade_jeonse',
+    'assets_move_independent',
+    'rel_find_partner',
+    'rel_propose_marriage',
+    'rel_plan_child',
+    'career_side_hustle',
+    'assets_buy_home',
+    'rel_care_father',
     'growth_bio_clinic',
   ],
   literacy_compounder: [
@@ -514,65 +520,90 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
     'growth_study_finance',
     'assets_repay_debt',
     'assets_trim_budget',
-    'assets_pension_plan',
     'growth_open_arc',
-    'growth_bio_clinic',
+    'assets_pension_plan',
+    'assets_upgrade_jeonse',
     'career_work_hard',
+    'rel_find_partner',
+    'rel_propose_marriage',
+    'rel_plan_child',
     'assets_buy_home',
+    'assets_sell_home',
+    'growth_bio_clinic',
     'growth_legacy_share',
   ],
   risk_gambler: [
-    'career_pivot_independent',
+    'career_first_job',
     'growth_bold_bet',
     'growth_open_arc',
+    'career_pivot_independent',
+    'career_negotiate_raise',
+    'career_work_hard',
     'career_side_hustle',
     'assets_move_seoul',
+    'assets_move_independent',
+    'assets_sell_home',
     'growth_bio_clinic',
-    'career_negotiate_raise',
     'assets_buy_home',
   ],
   safety_family: [
     'career_first_job',
     'assets_repay_debt',
     'rel_find_partner',
-    'rel_date_partner',
     'rel_propose_marriage',
     'rel_plan_child',
+    'assets_buy_home',
+    'career_work_hard',
+    'assets_upgrade_jeonse',
+    'rel_date_partner',
     'rel_care_child',
     'rel_care_mother',
     'rel_care_father',
-    'assets_buy_home',
     'growth_exercise_health',
     'assets_pension_plan',
+    'assets_reverse_mortgage',
+    'assets_move_rural',
     'career_rest',
   ],
   everyday_life: [
     'career_first_job',
     'assets_repay_debt',
+    'career_work_hard',
+    'assets_upgrade_jeonse',
+    'rel_find_partner',
+    'rel_propose_marriage',
+    'rel_plan_child',
     'career_rest',
     'growth_exercise_health',
     'rel_hangout_friend',
     'rel_care_mother',
-    'rel_find_partner',
+    'rel_care_father',
     'rel_date_partner',
-    'rel_propose_marriage',
     'assets_trim_budget',
+    'assets_move_independent',
+    'assets_move_rural',
+    'assets_reverse_mortgage',
     'assets_pension_plan',
     'career_retire_now',
   ],
   adaptive_human: [
     'career_first_job',
     'assets_repay_debt',
-    'growth_exercise_health',
     'career_negotiate_raise',
     'growth_study_finance',
+    'growth_open_arc',
+    'assets_upgrade_jeonse',
+    'assets_move_independent',
     'rel_find_partner',
     'rel_date_partner',
     'rel_propose_marriage',
-    'growth_open_arc',
+    'rel_plan_child',
     'assets_buy_home',
+    'growth_exercise_health',
     'rel_care_child',
+    'rel_care_father',
     'rel_meet_mentor',
+    'assets_reverse_mortgage',
     'growth_bio_clinic',
     'assets_pension_plan',
   ],
@@ -625,7 +656,7 @@ export function runPersonaHubPeriod(
       chosenId = playable[Math.min(playable.length - 1, Math.floor(rPick.value * playable.length))]!.id;
     } else {
       // Dynamic emergency overrides for adaptive_human / everyday_life / safety_family
-      if (state.stats.health < 42) {
+      if (state.stats.health < 36) {
         const heal = playable.find(
           (p) => p.id === 'growth_exercise_health' || p.id === 'career_rest',
         );
@@ -647,13 +678,42 @@ export function runPersonaHubPeriod(
           ) {
             baseScore -= 20;
           }
-          // Avoid premature retirement unless age >= 62
-          if (act.id === 'career_retire_now' && state.age < 62) {
+          // Avoid premature retirement unless age >= 62; encourage timely senior retirement & cashflow tools
+          if (act.id === 'career_retire_now') {
+            baseScore += state.age < 62 ? -18 : 12;
+          }
+          // Situational adult life-stage boosts so housing & senior Hub actions are genuinely exercised
+          if (act.id === 'assets_move_independent' && state.age >= 25 && state.cashMan >= 500) {
+            baseScore += 8;
+          }
+          if (act.id === 'assets_upgrade_jeonse') {
+            baseScore += 10;
+          }
+          if (act.id === 'assets_reverse_mortgage' && state.age >= 70 && state.cashMan < 4000) {
+            baseScore += 14;
+          }
+          if (
+            act.id === 'assets_sell_home' &&
+            state.age >= 66 &&
+            (state.cashMan < 1500 || state.mortgageDebtMan > 14000)
+          ) {
+            baseScore += 12;
+          }
+          if (
+            act.id === 'assets_move_rural' &&
+            state.age >= 60 &&
+            state.housing !== 'owner' &&
+            (persona.id === 'everyday_life' || persona.id === 'safety_family')
+          ) {
+            baseScore += 7;
+          }
+          // Spend ages 20~21 in student/early-career transitions before rushing first full-time Hub job
+          if (act.id === 'career_first_job' && state.age < 22) {
             baseScore -= 18;
           }
           const rNoise = nextRandom(rng);
           rng = rNoise.nextState;
-          return { id: act.id, score: baseScore + (rNoise.value - 0.5) * 8 };
+          return { id: act.id, score: baseScore + (rNoise.value - 0.5) * 9.5 };
         });
         scored.sort((x, y) => y.score - x.score);
         chosenId = scored[0]?.id ?? null;

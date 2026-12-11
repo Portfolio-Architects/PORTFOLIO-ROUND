@@ -4468,8 +4468,46 @@ export function detectNamedEntityParticleMismatch(
  * - Raw markdown (** / ==) and S~D grade ranks
  * - Korean particle agreement (`와/과`, `을/를`, `이/가`, `은/는`, `으로/로`) for batchim & non-batchim names/titles
  */
+export const HUB_ACTION_CATALOG_IDS = [
+  'career_work_hard',
+  'career_first_job',
+  'career_negotiate_raise',
+  'career_pivot_corporate',
+  'career_pivot_independent',
+  'career_side_hustle',
+  'career_rest',
+  'career_retire_now',
+  'assets_repay_debt',
+  'assets_sell_home',
+  'assets_buy_home',
+  'assets_move_independent',
+  'assets_upgrade_jeonse',
+  'assets_move_seoul',
+  'assets_move_rural',
+  'assets_trim_budget',
+  'assets_reverse_mortgage',
+  'assets_pension_plan',
+  'rel_date_partner',
+  'rel_propose_marriage',
+  'rel_plan_child',
+  'rel_find_partner',
+  'rel_care_child',
+  'rel_hangout_friend',
+  'rel_meet_mentor',
+  'rel_care_mother',
+  'rel_care_father',
+  'growth_exercise_health',
+  'growth_study_finance',
+  'growth_skill_cert',
+  'growth_bold_bet',
+  'growth_bio_clinic',
+  'growth_legacy_share',
+  'growth_open_arc',
+] as const;
+
 export function auditHubActionsQuality(): QualityViolation[] {
   const violations: QualityViolation[] = [];
+  const enabledCatalogIds = new Set<string>();
   const probeYears = [1920, 1952, 1968, 1982, 1995, 2005, 2014, 2025, 2045, 2070];
   const base = startPlayingLife(createInitialLifeState(20261211));
 
@@ -4792,6 +4830,26 @@ export function auditHubActionsQuality(): QualityViolation[] {
         relationships: makeNamedRelationships('no_batchim', '배우자'),
         currentMarket: market,
       },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 62,
+        year,
+        career: 'retired',
+        careerTitle: '은퇴',
+        housing: 'jeonse',
+        currentRegion: 'seoul_other',
+        cashMan: 0,
+        usStockMan: 5000,
+        otherDebtMan: 0,
+        annualIncomeMan: 0,
+        annualPensionMan: 1200,
+        stats: { career: 64, literacy: 66, happiness: 62, health: 60 },
+        flags: ['senior_pension_initialized'],
+        relationships: makeNamedRelationships('batchim', '배우자'),
+        currentMarket: market,
+      },
     ];
 
     const stochasticHubActionIds = new Set([
@@ -4816,6 +4874,7 @@ export function auditHubActionsQuality(): QualityViolation[] {
         checkText(view.id, 'label', view.label, year, baseEntityNames);
         checkText(view.id, 'subtitle', view.subtitle, year, baseEntityNames);
         if (view.disabled) continue;
+        enabledCatalogIds.add(view.id);
         const rngSeeds = stochasticHubActionIds.has(view.id)
           ? stochasticRngProbes
           : ([st.rngState] as const);
@@ -4823,6 +4882,58 @@ export function auditHubActionsQuality(): QualityViolation[] {
           const probeSt = probeRng === st.rngState ? st : { ...st, rngState: probeRng };
           const res = resolveHubAction(probeSt, view.id, canTrig);
           if (!res) continue;
+          const afterExec = performHubAction(probeSt, view.id);
+          if (afterExec === probeSt) {
+            violations.push({
+              kind: 'outcome_text_mismatch',
+              eventId: view.id,
+              field: 'performHubAction',
+              year,
+              detail: `Enabled hub action ${view.id} silently no-oped in performHubAction at age ${probeSt.age}/${year}`,
+            });
+          } else {
+            const allocSum =
+              afterExec.allocation.cashPct +
+              afterExec.allocation.krStockPct +
+              afterExec.allocation.usStockPct +
+              afterExec.allocation.highRiskPct;
+            const nwAfter = computeNetWorthMan(afterExec);
+            if (
+              allocSum !== 100 ||
+              afterExec.cashMan < 0 ||
+              afterExec.krStockMan < 0 ||
+              afterExec.usStockMan < 0 ||
+              afterExec.highRiskMan < 0 ||
+              !Number.isFinite(nwAfter)
+            ) {
+              violations.push({
+                kind: 'preview_dishonesty',
+                eventId: view.id,
+                field: 'invariants',
+                year,
+                detail: `Hub action ${view.id} broke state invariants (cash=${afterExec.cashMan}, alloc=${allocSum}, nw=${nwAfter}) at age ${probeSt.age}/${year}`,
+              });
+            }
+            const allowsDebtIncrease =
+              view.id === 'assets_buy_home' ||
+              Boolean(
+                res.effect.sellHome &&
+                  Math.round(probeSt.homeValueMan * 0.97) < probeSt.mortgageDebtMan,
+              );
+            if (
+              !allowsDebtIncrease &&
+              (afterExec.otherDebtMan > probeSt.otherDebtMan ||
+                afterExec.mortgageDebtMan > probeSt.mortgageDebtMan)
+            ) {
+              violations.push({
+                kind: 'preview_dishonesty',
+                eventId: view.id,
+                field: 'unintended_debt',
+                year,
+                detail: `Hub action ${view.id} created unintended debt (otherDebt ${probeSt.otherDebtMan}->${afterExec.otherDebtMan}, mortgage ${probeSt.mortgageDebtMan}->${afterExec.mortgageDebtMan}) at cashMan=${probeSt.cashMan}, age ${probeSt.age}/${year}`,
+              });
+            }
+          }
           const resolvedEntityNames = [
             ...baseEntityNames,
             ...(res.effect.setCareerTitle ? [res.effect.setCareerTitle] : []),
@@ -4953,6 +5064,18 @@ export function auditHubActionsQuality(): QualityViolation[] {
           }
         }
       }
+    }
+  }
+
+  for (const catalogId of HUB_ACTION_CATALOG_IDS) {
+    if (!enabledCatalogIds.has(catalogId)) {
+      violations.push({
+        kind: 'outcome_text_mismatch',
+        eventId: catalogId,
+        field: 'catalog_reachability',
+        year: 2025,
+        detail: `Hub action catalog entry "${catalogId}" was never enabled across audit probe states`,
+      });
     }
   }
 
