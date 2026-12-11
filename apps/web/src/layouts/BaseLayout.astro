@@ -7,6 +7,8 @@ import {
   type ResolvedSiteTexts,
 } from '@second-order/shared';
 import { buildGa4InlineBootstrapScript } from '../lib/analytics.js';
+import { resolveOpenGraphMeta } from '../lib/share/og-meta.js';
+import OpenGraphHead from '../components/OpenGraphHead.astro';
 
 interface Props {
   title?: string;
@@ -16,6 +18,11 @@ interface Props {
   texts: ResolvedSiteTexts;
   canonicalPath?: string;
   ogType?: 'website' | 'article';
+  ogTitle?: string;
+  ogDescription?: string;
+  ogUrl?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
   initialQuery?: string;
   noindex?: boolean;
   robotsContent?: string;
@@ -32,6 +39,11 @@ const {
   texts,
   canonicalPath = Astro.url.pathname,
   ogType = 'website',
+  ogTitle,
+  ogDescription,
+  ogUrl,
+  ogImage,
+  ogImageAlt,
   initialQuery = Astro.url.searchParams.get('q') ?? '',
   noindex = false,
   robotsContent,
@@ -45,7 +57,11 @@ const brandSubtitle = texts['brand.subtitle'] || '뉴스 다음을 읽는 리서
 const pageTitle = title ? `${title} | ${brandName}` : `${brandName} | ${brandSubtitle}`;
 const pageDescription = description || brandSubtitle;
 const siteOrigin = Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin;
-const canonicalUrl = `${siteOrigin.replace(/\/$/, '')}${canonicalPath}`;
+const ogMeta = resolveOpenGraphMeta({
+  siteOrigin, canonicalPath, pageTitle, pageDescription,
+  ogType, ogTitle, ogDescription, ogUrl, ogImage, ogImageAlt,
+});
+const canonicalUrl = ogMeta.canonicalUrl;
 
 const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableColumns = isFeatureEnabled(texts, 'features.enable_columns_tab');
@@ -108,14 +124,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
     {isValidAdClient && <meta name="google-adsense-account" content={adClient} />}
 
     <!-- OpenGraph -->
-    <meta property="og:type" content={ogType} />
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={canonicalUrl} />
-    <meta property="og:site_name" content={brandName} />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={pageDescription} />
+    <OpenGraphHead ogMeta={ogMeta} brandName={brandName} />
 
     {safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}
 

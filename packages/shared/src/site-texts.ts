@@ -484,16 +484,23 @@ export type FeatureToggleKey =
   | 'features.enable_company_pages'
   | 'features.enable_columns_tab';
 
-const REGISTRY_MAP = new Map<string, SiteTextDefinition>(
-  SITE_TEXT_REGISTRY.map((entry) => [entry.key, entry]),
-);
+let cachedRegistryMap: Map<string, SiteTextDefinition> | null = null;
+
+function getRegistryMap(): Map<string, SiteTextDefinition> {
+  if (!cachedRegistryMap) {
+    cachedRegistryMap = new Map<string, SiteTextDefinition>(
+      SITE_TEXT_REGISTRY.map((entry) => [entry.key, entry]),
+    );
+  }
+  return cachedRegistryMap;
+}
 
 export function getSiteTextDefinition(key: string): SiteTextDefinition | undefined {
-  return REGISTRY_MAP.get(key);
+  return getRegistryMap().get(key);
 }
 
 export function isKnownSiteTextKey(key: string): boolean {
-  return REGISTRY_MAP.has(key);
+  return getRegistryMap().has(key);
 }
 
 export type ResolvedSiteTexts = Record<SiteTextKey, string>;

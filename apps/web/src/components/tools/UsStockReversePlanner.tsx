@@ -10,7 +10,7 @@ import {
   parseNumericDraft,
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
-import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
+import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import {
   buildReversePlanShareText,
   calculateReverseSellPlan,

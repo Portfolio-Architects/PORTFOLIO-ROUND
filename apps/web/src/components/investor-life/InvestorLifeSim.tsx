@@ -1,19 +1,12 @@
-import {
-  Component,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   trackLifeAbandon,
   trackLifeBirthRoll,
   trackLifeComplete,
   trackLifeMilestonesForTurn,
   trackLifePlayStart,
+  trackShareEngage,
+  trackShareLanding,
   type LifeMilestoneKey,
 } from '../../lib/analytics-events.js';
 import {
@@ -44,7 +37,13 @@ import type {
   LifeStats,
   PortfolioAllocation,
 } from '../../lib/investor-life/types.js';
+import {
+  computeChallengeOutcome,
+  type InvestorLifeChallengeShare,
+} from '../../lib/share/share-codec.js';
+import { EpilogueErrorBoundary } from './EpilogueErrorBoundary.tsx';
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
+import { InvestorLifeChallengeBanner } from './InvestorLifeChallengeBanner.tsx';
 import {
   createTelemetryRunId,
   getStatToneClass,
@@ -53,80 +52,18 @@ import {
 
 const loadEpilogueStage = () => import('./InvestorLifeEpilogueStage.tsx');
 
-interface EpilogueErrorBoundaryProps {
-  onRetry: () => void;
-  onPlayAgain: () => void;
-  children: ReactNode;
-}
-
-interface EpilogueErrorBoundaryState {
-  hasError: boolean;
-}
-
-class EpilogueErrorBoundary extends Component<
-  EpilogueErrorBoundaryProps,
-  EpilogueErrorBoundaryState
-> {
-  override state: EpilogueErrorBoundaryState = { hasError: false };
-
-  static getDerivedStateFromError(): EpilogueErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  override render() {
-    if (this.state.hasError) {
-      return (
-        <div
-          role="alert"
-          data-testid="il-epilogue-error"
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-6 text-center"
-        >
-          <p className="break-keep text-sm font-semibold text-[var(--ink-primary)]">
-            생애 결산 화면을 불러오지 못했습니다.
-          </p>
-          <p className="mt-1.5 break-keep text-xs text-[var(--ink-secondary)]">
-            연결 상태를 확인한 뒤 다시 시도해 주세요.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              data-testid="il-epilogue-retry-btn"
-              onClick={() => {
-                this.setState({ hasError: false });
-                this.props.onRetry();
-              }}
-              className="cursor-pointer rounded-xl bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-bold text-[var(--surface-content)] transition-opacity hover:opacity-90"
-            >
-              결산 화면 다시 불러오기
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                this.setState({ hasError: false });
-                this.props.onPlayAgain();
-              }}
-              className="cursor-pointer rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]"
-            >
-              새로운 인생 태어나기
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 export interface InvestorLifeSimProps {
   initialStatsByTier: Record<BirthTierId, InvestorLifeStatsSnapshot>;
   shareUrl: string;
   initialSeed?: number | null;
+  initialChallenge?: InvestorLifeChallengeShare | null;
 }
 
 export function InvestorLifeSim({
   initialStatsByTier,
   shareUrl,
   initialSeed = null,
+  initialChallenge = null,
 }: InvestorLifeSimProps) {
   const [hasRolled, setHasRolled] = useState<boolean>(initialSeed !== null);
   const [birthPreview, setBirthPreview] = useState<BirthPreview>(() =>
@@ -154,8 +91,20 @@ export function InvestorLifeSim({
   const sentMilestonesRef = useRef<Set<LifeMilestoneKey>>(new Set());
   const startRequestIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
+  const trackedLandingRef = useRef<boolean>(false);
+  const trackedStartEngageRef = useRef<boolean>(false);
 
   const phase: 'birth' | 'playing' | 'ended' = simState?.phase ?? 'birth';
+
+  useEffect(() => {
+    if (!initialChallenge || trackedLandingRef.current) return;
+    trackedLandingRef.current = true;
+    trackShareLanding({
+      surface: 'investor_life',
+      shareKind: 'challenge',
+      sharedRefId: initialChallenge.lifeAxis,
+    });
+  }, [initialChallenge]);
 
   const prefetchPlayRuntime = useCallback(() => {
     void ensureInvestorLifeRuntimeLoaded().catch(() => {});
@@ -309,6 +258,11 @@ export function InvestorLifeSim({
     recordedRunRef.current = runSignature;
     sentGaAbandonRef.current = true;
     const { result, profile } = simState;
+    const matchedChallenge =
+      initialChallenge && profile.seed === initialChallenge.seed ? initialChallenge : null;
+    const challengeOutcome = matchedChallenge
+      ? computeChallengeOutcome(result.finalNetWorthMan, matchedChallenge.finalNetWorthMan)
+      : undefined;
     trackLifeComplete({
       birthTier: profile.birthTier,
       birthYear: profile.birthYear,
@@ -318,7 +272,16 @@ export function InvestorLifeSim({
       wealthBand: result.openEnding.wealthBand,
       lifeAxis: result.openEnding.lifeAxis,
       estimatedTopPercentile: result.estimatedTopPercentile,
+      ...(matchedChallenge ? { fromChallenge: true, challengeOutcome } : {}),
     });
+    if (matchedChallenge && challengeOutcome) {
+      trackShareEngage({
+        surface: 'investor_life',
+        shareKind: 'challenge',
+        action: 'complete_challenge',
+        challengeOutcome,
+      });
+    }
 
     setArchive((prev) => {
       const record = buildArchiveRecordFromState(simState);
@@ -342,7 +305,7 @@ export function InvestorLifeSim({
         keepalive: true,
       }).catch(() => {});
     }
-  }, [simState]);
+  }, [simState, initialChallenge]);
 
   const handleRollBirth = useCallback(() => {
     const prevPhase = simStateRef.current?.phase;
@@ -389,7 +352,25 @@ export function InvestorLifeSim({
       );
       setSimState(runtime.engine.startPlayingLife(initial));
       setPendingBeat(null);
-      trackLifePlayStart({ birthTier: birthPreview.profile.birthTier, birthYear: birthPreview.profile.birthYear, birthRegion: birthPreview.profile.birthRegion, isReplay: archive.records.length > 0, fromSeed: initialSeed !== null && birthPreview.profile.seed === initialSeed });
+      const isChallengeStart = Boolean(
+        initialChallenge && birthPreview.profile.seed === initialChallenge.seed,
+      );
+      trackLifePlayStart({
+        birthTier: birthPreview.profile.birthTier,
+        birthYear: birthPreview.profile.birthYear,
+        birthRegion: birthPreview.profile.birthRegion,
+        isReplay: archive.records.length > 0,
+        fromSeed: initialSeed !== null && birthPreview.profile.seed === initialSeed,
+        ...(isChallengeStart ? { fromChallenge: true } : {}),
+      });
+      if (isChallengeStart && !trackedStartEngageRef.current) {
+        trackedStartEngageRef.current = true;
+        trackShareEngage({
+          surface: 'investor_life',
+          shareKind: 'challenge',
+          action: 'start_challenge',
+        });
+      }
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
@@ -403,7 +384,7 @@ export function InvestorLifeSim({
         setStartingPlay(false);
       }
     }
-  }, [archive.records.length, birthPreview, initialSeed, startingPlay]);
+  }, [archive.records.length, birthPreview, initialChallenge, initialSeed, startingPlay]);
 
   const handleRetryEpilogue = useCallback(() => {
     setEpilogueLoader((prev) => ({
@@ -497,6 +478,7 @@ export function InvestorLifeSim({
   );
 
   const profile = birthPreview.profile;
+  const isChallengeBirth = Boolean(initialChallenge && profile.seed === initialChallenge.seed);
   const currentRegionMeta = REGION_META[profile.birthRegion];
   const currentTierMeta = BIRTH_TIER_META[profile.birthTier];
   const statLabelItems = getAdaptiveStatLabels('everyday');
@@ -602,6 +584,15 @@ export function InvestorLifeSim({
                   {getEraDisplayName(profile.birthYear)}
                 </div>
               </div>
+
+              {isChallengeBirth && initialChallenge && (
+                <InvestorLifeChallengeBanner
+                  challenge={initialChallenge}
+                  birthYear={profile.birthYear}
+                  birthCityLabel={adaptiveBirthCity}
+                  birthTierShortLabel={currentTierMeta.shortLabel}
+                />
+              )}
 
               <div className="my-auto flex flex-col gap-3.5 sm:gap-5 lg:my-0">
                 <div data-il-birth-grid className="grid grid-cols-2 gap-2.5 sm:gap-4">
@@ -714,7 +705,11 @@ export function InvestorLifeSim({
                   onClick={() => void handleStartLife()}
                   className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3.5 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 sm:w-auto"
                 >
-                  {startingPlay ? '인생 준비 중' : '0세부터 살아보기'}
+                  {startingPlay
+                    ? '인생 준비 중'
+                    : isChallengeBirth
+                      ? '같은 조건으로 도전하기'
+                      : '0세부터 살아보기'}
                 </button>
                 <button
                   type="button"
@@ -722,7 +717,7 @@ export function InvestorLifeSim({
                   onClick={handleRollBirth}
                   className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-2.5 text-[13.5px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:w-auto sm:py-3.5 sm:text-[14px]"
                 >
-                  다른 시대로 다시 태어나기
+                  {isChallengeBirth ? '다른 출발선으로 시작' : '다른 시대로 다시 태어나기'}
                 </button>
               </div>
               {startError && (
@@ -784,6 +779,11 @@ export function InvestorLifeSim({
               simState={simState}
               shareUrl={shareUrl}
               runId={runIdRef.current}
+              activeChallenge={
+                initialChallenge && simState.profile.seed === initialChallenge.seed
+                  ? initialChallenge
+                  : null
+              }
               activeTierStats={statsByTier[simState.profile.birthTier]}
               archive={archive}
               archiveOpen={archiveOpen}

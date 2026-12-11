@@ -1,5 +1,5 @@
 import { formatPlainDecimal } from './numeric-input.js';
-import { formatKrwKorean } from './share-card-canvas.js';
+import { formatKrwKorean } from './format-krw.js';
 
 export const DEPENDENT_INCOME_LIMIT_KRW = 1_000_000;
 export const REVERSE_ROUNDTRIP_FEE_RATE = 0.003;

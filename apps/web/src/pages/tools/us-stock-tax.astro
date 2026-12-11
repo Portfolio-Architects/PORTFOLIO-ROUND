@@ -11,8 +11,13 @@ import {
   fetchRelatedBriefingsForTool,
   fetchToolRankingSnapshot,
 } from '../../lib/queries/tools.js';
+import {
+  buildUsStockTaxShareOgMeta,
+  parseUsStockTaxShare,
+} from '../../lib/share/share-og.js';
 
 const db = getDbFromLocals(Astro.locals);
+const initialSharedBenchmark = parseUsStockTaxShare(Astro.url.searchParams);
 const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   readCachedMarketPulse(db),
@@ -29,6 +34,9 @@ const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
 const canonicalUrl = `${siteOrigin}/tools/us-stock-tax`;
+const sharedOgMeta = initialSharedBenchmark
+  ? buildUsStockTaxShareOgMeta(siteOrigin, initialSharedBenchmark)
+  : null;
 const referenceYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
 
 const jsonLd = {
@@ -71,6 +79,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   activeTab="tools"
   texts={texts}
   canonicalPath="/tools/us-stock-tax"
+  ogTitle={sharedOgMeta?.ogTitle}
+  ogDescription={sharedOgMeta?.ogDescription}
+  ogUrl={sharedOgMeta?.ogUrl}
+  ogImage={sharedOgMeta?.ogImage ?? '/og/tools-us-stock-tax.png'}
+  ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 해외주식 양도소득세 계산기'}
   jsonLd={jsonLd}
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-10">
@@ -97,6 +110,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialRanking={initialRanking}
         shareUrl={canonicalUrl}
         referenceYear={referenceYear}
+        initialSharedBenchmark={initialSharedBenchmark}
       />
     </section>
 

@@ -9,7 +9,9 @@ import {
   collectCrossedLifeMilestones,
   toBirthDecade,
   toTopPercentileBand,
+  trackBriefingShare,
   trackGa4Event,
+  trackHomeSectorShare,
   trackLifeAbandon,
   trackLifeBirthRoll,
   trackLifeComplete,
@@ -18,6 +20,8 @@ import {
   trackLifePlayStart,
   trackLifeShare,
   trackLifeStatsSubmit,
+  trackShareEngage,
+  trackShareLanding,
   trackToolFirstInteract,
   trackToolNextClick,
   trackToolOptionSelect,
@@ -527,5 +531,198 @@ describe('GA4 custom event tracking helpers', () => {
         { from_tool_id: 'us-stock-tax', to_tool_id: 'tax-saving-accounts' },
       ],
     ]);
+  });
+
+  it('emits 3-step share conversion funnel events (share -> share_landing -> share_engage) and respects non-prod guards', () => {
+    const prod = installClientWindowMock();
+
+    trackBriefingShare({
+      slug: 'sample-note',
+      sectorCode: 'semiconductor_ai',
+      method: 'native_share_image',
+    });
+    trackHomeSectorShare({
+      period: '1w',
+      leaderTicker: 'XLK',
+      method: 'copy_link',
+    });
+    trackLifeShare({
+      method: 'native_share',
+      lifeAxis: 'compound_investor',
+      birthTier: 'middle',
+      wealthBand: 'over_10eok',
+      hasChallengeLink: true,
+    });
+    trackToolShare({
+      toolId: 'tax-saving-accounts',
+      method: 'copy_text',
+      grade: 'S',
+      strategyCode: 'combo_optimal',
+      hasChallengeLink: true,
+    });
+    trackShareLanding({
+      surface: 'investor_life',
+      shareKind: 'challenge',
+      sharedRefId: 'compound_investor',
+    });
+    trackShareEngage({
+      surface: 'investor_life',
+      shareKind: 'challenge',
+      action: 'complete_challenge',
+      challengeOutcome: 'win',
+    });
+    trackShareEngage({
+      surface: 'briefing',
+      shareKind: 'summary',
+      action: 'open_content',
+      useBeacon: true,
+    });
+    trackLifePlayStart({
+      birthTier: 'middle',
+      birthYear: 1988,
+      birthRegion: 'seoul_other',
+      isReplay: false,
+      fromSeed: true,
+      fromChallenge: true,
+    });
+    trackLifeComplete({
+      birthTier: 'middle',
+      birthYear: 1988,
+      finalAge: 84,
+      turnCount: 28,
+      endReason: 'natural_passing',
+      wealthBand: 'over_10eok',
+      lifeAxis: 'compound_investor',
+      estimatedTopPercentile: 9,
+      fromChallenge: true,
+      challengeOutcome: 'win',
+    });
+    trackToolFirstInteract('tax-saving-accounts', 'preset', { fromShare: true });
+
+    expect(prod.calls).toEqual([
+      [
+        'event',
+        'share',
+        {
+          method: 'native_share_image',
+          content_type: 'briefing_summary',
+          item_id: 'sample-note',
+          sector_code: 'semiconductor_ai',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'copy_link',
+          content_type: 'home_sector_flow',
+          item_id: '1w',
+          leader_ticker: 'XLK',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'native_share',
+          content_type: 'investor_life',
+          item_id: 'compound_investor',
+          birth_tier: 'middle',
+          wealth_band: 'over_10eok',
+          has_challenge_link: 1,
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          method: 'copy_text',
+          content_type: 'tool_result',
+          item_id: 'tax-saving-accounts',
+          grade: 'S',
+          strategy_code: 'combo_optimal',
+          has_challenge_link: 1,
+        },
+      ],
+      [
+        'event',
+        'share_landing',
+        {
+          surface: 'investor_life',
+          share_kind: 'challenge',
+          shared_ref_id: 'compound_investor',
+        },
+      ],
+      [
+        'event',
+        'share_engage',
+        {
+          surface: 'investor_life',
+          share_kind: 'challenge',
+          action: 'complete_challenge',
+          challenge_outcome: 'win',
+        },
+      ],
+      [
+        'event',
+        'share_engage',
+        {
+          surface: 'briefing',
+          share_kind: 'summary',
+          action: 'open_content',
+          transport_type: 'beacon',
+        },
+      ],
+      [
+        'event',
+        'life_play_start',
+        {
+          birth_tier: 'middle',
+          birth_decade: 1980,
+          birth_region: 'seoul_other',
+          is_replay: 0,
+          from_seed: 1,
+          from_challenge: 1,
+        },
+      ],
+      [
+        'event',
+        'life_complete',
+        {
+          birth_tier: 'middle',
+          birth_decade: 1980,
+          final_age: 84,
+          turn_count: 28,
+          end_reason: 'natural_passing',
+          wealth_band: 'over_10eok',
+          life_axis: 'compound_investor',
+          top_percentile_band: 'top_10',
+          from_challenge: 1,
+          challenge_outcome: 'win',
+        },
+      ],
+      [
+        'event',
+        'tool_first_interact',
+        {
+          tool_id: 'tax-saving-accounts',
+          trigger: 'preset',
+          from_share: 1,
+        },
+      ],
+    ]);
+
+    for (const blocked of [
+      { hostname: 'localhost' },
+      { hostname: 'abc.portfolio-round.pages.dev' },
+      { webdriver: true },
+      { ignored: true },
+    ]) {
+      const mock = installClientWindowMock(blocked);
+      expect(trackShareLanding({ surface: 'home', shareKind: 'sector_flow' })).toBe(false);
+      expect(trackShareEngage({ surface: 'home', shareKind: 'sector_flow', action: 'select_sector' })).toBe(false);
+      expect(trackBriefingShare({ slug: 'a', sectorCode: 'other', method: 'copy_link' })).toBe(false);
+      expect(mock.calls).toEqual([]);
+    }
   });
 });

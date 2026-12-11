@@ -8,6 +8,7 @@ import {
   INVESTOR_LIFE_TITLE,
 } from '../data/investor-life/archive-guide.js';
 import { BIRTH_TIER_IDS } from '../lib/investor-life/birth.js';
+import { createBirthPreview } from '../lib/investor-life/birth-preview.js';
 import type { InvestorLifeStatsSnapshot } from '../lib/investor-life/stats.js';
 import type { BirthTierId } from '../lib/investor-life/types.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
@@ -16,12 +17,19 @@ import {
   fetchInvestorLifeStatsSnapshot,
   fetchRelatedBriefingsForInvestorLife,
 } from '../lib/queries/investor-life.js';
+import {
+  buildInvestorLifeChallengeOgMeta,
+  parseInvestorLifeChallenge,
+} from '../lib/share/share-og.js';
 
 const db = getDbFromLocals(Astro.locals);
+const initialChallenge = parseInvestorLifeChallenge(Astro.url.searchParams);
 const rawSeedParam = Astro.url.searchParams.get('seed');
 const parsedSeed =
   rawSeedParam && /^\d{1,10}$/.test(rawSeedParam) ? Number.parseInt(rawSeedParam, 10) : null;
-const initialSeed = parsedSeed !== null && Number.isFinite(parsedSeed) && parsedSeed > 0 ? parsedSeed : null;
+const initialSeed =
+  initialChallenge?.seed ??
+  (parsedSeed !== null && Number.isFinite(parsedSeed) && parsedSeed > 0 ? parsedSeed : null);
 
 const [{ texts, sectors }, tierSnapshots, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
@@ -45,6 +53,13 @@ const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.orig
   '',
 );
 const canonicalUrl = `${siteOrigin}/investor-life`;
+const challengeOgMeta = initialChallenge
+  ? buildInvestorLifeChallengeOgMeta(
+      siteOrigin,
+      initialChallenge,
+      createBirthPreview(initialChallenge.seed),
+    )
+  : null;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -86,6 +101,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   activeTab="life"
   texts={texts}
   canonicalPath="/investor-life"
+  ogTitle={challengeOgMeta?.ogTitle}
+  ogDescription={challengeOgMeta?.ogDescription}
+  ogUrl={challengeOgMeta?.ogUrl}
+  ogImage={challengeOgMeta?.ogImage ?? '/og/investor-life.png'}
+  ogImageAlt={challengeOgMeta?.ogImageAlt ?? '라운드 투자 인생 시뮬레이션'}
   jsonLd={jsonLd}
   htmlAttributes={{ 'data-il-phase': 'birth', 'data-il-playing': 'false' }}
 >
@@ -112,6 +132,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialStatsByTier={initialStatsByTier}
         shareUrl={canonicalUrl}
         initialSeed={initialSeed}
+        initialChallenge={initialChallenge}
       />
     </section>
 

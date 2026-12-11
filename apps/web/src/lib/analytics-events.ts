@@ -17,7 +17,19 @@ export type LifeBirthRollType = 'initial' | 'reroll' | 'restart_playing' | 'play
 export type LifeMilestoneKey = 'turn_3' | 'age_20' | 'age_40' | 'age_60' | 'age_80';
 export type TopPercentileBand = 'top_10' | 'top_25' | 'top_50' | 'bottom_50';
 export type SubmitResultStatus = 'recorded' | 'duplicate' | 'limited' | 'error';
-export type ShareMethod = 'copy_text' | 'download_png';
+export type ShareMethod =
+  | 'copy_text'
+  | 'copy_link'
+  | 'download_png'
+  | 'native_share'
+  | 'native_share_image';
+export type ShareSurface =
+  | 'investor_life'
+  | 'us_stock_tax'
+  | 'tax_saving_accounts'
+  | 'briefing'
+  | 'home';
+export type ChallengeOutcome = 'win' | 'tie' | 'loss';
 export type ToolInteractTrigger =
   | 'slider'
   | 'input'
@@ -186,6 +198,7 @@ export function trackLifePlayStart(params: {
   birthRegion: RegionId;
   isReplay: boolean;
   fromSeed: boolean;
+  fromChallenge?: boolean;
 }): boolean {
   return trackGa4Event('life_play_start', {
     birth_tier: params.birthTier,
@@ -193,6 +206,7 @@ export function trackLifePlayStart(params: {
     birth_region: params.birthRegion,
     is_replay: params.isReplay ? 1 : 0,
     from_seed: params.fromSeed ? 1 : 0,
+    ...(params.fromChallenge !== undefined ? { from_challenge: params.fromChallenge ? 1 : 0 } : {}),
   });
 }
 
@@ -234,6 +248,8 @@ export function trackLifeComplete(params: {
   wealthBand: WealthBandId;
   lifeAxis: LifeAxisId;
   estimatedTopPercentile: number;
+  fromChallenge?: boolean;
+  challengeOutcome?: ChallengeOutcome;
 }): boolean {
   return trackGa4Event('life_complete', {
     birth_tier: params.birthTier,
@@ -244,6 +260,8 @@ export function trackLifeComplete(params: {
     wealth_band: params.wealthBand,
     life_axis: params.lifeAxis,
     top_percentile_band: toTopPercentileBand(params.estimatedTopPercentile),
+    ...(params.fromChallenge !== undefined ? { from_challenge: params.fromChallenge ? 1 : 0 } : {}),
+    ...(params.challengeOutcome ? { challenge_outcome: params.challengeOutcome } : {}),
   });
 }
 
@@ -278,6 +296,7 @@ export function trackLifeShare(params: {
   lifeAxis: LifeAxisId;
   birthTier: BirthTierId;
   wealthBand: WealthBandId;
+  hasChallengeLink?: boolean;
 }): boolean {
   return trackGa4Event('share', {
     method: params.method,
@@ -285,13 +304,21 @@ export function trackLifeShare(params: {
     item_id: params.lifeAxis,
     birth_tier: params.birthTier,
     wealth_band: params.wealthBand,
+    ...(params.hasChallengeLink !== undefined
+      ? { has_challenge_link: params.hasChallengeLink ? 1 : 0 }
+      : {}),
   });
 }
 
-export function trackToolFirstInteract(toolId: ToolId, trigger: ToolInteractTrigger): boolean {
+export function trackToolFirstInteract(
+  toolId: ToolId,
+  trigger: ToolInteractTrigger,
+  options?: { fromShare?: boolean },
+): boolean {
   return trackGa4Event('tool_first_interact', {
     tool_id: toolId,
     trigger,
+    ...(options?.fromShare !== undefined ? { from_share: options.fromShare ? 1 : 0 } : {}),
   });
 }
 
@@ -332,6 +359,7 @@ export function trackToolShare(params: {
   method: ShareMethod;
   grade: ToolGrade;
   strategyCode: string;
+  hasChallengeLink?: boolean;
 }): boolean {
   return trackGa4Event('share', {
     method: params.method,
@@ -339,6 +367,63 @@ export function trackToolShare(params: {
     item_id: params.toolId,
     grade: params.grade,
     strategy_code: params.strategyCode,
+    ...(params.hasChallengeLink !== undefined
+      ? { has_challenge_link: params.hasChallengeLink ? 1 : 0 }
+      : {}),
+  });
+}
+
+export function trackBriefingShare(params: {
+  slug: string;
+  sectorCode: string;
+  method: ShareMethod;
+}): boolean {
+  return trackGa4Event('share', {
+    method: params.method,
+    content_type: 'briefing_summary',
+    item_id: params.slug,
+    sector_code: params.sectorCode,
+  });
+}
+
+export function trackHomeSectorShare(params: {
+  period: string;
+  leaderTicker?: string | null;
+  method: ShareMethod;
+}): boolean {
+  return trackGa4Event('share', {
+    method: params.method,
+    content_type: 'home_sector_flow',
+    item_id: params.period,
+    leader_ticker: params.leaderTicker ?? undefined,
+  });
+}
+
+export function trackShareLanding(params: {
+  surface: ShareSurface;
+  shareKind: string;
+  sharedRefId?: string;
+}): boolean {
+  return trackGa4Event('share_landing', {
+    surface: params.surface,
+    share_kind: params.shareKind,
+    shared_ref_id: params.sharedRefId,
+  });
+}
+
+export function trackShareEngage(params: {
+  surface: ShareSurface;
+  shareKind: string;
+  action: string;
+  challengeOutcome?: ChallengeOutcome;
+  useBeacon?: boolean;
+}): boolean {
+  return trackGa4Event('share_engage', {
+    surface: params.surface,
+    share_kind: params.shareKind,
+    action: params.action,
+    challenge_outcome: params.challengeOutcome,
+    ...(params.useBeacon ? { transport_type: 'beacon' } : {}),
   });
 }
 

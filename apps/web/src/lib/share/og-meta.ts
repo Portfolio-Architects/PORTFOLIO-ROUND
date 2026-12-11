@@ -1,0 +1,205 @@
+import type { SectorCode } from '@second-order/shared';
+import type { LifeAxisId } from '../investor-life/types.js';
+import type { ToolGrade } from '../tools/us-stock-tax.js';
+
+export const DEFAULT_OG_IMAGE_PATH = '/og/home.png';
+export const OG_IMAGE_WIDTH = 1200;
+export const OG_IMAGE_HEIGHT = 630;
+
+export const HOME_SECTOR_OG_TICKERS = [
+  'xlk',
+  'xlv',
+  'xlf',
+  'xle',
+  'xli',
+  'xly',
+  'xlu',
+  'xlc',
+  'xlb',
+] as const;
+
+export type HomeSectorOgTicker = (typeof HOME_SECTOR_OG_TICKERS)[number];
+
+export const RESEARCH_SECTOR_OG_CODES: readonly SectorCode[] = [
+  'semiconductor_ai',
+  'power_energy',
+  'bio_health',
+  'defense_shipbuilding',
+  'mobility_battery',
+  'consumer_platform',
+  'materials_industrial',
+  'macro_shift',
+  'other',
+] as const;
+
+export const LIFE_AXIS_OG_IDS: readonly LifeAxisId[] = [
+  'ordinary_steady',
+  'family_warmth',
+  'home_roots',
+  'career_craft',
+  'compound_investor',
+  'entrepreneur_builder',
+  'crisis_survivor',
+  'minimal_freedom',
+  'late_care_giver',
+  'bio_longevity',
+] as const;
+
+export const TOOL_GRADE_OG_KEYS = ['s', 'a', 'b', 'c', 'd'] as const;
+
+export const ALL_STATIC_OG_ASSET_PATHS: readonly string[] = [
+  '/og/home.png',
+  '/og/investor-life.png',
+  '/og/tools.png',
+  '/og/tools-us-stock-tax.png',
+  '/og/tools-tax-saving-accounts.png',
+  '/og/research.png',
+  ...HOME_SECTOR_OG_TICKERS.map((t) => `/og/home-sector-${t}.png`),
+  ...LIFE_AXIS_OG_IDS.map((axis) => `/og/life/${axis}.png`),
+  ...TOOL_GRADE_OG_KEYS.map((g) => `/og/tools/us-stock-tax-${g}.png`),
+  ...TOOL_GRADE_OG_KEYS.map((g) => `/og/tools/tax-saving-accounts-${g}.png`),
+  ...RESEARCH_SECTOR_OG_CODES.map((code) => `/og/research-${code}.png`),
+];
+
+export function resolveHomeSectorOgImage(ticker: string | null | undefined): string {
+  const norm = (ticker ?? '').trim().toLowerCase();
+  if ((HOME_SECTOR_OG_TICKERS as readonly string[]).includes(norm)) {
+    return `/og/home-sector-${norm}.png`;
+  }
+  return DEFAULT_OG_IMAGE_PATH;
+}
+
+export function resolveResearchSectorOgImage(
+  sectorCode: string | null | undefined,
+  coverImageUrl?: string | null,
+): string {
+  const trimmedCover = (coverImageUrl ?? '').trim();
+  if (
+    trimmedCover &&
+    !trimmedCover.startsWith('//') &&
+    (trimmedCover.startsWith('https://') ||
+      trimmedCover.startsWith('http://') ||
+      trimmedCover.startsWith('/'))
+  ) {
+    return trimmedCover;
+  }
+  const norm = (sectorCode ?? '').trim();
+  if ((RESEARCH_SECTOR_OG_CODES as readonly string[]).includes(norm)) {
+    return `/og/research-${norm}.png`;
+  }
+  return '/og/research.png';
+}
+
+export function resolveToolGradeOgImage(
+  toolId: 'us-stock-tax' | 'tax-saving-accounts',
+  grade: ToolGrade | null | undefined,
+): string {
+  if (!grade) {
+    return toolId === 'us-stock-tax'
+      ? '/og/tools-us-stock-tax.png'
+      : '/og/tools-tax-saving-accounts.png';
+  }
+  const lower = grade.toLowerCase();
+  if ((TOOL_GRADE_OG_KEYS as readonly string[]).includes(lower)) {
+    return `/og/tools/${toolId}-${lower}.png`;
+  }
+  return toolId === 'us-stock-tax'
+    ? '/og/tools-us-stock-tax.png'
+    : '/og/tools-tax-saving-accounts.png';
+}
+
+export interface ResolveOpenGraphInput {
+  siteOrigin: string;
+  canonicalPath: string;
+  pageTitle: string;
+  pageDescription: string;
+  ogType?: 'website' | 'article';
+  ogTitle?: string;
+  ogDescription?: string;
+  ogUrl?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
+}
+
+export interface ResolvedOpenGraphMeta {
+  canonicalUrl: string;
+  ogType: 'website' | 'article';
+  ogTitle: string;
+  ogDescription: string;
+  ogUrl: string;
+  ogImage: string;
+  ogImageType?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  ogImageAlt: string;
+}
+
+function normalizeOrigin(origin: string): string {
+  const trimmed = origin.trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[^/\s]+$/i.test(trimmed)) return trimmed;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return 'https://roundfolio.net';
+  }
+}
+
+function stripQueryAndHash(rawPath: string): string {
+  const noHash = rawPath.split('#')[0] ?? '/';
+  const noQuery = noHash.split('?')[0] ?? '/';
+  if (!noQuery || noQuery === '/' || noQuery.startsWith('//')) return '/';
+  return noQuery.startsWith('/') ? noQuery : `/${noQuery}`;
+}
+
+function resolveAbsoluteUrl(origin: string, raw: string | undefined, fallback: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed || trimmed.startsWith('//')) return fallback;
+  if (trimmed.startsWith('/')) {
+    return `${origin}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    // Fall back safely
+  }
+  return fallback;
+}
+
+function detectImageMimeType(url: string): string | undefined {
+  const clean = (url.split('?')[0] ?? '').toLowerCase();
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  return undefined;
+}
+
+export function resolveOpenGraphMeta(input: ResolveOpenGraphInput): ResolvedOpenGraphMeta {
+  const origin = normalizeOrigin(input.siteOrigin);
+  const cleanCanonicalPath = stripQueryAndHash(input.canonicalPath);
+  const canonicalUrl = cleanCanonicalPath === '/' ? `${origin}/` : `${origin}${cleanCanonicalPath}`;
+  const defaultImageUrl = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+
+  const ogTitle = (input.ogTitle ?? '').trim() || input.pageTitle.trim();
+  const ogDescription = (input.ogDescription ?? '').trim() || input.pageDescription.trim();
+  const ogUrl = resolveAbsoluteUrl(origin, input.ogUrl, canonicalUrl);
+  const ogImage = resolveAbsoluteUrl(origin, input.ogImage, defaultImageUrl);
+  const ogImageAlt = (input.ogImageAlt ?? '').trim() || ogTitle;
+  const ogImageType = detectImageMimeType(ogImage);
+  const isInternalStaticOg = ogImage.startsWith(`${origin}/og/`);
+
+  return {
+    canonicalUrl,
+    ogType: input.ogType ?? 'website',
+    ogTitle,
+    ogDescription,
+    ogUrl,
+    ogImage,
+    ogImageType,
+    ogImageWidth: isInternalStaticOg ? OG_IMAGE_WIDTH : undefined,
+    ogImageHeight: isInternalStaticOg ? OG_IMAGE_HEIGHT : undefined,
+    ogImageAlt,
+  };
+}

@@ -1,4 +1,17 @@
 import { INVESTOR_LIFE_TITLE } from '../../data/investor-life/archive-guide.js';
+import {
+  CANVAS_MONO_FONT,
+  CANVAS_SANS_FONT,
+  CANVAS_SERIF_FONT,
+  createEditorialCardCanvas,
+  downloadPngDataUrl,
+  drawEditorialCardFooter,
+  drawHorizontalRule,
+  drawRoundBrandHeader,
+  drawRoundedRect,
+  setFittedCanvasFont,
+  wrapCanvasTextLines,
+} from '../share/web-share.js';
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from './birth.js';
 import {
   getAdaptiveCityLabel,
@@ -10,6 +23,8 @@ import type { LifeSimState } from './types.js';
 export interface InvestorLifeSharePayload {
   state: LifeSimState;
   shareUrl: string;
+  isChallengeLink?: boolean;
+  includeUrl?: boolean;
 }
 
 export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): string {
@@ -24,6 +39,7 @@ export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): s
   const spanLine = `${state.profile.birthYear}~${result.finalYear} (${openEnding.lifespanLabel})`;
   const firstButterfly = result.butterflyEffects[0]?.habit ?? '';
   const statSummary = statLabelItems.map((s) => `${s.label} ${state.stats[s.key]}`).join(' / ');
+  const isChallenge = payload.isChallengeLink || shareUrl.includes('seed=');
 
   const lines = [
     `[라운드 ${INVESTOR_LIFE_TITLE}]`,
@@ -35,31 +51,12 @@ export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): s
   if (firstButterfly) {
     lines.push(`어릴 때 분기 ${firstButterfly}`);
   }
-  lines.push(`직접 태어나보기 ${shareUrl}`);
+  const cta = isChallenge ? '같은 출발선으로 도전하기' : '직접 태어나보기';
+  lines.push(payload.includeUrl === false ? cta : `${cta} ${shareUrl}`);
   return lines.join('\n');
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
+export const wrapTextToLines = wrapCanvasTextLines;
 
 function setFittedFont(
   ctx: CanvasRenderingContext2D,
@@ -70,65 +67,7 @@ function setFittedFont(
   fontFamily: string,
   maxWidth: number,
 ): number {
-  let sizePx = startSizePx;
-  ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
-  while (sizePx > minSizePx && ctx.measureText(text).width > maxWidth) {
-    sizePx -= 1;
-    ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
-  }
-  return sizePx;
-}
-
-export function wrapTextToLines(
-  measureWidth: (text: string) => number,
-  text: string,
-  maxWidth: number,
-  maxLines: number,
-): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0 || maxLines <= 0) return [];
-
-  const lines: string[] = [];
-  let current = '';
-  let truncated = false;
-
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i]!;
-    const candidate = current ? `${current} ${word}` : word;
-    if (measureWidth(candidate) <= maxWidth) {
-      current = candidate;
-      continue;
-    }
-
-    if (lines.length === maxLines - 1) {
-      if (!current) current = word;
-      truncated = true;
-      break;
-    }
-
-    if (current) {
-      lines.push(current);
-      current = word;
-    } else {
-      lines.push(word);
-      current = '';
-    }
-  }
-
-  if (current && lines.length < maxLines) {
-    lines.push(current);
-  }
-
-  if (truncated && lines.length > 0) {
-    const lastIdx = lines.length - 1;
-    let last = lines[lastIdx]!;
-    while (last.length > 2 && measureWidth(`${last}…`) > maxWidth) {
-      last = last.slice(0, -1);
-    }
-    lines[lastIdx] = `${last.replace(/[.,\s]+$/, '')}…`;
-  }
-
-  return lines;
+  return setFittedCanvasFont(ctx, text, weight, startSizePx, minSizePx, fontFamily, maxWidth, 1);
 }
 
 function getStatBarColor(value: number): string {
@@ -140,96 +79,39 @@ function getStatBarColor(value: number): string {
 export async function renderInvestorLifeCardPngDataUrl(
   payload: InvestorLifeSharePayload,
 ): Promise<string> {
-  if (typeof document === 'undefined') {
-    throw new Error('Canvas rendering is only available in the browser.');
-  }
   const { state } = payload;
   const result = state.result;
   if (!result) {
     throw new Error('Simulation result is required to render the share card.');
   }
 
-  if (document.fonts && document.fonts.ready) {
-    await Promise.race([
-      document.fonts.ready,
-      new Promise<void>((resolve) => setTimeout(resolve, 400)),
-    ]);
-  }
-
   const width = 1200;
   const height = 630;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('2D canvas context is unavailable.');
-  }
+  const { canvas, ctx } = await createEditorialCardCanvas({
+    width,
+    height,
+  });
 
-  const sansFont =
-    "'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
-  const serifFont = "'Noto Serif KR', 'Pretendard Variable', 'Pretendard', Georgia, serif";
-  const monoFont = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
-
-  // Warm parchment background (#F4F2EB)
-  ctx.fillStyle = '#F4F2EB';
-  ctx.fillRect(0, 0, width, height);
-
-  // Inner editorial sheet (#FAF9F5)
-  drawRoundedRect(ctx, 32, 32, width - 64, height - 64, 20);
-  ctx.fillStyle = '#FAF9F5';
-  ctx.fill();
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Top coral hairline bar
-  ctx.fillStyle = '#D96B4F';
-  drawRoundedRect(ctx, 32, 32, width - 64, 8, 4);
-  ctx.fill();
-
-  // Brand mark + header
-  ctx.save();
-  ctx.translate(72, 60);
-  ctx.beginPath();
-  ctx.arc(16, 16, 11.5, 0.72, Math.PI * 2 - 0.55);
-  ctx.strokeStyle = '#D96B4F';
-  ctx.lineWidth = 4.6;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(26, 14.5, 3.6, 0, Math.PI * 2);
-  ctx.fillStyle = '#141413';
-  ctx.fill();
-  ctx.restore();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#141413';
-  ctx.font = `700 22px ${serifFont}`;
-  ctx.fillText('라운드', 114, 84);
+  const sansFont = CANVAS_SANS_FONT;
+  const serifFont = CANVAS_SERIF_FONT;
+  const monoFont = CANVAS_MONO_FONT;
 
   const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
   const statLabelItems = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
   const openEnding = result.openEnding;
-
-  ctx.fillStyle = '#706B62';
-  ctx.font = `500 16px ${sansFont}`;
-  ctx.fillText(INVESTOR_LIFE_TITLE, 188, 83);
-
   const originText = `${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#545049';
-  ctx.font = `600 15px ${sansFont}`;
-  ctx.fillText(originText, width - 72, 83);
 
-  // Header divider
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(72, 104);
-  ctx.lineTo(width - 72, 104);
-  ctx.stroke();
+  drawRoundBrandHeader(ctx, {
+    x: 72,
+    y: 60,
+    rightX: width - 72,
+    sectionLabel: INVESTOR_LIFE_TITLE,
+    metaLabel: originText,
+    metaColor: '#545049',
+    scale: 0.94,
+  });
+
+  drawHorizontalRule(ctx, 72, width - 72, 104, '#141413', 1.5);
 
   // Open ending eyebrow + serif headline
   const eyebrow = `${openEnding.lifespanLabel} / ${openEnding.lifeAxisLabel}`;
@@ -477,12 +359,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   });
 
   // Bottom butterfly effect summary
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(72, 470);
-  ctx.lineTo(width - 72, 470);
-  ctx.stroke();
+  drawHorizontalRule(ctx, 72, width - 72, 470);
 
   const butterflySummary = openEnding.legacyLine || openEnding.subtitle;
 
@@ -499,20 +376,16 @@ export async function renderInvestorLifeCardPngDataUrl(
     ctx.fillText(line, 72, 500 + i * 24);
   });
 
-  // Footer
-  ctx.fillStyle = '#706B62';
-  ctx.font = `500 13px ${sansFont}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(
-    '통계 기반 가상 생애 시뮬레이션 결과입니다. 참고용 지표이며 매매 권유가 아닙니다.',
-    72,
-    574,
-  );
-
-  ctx.fillStyle = '#141413';
-  ctx.font = `700 15.5px ${monoFont}`;
-  ctx.textAlign = 'right';
-  ctx.fillText('roundfolio.net/investor-life', width - 72, 574);
+  drawEditorialCardFooter(ctx, {
+    width,
+    padX: 72,
+    ruleY: 546,
+    textY: 574,
+    leftText: '통계 기반 가상 생애 시뮬레이션 결과입니다. 참고용 지표이며 매매 권유가 아닙니다.',
+    domainText: 'roundfolio.net/investor-life',
+    leftSize: 13,
+    rightSize: 15.5,
+  });
 
   return canvas.toDataURL('image/png');
 }
@@ -522,35 +395,6 @@ export async function downloadInvestorLifeCardPng(
   filename: string,
 ): Promise<string> {
   const dataUrl = await renderInvestorLifeCardPngDataUrl(payload);
-  let href = dataUrl;
-  let blobUrl: string | null = null;
-  try {
-    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-      const commaIdx = dataUrl.indexOf(',');
-      if (commaIdx > 0) {
-        const binary = atob(dataUrl.slice(commaIdx + 1));
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-        href = blobUrl;
-      }
-    }
-  } catch {
-    blobUrl = null;
-    href = dataUrl;
-  }
-
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  if (blobUrl) {
-    setTimeout(() => URL.revokeObjectURL(blobUrl!), 5_000);
-  }
+  downloadPngDataUrl(dataUrl, filename);
   return dataUrl;
 }

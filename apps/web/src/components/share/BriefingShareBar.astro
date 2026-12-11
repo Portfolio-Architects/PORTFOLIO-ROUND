@@ -1,0 +1,65 @@
+---
+import type { BriefingCardCompanyItem } from '../../lib/share/briefing-card-canvas.js';
+
+interface Props {
+  slug: string;
+  sectorCode: string;
+  sectorLabel: string;
+  accentHex?: string;
+  title: string;
+  publishedDate: string;
+  takeaway: string;
+  checkpoints: readonly string[];
+  companies: readonly BriefingCardCompanyItem[];
+  shareUrl: string;
+  fromSharedLink?: boolean;
+}
+
+const props = Astro.props;
+const payloadJson = JSON.stringify({
+  slug: props.slug,
+  sectorCode: props.sectorCode,
+  sectorLabel: props.sectorLabel,
+  accentHex: props.accentHex,
+  title: props.title,
+  publishedDate: props.publishedDate,
+  takeaway: props.takeaway,
+  checkpoints: props.checkpoints,
+  companies: props.companies,
+  shareUrl: props.shareUrl,
+  fromSharedLink: Boolean(props.fromSharedLink),
+});
+---
+
+<section
+  data-testid="briefing-share-bar"
+  data-briefing-share-payload={payloadJson}
+  aria-label="리서치 글 공유"
+  class="flex flex-col gap-3 border-y border-[var(--border-hairline)] py-4 sm:flex-row sm:items-center sm:justify-between"
+>
+  <div class="min-w-0">
+    <p class="text-xs font-bold text-[var(--ink-primary)]">이 글 요약 카드와 링크 공유</p>
+    <p class="mt-0.5 break-keep text-[11.5px] text-[var(--ink-muted)]">
+      핵심 내용과 체크포인트를 한 장 이미지로 저장하거나 링크를 보낼 수 있습니다.
+    </p>
+  </div>
+
+  <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <button
+      type="button"
+      data-testid="briefing-share-card-btn"
+      data-briefing-card-btn
+      class="inline-flex cursor-pointer items-center justify-center rounded-lg bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+    >
+      요약 카드 공유
+    </button>
+    <button
+      type="button"
+      data-testid="briefing-share-link-btn"
+      data-briefing-link-btn
+      class="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)]"
+    >
+      링크 복사
+    </button>
+  </div>
+</section>

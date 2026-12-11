@@ -47,6 +47,35 @@ export async function fetchToolRankingSnapshot(
   }
 }
 
+export async function fetchToolRankingSnapshotsByBands<T extends string>(
+  db: DbClient,
+  toolId: ToolId,
+  bands: readonly T[],
+): Promise<Record<T, ToolRankingSnapshot>> {
+  let rows: RawRankingBucketRow[] | null = null;
+  try {
+    const res = await db
+      .prepare(`
+        SELECT profile_band, strategy_code, efficiency_bucket, submission_count
+        FROM tool_strategy_buckets
+        WHERE tool_id = ?
+      `)
+      .bind(toolId)
+      .all<RawRankingBucketRow>();
+    rows = res.results ?? [];
+  } catch {
+    // Graceful baseline fallback if migration 0010 has not run yet
+  }
+
+  const out = {} as Record<T, ToolRankingSnapshot>;
+  for (const band of bands) {
+    out[band] = rows
+      ? buildToolRankingSnapshot(toolId, band, rows)
+      : buildBaselineRankingSnapshot(toolId, band, 0);
+  }
+  return out;
+}
+
 export interface SubmitToolRankingParams {
   submission: ToolRankingSubmission;
   clientIp: string | null;

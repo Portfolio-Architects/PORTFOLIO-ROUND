@@ -6,11 +6,24 @@ import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
-import { fetchRelatedBriefingsForTool } from '../../lib/queries/tools.js';
+import {
+  fetchRelatedBriefingsForTool,
+  fetchToolRankingSnapshotsByBands,
+} from '../../lib/queries/tools.js';
+import {
+  buildTaxSavingAccountsShareOgMeta,
+  parseTaxSavingAccountsShare,
+} from '../../lib/share/share-og.js';
 
 const db = getDbFromLocals(Astro.locals);
-const [{ texts, sectors }, relatedBriefings] = await Promise.all([
+const initialSharedBenchmark = parseTaxSavingAccountsShare(Astro.url.searchParams);
+const [{ texts, sectors }, initialRankingsByBand, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
+  fetchToolRankingSnapshotsByBands(db, 'tax-saving-accounts', [
+    'under_50m',
+    'band_50m_55m',
+    'over_55m',
+  ] as const),
   fetchRelatedBriefingsForTool(db, 'tax-saving-accounts', 3),
 ]);
 
@@ -20,6 +33,9 @@ const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
 const canonicalUrl = `${siteOrigin}/tools/tax-saving-accounts`;
+const sharedOgMeta = initialSharedBenchmark
+  ? buildTaxSavingAccountsShareOgMeta(siteOrigin, initialSharedBenchmark)
+  : null;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -61,6 +77,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   activeTab="tools"
   texts={texts}
   canonicalPath="/tools/tax-saving-accounts"
+  ogTitle={sharedOgMeta?.ogTitle}
+  ogDescription={sharedOgMeta?.ogDescription}
+  ogUrl={sharedOgMeta?.ogUrl}
+  ogImage={sharedOgMeta?.ogImage ?? '/og/tools-tax-saving-accounts.png'}
+  ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 절세계좌 시뮬레이터'}
   jsonLd={jsonLd}
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-10">
@@ -81,7 +102,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
-      <TaxSavingAccountsCalculator client:load />
+      <TaxSavingAccountsCalculator
+        client:load
+        initialRankingsByBand={initialRankingsByBand}
+        shareUrl={canonicalUrl}
+        initialSharedBenchmark={initialSharedBenchmark}
+      />
     </section>
 
     <!-- Tier 2: Built-in 1,500+ Char Practical Guide, Table & FAQ -->

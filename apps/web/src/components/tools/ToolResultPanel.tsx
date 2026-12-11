@@ -1,17 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackToolRankingSubmit, trackToolShare } from '../../lib/analytics-events.js';
-import { copyTextToClipboard } from '../../lib/clipboard.js';
 import {
   computeTopPercentile,
   type ToolId,
   type ToolRankingSnapshot,
 } from '../../lib/tools/ranking-stats.js';
-import {
-  buildKakaoShareText,
-  downloadResultCardPng,
-  type ShareCardMetric,
-  type ShareCardPayload,
-} from '../../lib/tools/share-card-canvas.js';
+import type { ShareCardMetric, ShareCardPayload } from '../../lib/tools/share-card-canvas.js';
 import {
   getOrCreateToolSessionId,
   recordToolCompletion,
@@ -34,8 +28,15 @@ interface ToolResultPanelProps {
   canSubmitRanking: boolean;
   submitDisabledReason?: string;
   shareUrl: string;
+  buildShareUrl?: (topPercentile: number) => string;
+  shareHeadlineLabel?: string;
+  shareHeadlineValue?: string;
   shareMetrics: readonly ShareCardMetric[];
+  privacySafeMetrics?: readonly ShareCardMetric[];
+  optionalAmountToggleLabel?: string;
+  optionalAmountHeadline?: { label: string; value: string };
   initialRanking: ToolRankingSnapshot;
+  initialRankingsByBand?: Partial<Record<string, ToolRankingSnapshot>>;
 }
 
 function gradeBadgeStyle(grade: ToolGrade): { bg: string; fg: string } {
@@ -75,15 +76,32 @@ export function ToolResultPanel({
   canSubmitRanking,
   submitDisabledReason,
   shareUrl,
+  buildShareUrl,
+  shareHeadlineLabel,
+  shareHeadlineValue,
   shareMetrics,
+  privacySafeMetrics,
+  optionalAmountToggleLabel,
+  optionalAmountHeadline,
   initialRanking,
+  initialRankingsByBand,
 }: ToolResultPanelProps) {
-  const [ranking, setRanking] = useState<ToolRankingSnapshot>(initialRanking);
+  const [bandSnapshots, setBandSnapshots] = useState<Partial<Record<string, ToolRankingSnapshot>>>(
+    () => (initialRankingsByBand ? { ...initialRankingsByBand } : {}),
+  );
+  const [ranking, setRanking] = useState<ToolRankingSnapshot>(
+    initialRankingsByBand?.[profileBand] ?? initialRanking,
+  );
   const [loadingBand, setLoadingBand] = useState(false);
-  const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'>('idle');
+  const [submitState, setSubmitState] = useState<
+    'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'
+  >('idle');
   const [submitMessage, setSubmitMessage] = useState<string>('');
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'shared'>('idle');
   const [pngStatus, setPngStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [includeAmountInPng, setIncludeAmountInPng] = useState<boolean>(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+  const pngTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     try {
@@ -99,6 +117,12 @@ export function ToolResultPanel({
 
   useEffect(() => {
     if (ranking.requestedBand === profileBand) {
+      setLoadingBand(false);
+      return;
+    }
+    const cached = bandSnapshots[profileBand];
+    if (cached) {
+      setRanking(cached);
       setLoadingBand(false);
       return;
     }
@@ -126,7 +150,7 @@ export function ToolResultPanel({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [toolId, profileBand, ranking.requestedBand]);
+  }, [toolId, profileBand, ranking.requestedBand, bandSnapshots]);
 
   const topPercentile = useMemo(
     () => computeTopPercentile(efficiencyBucket, ranking.efficiencyBuckets),
@@ -136,30 +160,52 @@ export function ToolResultPanel({
   const rankingModeLabel =
     ranking.mode === 'live' ? '실제 참여자 기준' : '세법 시나리오 기준';
 
-  const sharePayload: ShareCardPayload = useMemo(
+  const resolvedShareUrl = useMemo(
+    () => (buildShareUrl ? buildShareUrl(topPercentile) : shareUrl),
+    [buildShareUrl, shareUrl, topPercentile],
+  );
+
+  // Privacy-safe payload used for share text, links & default PNG (zero KRW amounts)
+  const privacySafePayload: ShareCardPayload = useMemo(
     () => ({
       toolTitle,
       grade,
-      headlineLabel,
-      headlineValue,
+      headlineLabel: shareHeadlineLabel ?? headlineLabel,
+      headlineValue: shareHeadlineValue ?? headlineValue,
       strategyLabel,
       topPercentile,
       rankingModeLabel,
-      metrics: shareMetrics,
-      shareUrl,
+      metrics: privacySafeMetrics ?? shareMetrics,
+      shareUrl: resolvedShareUrl,
     }),
     [
       toolTitle,
       grade,
+      shareHeadlineLabel,
       headlineLabel,
+      shareHeadlineValue,
       headlineValue,
       strategyLabel,
       topPercentile,
       rankingModeLabel,
+      privacySafeMetrics,
       shareMetrics,
-      shareUrl,
+      resolvedShareUrl,
     ],
   );
+
+  // Local PNG payload: hides KRW by default; includes KRW only if user opts in locally
+  const pngPayload: ShareCardPayload = useMemo(() => {
+    if (!includeAmountInPng || !optionalAmountHeadline) {
+      return privacySafePayload;
+    }
+    return {
+      ...privacySafePayload,
+      headlineLabel: optionalAmountHeadline.label,
+      headlineValue: optionalAmountHeadline.value,
+      metrics: shareMetrics,
+    };
+  }, [includeAmountInPng, optionalAmountHeadline, privacySafePayload, shareMetrics]);
 
   const handleRecordRanking = async () => {
     if (
@@ -194,7 +240,11 @@ export function ToolResultPanel({
       } | null;
 
       if (data?.snapshot) {
-        setRanking(data.snapshot);
+        const snap = data.snapshot;
+        setRanking(snap);
+        if (initialRankingsByBand) {
+          setBandSnapshots((prev) => ({ ...prev, [snap.requestedBand]: snap }));
+        }
       }
 
       if (res.status === 201 && data?.accepted) {
@@ -234,28 +284,71 @@ export function ToolResultPanel({
   };
 
   const handleCopyText = async () => {
-    const text = buildKakaoShareText(sharePayload);
-    const copied = await copyTextToClipboard(text);
-    if (copied) {
+    if (import.meta.env.SSR) return;
+    try {
+      const [{ buildKakaoShareText }, { shareTextOrCopy }] = await Promise.all([
+        import('../../lib/tools/share-card-canvas.js'),
+        import('../../lib/share/web-share.js'),
+      ]);
+      const clipboardText = buildKakaoShareText(privacySafePayload, { includeUrl: true });
+      const nativeText = buildKakaoShareText(privacySafePayload, { includeUrl: false });
+      const outcome = await shareTextOrCopy({
+        title: `[라운드 ${toolTitle}] 절세 성적표 ${grade}등급`,
+        text: nativeText,
+        url: resolvedShareUrl,
+        clipboardText,
+        fallbackMethod: 'copy_text',
+      });
+      if (outcome === 'cancelled' || outcome === 'failed') return;
       recordToolCompletion(toolId, grade);
-      trackToolShare({ toolId, method: 'copy_text', grade, strategyCode });
-      setCopyStatus('copied');
-      setTimeout(() => setCopyStatus('idle'), 2000);
+      trackToolShare({
+        toolId,
+        method: outcome === 'native_share' ? 'native_share' : 'copy_text',
+        grade,
+        strategyCode,
+        hasChallengeLink: Boolean(buildShareUrl),
+      });
+      setCopyStatus(outcome === 'native_share' ? 'shared' : 'copied');
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyStatus('idle'), 2000);
+    } catch {
+      // Ignore transient share runtime errors
     }
   };
 
   const handleDownloadPng = async () => {
-    if (pngStatus === 'saving') return;
+    if (import.meta.env.SSR || pngStatus === 'saving') return;
+    if (pngTimerRef.current) window.clearTimeout(pngTimerRef.current);
     setPngStatus('saving');
     try {
-      await downloadResultCardPng(sharePayload, `round-${toolId}-${grade.toLowerCase()}.png`);
+      const [{ renderResultCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
+        import('../../lib/tools/share-card-canvas.js'),
+        import('../../lib/share/web-share.js'),
+      ]);
+      const dataUrl = await renderResultCardPngDataUrl(pngPayload);
+      const outcome = await shareImageOrDownload({
+        dataUrl,
+        filename: `round-${toolId}-${grade.toLowerCase()}.png`,
+        title: `[라운드 ${toolTitle}] 절세 성적표 ${grade}등급`,
+        url: resolvedShareUrl,
+      });
+      if (outcome === 'cancelled' || outcome === 'failed') {
+        setPngStatus('idle');
+        return;
+      }
       recordToolCompletion(toolId, grade);
-      trackToolShare({ toolId, method: 'download_png', grade, strategyCode });
+      trackToolShare({
+        toolId,
+        method: outcome === 'native_share_image' ? 'native_share_image' : 'download_png',
+        grade,
+        strategyCode,
+        hasChallengeLink: Boolean(buildShareUrl),
+      });
       setPngStatus('saved');
-      setTimeout(() => setPngStatus('idle'), 2500);
+      pngTimerRef.current = window.setTimeout(() => setPngStatus('idle'), 2500);
     } catch {
       setPngStatus('error');
-      setTimeout(() => setPngStatus('idle'), 2500);
+      pngTimerRef.current = window.setTimeout(() => setPngStatus('idle'), 2500);
     }
   };
 
@@ -315,7 +408,9 @@ export function ToolResultPanel({
               {ranking.mode === 'live' ? (
                 <>
                   실제 참여자{' '}
-                  <span className="font-mono-num">{ranking.effectiveSampleCount.toLocaleString('en-US')}</span>
+                  <span className="font-mono-num">
+                    {ranking.effectiveSampleCount.toLocaleString('en-US')}
+                  </span>
                   건 집계
                   {ranking.bandFallbackToAll ? ' (전체 구간 통합)' : ''}
                 </>
@@ -369,7 +464,7 @@ export function ToolResultPanel({
         </ul>
       </div>
 
-      {/* Explicit 1-Click Anonymous Record + Share Actions */}
+      {/* Explicit 1-Click Anonymous Record + Privacy-Safe Share Actions */}
       <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-4">
         <button
           type="button"
@@ -381,7 +476,7 @@ export function ToolResultPanel({
             submitState === 'duplicate'
           }
           onClick={handleRecordRanking}
-          className="w-full rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+          className="w-full cursor-pointer rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {submitState === 'submitting'
             ? '익명 통계 기록 중…'
@@ -416,9 +511,13 @@ export function ToolResultPanel({
             type="button"
             data-testid="share-copy-text-btn"
             onClick={handleCopyText}
-            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+            className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
           >
-            {copyStatus === 'copied' ? '복사됨' : '결과 텍스트 복사'}
+            {copyStatus === 'copied'
+              ? '복사됨'
+              : copyStatus === 'shared'
+                ? '공유 완료'
+                : '성적표 공유하기'}
           </button>
           <button
             type="button"
@@ -426,7 +525,7 @@ export function ToolResultPanel({
             data-png-status={pngStatus}
             disabled={pngStatus === 'saving'}
             onClick={handleDownloadPng}
-            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] disabled:opacity-50"
+            className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] disabled:opacity-50"
           >
             {pngStatus === 'saving'
               ? '이미지 생성 중…'
@@ -436,8 +535,21 @@ export function ToolResultPanel({
           </button>
         </div>
 
-        <p className="pt-1 text-[11.5px] text-[var(--ink-muted)]">
-          개인 원금·종목은 전송되지 않습니다.
+        {optionalAmountToggleLabel && optionalAmountHeadline && (
+          <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[11.5px] text-[var(--ink-secondary)]">
+            <input
+              type="checkbox"
+              data-testid="share-include-amount-toggle"
+              checked={includeAmountInPng}
+              onChange={(e) => setIncludeAmountInPng(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--brand-coral)]"
+            />
+            <span>PNG 저장 시 {optionalAmountToggleLabel}</span>
+          </label>
+        )}
+
+        <p className="pt-0.5 text-[11.5px] text-[var(--ink-muted)]">
+          공유 링크에는 원금·금액이 포함되지 않습니다.
         </p>
       </div>
     </aside>

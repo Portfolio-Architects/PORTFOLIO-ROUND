@@ -19,6 +19,7 @@
     "pipeline:sync-companies": "npm run sync-companies --workspace=packages/pipeline --",
     "pipeline:run": "npm run run-pipeline --workspace=packages/pipeline --",
     "improve:investor-life": "tsx scripts/investor-life-improve/cli.ts",
+    "og:generate": "node scripts/generate-og-assets.mjs",
     "report:engineering": "tsx scripts/app-rsi/cli.ts --report",
     "rsi:app": "tsx scripts/app-rsi/cli.ts",
     "test:e2e": "npm run test:e2e --workspace=apps/web"

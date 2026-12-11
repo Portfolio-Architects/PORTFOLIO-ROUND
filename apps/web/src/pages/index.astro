@@ -14,6 +14,10 @@ import { resolveInvestorLifeHospitality } from '../lib/investor-life/red-day-hos
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
 import { readCachedSectorFlow } from '../lib/sector-flow.js';
 import {
+  buildHomeSectorFlowOgMeta,
+  parseHomeSectorFlowShare,
+} from '../lib/share/share-og.js';
+import {
   fetchUnifiedPublishedFeed,
   type FeedContentTypeFilter,
   type FeedMarketFilter,
@@ -57,6 +61,19 @@ const initialThesisStatus: FeedThesisFilter =
     ? rawStatus
     : 'all';
 const initialQuery = sp.get('q') ?? '';
+const sharedSectorFlow = parseHomeSectorFlowShare(sp);
+const initialFlowPeriod = sharedSectorFlow?.period ?? '1d';
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(
+  /\/$/,
+  '',
+);
+const homeOgMeta = buildHomeSectorFlowOgMeta(
+  siteOrigin,
+  initialSectorFlow,
+  initialFlowPeriod,
+  Boolean(sharedSectorFlow),
+  texts['home.hero_description'] || texts['brand.subtitle'] || '다르게 보는 주식과 세상',
+);
 
 const serverNowMs = Date.now();
 const investorLifeHospitality = resolveInvestorLifeHospitality(initialMarketPulse);
@@ -67,8 +84,14 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 <BaseLayout
   activeTab="home"
   texts={texts}
+  canonicalPath="/"
   description={texts['home.hero_description']}
   mastheadDescription={texts['home.hero_description']}
+  ogTitle={homeOgMeta.ogTitle}
+  ogDescription={homeOgMeta.ogDescription}
+  ogUrl={homeOgMeta.ogUrl}
+  ogImage={homeOgMeta.ogImage}
+  ogImageAlt={homeOgMeta.ogImageAlt}
   initialQuery={initialQuery}
 >
   <MarketPulseStrip
@@ -109,6 +132,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       thesisStatus: initialThesisStatus,
       query: initialQuery,
     }}
+    initialFlowPeriod={initialFlowPeriod}
+    fromSharedHome={Boolean(sharedSectorFlow)}
     serverNowMs={serverNowMs}
   />
 

@@ -7,19 +7,24 @@ import {
   BUBBLE_LENS_INNER_RADIUS,
   BUBBLE_LENS_SIZE,
   computeCircularBubbleLayout,
+  directionStrokeColor,
+  directionTextClass,
   formatBubbleSectorLabel,
+  MARKET_PERIOD_OPTIONS,
   resolveSectorBubbleTone,
+  resolveVolumeActivityLabel,
+  toneCssVars,
   type SectorBubbleToneLevel,
 } from '../lib/sector-bubble-layout.js';
 import {
   formatKrwVolumeParts,
   SECTOR_FLOW_SPECS,
   type FormattedVolumeParts,
-  type SectorFlowDirection,
   type SectorFlowItem,
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
 } from '../lib/sector-flow.js';
+import { SectorFlowShareBar } from './share/SectorFlowShareBar.js';
 
 interface SignatureDonutProps {
   sectors?: SectorRecord[];
@@ -31,54 +36,12 @@ interface SignatureDonutProps {
   title: string;
   enableMap?: boolean;
   refreshIntervalMs?: number;
+  initialPeriod?: SectorFlowPeriod;
+  fromSharedHome?: boolean;
+  onShareEngage?: (action: string) => void;
 }
-
-const MARKET_PERIOD_OPTIONS: Array<{
-  value: SectorFlowPeriod;
-  label: string;
-  tooltip: string;
-}> = [
-  { value: '1d', label: '1일', tooltip: '최근 1거래일 기준' },
-  { value: '1w', label: '5일', tooltip: '최근 5거래일(1주) 기준' },
-  { value: '1m', label: '20일', tooltip: '최근 20거래일(1개월) 기준' },
-];
 
 const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-
-function directionTextClass(direction: SectorFlowDirection): string {
-  if (direction === 'up') return 'text-[var(--semantic-pressure)]';
-  if (direction === 'down') return 'text-[var(--sector-cobalt)]';
-  return 'text-[var(--ink-muted)]';
-}
-
-function directionStrokeColor(direction: SectorFlowDirection): string {
-  if (direction === 'up') return 'var(--semantic-pressure)';
-  if (direction === 'down') return 'var(--sector-cobalt)';
-  return 'var(--brand-coral)';
-}
-
-function toneCssVars(tone: SectorBubbleToneLevel): {
-  bg: string;
-  stroke: string;
-  name: string;
-  fg: string;
-  sub: string;
-} {
-  return {
-    bg: `var(--hm-${tone}-bg)`,
-    stroke: `var(--hm-${tone}-stroke)`,
-    name: `var(--hm-${tone}-name)`,
-    fg: `var(--hm-${tone}-fg)`,
-    sub: `var(--hm-${tone}-sub)`,
-  };
-}
-
-function resolveVolumeActivityLabel(pct: number | undefined): string | null {
-  if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
-  if (pct >= 10) return '활발';
-  if (pct <= -10) return '한산';
-  return '보통';
-}
 
 export function SignatureDonut({
   initialSectorFlow,
@@ -89,8 +52,11 @@ export function SignatureDonut({
   title,
   enableMap = false,
   refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
+  initialPeriod = '1d',
+  fromSharedHome = false,
+  onShareEngage,
 }: SignatureDonutProps) {
-  const [marketPeriod, setMarketPeriod] = useState<SectorFlowPeriod>('1d');
+  const [marketPeriod, setMarketPeriod] = useState<SectorFlowPeriod>(initialPeriod);
   const [hoveredTicker, setHoveredTicker] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [sectorFlow, setSectorFlow] = useState<SectorFlowSnapshot | null>(initialSectorFlow);
@@ -279,6 +245,7 @@ export function SignatureDonut({
     : 'var(--brand-coral)';
 
   const handleToggleRow = (ticker: string, sectorCode: SectorCode) => {
+    onShareEngage?.('select_sector');
     setHoveredTicker(null);
     if (selectedTicker === ticker) {
       setSelectedTicker(null);
@@ -425,7 +392,10 @@ export function SignatureDonut({
                   title={optTooltip}
                   aria-label={optTooltip}
                   aria-pressed={active}
-                  onClick={() => setMarketPeriod(opt.value)}
+                  onClick={() => {
+                    if (marketPeriod !== opt.value) onShareEngage?.('switch_period');
+                    setMarketPeriod(opt.value);
+                  }}
                   className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
                     active
                       ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
@@ -758,40 +728,60 @@ export function SignatureDonut({
 
       {/* Row 4: Intuitive 3-Column Market Summary (Top Gainer / Top Loser / Volume Activity) */}
       {hasLiveFlow && periodSummary && (
-        <div
-          data-testid="sector-flow-stats"
-          className="mt-3 border-y border-[var(--border-hairline)] py-3"
-        >
-          <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
-            {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
-            {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
+        <>
+          <div
+            data-testid="sector-flow-stats"
+            className="mt-3 border-y border-[var(--border-hairline)] py-3"
+          >
+            <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
+              {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
+              {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
 
-            <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
-              <div
-                data-flow-stat="volume"
-                className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
-              >
-                <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-                  평소 대비 거래
-                </span>
-                {volumeActivityLabel && periodSummary.volumeVsBaselineDisplay ? (
-                  <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-                    <span className="text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-                      {volumeActivityLabel}
-                    </span>
-                    <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-                      {baselineSubPrefix} {periodSummary.volumeVsBaselineDisplay}
-                    </span>
+              <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
+                <div
+                  data-flow-stat="volume"
+                  className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
+                >
+                  <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+                    평소 대비 거래
                   </span>
-                ) : (
-                  <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
-                    --
-                  </span>
-                )}
+                  {volumeActivityLabel && periodSummary.volumeVsBaselineDisplay ? (
+                    <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
+                      <span className="text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
+                        {volumeActivityLabel}
+                      </span>
+                      <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+                        {baselineSubPrefix} {periodSummary.volumeVsBaselineDisplay}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+                      --
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+          <SectorFlowShareBar
+            period={marketPeriod}
+            dateRangeDisplay={periodSummary.dateRangeDisplay}
+            upCount={periodSummary.upCount}
+            downCount={periodSummary.downCount}
+            leaderTicker={topGainer?.ticker ?? periodSummary.leaderTicker}
+            rows={rankedRows
+              .filter((r) => r.metrics !== null)
+              .map((r) => ({
+                ticker: r.ticker,
+                label: r.label,
+                returnPct: r.metrics!.returnPct,
+                returnDisplay: r.metrics!.returnDisplay,
+                direction: r.metrics!.direction,
+                sharePct: r.metrics!.sharePct,
+              }))}
+            fromSharedHome={fromSharedHome}
+          />
+        </>
       )}
     </section>
   );

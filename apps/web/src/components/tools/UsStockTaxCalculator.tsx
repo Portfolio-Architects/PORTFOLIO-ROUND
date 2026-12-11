@@ -1,9 +1,15 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  trackShareEngage,
+  trackShareLanding,
   trackToolFirstInteract,
   trackToolOptionSelect,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
+import {
+  buildUsStockTaxShareUrl,
+  type UsStockTaxScorecardShare,
+} from '../../lib/share/share-codec.js';
 import {
   calculatePrecisionUsStockTax,
   calculateSimpleUsStockTax,
@@ -27,9 +33,10 @@ import {
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
-import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
+import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
+import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import { UsStockReversePlanner } from './UsStockReversePlanner.js';
 
 interface UsStockTaxCalculatorProps {
@@ -37,6 +44,7 @@ interface UsStockTaxCalculatorProps {
   initialRanking: ToolRankingSnapshot;
   shareUrl: string;
   referenceYear?: number;
+  initialSharedBenchmark?: UsStockTaxScorecardShare | null;
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
@@ -53,6 +61,7 @@ export function UsStockTaxCalculator({
   initialRanking,
   shareUrl,
   referenceYear = 2026,
+  initialSharedBenchmark = null,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
@@ -82,13 +91,31 @@ export function UsStockTaxCalculator({
   const [lotDrafts, setLotDrafts] = useState<Record<string, string>>({});
   const nextLotSeqRef = useRef<number>(1);
   const hasTrackedInteractRef = useRef<boolean>(false);
+  const trackedLandingRef = useRef<boolean>(false);
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!initialSharedBenchmark || trackedLandingRef.current) return;
+    trackedLandingRef.current = true;
+    trackShareLanding({
+      surface: 'us_stock_tax',
+      shareKind: 'scorecard',
+      sharedRefId: `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`,
+    });
+  }, [initialSharedBenchmark]);
 
   const recordFirstInteract = (trigger: ToolInteractTrigger) => {
     if (hasTrackedInteractRef.current) return;
     hasTrackedInteractRef.current = true;
-    trackToolFirstInteract('us-stock-tax', trigger);
+    trackToolFirstInteract('us-stock-tax', trigger, initialSharedBenchmark ? { fromShare: true } : undefined);
+    if (initialSharedBenchmark) {
+      trackShareEngage({
+        surface: 'us_stock_tax',
+        shareKind: 'scorecard',
+        action: trigger,
+      });
+    }
   };
 
   const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
@@ -333,17 +360,40 @@ export function UsStockTaxCalculator({
     { label: '세금 방어율', value: `${active.defenseRatePct}%` },
   ];
 
+  const privacySafeMetrics = [
+    { label: '선택 절세 전략', value: US_STOCK_STRATEGY_LABELS[active.strategyCode] },
+    { label: '세금 방어율', value: `${active.defenseRatePct}%` },
+    { label: '절세 등급', value: `${active.grade}등급` },
+  ];
+
+  const shareOrigin = useMemo(() => {
+    try {
+      return new URL(shareUrl).origin;
+    } catch {
+      return 'https://roundfolio.net';
+    }
+  }, [shareUrl]);
+
   const isReverseMode = mode === 'reverse';
 
   return (
-    <div
-      data-testid="us-stock-tax-calculator"
-      className={
-        isReverseMode
-          ? 'mx-auto w-full max-w-[760px]'
-          : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8'
-      }
-    >
+    <div data-testid="us-stock-tax-calculator" className="space-y-5">
+      {initialSharedBenchmark && (
+        <ToolSharedBenchmarkBanner
+          kind="us_stock_tax"
+          benchmark={initialSharedBenchmark}
+          strategyLabel={US_STOCK_STRATEGY_LABELS[initialSharedBenchmark.strategyCode]}
+          myGrade={active.grade}
+          myDefenseRatePct={active.defenseRatePct}
+        />
+      )}
+      <div
+        className={
+          isReverseMode
+            ? 'mx-auto w-full max-w-[760px]'
+            : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8'
+        }
+      >
       {/* Left Interactive Workspace */}
       <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
         {/* Mode Switcher */}
@@ -1436,10 +1486,27 @@ export function UsStockTaxCalculator({
           canSubmitRanking={active.naiveTaxKrw > 0}
           submitDisabledReason="예상 세금이 발생하는 구간(차익 250만 원 초과)에서 익명 랭킹에 기록할 수 있습니다."
           shareUrl={shareUrl}
+          buildShareUrl={(tp) =>
+            buildUsStockTaxShareUrl(shareOrigin, {
+              grade: active.grade,
+              defenseRatePct: active.defenseRatePct,
+              strategyCode: active.strategyCode,
+              topPercentile: tp,
+            })
+          }
+          shareHeadlineLabel="세금 방어율"
+          shareHeadlineValue={`${active.defenseRatePct}%`}
           shareMetrics={shareMetrics}
+          privacySafeMetrics={privacySafeMetrics}
+          optionalAmountToggleLabel="예상 절세액 함께 표시"
+          optionalAmountHeadline={{
+            label: '줄인 예상 양도세',
+            value: formatKrwKorean(active.taxSavedKrw),
+          }}
           initialRanking={initialRanking}
         />
       )}
+      </div>
     </div>
   );
 }

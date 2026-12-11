@@ -1,4 +1,49 @@
-import type { SectorFlowDirection } from './sector-flow.js';
+import type { SectorFlowDirection, SectorFlowPeriod } from './sector-flow.js';
+
+export const MARKET_PERIOD_OPTIONS: ReadonlyArray<{
+  value: SectorFlowPeriod;
+  label: string;
+  tooltip: string;
+}> = [
+  { value: '1d', label: '1일', tooltip: '최근 1거래일 기준' },
+  { value: '1w', label: '5일', tooltip: '최근 5거래일(1주) 기준' },
+  { value: '1m', label: '20일', tooltip: '최근 20거래일(1개월) 기준' },
+];
+
+export function directionTextClass(direction: SectorFlowDirection): string {
+  if (direction === 'up') return 'text-[var(--semantic-pressure)]';
+  if (direction === 'down') return 'text-[var(--sector-cobalt)]';
+  return 'text-[var(--ink-muted)]';
+}
+
+export function directionStrokeColor(direction: SectorFlowDirection): string {
+  if (direction === 'up') return 'var(--semantic-pressure)';
+  if (direction === 'down') return 'var(--sector-cobalt)';
+  return 'var(--brand-coral)';
+}
+
+export function toneCssVars(tone: SectorBubbleToneLevel): {
+  bg: string;
+  stroke: string;
+  name: string;
+  fg: string;
+  sub: string;
+} {
+  return {
+    bg: `var(--hm-${tone}-bg)`,
+    stroke: `var(--hm-${tone}-stroke)`,
+    name: `var(--hm-${tone}-name)`,
+    fg: `var(--hm-${tone}-fg)`,
+    sub: `var(--hm-${tone}-sub)`,
+  };
+}
+
+export function resolveVolumeActivityLabel(pct: number | undefined): string | null {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+  if (pct >= 10) return '활발';
+  if (pct <= -10) return '한산';
+  return '보통';
+}
 
 export const BUBBLE_LENS_SIZE = 360;
 export const BUBBLE_LENS_CX = 180;

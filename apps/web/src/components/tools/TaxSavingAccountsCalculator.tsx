@@ -1,12 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  trackShareEngage,
+  trackShareLanding,
   trackToolFirstInteract,
   trackToolOptionSelect,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
 import {
+  ACCOUNT_PRESET_SHARE_LABELS,
+  buildTaxSavingAccountsShareUrl,
+  formatSignedPct,
+  type TaxSavingAccountsScorecardShare,
+} from '../../lib/share/share-codec.js';
+import {
   ACCOUNT_PRESETS,
   ACCOUNT_STRATEGY_LABELS,
+  SALARY_BRACKET_RULES,
   simulateTaxSavingAccounts,
   type AccountPresetId,
   type AccountStrategyCode,
@@ -20,8 +29,11 @@ import {
   parseNumericDraft,
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
-import { formatKrwKorean } from '../../lib/tools/share-card-canvas.js';
+import { formatKrwKorean } from '../../lib/tools/format-krw.js';
+import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
+import { ToolResultPanel } from './ToolResultPanel.js';
+import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 
 const STRATEGY_COLORS: Record<AccountStrategyCode, string> = {
   combo_optimal: 'var(--strat-combo)',
@@ -353,26 +365,73 @@ function StrategyGapChart({
   );
 }
 
-export function TaxSavingAccountsCalculator() {
-  const [activePreset, setActivePreset] = useState<AccountPresetId | null>('sp500');
+interface TaxSavingAccountsCalculatorProps {
+  initialRankingsByBand?: Record<SalaryBracket, ToolRankingSnapshot>;
+  shareUrl?: string;
+  initialSharedBenchmark?: TaxSavingAccountsScorecardShare | null;
+}
+
+export function TaxSavingAccountsCalculator({
+  initialRankingsByBand,
+  shareUrl = 'https://roundfolio.net/tools/tax-saving-accounts',
+  initialSharedBenchmark = null,
+}: TaxSavingAccountsCalculatorProps = {}) {
+  const initialPresetObj = ACCOUNT_PRESETS.find(
+    (p) => p.id === (initialSharedBenchmark?.presetId ?? 'sp500'),
+  ) ?? ACCOUNT_PRESETS[0]!;
+  const [activePreset, setActivePreset] = useState<AccountPresetId | null>(initialPresetObj.id);
   const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>('under_50m');
   const [monthlyMan, setMonthlyMan] = useState<number>(50);
-  const [horizonYears, setHorizonYears] = useState<number>(15);
-  const [annualPriceReturnPct, setAnnualPriceReturnPct] = useState<number>(7.5);
-  const [priceReturnDraft, setPriceReturnDraft] = useState<string>('7.5');
-  const [annualDividendYieldPct, setAnnualDividendYieldPct] = useState<number>(1.3);
-  const [dividendYieldDraft, setDividendYieldDraft] = useState<string>('1.3');
+  const [horizonYears, setHorizonYears] = useState<number>(
+    initialSharedBenchmark?.horizonYears ?? initialPresetObj.horizonYears,
+  );
+  const [annualPriceReturnPct, setAnnualPriceReturnPct] = useState<number>(
+    initialPresetObj.annualPriceReturnPct,
+  );
+  const [priceReturnDraft, setPriceReturnDraft] = useState<string>(
+    String(initialPresetObj.annualPriceReturnPct),
+  );
+  const [annualDividendYieldPct, setAnnualDividendYieldPct] = useState<number>(
+    initialPresetObj.annualDividendYieldPct,
+  );
+  const [dividendYieldDraft, setDividendYieldDraft] = useState<string>(
+    String(initialPresetObj.annualDividendYieldPct),
+  );
   const [withdrawalMode, setWithdrawalMode] = useState<WithdrawalMode>('pension_55');
   const [reinvestTaxCredit, setReinvestTaxCredit] = useState<boolean>(true);
   const [enableIsaToPensionTransfer, setEnableIsaToPensionTransfer] = useState<boolean>(true);
-  const [selectedStrategy, setSelectedStrategy] = useState<AccountStrategyCode>('combo_optimal');
+  const [selectedStrategy, setSelectedStrategy] = useState<AccountStrategyCode>(
+    initialSharedBenchmark?.strategyCode ?? 'combo_optimal',
+  );
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const hasTrackedInteractRef = useRef<boolean>(false);
+  const trackedLandingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!initialSharedBenchmark || trackedLandingRef.current) return;
+    trackedLandingRef.current = true;
+    trackShareLanding({
+      surface: 'tax_saving_accounts',
+      shareKind: 'scorecard',
+      sharedRefId: `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`,
+    });
+  }, [initialSharedBenchmark]);
 
   const recordFirstInteract = (trigger: ToolInteractTrigger) => {
     if (hasTrackedInteractRef.current) return;
     hasTrackedInteractRef.current = true;
-    trackToolFirstInteract('tax-saving-accounts', trigger);
+    trackToolFirstInteract(
+      'tax-saving-accounts',
+      trigger,
+      initialSharedBenchmark ? { fromShare: true } : undefined,
+    );
+    if (initialSharedBenchmark) {
+      trackShareEngage({
+        surface: 'tax_saving_accounts',
+        shareKind: 'scorecard',
+        action: trigger,
+      });
+    }
   };
 
   const result = useMemo(
@@ -491,11 +550,86 @@ export function TaxSavingAccountsCalculator() {
     over_55m: '5,500만 초과',
   };
 
+  const vsDirectPct =
+    directResult.netAfterTaxKrw > 0
+      ? Math.round(
+          ((selected.netAfterTaxKrw - directResult.netAfterTaxKrw) / directResult.netAfterTaxKrw) *
+            100,
+        )
+      : 0;
+
+  const shareOrigin = useMemo(() => {
+    try {
+      return new URL(shareUrl).origin;
+    } catch {
+      return 'https://roundfolio.net';
+    }
+  }, [shareUrl]);
+
+  const fallbackRankingsByBand = useMemo(() => {
+    if (initialRankingsByBand) return initialRankingsByBand;
+    const empty = (band: SalaryBracket): ToolRankingSnapshot => ({
+      toolId: 'tax-saving-accounts',
+      requestedBand: band,
+      effectiveBand: band,
+      mode: 'baseline',
+      totalToolSubmissions: 0,
+      effectiveSampleCount: 0,
+      liveThreshold: 100,
+      bandFallbackToAll: false,
+      strategies: [],
+      efficiencyBuckets: [],
+    });
+    return {
+      under_50m: empty('under_50m'),
+      band_50m_55m: empty('band_50m_55m'),
+      over_55m: empty('over_55m'),
+    };
+  }, [initialRankingsByBand]);
+
+  const selectedDiffKrw = selected.vsDirectAdvantageKrw;
+  const formattedSignedDiffKrw =
+    selectedDiffKrw > 0 ? `+${formatKrwKorean(selectedDiffKrw)}` : formatKrwKorean(selectedDiffKrw);
+  const vsDirectLabel = vsDirectPct < 0 ? '직투 대비 세후 격차' : '직투 대비 세후 우위';
+  const accountGradeCaption =
+    selectedStrategy === 'direct_only'
+      ? '미국 직투 단독 기준선입니다. 절세계좌 조합과 세후 실수령액 차이를 비교해 보세요.'
+      : selectedDiffKrw > 0
+        ? `미국 직투보다 세후 실수령액이 ${formatSignedPct(vsDirectPct)} 유리합니다.`
+        : selectedDiffKrw < 0
+          ? `현재 조건에서는 미국 직투가 세후 ${formatSignedPct(Math.abs(vsDirectPct))} 유리합니다.`
+          : '현재 조건에서는 미국 직투와 세후 실수령액이 같습니다.';
+
+  const accountPrivacyMetrics = [
+    { label: '선택 계좌 전략', value: ACCOUNT_STRATEGY_LABELS[selectedStrategy] },
+    { label: vsDirectLabel, value: formatSignedPct(vsDirectPct) },
+    {
+      label: '비교 조건',
+      value: `${activePreset ? `${ACCOUNT_PRESET_SHARE_LABELS[activePreset]} · ` : ''}${horizonYears}년`,
+    },
+  ];
+
+  const accountAmountMetrics = [
+    { label: '선택 전략 세후 실수령', value: formatKrwKorean(selected.netAfterTaxKrw) },
+    { label: '미국 직투 세후 실수령', value: formatKrwKorean(directResult.netAfterTaxKrw) },
+    {
+      label: '직투 대비 세후 격차',
+      value: formattedSignedDiffKrw,
+    },
+  ];
+
   return (
-    <div
-      data-testid="tax-saving-accounts-calculator"
-      className="mx-auto w-full max-w-[760px]"
-    >
+    <div data-testid="tax-saving-accounts-calculator" className="space-y-5">
+      {initialSharedBenchmark && (
+        <ToolSharedBenchmarkBanner
+          kind="tax_saving_accounts"
+          benchmark={initialSharedBenchmark}
+          strategyLabel={ACCOUNT_STRATEGY_LABELS[initialSharedBenchmark.strategyCode]}
+          myGrade={result.grade}
+          myVsDirectPct={vsDirectPct}
+        />
+      )}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}
       <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
         {/* 1. Compact 1-Line Investment Presets */}
@@ -1083,6 +1217,45 @@ export function TaxSavingAccountsCalculator() {
           만기 해지·재가입을 기본 반영하며, 2025년 개정 외국납부세액 선환급 폐지에 따라 미국 배당금
           15% 원천징수를 선차감해 계산합니다.
         </p>
+      </div>
+
+      <ToolResultPanel
+        toolId="tax-saving-accounts"
+        toolTitle="절세계좌 시뮬레이터"
+        grade={result.grade}
+        gradeCaption={accountGradeCaption}
+        headlineLabel="직투 대비 세후 격차"
+        headlineValue={formattedSignedDiffKrw}
+        subCaption={`${ACCOUNT_STRATEGY_LABELS[selectedStrategy]} · 직투 대비 ${formatSignedPct(vsDirectPct)} (${horizonYears}년)`}
+        profileBand={result.profileBand}
+        profileBandLabel={`총급여 ${SALARY_BRACKET_RULES[salaryBracket].label}`}
+        strategyCode={result.strategyCode}
+        strategyLabel={ACCOUNT_STRATEGY_LABELS[result.strategyCode]}
+        efficiencyBucket={result.efficiencyBucket}
+        canSubmitRanking={true}
+        shareUrl={shareUrl}
+        buildShareUrl={(tp) =>
+          buildTaxSavingAccountsShareUrl(shareOrigin, {
+            grade: result.grade,
+            strategyCode: result.strategyCode,
+            vsDirectPct,
+            horizonYears,
+            presetId: activePreset ?? undefined,
+            topPercentile: tp,
+          })
+        }
+        shareHeadlineLabel={vsDirectLabel}
+        shareHeadlineValue={formatSignedPct(vsDirectPct)}
+        shareMetrics={accountAmountMetrics}
+        privacySafeMetrics={accountPrivacyMetrics}
+        optionalAmountToggleLabel="예상 세후 격차 함께 표시"
+        optionalAmountHeadline={{
+          label: '직투 대비 세후 격차',
+          value: formattedSignedDiffKrw,
+        }}
+        initialRanking={fallbackRankingsByBand[salaryBracket]}
+        initialRankingsByBand={fallbackRankingsByBand}
+      />
       </div>
     </div>
   );

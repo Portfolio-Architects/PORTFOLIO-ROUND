@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isSectorCode,
   THESIS_STATUS_LABELS,
@@ -6,6 +6,7 @@ import {
   type SectorRecord,
   type ThesisStatus,
 } from '@second-order/shared/client';
+import { trackShareEngage } from '../lib/analytics-events.js';
 import {
   filterFeedAndReconcileDonut,
   HOME_FEED_PAGE_SIZE,
@@ -16,7 +17,7 @@ import {
   type FeedThesisFilter,
   type UnifiedFeedItem,
 } from '../lib/feed-filter.js';
-import type { SectorFlowSnapshot } from '../lib/sector-flow.js';
+import type { SectorFlowPeriod, SectorFlowSnapshot } from '../lib/sector-flow.js';
 import { SignatureDonut } from './SignatureDonut.js';
 import { UnifiedFeed } from './UnifiedFeed.js';
 
@@ -51,6 +52,8 @@ interface HomeDashboardProps {
     thesisStatus: FeedThesisFilter;
     query: string;
   };
+  initialFlowPeriod?: SectorFlowPeriod;
+  fromSharedHome?: boolean;
   serverNowMs: number;
 }
 
@@ -76,6 +79,8 @@ export function HomeDashboard({
   adConfig,
   features,
   initialFilter,
+  initialFlowPeriod = '1d',
+  fromSharedHome = false,
   serverNowMs,
 }: HomeDashboardProps) {
   const [period, setPeriod] = useState<FeedPeriod>(initialFilter.period);
@@ -87,13 +92,28 @@ export function HomeDashboard({
   const [thesisStatus, setThesisStatus] = useState<FeedThesisFilter>(initialFilter.thesisStatus);
   const [query, setQuery] = useState<string>(initialFilter.query);
   const [visibleLimit, setVisibleLimit] = useState<number>(HOME_FEED_PAGE_SIZE);
+  const hasSyncedOnceRef = useRef(false);
+  const trackedShareEngageRef = useRef(false);
+
+  const handleShareEngage = useCallback(
+    (action: string) => {
+      if (!fromSharedHome || trackedShareEngageRef.current) return;
+      trackedShareEngageRef.current = true;
+      trackShareEngage({
+        surface: 'home',
+        shareKind: 'sector_flow',
+        action,
+      });
+    },
+    [fromSharedHome],
+  );
 
   const sectorsByCode = useMemo(
     () => new Map<SectorCode, SectorRecord>(sectors.map((s) => [s.code, s])),
     [sectors],
   );
 
-  // Sync URL query params without full page reload (default period is 'all')
+  // Sync URL query params without full page reload (preserve initial ?sh=1&fp=... landing until user filters)
   useEffect(() => {
     const params = new URLSearchParams();
     if (period !== 'all') params.set('period', period);
@@ -104,9 +124,22 @@ export function HomeDashboard({
     if (query.trim()) params.set('q', query.trim());
 
     const qs = params.toString();
+    if (!hasSyncedOnceRef.current) {
+      hasSyncedOnceRef.current = true;
+      if (!qs && fromSharedHome) return;
+    }
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, '', nextUrl);
-  }, [period, contentType, market, selectedSector, thesisStatus, query, features.enableColumnsTab]);
+  }, [
+    period,
+    contentType,
+    market,
+    selectedSector,
+    thesisStatus,
+    query,
+    features.enableColumnsTab,
+    fromSharedHome,
+  ]);
 
   // Keep desktop header search & mobile quick search drawer synced with feed query
   useEffect(() => {
@@ -234,12 +267,24 @@ export function HomeDashboard({
           onSelectSector={setSelectedSector}
           title={texts.donutTitle}
           enableMap={features.enableMap}
+          initialPeriod={initialFlowPeriod}
+          fromSharedHome={fromSharedHome}
+          onShareEngage={handleShareEngage}
         />
       </aside>
 
       {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
       <div
         data-feed-section
+        onClick={(ev) => {
+          if (
+            (ev.target as Element | null)?.closest(
+              'a[href^="/briefings/"], a[href^="/columns/"], a[data-company-chip]',
+            )
+          ) {
+            handleShareEngage('open_content');
+          }
+        }}
         className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9"
       >
         <section className="border-b border-[var(--border-ink)] pb-3.5">

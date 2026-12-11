@@ -1,4 +1,10 @@
+import {
+  trackBriefingShare,
+  trackShareEngage,
+  trackShareLanding,
+} from './analytics-events.js';
 import { copyTextToClipboard } from './clipboard.js';
+import type { BriefingCardCompanyItem } from './share/briefing-card-canvas.js';
 import { prefetchStockChart } from './stock-chart-client-cache.js';
 import { initUsdKrwTooltips } from './usd-krw-converter.js';
 
@@ -142,7 +148,7 @@ export function initCopyLinkButtons(): void {
   for (const btn of buttons) {
     let resetTimer: number | undefined;
     btn.addEventListener('click', async () => {
-      const url = window.location.href;
+      const url = btn.dataset.shareUrl || window.location.href;
       const copied = await copyTextToClipboard(url);
 
       const labelEl = btn.querySelector<HTMLElement>('[data-copy-label]');
@@ -150,6 +156,13 @@ export function initCopyLinkButtons(): void {
       if (copied) {
         btn.dataset.copied = 'true';
         if (labelEl) labelEl.textContent = '복사됨';
+        if (btn.dataset.shareSlug) {
+          trackBriefingShare({
+            slug: btn.dataset.shareSlug,
+            sectorCode: btn.dataset.shareSector || 'other',
+            method: 'copy_link',
+          });
+        }
       } else if (labelEl) {
         labelEl.textContent = '복사 실패';
       }
@@ -268,13 +281,22 @@ export function reinitArticleBodyEnhancements(nextToc?: LiveTocHeadingItem[]): v
 let bodyUpdateListenerBound = false;
 let companyLinkDragGuardBound = false;
 
+function resolveClickTargetElement(target: EventTarget | null): Element | null {
+  if (!target || typeof target !== 'object') return null;
+  if (typeof (target as Element).closest === 'function') {
+    return target as Element;
+  }
+  const parent = (target as Node).parentElement;
+  return parent && typeof parent.closest === 'function' ? parent : null;
+}
+
 export function initCompanyInlineLinkDragGuard(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (companyLinkDragGuardBound) return;
   companyLinkDragGuardBound = true;
 
   document.addEventListener('click', (ev) => {
-    const target = ev.target as Element | null;
+    const target = resolveClickTargetElement(ev.target);
     if (!target?.closest('a.company-inline-link')) return;
     if (window.getSelection?.()?.toString().trim()) {
       ev.preventDefault();
@@ -307,11 +329,159 @@ export function initStockChartDetailsPrefetch(): void {
   }
 }
 
+interface BriefingShareBarPayload {
+  slug: string;
+  sectorCode: string;
+  sectorLabel: string;
+  accentHex?: string;
+  title: string;
+  publishedDate: string;
+  takeaway: string;
+  checkpoints: string[];
+  companies: BriefingCardCompanyItem[];
+  shareUrl: string;
+  fromSharedLink?: boolean;
+}
+
+export const BRIEFING_SHARE_ENGAGE_CLICK_SELECTOR = [
+  'a[data-detail-company-chip]',
+  'a.company-inline-link',
+  'a[href^="/companies/"]',
+  'a[href^="/briefings/"]',
+  'a[href^="/tools"]',
+  'a[href^="/investor-life"]',
+  'a[data-testid="detail-research-topic-link"]',
+].join(', ');
+
+export function initBriefingShareBar(): void {
+  const bar = document.querySelector<HTMLElement>('[data-briefing-share-payload]');
+  if (!bar || bar.dataset.shareBound === 'true') return;
+  bar.dataset.shareBound = 'true';
+
+  let payload: BriefingShareBarPayload;
+  try {
+    payload = JSON.parse(bar.dataset.briefingSharePayload ?? '') as BriefingShareBarPayload;
+  } catch {
+    return;
+  }
+  if (!payload || !payload.slug) return;
+  const data = payload;
+
+  if (data.fromSharedLink) {
+    trackShareLanding({ surface: 'briefing', shareKind: 'summary', sharedRefId: data.slug });
+    let engaged = false;
+    const fireEngage = (action: 'read_mid' | 'open_content') => {
+      if (engaged) return;
+      engaged = true;
+      trackShareEngage({
+        surface: 'briefing',
+        shareKind: 'summary',
+        action,
+        useBeacon: action === 'open_content',
+      });
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('click', onClick);
+    };
+    const onScroll = () => {
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      if (h > 0 && window.scrollY / h >= 0.5) fireEngage('read_mid');
+    };
+    const onClick = (ev: MouseEvent) => {
+      if (ev.defaultPrevented) return;
+      const target = resolveClickTargetElement(ev.target);
+      const matched = target?.closest(BRIEFING_SHARE_ENGAGE_CLICK_SELECTOR);
+      if (!matched) return;
+      if (
+        matched.classList?.contains('company-inline-link') &&
+        window.getSelection?.()?.toString().trim()
+      ) {
+        return;
+      }
+      fireEngage('open_content');
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('click', onClick, { passive: true });
+  }
+
+  const cardBtn = bar.querySelector<HTMLButtonElement>('[data-briefing-card-btn]');
+  if (cardBtn) {
+    let busy = false;
+    let cardResetTimer: number | undefined;
+    cardBtn.addEventListener('click', async () => {
+      if (busy) return;
+      if (cardResetTimer) window.clearTimeout(cardResetTimer);
+      busy = true;
+      cardBtn.disabled = true;
+      cardBtn.textContent = '카드 생성 중';
+      try {
+        const [{ renderBriefingSummaryCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
+          import('./share/briefing-card-canvas.js'),
+          import('./share/web-share.js'),
+        ]);
+        const dataUrl = await renderBriefingSummaryCardPngDataUrl(data);
+        const safeSlug = data.slug.replace(/[^a-z0-9-_]/gi, '').slice(0, 48) || 'note';
+        const outcome = await shareImageOrDownload({
+          dataUrl,
+          filename: `round-briefing-${safeSlug}.png`,
+          title: data.title,
+          text: `${data.title} · 라운드 리서치`,
+          url: data.shareUrl,
+        });
+        if (outcome === 'native_share_image' || outcome === 'download_png') {
+          trackBriefingShare({ slug: data.slug, sectorCode: data.sectorCode, method: outcome });
+          cardBtn.textContent = outcome === 'native_share_image' ? '공유 완료' : '요약 카드 저장됨';
+        } else {
+          cardBtn.textContent = '요약 카드 공유';
+        }
+      } catch {
+        cardBtn.textContent = '저장 실패';
+      } finally {
+        busy = false;
+        cardBtn.disabled = false;
+        cardResetTimer = window.setTimeout(() => {
+          cardBtn.textContent = '요약 카드 공유';
+        }, 2400);
+      }
+    });
+  }
+
+  const linkBtn = bar.querySelector<HTMLButtonElement>('[data-briefing-link-btn]');
+  if (linkBtn) {
+    let timer: number | undefined;
+    linkBtn.addEventListener('click', async () => {
+      try {
+        const { shareTextOrCopy } = await import('./share/web-share.js');
+        const outcome = await shareTextOrCopy({
+          title: data.title,
+          text: `${data.title} · 라운드 리서치`,
+          url: data.shareUrl,
+          clipboardText: data.shareUrl,
+          fallbackMethod: 'copy_link',
+        });
+        if (outcome === 'cancelled' || outcome === 'failed') return;
+        trackBriefingShare({
+          slug: data.slug,
+          sectorCode: data.sectorCode,
+          method: outcome === 'native_share' ? 'native_share' : 'copy_link',
+        });
+        linkBtn.textContent = outcome === 'native_share' ? '공유 완료' : '복사됨';
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          linkBtn.textContent = '링크 복사';
+        }, 2000);
+      } catch {
+        // Ignore transient share runtime errors
+      }
+    });
+  }
+}
+
 export function initArticleReadingUx(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   initReadingProgressBar();
   initTocScrollSpy();
   initCopyLinkButtons();
+  initBriefingShareBar();
   initMobileTocAutoClose();
   initUsdKrwTooltips();
   initEditorialLoopDiagrams();

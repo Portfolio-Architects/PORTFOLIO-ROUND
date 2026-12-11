@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   trackLifeEndingReaction,
   trackLifeShare,
   trackLifeStatsSubmit,
 } from '../../lib/analytics-events.js';
-import { copyTextToClipboard } from '../../lib/clipboard.js';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from '../../lib/investor-life/birth.js';
 import {
@@ -15,7 +14,12 @@ import {
 import type { InvestorLifeStatsSnapshot } from '../../lib/investor-life/stats.js';
 import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type { BirthTierId, LifeSimState, LifeStats } from '../../lib/investor-life/types.js';
+import {
+  buildInvestorLifeChallengeUrl,
+  type InvestorLifeChallengeShare,
+} from '../../lib/share/share-codec.js';
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
+import { InvestorLifeChallengeComparison } from './InvestorLifeChallengeComparison.tsx';
 import { InvestorLifeChart } from './InvestorLifeChart.tsx';
 import {
   ENDING_REACTION_OPTIONS,
@@ -29,6 +33,7 @@ export interface InvestorLifeEpilogueStageProps {
   simState: LifeSimState;
   shareUrl: string;
   runId: string;
+  activeChallenge?: InvestorLifeChallengeShare | null;
   activeTierStats: InvestorLifeStatsSnapshot;
   archive: LifeArchiveStorage;
   archiveOpen: boolean;
@@ -41,6 +46,7 @@ export default function InvestorLifeEpilogueStage({
   simState,
   shareUrl,
   runId,
+  activeChallenge = null,
   activeTierStats,
   archive,
   archiveOpen,
@@ -51,8 +57,9 @@ export default function InvestorLifeEpilogueStage({
   const [recordStatus, setRecordStatus] = useState<
     'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'
   >('idle');
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'shared'>('idle');
   const [pngBusy, setPngBusy] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
   const [reactionCode, setReactionCode] = useState<TelemetryReactionCode | null>(null);
   const [reactionBusy, setReactionBusy] = useState(false);
 
@@ -132,23 +139,61 @@ export default function InvestorLifeEpilogueStage({
     }
   }, [simState.profile.birthTier, result, recordStatus, onUpdateTierStats]);
 
-  const handleCopyShareText = useCallback(async () => {
-    const { buildInvestorLifeShareText } = await import(
-      '../../lib/investor-life/share-card-canvas.js'
-    );
-    const text = buildInvestorLifeShareText({ state: simState, shareUrl });
-    const copied = await copyTextToClipboard(text);
-    if (copied && result) {
-      trackLifeShare({
-        method: 'copy_text',
-        lifeAxis: result.openEnding.lifeAxis,
-        birthTier: simState.profile.birthTier,
-        wealthBand: result.openEnding.wealthBand,
-      });
+  const challengeShareUrl = useMemo(() => {
+    let origin = 'https://roundfolio.net';
+    try {
+      origin = new URL(shareUrl).origin;
+    } catch {
+      if (typeof window !== 'undefined' && window.location?.origin) {
+        origin = window.location.origin;
+      }
     }
-    setCopyStatus('copied');
-    setTimeout(() => setCopyStatus('idle'), 2400);
-  }, [result, simState, shareUrl]);
+    return buildInvestorLifeChallengeUrl(origin, simState);
+  }, [shareUrl, simState]);
+
+  const handleCopyShareText = useCallback(async () => {
+    if (import.meta.env.SSR) return;
+    try {
+      const [{ buildInvestorLifeShareText }, { shareTextOrCopy }] = await Promise.all([
+        import('../../lib/investor-life/share-card-canvas.js'),
+        import('../../lib/share/web-share.js'),
+      ]);
+      const clipboardText = buildInvestorLifeShareText({
+        state: simState,
+        shareUrl: challengeShareUrl,
+        isChallengeLink: true,
+        includeUrl: true,
+      });
+      const nativeText = buildInvestorLifeShareText({
+        state: simState,
+        shareUrl: challengeShareUrl,
+        isChallengeLink: true,
+        includeUrl: false,
+      });
+      const outcome = await shareTextOrCopy({
+        title: `라운드 투자 인생 도전장 (${result?.openEnding.lifeAxisLabel ?? ''})`,
+        text: nativeText,
+        url: challengeShareUrl,
+        clipboardText,
+        fallbackMethod: 'copy_text',
+      });
+      if (outcome === 'cancelled' || outcome === 'failed') return;
+      if (result) {
+        trackLifeShare({
+          method: outcome === 'native_share' ? 'native_share' : 'copy_text',
+          lifeAxis: result.openEnding.lifeAxis,
+          birthTier: simState.profile.birthTier,
+          wealthBand: result.openEnding.wealthBand,
+          hasChallengeLink: true,
+        });
+      }
+      setCopyStatus(outcome === 'native_share' ? 'shared' : 'copied');
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyStatus('idle'), 2400);
+    } catch {
+      // Ignore transient share runtime errors
+    }
+  }, [result, simState, challengeShareUrl]);
 
   const handleSelectReaction = useCallback(
     async (code: TelemetryReactionCode) => {
@@ -182,26 +227,38 @@ export default function InvestorLifeEpilogueStage({
   );
 
   const handleDownloadPng = useCallback(async () => {
-    if (!result || pngBusy) return;
+    if (import.meta.env.SSR || !result || pngBusy) return;
     setPngBusy(true);
     try {
-      const { downloadInvestorLifeCardPng } = await import(
-        '../../lib/investor-life/share-card-canvas.js'
-      );
-      await downloadInvestorLifeCardPng(
-        { state: simState, shareUrl },
-        `round-life-${simState.profile.birthYear}-${result.finalAge}y-${result.openEnding.lifeAxis}.png`,
-      );
-      trackLifeShare({
-        method: 'download_png',
-        lifeAxis: result.openEnding.lifeAxis,
-        birthTier: simState.profile.birthTier,
-        wealthBand: result.openEnding.wealthBand,
+      const [{ renderInvestorLifeCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
+        import('../../lib/investor-life/share-card-canvas.js'),
+        import('../../lib/share/web-share.js'),
+      ]);
+      const dataUrl = await renderInvestorLifeCardPngDataUrl({
+        state: simState,
+        shareUrl: challengeShareUrl,
       });
+      const outcome = await shareImageOrDownload({
+        dataUrl,
+        filename: `round-life-${simState.profile.birthYear}-${result.finalAge}y-${result.openEnding.lifeAxis}.png`,
+        title: `라운드 투자 인생 기록 (${result.openEnding.lifeAxisLabel})`,
+        url: challengeShareUrl,
+      });
+      if (outcome === 'native_share_image' || outcome === 'download_png') {
+        trackLifeShare({
+          method: outcome,
+          lifeAxis: result.openEnding.lifeAxis,
+          birthTier: simState.profile.birthTier,
+          wealthBand: result.openEnding.wealthBand,
+          hasChallengeLink: true,
+        });
+      }
+    } catch {
+      // Ignore canvas/share failure without unhandled rejection
     } finally {
       setPngBusy(false);
     }
-  }, [simState, result, shareUrl, pngBusy]);
+  }, [simState, result, challengeShareUrl, pngBusy]);
 
   if (!result) return null;
 
@@ -316,6 +373,10 @@ export default function InvestorLifeEpilogueStage({
           {result.peerComparisonLine}
         </p>
 
+        {activeChallenge && (
+          <InvestorLifeChallengeComparison challenge={activeChallenge} myResult={result} />
+        )}
+
         {/* Final 4-Axis Stats */}
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {STAT_KEYS.map((key) => {
@@ -343,11 +404,17 @@ export default function InvestorLifeEpilogueStage({
         <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-[var(--border-hairline)] pt-5">
           <button
             type="button"
-            data-testid="il-play-again-btn"
-            onClick={onPlayAgain}
+            data-testid="il-copy-text-btn"
+            onClick={handleCopyShareText}
             className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-5 py-3 text-[13.5px] font-bold text-[var(--surface-content)] transition-opacity hover:opacity-90"
           >
-            새로운 인생 태어나기
+            {copyStatus === 'copied'
+              ? '복사됨'
+              : copyStatus === 'shared'
+                ? '공유 완료'
+                : activeChallenge
+                  ? '맞도전장 공유하기'
+                  : '도전장 공유하기'}
           </button>
           <button
             type="button"
@@ -360,11 +427,11 @@ export default function InvestorLifeEpilogueStage({
           </button>
           <button
             type="button"
-            data-testid="il-copy-text-btn"
-            onClick={handleCopyShareText}
+            data-testid="il-play-again-btn"
+            onClick={onPlayAgain}
             className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 text-[13px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
           >
-            {copyStatus === 'copied' ? '복사됨' : '결과 텍스트 복사'}
+            새로운 인생 태어나기
           </button>
         </div>
 
