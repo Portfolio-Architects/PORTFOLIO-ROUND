@@ -13,12 +13,15 @@ import type {
 export const ARCHIVE_STORAGE_KEY_V2 = 'round-investor-life-archive-v2';
 export const LEGACY_CODEX_STORAGE_KEY_V1 = 'round-investor-life-codex-v1';
 export const MAX_ARCHIVE_ENTRIES = 200;
+export const RECENT_OPENINGS_STORAGE_KEY = 'round-il-recent-openings';
+export const MAX_RECENT_OPENINGS = 9;
 
 export interface LifeArchiveRecord {
   id: string;
   runSignature: string;
   savedAt: string;
   seed: number;
+  characterName?: string;
   birthYear: number;
   finalYear: number;
   birthCityName: string;
@@ -57,6 +60,7 @@ interface LegacyCodexStorageV1 {
 interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 function getBrowserStorage(storageOverride?: StorageLike | null): StorageLike | null {
@@ -213,6 +217,7 @@ export function buildArchiveRecordFromState(
     runSignature,
     savedAt,
     seed: profile.seed,
+    characterName: profile.characterName,
     birthYear: profile.birthYear,
     finalYear: result.finalYear,
     birthCityName: getAdaptiveCityLabel(profile.birthCityName, profile.birthYear),
@@ -247,4 +252,133 @@ export function appendLifeArchiveRecord(
   };
   writeLifeArchive(next, storageOverride);
   return { archive: next, added: true };
+}
+
+let recentOpeningsMemoryFallback: string[] = [];
+
+export interface RecentOpeningStorageOptions {
+  primary?: StorageLike | null;
+  fallback?: StorageLike | null;
+  memoryFallback?: string[];
+}
+
+function parseRecentOpeningIds(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .slice(0, MAX_RECENT_OPENINGS);
+  } catch {
+    return null;
+  }
+}
+
+function getDefaultPrimaryStorage(): StorageLike | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function getDefaultFallbackStorage(): StorageLike | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads recently played Age-0 opening IDs from localStorage (persists across closed tabs),
+ * falling back cleanly to sessionStorage and in-memory state when browser storage is restricted.
+ */
+export function readRecentOpeningIds(options?: RecentOpeningStorageOptions): string[] {
+  const memory = options?.memoryFallback ?? recentOpeningsMemoryFallback;
+  const primary = options?.primary !== undefined ? options.primary : getDefaultPrimaryStorage();
+  const fallback = options?.fallback !== undefined ? options.fallback : getDefaultFallbackStorage();
+
+  if (primary) {
+    try {
+      const fromPrimary = parseRecentOpeningIds(primary.getItem(RECENT_OPENINGS_STORAGE_KEY));
+      if (fromPrimary) {
+        if (!options?.memoryFallback) {
+          recentOpeningsMemoryFallback = [...fromPrimary];
+        }
+        return fromPrimary;
+      }
+    } catch {
+      // Fall through to sessionStorage / memory fallback
+    }
+  }
+
+  if (fallback) {
+    try {
+      const fromFallback = parseRecentOpeningIds(fallback.getItem(RECENT_OPENINGS_STORAGE_KEY));
+      if (fromFallback) {
+        if (!options?.memoryFallback) {
+          recentOpeningsMemoryFallback = [...fromFallback];
+        }
+        if (primary) {
+          try {
+            primary.setItem(RECENT_OPENINGS_STORAGE_KEY, JSON.stringify(fromFallback));
+          } catch {
+            // Keep fallback/memory only if primary storage is blocked or full
+          }
+        }
+        return fromFallback;
+      }
+    } catch {
+      // Fall through to memory fallback
+    }
+  }
+
+  return memory.slice(0, MAX_RECENT_OPENINGS);
+}
+
+/**
+ * Persists recently played Age-0 opening IDs to localStorage with automatic fallback to
+ * sessionStorage and in-memory buffer if storage throws (quota/private browsing).
+ */
+export function writeRecentOpeningIds(
+  ids: readonly string[],
+  options?: RecentOpeningStorageOptions,
+): void {
+  const sanitized = ids
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .slice(0, MAX_RECENT_OPENINGS);
+  if (options?.memoryFallback) {
+    options.memoryFallback.splice(0, options.memoryFallback.length, ...sanitized);
+  } else {
+    recentOpeningsMemoryFallback = [...sanitized];
+  }
+
+  const serialized = JSON.stringify(sanitized);
+  const primary = options?.primary !== undefined ? options.primary : getDefaultPrimaryStorage();
+  if (primary) {
+    try {
+      primary.setItem(RECENT_OPENINGS_STORAGE_KEY, serialized);
+      return;
+    } catch {
+      // Clear any stale entry in primary so subsequent reads see the fresher fallback/memory state
+      try {
+        primary.removeItem?.(RECENT_OPENINGS_STORAGE_KEY);
+      } catch {
+        // Ignore storage removal errors
+      }
+    }
+  }
+
+  const fallback = options?.fallback !== undefined ? options.fallback : getDefaultFallbackStorage();
+  if (fallback) {
+    try {
+      fallback.setItem(RECENT_OPENINGS_STORAGE_KEY, serialized);
+    } catch {
+      // Memory fallback already updated above
+    }
+  }
 }

@@ -59,6 +59,11 @@ export function InvestorLifeArchiveDrawer({
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11.5px] text-[var(--ink-muted)]">
+                    {rec.characterName && (
+                      <span className="font-semibold text-[var(--ink-secondary)]">
+                        {rec.characterName}
+                      </span>
+                    )}
                     <span>
                       <span className="font-mono-num">{rec.birthYear}</span>~
                       <span className="font-mono-num">{rec.finalYear}</span> (

@@ -11,9 +11,13 @@ import {
   FORBIDDEN_AI_PHRASES,
 } from '../src/lib/investor-life/quality-rules.js';
 import {
+  advanceLifeYears,
   createInitialLifeState,
   getActiveLifeEvents,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
   getVisibleChoices,
+  performHubAction,
   resolveYearlyChoice,
   startPlayingLife,
 } from '../src/lib/investor-life/engine.js';
@@ -159,15 +163,27 @@ describe('buildCumulativeImpactModel (선택 누적 영향 패널 간결화)', (
     });
     expect(modernSeniorSkip.skippedNote).toContain('연금과 노후 생활비');
 
-    // End-to-end 20-seed turn-by-turn & final cumulative ledger audit
+    // End-to-end 20-seed turn-by-turn & final cumulative ledger audit across the Active RPG loop
     const ended = [];
     for (let s = 1; s <= 20; s += 1) {
       let state = startPlayingLife(createInitialLifeState(s * 7919 + 31));
       let guard = 0;
-      while (state.phase === 'playing' && state.currentEvent && guard < 120) {
-        const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+      while (state.phase === 'playing' && guard < 180) {
         const prev = state;
-        const next = resolveYearlyChoice(prev, choices[(s + guard) % choices.length]!.id);
+        let next: LifeSimState;
+        if (state.currentEvent) {
+          const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+          next = resolveYearlyChoice(prev, choices[(s + guard) % choices.length]!.id);
+        } else if (state.turnMode === 'hub') {
+          const playable = getAvailableHubActions(state).filter((a) => !a.disabled && !a.alreadyUsed);
+          if (state.actionsRemaining > 0 && playable.length > 0 && guard % 2 === 0) {
+            next = performHubAction(prev, playable[(s + guard) % playable.length]!.id);
+          } else {
+            next = advanceLifeYears(prev, getDefaultTimeStepYears(prev.age));
+          }
+        } else {
+          break;
+        }
         const beat = buildResultBeatIfMajor(prev, next);
         expect(auditTurnLedgerAndBeatConsistency(prev, next, beat)).toEqual([]);
         state = next;
@@ -178,7 +194,7 @@ describe('buildCumulativeImpactModel (선택 누적 영향 패널 간결화)', (
     expect(ended.length).toBe(20);
     expect(auditCumulativeLedgerConsistency(ended)).toEqual([]);
 
-    // Early-retirement turn (career changes to retired at age < 60 with multi-year skip) must NOT claim active saving
+    // Early-retirement turn (career changes to retired at age < 60, followed by multi-year advance) must NOT claim active saving
     const earlyFireEv = getActiveLifeEvents().find((e) => e.id === 'market_fire_10eok_offer')!;
     const preFire = startPlayingLife(createInitialLifeState(20261211));
     const readyFire: LifeSimState = {
@@ -193,12 +209,20 @@ describe('buildCumulativeImpactModel (선택 누적 영향 패널 간결화)', (
     };
     const postFire = resolveYearlyChoice(readyFire, 'accept_early_fire');
     expect(postFire.career).toBe('retired');
-    if (postFire.lastTransition?.skippedNote) {
-      expect(postFire.lastTransition.skippedNote).not.toContain('저축과 복리를');
-      expect(postFire.lastTransition.skippedNote).toContain('보유 자산 수익과 생활비');
-    }
     expect(
       auditTurnLedgerAndBeatConsistency(readyFire, postFire, buildResultBeatIfMajor(readyFire, postFire)),
+    ).toEqual([]);
+    const postFireAdvanced = advanceLifeYears(postFire, 2);
+    if (postFireAdvanced.lastTransition?.skippedNote) {
+      expect(postFireAdvanced.lastTransition.skippedNote).not.toContain('저축과 복리를');
+      expect(postFireAdvanced.lastTransition.skippedNote).toContain('보유 자산 수익과 생활비');
+    }
+    expect(
+      auditTurnLedgerAndBeatConsistency(
+        postFire,
+        postFireAdvanced,
+        buildResultBeatIfMajor(postFire, postFireAdvanced),
+      ),
     ).toEqual([]);
   });
 });

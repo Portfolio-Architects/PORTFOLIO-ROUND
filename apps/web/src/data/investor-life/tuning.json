@@ -35,6 +35,7 @@
     "career_24_first_mentor_budget": 1.65,
     "career_47_company_stock_grant": 1.75,
     "career_33_headhunt_regional_corp": 1.35,
+    "career_34_public_study_leave": 1.75,
     "career_49_contract_renewal": 1.8,
     "career_28_side_hustle": 0.8,
     "career_29_headhunter_scout": 0.75,
@@ -100,7 +101,8 @@
     "life_34_parents_hospital_bill": 0.52,
     "life_42_parents_support_monthly": 1.65,
     "life_35_home_repair_leak": 1.35,
-    "life_51_national_pension_check": 1.65
+    "life_51_national_pension_check": 1.65,
+    "senior_general_seasonal_health": 2.2
   },
   "choiceStatOverrides": {}
 }

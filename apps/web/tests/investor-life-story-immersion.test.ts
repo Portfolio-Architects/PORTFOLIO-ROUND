@@ -4,9 +4,13 @@ import {
   formatTurnDeltaBreakdown,
 } from '../src/components/investor-life/investor-life-ui-helpers.js';
 import {
+  advanceLifeYears,
   ALL_LIFE_EVENTS,
   createInitialLifeState,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
   getVisibleChoices,
+  performHubAction,
   resolveEventDescription,
   resolveYearlyChoice,
   startPlayingLife,
@@ -180,10 +184,23 @@ describe('스토리 몰입 5대 장치 (반복 인물, 기억 콜백, 결과 호
 
     for (let seed = 1001; seed < 1001 + runs; seed += 1) {
       let state = startPlayingLife(createInitialLifeState(seed));
-      while (state.phase === 'playing' && state.currentEvent) {
-        const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
-        const picked = choices[seed % choices.length]!;
-        const next = resolveYearlyChoice(state, picked.id);
+      let guard = 0;
+      while (state.phase === 'playing' && guard < 180) {
+        let next: typeof state;
+        if (state.currentEvent) {
+          const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+          const picked = choices[(seed + guard) % choices.length]!;
+          next = resolveYearlyChoice(state, picked.id);
+        } else if (state.turnMode === 'hub') {
+          const playable = getAvailableHubActions(state).filter((a) => !a.disabled && !a.alreadyUsed);
+          if (state.actionsRemaining > 0 && playable.length > 0 && guard % 2 === 0) {
+            next = performHubAction(state, playable[(seed + guard) % playable.length]!.id);
+          } else {
+            next = advanceLifeYears(state, getDefaultTimeStepYears(state.age));
+          }
+        } else {
+          break;
+        }
         const beat = buildResultBeatIfMajor(state, next);
         if (beat) {
           totalBeats += 1;
@@ -195,6 +212,7 @@ describe('스토리 몰입 5대 장치 (반복 인물, 기억 콜백, 결과 호
         }
         totalTurns += 1;
         state = next;
+        guard += 1;
       }
     }
 

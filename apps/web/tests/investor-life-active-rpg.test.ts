@@ -1,0 +1,940 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_RECENT_OPENINGS,
+  readRecentOpeningIds,
+  RECENT_OPENINGS_STORAGE_KEY,
+  writeRecentOpeningIds,
+} from '../src/lib/investor-life/archive-storage.js';
+import {
+  generateBirthProfile,
+  OPENING_EVENT_IDS,
+} from '../src/lib/investor-life/birth.js';
+import { createFreshBirthPreview } from '../src/lib/investor-life/birth-preview.js';
+import {
+  ACTIONS_PER_PERIOD,
+  advanceLifeYears,
+  ALL_LIFE_EVENTS,
+  buildLifeStateFromProfile,
+  canQuickBuyHome,
+  canTriggerHubEvent,
+  computeNetWorthMan,
+  createInitialLifeState,
+  getAllowedTimeSteps,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
+  getVisibleChoices,
+  HUB_PENSION_CAP_MAN,
+  performHubAction,
+  quickBuyHome,
+  quickSellHome,
+  resolveEventDescription,
+  resolveYearlyChoice,
+  startPlayingLife,
+} from '../src/lib/investor-life/engine.js';
+import { resolveHubAction } from '../src/lib/investor-life/hub-actions.js';
+import {
+  auditCumulativeLedgerConsistency,
+  auditEventPoolIntegrity,
+  auditEventsEraAnachronisms,
+  auditEventWritingCompliance,
+  auditHubActionsQuality,
+  auditOpenEndingConsistency,
+  auditTurnLedgerAndBeatConsistency,
+  DECORATIVE_PUNCTUATION,
+  detectKoreanParticleRoMismatch,
+  detectNamedEntityParticleMismatch,
+  detectOutcomeContextMismatch,
+  ERA_ANACHRONISM_RULES,
+  FORBIDDEN_AI_PHRASES,
+} from '../src/lib/investor-life/quality-rules.js';
+import {
+  getActiveRelationships,
+  getRelationCloseness,
+  settleRelationshipsOneYear,
+} from '../src/lib/investor-life/relationships.js';
+import { deriveLifeStatusProfile } from '../src/lib/investor-life/status-axes.js';
+import { buildResultBeatIfMajor, deriveLifeCast } from '../src/lib/investor-life/story-immersion.js';
+import type { LifeSimState } from '../src/lib/investor-life/types.js';
+
+function driveActiveRpgToAdultHub(stateInput: LifeSimState): {
+  state: LifeSimState;
+  scenes: number;
+} {
+  let state = stateInput;
+  let scenes = 0;
+  while (state.phase === 'playing' && state.age < 20 && state.currentEvent && scenes < 10) {
+    const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+    state = resolveYearlyChoice(state, choices[scenes % choices.length]!.id);
+    scenes += 1;
+  }
+  return { state, scenes };
+}
+
+describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 관계망, 4축 허브, 가변 호흡)', () => {
+  it('고정 돌잡이 사건이 제거되고 12종 오프닝 풀·시드 불변 정체성·연속 5판 비중복 오프닝을 보장한다', () => {
+    expect(ALL_LIFE_EVENTS.some((ev) => ev.id === 'youth_0_birth_cradle')).toBe(false);
+    for (const id of OPENING_EVENT_IDS) {
+      const ev = ALL_LIFE_EVENTS.find((e) => e.id === id);
+      expect(ev, `Missing opening event ${id}`).toBeDefined();
+      expect(ev!.choices.length).toBe(4);
+    }
+
+    // Existing challenge/E2E seeds preserve exact birthYear & deterministic identity
+    const s2026 = generateBirthProfile(20260401).profile;
+    const s7 = generateBirthProfile(7).profile;
+    const s4 = generateBirthProfile(4).profile;
+    expect(s2026.birthYear).toBe(1983);
+    expect(s7.birthYear).toBe(1901);
+    expect(s4.birthYear).toBe(2012);
+
+    // 100 random seeds hit >= 8 distinct opening scenes and zero name collisions with cast
+    const openingsSeen = new Set<string>();
+    for (let i = 1; i <= 100; i += 1) {
+      const { profile } = generateBirthProfile(i * 2654435761 + 17);
+      openingsSeen.add(profile.openingEventId);
+      expect(profile.characterName.length).toBeGreaterThanOrEqual(2);
+      expect(profile.familyBackdrop.length).toBeGreaterThan(10);
+      expect(profile.familyBackdrop).not.toMatch(DECORATIVE_PUNCTUATION);
+      for (const bad of FORBIDDEN_AI_PHRASES) {
+        expect(profile.familyBackdrop).not.toContain(bad);
+      }
+      for (const rule of ERA_ANACHRONISM_RULES) {
+        if (profile.birthYear < rule.minYear) {
+          expect(
+            profile.familyBackdrop,
+            `birthYear=${profile.birthYear} backdrop="${profile.familyBackdrop}"`,
+          ).not.toMatch(rule.term);
+        }
+      }
+      const cast = deriveLifeCast(profile);
+      const given = profile.characterName.slice(1);
+      expect(given).not.toBe(cast.friend);
+      expect(given).not.toBe(cast.partner);
+    }
+    expect(openingsSeen.size).toBeGreaterThanOrEqual(8);
+
+    // Consecutive 8 fresh starts never repeat opening scenes (well beyond 5-run freshness bar)
+    const recent: string[] = [];
+    for (let k = 0; k < 8; k += 1) {
+      const preview = createFreshBirthPreview(recent);
+      expect(recent).not.toContain(preview.profile.openingEventId);
+      recent.unshift(preview.profile.openingEventId);
+    }
+
+    const openingEvents = ALL_LIFE_EVENTS.filter((e) => e.id.startsWith('opening_0_'));
+    expect(auditEventPoolIntegrity(openingEvents)).toEqual([]);
+    expect(auditEventsEraAnachronisms(openingEvents)).toEqual([]);
+    expect(auditEventWritingCompliance(openingEvents)).toEqual([]);
+  });
+
+  it('0세 출생 후 정확히 3번의 유년 핵심 장면을 거쳐 20세 성인 활동 허브로 진입한다', () => {
+    let reachedAdultCount = 0;
+    for (let i = 1; i <= 40; i += 1) {
+      const init = startPlayingLife(createInitialLifeState(i * 7919 + 42));
+      expect(init.age).toBe(0);
+      expect(init.turnMode).toBe('childhood_scene');
+      expect(init.currentEvent?.id).toBe(init.profile.openingEventId);
+      expect(getActiveRelationships(init.relationships).map((m) => m.id)).toEqual([
+        'mother',
+        'father',
+      ]);
+
+      const { state: adult, scenes } = driveActiveRpgToAdultHub(init);
+      if (adult.phase === 'ended') continue; // rare pre-1955 childhood mortality
+      reachedAdultCount += 1;
+      expect(scenes).toBe(3);
+      expect(adult.age).toBe(20);
+      expect(adult.turnMode).toBe('hub');
+      expect(adult.currentEvent).toBeNull();
+      expect(adult.actionsRemaining).toBe(ACTIONS_PER_PERIOD);
+      expect(getRelationCloseness(adult.relationships, 'friend')).toBeGreaterThan(0);
+    }
+    expect(reachedAdultCount).toBeGreaterThanOrEqual(35);
+  });
+
+  it('4축 성인 허브 행동이 시대착오·금지어 0건, 행동력 제한, 관계 연동 및 복식부기 항등식을 만족한다', () => {
+    expect(auditHubActionsQuality()).toEqual([]);
+
+    const init = startPlayingLife(createInitialLifeState(20260401));
+    const { state: adult } = driveActiveRpgToAdultHub(init);
+    expect(adult.turnMode).toBe('hub');
+    expect(adult.actionsRemaining).toBe(2);
+
+    // Every axis provides playable actions at age 20
+    for (const axis of ['career', 'assets', 'relations', 'growth'] as const) {
+      expect(getAvailableHubActions(adult, axis).length).toBeGreaterThanOrEqual(2);
+    }
+
+    // Action 1: get first job -> activates mentor + updates career + ledger conservation
+    const afterJob = performHubAction(adult, 'career_first_job');
+    expect(afterJob.actionsRemaining).toBe(1);
+    expect(afterJob.career).not.toBe('student');
+    expect(afterJob.annualIncomeMan).toBeGreaterThan(0);
+    expect(getRelationCloseness(afterJob.relationships, 'mentor')).toBeGreaterThan(0);
+    expect(auditTurnLedgerAndBeatConsistency(adult, afterJob, null)).toEqual([]);
+
+    // Same action cannot be repeated in the same period
+    expect(performHubAction(afterJob, 'career_first_job')).toBe(afterJob);
+
+    // Action 2: meet new partner -> activates partner + raises ties
+    const tiesBefore = deriveLifeStatusProfile(afterJob).ties;
+    const afterPartner = performHubAction(afterJob, 'rel_find_partner');
+    expect(afterPartner.actionsRemaining).toBe(0);
+    expect(getRelationCloseness(afterPartner.relationships, 'partner')).toBeGreaterThan(0);
+    expect(deriveLifeStatusProfile(afterPartner).ties).toBeGreaterThanOrEqual(tiesBefore);
+    expect(auditTurnLedgerAndBeatConsistency(afterJob, afterPartner, null)).toEqual([]);
+
+    // 3rd action in same period is blocked cleanly until time advances
+    expect(performHubAction(afterPartner, 'growth_exercise_health')).toBe(afterPartner);
+
+    // Variable time pacing: 20~49 allows [1, 2], 50+ allows [3, 5] (default 3 in 50~74, 5 in 75+)
+    expect(getDefaultTimeStepYears(25)).toBe(2);
+    expect(getAllowedTimeSteps(25)).toEqual([1, 2]);
+    expect(getDefaultTimeStepYears(55)).toBe(3);
+    expect(getDefaultTimeStepYears(80)).toBe(5);
+    expect(getAllowedTimeSteps(55)).toEqual([3, 5]);
+
+    // Advance 2 years -> settles market/cashflow/relationships cleanly
+    const afterAdvance = advanceLifeYears(afterPartner, 2);
+    expect(afterAdvance.age).toBeGreaterThanOrEqual(afterPartner.age + 1);
+    expect(afterAdvance.age).toBeLessThanOrEqual(afterPartner.age + 2);
+    expect(auditTurnLedgerAndBeatConsistency(afterPartner, afterAdvance, null)).toEqual([]);
+  });
+
+  it('중요 해(1997 IMF 외환위기·60세 은퇴 갈림길)에서는 가변 시간 넘기기가 해당 연도에 정확히 자동 정지한다', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const base = buildLifeStateFromProfile(
+      { ...profile, birthYear: 1967, birthTier: 'middle', birthRegion: 'seoul_other' },
+      nextRngState,
+      'playing',
+    );
+    const preImf: LifeSimState = {
+      ...base,
+      turnMode: 'hub',
+      currentEvent: null,
+      actionsRemaining: 2,
+      age: 29,
+      year: 1996,
+      career: 'conglomerate',
+      careerTitle: '대기업 대리',
+      annualIncomeMan: 5200,
+      cashMan: 4000,
+      krStockMan: 2000,
+      seenEventIds: [...base.seenEventIds, 'life_29_marriage_decision'],
+    };
+
+    // Request +2 years from 1996 (age 29) -> must auto-stop at 1997 (age 30) for IMF crisis!
+    const stoppedImf = advanceLifeYears(preImf, 2);
+    expect(stoppedImf.year).toBe(1997);
+    expect(stoppedImf.age).toBe(30);
+    expect(stoppedImf.turnMode).toBe('event');
+    expect(stoppedImf.currentEvent).not.toBeNull();
+
+    // Request +5 years from age 58 -> must auto-stop at age 60 for retirement crossroad!
+    const pre60: LifeSimState = {
+      ...preImf,
+      age: 58,
+      year: 2025,
+      stats: { career: 65, literacy: 65, happiness: 65, health: 80 },
+    };
+    const stopped60 = advanceLifeYears(pre60, 5);
+    expect(stopped60.age).toBeLessThanOrEqual(60);
+    if (stopped60.age === 60 && stopped60.phase === 'playing') {
+      expect(stopped60.turnMode).toBe('event');
+      expect(stopped60.currentEvent?.id).toBe('life_60_retirement_crossroad');
+    }
+  });
+
+  it('100개 다양한 시드 능동 RPG 풀 완주에서 중복 사건 0건, NaN 0건, 장부·열린결말 정합성 100%를 보장한다', () => {
+    const endedStates: LifeSimState[] = [];
+    for (let i = 1; i <= 100; i += 1) {
+      let state = startPlayingLife(createInitialLifeState(i * 1103515245 + 12345));
+      const seenEvents = new Set<string>();
+      let guard = 0;
+
+      while (state.phase === 'playing' && guard < 260) {
+        const prev = state;
+        if (state.currentEvent) {
+          const ev = state.currentEvent;
+          expect(seenEvents.has(ev.id), `Duplicate event ${ev.id} in seed ${i}`).toBe(false);
+          seenEvents.add(ev.id);
+          const choices = getVisibleChoices(ev, state, state.currentMarket);
+          expect(choices.length).toBeGreaterThanOrEqual(3);
+          state = resolveYearlyChoice(state, choices[(i + guard) % choices.length]!.id);
+        } else {
+          expect(state.turnMode).toBe('hub');
+          // Run 1~2 hub actions before advancing time
+          const axes = ['career', 'assets', 'relations', 'growth'] as const;
+          const axis = axes[(i + guard) % axes.length]!;
+          const playable = getAvailableHubActions(state, axis).filter(
+            (a) => !a.disabled && !a.alreadyUsed,
+          );
+          if (state.actionsRemaining > 0 && playable.length > 0 && guard % 2 === 0) {
+            state = performHubAction(state, playable[guard % playable.length]!.id);
+          } else {
+            state = advanceLifeYears(state, getDefaultTimeStepYears(state.age));
+          }
+        }
+
+        const beat = buildResultBeatIfMajor(prev, state);
+        expect(auditTurnLedgerAndBeatConsistency(prev, state, beat)).toEqual([]);
+
+        const allocSum =
+          state.allocation.cashPct +
+          state.allocation.krStockPct +
+          state.allocation.usStockPct +
+          state.allocation.highRiskPct;
+        expect(allocSum).toBe(100);
+        expect(state.cashMan).toBeGreaterThanOrEqual(0);
+        expect(state.krStockMan).toBeGreaterThanOrEqual(0);
+        expect(state.usStockMan).toBeGreaterThanOrEqual(0);
+        expect(state.highRiskMan).toBeGreaterThanOrEqual(0);
+        expect(Number.isFinite(computeNetWorthMan(state))).toBe(true);
+        guard += 1;
+      }
+
+      expect(state.phase).toBe('ended');
+      expect(state.result).not.toBeNull();
+      const lastPoint = state.netWorthHistory[state.netWorthHistory.length - 1]!;
+      expect(lastPoint.netWorthMan).toBe(state.result!.finalNetWorthMan);
+      endedStates.push(state);
+    }
+
+    expect(auditOpenEndingConsistency(endedStates)).toEqual([]);
+    expect(auditCumulativeLedgerConsistency(endedStates)).toEqual([]);
+  }, 20_000);
+
+  it('적대적 엣지 케이스(이혼 후 새 인연·결혼 제안·아크 개시·은퇴 현금 매수·연금 상한·0현금 상환·이주 주택 매도·유년 사망 위기·결과 비트 CTA·별세 부모 가드)를 전부 통과한다', () => {
+    const init = startPlayingLife(createInitialLifeState(20260401));
+    const { state: adult } = driveActiveRpgToAdultHub(init);
+
+    // 1. Divorced player meeting a new partner stays active with a fresh name and can remarry
+    const oldPartnerName = adult.relationships.find((m) => m.id === 'partner')!.name;
+    const divorcedState: LifeSimState = {
+      ...adult,
+      age: 42,
+      year: adult.profile.birthYear + 42,
+      career: 'conglomerate',
+      annualIncomeMan: 6500,
+      cashMan: 3000,
+      flags: ['divorced'],
+      relationships: adult.relationships.map((m) =>
+        m.id === 'partner'
+          ? { ...m, status: 'estranged', roleLabel: '전 배우자', closeness: 20 }
+          : m,
+      ),
+    };
+    const afterNewPartner = performHubAction(divorcedState, 'rel_find_partner');
+    const newPartner = afterNewPartner.relationships.find((m) => m.id === 'partner')!;
+    expect(newPartner.status).toBe('active');
+    expect(newPartner.roleLabel).toBe('연인');
+    expect(newPartner.name).not.toBe(oldPartnerName);
+    const afterAdvanceDiv = advanceLifeYears(
+      { ...afterNewPartner, actionsRemaining: 0 },
+      1,
+    );
+    const partnerPostAdv = afterAdvanceDiv.relationships.find((m) => m.id === 'partner')!;
+    expect(partnerPostAdv.status).toBe('active');
+
+    // Divorced player proposing marriage after raising closeness actually remarries (never silent no-op)
+    const readyRemarry: LifeSimState = {
+      ...afterNewPartner,
+      actionsRemaining: 2,
+      usedActionIdsThisPeriod: [],
+      relationships: afterNewPartner.relationships.map((m) =>
+        m.id === 'partner' ? { ...m, closeness: 76 } : m,
+      ),
+    };
+    const afterRemarry = performHubAction(readyRemarry, 'rel_propose_marriage');
+    expect(afterRemarry.flags).toContain('married');
+    expect(afterRemarry.flags).toContain('remarried');
+    expect(afterRemarry.relationships.find((m) => m.id === 'partner')?.roleLabel).toBe('배우자');
+
+    // 2. rel_propose_marriage across all 7 seed % 7 residues at age 28 NEVER silently fails
+    for (let rem = 0; rem < 7; rem += 1) {
+      const probe: LifeSimState = {
+        ...adult,
+        profile: { ...adult.profile, seed: 7000 + rem },
+        age: 28,
+        year: 2011,
+        career: 'conglomerate',
+        annualIncomeMan: 5000,
+        cashMan: 2000,
+        flags: [],
+        relationships: adult.relationships.map((m) =>
+          m.id === 'partner' ? { ...m, status: 'active', roleLabel: '연인', closeness: 75 } : m,
+        ),
+      };
+      const next = performHubAction(probe, 'rel_propose_marriage');
+      const openedEvent = next.turnMode === 'event' && next.currentEvent?.id === 'life_29_marriage_decision';
+      const marriedDirectly = next.flags.includes('married');
+      expect(openedEvent || marriedDirectly, `Silent marriage proposal failure for seed%7=${rem}`).toBe(true);
+    }
+
+    // 3. growth_open_arc triggers real arc_pivot_s1_crossroad (not missing arc_pivot_s1_signal) and respects eligibility
+    const pivotProbe: LifeSimState = {
+      ...adult,
+      age: 38,
+      year: 2021,
+      career: 'conglomerate',
+      annualIncomeMan: 7000,
+      stats: { career: 65, literacy: 65, happiness: 60, health: 65 },
+      seenEventIds: [
+        ...adult.seenEventIds,
+        'arc_val_s1_discovery',
+        'arc_global_s1_offer',
+        'arc_div_s1_blueprint',
+      ],
+    };
+    expect(canTriggerHubEvent(pivotProbe, 'arc_pivot_s1_crossroad')).toBe(true);
+    const afterPivotArc = performHubAction(pivotProbe, 'growth_open_arc');
+    expect(afterPivotArc.turnMode).toBe('event');
+    expect(afterPivotArc.currentEvent?.id).toBe('arc_pivot_s1_crossroad');
+
+    // 4. Retired cash-only senior buying home via Hub buys 100% cash (0 mortgage)
+    const retiredBuyer: LifeSimState = {
+      ...adult,
+      age: 65,
+      year: 2024,
+      career: 'retired',
+      careerTitle: '은퇴',
+      housing: 'jeonse',
+      currentRegion: 'rural_town',
+      cashMan: 65000,
+      annualIncomeMan: 0,
+      annualPensionMan: 1200,
+      otherDebtMan: 0,
+    };
+    const afterRetiredBuy = performHubAction(retiredBuyer, 'assets_buy_home');
+    expect(afterRetiredBuy.housing).toBe('owner');
+    expect(afterRetiredBuy.mortgageDebtMan).toBe(0);
+    expect(afterRetiredBuy.homeValueMan).toBeGreaterThan(0);
+
+    // 5. assets_pension_plan blocks 0-cash free farming & caps at HUB_PENSION_CAP_MAN
+    const brokePension = getAvailableHubActions({ ...adult, age: 40, year: 2023, cashMan: 50 }, 'assets')
+      .find((a) => a.id === 'assets_pension_plan');
+    expect(brokePension?.disabled).toBe(true);
+    const cappedPension = getAvailableHubActions(
+      { ...adult, age: 40, year: 2023, cashMan: 5000, annualPensionMan: HUB_PENSION_CAP_MAN },
+      'assets',
+    ).find((a) => a.id === 'assets_pension_plan');
+    expect(cappedPension?.disabled).toBe(true);
+
+    // 6. assets_repay_debt with cashMan=0 and usStockMan=6000 repays from investments honestly
+    const stockDebtState: LifeSimState = {
+      ...adult,
+      age: 32,
+      year: 2015,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 6000,
+      highRiskMan: 0,
+      otherDebtMan: 3000,
+    };
+    const repayView = getAvailableHubActions(stockDebtState, 'assets').find(
+      (a) => a.id === 'assets_repay_debt',
+    )!;
+    expect(repayView.disabled).toBeFalsy();
+    expect(repayView.subtitle).toContain('보유 자산');
+    const afterStockRepay = performHubAction(stockDebtState, 'assets_repay_debt');
+    expect(afterStockRepay.otherDebtMan).toBeLessThan(stockDebtState.otherDebtMan - 1000);
+    expect(afterStockRepay.usStockMan).toBeLessThan(6000);
+
+    // 7. assets_move_rural sells owned home cleanly and leaves parents' house to monthly_rent
+    const gangnamOwner: LifeSimState = {
+      ...adult,
+      age: 48,
+      year: 2031,
+      currentRegion: 'seoul_gangnam',
+      housing: 'owner',
+      homeValueMan: 90000,
+      mortgageDebtMan: 20000,
+      cashMan: 2000,
+    };
+    const afterRuralMove = performHubAction(gangnamOwner, 'assets_move_rural');
+    expect(afterRuralMove.currentRegion).toBe('rural_town');
+    expect(afterRuralMove.housing).toBe('jeonse');
+    expect(afterRuralMove.homeValueMan).toBe(0);
+    expect(afterRuralMove.mortgageDebtMan).toBe(0);
+    expect(afterRuralMove.cashMan).toBeGreaterThan(60000);
+
+    const seoulParentsMover: LifeSimState = {
+      ...adult,
+      age: 46,
+      year: 2029,
+      currentRegion: 'seoul_other',
+      housing: 'parents',
+    };
+    const afterParentsRural = performHubAction(seoulParentsMover, 'assets_move_rural');
+    expect(afterParentsRural.housing).toBe('monthly_rent');
+
+    // 8. Result Beat distinguishes returning to Hub (isSameYearChain=false) vs real same-year crisis chain
+    const retire60Ev = ALL_LIFE_EVENTS.find((e) => e.id === 'life_60_retirement_crossroad')!;
+    const at60: LifeSimState = {
+      ...adult,
+      age: 60,
+      year: 2043,
+      turnMode: 'event',
+      currentEvent: retire60Ev,
+    };
+    const afterContinue60 = resolveYearlyChoice(at60, 'continue_calm_pension');
+    const beat60 = buildResultBeatIfMajor(at60, afterContinue60);
+    expect(beat60).not.toBeNull();
+    expect(beat60!.isSameYearChain).toBe(false);
+
+    // 9. Surviving a childhood mortality crisis preserves childhoodScenesDone (does not skip Scene 2)
+    const childCrisisEv = ALL_LIFE_EVENTS.find((e) => e.isMortalityCrisis && e.minAge <= 10)!;
+    const childCrisisState: LifeSimState = {
+      ...init,
+      age: 5,
+      year: init.profile.birthYear + 5,
+      turnMode: 'event',
+      childhoodScenesDone: 1,
+      currentEvent: childCrisisEv,
+    };
+    const survivableChoice =
+      getVisibleChoices(childCrisisEv, childCrisisState, childCrisisState.currentMarket).find(
+        (c) => {
+          const eff = typeof c.effect === 'function' ? c.effect(childCrisisState, childCrisisState.currentMarket, { forceOutcome: 'success' }) : c.effect;
+          return !eff.triggerPassing;
+        },
+      ) ?? getVisibleChoices(childCrisisEv, childCrisisState, childCrisisState.currentMarket)[0]!;
+    const afterChildCrisis = resolveYearlyChoice(childCrisisState, survivableChoice.id);
+    if (afterChildCrisis.phase === 'playing') {
+      expect(afterChildCrisis.childhoodScenesDone).toBe(1);
+      expect(afterChildCrisis.age).toBeLessThanOrEqual(12);
+    }
+
+    // 10. Parent events do not trigger once both parents have passed away
+    const noParentsState: LifeSimState = {
+      ...adult,
+      age: 50,
+      year: 2033,
+      relationships: adult.relationships.map((m) =>
+        m.id === 'mother' || m.id === 'father' ? { ...m, status: 'passed' } : m,
+      ),
+    };
+    const inheritEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_49_inheritance_talk')!;
+    const hospitalEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_34_parents_hospital_bill')!;
+    expect(inheritEv.condition?.(noParentsState, noParentsState.currentMarket)).toBe(false);
+    expect(hospitalEv.condition?.(noParentsState, noParentsState.currentMarket)).toBe(false);
+  });
+
+  it('받침 유무 인물명·직함 한국어 조사 교정과 감사기 적발을 보장한다', () => {
+    // Negative assertions: audit detectors must catch every known particle bug
+    expect(detectNamedEntityParticleMismatch('지혜 씨과 즐거운 시간을 보냈습니다.', ['지혜 씨'])).not.toBeNull();
+    expect(detectNamedEntityParticleMismatch('단짝 지연와 만남', ['지연'])).not.toBeNull();
+    expect(detectNamedEntityParticleMismatch('윤 팀장와 일터 고민을 나누며', ['윤 팀장'])).not.toBeNull();
+    expect(detectNamedEntityParticleMismatch('자녀 서현를 맞이하며', ['서현'])).not.toBeNull();
+    expect(detectNamedEntityParticleMismatch('자녀 서현와 주말 나들이하며 대화하기', ['서현'])).not.toBeNull();
+    expect(detectKoreanParticleRoMismatch('월급 울타리를 벗어나 독립 가게 사장로 내 이름의 일을 시작했습니다.')).not.toBeNull();
+
+    // Positive assertions: valid particles pass cleanly
+    expect(detectNamedEntityParticleMismatch('지혜 씨와 즐거운 시간을 보냈습니다.', ['지혜 씨'])).toBeNull();
+    expect(detectNamedEntityParticleMismatch('단짝 지연과 만남', ['지연'])).toBeNull();
+    expect(detectNamedEntityParticleMismatch('윤 팀장과 일터 고민을 나누며', ['윤 팀장'])).toBeNull();
+    expect(detectNamedEntityParticleMismatch('자녀 서현을 맞이하며', ['서현'])).toBeNull();
+    expect(detectNamedEntityParticleMismatch('자녀 서현과 주말 나들이하며 대화하기', ['서현'])).toBeNull();
+    expect(detectKoreanParticleRoMismatch('월급 울타리를 벗어나 독립 가게 사장으로 내 이름의 일을 시작했습니다.')).toBeNull();
+
+    // Runtime verification on batchim & non-batchim hub states (including pre-1980 independent pivot)
+    const init = startPlayingLife(createInitialLifeState(20260401));
+    const { state: adult } = driveActiveRpgToAdultHub(init);
+    const batchimState: LifeSimState = {
+      ...adult,
+      age: 34,
+      year: 1972,
+      career: 'conglomerate',
+      careerTitle: '상사 과장',
+      cashMan: 8000,
+      flags: ['married'],
+      relationships: adult.relationships.map((m) => ({
+        ...m,
+        status: 'active',
+        closeness: 82,
+        metAge: m.id === 'child' ? 30 : m.metAge,
+        roleLabel: m.id === 'partner' ? '배우자' : m.roleLabel,
+        name:
+          m.id === 'friend'
+            ? '지연'
+            : m.id === 'mentor'
+              ? '윤 팀장'
+              : m.id === 'partner'
+                ? '지혜 씨'
+                : m.id === 'child'
+                  ? '서현'
+                  : m.name,
+      })),
+    };
+
+    const views = getAvailableHubActions(batchimState);
+    const careChildView = views.find((v) => v.id === 'rel_care_child')!;
+    expect(careChildView.label).toBe('자녀 서현과 주말 나들이하며 대화하기');
+    const datePartnerView = views.find((v) => v.id === 'rel_date_partner')!;
+    expect(datePartnerView.label).toBe('지혜 씨와 저녁 식사하며 속마음 나누기');
+
+    const friendRes = resolveHubAction(batchimState, 'rel_hangout_friend')!;
+    expect(friendRes.feedTitle).toBe('단짝 지연과 만남');
+    expect(friendRes.effect.outcomeText).toContain('단짝 지연과');
+
+    const mentorRes = resolveHubAction(batchimState, 'rel_meet_mentor')!;
+    expect(mentorRes.effect.outcomeText).toContain('윤 팀장과');
+
+    const planChildRes = resolveHubAction(batchimState, 'rel_plan_child')!;
+    expect(planChildRes.effect.rippleLabel).toContain('자녀 서현을');
+
+    const careChildRes = resolveHubAction(batchimState, 'rel_care_child')!;
+    expect(careChildRes.feedTitle).toBe('자녀 서현과 시간');
+    expect(careChildRes.effect.outcomeText).toContain('자녀 서현과');
+
+    const pivotPre1980 = resolveHubAction(batchimState, 'career_pivot_independent')!;
+    expect(pivotPre1980.effect.outcomeText).toContain('독립 가게 사장으로');
+
+    // Unmarried partner with no-batchim '지혜 씨'
+    const unmarriedState: LifeSimState = {
+      ...batchimState,
+      age: 28,
+      year: 2012,
+      flags: [],
+      relationships: batchimState.relationships.map((m) =>
+        m.id === 'partner' ? { ...m, roleLabel: '연인', name: '지혜 씨', closeness: 78 } : m,
+      ),
+    };
+    const dateUnmarried = resolveHubAction(unmarriedState, 'rel_date_partner')!;
+    expect(dateUnmarried.effect.outcomeText).toContain('지혜 씨와');
+    expect(dateUnmarried.effect.outcomeText).not.toContain('지혜 씨과');
+
+    const proposeUnmarried = resolveHubAction(unmarriedState, 'rel_propose_marriage', () => true)!;
+    expect(proposeUnmarried.effect.outcomeText).toContain('지혜 씨와');
+    expect(proposeUnmarried.effect.outcomeText).not.toContain('지혜 씨과');
+
+    // events-life.ts dynamic partner descriptions agree with both batchim & non-batchim live partner names
+    const marriageEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_29_marriage_decision')!;
+    const divorceEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_40_midlife_divorce_crossroad')!;
+    const batchimPartnerState: LifeSimState = {
+      ...batchimState,
+      age: 38,
+      year: 2021,
+      relationships: batchimState.relationships.map((m) =>
+        m.id === 'partner' ? { ...m, status: 'active', name: '수현' } : m,
+      ),
+    };
+    const marriageDescBatchim = resolveEventDescription(
+      marriageEv,
+      batchimPartnerState,
+      batchimPartnerState.currentMarket,
+    );
+    expect(marriageDescBatchim).toContain('수현과');
+    expect(detectNamedEntityParticleMismatch(marriageDescBatchim, ['수현'])).toBeNull();
+    const divorceDescBatchim = resolveEventDescription(
+      divorceEv,
+      batchimPartnerState,
+      batchimPartnerState.currentMarket,
+    );
+    expect(divorceDescBatchim).toContain('수현과');
+    expect(detectNamedEntityParticleMismatch(divorceDescBatchim, ['수현'])).toBeNull();
+
+    // Parent passing feed headline uses correct particle ('어머니와', '아버지와')
+    let sawParentPassFeed = false;
+    for (let probeSeed = 1; probeSeed <= 200; probeSeed += 1) {
+      const settled = settleRelationshipsOneYear({
+        relationships: batchimState.relationships,
+        age: 68,
+        year: 2040,
+        flags: batchimState.flags,
+        rngState: probeSeed * 997,
+      });
+      for (const entry of settled.feedEntries) {
+        expect(detectNamedEntityParticleMismatch(entry.title, ['어머니', '아버지'])).toBeNull();
+        expect(detectNamedEntityParticleMismatch(entry.text, ['어머니', '아버지'])).toBeNull();
+        if (entry.title.includes('이별')) {
+          sawParentPassFeed = true;
+        }
+      }
+      if (sawParentPassFeed) break;
+    }
+    expect(sawParentPassFeed).toBe(true);
+  });
+
+  it('유년기 2·3장면이 다양한 연령과 사건으로 분산되고, 최근 오프닝 기록이 localStorage·폴백 계층에서 영속 유지된다', () => {
+    const scene2Ages = new Set<number>();
+    const scene2Events = new Set<string>();
+    const scene3Ages = new Set<number>();
+    const scene3Events = new Set<string>();
+    let sawFirstStockDropSequel = false;
+
+    for (let i = 1; i <= 60; i += 1) {
+      let st = startPlayingLife(createInitialLifeState(i * 2654435761 + 91));
+      // Scene 1 (age 0)
+      const c1 = getVisibleChoices(st.currentEvent!, st, st.currentMarket)[0]!;
+      st = resolveYearlyChoice(st, c1.id);
+      if (st.phase !== 'playing' || !st.currentEvent || st.turnMode !== 'childhood_scene') continue;
+
+      // Scene 2
+      scene2Ages.add(st.age);
+      scene2Events.add(st.currentEvent.id);
+      const c2 =
+        st.currentEvent.id === 'youth_10_new_year_money'
+          ? 'buy_first_stock'
+          : getVisibleChoices(st.currentEvent, st, st.currentMarket)[i % 3]!.id;
+      st = resolveYearlyChoice(st, c2);
+      if (st.phase !== 'playing' || !st.currentEvent || st.turnMode !== 'childhood_scene') continue;
+
+      // Scene 3
+      scene3Ages.add(st.age);
+      scene3Events.add(st.currentEvent.id);
+      if (st.currentEvent.id === 'youth_11_first_stock_drop') {
+        sawFirstStockDropSequel = true;
+      }
+      const c3 = getVisibleChoices(st.currentEvent, st, st.currentMarket)[0]!.id;
+      st = resolveYearlyChoice(st, c3);
+      if (st.phase === 'playing') {
+        expect(st.age).toBe(20);
+        expect(st.turnMode).toBe('hub');
+      }
+    }
+
+    expect(scene2Ages.size).toBeGreaterThanOrEqual(7);
+    expect(scene2Events.size).toBeGreaterThanOrEqual(10);
+    expect(scene3Ages.size).toBeGreaterThanOrEqual(5);
+    expect(scene3Events.size).toBeGreaterThanOrEqual(10);
+    expect(sawFirstStockDropSequel).toBe(true);
+
+    // Recent openings storage: localStorage primary -> sessionStorage fallback -> memory fallback
+    const makeMapStorage = () => {
+      const store = new Map<string, string>();
+      return {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+      };
+    };
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error('storage blocked');
+      },
+      setItem: () => {
+        throw new Error('storage blocked');
+      },
+    };
+
+    const primaryLocal = makeMapStorage();
+    const emptySession = makeMapStorage();
+    const memA: string[] = [];
+    const sampleIds = Array.from({ length: 12 }, (_, idx) => `opening_0_sample_${idx}`);
+    writeRecentOpeningIds(sampleIds, {
+      primary: primaryLocal,
+      fallback: emptySession,
+      memoryFallback: memA,
+    });
+    expect(primaryLocal.getItem(RECENT_OPENINGS_STORAGE_KEY)).not.toBeNull();
+    expect(emptySession.getItem(RECENT_OPENINGS_STORAGE_KEY)).toBeNull();
+    const readFromLocal = readRecentOpeningIds({
+      primary: primaryLocal,
+      fallback: emptySession,
+      memoryFallback: [],
+    });
+    expect(readFromLocal).toHaveLength(MAX_RECENT_OPENINGS);
+    expect(readFromLocal[0]).toBe('opening_0_sample_0');
+
+    // Primary throws -> seamlessly writes & reads via sessionStorage fallback
+    const fallbackSession = makeMapStorage();
+    const memB: string[] = [];
+    writeRecentOpeningIds(['opening_0_a', 'opening_0_b'], {
+      primary: throwingStorage,
+      fallback: fallbackSession,
+      memoryFallback: memB,
+    });
+    expect(
+      readRecentOpeningIds({
+        primary: throwingStorage,
+        fallback: fallbackSession,
+        memoryFallback: [],
+      }),
+    ).toEqual(['opening_0_a', 'opening_0_b']);
+
+    // Both storages throw -> seamlessly survives in memory fallback
+    const memC: string[] = [];
+    writeRecentOpeningIds(['opening_0_mem_1', 'opening_0_mem_2'], {
+      primary: throwingStorage,
+      fallback: throwingStorage,
+      memoryFallback: memC,
+    });
+    expect(
+      readRecentOpeningIds({
+        primary: throwingStorage,
+        fallback: throwingStorage,
+        memoryFallback: memC,
+      }),
+    ).toEqual(['opening_0_mem_1', 'opening_0_mem_2']);
+
+    // Primary throws on setItem AFTER prior write -> clears stale primary so read returns fresh fallback
+    const staleMap = new Map<string, string>([
+      [RECENT_OPENINGS_STORAGE_KEY, JSON.stringify(['opening_0_stale'])],
+    ]);
+    const quotaPrimary = {
+      getItem: (k: string) => staleMap.get(k) ?? null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: (k: string) => {
+        staleMap.delete(k);
+      },
+    };
+    const freshFallback = makeMapStorage();
+    writeRecentOpeningIds(['opening_0_fresh_1', 'opening_0_fresh_2'], {
+      primary: quotaPrimary,
+      fallback: freshFallback,
+      memoryFallback: [],
+    });
+    expect(
+      readRecentOpeningIds({
+        primary: quotaPrimary,
+        fallback: freshFallback,
+        memoryFallback: [],
+      }),
+    ).toEqual(['opening_0_fresh_1', 'opening_0_fresh_2']);
+
+    // Legacy sessionStorage entries migrate opportunistically into empty localStorage primary on read
+    const emptyLocalPrimary = makeMapStorage();
+    const legacySession = makeMapStorage();
+    legacySession.setItem(
+      RECENT_OPENINGS_STORAGE_KEY,
+      JSON.stringify(['opening_0_legacy_a', 'opening_0_legacy_b']),
+    );
+    expect(
+      readRecentOpeningIds({
+        primary: emptyLocalPrimary,
+        fallback: legacySession,
+        memoryFallback: [],
+      }),
+    ).toEqual(['opening_0_legacy_a', 'opening_0_legacy_b']);
+    expect(emptyLocalPrimary.getItem(RECENT_OPENINGS_STORAGE_KEY)).toBe(
+      JSON.stringify(['opening_0_legacy_a', 'opening_0_legacy_b']),
+    );
+  });
+
+  it('사이드바 빠른 주택 매매(quickBuyHome/quickSellHome)가 생애 피드·연대기·순자산 차트·복식부기 장부를 완벽히 동기화한다', () => {
+    const init = startPlayingLife(createInitialLifeState(20260401));
+    const { state: adult } = driveActiveRpgToAdultHub(init);
+    const richAdult: LifeSimState = {
+      ...adult,
+      age: 34,
+      year: 2017,
+      career: 'conglomerate',
+      annualIncomeMan: 9500,
+      cashMan: 45000,
+      krStockMan: 10000,
+      usStockMan: 10000,
+      highRiskMan: 0,
+      housing: 'jeonse',
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      lastStatDeltas: { career: 4, literacy: -2, happiness: 3, health: 1 },
+    };
+
+    expect(canQuickBuyHome(richAdult).canBuy).toBe(true);
+    const bought = quickBuyHome(richAdult);
+    expect(bought.housing).toBe('owner');
+    expect(bought.actionsRemaining).toBe(richAdult.actionsRemaining);
+    expect(bought.turnCount).toBe(richAdult.turnCount);
+    expect(bought.lastStatDeltas).toEqual({ career: 0, literacy: 0, happiness: 0, health: 0 });
+    expect(bought.lifeFeed[0]?.title).toBe('내 집 마련');
+    expect(bought.lifeFeed[0]?.text).toBe(bought.lastFeedback);
+    expect(bought.chronicle[0]?.eventId).toBe('quick_buy_home');
+    expect(bought.chronicle[0]?.isMilestone).toBe(true);
+    const boughtLastPt = bought.netWorthHistory[bought.netWorthHistory.length - 1]!;
+    expect(boughtLastPt.age).toBe(bought.age);
+    expect(boughtLastPt.homeEquityMan).toBe(bought.homeValueMan - bought.mortgageDebtMan);
+    expect(boughtLastPt.netWorthMan).toBe(computeNetWorthMan(bought));
+    expect(auditTurnLedgerAndBeatConsistency(richAdult, bought, null)).toEqual([]);
+
+    const sold = quickSellHome(bought);
+    expect(sold.housing).toBe('jeonse');
+    expect(sold.homeValueMan).toBe(0);
+    expect(sold.mortgageDebtMan).toBe(0);
+    expect(sold.actionsRemaining).toBe(bought.actionsRemaining);
+    expect(sold.turnCount).toBe(bought.turnCount);
+    expect(sold.lastStatDeltas).toEqual({ career: 0, literacy: 0, happiness: 0, health: 0 });
+    expect(sold.lifeFeed[0]?.title).toBe('주택 매도');
+    expect(sold.lifeFeed[0]?.text).toBe(sold.lastFeedback);
+    expect(sold.chronicle[0]?.eventId).toBe('quick_sell_home');
+    expect(sold.chronicle[0]?.choiceNetWorthDeltaMan).toBeLessThan(0);
+    const soldLastPt = sold.netWorthHistory[sold.netWorthHistory.length - 1]!;
+    expect(soldLastPt.age).toBe(sold.age);
+    expect(soldLastPt.homeEquityMan).toBe(0);
+    expect(soldLastPt.netWorthMan).toBe(computeNetWorthMan(sold));
+    expect(auditTurnLedgerAndBeatConsistency(bought, sold, null)).toEqual([]);
+
+    // Same-age repeat buy -> sell -> buy keeps chronicle, feed, ledger, and single current-age chart point consistent
+    const rebought = quickBuyHome(sold);
+    expect(rebought.housing).toBe('owner');
+    expect(rebought.chronicle[0]?.eventId).toBe('quick_buy_home');
+    expect(rebought.lifeFeed[0]?.id).not.toBe(bought.lifeFeed[0]?.id);
+    expect(
+      rebought.netWorthHistory.filter((pt) => pt.age === rebought.age).length,
+    ).toBe(1);
+    expect(auditTurnLedgerAndBeatConsistency(sold, rebought, null)).toEqual([]);
+    expect(auditCumulativeLedgerConsistency([rebought])).toEqual([]);
+
+    // Debt-free home sale must NEVER falsely claim a loan was paid off (both quickSellHome & Hub assets_sell_home)
+    const debtFreeOwner: LifeSimState = {
+      ...richAdult,
+      housing: 'owner',
+      homeValueMan: 40000,
+      mortgageDebtMan: 0,
+      otherDebtMan: 0,
+      cashMan: 5000,
+    };
+    const soldDebtFree = quickSellHome(debtFreeOwner);
+    expect(soldDebtFree.lastFeedback).not.toContain('대출');
+    expect(
+      detectOutcomeContextMismatch(
+        soldDebtFree.lastFeedback!,
+        { sellHome: true, setHousing: 'jeonse' },
+        debtFreeOwner,
+      ),
+    ).toBeNull();
+    const hubDebtFreeRes = resolveHubAction(debtFreeOwner, 'assets_sell_home')!;
+    expect(hubDebtFreeRes.effect.outcomeText).not.toContain('대출');
+    expect(
+      detectOutcomeContextMismatch(hubDebtFreeRes.effect.outcomeText!, hubDebtFreeRes.effect, debtFreeOwner),
+    ).toBeNull();
+
+    // Underwater home sale (sale proceeds < mortgage) must truthfully report shortfall debt and negative tone
+    const underwaterOwner: LifeSimState = {
+      ...richAdult,
+      housing: 'owner',
+      homeValueMan: 20000,
+      mortgageDebtMan: 25000,
+      otherDebtMan: 0,
+      cashMan: 500,
+    };
+    const soldUnderwater = quickSellHome(underwaterOwner);
+    expect(soldUnderwater.cashMan).toBe(500);
+    expect(soldUnderwater.otherDebtMan).toBe(5600);
+    expect(soldUnderwater.lifeFeed[0]?.tone).toBe('negative');
+    expect(soldUnderwater.lastFeedback).toContain('차액');
+    expect(soldUnderwater.lastFeedback).not.toContain('현금으로 전환');
+    expect(
+      detectOutcomeContextMismatch(
+        soldUnderwater.lastFeedback!,
+        { sellHome: true, setHousing: 'jeonse' },
+        underwaterOwner,
+      ),
+    ).toBeNull();
+    const hubUnderwaterRes = resolveHubAction(underwaterOwner, 'assets_sell_home')!;
+    expect(hubUnderwaterRes.feedTone).toBe('negative');
+    expect(hubUnderwaterRes.effect.outcomeText).toContain('차액');
+    expect(hubUnderwaterRes.effect.outcomeText).not.toContain('유동 자금을');
+    expect(
+      detectOutcomeContextMismatch(
+        hubUnderwaterRes.effect.outcomeText!,
+        hubUnderwaterRes.effect,
+        underwaterOwner,
+      ),
+    ).toBeNull();
+  });
+});

@@ -4,6 +4,7 @@ import {
   rollDeterministicOutcome,
 } from './choice-helpers.js';
 import { formatDecadeSubBand, formatKoreanNativeAgeBand } from './era-context.js';
+import { hasLivingParent } from './relationships.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
@@ -76,7 +77,10 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     title: '결혼과 두 사람의 살림 합치기',
     description: (state) => {
       const cast = deriveLifeCast(state.profile);
-      return `오래 만난 ${cast.partnerTitle}와 평생을 함께할지 진지하게 이야기했습니다. 결혼식 비용과 신혼집 마련, 맞벌이 가계 설계가 눈앞에 놓였습니다.`;
+      const partnerName =
+        state.relationships?.find((m) => m.id === 'partner' && m.status === 'active')?.name ??
+        cast.partnerTitle;
+      return `오래 만난 ${withParticle(partnerName, 'waGwa')} 평생을 함께할지 진지하게 이야기했습니다. 결혼식 비용과 신혼집 마련, 맞벌이 가계 설계가 눈앞에 놓였습니다.`;
     },
     condition: (state) =>
       !state.flags.includes('married') &&
@@ -377,12 +381,16 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
         : '중년의 부부 갈등과 이혼 재산 분할 기로',
     description: (state, market) => {
       const cast = deriveLifeCast(state.profile);
+      const partnerName =
+        state.relationships?.find((m) => m.id === 'partner' && m.status === 'active')?.name ??
+        cast.partnerTitle;
+      const partnerWithWaGwa = withParticle(partnerName, 'waGwa');
       if (state.otherDebtMan >= 1500 || state.flags.includes('spouse_conflict_strained')) {
-        return `배우자 ${cast.partnerTitle}와 오래 쌓인 가계 빚과 돈 문제 충돌이 임계점에 닿았습니다. 이혼으로 살림을 나눌지, 별거할지, 관계를 봉합할지 결정합니다.`;
+        return `배우자 ${partnerWithWaGwa} 오래 쌓인 가계 빚과 돈 문제 충돌이 임계점에 닿았습니다. 이혼으로 살림을 나눌지, 별거할지, 관계를 봉합할지 결정합니다.`;
       }
       return market.year < 1991
-        ? `배우자 ${cast.partnerTitle}와 여러 해를 건너며 생활 방식과 살림 방향의 골이 깊어졌습니다. 혼인을 정리할지, 따로 지낼지, 다시 합을 맞출지 마주 앉았습니다.`
-        : `배우자 ${cast.partnerTitle}와 가계 운영과 삶의 속도를 둘러싼 갈등이 깊어졌습니다. 협의 이혼과 재산 분할, 소송, 별거, 관계 재정비 중 고릅니다.`;
+        ? `배우자 ${partnerWithWaGwa} 여러 해를 건너며 생활 방식과 살림 방향의 골이 깊어졌습니다. 혼인을 정리할지, 따로 지낼지, 다시 합을 맞출지 마주 앉았습니다.`
+        : `배우자 ${partnerWithWaGwa} 가계 운영과 삶의 속도를 둘러싼 갈등이 깊어졌습니다. 협의 이혼과 재산 분할, 소송, 별거, 관계 재정비 중 고릅니다.`;
     },
     condition: (state) => {
       if (!state.flags.includes('married') || state.flags.includes('divorced')) return false;
@@ -849,6 +857,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 30,
     maxAge: 55,
     priority: 72,
+    condition: (state) => hasLivingParent(state.relationships),
     title: '부모님 갑작스러운 수술비와 간병',
     description:
       '고향에서 부모님이 크게 다치셔서 수술과 입원이 필요하다는 급한 전화가 왔습니다. 당장 병원비와 돌봄 인력이 필요합니다.',
@@ -1916,6 +1925,7 @@ export const LIFE_EVENTS: readonly LifeEventDefinition[] = [
     minAge: 44,
     maxAge: 58,
     priority: 48,
+    condition: (state) => hasLivingParent(state.relationships),
     title: '부모님의 작은 유산과 가족 상속 정리',
     description:
       '연로하신 부모님이 미리 재산 정리를 이야기하십니다. 많든 적든 형제들 사이에 오해가 생기지 않게 풀어야 합니다.',

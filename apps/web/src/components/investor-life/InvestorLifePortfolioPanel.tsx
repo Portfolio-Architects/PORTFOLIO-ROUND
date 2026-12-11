@@ -25,11 +25,17 @@ interface InvestorLifePortfolioPanelProps {
   onQuickSellHome: () => void;
 }
 
-export function AllocationSummaryInline({ simState }: { simState: LifeSimState }) {
+export function AllocationSummaryInline({
+  simState,
+  includeTestId = true,
+}: {
+  simState: LifeSimState;
+  includeTestId?: boolean;
+}) {
   const depthTier = getInvestDepthTier(simState.investDepth);
   const bucketLabels = getAdaptiveBucketLabels(simState.year, depthTier);
   return (
-    <span data-testid="il-alloc-summary" className="tabular-num">
+    <span data-testid={includeTestId ? 'il-alloc-summary' : undefined} className="tabular-num">
       {bucketLabels.shortCash} <span className="font-mono-num">{simState.allocation.cashPct}%</span> /{' '}
       {bucketLabels.shortKr} <span className="font-mono-num">{simState.allocation.krStockPct}%</span> /{' '}
       {bucketLabels.shortUs} <span className="font-mono-num">{simState.allocation.usStockPct}%</span> /{' '}

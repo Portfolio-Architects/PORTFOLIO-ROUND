@@ -153,6 +153,48 @@ export interface LifeStats {
   health: number;
 }
 
+export type TurnMode = 'childhood_scene' | 'hub' | 'event';
+
+export type HubAxisId = 'career' | 'assets' | 'relations' | 'growth';
+
+export type RelationshipRole = 'mother' | 'father' | 'friend' | 'mentor' | 'partner' | 'child';
+
+export type RelationshipStatus = 'active' | 'estranged' | 'passed' | 'not_met';
+
+export interface RelationshipMember {
+  id: RelationshipRole;
+  roleLabel: string;
+  name: string;
+  closeness: number;
+  status: RelationshipStatus;
+  metAge: number;
+  note: string;
+  lastInteractedAge: number | null;
+}
+
+export interface LifeFeedEntry {
+  id: string;
+  age: number;
+  year: number;
+  kind: 'opening' | 'action' | 'advance' | 'event' | 'relation' | 'milestone';
+  title: string;
+  text: string;
+  netWorthDeltaMan?: number;
+  tone?: 'positive' | 'negative' | 'neutral';
+}
+
+export interface HubActionView {
+  id: string;
+  axis: HubAxisId;
+  label: string;
+  subtitle: string;
+  costLabel?: string;
+  targetRelationId?: RelationshipRole;
+  disabled?: boolean;
+  disabledReason?: string;
+  alreadyUsed?: boolean;
+}
+
 export interface BirthProfile {
   seed: number;
   birthYear: number;
@@ -169,6 +211,9 @@ export interface BirthProfile {
   traitLabel: string;
   traitSummary: string;
   rarityPct: number;
+  characterName: string;
+  familyBackdrop: string;
+  openingEventId: string;
 }
 
 export interface YearlyMarketData {
@@ -261,6 +306,7 @@ export interface EventChoiceEffect {
   };
   milestoneTag?: string;
   outcomeText?: string;
+  relationshipDeltas?: Partial<Record<RelationshipRole, number>>;
 }
 
 export interface LifeEventChoice {
@@ -457,6 +503,13 @@ export interface LifeSimState {
   profile: BirthProfile;
   rngState: number;
   phase: 'birth' | 'playing' | 'ended';
+  turnMode: TurnMode;
+  childhoodScenesDone: number;
+  actionsRemaining: number;
+  usedActionIdsThisPeriod: string[];
+  cyclesSinceLastEvent: number;
+  relationships: RelationshipMember[];
+  lifeFeed: LifeFeedEntry[];
   age: number;
   year: number;
   turnCount: number;

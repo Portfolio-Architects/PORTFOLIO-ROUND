@@ -1,5 +1,6 @@
 import { computeCalibratedSuccessProb, rollDeterministicOutcome } from './choice-helpers.js';
-import { getAdaptiveCityLabel, formatKoreanYoungAge } from './era-context.js';
+import { formatKoreanYoungAge } from './era-context.js';
+import { OPENING_CHILDHOOD_EVENTS } from './opening-events.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type { LifeEventDefinition } from './types.js';
 
@@ -8,105 +9,7 @@ import type { LifeEventDefinition } from './types.js';
  * Authentic kid-level scenes and choices whose habits ripple into adulthood.
  */
 export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
-  {
-    id: 'youth_0_birth_cradle',
-    category: 'youth',
-    minAge: 0,
-    maxAge: 0,
-    priority: 100,
-    depthAffinity: 'everyday',
-    title: '0세 첫울음과 돌잡이 상 앞의 선택',
-    description: (state, market) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return market.year < 1955
-        ? `${state.profile.birthYear}년, ${city}의 온돌방에서 첫울음을 터뜨렸습니다. 첫돌 상 위에 지폐와 붓, 가게 장부, 세계 지도가 나란히 놓였습니다.`
-        : market.year >= 2056
-          ? `${state.profile.birthYear}년, ${city}에서 새 생명이 태어났습니다. 첫돌 상 위에 화폐 모형과 전자책, 집 열쇠, 지구본이 나란히 놓였습니다.`
-          : `${state.profile.birthYear}년, ${city}에서 첫울음을 터뜨렸습니다. 가족들이 둘러앉은 돌잡이 상 위에 지폐와 만년필, 집 열쇠, 지구본이 나란히 놓였습니다.`;
-    },
-    choices: [
-      {
-        id: 'dol_grab_coin',
-        label: (_state, market) =>
-          market.year < 1955
-            ? '지폐와 주판 쪽으로 손을 뻗기'
-            : '빳빳한 지폐와 통장 도장을 먼저 집기',
-        detail: '돈의 흐름과 저축 복리 감각이 일찍 트입니다.',
-        effect: (_state, market) => ({
-          cashDeltaMan: 20,
-          statsDelta: { literacy: 5, happiness: 2, health: 1 },
-          investDepthDelta: 2,
-          addChildhoodHabit:
-            market.year < 1955
-              ? '돌잡이 상에서 지폐와 주판을 쥐며 셈 감각에 일찍 눈을 떴습니다'
-              : '돌잡이 상에서 지폐와 통장 도장을 쥐며 돈의 흐름에 일찍 눈을 떴습니다',
-          rippleLabel:
-            market.year < 1955
-              ? '돌잡이에서 지폐와 주판을 쥐며 셈 감각이 일찍 싹틈'
-              : '돌잡이에서 지폐와 도장을 쥐며 저축 감각이 일찍 싹틈',
-          outcomeText: '지폐를 꼭 쥔 아기를 보며 어른들이 나중에 큰 부자 되겠다며 환하게 웃었습니다.',
-        }),
-      },
-      {
-        id: 'dol_grab_pencil',
-        label: (_state, market) =>
-          market.year < 1955
-            ? '붓과 두꺼운 책을 덥석 집어 들기'
-            : '만년필과 두꺼운 사전 쪽을 덥석 잡기',
-        detail: '공부와 전문직 커리어의 바탕이 되는 집중력이 자랍니다.',
-        effect: (_state, market) => ({
-          statsDelta: { career: 6, literacy: 2 },
-          investDepthDelta: 1,
-          addChildhoodHabit:
-            market.year < 1955
-              ? '돌잡이에서 붓과 책을 집어 들며 글과 배움에 집중력을 보였습니다'
-              : '돌잡이에서 만년필과 사전을 잡으며 전문 역량의 씨앗을 심었습니다',
-          rippleLabel: '어릴 때부터 책과 배움에 남다른 집중력을 보임',
-          outcomeText:
-            market.year < 1955
-              ? '조그만 손으로 붓을 꽉 쥔 모습을 보고 가족들이 큰 인물 되겠다며 박수를 쳤습니다.'
-              : '조그만 손으로 만년필을 꽉 쥔 모습을 보고 가족들이 전문직 감이라며 박수를 쳤습니다.',
-        }),
-      },
-      {
-        id: 'dol_grab_thread',
-        label: (_state, market) =>
-          market.year < 1955
-            ? '안방 열쇠 꾸러미와 가게 장부를 잡기'
-            : '번쩍이는 집 열쇠와 상점 장부를 잡기',
-        detail: '내 집과 장사 감각, 실물 자산을 지키는 성품이 자랍니다.',
-        effect: {
-          cashDeltaMan: 15,
-          statsDelta: { career: 2, literacy: 2, happiness: 5, health: 4 },
-          investDepthDelta: 0,
-          addChildhoodHabit: '돌잡이에서 집 열쇠와 장부를 쥐며 터전과 실물 자산 감각을 키웠습니다',
-          rippleLabel: '어릴 때부터 내 집과 장사 감각에 남다른 관심이 싹틈',
-          outcomeText: '집 열쇠와 장부를 양손에 쥔 아기를 보며 가족들이 자기 터전 크게 일구겠다고 웃었습니다.',
-        },
-      },
-      {
-        id: 'dol_grab_family_hand',
-        label: (_state, market) =>
-          market.year < 1955
-            ? '펼쳐 둔 세계 지도 위로 손을 뻗기'
-            : '작은 지구본을 굴리며 환하게 웃기',
-        detail: '넓은 시야와 대범한 도전 정신, 활기찬 기운이 싹틉니다.',
-        effect: (_state, market) => ({
-          statsDelta: { happiness: 6, health: 5 },
-          investDepthDelta: 0,
-          addChildhoodHabit:
-            market.year < 1955
-              ? '돌잡이에서 세계 지도를 짚으며 넓은 세상과 큰 도전을 꿈꾸었습니다'
-              : '돌잡이에서 지구본을 굴리며 넓은 세상과 새로운 도전을 꿈꾸었습니다',
-          rippleLabel: '넓은 시야와 활기찬 기운으로 새로운 기회를 찾아 나섬',
-          outcomeText:
-            market.year < 1955
-              ? '세계 지도 위에 손을 짚은 아기를 보며 온 식구가 넓은 세상으로 뻗어 나가길 빌었습니다.'
-              : '작은 지구본을 굴리며 웃는 아기를 보며 온 식구가 넓은 세상으로 뻗어 나가길 빌었습니다.',
-        }),
-      },
-    ],
-  },
+  ...OPENING_CHILDHOOD_EVENTS,
   {
     id: 'youth_4_playground_toy',
     category: 'youth',

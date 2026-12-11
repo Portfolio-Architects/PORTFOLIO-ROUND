@@ -35,14 +35,20 @@ export function InvestorLifeHud({
         <div className="flex min-w-0 items-baseline gap-x-1.5 lg:block">
           <div className="flex shrink-0 items-baseline gap-x-1.5 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
             <span
+              data-testid="il-character-name"
+              className="hidden font-editorial-serif text-[19px] font-bold leading-none text-[var(--ink-primary)] lg:inline"
+            >
+              {simState.profile.characterName}
+            </span>
+            <span
               data-testid="il-year-display"
-              className="text-[15.5px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] lg:text-[22px]"
+              className="text-[15.5px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] lg:text-[20px]"
             >
               <span className="font-mono-num">{simState.year}</span>년
             </span>
             <span
               data-testid="il-age-display"
-              className="font-editorial-serif text-[15.5px] font-bold leading-none text-[var(--ink-primary)] lg:text-[22px]"
+              className="font-editorial-serif text-[15.5px] font-bold leading-none text-[var(--ink-primary)] lg:text-[20px]"
             >
               <span className="font-mono-num">{simState.age}</span>세
             </span>
@@ -99,7 +105,7 @@ export function InvestorLifeHud({
             onClick={() => onOpenMobileSheet('assets')}
             className="cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-recessed)]/70 px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-primary)] transition-colors active:bg-[var(--surface-recessed)]"
           >
-            자산·주거
+            자산 배분
           </button>
           <button
             type="button"
@@ -107,7 +113,7 @@ export function InvestorLifeHud({
             onClick={() => onOpenMobileSheet('chronicle')}
             className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-secondary)] transition-colors active:bg-[var(--surface-recessed)]"
           >
-            누적·연대기
+            기록
           </button>
         </div>
 
@@ -195,7 +201,10 @@ export function InvestorLifeHud({
         data-testid="il-mobile-profile-line"
         className="mt-1 truncate text-[11px] leading-[1.3] text-[var(--ink-secondary)] lg:hidden"
       >
-        {currentRegionMeta.shortLabel} / {simState.careerTitle} / {housingLabel}
+        <span className="font-semibold text-[var(--ink-primary)]">
+          {simState.profile.characterName}
+        </span>{' '}
+        / {currentRegionMeta.shortLabel} / {simState.careerTitle} / {housingLabel}
         {lifeStatus.relationshipLabel ? ` / ${lifeStatus.relationshipLabel}` : ''}
         {lifeStatus.creditLabel && lifeStatus.creditTone !== 'steady'
           ? ` / ${lifeStatus.creditLabel}`

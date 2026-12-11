@@ -1,14 +1,20 @@
 import { CAREER_LABELS, REGION_LIST } from './birth.js';
 import { buildCumulativeImpactModel } from './cumulative-ledger.js';
 import {
+  canTriggerHubEvent,
   computeNetWorthMan,
   createInitialLifeState,
+  getAvailableHubActions,
+  performHubAction,
+  quickBuyHome,
+  quickSellHome,
   resolveChoiceEffect,
   resolveChoiceLabel,
   resolveEventDescription,
   resolveEventTitle,
   startPlayingLife,
 } from './engine.js';
+import { HUB_AXIS_LIST, resolveHubAction } from './hub-actions.js';
 import { resolveMarketYear } from './market-timeline.js';
 import {
   deriveActiveForeshadowing,
@@ -2014,6 +2020,39 @@ export function auditOpenEndingConsistency(
           detail: `Ending/butterfly anachronism "${match?.[0] ?? rule.term.source}" in ${id} (${state.year} < ${rule.minYear})`,
         });
       }
+    }
+
+    // Dynamic entity particle agreement across openEnding & butterflyEffects
+    const endingCast = deriveLifeCast(state.profile);
+    const endingEntityNames = [
+      state.profile.characterName,
+      state.careerTitle,
+      endingCast.friend,
+      endingCast.mentor,
+      endingCast.partner,
+      endingCast.partnerTitle,
+      ...state.relationships.map((m) => m.name),
+    ];
+    const endingRoErr = detectKoreanParticleRoMismatch(combinedEndingText);
+    if (endingRoErr) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endingParticleRo',
+        detail: `${endingRoErr} in openEnding (${id})`,
+      });
+    }
+    const endingEntityErr = detectNamedEntityParticleMismatch(
+      combinedEndingText,
+      endingEntityNames,
+    );
+    if (endingEntityErr) {
+      violations.push({
+        kind: 'open_ending_inconsistency',
+        eventId: id,
+        field: 'endingParticleEntity',
+        detail: `${endingEntityErr} in openEnding (${id})`,
+      });
     }
   }
   return violations;
@@ -4034,6 +4073,25 @@ export function auditStoryImmersionConsistency(
             st.year,
           );
         }
+        const memCast = deriveLifeCast(st.profile);
+        const memEntityErr = detectNamedEntityParticleMismatch(mem, [
+          st.profile.characterName,
+          st.careerTitle,
+          memCast.friend,
+          memCast.mentor,
+          memCast.partner,
+          memCast.partnerTitle,
+          ...st.relationships.map((m) => m.name),
+        ]);
+        if (memEntityErr) {
+          push(
+            'story_immersion_mismatch',
+            ev.id,
+            'memoryLine.entityParticle',
+            `${memEntityErr} in memoryLine for ${ev.id}: "${mem}"`,
+            st.year,
+          );
+        }
         if (/수십\s*년/.test(mem) && st.age < 35) {
           push(
             'story_immersion_mismatch',
@@ -4322,6 +4380,578 @@ export function auditStoryImmersionConsistency(
           `Foreshadowing leaked currently-displayed scheduled event ${schedId}: "${whileCurrent}"`,
           yr,
         );
+      }
+    }
+  }
+
+  return violations;
+}
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Verifies that Korean postpositions immediately attached to dynamic entity names or titles
+ * (`와/과`, `을/를`, `이/가`, `은/는`, `으로/로`) match the final Hangul syllable's batchim.
+ */
+export function detectNamedEntityParticleMismatch(
+  text: string,
+  entityNames: readonly string[],
+): string | null {
+  if (!text || entityNames.length === 0) return null;
+  const uniqueNames = Array.from(
+    new Set(entityNames.map((n) => n.trim()).filter((n) => n.length >= 2)),
+  ).sort((a, b) => b.length - a.length);
+
+  for (const name of uniqueNames) {
+    if (!text.includes(name)) continue;
+    const lastCode = name.charCodeAt(name.length - 1);
+    if (lastCode < 0xac00 || lastCode > 0xd7a3) continue;
+    const jong = (lastCode - 0xac00) % 28;
+    const hasBatchim = jong !== 0;
+    const isRieul = jong === 8;
+    const escaped = escapeRegExp(name);
+
+    const waGwaRe = new RegExp(
+      `(?<![가-힣])${escaped}(와|과)(?=(?:의|는|도|만)?(?:\\s|$|[,.!?]))`,
+      'g',
+    );
+    for (const m of text.matchAll(waGwaRe)) {
+      const part = m[1]!;
+      if (hasBatchim && part === '와') {
+        return `Invalid Korean particle "${name}와" (expected "${name}과")`;
+      }
+      if (!hasBatchim && part === '과') {
+        return `Invalid Korean particle "${name}과" (expected "${name}와")`;
+      }
+    }
+
+    const basicRe = new RegExp(
+      `(?<![가-힣])${escaped}(을|를|이|가|은|는)(?=\\s|$|[,.!?])`,
+      'g',
+    );
+    for (const m of text.matchAll(basicRe)) {
+      const part = m[1]!;
+      if (hasBatchim && (part === '를' || part === '가' || part === '는')) {
+        const expected = part === '를' ? '을' : part === '가' ? '이' : '은';
+        return `Invalid Korean particle "${name}${part}" (expected "${name}${expected}")`;
+      }
+      if (!hasBatchim && (part === '을' || part === '이' || part === '은')) {
+        const expected = part === '을' ? '를' : part === '이' ? '가' : '는';
+        return `Invalid Korean particle "${name}${part}" (expected "${name}${expected}")`;
+      }
+    }
+
+    const euroRoRe = new RegExp(
+      `(?<![가-힣])${escaped}(으로|로)(?=(?:는|도|만|서|써|부터|까지)?(?:\\s|$|[,.!?]))`,
+      'g',
+    );
+    for (const m of text.matchAll(euroRoRe)) {
+      const part = m[1]!;
+      if (part === '으로' && (!hasBatchim || isRieul)) {
+        return `Invalid Korean particle "${name}으로" (expected "${name}로")`;
+      }
+      if (part === '로' && hasBatchim && !isRieul) {
+        return `Invalid Korean particle "${name}로" (expected "${name}으로")`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Audits every adult 4-axis Hub action (label, subtitle, feedTitle, outcomeText, rippleLabel)
+ * across historical and future years (1920..2070) and diverse character states for:
+ * - Era anachronisms (ERA_ANACHRONISM_RULES)
+ * - AGENTS.md forbidden phrases & decorative punctuation
+ * - Raw markdown (** / ==) and S~D grade ranks
+ * - Korean particle agreement (`와/과`, `을/를`, `이/가`, `은/는`, `으로/로`) for batchim & non-batchim names/titles
+ */
+export function auditHubActionsQuality(): QualityViolation[] {
+  const violations: QualityViolation[] = [];
+  const probeYears = [1920, 1952, 1968, 1982, 1995, 2005, 2014, 2025, 2045, 2070];
+  const base = startPlayingLife(createInitialLifeState(20261211));
+
+  const checkText = (
+    id: string,
+    field: string,
+    text: string,
+    year: number,
+    entityNames: readonly string[] = [],
+  ) => {
+    if (!text) return;
+    if (hasDecorativePunctuation(text)) {
+      violations.push({
+        kind: 'decorative_punctuation',
+        eventId: id,
+        field,
+        year,
+        detail: `Decorative punctuation in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    if (text.includes('**') || text.includes('==')) {
+      violations.push({
+        kind: 'raw_markdown',
+        eventId: id,
+        field,
+        year,
+        detail: `Raw markdown in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    if (GRADE_RANK_PATTERN.test(text)) {
+      violations.push({
+        kind: 'grade_rank',
+        eventId: id,
+        field,
+        year,
+        detail: `Grade rank in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    for (const bad of findForbiddenAiPhrases(text)) {
+      violations.push({
+        kind: 'forbidden_phrase',
+        eventId: id,
+        field,
+        year,
+        detail: `Forbidden AI phrase "${bad}" in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    for (const rule of ERA_ANACHRONISM_RULES) {
+      if (year < rule.minYear && rule.term.test(text)) {
+        violations.push({
+          kind: 'era_anachronism',
+          eventId: id,
+          field,
+          year,
+          detail: `Anachronism at ${year} (< ${rule.minYear}) in hub ${id}.${field}: "${text}"`,
+        });
+      }
+    }
+    const roMismatch = detectKoreanParticleRoMismatch(text);
+    if (roMismatch) {
+      violations.push({
+        kind: 'story_immersion_mismatch',
+        eventId: id,
+        field,
+        year,
+        detail: `${roMismatch} in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    const entityMismatch = detectNamedEntityParticleMismatch(text, entityNames);
+    if (entityMismatch) {
+      violations.push({
+        kind: 'story_immersion_mismatch',
+        eventId: id,
+        field,
+        year,
+        detail: `${entityMismatch} in hub ${id}.${field}: "${text}"`,
+      });
+    }
+  };
+
+  const makeNamedRelationships = (
+    variant: 'batchim' | 'no_batchim',
+    partnerRole: '연인' | '배우자',
+  ) => {
+    const names =
+      variant === 'batchim'
+        ? { friend: '지연', mentor: '윤 팀장', partner: '수현', child: '서현' }
+        : { friend: '민수', mentor: '강 선배', partner: '지혜 씨', child: '지호' };
+    return base.relationships.map((m) => ({
+      ...m,
+      status: 'active' as const,
+      closeness: 76,
+      roleLabel: m.id === 'partner' ? partnerRole : m.roleLabel,
+      name:
+        m.id === 'friend'
+          ? names.friend
+          : m.id === 'mentor'
+            ? names.mentor
+            : m.id === 'partner'
+              ? names.partner
+              : m.id === 'child'
+                ? names.child
+                : m.name,
+    }));
+  };
+
+  for (const axis of HUB_AXIS_LIST) {
+    checkText(`axis_${axis.id}`, 'label', axis.label, 1900);
+    checkText(`axis_${axis.id}`, 'summary', axis.summary, 1900);
+  }
+
+  for (const year of probeYears) {
+    const market = resolveMarketYear(year, 'sideways', year * 31).market;
+    const probeStates: LifeSimState[] = [
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 22,
+        year,
+        career: 'student',
+        careerTitle: '학생',
+        housing: 'parents',
+        currentRegion: 'rural_town',
+        cashMan: 3000,
+        otherDebtMan: 1200,
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 34,
+        year,
+        career: 'conglomerate',
+        careerTitle: '대기업 대리',
+        housing: 'monthly_rent',
+        currentRegion: 'seoul_other',
+        cashMan: 25000,
+        annualIncomeMan: 7500,
+        otherDebtMan: 2000,
+        stats: { career: 62, literacy: 62, happiness: 64, health: 68 },
+        flags: ['married'],
+        relationships: makeNamedRelationships('batchim', '배우자'),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 29,
+        year,
+        career: 'conglomerate',
+        careerTitle: '대기업 대리',
+        housing: 'monthly_rent',
+        currentRegion: 'seoul_other',
+        cashMan: 18000,
+        annualIncomeMan: 6500,
+        otherDebtMan: 500,
+        stats: { career: 62, literacy: 62, happiness: 64, health: 68 },
+        flags: [],
+        relationships: makeNamedRelationships('no_batchim', '연인'),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 29,
+        year,
+        career: 'conglomerate',
+        careerTitle: '대기업 대리',
+        housing: 'monthly_rent',
+        currentRegion: 'seoul_other',
+        cashMan: 18000,
+        annualIncomeMan: 6500,
+        otherDebtMan: 500,
+        stats: { career: 62, literacy: 62, happiness: 64, health: 68 },
+        flags: [],
+        seenEventIds: [...base.seenEventIds, 'life_29_marriage_decision', 'hist_general_family_wedding'],
+        relationships: makeNamedRelationships('batchim', '연인'),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 64,
+        year,
+        career: 'retired',
+        careerTitle: '은퇴',
+        housing: 'owner',
+        homeValueMan: 45000,
+        currentRegion: 'seoul_other',
+        cashMan: 12000,
+        annualPensionMan: 1200,
+        stats: { career: 65, literacy: 65, happiness: 65, health: 60 },
+        flags: ['married', 'has_child'],
+        relationships: makeNamedRelationships('no_batchim', '배우자'),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 42,
+        year,
+        career: 'sme_office',
+        careerTitle: '중견기업 과장',
+        housing: 'monthly_rent',
+        currentRegion: 'seoul_other',
+        cashMan: 0,
+        usStockMan: 6000,
+        otherDebtMan: 3000,
+        annualIncomeMan: 6200,
+        stats: { career: 62, literacy: 62, happiness: 52, health: 64 },
+        flags: ['divorced'],
+        relationships: base.relationships.map((m) =>
+          m.id === 'partner'
+            ? { ...m, status: 'estranged', roleLabel: '전 배우자', closeness: 20 }
+            : { ...m, status: 'active', closeness: 70 },
+        ),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 65,
+        year,
+        career: 'retired',
+        careerTitle: '은퇴',
+        housing: 'jeonse',
+        currentRegion: 'seoul_other',
+        cashMan: 95000,
+        annualIncomeMan: 0,
+        annualPensionMan: 1100,
+        otherDebtMan: 0,
+        stats: { career: 60, literacy: 65, happiness: 65, health: 65 },
+        flags: ['senior_pension_initialized'],
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 48,
+        year,
+        career: 'conglomerate',
+        careerTitle: '부서 부장',
+        housing: 'owner',
+        homeValueMan: 80000,
+        mortgageDebtMan: 15000,
+        currentRegion: 'seoul_gangnam',
+        cashMan: 3000,
+        annualIncomeMan: 8500,
+        stats: { career: 70, literacy: 65, happiness: 60, health: 62 },
+        flags: ['married'],
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 35,
+        year,
+        career: 'startup_founder',
+        careerTitle: year < 1980 ? '독립 가게 사장' : year < 2010 ? '사업체 대표' : '스타트업 대표',
+        housing: 'jeonse',
+        currentRegion: 'seoul_other',
+        cashMan: 4500,
+        annualIncomeMan: 7200,
+        otherDebtMan: 0,
+        stats: { career: 68, literacy: 66, happiness: 62, health: 64 },
+        flags: [],
+        relationships: makeNamedRelationships('batchim', '연인').map((m) =>
+          m.id === 'partner' ? { ...m, status: 'not_met', closeness: 0 } : m,
+        ),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 56,
+        year,
+        career: 'conglomerate',
+        careerTitle: '대기업 부장',
+        housing: 'owner',
+        homeValueMan: 45000,
+        mortgageDebtMan: 0,
+        otherDebtMan: 0,
+        currentRegion: 'seoul_other',
+        cashMan: 14000,
+        annualIncomeMan: 9200,
+        stats: { career: 74, literacy: 68, happiness: 66, health: 62 },
+        flags: ['married', 'has_child'],
+        relationships: makeNamedRelationships('batchim', '배우자').map((m) =>
+          m.id === 'child' ? { ...m, metAge: 28 } : m,
+        ),
+        currentMarket: market,
+      },
+      {
+        ...base,
+        turnMode: 'hub',
+        actionsRemaining: 2,
+        age: 44,
+        year,
+        career: 'sme_office',
+        careerTitle: '중견기업 차장',
+        housing: 'owner',
+        homeValueMan: 20000,
+        mortgageDebtMan: 25000,
+        otherDebtMan: 0,
+        currentRegion: 'seoul_gangnam',
+        cashMan: 500,
+        annualIncomeMan: 6200,
+        stats: { career: 60, literacy: 58, happiness: 52, health: 58 },
+        flags: ['married'],
+        relationships: makeNamedRelationships('no_batchim', '배우자'),
+        currentMarket: market,
+      },
+    ];
+
+    const stochasticHubActionIds = new Set([
+      'career_work_hard',
+      'career_negotiate_raise',
+      'career_pivot_corporate',
+      'career_pivot_independent',
+      'rel_hangout_friend',
+      'growth_bold_bet',
+    ]);
+    const stochasticRngProbes = [11, 137, 997, 4099] as const;
+
+    for (const st of probeStates) {
+      const views = getAvailableHubActions(st);
+      const canTrig = (eventId: string) => canTriggerHubEvent(st, eventId);
+      const baseEntityNames = [
+        st.profile.characterName,
+        st.careerTitle,
+        ...st.relationships.map((m) => m.name),
+      ];
+      for (const view of views) {
+        checkText(view.id, 'label', view.label, year, baseEntityNames);
+        checkText(view.id, 'subtitle', view.subtitle, year, baseEntityNames);
+        if (view.disabled) continue;
+        const rngSeeds = stochasticHubActionIds.has(view.id)
+          ? stochasticRngProbes
+          : ([st.rngState] as const);
+        for (const probeRng of rngSeeds) {
+          const probeSt = probeRng === st.rngState ? st : { ...st, rngState: probeRng };
+          const res = resolveHubAction(probeSt, view.id, canTrig);
+          if (!res) continue;
+          const resolvedEntityNames = [
+            ...baseEntityNames,
+            ...(res.effect.setCareerTitle ? [res.effect.setCareerTitle] : []),
+            ...(res.activateRelation?.name ? [res.activateRelation.name] : []),
+          ];
+          checkText(view.id, 'feedTitle', res.feedTitle, year, resolvedEntityNames);
+          if (res.effect.outcomeText) {
+            checkText(view.id, 'outcomeText', res.effect.outcomeText, year, resolvedEntityNames);
+            const outcomeMismatch = detectOutcomeContextMismatch(
+              res.effect.outcomeText,
+              res.effect,
+              probeSt,
+            );
+            if (outcomeMismatch) {
+              violations.push({
+                kind: 'outcome_text_mismatch',
+                eventId: view.id,
+                field: `outcomeContext.${outcomeMismatch}`,
+                year,
+                detail: `Hub action ${view.id} outcome mismatch (${outcomeMismatch}) at age ${probeSt.age}/${year}: "${res.effect.outcomeText}"`,
+              });
+            }
+          }
+          if (res.effect.rippleLabel) {
+            checkText(view.id, 'rippleLabel', res.effect.rippleLabel, year, resolvedEntityNames);
+          }
+          if (res.effect.milestoneTag) {
+            checkText(view.id, 'milestoneTag', res.effect.milestoneTag, year, resolvedEntityNames);
+          }
+          // Every triggerEventId returned by a Hub action must point to a real eligible event
+          if (res.triggerEventId && !canTrig(res.triggerEventId)) {
+            violations.push({
+              kind: 'outcome_text_mismatch',
+              eventId: view.id,
+              field: 'triggerEventId',
+              year,
+              detail: `Hub action ${view.id} returned ineligible/missing triggerEventId "${res.triggerEventId}" at age ${probeSt.age}/${year}`,
+            });
+          }
+          // Numeric costLabel (-N만) must honestly match actual cashDeltaMan, and deterministic cash costs must not hide
+          const actualCost =
+            res.effect.cashDeltaMan && res.effect.cashDeltaMan < 0
+              ? Math.round(-res.effect.cashDeltaMan)
+              : 0;
+          const costMatch = view.costLabel?.match(/^-([\d,]+)만$/);
+          if (costMatch) {
+            const displayedCost = Number.parseInt(costMatch[1]!.replace(/,/g, ''), 10);
+            if (displayedCost !== actualCost) {
+              violations.push({
+                kind: 'preview_dishonesty',
+                eventId: view.id,
+                field: 'costLabel',
+                year,
+                detail: `Hub action ${view.id} displayed costLabel "${view.costLabel}" but deducted ${actualCost}만 at cashMan=${probeSt.cashMan}`,
+              });
+            }
+          } else if (
+            actualCost > 0 &&
+            view.id !== 'assets_repay_debt' &&
+            view.id !== 'growth_bold_bet'
+          ) {
+            violations.push({
+              kind: 'preview_dishonesty',
+              eventId: view.id,
+              field: 'costLabel',
+              year,
+              detail: `Hub action ${view.id} deducted ${actualCost}만 without a numeric costLabel (got "${view.costLabel ?? ''}")`,
+            });
+          }
+        }
+        // Divorced rel_find_partner must keep partner active after full performHubAction sync
+        if (view.id === 'rel_find_partner' && st.flags.includes('divorced')) {
+          const afterFind = performHubAction(st, 'rel_find_partner');
+          const nextPartner = afterFind.relationships.find((m) => m.id === 'partner');
+          if (!nextPartner || nextPartner.status !== 'active') {
+            violations.push({
+              kind: 'outcome_text_mismatch',
+              eventId: view.id,
+              field: 'relationships',
+              year,
+              detail: `Hub action rel_find_partner failed to keep partner active for divorced player (status=${nextPartner?.status})`,
+            });
+          }
+        }
+      }
+
+      // Audit sidebar quickBuyHome / quickSellHome truthfulness, particles, and era compliance
+      if (st.housing !== 'owner') {
+        const bought = quickBuyHome(st);
+        if (bought !== st && bought.lastFeedback) {
+          checkText('quick_buy_home', 'outcomeText', bought.lastFeedback, year, baseEntityNames);
+          if (bought.chronicle[0]?.rippleLabel) {
+            checkText(
+              'quick_buy_home',
+              'rippleLabel',
+              bought.chronicle[0].rippleLabel,
+              year,
+              baseEntityNames,
+            );
+          }
+        }
+      } else if (st.homeValueMan > 0) {
+        const sold = quickSellHome(st);
+        if (sold !== st && sold.lastFeedback) {
+          checkText('quick_sell_home', 'outcomeText', sold.lastFeedback, year, baseEntityNames);
+          if (sold.chronicle[0]?.rippleLabel) {
+            checkText(
+              'quick_sell_home',
+              'rippleLabel',
+              sold.chronicle[0].rippleLabel,
+              year,
+              baseEntityNames,
+            );
+          }
+          const sellMismatch = detectOutcomeContextMismatch(
+            sold.lastFeedback,
+            { sellHome: true, setHousing: 'jeonse' },
+            st,
+          );
+          if (sellMismatch) {
+            violations.push({
+              kind: 'outcome_text_mismatch',
+              eventId: 'quick_sell_home',
+              field: `outcomeContext.${sellMismatch}`,
+              year,
+              detail: `quickSellHome outcome mismatch (${sellMismatch}) at mortgage=${st.mortgageDebtMan}, home=${st.homeValueMan}: "${sold.lastFeedback}"`,
+            });
+          }
+        }
       }
     }
   }

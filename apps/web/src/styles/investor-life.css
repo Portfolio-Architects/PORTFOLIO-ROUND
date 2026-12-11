@@ -106,6 +106,19 @@
     min-height: var(--il-mobile-stage-h);
   }
 
+  /* Keep Mobile Adult Hub framed cleanly in 1 viewport with internal action scroll and sticky advance button */
+  html[data-il-phase='playing'] [data-testid='il-playing-stage'][data-il-mode='hub'] {
+    height: var(--il-mobile-stage-h);
+    max-height: var(--il-mobile-stage-h);
+    overflow: hidden;
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-playing-stage'][data-il-mode='hub'] [data-il-play-grid],
+  html[data-il-phase='playing'] [data-testid='il-playing-stage'][data-il-mode='hub'] [data-il-play-col],
+  html[data-il-phase='playing'] [data-testid='il-playing-stage'][data-il-mode='hub'] [data-testid='il-hub-panel'] {
+    min-height: 0;
+  }
+
   html[data-il-phase='birth'] [data-testid='investor-life-guide-section'],
   html[data-il-phase='playing'] [data-testid='investor-life-guide-section'] {
     margin-top: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important;
@@ -251,8 +264,13 @@
     font-size: 0.8125rem;
   }
 
-  [data-testid='il-event-card'] {
+  [data-testid='il-event-card'],
+  [data-testid='il-hub-panel'] {
     padding: 0.625rem 0.75rem;
+  }
+
+  [data-il-time-bar] {
+    padding-top: 0.4375rem;
   }
 
   [data-il-event-meta] {
@@ -342,7 +360,8 @@
 
 /* Standard mobile screens (740px~819px tall: 360x740, 390x740, 390x780) */
 @media (max-width: 1023.98px) and (min-height: 740px) {
-  [data-testid='il-event-card'] {
+  [data-testid='il-event-card'],
+  [data-testid='il-hub-panel'] {
     padding: 0.75rem 0.875rem;
   }
 
@@ -422,7 +441,8 @@
 
 /* Upper-medium mobile screens (820px~889px tall: 360x840, 390x844 iPhone 13/14/15) */
 @media (max-width: 1023.98px) and (min-height: 820px) {
-  [data-testid='il-event-card'] {
+  [data-testid='il-event-card'],
+  [data-testid='il-hub-panel'] {
     padding: 0.9375rem 1rem 0.875rem;
   }
 
@@ -501,7 +521,8 @@
     padding: 0.75rem 0.9375rem;
   }
 
-  [data-testid='il-event-card'] {
+  [data-testid='il-event-card'],
+  [data-testid='il-hub-panel'] {
     padding: 1.25rem 1.125rem 1rem;
   }
 

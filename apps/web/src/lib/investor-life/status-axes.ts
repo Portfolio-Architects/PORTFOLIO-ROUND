@@ -94,6 +94,16 @@ function computeTiesScore(state: LifeSimState): number {
   if (has('twilight_divorce')) score -= 8;
   if (has('arc_fam_drained')) score -= 6;
 
+  // Live core relationships closeness (4~6 named people) feeds directly into social ties
+  if (state.relationships && state.relationships.length > 0) {
+    const activeRel = state.relationships.filter((m) => m.status === 'active');
+    if (activeRel.length > 0) {
+      const avgCloseness =
+        activeRel.reduce((acc, m) => acc + m.closeness, 0) / activeRel.length;
+      score += Math.max(-10, Math.min(12, Math.round((avgCloseness - 60) * 0.28)));
+    }
+  }
+
   return clampScore(score);
 }
 

@@ -63,7 +63,9 @@ export function InvestorLifeTurnFeedbackBar({
         <p data-il-last-outcome className="min-w-0 flex-1 line-clamp-2 lg:line-clamp-none">
           <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
             {transition.yearsElapsed === 0
-              ? `${transition.toAge}세 연속 분기`
+              ? transition.skippedNote?.includes('같은 해')
+                ? `${transition.toAge}세 연속 분기`
+                : `${transition.toAge}세`
               : `${transition.fromAge}→${transition.toAge}세`}
           </span>
           <span className="break-keep">{transition.outcomeText}</span>
@@ -212,7 +214,9 @@ export function InvestorLifeResultBeatCard({
           className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:w-auto lg:text-[14.5px]"
         >
           {beat.yearsElapsed === 0
-            ? `${beat.toYear}년 같은 해 다음 분기로`
+            ? beat.isSameYearChain
+              ? `${beat.toYear}년 같은 해 다음 분기로`
+              : `${beat.toYear}년 활동 허브로 돌아가기`
             : `${beat.toYear}년 ${beat.toAge}세로 이어가기`}
         </button>
         <p className="mt-2 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">

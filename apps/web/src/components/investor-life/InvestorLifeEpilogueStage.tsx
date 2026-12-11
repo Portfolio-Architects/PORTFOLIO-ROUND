@@ -269,6 +269,12 @@ export default function InvestorLifeEpilogueStage({
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
           <div className="flex flex-wrap items-baseline gap-2.5 text-xs">
             <span
+              data-testid="il-ending-character-name"
+              className="font-bold text-[var(--ink-primary)]"
+            >
+              {simState.profile.characterName}
+            </span>
+            <span
               data-testid="il-ending-axis"
               className="font-bold text-[var(--accent-ink)]"
             >

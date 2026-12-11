@@ -57,3 +57,32 @@ export function createBirthPreview(seed?: number): BirthPreview {
     stats: computeBirthInitialStats(profile),
   };
 }
+
+/**
+ * Generates a fresh random BirthPreview whose opening scene does not repeat
+ * any recently played opening IDs (guarantees 5+ consecutive fresh starts).
+ * If every random probe collides with the blocked set, falls back to the
+ * least-recently-seen opening rather than the most recent one.
+ */
+export function createFreshBirthPreview(
+  recentOpeningIds: readonly string[] = [],
+  maxAttempts = 48,
+): BirthPreview {
+  const blocked = new Set(recentOpeningIds);
+  let best = createBirthPreview();
+  if (!blocked.has(best.profile.openingEventId)) return best;
+
+  let bestRecencyRank = recentOpeningIds.indexOf(best.profile.openingEventId);
+  for (let i = 0; i < maxAttempts; i += 1) {
+    const candidate = createBirthPreview();
+    if (!blocked.has(candidate.profile.openingEventId)) {
+      return candidate;
+    }
+    const rank = recentOpeningIds.indexOf(candidate.profile.openingEventId);
+    if (rank > bestRecencyRank) {
+      best = candidate;
+      bestRecencyRank = rank;
+    }
+  }
+  return best;
+}

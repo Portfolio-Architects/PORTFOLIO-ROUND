@@ -1,6 +1,10 @@
 import { nextRandom } from '../../apps/web/src/lib/investor-life/birth.js';
 import {
+  advanceLifeYears,
   canQuickBuyHome,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
+  performHubAction,
   PORTFOLIO_PRESETS,
   quickBuyHome,
   quickSellHome,
@@ -490,3 +494,201 @@ export const STRATEGY_PERSONAS: readonly StrategyPersona[] = [
 export const PERSONA_BY_ID: Record<PersonaId, StrategyPersona> = Object.fromEntries(
   STRATEGY_PERSONAS.map((p) => [p.id, p]),
 ) as Record<PersonaId, StrategyPersona>;
+
+const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
+  random_explorer: [],
+  income_climber: [
+    'career_first_job',
+    'career_negotiate_raise',
+    'career_pivot_corporate',
+    'career_work_hard',
+    'growth_skill_cert',
+    'career_side_hustle',
+    'rel_meet_mentor',
+    'assets_buy_home',
+    'growth_open_arc',
+    'growth_bio_clinic',
+  ],
+  literacy_compounder: [
+    'career_first_job',
+    'growth_study_finance',
+    'assets_repay_debt',
+    'assets_trim_budget',
+    'assets_pension_plan',
+    'growth_open_arc',
+    'growth_bio_clinic',
+    'career_work_hard',
+    'assets_buy_home',
+    'growth_legacy_share',
+  ],
+  risk_gambler: [
+    'career_pivot_independent',
+    'growth_bold_bet',
+    'growth_open_arc',
+    'career_side_hustle',
+    'assets_move_seoul',
+    'growth_bio_clinic',
+    'career_negotiate_raise',
+    'assets_buy_home',
+  ],
+  safety_family: [
+    'career_first_job',
+    'assets_repay_debt',
+    'rel_find_partner',
+    'rel_date_partner',
+    'rel_propose_marriage',
+    'rel_plan_child',
+    'rel_care_child',
+    'rel_care_mother',
+    'rel_care_father',
+    'assets_buy_home',
+    'growth_exercise_health',
+    'assets_pension_plan',
+    'career_rest',
+  ],
+  everyday_life: [
+    'career_first_job',
+    'assets_repay_debt',
+    'career_rest',
+    'growth_exercise_health',
+    'rel_hangout_friend',
+    'rel_care_mother',
+    'rel_find_partner',
+    'rel_date_partner',
+    'rel_propose_marriage',
+    'assets_trim_budget',
+    'assets_pension_plan',
+    'career_retire_now',
+  ],
+  adaptive_human: [
+    'career_first_job',
+    'assets_repay_debt',
+    'growth_exercise_health',
+    'career_negotiate_raise',
+    'growth_study_finance',
+    'rel_find_partner',
+    'rel_date_partner',
+    'rel_propose_marriage',
+    'growth_open_arc',
+    'assets_buy_home',
+    'rel_care_child',
+    'rel_meet_mentor',
+    'growth_bio_clinic',
+    'assets_pension_plan',
+  ],
+};
+
+/**
+ * Executes 1~2 persona-aligned actions in the adult 4-axis Hub and then advances time
+ * unless an action immediately triggers a crossroad event card or ends the run.
+ */
+export function runPersonaHubPeriod(
+  persona: StrategyPersona,
+  initialState: LifeSimState,
+  initialRngState: number,
+  onStep?: (prev: LifeSimState, next: LifeSimState) => void,
+): { state: LifeSimState; rngState: number; steps: number } {
+  let state = initialState;
+  let rng = initialRngState;
+  let steps = 0;
+
+  if (state.phase !== 'playing' || state.turnMode !== 'hub' || state.age < 20) {
+    return { state, rngState: rng, steps };
+  }
+
+  const rCount = nextRandom(rng);
+  rng = rCount.nextState;
+  const maxActionsThisPeriod =
+    persona.id === 'random_explorer'
+      ? Math.floor(rCount.value * 3) // 0, 1, or 2
+      : rCount.value < 0.72
+        ? 2
+        : 1;
+
+  for (let a = 0; a < maxActionsThisPeriod; a += 1) {
+    if (
+      state.phase !== 'playing' ||
+      state.turnMode !== 'hub' ||
+      state.actionsRemaining <= 0
+    ) {
+      break;
+    }
+    const playable = getAvailableHubActions(state).filter(
+      (act) => !act.disabled && !act.alreadyUsed,
+    );
+    if (playable.length === 0) break;
+
+    let chosenId: string | null = null;
+    if (persona.id === 'random_explorer') {
+      const rPick = nextRandom(rng);
+      rng = rPick.nextState;
+      chosenId = playable[Math.min(playable.length - 1, Math.floor(rPick.value * playable.length))]!.id;
+    } else {
+      // Dynamic emergency overrides for adaptive_human / everyday_life / safety_family
+      if (state.stats.health < 42) {
+        const heal = playable.find(
+          (p) => p.id === 'growth_exercise_health' || p.id === 'career_rest',
+        );
+        if (heal) chosenId = heal.id;
+      }
+      if (!chosenId && state.otherDebtMan > 2000 && persona.id !== 'risk_gambler') {
+        const pay = playable.find((p) => p.id === 'assets_repay_debt');
+        if (pay) chosenId = pay.id;
+      }
+      if (!chosenId) {
+        const prefs = PERSONA_HUB_PREFERENCES[persona.id];
+        const scored = playable.map((act) => {
+          const prefIdx = prefs.indexOf(act.id);
+          let baseScore = prefIdx >= 0 ? 24 - prefIdx * 1.6 : 2;
+          // Everyday persona avoids deep finance/gambling hub actions
+          if (
+            persona.id === 'everyday_life' &&
+            (act.id === 'growth_study_finance' || act.id === 'growth_bold_bet')
+          ) {
+            baseScore -= 20;
+          }
+          // Avoid premature retirement unless age >= 62
+          if (act.id === 'career_retire_now' && state.age < 62) {
+            baseScore -= 18;
+          }
+          const rNoise = nextRandom(rng);
+          rng = rNoise.nextState;
+          return { id: act.id, score: baseScore + (rNoise.value - 0.5) * 8 };
+        });
+        scored.sort((x, y) => y.score - x.score);
+        chosenId = scored[0]?.id ?? null;
+      }
+    }
+
+    if (!chosenId) break;
+    const prev = state;
+    const next = performHubAction(prev, chosenId);
+    if (next === prev) break;
+    onStep?.(prev, next);
+    state = next;
+    steps += 1;
+  }
+
+  // If still in Hub mode after executing actions, advance time by age-appropriate pace
+  if (state.phase === 'playing' && state.turnMode === 'hub') {
+    const rStep = nextRandom(rng);
+    rng = rStep.nextState;
+    const stepYears =
+      state.age < 50
+        ? rStep.value < 0.25
+          ? 1
+          : 2
+        : rStep.value < 0.7
+          ? getDefaultTimeStepYears(state.age)
+          : 5;
+    const prev = state;
+    const next = advanceLifeYears(prev, stepYears);
+    if (next !== prev) {
+      onStep?.(prev, next);
+      state = next;
+      steps += 1;
+    }
+  }
+
+  return { state, rngState: rng, steps };
+}

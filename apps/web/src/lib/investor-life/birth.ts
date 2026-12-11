@@ -383,6 +383,262 @@ function pickWeighted<T extends { weight: number }>(
   return items[items.length - 1]!;
 }
 
+function hashBirthUint(seed: number, salt: number): number {
+  let x = (seed ^ salt) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+const KOREAN_SURNAMES = [
+  '김',
+  '이',
+  '박',
+  '최',
+  '정',
+  '강',
+  '조',
+  '윤',
+  '장',
+  '임',
+  '한',
+  '오',
+  '서',
+  '신',
+  '권',
+  '황',
+] as const;
+
+/**
+ * Era-authentic given names disjoint from story-immersion recurring cast names
+ * (friend/partner/child) so player and cast names never collide.
+ */
+const PLAYER_GIVEN_NAMES = {
+  early: ['만수', '순덕', '병철', '옥분', '덕수', '말순', '종수', '복순'],
+  mid: ['진수', '혜숙', '상철', '경숙', '동수', '현숙', '기철', '영미'],
+  modern: ['지훈', '서영', '재현', '민지', '성훈', '보람', '정우', '다혜'],
+  young: ['하준', '지아', '은우', '서아', '건우', '윤서', '도현', '유나'],
+} as const;
+
+export function deriveCharacterName(seed: number, birthYear: number): string {
+  const pool =
+    birthYear < 1950
+      ? PLAYER_GIVEN_NAMES.early
+      : birthYear < 1975
+        ? PLAYER_GIVEN_NAMES.mid
+        : birthYear < 1995
+          ? PLAYER_GIVEN_NAMES.modern
+          : PLAYER_GIVEN_NAMES.young;
+  const surname = KOREAN_SURNAMES[hashBirthUint(seed, 0x3b91) % KOREAN_SURNAMES.length]!;
+  const given = pool[hashBirthUint(seed, 0x6c47) % pool.length]!;
+  return `${surname}${given}`;
+}
+
+export function deriveFamilyBackdrop(
+  seed: number,
+  birthYear: number,
+  region: RegionId,
+  tier: BirthTierId,
+): string {
+  const isHigh = tier === 'top5' || tier === 'upper';
+  const isLow = tier === 'lower' || tier === 'bottom10';
+  const isCapital = region === 'seoul_gangnam' || region === 'seoul_other';
+  const pick = (items: readonly string[]): string =>
+    items[hashBirthUint(seed, 0x71b3) % items.length]!;
+
+  if (birthYear < 1956) {
+    if (isHigh) {
+      return isCapital
+        ? pick([
+            '종로 큰 상점을 운영하는 아버지와 안살림을 단정히 꾸리는 어머니 곁에서 자랍니다.',
+            '관청과 상회 일을 두루 맡은 아버지 덕분에 글공부 책이 넉넉한 집안입니다.',
+          ])
+        : pick([
+            '고을 장터 곡물 상회를 꾸리는 아버지와 넉넉한 안채 살림을 돌보는 어머니 밑에서 자랍니다.',
+            '너른 논밭과 정미소를 함께 돌보는 집안에서 동네 어른들 인사를 받으며 자랍니다.',
+          ]);
+    }
+    if (isLow) {
+      return isCapital
+        ? pick([
+            '품삯 일로 하루를 잇는 아버지와 삯바느질로 살림을 보태는 어머니와 셋방에서 삽니다.',
+            '시장 짐꾼 일과 노점 장사로 온 식구가 힘을 모아 끼니를 이어 가는 집안입니다.',
+          ])
+        : pick([
+            '소작농으로 밭을 일구는 아버지와 산나물을 캐 장날 내다 파는 어머니 곁에서 자랍니다.',
+            '장터 대장간 일을 거드는 아버지와 부엌일을 놓지 못하는 어머니 밑에서 일찍 철이 듭니다.',
+          ]);
+    }
+    return isCapital
+      ? pick([
+          '철도국 서기로 출근하는 아버지와 포목 가게 일을 거드는 어머니가 꾸리는 보통 살림입니다.',
+          '동네 양복점에서 재단 일을 맡은 아버지와 알뜰하게 살림을 챙기는 어머니 곁에서 자랍니다.',
+        ])
+      : pick([
+          '자기 밭을 일구며 오일장 거래를 오가는 아버지와 살림을 야무지게 꾸리는 어머니 집안입니다.',
+          '읍내 작은 잡화점을 운영하는 부모님 밑에서 손님 맞이 소리를 들으며 자랍니다.',
+        ]);
+  }
+
+  if (birthYear < 1975) {
+    if (isHigh) {
+      return isCapital
+        ? pick([
+            '무역 상사 간부로 일하는 아버지와 교육열이 높은 어머니가 든든히 받쳐 주는 집안입니다.',
+            '도심 의원과 약국을 함께 꾸리는 부모님 덕분에 배움 걱정이 적은 환경입니다.',
+          ])
+        : pick([
+            '지역 방직 공장을 운영하는 아버지와 살림을 여유 있게 챙기는 어머니 곁에서 자랍니다.',
+            '큰 철물 도매상을 일군 부모님 덕분에 동네에서 제법 넉넉한 형편으로 출발합니다.',
+          ]);
+    }
+    if (isLow) {
+      return isCapital
+        ? pick([
+            '구로 공단 야간 교대를 뛰는 아버지와 동네 미싱 일을 맡는 어머니와 단칸방에서 삽니다.',
+            '시장 채소 좌판을 새벽마다 여는 부모님 밑에서 동생들을 챙기며 자랍니다.',
+          ])
+        : pick([
+            '논농사와 겨울철 날품팔이를 병행하는 부모님 곁에서 아껴 쓰는 습관이 몸에 뱁니다.',
+            '항구 하역 일과 식당 주방 일을 오가는 부모님 덕분에 일찍부터 살림 사정을 압니다.',
+          ]);
+    }
+    return isCapital
+      ? pick([
+          '은행 지점에 다니는 아버지와 가계부를 꼼꼼히 적는 어머니가 꾸리는 평범한 집안입니다.',
+          '중소 제조 공장 기사로 성실히 일하는 아버지와 동네 구멍가게를 보는 어머니 집안입니다.',
+        ])
+      : pick([
+          '공무원으로 성실히 출근하는 아버지와 동네 양품점을 꾸리는 어머니 밑에서 자랍니다.',
+          '지역 조선소와 제철소 현장에서 일하는 아버지와 살림을 챙기는 어머니 집안입니다.',
+        ]);
+  }
+
+  if (birthYear < 1998) {
+    if (isHigh) {
+      return isCapital
+        ? pick([
+            '대기업 임원과 병원 약사로 맞벌이하는 부모님 덕분에 교육과 여유가 넉넉한 집안입니다.',
+            '전문직 사무소를 운영하는 아버지와 자산 관리에 밝은 어머니 곁에서 자랍니다.',
+          ])
+        : pick([
+            '지역 중견 제조사를 운영하는 아버지와 가족을 든든히 챙기는 어머니 밑에서 자랍니다.',
+            '지역 병원 원장인 아버지와 교육에 신경 쓰는 어머니 덕분에 안정적으로 출발합니다.',
+          ]);
+    }
+    if (isLow) {
+      return isCapital
+        ? pick([
+            '운수 회사 기사로 오래 일하는 아버지와 식당 일을 병행하는 어머니와 반지하 셋방에서 삽니다.',
+            '작은 하청 공장 일감이 들쑥날쑥해 늘 빠듯하게 월세와 생활비를 맞추는 집안입니다.',
+          ])
+        : pick([
+            '지방 공장 교대근무와 동네 분식집 일을 번갈아 뛰는 부모님 밑에서 일찍 자립심이 큽니다.',
+            '농사 수익과 계절 일자리로 살림을 잇느라 학비와 용돈을 스스로 아껴야 하는 형편입니다.',
+          ]);
+    }
+    return isCapital
+      ? pick([
+          '상사 사무직으로 출퇴근하는 아버지와 알뜰하게 저축 통장을 굴리는 어머니가 있는 집안입니다.',
+          '학교 교사인 어머니와 회사원 아버지가 맞벌이로 평범한 살림을 꾸리는 환경입니다.',
+        ])
+      : pick([
+          '지역 공기업에 다니는 아버지와 동네 문구점을 운영하는 어머니가 함께 살림을 꾸립니다.',
+          '중소 공장 관리직 아버지와 바쁘게 살림을 돌보는 어머니 밑에서 무난하게 자랍니다.',
+        ]);
+  }
+
+  // 1998 ~ 2026
+  if (isHigh) {
+    return isCapital
+      ? pick([
+          '금융사와 대형 병원에서 전문직으로 일하는 부모님 밑에서 교육 기회가 넓게 열린 집안입니다.',
+          '중견 기업 경영진인 아버지와 부동산과 저축 관리에 밝은 어머니 곁에서 자랍니다.',
+        ])
+      : pick([
+          '지역 대표 전문직 사무소를 꾸리는 부모님 덕분에 경제적 걱정이 적은 환경에서 자랍니다.',
+          '산업 단지 부품 회사를 운영하는 아버지와 가족을 세심히 챙기는 어머니 집안입니다.',
+        ]);
+  }
+  if (isLow) {
+    return isCapital
+      ? pick([
+          '물류 현장과 마트 교대근무로 바쁜 부모님 곁에서 스스로 할 일을 챙기며 자랍니다.',
+          '작은 동네 음식점 매출이 들쑥날쑥해 늘 빠듯한 월세와 생활비를 걱정하는 집안입니다.',
+        ])
+      : pick([
+          '지역 현장 일과 식당 주방 일을 병행하는 부모님 밑에서 일찍 돈의 무게를 배웁니다.',
+          '계절 일감과 소규모 가게로 살림을 이어 가며 온 식구가 서로 의지하는 집안입니다.',
+        ]);
+  }
+  return isCapital
+    ? pick([
+        '평범한 직장인 맞벌이 부모님과 바쁜 평일 저녁을 함께 보내며 자라는 가정입니다.',
+        '공기업 직원 아버지와 초등학교 교사 어머니가 차근차근 살림을 꾸리는 집안입니다.',
+      ])
+    : pick([
+        '지역 연구 단지와 병원에서 맞벌이하는 부모님 곁에서 안정적으로 성장하는 집안입니다.',
+        '중견 기업 직원 아버지와 동네 작은 카페를 운영하는 어머니가 함께 살림을 꾸립니다.',
+      ]);
+}
+
+export const OPENING_EVENT_IDS = [
+  'opening_0_hanok_market_morning',
+  'opening_0_war_shelter_bundle',
+  'opening_0_factory_alley_sound',
+  'opening_0_storefront_counter',
+  'opening_0_apartment_complex_dawn',
+  'opening_0_gangnam_study_room',
+  'opening_0_rural_orchard_breeze',
+  'opening_0_tight_rent_room',
+  'opening_0_dual_income_daycare',
+  'opening_0_imf_gold_box',
+  'opening_0_smart_home_tablet',
+  'opening_0_quiet_library_home',
+] as const;
+
+export type OpeningEventId = (typeof OPENING_EVENT_IDS)[number];
+
+interface OpeningEligibility {
+  id: OpeningEventId;
+  minYear: number;
+  maxYear: number;
+  regions?: readonly RegionId[];
+  tiers?: readonly BirthTierId[];
+}
+
+const OPENING_ELIGIBILITY_TABLE: readonly OpeningEligibility[] = [
+  { id: 'opening_0_hanok_market_morning', minYear: 1900, maxYear: 1955 },
+  { id: 'opening_0_war_shelter_bundle', minYear: 1930, maxYear: 1955 },
+  { id: 'opening_0_factory_alley_sound', minYear: 1956, maxYear: 1988, tiers: ['middle', 'lower', 'bottom10'] },
+  { id: 'opening_0_storefront_counter', minYear: 1956, maxYear: 2005, tiers: ['top5', 'upper', 'middle'] },
+  { id: 'opening_0_apartment_complex_dawn', minYear: 1978, maxYear: 2010, regions: ['seoul_gangnam', 'seoul_other', 'metro_suburb', 'regional_metro'] },
+  { id: 'opening_0_gangnam_study_room', minYear: 1975, maxYear: 2026, tiers: ['top5', 'upper'] },
+  { id: 'opening_0_rural_orchard_breeze', minYear: 1900, maxYear: 2026, regions: ['regional_metro', 'rural_town'] },
+  { id: 'opening_0_tight_rent_room', minYear: 1956, maxYear: 2026, tiers: ['lower', 'bottom10'] },
+  { id: 'opening_0_dual_income_daycare', minYear: 1988, maxYear: 2026, tiers: ['upper', 'middle', 'lower'] },
+  { id: 'opening_0_imf_gold_box', minYear: 1995, maxYear: 2006 },
+  { id: 'opening_0_smart_home_tablet', minYear: 2010, maxYear: 2026 },
+  { id: 'opening_0_quiet_library_home', minYear: 1956, maxYear: 2026 },
+] as const;
+
+export function pickOpeningEventId(
+  seed: number,
+  birthYear: number,
+  region: RegionId,
+  tier: BirthTierId,
+): OpeningEventId {
+  const eligible = OPENING_ELIGIBILITY_TABLE.filter(
+    (item) =>
+      birthYear >= item.minYear &&
+      birthYear <= item.maxYear &&
+      (!item.regions || item.regions.includes(region)) &&
+      (!item.tiers || item.tiers.includes(tier)),
+  );
+  const pool = eligible.length > 0 ? eligible : [OPENING_ELIGIBILITY_TABLE[OPENING_ELIGIBILITY_TABLE.length - 1]!];
+  return pool[hashBirthUint(seed, 0x51e9) % pool.length]!.id;
+}
+
 export function generateBirthProfile(seedInput?: number): {
   profile: BirthProfile;
   nextRngState: number;
@@ -452,6 +708,11 @@ export function generateBirthProfile(seedInput?: number): {
     (cohort.weight * region.weight * tierMeta.weight * 100).toFixed(2),
   );
 
+  // Derived deterministically from seed hash so existing 6-roll RNG sequence stays 100% invariant
+  const characterName = deriveCharacterName(seed, birthYear);
+  const familyBackdrop = deriveFamilyBackdrop(seed, birthYear, region.id, birthTier);
+  const openingEventId = pickOpeningEventId(seed, birthYear, region.id, birthTier);
+
   return {
     profile: {
       seed,
@@ -469,6 +730,9 @@ export function generateBirthProfile(seedInput?: number): {
       traitLabel: trait.label,
       traitSummary: trait.summary,
       rarityPct: Math.max(0.01, combinedProbPct),
+      characterName,
+      familyBackdrop,
+      openingEventId,
     },
     nextRngState: rng,
   };

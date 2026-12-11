@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { OPENING_EVENT_IDS } from '../src/lib/investor-life/birth.js';
 import { DEFAULT_INVESTOR_LIFE_TUNING, INVESTOR_LIFE_TUNING } from '../src/lib/investor-life/tuning.js';
 import type { InvestorLifeTelemetrySummary } from '../src/lib/queries/investor-life-telemetry.js';
 import {
@@ -64,7 +65,9 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(runA.metrics.arcEntryRatePct).toBeGreaterThan(0);
     expect(runA.metrics.avgChoicePersonaJsd).toBeGreaterThan(0);
     expect(runA.metrics.conditionalChoiceAlertCount).toBeGreaterThanOrEqual(0);
-    expect(FIXED_MILESTONE_IDS.has('youth_0_birth_cradle')).toBe(true);
+    for (const openingId of OPENING_EVENT_IDS) {
+      expect(FIXED_MILESTONE_IDS.has(openingId)).toBe(true);
+    }
     expect(FIXED_MILESTONE_IDS.has('life_60_retirement_crossroad')).toBe(true);
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeGreaterThan(0);
     expect(runA.metrics.maxNonMilestoneExposurePct).toBeLessThan(70);
@@ -106,35 +109,37 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(markdown).toContain('결과 문구·누적 장부·서사 몰입 메타 감사');
     expect(markdown).toContain('상식뻔함 0건');
     expect(markdown).toContain('10개 삶의 축 분포');
+    expect(markdown).toContain('평균 진행 스텝');
+    expect(markdown).not.toContain('목표 45~55회');
     expect(runA.fitness.totalScore).toBeGreaterThan(40);
     expect(runA.fitness.totalScore).toBeLessThanOrEqual(100);
     expect(runA.metrics.invariantErrorCount).toBe(0);
     expect(runA.fitness.liveEngagementIncluded).toBe(false);
     expect(runA.liveTelemetryMode).toBe('bot_only');
 
-    // Injecting severe fake-dilemma skew on age-0 universal starter event drops choiceDilemmaScore
+    // Injecting severe fake-dilemma skew on age-10 common childhood event drops choiceDilemmaScore
     const skewedTuning = {
       ...DEFAULT_INVESTOR_LIFE_TUNING,
       choiceStatOverrides: {
-        'youth_0_birth_cradle:dol_grab_coin': {
+        'youth_10_new_year_money:buy_first_stock': {
           career: 8,
           literacy: 8,
           happiness: 8,
           health: 8,
         },
-        'youth_0_birth_cradle:dol_grab_pencil': {
+        'youth_10_new_year_money:open_savings_book': {
           career: -8,
           literacy: -8,
           happiness: -8,
           health: -8,
         },
-        'youth_0_birth_cradle:dol_grab_thread': {
+        'youth_10_new_year_money:buy_game_console': {
           career: -8,
           literacy: -8,
           happiness: -8,
           health: -8,
         },
-        'youth_0_birth_cradle:dol_grab_family_hand': {
+        'youth_10_new_year_money:split_half_save_enjoy': {
           career: -8,
           literacy: -8,
           happiness: -8,
@@ -144,18 +149,18 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     };
     const skewedRun = evaluateSimulationSync({ runs: 70, tuningOverride: skewedTuning });
     const starterSkew = skewedRun.skewedEvents.find(
-      (e) => e.eventId === 'youth_0_birth_cradle',
+      (e) => e.eventId === 'youth_10_new_year_money',
     );
     expect(starterSkew).toBeDefined();
-    expect(starterSkew!.dominantChoiceId).toBe('dol_grab_coin');
+    expect(starterSkew!.dominantChoiceId).toBe('buy_first_stock');
     expect(starterSkew!.dominantSharePct).toBeGreaterThanOrEqual(82);
     expect(skewedRun.metrics.deadChoiceEventCount).toBeGreaterThanOrEqual(1);
     expect(
-      skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_0_birth_cradle'),
+      skewedRun.deadChoiceEvents.some((e) => e.eventId === 'youth_10_new_year_money'),
     ).toBe(true);
     expect(skewedRun.metrics.obviousDilemmaEventCount).toBeGreaterThanOrEqual(1);
     expect(
-      skewedRun.obviousDilemmaEvents.some((e) => e.eventId === 'youth_0_birth_cradle'),
+      skewedRun.obviousDilemmaEvents.some((e) => e.eventId === 'youth_10_new_year_money'),
     ).toBe(true);
     expect(skewedRun.fitness.choiceDilemmaScore).toBeLessThanOrEqual(
       runA.fitness.choiceDilemmaScore,
@@ -170,8 +175,8 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
           totalPicks: 100,
           choices: [
             { choiceId: 'buy_first_stock', pickCount: 95, sharePct: 95 },
-            { choiceId: 'save_all_deposit', pickCount: 3, sharePct: 3 },
-            { choiceId: 'spend_games_snacks', pickCount: 2, sharePct: 2 },
+            { choiceId: 'open_savings_book', pickCount: 3, sharePct: 3 },
+            { choiceId: 'buy_game_console', pickCount: 2, sharePct: 2 },
           ],
         },
       ],

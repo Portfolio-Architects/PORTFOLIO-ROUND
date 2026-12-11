@@ -135,17 +135,19 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
     expect(applyScaledStatDelta(50, 10)).toBe(beforeOverride);
 
     // Critical milestone events (priority >= 88) cannot be crushed out of their turn by low weight override
+    const probeProfile = createInitialLifeState(424242).profile;
     withInvestorLifeRuntimeConfig(
       {
         tuning: {
           ...DEFAULT_INVESTOR_LIFE_TUNING,
-          eventWeightOverrides: { youth_0_birth_cradle: 0.25 },
+          eventWeightOverrides: { [probeProfile.openingEventId]: 0.25 },
         },
       },
       () => {
         const started = startPlayingLife(createInitialLifeState(424242));
         expect(started.age).toBe(0);
-        expect(started.currentEvent?.id).toBe('youth_0_birth_cradle');
+        expect(started.currentEvent?.id).toBe(probeProfile.openingEventId);
+        expect(started.currentEvent?.id.startsWith('opening_0_')).toBe(true);
       },
     );
   });

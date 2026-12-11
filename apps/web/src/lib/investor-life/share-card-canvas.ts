@@ -35,7 +35,7 @@ export function buildInvestorLifeShareText(payload: InvestorLifeSharePayload): s
   const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
   const statLabelItems = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
   const openEnding = result.openEnding;
-  const startLine = `${state.profile.birthYear}년생 ${cityLabel} ${state.profile.birthPercentileLabel}`;
+  const startLine = `${state.profile.characterName ? `${state.profile.characterName} ` : ''}${state.profile.birthYear}년생 ${cityLabel} ${state.profile.birthPercentileLabel}`;
   const spanLine = `${state.profile.birthYear}~${result.finalYear} (${openEnding.lifespanLabel})`;
   const firstButterfly = result.butterflyEffects[0]?.habit ?? '';
   const statSummary = statLabelItems.map((s) => `${s.label} ${state.stats[s.key]}`).join(' / ');
@@ -99,7 +99,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   const cityLabel = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
   const statLabelItems = getAdaptiveStatLabels(getInvestDepthTier(state.investDepth));
   const openEnding = result.openEnding;
-  const originText = `${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
+  const originText = `${state.profile.characterName ? `${state.profile.characterName}  ` : ''}${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
 
   drawRoundBrandHeader(ctx, {
     x: 72,

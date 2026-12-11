@@ -1,0 +1,217 @@
+import type { HubActionView, RelationshipMember, RelationshipRole } from '../../lib/investor-life/types.js';
+import { getStatToneClass } from './investor-life-ui-helpers.js';
+
+export interface InvestorLifeRelationsPanelProps {
+  mode: 'hub' | 'sidebar';
+  relationships: readonly RelationshipMember[];
+  relationActions?: readonly HubActionView[];
+  actionsRemaining?: number;
+  onRunAction?: (actionId: string) => void;
+  onOpenRelationsTab?: () => void;
+}
+
+export function InvestorLifeRelationsPanel({
+  mode,
+  relationships,
+  relationActions = [],
+  actionsRemaining = 0,
+  onRunAction,
+  onOpenRelationsTab,
+}: InvestorLifeRelationsPanelProps) {
+  const activeMembers = relationships.filter((m) => m.status === 'active');
+  const passedMembers = relationships.filter((m) => m.status === 'passed');
+  const findPartnerAction = relationActions.find((a) => a.id === 'rel_find_partner');
+
+  const actionsByTarget = new Map<RelationshipRole, HubActionView[]>();
+  for (const act of relationActions) {
+    if (!act.targetRelationId || act.id === 'rel_find_partner') continue;
+    const list = actionsByTarget.get(act.targetRelationId) ?? [];
+    list.push(act);
+    actionsByTarget.set(act.targetRelationId, list);
+  }
+
+  if (mode === 'sidebar') {
+    if (activeMembers.length === 0) return null;
+    return (
+      <div
+        data-testid="il-relations-sidebar"
+        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5"
+      >
+        <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
+          <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
+            곁을 지키는 사람들
+          </h3>
+          {onOpenRelationsTab && (
+            <button
+              type="button"
+              onClick={onOpenRelationsTab}
+              className="cursor-pointer text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+            >
+              만나러 가기
+            </button>
+          )}
+        </div>
+        <div className="mt-3 space-y-2.5">
+          {activeMembers.map((member) => (
+            <div key={member.id} className="min-w-0">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="truncate font-semibold text-[var(--ink-primary)]">
+                  {member.roleLabel === member.name
+                    ? member.name
+                    : `${member.roleLabel} ${member.name}`}
+                </span>
+                <span className="font-mono-num shrink-0 font-bold text-[var(--ink-secondary)]">
+                  {member.closeness}
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-200 ${getStatToneClass(member.closeness)}`}
+                  style={{ width: `${member.closeness}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="il-relations-hub" className="space-y-2 lg:space-y-2.5">
+      {findPartnerAction && (
+        <button
+          type="button"
+          data-testid={`il-hub-action-${findPartnerAction.id}`}
+          disabled={actionsRemaining <= 0 || findPartnerAction.disabled || findPartnerAction.alreadyUsed}
+          onClick={() => onRunAction?.(findPartnerAction.id)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-recessed)]/60 px-3 py-2 text-left transition-colors hover:bg-[var(--surface-recessed)] disabled:cursor-not-allowed disabled:opacity-50 lg:px-4 lg:py-2.5"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="break-keep text-[13px] font-bold text-[var(--ink-primary)] lg:text-[14px]">
+              {findPartnerAction.label}
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)] lg:text-[12px]">
+              {findPartnerAction.subtitle}
+            </p>
+          </div>
+          <span className="tabular-num shrink-0 text-[11px] font-bold text-[var(--accent-ink)]">
+            {findPartnerAction.alreadyUsed
+              ? '완료'
+              : findPartnerAction.costLabel ?? '만남'}
+          </span>
+        </button>
+      )}
+
+      <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+        {activeMembers.map((member) => {
+          const memberActions = actionsByTarget.get(member.id) ?? [];
+          const displayName =
+            member.roleLabel === member.name
+              ? member.name
+              : `${member.roleLabel} ${member.name}`;
+          return (
+            <div
+              key={member.id}
+              data-testid={`il-relation-row-${member.id}`}
+              className="py-2 lg:py-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                <div
+                  data-testid={`il-relation-info-${member.id}`}
+                  className="min-w-[152px] flex-1"
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      data-testid={`il-relation-name-${member.id}`}
+                      className="truncate text-[13px] font-bold text-[var(--ink-primary)] lg:text-[14px]"
+                    >
+                      {displayName}
+                    </span>
+                    <span className="font-mono-num shrink-0 text-[11.5px] font-bold text-[var(--ink-secondary)]">
+                      {member.closeness}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:w-28">
+                      <div
+                        className={`h-full rounded-full ${getStatToneClass(member.closeness)}`}
+                        style={{ width: `${member.closeness}%` }}
+                      />
+                    </div>
+                    <span className="min-w-0 truncate text-[11px] text-[var(--ink-muted)] lg:text-[12px]">
+                      {member.note}
+                    </span>
+                  </div>
+                </div>
+
+                {memberActions.length > 0 && (
+                  <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    {memberActions.map((act) => {
+                      const isBlocked =
+                        actionsRemaining <= 0 || Boolean(act.disabled) || Boolean(act.alreadyUsed);
+                      const shortBtnLabel =
+                        act.id === 'rel_propose_marriage'
+                          ? '결혼 제안'
+                          : act.id === 'rel_plan_child'
+                            ? '자녀 계획'
+                            : act.id === 'rel_date_partner'
+                              ? '함께 보내기'
+                              : act.id === 'rel_meet_mentor'
+                                ? '조언 구하기'
+                                : act.id === 'rel_hangout_friend'
+                                  ? '만나기'
+                                  : act.id === 'rel_care_child'
+                                    ? act.label.includes('식사')
+                                      ? '식사하기'
+                                      : '놀아 주기'
+                                    : '안부 챙기기';
+                      const paidCost =
+                        !act.alreadyUsed && !act.disabled && act.costLabel?.startsWith('-')
+                          ? act.costLabel
+                          : null;
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          data-testid={`il-hub-action-${act.id}`}
+                          disabled={isBlocked}
+                          title={act.disabledReason ?? act.subtitle}
+                          onClick={() => onRunAction?.(act.id)}
+                          className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors lg:px-3 lg:text-xs ${
+                            act.id === 'rel_propose_marriage' || act.id === 'rel_plan_child'
+                              ? 'border-[var(--accent-border)] text-[var(--accent-ink)] hover:bg-[var(--surface-recessed)]'
+                              : 'border-[var(--border-strong)] text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]'
+                          } disabled:cursor-not-allowed disabled:opacity-45`}
+                        >
+                          {act.alreadyUsed ? (
+                            '완료'
+                          ) : (
+                            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                              <span>{shortBtnLabel}</span>
+                              {paidCost && (
+                                <span className="tabular-num text-[10.5px] font-medium text-[var(--ink-muted)]">
+                                  {paidCost}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {passedMembers.length > 0 && (
+        <div className="border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)]">
+          {passedMembers.map((m) => `${m.roleLabel} (${m.note})`).join(' / ')}
+        </div>
+      )}
+    </div>
+  );
+}

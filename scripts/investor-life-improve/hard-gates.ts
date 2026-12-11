@@ -5,10 +5,14 @@ import {
   INVESTOR_LIFE_ENDINGS,
 } from '../../apps/web/src/lib/investor-life/endings.js';
 import {
+  advanceLifeYears,
   BASE_LIFE_EVENTS,
   computeNetWorthMan,
   createInitialLifeState,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
   getVisibleChoices,
+  performHubAction,
   resolveYearlyChoice,
   startPlayingLife,
   withInvestorLifeRuntimeConfig,
@@ -28,6 +32,7 @@ import {
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
+  auditHubActionsQuality,
   auditHumanCommonSenseDilemma,
   auditOpenEndingConsistency,
   auditOutcomeTextConsistency,
@@ -206,24 +211,39 @@ function run200SeedIntegritySimulation(
       const seen = new Set<string>();
       let turns = 0;
 
-      while (state.phase === 'playing' && turns < 120) {
-        const ev = state.currentEvent;
-        if (!ev) {
-          errors.push(`Null currentEvent in seed ${i}`);
-          break;
-        }
-        if (seen.has(ev.id)) {
-          errors.push(`Repeated event ${ev.id} in seed ${i} at age ${state.age}`);
-          break;
-        }
-        seen.add(ev.id);
-        const choices = getVisibleChoices(ev, state, state.currentMarket);
-        if (choices.length < 3) {
-          errors.push(`Event ${ev.id} had <3 choices in seed ${i}`);
-          break;
-        }
+      while (state.phase === 'playing' && turns < 260) {
         const prevState = state;
-        const nextState = resolveYearlyChoice(prevState, choices[(i + turns) % choices.length]!.id);
+        let nextState: LifeSimState;
+
+        if (state.currentEvent) {
+          const ev = state.currentEvent;
+          if (seen.has(ev.id)) {
+            errors.push(`Repeated event ${ev.id} in seed ${i} at age ${state.age}`);
+            break;
+          }
+          seen.add(ev.id);
+          const choices = getVisibleChoices(ev, state, state.currentMarket);
+          if (choices.length < 3) {
+            errors.push(`Event ${ev.id} had <3 choices in seed ${i}`);
+            break;
+          }
+          nextState = resolveYearlyChoice(prevState, choices[(i + turns) % choices.length]!.id);
+        } else if (state.turnMode === 'hub') {
+          const axes = ['career', 'assets', 'relations', 'growth'] as const;
+          const axis = axes[(i + turns) % axes.length]!;
+          const playable = getAvailableHubActions(state, axis).filter(
+            (a) => !a.disabled && !a.alreadyUsed,
+          );
+          if (state.actionsRemaining > 0 && playable.length > 0 && turns % 2 === 0) {
+            nextState = performHubAction(prevState, playable[(i + turns) % playable.length]!.id);
+          } else {
+            nextState = advanceLifeYears(prevState, getDefaultTimeStepYears(prevState.age));
+          }
+        } else {
+          errors.push(`Null currentEvent outside hub mode in seed ${i}`);
+          break;
+        }
+
         if (ledgerErrors.length < 15) {
           const beat = buildResultBeatIfMajor(prevState, nextState);
           const turnLedgerViolations = auditTurnLedgerAndBeatConsistency(prevState, nextState, beat);
@@ -253,7 +273,7 @@ function run200SeedIntegritySimulation(
       }
 
       if (state.phase !== 'ended' || !state.result) {
-        errors.push(`Seed ${i} did not terminate cleanly within 120 turns (age ${state.age})`);
+        errors.push(`Seed ${i} did not terminate cleanly within 260 turns (age ${state.age})`);
       } else {
         const lastHist = state.netWorthHistory[state.netWorthHistory.length - 1];
         if (!lastHist || lastHist.netWorthMan !== state.result.finalNetWorthMan) {
@@ -383,8 +403,12 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     return { passed: false, gates, failureReasons };
   }
 
-  // Gate 2: Exhaustive era anachronism audit across ALL historical years (1900~2026)
-  const eraViolations = auditEventsEraAnachronisms(allEvents, ERA_AUDIT_ALL_HISTORICAL_YEARS);
+  // Gate 2: Exhaustive era anachronism audit across ALL historical years (1900~2026) + Hub actions
+  const hubViolations = auditHubActionsQuality();
+  const eraViolations = [
+    ...auditEventsEraAnachronisms(allEvents, ERA_AUDIT_ALL_HISTORICAL_YEARS),
+    ...hubViolations.filter((v) => v.kind === 'era_anachronism'),
+  ];
   const eraDetails = eraViolations.map((v) => v.detail);
   gates.push({
     name: 'era_anachronisms',
@@ -395,13 +419,14 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
     failureReasons.push(...eraDetails.slice(0, 6));
   }
 
-  // Gate 3: AGENTS.md writing compliance + age-copy consistency + anti-telegraphing + mobile label ergonomics across all events and all 60 endings
+  // Gate 3: AGENTS.md writing compliance + age-copy consistency + anti-telegraphing + mobile label ergonomics across all events, hub actions, and all 60 endings
   const writingViolations = [
     ...auditEventWritingCompliance(allEvents),
     ...auditEventAgeCopyConsistency(allEvents),
     ...auditChoiceTelegraphing(allEvents),
     ...auditChoiceLabelErgonomics(allEvents),
     ...auditEndingsWritingCompliance(INVESTOR_LIFE_ENDINGS),
+    ...hubViolations.filter((v) => v.kind !== 'era_anachronism'),
   ];
   const writingDetails = writingViolations.map((v) => v.detail);
   gates.push({

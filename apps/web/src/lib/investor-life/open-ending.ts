@@ -8,6 +8,7 @@ import {
   LIFE_AXIS_LABELS,
 } from './era-context.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
+import { withParticle } from './story-immersion.js';
 import type {
   ComposedLifeEnding,
   LifeAxisId,
@@ -533,7 +534,10 @@ function buildNarrativeParagraphs(
     '어린 시절의 소소한 일상 선택들이 성격을 빚어냈습니다';
 
   // Paragraph 1: Origin & Youth roots
-  const p1 = `${state.profile.birthYear}년 ${cityLabel}의 ${tierShort} 가정에서 ${state.profile.traitLabel} 기질로 태어났습니다. ${habitText.endsWith('다') ? `${habitText}.` : `${habitText}에서 시작된 태도가 평생의 선택 기준이 되었습니다.`}`;
+  const charSubject = state.profile.characterName
+    ? `${withParticle(state.profile.characterName, 'eunNeun')} `
+    : '';
+  const p1 = `${state.profile.birthYear}년 ${cityLabel}의 ${tierShort} 가정에서 ${charSubject}${state.profile.traitLabel} 기질로 태어났습니다. ${habitText.endsWith('다') ? `${habitText}.` : `${habitText}에서 시작된 태도가 평생의 선택 기준이 되었습니다.`}`;
 
   // Paragraph 2: Adult life, crises, everyday vs investor depth
   const depthTier = getInvestDepthTier(state.investDepth);
@@ -569,7 +573,15 @@ function buildNarrativeParagraphs(
             ? `${statusProfile.stanceLabel} 흐름 속에서 주변과 가족의 신뢰를 두텁게 쌓아 올렸습니다.`
             : ''
       : '';
-  const p2 = [depthSentence, familySentence, statusSentence, crisisSentence]
+  const activeBonds = (state.relationships ?? []).filter(
+    (m) => m.status === 'active' && m.closeness >= 72 && (m.id === 'partner' || m.id === 'friend' || m.id === 'mentor' || m.id === 'child'),
+  );
+  const strongestBond = [...activeBonds].sort((a, b) => b.closeness - a.closeness)[0];
+  const bondSentence =
+    state.age >= 25 && strongestBond
+      ? `${strongestBond.roleLabel} ${withParticle(strongestBond.name, 'waGwa')} 나눈 깊은 신뢰가 긴 세월의 큰 힘이 되었습니다.`
+      : '';
+  const p2 = [depthSentence, familySentence, bondSentence, statusSentence, crisisSentence]
     .filter(Boolean)
     .join(' ');
 

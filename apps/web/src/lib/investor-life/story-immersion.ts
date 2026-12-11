@@ -1,3 +1,4 @@
+import { OPENING_EVENT_IDS } from './birth.js';
 import { getAdaptiveCityLabel } from './era-context.js';
 import type {
   BirthProfile,
@@ -42,6 +43,7 @@ export interface ResultBeatPayload {
   incomeDeltaMan?: number;
   livingCostDeltaMan?: number;
   fromYear?: number;
+  isSameYearChain?: boolean;
   statDeltas: LifeSimState['lastStatDeltas'];
   tone: 'positive' | 'negative' | 'neutral';
 }
@@ -156,7 +158,7 @@ const CRISIS_EVENT_ID_PATTERN =
   /(?:crash|imf|gfc|war|margin_call|bankruptcy|layoff|hospitalization|divorce|shock|death_valley|burnout|slump|reverse_crisis|whipsaw|reckoning|drawdown|hardship|ailment)/;
 
 const MILESTONE_EVENT_ID_SET = new Set<string>([
-  'youth_0_birth_cradle',
+  ...OPENING_EVENT_IDS,
   'career_23_first_job_branch',
   'life_29_marriage_decision',
   'market_fire_10eok_offer',
@@ -270,9 +272,12 @@ export function deriveEventMemoryLine(
   market: YearlyMarketData,
 ): string | null {
   const id = event.id;
-  if (id === 'youth_0_birth_cradle') return null;
+  if (id.startsWith('opening_0_')) return null;
 
   const cast = deriveLifeCast(state.profile);
+  const livePartnerName =
+    state.relationships?.find((m) => m.id === 'partner' && m.status === 'active')?.name ??
+    cast.partnerTitle;
   const birthCity = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
   const hasFlag = (f: string) => state.flags.includes(f);
 
@@ -308,10 +313,10 @@ export function deriveEventMemoryLine(
 
   // 3. Spouse / family callbacks
   if (hasFlag('married') && id === 'senior_65_twilight_divorce_jolhon') {
-    return `배우자 ${cast.partnerTitle}와 긴 세월을 돌아보며 남은 노년의 거리를 진지하게 마주합니다.`;
+    return `배우자 ${withParticle(livePartnerName, 'waGwa')} 긴 세월을 돌아보며 남은 노년의 거리를 진지하게 마주합니다.`;
   }
   if (hasFlag('married') && id === 'life_55_child_wedding_help') {
-    return `배우자 ${cast.partnerTitle}와 자녀의 새 출발을 응원하면서도 노후 여력을 함께 계산해 봅니다.`;
+    return `배우자 ${withParticle(livePartnerName, 'waGwa')} 자녀의 새 출발을 응원하면서도 노후 여력을 함께 계산해 봅니다.`;
   }
   if (
     hasFlag('married') &&
@@ -321,7 +326,7 @@ export function deriveEventMemoryLine(
       id === 'life_48_child_univ_tuition')
   ) {
     const planWord = state.year < 1950 ? '살림과 앞으로의 계획을' : '가계부와 앞으로의 계획을';
-    return `배우자 ${cast.partnerTitle}와 식탁에 마주 앉아 ${planWord} 함께 펼쳐 놓았습니다.`;
+    return `배우자 ${withParticle(livePartnerName, 'waGwa')} 식탁에 마주 앉아 ${planWord} 함께 펼쳐 놓았습니다.`;
   }
   if (id === 'life_40_midlife_divorce_crossroad') {
     return `${birthCity}에서 시작해 함께 살림을 꾸려 온 세월이 머릿속을 스쳐 지나갑니다.`;
@@ -373,7 +378,7 @@ export function deriveEventMemoryLine(
   if (id === 'life_60_retirement_crossroad') {
     const hasCurrentSpouse =
       hasFlag('married') && !hasFlag('twilight_divorce') && !hasFlag('jolhon_living');
-    const partnerClause = hasCurrentSpouse ? `배우자 ${cast.partnerTitle}와 ` : '';
+    const partnerClause = hasCurrentSpouse ? `배우자 ${withParticle(livePartnerName, 'waGwa')} ` : '';
     if (state.career === 'retired' || /은퇴/.test(state.careerTitle)) {
       return `${birthCity}에서 시작해 ${partnerClause}일찍이 일터를 내려놓고 예순 해의 갈림길에 섰습니다.`;
     }
@@ -435,7 +440,10 @@ export function buildResultBeatIfMajor(
 
   const tr = nextState.lastTransition;
   const prevEvId = latestEntry.eventId;
-  const isSameYearCrisis = tr.yearsElapsed === 0;
+  if (prevEvId.startsWith('hub_') || prevEvId === 'time_advance') return null;
+
+  const isSameYearCrisis =
+    tr.yearsElapsed === 0 && nextState.turnMode === 'event' && nextState.currentEvent !== null;
   const isMajorEvent =
     BEAT_TRIGGER_EVENT_IDS.has(prevEvId) ||
     BEAT_TRIGGER_EVENT_PREFIXES.some((p) => prevEvId.startsWith(p));
@@ -520,6 +528,7 @@ export function buildResultBeatIfMajor(
     cashflowDeltaMan: tr.cashflowDeltaMan,
     incomeDeltaMan: tr.incomeDeltaMan,
     livingCostDeltaMan: tr.livingCostDeltaMan,
+    isSameYearChain: isSameYearCrisis,
     statDeltas: tr.statDeltas,
     tone,
   };

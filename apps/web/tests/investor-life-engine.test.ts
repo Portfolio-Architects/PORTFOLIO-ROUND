@@ -23,14 +23,18 @@ import {
 } from '../src/lib/investor-life/endings.js';
 import { classifyLifeAxis, composeOpenLifeEnding } from '../src/lib/investor-life/open-ending.js';
 import {
+  advanceLifeYears,
   ALL_LIFE_EVENTS,
   applyScaledStatDelta,
   buildLifeStateFromProfile,
   canQuickBuyHome,
   computeNetWorthMan,
   createInitialLifeState,
+  getAvailableHubActions,
+  getDefaultTimeStepYears,
   getVisibleChoices,
   normalizeAllocation,
+  performHubAction,
   quickBuyHome,
   quickSellHome,
   resolveChoiceEffect,
@@ -165,18 +169,27 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       const seenInRun = new Set<string>();
       let turns = 0;
 
-      while (state.phase === 'playing' && turns < 120) {
-        expect(state.currentEvent).not.toBeNull();
-        const ev = state.currentEvent!;
-        expect(seenInRun.has(ev.id), `Repeated event ${ev.id} in seed ${i} at age ${state.age}`).toBe(false);
-        seenInRun.add(ev.id);
+      while (state.phase === 'playing' && turns < 260) {
+        if (state.currentEvent) {
+          const ev = state.currentEvent;
+          expect(seenInRun.has(ev.id), `Repeated event ${ev.id} in seed ${i} at age ${state.age}`).toBe(false);
+          seenInRun.add(ev.id);
 
-        const choices = getVisibleChoices(ev, state, state.currentMarket);
-        expect(choices.length).toBeGreaterThanOrEqual(3);
+          const choices = getVisibleChoices(ev, state, state.currentMarket);
+          expect(choices.length).toBeGreaterThanOrEqual(3);
 
-        // Vary strategy across seeds to cover diverse branches
-        const choiceIdx = (i + turns) % choices.length;
-        state = resolveYearlyChoice(state, choices[choiceIdx]!.id);
+          // Vary strategy across seeds to cover diverse branches
+          const choiceIdx = (i + turns) % choices.length;
+          state = resolveYearlyChoice(state, choices[choiceIdx]!.id);
+        } else {
+          expect(state.turnMode).toBe('hub');
+          const playable = getAvailableHubActions(state).filter((a) => !a.disabled && !a.alreadyUsed);
+          if (state.actionsRemaining > 0 && playable.length > 0 && turns % 2 === 0) {
+            state = performHubAction(state, playable[(i + turns) % playable.length]!.id);
+          } else {
+            state = advanceLifeYears(state, getDefaultTimeStepYears(state.age));
+          }
+        }
         turns += 1;
 
         const allocSum =
@@ -216,9 +229,11 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     };
     let state = buildLifeStateFromProfile(controlledProfile, nextRngState, 'playing');
     expect(state.age).toBe(0);
-    expect(state.currentEvent?.id).toBe('youth_0_birth_cradle');
+    // Era-safety automatically picks a 1995-valid opening scene (never fixed doljabi or pre-1974 hanok opening)
+    expect(state.currentEvent?.id.startsWith('opening_0_')).toBe(true);
+    expect(state.currentEvent?.id).not.toBe('youth_0_birth_cradle');
 
-    // Advance early childhood turns to reach age 10
+    // Advance opening scene -> lands on age 10 formative scene
     let guard = 0;
     while (state.phase === 'playing' && state.age < 10 && guard < 10 && state.currentEvent) {
       const ch = getVisibleChoices(state.currentEvent, state, state.currentMarket)[0]!;
@@ -228,14 +243,17 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(state.age).toBe(10);
     expect(state.currentEvent?.id).toBe('youth_10_new_year_money');
 
-    // Choose buying first stock at age 10
+    // Choose buying first stock at age 10 -> sets childhood_shareholder & advances to teen scene
     state = resolveYearlyChoice(state, 'buy_first_stock');
     expect(state.flags).toContain('childhood_shareholder');
     expect(state.krStockMan).toBeGreaterThan(0);
-
-    // Age 11 should trigger the childhood_shareholder exclusive stock drop event!
-    expect(state.currentEvent?.id).toBe('youth_11_first_stock_drop');
-    state = resolveYearlyChoice(state, 'hold_and_check_company');
+    expect(state.age).toBeGreaterThanOrEqual(17);
+    expect(state.currentEvent).not.toBeNull();
+    const teenChoices = getVisibleChoices(state.currentEvent!, state, state.currentMarket);
+    state = resolveYearlyChoice(state, teenChoices[0]!.id);
+    expect(state.age).toBe(20);
+    expect(state.turnMode).toBe('hub');
+    expect(state.flags).toContain('childhood_shareholder');
 
     // Verify quick portfolio rebalance and home buy/sell accounting at age 20+
     const adultBase: LifeSimState = {
@@ -1050,15 +1068,19 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       true,
     );
 
-    // Advance until Stage 2 fires via scheduler (avoiding high-priority collision years)
+    // Advance through Hub & scheduled years until Stage 2 -> Stage 3 -> Stage 4 fire via scheduler
     const triggeredArcStages: string[] = [];
-    for (let step = 0; step < 18 && state.phase === 'playing'; step += 1) {
-      const ev = state.currentEvent!;
-      if (ev.id.startsWith('arc_startup_s')) {
-        triggeredArcStages.push(ev.id);
+    for (let step = 0; step < 30 && state.phase === 'playing'; step += 1) {
+      if (state.currentEvent) {
+        const ev = state.currentEvent;
+        if (ev.id.startsWith('arc_startup_s')) {
+          triggeredArcStages.push(ev.id);
+        }
+        const choices = getVisibleChoices(ev, state, state.currentMarket);
+        state = resolveYearlyChoice(state, choices[0]!.id);
+      } else {
+        state = advanceLifeYears(state, 2);
       }
-      const choices = getVisibleChoices(ev, state, state.currentMarket);
-      state = resolveYearlyChoice(state, choices[0]!.id);
     }
 
     expect(triggeredArcStages).toContain('arc_startup_s2_crunch');
@@ -1098,13 +1120,17 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(valueState.activeArcIds).toContain('arc_value_conviction');
     expect(valueState.flags).toContain('arc_value_active');
     const triggeredValueStages: string[] = [];
-    for (let step = 0; step < 16 && valueState.phase === 'playing'; step += 1) {
-      const ev = valueState.currentEvent!;
-      if (ev.id.startsWith('arc_val_s')) {
-        triggeredValueStages.push(ev.id);
+    for (let step = 0; step < 26 && valueState.phase === 'playing'; step += 1) {
+      if (valueState.currentEvent) {
+        const ev = valueState.currentEvent;
+        if (ev.id.startsWith('arc_val_s')) {
+          triggeredValueStages.push(ev.id);
+        }
+        const choices = getVisibleChoices(ev, valueState, valueState.currentMarket);
+        valueState = resolveYearlyChoice(valueState, choices[0]!.id);
+      } else {
+        valueState = advanceLifeYears(valueState, 2);
       }
-      const choices = getVisibleChoices(ev, valueState, valueState.currentMarket);
-      valueState = resolveYearlyChoice(valueState, choices[0]!.id);
     }
     expect(triggeredValueStages).toContain('arc_val_s2_drawdown');
     expect(triggeredValueStages).toContain('arc_val_s3_verdict');
@@ -1471,36 +1497,42 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       let state = buildLifeStateFromProfile({ ...profile, birthYear }, nextRngState, 'playing');
 
       let guard = 0;
-      while (state.phase === 'playing' && guard < 100 && state.currentEvent) {
-        const ev = state.currentEvent;
+      while (state.phase === 'playing' && guard < 160) {
         const market = state.currentMarket;
-        const choices = getVisibleChoices(ev, state, market);
-        const turnCopy = [
-          resolveEventTitle(ev, state, market),
-          resolveEventDescription(ev, state, market),
-          ...choices.map((c) => resolveChoiceLabel(c, state, market)),
-        ].join(' | ');
+        if (state.currentEvent) {
+          const ev = state.currentEvent;
+          const choices = getVisibleChoices(ev, state, market);
+          const turnCopy = [
+            resolveEventTitle(ev, state, market),
+            resolveEventDescription(ev, state, market),
+            ...choices.map((c) => resolveChoiceLabel(c, state, market)),
+          ].join(' | ');
 
-        if (market.year < 2000) {
-          checkedPre2000Turns += 1;
-          expect(turnCopy, `Pre-2000 anachronism in ${ev.id} (${market.year})`).not.toMatch(
-            pre2000Forbidden,
-          );
-        }
-        if (market.year < 2010) {
-          checkedPre2010Turns += 1;
-          expect(turnCopy, `Pre-2010 anachronism in ${ev.id} (${market.year})`).not.toMatch(
-            pre2010Forbidden,
-          );
-        }
+          if (market.year < 2000) {
+            checkedPre2000Turns += 1;
+            expect(turnCopy, `Pre-2000 anachronism in ${ev.id} (${market.year})`).not.toMatch(
+              pre2000Forbidden,
+            );
+          }
+          if (market.year < 2010) {
+            checkedPre2010Turns += 1;
+            expect(turnCopy, `Pre-2010 anachronism in ${ev.id} (${market.year})`).not.toMatch(
+              pre2010Forbidden,
+            );
+          }
 
-        const picked = choices[(i + guard) % choices.length]!;
-        state = resolveYearlyChoice(state, picked.id);
+          const picked = choices[(i + guard) % choices.length]!;
+          state = resolveYearlyChoice(state, picked.id);
 
-        if (market.year < 2000 && state.lastFeedback) {
-          expect(state.lastFeedback, `Pre-2000 feedback anachronism in ${ev.id} (${market.year})`).not.toMatch(
-            pre2000Forbidden,
-          );
+          if (market.year < 2000 && state.lastFeedback) {
+            expect(state.lastFeedback, `Pre-2000 feedback anachronism in ${ev.id} (${market.year})`).not.toMatch(
+              pre2000Forbidden,
+            );
+          }
+        } else if (state.turnMode === 'hub') {
+          state = advanceLifeYears(state, state.age < 50 ? 2 : 3);
+        } else {
+          break;
         }
         guard += 1;
       }
@@ -1547,7 +1579,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
 
     for (let i = 1; i <= 60; i += 1) {
       let state = startPlayingLife(createInitialLifeState(i * 2654435761));
-      while (state.phase === 'playing' && state.age <= 40 && state.currentEvent) {
+      let guard = 0;
+      while (state.phase === 'playing' && state.age <= 40 && guard < 80) {
         if (state.age >= 38) {
           careerSum38 += state.stats.career;
           literacySum38 += state.stats.literacy;
@@ -1556,23 +1589,38 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
           count38 += 1;
           break;
         }
-        const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
-        let best = choices[0]!;
-        let bestScore = Number.NEGATIVE_INFINITY;
-        for (const ch of choices) {
-          const eff = resolveChoiceEffect(
-            state.currentEvent.id,
-            ch,
-            state,
-            state.currentMarket,
-          );
-          const score = (eff.statsDelta?.career ?? 0) + (eff.statsDelta?.literacy ?? 0);
-          if (score > bestScore) {
-            bestScore = score;
-            best = ch;
+        if (state.currentEvent) {
+          const choices = getVisibleChoices(state.currentEvent, state, state.currentMarket);
+          let best = choices[0]!;
+          let bestScore = Number.NEGATIVE_INFINITY;
+          for (const ch of choices) {
+            const eff = resolveChoiceEffect(
+              state.currentEvent.id,
+              ch,
+              state,
+              state.currentMarket,
+            );
+            const score = (eff.statsDelta?.career ?? 0) + (eff.statsDelta?.literacy ?? 0);
+            if (score > bestScore) {
+              bestScore = score;
+              best = ch;
+            }
           }
+          state = resolveYearlyChoice(state, best.id);
+        } else if (state.turnMode === 'hub') {
+          // Deliberately grind career + finance study actions in Hub to stress diminishing returns
+          const grindIds = ['career_first_job', 'career_negotiate_raise', 'career_work_hard', 'growth_study_finance', 'growth_skill_cert'];
+          const playable = getAvailableHubActions(state).filter((a) => !a.disabled && !a.alreadyUsed);
+          const pick = grindIds.find((id) => playable.some((p) => p.id === id));
+          if (state.actionsRemaining > 0 && pick) {
+            state = performHubAction(state, pick);
+          } else {
+            state = advanceLifeYears(state, 2);
+          }
+        } else {
+          break;
         }
-        state = resolveYearlyChoice(state, best.id);
+        guard += 1;
       }
     }
 
@@ -1745,7 +1793,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       currentEvent: neutralEvent,
       currentMarket: flatMarket,
     };
-    const afterStudent = resolveYearlyChoice(studentRenter, 'stay');
+    const afterStudent = advanceLifeYears(resolveYearlyChoice(studentRenter, 'stay'), 1);
     const studentDrop = computeNetWorthMan(studentRenter) - computeNetWorthMan(afterStudent);
     expect(afterStudent.phase).toBe('playing');
     expect(studentDrop).toBeLessThan(1200);
@@ -1762,8 +1810,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       ...singleRenter,
       flags: ['married'],
     };
-    const afterSingle = resolveYearlyChoice(singleRenter, 'stay');
-    const afterMarried = resolveYearlyChoice(marriedRenter, 'stay');
+    const afterSingle = advanceLifeYears(resolveYearlyChoice(singleRenter, 'stay'), 1);
+    const afterMarried = advanceLifeYears(resolveYearlyChoice(marriedRenter, 'stay'), 1);
     expect(computeNetWorthMan(afterSingle)).toBeGreaterThan(computeNetWorthMan(afterMarried));
 
     // 5. Unmarried 1-person jeonse renter also pays 1-person studio jeonse/living rather than family apartment
@@ -1776,8 +1824,10 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       ...singleJeonse,
       flags: ['married'],
     };
-    expect(computeNetWorthMan(resolveYearlyChoice(singleJeonse, 'stay'))).toBeGreaterThan(
-      computeNetWorthMan(resolveYearlyChoice(marriedJeonse, 'stay')),
+    expect(
+      computeNetWorthMan(advanceLifeYears(resolveYearlyChoice(singleJeonse, 'stay'), 1)),
+    ).toBeGreaterThan(
+      computeNetWorthMan(advanceLifeYears(resolveYearlyChoice(marriedJeonse, 'stay'), 1)),
     );
 
     // 6. Strengthened preview honesty catches hidden guaranteed losses, unfunded equity, and phantom flags
@@ -2416,12 +2466,14 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(retiredAt60.endReason).toBe('retirement_60');
     expect(retiredAt60.result?.finalAge).toBe(60);
 
-    const continuedPast60 = resolveYearlyChoice(base60, 'continue_calm_pension');
-    expect(continuedPast60.phase).toBe('playing');
+    const continuedPast60Hub = resolveYearlyChoice(base60, 'continue_calm_pension');
+    expect(continuedPast60Hub.phase).toBe('playing');
+    expect(continuedPast60Hub.turnMode).toBe('hub');
+    expect(continuedPast60Hub.career).toBe('retired');
+    expect(continuedPast60Hub.annualIncomeMan).toBe(0);
+    expect(continuedPast60Hub.annualPensionMan).toBeGreaterThan(0);
+    const continuedPast60 = advanceLifeYears(continuedPast60Hub, 3);
     expect(continuedPast60.age).toBeGreaterThan(60);
-    expect(continuedPast60.career).toBe('retired');
-    expect(continuedPast60.annualIncomeMan).toBe(0);
-    expect(continuedPast60.annualPensionMan).toBeGreaterThan(0);
 
     // 3. Same-year multi-step inflection chain (1950 6.25 war s1 -> s2 -> s3 at SAME age/year)
     const warS1 = ALL_LIFE_EVENTS.find((e) => e.id === 'hist_1950_korean_war_s1')!;
@@ -2444,7 +2496,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     expect(afterWarS2.currentEvent?.id).toBe('hist_1950_korean_war_s3');
 
     const afterWarS3 = resolveYearlyChoice(afterWarS2, afterWarS2.currentEvent!.choices[0]!.id);
-    expect(afterWarS3.age).toBeGreaterThan(25);
+    expect(afterWarS3.turnMode).toBe('hub');
+    const afterWarAdvanced = advanceLifeYears(afterWarS3, 2);
+    expect(afterWarAdvanced.age).toBeGreaterThan(25);
 
     // 4. Non-fatal bankruptcy rehabilitation triggers crisis_bankruptcy_rehab instead of instant game-over
     const quietAdultEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_35_health_checkup') ??
@@ -2465,7 +2519,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       stats: { career: 50, literacy: 50, happiness: 50, health: 75 },
       currentEvent: quietAdultEv,
     };
-    const afterDebtYear = resolveYearlyChoice(bankruptProbe, getVisibleChoices(quietAdultEv, bankruptProbe, bankruptProbe.currentMarket)[0]!.id);
+    const afterDebtHub = resolveYearlyChoice(bankruptProbe, getVisibleChoices(quietAdultEv, bankruptProbe, bankruptProbe.currentMarket)[0]!.id);
+    const afterDebtYear = advanceLifeYears(afterDebtHub, 1);
     expect(afterDebtYear.phase).toBe('playing');
     expect(afterDebtYear.currentEvent?.id).toBe('crisis_bankruptcy_rehab');
     const debtBeforeRehab = afterDebtYear.otherDebtMan;
@@ -2575,13 +2630,15 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
             guard += 1;
           }
           expect(
+            seen.size,
+            `Childhood must complete 3 distinct formative scenes for ${birthYear}/${birthTier}/${regionMeta.id}`,
+          ).toBe(3);
+          expect(
             youthAges.length,
             `Too few youth turns for ${birthYear}/${birthTier}/${regionMeta.id}`,
-          ).toBeGreaterThanOrEqual(7);
-          expect(
-            youthAges.includes(19),
-            `Age 19 skipped (event pool exhaustion) for ${birthYear}/${birthTier}/${regionMeta.id}`,
-          ).toBe(true);
+          ).toBe(2);
+          expect(state.age).toBe(20);
+          expect(state.turnMode).toBe('hub');
         }
       }
     }
@@ -2726,23 +2783,26 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       bioMaintenanceCostMan: 3200,
       currentMarket: resolveMarketYear(2096, 'sideways', 2096).market,
     };
-    const afterUnpaidBio = resolveYearlyChoice(unpaidBioSenior, 'calm_routine');
+    const afterUnpaidBio = advanceLifeYears(resolveYearlyChoice(unpaidBioSenior, 'calm_routine'), 1);
     expect(afterUnpaidBio.otherDebtMan).toBe(0);
     expect(afterUnpaidBio.flags).toContain('bio_maintenance_unpaid');
     expect(afterUnpaidBio.bioMaintenanceCostMan).toBeLessThanOrEqual(180);
 
     // Next year even with surplus pension, bio_maintenance_unpaid MUST persist when bioMaintenanceCostMan <= 180 or 0
-    const afterUnpaidBioYr2 = resolveYearlyChoice(
-      {
-        ...afterUnpaidBio,
-        phase: 'playing',
-        result: null,
-        annualPensionMan: 2600,
-        bioMaintenanceCostMan: 0,
-        stats: { ...afterUnpaidBio.stats, health: 80 },
-        currentEvent: quietZeroCostEvent,
-      },
-      'calm_routine',
+    const afterUnpaidBioYr2 = advanceLifeYears(
+      resolveYearlyChoice(
+        {
+          ...afterUnpaidBio,
+          phase: 'playing',
+          result: null,
+          annualPensionMan: 2600,
+          bioMaintenanceCostMan: 0,
+          stats: { ...afterUnpaidBio.stats, health: 80 },
+          currentEvent: quietZeroCostEvent,
+        },
+        'calm_routine',
+      ),
+      1,
     );
     expect(afterUnpaidBioYr2.flags).toContain('bio_maintenance_unpaid');
 
@@ -3489,7 +3549,10 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       flags: ['senior_pension_initialized'],
       currentEvent: neutralEvent,
     };
-    const afterDebtPay = resolveYearlyChoice(seniorCashDebt, 'care_home_helper_service');
+    const afterDebtPay = advanceLifeYears(
+      resolveYearlyChoice(seniorCashDebt, 'care_home_helper_service'),
+      1,
+    );
     expect(afterDebtPay.otherDebtMan).toBe(0);
     expect(afterDebtPay.cashMan).toBeGreaterThanOrEqual(1500);
     expect(afterDebtPay.highRiskMan).toBe(0);
@@ -3516,7 +3579,10 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       flags: ['senior_pension_initialized'],
       currentEvent: neutralEvent,
     };
-    const afterSurplus = resolveYearlyChoice(seniorSurplusNoHr, 'care_home_helper_service');
+    const afterSurplus = advanceLifeYears(
+      resolveYearlyChoice(seniorSurplusNoHr, 'care_home_helper_service'),
+      1,
+    );
     expect(afterSurplus.highRiskMan).toBe(0);
 
     // 4. senior_74_scam_call_defense:senior_scam_test_small never converts cash into permanent highRiskMan
@@ -3957,18 +4023,33 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       allocation: { cashPct: 50, krStockPct: 20, usStockPct: 30, highRiskPct: 0 },
       currentEvent: neutralSeniorEv,
     };
-    const afterDrawdown = resolveYearlyChoice(overweightRetiree, 'care_home_helper_service');
+    const afterDrawdown = advanceLifeYears(
+      resolveYearlyChoice(overweightRetiree, 'care_home_helper_service'),
+      1,
+    );
     expect(afterDrawdown.cashMan).toBeGreaterThan(2000);
     expect(afterDrawdown.highRiskMan).toBeLessThan(2000);
     expect(afterDrawdown.usStockMan).toBeLessThan(14000);
 
-    // 3. Exact accounting identity across every turn of 30 full runs: choice + market + cashflow === total
+    // 3. Exact accounting identity across every turn (event, hub action, time advance) of 30 full runs
     for (let s = 1; s <= 30; s += 1) {
       let cur = startPlayingLife(createInitialLifeState(s * 9973 + 11));
       let guard = 0;
-      while (cur.phase === 'playing' && cur.currentEvent && guard < 120) {
-        const ch = getVisibleChoices(cur.currentEvent, cur, cur.currentMarket)[(s + guard) % 3]!;
-        cur = resolveYearlyChoice(cur, ch.id);
+      while (cur.phase === 'playing' && guard < 260) {
+        if (cur.currentEvent) {
+          const choices = getVisibleChoices(cur.currentEvent, cur, cur.currentMarket);
+          const ch = choices[(s + guard) % choices.length]!;
+          cur = resolveYearlyChoice(cur, ch.id);
+        } else if (cur.turnMode === 'hub') {
+          const playable = getAvailableHubActions(cur).filter((a) => !a.disabled && !a.alreadyUsed);
+          if (cur.actionsRemaining > 0 && playable.length > 0 && guard % 2 === 0) {
+            cur = performHubAction(cur, playable[(s + guard) % playable.length]!.id);
+          } else {
+            cur = advanceLifeYears(cur, getDefaultTimeStepYears(cur.age));
+          }
+        } else {
+          break;
+        }
         const tr = cur.lastTransition!;
         expect(tr.choiceNetWorthDeltaMan).toBeDefined();
         expect(tr.marketCompoundDeltaMan).toBeDefined();
@@ -3978,6 +4059,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         ).toBe(tr.netWorthDeltaMan);
         guard += 1;
       }
+      expect(cur.phase).toBe('ended');
     }
 
     // 4. Future 2027-2086 real geometric compounding is positive for equities and ordered US > KR > Cash

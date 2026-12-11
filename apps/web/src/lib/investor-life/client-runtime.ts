@@ -58,6 +58,7 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
     }
     return cachedRuntime;
   }
+  const joinedExisting = loadPromise !== null;
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
@@ -92,5 +93,9 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
       }
     })();
   }
-  return loadPromise;
+  const runtime = await loadPromise;
+  if (joinedExisting && !hasHistoricalMarketTimeline()) {
+    await fetchHistoricalMarketTimeline();
+  }
+  return runtime;
 }

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BIRTH_TIER_IDS } from '../../apps/web/src/lib/investor-life/birth.js';
+import { BIRTH_TIER_IDS, OPENING_EVENT_IDS } from '../../apps/web/src/lib/investor-life/birth.js';
 import { ENDING_BY_ID, ENDING_IDS, INVESTOR_LIFE_ENDINGS } from '../../apps/web/src/lib/investor-life/endings.js';
 import {
   computeNetWorthMan,
@@ -39,7 +39,7 @@ import type {
   WealthBandId,
 } from '../../apps/web/src/lib/investor-life/types.js';
 import type { InvestorLifeTelemetrySummary } from '../../apps/web/src/lib/queries/investor-life-telemetry.js';
-import { STRATEGY_PERSONAS, type PersonaId } from './personas.js';
+import { runPersonaHubPeriod, STRATEGY_PERSONAS, type PersonaId } from './personas.js';
 import { resolveRepoRoot } from './taste.js';
 
 export interface SkewedEventReport {
@@ -261,7 +261,7 @@ function normalizedShannonEntropy(probabilities: number[], numCategories: number
 }
 
 export const FIXED_MILESTONE_IDS: ReadonlySet<string> = new Set<string>([
-  'youth_0_birth_cradle',
+  ...OPENING_EVENT_IDS,
   'life_60_retirement_crossroad',
 ]);
 
@@ -451,7 +451,7 @@ export function evaluateSimulationSync(options: {
         let surplusAtAge60 = false;
         let turns = 0;
 
-        while (state.phase === 'playing' && turns < 120 && state.currentEvent) {
+        while (state.phase === 'playing' && turns < 260) {
           if (!recordedAge38 && state.age >= 38) {
             recordedAge38 = true;
             age38Reached += 1;
@@ -470,75 +470,86 @@ export function evaluateSimulationSync(options: {
           state = pre.state;
           botRng = pre.rngState;
 
-          const ev = state.currentEvent;
-          if (!ev) break;
-
-          if (seenInRun.has(ev.id) && state.age < 95) {
-            recordInvariantError(`Duplicate event ${ev.id} in seed ${seed} at age ${state.age}`);
-          }
-          seenInRun.add(ev.id);
-          eventExposure.set(ev.id, (eventExposure.get(ev.id) ?? 0) + 1);
-
-          const choices = getVisibleChoices(ev, state, state.currentMarket);
-          if (choices.length < 3) {
-            recordInvariantError(`Event ${ev.id} offered ${choices.length} choices at age ${state.age}`);
-          }
-          for (const ch of choices) {
-            const mismatch = detectChoiceContextMismatch(
-              resolveChoiceLabel(ch, state, state.currentMarket),
-              state,
-            );
-            if (mismatch) {
-              choiceContextMismatchCount += 1;
+          const auditStep = (prevS: LifeSimState, nextS: LifeSimState) => {
+            if (i < 500) {
+              const beat = buildResultBeatIfMajor(prevS, nextS);
+              const turnAuditViolations = auditTurnLedgerAndBeatConsistency(prevS, nextS, beat);
+              for (const v of turnAuditViolations) {
+                if (v.kind === 'story_immersion_mismatch') {
+                  storyBeatErrorCount += 1;
+                } else {
+                  ledgerTurnErrorCount += 1;
+                }
+                if (sampleInvariantErrors.length < 20) {
+                  sampleInvariantErrors.push(v.detail);
+                }
+              }
             }
-          }
+          };
 
-          const picked = persona.pickChoice(state, ev.id, choices, botRng);
-          botRng = picked.rngState;
+          if (!state.currentEvent) {
+            if (state.turnMode !== 'hub') break;
+            const hubRes = runPersonaHubPeriod(persona, state, botRng, auditStep);
+            state = hubRes.state;
+            botRng = hubRes.rngState;
+            turns += Math.max(1, hubRes.steps);
+            if (hubRes.steps === 0) break;
+          } else {
+            const ev = state.currentEvent;
 
-          if (persona.isStrategic) {
+            if (seenInRun.has(ev.id) && state.age < 95) {
+              recordInvariantError(`Duplicate event ${ev.id} in seed ${seed} at age ${state.age}`);
+            }
+            seenInRun.add(ev.id);
+            eventExposure.set(ev.id, (eventExposure.get(ev.id) ?? 0) + 1);
+
+            const choices = getVisibleChoices(ev, state, state.currentMarket);
+            if (choices.length < 3) {
+              recordInvariantError(`Event ${ev.id} offered ${choices.length} choices at age ${state.age}`);
+            }
             for (const ch of choices) {
-              if (ch.condition) {
-                const cStat = conditionalStats.get(`${ev.id}:${ch.id}`);
-                if (cStat) cStat.visible += 1;
+              const mismatch = detectChoiceContextMismatch(
+                resolveChoiceLabel(ch, state, state.currentMarket),
+                state,
+              );
+              if (mismatch) {
+                choiceContextMismatchCount += 1;
               }
             }
-            if (picked.choice.condition) {
-              const cStat = conditionalStats.get(`${ev.id}:${picked.choice.id}`);
-              if (cStat) cStat.picked += 1;
-            }
-            const counts = strategicPicks.get(ev.id);
-            if (counts) {
-              counts.set(picked.choice.id, (counts.get(picked.choice.id) ?? 0) + 1);
-            }
-            const byPersona = personaPicks.get(ev.id);
-            if (byPersona) {
-              let pm = byPersona.get(persona.id);
-              if (!pm) {
-                pm = new Map<string, number>();
-                byPersona.set(persona.id, pm);
-              }
-              pm.set(picked.choice.id, (pm.get(picked.choice.id) ?? 0) + 1);
-            }
-          }
 
-          const prevState = state;
-          state = resolveYearlyChoice(prevState, picked.choice.id);
-          turns += 1;
+            const picked = persona.pickChoice(state, ev.id, choices, botRng);
+            botRng = picked.rngState;
 
-          if (i < 500) {
-            const beat = buildResultBeatIfMajor(prevState, state);
-            const turnAuditViolations = auditTurnLedgerAndBeatConsistency(prevState, state, beat);
-            for (const v of turnAuditViolations) {
-              if (v.kind === 'story_immersion_mismatch') {
-                storyBeatErrorCount += 1;
-              } else {
-                ledgerTurnErrorCount += 1;
+            if (persona.isStrategic) {
+              for (const ch of choices) {
+                if (ch.condition) {
+                  const cStat = conditionalStats.get(`${ev.id}:${ch.id}`);
+                  if (cStat) cStat.visible += 1;
+                }
               }
-              if (sampleInvariantErrors.length < 20) {
-                sampleInvariantErrors.push(v.detail);
+              if (picked.choice.condition) {
+                const cStat = conditionalStats.get(`${ev.id}:${picked.choice.id}`);
+                if (cStat) cStat.picked += 1;
+              }
+              const counts = strategicPicks.get(ev.id);
+              if (counts) {
+                counts.set(picked.choice.id, (counts.get(picked.choice.id) ?? 0) + 1);
+              }
+              const byPersona = personaPicks.get(ev.id);
+              if (byPersona) {
+                let pm = byPersona.get(persona.id);
+                if (!pm) {
+                  pm = new Map<string, number>();
+                  byPersona.set(persona.id, pm);
+                }
+                pm.set(picked.choice.id, (pm.get(picked.choice.id) ?? 0) + 1);
               }
             }
+
+            const prevState = state;
+            state = resolveYearlyChoice(prevState, picked.choice.id);
+            turns += 1;
+            auditStep(prevState, state);
           }
 
           const allocSum =
@@ -561,7 +572,7 @@ export function evaluateSimulationSync(options: {
         }
 
         if (state.phase !== 'ended' || !state.result) {
-          recordInvariantError(`Run failed to terminate within 120 turns for seed ${seed} (age ${state.age})`);
+          recordInvariantError(`Run failed to terminate within 260 turns for seed ${seed} (age ${state.age})`);
           continue;
         }
 
@@ -1631,7 +1642,7 @@ export function formatDiagnosisMarkdown(report: DiagnosisReport): string {
   lines.push('');
   lines.push('| 지표 | 수치 | 비고 |');
   lines.push('| --- | --- | --- |');
-  lines.push(`| 평균 턴 수 | ${report.metrics.avgTurns}회 (최소 ${report.metrics.minTurns}, 최대 ${report.metrics.maxTurns}) | 목표 45~55회 |`);
+  lines.push(`| 평균 진행 스텝 | ${report.metrics.avgTurns}회 (최소 ${report.metrics.minTurns}, 최대 ${report.metrics.maxTurns}) | 능동 허브 행동, 시간 경과, 돌발 사건 합산 기준 |`);
   lines.push(`| 평균 수명 (60세 은퇴 제외) | 전체 ${report.metrics.avgLifespanAll}세 | 1900~1964 ${report.metrics.avgLifespanPre1965}세 / 1965~2005 ${report.metrics.avgLifespanModern}세 / 2006~2026 ${report.metrics.avgLifespanFuture}세 |`);
   lines.push(`| 60세 은퇴 정산 / 100세+ 장수 | ${report.metrics.retired60RatePct}% / ${report.metrics.cyberLongevityRatePct}% | 선택 은퇴 및 먼 미래 생체 연장 |`);
   lines.push(`| 노후 적자 결말 (` + '`wealthBand=debt`' + `) | ${report.metrics.debtWealthBandRatePct}% (60세 흑자->노후 적자 ${report.metrics.seniorOnsetDebtCount}건) | 권장 4% ~ 9% |`);
