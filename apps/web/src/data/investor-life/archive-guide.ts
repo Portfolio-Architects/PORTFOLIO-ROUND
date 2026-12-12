@@ -48,8 +48,7 @@ const PART_2_MARKDOWN = `## 1900년부터 2150년까지 한국인이 건너는 �
 
 export const INVESTOR_LIFE_ARCHIVE_GUIDE: InvestorLifeArchiveGuide = {
   title: INVESTOR_LIFE_TITLE,
-  description:
-    '1900년부터 2026년 사이 한국 어딘가에 0세로 태어나 유년 핵심 장면을 건넌 뒤 일과 자산, 관계, 성장을 직접 굴리며 한 평생을 살아 보는 인생 시뮬레이션입니다.',
+  description: '주어진 출발선 위에서 일과 자산 선택으로 한 평생을 살아 봅니다.',
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

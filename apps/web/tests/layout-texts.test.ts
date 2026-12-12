@@ -11,8 +11,8 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       expect(initial.texts['nav.tab_home']).toBe('라운드 홈');
       expect(initial.texts['nav.tab_life']).toBe('투자 인생');
       expect(initial.texts['brand.name']).toBe('라운드');
-      expect(initial.texts['brand.subtitle']).toBe('뉴스 다음을 읽는 리서치');
-      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 뉴스 다음을 읽는 리서치');
+      expect(initial.texts['brand.subtitle']).toBe('시장 흐름부터 절세까지 한곳에서');
+      expect(initial.texts['home.donut_watermark']).toBe('라운드 | 시장 흐름부터 절세까지 한곳에서');
       expect(initial.texts['footer.copyright']).toContain('라운드 (Round)');
       expect(isAdEnabled(initial.texts)).toBe(false);
       expect(isFeatureEnabled(initial.texts, 'features.enable_map')).toBe(false);

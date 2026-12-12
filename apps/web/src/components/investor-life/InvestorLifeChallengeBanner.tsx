@@ -26,13 +26,13 @@ export function InvestorLifeChallengeBanner({
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
           <span className="font-bold text-[var(--accent-ink)]">친구 도전장</span>
           <span className="text-[var(--ink-secondary)]">
-            <span className="font-mono-num">{birthYear}</span>년생 {birthCityLabel} ·{' '}
+            <span className="font-mono-num">{birthYear}</span>년생 {birthCityLabel}{' '}
             {birthTierShortLabel}
           </span>
         </div>
         <p className="mt-0.5 break-keep text-[12.5px] leading-[1.5] text-[var(--ink-primary)] sm:text-[13px]">
           친구 기록 <strong className="font-mono-num">{challenge.finalAge}</strong>
-          <strong>세 {axisLabel}</strong> · 최종 순자산{' '}
+          <strong>세 {axisLabel}</strong>, 최종 순자산{' '}
           <strong className="tabular-num">{formatKrwMan(challenge.finalNetWorthMan)}</strong> (상위{' '}
           <span className="font-mono-num font-bold">{challenge.topPercentile}</span>%)
         </p>

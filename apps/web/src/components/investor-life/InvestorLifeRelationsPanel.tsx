@@ -33,12 +33,9 @@ export function InvestorLifeRelationsPanel({
   if (mode === 'sidebar') {
     if (activeMembers.length === 0) return null;
     return (
-      <div
-        data-testid="il-relations-sidebar"
-        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5"
-      >
-        <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
-          <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
+      <section data-testid="il-relations-sidebar" className="px-5 py-4">
+        <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
+          <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
             곁을 지키는 사람들
           </h3>
           {onOpenRelationsTab && (
@@ -64,28 +61,28 @@ export function InvestorLifeRelationsPanel({
                   {member.closeness}
                 </span>
               </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+              <div className="mt-1 h-1 w-full overflow-hidden bg-[var(--surface-recessed)]">
                 <div
-                  className={`h-full rounded-full transition-[width] duration-200 ${getStatToneClass(member.closeness)}`}
+                  className={`h-full transition-[width] duration-200 ${getStatToneClass(member.closeness)}`}
                   style={{ width: `${member.closeness}%` }}
                 />
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div data-testid="il-relations-hub" className="space-y-2 lg:space-y-2.5">
+    <div data-testid="il-relations-hub" className="space-y-1">
       {findPartnerAction && (
         <button
           type="button"
           data-testid={`il-hub-action-${findPartnerAction.id}`}
           disabled={actionsRemaining <= 0 || findPartnerAction.disabled || findPartnerAction.alreadyUsed}
           onClick={() => onRunAction?.(findPartnerAction.id)}
-          className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-recessed)]/60 px-3 py-2 text-left transition-colors hover:bg-[var(--surface-recessed)] disabled:cursor-not-allowed disabled:opacity-50 lg:px-4 lg:py-2.5"
+          className="flex w-full cursor-pointer items-center justify-between gap-2.5 border-b border-[var(--border-strong)] bg-[var(--surface-recessed)]/50 px-2 py-2 text-left transition-colors hover:bg-[var(--surface-recessed)] disabled:cursor-not-allowed disabled:opacity-50 lg:px-2.5 lg:py-2.5"
         >
           <div className="min-w-0 flex-1">
             <div className="break-keep text-[13px] font-bold text-[var(--ink-primary)] lg:text-[14px]">
@@ -103,7 +100,7 @@ export function InvestorLifeRelationsPanel({
         </button>
       )}
 
-      <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+      <div className="divide-y divide-[var(--border-hairline)]">
         {activeMembers.map((member) => {
           const memberActions = actionsByTarget.get(member.id) ?? [];
           const displayName =
@@ -133,9 +130,9 @@ export function InvestorLifeRelationsPanel({
                     </span>
                   </div>
                   <div className="mt-1 flex items-center gap-2">
-                    <div className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:w-28">
+                    <div className="h-1 w-20 shrink-0 overflow-hidden bg-[var(--surface-recessed)] lg:w-28">
                       <div
-                        className={`h-full rounded-full ${getStatToneClass(member.closeness)}`}
+                        className={`h-full ${getStatToneClass(member.closeness)}`}
                         style={{ width: `${member.closeness}%` }}
                       />
                     </div>
@@ -178,7 +175,7 @@ export function InvestorLifeRelationsPanel({
                           disabled={isBlocked}
                           title={act.disabledReason ?? act.subtitle}
                           onClick={() => onRunAction?.(act.id)}
-                          className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors lg:px-3 lg:text-xs ${
+                          className={`cursor-pointer rounded-sm border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors lg:px-3 lg:text-xs ${
                             act.id === 'rel_propose_marriage' || act.id === 'rel_plan_child'
                               ? 'border-[var(--accent-border)] text-[var(--accent-ink)] hover:bg-[var(--surface-recessed)]'
                               : 'border-[var(--border-strong)] text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]'

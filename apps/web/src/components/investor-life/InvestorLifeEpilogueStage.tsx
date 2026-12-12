@@ -11,6 +11,7 @@ import {
   getAdaptiveStatLabels,
   getInvestDepthTier,
 } from '../../lib/investor-life/era-context.js';
+import { resolveEpilogueSceneArt } from '../../lib/investor-life/scene-art.js';
 import type { InvestorLifeStatsSnapshot } from '../../lib/investor-life/stats.js';
 import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type { BirthTierId, LifeSimState, LifeStats } from '../../lib/investor-life/types.js';
@@ -28,6 +29,7 @@ import {
   STAT_KEYS,
 } from './investor-life-ui-helpers.js';
 import { InvestorLifeCumulativeLedgerPanel } from './InvestorLifeLedgerPanels.tsx';
+import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
 export interface InvestorLifeEpilogueStageProps {
   simState: LifeSimState;
@@ -262,11 +264,20 @@ export default function InvestorLifeEpilogueStage({
 
   if (!result) return null;
 
+  const epilogueArt = resolveEpilogueSceneArt(
+    simState.profile.birthYear,
+    result.finalYear,
+    `${adaptiveBirthCity} 출발`,
+  );
+
   return (
-    <div data-testid="il-epilogue-stage" className="flex flex-col gap-6">
-      {/* Open Ending Showcase Card */}
-      <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-4">
+    <div
+      data-testid="il-epilogue-stage"
+      className="il-folio-sheet flex flex-col gap-6 border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:gap-7 sm:p-8"
+    >
+      {/* Top Open Ending Editorial Header, Sunset Plate, Narrative & Key Arrival Metrics */}
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-3.5">
           <div className="flex flex-wrap items-baseline gap-2.5 text-xs">
             <span
               data-testid="il-ending-character-name"
@@ -294,9 +305,17 @@ export default function InvestorLifeEpilogueStage({
           </div>
         </div>
 
+        {/* Sunset Epilogue Illustration Plate */}
+        <InvestorLifeScenePlate
+          art={epilogueArt}
+          variant="epilogue"
+          priority={true}
+          className="mt-4"
+        />
+
         <h2
           data-testid="il-ending-title"
-          className="font-editorial-serif mt-4 break-keep text-[24px] font-bold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]"
+          className="font-editorial-serif mt-5 break-keep text-[24px] font-bold leading-[1.32] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[30px]"
         >
           {result.openEnding.title}
         </h2>
@@ -315,8 +334,8 @@ export default function InvestorLifeEpilogueStage({
         </p>
 
         {/* Starting Line vs Arrival Metrics */}
-        <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--border-hairline)] py-5 sm:grid-cols-4">
-          <div className="tabular-num">
+        <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--border-hairline)] py-4 sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)]">
+          <div className="tabular-num sm:pr-5">
             <div className="text-[11.5px] text-[var(--ink-muted)]">최종 순자산</div>
             <div
               data-testid="il-final-networth"
@@ -329,19 +348,19 @@ export default function InvestorLifeEpilogueStage({
               {formatKrwMan(result.finalNetWorthMan)}
             </div>
           </div>
-          <div className="tabular-num">
+          <div className="tabular-num sm:px-5">
             <div className="text-[11.5px] text-[var(--ink-muted)]">같은 출발선 위치</div>
             <div className="mt-1 text-[19px] font-bold text-[var(--accent-ink)] sm:text-[21px]">
               상위 <span className="font-mono-num">{result.estimatedTopPercentile}</span>%
             </div>
           </div>
-          <div className="tabular-num">
+          <div className="tabular-num sm:px-5">
             <div className="text-[11.5px] text-[var(--ink-muted)]">생애 최고 순자산</div>
             <div className="mt-1 text-[17px] font-bold text-[var(--ink-primary)] sm:text-[18px]">
               {formatKrwMan(result.peakNetWorthMan)}
             </div>
           </div>
-          <div>
+          <div className="sm:pl-5">
             <div className="text-[11.5px] text-[var(--ink-muted)]">정착지 및 직업</div>
             <div className="mt-1 break-keep text-[14px] font-bold text-[var(--ink-primary)]">
               {currentRegionMeta.shortLabel} {simState.careerTitle}
@@ -384,20 +403,29 @@ export default function InvestorLifeEpilogueStage({
         )}
 
         {/* Final 4-Axis Stats */}
-        <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {STAT_KEYS.map((key) => {
+        <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)]">
+          {STAT_KEYS.map((key, idx) => {
             const meta = getStatDisplay(key);
             return (
-              <div key={key}>
+              <div
+                key={key}
+                className={
+                  idx === 0
+                    ? 'sm:pr-4'
+                    : idx === STAT_KEYS.length - 1
+                      ? 'sm:pl-4'
+                      : 'sm:px-4'
+                }
+              >
                 <div className="flex items-baseline justify-between text-xs">
                   <span className="font-semibold text-[var(--ink-secondary)]">{meta.label}</span>
                   <span className="font-mono-num font-bold text-[var(--ink-primary)]">
                     {simState.stats[key]}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-[var(--surface-recessed)]">
                   <div
-                    className={`h-full rounded-full ${getStatToneClass(simState.stats[key])}`}
+                    className={`h-full ${getStatToneClass(simState.stats[key])}`}
                     style={{ width: `${simState.stats[key]}%` }}
                   />
                 </div>
@@ -412,7 +440,7 @@ export default function InvestorLifeEpilogueStage({
             type="button"
             data-testid="il-copy-text-btn"
             onClick={handleCopyShareText}
-            className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-5 py-3 text-[13.5px] font-bold text-[var(--surface-content)] transition-opacity hover:opacity-90"
+            className="inline-flex cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-5 py-3 text-[13.5px] font-bold text-[var(--surface-content)] transition-opacity hover:opacity-90"
           >
             {copyStatus === 'copied'
               ? '복사됨'
@@ -427,7 +455,7 @@ export default function InvestorLifeEpilogueStage({
             data-testid="il-download-png-btn"
             disabled={pngBusy}
             onClick={handleDownloadPng}
-            className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-4 py-3 text-[13px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
+            className="inline-flex cursor-pointer items-center justify-center rounded-sm border border-[var(--border-strong)] bg-[var(--surface-content)] px-4 py-3 text-[13px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
           >
             {pngBusy ? '카드 생성 중' : 'PNG 인생 카드 저장'}
           </button>
@@ -435,7 +463,7 @@ export default function InvestorLifeEpilogueStage({
             type="button"
             data-testid="il-play-again-btn"
             onClick={onPlayAgain}
-            className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 text-[13px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
+            className="inline-flex cursor-pointer items-center justify-center rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-3 text-[13px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)]"
           >
             새로운 인생 태어나기
           </button>
@@ -479,17 +507,17 @@ export default function InvestorLifeEpilogueStage({
         </div>
       </div>
 
-      {/* 0~FinalAge Net Worth SVG Chart */}
+      {/* 0~FinalAge Net Worth SVG Chart (Direct child of il-epilogue-stage with >= 24px gap below) */}
       <InvestorLifeChart
         history={simState.netWorthHistory}
         birthTierShortLabel={currentTierMeta.shortLabel}
       />
 
-      {/* Cumulative Impact Ledger & Key Milestones */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {/* Cumulative Impact Ledger & Key Milestones (2-Column Hairline Split inside Unified Sheet) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 md:divide-x md:divide-[var(--border-hairline)]">
         <section
           data-testid="il-butterfly-report"
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6"
+          className="pb-6 md:pr-6 md:pb-0"
         >
           <h3 className="font-editorial-serif border-b border-[var(--border-ink)] pb-2.5 text-[17px] font-bold text-[var(--ink-primary)]">
             선택이 쌓아 올린 궤적
@@ -513,7 +541,7 @@ export default function InvestorLifeEpilogueStage({
           )}
         </section>
 
-        <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6">
+        <section className="border-t border-[var(--border-hairline)] pt-6 md:border-t-0 md:pt-0 md:pl-6">
           <h3 className="font-editorial-serif border-b border-[var(--border-ink)] pb-2.5 text-[17px] font-bold text-[var(--ink-primary)]">
             내 인생을 바꾼 결정적 분기
           </h3>
@@ -543,10 +571,10 @@ export default function InvestorLifeEpilogueStage({
         </section>
       </div>
 
-      {/* Anonymous Same-Birth-Tier Stats + Infinite Archive */}
+      {/* Anonymous Same-Birth-Tier Stats + Infinite Archive (Integrated Hairline Section) */}
       <div
         data-testid="il-stats-section"
-        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6"
+        className="border-t border-[var(--border-ink)] pt-6"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
           <div>
@@ -564,7 +592,7 @@ export default function InvestorLifeEpilogueStage({
             data-testid="il-record-stats-btn"
             disabled={recordStatus === 'submitting' || recordStatus === 'recorded'}
             onClick={handleRecordAnonymousStats}
-            className={`cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`cursor-pointer rounded-sm border px-3.5 py-2 text-xs font-semibold transition-colors ${
               recordStatus === 'recorded'
                 ? 'border-[var(--semantic-benefit)] text-[var(--semantic-benefit)]'
                 : 'border-[var(--border-strong)] text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]'
@@ -638,9 +666,9 @@ export default function InvestorLifeEpilogueStage({
                       {item.sharePct}%
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                  <div className="mt-1 h-1.5 w-full overflow-hidden bg-[var(--surface-recessed)]">
                     <div
-                      className="h-full rounded-full"
+                      className="h-full"
                       style={{
                         width: `${Math.min(100, item.sharePct)}%`,
                         backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
@@ -672,9 +700,9 @@ export default function InvestorLifeEpilogueStage({
                       {item.sharePct}%
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                  <div className="mt-1 h-1.5 w-full overflow-hidden bg-[var(--surface-recessed)]">
                     <div
-                      className="h-full rounded-full"
+                      className="h-full"
                       style={{
                         width: `${Math.min(100, item.sharePct)}%`,
                         backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
@@ -696,7 +724,7 @@ export default function InvestorLifeEpilogueStage({
         </div>
       </div>
 
-      <p className="text-center text-xs text-[var(--ink-muted)]">
+      <p className="border-t border-[var(--border-hairline)] pt-4 text-center text-xs text-[var(--ink-muted)]">
         모든 금액은 체감 비교를 위해 현재 구매력 기준으로 환산한 시뮬레이션 수치입니다. 참고용 지표이며 매매 권유가 아닙니다.
       </p>
     </div>

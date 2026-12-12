@@ -49,6 +49,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 <BaseLayout
   title={pageTitle}
   description={pageDescription}
+  mastheadTitle={pageTitle}
+  mastheadSubtitle={pageDescription}
+  mastheadTitleAsH1={true}
   activeTab="research"
   texts={texts}
   canonicalPath="/research"

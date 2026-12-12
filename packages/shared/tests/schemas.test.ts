@@ -64,8 +64,8 @@ describe('site_texts registry', () => {
   it('provides safe defaults for journal copy, feature toggles (all OFF), about/SEO, and ad slots', () => {
     const resolved = resolveSiteTexts([]);
     expect(resolved['brand.name']).toBe('라운드');
-    expect(resolved['brand.subtitle']).toBe('뉴스 다음을 읽는 리서치');
-    expect(resolved['home.donut_watermark']).toBe('라운드 | 뉴스 다음을 읽는 리서치');
+    expect(resolved['brand.subtitle']).toBe('시장 흐름부터 절세까지 한곳에서');
+    expect(resolved['home.donut_watermark']).toBe('라운드 | 시장 흐름부터 절세까지 한곳에서');
     expect(resolved['footer.copyright']).toContain('라운드 (Round)');
     expect(resolved['nav.tab_home']).toBe('라운드 홈');
     expect(resolved['nav.tab_life']).toBe('투자 인생');

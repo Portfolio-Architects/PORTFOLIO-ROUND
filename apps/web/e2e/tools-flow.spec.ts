@@ -90,16 +90,39 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await page.goto('/tools/us-stock-tax');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
-    // Default state: 1,000만 gain, 500만 loss, strategies OFF -> 165만 원, D grade
+    // 3-step reading order: Step 1 (gain) -> Step 2 (base tax receipt) -> Step 3 (defense gauge & switches)
+    const stepGainBox = await page.getByTestId('simple-step-gain').boundingBox();
+    const stepBaseBox = await page.getByTestId('simple-step-base-tax').boundingBox();
+    const stepDefenseBox = await page.getByTestId('simple-step-defense').boundingBox();
+    expect(stepGainBox && stepBaseBox && stepDefenseBox).toBeTruthy();
+    expect(stepGainBox!.y).toBeLessThan(stepBaseBox!.y);
+    expect(stepBaseBox!.y).toBeLessThan(stepDefenseBox!.y);
+    await expect(page.getByTestId('tax-defense-gauge')).toBeVisible();
+    await expect(page.getByTestId('simple-step-defense')).toContainText(
+      '내년 매도 계획 없을 때 2년치 공제 활용',
+    );
+    // TLH loss slider stays tucked inside the switch until toggled ON
+    await expect(page.getByTestId('tlh-loss-editor')).toHaveCount(0);
+
+    // Quick gain preset updates Step 1 input & Step 2 base tax immediately (stays in gain_10m_50m)
+    await page.getByTestId('quick-gain-3000').click();
+    await expect(page.getByTestId('simple-gain-input')).toHaveValue('3000');
+    await expect(page.getByTestId('us-tax-naive')).toHaveText('605만 원');
+    await page.getByTestId('quick-gain-1000').click();
+
+    // Default state: 1,000만 gain, 500만 loss, strategies OFF -> 165만 원 payable, D grade
     await expect(page.getByTestId('us-tax-naive')).toHaveText('165만 원');
     await expect(page.getByTestId('us-tax-final')).toHaveText('165만 원');
+    await expect(page.getByTestId('tool-headline-value')).toHaveText('165만 원');
     await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'D');
 
-    // Toggle 1 (TLH) + Toggle 2 (2-year split) -> 0원, S grade
+    // Toggle 1 (TLH) expands inline loss editor + Toggle 2 (2-year split) -> 0원 payable, 165만 원 saved, S grade
     await page.getByTestId('toggle-tlh').click();
+    await expect(page.getByTestId('tlh-loss-editor')).toBeVisible();
     await page.getByTestId('toggle-two-year-split').click();
     await expect(page.getByTestId('us-tax-final')).toHaveText('0원');
     await expect(page.getByTestId('us-tax-saved')).toHaveText('165만 원');
+    await expect(page.getByTestId('tool-headline-value')).toHaveText('0원');
     await expect(page.getByTestId('tool-grade-badge')).toHaveAttribute('data-grade', 'S');
 
     // Large gain + Spouse gift (6억 cap) displays summary & expandable market value editor
@@ -510,7 +533,9 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
     await expect(page.getByTestId('ranking-loading-indicator')).toBeHidden();
     await page.unroute('**/api/tools/ranking?tool=us-stock-tax&band=gain_under_10m*');
 
-    // Simple loss Backspace + key-by-key typing + slider sync + empty blur
+    // Simple loss Backspace + key-by-key typing + slider sync + empty blur (expanded inside TLH switch)
+    await page.getByTestId('toggle-tlh').click();
+    await expect(page.getByTestId('tlh-loss-editor')).toBeVisible();
     const lossInput = page.getByTestId('simple-loss-input');
     const lossSlider = page.getByTestId('simple-loss-slider');
     await expect(lossInput).toHaveValue('500');

@@ -75,16 +75,10 @@ export function InvestorLifePortfolioPanel({
 
   return (
     <>
-      <div
-        className={
-          inMobileSheet
-            ? 'space-y-3'
-            : 'rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5'
-        }
-      >
+      <section className={inMobileSheet ? 'space-y-3' : 'px-5 py-4'}>
         {!inMobileSheet && (
-          <div className="border-b border-[var(--border-hairline)] pb-2.5">
-            <h3 className="font-editorial-serif text-[15.5px] font-bold text-[var(--ink-primary)]">
+          <div className="border-b border-[var(--border-hairline)] pb-2">
+            <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
               {depthTier === 'everyday' ? '보유 자산과 저축 배분' : '자산 구성과 배분'}
             </h3>
             {simState.age >= 20 && (
@@ -187,7 +181,7 @@ export function InvestorLifePortfolioPanel({
         </dl>
 
         {simState.age >= 20 ? (
-          <div className="mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-4 lg:pt-4">
+          <div className="mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-4 lg:pt-3.5">
             <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)] lg:mb-2">
               {depthTier === 'everyday' ? '돈 관리 방식 바로 바꾸기' : '자산 배분 프리셋 적용'}
             </div>
@@ -198,14 +192,14 @@ export function InvestorLifePortfolioPanel({
                   type="button"
                   data-testid={`il-preset-${preset.id}`}
                   onClick={() => onApplyPreset(preset.allocation)}
-                  className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/70 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
+                  className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/55 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
                 >
                   {preset.label}
                 </button>
               ))}
             </div>
 
-            <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-3.5">
+            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden bg-[var(--surface-recessed)] lg:mt-3.5">
               {ALLOC_KEYS.map((key) => (
                 <div
                   key={key}
@@ -224,7 +218,7 @@ export function InvestorLifePortfolioPanel({
                   <div key={key} className="flex items-center justify-between gap-2 text-xs">
                     <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
                       <span
-                        className="inline-block h-2 w-2 rounded-full"
+                        className="inline-block h-2 w-2"
                         style={{ backgroundColor: ALLOC_BAR_COLORS[key] }}
                       />
                       {itemLabel}
@@ -235,7 +229,7 @@ export function InvestorLifePortfolioPanel({
                         data-testid={`il-alloc-dec-${key}`}
                         aria-label={`${itemLabel} 비중 10% 줄이기`}
                         onClick={() => onAdjustAllocation(key, -10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
                       >
                         -
                       </button>
@@ -250,7 +244,7 @@ export function InvestorLifePortfolioPanel({
                         data-testid={`il-alloc-inc-${key}`}
                         aria-label={`${itemLabel} 비중 10% 늘리기`}
                         onClick={() => onAdjustAllocation(key, 10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
                       >
                         +
                       </button>
@@ -263,21 +257,15 @@ export function InvestorLifePortfolioPanel({
         ) : (
           <p
             data-testid="il-age20-notice"
-            className="mt-3 border-t border-[var(--border-hairline)] pt-3 text-[12.5px] leading-[1.6] text-[var(--ink-muted)] lg:mt-4"
+            className="mt-3 border-t border-[var(--border-hairline)] pt-3 text-[12px] leading-[1.6] text-[var(--ink-muted)] lg:mt-4"
           >
             성인이 되는 20세부터 자산 배분과 주거 매매 조절이 열립니다.
           </p>
         )}
-      </div>
+      </section>
 
       {simState.age >= 20 && (
-        <div
-          className={
-            inMobileSheet
-              ? 'border-t border-[var(--border-hairline)] pt-3'
-              : 'rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-5'
-          }
-        >
+        <section className={inMobileSheet ? 'border-t border-[var(--border-hairline)] pt-3' : 'px-5 py-4'}>
           <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
             <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
               {currentRegionMeta.shortLabel} 주거 관리
@@ -305,7 +293,7 @@ export function InvestorLifePortfolioPanel({
                 type="button"
                 data-testid="il-quick-sell-home"
                 onClick={onQuickSellHome}
-                className="mt-1 w-full cursor-pointer rounded-lg border border-[var(--border-strong)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] lg:py-2"
+                className="mt-1 w-full cursor-pointer rounded-sm border border-[var(--border-strong)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] lg:py-2"
               >
                 보유 주택 매도 후 전세 전환
               </button>
@@ -333,7 +321,7 @@ export function InvestorLifePortfolioPanel({
                 data-testid="il-quick-buy-home"
                 disabled={!buyHomeInfo.canBuy}
                 onClick={onQuickBuyHome}
-                className={`mt-1 w-full rounded-lg px-3 py-2.5 text-xs font-semibold transition-opacity lg:py-2 ${
+                className={`mt-1 w-full rounded-sm px-3 py-2.5 text-xs font-semibold transition-opacity lg:py-2 ${
                   buyHomeInfo.canBuy
                     ? 'cursor-pointer bg-[var(--ink-primary)] text-[var(--surface-content)] hover:opacity-90'
                     : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
@@ -347,7 +335,7 @@ export function InvestorLifePortfolioPanel({
               </button>
             </div>
           )}
-        </div>
+        </section>
       )}
     </>
   );

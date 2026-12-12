@@ -73,11 +73,11 @@ export function InvestorLifeChallengeComparison({
             <tr>
               <td className="py-2.5 pr-3 text-[var(--ink-secondary)]">최종 나이와 삶의 축</td>
               <td className="break-keep py-2.5 px-3 text-[var(--ink-secondary)]">
-                <span className="font-mono-num font-semibold">{challenge.finalAge}</span>세 ·{' '}
+                <span className="font-mono-num font-semibold">{challenge.finalAge}</span>세{' '}
                 {friendAxisLabel}
               </td>
               <td className="break-keep py-2.5 pl-3 font-semibold text-[var(--ink-primary)]">
-                <span className="font-mono-num font-bold">{myResult.finalAge}</span>세 ·{' '}
+                <span className="font-mono-num font-bold">{myResult.finalAge}</span>세{' '}
                 {myAxisLabel}
               </td>
             </tr>

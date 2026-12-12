@@ -9,11 +9,16 @@ import {
   getAdaptiveTraitSummary,
   getEraDisplayName,
 } from '../../lib/investor-life/era-context.js';
+import {
+  resolveBirthPreviewSceneArt,
+  resolveHeroSceneArt,
+} from '../../lib/investor-life/scene-art.js';
 import type { LifeStats } from '../../lib/investor-life/types.js';
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
 import { InvestorLifeChallengeBanner } from './InvestorLifeChallengeBanner.tsx';
 import { getStatToneClass, STAT_KEYS } from './investor-life-ui-helpers.js';
+import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
 export interface InvestorLifeBirthStageProps {
   hasRolled: boolean;
@@ -64,6 +69,9 @@ export function InvestorLifeBirthStage({
     profile.traitSummary,
   );
 
+  const heroArt = resolveHeroSceneArt();
+  const birthEraArt = resolveBirthPreviewSceneArt(profile.birthYear, adaptiveBirthCity);
+
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
     return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
@@ -72,66 +80,73 @@ export function InvestorLifeBirthStage({
   return (
     <div
       data-testid="il-birth-stage"
-      className="flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 sm:p-8"
+      className="il-folio-sheet flex flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-4 sm:px-8 sm:py-6"
     >
       {!hasRolled ? (
-        <div className="mx-auto flex w-full max-w-[64ch] flex-1 flex-col justify-between gap-6 py-2 text-center sm:justify-center sm:gap-7 sm:py-4">
-          <div className="my-auto space-y-5 sm:my-0 sm:space-y-6">
-            <div className="space-y-2.5 sm:space-y-3">
+        <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-4 py-1 text-center sm:justify-center sm:gap-5 sm:py-2">
+          <div className="my-auto space-y-4 sm:my-0 sm:space-y-5">
+            <InvestorLifeScenePlate
+              art={heroArt}
+              variant="hero"
+              priority={true}
+              className="text-left"
+            />
+
+            <div className="space-y-2 sm:space-y-2.5">
               <div className="text-xs font-semibold text-[var(--accent-ink)] lg:hidden">
                 투자 인생 시뮬레이션
               </div>
-              <h2 className="font-editorial-serif break-keep text-[23px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[28px]">
+              <h2 className="font-editorial-serif break-keep text-[22px] font-bold leading-[1.34] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[26px]">
                 이번 생은 몇 년도, 어느 동네에서 시작될까요
               </h2>
-              <p className="mx-auto max-w-[44ch] break-keep text-[14px] leading-[1.72] text-[var(--ink-secondary)] [text-wrap:balance] sm:text-[14.5px] sm:leading-[1.75]">
+              <p className="mx-auto max-w-[46ch] break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)] [text-wrap:balance] sm:text-[14.5px] sm:leading-[1.72]">
                 태어날 해와 동네, 집안 형편은 고를 수 없습니다. 출발선은 정해져 나오지만 그다음 선택은 온전히 내 몫입니다.
               </p>
             </div>
 
             <div
               data-il-birth-preview
-              className="flex flex-col gap-2.5 border-y border-[var(--border-hairline)] py-4 text-left sm:grid sm:grid-cols-3 sm:gap-4"
+              className="mx-auto flex max-w-[60ch] flex-col gap-2 border-y border-[var(--border-hairline)] py-3 text-left sm:grid sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)] sm:py-3.5"
             >
-              <div className="flex items-baseline justify-between gap-3 sm:block">
+              <div className="flex items-baseline justify-between gap-3 sm:block sm:pr-4">
                 <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">태어난 해</div>
                 <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
                   <span className="font-mono-num tracking-[0.06em]">????</span>년
                 </div>
               </div>
-              <div className="flex items-baseline justify-between gap-3 sm:block">
+              <div className="flex items-baseline justify-between gap-3 sm:block sm:px-4">
                 <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">출생지</div>
                 <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
                   비공개
                 </div>
               </div>
-              <div className="flex items-baseline justify-between gap-3 sm:block">
+              <div className="flex items-baseline justify-between gap-3 sm:block sm:pl-4">
                 <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">가정 형편</div>
                 <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
                   탄생 후 확인
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="pt-1">
-            <button
-              type="button"
-              data-testid="il-birth-btn"
-              onPointerEnter={onPrefetchRuntime}
-              onFocus={onPrefetchRuntime}
-              onClick={onRollBirth}
-              className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto"
-            >
-              대한민국에서 태어나기
-            </button>
+            <div className="pt-1">
+              <button
+                type="button"
+                data-testid="il-birth-btn"
+                onPointerEnter={onPrefetchRuntime}
+                onFocus={onPrefetchRuntime}
+                onClick={onRollBirth}
+                className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto"
+              >
+                대한민국에서 태어나기
+              </button>
+            </div>
           </div>
         </div>
       ) : (
-        <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-4 sm:gap-6">
+        <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-3.5 sm:gap-5">
           <div
             data-il-birth-header
-            className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-3 sm:pb-4"
+            className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5 sm:pb-3.5"
           >
             <div>
               <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-semibold">
@@ -140,7 +155,7 @@ export function InvestorLifeBirthStage({
                   {profile.characterName}
                 </span>
               </div>
-              <h2 className="font-editorial-serif mt-0.5 break-keep text-[20px] font-bold leading-[1.32] text-[var(--ink-primary)] sm:mt-1 sm:text-[26px] sm:leading-[1.35]">
+              <h2 className="font-editorial-serif mt-0.5 break-keep text-[20px] font-bold leading-[1.3] text-[var(--ink-primary)] sm:mt-1 sm:text-[25px] sm:leading-[1.34]">
                 <span data-testid="il-birth-year" className="font-mono-num">
                   {profile.birthYear}
                 </span>
@@ -152,6 +167,9 @@ export function InvestorLifeBirthStage({
             </div>
           </div>
 
+          {/* Assigned Birth Era Watercolor Illustration */}
+          <InvestorLifeScenePlate art={birthEraArt} variant="birth" priority={true} />
+
           {isChallengeBirth && initialChallenge && (
             <InvestorLifeChallengeBanner
               challenge={initialChallenge}
@@ -161,13 +179,20 @@ export function InvestorLifeBirthStage({
             />
           )}
 
-          <div className="my-auto flex flex-col gap-3.5 sm:gap-5 lg:my-0">
-            <div data-il-birth-grid className="grid grid-cols-2 gap-2.5 sm:gap-4">
-              <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+          {/* 2x2 Hairline Editorial Birth Ledger (Zero Shaded Rounded Boxes) */}
+          <div className="my-auto flex flex-col gap-3 sm:gap-4 lg:my-0">
+            <div
+              data-il-birth-grid
+              className="grid grid-cols-2 border-y border-[var(--border-hairline)]"
+            >
+              <div
+                data-il-birth-box
+                className="border-r border-b border-[var(--border-hairline)] py-2.5 pr-3 sm:py-3.5 sm:pr-5"
+              >
                 <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
                   태어난 시대
                 </div>
-                <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]">
+                <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[15.5px]">
                   {profile.cohortLabel}
                 </div>
                 <p
@@ -179,13 +204,16 @@ export function InvestorLifeBirthStage({
                 </p>
               </div>
 
-              <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+              <div
+                data-il-birth-box
+                className="border-b border-[var(--border-hairline)] py-2.5 pl-3 sm:py-3.5 sm:pl-5"
+              >
                 <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
                   출생 권역
                 </div>
                 <div
                   data-testid="il-birth-region"
-                  className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]"
+                  className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[15.5px]"
                 >
                   {profile.birthRegionLabel} ({adaptiveBirthCity})
                 </div>
@@ -197,13 +225,16 @@ export function InvestorLifeBirthStage({
                 </p>
               </div>
 
-              <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+              <div
+                data-il-birth-box
+                className="border-r border-[var(--border-hairline)] py-2.5 pr-3 sm:py-3.5 sm:pr-5"
+              >
                 <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
                   가정 형편
                 </div>
                 <div
                   data-testid="il-birth-tier"
-                  className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]"
+                  className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[15.5px]"
                 >
                   {profile.birthPercentileLabel} ({currentTierMeta.shortLabel})
                 </div>
@@ -215,11 +246,11 @@ export function InvestorLifeBirthStage({
                 </p>
               </div>
 
-              <div data-il-birth-box className="rounded-xl bg-[var(--surface-recessed)] p-3 sm:p-4">
+              <div data-il-birth-box className="py-2.5 pl-3 sm:py-3.5 sm:pl-5">
                 <div className="text-[11px] font-semibold text-[var(--ink-muted)] sm:text-[11.5px]">
                   타고난 기질
                 </div>
-                <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[16px]">
+                <div className="mt-0.5 break-keep text-[13.5px] font-bold leading-[1.35] text-[var(--ink-primary)] sm:mt-1 sm:text-[15.5px]">
                   {profile.traitLabel}
                 </div>
                 <p
@@ -234,12 +265,15 @@ export function InvestorLifeBirthStage({
             {/* Initial 4-axis preview */}
             <div
               data-il-birth-stats
-              className="grid grid-cols-4 gap-2 border-t border-[var(--border-hairline)] pt-3 sm:gap-4 sm:pt-4"
+              className="grid grid-cols-4 gap-2 pt-0.5 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)]"
             >
-              {STAT_KEYS.map((key) => {
+              {STAT_KEYS.map((key, idx) => {
                 const meta = getStatDisplay(key);
                 return (
-                  <div key={key} className="min-w-0">
+                  <div
+                    key={key}
+                    className={`min-w-0 ${idx === 0 ? 'sm:pr-4' : idx === STAT_KEYS.length - 1 ? 'sm:pl-4' : 'sm:px-4'}`}
+                  >
                     <div className="flex items-baseline justify-between gap-0.5 text-[11px] sm:text-xs">
                       <span className="truncate font-semibold text-[var(--ink-secondary)]">
                         <span className="sm:hidden">{meta.shortLabel}</span>
@@ -249,9 +283,9 @@ export function InvestorLifeBirthStage({
                         {birthPreview.stats[key]}
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] sm:mt-1.5">
+                    <div className="mt-1 h-1 w-full overflow-hidden bg-[var(--surface-recessed)] sm:mt-1.5 sm:h-[5px]">
                       <div
-                        className={`h-full rounded-full ${getStatToneClass(birthPreview.stats[key])}`}
+                        className={`h-full ${getStatToneClass(birthPreview.stats[key])}`}
                         style={{ width: `${birthPreview.stats[key]}%` }}
                       />
                     </div>
@@ -270,7 +304,7 @@ export function InvestorLifeBirthStage({
               data-testid="il-start-life-btn"
               disabled={startingPlay}
               onClick={onStartLife}
-              className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3.5 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 sm:w-auto"
+              className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-6 py-3 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 sm:w-auto sm:py-3.5"
             >
               {startingPlay
                 ? '인생 준비 중'
@@ -282,7 +316,7 @@ export function InvestorLifeBirthStage({
               type="button"
               data-testid="il-reroll-btn"
               onClick={onRollBirth}
-              className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-2.5 text-[13.5px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:w-auto sm:py-3.5 sm:text-[14px]"
+              className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm border border-[var(--border-strong)] bg-[var(--surface-content)] px-5 py-2.5 text-[13.5px] font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] sm:w-auto sm:py-3.5 sm:text-[14px]"
             >
               {isChallengeBirth ? '다른 출발선으로 시작' : '다른 시대로 다시 태어나기'}
             </button>
@@ -299,7 +333,7 @@ export function InvestorLifeBirthStage({
         </div>
       )}
 
-      <div data-il-archive-wrap className="mt-4 shrink-0 sm:mt-6 lg:mt-auto lg:pt-6">
+      <div data-il-archive-wrap className="mt-4 shrink-0 sm:mt-5 lg:mt-auto lg:pt-5">
         <InvestorLifeArchiveDrawer
           archive={archive}
           open={archiveOpen}

@@ -19,7 +19,6 @@ import {
   DEFAULT_USD_KRW_RATE,
   evaluateDependentDeductionWarning,
   PRECISION_ACCOUNT_LABELS,
-  SPOUSE_GIFT_10Y_LIMIT_KRW,
   US_STOCK_PROFILE_BAND_LABELS,
   US_STOCK_STRATEGY_LABELS,
   type PrecisionAccountType,
@@ -38,6 +37,7 @@ import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import { UsStockReversePlanner } from './UsStockReversePlanner.js';
+import { UsStockTaxSimpleFlow } from './UsStockTaxSimpleFlow.js';
 
 interface UsStockTaxCalculatorProps {
   initialUsdKrwRate: number | null;
@@ -485,535 +485,155 @@ export function UsStockTaxCalculator({
             onFirstInteract={recordFirstInteract}
           />
         ) : mode === 'simple' ? (
-          <div className="space-y-6">
-            {/* Gain & Loss Sliders */}
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label
-                    htmlFor="simple-gain-input"
-                    className="text-xs font-bold text-[var(--ink-primary)]"
-                  >
-                    올해 예상 매도 차익
-                  </label>
-                  <span className="text-xs font-bold text-[var(--accent-ink)] tabular-num">
-                    {formatKrwKorean(grossGainMan * 10_000)}
-                  </span>
-                </div>
-                <input
-                  id="simple-gain-slider"
-                  data-testid="simple-gain-slider"
-                  type="range"
-                  min={0}
-                  max={20_000}
-                  step={50}
-                  value={Math.min(20_000, grossGainMan)}
-                  onChange={(e) => updateGrossGain(Number(e.target.value), true, 'slider')}
-                  className="w-full accent-[var(--brand-coral)]"
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    id="simple-gain-input"
-                    data-testid="simple-gain-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={grossGainDraft}
-                    onChange={(e) => {
-                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
-                      if (cleaned === null) return;
-                      setGrossGainDraft(cleaned);
-                      const parsed = parseNumericDraft(cleaned);
-                      const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-                      updateGrossGain(nextMan, false, 'input');
-                    }}
-                    onBlur={() => {
-                      const committed = commitNumericDraft(grossGainDraft, {
-                        min: 0,
-                        max: 200_000,
-                        fallback: 0,
-                        decimals: 0,
-                      });
-                      updateGrossGain(committed.value, true);
-                    }}
-                    className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-                  />
-                  <span className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]">
-                    만 원
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label
-                    htmlFor="simple-loss-input"
-                    className="text-xs font-bold text-[var(--ink-primary)]"
-                  >
-                    보유 중인 평가손실 종목
-                  </label>
-                  <span className="text-xs font-bold text-[var(--sector-cobalt)] tabular-num">
-                    {formatKrwKorean(harvestableLossMan * 10_000)}
-                  </span>
-                </div>
-                <input
-                  id="simple-loss-slider"
-                  data-testid="simple-loss-slider"
-                  type="range"
-                  min={0}
-                  max={10_000}
-                  step={50}
-                  value={Math.min(10_000, harvestableLossMan)}
-                  onChange={(e) => updateHarvestableLoss(Number(e.target.value), true, 'slider')}
-                  className="w-full accent-[var(--sector-cobalt)]"
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    id="simple-loss-input"
-                    data-testid="simple-loss-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={harvestableLossDraft}
-                    onChange={(e) => {
-                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: false });
-                      if (cleaned === null) return;
-                      setHarvestableLossDraft(cleaned);
-                      const parsed = parseNumericDraft(cleaned);
-                      const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-                      updateHarvestableLoss(nextMan, false, 'input');
-                    }}
-                    onBlur={() => {
-                      const committed = commitNumericDraft(harvestableLossDraft, {
-                        min: 0,
-                        max: 200_000,
-                        fallback: 0,
-                        decimals: 0,
-                      });
-                      updateHarvestableLoss(committed.value, true);
-                    }}
-                    className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-                  />
-                  <span className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]">
-                    만 원
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 3 Tax-Defense Strategy Switches (1-line toggle list + live marginal savings) */}
-            <div className="border-t border-[var(--border-hairline)] pt-5">
-              <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                <h2 className="text-[13.5px] font-bold text-[var(--ink-primary)]">절세 방법</h2>
-                {enableTlh || enableTwoYearSplit || enableSpouseGift ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEnableTlh(false);
-                      setEnableTwoYearSplit(false);
-                      setEnableSpouseGift(false);
-                      setShowGiftValueEditor(false);
-                      recordFirstInteract('strategy_toggle');
-                      trackToolOptionSelect({
-                        toolId: 'us-stock-tax',
-                        optionGroup: 'strategy_switch',
-                        optionValue: 'reset_all',
-                        enabled: false,
-                        mode: 'simple',
-                      });
-                    }}
-                    className="cursor-pointer text-[11.5px] font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
-                  >
-                    모두 끄기
-                  </button>
-                ) : (
-                  <span className="text-[11.5px] text-[var(--ink-muted)]">
-                    켜면 예상 세금에 바로 반영
-                  </span>
-                )}
-              </div>
-
-              <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-                {/* Switch 1: Intra-account TLH */}
-                <div>
-                  <div className="flex items-center justify-between gap-2.5 py-3">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <label
-                        htmlFor="switch-tlh-input"
-                        className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                      >
-                        손실 종목 같이 팔기
-                      </label>
-                      <button
-                        type="button"
-                        aria-label="손실 종목 같이 팔기 설명 보기"
-                        aria-expanded={openHelpKey === 'tlh'}
-                        onClick={() => setOpenHelpKey((prev) => (prev === 'tlh' ? null : 'tlh'))}
-                        className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
-                          openHelpKey === 'tlh'
-                            ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                            : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                        }`}
-                      >
-                        ?
-                      </button>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span
-                        data-testid="delta-tlh"
-                        className={`tabular-num text-xs ${
-                          enableTlh && switchDeltas.tlh > 0
-                            ? 'font-bold text-[var(--semantic-benefit)]'
-                            : switchDeltas.tlh > 0
-                              ? 'font-semibold text-[var(--ink-secondary)]'
-                              : 'font-medium text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {switchDeltas.tlh > 0
-                          ? `−${formatKrwKorean(switchDeltas.tlh)}`
-                          : enableTlh
-                            ? '적용 중'
-                            : harvestableLossMan === 0
-                              ? '손실 없음'
-                              : '추가 절세 없음'}
-                      </span>
-
-                      <label
-                        data-testid="toggle-tlh"
-                        className="relative inline-flex cursor-pointer items-center"
-                      >
-                        <input
-                          id="switch-tlh-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label="손실 종목 같이 팔기"
-                          checked={enableTlh}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setEnableTlh(checked);
-                            recordFirstInteract('strategy_toggle');
-                            trackToolOptionSelect({
-                              toolId: 'us-stock-tax',
-                              optionGroup: 'strategy_switch',
-                              optionValue: 'tlh',
-                              enabled: checked,
-                              mode: 'simple',
-                            });
-                            const nextRes = calculateSimpleUsStockTax({
-                              grossGainKrw: grossGainMan * 10_000,
-                              harvestableLossKrw: harvestableLossMan * 10_000,
-                              enableTlh: checked,
-                              enableTwoYearSplit,
-                              enableSpouseGift,
-                              giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-                            });
-                            markInteracted(nextRes.grade);
-                          }}
-                          className="peer sr-only"
-                        />
-                        <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                        <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                      </label>
-                    </div>
-                  </div>
-
-                  {openHelpKey === 'tlh' && (
-                    <p className="pb-3 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                      손실 난 종목을 올해 결제 마감일 전에 팔아 차익과 상계(손익통산)합니다.
-                      필요하면 매도 직후 다시 살 수 있습니다.
-                    </p>
-                  )}
-                </div>
-
-                {/* Switch 2: Two-year split sale */}
-                <div>
-                  <div className="flex items-center justify-between gap-2.5 py-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <label
-                          htmlFor="switch-split-input"
-                          className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                        >
-                          12월·1월 나눠 팔기
-                        </label>
-                        <button
-                          type="button"
-                          aria-label="12월·1월 나눠 팔기 설명 보기"
-                          aria-expanded={openHelpKey === 'split'}
-                          onClick={() =>
-                            setOpenHelpKey((prev) => (prev === 'split' ? null : 'split'))
-                          }
-                          className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
-                            openHelpKey === 'split'
-                              ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                              : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                          }`}
-                        >
-                          ?
-                        </button>
-                      </div>
-                      <div className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                        내년 공제 250만 원 미리 사용
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span
-                        data-testid="delta-two-year-split"
-                        className={`tabular-num text-xs ${
-                          enableTwoYearSplit && switchDeltas.split > 0
-                            ? 'font-bold text-[var(--semantic-benefit)]'
-                            : switchDeltas.split > 0
-                              ? 'font-semibold text-[var(--ink-secondary)]'
-                              : 'font-medium text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {switchDeltas.split > 0
-                          ? `−${formatKrwKorean(switchDeltas.split)}`
-                          : enableTwoYearSplit
-                            ? '적용 중'
-                            : '추가 절세 없음'}
-                      </span>
-
-                      <label
-                        data-testid="toggle-two-year-split"
-                        className="relative inline-flex cursor-pointer items-center"
-                      >
-                        <input
-                          id="switch-split-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label="12월·1월 나눠 팔기"
-                          checked={enableTwoYearSplit}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setEnableTwoYearSplit(checked);
-                            recordFirstInteract('strategy_toggle');
-                            trackToolOptionSelect({
-                              toolId: 'us-stock-tax',
-                              optionGroup: 'strategy_switch',
-                              optionValue: 'two_year_split',
-                              enabled: checked,
-                              mode: 'simple',
-                            });
-                            const nextRes = calculateSimpleUsStockTax({
-                              grossGainKrw: grossGainMan * 10_000,
-                              harvestableLossKrw: harvestableLossMan * 10_000,
-                              enableTlh,
-                              enableTwoYearSplit: checked,
-                              enableSpouseGift,
-                              giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-                            });
-                            markInteracted(nextRes.grade);
-                          }}
-                          className="peer sr-only"
-                        />
-                        <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                        <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                      </label>
-                    </div>
-                  </div>
-
-                  {openHelpKey === 'split' && (
-                    <p className="pb-3 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                      수익 매도를 올해 12월과 내년 1월 결제분으로 나눠 기본공제{' '}
-                      <span className="tabular-num">250</span>만 원을 두 해치(최대{' '}
-                      <span className="tabular-num">500</span>만 원) 씁니다. 다만 내년 공제를 미리
-                      당겨 쓰는 방식이라 내년에도 <span className="tabular-num">250</span>만 원
-                      이상 차익을 낼 계획이면 총 세금은 같고 납부 시점만 1년 미뤄집니다.
-                    </p>
-                  )}
-                </div>
-
-                {/* Switch 3: Spouse gift (1-year hold required under 2025 amendment) */}
-                <div>
-                  <div className="flex items-center justify-between gap-2.5 py-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <label
-                          htmlFor="switch-gift-input"
-                          className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                        >
-                          배우자 증여 후 매도
-                        </label>
-                        <button
-                          type="button"
-                          aria-label="배우자 증여 후 매도 설명 보기"
-                          aria-expanded={openHelpKey === 'gift'}
-                          onClick={() =>
-                            setOpenHelpKey((prev) => (prev === 'gift' ? null : 'gift'))
-                          }
-                          className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
-                            openHelpKey === 'gift'
-                              ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                              : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                          }`}
-                        >
-                          ?
-                        </button>
-                      </div>
-                      <div className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                        증여 후 1년 보유 필요
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span
-                        data-testid="delta-spouse-gift"
-                        className={`tabular-num text-xs ${
-                          enableSpouseGift && switchDeltas.gift > 0
-                            ? 'font-bold text-[var(--semantic-benefit)]'
-                            : switchDeltas.gift > 0
-                              ? 'font-semibold text-[var(--ink-secondary)]'
-                              : 'font-medium text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {switchDeltas.gift > 0
-                          ? `−${formatKrwKorean(switchDeltas.gift)}`
-                          : enableSpouseGift
-                            ? '적용 중'
-                            : '추가 절세 없음'}
-                      </span>
-
-                      <label
-                        data-testid="toggle-spouse-gift"
-                        className="relative inline-flex cursor-pointer items-center"
-                      >
-                        <input
-                          id="switch-gift-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label="배우자 증여 후 매도"
-                          checked={enableSpouseGift}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setEnableSpouseGift(checked);
-                            if (!checked) setShowGiftValueEditor(false);
-                            recordFirstInteract('strategy_toggle');
-                            trackToolOptionSelect({
-                              toolId: 'us-stock-tax',
-                              optionGroup: 'strategy_switch',
-                              optionValue: 'spouse_gift',
-                              enabled: checked,
-                              mode: 'simple',
-                            });
-                            const nextRes = calculateSimpleUsStockTax({
-                              grossGainKrw: grossGainMan * 10_000,
-                              harvestableLossKrw: harvestableLossMan * 10_000,
-                              enableTlh,
-                              enableTwoYearSplit,
-                              enableSpouseGift: checked,
-                              giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-                            });
-                            markInteracted(nextRes.grade);
-                          }}
-                          className="peer sr-only"
-                        />
-                        <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                        <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                      </label>
-                    </div>
-                  </div>
-
-                  {openHelpKey === 'gift' && (
-                    <p className="pb-2.5 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                      부부 사이는 <span className="tabular-num">10</span>년간{' '}
-                      <span className="tabular-num">6</span>억 원까지 증여세가 없습니다. 주식을
-                      배우자에게 증여하면 매수가가 증여 시점 가격으로 새로 잡혀 그동안 쌓인 수익의
-                      양도세가 사라집니다. 단, 증여 후{' '}
-                      <strong className="text-[var(--ink-primary)]">1년 이상 보유한 뒤 매도</strong>
-                      해야 인정됩니다.
-                    </p>
-                  )}
-
-                  {enableSpouseGift && (
-                    <div className="pb-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-secondary)]">
-                        <span className="tabular-num">
-                          증여 평가액{' '}
-                          <strong className="text-[var(--ink-primary)]">
-                            {formatKrwKorean(effectiveGiftMarketMan * 10_000)}
-                          </strong>
-                          {simpleResult.giftLimitExceeded
-                            ? ` · 6억 한도 초과 (${Math.round(simpleResult.giftRatio * 100)}% 반영)`
-                            : ' 기준'}
-                        </span>
-                        <button
-                          type="button"
-                          data-testid="toggle-gift-value-editor"
-                          aria-expanded={showGiftValueEditor}
-                          onClick={() => setShowGiftValueEditor((prev) => !prev)}
-                          className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-3 hover:decoration-current"
-                        >
-                          {showGiftValueEditor ? '접기' : '평가액 수정'}
-                        </button>
-                      </div>
-
-                      {showGiftValueEditor && (
-                        <div className="mt-2.5 space-y-1.5 rounded-lg bg-[var(--surface-canvas)] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label
-                              htmlFor="gift-market-value-input"
-                              className="text-xs font-semibold text-[var(--ink-primary)]"
-                            >
-                              증여할 주식 평가액 (원금 + 수익)
-                            </label>
-                            <span className="tabular-num text-[11.5px] font-semibold text-[var(--ink-secondary)]">
-                              비과세 반영{' '}
-                              <span className="text-[var(--accent-ink)]">
-                                {Math.round(simpleResult.giftRatio * 100)}%
-                              </span>
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              id="gift-market-value-input"
-                              data-testid="gift-market-value-input"
-                              type="text"
-                              inputMode="numeric"
-                              autoComplete="off"
-                              value={giftMarketDraft ?? String(defaultGiftMarketMan)}
-                              onChange={(e) => {
-                                const cleaned = sanitizeNumericDraft(e.target.value, {
-                                  allowDecimal: false,
-                                });
-                                if (cleaned === null) return;
-                                setGiftMarketDraft(cleaned);
-                              }}
-                              onBlur={() => {
-                                if (giftMarketDraft === null) return;
-                                if (!giftMarketDraft.trim()) {
-                                  setGiftMarketDraft(null);
-                                  return;
-                                }
-                                const committed = commitNumericDraft(giftMarketDraft, {
-                                  min: grossGainMan,
-                                  max: 2_000_000,
-                                  fallback: grossGainMan,
-                                  decimals: 0,
-                                });
-                                setGiftMarketDraft(committed.text);
-                              }}
-                              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-                            />
-                            <span className="shrink-0 text-xs text-[var(--ink-secondary)]">
-                              만 원
-                            </span>
-                          </div>
-                          <p className="break-keep text-[11px] leading-[1.55] text-[var(--ink-muted)]">
-                            {simpleResult.giftLimitExceeded
-                              ? `평가액이 10년 증여세 면제 한도(${formatKrwKorean(SPOUSE_GIFT_10Y_LIMIT_KRW)})를 초과해 한도 비율만큼만 반영했습니다.`
-                              : '기본값은 차익의 2.5배로 자동 추정합니다. 실제 보유 평가액을 알고 있으면 수정하세요.'}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <UsStockTaxSimpleFlow
+            grossGainMan={grossGainMan}
+            grossGainDraft={grossGainDraft}
+            onSlideGrossGain={(nextMan) => updateGrossGain(nextMan, true, 'slider')}
+            onSelectQuickGain={(nextMan) => updateGrossGain(nextMan, true, 'preset')}
+            onChangeGrossGainDraft={(rawValue) => {
+              const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
+              if (cleaned === null) return;
+              setGrossGainDraft(cleaned);
+              const parsed = parseNumericDraft(cleaned);
+              const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
+              updateGrossGain(nextMan, false, 'input');
+            }}
+            onBlurGrossGainDraft={() => {
+              const committed = commitNumericDraft(grossGainDraft, {
+                min: 0,
+                max: 200_000,
+                fallback: 0,
+                decimals: 0,
+              });
+              updateGrossGain(committed.value, true);
+            }}
+            harvestableLossMan={harvestableLossMan}
+            harvestableLossDraft={harvestableLossDraft}
+            onSlideLoss={(nextMan) => updateHarvestableLoss(nextMan, true, 'slider')}
+            onChangeLossDraft={(rawValue) => {
+              const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
+              if (cleaned === null) return;
+              setHarvestableLossDraft(cleaned);
+              const parsed = parseNumericDraft(cleaned);
+              const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
+              updateHarvestableLoss(nextMan, false, 'input');
+            }}
+            onBlurLossDraft={() => {
+              const committed = commitNumericDraft(harvestableLossDraft, {
+                min: 0,
+                max: 200_000,
+                fallback: 0,
+                decimals: 0,
+              });
+              updateHarvestableLoss(committed.value, true);
+            }}
+            enableTlh={enableTlh}
+            enableTwoYearSplit={enableTwoYearSplit}
+            enableSpouseGift={enableSpouseGift}
+            onToggleTlh={(checked) => {
+              setEnableTlh(checked);
+              recordFirstInteract('strategy_toggle');
+              trackToolOptionSelect({
+                toolId: 'us-stock-tax',
+                optionGroup: 'strategy_switch',
+                optionValue: 'tlh',
+                enabled: checked,
+                mode: 'simple',
+              });
+              const nextRes = calculateSimpleUsStockTax({
+                grossGainKrw: grossGainMan * 10_000,
+                harvestableLossKrw: harvestableLossMan * 10_000,
+                enableTlh: checked,
+                enableTwoYearSplit,
+                enableSpouseGift,
+                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
+              });
+              markInteracted(nextRes.grade);
+            }}
+            onToggleTwoYearSplit={(checked) => {
+              setEnableTwoYearSplit(checked);
+              recordFirstInteract('strategy_toggle');
+              trackToolOptionSelect({
+                toolId: 'us-stock-tax',
+                optionGroup: 'strategy_switch',
+                optionValue: 'two_year_split',
+                enabled: checked,
+                mode: 'simple',
+              });
+              const nextRes = calculateSimpleUsStockTax({
+                grossGainKrw: grossGainMan * 10_000,
+                harvestableLossKrw: harvestableLossMan * 10_000,
+                enableTlh,
+                enableTwoYearSplit: checked,
+                enableSpouseGift,
+                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
+              });
+              markInteracted(nextRes.grade);
+            }}
+            onToggleSpouseGift={(checked) => {
+              setEnableSpouseGift(checked);
+              if (!checked) setShowGiftValueEditor(false);
+              recordFirstInteract('strategy_toggle');
+              trackToolOptionSelect({
+                toolId: 'us-stock-tax',
+                optionGroup: 'strategy_switch',
+                optionValue: 'spouse_gift',
+                enabled: checked,
+                mode: 'simple',
+              });
+              const nextRes = calculateSimpleUsStockTax({
+                grossGainKrw: grossGainMan * 10_000,
+                harvestableLossKrw: harvestableLossMan * 10_000,
+                enableTlh,
+                enableTwoYearSplit,
+                enableSpouseGift: checked,
+                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
+              });
+              markInteracted(nextRes.grade);
+            }}
+            onResetStrategies={() => {
+              setEnableTlh(false);
+              setEnableTwoYearSplit(false);
+              setEnableSpouseGift(false);
+              setShowGiftValueEditor(false);
+              recordFirstInteract('strategy_toggle');
+              trackToolOptionSelect({
+                toolId: 'us-stock-tax',
+                optionGroup: 'strategy_switch',
+                optionValue: 'reset_all',
+                enabled: false,
+                mode: 'simple',
+              });
+            }}
+            openHelpKey={openHelpKey === 'dependent' ? null : openHelpKey}
+            onToggleHelp={(key) => setOpenHelpKey((prev) => (prev === key ? null : key))}
+            effectiveGiftMarketMan={effectiveGiftMarketMan}
+            defaultGiftMarketMan={defaultGiftMarketMan}
+            giftMarketDraft={giftMarketDraft}
+            showGiftValueEditor={showGiftValueEditor}
+            onToggleGiftValueEditor={() => setShowGiftValueEditor((prev) => !prev)}
+            onChangeGiftMarketDraft={(rawValue) => {
+              const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
+              if (cleaned === null) return;
+              setGiftMarketDraft(cleaned);
+            }}
+            onBlurGiftMarketDraft={() => {
+              if (giftMarketDraft === null) return;
+              if (!giftMarketDraft.trim()) {
+                setGiftMarketDraft(null);
+                return;
+              }
+              const committed = commitNumericDraft(giftMarketDraft, {
+                min: grossGainMan,
+                max: 2_000_000,
+                fallback: grossGainMan,
+                decimals: 0,
+              });
+              setGiftMarketDraft(committed.text);
+            }}
+            simpleResult={simpleResult}
+            switchDeltas={switchDeltas}
+          />
         ) : (
           /* Precision Mode: Per-Account Tax-Lot Input */
           <div data-testid="precision-mode-panel" className="space-y-5">
@@ -1310,63 +930,62 @@ export function UsStockTaxCalculator({
           </div>
         )}
 
-        {/* Before -> After Tax Summary Strip (Simple & Precision modes) */}
+        {/* Before -> After Tax Summary Strip (Precision mode; Simple mode renders it inline in Steps 2 & 3) */}
         {!isReverseMode && (
           <>
-            <div className="border-t border-[var(--border-hairline)] pt-5">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-[13.5px] font-bold text-[var(--ink-primary)]">예상 세금 요약</h2>
-                <span
-                  data-testid="tax-rule-basis"
-                  className="tabular-num text-[11.5px] font-medium text-[var(--ink-secondary)]"
-                >
-                  연 250만 원 공제 후 22% 적용
-                </span>
-              </div>
+            {mode === 'precision' && (
+              <div className="border-t border-[var(--border-hairline)] pt-5">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+                    예상 세금 요약
+                  </h2>
+                  <span
+                    data-testid="tax-rule-basis"
+                    className="tabular-num text-[11.5px] font-medium text-[var(--ink-secondary)]"
+                  >
+                    연 250만 원 공제 후 22% 적용
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                    전략 미적용 시 예상 세금
-                  </div>
-                  <div
-                    data-testid="us-tax-naive"
-                    className="mt-1 text-[17px] font-extrabold text-[var(--ink-secondary)] tabular-num"
-                  >
-                    {formatKrwKorean(active.naiveTaxKrw)}
-                  </div>
-                  {mode === 'simple' && (
-                    <div className="mt-1 text-[11px] text-[var(--ink-muted)] tabular-num">
-                      {grossGainMan > 250
-                        ? `(${formatKrwKorean(grossGainMan * 10_000)} − 250만 원) × 22%`
-                        : '기본공제 250만 원 이하'}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                    <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                      전략 미적용 시 예상 세금
                     </div>
-                  )}
-                </div>
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                    {active.requiresOneYearHold ? '최종 예상 세금 (1년 보유 포함)' : '최종 예상 양도세'}
+                    <div
+                      data-testid="us-tax-naive"
+                      className="mt-1 text-[17px] font-extrabold text-[var(--ink-secondary)] tabular-num"
+                    >
+                      {formatKrwKorean(active.naiveTaxKrw)}
+                    </div>
                   </div>
-                  <div
-                    data-testid="us-tax-final"
-                    className="mt-1 text-[17px] font-extrabold text-[var(--ink-primary)] tabular-num"
-                  >
-                    {formatKrwKorean(active.finalOptimizedTaxKrw)}
+                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                    <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                      {active.requiresOneYearHold
+                        ? '최종 예상 세금 (1년 보유 포함)'
+                        : '최종 예상 양도세'}
+                    </div>
+                    <div
+                      data-testid="us-tax-final"
+                      className="mt-1 text-[17px] font-extrabold text-[var(--ink-primary)] tabular-num"
+                    >
+                      {formatKrwKorean(active.finalOptimizedTaxKrw)}
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-                  <div className="text-[11.5px] font-semibold text-[var(--semantic-benefit)]">
-                    총 절세 방어 금액
-                  </div>
-                  <div
-                    data-testid="us-tax-saved"
-                    className="mt-1 text-[17px] font-extrabold text-[var(--semantic-benefit)] tabular-num"
-                  >
-                    {formatKrwKorean(active.taxSavedKrw)}
+                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                    <div className="text-[11.5px] font-semibold text-[var(--semantic-benefit)]">
+                      총 절세 방어 금액
+                    </div>
+                    <div
+                      data-testid="us-tax-saved"
+                      className="mt-1 text-[17px] font-extrabold text-[var(--semantic-benefit)] tabular-num"
+                    >
+                      {formatKrwKorean(active.taxSavedKrw)}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Dependent personal deduction trap warning (100만 < netGain <= 250만, CGT = 0원) */}
             {mode === 'simple' && simpleDependentWarning.level === 'tax_free_trap' && (
@@ -1471,12 +1090,16 @@ export function UsStockTaxCalculator({
           toolTitle="해외주식 양도소득세 계산기"
           grade={active.grade}
           gradeCaption={gradeCaption}
-          headlineLabel="줄인 예상 양도세"
-          headlineValue={formatKrwKorean(active.taxSavedKrw)}
+          headlineLabel={
+            active.requiresOneYearHold ? '최종 예상 양도세 (1년 보유 포함)' : '내야 할 예상 양도세'
+          }
+          headlineValue={formatKrwKorean(active.finalOptimizedTaxKrw)}
           subCaption={
-            active.naiveTaxKrw > 0
-              ? `최종 예상 세금 ${formatKrwKorean(active.finalOptimizedTaxKrw)} · 방어율 ${active.defenseRatePct}%`
-              : '기본공제 250만 원 이하 비과세 구간'
+            active.naiveTaxKrw === 0
+              ? undefined
+              : active.taxSavedKrw > 0
+                ? `기존 ${formatKrwKorean(active.naiveTaxKrw)}에서 ${formatKrwKorean(active.taxSavedKrw)} 절감`
+                : '줄인 세금 0원 · 방어율 0%'
           }
           profileBand={active.profileBand}
           profileBandLabel={US_STOCK_PROFILE_BAND_LABELS[active.profileBand]}

@@ -58,7 +58,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       'aria-current',
       'page',
     );
-    await expect(page.locator('main h1')).toContainText('투자 인생 시뮬레이션');
+    await expect(page.locator('[data-site-masthead] h1')).toContainText('투자 인생 시뮬레이션');
     await expect(page.locator('main a[href="/tools/tax-saving-accounts"] h3')).toHaveText(
       '절세계좌 시뮬레이터',
     );
@@ -211,14 +211,26 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('il-birth-card')).toBeVisible();
     await expect(page.getByTestId('il-birth-year')).toHaveText('1983');
+    await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+      'data-scene-art-id',
+      'era-1975-growth',
+    );
     const heroName = ((await page.getByTestId('il-birth-name').textContent()) ?? '').trim();
     expect(heroName.length).toBeGreaterThanOrEqual(2);
     await page.getByTestId('il-start-life-btn').click();
 
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+      'data-scene-art-id',
+      'scene-childhood-home',
+    );
     await expect(page.getByTestId('il-age-display')).toContainText('0세');
     await expect(page.getByTestId('il-hud')).toContainText(heroName);
-    await expect(page.getByTestId('il-scene-phase-label')).toContainText('어린 시절 장면 1/3');
+    await expect(page.getByTestId('il-playing-stage')).toHaveAttribute(
+      'data-il-mode',
+      'childhood_scene',
+    );
+    await expect(page.getByTestId('il-scene-phase-label')).toHaveCount(0);
     await expect(page.getByTestId('il-event-title')).not.toContainText('돌잡이');
     // At age 0..14 everyday tier, stock ticker stays hidden and era 1-line scene is shown
     await expect(page.getByTestId('il-era-headline')).toBeVisible();
@@ -307,9 +319,13 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(adultAge).toBe(20);
     await expect(page.getByTestId('il-hub-panel')).toBeVisible();
     await expect(page.getByTestId('il-playing-stage')).toHaveAttribute('data-il-mode', 'hub');
+    await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+      'data-scene-art-id',
+      'era-1997-crisis-it',
+    );
     await expect(page.getByTestId('il-market-strip')).toBeVisible();
     await expect(page.getByTestId('il-actions-remaining')).toContainText('2/2');
-    await expect(page.getByTestId('il-life-feed')).toContainText('20세 성인기 개막');
+    await expect(page.getByTestId('il-life-feed')).toContainText('성인기 개막');
     const mobileToggle = page.getByTestId('il-mobile-panel-toggle');
     const isMobileProject = await mobileToggle.isVisible();
     if (!isMobileProject) {
@@ -442,6 +458,17 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     // Verify Open Ending Epilogue Stage
     const epilogue = page.getByTestId('il-epilogue-stage');
     await expect(epilogue).toBeVisible();
+    await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+      'data-scene-art-id',
+      'scene-epilogue-sunset',
+    );
+    await expect
+      .poll(async () =>
+        page
+          .locator('[data-testid="il-scene-plate"] img:not([aria-hidden="true"])')
+          .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 960 && img.naturalHeight === 420),
+      )
+      .toBe(true);
     await expect(page.getByTestId('il-ending-character-name')).toHaveText(heroName);
     await expect(page.getByTestId('il-ending-title')).toBeVisible();
     await expect(page.getByTestId('il-ending-axis')).toBeVisible();
@@ -733,7 +760,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.goto('/investor-life');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
-    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.locator('[data-il-page-header]')).toHaveCount(0);
     const landingMetrics = await page.evaluate(() => {
       const masthead = document.querySelector('[data-site-masthead]')!.getBoundingClientRect();
       const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
@@ -771,7 +798,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.goto('/investor-life?seed=7');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
-    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.locator('[data-il-page-header]')).toHaveCount(0);
     await expect(page.getByTestId('il-birth-year')).toHaveText('1901');
     await expect(page.getByTestId('il-birth-card')).toContainText('대한제국 말기');
     await expect(page.getByTestId('il-birth-card')).not.toContainText('이 조합 확률');
@@ -839,7 +866,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
 
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
-    await expect(page.locator('[data-il-page-header]')).toBeHidden();
+    await expect(page.locator('[data-il-page-header]')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'playing');
     await expect(page.locator('html')).toHaveAttribute('data-il-playing', 'true');
     // Both birth and playing keep top masthead slim (1 row) while preserving bottom nav
@@ -1300,7 +1327,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(auditedMobileResultBeat).toBe(true);
     await expect(page.getByTestId('il-epilogue-stage')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'ended');
-    await expect(page.locator('[data-il-page-header]')).toBeVisible();
+    await expect(page.locator('[data-site-masthead] [data-masthead-subtitle]')).toBeVisible();
     const epilogueMastheadHeight = await page
       .locator('[data-site-masthead]')
       .evaluate((el) => el.getBoundingClientRect().height);
@@ -1444,11 +1471,34 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await page.goto('/investor-life');
       await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
-      // Entry screen keeps PC page title & description visible while CTA stays grouped & Tier 2 guide stays below
+      // Entry screen keeps unified masthead title & subtitle visible while CTA stays grouped & Tier 2 guide stays below
       await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'birth');
-      await expect(page.locator('[data-il-page-header]')).toBeVisible();
-      await expect(page.locator('[data-il-page-header] h1')).toBeVisible();
-      await expect(page.locator('[data-il-page-header] p')).toBeVisible();
+      await expect(page.locator('[data-il-page-header]')).toHaveCount(0);
+      await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+        'data-scene-art-id',
+        'hero-panorama',
+      );
+      await expect
+        .poll(async () =>
+          page
+            .locator('[data-testid="il-scene-plate"] img:not([aria-hidden="true"])')
+            .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 960 && img.naturalHeight === 420),
+        )
+        .toBe(true);
+      const roundedIslandCards = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-il-page-wrap] *'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return false;
+            return Number.parseFloat(getComputedStyle(el).borderTopLeftRadius || '0') >= 12;
+          })
+          .map((el) => `${el.tagName}.${el.className}`),
+      );
+      expect(roundedIslandCards).toEqual([]);
+      await expect(page.locator('[data-site-masthead] h1[data-masthead-title]')).toContainText(
+        '투자 인생 시뮬레이션',
+      );
+      await expect(page.locator('[data-site-masthead] [data-masthead-subtitle]')).toBeVisible();
       const entryMetrics = await page.evaluate(() => {
         const stage = document.querySelector('[data-testid="il-birth-stage"]')!.getBoundingClientRect();
         const statsGrid = document
@@ -1481,7 +1531,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await page.getByTestId('il-start-life-btn').click();
       await expect(page.getByTestId('il-playing-stage')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-il-phase', 'playing');
-      await expect(page.locator('[data-il-page-header]')).toBeVisible();
+      await expect(page.locator('[data-site-masthead] h1[data-masthead-title]')).toBeVisible();
 
       const playInitialMetrics = await page.evaluate(() => {
         const navHeight = document.querySelector('header[data-site-nav]')!.getBoundingClientRect().height;
@@ -1524,6 +1574,44 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await expect(page.getByTestId('il-birth-stage')).toBeVisible();
       const afterRestartScrollY = await page.evaluate(() => window.scrollY);
       expect(afterRestartScrollY).toBe(0);
+    }
+
+    // Desktop Adult Hub (1440x900 & 1280x720): keeps advance CTA above the fold across all 4 tabs with 2 LifeFeed entries
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/investor-life?seed=20260401');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+    for (let step = 0; step < 6; step += 1) {
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible()) {
+        await beatBtn.click();
+        continue;
+      }
+      if (await page.getByTestId('il-hub-panel').isVisible()) break;
+      await page.getByTestId('il-choice-0').click();
+    }
+    await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+    await page.getByTestId('il-hub-action-career_first_job').click();
+    for (const hubVp of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(hubVp);
+      await page.evaluate(() => {
+        const sim = document.querySelector('[data-il-sim-section]')!;
+        const nav = document.querySelector('header[data-site-nav]')!;
+        const topGap = window.innerHeight <= 780 ? 8 : 16;
+        const y = Math.max(0, window.scrollY + sim.getBoundingClientRect().top - nav.getBoundingClientRect().height - topGap);
+        window.scrollTo({ top: y, behavior: 'auto' });
+      });
+      for (const tab of ['career', 'assets', 'relations', 'growth']) {
+        await page.getByTestId(`il-hub-tab-${tab}`).click();
+        const advBottom = await page
+          .getByTestId('il-advance-time-btn')
+          .evaluate((el) => el.getBoundingClientRect().bottom);
+        expect(advBottom).toBeLessThanOrEqual(hubVp.height + 1);
+      }
     }
 
     expect(consoleErrors).toEqual([]);

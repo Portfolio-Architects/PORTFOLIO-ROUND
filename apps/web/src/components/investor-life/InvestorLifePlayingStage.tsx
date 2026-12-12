@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { REGION_META } from '../../lib/investor-life/birth.js';
 import {
   canQuickBuyHome,
   computeNetWorthMan,
@@ -8,11 +9,13 @@ import {
   resolveEventTitle,
 } from '../../lib/investor-life/engine-core.js';
 import {
+  getAdaptiveCityLabel,
   getAdaptiveHousingLabel,
   getAdaptiveMarketLabels,
   getAdaptiveStatLabels,
   getInvestDepthTier,
 } from '../../lib/investor-life/era-context.js';
+import { resolvePlayingSceneArt } from '../../lib/investor-life/scene-art.js';
 import { deriveLifeStatusProfile } from '../../lib/investor-life/status-axes.js';
 import {
   deriveActiveForeshadowing,
@@ -38,6 +41,7 @@ import {
 import { InvestorLifeMobileSheet } from './InvestorLifeMobileSheet.tsx';
 import { InvestorLifePortfolioPanel } from './InvestorLifePortfolioPanel.tsx';
 import { InvestorLifeRelationsPanel } from './InvestorLifeRelationsPanel.tsx';
+import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 import {
   InvestorLifeResultBeatCard,
   InvestorLifeTurnFeedbackBar,
@@ -205,6 +209,48 @@ export default function InvestorLifePlayingStage({
   const activeForeshadowing = useMemo(() => deriveActiveForeshadowing(simState), [simState]);
   const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
 
+  const sceneContextLabel = useMemo(() => {
+    const activeAge = pendingBeat ? pendingBeat.age : simState.age;
+    const activeYear = pendingBeat ? pendingBeat.year : simState.year;
+    if (activeAge === 0) {
+      return getAdaptiveCityLabel(simState.profile.birthCityName, activeYear);
+    }
+    return REGION_META[simState.currentRegion].shortLabel;
+  }, [pendingBeat, simState.age, simState.year, simState.profile.birthCityName, simState.currentRegion]);
+
+  const stageSceneArt = useMemo(() => {
+    if (pendingBeat) {
+      return resolvePlayingSceneArt({
+        year: pendingBeat.year,
+        age: pendingBeat.age,
+        mode: 'beat',
+        eventId: pendingBeat.eventId ?? simState.chronicle[0]?.eventId ?? null,
+        beatTone: pendingBeat.tone,
+        beatHeadlineTag: pendingBeat.headlineTag,
+        contextLabel: sceneContextLabel,
+      });
+    }
+    return resolvePlayingSceneArt({
+      year: simState.year,
+      age: simState.age,
+      mode: 'event',
+      eventId: simState.currentEvent?.id ?? null,
+      eventCategory: simState.currentEvent?.category ?? null,
+      atmosphere: eventAtmosphere,
+      marketRegime: simState.currentMarket.regime,
+      contextLabel: sceneContextLabel,
+    });
+  }, [
+    pendingBeat,
+    simState.year,
+    simState.age,
+    simState.currentEvent,
+    simState.currentMarket.regime,
+    simState.chronicle,
+    eventAtmosphere,
+    sceneContextLabel,
+  ]);
+
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
     return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
@@ -213,22 +259,18 @@ export default function InvestorLifePlayingStage({
   const isHubMode = !pendingBeat && simState.turnMode === 'hub' && !simState.currentEvent;
   if (!pendingBeat && !isHubMode && !simState.currentEvent) return null;
 
-  const sceneBadgeText =
-    simState.turnMode === 'childhood_scene'
-      ? `어린 시절 장면 ${Math.min(3, simState.childhoodScenesDone + 1)}/3`
-      : eventAtmosphere === 'crisis'
-        ? '시대 위기 분기'
-        : simState.currentEvent?.isScheduledOnly
-          ? '연작 이야기 분기'
-          : '돌발 분기';
+  const isCrisisStage = pendingBeat
+    ? pendingBeat.tone === 'negative'
+    : eventAtmosphere === 'crisis';
+  const showFeedbackBar = !pendingBeat && !isHubMode && Boolean(simState.lastTransition);
 
   return (
     <div
       data-testid="il-playing-stage"
       data-il-mode={pendingBeat ? 'beat' : isHubMode ? 'hub' : simState.turnMode}
-      className="flex flex-col gap-2 lg:block lg:space-y-5"
+      className="il-folio-sheet flex flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)]"
     >
-      {/* Top Compact 2-Row HUD on Mobile / Full Profile Header on Desktop */}
+      {/* Top Integrated Editorial HUD Ribbon */}
       <InvestorLifeHud
         simState={simState}
         currentNetWorthMan={currentNetWorthMan}
@@ -242,12 +284,15 @@ export default function InvestorLifePlayingStage({
         }}
       />
 
-      {/* Main 2-Column Playing Grid */}
-      <div data-il-play-grid className="flex flex-1 flex-col gap-2 lg:grid lg:grid-cols-12 lg:gap-5">
-        {/* Left Main Active Hub OR Decision Card & Cumulative Chronicle Column */}
-        <div data-il-play-col className="flex min-w-0 flex-1 flex-col gap-2 lg:col-span-8 lg:block lg:space-y-5">
+      {/* Main 2-Column Unified Editorial Split (1px Vertical Hairline on Desktop) */}
+      <div data-il-play-grid className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12">
+        {/* Left Main Active Hub OR Decision Event Column */}
+        <div
+          data-il-play-col
+          className="flex min-w-0 flex-1 flex-col lg:col-span-8 lg:border-r lg:border-[var(--border-hairline)]"
+        >
           {/* Layer 1: Compact Turn + Auto-Skip Delta Strip (shown during event cards; Hub has its own live Life Feed) */}
-          {!pendingBeat && !isHubMode && simState.lastTransition && (
+          {showFeedbackBar && simState.lastTransition && (
             <InvestorLifeTurnFeedbackBar transition={simState.lastTransition} />
           )}
 
@@ -270,19 +315,27 @@ export default function InvestorLifePlayingStage({
           ) : (
             <div
               data-testid="il-event-card"
-              data-il-atmosphere={pendingBeat ? (pendingBeat.tone === 'negative' ? 'crisis' : 'milestone') : eventAtmosphere}
-              className={`flex flex-1 flex-col rounded-2xl border bg-[var(--surface-content)] p-3 lg:min-h-[430px] lg:p-6 ${
+              data-il-atmosphere={
                 pendingBeat
                   ? pendingBeat.tone === 'negative'
-                    ? 'border-[var(--semantic-pressure)]/35 border-t-2 border-t-[var(--semantic-pressure)]'
-                    : 'border-[var(--border-strong)] border-t-2 border-t-[var(--ink-primary)]'
-                  : eventAtmosphere === 'crisis'
-                    ? 'border-[var(--semantic-pressure)]/35 border-t-2 border-t-[var(--semantic-pressure)]'
-                    : eventAtmosphere === 'milestone'
-                      ? 'border-[var(--border-strong)] border-t-2 border-t-[var(--ink-primary)]'
-                      : 'border-[var(--border-hairline)]'
+                    ? 'crisis'
+                    : 'milestone'
+                  : eventAtmosphere
+              }
+              className={`flex flex-1 flex-col bg-[var(--surface-content)] px-3 py-2.5 lg:min-h-[430px] lg:px-6 lg:py-4 ${
+                isCrisisStage
+                  ? `${showFeedbackBar ? '' : '-mt-px '}border-t-2 border-t-[var(--semantic-pressure)]`
+                  : ''
               }`}
             >
+              {/* Warm Watercolor & Ink Scene Illustration Plate */}
+              <InvestorLifeScenePlate
+                art={stageSceneArt}
+                variant="play"
+                priority={true}
+                className="mb-2 lg:mb-3.5"
+              />
+
               {pendingBeat ? (
                 <InvestorLifeResultBeatCard
                   beat={pendingBeat}
@@ -295,7 +348,7 @@ export default function InvestorLifePlayingStage({
                     {/* Era / Market Context Line */}
                     <div
                       data-il-event-meta
-                      className="mb-2 shrink-0 border-b border-[var(--border-hairline)] pb-1.5 lg:mb-4 lg:pb-3"
+                      className="mb-2 shrink-0 border-y border-[var(--border-hairline)] py-1.5 lg:mb-3.5 lg:py-2"
                     >
                       {showFinancialTicker ? (
                         <>
@@ -359,13 +412,13 @@ export default function InvestorLifePlayingStage({
 
                     <div
                       data-il-prompt-body
-                      className="flex flex-1 flex-col justify-center py-1 lg:block lg:flex-none lg:py-0"
+                      className="flex flex-1 flex-col justify-center py-0.5 lg:block lg:flex-none lg:py-0"
                     >
                       {enteringNewChapter && (
                         <div
                           data-testid="il-chapter-banner"
                           data-il-chapter-banner
-                          className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] lg:mb-2 lg:text-[12px]"
+                          className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] lg:mb-1.5 lg:text-[12px]"
                         >
                           <span className="font-bold text-[var(--ink-primary)]">
                             {lifeChapter.label}
@@ -375,13 +428,13 @@ export default function InvestorLifePlayingStage({
                       )}
                       <div
                         data-il-card-dateline
-                        className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 lg:mb-2.5"
+                        className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 lg:mb-2"
                       >
                         <div className="flex flex-wrap items-baseline gap-x-2 lg:gap-x-2.5">
                           <span
                             data-testid="il-card-year"
                             data-il-card-year
-                            className={`text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[26px] ${
+                            className={`text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[25px] ${
                               eventAtmosphere === 'crisis'
                                 ? 'text-[var(--semantic-pressure)]'
                                 : 'text-[var(--accent-ink)]'
@@ -396,26 +449,16 @@ export default function InvestorLifePlayingStage({
                             {simState.currentMarket.eraTag}
                           </span>
                         </div>
-                        <span
-                          data-testid="il-scene-phase-label"
-                          className={`text-[11px] font-bold lg:text-xs ${
-                            eventAtmosphere === 'crisis'
-                              ? 'text-[var(--semantic-pressure)]'
-                              : 'text-[var(--accent-ink)]'
-                          }`}
-                        >
-                          {sceneBadgeText}
-                        </span>
                       </div>
                       <h2
                         data-testid="il-event-title"
-                        className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[22px] lg:leading-[1.36]"
+                        className="font-editorial-serif break-keep text-[17px] font-bold leading-[1.28] tracking-[-0.024em] text-[var(--ink-primary)] lg:text-[21px] lg:leading-[1.36]"
                       >
                         {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
                       </h2>
                       <p
                         data-il-event-desc
-                        className="mt-1 break-keep text-[12.5px] leading-[1.46] text-[var(--ink-secondary)] lg:mt-2.5 lg:text-[14.5px] lg:leading-[1.72]"
+                        className="mt-1 break-keep text-[12.5px] leading-[1.46] text-[var(--ink-secondary)] lg:mt-2 lg:text-[14.5px] lg:leading-[1.7]"
                       >
                         {resolveEventDescription(
                           simState.currentEvent,
@@ -427,21 +470,19 @@ export default function InvestorLifePlayingStage({
                         <p
                           data-testid="il-memory-line"
                           data-il-memory-line
-                          className="mt-1.5 break-keep text-[11.5px] leading-[1.42] text-[var(--ink-muted)] lg:mt-2 lg:text-[13px] lg:leading-[1.6]"
+                          className="mt-1.5 break-keep text-[11.5px] leading-[1.42] text-[var(--ink-muted)] lg:mt-2 lg:text-[13px] lg:leading-[1.58]"
                         >
                           {eventMemoryLine}
                         </p>
                       )}
                     </div>
 
-                    {/* 3~5 Equal-Weight 1-Line Choices */}
-                    <div data-il-choices-block className="mt-auto shrink-0 pt-2.5 lg:pt-5">
+                    {/* 3~5 Equal-Weight Editorial Hairline Index Choice Rows (Zero Double-Boxed Buttons) */}
+                    <div data-il-choices-block className="mt-auto shrink-0 pt-2.5 lg:mt-5 lg:pt-2">
                       <div
                         data-il-choices-list
                         data-choice-count={visibleChoices.length}
-                        className={`flex flex-col lg:gap-2.5 ${
-                          visibleChoices.length >= 5 ? 'gap-1' : 'gap-1.5'
-                        }`}
+                        className="flex flex-col border-t border-[var(--border-hairline)]"
                       >
                         {visibleChoices.map((choice, idx) => (
                           <button
@@ -450,19 +491,19 @@ export default function InvestorLifePlayingStage({
                             data-testid={`il-choice-${idx}`}
                             data-choice-id={choice.id}
                             onClick={() => onChoose(choice.id)}
-                            className={`group flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] text-left transition-colors duration-150 active:bg-[var(--surface-recessed)]/80 [@media(hover:hover)]:hover:border-[var(--border-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 lg:gap-3 lg:px-4 lg:py-3 ${
-                              visibleChoices.length >= 5 ? 'px-2.5 py-1.5' : 'px-3 py-2'
+                            className={`group flex w-full cursor-pointer items-baseline gap-2.5 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] text-left transition-colors duration-150 active:bg-[var(--surface-recessed)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:gap-3.5 lg:px-2 lg:py-3 ${
+                              visibleChoices.length >= 5 ? 'px-1 py-1.5' : 'px-1 py-2'
                             }`}
                           >
                             <span
                               aria-hidden="true"
-                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] font-mono-num text-[11px] font-bold text-[var(--ink-secondary)] [@media(hover:hover)]:group-hover:border-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--ink-primary)]"
+                              className="w-4 shrink-0 font-mono-num text-[12px] font-bold text-[var(--ink-muted)] transition-colors [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:w-5 lg:text-[13px]"
                             >
                               {idx + 1}
                             </span>
                             <span
                               data-il-choice-label
-                              className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.34] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[14.5px] lg:font-bold lg:leading-[1.42]"
+                              className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.36] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[14.5px] lg:font-bold lg:leading-[1.44]"
                             >
                               {resolveChoiceLabel(choice, simState, simState.currentMarket)}
                             </span>
@@ -474,7 +515,7 @@ export default function InvestorLifePlayingStage({
                         <div
                           data-testid="il-foreshadowing"
                           data-il-foreshadowing
-                          className="mt-2 flex items-baseline gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] leading-[1.35] text-[var(--ink-secondary)] lg:mt-3 lg:pt-2.5 lg:text-[12px]"
+                          className="mt-2 flex items-baseline gap-2 pt-1 text-[11px] leading-[1.35] text-[var(--ink-secondary)] lg:mt-2.5 lg:text-[12px]"
                         >
                           <span className="shrink-0 font-semibold text-[var(--accent-ink)]">
                             진행 흐름
@@ -485,7 +526,7 @@ export default function InvestorLifePlayingStage({
 
                       <div
                         data-il-card-footer
-                        className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[11px] text-[var(--ink-muted)] lg:mt-4 lg:border-t-0 lg:pt-0 lg:text-[11.5px]"
+                        className="mt-2 flex items-center justify-between gap-2 pt-1 text-[11px] text-[var(--ink-muted)] lg:mt-3.5 lg:text-[11.5px]"
                       >
                         <span className="min-w-0 truncate">
                           {!enteringNewChapter && (
@@ -548,59 +589,13 @@ export default function InvestorLifePlayingStage({
               )}
             </div>
           )}
-
-          {/* Layer 2: Desktop Inline Cumulative Ledger + Chronicle Panel */}
-          {isDesktop && simState.chronicle.length > 0 && (
-            <div
-              data-testid="il-chronicle-feed"
-              className="hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 lg:block"
-            >
-              <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
-                <div className="flex items-baseline gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setChronicleTab('log')}
-                    className={`cursor-pointer font-editorial-serif text-[15.5px] font-bold transition-colors ${
-                      chronicleTab === 'log'
-                        ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    살아온 연대기
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="il-ledger-tab"
-                    onClick={() => setChronicleTab('ledger')}
-                    className={`cursor-pointer font-editorial-serif text-[15.5px] font-bold transition-colors ${
-                      chronicleTab === 'ledger'
-                        ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    선택 누적 영향
-                  </button>
-                </div>
-                <span className="text-xs text-[var(--ink-muted)]">
-                  누적 <span className="font-mono-num">{simState.chronicle.length}</span>회 선택
-                </span>
-              </div>
-              <div className="mt-3 max-h-[280px] overflow-y-auto pr-1">
-                {chronicleTab === 'ledger' ? (
-                  <InvestorLifeCumulativeLedgerPanel simState={simState} />
-                ) : (
-                  <InvestorLifeChronicleList chronicle={simState.chronicle} />
-                )}
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Desktop Right Core Relationships & Quick Portfolio Sidebar */}
+        {/* Desktop Right Integrated Ledger Column (Relations + Portfolio + Housing) */}
         {isDesktop && (
           <aside
             data-testid="il-quick-panel"
-            className="hidden min-w-0 space-y-4 lg:col-span-4 lg:block"
+            className="hidden min-w-0 divide-y divide-[var(--border-hairline)] lg:col-span-4 lg:block"
           >
             <InvestorLifeRelationsPanel
               mode="sidebar"
@@ -621,6 +616,52 @@ export default function InvestorLifePlayingStage({
           </aside>
         )}
       </div>
+
+      {/* Layer 2: Integrated Full-Width Bottom Chronicle & Cumulative Ledger Band (Desktop) */}
+      {isDesktop && simState.chronicle.length > 0 && (
+        <div
+          data-testid="il-chronicle-feed"
+          className="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-content)] px-6 py-4 lg:block"
+        >
+          <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
+            <div className="flex items-baseline gap-5">
+              <button
+                type="button"
+                onClick={() => setChronicleTab('log')}
+                className={`cursor-pointer font-editorial-serif text-[15px] font-bold transition-colors ${
+                  chronicleTab === 'log'
+                    ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                살아온 연대기
+              </button>
+              <button
+                type="button"
+                data-testid="il-ledger-tab"
+                onClick={() => setChronicleTab('ledger')}
+                className={`cursor-pointer font-editorial-serif text-[15px] font-bold transition-colors ${
+                  chronicleTab === 'ledger'
+                    ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-8'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                선택 누적 영향
+              </button>
+            </div>
+            <span className="text-xs text-[var(--ink-muted)]">
+              누적 <span className="font-mono-num">{simState.chronicle.length}</span>회 선택
+            </span>
+          </div>
+          <div className="mt-3 max-h-[260px] overflow-y-auto pr-1">
+            {chronicleTab === 'ledger' ? (
+              <InvestorLifeCumulativeLedgerPanel simState={simState} />
+            ) : (
+              <InvestorLifeChronicleList chronicle={simState.chronicle} />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Mobile Bottom Sheet Modal Drawers (자산·주거 / 누적·연대기) */}
       {mobileSheet !== 'none' && (

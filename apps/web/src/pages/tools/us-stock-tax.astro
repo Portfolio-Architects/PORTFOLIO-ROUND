@@ -76,6 +76,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 <BaseLayout
   title={US_STOCK_TAX_GUIDE.title}
   description={US_STOCK_TAX_GUIDE.description}
+  mastheadTitle={US_STOCK_TAX_GUIDE.title}
+  mastheadSubtitle={US_STOCK_TAX_GUIDE.description}
+  mastheadTitleAsH1={true}
   activeTab="tools"
   texts={texts}
   canonicalPath="/tools/us-stock-tax"
@@ -87,21 +90,6 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={jsonLd}
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-10">
-    <!-- Top Breadcrumb & Title -->
-    <header class="border-b border-[var(--border-ink)] pb-6">
-      <div class="mb-3 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
-        <a href="/tools" class="font-semibold hover:text-[var(--accent-ink)]">계산기</a>
-        <span aria-hidden="true">/</span>
-        <span>해외주식 양도소득세</span>
-      </div>
-      <h1 class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[31px]">
-        {US_STOCK_TAX_GUIDE.title}
-      </h1>
-      <p class="mt-2 max-w-[70ch] break-keep text-[14.5px] leading-[1.7] text-[var(--ink-secondary)]">
-        {US_STOCK_TAX_GUIDE.description}
-      </p>
-    </header>
-
     <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="해외주식 양도소득세 시뮬레이터">
       <UsStockTaxCalculator

@@ -3111,7 +3111,7 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       age: workingState.age,
       year: workingState.year,
       kind: 'milestone',
-      title: '20세 성인기 개막',
+      title: '성인기 개막',
       text: `스무 살이 되어 ${workingState.profile.characterName}의 어른 삶이 열립니다. 이제 일, 자산, 인간관계, 도전을 직접 선택해 삶을 굴려 보세요.`,
       tone: 'positive',
     });
@@ -3535,7 +3535,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     age: workingState.age,
     year: workingState.year,
     kind: 'advance',
-    title: `${workingState.year}년 ${workingState.age}세 (${yearsElapsed}년 경과)`,
+    title: `${workingState.year}년 (${yearsElapsed}년 경과)`,
     text: outcomeText,
     netWorthDeltaMan: totalNetWorthDeltaMan !== 0 ? totalNetWorthDeltaMan : undefined,
     tone:

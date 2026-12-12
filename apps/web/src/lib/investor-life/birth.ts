@@ -439,12 +439,75 @@ export function deriveFamilyBackdrop(
   birthYear: number,
   region: RegionId,
   tier: BirthTierId,
+  openingEventId?: OpeningEventId,
 ): string {
   const isHigh = tier === 'top5' || tier === 'upper';
   const isLow = tier === 'lower' || tier === 'bottom10';
   const isCapital = region === 'seoul_gangnam' || region === 'seoul_other';
   const pick = (items: readonly string[]): string =>
     items[hashBirthUint(seed, 0x71b3) % items.length]!;
+
+  // Align household backdrop when the opening scene implies a specific family setting
+  if (openingEventId === 'opening_0_storefront_counter') {
+    if (isHigh) {
+      return birthYear < 1975
+        ? pick([
+            '큰 도매 상회와 점포를 일군 부모님 덕분에 동네에서 제법 넉넉한 형편으로 출발합니다.',
+            '시내 큰 포목점과 상점을 운영하는 아버지와 살림을 여유 있게 챙기는 어머니 곁에서 태어났습니다.',
+          ])
+        : pick([
+            '도심 큰 약국과 상점을 함께 운영하는 부모님 덕분에 여유 있게 출발하는 집안입니다.',
+            '지역에서 손꼽히는 대형 도매 가게를 꾸리는 아버지와 살림을 챙기는 어머니 집안입니다.',
+          ]);
+    }
+    return birthYear < 1975
+      ? pick([
+          '동네 양품점과 잡화 가게를 함께 꾸리는 부모님 밑에서 손님 맞이 소리를 들으며 출발합니다.',
+          '장사 수완이 좋은 아버지와 가게 장부를 꼼꼼히 적는 어머니가 살림을 꾸립니다.',
+        ])
+      : pick([
+          '동네 문구점과 생활 잡화점을 운영하는 부모님 곁에서 부지런한 살림을 보고 출발합니다.',
+          '작은 상가 점포를 꾸리는 아버지와 살림과 계산을 함께 챙기는 어머니 집안입니다.',
+        ]);
+  }
+
+  if (openingEventId === 'opening_0_factory_alley_sound') {
+    if (isLow) {
+      return isCapital
+        ? birthYear >= 1965
+          ? '구로 공단 야간 교대를 뛰는 아버지와 동네 미싱 일을 맡는 어머니와 단칸방에서 출발합니다.'
+          : '도심 공장 야간 교대를 뛰는 아버지와 동네 바느질 일을 맡는 어머니와 단칸방에서 출발합니다.'
+        : '지역 공단 현장 교대근무를 뛰는 아버지와 부업으로 살림을 보태는 어머니 집안입니다.';
+    }
+    return isCapital
+      ? '중소 제조 공장 기사로 성실히 일하는 아버지와 살림을 야무지게 챙기는 어머니 집안입니다.'
+      : '지역 조선소와 제철소 현장에서 일하는 아버지와 살림을 챙기는 어머니 집안입니다.';
+  }
+
+  if (openingEventId === 'opening_0_dual_income_daycare') {
+    if (isHigh) {
+      return '병원과 기업에서 맞벌이하는 부모님 덕분에 경제적 기반이 넉넉한 집안입니다.';
+    }
+    if (isLow) {
+      return '물류 현장과 식당 교대근무로 맞벌이하는 부모님 곁에서 조부모님 손길을 받으며 출발합니다.';
+    }
+    return '평범한 직장인 맞벌이 부모님이 바쁜 출근길 속에서도 살림을 차근차근 꾸리는 집안입니다.';
+  }
+
+  if (openingEventId === 'opening_0_tight_rent_room') {
+    if (birthYear < 1975) {
+      return isCapital
+        ? '품삯 일과 바느질로 하루를 잇는 부모님과 좁은 단칸 셋방에서 첫해를 맞습니다.'
+        : '날품팔이와 식당 일을 병행하는 부모님과 빠듯한 셋방에서 첫해를 맞습니다.';
+    }
+    return isCapital
+      ? '빠듯한 월세와 생활비를 맞추려 밤낮으로 일하는 부모님과 작은 셋방에서 출발합니다.'
+      : '교대근무와 작은 일감을 병행하는 부모님과 좁은 셋방에서 첫해를 맞습니다.';
+  }
+
+  if (openingEventId === 'opening_0_apartment_complex_dawn' && isLow) {
+    return '신축 단지 인근 소형 임대 아파트에서 맞벌이로 살림을 꾸리는 부모님 곁에서 출발합니다.';
+  }
 
   if (birthYear < 1956) {
     if (isHigh) {
@@ -710,8 +773,8 @@ export function generateBirthProfile(seedInput?: number): {
 
   // Derived deterministically from seed hash so existing 6-roll RNG sequence stays 100% invariant
   const characterName = deriveCharacterName(seed, birthYear);
-  const familyBackdrop = deriveFamilyBackdrop(seed, birthYear, region.id, birthTier);
   const openingEventId = pickOpeningEventId(seed, birthYear, region.id, birthTier);
+  const familyBackdrop = deriveFamilyBackdrop(seed, birthYear, region.id, birthTier, openingEventId);
 
   return {
     profile: {

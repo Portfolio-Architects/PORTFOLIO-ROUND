@@ -33,7 +33,10 @@ import {
 } from '../src/lib/investor-life/engine.js';
 import { resolveHubAction } from '../src/lib/investor-life/hub-actions.js';
 import {
+  auditChoiceLabelErgonomics,
+  auditChoiceTelegraphing,
   auditCumulativeLedgerConsistency,
+  auditEventAgeCopyConsistency,
   auditEventPoolIntegrity,
   auditEventsEraAnachronisms,
   auditEventWritingCompliance,
@@ -107,6 +110,15 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
           ).not.toMatch(rule.term);
         }
       }
+      if (profile.openingEventId === 'opening_0_storefront_counter') {
+        expect(profile.familyBackdrop).toMatch(/상회|점포|포목점|상점|약국|문구점|잡화점|가게|장사/);
+      } else if (profile.openingEventId === 'opening_0_factory_alley_sound') {
+        expect(profile.familyBackdrop).toMatch(/공단|공장|조선소|제철소/);
+      } else if (profile.openingEventId === 'opening_0_dual_income_daycare') {
+        expect(profile.familyBackdrop).toContain('맞벌이');
+      } else if (profile.openingEventId === 'opening_0_tight_rent_room') {
+        expect(profile.familyBackdrop).toContain('셋방');
+      }
       const cast = deriveLifeCast(profile);
       const given = profile.characterName.slice(1);
       expect(given).not.toBe(cast.friend);
@@ -126,6 +138,9 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     expect(auditEventPoolIntegrity(openingEvents)).toEqual([]);
     expect(auditEventsEraAnachronisms(openingEvents)).toEqual([]);
     expect(auditEventWritingCompliance(openingEvents)).toEqual([]);
+    expect(auditEventAgeCopyConsistency(openingEvents)).toEqual([]);
+    expect(auditChoiceLabelErgonomics(openingEvents)).toEqual([]);
+    expect(auditChoiceTelegraphing(openingEvents)).toEqual([]);
   });
 
   it('0세 출생 후 정확히 3번의 유년 핵심 장면을 거쳐 20세 성인 활동 허브로 진입한다', () => {

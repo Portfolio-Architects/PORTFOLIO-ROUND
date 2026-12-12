@@ -106,7 +106,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'brand',
     label: '브랜드 부제',
     description: '로고 옆과 메타 설명에 노출되는 한 줄 정체성',
-    defaultValue: '뉴스 다음을 읽는 리서치',
+    defaultValue: '시장 흐름부터 절세까지 한곳에서',
     valueType: 'text',
   },
   {
@@ -204,7 +204,7 @@ export const SITE_TEXT_REGISTRY = [
     tabGroup: 'tab_home',
     label: '도넛 워터마크',
     description: '스크린샷 공유 시 브랜드 각인을 위한 도넛 하단 표기',
-    defaultValue: '라운드 | 뉴스 다음을 읽는 리서치',
+    defaultValue: '라운드 | 시장 흐름부터 절세까지 한곳에서',
     valueType: 'text',
   },
   {

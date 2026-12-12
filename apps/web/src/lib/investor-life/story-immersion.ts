@@ -26,6 +26,7 @@ export interface LifeChapterInfo {
 export type EventAtmosphere = 'crisis' | 'milestone' | 'calm';
 
 export interface ResultBeatPayload {
+  eventId?: string;
   year: number;
   age: number;
   fromAge: number;
@@ -511,6 +512,7 @@ export function buildResultBeatIfMajor(
             : '인생 전환점';
 
   return {
+    eventId: prevEvId,
     year: latestEntry.year,
     age: latestEntry.age,
     fromAge: tr.fromAge,

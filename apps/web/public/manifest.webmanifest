@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "라운드 | 뉴스 다음을 읽는 리서치",
+  "name": "라운드 | 시장 흐름부터 절세까지 한곳에서",
   "short_name": "라운드",
-  "description": "뉴스 다음을 읽는 리서치",
+  "description": "시장 흐름부터 절세까지 한곳에서",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

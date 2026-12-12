@@ -613,6 +613,28 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await expect(page.locator('#global-header-search')).toBeVisible();
       await expect(page.locator('[data-masthead-description]')).toBeVisible();
 
+      // Desktop masthead height parity: section pages match Home (/) height across lg & xl viewports
+      const measureMastheadHeight = () =>
+        page
+          .locator('section[data-site-masthead]')
+          .evaluate((el) => el.getBoundingClientRect().height);
+      const originalDesktopVp = page.viewportSize()!;
+      for (const width of [originalDesktopVp.width, 1024]) {
+        await page.setViewportSize({ width, height: originalDesktopVp.height });
+        await page.goto('/');
+        const homeMastheadHeight = await measureMastheadHeight();
+        for (const sectionPath of ['/investor-life', '/tools', '/tools/us-stock-tax', '/research']) {
+          await page.goto(sectionPath);
+          const sectionMastheadHeight = await measureMastheadHeight();
+          expect(
+            Math.abs(sectionMastheadHeight - homeMastheadHeight),
+            `Masthead height mismatch at width=${width}px (${sectionPath}: ${sectionMastheadHeight}px vs /: ${homeMastheadHeight}px)`,
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+      await page.setViewportSize(originalDesktopVp);
+      await page.goto('/');
+
       // Resizing desktop window to narrow view (900px) switches nav bar to borderless equal-width bottom bar
       await page.setViewportSize({ width: 900, height: 760 });
       const narrowState = await inspectPlacement();

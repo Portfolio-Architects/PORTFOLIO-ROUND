@@ -28,15 +28,15 @@ export function InvestorLifeHud({
   return (
     <div
       data-testid="il-hud"
-      className="shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-2 lg:p-5"
+      className="shrink-0 border-b border-[var(--border-ink)] bg-[var(--surface-content)] px-3 py-2 lg:px-6 lg:py-4"
     >
-      {/* Row 1 */}
-      <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-2 lg:pb-3.5">
+      {/* Row 1: Editorial Folio Masthead Line */}
+      <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5 lg:items-baseline lg:gap-4 lg:pb-3">
         <div className="flex min-w-0 items-baseline gap-x-1.5 lg:block">
-          <div className="flex shrink-0 items-baseline gap-x-1.5 lg:flex-wrap lg:gap-x-2.5 lg:gap-y-1">
+          <div className="flex shrink-0 items-baseline gap-x-1.5 lg:flex-wrap lg:gap-x-3 lg:gap-y-1">
             <span
               data-testid="il-character-name"
-              className="hidden font-editorial-serif text-[19px] font-bold leading-none text-[var(--ink-primary)] lg:inline"
+              className="hidden font-editorial-serif text-[20px] font-bold leading-none tracking-[-0.02em] text-[var(--ink-primary)] lg:inline"
             >
               {simState.profile.characterName}
             </span>
@@ -69,7 +69,7 @@ export function InvestorLifeHud({
           </span>
 
           {/* Desktop profile subline */}
-          <div className="mt-1 hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)] lg:flex">
+          <div className="mt-1.5 hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)] lg:flex">
             <span>{currentRegionMeta.shortLabel}</span>
             <span>{simState.careerTitle}</span>
             <span>{housingLabel}</span>
@@ -97,13 +97,13 @@ export function InvestorLifeHud({
           </div>
         </div>
 
-        {/* Mobile Compact Action Buttons */}
+        {/* Mobile Compact Flat Hairline Action Buttons */}
         <div className="flex shrink-0 items-center gap-1 lg:hidden">
           <button
             type="button"
             data-testid="il-mobile-panel-toggle"
             onClick={() => onOpenMobileSheet('assets')}
-            className="cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-recessed)]/70 px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-primary)] transition-colors active:bg-[var(--surface-recessed)]"
+            className="cursor-pointer rounded-sm border border-[var(--border-strong)] bg-[var(--surface-recessed)]/65 px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-primary)] transition-colors active:bg-[var(--surface-recessed)]"
           >
             자산 배분
           </button>
@@ -111,19 +111,19 @@ export function InvestorLifeHud({
             type="button"
             data-testid="il-mobile-chronicle-toggle"
             onClick={() => onOpenMobileSheet('chronicle')}
-            className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-secondary)] transition-colors active:bg-[var(--surface-recessed)]"
+            className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-[11px] font-semibold leading-tight text-[var(--ink-secondary)] transition-colors active:bg-[var(--surface-recessed)]"
           >
             기록
           </button>
         </div>
 
         {/* Desktop Net Worth, Income, Pension */}
-        <div className="hidden items-baseline gap-4 text-right tabular-num lg:flex">
+        <div className="hidden items-baseline gap-5 text-right tabular-num lg:flex">
           <div>
             <div className="text-[11px] text-[var(--ink-muted)]">현재 순자산</div>
             <div
               data-testid={isDesktop ? 'il-networth-display' : undefined}
-              className={`text-[20px] font-bold ${
+              className={`text-[20px] font-bold leading-tight ${
                 currentNetWorthMan < 0
                   ? 'text-[var(--semantic-pressure)]'
                   : 'text-[var(--ink-primary)]'
@@ -133,17 +133,17 @@ export function InvestorLifeHud({
             </div>
           </div>
           {simState.annualIncomeMan > 0 && (
-            <div>
+            <div className="border-l border-[var(--border-hairline)] pl-4">
               <div className="text-[11px] text-[var(--ink-muted)]">연 소득</div>
-              <div className="text-[15px] font-bold text-[var(--ink-primary)]">
+              <div className="text-[15px] font-bold leading-tight text-[var(--ink-primary)]">
                 {formatKrwMan(simState.annualIncomeMan)}
               </div>
             </div>
           )}
           {simState.age >= 60 && simState.annualPensionMan > 0 && (
-            <div>
+            <div className="border-l border-[var(--border-hairline)] pl-4">
               <div className="text-[11px] text-[var(--ink-muted)]">노후 연금</div>
-              <div className="text-[15px] font-bold text-[var(--semantic-benefit)]">
+              <div className="text-[15px] font-bold leading-tight text-[var(--semantic-benefit)]">
                 {formatKrwMan(simState.annualPensionMan)}
               </div>
             </div>
@@ -151,14 +151,20 @@ export function InvestorLifeHud({
         </div>
       </div>
 
-      {/* Row 2: 1-Row 4-Column Compact Stat Strip with Live Deltas */}
-      <div className="mt-1.5 grid grid-cols-4 gap-1.5 lg:mt-3.5 lg:gap-x-4 lg:gap-y-2.5">
-        {STAT_KEYS.map((key) => {
+      {/* Row 2: 1-Row 4-Column Editorial Stat Ribbon */}
+      <div
+        data-il-hud-stats
+        className="mt-1.5 grid grid-cols-4 gap-2 lg:mt-3 lg:gap-0 lg:divide-x lg:divide-[var(--border-hairline)]"
+      >
+        {STAT_KEYS.map((key, idx) => {
           const meta = getStatDisplay(key);
           const val = simState.stats[key];
           const delta = simState.lastStatDeltas[key];
           return (
-            <div key={key} className="min-w-0">
+            <div
+              key={key}
+              className={`min-w-0 ${idx === 0 ? 'lg:pr-4' : idx === STAT_KEYS.length - 1 ? 'lg:pl-4' : 'lg:px-4'}`}
+            >
               <div className="flex items-baseline justify-between gap-0.5 text-[11px] lg:text-xs">
                 <span className="truncate font-semibold text-[var(--ink-secondary)]">
                   <span className="lg:hidden">{meta.shortLabel}</span>
@@ -185,9 +191,9 @@ export function InvestorLifeHud({
                   </span>
                 </span>
               </div>
-              <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)] lg:mt-1 lg:h-1.5">
+              <div className="mt-0.5 h-1 w-full overflow-hidden bg-[var(--surface-recessed)] lg:mt-1.5 lg:h-[5px]">
                 <div
-                  className={`h-full rounded-full transition-[width] duration-200 ${getStatToneClass(val)}`}
+                  className={`h-full transition-[width] duration-200 ${getStatToneClass(val)}`}
                   style={{ width: `${val}%` }}
                 />
               </div>

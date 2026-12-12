@@ -6,6 +6,11 @@ export interface InvestorLifeLifeFeedProps {
   maxItems?: number;
 }
 
+function formatFeedTitle(title: string, age: number): string {
+  const stripped = title.replace(new RegExp(`^${age}세\\s+`), '').trim();
+  return stripped.length > 0 ? stripped : title;
+}
+
 export function InvestorLifeLifeFeed({
   entries,
   maxItems = 2,
@@ -21,7 +26,8 @@ export function InvestorLifeLifeFeed({
       {visible.map((entry, idx) => (
         <div
           key={entry.id}
-          className={`py-1.5 text-[11.5px] leading-[1.38] lg:py-2 lg:text-[12.5px] lg:leading-[1.5] ${
+          data-il-feed-secondary={idx > 0 ? 'true' : undefined}
+          className={`py-1.5 text-[11.5px] leading-[1.38] lg:py-1.5 lg:text-[12.5px] lg:leading-[1.42] ${
             idx > 0 ? 'hidden lg:block' : ''
           }`}
         >
@@ -29,8 +35,10 @@ export function InvestorLifeLifeFeed({
             <div className="min-w-0 truncate">
               <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
                 <span className="font-mono-num">{entry.age}</span>세
+              </span>{' '}
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {formatFeedTitle(entry.title, entry.age)}
               </span>
-              <span className="font-semibold text-[var(--ink-primary)]">{entry.title}</span>
             </div>
             {entry.netWorthDeltaMan !== undefined && entry.netWorthDeltaMan !== 0 && (
               <span
@@ -40,7 +48,7 @@ export function InvestorLifeLifeFeed({
               </span>
             )}
           </div>
-          <p className="mt-0.5 line-clamp-1 break-keep text-[var(--ink-secondary)] lg:line-clamp-2">
+          <p className="mt-0.5 line-clamp-1 break-keep text-[var(--ink-secondary)]">
             {entry.text}
           </p>
         </div>

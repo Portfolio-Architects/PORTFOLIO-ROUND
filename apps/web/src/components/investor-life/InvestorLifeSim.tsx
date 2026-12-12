@@ -214,9 +214,10 @@ export function InvestorLifeSim({
         const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 48;
         const playBottomAtTop = window.scrollY + playStage.getBoundingClientRect().bottom;
         if (window.scrollY > 0 || playBottomAtTop > window.innerHeight - 12) {
+          const topGap = window.innerHeight <= 760 ? 8 : 16;
           const targetY = Math.max(
             0,
-            Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - 16),
+            Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - topGap),
           );
           if (Math.abs(window.scrollY - targetY) > 1) {
             window.scrollTo({ top: targetY, behavior: 'auto' });
@@ -230,7 +231,7 @@ export function InvestorLifeSim({
       };
     }
 
-    if (phase === 'birth' && window.scrollY > 0) {
+    if ((phase === 'birth' || phase === 'ended') && window.scrollY > 0) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [phase]);
@@ -245,23 +246,45 @@ export function InvestorLifeSim({
     };
   }, []);
 
-  // Keep mobile single-screen play anchored at top across turn & mode transitions
+  // Keep mobile anchored at top and bring desktop back to HUD if scrolled past it on turn/mode transitions
   const turnCount = simState?.turnCount ?? 0;
   const turnMode = simState?.turnMode ?? 'event';
+  const hasPendingBeat = Boolean(pendingBeat);
   useEffect(() => {
-    if (phase !== 'playing' || typeof window === 'undefined' || window.innerWidth >= 1024) {
+    if (phase !== 'playing' || typeof window === 'undefined') {
       return;
     }
-    if (window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-    const rafId = window.requestAnimationFrame(() => {
+    if (window.innerWidth < 1024) {
       if (window.scrollY > 0) {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
-    });
+      const rafId = window.requestAnimationFrame(() => {
+        if (window.scrollY > 0) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+
+    const restoreDesktopHudIfClipped = () => {
+      const simSection = document.querySelector<HTMLElement>('[data-il-sim-section]');
+      const siteNav = document.querySelector<HTMLElement>('header[data-site-nav]');
+      if (!simSection) return;
+      const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 48;
+      const topGap = window.innerHeight <= 780 ? 8 : 16;
+      if (simSection.getBoundingClientRect().top < navHeight + topGap - 4) {
+        const targetY = Math.max(
+          0,
+          Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - topGap),
+        );
+        if (Math.abs(window.scrollY - targetY) > 1) {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+        }
+      }
+    };
+    const rafId = window.requestAnimationFrame(restoreDesktopHudIfClipped);
     return () => window.cancelAnimationFrame(rafId);
-  }, [phase, turnCount, turnMode]);
+  }, [phase, turnCount, turnMode, hasPendingBeat]);
 
   // Automatically record completed life into infinite local archive when a run ends
   useEffect(() => {
@@ -580,7 +603,7 @@ export function InvestorLifeSim({
         >
           <Suspense
             fallback={
-              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-6 text-center text-sm text-[var(--ink-secondary)]">
+              <div className="border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] p-6 text-center text-sm text-[var(--ink-secondary)]">
                 생애 결산 보고서를 정리하는 중입니다
               </div>
             }

@@ -49,8 +49,8 @@ export function InvestorLifeMobileSheet({
         className="absolute inset-0 bg-black/45"
       />
 
-      <div className="relative z-10 flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface-content)]">
-        <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-[var(--border-strong)]" />
+      <div className="relative z-10 flex max-h-[85dvh] w-full flex-col border-t-2 border-t-[var(--border-ink)] bg-[var(--surface-content)]">
+        <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 bg-[var(--border-strong)]" />
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-2.5">
           <div className="min-w-0">
             {sheet === 'assets' ? (
@@ -98,7 +98,7 @@ export function InvestorLifeMobileSheet({
             type="button"
             data-testid="il-mobile-sheet-close"
             onClick={onClose}
-            className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+            className="shrink-0 cursor-pointer rounded-sm border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
           >
             닫기
           </button>

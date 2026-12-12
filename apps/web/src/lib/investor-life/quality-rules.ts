@@ -2775,6 +2775,16 @@ function detectAgeCopyMismatchInText(
     }
   }
 
+  // 9. Age-0 infant realism guard: newborn/first-birthday scenes must not imply solo school-age actions
+  if (age === 0 && fieldKind === 'label') {
+    const nonInfantAction = text.match(
+      /그림책만\s*파고들|공터로\s*나가|마음껏\s*뛰놀|나가\s*뛰어놀|손님\s*흥정\s*지켜|방긋\s*손\s*흔들|조립\s*블록을\s*높이|놀이터\s*모래밭|도서관에서\s*빌려|밥\s*한\s*그릇|장난감을\s*정리|어린이집\s*또래|운동장을\s*누비|숲\s*체험|퍼즐과\s*그림\s*카드|지구본\s*앞에서|지도\s*펼쳐\s*보기/,
+    );
+    if (nonInfantAction) {
+      return `Non-infant action "${nonInfantAction[0]}" is unrealistic at age 0`;
+    }
+  }
+
   return null;
 }
 

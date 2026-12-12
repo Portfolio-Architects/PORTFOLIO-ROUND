@@ -434,65 +434,53 @@ export function ResearchArchive({
 
   return (
     <div ref={sectionRef} data-research-section className="mx-auto w-full max-w-[1200px] min-w-0">
-      {/* Page Header */}
+      {/* Topic Switcher Strip & Count (Page title & description live in unified BaseLayout masthead) */}
       <header className="pb-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-          <div>
-            <h1 className="font-editorial-serif text-[23px] font-bold leading-[1.3] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[28px]">
-              {texts.title}
-            </h1>
-            {texts.description && (
-              <p className="mt-1.5 max-w-[68ch] break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)] sm:text-[14px]">
-                {texts.description}
-              </p>
-            )}
-          </div>
-          <span className="text-xs font-medium text-[var(--ink-muted)]">
+        <div className="flex items-end justify-between gap-4 border-b border-[var(--border-ink)]">
+          <nav
+            aria-label="리서치 주제 분류"
+            className="flex min-w-0 items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              data-research-topic="all"
+              aria-pressed={selectedTopic === null}
+              onClick={() => handleSelectTopic(null)}
+              className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+                selectedTopic === null
+                  ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                  : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <span>주제별 모아보기</span>
+              <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.totalCount}</span>
+            </button>
+
+            {view.activeTopics.map(({ topic, count }) => {
+              const isActive = selectedTopic === topic.id;
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  data-research-topic={topic.id}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectTopic(topic.id)}
+                  className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+                    isActive
+                      ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <span>{topic.label}</span>
+                  <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{count}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <span className="shrink-0 pb-3 text-xs font-medium text-[var(--ink-muted)]">
             총 <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">{view.totalCount}</strong>편
           </span>
         </div>
-
-        {/* Topic Switcher Strip (Editorial underline tabs, hides empty 0-post topics automatically) */}
-        <nav
-          aria-label="리서치 주제 분류"
-          className="mt-5 flex items-center gap-5 overflow-x-auto border-b border-[var(--border-ink)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          <button
-            type="button"
-            data-research-topic="all"
-            aria-pressed={selectedTopic === null}
-            onClick={() => handleSelectTopic(null)}
-            className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
-              selectedTopic === null
-                ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
-                : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-            }`}
-          >
-            <span>주제별 모아보기</span>
-            <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.totalCount}</span>
-          </button>
-
-          {view.activeTopics.map(({ topic, count }) => {
-            const isActive = selectedTopic === topic.id;
-            return (
-              <button
-                key={topic.id}
-                type="button"
-                data-research-topic={topic.id}
-                aria-pressed={isActive}
-                onClick={() => handleSelectTopic(topic.id)}
-                className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
-                  isActive
-                    ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
-                    : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                <span>{topic.label}</span>
-                <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{count}</span>
-              </button>
-            );
-          })}
-        </nav>
       </header>
 
       {/* Mode 1: Shelves View (Default Curated 4-Topic Library) */}

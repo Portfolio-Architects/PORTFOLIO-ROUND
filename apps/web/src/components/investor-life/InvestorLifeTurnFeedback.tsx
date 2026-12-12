@@ -57,7 +57,7 @@ export function InvestorLifeTurnFeedbackBar({
     <div
       data-testid="il-last-feedback"
       data-has-breakdown={showSubline ? 'true' : undefined}
-      className="shrink-0 border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-secondary)] lg:py-2.5 lg:text-[13px] lg:leading-[1.6]"
+      className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--surface-recessed)]/45 px-3 py-1.5 text-[11.5px] leading-[1.38] text-[var(--ink-secondary)] lg:px-6 lg:py-2.5 lg:text-[13px] lg:leading-[1.55]"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <p data-il-last-outcome className="min-w-0 flex-1 line-clamp-2 lg:line-clamp-none">
@@ -104,7 +104,7 @@ export function InvestorLifeTurnFeedbackBar({
         </div>
       )}
       {transition.skippedNote && (
-        <p className="mt-0.5 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
+        <p data-il-feedback-skipped className="mt-0.5 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
           {transition.skippedNote}
         </p>
       )}
@@ -135,11 +135,11 @@ export function InvestorLifeResultBeatCard({
     <div data-testid="il-result-beat" className="flex flex-1 flex-col">
       <div
         data-il-beat-header
-        className="mb-3 shrink-0 border-b border-[var(--border-hairline)] pb-2 lg:mb-5 lg:pb-3"
+        className="mb-2.5 shrink-0 border-b border-[var(--border-hairline)] pb-2 lg:mb-4 lg:pb-3"
       >
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
           <span
-            className={`text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[26px] ${
+            className={`text-[21px] font-bold leading-none tracking-[-0.03em] lg:text-[25px] ${
               beat.tone === 'negative'
                 ? 'text-[var(--semantic-pressure)]'
                 : 'text-[var(--accent-ink)]'
@@ -156,10 +156,10 @@ export function InvestorLifeResultBeatCard({
         </p>
       </div>
 
-      <div data-il-beat-body className="my-auto py-2 lg:py-4">
+      <div data-il-beat-body className="my-auto py-1.5 lg:my-0 lg:py-2">
         <p
           data-il-beat-outcome
-          className="font-editorial-serif break-keep text-[16px] font-bold leading-[1.58] text-[var(--ink-primary)] lg:text-[20px] lg:leading-[1.68]"
+          className="font-editorial-serif break-keep text-[16px] font-bold leading-[1.58] text-[var(--ink-primary)] lg:text-[19px] lg:leading-[1.68]"
         >
           {beat.outcomeText}
         </p>
@@ -168,7 +168,7 @@ export function InvestorLifeResultBeatCard({
           (beat.incomeDeltaMan ?? 0) !== 0 ||
           (beat.livingCostDeltaMan ?? 0) !== 0 ||
           STAT_KEYS.some((k) => beat.statDeltas[k] !== 0)) && (
-          <div className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[12.5px] tabular-num lg:mt-5 lg:text-[13.5px]">
+          <div className="mt-3.5 flex flex-wrap items-baseline gap-x-4 gap-y-1.5 border-t border-[var(--border-hairline)] pt-2.5 text-[12.5px] tabular-num lg:mt-4 lg:text-[13.5px]">
             {beat.netWorthDeltaMan !== 0 && (
               <span className={`font-bold ${getDeltaToneClass(beat.netWorthDeltaMan)}`}>
                 {beat.yearsElapsed > 1 ? `${beat.age}→${beat.toAge}세 순자산` : '순자산'}{' '}
@@ -206,12 +206,12 @@ export function InvestorLifeResultBeatCard({
         )}
       </div>
 
-      <div className="mt-auto shrink-0 pt-3 lg:pt-5">
+      <div className="mt-auto shrink-0 pt-2.5 lg:mt-5 lg:pt-2">
         <button
           type="button"
           data-testid="il-result-beat-continue"
           onClick={onDismiss}
-          className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:w-auto lg:text-[14.5px]"
+          className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-6 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:w-auto lg:text-[14.5px]"
         >
           {beat.yearsElapsed === 0
             ? beat.isSameYearChain
