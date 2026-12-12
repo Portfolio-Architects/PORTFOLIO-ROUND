@@ -54,6 +54,7 @@ describe('D1 database schema & seed integrity', () => {
           'followup_logs_json',
           'research_pack_json',
           'region_scope',
+          'parent_briefing_id',
         ]),
       );
 

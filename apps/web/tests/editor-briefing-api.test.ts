@@ -317,4 +317,79 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
       after: '두 번째 문장은 분위기가 달라졌다.',
     });
   });
+
+  it('links and unlinks parentBriefingSlug on PATCH while rejecting self-links and missing targets', async () => {
+    const db = createSeededTestD1();
+    const secret = 'test-editor-secret-2026';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    const locals = {
+      runtime: {
+        env: {
+          DB: db,
+          EDITOR_PASSWORD: secret,
+          PUBLIC_SITE_URL: origin,
+        },
+      },
+    } as unknown as App.Locals;
+
+    try {
+      const childSlug = 'us-datacenter-grid-queue-transformer-bottleneck';
+      const parentSlug = 'dell-ai-server-margin-squeeze-memory-pricing-power';
+      const childBefore = await fetchPublishedBriefingBySlug(db, childSlug);
+      expect(childBefore).not.toBeNull();
+
+      const makePatch = (parentBriefingSlug: string) =>
+        PATCH({
+          request: new Request(`${origin}/api/editor/briefing`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: origin,
+              Cookie: `round_editor_session=${token}`,
+            },
+            body: JSON.stringify({
+              slug: childBefore!.slug,
+              title: childBefore!.title,
+              summary: childBefore!.summary,
+              bodyMarkdown: childBefore!.bodyMarkdown || '본문 테스트',
+              sourceName: childBefore!.sourceName,
+              sourceUrl: childBefore!.sourceUrl,
+              sourceFactSummary: childBefore!.sourceFactSummary,
+              baseScenario: childBefore!.baseScenario,
+              counterScenario: childBefore!.counterScenario,
+              confidencePct: childBefore!.confidencePct,
+              biasNote: childBefore!.biasNote,
+              editorNote: childBefore!.editorNote,
+              thesisStatus: childBefore!.thesisStatus,
+              checkpoints: childBefore!.checkpoints,
+              followupLogs: childBefore!.followupLogs,
+              parentBriefingSlug,
+              learnStyle: false,
+            }),
+          }),
+          url: new URL(`${origin}/api/editor/briefing`),
+          locals,
+        } as Parameters<typeof PATCH>[0]);
+
+      // Self-link rejected
+      expect((await makePatch(childSlug)).status).toBe(400);
+      // Missing slug rejected
+      expect((await makePatch('no-such-parent-slug')).status).toBe(400);
+
+      // Valid link persists bi-directionally
+      expect((await makePatch(parentSlug)).status).toBe(200);
+      const linkedChild = await fetchPublishedBriefingBySlug(db, childSlug);
+      expect(linkedChild?.parentBriefing?.slug).toBe(parentSlug);
+      const linkedParent = await fetchPublishedBriefingBySlug(db, parentSlug);
+      expect(linkedParent?.followupBriefings.some((f) => f.slug === childSlug)).toBe(true);
+
+      // Empty string clears parent link cleanly
+      expect((await makePatch('')).status).toBe(200);
+      const unlinkedChild = await fetchPublishedBriefingBySlug(db, childSlug);
+      expect(unlinkedChild?.parentBriefing).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
 });

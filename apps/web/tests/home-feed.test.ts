@@ -268,4 +268,55 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     expect(filtered.isCapped).toBe(false);
     expect(filtered.hasMore).toBe(false);
   });
+
+  it('surfaces parent linkage and followup counts in unified feed and matches parent title in search', async () => {
+    const db = createSeededTestD1();
+    try {
+      const parentId = 'brf-dell-memory-01';
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at,
+            parent_briefing_id
+          ) VALUES (
+            'brf-feed-followup-01', 'dell-feed-followup', 'published',
+            '엔스케일 중단 이후 서버 리스 점검', 'semiconductor_ai', 'contrarian', 'US_KR',
+            'SEC', 'https://example.com/feed-followup', '팩트 요약',
+            '표면', '이면', '영향', '반대',
+            4, '후속 요약', '후속 본문', 'watching', '2026-12-12T03:00:00Z',
+            ?
+          )
+        `)
+        .bind(parentId)
+        .run();
+
+      const feed = await fetchUnifiedPublishedFeed(db);
+      const parentItem = feed.find((item) => item.kind === 'briefing' && item.id === parentId);
+      const childItem = feed.find(
+        (item) => item.kind === 'briefing' && item.id === 'brf-feed-followup-01',
+      );
+      expect(parentItem?.kind === 'briefing' && parentItem.followupBriefingCount).toBe(1);
+      expect(childItem?.kind === 'briefing' && childItem.parentBriefing?.id).toBe(parentId);
+      expect(childItem?.kind === 'briefing' && childItem.parentBriefing?.slug).toBe(
+        'dell-ai-server-margin-squeeze-memory-pricing-power',
+      );
+
+      // Searching parent title keyword should also surface linked follow-up note
+      const searchResult = filterFeedAndReconcileDonut(feed, {
+        period: 'all',
+        contentType: 'all',
+        market: 'ALL',
+        sector: null,
+        query: '델',
+      });
+      expect(searchResult.visibleItems.some((item) => item.id === 'brf-feed-followup-01')).toBe(
+        true,
+      );
+    } finally {
+      db.close();
+    }
+  });
 });

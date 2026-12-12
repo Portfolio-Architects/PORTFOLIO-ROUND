@@ -54,6 +54,9 @@ export default function BriefingEditorModal({
   const [thesisStatus, setThesisStatus] = useState<ThesisStatus>(savedBriefing.thesisStatus);
   const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>(savedBriefing.checkpoints);
   const [followupLogs, setFollowupLogs] = useState<FollowupLogItem[]>(savedBriefing.followupLogs);
+  const [parentBriefingSlug, setParentBriefingSlug] = useState(
+    savedBriefing.parentBriefingSlug ?? '',
+  );
 
   // Edit learning log state
   const [learnStyle, setLearnStyle] = useState(true);
@@ -89,6 +92,7 @@ export default function BriefingEditorModal({
     setThesisStatus(savedBriefing.thesisStatus);
     setCheckpoints(savedBriefing.checkpoints);
     setFollowupLogs(savedBriefing.followupLogs);
+    setParentBriefingSlug(savedBriefing.parentBriefingSlug ?? '');
   }, [savedBriefing]);
 
   const parsedConfidence =
@@ -115,7 +119,8 @@ export default function BriefingEditorModal({
     editorNote !== savedBriefing.editorNote ||
     thesisStatus !== savedBriefing.thesisStatus ||
     JSON.stringify(checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
-    JSON.stringify(followupLogs) !== JSON.stringify(savedBriefing.followupLogs);
+    JSON.stringify(followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
+    parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '');
 
   // Track visualViewport height while full modal is open so mobile virtual keyboard never hides bottom fields
   useEffect(() => {
@@ -204,6 +209,7 @@ export default function BriefingEditorModal({
           thesisStatus,
           checkpoints: cleanedCheckpoints,
           followupLogs: cleanedLogs,
+          parentBriefingSlug: parentBriefingSlug.trim(),
           learnStyle,
           editReason,
         }),
@@ -242,6 +248,7 @@ export default function BriefingEditorModal({
     hiddenMechanism,
     learnStyle,
     onAuthenticatedChange,
+    parentBriefingSlug,
     parsedConfidence,
     savedBriefing.slug,
     saving,
@@ -590,6 +597,7 @@ export default function BriefingEditorModal({
                   confidenceInput={confidenceInput}
                   checkpoints={checkpoints}
                   followupLogs={followupLogs}
+                  parentBriefingSlug={parentBriefingSlug}
                   editLogs={editLogs}
                   editLogsLoading={editLogsLoading}
                   onChangeSourceName={setSourceName}
@@ -601,6 +609,7 @@ export default function BriefingEditorModal({
                   onChangeEditorNote={setEditorNote}
                   onChangeThesisStatus={setThesisStatus}
                   onChangeConfidenceInput={setConfidenceInput}
+                  onChangeParentBriefingSlug={setParentBriefingSlug}
                   onAddCheckpointRow={addCheckpointRow}
                   onUpdateCheckpointRow={updateCheckpointRow}
                   onRemoveCheckpointRow={removeCheckpointRow}

@@ -22,6 +22,7 @@ import type {
 export {
   filterFeedAndReconcileDonut,
   type BriefingFeedItem,
+  type BriefingParentRef,
   type ColumnFeedItem,
   type FeedCompanyChip,
   type FeedContentTypeFilter,
@@ -41,16 +42,20 @@ export async function fetchUnifiedPublishedFeed(
   const [briefingsRes, edgesRes, taggedRes, columnsRes, colCompaniesRes] = await Promise.all([
     db
       .prepare(`
-        SELECT id, slug, title, sector_code, signal_type,
-               COALESCE(region_scope, market_scope) AS market_scope,
-               source_name, source_url, source_fact_summary,
-               surface_news, hidden_mechanism, second_order_impact, counter_scenario,
-               non_obvious_score, editor_note, is_pinned, published_at,
-               summary, body_markdown, cover_image_url, thesis_status,
-               confidence_pct, followup_logs_json
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY is_pinned DESC, published_at DESC
+        SELECT b.id, b.slug, b.title, b.sector_code, b.signal_type,
+               COALESCE(b.region_scope, b.market_scope) AS market_scope,
+               b.source_name, b.source_url, b.source_fact_summary,
+               b.surface_news, b.hidden_mechanism, b.second_order_impact, b.counter_scenario,
+               b.non_obvious_score, b.editor_note, b.is_pinned, b.published_at,
+               b.summary, b.body_markdown, b.cover_image_url, b.thesis_status,
+               b.confidence_pct, b.followup_logs_json, b.parent_briefing_id,
+               p.id AS parent_id, p.slug AS parent_slug, p.title AS parent_title,
+               p.published_at AS parent_published_at
+        FROM briefings b
+        LEFT JOIN briefings p
+          ON p.id = b.parent_briefing_id AND p.status = 'published'
+        WHERE b.status = 'published'
+        ORDER BY b.is_pinned DESC, b.published_at DESC
       `)
       .all<Record<string, unknown>>(),
     db
@@ -171,8 +176,26 @@ export async function fetchUnifiedPublishedFeed(
     });
   }
 
-  const briefingItems: BriefingFeedItem[] = (briefingsRes.results ?? []).map((b) => {
-    const linked = companiesByBriefing.get(String(b.id));
+  const briefingRows = briefingsRes.results ?? [];
+  const followupStatsByParentId = new Map<string, { count: number; latestDate: string | null }>();
+  for (const row of briefingRows) {
+    const parentId = row.parent_id ? String(row.parent_id) : null;
+    if (!parentId) continue;
+    const pubDate = String(row.published_at ?? '').slice(0, 10) || null;
+    const prev = followupStatsByParentId.get(parentId);
+    if (!prev) {
+      followupStatsByParentId.set(parentId, { count: 1, latestDate: pubDate });
+    } else {
+      prev.count += 1;
+      if (pubDate && (!prev.latestDate || pubDate > prev.latestDate)) {
+        prev.latestDate = pubDate;
+      }
+    }
+  }
+
+  const briefingItems: BriefingFeedItem[] = briefingRows.map((b) => {
+    const id = String(b.id);
+    const linked = companiesByBriefing.get(id);
     const bodyMarkdown = String(b.body_markdown ?? '');
     const summary = String(b.summary ?? '');
     const secondOrderImpact = String(b.second_order_impact ?? '');
@@ -182,17 +205,35 @@ export async function fetchUnifiedPublishedFeed(
     );
     const { hasTable, hasChart } = hasMarkdownTableOrChart(bodyMarkdown);
     const followupLogs = parseFollowupLogsJson(b.followup_logs_json);
-    const latestFollowupDate =
+    const linkedFollowups = followupStatsByParentId.get(id);
+    const followupBriefingCount = linkedFollowups?.count ?? 0;
+    let latestFollowupDate =
       followupLogs.length > 0
         ? followupLogs.reduce<string>(
             (latest, entry) => (entry.date > latest ? entry.date : latest),
             followupLogs[0]!.date,
           )
         : null;
+    if (
+      linkedFollowups?.latestDate &&
+      (!latestFollowupDate || linkedFollowups.latestDate > latestFollowupDate)
+    ) {
+      latestFollowupDate = linkedFollowups.latestDate;
+    }
+
+    const parentBriefing =
+      b.parent_id && b.parent_slug && b.parent_title
+        ? {
+            id: String(b.parent_id),
+            slug: String(b.parent_slug),
+            title: String(b.parent_title),
+            publishedAt: String(b.parent_published_at ?? ''),
+          }
+        : null;
 
     return {
       kind: 'briefing',
-      id: String(b.id),
+      id,
       slug: String(b.slug),
       title: String(b.title),
       summary,
@@ -210,8 +251,10 @@ export async function fetchUnifiedPublishedFeed(
       readingMinutes: estimateReadingMinutes(readableCharCount),
       hasTable,
       hasChart,
-      followupCount: followupLogs.length,
+      followupCount: followupLogs.length + followupBriefingCount,
       latestFollowupDate,
+      parentBriefing,
+      followupBriefingCount,
       sourceName: String(b.source_name ?? ''),
       sourceUrl: String(b.source_url ?? ''),
       sourceFactSummary: String(b.source_fact_summary ?? ''),

@@ -204,6 +204,16 @@ function ReportCard({
               {sector.displayLabel}
             </span>
           )}
+          {item.parentBriefing && (
+            <>
+              <span aria-hidden="true" className="text-[var(--border-strong)]">
+                ·
+              </span>
+              <span className="shrink-0 font-medium text-[var(--ink-secondary)]">
+                이어지는 글
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
@@ -214,6 +224,22 @@ function ReportCard({
           </span>
         </div>
       </div>
+
+      {/* Parent Briefing Breadcrumb (Quiet single-line editorial context for linked follow-up notes) */}
+      {item.parentBriefing && (
+        <div
+          data-feed-parent-link={item.parentBriefing.slug}
+          className="mb-1.5 flex items-baseline gap-1.5 text-xs leading-[1.45] text-[var(--ink-muted)]"
+        >
+          <span className="shrink-0 font-medium">이전 글</span>
+          <a
+            href={`/briefings/${item.parentBriefing.slug}`}
+            className="truncate text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
+          >
+            {item.parentBriefing.title}
+          </a>
+        </div>
+      )}
 
       {/* Headline + 2~3 Line Concise Summary */}
       <div className="flex flex-col gap-4 sm:flex-row">
@@ -262,6 +288,15 @@ function ReportCard({
           >
             전문 읽기
           </a>
+          {(item.followupBriefingCount ?? 0) > 0 && (
+            <a
+              href={`/briefings/${item.slug}#followup-logs`}
+              data-feed-followup-count={item.followupBriefingCount}
+              className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline"
+            >
+              이어지는 글 <span className="font-mono-num">{item.followupBriefingCount}</span>편
+            </a>
+          )}
           {enableMap && item.issueSlug && (
             <a
               href={`/map?issue=${encodeURIComponent(item.issueSlug)}`}

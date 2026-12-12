@@ -40,6 +40,7 @@ export interface EditableBriefingData {
   thesisStatus: ThesisStatus;
   checkpoints: CheckpointItem[];
   followupLogs: FollowupLogItem[];
+  parentBriefingSlug?: string;
 }
 
 const QUICK_EDIT_STORAGE_KEY = 'round:quick-edit-enabled';

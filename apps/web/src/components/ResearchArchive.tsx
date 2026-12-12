@@ -235,6 +235,11 @@ function ResearchCard({
                 {contextLabel}
               </span>
             )}
+            {item.kind === 'briefing' && item.parentBriefing && (
+              <span className="shrink-0 font-medium text-[var(--ink-secondary)]">
+                이어지는 글
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
@@ -249,6 +254,22 @@ function ResearchCard({
             )}
           </div>
         </div>
+
+        {/* Parent Briefing Link (Quiet single-line editorial context for linked follow-up notes) */}
+        {item.kind === 'briefing' && item.parentBriefing && (
+          <div
+            data-research-parent-link={item.parentBriefing.slug}
+            className="mb-1.5 flex items-baseline gap-1.5 text-xs leading-[1.45] text-[var(--ink-muted)]"
+          >
+            <span className="shrink-0 font-medium">이전 글</span>
+            <a
+              href={`/briefings/${item.parentBriefing.slug}`}
+              className="truncate text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
+            >
+              {item.parentBriefing.title}
+            </a>
+          </div>
+        )}
 
         {/* Title + Concise Excerpt + Optional Cover */}
         <div className="flex flex-col gap-3.5 sm:flex-row">
@@ -297,12 +318,22 @@ function ResearchCard({
         />
 
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <a
-            href={href}
-            className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-          >
-            전문 읽기
-          </a>
+          <div className="flex flex-wrap items-baseline gap-3.5">
+            <a
+              href={href}
+              className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+            >
+              전문 읽기
+            </a>
+            {item.kind === 'briefing' && (item.followupBriefingCount ?? 0) > 0 && (
+              <a
+                href={`/briefings/${item.slug}#followup-logs`}
+                className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline"
+              >
+                이어지는 글 <span className="font-mono-num">{item.followupBriefingCount}</span>편
+              </a>
+            )}
+          </div>
           {!compact && item.kind === 'briefing' && item.sourceName && item.sourceUrl && (
             <a
               href={item.sourceUrl}

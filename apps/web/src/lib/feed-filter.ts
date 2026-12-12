@@ -25,6 +25,13 @@ export interface FeedCompanyChip {
   rationale?: string;
 }
 
+export interface BriefingParentRef {
+  id: string;
+  slug: string;
+  title: string;
+  publishedAt: string;
+}
+
 export interface BriefingFeedItem {
   kind: 'briefing';
   id: string;
@@ -44,6 +51,8 @@ export interface BriefingFeedItem {
   hasChart: boolean;
   followupCount: number;
   latestFollowupDate: string | null;
+  parentBriefing?: BriefingParentRef | null;
+  followupBriefingCount?: number;
   sourceName: string;
   sourceUrl: string;
   sourceFactSummary: string;
@@ -136,6 +145,7 @@ export function itemMatchesQuery(item: UnifiedFeedItem, rawQuery: string): boole
       item.secondOrderImpact,
       item.sourceName,
       item.issueTitle ?? '',
+      item.parentBriefing?.title ?? '',
     );
   } else {
     haystackParts.push(item.summary);

@@ -32,6 +32,25 @@ export interface BriefingDetailCompanyEdge {
   rationale: string;
 }
 
+export interface BriefingParentSummary {
+  id: string;
+  slug: string;
+  title: string;
+  sectorCode: SectorCode;
+  publishedAt: string;
+}
+
+export interface BriefingFollowupSummary {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  excerpt: string;
+  thesisStatus: ThesisStatus;
+  readingMinutes: number;
+  publishedAt: string;
+}
+
 export interface BriefingDetailData {
   id: string;
   slug: string;
@@ -49,6 +68,8 @@ export interface BriefingDetailData {
   baseScenario: string;
   checkpoints: CheckpointItem[];
   followupLogs: FollowupLogItem[];
+  parentBriefing: BriefingParentSummary | null;
+  followupBriefings: BriefingFollowupSummary[];
   latestFollowupDate: string | null;
   readableCharCount: number;
   readingMinutes: number;
@@ -90,7 +111,8 @@ export async function fetchPublishedBriefingBySlug(
              surface_news, hidden_mechanism, second_order_impact, counter_scenario,
              non_obvious_score, editor_note, published_at, updated_at,
              summary, body_markdown, cover_image_url, thesis_status,
-             confidence_pct, bias_note, base_scenario, checkpoints_json, followup_logs_json
+             confidence_pct, bias_note, base_scenario, checkpoints_json, followup_logs_json,
+             parent_briefing_id
       FROM briefings
       WHERE slug = ? AND status = 'published'
     `)
@@ -99,7 +121,9 @@ export async function fetchPublishedBriefingBySlug(
 
   if (!row) return null;
 
-  const [edgesRes, tagsRes, relatedRes] = await Promise.all([
+  const parentBriefingId = row.parent_briefing_id ? String(row.parent_briefing_id) : null;
+
+  const [edgesRes, tagsRes, relatedRes, parentRow, followupBriefingsRes] = await Promise.all([
     db
       .prepare(`
         SELECT e.id AS edge_id, e.impact_direction, e.rationale,
@@ -132,9 +156,31 @@ export async function fetchPublishedBriefingBySlug(
         FROM briefings
         WHERE status = 'published' AND sector_code = ? AND id != ?
         ORDER BY published_at DESC
-        LIMIT 4
+        LIMIT 8
       `)
       .bind(row.sector_code, row.id)
+      .all<Record<string, unknown>>(),
+    parentBriefingId
+      ? db
+          .prepare(`
+            SELECT id, slug, title, sector_code, published_at
+            FROM briefings
+            WHERE id = ? AND status = 'published'
+            LIMIT 1
+          `)
+          .bind(parentBriefingId)
+          .first<Record<string, unknown>>()
+      : Promise.resolve(null),
+    db
+      .prepare(`
+        SELECT id, slug, title, summary, body_markdown, second_order_impact, surface_news,
+               thesis_status, published_at
+        FROM briefings
+        WHERE parent_briefing_id = ? AND status = 'published'
+        ORDER BY published_at ASC
+        LIMIT 20
+      `)
+      .bind(row.id)
       .all<Record<string, unknown>>(),
   ]);
 
@@ -203,13 +249,52 @@ export async function fetchPublishedBriefingBySlug(
   );
   const checkpoints = parseCheckpointsJson(row.checkpoints_json);
   const followupLogs = parseFollowupLogsJson(row.followup_logs_json);
-  const latestFollowupDate =
+  const parentBriefing: BriefingParentSummary | null = parentRow
+    ? {
+        id: String(parentRow.id),
+        slug: String(parentRow.slug),
+        title: String(parentRow.title),
+        sectorCode: parentRow.sector_code as SectorCode,
+        publishedAt: String(parentRow.published_at ?? ''),
+      }
+    : null;
+  const followupBriefings: BriefingFollowupSummary[] = (followupBriefingsRes.results ?? []).map(
+    (f) => {
+      const fSummary = String(f.summary ?? '');
+      const fBody = String(f.body_markdown ?? '');
+      const fImpact = String(f.second_order_impact ?? '');
+      const fSurface = String(f.surface_news ?? '');
+      const fChars = countReadableChars(fBody || `${fSurface} ${fImpact}`);
+      return {
+        id: String(f.id),
+        slug: String(f.slug),
+        title: String(f.title),
+        summary: fSummary,
+        excerpt: extractExcerpt(fSummary, fBody, fImpact || fSurface, 160),
+        thesisStatus: (f.thesis_status as ThesisStatus) || 'watching',
+        readingMinutes: estimateReadingMinutes(fChars),
+        publishedAt: String(f.published_at ?? ''),
+      };
+    },
+  );
+
+  let latestFollowupDate =
     followupLogs.length > 0
       ? followupLogs.reduce<string>(
           (latest, entry) => (entry.date > latest ? entry.date : latest),
           followupLogs[0]!.date,
         )
       : null;
+  for (const fb of followupBriefings) {
+    const fbDate = fb.publishedAt.slice(0, 10);
+    if (fbDate && (!latestFollowupDate || fbDate > latestFollowupDate)) {
+      latestFollowupDate = fbDate;
+    }
+  }
+
+  const excludedRelatedIds = new Set<string>();
+  if (parentBriefing) excludedRelatedIds.add(parentBriefing.id);
+  for (const fb of followupBriefings) excludedRelatedIds.add(fb.id);
 
   return {
     id: String(row.id),
@@ -231,6 +316,8 @@ export async function fetchPublishedBriefingBySlug(
     baseScenario: String(row.base_scenario ?? ''),
     checkpoints,
     followupLogs,
+    parentBriefing,
+    followupBriefings,
     latestFollowupDate,
     readableCharCount,
     readingMinutes: estimateReadingMinutes(readableCharCount),
@@ -249,15 +336,18 @@ export async function fetchPublishedBriefingBySlug(
     issue: firstIssue,
     edges,
     companies: Array.from(mergedCompanies.values()),
-    relatedBriefings: (relatedRes.results ?? []).map((r) => ({
-      id: String(r.id),
-      slug: String(r.slug),
-      title: String(r.title),
-      sectorCode: r.sector_code as SectorCode,
-      signalType: r.signal_type as SignalType,
-      thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
-      publishedAt: String(r.published_at ?? ''),
-    })),
+    relatedBriefings: (relatedRes.results ?? [])
+      .filter((r) => !excludedRelatedIds.has(String(r.id)))
+      .slice(0, 4)
+      .map((r) => ({
+        id: String(r.id),
+        slug: String(r.slug),
+        title: String(r.title),
+        sectorCode: r.sector_code as SectorCode,
+        signalType: r.signal_type as SignalType,
+        thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
+        publishedAt: String(r.published_at ?? ''),
+      })),
   };
 }
 

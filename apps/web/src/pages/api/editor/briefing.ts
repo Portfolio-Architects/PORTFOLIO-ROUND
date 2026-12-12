@@ -43,6 +43,7 @@ const EditorBriefingPatchSchema = z.object({
   thesisStatus: ThesisStatusSchema,
   checkpoints: z.array(CheckpointItemSchema).max(10).optional(),
   followupLogs: z.array(FollowupLogItemSchema).max(50),
+  parentBriefingSlug: z.string().trim().max(160).optional(),
   learnStyle: z.boolean().optional().default(true),
   editReason: z.string().trim().max(200).optional().default(''),
 });
@@ -210,7 +211,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     .prepare(
       `SELECT id, title, summary, body_markdown, source_fact_summary,
               surface_news, hidden_mechanism, second_order_impact,
-              base_scenario, counter_scenario, bias_note, editor_note, checkpoints_json
+              base_scenario, counter_scenario, bias_note, editor_note, checkpoints_json,
+              parent_briefing_id
        FROM briefings
        WHERE slug = ?
        LIMIT 1`,
@@ -230,6 +232,7 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       bias_note: string | null;
       editor_note: string | null;
       checkpoints_json: string | null;
+      parent_briefing_id: string | null;
     }>();
 
   if (!existing) {
@@ -237,6 +240,30 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       status: 404,
       headers,
     });
+  }
+
+  let nextParentBriefingId: string | null = existing.parent_briefing_id ?? null;
+  if (data.parentBriefingSlug !== undefined) {
+    if (data.parentBriefingSlug === '') {
+      nextParentBriefingId = null;
+    } else if (data.parentBriefingSlug === data.slug) {
+      return new Response(
+        JSON.stringify({ error: '자기 자신을 이전 글로 연결할 수 없습니다.' }),
+        { status: 400, headers },
+      );
+    } else {
+      const parentRow = await db
+        .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
+        .bind(data.parentBriefingSlug)
+        .first<{ id: string }>();
+      if (!parentRow) {
+        return new Response(
+          JSON.stringify({ error: '연결할 이전 글 슬러그를 찾을 수 없습니다.' }),
+          { status: 400, headers },
+        );
+      }
+      nextParentBriefingId = parentRow.id;
+    }
   }
 
   const nextSurfaceNews = data.surfaceNews !== undefined ? data.surfaceNews : (existing.surface_news ?? '');
@@ -301,6 +328,7 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
            thesis_status = ?,
            checkpoints_json = ?,
            followup_logs_json = ?,
+           parent_briefing_id = ?,
            updated_at = ?
        WHERE id = ?`,
     )
@@ -322,6 +350,7 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       data.thesisStatus,
       nextCheckpointsJson,
       JSON.stringify(data.followupLogs),
+      nextParentBriefingId,
       updatedAt,
       existing.id,
     )

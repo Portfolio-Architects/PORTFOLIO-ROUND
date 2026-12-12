@@ -59,6 +59,7 @@ export interface BriefingEditorAuxSectionsProps {
   confidenceInput: string;
   checkpoints: CheckpointItem[];
   followupLogs: FollowupLogItem[];
+  parentBriefingSlug: string;
   editLogs: EditLogEntry[];
   editLogsLoading: boolean;
   onChangeSourceName: (val: string) => void;
@@ -70,6 +71,7 @@ export interface BriefingEditorAuxSectionsProps {
   onChangeEditorNote: (val: string) => void;
   onChangeThesisStatus: (val: ThesisStatus) => void;
   onChangeConfidenceInput: (val: string) => void;
+  onChangeParentBriefingSlug: (val: string) => void;
   onAddCheckpointRow: () => void;
   onUpdateCheckpointRow: (idx: number, field: keyof CheckpointItem, value: string) => void;
   onRemoveCheckpointRow: (idx: number) => void;
@@ -90,6 +92,7 @@ export function BriefingEditorAuxSections({
   confidenceInput,
   checkpoints,
   followupLogs,
+  parentBriefingSlug,
   editLogs,
   editLogsLoading,
   onChangeSourceName,
@@ -101,6 +104,7 @@ export function BriefingEditorAuxSections({
   onChangeEditorNote,
   onChangeThesisStatus,
   onChangeConfidenceInput,
+  onChangeParentBriefingSlug,
   onAddCheckpointRow,
   onUpdateCheckpointRow,
   onRemoveCheckpointRow,
@@ -288,6 +292,23 @@ export function BriefingEditorAuxSections({
                 </div>
               ))}
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-parent-briefing-slug"
+              className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
+            >
+              이전 글 슬러그 (이어지는 글로 연결할 때만 입력)
+            </label>
+            <input
+              id="edit-parent-briefing-slug"
+              type="text"
+              value={parentBriefingSlug}
+              onChange={(e) => onChangeParentBriefingSlug(e.target.value)}
+              placeholder="예: big-tech-ai-capex-fcf-negative-chip-demand"
+              className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+            />
           </div>
 
           <div>
