@@ -35,7 +35,7 @@ export interface InlinePatchResponse {
   updatedAt?: string;
 }
 
-interface InlineCommentEditorProps {
+export interface InlineCommentEditorProps {
   authenticated: boolean;
   enabled: boolean;
   modalOpen: boolean;

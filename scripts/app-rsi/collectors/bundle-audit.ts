@@ -403,6 +403,9 @@ function classifyBundleFile(relPosix: string): BundleFileMetric['category'] {
   if (relPosix.startsWith('_astro/') && /\.css$/i.test(relPosix)) {
     return 'client_css';
   }
+  if (relPosix.startsWith('_astro/') && /\.json$/i.test(relPosix)) {
+    return 'client_data_json';
+  }
   return 'static_asset';
 }
 
@@ -426,6 +429,10 @@ export function collectBundleAudit(
       largestClientChunk: null,
       totalClientCssRawBytes: 0,
       totalClientCssGzipBytes: 0,
+      totalClientDataJsonRawBytes: 0,
+      totalClientDataJsonGzipBytes: 0,
+      clientDataJsonCount: 0,
+      topClientDataJsonAssets: [],
       totalWorkerRawBytes: 0,
       totalWorkerGzipBytes: 0,
       largestWorkerChunk: null,
@@ -443,6 +450,7 @@ export function collectBundleAudit(
   const allFiles = walkFiles(distDir);
   const clientJs: BundleFileMetric[] = [];
   const clientCss: BundleFileMetric[] = [];
+  const clientDataJson: BundleFileMetric[] = [];
   const workerJs: BundleFileMetric[] = [];
   const workerNodeBuiltinLeaks: string[] = [];
   let totalStaticAssetBytes = 0;
@@ -468,6 +476,7 @@ export function collectBundleAudit(
 
     if (category === 'client_js') clientJs.push(metric);
     else if (category === 'client_css') clientCss.push(metric);
+    else if (category === 'client_data_json') clientDataJson.push(metric);
     else {
       workerJs.push(metric);
       workerNodeBuiltinLeaks.push(...detectWorkerNodeBuiltinLeaks(relPosix, buf.toString('utf-8')));
@@ -476,6 +485,7 @@ export function collectBundleAudit(
 
   clientJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
   clientCss.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
+  clientDataJson.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
   workerJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
   workerNodeBuiltinLeaks.sort();
 
@@ -483,6 +493,8 @@ export function collectBundleAudit(
   const totalClientJsGzipBytes = clientJs.reduce((s, f) => s + f.gzipBytes, 0);
   const totalClientCssRawBytes = clientCss.reduce((s, f) => s + f.rawBytes, 0);
   const totalClientCssGzipBytes = clientCss.reduce((s, f) => s + f.gzipBytes, 0);
+  const totalClientDataJsonRawBytes = clientDataJson.reduce((s, f) => s + f.rawBytes, 0);
+  const totalClientDataJsonGzipBytes = clientDataJson.reduce((s, f) => s + f.gzipBytes, 0);
   const totalWorkerRawBytes = workerJs.reduce((s, f) => s + f.rawBytes, 0);
   const totalWorkerGzipBytes = workerJs.reduce((s, f) => s + f.gzipBytes, 0);
 
@@ -493,6 +505,7 @@ export function collectBundleAudit(
   const totalClientJsGzipKb = bytesToKb(totalClientJsGzipBytes);
   const largestClientChunkGzipKb = largestClientChunk ? bytesToKb(largestClientChunk.gzipBytes) : 0;
   const totalClientCssGzipKb = bytesToKb(totalClientCssGzipBytes);
+  const totalClientDataJsonGzipKb = bytesToKb(totalClientDataJsonGzipBytes);
   const totalWorkerGzipKb = bytesToKb(totalWorkerGzipBytes);
 
   if (totalClientJsGzipKb > budgets.bundle.maxTotalClientJsGzipKb) {
@@ -510,6 +523,15 @@ export function collectBundleAudit(
       `Total client CSS gzip ${totalClientCssGzipKb} KB exceeds budget ${budgets.bundle.maxTotalClientCssGzipKb} KB`,
     );
   }
+  if (
+    typeof budgets.bundle.maxTotalClientDataJsonGzipKb === 'number' &&
+    clientDataJson.length > 0 &&
+    totalClientDataJsonGzipKb > budgets.bundle.maxTotalClientDataJsonGzipKb
+  ) {
+    budgetBreaches.push(
+      `Externalized client data JSON gzip ${totalClientDataJsonGzipKb} KB exceeds budget ${budgets.bundle.maxTotalClientDataJsonGzipKb} KB`,
+    );
+  }
   if (totalWorkerGzipKb > budgets.bundle.maxWorkerBundleGzipKb) {
     budgetBreaches.push(
       `Worker server bundle gzip ${totalWorkerGzipKb} KB exceeds budget ${budgets.bundle.maxWorkerBundleGzipKb} KB`,
@@ -524,6 +546,10 @@ export function collectBundleAudit(
     largestClientChunk,
     totalClientCssRawBytes,
     totalClientCssGzipBytes,
+    totalClientDataJsonRawBytes,
+    totalClientDataJsonGzipBytes,
+    clientDataJsonCount: clientDataJson.length,
+    topClientDataJsonAssets: clientDataJson.slice(0, 6),
     totalWorkerRawBytes,
     totalWorkerGzipBytes,
     largestWorkerChunk,

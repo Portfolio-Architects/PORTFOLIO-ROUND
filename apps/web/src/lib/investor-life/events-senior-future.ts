@@ -2015,7 +2015,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -buy,
             usStockDeltaMan: buy,
-            statsDelta: { literacy: 8, career: 3, health: 2 },
+            statsDelta: { literacy: 7, career: 3, health: 1 },
             investDepthDelta: 5,
             outcomeText: '자동화 도구의 편리함은 빌리되 위험 한도만큼은 내 손으로 직접 지켰습니다.',
           };
@@ -2069,7 +2069,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '이해할 수 있는 자산만 들고 편안히 지냅니다.',
         effect: {
           setAllocation: { cashPct: 50, krStockPct: 15, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { health: 5, happiness: 5, literacy: 3 },
+          statsDelta: { health: 8, happiness: 8, literacy: 4 },
           investDepthDelta: 1,
           outcomeText: '시대가 아무리 바뀌어도 내가 이해하는 자산만 쥔다는 기준을 끝까지 지켰습니다.',
         },

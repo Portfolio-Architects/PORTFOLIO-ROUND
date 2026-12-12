@@ -252,10 +252,12 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
     const pipelineTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck --workspace=packages/pipeline'));
     const webTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck --workspace=apps/web'));
     const appRsiTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck:app-rsi'));
+    const pipelineRsiTypecheckIdx = callOrder.findIndex((c) => c.includes('typecheck:pipeline-rsi'));
     expect(sharedBuildIdx).toBeGreaterThanOrEqual(0);
     expect(sharedBuildIdx).toBeLessThan(pipelineTypecheckIdx);
     expect(sharedBuildIdx).toBeLessThan(webTypecheckIdx);
     expect(sharedBuildIdx).toBeLessThan(appRsiTypecheckIdx);
+    expect(sharedBuildIdx).toBeLessThan(pipelineRsiTypecheckIdx);
   });
 
   it('번들 감사가 실제 gzip 크기를 계측하고 dist 부재와 예산 초과를 정확히 탐지한다', () => {
@@ -277,6 +279,11 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       ).join('');
       fs.writeFileSync(path.join(distDir, '_astro', 'InvestorLifeSim.abc.js'), noisyChunk, 'utf-8');
       fs.writeFileSync(path.join(distDir, '_astro', 'main.css'), 'body{margin:0}', 'utf-8');
+      fs.writeFileSync(
+        path.join(distDir, '_astro', 'event-copy.deadbeef.json'),
+        JSON.stringify(['외부화 텍스트 데이터']),
+        'utf-8',
+      );
       fs.writeFileSync(path.join(distDir, '_worker.js', 'chunks', 'srv.mjs'), noisyChunk, 'utf-8');
 
       const tightBudgets: EngineeringBudgets = {
@@ -291,6 +298,10 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       const audit = collectBundleAudit(tightBudgets, { repoRoot: tmpDir, distDir });
       expect(audit.available).toBe(true);
       expect(audit.clientJsCount).toBe(1);
+      expect(audit.clientDataJsonCount).toBe(1);
+      expect(audit.totalClientDataJsonRawBytes).toBeGreaterThan(0);
+      expect(audit.totalClientDataJsonGzipBytes).toBeGreaterThan(0);
+      expect(audit.topClientDataJsonAssets?.[0]?.path).toBe('_astro/event-copy.deadbeef.json');
       expect(audit.workerChunkCount).toBe(1);
       expect(audit.largestClientChunk?.path).toBe('_astro/InvestorLifeSim.abc.js');
       expect(audit.totalClientJsGzipBytes).toBeGreaterThan(40 * 1024);
@@ -1485,7 +1496,7 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       expect(caughtAudit.codeHygiene.consoleLogInSrcCount).toBe(2);
       expect(caughtAudit.codeHygiene.rawSetHtmlCount).toBe(1);
 
-      // 3. collectQualityGates directly runs scripts/app-rsi typecheck without altering build/unit test workspace counts
+      // 3. collectQualityGates directly runs scripts/app-rsi & scripts/pipeline-rsi typecheck without altering build/unit test workspace counts
       const invokedCommands: string[] = [];
       const gatesWithAppRsiTc = collectQualityGates({
         runner: (cmd, args) => {
@@ -1494,15 +1505,30 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
         },
       });
       expect(invokedCommands).toContain('npm run typecheck:app-rsi');
+      expect(invokedCommands).toContain('npm run typecheck:pipeline-rsi');
       expect(gatesWithAppRsiTc.typecheck.workspaces.map((w) => w.label)).toEqual([
         'packages/shared',
         'packages/pipeline',
         'apps/web',
         'scripts/app-rsi',
+        'scripts/pipeline-rsi',
       ]);
+      expect(gatesWithAppRsiTc.typecheck.workspaces.map((w) => w.id)).toContain(
+        'typecheck:scripts/pipeline-rsi',
+      );
       expect(gatesWithAppRsiTc.build.workspaces).toHaveLength(3);
       expect(gatesWithAppRsiTc.unitTests.workspaces).toHaveLength(3);
       expect(gatesWithAppRsiTc.unitTests.totalTestsPassed).toBe(75);
+
+      const skippedTc = collectQualityGates({
+        skipLint: true,
+        skipBuild: true,
+        skipTypecheck: true,
+        skipTests: true,
+      });
+      expect(skippedTc.typecheck.workspaces.map((w) => w.id)).toContain(
+        'typecheck:scripts/pipeline-rsi',
+      );
 
       const failedAppRsiTc = collectQualityGates({
         runner: (cmd, args) => {
@@ -1522,6 +1548,27 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       expect(
         failedAppRsiTc.typecheck.workspaces.find((w) => w.label === 'scripts/app-rsi')?.status,
       ).toBe('failed');
+
+      const failedPipelineRsiTc = collectQualityGates({
+        runner: (cmd, args) => {
+          const joined = `${cmd} ${args.join(' ')}`;
+          if (joined.includes('typecheck:pipeline-rsi')) {
+            return {
+              exitCode: 2,
+              stdout: 'scripts/pipeline-rsi/cli.ts(1,1): error TS2322: Bad pipeline-rsi type',
+              stderr: '',
+              durationMs: 120,
+            };
+          }
+          return createPassingCommandRunner()(cmd, args, '');
+        },
+      });
+      expect(failedPipelineRsiTc.typecheck.status).toBe('failed');
+      const failedPipelineRsiTarget = failedPipelineRsiTc.typecheck.workspaces.find(
+        (w) => w.id === 'typecheck:scripts/pipeline-rsi',
+      );
+      expect(failedPipelineRsiTarget?.status).toBe('failed');
+      expect(failedPipelineRsiTarget?.errorExcerpt).toContain('TS2322');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -2053,6 +2100,121 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       expect(
         invGate?.details.some((d) => d.includes('Worker bundle leaks forbidden Node builtins')),
       ).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('외부화 데이터 JSON(_astro/*.json) 예산 상한 위반·점수 감점·Anti-Goodhart 해제 차단 및 단조 예산 강화를 검증한다', async () => {
+    const dir = createSyntheticCleanRepo();
+    try {
+      // Seed an incompressible ~90KB gzip _astro/event-copy.json asset and a healthy pipeline RSI report
+      const highEntropyJson = JSON.stringify(
+        Array.from({ length: 18_000 }, (_, i) => ((i * 2654435761) >>> 0).toString(36)),
+      );
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/dist/_astro/event-copy.feedbeef.json'),
+        highEntropyJson,
+        'utf-8',
+      );
+      fs.mkdirSync(path.join(dir, 'editorial/pipeline-reports'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'editorial/pipeline-reports/latest-diagnosis.json'),
+        JSON.stringify({
+          generatedAt: new Date().toISOString(),
+          score: { totalScore: 100 },
+          golden: { accuracyPct: 100 },
+          editorialStyle: { recallPct: 100 },
+          tasteWiring: { promptWritingChoiceSharePct: 83.33 },
+          feedbackLoop: { pendingEditLogCount: 0 },
+          topBottlenecks: [],
+        }),
+        'utf-8',
+      );
+
+      // 1. Tight budget triggers breach, bottleneck, Axis 3 penalty, and '초과' in markdown
+      const strictBudgets: EngineeringBudgets = {
+        ...structuredClone(DEFAULT_ENGINEERING_BUDGETS),
+        bundle: {
+          ...DEFAULT_ENGINEERING_BUDGETS.bundle,
+          maxTotalClientDataJsonGzipKb: 10,
+        },
+      };
+      const breachedReport = await evaluateAppEngineering({
+        repoRoot: dir,
+        budgetsOverride: strictBudgets,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+      expect(
+        breachedReport.bundle.budgetBreaches.some((b) => b.includes('Externalized client data JSON')),
+      ).toBe(true);
+      expect(
+        breachedReport.topBottlenecks.some((b) => b.id === 'perf_client_data_json_oversized'),
+      ).toBe(true);
+      const perfAxisBreached = breachedReport.score.axes.find(
+        (a) => a.id === 'performance_bundle',
+      )!.score;
+      expect(perfAxisBreached).toBeLessThan(18);
+      const breachedMd = formatEngineeringReportMarkdown(breachedReport, []);
+      expect(breachedMd).toContain('| 10 KB | 초과 |');
+
+      // 2. Compliant budget passes cleanly and --ratchet initializes uncapped -> capped AND tightens minPipelineHealthScore
+      const uncappedBudgets: EngineeringBudgets = structuredClone(DEFAULT_ENGINEERING_BUDGETS);
+      delete uncappedBudgets.bundle.maxTotalClientDataJsonGzipKb;
+      const compliantReport = await evaluateAppEngineering({
+        repoRoot: dir,
+        budgetsOverride: uncappedBudgets,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+      expect(compliantReport.score.axes.find((a) => a.id === 'performance_bundle')?.score).toBe(18);
+
+      const ratcheted = computeRatchetedBudgets(uncappedBudgets, compliantReport, '2026-12-11');
+      expect(ratcheted.changed).toBe(true);
+      expect(typeof ratcheted.nextBudgets.bundle.maxTotalClientDataJsonGzipKb).toBe('number');
+      expect(ratcheted.nextBudgets.bundle.maxTotalClientDataJsonGzipKb!).toBeGreaterThan(0);
+      expect(ratcheted.nextBudgets.rsi.minPipelineHealthScore).toBe(95);
+      expect(detectBudgetLoosening(uncappedBudgets, ratcheted.nextBudgets)).toEqual([]);
+
+      // 3. Anti-Goodhart blocks removing OR raising maxTotalClientDataJsonGzipKb once capped
+      const capRemoved = structuredClone(ratcheted.nextBudgets);
+      delete capRemoved.bundle.maxTotalClientDataJsonGzipKb;
+      expect(
+        detectBudgetLoosening(ratcheted.nextBudgets, capRemoved).some((v) =>
+          v.includes('maxTotalClientDataJsonGzipKb'),
+        ),
+      ).toBe(true);
+
+      const capRaised = structuredClone(ratcheted.nextBudgets);
+      capRaised.bundle.maxTotalClientDataJsonGzipKb =
+        (ratcheted.nextBudgets.bundle.maxTotalClientDataJsonGzipKb ?? 100) + 50;
+      expect(
+        detectBudgetLoosening(ratcheted.nextBudgets, capRaised).some((v) =>
+          v.includes('maxTotalClientDataJsonGzipKb'),
+        ),
+      ).toBe(true);
+
+      // 4. Ratchet refuses to tighten budgets from reports with failing static/security/hygiene invariants
+      const invalidSchemaReport: EngineeringReport = structuredClone(compliantReport);
+      invalidSchemaReport.staticAudit.editorialSchemasValid = false;
+      expect(computeRatchetedBudgets(uncappedBudgets, invalidSchemaReport).changed).toBe(false);
+
+      const unguardedApiReport: EngineeringReport = structuredClone(compliantReport);
+      unguardedApiReport.staticAudit.routeInventory.unguardedMutationApis = ['/api/unguarded'];
+      expect(computeRatchetedBudgets(uncappedBudgets, unguardedApiReport).changed).toBe(false);
+
+      const focusedTestReport: EngineeringReport = structuredClone(compliantReport);
+      focusedTestReport.staticAudit.codeHygiene.focusedTestCount = 1;
+      expect(computeRatchetedBudgets(uncappedBudgets, focusedTestReport).changed).toBe(false);
+
+      // Stale pipeline RSI report does not ratchet minPipelineHealthScore
+      const stalePipeReport: EngineeringReport = structuredClone(compliantReport);
+      stalePipeReport.staticAudit.subDomainRsi.pipelineRsi.ageDays = 30;
+      const stalePipeRatchet = computeRatchetedBudgets(uncappedBudgets, stalePipeReport, '2026-12-11');
+      expect(
+        stalePipeRatchet.changes.some((c) => c.field === 'rsi.minPipelineHealthScore'),
+      ).toBe(false);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

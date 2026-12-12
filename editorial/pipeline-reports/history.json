@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "pipe-20261211151757",
+      "timestamp": "2026-12-11T15:17:57.926Z",
+      "evaluationMode": "in_process_fast",
+      "totalScore": 100,
+      "coreInProcessScore": 100,
+      "goldenAccuracyPct": 100,
+      "prefilterF1Pct": 100,
+      "styleRecallPct": 100,
+      "promptWritingChoiceSharePct": 83.33,
+      "pendingEditLogCount": 0,
+      "bottleneckCount": 0
+    },
+    {
+      "id": "pipe-20261211173021",
+      "timestamp": "2026-12-11T17:30:21.348Z",
+      "evaluationMode": "full_with_shell",
+      "totalScore": 100,
+      "coreInProcessScore": 100,
+      "goldenAccuracyPct": 100,
+      "prefilterF1Pct": 100,
+      "styleRecallPct": 100,
+      "promptWritingChoiceSharePct": 83.33,
+      "pendingEditLogCount": 0,
+      "bottleneckCount": 0
+    }
+  ]
+}

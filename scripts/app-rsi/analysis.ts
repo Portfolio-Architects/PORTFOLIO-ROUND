@@ -210,33 +210,42 @@ export function extractEngineeringBottlenecks(input: {
   if (bundle.available && bundle.budgetBreaches.length > 0) {
     for (const breach of bundle.budgetBreaches) {
       const isInvestorLifeChunk = /InvestorLifeSim|engine_/i.test(breach);
+      const isDataJson = /Externalized client data JSON/i.test(breach);
       const isWorker = /Worker server bundle/i.test(breach);
       items.push({
         id: isInvestorLifeChunk
           ? 'perf_investor_life_bundle_oversized'
-          : isWorker
-            ? 'perf_worker_bundle_oversized'
-            : 'perf_client_bundle_oversized',
-        domain: isInvestorLifeChunk ? 'investor_life' : 'infra_security',
+          : isDataJson
+            ? 'perf_client_data_json_oversized'
+            : isWorker
+              ? 'perf_worker_bundle_oversized'
+              : 'perf_client_bundle_oversized',
+        domain: isInvestorLifeChunk || isDataJson ? 'investor_life' : 'infra_security',
         axis: 'performance_bundle',
-        severity: isInvestorLifeChunk || isWorker ? 'high' : 'medium',
-        impactScore: isInvestorLifeChunk ? 82 : 74,
+        severity: isInvestorLifeChunk || isDataJson || isWorker ? 'high' : 'medium',
+        impactScore: isInvestorLifeChunk ? 82 : isDataJson ? 76 : 74,
         title: isInvestorLifeChunk
           ? '투자 인생 시뮬레이션 클라이언트 번들 예산 초과'
-          : isWorker
-            ? 'Cloudflare Worker 서버 번들 크기 예산 초과'
-            : '클라이언트 번들 크기 예산 초과',
+          : isDataJson
+            ? '외부화 클라이언트 데이터 JSON 예산 초과'
+            : isWorker
+              ? 'Cloudflare Worker 서버 번들 크기 예산 초과'
+              : '클라이언트 번들 크기 예산 초과',
         metric: breach,
         evidence: breach,
         recommendedAction: isInvestorLifeChunk
           ? '투자 인생 이벤트 데이터 풀과 차트·아카이브 UI를 동적 import로 지연 분할해 초기 하이드레이션 JS를 줄인다.'
-          : '큰 의존성과 페이지 전용 코드를 지연 로딩으로 분리해 초기 전송량을 줄인다.',
+          : isDataJson
+            ? '외부화된 _astro/*.json 자산의 중복 문자열을 줄이거나 지연 로딩 단위로 분할해 데이터 JSON 예산을 맞춘다.'
+            : '큰 의존성과 페이지 전용 코드를 지연 로딩으로 분리해 초기 전송량을 줄인다.',
         targetFiles: isInvestorLifeChunk
           ? [
               'apps/web/src/components/investor-life/InvestorLifeSim.tsx',
               'apps/web/src/lib/investor-life/engine.ts',
             ]
-          : ['apps/web/astro.config.mjs'],
+          : isDataJson
+            ? ['scripts/investor-life-event-copy-plugin.mjs', 'apps/web/astro.config.mjs']
+            : ['apps/web/astro.config.mjs'],
       });
     }
   } else if (!bundle.available) {
@@ -370,9 +379,76 @@ export function extractEngineeringBottlenecks(input: {
       metric: `${staticAudit.subDomainRsi.editorialWriting.choiceLogCount}건 (권장 상한 ${budgets.rsi.maxTasteChoiceLogEntries}건)`,
       evidence: `editorial/taste-profile.json에 choiceLog ${staticAudit.subDomainRsi.editorialWriting.choiceLogCount}건이 누적되어 프롬프트 절단 위험이 커졌다.`,
       recommendedAction:
-        'AGENTS.md 주기적 압축 프로토콜에 따라 승격이 끝난 구형 choiceLog를 압축 정리하고 중복 가설을 정돈한다.',
+        'npm run rsi:pipeline -- --compress-taste --apply 로 승격이 끝난 구형 choiceLog와 중복 가설을 압축한다.',
       targetFiles: ['editorial/taste-profile.json', 'AGENTS.md'],
     });
+  }
+
+  const pipeRsi = staticAudit.subDomainRsi.pipelineRsi;
+  if (pipeRsi && !pipeRsi.reportPresent) {
+    items.push({
+      id: 'rsi_pipeline_report_missing',
+      domain: 'pipeline',
+      axis: 'rsi_operations',
+      severity: 'low',
+      impactScore: 40,
+      title: '글생성 파이프라인 RSI 진단 리포트 미생성',
+      metric: 'latest-diagnosis.json 없음',
+      evidence: 'editorial/pipeline-reports/latest-diagnosis.json 파일이 없어 파이프라인 건강도를 추적할 수 없다.',
+      recommendedAction: 'npm run rsi:pipeline -- --cycle --offline 로 초기 파이프라인 진단을 생성한다.',
+      targetFiles: ['editorial/pipeline-reports/latest-diagnosis.json'],
+    });
+  } else if (pipeRsi?.reportPresent) {
+    const minPipeFloor = budgets.rsi.minPipelineHealthScore ?? 85;
+    const maxPipeAge = budgets.rsi.maxPipelineReportAgeDays ?? 14;
+    if (pipeRsi.healthScore !== null && pipeRsi.healthScore < minPipeFloor) {
+      items.push({
+        id: 'rsi_pipeline_health_below_budget',
+        domain: 'pipeline',
+        axis: 'rsi_operations',
+        severity: 'high',
+        impactScore: 80,
+        title: '글생성 파이프라인 RSI 건강도 기준 미달',
+        metric: `${pipeRsi.healthScore}/100 (기준 ${minPipeFloor}점 이상, 병목 ${pipeRsi.bottleneckCount}건)`,
+        evidence: `골든 ${pipeRsi.goldenAccuracyPct ?? 'N/A'}%, 문체 탐지 ${pipeRsi.styleRecallPct ?? 'N/A'}%, 글쓰기 축 비중 ${pipeRsi.promptWritingChoiceSharePct ?? 'N/A'}%`,
+        recommendedAction:
+          'npm run rsi:pipeline -- --diagnose 로 파이프라인 병목을 확인하고 회귀를 수정한다.',
+        targetFiles: [
+          'packages/pipeline/src/ai/gates.ts',
+          'packages/pipeline/src/ai/prompts.ts',
+          'editorial/taste-profile.json',
+        ],
+      });
+    }
+    if (pipeRsi.ageDays !== null && pipeRsi.ageDays > maxPipeAge) {
+      items.push({
+        id: 'rsi_pipeline_report_stale',
+        domain: 'pipeline',
+        axis: 'rsi_operations',
+        severity: 'low',
+        impactScore: 42,
+        title: '글생성 파이프라인 RSI 진단 리포트 경과일 초과',
+        metric: `경과 ${pipeRsi.ageDays}일 (기준 ${maxPipeAge}일 이하)`,
+        evidence: `마지막 진단 시각 ${pipeRsi.generatedAt ?? 'unknown'}`,
+        recommendedAction: 'npm run rsi:pipeline -- --cycle --offline 로 최신 파이프라인 진단을 갱신한다.',
+        targetFiles: ['editorial/pipeline-reports/latest-diagnosis.json'],
+      });
+    }
+    if (pipeRsi.pendingEditLogCount > 0) {
+      items.push({
+        id: 'rsi_pipeline_pending_edit_logs',
+        domain: 'pipeline',
+        axis: 'rsi_operations',
+        severity: 'low',
+        impactScore: 44,
+        title: '미추출 briefing_edit_logs 운영자 수정 기록 대기 중',
+        metric: `미처리 ${pipeRsi.pendingEditLogCount}건`,
+        evidence: '운영자가 발행 글을 직접 수정한 기록이 editorial/taste-profile.json 에 아직 추출되지 않았다.',
+        recommendedAction:
+          'npm run rsi:pipeline -- --extract-edits --local --apply 로 수정 로그 후보를 추출·반영한다.',
+        targetFiles: ['editorial/taste-profile.json', 'editorial/pipeline-rsi-state.json'],
+      });
+    }
   }
 
   if (staticAudit.codeHygiene.oversizedFiles.length > budgets.codeQuality.maxOversizedFiles) {
@@ -429,6 +505,7 @@ export function extractEngineeringBottlenecks(input: {
         'editorial/app-engineering-budgets.json',
         'editorial/app-rsi-taste.json',
         'editorial/investor-life-taste.json',
+        'editorial/pipeline-rsi-state.json',
         'editorial/taste-profile.json',
       ],
     });
@@ -563,6 +640,7 @@ export function buildDomainHealthMatrix(input: {
         (w) => w.workspace === 'packages/pipeline',
       );
       const w = staticAudit.subDomainRsi.editorialWriting;
+      const p = staticAudit.subDomainRsi.pipelineRsi;
       highlights.push(
         pipeTests
           ? `파이프라인 테스트 ${pipeTests.testsPassed}통과/${pipeTests.testsFailed}실패`
@@ -571,6 +649,11 @@ export function buildDomainHealthMatrix(input: {
       highlights.push(
         `글쓰기 규칙 ${w.confirmedRuleCount}건, 선택 로그 ${w.choiceLogCount}건${w.needsCompression ? ' (압축 권장)' : ''}`,
       );
+      if (p?.reportPresent) {
+        highlights.push(
+          `파이프라인 RSI ${p.healthScore ?? 'N/A'}/100 (병목 ${p.bottleneckCount}건, 누적 ${p.cycleCount}사이클)`,
+        );
+      }
     } else if (domain === 'infra_security') {
       highlights.push(
         `전역 보안 헤더 ${staticAudit.securityHeaders.presentHeaders.length}/4종, 마이그레이션 ${staticAudit.migrations.count}건`,

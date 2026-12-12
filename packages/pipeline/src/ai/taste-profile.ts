@@ -47,7 +47,47 @@ export type ActiveTasteHypothesis = z.infer<typeof ActiveTasteHypothesisSchema>;
 export type TasteChoiceEntry = z.infer<typeof TasteChoiceEntrySchema>;
 export type EditorialTasteProfile = z.infer<typeof EditorialTasteProfileSchema>;
 
-const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 8000;
+export const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 8000;
+
+export const NON_WRITING_TASTE_AXES = new Set<string>(['ui_copy', 'ui_layout']);
+
+export function isWritingTasteAxis(axis: string): boolean {
+  const normalized = axis.trim().toLowerCase();
+  return !normalized.startsWith('ui_') && !NON_WRITING_TASTE_AXES.has(normalized);
+}
+
+export interface TasteProfileAxisStats {
+  totalRules: number;
+  writingRules: number;
+  nonWritingRules: number;
+  totalHypotheses: number;
+  writingHypotheses: number;
+  totalChoices: number;
+  writingChoices: number;
+  nonWritingChoices: number;
+  writingChoiceSharePct: number;
+}
+
+export function getTasteProfileAxisStats(profile: EditorialTasteProfile): TasteProfileAxisStats {
+  const writingRules = profile.confirmedRules.filter((r) => isWritingTasteAxis(r.axis)).length;
+  const writingHypotheses = profile.activeHypotheses.filter((h) => isWritingTasteAxis(h.axis)).length;
+  const writingChoices = profile.choiceLog.filter((c) => isWritingTasteAxis(c.axis)).length;
+  const totalChoices = profile.choiceLog.length;
+  const writingChoiceSharePct =
+    totalChoices > 0 ? Number(((writingChoices / totalChoices) * 100).toFixed(1)) : 100;
+
+  return {
+    totalRules: profile.confirmedRules.length,
+    writingRules,
+    nonWritingRules: profile.confirmedRules.length - writingRules,
+    totalHypotheses: profile.activeHypotheses.length,
+    writingHypotheses,
+    totalChoices,
+    writingChoices,
+    nonWritingChoices: totalChoices - writingChoices,
+    writingChoiceSharePct,
+  };
+}
 
 /**
  * Loads `editorial/taste-profile.json` from the repo root so automated daily draft generation
@@ -67,26 +107,99 @@ export function loadEditorialTasteProfile(workspaceRoot?: string): EditorialTast
   }
 }
 
+export function saveEditorialTasteProfile(
+  profile: EditorialTasteProfile,
+  workspaceRootOrFilePath?: string,
+): string {
+  const validated = EditorialTasteProfileSchema.parse(profile);
+  const targetPath =
+    workspaceRootOrFilePath && workspaceRootOrFilePath.endsWith('.json')
+      ? workspaceRootOrFilePath
+      : path.join(
+          workspaceRootOrFilePath ?? resolveWorkspaceRoot(),
+          'editorial',
+          'taste-profile.json',
+        );
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  return targetPath;
+}
+
+export interface FormatTasteProfileOptions {
+  maxChoices?: number;
+  maxHypotheses?: number;
+  maxChars?: number;
+  axisScope?: 'writing_only' | 'writing_first' | 'all';
+}
+
+export function selectChoicesForPrompt(
+  choiceLog: readonly TasteChoiceEntry[],
+  maxChoices: number,
+  axisScope: 'writing_only' | 'writing_first' | 'all' = 'writing_first',
+): TasteChoiceEntry[] {
+  if (maxChoices <= 0 || choiceLog.length === 0) return [];
+
+  if (axisScope === 'all') {
+    return choiceLog.slice(-maxChoices).reverse();
+  }
+
+  const writingChoices = choiceLog.filter((c) => isWritingTasteAxis(c.axis));
+  if (axisScope === 'writing_only') {
+    return writingChoices.slice(-maxChoices).reverse();
+  }
+
+  // writing_first: fill prompt slots with writing-axis choices first so ui_copy/ui_layout logs
+  // never crowd out writing choices. If the most recent choiceLog entry is non-writing, keep it
+  // in the final slot (when maxChoices >= 1) for backward compatibility while writing choices lead.
+  const latestEntry = choiceLog[choiceLog.length - 1]!;
+  const latestIsWriting = isWritingTasteAxis(latestEntry.axis);
+
+  if (latestIsWriting) {
+    const selected = writingChoices.slice(-maxChoices).reverse();
+    return selected;
+  }
+
+  const writingQuota = Math.max(0, maxChoices - 1);
+  const selectedWriting = writingQuota > 0 ? writingChoices.slice(-writingQuota).reverse() : [];
+  return [...selectedWriting, latestEntry];
+}
+
 export function formatTasteProfileForPrompt(
   profile: EditorialTasteProfile,
-  options: { maxChoices?: number; maxHypotheses?: number; maxChars?: number } = {},
+  options: FormatTasteProfileOptions = {},
 ): string {
   const maxChoices = options.maxChoices ?? 6;
   const maxHypotheses = options.maxHypotheses ?? 8;
   const maxChars = options.maxChars ?? DEFAULT_MAX_PROFILE_PROMPT_CHARS;
+  const axisScope = options.axisScope ?? 'writing_first';
 
   const blocks: string[] = [];
 
-  if (profile.confirmedRules.length > 0) {
+  const filteredRules =
+    axisScope === 'all'
+      ? profile.confirmedRules
+      : profile.confirmedRules.filter((r) => isWritingTasteAxis(r.axis));
+  const rulesToUse =
+    axisScope === 'writing_first' && filteredRules.length === 0
+      ? profile.confirmedRules
+      : filteredRules;
+
+  if (rulesToUse.length > 0) {
     blocks.push(
       [
         '[선택 로그에서 승격된 확정 문체 기준]',
-        ...profile.confirmedRules.map((r) => `- (${r.axis}) ${r.rule}`),
+        ...rulesToUse.map((r) => `- (${r.axis}) ${r.rule}`),
       ].join('\n'),
     );
   }
 
-  const hypotheses = [...profile.activeHypotheses]
+  const hypPool =
+    axisScope === 'all'
+      ? profile.activeHypotheses
+      : profile.activeHypotheses.filter((h) => isWritingTasteAxis(h.axis));
+  const effectiveHypPool =
+    axisScope === 'writing_first' && hypPool.length === 0 ? profile.activeHypotheses : hypPool;
+  const hypotheses = [...effectiveHypPool]
     .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || b.evidenceCount - a.evidenceCount)
     .slice(0, maxHypotheses);
   if (hypotheses.length > 0) {
@@ -98,7 +211,7 @@ export function formatTasteProfileForPrompt(
     );
   }
 
-  const recentChoices = profile.choiceLog.slice(-maxChoices).reverse();
+  const recentChoices = selectChoicesForPrompt(profile.choiceLog, maxChoices, axisScope);
   if (recentChoices.length > 0) {
     const lines = recentChoices.map((c) => {
       const firstRejected = c.rejected[0] ? ` / 비선택 예: "${c.rejected[0]}"` : '';

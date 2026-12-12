@@ -1,15 +1,25 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import {
   GA4_IGNORE_STORAGE_KEY,
   type CheckpointItem,
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
+import type { BriefingEditorModalProps } from './BriefingEditorModal.tsx';
+import type { InlineCommentEditorProps } from './InlineCommentEditor.js';
 
-const LazyInlineCommentEditor = lazy(() =>
-  import('./InlineCommentEditor.js').then((mod) => ({ default: mod.InlineCommentEditor })),
+const LazyInlineCommentEditor = lazy(
+  (): Promise<{ default: ComponentType<InlineCommentEditorProps> }> =>
+    import.meta.env.SSR && import.meta.env.PROD
+      ? Promise.resolve({ default: () => null })
+      : import('./InlineCommentEditor.js').then((mod) => ({ default: mod.InlineCommentEditor })),
 );
-const LazyBriefingEditorModal = lazy(() => import('./BriefingEditorModal.tsx'));
+const LazyBriefingEditorModal = lazy(
+  (): Promise<{ default: ComponentType<BriefingEditorModalProps> }> =>
+    import.meta.env.SSR && import.meta.env.PROD
+      ? Promise.resolve({ default: () => null })
+      : import('./BriefingEditorModal.tsx'),
+);
 
 export interface EditableBriefingData {
   slug: string;
@@ -50,8 +60,15 @@ export function BriefingInlineEditor({
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [localDevBypass, setLocalDevBypass] = useState(initialLocalDevBypass);
   const [open, setOpen] = useState(initialOpen);
+  const [hydrated, setHydrated] = useState(false);
   const [quickEditEnabled, setQuickEditEnabled] = useState(true);
   const [savedBriefing, setSavedBriefing] = useState<EditableBriefingData>(briefing);
+
+  // Mount browser-only lazy editor portals strictly after hydration so SSR (which stubs
+  // them to () => null for Worker bundle slimness) never triggers React #418 on ?edit=1.
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   // Automatically mark owner devices to skip GA4 once authenticated in production
   useEffect(() => {
@@ -195,7 +212,7 @@ export function BriefingInlineEditor({
         </div>
       )}
 
-      {authenticated && (
+      {hydrated && authenticated && (
         <Suspense fallback={null}>
           <LazyInlineCommentEditor
             authenticated={authenticated}
@@ -208,7 +225,7 @@ export function BriefingInlineEditor({
         </Suspense>
       )}
 
-      {open && (
+      {hydrated && open && (
         <Suspense fallback={null}>
           <LazyBriefingEditorModal
             savedBriefing={savedBriefing}

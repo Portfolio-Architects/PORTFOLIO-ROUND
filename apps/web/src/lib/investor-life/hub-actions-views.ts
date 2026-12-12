@@ -571,7 +571,7 @@ function getGrowthAxisActions(state: LifeSimState): HubActionView[] {
       subtitle: '행복과 보람을 채우고 인생 기록의 깊이를 더합니다',
       alreadyUsed: used.has('growth_legacy_share'),
     });
-  } else if (state.activeArcIds.length < 2 && year >= 1975 && age >= 25 && age <= 46) {
+  } else if (state.activeArcIds.length < 2 && year >= 1975 && age >= 28 && age <= 46) {
     actions.push({
       id: 'growth_open_arc',
       axis: 'growth',

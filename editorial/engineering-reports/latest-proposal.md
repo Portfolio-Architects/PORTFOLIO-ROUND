@@ -1,31 +1,37 @@
 # 다음 앱 단위 RSI 개선 제안서
 
-생성 시각 2026-12-10T07:44:52.744Z / 생성기 deterministic / 대상 도메인 투자 인생 시뮬레이션
+생성 시각 2026-12-11T17:33:03.955Z / 생성기 deterministic / 대상 도메인 앱 공통 구조와 품질 게이트
 
 ## 사이클 목표와 근거
 
-**투자 인생 시뮬레이션 핵심 병목 해소 (투자 인생 시뮬레이션 클라이언트 번들 예산 초과)**
+**검증된 기준선 대비 예산 상한 조이기와 E2E 회귀 검증 강화**
 
-[high] 투자 인생 시뮬레이션 클라이언트 번들 예산 초과: Largest client chunk _astro/InvestorLifeSim.GfLCmAxT.js (304.1 KB gzip / 1081.9 KB raw) exceeds budget 160 KB
+현재 보고서에 열린 병목이 없으므로 번들 크기와 정적 위생 예산을 한 단계 조이고 E2E 검증으로 회귀 방어선을 강화한다.
 
-- 대상 축: performance_bundle
-- 연결 병목 ID: `perf_investor_life_bundle_oversized`
+- 대상 축: test_verification, rsi_operations
+- 연결 병목 ID: `budget_ratchet_opportunity`
 
 ## 기대 지표 변화
 
-- 투자 인생 시뮬레이션 클라이언트 번들 예산 초과 해소 (Largest client chunk _astro/InvestorLifeSim.GfLCmAxT.js (304.1 KB gzip / 1081.9 KB raw) exceeds budget 160 KB -> 정상 기준 충족)
+- app-engineering-budgets.json 예산 상한 1단계 강화
+- Playwright E2E 전 시나리오 통과 확인
 
 ## 실행 단계
 
 ### 1단계
 
-- 작업: 투자 인생 이벤트 데이터 풀과 차트·아카이브 UI를 동적 import로 지연 분할해 초기 하이드레이션 JS를 줄인다.
-- 대상 파일: `apps/web/src/components/investor-life/InvestorLifeSim.tsx`, `apps/web/src/lib/investor-life/engine.ts`
+- 작업: npm run rsi:app -- --ratchet --apply 로 현재 실측 기준에 맞춰 예산을 강화한다.
+- 대상 파일: `editorial/app-engineering-budgets.json`
 - 검증: `npm run rsi:app -- --verify --offline`
+
+### 2단계
+
+- 작업: Playwright 데스크톱과 모바일 E2E 스위트를 실행해 회귀가 없음을 확인한다.
+- 대상 파일: `apps/web/e2e/public-flow.spec.ts`, `apps/web/e2e/tools-flow.spec.ts`
+- 검증: `npm run test:e2e`
 
 ## 회귀 방어와 롤백 계획
 
-- 롤백 방법: 개선 커밋 전 git diff 범위만 되돌리고 npm run rsi:app -- --verify --offline 로 기준선 복원을 확인한다.
-- 회귀 방어: npm run lint && npm run typecheck && npm test && npm run build 전부 통과
-- 회귀 방어: editorial/app-engineering-budgets.json 예산 완화 금지 및 억제 주석 증가 0건
-- 회귀 방어: 기존 단위 테스트 개수 감소 금지 및 E2E 핵심 플로우 유지
+- 롤백 방법: git checkout -- editorial/app-engineering-budgets.json 으로 직전 예산 기준선으로 복원한다.
+- 회귀 방어: npm run lint 및 npm run typecheck 0 errors 유지
+- 회귀 방어: 전체 단위 테스트 수 감소 금지 및 억제 주석 증가 0건

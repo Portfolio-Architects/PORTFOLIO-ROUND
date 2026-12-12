@@ -73,11 +73,25 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
     await page.getByTestId('il-start-life-btn').click();
     await expect(page.getByTestId('il-playing-stage')).toBeVisible();
 
-    for (let guard = 0; guard < 140; guard += 1) {
+    for (let guard = 0; guard < 220; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
       const beatBtn = page.getByTestId('il-result-beat-continue');
       if (await beatBtn.isVisible()) {
         await beatBtn.click();
+        continue;
+      }
+      const hubPanel = page.getByTestId('il-hub-panel');
+      if (await hubPanel.isVisible()) {
+        if (guard % 4 === 0) {
+          const enabledAction = page
+            .locator('[data-testid^="il-hub-action-"]:not([disabled])')
+            .first();
+          if (await enabledAction.isVisible()) {
+            await enabledAction.click();
+            continue;
+          }
+        }
+        await page.getByTestId('il-advance-time-btn').click();
         continue;
       }
       const choices = page.locator('[data-testid^="il-choice-"]');

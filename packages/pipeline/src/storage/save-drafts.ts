@@ -263,6 +263,7 @@ export async function fetchIngestState(
   siteUrl: string,
   ingestToken: string,
   fetchFn: typeof fetch = fetch,
+  options: { throwOnError?: boolean } = {},
 ): Promise<RemoteIngestState> {
   const empty: RemoteIngestState = {
     urlHashes: new Set(),
@@ -278,7 +279,15 @@ export async function fetchIngestState(
       },
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return empty;
+    if (!res.ok) {
+      if (options.throwOnError) {
+        const body = await res.text().catch(() => '');
+        throw new Error(
+          `GET ${endpoint} failed (HTTP ${res.status}): ${body.slice(0, 200) || res.statusText}`,
+        );
+      }
+      return empty;
+    }
     const json = (await res.json()) as {
       urlHashes?: unknown;
       recentPublished?: unknown;
@@ -314,6 +323,7 @@ export async function fetchIngestState(
       ? json.recentEditDiffs
           .filter(
             (r): r is {
+              id?: string;
               slug: string;
               title?: string;
               editReason?: string;
@@ -336,6 +346,7 @@ export async function fetchIngestState(
                 typeof (d as { after?: unknown }).after === 'string',
             );
             return {
+              ...(typeof r.id === 'string' && r.id.trim() ? { id: r.id.trim() } : {}),
               slug: r.slug,
               title: typeof r.title === 'string' && r.title.trim() ? r.title : r.slug,
               editReason: typeof r.editReason === 'string' && r.editReason.trim() ? r.editReason : undefined,
@@ -350,7 +361,10 @@ export async function fetchIngestState(
       urlHashes,
       tasteFeedback: { recentPublished, recentArchived, recentEditDiffs },
     };
-  } catch {
+  } catch (err) {
+    if (options.throwOnError) {
+      throw err;
+    }
     return empty;
   }
 }

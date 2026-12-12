@@ -172,6 +172,7 @@ export interface VerifyCommandOptions {
   requireE2e?: boolean;
   includeInvestorLifeVerify?: boolean;
   investorLifeRuns?: number;
+  includePipelineVerify?: boolean;
   qualityOptions?: Omit<CollectQualityGatesOptions, 'repoRoot'>;
   prodOptions?: CollectProdProbeOptions;
   recordCycle?: boolean;
@@ -235,6 +236,7 @@ export async function runVerifyCommand(
     requireE2e: options.requireE2e,
     includeInvestorLifeVerify: options.includeInvestorLifeVerify,
     investorLifeRuns: options.investorLifeRuns,
+    includePipelineVerify: options.includePipelineVerify,
     offline: options.offline,
     repoRoot,
   });
@@ -394,7 +396,7 @@ export function runRatchetCommand(options: RatchetCommandOptions = {}): BudgetRa
       beforeScore: report.score.totalScore,
       afterScore: report.score.totalScore,
       accepted: true,
-      summary: `예산 기준선 자동 강화 (${ratchet.changes.map((c) => `${c.field}: ${c.before}->${c.after}`).join(', ')})`,
+      summary: `예산 기준선 자동 강화 (${ratchet.changes.map((c) => `${c.field}: ${c.before ?? 'uncapped'}->${c.after}`).join(', ')})`,
       commitSha: report.git.commitSha ?? undefined,
       gatesPassed: true,
     });
@@ -519,8 +521,12 @@ async function main(): Promise<void> {
       `[app-rsi] Score: ${report.score.totalScore}/100 (mode=${report.score.evaluationMode}, raw=${report.score.rawScore}/${report.score.rawMaxScore}, tests=${report.qualityGates.unitTests.totalTestsPassed} pass/${report.qualityGates.unitTests.totalTestsFailed} fail, bottlenecks=${report.topBottlenecks.length})`,
     );
     if (report.bundle.available) {
+      const dataJsonPart =
+        (report.bundle.clientDataJsonCount ?? 0) > 0
+          ? `, dataJSON=${bytesToKb(report.bundle.totalClientDataJsonGzipBytes ?? 0)}KB`
+          : '';
       console.log(
-        `[app-rsi] Bundle gzip: clientJS=${bytesToKb(report.bundle.totalClientJsGzipBytes)}KB (maxChunk=${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.gzipBytes) : 0}KB), CSS=${bytesToKb(report.bundle.totalClientCssGzipBytes)}KB, worker=${bytesToKb(report.bundle.totalWorkerGzipBytes)}KB`,
+        `[app-rsi] Bundle gzip: clientJS=${bytesToKb(report.bundle.totalClientJsGzipBytes)}KB (maxChunk=${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.gzipBytes) : 0}KB), CSS=${bytesToKb(report.bundle.totalClientCssGzipBytes)}KB${dataJsonPart}, worker=${bytesToKb(report.bundle.totalWorkerGzipBytes)}KB`,
       );
     }
     if (report.topBottlenecks.length > 0) {
@@ -565,6 +571,7 @@ async function main(): Promise<void> {
       prodUrl,
       requireE2e: withE2e,
       includeInvestorLifeVerify: bool('with-investor-life'),
+      includePipelineVerify: bool('with-pipeline'),
       qualityOptions,
       recordCycle: bool('record-cycle'),
       cycleDomain,
@@ -629,7 +636,7 @@ async function main(): Promise<void> {
       `[app-rsi:ratchet] ${res.applied ? 'Applied' : 'Proposed'} ${res.changes.length} tighter budget(s):`,
     );
     for (const c of res.changes) {
-      console.log(`  - ${c.field}: ${c.before} -> ${c.after} (observed=${c.observed})`);
+      console.log(`  - ${c.field}: ${c.before ?? 'uncapped'} -> ${c.after} (observed=${c.observed})`);
     }
     return;
   }
@@ -644,6 +651,7 @@ async function main(): Promise<void> {
       autoRatchet: bool('auto-ratchet'),
       requireE2e: withE2e,
       includeInvestorLifeVerify: bool('with-investor-life'),
+      includePipelineVerify: bool('with-pipeline'),
       qualityOptions,
       cycleSummary: values.get('summary'),
       appendHistory: !bool('no-history'),
@@ -684,8 +692,8 @@ async function main(): Promise<void> {
       '  --report [--offline] [--prod-url=https://roundfolio.net] [--with-e2e] [--archive] [--summary-file=<path>]',
       '  --diagnose [--offline] [--prod-url=https://roundfolio.net] [--with-e2e]',
       '  --propose [--offline] [--fresh] [--domain=<domain>]',
-      '  --verify [--baseline=editorial/engineering-reports/latest-report.json] [--offline] [--with-e2e] [--with-investor-life] [--record-cycle --domain=<domain> --summary="..."] [--update-report] [--summary-file=<path>]',
-      '  --cycle [--offline] [--prod-url=https://roundfolio.net] [--domain=<domain>] [--auto-ratchet] [--with-e2e] [--with-investor-life] [--archive] [--no-history] [--summary="..."] [--summary-file=<path>]',
+      '  --verify [--baseline=editorial/engineering-reports/latest-report.json] [--offline] [--with-e2e] [--with-investor-life] [--with-pipeline] [--record-cycle --domain=<domain> --summary="..."] [--update-report] [--summary-file=<path>]',
+      '  --cycle [--offline] [--prod-url=https://roundfolio.net] [--domain=<domain>] [--auto-ratchet] [--with-e2e] [--with-investor-life] [--with-pipeline] [--archive] [--no-history] [--summary="..."] [--summary-file=<path>]',
       '  --feedback --decision=<accept|reject> --domain=<domain> --axis=<axis> --note="<note>" [--id=<id>]',
       '  --ratchet [--apply]',
     ].join('\n'),

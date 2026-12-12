@@ -222,6 +222,81 @@ export function readExistingRawUrlHashesFromLocalSqlite(db: DatabaseSync): Set<s
   return new Set(rows.map((r) => r.url_hash));
 }
 
+export interface BriefingEditLogRow {
+  id: string;
+  briefingId: string;
+  slug: string;
+  title: string;
+  editReason?: string;
+  learnStyle: boolean;
+  createdAt: string;
+  diffs: Array<{ field: string; label: string; before: string; after: string }>;
+}
+
+export function readBriefingEditLogsFromLocalSqlite(
+  db: DatabaseSync,
+  options: { limit?: number; onlyLearnStyle?: boolean } = {},
+): BriefingEditLogRow[] {
+  const limit = Math.max(1, Math.min(500, options.limit ?? 50));
+  const onlyLearnStyle = options.onlyLearnStyle ?? true;
+  try {
+    const whereClause = onlyLearnStyle ? 'WHERE l.learn_style = 1' : '';
+    const rows = db
+      .prepare(`
+        SELECT l.id, l.briefing_id, l.slug, b.title, l.diffs_json, l.edit_reason, l.learn_style, l.created_at
+        FROM briefing_edit_logs l
+        LEFT JOIN briefings b ON b.id = l.briefing_id
+        ${whereClause}
+        ORDER BY l.created_at DESC
+        LIMIT ?
+      `)
+      .all(limit) as Array<{
+      id: string;
+      briefing_id: string;
+      slug: string;
+      title: string | null;
+      diffs_json: string;
+      edit_reason: string;
+      learn_style: number;
+      created_at: string;
+    }>;
+
+    return rows
+      .map((r) => {
+        let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
+        try {
+          const parsed = JSON.parse(r.diffs_json);
+          if (Array.isArray(parsed)) {
+            diffs = parsed.filter(
+              (d): d is { field: string; label: string; before: string; after: string } =>
+                Boolean(d) &&
+                typeof d === 'object' &&
+                typeof (d as { field?: unknown }).field === 'string' &&
+                typeof (d as { label?: unknown }).label === 'string' &&
+                typeof (d as { before?: unknown }).before === 'string' &&
+                typeof (d as { after?: unknown }).after === 'string',
+            );
+          }
+        } catch {
+          diffs = [];
+        }
+        return {
+          id: r.id,
+          briefingId: r.briefing_id,
+          slug: r.slug,
+          title: r.title || r.slug,
+          editReason: r.edit_reason || undefined,
+          learnStyle: r.learn_style === 1,
+          createdAt: r.created_at,
+          diffs,
+        };
+      })
+      .filter((entry) => entry.diffs.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): OperatorTasteFeedback {
   try {
     const pubRows = db
@@ -243,55 +318,17 @@ export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): Oper
       `)
       .all() as Array<{ title: string; editor_note: string }>;
 
-    let recentEditDiffs: NonNullable<OperatorTasteFeedback['recentEditDiffs']> = [];
-    try {
-      const editRows = db
-        .prepare(`
-          SELECT l.slug, b.title, l.diffs_json, l.edit_reason, l.created_at
-          FROM briefing_edit_logs l
-          LEFT JOIN briefings b ON b.id = l.briefing_id
-          WHERE l.learn_style = 1
-          ORDER BY l.created_at DESC
-          LIMIT 6
-        `)
-        .all() as Array<{
-          slug: string;
-          title: string | null;
-          diffs_json: string;
-          edit_reason: string;
-          created_at: string;
-        }>;
-      recentEditDiffs = editRows
-        .map((r) => {
-          let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
-          try {
-            const parsed = JSON.parse(r.diffs_json);
-            if (Array.isArray(parsed)) {
-              diffs = parsed.filter(
-                (d): d is { field: string; label: string; before: string; after: string } =>
-                  Boolean(d) &&
-                  typeof d === 'object' &&
-                  typeof (d as { field?: unknown }).field === 'string' &&
-                  typeof (d as { label?: unknown }).label === 'string' &&
-                  typeof (d as { before?: unknown }).before === 'string' &&
-                  typeof (d as { after?: unknown }).after === 'string',
-              );
-            }
-          } catch {
-            diffs = [];
-          }
-          return {
-            slug: r.slug,
-            title: r.title || r.slug,
-            editReason: r.edit_reason || undefined,
-            createdAt: r.created_at,
-            diffs,
-          };
-        })
-        .filter((entry) => entry.diffs.length > 0);
-    } catch {
-      recentEditDiffs = [];
-    }
+    const recentEditDiffs = readBriefingEditLogsFromLocalSqlite(db, {
+      limit: 6,
+      onlyLearnStyle: true,
+    }).map((entry) => ({
+      id: entry.id,
+      slug: entry.slug,
+      title: entry.title,
+      editReason: entry.editReason,
+      createdAt: entry.createdAt,
+      diffs: entry.diffs,
+    }));
 
     return {
       recentPublished: pubRows.map((r) => ({ title: r.title, sectorCode: r.sector_code })),

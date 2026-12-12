@@ -16,7 +16,7 @@ export function normalizeTicker(raw: string): string {
   const cleaned = raw.trim().toUpperCase();
   const afterColon = cleaned.includes(':') ? cleaned.split(':').pop() ?? cleaned : cleaned;
   const withoutExchangeSuffix = afterColon
-    .replace(/\.(KS|KQ|T|TW|TWO|HK|SS|SZ|PA|SR)$/i, '')
+    .replace(/\.(KS|KQ|T|TW|TWO|HK|SS|SZ|PA|SR|AS|DE|L|CO|SW|TO)$/i, '')
     .trim();
   // Normalize US class-share hyphen to dot (e.g. BRK-B -> BRK.B) for TradingView/SEC parity
   if (/^[A-Z]{1,5}-[A-Z]{1,2}$/.test(withoutExchangeSuffix)) {

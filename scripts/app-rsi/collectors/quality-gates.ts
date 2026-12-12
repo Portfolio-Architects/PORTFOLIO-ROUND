@@ -303,7 +303,7 @@ export function collectQualityGates(
     };
   }
 
-  // 3. Typecheck (per workspace + direct scripts/app-rsi check)
+  // 3. Typecheck (per workspace + direct scripts/app-rsi & scripts/pipeline-rsi checks)
   let typecheck: QualityGatesAudit['typecheck'];
   const typecheckTargets = [
     ...WORKSPACES.map((ws) => ({
@@ -318,6 +318,13 @@ export function collectQualityGates(
       label: 'scripts/app-rsi',
       command: 'npm run typecheck:app-rsi',
       args: ['run', 'typecheck:app-rsi'],
+      isWeb: false,
+    },
+    {
+      id: 'typecheck:scripts/pipeline-rsi',
+      label: 'scripts/pipeline-rsi',
+      command: 'npm run typecheck:pipeline-rsi',
+      args: ['run', 'typecheck:pipeline-rsi'],
       isWeb: false,
     },
   ];

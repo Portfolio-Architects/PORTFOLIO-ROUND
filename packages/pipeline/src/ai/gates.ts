@@ -12,13 +12,43 @@ import {
 } from '@second-order/shared';
 import type { RawCollectedItem } from '../collectors/types.js';
 import type { MasterCompanySeed } from '../master/contextual-seeds.js';
-import type { CompanyResolver } from '../master/resolver.js';
+import {
+  normalizeCompanyLookupKey,
+  normalizeTicker,
+  type CompanyResolver,
+} from '../master/resolver.js';
+import {
+  auditEditorialStyle,
+  enforceEditorialTitleStyle,
+  hasDecorativePunctuation,
+  hasForbiddenColon,
+  sanitizeEditorialTitle,
+  type EditorialStyleAudit,
+  type EditorialStyleAuditInput,
+  type EditorialStyleRuleId,
+  type EditorialStyleViolation,
+  type SanitizedTitleResult,
+} from './editorial-style.js';
+
+export {
+  auditEditorialStyle,
+  enforceEditorialTitleStyle,
+  hasDecorativePunctuation,
+  hasForbiddenColon,
+  sanitizeEditorialTitle,
+  type EditorialStyleAudit,
+  type EditorialStyleAuditInput,
+  type EditorialStyleRuleId,
+  type EditorialStyleViolation,
+  type SanitizedTitleResult,
+};
 
 export type VerificationGateFailure = {
   passed: false;
-  gate: 'non_obviousness' | 'company_master' | 'source_provenance';
+  gate: 'non_obviousness' | 'company_master' | 'source_provenance' | 'editorial_style';
   reason: string;
   warnings: string[];
+  styleAudit?: EditorialStyleAudit;
 };
 
 export type VerificationGateSuccess = {
@@ -27,6 +57,7 @@ export type VerificationGateSuccess = {
   newContextualEntities: MasterCompanySeed[];
   resolvedCompanies: MasterCompanySeed[];
   warnings: string[];
+  styleAudit: EditorialStyleAudit;
 };
 
 export type VerificationGateOutcome = VerificationGateSuccess | VerificationGateFailure;
@@ -35,6 +66,8 @@ export interface VerificationGateOptions {
   minNonObviousScore?: number;
   transientText?: string;
   sourceReadMode?: 'full_article' | 'snippet_only';
+  strictEditorialGate?: boolean;
+  maxStylePenalty?: number;
 }
 
 function normalizeForMatch(text: string): string {
@@ -52,11 +85,39 @@ function stripNumberCommas(text: string): string {
   return text.replace(/(?<=\d),(?=\d)/g, '');
 }
 
+function canonicalizeNumericToken(isNegative: boolean, rawDigits: string): string {
+  let digits = rawDigits;
+  if (digits.startsWith('.')) {
+    digits = `0${digits}`;
+  }
+  if (digits.includes('.')) {
+    digits = digits.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  }
+  if (/^0(?:\.0+)?$/.test(digits)) {
+    return '0';
+  }
+  return isNegative ? `-${digits}` : digits;
+}
+
 /**
- * Extracts standalone numeric tokens (bounded so "15" NEVER matches inside "150" or "15.5").
+ * Extracts standalone numeric tokens (bounded so "15" NEVER matches inside "150" or "15.5"),
+ * while preserving explicit numeric negative signs (e.g. "-12.5", "-$12.5") so sign-flip
+ * hallucinations ("-18%" from "+18%", or "+12.5" from "-12.5") are blocked.
+ * Ranges ("2018-2026", "10%-15%", "(2025)-2026") and alphanumeric codes ("COVID-19") remain unsigned,
+ * leading-dot decimals (".5%" -> "0.5") and fractional trailing zeros ("12.0%" -> "12") are normalized.
  */
 function extractStandaloneNumericTokens(commaFreeText: string): string[] {
-  return commaFreeText.match(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])/g) ?? [];
+  const matches = commaFreeText.matchAll(
+    /(?<![\d.])(?:(?<![\p{L}%)\]}‰‱])-(?=[$₩€£¥]?(?:\d|\.\d)))?[$₩€£¥]?(?:(\d+(?:\.\d+)?)|(?<![\p{L}])(\.\d+))(?![\d.])/gu,
+  );
+  const tokens: string[] = [];
+  for (const m of matches) {
+    const full = m[0] ?? '';
+    const digits = m[1] ?? m[2] ?? '';
+    if (!digits) continue;
+    tokens.push(canonicalizeNumericToken(full.startsWith('-'), digits));
+  }
+  return tokens;
 }
 
 /**
@@ -104,130 +165,110 @@ export function verifyExtractedNumbersAgainstSource(
   return verified;
 }
 
-export interface SanitizedTitleResult {
-  text: string;
-  cleaned: boolean;
-  issues: string[];
+const PLACEHOLDER_TICKER_RE = /^(?:n\/?a|none|null|-|—|–|비상장|미상장|unlisted|private)$/i;
+
+function canonicalizeExchangePrefix(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'TYO') return 'TSE';
+  if (upper === 'XETRA') return 'XETR';
+  return upper;
 }
 
-const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
-const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다)[.!?]?$/;
-const TRANSLATED_REAL_EMPHASIS_RE = /(?:진짜|정말)\s*(?:이유|다른\s*점|원인|배경|핵심)/;
-const GRANDIOSE_COLUMN_CLICHE_RE =
-  /(?:공식이\s*깨졌|신호로\s*보인다|신호탄|판도가\s*바뀌|게임의\s*룰|표정은\s*다르|최저치를\s*갈아치|희비가\s*엇갈)/;
-
-/**
- * Strips forbidden AI-slop punctuation from Korean draft titles & title suggestions
- * per workspace `AGENTS.md`: em/en-dashes, middle-dot chains, colon splits, and single-quoted buzzwords.
- */
-export function sanitizeEditorialTitle(rawTitle: string): SanitizedTitleResult {
-  const original = rawTitle.trim();
-  if (!original) return { text: '', cleaned: false, issues: [] };
-
-  const issues: string[] = [];
-  let next = original;
-
-  if (/[—–]/.test(next)) {
-    issues.push('긴 대시 제거');
-    // Preserve compact numeric en-dash ranges (e.g. 2018–2026 -> 2018-2026) while replacing decorative dashes with spaces
-    next = next.replace(/(\d)[–](\d)/g, '$1-$2').replace(/\s*[—–]\s*/g, ' ');
-  }
-
-  if (/(?<![A-Za-z])['‘][^'’\n]{1,30}['’]/.test(next)) {
-    issues.push('작은따옴표 강조 제거');
-    next = next.replace(/(?<![A-Za-z])['‘]([^'’\n]{1,30})['’]/g, '$1');
-  }
-
-  if (/[·•]/.test(next)) {
-    issues.push('가운뎃점 나열 정리');
-    next = next.replace(/\s*[·•]\s*/g, ' ');
-  }
-
-  if (/(?<!\d)\s*:\s*(?!\d)/.test(next)) {
-    issues.push('콜론 분절 제거');
-    next = next.replace(/(?<!\d)\s*:\s*(?!\d)/g, ' ');
-  }
-
-  next = next.replace(/\s{2,}/g, ' ').trim();
-  if (next.length < 4) {
-    return { text: original, cleaned: false, issues: [] };
-  }
-
-  return {
-    text: next,
-    cleaned: next !== original,
-    issues,
-  };
+function canonicalizePrefixedSymbol(rawSymbol: string): string | null {
+  const idx = rawSymbol.indexOf(':');
+  if (idx <= 0) return null;
+  const ex = canonicalizeExchangePrefix(rawSymbol.slice(0, idx));
+  const code = normalizeTicker(rawSymbol.slice(idx + 1));
+  return ex && code ? `${ex}:${code}` : null;
 }
 
-export function enforceEditorialTitleStyle(
-  rawTitle: string,
-  rawSuggestions: readonly string[],
-  warnings: string[],
-): { title: string; titleSuggestions: string[] } {
-  const mainRes = sanitizeEditorialTitle(rawTitle);
-  if (mainRes.cleaned) {
-    warnings.push(`AI 문체 기호 자동 정리(제목): ${mainRes.issues.join(', ')}`);
-  }
+function extractCompanyNameKeys(rawName: string): string[] {
+  const keys = new Set<string>();
+  const fullKey = normalizeCompanyLookupKey(rawName);
+  if (fullKey) keys.add(fullKey);
 
-  const seen = new Set<string>();
-  const cleanedSuggestions: string[] = [];
-  let cleanedSuggestionCount = 0;
+  const withoutParens = rawName.replace(/\([^)]*\)/g, ' ');
+  const outerKey = normalizeCompanyLookupKey(withoutParens);
+  if (outerKey) keys.add(outerKey);
 
-  for (const s of rawSuggestions) {
-    const res = sanitizeEditorialTitle(s);
-    if (!res.text) continue;
-    if (res.cleaned) cleanedSuggestionCount += 1;
-    const dedupeKey = res.text.toLowerCase().replace(/\s+/g, ' ');
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-    cleanedSuggestions.push(res.text);
+  for (const m of rawName.matchAll(/\(([^)]+)\)/g)) {
+    const innerKey = normalizeCompanyLookupKey(m[1] ?? '');
+    if (innerKey) keys.add(innerKey);
   }
-
-  if (cleanedSuggestionCount > 0) {
-    warnings.push(`AI 문체 기호 자동 정리(제목 후보 ${cleanedSuggestionCount}건)`);
-  }
-
-  if (
-    cleanedSuggestions.length >= 2 &&
-    cleanedSuggestions.every((s) => REPETITIVE_TRIED_ENDING_RE.test(s))
-  ) {
-    warnings.push("제목 후보가 모두 '~해봤다' 어미로 반복됨 — 다양한 어투 점검 권장");
-  }
-
-  const allCheckedTitles = [mainRes.text || rawTitle.trim(), ...cleanedSuggestions].filter(Boolean);
-  if (allCheckedTitles.some((t) => AI_PREVIEW_SLOP_RE.test(t) || TRANSLATED_REAL_EMPHASIS_RE.test(t))) {
-    warnings.push("제목·후보에 AI 예고체('~짚어본다/살펴본다') 또는 번역투 강조어('진짜 이유/다른 점') 감지");
-  }
-  if (allCheckedTitles.some((t) => GRANDIOSE_COLUMN_CLICHE_RE.test(t))) {
-    warnings.push("제목·후보에 거창한 칼럼 상투어('공식이 깨졌다/신호탄/판도가 바뀌었다') 감지");
-  }
-
-  return {
-    title: mainRes.text || rawTitle.trim(),
-    titleSuggestions: cleanedSuggestions,
-  };
+  return [...keys];
 }
 
-function matchesVerifiedCompany(
+function companyNameMatchesRecord(
+  rawName: string,
+  company: MasterCompanySeed,
+  extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
+): boolean {
+  const rowKeys = extractCompanyNameKeys(rawName);
+  if (rowKeys.length === 0) return false;
+
+  const extraNames = extraNamesByCompanyId?.get(company.id) ?? [];
+  const candidateKeys = new Set<string>();
+  for (const name of [company.nameKo, company.nameEn, ...company.aliases, ...extraNames]) {
+    for (const k of extractCompanyNameKeys(name)) {
+      candidateKeys.add(k);
+    }
+  }
+  if (company.ticker) {
+    const normTickerKey = normalizeCompanyLookupKey(company.ticker);
+    if (normTickerKey) candidateKeys.add(normTickerKey);
+  }
+
+  return rowKeys.some((k) => candidateKeys.has(k));
+}
+
+function tickerMatchesListedCompany(rawTicker: string, company: MasterCompanySeed): boolean {
+  if (company.entityType !== 'listed_stock') return false;
+  const trimmed = rawTicker.trim();
+  if (!trimmed) return false;
+
+  if (trimmed.includes(':')) {
+    const canonicalRow = canonicalizePrefixedSymbol(trimmed);
+    if (!canonicalRow) return false;
+    if (company.tvSymbol && canonicalizePrefixedSymbol(company.tvSymbol) === canonicalRow) {
+      return true;
+    }
+    return (company.aliasTickers ?? []).some(
+      (alias) => alias.includes(':') && canonicalizePrefixedSymbol(alias) === canonicalRow,
+    );
+  }
+
+  const normRowTicker = normalizeTicker(trimmed);
+  if (company.ticker && normalizeTicker(company.ticker) === normRowTicker) return true;
+  return (company.aliasTickers ?? []).some((alias) => normalizeTicker(alias) === normRowTicker);
+}
+
+function findMatchingVerifiedCompany(
   row: { companyName: string; ticker?: string | null },
   verifiedCompanies: readonly MasterCompanySeed[],
-): boolean {
-  const rowTicker = row.ticker?.trim().toUpperCase() || '';
-  const rowName = normalizeForMatch(row.companyName);
+  extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
+): MasterCompanySeed | null {
+  const rawTicker = row.ticker?.trim() ?? '';
+  const hasRealTicker = rawTicker.length > 0 && !PLACEHOLDER_TICKER_RE.test(rawTicker);
+
+  if (hasRealTicker) {
+    for (const c of verifiedCompanies) {
+      if (!tickerMatchesListedCompany(rawTicker, c)) continue;
+      if (
+        !row.companyName.trim() ||
+        companyNameMatchesRecord(row.companyName, c, extraNamesByCompanyId)
+      ) {
+        return c;
+      }
+    }
+    return null;
+  }
 
   for (const c of verifiedCompanies) {
-    if (rowTicker && c.ticker && c.ticker.toUpperCase() === rowTicker) {
-      return true;
-    }
-    const candidates = [c.nameKo, c.nameEn, ...c.aliases]
-      .map(normalizeForMatch)
-      .filter(Boolean);
-    if (candidates.some((cand) => cand === rowName || rowName.includes(cand) || cand.includes(rowName))) {
-      return true;
+    if (companyNameMatchesRecord(row.companyName, c, extraNamesByCompanyId)) {
+      return c;
     }
   }
-  return false;
+  return null;
 }
 
 function verifyComparisonTableDraft(
@@ -235,19 +276,28 @@ function verifyComparisonTableDraft(
   resolvedCompanies: readonly MasterCompanySeed[],
   verifiedCompanyDetails: readonly ResearchPackVerifiedCompany[],
   warnings: string[],
+  extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
 ): ComparisonTableDraft {
   const defaultHeaders = ['기업명', '밸류체인 역할', '영향 방향', '원문 기반 근거'];
 
   if (draftTable && draftTable.rows.length > 0) {
-    const keptRows = draftTable.rows.filter((row) => {
-      const ok = matchesVerifiedCompany(row, resolvedCompanies);
-      if (!ok) {
+    const keptRows: ComparisonTableDraft['rows'] = [];
+    for (const row of draftTable.rows) {
+      const matched = findMatchingVerifiedCompany(row, resolvedCompanies, extraNamesByCompanyId);
+      if (!matched) {
         warnings.push(
           `비교표 초안에서 Gate 2 미검증 기업 제거: ${row.companyName} (${row.ticker ?? 'no-ticker'})`,
         );
+        continue;
       }
-      return ok;
-    });
+      const rawTicker = row.ticker?.trim() ?? '';
+      const normalizedRow =
+        matched.entityType === 'contextual_entity' ||
+        (rawTicker && PLACEHOLDER_TICKER_RE.test(rawTicker))
+          ? { ...row, ticker: null }
+          : row;
+      keptRows.push(normalizedRow);
+    }
     if (keptRows.length > 0) {
       return {
         headers: draftTable.headers.length >= 2 ? draftTable.headers : defaultHeaders,
@@ -270,10 +320,10 @@ function verifyComparisonTableDraft(
 }
 
 /**
- * 3중 하드 검증 게이트 + 숫자/비교표 할루시네이션 코드 게이트 + 공개 필드 격리:
+ * 3중 하드 검증 게이트 + 숫자/비교표 할루시네이션 코드 게이트 + AGENTS 문체 감사 + 공개 필드 격리:
  * 1) 비자명성 점수 게이트 (기본 >= 4/5)
  * 2) 이중 엔티티 · 상장사 마스터 대조 게이트 (macro_shift 포함 최소 1개 US/KR 상장사 필수)
- * 3) 출처 URL · 원문 숫자 실존 검증 · 비교표 기업 검증 · 공개 필드 '' 격리(researchPack 저장)
+ * 3) 출처 URL · 원문 숫자 실존 검증 · 비교표 기업 검증 · 문체 감사(옵션 엄격 차단) · 공개 필드 '' 격리
  */
 export function verifySecondOrderCandidate(
   item: RawCollectedItem,
@@ -311,6 +361,13 @@ export function verifySecondOrderCandidate(
   const seenCompanyIds = new Set<string>();
   const newContextualEntities: MasterCompanySeed[] = [];
   const resolvedCompanies: MasterCompanySeed[] = [];
+  const aiNamesByCompanyId = new Map<string, string[]>();
+  const registerAiNames = (companyId: string, nameKo?: string, nameEn?: string) => {
+    const list = aiNamesByCompanyId.get(companyId) ?? [];
+    if (nameKo?.trim()) list.push(nameKo.trim());
+    if (nameEn?.trim()) list.push(nameEn.trim());
+    aiNamesByCompanyId.set(companyId, list);
+  };
   let listedCount = 0;
   const listedMarkets = new Set<'US' | 'KR' | 'GLOBAL'>();
 
@@ -333,6 +390,7 @@ export function verifySecondOrderCandidate(
       if (seenCompanyIds.has(matched.id)) continue;
       seenCompanyIds.add(matched.id);
       resolvedCompanies.push(matched);
+      registerAiNames(matched.id, cand.nameKo, cand.nameEn);
       listedCount += 1;
       if (matched.market === 'US' || matched.market === 'KR' || matched.market === 'GLOBAL') {
         listedMarkets.add(matched.market);
@@ -383,6 +441,7 @@ export function verifySecondOrderCandidate(
       if (seenCompanyIds.has(companyId)) continue;
       seenCompanyIds.add(companyId);
       resolvedCompanies.push(ctxRecord);
+      registerAiNames(companyId, cand.nameKo, cand.nameEn);
       if (!existingCtx && !resolver.getById(companyId)) {
         newContextualEntities.push(ctxRecord);
       }
@@ -438,6 +497,7 @@ export function verifySecondOrderCandidate(
     resolvedCompanies,
     verifiedCompanyDetails,
     warnings,
+    aiNamesByCompanyId,
   );
 
   const styledTitles = enforceEditorialTitleStyle(
@@ -445,6 +505,59 @@ export function verifySecondOrderCandidate(
     aiOutput.titleSuggestions ?? [],
     warnings,
   );
+  const cleanedIssueTitleRes = sanitizeEditorialTitle(aiOutput.issueNode.title);
+  const effectiveIssueTitle = cleanedIssueTitleRes.text || aiOutput.issueNode.title.trim();
+  if (cleanedIssueTitleRes.cleaned) {
+    warnings.push(`AI 문체 기호 자동 정리(이슈 제목): ${cleanedIssueTitleRes.issues.join(', ')}`);
+  }
+
+  const styleAudit = auditEditorialStyle({
+    title: styledTitles.title,
+    titleSuggestions: styledTitles.titleSuggestions,
+    issueTitle: effectiveIssueTitle,
+    issueSummary: aiOutput.issueNode.summary,
+    sourceFactSummary: aiOutput.sourceFactSummary,
+    surfaceNews: aiOutput.surfaceNews,
+    hiddenMechanism: aiOutput.hiddenMechanism,
+    secondOrderImpact: aiOutput.secondOrderImpact,
+    counterScenario: aiOutput.counterScenario,
+    factBullets: aiOutput.factBullets ?? [],
+    biasQuestions: aiOutput.biasQuestions ?? [],
+    checkpointCandidates: aiOutput.checkpointCandidates ?? [],
+    tableHeaders: verifiedTable.headers,
+  });
+  for (const v of styleAudit.violations) {
+    const isTitleField = v.field === 'title' || v.field.startsWith('titleSuggestions[');
+    const alreadyWarnedByTitleEnforcer =
+      isTitleField &&
+      (v.ruleId === 'preview_or_translation_slop' || v.ruleId === 'grandiose_column_cliche');
+    if (!alreadyWarnedByTitleEnforcer) {
+      warnings.push(`AGENTS 문체 점검(${v.field}): ${v.message}`);
+    }
+  }
+
+  const effectiveMaxStylePenalty =
+    typeof options.maxStylePenalty === 'number'
+      ? options.maxStylePenalty
+      : options.strictEditorialGate
+        ? 2
+        : null;
+  if (
+    effectiveMaxStylePenalty !== null &&
+    (styleAudit.penalty > effectiveMaxStylePenalty ||
+      (options.strictEditorialGate && styleAudit.highSeverityCount > 0))
+  ) {
+    return {
+      passed: false,
+      gate: 'editorial_style',
+      reason: `AGENTS 문체 게이트 탈락 (penalty=${styleAudit.penalty}/${effectiveMaxStylePenalty}, high=${styleAudit.highSeverityCount}): ${styleAudit.violations
+        .slice(0, 3)
+        .map((v) => `${v.field}:${v.ruleId}`)
+        .join(', ')}`,
+      warnings,
+      styleAudit,
+    };
+  }
 
   const researchPack: ResearchPack = {
     sourceReadMode: options.sourceReadMode ?? 'snippet_only',
@@ -464,7 +577,7 @@ export function verifySecondOrderCandidate(
     verifiedCompanies: verifiedCompanyDetails,
   };
 
-  const issueSlug = slugify(aiOutput.issueNode.title, 'issue');
+  const issueSlug = slugify(effectiveIssueTitle, 'issue');
   const briefingSlug = `${slugify(styledTitles.title, 'briefing')}-${item.urlHash.slice(0, 6)}`;
 
   // Isolate public-rendered prose fields to '' (all AI text stays strictly inside researchPack!)
@@ -487,7 +600,7 @@ export function verifySecondOrderCandidate(
     researchPack,
     issueNode: {
       slug: issueSlug,
-      title: aiOutput.issueNode.title,
+      title: effectiveIssueTitle,
       summary: aiOutput.issueNode.summary,
     },
     edges: verifiedEdges,
@@ -500,6 +613,7 @@ export function verifySecondOrderCandidate(
       gate: 'source_provenance',
       reason: `최종 스키마 검증 실패: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
       warnings,
+      styleAudit,
     };
   }
 
@@ -509,5 +623,6 @@ export function verifySecondOrderCandidate(
     newContextualEntities,
     resolvedCompanies,
     warnings,
+    styleAudit,
   };
 }

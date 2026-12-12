@@ -54,14 +54,15 @@ export const GET: APIRoute = async ({ request, locals }) => {
       .all<{ title: string; editor_note: string }>(),
     db
       .prepare(`
-        SELECT l.slug, b.title, l.diffs_json, l.edit_reason, l.created_at
+        SELECT l.id, l.slug, b.title, l.diffs_json, l.edit_reason, l.created_at
         FROM briefing_edit_logs l
         LEFT JOIN briefings b ON b.id = l.briefing_id
         WHERE l.learn_style = 1
         ORDER BY l.created_at DESC
-        LIMIT 6
+        LIMIT 20
       `)
       .all<{
+        id: string;
         slug: string;
         title: string | null;
         diffs_json: string;
@@ -100,6 +101,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         diffs = [];
       }
       return {
+        id: r.id,
         slug: r.slug,
         title: r.title || r.slug,
         editReason: r.edit_reason || undefined,

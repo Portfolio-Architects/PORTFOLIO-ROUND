@@ -793,8 +793,8 @@ function selectNextEvent(
     const anchors = childhoodScored.filter(
       (item) =>
         CHILDHOOD_ANCHOR_EVENT_IDS.has(item.ev.id) &&
-        ((item.ev.id !== 'youth_12_gangnam_academy' && item.ev.id !== 'youth_12_rural_gap') ||
-          state.age === 12) &&
+        (item.ev.id !== 'youth_12_gangnam_academy' || state.age === 11 || state.age === 12) &&
+        (item.ev.id !== 'youth_12_rural_gap' || state.age === 12) &&
         (item.ev.id !== 'youth_17_gangnam_burnout' || state.age === 17),
     );
     if (anchors.length > 0) {

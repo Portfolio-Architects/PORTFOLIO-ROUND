@@ -23,6 +23,7 @@ export const DEFAULT_ENGINEERING_BUDGETS: EngineeringBudgets = {
     maxTotalClientJsGzipKb: 450,
     maxSingleClientChunkGzipKb: 160,
     maxTotalClientCssGzipKb: 35,
+    maxTotalClientDataJsonGzipKb: 120,
     maxWorkerBundleGzipKb: 900,
   },
   runtime: {
@@ -42,6 +43,8 @@ export const DEFAULT_ENGINEERING_BUDGETS: EngineeringBudgets = {
     maxInvestorLifeReportAgeDays: 14,
     maxTasteChoiceLogEntries: 20,
     minInvestorLifeFitnessScore: 95,
+    maxPipelineReportAgeDays: 14,
+    minPipelineHealthScore: 85,
   },
 };
 
@@ -103,6 +106,19 @@ export function detectBudgetLoosening(
     baseline.bundle.maxTotalClientCssGzipKb,
     candidate.bundle.maxTotalClientCssGzipKb,
   );
+  if (typeof baseline.bundle.maxTotalClientDataJsonGzipKb === 'number') {
+    if (typeof candidate.bundle.maxTotalClientDataJsonGzipKb !== 'number') {
+      violations.push(
+        `Budget loosened (bundle.maxTotalClientDataJsonGzipKb): ${baseline.bundle.maxTotalClientDataJsonGzipKb} -> uncapped`,
+      );
+    } else {
+      checkMax(
+        'bundle.maxTotalClientDataJsonGzipKb',
+        baseline.bundle.maxTotalClientDataJsonGzipKb,
+        candidate.bundle.maxTotalClientDataJsonGzipKb,
+      );
+    }
+  }
   checkMax(
     'bundle.maxWorkerBundleGzipKb',
     baseline.bundle.maxWorkerBundleGzipKb,
@@ -171,13 +187,39 @@ export function detectBudgetLoosening(
     baseline.rsi.minInvestorLifeFitnessScore,
     candidate.rsi.minInvestorLifeFitnessScore,
   );
+  if (typeof baseline.rsi.maxPipelineReportAgeDays === 'number') {
+    if (typeof candidate.rsi.maxPipelineReportAgeDays !== 'number') {
+      violations.push(
+        `Budget loosened (rsi.maxPipelineReportAgeDays): ${baseline.rsi.maxPipelineReportAgeDays} -> uncapped`,
+      );
+    } else {
+      checkMax(
+        'rsi.maxPipelineReportAgeDays',
+        baseline.rsi.maxPipelineReportAgeDays,
+        candidate.rsi.maxPipelineReportAgeDays,
+      );
+    }
+  }
+  if (typeof baseline.rsi.minPipelineHealthScore === 'number') {
+    if (typeof candidate.rsi.minPipelineHealthScore !== 'number') {
+      violations.push(
+        `Budget loosened (rsi.minPipelineHealthScore): ${baseline.rsi.minPipelineHealthScore} -> uncapped`,
+      );
+    } else {
+      checkMin(
+        'rsi.minPipelineHealthScore',
+        baseline.rsi.minPipelineHealthScore,
+        candidate.rsi.minPipelineHealthScore,
+      );
+    }
+  }
 
   return violations;
 }
 
 export interface BudgetRatchetChange {
   field: string;
-  before: number;
+  before: number | null;
   after: number;
   observed: number;
 }
@@ -205,12 +247,20 @@ export function computeRatchetedBudgets(
   const next: EngineeringBudgets = structuredClone(current);
   const changes: BudgetRatchetChange[] = [];
 
-  // Never ratchet budgets from a failed or partially-skipped engineering report
+  // Never ratchet budgets from a failed, partially-skipped, or invariant-violating engineering report
   const mandatoryGatesPassed =
     report.qualityGates.lint.status === 'passed' &&
     report.qualityGates.typecheck.status === 'passed' &&
     report.qualityGates.build.status === 'passed' &&
     report.qualityGates.unitTests.status === 'passed' &&
+    report.staticAudit.editorialSchemasValid &&
+    report.staticAudit.routeInventory.unguardedMutationApis.length === 0 &&
+    report.staticAudit.routeInventory.missingNoStoreMutationApis.length === 0 &&
+    report.staticAudit.migrations.monotonic &&
+    report.staticAudit.codeHygiene.rawSetHtmlCount === 0 &&
+    report.staticAudit.codeHygiene.focusedTestCount === 0 &&
+    report.staticAudit.codeHygiene.skippedTestCount <= current.codeQuality.maxSkippedTests &&
+    report.staticAudit.codeHygiene.totalSuppressions <= current.codeQuality.maxSuppressionCount &&
     (report.bundle.workerNodeBuiltinLeaks ?? []).length === 0;
   if (!mandatoryGatesPassed) {
     return {
@@ -239,6 +289,7 @@ export function computeRatchetedBudgets(
       ? Number((report.bundle.largestClientChunk.gzipBytes / 1024).toFixed(1))
       : 0;
     const cssKb = Number((report.bundle.totalClientCssGzipBytes / 1024).toFixed(1));
+    const dataJsonKb = Number(((report.bundle.totalClientDataJsonGzipBytes ?? 0) / 1024).toFixed(1));
     const workerKb = Number((report.bundle.totalWorkerGzipBytes / 1024).toFixed(1));
 
     if (clientJsKb > 0) {
@@ -273,6 +324,28 @@ export function computeRatchetedBudgets(
           next.bundle.maxTotalClientCssGzipKb = v;
         },
       );
+    }
+    if (dataJsonKb > 0) {
+      const proposedDataJsonKb = roundUpToStep(dataJsonKb * 1.15, 5);
+      if (typeof next.bundle.maxTotalClientDataJsonGzipKb !== 'number') {
+        next.bundle.maxTotalClientDataJsonGzipKb = proposedDataJsonKb;
+        changes.push({
+          field: 'bundle.maxTotalClientDataJsonGzipKb',
+          before: null,
+          after: proposedDataJsonKb,
+          observed: dataJsonKb,
+        });
+      } else {
+        tightenMax(
+          'bundle.maxTotalClientDataJsonGzipKb',
+          next.bundle.maxTotalClientDataJsonGzipKb,
+          dataJsonKb,
+          proposedDataJsonKb,
+          (v) => {
+            next.bundle.maxTotalClientDataJsonGzipKb = v;
+          },
+        );
+      }
     }
     if (workerKb > 0) {
       tightenMax(
@@ -334,6 +407,25 @@ export function computeRatchetedBudgets(
       observed: floorObserved,
     });
     next.rsi.minEngineeringScore = safeFloor;
+  }
+
+  const pipeRsi = report.staticAudit.subDomainRsi.pipelineRsi;
+  const maxPipeAge = next.rsi.maxPipelineReportAgeDays ?? 14;
+  const pipeFresh =
+    pipeRsi?.ageDays === null ||
+    (typeof pipeRsi?.ageDays === 'number' && pipeRsi.ageDays <= maxPipeAge);
+  if (pipeRsi?.reportPresent && pipeFresh && typeof pipeRsi.healthScore === 'number') {
+    const safePipeFloor = Math.min(95, Math.floor(pipeRsi.healthScore - 5));
+    const currentPipeFloor = next.rsi.minPipelineHealthScore ?? 85;
+    if (safePipeFloor > currentPipeFloor) {
+      changes.push({
+        field: 'rsi.minPipelineHealthScore',
+        before: currentPipeFloor,
+        after: safePipeFloor,
+        observed: pipeRsi.healthScore,
+      });
+      next.rsi.minPipelineHealthScore = safePipeFloor;
+    }
   }
 
   if (changes.length > 0) {

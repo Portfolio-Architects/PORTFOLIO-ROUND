@@ -151,6 +151,11 @@ export function formatEngineeringReportMarkdown(
       `| 클라이언트 JS 전체 (${report.bundle.clientJsCount}개) | ${bytesToKb(report.bundle.totalClientJsRawBytes)} KB | ${bytesToKb(report.bundle.totalClientJsGzipBytes)} KB | ${report.budgets.bundle.maxTotalClientJsGzipKb} KB | ${bytesToKb(report.bundle.totalClientJsGzipBytes) <= report.budgets.bundle.maxTotalClientJsGzipKb ? '정상' : '초과'} |`,
       `| 단일 최대 JS 청크 | ${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.rawBytes) : 0} KB | ${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.gzipBytes) : 0} KB | ${report.budgets.bundle.maxSingleClientChunkGzipKb} KB | ${!report.bundle.largestClientChunk || bytesToKb(report.bundle.largestClientChunk.gzipBytes) <= report.budgets.bundle.maxSingleClientChunkGzipKb ? '정상' : '초과'} |`,
       `| 클라이언트 CSS 전체 (${report.bundle.clientCssCount}개) | ${bytesToKb(report.bundle.totalClientCssRawBytes)} KB | ${bytesToKb(report.bundle.totalClientCssGzipBytes)} KB | ${report.budgets.bundle.maxTotalClientCssGzipKb} KB | ${bytesToKb(report.bundle.totalClientCssGzipBytes) <= report.budgets.bundle.maxTotalClientCssGzipKb ? '정상' : '초과'} |`,
+      ...((report.bundle.clientDataJsonCount ?? 0) > 0
+        ? [
+            `| 외부화 데이터 JSON (${report.bundle.clientDataJsonCount}개, \`_astro/*.json\`) | ${bytesToKb(report.bundle.totalClientDataJsonRawBytes ?? 0)} KB | ${bytesToKb(report.bundle.totalClientDataJsonGzipBytes ?? 0)} KB | ${typeof report.budgets.bundle.maxTotalClientDataJsonGzipKb === 'number' ? `${report.budgets.bundle.maxTotalClientDataJsonGzipKb} KB` : '참고 계측'} | ${typeof report.budgets.bundle.maxTotalClientDataJsonGzipKb === 'number' ? (bytesToKb(report.bundle.totalClientDataJsonGzipBytes ?? 0) <= report.budgets.bundle.maxTotalClientDataJsonGzipKb ? '정상' : '초과') : '분리 캐시'} |`,
+          ]
+        : []),
       `| Cloudflare Worker 서버 (${report.bundle.workerChunkCount}개) | ${bytesToKb(report.bundle.totalWorkerRawBytes)} KB | ${bytesToKb(report.bundle.totalWorkerGzipBytes)} KB | ${report.budgets.bundle.maxWorkerBundleGzipKb} KB | ${bytesToKb(report.bundle.totalWorkerGzipBytes) <= report.budgets.bundle.maxWorkerBundleGzipKb ? '정상' : '초과'} |`,
     );
     if (report.bundle.topClientJsChunks.length > 0) {
@@ -209,6 +214,7 @@ export function formatEngineeringReportMarkdown(
 
   const il = report.staticAudit.subDomainRsi.investorLife;
   const writing = report.staticAudit.subDomainRsi.editorialWriting;
+  const pipeRsi = report.staticAudit.subDomainRsi.pipelineRsi;
   const appRsi = report.staticAudit.subDomainRsi.appRsi;
 
   lines.push(
@@ -219,6 +225,7 @@ export function formatEngineeringReportMarkdown(
     '| --- | --- | --- |',
     `| 투자 인생 시뮬레이션 RSI | ${il.reportPresent ? '활성' : '미생성'} | 건강도 ${il.fitnessScore ?? 'N/A'}점, 확정 규칙 ${il.confirmedRuleCount}건, 누적 ${il.cycleCount}사이클, 경과 ${il.ageDays ?? '-'}일 |`,
     `| 글쓰기 취향 프로필 RSI | ${writing.tasteProfilePresent ? '활성' : '미생성'} | 확정 규칙 ${writing.confirmedRuleCount}건, 활성 가설 ${writing.activeHypothesisCount}건, 선택 로그 ${writing.choiceLogCount}건${writing.needsCompression ? ' (압축 권장)' : ''} |`,
+    `| 글생성 파이프라인 RSI | ${pipeRsi?.reportPresent ? '활성' : '미생성'} | 건강도 ${pipeRsi?.healthScore ?? 'N/A'}점, 골든 ${pipeRsi?.goldenAccuracyPct ?? '-'}%, 문체 ${pipeRsi?.styleRecallPct ?? '-'}%, 미처리 수정 ${pipeRsi?.pendingEditLogCount ?? 0}건, 누적 ${pipeRsi?.cycleCount ?? 0}사이클 |`,
     `| 앱 전체 엔지니어링 RSI | ${appRsi.tastePresent ? '활성' : '초기화 필요'} | 확정 원칙 ${appRsi.confirmedRuleCount}건, 활성 가설 ${appRsi.activeHypothesisCount}건, 반려 ${appRsi.rejectedExperimentCount}건, 누적 ${appRsi.cycleCount}사이클 |`,
   );
 
@@ -298,6 +305,9 @@ export function createHistoryEntry(report: EngineeringReport): EngineeringHistor
       report.bundle.available && report.bundle.largestClientChunk
         ? bytesToKb(report.bundle.largestClientChunk.gzipBytes)
         : null,
+    clientDataJsonGzipKb: report.bundle.available
+      ? bytesToKb(report.bundle.totalClientDataJsonGzipBytes ?? 0)
+      : null,
     workerGzipKb: report.bundle.available ? bytesToKb(report.bundle.totalWorkerGzipBytes) : null,
     totalSuppressions: report.staticAudit.codeHygiene.totalSuppressions,
     bottleneckCount: report.topBottlenecks.length,

@@ -5,6 +5,7 @@ import {
   buildSecondOrderSystemPrompt,
   type OperatorTasteFeedback,
 } from './prompts.js';
+import type { EditorialTasteProfile } from './taste-profile.js';
 
 export type LlmProviderUsed = 'gemini' | 'workers_ai' | 'mock';
 
@@ -21,6 +22,8 @@ export interface LlmClientConfig {
   cloudflareWorkersAiToken?: string;
   cloudflareWorkersAiModel?: string;
   editorialRulesMarkdown?: string;
+  tasteProfile?: EditorialTasteProfile | null;
+  tasteAxisScope?: 'writing_only' | 'writing_first' | 'all';
   tasteFeedback?: OperatorTasteFeedback;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
@@ -65,6 +68,8 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
   private readonly cfToken: string;
   private readonly cfModel: string;
   private readonly editorialRulesMarkdown?: string;
+  private readonly tasteProfile?: EditorialTasteProfile | null;
+  private readonly tasteAxisScope: 'writing_only' | 'writing_first' | 'all';
   private readonly defaultTasteFeedback?: OperatorTasteFeedback;
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
@@ -80,6 +85,8 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
       process.env.CLOUDFLARE_WORKERS_AI_MODEL ??
       '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
     this.editorialRulesMarkdown = config.editorialRulesMarkdown;
+    this.tasteProfile = config.tasteProfile;
+    this.tasteAxisScope = config.tasteAxisScope ?? 'writing_only';
     this.defaultTasteFeedback = config.tasteFeedback;
     this.fetchFn = config.fetchFn ?? fetch;
     this.timeoutMs = config.timeoutMs ?? 25_000;
@@ -88,6 +95,8 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
   private resolveSystemPrompt(tasteFeedback?: OperatorTasteFeedback): string {
     return buildSecondOrderSystemPrompt({
       editorialRulesMarkdown: this.editorialRulesMarkdown,
+      tasteProfile: this.tasteProfile,
+      tasteAxisScope: this.tasteAxisScope,
       tasteFeedback: tasteFeedback ?? this.defaultTasteFeedback,
     });
   }
@@ -117,9 +126,21 @@ export class GeminiWithWorkersAiFallbackClient implements ReasoningEngine {
     }
 
     const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
     };
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    const parts = json.candidates?.[0]?.content?.parts ?? [];
+    const nonThought = parts
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text!)
+      .join('');
+    const rawText =
+      nonThought ||
+      parts
+        .filter((p) => typeof p.text === 'string')
+        .map((p) => p.text!)
+        .join('');
     const parsedJson = JSON.parse(extractJsonString(rawText));
     return AiBriefingOutputSchema.parse(parsedJson);
   }

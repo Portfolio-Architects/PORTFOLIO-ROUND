@@ -81,8 +81,12 @@ export function formatCiStepSummary(
   ];
 
   if (report.bundle.available) {
+    const dataJsonPart =
+      (report.bundle.clientDataJsonCount ?? 0) > 0
+        ? `, 외부 JSON \`${bytesToKb(report.bundle.totalClientDataJsonGzipBytes ?? 0)} KB\``
+        : '';
     lines.push(
-      `- **번들 Gzip:** 클라이언트 JS \`${bytesToKb(report.bundle.totalClientJsGzipBytes)} KB\` (최대 청크 \`${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.gzipBytes) : 0} KB\`), 워커 \`${bytesToKb(report.bundle.totalWorkerGzipBytes)} KB\``,
+      `- **번들 Gzip:** 클라이언트 JS \`${bytesToKb(report.bundle.totalClientJsGzipBytes)} KB\` (최대 청크 \`${report.bundle.largestClientChunk ? bytesToKb(report.bundle.largestClientChunk.gzipBytes) : 0} KB\`), 워커 \`${bytesToKb(report.bundle.totalWorkerGzipBytes)} KB\`${dataJsonPart}`,
     );
   }
   if (report.prodProbe.mode === 'live') {
@@ -176,6 +180,7 @@ export interface CycleCommandOptions {
   requireE2e?: boolean;
   includeInvestorLifeVerify?: boolean;
   investorLifeRuns?: number;
+  includePipelineVerify?: boolean;
   proposer?: AppProposalProposer;
   qualityOptions?: Omit<CollectQualityGatesOptions, 'repoRoot'>;
   prodOptions?: CollectProdProbeOptions;
@@ -338,6 +343,7 @@ export async function runCycleCommand(
       requireE2e: options.requireE2e,
       includeInvestorLifeVerify: options.includeInvestorLifeVerify,
       investorLifeRuns: options.investorLifeRuns,
+      includePipelineVerify: options.includePipelineVerify,
       offline: options.offline,
       repoRoot,
     });

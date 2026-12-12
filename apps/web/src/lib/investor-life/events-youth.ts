@@ -684,7 +684,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
   {
     id: 'youth_12_gangnam_academy',
     category: 'youth',
-    minAge: 12,
+    minAge: 11,
     maxAge: 13,
     priority: 92,
     title: '강남 학원가 선행 학습 경쟁',
@@ -697,7 +697,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '상위권 선행반에 들어가 정면 승부하기',
         detail: '학습 역량이 크게 오르지만 피로와 압박이 쌓입니다.',
         effect: {
-          statsDelta: { career: 12, literacy: 2, health: -4, happiness: -3 },
+          statsDelta: { career: 13, literacy: 4, health: -2, happiness: -1 },
           addFlags: ['gangnam_pressure'],
           addChildhoodHabit: '강남 학원가에서 치열한 경쟁을 버티며 높은 학습 역량을 쌓았습니다',
           outcomeText: '성적은 최상위권에 올랐지만 쉬는 날에도 마음 편히 놀기 어려워졌습니다.',
@@ -708,7 +708,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '핵심 과목만 챙기고 운동 시간 지키기',
         detail: '비교 게임에 휩쓸리지 않고 자기 리듬을 지킵니다.',
         effect: {
-          statsDelta: { career: 4, health: 5, happiness: 5 },
+          statsDelta: { career: 3, health: 6, happiness: 6 },
           outcomeText: '주변 속도에 쫓기지 않고 체력과 집중력을 함께 챙겼습니다.',
         },
       },
@@ -717,19 +717,19 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '학원 대신 도서관에서 경제와 역사 책 읽기',
         detail: '교과서 밖 세상을 일찍 이해합니다.',
         effect: {
-          statsDelta: { literacy: 9, happiness: 5, career: 3 },
+          statsDelta: { literacy: 10, happiness: 3, career: 2 },
           outcomeText: '입시 문제집 대신 세상 돌아가는 원리를 읽으며 자기만의 관점을 키웠습니다.',
         },
       },
       {
         id: 'dawn_workout_and_study',
         label: '새벽 운동과 학원 수업을 병행해 체력으로 밀어붙이기',
-        detail: '강한 체력 기질일 때 열리는 병행 선택지입니다.',
+        detail: '강한 체력 기질이거나 건강 62 이상일 때 열리는 병행 선택지입니다.',
         unlockLabel: '체력 해금',
         isSpecial: true,
-        condition: (state) => state.profile.trait === 'stamina',
+        condition: (state) => state.profile.trait === 'stamina' || state.stats.health >= 62,
         effect: {
-          statsDelta: { career: 8, health: 4, happiness: 2 },
+          statsDelta: { career: 10, health: 5, literacy: 3, happiness: 1 },
           outcomeText: '남들보다 탄탄한 체력 덕분에 학업과 운동을 함께 끌고 갔습니다.',
         },
       },
@@ -860,9 +860,9 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '친구들에게 자주 쏘며 넉넉하게 쓰기',
         detail: '인맥과 즐거움은 크지만 생활비 눈높이가 올라갑니다.',
         effect: {
-          cashDeltaMan: -30,
-          livingCostDeltaMan: 150,
-          statsDelta: { happiness: 8, literacy: -5 },
+          cashDeltaMan: -20,
+          livingCostDeltaMan: 120,
+          statsDelta: { happiness: 11, career: 3, literacy: -3 },
           addFlags: ['impulse_spender'],
           outcomeText: '주변에 사람은 많았지만 돈의 귀함을 체감할 기회는 줄었습니다.',
         },
@@ -911,7 +911,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '축구 농구 동아리에서 매일 땀 흘리기',
         detail: '평생 버틸 체력과 밝은 성격을 얻습니다.',
         effect: {
-          statsDelta: { health: 9, happiness: 4, career: -1 },
+          statsDelta: { health: 8, happiness: 5, career: 0 },
           outcomeText: '체력이 좋아지니 밤늦게까지 공부해도 쉽게 지치지 않았습니다.',
         },
       },
@@ -924,19 +924,19 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '스트레스는 풀리지만 용돈과 시간이 빠르게 녹습니다.',
         effect: {
           cashDeltaMan: -10,
-          statsDelta: { happiness: 12, health: -1, career: -2 },
+          statsDelta: { happiness: 11, health: 0, career: -1 },
           outcomeText: '친구들과 잊지 못할 추억을 쌓았지만 시험 기간마다 진땀을 뺐습니다.',
         },
       },
       {
         id: 'curious_library_clippings',
         label: '도서관에서 과학 잡지와 신문 스크랩으로 호기심 채우기',
-        detail: '호기심 기질일 때 열리는 자기주도 탐구 선택지입니다.',
+        detail: '호기심 기질이거나 금융감각 52 이상일 때 열리는 자기주도 탐구 선택지입니다.',
         unlockLabel: '호기심 해금',
         isSpecial: true,
-        condition: (state) => state.profile.trait === 'curious',
+        condition: (state) => state.profile.trait === 'curious' || state.stats.literacy >= 52,
         effect: {
-          statsDelta: { literacy: 6, career: 5, happiness: 3 },
+          statsDelta: { literacy: 8, career: 5, happiness: 4 },
           outcomeText: '관심 가는 기술과 산업 기사를 모으다 보니 스스로 질문을 던지는 힘이 자랐습니다.',
         },
       },
@@ -1343,7 +1343,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '버스에서 부족한 잠을 보충하며 체력 지키기',
         detail: '건강을 방어합니다.',
         effect: {
-          statsDelta: { health: 8, happiness: 5, career: 1 },
+          statsDelta: { health: 8, happiness: 6, career: 1 },
           outcomeText: '무리하지 않고 체력을 아끼며 긴 통학 생활을 버텨냈습니다.',
         },
       },
@@ -1360,12 +1360,12 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
       {
         id: 'walk_one_stop_stamina',
         label: '한 정거장 먼저 내려 걸어가며 체력과 사색 시간 챙기기',
-        detail: '강한 체력 기질일 때 열리는 통학 루틴 선택지입니다.',
+        detail: '강한 체력 기질이거나 건강 72 이상일 때 열리는 통학 루틴 선택지입니다.',
         unlockLabel: '체력 해금',
         isSpecial: true,
-        condition: (state) => state.profile.trait === 'stamina',
+        condition: (state) => state.profile.trait === 'stamina' || state.stats.health >= 72,
         effect: {
-          statsDelta: { health: 7, happiness: 4, literacy: 3 },
+          statsDelta: { health: 6, happiness: 4, literacy: 6, career: 3 },
           outcomeText: '매일 20분씩 걷는 습관이 체력과 하루 생각을 정리하는 여유로 이어졌습니다.',
         },
       },
@@ -2082,7 +2082,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '급등 차트 뒤의 변동성과 세금부터 찾아보기',
         detail: 'FOMO에 휩쓸리지 않는 기준을 세웁니다.',
         effect: {
-          statsDelta: { literacy: 10, health: 4, happiness: 3 },
+          statsDelta: { literacy: 9, health: 3, happiness: 2 },
           addFlags: ['scam_cautious'],
           outcomeText: '큰 수익 인증 뒤에는 더 많은 손실 계좌가 숨어 있다는 걸 깨달았습니다.',
         },
@@ -2110,7 +2110,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -put,
             usStockDeltaMan: put,
-            statsDelta: { literacy: 6, career: 4, happiness: -1 },
+            statsDelta: { literacy: 7, career: 6, happiness: 1 },
             addFlags: ['us_stock_believer'],
             outcomeText: '유행보다 실적과 현금흐름이 쌓이는 기업을 보는 눈이 생겼습니다.',
           };

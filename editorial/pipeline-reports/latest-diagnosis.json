@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T17:48:40.758Z",
+  "budgets": {
+    "minPipelineHealthScore": 95,
+    "maxScoreRegressionTolerance": 1.5,
+    "minGoldenPassRatePct": 100,
+    "minPrefilterF1Pct": 95,
+    "minStyleGuardRecallPct": 95,
+    "maxStyleFalsePositiveCount": 0,
+    "minWritingChoiceShareInPromptPct": 75,
+    "maxChoiceLogEntries": 20
+  },
+  "score": {
+    "totalScore": 100,
+    "coreInProcessScore": 100,
+    "rawScore": 100,
+    "rawMaxScore": 100,
+    "evaluationMode": "full_with_shell",
+    "axes": [
+      {
+        "id": "golden_gates",
+        "label": "골든 벤치마크와 3중 하드 게이트",
+        "score": 25,
+        "maxScore": 25,
+        "summary": "통과 10/10 (100%), 공개 격리 위반 0건"
+      },
+      {
+        "id": "prefilter_signal",
+        "label": "2단계 비대칭 압력 프리필터",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "정밀도 100%, 재현율 100%, F1 100%, 패턴 분류 100%"
+      },
+      {
+        "id": "editorial_style",
+        "label": "AGENTS 문체 감사와 정화",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "위반 탐지 20/20 (100%), 오탐 0건"
+      },
+      {
+        "id": "taste_wiring",
+        "label": "프롬프트와 취향 프로필 배선",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "글쓰기 선택 비중 83.33%, 2단계 리랭커 연동, 절단 없음"
+      },
+      {
+        "id": "feedback_loop",
+        "label": "수정 로그 피드백과 승격 상태",
+        "score": 10,
+        "maxScore": 10,
+        "summary": "미처리 수정 로그 0건, 승격 대기 0건, 선택 로그 16/20건"
+      },
+      {
+        "id": "pipeline_tests",
+        "label": "파이프라인 타입체크와 단위 테스트",
+        "score": 5,
+        "maxScore": 5,
+        "summary": "타입체크 통과, 테스트 51통과/0실패"
+      }
+    ]
+  },
+  "golden": {
+    "totalCases": 10,
+    "passedCases": 10,
+    "accuracyPct": 100,
+    "publicIsolationViolations": 0,
+    "numericHallucinationBlocked": true,
+    "numericSignFlipBlocked": true,
+    "unverifiedTableRowStripped": true,
+    "tableSubstringHijackBlocked": true,
+    "adrFirstResolutionPassed": true,
+    "strictStyleGateBlockedBadDraft": true,
+    "failedCaseIds": []
+  },
+  "prefilter": {
+    "totalItems": 31,
+    "truePositives": 15,
+    "falsePositives": 0,
+    "trueNegatives": 16,
+    "falseNegatives": 0,
+    "precisionPct": 100,
+    "recallPct": 100,
+    "f1Pct": 100,
+    "patternCheckedCount": 15,
+    "patternMatchedCount": 15,
+    "patternAccuracyPct": 100,
+    "patternMismatchIds": [],
+    "missedPositiveIds": [],
+    "leakedNoiseIds": []
+  },
+  "editorialStyle": {
+    "violationProbeCount": 20,
+    "detectedViolationProbes": 20,
+    "recallPct": 100,
+    "cleanSampleCount": 6,
+    "falsePositives": 0,
+    "missedProbeIds": [],
+    "falsePositiveSampleIds": [],
+    "titleSanitizerPassed": true
+  },
+  "tasteWiring": {
+    "agentsMdPresent": true,
+    "agentsMdChars": 4716,
+    "agentsMdMaxChars": 10000,
+    "agentsMdTruncated": false,
+    "tasteProfilePresent": true,
+    "tasteProfileValid": true,
+    "formattedProfileChars": 5137,
+    "formattedProfileMaxChars": 8000,
+    "formattedProfileTruncated": false,
+    "confirmedRulesCount": 21,
+    "writingRulesCount": 19,
+    "activeHypothesesCount": 4,
+    "choiceLogCount": 16,
+    "writingChoiceCount": 5,
+    "nonWritingChoiceCount": 11,
+    "promptWritingChoiceSharePct": 83.33,
+    "writingOnlyZeroUiLeak": true,
+    "stage2RerankTasteWired": true,
+    "stage3SystemPromptTasteWired": true,
+    "needsCompression": false
+  },
+  "feedbackLoop": {
+    "editLogSource": "local_sqlite",
+    "totalLoadedEditLogs": 0,
+    "pendingEditLogCount": 0,
+    "extractedChoiceCandidateCount": 0,
+    "extractedHypothesisCandidateCount": 0,
+    "promotableHypothesisCount": 0,
+    "promotableHypothesisIds": [],
+    "editLogMinerProbeCount": 8,
+    "editLogMinerMatchedCount": 8,
+    "editLogMinerRecallPct": 100,
+    "editLogMinerFalsePositives": 0,
+    "editLogMinerMissedIds": [],
+    "editLogMinerFalsePositiveIds": [],
+    "stateSchemaValid": true
+  },
+  "shellChecks": {
+    "status": "passed",
+    "typecheckPassed": true,
+    "testsPassed": 51,
+    "testsFailed": 0,
+    "durationMs": 8636
+  },
+  "topBottlenecks": [],
+  "deltaFromPrevious": {
+    "previousTimestamp": "2026-12-11T17:30:21.348Z",
+    "previousMode": "full_with_shell",
+    "modeComparable": true,
+    "scoreDelta": 0,
+    "coreInProcessScoreDelta": 0,
+    "bottleneckDelta": 0
+  }
+}

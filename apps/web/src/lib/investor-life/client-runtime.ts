@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { InvestorLifePlayingStageProps } from '../../components/investor-life/InvestorLifePlayingStage.tsx';
+import { ensureEventCopyLoaded } from './event-copy-runtime.js';
 import {
   hasHistoricalMarketTimeline,
   registerHistoricalMarketTimeline,
@@ -52,6 +53,10 @@ export function getLoadedInvestorLifeRuntime(): InvestorLifeClientRuntime | null
  * subsequent calls automatically retry loading the historical dataset before starting a run.
  */
 export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeClientRuntime> {
+  // Never bundle browser-only play runtime or 335-event packs into the Cloudflare Worker SSR bundle.
+  if (import.meta.env.SSR && import.meta.env.PROD) {
+    throw new Error('Investor-Life interactive runtime is browser-only');
+  }
   if (cachedRuntime) {
     if (!hasHistoricalMarketTimeline()) {
       await fetchHistoricalMarketTimeline();
@@ -62,11 +67,18 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
-        const [, playEntry, earlyPack, lifePack] = await Promise.all([
-          fetchHistoricalMarketTimeline(),
-          import('./play-runtime-entry.js'),
-          import('./event-pack-early.js'),
-          import('./event-pack-life.js'),
+        // Run market-timeline, play-runtime-entry, and event-copy fetches concurrently, and
+        // chain event-pack imports strictly after event-copy resolves so neither market-timeline
+        // nor play-runtime-entry unnecessarily stalls event-pack downloads.
+        const timelinePromise = fetchHistoricalMarketTimeline();
+        const playEntryPromise = import('./play-runtime-entry.js');
+        const packsPromise = ensureEventCopyLoaded().then(() =>
+          Promise.all([import('./event-pack-early.js'), import('./event-pack-life.js')]),
+        );
+        const [, playEntry, [earlyPack, lifePack]] = await Promise.all([
+          timelinePromise,
+          playEntryPromise,
+          packsPromise,
         ]);
         if (!playEntry.engine.hasRegisteredLifeEvents()) {
           const baseEvents = [

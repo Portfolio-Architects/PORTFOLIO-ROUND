@@ -1,28 +1,31 @@
 {
-  "version": 1,
-  "updatedAt": "2026-12-10",
+  "version": 2,
+  "updatedAt": "2026-12-11",
   "bundle": {
-    "maxTotalClientJsGzipKb": 450,
-    "maxSingleClientChunkGzipKb": 160,
-    "maxTotalClientCssGzipKb": 35,
-    "maxWorkerBundleGzipKb": 900
+    "maxTotalClientJsGzipKb": 430,
+    "maxSingleClientChunkGzipKb": 80,
+    "maxTotalClientCssGzipKb": 25,
+    "maxTotalClientDataJsonGzipKb": 105,
+    "maxWorkerBundleGzipKb": 625
   },
   "runtime": {
     "maxProdTtfbMs": 900,
     "minProdAvailabilityPct": 99
   },
   "codeQuality": {
-    "maxSuppressionCount": 5,
+    "maxSuppressionCount": 0,
     "maxSkippedTests": 0,
-    "maxOversizedFiles": 20,
+    "maxOversizedFiles": 18,
     "oversizedFileLineThreshold": 800,
-    "maxAstroHints": 10
+    "maxAstroHints": 0
   },
   "rsi": {
-    "minEngineeringScore": 80,
+    "minEngineeringScore": 97,
     "maxScoreRegressionTolerance": 1.5,
     "maxInvestorLifeReportAgeDays": 14,
     "maxTasteChoiceLogEntries": 20,
-    "minInvestorLifeFitnessScore": 95
+    "minInvestorLifeFitnessScore": 95,
+    "maxPipelineReportAgeDays": 14,
+    "minPipelineHealthScore": 95
   }
 }

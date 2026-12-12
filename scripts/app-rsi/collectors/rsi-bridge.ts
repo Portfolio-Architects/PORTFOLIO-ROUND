@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { InvestorLifeTasteSchema } from '../../investor-life-improve/taste.js';
+import { PipelineRsiStateSchema } from '../../pipeline-rsi/types.js';
 import { EditorialTasteProfileSchema } from '../../../packages/pipeline/src/ai/taste-profile.js';
 import {
   AppRsiTasteSchema,
@@ -137,7 +138,98 @@ export function auditSubDomainRsiAndSchemas(
     }
   }
 
-  // 4. App-Wide RSI Taste
+  // 4. Pipeline RSI
+  const pipeDiagPath = path.join(
+    repoRoot,
+    'editorial',
+    'pipeline-reports',
+    'latest-diagnosis.json',
+  );
+  const pipeStatePath = path.join(repoRoot, 'editorial', 'pipeline-rsi-state.json');
+
+  let pipeReportPresent = false;
+  let pipeGeneratedAt: string | null = null;
+  let pipeAgeDays: number | null = null;
+  let pipeHealthScore: number | null = null;
+  let pipeBottleneckCount = 0;
+  let pipeGoldenAccuracyPct: number | null = null;
+  let pipeStyleRecallPct: number | null = null;
+  let pipeWritingSharePct: number | null = null;
+  let pipePendingEditLogCount = 0;
+
+  if (fs.existsSync(pipeDiagPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(pipeDiagPath, 'utf-8')) as {
+        generatedAt?: string;
+        score?: { totalScore?: number };
+        golden?: { accuracyPct?: number };
+        editorialStyle?: { recallPct?: number };
+        tasteWiring?: { promptWritingChoiceSharePct?: number };
+        feedbackLoop?: { pendingEditLogCount?: number };
+        topBottlenecks?: unknown[];
+      };
+      const rawScore = parsed.score?.totalScore;
+      const parsedTs = typeof parsed.generatedAt === 'string' ? Date.parse(parsed.generatedAt) : Number.NaN;
+      if (
+        typeof rawScore !== 'number' ||
+        !Number.isFinite(rawScore) ||
+        rawScore < 0 ||
+        rawScore > 100 ||
+        typeof parsed.generatedAt !== 'string' ||
+        Number.isNaN(parsedTs)
+      ) {
+        editorialSchemaErrors.push(
+          'pipeline latest-diagnosis.json: invalid score.totalScore (0..100) or generatedAt timestamp',
+        );
+      } else {
+        pipeReportPresent = true;
+        pipeGeneratedAt = parsed.generatedAt;
+        pipeAgeDays = Math.max(0, Number(((Date.now() - parsedTs) / 86_400_000).toFixed(1)));
+        pipeHealthScore = rawScore;
+        pipeBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
+        pipeGoldenAccuracyPct =
+          typeof parsed.golden?.accuracyPct === 'number' ? parsed.golden.accuracyPct : null;
+        pipeStyleRecallPct =
+          typeof parsed.editorialStyle?.recallPct === 'number'
+            ? parsed.editorialStyle.recallPct
+            : null;
+        pipeWritingSharePct =
+          typeof parsed.tasteWiring?.promptWritingChoiceSharePct === 'number'
+            ? parsed.tasteWiring.promptWritingChoiceSharePct
+            : null;
+        pipePendingEditLogCount =
+          typeof parsed.feedbackLoop?.pendingEditLogCount === 'number'
+            ? parsed.feedbackLoop.pendingEditLogCount
+            : 0;
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `pipeline latest-diagnosis.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  let pipeCycleCount = 0;
+  if (fs.existsSync(pipeStatePath)) {
+    try {
+      const parsed = PipelineRsiStateSchema.safeParse(
+        JSON.parse(fs.readFileSync(pipeStatePath, 'utf-8')),
+      );
+      if (!parsed.success) {
+        editorialSchemaErrors.push(
+          `pipeline-rsi-state.json: ${parsed.error.issues[0]?.message ?? 'invalid schema'}`,
+        );
+      } else {
+        pipeCycleCount = parsed.data.cycleHistory.length;
+      }
+    } catch (err) {
+      editorialSchemaErrors.push(
+        `pipeline-rsi-state.json parse error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // 5. App-Wide RSI Taste
   const appTastePath = path.join(repoRoot, 'editorial', 'app-rsi-taste.json');
   let appTastePresent = false;
   let appUpdatedAt: string | null = null;
@@ -189,6 +281,18 @@ export function auditSubDomainRsiAndSchemas(
         activeHypothesisCount: writingHypCount,
         choiceLogCount: writingChoiceLogCount,
         needsCompression: writingChoiceLogCount > budgets.rsi.maxTasteChoiceLogEntries,
+      },
+      pipelineRsi: {
+        reportPresent: pipeReportPresent,
+        generatedAt: pipeGeneratedAt,
+        ageDays: pipeAgeDays,
+        healthScore: pipeHealthScore,
+        bottleneckCount: pipeBottleneckCount,
+        goldenAccuracyPct: pipeGoldenAccuracyPct,
+        styleRecallPct: pipeStyleRecallPct,
+        promptWritingChoiceSharePct: pipeWritingSharePct,
+        pendingEditLogCount: pipePendingEditLogCount,
+        cycleCount: pipeCycleCount,
       },
       appRsi: {
         tastePresent: appTastePresent,

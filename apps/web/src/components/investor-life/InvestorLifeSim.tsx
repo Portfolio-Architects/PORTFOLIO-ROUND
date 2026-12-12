@@ -42,7 +42,15 @@ import { EpilogueErrorBoundary } from './EpilogueErrorBoundary.tsx';
 import { InvestorLifeBirthStage } from './InvestorLifeBirthStage.tsx';
 import { createTelemetryRunId } from './investor-life-ui-helpers.js';
 
-const loadEpilogueStage = () => import('./InvestorLifeEpilogueStage.tsx');
+import type { ComponentType } from 'react';
+import type { InvestorLifeEpilogueStageProps } from './InvestorLifeEpilogueStage.tsx';
+
+const loadEpilogueStage = (): Promise<{
+  default: ComponentType<InvestorLifeEpilogueStageProps>;
+}> =>
+  import.meta.env.SSR && import.meta.env.PROD
+    ? Promise.resolve({ default: () => null })
+    : import('./InvestorLifeEpilogueStage.tsx');
 
 export interface InvestorLifeSimProps {
   initialStatsByTier: Record<BirthTierId, InvestorLifeStatsSnapshot>;

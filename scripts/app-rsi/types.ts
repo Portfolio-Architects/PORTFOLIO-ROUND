@@ -45,6 +45,7 @@ export const EngineeringBudgetsSchema = z.object({
     maxTotalClientJsGzipKb: z.number().positive(),
     maxSingleClientChunkGzipKb: z.number().positive(),
     maxTotalClientCssGzipKb: z.number().positive(),
+    maxTotalClientDataJsonGzipKb: z.number().positive().optional(),
     maxWorkerBundleGzipKb: z.number().positive(),
   }),
   runtime: z.object({
@@ -64,6 +65,8 @@ export const EngineeringBudgetsSchema = z.object({
     maxInvestorLifeReportAgeDays: z.number().int().min(1),
     maxTasteChoiceLogEntries: z.number().int().min(5),
     minInvestorLifeFitnessScore: z.number().min(0).max(100),
+    maxPipelineReportAgeDays: z.number().int().min(1).default(14),
+    minPipelineHealthScore: z.number().min(0).max(100).default(85),
   }),
 });
 export type EngineeringBudgets = z.infer<typeof EngineeringBudgetsSchema>;
@@ -191,7 +194,7 @@ export interface QualityGatesAudit {
 
 export interface BundleFileMetric {
   path: string;
-  category: 'client_js' | 'client_css' | 'worker_js' | 'static_asset';
+  category: 'client_js' | 'client_css' | 'client_data_json' | 'worker_js' | 'static_asset';
   rawBytes: number;
   gzipBytes: number;
 }
@@ -204,6 +207,10 @@ export interface BundleAudit {
   largestClientChunk: BundleFileMetric | null;
   totalClientCssRawBytes: number;
   totalClientCssGzipBytes: number;
+  totalClientDataJsonRawBytes?: number;
+  totalClientDataJsonGzipBytes?: number;
+  clientDataJsonCount?: number;
+  topClientDataJsonAssets?: BundleFileMetric[];
   totalWorkerRawBytes: number;
   totalWorkerGzipBytes: number;
   largestWorkerChunk: BundleFileMetric | null;
@@ -259,6 +266,18 @@ export interface SubDomainRsiSnapshot {
     activeHypothesisCount: number;
     choiceLogCount: number;
     needsCompression: boolean;
+  };
+  pipelineRsi: {
+    reportPresent: boolean;
+    generatedAt: string | null;
+    ageDays: number | null;
+    healthScore: number | null;
+    bottleneckCount: number;
+    goldenAccuracyPct: number | null;
+    styleRecallPct: number | null;
+    promptWritingChoiceSharePct: number | null;
+    pendingEditLogCount: number;
+    cycleCount: number;
   };
   appRsi: {
     tastePresent: boolean;
@@ -443,6 +462,7 @@ export interface EngineeringHistoryEntry {
   e2eStatus: QualityGatesAudit['e2e']['status'];
   clientJsGzipKb: number | null;
   largestClientChunkGzipKb: number | null;
+  clientDataJsonGzipKb?: number | null;
   workerGzipKb: number | null;
   totalSuppressions: number;
   bottleneckCount: number;
@@ -467,6 +487,7 @@ export const EngineeringHistorySchema = z.object({
       e2eStatus: z.enum(['passed', 'failed', 'skipped']),
       clientJsGzipKb: z.number().nullable(),
       largestClientChunkGzipKb: z.number().nullable(),
+      clientDataJsonGzipKb: z.number().nullable().optional(),
       workerGzipKb: z.number().nullable(),
       totalSuppressions: z.number().int(),
       bottleneckCount: z.number().int(),
@@ -513,7 +534,8 @@ export interface AppHardGateResult {
     | 'score_floor'
     | 'e2e_suite'
     | 'live_prod_probe'
-    | 'investor_life_bridge';
+    | 'investor_life_bridge'
+    | 'pipeline_rsi_bridge';
   passed: boolean;
   skipped?: boolean;
   details: string[];

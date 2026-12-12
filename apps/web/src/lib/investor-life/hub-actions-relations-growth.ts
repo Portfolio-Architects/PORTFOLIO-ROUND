@@ -431,7 +431,7 @@ export function resolveRelationsOrGrowthHubAction(
           eventId: 'arc_side_s1_seed',
           arcId: 'arc_side_business',
           fallbackOk:
-            age >= 27 &&
+            age >= 28 &&
             age <= 40 &&
             state.career !== 'student' &&
             state.career !== 'startup_founder' &&
@@ -451,9 +451,8 @@ export function resolveRelationsOrGrowthHubAction(
           eventId: 'arc_leverage_s1_temptation',
           arcId: 'arc_leverage',
           fallbackOk:
-            age >= 25 &&
+            age >= 28 &&
             age <= 42 &&
-            state.cashMan >= 800 &&
             !state.seenEventIds.includes('arc_leverage_s1_temptation') &&
             !state.activeArcIds.includes('arc_leverage'),
         },
@@ -461,7 +460,7 @@ export function resolveRelationsOrGrowthHubAction(
           eventId: 'arc_val_s1_discovery',
           arcId: 'arc_value_conviction',
           fallbackOk:
-            age >= 26 &&
+            age >= 28 &&
             age <= 42 &&
             !state.seenEventIds.includes('arc_val_s1_discovery') &&
             !state.activeArcIds.includes('arc_value_conviction'),
@@ -470,7 +469,7 @@ export function resolveRelationsOrGrowthHubAction(
           eventId: 'arc_global_s1_offer',
           arcId: 'arc_global',
           fallbackOk:
-            age >= 25 &&
+            age >= 28 &&
             age <= 36 &&
             state.career !== 'student' &&
             state.stats.career >= 50 &&

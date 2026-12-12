@@ -1,45 +1,48 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T10:03:49.557Z",
+  "generatedAt": "2026-12-12T01:51:50.785Z",
   "git": {
     "branch": "main",
-    "commitSha": "e06d30e",
+    "commitSha": "7a6618d",
     "dirty": true
   },
   "budgets": {
-    "version": 1,
-    "updatedAt": "2026-12-10",
+    "version": 2,
+    "updatedAt": "2026-12-11",
     "bundle": {
-      "maxTotalClientJsGzipKb": 450,
-      "maxSingleClientChunkGzipKb": 160,
-      "maxTotalClientCssGzipKb": 35,
-      "maxWorkerBundleGzipKb": 900
+      "maxTotalClientJsGzipKb": 430,
+      "maxSingleClientChunkGzipKb": 80,
+      "maxTotalClientCssGzipKb": 25,
+      "maxTotalClientDataJsonGzipKb": 105,
+      "maxWorkerBundleGzipKb": 625
     },
     "runtime": {
       "maxProdTtfbMs": 900,
       "minProdAvailabilityPct": 99
     },
     "codeQuality": {
-      "maxSuppressionCount": 5,
+      "maxSuppressionCount": 0,
       "maxSkippedTests": 0,
-      "maxOversizedFiles": 20,
+      "maxOversizedFiles": 18,
       "oversizedFileLineThreshold": 800,
-      "maxAstroHints": 10
+      "maxAstroHints": 0
     },
     "rsi": {
-      "minEngineeringScore": 80,
+      "minEngineeringScore": 97,
       "maxScoreRegressionTolerance": 1.5,
       "maxInvestorLifeReportAgeDays": 14,
       "maxTasteChoiceLogEntries": 20,
-      "minInvestorLifeFitnessScore": 95
+      "minInvestorLifeFitnessScore": 95,
+      "maxPipelineReportAgeDays": 14,
+      "minPipelineHealthScore": 95
     }
   },
   "score": {
     "totalScore": 100,
     "coreLocalScore": 100,
-    "rawScore": 94,
-    "rawMaxScore": 94,
-    "evaluationMode": "local_with_e2e",
+    "rawScore": 92,
+    "rawMaxScore": 92,
+    "evaluationMode": "local_offline",
     "axes": [
       {
         "id": "build_static",
@@ -51,16 +54,16 @@
       {
         "id": "test_verification",
         "label": "테스트와 회귀 방어",
-        "score": 20,
-        "maxScore": 20,
-        "summary": "단위 테스트 259통과/0실패, 억제 주석 0건, E2E passed"
+        "score": 18,
+        "maxScore": 18,
+        "summary": "단위 테스트 323통과/0실패, 억제 주석 0건, E2E skipped"
       },
       {
         "id": "performance_bundle",
         "label": "성능과 번들 효율",
         "score": 18,
         "maxScore": 18,
-        "summary": "클라이언트 JS 427.7KB(최대 청크 105.4KB), 워커 869.9KB"
+        "summary": "클라이언트 JS 391KB(최대 청크 65.5KB), 워커 559.7KB, 외부 JSON 90.3KB"
       },
       {
         "id": "security_infra",
@@ -81,7 +84,7 @@
         "label": "하위 RSI와 운영 상태",
         "score": 8,
         "maxScore": 8,
-        "summary": "인생 시뮬 97.78점, 글쓰기 로그 16건, 앱 RSI 규칙 7건"
+        "summary": "인생 시뮬 97.82점, 파이프라인 RSI 100점, 글쓰기 로그 16건, 앱 RSI 규칙 7건"
       }
     ]
   },
@@ -91,7 +94,7 @@
       "label": "ESLint",
       "command": "npm run lint",
       "status": "passed",
-      "durationMs": 5775,
+      "durationMs": 20499,
       "exitCode": 0,
       "summary": "0 errors, 0 warnings",
       "errorCount": 0,
@@ -99,14 +102,14 @@
     },
     "typecheck": {
       "status": "passed",
-      "durationMs": 24102,
+      "durationMs": 37860,
       "workspaces": [
         {
           "id": "typecheck:packages/shared",
           "label": "packages/shared",
           "command": "npm run typecheck --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 1668,
+          "durationMs": 3706,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -115,7 +118,7 @@
           "label": "packages/pipeline",
           "command": "npm run typecheck --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 1661,
+          "durationMs": 2986,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -124,7 +127,7 @@
           "label": "apps/web",
           "command": "npm run typecheck --workspace=apps/web",
           "status": "passed",
-          "durationMs": 17120,
+          "durationMs": 24415,
           "exitCode": 0,
           "summary": "0 errors, 0 warnings, 0 hints"
         },
@@ -133,7 +136,16 @@
           "label": "scripts/app-rsi",
           "command": "npm run typecheck:app-rsi",
           "status": "passed",
-          "durationMs": 3653,
+          "durationMs": 4633,
+          "exitCode": 0,
+          "summary": "0 errors"
+        },
+        {
+          "id": "typecheck:scripts/pipeline-rsi",
+          "label": "scripts/pipeline-rsi",
+          "command": "npm run typecheck:pipeline-rsi",
+          "status": "passed",
+          "durationMs": 2120,
           "exitCode": 0,
           "summary": "0 errors"
         }
@@ -145,50 +157,50 @@
     },
     "build": {
       "status": "passed",
-      "durationMs": 10754,
+      "durationMs": 34856,
       "workspaces": [
         {
           "id": "build:packages/shared",
           "label": "packages/shared",
           "command": "npm run build --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 1892,
+          "durationMs": 5341,
           "exitCode": 0,
-          "summary": "built in 1.9s"
+          "summary": "built in 5.3s"
         },
         {
           "id": "build:packages/pipeline",
           "label": "packages/pipeline",
           "command": "npm run build --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 1824,
+          "durationMs": 4544,
           "exitCode": 0,
-          "summary": "built in 1.8s"
+          "summary": "built in 4.5s"
         },
         {
           "id": "build:apps/web",
           "label": "apps/web",
           "command": "npm run build --workspace=apps/web",
           "status": "passed",
-          "durationMs": 7038,
+          "durationMs": 24971,
           "exitCode": 0,
-          "summary": "built in 7.0s"
+          "summary": "built in 25.0s"
         }
       ]
     },
     "unitTests": {
       "status": "passed",
-      "durationMs": 26792,
-      "totalFilesPassed": 48,
+      "durationMs": 43692,
+      "totalFilesPassed": 54,
       "totalFilesFailed": 0,
-      "totalTestsPassed": 259,
+      "totalTestsPassed": 323,
       "totalTestsFailed": 0,
       "totalTestsSkipped": 0,
       "workspaces": [
         {
           "workspace": "packages/shared",
           "status": "passed",
-          "durationMs": 1716,
+          "durationMs": 2499,
           "testFilesPassed": 2,
           "testFilesFailed": 0,
           "testsPassed": 17,
@@ -198,72 +210,71 @@
         {
           "workspace": "packages/pipeline",
           "status": "passed",
-          "durationMs": 4190,
-          "testFilesPassed": 7,
+          "durationMs": 5320,
+          "testFilesPassed": 8,
           "testFilesFailed": 0,
-          "testsPassed": 44,
+          "testsPassed": 51,
           "testsFailed": 0,
           "testsSkipped": 0
         },
         {
           "workspace": "apps/web",
           "status": "passed",
-          "durationMs": 20886,
-          "testFilesPassed": 39,
+          "durationMs": 35873,
+          "testFilesPassed": 44,
           "testFilesFailed": 0,
-          "testsPassed": 198,
+          "testsPassed": 255,
           "testsFailed": 0,
           "testsSkipped": 0
         }
       ]
     },
     "e2e": {
-      "status": "passed",
-      "durationMs": 183956,
-      "testsPassed": 44,
+      "status": "skipped",
+      "durationMs": 0,
+      "testsPassed": 0,
       "testsFailed": 0,
       "testsSkipped": 0,
-      "summary": "44 passed, 0 skipped"
+      "summary": "Skipped (pass --with-e2e to execute Playwright desktop+mobile suites)"
     }
   },
   "bundle": {
     "available": true,
     "distDir": "apps/web/dist",
-    "totalClientJsRawBytes": 1473433,
-    "totalClientJsGzipBytes": 437960,
+    "totalClientJsRawBytes": 1414256,
+    "totalClientJsGzipBytes": 400377,
     "largestClientChunk": {
-      "path": "_astro/event-pack-life.C_XR6wxc.js",
+      "path": "_astro/client.C5RI7xnT.js",
       "category": "client_js",
-      "rawBytes": 401268,
-      "gzipBytes": 107904
+      "rawBytes": 215568,
+      "gzipBytes": 67092
     },
-    "totalClientCssRawBytes": 110242,
-    "totalClientCssGzipBytes": 19486,
-    "totalWorkerRawBytes": 3883390,
-    "totalWorkerGzipBytes": 890747,
+    "totalClientCssRawBytes": 113639,
+    "totalClientCssGzipBytes": 19960,
+    "totalClientDataJsonRawBytes": 277133,
+    "totalClientDataJsonGzipBytes": 92497,
+    "clientDataJsonCount": 1,
+    "topClientDataJsonAssets": [
+      {
+        "path": "_astro/event-copy.287d0c3a.json",
+        "category": "client_data_json",
+        "rawBytes": 277133,
+        "gzipBytes": 92497
+      }
+    ],
+    "totalWorkerRawBytes": 2477895,
+    "totalWorkerGzipBytes": 573172,
     "largestWorkerChunk": {
-      "path": "_worker.js/chunks/event-pack-life_DRytcKt-.mjs",
+      "path": "_worker.js/chunks/_@astro-renderers_udu-iE-N.mjs",
       "category": "worker_js",
-      "rawBytes": 607475,
-      "gzipBytes": 135789
+      "rawBytes": 601032,
+      "gzipBytes": 107996
     },
-    "totalStaticAssetBytes": 79040,
-    "clientJsCount": 37,
+    "totalStaticAssetBytes": 2546170,
+    "clientJsCount": 43,
     "clientCssCount": 2,
-    "workerChunkCount": 87,
+    "workerChunkCount": 77,
     "topClientJsChunks": [
-      {
-        "path": "_astro/event-pack-life.C_XR6wxc.js",
-        "category": "client_js",
-        "rawBytes": 401268,
-        "gzipBytes": 107904
-      },
-      {
-        "path": "_astro/event-pack-early.D3ph4Sun.js",
-        "category": "client_js",
-        "rawBytes": 288706,
-        "gzipBytes": 82851
-      },
       {
         "path": "_astro/client.C5RI7xnT.js",
         "category": "client_js",
@@ -271,66 +282,60 @@
         "gzipBytes": 67092
       },
       {
-        "path": "_astro/play-runtime-entry.DP3qkg2l.js",
+        "path": "_astro/event-pack-life.ttudrXNK.js",
         "category": "client_js",
-        "rawBytes": 102458,
-        "gzipBytes": 31142
+        "rawBytes": 273343,
+        "gzipBytes": 61186
       },
       {
-        "path": "_astro/InvestorLifeSim.CRLE8QDv.js",
+        "path": "_astro/play-runtime-entry.BSKhMguf.js",
         "category": "client_js",
-        "rawBytes": 58007,
-        "gzipBytes": 20256
+        "rawBytes": 189239,
+        "gzipBytes": 53127
       },
       {
-        "path": "_astro/InlineCommentEditor.D_Oz3OU_.js",
+        "path": "_astro/event-pack-early.DCkcOc6r.js",
         "category": "client_js",
-        "rawBytes": 70124,
-        "gzipBytes": 18437
+        "rawBytes": 185708,
+        "gzipBytes": 43003
       },
       {
-        "path": "_astro/HomeDashboard.8HLElzzx.js",
+        "path": "_astro/InvestorLifeSim.UlzsoZ9n.js",
         "category": "client_js",
-        "rawBytes": 35643,
-        "gzipBytes": 10679
+        "rawBytes": 75291,
+        "gzipBytes": 25751
       },
       {
-        "path": "_astro/UsStockTaxCalculator.DX9SRvth.js",
+        "path": "_astro/InlineCommentEditor.JSOpSJwy.js",
         "category": "client_js",
-        "rawBytes": 38855,
-        "gzipBytes": 9527
+        "rawBytes": 70091,
+        "gzipBytes": 18417
+      },
+      {
+        "path": "_astro/UsStockTaxCalculator.DA5f6wMN.js",
+        "category": "client_js",
+        "rawBytes": 61852,
+        "gzipBytes": 13881
+      },
+      {
+        "path": "_astro/HomeDashboard.B1KNeKR-.js",
+        "category": "client_js",
+        "rawBytes": 39936,
+        "gzipBytes": 12053
       }
     ],
     "topWorkerChunks": [
       {
-        "path": "_worker.js/chunks/event-pack-life_DRytcKt-.mjs",
-        "category": "worker_js",
-        "rawBytes": 607475,
-        "gzipBytes": 135789
-      },
-      {
-        "path": "_worker.js/chunks/_@astro-renderers_DrqToXsO.mjs",
+        "path": "_worker.js/chunks/_@astro-renderers_udu-iE-N.mjs",
         "category": "worker_js",
         "rawBytes": 601032,
         "gzipBytes": 107996
       },
       {
-        "path": "_worker.js/chunks/event-pack-early_DJpjnZ7z.mjs",
-        "category": "worker_js",
-        "rawBytes": 426836,
-        "gzipBytes": 102765
-      },
-      {
-        "path": "_worker.js/chunks/astro/server_2Yu2x65A.mjs",
+        "path": "_worker.js/chunks/astro/server_DjvHMORH.mjs",
         "category": "worker_js",
         "rawBytes": 258256,
-        "gzipBytes": 52349
-      },
-      {
-        "path": "_worker.js/chunks/play-runtime-entry_DsoABBYj.mjs",
-        "category": "worker_js",
-        "rawBytes": 190916,
-        "gzipBytes": 39172
+        "gzipBytes": 52350
       },
       {
         "path": "_worker.js/chunks/markdown_naAG2u9a.mjs",
@@ -339,16 +344,34 @@
         "gzipBytes": 30874
       },
       {
-        "path": "_worker.js/chunks/render-context_CqX_4WGQ.mjs",
+        "path": "_worker.js/chunks/render-context_Dx_kH8n4.mjs",
         "category": "worker_js",
         "rawBytes": 123460,
         "gzipBytes": 29836
       },
       {
-        "path": "_worker.js/chunks/InlineCommentEditor_WrxehFIe.mjs",
+        "path": "_worker.js/pages/tools/us-stock-tax.astro.mjs",
         "category": "worker_js",
-        "rawBytes": 137951,
-        "gzipBytes": 25863
+        "rawBytes": 152764,
+        "gzipBytes": 27826
+      },
+      {
+        "path": "_worker.js/pages/index.astro.mjs",
+        "category": "worker_js",
+        "rawBytes": 94480,
+        "gzipBytes": 20611
+      },
+      {
+        "path": "_worker.js/chunks/astro-designed-error-pages_JVdOo_QF.mjs",
+        "category": "worker_js",
+        "rawBytes": 55163,
+        "gzipBytes": 19853
+      },
+      {
+        "path": "_worker.js/pages/api/investor-life/telemetry.astro.mjs",
+        "category": "worker_js",
+        "rawBytes": 57636,
+        "gzipBytes": 19391
       }
     ],
     "budgetBreaches": [],
@@ -375,7 +398,7 @@
           "usesBaseLayout": true,
           "hasTitle": true,
           "hasDescription": true,
-          "hasCanonicalPath": false,
+          "hasCanonicalPath": true,
           "hasJsonLd": true,
           "hasNoindex": false,
           "inSitemap": true,
@@ -705,7 +728,7 @@
       "guideWritingViolations": []
     },
     "codeHygiene": {
-      "sourceFileCount": 207,
+      "sourceFileCount": 259,
       "tsIgnoreCount": 0,
       "tsExpectErrorCount": 0,
       "eslintDisableCount": 0,
@@ -717,76 +740,76 @@
       "rawSetHtmlCount": 0,
       "oversizedFiles": [
         {
+          "filePath": "apps/web/src/lib/investor-life/quality-rules.ts",
+          "lines": 5084
+        },
+        {
           "filePath": "apps/web/src/lib/investor-life/events-market.ts",
-          "lines": 4754
+          "lines": 4873
         },
         {
           "filePath": "apps/web/src/lib/investor-life/events-arcs.ts",
-          "lines": 3964
+          "lines": 4008
         },
         {
           "filePath": "apps/web/src/lib/investor-life/events-career.ts",
-          "lines": 3709
-        },
-        {
-          "filePath": "apps/web/src/lib/investor-life/events-life.ts",
-          "lines": 3015
-        },
-        {
-          "filePath": "apps/web/src/lib/investor-life/events-youth.ts",
-          "lines": 2562
-        },
-        {
-          "filePath": "apps/web/src/lib/investor-life/quality-rules.ts",
-          "lines": 2518
-        },
-        {
-          "filePath": "apps/web/src/lib/investor-life/events-era-historic.ts",
-          "lines": 2472
+          "lines": 3744
         },
         {
           "filePath": "apps/web/src/lib/investor-life/engine-core.ts",
-          "lines": 2382
+          "lines": 3647
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-life.ts",
+          "lines": 3045
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-era-historic.ts",
+          "lines": 2499
+        },
+        {
+          "filePath": "apps/web/src/lib/investor-life/events-youth.ts",
+          "lines": 2470
         },
         {
           "filePath": "apps/web/src/lib/investor-life/events-senior-future.ts",
-          "lines": 2074
+          "lines": 2153
         },
         {
           "filePath": "apps/web/src/lib/markdown.ts",
           "lines": 1983
         },
         {
+          "filePath": "scripts/investor-life-improve/evaluator.ts",
+          "lines": 1911
+        },
+        {
           "filePath": "apps/web/src/lib/inline-markdown-patch.ts",
           "lines": 1821
         },
         {
-          "filePath": "scripts/investor-life-improve/evaluator.ts",
-          "lines": 1756
+          "filePath": "apps/web/src/components/tools/UsStockTaxCalculator.tsx",
+          "lines": 1513
         },
         {
           "filePath": "apps/web/src/components/InlineCommentEditor.tsx",
           "lines": 1367
         },
         {
-          "filePath": "apps/web/src/components/tools/UsStockTaxCalculator.tsx",
-          "lines": 1205
+          "filePath": "apps/web/src/components/tools/TaxSavingAccountsCalculator.tsx",
+          "lines": 1263
         },
         {
           "filePath": "apps/web/src/lib/investor-life/events-crisis-chains.ts",
-          "lines": 1129
+          "lines": 1138
         },
         {
           "filePath": "apps/web/src/pages/briefings/[slug].astro",
-          "lines": 1066
-        },
-        {
-          "filePath": "apps/web/src/components/tools/TaxSavingAccountsCalculator.tsx",
-          "lines": 1011
+          "lines": 1112
         },
         {
           "filePath": "apps/web/src/lib/investor-life/endings.ts",
-          "lines": 949
+          "lines": 948
         }
       ]
     },
@@ -798,13 +821,13 @@
     "subDomainRsi": {
       "investorLife": {
         "reportPresent": true,
-        "generatedAt": "2026-12-10T03:23:16.376Z",
+        "generatedAt": "2026-12-11T18:53:53.079Z",
         "ageDays": 0.3,
-        "fitnessScore": 97.78,
+        "fitnessScore": 97.82,
         "bottleneckCount": 0,
         "invariantErrorCount": 0,
-        "confirmedRuleCount": 19,
-        "cycleCount": 9
+        "confirmedRuleCount": 22,
+        "cycleCount": 13
       },
       "editorialWriting": {
         "tasteProfilePresent": true,
@@ -814,13 +837,25 @@
         "choiceLogCount": 16,
         "needsCompression": false
       },
+      "pipelineRsi": {
+        "reportPresent": true,
+        "generatedAt": "2026-12-11T17:48:40.758Z",
+        "ageDays": 0.3,
+        "healthScore": 100,
+        "bottleneckCount": 0,
+        "goldenAccuracyPct": 100,
+        "styleRecallPct": 100,
+        "promptWritingChoiceSharePct": 83.33,
+        "pendingEditLogCount": 0,
+        "cycleCount": 3
+      },
       "appRsi": {
         "tastePresent": true,
-        "updatedAt": "2026-12-10",
+        "updatedAt": "2026-12-11",
         "confirmedRuleCount": 7,
         "activeHypothesisCount": 0,
         "rejectedExperimentCount": 0,
-        "cycleCount": 1
+        "cycleCount": 3
       }
     },
     "editorialSchemasValid": true,
@@ -829,7 +864,7 @@
   "prodProbe": {
     "mode": "offline",
     "baseUrl": null,
-    "checkedAt": "2026-12-10T10:03:49.555Z",
+    "checkedAt": "2026-12-12T01:51:50.782Z",
     "routeChecks": [],
     "securityChecks": [],
     "availabilityPct": null,
@@ -884,7 +919,7 @@
       "score": 100,
       "openIssues": 0,
       "highlights": [
-        "시뮬 건강도 97.78/100 (병목 0건, 누적 9사이클)"
+        "시뮬 건강도 97.82/100 (병목 0건, 누적 13사이클)"
       ],
       "topIssue": null
     },
@@ -907,8 +942,9 @@
       "score": 100,
       "openIssues": 0,
       "highlights": [
-        "파이프라인 테스트 44통과/0실패",
-        "글쓰기 규칙 21건, 선택 로그 16건"
+        "파이프라인 테스트 51통과/0실패",
+        "글쓰기 규칙 21건, 선택 로그 16건",
+        "파이프라인 RSI 100/100 (병목 0건, 누적 3사이클)"
       ],
       "topIssue": null
     },
@@ -920,21 +956,21 @@
       "openIssues": 0,
       "highlights": [
         "전역 보안 헤더 4/4종, 마이그레이션 14건",
-        "워커 번들 869.9KB gzip / 클라이언트 JS 427.7KB gzip"
+        "워커 번들 559.7KB gzip / 클라이언트 JS 391KB gzip"
       ],
       "topIssue": null
     }
   ],
   "topBottlenecks": [],
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-10T09:37:36.086Z",
-    "previousCommitSha": "e06d30e",
-    "previousEvaluationMode": "local_with_e2e",
+    "previousTimestamp": "2026-12-11T17:35:02.484Z",
+    "previousCommitSha": "7a6618d",
+    "previousEvaluationMode": "local_offline",
     "modeComparable": true,
     "scoreDelta": 0,
     "coreLocalScoreDelta": 0,
     "clientJsGzipKbDelta": 0.1,
-    "workerGzipKbDelta": -0.7,
+    "workerGzipKbDelta": 0,
     "suppressionDelta": 0,
     "bottleneckDelta": 0,
     "testsPassedDelta": 1

@@ -28,6 +28,7 @@ export interface EditDiffPair {
 }
 
 export interface EditDiffTasteExample {
+  id?: string;
   slug: string;
   title: string;
   editReason?: string;
@@ -44,11 +45,12 @@ export interface OperatorTasteFeedback {
 export interface BuildSystemPromptOptions {
   editorialRulesMarkdown?: string;
   tasteProfile?: EditorialTasteProfile | null;
+  tasteAxisScope?: 'writing_only' | 'writing_first' | 'all';
   tasteFeedback?: OperatorTasteFeedback;
   workspaceRoot?: string;
 }
 
-const MAX_EDITORIAL_RULES_CHARS = 10000;
+export const MAX_EDITORIAL_RULES_CHARS = 10000;
 
 /**
  * Loads the live operator writing & draft-selection rules directly from repo root `AGENTS.md`
@@ -185,7 +187,9 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
       : loadEditorialTasteProfile(options.workspaceRoot);
 
   if (tasteProfile) {
-    const formattedProfile = formatTasteProfileForPrompt(tasteProfile);
+    const formattedProfile = formatTasteProfileForPrompt(tasteProfile, {
+      axisScope: options.tasteAxisScope ?? 'writing_first',
+    });
     if (formattedProfile) {
       sections.push(formattedProfile);
     }

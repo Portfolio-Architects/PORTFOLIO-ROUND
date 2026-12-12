@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { investorLifeEventCopyPlugin } from '../../scripts/investor-life-event-copy-plugin.mjs';
 
 /**
  * React 19's react-dom/server.browser references MessageChannel at module init,
@@ -26,29 +28,7 @@ function react19CloudflareEdgeAlias() {
   };
 }
 
-/**
- * Choice `detail` and `unlockLabel` prose strings across `events-*.ts` (~95 KB raw / ~27 KB gzip)
- * are audited by Node static quality tests (`quality-rules.ts`) but are never
- * rendered in the browser UI or read by the runtime engine (rule-no-unlock-spoiler).
- * Replacing them during production builds keeps source files intact while cutting
- * dead bytes from browser event-pack chunks and the Cloudflare Worker bundle.
- */
-function stripUnusedInvestorLifeChoiceDetail() {
-  const EVENT_FILE_RE = /\/lib\/investor-life\/events-[^/]+\.ts(?:\?.*)?$/;
-  const UNUSED_META_LINE_RE =
-    /^[ \t]*(?:detail|unlockLabel):\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"),?[ \t]*\r?\n/gm;
-  return {
-    name: 'strip-unused-investor-life-choice-detail',
-    enforce: 'pre',
-    transform(code, id) {
-      const normalizedId = id.replace(/\\/g, '/');
-      if (!EVENT_FILE_RE.test(normalizedId)) return null;
-      const transformed = code.replace(UNUSED_META_LINE_RE, '');
-      if (transformed === code) return null;
-      return { code: transformed, map: null };
-    },
-  };
-}
+const investorLifeDir = fileURLToPath(new URL('./src/lib/investor-life', import.meta.url));
 
 export default defineConfig({
   output: 'server',
@@ -67,7 +47,7 @@ export default defineConfig({
     plugins: [
       tailwindcss(),
       react19CloudflareEdgeAlias(),
-      stripUnusedInvestorLifeChoiceDetail(),
+      investorLifeEventCopyPlugin({ investorLifeDir }),
     ],
     ssr: {
       external: ['node:sqlite', 'node:fs', 'node:path', 'node:url', 'node:crypto'],

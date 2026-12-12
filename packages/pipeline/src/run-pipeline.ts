@@ -14,6 +14,7 @@ import {
   type ReasoningEngine,
 } from './ai/llm-client.js';
 import type { OperatorTasteFeedback } from './ai/prompts.js';
+import { loadEditorialTasteProfile, type EditorialTasteProfile } from './ai/taste-profile.js';
 import { verifySecondOrderCandidate } from './ai/gates.js';
 import { isDirectCliExecution, loadRootEnv } from './env.js';
 import { CompanyResolver } from './master/resolver.js';
@@ -42,12 +43,15 @@ export interface PipelineRunOptions {
   loadFullCompanyMaster?: boolean;
   reasoningEngine?: ReasoningEngine;
   editorialRulesMarkdown?: string;
+  tasteProfile?: EditorialTasteProfile | null;
   tasteFeedback?: OperatorTasteFeedback;
   useLiteReranker?: boolean;
   fetchFn?: typeof fetch;
   maxStage2Candidates?: number;
   maxDrafts?: number;
   minNonObviousScore?: number;
+  strictEditorialGate?: boolean;
+  maxStylePenalty?: number;
   skipTransientFetch?: boolean;
 }
 
@@ -112,6 +116,9 @@ export async function runFourStagePipeline(
     options.reasoningEngine || geminiApiKey || (cfAccountId && cfWorkersAiToken),
   );
 
+  const effectiveTasteProfile =
+    options.tasteProfile !== undefined ? options.tasteProfile : loadEditorialTasteProfile();
+
   const engine =
     options.reasoningEngine ??
     new GeminiWithWorkersAiFallbackClient({
@@ -121,12 +128,26 @@ export async function runFourStagePipeline(
       cloudflareWorkersAiToken: cfWorkersAiToken,
       cloudflareWorkersAiModel: env.CLOUDFLARE_WORKERS_AI_MODEL,
       editorialRulesMarkdown: options.editorialRulesMarkdown,
+      tasteProfile: effectiveTasteProfile,
       tasteFeedback: options.tasteFeedback,
       fetchFn: options.fetchFn,
     });
   const maxStage2 = options.maxStage2Candidates ?? 20;
   const maxDrafts = options.maxDrafts ?? 3;
   const minNonObviousScore = options.minNonObviousScore ?? 4;
+  const envStrictRaw = env.PIPELINE_STRICT_EDITORIAL_GATE?.trim().toLowerCase();
+  const strictEditorialGate =
+    options.strictEditorialGate ?? (envStrictRaw === 'true' || envStrictRaw === '1');
+  const envMaxPenaltyRaw = env.PIPELINE_MAX_STYLE_PENALTY?.trim();
+  const parsedEnvPenalty =
+    envMaxPenaltyRaw !== undefined && envMaxPenaltyRaw !== ''
+      ? Number(envMaxPenaltyRaw)
+      : undefined;
+  const maxStylePenalty =
+    options.maxStylePenalty ??
+    (parsedEnvPenalty !== undefined && Number.isFinite(parsedEnvPenalty) && parsedEnvPenalty >= 0
+      ? Math.floor(parsedEnvPenalty)
+      : undefined);
 
   // Stage 1: Collect & Deduplicate
   let items: RawCollectedItem[];
@@ -166,6 +187,8 @@ export async function runFourStagePipeline(
       geminiApiKey,
       geminiLiteModel: env.GEMINI_LITE_MODEL,
       maxKeep: maxStage2,
+      tasteFeedback: options.tasteFeedback,
+      tasteProfile: effectiveTasteProfile,
       fetchFn: options.fetchFn,
     });
     usedLiteReranker = reranked.usedLiteAi;
@@ -247,6 +270,8 @@ export async function runFourStagePipeline(
           minNonObviousScore,
           transientText,
           sourceReadMode,
+          strictEditorialGate,
+          maxStylePenalty,
         });
         warnings.push(...gateResult.warnings);
 

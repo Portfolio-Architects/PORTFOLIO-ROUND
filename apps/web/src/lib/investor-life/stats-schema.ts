@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BIRTH_TIER_IDS } from './birth.js';
-import { ENDING_IDS } from './endings.js';
+import { ENDING_IDS } from './ending-ids.js';
 import { LIFE_AXIS_IDS, WEALTH_BAND_IDS } from './era-context.js';
 import type { BirthTierId, EndingId, LifeAxisId, LifeEndReason, WealthBandId } from './types.js';
 

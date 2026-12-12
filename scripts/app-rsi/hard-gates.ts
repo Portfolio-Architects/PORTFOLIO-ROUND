@@ -1,4 +1,5 @@
 import { runVerifyCommand as runInvestorLifeVerify } from '../investor-life-improve/cli.js';
+import { runPipelineVerifyCommand } from '../pipeline-rsi/cli.js';
 import { detectBudgetLoosening, resolveRepoRoot } from './budgets.js';
 import { resolveReportCoreLocalScore } from './evaluator.js';
 import type {
@@ -13,6 +14,7 @@ export interface RunAppHardGatesOptions {
   requireE2e?: boolean;
   includeInvestorLifeVerify?: boolean;
   investorLifeRuns?: number;
+  includePipelineVerify?: boolean;
   offline?: boolean;
   repoRoot?: string;
 }
@@ -344,6 +346,33 @@ export async function runAppHardGates(
       passed: true,
       skipped: true,
       details: ['Skipped (pass --with-investor-life to run full simulation hard gates)'],
+    });
+  }
+
+  // Gate 12: Optional packages/pipeline RSI sub-domain bridge
+  if (options.includePipelineVerify) {
+    const pipeRes = await runPipelineVerifyCommand({
+      repoRoot: options.repoRoot ?? resolveRepoRoot(),
+      runShellChecks: false,
+    });
+    const pipeDetails: string[] = pipeRes.passed ? [] : [...pipeRes.gates.failureReasons];
+    const minPipeFloor = report.budgets.rsi.minPipelineHealthScore ?? 85;
+    if (pipeRes.currentScore < minPipeFloor) {
+      pipeDetails.push(
+        `Pipeline RSI health score ${pipeRes.currentScore} is below floor ${minPipeFloor}`,
+      );
+    }
+    pushGate({
+      name: 'pipeline_rsi_bridge',
+      passed: pipeRes.passed && pipeDetails.length === 0,
+      details: pipeDetails,
+    });
+  } else {
+    pushGate({
+      name: 'pipeline_rsi_bridge',
+      passed: true,
+      skipped: true,
+      details: ['Skipped (pass --with-pipeline to run pipeline RSI hard gates)'],
     });
   }
 

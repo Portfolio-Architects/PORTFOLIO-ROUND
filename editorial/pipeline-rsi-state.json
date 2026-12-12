@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11",
+  "budgets": {
+    "minPipelineHealthScore": 95,
+    "maxScoreRegressionTolerance": 1.5,
+    "minGoldenPassRatePct": 100,
+    "minPrefilterF1Pct": 95,
+    "minStyleGuardRecallPct": 95,
+    "maxStyleFalsePositiveCount": 0,
+    "minWritingChoiceShareInPromptPct": 75,
+    "maxChoiceLogEntries": 20
+  },
+  "processedEditLogIds": [],
+  "rejectedProposals": [],
+  "cycleHistory": [
+    {
+      "id": "pipe-cyc-20261211151757-1",
+      "timestamp": "2026-12-11T15:17:57.926Z",
+      "mode": "cycle",
+      "beforeScore": 100,
+      "afterScore": 100,
+      "delta": 0,
+      "accepted": true,
+      "rolledBack": false,
+      "summary": "Initial Pipeline RSI baseline cycle",
+      "gatesPassed": true
+    },
+    {
+      "id": "pipe-cyc-20261211173021-2",
+      "timestamp": "2026-12-11T17:30:21.348Z",
+      "mode": "cycle",
+      "beforeScore": 100,
+      "afterScore": 100,
+      "delta": 0,
+      "accepted": true,
+      "rolledBack": false,
+      "summary": "연속 RSI 2회차: 프리필터 경계·노이즈 26건(패턴 100%), 문체 활용형·부각/심화·1인칭·은유 23건, 부호 반전·비교표 하이잭 차단, 수정추출 8건",
+      "gatesPassed": true
+    },
+    {
+      "id": "pipe-cyc-20261211173038-3",
+      "timestamp": "2026-12-11T17:30:38.345Z",
+      "mode": "ratchet",
+      "beforeScore": 100,
+      "afterScore": 100,
+      "delta": 0,
+      "accepted": true,
+      "summary": "파이프라인 예산 단조 강화 (minPipelineHealthScore: 85->95, minPrefilterF1Pct: 90->95, minStyleGuardRecallPct: 90->95, minWritingChoiceShareInPromptPct: 60->75)",
+      "gatesPassed": true
+    }
+  ]
+}

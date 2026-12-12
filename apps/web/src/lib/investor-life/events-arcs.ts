@@ -762,14 +762,14 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             successProb: prob,
             ctx,
             preview: {
-              windfallCashMan: 5000,
-              statsDelta: { career: 8, happiness: 7, literacy: 1 },
+              windfallCashMan: 4200,
+              statsDelta: { career: 8, happiness: 5, literacy: 1 },
               addFlags: ['arc_realestate_success'],
               removeFlags: ['arc_realestate_active'],
             },
             success: {
-              windfallCashMan: 12000,
-              statsDelta: { career: 8, happiness: 10, health: 2, literacy: 3 },
+              windfallCashMan: 9500,
+              statsDelta: { career: 8, happiness: 9, health: 2, literacy: 3 },
               addFlags: ['arc_realestate_success', 'bought_home'],
               removeFlags: ['arc_realestate_active'],
               milestoneTag: '재건축 준공 자산 도약',
@@ -804,7 +804,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_re_reverse_hit'));
           return cleanWin
             ? {
-                windfallCashMan: 9000,
+                windfallCashMan: 7500,
                 statsDelta: { literacy: 13, happiness: 3, health: 2 },
                 addFlags: ['arc_realestate_success'],
                 removeFlags: ['arc_realestate_active'],
@@ -2276,9 +2276,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '모아 둔 노후 자금을 깨서 전문 간병과 가족 빚을 전액 막기',
         detail: '본업과 체력은 지키지만 내 은퇴 계좌가 크게 비어 버립니다.',
         effect: {
-          cashDeltaMan: -2000,
-          debtDeltaMan: 800,
-          statsDelta: { career: 6, health: 5, happiness: 6, literacy: -1 },
+          cashDeltaMan: -1800,
+          debtDeltaMan: 700,
+          statsDelta: { career: 7, health: 5, happiness: 6, literacy: 0 },
           addFlags: ['arc_fam_drained'],
           scheduleEvent: {
             eventId: 'arc_family_s3_closure',
@@ -2846,7 +2846,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             cashDeltaMan: -invest,
             usStockDeltaMan: Math.round(invest * 0.5),
             krStockDeltaMan: invest - Math.round(invest * 0.5),
-            statsDelta: { literacy: 10, happiness: 6, health: 4 },
+            statsDelta: { literacy: 9, happiness: 4, health: 3 },
             addFlags: ['arc_dividend_active', 'arc_div_growth', 'dividend_builder'],
             startArcId: 'arc_dividend_income',
             scheduleEvent: {
@@ -2869,7 +2869,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -invest,
             krStockDeltaMan: invest,
-            statsDelta: { happiness: 7, health: 2, career: 4, literacy: 3 },
+            statsDelta: { happiness: 8, health: 4, career: 5, literacy: 4 },
             addFlags: ['arc_dividend_active', 'arc_div_yield', 'dividend_builder'],
             startArcId: 'arc_dividend_income',
             scheduleEvent: {

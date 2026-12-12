@@ -165,6 +165,12 @@ export function computeEngineeringScore(input: {
     );
     perfCoreRaw += scoreBudgetCompliance(cssKb, budgets.bundle.maxTotalClientCssGzipKb, 4);
     perfCoreRaw += scoreBudgetCompliance(workerKb, budgets.bundle.maxWorkerBundleGzipKb, 4);
+    const dataJsonKb = bytesToKb(bundle.totalClientDataJsonGzipBytes ?? 0);
+    const maxDataJsonKb = budgets.bundle.maxTotalClientDataJsonGzipKb;
+    if (typeof maxDataJsonKb === 'number' && maxDataJsonKb > 0 && dataJsonKb > maxDataJsonKb) {
+      const excessRatio = (dataJsonKb - maxDataJsonKb) / maxDataJsonKb;
+      perfCoreRaw -= round2(clamp(excessRatio * 3, 0.25, 3));
+    }
   }
   const perfCoreScore = round2(clamp(perfCoreRaw, 0, 18));
   let perfScore = perfCoreScore;
@@ -256,6 +262,21 @@ export function computeEngineeringScore(input: {
   if (writing.tasteProfilePresent) {
     rsiCoreRaw += writing.needsCompression ? 1 : 2;
   }
+  const pipeRsi = staticAudit.subDomainRsi.pipelineRsi;
+  if (pipeRsi) {
+    if (!pipeRsi.reportPresent) {
+      rsiCoreRaw = Math.max(0, rsiCoreRaw - 1);
+    } else {
+      const minPipeFloor = budgets.rsi.minPipelineHealthScore ?? 85;
+      const maxPipeAge = budgets.rsi.maxPipelineReportAgeDays ?? 14;
+      const pipeDegraded =
+        (pipeRsi.healthScore !== null && pipeRsi.healthScore < minPipeFloor) ||
+        (pipeRsi.ageDays !== null && pipeRsi.ageDays > maxPipeAge);
+      if (pipeDegraded) {
+        rsiCoreRaw = Math.max(0, rsiCoreRaw - 1);
+      }
+    }
+  }
   const rsiCoreScore = round2(clamp(rsiCoreRaw, 0, 8));
   let rsiScore = rsiCoreScore;
   if (liveIncluded && prodProbe.availabilityPct !== null) {
@@ -286,7 +307,7 @@ export function computeEngineeringScore(input: {
       score: perfScore,
       maxScore: perfMax,
       summary: bundle.available
-        ? `클라이언트 JS ${bytesToKb(bundle.totalClientJsGzipBytes)}KB(최대 청크 ${bundle.largestClientChunk ? bytesToKb(bundle.largestClientChunk.gzipBytes) : 0}KB), 워커 ${bytesToKb(bundle.totalWorkerGzipBytes)}KB${liveIncluded && prodProbe.avgTtfbMs !== null ? `, 평균 TTFB ${prodProbe.avgTtfbMs}ms` : ''}`
+        ? `클라이언트 JS ${bytesToKb(bundle.totalClientJsGzipBytes)}KB(최대 청크 ${bundle.largestClientChunk ? bytesToKb(bundle.largestClientChunk.gzipBytes) : 0}KB), 워커 ${bytesToKb(bundle.totalWorkerGzipBytes)}KB${(bundle.clientDataJsonCount ?? 0) > 0 ? `, 외부 JSON ${bytesToKb(bundle.totalClientDataJsonGzipBytes ?? 0)}KB` : ''}${liveIncluded && prodProbe.avgTtfbMs !== null ? `, 평균 TTFB ${prodProbe.avgTtfbMs}ms` : ''}`
         : '빌드 결과물(apps/web/dist) 없음',
     },
     {
@@ -308,7 +329,7 @@ export function computeEngineeringScore(input: {
       label: '하위 RSI와 운영 상태',
       score: rsiScore,
       maxScore: rsiMax,
-      summary: `인생 시뮬 ${il.fitnessScore ?? 'N/A'}점, 글쓰기 로그 ${writing.choiceLogCount}건${writing.needsCompression ? '(압축 권장)' : ''}, 앱 RSI 규칙 ${staticAudit.subDomainRsi.appRsi.confirmedRuleCount}건`,
+      summary: `인생 시뮬 ${il.fitnessScore ?? 'N/A'}점, 파이프라인 RSI ${pipeRsi?.healthScore ?? 'N/A'}점, 글쓰기 로그 ${writing.choiceLogCount}건${writing.needsCompression ? '(압축 권장)' : ''}, 앱 RSI 규칙 ${staticAudit.subDomainRsi.appRsi.confirmedRuleCount}건`,
     },
   ];
 

@@ -9,6 +9,7 @@ import {
 import { buildGa4InlineBootstrapScript } from '../lib/analytics.js';
 import { resolveOpenGraphMeta } from '../lib/share/og-meta.js';
 import OpenGraphHead from '../components/OpenGraphHead.astro';
+import PwaInstallScript from '../components/PwaInstallScript.astro';
 
 interface Props {
   title?: string;
@@ -703,95 +704,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
       })();
     </script>
 
-    <!-- PWA Service Worker & Install Trigger (shows button only when installable and not standalone) -->
-    <script is:inline>
-      (function () {
-        if ('serviceWorker' in navigator) {
-          window.addEventListener('load', function () {
-            navigator.serviceWorker.register('/sw.js').catch(function () {});
-          });
-        }
-
-        var isStandalone =
-          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-          window.navigator.standalone === true;
-        if (isStandalone) return;
-
-        var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-pwa-install]'));
-        var iosGuide = document.getElementById('pwa-ios-guide');
-        var iosClose = document.getElementById('pwa-ios-guide-close');
-        var deferredPrompt = null;
-
-        function setVisible(show) {
-          buttons.forEach(function (el) {
-            el.hidden = !show;
-            if (show) {
-              el.classList.remove('hidden');
-              if (el.id === 'pwa-install-btn') el.classList.add('inline-flex');
-            } else {
-              el.classList.add('hidden');
-              el.classList.remove('inline-flex');
-            }
-          });
-        }
-
-        function setIosGuideVisible(show) {
-          if (!iosGuide) return;
-          iosGuide.hidden = !show;
-          iosGuide.classList.toggle('hidden', !show);
-        }
-
-        var ua = window.navigator.userAgent || '';
-        var isIosDevice =
-          /iPad|iPhone|iPod/.test(ua) ||
-          (/Macintosh/.test(ua) && Number(window.navigator.maxTouchPoints || 0) > 1);
-        var isIosSafari =
-          isIosDevice &&
-          /Safari/.test(ua) &&
-          !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
-
-        if (isIosSafari) {
-          setVisible(true);
-        }
-
-        window.addEventListener('beforeinstallprompt', function (event) {
-          event.preventDefault();
-          deferredPrompt = event;
-          setVisible(true);
-        });
-
-        window.addEventListener('appinstalled', function () {
-          deferredPrompt = null;
-          setVisible(false);
-          setIosGuideVisible(false);
-        });
-
-        buttons.forEach(function (el) {
-          el.addEventListener('click', function () {
-            if (deferredPrompt) {
-              var promptEvent = deferredPrompt;
-              deferredPrompt = null;
-              setVisible(false);
-              promptEvent.prompt();
-              if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
-                promptEvent.userChoice.catch(function () {});
-              }
-              return;
-            }
-            if (isIosSafari) {
-              var isCurrentlyHidden = !iosGuide || iosGuide.hidden;
-              setIosGuideVisible(isCurrentlyHidden);
-            }
-          });
-        });
-
-        if (iosClose) {
-          iosClose.addEventListener('click', function () {
-            setIosGuideVisible(false);
-          });
-        }
-      })();
-    </script>
+    <PwaInstallScript />
     <script>
       import { initEditorialOrphanTightening } from '../lib/orphan-tighten.js';
       initEditorialOrphanTightening();

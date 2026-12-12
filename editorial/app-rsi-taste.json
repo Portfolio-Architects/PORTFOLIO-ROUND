@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-11",
   "promotionThreshold": 2,
   "confirmedEngineeringRules": [
     {
@@ -81,6 +81,32 @@
       "accepted": true,
       "summary": "Cycle 1: 전역 보안 헤더, 콜아웃 제거, InvestorLifeSim 번들 분할, 장대 파일 정리, Astro 힌트 0건, choiceLog 압축, E2E 42건 정비",
       "commitSha": "e06d30e",
+      "gatesPassed": true
+    },
+    {
+      "id": "app-cyc-20261211164325-2",
+      "timestamp": "2026-12-11T16:43:25.737Z",
+      "mode": "verify",
+      "domain": "infra_security",
+      "beforeScore": 99.53,
+      "afterScore": 100,
+      "delta": 0.47,
+      "accepted": true,
+      "summary": "연속 RSI 1회차: Worker SSR 누수 차단(914.5KB->559.7KB), AST 이벤트 카피 외부화·개막 detail 제거(JS 483.3KB->390.9KB, 외부화 JSON 90.3KB 투명 계측), BriefingInlineEditor ?edit=1 React #418 수정, E2E 56/56 복구, PwaInstallScript 분리",
+      "commitSha": "7a6618d",
+      "gatesPassed": true
+    },
+    {
+      "id": "app-cyc-20261211173502-3",
+      "timestamp": "2026-12-11T17:35:02.484Z",
+      "mode": "cycle",
+      "domain": "app_wide",
+      "beforeScore": 100,
+      "afterScore": 100,
+      "delta": 0,
+      "accepted": true,
+      "summary": "연속 RSI 2회차: 글생성 파이프라인 실전 경계 결함 해소·벤치마크 확장(골든 10·프리필터 26·문체 23·수정추출 8), 외부화 JSON 상한(105KB) 도입 및 앱·파이프라인 예산 단조 강화",
+      "commitSha": "7a6618d",
       "gatesPassed": true
     }
   ]

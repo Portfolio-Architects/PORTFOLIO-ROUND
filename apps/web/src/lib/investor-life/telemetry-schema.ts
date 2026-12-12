@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { BASE_LIFE_EVENTS, RUNTIME_LIFE_EVENTS } from './event-catalog.js';
+import rawGeneratedEvents from '../../data/investor-life/generated-events.json';
+import { BASE_EVENT_CHOICE_IDS } from './event-choice-ids.js';
 import { getRuntimeGeneratedEventsOverride } from './runtime-config.js';
 import { EndingIdSchema, LifeAxisSchema } from './stats-schema.js';
 import type { LifeEventDefinition } from './types.js';
@@ -55,21 +56,54 @@ const TelemetryPickSchema = z
 
 let cachedDefaultEventChoiceMap: Map<string, Set<string>> | null = null;
 
-function buildEventChoiceMap(events: readonly LifeEventDefinition[]): Map<string, Set<string>> {
+interface RawGeneratedEventIdShape {
+  id?: unknown;
+  choices?: ReadonlyArray<{ id?: unknown }>;
+}
+
+function buildBaseEventChoiceMap(): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>();
+  for (const [eventId, choiceIds] of Object.entries(BASE_EVENT_CHOICE_IDS)) {
+    map.set(eventId, new Set(choiceIds));
+  }
+  return map;
+}
+
+function appendEventDefinitions(
+  map: Map<string, Set<string>>,
+  events: readonly LifeEventDefinition[],
+): void {
   for (const ev of events) {
     map.set(ev.id, new Set(ev.choices.map((c) => c.id)));
   }
-  return map;
+}
+
+function appendRawGeneratedEvents(
+  map: Map<string, Set<string>>,
+  rawEvents: readonly RawGeneratedEventIdShape[],
+): void {
+  for (const ev of rawEvents) {
+    if (typeof ev?.id !== 'string' || !Array.isArray(ev.choices)) continue;
+    const eventId = ev.id.trim();
+    if (!eventId) continue;
+    const choiceIds = ev.choices
+      .map((c) => (typeof c?.id === 'string' ? c.id.trim() : ''))
+      .filter((id) => id.length > 0);
+    map.set(eventId, new Set(choiceIds));
+  }
 }
 
 function buildRegisteredEventChoiceMap(): Map<string, Set<string>> {
   const runtimeOverride = getRuntimeGeneratedEventsOverride();
   if (runtimeOverride) {
-    return buildEventChoiceMap([...BASE_LIFE_EVENTS, ...runtimeOverride]);
+    const map = buildBaseEventChoiceMap();
+    appendEventDefinitions(map, runtimeOverride);
+    return map;
   }
   if (!cachedDefaultEventChoiceMap) {
-    cachedDefaultEventChoiceMap = buildEventChoiceMap(RUNTIME_LIFE_EVENTS);
+    const map = buildBaseEventChoiceMap();
+    appendRawGeneratedEvents(map, rawGeneratedEvents as unknown as RawGeneratedEventIdShape[]);
+    cachedDefaultEventChoiceMap = map;
   }
   return cachedDefaultEventChoiceMap;
 }
