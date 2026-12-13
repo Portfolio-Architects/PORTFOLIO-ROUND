@@ -53,22 +53,34 @@ const CAST_POOLS = {
   early: {
     friends: ['영호', '철수', '복남', '순자', '영숙', '옥순'],
     mentors: ['김 과장', '박 주임', '이 계장', '최 반장'],
-    partners: ['영자', '순이', '정자', '성철', '영식', '춘자'],
+    partners: {
+      male: ['성철', '영식', '판수', '기남'],
+      female: ['영자', '순이', '정자', '춘자'],
+    },
   },
   mid: {
     friends: ['영수', '성호', '미숙', '정희', '광수', '명숙'],
     mentors: ['김 부장', '이 차장', '박 과장', '정 선배'],
-    partners: ['정숙', '미경', '경호', '재철', '은숙', '성민'],
+    partners: {
+      male: ['경호', '재철', '성민', '병호'],
+      female: ['정숙', '미경', '은숙', '미선'],
+    },
   },
   modern: {
     friends: ['민수', '현우', '지연', '수진', '태훈', '유진'],
     mentors: ['강 선배', '윤 팀장', '서 과장', '한 선배'],
-    partners: ['지혜', '수현', '준호', '소연', '동현', '은지'],
+    partners: {
+      male: ['준호', '동현', '승우', '민재'],
+      female: ['지혜', '수현', '소연', '은지'],
+    },
   },
   young: {
     friends: ['서준', '도윤', '지우', '하윤', '시우', '수아'],
     mentors: ['박 선배', '정 팀장', '최 팀장', '임 선배'],
-    partners: ['민서', '지민', '예준', '서연', '유준', '채원'],
+    partners: {
+      male: ['예준', '유준', '시현', '이준'],
+      female: ['민서', '지민', '서연', '채원'],
+    },
   },
 } as const;
 
@@ -108,7 +120,9 @@ function hashUint(seed: number, salt: number): number {
  * Deterministically derives era-authentic recurring characters (childhood friend,
  * workplace mentor, and spouse/partner) from birth profile seed & birth year.
  */
-export function deriveLifeCast(profile: Pick<BirthProfile, 'seed' | 'birthYear'>): LifeCast {
+export function deriveLifeCast(
+  profile: Pick<BirthProfile, 'seed' | 'birthYear' | 'avatar'>,
+): LifeCast {
   const pool =
     profile.birthYear < 1950
       ? CAST_POOLS.early
@@ -120,7 +134,13 @@ export function deriveLifeCast(profile: Pick<BirthProfile, 'seed' | 'birthYear'>
 
   const friend: string = pool.friends[hashUint(profile.seed, 0x11a7) % pool.friends.length]!;
   const mentor: string = pool.mentors[hashUint(profile.seed, 0x29c3) % pool.mentors.length]!;
-  const partner: string = pool.partners[hashUint(profile.seed, 0x43f1) % pool.partners.length]!;
+  const partnerPool: readonly string[] =
+    profile.avatar?.gender === 'male'
+      ? pool.partners.female
+      : profile.avatar?.gender === 'female'
+        ? pool.partners.male
+        : [...pool.partners.female, ...pool.partners.male];
+  const partner: string = partnerPool[hashUint(profile.seed, 0x43f1) % partnerPool.length]!;
 
   const friendCall = hasHangulBatchim(friend) ? `${friend}이` : friend;
   return {

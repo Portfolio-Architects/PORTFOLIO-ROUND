@@ -57,10 +57,10 @@ export function InvestorLifeTurnFeedbackBar({
     <div
       data-testid="il-last-feedback"
       data-has-breakdown={showSubline ? 'true' : undefined}
-      className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--surface-recessed)]/45 px-3 py-1.5 text-[11.5px] leading-[1.38] text-[var(--ink-secondary)] lg:px-6 lg:py-2.5 lg:text-[13px] lg:leading-[1.55]"
+      className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--surface-recessed)]/45 px-3.5 py-1.5 text-[11px] leading-[1.35] text-[var(--ink-secondary)] lg:px-5 lg:py-2 lg:text-[12px] lg:leading-[1.45]"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-        <p data-il-last-outcome className="min-w-0 flex-1 line-clamp-2 lg:line-clamp-none">
+      <div className="flex items-baseline justify-between gap-x-2">
+        <p data-il-last-outcome className="min-w-0 flex-1 line-clamp-1">
           <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
             {transition.yearsElapsed === 0
               ? transition.skippedNote?.includes('같은 해')
@@ -82,7 +82,7 @@ export function InvestorLifeTurnFeedbackBar({
       {showSubline && (
         <div
           data-testid="il-last-nw-breakdown"
-          className="mt-0.5 flex items-baseline gap-x-2 overflow-hidden whitespace-nowrap tabular-num text-[10.5px] leading-[1.35] text-[var(--ink-muted)] sm:gap-x-2.5 lg:flex-wrap lg:whitespace-normal lg:text-[11.5px]"
+          className="mt-0.5 flex items-baseline gap-x-2 overflow-hidden whitespace-nowrap tabular-num text-[10px] leading-[1.3] text-[var(--ink-muted)] lg:text-[11px]"
         >
           <BreakdownTokens parts={breakdownParts} shrink compactMobile />
           {transition.incomeDeltaMan !== 0 && (
@@ -102,11 +102,6 @@ export function InvestorLifeTurnFeedbackBar({
             </span>
           )}
         </div>
-      )}
-      {transition.skippedNote && (
-        <p data-il-feedback-skipped className="mt-0.5 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
-          {transition.skippedNote}
-        </p>
       )}
     </div>
   );

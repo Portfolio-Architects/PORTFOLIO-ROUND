@@ -1,8 +1,15 @@
+import {
+  resolveCountryId,
+  resolveEffectiveAvatar,
+} from './avatar-diorama.js';
 import { isBirthTierId } from './birth.js';
 import { classifyWealthBand, getAdaptiveCityLabel, LIFE_AXIS_LABELS } from './era-context.js';
 import { LEGACY_V1_ENDING_TITLES } from './legacy-v1-ending-titles.js';
 import type {
+  AvatarCustomization,
   BirthTierId,
+  CareerId,
+  CountryId,
   EndingId,
   LifeAxisId,
   LifeEndReason,
@@ -21,6 +28,7 @@ export interface LifeArchiveRecord {
   runSignature: string;
   savedAt: string;
   seed: number;
+  countryId?: CountryId;
   characterName?: string;
   birthYear: number;
   finalYear: number;
@@ -39,6 +47,8 @@ export interface LifeArchiveRecord {
   wealthBand: WealthBandId;
   turnCount: number;
   bioAugmentLevel: number;
+  avatar?: AvatarCustomization;
+  finalCareer?: CareerId;
   migratedFromV1?: boolean;
 }
 
@@ -217,6 +227,7 @@ export function buildArchiveRecordFromState(
     runSignature,
     savedAt,
     seed: profile.seed,
+    countryId: resolveCountryId(profile.countryId),
     characterName: profile.characterName,
     birthYear: profile.birthYear,
     finalYear: result.finalYear,
@@ -235,6 +246,8 @@ export function buildArchiveRecordFromState(
     wealthBand: openEnding.wealthBand,
     turnCount: result.turnCount,
     bioAugmentLevel: result.bioAugmentLevel,
+    avatar: resolveEffectiveAvatar(state),
+    finalCareer: state.career,
   };
 }
 

@@ -1,3 +1,10 @@
+import {
+  inferGenderFromHair,
+  isAvatarFaceDetailId,
+  isAvatarGenderId,
+  isAvatarHairId,
+  isCountryId,
+} from '../investor-life/avatar-diorama.js';
 import { BIRTH_TIER_META, formatKrwMan } from '../investor-life/birth.js';
 import type { BirthPreview } from '../investor-life/birth-preview.js';
 import {
@@ -6,7 +13,13 @@ import {
   LIFE_AXIS_LABELS,
   WEALTH_BAND_IDS,
 } from '../investor-life/era-context.js';
-import type { LifeAxisId, LifeEndReason, WealthBandId } from '../investor-life/types.js';
+import type {
+  AvatarCustomization,
+  CountryId,
+  LifeAxisId,
+  LifeEndReason,
+  WealthBandId,
+} from '../investor-life/types.js';
 import type { SectorFlowPeriod, SectorFlowSnapshot } from '../sector-flow.js';
 import {
   ACCOUNT_STRATEGY_LABELS,
@@ -105,15 +118,38 @@ export function parseInvestorLifeChallenge(
     endReason = rawEr as LifeEndReason;
   }
 
+  const rawCid = params.get('cid');
+  let countryId: CountryId | undefined;
+  if (rawCid !== null) {
+    if (!isCountryId(rawCid)) return null;
+    countryId = rawCid;
+  }
+
+  const rawAg = params.get('ag');
+  const rawAh = params.get('ah');
+  const rawAf = params.get('af');
+  let avatar: AvatarCustomization | undefined;
+  if (rawAg !== null || rawAh !== null || rawAf !== null) {
+    if (!isAvatarHairId(rawAh) || !isAvatarFaceDetailId(rawAf)) return null;
+    if (rawAg !== null && !isAvatarGenderId(rawAg)) return null;
+    avatar = {
+      gender: rawAg !== null ? rawAg : inferGenderFromHair(rawAh),
+      hair: rawAh,
+      faceDetail: rawAf,
+    };
+  }
+
   return {
     kind: 'investor_life',
     seed,
+    ...(countryId ? { countryId } : {}),
     lifeAxis: la as LifeAxisId,
     wealthBand: wb as WealthBandId,
     finalAge: fa,
     finalNetWorthMan: nw,
     topPercentile: tp,
     ...(endReason ? { endReason } : {}),
+    ...(avatar ? { avatar } : {}),
   };
 }
 

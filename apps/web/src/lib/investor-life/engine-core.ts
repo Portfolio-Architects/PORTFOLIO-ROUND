@@ -1,4 +1,11 @@
 import {
+  AGE_STAGE_LABELS,
+  createInitialEvolvedAppearance,
+  deriveAgeStage,
+  syncEvolvedAppearanceOnTransition,
+  updateLifeSnapshots,
+} from './avatar-diorama.js';
+import {
   BIRTH_TIER_META,
   CAREER_LABELS,
   formatKrwMan,
@@ -882,6 +889,43 @@ function selectNextEvent(
   return { event: pool[pool.length - 1]!.ev, nextRngState: step.nextState };
 }
 
+function withUpdatedSnapshots(state: LifeSimState): LifeSimState {
+  const nextSnapshots = updateLifeSnapshots(state.lifeSnapshots, state);
+  if (nextSnapshots === state.lifeSnapshots) return state;
+  return {
+    ...state,
+    lifeSnapshots: nextSnapshots,
+  };
+}
+
+function applyAppearanceAndSnapshots(
+  state: LifeSimState,
+  prevAppearance?: LifeSimState['evolvedAppearance'],
+): { state: LifeSimState; appearanceNote?: string } {
+  const evolved = syncEvolvedAppearanceOnTransition(state, prevAppearance);
+  const withAppearance: LifeSimState =
+    evolved.appearance === state.evolvedAppearance
+      ? state
+      : { ...state, evolvedAppearance: evolved.appearance };
+  return {
+    state: withUpdatedSnapshots(withAppearance),
+    appearanceNote: evolved.changed ? evolved.note : undefined,
+  };
+}
+
+function buildAppearanceFeedEntry(state: LifeSimState, note: string): LifeFeedEntry {
+  const stageLabel = AGE_STAGE_LABELS[deriveAgeStage(state.age, state.bioAugmentLevel)];
+  return {
+    id: `evo_${state.age}_${state.year}_${state.career}`,
+    age: state.age,
+    year: state.year,
+    kind: 'milestone',
+    title: `${stageLabel} 변화`,
+    text: note,
+    tone: 'neutral',
+  };
+}
+
 export function createInitialLifeState(seed?: number): LifeSimState {
   const { profile, nextRngState } = generateBirthProfile(seed);
   return buildLifeStateFromProfile(profile, nextRngState, 'birth');
@@ -983,16 +1027,17 @@ export function buildLifeStateFromProfile(
         regime: market.regime,
       },
     ],
+    evolvedAppearance: createInitialEvolvedAppearance('infant'),
     endReason: null,
     result: null,
   };
 
   const { event, nextRngState } = selectNextEvent(baseState, market, rngAfterMarket);
-  return {
+  return withUpdatedSnapshots({
     ...baseState,
     rngState: nextRngState,
     currentEvent: event,
-  };
+  });
 }
 
 export function startPlayingLife(state: LifeSimState): LifeSimState {
@@ -1354,7 +1399,7 @@ export function quickBuyHome(state: LifeSimState): LifeSimState {
     tone: 'positive',
   };
 
-  return {
+  return withUpdatedSnapshots({
     ...nextBase,
     lowestNetWorthMan: Math.min(state.lowestNetWorthMan, netWorthAfter),
     lastStatDeltas: zeroStats,
@@ -1364,7 +1409,7 @@ export function quickBuyHome(state: LifeSimState): LifeSimState {
     chronicle: [entry, ...state.chronicle],
     lifeFeed: prependLifeFeed(state.lifeFeed, [feedEntry]),
     netWorthHistory: syncCurrentAgeHistoryPoint(state.netWorthHistory, nextBase, milestoneTag),
-  };
+  });
 }
 
 export function quickSellHome(state: LifeSimState): LifeSimState {
@@ -1473,7 +1518,7 @@ export function quickSellHome(state: LifeSimState): LifeSimState {
     tone: isUnderwater ? 'negative' : 'neutral',
   };
 
-  return {
+  return withUpdatedSnapshots({
     ...nextBase,
     lowestNetWorthMan: Math.min(state.lowestNetWorthMan, netWorthAfter),
     lastStatDeltas: zeroStats,
@@ -1483,7 +1528,7 @@ export function quickSellHome(state: LifeSimState): LifeSimState {
     chronicle: [entry, ...state.chronicle],
     lifeFeed: prependLifeFeed(state.lifeFeed, [feedEntry]),
     netWorthHistory: syncCurrentAgeHistoryPoint(state.netWorthHistory, nextBase),
-  };
+  });
 }
 
 function applyChoiceEffect(
@@ -2740,21 +2785,24 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       afterChoice,
       resolvedEffect.milestoneTag,
     );
-    const finalState: LifeSimState = {
-      ...afterChoice,
-      seenEventIds,
-      lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
-      lastFeedback: outcomeText,
-      lastTransition,
-      ledger: nextLedger,
-      chronicle: [entry, ...afterChoice.chronicle],
-      lifeFeed: prependLifeFeed(afterChoice.lifeFeed, [eventFeedEntry]),
-      netWorthHistory: finalHistory,
-      phase: 'ended',
-      turnMode: 'event',
-      currentEvent: null,
-      endReason: immediateEndReason,
-    };
+    const finalState: LifeSimState = applyAppearanceAndSnapshots(
+      {
+        ...afterChoice,
+        seenEventIds,
+        lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
+        lastFeedback: outcomeText,
+        lastTransition,
+        ledger: nextLedger,
+        chronicle: [entry, ...afterChoice.chronicle],
+        lifeFeed: prependLifeFeed(afterChoice.lifeFeed, [eventFeedEntry]),
+        netWorthHistory: finalHistory,
+        phase: 'ended',
+        turnMode: 'event',
+        currentEvent: null,
+        endReason: immediateEndReason,
+      },
+      state.evolvedAppearance,
+    ).state;
     return {
       ...finalState,
       result: activeResultBuilder(finalState, immediateEndReason),
@@ -2822,15 +2870,22 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
         afterChoice,
         resolvedEffect.milestoneTag,
       );
+      const evoChain = applyAppearanceAndSnapshots(afterChoice, state.evolvedAppearance);
+      const chainEntry: ChronicleEntry = evoChain.appearanceNote
+        ? { ...entry, appearanceNote: evoChain.appearanceNote }
+        : entry;
+      const chainFeeds = evoChain.appearanceNote
+        ? [eventFeedEntry, buildAppearanceFeedEntry(evoChain.state, evoChain.appearanceNote)]
+        : [eventFeedEntry];
       return {
-        ...afterChoice,
+        ...evoChain.state,
         seenEventIds,
         lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
         lastFeedback: outcomeText,
         lastTransition,
         ledger: nextLedger,
-        chronicle: [entry, ...afterChoice.chronicle],
-        lifeFeed: prependLifeFeed(afterChoice.lifeFeed, [eventFeedEntry]),
+        chronicle: [chainEntry, ...afterChoice.chronicle],
+        lifeFeed: prependLifeFeed(afterChoice.lifeFeed, chainFeeds),
         netWorthHistory: updatedHistory,
         turnMode: state.turnMode === 'childhood_scene' ? 'childhood_scene' : 'event',
         currentEvent: chainedEv,
@@ -2886,9 +2941,11 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       livingCostDeltaMan,
       statDeltas,
     });
+    const evoAdult = applyAppearanceAndSnapshots(afterChoiceReady, state.evolvedAppearance);
+    const adultReadyState = evoAdult.state;
     const entry: ChronicleEntry = {
-      age: afterChoiceReady.age,
-      year: afterChoiceReady.year,
+      age: adultReadyState.age,
+      year: adultReadyState.year,
       eventId: event.id,
       eventTitle: resolvedEventTitle,
       choiceLabel: resolvedChoiceLabel,
@@ -2902,36 +2959,40 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       isMilestone: Boolean(resolvedEffect.milestoneTag),
       milestoneTag: resolvedEffect.milestoneTag,
       rippleLabel: resolvedEffect.rippleLabel,
+      ...(evoAdult.appearanceNote ? { appearanceNote: evoAdult.appearanceNote } : {}),
       statDeltas,
     };
-    const scheduledEvents = afterChoiceReady.scheduledEvents.filter(
+    const scheduledEvents = adultReadyState.scheduledEvents.filter(
       (s) =>
         s.eventId !== event.id &&
         !seenEventIds.includes(s.eventId) &&
-        s.maxAge >= afterChoiceReady.age,
+        s.maxAge >= adultReadyState.age,
     );
     const updatedHistory = syncCurrentAgeHistoryPoint(
-      afterChoiceReady.netWorthHistory,
-      afterChoiceReady,
+      adultReadyState.netWorthHistory,
+      adultReadyState,
       resolvedEffect.milestoneTag,
     );
-    return {
-      ...afterChoiceReady,
+    const adultFeedAdditions = evoAdult.appearanceNote
+      ? [eventFeedEntry, buildAppearanceFeedEntry(adultReadyState, evoAdult.appearanceNote)]
+      : [eventFeedEntry];
+    return withUpdatedSnapshots({
+      ...adultReadyState,
       seenEventIds,
       scheduledEvents,
-      lowestNetWorthMan: Math.min(afterChoiceReady.lowestNetWorthMan, netWorthAfterChoice),
+      lowestNetWorthMan: Math.min(adultReadyState.lowestNetWorthMan, netWorthAfterChoice),
       lastFeedback: outcomeText,
       lastTransition,
       ledger: nextLedger,
-      chronicle: [entry, ...afterChoiceReady.chronicle],
-      lifeFeed: prependLifeFeed(afterChoiceReady.lifeFeed, [eventFeedEntry]),
+      chronicle: [entry, ...adultReadyState.chronicle],
+      lifeFeed: prependLifeFeed(adultReadyState.lifeFeed, adultFeedAdditions),
       netWorthHistory: updatedHistory,
       turnMode: 'hub',
       currentEvent: null,
       actionsRemaining: ACTIONS_PER_PERIOD,
       usedActionIdsThisPeriod: [],
       cyclesSinceLastEvent: 0,
-    };
+    });
   }
 
   // 4. Childhood fast 3-scene progression (age 0 -> ~10..12 -> ~17..18 -> 20 Adult Hub)
@@ -2956,6 +3017,7 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
   let endReason: LifeEndReason | null = null;
   let forcedMortalityCrisisEvent: LifeEventDefinition | null = null;
   const extraFeedEntries: LifeFeedEntry[] = [];
+  let latestChildhoodAppearanceNote: string | undefined;
 
   for (let stepIdx = 0; stepIdx < yearsToTarget; stepIdx += 1) {
     const settled = settleOneCalendarYear(workingState, workingMarket);
@@ -3010,6 +3072,12 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       currentMarket: workingMarket,
       rngState: workingRng,
     };
+
+    const evoStep = applyAppearanceAndSnapshots(workingState);
+    workingState = evoStep.state;
+    if (evoStep.appearanceNote) {
+      latestChildhoodAppearanceNote = evoStep.appearanceNote;
+    }
 
     const hasUnseenCrisis =
       workingState.age < 60 && hasAnyUnseenMortalityCrisis(workingState, workingMarket);
@@ -3097,8 +3165,13 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     isMilestone: Boolean(resolvedEffect.milestoneTag),
     milestoneTag: resolvedEffect.milestoneTag,
     rippleLabel: resolvedEffect.rippleLabel,
+    ...(latestChildhoodAppearanceNote ? { appearanceNote: latestChildhoodAppearanceNote } : {}),
     statDeltas,
   };
+
+  if (latestChildhoodAppearanceNote) {
+    extraFeedEntries.push(buildAppearanceFeedEntry(workingState, latestChildhoodAppearanceNote));
+  }
 
   const scheduledEvents = workingState.scheduledEvents.filter(
     (s) => s.eventId !== event.id && !seenEventIds.includes(s.eventId) && s.maxAge >= workingState.age,
@@ -3117,7 +3190,7 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     });
   }
 
-  const settledState: LifeSimState = {
+  const settledState: LifeSimState = withUpdatedSnapshots({
     ...workingState,
     scheduledEvents,
     lastFeedback: outcomeText,
@@ -3126,16 +3199,16 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     chronicle: [entry, ...afterChoice.chronicle],
     lifeFeed: prependLifeFeed(afterChoice.lifeFeed, [...extraFeedEntries, eventFeedEntry]),
     netWorthHistory: nextHistory,
-  };
+  });
 
   if (endReason) {
-    const finalState: LifeSimState = {
+    const finalState: LifeSimState = withUpdatedSnapshots({
       ...settledState,
       phase: 'ended',
       turnMode: 'event',
       currentEvent: null,
       endReason,
-    };
+    });
     return {
       ...finalState,
       result: activeResultBuilder(finalState, endReason),
@@ -3297,7 +3370,7 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
     resolved.effect.milestoneTag,
   );
 
-  let nextState: LifeSimState = {
+  const hubBaseState: LifeSimState = {
     ...afterRaw,
     turnCount: state.turnCount + 1,
     actionsRemaining: Math.max(0, state.actionsRemaining - 1),
@@ -3307,11 +3380,22 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
     lastFeedback: outcomeText,
     lastTransition,
     ledger: nextLedger,
-    chronicle: [entry, ...afterRaw.chronicle],
-    lifeFeed: prependLifeFeed(afterRaw.lifeFeed, [feedEntry]),
     netWorthHistory: updatedHistory,
     turnMode: 'hub',
     currentEvent: null,
+  };
+  const evoHub = applyAppearanceAndSnapshots(hubBaseState, state.evolvedAppearance);
+  const hubChronicleEntry: ChronicleEntry = evoHub.appearanceNote
+    ? { ...entry, appearanceNote: evoHub.appearanceNote }
+    : entry;
+  const hubFeedEntries = evoHub.appearanceNote
+    ? [feedEntry, buildAppearanceFeedEntry(evoHub.state, evoHub.appearanceNote)]
+    : [feedEntry];
+
+  let nextState: LifeSimState = {
+    ...evoHub.state,
+    chronicle: [hubChronicleEntry, ...afterRaw.chronicle],
+    lifeFeed: prependLifeFeed(afterRaw.lifeFeed, hubFeedEntries),
   };
 
   // Optional direct crossroad trigger (e.g. proposing marriage or igniting startup/arc from Hub)
@@ -3327,7 +3411,7 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
     }
   }
 
-  return nextState;
+  return withUpdatedSnapshots(nextState);
 }
 
 /**
@@ -3361,6 +3445,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
   let forcedMortalityCrisisEvent: LifeEventDefinition | null = null;
   let stoppedForCriticalEvent = false;
   const relationFeedEntries: LifeFeedEntry[] = [];
+  let latestAdvanceAppearanceNote: string | undefined;
 
   for (let stepIdx = 0; stepIdx < stepYears; stepIdx += 1) {
     const settled = settleOneCalendarYear(workingState, workingMarket);
@@ -3414,6 +3499,12 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
       currentMarket: workingMarket,
       rngState: workingRng,
     };
+
+    const evoStep = applyAppearanceAndSnapshots(workingState);
+    workingState = evoStep.state;
+    if (evoStep.appearanceNote) {
+      latestAdvanceAppearanceNote = evoStep.appearanceNote;
+    }
 
     const hasUnseenCrisis =
       workingState.age < 60 && hasAnyUnseenMortalityCrisis(workingState, workingMarket);
@@ -3527,8 +3618,13 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     cashflowDeltaMan,
     yearsElapsed,
     isMilestone: false,
+    ...(latestAdvanceAppearanceNote ? { appearanceNote: latestAdvanceAppearanceNote } : {}),
     statDeltas,
   };
+
+  if (latestAdvanceAppearanceNote) {
+    relationFeedEntries.push(buildAppearanceFeedEntry(workingState, latestAdvanceAppearanceNote));
+  }
 
   const advanceFeedEntry: LifeFeedEntry = {
     id: `adv_${state.age}_${workingState.age}_${state.turnCount + 1}`,
@@ -3550,7 +3646,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     (s) => !workingState.seenEventIds.includes(s.eventId) && s.maxAge >= workingState.age,
   );
 
-  const settledState: LifeSimState = {
+  const settledState: LifeSimState = withUpdatedSnapshots({
     ...workingState,
     turnCount: state.turnCount + 1,
     lastStatDeltas: statDeltas,
@@ -3561,16 +3657,16 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     chronicle: [entry, ...workingState.chronicle],
     lifeFeed: prependLifeFeed(workingState.lifeFeed, [...relationFeedEntries, advanceFeedEntry]),
     netWorthHistory: nextHistory,
-  };
+  });
 
   if (endReason) {
-    const finalState: LifeSimState = {
+    const finalState: LifeSimState = withUpdatedSnapshots({
       ...settledState,
       phase: 'ended',
       turnMode: 'event',
       currentEvent: null,
       endReason,
-    };
+    });
     return {
       ...finalState,
       result: activeResultBuilder(finalState, endReason),

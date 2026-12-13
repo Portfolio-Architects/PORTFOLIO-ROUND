@@ -47,7 +47,7 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
     });
 
     const challengePath =
-      '/investor-life?seed=20260401&la=compound_investor&wb=over_10eok&fa=84&nw=185000&tp=8';
+      '/investor-life?seed=20260401&la=compound_investor&wb=over_10eok&fa=84&nw=185000&tp=8&ah=curly&af=horn_glasses';
     const ssrRes = await request.get(challengePath);
     expect(ssrRes.status()).toBe(200);
     const html = await ssrRes.text();
@@ -61,6 +61,35 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
     await expect(page.getByTestId('il-challenge-banner')).toBeVisible();
+    await expect(page.getByTestId('il-challenge-portrait')).toHaveAttribute(
+      'data-avatar-hair',
+      'curly',
+    );
+    await expect(page.getByTestId('il-challenge-portrait')).toHaveAttribute(
+      'data-avatar-face',
+      'horn_glasses',
+    );
+    // Editing player gender & name inline keeps challenger banner portrait strictly independent
+    await page.getByTestId('il-birth-edit-avatar-toggle').click();
+    await expect(page.getByTestId('il-hair-select')).toHaveCount(0);
+    await expect(page.getByTestId('il-face-select')).toHaveCount(0);
+    await page.getByTestId('il-gender-opt-female').click();
+    await page.getByTestId('il-name-input').fill('도전자');
+    await expect(page.getByTestId('il-birth-portrait')).toHaveAttribute(
+      'data-avatar-gender',
+      'female',
+    );
+    await expect(page.getByTestId('il-birth-portrait')).toHaveAttribute('data-age-stage', 'baby');
+    await expect(page.getByTestId('il-birth-name')).toHaveText('도전자');
+    await expect(page.getByTestId('il-challenge-portrait')).toHaveAttribute(
+      'data-avatar-hair',
+      'curly',
+    );
+    await expect(page.getByTestId('il-challenge-portrait')).toHaveAttribute(
+      'data-avatar-face',
+      'horn_glasses',
+    );
+    await page.getByTestId('il-birth-edit-avatar-toggle').click();
     await expect(page.getByTestId('il-challenge-banner')).toContainText('장기 복리 투자');
     await expect(page.getByTestId('il-challenge-banner')).toContainText('18억 5,000만 원');
     await expect(page.getByTestId('il-start-life-btn')).toHaveText('같은 조건으로 도전하기');

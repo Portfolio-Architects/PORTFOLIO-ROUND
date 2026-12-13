@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { REGION_META } from '../../lib/investor-life/birth.js';
 import {
   ACTIONS_PER_PERIOD,
   getAllowedTimeSteps,
@@ -8,29 +7,22 @@ import {
   HUB_AXIS_LIST,
 } from '../../lib/investor-life/engine-core.js';
 import {
-  getAdaptiveMarketLabels,
   getAdaptivePortfolioPresets,
   getInvestDepthTier,
 } from '../../lib/investor-life/era-context.js';
-import { resolvePlayingSceneArt } from '../../lib/investor-life/scene-art.js';
 import type {
   HubAxisId,
   LifeSimState,
   PortfolioAllocation,
 } from '../../lib/investor-life/types.js';
-import { formatSignedPct } from './investor-life-ui-helpers.js';
 import { InvestorLifeLifeFeed } from './InvestorLifeLifeFeed.tsx';
 import { AllocationSummaryInline } from './InvestorLifePortfolioPanel.tsx';
 import { InvestorLifeRelationsPanel } from './InvestorLifeRelationsPanel.tsx';
-import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
 export interface InvestorLifeHubPanelProps {
   simState: LifeSimState;
   activeAxis: HubAxisId;
-  activeForeshadowing: string | null;
   lifeChapterLabel: string;
-  enteringNewChapter: boolean;
-  lifeChapterSubtitle: string;
   confirmRestart: boolean;
   onSetConfirmRestart: (val: boolean) => void;
   onChangeAxis: (axis: HubAxisId) => void;
@@ -43,10 +35,7 @@ export interface InvestorLifeHubPanelProps {
 export function InvestorLifeHubPanel({
   simState,
   activeAxis,
-  activeForeshadowing,
   lifeChapterLabel,
-  enteringNewChapter,
-  lifeChapterSubtitle,
   confirmRestart,
   onSetConfirmRestart,
   onChangeAxis,
@@ -68,21 +57,7 @@ export function InvestorLifeHubPanel({
       : defaultStep;
 
   const depthTier = getInvestDepthTier(simState.investDepth);
-  const marketLabels = getAdaptiveMarketLabels(simState.year, depthTier);
   const adaptivePresets = getAdaptivePortfolioPresets(simState.year, depthTier);
-  const currentRegionMeta = REGION_META[simState.currentRegion];
-
-  const hubSceneArt = useMemo(
-    () =>
-      resolvePlayingSceneArt({
-        year: simState.year,
-        age: simState.age,
-        mode: 'hub',
-        marketRegime: simState.currentMarket.regime,
-        contextLabel: currentRegionMeta.shortLabel,
-      }),
-    [simState.year, simState.age, simState.currentMarket.regime, currentRegionMeta.shortLabel],
-  );
 
   const axisActions = useMemo(
     () => getAvailableHubActions(simState, activeAxis),
@@ -98,104 +73,25 @@ export function InvestorLifeHubPanel({
   return (
     <div
       data-testid="il-hub-panel"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3 py-2.5 lg:min-h-[460px] lg:px-6 lg:py-4"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3.5 py-2 lg:px-5 lg:py-3.5"
     >
-      {/* Era Panorama Illustration Plate (evolves across decades as time advances) */}
-      <InvestorLifeScenePlate
-        art={hubSceneArt}
-        variant="hub"
-        priority={true}
-        className="mb-2 lg:mb-2.5"
-      />
-
-      {/* Top Market Context Strip */}
-      <div
-        data-il-event-meta
-        className="mb-2 shrink-0 border-y border-[var(--border-hairline)] py-1.5 lg:mb-3 lg:py-2"
-      >
-        <div
-          data-testid="il-market-strip"
-          className="flex items-baseline justify-between gap-1 whitespace-nowrap text-[10.5px] text-[var(--ink-secondary)] sm:text-[11px] lg:flex-wrap lg:justify-start lg:gap-x-3.5 lg:gap-y-1 lg:text-[12px]"
-        >
-          <span>
-            <span className="lg:hidden">{marketLabels.krShort}</span>
-            <span className="hidden lg:inline">{marketLabels.krLabel}</span>{' '}
-            <span
-              className={`font-mono-num font-bold ${
-                simState.currentMarket.kospiPct >= 0
-                  ? 'text-[var(--semantic-benefit)]'
-                  : 'text-[var(--semantic-pressure)]'
-              }`}
-            >
-              {formatSignedPct(simState.currentMarket.kospiPct)}
-            </span>
+      {/* Compact Period Header + Action Counter */}
+      <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-2 lg:mb-2">
+        <div className="flex min-w-0 items-baseline gap-x-2">
+          <span
+            data-testid="il-card-year"
+            className="text-[16px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] lg:text-[20px]"
+          >
+            <span className="font-mono-num">{simState.year}</span>년
           </span>
-          <span>
-            <span className="lg:hidden">{marketLabels.usShort}</span>
-            <span className="hidden lg:inline">{marketLabels.usLabel}</span>{' '}
-            <span
-              className={`font-mono-num font-bold ${
-                simState.currentMarket.usStockKrwPct >= 0
-                  ? 'text-[var(--semantic-benefit)]'
-                  : 'text-[var(--semantic-pressure)]'
-              }`}
-            >
-              {formatSignedPct(simState.currentMarket.usStockKrwPct)}
-            </span>
+          <span className="truncate font-editorial-serif text-[14px] font-bold text-[var(--ink-primary)] lg:text-[16.5px]">
+            {simState.profile.characterName}의 <span className="font-mono-num">{simState.age}</span>세
           </span>
-          <span>
-            {marketLabels.housingLabel}{' '}
-            <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-              {formatSignedPct(simState.currentMarket.housingPct)}
-            </span>
-          </span>
-          <span>
-            <span className="lg:hidden">{marketLabels.rateShort}</span>
-            <span className="hidden lg:inline">{marketLabels.rateLabel}</span>{' '}
-            <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-              {simState.currentMarket.loanRatePct.toFixed(1)}%
-            </span>
-          </span>
-        </div>
-        <p
-          data-il-hub-headline
-          className="mt-1 hidden break-keep text-[12px] text-[var(--ink-muted)] lg:block"
-        >
-          {simState.currentMarket.headline}
-        </p>
-      </div>
-
-      {/* Period Header + Action Counter */}
-      <div className="mb-2 flex shrink-0 items-baseline justify-between gap-2 lg:mb-2.5">
-        <div className="min-w-0">
-          {enteringNewChapter && (
-            <div
-              data-testid="il-chapter-banner"
-              className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] lg:text-[12px]"
-            >
-              <span className="font-bold text-[var(--ink-primary)]">{lifeChapterLabel}</span>
-              <span className="hidden text-[var(--ink-muted)] sm:inline">{lifeChapterSubtitle}</span>
-            </div>
-          )}
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span
-              data-testid="il-card-year"
-              className="text-[19px] font-bold leading-none tracking-[-0.03em] text-[var(--accent-ink)] lg:text-[23px]"
-            >
-              <span className="font-mono-num">{simState.year}</span>년
-            </span>
-            <span className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)] lg:text-[18px]">
-              {simState.profile.characterName}의 <span className="font-mono-num">{simState.age}</span>세
-            </span>
-            <span className="hidden text-xs font-semibold text-[var(--ink-muted)] sm:inline">
-              {simState.currentMarket.eraTag}
-            </span>
-          </div>
         </div>
 
         <div
           data-testid="il-actions-remaining"
-          className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] lg:text-xs"
+          className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[var(--ink-secondary)] lg:text-xs"
         >
           <span>남은 행동</span>
           <span className="font-mono-num font-bold text-[var(--ink-primary)]">
@@ -204,8 +100,8 @@ export function InvestorLifeHubPanel({
         </div>
       </div>
 
-      {/* Live Life Feed (Latest 1 entry on mobile & short desktop, 2 on standard desktop) */}
-      <div data-il-hub-feed className="mb-2 shrink-0 lg:mb-2.5">
+      {/* Latest Live Feed Line (1 line on narrow, up to 2 on desktop) */}
+      <div data-il-hub-feed className="mb-1.5 shrink-0 lg:mb-2">
         <InvestorLifeLifeFeed entries={simState.lifeFeed} maxItems={2} />
       </div>
 
@@ -225,7 +121,7 @@ export function InvestorLifeHubPanel({
               aria-selected={isActive}
               data-testid={`il-hub-tab-${axis.id}`}
               onClick={() => onChangeAxis(axis.id)}
-              className={`cursor-pointer border-b-2 px-1 py-2 text-center text-[12px] font-bold transition-colors lg:text-[13.5px] ${
+              className={`cursor-pointer border-b-2 px-1 py-1.5 text-center text-[11.5px] font-bold transition-colors lg:py-2 lg:text-[12.5px] ${
                 isActive
                   ? 'border-[var(--brand-coral)] text-[var(--ink-primary)]'
                   : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
@@ -237,8 +133,11 @@ export function InvestorLifeHubPanel({
         })}
       </div>
 
-      {/* Active Axis Content (Editorial Hairline Action Rows) */}
-      <div data-il-hub-body className="min-h-0 flex-1 overflow-y-auto py-1 lg:flex-initial lg:py-1.5">
+      {/* Internally Scrollable Action List */}
+      <div
+        data-il-hub-body
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 lg:py-1.5"
+      >
         {activeAxis === 'relations' ? (
           <InvestorLifeRelationsPanel
             mode="hub"
@@ -259,13 +158,13 @@ export function InvestorLifeHubPanel({
                     data-testid={`il-hub-action-${act.id}`}
                     disabled={isBlocked}
                     onClick={() => onRunAction(act.id)}
-                    className="group flex w-full cursor-pointer items-center justify-between gap-2.5 bg-transparent px-1 py-2 text-left transition-colors duration-150 hover:bg-[var(--surface-recessed)]/65 disabled:cursor-not-allowed disabled:opacity-50 lg:px-2 lg:py-2"
+                    className="group flex w-full cursor-pointer items-center justify-between gap-2 bg-transparent px-1 py-2 text-left transition-colors duration-150 hover:bg-[var(--surface-recessed)]/65 disabled:cursor-not-allowed disabled:opacity-50 lg:px-1.5 lg:py-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="break-keep text-[12.5px] font-bold leading-[1.34] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)] lg:text-[14px]">
+                      <div className="break-keep text-[12.5px] font-bold leading-[1.34] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)] lg:text-[13.5px]">
                         {act.label}
                       </div>
-                      <p className="mt-0.5 line-clamp-1 break-keep text-[11px] leading-[1.4] text-[var(--ink-secondary)] lg:text-[12px]">
+                      <p className="mt-0.5 line-clamp-1 break-keep text-[11px] leading-[1.38] text-[var(--ink-secondary)] lg:text-[11.5px]">
                         {act.disabled && act.disabledReason ? act.disabledReason : act.subtitle}
                       </p>
                     </div>
@@ -281,23 +180,22 @@ export function InvestorLifeHubPanel({
               })}
             </div>
 
-            {/* Inline Frictionless Portfolio Preset Strip inside Assets Tab (0 action cost) */}
             {activeAxis === 'assets' && (
-              <div className="mt-2.5 pt-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-1 text-[11px] text-[var(--ink-secondary)]">
-                  <span className="font-semibold">자산 배분 바로 바꾸기 (행동 소모 없음)</span>
-                  <span className="text-[10.5px] text-[var(--ink-muted)]">
+              <div className="mt-2 pt-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-1 text-[10.5px] text-[var(--ink-secondary)]">
+                  <span className="font-semibold">자산 배분 바로 바꾸기</span>
+                  <span className="text-[10px] text-[var(--ink-muted)]">
                     <AllocationSummaryInline simState={simState} includeTestId={false} />
                   </span>
                 </div>
-                <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                <div className="mt-1.5 grid grid-cols-4 gap-1">
                   {adaptivePresets.map((preset) => (
                     <button
                       key={preset.id}
                       type="button"
                       data-testid={`il-hub-preset-${preset.id}`}
                       onClick={() => onApplyPreset(preset.allocation)}
-                      className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/55 px-1.5 py-1.5 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
+                      className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/55 px-1 py-1.5 text-[10.5px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
                     >
                       {preset.label}
                     </button>
@@ -309,22 +207,12 @@ export function InvestorLifeHubPanel({
         )}
       </div>
 
-      {/* Bottom Time-Advance Control Bar */}
+      {/* Sticky Bottom Time-Advance Control Bar */}
       <div
         data-il-time-bar
-        className="mt-auto shrink-0 border-t border-[var(--border-hairline)] pt-2.5 lg:mt-2.5 lg:pt-3"
+        className="mt-auto shrink-0 border-t border-[var(--border-hairline)] pt-2 lg:pt-2.5"
       >
-        {activeForeshadowing && (
-          <div
-            data-testid="il-foreshadowing"
-            className="mb-2 flex items-baseline gap-2 text-[11px] leading-[1.35] text-[var(--ink-secondary)] lg:text-[12px]"
-          >
-            <span className="shrink-0 font-semibold text-[var(--accent-ink)]">진행 흐름</span>
-            <span className="min-w-0 truncate">{activeForeshadowing}</span>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 lg:gap-2">
           <div
             role="group"
             aria-label="시간 넘기기 간격"
@@ -338,7 +226,7 @@ export function InvestorLifeHubPanel({
                   type="button"
                   data-testid={`il-step-opt-${step}`}
                   onClick={() => setStepSelection({ band: agePaceBand, step })}
-                  className={`cursor-pointer rounded-xs px-2.5 py-2 text-[12px] font-bold transition-colors lg:px-3 lg:text-[12.5px] ${
+                  className={`cursor-pointer rounded-xs px-2 py-1.5 text-[11.5px] font-bold transition-colors lg:px-2.5 lg:py-2 lg:text-[12px] ${
                     active
                       ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
@@ -354,7 +242,7 @@ export function InvestorLifeHubPanel({
             type="button"
             data-testid="il-advance-time-btn"
             onClick={() => onAdvanceYears(selectedStep)}
-            className="inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-4 py-2.5 text-[13.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:py-3 lg:text-[14.5px]"
+            className="inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-3 py-2 text-[13px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 lg:py-2.5 lg:text-[14px]"
           >
             {actionsLeft === 0 ? '다음 시기로 넘기기' : '시간 넘기기'} (+
             <span className="font-mono-num">{selectedStep}</span>년)
@@ -363,14 +251,9 @@ export function InvestorLifeHubPanel({
 
         <div
           data-il-card-footer
-          className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)] lg:text-[11.5px]"
+          className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:text-[11px]"
         >
-          <span className="min-w-0 truncate">
-            <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">
-              {lifeChapterLabel}
-            </span>
-            <span>중요한 해에는 자동으로 멈춥니다</span>
-          </span>
+          <span className="min-w-0 truncate">{lifeChapterLabel}</span>
           {confirmRestart ? (
             <span
               data-testid="il-restart-confirm-group"

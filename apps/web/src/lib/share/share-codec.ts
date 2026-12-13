@@ -1,5 +1,12 @@
 import type { ChallengeOutcome } from '../analytics-events.js';
+import {
+  resolveCountryId,
+  resolveEffectiveAvatar,
+  sanitizeAvatarCustomization,
+} from '../investor-life/avatar-diorama.js';
 import type {
+  AvatarCustomization,
+  CountryId,
   LifeAxisId,
   LifeEndReason,
   LifeSimState,
@@ -12,12 +19,14 @@ import type { ToolGrade, UsStockStrategyCode } from '../tools/us-stock-tax.js';
 export interface InvestorLifeChallengeShare {
   kind: 'investor_life';
   seed: number;
+  countryId?: CountryId;
   lifeAxis: LifeAxisId;
   wealthBand: WealthBandId;
   finalAge: number;
   finalNetWorthMan: number;
   topPercentile: number;
   endReason?: LifeEndReason;
+  avatar?: AvatarCustomization;
 }
 
 export interface UsStockTaxScorecardShare {
@@ -92,12 +101,14 @@ export function buildInvestorLifeChallengeFromState(
   return {
     kind: 'investor_life',
     seed: clampInt(state.profile.seed, 1, 4_294_967_295),
+    countryId: resolveCountryId(state.profile.countryId),
     lifeAxis: state.result.openEnding.lifeAxis,
     wealthBand: state.result.openEnding.wealthBand,
     finalAge: clampInt(state.result.finalAge, 1, 150),
     finalNetWorthMan: clampInt(state.result.finalNetWorthMan, -500_000, 50_000_000),
     topPercentile: clampInt(state.result.estimatedTopPercentile, 1, 99),
     endReason: state.result.endReason,
+    avatar: resolveEffectiveAvatar(state),
   };
 }
 
@@ -119,6 +130,15 @@ export function buildInvestorLifeChallengeUrl(
   });
   if (challenge.endReason) {
     sp.set('er', challenge.endReason);
+  }
+  if (challenge.countryId) {
+    sp.set('cid', challenge.countryId);
+  }
+  if (challenge.avatar) {
+    const cleanAvatar = sanitizeAvatarCustomization(challenge.avatar);
+    sp.set('ag', cleanAvatar.gender);
+    sp.set('ah', cleanAvatar.hair);
+    sp.set('af', cleanAvatar.faceDetail);
   }
   return `${base}?${sp.toString()}`;
 }

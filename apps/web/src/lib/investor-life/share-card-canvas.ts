@@ -12,7 +12,22 @@ import {
   setFittedCanvasFont,
   wrapCanvasTextLines,
 } from '../share/web-share.js';
+import {
+  deriveDioramaSceneFromState,
+  derivePortraitSpec,
+  getAlbumSlotDisplayLabel,
+  resolveEffectiveAvatar,
+  resolveEpilogueAlbumSnapshots,
+  selectShareCardAlbumSnapshots,
+} from './avatar-diorama.js';
 import { BIRTH_TIER_META, formatKrwMan, REGION_META } from './birth.js';
+import {
+  buildDioramaSvgTree,
+  buildPortraitSvgTree,
+  DIORAMA_LIGHT_PALETTE,
+  PORTRAIT_VIEWBOX,
+  serializeSvgTreeToString,
+} from './diorama-svg-builder.js';
 import {
   getAdaptiveCityLabel,
   getAdaptiveStatLabels,
@@ -76,6 +91,128 @@ function getStatBarColor(value: number): string {
   return '#141413';
 }
 
+function loadSvgDataImage(svgMarkup: string, timeoutMs = 1200): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (img: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    const timer = window.setTimeout(() => done(null), timeoutMs);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img
+          .decode()
+          .then(() => done(img.naturalWidth > 0 ? img : null))
+          .catch(() => done(img.naturalWidth > 0 ? img : null));
+      } else {
+        done(img.naturalWidth > 0 ? img : null);
+      }
+    };
+    img.onerror = () => done(null);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+  });
+}
+
+function drawFallbackDiorama(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  isSenior: boolean,
+  isFemale = false,
+): void {
+  ctx.save();
+  const floorY = y + Math.round(h * 0.72);
+  ctx.fillStyle = '#F5F1E7';
+  ctx.fillRect(x, y, w, floorY - y);
+  ctx.fillStyle = '#E5DCC8';
+  ctx.fillRect(x, floorY, w, y + h - floorY);
+  ctx.strokeStyle = '#2C2925';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, floorY);
+  ctx.lineTo(x + w, floorY);
+  ctx.stroke();
+
+  // Window
+  const winW = Math.round(w * 0.34);
+  const winH = Math.round(h * 0.42);
+  const winX = x + Math.round((w - winW) / 2);
+  const winY = y + 12;
+  ctx.fillStyle = isSenior ? '#F2DCCB' : '#DCE6EC';
+  ctx.fillRect(winX, winY, winW, winH);
+  ctx.strokeStyle = '#2C2925';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(winX, winY, winW, winH);
+
+  // Minimal chibi silhouette
+  const cx = x + w / 2;
+  const footY = floorY + 18;
+  ctx.fillStyle = isSenior ? '#EFE1C4' : '#5E748B';
+  if (isFemale) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, footY - 34);
+    ctx.lineTo(cx - 15, footY - 10);
+    ctx.lineTo(cx + 15, footY - 10);
+    ctx.lineTo(cx + 10, footY - 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    drawRoundedRect(ctx, cx - 12, footY - 34, 24, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, footY - 48, 16, 0, Math.PI * 2);
+  ctx.fillStyle = '#FCECE1';
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, footY - 51, 16, Math.PI, Math.PI * 2);
+  ctx.fillStyle = isSenior ? '#CCC6BC' : '#3A322C';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFallbackPortrait(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  isSenior: boolean,
+): void {
+  ctx.save();
+  ctx.fillStyle = '#EFE8D8';
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = '#DCD7CA';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(x, y, size, size);
+  const cx = x + size / 2;
+  const cy = y + size * 0.44;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.24, 0, Math.PI * 2);
+  ctx.fillStyle = '#FCECE1';
+  ctx.fill();
+  ctx.strokeStyle = '#2C2925';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy - size * 0.04, size * 0.24, Math.PI, Math.PI * 2);
+  ctx.fillStyle = isSenior ? '#CCC6BC' : '#3A322C';
+  ctx.fill();
+  ctx.restore();
+}
+
 export async function renderInvestorLifeCardPngDataUrl(
   payload: InvestorLifeSharePayload,
 ): Promise<string> {
@@ -101,55 +238,127 @@ export async function renderInvestorLifeCardPngDataUrl(
   const openEnding = result.openEnding;
   const originText = `${state.profile.characterName ? `${state.profile.characterName}  ` : ''}${state.profile.birthYear}~${result.finalYear}  ${cityLabel}  ${BIRTH_TIER_META[state.profile.birthTier].shortLabel}`;
 
+  // Prepare final diorama & evolution portraits in parallel
+  const avatar = resolveEffectiveAvatar(state);
+  const finalDioramaSpec = deriveDioramaSceneFromState(state, {
+    isEpilogue: true,
+    overrideAge: result.finalAge,
+    overrideYear: result.finalYear,
+  });
+  const dioramaSvg = serializeSvgTreeToString({
+    viewBox: '16 52 688 400',
+    width: 580,
+    height: 186,
+    nodes: buildDioramaSvgTree(finalDioramaSpec, DIORAMA_LIGHT_PALETTE, 'png-dio-win'),
+    preserveAspectRatio: 'xMidYMid meet',
+  });
+
+  const albumSnapshots = selectShareCardAlbumSnapshots(resolveEpilogueAlbumSnapshots(state));
+  const portraitSvgs = albumSnapshots.map((snap, idx) => {
+    const portSpec = derivePortraitSpec({
+      avatar: snap.avatar ?? avatar,
+      age: snap.age,
+      year: snap.year,
+      career: snap.career,
+      bioAugmentLevel: snap.bioAugmentLevel,
+      mood: snap.happiness >= 65 ? 'joy' : 'calm',
+    });
+    return serializeSvgTreeToString({
+      viewBox: PORTRAIT_VIEWBOX,
+      width: 64,
+      height: 64,
+      nodes: buildPortraitSvgTree(portSpec, DIORAMA_LIGHT_PALETTE, `png-port-${idx}`),
+    });
+  });
+
+  const [dioramaImg, ...portraitImgs] = await Promise.all([
+    loadSvgDataImage(dioramaSvg),
+    ...portraitSvgs.map((svg) => loadSvgDataImage(svg)),
+  ]);
+
+  // Brand header & rule
   drawRoundBrandHeader(ctx, {
     x: 72,
-    y: 60,
+    y: 44,
     rightX: width - 72,
     sectionLabel: INVESTOR_LIFE_TITLE,
     metaLabel: originText,
     metaColor: '#545049',
-    scale: 0.94,
+    scale: 0.92,
   });
 
-  drawHorizontalRule(ctx, 72, width - 72, 104, '#141413', 1.5);
+  drawHorizontalRule(ctx, 72, width - 72, 86, '#141413', 1.5);
 
   // Open ending eyebrow + serif headline
   const eyebrow = `${openEnding.lifespanLabel} / ${openEnding.lifeAxisLabel}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#B84D33';
-  ctx.font = `700 13.5px ${sansFont}`;
-  ctx.fillText(eyebrow, 72, 130);
+  ctx.font = `700 13px ${sansFont}`;
+  ctx.fillText(eyebrow, 72, 110);
   const eyebrowW = ctx.measureText(eyebrow).width;
 
   ctx.fillStyle = '#706B62';
-  ctx.font = `600 13.5px ${sansFont}`;
+  ctx.font = `600 13px ${sansFont}`;
   ctx.fillText(
     `${state.profile.cohortLabel} / ${REGION_META[state.currentRegion].shortLabel} 정착`,
     72 + eyebrowW + 16,
-    130,
+    110,
   );
 
   ctx.fillStyle = '#141413';
-  setFittedFont(ctx, openEnding.title, 700, 31, 21, serifFont, width - 144);
-  ctx.fillText(openEnding.title, 72, 168);
+  setFittedFont(ctx, openEnding.title, 700, 29, 20, serifFont, width - 144);
+  ctx.fillText(openEnding.title, 72, 146);
 
-  // Left chart panel (10~60 net worth life curve + same-tier average + milestone pins)
-  const chartX = 72;
-  const chartY = 188;
-  const chartW = 600;
-  const chartH = 264;
+  // Left Top: Final Evolved Hand-Drawn SVG Diorama Plate
+  const leftX = 72;
+  const leftW = 580;
+  const dioY = 162;
+  const dioH = 186;
 
-  drawRoundedRect(ctx, chartX, chartY, chartW, chartH, 14);
-  ctx.fillStyle = '#F4F2EB';
-  ctx.fill();
+  ctx.save();
+  ctx.fillStyle = '#F5F1E7';
+  ctx.fillRect(leftX, dioY, leftW, dioH);
+  let drewDiorama = false;
+  if (dioramaImg) {
+    try {
+      ctx.drawImage(dioramaImg, leftX, dioY, leftW, dioH);
+      drewDiorama = true;
+    } catch {
+      drewDiorama = false;
+    }
+  }
+  if (!drewDiorama) {
+    drawFallbackDiorama(
+      ctx,
+      leftX,
+      dioY,
+      leftW,
+      dioH,
+      result.finalAge >= 60,
+      avatar.gender === 'female',
+    );
+  }
   ctx.strokeStyle = '#DCD7CA';
   ctx.lineWidth = 1.5;
-  ctx.stroke();
+  ctx.strokeRect(leftX, dioY, leftW, dioH);
+  ctx.restore();
 
-  const padL = 56;
-  const padR = 24;
-  const padT = 38;
-  const padB = 42;
+  // Left Bottom: Compact Net Worth Life Curve
+  const chartX = leftX;
+  const chartY = 358;
+  const chartW = leftW;
+  const chartH = 116;
+
+  ctx.fillStyle = '#F4F2EB';
+  ctx.fillRect(chartX, chartY, chartW, chartH);
+  ctx.strokeStyle = '#DCD7CA';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(chartX, chartY, chartW, chartH);
+
+  const padL = 54;
+  const padR = 20;
+  const padT = 14;
+  const padB = 30;
   const plotX = chartX + padL;
   const plotY = chartY + padT;
   const plotW = chartW - padL - padR;
@@ -168,13 +377,12 @@ export async function renderInvestorLifeCardPngDataUrl(
   const toY = (val: number) =>
     plotY + ((paddedMax - val) / (paddedMax - paddedMin)) * plotH;
 
-  // Clean rounded horizontal grid ticks (zero awkward negative ticks when player never went negative)
-  const midTick = Math.round(((paddedMin + paddedMax) / 2) / 5000) * 5000;
   const topTick = Math.round(maxVal / 5000) * 5000;
-  const gridTicks = Array.from(new Set([paddedMin < 0 ? Math.round(paddedMin / 5000) * 5000 : 0, midTick, topTick])).sort(
-    (a, b) => a - b,
-  );
-  ctx.font = `500 11px ${sansFont}`;
+  const baseTick = paddedMin < 0 ? Math.round(paddedMin / 5000) * 5000 : 0;
+  const midTick = Math.round(((baseTick + topTick) / 2) / 5000) * 5000;
+  const gridTicks = Array.from(new Set([baseTick, midTick, topTick])).sort((a, b) => a - b);
+
+  ctx.font = `500 10.5px ${sansFont}`;
   ctx.textAlign = 'right';
   for (const tick of gridTicks) {
     const gy = toY(tick);
@@ -185,14 +393,14 @@ export async function renderInvestorLifeCardPngDataUrl(
     ctx.lineTo(plotX + plotW, gy);
     ctx.stroke();
     ctx.fillStyle = '#706B62';
-    ctx.fillText(formatKrwMan(tick, { compact: true }), plotX - 8, gy + 4);
+    ctx.fillText(formatKrwMan(tick, { compact: true }), plotX - 8, gy + 3.5);
   }
 
   // Same-tier baseline dashed line
   ctx.save();
   ctx.strokeStyle = '#9B9488';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([5, 4]);
   ctx.beginPath();
   history.forEach((pt, idx) => {
     const x = toX(idx);
@@ -205,7 +413,7 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   // Player net worth solid line
   ctx.strokeStyle = '#D96B4F';
-  ctx.lineWidth = 3.2;
+  ctx.lineWidth = 2.8;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -217,7 +425,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   });
   ctx.stroke();
 
-  // Up to 4 evenly spread milestone dots across the full life curve
+  // Up to 4 evenly spread milestone dots
   const allMilestoneIndices = history
     .map((pt, idx) => (pt.milestoneLabel ? idx : -1))
     .filter((idx) => idx >= 0);
@@ -226,105 +434,129 @@ export async function renderInvestorLifeCardPngDataUrl(
       ? allMilestoneIndices
       : [0, 1, 2, 3].map(
           (slot) =>
-            allMilestoneIndices[
-              Math.round((slot * (allMilestoneIndices.length - 1)) / 3)
-            ]!,
+            allMilestoneIndices[Math.round((slot * (allMilestoneIndices.length - 1)) / 3)]!,
         );
   for (const idx of milestoneIndices) {
     const pt = history[idx]!;
     const mx = toX(idx);
     const my = toY(pt.netWorthMan);
     ctx.beginPath();
-    ctx.arc(mx, my, 6, 0, Math.PI * 2);
+    ctx.arc(mx, my, 5, 0, Math.PI * 2);
     ctx.fillStyle = '#FAF9F5';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(mx, my, 4, 0, Math.PI * 2);
+    ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
     ctx.fillStyle = '#141413';
     ctx.fill();
   }
 
   // Chart legend
-  const legendY = chartY + chartH - 16;
+  const legendY = chartY + chartH - 13;
   ctx.strokeStyle = '#D96B4F';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(chartX + 22, legendY);
-  ctx.lineTo(chartX + 38, legendY);
+  ctx.moveTo(chartX + 18, legendY);
+  ctx.lineTo(chartX + 34, legendY);
   ctx.stroke();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#545049';
-  ctx.font = `600 12px ${sansFont}`;
-  ctx.fillText('내 순자산 곡선', chartX + 46, legendY + 4);
+  ctx.font = `600 11.5px ${sansFont}`;
+  ctx.fillText('내 순자산 곡선', chartX + 42, legendY + 4);
 
   ctx.save();
   ctx.strokeStyle = '#9B9488';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  ctx.moveTo(chartX + 148, legendY);
-  ctx.lineTo(chartX + 166, legendY);
+  ctx.moveTo(chartX + 140, legendY);
+  ctx.lineTo(chartX + 158, legendY);
   ctx.stroke();
   ctx.restore();
-  ctx.fillText('같은 출발선 평균', chartX + 174, legendY + 4);
+  ctx.fillText('같은 출발선 평균', chartX + 166, legendY + 4);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#706B62';
-  ctx.font = `500 11.5px ${monoFont}`;
-  ctx.fillText(`${history[0]?.age ?? 0} -> ${result.finalAge}`, chartX + chartW - 22, legendY + 4);
+  ctx.font = `500 11px ${monoFont}`;
+  ctx.fillText(`${history[0]?.age ?? 0} -> ${result.finalAge}`, chartX + chartW - 18, legendY + 4);
 
-  // Right metrics column
-  const colX = 702;
+  // Right metrics & character evolution column
+  const colX = 682;
   const colW = width - 72 - colX;
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#706B62';
-  ctx.font = `600 14px ${sansFont}`;
-  ctx.fillText(`${result.finalAge}세 최종 순자산`, colX, 206);
+  ctx.font = `600 13.5px ${sansFont}`;
+  ctx.fillText(`${result.finalAge}세 최종 순자산`, colX, 180);
 
   const nwText = formatKrwMan(result.finalNetWorthMan);
   ctx.fillStyle = result.finalNetWorthMan >= 0 ? '#141413' : '#C83E4D';
-  setFittedFont(ctx, nwText, 700, 40, 26, serifFont, colW);
-  ctx.fillText(nwText, colX, 254);
+  setFittedFont(ctx, nwText, 700, 36, 24, serifFont, colW);
+  ctx.fillText(nwText, colX, 224);
 
   const peerLine = `같은 출발선 상위 ${result.estimatedTopPercentile}%  최고 ${formatKrwMan(result.peakNetWorthMan, { compact: true })}`;
   ctx.fillStyle = '#B84D33';
-  setFittedFont(ctx, peerLine, 600, 14.5, 12, sansFont, colW);
-  ctx.fillText(peerLine, colX, 282);
+  setFittedFont(ctx, peerLine, 600, 13.5, 11.5, sansFont, colW);
+  ctx.fillText(peerLine, colX, 250);
 
-  // 2 compact rows
-  const metricRows = [
-    { label: '최종 직업', value: state.careerTitle },
-    { label: '폭락장 통과 / 사기 차단', value: `${state.crashesSurvived}회 / ${state.scamsDodged}회` },
-  ];
+  // Evolution Portrait Strip (유년 -> 청년 -> 중년 -> 최종)
+  drawHorizontalRule(ctx, colX, colX + colW, 266, '#DCD7CA', 1);
 
-  metricRows.forEach((row, idx) => {
-    const y = 322 + idx * 34;
-    ctx.strokeStyle = '#DCD7CA';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(colX, y - 20);
-    ctx.lineTo(colX + colW, y - 20);
-    ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#706B62';
+  ctx.font = `600 11.5px ${sansFont}`;
+  ctx.fillText('성장 앨범', colX, 286);
 
-    ctx.textAlign = 'left';
+  const portCount = Math.max(1, albumSnapshots.length);
+  const portSize = 60;
+  const maxGap = portCount === 4 ? 72 : 36;
+  const portGap =
+    portCount > 1
+      ? Math.min(maxGap, Math.floor((colW - portSize * portCount) / (portCount - 1)))
+      : 0;
+  const stripStartX = colX;
+  const portY = 294;
+
+  albumSnapshots.forEach((snap, idx) => {
+    const px = stripStartX + idx * (portSize + portGap);
+    const img = portraitImgs[idx];
+    let drewPortrait = false;
+    if (img) {
+      try {
+        ctx.drawImage(img, px, portY, portSize, portSize);
+        drewPortrait = true;
+      } catch {
+        drewPortrait = false;
+      }
+    }
+    if (!drewPortrait) {
+      drawFallbackPortrait(ctx, px, portY, portSize, snap.age >= 60);
+    }
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#545049';
-    ctx.font = `500 13.5px ${sansFont}`;
-    ctx.fillText(row.label, colX, y);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#141413';
-    ctx.font = `700 14.5px ${sansFont}`;
-    ctx.fillText(row.value, colX + colW, y);
+    ctx.font = `600 11px ${sansFont}`;
+    ctx.fillText(
+      `${getAlbumSlotDisplayLabel(snap)} ${snap.age}세`,
+      px + portSize / 2,
+      portY + portSize + 15,
+    );
   });
 
+  // Compact career & survival row
+  drawHorizontalRule(ctx, colX, colX + colW, 382, '#DCD7CA', 1);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#545049';
+  ctx.font = `500 13px ${sansFont}`;
+  ctx.fillText('최종 직업', colX, 405);
+
+  const careerSummary = `${state.careerTitle}  폭락 ${state.crashesSurvived}회`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#141413';
+  setFittedFont(ctx, careerSummary, 700, 13.5, 11, sansFont, colW - 84);
+  ctx.fillText(careerSummary, colX + colW, 405);
+
   // 4-axis stat bars
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(colX, 374);
-  ctx.lineTo(colX + colW, 374);
-  ctx.stroke();
+  drawHorizontalRule(ctx, colX, colX + colW, 420, '#DCD7CA', 1);
 
   const statItems = statLabelItems.map((s) => ({
     label: s.label,
@@ -337,35 +569,35 @@ export async function renderInvestorLifeCardPngDataUrl(
     const sx = colX + idx * (statColW + statGap);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#545049';
-    ctx.font = `600 12.5px ${sansFont}`;
-    ctx.fillText(item.label, sx, 404);
+    ctx.font = `600 12px ${sansFont}`;
+    ctx.fillText(item.label, sx, 444);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#141413';
-    ctx.font = `700 14px ${monoFont}`;
-    ctx.fillText(String(item.value), sx + statColW, 404);
+    ctx.font = `700 13.5px ${monoFont}`;
+    ctx.fillText(String(item.value), sx + statColW, 444);
 
-    drawRoundedRect(ctx, sx, 414, statColW, 7, 3.5);
+    drawRoundedRect(ctx, sx, 454, statColW, 7, 3.5);
     ctx.fillStyle = '#EAE6DB';
     ctx.fill();
 
     const clampedVal = Math.max(0, Math.min(100, item.value));
     if (clampedVal > 0) {
       const fillW = Math.max(6, (clampedVal / 100) * statColW);
-      drawRoundedRect(ctx, sx, 414, fillW, 7, 3.5);
+      drawRoundedRect(ctx, sx, 454, fillW, 7, 3.5);
       ctx.fillStyle = getStatBarColor(item.value);
       ctx.fill();
     }
   });
 
-  // Bottom butterfly effect summary
-  drawHorizontalRule(ctx, 72, width - 72, 470);
+  // Bottom butterfly / legacy summary
+  drawHorizontalRule(ctx, 72, width - 72, 486);
 
   const butterflySummary = openEnding.legacyLine || openEnding.subtitle;
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#141413';
-  ctx.font = `500 16px ${sansFont}`;
+  ctx.font = `500 15.5px ${sansFont}`;
   const lines = wrapTextToLines(
     (sample) => ctx.measureText(sample).width,
     butterflySummary,
@@ -373,14 +605,14 @@ export async function renderInvestorLifeCardPngDataUrl(
     2,
   );
   lines.forEach((line, i) => {
-    ctx.fillText(line, 72, 500 + i * 24);
+    ctx.fillText(line, 72, 514 + i * 22);
   });
 
   drawEditorialCardFooter(ctx, {
     width,
     padX: 72,
-    ruleY: 546,
-    textY: 574,
+    ruleY: 554,
+    textY: 582,
     leftText: '통계 기반 가상 생애 시뮬레이션 결과입니다. 참고용 지표이며 매매 권유가 아닙니다.',
     domainText: 'roundfolio.net/investor-life',
     leftSize: 13,

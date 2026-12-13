@@ -31,9 +31,17 @@ export function InvestorLifeRelationsPanel({
   }
 
   if (mode === 'sidebar') {
-    if (activeMembers.length === 0) return null;
+    if (activeMembers.length === 0) {
+      return (
+        <section data-testid="il-relations-sidebar" className="py-2">
+          <p className="text-[12.5px] text-[var(--ink-muted)]">
+            현재 가까이 교류하는 인물이 없습니다. 성인 활동 허브에서 새 인연을 만들 수 있습니다.
+          </p>
+        </section>
+      );
+    }
     return (
-      <section data-testid="il-relations-sidebar" className="px-5 py-4">
+      <section data-testid="il-relations-sidebar" className="py-0.5">
         <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
           <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
             곁을 지키는 사람들
@@ -67,9 +75,17 @@ export function InvestorLifeRelationsPanel({
                   style={{ width: `${member.closeness}%` }}
                 />
               </div>
+              {member.note && (
+                <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">{member.note}</p>
+              )}
             </div>
           ))}
         </div>
+        {passedMembers.length > 0 && (
+          <div className="mt-3 border-t border-[var(--border-hairline)] pt-2 text-[11px] text-[var(--ink-muted)]">
+            {passedMembers.map((m) => `${m.roleLabel} (${m.note})`).join(' / ')}
+          </div>
+        )}
       </section>
     );
   }

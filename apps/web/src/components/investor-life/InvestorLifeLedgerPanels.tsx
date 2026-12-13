@@ -232,6 +232,14 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
             <p className="mt-0.5 break-keep leading-[1.55] text-[var(--ink-secondary)]">
               {entry.outcomeText}
             </p>
+            {entry.appearanceNote && (
+              <p
+                data-testid="il-chronicle-appearance-note"
+                className="mt-0.5 break-keep text-[11.5px] font-medium text-[var(--accent-ink)]"
+              >
+                {entry.appearanceNote}
+              </p>
+            )}
             {entryBreakdown.length > 0 && (
               <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num text-[11px] text-[var(--ink-muted)]">
                 {entryBreakdown.map((part) => (

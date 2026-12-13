@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   trackLifeAbandon,
   trackLifeBirthRoll,
@@ -18,6 +18,16 @@ import {
   writeRecentOpeningIds,
   type LifeArchiveStorage,
 } from '../../lib/investor-life/archive-storage.js';
+import {
+  DEFAULT_AVATAR_CUSTOMIZATION,
+  deriveSeedAvatar,
+  sanitizeAvatarCustomization,
+  sanitizeCustomCharacterName,
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+  type AvatarCustomization,
+} from '../../lib/investor-life/avatar-diorama.js';
+import { deriveCharacterName } from '../../lib/investor-life/birth.js';
 import {
   createBirthPreview,
   createFreshBirthPreview,
@@ -69,6 +79,16 @@ export function InvestorLifeSim({
   const [birthPreview, setBirthPreview] = useState<BirthPreview>(() =>
     createBirthPreview(initialSeed ?? 20260401),
   );
+  const [avatarDraft, setAvatarDraft] = useState<AvatarCustomization>(() =>
+    initialSeed !== null
+      ? {
+          gender: deriveSeedAvatar(initialSeed).gender,
+          hair: UNIFORM_BABY_HAIR,
+          faceDetail: UNIFORM_BABY_FACE,
+        }
+      : { ...DEFAULT_AVATAR_CUSTOMIZATION },
+  );
+  const [customNameDraft, setCustomNameDraft] = useState<string>('');
   const [simState, setSimState] = useState<LifeSimState | null>(null);
   const [startingPlay, setStartingPlay] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -97,6 +117,28 @@ export function InvestorLifeSim({
   const initialOpeningIdRef = useRef<string>(birthPreview.profile.openingEventId);
 
   const phase: 'birth' | 'playing' | 'ended' = simState?.phase ?? 'birth';
+
+  const resolvedAutoName = useMemo<string>(() => {
+    const cleanedAvatar = sanitizeAvatarCustomization(avatarDraft);
+    return deriveCharacterName(
+      birthPreview.profile.seed,
+      birthPreview.profile.birthYear,
+      cleanedAvatar.gender,
+    );
+  }, [birthPreview.profile.seed, birthPreview.profile.birthYear, avatarDraft]);
+
+  const effectiveBirthPreview = useMemo<BirthPreview>(() => {
+    const cleanedCustomName = sanitizeCustomCharacterName(customNameDraft);
+    const cleanedAvatar = sanitizeAvatarCustomization(avatarDraft);
+    return {
+      ...birthPreview,
+      profile: {
+        ...birthPreview.profile,
+        characterName: cleanedCustomName || resolvedAutoName,
+        avatar: cleanedAvatar,
+      },
+    };
+  }, [birthPreview, avatarDraft, customNameDraft, resolvedAutoName]);
 
   useEffect(() => {
     if (!initialChallenge || trackedLandingRef.current) return;
@@ -206,29 +248,17 @@ export function InvestorLifeSim({
     }
 
     if (phase === 'playing') {
-      const alignDesktopPlay = () => {
-        const simSection = document.querySelector<HTMLElement>('[data-il-sim-section]');
-        const playStage = document.querySelector<HTMLElement>('[data-testid="il-playing-stage"]');
-        const siteNav = document.querySelector<HTMLElement>('header[data-site-nav]');
-        if (!simSection || !playStage) return;
-        const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 48;
-        const playBottomAtTop = window.scrollY + playStage.getBoundingClientRect().bottom;
-        if (window.scrollY > 0 || playBottomAtTop > window.innerHeight - 12) {
-          const topGap = window.innerHeight <= 760 ? 8 : 16;
-          const targetY = Math.max(
-            0,
-            Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - topGap),
-          );
-          if (Math.abs(window.scrollY - targetY) > 1) {
-            window.scrollTo({ top: targetY, behavior: 'auto' });
+      // Desktop playing hides masthead & starts flush under sticky top nav at scrollY = 0
+      if (window.scrollY > 0) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        const rafId = window.requestAnimationFrame(() => {
+          if (window.scrollY > 0) {
+            window.scrollTo({ top: 0, behavior: 'auto' });
           }
-        }
-      };
-      alignDesktopPlay();
-      const rafId = window.requestAnimationFrame(alignDesktopPlay);
-      return () => {
-        window.cancelAnimationFrame(rafId);
-      };
+        });
+        return () => window.cancelAnimationFrame(rafId);
+      }
+      return;
     }
 
     if ((phase === 'birth' || phase === 'ended') && window.scrollY > 0) {
@@ -270,16 +300,9 @@ export function InvestorLifeSim({
       const simSection = document.querySelector<HTMLElement>('[data-il-sim-section]');
       const siteNav = document.querySelector<HTMLElement>('header[data-site-nav]');
       if (!simSection) return;
-      const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 48;
-      const topGap = window.innerHeight <= 780 ? 8 : 16;
-      if (simSection.getBoundingClientRect().top < navHeight + topGap - 4) {
-        const targetY = Math.max(
-          0,
-          Math.round(window.scrollY + simSection.getBoundingClientRect().top - navHeight - topGap),
-        );
-        if (Math.abs(window.scrollY - targetY) > 1) {
-          window.scrollTo({ top: targetY, behavior: 'auto' });
-        }
+      const navHeight = siteNav ? siteNav.getBoundingClientRect().height : 52;
+      if (simSection.getBoundingClientRect().top < navHeight - 4) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
     };
     const rafId = window.requestAnimationFrame(restoreDesktopHudIfClipped);
@@ -388,28 +411,29 @@ export function InvestorLifeSim({
       if (!isMountedRef.current || startRequestIdRef.current !== reqId) {
         return;
       }
+      const activeProfile = effectiveBirthPreview.profile;
       const nextRecent = [
-        birthPreview.profile.openingEventId,
-        ...recentOpeningIdsRef.current.filter((id) => id !== birthPreview.profile.openingEventId),
+        activeProfile.openingEventId,
+        ...recentOpeningIdsRef.current.filter((id) => id !== activeProfile.openingEventId),
       ].slice(0, MAX_RECENT_OPENINGS);
       recentOpeningIdsRef.current = nextRecent;
       writeRecentOpeningIds(nextRecent);
       const initial = runtime.engine.buildLifeStateFromProfile(
-        birthPreview.profile,
-        birthPreview.nextRngState,
+        activeProfile,
+        effectiveBirthPreview.nextRngState,
         'birth',
       );
       setSimState(runtime.engine.startPlayingLife(initial));
       setPendingBeat(null);
       const isChallengeStart = Boolean(
-        initialChallenge && birthPreview.profile.seed === initialChallenge.seed,
+        initialChallenge && activeProfile.seed === initialChallenge.seed,
       );
       trackLifePlayStart({
-        birthTier: birthPreview.profile.birthTier,
-        birthYear: birthPreview.profile.birthYear,
-        birthRegion: birthPreview.profile.birthRegion,
+        birthTier: activeProfile.birthTier,
+        birthYear: activeProfile.birthYear,
+        birthRegion: activeProfile.birthRegion,
         isReplay: archive.records.length > 0,
-        fromSeed: initialSeed !== null && birthPreview.profile.seed === initialSeed,
+        fromSeed: initialSeed !== null && activeProfile.seed === initialSeed,
         ...(isChallengeStart ? { fromChallenge: true } : {}),
       });
       if (isChallengeStart && !trackedStartEngageRef.current) {
@@ -433,7 +457,7 @@ export function InvestorLifeSim({
         setStartingPlay(false);
       }
     }
-  }, [archive.records.length, birthPreview, initialChallenge, initialSeed, startingPlay]);
+  }, [archive.records.length, effectiveBirthPreview, initialChallenge, initialSeed, startingPlay]);
 
   const handleRetryEpilogue = useCallback(() => {
     setEpilogueLoader((prev) => ({
@@ -560,12 +584,17 @@ export function InvestorLifeSim({
       {phase === 'birth' && (
         <InvestorLifeBirthStage
           hasRolled={hasRolled}
-          birthPreview={birthPreview}
+          birthPreview={effectiveBirthPreview}
+          autoNameHint={resolvedAutoName}
+          avatar={avatarDraft}
+          customName={customNameDraft}
           initialChallenge={initialChallenge}
           startingPlay={startingPlay}
           startError={startError}
           archive={archive}
           archiveOpen={archiveOpen}
+          onChangeAvatar={setAvatarDraft}
+          onChangeCustomName={setCustomNameDraft}
           onToggleArchive={() => setArchiveOpen((v) => !v)}
           onPrefetchRuntime={prefetchPlayRuntime}
           onRollBirth={handleRollBirth}

@@ -1,4 +1,9 @@
+import { useMemo, useState } from 'react';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
+import {
+  derivePortraitSpec,
+  type AvatarCustomization,
+} from '../../lib/investor-life/avatar-diorama.js';
 import { BIRTH_TIER_META, REGION_META } from '../../lib/investor-life/birth.js';
 import type { BirthPreview } from '../../lib/investor-life/birth-preview.js';
 import {
@@ -9,25 +14,29 @@ import {
   getAdaptiveTraitSummary,
   getEraDisplayName,
 } from '../../lib/investor-life/era-context.js';
-import {
-  resolveBirthPreviewSceneArt,
-  resolveHeroSceneArt,
-} from '../../lib/investor-life/scene-art.js';
+import { resolveBirthPreviewSceneArt } from '../../lib/investor-life/scene-art.js';
 import type { LifeStats } from '../../lib/investor-life/types.js';
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
+import { InvestorLifeAvatarMaker, type AvatarUpdater } from './InvestorLifeAvatarMaker.tsx';
 import { InvestorLifeChallengeBanner } from './InvestorLifeChallengeBanner.tsx';
+import { InvestorLifeAvatarPortrait } from './InvestorLifeDioramaSvg.tsx';
 import { getStatToneClass, STAT_KEYS } from './investor-life-ui-helpers.js';
 import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
 export interface InvestorLifeBirthStageProps {
   hasRolled: boolean;
   birthPreview: BirthPreview;
+  autoNameHint: string;
+  avatar: AvatarCustomization;
+  customName: string;
   initialChallenge: InvestorLifeChallengeShare | null;
   startingPlay: boolean;
   startError: string | null;
   archive: LifeArchiveStorage;
   archiveOpen: boolean;
+  onChangeAvatar: (next: AvatarUpdater) => void;
+  onChangeCustomName: (next: string) => void;
   onToggleArchive: () => void;
   onPrefetchRuntime: () => void;
   onRollBirth: () => void;
@@ -37,16 +46,23 @@ export interface InvestorLifeBirthStageProps {
 export function InvestorLifeBirthStage({
   hasRolled,
   birthPreview,
+  autoNameHint,
+  avatar,
+  customName,
   initialChallenge,
   startingPlay,
   startError,
   archive,
   archiveOpen,
+  onChangeAvatar,
+  onChangeCustomName,
   onToggleArchive,
   onPrefetchRuntime,
   onRollBirth,
   onStartLife,
 }: InvestorLifeBirthStageProps) {
+  const [editingRolledAvatar, setEditingRolledAvatar] = useState(false);
+
   const profile = birthPreview.profile;
   const isChallengeBirth = Boolean(initialChallenge && profile.seed === initialChallenge.seed);
   const currentRegionMeta = REGION_META[profile.birthRegion];
@@ -69,12 +85,24 @@ export function InvestorLifeBirthStage({
     profile.traitSummary,
   );
 
-  const heroArt = resolveHeroSceneArt();
   const birthEraArt = resolveBirthPreviewSceneArt(profile.birthYear, adaptiveBirthCity);
+  const newbornPortraitSpec = useMemo(
+    () =>
+      derivePortraitSpec({
+        avatar,
+        age: 0,
+        year: profile.birthYear,
+        career: 'infant',
+        mood: 'joy',
+      }),
+    [avatar, profile.birthYear],
+  );
 
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
-    return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
+    return found
+      ? { label: found.label, shortLabel: found.shortLabel }
+      : { label: key, shortLabel: key };
   };
 
   return (
@@ -83,59 +111,67 @@ export function InvestorLifeBirthStage({
       className="il-folio-sheet flex flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-4 sm:px-8 sm:py-6"
     >
       {!hasRolled ? (
-        <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-4 py-1 text-center sm:justify-center sm:gap-5 sm:py-2">
-          <div className="my-auto space-y-4 sm:my-0 sm:space-y-5">
-            <InvestorLifeScenePlate
-              art={heroArt}
-              variant="hero"
-              priority={true}
-              className="text-left"
-            />
-
-            <div className="space-y-2 sm:space-y-2.5">
+        <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-3 py-0.5 text-center sm:justify-center sm:gap-4 sm:py-1">
+          <div className="my-auto space-y-3 sm:my-0 sm:space-y-4">
+            <div className="space-y-1 sm:space-y-1.5">
               <div className="text-xs font-semibold text-[var(--accent-ink)] lg:hidden">
                 투자 인생 시뮬레이션
               </div>
-              <h2 className="font-editorial-serif break-keep text-[22px] font-bold leading-[1.34] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[26px]">
+              <h2
+                data-il-entry-heading
+                className="font-editorial-serif break-keep text-[20px] font-bold leading-[1.3] tracking-[-0.028em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[25px]"
+              >
                 이번 생은 몇 년도, 어느 동네에서 시작될까요
               </h2>
-              <p className="mx-auto max-w-[46ch] break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)] [text-wrap:balance] sm:text-[14.5px] sm:leading-[1.72]">
-                태어날 해와 동네, 집안 형편은 고를 수 없습니다. 출발선은 정해져 나오지만 그다음 선택은 온전히 내 몫입니다.
+              <p
+                data-il-entry-subtitle
+                className="mx-auto max-w-[50ch] break-keep text-[12.5px] leading-[1.58] text-[var(--ink-secondary)] [text-wrap:balance] sm:text-[14px] sm:leading-[1.68]"
+              >
+                성별과 이름만 정하고 0세로 태어나 보세요. 어떤 삶을 선택하느냐에 따라 모습과 집이 함께 변합니다.
               </p>
             </div>
 
+            {/* 5-Second Quick Character Maker */}
+            <InvestorLifeAvatarMaker
+              avatar={avatar}
+              customName={customName}
+              mode="entry"
+              onChangeAvatar={onChangeAvatar}
+              onChangeCustomName={onChangeCustomName}
+            />
+
             <div
               data-il-birth-preview
-              className="mx-auto flex max-w-[60ch] flex-col gap-2 border-y border-[var(--border-hairline)] py-3 text-left sm:grid sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)] sm:py-3.5"
+              className="mx-auto grid max-w-[660px] grid-cols-3 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] pb-2.5 text-left sm:pb-3"
             >
-              <div className="flex items-baseline justify-between gap-3 sm:block sm:pr-4">
-                <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">태어난 해</div>
-                <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+              <div className="pr-2.5 sm:pr-4">
+                <div className="text-[11px] text-[var(--ink-muted)] sm:text-[11.5px]">태어난 해</div>
+                <div className="mt-0.5 text-[13px] font-bold text-[var(--ink-secondary)] sm:text-[14px]">
                   <span className="font-mono-num tracking-[0.06em]">????</span>년
                 </div>
               </div>
-              <div className="flex items-baseline justify-between gap-3 sm:block sm:px-4">
-                <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">출생지</div>
-                <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+              <div className="px-2.5 sm:px-4">
+                <div className="text-[11px] text-[var(--ink-muted)] sm:text-[11.5px]">출생지</div>
+                <div className="mt-0.5 text-[13px] font-bold text-[var(--ink-secondary)] sm:text-[14px]">
                   비공개
                 </div>
               </div>
-              <div className="flex items-baseline justify-between gap-3 sm:block sm:pl-4">
-                <div className="text-[12px] text-[var(--ink-muted)] sm:text-[11.5px]">가정 형편</div>
-                <div className="text-[14px] font-bold text-[var(--ink-secondary)] sm:mt-0.5">
+              <div className="pl-2.5 sm:pl-4">
+                <div className="text-[11px] text-[var(--ink-muted)] sm:text-[11.5px]">가정 형편</div>
+                <div className="mt-0.5 text-[13px] font-bold text-[var(--ink-secondary)] sm:text-[14px]">
                   탄생 후 확인
                 </div>
               </div>
             </div>
 
-            <div className="pt-1">
+            <div className="pt-0.5">
               <button
                 type="button"
                 data-testid="il-birth-btn"
                 onPointerEnter={onPrefetchRuntime}
                 onFocus={onPrefetchRuntime}
                 onClick={onRollBirth}
-                className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-7 py-3.5 text-[15px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto"
+                className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-7 py-3 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto sm:py-3.5 sm:text-[15px]"
               >
                 대한민국에서 태어나기
               </button>
@@ -143,31 +179,62 @@ export function InvestorLifeBirthStage({
           </div>
         </div>
       ) : (
-        <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-3.5 sm:gap-5">
+        <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-3 sm:gap-4">
           <div
             data-il-birth-header
-            className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5 sm:pb-3.5"
+            className="flex shrink-0 items-center justify-between gap-2.5 border-b border-[var(--border-ink)] pb-2.5 sm:pb-3.5"
           >
-            <div>
-              <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-semibold">
-                <span className="text-[var(--accent-ink)]">출생 기록</span>
-                <span data-testid="il-birth-name" className="text-[var(--ink-primary)]">
-                  {profile.characterName}
-                </span>
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
+              <InvestorLifeAvatarPortrait
+                spec={newbornPortraitSpec}
+                size={46}
+                testId="il-birth-portrait"
+                label={`${profile.characterName} 출생 초상`}
+                className="h-[40px] w-[40px] sm:h-[48px] sm:w-[48px]"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-semibold">
+                  <span className="text-[var(--accent-ink)]">출생 기록</span>
+                  <span data-testid="il-birth-name" className="text-[var(--ink-primary)]">
+                    {profile.characterName}
+                  </span>
+                </div>
+                <h2 className="font-editorial-serif mt-0.5 break-keep text-[19px] font-bold leading-[1.28] text-[var(--ink-primary)] sm:mt-1 sm:text-[24px] sm:leading-[1.32]">
+                  <span data-testid="il-birth-year" className="font-mono-num">
+                    {profile.birthYear}
+                  </span>
+                  년생 {adaptiveBirthCity} 출생
+                </h2>
               </div>
-              <h2 className="font-editorial-serif mt-0.5 break-keep text-[20px] font-bold leading-[1.3] text-[var(--ink-primary)] sm:mt-1 sm:text-[25px] sm:leading-[1.34]">
-                <span data-testid="il-birth-year" className="font-mono-num">
-                  {profile.birthYear}
-                </span>
-                년생 {adaptiveBirthCity} 출생
-              </h2>
             </div>
-            <div className="text-xs font-semibold text-[var(--ink-secondary)]">
-              {getEraDisplayName(profile.birthYear)}
+            <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+              <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                {getEraDisplayName(profile.birthYear)}
+              </span>
+              <button
+                type="button"
+                data-testid="il-birth-edit-avatar-toggle"
+                aria-expanded={editingRolledAvatar}
+                onClick={() => setEditingRolledAvatar((v) => !v)}
+                className="cursor-pointer text-[11px] font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+              >
+                {editingRolledAvatar ? '편집 닫기' : '성별 이름 변경'}
+              </button>
             </div>
           </div>
 
-          {/* Assigned Birth Era Watercolor Illustration */}
+          {editingRolledAvatar && (
+            <InvestorLifeAvatarMaker
+              avatar={avatar}
+              customName={customName}
+              autoNameHint={autoNameHint}
+              mode="inline"
+              onChangeAvatar={onChangeAvatar}
+              onChangeCustomName={onChangeCustomName}
+            />
+          )}
+
+          {/* Commemorative Birth Era Watercolor Illustration */}
           <InvestorLifeScenePlate art={birthEraArt} variant="birth" priority={true} />
 
           {isChallengeBirth && initialChallenge && (
@@ -333,7 +400,7 @@ export function InvestorLifeBirthStage({
         </div>
       )}
 
-      <div data-il-archive-wrap className="mt-4 shrink-0 sm:mt-5 lg:mt-auto lg:pt-5">
+      <div data-il-archive-wrap className="mt-3.5 shrink-0 sm:mt-5 lg:mt-auto lg:pt-5">
         <InvestorLifeArchiveDrawer
           archive={archive}
           open={archiveOpen}

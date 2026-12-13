@@ -22,6 +22,7 @@ import {
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
 import { InvestorLifeChallengeComparison } from './InvestorLifeChallengeComparison.tsx';
 import { InvestorLifeChart } from './InvestorLifeChart.tsx';
+import { InvestorLifeGrowthAlbum } from './InvestorLifeGrowthAlbum.tsx';
 import {
   ENDING_REACTION_OPTIONS,
   getOrCreateSessionId,
@@ -506,6 +507,9 @@ export default function InvestorLifeEpilogueStage({
           </div>
         </div>
       </div>
+
+      {/* Epilogue Life Growth Album (Childhood -> Youth -> Midlife -> Final SVG Diorama Cuts) */}
+      <InvestorLifeGrowthAlbum simState={simState} />
 
       {/* 0~FinalAge Net Worth SVG Chart (Direct child of il-epilogue-stage with >= 24px gap below) */}
       <InvestorLifeChart
