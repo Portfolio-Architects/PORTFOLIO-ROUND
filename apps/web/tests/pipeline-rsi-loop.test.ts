@@ -1219,8 +1219,28 @@ describe('글생성 파이프라인 풀 RSI 루프 (diagnose → propose → ver
       ).toBe(true);
 
       // 5. Smooth compression curve + in-cycle Before/After baseline:
-      //    Establish baseline at 100/100 (choiceLog already 19/20), then ingest 5 new edit logs pushing choiceLog to 24/20!
+      //    Normalize synthetic workspace to exact 19/20 choiceLog (independent of live repo taste-profile growth),
+      //    establish baseline at 100/100, then ingest 5 new edit logs pushing choiceLog to 24/20!
       //    --cycle --extract-edits --require-improvement MUST PASS (Before < After) without false rollback!
+      const preSmoothProfile = loadEditorialTasteProfile(dir)!;
+      if (preSmoothProfile.choiceLog.length > 19) {
+        preSmoothProfile.choiceLog = preSmoothProfile.choiceLog.slice(-19);
+        saveEditorialTasteProfile(preSmoothProfile, tastePath);
+      } else if (preSmoothProfile.choiceLog.length < 19) {
+        const needed = 19 - preSmoothProfile.choiceLog.length;
+        for (let i = 0; i < needed; i += 1) {
+          preSmoothProfile.choiceLog.push({
+            id: `ch-synth-pad-${i + 1}`,
+            date: '2026-12-10',
+            topic: `합성 패딩 ${i + 1}`,
+            axis: 'title',
+            chosen: `짧은 헤드라인 ${i + 1}`,
+            rejected: [`긴 설명형 제목 ${i + 1}`],
+            inferredReason: '테스트 기준선 19/20 정규화',
+          });
+        }
+        saveEditorialTasteProfile(preSmoothProfile, tastePath);
+      }
       await runPipelineCycleCommand({
         repoRoot: dir,
         offline: true,
