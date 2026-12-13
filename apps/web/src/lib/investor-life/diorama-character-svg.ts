@@ -8,9 +8,25 @@ import type {
   DioramaMoodKind,
   DioramaOutfitKind,
 } from './avatar-diorama.js';
+import type { CharacterPoseHooks } from './diorama-character-poses.js';
 import { buildFaceNodes } from './diorama-face-svg.js';
 import { buildHairBackNodes, buildHairFrontNodes } from './diorama-hair-svg.js';
-import { svgEl as el, type DioramaPalette, type SvgNode } from './diorama-svg-primitives.js';
+import {
+  svgCirc as C,
+  svgEll as E,
+  svgG as G,
+  svgLine as L,
+  svgPath as P,
+  svgPoly as Y,
+  svgRect as R,
+  type DioramaPalette,
+  type SvgNode,
+} from './diorama-svg-primitives.js';
+import type { DioramaBubbleIcon, DioramaCharacterPose } from './types.js';
+
+const CAP = { strokeLinecap: 'round' } as const;
+const J = { strokeLinejoin: 'round' } as const;
+const CJ = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 function getHairColor(age: number, ageStage: DioramaAgeStage, p: DioramaPalette): string {
   if (ageStage === 'bio_longevity') return p.hairBio;
@@ -20,36 +36,20 @@ function getHairColor(age: number, ageStage: DioramaAgeStage, p: DioramaPalette)
 }
 
 function getCharacterScale(ageStage: DioramaAgeStage): number {
-  switch (ageStage) {
-    case 'baby':
-      return 0.74;
-    case 'child':
-      return 0.85;
-    case 'teen':
-      return 0.93;
-    case 'young_adult':
-    case 'midlife':
-    case 'older_adult':
-    case 'senior':
-    case 'bio_longevity':
-      return 1;
-  }
-}
-
-function isLightHairStage(age: number, ageStage: DioramaAgeStage): boolean {
-  return ageStage === 'bio_longevity' || ageStage === 'senior' || age >= 65;
+  return ageStage === 'baby' ? 0.74 : ageStage === 'child' ? 0.85 : ageStage === 'teen' ? 0.93 : 1;
 }
 
 function hasSkirtSilhouette(outfit: DioramaOutfitKind, gender: AvatarGenderId): boolean {
-  if (gender !== 'female') return false;
   return (
-    outfit === 'kid_hanbok' ||
-    outfit === 'trad_coat' ||
-    outfit === 'kid_casual' ||
-    outfit === 'teen_classic' ||
-    outfit === 'teen_blazer' ||
-    outfit === 'office_suit' ||
-    outfit === 'senior_cardigan'
+    gender === 'female' &&
+    (outfit === 'kid_hanbok' ||
+      outfit === 'trad_coat' ||
+      outfit === 'kid_casual' ||
+      outfit === 'teen_classic' ||
+      outfit === 'teen_blazer' ||
+      outfit === 'office_suit' ||
+      outfit === 'senior_cardigan' ||
+      outfit === 'date_smart')
   );
 }
 
@@ -60,6 +60,9 @@ function buildOutfitBodyNodes(
   bioAugmentLevel: number,
   p: DioramaPalette,
   bustOnly = false,
+  pose: DioramaCharacterPose = 'stand',
+  poseHooks?: CharacterPoseHooks,
+  greetSide: 'left' | 'right' = 'right',
 ): SvgNode[] {
   const ink = p.ink;
   const darkInk = p.faceInk;
@@ -71,38 +74,44 @@ function buildOutfitBodyNodes(
   if (!bustOnly) {
     if (ageStage === 'baby') {
       nodes.push(
-        el('ellipse', { cx: -7.5, cy: -4.5, rx: 4.8, ry: 3.4, fill: p.ochreSoft, stroke: ink, strokeWidth: 1.55 }),
-        el('ellipse', { cx: 7.5, cy: -4.5, rx: 4.8, ry: 3.4, fill: p.ochreSoft, stroke: ink, strokeWidth: 1.55 }),
+        E(-7.5, -4.5, 4.8, 3.4, p.ochreSoft, ink, 1.55),
+        E(7.5, -4.5, 4.8, 3.4, p.ochreSoft, ink, 1.55),
       );
     } else if (usesSkirt) {
       const legFill = outfit === 'teen_classic' || outfit === 'office_suit' ? p.slateSoft : p.skin;
       const legStroke = legFill === p.skin ? darkInk : ink;
       nodes.push(
-        el('path', { d: 'M -7.6 -12.5 L -7.6 -3.5 C -7.6 -1.2 -4.2 -1.2 -4.2 -3.5 L -4.2 -12.5 Z', fill: legFill, stroke: legStroke, strokeWidth: 1.45, strokeLinejoin: 'round' }),
-        el('path', { d: 'M 4.2 -12.5 L 4.2 -3.5 C 4.2 -1.2 7.6 -1.2 7.6 -3.5 L 7.6 -12.5 Z', fill: legFill, stroke: legStroke, strokeWidth: 1.45, strokeLinejoin: 'round' }),
-        el('ellipse', { cx: -6.1, cy: -1.8, rx: 4.0, ry: 2.0, fill: darkInk }),
-        el('ellipse', { cx: 6.1, cy: -1.8, rx: 4.0, ry: 2.0, fill: darkInk }),
+        P('M -7.6 -12.5 L -7.6 -3.5 C -7.6 -1.2 -4.2 -1.2 -4.2 -3.5 L -4.2 -12.5 Z', legFill, legStroke, 1.45, J),
+        P('M 4.2 -12.5 L 4.2 -3.5 C 4.2 -1.2 7.6 -1.2 7.6 -3.5 L 7.6 -12.5 Z', legFill, legStroke, 1.45, J),
+        E(-6.1, -1.8, 4.0, 2.0, darkInk),
+        E(6.1, -1.8, 4.0, 2.0, darkInk),
       );
     } else {
       const pantsColor =
-        outfit === 'office_suit' || outfit === 'teen_classic'
+        outfit === 'office_suit' || outfit === 'teen_classic' || outfit === 'athletic_wear'
           ? p.slate
-          : outfit === 'bio_tunic'
+          : outfit === 'bio_tunic' || outfit === 'home_lounge'
             ? p.sageSoft
             : outfit === 'senior_cardigan'
               ? p.ochreSoft
               : p.inkSoft;
       nodes.push(
-        el('path', { d: 'M -8.5 -14 L -8.5 -3.5 C -8.5 -1 -4.5 -1 -4.5 -3.5 L -4.5 -14 Z', fill: pantsColor, stroke: ink, strokeWidth: 1.55, strokeLinejoin: 'round' }),
-        el('path', { d: 'M 4.5 -14 L 4.5 -3.5 C 4.5 -1 8.5 -1 8.5 -3.5 L 8.5 -14 Z', fill: pantsColor, stroke: ink, strokeWidth: 1.55, strokeLinejoin: 'round' }),
-        el('ellipse', { cx: -6.8, cy: -1.8, rx: 4.2, ry: 2.1, fill: darkInk }),
-        el('ellipse', { cx: 6.8, cy: -1.8, rx: 4.2, ry: 2.1, fill: darkInk }),
+        P('M -8.5 -14 L -8.5 -3.5 C -8.5 -1 -4.5 -1 -4.5 -3.5 L -4.5 -14 Z', pantsColor, ink, 1.55, J),
+        P('M 4.5 -14 L 4.5 -3.5 C 4.5 -1 8.5 -1 8.5 -3.5 L 8.5 -14 Z', pantsColor, ink, 1.55, J),
+        E(-6.8, -1.8, 4.2, 2.1, darkInk),
+        E(6.8, -1.8, 4.2, 2.1, darkInk),
       );
     }
   }
 
   let torsoFill = p.paperWhite;
-  if (outfit === 'baby_romper' || outfit === 'trad_coat' || outfit === 'craft_apron' || outfit === 'senior_cardigan') {
+  if (
+    outfit === 'baby_romper' ||
+    outfit === 'trad_coat' ||
+    outfit === 'craft_apron' ||
+    outfit === 'senior_cardigan' ||
+    outfit === 'home_lounge'
+  ) {
     torsoFill = p.ochreSoft;
   } else if (outfit === 'kid_hanbok') torsoFill = isFemale ? p.ochreSoft : p.sageSoft;
   else if (outfit === 'kid_casual') torsoFill = p.coralSoft;
@@ -110,6 +119,8 @@ function buildOutfitBodyNodes(
   else if (outfit === 'teen_blazer' || outfit === 'office_suit') torsoFill = p.slate;
   else if (outfit === 'tech_hoodie') torsoFill = p.sage;
   else if (outfit === 'trader_vest') torsoFill = p.slateSoft;
+  else if (outfit === 'athletic_wear') torsoFill = isFemale ? p.coralSoft : p.sage;
+  else if (outfit === 'date_smart') torsoFill = isFemale ? p.coralSoft : p.slate;
 
   const torsoStroke = outfit === 'bio_tunic' ? darkInk : ink;
   const torsoPath =
@@ -121,233 +132,194 @@ function buildOutfitBodyNodes(
           : 'M -11 -36.5 C -13.5 -29 -14.8 -18 -16 -10 L 16 -10 C 14.8 -18 13.5 -29 11 -36.5 Z'
         : 'M -11.5 -36.5 C -14.5 -28 -15.5 -16 -13.5 -12 L 13.5 -12 C 15.5 -16 14.5 -28 11.5 -36.5 Z';
 
-  nodes.push(
-    el('path', {
-      d: 'M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23',
-      fill: torsoFill,
-      stroke: torsoStroke,
-      strokeWidth: sw,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-    }),
-    el('path', {
-      d: 'M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23',
-      fill: torsoFill,
-      stroke: torsoStroke,
-      strokeWidth: sw,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-    }),
-    el('path', {
-      d: torsoPath,
-      fill: torsoFill,
-      stroke: torsoStroke,
-      strokeWidth: sw,
-      strokeLinejoin: 'round',
-    }),
-  );
+  const effectivePose: DioramaCharacterPose = bustOnly || ageStage === 'baby' ? 'stand' : pose;
+  const armNodes =
+    effectivePose !== 'stand' && poseHooks
+      ? poseHooks.buildArms(effectivePose, torsoFill, torsoStroke, p, sw, greetSide)
+      : [
+          P('M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23', torsoFill, torsoStroke, sw, CJ),
+          P('M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23', torsoFill, torsoStroke, sw, CJ),
+        ];
+
+  nodes.push(...armNodes, P(torsoPath, torsoFill, torsoStroke, sw, J));
 
   switch (outfit) {
     case 'baby_romper':
       nodes.push(
-        el('path', { d: 'M -7.5 -35.5 Q 0 -27 7.5 -35.5', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.4 }),
-        el('circle', { cx: 0, cy: -22, r: 1.5, fill: p.coral }),
+        P('M -7.5 -35.5 Q 0 -27 7.5 -35.5', p.paperWhite, darkInk, 1.4),
+        C(0, -22, 1.5, p.coral),
       );
       break;
     case 'kid_hanbok':
     case 'trad_coat':
       if (isFemale && !bustOnly) {
-        const chimaFill = outfit === 'kid_hanbok' ? p.coralSoft : p.sageSoft;
         nodes.push(
-          el('path', {
-            d: 'M -13.2 -23.5 L -16.5 -7.5 L 16.5 -7.5 L 13.2 -23.5 Z',
-            fill: chimaFill,
-            stroke: ink,
-            strokeWidth: 1.6,
-            strokeLinejoin: 'round',
-          }),
+          P(
+            'M -13.2 -23.5 L -16.5 -7.5 L 16.5 -7.5 L 13.2 -23.5 Z',
+            outfit === 'kid_hanbok' ? p.coralSoft : p.sageSoft,
+            ink,
+            1.6,
+            J,
+          ),
         );
       }
       nodes.push(
-        el('path', { d: 'M -6 -36.5 L 1.5 -26 L 6.5 -36.5', fill: 'none', stroke: p.paperWhite, strokeWidth: 2.4, strokeLinecap: 'round' }),
-        el('path', { d: 'M -6 -36.5 L 1.5 -26 L 6.5 -36.5', fill: 'none', stroke: darkInk, strokeWidth: 1.35, strokeLinecap: 'round' }),
-        el('path', { d: 'M 2.5 -25 C 6 -23 8 -19 7 -15', fill: 'none', stroke: p.coral, strokeWidth: 1.8, strokeLinecap: 'round' }),
+        P('M -6 -36.5 L 1.5 -26 L 6.5 -36.5', 'none', p.paperWhite, 2.4, CAP),
+        P('M -6 -36.5 L 1.5 -26 L 6.5 -36.5', 'none', darkInk, 1.35, CAP),
+        P('M 2.5 -25 C 6 -23 8 -19 7 -15', 'none', p.coral, 1.8, CAP),
       );
       break;
     case 'kid_casual':
       if (isFemale) {
         nodes.push(
-          el('path', {
-            d: 'M -8 -36 Q -4 -30.5 0 -33.2 Q 4 -30.5 8 -36 Z',
-            fill: p.paperWhite,
-            stroke: darkInk,
-            strokeWidth: 1.25,
-            strokeLinejoin: 'round',
-          }),
-          el('circle', { cx: 0, cy: -25.5, r: 1.35, fill: p.paperWhite }),
-          el('circle', { cx: 0, cy: -19.5, r: 1.35, fill: p.paperWhite }),
+          P('M -8 -36 Q -4 -30.5 0 -33.2 Q 4 -30.5 8 -36 Z', p.paperWhite, darkInk, 1.25, J),
+          C(0, -25.5, 1.35, p.paperWhite),
+          C(0, -19.5, 1.35, p.paperWhite),
         );
       } else {
         nodes.push(
-          el('line', { x1: -12.5, y1: -26, x2: 12.5, y2: -26, stroke: p.paperWhite, strokeWidth: 2.2 }),
-          el('line', { x1: -13.2, y1: -20, x2: 13.2, y2: -20, stroke: p.paperWhite, strokeWidth: 2.2 }),
-          el('path', { d: 'M -6 -36.5 Q 0 -32 6 -36.5', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.3 }),
+          L(-12.5, -26, 12.5, -26, p.paperWhite, 2.2),
+          L(-13.2, -20, 13.2, -20, p.paperWhite, 2.2),
+          P('M -6 -36.5 Q 0 -32 6 -36.5', p.paperWhite, darkInk, 1.3),
         );
       }
       break;
     case 'teen_classic':
       if (isFemale) {
         nodes.push(
-          el('path', {
-            d: 'M -9.2 -36.2 L -5.2 -26.8 L 0 -30 L 5.2 -26.8 L 9.2 -36.2 Z',
-            fill: p.paperWhite,
-            stroke: darkInk,
-            strokeWidth: 1.25,
-            strokeLinejoin: 'round',
-          }),
-          el('path', {
-            d: 'M -3.8 -29.8 L 0 -27.8 L -3.8 -25.8 Z M 3.8 -29.8 L 0 -27.8 L 3.8 -25.8 Z',
-            fill: p.coral,
-            stroke: darkInk,
-            strokeWidth: 0.9,
-            strokeLinejoin: 'round',
-          }),
+          P('M -9.2 -36.2 L -5.2 -26.8 L 0 -30 L 5.2 -26.8 L 9.2 -36.2 Z', p.paperWhite, darkInk, 1.25, J),
+          P('M -3.8 -29.8 L 0 -27.8 L -3.8 -25.8 Z M 3.8 -29.8 L 0 -27.8 L 3.8 -25.8 Z', p.coral, darkInk, 0.9, J),
           ...(!bustOnly
             ? [
-                el('line', { x1: -13.5, y1: -19.5, x2: 13.5, y2: -19.5, stroke: p.paperWhite, strokeWidth: 1.1, strokeOpacity: 0.65 }),
-                el('line', { x1: -6, y1: -19.5, x2: -7.5, y2: -10.5, stroke: p.paperWhite, strokeWidth: 0.95, strokeOpacity: 0.55 }),
-                el('line', { x1: 6, y1: -19.5, x2: 7.5, y2: -10.5, stroke: p.paperWhite, strokeWidth: 0.95, strokeOpacity: 0.55 }),
+                L(-13.5, -19.5, 13.5, -19.5, p.paperWhite, 1.1, false, { strokeOpacity: 0.65 }),
+                L(-6, -19.5, -7.5, -10.5, p.paperWhite, 0.95, false, { strokeOpacity: 0.55 }),
+                L(6, -19.5, 7.5, -10.5, p.paperWhite, 0.95, false, { strokeOpacity: 0.55 }),
               ]
             : []),
         );
       } else {
         nodes.push(
-          el('line', { x1: 0, y1: -35, x2: 0, y2: -13, stroke: p.paperWhite, strokeWidth: 1.2 }),
-          el('circle', { cx: 0, cy: -31, r: 1.1, fill: p.ochre }),
-          el('circle', { cx: 0, cy: -25, r: 1.1, fill: p.ochre }),
-          el('circle', { cx: 0, cy: -19, r: 1.1, fill: p.ochre }),
+          L(0, -35, 0, -13, p.paperWhite, 1.2),
+          C(0, -31, 1.1, p.ochre),
+          C(0, -25, 1.1, p.ochre),
+          C(0, -19, 1.1, p.ochre),
         );
       }
       break;
     case 'teen_blazer':
       if (isFemale) {
         nodes.push(
-          el('path', { d: 'M -5.8 -36.5 L 0 -25 L 5.8 -36.5 Z', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.3, strokeLinejoin: 'round' }),
-          el('path', {
-            d: 'M -4.2 -30.5 L 0 -28.4 L -4.2 -26.3 Z M 4.2 -30.5 L 0 -28.4 L 4.2 -26.3 Z',
-            fill: p.coral,
-            stroke: darkInk,
-            strokeWidth: 0.95,
-            strokeLinejoin: 'round',
-          }),
-          el('circle', { cx: 0, cy: -28.4, r: 1.35, fill: p.coral, stroke: darkInk, strokeWidth: 0.85 }),
+          P('M -5.8 -36.5 L 0 -25 L 5.8 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          P('M -4.2 -30.5 L 0 -28.4 L -4.2 -26.3 Z M 4.2 -30.5 L 0 -28.4 L 4.2 -26.3 Z', p.coral, darkInk, 0.95, J),
+          C(0, -28.4, 1.35, p.coral, darkInk, 0.85),
           ...(!bustOnly
             ? [
-                el('path', {
-                  d: 'M -13.6 -19.5 L -16 -10 L 16 -10 L 13.6 -19.5 Z',
-                  fill: p.slateSoft,
-                  stroke: ink,
-                  strokeWidth: 1.5,
-                  strokeLinejoin: 'round',
-                }),
-                el('line', { x1: -5.5, y1: -19, x2: -6.8, y2: -10.5, stroke: ink, strokeWidth: 1.0, strokeOpacity: 0.55 }),
-                el('line', { x1: 5.5, y1: -19, x2: 6.8, y2: -10.5, stroke: ink, strokeWidth: 1.0, strokeOpacity: 0.55 }),
+                P('M -13.6 -19.5 L -16 -10 L 16 -10 L 13.6 -19.5 Z', p.slateSoft, ink, 1.5, J),
+                L(-5.5, -19, -6.8, -10.5, ink, 1.0, false, { strokeOpacity: 0.55 }),
+                L(5.5, -19, 6.8, -10.5, ink, 1.0, false, { strokeOpacity: 0.55 }),
               ]
             : []),
         );
       } else {
         nodes.push(
-          el('path', { d: 'M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.3, strokeLinejoin: 'round' }),
-          el('path', { d: 'M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', fill: p.coral, stroke: darkInk, strokeWidth: 1.0 }),
+          P('M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          P('M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', p.coral, darkInk, 1.0),
         );
       }
       break;
     case 'office_suit':
       if (isFemale) {
         nodes.push(
-          el('path', {
-            d: 'M -6.8 -36.5 Q 0 -26.5 6.8 -36.5 Z',
-            fill: p.paperWhite,
-            stroke: darkInk,
-            strokeWidth: 1.3,
-            strokeLinejoin: 'round',
-          }),
-          el('circle', { cx: 0, cy: -29.2, r: 1.65, fill: p.coral, stroke: darkInk, strokeWidth: 0.9 }),
+          P('M -6.8 -36.5 Q 0 -26.5 6.8 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          C(0, -29.2, 1.65, p.coral, darkInk, 0.9),
           ...(!bustOnly
             ? [
-                el('line', { x1: -13.5, y1: -19, x2: 13.5, y2: -19, stroke: ink, strokeWidth: 1.25 }),
-                el('path', {
-                  d: 'M -13.5 -19 L -15.6 -10 L 15.6 -10 L 13.5 -19 Z',
-                  fill: p.slateSoft,
-                  stroke: ink,
-                  strokeWidth: 1.5,
-                  strokeLinejoin: 'round',
-                }),
+                L(-13.5, -19, 13.5, -19, ink, 1.25),
+                P('M -13.5 -19 L -15.6 -10 L 15.6 -10 L 13.5 -19 Z', p.slateSoft, ink, 1.5, J),
               ]
             : []),
         );
       } else {
         nodes.push(
-          el('path', { d: 'M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.3, strokeLinejoin: 'round' }),
-          el('path', { d: 'M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', fill: p.coral, stroke: darkInk, strokeWidth: 1.0 }),
+          P('M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          P('M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', p.coral, darkInk, 1.0),
         );
       }
       break;
     case 'tech_hoodie':
       nodes.push(
-        el('path', { d: 'M -7 -36 C -4 -31 4 -31 7 -36', fill: 'none', stroke: p.paperWhite, strokeWidth: 1.6, strokeLinecap: 'round' }),
-        el('line', { x1: -2.8, y1: -32.5, x2: -2.8, y2: -26.5, stroke: p.paperWhite, strokeWidth: 1.3, strokeLinecap: 'round' }),
-        el('line', { x1: 2.8, y1: -32.5, x2: 2.8, y2: -26.5, stroke: p.paperWhite, strokeWidth: 1.3, strokeLinecap: 'round' }),
-        el('rect', { x: 4.5, y: -25, width: 5, height: 6.5, rx: 1, fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.1 }),
+        P('M -7 -36 C -4 -31 4 -31 7 -36', 'none', p.paperWhite, 1.6, CAP),
+        L(-2.8, -32.5, -2.8, -26.5, p.paperWhite, 1.3, true),
+        L(2.8, -32.5, 2.8, -26.5, p.paperWhite, 1.3, true),
+        R(4.5, -25, 5, 6.5, p.paperWhite, darkInk, 1.1, 1),
       );
       break;
     case 'trader_vest':
       nodes.push(
-        el('path', { d: 'M -6 -36.5 L 0 -27.5 L 6 -36.5', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.35, strokeLinejoin: 'round' }),
-        el('polyline', { points: '-6,-21 -2,-23 1,-20 6,-24', fill: 'none', stroke: p.coral, strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        P('M -6 -36.5 L 0 -27.5 L 6 -36.5', p.paperWhite, darkInk, 1.35, J),
+        Y('-6,-21 -2,-23 1,-20 6,-24', p.coral, 1.4, true, true),
       );
       break;
     case 'craft_apron':
       nodes.push(
-        el('rect', { x: -7.5, y: -29, width: 15, height: 16, rx: 2, fill: p.sageSoft, stroke: ink, strokeWidth: 1.35 }),
-        el('line', { x1: -6, y1: -35.5, x2: -6, y2: -29, stroke: ink, strokeWidth: 1.3 }),
-        el('line', { x1: 6, y1: -35.5, x2: 6, y2: -29, stroke: ink, strokeWidth: 1.3 }),
-        el('line', { x1: -4, y1: -21, x2: 4, y2: -21, stroke: ink, strokeWidth: 1.1 }),
+        R(-7.5, -29, 15, 16, p.sageSoft, ink, 1.35, 2),
+        L(-6, -35.5, -6, -29, ink, 1.3),
+        L(6, -35.5, 6, -29, ink, 1.3),
+        L(-4, -21, 4, -21, ink, 1.1),
       );
       break;
     case 'senior_cardigan':
       if (isFemale) {
         nodes.push(
-          el('path', { d: 'M -6.8 -36 Q 0 -28.5 6.8 -36', fill: p.coralSoft, stroke: darkInk, strokeWidth: 1.25, strokeLinejoin: 'round' }),
-          el('circle', { cx: 0, cy: -24.5, r: 1.15, fill: p.paperWhite, stroke: darkInk, strokeWidth: 0.7 }),
-          el('circle', { cx: 0, cy: -19.5, r: 1.15, fill: p.paperWhite, stroke: darkInk, strokeWidth: 0.7 }),
-          ...(!bustOnly
-            ? [
-                el('path', {
-                  d: 'M -14.2 -17.5 L -16.5 -7.5 L 16.5 -7.5 L 14.2 -17.5 Z',
-                  fill: p.sageSoft,
-                  stroke: ink,
-                  strokeWidth: 1.5,
-                  strokeLinejoin: 'round',
-                }),
-              ]
-            : []),
+          P('M -6.8 -36 Q 0 -28.5 6.8 -36', p.coralSoft, darkInk, 1.25, J),
+          C(0, -24.5, 1.15, p.paperWhite, darkInk, 0.7),
+          C(0, -19.5, 1.15, p.paperWhite, darkInk, 0.7),
+          ...(!bustOnly ? [P('M -14.2 -17.5 L -16.5 -7.5 L 16.5 -7.5 L 14.2 -17.5 Z', p.sageSoft, ink, 1.5, J)] : []),
         );
       } else {
         nodes.push(
-          el('path', { d: 'M -5 -36.5 L 0 -25 L 5 -36.5 Z', fill: p.paperWhite, stroke: darkInk, strokeWidth: 1.3 }),
-          el('line', { x1: 0, y1: -25, x2: 0, y2: -12.5, stroke: ink, strokeWidth: 1.3 }),
-          el('circle', { cx: 2.6, cy: -21, r: 1.1, fill: p.ochre }),
-          el('circle', { cx: 2.6, cy: -16, r: 1.1, fill: p.ochre }),
+          P('M -5 -36.5 L 0 -25 L 5 -36.5 Z', p.paperWhite, darkInk, 1.3),
+          L(0, -25, 0, -12.5, ink, 1.3),
+          C(2.6, -21, 1.1, p.ochre),
+          C(2.6, -16, 1.1, p.ochre),
         );
       }
       break;
     case 'bio_tunic':
       nodes.push(
-        el('path', { d: 'M -7 -36.5 L 0 -30 L 7 -36.5', fill: 'none', stroke: p.sage, strokeWidth: 2.0, strokeLinecap: 'round' }),
-        el('line', { x1: 0, y1: -30, x2: 0, y2: -13, stroke: p.sage, strokeWidth: 1.5 }),
-        el('circle', { cx: 5.5, cy: -24, r: 2.2, fill: bioAugmentLevel >= 2 ? p.coral : p.sage, fillOpacity: 0.75 }),
+        P('M -7 -36.5 L 0 -30 L 7 -36.5', 'none', p.sage, 2.0, CAP),
+        L(0, -30, 0, -13, p.sage, 1.5),
+        C(5.5, -24, 2.2, bioAugmentLevel >= 2 ? p.coral : p.sage, undefined, undefined, { fillOpacity: 0.75 }),
       );
+      break;
+    case 'athletic_wear':
+      nodes.push(
+        L(0, -36, 0, -12.5, p.paperWhite, 1.8, true),
+        P('M -9 -31 L 9 -31', undefined, p.paperWhite, 1.6, CAP),
+        C(5.2, -24.5, 1.6, p.paperWhite),
+      );
+      break;
+    case 'home_lounge':
+      nodes.push(
+        P('M -7 -36 Q 0 -30.5 7 -36', p.paperWhite, darkInk, 1.25),
+        L(-11.5, -22, 11.5, -22, p.sageSoft, 2.2),
+        L(-12, -16.5, 12, -16.5, p.coralSoft, 1.8),
+      );
+      break;
+    case 'date_smart':
+      if (isFemale) {
+        nodes.push(
+          P('M -7 -36 Q 0 -29 7 -36 Z', p.paperWhite, darkInk, 1.25, J),
+          C(0, -28.5, 1.5, p.ochre, darkInk, 0.85),
+          ...(!bustOnly ? [P('M -13.6 -19.5 L -16 -10 L 16 -10 L 13.6 -19.5 Z', p.ochreSoft, ink, 1.5, J)] : []),
+        );
+      } else {
+        nodes.push(
+          P('M -5.8 -36.5 L 0 -25.5 L 5.8 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          P('M 4.5 -27.5 L 9.5 -27.5 L 8.5 -25 L 5.5 -25 Z', p.coral, darkInk, 0.85),
+          C(0, -20, 1.1, p.ochre),
+        );
+      }
       break;
   }
 
@@ -368,11 +340,16 @@ export interface CharacterBuildOptions {
   bustOnly?: boolean;
   includeGroundShadow?: boolean;
   isProtagonist?: boolean;
+  pose?: DioramaCharacterPose;
+  greetSide?: 'left' | 'right';
+  bubbleIcon?: DioramaBubbleIcon;
+  reactionKey?: string;
 }
 
 export function buildCharacterNodes(
   opts: CharacterBuildOptions,
   p: DioramaPalette,
+  poseHooks?: CharacterPoseHooks,
 ): SvgNode {
   const isUniformBaby = opts.ageStage === 'baby';
   const effectiveHair: AvatarHairId = isUniformBaby ? 'short' : opts.avatar.hair;
@@ -383,27 +360,30 @@ export function buildCharacterNodes(
   const children: SvgNode[] = [];
 
   if (opts.includeGroundShadow && !opts.bustOnly) {
-    children.push(el('ellipse', { cx: 0, cy: 0.5, rx: 15, ry: 4, fill: p.ink, fillOpacity: 0.11 }));
+    children.push(E(0, 0.5, 15, 4, p.ink, undefined, undefined, { fillOpacity: 0.11 }));
   }
 
   if (opts.ageStage === 'bio_longevity') {
     children.push(
-      el('circle', { cx: 0, cy: -56, r: 29, fill: 'none', stroke: p.sage, strokeWidth: 1.25, strokeDasharray: '4 4', strokeOpacity: 0.75 }),
+      C(0, -56, 29, 'none', p.sage, 1.25, { strokeDasharray: '4 4', strokeOpacity: 0.75 }),
     );
     if (opts.bioAugmentLevel >= 1) {
-      children.push(el('circle', { cx: -24, cy: -72, r: 2.6, fill: p.coral, fillOpacity: 0.85 }));
+      children.push(C(-24, -72, 2.6, p.coral, undefined, undefined, { fillOpacity: 0.85 }));
     }
     if (opts.bioAugmentLevel >= 2) {
-      children.push(el('circle', { cx: 26, cy: -66, r: 2.3, fill: p.sage, fillOpacity: 0.9 }));
+      children.push(C(26, -66, 2.3, p.sage, undefined, undefined, { fillOpacity: 0.9 }));
     }
     if (opts.bioAugmentLevel >= 3) {
       children.push(
-        el('circle', { cx: 0, cy: -56, r: 34, fill: 'none', stroke: p.coral, strokeWidth: 1.0, strokeDasharray: '2 6', strokeOpacity: 0.55 }),
+        C(0, -56, 34, 'none', p.coral, 1.0, { strokeDasharray: '2 6', strokeOpacity: 0.55 }),
       );
     }
   }
 
-  const hairStroke = isLightHairStage(opts.age, opts.ageStage) ? p.faceInk : p.ink;
+  const hairStroke =
+    opts.ageStage === 'bio_longevity' || opts.ageStage === 'senior' || opts.age >= 65
+      ? p.faceInk
+      : p.ink;
 
   if (!isUniformBaby) {
     children.push(...buildHairBackNodes(effectiveHair, hairFill, hairStroke, p, opts.ageStage));
@@ -416,30 +396,18 @@ export function buildCharacterNodes(
       opts.bioAugmentLevel,
       p,
       opts.bustOnly,
+      opts.pose ?? 'stand',
+      poseHooks,
+      opts.greetSide ?? 'right',
     ),
-  );
-  children.push(
-    el('circle', { cx: -19.2, cy: -54.5, r: 3.3, fill: p.skin, stroke: p.faceInk, strokeWidth: 1.6 }),
-    el('circle', { cx: 19.2, cy: -54.5, r: 3.3, fill: p.skin, stroke: p.faceInk, strokeWidth: 1.6 }),
-    el('ellipse', { cx: 0, cy: -55.5, rx: 19.8, ry: 18.2, fill: p.skin, stroke: p.faceInk, strokeWidth: 1.8 }),
+    C(-19.2, -54.5, 3.3, p.skin, p.faceInk, 1.6),
+    C(19.2, -54.5, 3.3, p.skin, p.faceInk, 1.6),
+    E(0, -55.5, 19.8, 18.2, p.skin, p.faceInk, 1.8),
   );
   if (isUniformBaby) {
-    // Single adorable uniform baby tuft & soft infant fringe
     children.push(
-      el('path', {
-        d: 'M -15.5 -65 C -12 -74 12 -74 15.5 -65 C 10 -69 4 -70 0 -68 C -4 -70 -10 -69 -15.5 -65 Z',
-        fill: hairFill,
-        stroke: hairStroke,
-        strokeWidth: 1.5,
-        strokeLinejoin: 'round',
-      }),
-      el('path', {
-        d: 'M -1 -72.8 C -5.2 -80.5 4.8 -82.5 3.2 -73.2',
-        fill: 'none',
-        stroke: hairStroke,
-        strokeWidth: 1.75,
-        strokeLinecap: 'round',
-      }),
+      P('M -15.5 -65 C -12 -74 12 -74 15.5 -65 C 10 -69 4 -70 0 -68 C -4 -70 -10 -69 -15.5 -65 Z', hairFill, hairStroke, 1.5, J),
+      P('M -1 -72.8 C -5.2 -80.5 4.8 -82.5 3.2 -73.2', 'none', hairStroke, 1.75, CAP),
     );
   } else {
     children.push(...buildHairFrontNodes(effectiveHair, hairFill, hairStroke, p, opts.ageStage));
@@ -456,19 +424,32 @@ export function buildCharacterNodes(
     ),
   );
 
-  if (!opts.bustOnly && opts.ageStage === 'senior' && opts.age >= 76) {
-    children.push(
-      el('path', { d: 'M 20 -20 C 20 -25 25 -25 25 -20 L 25 -1', fill: 'none', stroke: p.ochre, strokeWidth: 2.1, strokeLinecap: 'round' }),
-    );
+  const renderedPose: DioramaCharacterPose =
+    opts.bustOnly || isUniformBaby || !poseHooks ? 'stand' : (opts.pose ?? 'stand');
+  const poseUsesRightHand =
+    renderedPose === 'workout_lift' ||
+    renderedPose === 'celebrate' ||
+    renderedPose === 'rest_mug' ||
+    (renderedPose === 'greet' && opts.greetSide !== 'left');
+  if (!opts.bustOnly && !poseUsesRightHand && opts.ageStage === 'senior' && opts.age >= 76) {
+    children.push(P('M 20 -20 C 20 -25 25 -25 25 -20 L 25 -1', 'none', p.ochre, 2.1, CAP));
+  }
+
+  if (!opts.bustOnly && opts.bubbleIcon && opts.bubbleIcon !== 'none' && poseHooks) {
+    children.push(...poseHooks.buildBubble(opts.bubbleIcon, p));
   }
 
   const transform =
     scale === 1
       ? `translate(${opts.x}, ${opts.y})`
       : `translate(${opts.x}, ${opts.y}) scale(${scale.toFixed(3)})`;
-  const wrappedChildren = opts.isProtagonist
-    ? [el('g', { 'data-il-diorama-bob': 'true' }, children)]
+  const innerGroup = opts.isProtagonist
+    ? [G({ 'data-il-diorama-bob': 'true' }, children)]
     : children;
+  const wrappedChildren =
+    opts.reactionKey && opts.reactionKey !== 'none'
+      ? [G({ 'data-il-reaction-key': opts.reactionKey }, innerGroup)]
+      : innerGroup;
 
-  return el('g', { transform }, wrappedChildren);
+  return G(transform, wrappedChildren);
 }

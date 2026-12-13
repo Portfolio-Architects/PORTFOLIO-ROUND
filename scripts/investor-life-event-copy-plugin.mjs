@@ -2,6 +2,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import {
+  compactEventModuleStructureAst,
+  PACK_HELPER_IMPORT_ORDER,
+} from './investor-life-event-compact-ast.mjs';
+import {
+  applySequentialCursorsAst,
+  discoverPlayRuntimeProseFiles,
+  INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
+  scanSequentialTextSites,
+  transformPlayRuntimeProseAst,
+} from './investor-life-event-cursor-ast.mjs';
+
+export { INVESTOR_LIFE_PLAY_PROSE_FILE_RE, transformPlayRuntimeProseAst };
 
 export const INVESTOR_LIFE_EVENT_FILE_RE =
   /\/lib\/investor-life\/(?:events-|opening-events-)[^/]+\.ts$/;
@@ -17,14 +30,94 @@ export const EXTRACTABLE_EVENT_PROSE_PROPS = new Set([
   'outcomeText',
   'successText',
   'calmText',
+  'inflationErosionText',
   'noDebtText',
+  'lowCashText',
   'thinCashText',
+  'zeroCashText',
+  'highDebtText',
+  'overheatedText',
   'rippleLabel',
   'milestoneTag',
   'addChildhoodHabit',
 ]);
 
 export const MIN_EXTRACTED_PROSE_LENGTH = 12;
+export const MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH = 16;
+const MAX_UTF2_CODEBOOK_SLOTS = 384;
+
+/**
+ * Lossless UTF-8 Hangul codebook encoder for externalized Korean narrative JSON.
+ * Maps the most frequent BMP Hangul syllables (3 bytes in UTF-8) to unused 1-byte
+ * JSON-safe ASCII and up to 256 unused 2-byte UTF-8 BMP code units, shrinking raw
+ * JSON by ~43% and gzip payload by ~13% while staying 100% deterministic and exact.
+ */
+export function encodeEventCopyPayload(table) {
+  const plainJson = JSON.stringify(table);
+  if (!Array.isArray(table) || table.length < 32) {
+    return plainJson;
+  }
+
+  const usedUnits = new Set();
+  const hangulFreq = new Map();
+  let hasNewline = false;
+  for (const str of table) {
+    if (typeof str !== 'string') return plainJson;
+    for (let i = 0; i < str.length; i += 1) {
+      const code = str.charCodeAt(i);
+      if (code === 10) hasNewline = true;
+      usedUnits.add(code);
+      if (code >= 0xac00 && code <= 0xd7a3) {
+        hangulFreq.set(code, (hangulFreq.get(code) ?? 0) + 1);
+      }
+    }
+  }
+
+  const keys = [];
+  for (let cp = 0x21; cp <= 0x7e; cp += 1) {
+    if (cp === 34 || cp === 92) continue;
+    if (!usedUnits.has(cp)) keys.push(String.fromCharCode(cp));
+  }
+  let utf2Count = 0;
+  for (let cp = 0x00a1; cp <= 0x07ff && utf2Count < MAX_UTF2_CODEBOOK_SLOTS; cp += 1) {
+    if (cp === 0x00ad || (cp >= 0x0300 && cp <= 0x036f)) continue;
+    if (!usedUnits.has(cp)) {
+      keys.push(String.fromCharCode(cp));
+      utf2Count += 1;
+    }
+  }
+
+  const sortedHangul = [...hangulFreq.entries()]
+    .filter(([, count]) => count >= 4)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+
+  const mapSize = Math.min(keys.length, sortedHangul.length);
+  if (mapSize === 0) return plainJson;
+
+  const keyChars = keys.slice(0, mapSize);
+  const valChars = sortedHangul.slice(0, mapSize).map(([code]) => String.fromCharCode(code));
+  const encodeMap = new Map();
+  for (let i = 0; i < mapSize; i += 1) {
+    encodeMap.set(sortedHangul[i][0], keyChars[i]);
+  }
+
+  const encodeStr = (str) => {
+    let out = '';
+    for (let i = 0; i < str.length; i += 1) {
+      const mapped = encodeMap.get(str.charCodeAt(i));
+      out += mapped !== undefined ? mapped : str[i];
+    }
+    return out;
+  };
+
+  const payload = hasNewline
+    ? { v: 1, k: keyChars.join(''), d: valChars.join(''), t: table.map(encodeStr) }
+    : { v: 1, k: keyChars.join(''), d: valChars.join(''), t: table.map(encodeStr).join('\n') };
+  const compactedJson = JSON.stringify(payload);
+  return Buffer.byteLength(compactedJson, 'utf-8') < Buffer.byteLength(plainJson, 'utf-8')
+    ? compactedJson
+    : plainJson;
+}
 
 function getPropertyNameText(nameNode) {
   if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) {
@@ -91,24 +184,99 @@ export function injectEventCopyRuntimeManifest(code, manifest, base = '/') {
  * 1) Strips unused choice `detail` and `unlockLabel` metadata properties.
  * 2) Extracts long plain narrative prose string literals into a shared lookup table
  *    and replaces them with `__ilText(index)` calls.
+ * 3) When `compactStructure: true` (production client builds), compacts repetitive
+ *    event/choice/effect/statsDelta/scheduleEvent/setAllocation object shapes.
  */
 export function transformEventModuleAst(code, filePath, options = {}) {
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const indexByText = options.indexByText ?? null;
   const table = options.table ?? null;
   const extractProse = options.extractProse ?? Boolean(indexByText || table);
+  const compactStructure = Boolean(options.compactStructure);
+  const minConditionalProseLength =
+    options.minConditionalProseLength ?? MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH;
 
   const edits = [];
   let strippedCount = 0;
   let extractedCount = 0;
 
+  const registerProseEdit = (literalNode, literalText) => {
+    let idx;
+    if (indexByText && indexByText.has(literalText)) {
+      idx = indexByText.get(literalText);
+    } else if (table && indexByText) {
+      idx = table.length;
+      table.push(literalText);
+      indexByText.set(literalText, idx);
+    } else if (table) {
+      idx = table.length;
+      table.push(literalText);
+    }
+
+    if (typeof idx === 'number') {
+      edits.push({
+        start: literalNode.getStart(sf),
+        end: literalNode.getEnd(),
+        replacement: `__ilText(${idx})`,
+      });
+      extractedCount += 1;
+    }
+  };
+
+  const visitConditionalProseExpr = (expr) => {
+    const literalText = getPlainStringLiteralText(expr);
+    if (literalText !== null) {
+      if (literalText.length >= minConditionalProseLength) {
+        registerProseEdit(expr, literalText);
+      }
+      return;
+    }
+    if (ts.isParenthesizedExpression(expr)) {
+      visitConditionalProseExpr(expr.expression);
+      return;
+    }
+    if (ts.isConditionalExpression(expr)) {
+      visitConditionalProseExpr(expr.whenTrue);
+      visitConditionalProseExpr(expr.whenFalse);
+      return;
+    }
+    if (ts.isArrowFunction(expr) && !ts.isBlock(expr.body)) {
+      visitConditionalProseExpr(expr.body);
+    }
+  };
+
   const visit = (node) => {
+    if (
+      extractProse &&
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'makeOpeningDescription'
+    ) {
+      for (const arg of node.arguments) {
+        const argText = getPlainStringLiteralText(arg);
+        if (argText !== null && argText.length >= MIN_EXTRACTED_PROSE_LENGTH) {
+          registerProseEdit(arg, argText);
+        }
+      }
+      return;
+    }
+
     if (
       ts.isPropertyAssignment(node) &&
       node.parent &&
       ts.isObjectLiteralExpression(node.parent)
     ) {
       const propName = getPropertyNameText(node.name);
+      // Skip extracting prose inside `preview` of `rollDeterministicOutcome` (omitted in client builds)
+      if (
+        propName === 'preview' &&
+        node.parent.parent &&
+        ts.isCallExpression(node.parent.parent) &&
+        ts.isIdentifier(node.parent.parent.expression) &&
+        node.parent.parent.expression.text === 'rollDeterministicOutcome'
+      ) {
+        return;
+      }
       const literalText = getPlainStringLiteralText(node.initializer);
 
       if (propName && literalText !== null) {
@@ -124,28 +292,19 @@ export function transformEventModuleAst(code, filePath, options = {}) {
           EXTRACTABLE_EVENT_PROSE_PROPS.has(propName) &&
           literalText.length >= MIN_EXTRACTED_PROSE_LENGTH
         ) {
-          let idx;
-          if (indexByText && indexByText.has(literalText)) {
-            idx = indexByText.get(literalText);
-          } else if (table && indexByText) {
-            idx = table.length;
-            table.push(literalText);
-            indexByText.set(literalText, idx);
-          } else if (table) {
-            idx = table.length;
-            table.push(literalText);
-          }
-
-          if (typeof idx === 'number') {
-            edits.push({
-              start: node.initializer.getStart(sf),
-              end: node.initializer.getEnd(),
-              replacement: `__ilText(${idx})`,
-            });
-            extractedCount += 1;
-            return;
-          }
+          registerProseEdit(node.initializer, literalText);
+          return;
         }
+      } else if (
+        propName &&
+        extractProse &&
+        EXTRACTABLE_EVENT_PROSE_PROPS.has(propName) &&
+        (ts.isConditionalExpression(node.initializer) ||
+          ts.isParenthesizedExpression(node.initializer) ||
+          (ts.isArrowFunction(node.initializer) && !ts.isBlock(node.initializer.body)))
+      ) {
+        visitConditionalProseExpr(node.initializer);
+        return;
       }
     }
 
@@ -154,18 +313,65 @@ export function transformEventModuleAst(code, filePath, options = {}) {
 
   visit(sf);
 
-  if (edits.length === 0) {
-    return { code, changed: false, strippedCount, extractedCount };
-  }
-
-  edits.sort((a, b) => b.start - a.start);
   let next = code;
-  for (const edit of edits) {
-    next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
+  if (edits.length > 0) {
+    edits.sort((a, b) => b.start - a.start);
+    for (const edit of edits) {
+      next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
+    }
   }
 
-  if (extractedCount > 0) {
-    next = `import { __ilText } from './event-copy-runtime.js';\n${next}`;
+  const packHelpers = new Set();
+  let compactedCount = 0;
+  if (compactStructure) {
+    const compacted = compactEventModuleStructureAst(next, filePath);
+    next = compacted.code;
+    compactedCount = compacted.compactedCount;
+    for (const h of compacted.usedHelpers) {
+      packHelpers.add(h);
+    }
+  }
+
+  const cursorRange = options.cursorRange ?? null;
+  let usesCursorNext = false;
+  let usesCursorTake = false;
+  let usesDirectText = extractedCount > 0;
+  let hoistedFnCount = 0;
+  let eagerCursorCount = 0;
+
+  if (cursorRange && extractedCount > 0) {
+    const cursorRes = applySequentialCursorsAst(next, filePath, cursorRange);
+    next = cursorRes.code;
+    usesCursorNext = cursorRes.usesCursorNext;
+    usesCursorTake = cursorRes.usesCursorTake;
+    usesDirectText = cursorRes.usesDirectText;
+    hoistedFnCount = cursorRes.hoistedFnCount;
+    eagerCursorCount = cursorRes.eagerCursorCount;
+  }
+
+  const importLines = [];
+  const runtimeImports = [];
+  if (usesDirectText) runtimeImports.push('__ilText');
+  if (usesCursorNext || usesCursorTake) runtimeImports.push('__ilCursor');
+  if (runtimeImports.length > 0) {
+    importLines.push(`import { ${runtimeImports.join(', ')} } from './event-copy-runtime.js';`);
+  }
+  if (packHelpers.size > 0) {
+    const ordered = PACK_HELPER_IMPORT_ORDER.filter((name) => packHelpers.has(name));
+    importLines.push(`import { ${ordered.join(', ')} } from './event-pack-helpers.js';`);
+  }
+  const preambleLines = [...importLines];
+  if (usesCursorNext || usesCursorTake) {
+    const binding =
+      usesCursorNext && usesCursorTake
+        ? '[__ilN, __ilK]'
+        : usesCursorNext
+          ? '[__ilN]'
+          : '[, __ilK]';
+    preambleLines.push(`const ${binding} = __ilCursor(${cursorRange.start});`);
+  }
+  if (preambleLines.length > 0) {
+    next = `${preambleLines.join('\n')}\n${next}`;
   }
 
   return {
@@ -173,6 +379,9 @@ export function transformEventModuleAst(code, filePath, options = {}) {
     changed: next !== code,
     strippedCount,
     extractedCount,
+    compactedCount,
+    hoistedFnCount,
+    eagerCursorCount,
   };
 }
 
@@ -193,29 +402,76 @@ export function discoverInvestorLifeEventFiles(investorLifeDir) {
  */
 export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
   const files = discoverInvestorLifeEventFiles(investorLifeDir);
+  const playProseFiles = discoverPlayRuntimeProseFiles(investorLifeDir);
   const table = [];
   const indexByText = new Map();
+  const fileCursorRanges = new Map();
   let totalStripped = 0;
   let totalExtracted = 0;
 
+  const registerFinalText = (text) => {
+    if (indexByText.has(text)) return false;
+    const idx = table.length;
+    table.push(text);
+    indexByText.set(text, idx);
+    return true;
+  };
+
   for (const filePath of files) {
     const src = fs.readFileSync(filePath, 'utf-8');
+    const localTable = [];
+    const localIndex = new Map();
     const res = transformEventModuleAst(src, filePath, {
-      table,
-      indexByText,
+      table: localTable,
+      indexByText: localIndex,
       extractProse: true,
+      compactStructure: true,
     });
     totalStripped += res.strippedCount;
     totalExtracted += res.extractedCount;
+
+    const { sites, remainingCalls } = scanSequentialTextSites(res.code, filePath);
+    const cursorStart = table.length;
+    for (const site of sites) {
+      if (site.kind === 'eager') {
+        registerFinalText(localTable[site.idx]);
+      } else if (site.kind === 'hoisted_fn') {
+        for (const call of site.calls) {
+          registerFinalText(localTable[call.idx]);
+        }
+      }
+    }
+    const cursorEnd = table.length;
+    fileCursorRanges.set(path.basename(filePath), { start: cursorStart, end: cursorEnd });
+
+    for (const rem of remainingCalls) {
+      registerFinalText(localTable[rem.idx]);
+    }
+    for (const text of localTable) {
+      registerFinalText(text);
+    }
   }
 
-  const jsonSource = JSON.stringify(table);
+  let totalPlayProseExtracted = 0;
+  for (const filePath of playProseFiles) {
+    const src = fs.readFileSync(filePath, 'utf-8');
+    const res = transformPlayRuntimeProseAst(src, filePath, {
+      table,
+      indexByText,
+    });
+    totalPlayProseExtracted += res.extractedCount;
+    totalExtracted += res.extractedCount;
+  }
+
+  const jsonSource = encodeEventCopyPayload(table);
   const hash = crypto.createHash('sha256').update(jsonSource).digest('hex').slice(0, 8);
   const assetFileName = `_astro/event-copy.${hash}.json`;
   const assetUrl = `/${assetFileName}`;
 
   return {
     files,
+    playProseFiles,
+    fileCursorRanges,
     table,
     indexByText,
     jsonSource,
@@ -224,6 +480,7 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     assetUrl,
     totalStripped,
     totalExtracted,
+    totalPlayProseExtracted,
   };
 }
 
@@ -233,6 +490,7 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
  * 2) Externalizes static narrative prose into `/_astro/event-copy.<hash>.json` (served directly
  *    from Cloudflare Pages CDN under existing `/_astro/*` exclusion, parsed via native `Response.json()`
  *    instead of JS AST/bytecode compilation).
+ * 3) Compacts repetitive event/choice/effect schema literals into runtime expansion helpers.
  *
  * Strictly inactive in SSR builds, `astro dev`, Vitest, and Node CLI.
  */
@@ -288,6 +546,16 @@ export function investorLifeEventCopyPlugin(options = {}) {
         const res = transformEventModuleAst(code, cleanId, {
           indexByText: manifest.indexByText,
           extractProse: true,
+          compactStructure: true,
+          cursorRange: manifest.fileCursorRanges?.get(path.basename(cleanId)) ?? null,
+        });
+        if (!res.changed) return null;
+        return { code: res.code, map: null };
+      }
+
+      if (INVESTOR_LIFE_PLAY_PROSE_FILE_RE.test(cleanId)) {
+        const res = transformPlayRuntimeProseAst(code, cleanId, {
+          indexByText: manifest.indexByText,
         });
         if (!res.changed) return null;
         return { code: res.code, map: null };

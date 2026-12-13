@@ -436,10 +436,10 @@ export function ResearchArchive({
     <div ref={sectionRef} data-research-section className="mx-auto w-full max-w-[1200px] min-w-0">
       {/* Topic Switcher Strip & Count (Page title & description live in unified BaseLayout masthead) */}
       <header className="pb-2">
-        <div className="flex items-end justify-between gap-4 border-b border-[var(--border-ink)]">
+        <div className="flex items-end justify-between gap-2 border-b border-[var(--border-ink)] sm:gap-4">
           <nav
             aria-label="리서치 주제 분류"
-            className="flex min-w-0 items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex min-w-0 items-center gap-4 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%-24px),transparent_100%)] [scrollbar-width:none] sm:gap-5 lg:pr-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
           >
             <button
               type="button"

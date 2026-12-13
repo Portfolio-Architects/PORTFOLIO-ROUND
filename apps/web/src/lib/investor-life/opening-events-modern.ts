@@ -1,4 +1,4 @@
-import { getAdaptiveCityLabel } from './era-context.js';
+import { makeOpeningDescription } from './event-pack-utils.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -18,10 +18,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '고향 바람과 친척들 웃음 속 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 첫해가 열립니다. ${state.profile.familyBackdrop} 친척과 이웃이 모여 새 생명을 반기는 집에서 부모님이 아기 첫해의 바탕을 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 첫해가 열립니다.',
+      '친척과 이웃이 모여 새 생명을 반기는 집에서 부모님이 아기 첫해의 바탕을 정합니다.',
+    ),
     choices: [
       {
         id: 'open_rural_nature',
@@ -88,10 +88,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '작은 방 형광등 아래서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 생애가 시작됩니다. ${state.profile.familyBackdrop} 빠듯한 살림이지만 부모님은 갓난아기를 안고 첫해에 꼭 지켜 줄 바탕을 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 생애가 시작됩니다.',
+      '빠듯한 살림이지만 부모님은 갓난아기를 안고 첫해에 꼭 지켜 줄 바탕을 정합니다.',
+    ),
     choices: [
       {
         id: 'open_tight_jar',
@@ -159,10 +159,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '바쁜 맞벌이 아침 속에서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 이야기가 시작됩니다. ${state.profile.familyBackdrop} 출근 준비와 조부모님 돌봄이 교차하는 첫해, 부모님이 양육의 우선순위를 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 이야기가 시작됩니다.',
+      '출근 준비와 조부모님 돌봄이 교차하는 첫해, 부모님이 양육의 우선순위를 정합니다.',
+    ),
     choices: [
       {
         id: 'open_dual_independent',
@@ -230,10 +230,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '뉴스 속보와 돌반지 상자 곁의 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 첫해가 열립니다. ${state.profile.familyBackdrop} 거실 텔레비전 경제 뉴스가 시끄럽던 시절, 부모님이 아기 첫돌을 맞아 미래 대비를 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 첫해가 열립니다.',
+      '거실 텔레비전 경제 뉴스가 시끄럽던 시절, 부모님이 아기 첫돌을 맞아 미래 대비를 정합니다.',
+    ),
     choices: [
       {
         id: 'open_imf_gold_keep',
@@ -301,10 +301,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '알림 소리와 디지털 거실에서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 생애가 시작됩니다. ${state.profile.familyBackdrop} 거실에 스마트폰과 디지털 기기가 일상인 시대, 부모님이 아기 첫해 양육 기준을 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 생애가 시작됩니다.',
+      '거실에 스마트폰과 디지털 기기가 일상인 시대, 부모님이 아기 첫해 양육 기준을 정합니다.',
+    ),
     choices: [
       {
         id: 'open_smart_account',
@@ -371,10 +371,10 @@ export const OPENING_MODERN_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '신문 넘기는 소리와 조용한 안방의 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 이야기가 출발합니다. ${state.profile.familyBackdrop} 조용한 집안 분위기 속에서 부모님이 아기 첫해에 어떤 바탕을 먼저 심을지 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 이야기가 출발합니다.',
+      '조용한 집안 분위기 속에서 부모님이 아기 첫해에 어떤 바탕을 먼저 심을지 정합니다.',
+    ),
     choices: [
       {
         id: 'open_quiet_ledger',

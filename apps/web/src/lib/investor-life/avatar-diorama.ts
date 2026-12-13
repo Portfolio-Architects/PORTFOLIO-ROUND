@@ -58,6 +58,7 @@ import {
   updateLifeSnapshots,
 } from './diorama-album.js';
 import { getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
+import { normalizeHabitTraces } from './habit-traces.js';
 import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
 import type { EventAtmosphere } from './story-immersion.js';
 import type {
@@ -72,11 +73,14 @@ import type {
   DioramaAgeStage,
   DioramaAlbumSlot,
   DioramaLifeSnapshot,
+  DioramaMoodKind,
   EvolvedAppearanceState,
+  HabitTraceCounts,
   HousingStatus,
   LifeAxisId,
   LifeSimState,
   MarketRegime,
+  StageReactionState,
 } from './types.js';
 
 export {
@@ -141,7 +145,10 @@ export {
   type DioramaAgeStage,
   type DioramaAlbumSlot,
   type DioramaLifeSnapshot,
+  type DioramaMoodKind,
   type EvolvedAppearanceState,
+  type HabitTraceCounts,
+  type StageReactionState,
 };
 
 export type DioramaEraWindow =
@@ -174,9 +181,10 @@ export type DioramaOutfitKind =
   | 'trader_vest'
   | 'craft_apron'
   | 'senior_cardigan'
-  | 'bio_tunic';
-
-export type DioramaMoodKind = 'joy' | 'calm' | 'focused' | 'stressed' | 'tired';
+  | 'bio_tunic'
+  | 'athletic_wear'
+  | 'home_lounge'
+  | 'date_smart';
 
 export type DioramaWeatherKind = 'clear' | 'sunset' | 'storm';
 
@@ -220,6 +228,8 @@ export interface DioramaSceneSpec {
   hasAdultChild: boolean;
   hasLivingParent: boolean;
   hasSavingHabit: boolean;
+  habitTraces: HabitTraceCounts;
+  reaction?: StageReactionState | null;
   contextLabel?: string;
 }
 
@@ -477,6 +487,8 @@ export function deriveDioramaSceneFromSnapshot(params: {
     hasAdultChild: snapshot.hasAdultChild,
     hasLivingParent: snapshot.hasLivingParent,
     hasSavingHabit: snapshot.hasSavingHabit,
+    habitTraces: normalizeHabitTraces(snapshot.habitTraces),
+    reaction: null,
     contextLabel,
   };
 }
@@ -490,6 +502,7 @@ export function deriveDioramaSceneFromState(
     contextLabel?: string;
     overrideYear?: number;
     overrideAge?: number;
+    reaction?: StageReactionState | null;
   },
 ): DioramaSceneSpec {
   const age = options?.overrideAge ?? state.age;
@@ -507,13 +520,16 @@ export function deriveDioramaSceneFromState(
     bioAugmentLevel: state.bioAugmentLevel,
     age,
   });
-  const outfit = deriveOutfitKind({
+  const baseOutfit = deriveOutfitKind({
     ageStage,
     career: state.career,
     year,
     bioAugmentLevel: state.bioAugmentLevel,
   });
-  const mood = deriveMoodKind({
+  const reaction = options?.reaction ?? null;
+  const outfit: DioramaOutfitKind =
+    ageStage !== 'baby' && reaction?.outfitOverride ? reaction.outfitOverride : baseOutfit;
+  const baseMood = deriveMoodKind({
     happiness: state.stats.happiness,
     health: state.stats.health,
     careerStat: state.stats.career,
@@ -522,6 +538,7 @@ export function deriveDioramaSceneFromState(
     atmosphere: options?.atmosphere,
     isHub: options?.isHub,
   });
+  const mood = reaction?.moodOverride ?? baseMood;
   const flags = state.flags ?? [];
   const hasBurnout = flags.includes('burnout_warning');
   const fatigue = deriveFatigueLevel({
@@ -591,6 +608,8 @@ export function deriveDioramaSceneFromState(
       flags.includes('allowance_ledger') ||
       flags.includes('childhood_shareholder') ||
       flags.includes('pension_disciplined'),
+    habitTraces: normalizeHabitTraces(state.habitTraces),
+    reaction,
     contextLabel: options?.contextLabel,
   };
 }

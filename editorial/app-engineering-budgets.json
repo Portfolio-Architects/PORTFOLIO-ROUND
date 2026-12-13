@@ -1,8 +1,8 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-11",
+  "version": 4,
+  "updatedAt": "2026-12-13",
   "bundle": {
-    "maxTotalClientJsGzipKb": 430,
+    "maxTotalClientJsGzipKb": 420,
     "maxSingleClientChunkGzipKb": 80,
     "maxTotalClientCssGzipKb": 25,
     "maxTotalClientDataJsonGzipKb": 105,
@@ -15,7 +15,7 @@
   "codeQuality": {
     "maxSuppressionCount": 0,
     "maxSkippedTests": 0,
-    "maxOversizedFiles": 18,
+    "maxOversizedFiles": 12,
     "oversizedFileLineThreshold": 800,
     "maxAstroHints": 0
   },

@@ -9,9 +9,11 @@ export type SvgTagName =
   | 'line'
   | 'polyline';
 
+export type SvgAttrs = Record<string, string | number | undefined>;
+
 export interface SvgNode {
   tag: SvgTagName;
-  attrs?: Record<string, string | number | undefined>;
+  attrs?: SvgAttrs;
   children?: SvgNode[];
 }
 
@@ -43,6 +45,7 @@ export interface DioramaPalette {
   slateSoft: string;
   ochre: string;
   ochreSoft: string;
+  lamp: string;
   paperWhite: string;
   cardSurface: string;
   windowFrame: string;
@@ -76,50 +79,155 @@ export const DIORAMA_LIGHT_PALETTE: Readonly<DioramaPalette> = {
   slateSoft: '#CFD9E3',
   ochre: '#C89C5C',
   ochreSoft: '#EFE1C4',
+  lamp: '#EFE1C4',
   paperWhite: '#FAF9F5',
   cardSurface: '#FAF9F5',
   windowFrame: '#8D775C',
 };
 
-export const DIORAMA_CSS_PALETTE: Readonly<DioramaPalette> = {
-  ink: 'var(--il-dio-ink, #2C2925)',
-  faceInk: 'var(--il-dio-face-ink, #26221E)',
-  inkSoft: 'var(--il-dio-ink-soft, #6E685F)',
-  wall: 'var(--il-dio-wall, #F5F1E7)',
-  wallAlt: 'var(--il-dio-wall-alt, #EAE3D3)',
-  floor: 'var(--il-dio-floor, #E5DCC8)',
-  floorLine: 'var(--il-dio-floor-line, #D4C8B0)',
-  rug: 'var(--il-dio-rug, #EFE8D8)',
-  skyClear: 'var(--il-dio-sky-clear, #DCE6EC)',
-  skySunset: 'var(--il-dio-sky-sunset, #F2DCCB)',
-  skyStorm: 'var(--il-dio-sky-storm, #CBD2D8)',
-  skyBio: 'var(--il-dio-sky-bio, #D6EAE5)',
-  skylineFar: 'var(--il-dio-skyline-far, #B5C0C7)',
-  skylineNear: 'var(--il-dio-skyline-near, #94A0A9)',
-  skin: 'var(--il-dio-skin, #FCECE1)',
-  hairDark: 'var(--il-dio-hair-dark, #3A322C)',
-  hairMid: 'var(--il-dio-hair-mid, #766F67)',
-  hairSilver: 'var(--il-dio-hair-silver, #CCC6BC)',
-  hairBio: 'var(--il-dio-hair-bio, #E4E1DA)',
-  coral: 'var(--il-dio-coral, #D96B4F)',
-  coralSoft: 'var(--il-dio-coral-soft, #EEB09E)',
-  sage: 'var(--il-dio-sage, #6E8F7B)',
-  sageSoft: 'var(--il-dio-sage-soft, #CFE0D4)',
-  slate: 'var(--il-dio-slate, #5E748B)',
-  slateSoft: 'var(--il-dio-slate-soft, #CFD9E3)',
-  ochre: 'var(--il-dio-ochre, #C89C5C)',
-  ochreSoft: 'var(--il-dio-ochre-soft, #EFE1C4)',
-  paperWhite: 'var(--il-dio-paper, #FAF9F5)',
-  cardSurface: 'var(--il-dio-card-surface, #FAF9F5)',
-  windowFrame: 'var(--il-dio-window-frame, #8D775C)',
+const PALETTE_VAR_OVERRIDE: Partial<Record<keyof DioramaPalette, string>> = {
+  paperWhite: 'paper',
 };
 
-export function svgEl(
-  tag: SvgTagName,
-  attrs?: Record<string, string | number | undefined>,
-  children?: SvgNode[],
-): SvgNode {
+export const DIORAMA_CSS_PALETTE: Readonly<DioramaPalette> = Object.fromEntries(
+  (Object.entries(DIORAMA_LIGHT_PALETTE) as Array<[keyof DioramaPalette, string]>).map(
+    ([key, fallback]) => {
+      const cssName =
+        PALETTE_VAR_OVERRIDE[key] ??
+        key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
+      return [key, `var(--il-dio-${cssName}, ${fallback})`];
+    },
+  ),
+) as unknown as Readonly<DioramaPalette>;
+
+export function svgEl(tag: SvgTagName, attrs?: SvgAttrs, children?: SvgNode[]): SvgNode {
   return children && children.length > 0 ? { tag, attrs, children } : { tag, attrs };
+}
+
+export function svgRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  fill: string,
+  stroke?: string,
+  strokeWidth?: number,
+  rx?: number,
+  extra?: SvgAttrs,
+): SvgNode {
+  const attrs: SvgAttrs = { x, y, width, height };
+  if (rx !== undefined) attrs.rx = rx;
+  attrs.fill = fill;
+  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
+  if (stroke !== undefined) attrs.stroke = stroke;
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k !== 'fillOpacity') attrs[k] = v;
+    }
+  }
+  return { tag: 'rect', attrs };
+}
+
+export function svgCirc(
+  cx: number,
+  cy: number,
+  r: number,
+  fill: string,
+  stroke?: string,
+  strokeWidth?: number,
+  extra?: SvgAttrs,
+): SvgNode {
+  const attrs: SvgAttrs = { cx, cy, r, fill };
+  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
+  if (stroke !== undefined) attrs.stroke = stroke;
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k !== 'fillOpacity') attrs[k] = v;
+    }
+  }
+  return { tag: 'circle', attrs };
+}
+
+export function svgEll(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  fill: string,
+  stroke?: string,
+  strokeWidth?: number,
+  extra?: SvgAttrs,
+): SvgNode {
+  const attrs: SvgAttrs = { cx, cy, rx, ry, fill };
+  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
+  if (stroke !== undefined) attrs.stroke = stroke;
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k !== 'fillOpacity') attrs[k] = v;
+    }
+  }
+  return { tag: 'ellipse', attrs };
+}
+
+export function svgLine(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  stroke: string,
+  strokeWidth?: number,
+  round?: boolean,
+  extra?: SvgAttrs,
+): SvgNode {
+  const attrs: SvgAttrs = { x1, y1, x2, y2, stroke };
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (round) attrs.strokeLinecap = 'round';
+  if (extra) Object.assign(attrs, extra);
+  return { tag: 'line', attrs };
+}
+
+export function svgPath(
+  d: string,
+  fill?: string,
+  stroke?: string,
+  strokeWidth?: number,
+  extra?: SvgAttrs,
+): SvgNode {
+  const attrs: SvgAttrs = { d };
+  if (fill !== undefined) attrs.fill = fill;
+  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
+  if (stroke !== undefined) attrs.stroke = stroke;
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k !== 'fillOpacity') attrs[k] = v;
+    }
+  }
+  return { tag: 'path', attrs };
+}
+
+export function svgPoly(
+  points: string,
+  stroke: string,
+  strokeWidth: number,
+  round = true,
+  join = false,
+): SvgNode {
+  const attrs: SvgAttrs = { points, fill: 'none', stroke, strokeWidth };
+  if (round) attrs.strokeLinecap = 'round';
+  if (join) attrs.strokeLinejoin = 'round';
+  return { tag: 'polyline', attrs };
+}
+
+export function svgG(transformOrAttrs: string | SvgAttrs, children: SvgNode[]): SvgNode {
+  const attrs =
+    typeof transformOrAttrs === 'string'
+      ? { transform: transformOrAttrs }
+      : transformOrAttrs;
+  return { tag: 'g', attrs, children };
 }
 
 const SVG_ATTR_KEBAB_MAP: Readonly<Record<string, string>> = {

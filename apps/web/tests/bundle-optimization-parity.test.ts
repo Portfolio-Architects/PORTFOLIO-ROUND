@@ -1,26 +1,61 @@
-import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildInvestorLifeEventCopyManifest,
+  encodeEventCopyPayload,
   injectEventCopyRuntimeManifest,
   investorLifeEventCopyPlugin,
   transformEventModuleAst,
+  transformPlayRuntimeProseAst,
 } from '../../../scripts/investor-life-event-copy-plugin.mjs';
+import { applySequentialCursorsAst } from '../../../scripts/investor-life-event-cursor-ast.mjs';
+import * as birthMod from '../src/lib/investor-life/birth.js';
+import * as choiceHelpers from '../src/lib/investor-life/choice-helpers.js';
 import { ENDING_IDS } from '../src/lib/investor-life/ending-ids.js';
 import { INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
+import { createInitialLifeState } from '../src/lib/investor-life/engine.js';
+import * as eraContext from '../src/lib/investor-life/era-context.js';
 import { BASE_LIFE_EVENTS } from '../src/lib/investor-life/event-catalog.js';
 import { BASE_EVENT_CHOICE_IDS } from '../src/lib/investor-life/event-choice-ids.js';
 import {
+  __ilCursor,
   __ilText,
+  decodeEventCopyPayload,
   ensureEventCopyLoaded,
   hasExternalEventCopyManifest,
   hasLoadedEventCopyTable,
   registerEventCopyTable,
   resetEventCopyTableForTests,
 } from '../src/lib/investor-life/event-copy-runtime.js';
+import * as packHelpers from '../src/lib/investor-life/event-pack-helpers.js';
+import * as packUtils from '../src/lib/investor-life/event-pack-utils.js';
+import * as hubActionsCareerAssets from '../src/lib/investor-life/hub-actions-career-assets.js';
+import * as hubActionsRelationsGrowth from '../src/lib/investor-life/hub-actions-relations-growth.js';
+import * as hubActionsShared from '../src/lib/investor-life/hub-actions-shared.js';
+import * as hubActionsViews from '../src/lib/investor-life/hub-actions-views.js';
+import * as marketTimelineCore from '../src/lib/investor-life/market-timeline-core.js';
+import * as openEndingMod from '../src/lib/investor-life/open-ending.js';
+import * as relationships from '../src/lib/investor-life/relationships.js';
+import * as resultBuilderMod from '../src/lib/investor-life/result-builder.js';
+import * as statusAxes from '../src/lib/investor-life/status-axes.js';
+import * as storyImmersion from '../src/lib/investor-life/story-immersion.js';
+import type { LifeEventDefinition } from '../src/lib/investor-life/types.js';
+
+const { __ilCh, __ilCi, __ilCp, __ilDf, __ilDr, __ilEv, __ilFx, __ilRo, __ilSa, __ilSd, __ilSe } =
+  packHelpers;
 
 describe('Bundle & Worker SSR optimization parity and AST prose externalization', () => {
+  const sharedInvestorLifeDir = fileURLToPath(new URL('../src/lib/investor-life', import.meta.url));
+  let cachedManifest: ReturnType<typeof buildInvestorLifeEventCopyManifest> | null = null;
+  const getSharedManifest = () => {
+    if (!cachedManifest) {
+      cachedManifest = buildInvestorLifeEventCopyManifest(sharedInvestorLifeDir);
+    }
+    return cachedManifest;
+  };
   it('keeps lightweight ENDING_IDS in exact 60/60 bidirectional parity with INVESTOR_LIFE_ENDINGS', () => {
     const fullIds = INVESTOR_LIFE_ENDINGS.map((e) => e.id);
     expect(ENDING_IDS).toEqual(fullIds);
@@ -267,19 +302,130 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     ).toBeNull();
   });
 
-  it('builds a deterministic manifest across all 10 Investor-Life event files', () => {
-    const investorLifeDir = fileURLToPath(new URL('../src/lib/investor-life', import.meta.url));
-    const first = buildInvestorLifeEventCopyManifest(investorLifeDir);
-    const second = buildInvestorLifeEventCopyManifest(investorLifeDir);
+  it('AST event copy plugin safely extracts long conditional & arrow-return prose while keeping conditions and short branches inline', () => {
+    const condSrc = `
+      export const COND_EVENTS = [
+        {
+          id: 'cond_test',
+          title: (s: { year: number; career: string }) =>
+            s.career === 'very_long_career_identifier_must_not_extract'
+              ? '1970년대 산업화 현장에서 첫 급여를 손에 쥐고 가계부 정리를 시작했습니다.'
+              : '짧은 조건부 제목',
+          description: (s: { year: number }) =>
+            s.year < 1980
+              ? ('중첩 괄호 안의 충분히 긴 조건부 사건 설명 문장은 안전하게 외부 테이블로 추출되어야 합니다.')
+              : \`템플릿 보간 \${s.year}년은 그대로 인라인 유지되어야 합니다.\`,
+          choices: [
+            {
+              id: 'c1',
+              effect: {
+                outcomeText: (ok: boolean) =>
+                  ok
+                    ? '성공 분기의 긴 결과 서사는 외부 JSON 테이블에서 조회되어 정확히 복원됩니다.'
+                    : '실패 분기의 긴 결과 서사도 동일하게 외부 JSON 테이블로 분리되어 JS 크기를 줄입니다.',
+              },
+            },
+          ],
+        },
+      ];
+    `;
+    const table: string[] = [];
+    const indexByText = new Map<string, number>();
+    const transformed = transformEventModuleAst(condSrc, 'cond.ts', {
+      table,
+      indexByText,
+      extractProse: true,
+    });
 
-    expect(first.files).toHaveLength(10);
-    expect(first.totalStripped).toBeGreaterThanOrEqual(1200);
-    expect(first.table.length).toBeGreaterThan(2500);
-    expect(first.hash).toMatch(/^[0-9a-f]{8}$/);
-    expect(first.assetUrl).toBe(`/_astro/event-copy.${first.hash}.json`);
-    expect(second.hash).toBe(first.hash);
-    expect(second.table).toEqual(first.table);
+    expect(transformed.changed).toBe(true);
+    expect(transformed.extractedCount).toBe(4);
+    expect(table).toHaveLength(4);
+    // Condition comparison string, short branch (< 36 chars), and interpolated template stay inline
+    expect(transformed.code).toContain("'very_long_career_identifier_must_not_extract'");
+    expect(transformed.code).toContain("'짧은 조건부 제목'");
+    expect(transformed.code).toContain('템플릿 보간 ${s.year}년은 그대로 인라인 유지되어야 합니다.');
+
+    const withoutImport = transformed.code.replace(
+      /^import\s+\{\s*__ilText\s*\}\s+from\s+'[^']+';\r?\n/,
+      '',
+    );
+    const transpiled = ts.transpileModule(withoutImport, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(transpiled.diagnostics ?? []).toHaveLength(0);
+
+    const exportsObj: { COND_EVENTS?: unknown[] } = {};
+    const run = new Function('exports', '__ilText', transpiled.outputText) as (
+      exports: { COND_EVENTS?: unknown[] },
+      lookup: (idx: number) => string,
+    ) => void;
+    run(exportsObj, (idx) => table[idx]!);
+
+    const ev = exportsObj.COND_EVENTS?.[0] as {
+      title: (s: { year: number; career: string }) => string;
+      description: (s: { year: number }) => string;
+      choices: Array<{ effect: { outcomeText: (ok: boolean) => string } }>;
+    };
+    expect(ev.title({ year: 1972, career: 'very_long_career_identifier_must_not_extract' })).toBe(
+      '1970년대 산업화 현장에서 첫 급여를 손에 쥐고 가계부 정리를 시작했습니다.',
+    );
+    expect(ev.title({ year: 1995, career: 'other' })).toBe('짧은 조건부 제목');
+    expect(ev.description({ year: 1975 })).toBe(
+      '중첩 괄호 안의 충분히 긴 조건부 사건 설명 문장은 안전하게 외부 테이블로 추출되어야 합니다.',
+    );
+    expect(ev.description({ year: 2020 })).toBe(
+      '템플릿 보간 2020년은 그대로 인라인 유지되어야 합니다.',
+    );
+    expect(ev.choices[0]?.effect.outcomeText(true)).toBe(
+      '성공 분기의 긴 결과 서사는 외부 JSON 테이블에서 조회되어 정확히 복원됩니다.',
+    );
+    expect(ev.choices[0]?.effect.outcomeText(false)).toBe(
+      '실패 분기의 긴 결과 서사도 동일하게 외부 JSON 테이블로 분리되어 JS 크기를 줄입니다.',
+    );
   });
+
+  it(
+    'builds a deterministic manifest and parses all 10 transformed Investor-Life event modules with in-bounds __ilText indices',
+    () => {
+      const first = getSharedManifest();
+      const second = buildInvestorLifeEventCopyManifest(sharedInvestorLifeDir);
+
+      expect(first.files).toHaveLength(10);
+      expect(first.totalStripped).toBeGreaterThanOrEqual(1200);
+      expect(first.table.length).toBeGreaterThan(2500);
+      expect(first.hash).toMatch(/^[0-9a-f]{8}$/);
+      expect(first.assetUrl).toBe(`/_astro/event-copy.${first.hash}.json`);
+      expect(second.hash).toBe(first.hash);
+      expect(second.table).toEqual(first.table);
+
+      // Every single transformed event module must parse cleanly with 0 TS syntax diagnostics and in-bounds __ilText indices
+      for (const filePath of first.files) {
+        const src = fs.readFileSync(filePath, 'utf-8');
+        const res = transformEventModuleAst(src, filePath, {
+          indexByText: first.indexByText,
+          extractProse: true,
+        });
+        const sf = ts.createSourceFile(
+          filePath,
+          res.code,
+          ts.ScriptTarget.Latest,
+          false,
+          ts.ScriptKind.TS,
+        ) as ts.SourceFile & {
+          parseDiagnostics?: ts.Diagnostic[];
+        };
+        expect(sf.parseDiagnostics ?? [], `Parse diagnostics for ${filePath}`).toHaveLength(0);
+        for (const match of res.code.matchAll(/__ilText\(([^)]+)\)/g)) {
+          const idx = Number(match[1]);
+          expect(Number.isInteger(idx), `Integer index in ${filePath}: ${match[0]}`).toBe(true);
+          expect(idx, `In-bounds index in ${filePath}`).toBeGreaterThanOrEqual(0);
+          expect(idx, `In-bounds index in ${filePath}`).toBeLessThan(first.table.length);
+        }
+      }
+    },
+    15_000,
+  );
 
   it('handles event-copy-runtime retry, validation errors, and out-of-bounds guards cleanly', async () => {
     resetEventCopyTableForTests();
@@ -343,6 +489,710 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     } finally {
       resetEventCopyTableForTests();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('compactStructure AST transform preserves exact runtime parity across edge cases and all 10 event modules', async () => {
+    const sampleTs = `
+      export const COMPACT_TEST_EVENTS = [
+        {
+          id: 'ev_compact_1',
+          category: 'market',
+          minAge: 25,
+          maxAge: 45,
+          minYear: 1990,
+          maxYear: 2040,
+          isSpecial: true,
+          priority: 80,
+          title: '구조 압축 라운드트립 검증용 이벤트 제목',
+          description: '구조 압축 변환 후에도 모든 속성과 동적 효과가 동일하게 복원되어야 합니다.',
+          condition: (s: { cashMan: number }) => s.cashMan >= 500,
+          choices: [
+            {
+              id: 'ch_static',
+              label: '정적 효과와 스케줄 및 자산 배분을 함께 적용하기',
+              effect: {
+                cashDeltaMan: -500,
+                statsDelta: { career: 5, health: -2 },
+                setAllocation: { cashPct: 20, krStockPct: 30, usStockPct: 40, highRiskPct: 10 },
+                scheduleEvent: { eventId: 'next_ev', arcId: 'arc_1', delayYears: 3, windowYears: 5 },
+                addFlags: ['flag_a'],
+                outcomeText: '정적 효과 객체가 구조 압축 헬퍼를 거쳐 완벽히 복원됩니다.',
+              },
+            },
+            {
+              id: 'ch_arrow_and_extra',
+              depthAffinity: 2,
+              label: '화살표 함수와 조건부 분기 및 단축 속성을 검증하기',
+              effect: (s: { cashMan: number; flag: boolean }) => {
+                const outcomeText = '블록 본문 단축 속성 결과 문구입니다.';
+                if (s.flag) {
+                  return {
+                    cashDeltaMan: 300,
+                    statsDelta: { literacy: 4, happiness: 3 },
+                    scheduleEvent: { eventId: 'no_arc_ev', delayYears: 2, windowYears: 4 },
+                    outcomeText,
+                  };
+                }
+                return {
+                  cashDeltaMan: -100,
+                  statsDelta: { career: 0, happiness: -1 },
+                  outcomeText: '부정 분기에서도 0 스탯이 유실되지 않고 보존되어야 합니다.',
+                };
+              },
+            },
+            {
+              id: 'ch_implicit_arrow',
+              label: '암시적 반환 화살표 효과와 전개 구문을 검증하기',
+              effect: (extra: Record<string, unknown>) => ({
+                ...extra,
+                cashDeltaMan: 50,
+                outcomeText: '전개 연산자가 있는 객체도 안전하게 그대로 유지되어야 합니다.',
+              }),
+            },
+            {
+              id: 'ch_roll_outcome',
+              label: '확률형 분기 압축이 동일한 성공·실패 결과를 돌려주는지 검증하기',
+              effect: (s: unknown, _m: unknown, ctx: unknown) =>
+                rollDeterministicOutcome({
+                  state: s,
+                  eventId: 'ev_compact_1',
+                  choiceId: 'ch_roll_outcome',
+                  successProb: 0.6,
+                  ctx,
+                  preview: {
+                    cashDeltaMan: 0,
+                    outcomeText: '클라이언트 빌드에서는 제거되는 프리뷰 문구입니다.',
+                  },
+                  success: {
+                    cashDeltaMan: 800,
+                    statsDelta: { literacy: 3 },
+                    outcomeText: '확률형 분기 성공 결과가 그대로 복원되어야 합니다.',
+                  },
+                  failure: {
+                    cashDeltaMan: -400,
+                    statsDelta: { happiness: -2 },
+                    outcomeText: '확률형 분기 실패 결과가 그대로 복원되어야 합니다.',
+                  },
+                }),
+            },
+          ],
+        },
+      ];
+    `;
+
+    const table: string[] = [];
+    const indexByText = new Map<string, number>();
+    const transformed = transformEventModuleAst(sampleTs, 'compact-sample.ts', {
+      table,
+      indexByText,
+      extractProse: true,
+      compactStructure: true,
+    });
+
+    expect(transformed.changed).toBe(true);
+    expect(transformed.compactedCount).toBeGreaterThanOrEqual(10);
+    expect(transformed.code).toContain('__ilEv(');
+    expect(transformed.code).toContain('__ilCh(');
+    expect(transformed.code).toContain('__ilFx(');
+    expect(transformed.code).toContain('__ilRo(');
+    expect(transformed.code).toContain('__ilSd(5,0,-2)');
+    expect(transformed.code).toContain('__ilSa(20,30,40,10)');
+    expect(transformed.code).toContain('__ilSe(');
+    // Explicit 0 in statsDelta falls back to raw object literal to preserve exact keys
+    expect(transformed.code).toContain('{ career: 0, happiness: -1 }');
+
+    const withoutImport = transformed.code.replace(
+      /^(?:import\s+\{[^}]+\}\s+from\s+'[^']+';\r?\n)+/,
+      '',
+    );
+    const transpiled = ts.transpileModule(withoutImport, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(transpiled.diagnostics ?? []).toHaveLength(0);
+
+    registerEventCopyTable(table);
+    try {
+      const exportsObj: { COMPACT_TEST_EVENTS?: Array<Record<string, unknown>> } = {};
+      const run = new Function(
+        'exports',
+        '__ilText',
+        '__ilSd',
+        '__ilSe',
+        '__ilSa',
+        '__ilFx',
+        '__ilCh',
+        '__ilEv',
+        '__ilRo',
+        transpiled.outputText,
+      ) as (...args: unknown[]) => void;
+      run(exportsObj, __ilText, __ilSd, __ilSe, __ilSa, __ilFx, __ilCh, __ilEv, __ilRo);
+
+      const ev = exportsObj.COMPACT_TEST_EVENTS?.[0] as {
+        id: string;
+        category: string;
+        minAge: number;
+        maxAge: number;
+        minYear: number;
+        maxYear: number;
+        isSpecial: boolean;
+        priority: number;
+        title: string;
+        description: string;
+        condition: (s: { cashMan: number }) => boolean;
+        choices: Array<{
+          id: string;
+          depthAffinity?: number;
+          label: string;
+          effect: unknown;
+        }>;
+      };
+      expect(ev.id).toBe('ev_compact_1');
+      expect(ev.category).toBe('market');
+      expect(ev.minAge).toBe(25);
+      expect(ev.maxAge).toBe(45);
+      expect(ev.minYear).toBe(1990);
+      expect(ev.maxYear).toBe(2040);
+      expect(ev.isSpecial).toBe(true);
+      expect(ev.priority).toBe(80);
+      expect(ev.title).toBe('구조 압축 라운드트립 검증용 이벤트 제목');
+      expect(ev.condition({ cashMan: 600 })).toBe(true);
+      expect(ev.choices[0]?.effect).toEqual({
+        cashDeltaMan: -500,
+        statsDelta: { career: 5, health: -2 },
+        setAllocation: { cashPct: 20, krStockPct: 30, usStockPct: 40, highRiskPct: 10 },
+        scheduleEvent: { eventId: 'next_ev', arcId: 'arc_1', delayYears: 3, windowYears: 5 },
+        addFlags: ['flag_a'],
+        outcomeText: '정적 효과 객체가 구조 압축 헬퍼를 거쳐 완벽히 복원됩니다.',
+      });
+      expect(ev.choices[1]?.depthAffinity).toBe(2);
+      const eff1 = ev.choices[1]?.effect as (s: { cashMan: number; flag: boolean }) => unknown;
+      expect(eff1({ cashMan: 0, flag: true })).toEqual({
+        cashDeltaMan: 300,
+        statsDelta: { literacy: 4, happiness: 3 },
+        scheduleEvent: { eventId: 'no_arc_ev', delayYears: 2, windowYears: 4 },
+        outcomeText: '블록 본문 단축 속성 결과 문구입니다.',
+      });
+      expect(eff1({ cashMan: 0, flag: false })).toEqual({
+        cashDeltaMan: -100,
+        statsDelta: { career: 0, happiness: -1 },
+        outcomeText: '부정 분기에서도 0 스탯이 유실되지 않고 보존되어야 합니다.',
+      });
+      const eff2 = ev.choices[2]?.effect as (extra: Record<string, unknown>) => unknown;
+      expect(eff2({ addFlags: ['spread_ok'] })).toEqual({
+        addFlags: ['spread_ok'],
+        cashDeltaMan: 50,
+        outcomeText: '전개 연산자가 있는 객체도 안전하게 그대로 유지되어야 합니다.',
+      });
+      const eff3 = ev.choices[3]?.effect as (
+        s: { profile: { seed: number }; age: number },
+        m: unknown,
+        ctx?: { forceOutcome?: 'success' | 'failure' },
+      ) => unknown;
+      expect(eff3({ profile: { seed: 42 }, age: 30 }, {}, { forceOutcome: 'success' })).toEqual({
+        cashDeltaMan: 800,
+        statsDelta: { literacy: 3 },
+        outcomeText: '확률형 분기 성공 결과가 그대로 복원되어야 합니다.',
+      });
+      expect(eff3({ profile: { seed: 42 }, age: 30 }, {}, { forceOutcome: 'failure' })).toEqual({
+        cashDeltaMan: -400,
+        statsDelta: { happiness: -2 },
+        outcomeText: '확률형 분기 실패 결과가 그대로 복원되어야 합니다.',
+      });
+
+      // Verify __ilCp and __ilCi compact helpers expand cleanly to choice-helpers
+      const mockState = {
+        stats: { career: 60, literacy: 70, health: 65, happiness: 60 },
+        currentMarket: { regime: 'normal', loanRatePct: 4.5, kospiPct: 8, usStockKrwPct: 10 },
+        cashMan: 2000,
+        otherDebtMan: 0,
+        mortgageDebtMan: 0,
+        flags: [],
+      };
+      const probVal = __ilCp({ b: 0.5, s: mockState, l: 1, c: 0.5 });
+      expect(probVal).toBeGreaterThan(0.5);
+      expect(probVal).toBeLessThanOrEqual(0.88);
+      const invEff = __ilCi({
+        s: mockState,
+        m: mockState.currentMarket,
+        b: 'usStockMan',
+        a: 600,
+        d: __ilSd(0, 3),
+        t: '미국 지수에 분할 매수했습니다.',
+      });
+      expect(invEff.cashDeltaMan).toBe(-600);
+      expect(invEff.usStockDeltaMan).toBe(600);
+      expect(invEff.outcomeText).toBe('미국 지수에 분할 매수했습니다.');
+    } finally {
+      resetEventCopyTableForTests();
+    }
+
+    // Short-key collision & prototype-key safety: AST compaction refuses objects whose unmapped key
+    // collides with a target short key, and runtime helpers never collide with Object.prototype keys.
+    const collisionSrc = `
+      export const COLLISION_EVENTS = [{
+        id: 'ev_col',
+        category: 'market',
+        title: '충돌 테스트 이벤트 제목',
+        description: '충돌 테스트 이벤트 설명입니다.',
+        choices: [{
+          id: 'ch_col',
+          label: '충돌 테스트 선택지입니다.',
+          effect: {
+            cashDeltaMan: 100,
+            outcomeText: '단축 키 s와 충돌하는 미매핑 속성은 안전하게 보존되어야 합니다.',
+            s: 'keep_literal_s',
+          },
+        }],
+      }];
+    `;
+    const colRes = transformEventModuleAst(collisionSrc, 'col.ts', {
+      extractProse: false,
+      compactStructure: true,
+    });
+    expect(colRes.code).toContain("s: 'keep_literal_s'");
+    expect(colRes.code).not.toContain('__ilFx(');
+    expect(__ilFx({ c: 100, toString: 'raw_proto_key' })).toEqual({
+      cashDeltaMan: 100,
+      toString: 'raw_proto_key',
+    });
+
+    // Execute ALL 10 real Investor-Life event modules after Stage 1 + Stage 2 compaction and verify
+    // exact deep-strict runtime parity across all 335 events, choices, conditions, and effects!
+    const manifest = getSharedManifest();
+    const decodedManifestTable = decodeEventCopyPayload(
+      JSON.parse(manifest.jsonSource),
+      manifest.table.length,
+    );
+    expect(decodedManifestTable).toEqual(manifest.table);
+    expect(Buffer.byteLength(manifest.jsonSource, 'utf-8')).toBeLessThan(
+      Buffer.byteLength(JSON.stringify(manifest.table), 'utf-8'),
+    );
+    const orderedFiles = [
+      ...manifest.files.filter((f: string) => path.basename(f).startsWith('opening-events-')),
+      ...manifest.files.filter((f: string) => !path.basename(f).startsWith('opening-events-')),
+    ];
+    const origById = new Map<string, LifeEventDefinition>();
+    const compactedById = new Map<string, LifeEventDefinition>();
+    const compactedOpenings: LifeEventDefinition[] = [];
+    let totalCompacted = 0;
+
+    registerEventCopyTable(manifest.table);
+    try {
+      for (const filePath of orderedFiles) {
+        const origMod = (await import(pathToFileURL(filePath).href)) as Record<string, unknown>;
+        for (const val of Object.values(origMod)) {
+          if (Array.isArray(val)) {
+            for (const ev of val) {
+              if (ev && typeof ev === 'object' && 'id' in ev) {
+                origById.set((ev as LifeEventDefinition).id, ev as LifeEventDefinition);
+              }
+            }
+          }
+        }
+
+        const src = fs.readFileSync(filePath, 'utf-8');
+        const res = transformEventModuleAst(src, filePath, {
+          indexByText: manifest.indexByText,
+          extractProse: true,
+          compactStructure: true,
+          cursorRange: manifest.fileCursorRanges.get(path.basename(filePath)) ?? null,
+        });
+        totalCompacted += res.compactedCount;
+        const transpiledMod = ts.transpileModule(res.code, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+          reportDiagnostics: true,
+        });
+        expect(transpiledMod.diagnostics ?? [], `Transpile diagnostics for ${filePath}`).toHaveLength(0);
+
+        const mod = { exports: {} as Record<string, unknown> };
+        const fakeRequire = (spec: string) => {
+          if (spec.includes('event-copy-runtime')) return { __ilText, __ilCursor };
+          if (spec.includes('event-pack-helpers')) return packHelpers;
+          if (spec.includes('event-pack-utils')) return packUtils;
+          if (spec.includes('choice-helpers')) return choiceHelpers;
+          if (spec.includes('era-context')) return eraContext;
+          if (spec.includes('relationships')) return relationships;
+          if (spec.includes('status-axes')) return statusAxes;
+          if (spec.includes('story-immersion')) return storyImmersion;
+          if (spec.includes('market-timeline-core')) return marketTimelineCore;
+          if (spec.includes('opening-events')) return { OPENING_CHILDHOOD_EVENTS: compactedOpenings };
+          if (spec.includes('types')) return {};
+          throw new Error(`Unexpected module import in compacted event file: ${spec}`);
+        };
+        const runMod = new Function('exports', 'require', 'module', transpiledMod.outputText) as (
+          e: Record<string, unknown>,
+          r: (s: string) => unknown,
+          m: { exports: Record<string, unknown> },
+        ) => void;
+        runMod(mod.exports, fakeRequire, mod);
+
+        for (const val of Object.values(mod.exports)) {
+          if (Array.isArray(val)) {
+            for (const ev of val) {
+              if (ev && typeof ev === 'object' && 'id' in ev) {
+                const typedEv = ev as LifeEventDefinition;
+                compactedById.set(typedEv.id, typedEv);
+                if (path.basename(filePath).startsWith('opening-events-')) {
+                  compactedOpenings.push(typedEv);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      expect(totalCompacted).toBeGreaterThan(2500);
+      expect(compactedById.size).toBe(origById.size);
+      expect(origById.size).toBeGreaterThanOrEqual(335);
+
+      const base1 = createInitialLifeState(19830515);
+      const base2 = createInitialLifeState(20240901);
+      const probes = [
+        base1,
+        base2,
+        {
+          ...base1,
+          age: 35,
+          year: 2018,
+          cashMan: 50_000,
+          otherDebtMan: 0,
+          mortgageDebtMan: 0,
+          career: 'tech_it' as const,
+          housing: 'jeonse' as const,
+          flags: ['has_partner', 'college_grad', 'employed'],
+        },
+        {
+          ...base2,
+          age: 42,
+          year: 2066,
+          cashMan: 0,
+          otherDebtMan: 6_000,
+          mortgageDebtMan: 0,
+          career: 'freelancer' as const,
+          housing: 'monthly_rent' as const,
+          flags: [],
+        },
+      ];
+
+      for (const [id, orig] of origById) {
+        const comp = compactedById.get(id);
+        expect(comp, `Missing compacted event ${id}`).toBeDefined();
+        expect(Object.keys(comp!).sort()).toEqual(Object.keys(orig).sort());
+        expect({
+          id: comp!.id,
+          category: comp!.category,
+          minAge: comp!.minAge,
+          maxAge: comp!.maxAge,
+          minYear: comp!.minYear,
+          maxYear: comp!.maxYear,
+          priority: comp!.priority,
+          selectionWeight: comp!.selectionWeight,
+          minInvestDepth: comp!.minInvestDepth,
+          maxInvestDepth: comp!.maxInvestDepth,
+          depthAffinity: comp!.depthAffinity,
+          isScheduledOnly: comp!.isScheduledOnly,
+          isCrisisSubStep: comp!.isCrisisSubStep,
+          isMortalityCrisis: comp!.isMortalityCrisis,
+          declarativeAudit: comp!.declarativeAudit,
+        }).toEqual({
+          id: orig.id,
+          category: orig.category,
+          minAge: orig.minAge,
+          maxAge: orig.maxAge,
+          minYear: orig.minYear,
+          maxYear: orig.maxYear,
+          priority: orig.priority,
+          selectionWeight: orig.selectionWeight,
+          minInvestDepth: orig.minInvestDepth,
+          maxInvestDepth: orig.maxInvestDepth,
+          depthAffinity: orig.depthAffinity,
+          isScheduledOnly: orig.isScheduledOnly,
+          isCrisisSubStep: orig.isCrisisSubStep,
+          isMortalityCrisis: orig.isMortalityCrisis,
+          declarativeAudit: orig.declarativeAudit,
+        });
+
+        for (const s of probes) {
+          const m = s.currentMarket;
+          expect(typeof comp!.title === 'function' ? comp!.title(s, m) : comp!.title).toBe(
+            typeof orig.title === 'function' ? orig.title(s, m) : orig.title,
+          );
+          expect(
+            typeof comp!.description === 'function' ? comp!.description(s, m) : comp!.description,
+          ).toBe(
+            typeof orig.description === 'function' ? orig.description(s, m) : orig.description,
+          );
+          if (orig.condition) {
+            expect(Boolean(comp!.condition?.(s, m))).toBe(Boolean(orig.condition(s, m)));
+          }
+          expect(comp!.choices).toHaveLength(orig.choices.length);
+          for (let i = 0; i < orig.choices.length; i += 1) {
+            const oc = orig.choices[i]!;
+            const cc = comp!.choices[i]!;
+            expect(cc.id).toBe(oc.id);
+            expect(cc.isSpecial).toBe(oc.isSpecial);
+            expect(typeof cc.label === 'function' ? cc.label(s, m) : cc.label).toBe(
+              typeof oc.label === 'function' ? oc.label(s, m) : oc.label,
+            );
+            if (oc.condition) {
+              expect(Boolean(cc.condition?.(s, m))).toBe(Boolean(oc.condition(s, m)));
+            }
+            for (const ctx of [
+              undefined,
+              { forceOutcome: 'success' as const },
+              { forceOutcome: 'failure' as const },
+            ]) {
+              const oEff = typeof oc.effect === 'function' ? oc.effect(s, m, ctx) : oc.effect;
+              const cEff = typeof cc.effect === 'function' ? cc.effect(s, m, ctx) : cc.effect;
+              expect(cEff, `Effect parity mismatch on ${id}/${oc.id}`).toEqual(oEff);
+            }
+          }
+        }
+      }
+    } finally {
+      resetEventCopyTableForTests();
+    }
+  }, 25_000);
+
+  it('encodes and decodes Hangul codebook event-copy payloads losslessly across edge cases and rejects malformed payloads', () => {
+    // 1. Small table stays plain JSON array
+    const small = ['짧은 문장 하나', '짧은 문장 둘'];
+    const smallEncoded = encodeEventCopyPayload(small);
+    expect(JSON.parse(smallEncoded)).toEqual(small);
+    expect(decodeEventCopyPayload(JSON.parse(smallEncoded), small.length)).toEqual(small);
+
+    // 2. Large Korean table with quotes, backslashes, emojis (surrogate pairs), and Latin-1 chars
+    const richTable = Array.from({ length: 64 }, (_, i) =>
+      `[${i}] "투자"와 \\자산\\ 복리 성장 기록 — café résumé 📈🏡 (수익률 ${i}% 달성했습니다.)`,
+    );
+    const richJson = encodeEventCopyPayload(richTable);
+    const richParsed = JSON.parse(richJson) as { v: number; k: string; d: string; t: string };
+    expect(richParsed.v).toBe(1);
+    expect(typeof richParsed.t).toBe('string');
+    expect(Buffer.byteLength(richJson, 'utf-8')).toBeLessThan(
+      Buffer.byteLength(JSON.stringify(richTable), 'utf-8'),
+    );
+    expect(decodeEventCopyPayload(richParsed, richTable.length)).toEqual(richTable);
+
+    // 3. Newline inside an entry switches safely to string[] mode without splitting entries
+    const multilineTable = Array.from({ length: 48 }, (_, i) =>
+      i === 7 ? `첫 줄 자산 기록\n둘째 줄 복리 성장 문장입니다 (${i})` : `평범한 한국어 문장 기록입니다 (${i})`,
+    );
+    const multiJson = encodeEventCopyPayload(multilineTable);
+    const multiParsed = JSON.parse(multiJson) as { v: number; k: string; d: string; t: string[] };
+    expect(multiParsed.v).toBe(1);
+    expect(Array.isArray(multiParsed.t)).toBe(true);
+    expect(decodeEventCopyPayload(multiParsed, multilineTable.length)).toEqual(multilineTable);
+
+    // 4. Rejects malformed payloads cleanly
+    expect(decodeEventCopyPayload(null, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 2, k: '!', d: '가', t: '!' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: '!!', d: '가나', t: '!' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: '!#', d: '가', t: '!' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: '!', d: '가', t: '!\n!' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: '!', d: '가', t: ['!', 42] }, 2)).toBeNull();
+  });
+
+  it('enforces sequential cursor fail-fast guards, __ilDr/__ilDf parity, and cold-path play-runtime prose parity without module-init table reads', () => {
+    // 1. Fail-fast cursor mismatch guard
+    expect(() =>
+      applySequentialCursorsAst('export const X = [__ilText(0)];', 'bad.ts', { start: 0, end: 2 }),
+    ).toThrow(/sequential cursor mismatch/);
+
+    // 2. __ilDr and __ilDf exact parity with resolveDebtRepayEffect / resolveSafeDefenseEffect
+    const baseState = {
+      ...createInitialLifeState(19900412),
+      age: 38,
+      year: 2028,
+      cashMan: 3000,
+      otherDebtMan: 1500,
+      mortgageDebtMan: 2000,
+    };
+    const market = { ...baseState.currentMarket, loanRatePct: 6.5, inflationPct: 5.1 };
+    expect(
+      __ilDr({
+        s: baseState,
+        m: market,
+        r: 1200,
+        d: __ilSd(0, 4),
+        t: '고금리 대출 원금을 미리 줄였습니다.',
+        l: '현금이 얇아 일부만 갚았습니다.',
+        n: '대출이 없어 비상금을 늘렸습니다.',
+      }),
+    ).toEqual(
+      choiceHelpers.resolveDebtRepayEffect({
+        state: baseState,
+        market,
+        maxRepayMan: 1200,
+        statsDelta: { literacy: 4 },
+        successText: '고금리 대출 원금을 미리 줄였습니다.',
+        lowCashText: '현금이 얇아 일부만 갚았습니다.',
+        noDebtText: '대출이 없어 비상금을 늘렸습니다.',
+      }),
+    );
+    expect(
+      __ilDf({
+        s: baseState,
+        m: market,
+        l: __ilSa(50, 20, 20, 10),
+        d: __ilSd(0, 2, 2, 1),
+        c: '안전 자산으로 변동성을 피했습니다.',
+        e: '높은 물가 탓에 실질 구매력이 줄었습니다.',
+      }),
+    ).toEqual(
+      choiceHelpers.resolveSafeDefenseEffect({
+        state: baseState,
+        market,
+        setAllocation: { cashPct: 50, krStockPct: 20, usStockPct: 20, highRiskPct: 10 },
+        statsDelta: { literacy: 2, health: 2, happiness: 1 },
+        calmText: '안전 자산으로 변동성을 피했습니다.',
+        inflationErosionText: '높은 물가 탓에 실질 구매력이 줄었습니다.',
+      }),
+    );
+
+    // 3. Guard: top-level eager IIFE must NEVER be treated as a deferred function body
+    const iifeTable: string[] = [];
+    const iifeIndex = new Map<string, number>();
+    const iifeSrc = `
+      export const EAGER_IIFE = (() => '모듈 초기화 시점에 즉시 실행되는 긴 한글 문구입니다.')();
+      export function lazyFn() { return '함수 호출 시점에만 읽히는 충분히 긴 한글 문구입니다.'; }
+    `;
+    const iifeRes = transformPlayRuntimeProseAst(iifeSrc, 'sample-play.ts', {
+      table: iifeTable,
+      indexByText: iifeIndex,
+    });
+    expect(iifeTable).toEqual(['함수 호출 시점에만 읽히는 충분히 긴 한글 문구입니다.']);
+    expect(iifeRes.code).toContain('모듈 초기화 시점에 즉시 실행되는 긴 한글 문구입니다.');
+    expect(iifeRes.code).toContain('__ilText(0)');
+
+    // 4. All 5 play-runtime prose modules must import cleanly BEFORE copy table loads (zero top-level reads)
+    // and produce 100% identical outputs to originals once copy table loads.
+    const investorLifeDir = sharedInvestorLifeDir;
+    const manifest = getSharedManifest();
+    expect(manifest.playProseFiles).toHaveLength(5);
+    expect(manifest.totalPlayProseExtracted).toBeGreaterThan(150);
+
+    const compilePlayMod = (fileName: string) => {
+      const fp = path.join(investorLifeDir, fileName);
+      const src = fs.readFileSync(fp, 'utf-8');
+      const res = transformPlayRuntimeProseAst(src, fp, { indexByText: manifest.indexByText });
+      expect(res.changed, `Expected play prose extraction for ${fileName}`).toBe(true);
+      const transpiled = ts.transpileModule(res.code, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        reportDiagnostics: true,
+      });
+      expect(transpiled.diagnostics ?? [], `Diagnostics for ${fileName}`).toHaveLength(0);
+      const mod = { exports: {} as Record<string, unknown> };
+      const fakeRequire = (spec: string) => {
+        if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth')) return birthMod;
+        if (spec.includes('era-context')) return eraContext;
+        if (spec.includes('status-axes')) return statusAxes;
+        if (spec.includes('story-immersion')) return storyImmersion;
+        if (spec.includes('relationships')) return relationships;
+        if (spec.includes('open-ending')) return openEndingMod;
+        if (spec.includes('hub-actions-shared')) return hubActionsShared;
+        if (spec.includes('hub-actions-career-assets')) return hubActionsCareerAssets;
+        if (spec.includes('hub-actions-relations-growth')) return hubActionsRelationsGrowth;
+        if (spec.includes('types')) return {};
+        throw new Error(`Unexpected import in play-runtime prose file ${fileName}: ${spec}`);
+      };
+      const runMod = new Function('exports', 'require', 'module', transpiled.outputText) as (
+        e: Record<string, unknown>,
+        r: (s: string) => unknown,
+        m: { exports: Record<string, unknown> },
+      ) => void;
+      runMod(mod.exports, fakeRequire, mod);
+      return mod.exports;
+    };
+
+    resetEventCopyTableForTests();
+    let compiledOpenEnding: Record<string, unknown>;
+    let compiledHubViews: Record<string, unknown>;
+    let compiledHubCareer: Record<string, unknown>;
+    let compiledHubRelations: Record<string, unknown>;
+    let compiledResultBuilder: Record<string, unknown>;
+    try {
+      // Module evaluation MUST NOT touch __ilText when table is unloaded
+      compiledOpenEnding = compilePlayMod('open-ending.ts');
+      compiledHubViews = compilePlayMod('hub-actions-views.ts');
+      compiledHubCareer = compilePlayMod('hub-actions-career-assets.ts');
+      compiledHubRelations = compilePlayMod('hub-actions-relations-growth.ts');
+      compiledResultBuilder = compilePlayMod('result-builder.ts');
+
+      registerEventCopyTable(manifest.table);
+
+      const adultState = {
+        ...createInitialLifeState(19850620),
+        age: 34,
+        year: 2019,
+        cashMan: 6500,
+        krStockMan: 4000,
+        usStockMan: 5000,
+        otherDebtMan: 1200,
+        career: 'tech_it' as const,
+        housing: 'jeonse' as const,
+        flags: ['married', 'has_child', 'employed', 'childhood_shareholder', 'econ_club', 'arc_startup_success'],
+      };
+      const seniorState = {
+        ...adultState,
+        age: 74,
+        year: 2059,
+        career: 'retired' as const,
+        housing: 'owner' as const,
+        homeValueMan: 90000,
+        homeOwnedYears: 24,
+      };
+
+      const compCompose = compiledOpenEnding.composeOpenLifeEnding as typeof openEndingMod.composeOpenLifeEnding;
+      for (const reason of [
+        'natural_passing',
+        'health_passing',
+        'crisis_passing',
+        'cyber_transcendence',
+      ] as const) {
+        expect(compCompose(adultState, reason)).toEqual(
+          openEndingMod.composeOpenLifeEnding(adultState, reason),
+        );
+        expect(compCompose(seniorState, reason)).toEqual(
+          openEndingMod.composeOpenLifeEnding(seniorState, reason),
+        );
+      }
+
+      const compButterfly =
+        compiledResultBuilder.buildButterflyReport as typeof resultBuilderMod.buildButterflyReport;
+      expect(compButterfly(adultState)).toEqual(resultBuilderMod.buildButterflyReport(adultState));
+      expect(compButterfly(seniorState)).toEqual(resultBuilderMod.buildButterflyReport(seniorState));
+
+      const compGetHub = compiledHubViews.getAvailableHubActions as typeof hubActionsViews.getAvailableHubActions;
+      const adultActions = hubActionsViews.getAvailableHubActions(adultState);
+      const seniorActions = hubActionsViews.getAvailableHubActions(seniorState);
+      expect(compGetHub(adultState)).toEqual(adultActions);
+      expect(compGetHub(seniorState)).toEqual(seniorActions);
+
+      const compExecCareer =
+        compiledHubCareer.resolveCareerOrAssetsHubAction as typeof hubActionsCareerAssets.resolveCareerOrAssetsHubAction;
+      const compExecRel =
+        compiledHubRelations.resolveRelationsOrGrowthHubAction as typeof hubActionsRelationsGrowth.resolveRelationsOrGrowthHubAction;
+
+      for (const stateProbe of [adultState, seniorState]) {
+        const actions = hubActionsViews.getAvailableHubActions(stateProbe);
+        for (const view of actions) {
+          if (view.axis === 'career' || view.axis === 'assets') {
+            expect(compExecCareer(stateProbe, view), `Career/assets parity for ${view.id}`).toEqual(
+              hubActionsCareerAssets.resolveCareerOrAssetsHubAction(stateProbe, view),
+            );
+          } else {
+            expect(compExecRel(stateProbe, view), `Relations/growth parity for ${view.id}`).toEqual(
+              hubActionsRelationsGrowth.resolveRelationsOrGrowthHubAction(stateProbe, view),
+            );
+          }
+        }
+      }
+    } finally {
+      resetEventCopyTableForTests();
     }
   });
 });

@@ -50,16 +50,7 @@ export interface SceneArtView {
 
 const IMAGE_BASE = '/images/investor-life';
 
-export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = {
-  'hero-panorama': {
-    id: 'hero-panorama',
-    src: `${IMAGE_BASE}/hero-panorama.webp`,
-    width: 960,
-    height: 420,
-    alt: '한옥 마을에서 산업화 공장, 현대 한강, 미래 도시로 이어지는 한국 250년 수채 파노라마',
-    captionLabel: '한국의 시간 위에서 펼쳐지는 한 평생',
-    objectPosition: '50% 50%',
-  },
+const ERA_ART_ASSETS: Readonly<Record<EraArtId, SceneArtAsset>> = {
   'era-1900-colonial': {
     id: 'era-1900-colonial',
     src: `${IMAGE_BASE}/era-1900-colonial.webp`,
@@ -132,6 +123,29 @@ export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = {
     captionLabel: '초장수 시대의 한강',
     objectPosition: '50% 55%',
   },
+};
+
+const EPILOGUE_SUNSET_ASSET: SceneArtAsset = {
+  id: 'scene-epilogue-sunset',
+  src: `${IMAGE_BASE}/scene-epilogue-sunset.webp`,
+  width: 960,
+  height: 420,
+  alt: '노을빛 한강 산책로 버드나무 아래 벤치와 잔잔한 강물 수채 삽화',
+  captionLabel: '지나온 세월을 돌아보는 저녁',
+  objectPosition: '50% 60%',
+};
+
+export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = {
+  'hero-panorama': {
+    id: 'hero-panorama',
+    src: `${IMAGE_BASE}/hero-panorama.webp`,
+    width: 960,
+    height: 420,
+    alt: '한옥 마을에서 산업화 공장, 현대 한강, 미래 도시로 이어지는 한국 250년 수채 파노라마',
+    captionLabel: '한국의 시간 위에서 펼쳐지는 한 평생',
+    objectPosition: '50% 50%',
+  },
+  ...ERA_ART_ASSETS,
   'scene-childhood-home': {
     id: 'scene-childhood-home',
     src: `${IMAGE_BASE}/scene-childhood-home.webp`,
@@ -168,15 +182,7 @@ export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = {
     captionLabel: '식탁에 마주 앉은 가족의 시간',
     objectPosition: '50% 52%',
   },
-  'scene-epilogue-sunset': {
-    id: 'scene-epilogue-sunset',
-    src: `${IMAGE_BASE}/scene-epilogue-sunset.webp`,
-    width: 960,
-    height: 420,
-    alt: '노을빛 한강 산책로 버드나무 아래 벤치와 잔잔한 강물 수채 삽화',
-    captionLabel: '지나온 세월을 돌아보는 저녁',
-    objectPosition: '50% 60%',
-  },
+  'scene-epilogue-sunset': EPILOGUE_SUNSET_ASSET,
 };
 
 export const ALL_SCENE_ART_IDS: readonly SceneArtId[] = Object.keys(
@@ -218,11 +224,10 @@ export function getEraArtId(year: number): EraArtId {
   return 'era-2056-bio-longevity';
 }
 
-function buildView(
-  id: SceneArtId,
+function buildViewFromAsset(
+  asset: SceneArtAsset,
   overrides?: Partial<Pick<SceneArtView, 'yearNum' | 'yearRange' | 'captionLabel' | 'contextLabel'>>,
 ): SceneArtView {
-  const asset = SCENE_ART_ASSETS[id];
   return {
     id: asset.id,
     src: asset.src,
@@ -237,6 +242,13 @@ function buildView(
   };
 }
 
+function buildView(
+  id: SceneArtId,
+  overrides?: Partial<Pick<SceneArtView, 'yearNum' | 'yearRange' | 'captionLabel' | 'contextLabel'>>,
+): SceneArtView {
+  return buildViewFromAsset(SCENE_ART_ASSETS[id], overrides);
+}
+
 export function resolveHeroSceneArt(): SceneArtView {
   return buildView('hero-panorama', {
     yearRange: [1900, 2150],
@@ -245,7 +257,7 @@ export function resolveHeroSceneArt(): SceneArtView {
 
 export function resolveBirthPreviewSceneArt(year: number, cityLabel?: string): SceneArtView {
   const eraId = getEraArtId(year);
-  return buildView(eraId, {
+  return buildViewFromAsset(ERA_ART_ASSETS[eraId], {
     yearNum: year,
     captionLabel: getEraDisplayName(year),
     contextLabel: cityLabel,
@@ -410,7 +422,7 @@ export function resolveEpilogueSceneArt(
   finalYear: number,
   contextLabel?: string,
 ): SceneArtView {
-  return buildView('scene-epilogue-sunset', {
+  return buildViewFromAsset(EPILOGUE_SUNSET_ASSET, {
     yearRange: [birthYear, finalYear],
     contextLabel,
   });

@@ -40,9 +40,11 @@
   --il-dio-slate-soft: #cfd9e3;
   --il-dio-ochre: #c89c5c;
   --il-dio-ochre-soft: #efe1c4;
+  --il-dio-lamp: #efe1c4;
   --il-dio-paper: #faf9f5;
   --il-dio-card-surface: #faf9f5;
   --il-dio-window-frame: #8d775c;
+  --il-reaction-positive: #166d47;
 }
 
 .dark {
@@ -74,9 +76,11 @@
   --il-dio-slate-soft: #2e3b48;
   --il-dio-ochre: #d4a968;
   --il-dio-ochre-soft: #3c3324;
+  --il-dio-lamp: #c99d5e;
   --il-dio-paper: #d8d2c6;
   --il-dio-card-surface: #342f29;
   --il-dio-window-frame: #766654;
+  --il-reaction-positive: #52d99d;
 }
 
 @supports (height: 100dvh) {
@@ -102,12 +106,59 @@
   }
 }
 
+@keyframes il-stage-react-pop {
+  0% {
+    transform: translateY(4px) scale(0.97);
+    opacity: 0.84;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes il-bubble-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.4px);
+  }
+}
+
+@keyframes il-lighting-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .il-diorama-svg [data-il-diorama-bob='true'] {
   animation: il-diorama-bob 3.6s ease-in-out infinite;
 }
 
+.il-diorama-svg [data-il-reaction-key] {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: il-stage-react-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.il-diorama-svg [data-il-bubble-icon] {
+  animation: il-bubble-float 2.2s ease-in-out infinite;
+}
+
+.il-diorama-svg [data-il-lighting-layer] {
+  animation: il-lighting-fade 280ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .il-diorama-svg [data-il-diorama-bob='true'] {
+  .il-diorama-svg [data-il-diorama-bob='true'],
+  .il-diorama-svg [data-il-reaction-key],
+  .il-diorama-svg [data-il-bubble-icon],
+  .il-diorama-svg [data-il-lighting-layer] {
     animation: none;
   }
 }
@@ -130,6 +181,8 @@
   html[data-il-phase='birth'],
   html[data-il-phase='playing'] {
     overflow-anchor: none;
+    scroll-padding-top: 0;
+    scroll-padding-bottom: 0;
   }
 
   html[data-il-phase='birth'] [data-site-masthead],
@@ -278,9 +331,9 @@
   }
 
   [data-il-living-canvas] {
-    flex: 0 0 46%;
-    height: 46%;
-    min-height: 196px;
+    flex: 0 0 47%;
+    height: 47%;
+    min-height: 204px;
   }
 
   [data-testid='il-birth-card'] {
@@ -380,13 +433,177 @@
     padding-top: 0.425rem;
     padding-bottom: 0.425rem;
   }
+
+  /* Ensure 3-choice youth & event cards remain cleanly visible without clipped choices on 360x640 */
+  [data-testid='il-last-feedback'] {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  [data-testid='il-event-card'] {
+    padding: 0.45rem 0.875rem;
+  }
+
+  [data-il-card-dateline] {
+    margin-bottom: 0.125rem;
+  }
+
+  [data-il-card-year] {
+    font-size: 0.9375rem;
+  }
+
+  [data-il-event-desc] {
+    margin-top: 0.1875rem;
+    font-size: 0.71875rem;
+    line-height: 1.38;
+  }
+
+  [data-il-choices-block] {
+    margin-top: 0.375rem;
+    padding-top: 0;
+  }
+
+  [data-il-choices-list] > button {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+
+  /* Prevent Result Beat continue CTA from clipping behind bottom nav on 360x640 */
+  [data-il-beat-header] {
+    margin-bottom: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+
+  [data-il-beat-header] > div > span:first-child {
+    font-size: 1.0625rem;
+  }
+
+  [data-il-beat-body] {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+
+  [data-il-beat-outcome] {
+    font-size: 0.875rem;
+    line-height: 1.44;
+  }
+
+  [data-il-beat-body] > div {
+    margin-top: 0.5rem;
+    padding-top: 0.375rem;
+    font-size: 0.75rem;
+  }
+
+  [data-testid='il-result-beat'] > div:last-child {
+    padding-top: 0.375rem;
+  }
+
+  [data-testid='il-result-beat-continue'] {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    font-size: 0.8125rem;
+  }
 }
 
 @media (max-width: 1023.98px) and (max-height: 500px) {
+  html[data-il-phase='playing'] {
+    --il-mobile-play-h: calc(
+      100vh - 52px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  @supports (height: 100dvh) {
+    html[data-il-phase='playing'] {
+      --il-mobile-play-h: calc(
+        100dvh - 52px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
+    }
+  }
+
+  html[data-il-phase='playing'] [data-site-masthead] {
+    display: none;
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-hud'] {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  html[data-il-phase='playing'] [data-il-hud-stats] {
+    margin-top: 0.25rem;
+    padding-top: 0.25rem;
+  }
+
   [data-il-living-canvas] {
-    flex: 0 0 42%;
-    height: 42%;
-    min-height: 136px;
+    flex: 0 0 26%;
+    height: 26%;
+    min-height: 80px;
+  }
+
+  [data-testid='il-event-card'] {
+    padding: 0.35rem 0.75rem;
+  }
+
+  [data-il-choices-list] > button {
+    padding-top: 0.28rem;
+    padding-bottom: 0.28rem;
+  }
+
+  [data-testid='il-last-feedback'] {
+    display: none;
+  }
+
+  [data-testid='il-hub-tile-grid'] {
+    overflow-y: auto;
+    grid-auto-rows: minmax(44px, 1fr);
+  }
+}
+
+/* Landscape mobile playing stage (e.g. 667x375, 740x360, 844x390):
+   Switch to side-by-side room + panel so choices & 2x3 hub tiles stay spacious and unclipped */
+@media (max-width: 1023.98px) and (max-height: 500px) and (min-width: 540px) {
+  html[data-il-phase='playing'] [data-il-living-stage] {
+    flex-direction: row;
+  }
+
+  html[data-il-phase='playing'] [data-il-living-canvas] {
+    flex: 1 1 42%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  html[data-il-phase='playing'] [data-il-side-panel] {
+    flex: 0 0 58%;
+    width: 58%;
+    height: 100%;
+    border-top-width: 0;
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  html[data-il-phase='playing'] [data-il-side-panel].border-t-2 {
+    border-left: 2px solid var(--semantic-pressure);
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-event-card'] {
+    padding: 0.375rem 0.625rem;
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-hub-panel'] {
+    padding: 0.375rem 0.625rem;
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-hub-tile-grid'] {
+    overflow-y: visible;
+    grid-auto-rows: unset;
+    gap: 0.375rem;
+  }
+
+  html[data-il-phase='playing'] [data-testid='il-hub-tile-grid'] > button {
+    min-height: 46px;
+    padding: 0.25rem 0.5rem;
   }
 }
 
@@ -471,8 +688,31 @@
 }
 
 @media (min-width: 1024px) and (max-height: 780px) {
+  html[data-il-phase='birth'] [data-testid='il-birth-stage'] {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  [data-testid='il-birth-card'] {
+    gap: 0.625rem;
+  }
+
+  [data-il-birth-header] {
+    padding-bottom: 0.5rem;
+  }
+
   [data-il-plate-variant='birth'] [data-il-scene-frame] {
-    height: 104px;
+    height: 82px;
+  }
+
+  [data-il-birth-box] {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  [data-il-birth-actions] button {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
   }
 
   [data-il-maker-stage] {

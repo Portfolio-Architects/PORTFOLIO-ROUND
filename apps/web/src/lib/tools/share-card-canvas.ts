@@ -4,6 +4,7 @@ import {
   downloadPngDataUrl,
   drawEditorialCardFooter,
   drawHorizontalRule,
+  drawRoundBrandHeader,
   setFittedCanvasFont,
 } from '../share/web-share.js';
 import { formatKrwKorean } from './format-krw.js';
@@ -69,29 +70,14 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
     sheetHex: '#FAF9F5',
   });
 
-  // Brand Mark (Round Open Circle + Dot) + Brand Label
-  ctx.save();
-  ctx.translate(128, 134);
-  ctx.beginPath();
-  ctx.arc(22, 22, 16, 0.72, Math.PI * 2 - 0.55);
-  ctx.strokeStyle = '#D96B4F';
-  ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(36, 20, 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#1F1E1C';
-  ctx.fill();
-  ctx.restore();
-
-  ctx.fillStyle = '#1F1E1C';
-  ctx.font = `800 32px ${sansFont}`;
-  ctx.fillText('라운드', 190, 167);
-
-  ctx.fillStyle = '#78716C';
-  const titleMaxW = size - 124 - 305;
-  setFittedCanvasFont(ctx, payload.toolTitle, 500, 24, 18, sansFont, titleMaxW);
-  ctx.fillText(payload.toolTitle, 305, 166, titleMaxW);
+  // Brand Mark + Section Label via shared editorial header
+  drawRoundBrandHeader(ctx, {
+    x: 124,
+    y: 132,
+    rightX: size - 124,
+    sectionLabel: payload.toolTitle,
+    scale: 1.35,
+  });
 
   drawHorizontalRule(ctx, 124, size - 124, 212, '#141413', 2);
 

@@ -4,7 +4,19 @@ import type {
   DioramaFatigueLevel,
   DioramaMoodKind,
 } from './avatar-diorama.js';
-import { svgEl as el, type DioramaPalette, type SvgNode } from './diorama-svg-primitives.js';
+import {
+  svgCirc as C,
+  svgEll as E,
+  svgG as G,
+  svgLine as L,
+  svgPath as P,
+  svgRect as R,
+  type DioramaPalette,
+  type SvgNode,
+} from './diorama-svg-primitives.js';
+
+const CAP = { strokeLinecap: 'round' } as const;
+const J = { strokeLinejoin: 'round' } as const;
 
 export function buildFaceNodes(
   faceDetail: AvatarFaceDetailId,
@@ -19,66 +31,42 @@ export function buildFaceNodes(
   const ink = p.faceInk;
 
   if (faceDetail === 'blush' || ageStage === 'baby') {
-    const op = faceDetail === 'blush' ? 0.72 : 0.52;
+    const op = { fillOpacity: faceDetail === 'blush' ? 0.72 : 0.52 };
     nodes.push(
-      el('ellipse', { cx: -11.8, cy: -49.8, rx: 3.7, ry: 2.1, fill: p.coralSoft, fillOpacity: op }),
-      el('ellipse', { cx: 11.8, cy: -49.8, rx: 3.7, ry: 2.1, fill: p.coralSoft, fillOpacity: op }),
+      E(-11.8, -49.8, 3.7, 2.1, p.coralSoft, undefined, undefined, op),
+      E(11.8, -49.8, 3.7, 2.1, p.coralSoft, undefined, undefined, op),
     );
-  } else if (
-    faceDetail === 'mole' ||
-    faceDetail === 'eyelashes' ||
-    faceDetail === 'pearl_earrings'
-  ) {
-    const op = faceDetail === 'eyelashes' ? 0.38 : faceDetail === 'mole' ? 0.36 : 0.3;
+  } else if (faceDetail === 'mole' || faceDetail === 'eyelashes' || faceDetail === 'pearl_earrings') {
+    const op = { fillOpacity: faceDetail === 'eyelashes' ? 0.38 : faceDetail === 'mole' ? 0.36 : 0.3 };
     nodes.push(
-      el('ellipse', { cx: -11.8, cy: -49.8, rx: 3.0, ry: 1.7, fill: p.coralSoft, fillOpacity: op }),
-      el('ellipse', { cx: 11.8, cy: -49.8, rx: 3.0, ry: 1.7, fill: p.coralSoft, fillOpacity: op }),
+      E(-11.8, -49.8, 3.0, 1.7, p.coralSoft, undefined, undefined, op),
+      E(11.8, -49.8, 3.0, 1.7, p.coralSoft, undefined, undefined, op),
     );
   }
 
-  // Real-time under-eye dark circles when fatigued or burned out
   if (ageStage !== 'baby' && (fatigue === 'mild' || fatigue === 'heavy')) {
-    const circleOp = fatigue === 'heavy' ? 0.42 : 0.24;
+    const sw = fatigue === 'heavy' ? 1.55 : 1.15;
+    const ex = { strokeOpacity: fatigue === 'heavy' ? 0.42 : 0.24, strokeLinecap: 'round' } as const;
     nodes.push(
-      el('path', {
-        d: 'M -10.2 -50.8 Q -7.2 -49.2 -4.2 -50.8',
-        fill: 'none',
-        stroke: p.slate,
-        strokeOpacity: circleOp,
-        strokeWidth: fatigue === 'heavy' ? 1.55 : 1.15,
-        strokeLinecap: 'round',
-      }),
-      el('path', {
-        d: 'M 4.2 -50.8 Q 7.2 -49.2 10.2 -50.8',
-        fill: 'none',
-        stroke: p.slate,
-        strokeOpacity: circleOp,
-        strokeWidth: fatigue === 'heavy' ? 1.55 : 1.15,
-        strokeLinecap: 'round',
-      }),
+      P('M -10.2 -50.8 Q -7.2 -49.2 -4.2 -50.8', 'none', p.slate, sw, ex),
+      P('M 4.2 -50.8 Q 7.2 -49.2 10.2 -50.8', 'none', p.slate, sw, ex),
     );
   }
 
   if (mood === 'joy') {
     nodes.push(
-      el('path', { d: 'M -9.8 -53.5 Q -7.2 -57 -4.6 -53.5', fill: 'none', stroke: ink, strokeWidth: 1.8, strokeLinecap: 'round' }),
-      el('path', { d: 'M 4.6 -53.5 Q 7.2 -57 9.8 -53.5', fill: 'none', stroke: ink, strokeWidth: 1.8, strokeLinecap: 'round' }),
+      P('M -9.8 -53.5 Q -7.2 -57 -4.6 -53.5', 'none', ink, 1.8, CAP),
+      P('M 4.6 -53.5 Q 7.2 -57 9.8 -53.5', 'none', ink, 1.8, CAP),
     );
   } else if (mood === 'tired') {
     nodes.push(
-      el('line', { x1: -9.5, y1: -54, x2: -4.8, y2: -53.5, stroke: ink, strokeWidth: 1.8, strokeLinecap: 'round' }),
-      el('line', { x1: 4.8, y1: -53.5, x2: 9.5, y2: -54, stroke: ink, strokeWidth: 1.8, strokeLinecap: 'round' }),
+      L(-9.5, -54, -4.8, -53.5, ink, 1.8, true),
+      L(4.8, -53.5, 9.5, -54, ink, 1.8, true),
     );
   } else {
-    nodes.push(
-      el('circle', { cx: -7.2, cy: -54.2, r: 2.15, fill: ink }),
-      el('circle', { cx: 7.2, cy: -54.2, r: 2.15, fill: ink }),
-    );
+    nodes.push(C(-7.2, -54.2, 2.15, ink), C(7.2, -54.2, 2.15, ink));
     if (fatigue === 'none') {
-      nodes.push(
-        el('circle', { cx: -6.5, cy: -54.9, r: 0.65, fill: p.paperWhite }),
-        el('circle', { cx: 7.9, cy: -54.9, r: 0.65, fill: p.paperWhite }),
-      );
+      nodes.push(C(-6.5, -54.9, 0.65, p.paperWhite), C(7.9, -54.9, 0.65, p.paperWhite));
     }
     const hasEyewear =
       faceDetail === 'glasses' ||
@@ -89,259 +77,202 @@ export function buildFaceNodes(
     if (mood === 'stressed') {
       if (faceDetail !== 'thick_brows') {
         nodes.push(
-          el('line', { x1: -10.2, y1: -58.2 + browDy, x2: -5.2, y2: -59.6 + browDy, stroke: ink, strokeWidth: 1.35, strokeLinecap: 'round' }),
-          el('line', { x1: 10.2, y1: -58.2 + browDy, x2: 5.2, y2: -59.6 + browDy, stroke: ink, strokeWidth: 1.35, strokeLinecap: 'round' }),
+          L(-10.2, -58.2 + browDy, -5.2, -59.6 + browDy, ink, 1.35, true),
+          L(10.2, -58.2 + browDy, 5.2, -59.6 + browDy, ink, 1.35, true),
         );
       }
       nodes.push(
-        el('path', {
-          d: 'M 15.8 -61 C 17.5 -58.2 17.6 -56.4 15.8 -56.4 C 14 -56.4 14.1 -58.2 15.8 -61 Z',
-          fill: p.skyClear,
-          stroke: ink,
-          strokeWidth: 1.1,
-        }),
+        P('M 15.8 -61 C 17.5 -58.2 17.6 -56.4 15.8 -56.4 C 14 -56.4 14.1 -58.2 15.8 -61 Z', p.skyClear, ink, 1.1),
       );
     } else if (mood === 'focused' && faceDetail !== 'thick_brows') {
       nodes.push(
-        el('line', { x1: -9.8, y1: -58.8 + browDy, x2: -5.0, y2: -58.8 + browDy, stroke: ink, strokeWidth: 1.25, strokeLinecap: 'round' }),
-        el('line', { x1: 5.0, y1: -58.8 + browDy, x2: 9.8, y2: -58.8 + browDy, stroke: ink, strokeWidth: 1.25, strokeLinecap: 'round' }),
+        L(-9.8, -58.8 + browDy, -5.0, -58.8 + browDy, ink, 1.25, true),
+        L(5.0, -58.8 + browDy, 9.8, -58.8 + browDy, ink, 1.25, true),
       );
     }
   }
 
   if (fatigue === 'heavy' && mood !== 'stressed' && ageStage !== 'baby') {
     nodes.push(
-      el('path', {
-        d: 'M 15.4 -60.5 C 16.9 -58.1 17.0 -56.5 15.4 -56.5 C 13.8 -56.5 13.9 -58.1 15.4 -60.5 Z',
-        fill: p.skyClear,
-        stroke: ink,
-        strokeWidth: 1.0,
-      }),
+      P('M 15.4 -60.5 C 16.9 -58.1 17.0 -56.5 15.4 -56.5 C 13.8 -56.5 13.9 -58.1 15.4 -60.5 Z', p.skyClear, ink, 1.0),
     );
   }
 
   if (ageStage === 'older_adult') {
+    const ex = { strokeOpacity: 0.34, strokeLinecap: 'round' } as const;
     nodes.push(
-      el('path', { d: 'M -13.2 -53.6 Q -12.3 -53.1 -13.2 -52.6', fill: 'none', stroke: ink, strokeOpacity: 0.34, strokeWidth: 0.9, strokeLinecap: 'round' }),
-      el('path', { d: 'M 13.2 -53.6 Q 12.3 -53.1 13.2 -52.6', fill: 'none', stroke: ink, strokeOpacity: 0.34, strokeWidth: 0.9, strokeLinecap: 'round' }),
+      P('M -13.2 -53.6 Q -12.3 -53.1 -13.2 -52.6', 'none', ink, 0.9, ex),
+      P('M 13.2 -53.6 Q 12.3 -53.1 13.2 -52.6', 'none', ink, 0.9, ex),
     );
   } else if (ageStage === 'senior') {
+    const ex1 = { strokeOpacity: 0.58, strokeLinecap: 'round' } as const;
+    const ex2 = { strokeOpacity: 0.28, strokeLinecap: 'round' } as const;
     nodes.push(
-      el('path', { d: 'M -13.5 -53.8 Q -12.3 -53 -13.5 -52.2', fill: 'none', stroke: ink, strokeOpacity: 0.58, strokeWidth: 1.05, strokeLinecap: 'round' }),
-      el('path', { d: 'M 13.5 -53.8 Q 12.3 -53 13.5 -52.2', fill: 'none', stroke: ink, strokeOpacity: 0.58, strokeWidth: 1.05, strokeLinecap: 'round' }),
-      el('path', { d: 'M -7.6 -46.4 Q -6.8 -44.6 -5.8 -44.2', fill: 'none', stroke: ink, strokeOpacity: 0.28, strokeWidth: 0.85, strokeLinecap: 'round' }),
-      el('path', { d: 'M 7.6 -46.4 Q 6.8 -44.6 5.8 -44.2', fill: 'none', stroke: ink, strokeOpacity: 0.28, strokeWidth: 0.85, strokeLinecap: 'round' }),
+      P('M -13.5 -53.8 Q -12.3 -53 -13.5 -52.2', 'none', ink, 1.05, ex1),
+      P('M 13.5 -53.8 Q 12.3 -53 13.5 -52.2', 'none', ink, 1.05, ex1),
+      P('M -7.6 -46.4 Q -6.8 -44.6 -5.8 -44.2', 'none', ink, 0.85, ex2),
+      P('M 7.6 -46.4 Q 6.8 -44.6 5.8 -44.2', 'none', ink, 0.85, ex2),
     );
   }
 
   if (mood === 'stressed') {
-    nodes.push(el('path', { d: 'M -3.2 -46.8 Q 0 -49 3.2 -46.8', fill: 'none', stroke: ink, strokeWidth: 1.65, strokeLinecap: 'round' }));
+    nodes.push(P('M -3.2 -46.8 Q 0 -49 3.2 -46.8', 'none', ink, 1.65, CAP));
   } else if (mood === 'tired') {
-    nodes.push(el('line', { x1: -2.8, y1: -47.2, x2: 2.8, y2: -47.2, stroke: ink, strokeWidth: 1.6, strokeLinecap: 'round' }));
+    nodes.push(L(-2.8, -47.2, 2.8, -47.2, ink, 1.6, true));
   } else if (mood === 'joy') {
-    nodes.push(el('path', { d: 'M -4.2 -48.2 Q 0 -44.2 4.2 -48.2', fill: 'none', stroke: ink, strokeWidth: 1.7, strokeLinecap: 'round' }));
+    nodes.push(P('M -4.2 -48.2 Q 0 -44.2 4.2 -48.2', 'none', ink, 1.7, CAP));
   } else {
-    nodes.push(el('path', { d: 'M -3.4 -48 Q 0 -45.3 3.4 -48', fill: 'none', stroke: ink, strokeWidth: 1.65, strokeLinecap: 'round' }));
+    nodes.push(P('M -3.4 -48 Q 0 -45.3 3.4 -48', 'none', ink, 1.65, CAP));
   }
 
   switch (faceDetail) {
     case 'glasses':
       nodes.push(
-        el('circle', { cx: -7.4, cy: -54.2, r: 5.3, fill: p.paperWhite, fillOpacity: 0.18, stroke: ink, strokeWidth: 1.35 }),
-        el('circle', { cx: 7.4, cy: -54.2, r: 5.3, fill: p.paperWhite, fillOpacity: 0.18, stroke: ink, strokeWidth: 1.35 }),
-        el('line', { x1: -2.1, y1: -54.2, x2: 2.1, y2: -54.2, stroke: ink, strokeWidth: 1.35 }),
-        el('line', { x1: -12.7, y1: -54.6, x2: -17.8, y2: -55.4, stroke: ink, strokeWidth: 1.2 }),
-        el('line', { x1: 12.7, y1: -54.6, x2: 17.8, y2: -55.4, stroke: ink, strokeWidth: 1.2 }),
+        C(-7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, { fillOpacity: 0.18 }),
+        C(7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, { fillOpacity: 0.18 }),
+        L(-2.1, -54.2, 2.1, -54.2, ink, 1.35),
+        L(-12.7, -54.6, -17.8, -55.4, ink, 1.2),
+        L(12.7, -54.6, 17.8, -55.4, ink, 1.2),
       );
       break;
     case 'horn_glasses':
       nodes.push(
-        el('rect', { x: -13.2, y: -58.8, width: 11.2, height: 8.6, rx: 2.6, fill: p.paperWhite, fillOpacity: 0.16, stroke: ink, strokeWidth: 2.0 }),
-        el('rect', { x: 2.0, y: -58.8, width: 11.2, height: 8.6, rx: 2.6, fill: p.paperWhite, fillOpacity: 0.16, stroke: ink, strokeWidth: 2.0 }),
-        el('line', { x1: -2.0, y1: -55.2, x2: 2.0, y2: -55.2, stroke: ink, strokeWidth: 2.0 }),
-        el('line', { x1: -13.2, y1: -56.0, x2: -18.2, y2: -56.4, stroke: ink, strokeWidth: 1.6 }),
-        el('line', { x1: 13.2, y1: -56.0, x2: 18.2, y2: -56.4, stroke: ink, strokeWidth: 1.6 }),
+        R(-13.2, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, { fillOpacity: 0.16 }),
+        R(2.0, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, { fillOpacity: 0.16 }),
+        L(-2.0, -55.2, 2.0, -55.2, ink, 2.0),
+        L(-13.2, -56.0, -18.2, -56.4, ink, 1.6),
+        L(13.2, -56.0, 18.2, -56.4, ink, 1.6),
       );
       break;
     case 'half_rim':
       nodes.push(
-        el('rect', { x: -13.0, y: -57.6, width: 10.8, height: 7.4, rx: 2.0, fill: p.paperWhite, fillOpacity: 0.14, stroke: ink, strokeOpacity: 0.32, strokeWidth: 0.85 }),
-        el('rect', { x: 2.2, y: -57.6, width: 10.8, height: 7.4, rx: 2.0, fill: p.paperWhite, fillOpacity: 0.14, stroke: ink, strokeOpacity: 0.32, strokeWidth: 0.85 }),
-        el('path', { d: 'M -13.2 -56.4 Q -7.6 -59.0 -2.0 -56.4', fill: 'none', stroke: ink, strokeWidth: 2.15, strokeLinecap: 'round' }),
-        el('path', { d: 'M 2.0 -56.4 Q 7.6 -59.0 13.2 -56.4', fill: 'none', stroke: ink, strokeWidth: 2.15, strokeLinecap: 'round' }),
-        el('line', { x1: -2.0, y1: -56.2, x2: 2.0, y2: -56.2, stroke: ink, strokeWidth: 1.55 }),
-        el('line', { x1: -13.2, y1: -56.4, x2: -18.2, y2: -56.6, stroke: ink, strokeWidth: 1.35 }),
-        el('line', { x1: 13.2, y1: -56.4, x2: 18.2, y2: -56.6, stroke: ink, strokeWidth: 1.35 }),
+        R(-13.0, -57.6, 10.8, 7.4, p.paperWhite, ink, 0.85, 2.0, { fillOpacity: 0.14, strokeOpacity: 0.32 }),
+        R(2.2, -57.6, 10.8, 7.4, p.paperWhite, ink, 0.85, 2.0, { fillOpacity: 0.14, strokeOpacity: 0.32 }),
+        P('M -13.2 -56.4 Q -7.6 -59.0 -2.0 -56.4', 'none', ink, 2.15, CAP),
+        P('M 2.0 -56.4 Q 7.6 -59.0 13.2 -56.4', 'none', ink, 2.15, CAP),
+        L(-2.0, -56.2, 2.0, -56.2, ink, 1.55),
+        L(-13.2, -56.4, -18.2, -56.6, ink, 1.35),
+        L(13.2, -56.4, 18.2, -56.6, ink, 1.35),
       );
       break;
-    case 'sunglasses':
+    case 'sunglasses': {
+      const sg = { fillOpacity: 0.9, strokeLinejoin: 'round' } as const;
+      const glare = { strokeOpacity: 0.65 } as const;
       nodes.push(
-        el('path', {
-          d: 'M -13.4 -57.8 L -2.2 -57.8 L -2.5 -52.6 C -2.8 -50.2 -12.6 -50.2 -13.1 -52.6 Z',
-          fill: ink,
-          fillOpacity: 0.9,
-          stroke: ink,
-          strokeWidth: 1.5,
-          strokeLinejoin: 'round',
-        }),
-        el('path', {
-          d: 'M 2.2 -57.8 L 13.4 -57.8 L 13.1 -52.6 C 12.6 -50.2 2.8 -50.2 2.5 -52.6 Z',
-          fill: ink,
-          fillOpacity: 0.9,
-          stroke: ink,
-          strokeWidth: 1.5,
-          strokeLinejoin: 'round',
-        }),
-        el('line', { x1: -2.2, y1: -56.2, x2: 2.2, y2: -56.2, stroke: ink, strokeWidth: 1.85 }),
-        el('line', { x1: -13.4, y1: -56.6, x2: -18.4, y2: -56.8, stroke: ink, strokeWidth: 1.55 }),
-        el('line', { x1: 13.4, y1: -56.6, x2: 18.4, y2: -56.8, stroke: ink, strokeWidth: 1.55 }),
-        el('line', { x1: -10.8, y1: -56.1, x2: -8.2, y2: -53.2, stroke: p.paperWhite, strokeOpacity: 0.65, strokeWidth: 1.25, strokeLinecap: 'round' }),
-        el('line', { x1: 4.8, y1: -56.1, x2: 7.4, y2: -53.2, stroke: p.paperWhite, strokeOpacity: 0.65, strokeWidth: 1.25, strokeLinecap: 'round' }),
-      );
-      break;
-    case 'thick_brows': {
-      const stressed = mood === 'stressed';
-      nodes.push(
-        el('line', {
-          x1: -10.8,
-          y1: stressed ? -58.4 : -59.0,
-          x2: -4.4,
-          y2: stressed ? -59.8 : -59.2,
-          stroke: hairStroke,
-          strokeWidth: 2.6,
-          strokeLinecap: 'round',
-        }),
-        el('line', {
-          x1: 4.4,
-          y1: stressed ? -59.8 : -59.2,
-          x2: 10.8,
-          y2: stressed ? -58.4 : -59.0,
-          stroke: hairStroke,
-          strokeWidth: 2.6,
-          strokeLinecap: 'round',
-        }),
+        P('M -13.4 -57.8 L -2.2 -57.8 L -2.5 -52.6 C -2.8 -50.2 -12.6 -50.2 -13.1 -52.6 Z', ink, ink, 1.5, sg),
+        P('M 2.2 -57.8 L 13.4 -57.8 L 13.1 -52.6 C 12.6 -50.2 2.8 -50.2 2.5 -52.6 Z', ink, ink, 1.5, sg),
+        L(-2.2, -56.2, 2.2, -56.2, ink, 1.85),
+        L(-13.4, -56.6, -18.4, -56.8, ink, 1.55),
+        L(13.4, -56.6, 18.4, -56.8, ink, 1.55),
+        L(-10.8, -56.1, -8.2, -53.2, p.paperWhite, 1.25, true, glare),
+        L(4.8, -56.1, 7.4, -53.2, p.paperWhite, 1.25, true, glare),
       );
       break;
     }
-    case 'stubble':
+    case 'thick_brows': {
+      const yOut = mood === 'stressed' ? -58.4 : -59.0;
+      const yIn = mood === 'stressed' ? -59.8 : -59.2;
       nodes.push(
-        el('path', {
-          d: 'M -12.8 -45.2 Q 0 -36.8 12.8 -45.2 Q 0 -41.2 -12.8 -45.2 Z',
-          fill: p.inkSoft,
-          fillOpacity: 0.26,
-        }),
-        el('circle', { cx: -7.5, cy: -42.6, r: 0.65, fill: ink, fillOpacity: 0.55 }),
-        el('circle', { cx: -4.2, cy: -41.0, r: 0.65, fill: ink, fillOpacity: 0.55 }),
-        el('circle', { cx: -1.2, cy: -40.2, r: 0.65, fill: ink, fillOpacity: 0.55 }),
-        el('circle', { cx: 1.8, cy: -40.3, r: 0.65, fill: ink, fillOpacity: 0.55 }),
-        el('circle', { cx: 4.8, cy: -41.2, r: 0.65, fill: ink, fillOpacity: 0.55 }),
-        el('circle', { cx: 7.6, cy: -42.7, r: 0.65, fill: ink, fillOpacity: 0.55 }),
+        L(-10.8, yOut, -4.4, yIn, hairStroke, 2.6, true),
+        L(4.4, yIn, 10.8, yOut, hairStroke, 2.6, true),
       );
       break;
+    }
+    case 'stubble': {
+      const dotOp = { fillOpacity: 0.55 } as const;
+      nodes.push(
+        P('M -12.8 -45.2 Q 0 -36.8 12.8 -45.2 Q 0 -41.2 -12.8 -45.2 Z', p.inkSoft, undefined, undefined, {
+          fillOpacity: 0.26,
+        }),
+        ...([-7.5, -42.6, -4.2, -41.0, -1.2, -40.2, 1.8, -40.3, 4.8, -41.2, 7.6, -42.7] as const)
+          .reduce<SvgNode[]>((acc, val, idx, arr) => {
+            if (idx % 2 === 0) acc.push(C(val, arr[idx + 1]!, 0.65, ink, undefined, undefined, dotOp));
+            return acc;
+          }, []),
+      );
+      break;
+    }
     case 'mustache':
       nodes.push(
-        el('path', {
-          d: 'M 0 -50.6 C -2.2 -52.2 -6.2 -51.6 -7.4 -49.4 C -5.0 -48.8 -2.2 -49.2 0 -49.8 C 2.2 -49.2 5.0 -48.8 7.4 -49.4 C 6.2 -51.6 2.2 -52.2 0 -50.6 Z',
-          fill: hairFill,
-          stroke: hairStroke,
-          strokeWidth: 0.95,
-          strokeLinejoin: 'round',
-        }),
+        P(
+          'M 0 -50.6 C -2.2 -52.2 -6.2 -51.6 -7.4 -49.4 C -5.0 -48.8 -2.2 -49.2 0 -49.8 C 2.2 -49.2 5.0 -48.8 7.4 -49.4 C 6.2 -51.6 2.2 -52.2 0 -50.6 Z',
+          hairFill,
+          hairStroke,
+          0.95,
+          J,
+        ),
       );
       break;
     case 'beard':
       nodes.push(
-        el('path', {
-          d: 'M -12.0 -44.2 C -11.0 -38.8 -5.4 -36.6 0 -36.6 C 5.4 -36.6 11.0 -38.8 12.0 -44.2 C 8.8 -42.0 4.6 -41.1 0 -41.1 C -4.6 -41.1 -8.8 -42.0 -12.0 -44.2 Z',
-          fill: hairFill,
-          stroke: hairStroke,
-          strokeWidth: 1.3,
-          strokeLinejoin: 'round',
-        }),
+        P(
+          'M -12.0 -44.2 C -11.0 -38.8 -5.4 -36.6 0 -36.6 C 5.4 -36.6 11.0 -38.8 12.0 -44.2 C 8.8 -42.0 4.6 -41.1 0 -41.1 C -4.6 -41.1 -8.8 -42.0 -12.0 -44.2 Z',
+          hairFill,
+          hairStroke,
+          1.3,
+          J,
+        ),
       );
       break;
-    case 'eyelashes':
+    case 'eyelashes': {
+      const j = mood === 'joy';
       nodes.push(
-        el('path', {
-          d: mood === 'joy' ? 'M -9.6 -54.0 Q -11.6 -55.4 -12.4 -57.0' : 'M -9.0 -55.2 Q -11.2 -56.4 -12.2 -57.8',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.3,
-          strokeLinecap: 'round',
-        }),
-        el('path', {
-          d: mood === 'joy' ? 'M -9.8 -53.2 Q -11.6 -53.6 -12.4 -54.5' : 'M -9.2 -54.0 Q -11.1 -54.4 -12.0 -55.1',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.15,
-          strokeLinecap: 'round',
-        }),
-        el('path', {
-          d: mood === 'joy' ? 'M 9.6 -54.0 Q 11.6 -55.4 12.4 -57.0' : 'M 9.0 -55.2 Q 11.2 -56.4 12.2 -57.8',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.3,
-          strokeLinecap: 'round',
-        }),
-        el('path', {
-          d: mood === 'joy' ? 'M 9.8 -53.2 Q 11.6 -53.6 12.4 -54.5' : 'M 9.2 -54.0 Q 11.1 -54.4 12.0 -55.1',
-          fill: 'none',
-          stroke: ink,
-          strokeWidth: 1.15,
-          strokeLinecap: 'round',
-        }),
+        P(j ? 'M -9.6 -54.0 Q -11.6 -55.4 -12.4 -57.0' : 'M -9.0 -55.2 Q -11.2 -56.4 -12.2 -57.8', 'none', ink, 1.3, CAP),
+        P(j ? 'M -9.8 -53.2 Q -11.6 -53.6 -12.4 -54.5' : 'M -9.2 -54.0 Q -11.1 -54.4 -12.0 -55.1', 'none', ink, 1.15, CAP),
+        P(j ? 'M 9.6 -54.0 Q 11.6 -55.4 12.4 -57.0' : 'M 9.0 -55.2 Q 11.2 -56.4 12.2 -57.8', 'none', ink, 1.3, CAP),
+        P(j ? 'M 9.8 -53.2 Q 11.6 -53.6 12.4 -54.5' : 'M 9.2 -54.0 Q 11.1 -54.4 12.0 -55.1', 'none', ink, 1.15, CAP),
       );
       break;
+    }
     case 'pearl_earrings':
       nodes.push(
-        el('circle', { cx: -19.4, cy: -50.6, r: 2.35, fill: p.paperWhite, stroke: ink, strokeWidth: 1.2 }),
-        el('circle', { cx: -20.0, cy: -51.2, r: 0.65, fill: p.coralSoft }),
-        el('circle', { cx: 19.4, cy: -50.6, r: 2.35, fill: p.paperWhite, stroke: ink, strokeWidth: 1.2 }),
-        el('circle', { cx: 18.8, cy: -51.2, r: 0.65, fill: p.coralSoft }),
+        C(-19.4, -50.6, 2.35, p.paperWhite, ink, 1.2),
+        C(-20.0, -51.2, 0.65, p.coralSoft),
+        C(19.4, -50.6, 2.35, p.paperWhite, ink, 1.2),
+        C(18.8, -51.2, 0.65, p.coralSoft),
       );
       break;
     case 'hoop_earrings':
       nodes.push(
-        el('circle', { cx: -19.8, cy: -49.4, r: 3.1, fill: 'none', stroke: p.ochre, strokeWidth: 1.85 }),
-        el('circle', { cx: -19.2, cy: -52.2, r: 0.9, fill: ink }),
-        el('circle', { cx: 19.8, cy: -49.4, r: 3.1, fill: 'none', stroke: p.ochre, strokeWidth: 1.85 }),
-        el('circle', { cx: 19.2, cy: -52.2, r: 0.9, fill: ink }),
+        C(-19.8, -49.4, 3.1, 'none', p.ochre, 1.85),
+        C(-19.2, -52.2, 0.9, ink),
+        C(19.8, -49.4, 3.1, 'none', p.ochre, 1.85),
+        C(19.2, -52.2, 0.9, ink),
       );
       break;
     case 'hairpin':
       nodes.push(
-        el('g', { transform: 'translate(11.6, -62.2) rotate(18)' }, [
-          el('rect', { x: -4.8, y: -1.7, width: 9.6, height: 3.4, rx: 1.7, fill: p.coral, stroke: ink, strokeWidth: 1.1 }),
-          el('circle', { cx: -2.0, cy: 0, r: 0.9, fill: p.paperWhite }),
-          el('circle', { cx: 1.3, cy: 0, r: 0.9, fill: p.paperWhite }),
+        G('translate(11.6, -62.2) rotate(18)', [
+          R(-4.8, -1.7, 9.6, 3.4, p.coral, ink, 1.1, 1.7),
+          C(-2.0, 0, 0.9, p.paperWhite),
+          C(1.3, 0, 0.9, p.paperWhite),
         ]),
       );
       break;
     case 'bandaid':
       nodes.push(
-        el('g', { transform: 'translate(12.0, -49.5) rotate(-12)' }, [
-          el('rect', { x: -4.4, y: -1.8, width: 8.8, height: 3.6, rx: 1.4, fill: p.ochreSoft, stroke: ink, strokeWidth: 1.0 }),
-          el('rect', { x: -1.6, y: -1.5, width: 3.2, height: 3.0, fill: p.paperWhite, stroke: ink, strokeWidth: 0.7 }),
-          el('circle', { cx: -2.9, cy: 0, r: 0.45, fill: ink }),
-          el('circle', { cx: 2.9, cy: 0, r: 0.45, fill: ink }),
+        G('translate(12.0, -49.5) rotate(-12)', [
+          R(-4.4, -1.8, 8.8, 3.6, p.ochreSoft, ink, 1.0, 1.4),
+          R(-1.6, -1.5, 3.2, 3.0, p.paperWhite, ink, 0.7),
+          C(-2.9, 0, 0.45, ink),
+          C(2.9, 0, 0.45, ink),
         ]),
       );
       break;
     case 'freckles':
       nodes.push(
-        el('circle', { cx: -12.8, cy: -50.2, r: 0.9, fill: p.ochre }),
-        el('circle', { cx: -10.5, cy: -49.2, r: 0.85, fill: p.ochre }),
-        el('circle', { cx: -13.4, cy: -48.4, r: 0.85, fill: p.ochre }),
-        el('circle', { cx: 12.8, cy: -50.2, r: 0.9, fill: p.ochre }),
-        el('circle', { cx: 10.5, cy: -49.2, r: 0.85, fill: p.ochre }),
-        el('circle', { cx: 13.4, cy: -48.4, r: 0.85, fill: p.ochre }),
+        C(-12.8, -50.2, 0.9, p.ochre),
+        C(-10.5, -49.2, 0.85, p.ochre),
+        C(-13.4, -48.4, 0.85, p.ochre),
+        C(12.8, -50.2, 0.9, p.ochre),
+        C(10.5, -49.2, 0.85, p.ochre),
+        C(13.4, -48.4, 0.85, p.ochre),
       );
       break;
     case 'mole':
-      nodes.push(el('circle', { cx: 9.8, cy: -49.6, r: 1.15, fill: ink }));
+      nodes.push(C(9.8, -49.6, 1.15, ink));
       break;
-    case 'blush':
-    case 'none':
+    default:
       break;
   }
 

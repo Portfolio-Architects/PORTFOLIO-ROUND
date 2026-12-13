@@ -7,7 +7,7 @@ import {
   type AvatarCustomization,
   type AvatarGenderId,
 } from '../../lib/investor-life/avatar-diorama.js';
-import { InvestorLifeMakerPreviewSvg } from './InvestorLifeDioramaSvg.tsx';
+import { InvestorLifeMakerPreviewSvg } from './InvestorLifePortraitSvg.tsx';
 
 export type AvatarUpdater =
   | AvatarCustomization

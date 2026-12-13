@@ -1,0 +1,260 @@
+---
+import { THESIS_STATUS_LABELS, type ThesisStatus } from '@second-order/shared';
+
+interface Props {
+  briefing: {
+    title: string;
+    summary: string;
+    publishedAt: string;
+    readingMinutes: number;
+    thesisStatus: ThesisStatus;
+    sourceName: string;
+    sourceUrl: string;
+    sourceFactSummary: string;
+    surfaceNews: string;
+    hiddenMechanism: string;
+    secondOrderImpact: string;
+    parentBriefing: {
+      slug: string;
+      title: string;
+      publishedAt: string;
+    } | null;
+  };
+  sector: { displayLabel: string } | undefined;
+  researchTopicHref: string;
+  hasSourceStrip: boolean;
+  hasThreeStepSummary: boolean;
+  latestPostPublishFollowupDate: string | null;
+}
+
+const {
+  briefing,
+  sector,
+  researchTopicHref,
+  hasSourceStrip,
+  hasThreeStepSummary,
+  latestPostPublishFollowupDate,
+} = Astro.props;
+
+function thesisColorVar(status: ThesisStatus): string {
+  if (status === 'playing_out') return 'var(--semantic-benefit)';
+  if (status === 'wrong') return 'var(--semantic-pressure)';
+  if (status === 'revised') return 'var(--sector-cobalt)';
+  return 'var(--semantic-watch)';
+}
+---
+
+<header
+  class={`border-b border-[var(--border-ink)] ${hasSourceStrip && !hasThreeStepSummary ? 'pb-4' : 'pb-7'}`}
+>
+  <div class="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-2 text-xs leading-[1.4]">
+    {sector && (
+      <a
+        href={researchTopicHref}
+        class="font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+      >
+        {sector.displayLabel}
+      </a>
+    )}
+    {briefing.parentBriefing && (
+      <span class="font-medium text-[var(--ink-secondary)]">이어지는 글</span>
+    )}
+    {briefing.thesisStatus !== 'none' && (
+      <span
+        data-testid="detail-thesis-status"
+        class="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface-recessed)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
+      >
+        <span
+          class="h-1.5 w-1.5 rounded-full"
+          style={`background-color: ${thesisColorVar(briefing.thesisStatus)}`}
+        />
+        <span>{THESIS_STATUS_LABELS[briefing.thesisStatus]}</span>
+      </span>
+    )}
+    <span
+      data-editor-unlock-trigger
+      class="font-mono-num touch-manipulation select-none text-[var(--ink-muted)]"
+    >
+      {briefing.publishedAt.slice(0, 10)}
+    </span>
+    <span class="text-[var(--ink-muted)]">
+      읽는 시간 <span class="font-mono-num">{briefing.readingMinutes}</span>분
+    </span>
+    {latestPostPublishFollowupDate && (
+      <a
+        href="#followup-logs"
+        class="rounded-md bg-[var(--surface-accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+      >
+        후속 업데이트{' '}
+        <span class="font-mono-num">{latestPostPublishFollowupDate.replace(/-/g, '.')}</span>
+      </a>
+    )}
+  </div>
+
+  {briefing.parentBriefing && (
+    <div
+      data-testid="parent-briefing-link"
+      class="mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs leading-[1.5] text-[var(--ink-secondary)]"
+    >
+      <span class="shrink-0 font-semibold text-[var(--ink-muted)]">이전 글</span>
+      <a
+        href={`/briefings/${briefing.parentBriefing.slug}`}
+        class="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
+      >
+        {briefing.parentBriefing.title}
+      </a>
+      <span class="font-mono-num text-[11px] text-[var(--ink-muted)]">
+        {briefing.parentBriefing.publishedAt.slice(0, 10)}
+      </span>
+    </div>
+  )}
+
+  <h1
+    data-editable-field="title"
+    class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[32px]"
+  >
+    {briefing.title}
+  </h1>
+
+  {briefing.summary && (
+    <p
+      data-editable-field="summary"
+      class="mt-3.5 break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]"
+    >
+      {briefing.summary}
+    </p>
+  )}
+
+  {hasSourceStrip && (
+    briefing.sourceFactSummary ? (
+      <details
+        class="group mt-5 border-t border-[var(--border-hairline)] pt-3.5"
+        data-testid="source-citation-details"
+      >
+        <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs [&::-webkit-details-marker]:hidden">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span class="font-semibold text-[var(--ink-muted)]">출처</span>
+            <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
+              {briefing.sourceName || '원문 링크'}
+            </span>
+          </div>
+          <div class="flex items-center gap-3">
+            {briefing.sourceUrl && (
+              <a
+                href={briefing.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+              >
+                <span>원문 열기</span>
+                <svg
+                  class="h-3 w-3 shrink-0"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M12 4L4.5 11.5" stroke-linecap="round" />
+                </svg>
+              </a>
+            )}
+            <span class="inline-flex items-center gap-1 font-medium text-[var(--ink-muted)] transition-colors duration-150 group-hover:text-[var(--ink-primary)]">
+              <span>요약</span>
+              <svg
+                class="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M5 7.5l5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </div>
+        </summary>
+        <p
+          data-editable-field="sourceFactSummary"
+          class="mt-2 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]"
+        >
+          {briefing.sourceFactSummary}
+        </p>
+      </details>
+    ) : (
+      <div class="mt-5 border-t border-[var(--border-hairline)] pt-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span class="font-semibold text-[var(--ink-muted)]">출처</span>
+            <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
+              {briefing.sourceName || '원문 링크'}
+            </span>
+          </div>
+          {briefing.sourceUrl && (
+            <a
+              href={briefing.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+            >
+              <span>원문 열기</span>
+              <svg
+                class="h-3 w-3 shrink-0"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M12 4L4.5 11.5" stroke-linecap="round" />
+              </svg>
+            </a>
+          )}
+        </div>
+      </div>
+    )
+  )}
+
+  {hasThreeStepSummary && (
+    <div
+      data-testid="three-step-summary"
+      class="mt-6 grid gap-3.5 md:grid-cols-3"
+    >
+      {briefing.surfaceNews && (
+        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+          <div class="text-xs font-bold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
+          <p
+            data-editable-field="surfaceNews"
+            class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]"
+          >
+            {briefing.surfaceNews}
+          </p>
+        </div>
+      )}
+      {briefing.hiddenMechanism && (
+        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+          <div class="text-xs font-bold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
+          <p
+            data-editable-field="hiddenMechanism"
+            class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
+          >
+            {briefing.hiddenMechanism}
+          </p>
+        </div>
+      )}
+      {briefing.secondOrderImpact && (
+        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+          <div class="text-xs font-bold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
+          <p
+            data-editable-field="secondOrderImpact"
+            class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
+          >
+            {briefing.secondOrderImpact}
+          </p>
+        </div>
+      )}
+    </div>
+  )}
+</header>

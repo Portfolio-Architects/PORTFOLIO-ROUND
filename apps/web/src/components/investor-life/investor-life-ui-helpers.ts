@@ -153,6 +153,43 @@ export const ALLOC_KEYS: ReadonlyArray<keyof PortfolioAllocation> = [
   'highRiskPct',
 ];
 
+const ALLOC_ADJUST_ORDER: ReadonlyArray<keyof PortfolioAllocation> = [
+  'cashPct',
+  'usStockPct',
+  'krStockPct',
+  'highRiskPct',
+];
+
+/**
+ * Pure portfolio allocation adjuster keeping the 4 weights within [0, 100] and summing to 100.
+ * Returns null if the target weight is already at the clamped boundary (no-op).
+ */
+export function computeAdjustedAllocation(
+  allocation: PortfolioAllocation,
+  key: keyof PortfolioAllocation,
+  delta: number,
+): PortfolioAllocation | null {
+  const current = allocation[key];
+  const nextVal = Math.max(0, Math.min(100, current + delta));
+  if (nextVal === current) return null;
+
+  const updated: PortfolioAllocation = { ...allocation, [key]: nextVal };
+  let remaining = nextVal - current;
+  for (const otherKey of ALLOC_ADJUST_ORDER) {
+    if (otherKey === key || remaining === 0) continue;
+    if (remaining > 0) {
+      const take = Math.min(updated[otherKey], remaining);
+      updated[otherKey] -= take;
+      remaining -= take;
+    } else {
+      const add = Math.min(100 - updated[otherKey], -remaining);
+      updated[otherKey] += add;
+      remaining += add;
+    }
+  }
+  return updated;
+}
+
 const DIALOG_FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 

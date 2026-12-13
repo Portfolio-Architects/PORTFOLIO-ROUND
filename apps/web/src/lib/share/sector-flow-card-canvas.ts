@@ -1,5 +1,5 @@
 import type { SectorFlowDirection, SectorFlowPeriod } from '../sector-flow.js';
-import { FLOW_PERIOD_LABELS } from './share-codec.js';
+import { FLOW_PERIOD_LABELS } from './share-codec-core.js';
 import {
   CANVAS_MONO_FONT,
   CANVAS_SANS_FONT,

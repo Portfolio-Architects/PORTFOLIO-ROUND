@@ -111,16 +111,29 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
       }
       const hubPanel = page.getByTestId('il-hub-panel');
       if (await hubPanel.isVisible()) {
-        if (guard % 4 === 0) {
-          const enabledAction = page
-            .locator('[data-testid^="il-hub-action-"]:not([disabled])')
-            .first();
-          if (await enabledAction.isVisible()) {
-            await enabledAction.click();
-            continue;
+        const autoAdvancing = (await hubPanel.getAttribute('data-auto-advancing')) === 'true';
+        if (autoAdvancing) {
+          const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+          if (await skipOverlay.isVisible()) {
+            await skipOverlay.click();
+          } else {
+            await page.getByTestId('il-living-canvas').click();
           }
+          continue;
         }
-        await page.getByTestId('il-advance-time-btn').click();
+        const skipAdvanceBtn = page.getByTestId('il-hub-skip-advance');
+        if (await skipAdvanceBtn.isVisible()) {
+          await skipAdvanceBtn.click();
+          continue;
+        }
+        const enabledAction = page
+          .locator('[data-testid^="il-hub-action-"]:not([disabled])')
+          .first();
+        if (await enabledAction.isVisible()) {
+          await enabledAction.click();
+          continue;
+        }
+        await page.waitForTimeout(50);
         continue;
       }
       const choices = page.locator('[data-testid^="il-choice-"]');

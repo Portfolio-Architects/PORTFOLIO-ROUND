@@ -1,39 +1,12 @@
-import { createElement, useId, useMemo } from 'react';
-import type {
-  AvatarCustomization,
-  AvatarPortraitSpec,
-  DioramaSceneSpec,
-} from '../../lib/investor-life/avatar-diorama.js';
+import { useId, useMemo } from 'react';
+import type { DioramaSceneSpec } from '../../lib/investor-life/avatar-diorama.js';
 import {
   buildDioramaSvgTree,
-  buildMakerStageSvgTree,
-  buildPortraitSvgTree,
   DIORAMA_CSS_PALETTE,
   DIORAMA_VIEWBOX,
-  MAKER_STAGE_VIEWBOX,
-  PORTRAIT_VIEWBOX,
-  type SvgNode,
 } from '../../lib/investor-life/diorama-svg-builder.js';
-
-function renderSvgNode(node: SvgNode, key: string): ReturnType<typeof createElement> {
-  const props: Record<string, unknown> = { key };
-  if (node.attrs) {
-    for (const [attrKey, val] of Object.entries(node.attrs)) {
-      if (val !== undefined) {
-        props[attrKey] = val;
-      }
-    }
-  }
-  const children =
-    node.children && node.children.length > 0
-      ? node.children.map((child, idx) => renderSvgNode(child, `${key}-${idx}`))
-      : undefined;
-  return createElement(node.tag, props, children);
-}
-
-function sanitizeClipId(rawId: string, prefix: string): string {
-  return `${prefix}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-}
+import { getHabitTotalCount } from '../../lib/investor-life/habit-traces.js';
+import { renderSvgNode, sanitizeClipId } from './InvestorLifePortraitSvg.tsx';
 
 export type DioramaStageVariant = 'living' | 'play' | 'hub' | 'album' | 'modal';
 
@@ -61,6 +34,7 @@ export function InvestorLifeDioramaStage({
   );
 
   const companionCount = (spec.hasPartnerInHome ? 1 : 0) + (spec.hasYoungChild ? 1 : 0);
+  const habitTotal = getHabitTotalCount(spec.habitTraces);
   const ariaLabel = `${spec.year}년 ${spec.age}세 ${spec.ageStageLabel} ${spec.eraDisplayName} ${spec.housingLabel} 캐릭터와 방 무대`;
   const isLiving = variant === 'living' || variant === 'play' || variant === 'hub';
 
@@ -83,6 +57,12 @@ export function InvestorLifeDioramaStage({
       data-avatar-face={spec.avatar.faceDetail}
       data-weather={spec.weather}
       data-companion-count={companionCount}
+      data-activity={spec.reaction?.activity ?? 'idle'}
+      data-pose={spec.ageStage === 'baby' ? 'stand' : (spec.reaction?.pose ?? 'stand')}
+      data-lighting={spec.reaction?.lighting ?? 'default'}
+      data-visitor={spec.ageStage === 'baby' ? 'none' : (spec.reaction?.visitor ?? 'none')}
+      data-habit-total={habitTotal}
+      data-reaction-key={spec.reaction?.reactionKey ?? 'none'}
       className={`${isLiving ? 'h-full w-full' : 'shrink-0'} ${className}`.trim()}
     >
       <div
@@ -124,74 +104,5 @@ export function InvestorLifeDioramaStage({
         </figcaption>
       )}
     </figure>
-  );
-}
-
-export interface InvestorLifeAvatarPortraitProps {
-  spec: AvatarPortraitSpec;
-  size?: number;
-  className?: string;
-  testId?: string;
-  label?: string;
-}
-
-export function InvestorLifeAvatarPortrait({
-  spec,
-  size = 44,
-  className = '',
-  testId,
-  label,
-}: InvestorLifeAvatarPortraitProps) {
-  const rawId = useId();
-  const clipId = sanitizeClipId(rawId, 'il-port');
-
-  const nodes = useMemo(
-    () => buildPortraitSvgTree(spec, DIORAMA_CSS_PALETTE, clipId),
-    [spec, clipId],
-  );
-
-  return (
-    <svg
-      data-testid={testId}
-      data-avatar-gender={spec.avatar.gender}
-      data-avatar-hair={spec.avatar.hair}
-      data-avatar-face={spec.avatar.faceDetail}
-      data-age-stage={spec.ageStage}
-      viewBox={PORTRAIT_VIEWBOX}
-      width={size}
-      height={size}
-      role="img"
-      aria-label={label ?? `${spec.age}세 캐릭터 초상`}
-      className={`block shrink-0 ${className}`.trim()}
-    >
-      {nodes.map((node, idx) => renderSvgNode(node, `p-${idx}`))}
-    </svg>
-  );
-}
-
-export interface InvestorLifeMakerPreviewSvgProps {
-  avatar: AvatarCustomization;
-  className?: string;
-}
-
-export function InvestorLifeMakerPreviewSvg({
-  avatar,
-  className = '',
-}: InvestorLifeMakerPreviewSvgProps) {
-  const nodes = useMemo(() => buildMakerStageSvgTree(avatar, DIORAMA_CSS_PALETTE), [avatar]);
-
-  return (
-    <svg
-      data-testid="il-maker-preview-svg"
-      data-age-stage="baby"
-      data-avatar-gender={avatar.gender}
-      viewBox={MAKER_STAGE_VIEWBOX}
-      role="img"
-      aria-label="0세 아기 미리보기"
-      preserveAspectRatio="xMidYMid meet"
-      className={`il-diorama-svg block h-full w-full overflow-visible ${className}`.trim()}
-    >
-      {nodes.map((node, idx) => renderSvgNode(node, `m-${idx}`))}
-    </svg>
   );
 }

@@ -4,7 +4,7 @@ import {
   formatSignedPct,
   type TaxSavingAccountsScorecardShare,
   type UsStockTaxScorecardShare,
-} from '../../lib/share/share-codec.js';
+} from '../../lib/share/share-codec-core.js';
 import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
 
 export type ToolSharedBenchmarkBannerProps =

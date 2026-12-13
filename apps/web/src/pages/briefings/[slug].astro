@@ -3,20 +3,17 @@ import {
   CHECKPOINT_STATUS_LABELS,
   formatCompanyTickerBadge,
   getResearchTopicForSector,
-  IMPACT_DIRECTION_LABELS,
   isFeatureEnabled,
-  THESIS_STATUS_LABELS,
   type CheckpointStatus,
-  type ThesisStatus,
 } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import AdSlot from '../../components/AdSlot.astro';
+import BriefingHeaderDeck from '../../components/BriefingHeaderDeck.astro';
 import { BriefingInlineEditor } from '../../components/BriefingInlineEditor.tsx';
+import BriefingSupplementalSections from '../../components/BriefingSupplementalSections.astro';
+import BriefingTocSidebar from '../../components/BriefingTocSidebar.astro';
 import { ScenarioFlipCard, type ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
-import BriefingShareBar from '../../components/share/BriefingShareBar.astro';
-import { StockRsiChart } from '../../components/StockRsiChart.tsx';
 import { resolveResearchSectorOgImage } from '../../lib/share/og-meta.js';
-import { buildBriefingShareUrl } from '../../lib/share/share-codec.js';
+import { buildBriefingShareUrl } from '../../lib/share/share-codec-core.js';
 import { parseBriefingShareRef } from '../../lib/share/share-og.js';
 import {
   getDbFromLocals,
@@ -92,44 +89,8 @@ for (const linkedFollowup of briefing.followupBriefings) {
   }
 }
 
-type FollowupTimelineItem =
-  | {
-      kind: 'log';
-      date: string;
-      logIdx: number;
-      tag: string;
-      note: string;
-    }
-  | {
-      kind: 'briefing';
-      date: string;
-      slug: string;
-      title: string;
-      excerpt: string;
-      readingMinutes: number;
-    };
-
-const followupTimelineItems: FollowupTimelineItem[] = [
-  ...briefing.followupLogs.map((log, logIdx) => ({
-    kind: 'log' as const,
-    date: log.date,
-    logIdx,
-    tag: log.tag,
-    note: log.note,
-  })),
-  ...briefing.followupBriefings.map((fb) => ({
-    kind: 'briefing' as const,
-    date: fb.publishedAt.slice(0, 10),
-    slug: fb.slug,
-    title: fb.title,
-    excerpt: fb.excerpt,
-    readingMinutes: fb.readingMinutes,
-  })),
-].sort((a, b) => {
-  if (a.date !== b.date) return a.date.localeCompare(b.date);
-  if (a.kind === b.kind) return 0;
-  return a.kind === 'log' ? -1 : 1;
-});
+const hasFollowupTimeline =
+  briefing.followupLogs.length > 0 || briefing.followupBriefings.length > 0;
 
 const listedCompanies = briefing.companies.filter(
   (c) => c.entityType === 'listed_stock' && c.tvSymbol && c.ticker,
@@ -194,27 +155,9 @@ const comparisonStocks: ScenarioStockInput[] =
         };
       })
     : [];
-const pressureEdges = briefing.edges.filter(
-  (e) => e.impactDirection === 'pressure' || e.impactDirection === 'watch',
-);
-const benefitEdges = briefing.edges.filter((e) => e.impactDirection === 'benefit');
-
-function thesisColorVar(status: ThesisStatus): string {
-  if (status === 'playing_out') return 'var(--semantic-benefit)';
-  if (status === 'wrong') return 'var(--semantic-pressure)';
-  if (status === 'revised') return 'var(--sector-cobalt)';
-  return 'var(--semantic-watch)';
-}
-
 function checkpointColorVar(status: CheckpointStatus): string {
   if (status === 'ok') return 'var(--semantic-benefit)';
   if (status === 'broken') return 'var(--semantic-pressure)';
-  return 'var(--semantic-watch)';
-}
-
-function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
-  if (dir === 'benefit') return 'var(--semantic-benefit)';
-  if (dir === 'pressure') return 'var(--semantic-pressure)';
   return 'var(--semantic-watch)';
 }
 
@@ -379,222 +322,14 @@ if (editorAuth.authenticated || openEditorInitial) {
       data-usdkrw={usdKrwRate ? String(usdKrwRate) : undefined}
     >
       <!-- 1. Editorial Header, Compact Source Strip & 3-Step Quick Context Deck -->
-      <header
-        class={`border-b border-[var(--border-ink)] ${hasSourceStrip && !hasThreeStepSummary ? 'pb-4' : 'pb-7'}`}
-      >
-        <div class="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-2 text-xs leading-[1.4]">
-          {sector && (
-            <a
-              href={researchTopicHref}
-              class="font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
-            >
-              {sector.displayLabel}
-            </a>
-          )}
-          {briefing.parentBriefing && (
-            <span class="font-medium text-[var(--ink-secondary)]">이어지는 글</span>
-          )}
-          {briefing.thesisStatus !== 'none' && (
-            <span
-              data-testid="detail-thesis-status"
-              class="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface-recessed)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)]"
-            >
-              <span
-                class="h-1.5 w-1.5 rounded-full"
-                style={`background-color: ${thesisColorVar(briefing.thesisStatus)}`}
-              />
-              <span>{THESIS_STATUS_LABELS[briefing.thesisStatus]}</span>
-            </span>
-          )}
-          <span
-            data-editor-unlock-trigger
-            class="font-mono-num touch-manipulation select-none text-[var(--ink-muted)]"
-          >
-            {briefing.publishedAt.slice(0, 10)}
-          </span>
-          <span class="text-[var(--ink-muted)]">
-            읽는 시간 <span class="font-mono-num">{briefing.readingMinutes}</span>분
-          </span>
-          {latestPostPublishFollowupDate && (
-            <a
-              href="#followup-logs"
-              class="rounded-md bg-[var(--surface-accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
-            >
-              후속 업데이트{' '}
-              <span class="font-mono-num">{latestPostPublishFollowupDate.replace(/-/g, '.')}</span>
-            </a>
-          )}
-        </div>
-
-        {briefing.parentBriefing && (
-          <div
-            data-testid="parent-briefing-link"
-            class="mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs leading-[1.5] text-[var(--ink-secondary)]"
-          >
-            <span class="shrink-0 font-semibold text-[var(--ink-muted)]">이전 글</span>
-            <a
-              href={`/briefings/${briefing.parentBriefing.slug}`}
-              class="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
-            >
-              {briefing.parentBriefing.title}
-            </a>
-            <span class="font-mono-num text-[11px] text-[var(--ink-muted)]">
-              {briefing.parentBriefing.publishedAt.slice(0, 10)}
-            </span>
-          </div>
-        )}
-
-        <h1
-          data-editable-field="title"
-          class="font-editorial-serif break-keep text-[25px] font-bold leading-[1.32] tracking-[-0.03em] text-[var(--ink-primary)] [text-wrap:balance] sm:text-[32px]"
-        >
-          {briefing.title}
-        </h1>
-
-        {briefing.summary && (
-          <p
-            data-editable-field="summary"
-            class="mt-3.5 break-keep text-left text-[15.5px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[16.5px]"
-          >
-            {briefing.summary}
-          </p>
-        )}
-
-        <!-- Optional Editorial Source Citation Strip (Hairline-framed; summary collapsed by default to avoid duplicating intro) -->
-        {hasSourceStrip && (
-          briefing.sourceFactSummary ? (
-            <details
-              class="group mt-5 border-t border-[var(--border-hairline)] pt-3.5"
-              data-testid="source-citation-details"
-            >
-              <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs [&::-webkit-details-marker]:hidden">
-                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span class="font-semibold text-[var(--ink-muted)]">출처</span>
-                  <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
-                    {briefing.sourceName || '원문 링크'}
-                  </span>
-                </div>
-                <div class="flex items-center gap-3">
-                  {briefing.sourceUrl && (
-                    <a
-                      href={briefing.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
-                    >
-                      <span>원문 열기</span>
-                      <svg
-                        class="h-3 w-3 shrink-0"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        aria-hidden="true"
-                      >
-                        <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
-                        <path d="M12 4L4.5 11.5" stroke-linecap="round" />
-                      </svg>
-                    </a>
-                  )}
-                  <span class="inline-flex items-center gap-1 font-medium text-[var(--ink-muted)] transition-colors duration-150 group-hover:text-[var(--ink-primary)]">
-                    <span>요약</span>
-                    <svg
-                      class="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-open:rotate-180"
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 7.5l5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  </span>
-                </div>
-              </summary>
-              <p
-                data-editable-field="sourceFactSummary"
-                class="mt-2 break-keep text-left text-[12.5px] leading-[1.65] text-[var(--ink-muted)]"
-              >
-                {briefing.sourceFactSummary}
-              </p>
-            </details>
-          ) : (
-            <div class="mt-5 border-t border-[var(--border-hairline)] pt-3.5">
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span class="font-semibold text-[var(--ink-muted)]">출처</span>
-                  <span data-editable-field="sourceName" class="font-medium text-[var(--ink-primary)]">
-                    {briefing.sourceName || '원문 링크'}
-                  </span>
-                </div>
-                {briefing.sourceUrl && (
-                  <a
-                    href={briefing.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
-                  >
-                    <span>원문 열기</span>
-                    <svg
-                      class="h-3 w-3 shrink-0"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                      aria-hidden="true"
-                    >
-                      <path d="M6 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
-                      <path d="M12 4L4.5 11.5" stroke-linecap="round" />
-                    </svg>
-                  </a>
-                )}
-              </div>
-            </div>
-          )
-        )}
-
-        <!-- Optional Compact 3-Step Causal Summary (Matte sand editorial blocks) -->
-        {hasThreeStepSummary && (
-          <div
-            data-testid="three-step-summary"
-            class="mt-6 grid gap-3.5 md:grid-cols-3"
-          >
-            {briefing.surfaceNews && (
-              <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
-                <div class="text-xs font-bold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
-                <p
-                  data-editable-field="surfaceNews"
-                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]"
-                >
-                  {briefing.surfaceNews}
-                </p>
-              </div>
-            )}
-            {briefing.hiddenMechanism && (
-              <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
-                <div class="text-xs font-bold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
-                <p
-                  data-editable-field="hiddenMechanism"
-                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
-                >
-                  {briefing.hiddenMechanism}
-                </p>
-              </div>
-            )}
-            {briefing.secondOrderImpact && (
-              <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
-                <div class="text-xs font-bold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
-                <p
-                  data-editable-field="secondOrderImpact"
-                  class="mt-2 break-keep text-left text-[13.5px] leading-[1.68] text-[var(--ink-primary)]"
-                >
-                  {briefing.secondOrderImpact}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </header>
+      <BriefingHeaderDeck
+        briefing={briefing}
+        sector={sector}
+        researchTopicHref={researchTopicHref}
+        hasSourceStrip={hasSourceStrip}
+        hasThreeStepSummary={hasThreeStepSummary}
+        latestPostPublishFollowupDate={latestPostPublishFollowupDate}
+      />
 
       <!-- 2. Mobile Collapsible TOC directly above main prose (< lg) -->
       {hasTocNavigation && (
@@ -636,7 +371,7 @@ if (editorAuth.authenticated || openEditorInitial) {
                   </a>
                 </li>
               )}
-              {followupTimelineItems.length > 0 && (
+              {hasFollowupTimeline && (
                 <li>
                   <a
                     href="#followup-logs"
@@ -760,470 +495,36 @@ if (editorAuth.authenticated || openEditorInitial) {
         </section>
       )}
 
-      <!-- 5. Living Hypothesis Follow-up & Post-Mortem Timeline -->
-      {followupTimelineItems.length > 0 && (
-        <section
-          id="followup-logs"
-          data-testid="followup-timeline"
-          class="border-t border-[var(--border-ink)] pt-8"
-        >
-          <h2 class="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
-            이어지는 글
-          </h2>
-          <ol class="mt-5 space-y-6 border-l border-[var(--border-strong)] pl-5">
-            {followupTimelineItems.map((entry) =>
-              entry.kind === 'log' ? (
-                <li class="relative">
-                  <span
-                    aria-hidden="true"
-                    class="absolute top-1.5 -left-[24.5px] h-2 w-2 rounded-full bg-[var(--brand-coral)]"
-                  />
-                  <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                      data-editable-field={`followup:${entry.logIdx}:date`}
-                      class="font-mono-num font-bold text-[var(--ink-primary)]"
-                    >
-                      {entry.date}
-                    </span>
-                    {entry.tag && (
-                      <span
-                        data-editable-field={`followup:${entry.logIdx}:tag`}
-                        class="rounded-md bg-[var(--surface-recessed)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
-                      >
-                        {entry.tag}
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    data-editable-field={`followup:${entry.logIdx}:note`}
-                    class="mt-1.5 break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]"
-                  >
-                    {entry.note}
-                  </p>
-                </li>
-              ) : (
-                <li class="relative" data-testid={`followup-briefing-${entry.slug}`}>
-                  <span
-                    aria-hidden="true"
-                    class="absolute top-1.5 -left-[24.5px] h-2 w-2 rounded-full bg-[var(--brand-coral)]"
-                  />
-                  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
-                    <span class="font-mono-num font-bold text-[var(--ink-primary)]">
-                      {entry.date}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      읽는 시간 <span class="font-mono-num">{entry.readingMinutes}</span>분
-                    </span>
-                  </div>
-                  <h3 class="font-editorial-serif mt-1.5 break-keep text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
-                    <a
-                      href={`/briefings/${entry.slug}`}
-                      class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
-                    >
-                      {entry.title}
-                    </a>
-                  </h3>
-                  {entry.excerpt && (
-                    <p class="mt-1.5 line-clamp-2 break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]">
-                      {entry.excerpt}
-                    </p>
-                  )}
-                  <a
-                    href={`/briefings/${entry.slug}`}
-                    class="mt-2 inline-block text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-                  >
-                    전문 읽기
-                  </a>
-                </li>
-              ),
-            )}
-          </ol>
-        </section>
-      )}
-
-      {briefing.parentBriefing && (
-        <section
-          data-testid="parent-briefing-footer"
-          class="border-t border-[var(--border-hairline)] pt-6"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-            <span class="font-semibold text-[var(--ink-muted)]">이 글의 이전 분석</span>
-            <span class="font-mono-num text-[var(--ink-muted)]">
-              {briefing.parentBriefing.publishedAt.slice(0, 10)}
-            </span>
-          </div>
-          <a
-            href={`/briefings/${briefing.parentBriefing.slug}`}
-            class="font-editorial-serif mt-1.5 block break-keep text-[16px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
-          >
-            {briefing.parentBriefing.title}
-          </a>
-        </section>
-      )}
-
-      <BriefingShareBar
-        slug={briefing.slug}
-        sectorCode={briefing.sectorCode}
-        sectorLabel={sector?.displayLabel || '리서치'}
-        accentHex={sector?.colorHex}
-        title={briefing.title}
-        publishedDate={publishedDateOnly.replace(/-/g, '.')}
-        takeaway={effectiveBaseScenario || briefingOgDescription || briefing.title}
-        checkpoints={cardCheckpoints}
-        companies={cardCompanies}
-        shareUrl={briefingShareUrl}
-        fromSharedLink={isSharedLanding}
+      <BriefingSupplementalSections
+        briefing={briefing}
+        texts={texts}
+        sector={sector}
+        researchTopic={researchTopic}
+        researchTopicHref={researchTopicHref}
+        enableMap={enableMap}
+        enableCompanyPages={enableCompanyPages}
+        publishedDateOnly={publishedDateOnly}
+        effectiveBaseScenario={effectiveBaseScenario}
+        briefingOgDescription={briefingOgDescription}
+        cardCheckpoints={cardCheckpoints}
+        cardCompanies={cardCompanies}
+        briefingShareUrl={briefingShareUrl}
+        isSharedLanding={isSharedLanding}
+        listedCompanies={listedCompanies}
+        firstListedChart={firstListedChart}
       />
-
-      <!-- 6. Conditional Legacy Blocks (Hidden by default before AdSense approval!) -->
-      {enableMap && briefing.issue && briefing.edges.length > 0 && (
-        <section
-          data-testid="briefing-legacy-minimap"
-          class="border-t border-[var(--border-hairline)] pt-8"
-        >
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-[17px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)]">
-              이슈 연결 흐름 요약
-            </h2>
-            <a
-              href={`/map?issue=${encodeURIComponent(briefing.issue.slug)}`}
-              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-            >
-              인터랙티브 연결 지도 열기
-            </a>
-          </div>
-          <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-11">
-            <div class="md:col-span-4">
-              <div class="flex items-center justify-between border-b border-[var(--border-ink)] pb-1.5 text-xs font-semibold text-[var(--semantic-pressure)]">
-                <span>원가부담·압박 및 관찰</span>
-                <span class="font-mono-num">{pressureEdges.length}</span>
-              </div>
-              <div class="divide-y divide-[var(--border-hairline)]">
-                {pressureEdges.map((e) => {
-                  const colorVar = directionColorVar(e.impactDirection);
-                  return (
-                    <div class="py-3 text-xs">
-                      <div class="flex items-center justify-between gap-2">
-                        {e.entityType === 'listed_stock' && e.ticker ? (
-                          <a
-                            href={
-                              enableCompanyPages
-                                ? `/companies/${e.market.toLowerCase()}/${encodeURIComponent(e.ticker)}`
-                                : `/?q=${encodeURIComponent(e.ticker)}`
-                            }
-                            class="font-bold text-[var(--ink-primary)] hover:underline"
-                          >
-                            {e.nameKo}{' '}
-                            <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                              {e.tvSymbol}
-                            </span>
-                          </a>
-                        ) : (
-                          <span class="font-semibold text-[var(--ink-secondary)]">
-                            {e.nameKo}{' '}
-                            <span class="rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-1 py-0.5 text-[10px]">
-                              비상장
-                            </span>
-                          </span>
-                        )}
-                        <span class="text-[11px] font-semibold" style={`color: ${colorVar}`}>
-                          {IMPACT_DIRECTION_LABELS[e.impactDirection]}
-                        </span>
-                      </div>
-                      <p class="mt-1.5 leading-[1.55] text-[var(--ink-secondary)]">{e.rationale}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div class="rounded-xl border-2 border-[var(--ink-primary)] bg-[var(--surface-content)] p-3.5 text-left md:col-span-3 md:self-center">
-              <div class="text-[11px] font-semibold text-[var(--ink-secondary)]">중심 이슈</div>
-              <div class="mt-1 text-xs font-bold leading-[1.45] text-[var(--ink-primary)]">
-                {briefing.issue.title}
-              </div>
-            </div>
-
-            <div class="md:col-span-4">
-              <div class="flex items-center justify-between border-b border-[var(--border-ink)] pb-1.5 text-xs font-semibold text-[var(--semantic-benefit)]">
-                <span>2차 수혜·반사이익</span>
-                <span class="font-mono-num">{benefitEdges.length}</span>
-              </div>
-              <div class="divide-y divide-[var(--border-hairline)]">
-                {benefitEdges.map((e) => (
-                  <div class="py-3 text-xs">
-                    <div class="flex items-center justify-between gap-2">
-                      {e.entityType === 'listed_stock' && e.ticker ? (
-                        <a
-                          href={
-                            enableCompanyPages
-                              ? `/companies/${e.market.toLowerCase()}/${encodeURIComponent(e.ticker)}`
-                              : `/?q=${encodeURIComponent(e.ticker)}`
-                          }
-                          class="font-bold text-[var(--ink-primary)] hover:underline"
-                        >
-                          {e.nameKo}{' '}
-                          <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                            {e.tvSymbol}
-                          </span>
-                        </a>
-                      ) : (
-                        <span class="font-semibold text-[var(--ink-secondary)]">
-                          {e.nameKo}{' '}
-                          <span class="rounded border border-dashed border-[var(--border-strong)] bg-[var(--surface-recessed)] px-1 py-0.5 text-[10px]">
-                            비상장
-                          </span>
-                        </span>
-                      )}
-                      <span class="text-[11px] font-semibold text-[var(--semantic-benefit)]">
-                        {IMPACT_DIRECTION_LABELS[e.impactDirection]}
-                      </span>
-                    </div>
-                    <p class="mt-1.5 leading-[1.55] text-[var(--ink-secondary)]">{e.rationale}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {enableCompanyPages && listedCompanies.length > 0 && (
-        <section
-          data-testid="briefing-legacy-tradingview"
-          class="border-t border-[var(--border-hairline)] pt-8"
-        >
-          <h2 class="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)]">
-            관련 종목 주가
-          </h2>
-
-          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-            {listedCompanies.map((comp, idx) => (
-              <details
-                open={idx === 0}
-                data-stock-chart-details={idx > 0 ? '' : undefined}
-                data-tv-symbol={idx > 0 ? comp.tvSymbol! : undefined}
-                class="py-4"
-              >
-                <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                  <span class="flex flex-wrap items-center gap-2">
-                    <span>{comp.nameKo}</span>
-                    <span class="font-mono-num text-xs font-semibold text-[var(--accent-ink)]">
-                      {comp.tvSymbol}
-                    </span>
-                    {comp.impactDirection && (
-                      <span
-                        class="text-xs font-semibold"
-                        style={`color: ${directionColorVar(comp.impactDirection)}`}
-                      >
-                        {IMPACT_DIRECTION_LABELS[comp.impactDirection]}
-                      </span>
-                    )}
-                  </span>
-                  <a
-                    href={`/companies/${comp.market.toLowerCase()}/${encodeURIComponent(comp.ticker!)}`}
-                    class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-                  >
-                    기업 상세 보기
-                  </a>
-                </summary>
-                <div class="mt-4">
-                  <StockRsiChart
-                    client:visible
-                    tvSymbol={comp.tvSymbol!}
-                    companyName={comp.nameKo}
-                    initialSnapshot={idx === 0 ? firstListedChart : undefined}
-                    compact={true}
-                  />
-                </div>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <!-- 7. Related Company Tags (Routes to /?q=... when company pages are disabled) -->
-      {briefing.companies.length > 0 && (
-        <section class="border-t border-[var(--border-hairline)] pt-7">
-          <h2 class="mb-3 text-xs font-bold text-[var(--ink-primary)]">관련 기업 · 밸류체인 태그</h2>
-          <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2.5">
-            {briefing.companies.map((c) => {
-              const dirLabel = c.impactDirection ? IMPACT_DIRECTION_LABELS[c.impactDirection] : null;
-              if (c.entityType === 'listed_stock' && c.ticker) {
-                const href = enableCompanyPages
-                  ? `/companies/${c.market.toLowerCase()}/${encodeURIComponent(c.ticker)}`
-                  : `/?q=${encodeURIComponent(c.ticker)}`;
-                return (
-                  <a
-                    href={href}
-                    data-detail-company-chip="listed_stock"
-                    class="inline-flex items-baseline gap-1.5 border-b border-[var(--border-strong)] pb-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
-                  >
-                    <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                      {formatCompanyTickerBadge({
-                        market: c.market,
-                        ticker: c.ticker,
-                        tvSymbol: c.tvSymbol,
-                      })}
-                    </span>
-                    <span>{c.nameKo}</span>
-                    {dirLabel && (
-                      <span
-                        class="text-[11px] font-semibold"
-                        style={`color: ${directionColorVar(c.impactDirection)}`}
-                      >
-                        {dirLabel}
-                      </span>
-                    )}
-                  </a>
-                );
-              }
-              return (
-                <span
-                  data-detail-company-chip="contextual_entity"
-                  class="inline-flex items-baseline gap-1.5 border-b border-dashed border-[var(--border-strong)] pb-0.5 text-xs text-[var(--ink-secondary)]"
-                >
-                  <span>{c.nameKo}</span>
-                  <span class="text-[11px] text-[var(--ink-muted)]">비상장</span>
-                  {dirLabel && (
-                    <span
-                      class="text-[11px] font-semibold"
-                      style={`color: ${directionColorVar(c.impactDirection)}`}
-                    >
-                      {dirLabel}
-                    </span>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <AdSlot texts={texts} placement="detail" />
-
-      <!-- 8. Same-Sector Related Reports & Research Topic Continuation -->
-      {briefing.relatedBriefings.length > 0 ? (
-        <section class="border-t border-[var(--border-ink)] pt-8">
-          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-              같은 섹터의 다른 리포트
-            </h2>
-            <a
-              href={researchTopicHref}
-              data-testid="detail-research-topic-link"
-              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-            >
-              {researchTopic ? `${researchTopic.label} 전체 보기` : '리서치 전체 보기'}
-            </a>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            {briefing.relatedBriefings.map((rel) => (
-              <a
-                href={`/briefings/${rel.slug}`}
-                class="group rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
-              >
-                <div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-                  <span class="font-medium text-[var(--ink-secondary)]">
-                    {rel.thesisStatus !== 'none'
-                      ? THESIS_STATUS_LABELS[rel.thesisStatus]
-                      : '리포트'}
-                  </span>
-                  <span class="font-mono-num">{rel.publishedAt.slice(0, 10)}</span>
-                </div>
-                <div class="font-editorial-serif mt-2 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                  {rel.title}
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-      ) : (
-        <section class="border-t border-[var(--border-hairline)] pt-6">
-          <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span class="font-semibold text-[var(--ink-secondary)]">
-              {researchTopic ? `${researchTopic.label} 주제의 다른 글도 이어서 읽어보세요.` : '다른 주제의 리서치 노트도 둘러보세요.'}
-            </span>
-            <a
-              href={researchTopicHref}
-              data-testid="detail-research-topic-link"
-              class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-            >
-              {researchTopic ? `${researchTopic.label} 모아보기` : '리서치 전체 보기'}
-            </a>
-          </div>
-        </section>
-      )}
     </article>
 
     <!-- Desktop Right Sticky TOC Panel (Matte sand block, zero border/shadow) -->
     {hasTocNavigation && (
-      <aside class="hidden lg:sticky lg:top-20 lg:block lg:self-start">
-        <div class="round-anchor-card p-5">
-          <nav aria-label="본문 목차">
-            <div class="border-b border-[var(--border-hairline)] pb-3">
-              <h2 class="font-editorial-serif text-[13px] font-bold text-[var(--ink-primary)]">목차</h2>
-            </div>
-            <ul class="mt-3.5 space-y-2 text-xs">
-              {toc.map((heading) => (
-                <li class={heading.level === 3 ? 'pl-3' : ''}>
-                  <a
-                    href={`#${heading.id}`}
-                    data-toc-link
-                    class="block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                  >
-                    {heading.text}
-                  </a>
-                </li>
-              ))}
-              {hasVerificationDeck && (
-                <li class="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
-                  <a
-                    href="#verification-deck"
-                    data-toc-link
-                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
-                  >
-                    핵심 요약과 체크포인트
-                  </a>
-                </li>
-              )}
-              {followupTimelineItems.length > 0 && (
-                <li>
-                  <a
-                    href="#followup-logs"
-                    data-toc-link
-                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
-                  >
-                    이어지는 글
-                  </a>
-                </li>
-              )}
-            </ul>
-          </nav>
-
-          <div class="mt-4 border-t border-[var(--border-hairline)] pt-3.5">
-            <button
-              type="button"
-              data-copy-link
-              data-copy-default-label="이 글 링크 복사"
-              data-share-url={briefingShareUrl}
-              data-share-slug={briefing.slug}
-              data-share-sector={briefing.sectorCode}
-              class="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
-            >
-              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path
-                  d="M8.5 11.5l3-3M7 13l-1.5 1.5a2.83 2.83 0 0 1-4-4L3 9m10-2l1.5-1.5a2.83 2.83 0 1 1 4 4L17 11"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span data-copy-label aria-live="polite">이 글 링크 복사</span>
-            </button>
-          </div>
-        </div>
-      </aside>
+      <BriefingTocSidebar
+        toc={toc}
+        hasVerificationDeck={hasVerificationDeck}
+        hasFollowupTimeline={hasFollowupTimeline}
+        briefingShareUrl={briefingShareUrl}
+        slug={briefing.slug}
+        sectorCode={briefing.sectorCode}
+      />
     )}
     </div>
   </div>

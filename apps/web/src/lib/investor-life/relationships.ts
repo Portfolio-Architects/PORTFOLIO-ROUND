@@ -162,7 +162,7 @@ export function createInitialRelationships(profile: BirthProfile): RelationshipM
     },
     {
       id: 'mentor',
-      roleLabel: '직장 멘토',
+      roleLabel: profile.birthYear + 23 < 1975 ? '일터 선배' : '직장 멘토',
       name: cast.mentor,
       closeness: 0,
       status: 'not_met',

@@ -17,9 +17,9 @@ export interface HubAxisMeta {
 }
 
 export const HUB_AXIS_LIST: readonly HubAxisMeta[] = [
-  { id: 'career', label: '일 커리어', shortLabel: '일', summary: '성과와 연봉, 이직과 독립을 직접 선택합니다' },
+  { id: 'career', label: '일과 진로', shortLabel: '일', summary: '성과와 급여, 이직과 독립을 직접 선택합니다' },
   { id: 'assets', label: '자산 주거', shortLabel: '자산', summary: '자산 배분과 집, 대출과 생활비를 관리합니다' },
-  { id: 'relations', label: '인간관계', shortLabel: '관계', summary: '가족과 단짝, 멘토와 반려자의 인연을 챙깁니다' },
+  { id: 'relations', label: '인간관계', shortLabel: '관계', summary: '가족과 단짝, 선배와 반려자의 인연을 챙깁니다' },
   { id: 'growth', label: '성장 도전', shortLabel: '성장', summary: '건강과 공부, 자격증과 큰 도전을 실행합니다' },
 ] as const;
 

@@ -19,7 +19,8 @@ interface PlateImageSnapshot {
   alt: string;
 }
 
-const DARK_WATERCOLOR_FILTER = 'dark:brightness-[0.84] dark:contrast-[1.04] dark:sepia-[0.06]';
+const DARK_WATERCOLOR_FILTER =
+  'dark:brightness-[0.76] dark:contrast-[1.06] dark:sepia-[0.09] dark:saturate-[0.94]';
 
 export function InvestorLifeScenePlate({
   art,

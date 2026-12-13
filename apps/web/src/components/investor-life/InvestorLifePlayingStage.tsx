@@ -16,6 +16,12 @@ import {
   getInvestDepthTier,
 } from '../../lib/investor-life/era-context.js';
 import {
+  buildCuratedHubDeck,
+  reconcileFrozenHubDeck,
+  type CuratedHubDeck,
+  type CuratedHubTile,
+} from '../../lib/investor-life/hub-deck.js';
+import {
   deriveActiveForeshadowing,
   deriveEventMemoryLine,
   detectEventAtmosphere,
@@ -23,13 +29,14 @@ import {
   type ResultBeatPayload,
 } from '../../lib/investor-life/story-immersion.js';
 import type {
-  HubAxisId,
   LifeSimState,
   LifeStats,
   PortfolioAllocation,
+  StageReactionState,
 } from '../../lib/investor-life/types.js';
 import { InvestorLifeDioramaStage } from './InvestorLifeDioramaSvg.tsx';
 import { InvestorLifeDrawer, type DrawerTabId } from './InvestorLifeDrawer.tsx';
+import type { HubMoreFocusSection } from './InvestorLifeHubMoreSheet.tsx';
 import { InvestorLifeHubPanel } from './InvestorLifeHubPanel.tsx';
 import { InvestorLifeHud } from './InvestorLifeHud.tsx';
 import {
@@ -40,11 +47,14 @@ import {
 export interface InvestorLifePlayingStageProps {
   simState: LifeSimState;
   pendingBeat: ResultBeatPayload | null;
+  stageReaction: StageReactionState | null;
+  isAutoAdvancing: boolean;
   onDismissBeat: () => void;
   onChoose: (choiceId: string) => void;
   onRunHubAction: (actionId: string) => void;
-  onAdvanceYears: (years: number) => void;
-  onApplyPreset: (allocation: PortfolioAllocation) => void;
+  onSkipRemainingAndAdvance: () => void;
+  onFlushAutoAdvance: () => void;
+  onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
   onAdjustAllocation: (key: keyof PortfolioAllocation, delta: number) => void;
   onQuickBuyHome: () => void;
   onQuickSellHome: () => void;
@@ -54,10 +64,13 @@ export interface InvestorLifePlayingStageProps {
 export default function InvestorLifePlayingStage({
   simState,
   pendingBeat,
+  stageReaction,
+  isAutoAdvancing,
   onDismissBeat,
   onChoose,
   onRunHubAction,
-  onAdvanceYears,
+  onSkipRemainingAndAdvance,
+  onFlushAutoAdvance,
   onApplyPreset,
   onAdjustAllocation,
   onQuickBuyHome,
@@ -66,7 +79,9 @@ export default function InvestorLifePlayingStage({
 }: InvestorLifePlayingStageProps) {
   const [activeDrawer, setActiveDrawer] = useState<DrawerTabId | 'none'>('none');
   const [chronicleSubTab, setChronicleSubTab] = useState<'log' | 'ledger'>('log');
-  const [activeHubAxis, setActiveHubAxis] = useState<HubAxisId>('career');
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [moreSheetFocus, setMoreSheetFocus] = useState<HubMoreFocusSection>('default');
+  const [moreSheetFocusKey, setMoreSheetFocusKey] = useState(0);
   const [confirmRestart, setConfirmRestart] = useState(false);
 
   // Body scroll lock & Escape dismissal while unified drawer is open
@@ -103,19 +118,70 @@ export default function InvestorLifePlayingStage({
     };
   }, [confirmRestart]);
 
+  const isHubMode = !pendingBeat && simState.turnMode === 'hub' && !simState.currentEvent;
+
+  // Period-frozen 6-tile snapshot so 1st selection never causes tiles to jump before 2nd pick
+  const hubEntryKey = isHubMode
+    ? `${simState.profile.seed}:${simState.year}:${simState.age}:${simState.seenEventIds.length}`
+    : null;
+  const [frozenDeckState, setFrozenDeckState] = useState<{
+    key: string;
+    primaryTiles: CuratedHubTile[];
+  } | null>(() =>
+    hubEntryKey
+      ? { key: hubEntryKey, primaryTiles: buildCuratedHubDeck(simState).primaryTiles }
+      : null,
+  );
+
+  let activeFrozenPrimary: CuratedHubTile[] | null = null;
+  if (hubEntryKey) {
+    if (!frozenDeckState || frozenDeckState.key !== hubEntryKey) {
+      const freshPrimary = buildCuratedHubDeck(simState).primaryTiles;
+      setFrozenDeckState({ key: hubEntryKey, primaryTiles: freshPrimary });
+      activeFrozenPrimary = freshPrimary;
+    } else {
+      activeFrozenPrimary = frozenDeckState.primaryTiles;
+    }
+  } else if (frozenDeckState !== null) {
+    setFrozenDeckState(null);
+  }
+
+  const curatedHubDeck = useMemo<CuratedHubDeck | null>(() => {
+    if (!isHubMode || !activeFrozenPrimary) return null;
+    return reconcileFrozenHubDeck(activeFrozenPrimary, simState);
+  }, [isHubMode, activeFrozenPrimary, simState]);
+
   useEffect(() => {
-    setConfirmRestart(false);
-  }, [simState.turnCount]);
+    if (!isHubMode || isAutoAdvancing) {
+      setMoreSheetOpen(false);
+    }
+  }, [isHubMode, isAutoAdvancing, simState.year, simState.age]);
+
+  // Escape dismissal while inline More Sheet is open
+  useEffect(() => {
+    if (!moreSheetOpen || activeDrawer !== 'none') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMoreSheetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moreSheetOpen, activeDrawer]);
 
   const visibleChoices = useMemo(() => {
     if (!simState.currentEvent) return [];
     return getVisibleChoices(simState.currentEvent, simState, simState.currentMarket);
   }, [simState]);
 
-  // Keyboard shortcuts: Enter/Space/1 dismisses a major result beat; 1~5 picks choices on decision cards
+  // Keyboard shortcuts:
+  // - pendingBeat: Enter/Space/1 dismisses result beat
+  // - hub mode (sheet & drawer closed): Enter/Space flushes auto-advance; 1~6 picks curated tile
+  // - event mode (drawer closed): 1~N picks event choice
   useEffect(() => {
-    if (activeDrawer !== 'none') return;
-    if (!pendingBeat && visibleChoices.length === 0) return;
+    if (activeDrawer !== 'none' || moreSheetOpen) return;
+    if (!pendingBeat && !isHubMode && visibleChoices.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -131,7 +197,33 @@ export default function InvestorLifePlayingStage({
       if (pendingBeat) {
         if (e.key === 'Enter' || e.key === ' ' || e.key === '1') {
           e.preventDefault();
+          setConfirmRestart(false);
           onDismissBeat();
+        }
+        return;
+      }
+      if (isHubMode) {
+        if (isAutoAdvancing) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setConfirmRestart(false);
+            onFlushAutoAdvance();
+          }
+          return;
+        }
+        const num = Number(e.key);
+        if (curatedHubDeck && num >= 1 && num <= curatedHubDeck.primaryTiles.length) {
+          const picked = curatedHubDeck.primaryTiles[num - 1];
+          if (
+            picked &&
+            simState.actionsRemaining > 0 &&
+            !picked.action.disabled &&
+            !picked.action.alreadyUsed
+          ) {
+            e.preventDefault();
+            setConfirmRestart(false);
+            onRunHubAction(picked.action.id);
+          }
         }
         return;
       }
@@ -140,13 +232,27 @@ export default function InvestorLifePlayingStage({
         const chosen = visibleChoices[num - 1];
         if (chosen) {
           e.preventDefault();
+          setConfirmRestart(false);
           onChoose(chosen.id);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [visibleChoices, activeDrawer, pendingBeat, onChoose, onDismissBeat]);
+  }, [
+    visibleChoices,
+    activeDrawer,
+    moreSheetOpen,
+    pendingBeat,
+    isHubMode,
+    isAutoAdvancing,
+    curatedHubDeck,
+    simState.actionsRemaining,
+    onChoose,
+    onDismissBeat,
+    onFlushAutoAdvance,
+    onRunHubAction,
+  ]);
 
   const currentNetWorthMan = computeNetWorthMan(simState);
   const buyHomeInfo = canQuickBuyHome(simState);
@@ -171,8 +277,6 @@ export default function InvestorLifePlayingStage({
   );
   const activeForeshadowing = useMemo(() => deriveActiveForeshadowing(simState), [simState]);
 
-  const isHubMode = !pendingBeat && simState.turnMode === 'hub' && !simState.currentEvent;
-
   const sceneContextLabel = useMemo(() => {
     const activeAge = pendingBeat ? pendingBeat.age : simState.age;
     const activeYear = pendingBeat ? pendingBeat.year : simState.year;
@@ -189,14 +293,16 @@ export default function InvestorLifePlayingStage({
         contextLabel: sceneContextLabel,
         overrideYear: pendingBeat.year,
         overrideAge: pendingBeat.age,
+        reaction: stageReaction,
       });
     }
     return deriveDioramaSceneFromState(simState, {
       atmosphere: eventAtmosphere,
       isHub: isHubMode,
       contextLabel: sceneContextLabel,
+      reaction: stageReaction,
     });
-  }, [pendingBeat, simState, eventAtmosphere, isHubMode, sceneContextLabel]);
+  }, [pendingBeat, simState, eventAtmosphere, isHubMode, sceneContextLabel, stageReaction]);
 
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
@@ -211,7 +317,49 @@ export default function InvestorLifePlayingStage({
   const showFeedbackBar = !pendingBeat && !isHubMode && Boolean(simState.lastTransition);
 
   const handleOpenDrawer = (tab: DrawerTabId) => {
+    setConfirmRestart(false);
+    const willOpen = activeDrawer !== tab;
+    if (willOpen && isAutoAdvancing) {
+      onFlushAutoAdvance();
+    }
     setActiveDrawer((prev) => (prev === tab ? 'none' : tab));
+  };
+
+  const handleOpenMoreSheet = (focus: HubMoreFocusSection = 'default') => {
+    setConfirmRestart(false);
+    setMoreSheetFocus(focus);
+    setMoreSheetFocusKey((k) => k + 1);
+    setMoreSheetOpen(true);
+  };
+
+  const handleChooseChoice = (choiceId: string) => {
+    setConfirmRestart(false);
+    onChoose(choiceId);
+  };
+
+  const handleRunAction = (actionId: string) => {
+    setConfirmRestart(false);
+    onRunHubAction(actionId);
+  };
+
+  const handleSkipRemaining = () => {
+    setConfirmRestart(false);
+    onSkipRemainingAndAdvance();
+  };
+
+  const handleFlushAdvance = () => {
+    setConfirmRestart(false);
+    onFlushAutoAdvance();
+  };
+
+  const handleDismissPendingBeat = () => {
+    setConfirmRestart(false);
+    onDismissBeat();
+  };
+
+  const handleConfirmRestart = () => {
+    setConfirmRestart(false);
+    onRestart();
   };
 
   return (
@@ -241,7 +389,10 @@ export default function InvestorLifePlayingStage({
         <div
           data-testid="il-living-canvas"
           data-il-living-canvas
-          className="relative shrink-0 overflow-hidden bg-[var(--il-dio-wall,#F5F1E7)] lg:h-full lg:min-w-0 lg:flex-1"
+          onClick={isAutoAdvancing ? handleFlushAdvance : undefined}
+          className={`relative shrink-0 overflow-hidden bg-[var(--il-dio-wall,#F5F1E7)] lg:h-full lg:min-w-0 lg:flex-1 ${
+            isAutoAdvancing ? 'cursor-pointer' : ''
+          }`}
         >
           <InvestorLifeDioramaStage
             spec={stageDioramaSpec}
@@ -264,18 +415,25 @@ export default function InvestorLifePlayingStage({
             <InvestorLifeTurnFeedbackBar transition={simState.lastTransition} />
           )}
 
-          {isHubMode ? (
+          {isHubMode && curatedHubDeck ? (
             <InvestorLifeHubPanel
               simState={simState}
-              activeAxis={activeHubAxis}
+              deck={curatedHubDeck}
+              stageReaction={stageReaction}
+              isAutoAdvancing={isAutoAdvancing}
+              moreSheetOpen={moreSheetOpen}
+              moreSheetFocus={moreSheetFocus}
+              moreSheetFocusKey={moreSheetFocusKey}
               lifeChapterLabel={lifeChapter.label}
               confirmRestart={confirmRestart}
               onSetConfirmRestart={setConfirmRestart}
-              onChangeAxis={setActiveHubAxis}
-              onRunAction={onRunHubAction}
-              onAdvanceYears={onAdvanceYears}
+              onOpenMoreSheet={handleOpenMoreSheet}
+              onCloseMoreSheet={() => setMoreSheetOpen(false)}
+              onRunAction={handleRunAction}
+              onSkipRemainingAndAdvance={handleSkipRemaining}
+              onFlushAutoAdvance={handleFlushAdvance}
               onApplyPreset={onApplyPreset}
-              onRestart={onRestart}
+              onRestart={handleConfirmRestart}
             />
           ) : (
             <div
@@ -294,7 +452,7 @@ export default function InvestorLifePlayingStage({
                   <InvestorLifeResultBeatCard
                     beat={pendingBeat}
                     getStatDisplay={getStatDisplay}
-                    onDismiss={onDismissBeat}
+                    onDismiss={handleDismissPendingBeat}
                   />
                 </div>
               ) : (
@@ -358,7 +516,7 @@ export default function InvestorLifePlayingStage({
                               type="button"
                               data-testid={`il-choice-${idx}`}
                               data-choice-id={choice.id}
-                              onClick={() => onChoose(choice.id)}
+                              onClick={() => handleChooseChoice(choice.id)}
                               className="group flex w-full cursor-pointer items-baseline gap-2.5 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2 text-left transition-colors duration-150 active:bg-[var(--surface-recessed)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:gap-3 lg:px-1.5 lg:py-2.5"
                             >
                               <span
@@ -404,7 +562,7 @@ export default function InvestorLifePlayingStage({
                           <button
                             type="button"
                             data-testid="il-restart-confirm-btn"
-                            onClick={onRestart}
+                            onClick={handleConfirmRestart}
                             className="cursor-pointer font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:opacity-80"
                           >
                             확인
@@ -426,7 +584,7 @@ export default function InvestorLifePlayingStage({
                             if (simState.turnCount >= 1) {
                               setConfirmRestart(true);
                             } else {
-                              onRestart();
+                              handleConfirmRestart();
                             }
                           }}
                           className="shrink-0 cursor-pointer whitespace-nowrap font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
@@ -452,10 +610,10 @@ export default function InvestorLifePlayingStage({
           buyHomeInfo={buyHomeInfo}
           activeForeshadowing={activeForeshadowing}
           eventMemoryLine={eventMemoryLine}
-          canJumpToHubRelations={simState.age >= 20 && isHubMode}
+          canJumpToHubRelations={simState.age >= 20 && isHubMode && !isAutoAdvancing}
           onChangeTab={setActiveDrawer}
           onChangeChronicleSubTab={setChronicleSubTab}
-          onJumpToHubRelations={() => setActiveHubAxis('relations')}
+          onJumpToHubRelations={() => handleOpenMoreSheet('relations')}
           onClose={() => setActiveDrawer('none')}
           onApplyPreset={onApplyPreset}
           onAdjustAllocation={onAdjustAllocation}

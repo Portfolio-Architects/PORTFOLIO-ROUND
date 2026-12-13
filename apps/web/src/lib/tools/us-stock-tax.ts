@@ -1,3 +1,6 @@
+import { toEfficiencyBucket } from './numeric-input.js';
+export { toEfficiencyBucket };
+
 export const US_STOCK_BASIC_DEDUCTION_KRW = 2_500_000;
 export const US_STOCK_TAX_RATE = 0.22;
 export const SPOUSE_GIFT_10Y_LIMIT_KRW = 600_000_000;
@@ -192,11 +195,6 @@ export function classifyUsStockProfileBand(totalPositiveGainKrw: number): UsStoc
   if (totalPositiveGainKrw < 10_000_000) return 'gain_under_10m';
   if (totalPositiveGainKrw <= 50_000_000) return 'gain_10m_50m';
   return 'gain_over_50m';
-}
-
-export function toEfficiencyBucket(pct: number): number {
-  const safe = clampNumber(pct, 0, 100, 0);
-  return Math.min(100, Math.max(0, Math.round(safe / 10) * 10));
 }
 
 export function computeUsStockDefenseGrade(

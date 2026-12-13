@@ -19,7 +19,7 @@ interface InvestorLifePortfolioPanelProps {
   simState: LifeSimState;
   inMobileSheet: boolean;
   buyHomeInfo: BuyHomeInfo;
-  onApplyPreset: (allocation: PortfolioAllocation) => void;
+  onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
   onAdjustAllocation: (key: keyof PortfolioAllocation, delta: number) => void;
   onQuickBuyHome: () => void;
   onQuickSellHome: () => void;
@@ -191,7 +191,7 @@ export function InvestorLifePortfolioPanel({
                   key={preset.id}
                   type="button"
                   data-testid={`il-preset-${preset.id}`}
-                  onClick={() => onApplyPreset(preset.allocation)}
+                  onClick={() => onApplyPreset(preset.allocation, preset.label)}
                   className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/55 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
                 >
                   {preset.label}

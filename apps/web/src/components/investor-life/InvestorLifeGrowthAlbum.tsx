@@ -194,13 +194,15 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-              <InvestorLifeDioramaStage
-                spec={activeItem.spec}
-                variant="modal"
-                showCaption={false}
-                testId="il-album-modal-diorama"
-              />
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+              <div className="mx-auto w-full max-w-[min(100%,max(260px,calc((90dvh-225px)*1.5)))]">
+                <InvestorLifeDioramaStage
+                  spec={activeItem.spec}
+                  variant="modal"
+                  showCaption={false}
+                  testId="il-album-modal-diorama"
+                />
+              </div>
 
               <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--border-hairline)] pt-3 text-xs sm:grid-cols-4">
                 <div>

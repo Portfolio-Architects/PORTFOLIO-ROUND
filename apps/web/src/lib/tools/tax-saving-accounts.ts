@@ -1,4 +1,5 @@
-import { toEfficiencyBucket, type ToolGrade } from './us-stock-tax.js';
+import { toEfficiencyBucket } from './numeric-input.js';
+import type { ToolGrade } from './us-stock-tax.js';
 
 export type SalaryBracket = 'under_50m' | 'band_50m_55m' | 'over_55m';
 export type WithdrawalMode = 'pension_55' | 'early_cancel';

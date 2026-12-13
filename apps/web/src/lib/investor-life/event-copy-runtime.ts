@@ -43,6 +43,54 @@ export function resetEventCopyTableForTests(): void {
   loadPromise = null;
 }
 
+export function decodeEventCopyPayload(
+  parsed: unknown,
+  expectedCount: number,
+): readonly string[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed.length === expectedCount && parsed.every((entry) => typeof entry === 'string')
+      ? (parsed as readonly string[])
+      : null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const rec = parsed as Record<string, unknown>;
+  if (
+    rec.v !== 1 ||
+    typeof rec.k !== 'string' ||
+    typeof rec.d !== 'string' ||
+    rec.k.length !== rec.d.length
+  ) {
+    return null;
+  }
+  const decodeMap = new Map<number, string>();
+  for (let i = 0; i < rec.k.length; i += 1) {
+    decodeMap.set(rec.k.charCodeAt(i), rec.d[i]!);
+  }
+  if (decodeMap.size !== rec.k.length) return null;
+
+  const decodeStr = (encoded: string): string => {
+    let out = '';
+    for (let i = 0; i < encoded.length; i += 1) {
+      const mapped = decodeMap.get(encoded.charCodeAt(i));
+      out += mapped !== undefined ? mapped : encoded[i]!;
+    }
+    return out;
+  };
+
+  if (typeof rec.t === 'string') {
+    const parts = rec.t.split('\n');
+    return parts.length === expectedCount ? parts.map(decodeStr) : null;
+  }
+  if (
+    Array.isArray(rec.t) &&
+    rec.t.length === expectedCount &&
+    rec.t.every((entry) => typeof entry === 'string')
+  ) {
+    return (rec.t as string[]).map(decodeStr);
+  }
+  return null;
+}
+
 /**
  * Fetches and validates the external content-hashed event copy JSON table before
  * production event-pack modules evaluate. Throws on network/validation failure
@@ -72,16 +120,13 @@ export async function ensureEventCopyLoaded(
         throw new Error(`Failed to load Investor-Life event copy (${res.status})`);
       }
       const parsed: unknown = await res.json();
-      if (
-        !Array.isArray(parsed) ||
-        parsed.length !== expectedCount ||
-        !parsed.every((entry) => typeof entry === 'string')
-      ) {
+      const decoded = decodeEventCopyPayload(parsed, expectedCount);
+      if (!decoded) {
         throw new Error(
           `Invalid Investor-Life event copy payload (expected ${expectedCount} strings)`,
         );
       }
-      loadedTable = parsed;
+      loadedTable = decoded;
     } catch (err) {
       loadPromise = null;
       throw err;
@@ -97,4 +142,24 @@ export function __ilText(index: number): string {
     throw new Error(`Investor-Life event copy entry #${index} requested before copy table loaded`);
   }
   return value;
+}
+
+/**
+ * Sequential table cursor bound to a contiguous module slice in the external copy table.
+ * Eliminates high-entropy per-call integer literals in compiled event packs while preserving
+ * exact deterministic runtime lookups.
+ */
+export function __ilCursor(
+  startIndex: number,
+): readonly [() => string, (count: number) => readonly string[]] {
+  let cursor = startIndex;
+  const next = (): string => __ilText(cursor++);
+  const take = (count: number): readonly string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      out.push(__ilText(cursor++));
+    }
+    return out;
+  };
+  return [next, take];
 }

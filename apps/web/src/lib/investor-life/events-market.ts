@@ -4568,7 +4568,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 400,
             minBufferMan: 500,
-            statsDelta: { literacy: 3, happiness: 7, health: 8 },
+            statsDelta: { career: 6, literacy: 4, happiness: 3, health: 5 },
             addFlags: ['jeonse_tenant'],
             successText: '낮은 주거비 구조를 유지하며 여유 현금을 꾸준히 금융자산으로 옮겼습니다.',
           }),
@@ -4592,14 +4592,14 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
           return canAfford
             ? {
                 buyHome: { priceMultiplier: 0.85, ltvRatio: 0.5 },
-                statsDelta: { happiness: 6, career: 8, health: 2, literacy: 1 },
+                statsDelta: { happiness: 11, health: 3, career: -1, literacy: 1 },
                 addFlags: ['bought_home'],
                 milestoneTag: '첫 자가 주택 매수',
                 outcomeText: '2년마다 집주인 눈치 보던 삶에서 벗어나 안정적인 보금자리를 얻었습니다.',
               }
             : {
                 setHousing: 'jeonse',
-                statsDelta: { happiness: 4, career: 8, literacy: 3, health: 2 },
+                statsDelta: { happiness: 5, health: 3, literacy: 3 },
                 addFlags: ['jeonse_tenant'],
                 outcomeText: '무리한 대출 대신 안정적인 전세를 유지하며 내 집 마련 종잣돈을 더 모으기로 했습니다.',
               };
@@ -4617,7 +4617,7 @@ export const MARKET_EVENTS: readonly LifeEventDefinition[] = [
             targetBucket: 'usStockMan',
             amountMan: 800,
             minBufferMan: 450,
-            statsDelta: { literacy: 12, career: 2, happiness: 0, health: -1 },
+            statsDelta: { literacy: 12, career: 2, happiness: -2, health: -1 },
             addFlags: ['no_home_stock_focus'],
             successText: '주거비 구조를 월세로 바꾸고 여유 현금을 글로벌 주식 시장으로 옮겼습니다.',
           }),

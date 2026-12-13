@@ -374,7 +374,7 @@ export function UsStockTaxSimpleFlow({
                     aria-label="손실 종목 같이 팔기 설명 보기"
                     aria-expanded={openHelpKey === 'tlh'}
                     onClick={() => onToggleHelp('tlh')}
-                    className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
+                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
                       openHelpKey === 'tlh'
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
                         : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
@@ -499,7 +499,7 @@ export function UsStockTaxSimpleFlow({
                     aria-label="12월·1월 나눠 팔기 설명 보기"
                     aria-expanded={openHelpKey === 'split'}
                     onClick={() => onToggleHelp('split')}
-                    className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
+                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
                       openHelpKey === 'split'
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
                         : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
@@ -577,7 +577,7 @@ export function UsStockTaxSimpleFlow({
                     aria-label="배우자 증여 후 매도 설명 보기"
                     aria-expanded={openHelpKey === 'gift'}
                     onClick={() => onToggleHelp('gift')}
-                    className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-150 ${
+                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
                       openHelpKey === 'gift'
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
                         : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'

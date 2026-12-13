@@ -20,7 +20,7 @@ import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js'
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
 import { InvestorLifeAvatarMaker, type AvatarUpdater } from './InvestorLifeAvatarMaker.tsx';
 import { InvestorLifeChallengeBanner } from './InvestorLifeChallengeBanner.tsx';
-import { InvestorLifeAvatarPortrait } from './InvestorLifeDioramaSvg.tsx';
+import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
 import { getStatToneClass, STAT_KEYS } from './investor-life-ui-helpers.js';
 import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
@@ -112,7 +112,7 @@ export function InvestorLifeBirthStage({
     >
       {!hasRolled ? (
         <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-3 py-0.5 text-center sm:justify-center sm:gap-4 sm:py-1">
-          <div className="my-auto space-y-3 sm:my-0 sm:space-y-4">
+          <div className="mt-2 mb-auto space-y-3 sm:my-0 sm:space-y-4">
             <div className="space-y-1 sm:space-y-1.5">
               <div className="text-xs font-semibold text-[var(--accent-ink)] lg:hidden">
                 투자 인생 시뮬레이션

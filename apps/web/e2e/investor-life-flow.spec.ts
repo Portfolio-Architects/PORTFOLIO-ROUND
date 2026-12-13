@@ -381,8 +381,20 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       'data-era-window',
       'crisis_1997',
     );
-    await expect(page.getByTestId('il-actions-remaining')).toContainText('2/2');
-    await expect(page.getByTestId('il-life-feed')).toContainText('성인기 개막');
+    // Verify streamlined 2x3 curated Hub: zero legacy 4-tabs, zero 1년/2년 toggle, zero time-advance button, zero multi-line LifeFeed
+    await expect(page.getByTestId('il-hub-tab-career')).toHaveCount(0);
+    await expect(page.getByTestId('il-hub-tab-assets')).toHaveCount(0);
+    await expect(page.getByTestId('il-hub-tab-relations')).toHaveCount(0);
+    await expect(page.getByTestId('il-hub-tab-growth')).toHaveCount(0);
+    await expect(page.getByTestId('il-step-opt-1')).toHaveCount(0);
+    await expect(page.getByTestId('il-step-opt-2')).toHaveCount(0);
+    await expect(page.getByTestId('il-advance-time-btn')).toHaveCount(0);
+    await expect(page.getByTestId('il-life-feed')).toHaveCount(0);
+
+    await expect(page.getByTestId('il-actions-remaining')).toContainText('2개 선택');
+    await expect(page.getByTestId('il-hub-reaction-line')).toContainText('성인기 개막');
+    const initialTileGrid = page.locator('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]');
+    await expect(initialTileGrid).toHaveCount(6);
 
     // Market ticker & named relations open cleanly on-demand via unified 3-tab drawer
     await page.getByTestId('il-drawer-toggle-assets').click();
@@ -391,35 +403,68 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.getByTestId('il-relations-sidebar')).toBeVisible();
     await page.getByTestId('il-drawer-close').click();
 
-    // Exercise 4-axis Hub: Career action (2/2 -> 1/2), Relations tab + action (1/2 -> 0/2), Assets 0-cost preset, Growth tab, and variable time advance
-    await page.getByTestId('il-hub-tab-career').click();
+    // Pick 1: First job tile -> immediate room reaction, period-frozen slot stays in place as '완료', 1-pick skip link appears
+    const initialSlotIds = await initialTileGrid.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-testid')),
+    );
     await page.getByTestId('il-hub-action-career_first_job').click();
-    await expect(page.getByTestId('il-actions-remaining')).toContainText('1/2');
+    await expect(page.getByTestId('il-actions-remaining')).toContainText('1개 더 선택');
+    await expect(page.getByTestId('il-hub-skip-advance')).toBeVisible();
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-activity', 'celebrate');
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-pose', 'celebrate');
+    const bubbleAboveHead = await page.evaluate(() => {
+      const bubble = document.querySelector('[data-il-bubble-icon]')?.getBoundingClientRect();
+      const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
+      if (!bubble || !hero) return false;
+      return bubble.bottom < hero.top + hero.height * 0.55;
+    });
+    expect(bubbleAboveHead).toBe(true);
+    const habitAfterPick1 = Number(
+      (await page.getByTestId('il-diorama-stage').getAttribute('data-habit-total')) ?? '0',
+    );
+    expect(habitAfterPick1).toBeGreaterThanOrEqual(2);
+    const afterPick1SlotIds = await initialTileGrid.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-testid')),
+    );
+    expect(afterPick1SlotIds).toEqual(initialSlotIds);
+    await expect(page.getByTestId('il-hub-action-career_first_job')).toBeDisabled();
+    await expect(page.getByTestId('il-hub-action-career_first_job')).toContainText('완료');
 
-    await page.getByTestId('il-hub-tab-relations').click();
+    // Inline '더 보기' sheet: 0-cost portfolio preset closes sheet & reacts immediately in room; relations list stays intact
+    await page.getByTestId('il-hub-more-toggle').click();
+    await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
     await expect(page.getByTestId('il-relations-hub')).toBeVisible();
     await expect(page.getByTestId('il-hub-action-rel_care_mother')).toContainText('-70만');
     await expect(page.getByTestId('il-hub-action-rel_hangout_friend')).toContainText('-60만');
-    await page.getByTestId('il-hub-action-rel_find_partner').click();
-    await expect(page.getByTestId('il-actions-remaining')).toContainText('0/2');
-
-    await page.getByTestId('il-hub-tab-assets').click();
     await page.getByTestId('il-hub-preset-us_focus').click();
+    await expect(page.getByTestId('il-hub-more-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-activity', 'finance_chart');
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-pose', 'chart_check');
     await page.getByTestId('il-drawer-toggle-assets').click();
     await expect(page.getByTestId('il-alloc-usStockPct')).toHaveText('65%');
     await expect(page.getByTestId('il-alloc-cashPct')).toHaveText('15%');
     await expect(page.getByTestId('il-alloc-highRiskPct')).toHaveText('5%');
     await page.getByTestId('il-drawer-close').click();
 
-    await page.getByTestId('il-hub-tab-growth').click();
-    await expect(page.getByTestId('il-step-opt-1')).toBeVisible();
-    await expect(page.getByTestId('il-step-opt-2')).toBeVisible();
-    await page.getByTestId('il-advance-time-btn').click();
-    const ageAfterFirstAdvance = Number.parseInt(
-      ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
-      10,
-    );
-    expect(ageAfterFirstAdvance).toBeGreaterThanOrEqual(21);
+    // Pick 2 via inline '더 보기' sheet (rel_find_partner) -> partner visitor appears + ~0.9s auto-advance advances age automatically!
+    await page.getByTestId('il-hub-more-toggle').click();
+    await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+    await page.getByTestId('il-hub-action-rel_find_partner').click();
+    await expect(page.getByTestId('il-hub-more-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-activity', 'social_date');
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-visitor', 'partner_date');
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-outfit', 'date_smart');
+    await expect(page.getByTestId('il-hub-panel')).toHaveAttribute('data-auto-advancing', 'true');
+    await expect
+      .poll(
+        async () =>
+          Number.parseInt(
+            ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
+            10,
+          ),
+        { timeout: 3000 },
+      )
+      .toBeGreaterThanOrEqual(21);
 
     // Track automatic 1-time completion telemetry batch dispatched when epilogue is reached
     const telemetryRequests: Array<{ body: Record<string, unknown>; status: number }> = [];
@@ -439,11 +484,12 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       }
     });
 
-    // Complete remaining life via mixed Active Hub actions + variable time advance + pop-in crossroad cards
-    let sawSeniorStepOptions = false;
+    // Complete remaining life via mixed 2-tile auto-advance (with immediate canvas click / Enter skip), 1-pick skip & pop-in crossroad cards
+    let verifiedClickSkipAutoAdvance = false;
+    let sawSeniorPaceAdvance = false;
     let verifiedQuickHomeUiSync = false;
     const seenAgeStages = new Set<string>(['baby', 'young_adult']);
-    for (let guard = 0; guard < 180; guard += 1) {
+    for (let guard = 0; guard < 240; guard += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) {
         break;
       }
@@ -460,17 +506,18 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       }
       const hubPanel = page.getByTestId('il-hub-panel');
       if (await hubPanel.isVisible()) {
+        const isAdv = await hubPanel.getAttribute('data-auto-advancing');
+        if (isAdv === 'true') {
+          await page.getByTestId('il-living-canvas').click();
+          verifiedClickSkipAutoAdvance = true;
+          continue;
+        }
         const curAge = Number.parseInt(
           ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
           10,
         );
-        if (curAge >= 50 && !sawSeniorStepOptions) {
-          await expect(page.getByTestId('il-step-opt-3')).toBeVisible();
-          await expect(page.getByTestId('il-step-opt-5')).toBeVisible();
-          sawSeniorStepOptions = true;
-        }
-        // Verify on-demand Assets drawer quickBuyHome -> quickSellHome updates lifeFeed & chronicle immediately
-        if (!verifiedQuickHomeUiSync && curAge >= 28 && guard % 4 === 0) {
+        // Verify on-demand Assets drawer quickBuyHome -> quickSellHome updates reaction line & chronicle immediately
+        if (!verifiedQuickHomeUiSync && curAge >= 28 && guard % 3 === 0) {
           await page.getByTestId('il-drawer-toggle-assets').click();
           const quickBuyBtn = page.getByTestId('il-quick-buy-home');
           if ((await quickBuyBtn.isVisible()) && (await quickBuyBtn.isEnabled())) {
@@ -482,23 +529,33 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
             await expect(page.getByTestId('il-chronicle-feed')).toContainText('보유 주택 매도');
             await expect(page.getByTestId('il-chronicle-feed')).toContainText('내 집 마련');
             await page.getByTestId('il-drawer-close').click();
-            await expect(page.getByTestId('il-life-feed')).toContainText('주택 매도');
+            await expect(page.getByTestId('il-hub-reaction-line')).toContainText('주택 매도');
             verifiedQuickHomeUiSync = true;
           } else {
             await page.getByTestId('il-drawer-close').click();
           }
         }
-        // Perform 1 enabled hub action occasionally before advancing time
-        if (guard % 3 === 0) {
-          const enabledAction = page
-            .locator('[data-testid^="il-hub-action-"]:not([disabled])')
-            .first();
-          if (await enabledAction.isVisible()) {
-            await enabledAction.click();
+
+        // Exercise 2-pick + immediate canvas click skip once, then use 1-pick + '바로 다음 시기로' for brisk full-life run
+        const skipBtn = page.getByTestId('il-hub-skip-advance');
+        if (verifiedClickSkipAutoAdvance && (await skipBtn.isVisible())) {
+          if (curAge >= 50 && !sawSeniorPaceAdvance) {
+            await skipBtn.click();
+            sawSeniorPaceAdvance = true;
             continue;
           }
+          await skipBtn.click();
+          continue;
         }
-        await page.getByTestId('il-advance-time-btn').click();
+
+        const enabledAction = page
+          .locator('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]:not([disabled])')
+          .first();
+        if (await enabledAction.isVisible()) {
+          await enabledAction.click();
+          continue;
+        }
+        await page.waitForTimeout(100);
         continue;
       }
       const choices = page.locator('[data-testid^="il-choice-"]');
@@ -515,7 +572,8 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         await choices.nth(guard % count).click();
       }
     }
-    expect(sawSeniorStepOptions).toBe(true);
+    expect(verifiedClickSkipAutoAdvance).toBe(true);
+    expect(sawSeniorPaceAdvance).toBe(true);
     expect(verifiedQuickHomeUiSync).toBe(true);
     expect(seenAgeStages.has('midlife')).toBe(true);
     expect(seenAgeStages.has('older_adult')).toBe(true);
@@ -1056,9 +1114,10 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.setViewportSize({ width: 390, height: 780 });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
 
-    // Advance 1 turn -> Turn 2 with Layer-1 직전 결과 delta strip STILL fills ONE 390x780 viewport
+    // Advance 1 turn -> Turn 2 with Layer-1 직전 결과 delta strip & immediate childhood room micro-reaction STILL fills ONE 390x780 viewport
     await page.getByTestId('il-choice-0').click();
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
+    await expect(page.getByTestId('il-diorama-stage')).not.toHaveAttribute('data-activity', 'idle');
     await assertFitsSingleMobileScreen({ expectFullFill: true });
 
     // Open 자산 시장 drawer at childhood -> shows era headline + age-20 notice inside viewport & closes via Escape
@@ -1183,49 +1242,93 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(Number.parseInt(adultAgeText.replace(/\D/g, ''), 10)).toBe(20);
     await expect(page.getByTestId('il-hub-panel')).toBeVisible();
 
-    // Audit Mobile Adult Hub 1-screen fit across 390x780, 390x664 & 360x640 (advance CTA above bottom nav, zero guide peek, zero overflow/shadow/monoHangul)
-    for (const hubVp of [
-      { width: 390, height: 780 },
-      { width: 390, height: 664 },
-      { width: 360, height: 640 },
-    ]) {
-      await page.setViewportSize(hubVp);
-      const hubMetrics = await page.evaluate(() => {
-        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
-        const hubPanel = document.querySelector('[data-testid="il-hub-panel"]')!.getBoundingClientRect();
-        const advanceBtn = document.querySelector('[data-testid="il-advance-time-btn"]')!.getBoundingClientRect();
-        const guide = document
-          .querySelector('[data-testid="investor-life-guide-section"]')!
-          .getBoundingClientRect();
-        return {
-          innerHeight: window.innerHeight,
-          bottomNavTop: bottomNav.top,
-          hubBottom: hubPanel.bottom,
-          advanceBtnBottom: advanceBtn.bottom,
-          guideTop: guide.top,
-        };
-      });
-      expect(hubMetrics.advanceBtnBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
-      expect(hubMetrics.hubBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
-      expect(hubMetrics.guideTop).toBeGreaterThanOrEqual(hubMetrics.innerHeight - 1);
-      const hubLayoutAudit = await runLayoutAudit();
-      expect(hubLayoutAudit.overflowPx).toBeLessThanOrEqual(1);
-      expect(hubLayoutAudit.unauthorizedShadows).toEqual([]);
-      expect(hubLayoutAudit.monoHangul).toEqual([]);
+    // Audit Mobile Adult Hub 1-screen zero-scroll fit across 390x780, 390x664 & 360x640 in BOTH light and dark mode
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const hubVp of [
+        { width: 390, height: 780 },
+        { width: 390, height: 664 },
+        { width: 360, height: 640 },
+      ]) {
+        await page.setViewportSize(hubVp);
+        const hubMetrics = await page.evaluate(() => {
+          const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+          const stage = document.querySelector('[data-il-living-stage]')!.getBoundingClientRect();
+          const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+          const hubPanel = document.querySelector('[data-testid="il-hub-panel"]')!.getBoundingClientRect();
+          const tileGrid = document.querySelector('[data-testid="il-hub-tile-grid"]')!;
+          const tiles = Array.from(
+            tileGrid.querySelectorAll('[data-testid^="il-hub-action-"]'),
+          ).map((el) => el.getBoundingClientRect());
+          const moreBtn = document.querySelector('[data-testid="il-hub-more-toggle"]')!.getBoundingClientRect();
+          const guide = document
+            .querySelector('[data-testid="investor-life-guide-section"]')!
+            .getBoundingClientRect();
+          return {
+            innerHeight: window.innerHeight,
+            bottomNavTop: bottomNav.top,
+            canvasRatio: stage.height > 0 ? canvas.height / stage.height : 0,
+            hubBottom: hubPanel.bottom,
+            tileCount: tiles.length,
+            tileGridOverflowY: tileGrid.scrollHeight - tileGrid.clientHeight,
+            maxTileBottom: Math.max(...tiles.map((r) => r.bottom)),
+            moreBtnBottom: moreBtn.bottom,
+            guideTop: guide.top,
+          };
+        });
+        expect(hubMetrics.tileCount).toBe(6);
+        expect(hubMetrics.canvasRatio).toBeGreaterThanOrEqual(0.4);
+        expect(hubMetrics.canvasRatio).toBeLessThanOrEqual(0.55);
+        expect(hubMetrics.tileGridOverflowY).toBeLessThanOrEqual(2);
+        expect(hubMetrics.maxTileBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
+        expect(hubMetrics.moreBtnBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
+        expect(hubMetrics.hubBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
+        expect(hubMetrics.guideTop).toBeGreaterThanOrEqual(hubMetrics.innerHeight - 1);
+        const hubLayoutAudit = await runLayoutAudit();
+        expect(hubLayoutAudit.overflowPx).toBeLessThanOrEqual(1);
+        expect(hubLayoutAudit.unauthorizedShadows).toEqual([]);
+        expect(hubLayoutAudit.monoHangul).toEqual([]);
+      }
     }
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.setViewportSize({ width: 390, height: 780 });
 
-    // Exercise Hub tabs & action on mobile before opening portfolio bottom sheet
-    await page.getByTestId('il-hub-tab-relations').click();
+    // Inline '더 보기' sheet opens strictly inside bottom dock without scrolling page or covering upper room (even on compact 360x640)
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.getByTestId('il-hub-more-toggle').click();
+    await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
     await expect(page.getByTestId('il-relations-hub')).toBeVisible();
     await expect(page.getByTestId('il-hub-action-rel_care_mother')).toContainText('-70만');
+    const moreSheetMetrics = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+      const sheet = document.querySelector('[data-testid="il-hub-more-sheet"]')!.getBoundingClientRect();
+      const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+      return {
+        scrollY: window.scrollY,
+        canvasTop: canvas.top,
+        canvasBottom: canvas.bottom,
+        sheetTop: sheet.top,
+        sheetBottom: sheet.bottom,
+        bottomNavTop: bottomNav.top,
+      };
+    });
+    expect(moreSheetMetrics.scrollY).toBe(0);
+    expect(moreSheetMetrics.canvasTop).toBeGreaterThanOrEqual(48);
+    expect(moreSheetMetrics.sheetTop).toBeGreaterThanOrEqual(moreSheetMetrics.canvasBottom - 1);
+    expect(moreSheetMetrics.sheetBottom).toBeLessThanOrEqual(moreSheetMetrics.bottomNavTop + 1);
     const relMobileAudit = await runLayoutAudit();
     expect(relMobileAudit.overflowPx).toBeLessThanOrEqual(1);
     expect(relMobileAudit.unauthorizedShadows).toEqual([]);
     expect(relMobileAudit.monoHangul).toEqual([]);
-    await page.getByTestId('il-hub-tab-career').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('il-hub-more-sheet')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 780 });
+
+    // Pick 1 on mobile: first job tile -> room celebrates & '바로 다음 시기로' appears
     await page.getByTestId('il-hub-action-career_first_job').click();
-    await expect(page.getByTestId('il-actions-remaining')).toContainText('1/2');
+    await expect(page.getByTestId('il-actions-remaining')).toContainText('1개 더 선택');
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-activity', 'celebrate');
+    await expect(page.getByTestId('il-hub-skip-advance')).toBeVisible();
 
     await page.getByTestId('il-drawer-toggle-assets').click();
     await expect(page.getByTestId('il-drawer')).toBeVisible();
@@ -1274,28 +1377,39 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.getByTestId('il-drawer-backdrop').click({ position: { x: 195, y: 40 } });
     await expect(page.getByTestId('il-drawer')).toHaveCount(0);
 
-    // Meet partner at age 20 (uses remaining 1/2 action) so age 23+ mobile Relations tab renders 2-button partner row
-    await page.getByTestId('il-hub-tab-relations').click();
+    // Jump via Drawer '관계' -> '만나러 가기' opens inline '더 보기' sheet scrolled to relations; pick rel_find_partner (2nd action -> auto-advances!)
+    await page.getByTestId('il-drawer-toggle-relations').click();
+    await page.getByRole('button', { name: '만나러 가기' }).click();
+    await expect(page.getByTestId('il-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
     await page.getByTestId('il-hub-action-rel_find_partner').click();
-    await expect(page.getByTestId('il-relation-row-partner')).toBeVisible();
+    await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-visitor', 'partner_date');
+    // Immediately skip auto-advance via tapping the upper living room canvas
+    await page.getByTestId('il-living-canvas').click();
 
     // Narrow 360x640 check: advance across Hub & events with zero horizontal overflow, zero net worth clipping, zero market strip overflow
     await page.setViewportSize({ width: 360, height: 640 });
     let auditedMobileTwoButtonPartner = false;
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 12; step += 1) {
       if (await page.getByTestId('il-epilogue-stage').isVisible()) break;
       const beatBtn = page.getByTestId('il-result-beat-continue');
       if (await beatBtn.isVisible()) {
         await beatBtn.click();
         continue;
       }
-      if (await page.getByTestId('il-hub-panel').isVisible()) {
+      const hubPanel = page.getByTestId('il-hub-panel');
+      if (await hubPanel.isVisible()) {
+        if ((await hubPanel.getAttribute('data-auto-advancing')) === 'true') {
+          await page.getByTestId('il-living-canvas').click();
+          continue;
+        }
         const curAge = Number.parseInt(
           ((await page.getByTestId('il-age-display').textContent()) ?? '0').replace(/\D/g, ''),
           10,
         );
         if (!auditedMobileTwoButtonPartner && curAge >= 23) {
-          await page.getByTestId('il-hub-tab-relations').click();
+          await page.getByTestId('il-hub-more-toggle').click();
+          await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
           const dateBtn = page.getByTestId('il-hub-action-rel_date_partner');
           const proposeBtn = page.getByTestId('il-hub-action-rel_propose_marriage');
           if ((await dateBtn.isVisible()) && (await proposeBtn.isVisible())) {
@@ -1333,12 +1447,24 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
               expect(twoBtnAudit.monoHangul).toEqual([]);
             }
             await page.setViewportSize({ width: 360, height: 640 });
+            await page.getByTestId('il-hub-more-close').click();
             auditedMobileTwoButtonPartner = true;
             break;
           }
+          await page.getByTestId('il-hub-more-close').click();
         }
-        await page.getByTestId('il-advance-time-btn').click();
-        continue;
+        const skipBtn = page.getByTestId('il-hub-skip-advance');
+        if (await skipBtn.isVisible()) {
+          await skipBtn.click();
+          continue;
+        }
+        const firstTile = page
+          .locator('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]:not([disabled])')
+          .first();
+        if (await firstTile.isVisible()) {
+          await firstTile.click();
+          continue;
+        }
       }
       await page.getByTestId('il-choice-0').click();
     }
@@ -1372,6 +1498,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
           for (const vp of [
             { width: 390, height: 780 },
             { width: 390, height: 664 },
+            { width: 360, height: 640 },
           ]) {
             await page.setViewportSize(vp);
             const beatMetrics = await page.evaluate(() => {
@@ -1395,8 +1522,25 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         await beatBtn.click();
         continue;
       }
-      if (await page.getByTestId('il-hub-panel').isVisible()) {
-        await page.getByTestId('il-advance-time-btn').click();
+      const mobileHubPanel = page.getByTestId('il-hub-panel');
+      if (await mobileHubPanel.isVisible()) {
+        if ((await mobileHubPanel.getAttribute('data-auto-advancing')) === 'true') {
+          await page.getByTestId('il-living-canvas').click();
+          continue;
+        }
+        const skipBtn = page.getByTestId('il-hub-skip-advance');
+        if (await skipBtn.isVisible()) {
+          await skipBtn.click();
+          continue;
+        }
+        const firstTile = page
+          .locator('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]:not([disabled])')
+          .first();
+        if (await firstTile.isVisible()) {
+          await firstTile.click();
+          continue;
+        }
+        await page.waitForTimeout(100);
         continue;
       }
       if (!auditedAdultBreakdown && (await page.getByTestId('il-last-nw-breakdown').isVisible())) {
@@ -1714,7 +1858,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       expect(afterRestartScrollY).toBe(0);
     }
 
-    // Desktop Adult Hub (1440x900 & 1280x720): keeps advance CTA above the fold across all 4 tabs with 2 LifeFeed entries
+    // Desktop Adult Hub (1440x900 & 1280x720): keeps all 6 curated tiles + footer above the fold with zero scroll & unobscured room
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/investor-life?seed=20260401');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
@@ -1736,20 +1880,34 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       { width: 1280, height: 720 },
     ]) {
       await page.setViewportSize(hubVp);
-      await page.evaluate(() => {
-        const sim = document.querySelector('[data-il-sim-section]')!;
-        const nav = document.querySelector('header[data-site-nav]')!;
-        const topGap = window.innerHeight <= 780 ? 8 : 16;
-        const y = Math.max(0, window.scrollY + sim.getBoundingClientRect().top - nav.getBoundingClientRect().height - topGap);
-        window.scrollTo({ top: y, behavior: 'auto' });
+      const desktopHubMetrics = await page.evaluate(() => {
+        const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+        const tileGrid = document.querySelector('[data-testid="il-hub-tile-grid"]')!;
+        const tiles = Array.from(
+          tileGrid.querySelectorAll('[data-testid^="il-hub-action-"]'),
+        ).map((el) => el.getBoundingClientRect());
+        const moreBtn = document.querySelector('[data-testid="il-hub-more-toggle"]')!.getBoundingClientRect();
+        return {
+          canvasRight: canvas.right,
+          tileCount: tiles.length,
+          maxTileBottom: Math.max(...tiles.map((r) => r.bottom)),
+          moreBtnBottom: moreBtn.bottom,
+          gridOverflowY: tileGrid.scrollHeight - tileGrid.clientHeight,
+        };
       });
-      for (const tab of ['career', 'assets', 'relations', 'growth']) {
-        await page.getByTestId(`il-hub-tab-${tab}`).click();
-        const advBottom = await page
-          .getByTestId('il-advance-time-btn')
-          .evaluate((el) => el.getBoundingClientRect().bottom);
-        expect(advBottom).toBeLessThanOrEqual(hubVp.height + 1);
-      }
+      expect(desktopHubMetrics.tileCount).toBe(6);
+      expect(desktopHubMetrics.gridOverflowY).toBeLessThanOrEqual(2);
+      expect(desktopHubMetrics.maxTileBottom).toBeLessThanOrEqual(hubVp.height + 1);
+      expect(desktopHubMetrics.moreBtnBottom).toBeLessThanOrEqual(hubVp.height + 1);
+
+      // Opening '더 보기' sheet stays strictly inside the right panel without overlapping the left room
+      await page.getByTestId('il-hub-more-toggle').click();
+      await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+      const sheetLeft = await page
+        .getByTestId('il-hub-more-sheet')
+        .evaluate((el) => el.getBoundingClientRect().left);
+      expect(sheetLeft).toBeGreaterThanOrEqual(desktopHubMetrics.canvasRight - 1);
+      await page.getByTestId('il-hub-more-close').click();
     }
 
     expect(consoleErrors).toEqual([]);
@@ -1853,6 +2011,328 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await expect(page.getByTestId('il-playing-stage')).toBeVisible();
       await expect(page.getByTestId('il-year-display')).toHaveText(`${rerolledYear}년`);
       expect(firstYear).toMatch(/^\d{4}$/);
+      await context.close();
+    }
+  });
+
+  test('Adult hub interactions: keyboard shortcuts (1-6, Enter/Space skip, Escape), restart & drawer race safety during auto-advance, repeat relations jump on 360x640, and reduced-motion timing', async ({
+    browser,
+    baseURL,
+  }) => {
+    const origin = baseURL ?? 'http://127.0.0.1:4322';
+
+    const reachAdultHub = async (page: import('@playwright/test').Page) => {
+      await page.goto(`${origin}/investor-life?seed=20260401`);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.getByTestId('il-start-life-btn').click();
+      for (let i = 0; i < 12; i += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible()) return;
+        const beat = page.getByTestId('il-result-beat-continue');
+        if (await beat.isVisible()) {
+          await beat.click();
+          continue;
+        }
+        await page.getByTestId('il-choice-0').click();
+      }
+      throw new Error('Failed to reach adult hub');
+    };
+
+    // 1. Keyboard shortcuts (1-6, Escape on More Sheet, Enter & Space auto-advance skip)
+    {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      await reachAdultHub(page);
+
+      await page.keyboard.press('1');
+      await expect(page.getByTestId('il-actions-remaining')).toContainText('1개 더 선택');
+
+      await page.getByTestId('il-hub-more-toggle').click();
+      await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('il-hub-more-sheet')).toHaveCount(0);
+
+      // Pick 2 via keyboard '2' -> immediately skip via Enter
+      await page.keyboard.press('2');
+      await expect(page.getByTestId('il-hub-panel')).toHaveAttribute('data-auto-advancing', 'true');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('il-age-display')).not.toContainText('20세');
+
+      // Advance past any crossroad card to the next adult hub period, then verify Space skip
+      for (let guard = 0; guard < 5; guard += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible()) break;
+        const beat = page.getByTestId('il-result-beat-continue');
+        if (await beat.isVisible()) {
+          await beat.click();
+          continue;
+        }
+        await page.getByTestId('il-choice-0').click();
+      }
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      const ageBeforeSpace = ((await page.getByTestId('il-age-display').textContent()) ?? '').trim();
+      await page.keyboard.press('1');
+      await page.keyboard.press('2');
+      await expect(page.getByTestId('il-hub-panel')).toHaveAttribute('data-auto-advancing', 'true');
+      await page.keyboard.press('Space');
+      await expect(page.getByTestId('il-age-display')).not.toHaveText(ageBeforeSpace);
+      await context.close();
+    }
+
+    // 2. Race safety during 900ms auto-advance: restart confirmation does NOT bubble/cancel, and HUD drawer flushes cleanly before opening
+    {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      await reachAdultHub(page);
+
+      const enabledTiles = page.locator(
+        '[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]:not([disabled])',
+      );
+      await enabledTiles.nth(0).click();
+      await enabledTiles.nth(0).click();
+      await expect(page.getByTestId('il-hub-panel')).toHaveAttribute('data-auto-advancing', 'true');
+
+      // Clicking restart must open confirmation without immediately flushing auto-advance and stay visible even after 1s
+      await page.getByTestId('il-restart-btn').click();
+      await expect(page.getByTestId('il-restart-confirm-group')).toBeVisible();
+      await page.waitForTimeout(1050);
+      await expect(page.getByTestId('il-restart-confirm-group')).toBeVisible();
+      await page.getByTestId('il-restart-cancel-btn').click();
+      await expect(page.getByTestId('il-restart-confirm-group')).toHaveCount(0);
+
+      // Reach next hub period and test opening HUD drawer during auto-advance
+      for (let guard = 0; guard < 5; guard += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible()) break;
+        const beat = page.getByTestId('il-result-beat-continue');
+        if (await beat.isVisible()) {
+          await beat.click();
+          continue;
+        }
+        await page.getByTestId('il-choice-0').click();
+      }
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      const ageBeforeDrawer = ((await page.getByTestId('il-age-display').textContent()) ?? '').trim();
+      await enabledTiles.nth(0).click();
+      await enabledTiles.nth(0).click();
+      await expect(page.getByTestId('il-hub-panel')).toHaveAttribute('data-auto-advancing', 'true');
+
+      await page.getByTestId('il-drawer-toggle-assets').click();
+      await expect(page.getByTestId('il-drawer')).toBeVisible();
+      const ageWhenDrawerOpened = ((await page.getByTestId('il-age-display').textContent()) ?? '').trim();
+      expect(ageWhenDrawerOpened).not.toBe(ageBeforeDrawer);
+      await page.waitForTimeout(1050);
+      await expect(page.getByTestId('il-age-display')).toHaveText(ageWhenDrawerOpened);
+      await context.close();
+    }
+
+    // 3. Mobile 360x640 HUD '관계' drawer -> '만나러 가기' scrolls inline sheet to relations with window.scrollY === 0 (1st & repeat jump)
+    {
+      const context = await browser.newContext({ viewport: { width: 360, height: 640 } });
+      const page = await context.newPage();
+      await reachAdultHub(page);
+
+      await page.getByTestId('il-drawer-toggle-relations').click();
+      await page.getByRole('button', { name: '만나러 가기' }).click();
+      await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+      const firstJump = await page.evaluate(() => {
+        const sheet = document.querySelector('[data-testid="il-hub-more-sheet"]');
+        const body = sheet?.querySelector('.overflow-y-auto');
+        const rel = document.querySelector('[data-testid="il-relations-hub"]');
+        return {
+          scrollY: window.scrollY,
+          bodyScrollTop: body?.scrollTop ?? 0,
+          relVisibleInSheet: Boolean(
+            sheet &&
+              rel &&
+              rel.getBoundingClientRect().top < sheet.getBoundingClientRect().bottom &&
+              rel.getBoundingClientRect().bottom > sheet.getBoundingClientRect().top,
+          ),
+        };
+      });
+      expect(firstJump.scrollY).toBe(0);
+      expect(firstJump.bodyScrollTop).toBeGreaterThan(0);
+      expect(firstJump.relVisibleInSheet).toBe(true);
+
+      // Scroll back to top inside sheet, open Relations drawer again, click '만나러 가기' a 2nd time
+      await page.evaluate(() => {
+        const body = document.querySelector('[data-testid="il-hub-more-sheet"] .overflow-y-auto');
+        if (body) body.scrollTop = 0;
+      });
+      await page.getByTestId('il-drawer-toggle-relations').click();
+      await page.getByRole('button', { name: '만나러 가기' }).click();
+      const secondJump = await page.evaluate(() => {
+        const body = document.querySelector('[data-testid="il-hub-more-sheet"] .overflow-y-auto');
+        return { scrollY: window.scrollY, bodyScrollTop: body?.scrollTop ?? 0 };
+      });
+      expect(secondJump.scrollY).toBe(0);
+      expect(secondJump.bodyScrollTop).toBeGreaterThan(0);
+      await context.close();
+    }
+
+    // 4. prefers-reduced-motion: reduce suppresses CSS animations and uses shortened ~450ms auto-advance beat
+    {
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        reducedMotion: 'reduce',
+      });
+      const page = await context.newPage();
+      await reachAdultHub(page);
+
+      const enabledTiles = page.locator(
+        '[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]:not([disabled])',
+      );
+      await enabledTiles.nth(0).click();
+      const anims = await page.evaluate(() => {
+        const nameOf = (sel: string) => {
+          const el = document.querySelector(sel);
+          return el ? getComputedStyle(el).animationName : 'missing';
+        };
+        return {
+          reactPop: nameOf('[data-il-reaction-key]'),
+          bubble: nameOf('[data-il-bubble-icon]'),
+          lighting: nameOf('[data-il-lighting-layer]'),
+        };
+      });
+      expect(anims).toEqual({ reactPop: 'none', bubble: 'none', lighting: 'none' });
+
+      const ageBefore = ((await page.getByTestId('il-age-display').textContent()) ?? '').trim();
+      const t0 = Date.now();
+      await enabledTiles.nth(0).click();
+      await expect(page.getByTestId('il-age-display')).not.toHaveText(ageBefore, { timeout: 1500 });
+      const elapsedMs = Date.now() - t0;
+      expect(elapsedMs).toBeGreaterThanOrEqual(350);
+      expect(elapsedMs).toBeLessThan(820);
+      await context.close();
+    }
+
+    // 5. Landscape mobile 667x375 playing event & adult hub switch to side-by-side split with unclipped choices & spacious 2x3 tiles
+    {
+      const context = await browser.newContext({ viewport: { width: 667, height: 375 } });
+      const page = await context.newPage();
+      await page.goto('/investor-life?seed=20260401');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-choice-0')).toBeVisible();
+
+      const eventMetrics = await page.evaluate(() => {
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        const canvas = document.querySelector('[data-il-living-canvas]')!.getBoundingClientRect();
+        const sidePanel = document.querySelector('[data-il-side-panel]')!.getBoundingClientRect();
+        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const choices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
+          (el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              h: r.height,
+              inPlayArea: r.top >= 0 && r.bottom <= bottomNav.top + 2 && r.left >= sidePanel.left - 1,
+            };
+          },
+        );
+        return {
+          horizOverflow: document.documentElement.scrollWidth - vw,
+          sideBySide: canvas.right <= sidePanel.left + 2,
+          canvasH: canvas.height,
+          choiceCount: choices.length,
+          allChoicesVisible: choices.every((c) => c.h >= 24 && c.inPlayArea),
+          vh,
+        };
+      });
+      expect(eventMetrics.horizOverflow).toBeLessThanOrEqual(1);
+      expect(eventMetrics.sideBySide).toBe(true);
+      expect(eventMetrics.canvasH).toBeGreaterThanOrEqual(220);
+      expect(eventMetrics.choiceCount).toBeGreaterThanOrEqual(4);
+      expect(eventMetrics.allChoicesVisible).toBe(true);
+
+      // Advance cleanly into 20세 Adult Hub and verify all 6 2x3 tiles are spacious, unclipped, non-overlapping & clickable
+      for (let guard = 0; guard < 12; guard += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible()) break;
+        const beat = page.getByTestId('il-result-beat-continue');
+        if (await beat.isVisible()) {
+          await beat.click();
+          continue;
+        }
+        await page.getByTestId('il-choice-0').click();
+      }
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+
+      const hubMetrics = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const tiles = Array.from(
+          document.querySelectorAll('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]'),
+        ).map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            h: r.height,
+            clippedH: el.scrollHeight > el.clientHeight + 2,
+            clippedW: el.scrollWidth > el.clientWidth + 2,
+            aboveNav: r.bottom <= bottomNav.top + 2,
+          };
+        });
+        const moreRect = document.querySelector('[data-testid="il-hub-more-toggle"]')!.getBoundingClientRect();
+        return {
+          horizOverflow: document.documentElement.scrollWidth - vw,
+          tileCount: tiles.length,
+          minTileH: Math.min(...tiles.map((t) => t.h)),
+          anyClipped: tiles.some((t) => t.clippedH || t.clippedW),
+          allAboveNav: tiles.every((t) => t.aboveNav) && moreRect.bottom <= bottomNav.top + 2,
+          rowsSeparated:
+            tiles.length === 6 &&
+            tiles[2].top >= tiles[0].bottom - 1 &&
+            tiles[4].top >= tiles[2].bottom - 1,
+        };
+      });
+      expect(hubMetrics.horizOverflow).toBeLessThanOrEqual(1);
+      expect(hubMetrics.tileCount).toBe(6);
+      expect(hubMetrics.minTileH).toBeGreaterThanOrEqual(44);
+      expect(hubMetrics.anyClipped).toBe(false);
+      expect(hubMetrics.allAboveNav).toBe(true);
+      expect(hubMetrics.rowsSeparated).toBe(true);
+
+      // Verify first hub tile is genuinely clickable in landscape and transitions to '완료' + skip link
+      const firstTile = page
+        .locator('[data-testid="il-hub-tile-grid"] [data-testid^="il-hub-action-"]')
+        .first();
+      await firstTile.click();
+      await expect(firstTile).toBeDisabled();
+      await expect(page.getByTestId('il-hub-skip-advance')).toBeVisible();
+      await context.close();
+    }
+
+    // 6. Ultra-short portrait 360x480 (split-screen mobile) collapses masthead during play so all 4 choices fit above bottom nav
+    {
+      const context = await browser.newContext({ viewport: { width: 360, height: 480 } });
+      const page = await context.newPage();
+      await page.goto('/investor-life?seed=20260401');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-choice-0')).toBeVisible();
+
+      const shortPortrait = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const masthead = document.querySelector('[data-site-masthead]');
+        const mastheadHidden = !masthead || getComputedStyle(masthead).display === 'none';
+        const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+        const choicesBlock = document.querySelector('[data-il-choices-block]')!.getBoundingClientRect();
+        const clipBottom = Math.min(bottomNav.top, choicesBlock.bottom);
+        const choices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
+          (el) => {
+            const r = el.getBoundingClientRect();
+            return { h: r.height, bottom: r.bottom, visible: r.top >= choicesBlock.top - 1 && r.bottom <= clipBottom + 2 };
+          },
+        );
+        return {
+          horizOverflow: document.documentElement.scrollWidth - vw,
+          mastheadHidden,
+          choiceCount: choices.length,
+          allChoicesVisible: choices.every((c) => c.h >= 24 && c.visible),
+        };
+      });
+      expect(shortPortrait.horizOverflow).toBeLessThanOrEqual(1);
+      expect(shortPortrait.mastheadHidden).toBe(true);
+      expect(shortPortrait.choiceCount).toBeGreaterThanOrEqual(4);
+      expect(shortPortrait.allChoicesVisible).toBe(true);
       await context.close();
     }
   });

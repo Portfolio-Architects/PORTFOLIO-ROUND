@@ -7,7 +7,7 @@ import {
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
 import { LIFE_AXIS_LABELS } from '../../lib/investor-life/era-context.js';
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
-import { InvestorLifeAvatarPortrait } from './InvestorLifeDioramaSvg.tsx';
+import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
 
 export interface InvestorLifeChallengeBannerProps {
   challenge: InvestorLifeChallengeShare;

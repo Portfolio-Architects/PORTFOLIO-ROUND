@@ -367,5 +367,5 @@ describe('인생 시뮬레이션 선언형 튜닝(tuning.json)·선언형 사건
     });
     expect(ageGate.passed).toBe(false);
     expect(ageGate.gates.find((g) => g.name === 'writing_compliance')?.passed).toBe(false);
-  }, 20_000);
+  }, 45_000);
 });

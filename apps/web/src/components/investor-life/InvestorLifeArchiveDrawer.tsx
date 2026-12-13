@@ -5,7 +5,7 @@ import {
   sanitizeAvatarCustomization,
 } from '../../lib/investor-life/avatar-diorama.js';
 import { BIRTH_TIER_META, formatKrwMan } from '../../lib/investor-life/birth.js';
-import { InvestorLifeAvatarPortrait } from './InvestorLifeDioramaSvg.tsx';
+import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
 
 interface InvestorLifeArchiveDrawerProps {
   archive: LifeArchiveStorage;

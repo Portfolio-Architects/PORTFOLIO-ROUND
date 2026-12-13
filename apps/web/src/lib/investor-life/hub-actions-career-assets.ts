@@ -104,7 +104,9 @@ export function resolveCareerOrAssetsHubAction(
           statsDelta: { career: bigHit ? 4 : 2, health: -3, happiness: bigHit ? 1 : -1 },
           relationshipDeltas: mentor ? { mentor: bigHit ? 5 : 2 } : undefined,
           outcomeText: bigHit
-            ? `맡은 과제를 제때 끝내 성과급 ${withParticle(formatKrwMan(bonus, { compact: true }), 'waGwa')} 높은 평가를 받았습니다.`
+            ? year < 1975
+              ? `맡은 일을 제때 끝내 상여금 ${withParticle(formatKrwMan(bonus, { compact: true }), 'waGwa')} 높은 평가를 받았습니다.`
+              : `맡은 과제를 제때 끝내 성과급 ${withParticle(formatKrwMan(bonus, { compact: true }), 'waGwa')} 높은 평가를 받았습니다.`
             : '야근이 이어져 몸은 피곤하지만 현장에서 실력을 차곡차곡 쌓았습니다.',
         },
       };
@@ -197,7 +199,9 @@ export function resolveCareerOrAssetsHubAction(
               : `${nextTitle} 승진과 보상 인상 성사`,
             outcomeText: isIndependent
               ? '그동안 쌓은 신뢰를 바탕으로 거래처 단가를 올리며 사업 수익성을 끌어올렸습니다.'
-              : `그동안 쌓은 실적을 인정받아 ${nextTitle} 직책과 함께 연봉을 끌어올렸습니다.`,
+              : year < 1975
+                ? `그동안 쌓은 실적을 인정받아 ${nextTitle} 직책과 함께 급여를 끌어올렸습니다.`
+                : `그동안 쌓은 실적을 인정받아 ${nextTitle} 직책과 함께 연봉을 끌어올렸습니다.`,
           },
         };
       }

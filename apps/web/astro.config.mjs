@@ -28,6 +28,179 @@ function react19CloudflareEdgeAlias() {
   };
 }
 
+/**
+ * Coalesces strictly co-loaded or strictly lazy browser chunks to eliminate
+ * cross-chunk gzip fragmentation and extra HTTP waterfalls without ever
+ * touching Cloudflare Worker SSR builds or pulling lazy code into eager routes.
+ */
+function roundClientChunkCoalescing() {
+  let isSsrBuild = false;
+  return {
+    name: 'round-client-chunk-coalescing',
+    configResolved(config) {
+      isSsrBuild = Boolean(config.build?.ssr);
+    },
+    outputOptions(options) {
+      if (isSsrBuild || (this.environment && this.environment.name !== 'client')) {
+        return options;
+      }
+      const prevManualChunks = options.manualChunks;
+      return {
+        ...options,
+        manualChunks(id, meta) {
+          if (typeof prevManualChunks === 'function') {
+            const prev = prevManualChunks(id, meta);
+            if (prev) return prev;
+          }
+          const clean = id.replace(/\\/g, '/');
+          // 1. React runtime core (loaded on every interactive island)
+          if (
+            clean.includes('/node_modules/react/') ||
+            clean.includes('/node_modules/react-dom/') ||
+            clean.includes('/node_modules/scheduler/') ||
+            clean.includes('vite/preload-helper')
+          ) {
+            return 'react-core';
+          }
+          // 2. Strictly lazy editorial share & PNG card renderers (zero investor-life deps, loaded ONLY on Share click)
+          if (
+            clean.endsWith('/src/lib/share/web-share.ts') ||
+            clean.endsWith('/src/lib/tools/share-card-canvas.ts') ||
+            clean.endsWith('/src/lib/share/briefing-card-canvas.ts') ||
+            clean.endsWith('/src/lib/share/sector-flow-card-canvas.ts')
+          ) {
+            return 'share-cards';
+          }
+          if (clean.endsWith('/src/lib/investor-life/share-card-canvas.ts')) {
+            return 'investor-life-share-card';
+          }
+          // 3. Lazy admin editor suite (loaded strictly on ?edit=1 authenticated session)
+          if (
+            clean.includes('/src/components/InlineComment') ||
+            clean.includes('/src/components/inline-comment-editor-helpers') ||
+            clean.includes('/src/components/InlineBlockEditors') ||
+            clean.includes('/src/components/ChartInlineEditor') ||
+            clean.includes('/src/components/TableInlineEditor') ||
+            clean.includes('/src/components/BriefingEditor') ||
+            clean.includes('/src/lib/inline-markdown-') ||
+            clean.endsWith('/src/lib/selection-anchor.ts')
+          ) {
+            return 'editor-suite';
+          }
+          // 4a. Investor-Life initial birth shell (strictly birth-paint modules; excludes play/epilogue diorama & narrative)
+          if (
+            clean.endsWith('/src/lib/investor-life/event-copy-runtime.ts') ||
+            clean.endsWith('/src/lib/investor-life/client-runtime.ts') ||
+            clean.endsWith('/src/lib/investor-life/avatar-diorama.ts') ||
+            clean.endsWith('/src/lib/investor-life/avatar-catalog.ts') ||
+            clean.endsWith('/src/lib/investor-life/appearance-evolution.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-album.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-character-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-character-poses.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-portrait-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-face-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-hair-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-svg-primitives.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-types.ts') ||
+            clean.endsWith('/src/lib/investor-life/habit-traces.ts') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeSim.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeBirthStage.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeAvatarMaker.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeArchiveDrawer.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeChallengeBanner.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeScenePlate.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifePortraitSvg.tsx') ||
+            clean.endsWith('/src/components/investor-life/EpilogueErrorBoundary.tsx') ||
+            clean.endsWith('/src/components/investor-life/useInvestorLifeLifecycleEffects.ts') ||
+            clean.endsWith('/src/components/investor-life/investor-life-ui-helpers.ts')
+          ) {
+            return 'investor-life-birth';
+          }
+          // 4b. Investor-Life lazy diorama room & narrative helpers (loaded ONLY after Start click or Epilogue)
+          if (
+            clean.endsWith('/src/lib/investor-life/diorama-svg-builder.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-room-props-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-country-themes.ts') ||
+            clean.endsWith('/src/lib/investor-life/story-immersion.ts') ||
+            clean.endsWith('/src/lib/investor-life/relationships.ts') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeDioramaSvg.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeLedgerPanels.tsx')
+          ) {
+            return 'investor-life-stage-shared';
+          }
+          // 4c. Investor-Life play runtime helpers (loaded together on play start, never on initial birth paint)
+          if (
+            clean.endsWith('/src/lib/investor-life/event-pack-helpers.ts') ||
+            clean.endsWith('/src/lib/investor-life/event-pack-utils.ts') ||
+            clean.endsWith('/src/lib/investor-life/play-runtime-entry.ts')
+          ) {
+            return 'play-runtime-entry';
+          }
+          // 4d. Investor-Life epilogue + growth album (loaded strictly upon life completion; PNG renderer stays lazy in share-cards)
+          if (
+            clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueStage.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeGrowthAlbum.tsx')
+          ) {
+            return 'investor-life-epilogue';
+          }
+          // 5a. Stock RSI chart island (shared by /companies/* and /briefings/* without pulling briefing-reading into /companies/*)
+          if (
+            clean.endsWith('/src/lib/stock-chart-client-cache.ts') ||
+            clean.endsWith('/src/components/StockRsiChart.tsx')
+          ) {
+            return 'stock-chart';
+          }
+          // 5b. Briefing detail reading runtime (loaded strictly on /briefings/[slug] & /columns/[slug])
+          if (
+            clean.endsWith('/src/lib/article-reading-ux.ts') ||
+            clean.endsWith('/src/components/BriefingInlineEditor.tsx') ||
+            clean.endsWith('/src/components/ScenarioFlipCard.tsx')
+          ) {
+            return 'briefing-reading';
+          }
+          // 6. Route-isolated calculator chunks (/tools/us-stock-tax vs /tools/tax-saving-accounts vs shared result shell)
+          if (
+            clean.includes('/src/components/tools/UsStock') ||
+            clean.endsWith('/src/lib/tools/us-stock-tax.ts') ||
+            clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts')
+          ) {
+            return 'tools-us-stock-tax';
+          }
+          if (
+            clean.includes('/src/components/tools/TaxSaving') ||
+            clean.endsWith('/src/lib/tools/tax-saving-accounts.ts')
+          ) {
+            return 'tools-tax-saving';
+          }
+          if (
+            clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
+            clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
+            clean.endsWith('/src/components/tools/ToolCompletionStrip.tsx') ||
+            clean.endsWith('/src/lib/tools/numeric-input.ts') ||
+            clean.endsWith('/src/lib/tools/ranking-stats.ts') ||
+            clean.endsWith('/src/lib/tools/tool-progress.ts')
+          ) {
+            return 'tools-shared';
+          }
+          // 7. Tiny cross-route editorial utilities (zero investor-life imports -> keeps /research & /companies/* isolated)
+          if (
+            clean.endsWith('/src/lib/analytics-events.ts') ||
+            clean.endsWith('/src/lib/clipboard.ts') ||
+            clean.endsWith('/src/lib/share/share-codec-core.ts') ||
+            clean.endsWith('/src/lib/tools/format-krw.ts') ||
+            clean.endsWith('/src/components/AdSlotInline.tsx') ||
+            clean.endsWith('/src/lib/feed-filter.ts') ||
+            clean.includes('/packages/shared/dist/')
+          ) {
+            return 'shared-editorial';
+          }
+          return undefined;
+        },
+      };
+    },
+  };
+}
+
 const investorLifeDir = fileURLToPath(new URL('./src/lib/investor-life', import.meta.url));
 
 export default defineConfig({
@@ -47,6 +220,7 @@ export default defineConfig({
     plugins: [
       tailwindcss(),
       react19CloudflareEdgeAlias(),
+      roundClientChunkCoalescing(),
       investorLifeEventCopyPlugin({ investorLifeDir }),
     ],
     ssr: {

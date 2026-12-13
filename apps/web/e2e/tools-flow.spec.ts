@@ -742,4 +742,80 @@ test.describe('Phase 6 E2E: Gamified Tax & Account Calculators (/tools)', () => 
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Mobile 360x640 polish: untruncated salary selector, full-fit 3-col tax table, >=24px help buttons & research tab fade', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 640 },
+      colorScheme: 'dark',
+    });
+    const page = await context.newPage();
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // 1. /tools/tax-saving-accounts: 5,000~5,500만 salary button never truncates at 360px
+    await page.goto('/tools/tax-saving-accounts');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    const salaryMetrics = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="salary-band_50m_55m"]') as HTMLElement | null;
+      return {
+        horizOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        isDark: document.documentElement.classList.contains('dark'),
+        btnScrollW: btn?.scrollWidth ?? 0,
+        btnClientW: btn?.clientWidth ?? 0,
+      };
+    });
+    expect(salaryMetrics.horizOverflow).toBeLessThanOrEqual(1);
+    expect(salaryMetrics.isDark).toBe(true);
+    expect(salaryMetrics.btnClientW).toBeGreaterThan(0);
+    expect(salaryMetrics.btnScrollW).toBeLessThanOrEqual(salaryMetrics.btnClientW + 1);
+
+    // 2. /tools/us-stock-tax: 3-col guide table fits 360px without horizontal clip & help '?' buttons >= 24px
+    await page.goto('/tools/us-stock-tax');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    const taxMobileMetrics = await page.evaluate(() => {
+      const tableWrap = document.querySelector('.editorial-table-wrap') as HTMLElement | null;
+      const table = tableWrap?.querySelector('table') as HTMLElement | null;
+      const helpBtns = Array.from(document.querySelectorAll('button')).filter(
+        (b) => (b.textContent ?? '').trim() === '?',
+      );
+      return {
+        horizOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        tableScrollW: table?.scrollWidth ?? 0,
+        wrapClientW: tableWrap?.clientWidth ?? 0,
+        helpBtnCount: helpBtns.length,
+        minHelpSize: Math.min(
+          ...helpBtns.map((b) => {
+            const r = b.getBoundingClientRect();
+            return Math.min(r.width, r.height);
+          }),
+        ),
+      };
+    });
+    expect(taxMobileMetrics.horizOverflow).toBeLessThanOrEqual(1);
+    expect(taxMobileMetrics.wrapClientW).toBeGreaterThan(0);
+    expect(taxMobileMetrics.tableScrollW).toBeLessThanOrEqual(taxMobileMetrics.wrapClientW + 2);
+    expect(taxMobileMetrics.helpBtnCount).toBeGreaterThanOrEqual(3);
+    expect(taxMobileMetrics.minHelpSize).toBeGreaterThanOrEqual(24);
+
+    // 3. /research: mobile category tab bar keeps 0 page overflow and applies soft right-edge fade mask
+    await page.goto('/research');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    const researchMetrics = await page.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label="리서치 주제 분류"]') as HTMLElement | null;
+      const cs = nav ? getComputedStyle(nav) : null;
+      return {
+        horizOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        mask: cs ? `${cs.maskImage} ${cs.webkitMaskImage}` : '',
+      };
+    });
+    expect(researchMetrics.horizOverflow).toBeLessThanOrEqual(1);
+    expect(researchMetrics.mask).toContain('linear-gradient');
+
+    expect(consoleErrors).toEqual([]);
+    await context.close();
+  });
 });

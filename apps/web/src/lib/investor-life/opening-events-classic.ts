@@ -1,4 +1,4 @@
-import { getAdaptiveCityLabel } from './era-context.js';
+import { makeOpeningDescription } from './event-pack-utils.js';
 import type { LifeEventDefinition } from './types.js';
 
 /**
@@ -18,10 +18,10 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '장날 새벽 안방에서 맞은 첫돌',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 삶이 시작됩니다. ${state.profile.familyBackdrop} 첫돌을 맞은 안방에 식구들이 둘러앉아 돌상을 차리고 첫해의 바람을 모읍니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 삶이 시작됩니다.',
+      '첫돌을 맞은 안방에 식구들이 둘러앉아 돌상을 차리고 첫해의 바람을 모읍니다.',
+    ),
     choices: [
       {
         id: 'open_hanok_abacus',
@@ -88,10 +88,10 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '촛불 아래 보따리 곁에서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 첫울음이 울립니다. ${state.profile.familyBackdrop} 뒤숭숭한 시절, 부모님이 갓난아기를 품에 안고 첫해 살림과 돌봄의 기준을 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 첫울음이 울립니다.',
+      '뒤숭숭한 시절, 부모님이 갓난아기를 품에 안고 첫해 살림과 돌봄의 기준을 정합니다.',
+    ),
     choices: [
       {
         id: 'open_shelter_ledger',
@@ -158,10 +158,11 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '공장 사이렌과 골목 아침으로 열린 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city} 골목에서 ${state.profile.characterName}의 이야기가 시작됩니다. ${state.profile.familyBackdrop} 이른 새벽 출근길 소리가 들리는 집에서 부모님이 아기 첫해에 무엇부터 챙겨 줄지 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 이야기가 시작됩니다.',
+      '이른 새벽 출근길 소리가 들리는 집에서 부모님이 아기 첫해에 무엇부터 챙겨 줄지 정합니다.',
+      ' 골목에서',
+    ),
     choices: [
       {
         id: 'open_factory_bankbook',
@@ -229,10 +230,10 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '가게 안방에서 맞은 첫돌',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 생애가 열립니다. ${state.profile.familyBackdrop} 손님 오가는 문소리가 들리는 가게 안방에서 첫돌을 맞아 부모님이 아기의 첫 바탕을 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 생애가 열립니다.',
+      '손님 오가는 문소리가 들리는 가게 안방에서 첫돌을 맞아 부모님이 아기의 첫 바탕을 정합니다.',
+    ),
     choices: [
       {
         id: 'open_store_coin',
@@ -299,10 +300,10 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '새 아파트 거실에서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 인생이 시작됩니다. ${state.profile.familyBackdrop} 단지 아침 방송이 들리는 거실에서 부모님이 아기 첫해에 어떤 바탕을 먼저 세울지 정합니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 인생이 시작됩니다.',
+      '단지 아침 방송이 들리는 거실에서 부모님이 아기 첫해에 어떤 바탕을 먼저 세울지 정합니다.',
+    ),
     choices: [
       {
         id: 'open_apt_saving',
@@ -370,10 +371,10 @@ export const OPENING_CLASSIC_EVENTS: readonly LifeEventDefinition[] = [
     priority: 100,
     depthAffinity: 'everyday',
     title: '책장 가득한 거실에서 맞은 첫해',
-    description: (state) => {
-      const city = getAdaptiveCityLabel(state.profile.birthCityName, state.profile.birthYear);
-      return `${state.profile.birthYear}년 ${city}에서 ${state.profile.characterName}의 삶이 출발합니다. ${state.profile.familyBackdrop} 전집과 신문이 놓인 거실에서 부모님이 아기 첫해에 가장 먼저 챙길 방향을 고릅니다.`;
-    },
+    description: makeOpeningDescription(
+      '의 삶이 출발합니다.',
+      '전집과 신문이 놓인 거실에서 부모님이 아기 첫해에 가장 먼저 챙길 방향을 고릅니다.',
+    ),
     choices: [
       {
         id: 'open_study_numbers',

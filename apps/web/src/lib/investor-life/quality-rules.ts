@@ -15,7 +15,13 @@ import {
   startPlayingLife,
 } from './engine.js';
 import { HUB_AXIS_LIST, resolveHubAction } from './hub-actions.js';
+import {
+  buildCuratedHubDeck,
+  decorateHubActionTile,
+  reconcileFrozenHubDeck,
+} from './hub-deck.js';
 import { resolveMarketYear } from './market-timeline.js';
+import { deriveStageReactionFromHubAction } from './stage-reaction.js';
 import {
   deriveActiveForeshadowing,
   deriveEventMemoryLine,
@@ -4576,6 +4582,33 @@ export function auditHubActionsQuality(): QualityViolation[] {
         });
       }
     }
+    if (year < 1960 && /데이트/.test(text)) {
+      violations.push({
+        kind: 'era_anachronism',
+        eventId: id,
+        field,
+        year,
+        detail: `Hub era anachronism at ${year} (< 1960) in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    if (year < 1975 && /연봉|멘토|커리어|성과급/.test(text)) {
+      violations.push({
+        kind: 'era_anachronism',
+        eventId: id,
+        field,
+        year,
+        detail: `Hub era anachronism at ${year} (< 1975) in hub ${id}.${field}: "${text}"`,
+      });
+    }
+    if (year < 1988 && /연금/.test(text)) {
+      violations.push({
+        kind: 'era_anachronism',
+        eventId: id,
+        field,
+        year,
+        detail: `Hub era anachronism at ${year} (< 1988) in hub ${id}.${field}: "${text}"`,
+      });
+    }
     const roMismatch = detectKoreanParticleRoMismatch(text);
     if (roMismatch) {
       violations.push({
@@ -4860,6 +4893,59 @@ export function auditHubActionsQuality(): QualityViolation[] {
         relationships: makeNamedRelationships('batchim', '배우자'),
         currentMarket: market,
       },
+      ...(year >= 2056
+        ? [
+            {
+              ...base,
+              turnMode: 'hub' as const,
+              actionsRemaining: 2,
+              age: 66,
+              year,
+              career: 'retired' as const,
+              careerTitle: '은퇴',
+              housing: 'jeonse' as const,
+              currentRegion: 'seoul_other' as const,
+              cashMan: 4000,
+              krStockMan: 0,
+              usStockMan: 0,
+              highRiskMan: 0,
+              otherDebtMan: 0,
+              annualIncomeMan: 0,
+              annualPensionMan: 600,
+              bioAugmentLevel: 0,
+              stats: { career: 64, literacy: 66, happiness: 62, health: 64 },
+              flags: ['senior_pension_initialized'],
+              relationships: makeNamedRelationships('no_batchim', '배우자'),
+              currentMarket: market,
+            },
+          ]
+        : []),
+      ...(year === 2025
+        ? [
+            {
+              ...base,
+              turnMode: 'hub' as const,
+              actionsRemaining: 2,
+              age: 35,
+              year,
+              career: 'sme_office' as const,
+              careerTitle: '중견기업 대리',
+              housing: 'monthly_rent' as const,
+              currentRegion: 'seoul_other' as const,
+              cashMan: 200,
+              krStockMan: 0,
+              usStockMan: 0,
+              highRiskMan: 0,
+              otherDebtMan: 0,
+              annualIncomeMan: 4500,
+              annualPensionMan: 0,
+              stats: { career: 58, literacy: 58, happiness: 60, health: 66 },
+              flags: [],
+              relationships: makeNamedRelationships('batchim', '연인'),
+              currentMarket: market,
+            },
+          ]
+        : []),
     ];
 
     const stochasticHubActionIds = new Set([
@@ -4874,6 +4960,38 @@ export function auditHubActionsQuality(): QualityViolation[] {
 
     for (const st of probeStates) {
       const views = getAvailableHubActions(st);
+      const deck = buildCuratedHubDeck(st);
+      const primaryTileIds = new Set<string>();
+      if (deck.primaryTiles.length > 6) {
+        violations.push({
+          kind: 'choice_label_bloat',
+          eventId: 'hub_deck',
+          field: 'primaryTiles.length',
+          year,
+          detail: `buildCuratedHubDeck returned ${deck.primaryTiles.length} primary tiles (> 6) at age ${st.age}/${year}`,
+        });
+      }
+      for (const tile of deck.primaryTiles) {
+        if (tile.action.disabled) {
+          violations.push({
+            kind: 'preview_dishonesty',
+            eventId: tile.action.id,
+            field: 'hub_deck.disabled_in_primary',
+            year,
+            detail: `buildCuratedHubDeck exposed disabled action "${tile.action.id}" in primaryTiles at age ${st.age}/${year}`,
+          });
+        }
+        if (primaryTileIds.has(tile.action.id)) {
+          violations.push({
+            kind: 'preview_dishonesty',
+            eventId: tile.action.id,
+            field: 'hub_deck.duplicate_primary',
+            year,
+            detail: `buildCuratedHubDeck duplicated action "${tile.action.id}" in primaryTiles at age ${st.age}/${year}`,
+          });
+        }
+        primaryTileIds.add(tile.action.id);
+      }
       const canTrig = (eventId: string) => canTriggerHubEvent(st, eventId);
       const baseEntityNames = [
         st.profile.characterName,
@@ -4883,12 +5001,26 @@ export function auditHubActionsQuality(): QualityViolation[] {
       for (const view of views) {
         checkText(view.id, 'label', view.label, year, baseEntityNames);
         checkText(view.id, 'subtitle', view.subtitle, year, baseEntityNames);
+        const decoratedTile = decorateHubActionTile(view, st);
+        checkText(view.id, 'tile.shortTitle', decoratedTile.shortTitle, year, baseEntityNames);
+        checkText(view.id, 'tile.shortSub', decoratedTile.shortSub, year, baseEntityNames);
+        checkText(view.id, 'tile.shortTag', decoratedTile.shortTag, year, baseEntityNames);
+        if (decoratedTile.shortTitle.length > 14) {
+          violations.push({
+            kind: 'choice_label_bloat',
+            eventId: view.id,
+            field: 'tile.shortTitle',
+            year,
+            detail: `Hub tile shortTitle exceeds 14 chars (${decoratedTile.shortTitle.length}): "${decoratedTile.shortTitle}"`,
+          });
+        }
         if (view.disabled) continue;
         enabledCatalogIds.add(view.id);
         const rngSeeds = stochasticHubActionIds.has(view.id)
           ? stochasticRngProbes
           : ([st.rngState] as const);
-        for (const probeRng of rngSeeds) {
+        for (let seedIdx = 0; seedIdx < rngSeeds.length; seedIdx += 1) {
+          const probeRng = rngSeeds[seedIdx]!;
           const probeSt = probeRng === st.rngState ? st : { ...st, rngState: probeRng };
           const res = resolveHubAction(probeSt, view.id, canTrig);
           if (!res) continue;
@@ -4942,6 +5074,73 @@ export function auditHubActionsQuality(): QualityViolation[] {
                 year,
                 detail: `Hub action ${view.id} created unintended debt (otherDebt ${probeSt.otherDebtMan}->${afterExec.otherDebtMan}, mortgage ${probeSt.mortgageDebtMan}->${afterExec.mortgageDebtMan}) at cashMan=${probeSt.cashMan}, age ${probeSt.age}/${year}`,
               });
+            }
+            if (seedIdx === 0) {
+              const rx = deriveStageReactionFromHubAction(probeSt, afterExec, view.id, 1);
+              const rxEntityNames = [
+                ...baseEntityNames,
+                ...(res.effect.setCareerTitle ? [res.effect.setCareerTitle] : []),
+                ...(res.activateRelation?.name ? [res.activateRelation.name] : []),
+              ];
+              if (!rx.summaryTitle || !rx.summaryDetail) {
+                violations.push({
+                  kind: 'outcome_text_mismatch',
+                  eventId: view.id,
+                  field: 'stageReaction.summary',
+                  year,
+                  detail: `deriveStageReactionFromHubAction returned empty summary for ${view.id} at age ${probeSt.age}/${year}`,
+                });
+              } else {
+                checkText(view.id, 'reaction.summaryTitle', rx.summaryTitle, year, rxEntityNames);
+                checkText(view.id, 'reaction.summaryDetail', rx.summaryDetail, year, rxEntityNames);
+              }
+              const beforePrimary = deck.primaryTiles.find((t) => t.action.id === view.id);
+              if (beforePrimary && afterExec.turnMode === 'hub') {
+                const reconciled = reconcileFrozenHubDeck(deck.primaryTiles, afterExec);
+                const afterPrimary = reconciled.primaryTiles.find((t) => t.action.id === view.id);
+                if (
+                  reconciled.primaryTiles.length !== deck.primaryTiles.length ||
+                  !afterPrimary ||
+                  !afterPrimary.action.alreadyUsed ||
+                  afterPrimary.action.disabled ||
+                  Boolean(afterPrimary.action.disabledReason) ||
+                  afterPrimary.shortTitle !== beforePrimary.shortTitle ||
+                  (view.id === 'growth_bio_clinic' && afterPrimary.action.label !== view.label) ||
+                  afterPrimary.shortTag !== '완료' ||
+                  afterPrimary.highlighted
+                ) {
+                  violations.push({
+                    kind: 'outcome_text_mismatch',
+                    eventId: view.id,
+                    field: 'hub_deck.reconcile',
+                    year,
+                    detail: `reconcileFrozenHubDeck mutated completed tile ${view.id} ("${beforePrimary.shortTitle}" -> "${afterPrimary?.shortTitle ?? 'missing'}", tag="${afterPrimary?.shortTag ?? ''}", disabled=${String(afterPrimary?.action.disabled)}, reason="${afterPrimary?.action.disabledReason ?? ''}") at age ${probeSt.age}/${year}`,
+                  });
+                }
+              } else if (
+                afterExec.turnMode === 'hub' &&
+                (view.id === 'growth_bio_clinic' ||
+                  view.id === 'assets_pension_plan' ||
+                  view.id === 'growth_bold_bet' ||
+                  view.id === 'assets_repay_debt')
+              ) {
+                const afterView = getAvailableHubActions(afterExec).find((a) => a.id === view.id);
+                if (
+                  afterView &&
+                  (!afterView.alreadyUsed ||
+                    afterView.disabled ||
+                    Boolean(afterView.disabledReason) ||
+                    (view.id === 'growth_bio_clinic' && afterView.label !== view.label))
+                ) {
+                  violations.push({
+                    kind: 'outcome_text_mismatch',
+                    eventId: view.id,
+                    field: 'hub_view.completed_state',
+                    year,
+                    detail: `Completed hub action ${view.id} degraded in getAvailableHubActions (alreadyUsed=${String(afterView.alreadyUsed)}, disabled=${String(afterView.disabled)}, reason="${afterView.disabledReason ?? ''}", label="${afterView.label}") at age ${probeSt.age}/${year}`,
+                  });
+                }
+              }
             }
           }
           const resolvedEntityNames = [

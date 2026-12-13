@@ -5,6 +5,10 @@ import {
   UNIFORM_BABY_FACE,
   UNIFORM_BABY_HAIR,
 } from './appearance-evolution.js';
+import {
+  createEmptyHabitTraces,
+  normalizeHabitTraces,
+} from './habit-traces.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import type {
   CountryCapitalProfile,
@@ -235,6 +239,7 @@ export function captureDioramaSnapshotFromState(
       flags.includes('allowance_ledger') ||
       flags.includes('childhood_shareholder') ||
       flags.includes('pension_disciplined'),
+    habitTraces: normalizeHabitTraces(state.habitTraces),
   };
 }
 
@@ -384,6 +389,7 @@ export function resolveEpilogueAlbumSnapshots(state: LifeSimState): DioramaLifeS
       hasAdultChild: false,
       hasLivingParent: true,
       hasSavingHabit: false,
+      habitTraces: createEmptyHabitTraces(),
     });
   }
 

@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { resolveSvgNodeReactKey } from '../src/components/investor-life/InvestorLifePortraitSvg.tsx';
 import {
   buildArchiveRecordFromState,
   migrateLegacyCodexV1,
@@ -52,8 +55,10 @@ import {
   syncEvolvedAppearanceOnTransition,
 } from '../src/lib/investor-life/avatar-diorama.js';
 import { deriveCharacterName, generateBirthProfile } from '../src/lib/investor-life/birth.js';
+import { buildCharacterNodes as buildLeanCharacterNodes } from '../src/lib/investor-life/diorama-character-svg.js';
 import { resolveCountryRoomTheme } from '../src/lib/investor-life/diorama-country-themes.js';
 import {
+  buildCharacterNodes,
   buildDioramaSvgTree,
   buildMakerStageSvgTree,
   buildPortraitSvgTree,
@@ -67,7 +72,22 @@ import {
 import {
   buildAssetStanceWallNodes,
   buildFamilyWallNodes,
+  buildHabitTracePropsNodes,
 } from '../src/lib/investor-life/diorama-room-props-svg.js';
+import {
+  createEmptyHabitTraces,
+  deriveStageReactionFromEventChoice,
+  deriveStageReactionFromHubAction,
+  getHabitTotalCount,
+} from '../src/lib/investor-life/stage-reaction.js';
+import type {
+  DioramaBubbleIcon,
+  DioramaCharacterPose,
+  DioramaLightingMode,
+  DioramaOutfitOverride,
+  DioramaVisitorRole,
+  StageReactionState,
+} from '../src/lib/investor-life/types.js';
 import {
   advanceLifeYears,
   buildLifeStateFromProfile,
@@ -1027,8 +1047,8 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       height: 480,
       nodes: buildDioramaSvgTree(newbornSpec, DIORAMA_LIGHT_PALETTE, 'nb-win'),
     });
-    expect(newbornSvg).toContain('scale(1.147)');
-    expect(newbornSvg).not.toContain('scale(1.377)');
+    expect(newbornSvg).toContain('scale(1.110)');
+    expect(newbornSvg).not.toContain('scale(1.326)');
     expect(newbornSvg).toContain('translate(544, 412)');
 
     const teenChildSpec = deriveDioramaSceneFromState({
@@ -1443,5 +1463,904 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     );
     expect(serialized).not.toContain('NaN');
     expect(serialized).not.toContain('undefined');
+  });
+
+  it('renders all 7 poses, 3 activity outfits, 6 lighting modes, 6 temporary visitors (coexisting with spouse/child), 8 pure-SVG bubble icons & 6 cumulative habit prop tiers', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const adultFamilyState = {
+      ...baseState,
+      age: 34,
+      year: 2017,
+      career: 'tech_it' as const,
+      housing: 'owner' as const,
+      cashMan: 25_000,
+      flags: ['married', 'has_child'],
+      relationships: [
+        {
+          id: 'partner' as const,
+          name: '지민',
+          roleLabel: '배우자',
+          closeness: 84,
+          metAge: 28,
+          status: 'active' as const,
+          note: '함께 사는 배우자',
+          lastInteractedAge: 34,
+        },
+        {
+          id: 'child' as const,
+          name: '하린',
+          roleLabel: '자녀',
+          closeness: 88,
+          metAge: 30,
+          status: 'active' as const,
+          note: '함께 자라는 자녀',
+          lastInteractedAge: 34,
+        },
+      ],
+    };
+
+    const makeReaction = (overrides: Partial<StageReactionState>): StageReactionState => ({
+      reactionKey: 'test-key',
+      activity: 'celebrate',
+      pose: 'stand',
+      characterXOffset: 0,
+      lighting: 'default',
+      visitor: 'none',
+      bubbleIcon: 'none',
+      summaryTitle: '테스트',
+      summaryDetail: '테스트',
+      tone: 'positive',
+      ...overrides,
+    });
+
+    // 1. All 7 poses render distinct, clean SVG
+    const poses: readonly DioramaCharacterPose[] = [
+      'stand',
+      'desk_work',
+      'chart_check',
+      'workout_lift',
+      'greet',
+      'rest_mug',
+      'celebrate',
+    ];
+    const poseSvgs = poses.map((pose) => {
+      const spec = deriveDioramaSceneFromState(adultFamilyState, {
+        reaction: makeReaction({ reactionKey: `pose-${pose}`, pose }),
+      });
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `pose-${pose}`),
+      });
+    });
+    expect(new Set(poseSvgs).size).toBe(poses.length);
+
+    // 2. All 3 activity outfits render distinct SVGs for both genders
+    const outfitOverrides: readonly DioramaOutfitOverride[] = [
+      'athletic_wear',
+      'home_lounge',
+      'date_smart',
+    ];
+    for (const gender of ['male', 'female'] as const) {
+      const outfitSvgs = outfitOverrides.map((outfitOverride) => {
+        const spec = deriveDioramaSceneFromState(
+          {
+            ...adultFamilyState,
+            profile: {
+              ...adultFamilyState.profile,
+              avatar: { gender, hair: gender === 'male' ? 'short' : 'bob', faceDetail: 'none' },
+            },
+          },
+          { reaction: makeReaction({ reactionKey: `outfit-${gender}-${outfitOverride}`, outfitOverride }) },
+        );
+        expect(spec.outfit).toBe(outfitOverride);
+        return serializeSvgTreeToString({
+          viewBox: DIORAMA_VIEWBOX,
+          width: 720,
+          height: 480,
+          nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `o-${gender}-${outfitOverride}`),
+        });
+      });
+      expect(new Set(outfitSvgs).size).toBe(outfitOverrides.length);
+    }
+
+    // 3. All 6 lighting modes generate distinct SVG lighting layers
+    const lightings: readonly DioramaLightingMode[] = [
+      'night_study',
+      'morning_fresh',
+      'warm_sunset',
+      'screen_glow',
+      'cozy_lamp',
+      'storm_dim',
+    ];
+    const lightingSvgs = lightings.map((lighting) => {
+      const spec = deriveDioramaSceneFromState(adultFamilyState, {
+        reaction: makeReaction({ reactionKey: `light-${lighting}`, lighting }),
+      });
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `l-${lighting}`),
+      });
+      expect(svg).toContain(`data-il-lighting-layer="${lighting}"`);
+      return svg;
+    });
+    expect(new Set(lightingSvgs).size).toBe(lightings.length);
+
+    // 4. All 6 visitors render cleanly and coexist safely with cohabiting spouse/child
+    const visitors: readonly DioramaVisitorRole[] = [
+      'partner_date',
+      'friend',
+      'mentor',
+      'mother',
+      'father',
+      'adult_child',
+    ];
+    for (const visitor of visitors) {
+      const specWithFamily = deriveDioramaSceneFromState(adultFamilyState, {
+        reaction: makeReaction({ reactionKey: `vis-fam-${visitor}`, visitor, pose: 'greet' }),
+      });
+      const svgFam = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(specWithFamily, DIORAMA_LIGHT_PALETTE, `vf-${visitor}`),
+      });
+      expect(svgFam).toContain(`data-il-visitor-role="${visitor}"`);
+      expect(svgFam).not.toContain('NaN');
+      expect(svgFam).not.toContain('undefined');
+      expect(svgFam).not.toContain('<text');
+
+      // Also verify solo room visitor rendering (e.g. unmarried partner_date & adult_child)
+      const soloSpec = deriveDioramaSceneFromState(
+        { ...adultFamilyState, flags: [], relationships: [] },
+        { reaction: makeReaction({ reactionKey: `vis-solo-${visitor}`, visitor, pose: 'greet' }) },
+      );
+      const svgSolo = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(soloSpec, DIORAMA_LIGHT_PALETTE, `vs-${visitor}`),
+      });
+      expect(svgSolo).toContain(`data-il-visitor-role="${visitor}"`);
+      expect(svgSolo).not.toContain('NaN');
+    }
+
+    // 5. All 8 bubble icons render pure non-text SVG badges
+    const icons: readonly DioramaBubbleIcon[] = [
+      'bulb',
+      'chart',
+      'heart',
+      'sweat',
+      'tea',
+      'sparkle',
+      'key',
+      'music',
+    ];
+    const iconSvgs = icons.map((bubbleIcon) => {
+      const spec = deriveDioramaSceneFromState(adultFamilyState, {
+        reaction: makeReaction({ reactionKey: `icon-${bubbleIcon}`, bubbleIcon }),
+      });
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `ic-${bubbleIcon}`),
+      });
+      expect(svg).toContain(`data-il-bubble-icon="${bubbleIcon}"`);
+      expect(svg).not.toContain('<text');
+      return svg;
+    });
+    expect(new Set(iconSvgs).size).toBe(icons.length);
+
+    // 6. Cumulative habitTraces props evolve across tiers 0 -> 1 -> 2 -> 3 & persist into snapshots
+    const tierCounts = [0, 1, 3, 6] as const;
+    const habitSvgs = tierCounts.map((count) => {
+      const traces = {
+        studyWork: count,
+        financeInvest: count,
+        fitness: count,
+        social: count,
+        rest: count,
+        home: count,
+      };
+      const spec = deriveDioramaSceneFromState({
+        ...adultFamilyState,
+        habitTraces: traces,
+      });
+      expect(getHabitTotalCount(spec.habitTraces)).toBe(count * 6);
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `hab-${count}`),
+      });
+    });
+    expect(new Set(habitSvgs).size).toBe(tierCounts.length);
+
+    // Baby stage preserves baby_romper & stand pose even on event micro-reaction
+    const babyNext = { ...baseState, age: 2, year: baseState.year + 2, turnCount: 1 };
+    const babyReaction = deriveStageReactionFromEventChoice(baseState, babyNext, 1);
+    expect(babyReaction.pose).toBe('stand');
+    expect(babyReaction.outfitOverride).toBeUndefined();
+    const babySpec = deriveDioramaSceneFromState(babyNext, { reaction: babyReaction });
+    expect(babySpec.outfit).toBe('baby_romper');
+    expect(getHabitTotalCount(createEmptyHabitTraces())).toBe(0);
+
+    // Hub action updates habitTraces and reflects into live snapshots
+    const hubStart = {
+      ...adultFamilyState,
+      turnMode: 'hub' as const,
+      currentEvent: null,
+      actionsRemaining: 2,
+      usedActionIdsThisPeriod: [],
+    };
+    const afterWorkout = performHubAction(hubStart, 'growth_exercise_health');
+    expect(afterWorkout.habitTraces.fitness).toBe(1);
+    const workoutReaction = deriveStageReactionFromHubAction(
+      hubStart,
+      afterWorkout,
+      'growth_exercise_health',
+      1,
+    );
+    expect(workoutReaction.outfitOverride).toBe('athletic_wear');
+    expect(workoutReaction.pose).toBe('workout_lift');
+    expect(afterWorkout.lifeSnapshots?.some((s) => (s.habitTraces?.fitness ?? 0) >= 1)).toBe(true);
+
+    // 7. Dark-mode luminous moon/sun/light cones use p.ochre (not dark-mode muted p.ochreSoft),
+    //    crowded cohabiting visitor scenes separate visitor / hero / spouse horizontally,
+    //    and senior 76+ suppresses floating cane when pose occupies the right hand.
+    const nightReaction = deriveStageReactionFromHubAction(
+      hubStart,
+      hubStart,
+      'career_work_hard',
+      101,
+    );
+    const nightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(hubStart, { isHub: true, reaction: nightReaction }),
+        DIORAMA_CSS_PALETTE,
+        'night-css',
+      ),
+    });
+    expect(nightSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+
+    // Tier-3 glowing mood orb (rest) & wall sconce orb (home) stay luminous in dark mode via p.ochre,
+    // render outer translucent aura strictly behind an opaque ink-stroked inner orb, and stay absent at tier 2.
+    const tier2HabitSpec = deriveDioramaSceneFromState({
+      ...adultFamilyState,
+      habitTraces: {
+        studyWork: 0,
+        financeInvest: 0,
+        fitness: 0,
+        social: 0,
+        rest: 5,
+        home: 5,
+      },
+    });
+    const tier2Nodes = buildHabitTracePropsNodes(tier2HabitSpec, DIORAMA_CSS_PALETTE);
+    const restTier2Group = tier2Nodes.find((n) => n.attrs?.['data-il-habit-prop'] === 'rest-2');
+    const homeTier2Group = tier2Nodes.find((n) => n.attrs?.['data-il-habit-prop'] === 'home-2');
+    expect(restTier2Group).toBeDefined();
+    expect(homeTier2Group).toBeDefined();
+    expect(
+      (restTier2Group!.children ?? []).filter(
+        (ch) => ch.tag === 'circle' && ch.attrs?.cx === 688 && ch.attrs?.cy === 344,
+      ),
+    ).toHaveLength(0);
+    expect(
+      (homeTier2Group!.children ?? []).filter(
+        (ch) => ch.tag === 'circle' && ch.attrs?.cx === 23 && ch.attrs?.cy === 170,
+      ),
+    ).toHaveLength(0);
+
+    const luminousHabitSpec = deriveDioramaSceneFromState({
+      ...adultFamilyState,
+      habitTraces: {
+        studyWork: 0,
+        financeInvest: 0,
+        fitness: 0,
+        social: 0,
+        rest: 6,
+        home: 6,
+      },
+    });
+    for (const palette of [DIORAMA_LIGHT_PALETTE, DIORAMA_CSS_PALETTE]) {
+      const habitNodes = buildHabitTracePropsNodes(luminousHabitSpec, palette);
+      const restGroup = habitNodes.find((n) => n.attrs?.['data-il-habit-prop'] === 'rest-3');
+      const homeGroup = habitNodes.find((n) => n.attrs?.['data-il-habit-prop'] === 'home-3');
+      expect(restGroup).toBeDefined();
+      expect(homeGroup).toBeDefined();
+
+      const restGlowCircles = (restGroup!.children ?? []).filter(
+        (ch) => ch.tag === 'circle' && ch.attrs?.cx === 688 && ch.attrs?.cy === 344,
+      );
+      expect(restGlowCircles).toHaveLength(2);
+      // Paint order matters: outer aura (r=15) MUST precede opaque inner orb (r=10) so aura sits behind ink stroke
+      const [restAura, restOrb] = restGlowCircles;
+      expect(restAura?.attrs?.r).toBe(15);
+      expect(restAura?.attrs?.fill).toBe(palette.ochre);
+      expect(restAura?.attrs?.fill).not.toBe(palette.ochreSoft);
+      expect(Number(restAura?.attrs?.fillOpacity)).toBeGreaterThan(0);
+      expect(Number(restAura?.attrs?.fillOpacity)).toBeLessThan(0.5);
+      expect(restOrb?.attrs?.r).toBe(10);
+      expect(restOrb?.attrs?.fill).toBe(palette.ochre);
+      expect(restOrb?.attrs?.fill).not.toBe(palette.ochreSoft);
+      expect(restOrb?.attrs?.fillOpacity).toBeUndefined();
+      expect(restOrb?.attrs?.stroke).toBe(palette.ink);
+
+      const homeGlowCircles = (homeGroup!.children ?? []).filter(
+        (ch) => ch.tag === 'circle' && ch.attrs?.cx === 23 && ch.attrs?.cy === 170,
+      );
+      expect(homeGlowCircles).toHaveLength(2);
+      const [homeAura, homeOrb] = homeGlowCircles;
+      expect(homeAura?.attrs?.r).toBe(12);
+      expect(homeAura?.attrs?.fill).toBe(palette.ochre);
+      expect(homeAura?.attrs?.fill).not.toBe(palette.ochreSoft);
+      expect(Number(homeAura?.attrs?.fillOpacity)).toBeGreaterThan(0);
+      expect(Number(homeAura?.attrs?.fillOpacity)).toBeLessThan(0.5);
+      expect(homeOrb?.attrs?.r).toBe(8);
+      expect(homeOrb?.attrs?.fill).toBe(palette.ochre);
+      expect(homeOrb?.attrs?.fill).not.toBe(palette.ochreSoft);
+      expect(homeOrb?.attrs?.fillOpacity).toBeUndefined();
+      expect(homeOrb?.attrs?.stroke).toBe(palette.ink);
+    }
+
+    const luminousFullSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(luminousHabitSpec, DIORAMA_CSS_PALETTE, 'luminous-habit'),
+    });
+    expect(luminousFullSvg).toContain(
+      `<circle cx="688" cy="344" r="15" fill="${DIORAMA_CSS_PALETTE.ochre}" fill-opacity="0.22"/>` +
+        `<circle cx="688" cy="344" r="10" fill="${DIORAMA_CSS_PALETTE.ochre}" stroke="${DIORAMA_CSS_PALETTE.ink}" stroke-width="1.35"/>`,
+    );
+    expect(luminousFullSvg).toContain(
+      `<circle cx="23" cy="170" r="12" fill="${DIORAMA_CSS_PALETTE.ochre}" fill-opacity="0.2"/>` +
+        `<circle cx="23" cy="170" r="8" fill="${DIORAMA_CSS_PALETTE.ochre}" stroke="${DIORAMA_CSS_PALETTE.ink}" stroke-width="1.3"/>`,
+    );
+
+    const crowdedVisitorReaction = deriveStageReactionFromHubAction(
+      hubStart,
+      hubStart,
+      'rel_hangout_friend',
+      102,
+    );
+    const crowdedSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(hubStart, { isHub: true, reaction: crowdedVisitorReaction }),
+        DIORAMA_LIGHT_PALETTE,
+        'crowded-vis',
+      ),
+    });
+    expect(crowdedSvg).toContain('translate(208, 408)');
+    expect(crowdedSvg).toContain('translate(316, 408)');
+    expect(crowdedSvg).toContain('translate(426, 408)');
+    expect(crowdedSvg).toContain('translate(520, 412)');
+
+    const senior78State = { ...hubStart, age: 78, year: 2061, bioAugmentLevel: 0 };
+    const seniorStandSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(senior78State, { isHub: true, reaction: null }),
+        DIORAMA_LIGHT_PALETTE,
+        'sen-stand',
+      ),
+    });
+    const seniorWorkoutSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(senior78State, { isHub: true, reaction: workoutReaction }),
+        DIORAMA_LIGHT_PALETTE,
+        'sen-workout',
+      ),
+    });
+    const canePath = 'M 20 -20 C 20 -25 25 -25 25 -20 L 25 -1';
+    expect(seniorStandSvg.split(canePath).length - 1).toBe(2); // hero + senior spouse
+    expect(seniorWorkoutSvg.split(canePath).length - 1).toBe(1); // spouse only; hero lifting dumbbells drops cane
+
+    // Lighting transitions remount the lighting <g> via distinct React keys so il-lighting-fade replays cleanly
+    const nightKey = resolveSvgNodeReactKey(
+      { tag: 'g', attrs: { 'data-il-lighting-layer': 'night_study' } },
+      'd-12',
+    );
+    const sunsetKey = resolveSvgNodeReactKey(
+      { tag: 'g', attrs: { 'data-il-lighting-layer': 'warm_sunset' } },
+      'd-12',
+    );
+    expect(nightKey).not.toBe(sunsetKey);
+    expect(nightKey).toContain('night_study');
+    expect(sunsetKey).toContain('warm_sunset');
+    expect(
+      resolveSvgNodeReactKey({ tag: 'g', attrs: { 'data-il-reaction-key': 'hub-1' } }, 'd-20'),
+    ).toBe('d-20-hub-1');
+
+    // Direct buildCharacterNodes exported from diorama-svg-builder defaults to dynamic pose hooks,
+    // while lean diorama-character-svg without pose hooks keeps senior cane aligned with rendered stand arms
+    const directDynamicSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: [
+        buildCharacterNodes(
+          {
+            avatar: { gender: 'male', hair: 'parted', faceDetail: 'glasses' },
+            age: 78,
+            ageStage: 'senior',
+            outfit: 'senior_cardigan',
+            mood: 'joy',
+            bioAugmentLevel: 0,
+            x: 340,
+            y: 408,
+            pose: 'celebrate',
+            bubbleIcon: 'sparkle',
+          },
+          DIORAMA_LIGHT_PALETTE,
+        ),
+      ],
+    });
+    expect(directDynamicSvg).toContain('data-il-bubble-icon="sparkle"');
+    expect(directDynamicSvg).not.toContain(canePath);
+
+    const leanNoHooksSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: [
+        buildLeanCharacterNodes(
+          {
+            avatar: { gender: 'male', hair: 'parted', faceDetail: 'glasses' },
+            age: 78,
+            ageStage: 'senior',
+            outfit: 'senior_cardigan',
+            mood: 'joy',
+            bioAugmentLevel: 0,
+            x: 340,
+            y: 408,
+            pose: 'celebrate',
+            bubbleIcon: 'sparkle',
+          },
+          DIORAMA_LIGHT_PALETTE,
+        ),
+      ],
+    });
+    expect(leanNoHooksSvg).not.toContain('data-il-bubble-icon');
+    expect(leanNoHooksSvg).toContain(canePath);
+  });
+
+  it('keeps dark-mode lampshades, fixtures, screen_glow, whiteboard, penthouse rest-3 aura spacing, and partner_date hearts collision-free', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const penthouseSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      age: 42,
+      year: 2024,
+      career: 'startup_founder',
+      housing: 'owner',
+      cashMan: 150_000,
+      habitTraces: { studyWork: 7, financeInvest: 7, fitness: 7, social: 7, rest: 7, home: 7 },
+      relationships: [],
+    });
+    expect(penthouseSpec.roomTier).toBe('penthouse_estate');
+
+    const penthouseCozySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseSpec,
+          reaction: {
+            reactionKey: 'pent-cozy',
+            activity: 'rest_tea',
+            pose: 'rest_mug',
+            characterXOffset: 72,
+            lighting: 'cozy_lamp',
+            visitor: 'none',
+            bubbleIcon: 'tea',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'pent-cozy',
+      ),
+    });
+
+    // Penthouse chandelier bulbs use luminous p.ochre, lampshades use dedicated p.lamp (not dark muddy p.ochreSoft),
+    // cozy_lamp cone starts cleanly at y=32 under the chandelier bar, and whiteboard uses p.cardSurface (not stark p.paperWhite).
+    expect(penthouseCozySvg).toContain(`cx="360" cy="31" r="7.5" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(penthouseCozySvg).toContain(`d="M 2 44 L 12 14 L 32 14 L 42 44 Z" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+    expect(penthouseCozySvg).toContain(`d="M 24 324 L 34 318 L 36 326 Z" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+    expect(penthouseCozySvg).toContain(`d="M 334 32 L 386 32 L 538 438 L 182 438 Z"`);
+    expect(penthouseCozySvg).toContain(
+      `<g transform="translate(46, 166)"><rect x="0" y="0" width="100" height="52" rx="2" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+    // Penthouse terracotta monstera pot (556 + 100 = 656) keeps >= 15px separation from rest-3 aura left edge (688 - 15 = 673)
+    expect(penthouseCozySvg).toContain('d="M 58 138 L 100 138 L 93 180 L 65 180 Z"');
+    expect(penthouseCozySvg).toContain('cx="688" cy="344" r="15"');
+
+    // Monitor-centered screen_glow uses luminous mid-tone p.sage & p.slate without obscuring wall frames (y <= 218)
+    const screenGlowSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseSpec,
+          reaction: {
+            reactionKey: 'scr-glow',
+            activity: 'finance_chart',
+            pose: 'chart_check',
+            characterXOffset: -84,
+            lighting: 'screen_glow',
+            visitor: 'none',
+            bubbleIcon: 'chart',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'neutral',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'scr-glow',
+      ),
+    });
+    expect(screenGlowSvg).toContain(
+      `<g data-il-lighting-layer="screen_glow"><ellipse cx="116" cy="286" rx="86" ry="42" fill="${DIORAMA_CSS_PALETTE.sage}" fill-opacity="0.2"/><ellipse cx="122" cy="332" rx="92" ry="34" fill="${DIORAMA_CSS_PALETTE.slate}" fill-opacity="0.16"/></g>`,
+    );
+
+    // Dark-mode Polaroids, study-3 top book, rest-2 candle, and rest_mug avoid stark p.paperWhite glare,
+    // and speech-bubble inner icon strokes use p.faceInk (not pale dark-mode p.ink) for crisp contrast.
+    expect(penthouseCozySvg).toContain(
+      `<g transform="translate(674, 114) rotate(-5)"><rect x="0" y="0" width="24" height="28" rx="1.5" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+    expect(penthouseCozySvg).toContain(
+      `<rect x="10" y="350" width="18" height="8" rx="1.2" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+    expect(penthouseCozySvg).toContain(
+      `<rect x="678" y="404" width="14" height="16" rx="2" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+    expect(penthouseCozySvg).toContain(
+      `<rect x="15.2" y="-30.5" width="7.4" height="8.2" rx="1.5" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+    expect(penthouseCozySvg).toContain(
+      `d="M 3.6 0.2 C 6.2 0.2 6.2 3.2 3.4 3.2" fill="none" stroke="${DIORAMA_CSS_PALETTE.faceInk}"`,
+    );
+
+    // Verify music & key bubble icons use p.faceInk strokes inside light bubble fill (dark-mode legibility)
+    for (const icon of ['music', 'key', 'bulb'] as const) {
+      const iconSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          {
+            ...penthouseSpec,
+            reaction: {
+              reactionKey: `icon-${icon}`,
+              activity: icon === 'key' ? 'home_milestone' : icon === 'bulb' ? 'study_focus' : 'social_visit',
+              pose: 'greet',
+              characterXOffset: 0,
+              lighting: icon === 'bulb' ? 'night_study' : 'default',
+              visitor: 'none',
+              bubbleIcon: icon,
+              summaryTitle: '',
+              summaryDetail: '',
+              tone: 'positive',
+            },
+          },
+          DIORAMA_CSS_PALETTE,
+          `icon-${icon}`,
+        ),
+      });
+      expect(iconSvg).toContain(`data-il-bubble-icon="${icon}"`);
+      expect(iconSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}"`);
+      if (icon === 'bulb') {
+        expect(iconSvg).toContain('M 42 316 L 194 316 L 234 426 L 16 426 Z');
+      }
+    }
+
+    // bio_sanctuary dome shifts left to translate(546, 224) for 17px separation from rest-3 aura,
+    // and its ceiling ring & desk orb use p.lamp / p.skyBio instead of stark p.paperWhite.
+    const bioSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      age: 88,
+      year: 2075,
+      career: 'retired',
+      housing: 'owner',
+      cashMan: 120_000,
+      bioAugmentLevel: 2,
+      habitTraces: { studyWork: 7, financeInvest: 7, fitness: 7, social: 7, rest: 7, home: 7 },
+    });
+    expect(bioSpec.roomTier).toBe('bio_sanctuary');
+    const bioSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(bioSpec, DIORAMA_CSS_PALETTE, 'bio-check'),
+    });
+    expect(bioSvg).toContain('<g transform="translate(546, 224)">');
+    expect(bioSvg).toContain(`cx="360" cy="30" rx="46" ry="7" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+    expect(bioSvg).toContain(`cx="116" cy="38" r="12" fill="${DIORAMA_CSS_PALETTE.skyBio}"`);
+
+    // Strained room floor envelopes use p.cardSurface (no dark-mode glaring white rectangles)
+    const strainedSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        { ...penthouseSpec, isStrainedRoom: true },
+        DIORAMA_CSS_PALETTE,
+        'strained-check',
+      ),
+    });
+    expect(strainedSvg).toContain(
+      `<g transform="translate(138, 412)"><rect x="0" y="8" width="32" height="20" rx="1.5" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
+    );
+
+    // partner_date floating hearts sit on partner's upper-right (470, 268), clear of protagonist's icon bubble
+    const dateSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseSpec,
+          hasPartnerInHome: false,
+          reaction: {
+            reactionKey: 'date-1',
+            activity: 'social_date',
+            pose: 'greet',
+            characterXOffset: -24,
+            lighting: 'warm_sunset',
+            visitor: 'partner_date',
+            bubbleIcon: 'heart',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'date-1',
+      ),
+    });
+    expect(dateSvg).toContain('translate(474, 268)');
+    expect(dateSvg).not.toContain('translate(386, 274)');
+
+    // CSS file defines --il-dio-lamp and --il-reaction-positive in both :root and .dark
+    const cssPath = fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url));
+    const cssSource = fs.readFileSync(cssPath, 'utf-8');
+    const darkIdx = cssSource.indexOf('.dark {');
+    expect(darkIdx).toBeGreaterThan(0);
+    expect(cssSource.slice(0, darkIdx)).toContain('--il-dio-lamp:');
+    expect(cssSource.slice(darkIdx)).toContain('--il-dio-lamp:');
+    expect(cssSource.slice(0, darkIdx)).toContain('--il-reaction-positive:');
+    expect(cssSource.slice(darkIdx)).toContain('--il-reaction-positive:');
+  });
+
+  it('maintains 4-person crowded-room wave arm clearance, symmetric partner_date outer waves, and dark-mode piggy/sun visibility', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const baseSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 35,
+        year: 2018,
+        housing: 'owner',
+        career: 'tech_it',
+        flags: ['married', 'has_child'],
+      },
+      { isHub: true },
+    );
+
+    // 1. 4-person crowded room: zero overlap even for worst-case female wide hairs (ponytail +33 / twin_tails ±30.5) & teen child (bob -25 * 0.93)
+    const crowdedSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          seed: 2,
+          avatar: { gender: 'female', hair: 'twin_tails', faceDetail: 'blush' },
+          partnerGender: 'female',
+          partnerHair: 'ponytail',
+          hasPartnerInHome: true,
+          hasYoungChild: true,
+          childAge: 16,
+          reaction: {
+            reactionKey: 'crowd-wave',
+            activity: 'social_visit',
+            pose: 'greet',
+            characterXOffset: 32,
+            lighting: 'cozy_lamp',
+            visitor: 'friend',
+            bubbleIcon: 'music',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'crowd-wave',
+      ),
+    });
+    expect(crowdedSvg).toContain('translate(208, 408) scale(1.600)');
+    expect(crowdedSvg).toContain('translate(316, 408) scale(1.700)');
+    expect(crowdedSvg).toContain('translate(426, 408) scale(1.620)');
+    expect(crowdedSvg).toContain('translate(520, 412) scale(1.451)');
+    expect(crowdedSvg).toContain('M 23.8 -46.2 Q 25.4 -43.4 24.0 -40.5');
+    // Geometric clearance checks using true worst-case hair/wave/bubble extents across all 18 hairs
+    const visitorWaveRight = 208 + 25.4 * 1.6;
+    const visitorPonytailRight = 208 + 33 * 1.6;
+    const heroTwinTailsLeft = 316 - 30.5 * 1.7;
+    const heroWaveRight = 316 + 25.4 * 1.7;
+    const heroBubbleRight = 316 + 34.8 * 1.7;
+    const partnerTwinTailsLeft = 426 - 30.5 * 1.62;
+    const partnerPonytailRight = 426 + 33 * 1.62;
+    const teenBobLeft = 520 - 25 * (1.56 * 0.93);
+    expect(heroTwinTailsLeft - visitorWaveRight).toBeGreaterThanOrEqual(15);
+    expect(heroTwinTailsLeft - visitorPonytailRight).toBeGreaterThan(0);
+    expect(partnerTwinTailsLeft - heroWaveRight).toBeGreaterThanOrEqual(17);
+    expect(partnerTwinTailsLeft - heroBubbleRight).toBeGreaterThan(0);
+    expect(teenBobLeft - partnerPonytailRight).toBeGreaterThan(0);
+
+    // 1b. 3-person midlife family & single-parent visitor/date never stack or overlap characters
+    const midlifeFamilySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          seed: 2,
+          avatar: { gender: 'female', hair: 'ponytail', faceDetail: 'blush' },
+          partnerGender: 'female',
+          partnerHair: 'ponytail',
+          hasPartnerInHome: true,
+          hasYoungChild: true,
+          childAge: 16,
+          reaction: null,
+        },
+        DIORAMA_CSS_PALETTE,
+        'midlife-3p',
+      ),
+    });
+    expect(midlifeFamilySvg).toContain('translate(290, 408) scale(1.900)');
+    expect(midlifeFamilySvg).toContain('translate(408, 408) scale(1.780)');
+    expect(midlifeFamilySvg).toContain('translate(508, 412) scale(1.507)');
+    expect(508 - 25 * (1.62 * 0.93) - (408 + 33 * 1.78)).toBeGreaterThan(0);
+
+    const singleParentDateSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          seed: 2,
+          hasPartnerInHome: false,
+          hasYoungChild: true,
+          childAge: 15,
+          reaction: {
+            reactionKey: 'sp-date',
+            activity: 'social_date',
+            pose: 'greet',
+            characterXOffset: -24,
+            lighting: 'warm_sunset',
+            visitor: 'partner_date',
+            bubbleIcon: 'heart',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'sp-date',
+      ),
+    });
+    expect(singleParentDateSvg).toContain('translate(408, 408) scale(1.780)');
+    expect(singleParentDateSvg).toContain('translate(508, 412) scale(1.507)');
+
+    const singleParentVisitorSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          seed: 2,
+          hasPartnerInHome: false,
+          hasYoungChild: true,
+          childAge: 15,
+          reaction: {
+            reactionKey: 'sp-friend',
+            activity: 'social_visit',
+            pose: 'greet',
+            characterXOffset: 36,
+            lighting: 'cozy_lamp',
+            visitor: 'friend',
+            bubbleIcon: 'music',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'sp-friend',
+      ),
+    });
+    expect(singleParentVisitorSvg).toContain('translate(224, 408) scale(1.720)');
+    expect(singleParentVisitorSvg).toContain('translate(346, 408) scale(1.840)');
+    expect(singleParentVisitorSvg).toContain('translate(468, 412) scale(1.507)');
+
+    // 2. Solo partner_date: protagonist greets with outer LEFT hand while partner greets with outer RIGHT hand
+    const soloDateSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          hasPartnerInHome: false,
+          hasYoungChild: false,
+          reaction: {
+            reactionKey: 'solo-date',
+            activity: 'social_date',
+            pose: 'greet',
+            characterXOffset: -24,
+            lighting: 'warm_sunset',
+            visitor: 'partner_date',
+            bubbleIcon: 'heart',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'solo-date',
+      ),
+    });
+    expect(soloDateSvg).toContain('M -23.8 -46.2 Q -25.4 -43.4 -24.0 -40.5');
+    expect(soloDateSvg).toContain('M 23.8 -46.2 Q 25.4 -43.4 24.0 -40.5');
+
+    // 3. Dark-mode child piggy bank (cardSurface body) uses palette.ink for slot/eye, and suns/top block use palette.ochre
+    const childSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          age: 11,
+          ageStage: 'child',
+          hasSavingHabit: false,
+          hasPartnerInHome: false,
+          hasYoungChild: false,
+          stanceId: 'balanced',
+          housing: 'parents',
+          netWorthMan: 200,
+        },
+        DIORAMA_CSS_PALETTE,
+        'child-dark-vis',
+      ),
+    });
+    expect(childSvg).toContain(`cx="96" cy="43" r="1.6" fill="${DIORAMA_CSS_PALETTE.ink}"`);
+    expect(childSvg).toContain(`cx="64" cy="20" r="7" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
   });
 });

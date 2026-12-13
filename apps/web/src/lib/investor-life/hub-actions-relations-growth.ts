@@ -98,7 +98,7 @@ export function resolveRelationsOrGrowthHubAction(
 
     case 'rel_meet_mentor': {
       const cost = state.cashMan >= 100 ? -50 : 0;
-      const mentorName = mentor?.name ?? '멘토';
+      const mentorName = mentor?.name ?? (year < 1975 ? '선배' : '멘토');
       return {
         axis: 'relations',
         actionLabel: view.label,
@@ -110,7 +110,10 @@ export function resolveRelationsOrGrowthHubAction(
           cashDeltaMan: cost,
           statsDelta: { career: 4, literacy: 2, happiness: 1 },
           relationshipDeltas: { mentor: 14 },
-          outcomeText: `${withParticle(mentorName, 'waGwa')} 일터 고민을 나누며 앞으로 커리어를 어떻게 풀지 뚜렷한 조언을 들었습니다.`,
+          outcomeText:
+            year < 1975
+              ? `${withParticle(mentorName, 'waGwa')} 일터 고민을 나누며 앞으로 앞길을 어떻게 풀지 뚜렷한 조언을 들었습니다.`
+              : `${withParticle(mentorName, 'waGwa')} 일터 고민을 나누며 앞으로 커리어를 어떻게 풀지 뚜렷한 조언을 들었습니다.`,
         },
       };
     }
@@ -153,7 +156,11 @@ export function resolveRelationsOrGrowthHubAction(
         actionLabel: view.label,
         eventCategory: 'life',
         nextRngState: rng,
-        feedTitle: isMarried ? '부부의 저녁 시간' : '연인과 데이트',
+        feedTitle: isMarried
+          ? '부부의 저녁 시간'
+          : year < 1960
+            ? '연인과 산책 시간'
+            : '연인과 데이트',
         feedTone: 'positive',
         effect: {
           cashDeltaMan: cost,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { trackHomeSectorShare, trackShareLanding } from '../../lib/analytics-events.js';
 import type { SectorFlowPeriod } from '../../lib/sector-flow.js';
 import type { SectorFlowCardRow } from '../../lib/share/sector-flow-card-canvas.js';
-import { buildHomeSectorFlowShareUrl, FLOW_PERIOD_LABELS } from '../../lib/share/share-codec.js';
+import { buildHomeSectorFlowShareUrl, FLOW_PERIOD_LABELS } from '../../lib/share/share-codec-core.js';
 
 export interface SectorFlowShareBarProps {
   period: SectorFlowPeriod;

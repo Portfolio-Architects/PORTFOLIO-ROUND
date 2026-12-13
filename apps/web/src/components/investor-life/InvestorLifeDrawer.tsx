@@ -34,7 +34,7 @@ export interface InvestorLifeDrawerProps {
   onChangeChronicleSubTab: (tab: 'log' | 'ledger') => void;
   onJumpToHubRelations: () => void;
   onClose: () => void;
-  onApplyPreset: (allocation: PortfolioAllocation) => void;
+  onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
   onAdjustAllocation: (key: keyof PortfolioAllocation, delta: number) => void;
   onQuickBuyHome: () => void;
   onQuickSellHome: () => void;

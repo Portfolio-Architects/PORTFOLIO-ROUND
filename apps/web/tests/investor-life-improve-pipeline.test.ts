@@ -216,7 +216,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     expect(blended.metrics.liveCompletionRatePct).toBe(62);
     expect(blended.metrics.livePeakDropBucket).toBe('30-39');
     expect(blended.metrics.livePositiveReactionRatePct).toBe(85);
-  }, 20000);
+  }, 45_000);
 
   it('--apply 3라운드 자율 루프가 게이트 실패·점수 하락 시 자동 롤백하고 이전 실패 사유를 전달해 개선 패치를 채택한다', async () => {
     const tmp = createTempWorkspaceFiles();

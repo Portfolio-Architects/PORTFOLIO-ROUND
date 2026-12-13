@@ -41,6 +41,11 @@ import {
   getRuntimeGeneratedEventsOverride,
   withInvestorLifeRuntimeConfig,
 } from './runtime-config.js';
+import {
+  accumulateHabitFromEventChoice,
+  accumulateHabitFromHubAction,
+  createEmptyHabitTraces,
+} from './stage-reaction.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import { withParticle } from './story-immersion.js';
 import type {
@@ -1010,6 +1015,7 @@ export function buildLifeStateFromProfile(
     scamsDodged: 0,
     homeOwnedYears: 0,
     childhoodHabits: [],
+    habitTraces: createEmptyHabitTraces(),
     currentMarket: market,
     currentEvent: null,
     lastFeedback: null,
@@ -1401,6 +1407,7 @@ export function quickBuyHome(state: LifeSimState): LifeSimState {
 
   return withUpdatedSnapshots({
     ...nextBase,
+    habitTraces: accumulateHabitFromHubAction(state.habitTraces, 'assets_buy_home'),
     lowestNetWorthMan: Math.min(state.lowestNetWorthMan, netWorthAfter),
     lastStatDeltas: zeroStats,
     lastFeedback: outcomeText,
@@ -1520,6 +1527,7 @@ export function quickSellHome(state: LifeSimState): LifeSimState {
 
   return withUpdatedSnapshots({
     ...nextBase,
+    habitTraces: accumulateHabitFromHubAction(state.habitTraces, 'assets_sell_home'),
     lowestNetWorthMan: Math.min(state.lowestNetWorthMan, netWorthAfter),
     lastStatDeltas: zeroStats,
     lastFeedback: outcomeText,
@@ -2684,9 +2692,19 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     eventId: event.id,
     choiceId: choice.id,
   });
+  const netWorthAfterChoice = computeNetWorthMan(afterChoiceRaw);
+  const choiceNetWorthDeltaMan = cleanMan(netWorthAfterChoice - netWorthBeforeChoice);
+  const nextHabitTraces = accumulateHabitFromEventChoice(state.habitTraces, {
+    eventCategory: event.category,
+    eventId: event.id,
+    effect: resolvedEffect,
+    statDeltas,
+    netWorthDeltaMan: choiceNetWorthDeltaMan,
+  });
   const afterChoice: LifeSimState = {
     ...afterChoiceRaw,
     relationships: syncedRelAfterChoice,
+    habitTraces: nextHabitTraces,
     turnCount: state.turnCount + 1,
     pendingBankruptcyRehab:
       event.id === 'crisis_bankruptcy_rehab' || event.id === 'crisis_bankruptcy_rehab_2'
@@ -2694,8 +2712,6 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
         : afterChoiceRaw.pendingBankruptcyRehab,
   };
 
-  const netWorthAfterChoice = computeNetWorthMan(afterChoice);
-  const choiceNetWorthDeltaMan = cleanMan(netWorthAfterChoice - netWorthBeforeChoice);
   const incomeDeltaMan = cleanMan(afterChoice.annualIncomeMan - state.annualIncomeMan);
   const livingCostDeltaMan = cleanMan(
     afterChoice.annualLivingCostMan - state.annualLivingCostMan,
@@ -3372,6 +3388,7 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
 
   const hubBaseState: LifeSimState = {
     ...afterRaw,
+    habitTraces: accumulateHabitFromHubAction(state.habitTraces, actionId),
     turnCount: state.turnCount + 1,
     actionsRemaining: Math.max(0, state.actionsRemaining - 1),
     usedActionIdsThisPeriod: [...state.usedActionIdsThisPeriod, actionId],
@@ -3646,6 +3663,26 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     (s) => !workingState.seenEventIds.includes(s.eventId) && s.maxAge >= workingState.age,
   );
 
+  const passChronicleEntries: ChronicleEntry[] = relationFeedEntries
+    .filter((feed) => feed.id.startsWith('rel_pass_'))
+    .map((feed) => ({
+      age: feed.age,
+      year: feed.year,
+      eventId: feed.id,
+      eventTitle: feed.title,
+      choiceLabel: '가족의 이별',
+      outcomeText: feed.text,
+      netWorthMan: finalNetWorth,
+      netWorthDeltaMan: 0,
+      choiceNetWorthDeltaMan: 0,
+      marketCompoundDeltaMan: 0,
+      cashflowDeltaMan: 0,
+      yearsElapsed: 0,
+      isMilestone: true,
+      milestoneTag: feed.title,
+      statDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+    }));
+
   const settledState: LifeSimState = withUpdatedSnapshots({
     ...workingState,
     turnCount: state.turnCount + 1,
@@ -3654,7 +3691,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     lastFeedback: outcomeText,
     lastTransition,
     ledger: nextLedger,
-    chronicle: [entry, ...workingState.chronicle],
+    chronicle: [entry, ...passChronicleEntries, ...workingState.chronicle],
     lifeFeed: prependLifeFeed(workingState.lifeFeed, [...relationFeedEntries, advanceFeedEntry]),
     netWorthHistory: nextHistory,
   });

@@ -117,3 +117,8 @@ export function commitNumericDraft(
     text: formatPlainDecimal(finalValue, options.decimals),
   };
 }
+
+export function toEfficiencyBucket(pct: number): number {
+  const safe = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+  return Math.min(100, Math.max(0, Math.round(safe / 10) * 10));
+}

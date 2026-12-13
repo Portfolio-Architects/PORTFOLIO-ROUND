@@ -1,0 +1,509 @@
+import { deriveAgeStageCore } from './appearance-evolution.js';
+import { formatKrwMan } from './birth.js';
+import { getAdaptiveStatLabels, getInvestDepthTier } from './era-context.js';
+import {
+  createEmptyHabitTraces,
+  getHabitTotalCount,
+  getHabitVisualTier,
+  normalizeHabitTraces,
+} from './habit-traces.js';
+import type {
+  DioramaActivityKind,
+  DioramaBubbleIcon,
+  DioramaCharacterPose,
+  DioramaLightingMode,
+  DioramaVisitorRole,
+  EventCategory,
+  EventChoiceEffect,
+  HabitTraceCounts,
+  LifeSimState,
+  LifeStats,
+  RelationshipRole,
+  StageReactionState,
+} from './types.js';
+
+export {
+  createEmptyHabitTraces,
+  getHabitTotalCount,
+  getHabitVisualTier,
+  normalizeHabitTraces,
+};
+
+const HUB_ACTION_HABIT_BUCKET: Readonly<Record<string, keyof HabitTraceCounts>> = {
+  career_work_hard: 'studyWork',
+  career_first_job: 'studyWork',
+  career_negotiate_raise: 'studyWork',
+  career_pivot_corporate: 'studyWork',
+  career_pivot_independent: 'studyWork',
+  growth_skill_cert: 'studyWork',
+  growth_open_arc: 'studyWork',
+
+  career_side_hustle: 'financeInvest',
+  assets_repay_debt: 'financeInvest',
+  assets_trim_budget: 'financeInvest',
+  assets_pension_plan: 'financeInvest',
+  assets_reverse_mortgage: 'financeInvest',
+  growth_study_finance: 'financeInvest',
+  growth_bold_bet: 'financeInvest',
+
+  growth_exercise_health: 'fitness',
+  growth_bio_clinic: 'fitness',
+
+  rel_find_partner: 'social',
+  rel_date_partner: 'social',
+  rel_propose_marriage: 'social',
+  rel_plan_child: 'social',
+  rel_care_child: 'social',
+  rel_hangout_friend: 'social',
+  rel_meet_mentor: 'social',
+  rel_care_mother: 'social',
+  rel_care_father: 'social',
+
+  career_rest: 'rest',
+  career_retire_now: 'rest',
+  growth_legacy_share: 'rest',
+
+  assets_buy_home: 'home',
+  assets_sell_home: 'home',
+  assets_move_independent: 'home',
+  assets_upgrade_jeonse: 'home',
+  assets_move_seoul: 'home',
+  assets_move_rural: 'home',
+};
+
+export function accumulateHabitFromHubAction(
+  prev: HabitTraceCounts | undefined,
+  actionId: string,
+): HabitTraceCounts {
+  const base = normalizeHabitTraces(prev);
+  const bucket = HUB_ACTION_HABIT_BUCKET[actionId];
+  return bucket ? { ...base, [bucket]: base[bucket] + 1 } : base;
+}
+
+export function accumulateHabitFromEventChoice(
+  prev: HabitTraceCounts | undefined,
+  params: {
+    eventCategory: EventCategory;
+    eventId: string;
+    effect: EventChoiceEffect;
+    statDeltas: LifeStats;
+    netWorthDeltaMan: number;
+  },
+): HabitTraceCounts {
+  const base = normalizeHabitTraces(prev);
+  const { eventCategory, eventId, effect, statDeltas, netWorthDeltaMan } = params;
+
+  if (effect.triggerPassing) return base;
+  const hasPositiveStat =
+    statDeltas.career > 0 ||
+    statDeltas.literacy > 0 ||
+    statDeltas.happiness > 0 ||
+    statDeltas.health > 0;
+  if (
+    (statDeltas.health <= -4 && statDeltas.happiness <= -3) ||
+    (netWorthDeltaMan < 0 && !hasPositiveStat)
+  ) {
+    return base;
+  }
+
+  let bucket: keyof HabitTraceCounts | null = null;
+  if (
+    effect.buyHome ||
+    effect.setHousing === 'owner' ||
+    effect.setHousing === 'jeonse' ||
+    effect.setHousing === 'monthly_rent' ||
+    effect.setRegion
+  ) {
+    bucket = 'home';
+  } else if (
+    (effect.relationshipDeltas &&
+      Object.values(effect.relationshipDeltas).some((v) => typeof v === 'number' && v > 0)) ||
+    effect.addFlags?.some(
+      (f) => f === 'married' || f === 'has_child' || f === 'cohabiting_partner',
+    ) ||
+    eventId.includes('marriage') ||
+    eventId.includes('wedding') ||
+    eventId.includes('childbirth') ||
+    eventId.includes('dating')
+  ) {
+    bucket = 'social';
+  } else if (
+    effect.bioAugmentDelta ||
+    (statDeltas.health >= 3 &&
+      statDeltas.health >= statDeltas.career &&
+      statDeltas.health >= statDeltas.literacy)
+  ) {
+    bucket = statDeltas.happiness >= 4 && statDeltas.health <= 3 ? 'rest' : 'fitness';
+  } else if (
+    eventCategory === 'market' ||
+    (effect.investDepthDelta ?? 0) > 0 ||
+    (effect.pensionDeltaMan ?? 0) > 0 ||
+    effect.addFlags?.some(
+      (f) =>
+        f === 'allowance_ledger' ||
+        f === 'childhood_shareholder' ||
+        f === 'pension_disciplined' ||
+        f === 'dividend_builder',
+    ) ||
+    statDeltas.literacy >= 3
+  ) {
+    bucket = 'financeInvest';
+  } else if (eventCategory === 'career' || effect.setCareer || statDeltas.career >= 3) {
+    bucket = 'studyWork';
+  } else if (statDeltas.happiness >= 3 && statDeltas.health >= 0) {
+    bucket = 'rest';
+  } else if (eventCategory === 'youth' && (statDeltas.career > 0 || statDeltas.literacy > 0)) {
+    bucket = statDeltas.literacy > statDeltas.career ? 'financeInvest' : 'studyWork';
+  } else if (eventCategory === 'life' && statDeltas.happiness > 0) {
+    bucket = 'social';
+  }
+
+  return bucket ? { ...base, [bucket]: base[bucket] + 1 } : base;
+}
+
+function sanitizeLineText(text: string): string {
+  return text.replace(/[—·:'‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function formatCompactSignedMan(deltaMan: number): string {
+  return `${deltaMan > 0 ? '+' : '-'}${formatKrwMan(Math.abs(deltaMan), { compact: true })}`;
+}
+
+function findRaisedRelationNote(prevState: LifeSimState, nextState: LifeSimState): string | null {
+  const roles: readonly RelationshipRole[] = [
+    'partner',
+    'child',
+    'friend',
+    'mentor',
+    'mother',
+    'father',
+  ];
+  for (const role of roles) {
+    const prevMember = prevState.relationships.find((m) => m.id === role);
+    const nextMember = nextState.relationships.find((m) => m.id === role);
+    if (!nextMember || nextMember.status !== 'active') continue;
+    const roleLabel =
+      role === 'mentor' && nextState.year < 1975 ? '일터 선배' : nextMember.roleLabel;
+    if (!prevMember || prevMember.status !== 'active') return `${roleLabel} 인연 시작`;
+    const diff = nextMember.closeness - prevMember.closeness;
+    if (diff > 0) return `${roleLabel} 친밀 +${diff}`;
+  }
+  return null;
+}
+
+function buildCompactOutcomeDetail(prevState: LifeSimState, nextState: LifeSimState): string {
+  const parts: string[] = [];
+  const tr = nextState.lastTransition;
+  const statLabels = getAdaptiveStatLabels(getInvestDepthTier(nextState.investDepth));
+
+  const nwDelta = tr?.choiceNetWorthDeltaMan ?? tr?.netWorthDeltaMan ?? 0;
+  if (nwDelta !== 0) parts.push(`순자산 ${formatCompactSignedMan(nwDelta)}`);
+
+  const incomeDelta = nextState.annualIncomeMan - prevState.annualIncomeMan;
+  if (incomeDelta !== 0) {
+    const incomeLabel =
+      nextState.year < 1975 ||
+      nextState.career === 'startup_founder' ||
+      nextState.career === 'freelancer' ||
+      nextState.career === 'retired'
+        ? '연소득'
+        : '연봉';
+    parts.push(`${incomeLabel} ${formatCompactSignedMan(incomeDelta)}`);
+  }
+
+  const relNote = findRaisedRelationNote(prevState, nextState);
+  if (relNote) parts.push(relNote);
+
+  const statDeltas: LifeStats = tr?.statDeltas ?? {
+    career: nextState.stats.career - prevState.stats.career,
+    literacy: nextState.stats.literacy - prevState.stats.literacy,
+    happiness: nextState.stats.happiness - prevState.stats.happiness,
+    health: nextState.stats.health - prevState.stats.health,
+  };
+  for (const item of statLabels) {
+    const val = statDeltas[item.key];
+    if (val !== 0) parts.push(`${item.shortLabel} ${val > 0 ? `+${val}` : val}`);
+  }
+
+  if (parts.length > 0) return sanitizeLineText(parts.slice(0, 3).join(', '));
+  return sanitizeLineText(nextState.lastFeedback ?? nextState.lifeFeed[0]?.text ?? '활동을 마쳤습니다');
+}
+
+function buildReaction(
+  reactionKey: string,
+  summaryTitle: string,
+  summaryDetail: string,
+  tone: StageReactionState['tone'],
+  activity: DioramaActivityKind,
+  pose: DioramaCharacterPose,
+  characterXOffset: number,
+  lighting: DioramaLightingMode,
+  visitor: DioramaVisitorRole,
+  bubbleIcon: DioramaBubbleIcon,
+  moodOverride: StageReactionState['moodOverride'],
+  outfitOverride?: StageReactionState['outfitOverride'],
+): StageReactionState {
+  return outfitOverride !== undefined
+    ? {
+        reactionKey,
+        activity,
+        pose,
+        characterXOffset,
+        outfitOverride,
+        lighting,
+        visitor,
+        bubbleIcon,
+        moodOverride,
+        summaryTitle,
+        summaryDetail,
+        tone,
+      }
+    : {
+        reactionKey,
+        activity,
+        pose,
+        characterXOffset,
+        lighting,
+        visitor,
+        bubbleIcon,
+        moodOverride,
+        summaryTitle,
+        summaryDetail,
+        tone,
+      };
+}
+
+export function deriveStageReactionFromHubAction(
+  prevState: LifeSimState,
+  nextState: LifeSimState,
+  actionId: string,
+  seq = 1,
+): StageReactionState {
+  const latestFeed = nextState.lifeFeed[0];
+  const rawTone = latestFeed?.tone ?? 'positive';
+  const summaryTitle = sanitizeLineText(latestFeed?.title ?? '활동 완료');
+  const summaryDetail = buildCompactOutcomeDetail(prevState, nextState);
+  const rk = `hub-${actionId}-${nextState.turnCount}-${seq}`;
+  const mk = (
+    activity: DioramaActivityKind,
+    pose: DioramaCharacterPose,
+    x: number,
+    lighting: DioramaLightingMode,
+    visitor: DioramaVisitorRole,
+    icon: DioramaBubbleIcon,
+    mood: StageReactionState['moodOverride'],
+    outfit?: StageReactionState['outfitOverride'],
+  ) => buildReaction(rk, summaryTitle, summaryDetail, rawTone, activity, pose, x, lighting, visitor, icon, mood, outfit);
+
+  switch (actionId) {
+    case 'career_work_hard': {
+      if (prevState.career === 'student' || prevState.career === 'infant') {
+        return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused');
+      }
+      if (prevState.career === 'retired') {
+        return mk('work_grind', 'desk_work', -112, 'warm_sunset', 'none', 'sparkle', 'joy');
+      }
+      const bigWin = (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) > 0;
+      return mk('work_grind', 'desk_work', -112, 'night_study', 'none', bigWin ? 'sparkle' : 'sweat', bigWin ? 'joy' : 'focused');
+    }
+
+    case 'growth_skill_cert':
+      return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused');
+
+    case 'career_first_job':
+    case 'career_negotiate_raise':
+    case 'career_pivot_corporate':
+    case 'career_pivot_independent':
+    case 'growth_open_arc': {
+      const failed = rawTone === 'negative';
+      return mk(
+        failed ? 'crisis_brace' : 'celebrate',
+        failed ? 'stand' : 'celebrate',
+        failed ? -24 : 0,
+        failed ? 'storm_dim' : 'morning_fresh',
+        'none',
+        failed ? 'sweat' : 'sparkle',
+        failed ? 'stressed' : 'joy',
+      );
+    }
+
+    case 'career_side_hustle':
+    case 'growth_study_finance':
+    case 'growth_bold_bet':
+    case 'assets_repay_debt':
+    case 'assets_pension_plan':
+    case 'assets_trim_budget': {
+      const isLoss =
+        actionId === 'growth_bold_bet' &&
+        (rawTone === 'negative' || (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) < 0);
+      return mk(
+        isLoss ? 'crisis_brace' : 'finance_chart',
+        'chart_check',
+        -84,
+        isLoss ? 'storm_dim' : 'screen_glow',
+        'none',
+        isLoss ? 'sweat' : 'chart',
+        isLoss ? 'stressed' : 'focused',
+      );
+    }
+
+    case 'assets_buy_home':
+    case 'assets_move_independent':
+    case 'assets_upgrade_jeonse':
+    case 'assets_move_seoul':
+    case 'assets_move_rural':
+    case 'assets_sell_home':
+    case 'assets_reverse_mortgage': {
+      const warmHome =
+        actionId === 'assets_move_rural' ||
+        actionId === 'assets_reverse_mortgage' ||
+        actionId === 'assets_sell_home';
+      const strained = rawTone === 'negative';
+      return mk(
+        'home_milestone',
+        strained ? 'stand' : 'celebrate',
+        16,
+        strained ? 'storm_dim' : warmHome ? 'warm_sunset' : 'morning_fresh',
+        'none',
+        'key',
+        strained ? 'stressed' : 'joy',
+      );
+    }
+
+    case 'growth_exercise_health':
+    case 'growth_bio_clinic':
+      return mk(
+        'workout',
+        'workout_lift',
+        -20,
+        'morning_fresh',
+        'none',
+        actionId === 'growth_bio_clinic' ? 'sparkle' : 'sweat',
+        'joy',
+        actionId === 'growth_exercise_health' ? 'athletic_wear' : undefined,
+      );
+
+    case 'career_rest':
+    case 'career_retire_now':
+    case 'growth_legacy_share':
+      return mk('rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'home_lounge');
+
+    case 'rel_find_partner':
+    case 'rel_date_partner':
+    case 'rel_propose_marriage':
+    case 'rel_plan_child':
+      return mk('social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'date_smart');
+
+    case 'rel_hangout_friend':
+      return mk('social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy');
+    case 'rel_meet_mentor':
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused');
+    case 'rel_care_mother':
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mother', 'heart', 'joy');
+    case 'rel_care_father':
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'father', 'tea', 'joy');
+    case 'rel_care_child':
+      return mk('social_visit', 'greet', 24, 'warm_sunset', 'adult_child', 'heart', 'joy');
+
+    default:
+      return mk('celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy');
+  }
+}
+
+export function deriveStageReactionFromPortfolioPreset(
+  _prevState: LifeSimState,
+  nextState: LifeSimState,
+  presetLabel?: string,
+  seq = 1,
+): StageReactionState {
+  const alloc = nextState.allocation;
+  const stockPct = alloc.krStockPct + alloc.usStockPct;
+  return buildReaction(
+    `preset-${alloc.cashPct}-${alloc.krStockPct}-${alloc.usStockPct}-${seq}`,
+    sanitizeLineText(presetLabel ? `자산 배분 ${presetLabel}` : '자산 배분 변경'),
+    `현금 ${alloc.cashPct}%, 주식 ${stockPct}%, 고위험 ${alloc.highRiskPct}%`,
+    'neutral',
+    'finance_chart',
+    'chart_check',
+    -84,
+    'screen_glow',
+    'none',
+    'chart',
+    'focused',
+  );
+}
+
+export function deriveStageReactionFromEventChoice(
+  prevState: LifeSimState,
+  nextState: LifeSimState,
+  seq = 1,
+): StageReactionState {
+  const prevEvent = prevState.currentEvent;
+  const tr = nextState.lastTransition;
+  const statDeltas: LifeStats = tr?.statDeltas ?? {
+    career: nextState.stats.career - prevState.stats.career,
+    literacy: nextState.stats.literacy - prevState.stats.literacy,
+    happiness: nextState.stats.happiness - prevState.stats.happiness,
+    health: nextState.stats.health - prevState.stats.health,
+  };
+  const nwDelta = tr?.choiceNetWorthDeltaMan ?? tr?.netWorthDeltaMan ?? 0;
+  const enteredAdulthood =
+    prevState.age < 20 && nextState.age >= 20 && nextState.turnMode === 'hub';
+  const title = enteredAdulthood
+    ? '성인기 개막'
+    : sanitizeLineText(nextState.lifeFeed[0]?.title ?? '선택 완료');
+  const detail = enteredAdulthood
+    ? '스무 살 어른 삶이 열렸습니다'
+    : buildCompactOutcomeDetail(prevState, nextState);
+  const rk = `ev-${prevEvent?.id ?? 'turn'}-${nextState.turnCount}-${seq}`;
+  const mk = (
+    tone: StageReactionState['tone'],
+    activity: DioramaActivityKind,
+    pose: DioramaCharacterPose,
+    x: number,
+    lighting: DioramaLightingMode,
+    icon: DioramaBubbleIcon,
+    mood: StageReactionState['moodOverride'],
+  ) => buildReaction(rk, title, detail, tone, activity, pose, x, lighting, 'none', icon, mood);
+
+  const isNegative =
+    (nwDelta < -500 && statDeltas.happiness <= 0) ||
+    (statDeltas.health <= -4 && statDeltas.happiness <= -3) ||
+    statDeltas.happiness <= -5;
+
+  if (deriveAgeStageCore(nextState.age, nextState.bioAugmentLevel) === 'baby') {
+    return mk(
+      isNegative ? 'negative' : 'positive',
+      isNegative ? 'crisis_brace' : 'celebrate',
+      'stand',
+      0,
+      isNegative ? 'storm_dim' : 'morning_fresh',
+      isNegative ? 'sweat' : 'sparkle',
+      isNegative ? 'stressed' : 'joy',
+    );
+  }
+  if (enteredAdulthood) return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy');
+  if (isNegative) return mk('negative', 'crisis_brace', 'stand', -16, 'storm_dim', 'sweat', 'stressed');
+  if (nextState.housing === 'owner' && prevState.housing !== 'owner') {
+    return mk('positive', 'home_milestone', 'celebrate', 12, 'morning_fresh', 'key', 'joy');
+  }
+  if (
+    (nextState.flags.includes('married') && !prevState.flags.includes('married')) ||
+    (nextState.flags.includes('has_child') && !prevState.flags.includes('has_child'))
+  ) {
+    return mk('positive', 'social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy');
+  }
+  if (prevEvent?.category === 'market' || statDeltas.literacy >= 3 || nwDelta > 0) {
+    return mk('positive', 'finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused');
+  }
+  if (prevEvent?.category === 'career' || statDeltas.career >= 3) {
+    return mk('positive', 'study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused');
+  }
+  if (statDeltas.health >= 3) {
+    return mk('positive', 'workout', 'workout_lift', -16, 'morning_fresh', 'sparkle', 'joy');
+  }
+  if (prevEvent?.category === 'life') {
+    return mk('positive', 'rest_tea', 'greet', 36, 'warm_sunset', 'heart', 'joy');
+  }
+  return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy');
+}

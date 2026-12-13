@@ -7,11 +7,13 @@ import {
 } from './market-timeline-core.js';
 import type { YearlyMarketData } from './types.js';
 
-export type InvestorLifeEngineCore = typeof import('./engine-core.js');
-export type InvestorLifeStoryImmersion = typeof import('./story-immersion.js');
+export type InvestorLifeEngineCore = (typeof import('./play-runtime-entry.js'))['engine'];
+export type InvestorLifeStageReaction = (typeof import('./play-runtime-entry.js'))['stageReaction'];
+export type InvestorLifeStoryImmersion = (typeof import('./play-runtime-entry.js'))['storyImmersion'];
 
 export interface InvestorLifeClientRuntime {
   engine: InvestorLifeEngineCore;
+  stageReaction: InvestorLifeStageReaction;
   storyImmersion: InvestorLifeStoryImmersion;
   PlayingStage: ComponentType<InvestorLifePlayingStageProps>;
 }
@@ -95,6 +97,7 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
         }
         cachedRuntime = {
           engine: playEntry.engine,
+          stageReaction: playEntry.stageReaction,
           storyImmersion: playEntry.storyImmersion,
           PlayingStage: playEntry.InvestorLifePlayingStage,
         };
