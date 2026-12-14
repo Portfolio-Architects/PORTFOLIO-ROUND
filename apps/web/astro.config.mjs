@@ -96,7 +96,6 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/appearance-evolution.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-album.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-character-svg.ts') ||
-            clean.endsWith('/src/lib/investor-life/diorama-character-poses.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-portrait-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-face-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-hair-svg.ts') ||
@@ -118,9 +117,15 @@ function roundClientChunkCoalescing() {
           }
           // 4b. Investor-Life lazy diorama room & narrative helpers (loaded ONLY after Start click or Epilogue)
           if (
+            clean.endsWith('/src/lib/investor-life/diorama-character-poses.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-svg-builder.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-room-props-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-country-themes.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-stage-locations.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-fx-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-shared.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-work.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-life.ts') ||
             clean.endsWith('/src/lib/investor-life/story-immersion.ts') ||
             clean.endsWith('/src/lib/investor-life/relationships.ts') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeDioramaSvg.tsx') ||
@@ -139,7 +144,8 @@ function roundClientChunkCoalescing() {
           // 4d. Investor-Life epilogue + growth album (loaded strictly upon life completion; PNG renderer stays lazy in share-cards)
           if (
             clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueStage.tsx') ||
-            clean.endsWith('/src/components/investor-life/InvestorLifeGrowthAlbum.tsx')
+            clean.endsWith('/src/components/investor-life/InvestorLifeGrowthAlbum.tsx') ||
+            clean.endsWith('/src/components/investor-life/investor-life-chart-geometry.ts')
           ) {
             return 'investor-life-epilogue';
           }

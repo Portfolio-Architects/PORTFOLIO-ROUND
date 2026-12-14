@@ -17,6 +17,10 @@ import {
 export function resolveSvgNodeReactKey(node: SvgNode, baseKey: string): string {
   const reactionKey = node.attrs?.['data-il-reaction-key'];
   const lightingKey = node.attrs?.['data-il-lighting-layer'];
+  const fxKey = node.attrs?.['data-il-fx-key'];
+  if (fxKey !== undefined) {
+    return `${baseKey}-fx-${String(fxKey)}`;
+  }
   if (reactionKey !== undefined && lightingKey !== undefined) {
     return `${baseKey}-${String(reactionKey)}-${String(lightingKey)}`;
   }

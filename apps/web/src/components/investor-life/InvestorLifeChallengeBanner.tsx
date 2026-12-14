@@ -36,37 +36,75 @@ export function InvestorLifeChallengeBanner({
     });
   }, [challenge, birthYear]);
 
+  const isDeficitChallenge = challenge.finalNetWorthMan < 0;
+  const targetNetWorthToneCls = isDeficitChallenge
+    ? 'text-[var(--semantic-pressure)]'
+    : 'text-[var(--ink-primary)]';
+
   return (
     <div
       data-testid="il-challenge-banner"
-      className="flex flex-col gap-2 border-y border-[var(--border-hairline)] py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-3"
+      className="flex items-stretch gap-2.5 border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-2.5 py-2 sm:gap-3.5 sm:px-4 sm:py-3"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <InvestorLifeAvatarPortrait
-          spec={challengerPortraitSpec}
-          size={38}
-          testId="il-challenge-portrait"
-          label="도전장 친구 캐릭터 초상"
-          className="h-[36px] w-[36px] sm:h-[40px] sm:w-[40px]"
-        />
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
-            <span className="font-bold text-[var(--accent-ink)]">친구 도전장</span>
-            <span className="text-[var(--ink-secondary)]">
-              <span className="font-mono-num">{birthYear}</span>년생 {birthCityLabel}{' '}
-              {birthTierShortLabel}
-            </span>
+      <span
+        aria-hidden="true"
+        className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-[var(--brand-coral)]"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <InvestorLifeAvatarPortrait
+            spec={challengerPortraitSpec}
+            size={38}
+            testId="il-challenge-portrait"
+            label="도전장 친구 캐릭터 초상"
+            className="h-9 w-9 shrink-0 sm:h-10 sm:w-10"
+          />
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-x-1.5 text-xs sm:gap-x-2">
+              <span className="shrink-0 font-bold text-[var(--accent-ink)]">친구 도전장</span>
+              <span className="min-w-0 truncate text-[11px] text-[var(--ink-secondary)] sm:text-xs">
+                <span className="font-mono-num">{birthYear}</span>년생 {birthCityLabel}{' '}
+                {birthTierShortLabel}
+              </span>
+            </div>
+            <p className="mt-0.5 break-keep text-[11.5px] leading-[1.4] text-[var(--ink-primary)] sm:text-[13.5px] sm:leading-normal">
+              <span className="font-editorial-serif font-bold">
+                <span className="font-mono-num">{challenge.finalAge}</span>세 {axisLabel}
+              </span>
+              <span className="sm:hidden">
+                , 순자산{' '}
+                <strong className={`tabular-num whitespace-nowrap ${targetNetWorthToneCls}`}>
+                  {formatKrwMan(challenge.finalNetWorthMan, { compact: true })}
+                </strong>{' '}
+                <span className="whitespace-nowrap">
+                  (상위 <span className="font-mono-num font-bold">{challenge.topPercentile}</span>%)
+                </span>
+              </span>
+            </p>
           </div>
-          <p className="mt-0.5 break-keep text-[12.5px] leading-[1.5] text-[var(--ink-primary)] sm:text-[13px]">
-            친구 기록 <strong className="font-mono-num">{challenge.finalAge}</strong>
-            <strong>세 {axisLabel}</strong>, 최종 순자산{' '}
-            <strong className="tabular-num">{formatKrwMan(challenge.finalNetWorthMan)}</strong> (상위{' '}
-            <span className="font-mono-num font-bold">{challenge.topPercentile}</span>%)
-          </p>
         </div>
-      </div>
-      <div className="shrink-0 text-[11.5px] font-medium text-[var(--ink-muted)]">
-        같은 조건으로 내 선택 비교
+        <div className="shrink-0 sm:border-l sm:border-[var(--il-dio-floor-line)] sm:pl-4 sm:text-right">
+          <div className="hidden sm:block">
+            <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">친구 목표 순자산</div>
+            <div className="mt-0.5 flex items-baseline justify-end gap-1.5 tabular-num">
+              <strong
+                data-testid="il-challenge-target-nw"
+                className={`whitespace-nowrap text-[14.5px] font-bold tracking-[-0.02em] ${targetNetWorthToneCls}`}
+              >
+                {formatKrwMan(challenge.finalNetWorthMan)}
+              </strong>
+              <span className="whitespace-nowrap text-[11.5px] font-semibold text-[var(--accent-ink)]">
+                상위 <span className="font-mono-num">{challenge.topPercentile}</span>%
+              </span>
+            </div>
+          </div>
+          <div
+            data-il-challenge-sub
+            className="text-[11px] font-medium text-[var(--ink-muted)] sm:hidden"
+          >
+            같은 조건으로 내 선택 비교
+          </div>
+        </div>
       </div>
     </div>
   );

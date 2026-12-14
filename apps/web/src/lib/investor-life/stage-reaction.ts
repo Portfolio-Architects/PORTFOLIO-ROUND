@@ -1,5 +1,9 @@
 import { deriveAgeStageCore } from './appearance-evolution.js';
 import { formatKrwMan } from './birth.js';
+import {
+  deriveStageLocationForEvent,
+  deriveStageLocationForHubAction,
+} from './diorama-stage-locations.js';
 import { getAdaptiveStatLabels, getInvestDepthTier } from './era-context.js';
 import {
   createEmptyHabitTraces,
@@ -10,8 +14,11 @@ import {
 import type {
   DioramaActivityKind,
   DioramaBubbleIcon,
+  DioramaCameraPreset,
   DioramaCharacterPose,
+  DioramaFxKind,
   DioramaLightingMode,
+  DioramaStageLocation,
   DioramaVisitorRole,
   EventCategory,
   EventChoiceEffect,
@@ -229,6 +236,14 @@ function buildCompactOutcomeDetail(prevState: LifeSimState, nextState: LifeSimSt
   return sanitizeLineText(nextState.lastFeedback ?? nextState.lifeFeed[0]?.text ?? '활동을 마쳤습니다');
 }
 
+interface ReactionExtras {
+  outfitOverride?: StageReactionState['outfitOverride'];
+  location?: DioramaStageLocation;
+  fx?: DioramaFxKind;
+  camera?: DioramaCameraPreset;
+  triggerSeq?: number;
+}
+
 function buildReaction(
   reactionKey: string,
   summaryTitle: string,
@@ -241,36 +256,27 @@ function buildReaction(
   visitor: DioramaVisitorRole,
   bubbleIcon: DioramaBubbleIcon,
   moodOverride: StageReactionState['moodOverride'],
-  outfitOverride?: StageReactionState['outfitOverride'],
+  extras?: ReactionExtras,
 ): StageReactionState {
-  return outfitOverride !== undefined
-    ? {
-        reactionKey,
-        activity,
-        pose,
-        characterXOffset,
-        outfitOverride,
-        lighting,
-        visitor,
-        bubbleIcon,
-        moodOverride,
-        summaryTitle,
-        summaryDetail,
-        tone,
-      }
-    : {
-        reactionKey,
-        activity,
-        pose,
-        characterXOffset,
-        lighting,
-        visitor,
-        bubbleIcon,
-        moodOverride,
-        summaryTitle,
-        summaryDetail,
-        tone,
-      };
+  const base: StageReactionState = {
+    reactionKey,
+    activity,
+    pose,
+    characterXOffset,
+    lighting,
+    visitor,
+    bubbleIcon,
+    moodOverride,
+    summaryTitle,
+    summaryDetail,
+    tone,
+  };
+  if (extras?.outfitOverride !== undefined) base.outfitOverride = extras.outfitOverride;
+  if (extras?.location !== undefined) base.location = extras.location;
+  if (extras?.fx !== undefined) base.fx = extras.fx;
+  if (extras?.camera !== undefined) base.camera = extras.camera;
+  if (extras?.triggerSeq !== undefined) base.triggerSeq = extras.triggerSeq;
+  return base;
 }
 
 export function deriveStageReactionFromHubAction(
@@ -284,6 +290,7 @@ export function deriveStageReactionFromHubAction(
   const summaryTitle = sanitizeLineText(latestFeed?.title ?? '활동 완료');
   const summaryDetail = buildCompactOutcomeDetail(prevState, nextState);
   const rk = `hub-${actionId}-${nextState.turnCount}-${seq}`;
+  const location = deriveStageLocationForHubAction(actionId, prevState);
   const mk = (
     activity: DioramaActivityKind,
     pose: DioramaCharacterPose,
@@ -292,23 +299,42 @@ export function deriveStageReactionFromHubAction(
     visitor: DioramaVisitorRole,
     icon: DioramaBubbleIcon,
     mood: StageReactionState['moodOverride'],
-    outfit?: StageReactionState['outfitOverride'],
-  ) => buildReaction(rk, summaryTitle, summaryDetail, rawTone, activity, pose, x, lighting, visitor, icon, mood, outfit);
+    extras?: Omit<ReactionExtras, 'location' | 'triggerSeq'> & { location?: DioramaStageLocation },
+  ) =>
+    buildReaction(rk, summaryTitle, summaryDetail, rawTone, activity, pose, x, lighting, visitor, icon, mood, {
+      location: extras?.location ?? location,
+      outfitOverride: extras?.outfitOverride,
+      fx: extras?.fx,
+      camera: extras?.camera,
+      triggerSeq: seq,
+    });
 
   switch (actionId) {
     case 'career_work_hard': {
       if (prevState.career === 'student' || prevState.career === 'infant') {
-        return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused');
+        return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', {
+          fx: 'focus_sparks',
+          camera: 'focus_desk',
+        });
       }
       if (prevState.career === 'retired') {
-        return mk('work_grind', 'desk_work', -112, 'warm_sunset', 'none', 'sparkle', 'joy');
+        return mk('work_grind', 'desk_work', -112, 'warm_sunset', 'none', 'sparkle', 'joy', {
+          fx: 'steam_calm',
+          camera: 'focus_hero',
+        });
       }
       const bigWin = (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) > 0;
-      return mk('work_grind', 'desk_work', -112, 'night_study', 'none', bigWin ? 'sparkle' : 'sweat', bigWin ? 'joy' : 'focused');
+      return mk('work_grind', 'desk_work', -112, 'night_study', 'none', bigWin ? 'sparkle' : 'sweat', bigWin ? 'joy' : 'focused', {
+        fx: bigWin ? 'confetti_burst' : 'focus_sparks',
+        camera: 'focus_desk',
+      });
     }
 
     case 'growth_skill_cert':
-      return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused');
+      return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', {
+        fx: 'focus_sparks',
+        camera: 'focus_desk',
+      });
 
     case 'career_first_job':
     case 'career_negotiate_raise':
@@ -324,6 +350,10 @@ export function deriveStageReactionFromHubAction(
         'none',
         failed ? 'sweat' : 'sparkle',
         failed ? 'stressed' : 'joy',
+        {
+          fx: failed ? 'storm_flash' : 'confetti_burst',
+          camera: failed ? 'crisis_jolt' : 'celebrate_push',
+        },
       );
     }
 
@@ -344,6 +374,10 @@ export function deriveStageReactionFromHubAction(
         'none',
         isLoss ? 'sweat' : 'chart',
         isLoss ? 'stressed' : 'focused',
+        {
+          fx: isLoss ? 'chart_crash' : 'chart_surge',
+          camera: isLoss ? 'crisis_jolt' : 'focus_desk',
+        },
       );
     }
 
@@ -367,46 +401,76 @@ export function deriveStageReactionFromHubAction(
         'none',
         'key',
         strained ? 'stressed' : 'joy',
+        {
+          fx: strained ? 'storm_flash' : 'key_gleam',
+          camera: strained ? 'crisis_jolt' : 'celebrate_push',
+        },
       );
     }
 
     case 'growth_exercise_health':
+      return mk('workout', 'workout_lift', -20, 'morning_fresh', 'none', 'sweat', 'joy', {
+        outfitOverride: 'athletic_wear',
+        fx: 'focus_sparks',
+        camera: 'focus_hero',
+      });
+
     case 'growth_bio_clinic':
-      return mk(
-        'workout',
-        'workout_lift',
-        -20,
-        'morning_fresh',
-        'none',
-        actionId === 'growth_bio_clinic' ? 'sparkle' : 'sweat',
-        'joy',
-        actionId === 'growth_exercise_health' ? 'athletic_wear' : undefined,
-      );
+      return mk('celebrate', 'celebrate', 0, 'screen_glow', 'none', 'sparkle', 'joy', {
+        fx: 'bio_pulse',
+        camera: 'celebrate_push',
+      });
 
     case 'career_rest':
     case 'career_retire_now':
     case 'growth_legacy_share':
-      return mk('rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'home_lounge');
+      return mk('rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', {
+        outfitOverride: 'home_lounge',
+        fx: 'steam_calm',
+        camera: 'focus_hero',
+      });
 
     case 'rel_find_partner':
     case 'rel_date_partner':
     case 'rel_propose_marriage':
     case 'rel_plan_child':
-      return mk('social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'date_smart');
+      return mk('social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', {
+        outfitOverride: 'date_smart',
+        fx: actionId === 'rel_propose_marriage' ? 'confetti_burst' : 'heart_bloom',
+        camera: actionId === 'rel_propose_marriage' ? 'celebrate_push' : 'focus_hero',
+      });
 
     case 'rel_hangout_friend':
-      return mk('social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy');
+      return mk('social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy', {
+        fx: 'music_notes',
+        camera: 'focus_hero',
+      });
     case 'rel_meet_mentor':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused');
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused', {
+        fx: 'focus_sparks',
+        camera: 'focus_hero',
+      });
     case 'rel_care_mother':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mother', 'heart', 'joy');
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mother', 'heart', 'joy', {
+        fx: 'heart_bloom',
+        camera: 'wide',
+      });
     case 'rel_care_father':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'father', 'tea', 'joy');
+      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'father', 'tea', 'joy', {
+        fx: 'steam_calm',
+        camera: 'wide',
+      });
     case 'rel_care_child':
-      return mk('social_visit', 'greet', 24, 'warm_sunset', 'adult_child', 'heart', 'joy');
+      return mk('social_visit', 'greet', 24, 'warm_sunset', 'adult_child', 'heart', 'joy', {
+        fx: 'heart_bloom',
+        camera: 'wide',
+      });
 
     default:
-      return mk('celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy');
+      return mk('celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy', {
+        fx: 'confetti_burst',
+        camera: 'celebrate_push',
+      });
   }
 }
 
@@ -430,6 +494,12 @@ export function deriveStageReactionFromPortfolioPreset(
     'none',
     'chart',
     'focused',
+    {
+      location: 'market_floor',
+      fx: 'chart_surge',
+      camera: 'focus_desk',
+      triggerSeq: seq,
+    },
   );
 }
 
@@ -456,6 +526,9 @@ export function deriveStageReactionFromEventChoice(
     ? '스무 살 어른 삶이 열렸습니다'
     : buildCompactOutcomeDetail(prevState, nextState);
   const rk = `ev-${prevEvent?.id ?? 'turn'}-${nextState.turnCount}-${seq}`;
+  const eventLocation = enteredAdulthood
+    ? 'home'
+    : deriveStageLocationForEvent(prevEvent, prevState);
   const mk = (
     tone: StageReactionState['tone'],
     activity: DioramaActivityKind,
@@ -464,7 +537,16 @@ export function deriveStageReactionFromEventChoice(
     lighting: DioramaLightingMode,
     icon: DioramaBubbleIcon,
     mood: StageReactionState['moodOverride'],
-  ) => buildReaction(rk, title, detail, tone, activity, pose, x, lighting, 'none', icon, mood);
+    fx: DioramaFxKind,
+    camera: DioramaCameraPreset,
+    locationOverride?: DioramaStageLocation,
+  ) =>
+    buildReaction(rk, title, detail, tone, activity, pose, x, lighting, 'none', icon, mood, {
+      location: locationOverride ?? eventLocation,
+      fx,
+      camera,
+      triggerSeq: seq,
+    });
 
   const isNegative =
     (nwDelta < -500 && statDeltas.happiness <= 0) ||
@@ -480,30 +562,62 @@ export function deriveStageReactionFromEventChoice(
       isNegative ? 'storm_dim' : 'morning_fresh',
       isNegative ? 'sweat' : 'sparkle',
       isNegative ? 'stressed' : 'joy',
+      isNegative ? 'storm_flash' : 'confetti_burst',
+      'wide',
+      'home',
     );
   }
-  if (enteredAdulthood) return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy');
-  if (isNegative) return mk('negative', 'crisis_brace', 'stand', -16, 'storm_dim', 'sweat', 'stressed');
+  if (enteredAdulthood) {
+    return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push', 'home');
+  }
+  if (isNegative) {
+    const isMarketDrop = eventLocation === 'market_floor' || prevEvent?.category === 'market' || nwDelta < -500;
+    return mk(
+      'negative',
+      'crisis_brace',
+      'stand',
+      -16,
+      'storm_dim',
+      'sweat',
+      'stressed',
+      isMarketDrop ? 'chart_crash' : 'storm_flash',
+      'crisis_jolt',
+    );
+  }
   if (nextState.housing === 'owner' && prevState.housing !== 'owner') {
-    return mk('positive', 'home_milestone', 'celebrate', 12, 'morning_fresh', 'key', 'joy');
+    return mk('positive', 'home_milestone', 'celebrate', 12, 'morning_fresh', 'key', 'joy', 'key_gleam', 'celebrate_push');
   }
   if (
     (nextState.flags.includes('married') && !prevState.flags.includes('married')) ||
     (nextState.flags.includes('has_child') && !prevState.flags.includes('has_child'))
   ) {
-    return mk('positive', 'social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy');
+    return mk('positive', 'social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy', 'confetti_burst', 'celebrate_push');
+  }
+  if (eventLocation === 'bio_lab') {
+    return mk('positive', 'finance_chart', 'chart_check', -64, 'screen_glow', 'sparkle', 'focused', 'bio_pulse', 'focus_hero');
   }
   if (prevEvent?.category === 'market' || statDeltas.literacy >= 3 || nwDelta > 0) {
-    return mk('positive', 'finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused');
+    return mk('positive', 'finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused', 'chart_surge', 'focus_desk');
   }
   if (prevEvent?.category === 'career' || statDeltas.career >= 3) {
-    return mk('positive', 'study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused');
+    const hasDesk =
+      eventLocation === 'home' ||
+      eventLocation === 'school' ||
+      eventLocation === 'office' ||
+      eventLocation === 'market_floor' ||
+      eventLocation === 'contract_office';
+    return hasDesk
+      ? mk('positive', 'study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused', 'focus_sparks', 'focus_desk')
+      : mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
   }
   if (statDeltas.health >= 3) {
-    return mk('positive', 'workout', 'workout_lift', -16, 'morning_fresh', 'sparkle', 'joy');
+    if (eventLocation === 'park_gym') {
+      return mk('positive', 'workout', 'workout_lift', -16, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
+    }
+    return mk('positive', 'rest_tea', 'rest_mug', 24, 'cozy_lamp', 'tea', 'joy', 'steam_calm', 'focus_hero');
   }
   if (prevEvent?.category === 'life') {
-    return mk('positive', 'rest_tea', 'greet', 36, 'warm_sunset', 'heart', 'joy');
+    return mk('positive', 'rest_tea', 'greet', 36, 'warm_sunset', 'heart', 'joy', 'heart_bloom', 'focus_hero');
   }
-  return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy');
+  return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push');
 }

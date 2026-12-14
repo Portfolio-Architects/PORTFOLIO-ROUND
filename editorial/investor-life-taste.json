@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-14",
   "promotionThreshold": 2,
   "confirmedDesignRules": [
     {
@@ -178,9 +178,105 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-11",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-stage-first-illustrated-folio",
+      "axis": "ui_stage_craft",
+      "rule": "/investor-life는 웹 폼과 대시보드 크롬을 배제하고 방과 캐릭터 무대를 주인공으로 세운다. 출생 첫 화면은 전면 파노라마 아기 방과 단일 행 스튜디오 바를 쓰고, 플레이 상단 HUD는 방 벽면 톤(--il-dio-wall)에 녹인 저소음 무대 리본과 무테두리 수첩 탭으로 구성하며, 데스크톱 사건·결과·2x3 허브 패널은 세로 여백 균형과 상단 밀착형 카드 타이포그래피·0.9초 자동 진행 바를 유지하고, 에필로그는 최종 초상과 2열 모노그래프 스프레드 직후 한 평생 성장 앨범을 전면에 배치한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-folio-spread-and-zero-flicker",
+      "axis": "ui_stage_craft",
+      "rule": "출생 화첩은 데스크톱에서 자연 비율 시대 수채화(좌 7열, grid-rows-[auto_auto_1fr] 무간극 정렬)와 따뜻한 종이 출생 기록부(우 5열)의 2열 스프레드로 펼치고 모바일 360px에서도 단일 행 제목과 2x2 압축 격자·비클리핑 아카이브를 유지한다. 라이트·다크 전환 시 html[data-il-phase][data-theme-switching] 프레임 가드로 /investor-life 문서 전체의 150ms 명도 깜빡임을 0건으로 막고, 디오라마는 다크 안전 faceInk 걸레받이 그림자·한옥 들보 전방 등불·불투명 가구 배경·구름 비충돌 창문 광택을 지키며, 서랍·더보기 시트는 활성 프리셋·즉시 탭 전환·열 정렬 연대기와 비잘림 인연 메모를, 성장 앨범 모달은 360px에서도 >=24x32px 터치 영역의 시절 바로가기 띠를, 360px 에필로그 2열 버튼은 14px 이상의 가로 여유를 확보한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-monograph-chart-challenge-archive-and-penthouse-craft",
+      "axis": "ui_stage_craft",
+      "rule": "에필로그 순자산 궤적 차트(InvestorLifeChart)는 따뜻한 종이 판면과 기준선 대비 증감 리드아웃, 상단 코랄 띠 마일스톤 플래그, 최고점·종점 앵커, 360px에서도 가독·조작 가능한 하단 마일스톤 점프 스트립으로 일체화한다. 도전장 비교 카드(InvestorLifeChallengeComparison)는 친구·내 최종 초상 2열 대결판과 비례 순자산 게이지로 구성하고, 무한 인생 아카이브(InvestorLifeArchiveDrawer)는 누적 요약 띠와 데스크톱 2열 화첩 카드 격자·모바일 비줄바꿈 삶의 축으로 정돈하며, 직전 결과 띠(InvestorLifeTurnFeedback)는 2px 의미 색 세로 틱과 수직 헤어라인 분해 토큰으로 시선 흐름을 정리한다. 디오라마 penthouse_estate는 소품·플로어 램프를 침범하는 세로 몰딩 박스를 금지하고 수평 크라운·웨인스코트 트림, 4분할 파노라마 창살, 커튼-램프 이격, 샹들리에 3구 발광 및 야간 스카이라인 불빛과 1956년 이전 한옥 달항아리·두루마리 선반 고증을 유지하며, 360x640 도전장+편집기 동시 전개 시 두 CTA 전부 하단 내비게이션 위로 여유 있게 수납하고 앨범 모달은 8컷 기준에서도 >=24x32px 터치 영역을 지킨다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-hub-drawer-guide-skyline-craft",
+      "axis": "ui_stage_craft",
+      "rule": "성인 2x3 허브 타일(InvestorLifeHubPanel)은 방 벽면 톤(--il-dio-wall)에 맞춘 따뜻한 종이 표면과 의미 색 태그(현금 +·부채 감소 녹색 우선, 열림 코랄), 하단 우측 분리 단축키 인덱스, 2px 의미 색 세로 틱 위스퍼 바로 일체화한다. 더 보기 시트(InvestorLifeHubMoreSheet)는 헤더 잔여 선택 수·4색 배분 바·나머지 활동 카테고리 도트와 hover:hover 가드를 갖추고, 정보 서랍 3종(InvestorLifePortfolioPanel·InvestorLifeRelationsPanel·InvestorLifeLedgerPanels)은 통일된 명조 섹션 위계·경계 비활성 스텝퍼(모바일 >=36px)·자기자본 준비율 바·음수 주택 순자산 적자 색·관계 노트 다크 대비·연대기 전 행 균일 좌우 정렬(border-l-2 px-2.5)·따뜻한 종이 누적 장부 격자로 정리한다. 하단 가이드(investor-life.astro)는 상단 화첩과 동일한 il-folio-sheet 종이 판면·비줄바꿈 표 첫 열·미니멀 SVG 셰브론 FAQ로 묶고, 장문 결과 비트(InvestorLifeResultBeatCard)는 모바일 360x640뿐 아니라 단신 데스크톱 1024x600까지 전 구간 내부 본문 스크롤(max-h-full + overflow-y-auto)과 하단 고정 CTA로 잘림을 원천 차단한다. 디오라마 market_1945는 이중 태양 제거와 중앙 창살 비충돌 야간 장터 불빛을, industrial_1956은 중앙 창살·광택 비충돌 굴뚝 연기와 야간 공장 창문을, bio_2056은 돔 윤곽 내부에 안착한 유리 립·하이라이트·야간 발광을 유지하며, PNG 공유 카드(share-card-canvas)는 적자 0원 기준선·0원 기준 양수 코랄/적자 크림슨 분리 영역 워시·마일스톤에 덮이지 않는 최상단 종점 앵커·수직 헤어라인 구분선을 지킨다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-event-atmosphere-maker-stats-skyline-craft",
+      "axis": "ui_stage_craft",
+      "rule": "사건 선택 카드(InvestorLifePlayingStage)는 위기(crisis 크림슨 2px 스파인·상단 룰·호버/포커스 닙·아웃라인), 마일스톤(milestone 코랄 2px 스파인·상단 룰), 일반(calm 무장식 여백)의 3단계 시각 위계를 구분하되 선택지 버튼 간 스포일러 없는 동일 스타일과 내부 2px 북마크 닙·마이크로 슬라이드 화살표를 유지한다. 360x640 장문 결과 비트와 4~5지선다 사건 카드는 하단 우측 미세 스크롤 페이드 힌트(ScrollMoreFadeHint)로 스크롤 가능성을 알리고 결과 비트 해제·허브 복귀 시에도 리스너를 재결합해 최하단 도달 시 확실히 숨긴다. 출생 아바타 메이커(InvestorLifeAvatarMaker)는 360px 단일 행 세그먼트 성별·이름 입력, 통일된 --il-dio-floor-line 외곽 테두리, 114px 600:220 파노라마 아기 방 비율 및 28x28 원클릭 이름 지우기(×)를 갖추고, 도전장 배너(InvestorLifeChallengeBanner)는 2px 코랄 세로 틱·적자 압박 색과 함께 data-il-challenge-sub를 모바일 보조 문구에만 한정해 740x360·768x640에서도 목표 순자산 벤치마크를 유지한다. 에필로그 분포(InvestorLifeEpilogueStats)는 열 최대치 기준 상대 스케일 막대·다크 안전 --il-dio-ink-soft 대비·전 행 균일 border-l-2 정렬(오차 0px)을, 누적 장부(InvestorLifeLedgerPanels)는 홀수 지표(1/3개) 좌우 균형 배치를 유지하며, /investor-life 전반의 --il-dio-wall·--il-dio-floor-line 투명도 토큰을 2~3단계로 통일해 CSS gzip 여유를 확보한다. 디오라마는 전용 다크 안전 야간 하늘(--il-dio-sky-night #324150/#151e28), 창살·광택·커튼 비충돌 구름·별·폭풍 빗줄기·석양 태양, hanok_1900 야간 창호지 불빛·창살 비충돌 지붕·등불 직하(y=46) 및 bio_sanctuary 등불 직하(y=37) 조명, growth_1975 다크 안전 주간 유리창(paperWhite 0.48), crisis_1997 광택 비충돌 63빌딩 첨탑과 modern_2010·future_ai_2027 창살·커튼 비충돌 4베이 타워·야간 불빛을 지킨다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-birth-epilogue-monograph-diorama-composite-craft",
+      "axis": "ui_stage_craft",
+      "rule": "출생 화첩(InvestorLifeBirthStage) 모바일 360x640~390x844 전 구간(360x680·360x760 경계 및 최장 1900년대 역사 시드 포함)에서 2x2 조건 설명의 기본 말줄임을 제거해 4칸 문장 전부를 잘림 없이 노출하면서 양 CTA와 아카이브를 하단 내비게이션 위로 수납하고, 도전장 배너나 인라인 편집기 단독·동시 전개 시에도 <=839px 전 구간에서 양 CTA를 하단 내비게이션 위로 보장한다. 수채화 판화(InvestorLifeScenePlate)는 따뜻한 종이 테두리(--il-dio-floor-line)와 배경(--il-dio-wall)으로 화첩에 녹이고, 에필로그(InvestorLifeEpilogueStage)는 비접합 모바일 2행 수직 헤어라인 콜로폰, 구분선·의미 색 신용이 반영된 도착 상태축, >=32px 높이·선택 후 세로 점프 0px 반응 띠, AI 콜아웃 박스 없는 통일된 2열 헤어라인 타이포그래피(나비효과 01/02/03 인덱스 격자 + 결정적 분기 연령 컬럼 격자 및 적자 순자산 크림슨 표기)를 유지한다. 디오라마는 desk_work 양팔 가시화, workout_lift 덤벨·celebrate 양손의 귀·머리 외곽 이격과 대칭 스파클(bio_longevity 내부 아우라 비충돌), rest_mug 다크 안전 황토 띠, home_lounge 다크 대비 세이지 줄무늬, bio_longevity 말풍선(translate(2,-13)) 및 partner_date 하트(translate(486,242)) 아우라 비충돌 상승, fulltime_trader 3모니터 거치대 크로스바(y=45, 우측 지주 x=119)와 freelancer 연필꽂이(x=100..118)의 스트레스 컵(x>=123, y>=48) 비충돌, 성인 책상 폭 154(x=40..194), fitness-3(translate(142,424))와 4인 공유 찻잔(y=408) 비충돌, 바닥·벽면 안착형 rest-3 받침대와 home-3 벽등 받침대, social-2 찻잔 받침대·김을 유지하며, astro.config는 diorama-character-poses를 출생 청크에서 제외해 초기 로드 번들을 경량 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-playing-tablet-landscape-appearance-and-share-card-edge-craft",
+      "axis": "ui_stage_craft",
+      "rule": "플레이 중 가로 모바일은 660px 이상(667x375·740x360·844x390)에서만 상단 HUD를 단일 행(<=46px)과 인라인 4지표(width 260px, 2글자 지표·2자리 증감 비잘림)로 압축해 540~659px 협폭 가로에서도 이름 비소실을 보장하고, 태블릿 세로(768x1024)는 사건 카드(max-w-[620px])·결과 비트(auto 폭 CTA·수직 중앙 정렬)·2x3 허브(max-w-[660px]·92px+ 타일·2줄 부제)를 균형 잡힌 화첩 판면으로 정렬하며 서랍 시트 max-h-[88dvh]로 자산 하단 버튼을 비잘림 수납한다. 모바일 360x640 허브 2단계 재시작 확인 시 더 보기 버튼을 잠시 숨겨 푸터 과밀과 오탭을 막고, 인라인 더 보기 시트는 모바일·가로 스크롤 페이드 힌트(ScrollMoreFadeHint, relations 포커스 시 scrollTop 유지)와 1024px 2x2 프리셋 격자를 유지한다. 디오라마 외형은 18종 헤어×17종 얼굴 소품×피로도×표정×15종 의상 전수 조합에서 얼굴 기본 레이어(눈썹·수염·주근깨·속눈썹)를 앞머리 뒤로 분리해 안경+긴장·집중 눈썹이 dandy·comma 앞머리 위로 겹치지 않게 하고, 다크 안전 faceInk(thick_brows·mustache·beard·stubble 음영), 다크 안전 따뜻한 lamp 톤(bandaid·baby_romper), gleaming paperWhite+slate 땀방울(hairpin 장착 시 좌측 -14.8 반전 및 18종 헤어 전체 안착 y=-66.8), tired 전용 처진 속눈썹, 여성 senior_cardigan ink 칼라, 높은 ponytail(y<=-64.8)·어깨 밀착 좌측 braid(-16.4, -42.8)·슬림 twin_tails(<=22.8)·정돈된 curly(-24.8)·bio_longevity lv2 점(27,-38)·다인실 좌측 방문객 외측 인사(greetSide=left)로 포즈·아우라·소품 충돌을 0건으로 유지한다. PNG 공유 카드(share-card-canvas)는 커튼봉·바닥 소품 비잘림 viewBox(0 46 720 422), 반올림 경계에서도 플롯 내부에 안착하는 음수·양수 Y축 눈금(paddedMin/paddedMax 동기화, minGap 12px), 1~3컷 대칭 인셋 초상 띠 및 우측 캡션 클램프, 장문 헤더·코호트·직업/폭락 수직 헤어라인 분리와 폭 맞춤을 지키고, 성장 앨범 모달은 적자 순자산 크림슨 표기와 가로 740x360 메타데이터 비잘림 하한(176px)을 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-keyboard-a11y-reduced-motion-narrow-320-and-stress-craft",
+      "axis": "ui_stage_craft",
+      "rule": "/investor-life 전 구간은 [data-il-page-wrap] :where(...) 범위의 2px 코랄 :focus-visible 링(라이트 #d96b4f·다크 #f08a6e, 인셋 -2px 가드)으로 어두운·밝은 기본 버튼과 입력창 모두에서 고대비 키보드 포커스를 유지한다. 이름 지우기(×)는 입력창으로, 출생 진입은 0세 시작 버튼으로, 2단계 재시작 확인은 안전한 취소 버튼과 닫힘 시 원래 버튼으로, 성인 허브 1~2차 타일 실행·자동 진행·결과 비트 해제·배분 스텝퍼 경계·에필로그 반응/익명 기록·아카이브 마지막 더보기는 버튼 비활성·언마운트 시에도 document.body로 포커스를 떨어뜨리지 않고 다음 조작 대상·상태 피드백·신규 카드로 승계한다. 정보 서랍과 더 보기 시트(role=dialog·summary 및 DOM 순서 비교 기반 Shift+Tab/Tab 트랩·만나러 가기 경유 포함) 및 앨범 모달(Home/End 추가)은 닫힘 시 호출 트리거로 포커스를 복귀시키며, 결과 비트·자동 진행 중 Enter/Space 단축키는 포커스된 다른 버튼·링크를 가로채지 않는다. 정보 서랍은 미렌더 탭의 고아 aria-controls를 제거한 WAI-ARIA tablist(ArrowLeft/Right/Home/End·로빙 tabindex·role=tabpanel·연대기 서브탭 tabpanel 포함)을, 에필로그 반응·익명 기록·복사 알림은 role=status를, 차트 SVG는 role=slider(aria-valuemin/max/now/valuetext)·aria-describedby·PageUp/PageDown을 갖춘다. prefers-reduced-motion: reduce에서는 출생 수채화 판화(InvestorLifeScenePlate)를 렌더 단계부터 단일 이미지로 즉시 전환하고 선택지 화살표 이동을 제거한다. 320x568 초소형 화면에서는 출생 일반/도전장 양 CTA 하단 내비게이션 위 비잘림 수납, 무대 39%(min-height 152px) 조정으로 48px 비잘림 2x3 허브 타일, 자산 서랍 4항목 비말줄임, 에필로그 콜로폰 줄바꿈 수직선 제거·도착 순자산([data-il-arrival-nw]) 12.5px 비넘침 및 도전장 대결판 모바일 축약 금액을 유지하고, 1920x1080 출생 화첩은 lg:justify-center로 세로 여백을 균형화한다. 20건+ 다량 아카이브는 512px 내부 스크롤과 20건 단위 더 보기 페이지네이션(최대 200편 전체 열람·전부 적자 시 최고 순자산 크림슨)으로 제어하고, 순자산 차트(InvestorLifeChart)는 0원 기준 양수 코랄/적자 크림슨 상호 클립 분리 영역/선/종점·대칭 음수 로그 눈금(-30억~+45억)·플롯 경계 동기화 Y축 눈금을 지키며, Tailwind v4 중복 [@media(hover:hover)]·일회성 유틸 정리로 CSS gzip 여유(23.4/25KB)를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-wcag-aa-contrast-touch-ergonomics-error-focus-and-css-headroom",
+      "axis": "ui_stage_craft",
+      "rule": "/investor-life 전 구간은 [data-il-page-wrap] 범위의 WCAG AA 명도 대비 토큰(라이트 --accent-ink #a84229·--semantic-pressure #b93242·--ink-muted #645f57, 다크 --ink-muted #9a938a 및 전용 틴트 --il-tint-soft/band·--il-accent-tint/hover)으로 라이트·다크 전 화면·비활성 표시·오류 상태에서 일반 텍스트 4.5:1·대형 텍스트 및 핵심 데이터 그래픽(분포 막대·도전장 막대·차트 정점 마커 --semantic-watch·분기점 지시선 --ink-muted) 3.0:1 위반 0건을 유지한다. 허브·더 보기 시트·관계·배분 스텝퍼·에필로그 막대의 저대비 투명도 중첩(opacity-35/45/50/60·0.68)을 금지하고 AA 충족 뮤트 토큰으로 통일한다. 모바일 360~412px에서는 HUD 서랍 탭(>=36x36)·허브/사건 푸터(>=36px, 더 보기 >=44px)·서랍 상단 탭/닫기/연대기 서브탭/프리셋/관계 만나러 가기·더 보기 시트 닫기/프리셋/대기활동 summary/관계 버튼·앨범 모달 닫기/이전/다음·출생/에필로그 주요 버튼(>=36px)·하단 가이드 FAQ <summary> 전면 패딩(>=44px)의 터치 인체공학을 보장하고, 320x568 초소형 화면의 startError는 [data-il-birth-actions] flex-wrap으로 가로 넘침 없이 줄바꿈 수납한다. 순자산 차트(InvestorLifeChart)는 순수 계산 모듈(investor-life-chart-geometry.ts)을 분리해 800줄 여유를 확보하고 SVG pointerdown/move/up/cancel/lostpointercapture에 setPointerCapture와 외부 마우스 해제 클리어를 적용한다. 예외·포커스 핸드오프로 startError는 출생 CTA 내부 헤어라인 크림슨 틱 경고(role=alert)와 0세 시작 버튼 포커스 복귀를, EpilogueErrorBoundary는 에디토리얼 화첩 경고(role=alert)와 다시 불러오기 버튼 자동 포커스를, 에필로그 진입은 il-ending-title(tabIndex=-1) 포커스를, recordStatus는 submitting 빈 줄 제거 및 recorded/duplicate/limited(role=status)·error(role=alert) 4종 전부 il-record-stats-feedback 포커스 이동을, 주택 매매(InvestorLifePortfolioPanel)는 구분 key와 il-housing-heading(tabIndex=-1) 폴백으로 매도 후 비활성 매수 버튼 시에도 document.body 이탈 0건을 지킨다. 하단 가이드(investor-life.astro)는 max-w-[68ch]와 [data-il-guide-folio] .editorial-prose { max-width: none }으로 데스크톱 1920px 상단 룰·본문·표·FAQ 우측 정렬을 일치시키고 모바일 4열 표에 순수 CSS 우측 스크롤 페이드를 제공하며, global.css의 Tailwind v4 source(\"../\") 및 lib/data 제외·다크 수채화 필터 CSS 이관으로 클라이언트 CSS gzip을 23.0KB 이하로 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-13",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-adult-focused-single-pick-anti-repeat-and-situational-hub",
+      "axis": "adult_hub_rhythm",
+      "rule": "20세 이후 성인 허브는 1회 핵심 집중 선택(ACTIONS_PER_PERIOD=1)과 압축 시간 보폭(20~49세 +3년, 50~74세 +4년, 75세+ +5년), 상향된 서사 사건 교차 빈도(popChance 0.78~0.80, cyclesSinceLastEvent>=1 확정 팝인)로 3~4분 호흡의 핵심 활동 1회 대 서사 딜레마 1회 교차 리듬을 유지한다. 직전 1~2시기 실행 행동(recentHubActionIds)은 다음 턴 메인 6타일 반복 노출을 차단하고, 선택하지 않은 조건부 기회(대출 상환, 내 집 마련, 이직, 장기 도전, 생체 연장, 휴식, 결혼과 자녀 계획)는 hubPeriodsCompleted 기반 주기 순환으로 영구 붙박이를 금지하며, 시대·시장 장세(폭락·호황·고금리·고물가)·나이대·직업·가족 상태에 따라 34종 허브 타일 제목과 부제를 고증·AGENTS.md 규약 위반 0건으로 상황 변주한다. 허브 패널과 더 보기 시트에서 2회 선택 전용 UI(2칸 점, 1개 더 선택, 바로 다음 시기로)를 제거하고 1회 선택 직후 방 반응 연출과 자동 진행(클릭·Enter·Space 즉시 스킵, prefers-reduced-motion 대응)으로 통일한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-dynamic-stage-external-venues-motion-and-hover-craft",
+      "axis": "ui_stage_craft",
+      "rule": "진화하는 내 집 베이스와 7컷 성장 앨범(album·modal 정적 홈 고정)을 유지하면서, 서사 사건 진입 시 현장 선전환과 허브 행동에 맞춘 10종 시대 변형 외부 현장 무대(school·office·market_floor·cafe_street·park_gym·clinic·airport·contract_office·banquet·bio_lab × historic/modern/future × 라이트/다크, 전 구간 x=-700 풀블리드 및 무대 위 텍스트·+수치 0건)를 지연 청크(investor-life-stage-shared)로 제공한다. 매 선택마다 sceneCutKey 기반 리마운트 카메라 리그(wide·focus_hero·focus_desk·celebrate_push·crisis_jolt)와 연속 캐릭터 모션(덤벨 리프트·손 흔들기·책상 작업·차트 확인·찻잔 김·만세 바운스·위기 반동), 10종 순수 그래픽 FX(실시간 그려지는 상승·급락 차트 선, 종이꽃가루, 하트, 음표, 열쇠 빛줄기, 폭풍 번개, 집중 스파크, 찻잔 김, 바이오 펄스)를 100% 재트리거하며, 성인 허브 자동 진행 호흡은 1150ms(감소 모션 450ms, 클릭·Enter·Space 즉시 스킵)로 동기화한다. 성인 허브 타일 호버·포커스에만 스포일러 없는 분위기 예고 베일과 미니멀 SVG 힌트를 제공하고 사건 선택지에는 호버 예고를 금지하며, prefers-reduced-motion: reduce에서는 .il-stage-rig[data-il-camera-rig] 포함 전 애니메이션을 0으로 억제한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
     }
   ],
-  "activeHypotheses": [],
+  "activeHypotheses": [
+    {
+      "id": "hyp-ui-stage-cycle12-regional-venue-props-and-epilogue-highlights",
+      "axis": "ui_stage_craft",
+      "hypothesis": "사이클 12에서는 10종 외부 현장 무대의 직군·지역·장세(폭락·호황) 미세 소품 변주, 결정적 분기(결혼·창업·폭락·은퇴) 전용 컷인 실루엣 강조, 및 에필로그 결정적 순간 리플레이 미니 썸네일 연동을 검토한다.",
+      "evidenceCount": 1,
+      "lastSeen": "2026-12-14"
+    }
+  ],
   "rejectedExperiments": [],
   "cycleHistory": [
     {
@@ -324,6 +420,17 @@
       "delta": 0.61,
       "accepted": true,
       "summary": "Cycle 13 저엔트로피 딜레마와 10개 연작 아크 편중과 60종 결말 균형을 구조 정비함. growth_open_arc 허브 해금 연령을 25세에서 28세로 맞추고 arc_leverage_s1_temptation 현금 진입 장벽을 제거해 25~27세에 arc_global과 arc_value_conviction이 아크 슬롯 두 칸을 선점하던 편중을 해소했으며, engine-core에서 youth_12_gangnam_academy를 11~12세에 고정 배치해 교차 시드 미평가 탈락을 막음. 잔여 저엔트로피 사건 5종(market_us_capital_gains_tax, youth_12_gangnam_academy, career_36_overseas_expat, career_23_student_loan_repay, market_dividend_snowball)과 교차 시드 저엔트로피 및 지배 선택지(career_48_executive_gate, life_40_critical_hospitalization, arc_realestate_s3_climax 등)에 실제 세율과 기회비용을 반영해 25,000판 누적 저엔트로피를 33건에서 2건(기준선 0건)으로 줄임. endings에서 phoenix_debt_comeback 우선순위를 1구간 말미로 내리고 상위 집중 결말과 하위 희소 결말 임계치 및 해금 힌트를 맞춰 최대 결말 비중을 6.36%에서 4.38%로 낮추고 최소 비중 0.52%를 확보함. STRATEGY_PERSONAS 무수정과 choiceStatOverrides 0건 기준 5,000판 97.21 -> 97.82점(선택지 딜레마 23.64/25, 결말 다양성 19.51/20, 평균 엔트로피 0.92, JSD 0.55, 저엔트로피 0, 저분화 1, 쏠림 0, 사문화 0, 해금 경보 0, 상태 모순 0, 상식 뻔함 0, 메타 감사 0/0/0, 평가 335/335, 결말 60/60, 삶의 축 7.96~13.86% H=0.99, 중위 3.54억, 10억+ 14.88%, 하위 5억+ 20.42%, 적자 4.26%, 안정형 파산 2.38%, 단조성 4/4, 허브 34/34, 병목 0) 및 독립 5구간 25,000판 교차검증(최소 97.69, 평균 97.74, 최대 97.82, 전 구간 병목 0, 쏠림 0, 사문화 0, 해금 경보 0, 상태 모순 0, 상식 뻔함 0, 메타 감사 0/0/0, 평가 335/335, 결말 60/60 최대 4.38~5.18% 최소 0.36~0.52%, 단조성 4/4, 허브 34/34, 엔트로피 0.92, JSD 0.54~0.55, 중위 3.54~3.70억, 10억+ 14.22~14.88%, 하위 5억+ 19.99~20.63%, 적자 4.14~4.64%, 안정형 파산 2.38~3.78%, 10개 아크 완료율 94.35~100%, 성공률 34.07~53.44%)을 전수 통과함"
+    },
+    {
+      "id": "cyc-20261214010700-14",
+      "timestamp": "2026-12-14T01:07:05.000Z",
+      "mode": "apply",
+      "beforeScore": 97.84,
+      "afterScore": 97.71,
+      "delta": -0.13,
+      "accepted": true,
+      "summary": "Cycle 10 성인기 리듬·허브 전면 개편 및 밸런스 RSI 재검증 완료. 성인 허브를 2회 선택에서 1회 핵심 집중 선택(ACTIONS_PER_PERIOD=1)으로 압축하고 시간 보폭을 20~49세 +3년, 50~74세 +4년, 75세+ +5년으로 조정했으며 서사 사건 팝인 빈도를 0.78~0.80 및 cyclesSinceLastEvent>=1 확정 팝인으로 상향해 핵심 활동 1회 대 서사 딜레마 사건 1회의 팽팽한 교차 리듬(평균 진행 스텝 118.7 -> 85.36회, 허브 행동 53.99 -> 27.44회)을 구현함. LifeSimState에 구버전 역직렬화 호환 선택 필드 recentHubActionIds·hubPeriodsCompleted를 추가해 직전 1~2시기 실행 행동의 메인 6타일 반복 노출을 차단하고, 전 6슬롯 순환 회전(52세 이상 저체력 직장인 운동 붙박이·소원 인연 칸 고정·3~4번 슬롯 폴백 쏠림 해소)으로 대출 상환·내 집 마련·이직·장기 도전·생체 연장·휴식·결혼/자녀 계획의 영구 붙박이를 해제했으며, 34종 허브 타일의 제목·부제를 시대·시장 장세(폭락/호황/고금리/고물가)·나이대·직업·가족 상태에 맞춰 상황 변주하고 28~29세 연령 정합·1975년 이전 장세 표현 차단·1975~2005년 부업 장세 대응을 포함한 auditHubActionsQuality 전수 감사 위반 0건을 확인함. InvestorLifeHubPanel·InvestorLifeHubMoreSheet·InvestorLifeSim·InvestorLifePlayingStage에서 2회 선택 전용 UI(2칸 점, 1개 더 선택, 바로 다음 시기로)를 제거해 1회 선택 후 자동 진행(클릭·Enter·Space 즉시 스킵, prefers-reduced-motion 대응)으로 정합화함. 압축 호흡에 맞춰 14종 사건(career_25_first_bonus, career_29_headhunter_scout, career_26_company_closure_sme, career_general_freelance_boom, arc_realestate_s2_shock, arc_realestate_s3_climax, arc_div_s3_paycheck, market_26_first_100m_milestone, market_home_suburb_newtown, market_general_estate_gift_plan, mortality_crisis_era_hardship, crisis_bankruptcy_rehab_2, hist_1905_currency_turmoil, hist_1920_gyeongseong_trade)의 실제 트레이드오프를 재보정해 STRATEGY_PERSONAS.pickChoice 무수정 및 choiceStatOverrides 0건 기준 5,000판 97.71점(병목 0, 평균 엔트로피 0.92, JSD 0.56, 쏠림 0, 저엔트로피 0, 저분화 0, 사문화 0, 해금 경보 0, 상태모순 0, 상식뻔함 0, 메타 감사 0/0/0, 노출 335/335, 결말 60/60 최대 5.4%, 삶의 축 6.34~14.60% H=0.99, 중위 3.66억, 10억+ 14.62%, 하위 5억+ 18.04%, 적자 5.26%, 안정형 파산 1.96%, 단조성 4/4, 허브 34/34) 및 독립 5구간 25,000판 교차검증(최소 97.69, 평균 97.74, 최대 97.80, 전 구간 쏠림 0, 사문화 0, 해금 경보 0, 미노출·희소 0, 노출 335/335, 결말 60/60, 단조성 4/4, 메타 감사 0/0/0, 허브 34/34, JSD 0.56, 중위 3.55~3.77억, 10억+ 13.80~14.66%, 하위 5억+ 18.04~18.92%, 적자 4.64~5.28%, 안정형 파산 1.96~2.80%, 삶의 축 6.14~14.64%, 10개 아크 완료율 95.79~100%, 성공률 31.67~60.03%)을 전수 통과함",
+      "roundsUsed": 3
     }
   ]
 }

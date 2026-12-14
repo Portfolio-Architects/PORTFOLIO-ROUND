@@ -162,6 +162,47 @@ export type DioramaVisitorRole =
 
 export type DioramaOutfitOverride = 'athletic_wear' | 'home_lounge' | 'date_smart';
 
+export type DioramaStageLocation =
+  | 'home'
+  | 'school'
+  | 'office'
+  | 'market_floor'
+  | 'cafe_street'
+  | 'park_gym'
+  | 'clinic'
+  | 'airport'
+  | 'contract_office'
+  | 'banquet'
+  | 'bio_lab';
+
+export type DioramaStageEraTier = 'historic' | 'modern' | 'future';
+
+export type DioramaFxKind =
+  | 'none'
+  | 'chart_surge'
+  | 'chart_crash'
+  | 'confetti_burst'
+  | 'heart_bloom'
+  | 'music_notes'
+  | 'key_gleam'
+  | 'storm_flash'
+  | 'focus_sparks'
+  | 'steam_calm'
+  | 'bio_pulse';
+
+export type DioramaCameraPreset =
+  | 'wide'
+  | 'focus_hero'
+  | 'focus_desk'
+  | 'celebrate_push'
+  | 'crisis_jolt';
+
+export interface StageHoverPreview {
+  actionId: string;
+  location: DioramaStageLocation;
+  lighting: DioramaLightingMode;
+}
+
 export interface StageReactionState {
   reactionKey: string;
   activity: DioramaActivityKind;
@@ -175,6 +216,10 @@ export interface StageReactionState {
   summaryTitle: string;
   summaryDetail: string;
   tone: 'positive' | 'negative' | 'neutral';
+  location?: DioramaStageLocation;
+  fx?: DioramaFxKind;
+  camera?: DioramaCameraPreset;
+  triggerSeq?: number;
 }
 
 export type DioramaAlbumSlot =

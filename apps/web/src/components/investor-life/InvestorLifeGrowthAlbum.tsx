@@ -65,6 +65,12 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setSelectedIndex((prev) => (prev === null ? null : (prev + 1) % albumItems.length));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setSelectedIndex(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setSelectedIndex(albumItems.length - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -81,7 +87,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
 
   const gridClass =
     albumItems.length === 1
-      ? 'grid-cols-1 max-w-[360px]'
+      ? 'grid-cols-1 max-w-sm'
       : albumItems.length === 2
         ? 'grid-cols-2'
         : albumItems.length === 3
@@ -120,7 +126,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             data-album-face={spec.avatar.faceDetail}
             aria-label={`${slotLabel} ${snapshot.age}세 장면 크게 보기`}
             onClick={() => setSelectedIndex(idx)}
-            className="group flex min-w-0 cursor-pointer flex-col border-b border-[var(--border-hairline)] pb-2.5 text-left transition-colors hover:border-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+            className="group flex min-w-0 cursor-pointer flex-col border border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] p-2 pb-2.5 text-left transition-colors hover:border-[var(--border-ink)] hover:bg-[var(--il-dio-wall)]"
           >
             <InvestorLifeDioramaStage
               spec={spec}
@@ -128,7 +134,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
               showCaption={false}
               testId={`il-album-diorama-${snapshot.slot}`}
             />
-            <div className="mt-1.5 flex items-baseline justify-between gap-1.5 text-[11.5px]">
+            <div className="mt-2 flex items-baseline justify-between gap-1.5 px-0.5 text-[11.5px]">
               <span className="font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
                 {slotLabel}{' '}
                 <span className="font-mono-num text-[var(--accent-ink)]">{snapshot.age}</span>세
@@ -137,8 +143,8 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                 {snapshot.year}
               </span>
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
-              {snapshot.careerTitle} / {spec.housingLabel}
+            <div className="mt-0.5 truncate px-0.5 text-[11px] text-[var(--ink-secondary)]">
+              {spec.housingLabel ? `${snapshot.careerTitle} / ${spec.housingLabel}` : snapshot.careerTitle}
             </div>
           </button>
         ))}
@@ -159,13 +165,13 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             data-testid="il-album-modal-backdrop"
             aria-hidden="true"
             onClick={() => setSelectedIndex(null)}
-            className="absolute inset-0 bg-black/60"
+            className="absolute inset-0 bg-black/45"
           />
 
-          <div className="relative z-10 flex max-h-[92dvh] w-full max-w-[820px] flex-col border border-[var(--border-ink)] bg-[var(--surface-content)]">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-2.5 sm:px-5">
+          <div className="relative z-10 flex max-h-[92dvh] w-full max-w-3xl flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--surface-content)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)] px-4 py-2.5 sm:px-5">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold text-[var(--ink-primary)] sm:text-[16px]">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold text-[var(--ink-primary)] sm:text-base">
                   <span className="font-editorial-serif">{activeItem.slotLabel}</span>
                   <span>
                     <span className="font-mono-num text-[var(--accent-ink)]">
@@ -187,7 +193,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                   type="button"
                   data-testid="il-album-modal-close"
                   onClick={() => setSelectedIndex(null)}
-                  className="cursor-pointer rounded-sm border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]"
+                  className="inline-flex min-h-9 min-w-11 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:min-h-0 sm:min-w-0 sm:px-2.5 sm:py-1"
                 >
                   닫기
                 </button>
@@ -195,7 +201,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-              <div className="mx-auto w-full max-w-[min(100%,max(260px,calc((90dvh-225px)*1.5)))]">
+              <div className="mx-auto w-full max-w-[min(100%,max(176px,calc((90dvh-235px)*1.5)))]">
                 <InvestorLifeDioramaStage
                   spec={activeItem.spec}
                   variant="modal"
@@ -204,29 +210,36 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                 />
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--border-hairline)] pt-3 text-xs sm:grid-cols-4">
-                <div>
-                  <div className="text-[11px] text-[var(--ink-muted)]">시기</div>
+              <div className="mt-3 grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-xs sm:grid-cols-4">
+                <div className="border-r border-b border-[var(--border-hairline)] px-2.5 py-2 sm:border-b-0 sm:px-3.5 sm:py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">시기</div>
                   <div className="mt-0.5 font-bold text-[var(--ink-primary)]">
                     <span className="font-mono-num">{activeItem.snapshot.year}</span>년{' '}
                     <span className="font-mono-num">{activeItem.snapshot.age}</span>세
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] text-[var(--ink-muted)]">직업</div>
+                <div className="border-b border-[var(--border-hairline)] px-2.5 py-2 sm:border-r sm:border-b-0 sm:px-3.5 sm:py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">직업</div>
                   <div className="mt-0.5 truncate font-bold text-[var(--ink-primary)]">
                     {activeItem.snapshot.careerTitle}
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] text-[var(--ink-muted)]">거주</div>
+                <div className="border-r border-[var(--border-hairline)] px-2.5 py-2 sm:px-3.5 sm:py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">거주</div>
                   <div className="mt-0.5 truncate font-bold text-[var(--ink-primary)]">
                     {REGION_META[activeItem.snapshot.region].shortLabel} {activeItem.spec.housingLabel}
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] text-[var(--ink-muted)]">당시 순자산</div>
-                  <div className="mt-0.5 tabular-num font-bold text-[var(--ink-primary)]">
+                <div className="px-2.5 py-2 sm:px-3.5 sm:py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">당시 순자산</div>
+                  <div
+                    data-il-album-modal-nw
+                    className={`mt-0.5 tabular-num font-bold ${
+                      activeItem.snapshot.netWorthMan < 0
+                        ? 'text-[var(--semantic-pressure)]'
+                        : 'text-[var(--ink-primary)]'
+                    }`}
+                  >
                     {formatKrwMan(activeItem.snapshot.netWorthMan)}
                   </div>
                 </div>
@@ -234,33 +247,66 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             </div>
 
             {albumItems.length > 1 && (
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-4 py-2.5 sm:px-5">
+              <div className="flex items-center justify-between gap-1.5 border-t border-[var(--border-hairline)] bg-[var(--il-tint-soft)] px-2.5 py-2 sm:gap-2 sm:px-5 sm:py-2.5">
                 <button
                   type="button"
                   data-testid="il-album-modal-prev"
+                  aria-label="이전 시절"
                   onClick={() =>
                     setSelectedIndex((prev) =>
                       prev === null ? 0 : (prev - 1 + albumItems.length) % albumItems.length,
                     )
                   }
-                  className="cursor-pointer rounded-sm border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]"
+                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:min-h-0"
                 >
-                  이전 시절
+                  이전<span className="hidden sm:inline"> 시절</span>
                 </button>
-                <span className="hidden text-[11px] text-[var(--ink-muted)] sm:inline">
-                  방향키로 시절 이동 / ESC 닫기
-                </span>
+
+                <nav
+                  aria-label="성장 앨범 시절 바로가기"
+                  data-testid="il-album-modal-timeline"
+                  className="flex min-w-0 flex-1 items-center justify-center sm:gap-1"
+                >
+                  {albumItems.map((item, idx) => {
+                    const isCurrent = idx === selectedIndex;
+                    return (
+                      <button
+                        key={`${item.snapshot.slot}-${item.snapshot.age}`}
+                        type="button"
+                        data-testid={`il-album-modal-jump-${item.snapshot.slot}`}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={`${item.slotLabel} ${item.snapshot.age}세 보기`}
+                        onClick={() => setSelectedIndex(idx)}
+                        className="inline-flex min-h-[32px] max-w-8.5 flex-1 cursor-pointer items-center justify-center rounded-[2px] border-transparent px-0 text-[11px] transition-colors"
+                      >
+                        <span className="hidden sm:inline">
+                          <span className="font-mono-num">{item.snapshot.age}</span>세
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`block h-1.5 rounded-[2px] sm:hidden ${
+                            isCurrent
+                              ? 'w-3.5 bg-[var(--brand-coral)]'
+                              : 'w-1.5 bg-[var(--il-dio-ink-soft)]'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+
                 <button
                   type="button"
                   data-testid="il-album-modal-next"
+                  aria-label="다음 시절"
                   onClick={() =>
                     setSelectedIndex((prev) =>
                       prev === null ? 0 : (prev + 1) % albumItems.length,
                     )
                   }
-                  className="cursor-pointer rounded-sm border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-recessed)]"
+                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:min-h-0"
                 >
-                  다음 시절
+                  다음<span className="hidden sm:inline"> 시절</span>
                 </button>
               </div>
             )}

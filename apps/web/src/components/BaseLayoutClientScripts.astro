@@ -5,9 +5,36 @@
     var darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     var btn = document.getElementById('theme-toggle-btn');
 
+    var themeSwitchRaf = 0;
+    var themeSwitchTimer = 0;
+    var clearThemeSwitchLock = function () {
+      if (themeSwitchRaf) {
+        window.cancelAnimationFrame(themeSwitchRaf);
+        themeSwitchRaf = 0;
+      }
+      if (themeSwitchTimer) {
+        window.clearTimeout(themeSwitchTimer);
+        themeSwitchTimer = 0;
+      }
+      document.documentElement.removeAttribute('data-theme-switching');
+    };
+
     var applyTheme = function (isDark, notify) {
       var prevDark = document.documentElement.classList.contains('dark');
+      if (prevDark !== isDark) {
+        clearThemeSwitchLock();
+        document.documentElement.setAttribute('data-theme-switching', 'true');
+      }
       document.documentElement.classList.toggle('dark', isDark);
+      if (prevDark !== isDark) {
+        void document.documentElement.offsetHeight;
+        if (typeof window.requestAnimationFrame === 'function') {
+          themeSwitchRaf = window.requestAnimationFrame(clearThemeSwitchLock);
+          themeSwitchTimer = window.setTimeout(clearThemeSwitchLock, 80);
+        } else {
+          clearThemeSwitchLock();
+        }
+      }
       var meta = document.getElementById('theme-color-meta');
       if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F4F2EB');
       if (notify && prevDark !== isDark) {

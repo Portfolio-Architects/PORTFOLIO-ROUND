@@ -30,6 +30,7 @@ export interface DioramaPalette {
   skySunset: string;
   skyStorm: string;
   skyBio: string;
+  skyNight: string;
   skylineFar: string;
   skylineNear: string;
   skin: string;
@@ -64,6 +65,7 @@ export const DIORAMA_LIGHT_PALETTE: Readonly<DioramaPalette> = {
   skySunset: '#F2DCCB',
   skyStorm: '#CBD2D8',
   skyBio: '#D6EAE5',
+  skyNight: '#324150',
   skylineFar: '#B5C0C7',
   skylineNear: '#94A0A9',
   skin: '#FCECE1',

@@ -1,237 +1,161 @@
-import { useCallback, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
 import type { NetWorthPoint } from '../../lib/investor-life/types.js';
+import {
+  buildNetWorthChartGeometry,
+  formatSignedChartDelta,
+  stripLeadingAgePrefix,
+} from './investor-life-chart-geometry.js';
 
 interface InvestorLifeChartProps {
   history: readonly NetWorthPoint[];
   birthTierShortLabel: string;
 }
 
-/**
- * Signed pseudo-log compression when max net worth is huge compared to small early years,
- * while staying strictly monotonic and smooth across negative debt and positive wealth.
- */
-function transformValue(val: number, useLog: boolean): number {
-  if (!useLog) return val;
-  const sign = val < 0 ? -1 : 1;
-  return sign * Math.log10(1 + Math.abs(val) / 5000);
-}
-
 export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLifeChartProps) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+  const readoutId = `il-chart-readout-${uid}`;
+  const posGradId = `ilAreaPos-${uid}`;
+  const negGradId = `ilAreaNeg-${uid}`;
+  const posClipId = `ilClipPos-${uid}`;
+  const negClipId = `ilClipNeg-${uid}`;
 
-  const chart = useMemo(() => {
-    const width = 680;
-    const height = 296;
-    const padL = 62;
-    const padR = 22;
-    const padT = 46;
-    const padB = 34;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
+  const chart = useMemo(() => buildNetWorthChartGeometry(history), [history]);
 
-    const safeHistory = history.length > 0 ? history : [];
-    const allRaw = safeHistory.flatMap((p) => [p.netWorthMan, p.baselineNetWorthMan, 0]);
-    const minRaw = Math.min(0, ...allRaw);
-    const maxRaw = Math.max(10000, ...allRaw);
-
-    // Use smooth signed log scale if peak exceeds 15억 so early 20s-30s trajectory stays readable
-    const useLog = maxRaw >= 150000;
-    const minT = transformValue(minRaw, useLog);
-    const maxT = transformValue(maxRaw, useLog);
-    const spanT = Math.max(1e-6, maxT - minT);
-    const paddedMinT = minT - spanT * 0.06;
-    const paddedMaxT = maxT + spanT * 0.08;
-
-    const toX = (idx: number) =>
-      padL + (safeHistory.length > 1 ? (idx / (safeHistory.length - 1)) * plotW : 0);
-    const toY = (val: number) => {
-      const tv = transformValue(val, useLog);
-      return padT + ((paddedMaxT - tv) / (paddedMaxT - paddedMinT)) * plotH;
-    };
-
-    const playerPath = safeHistory
-      .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${toX(idx).toFixed(1)} ${toY(pt.netWorthMan).toFixed(1)}`)
-      .join(' ');
-
-    const baselinePath = safeHistory
-      .map(
-        (pt, idx) =>
-          `${idx === 0 ? 'M' : 'L'} ${toX(idx).toFixed(1)} ${toY(pt.baselineNetWorthMan).toFixed(1)}`,
-      )
-      .join(' ');
-
-    const zeroY = toY(0);
-    const areaPath =
-      safeHistory.length > 1
-        ? `${playerPath} L ${toX(safeHistory.length - 1).toFixed(1)} ${Math.min(padT + plotH, zeroY).toFixed(1)} L ${toX(0).toFixed(1)} ${Math.min(padT + plotH, zeroY).toFixed(1)} Z`
-        : '';
-
-    // Clean Y ticks
-    const tickCandidates = useLog
-      ? [minRaw < -1000 ? -10000 : null, 0, 10000, 50000, 100000, 250000, 500000, 1000000].filter(
-          (v): v is number => v !== null && v >= minRaw * 1.1 && v <= maxRaw * 1.05,
-        )
-      : [
-          minRaw < -1000 ? Math.round(minRaw / 5000) * 5000 : 0,
-          Math.round((maxRaw * 0.33) / 5000) * 5000,
-          Math.round((maxRaw * 0.67) / 5000) * 5000,
-          Math.round(maxRaw / 5000) * 5000,
-        ];
-
-    const yTicks = Array.from(new Set(tickCandidates))
-      .sort((a, b) => a - b)
-      .map((val) => ({
-        val,
-        y: toY(val),
-        label: formatKrwMan(val, { compact: true }),
-      }));
-
-    // Dynamic X ticks for 0..finalAge (step 10 up to 85, step 20 for 86..132)
-    const maxAge = safeHistory[safeHistory.length - 1]?.age ?? 60;
-    const ageStep = maxAge > 85 ? 20 : 10;
-    const xTicks = safeHistory
-      .map((pt, idx) => ({ age: pt.age, year: pt.year, idx, x: toX(idx) }))
-      .filter(
-        (item, idx, arr) =>
-          idx === 0 ||
-          idx === arr.length - 1 ||
-          (item.age > 0 && item.age % ageStep === 0 && maxAge - item.age >= ageStep * 0.55),
-      );
-
-    // Non-overlapping top-lane milestone markers spread evenly across the full timeline (max 4)
-    const rawMilestones = safeHistory
-      .map((pt, idx) => ({ pt, idx, x: toX(idx), y: toY(pt.netWorthMan) }))
-      .filter((m) => Boolean(m.pt.milestoneLabel));
-
-    const orderedMilestones =
-      rawMilestones.length <= 4
-        ? rawMilestones
-        : [
-            rawMilestones[0]!,
-            rawMilestones[Math.floor(rawMilestones.length / 3)]!,
-            rawMilestones[Math.floor((rawMilestones.length * 2) / 3)]!,
-            rawMilestones[rawMilestones.length - 1]!,
-            ...rawMilestones,
-          ];
-
-    const milestonePins: Array<{
-      idx: number;
-      age: number;
-      x: number;
-      y: number;
-      label: string;
-      boxX: number;
-      boxW: number;
-    }> = [];
-
-    for (const m of orderedMilestones) {
-      if (milestonePins.length >= 4) break;
-      if (milestonePins.some((p) => p.idx === m.idx)) continue;
-      const label = m.pt.milestoneLabel!;
-      const boxW = Math.min(132, Math.max(76, label.length * 10.5 + 18));
-      const boxX = Math.max(padL, Math.min(width - padR - boxW, m.x - boxW / 2));
-      const overlaps = milestonePins.some(
-        (p) => !(boxX + boxW + 8 < p.boxX || boxX > p.boxX + p.boxW + 8),
-      );
-      if (!overlaps) {
-        milestonePins.push({
-          idx: m.idx,
-          age: m.pt.age,
-          x: m.x,
-          y: m.y,
-          label,
-          boxX,
-          boxW,
-        });
-      }
-    }
-
-    return {
-      width,
-      height,
-      padL,
-      padR,
-      padT,
-      padB,
-      plotW,
-      plotH,
-      playerPath,
-      baselinePath,
-      areaPath,
-      zeroY,
-      yTicks,
-      xTicks,
-      milestonePins,
-      toX,
-      toY,
-    };
-  }, [history]);
-
-  const selectIndexFromClientX = useCallback(
-    (clientX: number, svgEl: SVGSVGElement) => {
-      if (history.length === 0) return;
+  const resolveIndexFromClientX = useCallback(
+    (clientX: number, svgEl: SVGSVGElement): number | null => {
+      if (history.length === 0) return null;
       const rect = svgEl.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      if (history.length === 1) {
-        setHoveredIdx(0);
-        return;
-      }
+      if (rect.width <= 0) return null;
+      if (history.length === 1) return 0;
       const svgX = ((clientX - rect.left) / rect.width) * chart.width;
       const ratio = (svgX - chart.padL) / chart.plotW;
       const clamped = Math.max(0, Math.min(1, ratio));
-      setHoveredIdx(Math.round(clamped * (history.length - 1)));
+      return Math.round(clamped * (history.length - 1));
     },
     [history.length, chart.width, chart.padL, chart.plotW],
   );
 
   const handlePointerDown = useCallback(
     (e: PointerEvent<SVGSVGElement>) => {
-      selectIndexFromClientX(e.clientX, e.currentTarget);
+      const idx = resolveIndexFromClientX(e.clientX, e.currentTarget);
+      if (idx === null) return;
+      activePointerIdRef.current = e.pointerId;
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Synthetic PointerEvents without an active pointer ID may throw NotFoundError
+      }
+      if (e.pointerType === 'mouse') {
+        setHoverIdx(idx);
+      } else {
+        setHoverIdx(null);
+        setPinnedIdx(idx);
+      }
     },
-    [selectIndexFromClientX],
+    [resolveIndexFromClientX],
   );
 
   const handlePointerMove = useCallback(
     (e: PointerEvent<SVGSVGElement>) => {
-      if (e.pointerType === 'mouse' || e.buttons > 0 || e.pointerType === 'touch' || e.pointerType === 'pen') {
-        selectIndexFromClientX(e.clientX, e.currentTarget);
+      const idx = resolveIndexFromClientX(e.clientX, e.currentTarget);
+      if (idx === null) return;
+      if (e.pointerType === 'mouse') {
+        setHoverIdx(idx);
+      } else if (
+        activePointerIdRef.current === e.pointerId ||
+        e.buttons > 0 ||
+        e.pointerType === 'touch' ||
+        e.pointerType === 'pen'
+      ) {
+        setHoverIdx(null);
+        setPinnedIdx(idx);
       }
     },
-    [selectIndexFromClientX],
+    [resolveIndexFromClientX],
   );
 
-  const handlePointerLeave = useCallback((e: PointerEvent<SVGSVGElement>) => {
+  const handlePointerEnd = useCallback((e: PointerEvent<SVGSVGElement>) => {
+    if (activePointerIdRef.current === e.pointerId) {
+      activePointerIdRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors when pointer already left capture
+      }
+    }
     if (e.pointerType === 'mouse') {
-      setHoveredIdx(null);
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      ) {
+        setHoverIdx(null);
+      }
+    }
+  }, []);
+
+  const handlePointerLeave = useCallback((e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && activePointerIdRef.current !== e.pointerId) {
+      setHoverIdx(null);
     }
   }, []);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<SVGSVGElement>) => {
       if (history.length === 0) return;
+      const current = hoverIdx ?? pinnedIdx ?? history.length - 1;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setHoveredIdx((prev) => Math.max(0, (prev ?? history.length - 1) - 1));
+        setHoverIdx(Math.max(0, current - 1));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setHoveredIdx((prev) => Math.min(history.length - 1, (prev ?? history.length - 1) + 1));
+        setHoverIdx(Math.min(history.length - 1, current + 1));
+      } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        setHoverIdx(Math.max(0, current - 5));
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        setHoverIdx(Math.min(history.length - 1, current + 5));
       } else if (e.key === 'Home') {
         e.preventDefault();
-        setHoveredIdx(0);
+        setHoverIdx(0);
       } else if (e.key === 'End') {
         e.preventDefault();
-        setHoveredIdx(history.length - 1);
+        setHoverIdx(history.length - 1);
       }
     },
-    [history.length],
+    [history.length, hoverIdx, pinnedIdx],
   );
 
-  const activePoint =
-    hoveredIdx !== null && history[hoveredIdx]
-      ? history[hoveredIdx]!
-      : history[history.length - 1];
-
+  const inspectedIdx =
+    hoverIdx !== null && history[hoverIdx]
+      ? hoverIdx
+      : pinnedIdx !== null && history[pinnedIdx]
+        ? pinnedIdx
+        : null;
+  const activeIdx =
+    inspectedIdx !== null ? inspectedIdx : history.length > 0 ? history.length - 1 : null;
+  const activePoint = activeIdx !== null ? history[activeIdx] : undefined;
+  const activeGapMan = activePoint
+    ? activePoint.netWorthMan - activePoint.baselineNetWorthMan
+    : 0;
   const finalAge = history[history.length - 1]?.age ?? 60;
 
   return (
@@ -240,7 +164,7 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
       className="editorial-chart !my-0"
       aria-label={`0세부터 ${finalAge}세 인생 순자산 곡선`}
     >
-      <div className="editorial-chart-header">
+      <div className="editorial-chart-header !mb-3 !border-b-[var(--border-ink)]">
         <div className="min-w-0">
           <h3 className="editorial-chart-title">인생 순자산 궤적</h3>
         </div>
@@ -266,55 +190,127 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
         </div>
       </div>
 
+      {/* Warm Folio Active Age Readout Ledger Bar */}
       {activePoint && (
         <div
+          id={readoutId}
           data-testid="il-chart-active-readout"
           aria-live="polite"
-          className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--ink-secondary)]"
+          className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-3 py-2 text-xs text-[var(--ink-secondary)] sm:px-4"
         >
-          <div className="tabular-num">
-            <span className="font-semibold text-[var(--ink-primary)]">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-num">
+            <span className="font-bold text-[var(--ink-primary)]">
               <span className="font-mono-num">{activePoint.age}</span>세
-            </span>{' '}
-            (<span className="font-mono-num">{activePoint.year}</span>년)
-            {activePoint.milestoneLabel ? ` ${activePoint.milestoneLabel}` : ''}
+            </span>
+            <span className="text-[11.5px] text-[var(--ink-muted)]">
+              (<span className="font-mono-num">{activePoint.year}</span>년)
+            </span>
+            {activePoint.milestoneLabel && (
+              <span className="break-keep font-semibold text-[var(--accent-ink)]">
+                {stripLeadingAgePrefix(activePoint.milestoneLabel, activePoint.age)}
+              </span>
+            )}
           </div>
-          <div className="flex flex-wrap items-baseline gap-3 tabular-num">
-            <span>
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num sm:gap-x-3">
+            <span className="whitespace-nowrap">
               내 순자산{' '}
-              <strong className="font-bold text-[var(--ink-primary)]">
-                {formatKrwMan(activePoint.netWorthMan)}
+              <strong
+                className={`font-bold ${
+                  activePoint.netWorthMan < 0
+                    ? 'text-[var(--semantic-pressure)]'
+                    : 'text-[var(--ink-primary)]'
+                }`}
+              >
+                <span className="sm:hidden">
+                  {formatKrwMan(activePoint.netWorthMan, { compact: true })}
+                </span>
+                <span className="hidden sm:inline">{formatKrwMan(activePoint.netWorthMan)}</span>
               </strong>
             </span>
-            <span>
-              기준선 {formatKrwMan(activePoint.baselineNetWorthMan)}
+            <span className="whitespace-nowrap text-[var(--ink-muted)]">
+              기준선{' '}
+              <span className="sm:hidden">
+                {formatKrwMan(activePoint.baselineNetWorthMan, { compact: true })}
+              </span>
+              <span className="hidden sm:inline">
+                {formatKrwMan(activePoint.baselineNetWorthMan)}
+              </span>
             </span>
+            {activeGapMan !== 0 && (
+              <span
+                data-testid="il-chart-baseline-gap"
+                className={`whitespace-nowrap font-bold ${
+                  activeGapMan > 0
+                    ? 'text-[var(--semantic-benefit)]'
+                    : 'text-[var(--semantic-pressure)]'
+                }`}
+              >
+                {formatSignedChartDelta(activeGapMan)}
+              </span>
+            )}
           </div>
         </div>
       )}
 
-      <div className="editorial-line-wrap">
+      <div className="editorial-line-wrap border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)]">
         <svg
           data-testid="il-networth-chart-svg"
           viewBox={`0 0 ${chart.width} ${chart.height}`}
-          className="editorial-line-svg touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)]"
-          role="img"
+          className="editorial-line-svg touch-pan-y select-none"
+          role="slider"
+          aria-roledescription="연령별 순자산 차트"
           tabIndex={0}
+          aria-valuemin={history[0]?.age ?? 0}
+          aria-valuemax={finalAge}
+          aria-valuenow={activePoint?.age ?? finalAge}
+          aria-valuetext={
+            activePoint
+              ? `${activePoint.age}세 (${activePoint.year}년) 내 순자산 ${formatKrwMan(activePoint.netWorthMan)}, 기준선 ${formatKrwMan(activePoint.baselineNetWorthMan)}`
+              : undefined
+          }
+          aria-describedby={activePoint ? readoutId : undefined}
           aria-label="연령별 순자산과 같은 출발선 평균 곡선 비교 차트. 좌우 화살표 키나 터치로 나이별 순자산을 확인할 수 있습니다."
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onLostPointerCapture={handlePointerEnd}
           onPointerLeave={handlePointerLeave}
           onKeyDown={handleKeyDown}
           onFocus={() =>
-            setHoveredIdx((prev) => prev ?? (history.length > 0 ? history.length - 1 : null))
+            setHoverIdx((prev) => prev ?? pinnedIdx ?? (history.length > 0 ? history.length - 1 : null))
           }
-          onBlur={() => setHoveredIdx(null)}
+          onBlur={() => setHoverIdx(null)}
         >
           <defs>
-            <linearGradient id="ilAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--brand-coral)" stopOpacity="0.16" />
-              <stop offset="100%" stopColor="var(--brand-coral)" stopOpacity="0.01" />
+            <linearGradient id={posGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--brand-coral)" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="var(--brand-coral)" stopOpacity="0.02" />
             </linearGradient>
+            {chart.hasDeficit && (
+              <>
+                <linearGradient id={negGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--semantic-pressure)" stopOpacity="0.03" />
+                  <stop offset="100%" stopColor="var(--semantic-pressure)" stopOpacity="0.2" />
+                </linearGradient>
+                <clipPath id={posClipId}>
+                  <rect
+                    x={chart.padL - 4}
+                    y={chart.padT - 4}
+                    width={chart.plotW + 8}
+                    height={Math.max(0, chart.clampedZeroY + 0.5 - (chart.padT - 4))}
+                  />
+                </clipPath>
+                <clipPath id={negClipId}>
+                  <rect
+                    x={chart.padL - 4}
+                    y={chart.clampedZeroY}
+                    width={chart.plotW + 8}
+                    height={Math.max(0, chart.padT + chart.plotH + 6 - chart.clampedZeroY)}
+                  />
+                </clipPath>
+              </>
+            )}
           </defs>
 
           {/* Horizontal Gridlines & Compact Korean Labels */}
@@ -325,15 +321,16 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
                 y1={tick.y}
                 x2={chart.width - chart.padR}
                 y2={tick.y}
-                stroke={tick.val === 0 ? 'var(--border-strong)' : 'var(--border-hairline)'}
-                strokeWidth={tick.val === 0 ? 1.2 : 1}
+                stroke={tick.val === 0 ? 'var(--border-strong)' : 'var(--il-dio-floor-line)'}
+                strokeOpacity={tick.val === 0 ? 0.95 : 0.7}
+                strokeWidth={tick.val === 0 ? 1.25 : 1}
               />
               <text
                 x={chart.padL - 8}
                 y={tick.y + 4}
                 textAnchor="end"
-                fontSize="11"
-                fill="var(--ink-muted)"
+                fontSize="11.5"
+                fill={tick.val < 0 ? 'var(--semantic-pressure)' : 'var(--ink-muted)'}
                 className="tabular-num"
               >
                 {tick.label}
@@ -341,8 +338,24 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
             </g>
           ))}
 
-          {/* Area fill under player curve */}
-          {chart.areaPath && <path d={chart.areaPath} fill="url(#ilAreaGrad)" />}
+          {/* Area fill under player curve (positive coral / deficit crimson split at 0원 baseline) */}
+          {chart.areaPath && (
+            <>
+              <path
+                d={chart.areaPath}
+                fill={`url(#${posGradId})`}
+                clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
+              />
+              {chart.hasDeficit && (
+                <path
+                  data-testid="il-chart-deficit-area"
+                  d={chart.areaPath}
+                  fill={`url(#${negGradId})`}
+                  clipPath={`url(#${negClipId})`}
+                />
+              )}
+            </>
+          )}
 
           {/* Same-tier baseline dashed path */}
           {chart.baselinePath && (
@@ -353,58 +366,128 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
               strokeWidth="1.8"
               strokeDasharray="5 5"
               strokeLinejoin="round"
+              strokeOpacity="0.9"
             />
           )}
 
-          {/* Player net worth solid path */}
+          {/* Player net worth solid path (positive coral + clipped deficit crimson below 0원) */}
           {chart.playerPath && (
-            <path
-              data-testid="il-chart-player-path"
-              d={chart.playerPath}
-              fill="none"
-              stroke="var(--brand-coral)"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <>
+              <path
+                data-testid="il-chart-player-path"
+                d={chart.playerPath}
+                fill="none"
+                stroke="var(--brand-coral)"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
+              />
+              {chart.hasDeficit && (
+                <path
+                  data-testid="il-chart-deficit-path"
+                  d={chart.playerPath}
+                  fill="none"
+                  stroke="var(--semantic-pressure)"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  clipPath={`url(#${negClipId})`}
+                />
+              )}
+            </>
           )}
 
-          {/* Top-lane milestone pins with leader lines */}
-          {chart.milestonePins.map((pin) => (
-            <g key={pin.idx} data-testid={`il-chart-milestone-${pin.age}`}>
-              <line
-                x1={pin.x}
-                y1={28}
-                x2={pin.x}
-                y2={Math.max(30, pin.y - 6)}
-                stroke="var(--accent-border)"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-              <rect
-                x={pin.boxX}
-                y={6}
-                width={pin.boxW}
-                height={22}
-                rx={6}
+          {/* Subtle peak wealth marker */}
+          {chart.peakPoint && (
+            <g pointerEvents="none">
+              <circle
+                cx={chart.peakPoint.x}
+                cy={chart.peakPoint.y}
+                r="5.5"
                 fill="var(--surface-content)"
-                stroke="var(--accent-border)"
-                strokeWidth="1"
+                stroke="var(--semantic-watch)"
+                strokeWidth="1.6"
               />
-              <text
-                x={pin.boxX + pin.boxW / 2}
-                y={20.5}
-                textAnchor="middle"
-                fontSize="10.5"
-                fontWeight="600"
-                fill="var(--accent-ink)"
-              >
-                {pin.label.length > 11 ? `${pin.label.slice(0, 10)}…` : pin.label}
-              </text>
-              <circle cx={pin.x} cy={pin.y} r="4.8" fill="var(--surface-content)" />
-              <circle cx={pin.x} cy={pin.y} r="3.2" fill="var(--ink-primary)" />
+              <circle cx={chart.peakPoint.x} cy={chart.peakPoint.y} r="2.2" fill="var(--semantic-watch)" />
             </g>
-          ))}
+          )}
+
+          {/* Terminal endpoint anchor dot */}
+          {chart.endPoint && inspectedIdx === null && (
+            <g pointerEvents="none">
+              <circle
+                cx={chart.endPoint.x}
+                cy={chart.endPoint.y}
+                r="5"
+                fill={chart.endPoint.isDeficit ? 'var(--semantic-pressure)' : 'var(--brand-coral)'}
+                stroke="var(--surface-content)"
+                strokeWidth="2"
+              />
+            </g>
+          )}
+
+          {/* Top-lane editorial folio milestone flags with leader hairlines */}
+          {chart.milestonePins.map((pin) => {
+            const isSelected = inspectedIdx === pin.idx;
+            return (
+              <g
+                key={pin.idx}
+                data-testid={`il-chart-milestone-${pin.age}`}
+                className="cursor-pointer"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setHoverIdx(null);
+                  setPinnedIdx(pin.idx);
+                }}
+              >
+                <line
+                  x1={pin.x}
+                  y1={32}
+                  x2={pin.x}
+                  y2={Math.max(34, pin.y - 6)}
+                  stroke={isSelected ? 'var(--accent-ink)' : 'var(--ink-muted)'}
+                  strokeWidth={isSelected ? 1.5 : 1.15}
+                  strokeDasharray="3 3"
+                />
+                <rect
+                  x={pin.boxX}
+                  y={8}
+                  width={pin.boxW}
+                  height={24}
+                  rx={2}
+                  fill="var(--il-dio-wall)"
+                  stroke={isSelected ? 'var(--brand-coral)' : 'var(--il-dio-floor-line)'}
+                  strokeWidth={isSelected ? 1.4 : 1}
+                />
+                <rect
+                  x={pin.boxX}
+                  y={8}
+                  width={pin.boxW}
+                  height={2.2}
+                  fill="var(--brand-coral)"
+                  fillOpacity={isSelected ? 1 : 0.72}
+                />
+                <text
+                  x={pin.boxX + pin.boxW / 2}
+                  y={24}
+                  textAnchor="middle"
+                  fontSize="11.5"
+                  fontWeight="600"
+                  fill={isSelected ? 'var(--accent-ink)' : 'var(--ink-primary)'}
+                >
+                  {pin.shortLabel}
+                </text>
+                <circle cx={pin.x} cy={pin.y} r="5" fill="var(--surface-content)" />
+                <circle
+                  cx={pin.x}
+                  cy={pin.y}
+                  r="3.2"
+                  fill={isSelected ? 'var(--brand-coral)' : 'var(--accent-ink)'}
+                />
+              </g>
+            );
+          })}
 
           {/* X-axis age labels */}
           {chart.xTicks.map((tick) => (
@@ -413,7 +496,7 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
               x={tick.x}
               y={chart.height - 10}
               textAnchor="middle"
-              fontSize="11"
+              fontSize="11.5"
               fill="var(--ink-muted)"
               className="tabular-num"
             >
@@ -422,21 +505,33 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
           ))}
 
           {/* Hover/Touch/Keyboard vertical guideline */}
-          {hoveredIdx !== null && history[hoveredIdx] && (
-            <g pointerEvents="none">
+          {inspectedIdx !== null && history[inspectedIdx] && (
+            <g data-il-hover-guide pointerEvents="none">
               <line
-                x1={chart.toX(hoveredIdx)}
+                x1={chart.toX(inspectedIdx)}
                 y1={chart.padT}
-                x2={chart.toX(hoveredIdx)}
+                x2={chart.toX(inspectedIdx)}
                 y2={chart.padT + chart.plotH}
                 stroke="var(--border-strong)"
                 strokeWidth="1"
               />
               <circle
-                cx={chart.toX(hoveredIdx)}
-                cy={chart.toY(history[hoveredIdx]!.netWorthMan)}
-                r="5"
-                fill="var(--brand-coral)"
+                cx={chart.toX(inspectedIdx)}
+                cy={chart.toY(history[inspectedIdx]!.baselineNetWorthMan)}
+                r="3.5"
+                fill="var(--ink-muted)"
+                stroke="var(--surface-content)"
+                strokeWidth="1.5"
+              />
+              <circle
+                cx={chart.toX(inspectedIdx)}
+                cy={chart.toY(history[inspectedIdx]!.netWorthMan)}
+                r="5.5"
+                fill={
+                  history[inspectedIdx]!.netWorthMan < 0
+                    ? 'var(--semantic-pressure)'
+                    : 'var(--brand-coral)'
+                }
                 stroke="var(--surface-content)"
                 strokeWidth="2"
               />
@@ -444,6 +539,40 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
           )}
         </svg>
       </div>
+
+      {/* Tactile Milestone Jump Strip — crisp 11.5px HTML legibility & >=36px mobile touch height */}
+      {chart.milestonePins.length > 0 && (
+        <div
+          data-testid="il-chart-milestone-strip"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] px-2.5 py-2 sm:px-3.5"
+        >
+          {chart.milestonePins.map((pin) => {
+            const isSelected = inspectedIdx === pin.idx;
+            return (
+              <button
+                key={pin.idx}
+                type="button"
+                data-testid={`il-chart-milestone-btn-${pin.age}`}
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setHoverIdx(null);
+                  setPinnedIdx((prev) => (prev === pin.idx ? null : pin.idx));
+                }}
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-[2px] border-b-2 px-2.5 py-1.5 text-[11.5px] leading-tight transition-colors sm:min-h-8 sm:px-2 sm:py-1 ${
+                  isSelected
+                    ? 'border-[var(--brand-coral)] bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
+                    : 'border-transparent text-[var(--ink-secondary)] hover:bg-[var(--surface-content)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <span className="font-bold text-[var(--accent-ink)]">
+                  <span className="font-mono-num">{pin.age}</span>세
+                </span>
+                <span className="break-keep">{pin.displayLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </figure>
   );
 }

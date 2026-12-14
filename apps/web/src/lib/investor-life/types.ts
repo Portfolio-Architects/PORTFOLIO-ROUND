@@ -215,14 +215,19 @@ export type {
   DioramaAgeStage,
   DioramaAlbumSlot,
   DioramaBubbleIcon,
+  DioramaCameraPreset,
   DioramaCharacterPose,
+  DioramaFxKind,
   DioramaLifeSnapshot,
   DioramaLightingMode,
   DioramaMoodKind,
   DioramaOutfitOverride,
+  DioramaStageEraTier,
+  DioramaStageLocation,
   DioramaVisitorRole,
   EvolvedAppearanceState,
   HabitTraceCounts,
+  StageHoverPreview,
   StageReactionState,
 } from './diorama-types.js';
 
@@ -541,6 +546,8 @@ export interface LifeSimState {
   childhoodScenesDone: number;
   actionsRemaining: number;
   usedActionIdsThisPeriod: string[];
+  recentHubActionIds?: string[];
+  hubPeriodsCompleted?: number;
   cyclesSinceLastEvent: number;
   relationships: RelationshipMember[];
   lifeFeed: LifeFeedEntry[];

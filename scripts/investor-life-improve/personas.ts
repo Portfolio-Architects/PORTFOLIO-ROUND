@@ -610,8 +610,9 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
 };
 
 /**
- * Executes 1~2 persona-aligned actions in the adult 4-axis Hub and then advances time
- * unless an action immediately triggers a crossroad event card or ends the run.
+ * Executes 1 persona-aligned focused action in the adult 4-axis Hub (matching ACTIONS_PER_PERIOD = 1)
+ * and then advances time by getDefaultTimeStepYears(age) unless an action immediately triggers
+ * a crossroad event card or ends the run.
  */
 export function runPersonaHubPeriod(
   persona: StrategyPersona,
@@ -627,14 +628,7 @@ export function runPersonaHubPeriod(
     return { state, rngState: rng, steps };
   }
 
-  const rCount = nextRandom(rng);
-  rng = rCount.nextState;
-  const maxActionsThisPeriod =
-    persona.id === 'random_explorer'
-      ? Math.floor(rCount.value * 3) // 0, 1, or 2
-      : rCount.value < 0.72
-        ? 2
-        : 1;
+  const maxActionsThisPeriod = Math.max(0, state.actionsRemaining);
 
   for (let a = 0; a < maxActionsThisPeriod; a += 1) {
     if (
@@ -729,18 +723,9 @@ export function runPersonaHubPeriod(
     steps += 1;
   }
 
-  // If still in Hub mode after executing actions, advance time by age-appropriate pace
+  // If still in Hub mode after executing the core action, advance time by the game's default pace (3/4/5y)
   if (state.phase === 'playing' && state.turnMode === 'hub') {
-    const rStep = nextRandom(rng);
-    rng = rStep.nextState;
-    const stepYears =
-      state.age < 50
-        ? rStep.value < 0.25
-          ? 1
-          : 2
-        : rStep.value < 0.7
-          ? getDefaultTimeStepYears(state.age)
-          : 5;
+    const stepYears = getDefaultTimeStepYears(state.age);
     const prev = state;
     const next = advanceLifeYears(prev, stepYears);
     if (next !== prev) {

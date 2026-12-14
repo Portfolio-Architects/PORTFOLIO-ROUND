@@ -48,22 +48,18 @@ export function InvestorLifeCumulativeLedgerPanel({
       {hasStatus && (
         <dl
           data-testid="il-status-axes"
-          className={`grid grid-cols-3 gap-3 ${
-            hasMoney || hasStatsOrHighlights || hasRipples
-              ? 'border-b border-[var(--border-hairline)] pb-3'
-              : ''
-          }`}
+          className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]"
         >
-          <div className="min-w-0" title={lifeStatus.relationshipSummary}>
-            <dt className="text-[11px] text-[var(--ink-muted)]">관계</dt>
-            <dd className="mt-0.5 break-keep text-[13px] font-bold text-[var(--ink-primary)]">
+          <div className="min-w-0 px-2.5 py-2 first:pl-2.5" title={lifeStatus.relationshipSummary}>
+            <dt className="text-[10.5px] text-[var(--ink-muted)]">관계</dt>
+            <dd className="mt-0.5 break-keep text-[12.5px] font-bold text-[var(--ink-primary)]">
               {lifeStatus.relationshipLabel}
             </dd>
           </div>
-          <div className="min-w-0" title={lifeStatus.creditSummary}>
-            <dt className="text-[11px] text-[var(--ink-muted)]">신용</dt>
+          <div className="min-w-0 px-2.5 py-2" title={lifeStatus.creditSummary}>
+            <dt className="text-[10.5px] text-[var(--ink-muted)]">신용</dt>
             <dd
-              className={`mt-0.5 break-keep text-[13px] font-bold ${
+              className={`mt-0.5 break-keep text-[12.5px] font-bold ${
                 lifeStatus.creditTone === 'prime'
                   ? 'text-[var(--semantic-benefit)]'
                   : lifeStatus.creditTone === 'warning' || lifeStatus.creditTone === 'caution'
@@ -74,9 +70,9 @@ export function InvestorLifeCumulativeLedgerPanel({
               {lifeStatus.creditLabel}
             </dd>
           </div>
-          <div className="min-w-0" title={lifeStatus.stanceSummary}>
-            <dt className="text-[11px] text-[var(--ink-muted)]">자산 성향</dt>
-            <dd className="mt-0.5 break-keep text-[13px] font-bold text-[var(--ink-primary)]">
+          <div className="min-w-0 px-2.5 py-2" title={lifeStatus.stanceSummary}>
+            <dt className="text-[10.5px] text-[var(--ink-muted)]">자산 성향</dt>
+            <dd className="mt-0.5 break-keep text-[12.5px] font-bold text-[var(--ink-primary)]">
               {lifeStatus.stanceLabel}
             </dd>
           </div>
@@ -86,44 +82,74 @@ export function InvestorLifeCumulativeLedgerPanel({
       {hasMoney && (
         <dl
           data-testid="il-ledger-money"
-          className={`grid grid-cols-2 gap-x-5 gap-y-2.5 sm:flex sm:flex-wrap sm:gap-x-7 ${
-            hasStatsOrHighlights || hasRipples ? 'border-b border-[var(--border-hairline)] pb-3' : ''
-          }`}
+          className="grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]"
         >
-          {impact.moneyMetrics.map((item) => (
-            <div key={item.id} className="min-w-0">
-              <dt className="text-[11px] text-[var(--ink-muted)]">{item.label}</dt>
-              <dd
-                className={`mt-0.5 tabular-num text-[14.5px] font-bold leading-snug ${getImpactToneClass(item.tone)}`}
+          {impact.moneyMetrics.map((item, idx) => {
+            const isLeftCol = idx % 2 === 0;
+            const isSecondRow = idx >= 2;
+            const isOddLast =
+              impact.moneyMetrics.length % 2 === 1 && idx === impact.moneyMetrics.length - 1;
+            return (
+              <div
+                key={item.id}
+                className={`min-w-0 px-2.5 py-2 ${
+                  isOddLast
+                    ? 'col-span-2 flex items-baseline justify-between gap-3'
+                    : isLeftCol
+                      ? 'border-r border-[var(--border-hairline)]'
+                      : ''
+                } ${isSecondRow ? 'border-t border-[var(--border-hairline)]' : ''}`}
               >
-                {item.value}
-              </dd>
-            </div>
-          ))}
+                <dt className="text-[10.5px] text-[var(--ink-muted)]">{item.label}</dt>
+                <dd
+                  className={`${isOddLast ? '' : 'mt-0.5'} tabular-num text-[14px] font-bold leading-snug ${getImpactToneClass(item.tone)}`}
+                >
+                  {item.value}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
 
       {hasStatsOrHighlights && (
         <div
-          className={`flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1.5 ${
-            hasRipples ? 'border-b border-[var(--border-hairline)] pb-3' : ''
+          className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 ${
+            hasRipples ? 'border-b border-[var(--border-hairline)] pb-2.5' : ''
           }`}
         >
           {impact.statMetrics.length > 0 && (
             <dl
               data-testid="il-ledger-stats"
-              className="flex flex-wrap items-baseline gap-x-4 gap-y-1"
+              className={`grid w-full gap-x-4 gap-y-1 sm:flex sm:w-auto sm:flex-wrap sm:items-baseline sm:gap-x-3.5 ${
+                impact.statMetrics.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+              }`}
             >
-              {impact.statMetrics.map((item) => (
-                <div key={item.key} className="flex items-baseline gap-1.5">
-                  <dt className="text-[12px] text-[var(--ink-secondary)]">{item.label}</dt>
-                  <dd
-                    className={`font-mono-num text-[13px] font-bold ${getImpactToneClass(item.tone)}`}
+              {impact.statMetrics.map((item, idx) => {
+                const isOddLastStat =
+                  impact.statMetrics.length > 1 &&
+                  impact.statMetrics.length % 2 === 1 &&
+                  idx === impact.statMetrics.length - 1;
+                return (
+                  <div
+                    key={item.key}
+                    className={`flex items-baseline justify-between gap-1.5 sm:justify-start ${
+                      isOddLastStat
+                        ? 'col-span-2 border-t border-[var(--border-hairline)] pt-1 sm:col-span-1 sm:border-t-0 sm:pt-0'
+                        : ''
+                    } ${
+                      idx > 0 ? 'sm:border-l sm:border-[var(--il-dio-floor-line)] sm:pl-3.5' : ''
+                    }`}
                   >
-                    {item.value}
-                  </dd>
-                </div>
-              ))}
+                    <dt className="text-[11.5px] text-[var(--ink-secondary)]">{item.label}</dt>
+                    <dd
+                      className={`font-mono-num text-[12.5px] font-bold ${getImpactToneClass(item.tone)}`}
+                    >
+                      {item.value}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
           )}
           {impact.highlights.length > 0 && (
@@ -138,13 +164,13 @@ export function InvestorLifeCumulativeLedgerPanel({
 
       {hasRipples && (
         <div data-testid="il-ledger-ripples">
-          <div className="mb-1 flex items-baseline justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-            <span className="font-semibold">이어지는 흔적</span>
-            <span>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[11.5px] text-[var(--ink-secondary)]">
+            <span className="font-bold text-[var(--ink-primary)]">이어지는 흔적</span>
+            <span className="text-[var(--ink-muted)]">
               <span className="font-mono-num">{ripples.length}</span>건
             </span>
           </div>
-          <ul className="divide-y divide-[var(--border-hairline)] text-[12.5px]">
+          <ul className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] px-2.5 text-[12.5px]">
             {ripples.slice(0, 8).map((r) => (
               <li
                 key={`${r.age}-${r.label}`}
@@ -170,14 +196,14 @@ export function InvestorLifeCumulativeLedgerPanel({
 export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly ChronicleEntry[] }) {
   if (chronicle.length === 0) {
     return (
-      <p className="py-6 text-center text-[13px] text-[var(--ink-muted)]">
+      <p className="border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] px-3 py-5 text-center text-[13px] text-[var(--ink-muted)]">
         아직 기록된 연대기가 없습니다. 첫 선택을 내리면 삶의 궤적이 차곡차곡 쌓입니다.
       </p>
     );
   }
 
   return (
-    <div className="divide-y divide-[var(--border-hairline)]">
+    <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
       {chronicle.slice(0, 30).map((entry, idx) => {
         const entryBreakdown =
           entry.netWorthDeltaMan !== undefined && (entry.yearsElapsed ?? 1) >= 1
@@ -192,9 +218,16 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
               })
             : [];
         return (
-          <div key={`${entry.age}-${entry.eventId}-${idx}`} className="py-2.5 text-[12.5px]">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="min-w-0">
+          <div
+            key={`${entry.age}-${entry.eventId}-${idx}`}
+            className={`border-l-2 px-2.5 py-2.5 text-[12.5px] ${
+              entry.milestoneTag
+                ? 'border-l-[var(--brand-coral)] bg-[var(--il-tint-band)]'
+                : 'border-l-transparent'
+            }`}
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="min-w-0 flex-1 break-keep">
                 <span className="font-mono-num font-bold text-[var(--ink-primary)]">
                   {entry.age}
                 </span>
@@ -212,7 +245,7 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
                   </span>
                 )}
               </div>
-              <div className="flex shrink-0 items-baseline gap-1.5 tabular-num">
+              <div className="flex shrink-0 items-baseline gap-1.5 text-right tabular-num">
                 {entry.netWorthDeltaMan !== undefined && entry.netWorthDeltaMan !== 0 && (
                   <span
                     className={`text-[11px] font-semibold ${
@@ -241,9 +274,14 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
               </p>
             )}
             {entryBreakdown.length > 0 && (
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num text-[11px] text-[var(--ink-muted)]">
-                {entryBreakdown.map((part) => (
-                  <span key={part.id}>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-num text-[11px] text-[var(--ink-muted)]">
+                {entryBreakdown.map((part, partIdx) => (
+                  <span
+                    key={part.id}
+                    className={
+                      partIdx > 0 ? 'border-l border-[var(--il-dio-floor-line)] pl-2' : undefined
+                    }
+                  >
                     {part.label}{' '}
                     <span className={`font-semibold ${getBreakdownToneClass(part.tone)}`}>
                       {part.valueText}

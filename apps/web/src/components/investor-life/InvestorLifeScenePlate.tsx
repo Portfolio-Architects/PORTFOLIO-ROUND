@@ -19,9 +19,6 @@ interface PlateImageSnapshot {
   alt: string;
 }
 
-const DARK_WATERCOLOR_FILTER =
-  'dark:brightness-[0.76] dark:contrast-[1.06] dark:sepia-[0.09] dark:saturate-[0.94]';
-
 export function InvestorLifeScenePlate({
   art,
   variant,
@@ -37,10 +34,21 @@ export function InvestorLifeScenePlate({
     alt: art.alt,
   }));
   const [incomingReadySrc, setIncomingReadySrc] = useState<string | null>(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const incomingImgRef = useRef<HTMLImageElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
-  const isTransitioning = art.src !== baseArt.src;
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const displayBase = prefersReducedMotion ? art : baseArt;
+  const isTransitioning = !prefersReducedMotion && art.src !== baseArt.src;
   const incomingVisible = isTransitioning && incomingReadySrc === art.src;
 
   const scheduleReveal = (targetSrc: string) => {
@@ -69,6 +77,7 @@ export function InvestorLifeScenePlate({
   useEffect(() => {
     if (!isTransitioning) {
       if (
+        baseArt.src !== art.src ||
         baseArt.objectPosition !== art.objectPosition ||
         baseArt.alt !== art.alt ||
         baseArt.width !== art.width ||
@@ -82,6 +91,9 @@ export function InvestorLifeScenePlate({
           alt: art.alt,
         });
       }
+      if (incomingReadySrc !== null) {
+        setIncomingReadySrc(null);
+      }
       return undefined;
     }
     const el = incomingImgRef.current;
@@ -92,7 +104,7 @@ export function InvestorLifeScenePlate({
       return () => window.cancelAnimationFrame(id);
     }
     return undefined;
-  }, [isTransitioning, art.src, art.objectPosition, art.alt, art.width, art.height, baseArt]);
+  }, [isTransitioning, art.src, art.objectPosition, art.alt, art.width, art.height, baseArt, incomingReadySrc]);
 
   // Promote incoming layer to base only after load + fade-in completes
   useEffect(() => {
@@ -120,19 +132,19 @@ export function InvestorLifeScenePlate({
     >
       <div
         data-il-scene-frame
-        className="relative w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--surface-recessed)]"
+        className="relative w-full overflow-hidden border border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)]"
       >
         <img
-          src={baseArt.src}
-          alt={isTransitioning ? '' : baseArt.alt}
+          src={displayBase.src}
+          alt={isTransitioning ? '' : displayBase.alt}
           aria-hidden={isTransitioning ? 'true' : undefined}
-          width={baseArt.width}
-          height={baseArt.height}
+          width={displayBase.width}
+          height={displayBase.height}
           loading="eager"
           fetchPriority={!isTransitioning && priority ? 'high' : undefined}
           decoding="async"
-          style={{ objectPosition: baseArt.objectPosition }}
-          className={`block h-full w-full object-cover ${DARK_WATERCOLOR_FILTER} ${
+          style={{ objectPosition: displayBase.objectPosition }}
+          className={`block h-full w-full object-cover ${
             isTransitioning ? 'pointer-events-none' : ''
           }`}
         />
@@ -159,7 +171,7 @@ export function InvestorLifeScenePlate({
               setIncomingReadySrc(null);
             }}
             style={{ objectPosition: art.objectPosition }}
-            className={`absolute inset-0 block h-full w-full object-cover transition-opacity duration-250 ${DARK_WATERCOLOR_FILTER} ${
+            className={`absolute inset-0 block h-full w-full object-cover transition-opacity duration-300 ${
               incomingVisible ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -168,7 +180,7 @@ export function InvestorLifeScenePlate({
       {showCaption && (
         <figcaption
           data-il-scene-caption
-          className="mt-1 flex items-baseline justify-between gap-2 text-[10.5px] leading-[1.35] text-[var(--ink-muted)] lg:mt-1.5 lg:text-[11.5px]"
+          className="mt-1 flex items-baseline justify-between gap-2 text-[10.5px] leading-[1.35] text-[var(--ink-muted)] lg:mt-1.5 lg:text-xs"
         >
           <span className="min-w-0 truncate">
             {art.yearRange ? (

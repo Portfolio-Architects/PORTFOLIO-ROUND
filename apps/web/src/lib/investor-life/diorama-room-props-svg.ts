@@ -174,6 +174,20 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
         ]),
       );
     }
+  } else if (spec.year < 1956) {
+    // Era-authentic hanok wooden shelf with traditional porcelain moon jar & rolled calligraphy scrolls
+    nodes.push(
+      G('translate(572, 118)', [
+        R(0, 24, 96, 7, p.windowFrame, ink, 1.5, 1.5, { fillOpacity: 0.65 }),
+        R(10, 14, 30, 10, p.ochreSoft, ink, 1.2, 4),
+        L(16, 14, 16, 24, p.coral, 1.4),
+        L(34, 14, 34, 24, p.coral, 1.4),
+        E(62, 14, 11, 10, p.cardSurface, ink, 1.35),
+        R(56, 3, 12, 3.5, p.cardSurface, ink, 1.2, 1),
+        E(83, 16, 6.5, 8, p.sageSoft, ink, 1.25),
+        R(80, 7, 6, 3, p.sageSoft, ink, 1.1, 1),
+      ]),
+    );
   } else {
     nodes.push(
       G('translate(572, 118)', [
@@ -267,78 +281,81 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
   }
 
   const deskBase: SvgNode[] = [
-    R(0, 58, 170, 12, p.ochreSoft, ink, sw, 2),
+    R(0, 58, 154, 12, p.ochreSoft, ink, sw, 2),
     R(10, 70, 12, 64, p.wallAlt, ink, 1.7),
-    R(148, 70, 12, 64, p.wallAlt, ink, 1.7),
+    R(132, 70, 12, 64, p.wallAlt, ink, 1.7),
   ];
 
   let hardware: SvgNode[];
   if (spec.career === 'fulltime_trader') {
     hardware = [
-      R(10, 10, 44, 32, p.cardSurface, ink, 1.7, 2),
-      Y('16,34 26,24 36,30 48,16', p.sage, 1.9),
-      R(58, 4, 52, 38, p.cardSurface, ink, 1.8, 2),
-      Y('65,34 76,20 88,26 102,12', spec.netWorthMan < 0 ? p.coral : p.sage, 2.1),
-      R(114, 10, 44, 32, p.cardSurface, ink, 1.7, 2),
-      Y('120,20 132,30 142,22 152,34', p.coral, 1.9),
-      R(76, 42, 16, 16, ink),
+      L(27, 42, 27, 45, ink, 2.0, true),
+      L(119, 42, 119, 45, ink, 2.0, true),
+      L(27, 45, 119, 45, ink, 2.0, true),
+      R(6, 10, 42, 32, p.cardSurface, ink, 1.7, 2),
+      Y('12,34 22,24 31,30 42,16', p.sage, 1.9),
+      R(52, 4, 48, 38, p.cardSurface, ink, 1.8, 2),
+      Y('59,34 69,20 80,26 94,12', spec.netWorthMan < 0 ? p.coral : p.sage, 2.1),
+      R(104, 10, 42, 32, p.cardSurface, ink, 1.7, 2),
+      Y('110,20 121,30 131,22 140,34', p.coral, 1.9),
+      R(69, 42, 14, 16, ink),
     ];
   } else if (spec.career === 'tech_it' || spec.career === 'startup_founder') {
     hardware = [
-      R(16, 12, 58, 38, p.cardSurface, ink, 1.75, 2.5),
-      L(24, 24, 52, 24, p.sage, 2.0, true),
-      L(24, 32, 64, 32, p.slate, 2.0, true),
-      L(24, 40, 46, 40, p.coral, 2.0, true),
-      R(80, 14, 52, 36, p.skyBio, ink, 1.75, 2.5, { fillOpacity: 0.72 }),
-      Y('88,40 98,28 110,34 124,22', p.coral, 1.9),
-      R(40, 50, 10, 8, ink),
-      R(101, 50, 10, 8, ink),
-      ...(!spec.isStrainedRoom ? [R(142, 42, 14, 16, p.coralSoft, ink, 1.5, 2)] : []),
+      R(10, 12, 54, 38, p.cardSurface, ink, 1.75, 2.5),
+      L(18, 24, 46, 24, p.sage, 2.0, true),
+      L(18, 32, 56, 32, p.slate, 2.0, true),
+      L(18, 40, 40, 40, p.coral, 2.0, true),
+      R(70, 14, 50, 36, p.skyBio, ink, 1.75, 2.5, { fillOpacity: 0.72 }),
+      Y('78,40 88,28 99,34 113,22', p.coral, 1.9),
+      R(32, 50, 10, 8, ink),
+      R(90, 50, 10, 8, ink),
+      ...(!spec.isStrainedRoom ? [R(128, 42, 14, 16, p.coralSoft, ink, 1.5, 2)] : []),
     ];
   } else if (spec.career === 'freelancer') {
     hardware = [
-      P('M 22 58 L 28 24 L 46 18', 'none', ink, 2.0, CAP),
-      P('M 38 22 L 54 12 L 60 22 Z', p.lamp, ink, 1.6, J),
-      R(52, 44, 54, 14, p.cardSurface, ink, 1.5, 1.5),
-      R(118, 34, 18, 24, p.sageSoft, ink, 1.5, 2),
-      L(123, 20, 125, 34, p.coral, 2.2, true),
-      L(130, 22, 129, 34, p.slate, 2.2, true),
+      P('M 18 58 L 24 24 L 42 18', 'none', ink, 2.0, CAP),
+      P('M 34 22 L 50 12 L 56 22 Z', p.lamp, ink, 1.6, J),
+      R(40, 44, 52, 14, p.cardSurface, ink, 1.5, 1.5),
+      R(100, 34, 18, 24, p.sageSoft, ink, 1.5, 2),
+      L(105, 20, 107, 34, p.coral, 2.2, true),
+      L(112, 22, 111, 34, p.slate, 2.2, true),
     ];
   } else if (spec.year < 1985) {
     hardware = [
-      R(16, 38, 54, 20, p.ochre, ink, 1.6, 2, { fillOpacity: 0.5 }),
-      L(22, 45, 64, 45, ink, 1.2),
-      L(22, 51, 64, 51, ink, 1.2),
-      R(82, 44, 46, 14, p.cardSurface, ink, 1.5, 1.5),
-      ...(!spec.isStrainedRoom ? [R(138, 38, 14, 20, p.sageSoft, ink, 1.4, 2)] : []),
+      R(12, 38, 54, 20, p.ochre, ink, 1.6, 2, { fillOpacity: 0.5 }),
+      L(18, 45, 60, 45, ink, 1.2),
+      L(18, 51, 60, 51, ink, 1.2),
+      R(74, 44, 46, 14, p.cardSurface, ink, 1.5, 1.5),
+      ...(!spec.isStrainedRoom ? [R(128, 38, 14, 20, p.sageSoft, ink, 1.4, 2)] : []),
     ];
   } else if (spec.year < 2005) {
     hardware = [
-      R(22, 12, 54, 38, p.wallAlt, ink, 1.75, 3),
-      R(29, 19, 40, 24, p.slateSoft, ink, 1.3, 1.5),
-      R(38, 50, 22, 8, ink),
-      R(90, 42, 38, 16, p.cardSurface, ink, 1.5, 1.5),
-      ...(!spec.isStrainedRoom ? [R(140, 42, 14, 16, p.coralSoft, ink, 1.4, 2)] : []),
+      R(16, 12, 54, 38, p.wallAlt, ink, 1.75, 3),
+      R(23, 19, 40, 24, p.slateSoft, ink, 1.3, 1.5),
+      R(32, 50, 22, 8, ink),
+      R(80, 42, 38, 16, p.cardSurface, ink, 1.5, 1.5),
+      ...(!spec.isStrainedRoom ? [R(128, 42, 14, 16, p.coralSoft, ink, 1.4, 2)] : []),
     ];
   } else {
     hardware = [
-      R(20, 16, 64, 36, p.cardSurface, ink, 1.75, 2.5),
-      Y('28,42 40,34 52,37 74,24', spec.netWorthMan < 0 ? p.coral : p.sage, 2.0),
-      L(14, 55, 90, 55, ink, 2.6, true),
-      R(100, 26, 12, 32, p.slateSoft, ink, 1.4),
-      R(114, 28, 12, 30, p.ochreSoft, ink, 1.4),
-      ...(!spec.isStrainedRoom ? [R(140, 42, 14, 16, p.coralSoft, ink, 1.4, 2)] : []),
+      R(14, 16, 62, 36, p.cardSurface, ink, 1.75, 2.5),
+      Y('22,42 34,34 46,37 66,24', spec.netWorthMan < 0 ? p.coral : p.sage, 2.0),
+      L(8, 55, 82, 55, ink, 2.6, true),
+      R(90, 26, 12, 32, p.slateSoft, ink, 1.4),
+      R(104, 28, 12, 30, p.ochreSoft, ink, 1.4),
+      ...(!spec.isStrainedRoom ? [R(128, 42, 14, 16, p.coralSoft, ink, 1.4, 2)] : []),
     ];
   }
 
   const stressDeskCups: SvgNode[] = spec.isStrainedRoom
     ? [
-        P('M 134 45 L 136 58 L 146 58 L 148 45 Z', p.ochreSoft, ink, 1.3),
-        P('M 150 43 L 152 58 L 162 58 L 164 43 Z', p.cardSurface, ink, 1.3),
+        P('M 123 48 L 125 58 L 134 58 L 136 48 Z', p.ochreSoft, ink, 1.3),
+        P('M 139 47 L 141 58 L 150 58 L 152 47 Z', p.cardSurface, ink, 1.3),
       ]
     : [];
 
-  return [G('translate(34, 258)', [...deskBase, ...hardware, ...stressDeskCups])];
+  return [G('translate(40, 258)', [...deskBase, ...hardware, ...stressDeskCups])];
 }
 
 /**
@@ -368,8 +385,18 @@ export function buildRightFurnitureAndWellnessNodes(
     );
   } else if (spec.roomTier === 'penthouse_estate' || spec.netWorthMan >= 60_000) {
     // Tall brass floor lamp + large indoor monstera tree (pot right edge x=656 leaves 17px clearance to rest-3 aura x=673)
+    const isWarmEvening =
+      spec.reaction?.lighting === 'cozy_lamp' || spec.reaction?.lighting === 'night_study';
     nodes.push(
       G('translate(556, 206)', [
+        ...(isWarmEvening
+          ? [
+              P('M 6 44 L 38 44 L 52 178 L -8 178 Z', p.ochre, undefined, undefined, {
+                fillOpacity: 0.1,
+              }),
+            ]
+          : []),
+        E(22, 46, 19, 5, p.ochre, undefined, undefined, { fillOpacity: isWarmEvening ? 0.24 : 0.16 }),
         L(22, 40, 22, 180, ink, 2.4),
         L(4, 180, 40, 180, ink, 2.4, true),
         P('M 2 44 L 12 14 L 32 14 L 42 44 Z', p.lamp, ink, sw, J),
@@ -383,6 +410,7 @@ export function buildRightFurnitureAndWellnessNodes(
   } else if (spec.roomTier === 'hanok_floor') {
     nodes.push(
       G('translate(544, 272)', [
+        R(0, 44, 122, 68, p.wallAlt, undefined, undefined, 2),
         R(0, 44, 122, 68, p.ochre, ink, sw, 2, { fillOpacity: 0.45 }),
         L(61, 44, 61, 112, ink, 1.6),
         C(52, 76, 3.2, ink),
@@ -440,22 +468,22 @@ export function buildRightFurnitureAndWellnessNodes(
   } else if ((spec.isHealthyVibrant || fitnessTier >= 1) && spec.ageStage !== 'baby') {
     const showDumbbell = spec.isHealthyVibrant || fitnessTier >= 2;
     nodes.push(
-      G({ 'data-il-habit-prop': 'fitness', transform: 'translate(148, 422)' }, [
-        R(0, 8, 52, 15, p.sageSoft, ink, 1.5, 7),
-        E(48, 15.5, 5, 7.5, p.sage, ink, 1.4),
+      G({ 'data-il-habit-prop': 'fitness', transform: 'translate(142, 424)' }, [
+        R(0, 8, 46, 15, p.sageSoft, ink, 1.5, 7),
+        E(42, 15.5, 4.5, 7.5, p.sage, ink, 1.4),
         ...(showDumbbell
           ? [
-              L(62, 20, 80, 20, ink, 2.6, true),
-              R(58, 14, 6, 12, p.slate, ink, 1.3, 1.5),
-              R(78, 14, 6, 12, p.slate, ink, 1.3, 1.5),
+              L(54, 20, 70, 20, ink, 2.6, true),
+              R(50, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
+              R(68.5, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
             ]
           : []),
         ...(fitnessTier >= 3
           ? [
-              P('M 94 14 C 94 9 102 9 102 14', 'none', ink, 1.6),
-              C(98, 20, 6.5, p.coral, ink, 1.35),
-              R(108, 10, 7.5, 16, p.skyClear, ink, 1.25, 2),
-              R(109.5, 7, 4.5, 3, p.slate, ink, 1.0, 0.8),
+              P('M 81 14 C 81 9 89 9 89 14', 'none', ink, 1.6),
+              C(85, 20, 6.2, p.coral, ink, 1.35),
+              R(95, 10, 7, 16, p.skyClear, ink, 1.25, 2),
+              R(96.5, 7, 4, 3, p.slate, ink, 1.0, 0.8),
             ]
           : []),
       ]),
@@ -545,8 +573,11 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     if (socialTier >= 2) {
       socialNodes.push(
         pinup('translate(678, 150) rotate(6)', p.sageSoft, 0.78, p.ochre),
+        E(486, 444.5, 17, 3.6, p.ochreSoft, ink, 1.15),
         R(474, 434, 10, 10, p.coralSoft, ink, 1.25, 1.8),
         R(488, 434, 10, 10, p.sageSoft, ink, 1.25, 1.8),
+        P('M 479 432 Q 478 429 480 427', 'none', p.ochre, 1.0, CAP),
+        P('M 493 432 Q 494 429 492 427', 'none', p.ochre, 1.0, CAP),
       );
     }
     if (socialTier >= 3) {
@@ -570,6 +601,8 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     }
     if (restTier >= 3) {
       restNodes.push(
+        R(682, 353, 12, 4, p.windowFrame, ink, 1.1, 1.5),
+        L(679, 357, 697, 357, ink, 1.4, true),
         C(688, 344, 15, p.ochre, undefined, undefined, { fillOpacity: 0.22 }),
         C(688, 344, 10, p.ochre, ink, 1.35),
       );
@@ -592,6 +625,8 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     }
     if (homeTier >= 3) {
       homeNodes.push(
+        R(19.5, 177, 7, 4.5, p.windowFrame, ink, 1.0, 1),
+        L(17.5, 181.5, 28.5, 181.5, ink, 1.25, true),
         C(23, 170, 12, p.ochre, undefined, undefined, { fillOpacity: 0.2 }),
         C(23, 170, 8, p.ochre, ink, 1.3),
       );

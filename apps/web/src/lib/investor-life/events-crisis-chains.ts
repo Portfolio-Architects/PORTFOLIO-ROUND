@@ -423,8 +423,8 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         detail: '부채 부담을 크게 덜고 기존 일터를 유지하며 기초 생활에 집중합니다.',
         effect: (state) => ({
           debtForgiveMan: Math.round(state.otherDebtMan * 0.8),
-          livingCostDeltaMan: -260,
-          statsDelta: { career: 4, literacy: 7, health: 4, happiness: 1 },
+          livingCostDeltaMan: -200,
+          statsDelta: { career: 7, literacy: 6, health: 3, happiness: 1 },
           investDepthDelta: 1,
           addFlags: ['debt_rebuilder'],
           outcomeText: '공공 채무조정 제도의 도움을 받아 숨통을 틔우고 소박한 일상을 다시 꾸렸습니다.',
@@ -437,9 +437,9 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           setRegion: 'rural_town',
           sellHome: state.housing === 'owner',
-          debtForgiveMan: Math.round(state.otherDebtMan * 0.65),
-          livingCostDeltaMan: -260,
-          statsDelta: { health: 7, happiness: 5 },
+          debtForgiveMan: Math.round(state.otherDebtMan * 0.68),
+          livingCostDeltaMan: -300,
+          statsDelta: { health: 9, happiness: 8 },
           investDepthDelta: 0,
           addFlags: ['debt_rebuilder', 'rural_homestead'],
           outcomeText: '비싼 도시 고정비를 털고 지방 소도시에서 마음 편한 새 출발을 열었습니다.',
@@ -450,9 +450,10 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '대출과 투자 계좌를 모두 닫고 현금 생활만 고수하기',
         detail: '다시는 빚에 흔들리지 않는 단단한 기준을 세웁니다.',
         effect: (state) => ({
-          debtForgiveMan: Math.round(state.otherDebtMan * 0.7),
+          debtForgiveMan: Math.round(state.otherDebtMan * 0.72),
+          livingCostDeltaMan: -240,
           setAllocation: { cashPct: 80, krStockPct: 10, usStockPct: 10, highRiskPct: 0 },
-          statsDelta: { literacy: 5, health: 5, happiness: 4 },
+          statsDelta: { literacy: 8, health: 6, happiness: 5 },
           investDepthDelta: -3,
           addFlags: ['safety_first', 'debt_rebuilder'],
           outcomeText: '수중에 있는 현금 안에서만 사는 습관으로 바꾸며 비로소 밤잠을 되찾았습니다.',
@@ -1055,7 +1056,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               cashDeltaMan: -cost,
-              statsDelta: { health: 13, happiness: 3 },
+              statsDelta: { health: 12, happiness: 2 },
             },
             success: {
               cashDeltaMan: -cost,
@@ -1116,12 +1117,12 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
             successProb: surviveProb,
             ctx,
             preview: {
-              livingCostDeltaMan: -160,
-              statsDelta: { literacy: 5, health: 0 },
+              livingCostDeltaMan: -220,
+              statsDelta: { career: 5, literacy: 8, health: 2 },
             },
             success: {
-              livingCostDeltaMan: -160,
-              statsDelta: { health: 6, literacy: 6 },
+              livingCostDeltaMan: -220,
+              statsDelta: { health: 6, literacy: 8, career: 5 },
               outcomeText: '질긴 체력으로 고열을 이겨 내고 약값을 아낀 채 다시 털고 일어섰습니다.',
             },
             failure: {

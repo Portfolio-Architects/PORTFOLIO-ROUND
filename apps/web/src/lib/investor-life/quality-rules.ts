@@ -4524,6 +4524,7 @@ export const HUB_ACTION_CATALOG_IDS = [
 export function auditHubActionsQuality(): QualityViolation[] {
   const violations: QualityViolation[] = [];
   const enabledCatalogIds = new Set<string>();
+  const seenDecoratedTileSigs = new Set<string>();
   const probeYears = [1920, 1952, 1968, 1982, 1995, 2005, 2014, 2025, 2045, 2070];
   const base = startPlayingLife(createInitialLifeState(20261211));
 
@@ -5001,18 +5002,63 @@ export function auditHubActionsQuality(): QualityViolation[] {
       for (const view of views) {
         checkText(view.id, 'label', view.label, year, baseEntityNames);
         checkText(view.id, 'subtitle', view.subtitle, year, baseEntityNames);
-        const decoratedTile = decorateHubActionTile(view, st);
-        checkText(view.id, 'tile.shortTitle', decoratedTile.shortTitle, year, baseEntityNames);
-        checkText(view.id, 'tile.shortSub', decoratedTile.shortSub, year, baseEntityNames);
-        checkText(view.id, 'tile.shortTag', decoratedTile.shortTag, year, baseEntityNames);
-        if (decoratedTile.shortTitle.length > 14) {
-          violations.push({
-            kind: 'choice_label_bloat',
-            eventId: view.id,
-            field: 'tile.shortTitle',
-            year,
-            detail: `Hub tile shortTitle exceeds 14 chars (${decoratedTile.shortTitle.length}): "${decoratedTile.shortTitle}"`,
-          });
+        const regimeVariants: readonly LifeSimState[] = [
+          st,
+          { ...st, currentMarket: { ...st.currentMarket, regime: 'crash', housingPct: -6 } },
+          { ...st, currentMarket: { ...st.currentMarket, regime: 'expansion', housingPct: 9 } },
+          {
+            ...st,
+            currentMarket: {
+              ...st.currentMarket,
+              regime: 'rate_shock',
+              loanRatePct: 10.5,
+              inflationPct: 7.5,
+            },
+          },
+        ];
+        for (const variantSt of regimeVariants) {
+          const decoratedTile = decorateHubActionTile(view, variantSt);
+          const tileSig = `${view.id}|${year}|${variantSt.age}|${decoratedTile.shortTitle}|${decoratedTile.shortSub}|${decoratedTile.shortTag}`;
+          if (seenDecoratedTileSigs.has(tileSig)) continue;
+          seenDecoratedTileSigs.add(tileSig);
+          checkText(view.id, 'tile.shortTitle', decoratedTile.shortTitle, year, baseEntityNames);
+          checkText(view.id, 'tile.shortSub', decoratedTile.shortSub, year, baseEntityNames);
+          checkText(view.id, 'tile.shortTag', decoratedTile.shortTag, year, baseEntityNames);
+          if (decoratedTile.shortTitle.length > 14) {
+            violations.push({
+              kind: 'choice_label_bloat',
+              eventId: view.id,
+              field: 'tile.shortTitle',
+              year,
+              detail: `Hub tile shortTitle exceeds 14 chars (${decoratedTile.shortTitle.length}): "${decoratedTile.shortTitle}"`,
+            });
+          }
+          if (
+            (decoratedTile.shortTitle.includes('30대') && (variantSt.age < 30 || variantSt.age >= 40)) ||
+            (decoratedTile.shortTitle.includes('중년') && variantSt.age < 40) ||
+            (decoratedTile.shortTitle.includes('노년') && variantSt.age < 55)
+          ) {
+            violations.push({
+              kind: 'preview_dishonesty',
+              eventId: view.id,
+              field: 'tile.shortTitle.age_band',
+              year,
+              detail: `Hub tile age band mismatch at age ${variantSt.age}: "${decoratedTile.shortTitle}"`,
+            });
+          }
+          if (
+            year < 1975 &&
+            (/폭락장|장세|소식을 끄고/.test(decoratedTile.shortTitle) ||
+              /폭락장|장세|소식을 끄고/.test(decoratedTile.shortSub))
+          ) {
+            violations.push({
+              kind: 'era_anachronism',
+              eventId: view.id,
+              field: 'tile.era',
+              year,
+              detail: `Pre-1975 market slang anachronism in hub tile (${year}): "${decoratedTile.shortTitle}" / "${decoratedTile.shortSub}"`,
+            });
+          }
         }
         if (view.disabled) continue;
         enabledCatalogIds.add(view.id);

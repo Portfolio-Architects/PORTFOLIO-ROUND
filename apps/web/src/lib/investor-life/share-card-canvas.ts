@@ -246,7 +246,7 @@ export async function renderInvestorLifeCardPngDataUrl(
     overrideYear: result.finalYear,
   });
   const dioramaSvg = serializeSvgTreeToString({
-    viewBox: '16 52 688 400',
+    viewBox: '0 46 720 422',
     width: 580,
     height: 186,
     nodes: buildDioramaSvgTree(finalDioramaSpec, DIORAMA_LIGHT_PALETTE, 'png-dio-win'),
@@ -276,34 +276,40 @@ export async function renderInvestorLifeCardPngDataUrl(
     ...portraitSvgs.map((svg) => loadSvgDataImage(svg)),
   ]);
 
-  // Brand header & rule
+  // Brand header & fitted right-aligned origin meta (zero collision on 10-char name + long city)
   drawRoundBrandHeader(ctx, {
     x: 72,
     y: 44,
     rightX: width - 72,
     sectionLabel: INVESTOR_LIFE_TITLE,
-    metaLabel: originText,
-    metaColor: '#545049',
     scale: 0.92,
   });
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#545049';
+  setFittedFont(ctx, originText, 600, 14.5, 11, sansFont, width - 144 - 280);
+  ctx.fillText(originText, width - 72, 65);
 
   drawHorizontalRule(ctx, 72, width - 72, 86, '#141413', 1.5);
 
-  // Open ending eyebrow + serif headline
+  // Open ending eyebrow + hairline divider + fitted cohort/settlement meta
   const eyebrow = `${openEnding.lifespanLabel} / ${openEnding.lifeAxisLabel}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#B84D33';
   ctx.font = `700 13px ${sansFont}`;
   ctx.fillText(eyebrow, 72, 110);
   const eyebrowW = ctx.measureText(eyebrow).width;
+  const metaDividerX = 72 + eyebrowW + 12;
+  ctx.strokeStyle = '#DCD7CA';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(metaDividerX, 99);
+  ctx.lineTo(metaDividerX, 111);
+  ctx.stroke();
 
+  const settlementText = `${state.profile.cohortLabel}  ${REGION_META[state.currentRegion].shortLabel} 정착`;
   ctx.fillStyle = '#706B62';
-  ctx.font = `600 13px ${sansFont}`;
-  ctx.fillText(
-    `${state.profile.cohortLabel} / ${REGION_META[state.currentRegion].shortLabel} 정착`,
-    72 + eyebrowW + 16,
-    110,
-  );
+  setFittedFont(ctx, settlementText, 600, 13, 10.5, sansFont, width - 72 - (metaDividerX + 12));
+  ctx.fillText(settlementText, metaDividerX + 12, 110);
 
   ctx.fillStyle = '#141413';
   setFittedFont(ctx, openEnding.title, 700, 29, 20, serifFont, width - 144);
@@ -355,10 +361,10 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.lineWidth = 1.5;
   ctx.strokeRect(chartX, chartY, chartW, chartH);
 
-  const padL = 54;
+  const padL = 58;
   const padR = 20;
   const padT = 14;
-  const padB = 30;
+  const padB = 34;
   const plotX = chartX + padL;
   const plotY = chartY + padT;
   const plotW = chartW - padL - padR;
@@ -368,32 +374,109 @@ export async function renderInvestorLifeCardPngDataUrl(
   const allVals = history.flatMap((p) => [p.netWorthMan, p.baselineNetWorthMan, 0]);
   const minVal = Math.min(0, ...allVals);
   const maxVal = Math.max(10000, ...allVals);
+  const topTick = Math.round(maxVal / 5000) * 5000;
+  const baseTick =
+    minVal < -1000
+      ? minVal <= -5000
+        ? Math.round(minVal / 5000) * 5000
+        : Math.round(minVal / 1000) * 1000
+      : 0;
   const span = Math.max(5000, maxVal - minVal);
-  const paddedMin = minVal < 0 ? minVal - span * 0.08 : 0;
-  const paddedMax = maxVal + span * 0.1;
+  const paddedMin = minVal < 0 ? Math.min(minVal - span * 0.08, baseTick) : 0;
+  const paddedMax = Math.max(maxVal + span * 0.1, topTick);
 
   const toX = (idx: number) =>
     plotX + (history.length > 1 ? (idx / (history.length - 1)) * plotW : 0);
   const toY = (val: number) =>
     plotY + ((paddedMax - val) / (paddedMax - paddedMin)) * plotH;
 
-  const topTick = Math.round(maxVal / 5000) * 5000;
-  const baseTick = paddedMin < 0 ? Math.round(paddedMin / 5000) * 5000 : 0;
-  const midTick = Math.round(((baseTick + topTick) / 2) / 5000) * 5000;
-  const gridTicks = Array.from(new Set([baseTick, midTick, topTick])).sort((a, b) => a - b);
+  const rawTickCandidates =
+    minVal < -1000
+      ? [0, baseTick, topTick]
+      : [0, topTick, Math.round(topTick / 2 / 5000) * 5000];
+  const keptTicks: number[] = [];
+  for (const cand of rawTickCandidates) {
+    if (keptTicks.includes(cand)) continue;
+    const cy = toY(cand);
+    const minGapPx = cand < 0 ? 12 : 18;
+    if (cand === 0 || keptTicks.every((k) => Math.abs(toY(k) - cy) >= minGapPx)) {
+      keptTicks.push(cand);
+    }
+  }
+  const gridTicks = keptTicks.sort((a, b) => a - b);
 
   ctx.font = `500 10.5px ${sansFont}`;
   ctx.textAlign = 'right';
   for (const tick of gridTicks) {
     const gy = toY(tick);
-    ctx.strokeStyle = '#E0DBD0';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = tick === 0 ? '#C5BFB1' : '#E0DBD0';
+    ctx.lineWidth = tick === 0 ? 1.25 : 1;
     ctx.beginPath();
     ctx.moveTo(plotX, gy);
     ctx.lineTo(plotX + plotW, gy);
     ctx.stroke();
     ctx.fillStyle = '#706B62';
     ctx.fillText(formatKrwMan(tick, { compact: true }), plotX - 8, gy + 3.5);
+  }
+
+  // Split positive (coral) & deficit (crimson) area washes cleanly across the 0원 baseline
+  if (history.length > 1) {
+    const clampedZeroY = Math.min(plotY + plotH, Math.max(plotY, toY(0)));
+    const traceAreaPolygon = () => {
+      ctx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = toX(idx);
+        const y = toY(pt.netWorthMan);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(toX(history.length - 1), clampedZeroY);
+      ctx.lineTo(toX(0), clampedZeroY);
+      ctx.closePath();
+    };
+    const canClip = typeof ctx.rect === 'function' && typeof ctx.clip === 'function';
+    const hasPositive = history.some((pt) => pt.netWorthMan > 0);
+    const hasNegative = history.some((pt) => pt.netWorthMan < 0);
+
+    if (hasPositive && clampedZeroY > plotY) {
+      ctx.save();
+      if (canClip) {
+        ctx.beginPath();
+        ctx.rect(plotX, plotY, plotW, clampedZeroY - plotY);
+        ctx.clip();
+      }
+      traceAreaPolygon();
+      if (typeof ctx.createLinearGradient === 'function') {
+        const posGrad = ctx.createLinearGradient(0, plotY, 0, clampedZeroY);
+        posGrad.addColorStop(0, 'rgba(217, 107, 79, 0.16)');
+        posGrad.addColorStop(1, 'rgba(217, 107, 79, 0.02)');
+        ctx.fillStyle = posGrad;
+      } else {
+        ctx.fillStyle = 'rgba(217, 107, 79, 0.1)';
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (hasNegative && clampedZeroY < plotY + plotH) {
+      ctx.save();
+      if (canClip) {
+        ctx.beginPath();
+        ctx.rect(plotX, clampedZeroY, plotW, plotY + plotH - clampedZeroY);
+        ctx.clip();
+      }
+      traceAreaPolygon();
+      if (typeof ctx.createLinearGradient === 'function') {
+        const negGrad = ctx.createLinearGradient(0, clampedZeroY, 0, plotY + plotH);
+        negGrad.addColorStop(0, 'rgba(200, 62, 77, 0.02)');
+        negGrad.addColorStop(1, 'rgba(200, 62, 77, 0.18)');
+        ctx.fillStyle = negGrad;
+      } else {
+        ctx.fillStyle = 'rgba(200, 62, 77, 0.12)';
+      }
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // Same-tier baseline dashed line
@@ -425,9 +508,10 @@ export async function renderInvestorLifeCardPngDataUrl(
   });
   ctx.stroke();
 
-  // Up to 4 evenly spread milestone dots
+  // Up to 4 evenly spread interior milestone dots (drawn before terminal anchor so final dot never gets overwritten)
+  const lastIdx = history.length - 1;
   const allMilestoneIndices = history
-    .map((pt, idx) => (pt.milestoneLabel ? idx : -1))
+    .map((pt, idx) => (pt.milestoneLabel && idx !== lastIdx ? idx : -1))
     .filter((idx) => idx >= 0);
   const milestoneIndices =
     allMilestoneIndices.length <= 4
@@ -450,8 +534,23 @@ export async function renderInvestorLifeCardPngDataUrl(
     ctx.fill();
   }
 
+  // Terminal endpoint anchor dot (drawn last so it stays prominent; crimson when finishing in debt)
+  if (history.length > 0) {
+    const endX = toX(lastIdx);
+    const endPt = history[lastIdx]!;
+    const endY = toY(endPt.netWorthMan);
+    ctx.beginPath();
+    ctx.arc(endX, endY, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FAF9F5';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(endX, endY, 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = endPt.netWorthMan < 0 ? '#C83E4D' : '#D96B4F';
+    ctx.fill();
+  }
+
   // Chart legend
-  const legendY = chartY + chartH - 13;
+  const legendY = chartY + chartH - 11;
   ctx.strokeStyle = '#D96B4F';
   ctx.lineWidth = 2.8;
   ctx.beginPath();
@@ -493,10 +592,28 @@ export async function renderInvestorLifeCardPngDataUrl(
   setFittedFont(ctx, nwText, 700, 36, 24, serifFont, colW);
   ctx.fillText(nwText, colX, 224);
 
-  const peerLine = `같은 출발선 상위 ${result.estimatedTopPercentile}%  최고 ${formatKrwMan(result.peakNetWorthMan, { compact: true })}`;
-  ctx.fillStyle = '#B84D33';
-  setFittedFont(ctx, peerLine, 600, 13.5, 11.5, sansFont, colW);
-  ctx.fillText(peerLine, colX, 250);
+  const peerTopText = `같은 출발선 상위 ${result.estimatedTopPercentile}%`;
+  const peerPeakText = `최고 ${formatKrwMan(result.peakNetWorthMan, { compact: true })}`;
+  ctx.font = `600 13.5px ${sansFont}`;
+  const peerTopW = ctx.measureText(peerTopText).width;
+  const peerPeakW = ctx.measureText(peerPeakText).width;
+  if (peerTopW + 20 + peerPeakW <= colW) {
+    ctx.fillStyle = '#B84D33';
+    ctx.fillText(peerTopText, colX, 250);
+    ctx.strokeStyle = '#DCD7CA';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(colX + peerTopW + 10, 239);
+    ctx.lineTo(colX + peerTopW + 10, 251);
+    ctx.stroke();
+    ctx.fillStyle = '#545049';
+    ctx.fillText(peerPeakText, colX + peerTopW + 20, 250);
+  } else {
+    const peerLine = `${peerTopText}  ${peerPeakText}`;
+    ctx.fillStyle = '#B84D33';
+    setFittedFont(ctx, peerLine, 600, 13.5, 11.5, sansFont, colW);
+    ctx.fillText(peerLine, colX, 250);
+  }
 
   // Evolution Portrait Strip (유년 -> 청년 -> 중년 -> 최종)
   drawHorizontalRule(ctx, colX, colX + colW, 266, '#DCD7CA', 1);
@@ -508,12 +625,11 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   const portCount = Math.max(1, albumSnapshots.length);
   const portSize = 60;
-  const maxGap = portCount === 4 ? 72 : 36;
-  const portGap =
-    portCount > 1
-      ? Math.min(maxGap, Math.floor((colW - portSize * portCount) / (portCount - 1)))
-      : 0;
-  const stripStartX = colX;
+  const stripInset =
+    portCount === 3 ? 28 : portCount === 2 ? 72 : portCount === 1 ? Math.floor((colW - portSize) / 2) : 0;
+  const usableStripW = colW - stripInset * 2;
+  const portGap = portCount > 1 ? Math.floor((usableStripW - portSize * portCount) / (portCount - 1)) : 0;
+  const stripStartX = colX + stripInset;
   const portY = 294;
 
   albumSnapshots.forEach((snap, idx) => {
@@ -530,18 +646,21 @@ export async function renderInvestorLifeCardPngDataUrl(
     }
     if (!drewPortrait) {
       drawFallbackPortrait(ctx, px, portY, portSize, snap.age >= 60);
+    } else {
+      ctx.strokeStyle = '#DCD7CA';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px, portY, portSize, portSize);
     }
+    const caption = `${getAlbumSlotDisplayLabel(snap)} ${snap.age}세`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#545049';
-    ctx.font = `600 11px ${sansFont}`;
-    ctx.fillText(
-      `${getAlbumSlotDisplayLabel(snap)} ${snap.age}세`,
-      px + portSize / 2,
-      portY + portSize + 15,
-    );
+    setFittedFont(ctx, caption, 600, 11, 9.5, sansFont, portSize + 14);
+    const halfCapW = ctx.measureText(caption).width / 2;
+    const labelCenterX = Math.max(colX + halfCapW, Math.min(colX + colW - halfCapW, px + portSize / 2));
+    ctx.fillText(caption, labelCenterX, portY + portSize + 15);
   });
 
-  // Compact career & survival row
+  // Compact career & survival row (hairline separated so career title and crash count stay distinct)
   drawHorizontalRule(ctx, colX, colX + colW, 382, '#DCD7CA', 1);
 
   ctx.textAlign = 'left';
@@ -549,11 +668,24 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.font = `500 13px ${sansFont}`;
   ctx.fillText('최종 직업', colX, 405);
 
-  const careerSummary = `${state.careerTitle}  폭락 ${state.crashesSurvived}회`;
+  const crashText = `폭락 ${state.crashesSurvived}회`;
   ctx.textAlign = 'right';
+  ctx.fillStyle = '#545049';
+  ctx.font = `600 12.5px ${sansFont}`;
+  const crashW = ctx.measureText(crashText).width;
+  ctx.fillText(crashText, colX + colW, 405);
+
+  const careerDividerX = colX + colW - crashW - 10;
+  ctx.strokeStyle = '#DCD7CA';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(careerDividerX, 394);
+  ctx.lineTo(careerDividerX, 406);
+  ctx.stroke();
+
   ctx.fillStyle = '#141413';
-  setFittedFont(ctx, careerSummary, 700, 13.5, 11, sansFont, colW - 84);
-  ctx.fillText(careerSummary, colX + colW, 405);
+  setFittedFont(ctx, state.careerTitle, 700, 13.5, 11, sansFont, colW - 84 - crashW - 20);
+  ctx.fillText(state.careerTitle, careerDividerX - 10, 405);
 
   // 4-axis stat bars
   drawHorizontalRule(ctx, colX, colX + colW, 420, '#DCD7CA', 1);

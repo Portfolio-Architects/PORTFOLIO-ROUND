@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { formatKrwMan, REGION_META } from '../../lib/investor-life/birth.js';
 import {
   getAdaptiveBucketLabels,
@@ -54,16 +55,66 @@ export function InvestorLifePortfolioPanel({
   onQuickBuyHome,
   onQuickSellHome,
 }: InvestorLifePortfolioPanelProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const housingHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const prevHousingRef = useRef(simState.housing);
+
+  useEffect(() => {
+    const prevHousing = prevHousingRef.current;
+    prevHousingRef.current = simState.housing;
+    if (typeof document === 'undefined' || prevHousing === simState.housing) return;
+    const active = document.activeElement as HTMLElement | null;
+    const focusLost =
+      !active ||
+      active === document.body ||
+      (active instanceof HTMLButtonElement && active.disabled);
+    if (focusLost) {
+      const nextBtn = sectionRef.current?.querySelector<HTMLElement>(
+        simState.housing === 'owner'
+          ? '[data-testid="il-quick-sell-home"]'
+          : '[data-testid="il-quick-buy-home"]:not([disabled])',
+      );
+      (nextBtn ?? housingHeadingRef.current)?.focus({ preventScroll: true });
+    }
+  }, [simState.housing]);
+
+  const handleStepAllocation = (key: keyof PortfolioAllocation, delta: number) => {
+    const current = simState.allocation[key];
+    const nextVal = Math.max(0, Math.min(100, current + delta));
+    onAdjustAllocation(key, delta);
+    if (
+      typeof document !== 'undefined' &&
+      ((delta < 0 && nextVal <= 0) || (delta > 0 && nextVal >= 100))
+    ) {
+      const siblingTestId = delta < 0 ? `il-alloc-inc-${key}` : `il-alloc-dec-${key}`;
+      window.requestAnimationFrame(() => {
+        const sibling = document.querySelector<HTMLElement>(`[data-testid="${siblingTestId}"]`);
+        sibling?.focus({ preventScroll: true });
+      });
+    }
+  };
+
   const depthTier = getInvestDepthTier(simState.investDepth);
   const bucketLabels = getAdaptiveBucketLabels(simState.year, depthTier);
   const adaptivePresets = getAdaptivePortfolioPresets(simState.year, depthTier);
   const housingLabel = getAdaptiveHousingLabel(simState.housing, simState.year);
   const currentRegionMeta = REGION_META[simState.currentRegion];
   const totalLiquidMan =
-    simState.cashMan + simState.krStockMan + simState.usStockMan + simState.highRiskMan;
+    Math.max(0, simState.cashMan) +
+    Math.max(0, simState.krStockMan) +
+    Math.max(0, simState.usStockMan) +
+    Math.max(0, simState.highRiskMan);
+  const homeEquityMan = simState.homeValueMan - simState.mortgageDebtMan;
+  const downPaymentPct =
+    buyHomeInfo.requiredDownMan > 0
+      ? Math.max(
+          0,
+          Math.min(100, Math.round((buyHomeInfo.liquidAssetsMan / buyHomeInfo.requiredDownMan) * 100)),
+        )
+      : 100;
   const formatActualShare = (amountMan: number): string | null => {
     if (simState.age < 20 || totalLiquidMan <= 0) return null;
-    return `${Math.round((amountMan / totalLiquidMan) * 100)}%`;
+    return `${Math.round((Math.max(0, amountMan) / totalLiquidMan) * 100)}%`;
   };
 
   const getAllocLabel = (key: keyof PortfolioAllocation): string => {
@@ -72,6 +123,12 @@ export function InvestorLifePortfolioPanel({
     if (key === 'usStockPct') return bucketLabels.usStock;
     return bucketLabels.highRisk;
   };
+
+  const isPresetActive = (target: PortfolioAllocation): boolean =>
+    simState.allocation.cashPct === target.cashPct &&
+    simState.allocation.krStockPct === target.krStockPct &&
+    simState.allocation.usStockPct === target.usStockPct &&
+    simState.allocation.highRiskPct === target.highRiskPct;
 
   return (
     <>
@@ -90,51 +147,104 @@ export function InvestorLifePortfolioPanel({
         )}
 
         <dl
+          data-il-holdings-grid={inMobileSheet ? '' : undefined}
           className={
             inMobileSheet
-              ? 'grid grid-cols-2 gap-x-4 gap-y-1 text-[12px] tabular-num'
+              ? 'grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[12px] tabular-num'
               : 'mt-3 space-y-1.5 text-[12.5px] tabular-num'
           }
         >
-          <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">{bucketLabels.cash}</dt>
-            <dd className="font-semibold text-[var(--ink-primary)]">
+          <div
+            className={
+              inMobileSheet
+                ? 'flex items-baseline justify-between gap-1.5 border-r border-b border-[var(--border-hairline)] px-2.5 py-1.5'
+                : 'flex justify-between gap-2'
+            }
+          >
+            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: ALLOC_BAR_COLORS.cashPct }}
+              />
+              <span className="truncate">{bucketLabels.cash}</span>
+            </dt>
+            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.cashMan, { compact: inMobileSheet })}
               {formatActualShare(simState.cashMan) && (
-                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
                   {formatActualShare(simState.cashMan)}
                 </span>
               )}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">{bucketLabels.krStock}</dt>
-            <dd className="font-semibold text-[var(--ink-primary)]">
+          <div
+            className={
+              inMobileSheet
+                ? 'flex items-baseline justify-between gap-1.5 border-b border-[var(--border-hairline)] px-2.5 py-1.5'
+                : 'flex justify-between gap-2'
+            }
+          >
+            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: ALLOC_BAR_COLORS.krStockPct }}
+              />
+              <span className="truncate">{bucketLabels.krStock}</span>
+            </dt>
+            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.krStockMan, { compact: inMobileSheet })}
               {formatActualShare(simState.krStockMan) && (
-                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
                   {formatActualShare(simState.krStockMan)}
                 </span>
               )}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">{bucketLabels.usStock}</dt>
-            <dd className="font-semibold text-[var(--ink-primary)]">
+          <div
+            className={
+              inMobileSheet
+                ? 'flex items-baseline justify-between gap-1.5 border-r border-[var(--border-hairline)] px-2.5 py-1.5'
+                : 'flex justify-between gap-2'
+            }
+          >
+            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: ALLOC_BAR_COLORS.usStockPct }}
+              />
+              <span className="truncate">{bucketLabels.usStock}</span>
+            </dt>
+            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.usStockMan, { compact: inMobileSheet })}
               {formatActualShare(simState.usStockMan) && (
-                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
                   {formatActualShare(simState.usStockMan)}
                 </span>
               )}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-[var(--ink-secondary)]">{bucketLabels.highRisk}</dt>
-            <dd className="font-semibold text-[var(--ink-primary)]">
+          <div
+            className={
+              inMobileSheet
+                ? 'flex items-baseline justify-between gap-1.5 px-2.5 py-1.5'
+                : 'flex justify-between gap-2'
+            }
+          >
+            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: ALLOC_BAR_COLORS.highRiskPct }}
+              />
+              <span className="truncate">{bucketLabels.highRisk}</span>
+            </dt>
+            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
               {formatKrwMan(simState.highRiskMan, { compact: inMobileSheet })}
               {formatActualShare(simState.highRiskMan) && (
-                <span className="ml-1 font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">
+                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
                   {formatActualShare(simState.highRiskMan)}
                 </span>
               )}
@@ -142,8 +252,8 @@ export function InvestorLifePortfolioPanel({
           </div>
           {simState.homeValueMan > 0 && (
             <div
-              className={`flex justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 ${
-                inMobileSheet ? 'col-span-2' : ''
+              className={`flex justify-between gap-2 border-t border-[var(--border-hairline)] ${
+                inMobileSheet ? 'col-span-2 px-2.5 py-1.5' : 'pt-1.5'
               }`}
             >
               <dt className="text-[var(--ink-secondary)]">보유 주택 시세</dt>
@@ -153,7 +263,11 @@ export function InvestorLifePortfolioPanel({
             </div>
           )}
           {simState.mortgageDebtMan + simState.otherDebtMan > 0 && (
-            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+            <div
+              className={`flex justify-between gap-2 ${
+                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
+              }`}
+            >
               <dt className="text-[var(--ink-secondary)]">총 부채</dt>
               <dd className="font-semibold text-[var(--semantic-pressure)]">
                 -{formatKrwMan(simState.mortgageDebtMan + simState.otherDebtMan)}
@@ -161,7 +275,11 @@ export function InvestorLifePortfolioPanel({
             </div>
           )}
           {simState.annualPensionMan > 0 && (
-            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+            <div
+              className={`flex justify-between gap-2 ${
+                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
+              }`}
+            >
               <dt className="text-[var(--ink-secondary)]">연간 노후 연금</dt>
               <dd className="font-semibold text-[var(--semantic-benefit)]">
                 {formatKrwMan(simState.annualPensionMan)}
@@ -169,7 +287,11 @@ export function InvestorLifePortfolioPanel({
             </div>
           )}
           {simState.bioMaintenanceCostMan > 0 && (
-            <div className={`flex justify-between gap-2 ${inMobileSheet ? 'col-span-2' : ''}`}>
+            <div
+              className={`flex justify-between gap-2 ${
+                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
+              }`}
+            >
               <dt className="text-[var(--ink-secondary)]">
                 생체 연장 유지비 ({simState.bioAugmentLevel}단계)
               </dt>
@@ -186,20 +308,28 @@ export function InvestorLifePortfolioPanel({
               {depthTier === 'everyday' ? '돈 관리 방식 바로 바꾸기' : '자산 배분 프리셋 적용'}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              {adaptivePresets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  data-testid={`il-preset-${preset.id}`}
-                  onClick={() => onApplyPreset(preset.allocation, preset.label)}
-                  className="cursor-pointer rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-recessed)]/55 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-recessed)]"
-                >
-                  {preset.label}
-                </button>
-              ))}
+              {adaptivePresets.map((preset) => {
+                const active = isPresetActive(preset.allocation);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`il-preset-${preset.id}`}
+                    aria-pressed={active}
+                    onClick={() => onApplyPreset(preset.allocation, preset.label)}
+                    className={`min-h-9 cursor-pointer rounded-[2px] border px-2.5 py-1.5 text-[12px] font-semibold transition-colors lg:min-h-0 ${
+                      active
+                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden bg-[var(--surface-recessed)] lg:mt-3.5">
+            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)] lg:mt-3.5">
               {ALLOC_KEYS.map((key) => (
                 <div
                   key={key}
@@ -211,14 +341,18 @@ export function InvestorLifePortfolioPanel({
               ))}
             </div>
 
-            <div className="mt-2.5 space-y-1.5 lg:mt-3 lg:space-y-2">
+            <div className="mt-2.5 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] lg:mt-3">
               {ALLOC_KEYS.map((key) => {
                 const itemLabel = getAllocLabel(key);
+                const val = simState.allocation[key];
                 return (
-                  <div key={key} className="flex items-center justify-between gap-2 text-xs">
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                  >
                     <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
                       <span
-                        className="inline-block h-2 w-2"
+                        className="inline-block h-2 w-2 rounded-[2px]"
                         style={{ backgroundColor: ALLOC_BAR_COLORS[key] }}
                       />
                       {itemLabel}
@@ -228,8 +362,9 @@ export function InvestorLifePortfolioPanel({
                         type="button"
                         data-testid={`il-alloc-dec-${key}`}
                         aria-label={`${itemLabel} 비중 10% 줄이기`}
-                        onClick={() => onAdjustAllocation(key, -10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
+                        disabled={val <= 0}
+                        onClick={() => handleStepAllocation(key, -10)}
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)] disabled:cursor-not-allowed disabled:border-[var(--border-hairline)] disabled:bg-[var(--il-tint-soft)] disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7"
                       >
                         -
                       </button>
@@ -237,14 +372,15 @@ export function InvestorLifePortfolioPanel({
                         data-testid={`il-alloc-${key}`}
                         className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
                       >
-                        {simState.allocation[key]}%
+                        {val}%
                       </span>
                       <button
                         type="button"
                         data-testid={`il-alloc-inc-${key}`}
                         aria-label={`${itemLabel} 비중 10% 늘리기`}
-                        onClick={() => onAdjustAllocation(key, 10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[var(--border-hairline)] text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] lg:h-7 lg:w-7"
+                        disabled={val >= 100}
+                        onClick={() => handleStepAllocation(key, 10)}
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)] disabled:cursor-not-allowed disabled:border-[var(--border-hairline)] disabled:bg-[var(--il-tint-soft)] disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7"
                       >
                         +
                       </button>
@@ -265,66 +401,107 @@ export function InvestorLifePortfolioPanel({
       </section>
 
       {simState.age >= 20 && (
-        <section className={inMobileSheet ? 'border-t border-[var(--border-hairline)] pt-3' : 'px-5 py-4'}>
-          <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
-            <h3 className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
+        <section
+          ref={sectionRef}
+          className={inMobileSheet ? 'border-t border-[var(--border-hairline)] pt-3.5' : 'px-5 py-4'}
+        >
+          <div className="flex items-baseline justify-between gap-2 pb-2">
+            <h3
+              ref={housingHeadingRef}
+              tabIndex={-1}
+              data-testid="il-housing-heading"
+              className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]"
+            >
               {currentRegionMeta.shortLabel} 주거 관리
             </h3>
-            <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+            <span className="text-xs font-semibold text-[var(--accent-ink)]">
               {housingLabel}
             </span>
           </div>
 
           {simState.housing === 'owner' ? (
-            <div className="mt-3 space-y-2.5 text-[12.5px] tabular-num">
-              <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">주택 순자산</span>
-                <span className="font-bold text-[var(--ink-primary)]">
-                  {formatKrwMan(simState.homeValueMan - simState.mortgageDebtMan)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">남은 주택 대출</span>
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  {formatKrwMan(simState.mortgageDebtMan)}
-                </span>
-              </div>
+            <div className="space-y-2.5 text-[12.5px] tabular-num">
+              <dl className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]">
+                <div className="flex justify-between gap-2 px-2.5 py-1.5">
+                  <dt className="text-[var(--ink-secondary)]">주택 순자산</dt>
+                  <dd
+                    className={`font-bold ${
+                      homeEquityMan < 0
+                        ? 'text-[var(--semantic-pressure)]'
+                        : 'text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {formatKrwMan(homeEquityMan)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2 px-2.5 py-1.5">
+                  <dt className="text-[var(--ink-secondary)]">남은 주택 대출</dt>
+                  <dd className="font-semibold text-[var(--ink-primary)]">
+                    {formatKrwMan(simState.mortgageDebtMan)}
+                  </dd>
+                </div>
+              </dl>
               <button
+                key="quick-sell-home"
                 type="button"
                 data-testid="il-quick-sell-home"
                 onClick={onQuickSellHome}
-                className="mt-1 w-full cursor-pointer rounded-sm border border-[var(--border-strong)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-recessed)] lg:py-2"
+                className="w-full cursor-pointer rounded-[2px] border border-[var(--border-strong)] bg-[var(--il-tint-band)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] lg:py-2"
               >
                 보유 주택 매도 후 전세 전환
               </button>
             </div>
           ) : (
-            <div className="mt-3 space-y-2 text-[12.5px] tabular-num">
-              <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">현재 지역 평균 집값</span>
-                <span className="font-bold text-[var(--ink-primary)]">
-                  {formatKrwMan(buyHomeInfo.priceMan)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">
-                  {buyHomeInfo.requiredDownMan >= buyHomeInfo.priceMan
-                    ? '필요 현금 (전액)'
-                    : '필요 자기자본 35%'}
-                </span>
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  {formatKrwMan(buyHomeInfo.requiredDownMan)}
-                </span>
-              </div>
+            <div className="space-y-2.5 text-[12.5px] tabular-num">
+              <dl className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]">
+                <div className="flex justify-between gap-2 px-2.5 py-1.5">
+                  <dt className="text-[var(--ink-secondary)]">현재 지역 평균 집값</dt>
+                  <dd className="font-bold text-[var(--ink-primary)]">
+                    {formatKrwMan(buyHomeInfo.priceMan)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2 px-2.5 py-1.5">
+                  <dt className="text-[var(--ink-secondary)]">
+                    {buyHomeInfo.requiredDownMan >= buyHomeInfo.priceMan
+                      ? '필요 현금 (전액)'
+                      : '필요 자기자본 35%'}
+                  </dt>
+                  <dd className="font-semibold text-[var(--ink-primary)]">
+                    {formatKrwMan(buyHomeInfo.requiredDownMan)}
+                  </dd>
+                </div>
+                <div className="px-2.5 py-2">
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="text-[var(--ink-secondary)]">자기자본 준비율</span>
+                    <span className="font-semibold text-[var(--ink-primary)]">
+                      {formatKrwMan(buyHomeInfo.liquidAssetsMan, { compact: true })}{' '}
+                      <span className="font-mono-num text-[var(--ink-muted)]">
+                        ({downPaymentPct}%)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]">
+                    <div
+                      className={`h-full rounded-[2px] transition-[width] duration-200 ${
+                        downPaymentPct >= 100
+                          ? 'bg-[var(--semantic-benefit)]'
+                          : 'bg-[var(--accent-ink)]'
+                      }`}
+                      style={{ width: `${downPaymentPct}%` }}
+                    />
+                  </div>
+                </div>
+              </dl>
               <button
+                key="quick-buy-home"
                 type="button"
                 data-testid="il-quick-buy-home"
                 disabled={!buyHomeInfo.canBuy}
                 onClick={onQuickBuyHome}
-                className={`mt-1 w-full rounded-sm px-3 py-2.5 text-xs font-semibold transition-opacity lg:py-2 ${
+                className={`w-full rounded-[2px] px-3 py-2.5 text-xs font-semibold transition-opacity lg:py-2 ${
                   buyHomeInfo.canBuy
                     ? 'cursor-pointer bg-[var(--ink-primary)] text-[var(--surface-content)] hover:opacity-90'
-                    : 'cursor-not-allowed bg-[var(--surface-recessed)] text-[var(--ink-muted)]'
+                    : 'cursor-not-allowed border border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[var(--ink-muted)]'
                 }`}
               >
                 {buyHomeInfo.canBuy

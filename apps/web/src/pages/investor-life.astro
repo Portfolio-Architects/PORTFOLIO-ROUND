@@ -128,105 +128,127 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <section
       data-testid="investor-life-guide-section"
       aria-label="생애주기 투자와 한국 가구 자산 가이드"
-      class="border-t border-[var(--border-hairline)] pt-9"
     >
-      <div class="mx-auto max-w-[74ch]">
-        <div class="editorial-prose" set:html={part1.html} />
-
-        <AdSlot texts={texts} placement="detail" />
-
-        <div class="editorial-prose" set:html={part2.html} />
-
-        <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
-        <section
-          aria-label="자주 묻는 질문"
-          class="mt-10 border-t border-[var(--border-hairline)] pt-8"
-        >
-          <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
-            자주 묻는 질문
-          </h2>
-          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-            {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => (
-              <details class="group py-4">
-                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
-                  <span class="break-keep">{faq.question}</span>
-                  <span
-                    aria-hidden="true"
-                    class="shrink-0 text-xs text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
-                  >
-                    ▼
-                  </span>
-                </summary>
-                <p class="mt-2.5 break-keep text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
-                  {faq.answer}
-                </p>
-              </details>
-            ))}
+      <div
+        data-il-guide-folio
+        class="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-6 sm:px-8 sm:py-9 lg:px-10"
+      >
+        <div class="mx-auto max-w-[68ch]">
+          <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-3 text-xs">
+            <span class="font-bold text-[var(--accent-ink)]">생애 자산 가이드</span>
+            <span class="text-[var(--ink-muted)]">
+              <span class="font-mono-num">1900</span>~<span class="font-mono-num">2150</span> 한국 가구 흐름
+            </span>
           </div>
-        </section>
 
-        <AdSlot texts={texts} placement="detail" />
+          <div
+            class="editorial-prose [&_td:first-child]:whitespace-nowrap"
+            set:html={part1.html}
+          />
+
+          <AdSlot texts={texts} placement="detail" />
+
+          <div class="editorial-prose" set:html={part2.html} />
+
+          <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
+          <section
+            aria-label="자주 묻는 질문"
+            class="mt-10 border-t border-[var(--border-ink)] pt-7"
+          >
+            <h2 class="font-editorial-serif text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+              자주 묻는 질문
+            </h2>
+            <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]">
+              {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => (
+                <details class="group transition-colors open:bg-[var(--il-dio-wall)]">
+                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3.5 text-[14.5px] font-bold leading-normal text-[var(--ink-primary)] sm:px-4 sm:py-4 sm:text-base [&::-webkit-details-marker]:hidden">
+                    <span class="break-keep">{faq.question}</span>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      class="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180 group-open:text-[var(--accent-ink)]"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
+                  </summary>
+                  <p class="break-keep px-3 pb-3.5 text-[13.5px] leading-[1.8] text-[var(--ink-secondary)] sm:px-4 sm:pb-4 sm:text-sm">
+                    {faq.answer}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </section>
+
+          <AdSlot texts={texts} placement="detail" />
+        </div>
       </div>
     </section>
 
     <!-- Tier 3: Calculators Cross-Links & Related Research Briefings -->
     <section
       aria-label="절세 계산기와 관련 리서치 노트"
-      class="border-t border-[var(--border-hairline)] pt-9"
+      class="space-y-10"
     >
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
-          함께 쓰는 투자 계산기
-        </h2>
-        <a
-          href="/tools"
-          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-        >
-          계산기 전체 보기
-        </a>
-      </div>
+      <div>
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-editorial-serif text-lg font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+            함께 쓰는 투자 계산기
+          </h2>
+          <a
+            href="/tools"
+            class="-my-2 inline-flex min-h-9 items-center py-2 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            계산기 전체 보기
+          </a>
+        </div>
 
-      <div class="mt-4 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] md:grid-cols-2 md:divide-x md:divide-y-0">
-        <a
-          href="/tools/us-stock-tax"
-          class="group block py-4 transition-colors duration-150 hover:bg-[var(--surface-recessed)]/55 md:px-5 md:py-5 md:first:pl-2"
-        >
-          <div class="flex items-baseline justify-between gap-2">
-            <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-              해외주식 양도소득세 계산기
-            </h3>
-            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
-          </div>
-          <p class="mt-1.5 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
-            손익통산, 분할 익절, 배우자 증여 절세액 계산
-          </p>
-        </a>
+        <div class="mt-3.5 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] md:grid-cols-2 md:divide-x md:divide-y-0">
+          <a
+            href="/tools/us-stock-tax"
+            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-6 sm:py-5"
+          >
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                해외주식 양도소득세 계산기
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+              손익통산, 분할 익절, 배우자 증여 절세액 계산
+            </p>
+          </a>
 
-        <a
-          href="/tools/tax-saving-accounts"
-          class="group block py-4 transition-colors duration-150 hover:bg-[var(--surface-recessed)]/55 md:px-5 md:py-5 md:last:pr-2"
-        >
-          <div class="flex items-baseline justify-between gap-2">
-            <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-              절세계좌 시뮬레이터
-            </h3>
-            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
-          </div>
-          <p class="mt-1.5 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
-            4가지 계좌 전략의 세후 실수령액 비교
-          </p>
-        </a>
+          <a
+            href="/tools/tax-saving-accounts"
+            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-6 sm:py-5"
+          >
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                절세계좌 시뮬레이터
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+              4가지 계좌 전략의 세후 실수령액 비교
+            </p>
+          </a>
+        </div>
       </div>
 
       {relatedBriefings.length > 0 && (
-        <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
+        <div class="border-t border-[var(--border-ink)] pt-8">
           <div class="flex items-baseline justify-between gap-2">
-            <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif text-lg font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
               관련 리서치 노트
             </h2>
             <a
               href="/research"
-              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+              class="-my-2 inline-flex min-h-9 items-center py-2 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
             >
               리서치 전체 보기
             </a>
@@ -250,11 +272,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                       읽는 시간 <span class="font-mono-num">{item.readingMinutes}</span>분
                     </span>
                   </div>
-                  <h3 class="font-editorial-serif mt-1.5 break-keep text-[15.5px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                  <h3 class="font-editorial-serif mt-1.5 break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
                     {item.title}
                   </h3>
                   {item.excerpt && (
-                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.65] text-[var(--ink-secondary)]">
+                    <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
                       {item.excerpt}
                     </p>
                   )}

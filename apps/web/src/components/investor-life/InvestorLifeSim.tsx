@@ -426,7 +426,7 @@ export function InvestorLifeSim({
         const reducedMotion =
           typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const delayMs = reducedMotion ? 450 : 900;
+        const delayMs = reducedMotion ? 450 : 1150;
         isAutoAdvancingRef.current = true;
         setIsAutoAdvancing(true);
         const expectedTurnCount = next.turnCount;
@@ -454,10 +454,6 @@ export function InvestorLifeSim({
 
   const handleFlushAutoAdvance = useCallback(() => {
     if (!isAutoAdvancingRef.current) return;
-    executeAdvanceDefaultYears();
-  }, [executeAdvanceDefaultYears]);
-
-  const handleSkipRemainingAndAdvance = useCallback(() => {
     executeAdvanceDefaultYears();
   }, [executeAdvanceDefaultYears]);
 
@@ -587,10 +583,12 @@ export function InvestorLifeSim({
             pendingBeat={pendingBeat}
             stageReaction={stageReaction}
             isAutoAdvancing={isAutoAdvancing}
-            onDismissBeat={() => setPendingBeat(null)}
+            onDismissBeat={() => {
+              setPendingBeat(null);
+              setStageReaction(null);
+            }}
             onChoose={handleChoose}
             onRunHubAction={handleRunHubAction}
-            onSkipRemainingAndAdvance={handleSkipRemainingAndAdvance}
             onFlushAutoAdvance={handleFlushAutoAdvance}
             onApplyPreset={handleApplyPreset}
             onAdjustAllocation={handleAdjustAllocation}

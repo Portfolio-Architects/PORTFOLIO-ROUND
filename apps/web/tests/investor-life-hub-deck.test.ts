@@ -354,7 +354,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
     expect(sawParentPassMilestone).toBe(true);
   });
 
-  it('2번째 선택이 분기 이벤트(결혼 제안)를 열면 turnMode=event로 즉시 전환되고, 결정 후 성인 허브(actionsRemaining=2)로 복귀하며 지방 주택 타일 제목이 12자 이내로 간결하다', () => {
+  it('분기 이벤트(결혼 제안)를 열면 turnMode=event로 즉시 전환되고, 결정 후 성인 허브(actionsRemaining=1)로 복귀하며 지방 주택 타일 제목이 12자 이내로 간결하다', () => {
     const adult20 = driveToAdultHub(20260401);
     const proposeReady: LifeSimState = {
       ...adult20,
@@ -367,7 +367,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
       cashMan: 30_000,
       annualIncomeMan: 6_000,
       actionsRemaining: 1,
-      usedActionIdsThisPeriod: ['career_work_hard'],
+      usedActionIdsThisPeriod: [],
       relationships: adult20.relationships.map((m) =>
         m.id === 'partner'
           ? { ...m, status: 'active', roleLabel: '연인', closeness: 78, lastInteractedAge: 28 }
@@ -393,7 +393,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
     );
     const afterWeddingChoice = resolveYearlyChoice(afterPropose, eventChoices[0]!.id);
     expect(afterWeddingChoice.turnMode).toBe('hub');
-    expect(afterWeddingChoice.actionsRemaining).toBe(2);
+    expect(afterWeddingChoice.actionsRemaining).toBe(1);
   });
 
   it('완료된 생체 연장(growth_bio_clinic) 타일이 다음 단계(2단계)로 변질되지 않고 원래 클릭한 단계(1단계)로 완료 유지된다', () => {
@@ -583,6 +583,266 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
           if (st.year < 1988) expect(text, `${st.year}:${view.id}`).not.toMatch(/연금/);
         }
       }
+    }
+  });
+
+  it('Cycle 10 반복 차단·붙박이 해제·구버전 호환·상황형 타일 변주·서사 교차 리듬을 검증한다', () => {
+    const adult20 = driveToAdultHub(20260401);
+
+    // 1. Legacy deserialized state without recentHubActionIds / hubPeriodsCompleted works cleanly
+    const legacyState: LifeSimState = {
+      ...adult20,
+      recentHubActionIds: undefined,
+      hubPeriodsCompleted: undefined,
+    };
+    const legacyDeck = buildCuratedHubDeck(legacyState);
+    expect(legacyDeck.primaryTiles).toHaveLength(6);
+
+    // 2. Back-to-back repetition blocking: last 1~2 executed hub actions stay out of primary 6 tiles (still in overflow/relations)
+    const workerBase: LifeSimState = {
+      ...adult20,
+      age: 33,
+      year: 2016,
+      career: 'conglomerate',
+      careerTitle: '대기업 과장',
+      housing: 'jeonse',
+      cashMan: 6_000,
+      annualIncomeMan: 6_800,
+      otherDebtMan: 1_800,
+      stats: { career: 64, literacy: 62, happiness: 64, health: 66 },
+      flags: ['married'],
+      relationships: adult20.relationships.map((m) => ({
+        ...m,
+        status: 'active',
+        closeness: 72,
+        lastInteractedAge: 32,
+      })),
+    };
+    const afterOne = performHubAction(workerBase, 'career_work_hard');
+    expect(afterOne.recentHubActionIds).toEqual(['career_work_hard']);
+    const nextPeriodAfterOne: LifeSimState = {
+      ...afterOne,
+      actionsRemaining: 1,
+      usedActionIdsThisPeriod: [],
+      hubPeriodsCompleted: 1,
+    };
+    const deckAfterOne = buildCuratedHubDeck(nextPeriodAfterOne);
+    expect(deckAfterOne.primaryTiles.map((t) => t.action.id)).not.toContain('career_work_hard');
+    expect(deckAfterOne.overflowActions.some((a) => a.id === 'career_work_hard')).toBe(true);
+
+    const afterTwo = performHubAction(nextPeriodAfterOne, 'growth_study_finance');
+    expect(afterTwo.recentHubActionIds).toEqual(['growth_study_finance', 'career_work_hard']);
+    const nextPeriodAfterTwo: LifeSimState = {
+      ...afterTwo,
+      actionsRemaining: 1,
+      usedActionIdsThisPeriod: [],
+      hubPeriodsCompleted: 2,
+    };
+    const deckAfterTwo = buildCuratedHubDeck(nextPeriodAfterTwo);
+    const idsAfterTwo = deckAfterTwo.primaryTiles.map((t) => t.action.id);
+    expect(idsAfterTwo).not.toContain('growth_study_finance');
+    expect(idsAfterTwo).not.toContain('career_work_hard');
+
+    // 3. Anti-sticky cadence: ignored conditional opportunities (debt repay, home buy, pivot, bio clinic, rest, child plan) never freeze a slot for 4+ straight periods
+    const stickyProbes: Array<{ name: string; actionId: string; state: LifeSimState }> = [
+      {
+        name: '대출 상환 붙박이 해제',
+        actionId: 'assets_repay_debt',
+        state: { ...workerBase, housing: 'owner', homeValueMan: 42_000, otherDebtMan: 2_200 },
+      },
+      {
+        name: '내 집 마련 붙박이 해제',
+        actionId: 'assets_buy_home',
+        state: { ...workerBase, housing: 'jeonse', cashMan: 40_000, otherDebtMan: 0 },
+      },
+      {
+        name: '이직 기회 붙박이 해제',
+        actionId: 'career_pivot_corporate',
+        state: { ...workerBase, career: 'sme_office', flags: [] },
+      },
+      {
+        name: '생체 연장 붙박이 해제',
+        actionId: 'growth_bio_clinic',
+        state: { ...workerBase, age: 62, year: 2060, career: 'retired', cashMan: 20_000, bioAugmentLevel: 0 },
+      },
+      {
+        name: '휴식 강제 붙박이 해제',
+        actionId: 'career_rest',
+        state: { ...workerBase, stats: { career: 64, literacy: 62, happiness: 42, health: 44 } },
+      },
+      {
+        name: '자녀 계획 붙박이 해제',
+        actionId: 'rel_plan_child',
+        state: { ...workerBase, flags: ['married'] },
+      },
+      {
+        name: '52세 이상 저체력 직장인 운동 붙박이 해제',
+        actionId: 'growth_exercise_health',
+        state: {
+          ...workerBase,
+          age: 55,
+          year: 2037,
+          career: 'conglomerate',
+          stats: { career: 65, literacy: 60, happiness: 45, health: 45 },
+        },
+      },
+      {
+        name: '소원한 아버지 인연 칸 붙박이 해제',
+        actionId: 'rel_care_father',
+        state: {
+          ...workerBase,
+          age: 38,
+          year: 2021,
+          flags: ['married', 'has_child'],
+          relationships: workerBase.relationships.map((m) =>
+            m.id === 'father'
+              ? { ...m, status: 'active', closeness: 42, lastInteractedAge: 0 }
+              : { ...m, status: 'active', closeness: 74, lastInteractedAge: 37 },
+          ),
+        },
+      },
+    ];
+    for (const probe of stickyProbes) {
+      let maxRun = 0;
+      let curRun = 0;
+      let totalSeen = 0;
+      for (let p = 0; p < 9; p += 1) {
+        const deck = buildCuratedHubDeck({ ...probe.state, hubPeriodsCompleted: p });
+        const present = deck.primaryTiles.some((t) => t.action.id === probe.actionId);
+        if (present) {
+          totalSeen += 1;
+          curRun += 1;
+          if (curRun > maxRun) maxRun = curRun;
+        } else {
+          curRun = 0;
+        }
+      }
+      expect(totalSeen, `${probe.name} should still appear periodically`).toBeGreaterThanOrEqual(2);
+      expect(totalSeen, `${probe.name} should not lock every turn`).toBeLessThan(9);
+      expect(maxRun, `${probe.name} max consecutive run`).toBeLessThanOrEqual(2);
+    }
+
+    // 3b. Extreme legacy save edge case (student, 0 cash, high debt, critical health, all relations passed) still builds 6 unique enabled tiles
+    const extremeLegacy: LifeSimState = {
+      ...adult20,
+      career: 'student',
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 5_000,
+      annualLivingCostMan: 1_500,
+      stats: { career: 10, literacy: 10, happiness: 10, health: 10 },
+      recentHubActionIds: undefined,
+      hubPeriodsCompleted: undefined,
+      relationships: adult20.relationships.map((m) => ({ ...m, status: 'passed' })),
+    };
+    const extremeDeck = buildCuratedHubDeck(extremeLegacy);
+    expect(extremeDeck.primaryTiles).toHaveLength(6);
+    expect(new Set(extremeDeck.primaryTiles.map((t) => t.action.id)).size).toBe(6);
+
+    // 4. Situational tile variations across crash / boom / high-rate / high-inflation / era / family + era/age truthfulness
+    const viewWork = getAvailableHubActions(workerBase).find((a) => a.id === 'career_work_hard')!;
+    const crashWork = decorateHubActionTile(viewWork, {
+      ...workerBase,
+      currentMarket: { ...workerBase.currentMarket, regime: 'crash' },
+    });
+    const boomWork = decorateHubActionTile(viewWork, {
+      ...workerBase,
+      currentMarket: { ...workerBase.currentMarket, regime: 'expansion' },
+    });
+    const aiWork = decorateHubActionTile(viewWork, {
+      ...workerBase,
+      year: 2032,
+      currentMarket: { ...workerBase.currentMarket, year: 2032, regime: 'sideways' },
+    });
+    expect(new Set([crashWork.shortTitle, boomWork.shortTitle, aiWork.shortTitle]).size).toBe(3);
+
+    const viewFinance = getAvailableHubActions(workerBase).find((a) => a.id === 'growth_study_finance')!;
+    const crashFin = decorateHubActionTile(viewFinance, {
+      ...workerBase,
+      currentMarket: { ...workerBase.currentMarket, regime: 'crash' },
+    });
+    const rateFin = decorateHubActionTile(viewFinance, {
+      ...workerBase,
+      currentMarket: { ...workerBase.currentMarket, regime: 'rate_shock', loanRatePct: 9.5 },
+    });
+    const boomFin = decorateHubActionTile(viewFinance, {
+      ...workerBase,
+      currentMarket: { ...workerBase.currentMarket, regime: 'expansion' },
+    });
+    expect(new Set([crashFin.shortTitle, rateFin.shortTitle, boomFin.shortTitle]).size).toBe(3);
+
+    // Age 28~29 growth_open_arc never mislabels as 30대
+    for (const youngAge of [28, 29]) {
+      const youngState: LifeSimState = { ...workerBase, age: youngAge, year: 2011 };
+      const arcView = getAvailableHubActions(youngState).find((a) => a.id === 'growth_open_arc')!;
+      const arcTile = decorateHubActionTile(arcView, youngState);
+      expect(arcTile.shortTitle).not.toContain('30대');
+    }
+
+    // Pre-1975 crash era never leaks modern stock/smartphone idioms (폭락장, 장세, 소식을 끄고)
+    const historicCrash: LifeSimState = {
+      ...workerBase,
+      age: 34,
+      year: 1929,
+      career: 'startup_founder',
+      currentMarket: { ...workerBase.currentMarket, year: 1929, regime: 'crash' },
+    };
+    for (const view of getAvailableHubActions(historicCrash)) {
+      const tile = decorateHubActionTile(view, historicCrash);
+      expect(`${tile.shortTitle} ${tile.shortSub}`, `${view.id} 1929 crash`).not.toMatch(
+        /폭락장|장세|소식을 끄고/,
+      );
+    }
+
+    // 1997 IMF rate shock varies career_side_hustle copy instead of freezing on 1975~2005 static copy
+    const imfState: LifeSimState = {
+      ...workerBase,
+      age: 42,
+      year: 1997,
+      currentMarket: {
+        ...workerBase.currentMarket,
+        year: 1997,
+        regime: 'rate_shock',
+        loanRatePct: 14,
+        inflationPct: 7.5,
+      },
+    };
+    const calm1995State: LifeSimState = {
+      ...workerBase,
+      age: 40,
+      year: 1995,
+      currentMarket: {
+        ...workerBase.currentMarket,
+        year: 1995,
+        regime: 'sideways',
+        loanRatePct: 6,
+        inflationPct: 4,
+      },
+    };
+    const sideImf = decorateHubActionTile(
+      getAvailableHubActions(imfState).find((a) => a.id === 'career_side_hustle')!,
+      imfState,
+    );
+    const sideCalm = decorateHubActionTile(
+      getAvailableHubActions(calm1995State).find((a) => a.id === 'career_side_hustle')!,
+      calm1995State,
+    );
+    expect(sideImf.shortTitle).not.toBe(sideCalm.shortTitle);
+
+    // 5. Tight narrative crossing guarantee: when cyclesSinceLastEvent >= 1 and unseen events exist, advanceLifeYears pops an event
+    const readyPop: LifeSimState = {
+      ...workerBase,
+      age: 33,
+      year: 2016,
+      cyclesSinceLastEvent: 1,
+      actionsRemaining: 0,
+    };
+    const afterPop = advanceLifeYears(readyPop, 3);
+    if (afterPop.phase === 'playing') {
+      expect(afterPop.turnMode).toBe('event');
+      expect(afterPop.currentEvent).not.toBeNull();
     }
   });
 });

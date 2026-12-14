@@ -174,46 +174,53 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     const init = startPlayingLife(createInitialLifeState(20260401));
     const { state: adult } = driveActiveRpgToAdultHub(init);
     expect(adult.turnMode).toBe('hub');
-    expect(adult.actionsRemaining).toBe(2);
+    expect(adult.actionsRemaining).toBe(1);
+    expect(ACTIONS_PER_PERIOD).toBe(1);
 
     // Every axis provides playable actions at age 20
     for (const axis of ['career', 'assets', 'relations', 'growth'] as const) {
       expect(getAvailableHubActions(adult, axis).length).toBeGreaterThanOrEqual(2);
     }
 
-    // Action 1: get first job -> activates mentor + updates career + ledger conservation
+    // Core action: get first job -> activates mentor + updates career + ledger conservation + records recentHubActionIds
     const afterJob = performHubAction(adult, 'career_first_job');
-    expect(afterJob.actionsRemaining).toBe(1);
+    expect(afterJob.actionsRemaining).toBe(0);
+    expect(afterJob.recentHubActionIds).toEqual(['career_first_job']);
     expect(afterJob.career).not.toBe('student');
     expect(afterJob.annualIncomeMan).toBeGreaterThan(0);
     expect(getRelationCloseness(afterJob.relationships, 'mentor')).toBeGreaterThan(0);
     expect(auditTurnLedgerAndBeatConsistency(adult, afterJob, null)).toEqual([]);
 
-    // Same action cannot be repeated in the same period
+    // Same action and 2nd action in the same period are blocked cleanly until time advances
     expect(performHubAction(afterJob, 'career_first_job')).toBe(afterJob);
+    expect(performHubAction(afterJob, 'growth_exercise_health')).toBe(afterJob);
 
-    // Action 2: meet new partner -> activates partner + raises ties
-    const tiesBefore = deriveLifeStatusProfile(afterJob).ties;
-    const afterPartner = performHubAction(afterJob, 'rel_find_partner');
+    // On a fresh period, meeting a new partner activates partner + raises ties + keeps recent history (max 2)
+    const freshForPartner: LifeSimState = {
+      ...afterJob,
+      actionsRemaining: ACTIONS_PER_PERIOD,
+      usedActionIdsThisPeriod: [],
+    };
+    const tiesBefore = deriveLifeStatusProfile(freshForPartner).ties;
+    const afterPartner = performHubAction(freshForPartner, 'rel_find_partner');
     expect(afterPartner.actionsRemaining).toBe(0);
+    expect(afterPartner.recentHubActionIds).toEqual(['rel_find_partner', 'career_first_job']);
     expect(getRelationCloseness(afterPartner.relationships, 'partner')).toBeGreaterThan(0);
     expect(deriveLifeStatusProfile(afterPartner).ties).toBeGreaterThanOrEqual(tiesBefore);
-    expect(auditTurnLedgerAndBeatConsistency(afterJob, afterPartner, null)).toEqual([]);
+    expect(auditTurnLedgerAndBeatConsistency(freshForPartner, afterPartner, null)).toEqual([]);
 
-    // 3rd action in same period is blocked cleanly until time advances
-    expect(performHubAction(afterPartner, 'growth_exercise_health')).toBe(afterPartner);
-
-    // Variable time pacing: 20~49 allows [1, 2], 50+ allows [3, 5] (default 3 in 50~74, 5 in 75+)
-    expect(getDefaultTimeStepYears(25)).toBe(2);
-    expect(getAllowedTimeSteps(25)).toEqual([1, 2]);
-    expect(getDefaultTimeStepYears(55)).toBe(3);
+    // Compressed time pacing: 20~49 default +3y ([1, 3]), 50~74 default +4y, 75+ default +5y ([4, 5])
+    expect(getDefaultTimeStepYears(25)).toBe(3);
+    expect(getAllowedTimeSteps(25)).toEqual([1, 3]);
+    expect(getDefaultTimeStepYears(55)).toBe(4);
     expect(getDefaultTimeStepYears(80)).toBe(5);
-    expect(getAllowedTimeSteps(55)).toEqual([3, 5]);
+    expect(getAllowedTimeSteps(55)).toEqual([4, 5]);
 
-    // Advance 2 years -> settles market/cashflow/relationships cleanly
-    const afterAdvance = advanceLifeYears(afterPartner, 2);
+    // Advance default 3 years -> settles market/cashflow/relationships cleanly & increments hubPeriodsCompleted
+    const afterAdvance = advanceLifeYears(afterPartner, 3);
     expect(afterAdvance.age).toBeGreaterThanOrEqual(afterPartner.age + 1);
-    expect(afterAdvance.age).toBeLessThanOrEqual(afterPartner.age + 2);
+    expect(afterAdvance.age).toBeLessThanOrEqual(afterPartner.age + 3);
+    expect(afterAdvance.hubPeriodsCompleted).toBe((afterPartner.hubPeriodsCompleted ?? 0) + 1);
     expect(auditTurnLedgerAndBeatConsistency(afterPartner, afterAdvance, null)).toEqual([]);
   });
 
@@ -228,7 +235,7 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
       ...base,
       turnMode: 'hub',
       currentEvent: null,
-      actionsRemaining: 2,
+      actionsRemaining: ACTIONS_PER_PERIOD,
       age: 29,
       year: 1996,
       career: 'conglomerate',
@@ -355,7 +362,7 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     // Divorced player proposing marriage after raising closeness actually remarries (never silent no-op)
     const readyRemarry: LifeSimState = {
       ...afterNewPartner,
-      actionsRemaining: 2,
+      actionsRemaining: ACTIONS_PER_PERIOD,
       usedActionIdsThisPeriod: [],
       relationships: afterNewPartner.relationships.map((m) =>
         m.id === 'partner' ? { ...m, closeness: 76 } : m,
@@ -966,7 +973,7 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     const bioZeroCash: LifeSimState = {
       ...base,
       turnMode: 'hub',
-      actionsRemaining: 2,
+      actionsRemaining: ACTIONS_PER_PERIOD,
       age: 62,
       year: 2070,
       career: 'retired',
@@ -990,7 +997,7 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     const underwaterRuralMover: LifeSimState = {
       ...base,
       turnMode: 'hub',
-      actionsRemaining: 2,
+      actionsRemaining: ACTIONS_PER_PERIOD,
       age: 48,
       year: 2032,
       career: 'sme_office',

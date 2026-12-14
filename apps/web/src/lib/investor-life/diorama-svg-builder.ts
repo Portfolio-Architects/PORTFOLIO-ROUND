@@ -21,6 +21,7 @@ import {
   MAKER_STAGE_VIEWBOX,
   PORTRAIT_VIEWBOX,
 } from './diorama-portrait-svg.js';
+import { buildDioramaFxNodes } from './diorama-fx-svg.js';
 import {
   buildAssetStanceWallNodes,
   buildCareerWorkspaceNodes,
@@ -28,6 +29,9 @@ import {
   buildHabitTracePropsNodes,
   buildRightFurnitureAndWellnessNodes,
 } from './diorama-room-props-svg.js';
+import { buildLifeVenueNodes } from './diorama-venues-life.js';
+import { buildVenueLightingLayer } from './diorama-venues-shared.js';
+import { buildWorkVenueNodes } from './diorama-venues-work.js';
 import {
   DIORAMA_CSS_PALETTE,
   DIORAMA_LIGHT_PALETTE,
@@ -85,40 +89,48 @@ function resolveAdultStage(ageStage: DioramaAgeStage): DioramaAgeStage {
     : 'young_adult';
 }
 
-function buildCeilingAndLampNodes(spec: DioramaSceneSpec, p: DioramaPalette): SvgNode[] {
-  const ink = p.ink;
-  const nodes: SvgNode[] = [
+function buildCeilingShellNodes(p: DioramaPalette): SvgNode[] {
+  return [
     R(-700, -420, 2120, 462, p.wallAlt, undefined, undefined, undefined, { fillOpacity: 0.55 }),
+    L(-700, 36, 1420, 36, p.floorLine, 0.9, false, { strokeOpacity: 0.42 }),
     L(-700, 42, 1420, 42, p.floorLine, 1.4),
   ];
+}
 
+function buildCeilingLampNodes(spec: DioramaSceneSpec, p: DioramaPalette): SvgNode[] {
+  const ink = p.ink;
   if (spec.roomTier === 'bio_sanctuary') {
-    nodes.push(
+    return [
+      E(360, 32, 54, 11, p.sage, undefined, undefined, { fillOpacity: 0.14 }),
       L(360, -420, 360, 24, p.sage, 1.8),
       E(360, 30, 46, 7, p.lamp, p.sage, 1.8, { fillOpacity: 0.72 }),
-    );
-  } else if (spec.roomTier === 'penthouse_estate') {
-    nodes.push(
+    ];
+  }
+  if (spec.roomTier === 'penthouse_estate') {
+    return [
+      E(360, 33, 52, 9, p.ochre, undefined, undefined, { fillOpacity: 0.16 }),
+      E(320, 34, 15, 4.5, p.ochre, undefined, undefined, { fillOpacity: 0.14 }),
+      E(400, 34, 15, 4.5, p.ochre, undefined, undefined, { fillOpacity: 0.14 }),
       L(360, -420, 360, 22, ink, 2.0),
       L(312, 22, 408, 22, p.ochre, 2.2, true),
       C(320, 30, 6.5, p.ochre, ink, 1.4),
       C(360, 31, 7.5, p.ochre, ink, 1.4),
       C(400, 30, 6.5, p.ochre, ink, 1.4),
-    );
-  } else if (spec.roomTier === 'hanok_floor') {
-    nodes.push(
+    ];
+  }
+  if (spec.roomTier === 'hanok_floor') {
+    return [
+      E(360, 47, 26, 7, p.ochre, undefined, undefined, { fillOpacity: 0.2 }),
       L(360, -420, 360, 20, p.windowFrame, 2.0),
       R(344, 20, 32, 26, p.lamp, p.windowFrame, 1.8, 4),
       L(360, 20, 360, 46, p.windowFrame, 1.1),
-    );
-  } else {
-    nodes.push(
-      L(360, -420, 360, 22, ink, 1.8),
-      P('M 336 42 L 348 22 L 372 22 L 384 42 Z', p.lamp, ink, 1.6, J),
-    );
+    ];
   }
-
-  return nodes;
+  return [
+    E(360, 44, 24, 6, p.ochre, undefined, undefined, { fillOpacity: 0.22 }),
+    L(360, -420, 360, 22, ink, 1.8),
+    P('M 336 42 L 348 22 L 372 22 L 384 42 Z', p.lamp, ink, 1.6, J),
+  ];
 }
 
 function buildEraWindowNodes(
@@ -144,7 +156,7 @@ function buildEraWindowNodes(
 
   const skyFill =
     lighting === 'night_study'
-      ? p.slate
+      ? p.skyNight
       : effectiveWeather === 'storm'
         ? p.skyStorm
         : effectiveWeather === 'sunset'
@@ -156,10 +168,8 @@ function buildEraWindowNodes(
   const insideChildren: SvgNode[] = [R(rect.x, rect.y, rect.w, rect.h, skyFill)];
 
   if (lighting === 'night_study') {
+    const starX = (ratio: number) => Number((rect.x + rect.w * ratio).toFixed(1));
     insideChildren.push(
-      R(rect.x, rect.y, rect.w, rect.h, p.faceInk, undefined, undefined, undefined, {
-        fillOpacity: 0.52,
-      }),
       P(
         `M ${rect.x + rect.w - 48} ${rect.y + 27} A 11.5 11.5 0 1 0 ${rect.x + rect.w - 42} ${rect.y + 46} A 10.6 10.6 0 1 1 ${rect.x + rect.w - 48} ${rect.y + 27} Z`,
         p.ochre,
@@ -167,18 +177,18 @@ function buildEraWindowNodes(
         undefined,
         { fillOpacity: 0.95 },
       ),
-      C(rect.x + 42, rect.y + 30, 1.7, p.paperWhite, undefined, undefined, { fillOpacity: 0.88 }),
-      C(rect.x + 92, rect.y + 44, 1.4, p.paperWhite, undefined, undefined, { fillOpacity: 0.82 }),
-      C(rect.x + 148, rect.y + 26, 1.6, p.ochre, undefined, undefined, { fillOpacity: 0.92 }),
-      C(rect.x + 196, rect.y + 42, 1.3, p.paperWhite, undefined, undefined, { fillOpacity: 0.78 }),
+      C(starX(0.14), rect.y + 26, 1.7, p.paperWhite, undefined, undefined, { fillOpacity: 0.88 }),
+      C(starX(0.36), rect.y + 40, 1.4, p.paperWhite, undefined, undefined, { fillOpacity: 0.82 }),
+      C(starX(0.43), rect.y + 22, 1.3, p.paperWhite, undefined, undefined, { fillOpacity: 0.78 }),
+      C(starX(0.67), rect.y + 24, 1.6, p.ochre, undefined, undefined, { fillOpacity: 0.92 }),
     );
   } else if (effectiveWeather === 'sunset') {
     insideChildren.push(
       R(rect.x, rect.y + rect.h - 56, rect.w, 56, p.coralSoft, undefined, undefined, undefined, {
         fillOpacity: 0.45,
       }),
-      C(rect.x + rect.w - 58, rect.y + 44, 16, p.paperWhite, undefined, undefined, {
-        fillOpacity: 0.78,
+      C(rect.x + rect.w - 48, rect.y + 36, 13.5, p.paperWhite, undefined, undefined, {
+        fillOpacity: 0.82,
       }),
     );
   } else if (effectiveWeather === 'clear') {
@@ -193,7 +203,7 @@ function buildEraWindowNodes(
         { fillOpacity: lighting === 'morning_fresh' ? 0.92 : 0.82 },
       ),
       P(
-        `M ${rect.x + 36} ${rect.y + 40} C ${rect.x + 44} ${rect.y + 28} ${rect.x + 68} ${rect.y + 28} ${rect.x + 76} ${rect.y + 40} C ${rect.x + 84} ${rect.y + 40} ${rect.x + 84} ${rect.y + 50} ${rect.x + 72} ${rect.y + 50} L ${rect.x + 36} ${rect.y + 50} Z`,
+        `M ${rect.x + 26} ${rect.y + 40} C ${rect.x + 33} ${rect.y + 29} ${rect.x + 54} ${rect.y + 29} ${rect.x + 61} ${rect.y + 40} C ${rect.x + 68} ${rect.y + 40} ${rect.x + 68} ${rect.y + 50} ${rect.x + 58} ${rect.y + 50} L ${rect.x + 26} ${rect.y + 50} Z`,
         p.paperWhite,
         undefined,
         undefined,
@@ -205,11 +215,13 @@ function buildEraWindowNodes(
   insideChildren.push(...theme.buildSkylineNodes(spec, rect, p));
 
   if (effectiveWeather === 'storm' && lighting !== 'night_study') {
-    for (let i = 0; i < 9; i += 1) {
-      const rx1 = rect.x + 26 + i * 34;
-      const dy = (i % 2) * 18;
+    const rainCount = isPanoramic ? 10 : 8;
+    const rainSpan = rect.w - 48;
+    for (let i = 0; i < rainCount; i += 1) {
+      const rx1 = Number((rect.x + 30 + (rainSpan * i) / (rainCount - 1)).toFixed(1));
+      const dy = (i % 3) * 14;
       insideChildren.push(
-        L(rx1, rect.y + 18 + dy, rx1 - 14, rect.y + 58 + dy, p.inkSoft, 1.5, true, {
+        L(rx1, rect.y + 16 + dy, Number((rx1 - 12).toFixed(1)), rect.y + 54 + dy, p.inkSoft, 1.45, true, {
           strokeOpacity: 0.55,
         }),
       );
@@ -238,7 +250,21 @@ function buildEraWindowNodes(
       E(116, 334, 86, 26, p.ochre, undefined, undefined, { fillOpacity: 0.14 }),
     );
   } else if (lighting === 'cozy_lamp') {
-    const coneTopY = spec.roomTier === 'penthouse_estate' ? 32 : 42;
+    const coneTopY =
+      spec.roomTier === 'penthouse_estate'
+        ? 32
+        : spec.roomTier === 'bio_sanctuary'
+          ? 37
+          : spec.roomTier === 'hanok_floor'
+            ? 46
+            : 42;
+    if (spec.roomTier === 'penthouse_estate') {
+      lightingNodes.push(
+        P(`M 304 ${coneTopY} L 416 ${coneTopY} L 584 438 L 136 438 Z`, p.ochre, undefined, undefined, {
+          fillOpacity: 0.08,
+        }),
+      );
+    }
     lightingNodes.push(
       P(`M 334 ${coneTopY} L 386 ${coneTopY} L 538 438 L 182 438 Z`, p.ochre, undefined, undefined, {
         fillOpacity: 0.17,
@@ -290,9 +316,11 @@ function buildRoomShellNodes(
     spec.roomTier === 'penthouse_estate' || spec.roomTier === 'owned_home' ? 216 : 168;
   return [
     R(-700, 42, 2120, 304, p.wall),
-    ...buildCeilingAndLampNodes(spec, p),
+    ...buildCeilingShellNodes(p),
     ...theme.buildWallFinishNodes(spec, p),
+    ...buildCeilingLampNodes(spec, p),
     R(-700, 346, 2120, 600, p.floor),
+    L(-700, 350, 1420, 350, p.faceInk, 1.6, false, { strokeOpacity: 0.14 }),
     L(-700, 346, 1420, 346, p.ink, 2.2),
     L(-700, 378, 1420, 378, p.floorLine, 1.2, false, { strokeOpacity: 0.72 }),
     L(-700, 412, 1420, 412, p.floorLine, 1.2, false, { strokeOpacity: 0.62 }),
@@ -306,6 +334,16 @@ function buildRoomShellNodes(
       p.inkSoft,
       1.5,
       { strokeOpacity: 0.52 },
+    ),
+    E(
+      360,
+      408,
+      rugRx - 16,
+      25,
+      'none',
+      p.inkSoft,
+      1.05,
+      { strokeOpacity: 0.28, strokeDasharray: '4 4' },
     ),
   ];
 }
@@ -390,7 +428,11 @@ function buildCompanionsNodes(
           ? 'senior_cardigan'
           : spec.year < 1956
             ? 'trad_coat'
-            : 'craft_apron';
+            : spec.location === 'park_gym'
+              ? 'athletic_wear'
+              : spec.location === 'banquet' || spec.location === 'cafe_street'
+                ? 'date_smart'
+                : 'craft_apron';
     nodes.push(
       buildCharacterNodes(
         {
@@ -509,14 +551,16 @@ function buildTemporaryVisitorNodes(
   const nodes: SvgNode[] = [];
 
   if (visitor === 'partner_date') {
+    const heartsX = spec.ageStage === 'bio_longevity' ? layout.heartsX + 12 : layout.heartsX;
+    const heartsY = spec.ageStage === 'bio_longevity' ? 242 : 268;
     if (spec.hasPartnerInHome) {
       nodes.push(
-        buildSharedTeaCupsNode(layout.teaCupsX, 414, p),
-        buildFloatingHeartsNode(layout.heartsX, 268, p),
+        buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
+        buildFloatingHeartsNode(heartsX, heartsY, p),
       );
     } else {
       nodes.push(
-        buildSharedTeaCupsNode(layout.teaCupsX, 414, p),
+        buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
         buildCharacterNodes(
           {
             avatar: { gender: spec.partnerGender, hair: spec.partnerHair, faceDetail: 'blush' },
@@ -534,7 +578,7 @@ function buildTemporaryVisitorNodes(
           p,
           DYNAMIC_CHARACTER_POSE_HOOKS,
         ),
-        buildFloatingHeartsNode(layout.heartsX, 268, p),
+        buildFloatingHeartsNode(heartsX, heartsY, p),
       );
     }
   } else if (visitor === 'adult_child' && spec.hasYoungChild) {
@@ -542,6 +586,7 @@ function buildTemporaryVisitorNodes(
   } else if (usesLeftTemporaryVisitorSlot(visitor, spec)) {
     const baseOpts = {
       pose: 'greet' as const,
+      greetSide: (spec.hasPartnerInHome || spec.hasYoungChild ? 'left' : 'right') as 'left' | 'right',
       bioAugmentLevel: 0,
       x: layout.visitorX,
       y: 408,
@@ -618,7 +663,7 @@ function buildTemporaryVisitorNodes(
 
     nodes.push(
       buildCharacterNodes(visitorOpts, p, DYNAMIC_CHARACTER_POSE_HOOKS),
-      buildSharedTeaCupsNode(layout.teaCupsX, 414, p),
+      buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
     );
   }
 
@@ -640,19 +685,50 @@ export function buildDioramaSvgTree(
   clipId = 'il-dio-win-clip',
 ): SvgNode[] {
   const theme = resolveCountryRoomTheme(spec.countryId);
-  const layout = resolveRoomCrowdLayout(spec);
+  const location = spec.location ?? 'home';
   const reaction = spec.reaction;
+  const keepHomeFamily =
+    location === 'home' ||
+    location === 'banquet' ||
+    location === 'cafe_street' ||
+    location === 'park_gym';
+  const crowdSpec: DioramaSceneSpec = keepHomeFamily
+    ? spec
+    : {
+        ...spec,
+        hasPartnerInHome: false,
+        hasYoungChild: false,
+      };
+  const layout = resolveRoomCrowdLayout(crowdSpec);
+  const backdropNodes: SvgNode[] =
+    location !== 'home'
+      ? [
+          G(
+            { 'data-il-venue-backdrop': location, 'data-il-venue-era': spec.eraTier },
+            location === 'school' ||
+              location === 'office' ||
+              location === 'market_floor' ||
+              location === 'contract_office' ||
+              location === 'bio_lab'
+              ? buildWorkVenueNodes(location, spec, palette, clipId)
+              : buildLifeVenueNodes(location, spec, palette, clipId),
+          ),
+          ...buildVenueLightingLayer(spec, palette, location),
+        ]
+      : [
+          ...buildRoomShellNodes(spec, theme, palette),
+          ...buildEraWindowNodes(spec, theme, palette, clipId),
+          ...buildAssetStanceWallNodes(spec, palette),
+          ...buildFamilyWallNodes(spec, palette),
+          ...buildCareerWorkspaceNodes(spec, palette),
+          ...buildRightFurnitureAndWellnessNodes(spec, palette),
+          ...buildHabitTracePropsNodes(spec, palette),
+        ];
 
   const nodes: SvgNode[] = [
-    ...buildRoomShellNodes(spec, theme, palette),
-    ...buildEraWindowNodes(spec, theme, palette, clipId),
-    ...buildAssetStanceWallNodes(spec, palette),
-    ...buildFamilyWallNodes(spec, palette),
-    ...buildCareerWorkspaceNodes(spec, palette),
-    ...buildRightFurnitureAndWellnessNodes(spec, palette),
-    ...buildHabitTracePropsNodes(spec, palette),
-    ...buildCompanionsNodes(spec, layout, palette),
-    ...buildTemporaryVisitorNodes(spec, layout, palette),
+    ...backdropNodes,
+    ...buildCompanionsNodes(crowdSpec, layout, palette),
+    ...buildTemporaryVisitorNodes(crowdSpec, layout, palette),
     buildCharacterNodes(
       {
         avatar: spec.avatar,
@@ -668,6 +744,7 @@ export function buildDioramaSvgTree(
         includeGroundShadow: true,
         isProtagonist: true,
         pose: reaction?.pose ?? 'stand',
+        activity: reaction?.activity,
         greetSide: layout.heroGreetSide,
         bubbleIcon: reaction?.bubbleIcon ?? 'none',
         reactionKey: reaction?.reactionKey,
@@ -675,9 +752,10 @@ export function buildDioramaSvgTree(
       palette,
       DYNAMIC_CHARACTER_POSE_HOOKS,
     ),
+    ...buildDioramaFxNodes(spec.fx ?? 'none', spec.sceneCutKey ?? 'idle', palette),
   ];
 
-  if (spec.isStrainedRoom) {
+  if (spec.isStrainedRoom && location === 'home') {
     nodes.push(
       R(-700, -420, 2120, 1360, palette.slate, undefined, undefined, undefined, {
         fillOpacity: 0.06,

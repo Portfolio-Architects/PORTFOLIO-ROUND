@@ -1,7 +1,38 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { EpilogueErrorBoundary } from '../src/components/investor-life/EpilogueErrorBoundary.tsx';
+import { InvestorLifeArchiveDrawer } from '../src/components/investor-life/InvestorLifeArchiveDrawer.tsx';
+import { InvestorLifeAvatarMaker } from '../src/components/investor-life/InvestorLifeAvatarMaker.tsx';
+import { InvestorLifeBirthStage } from '../src/components/investor-life/InvestorLifeBirthStage.tsx';
+import { InvestorLifeChallengeBanner } from '../src/components/investor-life/InvestorLifeChallengeBanner.tsx';
+import { InvestorLifeChallengeComparison } from '../src/components/investor-life/InvestorLifeChallengeComparison.tsx';
+import { InvestorLifeChart } from '../src/components/investor-life/InvestorLifeChart.tsx';
+import {
+  buildNetWorthChartGeometry,
+  formatSignedChartDelta,
+  stripLeadingAgePrefix,
+  transformChartValue,
+} from '../src/components/investor-life/investor-life-chart-geometry.js';
+import { InvestorLifeDioramaStage } from '../src/components/investor-life/InvestorLifeDioramaSvg.tsx';
+import { InvestorLifeDrawer } from '../src/components/investor-life/InvestorLifeDrawer.tsx';
+import InvestorLifeEpilogueStage from '../src/components/investor-life/InvestorLifeEpilogueStage.tsx';
+import { InvestorLifeEpilogueStats } from '../src/components/investor-life/InvestorLifeEpilogueStats.tsx';
+import { InvestorLifeGrowthAlbum } from '../src/components/investor-life/InvestorLifeGrowthAlbum.tsx';
+import { InvestorLifeHubMoreSheet } from '../src/components/investor-life/InvestorLifeHubMoreSheet.tsx';
+import { InvestorLifeHubPanel } from '../src/components/investor-life/InvestorLifeHubPanel.tsx';
+import {
+  InvestorLifeChronicleList,
+  InvestorLifeCumulativeLedgerPanel,
+} from '../src/components/investor-life/InvestorLifeLedgerPanels.tsx';
+import InvestorLifePlayingStage from '../src/components/investor-life/InvestorLifePlayingStage.tsx';
+import { InvestorLifePortfolioPanel } from '../src/components/investor-life/InvestorLifePortfolioPanel.tsx';
 import { resolveSvgNodeReactKey } from '../src/components/investor-life/InvestorLifePortraitSvg.tsx';
+import { resolveEpilogueSceneArt } from '../src/lib/investor-life/scene-art.js';
+import { InvestorLifeScenePlate } from '../src/components/investor-life/InvestorLifeScenePlate.tsx';
+import { InvestorLifeResultBeatCard } from '../src/components/investor-life/InvestorLifeTurnFeedback.tsx';
 import {
   buildArchiveRecordFromState,
   migrateLegacyCodexV1,
@@ -55,8 +86,20 @@ import {
   syncEvolvedAppearanceOnTransition,
 } from '../src/lib/investor-life/avatar-diorama.js';
 import { deriveCharacterName, generateBirthProfile } from '../src/lib/investor-life/birth.js';
+import { createBirthPreview } from '../src/lib/investor-life/birth-preview.js';
 import { buildCharacterNodes as buildLeanCharacterNodes } from '../src/lib/investor-life/diorama-character-svg.js';
 import { resolveCountryRoomTheme } from '../src/lib/investor-life/diorama-country-themes.js';
+import { buildDioramaFxNodes } from '../src/lib/investor-life/diorama-fx-svg.js';
+import {
+  deriveHoverPreviewForHubAction,
+  deriveStageLocationForEvent,
+  deriveStageLocationForHubAction,
+  EXTERNAL_STAGE_LOCATION_IDS,
+  resolveEventEntryStageParams,
+  STAGE_LOCATION_ARIA_LABELS,
+  STAGE_LOCATION_IDS,
+} from '../src/lib/investor-life/diorama-stage-locations.js';
+import { RUNTIME_LIFE_EVENTS } from '../src/lib/investor-life/event-catalog.js';
 import {
   buildCharacterNodes,
   buildDioramaSvgTree,
@@ -83,8 +126,10 @@ import {
 import type {
   DioramaBubbleIcon,
   DioramaCharacterPose,
+  DioramaFxKind,
   DioramaLightingMode,
   DioramaOutfitOverride,
+  DioramaStageLocation,
   DioramaVisitorRole,
   StageReactionState,
 } from '../src/lib/investor-life/types.js';
@@ -863,18 +908,39 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(bioSvg).toContain('var(--il-dio-card-surface');
     expect(bioSvg).toContain('var(--il-dio-face-ink');
 
-    // Maker stage also has generous bleed
+    // Maker stage also has generous bleed and collision-free vertical framing (lamp < rod < window < baby crown)
+    const makerNodes = buildMakerStageSvgTree(
+      { gender: 'male', hair: 'short', faceDetail: 'none' },
+      DIORAMA_CSS_PALETTE,
+    );
     const makerSvg = serializeSvgTreeToString({
       viewBox: MAKER_STAGE_VIEWBOX,
       width: 220,
       height: 180,
-      nodes: buildMakerStageSvgTree(
-        { gender: 'male', hair: 'short', faceDetail: 'none' },
-        DIORAMA_CSS_PALETTE,
-      ),
+      nodes: makerNodes,
     });
     expect(makerSvg).toContain('x="-160" y="-260" width="540" height="392"');
     expect(makerSvg).toContain('x="-160" y="132" width="540" height="300"');
+    const lampNode = makerNodes.find((n) => n.attrs?.['data-il-maker-lamp'] === 'true');
+    const rodNode = makerNodes.find((n) => n.attrs?.['data-il-maker-curtain-rod'] === 'true');
+    const windowNode = makerNodes.find((n) => n.attrs?.['data-il-maker-window'] === 'true');
+    const babyGroup = makerNodes.find(
+      (n) => n.tag === 'g' && typeof n.attrs?.transform === 'string' && n.attrs.transform.includes('scale('),
+    );
+    expect(lampNode && rodNode && windowNode && babyGroup).toBeTruthy();
+    const rodY = Number(rodNode!.attrs!.y1);
+    const windowBottom = Number(windowNode!.attrs!.y) + Number(windowNode!.attrs!.height);
+    const lampYs = String(lampNode!.attrs!.d)
+      .match(/[ML]\s*-?\d+(?:\.\d+)?\s+(-?\d+(?:\.\d+)?)/g)!
+      .map((pair) => Number(pair.trim().split(/\s+/).at(-1)));
+    const lampBottom = Math.max(...lampYs);
+    const transformMatch = String(babyGroup!.attrs!.transform).match(
+      /translate\([^,]+,\s*([0-9.]+)\)\s*scale\(([0-9.]+)\)/,
+    );
+    expect(transformMatch).not.toBeNull();
+    const babyPeakY = Number(transformMatch![1]) - 84.3 * Number(transformMatch![2]);
+    expect(lampBottom).toBeLessThan(rodY - 4);
+    expect(windowBottom).toBeLessThan(babyPeakY - 4);
 
     // 2. Honest lived album cuts (never fabricates unlived stages; bio_longevity labels final cut as 초장수)
     const earlyDeathAge2 = resolveEpilogueAlbumSnapshots({
@@ -2362,5 +2428,2636 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     });
     expect(childSvg).toContain(`cx="96" cy="43" r="1.6" fill="${DIORAMA_CSS_PALETTE.ink}"`);
     expect(childSvg).toContain(`cx="64" cy="20" r="7" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+
+    // 4. UI RSI Cycle 2 architectural depth: woven rug inner stitch trim, ambient pendant glow,
+    //    dark-mode-safe faceInk baseboard shadow, cloud-clear right-pane glass sheen & hanok layering
+    expect(childSvg).toContain('stroke-dasharray="4 4"');
+    expect(childSvg).toContain(`cx="360" cy="44" rx="24" ry="6" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(childSvg).toContain(
+      `y1="350" x2="1420" y2="350" stroke="${DIORAMA_CSS_PALETTE.faceInk}"`,
+    );
+    expect(childSvg).toContain(`x1="374" y1="84" x2="394" y2="104" stroke="${DIORAMA_CSS_PALETTE.paperWhite}"`);
+
+    const hanokSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...baseSpec,
+          year: 1901,
+          age: 0,
+          ageStage: 'baby',
+          eraWindow: 'hanok_1900',
+          roomTier: 'hanok_floor',
+          hasPartnerInHome: false,
+          hasYoungChild: false,
+          housing: 'parents',
+          netWorthMan: 27,
+        },
+        DIORAMA_CSS_PALETTE,
+        'hanok-layer-vis',
+      ),
+    });
+    // Hanok pendant lantern renders AFTER ceiling wooden beam (never sliced by beam) & cabinet has opaque backing
+    const hanokBeamIdx = hanokSvg.indexOf('y="24" width="2120" height="18"');
+    const hanokLanternIdx = hanokSvg.indexOf('x="344" y="20" width="32" height="26"');
+    expect(hanokBeamIdx).toBeGreaterThan(-1);
+    expect(hanokLanternIdx).toBeGreaterThan(hanokBeamIdx);
+    expect(hanokSvg).toContain(`x="0" y="44" width="122" height="68" rx="2" fill="${DIORAMA_CSS_PALETTE.wallAlt}"`);
+
+    const makerNurserySvg = serializeSvgTreeToString({
+      viewBox: MAKER_STAGE_VIEWBOX,
+      width: 220,
+      height: 180,
+      nodes: buildMakerStageSvgTree(
+        { gender: 'female', hair: 'short', faceDetail: 'none' },
+        DIORAMA_CSS_PALETTE,
+      ),
+    });
+    expect(makerNurserySvg).toContain('stroke-dasharray="3 3"');
+    expect(makerNurserySvg).toContain(`cx="110" cy="14" rx="12" ry="3" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(makerNurserySvg).toContain(
+      `y1="134.5" x2="780" y2="134.5" stroke="${DIORAMA_CSS_PALETTE.faceInk}"`,
+    );
+  });
+
+  it('locks UI RSI Cycle 3 penthouse architecture, night skyline windows, pre-1956 hanok shelf, and CSS budget headroom', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    // 1. Penthouse estate: zero vertical wall molding collisions, refined crown & wainscot rail,
+    //    quarter-pane panoramic mullions, curtain clear of floor lamp (x=552 < 558), outer globe halos,
+    //    wide secondary cozy_lamp wash, and warm floor-lamp evening cone
+    const penthouseBase = deriveDioramaSceneFromState({
+      ...baseState,
+      age: 52,
+      year: 2024,
+      housing: 'owner',
+      career: 'startup_founder',
+      cashMan: 60_000,
+      usStockMan: 60_000,
+      homeValueMan: 120_000,
+      habitTraces: { studyWork: 8, financeInvest: 8, fitness: 7, social: 7, rest: 7, home: 7 },
+      relationships: [],
+    });
+    expect(penthouseBase.roomTier).toBe('penthouse_estate');
+
+    const penthouseCozySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseBase,
+          reaction: {
+            reactionKey: 'c3-pent-cozy',
+            activity: 'rest_tea',
+            pose: 'rest_mug',
+            characterXOffset: 0,
+            lighting: 'cozy_lamp',
+            visitor: 'none',
+            bubbleIcon: 'none',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'positive',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'c3-pent-cozy',
+      ),
+    });
+
+    // Colliding vertical rectangles x=32..158 and x=562..688 are gone
+    expect(penthouseCozySvg).not.toContain('x="32" y="58" width="126" height="234"');
+    expect(penthouseCozySvg).not.toContain('x="562" y="58" width="126" height="234"');
+    // Horizontal crown molding + secondary wainscot rail present
+    expect(penthouseCozySvg).toContain('x="-700" y="42" width="2120" height="8"');
+    expect(penthouseCozySvg).toContain('y1="313" x2="1420" y2="313"');
+    // Panoramic window (x=176, w=368): quarter-pane mullions at 268 & 452, rod stops at 554 (< lamp shade x=558)
+    expect(penthouseCozySvg).toContain('x1="268" y1="66" x2="268" y2="236"');
+    expect(penthouseCozySvg).toContain('x1="452" y1="66" x2="452" y2="236"');
+    expect(penthouseCozySvg).toContain('x1="166" y1="58" x2="554" y2="58"');
+    // Outer chandelier globe halos + wide secondary chandelier wash + floor lamp evening cone
+    expect(penthouseCozySvg).toContain(`cx="320" cy="34" rx="15" ry="4.5" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(penthouseCozySvg).toContain(`cx="400" cy="34" rx="15" ry="4.5" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(penthouseCozySvg).toContain('d="M 304 32 L 416 32 L 584 438 L 136 438 Z"');
+    expect(penthouseCozySvg).toContain('d="M 6 44 L 38 44 L 52 178 L -8 178 Z"');
+
+    // 2. Night study skyline towers emit warm lit building windows & Namsan Tower coral beacon
+    const nightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseBase,
+          reaction: {
+            reactionKey: 'c3-night',
+            activity: 'study_focus',
+            pose: 'stand',
+            characterXOffset: 0,
+            lighting: 'night_study',
+            visitor: 'none',
+            bubbleIcon: 'none',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'neutral',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'c3-night',
+      ),
+    });
+    expect(nightSvg).toContain(`width="4.5" height="5.5" rx="0.8" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    expect(nightSvg).toContain(`r="10" fill="${DIORAMA_CSS_PALETTE.coral}" fill-opacity="0.24"`);
+
+    // 3. Pre-1956 solo hanok room uses traditional moon jar & scroll shelf instead of modern LP vinyl disc
+    const hanokSoloSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      year: 1918,
+      age: 11,
+      housing: 'parents',
+      career: 'student',
+      cashMan: 80,
+      relationships: [],
+    });
+    const hanokSoloSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(hanokSoloSpec, DIORAMA_CSS_PALETTE, 'c3-hanok-solo'),
+    });
+    expect(hanokSoloSvg).toContain(`cx="62" cy="14" rx="11" ry="10" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`);
+    expect(hanokSoloSvg).not.toContain(`cx="70" cy="13" r="10" fill="${DIORAMA_CSS_PALETTE.faceInk}"`);
+
+    // 4. growth_1975 apartment windows emit warm ochre glow at night instead of dark ochreSoft holes
+    const growth75NightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...penthouseBase,
+          year: 1984,
+          eraWindow: 'growth_1975',
+          roomTier: 'warm_home',
+          reaction: {
+            reactionKey: 'c3-g75-night',
+            activity: 'study_focus',
+            pose: 'stand',
+            characterXOffset: 0,
+            lighting: 'night_study',
+            visitor: 'none',
+            bubbleIcon: 'none',
+            summaryTitle: '',
+            summaryDetail: '',
+            tone: 'neutral',
+          },
+        },
+        DIORAMA_CSS_PALETTE,
+        'c3-g75-night',
+      ),
+    });
+    expect(growth75NightSvg).toContain(
+      `width="6" height="7" fill="${DIORAMA_CSS_PALETTE.ochre}" fill-opacity="0.86"`,
+    );
+
+    // 5. investor-life.css stays cleanly below the 800-line ceiling with valid ::before/::after zero-flicker lock
+    const cssPath = fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url));
+    const cssRaw = fs.readFileSync(cssPath, 'utf-8');
+    const cssLineCount = cssRaw.split(/\r?\n/).length;
+    expect(cssLineCount).toBeLessThanOrEqual(750);
+    expect(cssRaw).not.toContain(':is(*, *::before, *::after)');
+    expect(cssRaw).toContain("html[data-il-phase][data-theme-switching='true'] *::before");
+    expect(cssRaw).toContain("html[data-il-phase][data-theme-switching='true'] *::after");
+  });
+
+  it('locks chart negative-debt zero-line/log ticks, deduplicated age milestone labels, and challenge comparison debt/fallback invariants', () => {
+    const extractTicks = (html: string) =>
+      [...html.matchAll(/text-anchor="end"[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]);
+
+    const pt = (
+      age: number,
+      year: number,
+      netWorthMan: number,
+      baselineNetWorthMan: number,
+      regime: 'expansion' | 'crash' | 'sideways',
+      milestoneLabel?: string,
+    ) => ({
+      age,
+      year,
+      netWorthMan,
+      baselineNetWorthMan,
+      financialAssetsMan: netWorthMan,
+      homeEquityMan: 0,
+      regime,
+      ...(milestoneLabel ? { milestoneLabel } : {}),
+    });
+
+    // 1. Linear scale bankruptcy retains 0원 baseline & strips redundant leading age prefix
+    const linearDebtHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위',
+        history: [
+          pt(0, 1985, 50, 50, 'expansion'),
+          pt(40, 2025, -25000, 25000, 'crash', '40세 파산'),
+          pt(60, 2045, -50000, 40000, 'sideways', '60세 은퇴'),
+        ],
+      }),
+    );
+    expect(extractTicks(linearDebtHtml)).toContain('0원');
+    expect(extractTicks(linearDebtHtml)).toContain('-5억');
+    expect(linearDebtHtml).toContain('stroke="var(--border-strong)"');
+    expect(linearDebtHtml).not.toContain('60</span>세</span><span class="break-keep">60세 은퇴');
+    expect(linearDebtHtml).toContain('60</span>세</span><span class="break-keep">은퇴</span>');
+
+    // 2. Log scale with debt preserves both negative trough tick and 20억 peak tick
+    const logDebtHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위',
+        history: [
+          pt(0, 1985, 50, 50, 'expansion'),
+          pt(30, 2015, -5000, 15000, 'crash'),
+          pt(60, 2045, 200000, 45000, 'expansion'),
+        ],
+      }),
+    );
+    const logTicks = extractTicks(logDebtHtml);
+    expect(logTicks).toContain('-5,000만');
+    expect(logTicks).toContain('0원');
+    expect(logTicks).toContain('20억');
+
+    // 3. ChallengeComparison standalone fallback portrait, honest debt bars & debt verdict copy
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    for (let step = 0; step < 220 && ended.phase === 'playing'; step += 1) {
+      if (ended.turnMode === 'hub') ended = advanceLifeYears(ended);
+      else if (ended.currentEvent) {
+        const ch = getVisibleChoices(ended.currentEvent, ended, ended.currentMarket);
+        ended = resolveYearlyChoice(ended, ch[0]!.id);
+      }
+    }
+    const baseResult = ended.result!;
+    const debtChallenge = {
+      kind: 'investor_life' as const,
+      seed: 20260401,
+      lifeAxis: 'crisis_survivor' as const,
+      wealthBand: 'debt' as const,
+      finalAge: 65,
+      finalNetWorthMan: -50000,
+      topPercentile: 96,
+    };
+
+    const bothDebtHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChallengeComparison, {
+        challenge: debtChallenge,
+        myResult: { ...baseResult, finalNetWorthMan: -20000 },
+        birthYear: 1985,
+      }),
+    );
+    expect(bothDebtHtml).toContain('il-challenge-comp-my-portrait');
+    expect(bothDebtHtml).toContain('친구보다 순자산 손실이 3억 원 적었습니다.');
+    const bothDebtBars = [...bothDebtHtml.matchAll(/width:(\d+)%/g)].map((m) => Number(m[1]));
+    expect(bothDebtBars).toEqual([100, 40]);
+
+    const mixedSignHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChallengeComparison, {
+        challenge: debtChallenge,
+        myResult: { ...baseResult, finalNetWorthMan: 10000 },
+        birthYear: 1985,
+      }),
+    );
+    const mixedBars = [...mixedSignHtml.matchAll(/width:(\d+)%/g)].map((m) => Number(m[1]));
+    expect(mixedBars[1]).toBe(100);
+  });
+
+  it('locks UI RSI Cycle 4 era skylines (market_1945/industrial_1956/bio_2056), debt share-card zero-line, boundary steppers, flush chronicle & pinned result beat', async () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const nightReaction: StageReactionState = {
+      reactionKey: 'c4-night',
+      activity: 'study_focus',
+      pose: 'stand',
+      characterXOffset: 0,
+      lighting: 'night_study',
+      visitor: 'none',
+      bubbleIcon: 'none',
+      summaryTitle: '',
+      summaryDetail: '',
+      tone: 'neutral',
+    };
+
+    // 1. market_1945: zero duplicate coral sun in day OR night, warm stall lights & lantern glow at night
+    for (const isNight of [false, true]) {
+      const spec = deriveDioramaSceneFromState(
+        { ...baseState, year: 1948, age: 30, housing: 'parents', career: 'sme_office' },
+        { reaction: isNight ? nightReaction : null },
+      );
+      expect(spec.eraWindow).toBe('market_1945');
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `c4-m45-${isNight}`),
+      });
+      expect(svg).not.toContain(`r="16" fill="${DIORAMA_CSS_PALETTE.coralSoft}"`);
+      if (isNight) {
+        expect(svg).toContain(`width="4.5" height="5.5" rx="0.8" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+        expect(svg).toContain(`r="3.2" fill="${DIORAMA_CSS_PALETTE.coral}"`);
+        // Night stall windows stay strictly clear of the center vertical wooden mullion (x=360)
+        const litWinXs = [
+          ...svg.matchAll(/<rect x="([0-9.]+)" y="[0-9.]+" width="4\.5" height="5\.5"/g),
+        ].map((m) => Number(m[1]));
+        expect(litWinXs).toHaveLength(5);
+        expect(litWinXs.every((wx) => wx + 4.5 <= 358 || wx >= 362)).toBe(true);
+      }
+    }
+
+    // 2. industrial_1956: smoke stays strictly left of center mullion (clear of right-pane sheen) & night shift windows illuminate
+    const indNightSpec = deriveDioramaSceneFromState(
+      { ...baseState, year: 1966, age: 34, housing: 'monthly_rent', career: 'sme_office' },
+      { reaction: nightReaction },
+    );
+    expect(indNightSpec.eraWindow).toBe('industrial_1956');
+    const indNightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(indNightSpec, DIORAMA_CSS_PALETTE, 'c4-ind56-night'),
+    });
+    expect(indNightSvg).toContain('stroke-opacity="0.38"');
+    expect(indNightSvg).toContain(`width="4.5" height="5.5" rx="0.8" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    // Smoke end-x at sx(0.46) = 214 + 292*0.46 = 348.3 (clean breathing room left of center mullion 360 & sheen 374)
+    expect(indNightSvg).toContain('348.3 ');
+
+    // 3. bio_2056: architectural biodomes with ribs/highlights/glow strictly inside dome contours (zero roof protrusion)
+    const bioBaseState = {
+      ...baseState,
+      year: 2082,
+      age: 102,
+      housing: 'owner' as const,
+      career: 'retired' as const,
+      bioAugmentLevel: 2,
+      cashMan: 90_000,
+      homeValueMan: 80_000,
+    };
+    const bioDaySpec = deriveDioramaSceneFromState(bioBaseState, { reaction: null });
+    const bioNightSpec = deriveDioramaSceneFromState(bioBaseState, { reaction: nightReaction });
+    expect(bioNightSpec.eraWindow).toBe('bio_2056');
+    const bioDaySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(bioDaySpec, DIORAMA_CSS_PALETTE, 'c4-bio56-day'),
+    });
+    const bioNightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(bioNightSpec, DIORAMA_CSS_PALETTE, 'c4-bio56-night'),
+    });
+    expect(bioNightSvg).not.toContain(`r="30" fill="${DIORAMA_CSS_PALETTE.sageSoft}"`);
+    expect(bioNightSvg).not.toContain(`r="10" fill="${DIORAMA_CSS_PALETTE.paperWhite}"`);
+    expect(bioNightSvg).toContain(`r="7" fill="${DIORAMA_CSS_PALETTE.sage}"`);
+    expect(bioNightSvg).toContain(`width="4.5" height="5.5" rx="0.8" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
+    // Exact cubic Bezier dome apex checks for panoramic window (y=66, h=170):
+    // Left dome apex = 66 + 170*0.625 = 172.25; Center dome apex = 66 + 170*0.505 = 151.85
+    const leftRibY1 = Number(bioDaySvg.match(/<line x1="264\.3" y1="([0-9.]+)"/)?.[1] ?? '0');
+    expect(leftRibY1).toBeGreaterThan(172.25);
+    const centerRibMatches = [...bioDaySvg.matchAll(/Q [0-9.]+ [0-9.]+ 389\.4 ([0-9.]+)/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(centerRibMatches).toHaveLength(2);
+    expect(Math.min(...centerRibMatches)).toBeGreaterThan(151.85);
+    const nightGlowCy = Number(bioNightSvg.match(/cx="389\.4" cy="([0-9.]+)" r="7"/)?.[1] ?? '0');
+    expect(nightGlowCy - 7).toBeGreaterThan(151.85);
+
+    // 4. Share card PNG canvas guarantees 0원 baseline, crimson debt wash & terminal anchor never overwritten by milestone dot
+    let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    for (let step = 0; step < 220 && ended.phase === 'playing'; step += 1) {
+      if (ended.turnMode === 'hub') ended = advanceLifeYears(ended);
+      else if (ended.currentEvent) {
+        const ch = getVisibleChoices(ended.currentEvent, ended, ended.currentMarket);
+        ended = resolveYearlyChoice(ended, ch[0]!.id);
+      }
+    }
+    const debtEnded = {
+      ...ended,
+      netWorthHistory: [
+        { age: 0, year: 1983, netWorthMan: 50, baselineNetWorthMan: 50, financialAssetsMan: 50, homeEquityMan: 0, regime: 'expansion' as const },
+        { age: 35, year: 2018, netWorthMan: -35000, baselineNetWorthMan: 22000, financialAssetsMan: -35000, homeEquityMan: 0, regime: 'crash' as const, milestoneLabel: '35세 파산' },
+        { age: 65, year: 2048, netWorthMan: -12000, baselineNetWorthMan: 40000, financialAssetsMan: -12000, homeEquityMan: 0, regime: 'sideways' as const, milestoneLabel: '65세 은퇴' },
+      ],
+      result: { ...ended.result!, finalNetWorthMan: -12000 },
+    };
+    const drawnTexts: string[] = [];
+    const fillStylesUsed: string[] = [];
+    const chartDotFills: Array<{ r: number; color: string }> = [];
+    let lastArcRadius = 0;
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      scale: () => {},
+      beginPath: () => {
+        lastArcRadius = 0;
+      },
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      rect: () => {},
+      clip: () => {},
+      quadraticCurveTo: () => {},
+      arc: (_x: number, _y: number, r: number) => {
+        lastArcRadius = r;
+      },
+      fill: () => {
+        if (typeof mockCtx.fillStyle === 'string') {
+          fillStylesUsed.push(mockCtx.fillStyle);
+          if (lastArcRadius === 3.2 || lastArcRadius === 3.8) {
+            chartDotFills.push({ r: lastArcRadius, color: mockCtx.fillStyle });
+          }
+        }
+      },
+      stroke: () => {},
+      fillRect: () => {},
+      strokeRect: () => {},
+      fillText: (t: string) => drawnTexts.push(t),
+      setLineDash: () => {},
+      measureText: (t: string) => ({ width: t.length * 7 }),
+      drawImage: () => {},
+    };
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => mockCtx,
+        toDataURL: () => 'data:image/png;base64,c4debt',
+      }),
+      fonts: { ready: Promise.resolve() },
+    });
+    vi.stubGlobal('Image', undefined);
+    try {
+      const url = await renderInvestorLifeCardPngDataUrl({
+        state: debtEnded,
+        shareUrl: 'https://roundfolio.net/investor-life',
+      });
+      expect(url).toBe('data:image/png;base64,c4debt');
+      expect(drawnTexts).toContain('0원');
+      expect(drawnTexts).toContain('-3.5억');
+      // Deficit region below 0원 uses crimson pressure tint (not positive coral)
+      expect(fillStylesUsed.some((s) => s.includes('200, 62, 77'))).toBe(true);
+      // Interior milestone dot (35세) drawn first (#141413), terminal dot (65세, despite also having milestoneLabel) drawn last in crimson #C83E4D
+      expect(chartDotFills).toEqual([
+        { r: 3.2, color: '#141413' },
+        { r: 3.8, color: '#C83E4D' },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // 5. Hub '부채 감소' green tone beats highlighted coral, Portfolio boundary steppers + underwater home equity pressure tone, uniform chronicle & all-breakpoint scrollable Result Beat
+    const repayTileHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeHubPanel, {
+        simState: { ...baseState, age: 28, turnMode: 'hub', actionsRemaining: 1 },
+        deck: {
+          primaryTiles: [
+            {
+              action: {
+                id: 'assets_repay_debt',
+                axis: 'assets',
+                label: '대출 중도 상환',
+                subtitle: '이자 부담 줄이기',
+              },
+              shortTitle: '대출 중도 상환',
+              shortSub: '이자 부담을 줄이고 신용을 높입니다',
+              shortTag: '부채 감소',
+              category: 'money',
+              categoryLabel: '돈',
+              highlighted: true,
+            },
+          ],
+          overflowActions: [],
+          relationActions: [],
+        },
+        stageReaction: null,
+        isAutoAdvancing: false,
+        moreSheetOpen: false,
+        moreSheetFocus: 'default',
+        moreSheetFocusKey: 0,
+        lifeChapterLabel: '사회 초년',
+        confirmRestart: false,
+        onSetConfirmRestart: () => {},
+        onOpenMoreSheet: () => {},
+        onCloseMoreSheet: () => {},
+        onRunAction: () => {},
+        onFlushAutoAdvance: () => {},
+        onApplyPreset: () => {},
+        onRestart: () => {},
+      }),
+    );
+    expect(repayTileHtml).toContain('text-[var(--semantic-benefit)]">부채 감소</span>');
+    expect(repayTileHtml).toContain('회 선택');
+    expect(repayTileHtml).not.toContain('il-hub-skip-advance');
+    expect(repayTileHtml).not.toContain('1개 더 선택');
+
+    const portfolioHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifePortfolioPanel, {
+        simState: {
+          ...baseState,
+          age: 28,
+          housing: 'monthly_rent',
+          allocation: { cashPct: 100, krStockPct: 0, usStockPct: 0, highRiskPct: 0 },
+        },
+        inMobileSheet: true,
+        buyHomeInfo: { canBuy: false, priceMan: 50000, requiredDownMan: 17500, liquidAssetsMan: 8750 },
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+      }),
+    );
+    expect(portfolioHtml).toContain('data-testid="il-alloc-inc-cashPct"');
+    expect(portfolioHtml).toMatch(/data-testid="il-alloc-inc-cashPct"[^>]*disabled=""/);
+    expect(portfolioHtml).toMatch(/data-testid="il-alloc-dec-krStockPct"[^>]*disabled=""/);
+    expect(portfolioHtml).toContain('자기자본 준비율');
+    expect(portfolioHtml).toContain('(50%)');
+
+    const underwaterOwnerHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifePortfolioPanel, {
+        simState: {
+          ...baseState,
+          age: 38,
+          housing: 'owner',
+          homeValueMan: 30000,
+          mortgageDebtMan: 35000,
+        },
+        inMobileSheet: true,
+        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 5000 },
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+      }),
+    );
+    expect(underwaterOwnerHtml).toContain('text-[var(--semantic-pressure)]">-5,000만 원</dd>');
+
+    const chronicleHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChronicleList, {
+        chronicle: [
+          {
+            age: 20,
+            year: 2003,
+            eventId: 'ev1',
+            eventTitle: '첫 출근',
+            choiceLabel: '입사',
+            outcomeText: '첫 출근 완료',
+            netWorthMan: 10000,
+            isMilestone: true,
+            milestoneTag: '첫 출근',
+            statDeltas: { career: 2, literacy: 0, happiness: 1, health: 0 },
+          },
+          {
+            age: 19,
+            year: 2002,
+            eventId: 'ev0',
+            eventTitle: '준비',
+            choiceLabel: '공부',
+            outcomeText: '준비 완료',
+            netWorthMan: 9000,
+            isMilestone: false,
+            statDeltas: { career: 1, literacy: 2, happiness: 0, health: 0 },
+          },
+        ],
+      }),
+    );
+    expect(chronicleHtml.match(/border-l-2 px-2\.5/g)).toHaveLength(2);
+
+    const beatHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeResultBeatCard, {
+        beat: {
+          age: 35,
+          fromAge: 35,
+          toAge: 37,
+          year: 2018,
+          fromYear: 2018,
+          toYear: 2020,
+          yearsElapsed: 2,
+          eventTitle: '위기 분기',
+          headlineTag: '위기 분기',
+          choiceLabel: '분할 매수',
+          outcomeText: '긴 결과 문장입니다.',
+          tone: 'positive',
+          netWorthDeltaMan: 5000,
+          statDeltas: { career: 2, literacy: 4, happiness: 0, health: 0 },
+        },
+        getStatDisplay: (k) => ({ label: k, shortLabel: k }),
+        onDismiss: () => {},
+      }),
+    );
+    expect(beatHtml).toContain('data-il-beat-scroll="true"');
+    expect(beatHtml).toContain('data-il-beat-actions="true"');
+    expect(beatHtml).toContain('max-h-full');
+    expect(beatHtml).not.toContain('lg:overflow-visible');
+  });
+
+  it('locks UI RSI Cycle 5 era skylines (hanok_1900/growth_1975/crisis_1997/modern_2010/future_ai_2027), dark night sky, event atmospheres, avatar maker, challenge banner, epilogue stats & odd ledger balance', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const mkReaction = (lighting: DioramaLightingMode, key: string): StageReactionState => ({
+      reactionKey: key,
+      activity: 'study_focus',
+      pose: 'stand',
+      characterXOffset: 0,
+      lighting,
+      visitor: 'none',
+      bubbleIcon: 'none',
+      summaryTitle: '',
+      summaryDetail: '',
+      tone: 'neutral',
+    });
+
+    // 1. Dedicated dark-safe --il-dio-sky-night token + investor-life.css trimmed comfortably below 700 lines
+    const cssPath = fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url));
+    const cssRaw = fs.readFileSync(cssPath, 'utf-8');
+    expect(cssRaw.split(/\r?\n/).length).toBeLessThanOrEqual(700);
+    expect(cssRaw).toContain('--il-dio-sky-night: #324150;');
+    expect(cssRaw).toContain('--il-dio-sky-night: #151e28;');
+    expect(DIORAMA_CSS_PALETTE.skyNight).toContain('--il-dio-sky-night');
+
+    // 2. hanok_1900: sunset sun sits strictly inside top-right lattice bay (no slice at x=433 or y=122.7), night changhoji windows clear of mullions, cozy_lamp starts flush at y=46
+    const hanokSunsetSpec = deriveDioramaSceneFromState(
+      { ...baseState, year: 1918, age: 24, housing: 'parents', career: 'sme_office', cashMan: 200 },
+      { atmosphere: 'milestone', reaction: mkReaction('warm_sunset', 'c5-h-sun') },
+    );
+    const hanokSunsetSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(hanokSunsetSpec, DIORAMA_CSS_PALETTE, 'c5-h-sun'),
+    });
+    const sunsetSunMatch = hanokSunsetSvg.match(/<circle cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)" fill="var\(--il-dio-paper/);
+    expect(sunsetSunMatch).not.toBeNull();
+    const [sunCx, sunCy, sunR] = [Number(sunsetSunMatch![1]), Number(sunsetSunMatch![2]), Number(sunsetSunMatch![3])];
+    expect(sunCx - sunR).toBeGreaterThan(433);
+    expect(sunCy + sunR).toBeLessThan(122.7);
+
+    const hanokNightSpec = deriveDioramaSceneFromState(
+      { ...baseState, year: 1918, age: 24, housing: 'parents', career: 'sme_office', cashMan: 200 },
+      { reaction: mkReaction('night_study', 'c5-h-night') },
+    );
+    const hanokNightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(hanokNightSpec, DIORAMA_CSS_PALETTE, 'c5-h-night'),
+    });
+    expect(hanokNightSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.skyNight}"`);
+    const hanokNightWinXs = [
+      ...hanokNightSvg.matchAll(/<rect x="([0-9.]+)" y="[0-9.]+" width="4\.5" height="5\.5"/g),
+    ].map((m) => Number(m[1]));
+    expect(hanokNightWinXs).toHaveLength(4);
+    for (const wx of hanokNightWinXs) {
+      for (const mullion of [287, 360, 433]) {
+        expect(wx + 4.5 <= mullion - 2 || wx >= mullion + 2).toBe(true);
+      }
+    }
+    const hanokCozySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          { ...baseState, year: 1918, age: 24, housing: 'parents', career: 'sme_office', cashMan: 200 },
+          { reaction: mkReaction('cozy_lamp', 'c5-h-cozy') },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c5-h-cozy',
+      ),
+    });
+    expect(hanokCozySvg).toContain('d="M 334 46 L 386 46 L 538 438 L 182 438 Z"');
+    // hanok_1900 clear cloud sits strictly inside top-left lattice bay (240..282 < 287) & left roof clears y=177.3 horizontal lattice bar
+    const hanokClearSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({
+          ...baseState,
+          year: 1918,
+          age: 24,
+          housing: 'parents',
+          career: 'sme_office',
+          cashMan: 200,
+          currentMarket: { ...baseState.currentMarket, regime: 'expansion' },
+        }),
+        DIORAMA_CSS_PALETTE,
+        'c5-h-clear',
+      ),
+    });
+    expect(hanokClearSvg).toContain('M 240 108 C 247 97 268 97 275 108 C 282 108 282 118 272 118 L 240 118 Z');
+    expect(hanokClearSvg).toContain('Q 298.7 180.3');
+
+    // bio_sanctuary cozy_lamp starts flush at y=37 directly under the green oval lamp (cy=30, ry=7)
+    const bioCozySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          {
+            ...baseState,
+            year: 2070,
+            age: 98,
+            housing: 'owner',
+            career: 'retired',
+            bioAugmentLevel: 2,
+            cashMan: 120_000,
+            homeValueMan: 100_000,
+          },
+          { reaction: mkReaction('cozy_lamp', 'c5-bio-cozy') },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c5-bio-cozy',
+      ),
+    });
+    expect(bioCozySvg).toContain('d="M 334 37 L 386 37 L 538 438 L 182 438 Z"');
+
+    // crisis_1997 standard window: 63-building spire sits at sx(0.62)=395, clear of glass sheen (x=374..394 & y<=94)
+    const c97StdSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({
+          ...baseState,
+          year: 1998,
+          age: 34,
+          housing: 'owner',
+          career: 'tech_it',
+          cashMan: 8000,
+          homeValueMan: 25_000,
+        }),
+        DIORAMA_CSS_PALETTE,
+        'c5-c97-std',
+      ),
+    });
+    expect(c97StdSvg).toContain('x1="395" y1="105.7" x2="395" y2="96.7"');
+
+    // 3. growth_1975: daytime windows use dark-safe paperWhite (zero muddy ochreSoft holes) & night illuminates back blocks
+    const g75DaySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({
+          ...baseState,
+          year: 1984,
+          age: 30,
+          housing: 'jeonse',
+          career: 'conglomerate',
+          cashMan: 12000,
+        }),
+        DIORAMA_CSS_PALETTE,
+        'c5-g75-day',
+      ),
+    });
+    expect(g75DaySvg).toContain(`width="6" height="7" fill="${DIORAMA_CSS_PALETTE.paperWhite}" fill-opacity="0.48"`);
+    expect(g75DaySvg).not.toContain(`width="6" height="7" fill="${DIORAMA_CSS_PALETTE.ochreSoft}"`);
+
+    // 4. Panoramic crisis_1997, modern_2010 & future_ai_2027: night stars & building lights strictly clear of 0.25/0.50/0.75 mullions (268/360/452) and curtains (198..522), plus full-width panoramic storm rain
+    for (const eraCase of [
+      { year: 1998, era: 'crisis_1997', minWins: 8 },
+      { year: 2018, era: 'modern_2010', minWins: 5 },
+      { year: 2038, era: 'future_ai_2027', minWins: 7 },
+    ]) {
+      const phState = {
+        ...baseState,
+        year: eraCase.year,
+        age: 46,
+        housing: 'owner' as const,
+        career: 'tech_it' as const,
+        cashMan: 110_000,
+        homeValueMan: 100_000,
+      };
+      const nightSpec = deriveDioramaSceneFromState(phState, {
+        reaction: mkReaction('night_study', `c5-${eraCase.era}-night`),
+      });
+      expect(nightSpec.eraWindow).toBe(eraCase.era);
+      expect(nightSpec.roomTier).toBe('penthouse_estate');
+      const nightSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(nightSpec, DIORAMA_CSS_PALETTE, `c5-${eraCase.era}-night`),
+      });
+      // Night stars (r between 1.3 and 1.7) clear of quarter/center mullions (268, 360, 452)
+      const starCxs = [
+        ...nightSvg.matchAll(/<circle cx="([0-9.]+)" cy="(?:88|90|92|106)" r="1\.[3467]"/g),
+      ].map((m) => Number(m[1]));
+      expect(starCxs).toHaveLength(4);
+      for (const sx of starCxs) {
+        for (const mullion of [268, 360, 452]) {
+          expect(Math.abs(sx - mullion)).toBeGreaterThanOrEqual(8);
+        }
+      }
+      // Building lit windows clear of panoramic mullions & curtains
+      const litRects = [
+        ...nightSvg.matchAll(/<rect x="([0-9.]+)" y="[0-9.]+" width="(3|4|4\.5)" height="5\.5"/g),
+      ].map((m) => ({ x: Number(m[1]), w: Number(m[2]) }));
+      expect(litRects.length).toBeGreaterThanOrEqual(eraCase.minWins);
+      for (const r of litRects) {
+        expect(r.x).toBeGreaterThanOrEqual(200);
+        expect(r.x + r.w).toBeLessThanOrEqual(520);
+        for (const mullion of [268, 360, 452]) {
+          expect(r.x + r.w <= mullion - 2 || r.x >= mullion + 2).toBe(true);
+        }
+      }
+
+      // Panoramic storm rain reaches across the right quarter (>= 490)
+      const stormSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(phState, {
+            atmosphere: 'crisis',
+            reaction: mkReaction('storm_dim', `c5-${eraCase.era}-storm`),
+          }),
+          DIORAMA_CSS_PALETTE,
+          `c5-${eraCase.era}-storm`,
+        ),
+      });
+      const rainX1s = [
+        ...stormSvg.matchAll(/<line x1="([0-9.]+)" y1="[0-9.]+" x2="[0-9.]+" y2="[0-9.]+" stroke="var\(--il-dio-ink-soft[^"]*" stroke-width="1\.45"/g),
+      ].map((m) => Number(m[1]));
+      expect(rainX1s).toHaveLength(10);
+      expect(Math.max(...rainX1s)).toBeGreaterThanOrEqual(500);
+    }
+
+    // 5. Avatar Maker clear button + Challenge Banner deficit pressure tone + Epilogue Stats relative-scaled bars + Odd Ledger Grid balance + Event Atmosphere contrast
+    const makerWithNameHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeAvatarMaker, {
+        avatar: { gender: 'female', hair: 'short', faceDetail: 'none' },
+        customName: '서연',
+        mode: 'entry',
+        onChangeAvatar: () => {},
+        onChangeCustomName: () => {},
+      }),
+    );
+    expect(makerWithNameHtml).toContain('data-testid="il-name-clear-btn"');
+    expect(makerWithNameHtml).toContain('h-7 w-7');
+    expect(makerWithNameHtml).toContain('data-il-maker-controls="true" class="border-x border-b border-[var(--il-dio-floor-line)]');
+    const makerEmptyHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeAvatarMaker, {
+        avatar: { gender: 'male', hair: 'short', faceDetail: 'none' },
+        customName: '',
+        mode: 'entry',
+        onChangeAvatar: () => {},
+        onChangeCustomName: () => {},
+      }),
+    );
+    expect(makerEmptyHtml).not.toContain('data-testid="il-name-clear-btn"');
+
+    const deficitBannerHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChallengeBanner, {
+        challenge: {
+          kind: 'investor_life',
+          seed: 20260401,
+          lifeAxis: 'crisis_survivor',
+          wealthBand: 'debt',
+          finalAge: 62,
+          finalNetWorthMan: -24000,
+          topPercentile: 92,
+        },
+        birthYear: 1983,
+        birthCityLabel: '경기 용인시',
+        birthTierShortLabel: '상위 6~20%',
+      }),
+    );
+    expect(deficitBannerHtml).toContain('data-testid="il-challenge-target-nw"');
+    expect(deficitBannerHtml).toContain('text-[var(--semantic-pressure)]');
+    // data-il-challenge-sub MUST only wrap the mobile-only subtitle, never the sm:block target net worth readout
+    expect(deficitBannerHtml).toContain(
+      'data-il-challenge-sub="true" class="text-[11px] font-medium text-[var(--ink-muted)] sm:hidden"',
+    );
+    expect(deficitBannerHtml.indexOf('data-testid="il-challenge-target-nw"')).toBeLessThan(
+      deficitBannerHtml.indexOf('data-il-challenge-sub="true"'),
+    );
+
+    const epilogueStatsHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStats, {
+        activeTierStats: {
+          birthTier: 'upper',
+          birthTierLabel: '상위 6~20%',
+          mode: 'baseline',
+          minLiveThreshold: 30,
+          totalCompletions: 0,
+          avgLifespanAge: 82.9,
+          retired60SharePct: 20,
+          cyberLongevitySharePct: 17,
+          wealthBands: [
+            { key: 'debt', label: '부채 적자 구간', count: 19, sharePct: 19 },
+            { key: 'over_10eok', label: '10억 원 이상', count: 24, sharePct: 24 },
+          ],
+          lifeAxes: [
+            { key: 'compound_investor', label: '장기 복리 투자', count: 24, sharePct: 24 },
+            { key: 'entrepreneur_builder', label: '창업과 사업 도전', count: 2, sharePct: 2 },
+          ],
+        },
+        displayedLifeAxes: [
+          { key: 'compound_investor', label: '장기 복리 투자', count: 24, sharePct: 24 },
+          { key: 'entrepreneur_builder', label: '창업과 사업 도전', count: 2, sharePct: 2 },
+        ],
+        result: {
+          finalAge: 84,
+          finalYear: 2067,
+          finalNetWorthMan: 150_000,
+          peakNetWorthMan: 180_000,
+          endReason: 'natural_passing',
+          turnCount: 30,
+          estimatedTopPercentile: 10,
+          peerComparisonLine: '비교 문장',
+          butterflyEffects: [],
+          keyMilestones: [],
+          openEnding: {
+            title: '결말',
+            subtitle: '부제',
+            paragraphs: ['본문'],
+            legacyLine: '유산',
+            lifespanLabel: '84세 완주',
+            wealthBand: 'over_10eok',
+            lifeAxis: 'entrepreneur_builder',
+            lifeAxisLabel: '창업과 사업 도전',
+          },
+        } as never,
+        recordStatus: 'idle',
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onRecordAnonymousStats: () => {},
+        onToggleArchive: () => {},
+      }),
+    );
+    const barPcts = [...epilogueStatsHtml.matchAll(/data-bar-pct="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(Math.max(...barPcts)).toBeGreaterThanOrEqual(90);
+    expect(epilogueStatsHtml.match(/data-il-stat-mine="true"/g)).toHaveLength(2);
+    expect(epilogueStatsHtml).toContain('var(--il-dio-ink-soft)');
+    // Uniform border-l-2 baseline alignment across all distribution rows (zero -mx-2 negative bleed)
+    expect(epilogueStatsHtml).not.toContain('-mx-2');
+    expect(epilogueStatsHtml.match(/border-l-2 pl-2\.5 pr-2/g)).toHaveLength(4);
+
+    // Edge cases: all-0% buckets and single-100% bucket produce valid 0..100 widths with zero NaN
+    const edgeStatsHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStats, {
+        activeTierStats: {
+          birthTier: 'upper',
+          birthTierLabel: '상위 6~20%',
+          mode: 'live',
+          minLiveThreshold: 30,
+          totalCompletions: 1,
+          avgLifespanAge: 84,
+          retired60SharePct: 0,
+          cyberLongevitySharePct: 0,
+          wealthBands: [
+            { key: 'debt', label: '부채 적자 구간', count: 0, sharePct: 0 },
+            { key: 'over_10eok', label: '10억 원 이상', count: 1, sharePct: 100 },
+          ],
+          lifeAxes: [
+            { key: 'compound_investor', label: '장기 복리 투자', count: 0, sharePct: 0 },
+            { key: 'entrepreneur_builder', label: '창업과 사업 도전', count: 0, sharePct: 0 },
+          ],
+        },
+        displayedLifeAxes: [
+          { key: 'compound_investor', label: '장기 복리 투자', count: 0, sharePct: 0 },
+          { key: 'entrepreneur_builder', label: '창업과 사업 도전', count: 0, sharePct: 0 },
+        ],
+        result: {
+          finalAge: 84,
+          finalYear: 2067,
+          finalNetWorthMan: 150_000,
+          peakNetWorthMan: 180_000,
+          endReason: 'natural_passing',
+          turnCount: 30,
+          estimatedTopPercentile: 10,
+          peerComparisonLine: '비교 문장',
+          butterflyEffects: [],
+          keyMilestones: [],
+          openEnding: {
+            title: '결말',
+            subtitle: '부제',
+            paragraphs: ['본문'],
+            legacyLine: '유산',
+            lifespanLabel: '84세 완주',
+            wealthBand: 'over_10eok',
+            lifeAxis: 'entrepreneur_builder',
+            lifeAxisLabel: '창업과 사업 도전',
+          },
+        } as never,
+        recordStatus: 'idle',
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onRecordAnonymousStats: () => {},
+        onToggleArchive: () => {},
+      }),
+    );
+    expect(edgeStatsHtml).not.toContain('NaN');
+    expect(edgeStatsHtml).toContain('data-bar-pct="100"');
+    expect(edgeStatsHtml).toContain('data-bar-pct="0"');
+
+    // Odd ledger moneyMetrics (3 items) & odd statMetrics (3 items) apply balanced col-span-2 rows
+    const oddLedgerHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeCumulativeLedgerPanel, {
+        simState: {
+          ...baseState,
+          age: 25,
+          ledger: {
+            ...baseState.ledger,
+            choiceCashFlowMan: 1500,
+            marketCompoundGainMan: 900,
+            choiceIncomeDeltaMan: 400,
+            choiceLivingCostDeltaMan: 0,
+            choiceStatTotals: { career: 5, literacy: 4, happiness: 3, health: 0 },
+          },
+        },
+        showStatusAxes: false,
+      }),
+    );
+    expect(oddLedgerHtml).toContain('col-span-2 flex items-baseline justify-between gap-3');
+    expect(oddLedgerHtml).toContain('col-span-2 border-t border-[var(--border-hairline)] pt-1');
+
+    // Event card atmosphere differentiation (milestone opening vs crisis) with uniform choice bookmark nibs
+    const milestonePlayHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifePlayingStage, {
+        simState: baseState,
+        pendingBeat: null,
+        stageReaction: null,
+        isAutoAdvancing: false,
+        onDismissBeat: () => {},
+        onChoose: () => {},
+        onRunHubAction: () => {},
+        onFlushAutoAdvance: () => {},
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+        onRestart: () => {},
+      }),
+    );
+    expect(milestonePlayHtml).toContain('data-il-stage-tone="milestone"');
+    expect(milestonePlayHtml).toContain('data-il-atmosphere-rule="milestone"');
+    expect(milestonePlayHtml).toContain('data-il-choice-nib="true"');
+
+    const crisisPlayHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifePlayingStage, {
+        simState: {
+          ...baseState,
+          currentEvent: baseState.currentEvent
+            ? { ...baseState.currentEvent, id: 'market_2008_gfc_crash', isCrisisSubStep: true }
+            : null,
+        },
+        pendingBeat: null,
+        stageReaction: null,
+        isAutoAdvancing: false,
+        onDismissBeat: () => {},
+        onChoose: () => {},
+        onRunHubAction: () => {},
+        onFlushAutoAdvance: () => {},
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+        onRestart: () => {},
+      }),
+    );
+    expect(crisisPlayHtml).toContain('data-il-stage-tone="crisis"');
+    expect(crisisPlayHtml).toContain('data-il-atmosphere-rule="crisis"');
+  });
+
+  it('locks UI RSI Cycle 6 diorama poses/outfits/props/workspaces, warm scene plate, epilogue monograph spread, birth CSS unclamping & birth chunk isolation', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const mkReaction = (overrides: Partial<StageReactionState> = {}): StageReactionState => ({
+      reactionKey: 'c6-r',
+      activity: 'study_focus',
+      pose: 'stand',
+      characterXOffset: 0,
+      lighting: 'default',
+      visitor: 'none',
+      bubbleIcon: 'none',
+      summaryTitle: '',
+      summaryDetail: '',
+      tone: 'neutral',
+      ...overrides,
+    });
+
+    // 1. desk_work right arm & hand stay strictly outside torso silhouette (x > 13.5), rest_mug adds ochre rim band, workout_lift & celebrate clear ears/aura
+    const deskWorkSpec = deriveDioramaSceneFromState(
+      { ...baseState, age: 34, year: 2017, career: 'fulltime_trader', housing: 'owner', cashMan: 30_000 },
+      { reaction: mkReaction({ pose: 'desk_work', bubbleIcon: 'bulb' }) },
+    );
+    const deskWorkSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(deskWorkSpec, DIORAMA_CSS_PALETTE, 'c6-desk'),
+    });
+    expect(deskWorkSvg).toContain('cx="17.8" cy="-20.2" r="2.4"');
+    // Triple-monitor mounting arm crossbar (y=45, right stem x=119) connects all 3 trading monitors solidly while clearing strained stress cups (x>=123, y>=48)
+    expect(deskWorkSvg).toContain('x1="27" y1="45" x2="119" y2="45"');
+    // Adult desk starts at x=40 (4px clear of study-3 lamp shade x<=36) & ends at x=194 (flush with night_study beam, +10px clear of 4P left visitor)
+    expect(deskWorkSvg).toContain('<g transform="translate(40, 258)"><rect x="0" y="58" width="154" height="12"');
+
+    // Strained freelancer desk shifts pencil cup (x=100..118) cleanly clear of stress cups (x=123..152)
+    const strainedFreelancerSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        {
+          ...deriveDioramaSceneFromState({
+            ...baseState,
+            age: 34,
+            year: 2022,
+            career: 'freelancer',
+            housing: 'jeonse',
+            cashMan: 8_000,
+          }),
+          isStrainedRoom: true,
+        },
+        DIORAMA_CSS_PALETTE,
+        'c6-free-strained',
+      ),
+    });
+    expect(strainedFreelancerSvg).toContain('x="100" y="34" width="18" height="24"');
+    expect(strainedFreelancerSvg).toContain('M 123 48 L 125 58 L 134 58 L 136 48 Z');
+
+    // 2. home_lounge stripe 1 uses high-contrast p.sage (not dark-blending p.sageSoft), rest_mug shows ochre rim band, workout_lift & celebrate clear ears & bio aura
+    const loungeSpec = deriveDioramaSceneFromState(
+      { ...baseState, age: 36, year: 2019, career: 'conglomerate', housing: 'jeonse', cashMan: 10_000 },
+      { reaction: mkReaction({ pose: 'rest_mug', outfitOverride: 'home_lounge', bubbleIcon: 'tea' }) },
+    );
+    const loungeSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(loungeSpec, DIORAMA_CSS_PALETTE, 'c6-lounge'),
+    });
+    expect(loungeSvg).toContain(`x1="-11.5" y1="-22" x2="11.5" y2="-22" stroke="${DIORAMA_CSS_PALETTE.sage}"`);
+    expect(loungeSvg).toContain(`x1="16.6" y1="-27.4" x2="21.2" y2="-27.4" stroke="${DIORAMA_CSS_PALETTE.ochre}"`);
+
+    const workoutSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          { ...baseState, age: 36, year: 2019, career: 'tech_it', housing: 'owner', cashMan: 20_000 },
+          { reaction: mkReaction({ pose: 'workout_lift', outfitOverride: 'athletic_wear', bubbleIcon: 'sweat' }) },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c6-workout',
+      ),
+    });
+    expect(workoutSvg).toContain('x="19.2" y="-50.2" width="3" height="7.4"');
+
+    const celebSpec = deriveDioramaSceneFromState(
+      { ...baseState, age: 36, year: 2019, career: 'tech_it', housing: 'owner', cashMan: 20_000 },
+      { reaction: mkReaction({ pose: 'celebrate', bubbleIcon: 'sparkle' }) },
+    );
+    const celebSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(celebSpec, DIORAMA_CSS_PALETTE, 'c6-celeb'),
+    });
+    expect(celebSvg).toContain('cx="25.2" cy="-54.5" r="2.6"');
+    expect(celebSvg).toContain('M -24 -64.1 L -24 -60.9 M -25.6 -62.5 L -22.4 -62.5');
+    expect(celebSvg).toContain('M 24 -64.1 L 24 -60.9 M 22.4 -62.5 L 25.6 -62.5');
+
+    // 3. bio_longevity bubble lifts strictly outside lv3 outer aura ring (r=34) & partner_date hearts lift outside partner aura
+    const bioBubbleSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 104,
+        year: 2068,
+        career: 'retired',
+        housing: 'owner',
+        bioAugmentLevel: 3,
+        cashMan: 50_000,
+        flags: ['married'],
+        relationships: [
+          {
+            id: 'partner',
+            name: '지민',
+            roleLabel: '배우자',
+            closeness: 90,
+            metAge: 28,
+            status: 'active',
+            note: '배우자',
+            lastInteractedAge: 104,
+          },
+        ],
+      },
+      { reaction: mkReaction({ pose: 'chart_check', visitor: 'partner_date', bubbleIcon: 'chart' }) },
+    );
+    const bioBubbleSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(bioBubbleSpec, DIORAMA_CSS_PALETTE, 'c6-bio'),
+    });
+    expect(bioBubbleSvg).toContain('<g transform="translate(2, -13)"><g transform="translate(24, -83)">');
+    expect(bioBubbleSvg).toContain('translate(486, 242)');
+
+    // 4. Habit props: grounded home-3 sconce & rest-3 floor pedestal, guest tea tray (social-2), and fitness-3 clearance from 4P sharedTeaCups
+    const maxHabitSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 40,
+        year: 2023,
+        career: 'tech_it',
+        housing: 'owner',
+        cashMan: 25_000,
+        flags: ['married', 'has_child'],
+        relationships: [
+          {
+            id: 'partner',
+            name: '지민',
+            roleLabel: '배우자',
+            closeness: 85,
+            metAge: 28,
+            status: 'active',
+            note: '배우자',
+            lastInteractedAge: 40,
+          },
+          {
+            id: 'child',
+            name: '하린',
+            roleLabel: '자녀',
+            closeness: 88,
+            metAge: 34,
+            status: 'active',
+            note: '자녀',
+            lastInteractedAge: 40,
+          },
+        ],
+        habitTraces: { studyWork: 10, financeInvest: 10, fitness: 10, social: 10, rest: 10, home: 10 },
+      },
+      { reaction: mkReaction({ pose: 'greet', visitor: 'friend', bubbleIcon: 'music' }) },
+    );
+    const maxHabitSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(maxHabitSpec, DIORAMA_CSS_PALETTE, 'c6-hab'),
+    });
+    expect(maxHabitSvg).toContain('cx="486" cy="444.5" rx="17" ry="3.6"');
+    expect(maxHabitSvg).toContain('x="19.5" y="177" width="7" height="4.5"');
+    expect(maxHabitSvg).toContain('x="682" y="353" width="12" height="4"');
+    expect(maxHabitSvg).toContain('data-il-habit-prop="fitness" transform="translate(142, 424)"');
+    expect(maxHabitSvg).toContain('translate(262, 408)');
+
+    // 5. Warm editorial ScenePlate frame + Epilogue monograph spread (hairline colophon, semantic credit & negative milestone NW, >=32px reaction buttons, butterfly subheader)
+    const plateHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeScenePlate, {
+        art: resolveEpilogueSceneArt(1983, 2068, '경기 용인시 출발'),
+        variant: 'epilogue',
+      }),
+    );
+    expect(plateHtml).toContain('border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)]');
+
+    const epilogueHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStage, {
+        simState: {
+          ...baseState,
+          phase: 'ended',
+          age: 82,
+          year: 2065,
+          result: {
+            ending: {
+              id: 'early_fire_quiet',
+              category: 'general',
+              categoryLabel: '일반 결말',
+              title: '결말 제목',
+              summary: '요약',
+              narrative: '서사',
+              unlockHint: '힌트',
+            },
+            finalAge: 82,
+            finalYear: 2065,
+            endReason: 'natural_passing',
+            investDepth: 65,
+            bioAugmentLevel: 0,
+            finalNetWorthMan: 45_000,
+            peakNetWorthMan: 52_000,
+            finalFinancialAssetsMan: 35_000,
+            finalHomeEquityMan: 10_000,
+            finalDebtMan: 0,
+            sameTierBaselineMan: 35_000,
+            estimatedTopPercentile: 22,
+            turnCount: 64,
+            peerComparisonLine: '같은 출발선 평균보다 1억 원 더 쌓았습니다.',
+            ledger: baseState.ledger,
+            butterflyEffects: [{ habit: '꾸준한 적립', impact: '시간 복리가 자산 기반을 만들었습니다.' }],
+            keyMilestones: [
+              {
+                age: 34,
+                year: 2017,
+                eventId: 'm1',
+                eventTitle: '하락장 손실',
+                choiceLabel: '버티기',
+                outcomeText: '부채 압박을 견디며 재정비했습니다.',
+                netWorthMan: -2500,
+                isMilestone: true,
+                milestoneTag: '레버리지 충격',
+                statDeltas: { career: 0, literacy: 2, happiness: -2, health: -1 },
+              },
+            ],
+            openEnding: {
+              signature: 'sig-c6',
+              title: '결말 제목',
+              subtitle: '결말 부제',
+              paragraphs: ['첫 문단입니다.'],
+              legacyLine: '남긴 한 줄입니다.',
+              lifespanLabel: '향년 82세',
+              lifeAxis: 'compound_investor',
+              lifeAxisLabel: '장기 복리 투자',
+              wealthBand: 'over_10eok',
+              tags: [],
+              statusSnapshot: {
+                relationshipLabel: '가족과 동행',
+                creditLabel: '신용 우량',
+                stanceLabel: '복리 분산형',
+                ties: 78,
+                credit: 82,
+              },
+            },
+          },
+        },
+        shareUrl: 'https://roundfolio.net/investor-life',
+        runId: 'run-c6',
+        activeTierStats: {
+          birthTier: profile.birthTier,
+          birthTierLabel: '상위 6~20%',
+          mode: 'baseline',
+          minLiveThreshold: 30,
+          totalCompletions: 100,
+          avgLifespanAge: 82.9,
+          retired60SharePct: 20,
+          cyberLongevitySharePct: 17,
+          wealthBands: [
+            { key: 'debt', label: '부채 적자', count: 5, sharePct: 5 },
+            { key: 'over_10eok', label: '10억 이상', count: 12, sharePct: 12 },
+          ],
+          lifeAxes: [{ key: 'compound_investor', label: '장기 복리 투자', count: 15, sharePct: 15 }],
+        },
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onToggleArchive: () => {},
+        onUpdateTierStats: () => {},
+        onPlayAgain: () => {},
+      }),
+    );
+    expect(epilogueHtml).toContain('data-il-ending-origin-mobile="true"');
+    expect(epilogueHtml).toContain('data-il-ending-credit="true" class="mt-0.5 break-keep text-[12.5px] font-bold text-[var(--semantic-benefit)]"');
+    expect(epilogueHtml).toContain('min-h-[32px]');
+    expect(epilogueHtml).toContain('선택의 나비효과');
+    expect(epilogueHtml).toContain('data-il-butterfly-item="true" class="grid grid-cols-[1.5rem_1fr] items-baseline gap-x-2 py-2.5"');
+    expect(epilogueHtml).toContain('data-testid="il-key-milestones"');
+    expect(epilogueHtml).toContain('data-il-milestone-row="true" class="grid grid-cols-[3.125rem_1fr] items-baseline gap-x-3 py-2.5"');
+    expect(epilogueHtml).toContain('data-il-milestone-nw="true" class="shrink-0 tabular-num text-xs font-semibold text-[var(--semantic-pressure)]"');
+
+    // 6. investor-life.css removes default mobile 2-line birth clamp (only 2-line clamp under simultaneous challenge+inline-editor) & astro.config keeps diorama-character-poses out of birth chunk
+    const cssRaw = fs.readFileSync(
+      fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)),
+      'utf-8',
+    );
+    const birthDescClamps = cssRaw.match(/\[data-il-birth-desc\][\s\S]*?\}/g) ?? [];
+    expect(birthDescClamps.some((b) => b.includes('-webkit-line-clamp: 1'))).toBe(false);
+    expect(birthDescClamps.filter((b) => b.includes('-webkit-line-clamp')).length).toBe(1);
+    const astroCfg = fs.readFileSync(
+      fileURLToPath(new URL('../astro.config.mjs', import.meta.url)),
+      'utf-8',
+    );
+    const stageSharedIdx = astroCfg.indexOf("return 'investor-life-stage-shared'");
+    const posesIdx = astroCfg.indexOf("diorama-character-poses.ts");
+    const birthChunkIdx = astroCfg.indexOf("return 'investor-life-birth'");
+    expect(posesIdx).toBeGreaterThan(birthChunkIdx);
+    expect(posesIdx).toBeLessThan(stageSharedIdx);
+  });
+
+  it('locks UI RSI Cycle 7 appearance dark-mode/pose clearance, share-card deficit/3-cut/long-meta layout, album deficit semantics & hub/more-sheet/landscape rules', async () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    // 1. Hair x Pose & Bio Aura clearance: high ponytail clears celebrate sparkle (-64.8 < -64.1) & workout dumbbell, braid drapes left (-18.8), bio lv2 dot sits at (27, -38)
+    const renderChar = (opts: Partial<Parameters<typeof buildCharacterNodes>[0]>) =>
+      serializeSvgTreeToString({
+        viewBox: '-42 -96 84 102',
+        width: 84,
+        height: 102,
+        nodes: [
+          buildCharacterNodes(
+            {
+              avatar: { gender: 'female', hair: 'ponytail', faceDetail: 'none' },
+              age: 32,
+              ageStage: 'young_adult',
+              outfit: 'office_suit',
+              mood: 'calm',
+              fatigue: 'none',
+              bioAugmentLevel: 0,
+              x: 0,
+              y: 0,
+              pose: 'celebrate',
+              ...opts,
+            },
+            DIORAMA_CSS_PALETTE,
+          ),
+        ],
+      });
+
+    const ponyCelebSvg = renderChar({
+      avatar: { gender: 'female', hair: 'ponytail', faceDetail: 'none' },
+      age: 112,
+      ageStage: 'bio_longevity',
+      outfit: 'bio_tunic',
+      bioAugmentLevel: 3,
+      pose: 'celebrate',
+    });
+    expect(ponyCelebSvg).toContain('M 12 -73 C 19 -84 30 -80 28.5 -68 C 27.6 -65 24.5 -64.8 23.2 -67.8');
+    expect(ponyCelebSvg).toContain('cx="27" cy="-38" r="2.3"');
+
+    const braidSvg = renderChar({
+      avatar: { gender: 'female', hair: 'braid', faceDetail: 'none' },
+      pose: 'rest_mug',
+    });
+    expect(braidSvg).toContain('cx="-16.4" cy="-42.8" rx="3.3" ry="3.6"');
+    expect(braidSvg).not.toContain('cx="20.5" cy="-47.5"');
+
+    // Eyebrows render strictly BEFORE front hair bangs so eyewear + stressed/focused brows never paint over dandy/comma bangs,
+    // and stubble chin wash uses dark-safe faceInk (not light-grey inkSoft)
+    const dandyGlassesStressSvg = renderChar({
+      avatar: { gender: 'male', hair: 'dandy', faceDetail: 'glasses' },
+      mood: 'stressed',
+    });
+    const browIdx = dandyGlassesStressSvg.indexOf('x1="-10.2" y1="-59.6"');
+    const bangIdx = dandyGlassesStressSvg.indexOf('M -20.5 -52.5 C -21.5 -73');
+    const lensIdx = dandyGlassesStressSvg.indexOf('cx="-7.4" cy="-54.2" r="5.3"');
+    expect(browIdx).toBeGreaterThan(-1);
+    expect(bangIdx).toBeGreaterThan(browIdx);
+    expect(lensIdx).toBeGreaterThan(bangIdx);
+
+    const stubbleSvg = renderChar({
+      avatar: { gender: 'male', hair: 'short', faceDetail: 'stubble' },
+      mood: 'calm',
+    });
+    expect(stubbleSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.faceInk}" fill-opacity="0.14"`);
+
+    const twinTailsSvg = renderChar({
+      avatar: { gender: 'female', hair: 'twin_tails', faceDetail: 'none' },
+      pose: 'celebrate',
+    });
+    expect(twinTailsSvg).toContain('M -17.5 -62 C -22.8 -61 -24.2 -47.5 -22.2 -32');
+
+    // 2. Face dark-mode contrast & collision clearance: faceInk on thick_brows/mustache/beard, warm lamp on bandaid/baby_romper, gleaming paperWhite+slate sweat flipped left for hairpin, tired eyelashes, female senior cardigan ink neckline
+    const thickBrowsSvg = renderChar({
+      avatar: { gender: 'male', hair: 'short', faceDetail: 'thick_brows' },
+      mood: 'calm',
+    });
+    expect(thickBrowsSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}" stroke-width="2.5"`);
+
+    const mustacheBeardSvg =
+      renderChar({ avatar: { gender: 'male', hair: 'short', faceDetail: 'mustache' }, mood: 'stressed' }) +
+      renderChar({ avatar: { gender: 'male', hair: 'short', faceDetail: 'beard' }, mood: 'calm' });
+    expect(mustacheBeardSvg).toContain(`M 0 -51.3 C -2.2 -52.9`);
+    expect(mustacheBeardSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}" stroke-width="0.95"`);
+    expect(mustacheBeardSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}" stroke-width="1.3"`);
+
+    const bandaidSvg = renderChar({
+      avatar: { gender: 'male', hair: 'short', faceDetail: 'bandaid' },
+    });
+    expect(bandaidSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+    expect(bandaidSvg).not.toContain(`fill="${DIORAMA_CSS_PALETTE.ochreSoft}"`);
+
+    const babyRomperSvg = renderChar({
+      age: 0,
+      ageStage: 'baby',
+      outfit: 'baby_romper',
+      pose: 'stand',
+    });
+    expect(babyRomperSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+
+    const hairpinStressSvg = renderChar({
+      avatar: { gender: 'female', hair: 'ponytail', faceDetail: 'hairpin' },
+      mood: 'stressed',
+    });
+    expect(hairpinStressSvg).toContain('transform="translate(11.6, -66.8) rotate(18)"');
+    expect(hairpinStressSvg).toContain(
+      `d="M -14.8 -59.4 C -13.2 -56.9 -13.1 -55.2 -14.8 -55.2 C -16.5 -55.2 -16.4 -56.9 -14.8 -59.4 Z" fill="${DIORAMA_CSS_PALETTE.paperWhite}" stroke="${DIORAMA_CSS_PALETTE.slate}"`,
+    );
+
+    const tiredLashesSvg = renderChar({
+      avatar: { gender: 'female', hair: 'bob', faceDetail: 'eyelashes' },
+      mood: 'tired',
+    });
+    expect(tiredLashesSvg).toContain('M -9.4 -54.0 Q -11.3 -53.8 -12.3 -54.6');
+
+    const seniorCardiganSvg = renderChar({
+      avatar: { gender: 'female', hair: 'bun', faceDetail: 'none' },
+      age: 74,
+      ageStage: 'senior',
+      outfit: 'senior_cardigan',
+      pose: 'stand',
+    });
+    expect(seniorCardiganSvg).toContain(`M -6.8 -36 Q 0 -28.5 6.8 -36" fill="${DIORAMA_CSS_PALETTE.coralSoft}" stroke="${DIORAMA_CSS_PALETTE.ink}"`);
+
+    // 3. PNG share card edge cases: moderate deficit (-18500 vs +64000) keeps negative Y-axis tick (-2억), 3-cut strip balances across colW, career/crashes split cleanly
+    let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    for (let step = 0; step < 220 && ended.phase === 'playing'; step += 1) {
+      if (ended.turnMode === 'hub') ended = advanceLifeYears(ended);
+      else if (ended.currentEvent) {
+        const ch = getVisibleChoices(ended.currentEvent, ended, ended.currentMarket);
+        ended = resolveYearlyChoice(ended, ch[0]!.id);
+      }
+    }
+    const moderateDebtEnded = {
+      ...ended,
+      age: 32,
+      year: 2015,
+      careerTitle: '글로벌 매크로 전업 투자자 대표',
+      crashesSurvived: 12,
+      netWorthHistory: [
+        { age: 0, year: 1983, netWorthMan: 80, baselineNetWorthMan: 100, financialAssetsMan: 80, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 20, year: 2003, netWorthMan: 14200, baselineNetWorthMan: 15000, financialAssetsMan: 14200, homeEquityMan: 0, regime: 'expansion' as const },
+        { age: 32, year: 2015, netWorthMan: -18500, baselineNetWorthMan: 64000, financialAssetsMan: -18500, homeEquityMan: 0, regime: 'crash' as const },
+      ],
+      lifeSnapshots: (ended.lifeSnapshots ?? []).filter((s) => s.slot === 'baby' || s.slot === 'teen'),
+      result: { ...ended.result!, finalAge: 32, finalYear: 2015, finalNetWorthMan: -18500 },
+    };
+    const textsWithX: Array<{ text: string; x: number; y: number }> = [];
+    const fillRectXs: number[] = [];
+    const gridLineYs: number[] = [];
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: (x: number, y: number) => {
+        if (x === 130) gridLineYs.push(y);
+      },
+      lineTo: () => {},
+      rect: () => {},
+      clip: () => {},
+      quadraticCurveTo: () => {},
+      arc: () => {},
+      fill: () => {},
+      stroke: () => {},
+      fillRect: (x: number, y: number, w: number, h: number) => {
+        if (y === 294 && w === 60 && h === 60) fillRectXs.push(x);
+      },
+      strokeRect: () => {},
+      fillText: (t: string, x: number, y: number) => textsWithX.push({ text: t, x, y }),
+      setLineDash: () => {},
+      measureText: (t: string) => ({ width: t.length * 7 }),
+      drawImage: () => {},
+    };
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => mockCtx,
+        toDataURL: () => 'data:image/png;base64,c7edge',
+      }),
+      fonts: { ready: Promise.resolve() },
+    });
+    vi.stubGlobal('Image', undefined);
+    try {
+      await renderInvestorLifeCardPngDataUrl({
+        state: moderateDebtEnded,
+        shareUrl: 'https://roundfolio.net/investor-life',
+      });
+      const texts = textsWithX.map((e) => e.text);
+      expect(texts).toContain('0원');
+      expect(texts).toContain('-2억');
+      expect(texts).toContain('글로벌 매크로 전업 투자자 대표');
+      expect(texts).toContain('폭락 12회');
+      // 3-cut portrait strip centers symmetrically across colX=682..1128 with inset=28 (first at 710, last at 1040)
+      expect(fillRectXs).toHaveLength(3);
+      expect(fillRectXs[0]).toBe(710);
+      expect(fillRectXs[2]).toBeGreaterThanOrEqual(1038);
+
+      // Boundary rounding case (-12600 / +12600 -> -15000 / +15000 ticks) MUST stay strictly within plotY(372)..plotY+plotH(440)
+      gridLineYs.length = 0;
+      const boundaryEnded = {
+        ...moderateDebtEnded,
+        netWorthHistory: [
+          { age: 0, year: 1983, netWorthMan: 50, baselineNetWorthMan: 100, financialAssetsMan: 50, homeEquityMan: 0, regime: 'sideways' as const },
+          { age: 28, year: 2011, netWorthMan: 12600, baselineNetWorthMan: 8000, financialAssetsMan: 12600, homeEquityMan: 0, regime: 'expansion' as const },
+          { age: 58, year: 2041, netWorthMan: -12600, baselineNetWorthMan: 12600, financialAssetsMan: -12600, homeEquityMan: 0, regime: 'crash' as const },
+        ],
+        result: { ...moderateDebtEnded.result!, finalNetWorthMan: -12600, peakNetWorthMan: 12600 },
+      };
+      await renderInvestorLifeCardPngDataUrl({
+        state: boundaryEnded,
+        shareUrl: 'https://roundfolio.net/investor-life',
+      });
+      expect(gridLineYs.length).toBeGreaterThanOrEqual(3);
+      for (const gy of gridLineYs) {
+        expect(gy).toBeGreaterThanOrEqual(371.9);
+        expect(gy).toBeLessThanOrEqual(440.1);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // 4. Hub restart confirmation hides '더 보기' to eliminate mobile footer crowding; More Sheet uses 2x2 presets at 1024px (lg) and 4-col at xl; Album defends empty housingLabel & uses crimson pressure for deficit
+    const hubConfirmHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeHubPanel, {
+        simState: { ...baseState, age: 24, turnMode: 'hub', turnCount: 4, actionsRemaining: 1 },
+        deck: { primaryTiles: [], overflowActions: [], relationActions: [] },
+        stageReaction: null,
+        isAutoAdvancing: false,
+        moreSheetOpen: false,
+        moreSheetFocus: 'default',
+        moreSheetFocusKey: 0,
+        lifeChapterLabel: '제2장 사회 초년',
+        confirmRestart: true,
+        onSetConfirmRestart: () => {},
+        onOpenMoreSheet: () => {},
+        onCloseMoreSheet: () => {},
+        onRunAction: () => {},
+        onFlushAutoAdvance: () => {},
+        onApplyPreset: () => {},
+        onRestart: () => {},
+      }),
+    );
+    expect(hubConfirmHtml).toContain('data-testid="il-restart-confirm-group"');
+    expect(hubConfirmHtml).not.toContain('data-testid="il-hub-more-toggle"');
+
+    const moreSheetHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeHubMoreSheet, {
+        simState: { ...baseState, age: 24, turnMode: 'hub', actionsRemaining: 1 },
+        overflowActions: [],
+        relationActions: [],
+        focusSection: 'default',
+        focusRequestKey: 0,
+        onRunAction: () => {},
+        onApplyPreset: () => {},
+        onClose: () => {},
+      }),
+    );
+    expect(moreSheetHtml).toContain('grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4');
+
+    const albumHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeGrowthAlbum, {
+        simState: moderateDebtEnded,
+      }),
+    );
+    expect(albumHtml).toContain('data-testid="il-growth-album"');
+    expect(albumHtml).not.toContain(' / </div>');
+
+    // 5. Epilogue stats live-mode sparse lifeAxes still surfaces & highlights player's own unrepresented lifeAxis (0% fallback row)
+    const sparseLiveEpilogueHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStage, {
+        simState: moderateDebtEnded,
+        shareUrl: 'https://roundfolio.net/investor-life',
+        runId: 'run-c7-sparse',
+        activeTierStats: {
+          birthTier: profile.birthTier,
+          birthTierLabel: '상위 6~20%',
+          mode: 'live',
+          minLiveThreshold: 30,
+          totalCompletions: 100,
+          avgLifespanAge: 74.2,
+          retired60SharePct: 12,
+          cyberLongevitySharePct: 4,
+          wealthBands: [{ key: moderateDebtEnded.result.openEnding.wealthBand, label: '구간', count: 10, sharePct: 10 }],
+          lifeAxes: [
+            {
+              key: moderateDebtEnded.result.openEnding.lifeAxis === 'career_craft' ? 'bio_longevity' : 'career_craft',
+              label: '다른 축',
+              count: 100,
+              sharePct: 100,
+            },
+          ],
+        },
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onToggleArchive: () => {},
+        onUpdateTierStats: () => {},
+        onPlayAgain: () => {},
+      }),
+    );
+    expect(sparseLiveEpilogueHtml).toContain(`내 궤적 ${moderateDebtEnded.result.openEnding.lifeAxisLabel}`);
+    expect((sparseLiveEpilogueHtml.match(/data-il-stat-mine="true"/g) ?? []).length).toBe(2);
+  });
+
+  it('UI RSI Cycle 8 invariants: deficit/surplus chart clipping & synced Y-ticks, 45-record archive pagination & negative color, WAI-ARIA drawer/sheet/chart/epilogue & 320px compact currency', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const mkPt = (
+      age: number,
+      year: number,
+      netWorthMan: number,
+      baselineNetWorthMan: number,
+      milestoneLabel?: string,
+    ) => ({
+      age,
+      year,
+      netWorthMan,
+      baselineNetWorthMan,
+      financialAssetsMan: netWorthMan,
+      homeEquityMan: 0,
+      regime: (netWorthMan < 0 ? 'crash' : 'expansion') as 'crash' | 'expansion',
+      ...(milestoneLabel ? { milestoneLabel } : {}),
+    });
+
+    // 1. InvestorLifeChart boundary rounding (-7600 / +13800 -> -10000 / +15000) keeps EVERY Y-tick strictly inside [50, 268]
+    const boundaryChartHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위 21~70%',
+        history: [mkPt(0, 1985, 100, 100), mkPt(25, 2010, -7600, 4000), mkPt(50, 2035, 13800, 12000)],
+      }),
+    );
+    const boundaryYTicks = [...boundaryChartHtml.matchAll(/<text x="52" y="([^"]+)"[^>]*>([^<]+)<\/text>/g)].map(
+      (m) => ({ y: Number(m[1]) - 4, label: m[2] }),
+    );
+    expect(boundaryYTicks.length).toBeGreaterThanOrEqual(3);
+    for (const tick of boundaryYTicks) {
+      expect(tick.y).toBeGreaterThanOrEqual(49.9);
+      expect(tick.y).toBeLessThanOrEqual(268.1);
+    }
+
+    // 2. Sharp deficit <-> surplus log-scale reversal renders crimson deficit area/path, -3억 trough tick & aria-describedby
+    const reversalChartHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위 21~70%',
+        history: [
+          mkPt(0, 1985, 200, 200),
+          mkPt(24, 2009, -42000, 8000, '24세 레버리지 손실'),
+          mkPt(52, 2037, 260000, 36000, '52세 장기 복리'),
+          mkPt(82, 2067, -18500, 34000),
+        ],
+      }),
+    );
+    expect(reversalChartHtml).toContain('data-testid="il-chart-deficit-area"');
+    expect(reversalChartHtml).toContain('data-testid="il-chart-deficit-path"');
+    expect(reversalChartHtml).toMatch(/data-testid="il-chart-player-path"[^>]*clip-path="url\(#ilClipPos-/);
+    expect(reversalChartHtml).toContain('role="slider"');
+    expect(reversalChartHtml).toContain('aria-valuenow="82"');
+    expect(reversalChartHtml).toContain('>-3억</text>');
+    expect(reversalChartHtml).toContain('aria-describedby="il-chart-readout-');
+    // Terminal negative endpoint dot uses semantic-pressure crimson
+    expect(reversalChartHtml).toMatch(/r="5" fill="var\(--semantic-pressure\)"/);
+
+    // Deep-deficit run (-18.5억 <-> +3.5억) activates symmetric signed log ticks with intermediate negatives inside [50, 268]
+    const deepDeficitHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위 21~70%',
+        history: [
+          mkPt(0, 1985, 100, 100),
+          mkPt(30, 2015, -185000, 12000),
+          mkPt(55, 2040, -40000, 20000),
+          mkPt(75, 2060, 35000, 32000),
+        ],
+      }),
+    );
+    const deepYTicks = [...deepDeficitHtml.matchAll(/<text x="52" y="([^"]+)"[^>]*>([^<]+)<\/text>/g)].map(
+      (m) => ({ y: Number(m[1]) - 4, label: m[2] }),
+    );
+    expect(deepYTicks.some((t) => t.label === '-10억')).toBe(true);
+    expect(deepYTicks.some((t) => t.label === '-20억')).toBe(true);
+    for (const tick of deepYTicks) {
+      expect(tick.y).toBeGreaterThanOrEqual(49.9);
+      expect(tick.y).toBeLessThanOrEqual(268.1);
+    }
+
+    // Pure positive curve omits deficit overlays cleanly
+    const positiveChartHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위 21~70%',
+        history: [mkPt(0, 1985, 200, 200), mkPt(40, 2025, 45000, 25000), mkPt(80, 2065, 92000, 40000)],
+      }),
+    );
+    expect(positiveChartHtml).not.toContain('data-testid="il-chart-deficit-area"');
+    expect(positiveChartHtml).not.toContain('data-testid="il-chart-deficit-path"');
+
+    // 3. 45-record Archive Drawer renders bounded scroll, initial 20 cards, load-more button & aria-controls; all-negative archive uses semantic-pressure
+    const stressRecords = Array.from({ length: 45 }, (_, i) => ({
+      id: `c8_${i}`,
+      runSignature: `c8_sig_${i}`,
+      savedAt: '2026-12-13T00:00:00.000Z',
+      seed: 2000 + i,
+      countryId: 'kr' as const,
+      characterName: i % 2 === 0 ? '김철수' : '이서윤',
+      birthYear: i % 2 === 0 ? 1900 : 2024,
+      finalYear: i % 2 === 0 ? 1972 : 2152,
+      birthCityName: i % 2 === 0 ? '경성' : '서울',
+      birthTier: 'middle' as const,
+      cohortLabel: '세대',
+      finalAge: i % 2 === 0 ? 72 : 128,
+      endReason: 'natural_passing' as const,
+      lifespanLabel: i % 2 === 0 ? '향년 72세' : '128세 초장수',
+      title: `생애 기록 ${i + 1}`,
+      subtitle: '부제',
+      legacyLine: '남긴 흔적',
+      finalNetWorthMan: i % 5 === 0 ? -25000 : (i + 1) * 5000,
+      lifeAxis: 'compound_investor' as const,
+      lifeAxisLabel: '장기 복리 투자자',
+      wealthBand: 'over_10eok' as const,
+      turnCount: 40,
+      bioAugmentLevel: i % 2 === 0 ? 0 : 2,
+    }));
+    const archive45Html = renderToStaticMarkup(
+      React.createElement(InvestorLifeArchiveDrawer, {
+        archive: { version: 2, records: stressRecords },
+        open: true,
+        onToggle: () => {},
+      }),
+    );
+    expect(archive45Html).toContain('aria-controls=');
+    expect(archive45Html).toContain('data-il-archive-scroll=""');
+    expect((archive45Html.match(/data-testid="il-archive-item-/g) ?? []).length).toBe(20);
+    expect(archive45Html).toContain('data-testid="il-archive-load-more"');
+    expect(archive45Html).toContain('25</span>편');
+
+    const allNegArchiveHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeArchiveDrawer, {
+        archive: {
+          version: 2,
+          records: stressRecords.slice(0, 3).map((r) => ({ ...r, finalNetWorthMan: -24500 })),
+        },
+        open: true,
+        onToggle: () => {},
+      }),
+    );
+    expect(allNegArchiveHtml).toContain('text-[var(--semantic-pressure)]">-2억 4,500만 원</strong>');
+
+    // 4. WAI-ARIA Drawer tabpanel/controls + chronicle subtab roles & More Sheet dialog role
+    const drawerChronicleHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeDrawer, {
+        activeTab: 'chronicle',
+        chronicleSubTab: 'log',
+        simState: { ...baseState, age: 24 },
+        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 5000 },
+        activeForeshadowing: null,
+        eventMemoryLine: null,
+        canJumpToHubRelations: true,
+        onChangeTab: () => {},
+        onChangeChronicleSubTab: () => {},
+        onJumpToHubRelations: () => {},
+        onClose: () => {},
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+      }),
+    );
+    expect(drawerChronicleHtml).toContain('id="il-drawer-dialog"');
+    expect(drawerChronicleHtml).toContain('aria-controls="il-drawer-panel-chronicle"');
+    expect(drawerChronicleHtml).not.toContain('aria-controls="il-drawer-panel-assets"');
+    expect(drawerChronicleHtml).not.toContain('aria-controls="il-drawer-panel-relations"');
+    expect(drawerChronicleHtml).toContain('role="tabpanel"');
+    expect(drawerChronicleHtml).toContain('aria-labelledby="il-drawer-tab-chronicle"');
+    expect(drawerChronicleHtml).toContain('aria-label="연대기 보기 전환"');
+    expect(drawerChronicleHtml).toContain(
+      'id="il-chronicle-subtab-log" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="il-chronicle-subpanel-log" data-testid="il-chronicle-subtab-log"',
+    );
+    expect(drawerChronicleHtml).toContain(
+      'id="il-chronicle-subpanel-log" role="tabpanel" aria-labelledby="il-chronicle-subtab-log"',
+    );
+
+    const moreSheetDialogHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeHubMoreSheet, {
+        simState: { ...baseState, age: 24, turnMode: 'hub', actionsRemaining: 1 },
+        overflowActions: [],
+        relationActions: [],
+        focusSection: 'default',
+        focusRequestKey: 0,
+        onRunAction: () => {},
+        onApplyPreset: () => {},
+        onClose: () => {},
+      }),
+    );
+    expect(moreSheetDialogHtml).toContain('role="dialog" aria-modal="true"');
+
+    // 5. Challenge Comparison renders mobile compact currency (sm:hidden) for extreme negative amounts to prevent 320px overflow
+    let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    for (let step = 0; step < 220 && ended.phase === 'playing'; step += 1) {
+      if (ended.turnMode === 'hub') ended = advanceLifeYears(ended);
+      else if (ended.currentEvent) {
+        const ch = getVisibleChoices(ended.currentEvent, ended, ended.currentMarket);
+        ended = resolveYearlyChoice(ended, ch[0]!.id);
+      }
+    }
+    const compHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChallengeComparison, {
+        challenge: {
+          kind: 'investor_life',
+          seed: 20260401,
+          countryId: 'kr',
+          lifeAxis: 'compound_investor',
+          wealthBand: 'debt',
+          finalAge: 84,
+          finalNetWorthMan: -185000,
+          topPercentile: 95,
+          endReason: 'natural_passing',
+        },
+        myResult: { ...ended.result!, finalNetWorthMan: -185000 },
+        birthYear: 1983,
+        myCharacterName: '임서영',
+      }),
+    );
+    expect(compHtml).toContain('<span class="sm:hidden">-19억</span>');
+    expect(compHtml).toContain('<span class="hidden sm:inline">-18억 5,000만 원</span>');
+  });
+
+  it('UI RSI Cycle 9 invariants: chart geometry helper, AA contrast tokens & opacity cleanup, error/stats banners, housing focus fallback, and CSS headroom', () => {
+    // 1. Pure chart geometry helper handles empty, single-point, deep deficit<->surplus log scale & overlapping milestone capping
+    const emptyGeo = buildNetWorthChartGeometry([]);
+    expect(emptyGeo.playerPath).toBe('');
+    expect(emptyGeo.areaPath).toBe('');
+    expect(emptyGeo.peakPoint).toBeNull();
+    expect(emptyGeo.endPoint).toBeNull();
+    expect(emptyGeo.milestonePins).toEqual([]);
+
+    const mkPt = (
+      age: number,
+      year: number,
+      netWorthMan: number,
+      baselineNetWorthMan: number,
+      milestoneLabel?: string,
+    ) => ({
+      age,
+      year,
+      netWorthMan,
+      baselineNetWorthMan,
+      financialAssetsMan: netWorthMan,
+      homeEquityMan: 0,
+      regime: (netWorthMan < 0 ? 'crash' : 'expansion') as 'crash' | 'expansion',
+      ...(milestoneLabel ? { milestoneLabel } : {}),
+    });
+
+    const singleGeo = buildNetWorthChartGeometry([mkPt(0, 1990, 500, 500)]);
+    expect(singleGeo.playerPath).toMatch(/^M /);
+    expect(singleGeo.areaPath).toBe('');
+    expect(singleGeo.endPoint).not.toBeNull();
+    expect(singleGeo.endPoint?.isDeficit).toBe(false);
+
+    const crowdedGeo = buildNetWorthChartGeometry([
+      mkPt(0, 1985, 100, 100),
+      mkPt(15, 2000, -180000, 5000, '15세 폭락 구간'),
+      mkPt(17, 2002, -90000, 7000, '17세 근접 분기'),
+      mkPt(35, 2020, 120000, 22000, '35세 반등 시작'),
+      mkPt(55, 2040, 340000, 40000, '55세 자산 정점'),
+      mkPt(75, 2060, 210000, 52000, '75세 은퇴 안착'),
+    ]);
+    expect(crowdedGeo.hasDeficit).toBe(true);
+    expect(crowdedGeo.milestonePins.length).toBeLessThanOrEqual(4);
+    expect(crowdedGeo.milestonePins[0]?.displayLabel).toBe('폭락 구간');
+    expect(transformChartValue(-10000, true)).toBeCloseTo(-transformChartValue(10000, true), 6);
+    expect(formatSignedChartDelta(25000)).toBe('+2.5억');
+    expect(formatSignedChartDelta(-1500)).toBe('-1,500만');
+    expect(stripLeadingAgePrefix('32세 내 집 마련', 32)).toBe('내 집 마련');
+    for (const tick of crowdedGeo.yTicks) {
+      expect(tick.y).toBeGreaterThanOrEqual(49.9);
+      expect(tick.y).toBeLessThanOrEqual(268.1);
+    }
+
+    // 2. InvestorLifeChart stays well below 800-line threshold & omits low-contrast fillOpacity on negative Y ticks
+    const chartSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/investor-life/InvestorLifeChart.tsx', import.meta.url)),
+      'utf-8',
+    );
+    expect(chartSrc.split(/\r?\n/).length).toBeLessThan(650);
+    expect(chartSrc).toContain('onLostPointerCapture={handlePointerEnd}');
+    const negChartHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, {
+        birthTierShortLabel: '중위 21~70%',
+        history: [
+          mkPt(0, 1985, 100, 100),
+          mkPt(20, 2005, 8000, 6000, '20세 정점'),
+          mkPt(30, 2015, -25000, 12000, '30세 부채 충격'),
+        ],
+      }),
+    );
+    expect(negChartHtml).not.toContain('fill-opacity="0.85"');
+    expect(negChartHtml).toContain('stroke="var(--semantic-watch)"');
+    expect(negChartHtml).toContain('stroke="var(--ink-muted)"');
+    expect(negChartHtml).toContain('min-h-9');
+
+    // 3. EpilogueStats: omits empty feedback during submitting, uses role="alert" on error, & raises non-mine bar opacity to 0.68
+    const baseStatsProps = {
+      activeTierStats: {
+        birthTier: 'middle' as const,
+        birthTierLabel: '중위 21~70%',
+        mode: 'baseline' as const,
+        minLiveThreshold: 30,
+        totalCompletions: 100,
+        avgLifespanAge: 81.2,
+        retired60SharePct: 24,
+        cyberLongevitySharePct: 14,
+        wealthBands: [
+          { key: 'debt' as const, label: '부채 적자', count: 8, sharePct: 8 },
+          { key: 'over_10eok' as const, label: '10억 이상', count: 14, sharePct: 14 },
+        ],
+        lifeAxes: [{ key: 'compound_investor' as const, label: '장기 복리 투자', count: 16, sharePct: 16 }],
+      },
+      displayedLifeAxes: [{ key: 'compound_investor' as const, label: '장기 복리 투자', count: 16, sharePct: 16 }],
+      result: {
+        ending: {
+          id: 'steady_ordinary_life' as const,
+          category: 'general' as const,
+          categoryLabel: '일반 결말',
+          title: '결말',
+          summary: '요약',
+          narrative: '서사',
+          unlockHint: '힌트',
+        },
+        finalAge: 80,
+        finalYear: 2065,
+        endReason: 'natural_passing' as const,
+        investDepth: 55,
+        bioAugmentLevel: 0,
+        finalNetWorthMan: 120000,
+        peakNetWorthMan: 130000,
+        finalFinancialAssetsMan: 120000,
+        finalHomeEquityMan: 0,
+        finalDebtMan: 0,
+        sameTierBaselineMan: 38000,
+        estimatedTopPercentile: 12,
+        turnCount: 55,
+        peerComparisonLine: '기준선 이상',
+        ledger: startPlayingLife(
+          buildLifeStateFromProfile(generateBirthProfile(20260401).profile, 1, 'birth'),
+        ).ledger,
+        butterflyEffects: [],
+        keyMilestones: [],
+        openEnding: {
+          signature: 'sig-c9',
+          title: '결말',
+          subtitle: '부제',
+          paragraphs: ['문단'],
+          legacyLine: '한 줄',
+          lifespanLabel: '향년 80세',
+          lifeAxis: 'compound_investor' as const,
+          lifeAxisLabel: '장기 복리 투자',
+          wealthBand: 'over_10eok' as const,
+          tags: [],
+        },
+      },
+      archive: { version: 2 as const, records: [] },
+      archiveOpen: false,
+      onRecordAnonymousStats: () => {},
+      onToggleArchive: () => {},
+    };
+    const submittingStatsHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStats, { ...baseStatsProps, recordStatus: 'submitting' }),
+    );
+    expect(submittingStatsHtml).not.toContain('data-testid="il-record-stats-feedback"');
+    expect(submittingStatsHtml).toContain('background-color:var(--accent-ink)');
+    expect(submittingStatsHtml).toContain('background-color:var(--il-dio-ink-soft)');
+    expect(submittingStatsHtml).not.toContain('opacity:0.42');
+    expect(submittingStatsHtml).not.toContain('opacity:0.68');
+
+    const errorStatsHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStats, { ...baseStatsProps, recordStatus: 'error' }),
+    );
+    expect(errorStatsHtml).toContain('role="alert"');
+    expect(errorStatsHtml).toContain('data-record-status="error"');
+    expect(errorStatsHtml).toContain('text-[var(--semantic-pressure)]');
+
+    const dupStatsHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStats, { ...baseStatsProps, recordStatus: 'duplicate' }),
+    );
+    expect(dupStatsHtml).toContain('role="status"');
+    expect(dupStatsHtml).toContain('data-record-status="duplicate"');
+
+    // 4. Birth startError renders crisp hairline alert strip inside actions column; EpilogueErrorBoundary & Portfolio housing heading fallback exist
+    const preview = createBirthPreview(20260401);
+    const startErrorHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeBirthStage, {
+        hasRolled: true,
+        birthPreview: preview,
+        autoNameHint: preview.profile.characterName,
+        avatar: preview.profile.avatar ?? DEFAULT_AVATAR_CUSTOMIZATION,
+        customName: '',
+        initialChallenge: null,
+        startingPlay: false,
+        startError: '시뮬레이션 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onChangeAvatar: () => {},
+        onChangeCustomName: () => {},
+        onToggleArchive: () => {},
+        onPrefetchRuntime: () => {},
+        onRollBirth: () => {},
+        onStartLife: () => {},
+      }),
+    );
+    expect(startErrorHtml).toContain('role="alert" data-testid="il-start-error"');
+    expect(startErrorHtml).toContain('bg-[var(--semantic-pressure)]');
+
+    const boundaryInstance = new EpilogueErrorBoundary({
+      onRetry: () => {},
+      onPlayAgain: () => {},
+      children: null,
+    });
+    boundaryInstance.state = { hasError: true };
+    const boundaryHtml = renderToStaticMarkup(boundaryInstance.render() as React.ReactElement);
+    expect(boundaryHtml).toContain('role="alert" data-testid="il-epilogue-error"');
+    expect(boundaryHtml).toContain('font-editorial-serif');
+    expect(boundaryHtml).toContain('min-h-9');
+
+    const { profile: p9, nextRngState: rng9 } = generateBirthProfile(20260401);
+    const adultState = {
+      ...startPlayingLife(buildLifeStateFromProfile(p9, rng9, 'birth')),
+      age: 26,
+      year: p9.birthYear + 26,
+      turnMode: 'hub' as const,
+      actionsRemaining: 2,
+    };
+    const portfolioHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifePortfolioPanel, {
+        simState: adultState,
+        inMobileSheet: true,
+        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 2000 },
+        onApplyPreset: () => {},
+        onAdjustAllocation: () => {},
+        onQuickBuyHome: () => {},
+        onQuickSellHome: () => {},
+      }),
+    );
+    expect(portfolioHtml).toContain('tabindex="-1" data-testid="il-housing-heading"');
+    expect(portfolioHtml).not.toContain('disabled:opacity-35');
+    expect(portfolioHtml).toContain('disabled:text-[var(--ink-muted)]');
+
+    // 5. Contrast-hardened CSS tokens, 320x568 startError wrap, dark watercolor filter, unified guide folio width, and Tailwind non-UI source exclusions
+    const cssSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)),
+      'utf-8',
+    );
+    expect(cssSrc).toContain('--accent-ink: #a84229;');
+    expect(cssSrc).toContain('--semantic-pressure: #b93242;');
+    expect(cssSrc).toContain('--ink-muted: #645f57;');
+    expect(cssSrc).toContain('--ink-muted: #9a938a;');
+    expect(cssSrc).toContain("flex-wrap: wrap;");
+    expect(cssSrc).toContain("[data-testid='il-start-error']");
+    expect(cssSrc).toContain('.dark [data-il-scene-plate] img');
+    expect(cssSrc).toContain('[data-il-guide-folio] .editorial-prose');
+    expect(cssSrc).toContain('[data-il-guide-folio] .editorial-table-wrap');
+
+    // Ensure no low-contrast opacity washes remain on interactive disabled controls in Hub/More/Relations
+    for (const relPath of [
+      '../src/components/investor-life/InvestorLifeHubPanel.tsx',
+      '../src/components/investor-life/InvestorLifeHubMoreSheet.tsx',
+      '../src/components/investor-life/InvestorLifeRelationsPanel.tsx',
+      '../src/components/investor-life/InvestorLifePortfolioPanel.tsx',
+    ]) {
+      const src = fs.readFileSync(fileURLToPath(new URL(relPath, import.meta.url)), 'utf-8');
+      expect(src).not.toMatch(/disabled:opacity-(?:35|45|50)|opacity-60/);
+    }
+
+    const globalCssSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/styles/global.css', import.meta.url)),
+      'utf-8',
+    );
+    expect(globalCssSrc).toContain('@import "tailwindcss" source("../");');
+    expect(globalCssSrc).toContain('@source not "../lib";');
+    expect(globalCssSrc).toContain('@source not "../data";');
+  });
+
+  it('Cycle 11 dynamic stage invariants: 10 era-transformed external venues, 10 non-text graphic FX, continuous pose motions, event pre-switch, spoiler-free hub hover, archival home lock & lazy chunk isolation', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    // 1. All 10 external venues x 3 era tiers (historic/modern/future) generate 30 distinct, zero-text, full-bleed SVGs
+    expect(EXTERNAL_STAGE_LOCATION_IDS).toHaveLength(10);
+    expect(STAGE_LOCATION_IDS).toHaveLength(11);
+    for (const loc of STAGE_LOCATION_IDS) {
+      expect(STAGE_LOCATION_ARIA_LABELS[loc]).not.toMatch(/[—·:]/);
+    }
+    const eraSamples = [
+      { tier: 'historic' as const, year: 1952, age: 30, bio: 0 },
+      { tier: 'modern' as const, year: 2018, age: 35, bio: 0 },
+      { tier: 'future' as const, year: 2072, age: 96, bio: 2 },
+    ];
+    const allVenueSvgs = new Set<string>();
+    for (const loc of EXTERNAL_STAGE_LOCATION_IDS) {
+      for (const sample of eraSamples) {
+        const spec = deriveDioramaSceneFromState(
+          {
+            ...baseState,
+            year: sample.year,
+            age: sample.age,
+            bioAugmentLevel: sample.bio,
+            career: 'tech_it',
+            housing: 'owner',
+          },
+          {
+            location: loc,
+            reaction: {
+              reactionKey: `c11-${loc}-${sample.tier}`,
+              activity: 'celebrate',
+              pose: 'celebrate',
+              characterXOffset: 0,
+              lighting: 'morning_fresh',
+              visitor: 'none',
+              bubbleIcon: 'sparkle',
+              summaryTitle: '테스트',
+              summaryDetail: '테스트',
+              tone: 'positive',
+              location: loc,
+              fx: 'none',
+              camera: 'celebrate_push',
+            },
+          },
+        );
+        expect(spec.location).toBe(loc);
+        expect(spec.eraTier).toBe(sample.tier);
+        const svg = serializeSvgTreeToString({
+          viewBox: DIORAMA_VIEWBOX,
+          width: 720,
+          height: 480,
+          nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `v-${loc}-${sample.tier}`),
+        });
+        expect(svg).toContain(`data-il-venue-backdrop="${loc}"`);
+        expect(svg).toContain(`data-il-venue-era="${sample.tier}"`);
+        expect(svg).toContain('data-il-lighting-layer="morning_fresh"');
+        expect(svg).toContain('x="-700"');
+        expect(svg).not.toContain('<text');
+        expect(svg).not.toContain('NaN');
+        expect(svg).not.toContain('undefined');
+        allVenueSvgs.add(svg);
+      }
+    }
+    expect(allVenueSvgs.size).toBe(30);
+
+    // 2. All 10 graphic FX layers render distinct, zero-text SVGs and produce distinct React remount keys
+    const fxKinds: readonly Exclude<DioramaFxKind, 'none'>[] = [
+      'chart_surge',
+      'chart_crash',
+      'confetti_burst',
+      'heart_bloom',
+      'music_notes',
+      'key_gleam',
+      'storm_flash',
+      'focus_sparks',
+      'steam_calm',
+      'bio_pulse',
+    ];
+    const fxSvgs = new Set<string>();
+    for (const fx of fxKinds) {
+      const nodes = buildDioramaFxNodes(fx, `cut-${fx}-1`, DIORAMA_CSS_PALETTE);
+      expect(nodes).toHaveLength(1);
+      expect(resolveSvgNodeReactKey(nodes[0]!, 'd-9')).toBe(`d-9-fx-cut-${fx}-1`);
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes,
+      });
+      expect(svg).toContain(`data-il-fx-layer="${fx}"`);
+      expect(svg).not.toContain('<text');
+      expect(svg).not.toContain('NaN');
+      fxSvgs.add(svg);
+    }
+    expect(fxSvgs.size).toBe(10);
+
+    // 3. Continuous SVG pose & body motion hooks wrap arms/steam/body cleanly
+    const poseMotionChecks: Array<{ pose: DioramaCharacterPose; expectedMarker: string }> = [
+      { pose: 'desk_work', expectedMarker: 'data-il-pose-motion="desk_work"' },
+      { pose: 'chart_check', expectedMarker: 'data-il-pose-motion="chart_check"' },
+      { pose: 'workout_lift', expectedMarker: 'data-il-pose-motion="workout_lift"' },
+      { pose: 'greet', expectedMarker: 'data-il-pose-motion="greet_right"' },
+      { pose: 'rest_mug', expectedMarker: 'data-il-pose-motion="mug_steam"' },
+      { pose: 'celebrate', expectedMarker: 'data-il-pose-motion="celebrate_arms"' },
+    ];
+    for (const item of poseMotionChecks) {
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: [
+          buildCharacterNodes(
+            {
+              avatar: { gender: 'female', hair: 'bob', faceDetail: 'none' },
+              age: 32,
+              ageStage: 'young_adult',
+              outfit: 'office_suit',
+              mood: 'joy',
+              bioAugmentLevel: 0,
+              x: 360,
+              y: 408,
+              isProtagonist: true,
+              pose: item.pose,
+            },
+            DIORAMA_CSS_PALETTE,
+          ),
+        ],
+      });
+      expect(svg).toContain(item.expectedMarker);
+      if (item.pose === 'celebrate') {
+        expect(svg).toContain('data-il-body-motion="celebrate"');
+      }
+    }
+
+    // 4. Event location pre-switch maps across all 335 catalog events + 10 external venues + home, and keeps baby stage strictly home
+    const eventProbes: Array<{ id: string; category: 'youth' | 'career' | 'market' | 'life'; age: number; expected: DioramaStageLocation }> = [
+      { id: 'opening_0_apartment_complex_dawn', category: 'youth', age: 0, expected: 'home' },
+      { id: 'youth_13_middle_school_start', category: 'youth', age: 13, expected: 'school' },
+      { id: 'youth_12_rural_gap', category: 'youth', age: 13, expected: 'school' },
+      { id: 'youth_17_gangnam_burnout', category: 'youth', age: 17, expected: 'school' },
+      { id: 'youth_genz_crypto_buzz', category: 'youth', age: 16, expected: 'school' },
+      { id: 'youth_14_imf_parents_shock', category: 'youth', age: 14, expected: 'home' },
+      { id: 'youth_14_gfc_family_tight', category: 'youth', age: 14, expected: 'home' },
+      { id: 'youth_15_family_moving_talk', category: 'youth', age: 15, expected: 'home' },
+      { id: 'youth_allowance_inflation', category: 'youth', age: 13, expected: 'cafe_street' },
+      { id: 'career_27_salary_negotiation', category: 'career', age: 27, expected: 'office' },
+      { id: 'career_33_startup_death_valley', category: 'career', age: 33, expected: 'office' },
+      { id: 'career_40_ai_automation_shift', category: 'career', age: 40, expected: 'office' },
+      { id: 'career_47_company_stock_grant', category: 'career', age: 47, expected: 'office' },
+      { id: 'future_ai_work_shift', category: 'career', age: 35, expected: 'office' },
+      { id: 'crisis_future_ai_shock_step2', category: 'career', age: 36, expected: 'office' },
+      { id: 'market_era_1997_imf', category: 'market', age: 25, expected: 'market_floor' },
+      { id: 'cyber_neural_market', category: 'market', age: 62, expected: 'market_floor' },
+      { id: 'life_23_dating_budget', category: 'life', age: 23, expected: 'cafe_street' },
+      { id: 'life_34_exercise_habit', category: 'life', age: 34, expected: 'park_gym' },
+      { id: 'life_general_season_trip_parents', category: 'life', age: 35, expected: 'park_gym' },
+      { id: 'life_40_critical_hospitalization', category: 'life', age: 40, expected: 'clinic' },
+      { id: 'life_45_health_insurance_check', category: 'life', age: 45, expected: 'clinic' },
+      { id: 'career_36_overseas_expat', category: 'career', age: 36, expected: 'airport' },
+      { id: 'life_general_annual_summer_break', category: 'life', age: 32, expected: 'airport' },
+      { id: 'market_home_seoul_buy_chance', category: 'market', age: 32, expected: 'contract_office' },
+      { id: 'market_era_2021_yeonkkeul', category: 'market', age: 32, expected: 'contract_office' },
+      { id: 'market_general_real_estate_auction', category: 'market', age: 35, expected: 'contract_office' },
+      { id: 'life_29_marriage_decision', category: 'life', age: 29, expected: 'banquet' },
+      { id: 'career_general_network_dinner', category: 'career', age: 34, expected: 'banquet' },
+      { id: 'future_humanoid_care', category: 'life', age: 88, expected: 'bio_lab' },
+    ];
+    for (const probe of eventProbes) {
+      expect(
+        deriveStageLocationForEvent(
+          { id: probe.id, category: probe.category },
+          { age: probe.age, year: 2020 },
+        ),
+      ).toBe(probe.expected);
+    }
+    expect(
+      deriveStageLocationForEvent({ id: 'market_era_1997_imf', category: 'market' }, { age: 2, year: 1997 }),
+    ).toBe('home');
+
+    // Audit all 335 catalog events hit all 11 locations cleanly
+    const seenCatalogLocations = new Set<DioramaStageLocation>();
+    for (const ev of RUNTIME_LIFE_EVENTS) {
+      const sampleAge = ev.maxAge !== undefined && ev.maxAge <= 4 ? 0 : Math.max(ev.minAge ?? 25, 5);
+      seenCatalogLocations.add(deriveStageLocationForEvent(ev, { age: sampleAge, year: ev.minYear ?? 2020 }));
+    }
+    for (const loc of STAGE_LOCATION_IDS) {
+      expect(seenCatalogLocations.has(loc)).toBe(true);
+    }
+
+    // Event-entry reconciliation prevents cross-event reaction corruption on crisis/milestone/non-desk venues
+    const positivePriorReaction: StageReactionState = {
+      reactionKey: 'ev-opening-1-1',
+      activity: 'celebrate',
+      pose: 'celebrate',
+      characterXOffset: 0,
+      lighting: 'morning_fresh',
+      visitor: 'none',
+      bubbleIcon: 'sparkle',
+      summaryTitle: '테스트',
+      summaryDetail: '테스트',
+      tone: 'positive',
+      location: 'home',
+      fx: 'confetti_burst',
+      camera: 'celebrate_push',
+    };
+    expect(
+      resolveEventEntryStageParams({
+        eventLocation: 'market_floor',
+        atmosphere: 'crisis',
+        stageReaction: positivePriorReaction,
+      }),
+    ).toEqual({ reaction: null, fx: 'chart_crash', camera: 'crisis_jolt' });
+    expect(
+      resolveEventEntryStageParams({
+        eventLocation: 'clinic',
+        atmosphere: 'crisis',
+        stageReaction: positivePriorReaction,
+      }),
+    ).toEqual({ reaction: null, fx: 'storm_flash', camera: 'crisis_jolt' });
+    const negativePriorReaction: StageReactionState = {
+      ...positivePriorReaction,
+      tone: 'negative',
+      fx: 'storm_flash',
+      camera: 'crisis_jolt',
+      lighting: 'storm_dim',
+    };
+    expect(
+      resolveEventEntryStageParams({
+        eventLocation: 'banquet',
+        atmosphere: 'milestone',
+        stageReaction: negativePriorReaction,
+      }),
+    ).toEqual({ reaction: null, fx: 'none', camera: 'celebrate_push' });
+    const deskPriorReaction: StageReactionState = {
+      ...positivePriorReaction,
+      pose: 'desk_work',
+      characterXOffset: -92,
+      lighting: 'night_study',
+      location: 'school',
+      fx: 'focus_sparks',
+    };
+    const adaptedPark = resolveEventEntryStageParams({
+      eventLocation: 'park_gym',
+      atmosphere: 'calm',
+      stageReaction: deskPriorReaction,
+    });
+    expect(adaptedPark.reaction?.pose).not.toBe('desk_work');
+    expect(adaptedPark.reaction?.characterXOffset).toBe(0);
+
+    // Hub bio_clinic & non-gym health events never lift barbells; external work venues hide home kitchen-apron spouse
+    const bioClinicReaction = deriveStageReactionFromHubAction(
+      { ...baseState, age: 66, year: 2068, career: 'retired' },
+      { ...baseState, age: 66, year: 2068, career: 'retired', turnCount: 2 },
+      'growth_bio_clinic',
+      3,
+    );
+    expect(bioClinicReaction.location).toBe('bio_lab');
+    expect(bioClinicReaction.pose).not.toBe('workout_lift');
+    expect(bioClinicReaction.fx).toBe('bio_pulse');
+
+    const divorceEvent = RUNTIME_LIFE_EVENTS.find((e) => e.id === 'life_40_midlife_divorce_crossroad')!;
+    const divorceHealthReaction = deriveStageReactionFromEventChoice(
+      { ...baseState, age: 42, year: 2022, currentEvent: divorceEvent },
+      {
+        ...baseState,
+        age: 42,
+        year: 2022,
+        turnCount: 5,
+        stats: { ...baseState.stats, health: baseState.stats.health + 5 },
+      },
+      4,
+    );
+    expect(divorceHealthReaction.location).toBe('contract_office');
+    expect(divorceHealthReaction.pose).not.toBe('workout_lift');
+
+    // School uses left-window sunlight (not center chalkboard beam) & hides home kitchen-apron spouse; banquet keeps family in date_smart
+    const marriedParentState = {
+      ...baseState,
+      age: 35,
+      year: 2018,
+      flags: ['married', 'has_child'],
+      relationships: [
+        {
+          id: 'partner' as const,
+          roleLabel: '배우자',
+          name: '지혜',
+          closeness: 80,
+          status: 'active' as const,
+          metAge: 28,
+          note: '',
+          lastInteractedAge: 35,
+        },
+      ],
+    };
+    const schoolMorningSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(marriedParentState, {
+          location: 'school',
+          reaction: { ...positivePriorReaction, location: 'school', lighting: 'morning_fresh', fx: 'none' },
+        }),
+        DIORAMA_CSS_PALETTE,
+        'school-left-sun',
+      ),
+    });
+    expect(schoolMorningSvg).toContain('M 38 220 L 156 220 L 296 436 L 60 436 Z');
+    expect(schoolMorningSvg).not.toContain('M 192 228 L 528 228');
+    expect(schoolMorningSvg).not.toContain('translate(408, 408)');
+    expect(schoolMorningSvg).not.toContain('translate(436, 408)');
+
+    const banquetFamilySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(marriedParentState, { location: 'banquet' }),
+        DIORAMA_CSS_PALETTE,
+        'banquet-family',
+      ),
+    });
+    expect(banquetFamilySvg).toContain('translate(408, 408)');
+    expect(banquetFamilySvg).toContain('translate(508, 412)');
+
+    const historicAirportSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1952 }, { location: 'airport' }),
+        DIORAMA_CSS_PALETTE,
+        'hist-air',
+      ),
+    });
+    expect(historicAirportSvg).not.toContain('cx="26" cy="111" r="4"');
+
+    const historicBioSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1952 }, { location: 'bio_lab' }),
+        DIORAMA_CSS_PALETTE,
+        'hist-bio',
+      ),
+    });
+    expect(historicBioSvg).toContain('M 106 50 C 118 42 118 24 102 18');
+
+    // Hub hover preview is deterministic & spoiler-free; hub action venue matches hover venue
+    const hoverGym = deriveHoverPreviewForHubAction('growth_exercise_health', { career: 'tech_it', year: 2020 });
+    expect(hoverGym).toEqual({
+      actionId: 'growth_exercise_health',
+      location: 'park_gym',
+      lighting: 'morning_fresh',
+    });
+    expect(deriveStageLocationForHubAction('growth_bio_clinic', { career: 'retired', year: 2068 })).toBe('bio_lab');
+    expect(deriveStageLocationForHubAction('growth_bio_clinic', { career: 'retired', year: 2020 })).toBe('clinic');
+
+    // 5. Archival album/modal InvestorLifeDioramaStage variants strictly lock to static home base without hover veil
+    const extSpec = deriveDioramaSceneFromState(
+      { ...baseState, age: 35, year: 2018, career: 'tech_it', housing: 'owner' },
+      { location: 'market_floor', fx: 'chart_surge', camera: 'celebrate_push' },
+    );
+    const albumHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeDioramaStage, {
+        spec: extSpec,
+        variant: 'album',
+        hoverPreview: hoverGym,
+      }),
+    );
+    expect(albumHtml).toContain('data-stage-location="home"');
+    expect(albumHtml).toContain('data-stage-fx="none"');
+    expect(albumHtml).toContain('data-stage-camera="wide"');
+    expect(albumHtml).toContain('data-hover-location="none"');
+    expect(albumHtml).not.toContain('data-il-hover-veil');
+    expect(albumHtml).not.toContain('data-il-camera-rig');
+
+    const livingHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeDioramaStage, {
+        spec: extSpec,
+        variant: 'living',
+        hoverPreview: hoverGym,
+      }),
+    );
+    expect(livingHtml).toContain('data-stage-location="market_floor"');
+    expect(livingHtml).toContain('data-il-camera-rig="celebrate_push"');
+    expect(livingHtml).toContain('data-il-hover-veil="morning_fresh"');
+    expect(livingHtml).toContain('data-il-hover-cue-icon="park_gym"');
+
+    // 6. CSS 1150ms auto-advance bar, reduced-motion camera override specificity, <= 700 lines, and lazy chunk isolation
+    const cssSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)),
+      'utf-8',
+    );
+    expect(cssSrc).toContain('il-auto-advance-fill 1150ms linear forwards');
+    expect(cssSrc).toContain('.il-stage-rig[data-il-camera-rig]');
+    expect(cssSrc.split(/\r?\n/).length).toBeLessThanOrEqual(700);
+
+    const astroConfigSrc = fs.readFileSync(
+      fileURLToPath(new URL('../astro.config.mjs', import.meta.url)),
+      'utf-8',
+    );
+    for (const lazyMod of [
+      'diorama-stage-locations.ts',
+      'diorama-fx-svg.ts',
+      'diorama-venues-shared.ts',
+      'diorama-venues-work.ts',
+      'diorama-venues-life.ts',
+    ]) {
+      expect(astroConfigSrc).toContain(lazyMod);
+    }
   });
 });

@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
+@source not "../lib";
+@source not "../data";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {

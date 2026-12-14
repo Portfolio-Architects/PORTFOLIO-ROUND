@@ -122,8 +122,8 @@ export function getBreakdownToneClass(tone: TurnDeltaBreakdownPart['tone']): str
   return 'text-[var(--ink-secondary)]';
 }
 
-export function getDeltaToneClass(val: number, invert = false): string {
-  const positive = invert ? val < 0 : val > 0;
+export function getDeltaToneClass(val: number, invertSign = false): string {
+  const positive = invertSign ? val < 0 : val > 0;
   return positive ? 'text-[var(--semantic-benefit)]' : 'text-[var(--semantic-pressure)]';
 }
 
@@ -191,7 +191,7 @@ export function computeAdjustedAllocation(
 }
 
 const DIALOG_FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary:not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
 
 export function getDialogFocusableElements(container: HTMLElement | null): HTMLElement[] {
   if (!container) return [];
@@ -215,10 +215,16 @@ export function trapDialogFocusKeyDown(container: HTMLElement | null, e: Keyboar
     (e.shiftKey ? last : first).focus({ preventScroll: true });
     return;
   }
-  if (e.shiftKey && active === first) {
+  if (
+    e.shiftKey &&
+    (active === first || Boolean(active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING))
+  ) {
     e.preventDefault();
     last.focus({ preventScroll: true });
-  } else if (!e.shiftKey && active === last) {
+  } else if (
+    !e.shiftKey &&
+    (active === last || Boolean(last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING))
+  ) {
     e.preventDefault();
     first.focus({ preventScroll: true });
   }

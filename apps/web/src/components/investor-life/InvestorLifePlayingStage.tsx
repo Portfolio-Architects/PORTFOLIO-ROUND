@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deriveDioramaSceneFromState } from '../../lib/investor-life/avatar-diorama.js';
 import { REGION_META } from '../../lib/investor-life/birth.js';
+import {
+  deriveHoverPreviewForHubAction,
+  deriveStageLocationForEvent,
+  resolveEventEntryStageParams,
+} from '../../lib/investor-life/diorama-stage-locations.js';
 import {
   canQuickBuyHome,
   computeNetWorthMan,
@@ -42,6 +47,8 @@ import { InvestorLifeHud } from './InvestorLifeHud.tsx';
 import {
   InvestorLifeResultBeatCard,
   InvestorLifeTurnFeedbackBar,
+  ScrollMoreFadeHint,
+  useScrollMoreHint,
 } from './InvestorLifeTurnFeedback.tsx';
 
 export interface InvestorLifePlayingStageProps {
@@ -52,7 +59,6 @@ export interface InvestorLifePlayingStageProps {
   onDismissBeat: () => void;
   onChoose: (choiceId: string) => void;
   onRunHubAction: (actionId: string) => void;
-  onSkipRemainingAndAdvance: () => void;
   onFlushAutoAdvance: () => void;
   onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
   onAdjustAllocation: (key: keyof PortfolioAllocation, delta: number) => void;
@@ -69,7 +75,6 @@ export default function InvestorLifePlayingStage({
   onDismissBeat,
   onChoose,
   onRunHubAction,
-  onSkipRemainingAndAdvance,
   onFlushAutoAdvance,
   onApplyPreset,
   onAdjustAllocation,
@@ -83,6 +88,13 @@ export default function InvestorLifePlayingStage({
   const [moreSheetFocus, setMoreSheetFocus] = useState<HubMoreFocusSection>('default');
   const [moreSheetFocusKey, setMoreSheetFocusKey] = useState(0);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [hoveredHubActionId, setHoveredHubActionId] = useState<string | null>(null);
+  const eventScrollRef = useRef<HTMLDivElement | null>(null);
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const prevConfirmRestartRef = useRef(false);
+  const prevAutoAdvancingRef = useRef(isAutoAdvancing);
+  const prevPendingBeatRef = useRef(Boolean(pendingBeat));
+  const suppressFocusHoverRef = useRef(false);
 
   // Body scroll lock & Escape dismissal while unified drawer is open
   useEffect(() => {
@@ -103,6 +115,23 @@ export default function InvestorLifePlayingStage({
   }, [activeDrawer]);
 
   useEffect(() => {
+    const wasConfirming = prevConfirmRestartRef.current;
+    prevConfirmRestartRef.current = confirmRestart;
+    if (typeof document === 'undefined') return;
+    if (!wasConfirming && confirmRestart) {
+      stageRootRef.current
+        ?.querySelector<HTMLElement>('[data-testid="il-restart-cancel-btn"]')
+        ?.focus({ preventScroll: true });
+    } else if (wasConfirming && !confirmRestart) {
+      if (!document.activeElement || document.activeElement === document.body) {
+        stageRootRef.current
+          ?.querySelector<HTMLElement>('[data-testid="il-restart-btn"]')
+          ?.focus({ preventScroll: true });
+      }
+    }
+  }, [confirmRestart]);
+
+  useEffect(() => {
     if (!confirmRestart) return;
     const timer = window.setTimeout(() => setConfirmRestart(false), 4000);
     const onKeyDown = (e: KeyboardEvent) => {
@@ -120,9 +149,9 @@ export default function InvestorLifePlayingStage({
 
   const isHubMode = !pendingBeat && simState.turnMode === 'hub' && !simState.currentEvent;
 
-  // Period-frozen 6-tile snapshot so 1st selection never causes tiles to jump before 2nd pick
+  // Period-frozen 6-tile snapshot so clicking a one-time tile stays '완료' cleanly during auto-advance
   const hubEntryKey = isHubMode
-    ? `${simState.profile.seed}:${simState.year}:${simState.age}:${simState.seenEventIds.length}`
+    ? `${simState.profile.seed}:${simState.year}:${simState.age}:${simState.seenEventIds.length}:${simState.hubPeriodsCompleted ?? 0}`
     : null;
   const [frozenDeckState, setFrozenDeckState] = useState<{
     key: string;
@@ -152,10 +181,51 @@ export default function InvestorLifePlayingStage({
   }, [isHubMode, activeFrozenPrimary, simState]);
 
   useEffect(() => {
-    if (!isHubMode || isAutoAdvancing) {
-      setMoreSheetOpen(false);
+    const wasAuto = prevAutoAdvancingRef.current;
+    const wasBeat = prevPendingBeatRef.current;
+    prevAutoAdvancingRef.current = isAutoAdvancing;
+    prevPendingBeatRef.current = Boolean(pendingBeat);
+    if (
+      typeof document === 'undefined' ||
+      activeDrawer !== 'none' ||
+      moreSheetOpen ||
+      pendingBeat ||
+      isAutoAdvancing
+    ) {
+      return;
     }
-  }, [isHubMode, isAutoAdvancing, simState.year, simState.age]);
+    if ((wasAuto && !isAutoAdvancing) || (wasBeat && !pendingBeat)) {
+      const active = document.activeElement as HTMLElement | null;
+      const focusDropped =
+        !active ||
+        active === document.body ||
+        (stageRootRef.current?.contains(active) &&
+          active instanceof HTMLButtonElement &&
+          active.disabled);
+      if (focusDropped) {
+        const nextTarget = isHubMode
+          ? stageRootRef.current?.querySelector<HTMLElement>(
+              '[data-testid="il-hub-tile-grid"] button:not([disabled])',
+            )
+          : stageRootRef.current?.querySelector<HTMLElement>('[data-testid="il-choice-0"]');
+        suppressFocusHoverRef.current = true;
+        nextTarget?.focus({ preventScroll: true });
+        suppressFocusHoverRef.current = false;
+      }
+    }
+  }, [isAutoAdvancing, pendingBeat, activeDrawer, moreSheetOpen, isHubMode]);
+
+  useEffect(() => {
+    if (!isHubMode || isAutoAdvancing || activeDrawer !== 'none') {
+      if (!isHubMode || isAutoAdvancing) setMoreSheetOpen(false);
+      setHoveredHubActionId(null);
+    }
+  }, [isHubMode, isAutoAdvancing, activeDrawer, simState.year, simState.age]);
+
+  const handleHubHoverAction = useCallback((actionId: string | null, source?: 'pointer' | 'focus') => {
+    if (source === 'focus' && suppressFocusHoverRef.current) return;
+    setHoveredHubActionId(actionId);
+  }, []);
 
   // Escape dismissal while inline More Sheet is open
   useEffect(() => {
@@ -174,6 +244,11 @@ export default function InvestorLifePlayingStage({
     if (!simState.currentEvent) return [];
     return getVisibleChoices(simState.currentEvent, simState, simState.currentMarket);
   }, [simState]);
+
+  const hasMoreChoicesBelow = useScrollMoreHint(
+    eventScrollRef,
+    `${pendingBeat ? 'beat' : isHubMode ? 'hub' : 'event'}:${simState.currentEvent?.id ?? 'none'}:${simState.year}:${visibleChoices.length}:${Boolean(simState.lastTransition)}`,
+  );
 
   // Keyboard shortcuts:
   // - pendingBeat: Enter/Space/1 dismisses result beat
@@ -194,8 +269,15 @@ export default function InvestorLifePlayingStage({
       ) {
         return;
       }
+      const interactiveTarget = target?.closest<HTMLElement>(
+        'button:not([disabled]), a[href], summary, [role="button"]:not([aria-disabled="true"]), [role="tab"]',
+      );
+      const isOtherInteractive =
+        Boolean(interactiveTarget) &&
+        interactiveTarget?.dataset.testid !== 'il-result-beat-continue' &&
+        interactiveTarget?.dataset.testid !== 'il-hub-advance-skip-overlay';
       if (pendingBeat) {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === '1') {
+        if (e.key === '1' || ((e.key === 'Enter' || e.key === ' ') && !isOtherInteractive)) {
           e.preventDefault();
           setConfirmRestart(false);
           onDismissBeat();
@@ -204,7 +286,7 @@ export default function InvestorLifePlayingStage({
       }
       if (isHubMode) {
         if (isAutoAdvancing) {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if ((e.key === 'Enter' || e.key === ' ') && !isOtherInteractive) {
             e.preventDefault();
             setConfirmRestart(false);
             onFlushAutoAdvance();
@@ -286,23 +368,56 @@ export default function InvestorLifePlayingStage({
     return REGION_META[simState.currentRegion].shortLabel;
   }, [pendingBeat, simState.age, simState.year, simState.profile.birthCityName, simState.currentRegion]);
 
+  const hoverPreview = useMemo(() => {
+    if (!isHubMode || isAutoAdvancing || moreSheetOpen || activeDrawer !== 'none' || !hoveredHubActionId) return null;
+    return deriveHoverPreviewForHubAction(hoveredHubActionId, simState);
+  }, [isHubMode, isAutoAdvancing, moreSheetOpen, activeDrawer, hoveredHubActionId, simState]);
+
   const stageDioramaSpec = useMemo(() => {
     if (pendingBeat) {
+      const beatLoc = stageReaction?.location ?? 'home';
       return deriveDioramaSceneFromState(simState, {
         atmosphere: pendingBeat.tone === 'negative' ? 'crisis' : 'milestone',
         contextLabel: sceneContextLabel,
         overrideYear: pendingBeat.year,
         overrideAge: pendingBeat.age,
         reaction: stageReaction,
+        location: beatLoc,
+        sceneCutKey: `beat:${beatLoc}:${stageReaction?.reactionKey ?? `${pendingBeat.year}-${pendingBeat.age}`}`,
       });
     }
+    if (!isHubMode && simState.currentEvent) {
+      const eventLoc = deriveStageLocationForEvent(simState.currentEvent, simState);
+      const entry = resolveEventEntryStageParams({
+        eventLocation: eventLoc,
+        atmosphere: eventAtmosphere,
+        stageReaction,
+      });
+      return deriveDioramaSceneFromState(simState, {
+        atmosphere: eventAtmosphere,
+        isHub: false,
+        contextLabel: sceneContextLabel,
+        reaction: entry.reaction,
+        location: eventLoc,
+        fx: entry.fx,
+        camera: entry.camera,
+        sceneCutKey: `ev:${eventLoc}:${simState.currentEvent.id}:${stageReaction?.reactionKey ?? `t${simState.turnCount}`}`,
+      });
+    }
+    const groundAtHomeForIdleHub =
+      isHubMode &&
+      !isAutoAdvancing &&
+      Boolean(stageReaction?.reactionKey.startsWith('ev-'));
+    const hubLoc = groundAtHomeForIdleHub ? 'home' : (stageReaction?.location ?? 'home');
     return deriveDioramaSceneFromState(simState, {
       atmosphere: eventAtmosphere,
       isHub: isHubMode,
       contextLabel: sceneContextLabel,
       reaction: stageReaction,
+      location: hubLoc,
+      sceneCutKey: `hub:${hubLoc}:${stageReaction?.reactionKey ?? `${simState.year}-${simState.age}-${simState.hubPeriodsCompleted ?? 0}`}`,
     });
-  }, [pendingBeat, simState, eventAtmosphere, isHubMode, sceneContextLabel, stageReaction]);
+  }, [pendingBeat, simState, eventAtmosphere, isHubMode, isAutoAdvancing, sceneContextLabel, stageReaction]);
 
   const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
     const found = statLabelItems.find((item) => item.key === key);
@@ -314,6 +429,16 @@ export default function InvestorLifePlayingStage({
   const isCrisisStage = pendingBeat
     ? pendingBeat.tone === 'negative'
     : eventAtmosphere === 'crisis';
+  const isMilestoneStage = pendingBeat
+    ? pendingBeat.tone !== 'negative'
+    : !isHubMode && eventAtmosphere === 'milestone';
+  const stageTone: 'crisis' | 'milestone' | 'calm' = isCrisisStage
+    ? 'crisis'
+    : isMilestoneStage
+      ? 'milestone'
+      : 'calm';
+  const isCrisisEvent = eventAtmosphere === 'crisis';
+  const isMilestoneEvent = eventAtmosphere === 'milestone';
   const showFeedbackBar = !pendingBeat && !isHubMode && Boolean(simState.lastTransition);
 
   const handleOpenDrawer = (tab: DrawerTabId) => {
@@ -342,11 +467,6 @@ export default function InvestorLifePlayingStage({
     onRunHubAction(actionId);
   };
 
-  const handleSkipRemaining = () => {
-    setConfirmRestart(false);
-    onSkipRemainingAndAdvance();
-  };
-
   const handleFlushAdvance = () => {
     setConfirmRestart(false);
     onFlushAutoAdvance();
@@ -364,9 +484,10 @@ export default function InvestorLifePlayingStage({
 
   return (
     <div
+      ref={stageRootRef}
       data-testid="il-playing-stage"
       data-il-mode={pendingBeat ? 'beat' : isHubMode ? 'hub' : simState.turnMode}
-      className="il-living-root flex h-full w-full flex-col overflow-hidden bg-[var(--il-dio-wall,#F5F1E7)]"
+      className="il-living-root flex h-full w-full flex-col overflow-hidden bg-[var(--il-dio-wall)]"
     >
       {/* Ultra-Clean Focused Slim Top HUD Bar */}
       <InvestorLifeHud
@@ -390,13 +511,14 @@ export default function InvestorLifePlayingStage({
           data-testid="il-living-canvas"
           data-il-living-canvas
           onClick={isAutoAdvancing ? handleFlushAdvance : undefined}
-          className={`relative shrink-0 overflow-hidden bg-[var(--il-dio-wall,#F5F1E7)] lg:h-full lg:min-w-0 lg:flex-1 ${
+          className={`relative shrink-0 overflow-hidden bg-[var(--il-dio-wall)] lg:h-full lg:min-w-0 lg:flex-1 ${
             isAutoAdvancing ? 'cursor-pointer' : ''
           }`}
         >
           <InvestorLifeDioramaStage
             spec={stageDioramaSpec}
             variant="living"
+            hoverPreview={hoverPreview}
             showCaption={false}
           />
         </div>
@@ -405,11 +527,8 @@ export default function InvestorLifePlayingStage({
         <aside
           data-testid="il-side-panel"
           data-il-side-panel
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden border-t bg-[var(--surface-content)] lg:h-full lg:w-[392px] lg:flex-none lg:shrink-0 lg:border-t-0 lg:border-l lg:border-[var(--border-hairline)] xl:w-[424px] 2xl:w-[452px] ${
-            isCrisisStage
-              ? 'border-t-2 border-t-[var(--semantic-pressure)] lg:border-l-2 lg:border-l-[var(--semantic-pressure)]'
-              : 'border-t-[var(--border-ink)]'
-          }`}
+          data-il-stage-tone={stageTone}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-content)] lg:h-full lg:flex-none lg:shrink-0"
         >
           {showFeedbackBar && simState.lastTransition && (
             <InvestorLifeTurnFeedbackBar transition={simState.lastTransition} />
@@ -430,7 +549,7 @@ export default function InvestorLifePlayingStage({
               onOpenMoreSheet={handleOpenMoreSheet}
               onCloseMoreSheet={() => setMoreSheetOpen(false)}
               onRunAction={handleRunAction}
-              onSkipRemainingAndAdvance={handleSkipRemaining}
+              onHoverAction={handleHubHoverAction}
               onFlushAutoAdvance={handleFlushAdvance}
               onApplyPreset={onApplyPreset}
               onRestart={handleConfirmRestart}
@@ -445,10 +564,10 @@ export default function InvestorLifePlayingStage({
                     : 'milestone'
                   : eventAtmosphere
               }
-              className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3.5 py-2.5 lg:px-5 lg:py-4"
+              className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3.5 py-2.5 md:px-7 md:py-4 lg:px-6 lg:py-5"
             >
               {pendingBeat ? (
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+                <div className="flex min-h-0 flex-1 flex-col">
                   <InvestorLifeResultBeatCard
                     beat={pendingBeat}
                     getStatDisplay={getStatDisplay}
@@ -458,89 +577,137 @@ export default function InvestorLifePlayingStage({
               ) : (
                 simState.currentEvent && (
                   <>
-                    {/* Scrollable Prompt + Choices Container (keeps page zero-scroll while protecting 45-50% upper room) */}
-                    <div
-                      data-il-panel-scroll
-                      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-                    >
-                      <div data-il-prompt-body className="shrink-0">
-                        <div
-                          data-il-card-dateline
-                          className="mb-1 flex flex-wrap items-baseline gap-x-2"
-                        >
-                          <span
-                            data-testid="il-card-year"
-                            data-il-card-year
-                            className={`text-[16px] font-bold leading-none tracking-[-0.025em] lg:text-[20px] ${
-                              eventAtmosphere === 'crisis'
-                                ? 'text-[var(--semantic-pressure)]'
-                                : 'text-[var(--accent-ink)]'
-                            }`}
-                          >
-                            <span className="font-mono-num">{simState.year}</span>년
-                          </span>
-                          <span
-                            data-il-card-era
-                            className="text-[11.5px] font-semibold leading-none text-[var(--ink-secondary)] lg:text-[12.5px]"
-                          >
-                            {simState.currentMarket.eraTag}
-                          </span>
-                        </div>
-                        <h2
-                          data-testid="il-event-title"
-                          className="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.3] tracking-[-0.022em] text-[var(--ink-primary)] lg:text-[19px] lg:leading-[1.38]"
-                        >
-                          {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
-                        </h2>
-                        <p
-                          data-il-event-desc
-                          className="mt-1 break-keep text-[12px] leading-[1.48] text-[var(--ink-secondary)] lg:mt-2 lg:text-[13.5px] lg:leading-[1.64]"
-                        >
-                          {resolveEventDescription(
-                            simState.currentEvent,
-                            simState,
-                            simState.currentMarket,
-                          )}
-                        </p>
-                      </div>
-
-                      <div data-il-choices-block className="mt-2.5 shrink-0 pt-1 lg:mt-4">
-                        <div
-                          data-il-choices-list
-                          data-choice-count={visibleChoices.length}
-                          className="flex flex-col border-t border-[var(--border-hairline)]"
-                        >
-                          {visibleChoices.map((choice, idx) => (
-                            <button
-                              key={choice.id}
-                              type="button"
-                              data-testid={`il-choice-${idx}`}
-                              data-choice-id={choice.id}
-                              onClick={() => handleChooseChoice(choice.id)}
-                              className="group flex w-full cursor-pointer items-baseline gap-2.5 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2 text-left transition-colors duration-150 active:bg-[var(--surface-recessed)] [@media(hover:hover)]:hover:bg-[var(--surface-recessed)]/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:gap-3 lg:px-1.5 lg:py-2.5"
+                    {/* Scrollable Prompt + Choices Container (keeps page zero-scroll on mobile & eye-level balanced on desktop) */}
+                    <div className="relative flex min-h-0 flex-1 flex-col">
+                      <div
+                        ref={eventScrollRef}
+                        data-il-panel-scroll
+                        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+                      >
+                        <div data-il-story-flow className="shrink-0 md:mx-auto md:my-auto md:w-full md:max-w-[624px] md:py-1 lg:mx-0 lg:max-w-none lg:py-2">
+                          <div data-il-prompt-body className="shrink-0">
+                            {(isCrisisEvent || isMilestoneEvent) && (
+                              <div
+                                aria-hidden="true"
+                                data-il-atmosphere-rule={eventAtmosphere}
+                                className={`mb-1.5 hidden h-0.5 w-7 sm:block md:mb-2 lg:mb-2.5 ${
+                                  isCrisisEvent
+                                    ? 'bg-[var(--semantic-pressure)]'
+                                    : 'bg-[var(--brand-coral)]'
+                                }`}
+                              />
+                            )}
+                            <div
+                              data-il-card-dateline
+                              className="mb-1 flex flex-wrap items-baseline gap-x-2 md:mb-1.5"
                             >
                               <span
-                                aria-hidden="true"
-                                className="w-4 shrink-0 font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[12.5px]"
+                                data-testid="il-card-year"
+                                data-il-card-year
+                                className={`text-[16px] font-bold leading-none tracking-[-0.02em] md:text-lg lg:text-xl ${
+                                  isCrisisEvent
+                                    ? 'text-[var(--semantic-pressure)]'
+                                    : isMilestoneEvent
+                                      ? 'text-[var(--accent-ink)]'
+                                      : 'text-[var(--ink-primary)]'
+                                }`}
                               >
-                                {idx + 1}
+                                <span className="font-mono-num">{simState.year}</span>년
                               </span>
                               <span
-                                data-il-choice-label
-                                className="min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-[1.36] text-[var(--ink-primary)] [@media(hover:hover)]:group-hover:text-[var(--accent-ink)] lg:text-[13.5px] lg:font-bold lg:leading-[1.42]"
+                                data-il-card-era
+                                className={`text-[11.5px] leading-none md:text-xs ${
+                                  isCrisisEvent
+                                    ? 'font-bold text-[var(--semantic-pressure)]'
+                                    : isMilestoneEvent
+                                      ? 'font-semibold text-[var(--accent-ink)]'
+                                      : 'font-medium text-[var(--ink-secondary)]'
+                                }`}
                               >
-                                {resolveChoiceLabel(choice, simState, simState.currentMarket)}
+                                {simState.currentMarket.eraTag}
                               </span>
-                            </button>
-                          ))}
+                            </div>
+                            <h2
+                              data-testid="il-event-title"
+                              className="font-editorial-serif break-keep text-[15.5px] font-bold leading-snug tracking-[-0.02em] text-[var(--ink-primary)] md:text-lg lg:text-xl"
+                            >
+                              {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
+                            </h2>
+                            <p
+                              data-il-event-desc
+                              className="mt-1 break-keep text-[12px] leading-normal text-[var(--ink-secondary)] md:mt-2 md:text-sm md:leading-relaxed lg:mt-2.5"
+                            >
+                              {resolveEventDescription(
+                                simState.currentEvent,
+                                simState,
+                                simState.currentMarket,
+                              )}
+                            </p>
+                          </div>
+
+                          <div data-il-choices-block className="mt-2.5 shrink-0 pt-1 md:mt-4 lg:mt-5">
+                            <div
+                              data-il-choices-list
+                              data-choice-count={visibleChoices.length}
+                              className={`flex flex-col border-t ${
+                                isCrisisEvent
+                                  ? 'border-[var(--semantic-pressure)]'
+                                  : isMilestoneEvent
+                                    ? 'border-[var(--accent-border)]'
+                                    : 'border-[var(--border-hairline)]'
+                              }`}
+                            >
+                              {visibleChoices.map((choice, idx) => (
+                                <button
+                                  key={choice.id}
+                                  type="button"
+                                  data-testid={`il-choice-${idx}`}
+                                  data-choice-id={choice.id}
+                                  onClick={() => handleChooseChoice(choice.id)}
+                                  className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2.5 text-left transition-colors duration-150 active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)] md:gap-2.5 md:px-1.5 lg:py-3"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    data-il-choice-nib
+                                    className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150"
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    data-il-choice-idx
+                                    className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs"
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <span
+                                    data-il-choice-label
+                                    className="min-w-0 flex-1 self-baseline break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold"
+                                  >
+                                    {resolveChoiceLabel(choice, simState, simState.currentMarket)}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    data-il-choice-chev
+                                    className={`hidden shrink-0 self-center pr-0.5 text-[13px] font-semibold opacity-0 transition-transform duration-150 lg:inline ${
+                                      isCrisisEvent
+                                        ? 'text-[var(--semantic-pressure)]'
+                                        : 'text-[var(--accent-ink)]'
+                                    }`}
+                                  >
+                                    ›
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       </div>
+                      <ScrollMoreFadeHint visible={hasMoreChoicesBelow} />
                     </div>
 
                     {/* Sticky Quiet Footer */}
                     <div
                       data-il-card-footer
-                      className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-2 lg:text-[11px]"
+                      className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-2 lg:text-xs"
                     >
                       <span className="min-w-0 truncate">
                         <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">
@@ -554,7 +721,7 @@ export default function InvestorLifePlayingStage({
                       {confirmRestart ? (
                         <span
                           data-testid="il-restart-confirm-group"
-                          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
                         >
                           <span className="font-medium text-[var(--ink-secondary)]">
                             다시 시작할까요?
@@ -563,7 +730,7 @@ export default function InvestorLifePlayingStage({
                             type="button"
                             data-testid="il-restart-confirm-btn"
                             onClick={handleConfirmRestart}
-                            className="cursor-pointer font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:opacity-80"
+                            className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:bg-[var(--il-dio-wall)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
                           >
                             확인
                           </button>
@@ -571,7 +738,7 @@ export default function InvestorLifePlayingStage({
                             type="button"
                             data-testid="il-restart-cancel-btn"
                             onClick={() => setConfirmRestart(false)}
-                            className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                            className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-semibold text-[var(--ink-secondary)] hover:bg-[var(--il-dio-wall)] hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
                           >
                             취소
                           </button>
@@ -587,7 +754,7 @@ export default function InvestorLifePlayingStage({
                               handleConfirmRestart();
                             }
                           }}
-                          className="shrink-0 cursor-pointer whitespace-nowrap font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+                          className="-my-1.5 inline-flex min-h-9 shrink-0 cursor-pointer items-center whitespace-nowrap px-1 py-1.5 font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-0 lg:py-0"
                         >
                           새 인생 다시 시작
                         </button>

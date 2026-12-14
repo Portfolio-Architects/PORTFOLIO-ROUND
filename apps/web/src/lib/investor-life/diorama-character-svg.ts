@@ -22,7 +22,11 @@ import {
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
-import type { DioramaBubbleIcon, DioramaCharacterPose } from './types.js';
+import type {
+  DioramaActivityKind,
+  DioramaBubbleIcon,
+  DioramaCharacterPose,
+} from './types.js';
 
 const CAP = { strokeLinecap: 'round' } as const;
 const J = { strokeLinejoin: 'round' } as const;
@@ -74,8 +78,8 @@ function buildOutfitBodyNodes(
   if (!bustOnly) {
     if (ageStage === 'baby') {
       nodes.push(
-        E(-7.5, -4.5, 4.8, 3.4, p.ochreSoft, ink, 1.55),
-        E(7.5, -4.5, 4.8, 3.4, p.ochreSoft, ink, 1.55),
+        E(-7.5, -4.5, 4.8, 3.4, p.lamp, darkInk, 1.55),
+        E(7.5, -4.5, 4.8, 3.4, p.lamp, darkInk, 1.55),
       );
     } else if (usesSkirt) {
       const legFill = outfit === 'teen_classic' || outfit === 'office_suit' ? p.slateSoft : p.skin;
@@ -105,8 +109,9 @@ function buildOutfitBodyNodes(
   }
 
   let torsoFill = p.paperWhite;
-  if (
-    outfit === 'baby_romper' ||
+  if (outfit === 'baby_romper') {
+    torsoFill = p.lamp;
+  } else if (
     outfit === 'trad_coat' ||
     outfit === 'craft_apron' ||
     outfit === 'senior_cardigan' ||
@@ -122,7 +127,7 @@ function buildOutfitBodyNodes(
   else if (outfit === 'athletic_wear') torsoFill = isFemale ? p.coralSoft : p.sage;
   else if (outfit === 'date_smart') torsoFill = isFemale ? p.coralSoft : p.slate;
 
-  const torsoStroke = outfit === 'bio_tunic' ? darkInk : ink;
+  const torsoStroke = outfit === 'bio_tunic' || outfit === 'baby_romper' ? darkInk : ink;
   const torsoPath =
     ageStage === 'baby'
       ? 'M -11 -35 C -15 -26 -16 -12 -10 -7 L 10 -7 C 16 -12 15 -26 11 -35 Z'
@@ -271,7 +276,7 @@ function buildOutfitBodyNodes(
     case 'senior_cardigan':
       if (isFemale) {
         nodes.push(
-          P('M -6.8 -36 Q 0 -28.5 6.8 -36', p.coralSoft, darkInk, 1.25, J),
+          P('M -6.8 -36 Q 0 -28.5 6.8 -36', p.coralSoft, ink, 1.25, J),
           C(0, -24.5, 1.15, p.paperWhite, darkInk, 0.7),
           C(0, -19.5, 1.15, p.paperWhite, darkInk, 0.7),
           ...(!bustOnly ? [P('M -14.2 -17.5 L -16.5 -7.5 L 16.5 -7.5 L 14.2 -17.5 Z', p.sageSoft, ink, 1.5, J)] : []),
@@ -302,7 +307,7 @@ function buildOutfitBodyNodes(
     case 'home_lounge':
       nodes.push(
         P('M -7 -36 Q 0 -30.5 7 -36', p.paperWhite, darkInk, 1.25),
-        L(-11.5, -22, 11.5, -22, p.sageSoft, 2.2),
+        L(-11.5, -22, 11.5, -22, p.sage, 2.2),
         L(-12, -16.5, 12, -16.5, p.coralSoft, 1.8),
       );
       break;
@@ -341,6 +346,7 @@ export interface CharacterBuildOptions {
   includeGroundShadow?: boolean;
   isProtagonist?: boolean;
   pose?: DioramaCharacterPose;
+  activity?: DioramaActivityKind;
   greetSide?: 'left' | 'right';
   bubbleIcon?: DioramaBubbleIcon;
   reactionKey?: string;
@@ -371,7 +377,7 @@ export function buildCharacterNodes(
       children.push(C(-24, -72, 2.6, p.coral, undefined, undefined, { fillOpacity: 0.85 }));
     }
     if (opts.bioAugmentLevel >= 2) {
-      children.push(C(26, -66, 2.3, p.sage, undefined, undefined, { fillOpacity: 0.9 }));
+      children.push(C(27, -38, 2.3, p.sage, undefined, undefined, { fillOpacity: 0.9 }));
     }
     if (opts.bioAugmentLevel >= 3) {
       children.push(
@@ -404,6 +410,17 @@ export function buildCharacterNodes(
     C(19.2, -54.5, 3.3, p.skin, p.faceInk, 1.6),
     E(0, -55.5, 19.8, 18.2, p.skin, p.faceInk, 1.8),
   );
+  children.push(
+    ...buildFaceNodes(
+      effectiveFace,
+      opts.mood,
+      opts.ageStage,
+      hairFill,
+      p,
+      opts.fatigue ?? 'none',
+      'base',
+    ),
+  );
   if (isUniformBaby) {
     children.push(
       P('M -15.5 -65 C -12 -74 12 -74 15.5 -65 C 10 -69 4 -70 0 -68 C -4 -70 -10 -69 -15.5 -65 Z', hairFill, hairStroke, 1.5, J),
@@ -418,33 +435,54 @@ export function buildCharacterNodes(
       opts.mood,
       opts.ageStage,
       hairFill,
-      hairStroke,
       p,
       opts.fatigue ?? 'none',
+      'overlay',
     ),
   );
 
   const renderedPose: DioramaCharacterPose =
     opts.bustOnly || isUniformBaby || !poseHooks ? 'stand' : (opts.pose ?? 'stand');
-  const poseUsesRightHand =
+  const suppressSeniorCane =
     renderedPose === 'workout_lift' ||
     renderedPose === 'celebrate' ||
     renderedPose === 'rest_mug' ||
-    (renderedPose === 'greet' && opts.greetSide !== 'left');
-  if (!opts.bustOnly && !poseUsesRightHand && opts.ageStage === 'senior' && opts.age >= 76) {
+    renderedPose === 'greet';
+  if (!opts.bustOnly && !suppressSeniorCane && opts.ageStage === 'senior' && opts.age >= 76) {
     children.push(P('M 20 -20 C 20 -25 25 -25 25 -20 L 25 -1', 'none', p.ochre, 2.1, CAP));
   }
 
   if (!opts.bustOnly && opts.bubbleIcon && opts.bubbleIcon !== 'none' && poseHooks) {
-    children.push(...poseHooks.buildBubble(opts.bubbleIcon, p));
+    const bubbleNodes = poseHooks.buildBubble(opts.bubbleIcon, p);
+    // Lift thought bubble strictly outside bio_longevity outer aura ring (r=34) & 4P neighbor aura
+    if (opts.ageStage === 'bio_longevity') {
+      children.push(G('translate(2, -13)', bubbleNodes));
+    } else {
+      children.push(...bubbleNodes);
+    }
   }
 
   const transform =
     scale === 1
       ? `translate(${opts.x}, ${opts.y})`
       : `translate(${opts.x}, ${opts.y}) scale(${scale.toFixed(3)})`;
+  const bodyMotion =
+    opts.isProtagonist && !isUniformBaby
+      ? renderedPose === 'celebrate'
+        ? 'celebrate'
+        : opts.activity === 'crisis_brace'
+          ? 'crisis_brace'
+          : undefined
+      : undefined;
   const innerGroup = opts.isProtagonist
-    ? [G({ 'data-il-diorama-bob': 'true' }, children)]
+    ? [
+        G(
+          bodyMotion
+            ? { 'data-il-diorama-bob': 'true', 'data-il-body-motion': bodyMotion }
+            : { 'data-il-diorama-bob': 'true' },
+          children,
+        ),
+      ]
     : children;
   const wrappedChildren =
     opts.reactionKey && opts.reactionKey !== 'none'

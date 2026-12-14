@@ -72,14 +72,19 @@ import type {
   CountryId,
   DioramaAgeStage,
   DioramaAlbumSlot,
+  DioramaCameraPreset,
+  DioramaFxKind,
   DioramaLifeSnapshot,
   DioramaMoodKind,
+  DioramaStageEraTier,
+  DioramaStageLocation,
   EvolvedAppearanceState,
   HabitTraceCounts,
   HousingStatus,
   LifeAxisId,
   LifeSimState,
   MarketRegime,
+  StageHoverPreview,
   StageReactionState,
 } from './types.js';
 
@@ -144,10 +149,15 @@ export {
   type CountryId,
   type DioramaAgeStage,
   type DioramaAlbumSlot,
+  type DioramaCameraPreset,
+  type DioramaFxKind,
   type DioramaLifeSnapshot,
   type DioramaMoodKind,
+  type DioramaStageEraTier,
+  type DioramaStageLocation,
   type EvolvedAppearanceState,
   type HabitTraceCounts,
+  type StageHoverPreview,
   type StageReactionState,
 };
 
@@ -230,6 +240,11 @@ export interface DioramaSceneSpec {
   hasSavingHabit: boolean;
   habitTraces: HabitTraceCounts;
   reaction?: StageReactionState | null;
+  location: DioramaStageLocation;
+  eraTier: DioramaStageEraTier;
+  fx: DioramaFxKind;
+  camera: DioramaCameraPreset;
+  sceneCutKey: string;
   contextLabel?: string;
 }
 
@@ -269,6 +284,12 @@ export function deriveEraWindow(year: number): DioramaEraWindow {
   if (year <= 2026) return 'modern_2010';
   if (year <= 2055) return 'future_ai_2027';
   return 'bio_2056';
+}
+
+export function deriveStageEraTier(year: number): DioramaStageEraTier {
+  if (year <= 1974) return 'historic';
+  if (year <= 2026) return 'modern';
+  return 'future';
 }
 
 export function deriveRoomTier(params: {
@@ -489,6 +510,11 @@ export function deriveDioramaSceneFromSnapshot(params: {
     hasSavingHabit: snapshot.hasSavingHabit,
     habitTraces: normalizeHabitTraces(snapshot.habitTraces),
     reaction: null,
+    location: 'home',
+    eraTier: deriveStageEraTier(snapshot.year),
+    fx: 'none',
+    camera: 'wide',
+    sceneCutKey: `snap-${snapshot.slot}-${snapshot.year}-${snapshot.age}`,
     contextLabel,
   };
 }
@@ -503,6 +529,10 @@ export function deriveDioramaSceneFromState(
     overrideYear?: number;
     overrideAge?: number;
     reaction?: StageReactionState | null;
+    location?: DioramaStageLocation;
+    fx?: DioramaFxKind;
+    camera?: DioramaCameraPreset;
+    sceneCutKey?: string;
   },
 ): DioramaSceneSpec {
   const age = options?.overrideAge ?? state.age;
@@ -563,6 +593,24 @@ export function deriveDioramaSceneFromState(
   const isHealthyVibrant =
     !isStrainedRoom && state.stats.health >= 65 && state.stats.happiness >= 55;
 
+  const eraTier = deriveStageEraTier(year);
+  const location: DioramaStageLocation =
+    ageStage === 'baby' || options?.isEpilogue
+      ? 'home'
+      : (options?.location ?? reaction?.location ?? 'home');
+  const fx: DioramaFxKind = options?.isEpilogue
+    ? 'none'
+    : (options?.fx ?? reaction?.fx ?? 'none');
+  const camera: DioramaCameraPreset =
+    ageStage === 'baby' || options?.isEpilogue
+      ? 'wide'
+      : (options?.camera ?? reaction?.camera ?? 'wide');
+  const sceneCutKey =
+    options?.sceneCutKey ??
+    (reaction?.reactionKey
+      ? `${location}:${reaction.reactionKey}`
+      : `${location}:${year}:${age}:${options?.isHub ? 'hub' : 'ev'}`);
+
   return {
     seed: state.profile.seed,
     countryId: resolveCountryId(state.profile.countryId),
@@ -610,6 +658,11 @@ export function deriveDioramaSceneFromState(
       flags.includes('pension_disciplined'),
     habitTraces: normalizeHabitTraces(state.habitTraces),
     reaction,
+    location,
+    eraTier,
+    fx,
+    camera,
+    sceneCutKey,
     contextLabel: options?.contextLabel,
   };
 }

@@ -71,16 +71,16 @@ import type {
 
 export { HUB_AXIS_LIST, HUB_PENSION_CAP_MAN };
 
-export const ACTIONS_PER_PERIOD = 2;
+export const ACTIONS_PER_PERIOD = 1;
 
 export function getDefaultTimeStepYears(age: number): number {
-  if (age < 50) return 2;
-  if (age < 75) return 3;
+  if (age < 50) return 3;
+  if (age < 75) return 4;
   return 5;
 }
 
 export function getAllowedTimeSteps(age: number): readonly [number, number] {
-  return age < 50 ? [1, 2] : [3, 5];
+  return age < 50 ? [1, 3] : [4, 5];
 }
 
 export function canTriggerHubEvent(state: LifeSimState, eventId: string): boolean {
@@ -977,6 +977,8 @@ export function buildLifeStateFromProfile(
     childhoodScenesDone: 0,
     actionsRemaining: 0,
     usedActionIdsThisPeriod: [],
+    recentHubActionIds: [],
+    hubPeriodsCompleted: 0,
     cyclesSinceLastEvent: 0,
     relationships: initialRelationships,
     lifeFeed: initialFeed,
@@ -3386,12 +3388,19 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
     resolved.effect.milestoneTag,
   );
 
+  const prevRecentHub = Array.isArray(state.recentHubActionIds) ? state.recentHubActionIds : [];
+  const nextRecentHub = [
+    actionId,
+    ...prevRecentHub.filter((id) => id !== actionId),
+  ].slice(0, 2);
+
   const hubBaseState: LifeSimState = {
     ...afterRaw,
     habitTraces: accumulateHabitFromHubAction(state.habitTraces, actionId),
     turnCount: state.turnCount + 1,
     actionsRemaining: Math.max(0, state.actionsRemaining - 1),
     usedActionIdsThisPeriod: [...state.usedActionIdsThisPeriod, actionId],
+    recentHubActionIds: nextRecentHub,
     relationships: nextRelationships,
     lowestNetWorthMan: Math.min(afterRaw.lowestNetWorthMan, netWorthAfter),
     lastFeedback: outcomeText,
@@ -3423,6 +3432,7 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
         ...nextState,
         turnMode: 'event',
         currentEvent: triggered,
+        hubPeriodsCompleted: (state.hubPeriodsCompleted ?? 0) + 1,
         cyclesSinceLastEvent: 0,
       };
     }
@@ -3432,7 +3442,7 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
 }
 
 /**
- * Advances adult time by 1~2 years (ages 20~49) or 3~5 years (ages 50+), settling every single
+ * Advances adult time by 1~3 years (ages 20~49) or 4~5 years (ages 50+), settling every single
  * calendar year's real market returns, cashflows, housing, relationships, and mortality rolls.
  * Automatically stops early if a critical historical crisis, scheduled multi-chapter arc,
  * bankruptcy rehab, age-60 retirement crossroad, or mortality crisis occurs.
@@ -3445,7 +3455,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
   const defaultStep = getDefaultTimeStepYears(state.age);
   const rawStep = requestedYears ?? defaultStep;
   const stepYears =
-    state.age < 50 ? clamp(Math.round(rawStep), 1, 2) : clamp(Math.round(rawStep), 1, 5);
+    state.age < 50 ? clamp(Math.round(rawStep), 1, 3) : clamp(Math.round(rawStep), 1, 5);
 
   const netWorthBefore = computeNetWorthMan(state);
   const statsBefore = { ...state.stats };
@@ -3686,6 +3696,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
   const settledState: LifeSimState = withUpdatedSnapshots({
     ...workingState,
     turnCount: state.turnCount + 1,
+    hubPeriodsCompleted: (workingState.hubPeriodsCompleted ?? 0) + 1,
     lastStatDeltas: statDeltas,
     scheduledEvents,
     lastFeedback: outcomeText,
@@ -3738,13 +3749,13 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     };
   }
 
-  // Curated pop-in event roll: fires roughly every 1~3 cycles so adulthood stays dramatic without nagging every click
+  // Tight alternating rhythm: 1 core hub action <-> 1 narrative dilemma event (~78-80% immediate pop, guaranteed after 1 quiet hub)
   const hasUnseen = hasAnyUnseenEventAt(settledState, workingMarket);
   if (hasUnseen) {
     const popStep = nextRandom(settledState.rngState);
     const nextRng = popStep.nextState;
-    const mustPop = settledState.cyclesSinceLastEvent >= 2;
-    const popChance = workingState.age < 50 ? 0.44 : 0.48;
+    const mustPop = settledState.cyclesSinceLastEvent >= 1;
+    const popChance = workingState.age < 50 ? 0.78 : 0.8;
     if (mustPop || popStep.value < popChance) {
       const picked = selectNextEvent(settledState, workingMarket, nextRng);
       return {
