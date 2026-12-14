@@ -1,4 +1,7 @@
 import {
+  SVG_CAP as CAP,
+  SVG_CAP_JOIN as CJ,
+  SVG_JOIN as J,
   svgCirc as C,
   svgEll as E,
   svgG as G,
@@ -19,13 +22,11 @@ export interface CharacterPoseHooks {
     p: DioramaPalette,
     sw: number,
     greetSide?: 'left' | 'right',
+    year?: number,
   ) => SvgNode[];
-  buildBubble: (icon: DioramaBubbleIcon, p: DioramaPalette) => SvgNode[];
+  buildBubble: (icon: DioramaBubbleIcon, p: DioramaPalette, year?: number) => SvgNode[];
 }
 
-const CJ = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
-const CAP = { strokeLinecap: 'round' } as const;
-const J = { strokeLinejoin: 'round' } as const;
 const STAND_LEFT = 'M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23';
 const STAND_RIGHT = 'M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23';
 
@@ -36,12 +37,16 @@ export function buildArmPoseNodes(
   p: DioramaPalette,
   sw: number,
   greetSide: 'left' | 'right' = 'right',
+  year?: number,
 ): SvgNode[] {
   const ink = p.ink;
   const darkInk = p.faceInk;
   const arm = (d: string) => P(d, torsoFill, torsoStroke, sw, CJ);
+  // Pre-1975 eras never hold a modern stock-chart tablet pad; fall back to ledger/brush desk work
+  const effectivePose: DioramaCharacterPose =
+    pose === 'chart_check' && year !== undefined && year < 1975 ? 'desk_work' : pose;
 
-  switch (pose) {
+  switch (effectivePose) {
     case 'desk_work':
       return [
         G({ 'data-il-pose-motion': 'desk_work' }, [
@@ -123,13 +128,19 @@ export function buildArmPoseNodes(
   }
 }
 
-export function buildBubbleIconNodes(icon: DioramaBubbleIcon, p: DioramaPalette): SvgNode[] {
+export function buildBubbleIconNodes(
+  icon: DioramaBubbleIcon,
+  p: DioramaPalette,
+  year?: number,
+): SvgNode[] {
   if (icon === 'none') return [];
+  const effectiveIcon: DioramaBubbleIcon =
+    icon === 'chart' && year !== undefined && year < 1975 ? 'sparkle' : icon;
   const ink = p.ink;
   const symInk = p.faceInk;
   const symbolNodes: SvgNode[] = [];
 
-  switch (icon) {
+  switch (effectiveIcon) {
     case 'bulb':
       symbolNodes.push(
         C(0, -1.6, 4.5, p.ochre, symInk, 1.25),
@@ -141,7 +152,7 @@ export function buildBubbleIconNodes(icon: DioramaBubbleIcon, p: DioramaPalette)
       break;
     case 'chart':
       symbolNodes.push(
-        L(-6, 4.2, 6, 4.2, symInk, 1.1, true, { strokeOpacity: 0.55 }),
+        L(-6, 4.2, 6, 4.2, symInk, 1.1, true, 0.55),
         Y('-5.5,2.5 -2,-0.8 1,1.2 5.2,-4.2', p.coral, 1.7, true, true),
         C(5.2, -4.2, 1.4, p.coral),
       );
@@ -202,7 +213,7 @@ export function buildBubbleIconNodes(icon: DioramaBubbleIcon, p: DioramaPalette)
 
   return [
     G('translate(24, -83)', [
-      G({ 'data-il-bubble-icon': icon }, [
+      G({ 'data-il-bubble-icon': effectiveIcon }, [
         C(-7.5, 9.8, 2.1, p.paperWhite, ink, 1.15),
         C(0, 0, 10.8, p.paperWhite, ink, 1.35),
         ...symbolNodes,

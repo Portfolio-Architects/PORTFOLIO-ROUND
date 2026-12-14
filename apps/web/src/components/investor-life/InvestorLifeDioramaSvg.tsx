@@ -1,8 +1,9 @@
 import { useId, useMemo } from 'react';
-import type {
-  DioramaSceneSpec,
-  DioramaStageLocation,
-  StageHoverPreview,
+import {
+  isKoreanWarYear,
+  type DioramaSceneSpec,
+  type DioramaStageLocation,
+  type StageHoverPreview,
 } from '../../lib/investor-life/avatar-diorama.js';
 import { STAGE_LOCATION_ARIA_LABELS } from '../../lib/investor-life/diorama-stage-locations.js';
 import {
@@ -38,6 +39,9 @@ const HOVER_VENUE_GLYPH_PATH: Readonly<Record<DioramaStageLocation, string>> = {
   bio_lab: 'M 7.5 4.5 C 16.5 8.5 7.5 15.5 16.5 19.5 M 16.5 4.5 C 7.5 8.5 16.5 15.5 7.5 19.5 M 9.5 8.5 H 14.5 M 9.5 15.5 H 14.5',
 };
 
+const PRE_1975_MARKET_GLYPH_PATH =
+  'M 12 5 V 19 M 6 9 H 18 M 4.5 14 L 6 9 L 7.5 14 Z M 16.5 14 L 18 9 L 19.5 14 Z M 8 19 H 16';
+
 export function InvestorLifeDioramaStage({
   spec,
   variant,
@@ -68,6 +72,22 @@ export function InvestorLifeDioramaStage({
   );
 
   const activeHover = isLiving ? hoverPreview : null;
+  const isPreStock = effectiveSpec.year < 1975;
+  const effectiveFx =
+    isPreStock && effectiveSpec.fx === 'chart_surge'
+      ? 'focus_sparks'
+      : isPreStock && effectiveSpec.fx === 'chart_crash'
+        ? 'storm_flash'
+        : effectiveSpec.fx;
+  const rawPose = effectiveSpec.ageStage === 'baby' ? 'stand' : (effectiveSpec.reaction?.pose ?? 'stand');
+  const effectivePose = isPreStock && rawPose === 'chart_check' ? 'desk_work' : rawPose;
+  const rawLighting = effectiveSpec.reaction?.lighting ?? 'default';
+  const effectiveLighting = isPreStock && rawLighting === 'screen_glow' ? 'cozy_lamp' : rawLighting;
+  const hoverGlyphPath = activeHover
+    ? isPreStock && activeHover.location === 'market_floor'
+      ? PRE_1975_MARKET_GLYPH_PATH
+      : HOVER_VENUE_GLYPH_PATH[activeHover.location]
+    : '';
   const companionCount = (effectiveSpec.hasPartnerInHome ? 1 : 0) + (effectiveSpec.hasYoungChild ? 1 : 0);
   const habitTotal = getHabitTotalCount(effectiveSpec.habitTraces);
   const locationAria = STAGE_LOCATION_ARIA_LABELS[effectiveSpec.location];
@@ -99,7 +119,7 @@ export function InvestorLifeDioramaStage({
       data-room-tier={effectiveSpec.roomTier}
       data-stage-location={effectiveSpec.location}
       data-stage-era-tier={effectiveSpec.eraTier}
-      data-stage-fx={effectiveSpec.fx}
+      data-stage-fx={effectiveFx}
       data-stage-camera={effectiveSpec.camera}
       data-scene-cut-key={effectiveSpec.sceneCutKey}
       data-hover-location={activeHover?.location ?? 'none'}
@@ -113,10 +133,12 @@ export function InvestorLifeDioramaStage({
       data-avatar-hair={effectiveSpec.avatar.hair}
       data-avatar-face={effectiveSpec.avatar.faceDetail}
       data-weather={effectiveSpec.weather}
+      data-wartime={isKoreanWarYear(effectiveSpec.year) ? 'true' : 'false'}
+      data-market-regime={effectiveSpec.marketRegime ?? 'sideways'}
       data-companion-count={companionCount}
       data-activity={effectiveSpec.reaction?.activity ?? 'idle'}
-      data-pose={effectiveSpec.ageStage === 'baby' ? 'stand' : (effectiveSpec.reaction?.pose ?? 'stand')}
-      data-lighting={effectiveSpec.reaction?.lighting ?? 'default'}
+      data-pose={effectivePose}
+      data-lighting={effectiveLighting}
       data-visitor={effectiveSpec.ageStage === 'baby' ? 'none' : (effectiveSpec.reaction?.visitor ?? 'none')}
       data-habit-total={habitTotal}
       data-reaction-key={effectiveSpec.reaction?.reactionKey ?? 'none'}
@@ -127,8 +149,9 @@ export function InvestorLifeDioramaStage({
         className={
           isLiving
             ? 'relative h-full w-full overflow-hidden bg-[var(--il-dio-wall)]'
-            : 'relative aspect-[3/2] w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--il-dio-wall)]'
+            : 'relative w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--il-dio-wall)]'
         }
+        style={isLiving ? undefined : { aspectRatio: '3 / 2' }}
       >
         {isLiving ? (
           <div
@@ -155,14 +178,15 @@ export function InvestorLifeDioramaStage({
               width="24"
               height="24"
               data-il-hover-cue-icon={activeHover.location}
-              className="absolute right-3 bottom-3 text-[var(--il-dio-ink)] opacity-45"
+              className="absolute right-3 bottom-3"
+              style={{ color: 'var(--il-dio-ink)', opacity: 0.45 }}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <path d={HOVER_VENUE_GLYPH_PATH[activeHover.location]} />
+              <path d={hoverGlyphPath} />
             </svg>
           </div>
         )}

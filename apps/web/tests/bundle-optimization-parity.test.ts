@@ -8,6 +8,7 @@ import {
   encodeEventCopyPayload,
   injectEventCopyRuntimeManifest,
   investorLifeEventCopyPlugin,
+  MIN_HUB_DECK_PROSE_LENGTH,
   transformEventModuleAst,
   transformPlayRuntimeProseAst,
 } from '../../../scripts/investor-life-event-copy-plugin.mjs';
@@ -36,6 +37,7 @@ import * as hubActionsCareerAssets from '../src/lib/investor-life/hub-actions-ca
 import * as hubActionsRelationsGrowth from '../src/lib/investor-life/hub-actions-relations-growth.js';
 import * as hubActionsShared from '../src/lib/investor-life/hub-actions-shared.js';
 import * as hubActionsViews from '../src/lib/investor-life/hub-actions-views.js';
+import * as hubDeckDecorations from '../src/lib/investor-life/hub-deck-decorations.js';
 import * as marketTimelineCore from '../src/lib/investor-life/market-timeline-core.js';
 import * as openEndingMod from '../src/lib/investor-life/open-ending.js';
 import * as relationships from '../src/lib/investor-life/relationships.js';
@@ -1077,7 +1079,10 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     const compilePlayMod = (fileName: string) => {
       const fp = path.join(investorLifeDir, fileName);
       const src = fs.readFileSync(fp, 'utf-8');
-      const res = transformPlayRuntimeProseAst(src, fp, { indexByText: manifest.indexByText });
+      const res = transformPlayRuntimeProseAst(src, fp, {
+        indexByText: manifest.indexByText,
+        baseOffset: manifest.fileBaseOffsets.get(fileName),
+      });
       expect(res.changed, `Expected play prose extraction for ${fileName}`).toBe(true);
       const transpiled = ts.transpileModule(res.code, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -1189,6 +1194,302 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
               hubActionsRelationsGrowth.resolveRelationsOrGrowthHubAction(stateProbe, view),
             );
           }
+        }
+      }
+    } finally {
+      resetEventCopyTableForTests();
+    }
+  });
+
+  it('externalizes hub-deck-decorations prose strictly inside function bodies with zero module-init reads and 100% tile parity', () => {
+    const manifest = getSharedManifest();
+    const fp = path.join(sharedInvestorLifeDir, 'hub-deck-decorations.ts');
+    const src = fs.readFileSync(fp, 'utf-8');
+    const res = transformPlayRuntimeProseAst(src, fp, {
+      indexByText: manifest.indexByText,
+      minLength: MIN_HUB_DECK_PROSE_LENGTH,
+      baseOffset: manifest.fileBaseOffsets.get('hub-deck-decorations.ts'),
+    });
+    expect(res.changed).toBe(true);
+    expect(res.extractedCount).toBeGreaterThan(100);
+    const transpiled = ts.transpileModule(res.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(transpiled.diagnostics ?? []).toHaveLength(0);
+
+    resetEventCopyTableForTests();
+    try {
+      const mod = { exports: {} as Record<string, unknown> };
+      const fakeRequire = (spec: string) => {
+        if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth')) return birthMod;
+        if (spec.includes('relationships')) return relationships;
+        if (spec.includes('story-immersion')) return storyImmersion;
+        if (spec.includes('types')) return {};
+        throw new Error(`Unexpected import in hub-deck-decorations.ts: ${spec}`);
+      };
+      const runMod = new Function('exports', 'require', 'module', transpiled.outputText) as (
+        e: Record<string, unknown>,
+        r: (s: string) => unknown,
+        m: { exports: Record<string, unknown> },
+      ) => void;
+      // Module evaluation MUST NOT touch __ilText before event-copy table loads
+      runMod(mod.exports, fakeRequire, mod);
+
+      registerEventCopyTable(manifest.table);
+      const compDecorate =
+        mod.exports.decorateHubActionTile as typeof hubDeckDecorations.decorateHubActionTile;
+      const base = createInitialLifeState(19900412);
+      const mkMkt = (
+        year: number,
+        regime: 'crash' | 'expansion' | 'rate_shock' | 'sideways',
+        extra?: Partial<typeof base.currentMarket>,
+      ) => ({
+        ...base.currentMarket,
+        year,
+        regime,
+        ...extra,
+      });
+      const probes = [
+        { ...base, age: 21, year: 1955, career: 'student' as const, housing: 'parents' as const, currentMarket: mkMkt(1955, 'crash', { inflationPct: 8 }) },
+        { ...base, age: 26, year: 1965, career: 'sme_office' as const, housing: 'monthly_rent' as const, otherDebtMan: 500, currentMarket: mkMkt(1965, 'rate_shock', { loanRatePct: 10, inflationPct: 7 }) },
+        { ...base, age: 36, year: 1988, career: 'startup_founder' as const, housing: 'jeonse' as const, flags: ['married', 'has_child', 'spouse_conflict_strained'], currentMarket: mkMkt(1988, 'expansion', { housingPct: 12 }) },
+        { ...base, age: 38, year: 1997, career: 'public_servant' as const, housing: 'owner' as const, mortgageDebtMan: 4000, stats: { ...base.stats, health: 44 }, flags: ['divorced'], currentMarket: mkMkt(1997, 'crash', { loanRatePct: 12, housingPct: -6 }) },
+        { ...base, age: 46, year: 2008, career: 'conglomerate' as const, housing: 'owner' as const, flags: ['married', 'has_child'], currentMarket: mkMkt(2008, 'crash') },
+        { ...base, age: 34, year: 2026, career: 'fulltime_trader' as const, housing: 'jeonse' as const, currentMarket: mkMkt(2026, 'sideways') },
+        { ...base, age: 52, year: 2032, career: 'tech_it' as const, housing: 'owner' as const, currentMarket: mkMkt(2032, 'expansion') },
+        { ...base, age: 76, year: 2072, career: 'retired' as const, housing: 'owner' as const, bioAugmentLevel: 2, currentMarket: mkMkt(2072, 'sideways') },
+      ];
+      const allActionIds: Array<{ id: string; axis: 'career' | 'assets' | 'relations' | 'growth' }> = [
+        { id: 'career_work_hard', axis: 'career' },
+        { id: 'career_first_job', axis: 'career' },
+        { id: 'career_negotiate_raise', axis: 'career' },
+        { id: 'career_pivot_corporate', axis: 'career' },
+        { id: 'career_pivot_independent', axis: 'career' },
+        { id: 'career_side_hustle', axis: 'career' },
+        { id: 'career_rest', axis: 'career' },
+        { id: 'career_retire_now', axis: 'career' },
+        { id: 'assets_repay_debt', axis: 'assets' },
+        { id: 'assets_sell_home', axis: 'assets' },
+        { id: 'assets_buy_home', axis: 'assets' },
+        { id: 'assets_move_independent', axis: 'assets' },
+        { id: 'assets_upgrade_jeonse', axis: 'assets' },
+        { id: 'assets_move_seoul', axis: 'assets' },
+        { id: 'assets_move_rural', axis: 'assets' },
+        { id: 'assets_trim_budget', axis: 'assets' },
+        { id: 'assets_reverse_mortgage', axis: 'assets' },
+        { id: 'assets_pension_plan', axis: 'assets' },
+        { id: 'rel_date_partner', axis: 'relations' },
+        { id: 'rel_propose_marriage', axis: 'relations' },
+        { id: 'rel_plan_child', axis: 'relations' },
+        { id: 'rel_find_partner', axis: 'relations' },
+        { id: 'rel_care_child', axis: 'relations' },
+        { id: 'rel_hangout_friend', axis: 'relations' },
+        { id: 'rel_meet_mentor', axis: 'relations' },
+        { id: 'rel_care_mother', axis: 'relations' },
+        { id: 'rel_care_father', axis: 'relations' },
+        { id: 'growth_exercise_health', axis: 'growth' },
+        { id: 'growth_study_finance', axis: 'growth' },
+        { id: 'growth_skill_cert', axis: 'growth' },
+        { id: 'growth_bold_bet', axis: 'growth' },
+        { id: 'growth_bio_clinic', axis: 'growth' },
+        { id: 'growth_legacy_share', axis: 'growth' },
+        { id: 'growth_open_arc', axis: 'growth' },
+      ];
+      expect(allActionIds).toHaveLength(34);
+      for (const s of probes) {
+        const liveActions = hubActionsViews.getAvailableHubActions(s);
+        for (const view of liveActions) {
+          expect(compDecorate(view, s), `live decorateHubActionTile parity for ${s.year}/${view.id}`).toEqual(
+            hubDeckDecorations.decorateHubActionTile(view, s),
+          );
+        }
+        // Exhaustively verify every one of the 34 hub action IDs across every probe state (including rare bio/reverse_mortgage/divorced branches)
+        for (const meta of allActionIds) {
+          const synthView = {
+            id: meta.id,
+            axis: meta.axis,
+            label: meta.id,
+            subtitle: '부제 테스트',
+            disabled: false,
+            alreadyUsed: false,
+          } as Parameters<typeof hubDeckDecorations.decorateHubActionTile>[0];
+          const compTile = compDecorate(synthView, s);
+          const origTile = hubDeckDecorations.decorateHubActionTile(synthView, s);
+          expect(compTile, `exhaustive 34-action parity for ${s.year}/${meta.id}`).toEqual(origTile);
+          expect(compTile.shortTitle.length).toBeGreaterThan(0);
+          expect(compTile.shortSub.length).toBeGreaterThan(0);
+        }
+      }
+    } finally {
+      resetEventCopyTableForTests();
+    }
+  });
+
+  it('Cycle 14: pure-ASCII phrase+prefix+0x7f codebook, choice-helpers deferred prose, play template segments & baseOffset preserve 100% lossless parity', () => {
+    const manifest = getSharedManifest();
+    const parsedManifest = JSON.parse(manifest.jsonSource) as Record<string, unknown>;
+    expect(parsedManifest.v).toBe(1);
+    expect(typeof parsedManifest.wk).toBe('string');
+    expect(Array.isArray(parsedManifest.w)).toBe(true);
+    expect(typeof parsedManifest.p).toBe('string');
+    expect(typeof parsedManifest.a).toBe('string');
+    expect(typeof parsedManifest.d2).toBe('string');
+    expect(parsedManifest.s).toBe('\x7f');
+    expect(decodeEventCopyPayload(parsedManifest, manifest.table.length)).toEqual(manifest.table);
+
+    // Edge case: table containing literal 0x7f falls back cleanly to newline separator without corruption
+    const delTable = Array.from({ length: 48 }, (_, i) =>
+      i === 5
+        ? `제어문자\x7f포함 복리 자산 성장 테스트 문장입니다 (${i})`
+        : `일반 한국어 자산 운용 테스트 문장입니다 (${i})`,
+    );
+    const delJson = encodeEventCopyPayload(delTable);
+    const delParsed = JSON.parse(delJson) as Record<string, unknown>;
+    expect(delParsed.s).toBeUndefined();
+    expect(decodeEventCopyPayload(delParsed, delTable.length)).toEqual(delTable);
+
+    // Adversarial codec stress: dense printable ASCII + 1,200 Hangul + rare ASCII in phrases + control/surrogates + \n+\x7f
+    const allAscii = Array.from({ length: 95 }, (_, i) => String.fromCharCode(0x20 + i)).join('');
+    const hangul1200 = Array.from({ length: 1200 }, (_, i) => String.fromCharCode(0xac00 + i * 7));
+    const adversarialTables = [
+      Array.from({ length: 120 }, (_, i) => {
+        const asc = allAscii.slice(i % 80, (i % 80) + 15);
+        return asc + hangul1200.slice((i * 10) % 1180, ((i * 10) % 1180) + 20).join('');
+      }),
+      Array.from({ length: 120 }, (_, i) => {
+        const h = Array.from({ length: 15 }, (_, j) => String.fromCharCode(0xac00 + ((i * 3 + j) % 150))).join('');
+        return (i === 0 ? '~' : '') + '가~나~다 ' + h;
+      }),
+      Array.from({ length: 80 }, (_, i) =>
+        i === 0
+          ? ''
+          : i === 1
+            ? '\x00\t\r\x1f\x7f테스트한글문장입니다'
+            : i === 2
+              ? '\ud800한글\udfff테스트\ud83d\ude80'
+              : (i % 9 === 0 ? '줄바꿈\n과\x7f동시' : '복리 성장 문장') + String.fromCharCode(0xac00 + i * 5),
+      ),
+    ];
+    for (const adv of adversarialTables) {
+      const advJson = encodeEventCopyPayload(adv);
+      expect(decodeEventCopyPayload(JSON.parse(advJson), adv.length)).toEqual(adv);
+    }
+
+    // Strict malformed validation on Cycle 14 optional fields (wk/w, p/a/d2, s)
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', wk: 'a', w: ['을 '], t: 'a' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', wk: 'b', w: ['을 ', '를 '], t: 'a' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', p: 'a', a: 'bc', d2: '나다', t: 'ab' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', p: 'z', a: 'bc', d2: '나다', t: 'z' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', p: 'z', a: 'bc', d2: '나다', t: 'zx' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', p: 'z', a: 'bc', d2: '나', t: 'zc' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'a', d: '가', s: '::', t: 'a' }, 1)).toBeNull();
+
+    // Template-segment extraction + baseOffset (__ilO) preserves exact output & leaves tagged templates untouched
+    const tplTable: string[] = ['기존 항목'];
+    const tplIndex = new Map<string, number>([['기존 항목', 0]]);
+    const tplSrc = `
+      function tag(s: TemplateStringsArray, v: number) { return s[0] + String(v) + s[1]; }
+      export function fmt(age: number, name: string) {
+        const tagged = tag\`태그된 템플릿 문자열은 그대로 남아야 합니다 \${age}세 끝\`;
+        const plain = \`\${age}세에 \${name}와 함께 오랜 기간 모은 비상금과 자산을 점검했습니다.\`;
+        return { tagged, plain };
+      }
+    `;
+    const tplRes = transformPlayRuntimeProseAst(tplSrc, 'tpl-sample.ts', {
+      table: tplTable,
+      indexByText: tplIndex,
+      baseOffset: 1,
+    });
+    expect(tplRes.changed).toBe(true);
+    expect(tplRes.code).toContain('const __ilO = (i: number) => __ilText(1 + i);');
+    expect(tplRes.code).toContain('__ilO(0)');
+    expect(tplRes.code).toContain('태그된 템플릿 문자열은 그대로 남아야 합니다');
+    const tplTranspiled = ts.transpileModule(
+      tplRes.code.replace(/^import\s+\{\s*__ilText\s*\}\s+from\s+'[^']+';\r?\n/, ''),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true },
+    );
+    expect(tplTranspiled.diagnostics ?? []).toHaveLength(0);
+    const tplExp: Record<string, unknown> = {};
+    new Function('exports', '__ilText', tplTranspiled.outputText)(tplExp, (i: number) => tplTable[i]!);
+    const fmtFn = tplExp.fmt as (age: number, name: string) => { tagged: string; plain: string };
+    expect(fmtFn(35, '지민')).toEqual({
+      tagged: '태그된 템플릿 문자열은 그대로 남아야 합니다 35세 끝',
+      plain: '35세에 지민와 함께 오랜 기간 모은 비상금과 자산을 점검했습니다.',
+    });
+
+    // choice-helpers.ts deferred prose externalization: zero module-init reads & 100% runtime parity
+    const chPath = path.join(sharedInvestorLifeDir, 'choice-helpers.ts');
+    const chSrc = fs.readFileSync(chPath, 'utf-8');
+    const chRes = transformPlayRuntimeProseAst(chSrc, chPath, {
+      indexByText: manifest.indexByText,
+      baseOffset: manifest.fileBaseOffsets.get('choice-helpers.ts'),
+    });
+    expect(chRes.changed).toBe(true);
+    expect(chRes.extractedCount).toBeGreaterThanOrEqual(8);
+    const chTranspiled = ts.transpileModule(chRes.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(chTranspiled.diagnostics ?? []).toHaveLength(0);
+
+    resetEventCopyTableForTests();
+    try {
+      const chMod = { exports: {} as Record<string, unknown> };
+      const fakeReq = (spec: string) => {
+        if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth')) return birthMod;
+        if (spec.includes('status-axes')) return statusAxes;
+        if (spec.includes('types')) return {};
+        throw new Error(`Unexpected import in choice-helpers.ts: ${spec}`);
+      };
+      // Module evaluation MUST NOT touch __ilText before event-copy table loads
+      new Function('exports', 'require', 'module', chTranspiled.outputText)(chMod.exports, fakeReq, chMod);
+
+      registerEventCopyTable(manifest.table);
+      const baseChoiceState = { ...createInitialLifeState(19900412), age: 34, year: 2024 };
+      const hotMarket = { ...baseChoiceState.currentMarket, regime: 'expansion' as const, kospiPct: 26, inflationPct: 5.2, loanRatePct: 6.5 };
+      const compInvest = chMod.exports.resolveContextualInvestEffect as typeof choiceHelpers.resolveContextualInvestEffect;
+      const compRepay = chMod.exports.resolveDebtRepayEffect as typeof choiceHelpers.resolveDebtRepayEffect;
+      const compSafe = chMod.exports.resolveSafeDefenseEffect as typeof choiceHelpers.resolveSafeDefenseEffect;
+      const choiceStates = [
+        { ...baseChoiceState, cashMan: 0, otherDebtMan: 0, mortgageDebtMan: 0 },
+        { ...baseChoiceState, cashMan: 250, otherDebtMan: 0, mortgageDebtMan: 0 },
+        { ...baseChoiceState, cashMan: 4000, otherDebtMan: 3000, mortgageDebtMan: 0 },
+        { ...baseChoiceState, cashMan: 4000, otherDebtMan: 0, mortgageDebtMan: 0, stats: { ...baseChoiceState.stats, literacy: 40 } },
+      ];
+      for (const st of choiceStates) {
+        for (const ctx of [undefined, { forceOutcome: 'failure' as const }]) {
+          const invArgs = {
+            state: st,
+            market: hotMarket,
+            ctx,
+            targetBucket: 'krStockMan' as const,
+            amountMan: 1000,
+            chaseRisk: true,
+            statsDelta: { literacy: 2 },
+            successText: '성공',
+          };
+          expect(compInvest(invArgs)).toEqual(choiceHelpers.resolveContextualInvestEffect(invArgs));
+          const repArgs = {
+            state: st,
+            market: hotMarket,
+            ctx,
+            maxRepayMan: 500,
+            statsDelta: { literacy: 2 },
+            successText: '상환',
+          };
+          expect(compRepay(repArgs)).toEqual(choiceHelpers.resolveDebtRepayEffect(repArgs));
+          const safeArgs = {
+            state: st,
+            market: hotMarket,
+            ctx,
+            setAllocation: { cashPct: 50, krStockPct: 20, usStockPct: 20, highRiskPct: 10 },
+            statsDelta: { literacy: 2 },
+            calmText: '방어',
+          };
+          expect(compSafe(safeArgs)).toEqual(choiceHelpers.resolveSafeDefenseEffect(safeArgs));
         }
       }
     } finally {

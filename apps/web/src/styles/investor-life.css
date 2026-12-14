@@ -1,45 +1,25 @@
 :root {
-  /* Mobile birth (masthead 49 + pad 18 + nav 52 = 119px) & playing (49 + 52 = 101px) */
   --il-vh: 100vh;
   --il-safe-y: env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px);
   --il-mobile-stage-h: calc(var(--il-vh) - 119px - var(--il-safe-y));
   --il-mobile-play-h: calc(var(--il-vh) - 101px - var(--il-safe-y));
   --il-desktop-birth-h: calc(var(--il-vh) - 13rem);
   --il-desktop-play-h: calc(var(--il-vh) - 53px);
+  --il-e: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Hand-drawn Modular SVG Diorama Palette (Light warm editorial paper) */
+  /* Hand-drawn Modular SVG Diorama Palette (Light warm editorial paper; SVG-only light hexes live in DIORAMA_CSS_PALETTE) */
   --il-dio-ink: #2c2925;
-  --il-dio-face-ink: #26221e;
   --il-dio-ink-soft: #6e685f;
   --il-dio-wall: #f5f1e7;
   --il-dio-wall-alt: #eae3d3;
-  --il-dio-floor: #e5dcc8;
   --il-dio-floor-line: #d4c8b0;
-  --il-dio-rug: #efe8d8;
-  --il-dio-sky-clear: #dce6ec;
-  --il-dio-sky-sunset: #f2dccb;
-  --il-dio-sky-storm: #cbd2d8;
-  --il-dio-sky-bio: #d6eae5;
   --il-dio-sky-night: #324150;
-  --il-dio-skyline-far: #b5c0c7;
-  --il-dio-skyline-near: #94a0a9;
-  --il-dio-skin: #fcece1;
-  --il-dio-hair-dark: #3a322c;
-  --il-dio-hair-mid: #766f67;
-  --il-dio-hair-silver: #ccc6bc;
-  --il-dio-hair-bio: #e4e1da;
   --il-dio-coral: #d96b4f;
   --il-dio-coral-soft: #eeb09e;
   --il-dio-sage: #6e8f7b;
-  --il-dio-sage-soft: #cfe0d4;
   --il-dio-slate: #5e748b;
-  --il-dio-slate-soft: #cfd9e3;
   --il-dio-ochre: #c89c5c;
-  --il-dio-ochre-soft: #efe1c4;
   --il-dio-lamp: #efe1c4;
-  --il-dio-paper: #faf9f5;
-  --il-dio-card-surface: #faf9f5;
-  --il-dio-window-frame: #8d775c;
   --il-reaction-positive: #166d47;
 }
 
@@ -54,9 +34,7 @@
 }
 
 .dark {
-  /* Hand-drawn Modular SVG Diorama Palette (Dark warm charcoal paper) */
   --il-dio-ink: #b8b0a5;
-  --il-dio-face-ink: #26221e;
   --il-dio-ink-soft: #979086;
   --il-dio-wall: #24211e;
   --il-dio-wall-alt: #2d2925;
@@ -100,11 +78,15 @@
   --il-accent-hover: #281e1a;
 }
 
-.dark [data-il-scene-plate] img {
-  filter: brightness(0.76) contrast(1.06) sepia(0.09) saturate(0.94);
-}
-
+.dark [data-il-scene-plate] img { filter: brightness(0.76) contrast(1.06) sepia(0.09) saturate(0.94); }
 [data-il-guide-folio] .editorial-prose { max-width: none; }
+[data-il-guide-folio] details[open] { background-color: var(--il-dio-wall); & summary svg { color: var(--accent-ink); } }
+[data-il-maker-stage] { height: 168px; }
+[data-il-drawer-sheet] { max-height: 88dvh; }
+[data-il-drawer-body] { padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px)); }
+[data-il-album-sheet] { max-height: 92dvh; }
+[data-il-album-stage] { max-width: min(100%, max(176px, calc((90dvh - 235px) * 1.5))); }
+
 @media (max-width: 639.98px) {
   [data-testid='il-name-clear-btn'] { width: 2rem; height: 2rem; }
   [data-il-guide-folio] .editorial-table-wrap {
@@ -114,7 +96,6 @@
   }
 }
 
-[data-il-maker-stage] { height: 168px; }
 @media (min-width: 640px) {
   [data-il-maker-stage] { height: 214px; }
   [data-testid='il-album-modal-timeline'] button {
@@ -134,44 +115,30 @@
 }
 
 [data-il-side-panel] {
-  border-top: 1px solid var(--il-dio-floor-line);
-  &[data-il-stage-tone='crisis'] { border-top: 2px solid var(--semantic-pressure); }
-  &[data-il-stage-tone='milestone'] { border-top: 2px solid var(--brand-coral); }
+  --il-tb: 1px solid var(--il-dio-floor-line);
+  border-top: var(--il-tb);
+  &[data-il-stage-tone='crisis'] { --il-tb: 2px solid var(--semantic-pressure); }
+  &[data-il-stage-tone='milestone'] { --il-tb: 2px solid var(--brand-coral); }
 }
 
-@supports (height: 100dvh) {
-  :root { --il-vh: 100dvh; }
-}
+@supports (height: 100dvh) { :root { --il-vh: 100dvh; } }
 
-@keyframes il-diorama-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
-@keyframes il-stage-react-pop { 0% { transform: translateY(4px) scale(0.97); opacity: 0.84; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
-@keyframes il-bubble-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.4px); } }
-@keyframes il-lighting-fade { 0% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes il-auto-advance-fill { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-@keyframes il-cam-cut { 0% { opacity: 0.78; transform: scale(1.02); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes il-cam-focus-hero { 0% { opacity: 0.82; transform: scale(1); } 100% { opacity: 1; transform: scale(1.048); } }
-@keyframes il-cam-focus-desk { 0% { opacity: 0.82; transform: translateX(0) scale(1); } 100% { opacity: 1; transform: translateX(2.4%) scale(1.045); } }
-@keyframes il-cam-celebrate { 0% { opacity: 0.84; transform: scale(0.99); } 55% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1.038); } }
-@keyframes il-cam-crisis-jolt { 0% { transform: translateX(0) scale(1.035); } 18% { transform: translateX(-5px) scale(1.042); } 36% { transform: translateX(4.5px) scale(1.04); } 54% { transform: translateX(-3px) scale(1.035); } 72% { transform: translateX(2px) scale(1.028); } 100% { transform: translateX(0) scale(1.024); } }
-@keyframes il-pose-lift { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-4.8px); } }
-@keyframes il-pose-wave { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-9deg); } 65% { transform: rotate(8deg); } }
-@keyframes il-pose-desk { 0%, 100% { transform: translate(0, 0); } 35% { transform: translate(1.8px, -1.2px); } 70% { transform: translate(-1px, 0.8px); } }
-@keyframes il-pose-chart { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.8px) rotate(-2.5deg); } }
-@keyframes il-pose-steam { 0% { transform: translateY(1.5px); opacity: 0.35; } 50% { transform: translateY(-2.4px); opacity: 0.95; } 100% { transform: translateY(-4.5px); opacity: 0.25; } }
-@keyframes il-pose-cheer { 0%, 100% { transform: translateY(0) scale(1); } 30% { transform: translateY(-4.5px) scale(1.02); } 60% { transform: translateY(0.5px) scale(0.99); } }
-@keyframes il-pose-brace { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.8px); } 50% { transform: translateX(1.6px); } 75% { transform: translateX(-1px); } }
-@keyframes il-fx-draw { 0% { stroke-dashoffset: 100; opacity: 0.3; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-@keyframes il-fx-pop { 0% { transform: scale(0.55); opacity: 0; } 65% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes il-fx-confetti { 0% { transform: translateY(-12px) scale(0.78); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(18px) scale(1); opacity: 0.88; } }
-@keyframes il-fx-float { 0% { transform: translateY(10px) scale(0.88); opacity: 0; } 28% { opacity: 1; } 100% { transform: translateY(-16px) scale(1.03); opacity: 0.88; } }
-@keyframes il-fx-flash { 0% { opacity: 0.72; } 30% { opacity: 0.1; } 52% { opacity: 0.44; } 100% { opacity: 0; } }
-@keyframes il-fx-rain { 0% { transform: translate(6px, -10px); opacity: 0; } 25% { opacity: 0.78; } 100% { transform: translate(-12px, 24px); opacity: 0.3; } }
-@keyframes il-fx-pulse { 0% { transform: scale(0.86); opacity: 0.2; } 50% { transform: scale(1.04); opacity: 0.88; } 100% { transform: scale(1.12); opacity: 0.32; } }
+@keyframes il-y { 0%, to { transform: none; } 50% { transform: var(--y, translateY(-2px)); } }
+@keyframes il-k3 { 0%, to { transform: none; } 30% { transform: var(--k1); } 65% { transform: var(--k2); } }
+@keyframes il-fo { 0% { transform: var(--t0, none); opacity: var(--o0, 0); } 55% { transform: var(--t1, none); opacity: var(--o1, 1); } to { transform: var(--t2, none); opacity: var(--o2, 1); } }
+@keyframes il-cam { 0% { opacity: var(--o, 0.82); transform: var(--f0, scale(1)); } to { opacity: 1; transform: var(--f1, scale(1)); } }
+@keyframes il-cam-crisis-jolt { 0% { transform: translateX(0) scale(1.035); } 18% { transform: translateX(-5px) scale(1.042); } 36% { transform: translateX(4.5px) scale(1.04); } 54% { transform: translateX(-3px) scale(1.035); } 72% { transform: translateX(2px) scale(1.028); } to { transform: translateX(0) scale(1.024); } }
+@keyframes il-lighting-fade { 0% { opacity: 0; } to { opacity: 1; } }
+@keyframes il-auto-advance-fill { 0% { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes il-pose-brace { 0%, to { transform: none; } 25% { transform: translateX(-1.8px); } 50% { transform: translateX(1.6px); } 75% { transform: translateX(-1px); } }
+@keyframes il-fx-draw { 0% { stroke-dashoffset: 100; opacity: 0.3; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes il-fx-drift { 0% { transform: var(--t0); opacity: 0; } 26% { opacity: var(--o1, 1); } to { transform: var(--t1); opacity: var(--o2, 0.88); } }
+@keyframes il-fx-flash { 0% { opacity: 0.72; } 30% { opacity: 0.1; } 52% { opacity: 0.44; } to { opacity: 0; } }
 
 .il-auto-advance-bar { animation: il-auto-advance-fill 1150ms linear forwards; }
+[data-testid='il-result-beat'] { animation: il-lighting-fade 180ms ease-out both; }
 [data-il-scroll-fade] { background: linear-gradient(to bottom, transparent, var(--surface-content) 82%); }
 
-/* Unified high-contrast focus-visible ring across /investor-life (Light & Dark) */
 [data-il-page-wrap] :where(button, a, summary, input, [tabindex]:not([tabindex='-1'])):focus-visible {
   outline: 2px solid var(--brand-coral);
   outline-offset: 2px;
@@ -180,24 +147,13 @@
   [data-testid='il-networth-chart-svg'],
   [data-testid='il-hub-tile-grid'] > button,
   [data-testid='il-hub-advance-skip-overlay'],
-  [data-testid='il-hub-more-sheet'] button,
-  [data-testid='il-drawer'] button,
   [data-testid='il-archive-toggle'],
   [data-il-guide-folio] summary,
-  [data-il-avatar-maker] :is(button, input),
-  [data-testid='il-avatar-maker-inline'] :is(button, input),
-  [data-testid='il-album-modal'] button
-):focus-visible {
-  outline-offset: -2px;
-}
+  :is([data-testid='il-hub-more-sheet'], [data-testid='il-drawer'], [data-testid='il-album-modal']) button,
+  :is([data-il-avatar-maker], [data-testid='il-avatar-maker-inline']) :is(button, input)
+):focus-visible { outline-offset: -2px; }
 
-/* Bounded scroll container for high-volume (7+) life archive records */
-[data-il-archive-scroll] {
-  max-height: 32rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 0.25rem;
-}
+[data-il-archive-scroll] { max-height: 32rem; overflow-y: auto; overscroll-behavior: contain; padding-right: 0.25rem; }
 
 [data-il-choices-list] > button {
   --il-ch-accent: var(--accent-ink);
@@ -225,10 +181,10 @@
 
 .il-stage-rig {
   transform-origin: 50% 60%;
-  &[data-il-camera-rig='wide'] { animation: il-cam-cut 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  &[data-il-camera-rig='focus_hero'] { animation: il-cam-focus-hero 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  &[data-il-camera-rig='focus_desk'] { animation: il-cam-focus-desk 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  &[data-il-camera-rig='celebrate_push'] { animation: il-cam-celebrate 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  &[data-il-camera-rig='wide'] { --o: 0.78; --f0: scale(1.02); animation: il-cam 240ms var(--il-e) both; }
+  &[data-il-camera-rig='focus_hero'] { --f1: scale(1.048); animation: il-cam 380ms var(--il-e) both; }
+  &[data-il-camera-rig='focus_desk'] { --f0: translateX(0) scale(1); --f1: translateX(2.4%) scale(1.045); animation: il-cam 380ms var(--il-e) both; }
+  &[data-il-camera-rig='celebrate_push'] { --t0: scale(0.99); --t1: scale(1.06); --t2: scale(1.038); --o0: 0.84; animation: il-fo 460ms var(--il-e) both; }
   &[data-il-camera-rig='crisis_jolt'] { animation: il-cam-crisis-jolt 360ms ease-out both; }
 }
 
@@ -242,37 +198,40 @@
 }
 
 .il-diorama-svg {
-  & [data-il-diorama-bob='true'] { animation: il-diorama-bob 3.6s ease-in-out infinite; }
+  & [data-il-diorama-bob='true'] { --y: translateY(-1.8px); animation: il-y 3.6s ease-in-out infinite; }
+  & [data-il-bubble-icon] { --y: translateY(-2.4px); animation: il-y 2.2s ease-in-out infinite; }
   & :is([data-il-body-motion], [data-il-reaction-key]) { transform-box: fill-box; transform-origin: center bottom; }
-  & [data-il-body-motion='celebrate'] { animation: il-pose-cheer 680ms cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+  & [data-il-body-motion='celebrate'] { --k1: translateY(-4.5px) scale(1.02); --k2: translateY(0.5px) scale(0.99); animation: il-k3 680ms var(--il-e) infinite; }
   & [data-il-body-motion='crisis_brace'] { animation: il-pose-brace 340ms ease-in-out 2; }
-  & [data-il-reaction-key] { animation: il-stage-react-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  & [data-il-reaction-key] { --o: 0.84; --f0: translateY(4px) scale(0.97); --f1: scale(1); animation: il-cam 320ms var(--il-e) both; }
   & :is([data-il-pose-motion], [data-il-fx-part]) { transform-box: fill-box; transform-origin: center; }
-  & [data-il-pose-motion='workout_lift'] { animation: il-pose-lift 560ms ease-in-out infinite; }
-  & [data-il-pose-motion='greet_right'] { transform-origin: left bottom; animation: il-pose-wave 620ms ease-in-out infinite; }
-  & [data-il-pose-motion='greet_left'] { transform-origin: right bottom; animation: il-pose-wave 620ms ease-in-out infinite; }
-  & [data-il-pose-motion='desk_work'] { animation: il-pose-desk 520ms ease-in-out infinite; }
-  & [data-il-pose-motion='chart_check'] { animation: il-pose-chart 840ms ease-in-out infinite; }
-  & [data-il-pose-motion='mug_steam'] { animation: il-pose-steam 1.4s ease-in-out infinite; }
-  & [data-il-pose-motion='celebrate_arms'] { transform-origin: center bottom; animation: il-pose-lift 520ms ease-in-out infinite; }
-  & [data-il-pose-motion='celebrate_sparkle'] { animation: il-fx-pulse 720ms ease-in-out infinite; }
-  & [data-il-bubble-icon] { animation: il-bubble-float 2.2s ease-in-out infinite; }
+  & :is([data-il-pose-motion='workout_lift'], [data-il-pose-motion='celebrate_arms']) { --y: translateY(-4.8px); animation: il-y 540ms ease-in-out infinite; }
+  & [data-il-pose-motion='celebrate_arms'] { transform-origin: center bottom; }
+  & :is([data-il-pose-motion='greet_right'], [data-il-pose-motion='greet_left']) { --k1: rotate(-9deg); --k2: rotate(8deg); animation: il-k3 620ms ease-in-out infinite; }
+  & [data-il-pose-motion='greet_right'] { transform-origin: left bottom; }
+  & [data-il-pose-motion='greet_left'] { transform-origin: right bottom; }
+  & [data-il-pose-motion='desk_work'] { --k1: translate(1.8px, -1.2px); --k2: translate(-1px, 0.8px); animation: il-k3 520ms ease-in-out infinite; }
+  & [data-il-pose-motion='chart_check'] { --y: translateY(-1.8px) rotate(-2.5deg); animation: il-y 840ms ease-in-out infinite; }
+  & [data-il-pose-motion='mug_steam'] { --t0: translateY(1.5px); --t1: translateY(-2.4px); --t2: translateY(-4.5px); --o0: 0.35; --o1: 0.95; --o2: 0.25; animation: il-fo 1.4s ease-in-out infinite; }
+  & [data-il-pose-motion='celebrate_sparkle'], & :is([data-il-fx-part='pulse-a'], [data-il-fx-part='pulse-b']) {
+    --t0: scale(0.86); --t1: scale(1.04); --t2: scale(1.12); --o0: 0.2; --o1: 0.88; --o2: 0.32;
+    animation: il-fo 1.1s ease-in-out infinite;
+  }
+  & [data-il-pose-motion='celebrate_sparkle'] { animation-duration: 720ms; }
   & [data-il-lighting-layer] { animation: il-lighting-fade 280ms ease-out both; }
-  & [data-il-fx-part='draw-line'] path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: il-fx-draw 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  & [data-il-fx-part='pop-main'] { animation: il-fx-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-  & [data-il-fx-part='pop-delay'] { animation: il-fx-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both; }
-  & [data-il-fx-part='confetti-a'] { animation: il-fx-confetti 920ms ease-out both; }
-  & [data-il-fx-part='confetti-b'] { animation: il-fx-confetti 980ms ease-out 100ms both; }
-  & [data-il-fx-part='float-a'] { animation: il-fx-float 1.1s ease-out both; }
-  & [data-il-fx-part='float-b'] { animation: il-fx-float 1.1s ease-out 140ms both; }
+  & [data-il-fx-part='draw-line'] path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: il-fx-draw 480ms var(--il-e) both; }
+  & :is([data-il-fx-part='pop-main'], [data-il-fx-part='pop-delay']) { --t0: scale(0.55); --t1: scale(1.1); --t2: scale(1); animation: il-fo 340ms var(--il-e) both; }
+  & [data-il-fx-part='pop-delay'], & [data-il-fx-part='pulse-b'] { animation-delay: 240ms; }
+  & :is([data-il-fx-part='confetti-a'], [data-il-fx-part='confetti-b']) { --t0: translateY(-12px) scale(0.78); --t1: translateY(18px) scale(1); animation: il-fx-drift 950ms ease-out both; }
+  & [data-il-fx-part='confetti-b'] { animation-delay: 100ms; }
+  & :is([data-il-fx-part='float-a'], [data-il-fx-part='float-b']) { --t0: translateY(10px) scale(0.88); --t1: translateY(-16px) scale(1.03); animation: il-fx-drift 1.1s ease-out both; }
+  & [data-il-fx-part='float-b'] { animation-delay: 140ms; }
   & [data-il-fx-part='flash'] { animation: il-fx-flash 420ms ease-out both; }
-  & [data-il-fx-part='rain'] { animation: il-fx-rain 560ms linear infinite; }
-  & [data-il-fx-part='pulse-a'] { animation: il-fx-pulse 1.1s ease-in-out infinite; }
-  & [data-il-fx-part='pulse-b'] { animation: il-fx-pulse 1.1s ease-in-out 240ms infinite; }
+  & [data-il-fx-part='rain'] { --t0: translate(6px, -10px); --t1: translate(-12px, 24px); --o1: 0.78; --o2: 0.3; animation: il-fx-drift 560ms linear infinite; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .il-auto-advance-bar, .il-stage-rig[data-il-camera-rig], [data-il-hover-veil],
+  .il-auto-advance-bar, .il-stage-rig[data-il-camera-rig], [data-il-hover-veil], [data-testid='il-result-beat'],
   .il-diorama-svg :is([data-il-diorama-bob='true'], [data-il-body-motion], [data-il-reaction-key], [data-il-pose-motion], [data-il-bubble-icon], [data-il-lighting-layer], [data-il-fx-part], [data-il-fx-part='draw-line'] path) {
     animation: none;
     transform: none;
@@ -282,317 +241,205 @@
   [data-il-choices-list] > button:is(:hover, :focus-visible) [data-il-choice-chev] { transform: none; }
 }
 
-/* Suppress color transition flash across /investor-life document when light/dark theme flips */
 html[data-il-phase][data-theme-switching='true'] *,
 html[data-il-phase][data-theme-switching='true'] *::before,
-html[data-il-phase][data-theme-switching='true'] *::after {
-  transition-property: none !important;
-}
+html[data-il-phase][data-theme-switching='true'] *::after { transition-property: none !important; }
 
-/* Shared playing-stage full-bleed geometry across mobile & desktop */
 html[data-il-phase='playing'] {
   & #main-content { padding: 0; }
   & [data-il-page-wrap] { max-width: none; }
   & [data-il-sim-section] { margin-top: 0 !important; }
-  & :is([data-il-sim-section] > astro-island, [data-testid='investor-life-sim']) {
-    display: block;
-    height: 100%;
-  }
+  & :is([data-il-sim-section] > astro-island, [data-testid='investor-life-sim']) { display: block; height: 100%; }
 }
 
-/* Commemorative Birth & Epilogue watercolor plate heights (Mobile default) */
 [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 76px; }
 [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 136px; }
 
-/* Narrow View (< 1024px): Slim top masthead + edge-to-edge full-screen living stage */
 @media (max-width: 1023.98px) {
   html:is([data-il-phase='birth'], [data-il-phase='playing']) {
     overflow-anchor: none;
     scroll-padding-block: 0;
-
     & [data-site-masthead] {
       border-bottom-color: var(--border-hairline);
-
       & [data-masthead-inner] { padding-block: 0.5rem; }
       & [data-masthead-brand] { min-height: 32px; gap: 0.4375rem; }
       & [data-masthead-brand-text] { gap: 0; }
       & [data-masthead-logo] { width: 22px; height: 22px; }
       & [data-masthead-title] { font-size: 15.5px; line-height: 1.15; }
       & :is([data-masthead-subtitle], [data-masthead-description]) {
-        max-height: 0;
-        margin-top: 0;
-        opacity: 0;
-        overflow: hidden;
-        pointer-events: none;
+        max-height: 0; margin-top: 0; opacity: 0; overflow: hidden; pointer-events: none;
       }
       & #mobile-search-toggle { top: 0; width: 32px; height: 32px; }
-      & #mobile-search-drawer {
-        position: absolute;
-        inset-inline: 0;
-        top: 100%;
-        border-bottom: 1px solid var(--border-strong);
-      }
+      & #mobile-search-drawer { position: absolute; inset-inline: 0; top: 100%; border-bottom: 1px solid var(--border-strong); }
     }
-
-    & [data-testid='investor-life-guide-section'] {
-      margin-top: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important;
-    }
+    & [data-testid='investor-life-guide-section'] { margin-top: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important; }
   }
-
   html[data-il-phase='birth'] {
     & #main-content { padding-top: 0.5rem; }
     & [data-il-sim-section] { margin-top: 0 !important; }
     & [data-testid='il-birth-stage'] { min-height: var(--il-mobile-stage-h); }
   }
-
   html[data-il-phase='playing'] {
     & [data-il-page-wrap] > :not([data-il-sim-section]) { padding-inline: 1rem; }
-    & [data-il-sim-section],
-    & [data-testid='il-playing-stage'] {
-      height: var(--il-mobile-play-h);
-      max-height: var(--il-mobile-play-h);
-    }
+    & :is([data-il-sim-section], [data-testid='il-playing-stage']) { height: var(--il-mobile-play-h); max-height: var(--il-mobile-play-h); }
     & [data-testid='il-playing-stage'] { overflow: hidden; }
   }
+  [data-il-living-canvas] { flex: 0 0 47%; height: 47%; min-height: 204px; }
 
-  /* Protect ~47% unobscured upper room & character canvas on all mobile sizes */
-  [data-il-living-canvas] {
-    flex: 0 0 47%;
-    height: 47%;
-    min-height: 204px;
-  }
-}
-
-@media (min-width: 640px) and (max-width: 1023.98px) {
-  html:is([data-il-phase='birth'], [data-il-phase='playing']) [data-site-masthead] [data-masthead-subtitle] {
-    max-width: 0;
-    padding-left: 0;
-    &::before { opacity: 0; }
-  }
-}
-
-/* Keep both CTAs above fixed bottom nav across <= 839px mobile heights when Challenge or inline editor is open */
-@media (max-width: 1023.98px) and (max-height: 839px) {
-  [data-testid='il-birth-card']:is(
-      :has([data-testid='il-avatar-maker-inline']),
-      :has([data-testid='il-challenge-banner'])
-    ) {
-    gap: 0.45rem;
-    & :is([data-il-plate-variant='birth'], [data-il-challenge-sub]) { display: none; }
-    & [data-il-birth-spread] { gap: 0.45rem; }
-    & [data-il-birth-box] { padding-block: 0.375rem; }
-  }
-}
-
-/* Compact mobile birth & room tuning (<= 759px tall: 360x640, 390x664, 360x740) */
-@media (max-width: 1023.98px) and (max-height: 759px) {
-  html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.75rem; }
-  [data-il-plate-variant='birth'] {
-    & [data-il-scene-frame] { height: 68px; }
-    & [data-il-scene-caption] { display: none; }
-  }
-  [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.625rem; }
-  [data-il-birth-header] {
-    padding-bottom: 0.5rem;
-    & h2 { font-size: 0.96875rem; line-height: 1.25; }
-  }
-  [data-il-birth-box] { padding-block: 0.4375rem; }
-  [data-il-birth-desc] {
-    margin-top: 0.2rem;
-    font-size: 0.6875rem;
-    line-height: 1.35;
-  }
-  [data-il-birth-stats] { padding-top: 0.375rem; }
-  [data-il-birth-actions] { gap: 0.375rem; padding-top: 0; }
-  [data-testid='il-start-life-btn'] { padding-block: 0.625rem; font-size: 0.875rem; }
-  [data-testid='il-reroll-btn'] { padding-block: 0.4375rem; font-size: 0.8125rem; }
-  [data-il-archive-wrap] { margin-top: 0.625rem; }
-  [data-il-archive-drawer] { padding-top: 0.625rem; }
-}
-
-/* Compact-mid mobile birth framing (<= 719px tall: 360x680..360x719 & simultaneous challenge+editor) */
-@media (max-width: 1023.98px) and (max-height: 719px) {
-  [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 38px; }
-  [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.4rem; }
-  [data-il-birth-header] { padding-bottom: 0.45rem; }
-  [data-il-birth-box] { padding-block: 0.35rem; }
-  [data-il-archive-wrap] { margin-top: 0.25rem; }
-  [data-il-archive-drawer] { padding-top: 0.375rem; }
-  [data-testid='il-birth-card']:has([data-testid='il-avatar-maker-inline']):has(
-      [data-testid='il-challenge-banner']
-    ) {
-    gap: 0.3125rem;
-    & [data-il-birth-spread] { gap: 0.3125rem; }
-    & [data-testid='il-challenge-banner'] { padding: 0.375rem 0.625rem; gap: 0.25rem; }
-    & [data-testid='il-avatar-maker-inline'] { padding-block: 0.3125rem; }
-    & [data-il-birth-box] { padding-block: 0.25rem; }
-    & [data-il-birth-desc] {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      overflow: hidden;
+  @media (min-width: 640px) {
+    html:is([data-il-phase='birth'], [data-il-phase='playing']) [data-site-masthead] [data-masthead-subtitle] {
+      max-width: 0; padding-left: 0;
+      &::before { opacity: 0; }
     }
   }
-}
-
-/* Ultra-compact mobile birth & play framing (<= 679px tall: 360x640, 390x664) */
-@media (max-width: 1023.98px) and (max-height: 679px) {
-  [data-il-plate-variant='birth'],
-  [data-il-entry-subtitle],
-  [data-il-challenge-sub] {
-    display: none;
-  }
-
-  [data-il-entry-heading] { font-size: 1.0625rem; line-height: 1.24; }
-  [data-il-maker-stage] { height: 114px; }
-  [data-il-maker-controls] { padding: 0.45rem 0.65rem; }
-  [data-testid='il-birth-btn'] { padding-block: 0.625rem; font-size: 0.875rem; }
-  [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.35rem; }
-  [data-testid='il-challenge-banner'] { padding: 0.375rem 0.625rem; gap: 0.25rem; }
-  [data-testid='il-avatar-maker-inline'] { padding-block: 0.3125rem; }
-  [data-il-birth-box] { padding-block: 0.3rem; }
-
-  /* Compact youth/event cards & Result Beat CTA pin on 360x640 */
-  [data-testid='il-last-feedback'] { padding-block: 0.25rem; }
-  [data-testid='il-event-card'] { padding: 0.45rem 0.875rem; }
-  [data-il-card-dateline] { margin-bottom: 0.125rem; }
-  [data-il-card-year] { font-size: 0.9375rem; }
-  [data-il-event-desc] { margin-top: 0.1875rem; font-size: 0.71875rem; line-height: 1.38; }
-  [data-il-choices-block] { margin-top: 0.375rem; padding-top: 0; }
-  [data-il-choices-list] > button { padding-block: 0.45rem; }
-
-  [data-il-beat-header] {
-    margin-bottom: 0.375rem;
-    padding-bottom: 0.375rem;
-    & > div > span:first-child { font-size: 1.0625rem; }
-  }
-  [data-il-beat-body] {
-    margin-block: 0;
-    padding-block: 0.125rem;
-    & > div { margin-top: 0.5rem; padding-block: 0.3125rem; font-size: 0.75rem; }
-  }
-  [data-il-beat-outcome] { font-size: 0.875rem; line-height: 1.44; }
-  [data-il-beat-actions] { padding-top: 0.375rem; }
-  [data-testid='il-result-beat-continue'] { padding-block: 0.5rem; font-size: 0.8125rem; }
-}
-
-/* Ultra-narrow width (< 360px, e.g. 320x568): clean HUD spacing, unwrapped colophon, 2-col holdings & arrival figures */
-@media (max-width: 359.98px) {
-  [data-testid='il-hud'] { padding-inline: 0.5rem; }
-  [data-testid^='il-drawer-toggle-'] { min-width: 34px; padding-inline: 0.3125rem; }
-  [data-il-colophon-turns] { border-left: 0; padding-left: 0; }
-  [data-il-holdings-grid] > div { padding-inline: 0.4375rem; gap: 0.25rem; font-size: 11px; }
-  [data-il-arrival-nw] { font-size: 0.78125rem; letter-spacing: -0.035em; }
-}
-
-/* Ultra-short portrait phones (<= 599px tall, e.g. 320x568): balanced canvas + unclipped 2x3 hub + untruncated above-nav birth CTAs */
-@media (max-width: 1023.98px) and (max-height: 599px) {
-  html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.45rem 0.5rem; }
-  [data-il-birth-header] {
-    padding-bottom: 0.3rem;
-    & h2 { font-size: 0.875rem; line-height: 1.24; }
-  }
-  [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.25rem; }
-  [data-testid='il-challenge-banner'] { padding: 0.25rem 0.5rem; }
-  [data-il-birth-box] { padding: 0.2rem 0.375rem; }
-  [data-il-birth-desc] {
-    margin-top: 0.1rem;
-    font-size: 0.625rem;
-    line-height: 1.28;
-  }
-  [data-il-birth-stats] { padding-top: 0.125rem; }
-  [data-il-birth-actions] {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    & > button { flex: 1 1 0; padding: 0.45rem 0.375rem; font-size: 0.71875rem; white-space: nowrap; }
-    & > [data-testid='il-start-error'] { flex: 1 0 100%; padding: 0.3125rem 0.5rem; font-size: 0.6875rem; }
-  }
-  [data-il-archive-wrap] { margin-top: 0.25rem; }
-  [data-il-archive-drawer] { padding-top: 0.25rem; }
-  [data-testid='il-archive-toggle'] { min-height: 30px; padding-block: 0.2rem; }
-
-  [data-il-living-canvas] { flex: 0 0 39%; height: 39%; min-height: 152px; }
-  [data-testid='il-hub-panel'] { padding-block: 0.25rem; }
-  [data-testid='il-hub-tile-grid'] {
-    gap: 0.25rem;
-    & > button { padding: 0.25rem 0.5rem; gap: 0.125rem; }
-  }
-}
-
-@media (max-width: 1023.98px) and (max-height: 500px) {
-  html[data-il-phase='playing'] {
-    --il-mobile-play-h: calc(var(--il-vh) - 52px - var(--il-safe-y));
-    & [data-site-masthead] { display: none; }
-    & [data-testid='il-hud'] { padding-block: 0.2rem; }
-    & [data-testid^='il-drawer-toggle-'] { min-height: 28px; min-width: 0; margin-block: 0; padding-block: 0.2rem; }
-    & [data-il-hud-stats] { margin-top: 0.2rem; padding-top: 0.2rem; }
-  }
-
-  [data-testid='il-last-feedback'] { display: none; }
-  [data-il-living-canvas] { flex: 0 0 26%; height: 26%; min-height: 80px; }
-  [data-testid='il-event-card'] { padding: 0.35rem 0.75rem; }
-  [data-il-story-flow] { margin-block: 0; }
-  [data-il-hub-tile-sub] { display: none; }
-  [data-il-choices-list] > button { padding-block: 0.28rem; }
-  [data-testid='il-hub-tile-grid'] { overflow-y: auto; grid-auto-rows: minmax(44px, 1fr); }
-}
-
-/* Landscape mobile playing stage (e.g. 540x360, 667x375, 740x360, 844x390) */
-@media (max-width: 1023.98px) and (max-height: 500px) and (min-width: 540px) {
-  html[data-il-phase='playing'] {
-    & [data-testid='il-hud'] { padding-block: 0.25rem; }
-    & [data-il-living-stage] { flex-direction: row; }
-    & [data-il-living-canvas] { flex: 1 1 42%; height: 100%; min-height: 0; min-width: 0; }
-    & [data-il-side-panel] {
-      flex: 0 0 58%;
-      width: 58%;
-      height: 100%;
-      border-top-width: 0;
-      border-left: 1px solid var(--border-hairline);
-
-      &[data-il-stage-tone='crisis'] { border-left: 2px solid var(--semantic-pressure); }
-      &[data-il-stage-tone='milestone'] { border-left: 2px solid var(--brand-coral); }
+  @media (max-height: 839px) {
+    [data-testid='il-birth-card']:is(:has([data-testid='il-avatar-maker-inline']), :has([data-testid='il-challenge-banner'])) {
+      gap: 0.45rem;
+      & :is([data-il-plate-variant='birth'], [data-il-challenge-sub]) { display: none; }
+      & [data-il-birth-spread] { gap: 0.45rem; }
+      & [data-il-birth-box] { padding-block: 0.375rem; }
     }
-    & :is([data-testid='il-event-card'], [data-testid='il-hub-panel']) { padding: 0.375rem 0.625rem; }
-    & [data-testid='il-hub-tile-grid'] {
-      overflow-y: visible;
-      grid-auto-rows: unset;
+  }
+  @media (max-height: 759px) {
+    html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.75rem; }
+    [data-il-plate-variant='birth'] { & [data-il-scene-frame] { height: 68px; } & [data-il-scene-caption] { display: none; } }
+    [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.625rem; }
+    [data-il-birth-header] { padding-bottom: 0.5rem; & h2 { font-size: 0.96875rem; line-height: 1.25; } }
+    [data-il-birth-box] { padding-block: 0.4375rem; }
+    [data-il-birth-desc] { margin-top: 0.2rem; font-size: 0.6875rem; line-height: 1.35; }
+    [data-il-birth-stats] { padding-top: 0.375rem; }
+    [data-il-birth-actions] { gap: 0.375rem; padding-top: 0; }
+    [data-testid='il-start-life-btn'] { padding-block: 0.625rem; font-size: 0.875rem; }
+    [data-testid='il-reroll-btn'] { padding-block: 0.4375rem; font-size: 0.8125rem; }
+    [data-il-archive-wrap] { margin-top: 0.625rem; }
+    [data-il-archive-drawer] { padding-top: 0.625rem; }
+  }
+  @media (max-height: 719px) {
+    [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 38px; }
+    [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.4rem; }
+    [data-il-birth-header] { padding-bottom: 0.45rem; }
+    [data-il-birth-box] { padding-block: 0.35rem; }
+    [data-il-archive-wrap] { margin-top: 0.25rem; }
+    [data-il-archive-drawer] { padding-top: 0.375rem; }
+    [data-testid='il-birth-card']:has([data-testid='il-avatar-maker-inline']):has([data-testid='il-challenge-banner']) {
+      gap: 0.3125rem;
+      & [data-il-birth-spread] { gap: 0.3125rem; }
+      & [data-testid='il-challenge-banner'] { padding: 0.375rem 0.625rem; gap: 0.25rem; }
+      & [data-testid='il-avatar-maker-inline'] { padding-block: 0.3125rem; }
+      & [data-il-birth-box] { padding-block: 0.25rem; }
+      & [data-il-birth-desc] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    }
+  }
+  @media (max-height: 679px) {
+    [data-il-plate-variant='birth'], [data-il-entry-subtitle], [data-il-challenge-sub] { display: none; }
+    [data-il-entry-heading] { font-size: 1.0625rem; line-height: 1.24; }
+    [data-il-maker-stage] { height: 114px; }
+    [data-il-maker-controls] { padding: 0.45rem 0.65rem; }
+    [data-testid='il-birth-btn'] { padding-block: 0.625rem; font-size: 0.875rem; }
+    [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.35rem; }
+    [data-testid='il-challenge-banner'] { padding: 0.375rem 0.625rem; gap: 0.25rem; }
+    [data-testid='il-avatar-maker-inline'] { padding-block: 0.3125rem; }
+    [data-il-birth-box] { padding-block: 0.3rem; }
+    [data-testid='il-last-feedback'] { padding-block: 0.25rem; }
+    [data-testid='il-event-card'] { padding: 0.45rem 0.875rem; }
+    [data-il-card-dateline] { margin-bottom: 0.125rem; }
+    [data-il-card-year] { font-size: 0.9375rem; }
+    [data-il-event-desc] { margin-top: 0.1875rem; font-size: 0.71875rem; line-height: 1.38; }
+    [data-il-choices-block] { margin-top: 0.375rem; padding-top: 0; }
+    [data-il-choices-list] > button { padding-block: 0.45rem; }
+    [data-il-beat-header] { margin-bottom: 0.375rem; padding-bottom: 0.375rem; & > div > span:first-child { font-size: 1.0625rem; } }
+    [data-il-beat-body] { margin-block: 0; padding-block: 0.125rem; & > div { margin-top: 0.5rem; padding-block: 0.3125rem; font-size: 0.75rem; } }
+    [data-il-beat-outcome] { font-size: 0.875rem; line-height: 1.44; }
+    [data-il-beat-actions] { padding-top: 0.375rem; }
+    [data-testid='il-result-beat-continue'] { padding-block: 0.5rem; font-size: 0.8125rem; }
+  }
+  @media (max-height: 599px) {
+    html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.45rem 0.5rem; }
+    [data-il-birth-header] { padding-bottom: 0.3rem; & h2 { font-size: 0.875rem; line-height: 1.24; } }
+    [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.25rem; }
+    [data-testid='il-challenge-banner'] { padding: 0.25rem 0.5rem; }
+    [data-il-birth-box] { padding: 0.2rem 0.375rem; }
+    [data-il-birth-desc] { margin-top: 0.1rem; font-size: 0.625rem; line-height: 1.28; }
+    [data-il-birth-stats] { padding-top: 0.125rem; }
+    [data-il-birth-actions] {
+      flex-direction: row;
+      flex-wrap: wrap;
       gap: 0.375rem;
-      & > button { min-height: 44px; justify-content: center; padding: 0.25rem 0.5rem; }
+      & > button { flex: 1 1 0; padding: 0.45rem 0.375rem; font-size: 0.71875rem; white-space: nowrap; }
+      & > [data-testid='il-start-error'] { flex: 1 0 100%; padding: 0.3125rem 0.5rem; font-size: 0.6875rem; }
     }
-    & [data-il-drawer-head] { padding-block: 0.375rem; }
+    [data-il-archive-wrap] { margin-top: 0.25rem; }
+    [data-il-archive-drawer] { padding-top: 0.25rem; }
+    [data-testid='il-archive-toggle'] { min-height: 30px; padding-block: 0.2rem; }
+    [data-il-living-canvas] { flex: 0 0 39%; height: 39%; min-height: 152px; }
+    [data-testid='il-hub-panel'] { padding-block: 0.25rem; }
+    [data-testid='il-hub-tile-grid'] { gap: 0.25rem; & > button { padding: 0.25rem 0.5rem; gap: 0.125rem; } }
+  }
+  @media (max-width: 359.98px) {
+    [data-testid='il-hud'] { padding-inline: 0.5rem; }
+    [data-testid^='il-drawer-toggle-'] { min-width: 34px; padding-inline: 0.3125rem; }
+    [data-testid='il-last-nw-breakdown'] { flex-wrap: wrap; white-space: normal; row-gap: 0.125rem; }
+    [data-il-colophon-turns] { border-left: 0; padding-left: 0; }
+    [data-il-holdings-grid] > div { padding-inline: 0.4375rem; gap: 0.25rem; font-size: 11px; }
+    [data-il-arrival-nw] { font-size: 0.78125rem; letter-spacing: -0.035em; }
+  }
+  @media (max-height: 500px) {
+    html[data-il-phase='playing'] {
+      --il-mobile-play-h: calc(var(--il-vh) - 52px - var(--il-safe-y));
+      & [data-site-masthead] { display: none; }
+      & [data-testid='il-hud'] { padding-block: 0.2rem; }
+      & [data-testid^='il-drawer-toggle-'] { min-height: 28px; min-width: 0; margin-block: 0; padding-block: 0.2rem; }
+      & [data-il-hud-stats] { margin-top: 0.2rem; padding-top: 0.2rem; }
+    }
+    [data-testid='il-last-feedback'], [data-il-hub-tile-sub] { display: none; }
+    [data-il-living-canvas] { flex: 0 0 26%; height: 26%; min-height: 80px; }
+    [data-testid='il-event-card'] { padding: 0.35rem 0.75rem; }
+    [data-il-choices-list] > button { padding-block: 0.28rem; }
+    [data-testid='il-hub-tile-grid'] { overflow-y: auto; grid-auto-rows: minmax(44px, 1fr); }
+
+    @media (min-width: 540px) {
+      html[data-il-phase='playing'] {
+        & [data-testid='il-hud'] { padding-block: 0.25rem; }
+        & [data-il-living-stage] { flex-direction: row; }
+        & [data-il-living-canvas] { flex: 1 1 42%; height: 100%; min-height: 0; min-width: 0; }
+        & [data-il-side-panel] { flex: 0 0 58%; width: 58%; height: 100%; border-top-width: 0; border-left: var(--il-tb); }
+        & :is([data-testid='il-event-card'], [data-testid='il-hub-panel']) { padding: 0.375rem 0.625rem; }
+        & [data-testid='il-hub-tile-grid'] {
+          overflow-y: visible; grid-auto-rows: unset; gap: 0.375rem;
+          & > button { min-height: 44px; justify-content: center; padding: 0.25rem 0.5rem; }
+        }
+        & [data-il-drawer-head] { padding-block: 0.375rem; }
+      }
+    }
+    @media (min-width: 660px) {
+      html[data-il-phase='playing'] {
+        & [data-il-hud-stats-desktop] { display: grid; width: 260px; gap: 0.5rem; }
+        & [data-il-hud-stats] { display: none; }
+      }
+    }
+  }
+  @media (min-height: 780px) {
+    [data-il-living-canvas] { flex: 0 0 48%; height: 48%; }
+    [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 104px; }
+    [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 164px; }
   }
 }
 
-/* Collapse landscape HUD to single row only once >= 660px wide so 540..659px keeps full name visible */
-@media (max-width: 1023.98px) and (max-height: 500px) and (min-width: 660px) {
-  html[data-il-phase='playing'] {
-    & [data-il-hud-stats-desktop] { display: grid; width: 260px; gap: 0.5rem; }
-    & [data-il-hud-stats] { display: none; }
-  }
+@media (min-width: 768px) {
+  [data-testid='il-hub-tile-grid'] > button { min-height: 92px; }
+  [data-il-tablet-col] { width: 100%; max-width: 624px; margin: auto; flex: 0 1 auto; }
+}
+@media (max-width: 1023.98px) and (max-height: 500px) {
+  [data-il-story-flow] { margin-block: 0; }
 }
 
-/* Tall phone hub tile 1-line cue (>= 380px wide & >= 760px tall, < 768px tablet) */
 @media (min-width: 380px) and (max-width: 767.98px) and (min-height: 760px) {
   [data-il-hub-tile-sub] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    overflow: hidden;
-    font-size: 10px;
-    letter-spacing: -0.02em;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+    font-size: 10px; letter-spacing: -0.02em;
   }
 }
 
-/* Generous mobile heights (>= 780px tall: 390x780, 412x915, 768x1024) */
-@media (max-width: 1023.98px) and (min-height: 780px) {
-  [data-il-living-canvas] { flex: 0 0 48%; height: 48%; }
-  [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 104px; }
-  [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 164px; }
-}
-
-/* Mid-tall phones (360x760, 390x780, 390x820): keep archive toggle cleanly visible above fixed bottom nav with full untruncated copy */
 @media (max-width: 639.98px) and (min-height: 760px) and (max-height: 839px) {
   html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.75rem 0.875rem; }
   [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 58px; }
@@ -602,60 +449,45 @@ html[data-il-phase='playing'] {
   [data-il-archive-drawer] { padding-top: 0.5rem; }
 }
 
-/* Wide View (>= 1024px): Birth/Epilogue 1080px folio | Playing full-bleed 100% x (100dvh - 53px) */
 @media (min-width: 1024px) {
   html[data-il-phase='birth'] [data-testid='il-birth-stage'] { min-height: var(--il-desktop-birth-h); }
-
   html[data-il-phase='playing'] {
     & [data-site-masthead] { display: none; }
     & #main-content { max-width: none; }
-    & [data-il-page-wrap] > :not([data-il-sim-section]) {
-      max-width: 1080px;
-      margin-inline: auto;
-      padding-inline: 2rem;
-    }
-    & [data-il-sim-section] {
-      width: 100%;
-      height: var(--il-desktop-play-h);
-      min-height: var(--il-desktop-play-h);
-      max-height: var(--il-desktop-play-h);
-    }
+    & [data-il-page-wrap] > :not([data-il-sim-section]) { max-width: 1080px; margin-inline: auto; padding-inline: 2rem; }
+    & [data-il-sim-section] { width: 100%; height: var(--il-desktop-play-h); min-height: var(--il-desktop-play-h); max-height: var(--il-desktop-play-h); }
     & [data-testid='il-playing-stage'] { height: 100%; max-height: var(--il-desktop-play-h); }
     & [data-testid='investor-life-guide-section'] { margin-top: 3rem !important; }
   }
-
   [data-il-living-canvas] { height: 100%; }
   [data-il-hud-stats-desktop] { width: 292px; }
-  [data-il-side-panel] {
-    width: 400px;
-    border-top-width: 0;
-    border-left: 1px solid var(--il-dio-floor-line);
-    &[data-il-stage-tone='crisis'] { border-left: 2px solid var(--semantic-pressure); }
-    &[data-il-stage-tone='milestone'] { border-left: 2px solid var(--brand-coral); }
-  }
+  [data-il-side-panel] { width: 400px; border-top-width: 0; border-left: var(--il-tb); }
+  [data-il-drawer-sheet] { width: 432px; max-width: 92vw; max-height: none; border-left: 1px solid var(--il-dio-floor-line); }
+  [data-il-drawer-body] { padding-bottom: 1rem; }
+  [data-il-birth-spread] { grid-template-rows: auto auto 1fr; }
+  [data-il-birth-grid] { background-color: var(--il-dio-wall); }
+  [data-il-tablet-col] { margin-inline: 0; max-width: none; }
+  [data-testid='il-hub-tile-grid'] > button { min-height: 102px; }
   [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 218px; }
   [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 214px; }
-}
 
-@media (min-width: 1280px) {
-  [data-il-hud-stats-desktop] { width: 360px; }
-  [data-il-side-panel] { width: 432px; }
-}
-@media (min-width: 1536px) {
-  [data-il-side-panel] { width: 460px; }
-}
-
-@media (min-width: 1024px) and (max-height: 780px) {
-  html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding-block: 1rem; }
-  [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.625rem; }
-  [data-il-birth-header] { padding-bottom: 0.5rem; }
-  [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 162px; }
-  [data-il-birth-box] { padding-block: 0.5rem; }
-  [data-il-birth-actions] button { padding-block: 0.625rem; }
-  [data-il-maker-stage] { height: 160px; }
-}
-
-@media (min-width: 1024px) and (min-height: 1000px) {
-  [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 240px; }
-  [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 236px; }
+  @media (min-width: 1280px) {
+    [data-il-hud-stats-desktop] { width: 360px; }
+    [data-il-side-panel] { width: 432px; }
+    [data-testid='il-hub-tile-grid'] > button { min-height: 110px; }
+  }
+  @media (min-width: 1536px) { [data-il-side-panel] { width: 460px; } }
+  @media (max-height: 780px) {
+    html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding-block: 1rem; }
+    [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.625rem; }
+    [data-il-birth-header] { padding-bottom: 0.5rem; }
+    [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 162px; }
+    [data-il-birth-box] { padding-block: 0.5rem; }
+    [data-il-birth-actions] button { padding-block: 0.625rem; }
+    [data-il-maker-stage] { height: 160px; }
+  }
+  @media (min-height: 1000px) {
+    [data-il-plate-variant='birth'] [data-il-scene-frame] { height: 240px; }
+    [data-il-plate-variant='epilogue'] [data-il-scene-frame] { height: 236px; }
+  }
 }

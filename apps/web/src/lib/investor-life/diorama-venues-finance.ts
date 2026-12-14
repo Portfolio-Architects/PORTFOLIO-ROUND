@@ -1,0 +1,385 @@
+import { isKoreanWarYear, type DioramaSceneSpec } from './avatar-diorama.js';
+import {
+  SVG_CAP as CAP,
+  SVG_JOIN as J,
+  svgCirc as C,
+  svgEll as E,
+  svgG as G,
+  svgLine as L,
+  svgPath as P,
+  svgPoly as Y,
+  svgRect as R,
+  type DioramaPalette,
+  type SvgNode,
+} from './diorama-svg-primitives.js';
+import {
+  buildAbacusNode,
+  buildClippedWindow,
+  buildDeskBase,
+  buildFluorescentTubeNodes,
+  buildHanokDeedFrameNodes,
+  buildHistoricWindowDecor,
+  buildMonitorUnit,
+  buildRotaryPhoneNodes,
+  buildRusticWoodDesk,
+  buildUrbanHouseDeedNodes,
+  buildVenueShellNodes,
+  buildWoodBox,
+  resolveVenueMarketTone,
+  type VenueMarketTone,
+} from './diorama-venues-shared.js';
+
+export function pickTone<T>(tone: VenueMarketTone, map: Record<VenueMarketTone, T>): T {
+  return map[tone];
+}
+
+export function regimePalette(
+  tone: VenueMarketTone,
+  p: DioramaPalette,
+): { main: string; sub: string; deskPts: string; deskAltPts: string; pedPts: string } {
+  return pickTone(tone, {
+    crash: { main: p.coral, sub: p.coralSoft, deskPts: '18,18 30,28 44,24 58,40', deskAltPts: '82,20 96,30 110,27 122,40', pedPts: '42,24 54,34 68,30 82,46' },
+    rate_shock: { main: p.ochre, sub: p.coral, deskPts: '18,38 28,38 34,29 46,29 50,20 58,20', deskAltPts: '82,36 94,36 100,28 112,28 122,22', pedPts: '42,44 52,44 58,34 70,34 74,24 82,24' },
+    expansion: { main: p.sage, sub: p.ochre, deskPts: '18,40 30,30 44,33 58,16', deskAltPts: '82,38 96,28 110,30 122,18', pedPts: '42,46 54,34 68,36 82,22' },
+    steady: { main: p.sage, sub: p.ochre, deskPts: '18,34 32,28 44,32 58,24', deskAltPts: '82,34 96,28 110,32 122,26', pedPts: '42,40 54,34 68,36 82,28' },
+  });
+}
+
+/** 1975~1987 pre-computerization KRX trading floor handwritten chalk & wooden stock quotation board. */
+function buildPre1988ManualMarketBoard(tone: VenueMarketTone, p: DioramaPalette): SvgNode[] {
+  const ink = p.ink;
+  // Per-column direction (+1 up, 0 flat/rate, -1 down) and handwritten chalk bar height
+  const [dirs, barLevels, headerCol] = pickTone(tone, {
+    expansion: [[1, 1, 1, 0, 1], [38, 46, 52, 34, 56], p.sage],
+    steady: [[1, 0, -1, 1, 0], [32, 28, 26, 34, 30], p.ochre],
+    rate_shock: [[0, 0, -1, 0, -1], [24, 34, 42, 48, 54], p.ochre],
+    crash: [[-1, -1, -1, 0, -1], [50, 40, 32, 26, 18], p.coral],
+  });
+  const colXs = [120, 222, 324, 426, 528] as const;
+  return [
+    G({ 'data-il-manual-quote-board': 'true' }, [
+      // Dual hanging vintage fluorescent ceiling tubes (형광등) instead of modern 3-spot track rail
+      ...buildFluorescentTubeNodes(204, 108, p),
+      ...buildFluorescentTubeNodes(408, 108, p),
+      // Wooden-framed green-slate handwritten quotation chalkboard (dark-safe via sage + 0.62 faceInk overlay)
+      R(104, 58, 512, 174, p.sage, p.windowFrame, 5.2, 2),
+      R(109, 63, 502, 164, p.faceInk, p.paperWhite, 1.0, 1, { fillOpacity: 0.62, strokeOpacity: 0.28 }),
+      // Top wooden header strip & column title ticks
+      R(109, 63, 502, 22, p.windowFrame, undefined, undefined, undefined, 0.34),
+      L(109, 85, 611, 85, p.ochreSoft, 1.3, false, 0.62),
+      ...[122, 158, 194].map((ry) => L(112, ry, 608, ry, p.paperWhite, 0.9, false, 0.24)),
+      ...[206, 308, 410, 512].map((vx) => L(vx, 63, vx, 227, p.windowFrame, 2.2)),
+      // Wooden chalk rail, board eraser & white/coral chalk sticks along bottom
+      L(98, 234, 622, 234, p.windowFrame, 5.2, true),
+      R(146, 226, 24, 7, p.ochreSoft, ink, 1.1, 1),
+      R(180, 229, 14, 3.5, p.paperWhite),
+      R(200, 229, 12, 3.5, p.coralSoft),
+      ...colXs.flatMap((cx, i) => {
+        const dir = dirs[i]!;
+        const yMark = 186 - barLevels[i]!;
+        const markCol = dir > 0 ? p.sage : dir < 0 ? p.coral : p.ochre;
+        const plaqueCol = dir > 0 ? p.sageSoft : dir < 0 ? p.coralSoft : p.ochreSoft;
+        const dirGlyph =
+          dir > 0
+            ? P(`M ${cx + 52} ${yMark + 4} L ${cx + 58} ${yMark - 6} L ${cx + 64} ${yMark + 4} Z`, markCol, p.paperWhite, 0.85, J)
+            : dir < 0
+              ? P(`M ${cx + 52} ${yMark - 5} L ${cx + 64} ${yMark - 5} L ${cx + 58} ${yMark + 5} Z`, markCol, p.paperWhite, 0.7, J)
+              : L(cx + 52, yMark, cx + 64, yMark, markCol, 2.4, true);
+        return [
+          L(cx + 8, 74, cx + 48, 74, headerCol, 2.2, true, 0.92),
+          L(cx + 6, yMark, cx + 42, yMark, p.paperWhite, 2.0, true, 0.9),
+          L(cx + 6, yMark + 11, cx + 34, yMark + 11, p.paperWhite, 1.4, true, 0.58),
+          ...(tone === 'crash'
+            ? [L(cx + 6, 104, cx + 44, 108, p.coralSoft, 1.3, true, 0.68)]
+            : []),
+          dirGlyph,
+          // Wooden flip-card quotation plaque at bottom row (faceInk keeps coralSoft crisp in dark mode; ink keeps dark sage/ochre crisp)
+          R(cx + 6, 200, 58, 19, plaqueCol, p.windowFrame, 1.3, 1.5, 0.9),
+          L(cx + 15, 209.5, cx + 54, 209.5, dir < 0 ? p.faceInk : ink, 1.8, true, 0.88),
+        ];
+      }),
+    ]),
+  ];
+}
+
+export function buildMarketFloorVenue(spec: DioramaSceneSpec, p: DioramaPalette, clipId: string): SvgNode[] {
+  const era = spec.eraTier;
+  const isWar = isKoreanWarYear(spec.year);
+  const isIndustrialTransition = era === 'historic' && spec.year >= 1966;
+  const isPreComputerFloor = era === 'modern' && spec.year < 1988;
+  const ink = p.ink;
+  const tone = resolveVenueMarketTone(spec);
+  const reg = regimePalette(tone, p);
+  const nodes = buildVenueShellNodes(p, {
+    historicRustic: era === 'historic',
+    wartime: isWar,
+    wallFill: era === 'modern' ? p.wallAlt : undefined,
+    accentTrim: era === 'historic' ? p.windowFrame : era === 'future' ? p.sage : p.slate,
+    floorStyle: era === 'historic' ? 'planks' : 'tiles',
+  });
+
+  if (era === 'historic') {
+    const clerestory = { x: 26, y: 70, w: 82, h: 102, rx: 1 };
+    const [tallyHeights, tagCols] = pickTone(tone, {
+      crash: [[52, 42, 30, 24, 16], [p.coral, p.ochre, p.coral, p.coral, p.coral]],
+      rate_shock: [[18, 26, 36, 46, 56], [p.ochre, p.ochre, p.ochre, p.coral, p.coral]],
+      expansion: [[22, 32, 40, 50, 62], [p.sage, p.ochre, p.sage, p.ochre, p.sage]],
+      steady: [[34, 28, 36, 30, 34], [p.ochreSoft, p.sage, p.ochreSoft, p.sage, p.ochreSoft]],
+    });
+    nodes.push(
+      ...buildClippedWindow(clerestory, spec, p, clipId),
+      ...buildHistoricWindowDecor(clerestory, spec, p, 2, [[67, 1.8]], [121], isIndustrialTransition ? [] : [236, 484]),
+      ...(isIndustrialTransition
+        ? [...buildFluorescentTubeNodes(204, 108, p), ...buildFluorescentTubeNodes(408, 108, p)]
+        : []),
+      // Wooden quotation chalkboard with chalk tally columns & hanging wooden price plaques (no digital chart line)
+      R(128, 60, 464, 168, p.faceInk, p.windowFrame, 5.2, 2),
+      ...[100, 140, 180].map((gy) => L(136, gy, 584, gy, p.ochreSoft, 1.0, false, 0.32)),
+      ...[220, 312, 404, 496].map((gx) => L(gx, 66, gx, 222, p.ochreSoft, 1.0, false, 0.35)),
+      ...([158, 250, 342, 434, 526] as const).flatMap((bx, i) => {
+        const y = 172 - tallyHeights[i]!;
+        return [
+          L(bx + 6, y, bx + 28, y, p.paperWhite, 1.8, true, 0.78),
+          L(bx + 10, y + 10, bx + 24, y + 10, p.paperWhite, 1.2, true, 0.45),
+          R(bx, 188, 34, 22, tagCols[i]!, p.windowFrame, 1.2, 1.5, 0.86),
+          C(bx + 17, 193, 1.5, p.faceInk),
+        ];
+      }),
+      L(90, 266, 630, 266, p.windowFrame, 4.4, true),
+      ...[140, 240, 480, 580].map((rx) => L(rx, 266, rx, 346, p.windowFrame, 3.2)),
+    );
+  } else if (isPreComputerFloor) {
+    nodes.push(...buildPre1988ManualMarketBoard(tone, p));
+  } else if (era === 'modern') {
+    const [centerLine, endY, barHeights, barCols, tickCols, lampCol, candleYs, upMask] = pickTone(tone, {
+      crash: ['296,92 326,114 352,108 386,144 424,164', 164, [44, 34, 24, 30, 18], [p.ochre, p.coral, p.coral, p.coral, p.coral], [p.coral, p.coral, p.coral, p.ochre, p.coral, p.coral, p.coral], p.coral, [90, 98, 106, 114, 122, 130], 0b001001],
+      rate_shock: ['296,158 326,158 334,136 364,136 372,114 402,114 410,94 424,94', 94, [18, 26, 36, 46, 56], [p.ochre, p.ochre, p.ochre, p.coral, p.coral], [p.ochre, p.coral, p.ochre, p.coral, p.ochre, p.coral, p.ochre], p.ochre, [130, 116, 130, 116, 116, 102], 0b101010],
+      expansion: ['296,162 326,142 356,146 390,108 424,86', 86, [26, 36, 42, 52, 62], [p.sage, p.ochre, p.sage, p.ochre, p.sage], [p.sage, p.sage, p.sage, p.sage, p.sage, p.ochre, p.sage], p.sage, [142, 133, 124, 115, 106, 97], 0b111011],
+      steady: ['296,138 328,128 358,136 392,122 424,126', 126, [42, 34, 24, 38, 30], [p.ochre, p.coral, p.ochre, p.coral, p.ochre], [p.sage, p.coral, p.sage, p.coral, p.sage, p.coral, p.sage], p.ochre, [124, 114, 104, 124, 114, 104], 0b101101],
+    });
+    nodes.push(
+      R(102, 58, 516, 174, p.faceInk, ink, 2.6, 5),
+      ...[116, 284, 452].map((sx) => R(sx, 72, 152, 108, p.slate, undefined, undefined, 2, 0.28)),
+      ...[132, 156, 180, 204, 228, 250].map((cx, i) => {
+        const up = Boolean(upMask & (1 << i));
+        const h = 18 + (i % 3) * 12;
+        const y = candleYs[i]!;
+        const col = tone === 'rate_shock' && !up ? p.ochre : up ? p.sage : p.coral;
+        return G('', [L(cx, y - 7, cx, y + h + 7, col, 1.5, true), R(cx - 5, y, 10, h, col, undefined, undefined, 1)]);
+      }),
+      Y(centerLine, reg.main, 3.0, true, true),
+      C(424, endY, 3.8, reg.main),
+      ...[468, 496, 524, 552, 580].map((bx, i) => R(bx, 170 - barHeights[i]!, 16, barHeights[i]!, barCols[i]!, undefined, undefined, 1.5)),
+      R(116, 194, 488, 24, p.slate, undefined, undefined, 2, 0.24),
+      ...[128, 192, 264, 336, 408, 480, 548].map((tx, i) => R(tx, 201, 42, 10, tickCols[i]!, undefined, undefined, 2, 0.88)),
+      L(160, 26, 560, 26, ink, 2.2, true),
+      ...[220, 360, 500].map((lx) => C(lx, 32, 6, lampCol, ink, 1.3)),
+    );
+  } else {
+    const [holoLine, holoEndY] = pickTone(tone, {
+      crash: ['172,114 242,144 316,134 398,176 476,162 544,196', 196],
+      rate_shock: ['172,184 242,184 268,154 360,154 392,126 476,126 504,104 544,104', 104],
+      expansion: ['172,192 242,164 316,170 398,128 476,136 544,94', 94],
+      steady: ['172,158 248,144 334,152 436,134 544,140', 140],
+    });
+    const futAccent = tone === 'crash' ? p.coral : p.sage;
+    nodes.push(
+      P('M 110 226 C 140 52 580 52 610 226 Z', p.skyBio, futAccent, 2.0, 0.45),
+      P('M 150 224 C 180 86 540 86 570 224', 'none', reg.main, 1.6, { strokeDasharray: '8 6' }),
+      Y(holoLine, reg.main, 3.2, true, true),
+      C(544, holoEndY, 4.5, reg.main),
+      P('M 172 146 Q 360 88 548 146', 'none', reg.sub, 1.8, { strokeDasharray: '5 5' }),
+      E(360, 30, 74, 7, p.lamp, futAccent, 1.5, 0.72),
+    );
+  }
+
+  const isEarlyModern = era === 'modern' && spec.year < 1985;
+  const isCrtEra = era === 'modern' && spec.year >= 1985 && spec.year < 2005;
+  const monOpts = {
+    fill: era === 'future' ? p.skyBio : isCrtEra ? p.wallAlt : p.cardSurface,
+    stroke: era === 'future' ? (tone === 'crash' ? p.coral : p.sage) : ink,
+    rx: era === 'future' ? 8 : isCrtEra ? 4 : 2,
+    fillOpacity: era === 'future' ? 0.7 : undefined,
+    standH: 8,
+    futureStand: era === 'future',
+  };
+  nodes.push(
+    G('translate(24, 262)', [
+      ...(era === 'historic'
+        ? [
+            ...buildRusticWoodDesk(142, 56, 60, p),
+            ...(isIndustrialTransition
+              ? [
+                  // 1966~1974 Myeongdong bill/brokerage desk: black rotary telephone + abacus + quotation ledgers (zero stock charts)
+                  ...buildRotaryPhoneNodes(14, 34, p),
+                ]
+              : [
+                  // Pre-1966 brass balance scale (양팔 저울)
+                  L(28, 56, 28, 24, p.ochre, 2.2, true),
+                  L(16, 56, 40, 56, p.windowFrame, 2.6, true),
+                  L(12, tone === 'crash' ? 30 : 24, 44, tone === 'crash' ? 22 : 28, p.ochre, 1.8, true),
+                  P(tone === 'crash' ? 'M 6 39 Q 12 45 18 39 Z' : 'M 6 34 Q 12 40 18 34 Z', p.ochreSoft, ink, 1.1, J),
+                  P(tone === 'crash' ? 'M 38 32 Q 44 38 50 32 Z' : 'M 38 37 Q 44 43 50 37 Z', p.ochreSoft, ink, 1.1, J),
+                ]),
+            buildAbacusNode(54, 38, 38, 18, p),
+            R(98, 42, 34, 14, p.ochreSoft, ink, 1.4, 1),
+            R(102, 31, 28, 11, tone === 'crash' ? p.coral : p.coralSoft, ink, 1.3, 1),
+            ...(tone === 'crash' || tone === 'rate_shock'
+              ? [R(105, 21, 22, 10, tone === 'crash' ? p.coralSoft : p.ochre, ink, 1.2, 1)]
+              : []),
+          ]
+        : [
+            ...buildDeskBase(142, 56, 60, era === 'future' ? p.sageSoft : p.slateSoft, p),
+            ...(isEarlyModern
+              ? [
+                  // 1975~1984 trading desk: order ledger, rotary phone & analog ticker box (no slim flat monitors)
+                  R(10, 38, 46, 18, p.ochreSoft, ink, 1.5, 1.5),
+                  L(16, 47, 50, 47, ink, 1.1),
+                  R(62, 30, 32, 4.5, p.faceInk, ink, 1.1, 2),
+                  R(64, 34, 28, 22, p.faceInk, ink, 1.5, 3),
+                  C(78, 46, 6, p.ochreSoft, ink, 1.1),
+                  R(98, 24, 36, 32, p.wallAlt, ink, 1.6, 2),
+                  R(103, 29, 26, 18, p.faceInk, ink, 1.1, 1),
+                ]
+              : [
+                  ...buildMonitorUnit(10, 12, 56, 36, reg.deskPts, reg.main, p, monOpts),
+                  ...buildMonitorUnit(74, 14, 56, 34, reg.deskAltPts, reg.sub, p, { ...monOpts, stroke: era === 'future' ? p.sage : ink }),
+                ]),
+          ]),
+    ]),
+    G('translate(566, 256)', [
+      ...(era === 'historic'
+        ? [
+            ...buildWoodBox(24, 54, 76, 78, p, 0.5),
+            P('M 42 54 C 42 26 82 26 82 54 Z', p.ochre, ink, 1.8, J),
+            C(62, 24, 5, tone === 'crash' ? p.coral : p.ochre, ink, 1.3),
+            ...(tone === 'expansion'
+              ? [L(44, 18, 36, 12, p.ochre, 1.8, true), L(80, 18, 88, 12, p.ochre, 1.8, true)]
+              : []),
+          ]
+        : [
+            R(24, 54, 76, 78, era === 'future' ? p.sageSoft : p.slateSoft, ink, 1.8, era === 'future' ? 10 : 2),
+            ...(isEarlyModern
+              ? [
+                  // 1975~1984 analog paper-tape quotation ticker stand (zero flat-panel monitor)
+                  R(38, 22, 48, 32, p.wallAlt, ink, 1.7, 3),
+                  R(44, 28, 36, 12, p.cardSurface, ink, 1.2, 1.5),
+                  L(48, 34, 76, 34, reg.main, 1.8, true),
+                  P('M 54 44 Q 62 50 74 46', 'none', p.ochre, 2.2, CAP),
+                ]
+              : buildMonitorUnit(34, 18, 56, 36, reg.pedPts, reg.main, p, {
+                  ...monOpts,
+                  fill: era === 'future' ? p.skyBio : isCrtEra ? p.wallAlt : p.faceInk,
+                  standH: undefined,
+                })),
+          ]),
+    ]),
+  );
+
+  return nodes;
+}
+
+export function buildContractOfficeVenue(spec: DioramaSceneSpec, p: DioramaPalette, clipId: string): SvgNode[] {
+  const era = spec.eraTier;
+  const isWar = isKoreanWarYear(spec.year);
+  const isIndustrialTransition = era === 'historic' && spec.year >= 1966;
+  const ink = p.ink;
+  const nodes = buildVenueShellNodes(p, {
+    historicRustic: era === 'historic',
+    wartime: isWar,
+    wainscotY: era === 'modern' ? 284 : undefined,
+    wainscotFill: p.wallAlt,
+    accentTrim: era === 'historic' ? p.windowFrame : era === 'future' ? p.sage : p.inkSoft,
+    floorStyle: era === 'future' ? 'clean' : 'planks',
+  });
+
+  const winRect = { x: 214, y: 68, w: 292, h: 158, rx: era === 'future' ? 16 : era === 'historic' ? 1 : 3 };
+  nodes.push(
+    ...buildClippedWindow(winRect, spec, p, clipId),
+    ...(era === 'historic'
+      ? [
+          ...buildHistoricWindowDecor(
+            winRect,
+            spec,
+            p,
+            2,
+            [[360, 2.4], [287, 1.3], [433, 1.3]],
+            [147],
+            isIndustrialTransition ? [] : [360],
+          ),
+          ...(isIndustrialTransition ? buildFluorescentTubeNodes(304, 112, p) : []),
+        ]
+      : [L(360, 68, 360, 226, ink, 1.5, false, 0.55)]),
+    G('translate(44, 86)', [
+      R(0, 0, 122, 84, era === 'historic' ? p.ochreSoft : p.cardSurface, era === 'historic' ? p.windowFrame : ink, era === 'historic' ? 2.2 : 1.8, era === 'historic' ? 1 : 3),
+      R(10, 10, 102, 64, era === 'future' ? p.skyBio : era === 'historic' ? p.cardSurface : p.slateSoft, era === 'historic' ? p.inkSoft : p.slate, 1.1, 1, era === 'historic' ? 0.8 : 0.45),
+      L(10, 40, 112, 40, era === 'historic' ? p.inkSoft : p.slate, 1.1),
+      L(58, 10, 58, 74, era === 'historic' ? p.inkSoft : p.slate, 1.1),
+      C(32, 25, 7, 'none', p.coral, 2.0),
+      L(39, 25, 52, 25, p.coral, 2.0, true),
+      R(68, 48, 32, 18, p.ochreSoft, ink, 1.1),
+    ]),
+    G('translate(576, 104)', [
+      ...(era === 'historic' && !isIndustrialTransition
+        ? buildHanokDeedFrameNodes(104, 78, p)
+        : isIndustrialTransition
+          ? buildUrbanHouseDeedNodes(104, 78, p)
+          : [
+              R(0, 0, 104, 78, p.cardSurface, ink, 1.8, 3),
+              P('M 20 64 L 20 34 L 52 18 L 84 34 L 84 64 Z', p.ochreSoft, ink, 1.5, J),
+              R(43, 44, 18, 20, p.coralSoft, ink, 1.2),
+              R(28, 36, 9, 9, p.skyClear, ink, 1.1),
+              R(67, 36, 9, 9, p.skyClear, ink, 1.1),
+            ]),
+    ]),
+    G('translate(28, 266)', [
+      ...(era === 'historic'
+        ? [
+            ...buildRusticWoodDesk(138, 52, 60, p),
+            R(12, 38, 48, 14, p.ochreSoft, ink, 1.4, 1),
+            L(18, 44, 44, 44, ink, 1.1, true),
+            C(50, 45, 3.8, p.coral),
+            R(64, 42, 14, 10, p.faceInk, ink, 1.2, 1),
+            buildAbacusNode(84, 35, 38, 17, p),
+          ]
+        : [
+            ...buildDeskBase(138, 52, 60, era === 'future' ? p.sageSoft : p.ochreSoft, p),
+            R(14, 36, 52, 16, p.cardSurface, ink, 1.5, 1.5),
+            L(22, 42, 48, 42, ink, 1.2, true),
+            C(56, 45, 4.2, p.coral),
+            R(76, 38, 20, 14, p.coralSoft, ink, 1.4, 2),
+            C(112, 44, 5, p.ochre, ink, 1.3),
+            L(117, 44, 128, 44, ink, 1.6, true),
+          ]),
+    ]),
+    G('translate(560, 260)', [
+      ...(era === 'future'
+        ? [
+            R(20, 56, 76, 74, p.sageSoft, p.sage, 1.7, 10),
+            C(58, 32, 18, p.skyBio, p.sage, 1.6),
+            C(58, 32, 7, p.coral, undefined, undefined, 0.7),
+          ]
+        : era === 'historic'
+          ? [
+              ...buildRusticWoodDesk(114, 74, 44, p, 12),
+              R(16, 54, 42, 20, p.ochreSoft, ink, 1.4, 1),
+              L(20, 64, 54, 64, ink, 1.1),
+              ...(isIndustrialTransition
+                ? buildRotaryPhoneNodes(72, 52, p)
+                : [
+                    E(84, 64, 12, 9, p.windowFrame, ink, 1.3),
+                    P('M 96 62 L 103 58', 'none', ink, 1.4, CAP),
+                  ]),
+            ]
+          : [
+              R(6, 74, 114, 16, p.ochreSoft, ink, 1.7, 3),
+              R(14, 90, 10, 42, p.wallAlt, ink, 1.5),
+              R(102, 90, 10, 42, p.wallAlt, ink, 1.5),
+              R(24, 46, 26, 28, p.slateSoft, ink, 1.4, 2),
+              R(60, 54, 42, 20, p.cardSurface, ink, 1.4, 2),
+            ]),
+    ]),
+  );
+
+  return nodes;
+}

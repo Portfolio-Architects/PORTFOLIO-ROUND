@@ -50,6 +50,7 @@ export function buildTurnDeltaBreakdownParts(params: {
   fromYear: number;
   toYear: number;
   yearsElapsed: number;
+  toAge?: number;
   netWorthDeltaMan: number;
   choiceNetWorthDeltaMan?: number;
   marketCompoundDeltaMan?: number;
@@ -59,6 +60,7 @@ export function buildTurnDeltaBreakdownParts(params: {
     fromYear,
     toYear,
     yearsElapsed,
+    toAge,
     netWorthDeltaMan,
     choiceNetWorthDeltaMan,
     marketCompoundDeltaMan,
@@ -70,8 +72,11 @@ export function buildTurnDeltaBreakdownParts(params: {
   const cashflow = cashflowDeltaMan ?? netWorthDeltaMan - choice - market;
   if (market === 0 && cashflow === 0) return [];
 
+  const endYear = yearsElapsed > 1 && toYear > fromYear ? toYear - 1 : fromYear;
   const periodLabel =
-    yearsElapsed > 1 && toYear > fromYear ? `${fromYear}~${toYear - 1}년` : `${fromYear}년`;
+    yearsElapsed > 1 && toYear > fromYear ? `${fromYear}~${endYear}년` : `${fromYear}년`;
+  const marketKindLabel =
+    endYear < 1975 || (toAge !== undefined && toAge <= 12) ? '가계 자산' : '투자';
   const toTone = (n: number): 'benefit' | 'pressure' | 'neutral' =>
     n > 0 ? 'benefit' : n < 0 ? 'pressure' : 'neutral';
 
@@ -86,7 +91,7 @@ export function buildTurnDeltaBreakdownParts(params: {
   if (market !== 0) {
     parts.push({
       id: 'market',
-      label: `${periodLabel} 투자`,
+      label: `${periodLabel} ${marketKindLabel}`,
       valueText: formatSignedMan(market),
       tone: toTone(market),
     });
@@ -106,6 +111,7 @@ export function formatTurnDeltaBreakdown(params: {
   fromYear: number;
   toYear: number;
   yearsElapsed: number;
+  toAge?: number;
   netWorthDeltaMan: number;
   choiceNetWorthDeltaMan?: number;
   marketCompoundDeltaMan?: number;
@@ -128,7 +134,9 @@ export function getDeltaToneClass(val: number, invertSign = false): string {
 }
 
 export function compactBreakdownLabel(label: string): string {
-  return label.replace(/^(\d{2})(\d{2})~(\d{2})(\d{2})년 투자$/, '$2~$4년 투자');
+  return label
+    .replace(/^(\d{2})(\d{2})~(\d{2})(\d{2})년 (투자|가계 자산)$/, '$2~$4년 $5')
+    .replace(/^(\d{2})(\d{2})년 가계 자산$/, '$2년 가계 자산');
 }
 
 export function getStatToneClass(val: number): string {

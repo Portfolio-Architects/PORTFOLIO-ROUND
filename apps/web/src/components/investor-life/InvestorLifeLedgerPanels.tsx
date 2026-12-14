@@ -211,6 +211,7 @@ export function InvestorLifeChronicleList({ chronicle }: { chronicle: readonly C
                 fromYear: entry.year,
                 toYear: entry.year + (entry.yearsElapsed ?? 1),
                 yearsElapsed: entry.yearsElapsed ?? 1,
+                toAge: entry.age + (entry.yearsElapsed ?? 1),
                 netWorthDeltaMan: entry.netWorthDeltaMan,
                 choiceNetWorthDeltaMan: entry.choiceNetWorthDeltaMan,
                 marketCompoundDeltaMan: entry.marketCompoundDeltaMan,

@@ -169,9 +169,14 @@ export function InvestorLifeEpilogueStats({
           onClick={onRecordAnonymousStats}
           className={`inline-flex min-h-9 cursor-pointer items-center justify-center rounded-sm border px-3.5 py-2 text-xs font-semibold transition-colors ${
             recordStatus === 'recorded'
-              ? 'border-[var(--semantic-benefit)] text-[var(--semantic-benefit)]'
+              ? 'text-[var(--semantic-benefit)]'
               : 'border-[var(--border-strong)] bg-[var(--surface-content)] text-[var(--ink-primary)] active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)]'
           }`}
+          style={
+            recordStatus === 'recorded'
+              ? { borderColor: 'var(--semantic-benefit)' }
+              : undefined
+          }
         >
           {recordStatus === 'submitting'
             ? '기록 중'

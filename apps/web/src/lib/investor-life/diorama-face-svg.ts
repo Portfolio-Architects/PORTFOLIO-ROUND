@@ -5,6 +5,8 @@ import type {
   DioramaMoodKind,
 } from './avatar-diorama.js';
 import {
+  SVG_CAP as CAP,
+  SVG_JOIN as J,
   svgCirc as C,
   svgEll as E,
   svgG as G,
@@ -14,9 +16,6 @@ import {
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
-
-const CAP = { strokeLinecap: 'round' } as const;
-const J = { strokeLinejoin: 'round' } as const;
 
 export type FaceLayerPass = 'all' | 'base' | 'overlay';
 
@@ -45,13 +44,13 @@ export function buildFaceNodes(
 
   if (includeBase) {
     if (faceDetail === 'blush' || ageStage === 'baby') {
-      const op = { fillOpacity: faceDetail === 'blush' ? 0.72 : 0.52 };
+      const op = faceDetail === 'blush' ? 0.72 : 0.52;
       nodes.push(
         E(-11.8, -49.8, 3.7, 2.1, p.coralSoft, undefined, undefined, op),
         E(11.8, -49.8, 3.7, 2.1, p.coralSoft, undefined, undefined, op),
       );
     } else if (faceDetail === 'mole' || faceDetail === 'eyelashes' || faceDetail === 'pearl_earrings') {
-      const op = { fillOpacity: faceDetail === 'eyelashes' ? 0.38 : faceDetail === 'mole' ? 0.36 : 0.3 };
+      const op = faceDetail === 'eyelashes' ? 0.38 : faceDetail === 'mole' ? 0.36 : 0.3;
       nodes.push(
         E(-11.8, -49.8, 3.0, 1.7, p.coralSoft, undefined, undefined, op),
         E(11.8, -49.8, 3.0, 1.7, p.coralSoft, undefined, undefined, op),
@@ -141,14 +140,11 @@ export function buildFaceNodes(
         break;
       }
       case 'stubble': {
-        const dotOp = { fillOpacity: 0.55 } as const;
         nodes.push(
-          P('M -12.8 -45.2 Q 0 -36.8 12.8 -45.2 Q 0 -41.2 -12.8 -45.2 Z', ink, undefined, undefined, {
-            fillOpacity: 0.14,
-          }),
+          P('M -12.8 -45.2 Q 0 -36.8 12.8 -45.2 Q 0 -41.2 -12.8 -45.2 Z', ink, undefined, undefined, 0.14),
           ...([-7.5, -42.6, -4.2, -41.0, -1.2, -40.2, 1.8, -40.3, 4.8, -41.2, 7.6, -42.7] as const)
             .reduce<SvgNode[]>((acc, val, idx, arr) => {
-              if (idx % 2 === 0) acc.push(C(val, arr[idx + 1]!, 0.65, ink, undefined, undefined, dotOp));
+              if (idx % 2 === 0) acc.push(C(val, arr[idx + 1]!, 0.65, ink, undefined, undefined, 0.55));
               return acc;
             }, []),
         );
@@ -231,8 +227,8 @@ export function buildFaceNodes(
     switch (faceDetail) {
       case 'glasses':
         nodes.push(
-          C(-7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, { fillOpacity: 0.18 }),
-          C(7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, { fillOpacity: 0.18 }),
+          C(-7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, 0.18),
+          C(7.4, -54.2, 5.3, p.paperWhite, ink, 1.35, 0.18),
           L(-2.1, -54.2, 2.1, -54.2, ink, 1.35),
           L(-12.7, -54.6, -17.8, -55.4, ink, 1.2),
           L(12.7, -54.6, 17.8, -55.4, ink, 1.2),
@@ -240,8 +236,8 @@ export function buildFaceNodes(
         break;
       case 'horn_glasses':
         nodes.push(
-          R(-13.2, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, { fillOpacity: 0.16 }),
-          R(2.0, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, { fillOpacity: 0.16 }),
+          R(-13.2, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, 0.16),
+          R(2.0, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, 0.16),
           L(-2.0, -55.2, 2.0, -55.2, ink, 2.0),
           L(-13.2, -56.0, -18.2, -56.4, ink, 1.6),
           L(13.2, -56.0, 18.2, -56.4, ink, 1.6),
@@ -260,15 +256,14 @@ export function buildFaceNodes(
         break;
       case 'sunglasses': {
         const sg = { fillOpacity: 0.9, strokeLinejoin: 'round' } as const;
-        const glare = { strokeOpacity: 0.65 } as const;
         nodes.push(
           P('M -13.4 -57.8 L -2.2 -57.8 L -2.5 -52.6 C -2.8 -50.2 -12.6 -50.2 -13.1 -52.6 Z', ink, ink, 1.5, sg),
           P('M 2.2 -57.8 L 13.4 -57.8 L 13.1 -52.6 C 12.6 -50.2 2.8 -50.2 2.5 -52.6 Z', ink, ink, 1.5, sg),
           L(-2.2, -56.2, 2.2, -56.2, ink, 1.85),
           L(-13.4, -56.6, -18.4, -56.8, ink, 1.55),
           L(13.4, -56.6, 18.4, -56.8, ink, 1.55),
-          L(-10.8, -56.1, -8.2, -53.2, p.paperWhite, 1.25, true, glare),
-          L(4.8, -56.1, 7.4, -53.2, p.paperWhite, 1.25, true, glare),
+          L(-10.8, -56.1, -8.2, -53.2, p.paperWhite, 1.25, true, 0.65),
+          L(4.8, -56.1, 7.4, -53.2, p.paperWhite, 1.25, true, 0.65),
         );
         break;
       }

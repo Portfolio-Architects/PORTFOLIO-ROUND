@@ -12,6 +12,9 @@ import type { CharacterPoseHooks } from './diorama-character-poses.js';
 import { buildFaceNodes } from './diorama-face-svg.js';
 import { buildHairBackNodes, buildHairFrontNodes } from './diorama-hair-svg.js';
 import {
+  SVG_CAP as CAP,
+  SVG_CAP_JOIN as CJ,
+  SVG_JOIN as J,
   svgCirc as C,
   svgEll as E,
   svgG as G,
@@ -27,10 +30,6 @@ import type {
   DioramaBubbleIcon,
   DioramaCharacterPose,
 } from './types.js';
-
-const CAP = { strokeLinecap: 'round' } as const;
-const J = { strokeLinejoin: 'round' } as const;
-const CJ = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 function getHairColor(age: number, ageStage: DioramaAgeStage, p: DioramaPalette): string {
   if (ageStage === 'bio_longevity') return p.hairBio;
@@ -67,6 +66,7 @@ function buildOutfitBodyNodes(
   pose: DioramaCharacterPose = 'stand',
   poseHooks?: CharacterPoseHooks,
   greetSide: 'left' | 'right' = 'right',
+  year?: number,
 ): SvgNode[] {
   const ink = p.ink;
   const darkInk = p.faceInk;
@@ -140,7 +140,7 @@ function buildOutfitBodyNodes(
   const effectivePose: DioramaCharacterPose = bustOnly || ageStage === 'baby' ? 'stand' : pose;
   const armNodes =
     effectivePose !== 'stand' && poseHooks
-      ? poseHooks.buildArms(effectivePose, torsoFill, torsoStroke, p, sw, greetSide)
+      ? poseHooks.buildArms(effectivePose, torsoFill, torsoStroke, p, sw, greetSide, year)
       : [
           P('M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23', torsoFill, torsoStroke, sw, CJ),
           P('M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23', torsoFill, torsoStroke, sw, CJ),
@@ -196,9 +196,9 @@ function buildOutfitBodyNodes(
           P('M -3.8 -29.8 L 0 -27.8 L -3.8 -25.8 Z M 3.8 -29.8 L 0 -27.8 L 3.8 -25.8 Z', p.coral, darkInk, 0.9, J),
           ...(!bustOnly
             ? [
-                L(-13.5, -19.5, 13.5, -19.5, p.paperWhite, 1.1, false, { strokeOpacity: 0.65 }),
-                L(-6, -19.5, -7.5, -10.5, p.paperWhite, 0.95, false, { strokeOpacity: 0.55 }),
-                L(6, -19.5, 7.5, -10.5, p.paperWhite, 0.95, false, { strokeOpacity: 0.55 }),
+                L(-13.5, -19.5, 13.5, -19.5, p.paperWhite, 1.1, false, 0.65),
+                L(-6, -19.5, -7.5, -10.5, p.paperWhite, 0.95, false, 0.55),
+                L(6, -19.5, 7.5, -10.5, p.paperWhite, 0.95, false, 0.55),
               ]
             : []),
         );
@@ -220,8 +220,8 @@ function buildOutfitBodyNodes(
           ...(!bustOnly
             ? [
                 P('M -13.6 -19.5 L -16 -10 L 16 -10 L 13.6 -19.5 Z', p.slateSoft, ink, 1.5, J),
-                L(-5.5, -19, -6.8, -10.5, ink, 1.0, false, { strokeOpacity: 0.55 }),
-                L(5.5, -19, 6.8, -10.5, ink, 1.0, false, { strokeOpacity: 0.55 }),
+                L(-5.5, -19, -6.8, -10.5, ink, 1.0, false, 0.55),
+                L(5.5, -19, 6.8, -10.5, ink, 1.0, false, 0.55),
               ]
             : []),
         );
@@ -262,7 +262,9 @@ function buildOutfitBodyNodes(
     case 'trader_vest':
       nodes.push(
         P('M -6 -36.5 L 0 -27.5 L 6 -36.5', p.paperWhite, darkInk, 1.35, J),
-        Y('-6,-21 -2,-23 1,-20 6,-24', p.coral, 1.4, true, true),
+        ...(year !== undefined && year < 1975
+          ? [L(0, -27.5, 0, -13, ink, 1.2), C(2.5, -22, 1.0, p.ochre), C(2.5, -17, 1.0, p.ochre)]
+          : [Y('-6,-21 -2,-23 1,-20 6,-24', p.coral, 1.4, true, true)]),
       );
       break;
     case 'craft_apron':
@@ -294,7 +296,7 @@ function buildOutfitBodyNodes(
       nodes.push(
         P('M -7 -36.5 L 0 -30 L 7 -36.5', 'none', p.sage, 2.0, CAP),
         L(0, -30, 0, -13, p.sage, 1.5),
-        C(5.5, -24, 2.2, bioAugmentLevel >= 2 ? p.coral : p.sage, undefined, undefined, { fillOpacity: 0.75 }),
+        C(5.5, -24, 2.2, bioAugmentLevel >= 2 ? p.coral : p.sage, undefined, undefined, 0.75),
       );
       break;
     case 'athletic_wear':
@@ -334,6 +336,7 @@ function buildOutfitBodyNodes(
 export interface CharacterBuildOptions {
   avatar: AvatarCustomization;
   age: number;
+  year?: number;
   ageStage: DioramaAgeStage;
   outfit: DioramaOutfitKind;
   mood: DioramaMoodKind;
@@ -366,7 +369,7 @@ export function buildCharacterNodes(
   const children: SvgNode[] = [];
 
   if (opts.includeGroundShadow && !opts.bustOnly) {
-    children.push(E(0, 0.5, 15, 4, p.ink, undefined, undefined, { fillOpacity: 0.11 }));
+    children.push(E(0, 0.5, 15, 4, p.ink, undefined, undefined, 0.11));
   }
 
   if (opts.ageStage === 'bio_longevity') {
@@ -374,10 +377,10 @@ export function buildCharacterNodes(
       C(0, -56, 29, 'none', p.sage, 1.25, { strokeDasharray: '4 4', strokeOpacity: 0.75 }),
     );
     if (opts.bioAugmentLevel >= 1) {
-      children.push(C(-24, -72, 2.6, p.coral, undefined, undefined, { fillOpacity: 0.85 }));
+      children.push(C(-24, -72, 2.6, p.coral, undefined, undefined, 0.85));
     }
     if (opts.bioAugmentLevel >= 2) {
-      children.push(C(27, -38, 2.3, p.sage, undefined, undefined, { fillOpacity: 0.9 }));
+      children.push(C(27, -38, 2.3, p.sage, undefined, undefined, 0.9));
     }
     if (opts.bioAugmentLevel >= 3) {
       children.push(
@@ -405,6 +408,7 @@ export function buildCharacterNodes(
       opts.pose ?? 'stand',
       poseHooks,
       opts.greetSide ?? 'right',
+      opts.year,
     ),
     C(-19.2, -54.5, 3.3, p.skin, p.faceInk, 1.6),
     C(19.2, -54.5, 3.3, p.skin, p.faceInk, 1.6),
@@ -453,7 +457,7 @@ export function buildCharacterNodes(
   }
 
   if (!opts.bustOnly && opts.bubbleIcon && opts.bubbleIcon !== 'none' && poseHooks) {
-    const bubbleNodes = poseHooks.buildBubble(opts.bubbleIcon, p);
+    const bubbleNodes = poseHooks.buildBubble(opts.bubbleIcon, p, opts.year);
     // Lift thought bubble strictly outside bio_longevity outer aura ring (r=34) & 4P neighbor aura
     if (opts.ageStage === 'bio_longevity') {
       children.push(G('translate(2, -13)', bubbleNodes));

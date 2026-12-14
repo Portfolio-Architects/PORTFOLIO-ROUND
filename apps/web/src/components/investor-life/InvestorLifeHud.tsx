@@ -39,9 +39,9 @@ export function InvestorLifeHud({
       className="shrink-0 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)] px-2.5 py-1.5 sm:px-3.5 lg:px-6 lg:py-2"
     >
       {/* Seamless Warm Stage Ribbon: Identity + Net Worth | 4 Hair-Meter Stats (Desktop & Landscape inline) | 3 Folio Tab Triggers */}
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-4 xl:gap-6">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-4">
         {/* Left: Name, Age (Stage), Year, Net Worth, Quiet Context */}
-        <div className="flex min-w-0 items-baseline gap-x-1.5 sm:gap-x-2 lg:flex-1 lg:gap-x-3">
+        <div className="flex min-w-0 items-baseline gap-x-1.5 sm:gap-x-2 lg:flex-1 lg:gap-3">
           <span
             data-testid="il-character-name"
             className="min-w-0 truncate font-editorial-serif text-[13.5px] font-bold leading-none tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[14.5px] lg:text-base"
@@ -59,13 +59,13 @@ export function InvestorLifeHud({
           </span>
           <span
             data-testid="il-year-display"
-            className="shrink-0 text-[12px] font-bold leading-none text-[var(--accent-ink)] sm:text-[12.5px] lg:text-[13.5px]"
+            className="shrink-0 text-[12px] font-bold leading-none text-[var(--accent-ink)] sm:text-[12.5px] lg:text-sm"
           >
             <span className="font-mono-num">{simState.year}</span>년
           </span>
           <span
             data-testid="il-networth-display"
-            className={`shrink-0 tabular-num text-[12px] font-bold leading-none sm:text-[12.5px] lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-3 lg:text-sm ${
+            className={`shrink-0 tabular-num text-[12px] font-bold leading-none sm:text-[12.5px] lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-2.5 lg:text-sm ${
               currentNetWorthMan < 0
                 ? 'text-[var(--semantic-pressure)]'
                 : 'text-[var(--ink-primary)]'
@@ -82,7 +82,7 @@ export function InvestorLifeHud({
         {/* Center: Desktop & Landscape Inline Refined 4-Stat Hair-Meters */}
         <div
           data-il-hud-stats-desktop
-          className="hidden shrink-0 grid-cols-4 gap-2.5 lg:grid xl:gap-3.5"
+          className="hidden shrink-0 grid-cols-4 gap-2.5 lg:grid lg:gap-3"
         >
           {STAT_KEYS.map((key) => {
             const meta = getStatDisplay(key);
@@ -90,15 +90,15 @@ export function InvestorLifeHud({
             const delta = simState.lastStatDeltas[key];
             return (
               <div key={key} className="min-w-0">
-                <div className="flex items-baseline justify-between gap-0.5 text-[10.5px] xl:gap-1 xl:text-xs">
+                <div className="flex items-baseline justify-between gap-0.5 text-[10.5px] lg:text-xs">
                   <span className="truncate font-semibold text-[var(--ink-secondary)]">
                     {meta.shortLabel}
                   </span>
-                  <span className="flex shrink-0 items-baseline gap-0.5 xl:gap-1">
+                  <span className="flex shrink-0 items-baseline gap-0.5">
                     {delta !== 0 && (
                       <span
                         data-testid={`il-stat-delta-${key}`}
-                        className={`font-mono-num text-[9.5px] font-bold xl:text-xs ${
+                        className={`font-mono-num text-[9.5px] font-bold lg:text-xs ${
                           delta > 0
                             ? 'text-[var(--semantic-benefit)]'
                             : 'text-[var(--semantic-pressure)]'
@@ -127,7 +127,7 @@ export function InvestorLifeHud({
         </div>
 
         {/* Right: 3 Quiet Sketchbook Folio Tab Triggers (Zero Boxy Toolbar Chrome) */}
-        <div className="flex shrink-0 items-center gap-0.5 lg:gap-1 lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-3 xl:pl-4">
+        <div className="flex shrink-0 items-center gap-0.5 lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-2.5">
           {drawerButtons.map((btn) => {
             const active = activeDrawer === btn.id;
             return (

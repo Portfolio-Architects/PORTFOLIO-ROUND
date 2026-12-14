@@ -111,7 +111,7 @@ export function InvestorLifeChallengeComparison({
       </div>
 
       {/* Side-by-Side Illustrated Portrait Matchup */}
-      <div className="grid grid-cols-2 divide-x divide-[var(--il-dio-floor-line)]">
+      <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
         {/* Friend Column */}
         <div className="flex min-w-0 flex-col gap-2.5 p-3 sm:p-4">
           <div className="flex items-center gap-2.5">

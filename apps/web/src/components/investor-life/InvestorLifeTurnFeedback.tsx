@@ -190,7 +190,7 @@ export function InvestorLifeTurnFeedbackBar({
         {showSubline && (
           <div
             data-testid="il-last-nw-breakdown"
-            className="mt-0.5 flex items-baseline gap-x-1 overflow-hidden whitespace-nowrap tabular-num text-[10px] leading-snug text-[var(--ink-muted)] sm:gap-x-2 lg:gap-x-2.5 lg:text-xs"
+            className="mt-0.5 flex items-baseline gap-1 overflow-hidden whitespace-nowrap tabular-num text-[10px] leading-snug text-[var(--ink-muted)] sm:gap-x-2 lg:flex-wrap lg:gap-2.5 lg:whitespace-normal lg:text-xs"
           >
             <BreakdownTokens parts={breakdownParts} shrink compactMobile withDividers />
             {transition.incomeDeltaMan !== 0 && (
@@ -233,6 +233,7 @@ export function InvestorLifeResultBeatCard({
     fromYear: beat.fromYear ?? beat.year,
     toYear: beat.toYear,
     yearsElapsed: beat.yearsElapsed,
+    toAge: beat.toAge,
     netWorthDeltaMan: beat.netWorthDeltaMan,
     choiceNetWorthDeltaMan: beat.choiceNetWorthDeltaMan,
     marketCompoundDeltaMan: beat.marketCompoundDeltaMan,
@@ -266,7 +267,7 @@ export function InvestorLifeResultBeatCard({
 
   return (
     <div data-testid="il-result-beat" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 max-h-full flex-1 flex-col md:mx-auto md:my-auto md:w-full md:max-w-[624px] md:flex-initial lg:mx-0 lg:max-w-none">
+      <div data-il-tablet-col className="flex min-h-0 max-h-full flex-1 flex-col">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={beatScrollRef}
@@ -275,7 +276,7 @@ export function InvestorLifeResultBeatCard({
           >
           <div
             data-il-beat-header
-            className="mb-2.5 shrink-0 border-b border-[var(--border-hairline)] pb-2 md:mb-4 md:pb-3 lg:mb-5 lg:pb-3.5"
+            className="mb-2.5 shrink-0 border-b border-[var(--border-hairline)] pb-2 md:mb-3 md:pb-2.5 lg:mb-4 lg:pb-3"
           >
             <div
               aria-hidden="true"
@@ -297,7 +298,7 @@ export function InvestorLifeResultBeatCard({
                 <span className="font-mono-num">{beat.age}</span>세 {beat.headlineTag}
               </span>
             </div>
-            <p className="mt-1 break-keep text-[11.5px] text-[var(--ink-muted)] md:mt-1.5 md:text-xs">
+            <p className="mt-1 break-keep text-[11.5px] text-[var(--ink-muted)] md:mt-2 md:text-xs">
               {beat.choiceLabel}
             </p>
           </div>
@@ -311,7 +312,7 @@ export function InvestorLifeResultBeatCard({
             </p>
 
             {(hasLedgerRow || breakdownParts.length > 0) && (
-              <div className="mt-3.5 flex items-stretch gap-2 border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] px-2.5 py-2 lg:mt-5 lg:gap-2.5 lg:px-3.5 lg:py-2.5">
+              <div className="mt-3.5 flex items-stretch gap-2 border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] px-2.5 py-2 lg:mt-4 lg:gap-2.5 lg:px-4 lg:py-2.5">
                 <span
                   aria-hidden="true"
                   className={`w-0.5 shrink-0 self-stretch rounded-[2px] ${beatAccentBarCls}`}
@@ -364,13 +365,13 @@ export function InvestorLifeResultBeatCard({
           <ScrollMoreFadeHint visible={hasMoreBelow} />
         </div>
 
-        <div data-il-beat-actions className="mt-auto shrink-0 pt-2.5 md:mt-5 md:pt-2 lg:mt-6">
+        <div data-il-beat-actions className="mt-auto shrink-0 pt-2.5 md:mt-4 lg:mt-4">
           <button
             ref={continueBtnRef}
             type="button"
             data-testid="il-result-beat-continue"
             onClick={onDismiss}
-            className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-6 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 md:w-auto md:px-7 lg:text-sm"
+            className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-5 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 md:w-auto md:px-6 lg:text-sm"
           >
             {beat.yearsElapsed === 0
               ? beat.isSameYearChain

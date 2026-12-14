@@ -1,5 +1,7 @@
 import type { AvatarHairId, DioramaAgeStage } from './avatar-diorama.js';
 import {
+  SVG_CAP as CAP,
+  SVG_JOIN as J,
   svgCirc as C,
   svgEll as E,
   svgLine as L,
@@ -10,8 +12,6 @@ import {
 } from './diorama-svg-primitives.js';
 
 const SW = 1.75;
-const J = { strokeLinejoin: 'round' } as const;
-const CAP = { strokeLinecap: 'round' } as const;
 
 const HAIR_FRONT_PATH: Readonly<Record<AvatarHairId, string>> = {
   short: 'M -20.5 -57 C -21 -74 -11 -78 0 -78 C 11 -78 21 -74 20.5 -57 C 16 -62 10 -65 5 -61 C 2 -65 -3 -65 -6 -60 C -11 -64 -16 -62 -20.5 -57 Z',
@@ -157,10 +157,9 @@ export function buildHairFrontNodes(
   nodes.push(P(HAIR_FRONT_PATH[hair], hairFill, stroke, SW, J));
 
   if (hair === 'dandy') {
-    const op = { strokeOpacity: 0.45 } as const;
     nodes.push(
-      L(-6.5, -64.5, -7, -60.5, stroke, 1.15, true, op),
-      L(6.5, -64.5, 7, -60.5, stroke, 1.15, true, op),
+      L(-6.5, -64.5, -7, -60.5, stroke, 1.15, true, 0.45),
+      L(6.5, -64.5, 7, -60.5, stroke, 1.15, true, 0.45),
     );
   } else if (hair === 'parted') {
     nodes.push(P('M 4 -76 C 5 -71 5 -68 5 -66', 'none', stroke, 1.35, CAP));

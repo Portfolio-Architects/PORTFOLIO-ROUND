@@ -13,7 +13,8 @@ export const PLAY_PROSE_FILE_NAMES = [
   'result-builder.ts',
 ];
 
-export const MIN_PLAY_PROSE_LENGTH = 18;
+export const MIN_PLAY_PROSE_LENGTH = 10;
+export const MIN_PLAY_TEMPLATE_SEGMENT_LENGTH = 12;
 const HANGUL_SYLLABLE_RE = /[\uac00-\ud7a3]/g;
 
 function getPlainStringLiteralText(expr) {
@@ -300,8 +301,43 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
   const table = options.table ?? null;
   const indexByText = options.indexByText ?? null;
   const minLength = options.minLength ?? MIN_PLAY_PROSE_LENGTH;
+  const minTemplateSegLength = options.minTemplateSegLength ?? MIN_PLAY_TEMPLATE_SEGMENT_LENGTH;
+  const baseOffset = typeof options.baseOffset === 'number' ? options.baseOffset : null;
   const edits = [];
   let extractedCount = 0;
+  let usesOffset = false;
+
+  const lookupIndex = (text) => {
+    if (indexByText && indexByText.has(text)) {
+      return indexByText.get(text);
+    }
+    if (table && indexByText) {
+      const idx = table.length;
+      table.push(text);
+      indexByText.set(text, idx);
+      return idx;
+    }
+    if (table) {
+      const idx = table.length;
+      table.push(text);
+      return idx;
+    }
+    return undefined;
+  };
+
+  const formatCall = (idx) => {
+    if (baseOffset !== null && idx >= baseOffset) {
+      usesOffset = true;
+      return `__ilO(${idx - baseOffset})`;
+    }
+    return `__ilText(${idx})`;
+  };
+
+  const isExtractableKorean = (text, threshold) =>
+    typeof text === 'string' &&
+    text.length >= threshold &&
+    !text.includes('\n') &&
+    (text.match(HANGUL_SYLLABLE_RE)?.length ?? 0) >= 3;
 
   const visit = (node, insideFunction) => {
     if (
@@ -315,31 +351,52 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
 
     if (insideFunction) {
       const text = getPlainStringLiteralText(node);
-      if (
-        text !== null &&
-        text.length >= minLength &&
-        !text.includes('\n') &&
-        (text.match(HANGUL_SYLLABLE_RE)?.length ?? 0) >= 3 &&
-        !isUnsafeStringPosition(node)
-      ) {
-        let idx;
-        if (indexByText && indexByText.has(text)) {
-          idx = indexByText.get(text);
-        } else if (table && indexByText) {
-          idx = table.length;
-          table.push(text);
-          indexByText.set(text, idx);
-        } else if (table) {
-          idx = table.length;
-          table.push(text);
-        }
+      if (text !== null && isExtractableKorean(text, minLength) && !isUnsafeStringPosition(node)) {
+        const idx = lookupIndex(text);
         if (typeof idx === 'number') {
           edits.push({
             start: node.getStart(sf),
             end: node.getEnd(),
-            replacement: `__ilText(${idx})`,
+            replacement: formatCall(idx),
           });
           extractedCount += 1;
+        }
+        return;
+      }
+
+      if (
+        ts.isTemplateExpression(node) &&
+        !ts.isTaggedTemplateExpression(node.parent) &&
+        !isUnsafeStringPosition(node)
+      ) {
+        const headText = node.head.text;
+        if (isExtractableKorean(headText, minTemplateSegLength)) {
+          const idx = lookupIndex(headText);
+          if (typeof idx === 'number') {
+            edits.push({
+              start: node.head.getStart(sf) + 1,
+              end: node.head.getEnd() - 2,
+              replacement: `\${${formatCall(idx)}}`,
+            });
+            extractedCount += 1;
+          }
+        }
+        for (const span of node.templateSpans) {
+          visit(span.expression, true);
+          const lit = span.literal;
+          const segText = lit.text;
+          if (isExtractableKorean(segText, minTemplateSegLength)) {
+            const idx = lookupIndex(segText);
+            if (typeof idx === 'number') {
+              const tailTrim = ts.isTemplateTail(lit) ? 1 : 2;
+              edits.push({
+                start: lit.getStart(sf) + 1,
+                end: lit.getEnd() - tailTrim,
+                replacement: `\${${formatCall(idx)}}`,
+              });
+              extractedCount += 1;
+            }
+          }
         }
         return;
       }
@@ -371,7 +428,10 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
   for (const edit of edits) {
     next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
   }
-  next = `import { __ilText } from './event-copy-runtime.js';\n${next}`;
+  const preamble = usesOffset
+    ? `import { __ilText } from './event-copy-runtime.js';\nconst __ilO = (i: number) => __ilText(${baseOffset} + i);\n`
+    : `import { __ilText } from './event-copy-runtime.js';\n`;
+  next = `${preamble}${next}`;
 
   return {
     code: next,

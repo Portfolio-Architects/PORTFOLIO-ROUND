@@ -36,13 +36,13 @@ export class EpilogueErrorBoundary extends Component<
         <div
           role="alert"
           data-testid="il-epilogue-error"
-          className="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-5 py-8 text-center sm:px-8 sm:py-10"
+          className="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-5 py-8 text-center sm:px-8 sm:py-9"
         >
           <div
             aria-hidden="true"
             className="mx-auto mb-3 h-0.5 w-7 bg-[var(--semantic-pressure)]"
           />
-          <h2 className="font-editorial-serif break-keep text-[17px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-lg">
+          <h2 className="font-editorial-serif break-keep text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-lg">
             생애 결산 화면을 불러오지 못했습니다.
           </h2>
           <p className="mt-1.5 break-keep text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-[13px]">

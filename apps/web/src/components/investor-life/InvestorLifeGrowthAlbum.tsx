@@ -126,7 +126,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             data-album-face={spec.avatar.faceDetail}
             aria-label={`${slotLabel} ${snapshot.age}세 장면 크게 보기`}
             onClick={() => setSelectedIndex(idx)}
-            className="group flex min-w-0 cursor-pointer flex-col border border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] p-2 pb-2.5 text-left transition-colors hover:border-[var(--border-ink)] hover:bg-[var(--il-dio-wall)]"
+            className="group flex min-w-0 cursor-pointer flex-col border border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] p-2 pb-2.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall)]"
           >
             <InvestorLifeDioramaStage
               spec={spec}
@@ -168,7 +168,10 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             className="absolute inset-0 bg-black/45"
           />
 
-          <div className="relative z-10 flex max-h-[92dvh] w-full max-w-3xl flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--surface-content)]">
+          <div
+            data-il-album-sheet
+            className="relative z-10 flex w-full max-w-3xl flex-col border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--surface-content)]"
+          >
             <div className="flex items-center justify-between gap-3 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)] px-4 py-2.5 sm:px-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold text-[var(--ink-primary)] sm:text-base">
@@ -201,7 +204,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-              <div className="mx-auto w-full max-w-[min(100%,max(176px,calc((90dvh-235px)*1.5)))]">
+              <div data-il-album-stage className="mx-auto w-full">
                 <InvestorLifeDioramaStage
                   spec={activeItem.spec}
                   variant="modal"
@@ -277,7 +280,7 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                         aria-current={isCurrent ? 'step' : undefined}
                         aria-label={`${item.slotLabel} ${item.snapshot.age}세 보기`}
                         onClick={() => setSelectedIndex(idx)}
-                        className="inline-flex min-h-[32px] max-w-8.5 flex-1 cursor-pointer items-center justify-center rounded-[2px] border-transparent px-0 text-[11px] transition-colors"
+                        className="inline-flex min-h-8 max-w-8.5 flex-1 cursor-pointer items-center justify-center rounded-[2px] border-transparent px-0 text-[11px] transition-colors"
                       >
                         <span className="hidden sm:inline">
                           <span className="font-mono-num">{item.snapshot.age}</span>세
@@ -285,10 +288,9 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                         <span
                           aria-hidden="true"
                           className={`block h-1.5 rounded-[2px] sm:hidden ${
-                            isCurrent
-                              ? 'w-3.5 bg-[var(--brand-coral)]'
-                              : 'w-1.5 bg-[var(--il-dio-ink-soft)]'
+                            isCurrent ? 'w-3.5 bg-[var(--brand-coral)]' : 'w-1.5'
                           }`}
+                          style={isCurrent ? undefined : { backgroundColor: 'var(--il-dio-ink-soft)' }}
                         />
                       </button>
                     );

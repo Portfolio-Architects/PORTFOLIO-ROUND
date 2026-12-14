@@ -239,7 +239,7 @@ export function InvestorLifeHubMoreSheet({
 
             {disabledOverflow.length > 0 && (
               <details className="mt-2">
-                <summary className="flex min-h-9 cursor-pointer select-none items-center py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-secondary)] lg:min-h-0 lg:py-1">
+                <summary className="flex min-h-9 cursor-pointer select-none items-center py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] lg:min-h-0 lg:py-1">
                   조건 대기 중인 활동 (<span className="font-mono-num">{disabledOverflow.length}</span>)
                 </summary>
                 <div className="mt-1.5 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] px-2.5">

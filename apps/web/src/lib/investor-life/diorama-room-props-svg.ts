@@ -1,5 +1,7 @@
 import type { DioramaSceneSpec } from './avatar-diorama.js';
 import {
+  SVG_CAP as CAP,
+  SVG_JOIN as J,
   svgCirc as C,
   svgEll as E,
   svgG as G,
@@ -10,10 +12,15 @@ import {
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
+import {
+  buildAbacusNode,
+  buildBioPodNodes,
+  buildHanokDeedFrameNodes,
+  buildKeroseneLampNode,
+  buildPottedPlantNodes,
+  buildUrbanHouseDeedNodes,
+} from './diorama-venues-shared.js';
 import { getHabitVisualTier, normalizeHabitTraces } from './habit-traces.js';
-
-const J = { strokeLinejoin: 'round' } as const;
-const CAP = { strokeLinecap: 'round' } as const;
 
 /**
  * Left wall decor reflecting Asset Tier & Investment Stance (Axis 2).
@@ -34,28 +41,32 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
 
   if (spec.stanceId === 'real_estate' || spec.housing === 'owner') {
     nodes.push(
-      G('translate(48, 86)', [
-        R(0, 0, 96, 66, p.cardSurface, ink, 1.8, 2),
-        R(8, 8, 80, 50, p.slateSoft, p.slate, 1.1, undefined, { fillOpacity: 0.45 }),
-        L(8, 32, 52, 32, p.slate, 1.1),
-        L(52, 8, 52, 58, p.slate, 1.1),
-        C(26, 20, 6, 'none', p.coral, 2.0),
-        L(32, 20, 46, 20, p.coral, 2.0, true),
-        L(40, 20, 40, 26, p.coral, 1.7, true),
-        L(44, 20, 44, 24, p.coral, 1.7, true),
-      ]),
+      spec.year < 1966
+        ? G('translate(48, 86)', buildHanokDeedFrameNodes(96, 66, p))
+        : spec.year < 1975
+          ? G('translate(48, 86)', buildUrbanHouseDeedNodes(96, 66, p))
+          : G('translate(48, 86)', [
+              R(0, 0, 96, 66, p.cardSurface, ink, 1.8, 2),
+              R(8, 8, 80, 50, p.slateSoft, p.slate, 1.1, undefined, 0.45),
+              L(8, 32, 52, 32, p.slate, 1.1),
+              L(52, 8, 52, 58, p.slate, 1.1),
+              C(26, 20, 6, 'none', p.coral, 2.0),
+              L(32, 20, 46, 20, p.coral, 2.0, true),
+              L(40, 20, 40, 26, p.coral, 1.7, true),
+              L(44, 20, 44, 24, p.coral, 1.7, true),
+            ]),
     );
-  } else if (spec.stanceId === 'aggressive' || spec.career === 'fulltime_trader') {
+  } else if (spec.year >= 1975 && (spec.stanceId === 'aggressive' || spec.career === 'fulltime_trader')) {
     nodes.push(
       G('translate(44, 86)', [
         R(0, 0, 104, 68, p.faceInk, ink, 1.8, 3),
-        R(5, 5, 94, 58, p.slate, undefined, undefined, 1.5, { fillOpacity: 0.35 }),
+        R(5, 5, 94, 58, p.slate, undefined, undefined, 1.5, 0.35),
         Y('12,48 28,36 42,42 58,22 74,28 92,14', p.coral, 2.3, true, true),
         L(12, 54, 42, 54, p.sage, 2.2, true),
         L(52, 54, 88, 54, p.ochre, 2.2, true),
       ]),
     );
-  } else if (spec.stanceId === 'compound' || spec.netWorthMan >= 15_000) {
+  } else if (spec.year >= 1975 && (spec.stanceId === 'compound' || spec.netWorthMan >= 15_000)) {
     nodes.push(
       G('translate(48, 86)', [
         R(0, 0, 96, 66, p.cardSurface, ink, 1.8, 2),
@@ -83,8 +94,8 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
     );
   }
 
-  // Tech / Founder whiteboard (uses p.cardSurface so dark mode matches warm charcoal boards cleanly)
-  if (spec.career === 'tech_it' || spec.career === 'startup_founder') {
+  // Tech / Founder whiteboard (only in 1975+ modern/future eras; never in pre-1975 homes)
+  if (spec.year >= 1975 && (spec.career === 'tech_it' || spec.career === 'startup_founder')) {
     nodes.push(
       G('translate(46, 166)', [
         R(0, 0, 100, 52, p.cardSurface, ink, 1.6, 2),
@@ -178,7 +189,7 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
     // Era-authentic hanok wooden shelf with traditional porcelain moon jar & rolled calligraphy scrolls
     nodes.push(
       G('translate(572, 118)', [
-        R(0, 24, 96, 7, p.windowFrame, ink, 1.5, 1.5, { fillOpacity: 0.65 }),
+        R(0, 24, 96, 7, p.windowFrame, ink, 1.5, 1.5, 0.65),
         R(10, 14, 30, 10, p.ochreSoft, ink, 1.2, 4),
         L(16, 14, 16, 24, p.coral, 1.4),
         L(34, 14, 34, 24, p.coral, 1.4),
@@ -188,6 +199,18 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
         R(80, 7, 6, 3, p.sageSoft, ink, 1.1, 1),
       ]),
     );
+  } else if (spec.roomTier === 'bio_sanctuary' || spec.eraTier === 'future') {
+    // Future bio-terrace floating glass shelf with botanical vial & hovering bio-orb (no 1970s vinyl LP)
+    nodes.push(
+      G('translate(572, 118)', [
+        R(0, 24, 96, 6, p.sageSoft, p.sage, 1.4, 3),
+        R(12, 6, 12, 18, p.skyBio, p.sage, 1.2, 5),
+        L(18, 22, 18, 12, p.sage, 1.5, true),
+        R(32, 10, 18, 14, p.cardSurface, p.sage, 1.2, 3),
+        C(72, 11, 10, p.skyBio, p.sage, 1.4, 0.78),
+        C(72, 11, 4, p.coral, undefined, undefined, 0.8),
+      ]),
+    );
   } else {
     nodes.push(
       G('translate(572, 118)', [
@@ -195,7 +218,7 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
         R(10, 4, 10, 20, p.slateSoft, ink, 1.2),
         R(22, 7, 9, 17, p.coralSoft, ink, 1.2),
         R(33, 2, 10, 22, p.sageSoft, ink, 1.2),
-        C(70, 13, 10, p.faceInk, ink, 1.2, { fillOpacity: 0.78 }),
+        C(70, 13, 10, p.faceInk, ink, 1.2, 0.78),
         C(70, 13, 3.2, p.coral),
       ]),
     );
@@ -214,7 +237,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
   if (spec.ageStage === 'baby') {
     return [
       G('translate(48, 306)', [
-        E(76, 62, 74, 18, p.ochreSoft, ink, 1.4, { fillOpacity: 0.72 }),
+        E(76, 62, 74, 18, p.ochreSoft, ink, 1.4, 0.72),
         R(18, 30, 26, 26, p.coralSoft, ink, sw, 3),
         R(48, 30, 26, 26, p.sageSoft, ink, sw, 3),
         R(33, 4, 26, 26, p.ochre, ink, sw, 3),
@@ -243,11 +266,16 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
         L(83, 36.5, 93, 36.5, piggyInk, 1.8, true),
         C(96, 43, 1.6, piggyInk),
         ...(spec.literacyStat >= 48 || spec.careerStat >= 52
-          ? [
-              C(132, 36, 13, p.skyClear, ink, 1.5),
-              P('M 124 34 Q 132 28 140 36 Q 132 42 124 34 Z', p.sageSoft),
-              P('M 124 52 L 140 52 M 132 49 L 132 58', undefined, ink, 1.6, CAP),
-            ]
+          ? spec.year < 1965
+            ? [
+                buildAbacusNode(110, 41, 32, 16, p),
+                buildKeroseneLampNode(146, 58, p),
+              ]
+            : [
+                C(132, 36, 13, p.skyClear, ink, 1.5),
+                P('M 124 34 Q 132 28 140 36 Q 132 42 124 34 Z', p.sageSoft),
+                P('M 124 52 L 140 52 M 132 49 L 132 58', undefined, ink, 1.6, CAP),
+              ]
           : []),
       ]),
     ];
@@ -260,7 +288,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
           R(8, 54, 140, 11, p.sageSoft, ink, sw, 5),
           L(30, 65, 30, 126, ink, 2.0),
           L(126, 65, 126, 126, ink, 2.0),
-          R(26, 12, 68, 38, p.skyBio, p.sage, 1.8, 6, { fillOpacity: 0.85 }),
+          R(26, 12, 68, 38, p.skyBio, p.sage, 1.8, 6, 0.85),
           P('M 36 32 Q 48 18 60 32 T 84 26', 'none', p.coral, 2.0, CAP),
           C(116, 38, 12, p.skyBio, p.sage, 1.5),
         ]),
@@ -287,7 +315,25 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
   ];
 
   let hardware: SvgNode[];
-  if (spec.career === 'fulltime_trader') {
+  if (spec.year < 1975) {
+    // Pre-1975 adult workspace: bound paper ledgers & wooden abacus (kerosene lamp strictly pre-1965; electrified dome lamp 1965~1974)
+    hardware = [
+      R(10, 42, 46, 16, p.ochreSoft, ink, 1.5, 1.5),
+      L(16, 50, 50, 50, ink, 1.1),
+      R(14, 31, 38, 11, p.cardSurface, ink, 1.3, 1.2),
+      buildAbacusNode(62, 41, 38, 17, p),
+      ...(!spec.isStrainedRoom
+        ? spec.year < 1965
+          ? [buildKeroseneLampNode(122, 58, p)]
+          : [
+              // 1965~1974 classic electrified metal dome desk lamp (no kerosene 호롱불 in electrified homes)
+              L(112, 58, 132, 58, ink, 2.2, true),
+              P('M 122 58 L 122 36 L 114 31', 'none', ink, 1.8, CAP),
+              P('M 106 36 C 106 27 122 27 122 36 Z', p.lamp, ink, 1.4, J),
+            ]
+        : []),
+    ];
+  } else if (spec.career === 'fulltime_trader') {
     hardware = [
       L(27, 42, 27, 45, ink, 2.0, true),
       L(119, 42, 119, 45, ink, 2.0, true),
@@ -306,7 +352,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
       L(18, 24, 46, 24, p.sage, 2.0, true),
       L(18, 32, 56, 32, p.slate, 2.0, true),
       L(18, 40, 40, 40, p.coral, 2.0, true),
-      R(70, 14, 50, 36, p.skyBio, ink, 1.75, 2.5, { fillOpacity: 0.72 }),
+      R(70, 14, 50, 36, p.skyBio, ink, 1.75, 2.5, 0.72),
       Y('78,40 88,28 99,34 113,22', p.coral, 1.9),
       R(32, 50, 10, 8, ink),
       R(90, 50, 10, 8, ink),
@@ -323,7 +369,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
     ];
   } else if (spec.year < 1985) {
     hardware = [
-      R(12, 38, 54, 20, p.ochre, ink, 1.6, 2, { fillOpacity: 0.5 }),
+      R(12, 38, 54, 20, p.ochre, ink, 1.6, 2, 0.5),
       L(18, 45, 60, 45, ink, 1.2),
       L(18, 51, 60, 51, ink, 1.2),
       R(74, 44, 46, 14, p.cardSurface, ink, 1.5, 1.5),
@@ -372,46 +418,27 @@ export function buildRightFurnitureAndWellnessNodes(
 
   if (spec.roomTier === 'bio_sanctuary') {
     nodes.push(
-      G('translate(546, 224)', [
-        P('M 12 162 L 12 68 C 12 24 102 24 102 68 L 102 162 Z', p.sageSoft, ink, sw, {
-          fillOpacity: 0.56,
-        }),
-        P('M 57 156 L 57 74', undefined, p.sage, 2.8, CAP),
-        E(42, 102, 14, 7.5, leafFill, ink, 1.4),
-        E(72, 88, 14, 7.5, leafFill, ink, 1.4),
-        E(57, 66, 12, 7, leafFill, ink, 1.4),
-        L(4, 162, 110, 162, ink, 2.4, true),
-      ]),
+      G('translate(546, 224)', buildBioPodNodes(p, { leafFill, domeFill: p.sageSoft, domeStroke: ink })),
     );
-  } else if (spec.roomTier === 'penthouse_estate' || spec.netWorthMan >= 60_000) {
+  } else if (spec.roomTier === 'penthouse_estate' || (spec.year >= 1975 && spec.netWorthMan >= 60_000)) {
     // Tall brass floor lamp + large indoor monstera tree (pot right edge x=656 leaves 17px clearance to rest-3 aura x=673)
     const isWarmEvening =
       spec.reaction?.lighting === 'cozy_lamp' || spec.reaction?.lighting === 'night_study';
     nodes.push(
       G('translate(556, 206)', [
-        ...(isWarmEvening
-          ? [
-              P('M 6 44 L 38 44 L 52 178 L -8 178 Z', p.ochre, undefined, undefined, {
-                fillOpacity: 0.1,
-              }),
-            ]
-          : []),
-        E(22, 46, 19, 5, p.ochre, undefined, undefined, { fillOpacity: isWarmEvening ? 0.24 : 0.16 }),
+        ...(isWarmEvening ? [P('M 6 44 L 38 44 L 52 178 L -8 178 Z', p.ochre, undefined, undefined, 0.1)] : []),
+        E(22, 46, 19, 5, p.ochre, undefined, undefined, isWarmEvening ? 0.24 : 0.16),
         L(22, 40, 22, 180, ink, 2.4),
         L(4, 180, 40, 180, ink, 2.4, true),
         P('M 2 44 L 12 14 L 32 14 L 42 44 Z', p.lamp, ink, sw, J),
-        P('M 58 138 L 100 138 L 93 180 L 65 180 Z', p.coralSoft, ink, sw, J),
-        L(79, 138, 79, 74, ink, 2.2),
-        E(63, 104, 15.5, 9.5, leafFill, ink, 1.5),
-        E(95, 94, 15.5, 9.5, leafFill, ink, 1.5),
-        E(79, 68, 15, 9.5, leafFill, ink, 1.5),
+        ...buildPottedPlantNodes(79, 180, p, { potW: 42, potH: 42, stemH: 64, leafRx: 15.5, leafRy: 9.5, leafFill, potSw: sw }),
       ]),
     );
   } else if (spec.roomTier === 'hanok_floor') {
     nodes.push(
       G('translate(544, 272)', [
         R(0, 44, 122, 68, p.wallAlt, undefined, undefined, 2),
-        R(0, 44, 122, 68, p.ochre, ink, sw, 2, { fillOpacity: 0.45 }),
+        R(0, 44, 122, 68, p.ochre, ink, sw, 2, 0.45),
         L(61, 44, 61, 112, ink, 1.6),
         C(52, 76, 3.2, ink),
         C(70, 76, 3.2, ink),
@@ -431,7 +458,7 @@ export function buildRightFurnitureAndWellnessNodes(
         ...(spec.stanceId === 'saver'
           ? [R(64, 74, 38, 30, p.slate, ink, 1.5, 2), C(83, 89, 6, p.ochreSoft, ink, 1.2)]
           : [
-              R(62, 74, 12, 32, p.ochre, ink, 1.3, undefined, { fillOpacity: 0.65 }),
+              R(62, 74, 12, 32, p.ochre, ink, 1.3, undefined, 0.65),
               R(76, 78, 12, 28, p.slateSoft, ink, 1.3),
             ]),
         R(74, 4, 24, 20, p.coralSoft, ink, 1.5, 2),
@@ -468,25 +495,42 @@ export function buildRightFurnitureAndWellnessNodes(
   } else if ((spec.isHealthyVibrant || fitnessTier >= 1) && spec.ageStage !== 'baby') {
     const showDumbbell = spec.isHealthyVibrant || fitnessTier >= 2;
     nodes.push(
-      G({ 'data-il-habit-prop': 'fitness', transform: 'translate(142, 424)' }, [
-        R(0, 8, 46, 15, p.sageSoft, ink, 1.5, 7),
-        E(42, 15.5, 4.5, 7.5, p.sage, ink, 1.4),
-        ...(showDumbbell
+      G(
+        { 'data-il-habit-prop': 'fitness', transform: 'translate(142, 424)' },
+        spec.year < 1975
           ? [
-              L(54, 20, 70, 20, ink, 2.6, true),
-              R(50, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
-              R(68.5, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
+              // Pre-1975 woven straw mat (돗자리) & wooden jump rope (no modern gym yoga mat / iron dumbbells)
+              R(0, 10, 48, 13, p.ochreSoft, p.windowFrame, 1.4, 2),
+              L(8, 10, 8, 23, p.windowFrame, 1.0, false, 0.45),
+              L(40, 10, 40, 23, p.windowFrame, 1.0, false, 0.45),
+              ...(showDumbbell
+                ? [
+                    P('M 56 20 Q 68 8 80 20', 'none', p.windowFrame, 1.5, CAP),
+                    R(52, 17, 5, 8, p.ochre, ink, 1.1, 1),
+                    R(79, 17, 5, 8, p.ochre, ink, 1.1, 1),
+                  ]
+                : []),
             ]
-          : []),
-        ...(fitnessTier >= 3
-          ? [
-              P('M 81 14 C 81 9 89 9 89 14', 'none', ink, 1.6),
-              C(85, 20, 6.2, p.coral, ink, 1.35),
-              R(95, 10, 7, 16, p.skyClear, ink, 1.25, 2),
-              R(96.5, 7, 4, 3, p.slate, ink, 1.0, 0.8),
-            ]
-          : []),
-      ]),
+          : [
+              R(0, 8, 46, 15, p.sageSoft, ink, 1.5, 7),
+              E(42, 15.5, 4.5, 7.5, p.sage, ink, 1.4),
+              ...(showDumbbell
+                ? [
+                    L(54, 20, 70, 20, ink, 2.6, true),
+                    R(50, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
+                    R(68.5, 14, 5.5, 12, p.slate, ink, 1.3, 1.5),
+                  ]
+                : []),
+              ...(fitnessTier >= 3
+                ? [
+                    P('M 81 14 C 81 9 89 9 89 14', 'none', ink, 1.6),
+                    C(85, 20, 6.2, p.coral, ink, 1.35),
+                    R(95, 10, 7, 16, p.skyClear, ink, 1.25, 2),
+                    R(96.5, 7, 4, 3, p.slate, ink, 1.0, 0.8),
+                  ]
+                : []),
+            ],
+      ),
     );
   }
 
@@ -550,10 +594,14 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     }
     if (finTier >= 3) {
       finNodes.push(
-        L(108, 446, 114, 416, ink, 1.5),
-        L(124, 446, 118, 416, ink, 1.5),
-        R(104, 412, 24, 18, p.cardSurface, ink, 1.35, 1.5),
-        Y('108,425 113,421 118,423 124,416', p.coral, 1.6),
+        ...(spec.year < 1975
+          ? [buildAbacusNode(104, 422, 28, 16, p)]
+          : [
+              L(108, 446, 114, 416, ink, 1.5),
+              L(124, 446, 118, 416, ink, 1.5),
+              R(104, 412, 24, 18, p.cardSurface, ink, 1.35, 1.5),
+              Y('108,425 113,421 118,423 124,416', p.coral, 1.6),
+            ]),
       );
     }
     nodes.push(G({ 'data-il-habit-prop': `finance-${finTier}` }, finNodes));
@@ -564,7 +612,7 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     const pinup = (tx: string, fill: string, fillOpacity: number, pin: string) =>
       G(tx, [
         R(0, 0, 24, 28, p.cardSurface, ink, 1.25, 1.5),
-        R(3, 3, 18, 16, fill, undefined, undefined, undefined, { fillOpacity }),
+        R(3, 3, 18, 16, fill, undefined, undefined, undefined, fillOpacity),
         C(12, 1.5, 1.8, pin),
       ]);
     const socialNodes: SvgNode[] = [
@@ -603,7 +651,7 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
       restNodes.push(
         R(682, 353, 12, 4, p.windowFrame, ink, 1.1, 1.5),
         L(679, 357, 697, 357, ink, 1.4, true),
-        C(688, 344, 15, p.ochre, undefined, undefined, { fillOpacity: 0.22 }),
+        C(688, 344, 15, p.ochre, undefined, undefined, 0.22),
         C(688, 344, 10, p.ochre, ink, 1.35),
       );
     }
@@ -627,7 +675,7 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
       homeNodes.push(
         R(19.5, 177, 7, 4.5, p.windowFrame, ink, 1.0, 1),
         L(17.5, 181.5, 28.5, 181.5, ink, 1.25, true),
-        C(23, 170, 12, p.ochre, undefined, undefined, { fillOpacity: 0.2 }),
+        C(23, 170, 12, p.ochre, undefined, undefined, 0.2),
         C(23, 170, 8, p.ochre, ink, 1.3),
       );
     }

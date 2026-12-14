@@ -32,7 +32,15 @@ import { InvestorLifePortfolioPanel } from '../src/components/investor-life/Inve
 import { resolveSvgNodeReactKey } from '../src/components/investor-life/InvestorLifePortraitSvg.tsx';
 import { resolveEpilogueSceneArt } from '../src/lib/investor-life/scene-art.js';
 import { InvestorLifeScenePlate } from '../src/components/investor-life/InvestorLifeScenePlate.tsx';
-import { InvestorLifeResultBeatCard } from '../src/components/investor-life/InvestorLifeTurnFeedback.tsx';
+import {
+  buildTurnDeltaBreakdownParts,
+  compactBreakdownLabel,
+  formatTurnDeltaBreakdown,
+} from '../src/components/investor-life/investor-life-ui-helpers.js';
+import {
+  InvestorLifeResultBeatCard,
+  InvestorLifeTurnFeedbackBar,
+} from '../src/components/investor-life/InvestorLifeTurnFeedback.tsx';
 import {
   buildArchiveRecordFromState,
   migrateLegacyCodexV1,
@@ -61,6 +69,7 @@ import {
   derivePortraitSpec,
   deriveRoomTier,
   deriveSeedAvatar,
+  deriveWeatherKind,
   FEMALE_FACE_DETAIL_IDS,
   FEMALE_FACE_DETAIL_OPTIONS,
   FEMALE_HAIR_OPTIONS,
@@ -70,6 +79,8 @@ import {
   getHairOptionsForGender,
   inferGenderFromHair,
   isCountryId,
+  isHistoricUpheavalYear,
+  isKoreanWarYear,
   MALE_FACE_DETAIL_IDS,
   MALE_FACE_DETAIL_OPTIONS,
   MALE_HAIR_OPTIONS,
@@ -121,6 +132,7 @@ import {
   createEmptyHabitTraces,
   deriveStageReactionFromEventChoice,
   deriveStageReactionFromHubAction,
+  deriveStageReactionFromPortfolioPreset,
   getHabitTotalCount,
 } from '../src/lib/investor-life/stage-reaction.js';
 import type {
@@ -5058,6 +5070,886 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       'diorama-venues-life.ts',
     ]) {
       expect(astroConfigSrc).toContain(lazyMod);
+    }
+  });
+
+  it('Cycle 12 invariants: 1950-1953 Korean War rustic venues & sky/smoke/X-tape, pre-1975 stock-chart hard block, pre-1975 household asset feedback label, 4-regime venues & PlayingStage split', () => {
+    // 1. Korean War & pre-1975 upheaval weather detection
+    expect(isKoreanWarYear(1949)).toBe(false);
+    for (const y of [1950, 1951, 1952, 1953]) expect(isKoreanWarYear(y)).toBe(true);
+    expect(isKoreanWarYear(1954)).toBe(false);
+    expect(isHistoricUpheavalYear(1952, 'rate_shock')).toBe(true);
+    expect(isHistoricUpheavalYear(1943, 'sideways')).toBe(true);
+    expect(isHistoricUpheavalYear(1918, 'expansion')).toBe(false);
+    expect(isHistoricUpheavalYear(2020, 'crash')).toBe(false);
+    expect(deriveWeatherKind({ age: 10, year: 1952, marketRegime: 'rate_shock', atmosphere: 'calm' })).toBe('wartime');
+    expect(deriveWeatherKind({ age: 10, year: 1950, marketRegime: 'crash', atmosphere: 'calm' })).toBe('storm');
+    expect(deriveWeatherKind({ age: 10, year: 1943, marketRegime: 'sideways', atmosphere: 'calm' })).toBe('overcast');
+    expect(deriveWeatherKind({ age: 24, year: 1918, marketRegime: 'expansion', atmosphere: 'calm' })).toBe('clear');
+
+    // 2. Deterministic seed=662 (born 1942) -> doljabi (abacus) -> 1952 age-10 Korean War school screen
+    const warBirth = generateBirthProfile(662);
+    expect(warBirth.profile.birthYear).toBe(1942);
+    const warStart = startPlayingLife(buildLifeStateFromProfile(warBirth.profile, warBirth.nextRngState, 'birth'));
+    const openingChoices = getVisibleChoices(warStart.currentEvent!, warStart, warStart.currentMarket);
+    const abacusChoice = openingChoices.find((c) => c.id.includes('abacus')) ?? openingChoices[1]!;
+    const war1952 = resolveYearlyChoice(warStart, abacusChoice.id);
+    expect(war1952.year).toBe(1952);
+    expect(war1952.age).toBe(10);
+    const warLoc = deriveStageLocationForEvent(war1952.currentEvent, war1952);
+    expect(warLoc).toBe('school');
+    const doljabiReaction = deriveStageReactionFromEventChoice(warStart, war1952, 1);
+    expect(doljabiReaction.pose).not.toBe('chart_check');
+    expect(doljabiReaction.bubbleIcon).not.toBe('chart');
+    expect(doljabiReaction.lighting).not.toBe('screen_glow');
+    expect(doljabiReaction.fx).not.toBe('chart_surge');
+    expect(doljabiReaction.fx).not.toBe('chart_crash');
+
+    const war1952Spec = deriveDioramaSceneFromState(war1952, {
+      atmosphere: 'calm',
+      reaction: doljabiReaction,
+      location: warLoc,
+    });
+    expect(war1952Spec.eraTier).toBe('historic');
+    expect(war1952Spec.weather).toBe('wartime');
+    const war1952Html = renderToStaticMarkup(
+      React.createElement(InvestorLifeDioramaStage, { spec: war1952Spec, variant: 'living' }),
+    );
+    expect(war1952Html).toContain('data-wartime="true"');
+    expect(war1952Html).toContain('data-weather="wartime"');
+    expect(war1952Html).toContain('data-stage-location="school"');
+    expect(war1952Html).toContain('data-il-venue-wartime="true"');
+    expect(war1952Html).toContain('data-il-wartime-tape="true"');
+    expect(war1952Html).toContain('data-il-wartime-smoke="true"');
+    expect(war1952Html).toContain('data-il-wartime-wear="true"');
+    expect(war1952Html).toContain('data-il-historic-stove="true"');
+    expect(war1952Html).toContain('data-il-sky-mood="wartime"');
+    expect(war1952Html).not.toContain('<text');
+    expect(war1952Html).not.toContain('data-il-bubble-icon="chart"');
+    expect(war1952Html).not.toContain('data-il-fx-layer="chart_surge"');
+    expect(war1952Html).not.toContain('data-il-fx-layer="chart_crash"');
+    // Rustic historic school removes modern globe (cx=92,cy=34,r=14) & modern round wall clock (cx=616,cy=108,r=21)
+    expect(war1952Html).not.toContain('cx="92" cy="34" r="14"');
+    expect(war1952Html).not.toContain('cx="616" cy="108" r="21"');
+    // Notice board right edge (542 + 74 = 616) clears stovepipe left edge (556 + 84 = 640) by 24px
+    expect(war1952Html).toContain('translate(542, 88)');
+    expect(war1952Html).toContain('width="74"');
+
+    // 3. All 10 historic venues across 1920 peacetime vs 1952 wartime produce 20 distinct zero-<text> SVGs
+    const modernBirth = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(modernBirth.profile, modernBirth.nextRngState, 'birth'));
+    const historicSvgs = new Set<string>();
+    const windowedHistoric = new Set<DioramaStageLocation>([
+      'school',
+      'office',
+      'market_floor',
+      'contract_office',
+      'bio_lab',
+      'cafe_street',
+      'clinic',
+      'airport',
+    ]);
+    for (const loc of EXTERNAL_STAGE_LOCATION_IDS) {
+      const peaceSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1920 }, { location: loc }),
+          DIORAMA_CSS_PALETTE,
+          `c12-1920-${loc}`,
+        ),
+      });
+      const warSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1952 }, { location: loc }),
+          DIORAMA_CSS_PALETTE,
+          `c12-1952-${loc}`,
+        ),
+      });
+      expect(peaceSvg).not.toContain('<text');
+      expect(warSvg).not.toContain('<text');
+      expect(peaceSvg).not.toContain('data-il-wartime-tape');
+      expect(peaceSvg).not.toContain('data-il-wartime-smoke');
+      expect(warSvg).toContain('data-il-venue-wartime="true"');
+      if (windowedHistoric.has(loc)) {
+        expect(warSvg, `Expected wartime X-tape on 1952 ${loc}`).toContain('data-il-wartime-tape="true"');
+      }
+      historicSvgs.add(peaceSvg);
+      historicSvgs.add(warSvg);
+    }
+    expect(historicSvgs.size).toBe(EXTERNAL_STAGE_LOCATION_IDS.length * 2);
+
+    // 4. Hard block of pre-1975 stock chart pad, polyline bubble, screen_glow & chart_surge/chart_crash across all layers
+    const state1952Adult = {
+      ...baseState,
+      age: 28,
+      year: 1952,
+      career: 'sme_office' as const,
+      stats: { ...baseState.stats, literacy: 60 },
+      habitTraces: { ...createEmptyHabitTraces(), financeInvest: 8 },
+    };
+    const preset1952 = deriveStageReactionFromPortfolioPreset(state1952Adult, state1952Adult, '균형', 1);
+    expect(preset1952.pose).toBe('desk_work');
+    expect(preset1952.bubbleIcon).not.toBe('chart');
+    expect(preset1952.lighting).toBe('cozy_lamp');
+    expect(preset1952.fx).toBe('focus_sparks');
+
+    const hubStudy1952 = deriveStageReactionFromHubAction(state1952Adult, state1952Adult, 'growth_study_finance', 1);
+    expect(hubStudy1952.pose).toBe('desk_work');
+    expect(hubStudy1952.bubbleIcon).not.toBe('chart');
+    expect(hubStudy1952.fx).toBe('focus_sparks');
+
+    const crisisEntry1952 = resolveEventEntryStageParams({
+      eventLocation: 'market_floor',
+      atmosphere: 'crisis',
+      stageReaction: null,
+      year: 1952,
+    });
+    expect(crisisEntry1952.fx).toBe('storm_flash');
+    expect(deriveHoverPreviewForHubAction('growth_study_finance', { career: 'sme_office', year: 1952 }).lighting).toBe('cozy_lamp');
+
+    const forcedPre1975Spec = deriveDioramaSceneFromState(state1952Adult, {
+      location: 'school',
+      fx: 'chart_surge',
+      reaction: {
+        reactionKey: 'forced-1952',
+        activity: 'finance_chart',
+        pose: 'chart_check',
+        characterXOffset: -72,
+        lighting: 'screen_glow',
+        visitor: 'none',
+        bubbleIcon: 'chart',
+        summaryTitle: '테스트',
+        summaryDetail: '테스트',
+        tone: 'positive',
+        fx: 'chart_crash',
+      },
+    });
+    expect(forcedPre1975Spec.reaction?.pose).toBe('desk_work');
+    expect(forcedPre1975Spec.reaction?.bubbleIcon).toBe('sparkle');
+    expect(forcedPre1975Spec.reaction?.lighting).toBe('cozy_lamp');
+    expect(forcedPre1975Spec.fx).toBe('focus_sparks');
+
+    const directChar1952 = serializeSvgTreeToString({
+      viewBox: '-42 -96 84 102',
+      width: 84,
+      height: 102,
+      nodes: [
+        buildCharacterNodes(
+          {
+            avatar: { gender: 'male', hair: 'short', faceDetail: 'none' },
+            age: 11,
+            year: 1952,
+            ageStage: 'child',
+            outfit: 'kid_hanbok',
+            mood: 'focused',
+            bioAugmentLevel: 0,
+            pose: 'chart_check',
+            bubbleIcon: 'chart',
+            x: 0,
+            y: 0,
+            isProtagonist: true,
+          },
+          DIORAMA_CSS_PALETTE,
+        ),
+      ],
+    });
+    expect(directChar1952).not.toContain('data-il-bubble-icon="chart"');
+    expect(directChar1952).toContain('data-il-bubble-icon="sparkle"');
+
+    const fx1952Surge = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaFxNodes('chart_surge', 'k1', DIORAMA_CSS_PALETTE, 1952),
+    });
+    const fx1952Crash = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaFxNodes('chart_crash', 'k2', DIORAMA_CSS_PALETTE, 1952),
+    });
+    expect(fx1952Surge).toContain('data-il-fx-layer="focus_sparks"');
+    expect(fx1952Crash).toContain('data-il-fx-layer="storm_flash"');
+
+    // Modern 2018 still renders chart_surge / chart_crash normally
+    const fx2018Surge = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaFxNodes('chart_surge', 'k3', DIORAMA_CSS_PALETTE, 2018),
+    });
+    expect(fx2018Surge).toContain('data-il-fx-layer="chart_surge"');
+
+    // Pre-1975 home stance wall & finance-3 habit prop replace modern stock monitors/charts
+    const pre1975WallSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildAssetStanceWallNodes({ ...forcedPre1975Spec, stanceId: 'aggressive', netWorthMan: 25_000 }, DIORAMA_CSS_PALETTE),
+    });
+    expect(pre1975WallSvg).not.toContain('12,48 28,36 42,42 58,22 74,28 92,14');
+    const pre1975Fin3Svg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildHabitTracePropsNodes(forcedPre1975Spec, DIORAMA_CSS_PALETTE),
+    });
+    expect(pre1975Fin3Svg).not.toContain('108,425 113,421 118,423 124,416');
+
+    // 5. Turn feedback pre-1975 / childhood "투자" -> "가계 자산" label (zero decorative punctuation)
+    const warTransition = {
+      fromYear: 1941,
+      toYear: 1952,
+      yearsElapsed: 11,
+      fromAge: 0,
+      toAge: 11,
+      eventTitle: '첫 돌잡이',
+      choiceLabel: '주판알을 먼저 쥐어 보기',
+      outcomeText: '주판알을 쥐었습니다.',
+      netWorthDeltaMan: -22,
+      choiceNetWorthDeltaMan: 0,
+      marketCompoundDeltaMan: -22,
+      cashflowDeltaMan: 0,
+      incomeDeltaMan: 0,
+      livingCostDeltaMan: 0,
+      statDeltas: { career: 0, literacy: 6, health: 0, happiness: 0 },
+    };
+    const warParts = buildTurnDeltaBreakdownParts(warTransition);
+    const warMarketPart = warParts.find((p) => p.id === 'market');
+    expect(warMarketPart?.label).toBe('1941~1951년 가계 자산');
+    expect(warMarketPart?.valueText).toBe('-22만');
+    expect(compactBreakdownLabel(warMarketPart!.label)).toBe('41~51년 가계 자산');
+    const warFormatted = formatTurnDeltaBreakdown(warTransition) ?? '';
+    expect(warFormatted).toContain('1941~1951년 가계 자산 -22만');
+    expect(warFormatted).not.toContain('투자');
+    expect(warFormatted).not.toMatch(/[·—:]/);
+
+    const feedbackBarHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeTurnFeedbackBar, { transition: warTransition }),
+    );
+    expect(feedbackBarHtml).toContain('41~51년 가계 자산');
+    expect(feedbackBarHtml).not.toContain('투자');
+
+    const modernChildBreakdown = formatTurnDeltaBreakdown({
+      ...warTransition,
+      fromYear: 2012,
+      toYear: 2022,
+      yearsElapsed: 10,
+      toAge: 10,
+    });
+    expect(modernChildBreakdown).toContain('가계 자산');
+    expect(modernChildBreakdown).not.toContain('투자');
+
+    const modernAdultBreakdown = formatTurnDeltaBreakdown({
+      ...warTransition,
+      fromYear: 2018,
+      toYear: 2023,
+      yearsElapsed: 5,
+      toAge: 35,
+    });
+    expect(modernAdultBreakdown).toContain('2018~2022년 투자');
+
+    // 6. 4-regime variations on market_floor & office in historic (1952) & modern (2018)
+    for (const loc of ['market_floor', 'office'] as const) {
+      for (const yr of [1952, 2018]) {
+        const regimeSvgs = new Set<string>();
+        for (const regime of ['expansion', 'sideways', 'rate_shock', 'crash'] as const) {
+          const expectedTone = regime === 'sideways' ? 'steady' : regime;
+          const svg = serializeSvgTreeToString({
+            viewBox: DIORAMA_VIEWBOX,
+            width: 720,
+            height: 480,
+            nodes: buildDioramaSvgTree(
+              deriveDioramaSceneFromState(
+                { ...baseState, age: 34, year: yr, currentMarket: { ...baseState.currentMarket, regime } },
+                { location: loc },
+              ),
+              DIORAMA_CSS_PALETTE,
+              `c12-${loc}-${yr}-${regime}`,
+            ),
+          });
+          expect(svg).toContain(`data-il-venue-regime="${expectedTone}"`);
+          regimeSvgs.add(svg);
+        }
+        expect(regimeSvgs.size, `Expected 4 distinct regime SVGs for ${loc} (${yr})`).toBe(4);
+      }
+    }
+
+    // 7. Cycle 12 structural split: InvestorLifePlayingStage.tsx < 700 lines & delegates to InvestorLifeEventPanel
+    const playingStageSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/investor-life/InvestorLifePlayingStage.tsx', import.meta.url)),
+      'utf-8',
+    );
+    expect(playingStageSrc.split(/\r?\n/).length).toBeLessThan(700);
+    expect(playingStageSrc).toContain('InvestorLifeEventPanel');
+
+    // 8. Deep regression locks: park_gym visible sky (clear/wartime/storm/night), single wartime storm sky-mood,
+    //    1950-1953 home X-tape, pre-1975 home startup/trader/vest/hover-glyph/screen_glow guards,
+    //    narrow-window sun/cloud clearance, clean SVG <g> (zero transform=""), and ChronicleList childhood label
+    const parkClearSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1920 }, { location: 'park_gym' }),
+        DIORAMA_CSS_PALETTE,
+        'c12-park-clear',
+      ),
+    });
+    expect(parkClearSvg).toContain('cx="668" cy="38" r="13"');
+    expect(parkClearSvg).not.toContain('cx="1368"');
+
+    const parkWarSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1952 }, { location: 'park_gym' }),
+        DIORAMA_CSS_PALETTE,
+        'c12-park-war',
+      ),
+    });
+    expect(parkWarSvg).toContain('data-il-sky-mood="wartime"');
+    expect(parkWarSvg).not.toContain('-205.5');
+    expect(parkWarSvg).not.toContain('transform=""');
+
+    const parkWarStormSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          { ...baseState, age: 30, year: 1950 },
+          { location: 'park_gym', atmosphere: 'crisis' },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c12-park-storm',
+      ),
+    });
+    expect(parkWarStormSvg.match(/data-il-sky-mood="wartime"/g) ?? []).toHaveLength(1);
+    expect(parkWarStormSvg).not.toContain('y1="-405"');
+    expect(parkWarStormSvg).toContain('y1="15"');
+
+    const parkNightSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          { ...baseState, age: 30, year: 1952 },
+          {
+            location: 'park_gym',
+            reaction: {
+              reactionKey: 'park-night',
+              activity: 'study_focus',
+              pose: 'stand',
+              characterXOffset: 0,
+              lighting: 'night_study',
+              visitor: 'none',
+              bubbleIcon: 'none',
+              summaryTitle: '',
+              summaryDetail: '',
+              tone: 'neutral',
+            },
+          },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c12-park-night',
+      ),
+    });
+    expect(parkNightSvg).toContain('M 672 27 A 11.5');
+    expect(parkNightSvg).not.toContain('M 1372 -393');
+
+    // 1950-1953 home scenes (both hanok_floor and owned_home) render wartime X-tape & smoke; 1948 peacetime home does not
+    for (const housing of ['parents', 'owner'] as const) {
+      const homeWarSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1952, housing }, { location: 'home' }),
+          DIORAMA_CSS_PALETTE,
+          `c12-home-1952-${housing}`,
+        ),
+      });
+      expect(homeWarSvg, `1952 home (${housing}) must include wartime X-tape`).toContain('data-il-wartime-tape="true"');
+      expect(homeWarSvg, `1952 home (${housing}) must include wartime smoke`).toContain('data-il-wartime-smoke="true"');
+      expect(homeWarSvg).not.toContain('transform=""');
+    }
+    const home1948Svg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1948, housing: 'owner' }, { location: 'home' }),
+        DIORAMA_CSS_PALETTE,
+        'c12-home-1948',
+      ),
+    });
+    expect(home1948Svg).not.toContain('data-il-wartime-tape');
+    expect(home1948Svg).not.toContain('data-il-wartime-smoke');
+
+    // Pre-1975 home scenes with startup_founder / fulltime_trader and 1965 trader_vest contain zero stock polyline charts
+    for (const career of ['startup_founder', 'fulltime_trader'] as const) {
+      const preHomeCareerSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(
+            { ...baseState, age: 32, year: 1965, career, housing: 'owner' },
+            { location: 'home' },
+          ),
+          DIORAMA_CSS_PALETTE,
+          `c12-pre1975-home-${career}`,
+        ),
+      });
+      expect(preHomeCareerSvg, `Pre-1975 home (${career}) must not draw stock polyline charts`).not.toContain('<polyline');
+    }
+
+    // Direct pre-1975 stage render sanitizes data-* attributes & replaces market_floor hover chart arrow with balance scale
+    const rawPre1975StageHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeDioramaStage, {
+        spec: {
+          ...forcedPre1975Spec,
+          fx: 'chart_surge',
+          reaction: {
+            ...forcedPre1975Spec.reaction!,
+            pose: 'chart_check',
+            lighting: 'screen_glow',
+            bubbleIcon: 'chart',
+          },
+        },
+        variant: 'living',
+        hoverPreview: { actionId: 'growth_study_finance', location: 'market_floor', lighting: 'cozy_lamp' },
+      }),
+    );
+    expect(rawPre1975StageHtml).toContain('data-pose="desk_work"');
+    expect(rawPre1975StageHtml).toContain('data-lighting="cozy_lamp"');
+    expect(rawPre1975StageHtml).toContain('data-stage-fx="focus_sparks"');
+    expect(rawPre1975StageHtml).toContain('M 12 5 V 19 M 6 9 H 18');
+    expect(rawPre1975StageHtml).not.toContain('M 5 15 L 9.5 11 L 13 13 L 19 6.5');
+
+    // Narrow clerestory window in 1920 market_floor keeps sun strictly right of muntin x=67 & cloud left of x=67
+    const mf1920Svg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 30, year: 1920 }, { location: 'market_floor' }),
+        DIORAMA_CSS_PALETTE,
+        'c12-mf-1920',
+      ),
+    });
+    expect(mf1920Svg).toContain('cx="88.3" cy="96" r="7.5"');
+    expect(mf1920Svg).not.toContain('cx="56" cy="108"');
+    expect(mf1920Svg).not.toContain('transform=""');
+
+    // InvestorLifeChronicleList passes toAge so modern childhood entries consistently show "가계 자산" (never "투자")
+    const modernChildChronicleHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChronicleList, {
+        chronicle: [
+          {
+            age: 0,
+            year: 2012,
+            yearsElapsed: 10,
+            eventId: 'opening_doljabi',
+            eventTitle: '첫 돌잡이',
+            choiceLabel: '주판알 쥐기',
+            outcomeText: '주판알을 쥐었습니다.',
+            netWorthMan: 100,
+            netWorthDeltaMan: -22,
+            choiceNetWorthDeltaMan: 0,
+            marketCompoundDeltaMan: -22,
+            cashflowDeltaMan: 0,
+            isMilestone: false,
+            statDeltas: { career: 0, literacy: 4, happiness: 0, health: 0 },
+          },
+        ],
+      }),
+    );
+    expect(modernChildChronicleHtml).toContain('가계 자산');
+    expect(modernChildChronicleHtml).not.toContain('투자');
+
+    // CSS --f1 isolation lock: [data-il-reaction-key] explicitly resets --f1 so it never inherits .il-stage-rig zoom
+    const ilCssSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)),
+      'utf-8',
+    );
+    expect(ilCssSrc).toMatch(/\[data-il-reaction-key\]\s*\{[^}]*--f1:\s*scale\(1\)/);
+  });
+
+  it('Cycle 13 invariants: epilogue independent lazy chunk, <720-line splits, outdoor park_gym nocturnal lighting, multi-era 1965-2072 authenticity & hub-deck prose parity', () => {
+    // 1. astro.config.mjs restores independent investor-life-epilogue lazy chunk & keeps EpilogueErrorBoundary in birth shell
+    const astroCfg = fs.readFileSync(
+      fileURLToPath(new URL('../astro.config.mjs', import.meta.url)),
+      'utf-8',
+    );
+    const epiMatch = astroCfg.match(/InvestorLifeEpilogueStage\.tsx[\s\S]{0,600}return '([^']+)'/);
+    expect(epiMatch?.[1]).toBe('investor-life-epilogue');
+    const boundaryMatch = astroCfg.match(/EpilogueErrorBoundary\.tsx[\s\S]{0,300}return '([^']+)'/);
+    expect(boundaryMatch?.[1]).toBe('investor-life-birth');
+    const skyMatch = astroCfg.match(/diorama-sky-lighting\.ts[\s\S]{0,600}return '([^']+)'/);
+    expect(skyMatch?.[1]).toBe('investor-life-stage-shared');
+    const shareChartMatch = astroCfg.match(/share-card-chart-canvas\.ts[\s\S]{0,120}return '([^']+)'/);
+    expect(shareChartMatch?.[1]).toBe('investor-life-share-card');
+
+    // If production dist/_astro exists, verify independent epilogue chunk & zero static import from birth/play-runtime
+    const distAstroDir = fileURLToPath(new URL('../dist/_astro', import.meta.url));
+    if (fs.existsSync(distAstroDir)) {
+      const files = fs.readdirSync(distAstroDir);
+      const epiFile = files.find((f) => f.startsWith('investor-life-epilogue.') && f.endsWith('.js'));
+      const birthFile = files.find((f) => f.startsWith('investor-life-birth.') && f.endsWith('.js'));
+      const playFile = files.find((f) => f.startsWith('play-runtime-entry.') && f.endsWith('.js'));
+      expect(epiFile).toBeTruthy();
+      if (birthFile && epiFile) {
+        const birthSrc = fs.readFileSync(`${distAstroDir}/${birthFile}`, 'utf-8');
+        expect(birthSrc).not.toContain(`from"./${epiFile}"`);
+      }
+      if (playFile && epiFile) {
+        const playSrc = fs.readFileSync(`${distAstroDir}/${playFile}`, 'utf-8');
+        expect(playSrc).not.toContain(`from"./${epiFile}"`);
+      }
+    }
+
+    // 2. Preemptive <720-line modularization guards on avatar-diorama, diorama-venues-shared & share-card-canvas
+    for (const rel of [
+      '../src/lib/investor-life/avatar-diorama.ts',
+      '../src/lib/investor-life/diorama-venues-shared.ts',
+      '../src/lib/investor-life/share-card-canvas.ts',
+    ]) {
+      const lineCount = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8').split(/\r?\n/).length;
+      expect(lineCount, `${rel} must remain buffered below 720 lines`).toBeLessThan(720);
+    }
+
+    // 3. Outdoor park_gym nighttime (night_study) & cozy_lamp lighting: zero floating indoor ceiling cone
+    const birth = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(birth.profile, birth.nextRngState, 'birth'));
+    const mkParkSvg = (year: number, lighting: 'night_study' | 'cozy_lamp') =>
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(
+            { ...baseState, age: year >= 2056 ? 95 : 30, year, bioAugmentLevel: year >= 2056 ? 3 : 0 },
+            {
+              location: 'park_gym',
+              reaction: {
+                reactionKey: `c13-park-${year}-${lighting}`,
+                activity: lighting === 'night_study' ? 'study_focus' : 'rest_tea',
+                pose: 'stand',
+                characterXOffset: 0,
+                lighting,
+                visitor: 'none',
+                bubbleIcon: 'none',
+                summaryTitle: '테스트',
+                summaryDetail: '테스트',
+                tone: 'neutral',
+                location: 'park_gym',
+              },
+            },
+          ),
+          DIORAMA_CSS_PALETTE,
+          `c13-park-${year}-${lighting}`,
+        ),
+      });
+
+    for (const yr of [1952, 1965, 1997, 2026, 2072]) {
+      const nightSvg = mkParkSvg(yr, 'night_study');
+      expect(nightSvg, `park_gym ${yr} night_study must not draw indoor ceiling cone`).not.toContain('M 308 42');
+      expect(nightSvg, `park_gym ${yr} night_study must emit seamless full-bleed diagonal moonlight`).toContain('M 872 -420 L 956 -420 L 435 600 L 259 600 Z');
+      if (yr >= 1975) {
+        expect(nightSvg, `park_gym ${yr} night_study must emit arched park streetlamp cone`).toContain('M 148 208 L 172 208 L 238 386 A 78 16 0 0 1 82 386 Z');
+        expect(nightSvg, `park_gym ${yr} night_study must emit concentric streetlamp ground pool`).toContain('cx="160" cy="386"');
+      } else {
+        expect(nightSvg, `historic park_gym ${yr} must not emit modern globe streetlamp cone`).not.toContain('M 148 208');
+      }
+      const cozySvg = mkParkSvg(yr, 'cozy_lamp');
+      expect(cozySvg, `park_gym ${yr} cozy_lamp must not draw floating ceiling cone`).not.toContain('M 302 42');
+      expect(cozySvg, `park_gym ${yr} cozy_lamp must not blaze midday streetlamp cone`).not.toContain('M 148 208');
+      if (yr === 1952) {
+        expect(cozySvg, 'wartime 1952 park_gym cozy_lamp must not cast sunny golden shaft through smoke').not.toContain('M 710 -420');
+      } else {
+        expect(cozySvg, `non-wartime park_gym ${yr} cozy_lamp must extend full-bleed warm shaft to y=600`).toContain('M 710 -420 L 910 -420 L 447 600 L 200 600 Z');
+      }
+    }
+
+    // 4. Multi-era 1952-2072 visual authenticity locks across home & venues
+    const renderEraLoc = (
+      year: number,
+      loc: DioramaStageLocation,
+      extra?: Partial<typeof baseState>,
+    ) =>
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(
+            {
+              ...baseState,
+              age: year >= 2056 ? 110 : 32,
+              year,
+              bioAugmentLevel: year >= 2056 ? 3 : 0,
+              stats: { ...baseState.stats, health: 80, happiness: 76 },
+              ...extra,
+            },
+            { location: loc },
+          ),
+          DIORAMA_CSS_PALETTE,
+          `c13-${year}-${loc}`,
+        ),
+      });
+
+    // 4a. Pre-1975 home fitness prop uses woven straw mat + wooden jump rope (no modern rolled yoga mat / iron dumbbell)
+    const home1952 = renderEraLoc(1952, 'home');
+    expect(home1952).toContain('M 56 20 Q 68 8 80 20');
+    expect(home1952).not.toContain('x="0" y="8" width="46" height="15" rx="7"');
+    const home2026 = renderEraLoc(2026, 'home');
+    expect(home2026).toContain('x="0" y="8" width="46" height="15" rx="7"');
+
+    // 4b. 2072 future bio_sanctuary solo shelf replaces retro 1970s vinyl LP disc with bio-glass shelf & hovering orb
+    const home2072 = renderEraLoc(2072, 'home', { housing: 'owner', cashMan: 50000 });
+    expect(home2072).not.toContain('cx="70" cy="13" r="10"');
+    expect(home2072).toContain('cx="72" cy="11" r="10"');
+
+    // 4c. School: 1975/1988/1997 use fluorescent tube light; 2008/2026 use LCD beam projector; dark-safe inner chalkboard slate
+    for (const yr of [1975, 1988, 1997]) {
+      const sch = renderEraLoc(yr, 'school');
+      expect(sch, `school ${yr} must use fluorescent ceiling tube`).toContain('x="304" y="26" width="112" height="8"');
+      expect(sch, `school ${yr} must not mount modern LCD projector`).not.toContain('x="336" y="24" width="48" height="14"');
+      expect(sch, `school ${yr} chalkboard must keep dark-safe 0.42 slate fill-opacity`).toContain('fill-opacity="0.42"');
+    }
+    for (const yr of [2008, 2026]) {
+      expect(renderEraLoc(yr, 'school')).toContain('x="336" y="24" width="48" height="14"');
+    }
+
+    // 4d. Office: 1975 mechanical typewriter, 1988/1997 chunky CRT, 2008/2026 slim LCD
+    const off1975 = renderEraLoc(1975, 'office');
+    expect(off1975).toContain('x="18" y="24" width="34" height="16"');
+    expect(off1975).not.toContain('x="12" y="14" width="56" height="36"');
+    const off1997 = renderEraLoc(1997, 'office');
+    expect(off1997).toContain('x="16" y="18" width="44" height="24"');
+    const off2026 = renderEraLoc(2026, 'office');
+    expect(off2026).toContain('x="12" y="14" width="56" height="36"');
+
+    // 4e. Market floor: 1975 vintage desk console + analog right pedestal (zero flat LCD); 1997 beige CRT pedestal; 2072 bio-glass pedestal
+    const mf1975 = renderEraLoc(1975, 'market_floor');
+    expect(mf1975).toContain('cx="78" cy="46" r="6"');
+    expect(mf1975).toContain('M 54 44 Q 62 50 74 46');
+    expect(mf1975).not.toContain('x="74" y="14" width="56" height="34"');
+    expect(mf1975).not.toContain('x="34" y="18" width="56" height="36"');
+    const mf1997 = renderEraLoc(1997, 'market_floor');
+    expect(mf1997).toContain('x="34" y="18" width="56" height="36" rx="4" fill="var(--il-dio-wall-alt');
+    const mf2072 = renderEraLoc(2072, 'market_floor');
+    expect(mf2072).toContain('x="34" y="18" width="56" height="36" rx="8" fill="var(--il-dio-sky-bio');
+    expect(renderEraLoc(2026, 'market_floor')).toContain('x="74" y="14" width="56" height="34"');
+
+    // 4f. Airport: 1975/1988 classic hardside top-handle suitcase (no telescoping roller wheels); 1997+ modern roller carry-on
+    for (const yr of [1975, 1988]) {
+      const air = renderEraLoc(yr, 'airport');
+      expect(air, `airport ${yr} must use classic hardside suitcase`).toContain('M 33 50 C 33 38 57 38 57 50');
+      expect(air, `airport ${yr} must not draw post-1990 roller wheels`).not.toContain('cx="26" cy="111" r="4"');
+    }
+    expect(renderEraLoc(1997, 'airport')).toContain('cx="26" cy="111" r="4"');
+
+    // 4g. Bio lab: 1975-2026 modern reagent glassware cabinet; sci-fi bio pod reserved strictly for future (2072)
+    for (const yr of [1975, 1988, 1997, 2008, 2026]) {
+      const lab = renderEraLoc(yr, 'bio_lab');
+      expect(lab, `modern bio_lab ${yr} must use stainless reagent cabinet`).toContain('x="12" y="26" width="94" height="136"');
+      expect(lab, `modern bio_lab ${yr} must not render future sci-fi bio pod`).not.toContain('M 14 162 L 14 60 C 14 20');
+    }
+    expect(renderEraLoc(2072, 'bio_lab')).toContain('M 14 162 L 14 60 C 14 20');
+
+    // 4h. Zero <text> & zero empty transform across all 7 audited eras x 11 locations + CSS landscape cascade lock
+    for (const yr of [1965, 1975, 1988, 1997, 2008, 2026, 2072]) {
+      for (const loc of ['home', ...EXTERNAL_STAGE_LOCATION_IDS] as const) {
+        const svg = renderEraLoc(yr, loc);
+        expect(svg, `${yr} ${loc} must contain zero SVG <text>`).not.toContain('<text');
+        expect(svg, `${yr} ${loc} must contain zero empty transform`).not.toContain('transform=""');
+      }
+    }
+    const c13Css = fs.readFileSync(fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)), 'utf-8');
+    expect(c13Css).toContain('[data-il-tablet-col] { width: 100%; max-width: 624px; margin: auto; flex: 0 1 auto; }');
+    expect(c13Css.indexOf('[data-il-story-flow] { margin-block: 0; }')).toBeGreaterThan(
+      c13Css.indexOf('[data-il-tablet-col] { width: 100%;'),
+    );
+  });
+
+  it('Cycle 14 invariants: <680-line splits, 1975-1987 manual chalk market_floor vs 1988+ computerized, 1900-1949 non-wartime & 1966-1974 industrialization authenticity', () => {
+    // 1. Preemptive <680-line modularization & chunk registration locks
+    for (const rel of [
+      '../src/components/investor-life/InvestorLifeEpilogueStage.tsx',
+      '../src/lib/investor-life/diorama-venues-work.ts',
+      '../src/lib/investor-life/diorama-venues-finance.ts',
+      '../src/lib/investor-life/diorama-venues-life.ts',
+    ]) {
+      const lineCount = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8').split(/\r?\n/).length;
+      expect(lineCount, `${rel} must remain buffered <= 680 lines`).toBeLessThanOrEqual(680);
+    }
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    expect(astroCfg).toContain("clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueReviewGrid.tsx')");
+    expect(astroCfg).toContain("clean.endsWith('/src/lib/investor-life/diorama-venues-finance.ts')");
+
+    const birth = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(birth.profile, birth.nextRngState, 'birth'));
+    const renderScene = (
+      year: number,
+      loc: DioramaStageLocation,
+      extra?: Partial<typeof baseState>,
+    ) =>
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(
+            {
+              ...baseState,
+              age: loc === 'school' ? 12 : 32,
+              year,
+              career: loc === 'school' ? 'student' : 'sme_office',
+              stats: { ...baseState.stats, health: 78, happiness: 72 },
+              ...extra,
+            },
+            { location: loc },
+          ),
+          DIORAMA_CSS_PALETTE,
+          `c14-${year}-${loc}`,
+        ),
+      });
+
+    // 2. 1975~1987 pre-computerization market_floor uses handwritten chalk/wood board (4 distinct regimes, zero 3-panel LED screen); 1988+ uses electronic board
+    for (const yr of [1975, 1980, 1984, 1987]) {
+      const regimeSvgs = new Set<string>();
+      for (const regime of ['expansion', 'sideways', 'rate_shock', 'crash'] as const) {
+        const svg = renderScene(yr, 'market_floor', {
+          currentMarket: { ...baseState.currentMarket, year: yr, regime },
+        });
+        expect(svg, `${yr} ${regime} market_floor must render manual chalkboard`).toContain('data-il-manual-quote-board="true"');
+        expect(svg, `${yr} ${regime} market_floor must not render 1988+ 3-panel digital screen`).not.toContain('x="102" y="58" width="516" height="174"');
+        expect(svg, `${yr} ${regime} market_floor must keep dark-safe 0.62 chalkboard slate`).toContain('fill-opacity="0.62"');
+        regimeSvgs.add(svg);
+      }
+      expect(regimeSvgs.size, `${yr} manual market_floor must vary across all 4 regimes`).toBe(4);
+    }
+    for (const yr of [1988, 1997, 2026]) {
+      const svg = renderScene(yr, 'market_floor');
+      expect(svg, `${yr} market_floor must render computerized 3-panel screen`).toContain('x="102" y="58" width="516" height="174"');
+      expect(svg, `${yr} market_floor must not render pre-1988 manual board`).not.toContain('data-il-manual-quote-board');
+    }
+
+    // 3. 1900~1949 non-wartime & 1952 wartime historical locks: overcast 1905 no golden sunbeam (including park_gym cozy_lamp), pre-1956 home(owner/rich/jeonse) hanok_floor & zero luxury chandelier/monstera, pre-1975 freelancer no modern architect lamp, dark-safe deed roofs, pre-1927 cafe no radio, 1946 market skyline
+    for (const loc of ['home', 'school', 'office'] as const) {
+      const svg1905 = renderScene(1905, loc, { housing: 'owner', cashMan: 25000 });
+      expect(svg1905, `1905 overcast ${loc} must render overcast mood`).toContain('data-il-sky-mood="overcast"');
+      expect(svg1905, `1905 overcast ${loc} must not cast golden ochre sunbeam`).not.toContain('fill="var(--il-dio-ochre, #C89C5C)" fill-opacity="0.06"');
+    }
+    const park1905Cozy = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState(
+          { ...baseState, age: 30, year: 1905, stats: { ...baseState.stats, health: 78, happiness: 72 } },
+          {
+            location: 'park_gym',
+            reaction: {
+              reactionKey: 'c14-1905-park-cozy',
+              activity: 'rest_tea',
+              pose: 'stand',
+              characterXOffset: 0,
+              lighting: 'cozy_lamp',
+              visitor: 'none',
+              bubbleIcon: 'none',
+              summaryTitle: '테스트',
+              summaryDetail: '테스트',
+              tone: 'neutral',
+              location: 'park_gym',
+            },
+          },
+        ),
+        DIORAMA_CSS_PALETTE,
+        'c14-1905-park-cozy',
+      ),
+    });
+    expect(park1905Cozy, '1905 overcast park_gym cozy_lamp must not cast sunny shaft').not.toContain('M 710 -420');
+
+    for (const yr of [1905, 1920, 1935, 1946, 1952]) {
+      expect(deriveRoomTier({ year: yr, housing: 'owner', netWorthMan: 120_000, bioAugmentLevel: 0, age: 35 })).toBe('hanok_floor');
+      expect(deriveRoomTier({ year: yr, housing: 'jeonse', netWorthMan: 5_000, bioAugmentLevel: 0, age: 35 })).toBe('hanok_floor');
+      const richOwnerHome = renderScene(yr, 'home', { housing: 'owner', cashMan: 110_000 });
+      expect(richOwnerHome, `${yr} rich home(owner) must use traditional hanok lantern`).toContain('x="344" y="20" width="32" height="26"');
+      expect(richOwnerHome, `${yr} rich home(owner) must never render penthouse chandelier`).not.toContain('x1="312" y1="22" x2="408" y2="22"');
+      expect(richOwnerHome, `${yr} rich home(owner) must never render modern floor lamp + monstera`).not.toContain('translate(556, 206)');
+      expect(richOwnerHome, `${yr} rich home(owner) must use dark-safe p.ink hanok deed roof`).toContain('stroke="var(--il-dio-ink, #2C2925)" stroke-width="2.1"');
+      expect(richOwnerHome, `${yr} home(owner) must use hanok deed frame, not modern blue apartment floorplan`).not.toContain('x="8" y="8" width="80" height="50" fill="var(--il-dio-slate-soft');
+      const freeHome = renderScene(yr, 'home', { housing: 'jeonse', career: 'freelancer' });
+      expect(freeHome, `${yr} freelancer home must not render modern articulated desk lamp`).not.toContain('M 18 58 L 24 24 L 42 18');
+    }
+    const cafe1920 = renderScene(1920, 'cafe_street');
+    const cafe1946 = renderScene(1946, 'cafe_street');
+    expect(cafe1920, 'pre-1927 cafe_street must show ceramic tea jars, no radio').toContain('cx="24" cy="52"');
+    expect(cafe1920, 'pre-1927 cafe_street must not render vacuum-tube radio').not.toContain('x="12" y="42" width="46" height="22"');
+    expect(cafe1946, '1946 cafe_street includes vintage wooden tabletop radio').toContain('x="12" y="42" width="46" height="22"');
+    expect(renderScene(1946, 'office')).not.toBe(renderScene(1920, 'office'));
+
+    // 1975~1987 manual chalkboard coral flip plaque keeps dark-safe faceInk bar & 1975~1984 rotary phone includes handset
+    const mf1978Crash = renderScene(1978, 'market_floor', {
+      currentMarket: { ...baseState.currentMarket, year: 1978, regime: 'crash' },
+    });
+    expect(mf1978Crash, '1978 crash coral flip plaques must use dark-safe faceInk stroke').toContain('stroke="var(--il-dio-face-ink, #26221E)" stroke-width="1.8"');
+    expect(mf1978Crash, '1978 market_floor desk rotary phone must include dark-safe handset bar').toContain('x="62" y="30" width="32" height="4.5"');
+
+    // 4. 1966~1974 industrialization transition locks (1968, 1972)
+    for (const yr of [1968, 1972]) {
+      expect(deriveRoomTier({ year: yr, housing: 'owner', netWorthMan: 120_000, bioAugmentLevel: 0, age: 35 })).toBe('owned_home');
+      const home = renderScene(yr, 'home', { housing: 'monthly_rent' });
+      const richOwnerHome = renderScene(yr, 'home', { housing: 'owner', cashMan: 110_000 });
+      const school = renderScene(yr, 'school');
+      const office = renderScene(yr, 'office');
+      const market = renderScene(yr, 'market_floor');
+      const cafe = renderScene(yr, 'cafe_street');
+      const park = renderScene(yr, 'park_gym');
+      const clinic = renderScene(yr, 'clinic');
+      const airport = renderScene(yr, 'airport');
+      const contract = renderScene(yr, 'contract_office');
+      const bioLab = renderScene(yr, 'bio_lab');
+
+      // Zero 1910s kerosene oil lamp (rx="2.3" ry="4.2") in electrified 1968/1972 school/office/home & zero modern penthouse/blueprint in pre-1975 owner home
+      expect(home, `${yr} electrified home desk must not render kerosene oil lamp`).not.toContain('rx="2.3" ry="4.2"');
+      expect(richOwnerHome, `${yr} rich owner home must not render penthouse chandelier or monstera`).not.toContain('translate(556, 206)');
+      expect(richOwnerHome, `${yr} owner home must use urban slab house deed, not modern blue apartment floorplan`).not.toContain('x="8" y="8" width="80" height="50" fill="var(--il-dio-slate-soft');
+      expect(school, `${yr} school desk must not render kerosene oil lamp`).not.toContain('rx="2.3" ry="4.2"');
+      expect(office, `${yr} office desk must not render kerosene oil lamp`).not.toContain('rx="2.3" ry="4.2"');
+      // Zero stock polylines pre-1975
+      expect(home, `${yr} home must contain zero stock polylines`).not.toContain('<polyline');
+      expect(market, `${yr} market_floor must contain zero stock polylines`).not.toContain('<polyline');
+      // Industrialization transition signature props
+      expect(school, `${yr} school must use hanging fluorescent ceiling tube`).toContain('x="304" y="26" width="112" height="8"');
+      expect(clinic, `${yr} clinic must use hanging fluorescent ceiling tube`).toContain('x="304" y="26" width="112" height="8"');
+      expect(bioLab, `${yr} bio_lab must use hanging fluorescent ceiling tube`).toContain('x="304" y="26" width="112" height="8"');
+      expect(office, `${yr} office must use rotary dial telephone`).toContain('r="5.2"');
+      expect(market, `${yr} market_floor must use rotary dial telephone & fluorescent tubes`).toContain('r="5.2"');
+      expect(market, `${yr} market_floor must use dual fluorescent tubes`).toContain('x="204" y="26" width="108" height="8"');
+      expect(cafe, `${yr} cafe_street must render dabang turntable platter`).toContain('cx="32" cy="49" rx="14" ry="4.2"');
+      expect(park, `${yr} park_gym flagpole must clear factory smokestack at x=200`).toContain('x1="200" y1="152" x2="200" y2="272"');
+      expect(airport, `${yr} airport must use strapped valise, not 1920s cloth bundle`).toContain('x="86" y="72" width="38" height="38"');
+      expect(contract, `${yr} contract_office must use urban slab house plaque & rotary phone`).toContain('r="5.2"');
+      expect(contract, `${yr} contract_office must use hanging fluorescent ceiling tube`).toContain('x="304" y="26" width="112" height="8"');
+
+      // Zero <text> & zero empty transform across all 11 locations in 1968 & 1972
+      for (const loc of ['home', ...EXTERNAL_STAGE_LOCATION_IDS] as const) {
+        const svg = renderScene(yr, loc);
+        expect(svg, `${yr} ${loc} must contain zero SVG <text>`).not.toContain('<text');
+        expect(svg, `${yr} ${loc} must contain zero empty transform`).not.toContain('transform=""');
+      }
     }
   });
 });

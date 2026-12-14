@@ -266,13 +266,37 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-14",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-historic-wartime-venue-authenticity-and-pre1975-guard",
+      "axis": "ui_stage_craft",
+      "rule": "1900~1965년 historic 구간(특히 1950~1953년 한국전쟁 전시)의 10종 외부 현장 무대와 집 안 무대는 고급 웨인스코팅과 모던 지구본과 둥근 벽시계와 3단 케이크와 현대식 막대그래프 액자 같은 현대 소품을 전면 배제하고 거친 나무 판자벽과 노출 기둥, 낡은 목재 창틀과 1950~1953년 방폭 X자 테이프(집 안과 외부 창문 모두 창살 칸 정렬), 양철 갓 전구, 주판, 호롱불, 괘종시계, 교실 연탄 장작 난로와 연통(오른쪽 게시판과 24px 이상 이격) 등 소박한 근대 전시 고증으로 통일한다. 1950~1953년 한국전쟁 전시에는 일반 일상 사건이라도 맑은 하늘과 노란 해 대신 잿빛 흐린 하늘과 먼 연기 기둥을 창밖에 표현하며, 야외 park_gym의 하늘 요소(전시 구름, 빗줄기, 해, 달, 별)는 풀블리드 배경과 분리된 가시 상단 뷰포트(0..720 x 0..284) 안에 배치하고 좁은 창문(w<160)의 해와 구름은 중앙 창살 좌우로 이격한다. 1975년 이전과 유년기에서는 현대식 주식 차트 패드(chart_check), 꺾은선 말풍선(chart), screen_glow 조명, chart_surge와 chart_crash 주식 꺾은선 FX, 집 안 화이트보드와 트레이딩 모니터, trader_vest 차트 선, market_floor 꺾은선 호버 아이콘을 전 레이어에서 원천 차단해 장부 작업과 저울과 반짝임으로 대체한다. 직전 결과 띠와 결과 비트와 연대기 목록의 1975년 이전 또는 12세 이하 구간 자산 변동 라벨은 투자 대신 가계 자산으로 통일하고, market_floor와 office는 4종 시장 장세(호황, 횡보, 금리충격, 폭락)별 시각 변주를 유지하며, [data-il-reaction-key]는 --f1: scale(1)을 명시해 카메라 줌 이중 변형을 막고, InvestorLifePlayingStage는 InvestorLifeEventPanel 분리로 700줄 미만을 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle13-bundle-headroom-epilogue-isolation-and-multiera-craft",
+      "axis": "ui_stage_craft",
+      "rule": "astro.config.mjs는 InvestorLifeEpilogueStage·InvestorLifeGrowthAlbum·InvestorLifeChart·InvestorLifeEpilogueStats·InvestorLifeChallengeComparison을 독립 지연 청크(investor-life-epilogue)로 유지하고 EpilogueErrorBoundary는 출생 청크(investor-life-birth)에 남겨 초기 로드 격리와 프로덕션 청크 오류 격리(CDP 청크 차단·재시도 복구·단회 age>=50 프리로드 가드 포함)를 동시에 보장한다. SVG 원시 숫자 투명도 축약과 공용 소품 빌더, hub-deck-decorations 함수 본문 문구 및 zeroCashOr 분기 외장화(34종 행동 전수 동등성 검증), investor-life.css :root 중복 라이트 SVG 토큰 제거와 844x390 가로 캐스케이드·flex-initial 정리로 클라이언트 JS gzip <=412 KiB·CSS gzip <=23.7 KiB 여유를 유지하고 avatar-diorama·diorama-venues-shared·share-card-canvas는 모두 720줄 미만으로 모듈 분리한다. 야외 park_gym 야간(night_study)은 실내 천장등 원뿔 대신 풀블리드(y=600) 사선 달빛과 아치형 하단 가로등 원뿔·동심 바닥 빛 고임(historic은 달빛 전용)을 쓰고 cozy_lamp·morning_fresh는 풀블리드 황혼·아침 광선(1950~1953 전시 연기 하늘에서는 햇살 기둥 차단)으로 표현하며, 1952·1965 집 안 운동 소품은 돗자리와 줄넘기, 1975~1999 교실은 형광등과 다크 안전 칠판 대비(fillOpacity 0.42), 1975~1984 사무실·거래소(우측 시세 단말 포함)는 타자기·장부·다이얼 전화·아날로그 테이프 시세기, 1985~2004는 두꺼운 베이지 CRT, 1975~1989 공항은 상단 손잡이 클래식 가방, 1975~2026 바이오랩은 스테인리스 시약장(미래 바이오 돔은 2027+ future 전용), 2072 초장수 독신 선반·거래소 우측 단말은 바이오 유리·홀로그램으로 시대 고증을 맞춘다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle14-ascii-codebook-modular-splits-and-pre1988-multiera-craft",
+      "axis": "ui_stage_craft",
+      "rule": "외부 사건 문구 자산(event-copy.<hash>.json)은 순수 ASCII 1바이트 구문 코드북(wk/w)과 2바이트 접두사 한글 코드북(p/a/d2) 및 1바이트 구분자(0x7f, 줄바꿈 포함 시 배열 폴백)로 무손실 압축하고, choice-helpers 함수 본문과 플레이/사건 템플릿 정적 한국어 조각 및 파일 로컬 오프셋(__ilO)과 위치 인자 __ilEv를 결합해 335종 사건과 34종 허브 전수 무손실 동등성을 지키면서 외부 JSON <=101 KiB, 클라이언트 JS <=408 KiB, CSS <=23.6 KiB 여유를 유지한다. InvestorLifeEpilogueStage는 InvestorLifeEpilogueReviewGrid(investor-life-epilogue 청크 등록)로, diorama-venues-work는 diorama-venues-finance(investor-life-stage-shared 청크 등록)로 분리해 모두 680줄 이하로 버퍼링한다. 1975~1987년 한국거래소 전산화(1988) 이전 market_floor는 현대식 3패널 디지털 캔들 보드 대신 4종 장세 변주와 다크 안전 녹색 칠판(fillOpacity 0.62) 및 하락 코랄패 p.faceInk·상승보합패 p.ink 목재 시세패와 형광등이 있는 수기 분필·목재 시세판을 쓰고, 1975~1984년 책상 다이얼 전화기에도 다크 안전 수화기 실루엣을 유지한다. 1900~1955년 집 안(고가 자산가·전세·자가·프리랜서 포함)은 모두 hanok_floor로 유지해 1975년 이전 고급 펜트하우스 샹들리에·스탠드 조명·몬스테라 화분·현대식 건축가 책상등을 원천 차단하고, 1905년 등 흐린 격변기 하늘(park_gym cozy_lamp 포함)에서 노란 햇살 기둥을 차단한다. 집문서 액자는 1966년 이전 한옥 집문서와 1966~1974년 양옥·단독주택 집문서(다크 안전 p.ink 지붕)를 집 안과 계약 상담실에서 공용화하며, 1927년 이전 cafe_street은 라디오 대신 다기 항아리로, 1945~1955년 외부 창밖은 해방 후 상가 스카이라인으로 맞춘다. 1966~1974년 산업화 전환기는 외부 창밖 공장 굴뚝 스카이라인과 park_gym 깃대 x=200 이격, 교실·사무실·객장·계약실·의원·연구실 형광등(cozy_lamp 광선 폭 연동)과 필통·잉크병, 다이얼 전화기(다크 안전 수화기), 다방 LP 턴테이블과 둥근 펜던트등, 공항 끈 달린 여행가방과 출국 비행운, 가정 스탠드 조명으로 1910년대 호롱불 잔재와 1975년 이전 주식 꺾은선을 원천 차단한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [
     {
-      "id": "hyp-ui-stage-cycle12-regional-venue-props-and-epilogue-highlights",
+      "id": "hyp-ui-stage-cycle15-2027-2150-future-audit-and-epilogue-milestone-thumbnails",
       "axis": "ui_stage_craft",
-      "hypothesis": "사이클 12에서는 10종 외부 현장 무대의 직군·지역·장세(폭락·호황) 미세 소품 변주, 결정적 분기(결혼·창업·폭락·은퇴) 전용 컷인 실루엣 강조, 및 에필로그 결정적 순간 리플레이 미니 썸네일 연동을 검토한다.",
+      "hypothesis": "다음 사이클(Cycle 15)에서는 미점검 미래 구간(2027~2055 AI 전환기, 2056~2150 초장수 바이오 시대) 전 11개 무대 라이트·다크 컨택트 시트 전수 감사와 결정적 분기 에필로그 미니 썸네일 연동 및 680줄 초과 근접 파일(diorama-svg-builder 692줄, diorama-room-props-svg 686줄, open-ending 680줄) 선제 버퍼링을 검토한다.",
       "evidenceCount": 1,
       "lastSeen": "2026-12-14"
     }

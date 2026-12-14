@@ -195,7 +195,7 @@ export function InvestorLifeBirthStage({
                 onPointerEnter={onPrefetchRuntime}
                 onFocus={onPrefetchRuntime}
                 onClick={onRollBirth}
-                className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-8 py-3 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto sm:py-3.5 sm:text-base"
+                className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-5 py-3 text-[14.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:w-auto sm:px-8 sm:py-3.5 sm:text-base"
               >
                 대한민국에서 태어나기
               </button>
@@ -206,7 +206,7 @@ export function InvestorLifeBirthStage({
         <div data-testid="il-birth-card" className="flex flex-1 flex-col gap-3 sm:gap-4 lg:justify-center">
           <div
             data-il-birth-header
-            className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-ink)] pb-2.5 sm:gap-3.5 sm:pb-3.5"
+            className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-ink)] pb-2.5 sm:gap-3 sm:pb-3.5"
           >
             <InvestorLifeAvatarPortrait
               spec={newbornPortraitSpec}
@@ -271,7 +271,7 @@ export function InvestorLifeBirthStage({
               Desktop (>= 1024px): 2-Column Spread (Left 7-col Natural-Ratio Plate + Stats + CTAs | Right 5-col Warm Paper Birth Ledger) */}
           <div
             data-il-birth-spread
-            className="flex flex-1 flex-col gap-3 sm:gap-4 lg:grid lg:flex-none lg:grid-cols-12 lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-6 lg:gap-y-4"
+            className="flex flex-1 flex-col gap-3 sm:gap-4 lg:grid lg:flex-none lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-4"
           >
             {/* Commemorative Birth Era Watercolor Illustration */}
             <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1">
@@ -281,7 +281,7 @@ export function InvestorLifeBirthStage({
             {/* Warm Tinted Editorial Birth Condition Ledger */}
             <div
               data-il-birth-grid
-              className="grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:row-start-1 lg:grid-cols-1 lg:border lg:border-[var(--il-dio-floor-line)] lg:bg-[var(--il-dio-wall)]"
+              className="grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:row-start-1 lg:grid-cols-1 lg:border lg:border-[var(--il-dio-floor-line)]"
             >
               {[
                 {

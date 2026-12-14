@@ -5207,4 +5207,315 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     });
     await rmContext.close();
   });
+
+  test('UI RSI Cycle 12: 1952 wartime rustic school, smoke/X-tape sky, pre-1975 stock-chart block, household asset breakdown & regime venue badge across mobile/desktop light/dark', async ({
+    browser,
+  }) => {
+    for (const cfg of [
+      { name: 'mobile-320-light', viewport: { width: 320, height: 568 }, theme: 'light' as const },
+      { name: 'mobile-360-light', viewport: { width: 360, height: 640 }, theme: 'light' as const },
+      { name: 'mobile-360-dark', viewport: { width: 360, height: 640 }, theme: 'dark' as const },
+      { name: 'desktop-1280-light', viewport: { width: 1280, height: 800 }, theme: 'light' as const },
+      { name: 'desktop-1280-dark', viewport: { width: 1280, height: 800 }, theme: 'dark' as const },
+    ]) {
+      const context = await browser.newContext({ viewport: cfg.viewport, colorScheme: cfg.theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+      await page.addInitScript((theme: 'light' | 'dark') => {
+        localStorage.setItem('sor-theme', theme);
+      }, cfg.theme);
+
+      await page.goto('/investor-life?seed=662');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('il-birth-year')).toHaveText('1942');
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+      // Choose doljabi abacus (주판알) -> lands directly on 1952 wartime age-10 school screen
+      const abacusBtn = page.locator('[data-choice-id*="abacus"]');
+      if ((await abacusBtn.count()) > 0) {
+        await abacusBtn.first().click();
+      } else {
+        await page.getByTestId('il-choice-1').click();
+      }
+
+      await expect(page.getByTestId('il-card-year')).toContainText('1952');
+      const stage = page.getByTestId('il-diorama-stage');
+      await expect(stage).toHaveAttribute('data-stage-location', 'school');
+      await expect(stage).toHaveAttribute('data-stage-era-tier', 'historic');
+      await expect(stage).toHaveAttribute('data-wartime', 'true');
+      await expect(stage).toHaveAttribute('data-weather', 'wartime');
+      await page.waitForTimeout(450);
+
+      const audit = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="il-diorama-stage"]');
+        const bd = document.querySelector('[data-testid="il-last-nw-breakdown"]') as HTMLElement | null;
+        const rx = document.querySelector('[data-il-reaction-key]');
+        return {
+          isDark: document.documentElement.classList.contains('dark'),
+          pose: s?.getAttribute('data-pose') ?? null,
+          fx: s?.getAttribute('data-stage-fx') ?? null,
+          lighting: s?.getAttribute('data-lighting') ?? null,
+          reactionTransform: rx ? getComputedStyle(rx).transform : null,
+          tapeCount: document.querySelectorAll('[data-il-wartime-tape="true"]').length,
+          smokeCount: document.querySelectorAll('[data-il-wartime-smoke="true"]').length,
+          wearCount: document.querySelectorAll('[data-il-wartime-wear="true"]').length,
+          stoveCount: document.querySelectorAll('[data-il-historic-stove="true"]').length,
+          skyMood: document.querySelector('[data-il-sky-mood]')?.getAttribute('data-il-sky-mood') ?? null,
+          chartBubbles: document.querySelectorAll('[data-il-bubble-icon="chart"]').length,
+          svgTexts: document.querySelectorAll('[data-testid="il-diorama-stage"] svg text').length,
+          emptyTransforms: document.querySelectorAll('[data-testid="il-diorama-stage"] svg [transform=""]').length,
+          breakdownText: (bd?.textContent ?? '').trim(),
+          breakdownClipped: bd ? bd.scrollWidth > bd.clientWidth + 1 : false,
+          overflowPx: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+
+      expect(audit.isDark, cfg.name).toBe(cfg.theme === 'dark');
+      expect(audit.pose, cfg.name).not.toBe('chart_check');
+      expect(['chart_surge', 'chart_crash'], cfg.name).not.toContain(audit.fx);
+      expect(audit.lighting, cfg.name).not.toBe('screen_glow');
+      expect(['none', 'matrix(1, 0, 0, 1, 0, 0)'], cfg.name).toContain(audit.reactionTransform);
+      expect(audit.tapeCount, cfg.name).toBeGreaterThanOrEqual(1);
+      expect(audit.smokeCount, cfg.name).toBeGreaterThanOrEqual(1);
+      expect(audit.wearCount, cfg.name).toBeGreaterThanOrEqual(1);
+      expect(audit.stoveCount, cfg.name).toBeGreaterThanOrEqual(1);
+      expect(audit.skyMood, cfg.name).toBe('wartime');
+      expect(audit.chartBubbles, cfg.name).toBe(0);
+      expect(audit.svgTexts, cfg.name).toBe(0);
+      expect(audit.emptyTransforms, cfg.name).toBe(0);
+      expect(audit.breakdownText, cfg.name).toContain('가계 자산');
+      expect(audit.breakdownText, cfg.name).not.toContain('투자');
+      expect(audit.breakdownClipped, cfg.name).toBe(false);
+      expect(audit.overflowPx, cfg.name).toBeLessThanOrEqual(1);
+      expect(consoleErrors, cfg.name).toEqual([]);
+
+      await context.close();
+    }
+
+    // Modern adult hub office -> market_floor transition exposes market regime venue attribute
+    const regimeContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const regimePage = await regimeContext.newPage();
+    await regimePage.goto('/investor-life?seed=20260401');
+    await regimePage.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await regimePage.getByTestId('il-start-life-btn').click();
+    for (let step = 0; step < 6; step += 1) {
+      if (await regimePage.getByTestId('il-hub-panel').isVisible()) break;
+      if (await regimePage.getByTestId('il-result-beat-continue').isVisible()) {
+        await regimePage.getByTestId('il-result-beat-continue').click();
+      } else if (await regimePage.getByTestId('il-choice-0').isVisible()) {
+        await regimePage.getByTestId('il-choice-0').click();
+      }
+    }
+    await regimePage.getByTestId('il-hub-action-career_first_job').click();
+    await expect(regimePage.locator('[data-il-venue-backdrop="office"]')).toHaveAttribute(
+      'data-il-venue-regime',
+      /^(expansion|steady|rate_shock|crash)$/,
+    );
+    await regimeContext.close();
+  });
+
+  test('UI RSI Cycle 13: live epilogue chunk-abort triggers EpilogueErrorBoundary with retry recovery, single-shot preload guard & 844x390 landscape zero-margin-drift', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setBlockedURLs', {
+      urls: ['*investor-life-epilogue*', '*InvestorLifeEpilogueStage*'],
+    });
+
+    const epilogueFails: string[] = [];
+    page.on('requestfailed', (req) => {
+      if (/investor-life-epilogue|InvestorLifeEpilogueStage/.test(req.url())) {
+        epilogueFails.push(req.url());
+      }
+    });
+
+    await page.goto('/investor-life?seed=662');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    expect(epilogueFails).toHaveLength(0);
+
+    await page.getByTestId('il-start-life-btn').click();
+    await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+    for (let step = 0; step < 140; step += 1) {
+      if (await page.getByTestId('il-epilogue-error').isVisible().catch(() => false)) break;
+      const beatBtn = page.getByTestId('il-result-beat-continue');
+      if (await beatBtn.isVisible().catch(() => false)) {
+        await beatBtn.click();
+        continue;
+      }
+      const choiceBtn = page.getByTestId('il-choice-0');
+      if (await choiceBtn.isVisible().catch(() => false)) {
+        await choiceBtn.click();
+        continue;
+      }
+      const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+      if (await skipOverlay.isVisible().catch(() => false)) {
+        await skipOverlay.click({ force: true });
+        continue;
+      }
+      const hubBtn = page.locator('[data-testid="il-hub-tile-grid"] > button:not([disabled])').first();
+      if (await hubBtn.isVisible().catch(() => false)) {
+        await hubBtn.click();
+        continue;
+      }
+      await page.waitForTimeout(60);
+    }
+
+    await expect(page.getByTestId('il-epilogue-error')).toBeVisible();
+    await expect(page.getByTestId('il-epilogue-retry-btn')).toBeFocused();
+    // Single-shot age>=50 preload guard prevents 50+ per-turn error storms while offline
+    expect(epilogueFails.length).toBeGreaterThanOrEqual(1);
+    expect(epilogueFails.length).toBeLessThanOrEqual(8);
+
+    // Unblock epilogue module and verify retry cleanly recovers the full epilogue view
+    await cdp.send('Network.setBlockedURLs', { urls: [] });
+    await page.getByTestId('il-epilogue-retry-btn').click();
+    await expect(page.getByTestId('il-ending-title')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('il-epilogue-error')).toHaveCount(0);
+    await context.close();
+
+    // Verify 844x390 landscape (min-width: 768px & max-height: 500px) keeps [data-il-story-flow] margin-block: 0
+    const landContext = await browser.newContext({ viewport: { width: 844, height: 390 } });
+    const landPage = await landContext.newPage();
+    await landPage.goto('/investor-life?seed=662');
+    await landPage.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    await landPage.getByTestId('il-start-life-btn').click();
+    await expect(landPage.getByTestId('il-playing-stage')).toBeVisible();
+    const landMetrics = await landPage.evaluate(() => {
+      const flow = document.querySelector('[data-il-story-flow]');
+      const cs = flow ? getComputedStyle(flow) : null;
+      return {
+        marginTop: cs?.marginTop,
+        marginBottom: cs?.marginBottom,
+        flex: cs?.flex,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(landMetrics.marginTop).toBe('0px');
+    expect(landMetrics.marginBottom).toBe('0px');
+    expect(landMetrics.overflowX).toBeLessThanOrEqual(1);
+    await landContext.close();
+  });
+
+  test('UI RSI Cycle 14: 1966-1974 industrialization stage, 1975-1987 pre-computerization manual chalk market_floor board (light/dark) & extracted epilogue review grid', async ({
+    browser,
+  }) => {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+      await page.addInitScript((t: 'light' | 'dark') => {
+        localStorage.setItem('sor-theme', t);
+      }, theme);
+
+      await page.goto('/investor-life?seed=54');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('il-birth-year')).toHaveText('1959');
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+      // Advance until hub opens in 1975~1987 (age 20 = 1979), checking 1966-1974 industrialization stage along the way
+      let sawIndustrialYouth = false;
+      for (let step = 0; step < 12; step += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible().catch(() => false)) break;
+        const yearNow = Number.parseInt(
+          ((await page.getByTestId('il-year-display').textContent()) ?? '').replace(/\D+/g, ''),
+          10,
+        );
+        if (yearNow >= 1966 && yearNow <= 1974) {
+          sawIndustrialYouth = true;
+          await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-stage-era-tier', 'historic');
+          await expect(page.getByTestId('il-diorama-stage')).not.toHaveAttribute('data-wartime', 'true');
+        }
+        const beatBtn = page.getByTestId('il-result-beat-continue');
+        if (await beatBtn.isVisible().catch(() => false)) {
+          await beatBtn.click();
+          continue;
+        }
+        const choiceBtn = page.getByTestId('il-choice-0');
+        if (await choiceBtn.isVisible().catch(() => false)) {
+          await choiceBtn.click();
+          continue;
+        }
+        await page.waitForTimeout(60);
+      }
+
+      expect(sawIndustrialYouth, `saw 1966-1974 industrialization stage in ${theme}`).toBe(true);
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      const hubYearText = (await page.getByTestId('il-year-display').textContent()) ?? '';
+      const hubYear = Number.parseInt(hubYearText.replace(/\D+/g, ''), 10);
+      expect(hubYear, `hub year in ${theme}`).toBeGreaterThanOrEqual(1975);
+      expect(hubYear, `hub year in ${theme}`).toBeLessThanOrEqual(1987);
+
+      // Trigger growth_study_finance (visible tile or inside More Actions sheet) to enter 1975-1987 market_floor
+      const directTile = page.getByTestId('il-hub-action-growth_study_finance');
+      if (await directTile.isVisible().catch(() => false)) {
+        await directTile.click();
+      } else {
+        await page.getByTestId('il-hub-more-toggle').click();
+        await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+        await page.getByTestId('il-hub-action-growth_study_finance').click();
+      }
+
+      await expect(page.locator('[data-il-venue-backdrop="market_floor"]')).toBeVisible();
+      await expect(page.locator('[data-il-manual-quote-board="true"]')).toHaveCount(1);
+
+      const stageAudit = await page.evaluate(() => ({
+        isDark: document.documentElement.classList.contains('dark'),
+        svgTexts: document.querySelectorAll('[data-testid="il-diorama-stage"] svg text').length,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      }));
+      expect(stageAudit.isDark, theme).toBe(theme === 'dark');
+      expect(stageAudit.svgTexts, theme).toBe(0);
+      expect(stageAudit.overflowX, theme).toBeLessThanOrEqual(1);
+      expect(consoleErrors, theme).toEqual([]);
+
+      // On light pass also complete run to verify extracted InvestorLifeEpilogueReviewGrid renders cleanly
+      if (theme === 'light') {
+        for (let step = 0; step < 150; step += 1) {
+          if (await page.getByTestId('il-ending-title').isVisible().catch(() => false)) break;
+          const beatBtn = page.getByTestId('il-result-beat-continue');
+          if (await beatBtn.isVisible().catch(() => false)) {
+            await beatBtn.click();
+            continue;
+          }
+          const choiceBtn = page.getByTestId('il-choice-0');
+          if (await choiceBtn.isVisible().catch(() => false)) {
+            await choiceBtn.click();
+            continue;
+          }
+          const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+          if (await skipOverlay.isVisible().catch(() => false)) {
+            await skipOverlay.click({ force: true });
+            continue;
+          }
+          const hubBtn = page.locator('[data-testid="il-hub-tile-grid"] > button:not([disabled])').first();
+          if (await hubBtn.isVisible().catch(() => false)) {
+            await hubBtn.click();
+            continue;
+          }
+          await page.waitForTimeout(50);
+        }
+        await expect(page.getByTestId('il-ending-title')).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByTestId('il-butterfly-report')).toBeVisible();
+        await expect(page.getByTestId('il-key-milestones')).toBeVisible();
+        expect(consoleErrors).toEqual([]);
+      }
+
+      await context.close();
+    }
+  });
 });

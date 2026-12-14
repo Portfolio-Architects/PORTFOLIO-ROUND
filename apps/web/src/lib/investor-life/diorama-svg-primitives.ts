@@ -102,8 +102,34 @@ export const DIORAMA_CSS_PALETTE: Readonly<DioramaPalette> = Object.fromEntries(
   ),
 ) as unknown as Readonly<DioramaPalette>;
 
+export const SVG_CAP: Readonly<SvgAttrs> = { strokeLinecap: 'round' };
+export const SVG_JOIN: Readonly<SvgAttrs> = { strokeLinejoin: 'round' };
+export const SVG_CAP_JOIN: Readonly<SvgAttrs> = { strokeLinecap: 'round', strokeLinejoin: 'round' };
+
 export function svgEl(tag: SvgTagName, attrs?: SvgAttrs, children?: SvgNode[]): SvgNode {
   return children && children.length > 0 ? { tag, attrs, children } : { tag, attrs };
+}
+
+function mergeSvgAttrs(
+  attrs: SvgAttrs,
+  stroke?: string,
+  strokeWidth?: number,
+  extra?: number | SvgAttrs,
+): SvgAttrs {
+  const isNum = typeof extra === 'number';
+  if (isNum) {
+    attrs.fillOpacity = extra;
+  } else if (extra?.fillOpacity !== undefined) {
+    attrs.fillOpacity = extra.fillOpacity;
+  }
+  if (stroke !== undefined) attrs.stroke = stroke;
+  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
+  if (extra && !isNum) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k !== 'fillOpacity') attrs[k] = v;
+    }
+  }
+  return attrs;
 }
 
 export function svgRect(
@@ -115,20 +141,12 @@ export function svgRect(
   stroke?: string,
   strokeWidth?: number,
   rx?: number,
-  extra?: SvgAttrs,
+  extra?: number | SvgAttrs,
 ): SvgNode {
   const attrs: SvgAttrs = { x, y, width, height };
   if (rx !== undefined) attrs.rx = rx;
   attrs.fill = fill;
-  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
-  if (stroke !== undefined) attrs.stroke = stroke;
-  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      if (k !== 'fillOpacity') attrs[k] = v;
-    }
-  }
-  return { tag: 'rect', attrs };
+  return { tag: 'rect', attrs: mergeSvgAttrs(attrs, stroke, strokeWidth, extra) };
 }
 
 export function svgCirc(
@@ -138,18 +156,9 @@ export function svgCirc(
   fill: string,
   stroke?: string,
   strokeWidth?: number,
-  extra?: SvgAttrs,
+  extra?: number | SvgAttrs,
 ): SvgNode {
-  const attrs: SvgAttrs = { cx, cy, r, fill };
-  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
-  if (stroke !== undefined) attrs.stroke = stroke;
-  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      if (k !== 'fillOpacity') attrs[k] = v;
-    }
-  }
-  return { tag: 'circle', attrs };
+  return { tag: 'circle', attrs: mergeSvgAttrs({ cx, cy, r, fill }, stroke, strokeWidth, extra) };
 }
 
 export function svgEll(
@@ -160,18 +169,9 @@ export function svgEll(
   fill: string,
   stroke?: string,
   strokeWidth?: number,
-  extra?: SvgAttrs,
+  extra?: number | SvgAttrs,
 ): SvgNode {
-  const attrs: SvgAttrs = { cx, cy, rx, ry, fill };
-  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
-  if (stroke !== undefined) attrs.stroke = stroke;
-  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      if (k !== 'fillOpacity') attrs[k] = v;
-    }
-  }
-  return { tag: 'ellipse', attrs };
+  return { tag: 'ellipse', attrs: mergeSvgAttrs({ cx, cy, rx, ry, fill }, stroke, strokeWidth, extra) };
 }
 
 export function svgLine(
@@ -182,12 +182,13 @@ export function svgLine(
   stroke: string,
   strokeWidth?: number,
   round?: boolean,
-  extra?: SvgAttrs,
+  extra?: number | SvgAttrs,
 ): SvgNode {
   const attrs: SvgAttrs = { x1, y1, x2, y2, stroke };
   if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
   if (round) attrs.strokeLinecap = 'round';
-  if (extra) Object.assign(attrs, extra);
+  if (typeof extra === 'number') attrs.strokeOpacity = extra;
+  else if (extra) Object.assign(attrs, extra);
   return { tag: 'line', attrs };
 }
 
@@ -196,19 +197,11 @@ export function svgPath(
   fill?: string,
   stroke?: string,
   strokeWidth?: number,
-  extra?: SvgAttrs,
+  extra?: number | SvgAttrs,
 ): SvgNode {
   const attrs: SvgAttrs = { d };
   if (fill !== undefined) attrs.fill = fill;
-  if (extra?.fillOpacity !== undefined) attrs.fillOpacity = extra.fillOpacity;
-  if (stroke !== undefined) attrs.stroke = stroke;
-  if (strokeWidth !== undefined) attrs.strokeWidth = strokeWidth;
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      if (k !== 'fillOpacity') attrs[k] = v;
-    }
-  }
-  return { tag: 'path', attrs };
+  return { tag: 'path', attrs: mergeSvgAttrs(attrs, stroke, strokeWidth, extra) };
 }
 
 export function svgPoly(
@@ -227,7 +220,9 @@ export function svgPoly(
 export function svgG(transformOrAttrs: string | SvgAttrs, children: SvgNode[]): SvgNode {
   const attrs =
     typeof transformOrAttrs === 'string'
-      ? { transform: transformOrAttrs }
+      ? transformOrAttrs
+        ? { transform: transformOrAttrs }
+        : undefined
       : transformOrAttrs;
   return { tag: 'g', attrs, children };
 }

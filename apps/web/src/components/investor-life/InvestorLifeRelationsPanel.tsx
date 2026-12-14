@@ -166,7 +166,8 @@ export function InvestorLifeRelationsPanel({
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                 <div
                   data-testid={`il-relation-info-${member.id}`}
-                  className="min-w-[152px] flex-1"
+                  className="flex-1"
+                  style={{ minWidth: 152 }}
                 >
                   <div className="flex items-baseline gap-2">
                     <span

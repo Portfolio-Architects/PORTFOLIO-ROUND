@@ -36,47 +36,18 @@ export {
   normalizeHabitTraces,
 };
 
-const HUB_ACTION_HABIT_BUCKET: Readonly<Record<string, keyof HabitTraceCounts>> = {
-  career_work_hard: 'studyWork',
-  career_first_job: 'studyWork',
-  career_negotiate_raise: 'studyWork',
-  career_pivot_corporate: 'studyWork',
-  career_pivot_independent: 'studyWork',
-  growth_skill_cert: 'studyWork',
-  growth_open_arc: 'studyWork',
-
-  career_side_hustle: 'financeInvest',
-  assets_repay_debt: 'financeInvest',
-  assets_trim_budget: 'financeInvest',
-  assets_pension_plan: 'financeInvest',
-  assets_reverse_mortgage: 'financeInvest',
-  growth_study_finance: 'financeInvest',
-  growth_bold_bet: 'financeInvest',
-
-  growth_exercise_health: 'fitness',
-  growth_bio_clinic: 'fitness',
-
-  rel_find_partner: 'social',
-  rel_date_partner: 'social',
-  rel_propose_marriage: 'social',
-  rel_plan_child: 'social',
-  rel_care_child: 'social',
-  rel_hangout_friend: 'social',
-  rel_meet_mentor: 'social',
-  rel_care_mother: 'social',
-  rel_care_father: 'social',
-
-  career_rest: 'rest',
-  career_retire_now: 'rest',
-  growth_legacy_share: 'rest',
-
-  assets_buy_home: 'home',
-  assets_sell_home: 'home',
-  assets_move_independent: 'home',
-  assets_upgrade_jeonse: 'home',
-  assets_move_seoul: 'home',
-  assets_move_rural: 'home',
-};
+const HUB_ACTION_HABIT_BUCKET: Readonly<Record<string, keyof HabitTraceCounts>> = Object.fromEntries(
+  (
+    [
+      ['studyWork', 'career_work_hard career_first_job career_negotiate_raise career_pivot_corporate career_pivot_independent growth_skill_cert growth_open_arc'],
+      ['financeInvest', 'career_side_hustle assets_repay_debt assets_trim_budget assets_pension_plan assets_reverse_mortgage growth_study_finance growth_bold_bet'],
+      ['fitness', 'growth_exercise_health growth_bio_clinic'],
+      ['social', 'rel_find_partner rel_date_partner rel_propose_marriage rel_plan_child rel_care_child rel_hangout_friend rel_meet_mentor rel_care_mother rel_care_father'],
+      ['rest', 'career_rest career_retire_now growth_legacy_share'],
+      ['home', 'assets_buy_home assets_sell_home assets_move_independent assets_upgrade_jeonse assets_move_seoul assets_move_rural'],
+    ] as const
+  ).flatMap(([bucket, keys]) => keys.split(' ').map((k) => [k, bucket] as const)),
+);
 
 export function accumulateHabitFromHubAction(
   prev: HabitTraceCounts | undefined,
@@ -279,6 +250,37 @@ function buildReaction(
   return base;
 }
 
+type StaticHubTuple = readonly [
+  DioramaActivityKind,
+  DioramaCharacterPose,
+  number,
+  DioramaLightingMode,
+  DioramaVisitorRole,
+  DioramaBubbleIcon,
+  StageReactionState['moodOverride'],
+  DioramaFxKind,
+  DioramaCameraPreset,
+  StageReactionState['outfitOverride']?,
+];
+
+const STATIC_HUB_REACTIONS: Readonly<Record<string, StaticHubTuple>> = {
+  growth_skill_cert: ['study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', 'focus_sparks', 'focus_desk'],
+  growth_exercise_health: ['workout', 'workout_lift', -20, 'morning_fresh', 'none', 'sweat', 'joy', 'focus_sparks', 'focus_hero', 'athletic_wear'],
+  growth_bio_clinic: ['celebrate', 'celebrate', 0, 'screen_glow', 'none', 'sparkle', 'joy', 'bio_pulse', 'celebrate_push'],
+  career_rest: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
+  career_retire_now: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
+  growth_legacy_share: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
+  rel_find_partner: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
+  rel_date_partner: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
+  rel_plan_child: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
+  rel_propose_marriage: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'confetti_burst', 'celebrate_push', 'date_smart'],
+  rel_hangout_friend: ['social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy', 'music_notes', 'focus_hero'],
+  rel_meet_mentor: ['social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused', 'focus_sparks', 'focus_hero'],
+  rel_care_mother: ['social_visit', 'greet', 32, 'cozy_lamp', 'mother', 'heart', 'joy', 'heart_bloom', 'wide'],
+  rel_care_father: ['social_visit', 'greet', 32, 'cozy_lamp', 'father', 'tea', 'joy', 'steam_calm', 'wide'],
+  rel_care_child: ['social_visit', 'greet', 24, 'warm_sunset', 'adult_child', 'heart', 'joy', 'heart_bloom', 'wide'],
+};
+
 export function deriveStageReactionFromHubAction(
   prevState: LifeSimState,
   nextState: LifeSimState,
@@ -309,6 +311,16 @@ export function deriveStageReactionFromHubAction(
       triggerSeq: seq,
     });
 
+  const staticSpec = STATIC_HUB_REACTIONS[actionId];
+  if (staticSpec) {
+    const [act, pose, x, rawLight, vis, icon, mood, fx, cam, outfitOverride] = staticSpec;
+    const light =
+      (prevState.year < 1975 || nextState.year < 1975) && rawLight === 'screen_glow'
+        ? 'cozy_lamp'
+        : rawLight;
+    return mk(act, pose, x, light, vis, icon, mood, { fx, camera: cam, outfitOverride });
+  }
+
   switch (actionId) {
     case 'career_work_hard': {
       if (prevState.career === 'student' || prevState.career === 'infant') {
@@ -329,12 +341,6 @@ export function deriveStageReactionFromHubAction(
         camera: 'focus_desk',
       });
     }
-
-    case 'growth_skill_cert':
-      return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', {
-        fx: 'focus_sparks',
-        camera: 'focus_desk',
-      });
 
     case 'career_first_job':
     case 'career_negotiate_raise':
@@ -366,6 +372,22 @@ export function deriveStageReactionFromHubAction(
       const isLoss =
         actionId === 'growth_bold_bet' &&
         (rawTone === 'negative' || (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) < 0);
+      const isPreStockEra = prevState.year < 1975 || nextState.year < 1975;
+      if (isPreStockEra) {
+        return mk(
+          isLoss ? 'crisis_brace' : 'study_focus',
+          isLoss ? 'stand' : 'desk_work',
+          isLoss ? -16 : -84,
+          isLoss ? 'storm_dim' : 'cozy_lamp',
+          'none',
+          isLoss ? 'sweat' : actionId === 'growth_bold_bet' ? 'sparkle' : 'bulb',
+          isLoss ? 'stressed' : 'focused',
+          {
+            fx: isLoss ? 'storm_flash' : 'focus_sparks',
+            camera: isLoss ? 'crisis_jolt' : 'focus_desk',
+          },
+        );
+      }
       return mk(
         isLoss ? 'crisis_brace' : 'finance_chart',
         'chart_check',
@@ -408,64 +430,6 @@ export function deriveStageReactionFromHubAction(
       );
     }
 
-    case 'growth_exercise_health':
-      return mk('workout', 'workout_lift', -20, 'morning_fresh', 'none', 'sweat', 'joy', {
-        outfitOverride: 'athletic_wear',
-        fx: 'focus_sparks',
-        camera: 'focus_hero',
-      });
-
-    case 'growth_bio_clinic':
-      return mk('celebrate', 'celebrate', 0, 'screen_glow', 'none', 'sparkle', 'joy', {
-        fx: 'bio_pulse',
-        camera: 'celebrate_push',
-      });
-
-    case 'career_rest':
-    case 'career_retire_now':
-    case 'growth_legacy_share':
-      return mk('rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', {
-        outfitOverride: 'home_lounge',
-        fx: 'steam_calm',
-        camera: 'focus_hero',
-      });
-
-    case 'rel_find_partner':
-    case 'rel_date_partner':
-    case 'rel_propose_marriage':
-    case 'rel_plan_child':
-      return mk('social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', {
-        outfitOverride: 'date_smart',
-        fx: actionId === 'rel_propose_marriage' ? 'confetti_burst' : 'heart_bloom',
-        camera: actionId === 'rel_propose_marriage' ? 'celebrate_push' : 'focus_hero',
-      });
-
-    case 'rel_hangout_friend':
-      return mk('social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy', {
-        fx: 'music_notes',
-        camera: 'focus_hero',
-      });
-    case 'rel_meet_mentor':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused', {
-        fx: 'focus_sparks',
-        camera: 'focus_hero',
-      });
-    case 'rel_care_mother':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'mother', 'heart', 'joy', {
-        fx: 'heart_bloom',
-        camera: 'wide',
-      });
-    case 'rel_care_father':
-      return mk('social_visit', 'greet', 32, 'cozy_lamp', 'father', 'tea', 'joy', {
-        fx: 'steam_calm',
-        camera: 'wide',
-      });
-    case 'rel_care_child':
-      return mk('social_visit', 'greet', 24, 'warm_sunset', 'adult_child', 'heart', 'joy', {
-        fx: 'heart_bloom',
-        camera: 'wide',
-      });
-
     default:
       return mk('celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy', {
         fx: 'confetti_burst',
@@ -482,21 +446,22 @@ export function deriveStageReactionFromPortfolioPreset(
 ): StageReactionState {
   const alloc = nextState.allocation;
   const stockPct = alloc.krStockPct + alloc.usStockPct;
+  const isPreStockEra = nextState.year < 1975;
   return buildReaction(
     `preset-${alloc.cashPct}-${alloc.krStockPct}-${alloc.usStockPct}-${seq}`,
     sanitizeLineText(presetLabel ? `자산 배분 ${presetLabel}` : '자산 배분 변경'),
     `현금 ${alloc.cashPct}%, 주식 ${stockPct}%, 고위험 ${alloc.highRiskPct}%`,
     'neutral',
-    'finance_chart',
-    'chart_check',
+    isPreStockEra ? 'study_focus' : 'finance_chart',
+    isPreStockEra ? 'desk_work' : 'chart_check',
     -84,
-    'screen_glow',
+    isPreStockEra ? 'cozy_lamp' : 'screen_glow',
     'none',
-    'chart',
+    isPreStockEra ? 'sparkle' : 'chart',
     'focused',
     {
       location: 'market_floor',
-      fx: 'chart_surge',
+      fx: isPreStockEra ? 'focus_sparks' : 'chart_surge',
       camera: 'focus_desk',
       triggerSeq: seq,
     },
@@ -548,6 +513,9 @@ export function deriveStageReactionFromEventChoice(
       triggerSeq: seq,
     });
 
+  const isPreStockEra = prevState.year < 1975 || nextState.year < 1975;
+  const isEarlyChildChoice =
+    prevEvent?.id.startsWith('opening_') || (prevState.age <= 12 && nextState.age <= 12);
   const isNegative =
     (nwDelta < -500 && statDeltas.happiness <= 0) ||
     (statDeltas.health <= -4 && statDeltas.happiness <= -3) ||
@@ -580,7 +548,7 @@ export function deriveStageReactionFromEventChoice(
       'storm_dim',
       'sweat',
       'stressed',
-      isMarketDrop ? 'chart_crash' : 'storm_flash',
+      !isPreStockEra && !isEarlyChildChoice && isMarketDrop ? 'chart_crash' : 'storm_flash',
       'crisis_jolt',
     );
   }
@@ -594,19 +562,34 @@ export function deriveStageReactionFromEventChoice(
     return mk('positive', 'social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy', 'confetti_burst', 'celebrate_push');
   }
   if (eventLocation === 'bio_lab') {
-    return mk('positive', 'finance_chart', 'chart_check', -64, 'screen_glow', 'sparkle', 'focused', 'bio_pulse', 'focus_hero');
+    return mk(
+      'positive',
+      isPreStockEra ? 'study_focus' : 'finance_chart',
+      isPreStockEra ? 'desk_work' : 'chart_check',
+      -64,
+      isPreStockEra ? 'cozy_lamp' : 'screen_glow',
+      'sparkle',
+      'focused',
+      'bio_pulse',
+      'focus_hero',
+    );
   }
+  const hasDeskVenue =
+    eventLocation === 'home' ||
+    eventLocation === 'school' ||
+    eventLocation === 'office' ||
+    eventLocation === 'market_floor' ||
+    eventLocation === 'contract_office';
   if (prevEvent?.category === 'market' || statDeltas.literacy >= 3 || nwDelta > 0) {
+    if (isPreStockEra || isEarlyChildChoice) {
+      return hasDeskVenue
+        ? mk('positive', 'study_focus', 'desk_work', -72, 'cozy_lamp', 'sparkle', 'focused', 'focus_sparks', 'focus_desk')
+        : mk('positive', 'celebrate', 'celebrate', 0, 'cozy_lamp', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
+    }
     return mk('positive', 'finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused', 'chart_surge', 'focus_desk');
   }
   if (prevEvent?.category === 'career' || statDeltas.career >= 3) {
-    const hasDesk =
-      eventLocation === 'home' ||
-      eventLocation === 'school' ||
-      eventLocation === 'office' ||
-      eventLocation === 'market_floor' ||
-      eventLocation === 'contract_office';
-    return hasDesk
+    return hasDeskVenue
       ? mk('positive', 'study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused', 'focus_sparks', 'focus_desk')
       : mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
   }

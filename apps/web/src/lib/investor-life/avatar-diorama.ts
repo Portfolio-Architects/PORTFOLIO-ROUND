@@ -1,6 +1,53 @@
+import { deriveAgeStageCore, resolveEffectiveAvatar } from './appearance-evolution.js';
 import {
+  derivePartnerHair,
+  deriveSeedAvatar,
+  getOppositeGender,
+  sanitizeAvatarCustomization,
+} from './avatar-catalog.js';
+import { extractFamilyPresenceFromState, resolveCountryId } from './diorama-album.js';
+import { getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
+import { normalizeHabitTraces } from './habit-traces.js';
+import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
+import type {
+  AvatarPortraitSpec,
+  DioramaEraWindow,
+  DioramaFatigueLevel,
+  DioramaOutfitKind,
+  DioramaRoomTier,
+  DioramaSceneSpec,
+  DioramaWeatherKind,
+} from './diorama-types.js';
+import type { EventAtmosphere } from './story-immersion.js';
+import type {
+  AppearanceArchetypeId,
+  AvatarCustomization,
+  AvatarFaceDetailId,
+  AvatarGenderId,
+  AvatarHairId,
+  CareerId,
+  CountryCapitalProfile,
+  CountryId,
+  DioramaAgeStage,
+  DioramaAlbumSlot,
+  DioramaCameraPreset,
+  DioramaFxKind,
+  DioramaLifeSnapshot,
+  DioramaMoodKind,
+  DioramaStageEraTier,
+  DioramaStageLocation,
+  EvolvedAppearanceState,
+  HabitTraceCounts,
+  HousingStatus,
+  LifeAxisId,
+  LifeSimState,
+  MarketRegime,
+  StageHoverPreview,
+  StageReactionState,
+} from './types.js';
+
+export {
   createInitialEvolvedAppearance,
-  deriveAgeStageCore,
   deriveEvolvedAppearance,
   resolveEffectiveAvatar,
   syncEvolvedAppearanceOnTransition,
@@ -8,7 +55,7 @@ import {
   UNIFORM_BABY_HAIR,
   type AppearanceTransitionResult,
 } from './appearance-evolution.js';
-import {
+export {
   AVATAR_FACE_DETAIL_IDS,
   AVATAR_FACE_DETAIL_OPTIONS,
   AVATAR_GENDER_IDS,
@@ -41,14 +88,13 @@ import {
   sanitizeCustomCharacterName,
   type AvatarOptionMeta,
 } from './avatar-catalog.js';
-import {
+export {
   ALBUM_SLOT_LABELS,
   ALBUM_SLOT_ORDER,
   captureDioramaSnapshotFromState,
   COUNTRY_CAPITAL_PROFILES,
   COUNTRY_IDS,
   DEFAULT_COUNTRY_ID,
-  extractFamilyPresenceFromState,
   getAlbumSlotDisplayLabel,
   getAlbumSlotForStage,
   isCountryId,
@@ -57,207 +103,50 @@ import {
   selectShareCardAlbumSnapshots,
   updateLifeSnapshots,
 } from './diorama-album.js';
-import { getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
-import { normalizeHabitTraces } from './habit-traces.js';
-import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
-import type { EventAtmosphere } from './story-immersion.js';
-import type {
+export type {
   AppearanceArchetypeId,
   AvatarCustomization,
   AvatarFaceDetailId,
   AvatarGenderId,
   AvatarHairId,
-  CareerId,
+  AvatarPortraitSpec,
   CountryCapitalProfile,
   CountryId,
   DioramaAgeStage,
   DioramaAlbumSlot,
   DioramaCameraPreset,
+  DioramaEraWindow,
+  DioramaFatigueLevel,
   DioramaFxKind,
   DioramaLifeSnapshot,
   DioramaMoodKind,
+  DioramaOutfitKind,
+  DioramaRoomTier,
+  DioramaSceneSpec,
   DioramaStageEraTier,
   DioramaStageLocation,
+  DioramaWeatherKind,
   EvolvedAppearanceState,
   HabitTraceCounts,
-  HousingStatus,
-  LifeAxisId,
-  LifeSimState,
-  MarketRegime,
   StageHoverPreview,
   StageReactionState,
-} from './types.js';
-
-export {
-  ALBUM_SLOT_LABELS,
-  ALBUM_SLOT_ORDER,
-  AVATAR_FACE_DETAIL_IDS,
-  AVATAR_FACE_DETAIL_OPTIONS,
-  AVATAR_GENDER_IDS,
-  AVATAR_GENDER_OPTIONS,
-  AVATAR_HAIR_IDS,
-  AVATAR_HAIR_OPTIONS,
-  captureDioramaSnapshotFromState,
-  COUNTRY_CAPITAL_PROFILES,
-  COUNTRY_IDS,
-  createInitialEvolvedAppearance,
-  DEFAULT_AVATAR_CUSTOMIZATION,
-  DEFAULT_COUNTRY_ID,
-  deriveEvolvedAppearance,
-  derivePartnerHair,
-  deriveSeedAvatar,
-  FEMALE_FACE_DETAIL_IDS,
-  FEMALE_FACE_DETAIL_OPTIONS,
-  FEMALE_HAIR_OPTIONS,
-  FEMALE_PREFERRED_HAIR_IDS,
-  getAlbumSlotDisplayLabel,
-  getAlbumSlotForStage,
-  getFaceDetailOptionsForGender,
-  getHairOptionsForGender,
-  getOppositeGender,
-  hashStringSeed,
-  inferGenderFromHair,
-  isAvatarFaceDetailId,
-  isAvatarGenderId,
-  isAvatarHairId,
-  isCountryId,
-  MALE_FACE_DETAIL_IDS,
-  MALE_FACE_DETAIL_OPTIONS,
-  MALE_HAIR_OPTIONS,
-  MALE_PREFERRED_HAIR_IDS,
-  MAX_CUSTOM_NAME_LENGTH,
-  recommendFaceDetailForGender,
-  recommendHairForGender,
-  resolveCountryId,
-  resolveEffectiveAvatar,
-  resolveEpilogueAlbumSnapshots,
-  sanitizeAvatarCustomization,
-  sanitizeCustomCharacterName,
-  selectShareCardAlbumSnapshots,
-  syncEvolvedAppearanceOnTransition,
-  UNIFORM_BABY_FACE,
-  UNIFORM_BABY_HAIR,
-  updateLifeSnapshots,
-  type AppearanceArchetypeId,
-  type AppearanceTransitionResult,
-  type AvatarCustomization,
-  type AvatarFaceDetailId,
-  type AvatarGenderId,
-  type AvatarHairId,
-  type AvatarOptionMeta,
-  type CountryCapitalProfile,
-  type CountryId,
-  type DioramaAgeStage,
-  type DioramaAlbumSlot,
-  type DioramaCameraPreset,
-  type DioramaFxKind,
-  type DioramaLifeSnapshot,
-  type DioramaMoodKind,
-  type DioramaStageEraTier,
-  type DioramaStageLocation,
-  type EvolvedAppearanceState,
-  type HabitTraceCounts,
-  type StageHoverPreview,
-  type StageReactionState,
 };
 
-export type DioramaEraWindow =
-  | 'hanok_1900'
-  | 'market_1945'
-  | 'industrial_1956'
-  | 'growth_1975'
-  | 'crisis_1997'
-  | 'modern_2010'
-  | 'future_ai_2027'
-  | 'bio_2056';
-
-export type DioramaRoomTier =
-  | 'hanok_floor'
-  | 'compact_rent'
-  | 'warm_home'
-  | 'owned_home'
-  | 'penthouse_estate'
-  | 'bio_sanctuary';
-
-export type DioramaOutfitKind =
-  | 'baby_romper'
-  | 'kid_hanbok'
-  | 'kid_casual'
-  | 'teen_classic'
-  | 'teen_blazer'
-  | 'trad_coat'
-  | 'office_suit'
-  | 'tech_hoodie'
-  | 'trader_vest'
-  | 'craft_apron'
-  | 'senior_cardigan'
-  | 'bio_tunic'
-  | 'athletic_wear'
-  | 'home_lounge'
-  | 'date_smart';
-
-export type DioramaWeatherKind = 'clear' | 'sunset' | 'storm';
-
-export type DioramaFatigueLevel = 'none' | 'mild' | 'heavy';
-
-export interface DioramaSceneSpec {
-  seed: number;
-  countryId: CountryId;
-  avatar: AvatarCustomization;
-  age: number;
-  year: number;
-  ageStage: DioramaAgeStage;
-  ageStageLabel: string;
-  eraWindow: DioramaEraWindow;
-  eraDisplayName: string;
-  roomTier: DioramaRoomTier;
-  outfit: DioramaOutfitKind;
-  mood: DioramaMoodKind;
-  fatigue: DioramaFatigueLevel;
-  weather: DioramaWeatherKind;
-  housing: HousingStatus;
-  housingLabel: string;
-  career: CareerId;
-  careerTitle: string;
-  stanceId: StanceId;
-  netWorthMan: number;
-  otherDebtMan: number;
-  health: number;
-  happiness: number;
-  careerStat: number;
-  literacyStat: number;
-  investDepth: number;
-  bioAugmentLevel: number;
-  isHealthyVibrant: boolean;
-  isStrainedRoom: boolean;
-  hasPartnerInHome: boolean;
-  partnerGender: AvatarGenderId;
-  partnerHair: AvatarHairId;
-  hasYoungChild: boolean;
-  childAge: number;
-  hasAdultChild: boolean;
-  hasLivingParent: boolean;
-  hasSavingHabit: boolean;
-  habitTraces: HabitTraceCounts;
-  reaction?: StageReactionState | null;
-  location: DioramaStageLocation;
-  eraTier: DioramaStageEraTier;
-  fx: DioramaFxKind;
-  camera: DioramaCameraPreset;
-  sceneCutKey: string;
-  contextLabel?: string;
+export function isKoreanWarYear(year: number): boolean {
+  return year >= 1950 && year <= 1953;
 }
 
-export interface AvatarPortraitSpec {
-  avatar: AvatarCustomization;
-  age: number;
-  year: number;
-  ageStage: DioramaAgeStage;
-  outfit: DioramaOutfitKind;
-  mood: DioramaMoodKind;
-  fatigue?: DioramaFatigueLevel;
-  bioAugmentLevel: number;
-  eraWindow: DioramaEraWindow;
+export function isHistoricUpheavalYear(year: number, marketRegime?: MarketRegime): boolean {
+  if (isKoreanWarYear(year)) return true;
+  if (year >= 1975) return false;
+  return (
+    marketRegime === 'crash' ||
+    marketRegime === 'rate_shock' ||
+    year === 1904 ||
+    year === 1905 ||
+    year === 1910 ||
+    (year >= 1939 && year <= 1945)
+  );
 }
 
 export function deriveAgeStage(age: number, bioAugmentLevel = 0): DioramaAgeStage {
@@ -302,13 +191,13 @@ export function deriveRoomTier(params: {
   if (params.year >= 2056 && (params.bioAugmentLevel > 0 || params.age >= 95)) {
     return 'bio_sanctuary';
   }
-  if (params.year < 1962 && (params.housing === 'parents' || params.housing === 'monthly_rent')) {
+  if (params.year < 1956 || (params.year < 1962 && (params.housing === 'parents' || params.housing === 'monthly_rent'))) {
     return 'hanok_floor';
   }
   if (params.housing === 'owner') {
-    return params.netWorthMan >= 100_000 ? 'penthouse_estate' : 'owned_home';
+    return params.year >= 1975 && params.netWorthMan >= 100_000 ? 'penthouse_estate' : 'owned_home';
   }
-  if (params.netWorthMan >= 150_000 && params.age >= 25) {
+  if (params.year >= 1975 && params.netWorthMan >= 150_000 && params.age >= 25) {
     return 'penthouse_estate';
   }
   if (params.housing === 'monthly_rent') {
@@ -395,13 +284,49 @@ export function deriveFatigueLevel(params: {
 
 export function deriveWeatherKind(params: {
   age: number;
+  year?: number;
   marketRegime?: MarketRegime;
   atmosphere?: EventAtmosphere;
   isEpilogue?: boolean;
 }): DioramaWeatherKind {
+  if (params.year !== undefined && isKoreanWarYear(params.year)) {
+    return params.atmosphere === 'crisis' || params.marketRegime === 'crash' ? 'storm' : 'wartime';
+  }
   if (params.atmosphere === 'crisis' || params.marketRegime === 'crash') return 'storm';
   if (params.isEpilogue || params.age >= 65) return 'sunset';
+  if (params.year !== undefined && isHistoricUpheavalYear(params.year, params.marketRegime)) {
+    return 'overcast';
+  }
   return 'clear';
+}
+
+function sanitizePreStockFx(fx: DioramaFxKind, year: number): DioramaFxKind {
+  if (year >= 1975) return fx;
+  if (fx === 'chart_surge') return 'focus_sparks';
+  if (fx === 'chart_crash') return 'storm_flash';
+  return fx;
+}
+
+function sanitizePreStockReaction(
+  reaction: StageReactionState | null,
+  year: number,
+): StageReactionState | null {
+  if (!reaction || year >= 1975) return reaction;
+  const pose = reaction.pose === 'chart_check' ? 'desk_work' : reaction.pose;
+  const bubbleIcon = reaction.bubbleIcon === 'chart' ? 'sparkle' : reaction.bubbleIcon;
+  const lighting = reaction.lighting === 'screen_glow' ? 'cozy_lamp' : reaction.lighting;
+  const activity = reaction.activity === 'finance_chart' ? 'study_focus' : reaction.activity;
+  const fx = reaction.fx ? sanitizePreStockFx(reaction.fx, year) : reaction.fx;
+  if (
+    pose === reaction.pose &&
+    bubbleIcon === reaction.bubbleIcon &&
+    lighting === reaction.lighting &&
+    activity === reaction.activity &&
+    fx === reaction.fx
+  ) {
+    return reaction;
+  }
+  return { ...reaction, activity, pose, bubbleIcon, lighting, fx };
 }
 
 function computeStateNetWorthMan(state: LifeSimState): number {
@@ -415,6 +340,120 @@ function computeStateNetWorthMan(state: LifeSimState): number {
   );
 }
 
+function assembleDioramaSceneSpec(p: {
+  seed: number;
+  countryId?: CountryId;
+  avatar: AvatarCustomization;
+  age: number;
+  year: number;
+  ageStage: DioramaAgeStage;
+  outfit: DioramaOutfitKind;
+  mood: DioramaMoodKind;
+  marketRegime: MarketRegime;
+  atmosphere?: EventAtmosphere;
+  isEpilogue: boolean;
+  housing: HousingStatus;
+  career: CareerId;
+  careerTitle: string;
+  stanceId: StanceId;
+  netWorthMan: number;
+  otherDebtMan: number;
+  health: number;
+  happiness: number;
+  careerStat: number;
+  literacyStat: number;
+  investDepth: number;
+  bioAugmentLevel: number;
+  hasBurnout: boolean;
+  hasPartnerInHome: boolean;
+  hasYoungChild: boolean;
+  childAge: number;
+  hasAdultChild: boolean;
+  hasLivingParent: boolean;
+  hasSavingHabit: boolean;
+  habitTraces?: Partial<HabitTraceCounts> | null;
+  reaction: StageReactionState | null;
+  location: DioramaStageLocation;
+  fx: DioramaFxKind;
+  camera: DioramaCameraPreset;
+  sceneCutKey: string;
+  contextLabel?: string;
+}): DioramaSceneSpec {
+  const isStrainedRoom =
+    p.health < 42 ||
+    p.happiness < 36 ||
+    p.hasBurnout ||
+    p.otherDebtMan >= 3000 ||
+    p.netWorthMan < 0;
+  const partnerGender = getOppositeGender(p.avatar.gender);
+  return {
+    seed: p.seed,
+    countryId: resolveCountryId(p.countryId),
+    avatar: p.avatar,
+    age: p.age,
+    year: p.year,
+    ageStage: p.ageStage,
+    ageStageLabel: AGE_STAGE_LABELS[p.ageStage],
+    eraWindow: deriveEraWindow(p.year),
+    eraDisplayName: getEraDisplayName(p.year),
+    roomTier: deriveRoomTier({
+      year: p.year,
+      housing: p.housing,
+      netWorthMan: p.netWorthMan,
+      bioAugmentLevel: p.bioAugmentLevel,
+      age: p.age,
+    }),
+    outfit: p.outfit,
+    mood: p.mood,
+    fatigue: deriveFatigueLevel({
+      health: p.health,
+      happiness: p.happiness,
+      hasBurnout: p.hasBurnout,
+      otherDebtMan: p.otherDebtMan,
+      mood: p.mood,
+    }),
+    weather: deriveWeatherKind({
+      age: p.age,
+      year: p.year,
+      marketRegime: p.marketRegime,
+      atmosphere: p.atmosphere,
+      isEpilogue: p.isEpilogue,
+    }),
+    marketRegime: p.marketRegime,
+    housing: p.housing,
+    housingLabel: getAdaptiveHousingLabel(p.housing, p.year),
+    career: p.career,
+    careerTitle: p.careerTitle,
+    stanceId: p.stanceId,
+    netWorthMan: p.netWorthMan,
+    otherDebtMan: p.otherDebtMan,
+    health: p.health,
+    happiness: p.happiness,
+    careerStat: p.careerStat,
+    literacyStat: p.literacyStat,
+    investDepth: p.investDepth,
+    bioAugmentLevel: p.bioAugmentLevel,
+    isHealthyVibrant: !isStrainedRoom && p.health >= 65 && p.happiness >= 55,
+    isStrainedRoom,
+    hasPartnerInHome: p.hasPartnerInHome,
+    partnerGender,
+    partnerHair: derivePartnerHair(p.seed, p.avatar.hair, partnerGender),
+    hasYoungChild: p.hasYoungChild,
+    childAge: p.childAge,
+    hasAdultChild: p.hasAdultChild,
+    hasLivingParent: p.hasLivingParent,
+    hasSavingHabit: p.hasSavingHabit,
+    habitTraces: normalizeHabitTraces(p.habitTraces),
+    reaction: p.reaction,
+    location: p.location,
+    eraTier: deriveStageEraTier(p.year),
+    fx: p.fx,
+    camera: p.camera,
+    sceneCutKey: p.sceneCutKey,
+    contextLabel: p.contextLabel,
+  };
+}
+
 export function deriveDioramaSceneFromSnapshot(params: {
   snapshot: DioramaLifeSnapshot;
   seed: number;
@@ -422,101 +461,53 @@ export function deriveDioramaSceneFromSnapshot(params: {
   contextLabel?: string;
   isEpilogue?: boolean;
 }): DioramaSceneSpec {
-  const { snapshot, seed, contextLabel, isEpilogue = false } = params;
-  const fallbackAvatar = deriveSeedAvatar(seed);
-  const avatar = sanitizeAvatarCustomization(snapshot.avatar ?? params.avatar, fallbackAvatar);
-  const ageStage = deriveAgeStage(snapshot.age, snapshot.bioAugmentLevel);
-  const eraWindow = deriveEraWindow(snapshot.year);
-  const roomTier = deriveRoomTier({
-    year: snapshot.year,
-    housing: snapshot.housing,
-    netWorthMan: snapshot.netWorthMan,
-    bioAugmentLevel: snapshot.bioAugmentLevel,
-    age: snapshot.age,
-  });
-  const outfit = deriveOutfitKind({
-    ageStage,
-    career: snapshot.career,
-    year: snapshot.year,
-    bioAugmentLevel: snapshot.bioAugmentLevel,
-  });
-  const mood = deriveMoodKind({
-    happiness: snapshot.happiness,
-    health: snapshot.health,
-    careerStat: snapshot.careerStat,
-    investDepth: snapshot.investDepth,
-    marketRegime: snapshot.marketRegime,
-  });
-  const otherDebtMan = snapshot.otherDebtMan ?? 0;
-  const hasBurnout = Boolean(snapshot.hasBurnout);
-  const fatigue = deriveFatigueLevel({
-    health: snapshot.health,
-    happiness: snapshot.happiness,
-    hasBurnout,
-    otherDebtMan,
-    mood,
-  });
-  const weather = deriveWeatherKind({
-    age: snapshot.age,
-    marketRegime: snapshot.marketRegime,
-    isEpilogue,
-  });
-  const isStrainedRoom =
-    snapshot.health < 42 ||
-    snapshot.happiness < 36 ||
-    hasBurnout ||
-    otherDebtMan >= 3000 ||
-    snapshot.netWorthMan < 0;
-  const isHealthyVibrant =
-    !isStrainedRoom && snapshot.health >= 65 && snapshot.happiness >= 55;
-
-  return {
+  const { snapshot: s, seed, contextLabel, isEpilogue = false } = params;
+  const avatar = sanitizeAvatarCustomization(s.avatar ?? params.avatar, deriveSeedAvatar(seed));
+  const ageStage = deriveAgeStage(s.age, s.bioAugmentLevel);
+  return assembleDioramaSceneSpec({
     seed,
-    countryId: resolveCountryId(snapshot.countryId),
+    countryId: s.countryId,
     avatar,
-    age: snapshot.age,
-    year: snapshot.year,
+    age: s.age,
+    year: s.year,
     ageStage,
-    ageStageLabel: AGE_STAGE_LABELS[ageStage],
-    eraWindow,
-    eraDisplayName: getEraDisplayName(snapshot.year),
-    roomTier,
-    outfit,
-    mood,
-    fatigue,
-    weather,
-    housing: snapshot.housing,
-    housingLabel: getAdaptiveHousingLabel(snapshot.housing, snapshot.year),
-    career: snapshot.career,
-    careerTitle: snapshot.careerTitle,
-    stanceId: snapshot.stanceId ?? 'balanced',
-    netWorthMan: snapshot.netWorthMan,
-    otherDebtMan,
-    health: snapshot.health,
-    happiness: snapshot.happiness,
-    careerStat: snapshot.careerStat,
-    literacyStat: snapshot.literacyStat ?? 50,
-    investDepth: snapshot.investDepth,
-    bioAugmentLevel: snapshot.bioAugmentLevel,
-    isHealthyVibrant,
-    isStrainedRoom,
-    hasPartnerInHome: snapshot.hasPartnerInHome,
-    partnerGender: getOppositeGender(avatar.gender),
-    partnerHair: derivePartnerHair(seed, avatar.hair, getOppositeGender(avatar.gender)),
-    hasYoungChild: snapshot.hasYoungChild,
-    childAge: snapshot.childAge ?? (snapshot.hasYoungChild ? 7 : 0),
-    hasAdultChild: snapshot.hasAdultChild,
-    hasLivingParent: snapshot.hasLivingParent,
-    hasSavingHabit: snapshot.hasSavingHabit,
-    habitTraces: normalizeHabitTraces(snapshot.habitTraces),
+    outfit: deriveOutfitKind({ ageStage, career: s.career, year: s.year, bioAugmentLevel: s.bioAugmentLevel }),
+    mood: deriveMoodKind({
+      happiness: s.happiness,
+      health: s.health,
+      careerStat: s.careerStat,
+      investDepth: s.investDepth,
+      marketRegime: s.marketRegime,
+    }),
+    marketRegime: s.marketRegime,
+    isEpilogue,
+    housing: s.housing,
+    career: s.career,
+    careerTitle: s.careerTitle,
+    stanceId: s.stanceId ?? 'balanced',
+    netWorthMan: s.netWorthMan,
+    otherDebtMan: s.otherDebtMan ?? 0,
+    health: s.health,
+    happiness: s.happiness,
+    careerStat: s.careerStat,
+    literacyStat: s.literacyStat ?? 50,
+    investDepth: s.investDepth,
+    bioAugmentLevel: s.bioAugmentLevel,
+    hasBurnout: Boolean(s.hasBurnout),
+    hasPartnerInHome: s.hasPartnerInHome,
+    hasYoungChild: s.hasYoungChild,
+    childAge: s.childAge ?? (s.hasYoungChild ? 7 : 0),
+    hasAdultChild: s.hasAdultChild,
+    hasLivingParent: s.hasLivingParent,
+    hasSavingHabit: s.hasSavingHabit,
+    habitTraces: s.habitTraces,
     reaction: null,
     location: 'home',
-    eraTier: deriveStageEraTier(snapshot.year),
     fx: 'none',
     camera: 'wide',
-    sceneCutKey: `snap-${snapshot.slot}-${snapshot.year}-${snapshot.age}`,
+    sceneCutKey: `snap-${s.slot}-${s.year}-${s.age}`,
     contextLabel,
-  };
+  });
 }
 
 export function deriveDioramaSceneFromState(
@@ -537,28 +528,14 @@ export function deriveDioramaSceneFromState(
 ): DioramaSceneSpec {
   const age = options?.overrideAge ?? state.age;
   const year = options?.overrideYear ?? state.year;
-  const avatar = resolveEffectiveAvatar(state);
-  const family = extractFamilyPresenceFromState(state);
-  const netWorthMan = computeStateNetWorthMan(state);
-  const status = deriveLifeStatusProfile(state);
   const ageStage = deriveAgeStage(age, state.bioAugmentLevel);
-  const eraWindow = deriveEraWindow(year);
-  const roomTier = deriveRoomTier({
-    year,
-    housing: state.housing,
-    netWorthMan,
-    bioAugmentLevel: state.bioAugmentLevel,
-    age,
-  });
   const baseOutfit = deriveOutfitKind({
     ageStage,
     career: state.career,
     year,
     bioAugmentLevel: state.bioAugmentLevel,
   });
-  const reaction = options?.reaction ?? null;
-  const outfit: DioramaOutfitKind =
-    ageStage !== 'baby' && reaction?.outfitOverride ? reaction.outfitOverride : baseOutfit;
+  const reaction = sanitizePreStockReaction(options?.reaction ?? null, year);
   const baseMood = deriveMoodKind({
     happiness: state.stats.happiness,
     health: state.stats.health,
@@ -568,70 +545,36 @@ export function deriveDioramaSceneFromState(
     atmosphere: options?.atmosphere,
     isHub: options?.isHub,
   });
-  const mood = reaction?.moodOverride ?? baseMood;
   const flags = state.flags ?? [];
-  const hasBurnout = flags.includes('burnout_warning');
-  const fatigue = deriveFatigueLevel({
-    health: state.stats.health,
-    happiness: state.stats.happiness,
-    hasBurnout,
-    otherDebtMan: state.otherDebtMan,
-    mood,
-  });
-  const weather = deriveWeatherKind({
-    age,
-    marketRegime: state.currentMarket.regime,
-    atmosphere: options?.atmosphere,
-    isEpilogue: options?.isEpilogue ?? state.phase === 'ended',
-  });
-  const isStrainedRoom =
-    state.stats.health < 42 ||
-    state.stats.happiness < 36 ||
-    hasBurnout ||
-    state.otherDebtMan >= 3000 ||
-    netWorthMan < 0;
-  const isHealthyVibrant =
-    !isStrainedRoom && state.stats.health >= 65 && state.stats.happiness >= 55;
-
-  const eraTier = deriveStageEraTier(year);
+  const family = extractFamilyPresenceFromState(state);
   const location: DioramaStageLocation =
     ageStage === 'baby' || options?.isEpilogue
       ? 'home'
       : (options?.location ?? reaction?.location ?? 'home');
-  const fx: DioramaFxKind = options?.isEpilogue
+  const rawFx: DioramaFxKind = options?.isEpilogue
     ? 'none'
     : (options?.fx ?? reaction?.fx ?? 'none');
   const camera: DioramaCameraPreset =
     ageStage === 'baby' || options?.isEpilogue
       ? 'wide'
       : (options?.camera ?? reaction?.camera ?? 'wide');
-  const sceneCutKey =
-    options?.sceneCutKey ??
-    (reaction?.reactionKey
-      ? `${location}:${reaction.reactionKey}`
-      : `${location}:${year}:${age}:${options?.isHub ? 'hub' : 'ev'}`);
-
-  return {
+  return assembleDioramaSceneSpec({
     seed: state.profile.seed,
-    countryId: resolveCountryId(state.profile.countryId),
-    avatar,
+    countryId: state.profile.countryId,
+    avatar: resolveEffectiveAvatar(state),
     age,
     year,
     ageStage,
-    ageStageLabel: AGE_STAGE_LABELS[ageStage],
-    eraWindow,
-    eraDisplayName: getEraDisplayName(year),
-    roomTier,
-    outfit,
-    mood,
-    fatigue,
-    weather,
+    outfit: ageStage !== 'baby' && reaction?.outfitOverride ? reaction.outfitOverride : baseOutfit,
+    mood: reaction?.moodOverride ?? baseMood,
+    marketRegime: state.currentMarket.regime,
+    atmosphere: options?.atmosphere,
+    isEpilogue: options?.isEpilogue ?? state.phase === 'ended',
     housing: state.housing,
-    housingLabel: getAdaptiveHousingLabel(state.housing, year),
     career: state.career,
     careerTitle: state.careerTitle,
-    stanceId: status.stanceId,
-    netWorthMan,
+    stanceId: deriveLifeStatusProfile(state).stanceId,
+    netWorthMan: computeStateNetWorthMan(state),
     otherDebtMan: state.otherDebtMan,
     health: state.stats.health,
     happiness: state.stats.happiness,
@@ -639,15 +582,8 @@ export function deriveDioramaSceneFromState(
     literacyStat: state.stats.literacy,
     investDepth: state.investDepth,
     bioAugmentLevel: state.bioAugmentLevel,
-    isHealthyVibrant,
-    isStrainedRoom,
+    hasBurnout: flags.includes('burnout_warning'),
     hasPartnerInHome: family.hasPartnerInHome,
-    partnerGender: getOppositeGender(avatar.gender),
-    partnerHair: derivePartnerHair(
-      state.profile.seed,
-      avatar.hair,
-      getOppositeGender(avatar.gender),
-    ),
     hasYoungChild: family.hasYoungChild,
     childAge: family.childAge,
     hasAdultChild: family.hasAdultChild,
@@ -656,15 +592,18 @@ export function deriveDioramaSceneFromState(
       flags.includes('allowance_ledger') ||
       flags.includes('childhood_shareholder') ||
       flags.includes('pension_disciplined'),
-    habitTraces: normalizeHabitTraces(state.habitTraces),
+    habitTraces: state.habitTraces,
     reaction,
     location,
-    eraTier,
-    fx,
+    fx: sanitizePreStockFx(rawFx, year),
     camera,
-    sceneCutKey,
+    sceneCutKey:
+      options?.sceneCutKey ??
+      (reaction?.reactionKey
+        ? `${location}:${reaction.reactionKey}`
+        : `${location}:${year}:${age}:${options?.isHub ? 'hub' : 'ev'}`),
     contextLabel: options?.contextLabel,
-  };
+  });
 }
 
 export function derivePortraitSpec(params: {

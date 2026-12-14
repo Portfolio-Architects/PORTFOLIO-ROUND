@@ -45,7 +45,7 @@ export function InvestorLifeArchiveDrawer({
   }, [displayedRecords.length, remainingCount]);
 
   return (
-    <div data-il-archive-drawer className="border-t border-[var(--border-hairline)] pt-3.5 sm:pt-5">
+    <div data-il-archive-drawer className="border-t border-[var(--border-hairline)] pt-3.5 sm:pt-4">
       <button
         type="button"
         data-testid="il-archive-toggle"
@@ -131,14 +131,14 @@ export function InvestorLifeArchiveDrawer({
                       key={rec.id}
                       tabIndex={-1}
                       data-testid={`il-archive-item-${rec.id}`}
-                      className="flex min-w-0 items-start gap-3 border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] p-3 sm:p-3.5"
+                      className="flex min-w-0 items-start gap-3 border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] p-3 sm:p-4"
                     >
                       <InvestorLifeAvatarPortrait
                         spec={portraitSpec}
                         size={46}
                         testId={`il-archive-portrait-${rec.id}`}
                         label={`${rec.characterName ?? rec.title} 최종 초상`}
-                        className="mt-0.5 h-10 w-10 shrink-0 sm:h-11 sm:w-11"
+                        className="mt-0.5 h-10 w-10 shrink-0 sm:h-10 sm:w-10"
                       />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <div className="flex items-baseline justify-between gap-2 text-[11.5px]">

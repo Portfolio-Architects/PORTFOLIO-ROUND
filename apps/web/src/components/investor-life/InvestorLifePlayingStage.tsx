@@ -10,9 +10,6 @@ import {
   canQuickBuyHome,
   computeNetWorthMan,
   getVisibleChoices,
-  resolveChoiceLabel,
-  resolveEventDescription,
-  resolveEventTitle,
 } from '../../lib/investor-life/engine-core.js';
 import {
   getAdaptiveCityLabel,
@@ -41,13 +38,12 @@ import type {
 } from '../../lib/investor-life/types.js';
 import { InvestorLifeDioramaStage } from './InvestorLifeDioramaSvg.tsx';
 import { InvestorLifeDrawer, type DrawerTabId } from './InvestorLifeDrawer.tsx';
+import { InvestorLifeEventPanel } from './InvestorLifeEventPanel.tsx';
 import type { HubMoreFocusSection } from './InvestorLifeHubMoreSheet.tsx';
 import { InvestorLifeHubPanel } from './InvestorLifeHubPanel.tsx';
 import { InvestorLifeHud } from './InvestorLifeHud.tsx';
 import {
-  InvestorLifeResultBeatCard,
   InvestorLifeTurnFeedbackBar,
-  ScrollMoreFadeHint,
   useScrollMoreHint,
 } from './InvestorLifeTurnFeedback.tsx';
 
@@ -392,6 +388,7 @@ export default function InvestorLifePlayingStage({
         eventLocation: eventLoc,
         atmosphere: eventAtmosphere,
         stageReaction,
+        year: simState.year,
       });
       return deriveDioramaSceneFromState(simState, {
         atmosphere: eventAtmosphere,
@@ -437,8 +434,6 @@ export default function InvestorLifePlayingStage({
     : isMilestoneStage
       ? 'milestone'
       : 'calm';
-  const isCrisisEvent = eventAtmosphere === 'crisis';
-  const isMilestoneEvent = eventAtmosphere === 'milestone';
   const showFeedbackBar = !pendingBeat && !isHubMode && Boolean(simState.lastTransition);
 
   const handleOpenDrawer = (tab: DrawerTabId) => {
@@ -457,30 +452,13 @@ export default function InvestorLifePlayingStage({
     setMoreSheetOpen(true);
   };
 
-  const handleChooseChoice = (choiceId: string) => {
-    setConfirmRestart(false);
-    onChoose(choiceId);
-  };
-
-  const handleRunAction = (actionId: string) => {
-    setConfirmRestart(false);
-    onRunHubAction(actionId);
-  };
-
-  const handleFlushAdvance = () => {
-    setConfirmRestart(false);
-    onFlushAutoAdvance();
-  };
-
-  const handleDismissPendingBeat = () => {
-    setConfirmRestart(false);
-    onDismissBeat();
-  };
-
-  const handleConfirmRestart = () => {
-    setConfirmRestart(false);
-    onRestart();
-  };
+  const clearThen =
+    <Args extends unknown[]>(fn: (...args: Args) => void) =>
+    (...args: Args) => {
+      setConfirmRestart(false);
+      fn(...args);
+    };
+  const handleFlushAdvance = clearThen(onFlushAutoAdvance);
 
   return (
     <div
@@ -548,222 +526,28 @@ export default function InvestorLifePlayingStage({
               onSetConfirmRestart={setConfirmRestart}
               onOpenMoreSheet={handleOpenMoreSheet}
               onCloseMoreSheet={() => setMoreSheetOpen(false)}
-              onRunAction={handleRunAction}
+              onRunAction={clearThen(onRunHubAction)}
               onHoverAction={handleHubHoverAction}
               onFlushAutoAdvance={handleFlushAdvance}
               onApplyPreset={onApplyPreset}
-              onRestart={handleConfirmRestart}
+              onRestart={clearThen(onRestart)}
             />
           ) : (
-            <div
-              data-testid="il-event-card"
-              data-il-atmosphere={
-                pendingBeat
-                  ? pendingBeat.tone === 'negative'
-                    ? 'crisis'
-                    : 'milestone'
-                  : eventAtmosphere
-              }
-              className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3.5 py-2.5 md:px-7 md:py-4 lg:px-6 lg:py-5"
-            >
-              {pendingBeat ? (
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <InvestorLifeResultBeatCard
-                    beat={pendingBeat}
-                    getStatDisplay={getStatDisplay}
-                    onDismiss={handleDismissPendingBeat}
-                  />
-                </div>
-              ) : (
-                simState.currentEvent && (
-                  <>
-                    {/* Scrollable Prompt + Choices Container (keeps page zero-scroll on mobile & eye-level balanced on desktop) */}
-                    <div className="relative flex min-h-0 flex-1 flex-col">
-                      <div
-                        ref={eventScrollRef}
-                        data-il-panel-scroll
-                        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-                      >
-                        <div data-il-story-flow className="shrink-0 md:mx-auto md:my-auto md:w-full md:max-w-[624px] md:py-1 lg:mx-0 lg:max-w-none lg:py-2">
-                          <div data-il-prompt-body className="shrink-0">
-                            {(isCrisisEvent || isMilestoneEvent) && (
-                              <div
-                                aria-hidden="true"
-                                data-il-atmosphere-rule={eventAtmosphere}
-                                className={`mb-1.5 hidden h-0.5 w-7 sm:block md:mb-2 lg:mb-2.5 ${
-                                  isCrisisEvent
-                                    ? 'bg-[var(--semantic-pressure)]'
-                                    : 'bg-[var(--brand-coral)]'
-                                }`}
-                              />
-                            )}
-                            <div
-                              data-il-card-dateline
-                              className="mb-1 flex flex-wrap items-baseline gap-x-2 md:mb-1.5"
-                            >
-                              <span
-                                data-testid="il-card-year"
-                                data-il-card-year
-                                className={`text-[16px] font-bold leading-none tracking-[-0.02em] md:text-lg lg:text-xl ${
-                                  isCrisisEvent
-                                    ? 'text-[var(--semantic-pressure)]'
-                                    : isMilestoneEvent
-                                      ? 'text-[var(--accent-ink)]'
-                                      : 'text-[var(--ink-primary)]'
-                                }`}
-                              >
-                                <span className="font-mono-num">{simState.year}</span>년
-                              </span>
-                              <span
-                                data-il-card-era
-                                className={`text-[11.5px] leading-none md:text-xs ${
-                                  isCrisisEvent
-                                    ? 'font-bold text-[var(--semantic-pressure)]'
-                                    : isMilestoneEvent
-                                      ? 'font-semibold text-[var(--accent-ink)]'
-                                      : 'font-medium text-[var(--ink-secondary)]'
-                                }`}
-                              >
-                                {simState.currentMarket.eraTag}
-                              </span>
-                            </div>
-                            <h2
-                              data-testid="il-event-title"
-                              className="font-editorial-serif break-keep text-[15.5px] font-bold leading-snug tracking-[-0.02em] text-[var(--ink-primary)] md:text-lg lg:text-xl"
-                            >
-                              {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
-                            </h2>
-                            <p
-                              data-il-event-desc
-                              className="mt-1 break-keep text-[12px] leading-normal text-[var(--ink-secondary)] md:mt-2 md:text-sm md:leading-relaxed lg:mt-2.5"
-                            >
-                              {resolveEventDescription(
-                                simState.currentEvent,
-                                simState,
-                                simState.currentMarket,
-                              )}
-                            </p>
-                          </div>
-
-                          <div data-il-choices-block className="mt-2.5 shrink-0 pt-1 md:mt-4 lg:mt-5">
-                            <div
-                              data-il-choices-list
-                              data-choice-count={visibleChoices.length}
-                              className={`flex flex-col border-t ${
-                                isCrisisEvent
-                                  ? 'border-[var(--semantic-pressure)]'
-                                  : isMilestoneEvent
-                                    ? 'border-[var(--accent-border)]'
-                                    : 'border-[var(--border-hairline)]'
-                              }`}
-                            >
-                              {visibleChoices.map((choice, idx) => (
-                                <button
-                                  key={choice.id}
-                                  type="button"
-                                  data-testid={`il-choice-${idx}`}
-                                  data-choice-id={choice.id}
-                                  onClick={() => handleChooseChoice(choice.id)}
-                                  className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2.5 text-left transition-colors duration-150 active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)] md:gap-2.5 md:px-1.5 lg:py-3"
-                                >
-                                  <span
-                                    aria-hidden="true"
-                                    data-il-choice-nib
-                                    className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150"
-                                  />
-                                  <span
-                                    aria-hidden="true"
-                                    data-il-choice-idx
-                                    className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs"
-                                  >
-                                    {idx + 1}
-                                  </span>
-                                  <span
-                                    data-il-choice-label
-                                    className="min-w-0 flex-1 self-baseline break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold"
-                                  >
-                                    {resolveChoiceLabel(choice, simState, simState.currentMarket)}
-                                  </span>
-                                  <span
-                                    aria-hidden="true"
-                                    data-il-choice-chev
-                                    className={`hidden shrink-0 self-center pr-0.5 text-[13px] font-semibold opacity-0 transition-transform duration-150 lg:inline ${
-                                      isCrisisEvent
-                                        ? 'text-[var(--semantic-pressure)]'
-                                        : 'text-[var(--accent-ink)]'
-                                    }`}
-                                  >
-                                    ›
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <ScrollMoreFadeHint visible={hasMoreChoicesBelow} />
-                    </div>
-
-                    {/* Sticky Quiet Footer */}
-                    <div
-                      data-il-card-footer
-                      className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-2 lg:text-xs"
-                    >
-                      <span className="min-w-0 truncate">
-                        <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">
-                          {lifeChapter.label}
-                        </span>
-                        <span className="hidden lg:inline">
-                          숫자키 <span className="font-mono-num">1</span>~
-                          <span className="font-mono-num">{visibleChoices.length}</span>
-                        </span>
-                      </span>
-                      {confirmRestart ? (
-                        <span
-                          data-testid="il-restart-confirm-group"
-                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
-                        >
-                          <span className="font-medium text-[var(--ink-secondary)]">
-                            다시 시작할까요?
-                          </span>
-                          <button
-                            type="button"
-                            data-testid="il-restart-confirm-btn"
-                            onClick={handleConfirmRestart}
-                            className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:bg-[var(--il-dio-wall)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
-                          >
-                            확인
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="il-restart-cancel-btn"
-                            onClick={() => setConfirmRestart(false)}
-                            className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-semibold text-[var(--ink-secondary)] hover:bg-[var(--il-dio-wall)] hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
-                          >
-                            취소
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid="il-restart-btn"
-                          onClick={() => {
-                            if (simState.turnCount >= 1) {
-                              setConfirmRestart(true);
-                            } else {
-                              handleConfirmRestart();
-                            }
-                          }}
-                          className="-my-1.5 inline-flex min-h-9 shrink-0 cursor-pointer items-center whitespace-nowrap px-1 py-1.5 font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-0 lg:py-0"
-                        >
-                          새 인생 다시 시작
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )
-              )}
-            </div>
+            <InvestorLifeEventPanel
+              simState={simState}
+              pendingBeat={pendingBeat}
+              eventAtmosphere={eventAtmosphere}
+              visibleChoices={visibleChoices}
+              hasMoreChoicesBelow={hasMoreChoicesBelow}
+              eventScrollRef={eventScrollRef}
+              lifeChapterLabel={lifeChapter.label}
+              confirmRestart={confirmRestart}
+              getStatDisplay={getStatDisplay}
+              onSetConfirmRestart={setConfirmRestart}
+              onChoose={clearThen(onChoose)}
+              onDismissBeat={clearThen(onDismissBeat)}
+              onRestart={clearThen(onRestart)}
+            />
           )}
         </aside>
       </div>

@@ -154,102 +154,43 @@ export function InvestorLifePortfolioPanel({
               : 'mt-3 space-y-1.5 text-[12.5px] tabular-num'
           }
         >
-          <div
-            className={
-              inMobileSheet
-                ? 'flex items-baseline justify-between gap-1.5 border-r border-b border-[var(--border-hairline)] px-2.5 py-1.5'
-                : 'flex justify-between gap-2'
-            }
-          >
-            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
-              <span
-                aria-hidden="true"
-                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
-                style={{ backgroundColor: ALLOC_BAR_COLORS.cashPct }}
-              />
-              <span className="truncate">{bucketLabels.cash}</span>
-            </dt>
-            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
-              {formatKrwMan(simState.cashMan, { compact: inMobileSheet })}
-              {formatActualShare(simState.cashMan) && (
-                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
-                  {formatActualShare(simState.cashMan)}
-                </span>
-              )}
-            </dd>
-          </div>
-          <div
-            className={
-              inMobileSheet
-                ? 'flex items-baseline justify-between gap-1.5 border-b border-[var(--border-hairline)] px-2.5 py-1.5'
-                : 'flex justify-between gap-2'
-            }
-          >
-            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
-              <span
-                aria-hidden="true"
-                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
-                style={{ backgroundColor: ALLOC_BAR_COLORS.krStockPct }}
-              />
-              <span className="truncate">{bucketLabels.krStock}</span>
-            </dt>
-            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
-              {formatKrwMan(simState.krStockMan, { compact: inMobileSheet })}
-              {formatActualShare(simState.krStockMan) && (
-                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
-                  {formatActualShare(simState.krStockMan)}
-                </span>
-              )}
-            </dd>
-          </div>
-          <div
-            className={
-              inMobileSheet
-                ? 'flex items-baseline justify-between gap-1.5 border-r border-[var(--border-hairline)] px-2.5 py-1.5'
-                : 'flex justify-between gap-2'
-            }
-          >
-            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
-              <span
-                aria-hidden="true"
-                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
-                style={{ backgroundColor: ALLOC_BAR_COLORS.usStockPct }}
-              />
-              <span className="truncate">{bucketLabels.usStock}</span>
-            </dt>
-            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
-              {formatKrwMan(simState.usStockMan, { compact: inMobileSheet })}
-              {formatActualShare(simState.usStockMan) && (
-                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
-                  {formatActualShare(simState.usStockMan)}
-                </span>
-              )}
-            </dd>
-          </div>
-          <div
-            className={
-              inMobileSheet
-                ? 'flex items-baseline justify-between gap-1.5 px-2.5 py-1.5'
-                : 'flex justify-between gap-2'
-            }
-          >
-            <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
-              <span
-                aria-hidden="true"
-                className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
-                style={{ backgroundColor: ALLOC_BAR_COLORS.highRiskPct }}
-              />
-              <span className="truncate">{bucketLabels.highRisk}</span>
-            </dt>
-            <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
-              {formatKrwMan(simState.highRiskMan, { compact: inMobileSheet })}
-              {formatActualShare(simState.highRiskMan) && (
-                <span className="ml-1 font-mono-num text-[10.5px] font-normal text-[var(--ink-muted)]">
-                  {formatActualShare(simState.highRiskMan)}
-                </span>
-              )}
-            </dd>
-          </div>
+          {(
+            [
+              ['cashPct', bucketLabels.cash, simState.cashMan, 'border-r border-b border-[var(--border-hairline)]'],
+              ['krStockPct', bucketLabels.krStock, simState.krStockMan, 'border-b border-[var(--border-hairline)]'],
+              ['usStockPct', bucketLabels.usStock, simState.usStockMan, 'border-r border-[var(--border-hairline)]'],
+              ['highRiskPct', bucketLabels.highRisk, simState.highRiskMan, ''],
+            ] as const
+          ).map(([key, label, amountMan, borderCls]) => {
+            const share = formatActualShare(amountMan);
+            return (
+              <div
+                key={key}
+                className={
+                  inMobileSheet
+                    ? `flex items-baseline justify-between gap-1.5 ${borderCls} px-2.5 py-1.5`
+                    : 'flex justify-between gap-2'
+                }
+              >
+                <dt className="flex min-w-0 items-center gap-1.5 text-[var(--ink-secondary)]">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-1.5 w-1.5 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: ALLOC_BAR_COLORS[key] }}
+                  />
+                  <span className="truncate">{label}</span>
+                </dt>
+                <dd className="shrink-0 font-semibold text-[var(--ink-primary)]">
+                  {formatKrwMan(amountMan, { compact: inMobileSheet })}
+                  {share && (
+                    <span className="pl-1 font-mono-num text-[10.5px] text-[var(--ink-muted)]">
+                      {share}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            );
+          })}
           {simState.homeValueMan > 0 && (
             <div
               className={`flex justify-between gap-2 border-t border-[var(--border-hairline)] ${
@@ -304,7 +245,7 @@ export function InvestorLifePortfolioPanel({
 
         {simState.age >= 20 ? (
           <div className="mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-4 lg:pt-3.5">
-            <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)] lg:mb-2">
+            <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
               {depthTier === 'everyday' ? '돈 관리 방식 바로 바꾸기' : '자산 배분 프리셋 적용'}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -329,7 +270,7 @@ export function InvestorLifePortfolioPanel({
               })}
             </div>
 
-            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)] lg:mt-3.5">
+            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)] lg:mt-3">
               {ALLOC_KEYS.map((key) => (
                 <div
                   key={key}
@@ -358,32 +299,44 @@ export function InvestorLifePortfolioPanel({
                       {itemLabel}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-testid={`il-alloc-dec-${key}`}
-                        aria-label={`${itemLabel} 비중 10% 줄이기`}
-                        disabled={val <= 0}
-                        onClick={() => handleStepAllocation(key, -10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)] disabled:cursor-not-allowed disabled:border-[var(--border-hairline)] disabled:bg-[var(--il-tint-soft)] disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7"
-                      >
-                        -
-                      </button>
-                      <span
-                        data-testid={`il-alloc-${key}`}
-                        className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
-                      >
-                        {val}%
-                      </span>
-                      <button
-                        type="button"
-                        data-testid={`il-alloc-inc-${key}`}
-                        aria-label={`${itemLabel} 비중 10% 늘리기`}
-                        disabled={val >= 100}
-                        onClick={() => handleStepAllocation(key, 10)}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)] disabled:cursor-not-allowed disabled:border-[var(--border-hairline)] disabled:bg-[var(--il-tint-soft)] disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7"
-                      >
-                        +
-                      </button>
+                      {(() => {
+                        const baseStep =
+                          'flex h-9 w-9 items-center justify-center rounded-[2px] border text-xs font-bold transition-colors disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7';
+                        const activeStep =
+                          'cursor-pointer border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]';
+                        const disStep =
+                          'cursor-not-allowed border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[var(--ink-muted)]';
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              data-testid={`il-alloc-dec-${key}`}
+                              aria-label={`${itemLabel} 비중 10% 줄이기`}
+                              disabled={val <= 0}
+                              onClick={() => handleStepAllocation(key, -10)}
+                              className={`${baseStep} ${val <= 0 ? disStep : activeStep}`}
+                            >
+                              -
+                            </button>
+                            <span
+                              data-testid={`il-alloc-${key}`}
+                              className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
+                            >
+                              {val}%
+                            </span>
+                            <button
+                              type="button"
+                              data-testid={`il-alloc-inc-${key}`}
+                              aria-label={`${itemLabel} 비중 10% 늘리기`}
+                              disabled={val >= 100}
+                              onClick={() => handleStepAllocation(key, 10)}
+                              className={`${baseStep} ${val >= 100 ? disStep : activeStep}`}
+                            >
+                              +
+                            </button>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 );
@@ -482,12 +435,14 @@ export function InvestorLifePortfolioPanel({
                   </div>
                   <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]">
                     <div
-                      className={`h-full rounded-[2px] transition-[width] duration-200 ${
-                        downPaymentPct >= 100
-                          ? 'bg-[var(--semantic-benefit)]'
-                          : 'bg-[var(--accent-ink)]'
-                      }`}
-                      style={{ width: `${downPaymentPct}%` }}
+                      className="h-full rounded-[2px] transition-[width] duration-200"
+                      style={{
+                        width: `${downPaymentPct}%`,
+                        backgroundColor:
+                          downPaymentPct >= 100
+                            ? 'var(--semantic-benefit)'
+                            : 'var(--accent-ink)',
+                      }}
                     />
                   </div>
                 </div>

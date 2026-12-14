@@ -118,6 +118,7 @@ export function InvestorLifeSim({
   const trackedStartEngageRef = useRef<boolean>(false);
   const recentOpeningIdsRef = useRef<string[]>([]);
   const initialOpeningIdRef = useRef<string>(birthPreview.profile.openingEventId);
+  const epiloguePrefetchedRef = useRef<boolean>(false);
 
   const phase: 'birth' | 'playing' | 'ended' = simState?.phase ?? 'birth';
 
@@ -182,9 +183,10 @@ export function InvestorLifeSim({
     }
   }, [hasRolled, prefetchPlayRuntime]);
 
-  // Preload epilogue chunk once the player approaches late adulthood
+  // Preload epilogue chunk once per run when the player approaches late adulthood
   useEffect(() => {
-    if (simState && simState.phase === 'playing' && simState.age >= 50) {
+    if (simState && simState.phase === 'playing' && simState.age >= 50 && !epiloguePrefetchedRef.current) {
+      epiloguePrefetchedRef.current = true;
       void loadEpilogueStage().catch(() => {});
     }
   }, [simState]);
@@ -250,6 +252,7 @@ export function InvestorLifeSim({
     sentTelemetryRef.current = false;
     sentGaAbandonRef.current = false;
     sentMilestonesRef.current.clear();
+    epiloguePrefetchedRef.current = false;
     trackLifeBirthRoll({ rollType, birthTier: fresh.profile.birthTier, birthYear: fresh.profile.birthYear, birthRegion: fresh.profile.birthRegion });
     clearAutoAdvanceTimer();
     setBirthPreview(fresh);

@@ -71,7 +71,10 @@ function roundClientChunkCoalescing() {
           ) {
             return 'share-cards';
           }
-          if (clean.endsWith('/src/lib/investor-life/share-card-canvas.ts')) {
+          if (
+            clean.endsWith('/src/lib/investor-life/share-card-canvas.ts') ||
+            clean.endsWith('/src/lib/investor-life/share-card-chart-canvas.ts')
+          ) {
             return 'investor-life-share-card';
           }
           // 3. Lazy admin editor suite (loaded strictly on ?edit=1 authenticated session)
@@ -115,7 +118,7 @@ function roundClientChunkCoalescing() {
           ) {
             return 'investor-life-birth';
           }
-          // 4b. Investor-Life lazy diorama room & narrative helpers (loaded ONLY after Start click or Epilogue)
+          // 4b. Investor-Life lazy diorama room & shared narrative helpers (loaded ONLY after Start click or Epilogue)
           if (
             clean.endsWith('/src/lib/investor-life/diorama-character-poses.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-svg-builder.ts') ||
@@ -123,11 +126,12 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/diorama-country-themes.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-stage-locations.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-fx-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-finance.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-sky-lighting.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-shared.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-work.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-life.ts') ||
             clean.endsWith('/src/lib/investor-life/story-immersion.ts') ||
-            clean.endsWith('/src/lib/investor-life/relationships.ts') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeDioramaSvg.tsx') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeLedgerPanels.tsx')
           ) {
@@ -137,17 +141,30 @@ function roundClientChunkCoalescing() {
           if (
             clean.endsWith('/src/lib/investor-life/event-pack-helpers.ts') ||
             clean.endsWith('/src/lib/investor-life/event-pack-utils.ts') ||
+            clean.endsWith('/src/lib/investor-life/relationships.ts') ||
             clean.endsWith('/src/lib/investor-life/play-runtime-entry.ts')
           ) {
             return 'play-runtime-entry';
           }
-          // 4d. Investor-Life epilogue + growth album (loaded strictly upon life completion; PNG renderer stays lazy in share-cards)
+          // 4d. Investor-Life epilogue + growth album (loaded strictly lazily on age>=50 / completion; isolates EpilogueErrorBoundary)
           if (
             clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueStage.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueReviewGrid.tsx') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeGrowthAlbum.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeChart.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeEpilogueStats.tsx') ||
+            clean.endsWith('/src/components/investor-life/InvestorLifeChallengeComparison.tsx') ||
             clean.endsWith('/src/components/investor-life/investor-life-chart-geometry.ts')
           ) {
             return 'investor-life-epilogue';
+          }
+          // 4e. Co-loaded Investor-Life event packs (always fetched together in Promise.all after event-copy loads)
+          if (
+            clean.endsWith('/src/lib/investor-life/event-pack-early.ts') ||
+            clean.endsWith('/src/lib/investor-life/event-pack-life.ts') ||
+            /\/src\/lib\/investor-life\/(?:events-|opening-events-)[^/]+\.ts$/.test(clean)
+          ) {
+            return 'event-packs';
           }
           // 5a. Stock RSI chart island (shared by /companies/* and /briefings/* without pulling briefing-reading into /companies/*)
           if (

@@ -142,8 +142,31 @@ export function __ilCh(
   return expandKeys(extra, IL_CHOICE_EXTRA_MAP, { id, label, effect });
 }
 
-export function __ilEv(compact: Record<string, unknown>): Record<string, unknown> {
-  return expandKeys(compact, IL_EVENT_KEY_MAP);
+export function __ilEv(
+  idOrCompact: string | Record<string, unknown>,
+  category?: string,
+  minAge?: number,
+  maxAge?: number,
+  priority?: number,
+  title?: unknown,
+  description?: unknown,
+  choices?: unknown,
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  if (typeof idOrCompact !== 'string') {
+    return expandKeys(idOrCompact, IL_EVENT_KEY_MAP);
+  }
+  const base: Record<string, unknown> = {
+    id: idOrCompact,
+    category,
+    minAge,
+    maxAge,
+    priority,
+    title,
+    description,
+    choices,
+  };
+  return extra ? expandKeys(extra, IL_EVENT_KEY_MAP, base) : base;
 }
 
 /**

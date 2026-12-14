@@ -260,3 +260,103 @@ export interface DioramaLifeSnapshot {
   hasSavingHabit: boolean;
   habitTraces?: HabitTraceCounts;
 }
+
+export type DioramaEraWindow =
+  | 'hanok_1900'
+  | 'market_1945'
+  | 'industrial_1956'
+  | 'growth_1975'
+  | 'crisis_1997'
+  | 'modern_2010'
+  | 'future_ai_2027'
+  | 'bio_2056';
+
+export type DioramaRoomTier =
+  | 'hanok_floor'
+  | 'compact_rent'
+  | 'warm_home'
+  | 'owned_home'
+  | 'penthouse_estate'
+  | 'bio_sanctuary';
+
+export type DioramaOutfitKind =
+  | 'baby_romper'
+  | 'kid_hanbok'
+  | 'kid_casual'
+  | 'teen_classic'
+  | 'teen_blazer'
+  | 'trad_coat'
+  | 'office_suit'
+  | 'tech_hoodie'
+  | 'trader_vest'
+  | 'craft_apron'
+  | 'senior_cardigan'
+  | 'bio_tunic'
+  | 'athletic_wear'
+  | 'home_lounge'
+  | 'date_smart';
+
+export type DioramaWeatherKind = 'clear' | 'sunset' | 'storm' | 'wartime' | 'overcast';
+
+export type DioramaFatigueLevel = 'none' | 'mild' | 'heavy';
+
+export interface DioramaSceneSpec {
+  seed: number;
+  countryId: CountryId;
+  avatar: AvatarCustomization;
+  age: number;
+  year: number;
+  ageStage: DioramaAgeStage;
+  ageStageLabel: string;
+  eraWindow: DioramaEraWindow;
+  eraDisplayName: string;
+  roomTier: DioramaRoomTier;
+  outfit: DioramaOutfitKind;
+  mood: DioramaMoodKind;
+  fatigue: DioramaFatigueLevel;
+  weather: DioramaWeatherKind;
+  marketRegime?: MarketRegime;
+  housing: HousingStatus;
+  housingLabel: string;
+  career: CareerId;
+  careerTitle: string;
+  stanceId: 'saver' | 'balanced' | 'compound' | 'real_estate' | 'aggressive';
+  netWorthMan: number;
+  otherDebtMan: number;
+  health: number;
+  happiness: number;
+  careerStat: number;
+  literacyStat: number;
+  investDepth: number;
+  bioAugmentLevel: number;
+  isHealthyVibrant: boolean;
+  isStrainedRoom: boolean;
+  hasPartnerInHome: boolean;
+  partnerGender: AvatarGenderId;
+  partnerHair: AvatarHairId;
+  hasYoungChild: boolean;
+  childAge: number;
+  hasAdultChild: boolean;
+  hasLivingParent: boolean;
+  hasSavingHabit: boolean;
+  habitTraces: HabitTraceCounts;
+  reaction?: StageReactionState | null;
+  location: DioramaStageLocation;
+  eraTier: DioramaStageEraTier;
+  fx: DioramaFxKind;
+  camera: DioramaCameraPreset;
+  sceneCutKey: string;
+  contextLabel?: string;
+}
+
+export interface AvatarPortraitSpec {
+  avatar: AvatarCustomization;
+  age: number;
+  year: number;
+  ageStage: DioramaAgeStage;
+  outfit: DioramaOutfitKind;
+  mood: DioramaMoodKind;
+  fatigue?: DioramaFatigueLevel;
+  bioAugmentLevel: number;
+  eraWindow: DioramaEraWindow;
+}

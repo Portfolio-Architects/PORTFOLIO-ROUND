@@ -131,10 +131,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     >
       <div
         data-il-guide-folio
-        class="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-6 sm:px-8 sm:py-9 lg:px-10"
+        class="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-6 sm:px-8 sm:py-9"
       >
         <div class="mx-auto max-w-[68ch]">
-          <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-3 text-xs">
+          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-3 text-xs">
             <span class="font-bold text-[var(--accent-ink)]">생애 자산 가이드</span>
             <span class="text-[var(--ink-muted)]">
               <span class="font-mono-num">1900</span>~<span class="font-mono-num">2150</span> 한국 가구 흐름
@@ -160,13 +160,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             </h2>
             <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]">
               {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => (
-                <details class="group transition-colors open:bg-[var(--il-dio-wall)]">
+                <details class="group transition-colors">
                   <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3.5 text-[14.5px] font-bold leading-normal text-[var(--ink-primary)] sm:px-4 sm:py-4 sm:text-base [&::-webkit-details-marker]:hidden">
                     <span class="break-keep">{faq.question}</span>
                     <svg
                       aria-hidden="true"
                       viewBox="0 0 16 16"
-                      class="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180 group-open:text-[var(--accent-ink)]"
+                      class="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
                       fill="none"
                       stroke="currentColor"
                       stroke-width="1.75"
@@ -176,7 +176,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                       <path d="M4 6l4 4 4-4" />
                     </svg>
                   </summary>
-                  <p class="break-keep px-3 pb-3.5 text-[13.5px] leading-[1.8] text-[var(--ink-secondary)] sm:px-4 sm:pb-4 sm:text-sm">
+                  <p class="break-keep px-3 pb-3.5 text-[13.5px] leading-[1.8] text-[var(--ink-secondary)] sm:px-4 sm:text-sm">
                     {faq.answer}
                   </p>
                 </details>

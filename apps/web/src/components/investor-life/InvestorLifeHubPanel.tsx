@@ -8,6 +8,7 @@ import type {
   PortfolioAllocation,
   StageReactionState,
 } from '../../lib/investor-life/types.js';
+import { InvestorLifeRestartControl } from './InvestorLifeEventPanel.tsx';
 import {
   InvestorLifeHubMoreSheet,
   type HubMoreFocusSection,
@@ -156,7 +157,7 @@ export function InvestorLifeHubPanel({
   const reactionTone = stageReaction?.tone ?? latestFeed?.tone ?? 'neutral';
   const reactionDetailToneClass =
     reactionTone === 'positive'
-      ? 'font-medium text-[var(--il-reaction-positive)]'
+      ? 'font-medium'
       : reactionTone === 'negative'
         ? 'font-medium text-[var(--semantic-pressure)]'
         : 'text-[var(--ink-secondary)]';
@@ -173,7 +174,7 @@ export function InvestorLifeHubPanel({
       data-testid="il-hub-panel"
       data-auto-advancing={isAutoAdvancing ? 'true' : 'false'}
       onClick={isAutoAdvancing && !moreSheetOpen ? onFlushAutoAdvance : undefined}
-      className="relative flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3 py-1.5 md:px-6 md:py-3.5 lg:py-4"
+      className="relative flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3 py-1.5 md:px-6 md:py-3 lg:py-4"
     >
       {moreSheetOpen ? (
         <InvestorLifeHubMoreSheet
@@ -188,17 +189,17 @@ export function InvestorLifeHubPanel({
         />
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col md:mx-auto md:my-auto md:w-full md:max-w-[624px] md:flex-none lg:mx-0 lg:max-w-none">
+          <div data-il-tablet-col className="flex min-h-0 flex-1 flex-col">
             {/* Compact 1-Line Period Header + Single Focused Action Cue */}
             <div className="mb-1 flex shrink-0 items-center justify-between gap-2 md:mb-2 lg:mb-2.5">
-              <div className="flex min-w-0 items-baseline gap-x-1.5 md:gap-x-2">
+              <div className="flex min-w-0 items-baseline gap-x-1.5 md:gap-2">
                 <span
                   data-testid="il-card-year"
                   className="shrink-0 text-[15px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] md:text-lg lg:text-xl"
                 >
                   <span className="font-mono-num">{simState.year}</span>년
                 </span>
-                <span className="truncate font-editorial-serif text-[13.5px] font-bold leading-none text-[var(--ink-primary)] md:text-base lg:text-base">
+                <span className="truncate font-editorial-serif text-[13.5px] font-bold leading-none text-[var(--ink-primary)] lg:text-base">
                   {simState.profile.characterName}의{' '}
                   <span className="font-mono-num">{simState.age}</span>세
                 </span>
@@ -225,7 +226,7 @@ export function InvestorLifeHubPanel({
             {/* Dynamic 1-Line Warm Paper Stage Whisper + Semantic Tick + Auto-Advance Progress */}
             <div
               data-testid="il-hub-reaction-line"
-              className="relative mb-1.5 flex shrink-0 items-stretch gap-2 overflow-hidden border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-2 py-1 text-[11px] leading-snug md:mb-2.5 md:gap-2.5 md:px-3 md:py-1.5 md:text-xs lg:mb-3 lg:py-2"
+              className="relative mb-1.5 flex shrink-0 items-stretch gap-2 overflow-hidden border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-2 py-1 text-[11px] leading-snug md:mb-2 md:gap-2.5 md:px-3 md:py-2 md:text-xs lg:mb-2.5 lg:py-2"
             >
               <span
                 aria-hidden="true"
@@ -238,13 +239,21 @@ export function InvestorLifeHubPanel({
                       {reactionTitle}
                     </span>
                   )}
-                  <span className={`tabular-num ${reactionDetailToneClass}`}>
+                  <span
+                    className={`tabular-num ${reactionDetailToneClass}`}
+                    style={
+                      reactionTone === 'positive'
+                        ? { color: 'var(--il-reaction-positive)' }
+                        : undefined
+                    }
+                  >
                     {reactionDetail}
                   </span>
                 </div>
                 {isAutoAdvancing && (
                   <span className="shrink-0 text-[10.5px] font-bold text-[var(--accent-ink)] lg:text-xs">
-                    탭해 바로 넘기기
+                    <span className="sm:hidden">탭 넘기기</span>
+                    <span className="hidden sm:inline">탭해 바로 넘기기</span>
                   </span>
                 )}
               </div>
@@ -289,7 +298,7 @@ export function InvestorLifeHubPanel({
                         pendingHubFocusRecoveryRef.current = true;
                         onRunAction(act.id);
                       }}
-                      className={`group flex min-h-0 w-full flex-col justify-center gap-1 rounded-[2px] border px-2.5 py-1.5 text-left transition-colors duration-150 md:min-h-[92px] md:justify-start md:gap-1.5 md:px-3.5 md:py-2.5 lg:min-h-[102px] xl:min-h-[110px] ${
+                      className={`group flex min-h-0 w-full flex-col justify-center gap-1 rounded-[2px] border px-2.5 py-1.5 text-left transition-colors duration-150 md:justify-start md:gap-1.5 md:px-3.5 md:py-2.5 ${
                         isUsed
                           ? 'cursor-default border-[var(--border-hairline)] bg-[var(--il-tint-soft)]'
                           : isDisabled
@@ -407,53 +416,13 @@ export function InvestorLifeHubPanel({
                 </button>
               )}
 
-              {confirmRestart ? (
-                <span
-                  data-testid="il-restart-confirm-group"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
-                >
-                  <span className="font-medium text-[var(--ink-secondary)]">다시 시작할까요?</span>
-                  <button
-                    type="button"
-                    data-testid="il-restart-confirm-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRestart();
-                    }}
-                    className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-bold text-[var(--semantic-pressure)] underline underline-offset-4 hover:bg-[var(--il-dio-wall)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
-                  >
-                    확인
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="il-restart-cancel-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSetConfirmRestart(false);
-                    }}
-                    className="-my-1.5 inline-flex min-h-9 cursor-pointer items-center rounded-[2px] px-2 py-1 font-semibold text-[var(--ink-secondary)] hover:bg-[var(--il-dio-wall)] hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-1.5 lg:py-0.5"
-                  >
-                    취소
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="il-restart-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (simState.turnCount >= 1) {
-                      onSetConfirmRestart(true);
-                    } else {
-                      onRestart();
-                    }
-                  }}
-                  className="-my-1.5 inline-flex min-h-9 shrink-0 cursor-pointer items-center whitespace-nowrap px-1 py-1.5 font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] lg:my-0 lg:min-h-0 lg:px-0 lg:py-0"
-                >
-                  새 인생 다시 시작
-                </button>
-              )}
+              <InvestorLifeRestartControl
+                turnCount={simState.turnCount}
+                confirmRestart={confirmRestart}
+                stopPropagation
+                onSetConfirmRestart={onSetConfirmRestart}
+                onRestart={onRestart}
+              />
             </div>
           </div>
         </>

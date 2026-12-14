@@ -161,10 +161,14 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
   return (
     <figure
       data-testid="il-networth-chart"
-      className="editorial-chart !my-0"
+      className="editorial-chart"
+      style={{ marginBlock: 0 }}
       aria-label={`0세부터 ${finalAge}세 인생 순자산 곡선`}
     >
-      <div className="editorial-chart-header !mb-3 !border-b-[var(--border-ink)]">
+      <div
+        className="editorial-chart-header"
+        style={{ marginBottom: '0.75rem', borderBottomColor: 'var(--border-ink)' }}
+      >
         <div className="min-w-0">
           <h3 className="editorial-chart-title">인생 순자산 궤적</h3>
         </div>

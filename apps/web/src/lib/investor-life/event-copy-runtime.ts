@@ -62,33 +62,99 @@ export function decodeEventCopyPayload(
   ) {
     return null;
   }
-  const decodeMap = new Map<number, string>();
+  const direct = new Map<number, string>();
   for (let i = 0; i < rec.k.length; i += 1) {
-    decodeMap.set(rec.k.charCodeAt(i), rec.d[i]!);
+    direct.set(rec.k.charCodeAt(i), rec.d[i]!);
   }
-  if (decodeMap.size !== rec.k.length) return null;
+  if (direct.size !== rec.k.length) return null;
 
-  const decodeStr = (encoded: string): string => {
+  if (rec.wk !== undefined || rec.w !== undefined) {
+    if (
+      typeof rec.wk !== 'string' ||
+      !Array.isArray(rec.w) ||
+      rec.wk.length !== rec.w.length ||
+      !rec.w.every((entry) => typeof entry === 'string')
+    ) {
+      return null;
+    }
+    for (let i = 0; i < rec.wk.length; i += 1) {
+      const code = rec.wk.charCodeAt(i);
+      if (direct.has(code)) return null;
+      direct.set(code, rec.w[i] as string);
+    }
+  }
+
+  let pfxIdx: Map<number, number> | null = null;
+  let secIdx: Map<number, number> | null = null;
+  let d2 = '';
+  let alphaLen = 0;
+  if (rec.p !== undefined || rec.a !== undefined || rec.d2 !== undefined) {
+    if (
+      typeof rec.p !== 'string' ||
+      typeof rec.a !== 'string' ||
+      typeof rec.d2 !== 'string' ||
+      rec.a.length === 0 ||
+      rec.d2.length > rec.p.length * rec.a.length
+    ) {
+      return null;
+    }
+    pfxIdx = new Map();
+    for (let i = 0; i < rec.p.length; i += 1) {
+      const code = rec.p.charCodeAt(i);
+      if (direct.has(code) || pfxIdx.has(code)) return null;
+      pfxIdx.set(code, i);
+    }
+    secIdx = new Map();
+    for (let i = 0; i < rec.a.length; i += 1) {
+      const code = rec.a.charCodeAt(i);
+      if (secIdx.has(code)) return null;
+      secIdx.set(code, i);
+    }
+    d2 = rec.d2;
+    alphaLen = rec.a.length;
+  }
+
+  const decodeStr = (encoded: string): string | null => {
     let out = '';
     for (let i = 0; i < encoded.length; i += 1) {
-      const mapped = decodeMap.get(encoded.charCodeAt(i));
+      const code = encoded.charCodeAt(i);
+      if (pfxIdx) {
+        const pi = pfxIdx.get(code);
+        if (pi !== undefined) {
+          if (i + 1 >= encoded.length) return null;
+          const si = secIdx!.get(encoded.charCodeAt(i + 1));
+          if (si === undefined) return null;
+          const di = pi * alphaLen + si;
+          if (di >= d2.length) return null;
+          out += d2[di]!;
+          i += 1;
+          continue;
+        }
+      }
+      const mapped = direct.get(code);
       out += mapped !== undefined ? mapped : encoded[i]!;
     }
     return out;
   };
 
-  if (typeof rec.t === 'string') {
-    const parts = rec.t.split('\n');
-    return parts.length === expectedCount ? parts.map(decodeStr) : null;
+  if (rec.s !== undefined && (typeof rec.s !== 'string' || rec.s.length !== 1)) {
+    return null;
   }
-  if (
-    Array.isArray(rec.t) &&
-    rec.t.length === expectedCount &&
-    rec.t.every((entry) => typeof entry === 'string')
-  ) {
-    return (rec.t as string[]).map(decodeStr);
+  const sep = typeof rec.s === 'string' ? rec.s : '\n';
+  const rawList =
+    typeof rec.t === 'string'
+      ? rec.t.split(sep)
+      : Array.isArray(rec.t) && rec.t.every((entry) => typeof entry === 'string')
+        ? (rec.t as string[])
+        : null;
+  if (!rawList || rawList.length !== expectedCount) return null;
+  const decoded: string[] = [];
+  for (const item of rawList) {
+    const str = decodeStr(item);
+    if (str === null) return null;
+    decoded.push(str);
   }
-  return null;
+  return decoded;
 }
 
 /**

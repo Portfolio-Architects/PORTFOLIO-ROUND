@@ -146,10 +146,16 @@ export function InvestorLifeDrawer({
         className="absolute inset-0 bg-black/45"
       />
 
-      <div className="relative z-10 flex max-h-[88dvh] w-full flex-col border-t-2 border-t-[var(--border-ink)] bg-[var(--surface-content)] lg:h-full lg:max-h-none lg:w-[432px] lg:max-w-[92vw] lg:border-t-0 lg:border-l lg:border-l-[var(--il-dio-floor-line)]">
+      <div
+        data-il-drawer-sheet
+        className="relative z-10 flex w-full flex-col border-t-2 border-t-[var(--border-ink)] bg-[var(--surface-content)] lg:h-full lg:border-t-0"
+      >
         {/* Warm Editorial Notebook Drawer Header */}
         <div className="shrink-0 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)]">
-          <div className="mx-auto mt-2 h-1 w-9 rounded-[2px] bg-[var(--il-dio-floor-line)] lg:hidden" />
+          <div
+            className="mx-auto mt-2 h-1 w-9 rounded-[2px] lg:hidden"
+            style={{ backgroundColor: 'var(--il-dio-floor-line)' }}
+          />
 
           {/* Drawer Top Bar: 3 Unified Tabs + Close */}
           <div
@@ -198,7 +204,10 @@ export function InvestorLifeDrawer({
         </div>
 
         {/* Drawer Scrollable Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:px-5 lg:py-4">
+        <div
+          data-il-drawer-body
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3.5 lg:px-5 lg:py-4"
+        >
           {activeTab === 'assets' && (
             <div
               id="il-drawer-panel-assets"
@@ -222,42 +231,19 @@ export function InvestorLifeDrawer({
                     data-testid="il-market-strip"
                     className="mt-2.5 grid grid-cols-2 border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[12px] text-[var(--ink-secondary)]"
                   >
-                    <div className="flex justify-between gap-1 border-r border-b border-[var(--border-hairline)] px-2.5 py-1.5">
-                      <span>{marketLabels.krLabel}</span>
-                      <span
-                        className={`font-mono-num font-bold ${
-                          simState.currentMarket.kospiPct >= 0
-                            ? 'text-[var(--semantic-benefit)]'
-                            : 'text-[var(--semantic-pressure)]'
-                        }`}
-                      >
-                        {formatSignedPct(simState.currentMarket.kospiPct)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-1 border-b border-[var(--border-hairline)] px-2.5 py-1.5">
-                      <span>{marketLabels.usLabel}</span>
-                      <span
-                        className={`font-mono-num font-bold ${
-                          simState.currentMarket.usStockKrwPct >= 0
-                            ? 'text-[var(--semantic-benefit)]'
-                            : 'text-[var(--semantic-pressure)]'
-                        }`}
-                      >
-                        {formatSignedPct(simState.currentMarket.usStockKrwPct)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-1 border-r border-[var(--border-hairline)] px-2.5 py-1.5">
-                      <span>{marketLabels.housingLabel}</span>
-                      <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                        {formatSignedPct(simState.currentMarket.housingPct)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-1 px-2.5 py-1.5">
-                      <span>{marketLabels.rateLabel}</span>
-                      <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                        {simState.currentMarket.loanRatePct.toFixed(1)}%
-                      </span>
-                    </div>
+                    {(
+                      [
+                        [marketLabels.krLabel, formatSignedPct(simState.currentMarket.kospiPct), simState.currentMarket.kospiPct >= 0 ? 'font-bold text-[var(--semantic-benefit)]' : 'font-bold text-[var(--semantic-pressure)]', 'border-r border-b border-[var(--border-hairline)]'],
+                        [marketLabels.usLabel, formatSignedPct(simState.currentMarket.usStockKrwPct), simState.currentMarket.usStockKrwPct >= 0 ? 'font-bold text-[var(--semantic-benefit)]' : 'font-bold text-[var(--semantic-pressure)]', 'border-b border-[var(--border-hairline)]'],
+                        [marketLabels.housingLabel, formatSignedPct(simState.currentMarket.housingPct), 'font-semibold text-[var(--ink-primary)]', 'border-r border-[var(--border-hairline)]'],
+                        [marketLabels.rateLabel, `${simState.currentMarket.loanRatePct.toFixed(1)}%`, 'font-semibold text-[var(--ink-primary)]', ''],
+                      ] as const
+                    ).map(([label, val, valCls, borderCls]) => (
+                      <div key={label} className={`flex justify-between gap-1 ${borderCls} px-2.5 py-1.5`}>
+                        <span>{label}</span>
+                        <span className={`font-mono-num ${valCls}`}>{val}</span>
+                      </div>
+                    ))}
                   </div>
                 ) : null}
                 <p
@@ -352,42 +338,34 @@ export function InvestorLifeDrawer({
                   onKeyDown={handleChronicleSubTabKeyDown}
                   className="flex items-baseline gap-4"
                 >
-                  <button
-                    id="il-chronicle-subtab-log"
-                    type="button"
-                    role="tab"
-                    tabIndex={chronicleSubTab === 'log' ? 0 : -1}
-                    aria-selected={chronicleSubTab === 'log'}
-                    aria-controls={chronicleSubTab === 'log' ? 'il-chronicle-subpanel-log' : undefined}
-                    data-testid="il-chronicle-subtab-log"
-                    onClick={() => onChangeChronicleSubTab('log')}
-                    className={`-my-1.5 inline-flex min-h-9 cursor-pointer items-center py-1.5 text-[13px] font-bold lg:my-0 lg:min-h-0 lg:py-0 ${
-                      chronicleSubTab === 'log'
-                        ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-4'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    살아온 연대기
-                  </button>
-                  <button
-                    id="il-chronicle-subtab-ledger"
-                    type="button"
-                    role="tab"
-                    tabIndex={chronicleSubTab === 'ledger' ? 0 : -1}
-                    aria-selected={chronicleSubTab === 'ledger'}
-                    aria-controls={
-                      chronicleSubTab === 'ledger' ? 'il-chronicle-subpanel-ledger' : undefined
-                    }
-                    data-testid="il-ledger-tab"
-                    onClick={() => onChangeChronicleSubTab('ledger')}
-                    className={`-my-1.5 inline-flex min-h-9 cursor-pointer items-center py-1.5 text-[13px] font-bold lg:my-0 lg:min-h-0 lg:py-0 ${
-                      chronicleSubTab === 'ledger'
-                        ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-4'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    선택 누적 영향
-                  </button>
+                  {(
+                    [
+                      ['log', 'il-chronicle-subtab-log', 'il-chronicle-subtab-log', 'il-chronicle-subpanel-log', '살아온 연대기'],
+                      ['ledger', 'il-chronicle-subtab-ledger', 'il-ledger-tab', 'il-chronicle-subpanel-ledger', '선택 누적 영향'],
+                    ] as const
+                  ).map(([sub, id, testId, panelId, label]) => {
+                    const active = chronicleSubTab === sub;
+                    return (
+                      <button
+                        key={sub}
+                        id={id}
+                        type="button"
+                        role="tab"
+                        tabIndex={active ? 0 : -1}
+                        aria-selected={active}
+                        aria-controls={active ? panelId : undefined}
+                        data-testid={testId}
+                        onClick={() => onChangeChronicleSubTab(sub)}
+                        className={`-my-1.5 inline-flex min-h-9 cursor-pointer items-center py-1.5 text-[13px] font-bold lg:my-0 lg:min-h-0 lg:py-0 ${
+                          active
+                            ? 'text-[var(--ink-primary)] underline decoration-[var(--brand-coral)] decoration-2 underline-offset-4'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <span className="text-[11px] text-[var(--ink-muted)]">
                   누적 <span className="font-mono-num">{simState.chronicle.length}</span>회

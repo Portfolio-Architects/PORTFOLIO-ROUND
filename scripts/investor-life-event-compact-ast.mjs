@@ -471,7 +471,7 @@ export function compactEventModuleStructureAst(code, filePath) {
       }
     }
 
-    // 5. Top-level LifeEventDefinition literal -> __ilEv({ I, C, N, X, P, T, D, H, ... })
+    // 5. Top-level LifeEventDefinition literal -> positional __ilEv(id,cat,minAge,maxAge,priority,title,desc,choices[,extra])
     const keySet = new Set(entries.map((e) => e.key));
     if (
       keySet.has('id') &&
@@ -481,6 +481,46 @@ export function compactEventModuleStructureAst(code, filePath) {
       keySet.has('choices') &&
       hasSafeCompactionKeys(entries, EVENT_LONG_TO_SHORT, EVENT_SHORT_KEYS)
     ) {
+      const byKey = new Map(entries.map((e) => [e.key, e]));
+      const idNode = byKey.get('id').valueNode;
+      if (
+        (ts.isStringLiteral(idNode) || ts.isNoSubstitutionTemplateLiteral(idNode)) &&
+        byKey.has('minAge') &&
+        byKey.has('maxAge') &&
+        byKey.has('priority')
+      ) {
+        const coreKeys = new Set([
+          'id',
+          'category',
+          'minAge',
+          'maxAge',
+          'priority',
+          'title',
+          'description',
+          'choices',
+        ]);
+        const coreArgs = [
+          emitNode(idNode),
+          emitNode(byKey.get('category').valueNode),
+          emitNode(byKey.get('minAge').valueNode),
+          emitNode(byKey.get('maxAge').valueNode),
+          emitNode(byKey.get('priority').valueNode),
+          emitNode(byKey.get('title').valueNode),
+          emitNode(byKey.get('description').valueNode),
+          emitNode(byKey.get('choices').valueNode),
+        ];
+        const extras = entries.filter((e) => !coreKeys.has(e.key));
+        usedHelpers.add('__ilEv');
+        compactedCount += 1;
+        if (extras.length === 0) {
+          return `__ilEv(${coreArgs.join(',')})`;
+        }
+        const extraParts = extras.map((e) => {
+          const mapped = hasOwn(EVENT_LONG_TO_SHORT, e.key) ? EVENT_LONG_TO_SHORT[e.key] : e.key;
+          return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
+        });
+        return `__ilEv(${coreArgs.join(',')},{${extraParts.join(',')}})`;
+      }
       const parts = entries.map((e) => {
         const mapped = hasOwn(EVENT_LONG_TO_SHORT, e.key) ? EVENT_LONG_TO_SHORT[e.key] : e.key;
         return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
