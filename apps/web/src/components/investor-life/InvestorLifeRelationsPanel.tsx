@@ -199,21 +199,17 @@ export function InvestorLifeRelationsPanel({
                       const isBlocked =
                         actionsRemaining <= 0 || Boolean(act.disabled) || Boolean(act.alreadyUsed);
                       const shortBtnLabel =
-                        act.id === 'rel_propose_marriage'
-                          ? '결혼 제안'
-                          : act.id === 'rel_plan_child'
-                            ? '자녀 계획'
-                            : act.id === 'rel_date_partner'
-                              ? '함께 보내기'
-                              : act.id === 'rel_meet_mentor'
-                                ? '조언 구하기'
-                                : act.id === 'rel_hangout_friend'
-                                  ? '만나기'
-                                  : act.id === 'rel_care_child'
-                                    ? act.label.includes('식사')
-                                      ? '식사하기'
-                                      : '놀아 주기'
-                                    : '안부 챙기기';
+                        act.id === 'rel_care_child'
+                          ? act.label.includes('식사')
+                            ? '식사하기'
+                            : '놀아 주기'
+                          : ({
+                              rel_propose_marriage: '결혼 제안',
+                              rel_plan_child: '자녀 계획',
+                              rel_date_partner: '함께 보내기',
+                              rel_meet_mentor: '조언 구하기',
+                              rel_hangout_friend: '만나기',
+                            }[act.id] ?? '안부 챙기기');
                       const paidCost =
                         !act.alreadyUsed && !act.disabled && act.costLabel?.startsWith('-')
                           ? act.costLabel
@@ -226,11 +222,13 @@ export function InvestorLifeRelationsPanel({
                           disabled={isBlocked}
                           title={act.disabledReason ?? act.subtitle}
                           onClick={() => onRunAction?.(act.id)}
-                          className={`inline-flex min-h-9 cursor-pointer items-center justify-center rounded-[2px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors lg:min-h-0 lg:px-3 lg:text-xs ${
-                            act.id === 'rel_propose_marriage' || act.id === 'rel_plan_child'
-                              ? 'border-[var(--accent-border)] bg-[var(--il-accent-tint)] text-[var(--accent-ink)] hover:border-[var(--brand-coral)] hover:bg-[var(--il-accent-hover)]'
-                              : 'border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]'
-                          } disabled:cursor-not-allowed disabled:border-[var(--border-hairline)] disabled:bg-[var(--il-tint-soft)] disabled:text-[var(--ink-muted)]`}
+                          className={`inline-flex min-h-9 items-center justify-center rounded-[2px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors lg:min-h-0 lg:px-3 lg:text-xs ${
+                            isBlocked
+                              ? 'cursor-not-allowed border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[var(--ink-muted)]'
+                              : act.id === 'rel_propose_marriage' || act.id === 'rel_plan_child'
+                                ? 'cursor-pointer border-[var(--accent-border)] bg-[var(--il-accent-tint)] text-[var(--accent-ink)] hover:border-[var(--brand-coral)] hover:bg-[var(--il-accent-hover)]'
+                                : 'cursor-pointer border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]'
+                          }`}
                         >
                           {act.alreadyUsed ? (
                             '완료'

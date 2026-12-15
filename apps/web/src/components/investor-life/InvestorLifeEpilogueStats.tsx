@@ -153,7 +153,7 @@ export function InvestorLifeEpilogueStats({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
         <div>
-          <h3 className="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">
+          <h3 className="font-editorial-serif break-keep text-[17px] font-bold text-[var(--ink-primary)]">
             {activeTierStats.birthTierLabel} 출발 참여자 생애 분포
           </h3>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
@@ -217,30 +217,23 @@ export function InvestorLifeEpilogueStats({
         data-il-stats-lifespan
         className="mt-4 grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)] py-2.5 tabular-num sm:py-3"
       >
-        <div className="flex min-w-0 flex-col justify-between px-2 sm:px-4">
-          <div className="whitespace-nowrap text-[10.5px] leading-tight text-[var(--ink-muted)] sm:text-[11px]">
-            평균 수명
+        {(
+          [
+            ['평균 수명', activeTierStats.avgLifespanAge, '세'],
+            ['60세 은퇴 정산', activeTierStats.retired60SharePct, '%'],
+            ['100세 이상 장수', activeTierStats.cyberLongevitySharePct, '%'],
+          ] as const
+        ).map(([label, val, unit]) => (
+          <div key={label} className="flex min-w-0 flex-col justify-between px-2 sm:px-4">
+            <div className="whitespace-nowrap text-[10.5px] leading-tight text-[var(--ink-muted)] sm:text-[11px]">
+              {label}
+            </div>
+            <div className="mt-1 text-[15px] font-bold text-[var(--ink-primary)] sm:text-base">
+              <span className="font-mono-num">{val}</span>
+              {unit}
+            </div>
           </div>
-          <div className="mt-1 text-[15px] font-bold text-[var(--ink-primary)] sm:text-base">
-            <span className="font-mono-num">{activeTierStats.avgLifespanAge}</span>세
-          </div>
-        </div>
-        <div className="flex min-w-0 flex-col justify-between px-2 sm:px-4">
-          <div className="whitespace-nowrap text-[10.5px] leading-tight text-[var(--ink-muted)] sm:text-[11px]">
-            60세 은퇴 정산
-          </div>
-          <div className="mt-1 text-[15px] font-bold text-[var(--ink-primary)] sm:text-base">
-            <span className="font-mono-num">{activeTierStats.retired60SharePct}</span>%
-          </div>
-        </div>
-        <div className="flex min-w-0 flex-col justify-between px-2 sm:px-4">
-          <div className="whitespace-nowrap text-[10.5px] leading-tight text-[var(--ink-muted)] sm:text-[11px]">
-            100세 이상 장수
-          </div>
-          <div className="mt-1 text-[15px] font-bold text-[var(--ink-primary)] sm:text-base">
-            <span className="font-mono-num">{activeTierStats.cyberLongevitySharePct}</span>%
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Wealth Band + Life Axis 2-Column Monograph Breakdown */}

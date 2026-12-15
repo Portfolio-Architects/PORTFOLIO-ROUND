@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-15",
   "promotionThreshold": 2,
   "confirmedDesignRules": [
     {
@@ -290,15 +290,55 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-14",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle15-future-bio-venues-aura-epilogue-share-card-craft",
+      "axis": "ui_stage_craft",
+      "rule": "2027~2150년 미래 구간은 2027~2055년 AI 전환기(곡면 유리 고층타워와 스카이브리지와 공중 수송 아크 및 펜트하우스 스마트글라스 창틀과 듀얼 링 헤일로와 광기둥)와 2056년 이후 초장수 바이오 시대(계단식 바이오 돔과 생체 발광 아치와 홀로그램 구)로 스카이라인과 전 11종 무대 소품을 단계 분화하고, 천장 헤일로 조명 상단을 y=35에 밀착시켜 광선 간극을 없앤다. market_floor 미래 홀로 돔은 4종 장세 꺾은선 전체가 돔 윤곽 안쪽에 안착하게 유지하고, 야외 park_gym 폭풍 빗줄기는 화면 전체 높이(h>=220)로 내리며, airport 야간과 무드등은 좌우 천장 조명기구(x=85, 635)에서 내리는 양측 광선으로 활주로를 살리고, 전 실내 무대 screen_glow는 창문이 아닌 실제 단말과 화면 구역에 고정하며, cafe_street 야간과 무드등은 시대별 2구 조명기구(1960 갓등 y=43, 1968 다방구 y=53, 2022 펜던트 y=59, 미래 헤일로 y=35) 하단에 맞춰 주인공 중앙(x=360)에서 겹치지 않는 쌍광선으로 비춘다. bio_longevity 아우라는 중심 cy=-52.5(외곽 r=30.5, 세계 상단 240.7)로 내려 y=236 파노라마 창틀과 충돌하지 않게 유지하고, bio_pulse 효과는 창문이 아닌 주인공(360, 294) 주위에 배치하며, 초상 원형 배경은 paperWhite 대신 다크 안전 cardSurface 토큰을 쓴다. 1975~1984년 수기 객장 시대 투자자 집 벽면은 전자 모니터 대신 종이 시세표 액자로, 1997년 외환위기 등 2005년 이전 창업가와 직장인 집 안 책상은 두꺼운 베이지 CRT 모니터로 맞추고, 성장 앨범 모달의 이전 시절과 다음 시절 버튼은 inline-flex 공백 축소를 막도록 단일 span으로 감싸며 320px 앨범 카드 제목 줄바꿈을 방지한다. 순자산 차트(investor-life-chart-geometry)와 PNG 공유 카드(share-card-chart-canvas)는 저자산 하한을 2,000만 원으로 낮춰 1952년 소박한 생애 곡선이 바닥에 납작하게 눌리지 않게 하고, 0원 아래 적자 구간은 크림슨(#C83E4D)으로 분리하며 전 구간 적자(<=0) 곡선에서는 0원 위 가짜 2,000만 눈금과 코랄 번짐을 원천 차단한다. diorama-svg-builder와 diorama-room-props-svg는 diorama-crowd-svg와 diorama-habit-props-svg 분리로 650줄 미만, diorama-venues-life는 diorama-venues-life-future 분리로 680줄 이하 안전 여유를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-14",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle16-modern-transitions-4p-crowd-log-share-card-and-bundle-headroom",
+      "axis": "ui_stage_craft",
+      "rule": "1988~2026년 현대 과도기(1992 PC통신, 1998 외환위기, 2008 금융위기, 2022 모바일) 전 11종 무대는 집 안과 창문 있는 외부 무대 전부 8개 시대 스카이라인(buildKrEraSkylineNodes)으로 창밖 배경을 동기화하고, 1988~1999년 집 안 책상 PC통신 모뎀(단일 CRT x=68, 듀얼 CRT x=55)과 1985~2004년 사무실 CRT(4종 장세 꺾은선 내부 x=16..60 y=18..42 정합), 의원 CRT 심전도, 연구실 CRT 오실로스코프, 거래소 듀얼 CRT를 2005년 이후 LCD 및 2010년 이후 스마트폰과 태블릿과 노트북으로 단계 전환하되 책상 위 모니터와 도크와 서류 사이 여백을 유지한다. 교실 2000년 이후 양측 천장 LED 패널과 쌍광선, 1966~1987년 거래소 쌍형광등 광선, 1952년 전통 연회장 양측 등불 광선, 의원과 계약실과 연구실과 사무실 현대 천장 조명기구는 night_study와 cozy_lamp 광선 상단을 기구 하단에 밀착해 빈 천장 광선을 없애고, cafe_street 어닝 흰 줄무늬와 banquet 케이크 하단은 paperWhite 대신 다크 안전 cardSurface 토큰을 쓴다. 4인 및 3인 동시 장면(주인공, 배우자, 자녀, 방문객, 말풍선, 습관 소품)은 좌측 방문객이 주인공 쪽(greetSide right)으로 인사해 좌측 공원 가로등(x=174)과 카페 카운터(x=158)와 연회장 테이블(x=152) 및 책상 머그잔(x=183) 충돌을 없애면서 주인공 쌍갈래 머리와 15px 이상 이격하고, bio_longevity 말풍선은 4인 축소 배율(scale<=1.75)에서 translate(2, -5.5)로 내려 y=236 창틀 충돌을 막아 320x568과 844x390 라이트 다크 전 구간 겹침과 잘림을 0건으로 유지한다. PNG 공유 카드(share-card-chart-canvas)는 최고 절대 순자산 15억 이상 구간에서 InvestorLifeChart와 동일한 부호 유지 의사 로그 스케일(signed pseudo-log)과 10배수 우선 눈금과 크림슨 적자 눈금을 적용하고, 15억 미만 선형 구간과 소액 전 구간 적자(-800만 등)까지 빠짐없이 적자 눈금을 표시한다. diorama-venues-life는 diorama-venues-social(airport, banquet, investor-life-stage-shared 청크 등록) 분리로 600줄 미만 여유를 확보하고, 프로덕션 클라이언트 전용 19개 디오라마 모듈 팔레트와 경로 AST 압축(누락 키와 계산 접근 빌드 차단 포함)과 이벤트 팩 청크 로컬 문자열 테이블 및 공용 헬퍼 정리로 클라이언트 JS gzip 408KB 이하와 외부 JSON 101KB 이하와 CSS 23.6KB 이하 여유를 유지한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-15",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle17-home-matrix-craft-open-ending-split-and-js-headroom",
+      "axis": "ui_stage_craft",
+      "rule": "집 안 6개 주거 등급(hanok_floor, compact_rent, warm_home, owned_home, penthouse_estate, bio_sanctuary)과 5종 표정과 피로도와 6종 일시 방문객과 6종 최고 단계 습관 소품(tier 3 동시 활성) 조합에서 한옥 목재 기둥은 창문 양옆(x=178, 530, y=42..288)으로 옮겨 좌우 습관 소품 구역을 침범하지 않고, 1956~1961년 hanok_floor도 한옥 격자 창살과 달항아리 선반 고증을 유지한다. rest-1 화분(y=376, 높이 15, 잎 y=370/368.5)은 rest-3 무드등 받침과 아우라(y=357/359) 및 rest-2 촛불 불꽃(y=397) 사이에 상하 균등 여백을 두고, study-3 스탠드는 왼쪽(x<=31)으로 당겨 유년기와 청소년 책상(x=38)과 6px 이상 이격한다. bio_longevity 구간 partner_date 하트는 그룹 translate(486, 242) 내부를 아래로 이동해 파노라마 창틀(y=236)과 바이오 아우라 충돌을 없애며, 청소년 자녀(childAge>=13)가 있는 집의 adult_child 하트는 y=270으로 올리고, 한부모 partner_date는 자녀 쪽 대신 주인공 쪽(greetSide left)으로 인사하며, 1956년 이전 방문객은 trad_coat, 1956~1984년 friend는 date_smart, bio_longevity 방문객은 bio_tunic으로 시대 고증을 맞춘다. 안경류(glasses, horn_glasses, half_rim, sunglasses) 착용 시 땀방울은 y=-62.6으로 높여 테와 겹치지 않게 하고, 피로 다크서클(M +-10 -51.4 Q +-7.2 -50.1 +-4.4 -51.4, heavy 0.52, mild 0.34)과 bandaid(y=-47.4), mustache(y=-50.7..-48.4), mole(cy=-47.3)를 완전히 분리하며, 유년기와 청소년 책상 지구본 대륙은 다크 안전 p.sage(0.78)로 대비를 살리고, 책상 없는 방(baby, senior, bio_longevity, retired)의 night_study와 화면 없는 방(baby, child, teen, senior 찻상, 1975~1984 타자기, 비미래 freelancer)의 screen_glow는 천장 직하 광선 원뿔로 폴백한다. open-ending.ts는 순수 분류기와 시그니처 헬퍼를 open-ending-classifier.ts로 분리해 600줄 이하로 버퍼링하고, 프로덕션 클라이언트 전용 연속 ID 커서(__ilI), AST 노드 검증 __ilRk와 __ilCf 및 단일 플래그 언박싱, tuning.json 가중치 무손실 인라인 폴딩, 빈 generated-events-runtime 단축(비어 있지 않을 때 보존), client-runtime의 market-timeline-core 초기 로드 분리, 홈 동시 로드 home-dashboard 청크 병합으로 외부 JSON(100.8KB)과 CSS(23.6KB)를 유지하면서 클라이언트 JS gzip 405KB 이하 여유를 확보한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-15",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle18-portrait-album-share-craft-plugin-split-and-ssr-headroom",
+      "axis": "ui_stage_craft",
+      "rule": "80x80 초상 프레임(diorama-portrait-svg)은 18종 헤어와 17종 얼굴 소품과 8단계 연령 전수 조합에서 아기(py=92.5, pScale=1.3), 어린이(92.5, 1.14), 청소년(94.5, 1.05), 성인과 노년과 초장수(95.5, 1.0)로 세로 중심과 축척을 맞춰 올림머리와 포니테일과 초장수 아우라 링 상단 여유(>=7.5px)와 아기부터 노년까지의 시선선 수평 정렬(오차 1.6px 이내)을 보장한다. 장년기(older_adult, 50~64세) 회색 머리는 다크 모드 윤곽 대비와 수염 일치를 위해 p.faceInk를 쓰고, 초장수 1단계 코랄 점은 (-25.2, -68.8)로 외곽 궤도에 맞춰 curly 상단 충돌을 없애며, long(±23.8/±23.2)과 wavy_long(±24.6/±26.2) 옆 폭을 정돈해 2단계 세이지 점(27, -38)을 깨끗이 피한다. thick_brows는 평상 y=-58.1/-58.3과 긴장 y=-57.4/-58.35로 맞추고 comma 왼쪽 컬을 높여 댄디·가르마·쉼표 앞머리에 잘리지 않게 하며, hoop_earrings는 (20.4, -50.2, r=2.6)으로 정돈해 땋은 머리(braid) 상단 마디 충돌을 제거하고, 사각 안경류(horn_glasses, half_rim, sunglasses) 땀방울은 (16, -64..-59.8)로 올려 각진 테 모서리를 피하며, 콧수염(mustache)은 5종 표정(긴장·피곤·기쁨·평온·집중) 전부 입 위치를 내려 수염과 겹치지 않게 한다. PNG 공유 카드(share-card-canvas) 초상 띠는 120x120 2배 슈퍼샘플링과 단일 프레임 테두리로 선명도를 높이고, 스냅샷·실무대·에필로그 초상 표정과 피로도를 deriveMoodKind와 deriveFatigueLevel로 동기화하되 4세 이하 아기는 폭락 장세에서도 과도한 스트레스 표정을 배제한다. 빌드 플러그인 investor-life-event-copy-plugin.mjs는 AST 모듈 변환을 investor-life-event-module-ast.mjs로 분리해 양쪽 모두 550줄 이하로 유지하고, InvestorLifeSim과 useInvestorLifeLifecycleEffects와 InvestorLifeArchiveDrawer의 프로덕션 SSR 전용 가드 및 share-og.ts의 share-codec-core 분리로 SSR HTML과 SEO를 100% 보존하면서 Cloudflare Worker SSR 번들을 580KB 이하로 절감한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-15",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ui-cycle19-epilogue-full-spread-ast-script-splits-and-sub400kb-js",
+      "axis": "ui_stage_craft",
+      "rule": "풀 에필로그(도전장 비교판, 순자산 궤적 차트, 7컷 성장 앨범, 리뷰 2열 그리드, 누적 장부, 분포 통계, 25편+ 무한 아카이브 동시 전개)는 320x568·360x640·1280x720·1920x1080 라이트·다크 전 구간에서 통계 제목(il-stats-section h3) break-keep으로 320px 단어 중간 줄바꿈을 막고, [data-il-stats-lifespan] 3열 수명 요약 라벨은 320px에서 여백과 자간을 조정해 셀 잘림을 없애며, 결정적 분기 목록(InvestorLifeEpilogueReviewGrid)은 stripLeadingAgePrefix로 좌측 연령 컬럼과 중복되는 선두 N세 접두사를 제거하고 320px에서는 [data-il-milestone-row] 2.75rem/0.5rem 간격으로 본문 폭을 확보한다. 25편 이상 아카이브 서랍(InvestorLifeArchiveDrawer)은 데스크톱 2열 카드 하단 메타데이터 헤어라인을 flex-col+mt-auto로 수평 정렬하고(행 오차 <=2px), 스크롤 컨테이너 하단에 최하단 도달 시 자동으로 사라지며 더 보기 클릭 시 재표시되는 페이드(il-archive-scroll-fade)를 두며, 에필로그 구간 아카이브 토글과 더 보기 버튼은 320x568에서도 36px 이상 터치 높이를 유지하도록 30px 압축 규칙을 출생 화면(html[data-il-phase='birth'])에만 한정하고 더 보기 버튼의 텍스트·숫자 스팬을 단일 span으로 감싸 inline-flex 공백 축소(남은6편)를 차단한다. /investor-life AST 빌드 스크립트는 investor-life-event-compact-maps.mjs와 investor-life-play-prose-ast.mjs로 분리해 8종 전부 600줄 이하를 유지하고, 비활성 커서 범위(end<=start)에서는 숫자 _strList 참조를 금지해 __ilS[N]으로 안전 폴백하며, 무손실 AST 압축(__ilY/__ilA/__ilD·1인자 __ilCf·숫자 _strList 참조·배열 statsDelta·공용 __ilI/__ilS 사전·il-diorama-strings 청크 로컬 문자열)과 순수 JS 중복 정리 및 react-core 공용 유틸 병합으로 외부 JSON(100.8KB)·CSS(23.6KB)·Worker(561KB)와 335사건·34허브 100% 동등성을 유지하면서 클라이언트 JS gzip 400KB 미만(<=399.5KB) 여유를 확보한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-15",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [
     {
-      "id": "hyp-ui-stage-cycle15-2027-2150-future-audit-and-epilogue-milestone-thumbnails",
+      "id": "hyp-ui-stage-cycle20-650l-module-splits-diorama-era-audit-and-play-chunk-balance",
       "axis": "ui_stage_craft",
-      "hypothesis": "다음 사이클(Cycle 15)에서는 미점검 미래 구간(2027~2055 AI 전환기, 2056~2150 초장수 바이오 시대) 전 11개 무대 라이트·다크 컨택트 시트 전수 감사와 결정적 분기 에필로그 미니 썸네일 연동 및 680줄 초과 근접 파일(diorama-svg-builder 692줄, diorama-room-props-svg 686줄, open-ending 680줄) 선제 버퍼링을 검토한다.",
+      "hypothesis": "다음 사이클(Cycle 20)에서는 600줄대 UI·디오라마·시뮬 모듈(InvestorLifeEpilogueStage.tsx 669줄, diorama-venues-shared.ts 642줄, InvestorLifeSim.tsx 628줄, avatar-diorama.ts 607줄)의 선제 분리(각 <=550줄), 1900~2026년 역사·현대 출생 및 플레이 화면 320x568·360x640·768x1024·1920x1080 라이트·다크 시각 일괄 감사(모바일 가로 568x320·844x390 포함), 그리고 클라이언트 JS 청크 균형(play-runtime-entry 66KB -> <=62KB, 전체 <=395KB 후보)을 검토한다.",
       "evidenceCount": 1,
-      "lastSeen": "2026-12-14"
+      "lastSeen": "2026-12-15"
     }
   ],
   "rejectedExperiments": [],

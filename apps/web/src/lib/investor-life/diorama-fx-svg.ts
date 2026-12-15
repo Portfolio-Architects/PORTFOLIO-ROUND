@@ -8,6 +8,8 @@ import {
   svgLine as L,
   svgPath as P,
   svgRect as R,
+  svgCO as CO,
+  svgSD as SD,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -159,7 +161,7 @@ export function buildDioramaFxNodes(
 
     case 'storm_flash':
       nodes.push(
-        R(-700, -420, 2120, 1360, p.paperWhite, undefined, undefined, undefined, {
+        R(-700, -420, 2120, 1360, p.paperWhite, {
           fillOpacity: 0.22,
           'data-il-fx-part': 'flash',
         }),
@@ -204,15 +206,15 @@ export function buildDioramaFxNodes(
     case 'steam_calm':
       nodes.push(
         G({ 'data-il-fx-part': 'float-a' }, [
-          P('M 232 138 Q 222 118 234 98 Q 244 82 232 66', 'none', p.ochre, 2.0, { ...CAP, strokeOpacity: 0.56 }),
-          P('M 498 134 Q 508 114 496 94 Q 486 78 498 62', 'none', p.ochre, 2.0, { ...CAP, strokeOpacity: 0.56 }),
-          C(262, 112, 3.2, p.ochre, undefined, undefined, 0.55),
-          C(468, 104, 3.2, p.sage, undefined, undefined, 0.55),
+          P('M 232 138 Q 222 118 234 98 Q 244 82 232 66', 'none', p.ochre, 2.0, CO(0.56)),
+          P('M 498 134 Q 508 114 496 94 Q 486 78 498 62', 'none', p.ochre, 2.0, CO(0.56)),
+          C(262, 112, 3.2, p.ochre, 0.55),
+          C(468, 104, 3.2, p.sage, 0.55),
         ]),
         G({ 'data-il-fx-part': 'float-b' }, [
-          C(212, 92, 2.4, p.coralSoft, undefined, undefined, 0.62),
-          C(522, 86, 2.6, p.ochre, undefined, undefined, 0.55),
-          C(360, 74, 2.8, p.ochre, undefined, undefined, 0.5),
+          C(212, 92, 2.4, p.coralSoft, 0.62),
+          C(522, 86, 2.6, p.ochre, 0.55),
+          C(360, 74, 2.8, p.ochre, 0.5),
         ]),
       );
       break;
@@ -220,13 +222,13 @@ export function buildDioramaFxNodes(
     case 'bio_pulse':
       nodes.push(
         G({ 'data-il-fx-part': 'pulse-a' }, [
-          C(360, 212, 68, 'none', p.sage, 2.0, { strokeDasharray: '8 6', strokeOpacity: 0.65 }),
-          C(360, 212, 96, 'none', p.sage, 1.4, { strokeDasharray: '4 8', strokeOpacity: 0.45 }),
+          C(360, 294, 52, 'none', p.sage, 2.0, SD('8 6', 0.68)),
+          C(360, 294, 76, 'none', p.sage, 1.4, SD('4 8', 0.48)),
         ]),
         G({ 'data-il-fx-part': 'pulse-b' }, [
-          C(360, 212, 124, 'none', p.coral, 1.3, { strokeDasharray: '3 10', strokeOpacity: 0.42 }),
-          C(264, 184, 3.8, p.sage),
-          C(456, 178, 3.8, p.coral),
+          C(360, 294, 98, 'none', p.coral, 1.3, SD('3 10', 0.46)),
+          C(268, 256, 3.8, p.sage),
+          C(452, 248, 3.8, p.coral),
           buildSparkleStar(520, 96, 7.5, p.sage, darkInk),
         ]),
       );

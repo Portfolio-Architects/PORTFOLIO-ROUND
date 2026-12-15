@@ -42,6 +42,7 @@ import { InvestorLifeEventPanel } from './InvestorLifeEventPanel.tsx';
 import type { HubMoreFocusSection } from './InvestorLifeHubMoreSheet.tsx';
 import { InvestorLifeHubPanel } from './InvestorLifeHubPanel.tsx';
 import { InvestorLifeHud } from './InvestorLifeHud.tsx';
+import { getStatDisplayByKey } from './investor-life-ui-helpers.js';
 import {
   InvestorLifeTurnFeedbackBar,
   useScrollMoreHint,
@@ -416,10 +417,7 @@ export default function InvestorLifePlayingStage({
     });
   }, [pendingBeat, simState, eventAtmosphere, isHubMode, isAutoAdvancing, sceneContextLabel, stageReaction]);
 
-  const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
-    const found = statLabelItems.find((item) => item.key === key);
-    return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
-  };
+  const getStatDisplay = (key: keyof LifeStats) => getStatDisplayByKey(statLabelItems, key);
 
   if (!pendingBeat && !isHubMode && !simState.currentEvent) return null;
 

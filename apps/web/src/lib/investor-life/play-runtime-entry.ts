@@ -12,11 +12,17 @@ import {
   updatePortfolioAllocation,
 } from './engine-core.js';
 import {
+  hasHistoricalMarketTimeline,
+  registerHistoricalMarketTimeline,
+} from './market-timeline-core.js';
+import {
   deriveStageReactionFromEventChoice,
   deriveStageReactionFromHubAction,
   deriveStageReactionFromPortfolioPreset,
 } from './stage-reaction.js';
 import { buildResultBeatIfMajor } from './story-immersion.js';
+
+export { hasHistoricalMarketTimeline, registerHistoricalMarketTimeline };
 
 export const engine = {
   advanceLifeYears,

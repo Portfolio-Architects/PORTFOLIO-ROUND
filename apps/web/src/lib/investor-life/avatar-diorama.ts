@@ -6,7 +6,7 @@ import {
   sanitizeAvatarCustomization,
 } from './avatar-catalog.js';
 import { extractFamilyPresenceFromState, resolveCountryId } from './diorama-album.js';
-import { getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
+import { computeStateNetWorthMan, getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
 import { normalizeHabitTraces } from './habit-traces.js';
 import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
 import type {
@@ -329,17 +329,6 @@ function sanitizePreStockReaction(
   return { ...reaction, activity, pose, bubbleIcon, lighting, fx };
 }
 
-function computeStateNetWorthMan(state: LifeSimState): number {
-  return (
-    state.cashMan +
-    state.krStockMan +
-    state.usStockMan +
-    state.highRiskMan +
-    (state.homeValueMan - state.mortgageDebtMan) -
-    state.otherDebtMan
-  );
-}
-
 function assembleDioramaSceneSpec(p: {
   seed: number;
   countryId?: CountryId;
@@ -379,20 +368,17 @@ function assembleDioramaSceneSpec(p: {
   sceneCutKey: string;
   contextLabel?: string;
 }): DioramaSceneSpec {
+  const { atmosphere, isEpilogue, hasBurnout, ...rest } = p;
   const isStrainedRoom =
     p.health < 42 ||
     p.happiness < 36 ||
-    p.hasBurnout ||
+    hasBurnout ||
     p.otherDebtMan >= 3000 ||
     p.netWorthMan < 0;
   const partnerGender = getOppositeGender(p.avatar.gender);
   return {
-    seed: p.seed,
+    ...rest,
     countryId: resolveCountryId(p.countryId),
-    avatar: p.avatar,
-    age: p.age,
-    year: p.year,
-    ageStage: p.ageStage,
     ageStageLabel: AGE_STAGE_LABELS[p.ageStage],
     eraWindow: deriveEraWindow(p.year),
     eraDisplayName: getEraDisplayName(p.year),
@@ -403,12 +389,10 @@ function assembleDioramaSceneSpec(p: {
       bioAugmentLevel: p.bioAugmentLevel,
       age: p.age,
     }),
-    outfit: p.outfit,
-    mood: p.mood,
     fatigue: deriveFatigueLevel({
       health: p.health,
       happiness: p.happiness,
-      hasBurnout: p.hasBurnout,
+      hasBurnout,
       otherDebtMan: p.otherDebtMan,
       mood: p.mood,
     }),
@@ -416,41 +400,16 @@ function assembleDioramaSceneSpec(p: {
       age: p.age,
       year: p.year,
       marketRegime: p.marketRegime,
-      atmosphere: p.atmosphere,
-      isEpilogue: p.isEpilogue,
+      atmosphere,
+      isEpilogue,
     }),
-    marketRegime: p.marketRegime,
-    housing: p.housing,
     housingLabel: getAdaptiveHousingLabel(p.housing, p.year),
-    career: p.career,
-    careerTitle: p.careerTitle,
-    stanceId: p.stanceId,
-    netWorthMan: p.netWorthMan,
-    otherDebtMan: p.otherDebtMan,
-    health: p.health,
-    happiness: p.happiness,
-    careerStat: p.careerStat,
-    literacyStat: p.literacyStat,
-    investDepth: p.investDepth,
-    bioAugmentLevel: p.bioAugmentLevel,
     isHealthyVibrant: !isStrainedRoom && p.health >= 65 && p.happiness >= 55,
     isStrainedRoom,
-    hasPartnerInHome: p.hasPartnerInHome,
     partnerGender,
     partnerHair: derivePartnerHair(p.seed, p.avatar.hair, partnerGender),
-    hasYoungChild: p.hasYoungChild,
-    childAge: p.childAge,
-    hasAdultChild: p.hasAdultChild,
-    hasLivingParent: p.hasLivingParent,
-    hasSavingHabit: p.hasSavingHabit,
     habitTraces: normalizeHabitTraces(p.habitTraces),
-    reaction: p.reaction,
-    location: p.location,
     eraTier: deriveStageEraTier(p.year),
-    fx: p.fx,
-    camera: p.camera,
-    sceneCutKey: p.sceneCutKey,
-    contextLabel: p.contextLabel,
   };
 }
 
@@ -477,7 +436,7 @@ export function deriveDioramaSceneFromSnapshot(params: {
       health: s.health,
       careerStat: s.careerStat,
       investDepth: s.investDepth,
-      marketRegime: s.marketRegime,
+      marketRegime: ageStage === 'baby' ? undefined : s.marketRegime,
     }),
     marketRegime: s.marketRegime,
     isEpilogue,
@@ -541,7 +500,7 @@ export function deriveDioramaSceneFromState(
     health: state.stats.health,
     careerStat: state.stats.career,
     investDepth: state.investDepth,
-    marketRegime: state.currentMarket.regime,
+    marketRegime: ageStage === 'baby' ? undefined : state.currentMarket.regime,
     atmosphere: options?.atmosphere,
     isHub: options?.isHub,
   });
@@ -583,11 +542,7 @@ export function deriveDioramaSceneFromState(
     investDepth: state.investDepth,
     bioAugmentLevel: state.bioAugmentLevel,
     hasBurnout: flags.includes('burnout_warning'),
-    hasPartnerInHome: family.hasPartnerInHome,
-    hasYoungChild: family.hasYoungChild,
-    childAge: family.childAge,
-    hasAdultChild: family.hasAdultChild,
-    hasLivingParent: family.hasLivingParent,
+    ...family,
     hasSavingHabit:
       flags.includes('allowance_ledger') ||
       flags.includes('childhood_shareholder') ||

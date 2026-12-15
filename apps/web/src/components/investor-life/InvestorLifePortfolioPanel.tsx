@@ -5,6 +5,7 @@ import {
   getAdaptiveHousingLabel,
   getAdaptivePortfolioPresets,
   getInvestDepthTier,
+  type AdaptivePreset,
 } from '../../lib/investor-life/era-context.js';
 import type { LifeSimState, PortfolioAllocation } from '../../lib/investor-life/types.js';
 import { ALLOC_BAR_COLORS, ALLOC_KEYS } from './investor-life-ui-helpers.js';
@@ -43,6 +44,75 @@ export function AllocationSummaryInline({
       {bucketLabels.shortHighRisk}{' '}
       <span className="font-mono-num">{simState.allocation.highRiskPct}%</span>
     </span>
+  );
+}
+
+export function AllocationSegmentBar({
+  allocation,
+  testId,
+  className,
+}: {
+  allocation: PortfolioAllocation;
+  testId?: string;
+  className: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className={`${className} flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]`}
+    >
+      {ALLOC_KEYS.map((key) => (
+        <div
+          key={key}
+          style={{
+            width: `${allocation[key]}%`,
+            backgroundColor: ALLOC_BAR_COLORS[key],
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function AllocationPresetGrid({
+  presets,
+  allocation,
+  testIdPrefix,
+  gridClass,
+  buttonClass,
+  inactiveBorderClass,
+  onSelect,
+}: {
+  presets: readonly AdaptivePreset[];
+  allocation: PortfolioAllocation;
+  testIdPrefix: string;
+  gridClass: string;
+  buttonClass: string;
+  inactiveBorderClass: string;
+  onSelect: (preset: AdaptivePreset) => void;
+}) {
+  return (
+    <div className={gridClass}>
+      {presets.map((preset) => {
+        const active = ALLOC_KEYS.every((k) => allocation[k] === preset.allocation[k]);
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            data-testid={`${testIdPrefix}${preset.id}`}
+            aria-pressed={active}
+            onClick={() => onSelect(preset)}
+            className={`min-h-9 cursor-pointer rounded-[2px] border font-semibold transition-colors lg:min-h-0 ${buttonClass} ${
+              active
+                ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                : `${inactiveBorderClass} bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]`
+            }`}
+          >
+            {preset.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -117,18 +187,36 @@ export function InvestorLifePortfolioPanel({
     return `${Math.round((Math.max(0, amountMan) / totalLiquidMan) * 100)}%`;
   };
 
-  const getAllocLabel = (key: keyof PortfolioAllocation): string => {
-    if (key === 'cashPct') return bucketLabels.cash;
-    if (key === 'krStockPct') return bucketLabels.krStock;
-    if (key === 'usStockPct') return bucketLabels.usStock;
-    return bucketLabels.highRisk;
+  const allocLabelByKey: Record<keyof PortfolioAllocation, string> = {
+    cashPct: bucketLabels.cash,
+    krStockPct: bucketLabels.krStock,
+    usStockPct: bucketLabels.usStock,
+    highRiskPct: bucketLabels.highRisk,
   };
-
-  const isPresetActive = (target: PortfolioAllocation): boolean =>
-    simState.allocation.cashPct === target.cashPct &&
-    simState.allocation.krStockPct === target.krStockPct &&
-    simState.allocation.usStockPct === target.usStockPct &&
-    simState.allocation.highRiskPct === target.highRiskPct;
+  const totalDebtMan = simState.mortgageDebtMan + simState.otherDebtMan;
+  const extraHoldingsRows: Array<[string, string, string]> = [];
+  if (simState.homeValueMan > 0) {
+    extraHoldingsRows.push(['보유 주택 시세', formatKrwMan(simState.homeValueMan), 'text-[var(--ink-primary)]']);
+  }
+  if (totalDebtMan > 0) {
+    extraHoldingsRows.push(['총 부채', `-${formatKrwMan(totalDebtMan)}`, 'text-[var(--semantic-pressure)]']);
+  }
+  if (simState.annualPensionMan > 0) {
+    extraHoldingsRows.push(['연간 노후 연금', formatKrwMan(simState.annualPensionMan), 'text-[var(--semantic-benefit)]']);
+  }
+  if (simState.bioMaintenanceCostMan > 0) {
+    extraHoldingsRows.push([
+      `생체 연장 유지비 (${simState.bioAugmentLevel}단계)`,
+      `-${formatKrwMan(simState.bioMaintenanceCostMan)}/년`,
+      'text-[var(--semantic-pressure)]',
+    ]);
+  }
+  const baseStepCls =
+    'flex h-9 w-9 items-center justify-center rounded-[2px] border text-xs font-bold transition-colors disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7';
+  const activeStepCls =
+    'cursor-pointer border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]';
+  const disStepCls =
+    'cursor-not-allowed border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[var(--ink-muted)]';
 
   return (
     <>
@@ -191,56 +279,21 @@ export function InvestorLifePortfolioPanel({
               </div>
             );
           })}
-          {simState.homeValueMan > 0 && (
+          {extraHoldingsRows.map(([label, val, toneCls], idx) => (
             <div
-              className={`flex justify-between gap-2 border-t border-[var(--border-hairline)] ${
-                inMobileSheet ? 'col-span-2 px-2.5 py-1.5' : 'pt-1.5'
-              }`}
-            >
-              <dt className="text-[var(--ink-secondary)]">보유 주택 시세</dt>
-              <dd className="font-semibold text-[var(--ink-primary)]">
-                {formatKrwMan(simState.homeValueMan)}
-              </dd>
-            </div>
-          )}
-          {simState.mortgageDebtMan + simState.otherDebtMan > 0 && (
-            <div
+              key={label}
               className={`flex justify-between gap-2 ${
-                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
+                inMobileSheet
+                  ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5'
+                  : idx === 0 && simState.homeValueMan > 0
+                    ? 'border-t border-[var(--border-hairline)] pt-1.5'
+                    : ''
               }`}
             >
-              <dt className="text-[var(--ink-secondary)]">총 부채</dt>
-              <dd className="font-semibold text-[var(--semantic-pressure)]">
-                -{formatKrwMan(simState.mortgageDebtMan + simState.otherDebtMan)}
-              </dd>
+              <dt className="text-[var(--ink-secondary)]">{label}</dt>
+              <dd className={`font-semibold ${toneCls}`}>{val}</dd>
             </div>
-          )}
-          {simState.annualPensionMan > 0 && (
-            <div
-              className={`flex justify-between gap-2 ${
-                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
-              }`}
-            >
-              <dt className="text-[var(--ink-secondary)]">연간 노후 연금</dt>
-              <dd className="font-semibold text-[var(--semantic-benefit)]">
-                {formatKrwMan(simState.annualPensionMan)}
-              </dd>
-            </div>
-          )}
-          {simState.bioMaintenanceCostMan > 0 && (
-            <div
-              className={`flex justify-between gap-2 ${
-                inMobileSheet ? 'col-span-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5' : ''
-              }`}
-            >
-              <dt className="text-[var(--ink-secondary)]">
-                생체 연장 유지비 ({simState.bioAugmentLevel}단계)
-              </dt>
-              <dd className="font-semibold text-[var(--semantic-pressure)]">
-                -{formatKrwMan(simState.bioMaintenanceCostMan)}/년
-              </dd>
-            </div>
-          )}
+          ))}
         </dl>
 
         {simState.age >= 20 ? (
@@ -248,43 +301,21 @@ export function InvestorLifePortfolioPanel({
             <div className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
               {depthTier === 'everyday' ? '돈 관리 방식 바로 바꾸기' : '자산 배분 프리셋 적용'}
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {adaptivePresets.map((preset) => {
-                const active = isPresetActive(preset.allocation);
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    data-testid={`il-preset-${preset.id}`}
-                    aria-pressed={active}
-                    onClick={() => onApplyPreset(preset.allocation, preset.label)}
-                    className={`min-h-9 cursor-pointer rounded-[2px] border px-2.5 py-1.5 text-[12px] font-semibold transition-colors lg:min-h-0 ${
-                      active
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
+            <AllocationPresetGrid
+              presets={adaptivePresets}
+              allocation={simState.allocation}
+              testIdPrefix="il-preset-"
+              gridClass="grid grid-cols-2 gap-1.5"
+              buttonClass="px-2.5 py-1.5 text-[12px]"
+              inactiveBorderClass="border-[var(--border-hairline)]"
+              onSelect={(preset) => onApplyPreset(preset.allocation, preset.label)}
+            />
 
-            <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)] lg:mt-3">
-              {ALLOC_KEYS.map((key) => (
-                <div
-                  key={key}
-                  style={{
-                    width: `${simState.allocation[key]}%`,
-                    backgroundColor: ALLOC_BAR_COLORS[key],
-                  }}
-                />
-              ))}
-            </div>
+            <AllocationSegmentBar allocation={simState.allocation} className="mt-2.5 lg:mt-3" />
 
             <div className="mt-2.5 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] lg:mt-3">
               {ALLOC_KEYS.map((key) => {
-                const itemLabel = getAllocLabel(key);
+                const itemLabel = allocLabelByKey[key];
                 const val = simState.allocation[key];
                 return (
                   <div
@@ -299,44 +330,32 @@ export function InvestorLifePortfolioPanel({
                       {itemLabel}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {(() => {
-                        const baseStep =
-                          'flex h-9 w-9 items-center justify-center rounded-[2px] border text-xs font-bold transition-colors disabled:text-[var(--ink-muted)] lg:h-7 lg:w-7';
-                        const activeStep =
-                          'cursor-pointer border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]';
-                        const disStep =
-                          'cursor-not-allowed border-[var(--border-hairline)] bg-[var(--il-tint-soft)] text-[var(--ink-muted)]';
-                        return (
-                          <>
-                            <button
-                              type="button"
-                              data-testid={`il-alloc-dec-${key}`}
-                              aria-label={`${itemLabel} 비중 10% 줄이기`}
-                              disabled={val <= 0}
-                              onClick={() => handleStepAllocation(key, -10)}
-                              className={`${baseStep} ${val <= 0 ? disStep : activeStep}`}
-                            >
-                              -
-                            </button>
-                            <span
-                              data-testid={`il-alloc-${key}`}
-                              className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
-                            >
-                              {val}%
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`il-alloc-inc-${key}`}
-                              aria-label={`${itemLabel} 비중 10% 늘리기`}
-                              disabled={val >= 100}
-                              onClick={() => handleStepAllocation(key, 10)}
-                              className={`${baseStep} ${val >= 100 ? disStep : activeStep}`}
-                            >
-                              +
-                            </button>
-                          </>
-                        );
-                      })()}
+                      <button
+                        type="button"
+                        data-testid={`il-alloc-dec-${key}`}
+                        aria-label={`${itemLabel} 비중 10% 줄이기`}
+                        disabled={val <= 0}
+                        onClick={() => handleStepAllocation(key, -10)}
+                        className={`${baseStepCls} ${val <= 0 ? disStepCls : activeStepCls}`}
+                      >
+                        -
+                      </button>
+                      <span
+                        data-testid={`il-alloc-${key}`}
+                        className="w-9 text-right font-mono-num font-bold text-[var(--ink-primary)]"
+                      >
+                        {val}%
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`il-alloc-inc-${key}`}
+                        aria-label={`${itemLabel} 비중 10% 늘리기`}
+                        disabled={val >= 100}
+                        onClick={() => handleStepAllocation(key, 10)}
+                        className={`${baseStepCls} ${val >= 100 ? disStepCls : activeStepCls}`}
+                      >
+                        +
+                      </button>
                     </div>
                   </div>
                 );

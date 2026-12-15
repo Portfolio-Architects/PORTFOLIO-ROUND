@@ -134,12 +134,12 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
               showCaption={false}
               testId={`il-album-diorama-${snapshot.slot}`}
             />
-            <div className="mt-2 flex items-baseline justify-between gap-1.5 px-0.5 text-[11.5px]">
-              <span className="font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+            <div className="mt-2 flex items-baseline justify-between gap-1 px-0.5 text-[11px] sm:text-[11.5px]">
+              <span className="whitespace-nowrap font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
                 {slotLabel}{' '}
                 <span className="font-mono-num text-[var(--accent-ink)]">{snapshot.age}</span>세
               </span>
-              <span className="shrink-0 font-mono-num text-[11px] text-[var(--ink-muted)]">
+              <span className="shrink-0 font-mono-num text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">
                 {snapshot.year}
               </span>
             </div>
@@ -262,7 +262,9 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                   }
                   className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:min-h-0"
                 >
-                  이전<span className="hidden sm:inline"> 시절</span>
+                  <span>
+                    이전<span className="hidden sm:inline"> 시절</span>
+                  </span>
                 </button>
 
                 <nav
@@ -308,7 +310,9 @@ export function InvestorLifeGrowthAlbum({ simState }: InvestorLifeGrowthAlbumPro
                   }
                   className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:min-h-0"
                 >
-                  다음<span className="hidden sm:inline"> 시절</span>
+                  <span>
+                    다음<span className="hidden sm:inline"> 시절</span>
+                  </span>
                 </button>
               </div>
             )}

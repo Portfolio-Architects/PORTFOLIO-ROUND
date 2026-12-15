@@ -10,6 +10,48 @@ import type {
   WealthBandId,
 } from './types.js';
 
+export function hasHangulBatchim(word: string): boolean {
+  const trimmed = word.trim();
+  if (!trimmed) return false;
+  const code = trimmed.charCodeAt(trimmed.length - 1);
+  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+}
+
+export function withParticle(
+  word: string,
+  kind: 'iGa' | 'eunNeun' | 'eulReul' | 'waGwa' | 'euroRo',
+): string {
+  const trimmed = word.trim();
+  if (!trimmed) return word;
+  const code = trimmed.charCodeAt(trimmed.length - 1);
+  const jong = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : 0;
+  const b = jong !== 0;
+  if (kind === 'iGa') return `${word}${b ? '이' : '가'}`;
+  if (kind === 'eunNeun') return `${word}${b ? '은' : '는'}`;
+  if (kind === 'eulReul') return `${word}${b ? '을' : '를'}`;
+  if (kind === 'euroRo') return `${word}${b && jong !== 8 ? '으로' : '로'}`;
+  return `${word}${b ? '과' : '와'}`;
+}
+
+export function computeStateNetWorthMan(state: {
+  cashMan: number;
+  krStockMan: number;
+  usStockMan: number;
+  highRiskMan: number;
+  homeValueMan: number;
+  mortgageDebtMan: number;
+  otherDebtMan: number;
+}): number {
+  return (
+    state.cashMan +
+    state.krStockMan +
+    state.usStockMan +
+    state.highRiskMan +
+    (state.homeValueMan - state.mortgageDebtMan) -
+    state.otherDebtMan
+  );
+}
+
 export function getEraPhase(year: number): EraPhase {
   if (year < 1945) return 'pre_market_colonial';
   if (year <= 1955) return 'liberation_war';
@@ -54,92 +96,40 @@ export interface AdaptiveBucketLabels {
   shortHighRisk: string;
 }
 
+const mkBuckets = (
+  cash: string,
+  krStock: string,
+  usStock: string,
+  highRisk: string,
+  shortCash: string,
+  shortKr: string,
+  shortUs: string,
+  shortHighRisk: string,
+): AdaptiveBucketLabels => ({
+  cash,
+  krStock,
+  usStock,
+  highRisk,
+  shortCash,
+  shortKr,
+  shortUs,
+  shortHighRisk,
+});
+
 export function getAdaptiveBucketLabels(
   year: number,
   depthTier: InvestDepthTier,
 ): AdaptiveBucketLabels {
-  if (year < 1956) {
-    return {
-      cash: '저축과 화폐',
-      krStock: '가게와 장사',
-      usStock: '금과 현물',
-      highRisk: '미곡과 투기',
-      shortCash: '화폐',
-      shortKr: '장사',
-      shortUs: '현물',
-      shortHighRisk: '투기',
-    };
-  }
-  if (year < 2005) {
-    return {
-      cash: '예적금',
-      krStock: '국내주식',
-      usStock: '외화와 금',
-      highRisk: '변동 큰 투자',
-      shortCash: '예금',
-      shortKr: '국내',
-      shortUs: '외화',
-      shortHighRisk: '고변동',
-    };
-  }
+  if (year < 1956) return mkBuckets('저축과 화폐', '가게와 장사', '금과 현물', '미곡과 투기', '화폐', '장사', '현물', '투기');
+  if (year < 2005) return mkBuckets('예적금', '국내주식', '외화와 금', '변동 큰 투자', '예금', '국내', '외화', '고변동');
   if (year >= 2056) {
-    if (depthTier === 'everyday') {
-      return {
-        cash: '안전자산',
-        krStock: '국내 투자',
-        usStock: '해외 투자',
-        highRisk: '미래 신산업',
-        shortCash: '안전',
-        shortKr: '국내',
-        shortUs: '해외',
-        shortHighRisk: '신산업',
-      };
-    }
-    return {
-      cash: '안전자산 채권',
-      krStock: '국내 기술주',
-      usStock: '글로벌 우주 AI',
-      highRisk: '바이오 프런티어',
-      shortCash: '안전',
-      shortKr: '국내',
-      shortUs: '글로벌',
-      shortHighRisk: '바이오',
-    };
+    return depthTier === 'everyday'
+      ? mkBuckets('안전자산', '국내 투자', '해외 투자', '미래 신산업', '안전', '국내', '해외', '신산업')
+      : mkBuckets('안전자산 채권', '국내 기술주', '글로벌 우주 AI', '바이오 프런티어', '안전', '국내', '글로벌', '바이오');
   }
-  if (depthTier === 'everyday') {
-    return {
-      cash: '예금',
-      krStock: '국내주식',
-      usStock: '해외주식',
-      highRisk: '변동 큰 투자',
-      shortCash: '예금',
-      shortKr: '국내',
-      shortUs: '해외',
-      shortHighRisk: '변동',
-    };
-  }
-  if (depthTier === 'practical') {
-    return {
-      cash: '예적금',
-      krStock: '국내주식',
-      usStock: '미국주식',
-      highRisk: '테마 투자',
-      shortCash: '예금',
-      shortKr: '국내',
-      shortUs: '미국',
-      shortHighRisk: '테마',
-    };
-  }
-  return {
-    cash: '예적금 채권',
-    krStock: '국내주식',
-    usStock: '미국주식',
-    highRisk: '고위험 테마',
-    shortCash: '예금',
-    shortKr: '국내',
-    shortUs: '미국',
-    shortHighRisk: '고위험',
-  };
+  if (depthTier === 'everyday') return mkBuckets('예금', '국내주식', '해외주식', '변동 큰 투자', '예금', '국내', '해외', '변동');
+  if (depthTier === 'practical') return mkBuckets('예적금', '국내주식', '미국주식', '테마 투자', '예금', '국내', '미국', '테마');
+  return mkBuckets('예적금 채권', '국내주식', '미국주식', '고위험 테마', '예금', '국내', '미국', '고위험');
 }
 
 export interface AdaptiveStatLabelItem {
@@ -165,111 +155,101 @@ export function getAdaptiveStatLabels(depthTier: InvestDepthTier): readonly Adap
   ];
 }
 
+const HOUSING_LABELS_EARLY: Readonly<Record<HousingStatus, string>> = {
+  parents: '부모님 댁',
+  monthly_rent: '셋방',
+  jeonse: '전세방',
+  owner: '내 집과 터',
+};
+
+const HOUSING_LABELS_MODERN: Readonly<Record<HousingStatus, string>> = {
+  parents: '부모님 댁',
+  monthly_rent: '월세',
+  jeonse: '전세',
+  owner: '자가 보유',
+};
+
 export function getAdaptiveHousingLabel(housing: HousingStatus, year: number): string {
-  if (year < 1960) {
-    switch (housing) {
-      case 'parents':
-        return '부모님 댁';
-      case 'monthly_rent':
-        return '셋방';
-      case 'jeonse':
-        return '전세방';
-      case 'owner':
-        return '내 집과 터';
-    }
-  }
-  switch (housing) {
-    case 'parents':
-      return '부모님 댁';
-    case 'monthly_rent':
-      return '월세';
-    case 'jeonse':
-      return '전세';
-    case 'owner':
-      return '자가 보유';
-  }
+  return (year < 1960 ? HOUSING_LABELS_EARLY : HOUSING_LABELS_MODERN)[housing];
 }
+
+const PRE1945_CITY_MAP: Readonly<Record<string, string>> = {
+  '경기 성남시': '경기 광주군',
+  '경기 고양시': '경기 고양군',
+  '경기 화성시': '경기 화성군',
+  '인천 연수구': '인천항',
+  '부산 해운대구': '부산 동래',
+  '대구 수성구': '대구부',
+  '대전 유성구': '대전 읍내',
+  '광주 서구': '광주 읍내',
+  '울산 남구': '울산 읍내',
+};
+
+const isGangnam3 = (c: string) =>
+  c === '서울 강남구' || c === '서울 서초구' || c === '서울 송파구';
 
 export function getAdaptiveCityLabel(cityName: string, year: number): string {
   if (year < 1945) {
-    if (cityName === '서울 강남구' || cityName === '서울 서초구' || cityName === '서울 송파구') {
-      return '경성 한강 남쪽';
-    }
+    if (isGangnam3(cityName)) return '경성 한강 남쪽';
     if (cityName.startsWith('서울')) return '경성 (서울)';
-    if (cityName === '경기 성남시') return '경기 광주군';
-    if (cityName === '경기 고양시') return '경기 고양군';
-    if (cityName === '경기 화성시') return '경기 화성군';
-    if (cityName === '인천 연수구') return '인천항';
-    if (cityName === '부산 해운대구') return '부산 동래';
-    if (cityName === '대구 수성구') return '대구부';
-    if (cityName === '대전 유성구') return '대전 읍내';
-    if (cityName === '광주 서구') return '광주 읍내';
-    if (cityName === '울산 남구') return '울산 읍내';
-    return cityName.replace(/시$/, '읍');
+    return PRE1945_CITY_MAP[cityName] ?? cityName.replace(/시$/, '읍');
   }
   if (year < 1975) {
-    if (cityName === '서울 강남구' || cityName === '서울 서초구' || cityName === '서울 송파구') {
-      return '서울 영동권';
-    }
+    if (isGangnam3(cityName)) return '서울 영동권';
     if (cityName === '경기 성남시') return '경기 광주권';
   }
   return cityName;
 }
 
+const EARLY_REGION_SUMMARIES: Readonly<Record<RegionId, string>> = {
+  seoul_gangnam:
+    '서울 도심 인근의 너른 들판과 나루터가 가까운 터로, 시대가 열리면 큰 변화가 밀려올 자리입니다.',
+  seoul_other:
+    '상점과 학교, 일감이 가장 먼저 모이는 수도 한복판이지만 집값과 생활비 부담도 만만치 않습니다.',
+  metro_suburb:
+    '수도권 철도와 장터를 오가기 좋은 근교 생활권으로, 도심 일자리와 시골 인심이 함께 맞물립니다.',
+  regional_metro:
+    '항구와 철도, 지역 상권이 살아 있는 큰 고장으로, 고향에 뿌리내릴지 서울로 올라갈지 갈림길이 열립니다.',
+  rural_town:
+    '논밭과 장날 풍경이 익숙한 고향 마을에서 출발해 성인이 되면 상경이나 지역 정착을 고르게 됩니다.',
+};
+
 export function getAdaptiveRegionSummary(regionId: RegionId, year: number, modernSummary: string): string {
-  if (year >= 1965) return modernSummary;
-  switch (regionId) {
-    case 'seoul_gangnam':
-      return '서울 도심 인근의 너른 들판과 나루터가 가까운 터로, 시대가 열리면 큰 변화가 밀려올 자리입니다.';
-    case 'seoul_other':
-      return '상점과 학교, 일감이 가장 먼저 모이는 수도 한복판이지만 집값과 생활비 부담도 만만치 않습니다.';
-    case 'metro_suburb':
-      return '수도권 철도와 장터를 오가기 좋은 근교 생활권으로, 도심 일자리와 시골 인심이 함께 맞물립니다.';
-    case 'regional_metro':
-      return '항구와 철도, 지역 상권이 살아 있는 큰 고장으로, 고향에 뿌리내릴지 서울로 올라갈지 갈림길이 열립니다.';
-    case 'rural_town':
-      return '논밭과 장날 풍경이 익숙한 고향 마을에서 출발해 성인이 되면 상경이나 지역 정착을 고르게 됩니다.';
-  }
+  return year >= 1965 ? modernSummary : EARLY_REGION_SUMMARIES[regionId];
 }
+
+const EARLY_BIRTH_TIER_SUMMARIES: Readonly<Record<BirthTierId, string>> = {
+  top5: '집안의 토대와 배움 여력이 넉넉하게 열려 있지만 격변기에는 가진 터전을 지켜내는 눈이 필요합니다.',
+  upper: '굶주림 걱정 없이 글공부와 기술을 익힐 여유가 있으며 비교적 든든한 바탕 위에서 출발합니다.',
+  middle: '보통 살림의 가정에서 출발해 본인의 손재주와 성실함, 시대를 읽는 선택으로 앞날을 열어 갑니다.',
+  lower: '어릴 때부터 집안일을 거들고 스스로 밥벌이를 챙겨야 할 가능성이 높아 알뜰한 살림 감각이 중요합니다.',
+  bottom10: '맨손으로 거친 세월을 건너야 하지만 작은 저축 습관과 버티는 힘이 가장 큰 반전을 만들어 냅니다.',
+};
 
 export function getAdaptiveBirthTierSummary(
   tierId: BirthTierId,
   year: number,
   modernSummary: string,
 ): string {
-  if (year >= 1965) return modernSummary;
-  switch (tierId) {
-    case 'top5':
-      return '집안의 토대와 배움 여력이 넉넉하게 열려 있지만 격변기에는 가진 터전을 지켜내는 눈이 필요합니다.';
-    case 'upper':
-      return '굶주림 걱정 없이 글공부와 기술을 익힐 여유가 있으며 비교적 든든한 바탕 위에서 출발합니다.';
-    case 'middle':
-      return '보통 살림의 가정에서 출발해 본인의 손재주와 성실함, 시대를 읽는 선택으로 앞날을 열어 갑니다.';
-    case 'lower':
-      return '어릴 때부터 집안일을 거들고 스스로 밥벌이를 챙겨야 할 가능성이 높아 알뜰한 살림 감각이 중요합니다.';
-    case 'bottom10':
-      return '맨손으로 거친 세월을 건너야 하지만 작은 저축 습관과 버티는 힘이 가장 큰 반전을 만들어 냅니다.';
-  }
+  return year >= 1965 ? modernSummary : EARLY_BIRTH_TIER_SUMMARIES[tierId];
 }
 
+const EARLY_TRAIT_SUMMARIES: Readonly<Record<TraitId, string>> = {
+  number_sense: '셈이 빠르고 값의 차이를 잘 가려내어 장사와 살림 꾸리는 감각이 일찍 틉니다.',
+  competitive: '승부욕과 끈기가 강해 일 실력이 빠르게 늘지만 무리하다 지치지 않도록 돌봐야 합니다.',
+  cautious: '돌다리도 두드려 보는 성격 덕분에 허튼 지출과 사기를 잘 피해 갑니다.',
+  social: '사람들과 금방 어울려 동네 인심과 일터 인연이 두텁게 쌓입니다.',
+  stamina: '타고난 체력이 튼튼해 고된 일과 거친 세월을 꿋꿋이 버텨 냅니다.',
+  curious: '새 문물과 세상 돌아가는 일에 눈이 밝아 변화가 올 때 길을 빨리 찾습니다.',
+};
+
 export function getAdaptiveTraitSummary(traitId: TraitId, year: number, modernSummary: string): string {
-  if (year >= 1965 && traitId !== 'number_sense') return modernSummary;
-  switch (traitId) {
-    case 'number_sense':
-      return year < 1965
-        ? '셈이 빠르고 값의 차이를 잘 가려내어 장사와 살림 꾸리는 감각이 일찍 틉니다.'
-        : '계산과 돈 흐름에 감이 빨라 어릴 때부터 돈 감각이 높게 출발합니다.';
-    case 'competitive':
-      return '승부욕과 끈기가 강해 일 실력이 빠르게 늘지만 무리하다 지치지 않도록 돌봐야 합니다.';
-    case 'cautious':
-      return '돌다리도 두드려 보는 성격 덕분에 허튼 지출과 사기를 잘 피해 갑니다.';
-    case 'social':
-      return '사람들과 금방 어울려 동네 인심과 일터 인연이 두텁게 쌓입니다.';
-    case 'stamina':
-      return '타고난 체력이 튼튼해 고된 일과 거친 세월을 꿋꿋이 버텨 냅니다.';
-    case 'curious':
-      return '새 문물과 세상 돌아가는 일에 눈이 밝아 변화가 올 때 길을 빨리 찾습니다.';
+  if (year >= 1965) {
+    return traitId === 'number_sense'
+      ? '계산과 돈 흐름에 감이 빨라 어릴 때부터 돈 감각이 높게 출발합니다.'
+      : modernSummary;
   }
+  return EARLY_TRAIT_SUMMARIES[traitId];
 }
 
 export interface AdaptiveMarketLabels {
@@ -282,63 +262,33 @@ export interface AdaptiveMarketLabels {
   rateShort: string;
 }
 
+const mkMarketLabels = (
+  krLabel: string,
+  krShort: string,
+  usLabel: string,
+  usShort: string,
+  housingLabel: string,
+  rateLabel: string,
+  rateShort: string,
+): AdaptiveMarketLabels => ({
+  krLabel,
+  krShort,
+  usLabel,
+  usShort,
+  housingLabel,
+  rateLabel,
+  rateShort,
+});
+
 export function getAdaptiveMarketLabels(
   year: number,
   depthTier: InvestDepthTier,
 ): AdaptiveMarketLabels {
-  if (year < 1956) {
-    return {
-      krLabel: '상업 경기',
-      krShort: '상업',
-      usLabel: '금 현물',
-      usShort: '금',
-      housingLabel: '땅과 집',
-      rateLabel: '이자율',
-      rateShort: '이자',
-    };
-  }
-  if (year < 1983) {
-    return {
-      krLabel: '국내 증시',
-      krShort: '증시',
-      usLabel: '외화 금',
-      usShort: '외화',
-      housingLabel: '집값',
-      rateLabel: '대출금리',
-      rateShort: '금리',
-    };
-  }
-  if (year >= 2056) {
-    return {
-      krLabel: '국내 증시',
-      krShort: '국내',
-      usLabel: '글로벌 AI',
-      usShort: '글로벌',
-      housingLabel: '주거',
-      rateLabel: '금리',
-      rateShort: '금리',
-    };
-  }
-  if (depthTier === 'everyday') {
-    return {
-      krLabel: '국내 주식',
-      krShort: '국내',
-      usLabel: '해외 주식',
-      usShort: '해외',
-      housingLabel: '집값',
-      rateLabel: '대출 이자',
-      rateShort: '이자',
-    };
-  }
-  return {
-    krLabel: '코스피',
-    krShort: '코스피',
-    usLabel: '미국주식',
-    usShort: '미국',
-    housingLabel: '주택',
-    rateLabel: '대출금리',
-    rateShort: '금리',
-  };
+  if (year < 1956) return mkMarketLabels('상업 경기', '상업', '금 현물', '금', '땅과 집', '이자율', '이자');
+  if (year < 1983) return mkMarketLabels('국내 증시', '증시', '외화 금', '외화', '집값', '대출금리', '금리');
+  if (year >= 2056) return mkMarketLabels('국내 증시', '국내', '글로벌 AI', '글로벌', '주거', '금리', '금리');
+  if (depthTier === 'everyday') return mkMarketLabels('국내 주식', '국내', '해외 주식', '해외', '집값', '대출 이자', '이자');
+  return mkMarketLabels('코스피', '코스피', '미국주식', '미국', '주택', '대출금리', '금리');
 }
 
 export interface AdaptivePreset {
@@ -347,118 +297,35 @@ export interface AdaptivePreset {
   allocation: PortfolioAllocation;
 }
 
+const PRESET_ALLOCS_DEFAULT: readonly (readonly [string, PortfolioAllocation])[] = [
+  ['safe', { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 }],
+  ['balanced', { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 }],
+  ['us_focus', { cashPct: 15, krStockPct: 15, usStockPct: 65, highRiskPct: 5 }],
+  ['aggressive', { cashPct: 5, krStockPct: 20, usStockPct: 45, highRiskPct: 30 }],
+];
+
+const PRESET_ALLOCS_PRE1956: readonly (readonly [string, PortfolioAllocation])[] = [
+  PRESET_ALLOCS_DEFAULT[0]!,
+  ['balanced', { cashPct: 25, krStockPct: 35, usStockPct: 35, highRiskPct: 5 }],
+  PRESET_ALLOCS_DEFAULT[2]!,
+  ['aggressive', { cashPct: 5, krStockPct: 25, usStockPct: 40, highRiskPct: 30 }],
+];
+
+const mkPresets = (
+  labels: readonly [string, string, string, string],
+  allocs = PRESET_ALLOCS_DEFAULT,
+): readonly AdaptivePreset[] =>
+  allocs.map(([id, allocation], i) => ({ id, label: labels[i]!, allocation: { ...allocation } }));
+
 export function getAdaptivePortfolioPresets(
   year: number,
   depthTier: InvestDepthTier,
 ): readonly AdaptivePreset[] {
-  if (year < 1956) {
-    return [
-      {
-        id: 'safe',
-        label: '화폐 보관',
-        allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-      },
-      {
-        id: 'balanced',
-        label: '장사 균형',
-        allocation: { cashPct: 25, krStockPct: 35, usStockPct: 35, highRiskPct: 5 },
-      },
-      {
-        id: 'us_focus',
-        label: '금 현물 중심',
-        allocation: { cashPct: 15, krStockPct: 15, usStockPct: 65, highRiskPct: 5 },
-      },
-      {
-        id: 'aggressive',
-        label: '공격 투기',
-        allocation: { cashPct: 5, krStockPct: 25, usStockPct: 40, highRiskPct: 30 },
-      },
-    ];
-  }
-  if (year >= 2056) {
-    return [
-      {
-        id: 'safe',
-        label: '안전자산 위주',
-        allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-      },
-      {
-        id: 'balanced',
-        label: '균형 분산',
-        allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
-      },
-      {
-        id: 'us_focus',
-        label: '글로벌 우주 AI',
-        allocation: { cashPct: 15, krStockPct: 15, usStockPct: 65, highRiskPct: 5 },
-      },
-      {
-        id: 'aggressive',
-        label: '바이오 프런티어',
-        allocation: { cashPct: 5, krStockPct: 20, usStockPct: 45, highRiskPct: 30 },
-      },
-    ];
-  }
-  if (depthTier === 'everyday') {
-    return [
-      {
-        id: 'safe',
-        label: '예금 위주',
-        allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-      },
-      {
-        id: 'balanced',
-        label: '골고루 분산',
-        allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
-      },
-      {
-        id: 'us_focus',
-        label: '해외 비중 확대',
-        allocation: { cashPct: 15, krStockPct: 15, usStockPct: 65, highRiskPct: 5 },
-      },
-      {
-        id: 'aggressive',
-        label: '공격적 도전',
-        allocation: { cashPct: 5, krStockPct: 20, usStockPct: 45, highRiskPct: 30 },
-      },
-    ];
-  }
-  return [
-    {
-      id: 'safe',
-      label: '예적금 안전',
-      allocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
-    },
-    {
-      id: 'balanced',
-      label: '한미 균형',
-      allocation: { cashPct: 25, krStockPct: 25, usStockPct: 45, highRiskPct: 5 },
-    },
-    {
-      id: 'us_focus',
-      label: '미국 중심',
-      allocation: { cashPct: 15, krStockPct: 15, usStockPct: 65, highRiskPct: 5 },
-    },
-    {
-      id: 'aggressive',
-      label: '공격 성장',
-      allocation: { cashPct: 5, krStockPct: 20, usStockPct: 45, highRiskPct: 30 },
-    },
-  ];
+  if (year < 1956) return mkPresets(['화폐 보관', '장사 균형', '금 현물 중심', '공격 투기'], PRESET_ALLOCS_PRE1956);
+  if (year >= 2056) return mkPresets(['안전자산 위주', '균형 분산', '글로벌 우주 AI', '바이오 프런티어']);
+  if (depthTier === 'everyday') return mkPresets(['예금 위주', '골고루 분산', '해외 비중 확대', '공격적 도전']);
+  return mkPresets(['예적금 안전', '한미 균형', '미국 중심', '공격 성장']);
 }
-
-export const LIFE_AXIS_IDS: readonly LifeAxisId[] = [
-  'ordinary_steady',
-  'family_warmth',
-  'home_roots',
-  'career_craft',
-  'compound_investor',
-  'entrepreneur_builder',
-  'crisis_survivor',
-  'minimal_freedom',
-  'late_care_giver',
-  'bio_longevity',
-] as const;
 
 export const LIFE_AXIS_LABELS: Record<LifeAxisId, string> = {
   ordinary_steady: '평범한 일상 완주',
@@ -473,14 +340,9 @@ export const LIFE_AXIS_LABELS: Record<LifeAxisId, string> = {
   bio_longevity: '초장수 바이오 시대',
 };
 
-export const WEALTH_BAND_IDS: readonly WealthBandId[] = [
-  'debt',
-  'under_1eok',
-  '1_to_3eok',
-  '3_to_6eok',
-  '6_to_10eok',
-  'over_10eok',
-] as const;
+export const LIFE_AXIS_IDS: readonly LifeAxisId[] = /*#__PURE__*/ Object.keys(
+  LIFE_AXIS_LABELS,
+) as LifeAxisId[];
 
 export const WEALTH_BAND_LABELS: Record<WealthBandId, string> = {
   debt: '부채 적자 구간',
@@ -491,6 +353,10 @@ export const WEALTH_BAND_LABELS: Record<WealthBandId, string> = {
   over_10eok: '10억 원 이상',
 };
 
+export const WEALTH_BAND_IDS: readonly WealthBandId[] = /*#__PURE__*/ Object.keys(
+  WEALTH_BAND_LABELS,
+) as WealthBandId[];
+
 export function classifyWealthBand(netWorthMan: number): WealthBandId {
   if (netWorthMan < 0) return 'debt';
   if (netWorthMan < 10000) return 'under_1eok';
@@ -500,42 +366,12 @@ export function classifyWealthBand(netWorthMan: number): WealthBandId {
   return 'over_10eok';
 }
 
-const KOREAN_NATIVE_DECADE_PREFIX: Readonly<Record<number, string>> = {
-  30: '서른',
-  40: '마흔',
-  50: '쉰',
-  60: '예순',
-  70: '일흔',
-  80: '여든',
-  90: '아흔',
-};
-
-const KOREAN_YOUNG_AGE_WITH_SAL: Readonly<Record<number, string>> = {
-  8: '여덟 살',
-  9: '아홉 살',
-  10: '열 살',
-  11: '열한 살',
-  12: '열두 살',
-  13: '열세 살',
-  14: '열네 살',
-  15: '열다섯 살',
-  16: '열여섯 살',
-  17: '열일곱 살',
-  18: '열여덟 살',
-  19: '열아홉 살',
-  20: '스무 살',
-  21: '스물한 살',
-  22: '스물두 살',
-};
-
-const KOREAN_YOUNG_AGE_SHORT: Readonly<Record<number, string>> = {
-  14: '열넷',
-  15: '열다섯',
-  16: '열여섯',
-  17: '열일곱',
-  18: '열여덟',
-  19: '열아홉',
-};
+const NATIVE_DECADE_PREFIX = '서른 마흔 쉰 예순 일흔 여든 아흔'.split(' ');
+const YOUNG_AGE_WORDS =
+  '여덟 아홉 열 열한 열두 열세 열네 열다섯 열여섯 열일곱 열여덟 열아홉 스무 스물한 스물두'.split(
+    ' ',
+  );
+const ageSubBand = (ones: number): string => (ones <= 3 ? '초반' : ones <= 6 ? '중반' : '후반');
 
 /**
  * Formats an adult age into an exact live Korean decade sub-band
@@ -543,10 +379,7 @@ const KOREAN_YOUNG_AGE_SHORT: Readonly<Record<number, string>> = {
  */
 export function formatDecadeSubBand(age: number): string {
   if (age < 10 || age >= 100) return `${age}세`;
-  const decade = Math.floor(age / 10) * 10;
-  const ones = age % 10;
-  const sub = ones <= 3 ? '초반' : ones <= 6 ? '중반' : '후반';
-  return `${decade}대 ${sub}`;
+  return `${Math.floor(age / 10) * 10}대 ${ageSubBand(age % 10)}`;
 }
 
 /**
@@ -555,22 +388,19 @@ export function formatDecadeSubBand(age: number): string {
  */
 export function formatKoreanNativeAgeBand(age: number): string {
   if (age >= 100) return age === 100 ? '백 세' : `${age}세`;
-  const decade = Math.floor(age / 10) * 10;
-  const prefix = KOREAN_NATIVE_DECADE_PREFIX[decade];
+  const prefix = NATIVE_DECADE_PREFIX[Math.floor(age / 10) - 3];
   if (!prefix) return `${age}세`;
   const ones = age % 10;
-  if (ones === 0) return prefix;
-  if (ones <= 3) return `${prefix} 초반`;
-  if (ones <= 6) return `${prefix} 중반`;
-  return `${prefix} 후반`;
+  return ones === 0 ? prefix : `${prefix} ${ageSubBand(ones)}`;
 }
 
 /**
  * Formats ages 8~22 in exact native Korean ("열한 살", "스물한 살") or compact headline form ("열다섯", "열일곱").
  */
 export function formatKoreanYoungAge(age: number, style: 'sal' | 'short' = 'sal'): string {
+  const word = YOUNG_AGE_WORDS[age - 8];
   if (style === 'short') {
-    return KOREAN_YOUNG_AGE_SHORT[age] ?? `${age}세`;
+    return age >= 14 && age <= 19 && word ? (age === 14 ? '열넷' : word) : `${age}세`;
   }
-  return KOREAN_YOUNG_AGE_WITH_SAL[age] ?? `${age}세`;
+  return word ? `${word} 살` : `${age}세`;
 }

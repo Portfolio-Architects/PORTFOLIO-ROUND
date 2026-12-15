@@ -139,7 +139,7 @@ export function accumulateHabitFromEventChoice(
   return bucket ? { ...base, [bucket]: base[bucket] + 1 } : base;
 }
 
-function sanitizeLineText(text: string): string {
+export function sanitizeLineText(text: string): string {
   return text.replace(/[—·:'‘’]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -169,6 +169,17 @@ function findRaisedRelationNote(prevState: LifeSimState, nextState: LifeSimState
   return null;
 }
 
+function resolveStatDeltas(prevState: LifeSimState, nextState: LifeSimState): LifeStats {
+  return (
+    nextState.lastTransition?.statDeltas ?? {
+      career: nextState.stats.career - prevState.stats.career,
+      literacy: nextState.stats.literacy - prevState.stats.literacy,
+      happiness: nextState.stats.happiness - prevState.stats.happiness,
+      health: nextState.stats.health - prevState.stats.health,
+    }
+  );
+}
+
 function buildCompactOutcomeDetail(prevState: LifeSimState, nextState: LifeSimState): string {
   const parts: string[] = [];
   const tr = nextState.lastTransition;
@@ -192,12 +203,7 @@ function buildCompactOutcomeDetail(prevState: LifeSimState, nextState: LifeSimSt
   const relNote = findRaisedRelationNote(prevState, nextState);
   if (relNote) parts.push(relNote);
 
-  const statDeltas: LifeStats = tr?.statDeltas ?? {
-    career: nextState.stats.career - prevState.stats.career,
-    literacy: nextState.stats.literacy - prevState.stats.literacy,
-    happiness: nextState.stats.happiness - prevState.stats.happiness,
-    health: nextState.stats.health - prevState.stats.health,
-  };
+  const statDeltas = resolveStatDeltas(prevState, nextState);
   for (const item of statLabels) {
     const val = statDeltas[item.key];
     if (val !== 0) parts.push(`${item.shortLabel} ${val > 0 ? `+${val}` : val}`);
@@ -263,16 +269,22 @@ type StaticHubTuple = readonly [
   StageReactionState['outfitOverride']?,
 ];
 
+const CELEBRATE_TUPLE: StaticHubTuple = ['celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push'];
+const STUDY_DESK_TUPLE: StaticHubTuple = ['study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', 'focus_sparks', 'focus_desk'];
+const REST_HUB_TUPLE: StaticHubTuple = ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'];
+const DATE_HUB_TUPLE: StaticHubTuple = ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'];
+const CRISIS_TUPLE: StaticHubTuple = ['crisis_brace', 'stand', -24, 'storm_dim', 'none', 'sweat', 'stressed', 'storm_flash', 'crisis_jolt'];
+
 const STATIC_HUB_REACTIONS: Readonly<Record<string, StaticHubTuple>> = {
-  growth_skill_cert: ['study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', 'focus_sparks', 'focus_desk'],
+  growth_skill_cert: STUDY_DESK_TUPLE,
   growth_exercise_health: ['workout', 'workout_lift', -20, 'morning_fresh', 'none', 'sweat', 'joy', 'focus_sparks', 'focus_hero', 'athletic_wear'],
   growth_bio_clinic: ['celebrate', 'celebrate', 0, 'screen_glow', 'none', 'sparkle', 'joy', 'bio_pulse', 'celebrate_push'],
-  career_rest: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
-  career_retire_now: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
-  growth_legacy_share: ['rest_tea', 'rest_mug', 72, 'cozy_lamp', 'none', 'tea', 'joy', 'steam_calm', 'focus_hero', 'home_lounge'],
-  rel_find_partner: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
-  rel_date_partner: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
-  rel_plan_child: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'heart_bloom', 'focus_hero', 'date_smart'],
+  career_rest: REST_HUB_TUPLE,
+  career_retire_now: REST_HUB_TUPLE,
+  growth_legacy_share: REST_HUB_TUPLE,
+  rel_find_partner: DATE_HUB_TUPLE,
+  rel_date_partner: DATE_HUB_TUPLE,
+  rel_plan_child: DATE_HUB_TUPLE,
   rel_propose_marriage: ['social_date', 'greet', -24, 'warm_sunset', 'partner_date', 'heart', 'joy', 'confetti_burst', 'celebrate_push', 'date_smart'],
   rel_hangout_friend: ['social_visit', 'greet', 32, 'warm_sunset', 'friend', 'music', 'joy', 'music_notes', 'focus_hero'],
   rel_meet_mentor: ['social_visit', 'greet', 32, 'cozy_lamp', 'mentor', 'bulb', 'focused', 'focus_sparks', 'focus_hero'],
@@ -301,13 +313,15 @@ export function deriveStageReactionFromHubAction(
     visitor: DioramaVisitorRole,
     icon: DioramaBubbleIcon,
     mood: StageReactionState['moodOverride'],
-    extras?: Omit<ReactionExtras, 'location' | 'triggerSeq'> & { location?: DioramaStageLocation },
+    fx: DioramaFxKind,
+    camera: DioramaCameraPreset,
+    outfitOverride?: StageReactionState['outfitOverride'],
   ) =>
     buildReaction(rk, summaryTitle, summaryDetail, rawTone, activity, pose, x, lighting, visitor, icon, mood, {
-      location: extras?.location ?? location,
-      outfitOverride: extras?.outfitOverride,
-      fx: extras?.fx,
-      camera: extras?.camera,
+      location,
+      outfitOverride,
+      fx,
+      camera,
       triggerSeq: seq,
     });
 
@@ -318,28 +332,19 @@ export function deriveStageReactionFromHubAction(
       (prevState.year < 1975 || nextState.year < 1975) && rawLight === 'screen_glow'
         ? 'cozy_lamp'
         : rawLight;
-    return mk(act, pose, x, light, vis, icon, mood, { fx, camera: cam, outfitOverride });
+    return mk(act, pose, x, light, vis, icon, mood, fx, cam, outfitOverride);
   }
 
   switch (actionId) {
     case 'career_work_hard': {
       if (prevState.career === 'student' || prevState.career === 'infant') {
-        return mk('study_focus', 'desk_work', -112, 'night_study', 'none', 'bulb', 'focused', {
-          fx: 'focus_sparks',
-          camera: 'focus_desk',
-        });
+        return mk(...STUDY_DESK_TUPLE);
       }
       if (prevState.career === 'retired') {
-        return mk('work_grind', 'desk_work', -112, 'warm_sunset', 'none', 'sparkle', 'joy', {
-          fx: 'steam_calm',
-          camera: 'focus_hero',
-        });
+        return mk('work_grind', 'desk_work', -112, 'warm_sunset', 'none', 'sparkle', 'joy', 'steam_calm', 'focus_hero');
       }
       const bigWin = (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) > 0;
-      return mk('work_grind', 'desk_work', -112, 'night_study', 'none', bigWin ? 'sparkle' : 'sweat', bigWin ? 'joy' : 'focused', {
-        fx: bigWin ? 'confetti_burst' : 'focus_sparks',
-        camera: 'focus_desk',
-      });
+      return mk('work_grind', 'desk_work', -112, 'night_study', 'none', bigWin ? 'sparkle' : 'sweat', bigWin ? 'joy' : 'focused', bigWin ? 'confetti_burst' : 'focus_sparks', 'focus_desk');
     }
 
     case 'career_first_job':
@@ -347,20 +352,7 @@ export function deriveStageReactionFromHubAction(
     case 'career_pivot_corporate':
     case 'career_pivot_independent':
     case 'growth_open_arc': {
-      const failed = rawTone === 'negative';
-      return mk(
-        failed ? 'crisis_brace' : 'celebrate',
-        failed ? 'stand' : 'celebrate',
-        failed ? -24 : 0,
-        failed ? 'storm_dim' : 'morning_fresh',
-        'none',
-        failed ? 'sweat' : 'sparkle',
-        failed ? 'stressed' : 'joy',
-        {
-          fx: failed ? 'storm_flash' : 'confetti_burst',
-          camera: failed ? 'crisis_jolt' : 'celebrate_push',
-        },
-      );
+      return rawTone === 'negative' ? mk(...CRISIS_TUPLE) : mk(...CELEBRATE_TUPLE);
     }
 
     case 'career_side_hustle':
@@ -372,8 +364,7 @@ export function deriveStageReactionFromHubAction(
       const isLoss =
         actionId === 'growth_bold_bet' &&
         (rawTone === 'negative' || (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) < 0);
-      const isPreStockEra = prevState.year < 1975 || nextState.year < 1975;
-      if (isPreStockEra) {
+      if (prevState.year < 1975 || nextState.year < 1975) {
         return mk(
           isLoss ? 'crisis_brace' : 'study_focus',
           isLoss ? 'stand' : 'desk_work',
@@ -382,10 +373,8 @@ export function deriveStageReactionFromHubAction(
           'none',
           isLoss ? 'sweat' : actionId === 'growth_bold_bet' ? 'sparkle' : 'bulb',
           isLoss ? 'stressed' : 'focused',
-          {
-            fx: isLoss ? 'storm_flash' : 'focus_sparks',
-            camera: isLoss ? 'crisis_jolt' : 'focus_desk',
-          },
+          isLoss ? 'storm_flash' : 'focus_sparks',
+          isLoss ? 'crisis_jolt' : 'focus_desk',
         );
       }
       return mk(
@@ -396,10 +385,8 @@ export function deriveStageReactionFromHubAction(
         'none',
         isLoss ? 'sweat' : 'chart',
         isLoss ? 'stressed' : 'focused',
-        {
-          fx: isLoss ? 'chart_crash' : 'chart_surge',
-          camera: isLoss ? 'crisis_jolt' : 'focus_desk',
-        },
+        isLoss ? 'chart_crash' : 'chart_surge',
+        isLoss ? 'crisis_jolt' : 'focus_desk',
       );
     }
 
@@ -423,18 +410,13 @@ export function deriveStageReactionFromHubAction(
         'none',
         'key',
         strained ? 'stressed' : 'joy',
-        {
-          fx: strained ? 'storm_flash' : 'key_gleam',
-          camera: strained ? 'crisis_jolt' : 'celebrate_push',
-        },
+        strained ? 'storm_flash' : 'key_gleam',
+        strained ? 'crisis_jolt' : 'celebrate_push',
       );
     }
 
     default:
-      return mk('celebrate', 'celebrate', 0, 'morning_fresh', 'none', 'sparkle', 'joy', {
-        fx: 'confetti_burst',
-        camera: 'celebrate_push',
-      });
+      return mk(...CELEBRATE_TUPLE);
   }
 }
 
@@ -475,12 +457,7 @@ export function deriveStageReactionFromEventChoice(
 ): StageReactionState {
   const prevEvent = prevState.currentEvent;
   const tr = nextState.lastTransition;
-  const statDeltas: LifeStats = tr?.statDeltas ?? {
-    career: nextState.stats.career - prevState.stats.career,
-    literacy: nextState.stats.literacy - prevState.stats.literacy,
-    happiness: nextState.stats.happiness - prevState.stats.happiness,
-    health: nextState.stats.health - prevState.stats.health,
-  };
+  const statDeltas = resolveStatDeltas(prevState, nextState);
   const nwDelta = tr?.choiceNetWorthDeltaMan ?? tr?.netWorthDeltaMan ?? 0;
   const enteredAdulthood =
     prevState.age < 20 && nextState.age >= 20 && nextState.turnMode === 'hub';
@@ -513,6 +490,18 @@ export function deriveStageReactionFromEventChoice(
       triggerSeq: seq,
     });
 
+  const mkPos = (
+    activity: DioramaActivityKind,
+    pose: DioramaCharacterPose,
+    x: number,
+    lighting: DioramaLightingMode,
+    icon: DioramaBubbleIcon,
+    mood: StageReactionState['moodOverride'],
+    fx: DioramaFxKind,
+    camera: DioramaCameraPreset,
+    locationOverride?: DioramaStageLocation,
+  ) => mk('positive', activity, pose, x, lighting, icon, mood, fx, camera, locationOverride);
+
   const isPreStockEra = prevState.year < 1975 || nextState.year < 1975;
   const isEarlyChildChoice =
     prevEvent?.id.startsWith('opening_') || (prevState.age <= 12 && nextState.age <= 12);
@@ -536,7 +525,7 @@ export function deriveStageReactionFromEventChoice(
     );
   }
   if (enteredAdulthood) {
-    return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push', 'home');
+    return mkPos('celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push', 'home');
   }
   if (isNegative) {
     const isMarketDrop = eventLocation === 'market_floor' || prevEvent?.category === 'market' || nwDelta < -500;
@@ -553,17 +542,16 @@ export function deriveStageReactionFromEventChoice(
     );
   }
   if (nextState.housing === 'owner' && prevState.housing !== 'owner') {
-    return mk('positive', 'home_milestone', 'celebrate', 12, 'morning_fresh', 'key', 'joy', 'key_gleam', 'celebrate_push');
+    return mkPos('home_milestone', 'celebrate', 12, 'morning_fresh', 'key', 'joy', 'key_gleam', 'celebrate_push');
   }
   if (
     (nextState.flags.includes('married') && !prevState.flags.includes('married')) ||
     (nextState.flags.includes('has_child') && !prevState.flags.includes('has_child'))
   ) {
-    return mk('positive', 'social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy', 'confetti_burst', 'celebrate_push');
+    return mkPos('social_date', 'celebrate', 0, 'warm_sunset', 'heart', 'joy', 'confetti_burst', 'celebrate_push');
   }
   if (eventLocation === 'bio_lab') {
-    return mk(
-      'positive',
+    return mkPos(
       isPreStockEra ? 'study_focus' : 'finance_chart',
       isPreStockEra ? 'desk_work' : 'chart_check',
       -64,
@@ -583,24 +571,24 @@ export function deriveStageReactionFromEventChoice(
   if (prevEvent?.category === 'market' || statDeltas.literacy >= 3 || nwDelta > 0) {
     if (isPreStockEra || isEarlyChildChoice) {
       return hasDeskVenue
-        ? mk('positive', 'study_focus', 'desk_work', -72, 'cozy_lamp', 'sparkle', 'focused', 'focus_sparks', 'focus_desk')
-        : mk('positive', 'celebrate', 'celebrate', 0, 'cozy_lamp', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
+        ? mkPos('study_focus', 'desk_work', -72, 'cozy_lamp', 'sparkle', 'focused', 'focus_sparks', 'focus_desk')
+        : mkPos('celebrate', 'celebrate', 0, 'cozy_lamp', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
     }
-    return mk('positive', 'finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused', 'chart_surge', 'focus_desk');
+    return mkPos('finance_chart', 'chart_check', -72, 'screen_glow', 'chart', 'focused', 'chart_surge', 'focus_desk');
   }
   if (prevEvent?.category === 'career' || statDeltas.career >= 3) {
     return hasDeskVenue
-      ? mk('positive', 'study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused', 'focus_sparks', 'focus_desk')
-      : mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
+      ? mkPos('study_focus', 'desk_work', -92, 'night_study', 'bulb', 'focused', 'focus_sparks', 'focus_desk')
+      : mkPos('celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
   }
   if (statDeltas.health >= 3) {
     if (eventLocation === 'park_gym') {
-      return mk('positive', 'workout', 'workout_lift', -16, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
+      return mkPos('workout', 'workout_lift', -16, 'morning_fresh', 'sparkle', 'joy', 'focus_sparks', 'focus_hero');
     }
-    return mk('positive', 'rest_tea', 'rest_mug', 24, 'cozy_lamp', 'tea', 'joy', 'steam_calm', 'focus_hero');
+    return mkPos('rest_tea', 'rest_mug', 24, 'cozy_lamp', 'tea', 'joy', 'steam_calm', 'focus_hero');
   }
   if (prevEvent?.category === 'life') {
-    return mk('positive', 'rest_tea', 'greet', 36, 'warm_sunset', 'heart', 'joy', 'heart_bloom', 'focus_hero');
+    return mkPos('rest_tea', 'greet', 36, 'warm_sunset', 'heart', 'joy', 'heart_bloom', 'focus_hero');
   }
-  return mk('positive', 'celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push');
+  return mkPos('celebrate', 'celebrate', 0, 'morning_fresh', 'sparkle', 'joy', 'confetti_burst', 'celebrate_push');
 }

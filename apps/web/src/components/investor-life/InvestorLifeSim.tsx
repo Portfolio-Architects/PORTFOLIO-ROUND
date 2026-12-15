@@ -90,10 +90,14 @@ export function InvestorLifeSim({
   const [simState, setSimState] = useState<LifeSimState | null>(null);
   const [startingPlay, setStartingPlay] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [epilogueLoader, setEpilogueLoader] = useState(() => ({
-    key: 0,
-    Component: lazy(loadEpilogueStage),
-  }));
+  const [epilogueLoader, setEpilogueLoader] = useState(() =>
+    import.meta.env.SSR && import.meta.env.PROD
+      ? null
+      : {
+          key: 0,
+          Component: lazy(loadEpilogueStage),
+        },
+  );
   const [archive, setArchive] = useState<LifeArchiveStorage>({ version: 2, records: [] });
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [statsByTier, setStatsByTier] =
@@ -107,7 +111,9 @@ export function InvestorLifeSim({
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const isAutoAdvancingRef = useRef<boolean>(false);
   const stageReactionSeqRef = useRef<number>(0);
-  const runIdRef = useRef<string>(createTelemetryRunId());
+  const runIdRef = useRef<string>(
+    import.meta.env.SSR && import.meta.env.PROD ? '' : createTelemetryRunId(),
+  );
   const picksRef = useRef<Array<{ eventId: string; choiceId: string }>>([]);
   const sentTelemetryRef = useRef<boolean>(false);
   const sentGaAbandonRef = useRef<boolean>(false);
@@ -145,6 +151,7 @@ export function InvestorLifeSim({
   }, [birthPreview, avatarDraft, customNameDraft, resolvedAutoName]);
 
   useEffect(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     if (!initialChallenge || trackedLandingRef.current) return;
     trackedLandingRef.current = true;
     trackShareLanding({
@@ -155,6 +162,7 @@ export function InvestorLifeSim({
   }, [initialChallenge]);
 
   const prefetchPlayRuntime = useCallback(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     void ensureInvestorLifeRuntimeLoaded().catch(() => {});
   }, []);
 
@@ -162,22 +170,28 @@ export function InvestorLifeSim({
     simStateRef.current = simState;
   }, [simState]);
 
+  const prependRecentOpening = (openingId: string, list: readonly string[]) =>
+    [openingId, ...list.filter((id) => id !== openingId)].slice(0, MAX_RECENT_OPENINGS);
+
+  const resetRunTracking = () => {
+    runIdRef.current = createTelemetryRunId();
+    picksRef.current = [];
+    sentTelemetryRef.current = false;
+    sentGaAbandonRef.current = false;
+    sentMilestonesRef.current.clear();
+  };
+
   useEffect(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     setArchive(readLifeArchive());
     const stored = readRecentOpeningIds();
-    if (initialSeed !== null) {
-      const seededOpening = initialOpeningIdRef.current;
-      recentOpeningIdsRef.current = [
-        seededOpening,
-        ...stored.filter((id) => id !== seededOpening),
-      ].slice(0, MAX_RECENT_OPENINGS);
-    } else {
-      recentOpeningIdsRef.current = stored;
-    }
+    recentOpeningIdsRef.current =
+      initialSeed !== null ? prependRecentOpening(initialOpeningIdRef.current, stored) : stored;
   }, [initialSeed]);
 
   // Preload engine & playing stage immediately when arriving with a rolled seed
   useEffect(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     if (hasRolled) {
       prefetchPlayRuntime();
     }
@@ -185,6 +199,7 @@ export function InvestorLifeSim({
 
   // Preload epilogue chunk once per run when the player approaches late adulthood
   useEffect(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     if (simState && simState.phase === 'playing' && simState.age >= 50 && !epiloguePrefetchedRef.current) {
       epiloguePrefetchedRef.current = true;
       void loadEpilogueStage().catch(() => {});
@@ -236,6 +251,7 @@ export function InvestorLifeSim({
   });
 
   const handleRollBirth = useCallback(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     const prevPhase = simStateRef.current?.phase;
     const rollType = prevPhase === 'playing' ? 'restart_playing' : prevPhase === 'ended' ? 'play_again' : hasRolled ? 'reroll' : 'initial';
     // Avoid every recently started opening, plus the currently visible preview opening on rerolls
@@ -247,11 +263,7 @@ export function InvestorLifeSim({
       : [...recentOpeningIdsRef.current];
     const fresh = createFreshBirthPreview(avoidIds);
     startRequestIdRef.current += 1;
-    runIdRef.current = createTelemetryRunId();
-    picksRef.current = [];
-    sentTelemetryRef.current = false;
-    sentGaAbandonRef.current = false;
-    sentMilestonesRef.current.clear();
+    resetRunTracking();
     epiloguePrefetchedRef.current = false;
     trackLifeBirthRoll({ rollType, birthTier: fresh.profile.birthTier, birthYear: fresh.profile.birthYear, birthRegion: fresh.profile.birthRegion });
     clearAutoAdvanceTimer();
@@ -269,25 +281,19 @@ export function InvestorLifeSim({
   }, [birthPreview.profile.openingEventId, clearAutoAdvanceTimer, hasRolled, prefetchPlayRuntime]);
 
   const handleStartLife = useCallback(async () => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     if (startingPlay) return;
     const reqId = ++startRequestIdRef.current;
     setStartingPlay(true);
     setStartError(null);
-    runIdRef.current = createTelemetryRunId();
-    picksRef.current = [];
-    sentTelemetryRef.current = false;
-    sentGaAbandonRef.current = false;
-    sentMilestonesRef.current.clear();
+    resetRunTracking();
     try {
       const runtime = await ensureInvestorLifeRuntimeLoaded();
       if (!isMountedRef.current || startRequestIdRef.current !== reqId) {
         return;
       }
       const activeProfile = effectiveBirthPreview.profile;
-      const nextRecent = [
-        activeProfile.openingEventId,
-        ...recentOpeningIdsRef.current.filter((id) => id !== activeProfile.openingEventId),
-      ].slice(0, MAX_RECENT_OPENINGS);
+      const nextRecent = prependRecentOpening(activeProfile.openingEventId, recentOpeningIdsRef.current);
       recentOpeningIdsRef.current = nextRecent;
       writeRecentOpeningIds(nextRecent);
       const initial = runtime.engine.buildLifeStateFromProfile(
@@ -343,13 +349,30 @@ export function InvestorLifeSim({
   ]);
 
   const handleRetryEpilogue = useCallback(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     setEpilogueLoader((prev) => ({
-      key: prev.key + 1,
+      key: (prev?.key ?? 0) + 1,
       Component: lazy(loadEpilogueStage),
     }));
   }, []);
 
+  const commitNextTurn = useCallback(
+    (next: LifeSimState, reaction: StageReactionState | null, beat: ResultBeatPayload | null) => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
+      simStateRef.current = next;
+      trackLifeMilestonesForTurn(next.turnCount, next.age, next.profile.birthTier, sentMilestonesRef.current);
+      if (next.phase === 'ended') {
+        void loadEpilogueStage().catch(() => {});
+      }
+      setSimState(next);
+      setStageReaction(reaction);
+      setPendingBeat(beat);
+    },
+    [],
+  );
+
   const executeAdvanceDefaultYears = useCallback(() => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     clearAutoAdvanceTimer();
     const prev = simStateRef.current;
     const runtime = getLoadedInvestorLifeRuntime();
@@ -357,18 +380,12 @@ export function InvestorLifeSim({
     const stepYears = runtime.engine.getDefaultTimeStepYears(prev.age);
     const next = runtime.engine.advanceLifeYears(prev, stepYears);
     if (next === prev) return;
-    simStateRef.current = next;
-    trackLifeMilestonesForTurn(next.turnCount, next.age, next.profile.birthTier, sentMilestonesRef.current);
-    if (next.phase === 'ended') {
-      void loadEpilogueStage().catch(() => {});
-    }
-    setSimState(next);
-    setStageReaction(null);
-    setPendingBeat(null);
-  }, [clearAutoAdvanceTimer]);
+    commitNextTurn(next, null, null);
+  }, [clearAutoAdvanceTimer, commitNextTurn]);
 
   const handleChoose = useCallback(
     (choiceId: string) => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
       clearAutoAdvanceTimer();
       const prev = simStateRef.current;
       const runtime = getLoadedInvestorLifeRuntime();
@@ -378,46 +395,33 @@ export function InvestorLifeSim({
         picksRef.current.push({ eventId: evId, choiceId });
       }
       const next = runtime.engine.resolveYearlyChoice(prev, choiceId);
-      simStateRef.current = next;
       const reaction = runtime.stageReaction.deriveStageReactionFromEventChoice(
         prev,
         next,
         ++stageReactionSeqRef.current,
       );
-      trackLifeMilestonesForTurn(next.turnCount, next.age, next.profile.birthTier, sentMilestonesRef.current);
-      if (next.phase === 'ended') {
-        void loadEpilogueStage().catch(() => {});
-      }
       const beat = runtime.storyImmersion.buildResultBeatIfMajor(prev, next);
-      setSimState(next);
-      setStageReaction(reaction);
-      setPendingBeat(beat);
+      commitNextTurn(next, reaction, beat);
     },
-    [clearAutoAdvanceTimer],
+    [clearAutoAdvanceTimer, commitNextTurn],
   );
 
   const handleRunHubAction = useCallback(
     (actionId: string) => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
       if (isAutoAdvancingRef.current) return;
       const prev = simStateRef.current;
       const runtime = getLoadedInvestorLifeRuntime();
       if (!prev || !runtime || prev.phase !== 'playing' || prev.turnMode !== 'hub') return;
       const next = runtime.engine.performHubAction(prev, actionId);
       if (next === prev) return;
-      simStateRef.current = next;
       const reaction = runtime.stageReaction.deriveStageReactionFromHubAction(
         prev,
         next,
         actionId,
         ++stageReactionSeqRef.current,
       );
-      trackLifeMilestonesForTurn(next.turnCount, next.age, next.profile.birthTier, sentMilestonesRef.current);
-      if (next.phase === 'ended') {
-        void loadEpilogueStage().catch(() => {});
-      }
-      setSimState(next);
-      setStageReaction(reaction);
-      setPendingBeat(null);
+      commitNextTurn(next, reaction, null);
 
       // Branch guard: if action ended life or opened an event card, never schedule advanceLifeYears
       if (next.phase !== 'playing' || next.turnMode !== 'hub') {
@@ -452,7 +456,7 @@ export function InvestorLifeSim({
         }, delayMs);
       }
     },
-    [clearAutoAdvanceTimer, executeAdvanceDefaultYears],
+    [clearAutoAdvanceTimer, commitNextTurn, executeAdvanceDefaultYears],
   );
 
   const handleFlushAutoAdvance = useCallback(() => {
@@ -462,6 +466,7 @@ export function InvestorLifeSim({
 
   const handleApplyPreset = useCallback(
     (allocation: PortfolioAllocation, presetLabel?: string) => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
       const runtime = getLoadedInvestorLifeRuntime();
       const prev = simStateRef.current;
       if (!runtime || !prev) return;
@@ -484,33 +489,23 @@ export function InvestorLifeSim({
 
   const handleAdjustAllocation = useCallback(
     (key: keyof PortfolioAllocation, delta: number) => {
-      const runtime = getLoadedInvestorLifeRuntime();
       const prev = simStateRef.current;
-      if (!runtime || !prev) return;
+      if (!prev) return;
       const updated = computeAdjustedAllocation(prev.allocation, key, delta);
-      if (!updated) return;
-      const next = runtime.engine.updatePortfolioAllocation(prev, updated);
-      simStateRef.current = next;
-      setSimState(next);
-      if (prev.phase === 'playing') {
-        setStageReaction(
-          runtime.stageReaction.deriveStageReactionFromPortfolioPreset(
-            prev,
-            next,
-            undefined,
-            ++stageReactionSeqRef.current,
-          ),
-        );
-      }
+      if (updated) handleApplyPreset(updated);
     },
-    [],
+    [handleApplyPreset],
   );
 
-  const handleQuickBuyHome = useCallback(() => {
+  const runQuickHomeAction = useCallback((actionId: 'assets_buy_home' | 'assets_sell_home') => {
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     const runtime = getLoadedInvestorLifeRuntime();
     const prev = simStateRef.current;
     if (!runtime || !prev) return;
-    const next = runtime.engine.quickBuyHome(prev);
+    const next =
+      actionId === 'assets_buy_home'
+        ? runtime.engine.quickBuyHome(prev)
+        : runtime.engine.quickSellHome(prev);
     if (next === prev) return;
     simStateRef.current = next;
     setSimState(next);
@@ -518,29 +513,21 @@ export function InvestorLifeSim({
       runtime.stageReaction.deriveStageReactionFromHubAction(
         prev,
         next,
-        'assets_buy_home',
+        actionId,
         ++stageReactionSeqRef.current,
       ),
     );
   }, []);
 
-  const handleQuickSellHome = useCallback(() => {
-    const runtime = getLoadedInvestorLifeRuntime();
-    const prev = simStateRef.current;
-    if (!runtime || !prev) return;
-    const next = runtime.engine.quickSellHome(prev);
-    if (next === prev) return;
-    simStateRef.current = next;
-    setSimState(next);
-    setStageReaction(
-      runtime.stageReaction.deriveStageReactionFromHubAction(
-        prev,
-        next,
-        'assets_sell_home',
-        ++stageReactionSeqRef.current,
-      ),
-    );
-  }, []);
+  const handleQuickBuyHome = useCallback(
+    () => runQuickHomeAction('assets_buy_home'),
+    [runQuickHomeAction],
+  );
+
+  const handleQuickSellHome = useCallback(
+    () => runQuickHomeAction('assets_sell_home'),
+    [runQuickHomeAction],
+  );
 
   const handleUpdateTierStats = useCallback(
     (tier: BirthTierId, snapshot: InvestorLifeStatsSnapshot) => {
@@ -577,7 +564,7 @@ export function InvestorLifeSim({
       )}
 
       {/* STAGE 2: LAZY-LOADED PLAYING STAGE (Childhood scenes + Adult Active Hub + Pop-in Crossroad Cards) */}
-      {simState && simState.phase === 'playing' && (() => {
+      {!(import.meta.env.SSR && import.meta.env.PROD) && simState && simState.phase === 'playing' && (() => {
         const PlayingStage = getLoadedInvestorLifeRuntime()?.PlayingStage;
         if (!PlayingStage) return null;
         return (
@@ -603,7 +590,7 @@ export function InvestorLifeSim({
       })()}
 
       {/* STAGE 3: LAZY-LOADED EPILOGUE & OPEN ENDING STAGE */}
-      {simState && simState.phase === 'ended' && simState.result && (
+      {!(import.meta.env.SSR && import.meta.env.PROD) && simState && simState.phase === 'ended' && simState.result && epilogueLoader && (
         <EpilogueErrorBoundary
           key={epilogueLoader.key}
           onRetry={handleRetryEpilogue}

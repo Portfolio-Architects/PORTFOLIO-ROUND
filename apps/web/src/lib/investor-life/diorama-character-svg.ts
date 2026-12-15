@@ -22,6 +22,7 @@ import {
   svgPath as P,
   svgPoly as Y,
   svgRect as R,
+  svgSD as SD,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -42,18 +43,19 @@ function getCharacterScale(ageStage: DioramaAgeStage): number {
   return ageStage === 'baby' ? 0.74 : ageStage === 'child' ? 0.85 : ageStage === 'teen' ? 0.93 : 1;
 }
 
+const SKIRT_OUTFITS = new Set<DioramaOutfitKind>([
+  'kid_hanbok',
+  'trad_coat',
+  'kid_casual',
+  'teen_classic',
+  'teen_blazer',
+  'office_suit',
+  'senior_cardigan',
+  'date_smart',
+]);
+
 function hasSkirtSilhouette(outfit: DioramaOutfitKind, gender: AvatarGenderId): boolean {
-  return (
-    gender === 'female' &&
-    (outfit === 'kid_hanbok' ||
-      outfit === 'trad_coat' ||
-      outfit === 'kid_casual' ||
-      outfit === 'teen_classic' ||
-      outfit === 'teen_blazer' ||
-      outfit === 'office_suit' ||
-      outfit === 'senior_cardigan' ||
-      outfit === 'date_smart')
-  );
+  return gender === 'female' && SKIRT_OUTFITS.has(outfit);
 }
 
 function buildOutfitBodyNodes(
@@ -77,18 +79,13 @@ function buildOutfitBodyNodes(
 
   if (!bustOnly) {
     if (ageStage === 'baby') {
-      nodes.push(
-        E(-7.5, -4.5, 4.8, 3.4, p.lamp, darkInk, 1.55),
-        E(7.5, -4.5, 4.8, 3.4, p.lamp, darkInk, 1.55),
-      );
+      nodes.push(...([-1, 1] as const).map((s) => E(7.5 * s, -4.5, 4.8, 3.4, p.lamp, darkInk, 1.55)));
     } else if (usesSkirt) {
       const legFill = outfit === 'teen_classic' || outfit === 'office_suit' ? p.slateSoft : p.skin;
       const legStroke = legFill === p.skin ? darkInk : ink;
       nodes.push(
-        P('M -7.6 -12.5 L -7.6 -3.5 C -7.6 -1.2 -4.2 -1.2 -4.2 -3.5 L -4.2 -12.5 Z', legFill, legStroke, 1.45, J),
-        P('M 4.2 -12.5 L 4.2 -3.5 C 4.2 -1.2 7.6 -1.2 7.6 -3.5 L 7.6 -12.5 Z', legFill, legStroke, 1.45, J),
-        E(-6.1, -1.8, 4.0, 2.0, darkInk),
-        E(6.1, -1.8, 4.0, 2.0, darkInk),
+        ...([-1, 1] as const).map((s) => P(`M ${7.6 * s} -12.5 L ${7.6 * s} -3.5 C ${7.6 * s} -1.2 ${4.2 * s} -1.2 ${4.2 * s} -3.5 L ${4.2 * s} -12.5 Z`, legFill, legStroke, 1.45, J)),
+        ...([-1, 1] as const).map((s) => E(6.1 * s, -1.8, 4.0, 2.0, darkInk)),
       );
     } else {
       const pantsColor =
@@ -100,10 +97,8 @@ function buildOutfitBodyNodes(
               ? p.ochreSoft
               : p.inkSoft;
       nodes.push(
-        P('M -8.5 -14 L -8.5 -3.5 C -8.5 -1 -4.5 -1 -4.5 -3.5 L -4.5 -14 Z', pantsColor, ink, 1.55, J),
-        P('M 4.5 -14 L 4.5 -3.5 C 4.5 -1 8.5 -1 8.5 -3.5 L 8.5 -14 Z', pantsColor, ink, 1.55, J),
-        E(-6.8, -1.8, 4.2, 2.1, darkInk),
-        E(6.8, -1.8, 4.2, 2.1, darkInk),
+        ...([-1, 1] as const).map((s) => P(`M ${8.5 * s} -14 L ${8.5 * s} -3.5 C ${8.5 * s} -1 ${4.5 * s} -1 ${4.5 * s} -3.5 L ${4.5 * s} -14 Z`, pantsColor, ink, 1.55, J)),
+        ...([-1, 1] as const).map((s) => E(6.8 * s, -1.8, 4.2, 2.1, darkInk)),
       );
     }
   }
@@ -141,10 +136,9 @@ function buildOutfitBodyNodes(
   const armNodes =
     effectivePose !== 'stand' && poseHooks
       ? poseHooks.buildArms(effectivePose, torsoFill, torsoStroke, p, sw, greetSide, year)
-      : [
-          P('M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23', torsoFill, torsoStroke, sw, CJ),
-          P('M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23', torsoFill, torsoStroke, sw, CJ),
-        ];
+      : ([-1, 1] as const).map((s) =>
+          P(`M ${12 * s} -34 C ${18.5 * s} -31 ${19.5 * s} -21 ${15 * s} -17.5 C ${12.5 * s} -16 ${10.5 * s} -19 ${11 * s} -23`, torsoFill, torsoStroke, sw, CJ),
+        );
 
   nodes.push(...armNodes, P(torsoPath, torsoFill, torsoStroke, sw, J));
 
@@ -212,7 +206,13 @@ function buildOutfitBodyNodes(
       }
       break;
     case 'teen_blazer':
-      if (isFemale) {
+    case 'office_suit':
+      if (!isFemale) {
+        nodes.push(
+          P('M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
+          P('M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', p.coral, darkInk, 1.0),
+        );
+      } else if (outfit === 'teen_blazer') {
         nodes.push(
           P('M -5.8 -36.5 L 0 -25 L 5.8 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
           P('M -4.2 -30.5 L 0 -28.4 L -4.2 -26.3 Z M 4.2 -30.5 L 0 -28.4 L 4.2 -26.3 Z', p.coral, darkInk, 0.95, J),
@@ -220,20 +220,11 @@ function buildOutfitBodyNodes(
           ...(!bustOnly
             ? [
                 P('M -13.6 -19.5 L -16 -10 L 16 -10 L 13.6 -19.5 Z', p.slateSoft, ink, 1.5, J),
-                L(-5.5, -19, -6.8, -10.5, ink, 1.0, false, 0.55),
-                L(5.5, -19, 6.8, -10.5, ink, 1.0, false, 0.55),
+                ...([-1, 1] as const).map((s) => L(5.5 * s, -19, 6.8 * s, -10.5, ink, 1.0, 0.55)),
               ]
             : []),
         );
       } else {
-        nodes.push(
-          P('M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
-          P('M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', p.coral, darkInk, 1.0),
-        );
-      }
-      break;
-    case 'office_suit':
-      if (isFemale) {
         nodes.push(
           P('M -6.8 -36.5 Q 0 -26.5 6.8 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
           C(0, -29.2, 1.65, p.coral, darkInk, 0.9),
@@ -243,11 +234,6 @@ function buildOutfitBodyNodes(
                 P('M -13.5 -19 L -15.6 -10 L 15.6 -10 L 13.5 -19 Z', p.slateSoft, ink, 1.5, J),
               ]
             : []),
-        );
-      } else {
-        nodes.push(
-          P('M -5.5 -36.5 L 0 -24 L 5.5 -36.5 Z', p.paperWhite, darkInk, 1.3, J),
-          P('M 0 -35 L -1.6 -26 L 0 -22.5 L 1.6 -26 Z', p.coral, darkInk, 1.0),
         );
       }
       break;
@@ -296,7 +282,7 @@ function buildOutfitBodyNodes(
       nodes.push(
         P('M -7 -36.5 L 0 -30 L 7 -36.5', 'none', p.sage, 2.0, CAP),
         L(0, -30, 0, -13, p.sage, 1.5),
-        C(5.5, -24, 2.2, bioAugmentLevel >= 2 ? p.coral : p.sage, undefined, undefined, 0.75),
+        C(5.5, -24, 2.2, bioAugmentLevel >= 2 ? p.coral : p.sage, 0.75),
       );
       break;
     case 'athletic_wear':
@@ -369,28 +355,27 @@ export function buildCharacterNodes(
   const children: SvgNode[] = [];
 
   if (opts.includeGroundShadow && !opts.bustOnly) {
-    children.push(E(0, 0.5, 15, 4, p.ink, undefined, undefined, 0.11));
+    children.push(E(0, 0.5, 15, 4, p.ink, 0.11));
   }
 
   if (opts.ageStage === 'bio_longevity') {
-    children.push(
-      C(0, -56, 29, 'none', p.sage, 1.25, { strokeDasharray: '4 4', strokeOpacity: 0.75 }),
-    );
+    children.push(C(0, -52.5, 26.5, 'none', p.sage, 1.25, SD('4 4', 0.78)));
     if (opts.bioAugmentLevel >= 1) {
-      children.push(C(-24, -72, 2.6, p.coral, undefined, undefined, 0.85));
+      children.push(C(-25.2, -68.8, 2.5, p.coral, 0.88));
     }
     if (opts.bioAugmentLevel >= 2) {
-      children.push(C(27, -38, 2.3, p.sage, undefined, undefined, 0.9));
+      children.push(C(27, -38, 2.3, p.sage, 0.9));
     }
     if (opts.bioAugmentLevel >= 3) {
-      children.push(
-        C(0, -56, 34, 'none', p.coral, 1.0, { strokeDasharray: '2 6', strokeOpacity: 0.55 }),
-      );
+      children.push(C(0, -52.5, 30.5, 'none', p.coral, 1.05, SD('2 6', 0.62)));
     }
   }
 
   const hairStroke =
-    opts.ageStage === 'bio_longevity' || opts.ageStage === 'senior' || opts.age >= 65
+    opts.ageStage === 'bio_longevity' ||
+    opts.ageStage === 'senior' ||
+    opts.ageStage === 'older_adult' ||
+    opts.age >= 50
       ? p.faceInk
       : p.ink;
 
@@ -458,9 +443,9 @@ export function buildCharacterNodes(
 
   if (!opts.bustOnly && opts.bubbleIcon && opts.bubbleIcon !== 'none' && poseHooks) {
     const bubbleNodes = poseHooks.buildBubble(opts.bubbleIcon, p, opts.year);
-    // Lift thought bubble strictly outside bio_longevity outer aura ring (r=34) & 4P neighbor aura
+    // Lift thought bubble strictly outside bio_longevity outer aura ring (r=30.5) & clear 4P window sill (y=236)
     if (opts.ageStage === 'bio_longevity') {
-      children.push(G('translate(2, -13)', bubbleNodes));
+      children.push(G(scale <= 1.75 ? 'translate(2, -5.5)' : 'translate(2, -13)', bubbleNodes));
     } else {
       children.push(...bubbleNodes);
     }

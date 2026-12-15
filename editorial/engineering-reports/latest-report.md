@@ -1,8 +1,8 @@
 # 라운드 앱 전체 엔지니어링 진단 리포트
 
-생성 시각 2026-12-14T12:12:10.341Z / 커밋 d747f84 (main, 작업 중 변경 있음) / 모드 로컬 오프라인(단위·빌드·번들·정적 감사)
+생성 시각 2026-12-15T02:08:14.437Z / 커밋 e7bbaa5 (main, 작업 중 변경 있음) / 모드 로컬 오프라인(단위·빌드·번들·정적 감사)
 
-직전 기록(d747f84, 2026-12-14) 대비 종합 점수 0점, 클라이언트 JS +0.1KB, 워커 번들 0KB, 병목 0건.
+직전 기록(e7bbaa5, 2026-12-14) 대비 종합 점수 0점, 클라이언트 JS 0KB, 워커 번들 0KB, 병목 0건.
 
 ## 종합 엔지니어링 건강도
 
@@ -10,8 +10,8 @@
 | --- | ---: | ---: | --- |
 | 종합 점수 | **100** | 100 | 원점수 92/92 정규화, 로컬 코어 100점 (목표 하한 97점) |
 | 빌드와 정적 검증 | 20 | 20 | 린트 passed, 타입체크 passed(힌트 0), 빌드 passed |
-| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 373통과/0실패, 억제 주석 0건, E2E skipped |
-| 성능과 번들 효율 | 18 | 18 | 클라이언트 JS 407.5KB(최대 청크 68.1KB), 워커 595.4KB, 외부 JSON 100.8KB |
+| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 381통과/0실패, 억제 주석 0건, E2E skipped |
+| 성능과 번들 효율 | 18 | 18 | 클라이언트 JS 399.2KB(최대 청크 73.9KB), 워커 561KB, 외부 JSON 100.8KB |
 | 보안과 인프라 위생 | 13 | 13 | 비보호 변경 API 0건, 전역 보안 헤더 4/4종, 마이그레이션 15건 |
 | SEO 접근성 디자인 규약 | 15 | 15 | 페이지 SEO 누락 0건, 접근성 경고 0건, 편집 디자인 위반 0건 |
 | 하위 RSI와 운영 상태 | 8 | 8 | 인생 시뮬 97.71점, 파이프라인 RSI 100점, 글쓰기 로그 18건, 앱 RSI 규칙 7건 |
@@ -26,7 +26,7 @@
 | 투자 인생 시뮬레이션 | 안정 | 100 | 0건 | 시뮬 건강도 97.71/100 (병목 0건, 누적 14사이클) |
 | 종목 상세와 연결 지도 | 안정 | 100 | 0건 | 종목 상세·연결 지도 라우트 등록 정상 / 종목 상세 noindex 정책 확인됨 |
 | 자동 수집 파이프라인과 글쓰기 규칙 | 안정 | 100 | 0건 | 파이프라인 테스트 51통과/0실패 / 글쓰기 규칙 21건, 선택 로그 18건 / 파이프라인 RSI 100/100 (병목 0건, 누적 3사이클) |
-| 인프라 보안과 배포 환경 | 안정 | 100 | 0건 | 전역 보안 헤더 4/4종, 마이그레이션 15건 / 워커 번들 595.4KB gzip / 클라이언트 JS 407.5KB gzip |
+| 인프라 보안과 배포 환경 | 안정 | 100 | 0건 | 전역 보안 헤더 4/4종, 마이그레이션 15건 / 워커 번들 561KB gzip / 클라이언트 JS 399.2KB gzip |
 
 ## 우선 개선 과제 목록
 
@@ -36,32 +36,32 @@
 
 | 구분 | 상태 | 소요 시간 | 상세 |
 | --- | --- | ---: | --- |
-| ESLint | passed | 12.0s | 0 errors, 0 warnings |
-| Typecheck 전체 | passed | 41.9s | Astro 오류 0, 경고 0, 힌트 0 |
-| Build 전체 | passed | 17.8s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
-| 단위 테스트 | passed | 50.3s | 파일 57개, 테스트 373통과 / 0실패 / 0건너뜀 |
+| ESLint | passed | 11.3s | 0 errors, 0 warnings |
+| Typecheck 전체 | passed | 35.2s | Astro 오류 0, 경고 0, 힌트 0 |
+| Build 전체 | passed | 21.6s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
+| 단위 테스트 | passed | 56.4s | 파일 57개, 테스트 381통과 / 0실패 / 0건너뜀 |
 | Playwright E2E | skipped | 0.0s | Skipped (pass --with-e2e to execute Playwright desktop+mobile suites) |
 
 ## 번들 크기와 예산
 
 | 구분 | 원본 크기 | Gzip 크기 | 예산 상한 | 상태 |
 | --- | ---: | ---: | ---: | --- |
-| 클라이언트 JS 전체 (28개) | 1380.8 KB | 407.5 KB | 420 KB | 정상 |
-| 단일 최대 JS 청크 | 218.9 KB | 68.1 KB | 80 KB | 정상 |
-| 클라이언트 CSS 전체 (2개) | 124.9 KB | 23.6 KB | 25 KB | 정상 |
+| 클라이언트 JS 전체 (27개) | 1270.6 KB | 399.2 KB | 420 KB | 정상 |
+| 단일 최대 JS 청크 | 233.2 KB | 73.9 KB | 80 KB | 정상 |
+| 클라이언트 CSS 전체 (2개) | 124.8 KB | 23.6 KB | 25 KB | 정상 |
 | 외부화 데이터 JSON (1개, `_astro/*.json`) | 186.6 KB | 100.8 KB | 105 KB | 정상 |
-| Cloudflare Worker 서버 (77개) | 2556.6 KB | 595.4 KB | 625 KB | 정상 |
+| Cloudflare Worker 서버 (77개) | 2391.3 KB | 561 KB | 625 KB | 정상 |
 
 상위 클라이언트 JS 청크
 
 | 청크 경로 | 원본 크기 | Gzip 크기 |
 | --- | ---: | ---: |
-| `_astro/react-core.huQYCu4p.js` | 218.9 KB | 68.1 KB |
-| `_astro/play-runtime-entry.DXuQHB6U.js` | 215.9 KB | 61.2 KB |
-| `_astro/investor-life-birth.1m28Ac5s.js` | 161.2 KB | 53.3 KB |
-| `_astro/event-packs.CS7SRW8E.js` | 208.8 KB | 51.7 KB |
-| `_astro/investor-life-stage-shared.DcAf_rc3.js` | 121.6 KB | 42 KB |
-| `_astro/editor-suite.BMHh297k.js` | 93.9 KB | 23.8 KB |
+| `_astro/react-core.BxBYVXIC.js` | 233.2 KB | 73.9 KB |
+| `_astro/play-runtime-entry.BloHWOU9.js` | 215 KB | 66 KB |
+| `_astro/investor-life-birth.Dq6ouj8G.js` | 140 KB | 50.7 KB |
+| `_astro/event-packs.CGpHMiKH.js` | 140.7 KB | 44.3 KB |
+| `_astro/investor-life-stage-shared.So8d4hrv.js` | 101.2 KB | 39 KB |
+| `_astro/editor-suite.CfpTQjKX.js` | 93.9 KB | 23.7 KB |
 
 ## 정적 보안 접근성 코드 위생
 
@@ -85,7 +85,7 @@
 
 | 루프 | 상태 | 핵심 수치 |
 | --- | --- | --- |
-| 투자 인생 시뮬레이션 RSI | 활성 | 건강도 97.71점, 확정 규칙 36건, 누적 14사이클, 경과 0.4일 |
+| 투자 인생 시뮬레이션 RSI | 활성 | 건강도 97.71점, 확정 규칙 41건, 누적 14사이클, 경과 1일 |
 | 글쓰기 취향 프로필 RSI | 활성 | 확정 규칙 21건, 활성 가설 6건, 선택 로그 18건 |
 | 글생성 파이프라인 RSI | 활성 | 건강도 100점, 골든 100%, 문체 100%, 미처리 수정 0건, 누적 3사이클 |
 | 앱 전체 엔지니어링 RSI | 활성 | 확정 원칙 7건, 활성 가설 0건, 반려 0건, 누적 9사이클 |
@@ -94,13 +94,13 @@
 
 | 일시 | 커밋 | 모드 | 종합 점수 | 단위 테스트 | 클라이언트 JS Gzip | 워커 Gzip | 병목 수 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 2026-12-14 12:12 | d747f84 | local_offline | 100 | 373 | 407.5 KB | 595.4 KB | 0 |
-| 2026-12-14 11:57 | d747f84 | local_offline | 100 | 373 | 407.4 KB | 595.4 KB | 0 |
-| 2026-12-14 11:53 | d747f84 | local_offline | 99.78 | 373 | 407.4 KB | 595.4 KB | 1 |
-| 2026-12-14 10:31 | d747f84 | local_offline | 100 | 371 | 411.9 KB | 595.4 KB | 0 |
-| 2026-12-14 04:02 | 70214ef | local_offline | 100 | 368 | 415.7 KB | 596.2 KB | 0 |
-| 2026-12-14 03:21 | 70214ef | local_offline | 100 | 368 | 414.6 KB | 596.2 KB | 0 |
-| 2026-12-14 02:18 | 70214ef | local_offline | 100 | 367 | 401.1 KB | 596.1 KB | 0 |
-| 2026-12-14 01:48 | 70214ef | local_offline | 100 | 367 | 401.1 KB | 596.1 KB | 0 |
-| 2026-12-14 01:10 | 70214ef | local_offline | 100 | 367 | 401.1 KB | 596.1 KB | 0 |
-| 2026-12-14 00:33 | 70214ef | local_offline | 100 | 366 | 397.7 KB | 596.1 KB | 0 |
+| 2026-12-15 02:08 | e7bbaa5 | local_offline | 100 | 381 | 399.2 KB | 561 KB | 0 |
+| 2026-12-14 22:36 | e7bbaa5 | local_offline | 100 | 381 | 399.2 KB | 561 KB | 0 |
+| 2026-12-14 22:34 | e7bbaa5 | local_offline | 100 | 381 | 399.2 KB | 561 KB | 0 |
+| 2026-12-14 20:15 | e7bbaa5 | local_offline | 100 | 380 | 402.6 KB | 577.4 KB | 0 |
+| 2026-12-14 19:53 | e7bbaa5 | local_offline | 100 | 380 | 402.5 KB | 577.4 KB | 0 |
+| 2026-12-14 19:00 | e7bbaa5 | local_offline | 100 | 378 | 402.2 KB | 595.5 KB | 0 |
+| 2026-12-14 18:34 | e7bbaa5 | local_offline | 100 | 378 | 402.1 KB | 595.5 KB | 0 |
+| 2026-12-14 18:30 | e7bbaa5 | local_offline | 92.39 | 378 | 402.1 KB | 595.6 KB | 1 |
+| 2026-12-14 17:02 | e7bbaa5 | local_offline | 100 | 376 | 407.9 KB | 595.5 KB | 0 |
+| 2026-12-14 16:39 | e7bbaa5 | local_offline | 100 | 376 | 408.1 KB | 595.5 KB | 0 |

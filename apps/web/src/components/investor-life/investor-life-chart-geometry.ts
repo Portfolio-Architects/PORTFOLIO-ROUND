@@ -40,6 +40,7 @@ export interface NetWorthChartGeometry {
   areaPath: string;
   zeroY: number;
   clampedZeroY: number;
+  hasPositive: boolean;
   hasDeficit: boolean;
   yTicks: ChartTickY[];
   xTicks: ChartTickX[];
@@ -85,7 +86,10 @@ export function buildNetWorthChartGeometry(
   const safeHistory = history.length > 0 ? history : [];
   const allRaw = safeHistory.flatMap((p) => [p.netWorthMan, p.baselineNetWorthMan, 0]);
   const minRaw = Math.min(0, ...allRaw);
-  const maxRaw = Math.max(10000, ...allRaw);
+  const rawMax = Math.max(0, ...allRaw);
+  const isAllNonPositive = rawMax <= 0 && minRaw < 0;
+  const maxRaw = isAllNonPositive ? 0 : Math.max(2000, rawMax);
+  const hasPositive = safeHistory.some((p) => p.netWorthMan > 0);
   const hasDeficit = safeHistory.some((p) => p.netWorthMan < 0);
 
   // Use smooth signed log scale if either peak or debt trough exceeds 15억 so small early swings stay readable
@@ -107,19 +111,22 @@ export function buildNetWorthChartGeometry(
       rawTickCandidates.push(Math.round(minRaw / 1000) * 1000);
     }
   } else {
-    if (minRaw < -1000) {
-      const negStep = minRaw <= -5000 ? 5000 : 1000;
-      rawTickCandidates.push(Math.round(minRaw / negStep) * negStep);
-      if (minRaw <= -15000) {
-        const midNeg = Math.round((minRaw * 0.5) / 5000) * 5000;
+    if (minRaw < -1000 || (isAllNonPositive && minRaw < 0)) {
+      const negStep = minRaw <= -5000 ? 5000 : minRaw <= -1000 ? 1000 : minRaw <= -200 ? 200 : 100;
+      rawTickCandidates.push(Math.min(-negStep, Math.round(minRaw / negStep) * negStep));
+      if (minRaw <= -15000 || (isAllNonPositive && minRaw <= -400)) {
+        const midStep = minRaw <= -15000 ? 5000 : negStep;
+        const midNeg = Math.round((minRaw * 0.5) / midStep) * midStep;
         if (midNeg < 0) rawTickCandidates.push(midNeg);
       }
     }
-    const posFractions = minRaw < -1000 ? [0.5, 1] : [0.33, 0.67, 1];
-    const step = maxRaw >= 15000 ? 5000 : 2500;
-    for (const frac of posFractions) {
-      const cand = Math.round((maxRaw * frac) / step) * step;
-      if (cand > 0) rawTickCandidates.push(cand);
+    if (!isAllNonPositive) {
+      const posFractions = minRaw < -1000 ? [0.5, 1] : [0.33, 0.67, 1];
+      const step = maxRaw >= 15000 ? 5000 : maxRaw >= 5000 ? 2500 : 1000;
+      for (const frac of posFractions) {
+        const cand = Math.round((maxRaw * frac) / step) * step;
+        if (cand > 0) rawTickCandidates.push(cand);
+      }
     }
   }
 
@@ -133,7 +140,7 @@ export function buildNetWorthChartGeometry(
     useLog,
   );
   const paddedMinT = Math.min(minT - spanT * 0.06, minCandT);
-  const paddedMaxT = Math.max(maxT + spanT * 0.08, maxCandT);
+  const paddedMaxT = isAllNonPositive ? 0 : Math.max(maxT + spanT * 0.08, maxCandT);
 
   const toX = (idx: number) =>
     padL + (safeHistory.length > 1 ? (idx / (safeHistory.length - 1)) * plotW : 0);
@@ -285,6 +292,7 @@ export function buildNetWorthChartGeometry(
     areaPath,
     zeroY,
     clampedZeroY,
+    hasPositive,
     hasDeficit,
     yTicks,
     xTicks,

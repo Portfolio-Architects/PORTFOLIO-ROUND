@@ -1,4 +1,4 @@
-import type { DioramaSceneSpec } from './avatar-diorama.js';
+import { isKoreanWarYear, type DioramaSceneSpec } from './avatar-diorama.js';
 import { buildWartimeWindowTapeNodes } from './diorama-sky-lighting.js';
 import {
   SVG_CAP as CAP,
@@ -10,6 +10,9 @@ import {
   svgPath as P,
   svgPoly as Y,
   svgRect as R,
+  svgSO as SO,
+  svgCO as CO,
+  svgSD as SD,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -17,6 +20,7 @@ import {
 export {
   buildClippedWindow,
   buildEraSkylineSilhouette,
+  buildKrEraSkylineNodes,
   buildOvercastCloudsNodes,
   buildSkyAtmosphereNodes,
   buildStormRainNodes,
@@ -30,48 +34,127 @@ export {
   type VenueMarketTone,
 } from './diorama-sky-lighting.js';
 
-export interface VenueShellOptions {
-  wallFill?: string;
-  ceilingFill?: string;
-  floorFill?: string;
-  floorLineFill?: string;
-  wainscotY?: number;
-  wainscotFill?: string;
-  accentTrim?: string;
-  floorStyle?: 'planks' | 'tiles' | 'track' | 'clean';
-  historicRustic?: boolean;
-  wartime?: boolean;
-}
+/** Positioned group shorthand for translate(x, y) venue props (local to stage-shared chunk). */
+export const svgT = (x: number, y: number, children: SvgNode[]): SvgNode => G(`translate(${x}, ${y})`, children);
 
 /** Two-layer weathered dark timber box (opaque floor base + semi-opaque timber tint). */
-export function buildWoodBox(
+export function buildWoodBox(x: number, y: number, w: number, h: number, p: DioramaPalette, op = 0.48, sw = 1.8): SvgNode[] {
+  return [R(x, y, w, h, p.floor, null, 1), R(x, y, w, h, p.windowFrame, p.ink, sw, 1, op)];
+}
+
+/** Hanging vintage fluorescent ceiling tube fixture (형광등, 1966~2004). */
+export function buildFluorescentTubeNodes(x: number, w: number, p: DioramaPalette, h = 8, rx = 3): SvgNode[] {
+  const inset = Math.min(20, Math.round(w * 0.14));
+  return [L(x + inset, -420, x + inset, 26, p.ink, 1.3), L(x + w - inset, -420, x + w - inset, 26, p.ink, 1.3), R(x, 26, w, h, p.lamp, p.ink, 1.4, rx)];
+}
+
+/** Modern ceiling light fixture: hanging fluorescent tube (1975~2004) or flush LED ceiling bar (2005~2026). */
+export function buildModernCeilingLightNodes(year: number, p: DioramaPalette, x = 304, w = 112, tubeH = 8): SvgNode[] {
+  return year < 2005 ? buildFluorescentTubeNodes(x, w, p, tubeH, tubeH >= 10 ? 4 : 3) : [R(x, 34, w, 8, p.lamp, p.ink, 1.3, 3)];
+}
+
+/** Chunky beige CRT desktop/analyzer monitor (1985~2004) with recessed glass screen & optional wide CRT pedestal. */
+export function buildCrtMonitorNodes(
   x: number,
   y: number,
   w: number,
   h: number,
   p: DioramaPalette,
-  op = 0.48,
-  sw = 1.8,
+  screenFill = p.cardSurface,
+  content?: string | SvgNode[],
+  lineColor?: string,
+  standH = 0,
+  standW = 22,
+  padX = 6,
+  padY = 6,
+  screenH?: number,
+  rx = 3,
+  sw = 1.75,
 ): SvgNode[] {
-  return [
-    R(x, y, w, h, p.floor, undefined, undefined, 1),
-    R(x, y, w, h, p.windowFrame, p.ink, sw, 1, op),
+  const sh = screenH ?? h - padY * 2 - 2;
+  const nodes: SvgNode[] = [
+    R(x, y, w, h, p.wallAlt, p.ink, sw, rx),
+    R(x + padX, y + padY, w - padX * 2, sh, screenFill, p.ink, 1.2, 1.5),
   ];
+  if (Array.isArray(content)) nodes.push(...content);
+  else if (content && lineColor) nodes.push(Y(content, lineColor, 1.8, true, true));
+  if (standH) nodes.push(R(Math.round(x + (w - standW) / 2), y + h, standW, standH, p.ink));
+  return nodes;
 }
 
-/** Hanging vintage fluorescent ceiling tube fixture (형광등, 1966~1999). */
-export function buildFluorescentTubeNodes(
+/** Compact screen device (smartphone dock, tablet, or laptop) with dark bezel & skyClear screen. */
+export function buildScreenDeviceNodes(
   x: number,
+  y: number,
   w: number,
+  h: number,
   p: DioramaPalette,
-  h = 8,
-  rx = 3,
+  inset = 1.5,
+  baseY?: number,
+  basePad = 1,
+  baseW = 1.5,
 ): SvgNode[] {
-  const inset = Math.min(20, Math.round(w * 0.14));
+  const nodes: SvgNode[] = [
+    R(x, y, w, h, p.faceInk, p.ink, 1.2, 2),
+    R(x + inset, y + inset, w - inset * 2, h - inset * 2 - (baseY ? 0 : 1), p.skyClear, 0.85, 1),
+  ];
+  if (baseY !== undefined) nodes.push(L(x - basePad, baseY, x + w + basePad, baseY, p.ink, baseW, true));
+  return nodes;
+}
+
+/** Compact smartphone on desk stand (2010~2026 mobile investing & work era). */
+export function buildSmartphoneDockNodes(x: number, y: number, p: DioramaPalette): SvgNode[] {
+  return buildScreenDeviceNodes(x, y, 9, 15, p, 1.5, y + 15.5, 1, 1.5);
+}
+
+/** Linearly maps polyline points from [x0..x1]x[y0..y1] into [nx0..nx1]x[ny0..ny1] (keeps CRT charts inside inner bezel). */
+export function scalePolylinePoints(
+  pts: string,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  nx0: number,
+  ny0: number,
+  nx1: number,
+  ny1: number,
+): string {
+  const kx = (nx1 - nx0) / (x1 - x0);
+  const ky = (ny1 - ny0) / (y1 - y0);
+  return pts
+    .split(' ')
+    .map((pair) => {
+      const [px, py] = pair.split(',').map(Number);
+      return `${Number((nx0 + (px! - x0) * kx).toFixed(1))},${Number((ny0 + (py! - y0) * ky).toFixed(1))}`;
+    })
+    .join(' ');
+}
+
+/** Arched translucent hydroponic glass-column planter (penthouse, owned_home, & office 2056+). */
+export function buildHydroponicPlanterNodes(
+  x: number,
+  topY: number,
+  w: number,
+  baseY: number,
+  p: DioramaPalette,
+  leafFill = p.sage,
+  archY?: number,
+  sw = 1.6,
+  op = 0.58,
+  crown: 0 | 1 | 2 = 0,
+): SvgNode[] {
+  const cx = x + w / 2;
+  const h = baseY - topY;
+  const ay = archY ?? Math.round(topY + h * 0.28);
+  const rx = Math.max(7, Math.round(w * 0.21));
+  const ry = Math.max(4, Math.round(rx * 0.56));
+  const stemTop = Math.round(topY + h * 0.25);
   return [
-    L(x + inset, -420, x + inset, 26, p.ink, 1.3),
-    L(x + w - inset, -420, x + w - inset, 26, p.ink, 1.3),
-    R(x, 26, w, h, p.lamp, p.ink, 1.4, rx),
+    P(`M ${x} ${baseY} L ${x} ${ay} C ${x} ${topY} ${x + w} ${topY} ${x + w} ${ay} L ${x + w} ${baseY} Z`, p.skyBio, p.sage, sw, op),
+    L(cx, baseY - 4, cx, stemTop, p.sage, w >= 42 ? 2.2 : 1.8, true),
+    E(cx - rx, Math.round(baseY - h * 0.39), rx, ry, leafFill, p.ink, 1.2),
+    E(cx + rx, Math.round(baseY - h * 0.52), rx, ry, leafFill, p.ink, 1.2),
+    ...(crown === 1 ? [C(cx, stemTop - 6, 6, p.coralSoft, p.coral, 1.1)] : crown === 2 ? [E(cx, stemTop - 2, rx - 1, ry, leafFill, p.ink, 1.25)] : []),
   ];
 }
 
@@ -121,7 +204,7 @@ export function buildUrbanHouseDeedNodes(w: number, h: number, p: DioramaPalette
 /** Humble bare hanging bulb with weathered tin reflector shade (1900~1974). */
 export function buildBareTinLampNodes(cx: number, p: DioramaPalette, cordBottomY = 28): SvgNode[] {
   return [
-    E(cx, cordBottomY + 14, 20, 5.5, p.ochre, undefined, undefined, 0.16),
+    E(cx, cordBottomY + 14, 20, 5.5, p.ochre, 0.16),
     L(cx, -420, cx, cordBottomY, p.ink, 1.35),
     P(
       `M ${cx - 17} ${cordBottomY + 9} L ${cx - 6} ${cordBottomY} L ${cx + 6} ${cordBottomY} L ${cx + 17} ${cordBottomY + 9} Z`,
@@ -172,7 +255,7 @@ export function buildAbacusNode(x: number, y: number, w: number, h: number, p: D
 /** Humble kerosene lamp (호롱불 / 남포등) for historic study & wartime scenes. */
 export function buildKeroseneLampNode(cx: number, baseY: number, p: DioramaPalette): SvgNode {
   return G('', [
-    C(cx, baseY - 19, 13, p.ochre, undefined, undefined, 0.2),
+    C(cx, baseY - 19, 13, p.ochre, 0.2),
     P(
       `M ${cx - 8} ${baseY} L ${cx - 6} ${baseY - 9} L ${cx + 6} ${baseY - 9} L ${cx + 8} ${baseY} Z`,
       p.windowFrame,
@@ -243,18 +326,23 @@ export function buildMonitorUnit(
   points: string,
   lineColor: string,
   p: DioramaPalette,
-  opts: { fill?: string; stroke?: string; rx?: number; fillOpacity?: number; standH?: number; futureStand?: boolean } = {},
+  fill = p.cardSurface,
+  stroke = p.ink,
+  rx = 2.5,
+  fillOpacity?: number,
+  standH?: number,
+  futureStand?: boolean,
 ): SvgNode[] {
   const nodes: SvgNode[] = [
-    R(x, y, w, h, opts.fill ?? p.cardSurface, opts.stroke ?? p.ink, 1.7, opts.rx ?? 2.5, opts.fillOpacity),
+    R(x, y, w, h, fill, stroke, 1.7, rx, fillOpacity),
     Y(points, lineColor, 2.0, true, true),
   ];
-  if (opts.standH) {
+  if (standH) {
     const cx = x + w / 2;
     nodes.push(
-      opts.futureStand
-        ? L(cx, y + h, cx, y + h + opts.standH, p.sage, 2.2)
-        : R(cx - 5, y + h, 10, opts.standH, p.ink),
+      futureStand
+        ? L(cx, y + h, cx, y + h + standH, p.sage, 2.2)
+        : R(cx - 5, y + h, 10, standH, p.ink),
     );
   }
   return nodes;
@@ -265,22 +353,25 @@ export function buildPottedPlantNodes(
   cx: number,
   baseY: number,
   p: DioramaPalette,
-  opts: { potW?: number; potH?: number; stemH?: number; leafRx?: number; leafRy?: number; leafFill?: string; potSw?: number } = {},
+  potW = 34,
+  potH = 32,
+  stemH = 54,
+  leafRx = 13,
+  leafRy = 8,
+  leafFill = p.sage,
+  potSw = 1.6,
 ): SvgNode[] {
   const ink = p.ink;
-  const hw = (opts.potW ?? 34) / 2;
+  const hw = potW / 2;
   const bhw = Math.round(hw * 0.66);
-  const potTopY = baseY - (opts.potH ?? 32);
-  const stemTopY = potTopY - (opts.stemH ?? 54);
-  const rx = opts.leafRx ?? 13;
-  const ry = opts.leafRy ?? 8;
-  const leaf = opts.leafFill ?? p.sage;
+  const potTopY = baseY - potH;
+  const stemTopY = potTopY - stemH;
   return [
-    P(`M ${cx - hw} ${potTopY} L ${cx + hw} ${potTopY} L ${cx + bhw} ${baseY} L ${cx - bhw} ${baseY} Z`, p.coralSoft, ink, opts.potSw ?? 1.6, J),
+    P(`M ${cx - hw} ${potTopY} L ${cx + hw} ${potTopY} L ${cx + bhw} ${baseY} L ${cx - bhw} ${baseY} Z`, p.coralSoft, ink, potSw, J),
     L(cx, potTopY, cx, stemTopY, ink, 2.0),
-    E(cx - rx, potTopY - Math.round((opts.stemH ?? 54) * 0.58), rx, ry, leaf, ink, 1.45),
-    E(cx + rx, potTopY - Math.round((opts.stemH ?? 54) * 0.72), rx, ry, leaf, ink, 1.45),
-    E(cx, stemTopY - 4, rx - 0.5, ry, leaf, ink, 1.45),
+    E(cx - leafRx, potTopY - Math.round(stemH * 0.58), leafRx, leafRy, leafFill, ink, 1.45),
+    E(cx + leafRx, potTopY - Math.round(stemH * 0.72), leafRx, leafRy, leafFill, ink, 1.45),
+    E(cx, stemTopY - 4, leafRx - 0.5, leafRy, leafFill, ink, 1.45),
   ];
 }
 
@@ -290,45 +381,84 @@ export function buildChandelierNodes(
   barHalfW: number,
   sideOff: number,
   p: DioramaPalette,
-  opts: { sideY?: number; midY?: number; sideR?: number; midR?: number; multiGlow?: boolean } = {},
+  multiGlow = false,
+  sideY = 30,
+  midY = 31,
+  sideR = 6.5,
+  midR = 7.5,
 ): SvgNode[] {
   const ink = p.ink;
-  const sy = opts.sideY ?? 30;
-  const my = opts.midY ?? 31;
-  const sr = opts.sideR ?? 6.5;
-  const mr = opts.midR ?? 7.5;
-  const glows: SvgNode[] = opts.multiGlow
+  const glows: SvgNode[] = multiGlow
     ? [
-        E(cx, 33, 52, 9, p.ochre, undefined, undefined, 0.16),
-        E(cx - sideOff, 34, 15, 4.5, p.ochre, undefined, undefined, 0.14),
-        E(cx + sideOff, 34, 15, 4.5, p.ochre, undefined, undefined, 0.14),
+        E(cx, 33, 52, 9, p.ochre, 0.16),
+        E(cx - sideOff, 34, 15, 4.5, p.ochre, 0.14),
+        E(cx + sideOff, 34, 15, 4.5, p.ochre, 0.14),
       ]
-    : [E(cx, 38, 76, 12, p.ochre, undefined, undefined, 0.18)];
+    : [E(cx, 38, 76, 12, p.ochre, 0.18)];
   return [
     ...glows,
     L(cx, -420, cx, 22, ink, 2.0),
     L(cx - barHalfW, 22, cx + barHalfW, 22, p.ochre, 2.3, true),
-    C(cx - sideOff, sy, sr, p.ochre, ink, 1.35),
-    C(cx, my, mr, p.ochre, ink, 1.35),
-    C(cx + sideOff, sy, sr, p.ochre, ink, 1.35),
+    C(cx - sideOff, sideY, sideR, p.ochre, ink, 1.35),
+    C(cx, midY, midR, p.ochre, ink, 1.35),
+    C(cx + sideOff, sideY, sideR, p.ochre, ink, 1.35),
+  ];
+}
+
+/** Sleek floating future ceiling halo fixture (2027+, bottom flush at y=35). */
+export function buildFutureCeilingHalo(cx: number, rx: number, p: DioramaPalette, stroke = p.sage): SvgNode[] {
+  return [E(cx, 30, rx + 8, 10, stroke, 0.14), L(cx, -420, cx, 21, stroke, 1.5, 0.72), E(cx, 28, rx, 7, p.lamp, stroke, 1.6, 0.76)];
+}
+
+/** Inner translucent smart-glass bezel for rounded future windows (2027+). */
+export function buildFutureSmartGlassBezel(rect: { x: number; y: number; w: number; h: number; rx?: number }, p: DioramaPalette, inset = 5): SvgNode {
+  return R(rect.x + inset, rect.y + inset, rect.w - inset * 2, rect.h - inset * 2, 'none', p.sage, 1.25, Math.max(4, (rect.rx ?? 16) - inset + 1), SO(0.58));
+}
+
+/** Sleek translucent arched glass dome (cafe bio-brew/terrarium, banquet holo centerpiece). */
+export function buildFutureGlassDome(x: number, topY: number, w: number, baseY: number, p: DioramaPalette, inner: SvgNode[], opacity = 0.62): SvgNode[] {
+  const archY = Math.round(topY + w * 0.4);
+  return [P(`M ${x} ${baseY} L ${x} ${archY} C ${x} ${topY} ${x + w} ${topY} ${x + w} ${archY} L ${x + w} ${baseY} Z`, p.skyBio, p.sage, 1.5, opacity), ...inner];
+}
+
+/** Hovering holographic orbital sphere with optional projection pad (airport, banquet). */
+export function buildFutureHoloOrb(cx: number, cy: number, r: number, p: DioramaPalette, isBio: boolean, padY?: number): SvgNode[] {
+  return [
+    C(cx, cy, r, p.skyBio, p.sage, 1.5, 0.64),
+    E(cx, cy, Math.round(r * 1.35), Math.round(r * 0.38), 'none', isBio ? p.coral : p.sage, 1.3, SD('5 3')),
+    C(cx, cy, Math.max(3.5, Math.round(r * 0.22)), isBio ? p.coralSoft : p.coral),
+    ...(padY !== undefined ? [E(cx, padY, Math.round(r * 0.85), 4, p.sageSoft, p.sage, 1.2)] : []),
+  ];
+}
+
+/** Sculpted curved futuristic bench/table top with flared legs (park_gym, airport, banquet). */
+export function buildFutureCurvedBench(x: number, y: number, w: number, h: number, footY: number, p: DioramaPalette): SvgNode[] {
+  const lx = x + 16;
+  const rx = x + w - 16;
+  const midY = Math.round((y + h + footY) / 2);
+  return [
+    R(x, y, w, h, p.cardSurface, p.sage, 1.7, Math.round(h / 2)),
+    P(`M ${lx} ${y + h} Q ${lx + 6} ${midY} ${lx - 2} ${footY} M ${rx} ${y + h} Q ${rx - 6} ${midY} ${rx + 2} ${footY}`, 'none', p.sage, 2.3, CAP),
   ];
 }
 
 /** Shared bioluminescent botanical pod (bio_sanctuary & bio_lab). */
 export function buildBioPodNodes(
   p: DioramaPalette,
-  opts: { leafFill?: string; domeStroke?: string; showBlossom?: boolean; domeFill?: string } = {},
+  leafFill = p.sage,
+  domeFill = p.skyBio,
+  domeStroke = p.sage,
+  showBlossom = false,
 ): SvgNode[] {
   const ink = p.ink;
-  const leaf = opts.leafFill ?? p.sage;
   return [
-    P('M 14 162 L 14 60 C 14 20 100 20 100 60 L 100 162 Z', opts.domeFill ?? p.skyBio, opts.domeStroke ?? p.sage, 1.9, 0.56),
+    P('M 14 162 L 14 60 C 14 20 100 20 100 60 L 100 162 Z', domeFill, domeStroke, 1.9, 0.56),
     L(57, 154, 57, 70, p.sage, 2.6, true),
-    E(42, 104, 13.5, 7.2, leaf, ink, 1.35),
-    E(72, 90, 13.5, 7.2, leaf, ink, 1.35),
-    opts.showBlossom
+    E(42, 104, 13.5, 7.2, leafFill, ink, 1.35),
+    E(72, 90, 13.5, 7.2, leafFill, ink, 1.35),
+    showBlossom
       ? C(57, 54, 11, p.coralSoft, p.coral, 1.4, 0.75)
-      : E(57, 66, 12, 7, leaf, ink, 1.4),
+      : E(57, 66, 12, 7, leafFill, ink, 1.4),
     L(6, 162, 108, 162, ink, 2.4, true),
   ];
 }
@@ -415,7 +545,7 @@ export function buildHistoricWindowDecor(
   ];
 }
 
-/** Shared weathered wooden shelf cabinet with stocked bottles/jars (clinic & bio_lab historic). */
+/** Shared shelf cabinet with stocked bottles/jars (historic wood box when fill omitted; modern rect when fill set). */
 export function buildHistoricBottleCabinet(
   x: number,
   y: number,
@@ -424,80 +554,85 @@ export function buildHistoricBottleCabinet(
   shelvesY: readonly number[],
   bottles: readonly (readonly [number, number, number, number, string])[],
   p: DioramaPalette,
+  modernFill?: string,
 ): SvgNode[] {
+  const sw = modernFill ? 1.2 : 1.3;
   return [
-    ...buildWoodBox(x, y, w, h, p, 0.46),
-    ...shelvesY.map((sy) => L(x, sy, x + w, sy, p.ink, 1.45)),
-    ...bottles.map(([bx, by, bw, bh, fill]) => R(bx, by, bw, bh, fill, p.ink, 1.3, 2)),
+    ...(modernFill ? [R(x, y, w, h, modernFill, p.ink, 1.7, 3)] : buildWoodBox(x, y, w, h, p, 0.46)),
+    ...shelvesY.map((sy) => L(x, sy, x + w, sy, p.ink, 1.4)),
+    ...bottles.map(([bx, by, bw, bh, fill]) => R(bx, by, bw, bh, fill, p.ink, sw, 2)),
   ];
 }
 
-export function buildVenueShellNodes(p: DioramaPalette, opts: VenueShellOptions = {}): SvgNode[] {
-  const rustic = Boolean(opts.historicRustic);
-  const floorLineFill = opts.floorLineFill ?? (rustic ? p.windowFrame : p.floorLine);
-  const hLine = (y: number, col: string, sw: number, op?: number, extra?: Record<string, string | number>) =>
-    L(-700, y, 1420, y, col, sw, false, extra ? (op !== undefined ? { strokeOpacity: op, ...extra } : extra) : op);
+export function buildVenueShellNodes(
+  spec: DioramaSceneSpec,
+  p: DioramaPalette,
+  modernAccent: string,
+  floorStyle: 'planks' | 'tiles' | 'clean' = 'planks',
+  modernWainscotY?: number,
+  wainscotFill?: string,
+  modernWallFill?: string,
+): SvgNode[] {
+  const era = spec.eraTier;
+  const rustic = era === 'historic';
+  const accentTrim = rustic ? p.windowFrame : era === 'future' ? p.sage : modernAccent;
+  const floorLineFill = rustic ? p.windowFrame : p.floorLine;
+  const hLine = (y: number, col: string, sw: number, op?: number) => L(-700, y, 1420, y, col, sw, op);
   const nodes: SvgNode[] = [
-    R(-700, 42, 2120, 304, opts.wallFill ?? (rustic ? p.wallAlt : p.wall)),
-    R(-700, -420, 2120, 462, opts.ceilingFill ?? p.wallAlt, undefined, undefined, undefined, 0.6),
-    hLine(42, opts.accentTrim ?? floorLineFill, rustic ? 2.2 : 1.6),
+    R(-700, 42, 2120, 304, (era === 'modern' ? modernWallFill : undefined) ?? (rustic ? p.wallAlt : p.wall)),
+    R(-700, -420, 2120, 462, p.wallAlt, 0.6),
+    hLine(42, accentTrim, rustic ? 2.2 : 1.6),
   ];
 
   if (rustic) {
     nodes.push(
-      R(-700, 30, 2120, 14, p.windowFrame, undefined, undefined, undefined, 0.32),
-      ...[118, 246, 474, 602].map((bx) => L(bx, 44, bx, 278, p.windowFrame, 0.9, false, 0.16)),
-      R(8, 44, 14, 302, p.windowFrame, undefined, undefined, undefined, 0.3),
-      R(698, 44, 14, 302, p.windowFrame, undefined, undefined, undefined, 0.3),
+      R(-700, 30, 2120, 14, p.windowFrame, 0.32),
+      ...[118, 246, 474, 602].map((bx) => L(bx, 44, bx, 278, p.windowFrame, 0.9, 0.16)),
+      R(8, 44, 14, 302, p.windowFrame, 0.3),
+      R(698, 44, 14, 302, p.windowFrame, 0.3),
       R(-700, 278, 2120, 68, p.floor),
-      R(-700, 278, 2120, 68, p.windowFrame, undefined, undefined, undefined, 0.24),
+      R(-700, 278, 2120, 68, p.windowFrame, 0.24),
       hLine(278, p.windowFrame, 2.2),
       ...[296, 314, 332].map((py) => hLine(py, p.windowFrame, 1.0, 0.34)),
     );
-    if (opts.wartime) {
+    if (isKoreanWarYear(spec.year)) {
       nodes.push(
         G({ 'data-il-wartime-wear': 'true' }, [
-          P('M 164 252 Q 178 242 194 247 Q 204 244 212 253 Q 198 260 180 257 Q 168 259 164 252 Z', p.windowFrame, undefined, undefined, 0.16),
-          P('M 174 249 L 188 254 L 198 251', 'none', p.inkSoft, 0.9, { ...CAP, strokeOpacity: 0.42 }),
-          P('M 538 236 L 544 252 L 539 266', 'none', p.inkSoft, 1.1, { ...CAP, strokeOpacity: 0.44 }),
-          P('M 544 252 L 552 258', 'none', p.inkSoft, 0.9, { ...CAP, strokeOpacity: 0.36 }),
+          P('M 164 252 Q 178 242 194 247 Q 204 244 212 253 Q 198 260 180 257 Q 168 259 164 252 Z', p.windowFrame, 0.16),
+          P('M 174 249 L 188 254 L 198 251', 'none', p.inkSoft, 0.9, CO(0.42)),
+          P('M 538 236 L 544 252 L 539 266', 'none', p.inkSoft, 1.1, CO(0.44)),
+          P('M 544 252 L 552 258', 'none', p.inkSoft, 0.9, CO(0.36)),
         ]),
       );
     }
-  } else if (opts.wainscotY !== undefined) {
+  } else if (era === 'modern' && modernWainscotY !== undefined) {
     nodes.push(
-      R(-700, opts.wainscotY, 2120, 346 - opts.wainscotY, opts.wainscotFill ?? p.wallAlt),
-      hLine(opts.wainscotY, opts.accentTrim ?? p.inkSoft, 1.4, 0.55),
+      R(-700, modernWainscotY, 2120, 346 - modernWainscotY, wainscotFill ?? p.wallAlt),
+      hLine(modernWainscotY, accentTrim, 1.4, 0.55),
     );
   }
 
   nodes.push(
-    R(-700, 346, 2120, 600, opts.floorFill ?? p.floor),
+    R(-700, 346, 2120, 600, p.floor),
     hLine(350, p.faceInk, 1.6, 0.14),
     hLine(346, p.ink, 2.2),
   );
 
-  const style = opts.floorStyle ?? 'planks';
-  if (style === 'planks') {
+  if (floorStyle === 'planks') {
     const plankOp = rustic ? 0.44 : 0.68;
     nodes.push(
       ...[380, 416, 452].map((fy, i) => hLine(fy, floorLineFill, 1.2, plankOp - i * 0.08)),
       ...(rustic
         ? ([[140, 346, 380], [420, 380, 416], [260, 416, 452], [560, 346, 380]] as const).map(([jx, y1, y2]) =>
-            L(jx, y1, jx - 8, y2, p.windowFrame, 1.0, false, 0.28),
+            L(jx, y1, jx - 8, y2, p.windowFrame, 1.0, 0.28),
           )
         : []),
     );
-  } else if (style === 'tiles') {
+  } else if (floorStyle === 'tiles') {
     nodes.push(
       hLine(384, floorLineFill, 1.1, 0.55),
       hLine(426, floorLineFill, 1.1, 0.5),
-      ...[80, 180, 280, 380, 480, 580, 680].map((tx) => L(tx, 346, tx - 36, 480, floorLineFill, 1.0, false, 0.4)),
-    );
-  } else if (style === 'track') {
-    nodes.push(
-      hLine(382, p.paperWhite, 1.6, 0.45, { strokeDasharray: '12 10' }),
-      hLine(434, floorLineFill, 1.3, 0.55),
+      ...[80, 180, 280, 380, 480, 580, 680].map((tx) => L(tx, 346, tx - 36, 480, floorLineFill, 1.0, 0.4)),
     );
   } else {
     nodes.push(hLine(396, floorLineFill, 1.0, 0.36), hLine(444, floorLineFill, 1.0, 0.28));

@@ -137,7 +137,7 @@
 
 .il-auto-advance-bar { animation: il-auto-advance-fill 1150ms linear forwards; }
 [data-testid='il-result-beat'] { animation: il-lighting-fade 180ms ease-out both; }
-[data-il-scroll-fade] { background: linear-gradient(to bottom, transparent, var(--surface-content) 82%); }
+[data-il-scroll-fade] { background: linear-gradient(transparent, var(--surface-content) 82%); }
 
 [data-il-page-wrap] :where(button, a, summary, input, [tabindex]:not([tabindex='-1'])):focus-visible {
   outline: 2px solid var(--brand-coral);
@@ -200,13 +200,12 @@
 .il-diorama-svg {
   & [data-il-diorama-bob='true'] { --y: translateY(-1.8px); animation: il-y 3.6s ease-in-out infinite; }
   & [data-il-bubble-icon] { --y: translateY(-2.4px); animation: il-y 2.2s ease-in-out infinite; }
-  & :is([data-il-body-motion], [data-il-reaction-key]) { transform-box: fill-box; transform-origin: center bottom; }
+  & :is([data-il-pose-motion], [data-il-fx-part]) { transform-box: fill-box; transform-origin: center; }
+  & :is([data-il-body-motion], [data-il-reaction-key], [data-il-pose-motion='celebrate_arms']) { transform-box: fill-box; transform-origin: center bottom; }
   & [data-il-body-motion='celebrate'] { --k1: translateY(-4.5px) scale(1.02); --k2: translateY(0.5px) scale(0.99); animation: il-k3 680ms var(--il-e) infinite; }
   & [data-il-body-motion='crisis_brace'] { animation: il-pose-brace 340ms ease-in-out 2; }
   & [data-il-reaction-key] { --o: 0.84; --f0: translateY(4px) scale(0.97); --f1: scale(1); animation: il-cam 320ms var(--il-e) both; }
-  & :is([data-il-pose-motion], [data-il-fx-part]) { transform-box: fill-box; transform-origin: center; }
   & :is([data-il-pose-motion='workout_lift'], [data-il-pose-motion='celebrate_arms']) { --y: translateY(-4.8px); animation: il-y 540ms ease-in-out infinite; }
-  & [data-il-pose-motion='celebrate_arms'] { transform-origin: center bottom; }
   & :is([data-il-pose-motion='greet_right'], [data-il-pose-motion='greet_left']) { --k1: rotate(-9deg); --k2: rotate(8deg); animation: il-k3 620ms ease-in-out infinite; }
   & [data-il-pose-motion='greet_right'] { transform-origin: left bottom; }
   & [data-il-pose-motion='greet_left'] { transform-origin: right bottom; }
@@ -293,10 +292,9 @@ html[data-il-phase='playing'] {
     }
   }
   @media (max-height: 839px) {
-    [data-testid='il-birth-card']:is(:has([data-testid='il-avatar-maker-inline']), :has([data-testid='il-challenge-banner'])) {
-      gap: 0.45rem;
+    [data-testid='il-birth-card']:has([data-testid='il-avatar-maker-inline'], [data-testid='il-challenge-banner']) {
+      &, & [data-il-birth-spread] { gap: 0.45rem; }
       & :is([data-il-plate-variant='birth'], [data-il-challenge-sub]) { display: none; }
-      & [data-il-birth-spread] { gap: 0.45rem; }
       & [data-il-birth-box] { padding-block: 0.375rem; }
     }
   }
@@ -322,8 +320,7 @@ html[data-il-phase='playing'] {
     [data-il-archive-wrap] { margin-top: 0.25rem; }
     [data-il-archive-drawer] { padding-top: 0.375rem; }
     [data-testid='il-birth-card']:has([data-testid='il-avatar-maker-inline']):has([data-testid='il-challenge-banner']) {
-      gap: 0.3125rem;
-      & [data-il-birth-spread] { gap: 0.3125rem; }
+      &, & [data-il-birth-spread] { gap: 0.3125rem; }
       & [data-testid='il-challenge-banner'] { padding: 0.375rem 0.625rem; gap: 0.25rem; }
       & [data-testid='il-avatar-maker-inline'] { padding-block: 0.3125rem; }
       & [data-il-birth-box] { padding-block: 0.25rem; }
@@ -354,7 +351,10 @@ html[data-il-phase='playing'] {
     [data-testid='il-result-beat-continue'] { padding-block: 0.5rem; font-size: 0.8125rem; }
   }
   @media (max-height: 599px) {
-    html[data-il-phase='birth'] [data-testid='il-birth-stage'] { padding: 0.45rem 0.5rem; }
+    html[data-il-phase='birth'] {
+      & [data-testid='il-birth-stage'] { padding: 0.45rem 0.5rem; }
+      & [data-testid='il-archive-toggle'] { min-height: 30px; padding-block: 0.2rem; }
+    }
     [data-il-birth-header] { padding-bottom: 0.3rem; & h2 { font-size: 0.875rem; line-height: 1.24; } }
     [data-testid='il-birth-card'], [data-il-birth-spread] { gap: 0.25rem; }
     [data-testid='il-challenge-banner'] { padding: 0.25rem 0.5rem; }
@@ -370,7 +370,6 @@ html[data-il-phase='playing'] {
     }
     [data-il-archive-wrap] { margin-top: 0.25rem; }
     [data-il-archive-drawer] { padding-top: 0.25rem; }
-    [data-testid='il-archive-toggle'] { min-height: 30px; padding-block: 0.2rem; }
     [data-il-living-canvas] { flex: 0 0 39%; height: 39%; min-height: 152px; }
     [data-testid='il-hub-panel'] { padding-block: 0.25rem; }
     [data-testid='il-hub-tile-grid'] { gap: 0.25rem; & > button { padding: 0.25rem 0.5rem; gap: 0.125rem; } }
@@ -382,6 +381,8 @@ html[data-il-phase='playing'] {
     [data-il-colophon-turns] { border-left: 0; padding-left: 0; }
     [data-il-holdings-grid] > div { padding-inline: 0.4375rem; gap: 0.25rem; font-size: 11px; }
     [data-il-arrival-nw] { font-size: 0.78125rem; letter-spacing: -0.035em; }
+    [data-il-milestone-row] { grid-template-columns: 2.75rem 1fr; column-gap: 0.5rem; }
+    [data-il-stats-lifespan] > div { padding-inline: 0.375rem; letter-spacing: -0.025em; }
   }
   @media (max-height: 500px) {
     html[data-il-phase='playing'] {

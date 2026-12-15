@@ -345,17 +345,19 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
           {/* Area fill under player curve (positive coral / deficit crimson split at 0원 baseline) */}
           {chart.areaPath && (
             <>
-              <path
-                d={chart.areaPath}
-                fill={`url(#${posGradId})`}
-                clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
-              />
+              {(!chart.hasDeficit || chart.hasPositive) && (
+                <path
+                  d={chart.areaPath}
+                  fill={`url(#${posGradId})`}
+                  clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
+                />
+              )}
               {chart.hasDeficit && (
                 <path
                   data-testid="il-chart-deficit-area"
                   d={chart.areaPath}
                   fill={`url(#${negGradId})`}
-                  clipPath={`url(#${negClipId})`}
+                  clipPath={chart.hasPositive ? `url(#${negClipId})` : undefined}
                 />
               )}
             </>
@@ -377,16 +379,18 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
           {/* Player net worth solid path (positive coral + clipped deficit crimson below 0원) */}
           {chart.playerPath && (
             <>
-              <path
-                data-testid="il-chart-player-path"
-                d={chart.playerPath}
-                fill="none"
-                stroke="var(--brand-coral)"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
-              />
+              {(!chart.hasDeficit || chart.hasPositive) && (
+                <path
+                  data-testid="il-chart-player-path"
+                  d={chart.playerPath}
+                  fill="none"
+                  stroke="var(--brand-coral)"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  clipPath={chart.hasDeficit ? `url(#${posClipId})` : undefined}
+                />
+              )}
               {chart.hasDeficit && (
                 <path
                   data-testid="il-chart-deficit-path"
@@ -396,7 +400,7 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  clipPath={`url(#${negClipId})`}
+                  clipPath={chart.hasPositive ? `url(#${negClipId})` : undefined}
                 />
               )}
             </>

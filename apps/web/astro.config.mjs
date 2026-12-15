@@ -53,12 +53,20 @@ function roundClientChunkCoalescing() {
             if (prev) return prev;
           }
           const clean = id.replace(/\\/g, '/');
-          // 1. React runtime core (loaded on every interactive island)
+          // 1. React runtime core + tiny cross-route editorial utilities (18/18 route importers already load react-core)
           if (
             clean.includes('/node_modules/react/') ||
             clean.includes('/node_modules/react-dom/') ||
             clean.includes('/node_modules/scheduler/') ||
-            clean.includes('vite/preload-helper')
+            clean.includes('/node_modules/@astrojs/react/') ||
+            clean.includes('vite/preload-helper') ||
+            clean.endsWith('/src/lib/analytics-events.ts') ||
+            clean.endsWith('/src/lib/clipboard.ts') ||
+            clean.endsWith('/src/lib/share/share-codec-core.ts') ||
+            clean.endsWith('/src/lib/tools/format-krw.ts') ||
+            clean.endsWith('/src/components/AdSlotInline.tsx') ||
+            clean.endsWith('/src/lib/feed-filter.ts') ||
+            clean.includes('/packages/shared/dist/')
           ) {
             return 'react-core';
           }
@@ -120,18 +128,22 @@ function roundClientChunkCoalescing() {
           }
           // 4b. Investor-Life lazy diorama room & shared narrative helpers (loaded ONLY after Start click or Epilogue)
           if (
+            clean === '\0il-diorama-strings' ||
             clean.endsWith('/src/lib/investor-life/diorama-character-poses.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-crowd-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-habit-props-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-svg-builder.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-room-props-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-country-themes.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-stage-locations.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-fx-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-finance.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-life-future.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-social.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-sky-lighting.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-shared.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-work.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-life.ts') ||
-            clean.endsWith('/src/lib/investor-life/story-immersion.ts') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeDioramaSvg.tsx') ||
             clean.endsWith('/src/components/investor-life/InvestorLifeLedgerPanels.tsx')
           ) {
@@ -142,6 +154,7 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/event-pack-helpers.ts') ||
             clean.endsWith('/src/lib/investor-life/event-pack-utils.ts') ||
             clean.endsWith('/src/lib/investor-life/relationships.ts') ||
+            clean.endsWith('/src/lib/investor-life/story-immersion.ts') ||
             clean.endsWith('/src/lib/investor-life/play-runtime-entry.ts')
           ) {
             return 'play-runtime-entry';
@@ -160,13 +173,23 @@ function roundClientChunkCoalescing() {
           }
           // 4e. Co-loaded Investor-Life event packs (always fetched together in Promise.all after event-copy loads)
           if (
+            clean === '\0il-event-strings' ||
             clean.endsWith('/src/lib/investor-life/event-pack-early.ts') ||
             clean.endsWith('/src/lib/investor-life/event-pack-life.ts') ||
             /\/src\/lib\/investor-life\/(?:events-|opening-events-)[^/]+\.ts$/.test(clean)
           ) {
             return 'event-packs';
           }
-          // 5a. Stock RSI chart island (shared by /companies/* and /briefings/* without pulling briefing-reading into /companies/*)
+          // 5a. Home dashboard islands (strictly co-loaded client:load exclusively on `/`)
+          if (
+            clean.endsWith('/src/components/HomeDashboard.tsx') ||
+            clean.endsWith('/src/components/SignatureDonut.tsx') ||
+            clean.endsWith('/src/components/SignatureDonutSummary.tsx') ||
+            clean.endsWith('/src/components/MarketPulseStrip.tsx')
+          ) {
+            return 'home-dashboard';
+          }
+          // 5b. Stock RSI chart island (shared by /companies/* and /briefings/* without pulling briefing-reading into /companies/*)
           if (
             clean.endsWith('/src/lib/stock-chart-client-cache.ts') ||
             clean.endsWith('/src/components/StockRsiChart.tsx')
@@ -205,18 +228,6 @@ function roundClientChunkCoalescing() {
           ) {
             return 'tools-shared';
           }
-          // 7. Tiny cross-route editorial utilities (zero investor-life imports -> keeps /research & /companies/* isolated)
-          if (
-            clean.endsWith('/src/lib/analytics-events.ts') ||
-            clean.endsWith('/src/lib/clipboard.ts') ||
-            clean.endsWith('/src/lib/share/share-codec-core.ts') ||
-            clean.endsWith('/src/lib/tools/format-krw.ts') ||
-            clean.endsWith('/src/components/AdSlotInline.tsx') ||
-            clean.endsWith('/src/lib/feed-filter.ts') ||
-            clean.includes('/packages/shared/dist/')
-          ) {
-            return 'shared-editorial';
-          }
           return undefined;
         },
       };
@@ -240,6 +251,9 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
+    build: {
+      target: 'es2022',
+    },
     plugins: [
       tailwindcss(),
       react19CloudflareEdgeAlias(),

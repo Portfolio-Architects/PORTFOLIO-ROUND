@@ -1,18 +1,29 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildInvestorLifeEventCopyManifest,
+  compactDioramaPaletteAst,
   encodeEventCopyPayload,
+  EVENT_STRINGS_VIRTUAL_ID,
   injectEventCopyRuntimeManifest,
   investorLifeEventCopyPlugin,
   MIN_HUB_DECK_PROSE_LENGTH,
   transformEventModuleAst,
   transformPlayRuntimeProseAst,
+  transformTuningRuntimeSource,
 } from '../../../scripts/investor-life-event-copy-plugin.mjs';
+import { compactEventModuleStructureAst } from '../../../scripts/investor-life-event-compact-ast.mjs';
+import { compactSvgPathWhitespace, DIORAMA_PALETTE_COMPACT_FILE_RE, DIORAMA_PALETTE_KEY_TO_SHORT } from '../../../scripts/investor-life-diorama-compact.mjs';
 import { applySequentialCursorsAst } from '../../../scripts/investor-life-event-cursor-ast.mjs';
+import * as avatarDioramaMod from '../src/lib/investor-life/avatar-diorama.js';
+import * as dioramaPortrait from '../src/lib/investor-life/diorama-portrait-svg.js';
+import * as dioramaBuilder from '../src/lib/investor-life/diorama-svg-builder.js';
+import * as dioramaPrimitives from '../src/lib/investor-life/diorama-svg-primitives.js';
+import * as habitTracesMod from '../src/lib/investor-life/habit-traces.js';
 import * as birthMod from '../src/lib/investor-life/birth.js';
 import * as choiceHelpers from '../src/lib/investor-life/choice-helpers.js';
 import { ENDING_IDS } from '../src/lib/investor-life/ending-ids.js';
@@ -40,6 +51,7 @@ import * as hubActionsViews from '../src/lib/investor-life/hub-actions-views.js'
 import * as hubDeckDecorations from '../src/lib/investor-life/hub-deck-decorations.js';
 import * as marketTimelineCore from '../src/lib/investor-life/market-timeline-core.js';
 import * as openEndingMod from '../src/lib/investor-life/open-ending.js';
+import * as openEndingClassifierMod from '../src/lib/investor-life/open-ending-classifier.js';
 import * as relationships from '../src/lib/investor-life/relationships.js';
 import * as resultBuilderMod from '../src/lib/investor-life/result-builder.js';
 import * as statusAxes from '../src/lib/investor-life/status-axes.js';
@@ -1495,5 +1507,700 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     } finally {
       resetEventCopyTableForTests();
     }
+  });
+
+  it('Cycle 16: diorama palette+path AST compaction (all 19 modules + fail-fast guards), chunk-local event strings (\\0il-event-strings), __ilF/__ilM/__ilFo & hubRes compaction preserve 100% lossless parity', async () => {
+    // 1. Verify compactDioramaPaletteAst across ALL 19 diorama-* modules + fail-fast guards
+    const dioramaCache = new Map<string, Record<string, unknown>>();
+    const loadCompactedDiorama = (fileName: string): Record<string, unknown> => {
+      if (dioramaCache.has(fileName)) return dioramaCache.get(fileName)!;
+      const fp = path.join(sharedInvestorLifeDir, fileName);
+      const raw = fs.readFileSync(fp, 'utf-8');
+      const clean = fp.replace(/\\/g, '/');
+      const res = DIORAMA_PALETTE_COMPACT_FILE_RE.test(clean)
+        ? compactDioramaPaletteAst(raw, fp)
+        : { code: raw, changed: false, count: 0 };
+      const out = ts.transpileModule(res.code, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        reportDiagnostics: true,
+      });
+      expect(out.diagnostics ?? [], `TS diagnostics for compacted ${fileName}`).toHaveLength(0);
+      const mod = { exports: {} as Record<string, unknown> };
+      dioramaCache.set(fileName, mod.exports);
+      const req = (spec: string) => {
+        const baseName = path.basename(spec).replace(/\.js$/, '.ts');
+        if (baseName.startsWith('diorama-') && fs.existsSync(path.join(sharedInvestorLifeDir, baseName))) {
+          return loadCompactedDiorama(baseName);
+        }
+        if (baseName === 'avatar-diorama.ts') return avatarDioramaMod;
+        if (baseName === 'habit-traces.ts') return habitTracesMod;
+        return {};
+      };
+      new Function('exports', 'require', 'module', out.outputText)(mod.exports, req, mod);
+      return mod.exports;
+    };
+
+    const cPrim = loadCompactedDiorama('diorama-svg-primitives.ts') as typeof dioramaPrimitives;
+    const cBuilder = loadCompactedDiorama('diorama-svg-builder.ts') as typeof dioramaBuilder;
+    const cPortrait = loadCompactedDiorama('diorama-portrait-svg.ts') as typeof dioramaPortrait;
+    expect(dioramaCache.size, 'must compile and link all 19 diorama-* modules').toBeGreaterThanOrEqual(19);
+
+    const origCss = dioramaPrimitives.DIORAMA_CSS_PALETTE as unknown as Record<string, string>;
+    const compCss = cPrim.DIORAMA_CSS_PALETTE as unknown as Record<string, string>;
+    for (const [origKey, shortKey] of Object.entries(DIORAMA_PALETTE_KEY_TO_SHORT) as Array<[string, string]>) {
+      expect(compCss[shortKey], `CSS palette token ${origKey} -> ${shortKey}`).toBe(origCss[origKey]);
+    }
+
+    const normalizePaths = (svg: string) =>
+      svg.replace(/d="([^"]+)"/g, (_, d: string) => `d="${compactSvgPathWhitespace(d)}"`);
+
+    const base = createInitialLifeState(20260401);
+    const allVenues = ['home', 'school', 'office', 'market_floor', 'contract_office', 'bio_lab', 'cafe_street', 'park_gym', 'clinic', 'airport', 'banquet'] as const;
+    for (const year of [1952, 1992, 2022, 2085] as const) {
+      for (const loc of allVenues) {
+        const spec = avatarDioramaMod.deriveDioramaSceneFromState(
+          { ...base, age: year >= 2080 ? 96 : 40, year, bioAugmentLevel: year >= 2080 ? 3 : 0, flags: ['married', 'has_child'] },
+          { location: loc },
+        );
+        const origSvg = dioramaPrimitives.serializeSvgTreeToString({
+          viewBox: '0 0 720 480',
+          width: 720,
+          height: 480,
+          nodes: dioramaBuilder.buildDioramaSvgTree(spec, dioramaPrimitives.DIORAMA_CSS_PALETTE, 'c16-p'),
+        });
+        const compSvg = cPrim.serializeSvgTreeToString({
+          viewBox: '0 0 720 480',
+          width: 720,
+          height: 480,
+          nodes: cBuilder.buildDioramaSvgTree(spec, cPrim.DIORAMA_CSS_PALETTE, 'c16-p'),
+        });
+        expect(compSvg).not.toContain('undefined');
+        expect(normalizePaths(compSvg), `compacted ${year} ${loc} SVG must match original byte-for-byte`).toBe(normalizePaths(origSvg));
+      }
+    }
+    const pSpec = avatarDioramaMod.deriveDioramaSceneFromState({ ...base, age: 32, year: 2022 }, { location: 'home' });
+    expect(
+      normalizePaths(cPrim.serializeSvgTreeToString({ viewBox: '0 0 120 120', width: 120, height: 120, nodes: cPortrait.buildPortraitSvgTree(pSpec, cPrim.DIORAMA_CSS_PALETTE, 'pt') })),
+    ).toBe(
+      normalizePaths(dioramaPrimitives.serializeSvgTreeToString({ viewBox: '0 0 120 120', width: 120, height: 120, nodes: dioramaPortrait.buildPortraitSvgTree(pSpec, dioramaPrimitives.DIORAMA_CSS_PALETTE, 'pt') })),
+    );
+    expect(
+      normalizePaths(cPrim.serializeSvgTreeToString({ viewBox: '0 0 220 220', width: 220, height: 220, nodes: cPortrait.buildMakerStageSvgTree(pSpec.avatar, cPrim.DIORAMA_CSS_PALETTE) })),
+    ).toBe(
+      normalizePaths(dioramaPrimitives.serializeSvgTreeToString({ viewBox: '0 0 220 220', width: 220, height: 220, nodes: dioramaPortrait.buildMakerStageSvgTree(pSpec.avatar, dioramaPrimitives.DIORAMA_CSS_PALETTE) })),
+    );
+
+    // Fail-fast guards: computed palette access, destructuring, unmapped property, or drifted DIORAMA_LIGHT_PALETTE keys must throw
+    expect(() => compactDioramaPaletteAst('export const f = (p: DioramaPalette, k: string) => p[k];', '/lib/investor-life/diorama-test.ts')).toThrow(/computed palette access/);
+    expect(() => compactDioramaPaletteAst('export const f = (p: DioramaPalette) => { const { ink } = p; return ink; };', '/lib/investor-life/diorama-test.ts')).toThrow(/destructuring palette/);
+    expect(() => compactDioramaPaletteAst('export const f = (p: DioramaPalette) => p.unknownToken;', '/lib/investor-life/diorama-test.ts')).toThrow(/unmapped palette property/);
+    expect(() => compactDioramaPaletteAst('export const DIORAMA_LIGHT_PALETTE = { ink: "#000" };', '/lib/investor-life/diorama-svg-primitives.ts')).toThrow(/drifted from DIORAMA_PALETTE_KEYS/);
+
+    // 2. Verify chunk-local \0il-event-strings + __ilF/__ilM/__ilFo across all 10 event modules (335 events x 3 outcomes)
+    const manifest = getSharedManifest();
+    expect(manifest.eventStrings.length).toBeGreaterThanOrEqual(100);
+    resetEventCopyTableForTests();
+    registerEventCopyTable(manifest.table);
+    try {
+      const probes = [
+        { ...createInitialLifeState(19900412), age: 34, year: 2024, cashMan: 5000, flags: ['married', 'has_child', 'arc_startup_deal_ready'] },
+        { ...createInitialLifeState(19740501), age: 24, year: 1998, cashMan: 150, otherDebtMan: 2500, flags: ['margin_addicted'] },
+      ];
+      const compactedOpenings: LifeEventDefinition[] = [];
+      const orderedFiles = [
+        ...manifest.files.filter((fp: string) => path.basename(fp).startsWith('opening-events-')),
+        ...manifest.files.filter((fp: string) => !path.basename(fp).startsWith('opening-events-')),
+      ];
+      const serializedVirtualId = JSON.stringify(EVENT_STRINGS_VIRTUAL_ID);
+      let virtualIdFileCount = 0;
+      for (const filePath of orderedFiles) {
+        const origMod = (await import(pathToFileURL(filePath).href)) as Record<string, unknown>;
+        const origList = Object.values(origMod).flatMap((v) => (Array.isArray(v) ? (v as LifeEventDefinition[]) : []));
+        const src = fs.readFileSync(filePath, 'utf-8');
+        const res = transformEventModuleAst(src, filePath, {
+          indexByText: manifest.indexByText,
+          extractProse: true,
+          compactStructure: true,
+          cursorRange: manifest.fileCursorRanges.get(path.basename(filePath)) ?? null,
+          sharedStringsMap: manifest.eventStringsMap,
+        });
+        if (res.code.includes('__ilS[')) {
+          expect(res.code).toContain(serializedVirtualId);
+          virtualIdFileCount += 1;
+        }
+        const out = ts.transpileModule(res.code, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+          reportDiagnostics: true,
+        });
+        expect(out.diagnostics ?? []).toHaveLength(0);
+        const mod = { exports: {} as Record<string, unknown> };
+        const fakeReq = (spec: string) => {
+          if (spec === EVENT_STRINGS_VIRTUAL_ID) return { __ilS: manifest.eventStrings };
+          if (spec.includes('event-copy-runtime')) return { __ilText, __ilCursor };
+          if (spec.includes('event-pack-helpers')) return packHelpers;
+          if (spec.includes('event-pack-utils')) return packUtils;
+          if (spec.includes('choice-helpers')) return choiceHelpers;
+          if (spec.includes('era-context')) return eraContext;
+          if (spec.includes('relationships')) return relationships;
+          if (spec.includes('status-axes')) return statusAxes;
+          if (spec.includes('story-immersion')) return storyImmersion;
+          if (spec.includes('market-timeline-core')) return marketTimelineCore;
+          if (spec.includes('opening-events')) return { OPENING_CHILDHOOD_EVENTS: compactedOpenings };
+          return {};
+        };
+        new Function('exports', 'require', 'module', out.outputText)(mod.exports, fakeReq, mod);
+        const compList = Object.values(mod.exports).flatMap((v) => (Array.isArray(v) ? (v as LifeEventDefinition[]) : []));
+        if (path.basename(filePath).startsWith('opening-events-')) compactedOpenings.push(...compList);
+        expect(compList.length).toBe(origList.length);
+        for (let i = 0; i < origList.length; i += 1) {
+          const oe = origList[i]!;
+          const ce = compList[i]!;
+          expect(ce.id).toBe(oe.id);
+          expect(ce.category).toBe(oe.category);
+          expect(ce.depthAffinity).toBe(oe.depthAffinity);
+          for (const st of probes) {
+            expect(Boolean(ce.condition ? ce.condition(st, st.currentMarket) : true)).toBe(
+              Boolean(oe.condition ? oe.condition(st, st.currentMarket) : true),
+            );
+            for (let ci = 0; ci < oe.choices.length; ci += 1) {
+              const oc = oe.choices[ci]!;
+              const cc = ce.choices[ci]!;
+              expect(cc.id).toBe(oc.id);
+              const oLabel = typeof oc.label === 'function' ? oc.label(st, st.currentMarket) : oc.label;
+              const cLabel = typeof cc.label === 'function' ? cc.label(st, st.currentMarket) : cc.label;
+              expect(cLabel, `${oe.id}/${oc.id} label`).toBe(oLabel);
+              expect((cc as unknown as Record<string, unknown>).depthAffinity).toBe(
+                (oc as unknown as Record<string, unknown>).depthAffinity,
+              );
+              for (const fo of [undefined, 'success', 'failure'] as const) {
+                const ctx = fo ? { forceOutcome: fo } : undefined;
+                const oEff = typeof oc.effect === 'function' ? oc.effect(st, st.currentMarket, ctx) : oc.effect;
+                const cEff = typeof cc.effect === 'function' ? cc.effect(st, st.currentMarket, ctx) : cc.effect;
+                expect(cEff, `${oe.id}/${oc.id}/${fo ?? 'auto'}`).toEqual(oEff);
+              }
+            }
+          }
+        }
+      }
+      expect(virtualIdFileCount, 'chunk-local \\0il-event-strings must be used across event packs').toBeGreaterThanOrEqual(8);
+
+      // 3. Verify hubRes + hub-actions structural compaction parity
+      for (const [fileName, origMod, exportFn] of [
+        ['hub-actions-career-assets.ts', hubActionsCareerAssets, 'resolveCareerOrAssetsHubAction'],
+        ['hub-actions-relations-growth.ts', hubActionsRelationsGrowth, 'resolveRelationsOrGrowthHubAction'],
+      ] as const) {
+        const fp = path.join(sharedInvestorLifeDir, fileName);
+        const src = fs.readFileSync(fp, 'utf-8');
+        const proseRes = transformPlayRuntimeProseAst(src, fp, {
+          indexByText: manifest.indexByText,
+          baseOffset: manifest.fileBaseOffsets.get(fileName),
+        });
+        const structRes = compactEventModuleStructureAst(proseRes.code, fp, { hoistSharedStrings: true });
+        expect(structRes.compactedCount, `${fileName} must compact hubRes effect literals`).toBeGreaterThanOrEqual(15);
+        const helpers = Array.from(structRes.usedHelpers);
+        const code = `import { ${helpers.join(', ')} } from './event-pack-helpers.js';\n${structRes.code}`;
+        const out = ts.transpileModule(code, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+          reportDiagnostics: true,
+        });
+        expect(out.diagnostics ?? []).toHaveLength(0);
+        const mod = { exports: {} as Record<string, unknown> };
+        const fakeReq = (spec: string) => {
+          if (spec.includes('event-copy-runtime')) return { __ilText };
+          if (spec.includes('event-pack-helpers')) return packHelpers;
+          if (spec.includes('hub-actions-shared')) return hubActionsShared;
+          if (spec.includes('relationships')) return relationships;
+          if (spec.includes('status-axes')) return statusAxes;
+          if (spec.includes('story-immersion')) return storyImmersion;
+          if (spec.includes('birth')) return birthMod;
+          return {};
+        };
+        new Function('exports', 'require', 'module', out.outputText)(mod.exports, fakeReq, mod);
+        const compFn = mod.exports[exportFn] as typeof hubActionsCareerAssets.resolveCareerOrAssetsHubAction;
+        const origFn = (origMod as Record<string, unknown>)[exportFn] as typeof compFn;
+        const st = { ...createInitialLifeState(20260401), age: 34, year: 2022, cashMan: 4500 };
+        const views = hubActionsViews.getAvailableHubActions(st);
+        for (const v of views) {
+          expect(compFn(st, v), `hub action ${v.id} parity`).toEqual(origFn(st, v));
+        }
+      }
+    } finally {
+      resetEventCopyTableForTests();
+    }
+  });
+
+  it('Cycle 17: open-ending <= 600L split, contiguous __ilI ID cursor, __ilRk/__ilCf/single-flag unboxing, tuning.json weight folding exact IEEE-754 parity, empty generated-events short-circuit & birth-shell market-timeline decoupling', async () => {
+    // 1. Preemptive split guard: open-ending.ts <= 600 lines and re-exports classifier symbols cleanly
+    const openEndingPath = path.join(sharedInvestorLifeDir, 'open-ending.ts');
+    const classifierPath = path.join(sharedInvestorLifeDir, 'open-ending-classifier.ts');
+    expect(fs.readFileSync(openEndingPath, 'utf-8').split(/\r?\n/).length).toBeLessThanOrEqual(600);
+    expect(fs.existsSync(classifierPath)).toBe(true);
+    expect(openEndingMod.classifyLifeAxis).toBe(openEndingClassifierMod.classifyLifeAxis);
+    expect(openEndingMod.getShortCityName).toBe(openEndingClassifierMod.getShortCityName);
+    expect(openEndingMod.resolveEndingFamilyKey).toBe(openEndingClassifierMod.resolveEndingFamilyKey);
+    expect(openEndingMod.hashEndingSignature).toBe(openEndingClassifierMod.hashEndingSignature);
+
+    // 2. Birth shell decoupling + home-dashboard coalescing guards
+    const clientRuntimeSrc = fs.readFileSync(path.join(sharedInvestorLifeDir, 'client-runtime.ts'), 'utf-8');
+    expect(clientRuntimeSrc).not.toContain('./market-timeline-core.js');
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    expect(astroCfg).toContain("return 'home-dashboard'");
+
+    // 3. Full Cycle 17 AST transform parity (contiguous __ilI IDs + __ilRk + __ilCf + single-flag + folded tuning weights)
+    const manifest = getSharedManifest();
+    expect(manifest.eventIds.length).toBeGreaterThanOrEqual(1500);
+    expect(manifest.foldedWeightIds.size).toBeGreaterThanOrEqual(115);
+    expect(manifest.prunedTuningConfig).not.toBeNull();
+    expect(Object.keys(manifest.prunedTuningConfig.eventWeightOverrides)).toHaveLength(0);
+    expect(manifest.isGeneratedEventsEmpty).toBe(true);
+
+    // Fail-fast guard on tuning-runtime source transform
+    const tuningRuntimeSrc = fs.readFileSync(path.join(sharedInvestorLifeDir, 'tuning-runtime.ts'), 'utf-8');
+    const tuningRes = transformTuningRuntimeSource(tuningRuntimeSrc, manifest.prunedTuningConfig);
+    expect(tuningRes.changed).toBe(true);
+    expect(tuningRes.code).not.toContain('import rawTuning');
+    expect(tuningRes.code).toContain('"eventWeightOverrides":{}');
+    expect(() => transformTuningRuntimeSource('export const x = 1;', manifest.prunedTuningConfig)).toThrow(
+      /failed to locate rawTuning/,
+    );
+    // Fail-fast guard on eager ID count mismatch
+    const youthPath = path.join(sharedInvestorLifeDir, 'events-youth.ts');
+    const youthSrc = fs.readFileSync(youthPath, 'utf-8');
+    const youthRange = manifest.fileIdRanges.get('events-youth.ts')!;
+    expect(() =>
+      transformEventModuleAst(youthSrc, youthPath, {
+        indexByText: manifest.indexByText,
+        extractProse: true,
+        compactStructure: true,
+        cursorRange: manifest.fileCursorRanges.get('events-youth.ts') ?? null,
+        idRange: { start: youthRange.start, end: youthRange.end - 1 },
+        expectedEventIds: manifest.eventIds,
+        sharedStringsMap: manifest.eventStringsMap,
+        eventWeightOverrides: manifest.eventWeightOverrides,
+      }),
+    ).toThrow(/eager ID count mismatch/);
+
+    const rawTuning = JSON.parse(
+      fs.readFileSync(path.resolve(sharedInvestorLifeDir, '../../data/investor-life/tuning.json'), 'utf-8'),
+    ) as { eventWeightOverrides: Record<string, number> };
+
+    resetEventCopyTableForTests();
+    registerEventCopyTable(manifest.table);
+    try {
+      const probes = [
+        { ...createInitialLifeState(20260417), age: 12, year: 2005, cashMan: 500, flags: ['allowance_ledger'] },
+        {
+          ...createInitialLifeState(20260418),
+          age: 36,
+          year: 2022,
+          cashMan: 5200,
+          krStockMan: 2400,
+          usStockMan: 3000,
+          otherDebtMan: 1500,
+          career: 'tech_it' as const,
+          housing: 'jeonse' as const,
+          flags: ['married', 'has_child', 'arc_leverage_active', 'margin_addicted'],
+        },
+        {
+          ...createInitialLifeState(20260419),
+          age: 72,
+          year: 2068,
+          cashMan: 12000,
+          bioAugmentLevel: 1,
+          career: 'retired' as const,
+          housing: 'owner' as const,
+          flags: ['pension_disciplined'],
+        },
+      ];
+
+      let idCursorFiles = 0;
+      let rkCount = 0;
+      let cfCount = 0;
+      const compactedOpenings: LifeEventDefinition[] = [];
+      let totalMatchedWeights = 0;
+
+      // Evaluate opening packs in canonical classic->modern order, and all 8 remaining packs in REVERSE order
+      // to prove __ilI per-file idStart is completely module-order-independent
+      const orderedFiles = [
+        ...manifest.files.filter((f) => path.basename(f).startsWith('opening-events-')).sort(),
+        ...manifest.files.filter((f) => !path.basename(f).startsWith('opening-events-')).sort().reverse(),
+      ];
+      for (const filePath of orderedFiles) {
+        const baseName = path.basename(filePath);
+        const src = fs.readFileSync(filePath, 'utf-8');
+        const modUrl = pathToFileURL(filePath).href;
+        const origExports = (await import(modUrl)) as Record<string, unknown>;
+        const origList = Object.values(origExports).flatMap((v) =>
+          Array.isArray(v) ? (v as LifeEventDefinition[]) : [],
+        );
+        const res = transformEventModuleAst(src, filePath, {
+          indexByText: manifest.indexByText,
+          extractProse: true,
+          compactStructure: true,
+          cursorRange: manifest.fileCursorRanges.get(baseName) ?? null,
+          idRange: manifest.fileIdRanges.get(baseName) ?? null,
+          expectedEventIds: manifest.eventIds,
+          sharedStringsMap: manifest.eventStringsMap,
+          eventWeightOverrides: manifest.eventWeightOverrides,
+        });
+        if (res.code.includes('__ilI')) idCursorFiles += 1;
+        rkCount += (res.code.match(/\b__ilRk\(/g) ?? []).length;
+        cfCount += (res.code.match(/\b__ilCf\(/g) ?? []).length;
+
+        const out = ts.transpileModule(res.code, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+          reportDiagnostics: true,
+        });
+        expect(out.diagnostics ?? []).toHaveLength(0);
+        const mod = { exports: {} as Record<string, unknown> };
+        const fakeReq = (spec: string) => {
+          if (spec === EVENT_STRINGS_VIRTUAL_ID) return { __ilS: manifest.eventStrings, __ilI: manifest.eventIds };
+          if (spec.includes('event-copy-runtime')) return { __ilText, __ilCursor };
+          if (spec.includes('event-pack-helpers')) return packHelpers;
+          if (spec.includes('event-pack-utils')) return packUtils;
+          if (spec.includes('choice-helpers')) return choiceHelpers;
+          if (spec.includes('era-context')) return eraContext;
+          if (spec.includes('relationships')) return relationships;
+          if (spec.includes('status-axes')) return statusAxes;
+          if (spec.includes('story-immersion')) return storyImmersion;
+          if (spec.includes('market-timeline-core')) return marketTimelineCore;
+          if (spec.includes('opening-events')) return { OPENING_CHILDHOOD_EVENTS: compactedOpenings };
+          return {};
+        };
+        new Function('exports', 'require', 'module', out.outputText)(mod.exports, fakeReq, mod);
+        const compList = Object.values(mod.exports).flatMap((v) =>
+          Array.isArray(v) ? (v as LifeEventDefinition[]) : [],
+        );
+        if (baseName.startsWith('opening-events-')) compactedOpenings.push(...compList);
+        expect(compList.length).toBe(origList.length);
+
+        for (let i = 0; i < origList.length; i += 1) {
+          const oe = origList[i]!;
+          const ce = compList[i]!;
+          expect(ce.id, `${baseName}[${i}] event id`).toBe(oe.id);
+          // Exact IEEE-754 effective weight parity
+          const origEffW = (oe.selectionWeight ?? 1) * (rawTuning.eventWeightOverrides[oe.id] ?? 1);
+          const compEffW =
+            (ce.selectionWeight ?? 1) * (manifest.prunedTuningConfig.eventWeightOverrides[ce.id] ?? 1);
+          expect(Object.is(compEffW, origEffW), `${oe.id} effective selection weight parity`).toBe(true);
+          if (rawTuning.eventWeightOverrides[oe.id] !== undefined) totalMatchedWeights += 1;
+
+          expect(ce.choices.length).toBe(oe.choices.length);
+          for (let ci = 0; ci < oe.choices.length; ci += 1) {
+            const oc = oe.choices[ci]!;
+            const cc = ce.choices[ci]!;
+            expect(cc.id, `${oe.id}[${ci}] choice id`).toBe(oc.id);
+            for (const st of probes) {
+              const oEff = typeof oc.effect === 'function' ? oc.effect(st, st.currentMarket) : oc.effect;
+              const cEff = typeof cc.effect === 'function' ? cc.effect(st, st.currentMarket) : cc.effect;
+              expect(cEff, `${oe.id}/${oc.id} effect parity`).toEqual(oEff);
+            }
+          }
+        }
+      }
+      expect(idCursorFiles).toBe(10);
+      expect(rkCount).toBeGreaterThanOrEqual(80);
+      expect(cfCount).toBeGreaterThanOrEqual(300);
+      expect(totalMatchedWeights).toBe(Object.keys(rawTuning.eventWeightOverrides).length);
+
+      // 4. AST safety: compound success/failure expressions inside rollDeterministicOutcome must stay on __ilRo (never slice invalid JS into __ilRk)
+      const compoundRollSrc = `
+        export const EDGE_EVENTS = [{
+          id: 'ev_edge_roll',
+          category: 'market',
+          minAge: 25,
+          maxAge: 50,
+          priority: 60,
+          title: '복합 성공식 안전성 테스트 제목',
+          description: '복합 성공식 안전성 테스트 설명입니다.',
+          choices: [{
+            id: 'ch_edge',
+            label: '복합 분기를 실행합니다.',
+            effect: (s: any, _m: any, ctx: any) => rollDeterministicOutcome({
+              state: s,
+              eventId: 'ev_edge_roll',
+              choiceId: 'ch_edge',
+              successProb: 0.5,
+              ctx,
+              success: ({ cashDeltaMan: 100, outcomeText: '첫 분기 성공 결과 문구입니다.' }) || ({ cashDeltaMan: 200, outcomeText: '대체 분기 성공 결과 문구입니다.' }),
+              failure: { cashDeltaMan: -50, outcomeText: '실패 결과 문구입니다.' },
+            }),
+          }],
+        }];
+      `;
+      const compoundRes = compactEventModuleStructureAst(compoundRollSrc, 'edge-roll.ts', {
+        hoistSharedStrings: true,
+      });
+      expect(compoundRes.code).toContain('__ilRo(');
+      expect(compoundRes.code).not.toContain('__ilRk(');
+      const compoundTranspiled = ts.transpileModule(compoundRes.code, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        reportDiagnostics: true,
+      });
+      expect(compoundTranspiled.diagnostics ?? []).toHaveLength(0);
+
+      // 5. generated-events.json non-empty fallback: plugin must NOT short-circuit generated-events-runtime.ts when declarative events exist
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'il-gen-nonempty-'));
+      try {
+        const tmpLib = path.join(tmpRoot, 'src/lib/investor-life');
+        const tmpData = path.join(tmpRoot, 'src/data/investor-life');
+        fs.mkdirSync(tmpLib, { recursive: true });
+        fs.mkdirSync(tmpData, { recursive: true });
+        fs.writeFileSync(path.join(tmpData, 'generated-events.json'), JSON.stringify([{ id: 'gen_1' }]));
+        const nonEmptyManifest = buildInvestorLifeEventCopyManifest(tmpLib);
+        expect(nonEmptyManifest.isGeneratedEventsEmpty).toBe(false);
+        const plugin = investorLifeEventCopyPlugin({ investorLifeDir: tmpLib });
+        plugin.configResolved({ command: 'build', build: { ssr: false }, base: '/', root: tmpRoot });
+        plugin.buildStart();
+        const rawGenRuntime = fs.readFileSync(path.join(sharedInvestorLifeDir, 'generated-events-runtime.ts'), 'utf-8');
+        const transformedGen = plugin.transform(
+          rawGenRuntime,
+          path.join(tmpLib, 'generated-events-runtime.ts'),
+          { ssr: false },
+        );
+        expect(transformedGen).toBeNull();
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    } finally {
+      resetEventCopyTableForTests();
+    }
+  });
+
+  it('Cycle 18 plugin split & Worker SSR isolation: <=550-line split modules, re-export parity, and share-og/share-codec-core Worker isolation', async () => {
+    const scriptsDir = fileURLToPath(new URL('../../../scripts', import.meta.url));
+    const pluginPath = path.join(scriptsDir, 'investor-life-event-copy-plugin.mjs');
+    const moduleAstPath = path.join(scriptsDir, 'investor-life-event-module-ast.mjs');
+    const pluginLines = fs.readFileSync(pluginPath, 'utf-8').split(/\r?\n/).length;
+    const moduleAstLines = fs.readFileSync(moduleAstPath, 'utf-8').split(/\r?\n/).length;
+    expect(pluginLines, 'investor-life-event-copy-plugin.mjs must stay <= 550 lines').toBeLessThanOrEqual(550);
+    expect(moduleAstLines, 'investor-life-event-module-ast.mjs must stay <= 550 lines').toBeLessThanOrEqual(550);
+
+    const [pluginMod, directMod] = await Promise.all([
+      import('../../../scripts/investor-life-event-copy-plugin.mjs'),
+      import('../../../scripts/investor-life-event-module-ast.mjs'),
+    ]);
+    expect(directMod.transformEventModuleAst).toBe(pluginMod.transformEventModuleAst);
+    expect(directMod.EVENT_STRINGS_VIRTUAL_ID).toBe(pluginMod.EVENT_STRINGS_VIRTUAL_ID);
+
+    // Worker SSR isolation: share-og.ts must not import share-codec.ts or avatar-diorama.ts barrel (keeps appearance-evolution & status-axes out of Worker SSR)
+    const shareDir = fileURLToPath(new URL('../src/lib/share', import.meta.url));
+    const shareOgSrc = fs.readFileSync(path.join(shareDir, 'share-og.ts'), 'utf-8');
+    expect(shareOgSrc).not.toMatch(/from\s+['"]\.\/share-codec\.js['"]/);
+    expect(shareOgSrc).not.toMatch(/from\s+['"]\.\.\/investor-life\/avatar-diorama\.js['"]/);
+
+    const shareCoreMod = await import('../src/lib/share/share-codec-core.js');
+    const shareCodecMod = await import('../src/lib/share/share-codec.js');
+    const sampleChallenge = {
+      kind: 'investor_life' as const,
+      seed: 24,
+      countryId: 'kr' as const,
+      lifeAxis: 'compound_investor' as const,
+      wealthBand: 'over_10eok' as const,
+      finalAge: 112,
+      finalNetWorthMan: 120000,
+      topPercentile: 5,
+      endReason: 'cyber_transcendence' as const,
+      avatar: { gender: 'female' as const, hair: 'bun' as const, faceDetail: 'hoop_earrings' as const },
+    };
+    expect(shareCoreMod.formatInvestorLifeChallengeUrl('https://roundfolio.net/', sampleChallenge)).toBe(
+      shareCodecMod.buildInvestorLifeChallengeUrl('https://roundfolio.net/', sampleChallenge),
+    );
+  });
+
+  it('Cycle 19: <=600L AST script splits, numeric _strList refs, array statsDelta, __ilY/__ilA/__ilD, shared __ilI/__ilS dict, diorama strings & helper parity', async () => {
+    // 1. All /investor-life build & AST scripts must stay <= 600 lines with clean re-export parity
+    const scriptsDir = fileURLToPath(new URL('../../../scripts', import.meta.url));
+    const ilScripts = fs
+      .readdirSync(scriptsDir)
+      .filter((f) => f.startsWith('investor-life-') && f.endsWith('.mjs'))
+      .sort();
+    expect(ilScripts.length).toBeGreaterThanOrEqual(8);
+    for (const f of ilScripts) {
+      const lineCount = fs.readFileSync(path.join(scriptsDir, f), 'utf-8').split(/\r?\n/).length;
+      expect(lineCount, `${f} must stay <= 600 lines`).toBeLessThanOrEqual(600);
+    }
+
+    const [compactMod, mapsMod, cursorMod, playProseMod, dioramaMod] = await Promise.all([
+      import('../../../scripts/investor-life-event-compact-ast.mjs'),
+      import('../../../scripts/investor-life-event-compact-maps.mjs'),
+      import('../../../scripts/investor-life-event-cursor-ast.mjs'),
+      import('../../../scripts/investor-life-play-prose-ast.mjs'),
+      import('../../../scripts/investor-life-diorama-compact.mjs'),
+    ]);
+    expect(compactMod.PACK_HELPER_IMPORT_ORDER).toBe(mapsMod.PACK_HELPER_IMPORT_ORDER);
+    expect(compactMod.compactCursorChoicesAst).toBe(cursorMod.compactCursorChoicesAst);
+    expect(compactMod.collectEligibleEventStrings).toBe(playProseMod.collectEligibleEventStrings);
+    expect(cursorMod.transformPlayRuntimeProseAst).toBe(playProseMod.transformPlayRuntimeProseAst);
+    expect(cursorMod.encodeCompactIdTable).toBe(playProseMod.encodeCompactIdTable);
+
+    // 2. Shared __ilI + __ilS token-dictionary roundtrip parity
+    const manifest = getSharedManifest();
+    const tableEnc = playProseMod.encodeCompactIdTable(manifest.eventIds, manifest.eventStrings);
+    const decodePacked = (str: string) =>
+      tableEnc.dict.length === 0
+        ? str.split(' ')
+        : str
+            .replace(/[!#$%&'()*+,.;<=>?@[\]^`{|}~]/g, (c: string) => tableEnc.dict[tableEnc.codes.indexOf(c)]!)
+            .split(' ');
+    expect(decodePacked(tableEnc.encoded)).toEqual(manifest.eventIds);
+    expect(typeof tableEnc.encodedExtra).toBe('string');
+    expect(decodePacked(tableEnc.encodedExtra!)).toEqual(manifest.eventStrings);
+    expect(manifest.dioramaStrings.length).toBeGreaterThan(20);
+    expect(dioramaMod.DIORAMA_STRINGS_VIRTUAL_ID).toBe('\0il-diorama-strings');
+
+    // 3. __ilY (both < and negative >=), __ilA, __ilD, 1-arg __ilCf, numeric _strList refs, array statsDelta
+    const { __ilA, __ilCf, __ilD, __ilF, __ilUse, __ilY } = packHelpers;
+    const dummyStrs = ['married', 'has_child', 'tech_it', 'arc_startup_s2_crunch', 'arc_startup', 'us_stock'];
+    const seq = ['v0', 'v1', 'v2', 'a0', 'a1', 'd0', 'd1', 'lbl', 'out', 'lbl2', 'out2'];
+    let cur = 0;
+    const next = () => seq[cur++]!;
+    const take = (n: number) => Array.from({ length: n }, next);
+    __ilUse([next, take], ['ch_auto_1', 'ch_auto_2'], 0, dummyStrs);
+
+    const yFn = __ilY(1975, -2010);
+    expect(yFn(null, { year: 1960 })).toBe('v0');
+    expect(yFn(null, { year: 2010 })).toBe('v1');
+    expect(yFn(null, { year: 1995 })).toBe('v2');
+
+    const aFn = __ilA(-45);
+    expect(aFn({ age: 50 })).toBe('a0');
+    expect(aFn({ age: 30 })).toBe('a1');
+
+    const dFn = __ilD(100);
+    expect(dFn({ otherDebtMan: 80, mortgageDebtMan: 50 })).toBe('d0');
+    expect(dFn({ otherDebtMan: 50, mortgageDebtMan: 50 })).toBe('d1');
+
+    const cf1 = __ilCf((o: unknown) => () => __ilFx({ s: [2, '', -1, 4], f: 0, F: [1], k: 2, q: __ilSe(3, 4, 2, 3), o }));
+    expect(cf1.id).toBe('ch_auto_1');
+    expect(cf1.label).toBe('lbl');
+    const eff1 = (cf1.effect as () => Record<string, unknown>)();
+    expect(eff1).toEqual({
+      statsDelta: { career: 2, literacy: 0, health: -1, happiness: 4 },
+      addFlags: ['married'],
+      removeFlags: ['has_child'],
+      setCareer: 'tech_it',
+      scheduleEvent: { eventId: 'arc_startup_s2_crunch', arcId: 'arc_startup', delayYears: 2, windowYears: 3 },
+      outcomeText: 'out',
+    });
+    expect(__ilF({ flags: ['married'] }, 0)).toBe(true);
+    expect(__ilF({ flags: ['married'] }, 1)).toBe(false);
+    expect(__ilF({ flags: ['married'] }, 'married')).toBe(true);
+
+    // 4. era-context compacted young/native age tables & pure ID arrays parity
+    expect(eraContext.LIFE_AXIS_IDS).toEqual(Object.keys(eraContext.LIFE_AXIS_LABELS));
+    expect(eraContext.WEALTH_BAND_IDS).toEqual(Object.keys(eraContext.WEALTH_BAND_LABELS));
+    expect(eraContext.formatKoreanYoungAge(7)).toBe('7세');
+    expect(eraContext.formatKoreanYoungAge(8)).toBe('여덟 살');
+    expect(eraContext.formatKoreanYoungAge(14)).toBe('열네 살');
+    expect(eraContext.formatKoreanYoungAge(14, 'short')).toBe('열넷');
+    expect(eraContext.formatKoreanYoungAge(19, 'short')).toBe('열아홉');
+    expect(eraContext.formatKoreanYoungAge(13, 'short')).toBe('13세');
+    expect(eraContext.formatKoreanYoungAge(20, 'short')).toBe('20세');
+    expect(eraContext.formatKoreanYoungAge(22)).toBe('스물두 살');
+    expect(eraContext.formatKoreanYoungAge(23)).toBe('23세');
+    expect(eraContext.formatKoreanNativeAgeBand(29)).toBe('29세');
+    expect(eraContext.formatKoreanNativeAgeBand(30)).toBe('서른');
+    expect(eraContext.formatKoreanNativeAgeBand(72)).toBe('일흔 초반');
+    expect(eraContext.formatKoreanNativeAgeBand(75)).toBe('일흔 중반');
+    expect(eraContext.formatKoreanNativeAgeBand(99)).toBe('아흔 후반');
+    expect(eraContext.formatKoreanNativeAgeBand(100)).toBe('백 세');
+    expect(eraContext.formatKoreanNativeAgeBand(102)).toBe('102세');
+
+    // 5. decodeEventCopyPayload strict validation parity after Map -> indexOf compaction
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'xx', a: '01', d2: '다라', t: 'a' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'a', a: '01', d2: '다', t: 'a' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'x', a: '00', d2: '다', t: 'a' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'x', a: '01', d2: '다', t: 'x' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'x', a: '01', d2: '다', t: 'x1' }, 1)).toBeNull();
+    expect(decodeEventCopyPayload({ v: 1, k: 'ab', d: '가나', p: 'x', a: '01', d2: '다', t: 'x0a' }, 1)).toEqual(['다가']);
+
+    // 6. story-immersion compacted foreshadow suffix & chapter parity
+    expect(storyImmersion.LIFE_CHAPTERS).toHaveLength(5);
+    expect(storyImmersion.LIFE_CHAPTERS[0]).toEqual({
+      index: 1,
+      label: '제1장 유년과 성장',
+      subtitle: '세상을 처음 배우며 바탕을 다지는 시절',
+    });
+    expect(storyImmersion.SCHEDULED_FORESHADOW_KEYS).toHaveLength(29);
+    const probeState = {
+      ...createInitialLifeState(20260401),
+      age: 35,
+      year: 2020,
+      scheduledEvents: [
+        { eventId: 'arc_startup_s3_inflection', arcId: 'arc_startup', targetAge: 39, maxAge: 42 },
+      ],
+    };
+    expect(storyImmersion.deriveActiveForeshadowing(probeState)).toBe('사업 확장과 매각 갈림길 다가옴');
+    expect(
+      storyImmersion.deriveActiveForeshadowing({
+        ...probeState,
+        scheduledEvents: [{ eventId: 'arc_startup_s4_settlement', arcId: 'arc_startup', targetAge: 36, maxAge: 42 }],
+      }),
+    ).toBe('창업 최종 결산 앞두고 있음 (곧 분기)');
+    expect(
+      storyImmersion.deriveActiveForeshadowing({
+        ...probeState,
+        scheduledEvents: [{ eventId: 'arc_family_s2_strain', arcId: 'arc_family', targetAge: 40, maxAge: 45 }],
+      }),
+    ).toBe('가족 돌봄 비용과 시간 부담 누적 중');
+
+    // 7. Adversarial AST guard: empty cursorRange ({ start: 5, end: 5 }) + sharedStringsMap must NOT emit unbound numeric _strList refs
+    const emptyRangeSrc = `
+      export const EMPTY_CURSOR_EVENTS = [{
+        id: 'ev_empty_cur',
+        category: 'life',
+        minAge: 25,
+        maxAge: 40,
+        priority: 50,
+        title: '짧음',
+        description: '짧음',
+        condition: (s: { flags: readonly string[] }) => s.flags.includes('married'),
+        choices: [{
+          id: 'ch_empty_1',
+          label: '선택',
+          effect: {
+            addFlags: ['married'],
+            setCareer: 'tech_it',
+            outcomeText: '짧음',
+          },
+        }],
+      }];
+    `;
+    const emptyStrs = ['married', 'tech_it'];
+    const emptyStrMap = new Map(emptyStrs.map((s, i) => [s, i]));
+    const emptyRes = transformEventModuleAst(emptyRangeSrc, 'empty-cursor.ts', {
+      extractProse: true,
+      compactStructure: true,
+      cursorRange: { start: 5, end: 5 },
+      sharedStringsMap: emptyStrMap,
+    });
+    expect(emptyRes.code).not.toContain('__ilUse(');
+    expect(emptyRes.code).toContain('__ilS[0]');
+    expect(emptyRes.code).toContain('__ilS[1]');
+    // Execute with fresh empty _strList = [] to prove zero undefined corruption
+    __ilUse([() => '', () => []], [], 0, []);
+    const emptyOut = ts.transpileModule(emptyRes.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(emptyOut.diagnostics ?? []).toHaveLength(0);
+    const emptyMod = { exports: {} as Record<string, unknown> };
+    new Function('exports', 'require', 'module', emptyOut.outputText)(
+      emptyMod.exports,
+      (spec: string) => {
+        if (spec === EVENT_STRINGS_VIRTUAL_ID) return { __ilS: emptyStrs };
+        if (spec.includes('event-pack-helpers')) return packHelpers;
+        return {};
+      },
+      emptyMod,
+    );
+    const emptyEv = (emptyMod.exports.EMPTY_CURSOR_EVENTS as Array<Record<string, unknown>>)[0]!;
+    expect((emptyEv.condition as (s: { flags: string[] }) => boolean)({ flags: ['married'] })).toBe(true);
+    expect(((emptyEv.choices as Array<Record<string, unknown>>)[0]!.effect as Record<string, unknown>)).toEqual({
+      addFlags: ['married'],
+      setCareer: 'tech_it',
+      outcomeText: '짧음',
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR } from './appearance-evolution.js';
+import { hashBirthUint as hashUint } from './birth-backdrop.js';
 import type {
   AvatarCustomization,
   AvatarFaceDetailId,
@@ -16,7 +17,7 @@ export const AVATAR_GENDER_OPTIONS: readonly AvatarOptionMeta<AvatarGenderId>[] 
   { id: 'female', label: '여성' },
 ] as const;
 
-export const AVATAR_GENDER_IDS: readonly AvatarGenderId[] = AVATAR_GENDER_OPTIONS.map((o) => o.id);
+export const AVATAR_GENDER_IDS: readonly AvatarGenderId[] = ['male', 'female'] as const;
 
 export const AVATAR_HAIR_OPTIONS: readonly AvatarOptionMeta<AvatarHairId>[] = [
   { id: 'short', label: '짧은 머리' },
@@ -113,33 +114,39 @@ export const FEMALE_FACE_DETAIL_IDS: readonly AvatarFaceDetailId[] = [
 ] as const;
 
 const HAIR_META_BY_ID: Readonly<Record<AvatarHairId, AvatarOptionMeta<AvatarHairId>>> =
-  Object.fromEntries(AVATAR_HAIR_OPTIONS.map((o) => [o.id, o])) as Record<
-    AvatarHairId,
-    AvatarOptionMeta<AvatarHairId>
-  >;
+  /*#__PURE__*/ (() =>
+    Object.fromEntries(AVATAR_HAIR_OPTIONS.map((o) => [o.id, o])) as Record<
+      AvatarHairId,
+      AvatarOptionMeta<AvatarHairId>
+    >)();
 
 const FACE_META_BY_ID: Readonly<Record<AvatarFaceDetailId, AvatarOptionMeta<AvatarFaceDetailId>>> =
-  Object.fromEntries(AVATAR_FACE_DETAIL_OPTIONS.map((o) => [o.id, o])) as Record<
-    AvatarFaceDetailId,
-    AvatarOptionMeta<AvatarFaceDetailId>
-  >;
+  /*#__PURE__*/ (() =>
+    Object.fromEntries(AVATAR_FACE_DETAIL_OPTIONS.map((o) => [o.id, o])) as Record<
+      AvatarFaceDetailId,
+      AvatarOptionMeta<AvatarFaceDetailId>
+    >)();
 
-export const MALE_HAIR_OPTIONS: readonly AvatarOptionMeta<AvatarHairId>[] =
-  MALE_PREFERRED_HAIR_IDS.map((id) => HAIR_META_BY_ID[id]);
+export const MALE_HAIR_OPTIONS: readonly AvatarOptionMeta<AvatarHairId>[] = /*#__PURE__*/ (() =>
+  MALE_PREFERRED_HAIR_IDS.map((id) => HAIR_META_BY_ID[id]))();
 
-export const FEMALE_HAIR_OPTIONS: readonly AvatarOptionMeta<AvatarHairId>[] =
-  FEMALE_PREFERRED_HAIR_IDS.map((id) => HAIR_META_BY_ID[id]);
+export const FEMALE_HAIR_OPTIONS: readonly AvatarOptionMeta<AvatarHairId>[] = /*#__PURE__*/ (() =>
+  FEMALE_PREFERRED_HAIR_IDS.map((id) => HAIR_META_BY_ID[id]))();
 
 export const MALE_FACE_DETAIL_OPTIONS: readonly AvatarOptionMeta<AvatarFaceDetailId>[] =
-  MALE_FACE_DETAIL_IDS.map((id) => FACE_META_BY_ID[id]);
+  /*#__PURE__*/ (() => MALE_FACE_DETAIL_IDS.map((id) => FACE_META_BY_ID[id]))();
 
 export const FEMALE_FACE_DETAIL_OPTIONS: readonly AvatarOptionMeta<AvatarFaceDetailId>[] =
-  FEMALE_FACE_DETAIL_IDS.map((id) => FACE_META_BY_ID[id]);
+  /*#__PURE__*/ (() => FEMALE_FACE_DETAIL_IDS.map((id) => FACE_META_BY_ID[id]))();
 
-export const AVATAR_HAIR_IDS: readonly AvatarHairId[] = AVATAR_HAIR_OPTIONS.map((o) => o.id);
-export const AVATAR_FACE_DETAIL_IDS: readonly AvatarFaceDetailId[] = AVATAR_FACE_DETAIL_OPTIONS.map(
-  (o) => o.id,
-);
+export const AVATAR_HAIR_IDS: readonly AvatarHairId[] =
+  'short dandy parted comma pomade two_block curly wolf buzz bob long wavy_long ponytail half_up bun twin_tails braid pixie'.split(
+    ' ',
+  ) as AvatarHairId[];
+export const AVATAR_FACE_DETAIL_IDS: readonly AvatarFaceDetailId[] =
+  'none blush eyelashes pearl_earrings hoop_earrings hairpin glasses horn_glasses half_rim sunglasses thick_brows stubble mustache beard freckles mole bandaid'.split(
+    ' ',
+  ) as AvatarFaceDetailId[];
 
 export const DEFAULT_AVATAR_CUSTOMIZATION: Readonly<AvatarCustomization> = {
   gender: 'male',
@@ -224,13 +231,6 @@ export function sanitizeAvatarCustomization(
     ? input.faceDetail
     : fallback.faceDetail;
   return { gender, hair, faceDetail };
-}
-
-function hashUint(seed: number, salt: number): number {
-  let x = ((seed >>> 0) ^ (salt >>> 0)) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  return (x ^ (x >>> 16)) >>> 0;
 }
 
 export function hashStringSeed(input: string): number {

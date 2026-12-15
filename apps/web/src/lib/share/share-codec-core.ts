@@ -131,3 +131,30 @@ export function buildHomeSectorFlowShareUrl(origin: string, period: SectorFlowPe
     period === '1d' || period === '1w' || period === '1m' ? period : '1d';
   return `${cleanShareOrigin(origin)}/?sh=1&fp=${safePeriod}`;
 }
+
+export function formatInvestorLifeChallengeUrl(
+  origin: string,
+  challenge: InvestorLifeChallengeShare,
+): string {
+  const base = `${cleanShareOrigin(origin)}/investor-life`;
+  const sp = new URLSearchParams({
+    seed: String(clampShareInt(challenge.seed, 1, 4_294_967_295)),
+    la: challenge.lifeAxis,
+    wb: challenge.wealthBand,
+    fa: String(clampShareInt(challenge.finalAge, 1, 150)),
+    nw: String(clampShareInt(challenge.finalNetWorthMan, -500_000, 50_000_000)),
+    tp: String(clampShareInt(challenge.topPercentile, 1, 99)),
+  });
+  if (challenge.endReason) {
+    sp.set('er', challenge.endReason);
+  }
+  if (challenge.countryId) {
+    sp.set('cid', challenge.countryId);
+  }
+  if (challenge.avatar) {
+    sp.set('ag', challenge.avatar.gender);
+    sp.set('ah', challenge.avatar.hair);
+    sp.set('af', challenge.avatar.faceDetail);
+  }
+  return `${base}?${sp.toString()}`;
+}

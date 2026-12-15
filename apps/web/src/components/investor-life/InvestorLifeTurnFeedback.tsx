@@ -229,16 +229,7 @@ export function InvestorLifeResultBeatCard({
   getStatDisplay: (key: keyof LifeStats) => { label: string; shortLabel: string };
   onDismiss: () => void;
 }) {
-  const breakdownParts = buildTurnDeltaBreakdownParts({
-    fromYear: beat.fromYear ?? beat.year,
-    toYear: beat.toYear,
-    yearsElapsed: beat.yearsElapsed,
-    toAge: beat.toAge,
-    netWorthDeltaMan: beat.netWorthDeltaMan,
-    choiceNetWorthDeltaMan: beat.choiceNetWorthDeltaMan,
-    marketCompoundDeltaMan: beat.marketCompoundDeltaMan,
-    cashflowDeltaMan: beat.cashflowDeltaMan,
-  });
+  const breakdownParts = buildTurnDeltaBreakdownParts(beat);
 
   const hasLedgerRow =
     beat.netWorthDeltaMan !== 0 ||

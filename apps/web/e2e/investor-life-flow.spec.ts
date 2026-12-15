@@ -5518,4 +5518,570 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       await context.close();
     }
   });
+
+  test('UI RSI Cycle 15: 2027-2150 future/bio live venues (light/dark), growth album modal spacing & 320px ergonomics, and PNG share-card parity', async ({
+    browser,
+  }) => {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+      await page.addInitScript((t: 'light' | 'dark') => {
+        localStorage.setItem('sor-theme', t);
+      }, theme);
+
+      // seed=4 starts in 2012 -> adult hub opens immediately in 2032 (future AI era) and runs into 2056+ bio era
+      await page.goto('/investor-life?seed=4');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('il-birth-year')).toHaveText('2012');
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+      for (let step = 0; step < 12; step += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible().catch(() => false)) break;
+        const beatBtn = page.getByTestId('il-result-beat-continue');
+        if (await beatBtn.isVisible().catch(() => false)) {
+          await beatBtn.click();
+          continue;
+        }
+        const choiceBtn = page.getByTestId('il-choice-0');
+        if (await choiceBtn.isVisible().catch(() => false)) {
+          await choiceBtn.click();
+          continue;
+        }
+        await page.waitForTimeout(50);
+      }
+
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      const hubYear = Number.parseInt(
+        ((await page.getByTestId('il-year-display').textContent()) ?? '').replace(/\D+/g, ''),
+        10,
+      );
+      expect(hubYear, `seed=4 adult hub year in ${theme}`).toBeGreaterThanOrEqual(2032);
+      await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-stage-era-tier', 'future');
+
+      // Enter future market_floor via growth_study_finance and verify futuristic holo-dome stage with zero SVG <text>
+      const directTile = page.getByTestId('il-hub-action-growth_study_finance');
+      if (await directTile.isVisible().catch(() => false)) {
+        await directTile.click();
+      } else {
+        await page.getByTestId('il-hub-more-toggle').click();
+        await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+        await page.getByTestId('il-hub-action-growth_study_finance').click();
+      }
+      await expect(page.locator('[data-il-venue-backdrop="market_floor"]')).toBeVisible();
+      await expect(page.locator('[data-il-manual-quote-board="true"]')).toHaveCount(0);
+
+      const futureStageAudit = await page.evaluate(() => ({
+        isDark: document.documentElement.classList.contains('dark'),
+        svgTexts: document.querySelectorAll('[data-testid="il-diorama-stage"] svg text').length,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      }));
+      expect(futureStageAudit.isDark, theme).toBe(theme === 'dark');
+      expect(futureStageAudit.svgTexts, theme).toBe(0);
+      expect(futureStageAudit.overflowX, theme).toBeLessThanOrEqual(1);
+
+      // Complete run to Epilogue and verify Growth Album Modal spacing at 1280px & compact layout at 320px + PNG share card
+      for (let step = 0; step < 160; step += 1) {
+        if (await page.getByTestId('il-ending-title').isVisible().catch(() => false)) break;
+        const beatBtn = page.getByTestId('il-result-beat-continue');
+        if (await beatBtn.isVisible().catch(() => false)) {
+          await beatBtn.click();
+          continue;
+        }
+        const choiceBtn = page.getByTestId('il-choice-0');
+        if (await choiceBtn.isVisible().catch(() => false)) {
+          await choiceBtn.click();
+          continue;
+        }
+        const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+        if (await skipOverlay.isVisible().catch(() => false)) {
+          await skipOverlay.click({ force: true });
+          continue;
+        }
+        const hubBtn = page.locator('[data-testid="il-hub-tile-grid"] > button:not([disabled])').first();
+        if (await hubBtn.isVisible().catch(() => false)) {
+          await hubBtn.click();
+          continue;
+        }
+        await page.waitForTimeout(50);
+      }
+
+      await expect(page.getByTestId('il-ending-title')).toBeVisible({ timeout: 10_000 });
+      const firstAlbumCut = page.locator('[data-testid^="il-album-cut-"]').first();
+      await expect(firstAlbumCut).toBeVisible();
+      await firstAlbumCut.click();
+      await expect(page.getByTestId('il-album-modal')).toBeVisible();
+
+      // Desktop >=640px must preserve whitespace in "이전 시절" and "다음 시절" (not collapsed "이전시절")
+      const modalTexts = await page.evaluate(() => ({
+        prev: (document.querySelector('[data-testid="il-album-modal-prev"]')?.textContent ?? '').trim(),
+        next: (document.querySelector('[data-testid="il-album-modal-next"]')?.textContent ?? '').trim(),
+      }));
+      expect(modalTexts.prev, `album modal prev label in ${theme}`).toBe('이전 시절');
+      expect(modalTexts.next, `album modal next label in ${theme}`).toBe('다음 시절');
+
+      // Mobile 320px album modal & epilogue card header stay overflow-free
+      await page.setViewportSize({ width: 320, height: 568 });
+      const mobileModalAudit = await page.evaluate(() => {
+        const sheet = document.querySelector('[data-il-album-sheet]')?.getBoundingClientRect();
+        return {
+          overflowX: document.documentElement.scrollWidth - window.innerWidth,
+          sheetFitsViewport: Boolean(sheet && sheet.left >= 0 && sheet.right <= window.innerWidth + 1),
+        };
+      });
+      expect(mobileModalAudit.overflowX, `320px modal overflow in ${theme}`).toBeLessThanOrEqual(1);
+      expect(mobileModalAudit.sheetFitsViewport, `320px modal fits viewport in ${theme}`).toBe(true);
+      await page.getByTestId('il-album-modal-close').click();
+      await expect(page.getByTestId('il-album-modal')).toHaveCount(0);
+
+      // Verify PNG share card download triggers cleanly without runtime/canvas errors on light pass
+      if (theme === 'light') {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        const [download] = await Promise.all([
+          page.waitForEvent('download', { timeout: 10_000 }),
+          page.getByTestId('il-download-png-btn').click(),
+        ]);
+        expect(download.suggestedFilename()).toMatch(/^round-life-\d{4}-\d+y-.+\.png$/);
+      }
+
+      expect(consoleErrors, theme).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('UI RSI Cycle 16: 1988-2026 modern transition (seed=24) light/dark stage, 320x568 & 844x390 responsive ergonomics, and production compacted runtime', async ({
+    browser,
+  }) => {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+      await page.addInitScript((t: 'light' | 'dark') => {
+        localStorage.setItem('sor-theme', t);
+      }, theme);
+
+      // seed=24 spawns birthYear=1974 -> reaches age 20 in 1994 (PC통신·CRT modern transition era)
+      await page.goto('/investor-life?seed=24');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('il-birth-year')).toHaveText('1974');
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+
+      for (let step = 0; step < 12; step += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible().catch(() => false)) break;
+        const beatBtn = page.getByTestId('il-result-beat-continue');
+        if (await beatBtn.isVisible().catch(() => false)) {
+          await beatBtn.click();
+          continue;
+        }
+        const choiceBtn = page.getByTestId('il-choice-0');
+        if (await choiceBtn.isVisible().catch(() => false)) {
+          await choiceBtn.click();
+          continue;
+        }
+        await page.waitForTimeout(50);
+      }
+
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      const hubYear = Number.parseInt(
+        ((await page.getByTestId('il-year-display').textContent()) ?? '').replace(/\D+/g, ''),
+        10,
+      );
+      expect(hubYear, `seed=24 adult hub year in ${theme}`).toBeGreaterThanOrEqual(1992);
+      expect(hubYear, `seed=24 adult hub year in ${theme}`).toBeLessThanOrEqual(2004);
+      await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute('data-stage-era-tier', 'modern');
+
+      // Enter a modern external venue (office via career_work_hard or market_floor via growth_study_finance) and audit zero <text>
+      const tryAction = async (id: string) => {
+        const direct = page.getByTestId(`il-hub-action-${id}`);
+        if (await direct.isVisible().catch(() => false)) {
+          await direct.click();
+          return true;
+        }
+        return false;
+      };
+      if (!(await tryAction('career_work_hard')) && !(await tryAction('growth_study_finance'))) {
+        await page.getByTestId('il-hub-more-toggle').click();
+        await expect(page.getByTestId('il-hub-more-sheet')).toBeVisible();
+        if (!(await tryAction('career_work_hard'))) {
+          await page.getByTestId('il-hub-action-growth_study_finance').click();
+        }
+      }
+      await expect(page.locator('[data-il-venue-backdrop]')).toBeVisible();
+
+      // Check both 320x568 portrait and 844x390 landscape responsive ergonomics on modern transition stage
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(vp);
+        const vpAudit = await page.evaluate(() => {
+          const svg = document.querySelector('[data-testid="il-diorama-stage"] svg');
+          const r = svg?.getBoundingClientRect();
+          return {
+            isDark: document.documentElement.classList.contains('dark'),
+            svgTexts: svg ? svg.querySelectorAll('text').length : -1,
+            svgWidth: r?.width ?? 0,
+            svgHeight: r?.height ?? 0,
+            overflowX: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(vpAudit.isDark, `${theme} ${vp.width}x${vp.height}`).toBe(theme === 'dark');
+        expect(vpAudit.svgTexts, `${theme} ${vp.width}x${vp.height}`).toBe(0);
+        expect(vpAudit.svgWidth, `${theme} ${vp.width}x${vp.height}`).toBeGreaterThan(150);
+        expect(vpAudit.svgHeight, `${theme} ${vp.width}x${vp.height}`).toBeGreaterThan(120);
+        expect(vpAudit.overflowX, `${theme} ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+      }
+
+      // Run through to Epilogue on light pass to verify compacted production runtime + PNG share-card export end-to-end
+      if (theme === 'light') {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        for (let step = 0; step < 160; step += 1) {
+          if (await page.getByTestId('il-ending-title').isVisible().catch(() => false)) break;
+          const beatBtn = page.getByTestId('il-result-beat-continue');
+          if (await beatBtn.isVisible().catch(() => false)) {
+            await beatBtn.click();
+            continue;
+          }
+          const choiceBtn = page.getByTestId('il-choice-0');
+          if (await choiceBtn.isVisible().catch(() => false)) {
+            await choiceBtn.click();
+            continue;
+          }
+          const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+          if (await skipOverlay.isVisible().catch(() => false)) {
+            await skipOverlay.click({ force: true });
+            continue;
+          }
+          const hubBtn = page.locator('[data-testid="il-hub-tile-grid"] > button:not([disabled])').first();
+          if (await hubBtn.isVisible().catch(() => false)) {
+            await hubBtn.click();
+            continue;
+          }
+          await page.waitForTimeout(50);
+        }
+        await expect(page.getByTestId('il-ending-title')).toBeVisible({ timeout: 10_000 });
+        const [download] = await Promise.all([
+          page.waitForEvent('download', { timeout: 10_000 }),
+          page.getByTestId('il-download-png-btn').click(),
+        ]);
+        expect(download.suggestedFilename()).toMatch(/^round-life-\d{4}-\d+y-.+\.png$/);
+      }
+
+      expect(consoleErrors, theme).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('UI RSI Cycle 18: bio_longevity tall-hair challenge portrait (80x80 light/dark zero clipping) & SSR hydration parity', async ({
+    browser,
+  }) => {
+    const challengeQuery =
+      '/investor-life?seed=24&la=compound_investor&wb=over_10eok&fa=112&nw=120000&tp=5&er=cyber_transcendence&ag=female&ah=bun&af=hoop_earrings';
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+      await page.addInitScript((t: 'light' | 'dark') => {
+        localStorage.setItem('sor-theme', t);
+      }, theme);
+
+      await page.goto(challengeQuery);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+      await expect(page.getByTestId('il-challenge-banner')).toBeVisible();
+      const chalPort = page.getByTestId('il-challenge-portrait');
+      await expect(chalPort).toBeVisible();
+      await expect(chalPort).toHaveAttribute('data-age-stage', 'bio_longevity');
+      await expect(chalPort).toHaveAttribute('data-avatar-hair', 'bun');
+      await expect(chalPort).toHaveAttribute('data-avatar-face', 'hoop_earrings');
+
+      const birthPort = page.getByTestId('il-birth-portrait');
+      await expect(birthPort).toBeVisible();
+      await expect(birthPort).toHaveAttribute('data-age-stage', 'baby');
+
+      // Measure actual rendered SVG bounding boxes inside both 80x80 portrait clip frames
+      const clipAudit = await page.evaluate(() => {
+        const inspect = (testId: string) => {
+          const svg = document.querySelector(`[data-testid="${testId}"]`) as SVGSVGElement | null;
+          if (!svg) return null;
+          const sr = svg.getBoundingClientRect();
+          const sx = 80 / sr.width;
+          const sy = 80 / sr.height;
+          const charGroup = svg.querySelector('g[clip-path]')?.children[2] as SVGGElement | undefined;
+          let minX = 999;
+          let maxX = -999;
+          let minY = 999;
+          if (charGroup) {
+            for (const el of charGroup.querySelectorAll('path, circle, ellipse, rect, line')) {
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 && r.height === 0) continue;
+              const y1 = (r.top - sr.top) * sy;
+              if (y1 >= 50) continue;
+              const x1 = (r.left - sr.left) * sx;
+              const x2 = (r.right - sr.left) * sx;
+              minX = Math.min(minX, x1);
+              maxX = Math.max(maxX, x2);
+              minY = Math.min(minY, y1);
+            }
+          }
+          return { minX, maxX, minY, isDark: document.documentElement.classList.contains('dark') };
+        };
+        return {
+          chal: inspect('il-challenge-portrait'),
+          birth: inspect('il-birth-portrait'),
+        };
+      });
+
+      expect(clipAudit.chal?.isDark, theme).toBe(theme === 'dark');
+      expect(clipAudit.chal!.minY, `bio bun top clearance (${theme})`).toBeGreaterThanOrEqual(6);
+      expect(clipAudit.chal!.minX, `bio aura left clearance (${theme})`).toBeGreaterThanOrEqual(7);
+      expect(clipAudit.chal!.maxX, `bio aura right clearance (${theme})`).toBeLessThanOrEqual(73);
+      expect(clipAudit.birth!.minY, `baby sprout top clearance (${theme})`).toBeGreaterThanOrEqual(10);
+
+      // Verify collapsed archive toggle stays interactive after SSR-guarded drawer hydration
+      await page.getByTestId('il-archive-toggle').click();
+      await expect(page.getByTestId('il-archive-list')).toBeVisible();
+
+      expect(consoleErrors, theme).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('UI RSI Cycle 19: full-epilogue visual polish (stats break-keep, milestone age dedup, 2-col archive bottom alignment, scroll-aware fade & mobile touch ergonomics)', async ({
+    browser,
+  }) => {
+    const challengeQuery =
+      '/investor-life?seed=20260401&la=compound_investor&wb=over_10eok&fa=84&nw=185000&tp=8&ag=female&ah=bun&af=pearl_earrings&er=natural_passing';
+    const seedArchiveRecords = Array.from({ length: 25 }, (_, i) => ({
+      id: `life_c19_seed_${i}`,
+      runSignature: `c19:${i}:natural_passing`,
+      savedAt: new Date(Date.UTC(2026, 11, 1 + (i % 14))).toISOString(),
+      seed: 19700101 + i * 101,
+      birthYear: 1965 + (i % 35),
+      finalYear: 2045 + (i % 35),
+      birthCityName: i % 3 === 0 ? '서울 강남구' : i % 3 === 1 ? '부산 해운대구' : '강원 춘천시',
+      birthTier: i % 2 === 0 ? 'middle' : 'lower',
+      cohortLabel: `${1965 + (i % 35)}년생`,
+      finalAge: 74 + (i % 24),
+      endReason: 'natural_passing',
+      lifespanLabel: `${74 + (i % 24)}세 자연 완주`,
+      characterName: i % 2 === 0 ? `김민수${i + 1}` : `박지연${i + 1}`,
+      title: i % 2 === 0 ? '시간을 견딘 복리의 삶' : '조용히 한 평생을 건넌 기록',
+      subtitle: '기록 부제',
+      legacyLine:
+        i % 2 === 0
+          ? '긴 세월 흔들리는 장세를 건너며 가족과 자산을 함께 지켜 냈습니다. 은퇴 뒤에도 무리 없는 현금흐름을 유지했습니다.'
+          : '소박한 살림을 지켜냈습니다.',
+      finalNetWorthMan: (i - 3) * 14500,
+      lifeAxis: i % 2 === 0 ? 'compound_investor' : 'ordinary_steady',
+      lifeAxisLabel: i % 2 === 0 ? '장기 복리 투자' : '평범한 일상 완주',
+      wealthBand: i < 3 ? 'debt' : '3_to_6eok',
+      turnCount: 44 + (i % 14),
+      bioAugmentLevel: 0,
+      avatar: { gender: i % 2 === 0 ? 'male' : 'female', hair: i % 2 === 0 ? 'dandy' : 'bun', faceDetail: 'none' },
+    }));
+
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
+      const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+      await page.addInitScript(
+        ({ t, recs }) => {
+          localStorage.setItem('sor-theme', t);
+          localStorage.setItem('round-investor-life-archive-v2', JSON.stringify({ version: 2, records: recs }));
+        },
+        { t: theme, recs: seedArchiveRecords },
+      );
+
+      await page.goto(challengeQuery);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await page.getByTestId('il-start-life-btn').click();
+
+      let pickTurn = 0;
+      for (let step = 0; step < 360; step += 1) {
+        if (await page.getByTestId('il-ending-title').isVisible().catch(() => false)) break;
+        const beatBtn = page.getByTestId('il-result-beat-continue');
+        if (await beatBtn.isVisible().catch(() => false)) {
+          await beatBtn.click();
+          continue;
+        }
+        const contBtn = page.locator('[data-choice-id="continue_calm_pension"]');
+        if (await contBtn.isVisible().catch(() => false)) {
+          await contBtn.click();
+          pickTurn += 1;
+          continue;
+        }
+        const choices = page.locator('[data-testid^="il-choice-"]');
+        const choiceCount = await choices.count();
+        if (choiceCount > 0 && (await choices.first().isVisible().catch(() => false))) {
+          await choices.nth(pickTurn % choiceCount).click();
+          pickTurn += 1;
+          continue;
+        }
+        const skipOverlay = page.getByTestId('il-hub-advance-skip-overlay');
+        if (await skipOverlay.isVisible().catch(() => false)) {
+          await skipOverlay.click({ force: true });
+          continue;
+        }
+        const hubBtns = page.locator('[data-testid="il-hub-tile-grid"] > button:not([disabled])');
+        const hubCount = await hubBtns.count();
+        if (hubCount > 0 && (await hubBtns.first().isVisible().catch(() => false))) {
+          await hubBtns.nth(pickTurn % hubCount).click();
+          pickTurn += 1;
+          continue;
+        }
+        await page.waitForTimeout(50);
+      }
+
+      await expect(page.getByTestId('il-ending-title')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('il-challenge-comparison')).toBeVisible();
+      await expect(page.getByTestId('il-growth-album')).toBeVisible();
+      expect(await page.locator('[data-testid^="il-album-cut-"]').count(), `${theme} 7-cut album`).toBeGreaterThanOrEqual(7);
+      await expect(page.getByTestId('il-stats-section')).toBeVisible();
+
+      // Expand 26-record archive
+      const archiveToggle = page.getByTestId('il-archive-toggle');
+      await archiveToggle.click();
+      await expect(page.getByTestId('il-archive-list')).toBeVisible();
+
+      // 1. Desktop 1280x720 + 1920x1080 audit: aligned 2-col card bottoms, scroll-aware fade, milestone age dedup, break-keep stats h3
+      for (const vp of [
+        { width: 1280, height: 720 },
+        { width: 1920, height: 1080 },
+      ]) {
+        await page.setViewportSize(vp);
+        const desktopAudit = await page.evaluate(() => {
+          const statsH3 = document.querySelector('[data-testid="il-stats-section"] h3');
+          const statsWordBreak = statsH3 ? getComputedStyle(statsH3).wordBreak : '';
+          const dupAgeRows: string[] = [];
+          for (const row of document.querySelectorAll('[data-il-milestone-row]')) {
+            const ageText = row.children[0]?.textContent?.trim() ?? '';
+            const titleText = row.children[1]?.querySelector('span.font-bold')?.textContent?.trim() ?? '';
+            if (ageText && titleText.startsWith(ageText)) {
+              dupAgeRows.push(`${ageText} | ${titleText}`);
+            }
+          }
+          // Check 2-col archive card bottom metadata hairline row alignment
+          const cards = Array.from(document.querySelectorAll('[data-testid="il-archive-list"] article'));
+          let maxRowBottomDelta = 0;
+          for (let i = 0; i + 1 < Math.min(cards.length, 10); i += 2) {
+            const leftFooter = cards[i]!.querySelector('.mt-auto')?.getBoundingClientRect();
+            const rightFooter = cards[i + 1]!.querySelector('.mt-auto')?.getBoundingClientRect();
+            if (leftFooter && rightFooter) {
+              maxRowBottomDelta = Math.max(maxRowBottomDelta, Math.abs(leftFooter.bottom - rightFooter.bottom));
+            }
+          }
+          const scrollBox = document.querySelector('[data-il-archive-scroll]') as HTMLElement | null;
+          if (scrollBox) scrollBox.scrollTop = 0;
+          return {
+            isDark: document.documentElement.classList.contains('dark'),
+            overflowX: document.documentElement.scrollWidth - window.innerWidth,
+            statsWordBreak,
+            dupAgeRows,
+            maxRowBottomDelta,
+            scrollCanScroll: Boolean(scrollBox && scrollBox.scrollHeight > scrollBox.clientHeight + 8),
+          };
+        });
+        expect(desktopAudit.isDark, `${theme} ${vp.width}x${vp.height}`).toBe(theme === 'dark');
+        expect(desktopAudit.overflowX, `${theme} ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+        expect(desktopAudit.statsWordBreak, `${theme} ${vp.width}x${vp.height}`).toBe('keep-all');
+        expect(desktopAudit.dupAgeRows, `${theme} ${vp.width}x${vp.height}`).toEqual([]);
+        expect(desktopAudit.maxRowBottomDelta, `${theme} ${vp.width}x${vp.height}`).toBeLessThanOrEqual(2);
+        expect(desktopAudit.scrollCanScroll, `${theme} ${vp.width}x${vp.height}`).toBe(true);
+      }
+
+      // Scroll archive container to bottom -> il-archive-scroll-fade must hide; scroll back to 0 -> reappears
+      await expect(page.getByTestId('il-archive-scroll-fade')).toBeVisible();
+      await page.evaluate(() => {
+        const box = document.querySelector('[data-il-archive-scroll]') as HTMLElement | null;
+        if (box) {
+          box.scrollTop = box.scrollHeight;
+          box.dispatchEvent(new Event('scroll'));
+        }
+      });
+      await expect(page.getByTestId('il-archive-scroll-fade')).toHaveCount(0);
+      await page.evaluate(() => {
+        const box = document.querySelector('[data-il-archive-scroll]') as HTMLElement | null;
+        if (box) {
+          box.scrollTop = 0;
+          box.dispatchEvent(new Event('scroll'));
+        }
+      });
+      await expect(page.getByTestId('il-archive-scroll-fade')).toBeVisible();
+
+      // 2. Narrow mobile 320x568 & 360x640 audit: zero horizontal overflow, >=36px epilogue archive controls, zero lifespan cell overflow & preserved load-more spacing
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 360, height: 640 },
+      ]) {
+        await page.setViewportSize(vp);
+        const mobileAudit = await page.evaluate(() => {
+          const toggleH = document.querySelector('[data-testid="il-archive-toggle"]')?.getBoundingClientRect().height ?? 0;
+          const loadMoreEl = document.querySelector('[data-testid="il-archive-load-more"]') as HTMLElement | null;
+          const loadMoreH = loadMoreEl?.getBoundingClientRect().height ?? 0;
+          const loadMoreWrapsInline = Boolean(loadMoreEl && loadMoreEl.children.length === 1 && loadMoreEl.firstElementChild?.tagName === 'SPAN');
+          const loadMoreText = loadMoreEl?.innerText?.trim() ?? '';
+          const statsH3 = document.querySelector('[data-testid="il-stats-section"] h3');
+          const lifespanOverflow = Array.from(document.querySelectorAll('[data-il-stats-lifespan] > div')).some(
+            (cell) => {
+              const lbl = cell.children[0] as HTMLElement | undefined;
+              return Boolean(lbl && lbl.scrollWidth > lbl.clientWidth + 0.5);
+            },
+          );
+          return {
+            overflowX: document.documentElement.scrollWidth - window.innerWidth,
+            toggleH,
+            loadMoreH,
+            loadMoreWrapsInline,
+            loadMoreText,
+            statsWordBreak: statsH3 ? getComputedStyle(statsH3).wordBreak : '',
+            lifespanOverflow,
+          };
+        });
+        expect(mobileAudit.overflowX, `${theme} ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+        expect(mobileAudit.toggleH, `${theme} ${vp.width}x${vp.height} archive toggle`).toBeGreaterThanOrEqual(36);
+        expect(mobileAudit.loadMoreH, `${theme} ${vp.width}x${vp.height} load-more`).toBeGreaterThanOrEqual(36);
+        expect(mobileAudit.loadMoreWrapsInline, `${theme} ${vp.width}x${vp.height} load-more inline wrapper`).toBe(true);
+        expect(mobileAudit.loadMoreText, `${theme} ${vp.width}x${vp.height} load-more spacing`).toMatch(/남은 \d+편/);
+        expect(mobileAudit.statsWordBreak, `${theme} ${vp.width}x${vp.height}`).toBe('keep-all');
+        expect(mobileAudit.lifespanOverflow, `${theme} ${vp.width}x${vp.height} lifespan labels fit cell`).toBe(false);
+      }
+
+      // Clicking load-more while scrolled to bottom must re-show scroll fade for newly revealed records
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.evaluate(() => {
+        const box = document.querySelector('[data-il-archive-scroll]') as HTMLElement | null;
+        if (box) {
+          box.scrollTop = box.scrollHeight;
+          box.dispatchEvent(new Event('scroll'));
+        }
+      });
+      await expect(page.getByTestId('il-archive-scroll-fade')).toHaveCount(0);
+      await page.getByTestId('il-archive-load-more').click();
+      await expect(page.getByTestId('il-archive-scroll-fade')).toBeVisible();
+      expect(await page.locator('[data-testid="il-archive-list"] article').count()).toBeGreaterThanOrEqual(26);
+
+      expect(consoleErrors, theme).toEqual([]);
+      await context.close();
+    }
+  });
 });

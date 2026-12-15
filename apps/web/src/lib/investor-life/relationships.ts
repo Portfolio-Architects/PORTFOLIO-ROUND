@@ -1,4 +1,5 @@
 import { nextRandom } from './birth.js';
+import { hashBirthUint as hashRelUint } from './birth-backdrop.js';
 import { deriveLifeCast, withParticle } from './story-immersion.js';
 import type {
   BirthProfile,
@@ -8,25 +9,21 @@ import type {
   RelationshipRole,
 } from './types.js';
 
-const SECOND_PARTNER_POOLS = {
-  early: ['순옥', '말자', '봉수', '길남', '옥례', '춘식'],
-  mid: ['영애', '선희', '병호', '정수', '미자', '태수'],
-  modern: ['유리', '혜진', '승현', '민우', '나연', '동욱'],
-  young: ['서윤', '하린', '지호', '수호', '다은', '시현'],
-} as const;
+const SECOND_PARTNER_POOLS = [
+  '순옥 말자 봉수 길남 옥례 춘식',
+  '영애 선희 병호 정수 미자 태수',
+  '유리 혜진 승현 민우 나연 동욱',
+  '서윤 하린 지호 수호 다은 시현',
+].map((s) => s.split(' '));
 
 export function deriveSecondPartnerTitle(
   profile: Pick<BirthProfile, 'seed' | 'birthYear'>,
   excludeName?: string,
 ): string {
   const pool =
-    profile.birthYear < 1950
-      ? SECOND_PARTNER_POOLS.early
-      : profile.birthYear < 1975
-        ? SECOND_PARTNER_POOLS.mid
-        : profile.birthYear < 1995
-          ? SECOND_PARTNER_POOLS.modern
-          : SECOND_PARTNER_POOLS.young;
+    SECOND_PARTNER_POOLS[
+      profile.birthYear < 1950 ? 0 : profile.birthYear < 1975 ? 1 : profile.birthYear < 1995 ? 2 : 3
+    ]!;
   const startIdx = hashRelUint(profile.seed, 0x9b4f) % pool.length;
   for (let i = 0; i < pool.length; i += 1) {
     const candidate = `${pool[(startIdx + i) % pool.length]!} 씨`;
@@ -49,30 +46,16 @@ function clampCloseness(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
-function hashRelUint(seed: number, salt: number): number {
-  let x = (seed ^ salt) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  return (x ^ (x >>> 16)) >>> 0;
-}
-
-const CHILD_NAME_POOLS = {
-  early: ['영민', '순희', '철호', '정임', '성수', '옥자'],
-  mid: ['준영', '미영', '현수', '은영', '진호', '선미'],
-  modern: ['민재', '서현', '지호', '수빈', '예린', '도훈'],
-  young: ['이준', '아린', '유찬', '하린', '시윤', '채아'],
-} as const;
+const CHILD_NAME_POOLS = [
+  '영민 순희 철호 정임 성수 옥자',
+  '준영 미영 현수 은영 진호 선미',
+  '민재 서현 지호 수빈 예린 도훈',
+  '이준 아린 유찬 하린 시윤 채아',
+].map((s) => s.split(' '));
 
 export function deriveChildName(profile: Pick<BirthProfile, 'seed' | 'birthYear'>): string {
-  const childBirthApprox = profile.birthYear + 30;
-  const pool =
-    childBirthApprox < 1965
-      ? CHILD_NAME_POOLS.early
-      : childBirthApprox < 1995
-        ? CHILD_NAME_POOLS.mid
-        : childBirthApprox < 2020
-          ? CHILD_NAME_POOLS.modern
-          : CHILD_NAME_POOLS.young;
+  const y = profile.birthYear + 30;
+  const pool = CHILD_NAME_POOLS[y < 1965 ? 0 : y < 1995 ? 1 : y < 2020 ? 2 : 3]!;
   return pool[hashRelUint(profile.seed, 0x8e2d) % pool.length]!;
 }
 
@@ -122,6 +105,26 @@ function describeClosenessNote(
   return closeness >= 68 ? '독립한 뒤에도 자주 찾아오는 든든한 자녀' : '각자 바쁘게 살며 가끔 안부를 나누는 자녀';
 }
 
+const mkRel = (
+  id: RelationshipRole,
+  roleLabel: string,
+  name: string,
+  closeness: number,
+  status: RelationshipMember['status'],
+  metAge: number,
+  note: string,
+  lastInteractedAge: number | null,
+): RelationshipMember => ({
+  id,
+  roleLabel,
+  name,
+  closeness,
+  status,
+  metAge,
+  note,
+  lastInteractedAge,
+});
+
 export function createInitialRelationships(profile: BirthProfile): RelationshipMember[] {
   const cast = deriveLifeCast(profile);
   const childName = deriveChildName(profile);
@@ -130,66 +133,12 @@ export function createInitialRelationships(profile: BirthProfile): RelationshipM
   const fatherBase = clampCloseness(66 + (hashRelUint(profile.seed, 0x202) % 13) + socialBoost);
 
   return [
-    {
-      id: 'mother',
-      roleLabel: '어머니',
-      name: '어머니',
-      closeness: motherBase,
-      status: 'active',
-      metAge: 0,
-      note: '곁에서 첫걸음을 돌보는 중',
-      lastInteractedAge: 0,
-    },
-    {
-      id: 'father',
-      roleLabel: '아버지',
-      name: '아버지',
-      closeness: fatherBase,
-      status: 'active',
-      metAge: 0,
-      note: '가족 살림을 꾸려 가는 중',
-      lastInteractedAge: 0,
-    },
-    {
-      id: 'friend',
-      roleLabel: '단짝 친구',
-      name: cast.friend,
-      closeness: 0,
-      status: 'not_met',
-      metAge: 7,
-      note: '학교에 들어가며 만날 단짝',
-      lastInteractedAge: null,
-    },
-    {
-      id: 'mentor',
-      roleLabel: profile.birthYear + 23 < 1975 ? '일터 선배' : '직장 멘토',
-      name: cast.mentor,
-      closeness: 0,
-      status: 'not_met',
-      metAge: 23,
-      note: '사회에 나간 뒤 만날 선배',
-      lastInteractedAge: null,
-    },
-    {
-      id: 'partner',
-      roleLabel: '연인',
-      name: cast.partnerTitle,
-      closeness: 0,
-      status: 'not_met',
-      metAge: 25,
-      note: '성인이 된 뒤 만날 인연',
-      lastInteractedAge: null,
-    },
-    {
-      id: 'child',
-      roleLabel: '자녀',
-      name: childName,
-      closeness: 0,
-      status: 'not_met',
-      metAge: 32,
-      note: '가정을 꾸린 뒤 맞이할 새 식구',
-      lastInteractedAge: null,
-    },
+    mkRel('mother', '어머니', '어머니', motherBase, 'active', 0, '곁에서 첫걸음을 돌보는 중', 0),
+    mkRel('father', '아버지', '아버지', fatherBase, 'active', 0, '가족 살림을 꾸려 가는 중', 0),
+    mkRel('friend', '단짝 친구', cast.friend, 0, 'not_met', 7, '학교에 들어가며 만날 단짝', null),
+    mkRel('mentor', profile.birthYear + 23 < 1975 ? '일터 선배' : '직장 멘토', cast.mentor, 0, 'not_met', 23, '사회에 나간 뒤 만날 선배', null),
+    mkRel('partner', '연인', cast.partnerTitle, 0, 'not_met', 25, '성인이 된 뒤 만날 인연', null),
+    mkRel('child', '자녀', childName, 0, 'not_met', 32, '가정을 꾸린 뒤 맞이할 새 식구', null),
   ];
 }
 
@@ -275,21 +224,28 @@ export function syncRelationshipsWithState(params: {
 }): RelationshipMember[] {
   const { age, career, flags, eventId } = params;
   const has = (f: string) => flags.includes(f);
+  const act = (
+    m: RelationshipMember,
+    closeness: number,
+    roleLabel = m.roleLabel,
+    metAge = age,
+    lastInteractedAge: number | null = age,
+  ): RelationshipMember => ({
+    ...m,
+    status: 'active',
+    roleLabel,
+    closeness,
+    metAge,
+    lastInteractedAge,
+    note: describeClosenessNote(m.id, closeness, age, metAge, flags),
+  });
 
   return params.relationships.map((member) => {
     if (member.status === 'passed') return member;
 
     // 1. Childhood friend activates from age 7
     if (member.id === 'friend' && member.status === 'not_met' && age >= 7) {
-      const closeness = 68;
-      return {
-        ...member,
-        status: 'active',
-        closeness,
-        metAge: age,
-        lastInteractedAge: age,
-        note: describeClosenessNote('friend', closeness, age, age, flags),
-      };
+      return act(member, 68);
     }
 
     // 2. Workplace mentor activates when starting work or reaching age 23+ adult job
@@ -301,15 +257,7 @@ export function syncRelationshipsWithState(params: {
       career !== 'student' &&
       career !== 'retired'
     ) {
-      const closeness = 58;
-      return {
-        ...member,
-        status: 'active',
-        closeness,
-        metAge: age,
-        lastInteractedAge: age,
-        note: describeClosenessNote('mentor', closeness, age, age, flags),
-      };
+      return act(member, 58);
     }
 
     // 3. Partner / Spouse sync from marriage, cohabitation, divorce, remarriage
@@ -321,30 +269,21 @@ export function syncRelationshipsWithState(params: {
                 member.roleLabel !== '배우자' ? Math.max(member.closeness + 10, 76) : member.closeness,
               )
             : 76;
-        const metAge = member.status === 'not_met' ? age : member.metAge;
-        return {
-          ...member,
-          status: 'active',
-          roleLabel: '배우자',
-          closeness: nextCloseness,
-          metAge,
-          lastInteractedAge: member.roleLabel !== '배우자' ? age : member.lastInteractedAge,
-          note: describeClosenessNote('partner', nextCloseness, age, metAge, flags),
-        };
+        return act(
+          member,
+          nextCloseness,
+          '배우자',
+          member.status === 'not_met' ? age : member.metAge,
+          member.roleLabel !== '배우자' ? age : member.lastInteractedAge,
+        );
       }
       if (has('cohabiting_partner')) {
-        const nextCloseness =
-          member.status === 'active' ? Math.max(member.closeness, 70) : 70;
-        const metAge = member.status === 'not_met' ? age : member.metAge;
-        return {
-          ...member,
-          status: 'active',
-          roleLabel: '동반자',
-          closeness: nextCloseness,
-          metAge,
-          lastInteractedAge: age,
-          note: describeClosenessNote('partner', nextCloseness, age, metAge, flags),
-        };
+        return act(
+          member,
+          member.status === 'active' ? Math.max(member.closeness, 70) : 70,
+          '동반자',
+          member.status === 'not_met' ? age : member.metAge,
+        );
       }
       if (
         (has('divorced') || has('twilight_divorce')) &&
@@ -362,30 +301,13 @@ export function syncRelationshipsWithState(params: {
         };
       }
       if (eventId === 'life_23_dating_budget' && member.status === 'not_met') {
-        const closeness = 64;
-        return {
-          ...member,
-          status: 'active',
-          roleLabel: '연인',
-          closeness,
-          metAge: age,
-          lastInteractedAge: age,
-          note: describeClosenessNote('partner', closeness, age, age, flags),
-        };
+        return act(member, 64, '연인');
       }
     }
 
     // 4. Child activates when has_child flag is set
     if (member.id === 'child' && member.status === 'not_met' && has('has_child')) {
-      const closeness = 84;
-      return {
-        ...member,
-        status: 'active',
-        closeness,
-        metAge: age,
-        lastInteractedAge: age,
-        note: describeClosenessNote('child', closeness, age, age, flags),
-      };
+      return act(member, 84);
     }
 
     // Refresh contextual note for active members

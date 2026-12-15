@@ -1,336 +1,79 @@
 import ts from 'typescript';
-
-const EFFECT_LONG_TO_SHORT = {
-  statsDelta: 's',
-  outcomeText: 'o',
-  cashDeltaMan: 'c',
-  addFlags: 'f',
-  investDepthDelta: 'd',
-  milestoneTag: 'm',
-  windfallCashMan: 'w',
-  livingCostDeltaMan: 'l',
-  incomeDeltaMan: 'i',
-  scheduleEvent: 'q',
-  rippleLabel: 'r',
-  incomeMultiplier: 'x',
-  highRiskDeltaMan: 'h',
-  setAllocation: 'a',
-  setCareer: 'k',
-  setCareerTitle: 't',
-  pensionDeltaMan: 'p',
-  debtDeltaMan: 'b',
-  setHousing: 'u',
-  startArcId: 'g',
-  completeArcId: 'j',
-  krStockDeltaMan: 'K',
-  usStockDeltaMan: 'U',
-  realEstateDeltaMan: 'R',
-  removeFlags: 'F',
-  addChildhoodHabit: 'H',
-  relationshipDeltas: 'v',
-  setRegion: 'e',
-  buyHome: 'y',
-  sellHome: 'V',
-  bioAugmentDelta: 'n',
-  chainNextEventId: 'N',
-  incrementScamsDodged: 'D',
-  triggerPassing: 'P',
-  bioMaintenanceDeltaMan: 'B',
-  debtForgiveMan: 'G',
-};
-
-const EVENT_LONG_TO_SHORT = {
-  id: 'I',
-  category: 'C',
-  minAge: 'N',
-  maxAge: 'X',
-  priority: 'P',
-  title: 'T',
-  description: 'D',
-  choices: 'H',
-  condition: 'K',
-  isScheduledOnly: 'S',
-  onlyOnce: 'O',
-  repeatable: 'R',
-  minYear: 'Y',
-  maxYear: 'M',
-  isSpecial: 'Z',
-  depthAffinity: 'A',
-  isCrisisSubStep: 'B',
-  isMortalityCrisis: 'L',
-};
-
-const CHOICE_EXTRA_LONG_TO_SHORT = {
-  depthAffinity: 'd',
-  condition: 'k',
-  minAge: 'a',
-  maxAge: 'x',
-  isSpecial: 's',
-};
-
-const ROLL_OUTCOME_KEYS = new Set([
-  'state',
-  'eventId',
-  'choiceId',
-  'successProb',
-  'ctx',
-  'preview',
-  'success',
-  'failure',
-]);
-
-const PROB_LONG_TO_SHORT = {
-  baseProb: 'b',
-  state: 's',
-  market: 'm',
-  literacyWeight: 'l',
-  careerWeight: 'c',
-  healthWeight: 'h',
-  tiesWeight: 't',
-  creditWeight: 'r',
-  regimeBonus: 'g',
-  minProb: 'n',
-  maxProb: 'x',
-};
-
-const INVEST_LONG_TO_SHORT = {
-  state: 's',
-  market: 'm',
-  ctx: 'x',
-  targetBucket: 'b',
-  amountMan: 'a',
-  minBufferMan: 'n',
-  chaseRisk: 'c',
-  setAllocation: 'l',
-  pensionDeltaMan: 'p',
-  statsDelta: 'd',
-  addFlags: 'f',
-  milestoneTag: 'g',
-  successText: 't',
-  zeroCashText: 'z',
-  thinCashText: 'h',
-  highDebtText: 'e',
-  overheatedText: 'o',
-};
-
-const DEBT_REPAY_LONG_TO_SHORT = {
-  state: 's',
-  market: 'm',
-  ctx: 'x',
-  maxRepayMan: 'r',
-  windfallCashMan: 'w',
-  statsDelta: 'd',
-  addFlags: 'f',
-  removeFlags: 'F',
-  milestoneTag: 'g',
-  successText: 't',
-  lowCashText: 'l',
-  noDebtText: 'n',
-};
-
-const SAFE_DEFENSE_LONG_TO_SHORT = {
-  state: 's',
-  market: 'm',
-  ctx: 'x',
-  setAllocation: 'l',
-  statsDelta: 'd',
-  addFlags: 'f',
-  milestoneTag: 'g',
-  calmText: 'c',
-  inflationErosionText: 'e',
-};
-
-export const PACK_HELPER_IMPORT_ORDER = [
-  '__ilSd',
-  '__ilSe',
-  '__ilSa',
-  '__ilFx',
-  '__ilCh',
-  '__ilEv',
-  '__ilRo',
-  '__ilCp',
-  '__ilCi',
-  '__ilDr',
-  '__ilDf',
-  '__ilBh',
-  '__ilRd',
-];
-
-const REL_DELTA_LONG_TO_SHORT = {
-  father: 'f',
-  mother: 'm',
-  partner: 'p',
-  friend: 'r',
-  mentor: 't',
-  child: 'c',
-};
-const REL_DELTA_SHORT_KEYS = new Set(Object.values(REL_DELTA_LONG_TO_SHORT));
-const BUY_HOME_KEYS = new Set(['priceMultiplier', 'ltvRatio']);
-
-const EFFECT_SHORT_KEYS = new Set(Object.values(EFFECT_LONG_TO_SHORT));
-const EVENT_SHORT_KEYS = new Set(Object.values(EVENT_LONG_TO_SHORT));
-const CHOICE_EXTRA_SHORT_KEYS = new Set(Object.values(CHOICE_EXTRA_LONG_TO_SHORT));
-const PROB_SHORT_KEYS = new Set(Object.values(PROB_LONG_TO_SHORT));
-const INVEST_SHORT_KEYS = new Set(Object.values(INVEST_LONG_TO_SHORT));
-const DEBT_REPAY_SHORT_KEYS = new Set(Object.values(DEBT_REPAY_LONG_TO_SHORT));
-const SAFE_DEFENSE_SHORT_KEYS = new Set(Object.values(SAFE_DEFENSE_LONG_TO_SHORT));
-
-const COMPACT_HELPER_SPECS = {
-  computeCalibratedSuccessProb: {
-    map: PROB_LONG_TO_SHORT,
-    shortKeys: PROB_SHORT_KEYS,
-    helper: '__ilCp',
-  },
-  resolveContextualInvestEffect: {
-    map: INVEST_LONG_TO_SHORT,
-    shortKeys: INVEST_SHORT_KEYS,
-    helper: '__ilCi',
-  },
-  resolveDebtRepayEffect: {
-    map: DEBT_REPAY_LONG_TO_SHORT,
-    shortKeys: DEBT_REPAY_SHORT_KEYS,
-    helper: '__ilDr',
-  },
-  resolveSafeDefenseEffect: {
-    map: SAFE_DEFENSE_LONG_TO_SHORT,
-    shortKeys: SAFE_DEFENSE_SHORT_KEYS,
-    helper: '__ilDf',
-  },
-};
-
-const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-
-function hasSafeCompactionKeys(entries, longToShort, shortKeySet) {
-  for (const e of entries) {
-    if (!hasOwn(longToShort, e.key) && shortKeySet.has(e.key)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-const STATS_AXES = ['career', 'literacy', 'health', 'happiness'];
-const STATS_AXES_SET = new Set(STATS_AXES);
-const SCHEDULE_KEYS = new Set(['eventId', 'arcId', 'delayYears', 'windowYears']);
-const ALLOC_KEYS = ['cashPct', 'krStockPct', 'usStockPct', 'highRiskPct'];
-const ALLOC_KEYS_SET = new Set(ALLOC_KEYS);
-const EFFECT_PROP_HOLDERS = new Set(['effect', 'preview', 'success', 'failure']);
-
-function getPropertyNameText(nameNode) {
-  if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) {
-    return nameNode.text;
-  }
-  return null;
-}
-
-function getNonZeroNumericLiteralText(expr, sf, code) {
-  if (ts.isNumericLiteral(expr)) {
-    const val = Number(expr.text);
-    return Number.isFinite(val) && val !== 0 ? code.slice(expr.getStart(sf), expr.getEnd()) : null;
-  }
-  if (
-    ts.isPrefixUnaryExpression(expr) &&
-    (expr.operator === ts.SyntaxKind.MinusToken || expr.operator === ts.SyntaxKind.PlusToken) &&
-    ts.isNumericLiteral(expr.operand)
-  ) {
-    const val = Number(expr.operand.text);
-    return Number.isFinite(val) && val !== 0 ? code.slice(expr.getStart(sf), expr.getEnd()) : null;
-  }
-  return null;
-}
-
-function extractPlainObjectEntries(objNode) {
-  const entries = [];
-  const seen = new Set();
-  for (const prop of objNode.properties) {
-    if (ts.isPropertyAssignment(prop)) {
-      const key = getPropertyNameText(prop.name);
-      if (!key || seen.has(key)) return null;
-      seen.add(key);
-      entries.push({ key, prop, valueNode: prop.initializer, isShorthand: false });
-    } else if (ts.isShorthandPropertyAssignment(prop)) {
-      const key = prop.name.text;
-      if (seen.has(key)) return null;
-      seen.add(key);
-      entries.push({ key, prop, valueNode: prop.name, isShorthand: true });
-    } else {
-      return null;
-    }
-  }
-  return entries;
-}
-
-function unwrapParens(node) {
-  let cur = node;
-  while (cur && ts.isParenthesizedExpression(cur)) {
-    cur = cur.expression;
-  }
-  return cur;
-}
-
-function isInsideEffectContext(objNode) {
-  let cur = objNode;
-  while (cur.parent) {
-    const p = cur.parent;
-    if (ts.isParenthesizedExpression(p)) {
-      cur = p;
-      continue;
-    }
-    if (ts.isConditionalExpression(p) && (p.whenTrue === cur || p.whenFalse === cur)) {
-      cur = p;
-      continue;
-    }
-    if (ts.isPropertyAssignment(p) && p.initializer === cur) {
-      const propName = getPropertyNameText(p.name);
-      return Boolean(propName && EFFECT_PROP_HOLDERS.has(propName));
-    }
-    if (ts.isArrowFunction(p) && p.body === cur) {
-      cur = p;
-      continue;
-    }
-    if (ts.isReturnStatement(p) && p.expression === cur) {
-      let fn = p.parent;
-      while (fn && !ts.isFunctionLike(fn)) {
-        fn = fn.parent;
-      }
-      if (fn && fn.parent && ts.isPropertyAssignment(fn.parent) && fn.parent.initializer === fn) {
-        const propName = getPropertyNameText(fn.parent.name);
-        return Boolean(propName && EFFECT_PROP_HOLDERS.has(propName));
-      }
-      return false;
-    }
-    return false;
-  }
-  return false;
-}
-
-function isChoiceObjectInChoicesArray(objNode) {
-  const parent = objNode.parent;
-  if (!parent || !ts.isArrayLiteralExpression(parent)) return false;
-  const gp = parent.parent;
-  if (!gp || !ts.isPropertyAssignment(gp) || gp.initializer !== parent) return false;
-  return getPropertyNameText(gp.name) === 'choices';
-}
-
-function isNamedPropertyObject(objNode, expectedPropName) {
-  const parent = objNode.parent;
-  if (!parent || !ts.isPropertyAssignment(parent) || parent.initializer !== objNode) return false;
-  return getPropertyNameText(parent.name) === expectedPropName;
-}
+import {
+  ALLOC_KEYS,
+  ALLOC_KEYS_SET,
+  BUY_HOME_KEYS,
+  CHOICE_EXTRA_LONG_TO_SHORT,
+  CHOICE_EXTRA_SHORT_KEYS,
+  COMPACT_HELPER_SPECS,
+  DEPTH_AFFINITY_TO_CODE,
+  EFFECT_LONG_TO_SHORT,
+  EFFECT_SHORT_KEYS,
+  EFFECT_STR_INDEX_KEYS,
+  EVENT_CAT_TO_CODE,
+  EVENT_LONG_TO_SHORT,
+  EVENT_SHORT_KEYS,
+  extractPlainObjectEntries,
+  FLAG_ARR_KEYS,
+  getNonZeroNumericLiteralText,
+  getNumericLiteralArgText,
+  getPropertyNameText,
+  hasOwn,
+  hasSafeCompactionKeys,
+  HELPER_STR_INDEX_KEYS,
+  isChoiceObjectInChoicesArray,
+  isInsideEffectContext,
+  isNamedPropertyObject,
+  matchForceOutcomeBinary,
+  PACK_HELPER_IMPORT_ORDER,
+  REL_DELTA_LONG_TO_SHORT,
+  REL_DELTA_SHORT_KEYS,
+  ROLL_OUTCOME_KEYS,
+  SCHEDULE_KEYS,
+  STATS_AXES,
+  STATS_AXES_SET,
+  unwrapParens,
+  unwrapSdCallToArray,
+} from './investor-life-event-compact-maps.mjs';
+export { PACK_HELPER_IMPORT_ORDER };
+export { compactCursorChoicesAst } from './investor-life-event-cursor-ast.mjs';
+export { collectEligibleEventStrings } from './investor-life-play-prose-ast.mjs';
 
 /**
  * Stage 2 structural AST compaction for production client builds.
  * Rewrites repetitive LifeEvent/Choice/Effect/statsDelta/scheduleEvent/setAllocation
  * object literals and event helper calls into compact helper calls without changing runtime semantics.
  */
-export function compactEventModuleStructureAst(code, filePath) {
+export function compactEventModuleStructureAst(code, filePath, options = {}) {
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const usedHelpers = new Set();
+  const hoistSharedStrings = Boolean(options.hoistSharedStrings);
+  const sharedStringsMap = options.sharedStringsMap ?? null;
+  const numericSharedStrings = Boolean(options.numericSharedStrings && sharedStringsMap);
+  const eventWeightOverrides = options.eventWeightOverrides ?? null;
+  const foldedWeightIds = options.foldedWeightIds ?? null;
+  let usedSharedStrings = false;
   let compactedCount = 0;
+  let enclosingEvId = null;
+  let enclosingChId = null;
 
   const formatPropKey = (key) => (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key));
-
   const emitRawSlice = (node) => code.slice(node.getStart(sf), node.getEnd());
+  const emitStrOrIdx = (n) => {
+    if (numericSharedStrings && ts.isStringLiteral(n) && sharedStringsMap.has(n.text)) {
+      usedSharedStrings = true;
+      return String(sharedStringsMap.get(n.text));
+    }
+    return emitNode(n);
+  };
+  const emitFlagsVal = (n) => {
+    if (!hoistSharedStrings || !ts.isArrayLiteralExpression(n)) return emitNode(n);
+    if (n.elements.length === 1 && ts.isStringLiteral(n.elements[0])) return emitStrOrIdx(n.elements[0]);
+    if (numericSharedStrings && n.elements.length > 1 && n.elements.every((el) => !ts.isSpreadElement(el))) {
+      return `[${n.elements.map((el) => emitStrOrIdx(el)).join(',')}]`;
+    }
+    return emitNode(n);
+  };
 
   const emitDefault = (node) => {
     const start = node.getStart(sf);
@@ -368,16 +111,18 @@ export function compactEventModuleStructureAst(code, filePath) {
       entries.every((e) => STATS_AXES_SET.has(e.key))
     ) {
       const vals = [null, null, null, null];
-      let allNonZeroNum = true;
+      let allNum = true;
       for (const e of entries) {
-        const numText = getNonZeroNumericLiteralText(e.valueNode, sf, code);
+        const numText = hoistSharedStrings
+          ? getNumericLiteralArgText(e.valueNode, sf, code)
+          : getNonZeroNumericLiteralText(e.valueNode, sf, code);
         if (!numText) {
-          allNonZeroNum = false;
+          allNum = false;
           break;
         }
         vals[STATS_AXES.indexOf(e.key)] = numText;
       }
-      if (allNonZeroNum) {
+      if (allNum) {
         let lastIdx = 3;
         while (lastIdx >= 0 && vals[lastIdx] === null) lastIdx -= 1;
         const args = vals.slice(0, lastIdx + 1).map((v) => v ?? '0');
@@ -394,8 +139,8 @@ export function compactEventModuleStructureAst(code, filePath) {
     ) {
       const byKey = new Map(entries.map((e) => [e.key, e]));
       if (byKey.has('eventId') && byKey.has('delayYears') && byKey.has('windowYears')) {
-        const ev = emitNode(byKey.get('eventId').valueNode);
-        const arc = byKey.has('arcId') ? emitNode(byKey.get('arcId').valueNode) : 'void 0';
+        const ev = emitStrOrIdx(byKey.get('eventId').valueNode);
+        const arc = byKey.has('arcId') ? emitStrOrIdx(byKey.get('arcId').valueNode) : 'void 0';
         const delay = emitNode(byKey.get('delayYears').valueNode);
         const win = emitNode(byKey.get('windowYears').valueNode);
         usedHelpers.add('__ilSe');
@@ -448,9 +193,17 @@ export function compactEventModuleStructureAst(code, filePath) {
     if (isChoiceObjectInChoicesArray(node)) {
       const byKey = new Map(entries.map((e) => [e.key, e]));
       if (byKey.has('id') && byKey.has('label') && byKey.has('effect')) {
-        const idStr = emitNode(byKey.get('id').valueNode);
+        const idNode = byKey.get('id').valueNode;
+        const idLit =
+          ts.isStringLiteral(idNode) || ts.isNoSubstitutionTemplateLiteral(idNode)
+            ? idNode.text
+            : null;
+        const idStr = emitNode(idNode);
         const labelStr = emitNode(byKey.get('label').valueNode);
+        const prevChId = enclosingChId;
+        enclosingChId = idLit;
         const effectStr = emitNode(byKey.get('effect').valueNode);
+        enclosingChId = prevChId;
         const extras = entries.filter((e) => e.key !== 'id' && e.key !== 'label' && e.key !== 'effect');
         if (hasSafeCompactionKeys(extras, CHOICE_EXTRA_LONG_TO_SHORT, CHOICE_EXTRA_SHORT_KEYS)) {
           usedHelpers.add('__ilCh');
@@ -460,6 +213,13 @@ export function compactEventModuleStructureAst(code, filePath) {
           }
           const extraStr = extras
             .map((e) => {
+              if (
+                e.key === 'depthAffinity' &&
+                (ts.isStringLiteral(e.valueNode) || ts.isNoSubstitutionTemplateLiteral(e.valueNode)) &&
+                hasOwn(DEPTH_AFFINITY_TO_CODE, e.valueNode.text)
+              ) {
+                return `E:${DEPTH_AFFINITY_TO_CODE[e.valueNode.text]}`;
+              }
               const mapped = hasOwn(CHOICE_EXTRA_LONG_TO_SHORT, e.key)
                 ? CHOICE_EXTRA_LONG_TO_SHORT[e.key]
                 : e.key;
@@ -499,9 +259,20 @@ export function compactEventModuleStructureAst(code, filePath) {
           'description',
           'choices',
         ]);
+        const catNode = byKey.get('category').valueNode;
+        const catLit =
+          ts.isStringLiteral(catNode) || ts.isNoSubstitutionTemplateLiteral(catNode)
+            ? catNode.text
+            : null;
+        const catArg =
+          catLit && hasOwn(EVENT_CAT_TO_CODE, catLit)
+            ? String(EVENT_CAT_TO_CODE[catLit])
+            : emitNode(catNode);
+        const prevEvId = enclosingEvId;
+        enclosingEvId = idNode.text;
         const coreArgs = [
-          emitNode(idNode),
-          emitNode(byKey.get('category').valueNode),
+          emitRawSlice(idNode),
+          catArg,
           emitNode(byKey.get('minAge').valueNode),
           emitNode(byKey.get('maxAge').valueNode),
           emitNode(byKey.get('priority').valueNode),
@@ -509,19 +280,59 @@ export function compactEventModuleStructureAst(code, filePath) {
           emitNode(byKey.get('description').valueNode),
           emitNode(byKey.get('choices').valueNode),
         ];
+        enclosingEvId = prevEvId;
         const extras = entries.filter((e) => !coreKeys.has(e.key));
+        const overrideWeight =
+          eventWeightOverrides && hasOwn(eventWeightOverrides, idNode.text)
+            ? eventWeightOverrides[idNode.text]
+            : undefined;
+        let injectedWeightExpr = null;
+        let weightOverrideEntry = null;
+        if (typeof overrideWeight === 'number' && Number.isFinite(overrideWeight)) {
+          const existingW = extras.find((e) => e.key === 'selectionWeight');
+          if (!existingW) {
+            injectedWeightExpr = String(overrideWeight);
+            if (foldedWeightIds) foldedWeightIds.add(idNode.text);
+          } else if (ts.isNumericLiteral(existingW.valueNode)) {
+            const combined = Number(existingW.valueNode.text) * overrideWeight;
+            if (Number.isFinite(combined)) {
+              weightOverrideEntry = { entry: existingW, expr: String(combined) };
+              if (foldedWeightIds) foldedWeightIds.add(idNode.text);
+            }
+          }
+        }
         usedHelpers.add('__ilEv');
         compactedCount += 1;
-        if (extras.length === 0) {
+        if (extras.length === 0 && injectedWeightExpr === null) {
           return `__ilEv(${coreArgs.join(',')})`;
         }
         const extraParts = extras.map((e) => {
+          if (weightOverrideEntry && e === weightOverrideEntry.entry) {
+            return `W:${weightOverrideEntry.expr}`;
+          }
+          if (
+            e.key === 'depthAffinity' &&
+            (ts.isStringLiteral(e.valueNode) || ts.isNoSubstitutionTemplateLiteral(e.valueNode)) &&
+            hasOwn(DEPTH_AFFINITY_TO_CODE, e.valueNode.text)
+          ) {
+            return `e:${DEPTH_AFFINITY_TO_CODE[e.valueNode.text]}`;
+          }
           const mapped = hasOwn(EVENT_LONG_TO_SHORT, e.key) ? EVENT_LONG_TO_SHORT[e.key] : e.key;
           return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
         });
+        if (injectedWeightExpr !== null) {
+          extraParts.push(`W:${injectedWeightExpr}`);
+        }
         return `__ilEv(${coreArgs.join(',')},{${extraParts.join(',')}})`;
       }
       const parts = entries.map((e) => {
+        if (
+          e.key === 'depthAffinity' &&
+          (ts.isStringLiteral(e.valueNode) || ts.isNoSubstitutionTemplateLiteral(e.valueNode)) &&
+          hasOwn(DEPTH_AFFINITY_TO_CODE, e.valueNode.text)
+        ) {
+          return `e:${DEPTH_AFFINITY_TO_CODE[e.valueNode.text]}`;
+        }
         const mapped = hasOwn(EVENT_LONG_TO_SHORT, e.key) ? EVENT_LONG_TO_SHORT[e.key] : e.key;
         return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
       });
@@ -534,14 +345,21 @@ export function compactEventModuleStructureAst(code, filePath) {
     if (isInsideEffectContext(node)) {
       const mappedCount = entries.filter((e) => hasOwn(EFFECT_LONG_TO_SHORT, e.key)).length;
       if (
-        mappedCount >= 2 &&
+        mappedCount >= (hoistSharedStrings ? 1 : 2) &&
         !keySet.has('choices') &&
         !keySet.has('eventId') &&
         hasSafeCompactionKeys(entries, EFFECT_LONG_TO_SHORT, EFFECT_SHORT_KEYS)
       ) {
         const parts = entries.map((e) => {
           const mapped = hasOwn(EFFECT_LONG_TO_SHORT, e.key) ? EFFECT_LONG_TO_SHORT[e.key] : e.key;
-          return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
+          const val = FLAG_ARR_KEYS.has(e.key)
+            ? emitFlagsVal(e.valueNode)
+            : EFFECT_STR_INDEX_KEYS.has(e.key)
+              ? emitStrOrIdx(e.valueNode)
+              : e.key === 'statsDelta' && hoistSharedStrings
+                ? unwrapSdCallToArray(emitNode(e.valueNode))
+                : emitNode(e.valueNode);
+          return `${formatPropKey(mapped)}:${val}`;
         });
         usedHelpers.add('__ilFx');
         compactedCount += 1;
@@ -575,12 +393,43 @@ export function compactEventModuleStructureAst(code, filePath) {
           byKey.has('failure')
         ) {
           const sArg = emitNode(byKey.get('state').valueNode);
-          const evArg = emitNode(byKey.get('eventId').valueNode);
-          const chArg = emitNode(byKey.get('choiceId').valueNode);
+          const evNode = byKey.get('eventId').valueNode;
+          const chNode = byKey.get('choiceId').valueNode;
+          const evLit =
+            ts.isStringLiteral(evNode) || ts.isNoSubstitutionTemplateLiteral(evNode)
+              ? evNode.text
+              : null;
+          const chLit =
+            ts.isStringLiteral(chNode) || ts.isNoSubstitutionTemplateLiteral(chNode)
+              ? chNode.text
+              : null;
           const probArg = emitNode(byKey.get('successProb').valueNode);
           const ctxArg = byKey.has('ctx') ? emitNode(byKey.get('ctx').valueNode) : 'void 0';
-          const okArg = emitNode(byKey.get('success').valueNode);
-          const failArg = emitNode(byKey.get('failure').valueNode);
+          const okValNode = byKey.get('success').valueNode;
+          const failValNode = byKey.get('failure').valueNode;
+          const okArg = emitNode(okValNode);
+          const failArg = emitNode(failValNode);
+          const matchesEnclosing =
+            hoistSharedStrings &&
+            enclosingEvId !== null &&
+            enclosingChId !== null &&
+            evLit === enclosingEvId &&
+            chLit === enclosingChId;
+          const unwrapFx = (node, s) =>
+            ts.isObjectLiteralExpression(unwrapParens(node)) &&
+            s.startsWith('__ilFx({') &&
+            s.endsWith('})')
+              ? s.slice(7, -1)
+              : null;
+          const okInner = matchesEnclosing ? unwrapFx(okValNode, okArg) : null;
+          const failInner = matchesEnclosing ? unwrapFx(failValNode, failArg) : null;
+          if (okInner !== null && failInner !== null) {
+            usedHelpers.add('__ilRk');
+            compactedCount += 1;
+            return `__ilRk(${sArg},${probArg},${ctxArg === 'void 0' ? '0' : ctxArg},${okInner},${failInner})`;
+          }
+          const evArg = matchesEnclosing ? '0' : emitNode(evNode);
+          const chArg = matchesEnclosing ? '0' : emitNode(chNode);
           usedHelpers.add('__ilRo');
           compactedCount += 1;
           return `__ilRo(${sArg},${evArg},${chArg},${probArg},${ctxArg},${okArg},${failArg})`;
@@ -598,15 +447,92 @@ export function compactEventModuleStructureAst(code, filePath) {
       if (entries && entries.length >= 2) {
         const spec = COMPACT_HELPER_SPECS[node.expression.text];
         if (hasSafeCompactionKeys(entries, spec.map, spec.shortKeys)) {
+          usedHelpers.add(spec.helper);
+          compactedCount += 1;
+          const byKey = new Map(entries.map((e) => [e.key, e]));
+          if (hoistSharedStrings && spec.posKeys && spec.posKeys.every((k) => byKey.has(k))) {
+            const posSet = new Set(spec.posKeys);
+            const posArgs = spec.posKeys.map((k) => emitNode(byKey.get(k).valueNode));
+            const rest = entries
+              .filter((e) => !posSet.has(e.key))
+              .map((e) => {
+                const val = FLAG_ARR_KEYS.has(e.key)
+                  ? emitFlagsVal(e.valueNode)
+                  : HELPER_STR_INDEX_KEYS.has(e.key)
+                    ? emitStrOrIdx(e.valueNode)
+                    : e.key === 'statsDelta'
+                      ? unwrapSdCallToArray(emitNode(e.valueNode))
+                      : emitNode(e.valueNode);
+                return `${formatPropKey(hasOwn(spec.map, e.key) ? spec.map[e.key] : e.key)}:${val}`;
+              });
+            return `${spec.helper}(${posArgs.join(',')},{${rest.join(',')}})`;
+          }
           const parts = entries.map((e) => {
             const mapped = hasOwn(spec.map, e.key) ? spec.map[e.key] : e.key;
             return `${formatPropKey(mapped)}:${emitNode(e.valueNode)}`;
           });
-          usedHelpers.add(spec.helper);
-          compactedCount += 1;
           return `${spec.helper}({${parts.join(',')}})`;
         }
       }
+    }
+    // 7. Production-client micro-helpers (gated on hoistSharedStrings):
+    //    - s.flags.includes(f) -> __ilF(s, f)
+    //    - Math.min(s.cashMan, n) -> __ilM(s, n)
+    //    - ctx?.forceOutcome === 'success' || (ctx?.forceOutcome !== 'failure' && cond) -> __ilFo(ctx, cond[, 1])
+    if (hoistSharedStrings) {
+      if (
+        ts.isCallExpression(node) &&
+        !node.questionDotToken &&
+        node.arguments.length === 1 &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        !node.expression.questionDotToken &&
+        node.expression.name.text === 'includes' &&
+        ts.isPropertyAccessExpression(node.expression.expression) &&
+        !node.expression.expression.questionDotToken &&
+        node.expression.expression.name.text === 'flags'
+      ) {
+        usedHelpers.add('__ilF');
+        compactedCount += 1;
+        return `__ilF(${emitNode(node.expression.expression.expression)},${emitStrOrIdx(node.arguments[0])})`;
+      }
+      if (
+        ts.isCallExpression(node) &&
+        !node.questionDotToken &&
+        node.arguments.length === 2 &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'Math' &&
+        node.expression.name.text === 'min' &&
+        ts.isPropertyAccessExpression(node.arguments[0]) &&
+        !node.arguments[0].questionDotToken &&
+        node.arguments[0].name.text === 'cashMan'
+      ) {
+        usedHelpers.add('__ilM');
+        compactedCount += 1;
+        return `__ilM(${emitNode(node.arguments[0].expression)},${emitNode(node.arguments[1])})`;
+      }
+      const forceExpr = matchForceOutcomeBinary(node, emitNode);
+      if (forceExpr) {
+        usedHelpers.add('__ilFo');
+        compactedCount += 1;
+        return forceExpr;
+      }
+    }
+    if (
+      sharedStringsMap &&
+      ts.isStringLiteral(node) &&
+      sharedStringsMap.has(node.text) &&
+      node.parent &&
+      !ts.isImportDeclaration(node.parent) &&
+      !ts.isExportDeclaration(node.parent) &&
+      !ts.isExternalModuleReference(node.parent) &&
+      !ts.isLiteralTypeNode(node.parent) &&
+      !ts.isCaseClause(node.parent) &&
+      !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
+      !(ts.isPropertyAssignment(node.parent) && node.parent.initializer === node && getPropertyNameText(node.parent.name) === 'id')
+    ) {
+      usedSharedStrings = true;
+      return `__ilS[${sharedStringsMap.get(node.text)}]`;
     }
     if (ts.isObjectLiteralExpression(node)) {
       return emitObjectLiteral(node);
@@ -625,9 +551,11 @@ export function compactEventModuleStructureAst(code, filePath) {
   };
 
   const out = emitDefault(sf);
+  if (!/\b__ilSd\(/.test(out)) usedHelpers.delete('__ilSd');
   return {
     code: out,
     usedHelpers,
+    usedSharedStrings,
     compactedCount,
   };
 }

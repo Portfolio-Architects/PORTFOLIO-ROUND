@@ -50,151 +50,58 @@ export interface SceneArtView {
 
 const IMAGE_BASE = '/images/investor-life';
 
-const ERA_ART_ASSETS: Readonly<Record<EraArtId, SceneArtAsset>> = {
-  'era-1900-colonial': {
-    id: 'era-1900-colonial',
-    src: `${IMAGE_BASE}/era-1900-colonial.webp`,
-    width: 960,
-    height: 420,
-    alt: '개화기와 일제강점기 한옥 골목과 장터, 이른 아침 전차가 지나는 거리 수채 삽화',
-    captionLabel: '개화기와 격변의 거리',
-    objectPosition: '50% 55%',
-  },
-  'era-1945-liberation': {
-    id: 'era-1945-liberation',
-    src: `${IMAGE_BASE}/era-1945-liberation.webp`,
-    width: 960,
-    height: 420,
-    alt: '해방 직후 장날 풍경과 목조 상가, 기와지붕이 늘어선 거리 수채 삽화',
-    captionLabel: '해방과 전후의 장터',
-    objectPosition: '50% 55%',
-  },
-  'era-1956-industrial': {
-    id: 'era-1956-industrial',
-    src: `${IMAGE_BASE}/era-1956-industrial.webp`,
-    width: 960,
-    height: 420,
-    alt: '초기 산업화 시대 벽돌 공장 굴뚝과 언덕 동네, 오래된 버스가 달리는 대로 수채 삽화',
-    captionLabel: '재건과 산업화의 골목',
-    objectPosition: '50% 50%',
-  },
-  'era-1975-growth': {
-    id: 'era-1975-growth',
-    src: `${IMAGE_BASE}/era-1975-growth.webp`,
-    width: 960,
-    height: 420,
-    alt: '고도성장기 한강변 아파트 단지와 노을 진 여의도 스카이라인 수채 삽화',
-    captionLabel: '고도성장기 한강과 여의도',
-    objectPosition: '50% 50%',
-  },
-  'era-1997-crisis-it': {
-    id: 'era-1997-crisis-it',
-    src: `${IMAGE_BASE}/era-1997-crisis-it.webp`,
-    width: 960,
-    height: 420,
-    alt: '비 내리는 저녁 여의도와 테헤란로 오피스 거리를 우산을 쓰고 건너는 사람들 수채 삽화',
-    captionLabel: '외환위기와 도심의 밤',
-    objectPosition: '50% 62%',
-  },
-  'era-2010-modern': {
-    id: 'era-2010-modern',
-    src: `${IMAGE_BASE}/era-2010-modern.webp`,
-    width: 960,
-    height: 420,
-    alt: '맑은 오후 한강 공원과 도심 카페, 남산과 서울 스카이라인이 펼쳐진 수채 삽화',
-    captionLabel: '오늘의 서울과 한강',
-    objectPosition: '50% 50%',
-  },
-  'era-2027-future-ai': {
-    id: 'era-2027-future-ai',
-    src: `${IMAGE_BASE}/era-2027-future-ai.webp`,
-    width: 960,
-    height: 420,
-    alt: '녹지 보행교와 자율주행 셔틀이 고요히 오가는 근미래 서울 거리 수채 삽화',
-    captionLabel: '근미래 서울의 풍경',
-    objectPosition: '50% 50%',
-  },
-  'era-2056-bio-longevity': {
-    id: 'era-2056-bio-longevity',
-    src: `${IMAGE_BASE}/era-2056-bio-longevity.webp`,
-    width: 960,
-    height: 420,
-    alt: '햇살 가득한 친환경 바이오 정원 타워와 미래 한강 산책로 수채 삽화',
-    captionLabel: '초장수 시대의 한강',
-    objectPosition: '50% 55%',
-  },
-};
-
-const EPILOGUE_SUNSET_ASSET: SceneArtAsset = {
-  id: 'scene-epilogue-sunset',
-  src: `${IMAGE_BASE}/scene-epilogue-sunset.webp`,
+const mkArt = <T extends SceneArtId>(
+  id: T,
+  alt: string,
+  captionLabel: string,
+  posY = 50,
+): SceneArtAsset => ({
+  id,
+  src: `${IMAGE_BASE}/${id}.webp`,
   width: 960,
   height: 420,
-  alt: '노을빛 한강 산책로 버드나무 아래 벤치와 잔잔한 강물 수채 삽화',
-  captionLabel: '지나온 세월을 돌아보는 저녁',
-  objectPosition: '50% 60%',
-};
+  alt,
+  captionLabel,
+  objectPosition: `50% ${posY}%`,
+});
 
-export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = {
-  'hero-panorama': {
-    id: 'hero-panorama',
-    src: `${IMAGE_BASE}/hero-panorama.webp`,
-    width: 960,
-    height: 420,
-    alt: '한옥 마을에서 산업화 공장, 현대 한강, 미래 도시로 이어지는 한국 250년 수채 파노라마',
-    captionLabel: '한국의 시간 위에서 펼쳐지는 한 평생',
-    objectPosition: '50% 50%',
-  },
+const ERA_ART_ASSETS: Readonly<Record<EraArtId, SceneArtAsset>> = /*#__PURE__*/ (() => ({
+  'era-1900-colonial': mkArt('era-1900-colonial', '개화기와 일제강점기 한옥 골목과 장터, 이른 아침 전차가 지나는 거리 수채 삽화', '개화기와 격변의 거리', 55),
+  'era-1945-liberation': mkArt('era-1945-liberation', '해방 직후 장날 풍경과 목조 상가, 기와지붕이 늘어선 거리 수채 삽화', '해방과 전후의 장터', 55),
+  'era-1956-industrial': mkArt('era-1956-industrial', '초기 산업화 시대 벽돌 공장 굴뚝과 언덕 동네, 오래된 버스가 달리는 대로 수채 삽화', '재건과 산업화의 골목'),
+  'era-1975-growth': mkArt('era-1975-growth', '고도성장기 한강변 아파트 단지와 노을 진 여의도 스카이라인 수채 삽화', '고도성장기 한강과 여의도'),
+  'era-1997-crisis-it': mkArt('era-1997-crisis-it', '비 내리는 저녁 여의도와 테헤란로 오피스 거리를 우산을 쓰고 건너는 사람들 수채 삽화', '외환위기와 도심의 밤', 62),
+  'era-2010-modern': mkArt('era-2010-modern', '맑은 오후 한강 공원과 도심 카페, 남산과 서울 스카이라인이 펼쳐진 수채 삽화', '오늘의 서울과 한강'),
+  'era-2027-future-ai': mkArt('era-2027-future-ai', '녹지 보행교와 자율주행 셔틀이 고요히 오가는 근미래 서울 거리 수채 삽화', '근미래 서울의 풍경'),
+  'era-2056-bio-longevity': mkArt('era-2056-bio-longevity', '햇살 가득한 친환경 바이오 정원 타워와 미래 한강 산책로 수채 삽화', '초장수 시대의 한강', 55),
+}))();
+
+const EPILOGUE_SUNSET_ASSET: SceneArtAsset = /*#__PURE__*/ mkArt(
+  'scene-epilogue-sunset',
+  '노을빛 한강 산책로 버드나무 아래 벤치와 잔잔한 강물 수채 삽화',
+  '지나온 세월을 돌아보는 저녁',
+  60,
+);
+
+export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = /*#__PURE__*/ (() => ({
+  'hero-panorama': mkArt('hero-panorama', '한옥 마을에서 산업화 공장, 현대 한강, 미래 도시로 이어지는 한국 250년 수채 파노라마', '한국의 시간 위에서 펼쳐지는 한 평생'),
   ...ERA_ART_ASSETS,
-  'scene-childhood-home': {
-    id: 'scene-childhood-home',
-    src: `${IMAGE_BASE}/scene-childhood-home.webp`,
-    width: 960,
-    height: 420,
-    alt: '아침 햇살이 드는 한국 집 안방과 포개 놓은 이불, 작은 상이 놓인 따뜻한 실내 수채 삽화',
-    captionLabel: '삶이 시작되는 집 안방',
-    objectPosition: '50% 55%',
-  },
-  'scene-market-storm': {
-    id: 'scene-market-storm',
-    src: `${IMAGE_BASE}/scene-market-storm.webp`,
-    width: 960,
-    height: 420,
-    alt: '먹구름과 빗줄기 아래 흔들리는 금융가 스카이라인과 강물 수채 삽화',
-    captionLabel: '거센 파도가 밀려오는 시기',
-    objectPosition: '50% 48%',
-  },
-  'scene-housing-keys': {
-    id: 'scene-housing-keys',
-    src: `${IMAGE_BASE}/scene-housing-keys.webp`,
-    width: 960,
-    height: 420,
-    alt: '오후 햇빛이 드는 새 집 거실 창가와 나무 벤치 위 열쇠, 작은 화분 수채 삽화',
-    captionLabel: '머물 집을 고르는 갈림길',
-    objectPosition: '50% 56%',
-  },
-  'scene-family-table': {
-    id: 'scene-family-table',
-    src: `${IMAGE_BASE}/scene-family-table.webp`,
-    width: 960,
-    height: 420,
-    alt: '저녁 노을이 스미는 나무 식탁에 둘러앉아 식사를 나누는 가족 수채 삽화',
-    captionLabel: '식탁에 마주 앉은 가족의 시간',
-    objectPosition: '50% 52%',
-  },
+  'scene-childhood-home': mkArt('scene-childhood-home', '아침 햇살이 드는 한국 집 안방과 포개 놓은 이불, 작은 상이 놓인 따뜻한 실내 수채 삽화', '삶이 시작되는 집 안방', 55),
+  'scene-market-storm': mkArt('scene-market-storm', '먹구름과 빗줄기 아래 흔들리는 금융가 스카이라인과 강물 수채 삽화', '거센 파도가 밀려오는 시기', 48),
+  'scene-housing-keys': mkArt('scene-housing-keys', '오후 햇빛이 드는 새 집 거실 창가와 나무 벤치 위 열쇠, 작은 화분 수채 삽화', '머물 집을 고르는 갈림길', 56),
+  'scene-family-table': mkArt('scene-family-table', '저녁 노을이 스미는 나무 식탁에 둘러앉아 식사를 나누는 가족 수채 삽화', '식탁에 마주 앉은 가족의 시간', 52),
   'scene-epilogue-sunset': EPILOGUE_SUNSET_ASSET,
-};
+}))();
 
-export const ALL_SCENE_ART_IDS: readonly SceneArtId[] = Object.keys(
-  SCENE_ART_ASSETS,
-) as SceneArtId[];
+export const ALL_SCENE_ART_IDS: readonly SceneArtId[] = /*#__PURE__*/ (() =>
+  Object.keys(SCENE_ART_ASSETS) as SceneArtId[])();
 
-const CHILDHOOD_HOME_EVENT_IDS = new Set<string>([
+const CHILDHOOD_HOME_EVENT_IDS = /*#__PURE__*/ new Set<string>([
   'youth_4_picture_book_evening',
   'youth_10_new_year_money',
 ]);
 
-const RETIREMENT_EVENT_IDS = new Set<string>([
+const RETIREMENT_EVENT_IDS = /*#__PURE__*/ new Set<string>([
   'life_59_eve_of_retirement',
   'life_60_retirement_crossroad',
   'senior_88_memory_book',

@@ -57,6 +57,41 @@ export function InvestorLifeAvatarMaker({
     </button>
   );
 
+  const renderGenderButtons = (inline: boolean) => (
+    <div
+      data-il-gender-toggle={inline ? undefined : ''}
+      role="group"
+      aria-label="캐릭터 성별 선택"
+      className={`grid w-26 grid-cols-2 gap-0.5 rounded-sm border border-[var(--il-dio-floor-line)] p-0.5 sm:w-38 ${
+        inline ? 'bg-[var(--surface-content)]' : 'shrink-0 bg-[var(--il-tint-band)]'
+      }`}
+    >
+      {AVATAR_GENDER_OPTIONS.map((opt) => {
+        const active = avatar.gender === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            data-testid={`il-gender-opt-${opt.id}`}
+            aria-pressed={active}
+            onClick={() => handleSelectGender(opt.id)}
+            className={`cursor-pointer rounded-[2px] px-1.5 text-[11.5px] font-semibold leading-tight transition-colors ${
+              inline ? 'min-h-8 py-1 sm:min-h-7 sm:px-2' : 'min-h-9 py-1.5 sm:min-h-8 sm:px-2.5 sm:text-xs'
+            } ${
+              active
+                ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
+                : `bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] ${
+                    inline ? 'hover:bg-[var(--il-dio-wall)]' : 'hover:bg-[var(--surface-content)]'
+                  }`
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   if (mode === 'inline') {
     return (
       <div
@@ -69,31 +104,7 @@ export function InvestorLifeAvatarMaker({
             <span className="hidden shrink-0 text-[11px] font-semibold text-[var(--ink-secondary)] sm:inline">
               성별
             </span>
-            <div
-              role="group"
-              aria-label="캐릭터 성별 선택"
-              className="grid w-[104px] grid-cols-2 gap-0.5 rounded-sm border border-[var(--il-dio-floor-line)] bg-[var(--surface-content)] p-0.5 sm:w-38"
-            >
-              {AVATAR_GENDER_OPTIONS.map((opt) => {
-                const active = avatar.gender === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`il-gender-opt-${opt.id}`}
-                    aria-pressed={active}
-                    onClick={() => handleSelectGender(opt.id)}
-                    className={`min-h-8 cursor-pointer rounded-[2px] px-1.5 py-1 text-[11.5px] font-semibold leading-tight transition-colors sm:min-h-7 sm:px-2 ${
-                      active
-                        ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--il-dio-wall)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            {renderGenderButtons(true)}
           </div>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <label
@@ -162,32 +173,7 @@ export function InvestorLifeAvatarMaker({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div
-            data-il-gender-toggle
-            role="group"
-            aria-label="캐릭터 성별 선택"
-            className="grid w-[104px] shrink-0 grid-cols-2 gap-0.5 rounded-sm border border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] p-0.5 sm:w-38"
-          >
-            {AVATAR_GENDER_OPTIONS.map((opt) => {
-              const active = avatar.gender === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={`il-gender-opt-${opt.id}`}
-                  aria-pressed={active}
-                  onClick={() => handleSelectGender(opt.id)}
-                  className={`min-h-9 cursor-pointer rounded-[2px] px-1.5 py-1.5 text-[11.5px] font-semibold leading-tight transition-colors sm:min-h-8 sm:px-2.5 sm:text-xs ${
-                    active
-                      ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                      : 'bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--surface-content)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          {renderGenderButtons(false)}
 
           <div className="relative min-w-0 flex-1">
             <label htmlFor="il-entry-name-input" className="sr-only">

@@ -1,82 +1,61 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 import {
+  collectEligibleDioramaStrings,
+  compactDioramaPaletteAst,
+  DIORAMA_PALETTE_COMPACT_FILE_RE,
+  DIORAMA_SHARED_STRINGS_FILE_RE,
+  DIORAMA_STRINGS_VIRTUAL_ID,
+} from './investor-life-diorama-compact.mjs';
+import {
+  collectEligibleEventStrings,
   compactEventModuleStructureAst,
   PACK_HELPER_IMPORT_ORDER,
 } from './investor-life-event-compact-ast.mjs';
 import { encodeEventCopyPayload } from './investor-life-event-copy-codec.mjs';
 import {
-  applySequentialCursorsAst,
+  compactEagerEventIdsAst,
   discoverPlayRuntimeProseFiles,
+  encodeCompactIdTable,
   INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
   scanSequentialTextSites,
   transformPlayRuntimeProseAst,
 } from './investor-life-event-cursor-ast.mjs';
+import {
+  EVENT_STRINGS_VIRTUAL_ID,
+  EXTRACTABLE_EVENT_PROSE_PROPS,
+  MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH,
+  MIN_EXTRACTED_PROSE_LENGTH,
+  STRIPPED_EVENT_METADATA_PROPS,
+  transformEventModuleAst,
+} from './investor-life-event-module-ast.mjs';
 
-export { encodeEventCopyPayload, INVESTOR_LIFE_PLAY_PROSE_FILE_RE, transformPlayRuntimeProseAst };
+export {
+  compactDioramaPaletteAst,
+  DIORAMA_STRINGS_VIRTUAL_ID,
+  encodeEventCopyPayload,
+  EVENT_STRINGS_VIRTUAL_ID,
+  EXTRACTABLE_EVENT_PROSE_PROPS,
+  INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
+  MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH,
+  MIN_EXTRACTED_PROSE_LENGTH,
+  STRIPPED_EVENT_METADATA_PROPS,
+  transformEventModuleAst,
+  transformPlayRuntimeProseAst,
+};
 
 export const INVESTOR_LIFE_EVENT_FILE_RE =
   /\/lib\/investor-life\/(?:events-|opening-events-)[^/]+\.ts$/;
 
 export const EVENT_COPY_RUNTIME_FILE_RE = /\/lib\/investor-life\/event-copy-runtime\.ts$/;
+export const TUNING_RUNTIME_FILE_RE = /\/lib\/investor-life\/tuning-runtime\.ts$/;
+export const GENERATED_EVENTS_RUNTIME_FILE_RE = /\/lib\/investor-life\/generated-events-runtime\.ts$/;
 export const HUB_DECK_PROSE_FILE_RE = /\/lib\/investor-life\/hub-deck-decorations\.ts$/;
 export const CHOICE_HELPERS_PROSE_FILE_RE = /\/lib\/investor-life\/choice-helpers\.ts$/;
+const HUB_ACTIONS_STRUCT_COMPACT_RE =
+  /\/lib\/investor-life\/hub-actions-(?:career-assets|relations-growth)\.ts$/;
 export const MIN_HUB_DECK_PROSE_LENGTH = 8;
-
-export const STRIPPED_EVENT_METADATA_PROPS = new Set(['detail', 'unlockLabel']);
-
-export const EXTRACTABLE_EVENT_PROSE_PROPS = new Set([
-  'title',
-  'description',
-  'label',
-  'outcomeText',
-  'successText',
-  'calmText',
-  'inflationErosionText',
-  'noDebtText',
-  'lowCashText',
-  'thinCashText',
-  'zeroCashText',
-  'highDebtText',
-  'overheatedText',
-  'rippleLabel',
-  'milestoneTag',
-  'setCareerTitle',
-  'addChildhoodHabit',
-]);
-
-export const MIN_EXTRACTED_PROSE_LENGTH = 6;
-export const MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH = 11;
-
-function getPropertyNameText(nameNode) {
-  if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) {
-    return nameNode.text;
-  }
-  return null;
-}
-
-function getPlainStringLiteralText(expr) {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return expr.text;
-  }
-  return null;
-}
-
-function findPropertyRemovalEnd(code, sf, node) {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    true,
-    sf.languageVariant,
-    code,
-  );
-  scanner.setTextPos(node.getEnd());
-  if (scanner.scan() === ts.SyntaxKind.CommaToken) {
-    return scanner.getTextPos();
-  }
-  return node.getEnd();
-}
 
 function normalizeAssetUrl(base, assetFileName) {
   const cleanBase = typeof base === 'string' && base.trim().length > 0 ? base.trim() : '/';
@@ -86,6 +65,19 @@ function normalizeAssetUrl(base, assetFileName) {
 
 const RUNTIME_URL_PLACEHOLDER_RE = /(['"])__INVESTOR_LIFE_EVENT_COPY_URL__\1/;
 const RUNTIME_COUNT_PLACEHOLDER_RE = /\/\*\s*__INVESTOR_LIFE_EVENT_COPY_COUNT__\s*\*\/\s*0\b/;
+const TUNING_IMPORT_RE = /^import\s+rawTuning\s+from\s+['"][^'"]+tuning\.json['"];?\s*\r?\n/m;
+const TUNING_EXPR_RE = /rawTuning\s+as\s+unknown\s+as\s+InvestorLifeTuningConfig/;
+
+export function transformTuningRuntimeSource(code, prunedTuningConfig) {
+  if (!prunedTuningConfig) return { code, changed: false };
+  if (!TUNING_IMPORT_RE.test(code) || !TUNING_EXPR_RE.test(code)) {
+    throw new Error('investor-life-event-copy-externalize: failed to locate rawTuning binding in tuning-runtime.ts');
+  }
+  const next = code
+    .replace(TUNING_IMPORT_RE, '')
+    .replace(TUNING_EXPR_RE, `${JSON.stringify(prunedTuningConfig)} as unknown as InvestorLifeTuningConfig`);
+  return { code: next, changed: next !== code };
+}
 
 /**
  * Injects the resolved content-hashed asset URL and entry count into event-copy-runtime.ts.
@@ -110,268 +102,6 @@ export function injectEventCopyRuntimeManifest(code, manifest, base = '/') {
   return { code: next, changed: next !== code };
 }
 
-/**
- * Collects AST replacement edits for a single Investor-Life event module:
- * 1) Strips unused choice `detail` and `unlockLabel` metadata properties.
- * 2) Extracts long plain narrative prose string literals into a shared lookup table
- *    and replaces them with `__ilText(index)` calls.
- * 3) When `compactStructure: true` (production client builds), compacts repetitive
- *    event/choice/effect/statsDelta/scheduleEvent/setAllocation object shapes.
- */
-export function transformEventModuleAst(code, filePath, options = {}) {
-  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const indexByText = options.indexByText ?? null;
-  const table = options.table ?? null;
-  const extractProse = options.extractProse ?? Boolean(indexByText || table);
-  const compactStructure = Boolean(options.compactStructure);
-  const minConditionalProseLength =
-    options.minConditionalProseLength ?? MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH;
-
-  const edits = [];
-  let strippedCount = 0;
-  let extractedCount = 0;
-
-  const registerTextIndex = (literalText) => {
-    let idx;
-    if (indexByText && indexByText.has(literalText)) {
-      idx = indexByText.get(literalText);
-    } else if (table && indexByText) {
-      idx = table.length;
-      table.push(literalText);
-      indexByText.set(literalText, idx);
-    } else if (table) {
-      idx = table.length;
-      table.push(literalText);
-    }
-    return idx;
-  };
-
-  const registerProseEdit = (literalNode, literalText) => {
-    const idx = registerTextIndex(literalText);
-    if (typeof idx === 'number') {
-      edits.push({
-        start: literalNode.getStart(sf),
-        end: literalNode.getEnd(),
-        replacement: `__ilText(${idx})`,
-      });
-      extractedCount += 1;
-    }
-  };
-
-  const isExtractableEventTemplateSeg = (segText) =>
-    typeof segText === 'string' &&
-    segText.length >= 12 &&
-    !segText.includes('\n') &&
-    (segText.match(/[\uac00-\ud7a3]/g)?.length ?? 0) >= 3;
-
-  const visitTemplateProseExpr = (tplNode) => {
-    if (!compactStructure || ts.isTaggedTemplateExpression(tplNode.parent)) return;
-    if (isExtractableEventTemplateSeg(tplNode.head.text)) {
-      const idx = registerTextIndex(tplNode.head.text);
-      if (typeof idx === 'number') {
-        edits.push({
-          start: tplNode.head.getStart(sf) + 1,
-          end: tplNode.head.getEnd() - 2,
-          replacement: `\${__ilText(${idx})}`,
-        });
-        extractedCount += 1;
-      }
-    }
-    for (const span of tplNode.templateSpans) {
-      visitConditionalProseExpr(span.expression);
-      const lit = span.literal;
-      if (isExtractableEventTemplateSeg(lit.text)) {
-        const idx = registerTextIndex(lit.text);
-        if (typeof idx === 'number') {
-          const tailTrim = ts.isTemplateTail(lit) ? 1 : 2;
-          edits.push({
-            start: lit.getStart(sf) + 1,
-            end: lit.getEnd() - tailTrim,
-            replacement: `\${__ilText(${idx})}`,
-          });
-          extractedCount += 1;
-        }
-      }
-    }
-  };
-
-  const visitConditionalProseExpr = (expr) => {
-    const literalText = getPlainStringLiteralText(expr);
-    if (literalText !== null) {
-      if (literalText.length >= minConditionalProseLength) {
-        registerProseEdit(expr, literalText);
-      }
-      return;
-    }
-    if (ts.isTemplateExpression(expr)) {
-      visitTemplateProseExpr(expr);
-      return;
-    }
-    if (ts.isParenthesizedExpression(expr)) {
-      visitConditionalProseExpr(expr.expression);
-      return;
-    }
-    if (ts.isConditionalExpression(expr)) {
-      visitConditionalProseExpr(expr.whenTrue);
-      visitConditionalProseExpr(expr.whenFalse);
-      return;
-    }
-    if (ts.isArrowFunction(expr) && !ts.isBlock(expr.body)) {
-      visitConditionalProseExpr(expr.body);
-    }
-  };
-
-  const visit = (node) => {
-    if (
-      extractProse &&
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === 'makeOpeningDescription' || node.expression.text === 'zeroCashOr')
-    ) {
-      const startIdx = node.expression.text === 'zeroCashOr' ? 1 : 0;
-      for (let i = startIdx; i < node.arguments.length; i += 1) {
-        const arg = node.arguments[i];
-        const argText = getPlainStringLiteralText(arg);
-        if (argText !== null && argText.length >= MIN_EXTRACTED_PROSE_LENGTH) {
-          registerProseEdit(arg, argText);
-        } else if (
-          argText === null &&
-          (ts.isTemplateExpression(arg) ||
-            ts.isConditionalExpression(arg) ||
-            ts.isParenthesizedExpression(arg) ||
-            (ts.isArrowFunction(arg) && !ts.isBlock(arg.body)))
-        ) {
-          visitConditionalProseExpr(arg);
-        }
-      }
-      return;
-    }
-
-    if (
-      ts.isPropertyAssignment(node) &&
-      node.parent &&
-      ts.isObjectLiteralExpression(node.parent)
-    ) {
-      const propName = getPropertyNameText(node.name);
-      // Skip extracting prose inside `preview` of `rollDeterministicOutcome` (omitted in client builds)
-      if (
-        propName === 'preview' &&
-        node.parent.parent &&
-        ts.isCallExpression(node.parent.parent) &&
-        ts.isIdentifier(node.parent.parent.expression) &&
-        node.parent.parent.expression.text === 'rollDeterministicOutcome'
-      ) {
-        return;
-      }
-      const literalText = getPlainStringLiteralText(node.initializer);
-
-      if (propName && literalText !== null) {
-        if (STRIPPED_EVENT_METADATA_PROPS.has(propName)) {
-          const end = findPropertyRemovalEnd(code, sf, node);
-          edits.push({ start: node.getStart(sf), end, replacement: '' });
-          strippedCount += 1;
-          return;
-        }
-
-        if (
-          extractProse &&
-          EXTRACTABLE_EVENT_PROSE_PROPS.has(propName) &&
-          literalText.length >= MIN_EXTRACTED_PROSE_LENGTH
-        ) {
-          registerProseEdit(node.initializer, literalText);
-          return;
-        }
-      } else if (
-        propName &&
-        extractProse &&
-        EXTRACTABLE_EVENT_PROSE_PROPS.has(propName) &&
-        (ts.isTemplateExpression(node.initializer) ||
-          ts.isConditionalExpression(node.initializer) ||
-          ts.isParenthesizedExpression(node.initializer) ||
-          (ts.isArrowFunction(node.initializer) && !ts.isBlock(node.initializer.body)))
-      ) {
-        visitConditionalProseExpr(node.initializer);
-        return;
-      }
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sf);
-
-  let next = code;
-  if (edits.length > 0) {
-    edits.sort((a, b) => b.start - a.start);
-    for (const edit of edits) {
-      next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
-    }
-  }
-
-  const packHelpers = new Set();
-  let compactedCount = 0;
-  if (compactStructure) {
-    const compacted = compactEventModuleStructureAst(next, filePath);
-    next = compacted.code;
-    compactedCount = compacted.compactedCount;
-    for (const h of compacted.usedHelpers) {
-      packHelpers.add(h);
-    }
-  }
-
-  const cursorRange = options.cursorRange ?? null;
-  let usesCursorNext = false;
-  let usesCursorTake = false;
-  let usesDirectText = extractedCount > 0;
-  let hoistedFnCount = 0;
-  let eagerCursorCount = 0;
-
-  if (cursorRange && extractedCount > 0) {
-    const cursorRes = applySequentialCursorsAst(next, filePath, cursorRange);
-    next = cursorRes.code;
-    usesCursorNext = cursorRes.usesCursorNext;
-    usesCursorTake = cursorRes.usesCursorTake;
-    usesDirectText = cursorRes.usesDirectText;
-    hoistedFnCount = cursorRes.hoistedFnCount;
-    eagerCursorCount = cursorRes.eagerCursorCount;
-  }
-
-  const importLines = [];
-  const runtimeImports = [];
-  if (usesDirectText) runtimeImports.push('__ilText');
-  if (usesCursorNext || usesCursorTake) runtimeImports.push('__ilCursor');
-  if (runtimeImports.length > 0) {
-    importLines.push(`import { ${runtimeImports.join(', ')} } from './event-copy-runtime.js';`);
-  }
-  if (packHelpers.size > 0) {
-    const ordered = PACK_HELPER_IMPORT_ORDER.filter((name) => packHelpers.has(name));
-    importLines.push(`import { ${ordered.join(', ')} } from './event-pack-helpers.js';`);
-  }
-  const preambleLines = [...importLines];
-  if (usesCursorNext || usesCursorTake) {
-    const binding =
-      usesCursorNext && usesCursorTake
-        ? '[__ilN, __ilK]'
-        : usesCursorNext
-          ? '[__ilN]'
-          : '[, __ilK]';
-    preambleLines.push(`const ${binding} = __ilCursor(${cursorRange.start});`);
-  }
-  if (preambleLines.length > 0) {
-    next = `${preambleLines.join('\n')}\n${next}`;
-  }
-
-  return {
-    code: next,
-    changed: next !== code,
-    strippedCount,
-    extractedCount,
-    compactedCount,
-    hoistedFnCount,
-    eagerCursorCount,
-  };
-}
-
 export function discoverInvestorLifeEventFiles(investorLifeDir) {
   if (!fs.existsSync(investorLifeDir)) return [];
   return fs
@@ -393,6 +123,10 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
   const table = [];
   const indexByText = new Map();
   const fileCursorRanges = new Map();
+  const eventIds = [];
+  const fileIdRanges = new Map();
+  const fileBaseOffsets = new Map();
+  const eventStrCounts = new Map();
   let totalStripped = 0;
   let totalExtracted = 0;
 
@@ -404,6 +138,20 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     return true;
   };
 
+  const dataDir = path.resolve(investorLifeDir, '../../data/investor-life');
+  const readJsonIfExists = (name) => {
+    const p = path.join(dataDir, name);
+    return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf-8')) : null;
+  };
+  const rawTuning = readJsonIfExists('tuning.json');
+  const eventWeightOverrides =
+    rawTuning?.eventWeightOverrides && typeof rawTuning.eventWeightOverrides === 'object'
+      ? rawTuning.eventWeightOverrides
+      : null;
+  const foldedWeightIds = new Set();
+  const rawGen = readJsonIfExists('generated-events.json');
+  const isGeneratedEventsEmpty = Array.isArray(rawGen) && rawGen.length === 0;
+
   for (const filePath of files) {
     const src = fs.readFileSync(filePath, 'utf-8');
     const localTable = [];
@@ -413,15 +161,27 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
       indexByText: localIndex,
       extractProse: true,
       compactStructure: true,
+      eventWeightOverrides,
+      foldedWeightIds,
     });
     totalStripped += res.strippedCount;
     totalExtracted += res.extractedCount;
+    collectEligibleEventStrings(res.code, filePath, eventStrCounts);
 
     const { sites, remainingCalls } = scanSequentialTextSites(res.code, filePath);
     const cursorStart = table.length;
     for (const site of sites) {
       if (site.kind === 'eager') {
         registerFinalText(localTable[site.idx]);
+      } else if (site.kind === 'ev_pair') {
+        const tText = localTable[site.title.idx];
+        const dText = localTable[site.desc.idx];
+        if (!indexByText.has(tText) && !indexByText.has(dText) && tText !== dText) {
+          registerFinalText(tText);
+          registerFinalText(dText);
+        } else {
+          remainingCalls.push(site.title, site.desc);
+        }
       } else if (site.kind === 'hoisted_fn') {
         for (const call of site.calls) {
           registerFinalText(localTable[call.idx]);
@@ -431,6 +191,13 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     const cursorEnd = table.length;
     fileCursorRanges.set(path.basename(filePath), { start: cursorStart, end: cursorEnd });
 
+    const idScan = compactEagerEventIdsAst(res.code, filePath, { emitEdits: false });
+    const idStart = eventIds.length;
+    for (const idStr of idScan.ids) {
+      eventIds.push(idStr);
+    }
+    fileIdRanges.set(path.basename(filePath), { start: idStart, end: eventIds.length });
+
     for (const rem of remainingCalls) {
       registerFinalText(localTable[rem.idx]);
     }
@@ -439,52 +206,77 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     }
   }
 
-  let totalPlayProseExtracted = 0;
-  const fileBaseOffsets = new Map();
-  for (const filePath of playProseFiles) {
-    const src = fs.readFileSync(filePath, 'utf-8');
+  const registerExtraProse = (filePath, minLength) => {
+    if (!fs.existsSync(filePath)) return 0;
     fileBaseOffsets.set(path.basename(filePath), table.length);
-    const res = transformPlayRuntimeProseAst(src, filePath, {
+    const res = transformPlayRuntimeProseAst(fs.readFileSync(filePath, 'utf-8'), filePath, {
       table,
       indexByText,
+      ...(minLength !== undefined ? { minLength } : {}),
     });
-    totalPlayProseExtracted += res.extractedCount;
     totalExtracted += res.extractedCount;
-  }
+    return res.extractedCount;
+  };
+  let totalPlayProseExtracted = 0;
+  for (const filePath of playProseFiles) totalPlayProseExtracted += registerExtraProse(filePath);
+  registerExtraProse(path.join(investorLifeDir, 'hub-deck-decorations.ts'), MIN_HUB_DECK_PROSE_LENGTH);
+  registerExtraProse(path.join(investorLifeDir, 'choice-helpers.ts'));
 
-  const hubDeckFile = path.join(investorLifeDir, 'hub-deck-decorations.ts');
-  if (fs.existsSync(hubDeckFile)) {
-    const src = fs.readFileSync(hubDeckFile, 'utf-8');
-    fileBaseOffsets.set(path.basename(hubDeckFile), table.length);
-    const res = transformPlayRuntimeProseAst(src, hubDeckFile, {
-      table,
-      indexByText,
-      minLength: MIN_HUB_DECK_PROSE_LENGTH,
-    });
-    totalExtracted += res.extractedCount;
-  }
+  const eventStrings = [...eventStrCounts.entries()]
+    .filter(([str, cnt]) => cnt >= 3 && cnt * (str.length - 4) > str.length + 4)
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([str]) => str);
+  const eventStringsMap = new Map(eventStrings.map((str, i) => [str, i]));
 
-  const choiceHelpersFile = path.join(investorLifeDir, 'choice-helpers.ts');
-  if (fs.existsSync(choiceHelpersFile)) {
-    const src = fs.readFileSync(choiceHelpersFile, 'utf-8');
-    fileBaseOffsets.set(path.basename(choiceHelpersFile), table.length);
-    const res = transformPlayRuntimeProseAst(src, choiceHelpersFile, {
-      table,
-      indexByText,
-    });
-    totalExtracted += res.extractedCount;
+  const dioramaStrCounts = new Map();
+  if (fs.existsSync(investorLifeDir)) {
+    for (const name of fs.readdirSync(investorLifeDir).sort()) {
+      const fp = path.join(investorLifeDir, name);
+      if (DIORAMA_SHARED_STRINGS_FILE_RE.test(fp.replace(/\\/g, '/'))) {
+        collectEligibleDioramaStrings(fs.readFileSync(fp, 'utf-8'), fp, dioramaStrCounts);
+      }
+    }
   }
+  const dioramaStrings = [...dioramaStrCounts.entries()]
+    .filter(([str, cnt]) => cnt >= 3 && cnt * (str.length - 4) > str.length + 4)
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([str]) => str);
+  const dioramaStringsMap = new Map(dioramaStrings.map((str, i) => [str, i]));
 
   const jsonSource = encodeEventCopyPayload(table);
   const hash = crypto.createHash('sha256').update(jsonSource).digest('hex').slice(0, 8);
   const assetFileName = `_astro/event-copy.${hash}.json`;
   const assetUrl = `/${assetFileName}`;
 
+  let prunedTuningConfig = null;
+  if (rawTuning && foldedWeightIds.size > 0) {
+    const remainingOverrides = {};
+    for (const [k, v] of Object.entries(eventWeightOverrides ?? {})) {
+      if (!foldedWeightIds.has(k)) {
+        remainingOverrides[k] = v;
+      }
+    }
+    prunedTuningConfig = {
+      ...rawTuning,
+      eventWeightOverrides: remainingOverrides,
+    };
+  }
+
   return {
     files,
     playProseFiles,
     fileCursorRanges,
+    fileIdRanges,
+    eventIds,
     fileBaseOffsets,
+    eventStrings,
+    eventStringsMap,
+    dioramaStrings,
+    dioramaStringsMap,
+    eventWeightOverrides,
+    foldedWeightIds,
+    prunedTuningConfig,
+    isGeneratedEventsEmpty,
     table,
     indexByText,
     jsonSource,
@@ -542,6 +334,32 @@ export function investorLifeEventCopyPlugin(options = {}) {
       }
       manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
     },
+    resolveId(id) {
+      if (id === EVENT_STRINGS_VIRTUAL_ID || id === DIORAMA_STRINGS_VIRTUAL_ID) return id;
+      return null;
+    },
+    load(id) {
+      if (id === DIORAMA_STRINGS_VIRTUAL_ID) {
+        if (!manifest) {
+          manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
+        }
+        return `export const __ilDs = ${JSON.stringify(manifest.dioramaStrings.join(' '))}.split(' ');`;
+      }
+      if (id === EVENT_STRINGS_VIRTUAL_ID) {
+        if (!manifest) {
+          manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
+        }
+        const { encoded, encodedExtra, dict, codes } = encodeCompactIdTable(
+          manifest.eventIds,
+          manifest.eventStrings,
+        );
+        if (dict.length === 0) {
+          return `export const __ilS = ${JSON.stringify(manifest.eventStrings.join(' '))}.split(' ');\nexport const __ilI = ${JSON.stringify(manifest.eventIds.join(' '))}.split(' ');`;
+        }
+        return `const __d = ${JSON.stringify(dict.join(' '))}.split(' ');\nconst __u = (s) => s.replace(/[!#$%&'()*+,.;<=>?@[\\]^\`{|}~]/g, (c) => __d[${JSON.stringify(codes)}.indexOf(c)]).split(' ');\nexport const __ilS = __u(${JSON.stringify(encodedExtra)});\nexport const __ilI = __u(${JSON.stringify(encoded)});`;
+      }
+      return null;
+    },
     transform(code, id, transformOptions) {
       if (!isBuildCommand || isSsrContext(this, transformOptions)) return null;
       if (!manifest) {
@@ -555,12 +373,25 @@ export function investorLifeEventCopyPlugin(options = {}) {
         return { code: res.code, map: null };
       }
 
+      if (TUNING_RUNTIME_FILE_RE.test(cleanId) && manifest.prunedTuningConfig) {
+        const res = transformTuningRuntimeSource(code, manifest.prunedTuningConfig);
+        return res.changed ? { code: res.code, map: null } : null;
+      }
+      if (GENERATED_EVENTS_RUNTIME_FILE_RE.test(cleanId) && manifest.isGeneratedEventsEmpty) {
+        return { code: 'export const GENERATED_LIFE_EVENTS = [];\n', map: null };
+      }
+
       if (INVESTOR_LIFE_EVENT_FILE_RE.test(cleanId)) {
+        const baseName = path.basename(cleanId);
         const res = transformEventModuleAst(code, cleanId, {
           indexByText: manifest.indexByText,
           extractProse: true,
           compactStructure: true,
-          cursorRange: manifest.fileCursorRanges?.get(path.basename(cleanId)) ?? null,
+          cursorRange: manifest.fileCursorRanges?.get(baseName) ?? null,
+          idRange: manifest.fileIdRanges?.get(baseName) ?? null,
+          expectedEventIds: manifest.eventIds,
+          sharedStringsMap: manifest.eventStringsMap,
+          eventWeightOverrides: manifest.eventWeightOverrides,
         });
         if (!res.changed) return null;
         return { code: res.code, map: null };
@@ -570,6 +401,28 @@ export function investorLifeEventCopyPlugin(options = {}) {
         const res = transformPlayRuntimeProseAst(code, cleanId, {
           indexByText: manifest.indexByText,
           baseOffset: manifest.fileBaseOffsets?.get(path.basename(cleanId)),
+        });
+        let nextCode = res.code;
+        let changed = res.changed;
+        if (HUB_ACTIONS_STRUCT_COMPACT_RE.test(cleanId)) {
+          const structRes = compactEventModuleStructureAst(nextCode, cleanId, {
+            hoistSharedStrings: true,
+          });
+          if (structRes.usedHelpers.size > 0) {
+            const ordered = PACK_HELPER_IMPORT_ORDER.filter((name) => structRes.usedHelpers.has(name));
+            nextCode = `import { ${ordered.join(', ')} } from './event-pack-helpers.js';\n${structRes.code}`;
+            changed = true;
+          }
+        }
+        if (!changed) return null;
+        return { code: nextCode, map: null };
+      }
+
+      if (DIORAMA_PALETTE_COMPACT_FILE_RE.test(cleanId)) {
+        const res = compactDioramaPaletteAst(code, cleanId, {
+          sharedStringsMap: DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanId)
+            ? manifest.dioramaStringsMap
+            : null,
         });
         if (!res.changed) return null;
         return { code: res.code, map: null };

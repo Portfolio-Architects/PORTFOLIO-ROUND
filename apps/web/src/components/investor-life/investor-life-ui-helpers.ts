@@ -1,4 +1,5 @@
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
+import type { AdaptiveStatLabelItem } from '../../lib/investor-life/era-context.js';
 import type { TelemetryReactionCode } from '../../lib/investor-life/telemetry-schema.js';
 import type { LifeStats, PortfolioAllocation } from '../../lib/investor-life/types.js';
 
@@ -47,7 +48,8 @@ export interface TurnDeltaBreakdownPart {
 }
 
 export function buildTurnDeltaBreakdownParts(params: {
-  fromYear: number;
+  fromYear?: number;
+  year?: number;
   toYear: number;
   yearsElapsed: number;
   toAge?: number;
@@ -57,7 +59,6 @@ export function buildTurnDeltaBreakdownParts(params: {
   cashflowDeltaMan?: number;
 }): TurnDeltaBreakdownPart[] {
   const {
-    fromYear,
     toYear,
     yearsElapsed,
     toAge,
@@ -66,6 +67,7 @@ export function buildTurnDeltaBreakdownParts(params: {
     marketCompoundDeltaMan,
     cashflowDeltaMan,
   } = params;
+  const fromYear = params.fromYear ?? params.year ?? 0;
   if (yearsElapsed <= 0) return [];
   const choice = choiceNetWorthDeltaMan ?? netWorthDeltaMan;
   const market = marketCompoundDeltaMan ?? 0;
@@ -146,6 +148,14 @@ export function getStatToneClass(val: number): string {
 }
 
 export const STAT_KEYS: ReadonlyArray<keyof LifeStats> = ['career', 'literacy', 'happiness', 'health'];
+
+export function getStatDisplayByKey(
+  items: readonly AdaptiveStatLabelItem[],
+  key: keyof LifeStats,
+): { label: string; shortLabel: string } {
+  const found = items.find((item) => item.key === key);
+  return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
+}
 
 export const ALLOC_BAR_COLORS: Record<keyof PortfolioAllocation, string> = {
   cashPct: 'var(--strat-direct)',

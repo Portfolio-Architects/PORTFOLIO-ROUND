@@ -1,28 +1,15 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import ts from 'typescript';
-
-export const INVESTOR_LIFE_PLAY_PROSE_FILE_RE =
-  /\/lib\/investor-life\/(?:open-ending|hub-actions-views|hub-actions-career-assets|hub-actions-relations-growth|result-builder)\.ts$/;
-
-export const PLAY_PROSE_FILE_NAMES = [
-  'hub-actions-career-assets.ts',
-  'hub-actions-relations-growth.ts',
-  'hub-actions-views.ts',
-  'open-ending.ts',
-  'result-builder.ts',
-];
-
-export const MIN_PLAY_PROSE_LENGTH = 10;
-export const MIN_PLAY_TEMPLATE_SEGMENT_LENGTH = 12;
-const HANGUL_SYLLABLE_RE = /[\uac00-\ud7a3]/g;
-
-function getPlainStringLiteralText(expr) {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return expr.text;
-  }
-  return null;
-}
+import { matchCursorBranchHelperIife } from './investor-life-play-prose-ast.mjs';
+export {
+  collectEligibleEventStrings,
+  discoverPlayRuntimeProseFiles,
+  encodeCompactIdTable,
+  INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
+  MIN_PLAY_PROSE_LENGTH,
+  MIN_PLAY_TEMPLATE_SEGMENT_LENGTH,
+  PLAY_PROSE_FILE_NAMES,
+  transformPlayRuntimeProseAst,
+} from './investor-life-play-prose-ast.mjs';
 
 function isIlTextCall(node) {
   return (
@@ -65,12 +52,26 @@ function entersLazyScope(node) {
   return false;
 }
 
+function isStaticTitleDescEvCall(node) {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === '__ilEv' &&
+    (node.arguments.length === 8 || node.arguments.length === 9) &&
+    isIlTextCall(node.arguments[5]) &&
+    isIlTextCall(node.arguments[6]) &&
+    ts.isArrayLiteralExpression(node.arguments[7])
+  );
+}
+
 /**
  * Scans a post-Stage-2 event module AST in exact left-to-right runtime evaluation order
  * for sequential cursor replacement sites:
  * - `eager`: top-level `__ilText(idx)` calls executed unconditionally once at module init.
  * - `hoisted_fn`: top-level eagerly-created arrow functions containing `__ilText(idx)` calls
- *   whose strings can be captured once at module init via `((__ilS) => <fn>)(__ilN() | __ilK(n))`.
+ *   whose strings can be captured once at module init via `((__ilV) => <fn>)(__ilN() | __ilK(n))`.
+ * - `ev_pair`: top-level `__ilEv(..., __ilText(t), __ilText(d), [...])` title+desc pairs
+ *   consumed inside `__ilEv` right after `choices` evaluate.
  * - `remaining`: any other `__ilText(idx)` calls (e.g. inside function declarations or branches).
  */
 export function scanSequentialTextSites(code, filePath) {
@@ -94,6 +95,33 @@ export function scanSequentialTextSites(code, filePath) {
   const visit = (node, isLazy) => {
     if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
       return;
+    }
+
+    if (!isLazy && isStaticTitleDescEvCall(node)) {
+      const args = node.arguments;
+      const extraCalls = [];
+      if (args[8]) collectCallsInSubtree(args[8], extraCalls);
+      if (extraCalls.length === 0) {
+        for (let i = 0; i < 5; i += 1) visit(args[i], false);
+        visit(args[7], false);
+        if (args[8]) visit(args[8], false);
+        sites.push({
+          kind: 'ev_pair',
+          title: {
+            node: args[5],
+            start: args[5].getStart(sf),
+            end: args[5].getEnd(),
+            idx: Number(args[5].arguments[0].text),
+          },
+          desc: {
+            node: args[6],
+            start: args[6].getStart(sf),
+            end: args[6].getEnd(),
+            idx: Number(args[6].arguments[0].text),
+          },
+        });
+        return;
+      }
     }
 
     if (!isLazy && ts.isArrowFunction(node)) {
@@ -142,7 +170,7 @@ export function scanSequentialTextSites(code, filePath) {
 
 /**
  * Rewrites sequential `__ilText(idx)` calls in a post-Stage-2 event module into zero-arg
- * `__ilN()` and slice-hoisted `((__ilS) => <fn>)(__ilK(n))` calls bound to `cursorRange`.
+ * `__ilN()` and slice-hoisted `((__ilV) => <fn>)(__ilK(n))` calls bound to `cursorRange`.
  * Throws immediately if the runtime cursor position does not match `cursorRange.end`.
  */
 export function applySequentialCursorsAst(code, filePath, cursorRange) {
@@ -172,6 +200,21 @@ export function applySequentialCursorsAst(code, filePath, cursorRange) {
         cursor += 1;
         usesCursorNext = true;
         eagerCursorCount += 1;
+      }
+      continue;
+    }
+
+    if (site.kind === 'ev_pair') {
+      if (
+        site.title.idx === cursor &&
+        site.desc.idx === cursor + 1 &&
+        cursor + 1 < cursorRange.end
+      ) {
+        edits.push({ start: site.title.start, end: site.title.end, replacement: '__ilN()' });
+        edits.push({ start: site.desc.start, end: site.desc.end, replacement: '__ilN()' });
+        cursor += 2;
+        usesCursorNext = true;
+        eagerCursorCount += 2;
       }
       continue;
     }
@@ -246,203 +289,286 @@ export function applySequentialCursorsAst(code, filePath, cursorRange) {
   };
 }
 
-function isUnsafeStringPosition(node) {
-  const parent = node.parent;
-  if (!parent) return true;
-  if (
-    ts.isImportDeclaration(parent) ||
-    ts.isExportDeclaration(parent) ||
-    ts.isExternalModuleReference(parent) ||
-    ts.isLiteralTypeNode(parent) ||
-    ts.isCaseClause(parent) ||
-    ts.isPropertySignature(parent) ||
-    ts.isJsxAttribute(parent)
-  ) {
-    return true;
+function getCursorPropNameText(nameNode) {
+  if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) {
+    return nameNode.text;
   }
-  if (ts.isPropertyAssignment(parent) && parent.name === node) return true;
-  if (ts.isComputedPropertyName(parent)) return true;
-  if (ts.isBinaryExpression(parent)) {
-    const k = parent.operatorToken.kind;
+  return null;
+}
+
+function isCursorCall(node, name) {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === name &&
+    (name === '__ilN' ? node.arguments.length === 0 : true)
+  );
+}
+
+function subtreeHasCursorCall(root) {
+  let found = false;
+  const walk = (n) => {
+    if (found) return;
     if (
-      k === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-      k === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-      k === ts.SyntaxKind.EqualsEqualsToken ||
-      k === ts.SyntaxKind.ExclamationEqualsToken
+      ts.isCallExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      (n.expression.text === '__ilN' || n.expression.text === '__ilK')
     ) {
-      return true;
+      found = true;
+      return;
     }
-  }
-  if (ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression)) {
-    const method = parent.expression.name.text;
-    if (
-      method === 'includes' ||
-      method === 'startsWith' ||
-      method === 'endsWith' ||
-      method === 'indexOf' ||
-      method === 'get' ||
-      method === 'has' ||
-      method === 'delete'
-    ) {
-      return true;
-    }
-  }
-  return false;
+    ts.forEachChild(n, walk);
+  };
+  walk(root);
+  return found;
 }
 
 /**
- * Extracts static Korean narrative string literals strictly inside function bodies of
- * cold-path Investor-Life play-runtime modules (`open-ending.ts`, `hub-actions-*.ts`).
- * Never touches module-top-level constants so parallel chunk evaluation never reads the
- * external copy table before `ensureEventCopyLoaded()` completes.
+ * Post-cursor pass collapsing sequential `__ilCh(id, __ilN(), ...)` choices into
+ * `__ilCk(id, compactEffect[, cursorKeys][, extra])`, `__ilCf(id, count, fn[, extra])`,
+ * and `__ilCn(id, effect[, extra])` strictly when inner expressions contain zero
+ * unexpected `__ilN`/`__ilK` calls, preserving exact cursor order.
  */
-export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
+export function compactCursorChoicesAst(code, filePath) {
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const table = options.table ?? null;
-  const indexByText = options.indexByText ?? null;
-  const minLength = options.minLength ?? MIN_PLAY_PROSE_LENGTH;
-  const minTemplateSegLength = options.minTemplateSegLength ?? MIN_PLAY_TEMPLATE_SEGMENT_LENGTH;
-  const baseOffset = typeof options.baseOffset === 'number' ? options.baseOffset : null;
   const edits = [];
-  let extractedCount = 0;
-  let usesOffset = false;
+  const addedHelpers = new Set();
 
-  const lookupIndex = (text) => {
-    if (indexByText && indexByText.has(text)) {
-      return indexByText.get(text);
-    }
-    if (table && indexByText) {
-      const idx = table.length;
-      table.push(text);
-      indexByText.set(text, idx);
-      return idx;
-    }
-    if (table) {
-      const idx = table.length;
-      table.push(text);
-      return idx;
-    }
-    return undefined;
-  };
-
-  const formatCall = (idx) => {
-    if (baseOffset !== null && idx >= baseOffset) {
-      usesOffset = true;
-      return `__ilO(${idx - baseOffset})`;
-    }
-    return `__ilText(${idx})`;
-  };
-
-  const isExtractableKorean = (text, threshold) =>
-    typeof text === 'string' &&
-    text.length >= threshold &&
-    !text.includes('\n') &&
-    (text.match(HANGUL_SYLLABLE_RE)?.length ?? 0) >= 3;
-
-  const visit = (node, insideFunction) => {
-    if (
-      ts.isTypeNode(node) ||
-      ts.isInterfaceDeclaration(node) ||
-      ts.isTypeAliasDeclaration(node) ||
-      ts.isImportDeclaration(node)
-    ) {
+  const visit = (node) => {
+    const branchHelper = matchCursorBranchHelperIife(node);
+    if (branchHelper) {
+      edits.push({
+        start: node.getStart(sf),
+        end: node.getEnd(),
+        replacement: `${branchHelper.helper}(${branchHelper.args.join(',')})`,
+      });
+      addedHelpers.add(branchHelper.helper);
       return;
     }
-
-    if (insideFunction) {
-      const text = getPlainStringLiteralText(node);
-      if (text !== null && isExtractableKorean(text, minLength) && !isUnsafeStringPosition(node)) {
-        const idx = lookupIndex(text);
-        if (typeof idx === 'number') {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === '__ilEv' &&
+      (node.arguments.length === 8 || node.arguments.length === 9) &&
+      isCursorCall(node.arguments[5], '__ilN') &&
+      isCursorCall(node.arguments[6], '__ilN') &&
+      ts.isArrayLiteralExpression(node.arguments[7]) &&
+      !subtreeHasCursorCall(node.arguments[0]) &&
+      !subtreeHasCursorCall(node.arguments[1]) &&
+      !subtreeHasCursorCall(node.arguments[2]) &&
+      !subtreeHasCursorCall(node.arguments[3]) &&
+      !subtreeHasCursorCall(node.arguments[4]) &&
+      (!node.arguments[8] || !subtreeHasCursorCall(node.arguments[8]))
+    ) {
+      edits.push({
+        start: node.arguments[4].getEnd(),
+        end: node.arguments[6].getEnd(),
+        replacement: '',
+      });
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === '__ilCh' &&
+      (node.arguments.length === 3 || node.arguments.length === 4)
+    ) {
+      const [idArg, labelArg, effArg, extraArg] = node.arguments;
+      if (
+        isCursorCall(labelArg, '__ilN') &&
+        !subtreeHasCursorCall(idArg) &&
+        (!extraArg || !subtreeHasCursorCall(extraArg))
+      ) {
+        // Case 1: __ilCh(id, __ilN(), __ilFx({ ..., k: __ilN(), ... })[, extra])
+        if (
+          ts.isCallExpression(effArg) &&
+          ts.isIdentifier(effArg.expression) &&
+          effArg.expression.text === '__ilFx' &&
+          effArg.arguments.length === 1 &&
+          ts.isObjectLiteralExpression(effArg.arguments[0])
+        ) {
+          const obj = effArg.arguments[0];
+          const keptProps = [];
+          const cursorKeys = [];
+          let safe = true;
+          for (const pr of obj.properties) {
+            if (ts.isPropertyAssignment(pr)) {
+              const key = getCursorPropNameText(pr.name);
+              if (key && key.length === 1 && isCursorCall(pr.initializer, '__ilN')) {
+                cursorKeys.push(key);
+                continue;
+              }
+            }
+            if (subtreeHasCursorCall(pr)) {
+              safe = false;
+              break;
+            }
+            keptProps.push(pr);
+          }
+          if (safe && cursorKeys.length >= 1) {
+            const keptText = keptProps
+              .map((pr) => code.slice(pr.getStart(sf), pr.getEnd()))
+              .join(',');
+            const idText = code.slice(idArg.getStart(sf), idArg.getEnd());
+            const keysStr = cursorKeys.join('');
+            const keysArg = keysStr === 'o' ? '' : `,${JSON.stringify(keysStr)}`;
+            const extraText = extraArg ? `,${code.slice(extraArg.getStart(sf), extraArg.getEnd())}` : '';
+            edits.push({
+              start: node.getStart(sf),
+              end: node.getEnd(),
+              replacement: `__ilCk(${idText},{${keptText}}${keysArg}${extraText})`,
+            });
+            addedHelpers.add('__ilCk');
+            return;
+          }
+        }
+        // Case 2: __ilCh(id, __ilN(), ((__ilV)=>fn)(__ilN() | __ilK(n))[, extra]) -> __ilCf(id, n, (__ilV)=>fn[, extra])
+        if (
+          ts.isCallExpression(effArg) &&
+          effArg.arguments.length === 1 &&
+          ts.isParenthesizedExpression(effArg.expression) &&
+          ts.isArrowFunction(effArg.expression.expression) &&
+          !subtreeHasCursorCall(effArg.expression.expression)
+        ) {
+          const curArg = effArg.arguments[0];
+          const count = isCursorCall(curArg, '__ilN')
+            ? 1
+            : isCursorCall(curArg, '__ilK') &&
+                curArg.arguments.length === 1 &&
+                ts.isNumericLiteral(curArg.arguments[0])
+              ? Number(curArg.arguments[0].text)
+              : 0;
+          if (count >= 1) {
+            const idText = code.slice(idArg.getStart(sf), idArg.getEnd());
+            const fnText = code.slice(
+              effArg.expression.expression.getStart(sf),
+              effArg.expression.expression.getEnd(),
+            );
+            const extraText = extraArg ? `,${code.slice(extraArg.getStart(sf), extraArg.getEnd())}` : '';
+            edits.push({
+              start: node.getStart(sf),
+              end: node.getEnd(),
+              replacement: `__ilCf(${idText},${count},${fnText}${extraText})`,
+            });
+            addedHelpers.add('__ilCf');
+            return;
+          }
+        }
+        // Case 3: __ilCh(id, __ilN(), effect[, extra]) when effect has zero cursor calls
+        if (!subtreeHasCursorCall(effArg)) {
+          const idText = code.slice(idArg.getStart(sf), idArg.getEnd());
+          const effText = code.slice(effArg.getStart(sf), effArg.getEnd());
+          const extraText = extraArg ? `,${code.slice(extraArg.getStart(sf), extraArg.getEnd())}` : '';
           edits.push({
             start: node.getStart(sf),
             end: node.getEnd(),
-            replacement: formatCall(idx),
+            replacement: `__ilCn(${idText},${effText}${extraText})`,
           });
-          extractedCount += 1;
+          addedHelpers.add('__ilCn');
+          return;
         }
-        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+
+  if (edits.length === 0) return { code, changed: false, addedHelpers };
+  edits.sort((a, b) => b.start - a.start);
+  let next = code;
+  for (const e of edits) {
+    next = next.slice(0, e.start) + e.replacement + next.slice(e.end);
+  }
+  return { code: next, changed: true, addedHelpers };
+}
+
+const SAFE_EVENT_ID_RE = /^[A-Za-z0-9_:-]+$/;
+
+/**
+ * Post-cursor pass lifting eager top-level event & choice ID literals out of
+ * `__ilEv`, `__ilCh`, `__ilCk`, `__ilCn`, and `__ilCf` calls in exact JS post-order
+ * (arguments evaluated left-to-right before the enclosing call executes) into a
+ * contiguous chunk-local string table (`__ilI`) so DEFLATE compresses all ~1,500
+ * snake_case IDs together inside a single 32KB window with zero runtime semantics change.
+ */
+export function compactEagerEventIdsAst(code, filePath, options = {}) {
+  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const ids = [];
+  const edits = [];
+  const emitEdits = options.emitEdits !== false;
+
+  const visit = (node, isLazy) => {
+    if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+      return;
+    }
+
+    if (
+      !isLazy &&
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.arguments.length >= 2
+    ) {
+      const fn = node.expression.text;
+      const arg0 = node.arguments[0];
+      const arg1 = node.arguments[1];
+      const idText =
+        (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0)) &&
+        SAFE_EVENT_ID_RE.test(arg0.text)
+          ? arg0.text
+          : null;
+
+      let mode = null;
+      if (idText !== null) {
+        if (fn === '__ilEv' && node.arguments.length >= 6 && ts.isNumericLiteral(arg1)) {
+          mode = 'drop';
+        } else if (fn === '__ilCk' && ts.isObjectLiteralExpression(arg1)) {
+          mode = 'drop';
+        } else if (fn === '__ilCf' && ts.isNumericLiteral(arg1)) {
+          mode = arg1.text === '1' && node.arguments[2] && ts.isArrowFunction(node.arguments[2]) ? 'drop2' : 'drop';
+        } else if (
+          fn === '__ilCn' &&
+          !ts.isStringLiteral(arg1) &&
+          !ts.isNoSubstitutionTemplateLiteral(arg1)
+        ) {
+          mode = 'drop';
+        } else if (fn === '__ilCh' && node.arguments.length === 3) {
+          mode = 'drop';
+        } else if (fn === '__ilCh' && node.arguments.length === 4) {
+          mode = 'zero';
+        }
       }
 
-      if (
-        ts.isTemplateExpression(node) &&
-        !ts.isTaggedTemplateExpression(node.parent) &&
-        !isUnsafeStringPosition(node)
-      ) {
-        const headText = node.head.text;
-        if (isExtractableKorean(headText, minTemplateSegLength)) {
-          const idx = lookupIndex(headText);
-          if (typeof idx === 'number') {
-            edits.push({
-              start: node.head.getStart(sf) + 1,
-              end: node.head.getEnd() - 2,
-              replacement: `\${${formatCall(idx)}}`,
-            });
-            extractedCount += 1;
-          }
+      if (mode) {
+        // Visit arguments in left-to-right JS runtime evaluation order BEFORE this call executes
+        for (const a of node.arguments) {
+          visit(a, false);
         }
-        for (const span of node.templateSpans) {
-          visit(span.expression, true);
-          const lit = span.literal;
-          const segText = lit.text;
-          if (isExtractableKorean(segText, minTemplateSegLength)) {
-            const idx = lookupIndex(segText);
-            if (typeof idx === 'number') {
-              const tailTrim = ts.isTemplateTail(lit) ? 1 : 2;
-              edits.push({
-                start: lit.getStart(sf) + 1,
-                end: lit.getEnd() - tailTrim,
-                replacement: `\${${formatCall(idx)}}`,
-              });
-              extractedCount += 1;
-            }
+        ids.push(idText);
+        if (emitEdits) {
+          if (mode === 'drop2') {
+            edits.push({ start: arg0.getStart(sf), end: node.arguments[2].getStart(sf), replacement: '' });
+          } else if (mode === 'drop') {
+            edits.push({ start: arg0.getStart(sf), end: arg1.getStart(sf), replacement: '' });
+          } else {
+            edits.push({ start: arg0.getStart(sf), end: arg0.getEnd(), replacement: '0' });
           }
         }
         return;
       }
     }
 
-    // Never treat an eager module-init IIFE (`(() => ...)()`) as a deferred function body
-    if (!insideFunction && ts.isCallExpression(node)) {
-      let callee = node.expression;
-      while (ts.isParenthesizedExpression(callee)) {
-        callee = callee.expression;
-      }
-      if (ts.isFunctionLike(callee)) {
-        return;
-      }
-    }
-
-    const nextInside = insideFunction || ts.isFunctionLike(node);
-    ts.forEachChild(node, (child) => visit(child, nextInside));
+    const nextLazy = isLazy || entersLazyScope(node);
+    ts.forEachChild(node, (child) => visit(child, nextLazy));
   };
 
   visit(sf, false);
 
-  if (edits.length === 0) {
-    return { code, changed: false, extractedCount: 0 };
+  if (!emitEdits || edits.length === 0) {
+    return { code, changed: false, ids };
   }
-
-  let next = code;
   edits.sort((a, b) => b.start - a.start);
-  for (const edit of edits) {
-    next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
+  let next = code;
+  for (const e of edits) {
+    next = next.slice(0, e.start) + e.replacement + next.slice(e.end);
   }
-  const preamble = usesOffset
-    ? `import { __ilText } from './event-copy-runtime.js';\nconst __ilO = (i: number) => __ilText(${baseOffset} + i);\n`
-    : `import { __ilText } from './event-copy-runtime.js';\n`;
-  next = `${preamble}${next}`;
-
-  return {
-    code: next,
-    changed: next !== code,
-    extractedCount,
-  };
-}
-
-export function discoverPlayRuntimeProseFiles(investorLifeDir) {
-  if (!fs.existsSync(investorLifeDir)) return [];
-  return PLAY_PROSE_FILE_NAMES.map((name) => path.join(investorLifeDir, name)).filter((fp) =>
-    fs.existsSync(fp),
-  );
+  return { code: next, changed: true, ids };
 }

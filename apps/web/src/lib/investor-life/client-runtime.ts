@@ -1,10 +1,6 @@
 import type { ComponentType } from 'react';
 import type { InvestorLifePlayingStageProps } from '../../components/investor-life/InvestorLifePlayingStage.tsx';
 import { ensureEventCopyLoaded } from './event-copy-runtime.js';
-import {
-  hasHistoricalMarketTimeline,
-  registerHistoricalMarketTimeline,
-} from './market-timeline-core.js';
 import type { YearlyMarketData } from './types.js';
 
 export type InvestorLifeEngineCore = (typeof import('./play-runtime-entry.js'))['engine'];
@@ -18,30 +14,44 @@ export interface InvestorLifeClientRuntime {
   PlayingStage: ComponentType<InvestorLifePlayingStageProps>;
 }
 
+interface TimelineRegistryHooks {
+  has: () => boolean;
+  register: (data: Record<string, YearlyMarketData>) => void;
+}
+
 let cachedRuntime: InvestorLifeClientRuntime | null = null;
 let loadPromise: Promise<InvestorLifeClientRuntime> | null = null;
-let timelineLoadPromise: Promise<void> | null = null;
+let timelineHooks: TimelineRegistryHooks | null = null;
+let timelineFetchPromise: Promise<Record<string, YearlyMarketData> | null> | null = null;
 
-async function fetchHistoricalMarketTimeline(): Promise<void> {
-  if (hasHistoricalMarketTimeline() || typeof fetch !== 'function') return;
-  if (timelineLoadPromise) return timelineLoadPromise;
+async function fetchHistoricalMarketTimelineJson(): Promise<Record<string, YearlyMarketData> | null> {
+  if (timelineHooks?.has() || typeof fetch !== 'function') return null;
+  if (timelineFetchPromise) return timelineFetchPromise;
 
-  timelineLoadPromise = (async () => {
+  timelineFetchPromise = (async () => {
     try {
       const res = await fetch('/data/investor-life/market-timeline.json', {
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return;
-      const data = (await res.json()) as Record<string, YearlyMarketData>;
-      registerHistoricalMarketTimeline(data);
+      if (!res.ok) return null;
+      return (await res.json()) as Record<string, YearlyMarketData>;
     } catch {
       // Graceful Markov fallback in market-timeline-core if static data fetch fails offline
+      return null;
     } finally {
-      timelineLoadPromise = null;
+      timelineFetchPromise = null;
     }
   })();
 
-  return timelineLoadPromise;
+  return timelineFetchPromise;
+}
+
+async function ensureTimelineRegistered(): Promise<void> {
+  if (!timelineHooks || timelineHooks.has()) return;
+  const data = await fetchHistoricalMarketTimelineJson();
+  if (data && !timelineHooks.has()) {
+    timelineHooks.register(data);
+  }
 }
 
 export function getLoadedInvestorLifeRuntime(): InvestorLifeClientRuntime | null {
@@ -51,8 +61,8 @@ export function getLoadedInvestorLifeRuntime(): InvestorLifeClientRuntime | null
 /**
  * Lazily loads the split InvestorLife playing UI + engine core, 2 balanced event-pool chunks,
  * and the static 1900~2026 market-timeline JSON dataset in parallel on first interaction.
- * If an earlier background prefetch missed market-timeline.json due to a transient error,
- * subsequent calls automatically retry loading the historical dataset before starting a run.
+ * Keeps `market-timeline-core` out of initial birth paint by delegating registration through
+ * `play-runtime-entry` while preserving full concurrent fetch and retry semantics.
  */
 export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeClientRuntime> {
   // Never bundle browser-only play runtime or 335-event packs into the Cloudflare Worker SSR bundle.
@@ -60,28 +70,33 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
     throw new Error('Investor-Life interactive runtime is browser-only');
   }
   if (cachedRuntime) {
-    if (!hasHistoricalMarketTimeline()) {
-      await fetchHistoricalMarketTimeline();
-    }
+    await ensureTimelineRegistered();
     return cachedRuntime;
   }
   const joinedExisting = loadPromise !== null;
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
-        // Run market-timeline, play-runtime-entry, and event-copy fetches concurrently, and
+        // Run market-timeline JSON fetch, play-runtime-entry, and event-copy fetches concurrently, and
         // chain event-pack imports strictly after event-copy resolves so neither market-timeline
         // nor play-runtime-entry unnecessarily stalls event-pack downloads.
-        const timelinePromise = fetchHistoricalMarketTimeline();
+        const timelinePromise = fetchHistoricalMarketTimelineJson();
         const playEntryPromise = import('./play-runtime-entry.js');
         const packsPromise = ensureEventCopyLoaded().then(() =>
           Promise.all([import('./event-pack-early.js'), import('./event-pack-life.js')]),
         );
-        const [, playEntry, [earlyPack, lifePack]] = await Promise.all([
+        const [timelineData, playEntry, [earlyPack, lifePack]] = await Promise.all([
           timelinePromise,
           playEntryPromise,
           packsPromise,
         ]);
+        timelineHooks = {
+          has: playEntry.hasHistoricalMarketTimeline,
+          register: playEntry.registerHistoricalMarketTimeline,
+        };
+        if (timelineData && !timelineHooks.has()) {
+          timelineHooks.register(timelineData);
+        }
         if (!playEntry.engine.hasRegisteredLifeEvents()) {
           const baseEvents = [
             ...earlyPack.YOUTH_EVENTS,
@@ -109,8 +124,8 @@ export async function ensureInvestorLifeRuntimeLoaded(): Promise<InvestorLifeCli
     })();
   }
   const runtime = await loadPromise;
-  if (joinedExisting && !hasHistoricalMarketTimeline()) {
-    await fetchHistoricalMarketTimeline();
+  if (joinedExisting) {
+    await ensureTimelineRegistered();
   }
   return runtime;
 }

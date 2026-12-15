@@ -5,6 +5,7 @@ import {
   UNIFORM_BABY_FACE,
   UNIFORM_BABY_HAIR,
 } from './appearance-evolution.js';
+import { computeStateNetWorthMan } from './era-context.js';
 import {
   createEmptyHabitTraces,
   normalizeHabitTraces,
@@ -154,17 +155,6 @@ export function getAlbumSlotDisplayLabel(
   return ALBUM_SLOT_LABELS[snapshot.slot];
 }
 
-function computeNetWorthManInternal(state: LifeSimState): number {
-  return (
-    state.cashMan +
-    state.krStockMan +
-    state.usStockMan +
-    state.highRiskMan +
-    (state.homeValueMan - state.mortgageDebtMan) -
-    state.otherDebtMan
-  );
-}
-
 export function extractFamilyPresenceFromState(state: LifeSimState): {
   hasPartnerInHome: boolean;
   hasYoungChild: boolean;
@@ -204,7 +194,7 @@ export function captureDioramaSnapshotFromState(
 ): DioramaLifeSnapshot {
   const resolvedSlot = slot ?? getAlbumSlotForAge(state.age);
   const family = extractFamilyPresenceFromState(state);
-  const netWorthMan = computeNetWorthManInternal(state);
+  const netWorthMan = computeStateNetWorthMan(state);
   const status = deriveLifeStatusProfile(state);
   const flags = state.flags ?? [];
   const avatar = resolveEffectiveAvatar(state);

@@ -15,12 +15,12 @@ const EVENT_COPY_EXPECTED_COUNT: number = /* __INVESTOR_LIFE_EVENT_COPY_COUNT__ 
 let loadedTable: readonly string[] | null = null;
 let loadPromise: Promise<void> | null = null;
 
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isManifestValid = (url: string, count: number): boolean =>
+  count > 0 && url.startsWith('/') && !url.includes('__INVESTOR_LIFE_');
+
 export function hasExternalEventCopyManifest(): boolean {
-  return (
-    EVENT_COPY_EXPECTED_COUNT > 0 &&
-    EVENT_COPY_ASSET_URL.startsWith('/') &&
-    !EVENT_COPY_ASSET_URL.includes('__INVESTOR_LIFE_')
-  );
+  return isManifestValid(EVENT_COPY_ASSET_URL, EVENT_COPY_EXPECTED_COUNT);
 }
 
 export function getEventCopyManifestMeta(): { url: string; expectedCount: number } {
@@ -48,111 +48,72 @@ export function decodeEventCopyPayload(
   expectedCount: number,
 ): readonly string[] | null {
   if (Array.isArray(parsed)) {
-    return parsed.length === expectedCount && parsed.every((entry) => typeof entry === 'string')
+    return parsed.length === expectedCount && parsed.every(isStr)
       ? (parsed as readonly string[])
       : null;
   }
   if (!parsed || typeof parsed !== 'object') return null;
   const rec = parsed as Record<string, unknown>;
-  if (
-    rec.v !== 1 ||
-    typeof rec.k !== 'string' ||
-    typeof rec.d !== 'string' ||
-    rec.k.length !== rec.d.length
-  ) {
-    return null;
-  }
-  const direct = new Map<number, string>();
-  for (let i = 0; i < rec.k.length; i += 1) {
-    direct.set(rec.k.charCodeAt(i), rec.d[i]!);
-  }
+  if (rec.v !== 1 || !isStr(rec.k) || !isStr(rec.d) || rec.k.length !== rec.d.length) return null;
+
+  const direct = new Map<string, string>();
+  for (let i = 0; i < rec.k.length; i += 1) direct.set(rec.k[i]!, rec.d[i]!);
   if (direct.size !== rec.k.length) return null;
 
   if (rec.wk !== undefined || rec.w !== undefined) {
-    if (
-      typeof rec.wk !== 'string' ||
-      !Array.isArray(rec.w) ||
-      rec.wk.length !== rec.w.length ||
-      !rec.w.every((entry) => typeof entry === 'string')
-    ) {
+    if (!isStr(rec.wk) || !Array.isArray(rec.w) || rec.wk.length !== rec.w.length || !rec.w.every(isStr)) {
       return null;
     }
     for (let i = 0; i < rec.wk.length; i += 1) {
-      const code = rec.wk.charCodeAt(i);
-      if (direct.has(code)) return null;
-      direct.set(code, rec.w[i] as string);
+      const ch = rec.wk[i]!;
+      if (direct.has(ch)) return null;
+      direct.set(ch, rec.w[i]!);
     }
   }
 
-  let pfxIdx: Map<number, number> | null = null;
-  let secIdx: Map<number, number> | null = null;
+  let pfx = '';
+  let alpha = '';
   let d2 = '';
-  let alphaLen = 0;
   if (rec.p !== undefined || rec.a !== undefined || rec.d2 !== undefined) {
-    if (
-      typeof rec.p !== 'string' ||
-      typeof rec.a !== 'string' ||
-      typeof rec.d2 !== 'string' ||
-      rec.a.length === 0 ||
-      rec.d2.length > rec.p.length * rec.a.length
-    ) {
+    if (!isStr(rec.p) || !isStr(rec.a) || !isStr(rec.d2) || !rec.a.length || rec.d2.length > rec.p.length * rec.a.length) {
       return null;
     }
-    pfxIdx = new Map();
     for (let i = 0; i < rec.p.length; i += 1) {
-      const code = rec.p.charCodeAt(i);
-      if (direct.has(code) || pfxIdx.has(code)) return null;
-      pfxIdx.set(code, i);
+      const ch = rec.p[i]!;
+      if (direct.has(ch) || rec.p.indexOf(ch, i + 1) >= 0) return null;
     }
-    secIdx = new Map();
     for (let i = 0; i < rec.a.length; i += 1) {
-      const code = rec.a.charCodeAt(i);
-      if (secIdx.has(code)) return null;
-      secIdx.set(code, i);
+      if (rec.a.indexOf(rec.a[i]!, i + 1) >= 0) return null;
     }
+    pfx = rec.p;
+    alpha = rec.a;
     d2 = rec.d2;
-    alphaLen = rec.a.length;
   }
 
-  const decodeStr = (encoded: string): string | null => {
-    let out = '';
-    for (let i = 0; i < encoded.length; i += 1) {
-      const code = encoded.charCodeAt(i);
-      if (pfxIdx) {
-        const pi = pfxIdx.get(code);
-        if (pi !== undefined) {
-          if (i + 1 >= encoded.length) return null;
-          const si = secIdx!.get(encoded.charCodeAt(i + 1));
-          if (si === undefined) return null;
-          const di = pi * alphaLen + si;
-          if (di >= d2.length) return null;
-          out += d2[di]!;
-          i += 1;
-          continue;
-        }
-      }
-      const mapped = direct.get(code);
-      out += mapped !== undefined ? mapped : encoded[i]!;
-    }
-    return out;
-  };
-
-  if (rec.s !== undefined && (typeof rec.s !== 'string' || rec.s.length !== 1)) {
-    return null;
-  }
-  const sep = typeof rec.s === 'string' ? rec.s : '\n';
-  const rawList =
-    typeof rec.t === 'string'
-      ? rec.t.split(sep)
-      : Array.isArray(rec.t) && rec.t.every((entry) => typeof entry === 'string')
-        ? (rec.t as string[])
-        : null;
+  if (rec.s !== undefined && (!isStr(rec.s) || rec.s.length !== 1)) return null;
+  const rawList = isStr(rec.t)
+    ? rec.t.split(isStr(rec.s) ? rec.s : '\n')
+    : Array.isArray(rec.t) && rec.t.every(isStr)
+      ? (rec.t as string[])
+      : null;
   if (!rawList || rawList.length !== expectedCount) return null;
+
   const decoded: string[] = [];
   for (const item of rawList) {
-    const str = decodeStr(item);
-    if (str === null) return null;
-    decoded.push(str);
+    let out = '';
+    for (let i = 0; i < item.length; i += 1) {
+      const ch = item[i]!;
+      const pi = pfx ? pfx.indexOf(ch) : -1;
+      if (pi >= 0) {
+        const si = i + 1 < item.length ? alpha.indexOf(item[++i]!) : -1;
+        const ch2 = si >= 0 ? d2[pi * alpha.length + si] : undefined;
+        if (ch2 === undefined) return null;
+        out += ch2;
+      } else {
+        out += direct.get(ch) ?? ch;
+      }
+    }
+    decoded.push(out);
   }
   return decoded;
 }
@@ -167,10 +128,7 @@ export async function ensureEventCopyLoaded(
 ): Promise<void> {
   const url = options.urlOverride ?? EVENT_COPY_ASSET_URL;
   const expectedCount = options.expectedCountOverride ?? EVENT_COPY_EXPECTED_COUNT;
-  const hasManifest =
-    expectedCount > 0 && url.startsWith('/') && !url.includes('__INVESTOR_LIFE_');
-
-  if (!hasManifest) return;
+  if (!isManifestValid(url, expectedCount)) return;
   if (loadedTable && loadedTable.length === expectedCount) return;
   if (loadPromise) return loadPromise;
 
@@ -179,14 +137,9 @@ export async function ensureEventCopyLoaded(
       if (typeof fetch !== 'function') {
         throw new Error('Fetch API is unavailable for loading Investor-Life event copy');
       }
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) {
-        throw new Error(`Failed to load Investor-Life event copy (${res.status})`);
-      }
-      const parsed: unknown = await res.json();
-      const decoded = decodeEventCopyPayload(parsed, expectedCount);
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`Failed to load Investor-Life event copy (${res.status})`);
+      const decoded = decodeEventCopyPayload(await res.json(), expectedCount);
       if (!decoded) {
         throw new Error(
           `Invalid Investor-Life event copy payload (expected ${expectedCount} strings)`,
@@ -204,7 +157,7 @@ export async function ensureEventCopyLoaded(
 
 export function __ilText(index: number): string {
   const value = loadedTable?.[index];
-  if (typeof value !== 'string') {
+  if (!isStr(value)) {
     throw new Error(`Investor-Life event copy entry #${index} requested before copy table loaded`);
   }
   return value;
@@ -220,12 +173,5 @@ export function __ilCursor(
 ): readonly [() => string, (count: number) => readonly string[]] {
   let cursor = startIndex;
   const next = (): string => __ilText(cursor++);
-  const take = (count: number): readonly string[] => {
-    const out: string[] = [];
-    for (let i = 0; i < count; i += 1) {
-      out.push(__ilText(cursor++));
-    }
-    return out;
-  };
-  return [next, take];
+  return [next, (count: number) => Array.from({ length: count }, next)];
 }

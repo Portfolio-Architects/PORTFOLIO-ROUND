@@ -36,7 +36,7 @@ export interface UseInvestorLifeLifecycleEffectsOptions {
  * 3) Mobile top anchor & desktop HUD visibility restoration across turns/modes
  * 4) Automatic local archive persistence, completion GA/challenge tracking, and telemetry batching
  */
-export function useInvestorLifeLifecycleEffects({
+function useBrowserInvestorLifeLifecycleEffects({
   phase,
   simState,
   hasPendingBeat,
@@ -99,39 +99,30 @@ export function useInvestorLifeLifecycleEffects({
     document.documentElement.dataset.ilPlaying = isPlaying ? 'true' : 'false';
     if (typeof window === 'undefined') return;
 
+    const scrollTopNow = () => {
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    const scrollTopWithRaf = () => {
+      scrollTopNow();
+      const rafId = window.requestAnimationFrame(scrollTopNow);
+      return () => window.cancelAnimationFrame(rafId);
+    };
+
     const isMobileViewport = window.innerWidth < 1024;
     if (isMobileViewport) {
       if ((phase === 'playing' || phase === 'birth' || phase === 'ended') && window.scrollY > 0) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        const rafId = window.requestAnimationFrame(() => {
-          if (window.scrollY > 0) {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }
-        });
-        return () => {
-          window.cancelAnimationFrame(rafId);
-        };
+        return scrollTopWithRaf();
       }
       return;
     }
 
     if (phase === 'playing') {
       // Desktop playing hides masthead & starts flush under sticky top nav at scrollY = 0
-      if (window.scrollY > 0) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        const rafId = window.requestAnimationFrame(() => {
-          if (window.scrollY > 0) {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }
-        });
-        return () => window.cancelAnimationFrame(rafId);
-      }
+      if (window.scrollY > 0) return scrollTopWithRaf();
       return;
     }
 
-    if ((phase === 'birth' || phase === 'ended') && window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
+    if (phase === 'birth' || phase === 'ended') scrollTopNow();
   }, [phase]);
 
   // Keep mobile anchored at top and bring desktop back to HUD if scrolled past it on turn/mode transitions
@@ -142,13 +133,9 @@ export function useInvestorLifeLifecycleEffects({
       return;
     }
     if (window.innerWidth < 1024) {
-      if (window.scrollY > 0) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
       const rafId = window.requestAnimationFrame(() => {
-        if (window.scrollY > 0) {
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        }
+        if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
       });
       return () => window.cancelAnimationFrame(rafId);
     }
@@ -232,3 +219,10 @@ export function useInvestorLifeLifecycleEffects({
     simState,
   ]);
 }
+
+function noopInvestorLifeLifecycleEffects(_options: UseInvestorLifeLifecycleEffectsOptions): void {}
+
+export const useInvestorLifeLifecycleEffects =
+  import.meta.env.SSR && import.meta.env.PROD
+    ? noopInvestorLifeLifecycleEffects
+    : useBrowserInvestorLifeLifecycleEffects;

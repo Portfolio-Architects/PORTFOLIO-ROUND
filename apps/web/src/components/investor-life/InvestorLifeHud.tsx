@@ -33,6 +33,54 @@ export function InvestorLifeHud({
     { id: 'chronicle', label: '연대기', mobileLabel: '연대기' },
   ];
 
+  const renderStatMeters = (desktop: boolean) =>
+    STAT_KEYS.map((key) => {
+      const meta = getStatDisplay(key);
+      const val = simState.stats[key];
+      const delta = simState.lastStatDeltas[key];
+      return (
+        <div key={key} className="min-w-0">
+          <div
+            className={`flex items-baseline justify-between text-[10.5px] ${
+              desktop ? 'gap-0.5 lg:text-xs' : 'gap-1'
+            }`}
+          >
+            <span className="truncate font-semibold text-[var(--ink-secondary)]">
+              {meta.shortLabel}
+            </span>
+            <span className={`flex shrink-0 items-baseline ${desktop ? 'gap-0.5' : 'gap-1'}`}>
+              {delta !== 0 && (
+                <span
+                  data-testid={desktop ? `il-stat-delta-${key}` : undefined}
+                  className={`font-mono-num text-[9.5px] font-bold${desktop ? ' lg:text-xs' : ''} ${
+                    delta > 0
+                      ? 'text-[var(--semantic-benefit)]'
+                      : 'text-[var(--semantic-pressure)]'
+                  }`}
+                >
+                  {delta > 0 ? `+${delta}` : delta}
+                </span>
+              )}
+              <span
+                data-testid={desktop ? `il-stat-val-${key}` : undefined}
+                className="font-mono-num font-bold text-[var(--ink-primary)]"
+              >
+                {val}
+              </span>
+            </span>
+          </div>
+          <div
+            className={`${desktop ? 'mt-1' : 'mt-0.5'} h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]`}
+          >
+            <div
+              className={`h-full rounded-[2px] transition-[width] duration-200 ${getStatToneClass(val)}`}
+              style={{ width: `${val}%` }}
+            />
+          </div>
+        </div>
+      );
+    });
+
   return (
     <div
       data-testid="il-hud"
@@ -84,46 +132,7 @@ export function InvestorLifeHud({
           data-il-hud-stats-desktop
           className="hidden shrink-0 grid-cols-4 gap-2.5 lg:grid lg:gap-3"
         >
-          {STAT_KEYS.map((key) => {
-            const meta = getStatDisplay(key);
-            const val = simState.stats[key];
-            const delta = simState.lastStatDeltas[key];
-            return (
-              <div key={key} className="min-w-0">
-                <div className="flex items-baseline justify-between gap-0.5 text-[10.5px] lg:text-xs">
-                  <span className="truncate font-semibold text-[var(--ink-secondary)]">
-                    {meta.shortLabel}
-                  </span>
-                  <span className="flex shrink-0 items-baseline gap-0.5">
-                    {delta !== 0 && (
-                      <span
-                        data-testid={`il-stat-delta-${key}`}
-                        className={`font-mono-num text-[9.5px] font-bold lg:text-xs ${
-                          delta > 0
-                            ? 'text-[var(--semantic-benefit)]'
-                            : 'text-[var(--semantic-pressure)]'
-                        }`}
-                      >
-                        {delta > 0 ? `+${delta}` : delta}
-                      </span>
-                    )}
-                    <span
-                      data-testid={`il-stat-val-${key}`}
-                      className="font-mono-num font-bold text-[var(--ink-primary)]"
-                    >
-                      {val}
-                    </span>
-                  </span>
-                </div>
-                <div className="mt-1 h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]">
-                  <div
-                    className={`h-full rounded-[2px] transition-[width] duration-200 ${getStatToneClass(val)}`}
-                    style={{ width: `${val}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
+          {renderStatMeters(true)}
         </div>
 
         {/* Right: 3 Quiet Sketchbook Folio Tab Triggers (Zero Boxy Toolbar Chrome) */}
@@ -158,40 +167,7 @@ export function InvestorLifeHud({
         data-il-hud-stats
         className="mt-1.5 grid grid-cols-4 gap-2.5 border-t border-[var(--il-dio-floor-line)] pt-1.5 lg:hidden"
       >
-        {STAT_KEYS.map((key) => {
-          const meta = getStatDisplay(key);
-          const val = simState.stats[key];
-          const delta = simState.lastStatDeltas[key];
-          return (
-            <div key={key} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-1 text-[10.5px]">
-                <span className="truncate font-semibold text-[var(--ink-secondary)]">
-                  {meta.shortLabel}
-                </span>
-                <span className="flex shrink-0 items-baseline gap-1">
-                  {delta !== 0 && (
-                    <span
-                      className={`font-mono-num text-[9.5px] font-bold ${
-                        delta > 0
-                          ? 'text-[var(--semantic-benefit)]'
-                          : 'text-[var(--semantic-pressure)]'
-                      }`}
-                    >
-                      {delta > 0 ? `+${delta}` : delta}
-                    </span>
-                  )}
-                  <span className="font-mono-num font-bold text-[var(--ink-primary)]">{val}</span>
-                </span>
-              </div>
-              <div className="mt-0.5 h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]">
-                <div
-                  className={`h-full rounded-[2px] transition-[width] duration-200 ${getStatToneClass(val)}`}
-                  style={{ width: `${val}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
+        {renderStatMeters(false)}
       </div>
     </div>
   );

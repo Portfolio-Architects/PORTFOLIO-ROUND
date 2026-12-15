@@ -10,6 +10,8 @@ import {
   svgLine as L,
   svgPath as P,
   svgRect as R,
+  svgSO as SO,
+  svgSD as SD,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -33,12 +35,12 @@ export function buildPortraitSvgTree(
 
   const [py, pScale] =
     spec.ageStage === 'baby'
-      ? [87, 1.24]
+      ? [92.5, 1.3]
       : spec.ageStage === 'child'
-        ? [90, 1.14]
+        ? [92.5, 1.14]
         : spec.ageStage === 'teen'
-          ? [92, 1.08]
-          : [94, 1.02];
+          ? [94.5, 1.05]
+          : [95.5, 1];
 
   return [
     el('defs', undefined, [
@@ -46,7 +48,7 @@ export function buildPortraitSvgTree(
     ]),
     G({ clipPath: `url(#${clipId})` }, [
       R(0, 0, 80, 80, bgFill),
-      C(40, 48, 30, palette.paperWhite, undefined, undefined, 0.45),
+      C(40, 48, 30, palette.cardSurface, 0.45),
       buildCharacterNodes(
         {
           avatar: spec.avatar,
@@ -64,7 +66,7 @@ export function buildPortraitSvgTree(
         palette,
       ),
     ]),
-    R(0.75, 0.75, 78.5, 78.5, 'none', palette.inkSoft, 1.2, 2, { strokeOpacity: 0.55 }),
+    R(0.75, 0.75, 78.5, 78.5, 'none', palette.inkSoft, 1.2, 2, SO(0.55)),
   ];
 }
 
@@ -76,16 +78,16 @@ export function buildMakerStageSvgTree(
   p: DioramaPalette = DIORAMA_CSS_PALETTE,
 ): SvgNode[] {
   const ink = p.ink;
-  const hLine = (y: number, col: string, sw: number, op?: number) => L(-560, y, 780, y, col, sw, false, op);
+  const hLine = (y: number, col: string, sw: number, op?: number) => L(-560, y, 780, y, col, sw, op);
   return [
     R(-560, -260, 1340, 392, p.wall),
     R(-560, 132, 1340, 300, p.floor),
     // Core bleed rects preserved for unit-test parity
     R(-160, -260, 540, 392, p.wall),
     R(-160, 132, 540, 300, p.floor),
-    R(-560, -260, 1340, 274, p.wallAlt, undefined, undefined, undefined, 0.45),
+    R(-560, -260, 1340, 274, p.wallAlt, 0.45),
     hLine(14, p.floorLine, 1.1),
-    E(110, 14, 12, 3, p.ochre, undefined, undefined, 0.2),
+    E(110, 14, 12, 3, p.ochre, 0.2),
     L(110, -40, 110, 5, ink, 1.3),
     P('M 99 13 L 105 5 L 115 5 L 121 13 Z', p.lamp, ink, 1.2, { ...J, 'data-il-maker-lamp': 'true' }),
     hLine(134.5, p.faceInk, 1.2, 0.13),
@@ -93,14 +95,14 @@ export function buildMakerStageSvgTree(
     hLine(147, p.floorLine, 0.9, 0.65),
     hLine(164, p.floorLine, 0.9, 0.5),
     R(56, 24, 108, 50, p.skyClear, ink, 1.45, 2, { 'data-il-maker-window': 'true' }),
-    L(110, 24, 110, 74, ink, 1.1, false, 0.55),
-    C(144, 38, 6.2, p.ochre, undefined, undefined, 0.88),
-    P('M 72 46 C 77 39 89 39 94 46 L 72 46 Z', p.paperWhite, undefined, undefined, 0.82),
+    L(110, 24, 110, 74, ink, 1.1, 0.55),
+    C(144, 38, 6.2, p.ochre, 0.88),
+    P('M 72 46 C 77 39 89 39 94 46 L 72 46 Z', p.paperWhite, 0.82),
     L(44, 22, 176, 22, p.windowFrame, 1.5, true, { 'data-il-maker-curtain-rod': 'true' }),
     R(48, 22, 12, 56, p.wallAlt, ink, 1.1, 1.5, 0.9),
     R(160, 22, 12, 56, p.wallAlt, ink, 1.1, 1.5, 0.9),
-    P('M 62 74 L 158 74 L 194 168 L 26 168 Z', p.ochre, undefined, undefined, 0.1),
-    E(-112, 144, 16, 4, p.floorLine, undefined, undefined, 0.45),
+    P('M 62 74 L 158 74 L 194 168 L 26 168 Z', p.ochre, 0.1),
+    E(-112, 144, 16, 4, p.floorLine, 0.45),
     R(-124, 118, 24, 26, p.coralSoft, ink, 1.2, 2),
     L(-112, 118, -112, 92, ink, 1.2),
     E(-120, 102, 8.5, 4.5, p.sage, ink, 1.1),
@@ -122,12 +124,12 @@ export function buildMakerStageSvgTree(
     R(235, 102, 7, 14, p.coralSoft, ink, 1, 1),
     R(243, 125, 7, 15, p.coralSoft, ink, 1, 1),
     R(252, 122, 8, 18, p.sageSoft, ink, 1, 1),
-    C(334, 76, 24, p.ochre, undefined, undefined, 0.08),
+    C(334, 76, 24, p.ochre, 0.08),
     L(334, 72, 334, 144, ink, 1.4),
     E(334, 144, 14, 3.5, p.wallAlt, ink, 1.15),
     P('M 320 74 L 326 56 L 342 56 L 348 74 Z', p.lamp, ink, 1.25, J),
-    E(110, 158, 66, 11, p.rug, p.inkSoft, 1.1, { strokeOpacity: 0.45 }),
-    E(110, 158, 56, 8.2, 'none', p.inkSoft, 0.85, { strokeOpacity: 0.28, strokeDasharray: '3 3' }),
+    E(110, 158, 66, 11, p.rug, p.inkSoft, 1.1, SO(0.45)),
+    E(110, 158, 56, 8.2, 'none', p.inkSoft, 0.85, SD('3 3', 0.28)),
     R(22, 132, 14, 14, p.coralSoft, ink, 1.3, 2),
     R(38, 132, 14, 14, p.sageSoft, ink, 1.3, 2),
     R(30, 118, 14, 14, p.ochre, ink, 1.3, 2),

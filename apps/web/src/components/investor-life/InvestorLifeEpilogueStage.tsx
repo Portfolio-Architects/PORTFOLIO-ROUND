@@ -6,6 +6,8 @@ import {
 } from '../../lib/analytics-events.js';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
 import {
+  deriveFatigueLevel,
+  deriveMoodKind,
   derivePortraitSpec,
   resolveEffectiveAvatar,
 } from '../../lib/investor-life/avatar-diorama.js';
@@ -31,6 +33,7 @@ import { InvestorLifeGrowthAlbum } from './InvestorLifeGrowthAlbum.tsx';
 import {
   ENDING_REACTION_OPTIONS,
   getOrCreateSessionId,
+  getStatDisplayByKey,
   getStatToneClass,
   STAT_KEYS,
 } from './investor-life-ui-helpers.js';
@@ -116,10 +119,7 @@ export default function InvestorLifeEpilogueStage({
     return top6.length >= 6 ? [...top6.slice(0, 5), mine] : [...top6, mine];
   }, [activeTierStats.lifeAxes, result?.openEnding.lifeAxis, result?.openEnding.lifeAxisLabel]);
 
-  const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
-    const found = statLabelItems.find((item) => item.key === key);
-    return found ? { label: found.label, shortLabel: found.shortLabel } : { label: key, shortLabel: key };
-  };
+  const getStatDisplay = (key: keyof LifeStats) => getStatDisplayByKey(statLabelItems, key);
 
   const handleRecordAnonymousStats = useCallback(async () => {
     if (!result || recordStatus === 'submitting') return;
@@ -295,6 +295,20 @@ export default function InvestorLifeEpilogueStage({
   const finalPortraitSpec = useMemo(() => {
     const finalAge = result?.finalAge ?? simState.age;
     const finalYear = result?.finalYear ?? simState.year;
+    const mood = deriveMoodKind({
+      happiness: simState.stats.happiness,
+      health: simState.stats.health,
+      careerStat: simState.stats.career,
+      investDepth: simState.investDepth,
+      marketRegime: finalAge <= 4 ? undefined : simState.currentMarket.regime,
+    });
+    const fatigue = deriveFatigueLevel({
+      health: simState.stats.health,
+      happiness: simState.stats.happiness,
+      hasBurnout: simState.flags?.includes('burnout_warning'),
+      otherDebtMan: simState.otherDebtMan,
+      mood,
+    });
     return derivePortraitSpec({
       avatar: resolveEffectiveAvatar(simState),
       age: finalAge,
@@ -302,7 +316,8 @@ export default function InvestorLifeEpilogueStage({
       career: simState.career,
       bioAugmentLevel: simState.bioAugmentLevel,
       lifeAxis: result?.openEnding.lifeAxis,
-      mood: simState.stats.happiness >= 55 ? 'joy' : 'calm',
+      mood,
+      fatigue,
     });
   }, [simState, result]);
 

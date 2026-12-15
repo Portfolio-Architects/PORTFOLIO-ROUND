@@ -1,3 +1,4 @@
+import { computeStateNetWorthMan } from './era-context.js';
 import type { LifeSimState } from './types.js';
 
 export type RelationshipTone = 'strong' | 'steady' | 'thin';
@@ -63,9 +64,41 @@ function resolveRelationshipLabel(state: LifeSimState): string | null {
   return '미혼';
 }
 
+const TIES_FLAG_DELTAS: readonly (readonly [string, number])[] = [
+  ['married', 12],
+  ['has_child', 8],
+  ['family_care_pillar', 9],
+  ['grandchild_supported', 7],
+  ['arc_family_success', 10],
+  ['angel_backer', 6],
+  ['charity_donor', 5],
+  ['spouse_conflict_strained', -12],
+  ['twilight_divorce', -8],
+  ['arc_fam_drained', -6],
+];
+
+const CREDIT_FLAG_DELTAS: readonly (readonly [string, number])[] = [
+  ['pension_disciplined', 6],
+  ['scam_cautious', 5],
+  ['debt_rebuilder', 6],
+  ['avoided_student_loan', 4],
+  ['margin_addicted', -14],
+  ['bankruptcy_rehab_done', -14],
+  ['arc_startup_insolvent', -14],
+  ['bio_maintenance_unpaid', -10],
+];
+
+function sumFlagDeltas(flags: readonly string[], pairs: readonly (readonly [string, number])[]): number {
+  let acc = 0;
+  for (const [f, d] of pairs) {
+    if (flags.includes(f)) acc += d;
+  }
+  return acc;
+}
+
 function computeTiesScore(state: LifeSimState): number {
   const has = (f: string) => state.flags.includes(f);
-  let score = 48;
+  let score = 48 + sumFlagDeltas(state.flags, TIES_FLAG_DELTAS);
 
   if (state.profile.trait === 'social') score += 16;
   else if (state.profile.trait === 'cautious') score += 4;
@@ -74,25 +107,17 @@ function computeTiesScore(state: LifeSimState): number {
   // Happiness carries emotional & relational warmth
   score += Math.round((state.stats.happiness - 55) * 0.35);
 
-  if (has('married')) score += 12;
-  if (has('has_child')) score += 8;
-  if (has('remarried') && has('married')) score += 4;
-  if (has('dink_couple') && has('married')) score += 5;
-  if (has('cohabiting_partner') && !has('married')) score += 7;
-  if (has('family_care_pillar')) score += 9;
-  if (has('grandchild_supported')) score += 7;
-  if (has('arc_family_success')) score += 10;
-  if (has('angel_backer')) score += 6;
-  if (has('charity_donor')) score += 5;
+  if (has('married')) {
+    if (has('remarried')) score += 4;
+    if (has('dink_couple')) score += 5;
+  } else {
+    if (has('cohabiting_partner')) score += 7;
+    if (has('divorced')) score -= 10;
+  }
+  if (has('burnout_warning') && state.stats.happiness < 55) score -= 7;
 
   const familyRipples = state.ledger.activeRipples.filter((r) => r.category === 'family').length;
   score += Math.min(10, familyRipples * 3);
-
-  if (has('spouse_conflict_strained')) score -= 12;
-  if (has('burnout_warning') && state.stats.happiness < 55) score -= 7;
-  if (has('divorced') && !has('married')) score -= 10;
-  if (has('twilight_divorce')) score -= 8;
-  if (has('arc_fam_drained')) score -= 6;
 
   // Live core relationships closeness (4~6 named people) feeds directly into social ties
   if (state.relationships && state.relationships.length > 0) {
@@ -108,8 +133,7 @@ function computeTiesScore(state: LifeSimState): number {
 }
 
 function computeCreditScore(state: LifeSimState): number {
-  const has = (f: string) => state.flags.includes(f);
-  let score = 58;
+  let score = 58 + sumFlagDeltas(state.flags, CREDIT_FLAG_DELTAS);
 
   if (state.profile.trait === 'cautious') score += 9;
   else if (state.profile.trait === 'number_sense') score += 6;
@@ -118,10 +142,6 @@ function computeCreditScore(state: LifeSimState): number {
   score += Math.round((state.stats.literacy - 50) * 0.32);
 
   if (state.homeOwnedYears >= 5) score += Math.min(10, Math.floor(state.homeOwnedYears / 3));
-  if (has('pension_disciplined')) score += 6;
-  if (has('scam_cautious')) score += 5;
-  if (has('debt_rebuilder')) score += 6;
-  if (has('avoided_student_loan')) score += 4;
   if (state.scamsDodged > 0) score += Math.min(6, state.scamsDodged * 3);
 
   // Debt pressure & delinquency drag credit down
@@ -137,80 +157,54 @@ function computeCreditScore(state: LifeSimState): number {
   else if (state.otherDebtMan >= 4000) score -= 15;
   else if (state.otherDebtMan >= 1500) score -= 8;
 
-  if (has('margin_addicted')) score -= 14;
   if (state.pendingBankruptcyRehab) score -= 34;
-  if (has('bankruptcy_rehab_done')) score -= 14;
-  if (has('arc_startup_insolvent')) score -= 14;
-  if (has('bio_maintenance_unpaid')) score -= 10;
 
-  const netWorthMan =
-    state.cashMan +
-    state.krStockMan +
-    state.usStockMan +
-    state.highRiskMan +
-    state.homeValueMan -
-    totalDebtMan;
+  const netWorthMan = computeStateNetWorthMan(state);
   if (netWorthMan < -3000) score -= 15;
   else if (netWorthMan < 0) score -= 7;
 
   return clampScore(score);
 }
 
-function resolveCreditLabel(credit: number, year: number, isAdult: boolean): {
-  tone: CreditTone;
-  label: string | null;
-  summary: string;
-  rateAdjustPct: number;
-} {
+const mkCredit = (tone: CreditTone, label: string | null, summary: string, rateAdjustPct: number) => ({
+  tone,
+  label,
+  summary,
+  rateAdjustPct,
+});
+
+function resolveCreditLabel(credit: number, year: number, isAdult: boolean) {
   if (!isAdult) {
-    return {
-      tone: 'steady',
-      label: null,
-      summary: '성인이 된 뒤 소득과 부채 관리에 따라 신뢰가 쌓입니다.',
-      rateAdjustPct: 0,
-    };
+    return mkCredit('steady', null, '성인이 된 뒤 소득과 부채 관리에 따라 신뢰가 쌓입니다.', 0);
   }
   const modern = year >= 1998;
   if (credit >= 76) {
-    return {
-      tone: 'prime',
-      label: modern ? '신용 우량' : '신뢰 탄탄',
-      summary: modern
+    return mkCredit(
+      'prime',
+      modern ? '신용 우량' : '신뢰 탄탄',
+      modern
         ? '부채 관리가 깔끔해 대출 금리 우대와 대환 협상에 유리합니다.'
         : '거래와 살림 신뢰가 탄탄해 자금 융통 조건이 유리합니다.',
-      rateAdjustPct: -0.35,
-    };
+      -0.35,
+    );
   }
   if (credit >= 50) {
-    return {
-      tone: 'steady',
-      label: modern ? '신용 보통' : '살림 무난',
-      summary: '소득 대비 부채가 무리 없는 수준에서 유지되고 있습니다.',
-      rateAdjustPct: 0,
-    };
+    return mkCredit('steady', modern ? '신용 보통' : '살림 무난', '소득 대비 부채가 무리 없는 수준에서 유지되고 있습니다.', 0);
   }
   if (credit >= 30) {
-    return {
-      tone: 'caution',
-      label: modern ? '부채 주의' : '빚 부담',
-      summary: '대출 비중이 커져 금리 상승기에 이자 압박이 빨라질 수 있습니다.',
-      rateAdjustPct: 0.35,
-    };
+    return mkCredit('caution', modern ? '부채 주의' : '빚 부담', '대출 비중이 커져 금리 상승기에 이자 압박이 빨라질 수 있습니다.', 0.35);
   }
-  return {
-    tone: 'warning',
-    label: modern ? '신용 경고' : '채무 위기',
-    summary: '높은 부채와 연체 이력 탓에 추가 대출 금리가 불리해집니다.',
-    rateAdjustPct: 0.75,
-  };
+  return mkCredit('warning', modern ? '신용 경고' : '채무 위기', '높은 부채와 연체 이력 탓에 추가 대출 금리가 불리해집니다.', 0.75);
 }
 
-function resolveAssetStance(state: LifeSimState): {
-  riskAppetite: number;
-  stanceId: StanceId;
-  label: string | null;
-  summary: string;
-} {
+const mkStance = (riskAppetite: number, stanceId: StanceId, label: string | null, summary: string) => ({
+  riskAppetite,
+  stanceId,
+  label,
+  summary: label ? `${summary} 성향입니다.` : summary,
+});
+
+function resolveAssetStance(state: LifeSimState) {
   const has = (f: string) => state.flags.includes(f);
   const { cashPct, krStockPct, usStockPct, highRiskPct } = state.allocation;
   const equityPct = krStockPct + usStockPct;
@@ -229,57 +223,27 @@ function resolveAssetStance(state: LifeSimState): {
   riskAppetite = clampScore(riskAppetite);
 
   if (state.age < 20) {
-    return {
-      riskAppetite,
-      stanceId: 'balanced',
-      label: null,
-      summary: '20세 이후 저축과 투자 선택이 쌓이며 자산 성향이 드러납니다.',
-    };
+    return mkStance(riskAppetite, 'balanced', null, '20세 이후 저축과 투자 선택이 쌓이며 자산 성향이 드러납니다.');
   }
 
   const modern = state.year >= 1975;
   if (highRiskPct >= 20 || has('margin_addicted') || riskAppetite >= 76) {
-    return {
-      riskAppetite,
-      stanceId: 'aggressive',
-      label: '공격 투자형',
-      summary: '변동성이 큰 자산과 기회를 적극 노리며 수익 폭을 키우는 성향입니다.',
-    };
+    return mkStance(riskAppetite, 'aggressive', '공격 투자형', '변동성이 큰 자산과 기회를 적극 노리며 수익 폭을 키우는');
   }
   if (
     state.housing === 'owner' &&
     state.homeValueMan > 0 &&
     (!modern || state.homeValueMan >= Math.max(15000, stocksMan * 1.35))
   ) {
-    return {
-      riskAppetite,
-      stanceId: 'real_estate',
-      label: modern ? '부동산 중심형' : '집 중심형',
-      summary: '내 집과 실물 자산에 무게를 두고 생활 기반을 다지는 성향입니다.',
-    };
+    return mkStance(riskAppetite, 'real_estate', modern ? '부동산 중심형' : '집 중심형', '내 집과 실물 자산에 무게를 두고 생활 기반을 다지는');
   }
   if (cashPct >= 55 && state.investDepth < 32) {
-    return {
-      riskAppetite,
-      stanceId: 'saver',
-      label: modern ? '저축 안정형' : '저축 중심형',
-      summary: '현금과 안전 자산 비중을 높게 지키며 원금 손실을 피하는 성향입니다.',
-    };
+    return mkStance(riskAppetite, 'saver', modern ? '저축 안정형' : '저축 중심형', '현금과 안전 자산 비중을 높게 지키며 원금 손실을 피하는');
   }
   if (modern && equityPct >= 55 && (stocksMan >= 3000 || state.investDepth >= 34)) {
-    return {
-      riskAppetite,
-      stanceId: 'compound',
-      label: '복리 분산형',
-      summary: '국내외 자산에 꾸준히 나눠 담으며 장기 복리를 쌓는 성향입니다.',
-    };
+    return mkStance(riskAppetite, 'compound', '복리 분산형', '국내외 자산에 꾸준히 나눠 담으며 장기 복리를 쌓는');
   }
-  return {
-    riskAppetite,
-    stanceId: 'balanced',
-    label: modern ? '균형 관리형' : '실물 균형형',
-    summary: '현금 완충과 자산 증식 사이에서 무리 없는 균형을 지키는 성향입니다.',
-  };
+  return mkStance(riskAppetite, 'balanced', modern ? '균형 관리형' : '실물 균형형', '현금 완충과 자산 증식 사이에서 무리 없는 균형을 지키는');
 }
 
 /**

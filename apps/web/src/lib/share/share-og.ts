@@ -3,8 +3,9 @@ import {
   isAvatarFaceDetailId,
   isAvatarGenderId,
   isAvatarHairId,
-  isCountryId,
-} from '../investor-life/avatar-diorama.js';
+  sanitizeAvatarCustomization,
+} from '../investor-life/avatar-catalog.js';
+import { isCountryId } from '../investor-life/diorama-album.js';
 import { BIRTH_TIER_META, formatKrwMan } from '../investor-life/birth.js';
 import type { BirthPreview } from '../investor-life/birth-preview.js';
 import {
@@ -35,17 +36,17 @@ import { resolveHomeSectorOgImage, resolveToolGradeOgImage } from './og-meta.js'
 import {
   ACCOUNT_PRESET_SHARE_LABELS,
   buildHomeSectorFlowShareUrl,
-  buildInvestorLifeChallengeUrl,
   buildTaxSavingAccountsShareUrl,
   buildUsStockTaxShareUrl,
   cleanShareOrigin,
+  formatInvestorLifeChallengeUrl,
   formatSignedPct,
   type BriefingShareRef,
   type HomeSectorFlowShare,
   type InvestorLifeChallengeShare,
   type TaxSavingAccountsScorecardShare,
   type UsStockTaxScorecardShare,
-} from './share-codec.js';
+} from './share-codec-core.js';
 
 export interface PageOgMetaOverride {
   ogTitle: string;
@@ -256,7 +257,12 @@ export function buildInvestorLifeChallengeOgMeta(
     ogTitle: `${profile.birthYear}년생 ${cityLabel} ${tierShort} → ${challenge.finalAge}세 ${axisLabel} · 같은 출발선 도전`,
     ogDescription: `친구는 최종 순자산 ${nwText}(상위 ${challenge.topPercentile}%)으로 마쳤습니다. 같은 출발선에서 내 선택을 비교해 보세요.`,
     ogImage: `/og/life/${challenge.lifeAxis}.png`,
-    ogUrl: buildInvestorLifeChallengeUrl(origin, challenge),
+    ogUrl: formatInvestorLifeChallengeUrl(
+      origin,
+      challenge.avatar
+        ? { ...challenge, avatar: sanitizeAvatarCustomization(challenge.avatar) }
+        : challenge,
+    ),
     ogImageAlt: `라운드 투자 인생 도전장 ${axisLabel}`,
   };
 }

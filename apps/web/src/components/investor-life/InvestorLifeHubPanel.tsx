@@ -3,6 +3,7 @@ import type {
   CuratedHubDeck,
   HubTileBadgeKind,
 } from '../../lib/investor-life/hub-deck.js';
+import { sanitizeLineText } from '../../lib/investor-life/stage-reaction.js';
 import type {
   LifeSimState,
   PortfolioAllocation,
@@ -32,10 +33,6 @@ export interface InvestorLifeHubPanelProps {
   onFlushAutoAdvance: () => void;
   onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
   onRestart: () => void;
-}
-
-function sanitizeReactionLine(text: string): string {
-  return text.replace(/[—·:'‘’]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 const CATEGORY_DOT_COLOR: Readonly<Record<HubTileBadgeKind, string>> = {
@@ -144,7 +141,7 @@ export function InvestorLifeHubPanel({
   const reactionTitle = stageReaction
     ? stageReaction.summaryTitle
     : latestFeed
-      ? sanitizeReactionLine(
+      ? sanitizeLineText(
           latestFeed.title.replace(new RegExp(`^${latestFeed.age}세\\s+`), '').trim() ||
             latestFeed.title,
         )
@@ -152,7 +149,7 @@ export function InvestorLifeHubPanel({
   const reactionDetail = stageReaction
     ? stageReaction.summaryDetail
     : latestFeed
-      ? sanitizeReactionLine(latestFeed.text)
+      ? sanitizeLineText(latestFeed.text)
       : '이번 시기 핵심 활동 하나를 골라 보세요';
   const reactionTone = stageReaction?.tone ?? latestFeed?.tone ?? 'neutral';
   const reactionDetailToneClass =

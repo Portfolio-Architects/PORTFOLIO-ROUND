@@ -1,5 +1,7 @@
 import { OPENING_EVENT_IDS } from './birth.js';
-import { getAdaptiveCityLabel } from './era-context.js';
+import { hashBirthUint as hashUint } from './birth-backdrop.js';
+import { getAdaptiveCityLabel, hasHangulBatchim, withParticle } from './era-context.js';
+export { hasHangulBatchim, withParticle };
 import type {
   BirthProfile,
   LifeEventDefinition,
@@ -49,72 +51,14 @@ export interface ResultBeatPayload {
   tone: 'positive' | 'negative' | 'neutral';
 }
 
-const CAST_POOLS = {
-  early: {
-    friends: ['영호', '철수', '복남', '순자', '영숙', '옥순'],
-    mentors: ['김 과장', '박 주임', '이 계장', '최 반장'],
-    partners: {
-      male: ['성철', '영식', '판수', '기남'],
-      female: ['영자', '순이', '정자', '춘자'],
-    },
-  },
-  mid: {
-    friends: ['영수', '성호', '미숙', '정희', '광수', '명숙'],
-    mentors: ['김 부장', '이 차장', '박 과장', '정 선배'],
-    partners: {
-      male: ['경호', '재철', '성민', '병호'],
-      female: ['정숙', '미경', '은숙', '미선'],
-    },
-  },
-  modern: {
-    friends: ['민수', '현우', '지연', '수진', '태훈', '유진'],
-    mentors: ['강 선배', '윤 팀장', '서 과장', '한 선배'],
-    partners: {
-      male: ['준호', '동현', '승우', '민재'],
-      female: ['지혜', '수현', '소연', '은지'],
-    },
-  },
-  young: {
-    friends: ['서준', '도윤', '지우', '하윤', '시우', '수아'],
-    mentors: ['박 선배', '정 팀장', '최 팀장', '임 선배'],
-    partners: {
-      male: ['예준', '유준', '시현', '이준'],
-      female: ['민서', '지민', '서연', '채원'],
-    },
-  },
-} as const;
-
-export function hasHangulBatchim(word: string): boolean {
-  const trimmed = word.trim();
-  if (!trimmed) return false;
-  const code = trimmed.charCodeAt(trimmed.length - 1);
-  if (code < 0xac00 || code > 0xd7a3) return false;
-  return (code - 0xac00) % 28 !== 0;
-}
-
-export function withParticle(
-  word: string,
-  kind: 'iGa' | 'eunNeun' | 'eulReul' | 'waGwa' | 'euroRo',
-): string {
-  const trimmed = word.trim();
-  if (!trimmed) return word;
-  const code = trimmed.charCodeAt(trimmed.length - 1);
-  const isHangul = code >= 0xac00 && code <= 0xd7a3;
-  const jong = isHangul ? (code - 0xac00) % 28 : 0;
-  const batchim = jong !== 0;
-  if (kind === 'iGa') return `${word}${batchim ? '이' : '가'}`;
-  if (kind === 'eunNeun') return `${word}${batchim ? '은' : '는'}`;
-  if (kind === 'eulReul') return `${word}${batchim ? '을' : '를'}`;
-  if (kind === 'euroRo') return `${word}${batchim && jong !== 8 ? '으로' : '로'}`;
-  return `${word}${batchim ? '과' : '와'}`;
-}
-
-function hashUint(seed: number, salt: number): number {
-  let x = (seed ^ salt) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  return (x ^ (x >>> 16)) >>> 0;
-}
+const CAST_POOLS: ReadonlyArray<
+  readonly [readonly string[], readonly string[], readonly string[], readonly string[]]
+> = [
+  ['영호 철수 복남 순자 영숙 옥순'.split(' '), '김 과장,박 주임,이 계장,최 반장'.split(','), '성철 영식 판수 기남'.split(' '), '영자 순이 정자 춘자'.split(' ')],
+  ['영수 성호 미숙 정희 광수 명숙'.split(' '), '김 부장,이 차장,박 과장,정 선배'.split(','), '경호 재철 성민 병호'.split(' '), '정숙 미경 은숙 미선'.split(' ')],
+  ['민수 현우 지연 수진 태훈 유진'.split(' '), '강 선배,윤 팀장,서 과장,한 선배'.split(','), '준호 동현 승우 민재'.split(' '), '지혜 수현 소연 은지'.split(' ')],
+  ['서준 도윤 지우 하윤 시우 수아'.split(' '), '박 선배,정 팀장,최 팀장,임 선배'.split(','), '예준 유준 시현 이준'.split(' '), '민서 지민 서연 채원'.split(' ')],
+];
 
 /**
  * Deterministically derives era-authentic recurring characters (childhood friend,
@@ -123,24 +67,19 @@ function hashUint(seed: number, salt: number): number {
 export function deriveLifeCast(
   profile: Pick<BirthProfile, 'seed' | 'birthYear' | 'avatar'>,
 ): LifeCast {
-  const pool =
-    profile.birthYear < 1950
-      ? CAST_POOLS.early
-      : profile.birthYear < 1975
-        ? CAST_POOLS.mid
-        : profile.birthYear < 1995
-          ? CAST_POOLS.modern
-          : CAST_POOLS.young;
+  const eraIdx =
+    profile.birthYear < 1950 ? 0 : profile.birthYear < 1975 ? 1 : profile.birthYear < 1995 ? 2 : 3;
+  const [friends, mentors, pMale, pFemale] = CAST_POOLS[eraIdx]!;
 
-  const friend: string = pool.friends[hashUint(profile.seed, 0x11a7) % pool.friends.length]!;
-  const mentor: string = pool.mentors[hashUint(profile.seed, 0x29c3) % pool.mentors.length]!;
-  const partnerPool: readonly string[] =
+  const friend = friends[hashUint(profile.seed, 0x11a7) % friends.length]!;
+  const mentor = mentors[hashUint(profile.seed, 0x29c3) % mentors.length]!;
+  const partnerPool =
     profile.avatar?.gender === 'male'
-      ? pool.partners.female
+      ? pFemale
       : profile.avatar?.gender === 'female'
-        ? pool.partners.male
-        : [...pool.partners.female, ...pool.partners.male];
-  const partner: string = partnerPool[hashUint(profile.seed, 0x43f1) % partnerPool.length]!;
+        ? pMale
+        : [...pFemale, ...pMale];
+  const partner = partnerPool[hashUint(profile.seed, 0x43f1) % partnerPool.length]!;
 
   const friendCall = hasHangulBatchim(friend) ? `${friend}이` : friend;
   return {
@@ -152,13 +91,19 @@ export function deriveLifeCast(
   };
 }
 
-export const LIFE_CHAPTERS: readonly LifeChapterInfo[] = [
-  { index: 1, label: '제1장 유년과 성장', subtitle: '세상을 처음 배우며 바탕을 다지는 시절' },
-  { index: 2, label: '제2장 사회 초년', subtitle: '첫 월급과 종잣돈으로 길을 여는 시절' },
-  { index: 3, label: '제3장 가정과 전성기', subtitle: '일과 가족, 자산의 무게가 커지는 시절' },
-  { index: 4, label: '제4장 노후의 문턱', subtitle: '쌓아 온 삶을 정리하고 다음 장을 준비하는 시절' },
-  { index: 5, label: '제5장 백세의 시간', subtitle: '은퇴 이후의 현금흐름과 건강을 지키는 시절' },
-] as const;
+export const LIFE_CHAPTERS: readonly LifeChapterInfo[] = (
+  [
+    ['유년과 성장', '세상을 처음 배우며 바탕을 다지는'],
+    ['사회 초년', '첫 월급과 종잣돈으로 길을 여는'],
+    ['가정과 전성기', '일과 가족, 자산의 무게가 커지는'],
+    ['노후의 문턱', '쌓아 온 삶을 정리하고 다음 장을 준비하는'],
+    ['백세의 시간', '은퇴 이후의 현금흐름과 건강을 지키는'],
+  ] as const
+).map(([label, sub], i) => ({
+  index: i + 1,
+  label: `제${i + 1}장 ${label}`,
+  subtitle: `${sub} 시절`,
+}));
 
 export function getLifeChapter(age: number): LifeChapterInfo {
   if (age < 20) return LIFE_CHAPTERS[0]!;
@@ -180,20 +125,9 @@ const CRISIS_EVENT_ID_PATTERN =
 
 const MILESTONE_EVENT_ID_SET = new Set<string>([
   ...OPENING_EVENT_IDS,
-  'career_23_first_job_branch',
-  'life_29_marriage_decision',
-  'market_fire_10eok_offer',
-  'life_60_retirement_crossroad',
-  'arc_startup_s4_settlement',
-  'arc_realestate_s3_climax',
-  'arc_global_s4_verdict',
-  'arc_corporate_s4_landing',
-  'arc_leverage_s4_aftermath',
-  'arc_family_s3_closure',
-  'arc_side_s4_harvest',
-  'arc_div_s3_paycheck',
-  'arc_pivot_s3_second_act',
-  'arc_val_s3_verdict',
+  ...'career_23_first_job_branch life_29_marriage_decision market_fire_10eok_offer life_60_retirement_crossroad arc_startup_s4_settlement arc_realestate_s3_climax arc_global_s4_verdict arc_corporate_s4_landing arc_leverage_s4_aftermath arc_family_s3_closure arc_side_s4_harvest arc_div_s3_paycheck arc_pivot_s3_second_act arc_val_s3_verdict'.split(
+    ' ',
+  ),
 ]);
 
 export function detectEventAtmosphere(
@@ -222,41 +156,41 @@ export function detectEventAtmosphere(
   return 'calm';
 }
 
-const SCHEDULED_FORESHADOW_MAP: Record<string, (year: number) => string | null> = {
-  arc_startup_s2_crunch: (y) => (y < 2010 ? '신설 사업체 자금 고비 다가옴' : '창업 3년 차 자금 시험대 다가옴'),
-  arc_startup_s3_inflection: () => '사업 확장과 매각 갈림길 다가옴',
-  arc_startup_s4_settlement: () => '창업 최종 결산 앞두고 있음',
-  arc_realestate_s2_shock: () => '보유 주택 금리 변동 시험대 다가옴',
-  arc_realestate_s3_climax: () => '부동산 보유와 매도 최종 결산 다가옴',
-  arc_global_s2_visa: () => '해외 체류 신분과 정착 분기 다가옴',
-  arc_global_s3_roots: () => '해외 정착과 귀국 갈림길 다가옴',
-  arc_global_s4_verdict: () => '해외 경력 최종 결산 앞두고 있음',
-  arc_corporate_s2_reorg: () => '회사 조직 개편과 승진 심사 다가옴',
-  arc_corporate_s3_vetting: () => '핵심 보직 인사 검증 앞두고 있음',
-  arc_corporate_s4_landing: () => '임원 커리어 최종 갈림길 다가옴',
-  arc_leverage_s2_whipsaw: () => '집중 투자 변동성 시험대 다가옴',
-  arc_leverage_s3_reckoning: () => '고위험 집중 투자 분수령 다가옴',
-  arc_leverage_s4_aftermath: () => '집중 투자 최종 청산 앞두고 있음',
-  arc_family_s2_strain: () => '가족 돌봄 비용과 시간 부담 누적 중',
-  arc_family_s3_closure: () => '가족 돌봄 장기 정리 시점 다가옴',
-  arc_side_s2_conflict: () => '본업과 부업 병행 한계 다가옴',
-  arc_side_s3_independence: () => '부업 독립 전환 갈림길 다가옴',
-  arc_side_s4_harvest: () => '부업 사업화 최종 결산 앞두고 있음',
-  arc_div_s2_yield_trap: () => '배당 자산 옥석 가리기 시점 다가옴',
-  arc_div_s3_paycheck: () => '배당 현금흐름 완성 점검 다가옴',
-  arc_pivot_s2_exam_wall: () => '직무 전환 자격 시험 고비 다가옴',
-  arc_pivot_s3_second_act: () => '새 커리어 안착 최종 판가름 다가옴',
-  arc_val_s2_drawdown: () => '장기 보유 기업 주가 시험대 다가옴',
-  arc_val_s3_verdict: () => '장기 가치투자 최종 성적표 다가옴',
-  life_32_childbirth_choice: () => '자녀 계획과 가계 설계 갈림길 다가옴',
+// Prefix '!' -> ' 앞두고 있음', '@' -> literal, default -> ' 다가옴'
+const SCHEDULED_FORESHADOW_MAP: Record<string, string | ((year: number) => string | null)> = {
+  arc_startup_s2_crunch: (y) => `${y < 2010 ? '신설 사업체 자금 고비' : '창업 3년 차 자금 시험대'} 다가옴`,
+  arc_startup_s3_inflection: '사업 확장과 매각 갈림길',
+  arc_startup_s4_settlement: '!창업 최종 결산',
+  arc_realestate_s2_shock: '보유 주택 금리 변동 시험대',
+  arc_realestate_s3_climax: '부동산 보유와 매도 최종 결산',
+  arc_global_s2_visa: '해외 체류 신분과 정착 분기',
+  arc_global_s3_roots: '해외 정착과 귀국 갈림길',
+  arc_global_s4_verdict: '!해외 경력 최종 결산',
+  arc_corporate_s2_reorg: '회사 조직 개편과 승진 심사',
+  arc_corporate_s3_vetting: '!핵심 보직 인사 검증',
+  arc_corporate_s4_landing: '임원 커리어 최종 갈림길',
+  arc_leverage_s2_whipsaw: '집중 투자 변동성 시험대',
+  arc_leverage_s3_reckoning: '고위험 집중 투자 분수령',
+  arc_leverage_s4_aftermath: '!집중 투자 최종 청산',
+  arc_family_s2_strain: '@가족 돌봄 비용과 시간 부담 누적 중',
+  arc_family_s3_closure: '가족 돌봄 장기 정리 시점',
+  arc_side_s2_conflict: '본업과 부업 병행 한계',
+  arc_side_s3_independence: '부업 독립 전환 갈림길',
+  arc_side_s4_harvest: '!부업 사업화 최종 결산',
+  arc_div_s2_yield_trap: '배당 자산 옥석 가리기 시점',
+  arc_div_s3_paycheck: '배당 현금흐름 완성 점검',
+  arc_pivot_s2_exam_wall: '직무 전환 자격 시험 고비',
+  arc_pivot_s3_second_act: '새 커리어 안착 최종 판가름',
+  arc_val_s2_drawdown: '장기 보유 기업 주가 시험대',
+  arc_val_s3_verdict: '장기 가치투자 최종 성적표',
+  life_32_childbirth_choice: '자녀 계획과 가계 설계 갈림길',
   hist_family_childbirth_choice: (y) =>
     y <= 1974 ? '자녀 계획과 가계 살림 갈림길 다가옴' : null,
-  life_46_remarriage_rebuild_crossroad: () => '이혼 후 홀로서기와 재혼 분기 다가옴',
-  youth_17_mock_investing: (y) =>
-    y < 1975 ? '경제 동아리 결산 시점 다가옴' : '모의 투자 결산 시점 다가옴',
+  life_46_remarriage_rebuild_crossroad: '이혼 후 홀로서기와 재혼 분기',
+  youth_17_mock_investing: (y) => `${y < 1975 ? '경제 동아리' : '모의 투자'} 결산 시점 다가옴`,
 };
 
-export const SCHEDULED_FORESHADOW_KEYS: readonly string[] = Object.keys(SCHEDULED_FORESHADOW_MAP);
+export const SCHEDULED_FORESHADOW_KEYS: readonly string[] = /*#__PURE__*/ Object.keys(SCHEDULED_FORESHADOW_MAP);
 
 /**
  * Returns a single concise foreshadowing line for active multi-chapter arcs or pending recovery flows.
@@ -272,7 +206,14 @@ export function deriveActiveForeshadowing(state: LifeSimState): string | null {
       if (entry.maxAge < state.age || state.seenEventIds.includes(entry.eventId)) continue;
       const resolver = SCHEDULED_FORESHADOW_MAP[entry.eventId];
       if (resolver) {
-        const base = resolver(state.year);
+        const base =
+          typeof resolver === 'function'
+            ? resolver(state.year)
+            : resolver[0] === '!'
+              ? `${resolver.slice(1)} 앞두고 있음`
+              : resolver[0] === '@'
+                ? resolver.slice(1)
+                : `${resolver} 다가옴`;
         if (!base) continue;
         const yearsLeft = Math.max(1, entry.targetAge - state.age);
         return yearsLeft <= 2 ? `${base} (곧 분기)` : base;
@@ -420,31 +361,14 @@ export function deriveEventMemoryLine(
   return null;
 }
 
-const BEAT_TRIGGER_EVENT_PREFIXES = [
-  'arc_startup_s4_',
-  'arc_realestate_s3_',
-  'arc_global_s4_',
-  'arc_corporate_s4_',
-  'arc_leverage_s4_',
-  'arc_family_s3_',
-  'arc_side_s4_',
-  'arc_div_s3_',
-  'arc_pivot_s3_',
-  'arc_val_s3_',
-  'crisis_',
-];
+const BEAT_TRIGGER_PREFIX_RE =
+  /^(?:arc_(?:(?:startup|global|corporate|leverage|side)_s4|(?:realestate|family|div|pivot|val)_s3)_|crisis_)/;
 
-const BEAT_TRIGGER_EVENT_IDS = new Set<string>([
-  'career_23_first_job_branch',
-  'life_29_marriage_decision',
-  'life_40_midlife_divorce_crossroad',
-  'life_40_critical_hospitalization',
-  'life_60_retirement_crossroad',
-  'market_margin_call_crisis',
-  'market_fire_10eok_offer',
-  'senior_65_twilight_divorce_jolhon',
-  'cyber_2056_longevity_clinic',
-]);
+const BEAT_TRIGGER_EVENT_IDS = new Set<string>(
+  'career_23_first_job_branch life_29_marriage_decision life_40_midlife_divorce_crossroad life_40_critical_hospitalization life_60_retirement_crossroad market_margin_call_crisis market_fire_10eok_offer senior_65_twilight_divorce_jolhon cyber_2056_longevity_clinic'.split(
+    ' ',
+  ),
+);
 
 /**
  * Decides whether the just-completed turn warrants a brief interactive "result beat"
@@ -466,8 +390,7 @@ export function buildResultBeatIfMajor(
   const isSameYearCrisis =
     tr.yearsElapsed === 0 && nextState.turnMode === 'event' && nextState.currentEvent !== null;
   const isMajorEvent =
-    BEAT_TRIGGER_EVENT_IDS.has(prevEvId) ||
-    BEAT_TRIGGER_EVENT_PREFIXES.some((p) => prevEvId.startsWith(p));
+    BEAT_TRIGGER_EVENT_IDS.has(prevEvId) || BEAT_TRIGGER_PREFIX_RE.test(prevEvId);
   const choiceDelta = tr.choiceNetWorthDeltaMan ?? tr.netWorthDeltaMan;
   const isBigNetWorthSwing =
     prevState.age >= 20 &&

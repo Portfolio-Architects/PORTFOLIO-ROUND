@@ -1,5 +1,6 @@
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
 import type { LifeSimResult, LifeSimState } from '../../lib/investor-life/types.js';
+import { stripLeadingAgePrefix } from './investor-life-chart-geometry.js';
 import { InvestorLifeCumulativeLedgerPanel } from './InvestorLifeLedgerPanels.tsx';
 
 export interface InvestorLifeEpilogueReviewGridProps {
@@ -74,7 +75,7 @@ export function InvestorLifeEpilogueReviewGrid({
                 <div className="min-w-0">
                   <div className="flex items-baseline justify-between gap-2 text-[13px]">
                     <span className="min-w-0 break-keep font-bold text-[var(--ink-primary)]">
-                      {m.milestoneTag || m.eventTitle}
+                      {stripLeadingAgePrefix(m.milestoneTag || m.eventTitle, m.age)}
                     </span>
                     <span
                       data-il-milestone-nw

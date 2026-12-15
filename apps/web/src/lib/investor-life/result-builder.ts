@@ -86,85 +86,93 @@ export function buildButterflyReport(state: LifeSimState): ButterflyImpact[] {
   }
 
   // Multi-chapter arc turning points (prioritized alongside childhood habits so completed arcs are never truncated)
-  if (hasFlag('arc_startup_success') || hasFlag('arc_startup_fail')) {
-    arcImpacts.push({
-      habit: '공동창업과 자금난 분기',
-      impact: hasFlag('arc_startup_success')
-        ? '초기 자금난을 현금흐름 통제로 버텨낸 판단이 지분 매각과 큰 자산 도약으로 이어졌습니다.'
-        : '매출 하락기에 보증과 비용을 줄이지 못해 폐업 정리 뒤 오랜 상환기를 지나야 했습니다.',
-    });
-  }
-  if (hasFlag('arc_realestate_success') || hasFlag('arc_realestate_fail')) {
-    arcImpacts.push({
-      habit: '재건축과 분담금 분기',
-      impact: hasFlag('arc_realestate_success')
-        ? '금리 급등기와 분담금 고지서를 현금 여력으로 견뎌내며 새 아파트 입주까지 완주했습니다.'
-        : '역전세와 분담금 압박이 겹친 해에 급매 손실을 겪으며 부동산 레버리지의 무게를 체감했습니다.',
-    });
-  }
-  if (hasFlag('arc_global_success') || hasFlag('arc_global_fail')) {
-    arcImpacts.push({
-      habit: '해외 커리어와 외화 정착 분기',
-      impact: hasFlag('arc_global_success')
-        ? '비자와 현지 물가 고비를 넘겨 달러 급여와 해외 자산으로 국경 밖 복리 구조를 세웠습니다.'
-        : '해외 경력을 접고 귀국하는 과정에서 비용과 공백을 겪었지만 국내에서 다시 기반을 다졌습니다.',
-    });
-  }
-  if (hasFlag('arc_corporate_success') || hasFlag('arc_corporate_fail')) {
-    arcImpacts.push({
-      habit: '사내 라인과 조직 개편 분기',
-      impact: hasFlag('arc_corporate_success')
-        ? '조직 개편의 파도를 실적으로 넘기며 임원 승진과 보상 패키지까지 도달했습니다.'
-        : '마흔의 희망퇴직 이후 줄어든 현금흐름에 맞춰 지출과 생계를 새로 짜야 했습니다.',
-    });
-  }
-  if (hasFlag('arc_leverage_success') || hasFlag('arc_leverage_fail')) {
-    arcImpacts.push({
-      habit: '집중 투자와 레버리지 유혹 분기',
-      impact: hasFlag('arc_leverage_success')
-        ? '과열기의 추격 매수를 끊어내고 현금 비중과 역발상 분할 매수 원칙을 끝까지 지켰습니다.'
-        : '남의 수익률을 쫓아 레버리지와 물타기에 발을 들였다가 복리의 시간을 크게 잃었습니다.',
-    });
-  }
-  if (hasFlag('arc_family_success') || hasFlag('arc_family_fail')) {
-    arcImpacts.push({
-      habit: '가족 돌봄과 보증 갈림길',
-      impact: hasFlag('arc_family_success')
-        ? '무리한 보증을 거절하고 가족 간 돌봄 비용을 투명하게 나눠 노후와 가족을 함께 지켰습니다.'
-        : '가족 지원에 본인 은퇴 자금을 먼저 쓰느라 예순을 앞둔 노후 준비가 얇아졌습니다.',
-    });
-  }
-  if (hasFlag('arc_side_success') || hasFlag('arc_side_fail')) {
-    arcImpacts.push({
-      habit: '부업 검증과 1인 사업 독립 분기',
-      impact: hasFlag('arc_side_success')
-        ? '퇴근 뒤 검증한 고객 기반을 안고 독립해 월급 밖에서 꾸준한 현금흐름을 세웠습니다.'
-        : '고정비와 임대료 부담을 안고 확장했다가 사업 정리 비용을 감당해야 했습니다.',
-    });
-  }
-  if (hasFlag('arc_dividend_success') || hasFlag('arc_dividend_fail')) {
-    arcImpacts.push({
-      habit: '배당 현금흐름 파이프라인 설계 분기',
-      impact: hasFlag('arc_dividend_success')
-        ? '분배율 함정을 피하고 배당 성장과 절세 계좌를 쌓아 두 번째 월급 구조를 완성했습니다.'
-        : '높은 분배율에 끌려 들어간 상품의 원금 하락으로 배당 전략의 한계를 체감했습니다.',
-    });
-  }
-  if (hasFlag('arc_pivot_success') || hasFlag('arc_pivot_fail')) {
-    arcImpacts.push({
-      habit: '마흔의 전문 자격과 제2 커리어 전환 분기',
-      impact: hasFlag('arc_pivot_success')
-        ? '수험과 전환의 고비를 끝까지 넘겨 마흔 이후에도 오래 일할 전문 기반을 세웠습니다.'
-        : '자격 전환 과정에서 소득 공백을 겪은 뒤 현실적인 생계 구조로 재정비했습니다.',
-    });
-  }
-  if (hasFlag('arc_value_success') || hasFlag('arc_value_fail')) {
-    arcImpacts.push({
-      habit: '개별 저평가 기업 집중 발굴 분기',
-      impact: hasFlag('arc_value_success')
-        ? '실적과 사업 구조를 믿고 반토막 하락 구간을 버텨내며 큰 장기 수익을 거뒀습니다.'
-        : '저평가로 보였던 기업이 장기 부진에 빠지면서 분산 투자 기준을 다시 세웠습니다.',
-    });
+  const arcSpecs: ReadonlyArray<readonly [string, readonly [string, string, string]]> = [
+    [
+      'arc_startup',
+      [
+        '공동창업과 자금난 분기',
+        '초기 자금난을 현금흐름 통제로 버텨낸 판단이 지분 매각과 큰 자산 도약으로 이어졌습니다.',
+        '매출 하락기에 보증과 비용을 줄이지 못해 폐업 정리 뒤 오랜 상환기를 지나야 했습니다.',
+      ],
+    ],
+    [
+      'arc_realestate',
+      [
+        '재건축과 분담금 분기',
+        '금리 급등기와 분담금 고지서를 현금 여력으로 견뎌내며 새 아파트 입주까지 완주했습니다.',
+        '역전세와 분담금 압박이 겹친 해에 급매 손실을 겪으며 부동산 레버리지의 무게를 체감했습니다.',
+      ],
+    ],
+    [
+      'arc_global',
+      [
+        '해외 커리어와 외화 정착 분기',
+        '비자와 현지 물가 고비를 넘겨 달러 급여와 해외 자산으로 국경 밖 복리 구조를 세웠습니다.',
+        '해외 경력을 접고 귀국하는 과정에서 비용과 공백을 겪었지만 국내에서 다시 기반을 다졌습니다.',
+      ],
+    ],
+    [
+      'arc_corporate',
+      [
+        '사내 라인과 조직 개편 분기',
+        '조직 개편의 파도를 실적으로 넘기며 임원 승진과 보상 패키지까지 도달했습니다.',
+        '마흔의 희망퇴직 이후 줄어든 현금흐름에 맞춰 지출과 생계를 새로 짜야 했습니다.',
+      ],
+    ],
+    [
+      'arc_leverage',
+      [
+        '집중 투자와 레버리지 유혹 분기',
+        '과열기의 추격 매수를 끊어내고 현금 비중과 역발상 분할 매수 원칙을 끝까지 지켰습니다.',
+        '남의 수익률을 쫓아 레버리지와 물타기에 발을 들였다가 복리의 시간을 크게 잃었습니다.',
+      ],
+    ],
+    [
+      'arc_family',
+      [
+        '가족 돌봄과 보증 갈림길',
+        '무리한 보증을 거절하고 가족 간 돌봄 비용을 투명하게 나눠 노후와 가족을 함께 지켰습니다.',
+        '가족 지원에 본인 은퇴 자금을 먼저 쓰느라 예순을 앞둔 노후 준비가 얇아졌습니다.',
+      ],
+    ],
+    [
+      'arc_side',
+      [
+        '부업 검증과 1인 사업 독립 분기',
+        '퇴근 뒤 검증한 고객 기반을 안고 독립해 월급 밖에서 꾸준한 현금흐름을 세웠습니다.',
+        '고정비와 임대료 부담을 안고 확장했다가 사업 정리 비용을 감당해야 했습니다.',
+      ],
+    ],
+    [
+      'arc_dividend',
+      [
+        '배당 현금흐름 파이프라인 설계 분기',
+        '분배율 함정을 피하고 배당 성장과 절세 계좌를 쌓아 두 번째 월급 구조를 완성했습니다.',
+        '높은 분배율에 끌려 들어간 상품의 원금 하락으로 배당 전략의 한계를 체감했습니다.',
+      ],
+    ],
+    [
+      'arc_pivot',
+      [
+        '마흔의 전문 자격과 제2 커리어 전환 분기',
+        '수험과 전환의 고비를 끝까지 넘겨 마흔 이후에도 오래 일할 전문 기반을 세웠습니다.',
+        '자격 전환 과정에서 소득 공백을 겪은 뒤 현실적인 생계 구조로 재정비했습니다.',
+      ],
+    ],
+    [
+      'arc_value',
+      [
+        '개별 저평가 기업 집중 발굴 분기',
+        '실적과 사업 구조를 믿고 반토막 하락 구간을 버텨내며 큰 장기 수익을 거뒀습니다.',
+        '저평가로 보였던 기업이 장기 부진에 빠지면서 분산 투자 기준을 다시 세웠습니다.',
+      ],
+    ],
+  ];
+  for (const [prefix, [habit, okText, failText]] of arcSpecs) {
+    const ok = hasFlag(`${prefix}_success`);
+    if (ok || hasFlag(`${prefix}_fail`)) {
+      arcImpacts.push({ habit, impact: ok ? okText : failText });
+    }
   }
 
   const familyImpacts: ButterflyImpact[] = [];

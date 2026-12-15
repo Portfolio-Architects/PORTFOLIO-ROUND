@@ -31,6 +31,7 @@ import InvestorLifePlayingStage from '../src/components/investor-life/InvestorLi
 import { InvestorLifePortfolioPanel } from '../src/components/investor-life/InvestorLifePortfolioPanel.tsx';
 import { resolveSvgNodeReactKey } from '../src/components/investor-life/InvestorLifePortraitSvg.tsx';
 import { resolveEpilogueSceneArt } from '../src/lib/investor-life/scene-art.js';
+import { resolveRoomCrowdLayout } from '../src/lib/investor-life/diorama-crowd-svg.js';
 import { InvestorLifeScenePlate } from '../src/components/investor-life/InvestorLifeScenePlate.tsx';
 import {
   buildTurnDeltaBreakdownParts,
@@ -128,6 +129,7 @@ import {
   buildFamilyWallNodes,
   buildHabitTracePropsNodes,
 } from '../src/lib/investor-life/diorama-room-props-svg.js';
+import { drawShareCardNetWorthChart } from '../src/lib/investor-life/share-card-chart-canvas.js';
 import {
   createEmptyHabitTraces,
   deriveStageReactionFromEventChoice,
@@ -2064,7 +2066,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     // cozy_lamp cone starts cleanly at y=32 under the chandelier bar, and whiteboard uses p.cardSurface (not stark p.paperWhite).
     expect(penthouseCozySvg).toContain(`cx="360" cy="31" r="7.5" fill="${DIORAMA_CSS_PALETTE.ochre}"`);
     expect(penthouseCozySvg).toContain(`d="M 2 44 L 12 14 L 32 14 L 42 44 Z" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
-    expect(penthouseCozySvg).toContain(`d="M 24 324 L 34 318 L 36 326 Z" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
+    expect(penthouseCozySvg).toContain(`d="M 20 324 L 29 318 L 31 326 Z" fill="${DIORAMA_CSS_PALETTE.lamp}"`);
     expect(penthouseCozySvg).toContain(`d="M 334 32 L 386 32 L 538 438 L 182 438 Z"`);
     expect(penthouseCozySvg).toContain(
       `<g transform="translate(46, 166)"><rect x="0" y="0" width="100" height="52" rx="2" fill="${DIORAMA_CSS_PALETTE.cardSurface}"`,
@@ -3950,7 +3952,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     const mustacheBeardSvg =
       renderChar({ avatar: { gender: 'male', hair: 'short', faceDetail: 'mustache' }, mood: 'stressed' }) +
       renderChar({ avatar: { gender: 'male', hair: 'short', faceDetail: 'beard' }, mood: 'calm' });
-    expect(mustacheBeardSvg).toContain(`M 0 -51.3 C -2.2 -52.9`);
+    expect(mustacheBeardSvg).toContain(`M 0 -49.7 C -1.8 -50.7`);
     expect(mustacheBeardSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}" stroke-width="0.95"`);
     expect(mustacheBeardSvg).toContain(`stroke="${DIORAMA_CSS_PALETTE.faceInk}" stroke-width="1.3"`);
 
@@ -5950,6 +5952,1520 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
         expect(svg, `${yr} ${loc} must contain zero SVG <text>`).not.toContain('<text');
         expect(svg, `${yr} ${loc} must contain zero empty transform`).not.toContain('transform=""');
       }
+    }
+  });
+
+  it('Cycle 15 invariants: <650-line splits, 2027-2150 future/bio 11-venue craft, aura/lighting/dome geometry, dark portrait & epilogue/album/share-card parity', () => {
+    // 1. Preemptive <650-line modularization locks, chunk registration & clean engineering history
+    for (const rel of [
+      '../src/lib/investor-life/diorama-svg-builder.ts',
+      '../src/lib/investor-life/diorama-room-props-svg.ts',
+      '../src/lib/investor-life/diorama-crowd-svg.ts',
+      '../src/lib/investor-life/diorama-habit-props-svg.ts',
+      '../src/lib/investor-life/diorama-venues-life-future.ts',
+    ]) {
+      const lineCount = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8').split(/\r?\n/).length;
+      expect(lineCount, `${rel} must remain buffered below 650 lines`).toBeLessThan(650);
+    }
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    for (const mod of ['diorama-crowd-svg.ts', 'diorama-habit-props-svg.ts', 'diorama-venues-life-future.ts']) {
+      const m = astroCfg.match(new RegExp(`${mod.replace('.', '\\.')}[\\s\\S]{0,1400}?return '([^']+)'`));
+      expect(m?.[1], `${mod} must map into investor-life-stage-shared`).toBe('investor-life-stage-shared');
+    }
+    const historyJson = fs.readFileSync(
+      fileURLToPath(new URL('../../../editorial/engineering-reports/history.json', import.meta.url)),
+      'utf-8',
+    );
+    expect(historyJson, 'intermediate 99.78 row must be cleaned from history.json').not.toContain('eng-20261214115349');
+
+    const birth = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(birth.profile, birth.nextRngState, 'birth'));
+    const renderFutureScene = (
+      year: number,
+      location: 'home' | (typeof EXTERNAL_STAGE_LOCATION_IDS)[number],
+      opts: {
+        age?: number;
+        bioAugmentLevel?: number;
+        housing?: (typeof baseState)['housing'];
+        career?: (typeof baseState)['career'];
+        regime?: (typeof baseState)['currentMarket']['regime'];
+        lighting?: DioramaLightingMode;
+        fx?: 'none' | 'bio_pulse';
+      } = {},
+    ) => {
+      const age = opts.age ?? (year >= 2085 ? 95 : 35);
+      const bioAugmentLevel = opts.bioAugmentLevel ?? (year >= 2120 ? 3 : year >= 2085 ? 1 : 0);
+      const state: typeof baseState = {
+        ...baseState,
+        age,
+        year,
+        housing: opts.housing ?? 'owner',
+        career: opts.career ?? 'tech_it',
+        bioAugmentLevel,
+        cashMan: 25_000,
+        currentMarket: { ...baseState.currentMarket, year, regime: opts.regime ?? 'expansion' },
+        stats: { ...baseState.stats, health: 86, happiness: 82 },
+      };
+      const spec = deriveDioramaSceneFromState(state, {
+        location,
+        ...(opts.lighting || opts.fx
+          ? {
+              reaction: {
+                reactionKey: `c15-${year}-${location}-${opts.lighting ?? 'default'}`,
+                activity: 'rest_tea',
+                pose: 'stand',
+                characterXOffset: 0,
+                lighting: opts.lighting ?? 'default',
+                visitor: 'none',
+                bubbleIcon: 'none',
+                summaryTitle: '테스트',
+                summaryDetail: '테스트',
+                tone: 'neutral',
+                location,
+                ...(opts.fx && opts.fx !== 'none' ? { fx: opts.fx } : {}),
+              },
+            }
+          : {}),
+      });
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `c15-${year}-${location}`),
+      });
+    };
+
+    // 2. All 11 venues distinguish 2032 AI future & 2085 bio-longevity from 2022 modern and separate 2032 AI vs 2085+ Bio
+    for (const loc of ['home', ...EXTERNAL_STAGE_LOCATION_IDS] as const) {
+      const s2022 = renderFutureScene(2022, loc, { age: 35, bioAugmentLevel: 0 });
+      const s2032 = renderFutureScene(2032, loc, { age: 35, bioAugmentLevel: 0 });
+      const s2055 = renderFutureScene(2055, loc, { age: 50, bioAugmentLevel: 0 });
+      const s2085 = renderFutureScene(2085, loc, { age: 92, bioAugmentLevel: 1 });
+      const s2120 = renderFutureScene(2120, loc, { age: 122, bioAugmentLevel: 3 });
+
+      expect(s2032, `${loc} 2032 AI future must evolve visibly beyond 2022 modern`).not.toBe(s2022);
+      expect(s2085, `${loc} 2085 bio era must evolve visibly beyond 2022 modern`).not.toBe(s2022);
+      expect(s2085, `${loc} 2085 bio era must evolve visibly beyond 2032 AI era`).not.toBe(s2032);
+      for (const [label, svg] of [['2032', s2032], ['2055', s2055], ['2085', s2085], ['2120', s2120]] as const) {
+        expect(svg, `${label} ${loc} must contain zero SVG <text>`).not.toContain('<text');
+        expect(svg, `${label} ${loc} must contain zero empty transform`).not.toContain('transform=""');
+      }
+    }
+
+    // 3. market_floor future holo-dome curves stay mathematically inside M 104 226 C 118 42 602 42 616 226 Z for all 4 regimes
+    const domeYAtX = (targetX: number): number => {
+      // Binary search cubic Bezier t for x(t) = (1-t)^3*104 + 3(1-t)^2*t*118 + 3(1-t)*t^2*602 + t^3*616
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 40; i += 1) {
+        const mid = (lo + hi) / 2;
+        const u = 1 - mid;
+        const x = u * u * u * 104 + 3 * u * u * mid * 118 + 3 * u * mid * mid * 602 + mid * mid * mid * 616;
+        if (x < targetX) lo = mid;
+        else hi = mid;
+      }
+      const t = (lo + hi) / 2;
+      const u = 1 - t;
+      return u * u * u * 226 + 3 * u * u * t * 42 + 3 * u * t * t * 42 + t * t * t * 226;
+    };
+    for (const regime of ['expansion', 'sideways', 'rate_shock', 'crash'] as const) {
+      const mfSvg = renderFutureScene(2085, 'market_floor', { regime });
+      const polyMatches = Array.from(mfSvg.matchAll(/<polyline[^>]*points="([^"]+)"/g));
+      // Find the large dome curve (x spans > 200px)
+      const domeCurve = polyMatches.find((m) => {
+        const pts = m[1]!.trim().split(/\s+/).map((pair) => pair.split(',').map(Number));
+        return pts.length >= 4 && pts[pts.length - 1]![0]! - pts[0]![0]! > 200;
+      });
+      expect(domeCurve, `market_floor future ${regime} must render holo-dome curve`).toBeDefined();
+      for (const pair of domeCurve![1]!.trim().split(/\s+/)) {
+        const [px, py] = pair.split(',').map(Number);
+        const minDomeY = domeYAtX(px!);
+        expect(py!, `market_floor ${regime} point (${px},${py}) must remain strictly inside holo-dome (ceiling ${minDomeY.toFixed(1)})`).toBeGreaterThan(minDomeY + 8);
+        expect(py!, `market_floor ${regime} point (${px},${py}) must stay above dome base y=226`).toBeLessThan(222);
+      }
+    }
+
+    // 4. Outdoor storm rain full-height band, airport flush flank fixtures & downlights (night_study + cozy_lamp), per-venue screen_glow (zero window washout), era-matched non-overlapping cafe twin beams & banquet halo flush y=35
+    const parkStorm = renderFutureScene(2085, 'park_gym', { lighting: 'storm_dim', regime: 'crash' });
+    const stormLines = Array.from(parkStorm.matchAll(/<line[^>]*y1="([0-9.]+)"[^>]*y2="([0-9.]+)"/g));
+    expect(stormLines.some((m) => Number(m[1]) >= 140 && Number(m[2]) > Number(m[1]) + 10), 'outdoor park_gym storm must include lower-sky rain streaks').toBe(true);
+
+    const airportNight = renderFutureScene(2085, 'airport', { lighting: 'night_study' });
+    expect(airportNight, 'future airport must render flush left flank ceiling halo').toContain('cx="85" cy="28" rx="28"');
+    expect(airportNight, 'future airport must render flush right flank ceiling halo').toContain('cx="635" cy="28" rx="28"');
+    expect(airportNight, 'future airport night_study must align left flank beam flush at y=35').toContain('M 60 35 L 110 35');
+    expect(airportNight, 'future airport night_study must align right flank beam flush at y=35').toContain('M 610 35 L 660 35');
+    expect(airportNight, 'airport night_study must not cast center cone across night runway').not.toContain('M 308 35');
+
+    const airport2022Cozy = renderFutureScene(2022, 'airport', { age: 35, bioAugmentLevel: 0, lighting: 'cozy_lamp' });
+    expect(airport2022Cozy, 'modern airport cozy_lamp must use flank downlights at y=42 instead of bare-ceiling center cone').toContain('M 60 42 L 110 42');
+    expect(airport2022Cozy, 'modern airport cozy_lamp must never cast center cone from empty ceiling').not.toContain('M 302 42');
+
+    for (const loc of ['office', 'bio_lab', 'contract_office', 'clinic', 'airport', 'cafe_street', 'school'] as const) {
+      const glowSvg = renderFutureScene(loc === 'bio_lab' ? 2120 : 2085, loc, { lighting: 'screen_glow' });
+      expect(glowSvg, `${loc} screen_glow must never float giant center ellipse over outdoor window`).not.toContain('cx="360" cy="184"');
+    }
+    expect(renderFutureScene(2032, 'office', { lighting: 'screen_glow' })).toContain('cx="96" cy="286"');
+    expect(renderFutureScene(2120, 'bio_lab', { lighting: 'screen_glow' })).toContain('cx="360" cy="156"');
+
+    const cafe1960Cozy = renderFutureScene(1960, 'cafe_street', { age: 35, bioAugmentLevel: 0, lighting: 'cozy_lamp' });
+    expect(cafe1960Cozy, '1960 tin-shade cafe cozy_lamp exits flush at y=43 without overlapping x=360').toContain('M 258 43 L 290 43 L 358 438 L 164 438 Z');
+    const cafe1968Cozy = renderFutureScene(1968, 'cafe_street', { age: 35, bioAugmentLevel: 0, lighting: 'cozy_lamp' });
+    expect(cafe1968Cozy, '1968 dabang globe cafe cozy_lamp exits cleanly at y=53 width=16').toContain('M 266 53 L 282 53 L 358 438 L 164 438 Z');
+    const cafe2022Cozy = renderFutureScene(2022, 'cafe_street', { age: 35, bioAugmentLevel: 0, lighting: 'cozy_lamp' });
+    expect(cafe2022Cozy, '2022 modern globe cafe cozy_lamp exits cleanly at y=59 width=18').toContain('M 265 59 L 283 59 L 358 438 L 164 438 Z');
+    const cafeCozy = renderFutureScene(2085, 'cafe_street', { lighting: 'cozy_lamp' });
+    expect(cafeCozy, 'cafe_street future cozy_lamp must drop left non-overlapping beam from halo at y=35').toContain('M 256 35 L 292 35 L 358 438 L 164 438 Z');
+    expect(cafeCozy, 'cafe_street future cozy_lamp must drop right non-overlapping beam from halo at y=35').toContain('M 428 35 L 464 35 L 556 438 L 362 438 Z');
+
+    const banquetCozy = renderFutureScene(2120, 'banquet', { lighting: 'cozy_lamp' });
+    expect(banquetCozy, 'banquet future cozy_lamp must align flush at y=35 under ceiling halo').toContain('M 302 35 L 418 35');
+
+    // 5. bio_longevity aura strictly clears y=236 panoramic window sill, bio_pulse centers on hero (cy=294), & dark-safe portrait uses cardSurface
+    const bio2120Home = renderFutureScene(2120, 'home', { age: 122, bioAugmentLevel: 3 });
+    expect(bio2120Home, 'bio_longevity lv3 outer aura must sit at cy=-52.5 r=30.5 (world top 240.7 > 236 sill)').toContain('cy="-52.5" r="30.5"');
+    expect(410 + (-52.5 - 30.5) * 2.04).toBeGreaterThan(236);
+
+    const bioPulseSvg = renderFutureScene(2120, 'bio_lab', { lighting: 'night_study', fx: 'bio_pulse' });
+    expect(bioPulseSvg, 'bio_pulse FX must center on protagonist cy=294, not window cy=212').toContain('cx="360" cy="294" r="52"');
+    expect(bioPulseSvg).not.toContain('cx="360" cy="212" r="54"');
+
+    const bioPortraitSpec = derivePortraitSpec({
+      avatar: baseState.profile.avatar ?? DEFAULT_AVATAR_CUSTOMIZATION,
+      age: 122,
+      year: 2120,
+      bioAugmentLevel: 3,
+      career: 'tech_it',
+    });
+    const bioPortraitSvg = serializeSvgTreeToString({
+      viewBox: PORTRAIT_VIEWBOX,
+      width: 120,
+      height: 120,
+      nodes: buildPortraitSvgTree(bioPortraitSpec, DIORAMA_CSS_PALETTE, 'c15-dark-portrait'),
+    });
+    expect(bioPortraitSvg, 'portrait inner spotlight must use dark-safe cardSurface token, not paperWhite').toContain(
+      'cx="40" cy="48" r="30" fill="var(--il-dio-card-surface, #FAF9F5)"',
+    );
+    expect(bioPortraitSvg).not.toContain('cx="40" cy="48" r="30" fill="var(--il-dio-paper');
+
+    // 6. 1979 paper-floor trader home wall chart, 1997 IMF startup_founder CRT desk & 2055 AI penthouse evolution
+    const trader1979Home = renderFutureScene(1979, 'home', {
+      age: 42,
+      bioAugmentLevel: 0,
+      housing: 'monthly_rent',
+      career: 'fulltime_trader',
+    });
+    expect(trader1979Home, '1979 paper-floor trader home must hang framed paper quotation ledger').toContain('x="7" y="7" width="90" height="54" rx="1" fill="var(--il-dio-card-surface');
+    expect(trader1979Home, '1979 paper-floor trader home must not hang 1985+ dark electronic monitor').not.toContain('x="0" y="0" width="104" height="68" rx="3" fill="var(--il-dio-face-ink');
+
+    const imf1997Home = renderFutureScene(1997, 'home', {
+      age: 52,
+      bioAugmentLevel: 0,
+      housing: 'monthly_rent',
+      career: 'startup_founder',
+      regime: 'crash',
+    });
+    expect(imf1997Home, '1997 startup_founder desk must render chunky CRT monitor').toContain('x="10" y="12" width="54" height="38"');
+    expect(imf1997Home, '1997 startup_founder desk must render wide CRT pedestal').toContain('x="26" y="50" width="22" height="8"');
+    expect(imf1997Home, '1997 startup_founder desk must not render 2020s dual slim monitors').not.toContain('x="6" y="10" width="46" height="32"');
+
+    const aiPenthouse2055Spec = deriveDioramaSceneFromState({
+      ...baseState,
+      age: 52,
+      year: 2055,
+      housing: 'owner',
+      career: 'tech_it',
+      cashMan: 120_000,
+      bioAugmentLevel: 0,
+    });
+    expect(aiPenthouse2055Spec.roomTier).toBe('penthouse_estate');
+    const aiPenthouse2055Svg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(aiPenthouse2055Spec, DIORAMA_CSS_PALETTE, 'c15-2055-ph'),
+    });
+    expect(aiPenthouse2055Svg, '2055 AI penthouse must use dual-ring architectural halo instead of brass chandelier').toContain('cx="360" cy="28" rx="62"');
+    expect(aiPenthouse2055Svg, '2055 AI penthouse must use architectural light pillar + hydroponic glass column').toContain('x="11" y="22" width="18" height="158" rx="9"');
+    expect(aiPenthouse2055Svg, '2055 AI penthouse must not hang 2022 beige fabric curtains').not.toContain('M 169 58 L 198 58');
+
+    // 7. Growth Album Modal prev/next whitespace span protection & 320px compact header
+    const albumSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/investor-life/InvestorLifeGrowthAlbum.tsx', import.meta.url)),
+      'utf-8',
+    );
+    expect(albumSrc).toContain('이전<span className="hidden sm:inline"> 시절</span>');
+    expect(albumSrc).toMatch(/<span>\s*이전<span className="hidden sm:inline"> 시절<\/span>\s*<\/span>/);
+    expect(albumSrc).toMatch(/<span>\s*다음<span className="hidden sm:inline"> 시절<\/span>\s*<\/span>/);
+    expect(albumSrc).toContain('whitespace-nowrap font-bold');
+
+    // 8. Low-asset 1952 scaling (2000 floor) & PNG share-card crimson deficit line parity (clipped + unclipped mock fallback)
+    const humbleHistory = [
+      { age: 0, year: 1906, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      { age: 30, year: 1936, netWorthMan: 920, baselineNetWorthMan: 800, financialAssetsMan: 920, homeEquityMan: 0, regime: 'expansion' as const },
+      { age: 40, year: 1946, netWorthMan: 1850, baselineNetWorthMan: 1200, financialAssetsMan: 1850, homeEquityMan: 0, regime: 'expansion' as const },
+      { age: 46, year: 1952, netWorthMan: 420, baselineNetWorthMan: 950, financialAssetsMan: 420, homeEquityMan: 0, regime: 'crash' as const },
+    ];
+    const humbleGeo = buildNetWorthChartGeometry(humbleHistory);
+    expect(Math.max(...humbleGeo.yTicks.map((t) => t.val)), '1952 low-asset chart must scale tightly around 2,000만 instead of 1억').toBeLessThanOrEqual(2500);
+    expect(humbleGeo.peakPoint!.y, '1952 peak 1,850만 must rise into upper third of chart plot').toBeLessThan(humbleGeo.padT + humbleGeo.plotH * 0.25);
+
+    const deficitHistory = [
+      { age: 0, year: 1945, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      { age: 38, year: 1983, netWorthMan: 28600, baselineNetWorthMan: 18000, financialAssetsMan: 28600, homeEquityMan: 0, regime: 'expansion' as const },
+      { age: 52, year: 1997, netWorthMan: -12800, baselineNetWorthMan: 27800, financialAssetsMan: -12800, homeEquityMan: 0, regime: 'crash' as const },
+    ];
+    const strokeColors: string[] = [];
+    const filledTexts: string[] = [];
+    const mockClipCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      lineCap: 'butt',
+      font: '',
+      textAlign: 'left',
+      save: vi.fn(),
+      restore: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      arc: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      setLineDash: vi.fn(),
+      fill: vi.fn(),
+      stroke(this: { strokeStyle: string }) {
+        strokeColors.push(String(this.strokeStyle));
+      },
+      fillText(txt: string) {
+        filledTexts.push(txt);
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    drawShareCardNetWorthChart(mockClipCtx, {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: deficitHistory,
+      finalAge: 52,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(strokeColors, 'share-card deficit chart must stroke positive curve in coral').toContain('#D96B4F');
+    expect(strokeColors, 'share-card deficit chart must stroke below-zero curve in crimson #C83E4D').toContain('#C83E4D');
+
+    filledTexts.length = 0;
+    drawShareCardNetWorthChart(mockClipCtx, {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: humbleHistory,
+      finalAge: 46,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(filledTexts, 'share-card 1952 humble chart must label 2,000만 top tick instead of 1억').toContain('2,000만');
+    expect(filledTexts).not.toContain('1억');
+
+    // 9. Strictly non-positive deficit (0 -> -9,500만) & single-point negative (-2,500만): zero coral smudge, zero phantom 2,000만 tick
+    const allNegHistory = [
+      { age: 0, year: 1967, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      { age: 27, year: 1994, netWorthMan: -4200, baselineNetWorthMan: 0, financialAssetsMan: -4200, homeEquityMan: 0, regime: 'rate_shock' as const },
+      { age: 30, year: 1997, netWorthMan: -9500, baselineNetWorthMan: 0, financialAssetsMan: -9500, homeEquityMan: 0, regime: 'crash' as const },
+    ];
+    const allNegGeo = buildNetWorthChartGeometry(allNegHistory);
+    expect(allNegGeo.hasPositive).toBe(false);
+    expect(allNegGeo.hasDeficit).toBe(true);
+    expect(Math.max(...allNegGeo.yTicks.map((t) => t.val))).toBe(0);
+    const allNegChartHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChart, { history: allNegHistory, birthTierShortLabel: '중위' }),
+    );
+    expect(allNegChartHtml, 'all-negative InvestorLifeChart must render crimson deficit path').toContain('data-testid="il-chart-deficit-path"');
+    expect(allNegChartHtml, 'all-negative InvestorLifeChart must omit positive coral path to avoid coral smudge at 0원').not.toContain('data-testid="il-chart-player-path"');
+
+    // Measure strokes strictly during curve drawing (excluding legend swatch) by tracking stroke calls before legend
+    strokeColors.length = 0;
+    filledTexts.length = 0;
+    drawShareCardNetWorthChart(mockClipCtx, {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: allNegHistory,
+      finalAge: 30,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(filledTexts, 'all-negative share-card chart must not show phantom 2,000만 positive tick').not.toContain('2,000만');
+    expect(filledTexts).toContain('0원');
+    expect(filledTexts).toContain('-1억');
+    // Only the legend swatch (near the end) uses #D96B4F — the player curve itself uses #C83E4D once and #D96B4F once (legend)
+    expect(strokeColors.filter((c) => c === '#C83E4D')).toHaveLength(1);
+    expect(strokeColors.filter((c) => c === '#D96B4F')).toHaveLength(1);
+
+    // Single-point negative history must also stay NaN-free and omit phantom 2,000만 tick
+    const singleNegHistory = [
+      { age: 0, year: 1950, netWorthMan: -2500, baselineNetWorthMan: 0, financialAssetsMan: -2500, homeEquityMan: 0, regime: 'crash' as const },
+    ];
+    filledTexts.length = 0;
+    drawShareCardNetWorthChart(mockClipCtx, {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: singleNegHistory,
+      finalAge: 0,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(filledTexts).not.toContain('2,000만');
+    expect(filledTexts).toContain('0원');
+  });
+
+  it('Cycle 16 invariants: <600-line social split, 1988-2026 modern transition 11-venue craft, 4P bio-bubble & banquet clearance, and ultra-high PNG share-card signed pseudo-log parity', () => {
+    // 1. Preemptive <600-line split lock & chunk mapping for diorama-venues-social.ts
+    for (const rel of [
+      '../src/lib/investor-life/diorama-venues-life.ts',
+      '../src/lib/investor-life/diorama-venues-social.ts',
+    ]) {
+      const src = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8');
+      expect(src.split('\n').length, `${rel} must remain buffered below 600 lines`).toBeLessThan(600);
+    }
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    const socialMatch = astroCfg.match(/diorama-venues-social\.ts[\s\S]{0,1200}?return '([^']+)'/);
+    expect(socialMatch?.[1]).toBe('investor-life-stage-shared');
+
+    // 2. 1992 / 1998 / 2008 / 2022 x all 11 venues: zero <text>, zero empty transform, unified skyline progression & era props
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const allLocations = [
+      'home',
+      'school',
+      'office',
+      'market_floor',
+      'cafe_street',
+      'park_gym',
+      'clinic',
+      'airport',
+      'contract_office',
+      'banquet',
+      'bio_lab',
+    ] as const;
+
+    const renderModern = (
+      year: number,
+      loc: (typeof allLocations)[number],
+      opts: {
+        regime?: 'expansion' | 'crash' | 'rate_shock' | 'sideways';
+        lighting?: 'default' | 'night_study' | 'cozy_lamp' | 'screen_glow';
+        career?: 'tech_it' | 'fulltime_trader' | 'conglomerate';
+        housing?: 'monthly_rent' | 'owner';
+        cashMan?: number;
+      } = {},
+    ) => {
+      const st = {
+        ...baseState,
+        age: 38,
+        year,
+        housing: opts.housing ?? ('owner' as const),
+        career: opts.career ?? ('tech_it' as const),
+        cashMan: opts.cashMan ?? 18_000,
+        currentMarket: { ...baseState.currentMarket, regime: opts.regime ?? 'expansion' },
+      };
+      const spec = deriveDioramaSceneFromState(st, {
+        location: loc,
+        reaction: opts.lighting
+          ? {
+              reactionKey: `c16-${year}-${loc}-${opts.lighting}`,
+              activity: 'idle',
+              pose: 'stand',
+              characterXOffset: 0,
+              lighting: opts.lighting,
+              visitor: 'none',
+              bubbleIcon: 'none',
+              summaryTitle: '',
+              summaryDetail: '',
+              tone: 'neutral',
+              location: loc,
+            }
+          : undefined,
+      });
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `c16-${year}-${loc}`),
+      });
+    };
+
+    for (const year of [1992, 1998, 2008, 2022] as const) {
+      const regime = year === 1998 || year === 2008 ? 'crash' : 'expansion';
+      for (const loc of allLocations) {
+        const svg = renderModern(year, loc, { regime });
+        expect(svg, `${year} ${loc} must contain zero <text>`).not.toContain('<text');
+        expect(svg, `${year} ${loc} must not emit empty transform=""`).not.toContain('transform=""');
+      }
+    }
+
+    // Windowed external venues must visibly evolve across 1992 (growth_1975) -> 1998/2008 (crisis_1997) -> 2022 (modern_2010)
+    for (const loc of ['school', 'office', 'cafe_street', 'park_gym', 'clinic', 'contract_office', 'bio_lab'] as const) {
+      const s1992 = renderModern(1992, loc);
+      const s1998 = renderModern(1998, loc);
+      const s2022 = renderModern(2022, loc);
+      expect(s1992, `${loc} 1992 skyline must differ from 1998`).not.toBe(s1998);
+      expect(s1998, `${loc} 1998 skyline must differ from 2022`).not.toBe(s2022);
+    }
+
+    // 3. Modern transition electronics, ceiling lighting flushness & dark-safe fills
+    const home1992 = renderModern(1992, 'home', { career: 'tech_it' });
+    expect(home1992, '1992 tech_it dual-CRT desk must include PC통신 dial-up modem box').toContain('x="55" y="51" width="22" height="7"');
+    const home1992Office = renderModern(1992, 'home', { career: 'conglomerate' });
+    expect(home1992Office, '1992 single-CRT home desk must place PC통신 modem cleanly at x=68 clear of CRT stand').toContain('x="68" y="51" width="22" height="7"');
+    const home2022 = renderModern(2022, 'home', { career: 'tech_it' });
+    expect(home2022, '2022 home desk must include smartphone dock').toContain('x="122" y="42" width="9" height="15"');
+    const home2022Trader = renderModern(2022, 'home', { career: 'fulltime_trader' });
+    expect(home2022Trader, '2022 trader desk must keep 3px gap between right monitor (y=10..42) and phone dock (y=45..57)').toContain('x="130" y="45" width="11" height="12"');
+
+    // Office 1992/1998 CRT chart must stay strictly inside inner screen (x in [16..60], y in [18..42]) across all 4 regimes
+    for (const regime of ['expansion', 'crash', 'rate_shock', 'sideways'] as const) {
+      const off1992 = renderModern(1992, 'office', { regime });
+      expect(off1992, `1992 office (${regime}) must render chunky CRT`).toContain('x="10" y="12" width="56" height="38"');
+      const polyMatches = [...off1992.matchAll(/<polyline points="([^"]+)"/g)];
+      expect(polyMatches.length).toBeGreaterThanOrEqual(2);
+      const deskPoly = polyMatches[polyMatches.length - 1]![1]!;
+      for (const pair of deskPoly.split(' ')) {
+        const [px, py] = pair.split(',').map(Number);
+        expect(px!, `office CRT polyline x (${regime})`).toBeGreaterThanOrEqual(16);
+        expect(px!, `office CRT polyline x (${regime})`).toBeLessThanOrEqual(60);
+        expect(py!, `office CRT polyline y (${regime})`).toBeGreaterThanOrEqual(18);
+        expect(py!, `office CRT polyline y (${regime})`).toBeLessThanOrEqual(42);
+      }
+    }
+    const off2022 = renderModern(2022, 'office');
+    expect(off2022, '2022 office desk must keep clean air gap around smartphone dock x=71 (monitor 12..68, files 84..124)').toContain('x="71" y="40" width="9" height="15"');
+    expect(off2022).toContain('x="12" y="14" width="56" height="36"');
+    expect(off2022).toContain('x="84" y="34" width="40" height="22"');
+
+    const mkt2022 = renderModern(2022, 'market_floor');
+    expect(mkt2022, '2022 market_floor desk (width=150) must clear right LCD (74..130) from smartphone dock (135..144)').toContain('x="135" y="40" width="9" height="15"');
+    expect(mkt2022).toContain('x="74" y="14" width="56" height="34"');
+
+    // Twin-fixture overhead beams in 1966~1987 market_floor & historic banquet (zero bare-ceiling center beam)
+    const mkt1979Night = renderModern(1979, 'market_floor', { lighting: 'night_study' });
+    expect(mkt1979Night, '1979 market_floor night_study must emit twin beams from flanking tubes (204..312, 408..516)').toContain('M 204 34 L 312 34');
+    expect(mkt1979Night).toContain('M 408 34 L 516 34');
+    expect(mkt1979Night).not.toContain('M 308 34 L 412 34');
+    const banq1952Cozy = renderModern(1952, 'banquet', { lighting: 'cozy_lamp' });
+    expect(banq1952Cozy, '1952 historic banquet cozy_lamp must emit twin lantern cones (104..140, 580..616 at y=126)').toContain('M 104 126 L 140 126');
+    expect(banq1952Cozy).toContain('M 580 126 L 616 126');
+    expect(banq1952Cozy).not.toContain('M 302 42 L 418 42');
+
+    // School: 1992 hanging fluorescent tube vs 2008+ flanking LED panels + ceiling projector + 2012+ tablet
+    const sch1992 = renderModern(1992, 'school', { lighting: 'night_study' });
+    expect(sch1992, '1992 school must render hanging fluorescent tube').toContain('x="304" y="26" width="112" height="8"');
+    expect(sch1992, '1992 school night_study beam must flush to tube bottom y=34').toContain('M 308 34 L 412 34');
+    const sch2022 = renderModern(2022, 'school', { lighting: 'night_study' });
+    expect(sch2022, '2022 school must render flanking ceiling LED panels').toContain('x="254" y="36" width="56" height="6"');
+    expect(sch2022, '2022 school must render flanking ceiling LED panels').toContain('x="410" y="36" width="56" height="6"');
+    expect(sch2022, '2022 school night_study must emit twin flanking LED beams at y=42').toContain('M 254 42 L 310 42');
+    expect(sch2022, '2022 school desk must include tablet').toContain('x="111" y="37" width="15" height="17"');
+
+    // Clinic, contract_office & bio_lab: modern ceiling light fixtures & flush night_study beams
+    for (const loc of ['clinic', 'contract_office', 'bio_lab'] as const) {
+      const s1998 = renderModern(1998, loc, { lighting: 'night_study' });
+      expect(s1998, `1998 ${loc} must have hanging fluorescent tube`).toContain('x="304" y="26" width="112" height="8"');
+      expect(s1998, `1998 ${loc} night_study beam must flush to y=34`).toContain('M 308 34 L 412 34');
+      const s2022 = renderModern(2022, loc, { lighting: 'cozy_lamp' });
+      expect(s2022, `2022 ${loc} must have flush LED ceiling bar`).toContain('x="304" y="34" width="112" height="8"');
+      expect(s2022, `2022 ${loc} cozy_lamp beam must flush to y=42`).toContain('M 302 42 L 418 42');
+    }
+    expect(renderModern(1992, 'clinic'), '1992 clinic must render chunky beige CRT ECG cabinet').toContain('x="20" y="14" width="90" height="48"');
+    expect(renderModern(2022, 'clinic'), '2022 clinic must render slim modern ECG panel').toContain('x="22" y="18" width="86" height="44"');
+    expect(renderModern(1992, 'bio_lab'), '1992 bio_lab must render CRT analyzer').toContain('x="74" y="12" width="56" height="38"');
+    expect(renderModern(2022, 'cafe_street'), '2022 cafe_street must render table laptop').toContain('x="80" y="27" width="25" height="16"');
+    expect(renderModern(2022, 'contract_office'), '2022 contract_office must rest side-table tablet cleanly on table stand').toContain('x="80" y="52" width="26" height="20"');
+
+    // Dark-safe cafe_street awning stripes & banquet cake tier (cardSurface, not paperWhite) + shifted banquet table
+    const cafe1992 = renderModern(1992, 'cafe_street');
+    expect(cafe1992, 'cafe_street awning must use dark-safe cardSurface stripes').toContain('y="66" width="50.3" height="26" fill="var(--il-dio-card-surface');
+    expect(cafe1992).not.toContain('y="66" width="50.3" height="26" fill="var(--il-dio-paper');
+    const banquet2022 = renderModern(2022, 'banquet');
+    expect(banquet2022, 'banquet left table must shift to translate(20, 276) for 4P hand clearance').toContain('translate(20, 276)');
+    expect(banquet2022, 'banquet cake lower tier must use dark-safe cardSurface').toContain('x="34" y="30" width="68" height="22" rx="3" fill="var(--il-dio-card-surface');
+    expect(banquet2022).not.toContain('x="34" y="30" width="68" height="22" rx="3" fill="var(--il-dio-paper');
+
+    // 4. 4P bio_longevity thought bubble lowers to translate(2, -5.5) (clearing window sill y=236) while 2P keeps translate(2, -13)
+    const bioBaseState = { ...baseState, age: 92, year: 2085, bioAugmentLevel: 3, housing: 'owner' as const, cashMan: 120_000 };
+    const mkBioBubbleSvg = (hasPartner: boolean, hasChild: boolean) => {
+      const spec = deriveDioramaSceneFromState(bioBaseState, {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c16-bio-4p',
+          activity: 'social_visit',
+          pose: 'greet',
+          characterXOffset: 0,
+          lighting: 'default',
+          visitor: 'mother',
+          bubbleIcon: 'heart',
+          summaryTitle: '',
+          summaryDetail: '',
+          tone: 'positive',
+          location: 'home',
+        },
+      });
+      spec.hasPartnerInHome = hasPartner;
+      spec.hasYoungChild = hasChild;
+      spec.childAge = 8;
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `c16-bio-${hasPartner}-${hasChild}`),
+      });
+    };
+    expect(mkBioBubbleSvg(true, true), '4P bio_longevity bubble must use translate(2, -5.5) below window sill').toContain('translate(2, -5.5)');
+    expect(mkBioBubbleSvg(false, false), '2P bio_longevity bubble must preserve translate(2, -13) aura lift').toContain('translate(2, -13)');
+
+    // 4b. 4P and 3P left visitor waves inward (right) so waving arm clears park lamp (x<=174), cafe counter (x<=158), banquet table (x<=152), home mug (x<=183), and hero worst-case twin_tails
+    for (const [hasPartner, hasChild] of [
+      [true, true],
+      [true, false],
+      [false, true],
+    ] as const) {
+      const crowdSpec = deriveDioramaSceneFromState(bioBaseState, {
+        location: 'home',
+        reaction: {
+          reactionKey: `c16-crowd-${hasPartner}-${hasChild}`,
+          activity: 'social_visit',
+          pose: 'celebrate',
+          characterXOffset: 0,
+          lighting: 'default',
+          visitor: 'mentor',
+          bubbleIcon: 'heart',
+          summaryTitle: '',
+          summaryDetail: '',
+          tone: 'positive',
+          location: 'home',
+        },
+      });
+      crowdSpec.hasPartnerInHome = hasPartner;
+      crowdSpec.hasYoungChild = hasChild;
+      crowdSpec.childAge = 14;
+      const layout = resolveRoomCrowdLayout(crowdSpec);
+      const crowdSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(crowdSpec, DIORAMA_CSS_PALETTE, `c16-crowd-${hasPartner}-${hasChild}`),
+      });
+      // Left visitor must wave inward (+23.8, never leftward -23.8 into park lamp / banquet / desk mug)
+      expect(crowdSvg, `visitor must wave right (inward) in partner=${hasPartner} child=${hasChild}`).toContain('M 23.8 -46.2 Q 25.4 -43.4 24.0 -40.5');
+      expect(crowdSvg, `visitor must not wave left into furniture in partner=${hasPartner} child=${hasChild}`).not.toContain('M -23.8 -46.2 Q -25.4 -43.4 -24.0 -40.5');
+      expect(layout.visitorX - 19.5 * layout.visitorScale, `visitor non-waving left arm clears park_gym lamp x=174`).toBeGreaterThan(174);
+      expect(layout.visitorX + 25.4 * layout.visitorScale, `visitor inward waving hand clears hero twin_tails`).toBeLessThan(layout.heroX - 30.5 * layout.heroScale);
+    }
+
+    // 5. Ultra-high-net-worth PNG share-card signed pseudo-log parity (>= 15억) + edge cases
+    const ultraHistory = [
+      { age: 0, year: 1998, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      { age: 28, year: 2026, netWorthMan: 10000, baselineNetWorthMan: 5000, financialAssetsMan: 10000, homeEquityMan: 0, regime: 'expansion' as const },
+      { age: 45, year: 2043, netWorthMan: 100000, baselineNetWorthMan: 40000, financialAssetsMan: 100000, homeEquityMan: 0, regime: 'expansion' as const },
+      { age: 122, year: 2120, netWorthMan: 2590000, baselineNetWorthMan: 150000, financialAssetsMan: 2590000, homeEquityMan: 0, regime: 'expansion' as const },
+    ];
+    const plotMoves: Array<{ x: number; y: number }> = [];
+    const tickEntries: Array<{ text: string; y: number; color: string }> = [];
+    const ultraStrokeCols: string[] = [];
+    const makeSpyCtx = () => {
+      const ctx = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        lineJoin: 'miter',
+        lineCap: 'butt',
+        font: '',
+        textAlign: 'left',
+        save: vi.fn(),
+        restore: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo(x: number, y: number) {
+          expect(Number.isNaN(x)).toBe(false);
+          expect(Number.isNaN(y)).toBe(false);
+          plotMoves.push({ x, y });
+        },
+        lineTo(x: number, y: number) {
+          expect(Number.isNaN(x)).toBe(false);
+          expect(Number.isNaN(y)).toBe(false);
+          plotMoves.push({ x, y });
+        },
+        closePath: vi.fn(),
+        arc(x: number, y: number) {
+          expect(Number.isNaN(x)).toBe(false);
+          expect(Number.isNaN(y)).toBe(false);
+        },
+        rect: vi.fn(),
+        clip: vi.fn(),
+        setLineDash: vi.fn(),
+        fill: vi.fn(),
+        stroke() {
+          ultraStrokeCols.push(String(ctx.strokeStyle));
+        },
+        fillText(txt: string, x: number, y: number) {
+          expect(Number.isNaN(x)).toBe(false);
+          expect(Number.isNaN(y)).toBe(false);
+          if (ctx.textAlign === 'right' && x < 60) {
+            tickEntries.push({ text: txt, y, color: String(ctx.fillStyle) });
+          }
+        },
+      };
+      return ctx as unknown as CanvasRenderingContext2D;
+    };
+
+    drawShareCardNetWorthChart(makeSpyCtx(), {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: ultraHistory,
+      finalAge: 122,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(tickEntries.map((t) => t.text)).toContain('0원');
+    expect(tickEntries.map((t) => t.text)).toContain('10억');
+    expect(tickEntries.map((t) => t.text)).toContain('250억');
+    // Verify non-overlapping Y-tick spacing (>= 15.5px)
+    const sortedTickYs = tickEntries.map((t) => t.y).sort((a, b) => a - b);
+    for (let i = 1; i < sortedTickYs.length; i += 1) {
+      expect(sortedTickYs[i]! - sortedTickYs[i - 1]!).toBeGreaterThanOrEqual(15.5);
+    }
+    // Early 10억 point (index 2 of player curve) must rise above 40% of plot height (plotY=14, plotH=122 -> y < 14 + 122*0.6 = 87.2)
+    const zeroTickY = tickEntries.find((t) => t.text === '0원')!.y - 3.5;
+    const tenEokTickY = tickEntries.find((t) => t.text === '10억')!.y - 3.5;
+    expect(zeroTickY - tenEokTickY, '10억 must rise >40% of plot height under signed pseudo-log').toBeGreaterThan(122 * 0.4);
+
+    // Mixed ultra-swing (-20억 -> +259억)
+    tickEntries.length = 0;
+    ultraStrokeCols.length = 0;
+    drawShareCardNetWorthChart(makeSpyCtx(), {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: [
+        { age: 0, year: 2010, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 35, year: 2045, netWorthMan: -200000, baselineNetWorthMan: 50000, financialAssetsMan: -200000, homeEquityMan: 0, regime: 'crash' as const },
+        { age: 95, year: 2105, netWorthMan: 2590000, baselineNetWorthMan: 100000, financialAssetsMan: 2590000, homeEquityMan: 0, regime: 'expansion' as const },
+      ],
+      finalAge: 95,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(ultraStrokeCols).toContain('#D96B4F');
+    expect(ultraStrokeCols).toContain('#C83E4D');
+    const neg20Tick = tickEntries.find((t) => t.text === '-20억');
+    expect(neg20Tick).toBeDefined();
+    expect(neg20Tick?.color).toBe('#C83E4D');
+
+    // All-negative deep debt (0 -> -20억): pure crimson, zero phantom positive ticks
+    tickEntries.length = 0;
+    ultraStrokeCols.length = 0;
+    drawShareCardNetWorthChart(makeSpyCtx(), {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: [
+        { age: 0, year: 2010, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 65, year: 2075, netWorthMan: -200000, baselineNetWorthMan: 0, financialAssetsMan: -200000, homeEquityMan: 0, regime: 'crash' as const },
+      ],
+      finalAge: 65,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(tickEntries.map((t) => t.text)).toContain('0원');
+    expect(tickEntries.map((t) => t.text)).toContain('-20억');
+    expect(tickEntries.some((t) => !t.text.startsWith('-') && t.text !== '0원')).toBe(false);
+    expect(ultraStrokeCols.filter((c) => c === '#C83E4D')).toHaveLength(1);
+    expect(ultraStrokeCols.filter((c) => c === '#D96B4F')).toHaveLength(1);
+
+    // Boundary edge cases: small all-negative (-800만) keeps negative ticks, 149,999 vs 150,000 log switchover, -15억 + +1억 baseline, flat 0->0, single-point & empty []
+    tickEntries.length = 0;
+    const smallNegHist = [
+      { age: 20, year: 1990, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      { age: 40, year: 2010, netWorthMan: -800, baselineNetWorthMan: -200, financialAssetsMan: -800, homeEquityMan: 0, regime: 'crash' as const },
+    ];
+    drawShareCardNetWorthChart(makeSpyCtx(), {
+      x: 0,
+      y: 0,
+      w: 580,
+      h: 170,
+      history: smallNegHist,
+      finalAge: 40,
+      sansFont: 'sans-serif',
+      monoFont: 'monospace',
+    });
+    expect(tickEntries.map((t) => t.text), 'small all-negative -800만 must still render crimson negative scale ticks').toContain('-800만');
+    expect(tickEntries.find((t) => t.text === '-800만')?.color).toBe('#C83E4D');
+    expect(tickEntries.some((t) => !t.text.startsWith('-') && t.text !== '0원')).toBe(false);
+    expect(buildNetWorthChartGeometry(smallNegHist).yTicks.some((t) => t.val < 0)).toBe(true);
+
+    // 149,999 (linear) vs 150,000 (log) boundary + -150,000 with +10,000 baseline + flat 0->0
+    for (const [edgeHist, mustContain] of [
+      [[
+        { age: 20, year: 1990, netWorthMan: 500, baselineNetWorthMan: 500, financialAssetsMan: 500, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 70, year: 2040, netWorthMan: 149999, baselineNetWorthMan: 60000, financialAssetsMan: 149999, homeEquityMan: 0, regime: 'expansion' as const },
+      ], '15억'],
+      [[
+        { age: 20, year: 1990, netWorthMan: 500, baselineNetWorthMan: 500, financialAssetsMan: 500, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 70, year: 2040, netWorthMan: 150000, baselineNetWorthMan: 60000, financialAssetsMan: 150000, homeEquityMan: 0, regime: 'expansion' as const },
+      ], '10억'],
+      [[
+        { age: 20, year: 1990, netWorthMan: 500, baselineNetWorthMan: 1000, financialAssetsMan: 500, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 50, year: 2020, netWorthMan: -150000, baselineNetWorthMan: 10000, financialAssetsMan: -150000, homeEquityMan: 0, regime: 'crash' as const },
+      ], '-10억'],
+      [[
+        { age: 20, year: 2020, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+        { age: 25, year: 2025, netWorthMan: 0, baselineNetWorthMan: 0, financialAssetsMan: 0, homeEquityMan: 0, regime: 'sideways' as const },
+      ], '0원'],
+    ] as const) {
+      tickEntries.length = 0;
+      drawShareCardNetWorthChart(makeSpyCtx(), {
+        x: 0,
+        y: 0,
+        w: 580,
+        h: 170,
+        history: edgeHist,
+        finalAge: 70,
+        sansFont: 'sans-serif',
+        monoFont: 'monospace',
+      });
+      expect(tickEntries.map((t) => t.text)).toContain(mustContain);
+    }
+
+    for (const edgeHist of [
+      [{ age: 40, year: 2050, netWorthMan: -200000, baselineNetWorthMan: 0, financialAssetsMan: -200000, homeEquityMan: 0, regime: 'crash' as const }],
+      [],
+    ]) {
+      expect(() =>
+        drawShareCardNetWorthChart(makeSpyCtx(), {
+          x: 0,
+          y: 0,
+          w: 580,
+          h: 170,
+          history: edgeHist,
+          finalAge: 40,
+          sansFont: 'sans-serif',
+          monoFont: 'monospace',
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it('Cycle 17 home-matrix visual audit: hanok pillars clear habit zones, rest-1 plant clears candle flame, bio/teen hearts & era-authentic visitor outfits, eyewear sweat + bandaid dark-circle clearance, dark globe & non-desk night_study cone', () => {
+    const birth = generateBirthProfile(20260417);
+    const baseState = buildLifeStateFromProfile(birth.profile, birth.nextRngState);
+    const maxHabits = {
+      studyWork: 10,
+      financeInvest: 10,
+      fitness: 10,
+      social: 10,
+      rest: 10,
+      home: 10,
+    };
+
+    // 1. Hanok pillars flank window (x=178 & x=530, y=42..288) instead of slicing left/right habit-prop zones
+    const hanokSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 34,
+        year: 1952,
+        housing: 'parents',
+        habitTraces: maxHabits,
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-hanok',
+          tone: 'positive',
+          activity: 'social_visit',
+          pose: 'greet',
+          visitor: 'friend',
+          lighting: 'cozy_lamp',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const hanokSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: hanokSpec, variant: 'living' }));
+    expect(hanokSvg).toContain('x="178" y="42" width="12" height="246"');
+    expect(hanokSvg).toContain('x="530" y="42" width="12" height="246"');
+    expect(hanokSvg).not.toContain('x="18" y="40" width="12" height="310"');
+    expect(hanokSvg).not.toContain('x="690" y="40" width="12" height="310"');
+    // Pre-1956 temporary visitor wears trad_coat (no modern hoodie/suit anachronism)
+    expect((hanokSvg.match(/M -6 -36\.5 L 1\.5 -26 L 6\.5 -36\.5/g) ?? []).length).toBeGreaterThanOrEqual(2);
+
+    // 2. rest-1 potted plant centered cleanly between rest-3 lamp stand/aura (y=357/359) and rest-2 candle flame (y=397); study-3 lamp clears child/teen desk (x=38)
+    expect(hanokSvg).toContain('x="676" y="376" width="24" height="15"');
+    expect(hanokSvg).toContain('cx="682" cy="370" rx="7.5" ry="4"');
+    expect(hanokSvg).toContain('cx="694" cy="368.5" rx="7.5" ry="4"');
+    expect(hanokSvg).toContain('x="678" y="404" width="14" height="16"');
+    expect(hanokSvg).toContain('cx="688" cy="344"');
+    expect(hanokSvg).toContain('M 17 350 L 17 328 L 24 322');
+    expect(hanokSvg).toContain('M 20 324 L 29 318 L 31 326 Z');
+
+    // 2b. 1956~1961 hanok_floor (e.g. 1958 parents) retains hanok lattice window muntins & moon-jar shelf (no modern glass glare or vinyl LP)
+    const hanok1958Spec = deriveDioramaSceneFromState(
+      { ...baseState, age: 30, year: 1958, housing: 'parents', habitTraces: maxHabits },
+      { location: 'home' },
+    );
+    expect(hanok1958Spec.roomTier).toBe('hanok_floor');
+    const hanok1958Svg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: hanok1958Spec, variant: 'living' }));
+    expect(hanok1958Svg).toContain('x1="287" y1="68" x2="287" y2="232"');
+    expect(hanok1958Svg).toContain('cx="62" cy="14" rx="11" ry="10"');
+    expect(hanok1958Svg).not.toContain('cx="70" cy="13" r="10"');
+
+    // 2c. 1956~1984 friend visitor wears era-authentic date_smart (never modern tech_hoodie); single-parent partner_date waves leftward toward hero instead of teen child
+    const friend1968Spec = deriveDioramaSceneFromState(
+      { ...baseState, age: 30, year: 1968, housing: 'monthly_rent', habitTraces: maxHabits },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-friend-1968',
+          tone: 'positive',
+          activity: 'social_visit',
+          pose: 'greet',
+          visitor: 'friend',
+          lighting: 'warm_sunset',
+          characterXOffset: 32,
+          bubbleIcon: 'music',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const friend1968Svg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: friend1968Spec, variant: 'living' }));
+    expect(friend1968Svg).not.toContain('M -7 -36 C -4 -31 4 -31 7 -36');
+
+    const singleParentDateSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 44,
+        year: 2022,
+        housing: 'owner',
+        cashMan: 40000,
+        flags: ['has_child'],
+        relationships: baseState.relationships.map((m) =>
+          m.id === 'child'
+            ? { ...m, closeness: 85, status: 'active' as const, metAge: 29, lastInteractedAge: 44 }
+            : m,
+        ),
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-sp-date',
+          tone: 'positive',
+          activity: 'social_date',
+          pose: 'greet',
+          visitor: 'partner_date',
+          lighting: 'warm_sunset',
+          characterXOffset: -24,
+          bubbleIcon: 'heart',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const singleParentDateSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: singleParentDateSpec, variant: 'living' }));
+    expect((singleParentDateSvg.match(/data-il-pose-motion="greet_left"/g) ?? []).length).toBe(2);
+
+    // 3. Pre-1956 visitor wears trad_coat (no modern tech_hoodie) & bio_longevity partner_date wears bio_tunic with inner hearts below y=236 sill
+    const bioPartnerSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 102,
+        year: 2088,
+        housing: 'owner',
+        bioAugmentLevel: 2,
+        cashMan: 160000,
+        habitTraces: maxHabits,
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-bio-date',
+          tone: 'positive',
+          activity: 'social_visit',
+          pose: 'greet',
+          visitor: 'partner_date',
+          lighting: 'morning_fresh',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const bioPartnerSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: bioPartnerSpec, variant: 'living' }));
+    expect(bioPartnerSvg).toContain('transform="translate(486, 242)"');
+    expect(bioPartnerSvg).toContain('transform="translate(0, 8) scale(1)"');
+    expect(bioPartnerSvg).toContain('transform="translate(14, 1) scale(0.52)"');
+    // Bio visitor gets bio_tunic V-collar
+    expect((bioPartnerSvg.match(/M -7 -36\.5 L 0 -30 L 7 -36\.5/g) ?? []).length).toBeGreaterThanOrEqual(2);
+
+    // 4. adult_child visitor alongside teen child (childAge=15) raises floating hearts to y=270 (not y=294)
+    const teenFamilySpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 52,
+        year: 2020,
+        housing: 'owner',
+        cashMan: 60000,
+        flags: ['married', 'has_child'],
+        relationships: baseState.relationships.map((m) =>
+          m.id === 'partner'
+            ? { ...m, closeness: 82, status: 'active' as const, metAge: 28, lastInteractedAge: 52 }
+            : m.id === 'child'
+              ? { ...m, closeness: 80, status: 'active' as const, metAge: 37, lastInteractedAge: 52 }
+              : m,
+        ),
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-teen-adult-child',
+          tone: 'positive',
+          activity: 'social_visit',
+          pose: 'greet',
+          visitor: 'adult_child',
+          lighting: 'cozy_lamp',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const teenFamilySvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: teenFamilySpec, variant: 'living' }));
+    expect(teenFamilySpec.hasYoungChild).toBe(true);
+    expect(teenFamilySpec.childAge).toBe(15);
+    expect(teenFamilySvg).toContain('transform="translate(498, 270)"');
+
+    // 5. Eyewear lifts sweat drop to y=-62.6..-58.4, bandaid lowers to y=-47.4 below right dark circle, heavy/mild dark circle opacity strengthened
+    const eyewearStressedSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 35,
+        year: 2022,
+        stats: { career: 50, literacy: 50, health: 22, happiness: 28 },
+        evolvedAppearance: undefined,
+        profile: {
+          ...baseState.profile,
+          avatar: { gender: 'male', hair: 'short', faceDetail: 'glasses' },
+        },
+      },
+      { location: 'home' },
+    );
+    const eyewearSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: eyewearStressedSpec, variant: 'living' }));
+    expect(eyewearSvg).toContain('M 15.2 -62.6 C 16.8 -60.1 16.9 -58.4 15.2 -58.4');
+    expect(eyewearSvg).toContain('stroke-opacity="0.52"');
+
+    const bandaidTiredSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 11,
+        year: 2015,
+        stats: { career: 20, literacy: 56, health: 28, happiness: 42 },
+        evolvedAppearance: undefined,
+        profile: {
+          ...baseState.profile,
+          avatar: { gender: 'male', hair: 'short', faceDetail: 'bandaid' },
+        },
+      },
+      { location: 'home' },
+    );
+    const bandaidSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: bandaidTiredSpec, variant: 'living' }));
+    expect(bandaidSvg).toContain('transform="translate(12.2, -47.4) rotate(-12)"');
+    // Child desk globe uses p.sage continent fill for dark-mode contrast
+    expect(bandaidSvg).toContain('M 124 34 Q 132 28 140 36 Q 132 42 124 34 Z');
+    expect(bandaidSvg).toContain('fill="var(--il-dio-sage, #6E8F7B)" fill-opacity="0.78"');
+
+    // 5b. mustache (y=-50.7..-48.4) and mole (cy=-47.3) clear heavy fatigue dark circles (M +-10 -51.4 Q +-7.2 -50.1 +-4.4 -51.4)
+    const mustacheTiredSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 42,
+        year: 2022,
+        stats: { career: 50, literacy: 50, health: 22, happiness: 28 },
+        evolvedAppearance: undefined,
+        profile: { ...baseState.profile, avatar: { gender: 'male', hair: 'parted', faceDetail: 'mustache' } },
+      },
+      { location: 'home' },
+    );
+    const mustacheTiredSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: mustacheTiredSpec, variant: 'living' }));
+    expect(mustacheTiredSvg).toContain('M -10 -51.4 Q -7.2 -50.1 -4.4 -51.4');
+    expect(mustacheTiredSvg).toContain('M 0 -49.7 C -1.8 -50.7 -4.6 -50.3 -5.6 -48.8');
+
+    const moleTiredSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 35,
+        year: 2022,
+        stats: { career: 50, literacy: 50, health: 22, happiness: 42 },
+        evolvedAppearance: undefined,
+        profile: { ...baseState.profile, avatar: { gender: 'female', hair: 'bob', faceDetail: 'mole' } },
+      },
+      { location: 'home' },
+    );
+    const moleTiredSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: moleTiredSpec, variant: 'living' }));
+    expect(moleTiredSvg).toContain('cx="10.8" cy="-47.3" r="1.15"');
+
+    // 6. Non-desk rooms (senior / bio_sanctuary) under night_study use overhead cone; non-screen rooms (senior tea-table, 1980 typewriter, teen, freelancer, baby) under screen_glow fall back to overhead cone while bio_sanctuary & modern desktop keep monitor glow; pre-1956 cozy_lamp anchors at y=46
+    const seniorNightSpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 74,
+        year: 2024,
+        career: 'retired',
+        housing: 'owner',
+        cashMan: 30000,
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-senior-night',
+          tone: 'neutral',
+          activity: 'rest_tea',
+          pose: 'stand',
+          visitor: 'none',
+          lighting: 'night_study',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const seniorNightSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: seniorNightSpec, variant: 'living' }));
+    expect(seniorNightSvg).not.toContain('M 42 316 L 194 316 L 234 426 L 16 426 Z');
+    expect(seniorNightSvg).toContain('M 334 42 L 386 42 L 520 438 L 200 438 Z');
+
+    for (const nonScreenState of [
+      { ...baseState, age: 74, year: 2024, career: 'retired' as const, housing: 'owner' as const, cashMan: 30000 },
+      { ...baseState, age: 32, year: 1980, career: 'conglomerate' as const, housing: 'jeonse' as const },
+      { ...baseState, age: 16, year: 2022, career: 'student' as const, housing: 'parents' as const },
+      { ...baseState, age: 36, year: 2022, career: 'freelancer' as const, housing: 'owner' as const },
+      { ...baseState, age: 2, year: 2022, career: 'infant' as const, housing: 'parents' as const },
+    ]) {
+      const nsSpec = deriveDioramaSceneFromState(nonScreenState, {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-non-screen',
+          tone: 'neutral',
+          activity: 'finance_chart',
+          pose: 'stand',
+          visitor: 'none',
+          lighting: 'screen_glow',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      });
+      const nsSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: nsSpec, variant: 'living' }));
+      expect(nsSvg).not.toContain('cx="116" cy="286" rx="86" ry="42"');
+      expect(nsSvg).toContain('L 520 438 L 200 438 Z');
+    }
+    const bioScreenSpec = deriveDioramaSceneFromState(
+      { ...baseState, age: 102, year: 2088, career: 'retired', housing: 'owner', bioAugmentLevel: 3, cashMan: 160000 },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-bio-screen',
+          tone: 'positive',
+          activity: 'finance_chart',
+          pose: 'stand',
+          visitor: 'none',
+          lighting: 'screen_glow',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const bioScreenSvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: bioScreenSpec, variant: 'living' }));
+    expect(bioScreenSvg).toContain('cx="116" cy="286" rx="86" ry="42"');
+
+    const historicOwnedCozySpec = deriveDioramaSceneFromState(
+      {
+        ...baseState,
+        age: 35,
+        year: 1948,
+        housing: 'owner',
+        cashMan: 20000,
+      },
+      {
+        location: 'home',
+        reaction: {
+          reactionKey: 'c17-hist-cozy',
+          tone: 'positive',
+          activity: 'rest_tea',
+          pose: 'stand',
+          visitor: 'none',
+          lighting: 'cozy_lamp',
+          characterXOffset: 0,
+          bubbleIcon: 'none',
+          location: 'home',
+          summaryTitle: '테스트',
+          summaryDetail: '',
+        },
+      },
+    );
+    const historicOwnedCozySvg = renderToStaticMarkup(React.createElement(InvestorLifeDioramaStage, { spec: historicOwnedCozySpec, variant: 'living' }));
+    expect(historicOwnedCozySvg).toContain('M 334 46 L 386 46 L 538 438 L 182 438 Z');
+  });
+
+  it('Cycle 18 invariants: 80x80 portrait framing & dark-safe older_adult hairStroke, bio dot/wavy_long/eyewear/mustache/thick_brows clearance, and 2x share-card portrait fidelity', async () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    // 1. Calibrated 80x80 portrait framing across baby / child / teen / adult / bio_longevity (zero tight top clipping on tall bun/aura)
+    const renderPortrait = (opts: Parameters<typeof derivePortraitSpec>[0]) =>
+      serializeSvgTreeToString({
+        viewBox: PORTRAIT_VIEWBOX,
+        width: 80,
+        height: 80,
+        nodes: buildPortraitSvgTree(derivePortraitSpec(opts), DIORAMA_CSS_PALETTE, 'c18-port'),
+      });
+
+    const babyPort = renderPortrait({ avatar: { gender: 'male', hair: 'short', faceDetail: 'none' }, age: 0, year: 1920 });
+    const teenBunPort = renderPortrait({ avatar: { gender: 'female', hair: 'bun', faceDetail: 'none' }, age: 16, year: 1995 });
+    const olderBraidPort = renderPortrait({ avatar: { gender: 'female', hair: 'braid', faceDetail: 'pearl_earrings' }, age: 57, year: 2032 });
+    const bioWavyPort = renderPortrait({
+      avatar: { gender: 'female', hair: 'wavy_long', faceDetail: 'glasses' },
+      age: 112,
+      year: 2095,
+      bioAugmentLevel: 3,
+    });
+
+    const bioLongPort = renderPortrait({
+      avatar: { gender: 'female', hair: 'long', faceDetail: 'hoop_earrings' },
+      age: 112,
+      year: 2095,
+      bioAugmentLevel: 3,
+    });
+
+    expect(babyPort).toContain('transform="translate(40, 92.5) scale(0.962)"');
+    expect(teenBunPort).toContain('transform="translate(40, 94.5) scale(0.977)"');
+    expect(bioWavyPort).toContain('transform="translate(40, 95.5)"');
+    // older_adult (age 50~64) uses dark-safe faceInk hairStroke matching face/beard ink
+    expect(olderBraidPort).toContain(`fill="${DIORAMA_CSS_PALETTE.hairMid}" stroke="${DIORAMA_CSS_PALETTE.faceInk}"`);
+    // bio_longevity lv1 coral dot clears curly puff & both wavy_long and long clear lv2 sage dot (27, -38)
+    expect(bioWavyPort).toContain('cx="-25.2" cy="-68.8" r="2.5"');
+    expect(bioWavyPort).toContain('cx="27" cy="-38" r="2.3"');
+    expect(bioWavyPort).toContain('C -24.6 -50 -21.8 -42 -24.4 -34 C -26.2 -26');
+    expect(bioLongPort).toContain('M -21 -58 C -23.8 -42 -23.2 -22 -17.5 -14');
+    // Compact hoop_earrings clears braid top link (-16.4, -42.8)
+    expect(bioLongPort).toContain('cx="-20.4" cy="-50.2" r="2.6"');
+
+    // 2. Face micro-collision fixes: thick_brows clears dandy/comma/parted bangs across all moods, horn_glasses lifts sweat drop clear of sharp corner, mustache lowers ALL 5 moods cleanly
+    const dandyThickBrowsPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'dandy', faceDetail: 'thick_brows' },
+      age: 28,
+      year: 2015,
+      mood: 'calm',
+    });
+    expect(dandyThickBrowsPort).toContain('y1="-58.1" x2="-4.4" y2="-58.3"');
+    const commaThickBrowsStressPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'comma', faceDetail: 'thick_brows' },
+      age: 28,
+      year: 2015,
+      mood: 'stressed',
+    });
+    expect(commaThickBrowsStressPort).toContain('y1="-57.4" x2="-4.4" y2="-58.35"');
+    expect(commaThickBrowsStressPort).toContain('C 0.8 -57.6 -1.6 -57.4 -4.2 -60.2');
+
+    const hornStressPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'dandy', faceDetail: 'horn_glasses' },
+      age: 35,
+      year: 2020,
+      mood: 'stressed',
+      fatigue: 'heavy',
+    });
+    expect(hornStressPort).toContain('M 16 -64 C 17.6 -61.5 17.7 -59.8 16 -59.8');
+
+    const mustacheStressPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'pomade', faceDetail: 'mustache' },
+      age: 74,
+      year: 2045,
+      mood: 'stressed',
+    });
+    const mustacheJoyPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'pomade', faceDetail: 'mustache' },
+      age: 57,
+      year: 2045,
+      mood: 'joy',
+    });
+    const mustacheCalmPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'pomade', faceDetail: 'mustache' },
+      age: 57,
+      year: 2045,
+      mood: 'calm',
+    });
+    const mustacheTiredPort = renderPortrait({
+      avatar: { gender: 'male', hair: 'pomade', faceDetail: 'mustache' },
+      age: 74,
+      year: 2045,
+      mood: 'tired',
+    });
+    expect(mustacheStressPort).toContain('M 0 -49.7 C -1.8 -50.7 -4.6 -50.3 -5.6 -48.8');
+    expect(mustacheStressPort).toContain('M -3.2 -45.4 Q 0 -47.6 3.2 -45.4');
+    expect(mustacheJoyPort).toContain('M -3.8 -46.6 Q 0 -43.0 3.8 -46.6');
+    expect(mustacheCalmPort).toContain('M -3.2 -46.5 Q 0 -44.0 3.2 -46.5');
+    expect(mustacheTiredPort).toContain('x1="-2.8" y1="-46" x2="2.8" y2="-46"');
+
+    // 3. Baby born during crash stays calm/joyful (not stressed by stock crash) across Live Stage, Growth Album & Share Card
+    const crashBabyLiveSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      age: 0,
+      year: 1998,
+      stats: { ...baseState.stats, health: 80, happiness: 72 },
+      currentMarket: { ...baseState.currentMarket, year: 1998, regime: 'crash' },
+    });
+    expect(crashBabyLiveSpec.mood).toBe('joy');
+    expect(crashBabyLiveSpec.weather).toBe('storm');
+
+    const crashBabySpec = deriveDioramaSceneFromSnapshot({
+      snapshot: {
+        slot: 'baby',
+        age: 0,
+        year: 1998,
+        countryId: 'kr',
+        avatar: { gender: 'male', hair: 'short', faceDetail: 'none' },
+        career: 'infant',
+        careerTitle: '어린아이',
+        housing: 'parents',
+        region: 'seoul_gangnam',
+        netWorthMan: 20,
+        otherDebtMan: 0,
+        health: 80,
+        happiness: 72,
+        careerStat: 35,
+        literacyStat: 35,
+        investDepth: 0,
+        bioAugmentLevel: 0,
+        marketRegime: 'crash',
+        stanceId: 'balanced',
+        hasBurnout: false,
+        hasPartnerInHome: false,
+        hasYoungChild: false,
+        childAge: 0,
+        hasAdultChild: false,
+        hasLivingParent: true,
+        hasSavingHabit: false,
+        habitTraces: createEmptyHabitTraces(),
+      },
+      seed: 1998,
+    });
+    expect(crashBabySpec.mood).toBe('joy');
+
+    // 4. Share card portrait strip uses 2x supersampled SVG (120x120), single border (no extra strokeRect on image hit), and true snapshot mood/fatigue
+    const loadedSvgs: string[] = [];
+    const strokeRectCalls: Array<[number, number, number, number]> = [];
+    class MockSvgImage {
+      naturalWidth = 120;
+      naturalHeight = 120;
+      decoding = 'async';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(val: string) {
+        loadedSvgs.push(decodeURIComponent(val.replace(/^data:image\/svg\+xml;charset=utf-8,/, '')));
+        queueMicrotask(() => this.onload?.());
+      }
+      decode() {
+        return Promise.resolve();
+      }
+    }
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      arc: () => {},
+      rect: () => {},
+      clip: () => {},
+      fill: () => {},
+      stroke: () => {},
+      fillRect: () => {},
+      strokeRect: (x: number, y: number, w: number, h: number) => strokeRectCalls.push([x, y, w, h]),
+      fillText: () => {},
+      setLineDash: () => {},
+      measureText: (t: string) => ({ width: t.length * 7 }),
+      drawImage: () => {},
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+    };
+    const fakeCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => mockCtx,
+      toDataURL: () => 'data:image/png;base64,c18ok=',
+    };
+    vi.stubGlobal('document', {
+      createElement: () => fakeCanvas,
+      fonts: { ready: Promise.resolve() },
+    });
+    vi.stubGlobal('window', {
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+    });
+    vi.stubGlobal('Image', MockSvgImage);
+    try {
+      const deficitState = {
+        ...baseState,
+        phase: 'ended' as const,
+        age: 72,
+        year: 2042,
+        career: 'retired' as const,
+        careerTitle: '은퇴 생활인',
+        stats: { career: 55, literacy: 60, health: 26, happiness: 28 },
+        otherDebtMan: 6000,
+        currentMarket: { ...baseState.currentMarket, regime: 'crash' as const },
+        lifeSnapshots: [
+          {
+            slot: 'baby' as const,
+            age: 0,
+            year: 1970,
+            countryId: 'kr' as const,
+            avatar: { gender: 'female' as const, hair: 'short' as const, faceDetail: 'none' as const },
+            career: 'infant' as const,
+            careerTitle: '어린아이',
+            housing: 'parents' as const,
+            region: 'seoul_gangnam' as const,
+            netWorthMan: 20,
+            otherDebtMan: 0,
+            health: 80,
+            happiness: 72,
+            careerStat: 35,
+            literacyStat: 35,
+            investDepth: 0,
+            bioAugmentLevel: 0,
+            marketRegime: 'crash' as const,
+            stanceId: 'balanced' as const,
+            hasBurnout: false,
+            hasPartnerInHome: false,
+            hasYoungChild: false,
+            childAge: 0,
+            hasAdultChild: false,
+            hasLivingParent: true,
+            hasSavingHabit: false,
+            habitTraces: createEmptyHabitTraces(),
+          },
+          {
+            slot: 'senior' as const,
+            age: 72,
+            year: 2042,
+            countryId: 'kr' as const,
+            avatar: { gender: 'female' as const, hair: 'wavy_long' as const, faceDetail: 'horn_glasses' as const },
+            career: 'retired' as const,
+            careerTitle: '은퇴 생활인',
+            housing: 'monthly_rent' as const,
+            region: 'seoul_gangnam' as const,
+            netWorthMan: -6000,
+            otherDebtMan: 6000,
+            health: 26,
+            happiness: 28,
+            careerStat: 55,
+            literacyStat: 60,
+            investDepth: 45,
+            bioAugmentLevel: 0,
+            marketRegime: 'crash' as const,
+            stanceId: 'balanced' as const,
+            hasBurnout: true,
+            hasPartnerInHome: false,
+            hasYoungChild: false,
+            childAge: 0,
+            hasAdultChild: false,
+            hasLivingParent: false,
+            hasSavingHabit: false,
+            habitTraces: createEmptyHabitTraces(),
+          },
+        ],
+        netWorthHistory: [
+          { age: 0, year: 1970, netWorthMan: 20, baselineNetWorthMan: Number.NaN, regime: 'crash' as const },
+          { age: 72, year: 2042, netWorthMan: -6000, baselineNetWorthMan: 15000, regime: 'crash' as const },
+        ],
+        result: {
+          endingId: 'crisis_debt_rebuild' as const,
+          finalAge: 72,
+          finalYear: 2042,
+          finalNetWorthMan: -6000,
+          peakNetWorthMan: 4000,
+          estimatedTopPercentile: 95,
+          endReason: 'natural_passing' as const,
+          turnCount: 44,
+          bioAugmentLevel: 0,
+          butterflyEffects: [],
+          openEnding: {
+            title: '적자 연대기',
+            subtitle: '서브타이틀',
+            legacyLine: '기록',
+            lifespanLabel: '72세 완주',
+            lifeAxis: 'crisis_survivor' as const,
+            lifeAxisLabel: '위기 생존자',
+            wealthBand: 'debt' as const,
+          },
+        },
+      };
+      const out = await renderInvestorLifeCardPngDataUrl({
+        state: deficitState as never,
+        shareUrl: 'https://roundfolio.net/investor-life',
+      });
+      expect(out).toBe('data:image/png;base64,c18ok=');
+      const portSvgs = loadedSvgs.filter((s) => s.includes('id="png-port-'));
+      expect(portSvgs).toHaveLength(2);
+      // 2x supersampled 120x120 portrait SVGs
+      for (const s of portSvgs) {
+        expect(s).toContain('width="120" height="120"');
+      }
+      // Baby portrait born in crash remains joyful (curved smiling mouth), senior deficit portrait shows stressed/heavy fatigue dark circles
+      expect(portSvgs[0]).toContain('M -4.2 -48.2 Q 0 -44.2 4.2 -48.2');
+      expect(portSvgs[1]).toContain('M -10 -51.4 Q -7.2 -50.1 -4.4 -51.4');
+      // Zero duplicate 60x60 portrait border strokeRect calls when SVG image renders cleanly
+      expect(strokeRectCalls.filter(([, , w, h]) => w === 60 && h === 60)).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -1,3 +1,5 @@
+import { hashBirthUint as hashEvolutionUint } from './birth-backdrop.js';
+import { computeStateNetWorthMan, withParticle } from './era-context.js';
 import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
 import type {
   AppearanceArchetypeId,
@@ -25,26 +27,8 @@ export function deriveAgeStageCore(age: number, bioAugmentLevel = 0): DioramaAge
   return 'senior';
 }
 
-function hashEvolutionUint(seed: number, salt: number): number {
-  let x = ((seed >>> 0) ^ (salt >>> 0)) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  return (x ^ (x >>> 16)) >>> 0;
-}
-
 function pickBySeed<T>(items: readonly T[], seed: number, salt: number): T {
   return items[hashEvolutionUint(seed, salt) % items.length]!;
-}
-
-function computeNetWorthManInternal(state: LifeSimState): number {
-  return (
-    state.cashMan +
-    state.krStockMan +
-    state.usStockMan +
-    state.highRiskMan +
-    (state.homeValueMan - state.mortgageDebtMan) -
-    state.otherDebtMan
-  );
 }
 
 export function createInitialEvolvedAppearance(
@@ -101,15 +85,19 @@ const HAIR_NOTE_LABELS: Readonly<Partial<Record<AvatarHairId, string>>> = {
   pixie: '짧은 숏컷',
 };
 
-function withParticle(word: string, kind: 'iGa' | 'waGwa' | 'euroRo'): string {
-  const trimmed = word.trim();
-  if (!trimmed) return word;
-  const code = trimmed.charCodeAt(trimmed.length - 1);
-  const jong = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : 0;
-  if (kind === 'iGa') return `${word}${jong !== 0 ? '이' : '가'}`;
-  if (kind === 'euroRo') return `${word}${jong !== 0 && jong !== 8 ? '으로' : '로'}`;
-  return `${word}${jong !== 0 ? '과' : '와'}`;
-}
+const STAGE_NOTE_TEMPLATES: Readonly<
+  Partial<Record<DioramaAgeStage, readonly [string, 'iGa' | 'waGwa', string, string, string]>>
+> = {
+  teen: ['청소년기에 들어서며 ', 'iGa', ' 돋보이는 인상이 잡혔다.', ' 스타일이 달라졌다.', '교복이 어울리는 모습으로 자랐다.'],
+  young_adult: ['청년기에 들어서며 ', 'waGwa', ' 함께 어른다운 분위기가 잡혔다.', ' 단장했다.', '성인다운 인상이 자리 잡았다.'],
+  midlife: ['중년에 들어서며 ', 'iGa', ' 자연스럽게 어울리게 됐다.', ' 차분해졌다.', '한결 단단한 인상이 자리 잡았다.'],
+};
+
+const CHILD_FACE_NOTES: Readonly<Record<string, string>> = {
+  '둥근 안경': '어린이가 되며 둥근 안경을 쓰기 시작했다.',
+  반창고: '어린이가 되며 볼에 반창고를 붙이고 뛰어다니기 시작했다.',
+  머리핀: '어린이가 되며 머리핀으로 단정하게 머리를 넘겼다.',
+};
 
 function buildEvolutionSummaryNote(
   prev: EvolvedAppearanceState | undefined,
@@ -118,61 +106,47 @@ function buildEvolutionSummaryNote(
   if (next.stage === 'baby') return undefined;
   const stageChanged = !prev || prev.stage !== next.stage;
   const careerChanged = Boolean(prev && prev.careerKey !== next.careerKey);
-  const faceChanged = !prev || prev.faceDetail !== next.faceDetail;
-  const hairChanged = !prev || prev.hair !== next.hair;
-
   if (!stageChanged && !careerChanged) return undefined;
 
-  const faceWord = faceChanged ? FACE_NOTE_LABELS[next.faceDetail] : undefined;
-  const hairWord = hairChanged ? HAIR_NOTE_LABELS[next.hair] : undefined;
+  const faceWord = !prev || prev.faceDetail !== next.faceDetail ? FACE_NOTE_LABELS[next.faceDetail] : undefined;
+  const hairWord = !prev || prev.hair !== next.hair ? HAIR_NOTE_LABELS[next.hair] : undefined;
 
-  if (next.stage === 'bio_longevity' && stageChanged) {
-    return '초장수기에 들어서며 백은발과 바이오 튜닉 차림으로 바뀌었다.';
-  }
-  if (next.stage === 'senior' && stageChanged) {
-    return faceWord
-      ? `노년에 들어서며 은발에 ${withParticle(faceWord, 'iGa')} 자연스럽게 어우러졌다.`
-      : '노년에 들어서며 은발과 함께 온화한 인상이 깊어졌다.';
-  }
-  if (next.stage === 'older_adult' && stageChanged) {
-    return faceWord
-      ? `장년에 접어들며 은은한 새치에 ${withParticle(faceWord, 'iGa')} 더해져 분위기가 깊어졌다.`
-      : '장년에 접어들며 머리에 은은한 새치가 섞이기 시작했다.';
-  }
-  if (next.stage === 'child' && stageChanged) {
-    if (faceWord === '둥근 안경') return '어린이가 되며 둥근 안경을 쓰기 시작했다.';
-    if (faceWord === '반창고') return '어린이가 되며 볼에 반창고를 붙이고 뛰어다니기 시작했다.';
-    if (faceWord === '머리핀') return '어린이가 되며 머리핀으로 단정하게 머리를 넘겼다.';
-    return hairWord
-      ? `어린이가 되며 ${withParticle(hairWord, 'euroRo')} 자랐다.`
-      : '어린이가 되며 또렷한 인상이 드러나기 시작했다.';
-  }
-  if (next.stage === 'teen' && stageChanged) {
-    if (faceWord) return `청소년기에 들어서며 ${withParticle(faceWord, 'iGa')} 돋보이는 인상이 잡혔다.`;
-    return hairWord
-      ? `청소년기에 들어서며 ${withParticle(hairWord, 'euroRo')} 스타일이 달라졌다.`
-      : '청소년기에 들어서며 교복이 어울리는 모습으로 자랐다.';
-  }
-  if (next.stage === 'young_adult' && stageChanged) {
-    if (faceWord) return `청년기에 들어서며 ${withParticle(faceWord, 'waGwa')} 함께 어른다운 분위기가 잡혔다.`;
-    return hairWord
-      ? `청년기에 들어서며 ${withParticle(hairWord, 'euroRo')} 단장했다.`
-      : '청년기에 들어서며 성인다운 인상이 자리 잡았다.';
-  }
-  if (next.stage === 'midlife' && stageChanged) {
-    if (faceWord) return `중년에 들어서며 ${withParticle(faceWord, 'iGa')} 자연스럽게 어울리게 됐다.`;
-    return hairWord
-      ? `중년에 들어서며 ${withParticle(hairWord, 'euroRo')} 차분해졌다.`
-      : '중년에 들어서며 한결 단단한 인상이 자리 잡았다.';
+  if (stageChanged) {
+    if (next.stage === 'bio_longevity') {
+      return '초장수기에 들어서며 백은발과 바이오 튜닉 차림으로 바뀌었다.';
+    }
+    if (next.stage === 'senior') {
+      return faceWord
+        ? `노년에 들어서며 은발에 ${withParticle(faceWord, 'iGa')} 자연스럽게 어우러졌다.`
+        : '노년에 들어서며 은발과 함께 온화한 인상이 깊어졌다.';
+    }
+    if (next.stage === 'older_adult') {
+      return faceWord
+        ? `장년에 접어들며 은은한 새치에 ${withParticle(faceWord, 'iGa')} 더해져 분위기가 깊어졌다.`
+        : '장년에 접어들며 머리에 은은한 새치가 섞이기 시작했다.';
+    }
+    if (next.stage === 'child') {
+      if (faceWord && CHILD_FACE_NOTES[faceWord]) return CHILD_FACE_NOTES[faceWord];
+      return hairWord
+        ? `어린이가 되며 ${withParticle(hairWord, 'euroRo')} 자랐다.`
+        : '어린이가 되며 또렷한 인상이 드러나기 시작했다.';
+    }
+    const tpl = STAGE_NOTE_TEMPLATES[next.stage];
+    if (tpl) {
+      const [prefix, facePart, faceEnd, hairEnd, fallbackEnd] = tpl;
+      if (faceWord) return `${prefix}${withParticle(faceWord, facePart)}${faceEnd}`;
+      return hairWord
+        ? `${prefix}${withParticle(hairWord, 'euroRo')}${hairEnd}`
+        : `${prefix}${fallbackEnd}`;
+    }
   }
   if (careerChanged && (hairWord || faceWord)) {
     if (hairWord && faceWord) {
       return `일터가 바뀌며 ${withParticle(hairWord, 'waGwa')} ${withParticle(faceWord, 'euroRo')} 분위기가 달라졌다.`;
     }
-    if (hairWord) {
-      return `일터가 바뀌며 ${withParticle(hairWord, 'euroRo')} 분위기가 달라졌다.`;
-    }
-    return `일터가 바뀌며 ${withParticle(faceWord!, 'iGa')} 돋보이는 분위기로 달라졌다.`;
+    return hairWord
+      ? `일터가 바뀌며 ${withParticle(hairWord, 'euroRo')} 분위기가 달라졌다.`
+      : `일터가 바뀌며 ${withParticle(faceWord!, 'iGa')} 돋보이는 분위기로 달라졌다.`;
   }
   return undefined;
 }
@@ -190,12 +164,15 @@ export function deriveEvolvedAppearance(
     return createInitialEvolvedAppearance(state.career);
   }
 
-  const gender = resolveGenderFromState(state);
+  const isM = resolveGenderFromState(state) === 'male';
   const seed = state.profile.seed;
+  const pg = <T,>(m: readonly T[], f: readonly T[], salt: number): T =>
+    pickBySeed(isM ? m : f, seed, salt);
+  const mf = <T,>(m: T, f: T): T => (isM ? m : f);
   const trait = state.profile.trait;
   const { career: cStat, literacy: lStat, happiness: hStat, health: hpStat } = state.stats;
   const flags = state.flags ?? [];
-  const netWorthMan = computeNetWorthManInternal(state);
+  const netWorthMan = computeStateNetWorthMan(state);
   const status = deriveLifeStatusProfile(state);
   const stance: StanceId = status.stanceId;
   const isStrained =
@@ -222,20 +199,20 @@ export function deriveEvolvedAppearance(
 
     if (studyScore >= activeScore && studyScore >= socialScore && studyScore >= drivenScore) {
       archetype = 'scholar';
-      hair = gender === 'male' ? pickBySeed(['dandy', 'parted'] as const, seed, 0x101) : pickBySeed(['bob', 'braid'] as const, seed, 0x101);
-      faceDetail = lStat >= 38 || trait === 'number_sense' ? 'glasses' : gender === 'female' ? 'hairpin' : 'none';
+      hair = pg(['dandy', 'parted'], ['bob', 'braid'], 0x101);
+      faceDetail = lStat >= 38 || trait === 'number_sense' ? 'glasses' : mf('none', 'hairpin');
     } else if (activeScore >= socialScore && activeScore >= drivenScore) {
       archetype = 'active';
-      hair = gender === 'male' ? pickBySeed(['short', 'buzz'] as const, seed, 0x102) : pickBySeed(['ponytail', 'twin_tails'] as const, seed, 0x102);
+      hair = pg(['short', 'buzz'], ['ponytail', 'twin_tails'], 0x102);
       faceDetail = hpStat >= 78 || trait === 'stamina' ? 'bandaid' : 'freckles';
     } else if (socialScore >= drivenScore) {
       archetype = 'social';
-      hair = gender === 'male' ? pickBySeed(['curly', 'comma'] as const, seed, 0x103) : pickBySeed(['twin_tails', 'wavy_long'] as const, seed, 0x103);
-      faceDetail = gender === 'female' ? pickBySeed(['blush', 'hairpin'] as const, seed, 0x104) : 'freckles';
+      hair = pg(['curly', 'comma'], ['twin_tails', 'wavy_long'], 0x103);
+      faceDetail = isM ? 'freckles' : pickBySeed(['blush', 'hairpin'], seed, 0x104);
     } else {
       archetype = 'driven';
-      hair = gender === 'male' ? pickBySeed(['short', 'two_block'] as const, seed, 0x105) : pickBySeed(['ponytail', 'bob'] as const, seed, 0x105);
-      faceDetail = gender === 'male' ? 'thick_brows' : 'hairpin';
+      hair = pg(['short', 'two_block'], ['ponytail', 'bob'], 0x105);
+      faceDetail = mf('thick_brows', 'hairpin');
     }
   } else if (stage === 'teen') {
     const academicScore = lStat + cStat * 0.55 + (trait === 'number_sense' || trait === 'competitive' ? 10 : 0);
@@ -244,20 +221,24 @@ export function deriveEvolvedAppearance(
 
     if (isStrained || state.profile.birthTier === 'bottom10') {
       archetype = 'strained_grit';
-      hair = gender === 'male' ? pickBySeed(['buzz', 'short'] as const, seed, 0x201) : pickBySeed(['pixie', 'bob'] as const, seed, 0x201);
-      faceDetail = gender === 'male' ? 'thick_brows' : 'freckles';
+      hair = pg(['buzz', 'short'], ['pixie', 'bob'], 0x201);
+      faceDetail = mf('thick_brows', 'freckles');
     } else if (academicScore >= creativeScore && academicScore >= socialActiveScore) {
       archetype = 'scholar';
-      hair = gender === 'male' ? pickBySeed(['parted', 'dandy'] as const, seed, 0x202) : pickBySeed(['bob', 'long'] as const, seed, 0x202);
+      hair = pg(['parted', 'dandy'], ['bob', 'long'], 0x202);
       faceDetail = lStat >= 48 ? 'horn_glasses' : 'glasses';
     } else if (creativeScore >= socialActiveScore) {
       archetype = 'creative';
-      hair = gender === 'male' ? pickBySeed(['two_block', 'wolf'] as const, seed, 0x203) : pickBySeed(['half_up', 'wavy_long'] as const, seed, 0x203);
-      faceDetail = gender === 'female' ? pickBySeed(['eyelashes', 'mole'] as const, seed, 0x204) : 'none';
+      hair = pg(['two_block', 'wolf'], ['half_up', 'wavy_long'], 0x203);
+      faceDetail = isM ? 'none' : pickBySeed(['eyelashes', 'mole'], seed, 0x204);
     } else {
       archetype = 'active';
-      hair = gender === 'male' ? pickBySeed(['comma', 'curly'] as const, seed, 0x205) : pickBySeed(['ponytail', 'braid'] as const, seed, 0x205);
-      faceDetail = gender === 'female' ? pickBySeed(['blush', 'hairpin'] as const, seed, 0x206) : hpStat >= 80 ? 'bandaid' : 'freckles';
+      hair = pg(['comma', 'curly'], ['ponytail', 'braid'], 0x205);
+      faceDetail = isM
+        ? hpStat >= 80
+          ? 'bandaid'
+          : 'freckles'
+        : pickBySeed(['blush', 'hairpin'], seed, 0x206);
     }
   } else if (stage === 'young_adult' || stage === 'midlife') {
     const isMid = stage === 'midlife';
@@ -265,124 +246,107 @@ export function deriveEvolvedAppearance(
 
     if (career === 'fulltime_trader' || stance === 'aggressive') {
       archetype = 'trader_bold';
-      hair =
-        gender === 'male'
-          ? pickBySeed(isMid ? (['pomade', 'wolf'] as const) : (['wolf', 'comma'] as const), seed, 0x301)
-          : pickBySeed(isMid ? (['wavy_long', 'pixie'] as const) : (['long', 'wavy_long'] as const), seed, 0x301);
-      if (isStrained) {
-        faceDetail = gender === 'male' ? 'stubble' : 'hoop_earrings';
-      } else {
-        faceDetail =
-          netWorthMan >= 25_000 || stance === 'aggressive'
-            ? 'sunglasses'
-            : gender === 'male'
-              ? 'beard'
-              : 'hoop_earrings';
-      }
+      hair = pg(
+        isMid ? ['pomade', 'wolf'] : ['wolf', 'comma'],
+        isMid ? ['wavy_long', 'pixie'] : ['long', 'wavy_long'],
+        0x301,
+      );
+      faceDetail = isStrained
+        ? mf('stubble', 'hoop_earrings')
+        : netWorthMan >= 25_000 || stance === 'aggressive'
+          ? 'sunglasses'
+          : mf('beard', 'hoop_earrings');
     } else if (career === 'tech_it' || career === 'startup_founder') {
       archetype = 'tech_builder';
-      hair =
-        gender === 'male'
-          ? pickBySeed(isMid ? (['dandy', 'wolf'] as const) : (['two_block', 'comma'] as const), seed, 0x302)
-          : pickBySeed(isMid ? (['pixie', 'bob'] as const) : (['ponytail', 'half_up'] as const), seed, 0x302);
-      if (isStrained) {
-        faceDetail = gender === 'male' ? 'stubble' : 'horn_glasses';
-      } else {
-        faceDetail =
-          lStat >= 55 || career === 'tech_it'
-            ? 'horn_glasses'
-            : gender === 'male'
-              ? 'thick_brows'
-              : 'hoop_earrings';
-      }
+      hair = pg(
+        isMid ? ['dandy', 'wolf'] : ['two_block', 'comma'],
+        isMid ? ['pixie', 'bob'] : ['ponytail', 'half_up'],
+        0x302,
+      );
+      faceDetail = isStrained
+        ? mf('stubble', 'horn_glasses')
+        : lStat >= 55 || career === 'tech_it'
+          ? 'horn_glasses'
+          : mf('thick_brows', 'hoop_earrings');
     } else if (career === 'conglomerate' || career === 'public_servant' || career === 'professional') {
       archetype = 'corporate';
-      hair =
-        gender === 'male'
-          ? isMid || cStat >= 64
-            ? 'pomade'
-            : 'parted'
-          : isMid || cStat >= 64
-            ? 'bun'
-            : pickBySeed(['half_up', 'bob'] as const, seed, 0x303);
-      if (gender === 'male') {
-        faceDetail = isMid || lStat >= 62 ? 'half_rim' : lStat >= 48 ? 'glasses' : 'thick_brows';
-      } else {
-        faceDetail = isProsperous || isMid ? 'pearl_earrings' : lStat >= 55 ? 'glasses' : 'eyelashes';
-      }
+      hair = isM
+        ? isMid || cStat >= 64
+          ? 'pomade'
+          : 'parted'
+        : isMid || cStat >= 64
+          ? 'bun'
+          : pickBySeed(['half_up', 'bob'], seed, 0x303);
+      faceDetail = isM
+        ? isMid || lStat >= 62
+          ? 'half_rim'
+          : lStat >= 48
+            ? 'glasses'
+            : 'thick_brows'
+        : isProsperous || isMid
+          ? 'pearl_earrings'
+          : lStat >= 55
+            ? 'glasses'
+            : 'eyelashes';
     } else if (career === 'freelancer' || (hStat >= 68 && stance !== 'real_estate')) {
       archetype = 'freelance_calm';
-      hair =
-        gender === 'male'
-          ? pickBySeed(['curly', 'comma'] as const, seed, 0x304)
-          : pickBySeed(['wavy_long', 'braid', 'long'] as const, seed, 0x304);
-      faceDetail =
-        gender === 'male'
-          ? isMid
-            ? pickBySeed(['beard', 'mustache'] as const, seed, 0x305)
-            : 'freckles'
-          : pickBySeed(['mole', 'blush', 'freckles'] as const, seed, 0x305);
+      hair = pg(['curly', 'comma'], ['wavy_long', 'braid', 'long'], 0x304);
+      faceDetail = isM
+        ? isMid
+          ? pickBySeed(['beard', 'mustache'], seed, 0x305)
+          : 'freckles'
+        : pickBySeed(['mole', 'blush', 'freckles'], seed, 0x305);
     } else {
       archetype = isStrained ? 'strained_grit' : 'steady_worker';
-      hair =
-        gender === 'male'
-          ? pickBySeed(isStrained ? (['short', 'buzz'] as const) : (['dandy', 'parted', 'short'] as const), seed, 0x306)
-          : pickBySeed(isStrained ? (['bob', 'pixie'] as const) : (['bob', 'long', 'half_up'] as const), seed, 0x306);
-      if (isStrained) {
-        faceDetail = gender === 'male' ? 'stubble' : 'glasses';
-      } else if (stance === 'compound' || lStat >= 56) {
-        faceDetail = 'glasses';
-      } else {
-        faceDetail = gender === 'female' ? pickBySeed(['blush', 'eyelashes'] as const, seed, 0x307) : 'none';
-      }
+      hair = pg(
+        isStrained ? ['short', 'buzz'] : ['dandy', 'parted', 'short'],
+        isStrained ? ['bob', 'pixie'] : ['bob', 'long', 'half_up'],
+        0x306,
+      );
+      faceDetail = isStrained
+        ? mf('stubble', 'glasses')
+        : stance === 'compound' || lStat >= 56
+          ? 'glasses'
+          : isM
+            ? 'none'
+            : pickBySeed(['blush', 'eyelashes'], seed, 0x307);
     }
   } else if (stage === 'older_adult') {
     if (isStrained) {
       archetype = 'strained_grit';
-      hair = gender === 'male' ? pickBySeed(['short', 'buzz'] as const, seed, 0x401) : pickBySeed(['bob', 'pixie'] as const, seed, 0x401);
-      faceDetail = gender === 'male' ? 'stubble' : 'glasses';
+      hair = pg(['short', 'buzz'], ['bob', 'pixie'], 0x401);
+      faceDetail = mf('stubble', 'glasses');
     } else if (isProsperous || status.credit >= 72) {
       archetype = 'prosperous_elder';
-      hair = gender === 'male' ? pickBySeed(['pomade', 'parted'] as const, seed, 0x402) : pickBySeed(['bun', 'bob'] as const, seed, 0x402);
-      faceDetail = gender === 'male' ? pickBySeed(['half_rim', 'mustache'] as const, seed, 0x403) : 'pearl_earrings';
+      hair = pg(['pomade', 'parted'], ['bun', 'bob'], 0x402);
+      faceDetail = isM ? pickBySeed(['half_rim', 'mustache'], seed, 0x403) : 'pearl_earrings';
     } else if (state.career === 'startup_founder' || state.career === 'fulltime_trader' || stance === 'aggressive') {
       archetype = 'trader_bold';
-      hair = gender === 'male' ? pickBySeed(['parted', 'wolf'] as const, seed, 0x404) : pickBySeed(['pixie', 'wavy_long'] as const, seed, 0x404);
-      faceDetail = gender === 'male' ? pickBySeed(['beard', 'sunglasses'] as const, seed, 0x405) : 'hoop_earrings';
+      hair = pg(['parted', 'wolf'], ['pixie', 'wavy_long'], 0x404);
+      faceDetail = isM ? pickBySeed(['beard', 'sunglasses'], seed, 0x405) : 'hoop_earrings';
     } else {
       archetype = 'steady_worker';
-      hair = gender === 'male' ? pickBySeed(['dandy', 'curly'] as const, seed, 0x406) : pickBySeed(['half_up', 'braid'] as const, seed, 0x406);
-      faceDetail = gender === 'male' ? pickBySeed(['glasses', 'mustache'] as const, seed, 0x407) : pickBySeed(['glasses', 'blush'] as const, seed, 0x407);
+      hair = pg(['dandy', 'curly'], ['half_up', 'braid'], 0x406);
+      faceDetail = pg(['glasses', 'mustache'], ['glasses', 'blush'], 0x407);
     }
   } else if (stage === 'bio_longevity') {
     archetype = 'bio_future';
-    hair =
-      gender === 'male'
-        ? pickBySeed(['dandy', 'two_block', 'parted'] as const, seed, 0x501)
-        : pickBySeed(['pixie', 'wavy_long', 'bun'] as const, seed, 0x501);
-    faceDetail =
-      state.bioAugmentLevel >= 2
-        ? 'sunglasses'
-        : gender === 'male'
-          ? 'half_rim'
-          : 'pearl_earrings';
+    hair = pg(['dandy', 'two_block', 'parted'], ['pixie', 'wavy_long', 'bun'], 0x501);
+    faceDetail = state.bioAugmentLevel >= 2 ? 'sunglasses' : mf('half_rim', 'pearl_earrings');
   } else {
     // senior (65+)
     if (isStrained) {
       archetype = 'strained_grit';
-      hair = gender === 'male' ? pickBySeed(['short', 'buzz'] as const, seed, 0x601) : pickBySeed(['bob', 'pixie'] as const, seed, 0x601);
-      faceDetail = gender === 'male' ? 'stubble' : 'glasses';
+      hair = pg(['short', 'buzz'], ['bob', 'pixie'], 0x601);
+      faceDetail = mf('stubble', 'glasses');
     } else if (isProsperous || hStat >= 62) {
       archetype = 'prosperous_elder';
-      hair = gender === 'male' ? pickBySeed(['parted', 'pomade'] as const, seed, 0x602) : pickBySeed(['bun', 'bob'] as const, seed, 0x602);
-      faceDetail =
-        gender === 'male'
-          ? pickBySeed(['half_rim', 'beard', 'mustache'] as const, seed, 0x603)
-          : pickBySeed(['pearl_earrings', 'blush'] as const, seed, 0x603);
+      hair = pg(['parted', 'pomade'], ['bun', 'bob'], 0x602);
+      faceDetail = pg(['half_rim', 'beard', 'mustache'], ['pearl_earrings', 'blush'], 0x603);
     } else {
       archetype = 'steady_worker';
-      hair = gender === 'male' ? pickBySeed(['dandy', 'curly'] as const, seed, 0x604) : pickBySeed(['bob', 'braid'] as const, seed, 0x604);
-      faceDetail = gender === 'male' ? 'glasses' : 'glasses';
+      hair = pg(['dandy', 'curly'], ['bob', 'braid'], 0x604);
+      faceDetail = 'glasses';
     }
   }
 

@@ -7,6 +7,12 @@ import {
   getInvestDepthTier,
   LIFE_AXIS_LABELS,
 } from './era-context.js';
+import {
+  classifyLifeAxis,
+  getShortCityName,
+  hashEndingSignature,
+  resolveEndingFamilyKey,
+} from './open-ending-classifier.js';
 import { deriveLifeStatusProfile } from './status-axes.js';
 import { withParticle } from './story-immersion.js';
 import type {
@@ -17,170 +23,12 @@ import type {
   WealthBandId,
 } from './types.js';
 
-export function classifyLifeAxis(
-  state: LifeSimState,
-  endReason: LifeEndReason,
-  netWorthMan: number,
-): LifeAxisId {
-  if (endReason === 'cyber_transcendence') {
-    return 'bio_longevity';
-  }
-
-  const hasFlag = (f: string) => state.flags.includes(f);
-  const stocksMan = state.krStockMan + state.usStockMan;
-
-  const ruralMinimalPts =
-    hasFlag('rural_homestead') &&
-    (state.currentRegion === 'rural_town' || state.housing !== 'owner')
-      ? 32
-      : 0;
-  const nomadMinimalPts =
-    hasFlag('global_nomad_track') && state.housing !== 'owner' ? 32 : 0;
-  const minimalLifestyleFlagPts = Math.max(ruralMinimalPts, nomadMinimalPts);
-
-  const scores: Array<{ axis: LifeAxisId; score: number }> = [
-    {
-      axis: 'bio_longevity',
-      score:
-        (state.bioAugmentLevel >= 2 && state.age >= 100
-          ? 78
-          : state.bioAugmentLevel >= 1 && state.age >= 100
-            ? 66
-            : state.bioAugmentLevel >= 2 && state.age >= 88
-              ? 56
-              : 0),
-    },
-    {
-      axis: 'crisis_survivor',
-      score:
-        (hasFlag('bankruptcy_rehab_done') ? 66 : 0) +
-        (hasFlag('survived_korean_war') ? 54 : 0) +
-        (hasFlag('health_collapsed') ? 34 : 0) +
-        (state.lowestNetWorthMan <= -2500 && netWorthMan >= 10000 ? 48 : 0) +
-        (state.crashesSurvived >= 6 ? 26 : 0),
-    },
-    {
-      axis: 'entrepreneur_builder',
-      score:
-        (state.career === 'startup_founder' || hasFlag('startup_founder') || hasFlag('arc_startup_active')
-          ? 44
-          : 0) +
-        (hasFlag('arc_startup_success') ? 26 : 0) +
-        (hasFlag('arc_side_success') ? 46 : hasFlag('arc_side_active') ? 34 : 0) +
-        Math.min(
-          30,
-          (hasFlag('freelance_veteran') ? 16 : 0) +
-            (hasFlag('rental_landlord') ? 16 : 0) +
-            (hasFlag('side_hustler') ? 10 : 0),
-        ),
-    },
-    {
-      axis: 'compound_investor',
-      score:
-        (state.investDepth >= 64 ? 22 : state.investDepth >= 48 ? 13 : 0) +
-        (stocksMan >= 46000 ? 28 : stocksMan >= 24000 ? 16 : 0) +
-        (hasFlag('early_fire_accepted') ? 28 : 0) +
-        (hasFlag('childhood_shareholder') ? 12 : 0) +
-        (hasFlag('arc_value_success') ||
-        hasFlag('arc_leverage_success') ||
-        hasFlag('arc_dividend_success')
-          ? 20
-          : 0),
-    },
-    {
-      axis: 'home_roots',
-      score:
-        (state.housing === 'owner' ? 23 : 0) +
-        (state.housing === 'owner'
-          ? state.homeOwnedYears >= 20
-            ? 26
-            : state.homeOwnedYears >= 11
-              ? 16
-              : 0
-          : state.homeOwnedYears >= 20
-            ? 15
-            : 0) +
-        (state.housing === 'owner' && state.homeValueMan >= 48000 && state.homeValueMan >= stocksMan
-          ? 15
-          : 0) +
-        (hasFlag('arc_realestate_success') ? 22 : 0),
-    },
-    {
-      axis: 'career_craft',
-      score:
-        (state.stats.career >= 78 ? 30 : state.stats.career >= 68 ? 16 : 0) +
-        (state.career === 'professional' ||
-        state.career === 'public_servant' ||
-        state.career === 'freelancer'
-          ? 18
-          : 0) +
-        (hasFlag('arc_corporate_success') || hasFlag('arc_pivot_success') ? 26 : 0) +
-        (hasFlag('job_hopper') ? 10 : 0) +
-        (hasFlag('public_track') ? 12 : 0),
-    },
-    {
-      axis: 'family_warmth',
-      score:
-        (hasFlag('married') ? 15 : 0) +
-        (hasFlag('has_child') ? 14 : 0) +
-        (hasFlag('remarried') && hasFlag('married') ? 4 : 0) +
-        (state.stats.happiness >= 90 ? 15 : state.stats.happiness >= 78 ? 8 : 0) +
-        (state.investDepth < 32 ? 6 : 0) -
-        (hasFlag('twilight_divorce') || (hasFlag('divorced') && !hasFlag('married')) ? 14 : 0),
-    },
-    {
-      axis: 'late_care_giver',
-      score:
-        (hasFlag('arc_family_success') ? 62 : hasFlag('arc_family_active') ? 54 : 0) +
-        (hasFlag('family_care_pillar') ? 47 : 0) +
-        (hasFlag('grandchild_supported') ? 36 : 0) +
-        (hasFlag('charity_donor') && state.age >= 65 ? 20 : 0),
-    },
-    {
-      axis: 'minimal_freedom',
-      score:
-        (state.annualLivingCostMan <= 2300 ? 26 : state.annualLivingCostMan <= 2600 ? 15 : 0) +
-        minimalLifestyleFlagPts +
-        ((state.housing !== 'owner' || state.annualLivingCostMan <= 2500) &&
-        ((hasFlag('single_by_choice') && !hasFlag('married')) ||
-          (hasFlag('dink_couple') && !hasFlag('has_child')) ||
-          hasFlag('cohabiting_partner') ||
-          hasFlag('jolhon_living'))
-          ? 14
-          : 0) +
-        (state.allocation.cashPct >= 55 && state.investDepth < 46 ? 16 : 0),
-    },
-    {
-      axis: 'ordinary_steady',
-      score:
-        45 +
-        (state.stats.happiness >= 55 &&
-        state.stats.health >= 50 &&
-        netWorthMan >= 0 &&
-        netWorthMan < 70000
-          ? 4
-          : 0),
-    },
-  ];
-
-  scores.sort((a, b) => b.score - a.score);
-  return scores[0]?.axis ?? 'ordinary_steady';
-}
-
-function getShortCityName(cityName: string, birthYear: number): string {
-  if (birthYear < 1945 && cityName.startsWith('서울')) return '경성';
-  const parts = cityName.split(' ');
-  if (parts.length >= 2) {
-    const first = parts[0]!;
-    const second = parts[1]!;
-    if (first === '서울') return second.replace(/구$/, '');
-    if (['경기', '충남', '충북', '전북', '전남', '경북', '경남', '강원'].includes(first)) {
-      return second.replace(/[시군구]$/, '');
-    }
-    return first;
-  }
-  return cityName;
-}
+export {
+  classifyLifeAxis,
+  getShortCityName,
+  hashEndingSignature,
+  resolveEndingFamilyKey,
+};
 
 function getEraPrefix(state: LifeSimState): string {
   const { birthYear, birthCityName } = state.profile;
@@ -412,9 +260,10 @@ function buildLegacyLine(
   const hasFamily = hasSpouse || hasChild;
   const hasCharity = hasFlag('charity_donor') || hasFlag('angel_backer');
 
+  const nw = formatKrwMan(netWorthMan);
   if (endReason === 'cyber_transcendence') {
     return netWorthMan > 0
-      ? `남긴 자산 ${formatKrwMan(netWorthMan)}은 신탁 기금으로 정리되고 기억의 기록만 디지털 공간에 남았습니다.`
+      ? `남긴 자산 ${nw}은 신탁 기금으로 정리되고 기억의 기록만 디지털 공간에 남았습니다.`
       : '물질적 유산보다 100년 넘게 살아낸 생생한 기억 자체가 다음 세대의 기록으로 남았습니다.';
   }
   if (endReason === 'retirement_60') {
@@ -424,7 +273,7 @@ function buildLegacyLine(
     if (wealthBand === 'under_1eok') {
       return '통장 잔고는 얇지만 연금과 소일거리를 곁들여 담담하게 예순 이후를 준비합니다.';
     }
-    return `예순까지 모은 ${formatKrwMan(netWorthMan)}을 바탕으로 남은 노후의 시간을 직접 설계합니다.`;
+    return `예순까지 모은 ${nw}을 바탕으로 남은 노후의 시간을 직접 설계합니다.`;
   }
   if (wealthBand === 'debt') {
     return hasFamily
@@ -433,39 +282,39 @@ function buildLegacyLine(
   }
   if (wealthBand === 'under_1eok') {
     if (hasChild) {
-      return `소박한 살림(${formatKrwMan(netWorthMan)})이지만 평생 함께 나눈 식탁과 사진첩이 자녀의 기억으로 남았습니다.`;
+      return `소박한 살림(${nw})이지만 평생 함께 나눈 식탁과 사진첩이 자녀의 기억으로 남았습니다.`;
     }
     if (hasSpouse) {
       return hasFlag('remarried')
-        ? `소박한 살림(${formatKrwMan(netWorthMan)})이지만 함께 노후를 나눈 시간과 기억이 배우자 곁에 남았습니다.`
-        : `소박한 살림(${formatKrwMan(netWorthMan)})이지만 평생 함께 나눈 시간과 기억이 배우자 곁에 남았습니다.`;
+        ? `소박한 살림(${nw})이지만 함께 노후를 나눈 시간과 기억이 배우자 곁에 남았습니다.`
+        : `소박한 살림(${nw})이지만 평생 함께 나눈 시간과 기억이 배우자 곁에 남았습니다.`;
     }
     return '필요한 만큼만 쓰고 남기지 않은 가벼운 삶으로 마지막 인사를 건넸습니다.';
   }
   if (hasCharity) {
-    return `남긴 자산 ${formatKrwMan(netWorthMan)} 가운데 일부를 장학과 이웃 나눔으로 환원하며 따뜻한 이름을 남겼습니다.`;
+    return `남긴 자산 ${nw} 가운데 일부를 장학과 이웃 나눔으로 환원하며 따뜻한 이름을 남겼습니다.`;
   }
   if (hasChild) {
     return hasFlag('twilight_divorce')
-      ? `황혼 이혼 뒤 홀로 지켜 낸 ${formatKrwMan(netWorthMan)}과 삶의 기록이 자녀에게 고스란히 이어졌습니다.`
-      : `남긴 ${formatKrwMan(netWorthMan)}의 자산과 삶의 원칙이 자녀와 가족의 다음 출발선으로 이어졌습니다.`;
+      ? `황혼 이혼 뒤 홀로 지켜 낸 ${nw}과 삶의 기록이 자녀에게 고스란히 이어졌습니다.`
+      : `남긴 ${nw}의 자산과 삶의 원칙이 자녀와 가족의 다음 출발선으로 이어졌습니다.`;
   }
   if (hasSpouse) {
     if (hasFlag('jolhon_living')) {
-      return `서로의 공간을 지키며 모아 둔 ${formatKrwMan(netWorthMan)}의 결실이 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
+      return `서로의 공간을 지키며 모아 둔 ${nw}의 결실이 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
     }
     if (hasFlag('remarried')) {
-      return `남긴 ${formatKrwMan(netWorthMan)}의 결실은 새 가정을 함께 지킨 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
+      return `남긴 ${nw}의 결실은 새 가정을 함께 지킨 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
     }
-    return `남긴 ${formatKrwMan(netWorthMan)}의 결실은 평생 함께한 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
+    return `남긴 ${nw}의 결실은 평생 함께한 배우자와 가까운 가족에게 차분히 정리되었습니다.`;
   }
   if (hasPartner) {
-    return `남긴 ${formatKrwMan(netWorthMan)}의 결실은 곁을 지켜 준 동반자와 가까운 이들에게 차분히 전해졌습니다.`;
+    return `남긴 ${nw}의 결실은 곁을 지켜 준 동반자와 가까운 이들에게 차분히 전해졌습니다.`;
   }
   if (hasFlag('divorced')) {
-    return `이혼 뒤 홀로 다시 일군 ${formatKrwMan(netWorthMan)}의 결실과 기록을 남긴 채 담담히 여정을 마쳤습니다.`;
+    return `이혼 뒤 홀로 다시 일군 ${nw}의 결실과 기록을 남긴 채 담담히 여정을 마쳤습니다.`;
   }
-  return `혼자 힘으로 일군 ${formatKrwMan(netWorthMan)}의 결실과 기록을 남긴 채 담담히 여정을 마쳤습니다.`;
+  return `혼자 힘으로 일군 ${nw}의 결실과 기록을 남긴 채 담담히 여정을 마쳤습니다.`;
 }
 
 function buildFamilyTrajectorySentence(state: LifeSimState): string {
@@ -608,15 +457,6 @@ function buildNarrativeParagraphs(
   return [p1, p2, p3];
 }
 
-function hashSignature(raw: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < raw.length; i += 1) {
-    h ^= raw.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h.toString(36);
-}
-
 export function composeOpenLifeEnding(
   state: LifeSimState,
   endReason: LifeEndReason,
@@ -655,26 +495,7 @@ export function composeOpenLifeEnding(
     lifespanLabel,
   ];
 
-  const hasFlag = (f: string) => state.flags.includes(f);
-  const familyKey = hasFlag('twilight_divorce')
-    ? 'twilight_divorce'
-    : hasFlag('jolhon_living')
-      ? 'jolhon'
-      : hasFlag('remarried')
-        ? 'remarried'
-        : hasFlag('divorced')
-          ? 'divorced'
-          : hasFlag('dink_couple') && hasFlag('married')
-            ? 'dink'
-            : hasFlag('cohabiting_partner') && !hasFlag('married')
-              ? 'cohabit'
-              : hasFlag('single_by_choice') && !hasFlag('married')
-                ? 'single'
-                : hasFlag('married') && hasFlag('has_child')
-                  ? 'married_child'
-                  : hasFlag('married')
-                    ? 'married'
-                    : 'solo';
+  const familyKey = resolveEndingFamilyKey(state.flags);
 
   const sigInput = [
     state.profile.cohortId,
@@ -692,7 +513,7 @@ export function composeOpenLifeEnding(
   const statusProfile = deriveLifeStatusProfile(state);
 
   return {
-    signature: `ol_${hashSignature(sigInput)}`,
+    signature: `ol_${hashEndingSignature(sigInput)}`,
     title,
     subtitle,
     paragraphs,

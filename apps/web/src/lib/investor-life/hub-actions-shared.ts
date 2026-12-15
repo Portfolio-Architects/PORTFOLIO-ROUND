@@ -1,9 +1,10 @@
-import { REGION_META } from './birth.js';
+import { formatKrwMan, nextRandom, REGION_META } from './birth.js';
 import { getRegionalHomePriceMan } from './market-timeline-core.js';
 import type {
   CareerId,
   EventCategory,
   EventChoiceEffect,
+  HubActionView,
   HubAxisId,
   LifeSimState,
   RelationshipRole,
@@ -42,6 +43,37 @@ export interface HubActionResolution {
   triggerEventId?: string;
   feedTitle: string;
   feedTone: 'positive' | 'negative' | 'neutral';
+}
+
+export function fmtHubKrw(manValue: number): string {
+  return formatKrwMan(manValue, { compact: true });
+}
+
+export function createHubResolverContext(state: LifeSimState, view: HubActionView) {
+  let rng = state.rngState;
+  const roll = (): number => {
+    const step = nextRandom(rng);
+    rng = step.nextState;
+    return step.value;
+  };
+  const hubRes = (
+    axis: HubAxisId,
+    eventCategory: EventCategory,
+    feedTitle: string,
+    effect: EventChoiceEffect,
+    feedTone: HubActionResolution['feedTone'] = 'positive',
+    extra?: Pick<HubActionResolution, 'activateRelation' | 'triggerEventId'>,
+  ): HubActionResolution => ({
+    axis,
+    actionLabel: view.label,
+    eventCategory,
+    nextRngState: rng,
+    ...extra,
+    feedTitle,
+    feedTone,
+    effect,
+  });
+  return { roll, hubRes };
 }
 
 export function cleanMan(val: number): number {

@@ -14,6 +14,8 @@ import {
 } from '../share/web-share.js';
 import {
   deriveDioramaSceneFromState,
+  deriveFatigueLevel,
+  deriveMoodKind,
   derivePortraitSpec,
   getAlbumSlotDisplayLabel,
   resolveEffectiveAvatar,
@@ -166,18 +168,33 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   const albumSnapshots = selectShareCardAlbumSnapshots(resolveEpilogueAlbumSnapshots(state));
   const portraitSvgs = albumSnapshots.map((snap, idx) => {
+    const mood = deriveMoodKind({
+      happiness: snap.happiness,
+      health: snap.health,
+      careerStat: snap.careerStat,
+      investDepth: snap.investDepth,
+      marketRegime: snap.age <= 4 ? undefined : snap.marketRegime,
+    });
+    const fatigue = deriveFatigueLevel({
+      health: snap.health,
+      happiness: snap.happiness,
+      hasBurnout: snap.hasBurnout,
+      otherDebtMan: snap.otherDebtMan,
+      mood,
+    });
     const portSpec = derivePortraitSpec({
       avatar: snap.avatar ?? avatar,
       age: snap.age,
       year: snap.year,
       career: snap.career,
       bioAugmentLevel: snap.bioAugmentLevel,
-      mood: snap.happiness >= 65 ? 'joy' : 'calm',
+      mood,
+      fatigue,
     });
     return serializeSvgTreeToString({
       viewBox: PORTRAIT_VIEWBOX,
-      width: 64,
-      height: 64,
+      width: 120,
+      height: 120,
       nodes: buildPortraitSvgTree(portSpec, DIORAMA_LIGHT_PALETTE, `png-port-${idx}`),
     });
   });
@@ -202,6 +219,24 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   drawHorizontalRule(ctx, 72, width - 72, 86, '#141413', 1.5);
 
+  const drawVRule = (vx: number, y1: number, y2: number) => {
+    ctx.strokeStyle = '#DCD7CA';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(vx, y1);
+    ctx.lineTo(vx, y2);
+    ctx.stroke();
+  };
+  const tryDrawImage = (img: HTMLImageElement | null | undefined, dx: number, dy: number, dw: number, dh: number) => {
+    if (!img) return false;
+    try {
+      ctx.drawImage(img, dx, dy, dw, dh);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // Open ending eyebrow + hairline divider + fitted cohort/settlement meta
   const eyebrow = `${openEnding.lifespanLabel} / ${openEnding.lifeAxisLabel}`;
   ctx.textAlign = 'left';
@@ -210,12 +245,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.fillText(eyebrow, 72, 110);
   const eyebrowW = ctx.measureText(eyebrow).width;
   const metaDividerX = 72 + eyebrowW + 12;
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(metaDividerX, 99);
-  ctx.lineTo(metaDividerX, 111);
-  ctx.stroke();
+  drawVRule(metaDividerX, 99, 111);
 
   const settlementText = `${state.profile.cohortLabel}  ${REGION_META[state.currentRegion].shortLabel} 정착`;
   ctx.fillStyle = '#706B62';
@@ -235,16 +265,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.save();
   ctx.fillStyle = '#F5F1E7';
   ctx.fillRect(leftX, dioY, leftW, dioH);
-  let drewDiorama = false;
-  if (dioramaImg) {
-    try {
-      ctx.drawImage(dioramaImg, leftX, dioY, leftW, dioH);
-      drewDiorama = true;
-    } catch {
-      drewDiorama = false;
-    }
-  }
-  if (!drewDiorama) {
+  if (!tryDrawImage(dioramaImg, leftX, dioY, leftW, dioH)) {
     drawFallbackDiorama(
       ctx,
       leftX,
@@ -294,12 +315,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   if (peerTopW + 20 + peerPeakW <= colW) {
     ctx.fillStyle = '#B84D33';
     ctx.fillText(peerTopText, colX, 250);
-    ctx.strokeStyle = '#DCD7CA';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(colX + peerTopW + 10, 239);
-    ctx.lineTo(colX + peerTopW + 10, 251);
-    ctx.stroke();
+    drawVRule(colX + peerTopW + 10, 239, 251);
     ctx.fillStyle = '#545049';
     ctx.fillText(peerPeakText, colX + peerTopW + 20, 250);
   } else {
@@ -328,22 +344,8 @@ export async function renderInvestorLifeCardPngDataUrl(
 
   albumSnapshots.forEach((snap, idx) => {
     const px = stripStartX + idx * (portSize + portGap);
-    const img = portraitImgs[idx];
-    let drewPortrait = false;
-    if (img) {
-      try {
-        ctx.drawImage(img, px, portY, portSize, portSize);
-        drewPortrait = true;
-      } catch {
-        drewPortrait = false;
-      }
-    }
-    if (!drewPortrait) {
+    if (!tryDrawImage(portraitImgs[idx], px, portY, portSize, portSize)) {
       drawFallbackPortrait(ctx, px, portY, portSize, snap.age >= 60);
-    } else {
-      ctx.strokeStyle = '#DCD7CA';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(px, portY, portSize, portSize);
     }
     const caption = `${getAlbumSlotDisplayLabel(snap)} ${snap.age}세`;
     ctx.textAlign = 'center';
@@ -370,12 +372,7 @@ export async function renderInvestorLifeCardPngDataUrl(
   ctx.fillText(crashText, colX + colW, 405);
 
   const careerDividerX = colX + colW - crashW - 10;
-  ctx.strokeStyle = '#DCD7CA';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(careerDividerX, 394);
-  ctx.lineTo(careerDividerX, 406);
-  ctx.stroke();
+  drawVRule(careerDividerX, 394, 406);
 
   ctx.fillStyle = '#141413';
   setFittedFont(ctx, state.careerTitle, 700, 13.5, 11, sansFont, colW - 84 - crashW - 20);

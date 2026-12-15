@@ -27,9 +27,6 @@ export interface CharacterPoseHooks {
   buildBubble: (icon: DioramaBubbleIcon, p: DioramaPalette, year?: number) => SvgNode[];
 }
 
-const STAND_LEFT = 'M -12 -34 C -18.5 -31 -19.5 -21 -15 -17.5 C -12.5 -16 -10.5 -19 -11 -23';
-const STAND_RIGHT = 'M 12 -34 C 18.5 -31 19.5 -21 15 -17.5 C 12.5 -16 10.5 -19 11 -23';
-
 export function buildArmPoseNodes(
   pose: DioramaCharacterPose,
   torsoFill: string,
@@ -42,6 +39,8 @@ export function buildArmPoseNodes(
   const ink = p.ink;
   const darkInk = p.faceInk;
   const arm = (d: string) => P(d, torsoFill, torsoStroke, sw, CJ);
+  const standArm = (s: -1 | 1) =>
+    arm(`M ${12 * s} -34 C ${18.5 * s} -31 ${19.5 * s} -21 ${15 * s} -17.5 C ${12.5 * s} -16 ${10.5 * s} -19 ${11 * s} -23`);
   // Pre-1975 eras never hold a modern stock-chart tablet pad; fall back to ledger/brush desk work
   const effectivePose: DioramaCharacterPose =
     pose === 'chart_check' && year !== undefined && year < 1975 ? 'desk_work' : pose;
@@ -69,38 +68,28 @@ export function buildArmPoseNodes(
     case 'workout_lift':
       return [
         G({ 'data-il-pose-motion': 'workout_lift' }, [
-          arm('M -12 -33 C -21 -34 -26.5 -39.5 -24.8 -45.5 C -23.5 -47.5 -20 -45.5 -19 -41.5'),
-          arm('M 12 -33 C 21 -34 26.5 -39.5 24.8 -45.5 C 23.5 -47.5 20 -45.5 19 -41.5'),
-          L(-30.5, -46.5, -20.5, -46.5, ink, 1.9, true),
-          R(-32.5, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
-          R(-22.2, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
-          L(20.5, -46.5, 30.5, -46.5, ink, 1.9, true),
-          R(19.2, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
-          R(29.5, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
-        ]),
-      ];
-    case 'greet':
-      if (greetSide === 'left') {
-        return [
-          G({ 'data-il-pose-motion': 'greet_left' }, [
-            arm('M -12 -33 C -18 -34.5 -22 -38.5 -20.6 -43 C -19.4 -45.5 -16.2 -43.5 -15.2 -39.5'),
-            C(-20.4, -43.2, 2.6, p.skin, darkInk, 1.25),
-            P('M -23.8 -46.2 Q -25.4 -43.4 -24.0 -40.5', 'none', p.coral, 1.2, CAP),
+          ...([-1, 1] as const).map((s) =>
+            arm(`M ${12 * s} -33 C ${21 * s} -34 ${26.5 * s} -39.5 ${24.8 * s} -45.5 C ${23.5 * s} -47.5 ${20 * s} -45.5 ${19 * s} -41.5`),
+          ),
+          ...([-1, 1] as const).flatMap((s) => [
+            L(s < 0 ? -30.5 : 20.5, -46.5, s < 0 ? -20.5 : 30.5, -46.5, ink, 1.9, true),
+            R(s < 0 ? -32.5 : 19.2, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
+            R(s < 0 ? -22.2 : 29.5, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
           ]),
-          arm(STAND_RIGHT),
-        ];
-      }
-      return [
-        arm(STAND_LEFT),
-        G({ 'data-il-pose-motion': 'greet_right' }, [
-          arm('M 12 -33 C 18 -34.5 22 -38.5 20.6 -43 C 19.4 -45.5 16.2 -43.5 15.2 -39.5'),
-          C(20.4, -43.2, 2.6, p.skin, darkInk, 1.25),
-          P('M 23.8 -46.2 Q 25.4 -43.4 24.0 -40.5', 'none', p.coral, 1.2, CAP),
         ]),
       ];
+    case 'greet': {
+      const s = greetSide === 'left' ? -1 : 1;
+      const waveG = G({ 'data-il-pose-motion': `greet_${greetSide}` }, [
+        arm(`M ${12 * s} -33 C ${18 * s} -34.5 ${22 * s} -38.5 ${20.6 * s} -43 C ${19.4 * s} -45.5 ${16.2 * s} -43.5 ${15.2 * s} -39.5`),
+        C(20.4 * s, -43.2, 2.6, p.skin, darkInk, 1.25),
+        P(`M ${(23.8 * s).toFixed(1)} -46.2 Q ${(25.4 * s).toFixed(1)} -43.4 ${(24 * s).toFixed(1)} -40.5`, 'none', p.coral, 1.2, CAP),
+      ]);
+      return s < 0 ? [waveG, standArm(1)] : [standArm(-1), waveG];
+    }
     case 'rest_mug':
       return [
-        arm(STAND_LEFT),
+        standArm(-1),
         arm('M 12 -33.5 C 19 -31 21.5 -24 16 -22 C 13 -21 11 -24 12 -27'),
         R(15.2, -30.5, 7.4, 8.2, p.cardSurface, ink, 1.3, 1.5),
         L(16.6, -27.4, 21.2, -27.4, p.ochre, 1.35, true),
@@ -112,19 +101,20 @@ export function buildArmPoseNodes(
       ];
     case 'celebrate':
       return [
-        G({ 'data-il-pose-motion': 'celebrate_arms' }, [
-          arm('M -12 -33.5 C -20 -37.5 -27.2 -46.5 -25 -53.5 C -23.2 -56 -19.5 -52 -17.5 -45'),
-          C(-25.2, -54.5, 2.6, p.skin, darkInk, 1.3),
-          arm('M 12 -33.5 C 20 -37.5 27.2 -46.5 25 -53.5 C 23.2 -56 19.5 -52 17.5 -45'),
-          C(25.2, -54.5, 2.6, p.skin, darkInk, 1.3),
-        ]),
+        G(
+          { 'data-il-pose-motion': 'celebrate_arms' },
+          ([-1, 1] as const).flatMap((s) => [
+            arm(`M ${12 * s} -33.5 C ${20 * s} -37.5 ${27.2 * s} -46.5 ${25 * s} -53.5 C ${23.2 * s} -56 ${19.5 * s} -52 ${17.5 * s} -45`),
+            C(25.2 * s, -54.5, 2.6, p.skin, darkInk, 1.3),
+          ]),
+        ),
         G({ 'data-il-pose-motion': 'celebrate_sparkle' }, [
           P('M -24 -64.1 L -24 -60.9 M -25.6 -62.5 L -22.4 -62.5', undefined, p.coral, 1.3, CAP),
           P('M 24 -64.1 L 24 -60.9 M 22.4 -62.5 L 25.6 -62.5', undefined, p.ochre, 1.3, CAP),
         ]),
       ];
     default:
-      return [arm(STAND_LEFT), arm(STAND_RIGHT)];
+      return [standArm(-1), standArm(1)];
   }
 }
 

@@ -84,25 +84,13 @@ function getBrowserStorage(storageOverride?: StorageLike | null): StorageLike | 
 }
 
 function mapLegacyEndingToAxis(endingId: string): LifeAxisId {
-  if (endingId.includes('startup') || endingId.includes('solo_business') || endingId.includes('self_employed')) {
-    return 'entrepreneur_builder';
-  }
-  if (endingId.includes('family') || endingId.includes('suburb')) return 'family_warmth';
-  if (endingId.includes('home') || endingId.includes('reconstruction') || endingId.includes('landlord') || endingId.includes('yeonkkeul')) {
-    return 'home_roots';
-  }
-  if (endingId.includes('fire') || endingId.includes('compound') || endingId.includes('stock') || endingId.includes('contrarian') || endingId.includes('tenbagger') || endingId.includes('dividend')) {
-    return 'compound_investor';
-  }
-  if (endingId.includes('crash') || endingId.includes('imf') || endingId.includes('phoenix') || endingId.includes('debt_recovery') || endingId.includes('bankrupt')) {
-    return 'crisis_survivor';
-  }
-  if (endingId.includes('career') || endingId.includes('executive') || endingId.includes('second_act') || endingId.includes('freelance')) {
-    return 'career_craft';
-  }
-  if (endingId.includes('minimal') || endingId.includes('rural') || endingId.includes('nomad')) {
-    return 'minimal_freedom';
-  }
+  if (/startup|solo_business|self_employed/.test(endingId)) return 'entrepreneur_builder';
+  if (/family|suburb/.test(endingId)) return 'family_warmth';
+  if (/home|reconstruction|landlord|yeonkkeul/.test(endingId)) return 'home_roots';
+  if (/fire|compound|stock|contrarian|tenbagger|dividend/.test(endingId)) return 'compound_investor';
+  if (/crash|imf|phoenix|debt_recovery|bankrupt/.test(endingId)) return 'crisis_survivor';
+  if (/career|executive|second_act|freelance/.test(endingId)) return 'career_craft';
+  if (/minimal|rural|nomad/.test(endingId)) return 'minimal_freedom';
   return 'ordinary_steady';
 }
 

@@ -51,71 +51,24 @@ export interface CohortMeta {
   summary: string;
 }
 
+const mkCohort = (
+  id: CohortId,
+  label: string,
+  minYear: number,
+  maxYear: number,
+  weight: number,
+  summary: string,
+): CohortMeta => ({ id, label, minYear, maxYear, weight, summary });
+
 export const COHORT_LIST: readonly CohortMeta[] = [
-  {
-    id: 'colonial_dawn',
-    label: '근대 개항과 일제강점기 세대',
-    minYear: 1900,
-    maxYear: 1929,
-    weight: 0.07,
-    summary: '대한제국 말기와 일제강점기, 광복과 6.25 전쟁, 전후 재건까지 근현대 격변을 온몸으로 건넙니다.',
-  },
-  {
-    id: 'war_reconstruct',
-    label: '해방과 전쟁 복구 세대',
-    minYear: 1930,
-    maxYear: 1949,
-    weight: 0.09,
-    summary: '전쟁 피난과 화폐개혁, 초기 산업화와 경제개발 계획을 거쳐 현대 한국의 기반을 세웁니다.',
-  },
-  {
-    id: 'baby_boom_miracle',
-    label: '전후 베이비붐 세대',
-    minYear: 1950,
-    maxYear: 1964,
-    weight: 0.1,
-    summary: '고도성장기와 올림픽 호황, 외환위기를 지나 초고령 사회 노후까지 긴 세월을 살아냅니다.',
-  },
-  {
-    id: 'gen_x_industrial',
-    label: '산업화 말기 X세대',
-    minYear: 1965,
-    maxYear: 1974,
-    weight: 0.13,
-    summary: '3저 호황과 1997년 외환위기를 사회 초년과 30대에 정면으로 통과하고 AI 시대 노후를 맞습니다.',
-  },
-  {
-    id: 'imf_dotcom',
-    label: 'IMF 닷컴 세대',
-    minYear: 1975,
-    maxYear: 1984,
-    weight: 0.17,
-    summary: '취업 문턱의 외환위기와 닷컴 붕괴, 30대 금융위기, 40대 동학개미 장세를 거쳐 노년을 맞습니다.',
-  },
-  {
-    id: 'millennial_yeonkkeul',
-    label: '밀레니얼 영끌 세대',
-    minYear: 1985,
-    maxYear: 1994,
-    weight: 0.19,
-    summary: '저금리 시대에 취업해 2020년 코로나 반등과 2021년 영끌, 2022년 금리 쇼크와 AI 전환기를 건넙니다.',
-  },
-  {
-    id: 'gen_z_ai',
-    label: 'Z세대 서학개미 AI 세대',
-    minYear: 1995,
-    maxYear: 2005,
-    weight: 0.15,
-    summary: '10대부터 글로벌 시장과 AI 산업 변화를 접하며 근미래와 초장수 바이오 시대까지 살아갑니다.',
-  },
-  {
-    id: 'gen_alpha_cyber',
-    label: '알파 미래 바이오 세대',
-    minYear: 2006,
-    maxYear: 2026,
-    weight: 0.1,
-    summary: 'AI 자동화와 초고령 사회에서 자라나 2056년 이후 인공장기와 노화 지연 시대를 직접 살아갑니다.',
-  },
+  mkCohort('colonial_dawn', '근대 개항과 일제강점기 세대', 1900, 1929, 0.07, '대한제국 말기와 일제강점기, 광복과 6.25 전쟁, 전후 재건까지 근현대 격변을 온몸으로 건넙니다.'),
+  mkCohort('war_reconstruct', '해방과 전쟁 복구 세대', 1930, 1949, 0.09, '전쟁 피난과 화폐개혁, 초기 산업화와 경제개발 계획을 거쳐 현대 한국의 기반을 세웁니다.'),
+  mkCohort('baby_boom_miracle', '전후 베이비붐 세대', 1950, 1964, 0.1, '고도성장기와 올림픽 호황, 외환위기를 지나 초고령 사회 노후까지 긴 세월을 살아냅니다.'),
+  mkCohort('gen_x_industrial', '산업화 말기 X세대', 1965, 1974, 0.13, '3저 호황과 1997년 외환위기를 사회 초년과 30대에 정면으로 통과하고 AI 시대 노후를 맞습니다.'),
+  mkCohort('imf_dotcom', 'IMF 닷컴 세대', 1975, 1984, 0.17, '취업 문턱의 외환위기와 닷컴 붕괴, 30대 금융위기, 40대 동학개미 장세를 거쳐 노년을 맞습니다.'),
+  mkCohort('millennial_yeonkkeul', '밀레니얼 영끌 세대', 1985, 1994, 0.19, '저금리 시대에 취업해 2020년 코로나 반등과 2021년 영끌, 2022년 금리 쇼크와 AI 전환기를 건넙니다.'),
+  mkCohort('gen_z_ai', 'Z세대 서학개미 AI 세대', 1995, 2005, 0.15, '10대부터 글로벌 시장과 AI 산업 변화를 접하며 근미래와 초장수 바이오 시대까지 살아갑니다.'),
+  mkCohort('gen_alpha_cyber', '알파 미래 바이오 세대', 2006, 2026, 0.1, 'AI 자동화와 초고령 사회에서 자라나 2056년 이후 인공장기와 노화 지연 시대를 직접 살아갑니다.'),
 ] as const;
 
 export interface RegionMeta {
@@ -134,82 +87,42 @@ export interface RegionMeta {
   summary: string;
 }
 
+const mkRegion = (
+  id: RegionId,
+  label: string,
+  shortLabel: string,
+  weight: number,
+  cities: readonly string[],
+  housingPriceMultiplier: number,
+  livingCostMultiplier: number,
+  rentAnnualMan: number,
+  jeonseDepositMan: number,
+  careerStartBonus: number,
+  literacyStartBonus: number,
+  commuteHealthDelta: number,
+  summary: string,
+): RegionMeta => ({
+  id,
+  label,
+  shortLabel,
+  weight,
+  cities,
+  housingPriceMultiplier,
+  livingCostMultiplier,
+  rentAnnualMan,
+  jeonseDepositMan,
+  careerStartBonus,
+  literacyStartBonus,
+  commuteHealthDelta,
+  summary,
+});
+
 export const REGION_META: Record<RegionId, RegionMeta> = {
-  seoul_gangnam: {
-    id: 'seoul_gangnam',
-    label: '서울 강남권',
-    shortLabel: '서울 강남',
-    weight: 0.04,
-    cities: ['서울 강남구', '서울 서초구', '서울 송파구'],
-    housingPriceMultiplier: 2.15,
-    livingCostMultiplier: 1.28,
-    rentAnnualMan: 1680,
-    jeonseDepositMan: 52000,
-    careerStartBonus: 7,
-    literacyStartBonus: 6,
-    commuteHealthDelta: 0,
-    summary: '교육과 금융 정보 접근성이 가장 높지만 주거 진입 장벽과 소비 비교 압박도 큽니다.',
-  },
-  seoul_other: {
-    id: 'seoul_other',
-    label: '서울 강북 및 기타',
-    shortLabel: '서울 기타',
-    weight: 0.15,
-    cities: ['서울 마포구', '서울 노원구', '서울 관악구', '서울 성동구', '서울 강서구'],
-    housingPriceMultiplier: 1.42,
-    livingCostMultiplier: 1.12,
-    rentAnnualMan: 1200,
-    jeonseDepositMan: 34000,
-    careerStartBonus: 4,
-    literacyStartBonus: 3,
-    commuteHealthDelta: 0,
-    summary: '일자리 접근성과 대중교통이 유리하지만 서울 내 집 마련 문턱을 넘어야 합니다.',
-  },
-  metro_suburb: {
-    id: 'metro_suburb',
-    label: '경기 인천 수도권',
-    shortLabel: '수도권',
-    weight: 0.31,
-    cities: ['경기 수원시', '경기 용인시', '경기 성남시', '인천 연수구', '경기 고양시', '경기 화성시'],
-    housingPriceMultiplier: 1.0,
-    livingCostMultiplier: 1.0,
-    rentAnnualMan: 900,
-    jeonseDepositMan: 24000,
-    careerStartBonus: 2,
-    literacyStartBonus: 1,
-    commuteHealthDelta: -1,
-    summary: '신도시 청약과 현실적인 내 집 마련 기회가 있는 대신 서울 출퇴근 피로가 쌓입니다.',
-  },
-  regional_metro: {
-    id: 'regional_metro',
-    label: '5대 광역시',
-    shortLabel: '광역시',
-    weight: 0.24,
-    cities: ['부산 해운대구', '대구 수성구', '대전 유성구', '광주 서구', '울산 남구'],
-    housingPriceMultiplier: 0.68,
-    livingCostMultiplier: 0.88,
-    rentAnnualMan: 660,
-    jeonseDepositMan: 15000,
-    careerStartBonus: 0,
-    literacyStartBonus: 0,
-    commuteHealthDelta: 1,
-    summary: '주거비 부담이 낮아 복리 저축에 유리하며, 서울 상경과 지역 공기업 잔류 갈림길이 열립니다.',
-  },
-  rural_town: {
-    id: 'rural_town',
-    label: '지방 중소도시 및 군',
-    shortLabel: '지방 중소도시',
-    weight: 0.26,
-    cities: ['충남 천안시', '충북 청주시', '전북 전주시', '경남 창원시', '강원 춘천시', '경북 구미시', '전남 순천시'],
-    housingPriceMultiplier: 0.48,
-    livingCostMultiplier: 0.78,
-    rentAnnualMan: 540,
-    jeonseDepositMan: 11000,
-    careerStartBonus: -3,
-    literacyStartBonus: -2,
-    commuteHealthDelta: 1,
-    summary: '초기 교육 인프라가 아쉽지만 스무 살 상경 도전이나 낮은 주거비 기반 복리 역전이 가능합니다.',
-  },
+  seoul_gangnam: mkRegion('seoul_gangnam', '서울 강남권', '서울 강남', 0.04, ['서울 강남구', '서울 서초구', '서울 송파구'], 2.15, 1.28, 1680, 52000, 7, 6, 0, '교육과 금융 정보 접근성이 가장 높지만 주거 진입 장벽과 소비 비교 압박도 큽니다.'),
+  seoul_other: mkRegion('seoul_other', '서울 강북 및 기타', '서울 기타', 0.15, ['서울 마포구', '서울 노원구', '서울 관악구', '서울 성동구', '서울 강서구'], 1.42, 1.12, 1200, 34000, 4, 3, 0, '일자리 접근성과 대중교통이 유리하지만 서울 내 집 마련 문턱을 넘어야 합니다.'),
+  metro_suburb: mkRegion('metro_suburb', '경기 인천 수도권', '수도권', 0.31, ['경기 수원시', '경기 용인시', '경기 성남시', '인천 연수구', '경기 고양시', '경기 화성시'], 1.0, 1.0, 900, 24000, 2, 1, -1, '신도시 청약과 현실적인 내 집 마련 기회가 있는 대신 서울 출퇴근 피로가 쌓입니다.'),
+  regional_metro: mkRegion('regional_metro', '5대 광역시', '광역시', 0.24, ['부산 해운대구', '대구 수성구', '대전 유성구', '광주 서구', '울산 남구'], 0.68, 0.88, 660, 15000, 0, 0, 1, '주거비 부담이 낮아 복리 저축에 유리하며, 서울 상경과 지역 공기업 잔류 갈림길이 열립니다.'),
+  rural_town: mkRegion('rural_town', '지방 중소도시 및 군', '지방 중소도시', 0.26, ['충남 천안시', '충북 청주시', '전북 전주시', '경남 창원시', '강원 춘천시', '경북 구미시', '전남 순천시'], 0.48, 0.78, 540, 11000, -3, -2, 1, '초기 교육 인프라가 아쉽지만 스무 살 상경 도전이나 낮은 주거비 기반 복리 역전이 가능합니다.'),
 };
 
 export const REGION_LIST: readonly RegionMeta[] = [
@@ -233,67 +146,36 @@ export interface BirthTierMeta {
   summary: string;
 }
 
+const mkTier = (
+  id: BirthTierId,
+  label: string,
+  shortLabel: string,
+  weight: number,
+  initialCashMan: number,
+  age20SupportMan: number,
+  studentLoanRisk: number,
+  baselineAnnualLivingDelta: number,
+  baselineNetWorth60Man: number,
+  summary: string,
+): BirthTierMeta => ({
+  id,
+  label,
+  shortLabel,
+  weight,
+  initialCashMan,
+  age20SupportMan,
+  studentLoanRisk,
+  baselineAnnualLivingDelta,
+  baselineNetWorth60Man,
+  summary,
+});
+
 export const BIRTH_TIER_META: Record<BirthTierId, BirthTierMeta> = {
-  top5: {
-    id: 'top5',
-    label: '부모 소득 최상위 5%',
-    shortLabel: '최상위 5%',
-    weight: 0.05,
-    initialCashMan: 320,
-    age20SupportMan: 30000,
-    studentLoanRisk: 0,
-    baselineAnnualLivingDelta: 80,
-    baselineNetWorth60Man: 80000,
-    summary: '넉넉한 교육 지원과 초기 종잣돈으로 출발하지만 높은 소비 기준을 관리해야 합니다.',
-  },
-  upper: {
-    id: 'upper',
-    label: '부모 소득 상위 6에서 20%',
-    shortLabel: '상위 6~20%',
-    weight: 0.15,
-    initialCashMan: 160,
-    age20SupportMan: 15000,
-    studentLoanRisk: 0.1,
-    baselineAnnualLivingDelta: 50,
-    baselineNetWorth60Man: 54000,
-    summary: '학자금 걱정 없이 진로를 준비할 여력이 있으며 안정적인 출발선에 섭니다.',
-  },
-  middle: {
-    id: 'middle',
-    label: '부모 소득 중위 21에서 70%',
-    shortLabel: '중위 21~70%',
-    weight: 0.5,
-    initialCashMan: 60,
-    age20SupportMan: 4600,
-    studentLoanRisk: 0.35,
-    baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 38000,
-    summary: '대한민국 평균 가구에서 출발해 본인의 소득 역량과 투자 습관으로 차이를 만듭니다.',
-  },
-  lower: {
-    id: 'lower',
-    label: '부모 소득 하위 71에서 90%',
-    shortLabel: '하위 71~90%',
-    weight: 0.2,
-    initialCashMan: 20,
-    age20SupportMan: 800,
-    studentLoanRisk: 0.65,
-    baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 22000,
-    summary: '대학 등록금과 생활비를 스스로 해결해야 할 가능성이 높아 초기 현금 관리가 중요합니다.',
-  },
-  bottom10: {
-    id: 'bottom10',
-    label: '부모 소득 하위 91에서 100%',
-    shortLabel: '하위 10%',
-    weight: 0.1,
-    initialCashMan: 10,
-    age20SupportMan: 0,
-    studentLoanRisk: 0.85,
-    baselineAnnualLivingDelta: 0,
-    baselineNetWorth60Man: 19000,
-    summary: '가족 지원 없이 맨손으로 시작하지만 작은 저축 습관과 복리가 가장 극적인 역전을 만듭니다.',
-  },
+  top5: mkTier('top5', '부모 소득 최상위 5%', '최상위 5%', 0.05, 320, 30000, 0, 80, 80000, '넉넉한 교육 지원과 초기 종잣돈으로 출발하지만 높은 소비 기준을 관리해야 합니다.'),
+  upper: mkTier('upper', '부모 소득 상위 6에서 20%', '상위 6~20%', 0.15, 160, 15000, 0.1, 50, 54000, '학자금 걱정 없이 진로를 준비할 여력이 있으며 안정적인 출발선에 섭니다.'),
+  middle: mkTier('middle', '부모 소득 중위 21에서 70%', '중위 21~70%', 0.5, 60, 4600, 0.35, 0, 38000, '대한민국 평균 가구에서 출발해 본인의 소득 역량과 투자 습관으로 차이를 만듭니다.'),
+  lower: mkTier('lower', '부모 소득 하위 71에서 90%', '하위 71~90%', 0.2, 20, 800, 0.65, 0, 22000, '대학 등록금과 생활비를 스스로 해결해야 할 가능성이 높아 초기 현금 관리가 중요합니다.'),
+  bottom10: mkTier('bottom10', '부모 소득 하위 91에서 100%', '하위 10%', 0.1, 10, 0, 0.85, 0, 19000, '가족 지원 없이 맨손으로 시작하지만 작은 저축 습관과 복리가 가장 극적인 역전을 만듭니다.'),
 };
 
 export const BIRTH_TIER_IDS: readonly BirthTierId[] = [
@@ -315,43 +197,20 @@ export interface TraitMeta {
   statBonus: Partial<LifeStats>;
 }
 
+const mkTrait = (
+  id: TraitId,
+  label: string,
+  summary: string,
+  statBonus: Partial<LifeStats>,
+): TraitMeta => ({ id, label, summary, statBonus });
+
 export const TRAIT_LIST: readonly TraitMeta[] = [
-  {
-    id: 'number_sense',
-    label: '숫자에 밝은 편',
-    summary: '금리와 복리 계산에 감이 빨라 금융감각이 높게 출발합니다.',
-    statBonus: { literacy: 9, career: 2 },
-  },
-  {
-    id: 'competitive',
-    label: '승부욕이 강함',
-    summary: '성취 동력이 강해 소득 역량이 빠르게 오르지만 스트레스를 받기 쉽습니다.',
-    statBonus: { career: 9, happiness: -2 },
-  },
-  {
-    id: 'cautious',
-    label: '신중하고 꼼꼼함',
-    summary: '충동 소비와 사기를 잘 피하며 금융감각과 건강이 안정적입니다.',
-    statBonus: { literacy: 6, health: 4 },
-  },
-  {
-    id: 'social',
-    label: '사람 만나는 걸 좋아함',
-    summary: '주변 인맥과 행복감이 높아 이직 기회와 가족 만족도에 강점이 있습니다.',
-    statBonus: { happiness: 9, career: 3 },
-  },
-  {
-    id: 'stamina',
-    label: '체력이 좋음',
-    summary: '야근과 통근을 잘 버티며 건강 바닥 위기를 덜 겪습니다.',
-    statBonus: { health: 11 },
-  },
-  {
-    id: 'curious',
-    label: '호기심이 많음',
-    summary: '새로운 기술과 투자 수단을 빨리 익혀 시야가 넓습니다.',
-    statBonus: { career: 5, literacy: 6 },
-  },
+  mkTrait('number_sense', '숫자에 밝은 편', '금리와 복리 계산에 감이 빨라 금융감각이 높게 출발합니다.', { literacy: 9, career: 2 }),
+  mkTrait('competitive', '승부욕이 강함', '성취 동력이 강해 소득 역량이 빠르게 오르지만 스트레스를 받기 쉽습니다.', { career: 9, happiness: -2 }),
+  mkTrait('cautious', '신중하고 꼼꼼함', '충동 소비와 사기를 잘 피하며 금융감각과 건강이 안정적입니다.', { literacy: 6, health: 4 }),
+  mkTrait('social', '사람 만나는 걸 좋아함', '주변 인맥과 행복감이 높아 이직 기회와 가족 만족도에 강점이 있습니다.', { happiness: 9, career: 3 }),
+  mkTrait('stamina', '체력이 좋음', '야근과 통근을 잘 버티며 건강 바닥 위기를 덜 겪습니다.', { health: 11 }),
+  mkTrait('curious', '호기심이 많음', '새로운 기술과 투자 수단을 빨리 익혀 시야가 넓습니다.', { career: 5, literacy: 6 }),
 ] as const;
 
 export const CAREER_LABELS: Record<CareerId, string> = {
@@ -387,70 +246,54 @@ function pickWeighted<T extends { weight: number }>(
   return items[items.length - 1]!;
 }
 
-const KOREAN_SURNAMES = [
-  '김',
-  '이',
-  '박',
-  '최',
-  '정',
-  '강',
-  '조',
-  '윤',
-  '장',
-  '임',
-  '한',
-  '오',
-  '서',
-  '신',
-  '권',
-  '황',
-] as const;
+const KOREAN_SURNAMES = '김이박최정강조윤장임한오서신권황';
 
-/**
- * Era-authentic given names disjoint from story-immersion recurring cast names
- * (friend/partner/child) so player and cast names never collide.
- */
-const PLAYER_GIVEN_NAMES = {
-  early: {
-    male: ['만수', '병철', '덕수', '종수'],
-    female: ['순덕', '옥분', '말순', '복순'],
-  },
-  mid: {
-    male: ['진수', '상철', '동수', '기철'],
-    female: ['혜숙', '경숙', '현숙', '영미'],
-  },
-  modern: {
-    male: ['지훈', '재현', '성훈', '정우'],
-    female: ['서영', '민지', '보람', '다혜'],
-  },
-  young: {
-    male: ['하준', '은우', '건우', '도현'],
-    female: ['지아', '서아', '윤서', '유나'],
-  },
-} as const;
+const PLAYER_GIVEN_NAMES: ReadonlyArray<readonly [readonly string[], readonly string[]]> = [
+  ['만수 병철 덕수 종수'.split(' '), '순덕 옥분 말순 복순'.split(' ')],
+  ['진수 상철 동수 기철'.split(' '), '혜숙 경숙 현숙 영미'.split(' ')],
+  ['지훈 재현 성훈 정우'.split(' '), '서영 민지 보람 다혜'.split(' ')],
+  ['하준 은우 건우 도현'.split(' '), '지아 서아 윤서 유나'.split(' ')],
+];
 
 export function deriveCharacterName(
   seed: number,
   birthYear: number,
   gender?: AvatarGenderId,
 ): string {
-  const eraGroup =
-    birthYear < 1950
-      ? PLAYER_GIVEN_NAMES.early
-      : birthYear < 1975
-        ? PLAYER_GIVEN_NAMES.mid
-        : birthYear < 1995
-          ? PLAYER_GIVEN_NAMES.modern
-          : PLAYER_GIVEN_NAMES.young;
-  const pool: readonly string[] = gender
-    ? eraGroup[gender]
-    : [...eraGroup.male, ...eraGroup.female];
+  const eraIdx = birthYear < 1950 ? 0 : birthYear < 1975 ? 1 : birthYear < 1995 ? 2 : 3;
+  const [male, female] = PLAYER_GIVEN_NAMES[eraIdx]!;
+  const pool = gender === 'male' ? male : gender === 'female' ? female : [...male, ...female];
   const surname = KOREAN_SURNAMES[hashBirthUint(seed, 0x3b91) % KOREAN_SURNAMES.length]!;
   const given = pool[hashBirthUint(seed, 0x6c47) % pool.length]!;
   return `${surname}${given}`;
 }
 
-export const OPENING_EVENT_IDS = [
+type OpeningEligibilityTuple = readonly [
+  string,
+  number,
+  number,
+  (readonly RegionId[])?,
+  (readonly BirthTierId[])?,
+];
+
+const OPENING_ELIGIBILITY_TABLE: readonly OpeningEligibilityTuple[] = [
+  ['opening_0_hanok_market_morning', 1900, 1955],
+  ['opening_0_war_shelter_bundle', 1930, 1955],
+  ['opening_0_factory_alley_sound', 1956, 1988, undefined, ['middle', 'lower', 'bottom10']],
+  ['opening_0_storefront_counter', 1956, 2005, undefined, ['top5', 'upper', 'middle']],
+  ['opening_0_apartment_complex_dawn', 1978, 2010, ['seoul_gangnam', 'seoul_other', 'metro_suburb', 'regional_metro']],
+  ['opening_0_gangnam_study_room', 1975, 2026, undefined, ['top5', 'upper']],
+  ['opening_0_rural_orchard_breeze', 1900, 2026, ['regional_metro', 'rural_town']],
+  ['opening_0_tight_rent_room', 1956, 2026, undefined, ['lower', 'bottom10']],
+  ['opening_0_dual_income_daycare', 1988, 2026, undefined, ['upper', 'middle', 'lower']],
+  ['opening_0_imf_gold_box', 1995, 2006],
+  ['opening_0_smart_home_tablet', 2010, 2026],
+  ['opening_0_quiet_library_home', 1956, 2026],
+] as const;
+
+export const OPENING_EVENT_IDS = /*#__PURE__*/ (OPENING_ELIGIBILITY_TABLE.map(
+  (t) => t[0],
+) as unknown as readonly [
   'opening_0_hanok_market_morning',
   'opening_0_war_shelter_bundle',
   'opening_0_factory_alley_sound',
@@ -463,32 +306,9 @@ export const OPENING_EVENT_IDS = [
   'opening_0_imf_gold_box',
   'opening_0_smart_home_tablet',
   'opening_0_quiet_library_home',
-] as const;
+]);
 
 export type OpeningEventId = (typeof OPENING_EVENT_IDS)[number];
-
-interface OpeningEligibility {
-  id: OpeningEventId;
-  minYear: number;
-  maxYear: number;
-  regions?: readonly RegionId[];
-  tiers?: readonly BirthTierId[];
-}
-
-const OPENING_ELIGIBILITY_TABLE: readonly OpeningEligibility[] = [
-  { id: 'opening_0_hanok_market_morning', minYear: 1900, maxYear: 1955 },
-  { id: 'opening_0_war_shelter_bundle', minYear: 1930, maxYear: 1955 },
-  { id: 'opening_0_factory_alley_sound', minYear: 1956, maxYear: 1988, tiers: ['middle', 'lower', 'bottom10'] },
-  { id: 'opening_0_storefront_counter', minYear: 1956, maxYear: 2005, tiers: ['top5', 'upper', 'middle'] },
-  { id: 'opening_0_apartment_complex_dawn', minYear: 1978, maxYear: 2010, regions: ['seoul_gangnam', 'seoul_other', 'metro_suburb', 'regional_metro'] },
-  { id: 'opening_0_gangnam_study_room', minYear: 1975, maxYear: 2026, tiers: ['top5', 'upper'] },
-  { id: 'opening_0_rural_orchard_breeze', minYear: 1900, maxYear: 2026, regions: ['regional_metro', 'rural_town'] },
-  { id: 'opening_0_tight_rent_room', minYear: 1956, maxYear: 2026, tiers: ['lower', 'bottom10'] },
-  { id: 'opening_0_dual_income_daycare', minYear: 1988, maxYear: 2026, tiers: ['upper', 'middle', 'lower'] },
-  { id: 'opening_0_imf_gold_box', minYear: 1995, maxYear: 2006 },
-  { id: 'opening_0_smart_home_tablet', minYear: 2010, maxYear: 2026 },
-  { id: 'opening_0_quiet_library_home', minYear: 1956, maxYear: 2026 },
-] as const;
 
 export function pickOpeningEventId(
   seed: number,
@@ -497,14 +317,14 @@ export function pickOpeningEventId(
   tier: BirthTierId,
 ): OpeningEventId {
   const eligible = OPENING_ELIGIBILITY_TABLE.filter(
-    (item) =>
-      birthYear >= item.minYear &&
-      birthYear <= item.maxYear &&
-      (!item.regions || item.regions.includes(region)) &&
-      (!item.tiers || item.tiers.includes(tier)),
+    ([, minYear, maxYear, regions, tiers]) =>
+      birthYear >= minYear &&
+      birthYear <= maxYear &&
+      (!regions || regions.includes(region)) &&
+      (!tiers || tiers.includes(tier)),
   );
   const pool = eligible.length > 0 ? eligible : [OPENING_ELIGIBILITY_TABLE[OPENING_ELIGIBILITY_TABLE.length - 1]!];
-  return pool[hashBirthUint(seed, 0x51e9) % pool.length]!.id;
+  return pool[hashBirthUint(seed, 0x51e9) % pool.length]![0] as OpeningEventId;
 }
 
 export function generateBirthProfile(seedInput?: number): {

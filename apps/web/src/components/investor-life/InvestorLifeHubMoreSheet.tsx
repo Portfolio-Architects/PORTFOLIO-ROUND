@@ -8,8 +8,12 @@ import type {
   LifeSimState,
   PortfolioAllocation,
 } from '../../lib/investor-life/types.js';
-import { ALLOC_BAR_COLORS, ALLOC_KEYS, trapDialogFocusKeyDown } from './investor-life-ui-helpers.js';
-import { AllocationSummaryInline } from './InvestorLifePortfolioPanel.tsx';
+import { trapDialogFocusKeyDown } from './investor-life-ui-helpers.js';
+import {
+  AllocationPresetGrid,
+  AllocationSegmentBar,
+  AllocationSummaryInline,
+} from './InvestorLifePortfolioPanel.tsx';
 import { InvestorLifeRelationsPanel } from './InvestorLifeRelationsPanel.tsx';
 import { ScrollMoreFadeHint, useScrollMoreHint } from './InvestorLifeTurnFeedback.tsx';
 
@@ -133,48 +137,23 @@ export function InvestorLifeHubMoreSheet({
               <AllocationSummaryInline simState={simState} includeTestId={false} />
             </span>
           </div>
-          <div
-            data-testid="il-hub-more-alloc-bar"
-            className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--il-dio-wall-alt)]"
-          >
-            {ALLOC_KEYS.map((key) => (
-              <div
-                key={key}
-                style={{
-                  width: `${simState.allocation[key]}%`,
-                  backgroundColor: ALLOC_BAR_COLORS[key],
-                }}
-              />
-            ))}
-          </div>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-            {adaptivePresets.map((preset) => {
-              const active =
-                simState.allocation.cashPct === preset.allocation.cashPct &&
-                simState.allocation.krStockPct === preset.allocation.krStockPct &&
-                simState.allocation.usStockPct === preset.allocation.usStockPct &&
-                simState.allocation.highRiskPct === preset.allocation.highRiskPct;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  data-testid={`il-hub-preset-${preset.id}`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    onApplyPreset(preset.allocation, preset.label);
-                    onClose();
-                  }}
-                  className={`min-h-9 cursor-pointer rounded-[2px] border px-2 py-1.5 text-[11px] font-semibold transition-colors lg:min-h-0 ${
-                    active
-                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                      : 'border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
+          <AllocationSegmentBar
+            allocation={simState.allocation}
+            testId="il-hub-more-alloc-bar"
+            className="mt-1.5"
+          />
+          <AllocationPresetGrid
+            presets={adaptivePresets}
+            allocation={simState.allocation}
+            testIdPrefix="il-hub-preset-"
+            gridClass="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4"
+            buttonClass="px-2 py-1.5 text-[11px]"
+            inactiveBorderClass="border-[var(--il-dio-floor-line)]"
+            onSelect={(preset) => {
+              onApplyPreset(preset.allocation, preset.label);
+              onClose();
+            }}
+          />
         </section>
 
         {/* Section 2: Remaining Non-Relation Activities */}

@@ -21,7 +21,7 @@ import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';
 import { InvestorLifeAvatarMaker, type AvatarUpdater } from './InvestorLifeAvatarMaker.tsx';
 import { InvestorLifeChallengeBanner } from './InvestorLifeChallengeBanner.tsx';
 import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
-import { getStatToneClass, STAT_KEYS } from './investor-life-ui-helpers.js';
+import { getStatDisplayByKey, getStatToneClass, STAT_KEYS } from './investor-life-ui-helpers.js';
 import { InvestorLifeScenePlate } from './InvestorLifeScenePlate.tsx';
 
 export interface InvestorLifeBirthStageProps {
@@ -123,12 +123,7 @@ export function InvestorLifeBirthStage({
     [avatar, profile.birthYear],
   );
 
-  const getStatDisplay = (key: keyof LifeStats): { label: string; shortLabel: string } => {
-    const found = statLabelItems.find((item) => item.key === key);
-    return found
-      ? { label: found.label, shortLabel: found.shortLabel }
-      : { label: key, shortLabel: key };
-  };
+  const getStatDisplay = (key: keyof LifeStats) => getStatDisplayByKey(statLabelItems, key);
 
   return (
     <div
@@ -167,24 +162,20 @@ export function InvestorLifeBirthStage({
                 data-il-birth-preview
                 className="mx-auto grid w-full max-w-[760px] grid-cols-3 divide-x divide-[var(--border-hairline)] border-x border-b border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] py-2 text-left sm:py-2.5"
               >
-                <div className="px-2.5 sm:px-5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">태어난 해</div>
-                  <div className="mt-0.5 text-[12.5px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                    <span className="font-mono-num tracking-[0.06em]">????</span>년
+                {(
+                  [
+                    ['태어난 해', <><span className="font-mono-num tracking-[0.06em]">????</span>년</>],
+                    ['출생지', '무작위 배정'],
+                    ['가정 형편', '탄생 후 공개'],
+                  ] as const
+                ).map(([label, val]) => (
+                  <div key={label} className="px-2.5 sm:px-5">
+                    <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">{label}</div>
+                    <div className="mt-0.5 text-[12.5px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
+                      {val}
+                    </div>
                   </div>
-                </div>
-                <div className="px-2.5 sm:px-5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">출생지</div>
-                  <div className="mt-0.5 text-[12.5px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                    무작위 배정
-                  </div>
-                </div>
-                <div className="px-2.5 sm:px-5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)] sm:text-[11px]">가정 형편</div>
-                  <div className="mt-0.5 text-[12.5px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                    탄생 후 공개
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 
@@ -340,7 +331,7 @@ export function InvestorLifeBirthStage({
             {/* Initial 4-axis calm hair-meters */}
             <div
               data-il-birth-stats
-              className="grid grid-cols-4 gap-2.5 pt-0.5 sm:gap-0 sm:divide-x sm:divide-[var(--border-hairline)] lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:border-t lg:border-[var(--border-hairline)] lg:pt-3.5"
+              className="grid grid-cols-4 gap-2.5 pt-0.5 divide-[var(--border-hairline)] sm:gap-0 sm:divide-x lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:border-t lg:border-[var(--border-hairline)] lg:pt-3.5"
             >
               {STAT_KEYS.map((key, idx) => {
                 const meta = getStatDisplay(key);
