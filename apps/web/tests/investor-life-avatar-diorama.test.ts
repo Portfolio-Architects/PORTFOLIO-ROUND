@@ -51,12 +51,14 @@ import {
   AGE_STAGE_LABELS,
   ALBUM_SLOT_LABELS,
   ALBUM_SLOT_ORDER,
+  AVATAR_EYE_STYLE_IDS,
   AVATAR_FACE_DETAIL_IDS,
   AVATAR_FACE_DETAIL_OPTIONS,
   AVATAR_GENDER_IDS,
   AVATAR_GENDER_OPTIONS,
   AVATAR_HAIR_IDS,
   AVATAR_HAIR_OPTIONS,
+  AVATAR_HAIR_TONE_IDS,
   COUNTRY_CAPITAL_PROFILES,
   COUNTRY_IDS,
   DEFAULT_AVATAR_CUSTOMIZATION,
@@ -163,12 +165,12 @@ import { parseInvestorLifeChallenge } from '../src/lib/share/share-og.js';
 describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & multi-country seam', () => {
   it('exposes gender-separated hair/face pools, clean Korean editorial labels, uniform baby preview & safe sanitization', () => {
     expect(AVATAR_GENDER_OPTIONS).toHaveLength(2);
-    expect(AVATAR_HAIR_OPTIONS).toHaveLength(18);
-    expect(AVATAR_FACE_DETAIL_OPTIONS).toHaveLength(17);
-    expect(MALE_HAIR_OPTIONS).toHaveLength(9);
-    expect(FEMALE_HAIR_OPTIONS).toHaveLength(10);
-    expect(MALE_FACE_DETAIL_OPTIONS).toHaveLength(11);
-    expect(FEMALE_FACE_DETAIL_OPTIONS).toHaveLength(11);
+    expect(AVATAR_HAIR_OPTIONS).toHaveLength(24);
+    expect(AVATAR_FACE_DETAIL_OPTIONS).toHaveLength(23);
+    expect(MALE_HAIR_OPTIONS).toHaveLength(12);
+    expect(FEMALE_HAIR_OPTIONS).toHaveLength(13);
+    expect(MALE_FACE_DETAIL_OPTIONS).toHaveLength(14);
+    expect(FEMALE_FACE_DETAIL_OPTIONS).toHaveLength(14);
     expect(getHairOptionsForGender('male')).toEqual(MALE_HAIR_OPTIONS);
     expect(getHairOptionsForGender('female')).toEqual(FEMALE_HAIR_OPTIONS);
     expect(getFaceDetailOptionsForGender('male')).toEqual(MALE_FACE_DETAIL_OPTIONS);
@@ -3995,7 +3997,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       outfit: 'senior_cardigan',
       pose: 'stand',
     });
-    expect(seniorCardiganSvg).toContain(`M -6.8 -36 Q 0 -28.5 6.8 -36" fill="${DIORAMA_CSS_PALETTE.coralSoft}" stroke="${DIORAMA_CSS_PALETTE.ink}"`);
+    expect(seniorCardiganSvg).toContain(`M -5.4 -35.0 Q 0 -33.0 5.4 -35.0 Q 0 -28.0 -5.4 -35.0 Z" fill="${DIORAMA_CSS_PALETTE.coralSoft}" stroke="${DIORAMA_CSS_PALETTE.ink}"`);
 
     // 3. PNG share card edge cases: moderate deficit (-18500 vs +64000) keeps negative Y-axis tick (-2억), 3-cut strip balances across colW, career/crashes split cleanly
     let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
@@ -7496,10 +7498,19 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       const neckYs = extractPathYs(neckMatch![1]!);
       const neckTop = Math.min(...neckYs);
       const neckBottom = Math.max(...neckYs);
-      // Neck must penetrate >= 1.5 SVG units behind head chin (-37.3) and reach well below torso collar (-36.5 / -37.8)
+      // Neck must penetrate >= 1.5 SVG units behind head chin (-37.3) and reach well below torso collar (-35.1 / -37.2)
       expect(neckTop, `${label}: neck top (${neckTop}) must overlap head bottom (${headBottom}) by >= 1.5`).toBeLessThanOrEqual(headBottom - 1.5);
-      const expectedTorsoTop = expectedStage === 'baby' ? -37.8 : -36.5;
+      const expectedTorsoTop = expectedStage === 'baby' ? -37.2 : -35.1;
       expect(neckBottom, `${label}: neck bottom (${neckBottom}) must overlap torso top (${expectedTorsoTop}) by >= 1.5`).toBeGreaterThanOrEqual(expectedTorsoTop + 1.5);
+      // Anatomically true z-order: neck renders strictly BEFORE the torso neckline and head (never pasted on top of the shirt chest)
+      const neckIdx = svg.indexOf(`<g data-il-char-neck="${expectedStage}"`);
+      const headIdx = svg.indexOf('rx="19.8" ry="18.2"', neckIdx);
+      const torsoShadeUseIdx = svg.indexOf('-char-shade)"', neckIdx);
+      expect(headIdx, `${label}: head ellipse must appear after neck`).toBeGreaterThan(neckIdx);
+      if (torsoShadeUseIdx > -1) {
+        expect(torsoShadeUseIdx, `${label}: torso shading must render AFTER neck`).toBeGreaterThan(neckIdx);
+        expect(torsoShadeUseIdx, `${label}: torso shading must render BEFORE head`).toBeLessThan(headIdx);
+      }
       expect(svg, `${label}: must contain zero NaN/undefined/<text`).not.toMatch(/NaN|undefined|<text/);
     };
 
@@ -7597,8 +7608,8 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(hanokBabySvg).toContain('M -6.8 -37.0 L 1.6 -27.2 L 6.8 -37.0');
     expect(hanokBabySvg).toContain(`stroke="${DIORAMA_LIGHT_PALETTE.faceInk}" stroke-width="3.8"`);
     expect(hanokBabySvg).toContain(`stroke="${DIORAMA_LIGHT_PALETTE.faceInk}" stroke-width="3.2"`);
-    expect(modernBabySvg).toContain('M -8.4 -36.4 C -7.0 -29.8');
-    expect(makerSvg).toContain('M -8.4 -36.4 C -7.0 -29.8');
+    expect(modernBabySvg).toContain('M -7.2 -36.2 C -6.4 -29.8');
+    expect(makerSvg).toContain('M -7.2 -36.2 C -6.4 -29.8');
 
     // Back-hair (e.g., bun, ponytail) shares synchronized data-il-head-idle so it never detaches from the head during idle tilt,
     // and curtains split into left (curtain) & right (curtain-r) groups so neither edge lifts off the rod.
@@ -7762,18 +7773,21 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(curlyFemaleSvg).toContain('M -21.5 -56 C -25.0 -50');
     expect(curlyMaleSvg).toContain('M -20.8 -57.5 C -23.2 -64');
 
-    const sideLockPattern = /M -20\.[4568] -5[567](?:\.5)? C -2[123](?:\.\d)? -(?:4\d|5[01])/;
+    const sideLockPattern = /M -2(?:0\.[4568]|1) -5[567](?:\.\d)? (?:C -2[123](?:\.\d)? -(?:4\d|5[01])|L -21\.4 -40\.2)/;
+    const femaleLashPattern = /M -4\.[4-7] -5[45]\.[1357] Q -7\.[3-6] -5[67]\.[457]/;
+    const femaleBrowPattern = /M -9\.8 -5[78]\.[69] Q -7\.2 -59\.[238] -4\.8 -58\.2/;
+    const maleBrowPattern = /x1="-10\.2" y1="-5[89]\.[159]" x2="-4\.6" y2="-58\.[27]"/;
     for (const hair of FEMALE_PREFERRED_HAIR_IDS) {
       const fSvg = renderGenderChar('female', hair);
       expect(fSvg, `female ${hair} emits front cheek/shoulder framing side locks`).toMatch(sideLockPattern);
-      expect(fSvg, `female ${hair} emits subtle outer eyelash flick`).toContain('M -8.9 -54.8 Q -10.3 -55.6 -11.1 -56.6');
-      expect(fSvg, `female ${hair} emits delicate arched neutral brow`).toContain('M -9.8 -57.8 Q -7.2 -59.1 -4.8 -58.2');
+      expect(fSvg, `female ${hair} emits upper eyelash arch`).toMatch(femaleLashPattern);
+      expect(fSvg, `female ${hair} emits delicate arched neutral brow`).toMatch(femaleBrowPattern);
     }
     for (const hair of MALE_PREFERRED_HAIR_IDS) {
       const mSvg = renderGenderChar('male', hair);
       expect(mSvg, `male ${hair} omits female cheek-framing side locks`).not.toMatch(sideLockPattern);
-      expect(mSvg, `male ${hair} omits female eyelash flick`).not.toContain('M -8.9 -54.8 Q -10.3 -55.6 -11.1 -56.6');
-      expect(mSvg, `male ${hair} emits firmer straight neutral brow`).toContain('x1="-10" y1="-58.5" x2="-4.8" y2="-58.7"');
+      expect(mSvg, `male ${hair} omits female upper eyelash arch`).not.toMatch(femaleLashPattern);
+      expect(mSvg, `male ${hair} emits firmer straight neutral brow`).toMatch(maleBrowPattern);
     }
     expect(renderGenderChar('male', 'short', 'baby')).toBe(renderGenderChar('female', 'long', 'baby'));
 
@@ -8023,5 +8037,170 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(cssSrc2).toContain('@keyframes il-drape');
     expect(cssSrc2).toContain("[data-il-amb-sway='tree']");
     expect(cssSrc2).toContain("[data-il-amb-sway='flag']");
+  });
+
+  it('Gender distinction & character diversity invariants: 24 hairs, 23 faces, 4 eye styles x 2 genders, 4 hair tones, 14 non-baby male-vs-female outfits, era evolution & backward compatibility', () => {
+    // 1. All 4 eye styles x 2 genders produce strictly distinct SVGs
+    const eyeSvgs = AVATAR_GENDER_IDS.flatMap((gender) =>
+      AVATAR_EYE_STYLE_IDS.map((eyeStyle) =>
+        serializeSvgTreeToString({
+          viewBox: PORTRAIT_VIEWBOX,
+          width: 80,
+          height: 80,
+          nodes: buildPortraitSvgTree(
+            derivePortraitSpec({
+              avatar: { gender, hair: gender === 'male' ? 'short' : 'bob', faceDetail: 'none', eyeStyle },
+              age: 28,
+              year: 2024,
+              career: 'conglomerate',
+            }),
+            DIORAMA_LIGHT_PALETTE,
+            `eye-${gender}-${eyeStyle}`,
+          ),
+        }),
+      ),
+    );
+    expect(new Set(eyeSvgs).size).toBe(AVATAR_GENDER_IDS.length * AVATAR_EYE_STYLE_IDS.length);
+
+    // 2. All 4 hair tones produce distinct fill colors in both Light and CSS dark palettes (and aging still overrides >=50)
+    const toneSvgsLight = AVATAR_HAIR_TONE_IDS.map((hairTone) =>
+      serializeSvgTreeToString({
+        viewBox: PORTRAIT_VIEWBOX,
+        width: 80,
+        height: 80,
+        nodes: buildPortraitSvgTree(
+          derivePortraitSpec({
+            avatar: { gender: 'female', hair: 'layered_c', faceDetail: 'none', hairTone },
+            age: 28,
+            year: 2024,
+            career: 'conglomerate',
+          }),
+          DIORAMA_LIGHT_PALETTE,
+          `tone-l-${hairTone}`,
+        ),
+      }),
+    );
+    expect(new Set(toneSvgsLight).size).toBe(4);
+    expect(toneSvgsLight[0]).toContain(DIORAMA_LIGHT_PALETTE.hairJet);
+    expect(toneSvgsLight[1]).toContain(DIORAMA_LIGHT_PALETTE.hairDark);
+    expect(toneSvgsLight[2]).toContain(DIORAMA_LIGHT_PALETTE.hairChestnut);
+    expect(toneSvgsLight[3]).toContain(DIORAMA_LIGHT_PALETTE.hairAsh);
+
+    const seniorToneSvg = serializeSvgTreeToString({
+      viewBox: PORTRAIT_VIEWBOX,
+      width: 80,
+      height: 80,
+      nodes: buildPortraitSvgTree(
+        derivePortraitSpec({
+          avatar: { gender: 'female', hair: 'low_chignon', faceDetail: 'drop_earrings', hairTone: 'chestnut' },
+          age: 74,
+          year: 2060,
+          career: 'retired',
+        }),
+        DIORAMA_LIGHT_PALETTE,
+        'tone-senior',
+      ),
+    });
+    expect(seniorToneSvg).toContain(DIORAMA_LIGHT_PALETTE.hairSilver);
+
+    // 3. Every non-baby outfit (all 14) renders distinctly for male vs female (full body + portrait), with neck strictly behind torso
+    const nonBabyOutfits = [
+      'kid_hanbok',
+      'kid_casual',
+      'teen_classic',
+      'teen_blazer',
+      'trad_coat',
+      'office_suit',
+      'tech_hoodie',
+      'trader_vest',
+      'craft_apron',
+      'senior_cardigan',
+      'bio_tunic',
+      'athletic_wear',
+      'home_lounge',
+      'date_smart',
+    ] as const;
+    for (const outfit of nonBabyOutfits) {
+      const stage =
+        outfit === 'kid_hanbok' || outfit === 'kid_casual'
+          ? 'child'
+          : outfit === 'teen_classic' || outfit === 'teen_blazer'
+            ? 'teen'
+            : outfit === 'senior_cardigan'
+              ? 'senior'
+              : outfit === 'bio_tunic'
+                ? 'bio_longevity'
+                : 'young_adult';
+      const age = stage === 'child' ? 9 : stage === 'teen' ? 16 : stage === 'senior' ? 74 : stage === 'bio_longevity' ? 105 : 28;
+      const renderOutfit = (gender: 'male' | 'female') =>
+        serializeSvgTreeToString({
+          viewBox: '-34 -94 68 102',
+          width: 68,
+          height: 102,
+          nodes: [
+            buildCharacterNodes(
+              {
+                x: 0,
+                y: 0,
+                age,
+                year: outfit === 'trad_coat' || outfit === 'kid_hanbok' ? 1924 : 2024,
+                ageStage: stage,
+                outfit,
+                mood: 'calm',
+                fatigue: 'none',
+                bioAugmentLevel: outfit === 'bio_tunic' ? 2 : 0,
+                defsPrefix: `mf-${outfit}-${gender}`,
+                avatar: { gender, hair: 'short', faceDetail: 'none' },
+              },
+              DIORAMA_CSS_PALETTE,
+            ),
+          ],
+        });
+      const mSvg = renderOutfit('male');
+      const fSvg = renderOutfit('female');
+      expect(mSvg, `${outfit}: male vs female must render distinct SVGs`).not.toBe(fSvg);
+      for (const [tag, s] of [['male', mSvg], ['female', fSvg]] as const) {
+        expect(s, `${outfit} ${tag}: zero NaN/undefined`).not.toMatch(/NaN|undefined|<text/);
+        const nIdx = s.indexOf(`<g data-il-char-neck="${stage}"`);
+        const sIdx = s.indexOf('-char-shade)"', nIdx);
+        const hIdx = s.indexOf('rx="19.8" ry="18.2"', nIdx);
+        expect(nIdx).toBeGreaterThan(-1);
+        expect(sIdx).toBeGreaterThan(nIdx);
+        expect(sIdx).toBeLessThan(hIdx);
+      }
+    }
+
+    // 4. Era-aware automatic evolution yields era-authentic classic vs future hairstyles & tones
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const fBase = startPlayingLife(
+      buildLifeStateFromProfile(
+        { ...profile, avatar: { gender: 'female', hair: 'short', faceDetail: 'none' } },
+        nextRngState,
+        'birth',
+      ),
+    );
+    const classicCorp = deriveEvolvedAppearance({ ...fBase, age: 30, year: 1935, career: 'conglomerate', stats: { career: 55, literacy: 50, happiness: 60, health: 65 } });
+    expect(classicCorp.hair).toBe('low_chignon');
+    expect(['jet', 'espresso']).toContain(classicCorp.hairTone);
+    expect(AVATAR_EYE_STYLE_IDS).toContain(classicCorp.eyeStyle!);
+
+    const futureTech = deriveEvolvedAppearance({ ...fBase, age: 28, year: 2042, career: 'tech_it', stats: { career: 55, literacy: 65, happiness: 60, health: 65 } });
+    expect(['hime_cut', 'layered_c', 'pixie']).toContain(futureTech.hair);
+    expect(AVATAR_HAIR_TONE_IDS).toContain(futureTech.hairTone!);
+
+    // 5. Challenge URL accepts new hair/face IDs while preserving optional-field backward compatibility
+    const newUrl = buildInvestorLifeChallengeUrl('https://roundfolio.net', {
+      kind: 'investor_life',
+      seed: 20260401,
+      lifeAxis: 'compound_investor',
+      wealthBand: 'over_10eok',
+      finalAge: 78,
+      finalNetWorthMan: 120_000,
+      topPercentile: 18,
+      endReason: 'natural_passing',
+      avatar: { gender: 'female', hair: 'layered_c', faceDetail: 'drop_earrings' },
+    });
+    const parsedNew = parseInvestorLifeChallenge(new URL(newUrl).searchParams);
+    expect(parsedNew?.avatar).toEqual({ gender: 'female', hair: 'layered_c', faceDetail: 'drop_earrings' });
   });
 });

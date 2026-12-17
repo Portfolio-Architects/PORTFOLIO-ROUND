@@ -107,6 +107,7 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/appearance-evolution.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-album.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-character-outfits.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-outfit-details.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-character-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-defs-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-nursery-svg.ts') ||

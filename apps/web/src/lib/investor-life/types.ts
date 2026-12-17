@@ -206,9 +206,11 @@ export interface HubActionView {
 export type {
   AppearanceArchetypeId,
   AvatarCustomization,
+  AvatarEyeStyleId,
   AvatarFaceDetailId,
   AvatarGenderId,
   AvatarHairId,
+  AvatarHairToneId,
   CountryCapitalProfile,
   CountryId,
   DioramaActivityKind,

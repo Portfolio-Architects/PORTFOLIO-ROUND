@@ -4,9 +4,11 @@ import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
 import type {
   AppearanceArchetypeId,
   AvatarCustomization,
+  AvatarEyeStyleId,
   AvatarFaceDetailId,
   AvatarGenderId,
   AvatarHairId,
+  AvatarHairToneId,
   CareerId,
   DioramaAgeStage,
   EvolvedAppearanceState,
@@ -50,40 +52,16 @@ export function resolveGenderFromState(state: LifeSimState): AvatarGenderId {
   return hashEvolutionUint(state.profile.seed, 0x31d9) % 2 === 0 ? 'male' : 'female';
 }
 
-const FACE_NOTE_LABELS: Readonly<Partial<Record<AvatarFaceDetailId, string>>> = {
-  glasses: '둥근 안경',
-  horn_glasses: '뿔테 안경',
-  half_rim: '반무테 안경',
-  sunglasses: '선글라스',
-  bandaid: '반창고',
-  hairpin: '머리핀',
-  pearl_earrings: '진주 귀걸이',
-  hoop_earrings: '링 귀걸이',
-  mustache: '콧수염',
-  beard: '턱수염',
-  stubble: '거친 수염자국',
-  freckles: '주근깨',
-};
+const parseMap = <K extends string>(s: string): Readonly<Partial<Record<K, string>>> =>
+  Object.fromEntries(s.split('|').map((row) => row.split(':'))) as Partial<Record<K, string>>;
 
-const HAIR_NOTE_LABELS: Readonly<Partial<Record<AvatarHairId, string>>> = {
-  pomade: '포마드 머리',
-  parted: '가르마 머리',
-  dandy: '단정한 댄디컷',
-  two_block: '투블럭 머리',
-  wolf: '울프컷',
-  comma: '쉼표머리',
-  curly: '웨이브 머리',
-  buzz: '짧은 스포츠컷',
-  bob: '단발 머리',
-  long: '긴 생머리',
-  wavy_long: '긴 웨이브 머리',
-  ponytail: '포니테일',
-  half_up: '반묶음 머리',
-  bun: '올림머리',
-  twin_tails: '양갈래 머리',
-  braid: '땋은 머리',
-  pixie: '짧은 숏컷',
-};
+const FACE_NOTE_LABELS = /*#__PURE__*/ parseMap<AvatarFaceDetailId>(
+  'glasses:둥근 안경|horn_glasses:뿔테 안경|half_rim:반무테 안경|sunglasses:선글라스|bandaid:반창고|hairpin:머리핀|hairband:단정한 머리띠|pearl_earrings:진주 귀걸이|hoop_earrings:링 귀걸이|drop_earrings:드롭 귀걸이|lip_tint:선명한 코랄 립|mustache:콧수염|beard:턱수염|goatee:단정한 염소수염|brow_scar:눈썹 흉터|ear_stud:이어 스터드|stubble:거친 수염자국|freckles:주근깨',
+);
+
+const HAIR_NOTE_LABELS = /*#__PURE__*/ parseMap<AvatarHairId>(
+  'pomade:포마드 머리|parted:가르마 머리|dandy:단정한 댄디컷|two_block:투블럭 머리|wolf:울프컷|comma:쉼표머리|curly:웨이브 머리|buzz:짧은 스포츠컷|slick_back:깔끔한 올백 머리|ivy_league:단정한 아이비리그컷|mullet:개성 있는 세미 울프컷|bob:단발 머리|long:긴 생머리|wavy_long:긴 웨이브 머리|ponytail:포니테일|half_up:반묶음 머리|bun:올림머리|twin_tails:양갈래 머리|braid:땋은 머리|pixie:짧은 숏컷|layered_c:자연스러운 C컬 레이어드|hime_cut:세련된 히메컷|low_chignon:단아한 쪽머리',
+);
 
 const STAGE_NOTE_TEMPLATES: Readonly<
   Partial<Record<DioramaAgeStage, readonly [string, 'iGa' | 'waGwa', string, string, string]>>
@@ -187,6 +165,8 @@ export function deriveEvolvedAppearance(
     flags.includes('childhood_shareholder') ||
     state.childhoodHabits.length > 0;
 
+  const isClassic = state.year <= 1974;
+  const isFuture = state.year >= 2027;
   let hair: AvatarHairId;
   let faceDetail: AvatarFaceDetailId;
   let archetype: AppearanceArchetypeId;
@@ -199,20 +179,20 @@ export function deriveEvolvedAppearance(
 
     if (studyScore >= activeScore && studyScore >= socialScore && studyScore >= drivenScore) {
       archetype = 'scholar';
-      hair = pg(['dandy', 'parted'], ['bob', 'braid'], 0x101);
-      faceDetail = lStat >= 38 || trait === 'number_sense' ? 'glasses' : mf('none', 'hairpin');
+      hair = pg(['dandy', 'parted'], isClassic ? ['braid', 'bob'] : ['bob', 'braid', 'layered_c'], 0x101);
+      faceDetail = lStat >= 38 || trait === 'number_sense' ? 'glasses' : isM ? 'none' : pickBySeed(['hairpin', 'hairband'], seed, 0x101);
     } else if (activeScore >= socialScore && activeScore >= drivenScore) {
       archetype = 'active';
-      hair = pg(['short', 'buzz'], ['ponytail', 'twin_tails'], 0x102);
+      hair = pg(isClassic ? ['buzz', 'short'] : ['short', 'ivy_league', 'buzz'], ['ponytail', 'twin_tails'], 0x102);
       faceDetail = hpStat >= 78 || trait === 'stamina' ? 'bandaid' : 'freckles';
     } else if (socialScore >= drivenScore) {
       archetype = 'social';
       hair = pg(['curly', 'comma'], ['twin_tails', 'wavy_long'], 0x103);
-      faceDetail = isM ? 'freckles' : pickBySeed(['blush', 'hairpin'], seed, 0x104);
+      faceDetail = isM ? 'freckles' : pickBySeed(['blush', 'hairpin', 'hairband'], seed, 0x104);
     } else {
       archetype = 'driven';
-      hair = pg(['short', 'two_block'], ['ponytail', 'bob'], 0x105);
-      faceDetail = mf('thick_brows', 'hairpin');
+      hair = pg(isClassic ? ['short', 'buzz'] : ['ivy_league', 'two_block', 'short'], ['ponytail', 'bob'], 0x105);
+      faceDetail = mf('thick_brows', 'hairband');
     }
   } else if (stage === 'teen') {
     const academicScore = lStat + cStat * 0.55 + (trait === 'number_sense' || trait === 'competitive' ? 10 : 0);
@@ -222,23 +202,31 @@ export function deriveEvolvedAppearance(
     if (isStrained || state.profile.birthTier === 'bottom10') {
       archetype = 'strained_grit';
       hair = pg(['buzz', 'short'], ['pixie', 'bob'], 0x201);
-      faceDetail = mf('thick_brows', 'freckles');
+      faceDetail = isM ? (hpStat >= 68 ? 'brow_scar' : 'thick_brows') : 'freckles';
     } else if (academicScore >= creativeScore && academicScore >= socialActiveScore) {
       archetype = 'scholar';
-      hair = pg(['parted', 'dandy'], ['bob', 'long'], 0x202);
+      hair = pg(['parted', 'dandy'], isClassic ? ['bob', 'braid'] : ['bob', 'layered_c', 'long'], 0x202);
       faceDetail = lStat >= 48 ? 'horn_glasses' : 'glasses';
     } else if (creativeScore >= socialActiveScore) {
       archetype = 'creative';
-      hair = pg(['two_block', 'wolf'], ['half_up', 'wavy_long'], 0x203);
-      faceDetail = isM ? 'none' : pickBySeed(['eyelashes', 'mole'], seed, 0x204);
+      hair = pg(
+        isClassic ? ['dandy', 'curly'] : isFuture ? ['two_block', 'wolf', 'mullet'] : ['two_block', 'mullet', 'wolf'],
+        isClassic ? ['braid', 'bob'] : isFuture ? ['hime_cut', 'layered_c'] : ['half_up', 'wavy_long', 'hime_cut'],
+        0x203,
+      );
+      faceDetail = isM
+        ? isClassic
+          ? 'none'
+          : pickBySeed(['none', 'ear_stud'], seed, 0x204)
+        : pickBySeed(['eyelashes', 'mole', 'hairband'], seed, 0x204);
     } else {
       archetype = 'active';
-      hair = pg(['comma', 'curly'], ['ponytail', 'braid'], 0x205);
+      hair = pg(isClassic ? ['short', 'buzz'] : ['ivy_league', 'comma', 'curly'], ['ponytail', 'braid', 'layered_c'], 0x205);
       faceDetail = isM
         ? hpStat >= 80
           ? 'bandaid'
           : 'freckles'
-        : pickBySeed(['blush', 'hairpin'], seed, 0x206);
+        : pickBySeed(['blush', 'hairpin', 'hairband'], seed, 0x206);
     }
   } else if (stage === 'young_adult' || stage === 'midlife') {
     const isMid = stage === 'midlife';
@@ -247,36 +235,40 @@ export function deriveEvolvedAppearance(
     if (career === 'fulltime_trader' || stance === 'aggressive') {
       archetype = 'trader_bold';
       hair = pg(
-        isMid ? ['pomade', 'wolf'] : ['wolf', 'comma'],
-        isMid ? ['wavy_long', 'pixie'] : ['long', 'wavy_long'],
+        isClassic ? ['slick_back', 'pomade'] : isMid ? ['slick_back', 'pomade', 'wolf'] : ['mullet', 'wolf', 'ivy_league'],
+        isClassic ? ['low_chignon', 'bob'] : isFuture ? ['hime_cut', 'pixie'] : isMid ? ['layered_c', 'pixie'] : ['wavy_long', 'hime_cut'],
         0x301,
       );
       faceDetail = isStrained
         ? mf('stubble', 'hoop_earrings')
         : netWorthMan >= 25_000 || stance === 'aggressive'
           ? 'sunglasses'
-          : mf('beard', 'hoop_earrings');
+          : pg(['goatee', 'beard', 'brow_scar'], ['drop_earrings', 'lip_tint', 'hoop_earrings'], 0x309);
     } else if (career === 'tech_it' || career === 'startup_founder') {
       archetype = 'tech_builder';
       hair = pg(
-        isMid ? ['dandy', 'wolf'] : ['two_block', 'comma'],
-        isMid ? ['pixie', 'bob'] : ['ponytail', 'half_up'],
+        isClassic ? ['parted', 'dandy'] : isMid ? ['dandy', 'slick_back', 'wolf'] : ['ivy_league', 'two_block', 'comma'],
+        isClassic ? ['bob', 'half_up'] : isFuture ? ['hime_cut', 'layered_c', 'pixie'] : isMid ? ['layered_c', 'pixie', 'bob'] : ['ponytail', 'layered_c', 'half_up'],
         0x302,
       );
       faceDetail = isStrained
         ? mf('stubble', 'horn_glasses')
         : lStat >= 55 || career === 'tech_it'
           ? 'horn_glasses'
-          : mf('thick_brows', 'hoop_earrings');
+          : pg(['ear_stud', 'goatee', 'thick_brows'], ['lip_tint', 'hoop_earrings', 'eyelashes'], 0x30a);
     } else if (career === 'conglomerate' || career === 'public_servant' || career === 'professional') {
       archetype = 'corporate';
       hair = isM
         ? isMid || cStat >= 64
           ? 'pomade'
-          : 'parted'
-        : isMid || cStat >= 64
-          ? 'bun'
-          : pickBySeed(['half_up', 'bob'], seed, 0x303);
+          : isClassic
+            ? 'slick_back'
+            : pickBySeed(['parted', 'slick_back', 'ivy_league'], seed, 0x303)
+        : isClassic
+          ? 'low_chignon'
+          : isMid || cStat >= 64
+            ? pickBySeed(['bun', 'low_chignon'], seed, 0x303)
+            : pickBySeed(['layered_c', 'half_up', 'bob'], seed, 0x303);
       faceDetail = isM
         ? isMid || lStat >= 62
           ? 'half_rim'
@@ -284,23 +276,29 @@ export function deriveEvolvedAppearance(
             ? 'glasses'
             : 'thick_brows'
         : isProsperous || isMid
-          ? 'pearl_earrings'
+          ? pickBySeed(['pearl_earrings', 'drop_earrings'], seed, 0x308)
           : lStat >= 55
             ? 'glasses'
-            : 'eyelashes';
+            : pickBySeed(['lip_tint', 'eyelashes'], seed, 0x308);
     } else if (career === 'freelancer' || (hStat >= 68 && stance !== 'real_estate')) {
       archetype = 'freelance_calm';
-      hair = pg(['curly', 'comma'], ['wavy_long', 'braid', 'long'], 0x304);
+      hair = pg(
+        isClassic ? ['curly', 'parted'] : ['mullet', 'curly', 'comma'],
+        isClassic ? ['braid', 'low_chignon'] : ['layered_c', 'wavy_long', 'braid', 'hime_cut'],
+        0x304,
+      );
       faceDetail = isM
         ? isMid
-          ? pickBySeed(['beard', 'mustache'], seed, 0x305)
-          : 'freckles'
-        : pickBySeed(['mole', 'blush', 'freckles'], seed, 0x305);
+          ? pickBySeed(['goatee', 'beard', 'mustache'], seed, 0x305)
+          : isClassic
+            ? 'freckles'
+            : pickBySeed(['ear_stud', 'freckles'], seed, 0x305)
+        : pickBySeed(['mole', 'lip_tint', 'hairband', 'blush'], seed, 0x305);
     } else {
       archetype = isStrained ? 'strained_grit' : 'steady_worker';
       hair = pg(
-        isStrained ? ['short', 'buzz'] : ['dandy', 'parted', 'short'],
-        isStrained ? ['bob', 'pixie'] : ['bob', 'long', 'half_up'],
+        isStrained ? ['short', 'buzz'] : isClassic ? ['dandy', 'parted', 'slick_back'] : ['dandy', 'ivy_league', 'parted'],
+        isStrained ? ['bob', 'pixie'] : isClassic ? ['low_chignon', 'bob', 'braid'] : ['layered_c', 'bob', 'half_up'],
         0x306,
       );
       faceDetail = isStrained
@@ -309,7 +307,7 @@ export function deriveEvolvedAppearance(
           ? 'glasses'
           : isM
             ? 'none'
-            : pickBySeed(['blush', 'eyelashes'], seed, 0x307);
+            : pickBySeed(['lip_tint', 'blush', 'eyelashes'], seed, 0x307);
     }
   } else if (stage === 'older_adult') {
     if (isStrained) {
@@ -318,21 +316,21 @@ export function deriveEvolvedAppearance(
       faceDetail = mf('stubble', 'glasses');
     } else if (isProsperous || status.credit >= 72) {
       archetype = 'prosperous_elder';
-      hair = pg(['pomade', 'parted'], ['bun', 'bob'], 0x402);
-      faceDetail = isM ? pickBySeed(['half_rim', 'mustache'], seed, 0x403) : 'pearl_earrings';
+      hair = pg(['slick_back', 'pomade', 'parted'], isClassic ? ['low_chignon', 'bun'] : ['low_chignon', 'bun', 'layered_c'], 0x402);
+      faceDetail = pg(['half_rim', 'mustache', 'goatee'], ['pearl_earrings', 'drop_earrings'], 0x403);
     } else if (state.career === 'startup_founder' || state.career === 'fulltime_trader' || stance === 'aggressive') {
       archetype = 'trader_bold';
-      hair = pg(['parted', 'wolf'], ['pixie', 'wavy_long'], 0x404);
-      faceDetail = isM ? pickBySeed(['beard', 'sunglasses'], seed, 0x405) : 'hoop_earrings';
+      hair = pg(['slick_back', 'parted', 'wolf'], ['pixie', 'layered_c', 'wavy_long'], 0x404);
+      faceDetail = pg(['beard', 'goatee', 'sunglasses'], ['drop_earrings', 'hoop_earrings'], 0x405);
     } else {
       archetype = 'steady_worker';
-      hair = pg(['dandy', 'curly'], ['half_up', 'braid'], 0x406);
-      faceDetail = pg(['glasses', 'mustache'], ['glasses', 'blush'], 0x407);
+      hair = pg(['dandy', 'curly'], isClassic ? ['low_chignon', 'braid'] : ['half_up', 'layered_c', 'braid'], 0x406);
+      faceDetail = pg(['glasses', 'mustache', 'goatee'], ['glasses', 'lip_tint', 'blush'], 0x407);
     }
   } else if (stage === 'bio_longevity') {
     archetype = 'bio_future';
-    hair = pg(['dandy', 'two_block', 'parted'], ['pixie', 'wavy_long', 'bun'], 0x501);
-    faceDetail = state.bioAugmentLevel >= 2 ? 'sunglasses' : mf('half_rim', 'pearl_earrings');
+    hair = pg(['slick_back', 'two_block', 'ivy_league'], ['hime_cut', 'layered_c', 'pixie', 'bun'], 0x501);
+    faceDetail = state.bioAugmentLevel >= 2 ? 'sunglasses' : pg(['half_rim', 'ear_stud'], ['drop_earrings', 'pearl_earrings'], 0x502);
   } else {
     // senior (65+)
     if (isStrained) {
@@ -341,20 +339,36 @@ export function deriveEvolvedAppearance(
       faceDetail = mf('stubble', 'glasses');
     } else if (isProsperous || hStat >= 62) {
       archetype = 'prosperous_elder';
-      hair = pg(['parted', 'pomade'], ['bun', 'bob'], 0x602);
-      faceDetail = pg(['half_rim', 'beard', 'mustache'], ['pearl_earrings', 'blush'], 0x603);
+      hair = pg(['slick_back', 'parted', 'pomade'], ['low_chignon', 'bun', 'bob'], 0x602);
+      faceDetail = pg(['half_rim', 'beard', 'mustache', 'goatee'], ['pearl_earrings', 'drop_earrings', 'blush'], 0x603);
     } else {
       archetype = 'steady_worker';
-      hair = pg(['dandy', 'curly'], ['bob', 'braid'], 0x604);
+      hair = pg(['dandy', 'curly'], ['low_chignon', 'bob', 'braid'], 0x604);
       faceDetail = 'glasses';
     }
   }
+
+  const hairTone: AvatarHairToneId = isClassic
+    ? pickBySeed(['jet', 'espresso'], seed, 0x701)
+    : isFuture
+      ? pickBySeed(['ash', 'jet', 'espresso', 'chestnut'], seed, 0x701)
+      : pickBySeed(['espresso', 'jet', 'chestnut', 'ash'], seed, 0x701);
+  const eyeStyle: AvatarEyeStyleId =
+    archetype === 'trader_bold' || archetype === 'driven' || archetype === 'strained_grit'
+      ? 'sharp'
+      : archetype === 'social' || archetype === 'active'
+        ? 'cheerful'
+        : archetype === 'scholar' || archetype === 'corporate' || archetype === 'prosperous_elder'
+          ? pickBySeed(['calm', 'gentle'], seed, 0x702)
+          : pickBySeed(['gentle', 'calm', 'cheerful', 'sharp'], seed, 0x702);
 
   return {
     stage,
     careerKey: state.career,
     hair,
     faceDetail,
+    hairTone,
+    eyeStyle,
     archetype,
   };
 }
@@ -412,6 +426,8 @@ export function resolveEffectiveAvatar(state: LifeSimState): AvatarCustomization
       gender,
       hair: state.evolvedAppearance.hair,
       faceDetail: state.evolvedAppearance.faceDetail,
+      ...(state.evolvedAppearance.hairTone ? { hairTone: state.evolvedAppearance.hairTone } : {}),
+      ...(state.evolvedAppearance.eyeStyle ? { eyeStyle: state.evolvedAppearance.eyeStyle } : {}),
     };
   }
   const stage = deriveAgeStageCore(state.age, state.bioAugmentLevel);

@@ -1,7 +1,9 @@
 import type {
   AvatarCustomization,
+  AvatarEyeStyleId,
   AvatarFaceDetailId,
   AvatarHairId,
+  AvatarHairToneId,
   DioramaAgeStage,
   DioramaFatigueLevel,
   DioramaMoodKind,
@@ -30,11 +32,48 @@ import type {
   DioramaCharacterPose,
 } from './types.js';
 
-function getHairColor(age: number, ageStage: DioramaAgeStage, p: DioramaPalette): string {
+const mkSet = (s: string) => new Set(s.split(' '));
+const CLASSIC_JET_H = /*#__PURE__*/ mkSet('braid low_chignon slick_back buzz');
+const FUTURE_ASH_H = /*#__PURE__*/ mkSet('hime_cut pixie two_block wolf');
+const CHESTNUT_H = /*#__PURE__*/ mkSet('wavy_long layered_c curly half_up comma');
+const JET_H = /*#__PURE__*/ mkSet('slick_back pomade hime_cut low_chignon buzz');
+const ASH_H = /*#__PURE__*/ mkSet('mullet wolf ivy_league');
+const SHARP_LOOK = /*#__PURE__*/ mkSet('brow_scar sunglasses slick_back wolf hime_cut mullet');
+const CALM_LOOK = /*#__PURE__*/ mkSet('half_rim glasses horn_glasses parted low_chignon bun');
+const CHEER_LOOK = /*#__PURE__*/ mkSet('blush freckles bandaid hairband twin_tails ponytail ivy_league');
+
+function resolveDefaultHairTone(hair: AvatarHairId, year: number | undefined): AvatarHairToneId {
+  if (year !== undefined && year <= 1974) return CLASSIC_JET_H.has(hair) ? 'jet' : 'espresso';
+  if (year !== undefined && year >= 2027 && FUTURE_ASH_H.has(hair)) return 'ash';
+  return CHESTNUT_H.has(hair) ? 'chestnut' : JET_H.has(hair) ? 'jet' : ASH_H.has(hair) ? 'ash' : 'espresso';
+}
+
+function getHairColor(
+  age: number,
+  ageStage: DioramaAgeStage,
+  p: DioramaPalette,
+  hairTone: AvatarHairToneId | undefined,
+  hair: AvatarHairId,
+  year?: number,
+): string {
   if (ageStage === 'bio_longevity') return p.hairBio;
   if (ageStage === 'senior' || age >= 65) return p.hairSilver;
   if (ageStage === 'older_adult' || age >= 50) return p.hairMid;
-  return p.hairDark;
+  if (ageStage === 'baby') return p.hairDark;
+  const tone = hairTone ?? resolveDefaultHairTone(hair, year);
+  return tone === 'jet' ? p.hairJet : tone === 'chestnut' ? p.hairChestnut : tone === 'ash' ? p.hairAsh : p.hairDark;
+}
+
+function resolveDefaultEyeStyle(
+  eyeStyle: AvatarEyeStyleId | undefined,
+  hair: AvatarHairId,
+  faceDetail: AvatarFaceDetailId,
+): AvatarEyeStyleId {
+  if (eyeStyle) return eyeStyle;
+  if (SHARP_LOOK.has(faceDetail) || SHARP_LOOK.has(hair)) return 'sharp';
+  if (CALM_LOOK.has(faceDetail) || CALM_LOOK.has(hair)) return 'calm';
+  if (CHEER_LOOK.has(faceDetail) || CHEER_LOOK.has(hair)) return 'cheerful';
+  return 'gentle';
 }
 
 function getCharacterScale(ageStage: DioramaAgeStage): number {
@@ -75,7 +114,18 @@ export function buildCharacterNodes(
   const effectiveFace: AvatarFaceDetailId = isUniformBaby ? 'none' : opts.avatar.faceDetail;
   const effectiveOutfit: DioramaOutfitKind = isUniformBaby ? 'baby_romper' : opts.outfit;
   const scale = getCharacterScale(opts.ageStage) * (opts.scaleMultiplier ?? 1);
-  const hairFill = getHairColor(opts.age, opts.ageStage, p);
+  const effectiveGender = isUniformBaby ? 'male' : opts.avatar.gender;
+  const hairFill = getHairColor(
+    opts.age,
+    opts.ageStage,
+    p,
+    opts.avatar.hairTone,
+    effectiveHair,
+    opts.year,
+  );
+  const effectiveEyeStyle: AvatarEyeStyleId = isUniformBaby
+    ? 'gentle'
+    : resolveDefaultEyeStyle(opts.avatar.eyeStyle, effectiveHair, effectiveFace);
   const defsPrefix = opts.defsPrefix;
   const blinkRole: EyeBlinkRole =
     opts.blinkRole ?? (!opts.bustOnly && opts.isProtagonist ? 'hero' : 'none');
@@ -127,7 +177,6 @@ export function buildCharacterNodes(
       ? p.faceInk
       : p.ink;
 
-  const effectiveGender = isUniformBaby ? 'male' : opts.avatar.gender;
   if (!isUniformBaby) {
     const hairBackNodes = buildHairBackNodes(effectiveHair, hairFill, hairStroke, p, opts.ageStage, effectiveGender);
     if (hairBackNodes.length > 0) {
@@ -171,6 +220,7 @@ export function buildCharacterNodes(
       'base',
       blinkRole,
       effectiveGender,
+      effectiveEyeStyle,
     ),
   ];
 
@@ -195,6 +245,7 @@ export function buildCharacterNodes(
       'overlay',
       blinkRole,
       effectiveGender,
+      effectiveEyeStyle,
     ),
   );
 

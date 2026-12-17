@@ -156,41 +156,76 @@ export function detectEventAtmosphere(
   return 'calm';
 }
 
-// Prefix '!' -> ' 앞두고 있음', '@' -> literal, default -> ' 다가옴'
-const SCHEDULED_FORESHADOW_MAP: Record<string, string | ((year: number) => string | null)> = {
-  arc_startup_s2_crunch: (y) => `${y < 2010 ? '신설 사업체 자금 고비' : '창업 3년 차 자금 시험대'} 다가옴`,
-  arc_startup_s3_inflection: '사업 확장과 매각 갈림길',
-  arc_startup_s4_settlement: '!창업 최종 결산',
-  arc_realestate_s2_shock: '보유 주택 금리 변동 시험대',
-  arc_realestate_s3_climax: '부동산 보유와 매도 최종 결산',
-  arc_global_s2_visa: '해외 체류 신분과 정착 분기',
-  arc_global_s3_roots: '해외 정착과 귀국 갈림길',
-  arc_global_s4_verdict: '!해외 경력 최종 결산',
-  arc_corporate_s2_reorg: '회사 조직 개편과 승진 심사',
-  arc_corporate_s3_vetting: '!핵심 보직 인사 검증',
-  arc_corporate_s4_landing: '임원 커리어 최종 갈림길',
-  arc_leverage_s2_whipsaw: '집중 투자 변동성 시험대',
-  arc_leverage_s3_reckoning: '고위험 집중 투자 분수령',
-  arc_leverage_s4_aftermath: '!집중 투자 최종 청산',
-  arc_family_s2_strain: '@가족 돌봄 비용과 시간 부담 누적 중',
-  arc_family_s3_closure: '가족 돌봄 장기 정리 시점',
-  arc_side_s2_conflict: '본업과 부업 병행 한계',
-  arc_side_s3_independence: '부업 독립 전환 갈림길',
-  arc_side_s4_harvest: '!부업 사업화 최종 결산',
-  arc_div_s2_yield_trap: '배당 자산 옥석 가리기 시점',
-  arc_div_s3_paycheck: '배당 현금흐름 완성 점검',
-  arc_pivot_s2_exam_wall: '직무 전환 자격 시험 고비',
-  arc_pivot_s3_second_act: '새 커리어 안착 최종 판가름',
-  arc_val_s2_drawdown: '장기 보유 기업 주가 시험대',
-  arc_val_s3_verdict: '장기 가치투자 최종 성적표',
-  life_32_childbirth_choice: '자녀 계획과 가계 설계 갈림길',
-  hist_family_childbirth_choice: (y) =>
-    y <= 1974 ? '자녀 계획과 가계 살림 갈림길 다가옴' : null,
-  life_46_remarriage_rebuild_crossroad: '이혼 후 홀로서기와 재혼 분기',
-  youth_17_mock_investing: (y) => `${y < 1975 ? '경제 동아리' : '모의 투자'} 결산 시점 다가옴`,
-};
+export const SCHEDULED_FORESHADOW_KEYS: readonly string[] =
+  'arc_startup_s2_crunch arc_startup_s3_inflection arc_startup_s4_settlement arc_realestate_s2_shock arc_realestate_s3_climax arc_global_s2_visa arc_global_s3_roots arc_global_s4_verdict arc_corporate_s2_reorg arc_corporate_s3_vetting arc_corporate_s4_landing arc_leverage_s2_whipsaw arc_leverage_s3_reckoning arc_leverage_s4_aftermath arc_family_s2_strain arc_family_s3_closure arc_side_s2_conflict arc_side_s3_independence arc_side_s4_harvest arc_div_s2_yield_trap arc_div_s3_paycheck arc_pivot_s2_exam_wall arc_pivot_s3_second_act arc_val_s2_drawdown arc_val_s3_verdict life_32_childbirth_choice hist_family_childbirth_choice life_46_remarriage_rebuild_crossroad youth_17_mock_investing'.split(
+    ' ',
+  );
 
-export const SCHEDULED_FORESHADOW_KEYS: readonly string[] = /*#__PURE__*/ Object.keys(SCHEDULED_FORESHADOW_MAP);
+// Prefix '!' -> ' 앞두고 있음', '@' -> literal, default -> ' 다가옴'
+function resolveScheduledForeshadowText(eventId: string, year: number): string | null {
+  switch (eventId) {
+    case 'arc_startup_s2_crunch':
+      return `${year < 2010 ? '신설 사업체 자금 고비' : '창업 3년 차 자금 시험대'} 다가옴`;
+    case 'arc_startup_s3_inflection':
+      return '사업 확장과 매각 갈림길 다가옴';
+    case 'arc_startup_s4_settlement':
+      return '창업 최종 결산 앞두고 있음';
+    case 'arc_realestate_s2_shock':
+      return '보유 주택 금리 변동 시험대 다가옴';
+    case 'arc_realestate_s3_climax':
+      return '부동산 보유와 매도 최종 결산 다가옴';
+    case 'arc_global_s2_visa':
+      return '해외 체류 신분과 정착 분기 다가옴';
+    case 'arc_global_s3_roots':
+      return '해외 정착과 귀국 갈림길 다가옴';
+    case 'arc_global_s4_verdict':
+      return '해외 경력 최종 결산 앞두고 있음';
+    case 'arc_corporate_s2_reorg':
+      return '회사 조직 개편과 승진 심사 다가옴';
+    case 'arc_corporate_s3_vetting':
+      return '핵심 보직 인사 검증 앞두고 있음';
+    case 'arc_corporate_s4_landing':
+      return '임원 커리어 최종 갈림길 다가옴';
+    case 'arc_leverage_s2_whipsaw':
+      return '집중 투자 변동성 시험대 다가옴';
+    case 'arc_leverage_s3_reckoning':
+      return '고위험 집중 투자 분수령 다가옴';
+    case 'arc_leverage_s4_aftermath':
+      return '집중 투자 최종 청산 앞두고 있음';
+    case 'arc_family_s2_strain':
+      return '가족 돌봄 비용과 시간 부담 누적 중';
+    case 'arc_family_s3_closure':
+      return '가족 돌봄 장기 정리 시점 다가옴';
+    case 'arc_side_s2_conflict':
+      return '본업과 부업 병행 한계 다가옴';
+    case 'arc_side_s3_independence':
+      return '부업 독립 전환 갈림길 다가옴';
+    case 'arc_side_s4_harvest':
+      return '부업 사업화 최종 결산 앞두고 있음';
+    case 'arc_div_s2_yield_trap':
+      return '배당 자산 옥석 가리기 시점 다가옴';
+    case 'arc_div_s3_paycheck':
+      return '배당 현금흐름 완성 점검 다가옴';
+    case 'arc_pivot_s2_exam_wall':
+      return '직무 전환 자격 시험 고비 다가옴';
+    case 'arc_pivot_s3_second_act':
+      return '새 커리어 안착 최종 판가름 다가옴';
+    case 'arc_val_s2_drawdown':
+      return '장기 보유 기업 주가 시험대 다가옴';
+    case 'arc_val_s3_verdict':
+      return '장기 가치투자 최종 성적표 다가옴';
+    case 'life_32_childbirth_choice':
+      return '자녀 계획과 가계 설계 갈림길 다가옴';
+    case 'hist_family_childbirth_choice':
+      return year <= 1974 ? '자녀 계획과 가계 살림 갈림길 다가옴' : null;
+    case 'life_46_remarriage_rebuild_crossroad':
+      return '이혼 후 홀로서기와 재혼 분기 다가옴';
+    case 'youth_17_mock_investing':
+      return `${year < 1975 ? '경제 동아리' : '모의 투자'} 결산 시점 다가옴`;
+    default:
+      return null;
+  }
+}
 
 /**
  * Returns a single concise foreshadowing line for active multi-chapter arcs or pending recovery flows.
@@ -204,20 +239,10 @@ export function deriveActiveForeshadowing(state: LifeSimState): string | null {
     for (const entry of sorted) {
       if (state.currentEvent && state.currentEvent.id === entry.eventId) continue;
       if (entry.maxAge < state.age || state.seenEventIds.includes(entry.eventId)) continue;
-      const resolver = SCHEDULED_FORESHADOW_MAP[entry.eventId];
-      if (resolver) {
-        const base =
-          typeof resolver === 'function'
-            ? resolver(state.year)
-            : resolver[0] === '!'
-              ? `${resolver.slice(1)} 앞두고 있음`
-              : resolver[0] === '@'
-                ? resolver.slice(1)
-                : `${resolver} 다가옴`;
-        if (!base) continue;
-        const yearsLeft = Math.max(1, entry.targetAge - state.age);
-        return yearsLeft <= 2 ? `${base} (곧 분기)` : base;
-      }
+      const base = resolveScheduledForeshadowText(entry.eventId, state.year);
+      if (!base) continue;
+      const yearsLeft = Math.max(1, entry.targetAge - state.age);
+      return yearsLeft <= 2 ? `${base} (곧 분기)` : base;
     }
   }
   return null;

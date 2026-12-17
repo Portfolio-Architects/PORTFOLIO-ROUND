@@ -1,4 +1,8 @@
 import type {
+  AvatarEyeStyleId,
+  AvatarFaceDetailId,
+  AvatarHairId,
+  AvatarHairToneId,
   DioramaAgeStage,
   DioramaOutfitKind,
   DioramaSceneSpec,
@@ -127,6 +131,20 @@ export function resolveRoomCrowdLayout(spec: DioramaSceneSpec): RoomCrowdLayout 
   );
 }
 
+function pickComp<T>(arr: readonly T[], seed: number, offset: number): T {
+  return arr[Math.abs(seed + offset) % arr.length]!;
+}
+
+function resolveCompTone(seed: number, year: number, offset: number): AvatarHairToneId {
+  return year <= 1974
+    ? pickComp(['jet', 'espresso'] as const, seed, offset)
+    : year >= 2027
+      ? pickComp(['ash', 'espresso', 'chestnut', 'jet'] as const, seed, offset)
+      : pickComp(['espresso', 'chestnut', 'jet', 'ash'] as const, seed, offset);
+}
+
+const COMP_EYES: readonly AvatarEyeStyleId[] = ['gentle', 'cheerful', 'calm', 'sharp'];
+
 export function buildCompanionsNodes(
   spec: DioramaSceneSpec,
   layout: RoomCrowdLayout,
@@ -134,6 +152,10 @@ export function buildCompanionsNodes(
   defsPrefix?: string,
 ): SvgNode[] {
   const nodes: SvgNode[] = [];
+  const pFace: AvatarFaceDetailId =
+    spec.partnerGender === 'female'
+      ? pickComp(['blush', 'lip_tint', 'pearl_earrings', 'drop_earrings'] as const, spec.seed, 3)
+      : pickComp(['none', 'glasses', 'goatee', 'thick_brows'] as const, spec.seed, 3);
 
   if (spec.hasPartnerInHome) {
     const partnerStage = resolveAdultStage(spec.ageStage);
@@ -152,7 +174,13 @@ export function buildCompanionsNodes(
     nodes.push(
       buildBaseCharacterNodes(
         {
-          avatar: { gender: spec.partnerGender, hair: spec.partnerHair, faceDetail: 'blush' },
+          avatar: {
+            gender: spec.partnerGender,
+            hair: spec.partnerHair,
+            faceDetail: pFace,
+            hairTone: resolveCompTone(spec.seed, spec.year, 5),
+            eyeStyle: pickComp(COMP_EYES, spec.seed, 7),
+          },
           age: spec.age,
           year: spec.year,
           ageStage: partnerStage,
@@ -197,8 +225,16 @@ export function buildCompanionsNodes(
         {
           avatar: {
             gender: childGender,
-            hair: childGender === 'female' ? 'bob' : 'short',
-            faceDetail: 'blush',
+            hair:
+              childGender === 'female'
+                ? pickComp(['bob', 'twin_tails', 'ponytail', 'braid'] as const, spec.seed, 11)
+                : pickComp(['short', 'dandy', 'ivy_league', 'curly'] as const, spec.seed, 11),
+            faceDetail:
+              childGender === 'female'
+                ? pickComp(['blush', 'hairband', 'hairpin'] as const, spec.seed, 13)
+                : pickComp(['blush', 'freckles', 'bandaid'] as const, spec.seed, 13),
+            hairTone: resolveCompTone(spec.seed, spec.year, 17),
+            eyeStyle: 'cheerful',
           },
           age: cAge,
           year: spec.year,
@@ -283,7 +319,16 @@ export function buildTemporaryVisitorNodes(
         buildSharedTeaCupsNode(layout.teaCupsX, 408, p, defsPrefix),
         buildBaseCharacterNodes(
           {
-            avatar: { gender: spec.partnerGender, hair: spec.partnerHair, faceDetail: 'blush' },
+            avatar: {
+              gender: spec.partnerGender,
+              hair: spec.partnerHair,
+              faceDetail:
+                spec.partnerGender === 'female'
+                  ? pickComp(['lip_tint', 'blush', 'drop_earrings'] as const, spec.seed, 19)
+                  : pickComp(['none', 'glasses', 'goatee'] as const, spec.seed, 19),
+              hairTone: resolveCompTone(spec.seed, spec.year, 23),
+              eyeStyle: pickComp(COMP_EYES, spec.seed, 29),
+            },
             age: spec.age,
             year: spec.year,
             ageStage: resolveAdultStage(spec.ageStage),
@@ -324,6 +369,15 @@ export function buildTemporaryVisitorNodes(
 
     if (visitor === 'friend') {
       const sameGender = spec.avatar.gender;
+      const friendPool: readonly AvatarHairId[] =
+        sameGender === 'female'
+          ? spec.year <= 1974
+            ? ['bob', 'braid', 'low_chignon']
+            : ['layered_c', 'ponytail', 'hime_cut', 'wavy_long']
+          : spec.year <= 1974
+            ? ['dandy', 'parted', 'short']
+            : ['ivy_league', 'curly', 'mullet', 'comma'];
+      const friendHair = friendPool.find((h) => h !== spec.avatar.hair) ?? friendPool[0]!;
       const friendModern: DioramaOutfitKind =
         spec.ageStage === 'child'
           ? 'kid_casual'
@@ -338,8 +392,13 @@ export function buildTemporaryVisitorNodes(
         ...baseOpts,
         avatar: {
           gender: sameGender,
-          hair: sameGender === 'female' ? 'ponytail' : 'curly',
-          faceDetail: 'blush',
+          hair: friendHair,
+          faceDetail:
+            sameGender === 'female'
+              ? pickComp(['blush', 'lip_tint', 'hairband'] as const, spec.seed, 31)
+              : pickComp(['none', 'ear_stud', 'freckles'] as const, spec.seed, 31),
+          hairTone: resolveCompTone(spec.seed, spec.year, 37),
+          eyeStyle: 'cheerful',
         },
         age: spec.age,
         ageStage: spec.ageStage === 'bio_longevity' ? 'senior' : spec.ageStage,
@@ -348,12 +407,19 @@ export function buildTemporaryVisitorNodes(
       };
     } else if (visitor === 'mentor') {
       const mentorAge = Math.min(72, spec.age + 11);
+      const isMaleMentor = spec.seed % 2 === 0;
       visitorOpts = {
         ...baseOpts,
         avatar: {
-          gender: spec.seed % 2 === 0 ? 'male' : 'female',
-          hair: spec.seed % 2 === 0 ? 'parted' : 'bob',
-          faceDetail: 'half_rim',
+          gender: isMaleMentor ? 'male' : 'female',
+          hair: isMaleMentor
+            ? pickComp(['slick_back', 'parted'] as const, spec.seed, 41)
+            : spec.year <= 1974
+              ? 'low_chignon'
+              : pickComp(['layered_c', 'bun', 'bob'] as const, spec.seed, 41),
+          faceDetail: isMaleMentor ? 'half_rim' : pickComp(['drop_earrings', 'pearl_earrings'] as const, spec.seed, 43),
+          hairTone: resolveCompTone(spec.seed, spec.year, 47),
+          eyeStyle: 'calm',
         },
         age: mentorAge,
         ageStage: mentorAge >= 65 ? 'senior' : mentorAge >= 50 ? 'older_adult' : 'midlife',
@@ -365,7 +431,13 @@ export function buildTemporaryVisitorNodes(
       visitorOpts = {
         ...baseOpts,
         scaleMultiplier: layout.visitorElderScale,
-        avatar: { gender: 'female', hair: 'bun', faceDetail: 'blush' },
+        avatar: {
+          gender: 'female',
+          hair: spec.year <= 1985 ? 'low_chignon' : 'bun',
+          faceDetail: 'pearl_earrings',
+          hairTone: 'espresso',
+          eyeStyle: 'gentle',
+        },
         age: motherAge,
         ageStage: motherAge >= 65 ? 'senior' : 'older_adult',
         outfit: resolveVisitorOutfit('senior_cardigan', false),
@@ -375,7 +447,13 @@ export function buildTemporaryVisitorNodes(
       const fatherAge = Math.min(88, spec.age + 29);
       visitorOpts = {
         ...baseOpts,
-        avatar: { gender: 'male', hair: 'parted', faceDetail: 'glasses' },
+        avatar: {
+          gender: 'male',
+          hair: spec.year <= 1985 ? 'slick_back' : 'parted',
+          faceDetail: 'glasses',
+          hairTone: 'jet',
+          eyeStyle: 'calm',
+        },
         age: fatherAge,
         ageStage: fatherAge >= 65 ? 'senior' : 'older_adult',
         outfit: resolveVisitorOutfit('senior_cardigan', false),
@@ -388,8 +466,10 @@ export function buildTemporaryVisitorNodes(
         scaleMultiplier: layout.visitorElderScale,
         avatar: {
           gender: childGender,
-          hair: childGender === 'female' ? 'half_up' : 'dandy',
-          faceDetail: 'blush',
+          hair: childGender === 'female' ? 'layered_c' : 'ivy_league',
+          faceDetail: childGender === 'female' ? 'lip_tint' : 'none',
+          hairTone: resolveCompTone(spec.seed, spec.year, 53),
+          eyeStyle: 'cheerful',
         },
         age: Math.max(22, spec.childAge || 25),
         ageStage: 'young_adult',

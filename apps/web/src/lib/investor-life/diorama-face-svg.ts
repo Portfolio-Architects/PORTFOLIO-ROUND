@@ -1,4 +1,5 @@
 import type {
+  AvatarEyeStyleId,
   AvatarFaceDetailId,
   AvatarGenderId,
   DioramaAgeStage,
@@ -32,6 +33,7 @@ export function buildFaceNodes(
   layer: FaceLayerPass = 'all',
   blinkRole: EyeBlinkRole = 'none',
   gender: AvatarGenderId = 'male',
+  eyeStyle: AvatarEyeStyleId = 'gentle',
 ): SvgNode[] {
   const nodes: SvgNode[] = [];
   const ink = p.faceInk;
@@ -73,8 +75,14 @@ export function buildFaceNodes(
           E(11.8 * s, -49.8, 3.4, 1.9, p.coralSoft, op),
         ]),
       );
-    } else if (faceDetail === 'mole' || faceDetail === 'eyelashes' || faceDetail === 'pearl_earrings') {
-      const op = faceDetail === 'eyelashes' ? 0.36 : faceDetail === 'mole' ? 0.34 : 0.28;
+    } else if (
+      faceDetail === 'mole' ||
+      faceDetail === 'eyelashes' ||
+      faceDetail === 'pearl_earrings' ||
+      faceDetail === 'drop_earrings' ||
+      faceDetail === 'lip_tint'
+    ) {
+      const op = faceDetail === 'eyelashes' || faceDetail === 'lip_tint' ? 0.36 : faceDetail === 'mole' ? 0.34 : 0.28;
       nodes.push(
         ...lr((s) => [
           E(11.8 * s, -49.6, 4.2, 2.2, p.coralSoft, Number((op * 0.42).toFixed(2))),
@@ -82,7 +90,7 @@ export function buildFaceNodes(
         ]),
       );
     } else if (mood !== 'stressed' && mood !== 'tired') {
-      nodes.push(...lr((s) => E(11.8 * s, -49.6, 3.6, 1.8, p.coralSoft, 0.17)));
+      nodes.push(...lr((s) => E(11.8 * s, -49.6, 3.6, 1.8, p.coralSoft, gender === 'female' ? 0.23 : 0.14)));
     }
 
     if (ageStage !== 'baby' && (fatigue === 'mild' || fatigue === 'heavy')) {
@@ -94,22 +102,35 @@ export function buildFaceNodes(
     const isFemaleNonBaby = ageStage !== 'baby' && gender === 'female';
     const isMaleNonBaby = ageStage !== 'baby' && gender === 'male';
     const browDy = hasEyewear ? -1.4 : 0;
+    const drawGenderBrows = (stressed = false, focused = false) => {
+      if (faceDetail === 'thick_brows') return;
+      if (stressed) {
+        nodes.push(...lr((s) => L(10.2 * s, -58.2 + browDy, 5.2 * s, -59.6 + browDy, ink, isFemaleNonBaby ? 1.1 : 1.45, true)));
+      } else if (focused) {
+        nodes.push(...lr((s) => L(9.8 * s, -58.8 + browDy, 4.9 * s, -58.8 + browDy, ink, isFemaleNonBaby ? 1.0 : 1.5, true)));
+      } else if (isFemaleNonBaby) {
+        const peak = eyeStyle === 'cheerful' ? -59.8 : eyeStyle === 'sharp' ? -59.2 : -59.3;
+        const outer = eyeStyle === 'sharp' ? -58.6 : -57.9;
+        nodes.push(...lr((s) => P(`M ${9.8 * s} ${outer + browDy} Q ${7.2 * s} ${peak + browDy} ${4.8 * s} ${-58.2 + browDy}`, 'none', ink, 0.95, CO(0.54))));
+      } else if (isMaleNonBaby) {
+        const yIn = eyeStyle === 'sharp' ? -58.2 : -58.7;
+        const yOut = eyeStyle === 'sharp' ? -59.1 : eyeStyle === 'cheerful' ? -58.9 : -58.5;
+        nodes.push(...lr((s) => L(10.2 * s, yOut + browDy, 4.6 * s, yIn + browDy, ink, 1.55, true, 0.78)));
+      }
+    };
 
     if (mood === 'joy') {
+      const arcPeak = eyeStyle === 'cheerful' ? -57.4 : -56.9;
       nodes.push(
-        ...lr((s) => P(`M ${9.8 * s} -53.5 Q ${7.2 * s} -57 ${4.6 * s} -53.5`, 'none', ink, 1.8, CAP)),
+        ...lr((s) => P(`M ${9.8 * s} -53.5 Q ${7.2 * s} ${arcPeak} ${4.6 * s} -53.5`, 'none', ink, isFemaleNonBaby ? 1.7 : 1.85, CAP)),
         ...lr((s) => P(`M ${10.4 * s} -51.8 Q ${9.2 * s} -51.0 ${8.0 * s} -51.6`, 'none', p.coral, 0.9, CO(0.32))),
       );
       if (isFemaleNonBaby && faceDetail !== 'eyelashes' && faceDetail !== 'sunglasses') {
-        nodes.push(...lr((s) => P(`M ${9.6 * s} -53.8 Q ${10.9 * s} -54.7 ${11.5 * s} -55.8`, 'none', ink, 1.15, CAP)));
+        nodes.push(
+          ...lr((s) => P(`M ${9.5 * s} -53.8 Q ${11.0 * s} -54.8 ${11.8 * s} -56.1`, 'none', ink, 1.25, CAP)),
+        );
       }
-      if (faceDetail !== 'thick_brows') {
-        if (isFemaleNonBaby) {
-          nodes.push(...lr((s) => P(`M ${9.8 * s} ${-58.0 + browDy} Q ${7.2 * s} ${-59.4 + browDy} ${4.8 * s} ${-58.4 + browDy}`, 'none', ink, 0.95, CO(0.45))));
-        } else if (isMaleNonBaby) {
-          nodes.push(...lr((s) => L(10.0 * s, -58.6 + browDy, 4.8 * s, -58.8 + browDy, ink, 1.35, true, 0.65)));
-        }
-      }
+      drawGenderBrows();
     } else if (mood === 'tired') {
       nodes.push(
         ...lr((s) => P(`M ${9.7 * s} -55.1 Q ${7.2 * s} -54.4 ${4.7 * s} -55.0`, 'none', ink, 0.95, CO(0.22))),
@@ -119,33 +140,70 @@ export function buildFaceNodes(
         nodes.push(...lr((s) => P(`M ${9.4 * s} -54.0 Q ${10.7 * s} -54.2 ${11.4 * s} -54.9`, 'none', ink, 1.05, CAP)));
       }
     } else {
-      const eyeR = ageStage === 'baby' ? 2.4 : 2.15;
-      const eyeNodes: SvgNode[] = [...lr((s) => C(7.2 * s, -54.2, eyeR, ink))];
-      if (isFemaleNonBaby && faceDetail !== 'eyelashes' && faceDetail !== 'sunglasses') {
-        eyeNodes.push(...lr((s) => P(`M ${8.9 * s} -54.8 Q ${10.3 * s} -55.6 ${11.1 * s} -56.6`, 'none', ink, 1.15, CAP)));
+      const eyeNodes: SvgNode[] = [];
+      if (ageStage === 'baby') {
+        eyeNodes.push(...lr((s) => C(7.2 * s, -54.2, 2.4, ink)));
+      } else if (isFemaleNonBaby) {
+        const showBaseLash = faceDetail !== 'sunglasses' && faceDetail !== 'eyelashes';
+        if (eyeStyle === 'sharp') {
+          eyeNodes.push(...lr((s) => E(7.2 * s, -54.2, 2.45, 2.0, ink)));
+          if (showBaseLash) {
+            eyeNodes.push(...lr((s) => P(`M ${4.4 * s} -54.7 Q ${7.6 * s} -56.7 ${11.6 * s} -56.7`, 'none', ink, 1.35, CAP)));
+          }
+        } else if (eyeStyle === 'cheerful') {
+          eyeNodes.push(...lr((s) => C(7.2 * s, -54.3, 2.48, ink)));
+          if (showBaseLash) {
+            eyeNodes.push(
+              ...lr((s) => P(`M ${4.7 * s} -55.3 Q ${7.4 * s} -57.5 ${10.9 * s} -56.6`, 'none', ink, 1.2, CAP)),
+              ...lr((s) => P(`M ${5.4 * s} -51.7 Q ${7.2 * s} -52.2 ${9.0 * s} -51.7`, 'none', p.coral, 0.75, CO(0.26))),
+            );
+          }
+        } else if (eyeStyle === 'calm') {
+          eyeNodes.push(...lr((s) => E(7.2 * s, -53.8, 2.25, 1.95, ink)));
+          if (showBaseLash) {
+            eyeNodes.push(...lr((s) => P(`M ${4.5 * s} -55.5 Q ${7.3 * s} -56.7 ${10.5 * s} -55.4`, 'none', ink, 1.25, CAP)));
+          }
+        } else {
+          // Female gentle: bright slightly tall oval eyes with graceful upper lash arch
+          eyeNodes.push(...lr((s) => E(7.2 * s, -54.2, 2.25, 2.45, ink)));
+          if (showBaseLash) {
+            eyeNodes.push(...lr((s) => P(`M ${4.7 * s} -55.1 Q ${7.5 * s} -57.4 ${11.1 * s} -56.4`, 'none', ink, 1.25, CAP)));
+          }
+        }
+      } else {
+        // Male non-baby eyes: distinct geometric impression without feminine lash wings
+        if (eyeStyle === 'sharp') {
+          eyeNodes.push(
+            ...lr((s) => E(7.2 * s, -54.0, 2.25, 1.72, ink)),
+            ...lr((s) => L(4.6 * s, -55.6, 10.0 * s, -55.9, ink, 1.4, true)),
+          );
+        } else if (eyeStyle === 'cheerful') {
+          eyeNodes.push(...lr((s) => C(7.2 * s, -54.3, 2.22, ink)));
+        } else if (eyeStyle === 'calm') {
+          eyeNodes.push(
+            ...lr((s) => E(7.2 * s, -53.8, 2.15, 1.65, ink)),
+            ...lr((s) => L(4.7 * s, -55.3, 9.7 * s, -55.3, ink, 1.3, true)),
+          );
+        } else {
+          eyeNodes.push(...lr((s) => C(7.2 * s, -54.2, 2.1, ink)));
+        }
       }
+
       if (fatigue === 'none') {
-        eyeNodes.push(
-          C(-6.5, -54.9, ageStage === 'baby' ? 0.78 : 0.68, p.paperWhite),
-          C(7.9, -54.9, ageStage === 'baby' ? 0.78 : 0.68, p.paperWhite),
-          C(-7.8, -53.4, 0.36, p.paperWhite, 0.76),
-          C(6.6, -53.4, 0.36, p.paperWhite, 0.76),
-        );
+        const hiR = ageStage === 'baby' ? 0.78 : isFemaleNonBaby ? (eyeStyle === 'cheerful' ? 0.92 : 0.8) : eyeStyle === 'cheerful' ? 0.74 : 0.62;
+        const hiY = eyeStyle === 'calm' && ageStage !== 'baby' ? -54.3 : -54.9;
+        eyeNodes.push(C(-6.5, hiY, hiR, p.paperWhite), C(7.9, hiY, hiR, p.paperWhite));
+        if (ageStage === 'baby' || isFemaleNonBaby || eyeStyle === 'cheerful') {
+          eyeNodes.push(
+            C(-7.8, -53.3, isFemaleNonBaby ? 0.42 : 0.36, p.paperWhite, 0.78),
+            C(6.6, -53.3, isFemaleNonBaby ? 0.42 : 0.36, p.paperWhite, 0.78),
+          );
+        }
       } else if (fatigue === 'mild') {
         eyeNodes.push(C(-6.5, -54.9, 0.5, p.paperWhite, 0.7), C(7.9, -54.9, 0.5, p.paperWhite, 0.7));
       }
       nodes.push(blinkRole !== 'none' ? G({ 'data-il-eye-blink': blinkRole }, eyeNodes) : G('', eyeNodes));
-      if (mood === 'stressed' && faceDetail !== 'thick_brows') {
-        nodes.push(...lr((s) => L(10.2 * s, -58.2 + browDy, 5.2 * s, -59.6 + browDy, ink, 1.35, true)));
-      } else if (mood === 'focused' && faceDetail !== 'thick_brows') {
-        nodes.push(...lr((s) => L(9.8 * s, -58.8 + browDy, 5.0 * s, -58.8 + browDy, ink, isFemaleNonBaby ? 1.05 : 1.35, true)));
-      } else if (faceDetail !== 'thick_brows') {
-        if (isFemaleNonBaby) {
-          nodes.push(...lr((s) => P(`M ${9.8 * s} ${-57.8 + browDy} Q ${7.2 * s} ${-59.1 + browDy} ${4.8 * s} ${-58.2 + browDy}`, 'none', ink, 0.95, CO(0.45))));
-        } else if (isMaleNonBaby) {
-          nodes.push(...lr((s) => L(10.0 * s, -58.5 + browDy, 4.8 * s, -58.7 + browDy, ink, 1.35, true, 0.68)));
-        }
-      }
+      drawGenderBrows(mood === 'stressed', mood === 'focused');
     }
 
     if (ageStage !== 'baby' && faceDetail !== 'mustache') {
@@ -165,10 +223,20 @@ export function buildFaceNodes(
     }
 
     const hasMustache = faceDetail === 'mustache';
+    const mw = isFemaleNonBaby ? 3.0 : 3.5;
+    if (faceDetail === 'lip_tint' && ageStage !== 'baby') {
+      const ly = mood === 'stressed' ? -47.0 : mood === 'tired' ? -46.8 : -45.9;
+      nodes.push(
+        E(0, ly, 2.45, 1.0, p.coral, 0.78),
+        C(-0.8, Number((ly - 0.2).toFixed(1)), 0.38, p.paperWhite, 0.72),
+      );
+    } else if (isFemaleNonBaby && (mood === 'calm' || mood === 'joy' || mood === 'focused')) {
+      nodes.push(E(0, mood === 'joy' ? -45.7 : -46.1, 1.9, 0.72, p.coralSoft, 0.42));
+    }
     if (mood === 'stressed') {
       nodes.push(
         P(
-          hasMustache ? 'M -3.2 -45.4 Q 0 -47.6 3.2 -45.4' : 'M -3.2 -46.8 Q 0 -49 3.2 -46.8',
+          hasMustache ? 'M -3.2 -45.4 Q 0 -47.6 3.2 -45.4' : `M ${-mw} -46.8 Q 0 -49 ${mw} -46.8`,
           'none',
           ink,
           1.65,
@@ -179,9 +247,10 @@ export function buildFaceNodes(
       const my = hasMustache ? -46 : -47.2;
       nodes.push(L(-2.8, my, 2.8, my, ink, 1.6, true));
     } else if (mood === 'joy') {
+      const jw = isFemaleNonBaby ? 3.8 : 4.2;
       nodes.push(
         P(
-          hasMustache ? 'M -3.8 -46.6 Q 0 -43.0 3.8 -46.6' : 'M -4.2 -48.2 Q 0 -44.2 4.2 -48.2',
+          hasMustache ? 'M -3.8 -46.6 Q 0 -43.0 3.8 -46.6' : `M ${-jw} -48.2 Q 0 -44.2 ${jw} -48.2`,
           'none',
           ink,
           1.7,
@@ -191,13 +260,23 @@ export function buildFaceNodes(
     } else {
       nodes.push(
         P(
-          hasMustache ? 'M -3.2 -46.5 Q 0 -44.0 3.2 -46.5' : 'M -3.4 -48 Q 0 -45.3 3.4 -48',
+          hasMustache ? 'M -3.2 -46.5 Q 0 -44.0 3.2 -46.5' : `M ${-mw} -48 Q 0 -45.3 ${mw} -48`,
           'none',
           ink,
           1.65,
           CAP,
         ),
       );
+    }
+    if (
+      isMaleNonBaby &&
+      ageStage !== 'child' &&
+      ageStage !== 'teen' &&
+      faceDetail !== 'beard' &&
+      faceDetail !== 'stubble' &&
+      faceDetail !== 'goatee'
+    ) {
+      nodes.push(P('M -2.2 -40.3 Q 0 -39.6 2.2 -40.3', 'none', ink, 0.85, CO(0.18)));
     }
 
     switch (faceDetail) {
@@ -238,6 +317,24 @@ export function buildFaceNodes(
             1.3,
             J,
           ),
+        );
+        break;
+      case 'goatee':
+        nodes.push(
+          L(-1.2, -43.7, 1.2, -43.7, ink, 1.3, true),
+          P(
+            'M -4.2 -42.4 C -4.0 -38.4 -2.2 -37.2 0 -37.2 C 2.2 -37.2 4.0 -38.4 4.2 -42.4 Q 0 -41.0 -4.2 -42.4 Z',
+            hairFill,
+            ink,
+            1.15,
+            J,
+          ),
+        );
+        break;
+      case 'brow_scar':
+        nodes.push(
+          L(6.2, -59.6, 8.1, -56.4, p.coralSoft, 1.45, true),
+          L(6.4, -59.5, 7.9, -56.5, ink, 0.65, true, 0.45),
         );
         break;
       case 'eyelashes': {
@@ -330,6 +427,21 @@ export function buildFaceNodes(
       case 'hoop_earrings':
         nodes.push(...lr((s) => [C(20.4 * s, -50.2, 2.6, 'none', p.ochre, 1.75), C(19.4 * s, -52.5, 0.9, ink)]));
         break;
+      case 'drop_earrings':
+        nodes.push(
+          ...lr((s) => [
+            L(19.6 * s, -51.8, 19.6 * s, -49.0, p.ochre, 1.25, true),
+            E(19.6 * s, -47.2, 1.75, 2.4, p.paperWhite, ink, 1.1),
+            C(19.1 * s, -47.9, 0.55, p.coralSoft),
+          ]),
+        );
+        break;
+      case 'ear_stud':
+        nodes.push(
+          C(-19.5, -52.2, 1.55, p.paperWhite, ink, 1.05),
+          C(-19.9, -52.6, 0.48, p.ochre),
+        );
+        break;
       case 'hairpin':
         nodes.push(
           G('translate(11.6, -66.8) rotate(18)', [
@@ -337,6 +449,13 @@ export function buildFaceNodes(
             C(-2.0, 0, 0.9, p.paperWhite),
             C(1.3, 0, 0.9, p.paperWhite),
           ]),
+        );
+        break;
+      case 'hairband':
+        nodes.push(
+          P('M -18.2 -61.8 C -15.4 -76.2 15.4 -76.2 18.2 -61.8', 'none', ink, 3.6, CAP),
+          P('M -18.2 -61.8 C -15.4 -76.2 15.4 -76.2 18.2 -61.8', 'none', p.coral, 2.1, CAP),
+          C(12.2, -69.6, 2.1, p.coralSoft, ink, 1.0),
         );
         break;
       default:

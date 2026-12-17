@@ -25,6 +25,7 @@ import * as dioramaBuilder from '../src/lib/investor-life/diorama-svg-builder.js
 import * as dioramaPrimitives from '../src/lib/investor-life/diorama-svg-primitives.js';
 import * as habitTracesMod from '../src/lib/investor-life/habit-traces.js';
 import * as birthMod from '../src/lib/investor-life/birth.js';
+import * as birthBackdrop from '../src/lib/investor-life/birth-backdrop.js';
 import * as choiceHelpers from '../src/lib/investor-life/choice-helpers.js';
 import { ENDING_IDS } from '../src/lib/investor-life/ending-ids.js';
 import { INVESTOR_LIFE_ENDINGS } from '../src/lib/investor-life/endings.js';
@@ -1085,7 +1086,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     // and produce 100% identical outputs to originals once copy table loads.
     const investorLifeDir = sharedInvestorLifeDir;
     const manifest = getSharedManifest();
-    expect(manifest.playProseFiles).toHaveLength(5);
+    expect(manifest.playProseFiles).toHaveLength(8);
     expect(manifest.totalPlayProseExtracted).toBeGreaterThan(150);
 
     const compilePlayMod = (fileName: string) => {
@@ -1104,6 +1105,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       const mod = { exports: {} as Record<string, unknown> };
       const fakeRequire = (spec: string) => {
         if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth-backdrop')) return birthBackdrop;
         if (spec.includes('birth')) return birthMod;
         if (spec.includes('era-context')) return eraContext;
         if (spec.includes('status-axes')) return statusAxes;
@@ -1131,6 +1133,8 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     let compiledHubCareer: Record<string, unknown>;
     let compiledHubRelations: Record<string, unknown>;
     let compiledResultBuilder: Record<string, unknown>;
+    let compiledStoryImmersion: Record<string, unknown>;
+    let compiledRelationships: Record<string, unknown>;
     try {
       // Module evaluation MUST NOT touch __ilText when table is unloaded
       compiledOpenEnding = compilePlayMod('open-ending.ts');
@@ -1138,6 +1142,8 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       compiledHubCareer = compilePlayMod('hub-actions-career-assets.ts');
       compiledHubRelations = compilePlayMod('hub-actions-relations-growth.ts');
       compiledResultBuilder = compilePlayMod('result-builder.ts');
+      compiledStoryImmersion = compilePlayMod('story-immersion.ts');
+      compiledRelationships = compilePlayMod('relationships.ts');
 
       registerEventCopyTable(manifest.table);
 
@@ -1182,6 +1188,22 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
         compiledResultBuilder.buildButterflyReport as typeof resultBuilderMod.buildButterflyReport;
       expect(compButterfly(adultState)).toEqual(resultBuilderMod.buildButterflyReport(adultState));
       expect(compButterfly(seniorState)).toEqual(resultBuilderMod.buildButterflyReport(seniorState));
+
+      const compForeshadow =
+        compiledStoryImmersion.deriveActiveForeshadowing as typeof storyImmersion.deriveActiveForeshadowing;
+      for (const schedId of storyImmersion.SCHEDULED_FORESHADOW_KEYS) {
+        const probe = {
+          ...adultState,
+          year: 2024,
+          scheduledEvents: [{ arcId: 'test_arc', eventId: schedId, targetAge: 36, maxAge: 40 }],
+        };
+        expect(compForeshadow(probe)).toEqual(storyImmersion.deriveActiveForeshadowing(probe));
+      }
+      const compInitRel =
+        compiledRelationships.createInitialRelationships as typeof relationships.createInitialRelationships;
+      expect(compInitRel(adultState.profile)).toEqual(
+        relationships.createInitialRelationships(adultState.profile),
+      );
 
       const compGetHub = compiledHubViews.getAvailableHubActions as typeof hubActionsViews.getAvailableHubActions;
       const adultActions = hubActionsViews.getAvailableHubActions(adultState);
@@ -1235,6 +1257,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       const mod = { exports: {} as Record<string, unknown> };
       const fakeRequire = (spec: string) => {
         if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth-backdrop')) return birthBackdrop;
         if (spec.includes('birth')) return birthMod;
         if (spec.includes('relationships')) return relationships;
         if (spec.includes('story-immersion')) return storyImmersion;
@@ -1451,6 +1474,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       const chMod = { exports: {} as Record<string, unknown> };
       const fakeReq = (spec: string) => {
         if (spec.includes('event-copy-runtime')) return { __ilText };
+        if (spec.includes('birth-backdrop')) return birthBackdrop;
         if (spec.includes('birth')) return birthMod;
         if (spec.includes('status-axes')) return statusAxes;
         if (spec.includes('types')) return {};

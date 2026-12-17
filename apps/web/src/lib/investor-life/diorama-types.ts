@@ -12,6 +12,9 @@ export type AvatarHairId =
   | 'curly'
   | 'wolf'
   | 'buzz'
+  | 'slick_back'
+  | 'ivy_league'
+  | 'mullet'
   | 'bob'
   | 'long'
   | 'wavy_long'
@@ -20,7 +23,10 @@ export type AvatarHairId =
   | 'bun'
   | 'twin_tails'
   | 'braid'
-  | 'pixie';
+  | 'pixie'
+  | 'layered_c'
+  | 'hime_cut'
+  | 'low_chignon';
 
 export type AvatarFaceDetailId =
   | 'none'
@@ -28,7 +34,10 @@ export type AvatarFaceDetailId =
   | 'eyelashes'
   | 'pearl_earrings'
   | 'hoop_earrings'
+  | 'drop_earrings'
+  | 'lip_tint'
   | 'hairpin'
+  | 'hairband'
   | 'glasses'
   | 'horn_glasses'
   | 'half_rim'
@@ -37,14 +46,22 @@ export type AvatarFaceDetailId =
   | 'stubble'
   | 'mustache'
   | 'beard'
+  | 'goatee'
+  | 'brow_scar'
+  | 'ear_stud'
   | 'freckles'
   | 'mole'
   | 'bandaid';
+
+export type AvatarHairToneId = 'jet' | 'espresso' | 'chestnut' | 'ash';
+export type AvatarEyeStyleId = 'gentle' | 'sharp' | 'cheerful' | 'calm';
 
 export interface AvatarCustomization {
   gender: AvatarGenderId;
   hair: AvatarHairId;
   faceDetail: AvatarFaceDetailId;
+  hairTone?: AvatarHairToneId;
+  eyeStyle?: AvatarEyeStyleId;
 }
 
 export type CountryId = 'kr' | 'us' | 'jp' | 'eu' | 'em';
@@ -94,6 +111,8 @@ export interface EvolvedAppearanceState {
   careerKey: CareerId;
   hair: AvatarHairId;
   faceDetail: AvatarFaceDetailId;
+  hairTone?: AvatarHairToneId;
+  eyeStyle?: AvatarEyeStyleId;
   archetype: AppearanceArchetypeId;
   summaryNote?: string;
 }

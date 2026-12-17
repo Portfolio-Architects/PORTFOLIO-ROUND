@@ -3,18 +3,21 @@ import path from 'node:path';
 import ts from 'typescript';
 
 export const INVESTOR_LIFE_PLAY_PROSE_FILE_RE =
-  /\/lib\/investor-life\/(?:open-ending|hub-actions-views|hub-actions-career-assets|hub-actions-relations-growth|result-builder)\.ts$/;
+  /\/lib\/investor-life\/(?:open-ending|hub-actions-views|hub-actions-career-assets|hub-actions-relations-growth|result-builder|story-immersion|relationships|engine-core)\.ts$/;
 
 export const PLAY_PROSE_FILE_NAMES = [
+  'engine-core.ts',
   'hub-actions-career-assets.ts',
   'hub-actions-relations-growth.ts',
   'hub-actions-views.ts',
   'open-ending.ts',
+  'relationships.ts',
   'result-builder.ts',
+  'story-immersion.ts',
 ];
 
-export const MIN_PLAY_PROSE_LENGTH = 10;
-export const MIN_PLAY_TEMPLATE_SEGMENT_LENGTH = 12;
+export const MIN_PLAY_PROSE_LENGTH = 6;
+export const MIN_PLAY_TEMPLATE_SEGMENT_LENGTH = 8;
 const HANGUL_SYLLABLE_RE = /[\uac00-\ud7a3]/g;
 const SHARED_EVENT_STR_RE = /^[a-zA-Z0-9_]{5,40}$/;
 

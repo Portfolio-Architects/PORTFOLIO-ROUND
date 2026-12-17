@@ -86,6 +86,9 @@ export const DIORAMA_PALETTE_KEYS = [
   'skylineNear',
   'skin',
   'hairDark',
+  'hairJet',
+  'hairChestnut',
+  'hairAsh',
   'hairMid',
   'hairSilver',
   'hairBio',
@@ -103,7 +106,7 @@ export const DIORAMA_PALETTE_KEYS = [
   'windowFrame',
 ];
 
-const SHORT_CODES = 'abcdefghijklmnopqrstuvwxyzABCDEF';
+const SHORT_CODES = 'abcdefghijklmnopqrstuvwxyzABCDEFGHI';
 
 export const DIORAMA_PALETTE_KEY_TO_SHORT = Object.fromEntries(
   DIORAMA_PALETTE_KEYS.map((k, i) => [k, SHORT_CODES[i]]),

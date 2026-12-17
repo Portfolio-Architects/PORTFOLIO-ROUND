@@ -39,6 +39,9 @@ export interface DioramaPalette {
   skylineNear: string;
   skin: string;
   hairDark: string;
+  hairJet: string;
+  hairChestnut: string;
+  hairAsh: string;
   hairMid: string;
   hairSilver: string;
   hairBio: string;
@@ -74,6 +77,9 @@ export const DIORAMA_LIGHT_PALETTE: Readonly<DioramaPalette> = {
   skylineNear: '#94A0A9',
   skin: '#FCECE1',
   hairDark: '#3A322C',
+  hairJet: '#282523',
+  hairChestnut: '#634331',
+  hairAsh: '#554E49',
   hairMid: '#766F67',
   hairSilver: '#CCC6BC',
   hairBio: '#E4E1DA',
