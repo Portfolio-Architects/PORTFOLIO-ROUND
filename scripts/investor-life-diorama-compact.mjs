@@ -4,7 +4,7 @@ export const DIORAMA_PALETTE_COMPACT_FILE_RE =
   /\/lib\/investor-life\/diorama-(?!types\.ts$|album\.ts$)[^/]+\.ts$/;
 
 export const DIORAMA_SHARED_STRINGS_FILE_RE =
-  /\/lib\/investor-life\/diorama-(?:character-poses|crowd-svg|habit-props-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life)\.ts$/;
+  /\/lib\/investor-life\/diorama-(?:character-poses|crowd-svg|habit-props-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|venues-edu-lab|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life)\.ts$/;
 
 export const DIORAMA_STRINGS_VIRTUAL_ID = '\0il-diorama-strings';
 

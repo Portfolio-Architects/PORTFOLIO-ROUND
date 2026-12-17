@@ -1,5 +1,9 @@
 import type { DioramaSceneSpec } from './avatar-diorama.js';
 import {
+  buildPlayingNurseryPropsNodes,
+  buildPlayingNurseryWallNodes,
+} from './diorama-nursery-svg.js';
+import {
   SVG_CAP as CAP,
   SVG_JOIN as J,
   svgCirc as C,
@@ -9,6 +13,7 @@ import {
   svgPath as P,
   svgPoly as Y,
   svgRect as R,
+  svgUrl,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -32,22 +37,23 @@ export { buildHabitTracePropsNodes } from './diorama-habit-props-svg.js';
 /**
  * Left wall decor reflecting Asset Tier & Investment Stance (Axis 2).
  */
-export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPalette): SvgNode[] {
+export function buildAssetStanceWallNodes(
+  spec: DioramaSceneSpec,
+  p: DioramaPalette,
+  defsPrefix?: string,
+): SvgNode[] {
   const ink = p.ink;
   const nodes: SvgNode[] = [];
+  const sheen = (w: number, h: number, rx = 2): SvgNode[] =>
+    defsPrefix ? [R(0, 0, w, h, svgUrl(defsPrefix, 'glass-sheen'), 0.42, rx)] : [];
 
   if (spec.ageStage === 'baby') {
-    return [
-      T(54, 92, [
-        R(0, 0, 88, 64, p.cardSurface, ink, 1.8, 3),
-        C(28, 26, 10, p.ochre, ink, 1.2),
-        P('M 40 44 C 45 34 62 34 68 44 C 75 44 75 52 66 52 L 42 52 Z', p.skyClear, ink, 1.2),
-      ]),
-    ];
+    return buildPlayingNurseryWallNodes(spec, p, defsPrefix);
   }
 
   if (spec.stanceId === 'real_estate' || spec.housing === 'owner') {
     nodes.push(
+      R(51, 90, 96, 66, p.faceInk, 0.1, 2),
       spec.year < 1966
         ? T(48, 86, buildHanokDeedFrameNodes(96, 66, p))
         : spec.year < 1975
@@ -61,10 +67,12 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
               L(32, 20, 46, 20, p.coral, 2.0, true),
               L(40, 20, 40, 26, p.coral, 1.7, true),
               L(44, 20, 44, 24, p.coral, 1.7, true),
+              ...sheen(96, 66),
             ]),
     );
   } else if (spec.year >= 1975 && (spec.stanceId === 'aggressive' || spec.career === 'fulltime_trader')) {
     nodes.push(
+      R(47, 90, 104, 68, p.faceInk, 0.12, 3),
       spec.year < 1985
         ? // 1975~1984 paper-floor era: framed hand-plotted paper quotation ledger board (no backlit LCD monitor before 1985)
           T(44, 86, [
@@ -82,21 +90,26 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
             Y('12,48 28,36 42,42 58,22 74,28 92,14', p.coral, 2.3, true, true),
             L(12, 54, 42, 54, p.sage, 2.2, true),
             L(52, 54, 88, 54, p.ochre, 2.2, true),
+            ...sheen(104, 68, 3),
           ]),
     );
   } else if (spec.year >= 1975 && (spec.stanceId === 'compound' || spec.netWorthMan >= 15_000)) {
     nodes.push(
+      R(51, 90, 96, 66, p.faceInk, 0.1, 2),
       T(48, 86, [
         R(0, 0, 96, 66, p.cardSurface, ink, 1.8, 2),
         L(12, 52, 84, 52, p.inkSoft, 1.2),
         P('M 14 48 Q 42 46 60 32 T 84 14', 'none', p.coral, 2.4, CAP),
         C(84, 14, 3.2, p.coral),
+        ...sheen(96, 66),
       ]),
     );
   } else if (spec.stanceId === 'saver') {
     nodes.push(
+      C(98, 123, 24.5, p.faceInk, 0.11),
       T(68, 92, [
         C(28, 28, 24, p.cardSurface, ink, 1.9),
+        C(28, 28, 19.5, 'none', p.floorLine, 0.9),
         L(28, 28, 28, 14, ink, 1.8, true),
         L(28, 28, 39, 28, p.coral, 1.7, true),
         C(28, 28, 2.2, ink),
@@ -104,10 +117,12 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
     );
   } else {
     nodes.push(
+      R(55, 94, 88, 62, p.faceInk, 0.1, 2),
       T(52, 90, [
         R(0, 0, 88, 62, p.cardSurface, ink, 1.7, 2),
         C(64, 20, 7, p.ochre),
         P('M 8 52 L 32 28 L 52 44 L 68 32 L 80 52 Z', p.sageSoft, ink, 1.2, J),
+        ...sheen(88, 62),
       ]),
     );
   }
@@ -115,12 +130,14 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
   // Tech / Founder whiteboard (only in 1975+ modern/future eras; never in pre-1975 homes)
   if (spec.year >= 1975 && (spec.career === 'tech_it' || spec.career === 'startup_founder')) {
     nodes.push(
+      R(49, 170, 100, 52, p.faceInk, 0.1, 2),
       T(46, 166, [
         R(0, 0, 100, 52, p.cardSurface, ink, 1.6, 2),
         R(10, 10, 16, 14, p.ochreSoft, ink, 1.0),
         R(32, 10, 16, 14, p.coralSoft, ink, 1.0),
         R(54, 10, 16, 14, p.sageSoft, ink, 1.0),
         Y('12,40 34,34 56,38 86,28', p.slate, 1.6),
+        ...sheen(100, 52),
       ]),
     );
   }
@@ -131,7 +148,11 @@ export function buildAssetStanceWallNodes(spec: DioramaSceneSpec, p: DioramaPale
 /**
  * Right wall decor reflecting Family / Relationships vs Solo Studio (Axis 4).
  */
-export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette): SvgNode[] {
+export function buildFamilyWallNodes(
+  spec: DioramaSceneSpec,
+  p: DioramaPalette,
+  defsPrefix?: string,
+): SvgNode[] {
   const ink = p.ink;
   const nodes: SvgNode[] = [];
   const hasFamilyPhoto = spec.hasPartnerInHome || spec.hasYoungChild || spec.hasAdultChild;
@@ -143,6 +164,7 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
     const leftCx = memberCount >= 3 ? 28 : isSingleParentWithChild ? 35 : 34;
     const leftShoulderPath = memberCount >= 3 ? 'M 19 52 C 19 38 37 38 37 52 Z' : isSingleParentWithChild ? 'M 25 52 C 25 38 45 38 45 52 Z' : 'M 24 52 C 24 38 44 38 44 52 Z';
     nodes.push(
+      R(577, 92, 92, 64, p.faceInk, 0.1, 2),
       T(574, 88, [
         R(0, 0, 92, 64, p.cardSurface, ink, 1.8, 2),
         R(6, 6, 80, 52, p.ochreSoft, p.ochre, 0.85, undefined, { fillOpacity: 0.5, strokeOpacity: 0.36 }),
@@ -159,11 +181,13 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
             ? [C(59, 31, 5.8, p.skin, ink, 1.15), P('M 51 52 C 51 40.5 67 40.5 67 52 Z', p.sageSoft, ink, 1.15)]
             : [C(45, 36, 5.2, p.skin, ink, 1.15), P('M 38 52 C 38 43 52 43 52 52 Z', p.sageSoft, ink, 1.15)]
           : []),
+        ...(defsPrefix ? [R(0, 0, 92, 64, svgUrl(defsPrefix, 'glass-sheen'), 0.4, 2)] : []),
       ]),
     );
 
     if (spec.hasAdultChild && (spec.ageStage === 'older_adult' || spec.ageStage === 'senior' || spec.ageStage === 'bio_longevity')) {
       nodes.push(
+        R(593, 166, 60, 42, p.faceInk, 0.1, 2),
         T(590, 162, [
           R(0, 0, 60, 42, p.cardSurface, p.ochre, 1.8, 2),
           R(5, 5, 50, 32, p.ochreSoft, p.ochre, 0.85, undefined, { fillOpacity: 0.5, strokeOpacity: 0.4 }),
@@ -171,6 +195,7 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
           P('M 12 34 C 12 22.5 30 22.5 30 34 Z', p.sageSoft, ink, 1.15),
           C(41, 21, 3.9, p.skin, ink, 1.1),
           P('M 34 34 C 34 25.5 48 25.5 48 34 Z', p.coralSoft, ink, 1.1),
+          ...(defsPrefix ? [R(0, 0, 60, 42, svgUrl(defsPrefix, 'glass-sheen'), 0.38, 2)] : []),
         ]),
       );
     }
@@ -178,11 +203,13 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
     // Era-authentic hanok wooden shelf with traditional porcelain moon jar & rolled calligraphy scrolls
     nodes.push(
       T(572, 118, [
+        R(2, 31, 96, 4.5, p.faceInk, 0.12, 1),
         R(0, 24, 96, 7, p.windowFrame, ink, 1.5, 1.5, 0.65),
         R(10, 14, 30, 10, p.ochreSoft, ink, 1.2, 4),
         L(16, 14, 16, 24, p.coral, 1.4),
         L(34, 14, 34, 24, p.coral, 1.4),
         E(62, 14, 11, 10, p.cardSurface, ink, 1.35),
+        P('M 55 11 Q 58 7 63 8', 'none', p.paperWhite, 1.2, CAP),
         R(56, 3, 12, 3.5, p.cardSurface, ink, 1.2, 1),
         E(83, 16, 6.5, 8, p.sageSoft, ink, 1.25),
         R(80, 7, 6, 3, p.sageSoft, ink, 1.1, 1),
@@ -196,13 +223,16 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
         R(12, 6, 12, 18, p.skyBio, p.sage, 1.2, 5),
         L(18, 22, 18, 12, p.sage, 1.5, true),
         R(32, 10, 18, 14, p.cardSurface, p.sage, 1.2, 3),
-        C(72, 11, 10, p.skyBio, p.sage, 1.4, 0.78),
-        C(72, 11, 4, p.coral, 0.8),
+        G({ 'data-il-amb-glow': 'true' }, [
+          C(72, 11, 10, p.skyBio, p.sage, 1.4, 0.78),
+          C(72, 11, 4, p.coral, 0.8),
+        ]),
       ]),
     );
   } else {
     nodes.push(
       T(572, 118, [
+        R(2, 31, 96, 4.5, p.faceInk, 0.11, 1),
         R(0, 24, 96, 7, p.ochreSoft, ink, 1.6, 1.5),
         R(10, 4, 10, 20, p.slateSoft, ink, 1.2),
         R(22, 7, 9, 17, p.coralSoft, ink, 1.2),
@@ -219,33 +249,28 @@ export function buildFamilyWallNodes(spec: DioramaSceneSpec, p: DioramaPalette):
 /**
  * Left Furniture & Workspace Zone reflecting Career & Age Stage (Axis 1).
  */
-export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPalette): SvgNode[] {
+export function buildCareerWorkspaceNodes(
+  spec: DioramaSceneSpec,
+  p: DioramaPalette,
+  defsPrefix?: string,
+): SvgNode[] {
   const ink = p.ink;
   const sw = 1.9;
+  const gsh = (cx: number, cy: number, rx: number, ry: number): SvgNode =>
+    defsPrefix ? E(cx, cy, rx, ry, svgUrl(defsPrefix, 'ground-sh')) : E(cx, cy, rx, ry, p.faceInk, 0.12);
 
   if (spec.ageStage === 'baby') {
-    return [
-      T(48, 306, [
-        E(76, 62, 74, 18, p.ochreSoft, ink, 1.4, 0.72),
-        R(18, 30, 26, 26, p.coralSoft, ink, sw, 3),
-        R(48, 30, 26, 26, p.sageSoft, ink, sw, 3),
-        R(33, 4, 26, 26, p.ochre, ink, sw, 3),
-        P(
-          'M 86 52 Q 102 44 116 52 Q 130 44 146 52 L 142 62 Q 130 55 116 62 Q 102 55 90 62 Z',
-          p.cardSurface,
-          ink,
-          1.6,
-        ),
-      ]),
-    ];
+    return buildPlayingNurseryPropsNodes(spec, p, defsPrefix);
   }
 
   if (spec.ageStage === 'child' || spec.ageStage === 'teen') {
     const piggyFill = spec.hasSavingHabit ? p.coralSoft : p.cardSurface;
     const piggyInk = spec.hasSavingHabit ? p.faceInk : ink;
     return [
+      gsh(117, 394, 78, 9),
       T(38, 258, [
         R(0, 58, 158, 12, p.ochreSoft, ink, sw, 2),
+        L(4, 61, 154, 61, p.paperWhite, 1.0, true, 0.35),
         R(12, 70, 10, 64, p.wallAlt, ink, 1.7),
         R(136, 70, 10, 64, p.wallAlt, ink, 1.7),
         R(14, 44, 42, 14, p.slateSoft, ink, 1.5, 1.5),
@@ -273,6 +298,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
   if (spec.ageStage === 'senior' || spec.ageStage === 'bio_longevity' || spec.career === 'retired') {
     if (spec.roomTier === 'bio_sanctuary') {
       return [
+        gsh(118, 394, 72, 9),
         T(42, 266, [
           R(8, 54, 140, 11, p.sageSoft, ink, sw, 5),
           L(30, 65, 30, 126, ink, 2.0),
@@ -284,6 +310,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
       ];
     }
     return [
+      gsh(118, 398, 42, 8),
       T(44, 286, [
         E(74, 48, 68, 14, p.ochreSoft, ink, sw),
         R(67, 62, 14, 48, p.wallAlt, ink, 1.7),
@@ -293,12 +320,17 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
         P('M 70 34 L 78 28', 'none', ink, 1.7, CAP),
         R(88, 34, 12, 11, p.cardSurface, ink, 1.4, 2),
         R(106, 34, 12, 11, p.coralSoft, ink, 1.4, 2),
+        G({ 'data-il-pose-motion': 'mug_steam' }, [
+          P('M 94 31 Q 93 26 95 23', 'none', p.ochre, 1.0, CAP),
+          P('M 112 31 Q 113 26 111 23', 'none', p.ochre, 1.0, CAP),
+        ]),
       ]),
     ];
   }
 
   const deskBase: SvgNode[] = [
     R(0, 58, 154, 12, spec.eraTier === 'future' ? p.sageSoft : p.ochreSoft, ink, sw, spec.eraTier === 'future' ? 5 : 2),
+    L(4, 61, 150, 61, p.paperWhite, 1.0, true, 0.34),
     R(10, 70, 12, 64, p.wallAlt, ink, 1.7),
     R(132, 70, 12, 64, p.wallAlt, ink, 1.7),
   ];
@@ -431,7 +463,7 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
       ]
     : [];
 
-  return [T(40, 258, [...deskBase, ...hardware, ...stressDeskCups])];
+  return [gsh(117, 394, 78, 9), T(40, 258, [...deskBase, ...hardware, ...stressDeskCups])];
 }
 
 /**
@@ -440,14 +472,18 @@ export function buildCareerWorkspaceNodes(spec: DioramaSceneSpec, p: DioramaPale
 export function buildRightFurnitureAndWellnessNodes(
   spec: DioramaSceneSpec,
   p: DioramaPalette,
+  defsPrefix?: string,
 ): SvgNode[] {
   const ink = p.ink;
   const sw = 1.9;
   const nodes: SvgNode[] = [];
   const leafFill = spec.isStrainedRoom ? p.ochreSoft : p.sage;
+  const gsh = (cx: number, cy: number, rx: number, ry: number): SvgNode =>
+    defsPrefix ? E(cx, cy, rx, ry, svgUrl(defsPrefix, 'ground-sh')) : E(cx, cy, rx, ry, p.faceInk, 0.12);
 
   if (spec.roomTier === 'bio_sanctuary') {
     nodes.push(
+      gsh(603, 388, 56, 9),
       T(546, 224, buildBioPodNodes(p, leafFill, p.sageSoft, ink)),
     );
   } else if (spec.roomTier === 'penthouse_estate' || (spec.year >= 1975 && spec.netWorthMan >= 60_000)) {
@@ -455,18 +491,20 @@ export function buildRightFurnitureAndWellnessNodes(
     const isWarmEvening =
       spec.reaction?.lighting === 'cozy_lamp' || spec.reaction?.lighting === 'night_study';
     nodes.push(
+      gsh(578, 388, 22, 6.5),
+      gsh(635, 388, 24, 7),
       spec.eraTier === 'future'
         ? T(556, 206, [
             // 2027~2055 AI-era architectural floor light pillar & hydroponic glass-column tree
-            ...(isWarmEvening ? [E(20, 96, 26, 78, p.ochre, 0.1)] : []),
+            ...(isWarmEvening ? [G({ 'data-il-amb-glow': 'true' }, [E(20, 96, 28, 80, defsPrefix ? svgUrl(defsPrefix, 'lamp-halo') : p.ochre, defsPrefix ? 0.52 : 0.1)])] : []),
             R(11, 22, 18, 158, p.skyBio, p.sage, 1.6, 9, 0.56),
             L(20, 34, 20, 168, p.lamp, 2.8, true, isWarmEvening ? 0.95 : 0.72),
             E(20, 180, 16, 4.5, p.sageSoft, p.sage, 1.3),
             ...buildHydroponicPlanterNodes(54, 60, 46, 180, p, leafFill, 88, 1.7, 0.58, 2),
           ])
         : T(556, 206, [
-            ...(isWarmEvening ? [P('M 6 44 L 38 44 L 52 178 L -8 178 Z', p.ochre, 0.1)] : []),
-            E(22, 46, 19, 5, p.ochre, isWarmEvening ? 0.24 : 0.16),
+            ...(isWarmEvening ? [P('M 6 44 L 38 44 L 52 178 L -8 178 Z', defsPrefix ? svgUrl(defsPrefix, 'beam-warm') : p.ochre, defsPrefix ? 0.52 : 0.1)] : []),
+            G({ 'data-il-amb-glow': 'true' }, [E(22, 46, 24, 8, defsPrefix ? svgUrl(defsPrefix, 'lamp-halo') : p.ochre, defsPrefix ? (isWarmEvening ? 0.78 : 0.45) : (isWarmEvening ? 0.24 : 0.16))]),
             L(22, 40, 22, 180, ink, 2.4),
             L(4, 180, 40, 180, ink, 2.4, true),
             P('M 2 44 L 12 14 L 32 14 L 42 44 Z', p.lamp, ink, sw, J),
@@ -475,22 +513,28 @@ export function buildRightFurnitureAndWellnessNodes(
     );
   } else if (spec.roomTier === 'hanok_floor') {
     nodes.push(
+      gsh(605, 386, 66, 9),
       T(544, 272, [
         R(0, 44, 122, 68, p.wallAlt, null, 2),
         R(0, 44, 122, 68, p.ochre, ink, sw, 2, 0.45),
+        ...(defsPrefix ? [R(0, 44, 122, 68, svgUrl(defsPrefix, 'char-shade'), 0.65, 2)] : []),
         L(61, 44, 61, 112, ink, 1.6),
-        C(52, 76, 3.2, ink),
-        C(70, 76, 3.2, ink),
+        R(48, 70, 26, 12, p.ochre, ink, 1.0, 2, 0.55),
+        C(54, 76, 2.8, ink),
+        C(68, 76, 2.8, ink),
         R(14, 18, 94, 26, p.coralSoft, ink, 1.7, 6),
+        L(22, 24, 100, 24, p.paperWhite, 1.0, true, 0.3),
         R(26, 0, 70, 18, p.sageSoft, ink, 1.6, 5),
       ]),
     );
   } else if (spec.roomTier === 'owned_home' || spec.roomTier === 'warm_home') {
     nodes.push(
+      gsh(608, 388, 64, 9),
       spec.eraTier === 'future'
         ? T(550, 232, [
             // 2027+ AI-era architectural console cabinet with micro-hydroponic glass dome & holographic shelf bar
             R(0, 26, 114, 128, p.sageSoft, p.sage, 1.8, 10, 0.72),
+            ...(defsPrefix ? [R(0, 26, 114, 128, svgUrl(defsPrefix, 'char-shade'), 0.55, 10)] : []),
             L(10, 68, 104, 68, p.sage, 1.35, true),
             L(10, 110, 104, 110, p.sage, 1.35, true),
             R(16, 38, 42, 24, p.skyBio, p.sage, 1.2, 5, 0.8),
@@ -501,6 +545,7 @@ export function buildRightFurnitureAndWellnessNodes(
           ])
         : T(550, 232, [
             R(0, 24, 116, 130, p.ochreSoft, ink, sw, 2),
+            ...(defsPrefix ? [R(0, 24, 116, 130, svgUrl(defsPrefix, 'char-shade'), 0.6, 2)] : []),
             L(0, 64, 116, 64, ink, 1.6),
             L(0, 106, 116, 106, ink, 1.6),
             R(10, 34, 12, 30, p.slateSoft, ink, 1.3),
@@ -519,8 +564,10 @@ export function buildRightFurnitureAndWellnessNodes(
     );
   } else {
     nodes.push(
+      gsh(612, 388, 52, 8),
       T(566, 304, [
         R(0, 26, 92, 56, p.wallAlt, ink, sw, 2),
+        ...(defsPrefix ? [R(0, 26, 92, 56, svgUrl(defsPrefix, 'char-shade'), 0.65, 2)] : []),
         L(0, 54, 92, 54, ink, 1.4),
         L(34, 40, 58, 40, ink, 1.8, true),
         L(34, 68, 58, 68, ink, 1.8, true),

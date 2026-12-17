@@ -1,6 +1,10 @@
 export type SvgTagName =
   | 'defs'
   | 'clipPath'
+  | 'linearGradient'
+  | 'radialGradient'
+  | 'stop'
+  | 'pattern'
   | 'g'
   | 'path'
   | 'circle'
@@ -248,6 +252,47 @@ export function svgG(transformOrAttrs: string | SvgAttrs, children: SvgNode[]): 
   return { tag: 'g', attrs, children };
 }
 
+export type SvgGradStop = readonly [offset: string, color: string, opacity?: number];
+
+export function svgStop(offset: string, stopColor: string, stopOpacity?: number): SvgNode {
+  const attrs: SvgAttrs = { offset, stopColor };
+  if (stopOpacity !== undefined) attrs.stopOpacity = stopOpacity;
+  return { tag: 'stop', attrs };
+}
+
+export function svgLinGrad(
+  id: string,
+  x1: string,
+  y1: string,
+  x2: string,
+  y2: string,
+  stops: readonly SvgGradStop[],
+  extra?: SvgAttrs,
+): SvgNode {
+  return {
+    tag: 'linearGradient',
+    attrs: { id, x1, y1, x2, y2, ...extra },
+    children: stops.map(([offset, color, opacity]) => svgStop(offset, color, opacity)),
+  };
+}
+
+export function svgRadGrad(
+  id: string,
+  cx: string,
+  cy: string,
+  r: string,
+  stops: readonly SvgGradStop[],
+  extra?: SvgAttrs,
+): SvgNode {
+  return {
+    tag: 'radialGradient',
+    attrs: { id, cx, cy, r, ...extra },
+    children: stops.map(([offset, color, opacity]) => svgStop(offset, color, opacity)),
+  };
+}
+
+export const svgUrl = (prefix: string, name: string): string => `url(#${prefix}-${name})`;
+
 const SVG_ATTR_KEBAB_MAP: Readonly<Record<string, string>> = {
   strokeWidth: 'stroke-width',
   strokeLinecap: 'stroke-linecap',
@@ -255,6 +300,8 @@ const SVG_ATTR_KEBAB_MAP: Readonly<Record<string, string>> = {
   strokeDasharray: 'stroke-dasharray',
   strokeOpacity: 'stroke-opacity',
   fillOpacity: 'fill-opacity',
+  stopColor: 'stop-color',
+  stopOpacity: 'stop-opacity',
   clipPath: 'clip-path',
 };
 

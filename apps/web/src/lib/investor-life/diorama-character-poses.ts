@@ -52,6 +52,7 @@ export function buildArmPoseNodes(
           arm('M -12 -33 C -20 -31 -25 -26 -24 -22 C -22.5 -19 -17 -20 -12 -24'),
           C(-24.5, -22.5, 2.6, p.skin, darkInk, 1.25),
           L(-26, -25.5, -21, -20.5, p.coral, 1.5, true),
+          C(-26.3, -25.8, 0.85, p.ochre),
         ]),
         arm('M 12 -33 C 19 -31 21 -23.5 17.5 -20 C 15.2 -18.5 12.6 -21 12.8 -24.5'),
         C(17.8, -20.2, 2.4, p.skin, darkInk, 1.2),
@@ -60,10 +61,14 @@ export function buildArmPoseNodes(
       return [
         G({ 'data-il-pose-motion': 'chart_check' }, [
           arm('M -12 -33 C -19 -33 -23 -37 -21 -42 C -19.5 -44.5 -15 -42 -12 -36'),
+          R(-29.2, -48.2, 13.5, 10.5, darkInk, 0.14, 1.8),
           R(-30, -49, 13.5, 10.5, p.cardSurface, ink, 1.35, 1.8),
           Y('-28,-41 -25,-43.5 -22.5,-42 -18.5,-46.5', p.coral, 1.4, true, true),
+          C(-18.5, -46.5, 0.9, p.coral),
+          C(-21.2, -40.2, 2.1, p.skin, darkInk, 1.1),
         ]),
         arm('M 12 -34 C 18 -31 19 -22 14.5 -18.5 C 12 -17 10.5 -20 11 -24'),
+        C(14.8, -18.5, 2.0, p.skin, darkInk, 1.05),
       ];
     case 'workout_lift':
       return [
@@ -75,6 +80,7 @@ export function buildArmPoseNodes(
             L(s < 0 ? -30.5 : 20.5, -46.5, s < 0 ? -20.5 : 30.5, -46.5, ink, 1.9, true),
             R(s < 0 ? -32.5 : 19.2, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
             R(s < 0 ? -22.2 : 29.5, -50.2, 3.0, 7.4, p.slate, ink, 1.1, 1),
+            C(24.8 * s, -46.2, 2.2, p.skin, darkInk, 1.1),
           ]),
         ]),
       ];
@@ -93,7 +99,9 @@ export function buildArmPoseNodes(
         arm('M 12 -33.5 C 19 -31 21.5 -24 16 -22 C 13 -21 11 -24 12 -27'),
         R(15.2, -30.5, 7.4, 8.2, p.cardSurface, ink, 1.3, 1.5),
         L(16.6, -27.4, 21.2, -27.4, p.ochre, 1.35, true),
+        L(16.4, -29.2, 16.4, -23.8, p.paperWhite, 0.85, true, 0.45),
         P('M 22.6 -28.8 C 25.4 -28.8 25.4 -24.2 22.6 -24.2', 'none', ink, 1.2),
+        C(14.8, -24.0, 2.0, p.skin, darkInk, 1.05),
         G({ 'data-il-pose-motion': 'mug_steam' }, [
           P('M 17.4 -32.8 Q 16.4 -35.8 18 -38.2', 'none', p.ochre, 1.15, CAP),
           P('M 20.4 -33.2 Q 21.4 -36.2 19.8 -38.8', 'none', p.ochre, 1.15, CAP),
@@ -204,8 +212,10 @@ export function buildBubbleIconNodes(
   return [
     G('translate(24, -83)', [
       G({ 'data-il-bubble-icon': effectiveIcon }, [
+        C(1.2, 1.8, 10.9, p.faceInk, 0.13),
         C(-7.5, 9.8, 2.1, p.paperWhite, ink, 1.15),
         C(0, 0, 10.8, p.paperWhite, ink, 1.35),
+        P('M -6.4 -6.6 Q -2.2 -9.4 3.8 -8.2', 'none', p.ochreSoft, 1.1, CAP),
         ...symbolNodes,
       ]),
     ]),

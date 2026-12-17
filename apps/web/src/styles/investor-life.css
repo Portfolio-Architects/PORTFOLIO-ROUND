@@ -134,6 +134,13 @@
 @keyframes il-fx-draw { 0% { stroke-dashoffset: 100; opacity: 0.3; } to { stroke-dashoffset: 0; opacity: 1; } }
 @keyframes il-fx-drift { 0% { transform: var(--t0); opacity: 0; } 26% { opacity: var(--o1, 1); } to { transform: var(--t1); opacity: var(--o2, 0.88); } }
 @keyframes il-fx-flash { 0% { opacity: 0.72; } 30% { opacity: 0.1; } 52% { opacity: 0.44; } to { opacity: 0; } }
+@keyframes il-blink { 0%, 91%, 97%, to { transform: scaleY(1); } 94% { transform: scaleY(0.08); } }
+@keyframes il-head { 0%, to { transform: rotate(-0.75deg) translateY(0); } 50% { transform: rotate(0.85deg) translateY(-0.9px); } }
+@keyframes il-sway { 0%, to { transform: rotate(var(--s0, -2.2deg)); } 50% { transform: rotate(var(--s1, 2.2deg)); } }
+@keyframes il-drape { 0%, to { transform: skewX(var(--s0, -0.7deg)); } 50% { transform: skewX(var(--s1, 0.7deg)); } }
+@keyframes il-cloud { 0%, to { transform: translateX(-4px); } 50% { transform: translateX(6px); } }
+@keyframes il-twinkle { 0%, to { opacity: var(--lo, 0.52); } 50% { opacity: 1; } }
+@keyframes il-mote { 0%, to { transform: translate(0, 2px); opacity: 0.28; } 50% { transform: translate(3px, -5px); opacity: 0.78; } }
 
 .il-auto-advance-bar { animation: il-auto-advance-fill 1150ms linear forwards; }
 [data-testid='il-result-beat'] { animation: il-lighting-fade 180ms ease-out both; }
@@ -198,7 +205,31 @@
 }
 
 .il-diorama-svg {
-  & [data-il-diorama-bob='true'] { --y: translateY(-1.8px); animation: il-y 3.6s ease-in-out infinite; }
+  & [data-il-diorama-bob='true'] { --y: translateY(-1.4px) scaleY(1.01); transform-box: fill-box; transform-origin: center bottom; animation: il-y 3.6s ease-in-out infinite; }
+  & [data-il-head-idle] { transform-box: view-box; transform-origin: 0 -39px; animation: il-head 4.2s ease-in-out infinite; }
+  & [data-il-head-idle='calm'] { animation-duration: 5.1s; animation-delay: 0.9s; }
+  & [data-il-eye-blink] { transform-box: fill-box; transform-origin: center; animation: il-blink 4.6s ease-in-out infinite; }
+  & [data-il-eye-blink='companion'] { animation-duration: 5.3s; animation-delay: 1.4s; }
+  & [data-il-eye-blink='visitor'] { animation-duration: 5.9s; animation-delay: 2.7s; }
+  & [data-il-baby-motion] { transform-box: fill-box; transform-origin: center; }
+  & [data-il-baby-motion='joy'] { --k1: rotate(6.5deg); --k2: rotate(-3.5deg); transform-origin: right top; animation: il-k3 1.35s ease-in-out infinite; }
+  & [data-il-baby-motion='joy-r'] { --k1: rotate(-6.5deg); --k2: rotate(3.5deg); transform-origin: left top; animation: il-k3 1.35s ease-in-out infinite; }
+  & [data-il-baby-motion='calm'] { --s0: -4deg; --s1: 4deg; transform-origin: left center; animation: il-sway 2.2s ease-in-out infinite; }
+  & [data-il-baby-motion='crisis'] { --k1: translateX(-1px); --k2: translateX(1px); animation: il-k3 1.15s ease-in-out infinite; }
+  & [data-il-amb-cloud='slow'] { animation: il-cloud 14s ease-in-out infinite; }
+  & [data-il-amb-cloud='fast'] { animation: il-cloud 10s ease-in-out 2.5s infinite; }
+  & [data-il-amb-sway] { transform-box: fill-box; transform-origin: top center; animation: il-sway 4.8s ease-in-out infinite; }
+  & [data-il-amb-sway='slow'] { transform-box: view-box; transform-origin: 0 0; }
+  & [data-il-amb-sway='curtain'] { --s0: -0.7deg; --s1: 0.7deg; animation: il-drape 6.4s ease-in-out infinite; }
+  & [data-il-amb-sway='curtain-r'] { --s0: 0.7deg; --s1: -0.7deg; animation: il-drape 6.4s ease-in-out 0.4s infinite; }
+  & [data-il-amb-sway='tree'] { --s0: -0.9deg; --s1: 0.9deg; transform-origin: center bottom; animation-duration: 6.4s; }
+  & [data-il-amb-sway='flag'] { --s0: -1.8deg; --s1: 1.8deg; transform-origin: left center; animation-duration: 3.6s; }
+  & [data-il-amb-twinkle='a'] { animation: il-twinkle 2.8s ease-in-out infinite; }
+  & [data-il-amb-twinkle='b'] { animation: il-twinkle 3.6s ease-in-out 1.1s infinite; }
+  & [data-il-amb-twinkle='c'] { --lo: 0.68; animation: il-twinkle 4.4s ease-in-out 0.6s infinite; }
+  & [data-il-amb-mote='a'] { animation: il-mote 5.8s ease-in-out infinite; }
+  & [data-il-amb-mote='b'] { animation: il-mote 6.8s ease-in-out 2.2s infinite; }
+  & [data-il-amb-glow='true'] { --lo: 0.76; animation: il-twinkle 3.8s ease-in-out infinite; }
   & [data-il-bubble-icon] { --y: translateY(-2.4px); animation: il-y 2.2s ease-in-out infinite; }
   & :is([data-il-pose-motion], [data-il-fx-part]) { transform-box: fill-box; transform-origin: center; }
   & :is([data-il-body-motion], [data-il-reaction-key], [data-il-pose-motion='celebrate_arms']) { transform-box: fill-box; transform-origin: center bottom; }
@@ -231,7 +262,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .il-auto-advance-bar, .il-stage-rig[data-il-camera-rig], [data-il-hover-veil], [data-testid='il-result-beat'],
-  .il-diorama-svg :is([data-il-diorama-bob='true'], [data-il-body-motion], [data-il-reaction-key], [data-il-pose-motion], [data-il-bubble-icon], [data-il-lighting-layer], [data-il-fx-part], [data-il-fx-part='draw-line'] path) {
+  .il-diorama-svg :is([data-il-diorama-bob='true'], [data-il-head-idle], [data-il-eye-blink], [data-il-baby-motion], [data-il-amb-cloud], [data-il-amb-sway], [data-il-amb-twinkle], [data-il-amb-mote], [data-il-amb-glow], [data-il-body-motion], [data-il-reaction-key], [data-il-pose-motion], [data-il-bubble-icon], [data-il-lighting-layer], [data-il-fx-part], [data-il-fx-part='draw-line'] path) {
     animation: none;
     transform: none;
   }

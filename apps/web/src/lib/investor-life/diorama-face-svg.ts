@@ -1,5 +1,6 @@
 import type {
   AvatarFaceDetailId,
+  AvatarGenderId,
   DioramaAgeStage,
   DioramaFatigueLevel,
   DioramaMoodKind,
@@ -19,6 +20,7 @@ import {
 } from './diorama-svg-primitives.js';
 
 export type FaceLayerPass = 'all' | 'base' | 'overlay';
+export type EyeBlinkRole = 'none' | 'hero' | 'companion' | 'visitor';
 
 export function buildFaceNodes(
   faceDetail: AvatarFaceDetailId,
@@ -28,6 +30,8 @@ export function buildFaceNodes(
   p: DioramaPalette,
   fatigue: DioramaFatigueLevel = 'none',
   layer: FaceLayerPass = 'all',
+  blinkRole: EyeBlinkRole = 'none',
+  gender: AvatarGenderId = 'male',
 ): SvgNode[] {
   const nodes: SvgNode[] = [];
   const ink = p.faceInk;
@@ -49,21 +53,36 @@ export function buildFaceNodes(
           : hasEyewear
             ? [16.0, 17.6, 17.7, 14.3, 14.4, -64.0, -61.5, -59.8]
             : [14.8, 16.4, 16.5, 13.1, 13.2, -59.4, -56.9, -55.2];
-    return P(
-      `M ${cx} ${topY} C ${a} ${midY} ${b} ${botY} ${cx} ${botY} C ${c} ${botY} ${d} ${midY} ${cx} ${topY} Z`,
-      p.paperWhite,
-      p.slate,
-      1.15,
-    );
+    return G('', [
+      P(
+        `M ${cx} ${topY} C ${a} ${midY} ${b} ${botY} ${cx} ${botY} C ${c} ${botY} ${d} ${midY} ${cx} ${topY} Z`,
+        p.paperWhite,
+        p.slate,
+        1.15,
+      ),
+      C(Number((cx - 0.5).toFixed(1)), Number((botY - 1.3).toFixed(1)), 0.55, p.paperWhite, 0.85),
+    ]);
   };
 
   if (includeBase) {
     if (faceDetail === 'blush' || ageStage === 'baby') {
-      const op = faceDetail === 'blush' ? 0.72 : 0.52;
-      nodes.push(...lr((s) => E(11.8 * s, -49.8, 3.7, 2.1, p.coralSoft, op)));
+      const op = faceDetail === 'blush' ? 0.62 : 0.46;
+      nodes.push(
+        ...lr((s) => [
+          E(11.8 * s, -49.6, 4.9, 2.7, p.coralSoft, Number((op * 0.42).toFixed(2))),
+          E(11.8 * s, -49.8, 3.4, 1.9, p.coralSoft, op),
+        ]),
+      );
     } else if (faceDetail === 'mole' || faceDetail === 'eyelashes' || faceDetail === 'pearl_earrings') {
-      const op = faceDetail === 'eyelashes' ? 0.38 : faceDetail === 'mole' ? 0.36 : 0.3;
-      nodes.push(...lr((s) => E(11.8 * s, -49.8, 3.0, 1.7, p.coralSoft, op)));
+      const op = faceDetail === 'eyelashes' ? 0.36 : faceDetail === 'mole' ? 0.34 : 0.28;
+      nodes.push(
+        ...lr((s) => [
+          E(11.8 * s, -49.6, 4.2, 2.2, p.coralSoft, Number((op * 0.42).toFixed(2))),
+          E(11.8 * s, -49.8, 2.9, 1.6, p.coralSoft, op),
+        ]),
+      );
+    } else if (mood !== 'stressed' && mood !== 'tired') {
+      nodes.push(...lr((s) => E(11.8 * s, -49.6, 3.6, 1.8, p.coralSoft, 0.17)));
     }
 
     if (ageStage !== 'baby' && (fatigue === 'mild' || fatigue === 'heavy')) {
@@ -72,21 +91,65 @@ export function buildFaceNodes(
       nodes.push(...lr((s) => P(`M ${10.0 * s} -51.4 Q ${7.2 * s} -50.1 ${4.4 * s} -51.4`, 'none', p.slate, sw, ex)));
     }
 
+    const isFemaleNonBaby = ageStage !== 'baby' && gender === 'female';
+    const isMaleNonBaby = ageStage !== 'baby' && gender === 'male';
+    const browDy = hasEyewear ? -1.4 : 0;
+
     if (mood === 'joy') {
-      nodes.push(...lr((s) => P(`M ${9.8 * s} -53.5 Q ${7.2 * s} -57 ${4.6 * s} -53.5`, 'none', ink, 1.8, CAP)));
-    } else if (mood === 'tired') {
-      nodes.push(...lr((s) => L(9.5 * s, -54, 4.8 * s, -53.5, ink, 1.8, true)));
-    } else {
-      nodes.push(...lr((s) => C(7.2 * s, -54.2, 2.15, ink)));
-      if (fatigue === 'none') {
-        nodes.push(C(-6.5, -54.9, 0.65, p.paperWhite), C(7.9, -54.9, 0.65, p.paperWhite));
+      nodes.push(
+        ...lr((s) => P(`M ${9.8 * s} -53.5 Q ${7.2 * s} -57 ${4.6 * s} -53.5`, 'none', ink, 1.8, CAP)),
+        ...lr((s) => P(`M ${10.4 * s} -51.8 Q ${9.2 * s} -51.0 ${8.0 * s} -51.6`, 'none', p.coral, 0.9, CO(0.32))),
+      );
+      if (isFemaleNonBaby && faceDetail !== 'eyelashes' && faceDetail !== 'sunglasses') {
+        nodes.push(...lr((s) => P(`M ${9.6 * s} -53.8 Q ${10.9 * s} -54.7 ${11.5 * s} -55.8`, 'none', ink, 1.15, CAP)));
       }
-      const browDy = hasEyewear ? -1.4 : 0;
+      if (faceDetail !== 'thick_brows') {
+        if (isFemaleNonBaby) {
+          nodes.push(...lr((s) => P(`M ${9.8 * s} ${-58.0 + browDy} Q ${7.2 * s} ${-59.4 + browDy} ${4.8 * s} ${-58.4 + browDy}`, 'none', ink, 0.95, CO(0.45))));
+        } else if (isMaleNonBaby) {
+          nodes.push(...lr((s) => L(10.0 * s, -58.6 + browDy, 4.8 * s, -58.8 + browDy, ink, 1.35, true, 0.65)));
+        }
+      }
+    } else if (mood === 'tired') {
+      nodes.push(
+        ...lr((s) => P(`M ${9.7 * s} -55.1 Q ${7.2 * s} -54.4 ${4.7 * s} -55.0`, 'none', ink, 0.95, CO(0.22))),
+        ...lr((s) => L(9.5 * s, -54, 4.8 * s, -53.5, ink, 1.8, true)),
+      );
+      if (isFemaleNonBaby && faceDetail !== 'eyelashes' && faceDetail !== 'sunglasses') {
+        nodes.push(...lr((s) => P(`M ${9.4 * s} -54.0 Q ${10.7 * s} -54.2 ${11.4 * s} -54.9`, 'none', ink, 1.05, CAP)));
+      }
+    } else {
+      const eyeR = ageStage === 'baby' ? 2.4 : 2.15;
+      const eyeNodes: SvgNode[] = [...lr((s) => C(7.2 * s, -54.2, eyeR, ink))];
+      if (isFemaleNonBaby && faceDetail !== 'eyelashes' && faceDetail !== 'sunglasses') {
+        eyeNodes.push(...lr((s) => P(`M ${8.9 * s} -54.8 Q ${10.3 * s} -55.6 ${11.1 * s} -56.6`, 'none', ink, 1.15, CAP)));
+      }
+      if (fatigue === 'none') {
+        eyeNodes.push(
+          C(-6.5, -54.9, ageStage === 'baby' ? 0.78 : 0.68, p.paperWhite),
+          C(7.9, -54.9, ageStage === 'baby' ? 0.78 : 0.68, p.paperWhite),
+          C(-7.8, -53.4, 0.36, p.paperWhite, 0.76),
+          C(6.6, -53.4, 0.36, p.paperWhite, 0.76),
+        );
+      } else if (fatigue === 'mild') {
+        eyeNodes.push(C(-6.5, -54.9, 0.5, p.paperWhite, 0.7), C(7.9, -54.9, 0.5, p.paperWhite, 0.7));
+      }
+      nodes.push(blinkRole !== 'none' ? G({ 'data-il-eye-blink': blinkRole }, eyeNodes) : G('', eyeNodes));
       if (mood === 'stressed' && faceDetail !== 'thick_brows') {
         nodes.push(...lr((s) => L(10.2 * s, -58.2 + browDy, 5.2 * s, -59.6 + browDy, ink, 1.35, true)));
       } else if (mood === 'focused' && faceDetail !== 'thick_brows') {
-        nodes.push(...lr((s) => L(9.8 * s, -58.8 + browDy, 5.0 * s, -58.8 + browDy, ink, 1.25, true)));
+        nodes.push(...lr((s) => L(9.8 * s, -58.8 + browDy, 5.0 * s, -58.8 + browDy, ink, isFemaleNonBaby ? 1.05 : 1.35, true)));
+      } else if (faceDetail !== 'thick_brows') {
+        if (isFemaleNonBaby) {
+          nodes.push(...lr((s) => P(`M ${9.8 * s} ${-57.8 + browDy} Q ${7.2 * s} ${-59.1 + browDy} ${4.8 * s} ${-58.2 + browDy}`, 'none', ink, 0.95, CO(0.45))));
+        } else if (isMaleNonBaby) {
+          nodes.push(...lr((s) => L(10.0 * s, -58.5 + browDy, 4.8 * s, -58.7 + browDy, ink, 1.35, true, 0.68)));
+        }
       }
+    }
+
+    if (ageStage !== 'baby' && faceDetail !== 'mustache') {
+      nodes.push(P('M -0.8 -51.2 Q 0 -50.3 0.9 -51.1', 'none', ink, 0.9, CO(0.2)));
     }
 
     if (ageStage === 'older_adult') {
@@ -227,6 +290,7 @@ export function buildFaceNodes(
       case 'glasses':
         nodes.push(
           ...lr((s) => C(7.4 * s, -54.2, 5.3, p.paperWhite, ink, 1.35, 0.18)),
+          ...([-10.6, 4.2] as const).map((gx) => L(gx, -56.8, gx + 1.5, -55.3, p.paperWhite, 0.95, true, 0.45)),
           L(-2.1, -54.2, 2.1, -54.2, ink, 1.35),
           ...lr((s) => L(12.7 * s, -54.6, 17.8 * s, -55.4, ink, 1.2)),
         );
@@ -234,6 +298,7 @@ export function buildFaceNodes(
       case 'horn_glasses':
         nodes.push(
           ...([-13.2, 2.0] as const).map((lx) => R(lx, -58.8, 11.2, 8.6, p.paperWhite, ink, 2.0, 2.6, 0.16)),
+          ...([-11.4, 3.8] as const).map((gx) => L(gx, -57.2, gx + 1.7, -55.5, p.paperWhite, 1.0, true, 0.44)),
           L(-2.0, -55.2, 2.0, -55.2, ink, 2.0),
           ...lr((s) => L(13.2 * s, -56.0, 18.2 * s, -56.4, ink, 1.6)),
         );
@@ -243,6 +308,7 @@ export function buildFaceNodes(
           ...([-13.0, 2.2] as const).map((lx) =>
             R(lx, -57.6, 10.8, 7.4, p.paperWhite, ink, 0.85, 2.0, { fillOpacity: 0.14, strokeOpacity: 0.32 }),
           ),
+          ...([-11.2, 4.0] as const).map((gx) => L(gx, -56.4, gx + 1.6, -54.8, p.paperWhite, 0.95, true, 0.42)),
           ...lr((s) => P(`M ${13.2 * s} -56.4 Q ${7.6 * s} -59.0 ${2.0 * s} -56.4`, 'none', ink, 2.15, CAP)),
           L(-2.0, -56.2, 2.0, -56.2, ink, 1.55),
           ...lr((s) => L(13.2 * s, -56.4, 18.2 * s, -56.6, ink, 1.35)),

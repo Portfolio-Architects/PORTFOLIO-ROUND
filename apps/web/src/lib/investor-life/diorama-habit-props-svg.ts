@@ -27,6 +27,7 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
   const studyTier = getHabitVisualTier(traces.studyWork);
   if (studyTier >= 1) {
     const bookNodes: SvgNode[] = [
+      E(18, 391.5, 15, 3.2, p.faceInk, 0.14),
       R(6, 382, 24, 8, p.slateSoft, ink, 1.3, 1.2),
       R(8, 374, 22, 8, p.coralSoft, ink, 1.3, 1.2),
     ];
@@ -49,6 +50,7 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
   const finTier = getHabitVisualTier(traces.financeInvest);
   if (finTier >= 1) {
     const finNodes: SvgNode[] = [
+      E(62, 447.5, 18, 3.5, p.faceInk, 0.14),
       R(46, 428, 32, 18, p.ochreSoft, ink, 1.4, 2),
       L(54, 433, 70, 433, ink, 1.5, true),
       C(62, 440, 2.2, p.coral),
@@ -89,11 +91,14 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     if (socialTier >= 2) {
       socialNodes.push(
         pinup('translate(678, 150) rotate(6)', p.sageSoft, 0.78, p.ochre),
+        E(486, 446.5, 18, 4.2, p.faceInk, 0.13),
         E(486, 444.5, 17, 3.6, p.ochreSoft, ink, 1.15),
         R(474, 434, 10, 10, p.coralSoft, ink, 1.25, 1.8),
         R(488, 434, 10, 10, p.sageSoft, ink, 1.25, 1.8),
-        P('M 479 432 Q 478 429 480 427', 'none', p.ochre, 1.0, CAP),
-        P('M 493 432 Q 494 429 492 427', 'none', p.ochre, 1.0, CAP),
+        G({ 'data-il-pose-motion': 'mug_steam' }, [
+          P('M 479 432 Q 478 429 480 427', 'none', p.ochre, 1.0, CAP),
+          P('M 493 432 Q 494 429 492 427', 'none', p.ochre, 1.0, CAP),
+        ]),
       );
     }
     if (socialTier >= 3) {
@@ -105,14 +110,19 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
   const restTier = getHabitVisualTier(traces.rest);
   if (restTier >= 1) {
     const restNodes: SvgNode[] = [
+      E(688, 392.5, 14, 3.0, p.faceInk, 0.14),
       R(676, 376, 24, 15, p.sageSoft, ink, 1.4, 2),
       E(682, 370, 7.5, 4, p.sage, ink, 1.2),
       E(694, 368.5, 7.5, 4, p.sage, ink, 1.2),
     ];
     if (restTier >= 2) {
       restNodes.push(
+        E(685, 421, 9.5, 2.5, p.faceInk, 0.14),
         R(678, 404, 14, 16, p.cardSurface, ink, 1.25, 2),
-        P('M 685 397 C 687.5 400 687.5 403 685 403 C 682.5 403 682.5 400 685 397 Z', p.coral),
+        G({ 'data-il-amb-glow': 'true' }, [
+          C(685, 400, 5.2, p.ochre, 0.24),
+          P('M 685 397 C 687.5 400 687.5 403 685 403 C 682.5 403 682.5 400 685 397 Z', p.coral),
+        ]),
       );
     }
     if (restTier >= 3) {

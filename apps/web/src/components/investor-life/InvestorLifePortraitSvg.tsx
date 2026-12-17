@@ -105,7 +105,12 @@ export function InvestorLifeMakerPreviewSvg({
   avatar,
   className = '',
 }: InvestorLifeMakerPreviewSvgProps) {
-  const nodes = useMemo(() => buildMakerStageSvgTree(avatar, DIORAMA_CSS_PALETTE), [avatar]);
+  const rawId = useId();
+  const prefix = sanitizeClipId(rawId, 'il-maker');
+  const nodes = useMemo(
+    () => buildMakerStageSvgTree(avatar, DIORAMA_CSS_PALETTE, prefix),
+    [avatar, prefix],
+  );
 
   return (
     <svg

@@ -10,10 +10,13 @@ import {
 } from './diorama-character-svg.js';
 import {
   SVG_CAP as CAP,
+  svgCirc as C,
   svgEll as E,
   svgG as G,
+  svgLine as L,
   svgPath as P,
   svgRect as R,
+  svgUrl,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -128,6 +131,7 @@ export function buildCompanionsNodes(
   spec: DioramaSceneSpec,
   layout: RoomCrowdLayout,
   p: DioramaPalette,
+  defsPrefix?: string,
 ): SvgNode[] {
   const nodes: SvgNode[] = [];
 
@@ -150,6 +154,7 @@ export function buildCompanionsNodes(
         {
           avatar: { gender: spec.partnerGender, hair: spec.partnerHair, faceDetail: 'blush' },
           age: spec.age,
+          year: spec.year,
           ageStage: partnerStage,
           outfit: partnerOutfit,
           mood: spec.mood === 'stressed' ? 'calm' : 'joy',
@@ -158,6 +163,8 @@ export function buildCompanionsNodes(
           y: 408,
           scaleMultiplier: layout.partnerScale,
           includeGroundShadow: true,
+          defsPrefix,
+          blinkRole: 'companion',
         },
         p,
         DYNAMIC_CHARACTER_POSE_HOOKS,
@@ -194,6 +201,7 @@ export function buildCompanionsNodes(
             faceDetail: 'blush',
           },
           age: cAge,
+          year: spec.year,
           ageStage: childStage,
           outfit: childOutfit,
           mood: 'joy',
@@ -202,6 +210,8 @@ export function buildCompanionsNodes(
           y: 412,
           scaleMultiplier: childScale,
           includeGroundShadow: true,
+          defsPrefix,
+          blinkRole: 'companion',
         },
         p,
         DYNAMIC_CHARACTER_POSE_HOOKS,
@@ -212,14 +222,24 @@ export function buildCompanionsNodes(
   return nodes;
 }
 
-function buildSharedTeaCupsNode(cx: number, y: number, p: DioramaPalette): SvgNode {
+function buildSharedTeaCupsNode(
+  cx: number,
+  y: number,
+  p: DioramaPalette,
+  defsPrefix?: string,
+): SvgNode {
   const ink = p.ink;
   return G(`translate(${cx}, ${y})`, [
+    defsPrefix ? E(0, 12.5, 25, 6.8, svgUrl(defsPrefix, 'ground-sh')) : E(0, 12, 22, 5.5, p.faceInk, 0.14),
     E(0, 10, 22, 6, p.ochreSoft, ink, 1.35),
     R(-13, -1, 10, 10, p.cardSurface, ink, 1.25, 1.6),
+    L(-11, 1, -11, 7, p.paperWhite, 0.9, true, 0.45),
     R(3, -1, 10, 10, p.coralSoft, ink, 1.25, 1.6),
-    P('M -8 -3 Q -9 -7 -7 -10', 'none', p.ochre, 1.1, CAP),
-    P('M 8 -3 Q 9 -7 7 -10', 'none', p.ochre, 1.1, CAP),
+    L(5, 1, 5, 7, p.paperWhite, 0.9, true, 0.45),
+    G({ 'data-il-pose-motion': 'mug_steam' }, [
+      P('M -8 -3 Q -9 -7 -7 -10', 'none', p.ochre, 1.1, CAP),
+      P('M 8 -3 Q 9 -7 7 -10', 'none', p.ochre, 1.1, CAP),
+    ]),
   ]);
 }
 
@@ -227,6 +247,7 @@ function buildFloatingHeartsNode(cx: number, cy: number, p: DioramaPalette): Svg
   const isBioElevated = cy <= 246;
   return G(`translate(${cx}, ${cy})`, [
     buildHeartNode(0, isBioElevated ? 8 : 0, 1, p.coral, p.ink, 1.15),
+    C(-2.6, isBioElevated ? 5.6 : -2.4, 1.2, p.paperWhite, 0.55),
     buildHeartNode(14, isBioElevated ? 1 : -12, 0.52, p.coralSoft, p.ink, 1.7),
   ]);
 }
@@ -235,6 +256,7 @@ export function buildTemporaryVisitorNodes(
   spec: DioramaSceneSpec,
   layout: RoomCrowdLayout,
   p: DioramaPalette,
+  defsPrefix?: string,
 ): SvgNode[] {
   const reaction = spec.reaction;
   if (!reaction || reaction.visitor === 'none' || spec.ageStage === 'baby') return [];
@@ -253,16 +275,17 @@ export function buildTemporaryVisitorNodes(
     const heartsY = spec.ageStage === 'bio_longevity' ? 242 : 268;
     if (spec.hasPartnerInHome) {
       nodes.push(
-        buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
+        buildSharedTeaCupsNode(layout.teaCupsX, 408, p, defsPrefix),
         buildFloatingHeartsNode(heartsX, heartsY, p),
       );
     } else {
       nodes.push(
-        buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
+        buildSharedTeaCupsNode(layout.teaCupsX, 408, p, defsPrefix),
         buildBaseCharacterNodes(
           {
             avatar: { gender: spec.partnerGender, hair: spec.partnerHair, faceDetail: 'blush' },
             age: spec.age,
+            year: spec.year,
             ageStage: resolveAdultStage(spec.ageStage),
             outfit: resolveVisitorOutfit('date_smart'),
             mood: 'joy',
@@ -273,6 +296,8 @@ export function buildTemporaryVisitorNodes(
             y: 408,
             scaleMultiplier: layout.partnerScale,
             includeGroundShadow: true,
+            defsPrefix,
+            blinkRole: 'visitor',
           },
           p,
           DYNAMIC_CHARACTER_POSE_HOOKS,
@@ -287,10 +312,13 @@ export function buildTemporaryVisitorNodes(
       pose: 'greet' as const,
       greetSide: 'right' as const,
       bioAugmentLevel: 0,
+      year: spec.year,
       x: layout.visitorX,
       y: 408,
       scaleMultiplier: layout.visitorScale,
       includeGroundShadow: true,
+      defsPrefix,
+      blinkRole: 'visitor' as const,
     };
     let visitorOpts: CharacterBuildOptions;
 
@@ -372,7 +400,7 @@ export function buildTemporaryVisitorNodes(
 
     nodes.push(
       buildBaseCharacterNodes(visitorOpts, p, DYNAMIC_CHARACTER_POSE_HOOKS),
-      buildSharedTeaCupsNode(layout.teaCupsX, 408, p),
+      buildSharedTeaCupsNode(layout.teaCupsX, 408, p, defsPrefix),
     );
   }
 

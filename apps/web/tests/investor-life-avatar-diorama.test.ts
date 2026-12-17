@@ -2101,7 +2101,10 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       ),
     });
     expect(screenGlowSvg).toContain(
-      `<g data-il-lighting-layer="screen_glow"><ellipse cx="116" cy="286" rx="86" ry="42" fill="${DIORAMA_CSS_PALETTE.sage}" fill-opacity="0.2"/><ellipse cx="122" cy="332" rx="92" ry="34" fill="${DIORAMA_CSS_PALETTE.slate}" fill-opacity="0.16"/></g>`,
+      '<g data-il-lighting-layer="screen_glow"><g data-il-amb-glow="true"><ellipse cx="116" cy="286" rx="86" ry="42" fill="url(#scr-glow-screen-halo)" fill-opacity="0.84"/><ellipse cx="122" cy="332" rx="92" ry="34" fill="url(#scr-glow-screen-halo)" fill-opacity="0.64"/></g></g>',
+    );
+    expect(screenGlowSvg).toContain(
+      `<radialGradient id="scr-glow-screen-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${DIORAMA_CSS_PALETTE.sage}" stop-opacity="0.3"/><stop offset="52%" stop-color="${DIORAMA_CSS_PALETTE.slate}" stop-opacity="0.14"/>`,
     );
 
     // Dark-mode Polaroids, study-3 top book, rest-2 candle, and rest_mug avoid stark p.paperWhite glare,
@@ -3907,7 +3910,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       bioAugmentLevel: 3,
       pose: 'celebrate',
     });
-    expect(ponyCelebSvg).toContain('M 12 -73 C 19 -84 30 -80 28.5 -68 C 27.6 -65 24.5 -64.8 23.2 -67.8');
+    expect(ponyCelebSvg).toContain('M 12 -73 C 19.5 -86.5 32.0 -82.0 31.2 -67.5');
     expect(ponyCelebSvg).toContain('cx="27" cy="-38" r="2.3"');
 
     const braidSvg = renderChar({
@@ -3940,7 +3943,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       avatar: { gender: 'female', hair: 'twin_tails', faceDetail: 'none' },
       pose: 'celebrate',
     });
-    expect(twinTailsSvg).toContain('M -17.5 -62 C -22.8 -61 -24.2 -47.5 -22.2 -32');
+    expect(twinTailsSvg).toContain('M -17.5 -62 C -24 -60.5 -25.2 -45.5 -23.5 -29.0');
 
     // 2. Face dark-mode contrast & collision clearance: faceInk on thick_brows/mustache/beard, warm lamp on bandaid/baby_romper, gleaming paperWhite+slate sweat flipped left for hairpin, tired eyelashes, female senior cardigan ink neckline
     const thickBrowsSvg = renderChar({
@@ -7467,5 +7470,558 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('Stage 1 diorama overhaul invariants: all-8-age neck continuity geometry gate, <defs> ID isolation, standalone XML gradient serialization, hanok baby baenaet-jeogori, office/cafe_street craft & reduced-motion stop', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    // Helper: parse Y-extents from an SVG path d string (works on M/L/Q/C commands)
+    const extractPathYs = (d: string): number[] => {
+      const nums = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+      const ys: number[] = [];
+      for (let i = 1; i < nums.length; i += 2) ys.push(nums[i]!);
+      return ys;
+    };
+
+    const assertNeckContinuity = (svg: string, expectedStage: string, label: string) => {
+      const headMatch = svg.match(/<ellipse cx="0" cy="(-?\d+(?:\.\d+)?)" rx="19\.8" ry="(\d+(?:\.\d+)?)"/);
+      expect(headMatch, `${label}: must render head ellipse`).not.toBeNull();
+      const headBottom = Number(headMatch![1]) + Number(headMatch![2]); // -55.5 + 18.2 = -37.3
+      expect(headBottom).toBeCloseTo(-37.3, 1);
+
+      const neckRe = new RegExp(`<g data-il-char-neck="${expectedStage}"><path d="([^"]+)"`);
+      const neckMatch = svg.match(neckRe);
+      expect(neckMatch, `${label}: must render neck group for ${expectedStage}`).not.toBeNull();
+      const neckYs = extractPathYs(neckMatch![1]!);
+      const neckTop = Math.min(...neckYs);
+      const neckBottom = Math.max(...neckYs);
+      // Neck must penetrate >= 1.5 SVG units behind head chin (-37.3) and reach well below torso collar (-36.5 / -37.8)
+      expect(neckTop, `${label}: neck top (${neckTop}) must overlap head bottom (${headBottom}) by >= 1.5`).toBeLessThanOrEqual(headBottom - 1.5);
+      const expectedTorsoTop = expectedStage === 'baby' ? -37.8 : -36.5;
+      expect(neckBottom, `${label}: neck bottom (${neckBottom}) must overlap torso top (${expectedTorsoTop}) by >= 1.5`).toBeGreaterThanOrEqual(expectedTorsoTop + 1.5);
+      expect(svg, `${label}: must contain zero NaN/undefined/<text`).not.toMatch(/NaN|undefined|<text/);
+    };
+
+    // 1. All 8 age stages + playing baby (pre-1956 hanok vs modern) + start-screen maker + 80x80 portraits
+    const stageSamples: Array<{ age: number; year: number; stage: string; bio: number; career: 'infant' | 'student' | 'conglomerate' | 'retired' }> = [
+      { age: 1, year: 1924, stage: 'baby', bio: 0, career: 'infant' },
+      { age: 2, year: 1995, stage: 'baby', bio: 0, career: 'infant' },
+      { age: 8, year: 2002, stage: 'child', bio: 0, career: 'student' },
+      { age: 16, year: 2010, stage: 'teen', bio: 0, career: 'student' },
+      { age: 27, year: 2021, stage: 'young_adult', bio: 0, career: 'conglomerate' },
+      { age: 42, year: 2024, stage: 'midlife', bio: 0, career: 'conglomerate' },
+      { age: 57, year: 2032, stage: 'older_adult', bio: 0, career: 'conglomerate' },
+      { age: 74, year: 2048, stage: 'senior', bio: 0, career: 'retired' },
+      { age: 105, year: 2080, stage: 'bio_longevity', bio: 2, career: 'retired' },
+    ];
+
+    for (const sample of stageSamples) {
+      const spec = deriveDioramaSceneFromState({
+        ...baseState,
+        age: sample.age,
+        year: sample.year,
+        career: sample.career,
+        bioAugmentLevel: sample.bio,
+      });
+      expect(spec.ageStage).toBe(sample.stage);
+      const roomSvg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_LIGHT_PALETTE, `neck-${sample.stage}-${sample.year}`),
+      });
+      assertNeckContinuity(roomSvg, sample.stage, `room:${sample.stage}:${sample.year}`);
+
+      const portSvg = serializeSvgTreeToString({
+        viewBox: PORTRAIT_VIEWBOX,
+        width: 80,
+        height: 80,
+        nodes: buildPortraitSvgTree(
+          derivePortraitSpec({
+            avatar: spec.avatar,
+            age: sample.age,
+            year: sample.year,
+            career: sample.career,
+            bioAugmentLevel: sample.bio,
+          }),
+          DIORAMA_LIGHT_PALETTE,
+          `pneck-${sample.stage}-${sample.year}`,
+        ),
+      });
+      assertNeckContinuity(portSvg, sample.stage, `portrait:${sample.stage}:${sample.year}`);
+    }
+
+    const makerSvg = serializeSvgTreeToString({
+      viewBox: MAKER_STAGE_VIEWBOX,
+      width: 220,
+      height: 180,
+      nodes: buildMakerStageSvgTree({ gender: 'male', hair: 'short', faceDetail: 'none' }, DIORAMA_LIGHT_PALETTE, 's1-maker'),
+    });
+    assertNeckContinuity(makerSvg, 'baby', 'maker-nursery');
+    expect(makerSvg).toContain('data-il-baby-motion="joy"');
+    expect(makerSvg).toContain('data-il-baby-motion="joy-r"');
+    expect(makerSvg).toContain('data-il-amb-sway="slow"');
+    expect(makerSvg).toContain('data-il-amb-sway="curtain"');
+    expect(makerSvg).toContain('data-il-amb-sway="curtain-r"');
+    expect(makerSvg).toContain('data-il-amb-cloud="slow"');
+    expect(makerSvg).toContain('clipPath id="s1-maker-win"');
+    expect(makerSvg).toContain('url(#s1-maker-win)');
+    expect(makerSvg).toContain('url(#s1-maker-wood-grain)');
+    // Floor contact shadow stays anchored outside data-il-diorama-bob so breathing/jumps never lift the shadow
+    expect(makerSvg.indexOf('url(#s1-maker-ground-sh)')).toBeLessThan(makerSvg.indexOf('data-il-diorama-bob="true"'));
+    const makerBobInner = makerSvg.slice(makerSvg.indexOf('data-il-diorama-bob="true"'));
+    expect(makerBobInner).not.toContain('url(#s1-maker-ground-sh)');
+
+    // 2. Pre-1956 hanok baby adds crisp bordered white baenaet-jeogori collar & outlined coral tie, distinct from modern romper & maker baby
+    const hanokBabySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 1, year: 1924, career: 'infant', housing: 'parents' }),
+        DIORAMA_LIGHT_PALETTE,
+        'hanok-baby',
+      ),
+    });
+    const modernBabySvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({ ...baseState, age: 1, year: 1995, career: 'infant', housing: 'jeonse' }),
+        DIORAMA_LIGHT_PALETTE,
+        'modern-baby',
+      ),
+    });
+    expect(hanokBabySvg).toContain('M -6.8 -37.0 L 1.6 -27.2 L 6.8 -37.0');
+    expect(hanokBabySvg).toContain(`stroke="${DIORAMA_LIGHT_PALETTE.faceInk}" stroke-width="3.8"`);
+    expect(hanokBabySvg).toContain(`stroke="${DIORAMA_LIGHT_PALETTE.faceInk}" stroke-width="3.2"`);
+    expect(modernBabySvg).toContain('M -8.4 -36.4 C -7.0 -29.8');
+    expect(makerSvg).toContain('M -8.4 -36.4 C -7.0 -29.8');
+
+    // Back-hair (e.g., bun, ponytail) shares synchronized data-il-head-idle so it never detaches from the head during idle tilt,
+    // and curtains split into left (curtain) & right (curtain-r) groups so neither edge lifts off the rod.
+    const seniorBunSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(
+        deriveDioramaSceneFromState({
+          ...baseState,
+          age: 74,
+          year: 2024,
+          career: 'retired',
+          housing: 'owner',
+          cashMan: 90_000,
+          profile: { ...profile, avatar: { gender: 'female', hair: 'bun', faceDetail: 'glasses' } },
+          evolvedAppearance: { stage: 'senior', careerKey: 'retired', hair: 'bun', faceDetail: 'glasses', archetype: 'prosperous_elder' },
+        }),
+        DIORAMA_LIGHT_PALETTE,
+        'synch-bun',
+      ),
+    });
+    expect(seniorBunSvg.match(/data-il-head-idle="hero"/g)?.length).toBe(2);
+    expect(seniorBunSvg).toContain('data-il-amb-sway="curtain"');
+    expect(seniorBunSvg).toContain('data-il-amb-sway="curtain-r"');
+    expect(seniorBunSvg).toContain('url(#synch-bun-wood-grain)');
+    // Protagonist ground shadow sits outside bob wrapper
+    const senBobTail = seniorBunSvg.slice(seniorBunSvg.indexOf('data-il-diorama-bob="true"'));
+    expect(senBobTail).not.toContain('url(#synch-bun-ground-sh)');
+
+    // 3. <defs> ID isolation across simultaneous multi-instance SVGs + url(#...) referential integrity
+    const multiSvgs = [
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState({ ...baseState, age: 34, year: 2022, career: 'tech_it' }),
+          DIORAMA_LIGHT_PALETTE,
+          'iso-dio-a',
+        ),
+      }),
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState({ ...baseState, age: 68, year: 2056, career: 'retired', bioAugmentLevel: 1 }),
+          DIORAMA_LIGHT_PALETTE,
+          'iso-dio-b',
+        ),
+      }),
+      serializeSvgTreeToString({
+        viewBox: PORTRAIT_VIEWBOX,
+        width: 80,
+        height: 80,
+        nodes: buildPortraitSvgTree(
+          derivePortraitSpec({ avatar: baseState.profile.avatar!, age: 34, year: 2022, career: 'tech_it' }),
+          DIORAMA_LIGHT_PALETTE,
+          'iso-port-a',
+        ),
+      }),
+      serializeSvgTreeToString({
+        viewBox: PORTRAIT_VIEWBOX,
+        width: 80,
+        height: 80,
+        nodes: buildPortraitSvgTree(
+          derivePortraitSpec({ avatar: baseState.profile.avatar!, age: 0, year: 1988, career: 'infant' }),
+          DIORAMA_LIGHT_PALETTE,
+          'iso-port-b',
+        ),
+      }),
+      serializeSvgTreeToString({
+        viewBox: MAKER_STAGE_VIEWBOX,
+        width: 220,
+        height: 180,
+        nodes: buildMakerStageSvgTree(baseState.profile.avatar!, DIORAMA_LIGHT_PALETTE, 'iso-maker-a'),
+      }),
+      serializeSvgTreeToString({
+        viewBox: MAKER_STAGE_VIEWBOX,
+        width: 220,
+        height: 180,
+        nodes: buildMakerStageSvgTree(baseState.profile.avatar!, DIORAMA_LIGHT_PALETTE, 'iso-maker-b'),
+      }),
+    ];
+    const allIds = new Set<string>();
+    for (const svg of multiSvgs) {
+      const localIds = new Set<string>();
+      for (const m of svg.matchAll(/\bid="([^"]+)"/g)) {
+        const id = m[1]!;
+        expect(localIds.has(id), `duplicate ID "${id}" inside single SVG`).toBe(false);
+        expect(allIds.has(id), `ID "${id}" collided across sibling SVGs`).toBe(false);
+        localIds.add(id);
+        allIds.add(id);
+      }
+      for (const m of svg.matchAll(/url\(#([^)]+)\)/g)) {
+        expect(localIds.has(m[1]!), `dangling url(#${m[1]}) reference`).toBe(true);
+      }
+      // Standalone XML serialization parity for gradients & patterns
+      expect(svg).toContain('stop-color="');
+      expect(svg).toContain('stop-opacity="');
+      expect(svg).not.toContain('stopColor=');
+      expect(svg).not.toContain('stopOpacity=');
+    }
+    expect(multiSvgs[0]).toContain('patternUnits="userSpaceOnUse"');
+
+    // 4. Stage 1 representative external venues (office & cafe_street) across historic/modern/future eras
+    for (const loc of ['office', 'cafe_street'] as const) {
+      for (const year of [1920, 1948, 1970, 1982, 1998, 2022, 2038, 2075] as const) {
+        const vSpec = deriveDioramaSceneFromState(
+          { ...baseState, age: 34, year, career: 'conglomerate', bioAugmentLevel: year >= 2075 ? 1 : 0 },
+          { location: loc },
+        );
+        const vSvg = serializeSvgTreeToString({
+          viewBox: DIORAMA_VIEWBOX,
+          width: 720,
+          height: 480,
+          nodes: buildDioramaSvgTree(vSpec, DIORAMA_CSS_PALETTE, `s1-${loc}-${year}`),
+        });
+        expect(vSvg, `${loc} ${year} uses gradient defs`).toContain(`url(#s1-${loc}-${year}-`);
+        expect(vSvg, `${loc} ${year} zero NaN/undefined/<text`).not.toMatch(/NaN|undefined|<text/);
+        if (loc === 'cafe_street' && year === 2022) {
+          // Modern awning fabric must render AFTER window glass-sheen so glass reflection stays on panes, not fabric
+          expect(vSvg.indexOf(`url(#s1-${loc}-${year}-glass-sheen)`)).toBeLessThan(vSvg.indexOf('y="66" width="50.3"'));
+        }
+      }
+    }
+
+    // 5. Male vs Female hairstyle & neutral face distinction (baby stays 100% gender-neutral)
+    const renderGenderChar = (
+      gender: 'male' | 'female',
+      hair: (typeof AVATAR_HAIR_IDS)[number],
+      ageStage: Parameters<typeof buildCharacterNodes>[0]['ageStage'] = 'young_adult',
+      faceDetail: (typeof AVATAR_FACE_DETAIL_IDS)[number] = 'none',
+    ) =>
+      serializeSvgTreeToString({
+        viewBox: '-42 -96 84 102',
+        width: 84,
+        height: 102,
+        nodes: [
+          buildCharacterNodes(
+            {
+              x: 0,
+              y: 0,
+              age: ageStage === 'baby' ? 1 : 28,
+              ageStage,
+              outfit: ageStage === 'baby' ? 'baby_romper' : 'tech_hoodie',
+              mood: 'calm',
+              fatigue: 'none',
+              bioAugmentLevel: 0,
+              avatar: { gender, hair, faceDetail },
+            },
+            DIORAMA_CSS_PALETTE,
+          ),
+        ],
+      });
+
+    const curlyMaleSvg = renderGenderChar('male', 'curly');
+    const curlyFemaleSvg = renderGenderChar('female', 'curly');
+    expect(curlyFemaleSvg).not.toBe(curlyMaleSvg);
+    expect(curlyFemaleSvg).toContain('M -21.5 -56 C -25.0 -50');
+    expect(curlyMaleSvg).toContain('M -20.8 -57.5 C -23.2 -64');
+
+    const sideLockPattern = /M -20\.[4568] -5[567](?:\.5)? C -2[123](?:\.\d)? -(?:4\d|5[01])/;
+    for (const hair of FEMALE_PREFERRED_HAIR_IDS) {
+      const fSvg = renderGenderChar('female', hair);
+      expect(fSvg, `female ${hair} emits front cheek/shoulder framing side locks`).toMatch(sideLockPattern);
+      expect(fSvg, `female ${hair} emits subtle outer eyelash flick`).toContain('M -8.9 -54.8 Q -10.3 -55.6 -11.1 -56.6');
+      expect(fSvg, `female ${hair} emits delicate arched neutral brow`).toContain('M -9.8 -57.8 Q -7.2 -59.1 -4.8 -58.2');
+    }
+    for (const hair of MALE_PREFERRED_HAIR_IDS) {
+      const mSvg = renderGenderChar('male', hair);
+      expect(mSvg, `male ${hair} omits female cheek-framing side locks`).not.toMatch(sideLockPattern);
+      expect(mSvg, `male ${hair} omits female eyelash flick`).not.toContain('M -8.9 -54.8 Q -10.3 -55.6 -11.1 -56.6');
+      expect(mSvg, `male ${hair} emits firmer straight neutral brow`).toContain('x1="-10" y1="-58.5" x2="-4.8" y2="-58.7"');
+    }
+    expect(renderGenderChar('male', 'short', 'baby')).toBe(renderGenderChar('female', 'long', 'baby'));
+
+    // 5b. Era visual distinction: Classic (warm ochre/wood-grain), Modern (crisp ivory/oak), Future AI (cool slate/future-grid), Future Bio (mint sanctuary/future-grid)
+    const renderEraRoom = (year: number, roomTierOverride?: 'hanok_floor' | 'owned_home' | 'penthouse_estate' | 'bio_sanctuary') => {
+      const s = deriveDioramaSceneFromState({
+        ...baseState,
+        age: year >= 2056 ? 105 : 32,
+        year,
+        housing: year < 1956 ? 'monthly_rent' : 'owner',
+        career: year >= 2056 ? 'retired' : 'conglomerate',
+        bioAugmentLevel: year >= 2056 ? 2 : 0,
+      });
+      return serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(roomTierOverride ? { ...s, roomTier: roomTierOverride } : s, DIORAMA_CSS_PALETTE, `era-${year}`),
+      });
+    };
+    const classicSvg = renderEraRoom(1924, 'hanok_floor');
+    const modernSvg = renderEraRoom(2022, 'owned_home');
+    const futureAiSvg = renderEraRoom(2042, 'penthouse_estate');
+    const futureBioSvg = renderEraRoom(2078, 'bio_sanctuary');
+    expect(classicSvg).toContain(`id="era-1924-wall-g" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${DIORAMA_CSS_PALETTE.ochreSoft}"`);
+    expect(modernSvg).toContain(`id="era-2022-wall-g" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${DIORAMA_CSS_PALETTE.wall}"`);
+    expect(futureAiSvg).toContain(`id="era-2042-wall-g" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${DIORAMA_CSS_PALETTE.slateSoft}"`);
+    expect(futureBioSvg).toContain(`id="era-2078-wall-g" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${DIORAMA_CSS_PALETTE.skyBio}"`);
+    expect(futureAiSvg).toContain('url(#era-2042-future-grid)');
+    expect(futureBioSvg).toContain('url(#era-2078-future-grid)');
+    expect(classicSvg).toContain('url(#era-1924-wood-grain)');
+    expect(classicSvg).not.toContain('url(#era-1924-future-grid)');
+
+    // 6. Modularity (<650 lines), astro chunk mapping, and prefers-reduced-motion stop parity
+    for (const rel of [
+      '../src/lib/investor-life/diorama-defs-svg.ts',
+      '../src/lib/investor-life/diorama-character-outfits.ts',
+      '../src/lib/investor-life/diorama-nursery-svg.ts',
+      '../src/lib/investor-life/diorama-character-svg.ts',
+      '../src/lib/investor-life/diorama-hair-svg.ts',
+      '../src/lib/investor-life/diorama-face-svg.ts',
+      '../src/lib/investor-life/diorama-portrait-svg.ts',
+      '../src/lib/investor-life/diorama-room-props-svg.ts',
+      '../src/lib/investor-life/diorama-sky-lighting.ts',
+      '../src/lib/investor-life/diorama-venues-shared.ts',
+      '../src/lib/investor-life/diorama-venues-work.ts',
+      '../src/lib/investor-life/diorama-venues-life.ts',
+    ]) {
+      const lines = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8').split(/\r?\n/).length;
+      expect(lines, `${rel} must stay below 650 lines`).toBeLessThan(650);
+    }
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    for (const mod of ['diorama-defs-svg.ts', 'diorama-character-outfits.ts', 'diorama-nursery-svg.ts']) {
+      const m = astroCfg.match(new RegExp(`${mod.replace('.', '\\.')}[\\s\\S]{0,2400}?return '([^']+)'`));
+      expect(m?.[1], `${mod} must map into investor-life-birth`).toBe('investor-life-birth');
+    }
+    const cssSrc = fs.readFileSync(fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)), 'utf-8');
+    const reducedBlock = cssSrc.slice(cssSrc.indexOf('@media (prefers-reduced-motion: reduce)'));
+    for (const attr of [
+      'data-il-head-idle',
+      'data-il-eye-blink',
+      'data-il-baby-motion',
+      'data-il-amb-cloud',
+      'data-il-amb-sway',
+      'data-il-amb-twinkle',
+      'data-il-amb-mote',
+      'data-il-amb-glow',
+    ]) {
+      expect(cssSrc, `CSS must animate [${attr}]`).toContain(`[${attr}]`);
+      expect(reducedBlock, `reduced-motion must halt [${attr}]`).toContain(`[${attr}]`);
+    }
+  });
+
+  it('Stage 2 diorama expansion invariants: remaining 8 external venues 4-era visual identity, <defs> referential integrity, ambient motion, modularity & chunk wiring', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+    const stage2Venues = [
+      'school',
+      'market_floor',
+      'contract_office',
+      'bio_lab',
+      'park_gym',
+      'clinic',
+      'airport',
+      'banquet',
+    ] as const;
+    const eraSamples = [
+      { key: 'classic', year: 1948, age: 30, bio: 0, wallStart: DIORAMA_CSS_PALETTE.ochreSoft },
+      { key: 'modern', year: 2022, age: 32, bio: 0, wallStart: DIORAMA_CSS_PALETTE.wall },
+      { key: 'future_ai', year: 2042, age: 38, bio: 0, wallStart: DIORAMA_CSS_PALETTE.slateSoft },
+      { key: 'future_bio', year: 2078, age: 104, bio: 2, wallStart: DIORAMA_CSS_PALETTE.skyBio },
+    ] as const;
+
+    const globalIds = new Set<string>();
+    for (const loc of stage2Venues) {
+      const eraSvgs = new Map<string, string>();
+      for (const era of eraSamples) {
+        const clipId = `s2-${loc}-${era.key}`;
+        const spec = deriveDioramaSceneFromState(
+          {
+            ...baseState,
+            age: loc === 'school' ? 15 : era.age,
+            year: era.year,
+            career: loc === 'school' ? 'student' : era.bio > 0 ? 'retired' : 'conglomerate',
+            bioAugmentLevel: loc === 'school' ? 0 : era.bio,
+            currentMarket: { ...baseState.currentMarket, year: era.year, regime: 'expansion' },
+          },
+          { location: loc },
+        );
+        const svg = serializeSvgTreeToString({
+          viewBox: DIORAMA_VIEWBOX,
+          width: 720,
+          height: 480,
+          nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, clipId),
+        });
+        eraSvgs.set(era.key, svg);
+
+        // Zero malformed markup or raw text
+        expect(svg, `${loc} ${era.key} zero NaN/undefined/<text/empty transform`).not.toMatch(/NaN|undefined|<text|transform=""/);
+        // Standalone XML gradient attributes
+        expect(svg, `${loc} ${era.key} valid kebab stop-color`).toContain('stop-color="');
+        expect(svg, `${loc} ${era.key} valid kebab stop-opacity`).toContain('stop-opacity="');
+        // Referential integrity & cross-SVG ID isolation
+        const localIds = new Set<string>();
+        for (const m of svg.matchAll(/\bid="([^"]+)"/g)) {
+          const id = m[1]!;
+          expect(localIds.has(id), `${loc} ${era.key} duplicate ID "${id}"`).toBe(false);
+          expect(globalIds.has(id), `${loc} ${era.key} sibling ID collision "${id}"`).toBe(false);
+          localIds.add(id);
+          globalIds.add(id);
+        }
+        const urlRefs = [...svg.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]!);
+        expect(urlRefs.length, `${loc} ${era.key} must use shared gradient/shadow defs`).toBeGreaterThanOrEqual(4);
+        for (const ref of urlRefs) {
+          expect(localIds.has(ref), `${loc} ${era.key} dangling url(#${ref})`).toBe(true);
+        }
+        // 4-era gradient identity & patterns
+        expect(svg, `${loc} ${era.key} wall-g era stop`).toContain(
+          `id="${clipId}-wall-g" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${era.wallStart}"`,
+        );
+        expect(svg, `${loc} ${era.key} grounded furniture shadow`).toContain(`url(#${clipId}-ground-sh)`);
+        if (era.key === 'classic') {
+          expect(svg, `${loc} classic applies wood-grain texture`).toContain(`url(#${clipId}-wood-grain)`);
+          expect(svg, `${loc} classic omits future-grid`).not.toContain(`url(#${clipId}-future-grid)`);
+        } else if (era.key === 'future_ai' || era.key === 'future_bio') {
+          expect(svg, `${loc} ${era.key} applies future-grid`).toContain(`url(#${clipId}-future-grid)`);
+        }
+        // Every Stage 2 venue carries subtle ambient life motion
+        expect(svg, `${loc} ${era.key} emits ambient motion hook`).toMatch(
+          /data-il-amb-(?:glow|twinkle|sway|mote|cloud)|data-il-pose-motion="mug_steam"/,
+        );
+      }
+      // All 4 era tones render visually distinct SVG trees
+      expect(new Set(eraSvgs.values()).size, `${loc} must produce 4 distinct SVGs across classic/modern/future_ai/future_bio`).toBe(4);
+    }
+
+    // Modularity (<650 lines all, <600 lines life/social), astro chunk registration & diorama shared-strings regex
+    for (const [rel, maxLines] of [
+      ['../src/lib/investor-life/diorama-venues-edu-lab.ts', 650],
+      ['../src/lib/investor-life/diorama-venues-work.ts', 650],
+      ['../src/lib/investor-life/diorama-venues-finance.ts', 650],
+      ['../src/lib/investor-life/diorama-venues-life-future.ts', 650],
+      ['../src/lib/investor-life/diorama-venues-shared.ts', 650],
+      ['../src/lib/investor-life/diorama-venues-life.ts', 600],
+      ['../src/lib/investor-life/diorama-venues-social.ts', 600],
+    ] as const) {
+      const lineCount = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8').split(/\r?\n/).length;
+      expect(lineCount, `${rel} (${lineCount}L) must stay below ${maxLines} lines`).toBeLessThan(maxLines);
+    }
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    const eduLabMatch = astroCfg.match(/diorama-venues-edu-lab\.ts[\s\S]{0,1400}?return '([^']+)'/);
+    expect(eduLabMatch?.[1], 'diorama-venues-edu-lab.ts must map into investor-life-stage-shared').toBe('investor-life-stage-shared');
+    const compactSrc = fs.readFileSync(
+      fileURLToPath(new URL('../../../scripts/investor-life-diorama-compact.mjs', import.meta.url)),
+      'utf-8',
+    );
+    expect(compactSrc, 'diorama-venues-edu-lab.ts must be included in DIORAMA_SHARED_STRINGS_FILE_RE').toContain('venues-edu-lab');
+
+    // Review hardening locks: grounded future desks/consoles, park_gym outdoor sky-g & soft night lamp cone, clinic CRT sheen bounds, banquet AI vs Bio prop craft, and sway pivot physics
+    const renderStage2Case = (loc: (typeof stage2Venues)[number], year: number, lighting: 'default' | 'night_study' = 'default') =>
+      serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(
+          deriveDioramaSceneFromState(
+            {
+              ...baseState,
+              age: loc === 'school' ? 15 : year >= 2056 ? 48 : 34,
+              year,
+              career: loc === 'school' ? 'student' : 'conglomerate',
+              bioAugmentLevel: year >= 2056 ? 1 : 0,
+              currentMarket: { ...baseState.currentMarket, year, regime: 'expansion' },
+            },
+            {
+              location: loc,
+              reaction:
+                lighting === 'default'
+                  ? null
+                  : {
+                      reactionKey: 's2-k',
+                      activity: 'study_focus',
+                      pose: 'stand',
+                      characterXOffset: 0,
+                      lighting,
+                      visitor: 'none',
+                      bubbleIcon: 'none',
+                      summaryTitle: '테스트',
+                      summaryDetail: '테스트',
+                      tone: 'positive',
+                    },
+            },
+          ),
+          DIORAMA_CSS_PALETTE,
+          `s2h-${loc}-${year}-${lighting}`,
+        ),
+      });
+
+    // Future desks reach exact floor baseline (~y=387..390) right atop ground-sh shadows
+    expect(renderStage2Case('school', 2042)).toContain('L 38 125 Q 36 96 40 65 Z');
+    expect(renderStage2Case('bio_lab', 2042)).toContain('L 38 129 Q 36 98 40 67 Z');
+    expect(renderStage2Case('market_floor', 2042)).toContain('L 38 127 Q 36 98 40 67 Z');
+    expect(renderStage2Case('contract_office', 2042)).toContain('L 38 123 Q 36 94 40 63 Z');
+    expect(renderStage2Case('contract_office', 2042)).toContain('cx="618" cy="392" rx="46" ry="8.5" fill="url(#s2h-contract_office-2042-default-ground-sh)"');
+    expect(renderStage2Case('clinic', 2042)).toContain('cx="34" cy="147" rx="8" ry="3"');
+    // Clinic 1998 CRT glassSheen stays strictly inside inner 76x34 screen rect
+    expect(renderStage2Case('clinic', 1998)).toContain('x="27" y="21" width="76" height="34" rx="2" fill="url(#s2h-clinic-1998-default-glass-sheen)"');
+    // Park outdoor sky-g anchors at visible y=0, tree/flag use anchored sway pivots, and night_study lamp uses soft beam/halo gradients
+    const parkClassic = renderStage2Case('park_gym', 1948);
+    expect(parkClassic).toContain('data-il-amb-sway="flag"');
+    expect(parkClassic).toContain('data-il-amb-sway="tree"');
+    expect(parkClassic).toContain('x="-700" y="0" width="2120" height="296" fill="url(#s2h-park_gym-1948-default-sky-g)"');
+    const parkModNight = renderStage2Case('park_gym', 2022, 'night_study');
+    expect(parkModNight).toContain('fill="url(#s2h-park_gym-2022-night_study-beam-warm)"');
+    expect(parkModNight).toContain('fill="url(#s2h-park_gym-2022-night_study-lamp-halo)"');
+    const parkBioNight = renderStage2Case('park_gym', 2078, 'night_study');
+    expect(parkBioNight).toContain('fill="url(#s2h-park_gym-2078-night_study-beam-cool)"');
+    expect(parkBioNight).toContain('fill="url(#s2h-park_gym-2078-night_study-screen-halo)"');
+    expect(parkBioNight).toContain('M 122 95 Q 134 103 146 95 Z');
+    // Banquet Future AI vs Future Bio prop craft distinction (crystal prism + diamond arch vs lotus blossom + vines)
+    const banquetAi = renderStage2Case('banquet', 2042);
+    const banquetBio = renderStage2Case('banquet', 2078);
+    expect(banquetAi).toContain('M 70 19 L 84 35 L 70 49 L 56 35 Z');
+    expect(banquetBio).toContain('M 58 42 Q 62 24 70 22 Q 78 24 82 42 Z');
+    // CSS sway pivots: skewX drape (zero rod lift), bottom-pivoted tree, pole-pivoted flag
+    const cssSrc2 = fs.readFileSync(fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)), 'utf-8');
+    expect(cssSrc2).toContain('@keyframes il-drape');
+    expect(cssSrc2).toContain("[data-il-amb-sway='tree']");
+    expect(cssSrc2).toContain("[data-il-amb-sway='flag']");
   });
 });

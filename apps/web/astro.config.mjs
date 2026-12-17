@@ -106,7 +106,10 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/avatar-catalog.ts') ||
             clean.endsWith('/src/lib/investor-life/appearance-evolution.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-album.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-character-outfits.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-character-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-defs-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-nursery-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-portrait-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-face-svg.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-hair-svg.ts') ||
@@ -137,6 +140,7 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/investor-life/diorama-country-themes.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-stage-locations.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-fx-svg.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-venues-edu-lab.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-finance.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-life-future.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-venues-social.ts') ||

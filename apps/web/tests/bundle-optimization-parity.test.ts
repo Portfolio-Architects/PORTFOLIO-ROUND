@@ -17,7 +17,7 @@ import {
   transformTuningRuntimeSource,
 } from '../../../scripts/investor-life-event-copy-plugin.mjs';
 import { compactEventModuleStructureAst } from '../../../scripts/investor-life-event-compact-ast.mjs';
-import { compactSvgPathWhitespace, DIORAMA_PALETTE_COMPACT_FILE_RE, DIORAMA_PALETTE_KEY_TO_SHORT } from '../../../scripts/investor-life-diorama-compact.mjs';
+import { compactSvgPathWhitespace, DIORAMA_PALETTE_COMPACT_FILE_RE, DIORAMA_PALETTE_KEY_TO_SHORT, DIORAMA_SHARED_STRINGS_FILE_RE, DIORAMA_STRINGS_VIRTUAL_ID } from '../../../scripts/investor-life-diorama-compact.mjs';
 import { applySequentialCursorsAst } from '../../../scripts/investor-life-event-cursor-ast.mjs';
 import * as avatarDioramaMod from '../src/lib/investor-life/avatar-diorama.js';
 import * as dioramaPortrait from '../src/lib/investor-life/diorama-portrait-svg.js';
@@ -1511,6 +1511,10 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
 
   it('Cycle 16: diorama palette+path AST compaction (all 19 modules + fail-fast guards), chunk-local event strings (\\0il-event-strings), __ilF/__ilM/__ilFo & hubRes compaction preserve 100% lossless parity', async () => {
     // 1. Verify compactDioramaPaletteAst across ALL 19 diorama-* modules + fail-fast guards
+    const manifestForDiorama = getSharedManifest();
+    const dioramaStringsMap = new Map<string, number>(
+      manifestForDiorama.dioramaStrings.map((s: string, i: number) => [s, i]),
+    );
     const dioramaCache = new Map<string, Record<string, unknown>>();
     const loadCompactedDiorama = (fileName: string): Record<string, unknown> => {
       if (dioramaCache.has(fileName)) return dioramaCache.get(fileName)!;
@@ -1518,7 +1522,9 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       const raw = fs.readFileSync(fp, 'utf-8');
       const clean = fp.replace(/\\/g, '/');
       const res = DIORAMA_PALETTE_COMPACT_FILE_RE.test(clean)
-        ? compactDioramaPaletteAst(raw, fp)
+        ? compactDioramaPaletteAst(raw, fp, {
+            sharedStringsMap: DIORAMA_SHARED_STRINGS_FILE_RE.test(clean) ? dioramaStringsMap : null,
+          })
         : { code: raw, changed: false, count: 0 };
       const out = ts.transpileModule(res.code, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -1528,6 +1534,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       const mod = { exports: {} as Record<string, unknown> };
       dioramaCache.set(fileName, mod.exports);
       const req = (spec: string) => {
+        if (spec === DIORAMA_STRINGS_VIRTUAL_ID) return { __ilDs: manifestForDiorama.dioramaStrings };
         const baseName = path.basename(spec).replace(/\.js$/, '.ts');
         if (baseName.startsWith('diorama-') && fs.existsSync(path.join(sharedInvestorLifeDir, baseName))) {
           return loadCompactedDiorama(baseName);
@@ -1556,7 +1563,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
 
     const base = createInitialLifeState(20260401);
     const allVenues = ['home', 'school', 'office', 'market_floor', 'contract_office', 'bio_lab', 'cafe_street', 'park_gym', 'clinic', 'airport', 'banquet'] as const;
-    for (const year of [1952, 1992, 2022, 2085] as const) {
+    for (const year of [1952, 1968, 1978, 1992, 2022, 2042, 2085] as const) {
       for (const loc of allVenues) {
         const spec = avatarDioramaMod.deriveDioramaSceneFromState(
           { ...base, age: year >= 2080 ? 96 : 40, year, bioAugmentLevel: year >= 2080 ? 3 : 0, flags: ['married', 'has_child'] },

@@ -10,6 +10,7 @@ import {
   svgRect as R,
   svgCO as CO,
   svgSD as SD,
+  svgUrl,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -33,6 +34,7 @@ export function buildDioramaFxNodes(
   sceneCutKey: string,
   p: DioramaPalette,
   year?: number,
+  defsPrefix?: string,
 ): SvgNode[] {
   const effectiveFx: DioramaFxKind =
     year !== undefined && year < 1975
@@ -143,6 +145,7 @@ export function buildDioramaFxNodes(
     case 'key_gleam':
       nodes.push(
         G({ 'data-il-fx-part': 'pop-main' }, [
+          ...(defsPrefix ? [C(538, 72, 34, svgUrl(defsPrefix, 'lamp-halo'), 0.65)] : []),
           G('translate(538, 72) rotate(-20) scale(0.84)', [
             C(-16, 0, 11, p.ochre, darkInk, 2.0),
             C(-16, 0, 4.5, p.paperWhite, darkInk, 1.3),
@@ -222,6 +225,7 @@ export function buildDioramaFxNodes(
     case 'bio_pulse':
       nodes.push(
         G({ 'data-il-fx-part': 'pulse-a' }, [
+          ...(defsPrefix ? [C(360, 294, 84, svgUrl(defsPrefix, 'screen-halo'), 0.5)] : []),
           C(360, 294, 52, 'none', p.sage, 2.0, SD('8 6', 0.68)),
           C(360, 294, 76, 'none', p.sage, 1.4, SD('4 8', 0.48)),
         ]),

@@ -1,4 +1,9 @@
 import { isKoreanWarYear, type DioramaSceneSpec } from './avatar-diorama.js';
+import {
+  buildEraFloorOverlayNodes,
+  buildEraShellDecorNodes,
+  resolveEraVisualTone,
+} from './diorama-defs-svg.js';
 import { buildWartimeWindowTapeNodes } from './diorama-sky-lighting.js';
 import {
   SVG_CAP as CAP,
@@ -13,6 +18,7 @@ import {
   svgSO as SO,
   svgCO as CO,
   svgSD as SD,
+  svgUrl,
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
@@ -36,6 +42,10 @@ export {
 
 /** Positioned group shorthand for translate(x, y) venue props (local to stage-shared chunk). */
 export const svgT = (x: number, y: number, children: SvgNode[]): SvgNode => G(`translate(${x}, ${y})`, children);
+
+/** Soft radial ground shadow for furniture & props. */
+export const buildGroundShadow = (cx: number, cy: number, rx: number, ry: number, p: DioramaPalette, defsPrefix?: string): SvgNode =>
+  defsPrefix ? E(cx, cy, rx, ry, svgUrl(defsPrefix, 'ground-sh')) : E(cx, cy, rx, ry, p.faceInk, 0.13);
 
 /** Two-layer weathered dark timber box (opaque floor base + semi-opaque timber tint). */
 export function buildWoodBox(x: number, y: number, w: number, h: number, p: DioramaPalette, op = 0.48, sw = 1.8): SvgNode[] {
@@ -84,15 +94,8 @@ export function buildCrtMonitorNodes(
 
 /** Compact screen device (smartphone dock, tablet, or laptop) with dark bezel & skyClear screen. */
 export function buildScreenDeviceNodes(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  p: DioramaPalette,
-  inset = 1.5,
-  baseY?: number,
-  basePad = 1,
-  baseW = 1.5,
+  x: number, y: number, w: number, h: number, p: DioramaPalette,
+  inset = 1.5, baseY?: number, basePad = 1, baseW = 1.5,
 ): SvgNode[] {
   const nodes: SvgNode[] = [
     R(x, y, w, h, p.faceInk, p.ink, 1.2, 2),
@@ -109,15 +112,7 @@ export function buildSmartphoneDockNodes(x: number, y: number, p: DioramaPalette
 
 /** Linearly maps polyline points from [x0..x1]x[y0..y1] into [nx0..nx1]x[ny0..ny1] (keeps CRT charts inside inner bezel). */
 export function scalePolylinePoints(
-  pts: string,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  nx0: number,
-  ny0: number,
-  nx1: number,
-  ny1: number,
+  pts: string, x0: number, y0: number, x1: number, y1: number, nx0: number, ny0: number, nx1: number, ny1: number,
 ): string {
   const kx = (nx1 - nx0) / (x1 - x0);
   const ky = (ny1 - ny0) / (y1 - y0);
@@ -218,13 +213,7 @@ export function buildBareTinLampNodes(cx: number, p: DioramaPalette, cordBottomY
 }
 
 /** Weathered dark rough-hewn timber desk for historic scenes. */
-export function buildRusticWoodDesk(
-  w: number,
-  topY: number,
-  legH: number,
-  p: DioramaPalette,
-  topH = 11,
-): SvgNode[] {
+export function buildRusticWoodDesk(w: number, topY: number, legH: number, p: DioramaPalette, topH = 11): SvgNode[] {
   const legW = 9;
   const inset = 11;
   return [
@@ -368,10 +357,13 @@ export function buildPottedPlantNodes(
   const stemTopY = potTopY - stemH;
   return [
     P(`M ${cx - hw} ${potTopY} L ${cx + hw} ${potTopY} L ${cx + bhw} ${baseY} L ${cx - bhw} ${baseY} Z`, p.coralSoft, ink, potSw, J),
+    L(cx - hw + 3, potTopY + 3, cx + hw - 3, potTopY + 3, p.paperWhite, 1.1, true, 0.4),
     L(cx, potTopY, cx, stemTopY, ink, 2.0),
     E(cx - leafRx, potTopY - Math.round(stemH * 0.58), leafRx, leafRy, leafFill, ink, 1.45),
     E(cx + leafRx, potTopY - Math.round(stemH * 0.72), leafRx, leafRy, leafFill, ink, 1.45),
     E(cx, stemTopY - 4, leafRx - 0.5, leafRy, leafFill, ink, 1.45),
+    L(cx - leafRx - 4, potTopY - Math.round(stemH * 0.58), cx - 4, potTopY - Math.round(stemH * 0.58), p.paperWhite, 0.85, true, 0.34),
+    L(cx + 4, potTopY - Math.round(stemH * 0.72), cx + leafRx + 4, potTopY - Math.round(stemH * 0.72), p.paperWhite, 0.85, true, 0.34),
   ];
 }
 
@@ -572,39 +564,35 @@ export function buildVenueShellNodes(
   modernWainscotY?: number,
   wainscotFill?: string,
   modernWallFill?: string,
+  defsPrefix?: string,
 ): SvgNode[] {
   const era = spec.eraTier;
+  const eraTone = resolveEraVisualTone(spec);
   const rustic = era === 'historic';
-  const accentTrim = rustic ? p.windowFrame : era === 'future' ? p.sage : modernAccent;
-  const floorLineFill = rustic ? p.windowFrame : p.floorLine;
+  const isFuture = era === 'future';
+  const accentTrim = rustic ? p.windowFrame : isFuture ? p.sage : modernAccent;
+  const floorLineFill = rustic ? p.windowFrame : isFuture ? p.sage : p.floorLine;
   const hLine = (y: number, col: string, sw: number, op?: number) => L(-700, y, 1420, y, col, sw, op);
+  const wallFill =
+    (era === 'modern' ? modernWallFill : undefined) ??
+    (defsPrefix ? svgUrl(defsPrefix, 'wall-g') : rustic ? p.wallAlt : p.wall);
   const nodes: SvgNode[] = [
-    R(-700, 42, 2120, 304, (era === 'modern' ? modernWallFill : undefined) ?? (rustic ? p.wallAlt : p.wall)),
-    R(-700, -420, 2120, 462, p.wallAlt, 0.6),
-    hLine(42, accentTrim, rustic ? 2.2 : 1.6),
+    R(-700, 42, 2120, 304, wallFill),
+    R(-700, -420, 2120, 462, isFuture ? (eraTone === 'future_bio' ? p.skyBio : p.slateSoft) : p.wallAlt, 0.65),
+    hLine(42, accentTrim, rustic ? 2.4 : 1.6),
+    ...buildEraShellDecorNodes(eraTone, p, defsPrefix, { isVenue: true }),
+    ...(defsPrefix ? [R(-700, 42, 2120, 304, svgUrl(defsPrefix, 'wall-vig'))] : []),
   ];
 
-  if (rustic) {
+  if (rustic && isKoreanWarYear(spec.year)) {
     nodes.push(
-      R(-700, 30, 2120, 14, p.windowFrame, 0.32),
-      ...[118, 246, 474, 602].map((bx) => L(bx, 44, bx, 278, p.windowFrame, 0.9, 0.16)),
-      R(8, 44, 14, 302, p.windowFrame, 0.3),
-      R(698, 44, 14, 302, p.windowFrame, 0.3),
-      R(-700, 278, 2120, 68, p.floor),
-      R(-700, 278, 2120, 68, p.windowFrame, 0.24),
-      hLine(278, p.windowFrame, 2.2),
-      ...[296, 314, 332].map((py) => hLine(py, p.windowFrame, 1.0, 0.34)),
+      G({ 'data-il-wartime-wear': 'true' }, [
+        P('M 164 252 Q 178 242 194 247 Q 204 244 212 253 Q 198 260 180 257 Q 168 259 164 252 Z', p.windowFrame, 0.16),
+        P('M 174 249 L 188 254 L 198 251', 'none', p.inkSoft, 0.9, CO(0.42)),
+        P('M 538 236 L 544 252 L 539 266', 'none', p.inkSoft, 1.1, CO(0.44)),
+        P('M 544 252 L 552 258', 'none', p.inkSoft, 0.9, CO(0.36)),
+      ]),
     );
-    if (isKoreanWarYear(spec.year)) {
-      nodes.push(
-        G({ 'data-il-wartime-wear': 'true' }, [
-          P('M 164 252 Q 178 242 194 247 Q 204 244 212 253 Q 198 260 180 257 Q 168 259 164 252 Z', p.windowFrame, 0.16),
-          P('M 174 249 L 188 254 L 198 251', 'none', p.inkSoft, 0.9, CO(0.42)),
-          P('M 538 236 L 544 252 L 539 266', 'none', p.inkSoft, 1.1, CO(0.44)),
-          P('M 544 252 L 552 258', 'none', p.inkSoft, 0.9, CO(0.36)),
-        ]),
-      );
-    }
   } else if (era === 'modern' && modernWainscotY !== undefined) {
     nodes.push(
       R(-700, modernWainscotY, 2120, 346 - modernWainscotY, wainscotFill ?? p.wallAlt),
@@ -613,28 +601,32 @@ export function buildVenueShellNodes(
   }
 
   nodes.push(
-    R(-700, 346, 2120, 600, p.floor),
+    R(-700, 346, 2120, 600, defsPrefix ? svgUrl(defsPrefix, 'floor-g') : p.floor),
+    ...buildEraFloorOverlayNodes(eraTone, p, defsPrefix),
+    ...(defsPrefix && !rustic && !isFuture && floorStyle === 'planks'
+      ? [R(-700, 346, 2120, 600, svgUrl(defsPrefix, 'wood-grain'), 0.62)]
+      : []),
     hLine(350, p.faceInk, 1.6, 0.14),
-    hLine(346, p.ink, 2.2),
+    hLine(346, isFuture ? p.sage : p.ink, 2.2),
   );
 
-  if (floorStyle === 'planks') {
-    const plankOp = rustic ? 0.44 : 0.68;
+  if (floorStyle === 'planks' && !isFuture) {
+    const plankOp = rustic ? 0.54 : 0.68;
     nodes.push(
       ...[380, 416, 452].map((fy, i) => hLine(fy, floorLineFill, 1.2, plankOp - i * 0.08)),
       ...(rustic
         ? ([[140, 346, 380], [420, 380, 416], [260, 416, 452], [560, 346, 380]] as const).map(([jx, y1, y2]) =>
-            L(jx, y1, jx - 8, y2, p.windowFrame, 1.0, 0.28),
+            L(jx, y1, jx - 8, y2, p.windowFrame, 1.1, 0.36),
           )
         : []),
     );
-  } else if (floorStyle === 'tiles') {
+  } else if (floorStyle === 'tiles' && !isFuture) {
     nodes.push(
       hLine(384, floorLineFill, 1.1, 0.55),
       hLine(426, floorLineFill, 1.1, 0.5),
       ...[80, 180, 280, 380, 480, 580, 680].map((tx) => L(tx, 346, tx - 36, 480, floorLineFill, 1.0, 0.4)),
     );
-  } else {
+  } else if (!isFuture) {
     nodes.push(hLine(396, floorLineFill, 1.0, 0.36), hLine(444, floorLineFill, 1.0, 0.28));
   }
 
