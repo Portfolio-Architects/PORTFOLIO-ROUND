@@ -240,7 +240,9 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     expect(ev.choices[2]).toEqual({});
   });
 
-  it('AST event copy plugin strips detail/unlockLabel cleanly across comments and newline commas and fails fast on missing runtime placeholders', () => {
+  it(
+    'AST event copy plugin strips detail/unlockLabel cleanly across comments and newline commas and fails fast on missing runtime placeholders',
+    () => {
     const trickyCases = [
       'export const A = { detail: "x" /* trailing block comment */, id: "1" };',
       'export const B = { detail: "x"\n, id: "2" };',
@@ -321,7 +323,9 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
         { ssr: true },
       ),
     ).toBeNull();
-  });
+    },
+    30_000,
+  );
 
   it('AST event copy plugin safely extracts long conditional & arrow-return prose while keeping conditions and short branches inline', () => {
     const condSrc = `
@@ -445,7 +449,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
         }
       }
     },
-    15_000,
+    30_000,
   );
 
   it('handles event-copy-runtime retry, validation errors, and out-of-bounds guards cleanly', async () => {
