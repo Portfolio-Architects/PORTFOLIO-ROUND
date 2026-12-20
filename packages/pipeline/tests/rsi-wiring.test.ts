@@ -13,12 +13,13 @@ import {
   verifyExtractedNumbersAgainstSource,
   verifySecondOrderCandidate,
 } from '../src/ai/gates.js';
-import { GeminiWithWorkersAiFallbackClient } from '../src/ai/llm-client.js';
+import { extractJsonString, GeminiWithWorkersAiFallbackClient } from '../src/ai/llm-client.js';
 import {
   formatTasteProfileForPrompt,
   getTasteProfileAxisStats,
   isWritingTasteAxis,
   loadEditorialTasteProfile,
+  saveEditorialTasteProfile,
   selectChoicesForPrompt,
 } from '../src/ai/taste-profile.js';
 import type { RawCollectedItem } from '../src/collectors/types.js';
@@ -730,5 +731,67 @@ describe('Pipeline RSI wiring upgrades (taste axis filter, Stage 2 reranker tast
     expect(rFields.has('hiddenMechanism:report_jargon_or_forced_slang')).toBe(true);
     expect(rFields.has('secondOrderImpact:report_jargon_or_forced_slang')).toBe(true);
     expect(rFields.has('counterScenario:diary_soliloquy_or_summary_connector')).toBe(true);
+  });
+
+  it('extracts balanced JSON amid trailing braces, guards NaN timeoutMs/prompt bounds, and saves taste-profile atomically (RSI Cycle 51)', async () => {
+    // 1. Balanced JSON object extraction ignores trailing `{...}` prose and preserves inner ```chart fences
+    const messyLlm = `Here is the analysis:\n{"title":"테스트","body":"intro\\n\`\`\`chart\\ntype: bar\\n\`\`\`\\noutro"}\nNote: {ignore this trailing brace}`;
+    const extracted = extractJsonString(messyLlm);
+    expect(() => JSON.parse(extracted)).not.toThrow();
+    const parsed = JSON.parse(extracted) as { title: string; body: string };
+    expect(parsed.title).toBe('테스트');
+    expect(parsed.body).toContain('```chart');
+
+    // 2. Non-finite/negative timeoutMs in GeminiWithWorkersAiFallbackClient must NOT throw AbortSignal.timeout(NaN)
+    const client = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'test-key',
+      timeoutMs: Number.NaN,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(sampleOutput) }] } }],
+          }),
+          { status: 200 },
+        ),
+    });
+    const res = await client.analyzeSecondOrder(sampleItem, 'supply_bottleneck', 'sample transient');
+    expect(res.provider).toBe('gemini');
+    expect(res.output.title).toBe(sampleOutput.title);
+
+    // 3. taste-profile guards NaN/negative bounds and writes atomically without lingering .tmp files
+    const profile = loadEditorialTasteProfile()!;
+    expect(selectChoicesForPrompt(profile.choiceLog, Number.NaN, 'all')).toEqual([]);
+    expect(selectChoicesForPrompt(profile.choiceLog, -5, 'writing_first')).toEqual([]);
+    expect(formatTasteProfileForPrompt(profile, { maxChars: 0 })).toBe('');
+    expect(formatTasteProfileForPrompt(profile, { maxChoices: Number.NaN, maxHypotheses: Number.NaN }).length).toBeGreaterThan(0);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taste-atomic-'));
+    try {
+      const target = path.join(tmpDir, 'taste-profile.json');
+      saveEditorialTasteProfile(profile, target);
+      const files = fs.readdirSync(tmpDir);
+      expect(files).toEqual(['taste-profile.json']);
+      const reloaded = JSON.parse(fs.readFileSync(target, 'utf-8')) as { version: number };
+      expect(reloaded.version).toBe(profile.version);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 4. RSI Cycle 56: NYSE_ARCA colon preservation & runFourStagePipeline NaN maxDrafts/maxStage2 guard
+    expect(hasForbiddenColon('S&P500 ETF(NYSE_ARCA:SPY) 자금 유입')).toBe(false);
+    const nanBoundsRun = await runFourStagePipeline({
+      precollectedItems: [sampleItem],
+      skipTransientFetch: true,
+      useLiteReranker: false,
+      maxStage2Candidates: Number.NaN,
+      maxDrafts: Number.NaN,
+      minNonObviousScore: Number.NaN,
+      reasoningEngine: {
+        async analyzeSecondOrder() {
+          return { output: sampleOutput, provider: 'mock', fallbackUsed: false };
+        },
+      },
+    });
+    expect(nanBoundsRun.verifiedDrafts).toHaveLength(1);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { isSafeUrl, renderSafeMarkdown, sanitizeHtmlStrict } from '../src/lib/markdown.js';
 import { fetchPublishedColumnBySlug, fetchPublishedColumns } from '../src/lib/queries/columns.js';
+import { pruneExpiredDedupRows, rollbackDedupClaims } from '../src/lib/queries/dedup-shared.js';
 import { fetchListedCompanyDetail } from '../src/lib/queries/details.js';
 
 describe('Columns archive, reverse company linkage, and XSS-safe Markdown (Task 13)', () => {
@@ -29,6 +30,34 @@ describe('Columns archive, reverse company linkage, and XSS-safe Markdown (Task 
           (c) => c.slug === 'why-margin-pressure-reports-reveal-pricing-power',
         ),
       ).toBe(true);
+
+      // Unsafe cover_image_url on columns and source_url on company timeline are sanitized at query layer (RSI Cycle 73)
+      await db
+        .prepare("UPDATE columns SET cover_image_url = '//evil.example/col.png' WHERE slug = 'why-margin-pressure-reports-reveal-pricing-power'")
+        .run();
+      await db
+        .prepare("UPDATE briefings SET source_url = 'javascript:alert(1)' WHERE id = 'brf-dell-memory-01'")
+        .run();
+      const sanitizedCol = await fetchPublishedColumnBySlug(
+        db,
+        'why-margin-pressure-reports-reveal-pricing-power',
+      );
+      expect(sanitizedCol?.coverImageUrl).toBe('');
+      const sanitizedCols = await fetchPublishedColumns(db);
+      expect(
+        sanitizedCols.find((c) => c.slug === 'why-margin-pressure-reports-reveal-pricing-power')?.coverImageUrl,
+      ).toBe('');
+      const sanitizedSamsung = await fetchListedCompanyDetail(db, 'kr', '005930');
+      const dellItem = sanitizedSamsung?.briefingTimeline.find((b) => b.briefingId === 'brf-dell-memory-01');
+      expect(dellItem?.sourceUrl).toBe('');
+
+      // Dedup helpers reject unknown table names and extreme retentionDays without throwing
+      await expect(
+        rollbackDedupClaims(db, 'briefings' as never, 'k', null, false),
+      ).resolves.toBeUndefined();
+      await expect(
+        pruneExpiredDedupRows(db, 'tool_submission_dedup', Date.now(), 1e15),
+      ).resolves.toBeUndefined();
     } finally {
       db.close();
     }
@@ -98,5 +127,23 @@ describe('Columns archive, reverse company linkage, and XSS-safe Markdown (Task 
     const preAttrHeading = renderSafeMarkdown('<h2 id="legacy">기존 ID 포함 제목</h2>');
     expect(preAttrHeading.toc).toHaveLength(1);
     expect(preAttrHeading.toc[0]?.text).toBe('기존 ID 포함 제목');
+
+    // Credential-embedded phishing URLs must be rejected by isSafeUrl and stripped from sanitized links (RSI Cycle 59)
+    expect(isSafeUrl('https://roundfolio.net@evil.example/login')).toBe(false);
+    expect(isSafeUrl('https://user:pass@example.com/secret')).toBe(false);
+    const credLink = sanitizeHtmlStrict('<a href="https://roundfolio.net@evil.example/p">go</a>');
+    expect(credLink).not.toContain('evil.example');
+
+    // Unclosed <script>/<style> blocks are fully stripped, self-closing dangerous tags preserve trailing text,
+    // relative traversal/backslash/whitespace URLs are rejected, and headingSlug avoids lone surrogates (RSI Cycle 74)
+    expect(sanitizeHtmlStrict('앞<script>alert(1)')).toBe('앞');
+    expect(sanitizeHtmlStrict('앞<style>body{display:none}')).toBe('앞');
+    expect(sanitizeHtmlStrict('앞<iframe src="https://evil.example" />뒤')).toBe('앞뒤');
+    expect(isSafeUrl('/api/media/../secret.png')).toBe(false);
+    expect(isSafeUrl('/api/media/bad\\path.png')).toBe(false);
+    expect(isSafeUrl('/api/media/bad path.png')).toBe(false);
+    expect(isSafeUrl('/api/media/good-image.webp?v=2')).toBe(true);
+    const emojiHeading = renderSafeMarkdown(`## ${'a'.repeat(71)}📊`);
+    expect(emojiHeading.toc[0]?.id.isWellFormed()).toBe(true);
   });
 });

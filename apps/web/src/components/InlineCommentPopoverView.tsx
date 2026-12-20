@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { CheckpointStatus } from '@second-order/shared/client';
 import { ChartInlineEditor, TableInlineEditor } from './InlineBlockEditors.js';
+import { InlineEditFooter } from './InlineCommentEditorUi.js';
 import {
   CHECKPOINT_STATUS_OPTIONS,
   getDesktopChipStyle,
@@ -296,46 +297,15 @@ export function InlineCommentPopoverView(p: InlineCommentPopoverViewProps) {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-                  <div className="flex items-center gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)] select-none">
-                      <input
-                        type="checkbox"
-                        checked={learnStyle}
-                        onChange={(e) => a.setLearn(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--brand-coral)]"
-                      />
-                      <span>문체 학습</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={120}
-                      value={editReason}
-                      onChange={(e) => a.setReason(e.target.value)}
-                      placeholder="메모 (선택)"
-                      className="w-28 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-36 sm:text-[11px]"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={a.close}
-                      className="rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    >
-                      취소
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="inline-comment-apply"
-                      disabled={saving}
-                      onClick={a.applyText}
-                      className="rounded-lg bg-[var(--brand-coral)] px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                    >
-                      {saving ? '저장 중...' : '적용'}
-                    </button>
-                  </div>
-                </div>
+                <InlineEditFooter
+                  learnStyle={learnStyle}
+                  editReason={editReason}
+                  saving={saving}
+                  onLearnChange={a.setLearn}
+                  onReasonChange={a.setReason}
+                  onCancel={a.close}
+                  onApply={a.applyText}
+                />
               </div>
             )}
           </div>

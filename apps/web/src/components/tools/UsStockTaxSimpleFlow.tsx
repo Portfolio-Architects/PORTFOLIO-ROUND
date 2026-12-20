@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import {
   SPOUSE_GIFT_10Y_LIMIT_KRW,
   US_STOCK_BASIC_DEDUCTION_KRW,
   type SimpleUsStockTaxResult,
 } from '../../lib/tools/us-stock-tax.js';
+import { ToolHelpToggleButton, ToolSwitchTrack } from './ToolSharedUi.js';
 
 export type SimpleHelpKey = 'tlh' | 'split' | 'gift';
 
@@ -56,6 +58,114 @@ function StepNumber({ num }: { num: 1 | 2 | 3 }) {
     <span className="font-mono-num inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ink-primary)] text-[11px] font-bold leading-none text-[var(--surface-content)]">
       {num}
     </span>
+  );
+}
+
+interface SimpleStrategyRowProps {
+  inputId: string;
+  title: string;
+  subtitle: string;
+  subtitleTabularNum?: boolean;
+  deltaTestId: string;
+  deltaAmount: number;
+  deltaEmptyLabel: string;
+  toggleTestId: string;
+  checked: boolean;
+  onToggle: (checked: boolean) => void;
+  helpOpen: boolean;
+  onToggleHelp: () => void;
+  helpPaddingClass?: string;
+  helpContent: ReactNode;
+  children?: ReactNode;
+}
+
+function SimpleStrategyRow({
+  inputId,
+  title,
+  subtitle,
+  subtitleTabularNum = false,
+  deltaTestId,
+  deltaAmount,
+  deltaEmptyLabel,
+  toggleTestId,
+  checked,
+  onToggle,
+  helpOpen,
+  onToggleHelp,
+  helpPaddingClass = 'pb-2.5',
+  helpContent,
+  children,
+}: SimpleStrategyRowProps) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2.5 py-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <label
+              htmlFor={inputId}
+              className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
+            >
+              {title}
+            </label>
+            <ToolHelpToggleButton
+              label={`${title} 설명 보기`}
+              open={helpOpen}
+              onToggle={onToggleHelp}
+            />
+          </div>
+          <div
+            className={`mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]${
+              subtitleTabularNum ? ' tabular-num' : ''
+            }`}
+          >
+            {subtitle}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5">
+          <span
+            data-testid={deltaTestId}
+            className={`tabular-num text-xs ${
+              checked && deltaAmount > 0
+                ? 'font-bold text-[var(--semantic-benefit)]'
+                : deltaAmount > 0
+                  ? 'font-semibold text-[var(--ink-secondary)]'
+                  : 'font-medium text-[var(--ink-muted)]'
+            }`}
+          >
+            {deltaAmount > 0
+              ? `−${formatKrwKorean(deltaAmount)}`
+              : checked
+                ? '적용 중'
+                : deltaEmptyLabel}
+          </span>
+
+          <label
+            data-testid={toggleTestId}
+            className="relative inline-flex cursor-pointer items-center"
+          >
+            <input
+              id={inputId}
+              type="checkbox"
+              role="switch"
+              aria-label={title}
+              checked={checked}
+              onChange={(e) => onToggle(e.target.checked)}
+              className="peer sr-only"
+            />
+            <ToolSwitchTrack />
+          </label>
+        </div>
+      </div>
+
+      {helpOpen && (
+        <p className={`${helpPaddingClass} break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]`}>
+          {helpContent}
+        </p>
+      )}
+
+      {children}
+    </div>
   );
 }
 
@@ -359,83 +469,25 @@ export function UsStockTaxSimpleFlow({
         {/* 3 Strategy Switches */}
         <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
           {/* Switch 1: Intra-account TLH with inline loss slider when enabled */}
-          <div>
-            <div className="flex items-center justify-between gap-2.5 py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="switch-tlh-input"
-                    className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                  >
-                    손실 종목 같이 팔기
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="손실 종목 같이 팔기 설명 보기"
-                    aria-expanded={openHelpKey === 'tlh'}
-                    onClick={() => onToggleHelp('tlh')}
-                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
-                      openHelpKey === 'tlh'
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    ?
-                  </button>
-                </div>
-                <div className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)] tabular-num">
-                  {enableTlh
-                    ? '아래에서 보유 손실 금액을 맞춰 보세요'
-                    : `보유 평가손실 ${formatKrwKorean(harvestableLossMan * 10_000)} 기준`}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2.5">
-                <span
-                  data-testid="delta-tlh"
-                  className={`tabular-num text-xs ${
-                    enableTlh && switchDeltas.tlh > 0
-                      ? 'font-bold text-[var(--semantic-benefit)]'
-                      : switchDeltas.tlh > 0
-                        ? 'font-semibold text-[var(--ink-secondary)]'
-                        : 'font-medium text-[var(--ink-muted)]'
-                  }`}
-                >
-                  {switchDeltas.tlh > 0
-                    ? `−${formatKrwKorean(switchDeltas.tlh)}`
-                    : enableTlh
-                      ? '적용 중'
-                      : harvestableLossMan === 0
-                        ? '손실 없음'
-                        : '추가 절세 없음'}
-                </span>
-
-                <label
-                  data-testid="toggle-tlh"
-                  className="relative inline-flex cursor-pointer items-center"
-                >
-                  <input
-                    id="switch-tlh-input"
-                    type="checkbox"
-                    role="switch"
-                    aria-label="손실 종목 같이 팔기"
-                    checked={enableTlh}
-                    onChange={(e) => onToggleTlh(e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                  <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                </label>
-              </div>
-            </div>
-
-            {openHelpKey === 'tlh' && (
-              <p className="pb-2.5 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                손실 난 종목을 올해 결제 마감일 전에 팔아 차익과 상계(손익통산)합니다. 필요하면
-                매도 직후 다시 살 수 있습니다.
-              </p>
-            )}
-
+          <SimpleStrategyRow
+            inputId="switch-tlh-input"
+            title="손실 종목 같이 팔기"
+            subtitle={
+              enableTlh
+                ? '아래에서 보유 손실 금액을 맞춰 보세요'
+                : `보유 평가손실 ${formatKrwKorean(harvestableLossMan * 10_000)} 기준`
+            }
+            subtitleTabularNum
+            deltaTestId="delta-tlh"
+            deltaAmount={switchDeltas.tlh}
+            deltaEmptyLabel={harvestableLossMan === 0 ? '손실 없음' : '추가 절세 없음'}
+            toggleTestId="toggle-tlh"
+            checked={enableTlh}
+            onToggle={onToggleTlh}
+            helpOpen={openHelpKey === 'tlh'}
+            onToggleHelp={() => onToggleHelp('tlh')}
+            helpContent="손실 난 종목을 올해 결제 마감일 전에 팔아 차익과 상계(손익통산)합니다. 필요하면 매도 직후 다시 살 수 있습니다."
+          >
             {enableTlh && (
               <div
                 data-testid="tlh-loss-editor"
@@ -481,164 +533,57 @@ export function UsStockTaxSimpleFlow({
                 </div>
               </div>
             )}
-          </div>
+          </SimpleStrategyRow>
 
           {/* Switch 2: Two-year split sale */}
-          <div>
-            <div className="flex items-center justify-between gap-2.5 py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="switch-split-input"
-                    className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                  >
-                    12월·1월 나눠 팔기
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="12월·1월 나눠 팔기 설명 보기"
-                    aria-expanded={openHelpKey === 'split'}
-                    onClick={() => onToggleHelp('split')}
-                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
-                      openHelpKey === 'split'
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    ?
-                  </button>
-                </div>
-                <div className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                  내년 매도 계획 없을 때 2년치 공제 활용
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2.5">
-                <span
-                  data-testid="delta-two-year-split"
-                  className={`tabular-num text-xs ${
-                    enableTwoYearSplit && switchDeltas.split > 0
-                      ? 'font-bold text-[var(--semantic-benefit)]'
-                      : switchDeltas.split > 0
-                        ? 'font-semibold text-[var(--ink-secondary)]'
-                        : 'font-medium text-[var(--ink-muted)]'
-                  }`}
-                >
-                  {switchDeltas.split > 0
-                    ? `−${formatKrwKorean(switchDeltas.split)}`
-                    : enableTwoYearSplit
-                      ? '적용 중'
-                      : '추가 절세 없음'}
-                </span>
-
-                <label
-                  data-testid="toggle-two-year-split"
-                  className="relative inline-flex cursor-pointer items-center"
-                >
-                  <input
-                    id="switch-split-input"
-                    type="checkbox"
-                    role="switch"
-                    aria-label="12월·1월 나눠 팔기"
-                    checked={enableTwoYearSplit}
-                    onChange={(e) => onToggleTwoYearSplit(e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                  <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                </label>
-              </div>
-            </div>
-
-            {openHelpKey === 'split' && (
-              <p className="pb-3 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
+          <SimpleStrategyRow
+            inputId="switch-split-input"
+            title="12월·1월 나눠 팔기"
+            subtitle="내년 매도 계획 없을 때 2년치 공제 활용"
+            deltaTestId="delta-two-year-split"
+            deltaAmount={switchDeltas.split}
+            deltaEmptyLabel="추가 절세 없음"
+            toggleTestId="toggle-two-year-split"
+            checked={enableTwoYearSplit}
+            onToggle={onToggleTwoYearSplit}
+            helpOpen={openHelpKey === 'split'}
+            onToggleHelp={() => onToggleHelp('split')}
+            helpPaddingClass="pb-3"
+            helpContent={
+              <>
                 수익 매도를 올해 12월과 내년 1월 결제분으로 나눠 기본공제{' '}
                 <span className="tabular-num">250</span>만 원을 두 해치(최대{' '}
                 <span className="tabular-num">500</span>만 원) 씁니다. 다만 내년 공제를 미리 당겨
                 쓰는 방식이라 내년에도 <span className="tabular-num">250</span>만 원 이상 차익을 낼
                 계획이면 총 세금은 같고 납부 시점만 1년 미뤄집니다.
-              </p>
-            )}
-          </div>
+              </>
+            }
+          />
 
           {/* Switch 3: Spouse gift (1-year hold required under 2025 amendment) */}
-          <div>
-            <div className="flex items-center justify-between gap-2.5 py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="switch-gift-input"
-                    className="cursor-pointer truncate text-[13.5px] font-bold text-[var(--ink-primary)]"
-                  >
-                    배우자 증여 후 매도
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="배우자 증여 후 매도 설명 보기"
-                    aria-expanded={openHelpKey === 'gift'}
-                    onClick={() => onToggleHelp('gift')}
-                    className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
-                      openHelpKey === 'gift'
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    ?
-                  </button>
-                </div>
-                <div className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                  증여 후 1년 보유 필요 · 10년 6억 공제
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2.5">
-                <span
-                  data-testid="delta-spouse-gift"
-                  className={`tabular-num text-xs ${
-                    enableSpouseGift && switchDeltas.gift > 0
-                      ? 'font-bold text-[var(--semantic-benefit)]'
-                      : switchDeltas.gift > 0
-                        ? 'font-semibold text-[var(--ink-secondary)]'
-                        : 'font-medium text-[var(--ink-muted)]'
-                  }`}
-                >
-                  {switchDeltas.gift > 0
-                    ? `−${formatKrwKorean(switchDeltas.gift)}`
-                    : enableSpouseGift
-                      ? '적용 중'
-                      : '추가 절세 없음'}
-                </span>
-
-                <label
-                  data-testid="toggle-spouse-gift"
-                  className="relative inline-flex cursor-pointer items-center"
-                >
-                  <input
-                    id="switch-gift-input"
-                    type="checkbox"
-                    role="switch"
-                    aria-label="배우자 증여 후 매도"
-                    checked={enableSpouseGift}
-                    onChange={(e) => onToggleSpouseGift(e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <span className="h-[22px] w-[38px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                  <span className="pointer-events-none absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                </label>
-              </div>
-            </div>
-
-            {openHelpKey === 'gift' && (
-              <p className="pb-2.5 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]">
+          <SimpleStrategyRow
+            inputId="switch-gift-input"
+            title="배우자 증여 후 매도"
+            subtitle="증여 후 1년 보유 필요 · 10년 6억 공제"
+            deltaTestId="delta-spouse-gift"
+            deltaAmount={switchDeltas.gift}
+            deltaEmptyLabel="추가 절세 없음"
+            toggleTestId="toggle-spouse-gift"
+            checked={enableSpouseGift}
+            onToggle={onToggleSpouseGift}
+            helpOpen={openHelpKey === 'gift'}
+            onToggleHelp={() => onToggleHelp('gift')}
+            helpContent={
+              <>
                 부부 사이는 <span className="tabular-num">10</span>년간{' '}
                 <span className="tabular-num">6</span>억 원까지 증여세가 없습니다. 주식을 배우자에게
                 증여하면 매수가가 증여 시점 가격으로 새로 잡혀 그동안 쌓인 수익의 양도세가
                 사라집니다. 단, 증여 후{' '}
                 <strong className="text-[var(--ink-primary)]">1년 이상 보유한 뒤 매도</strong>해야
                 인정됩니다.
-              </p>
-            )}
-
+              </>
+            }
+          >
             {enableSpouseGift && (
               <div className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-secondary)]">
@@ -701,7 +646,7 @@ export function UsStockTaxSimpleFlow({
                 )}
               </div>
             )}
-          </div>
+          </SimpleStrategyRow>
         </div>
       </section>
     </div>

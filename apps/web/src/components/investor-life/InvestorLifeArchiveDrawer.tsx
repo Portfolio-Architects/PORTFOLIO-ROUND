@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
+import { derivePortraitSpec } from '../../lib/investor-life/avatar-birth-core.js';
 import {
-  derivePortraitSpec,
   deriveSeedAvatar,
   sanitizeAvatarCustomization,
-} from '../../lib/investor-life/avatar-diorama.js';
+} from '../../lib/investor-life/avatar-catalog.js';
 import { BIRTH_TIER_META, formatKrwMan } from '../../lib/investor-life/birth.js';
 import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
 

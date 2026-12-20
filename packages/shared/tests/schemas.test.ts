@@ -13,6 +13,8 @@ import {
   AiBriefingOutputSchema,
   AdminBriefingMutationSchema,
   CompanyEntitySchema,
+  IngestCompaniesRequestSchema,
+  IngestDraftsRequestSchema,
   AdminColumnMutationSchema,
   formatCompanyTickerBadge,
   formatListedMarketLabel,
@@ -379,5 +381,429 @@ describe('Zod validation schemas', () => {
         { label: '주요 고객사', value: '애플, 글로벌 완성차' },
       ],
     });
+  });
+
+  it('hardens SafeImageUrlSchema, CRLF markdown table detection, script/style stripping, and extractExcerpt bounds (RSI Cycle 23)', () => {
+    const invalidImageUrls = [
+      'https://',
+      'https://roundfolio.net/a b.png',
+      'https://roundfolio.net/a\nb.png',
+      '/media/a b.png',
+      '/media/a\r\nb.png',
+      '//evil.example/a.png',
+      '/\\evil.example/a.png',
+    ];
+    for (const bad of invalidImageUrls) {
+      const res = AdminBriefingMutationSchema.safeParse({
+        title: '이미지 URL 경계 테스트',
+        sectorCode: 'macro_shift',
+        coverImageUrl: bad,
+      });
+      expect(res.success, `Expected rejection for ${JSON.stringify(bad)}`).toBe(false);
+    }
+
+    expect(
+      AdminBriefingMutationSchema.safeParse({
+        title: '정상 이미지 경로 테스트',
+        sectorCode: 'macro_shift',
+        coverImageUrl: '/api/media/cover.webp',
+      }).success,
+    ).toBe(true);
+
+    // Windows CRLF table must be detected identically to LF table
+    const crlfTable = '| 기업 | 영향 |\r\n| --- | --- |\r\n| 삼성전자 | 수혜 |';
+    expect(hasMarkdownTableOrChart(crlfTable)).toEqual({ hasTable: true, hasChart: false });
+
+    // Script/style payloads inside markdown must not inflate readable char count
+    const withScript = '본문 텍스트<script>window.alert("very long payload");</script><style>.a{color:red}</style>';
+    expect(countReadableChars(withScript)).toBe(6);
+
+    // extractExcerpt handles maxChars <= 1 or NaN safely without negative slice wrap
+    expect(extractExcerpt('긴 요약 문장입니다', '', '', 1)).toBe('긴…');
+    expect(extractExcerpt('긴 요약 문장입니다', '', '', Number.NaN)).toBe('긴 요약 문장입니다');
+  });
+
+  it('hardens slugify hyphens, unclosed code fences, whitespace-only/invalid boolean site_texts, and null-safe excerpts (RSI Cycle 39)', () => {
+    // Leading/trailing hyphens and 72-char slice-boundary trailing hyphens are trimmed
+    expect(slugify('--- hello world ---')).toBe('hello-world');
+    expect(slugify('a---', 'fallback')).toMatch(/^fallback-[a-z0-9]+$/);
+    const longSlug = slugify(`${'a'.repeat(71)} bbb`);
+    expect(longSlug).toBe('a'.repeat(71));
+    expect(longSlug.endsWith('-')).toBe(false);
+
+    // Unclosed fenced chart block while drafting does not inflate readable char count
+    const unclosedDraft = '본문 시작입니다.\n```chart\ntype: bar\nA: 100\nB: 200\nC: 300';
+    expect(countReadableChars(unclosedDraft)).toBe('본문 시작입니다.'.length);
+    expect(countReadableChars('본문\n~~~\ncode block\n~~~\n끝')).toBe('본문 끝'.length);
+
+    // extractExcerpt collapses multi-line summary whitespace and handles non-string runtime inputs
+    expect(extractExcerpt('첫 줄\n   둘째 줄', '', '', 50)).toBe('첫 줄 둘째 줄');
+    expect(extractExcerpt(null as unknown as string, '', '대체\n문구', 50)).toBe('대체 문구');
+
+    // resolveSiteTexts ignores whitespace-only custom values and non-boolean noise on boolean keys
+    const resolved = resolveSiteTexts([
+      { key: 'brand.name', custom_value: '   \n\t  ' },
+      { key: 'features.enable_company_pages', custom_value: '   ' },
+      { key: 'features.enable_map', custom_value: 'yes' },
+      { key: 'ads.enabled', custom_value: ' true ' },
+    ]);
+    expect(resolved['brand.name']).toBe('라운드');
+    expect(resolved['features.enable_company_pages']).toBe('true');
+    expect(resolved['features.enable_map']).toBe('false');
+    expect(resolved['ads.enabled']).toBe('true');
+  });
+
+  it('hardens HttpUrlSchema credentials/spaces, tvSymbol bounds, CommonMark nested fences, quote-aware HTML stripping, and slugify fallbackPrefix (RSI Cycle 54)', () => {
+    // Reject embedded credentials and whitespace in HttpUrlSchema
+    for (const badUrl of [
+      'https://user:pass@example.com/news',
+      'https://user@example.com/news',
+      'https://example.com/news with space',
+    ]) {
+      expect(
+        BriefingDraftPayloadSchema.safeParse({ ...validDraft, sourceUrl: badUrl }).success,
+        badUrl,
+      ).toBe(false);
+    }
+
+    // tvSymbol length cap & underscore support
+    expect(
+      CompanyEntitySchema.safeParse({
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'SPY',
+        tvSymbol: 'NYSE_ARCA:SPY',
+        nameKo: 'S&P500 ETF',
+      }).success,
+    ).toBe(true);
+    expect(
+      CompanyEntitySchema.safeParse({
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'LONG',
+        tvSymbol: 'NASDAQ:TOOLONGTICKERSYMBOL12345',
+        nameKo: '초과티커',
+      }).success,
+    ).toBe(false);
+
+    // Nested ```chart and GFM tables inside 4-backtick outer fences must NOT trigger hasChart/hasTable or inflate char count
+    const nestedFenceMd = [
+      '본문 문장.',
+      '',
+      '````markdown',
+      '```chart',
+      'type: bar',
+      'A: 10',
+      '```',
+      '',
+      '| 기업 | 비고 |',
+      '|---|---|',
+      '| 예시 | 코드 |',
+      '````',
+      '',
+      '<a title="50% > 40%">핵심</a>',
+    ].join('\n');
+    expect(hasMarkdownTableOrChart(nestedFenceMd)).toEqual({ hasTable: false, hasChart: false });
+    expect(countReadableChars(nestedFenceMd)).toBe('본문 문장. 핵심'.length);
+
+    // slugify sanitizes empty or hyphen-only fallbackPrefix
+    expect(slugify('!!!', '')).toMatch(/^item-[a-z0-9]+$/);
+    expect(slugify('!!!', '---')).toMatch(/^item-[a-z0-9]+$/);
+    expect(slugify('!!!', '  Custom Prefix! ')).toMatch(/^custom-prefix-[a-z0-9]+$/);
+  });
+
+  it('hardens relative image paths, ingest company fields, unclosed HTML comments/scripts, surrogate-safe excerpts, and XETRA labels (RSI Cycle 68)', () => {
+    for (const badPath of [
+      '/api/media/../secret.png',
+      '/api/media/a\\b.png',
+      '/api/media/a"onerror=1.png',
+      '/api/media/<svg>.png',
+    ]) {
+      expect(
+        AdminBriefingMutationSchema.safeParse({
+          title: '상대 경로 보안 테스트',
+          sectorCode: 'macro_shift',
+          coverImageUrl: badPath,
+        }).success,
+        badPath,
+      ).toBe(false);
+    }
+
+    expect(
+      IngestCompaniesRequestSchema.safeParse({
+        companies: [
+          {
+            id: 'bad\nid',
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'NVDA',
+            tvSymbol: 'NASDAQ:NVDA',
+            nameKo: '엔비디아',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      IngestCompaniesRequestSchema.safeParse({
+        companies: [
+          {
+            id: 'us-bad-ticker',
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'NV DA',
+            tvSymbol: 'NASDAQ:NVDA',
+            nameKo: '엔비디아',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    // Unclosed HTML comments and unclosed script/style blocks must not leak into readable counts or excerpts
+    expect(countReadableChars('본문<!-- 숨겨진 메모 -->끝')).toBe('본문 끝'.length);
+    expect(countReadableChars('본문<!-- unclosed comment payload')).toBe('본문'.length);
+    expect(countReadableChars('본문<script>alert("unclosed")')).toBe('본문'.length);
+    expect(extractExcerpt('', '핵심 문장<style>body{display:none}', '', 40)).toBe('핵심 문장');
+
+    // Surrogate-safe excerpt truncation never leaves an unpaired UTF-16 high surrogate before "…"
+    const excerptWithEmoji = extractExcerpt('요약📊끝입니다', '', '', 4);
+    expect(excerptWithEmoji).toBe('요약…');
+    expect(excerptWithEmoji.isWellFormed()).toBe(true);
+
+    // XETRA exchange label parity + defensive ticker badge formatting
+    expect(formatListedMarketLabel({ market: 'GLOBAL', tvSymbol: 'XETRA:SAP' })).toBe('유럽 상장사');
+    expect(
+      formatCompanyTickerBadge({
+        market: 'US',
+        ticker: null as unknown as string,
+      }),
+    ).toBe('US ');
+  });
+
+  it('closes SafeImageUrlSchema query/hash/encoded traversal bypasses, URL length caps, and surrogate-safe string clipping (RSI Cycle 78)', () => {
+    for (const badPath of [
+      '/',
+      '/?x=1',
+      '/api/media/..?v=1',
+      '/api/media/..#frag',
+      '/api/media/%2e%2e/secret.png',
+      '/api/media/%2E%2E/secret.png',
+      '/api/media/foo%2fbar.png',
+      '/api/media/foo%5cbar.png',
+      '/api/media/foo%00.png',
+      `https://example.com/${'a'.repeat(2100)}.png`,
+    ]) {
+      expect(
+        AdminBriefingMutationSchema.safeParse({
+          title: '이미지 URL 우회 차단 테스트',
+          sectorCode: 'macro_shift',
+          coverImageUrl: badPath,
+        }).success,
+        badPath,
+      ).toBe(false);
+    }
+
+    // Overlong sourceUrl (>2048 chars) rejected
+    expect(
+      BriefingDraftPayloadSchema.safeParse({
+        ...validDraft,
+        sourceUrl: `https://example.com/${'x'.repeat(2100)}`,
+      }).success,
+    ).toBe(false);
+
+    // Surrogate-safe clipping in AiBriefingOutputSchema.factBullets never leaves unpaired high surrogates
+    const longEmojiBullet = `${'가'.repeat(399)}📊추가`;
+    const parsedAi = AiBriefingOutputSchema.safeParse({
+      ...validDraft,
+      sourceFactSummary: '충분한 길이의 원문 사실 요약 텍스트입니다.',
+      surfaceNews: '충분한 길이의 표면 뉴스 설명 텍스트입니다.',
+      hiddenMechanism: '충분한 길이의 이면 원인 설명 텍스트입니다.',
+      secondOrderImpact: '충분한 길이의 2차 영향 설명 텍스트입니다.',
+      counterScenario: '충분한 길이의 반대 시나리오 설명 텍스트입니다.',
+      nonObviousScore: 5,
+      nonObviousReason: '역발상 2차 해석',
+      companies: [
+        {
+          entityType: 'listed_stock',
+          market: 'US',
+          ticker: 'MU',
+          nameKo: '마이크론',
+          impactDirection: 'benefit',
+          rationale: '메모리 가격 상승 수혜',
+        },
+      ],
+      factBullets: [longEmojiBullet],
+    });
+    expect(parsedAi.success).toBe(true);
+    if (parsedAi.success) {
+      expect(parsedAi.data.factBullets[0]?.isWellFormed()).toBe(true);
+      expect(parsedAi.data.factBullets[0]?.length).toBeLessThanOrEqual(400);
+    }
+
+    // Excess aliases (>50) rejected in IngestCompaniesRequestSchema
+    expect(
+      IngestCompaniesRequestSchema.safeParse({
+        companies: [
+          {
+            id: 'us-alias-spam',
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'NVDA',
+            tvSymbol: 'NASDAQ:NVDA',
+            nameKo: '엔비디아',
+            aliases: Array.from({ length: 51 }, (_, i) => `alias-${i}`),
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects path-traversal/control-char slugs & IDs in ingest schemas and aligns content-metrics chart fences with markdown renderer (RSI Cycle 87)', () => {
+    for (const badSlug of ['../evil', 'a/b', 'a\\b', 'slug\0null', 'slug\nline']) {
+      expect(
+        BriefingDraftPayloadSchema.safeParse({ ...validDraft, slug: badSlug }).success,
+        `draft.slug=${badSlug}`,
+      ).toBe(false);
+      expect(
+        BriefingDraftPayloadSchema.safeParse({
+          ...validDraft,
+          issueNode: { ...validDraft.issueNode, slug: badSlug },
+        }).success,
+        `issue.slug=${badSlug}`,
+      ).toBe(false);
+      expect(
+        AdminColumnMutationSchema.safeParse({
+          title: '칼럼 제목',
+          slug: badSlug,
+          summary: '칼럼 요약 내용입니다.',
+          bodyMarkdown: '칼럼 본문 내용입니다. 열 글자 이상입니다.',
+          sectorCode: 'macro_shift',
+        }).success,
+        `column.slug=${badSlug}`,
+      ).toBe(false);
+    }
+
+    expect(
+      IngestDraftsRequestSchema.safeParse({
+        drafts: [],
+        rawItems: [
+          {
+            id: 'raw\nid',
+            urlHash: 'abcdef123456',
+            sourceType: 'us_rss',
+            sourceName: 'Test',
+            url: 'https://example.com/1',
+            title: 'Valid title',
+            publishedAt: '2026-12-20T00:00:00Z',
+            filterStatus: 'collected',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      CompanyEntitySchema.safeParse({
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'NV DA',
+        tvSymbol: 'NASDAQ:NVDA',
+        nameKo: '엔비디아',
+      }).success,
+    ).toBe(false);
+
+    // content-metrics chart detection requires exact 3-backtick `chart` info string matching markdown.ts
+    expect(hasMarkdownTableOrChart('``` chart \ntype: bar\nA: 10\n```').hasChart).toBe(true);
+    expect(hasMarkdownTableOrChart('```chart extra\ntype: bar\nA: 10\n```').hasChart).toBe(false);
+    expect(hasMarkdownTableOrChart('````chart\ntype: bar\nA: 10\n````').hasChart).toBe(false);
+  });
+
+  it('rejects lone UTF-16 surrogates, whitespace/encoded-traversal slugs, non-null contextual tickers, and control-char mutation companyIds (Cycle 100)', () => {
+    for (const badSlug of ['slug\uD800bad', 'slug with space', 'slug%2e%2e', 'slug%2fsub', 'slug%00']) {
+      expect(
+        BriefingDraftPayloadSchema.safeParse({ ...validDraft, slug: badSlug }).success,
+        `draft.slug=${badSlug}`,
+      ).toBe(false);
+    }
+
+    expect(
+      BriefingDraftPayloadSchema.safeParse({
+        ...validDraft,
+        sourceUrl: 'https://example.com/\uD800',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      AdminBriefingMutationSchema.safeParse({
+        title: '서로게이트 커버 URL 차단',
+        sectorCode: 'macro_shift',
+        coverImageUrl: '/api/media/\uD800.png',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      AdminBriefingMutationSchema.safeParse({
+        title: '제어문자 종목 태그 차단',
+        sectorCode: 'macro_shift',
+        companyTags: [{ companyId: 'us-nvda\nfake', impactDirection: 'benefit' }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      AdminColumnMutationSchema.safeParse({
+        title: '칼럼 종목 ID 서로게이트 차단',
+        summary: '요약 문장입니다 충분히 깁니다.',
+        bodyMarkdown: '본문 문장입니다 열 글자 이상입니다.',
+        sectorCode: 'macro_shift',
+        companyIds: ['us-\uD800'],
+      }).success,
+    ).toBe(false);
+
+    const ctxNormalized = IngestCompaniesRequestSchema.safeParse({
+      companies: [
+        {
+          id: 'ctx-openai',
+          entityType: 'contextual_entity',
+          market: 'GLOBAL',
+          ticker: 'OPENAI',
+          tvSymbol: 'NASDAQ:OPENAI',
+          nameKo: 'OpenAI',
+        },
+      ],
+    });
+    expect(ctxNormalized.success).toBe(true);
+    if (ctxNormalized.success) {
+      expect(ctxNormalized.data.companies[0]?.ticker).toBeNull();
+      expect(ctxNormalized.data.companies[0]?.tvSymbol).toBeNull();
+    }
+
+    expect(
+      IngestCompaniesRequestSchema.safeParse({
+        companies: [
+          {
+            id: 'ctx-\uD800',
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            tvSymbol: null,
+            nameKo: 'OpenAI',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(parseCompanyProfileJson('[]')).toBeNull();
+    expect(parseCompanyProfileJson('null')).toBeNull();
+
+    // Cycle 106: standalone CR markdown fences/tables and non-array/nullish guards in labels & sectors
+    expect(hasMarkdownTableOrChart('```chart\rtype: bar\rA: 10\r```').hasChart).toBe(true);
+    expect(hasMarkdownTableOrChart('| A | B |\r|---|---|\r| 1 | 2 |').hasTable).toBe(true);
+    expect(aggregateSectorCounts(null as unknown as never).total).toBe(0);
+    expect(
+      aggregateSectorCounts([null as unknown as never, { sectorCode: 'semiconductor_ai' }]).total,
+    ).toBe(1);
+    expect(
+      formatCompanyTickerBadge({ market: 'GLOBAL', ticker: '6981', tvSymbol: 123 as unknown as string }),
+    ).toBe('GLOBAL 6981');
+    expect(resolveSectors(null as unknown as never)).toHaveLength(9);
   });
 });

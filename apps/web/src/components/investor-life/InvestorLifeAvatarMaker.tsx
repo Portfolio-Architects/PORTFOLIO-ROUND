@@ -1,13 +1,14 @@
 import { useRef } from 'react';
 import {
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+} from '../../lib/investor-life/avatar-birth-core.js';
+import {
   AVATAR_GENDER_OPTIONS,
   MAX_CUSTOM_NAME_LENGTH,
   sanitizeCustomCharacterName,
-  UNIFORM_BABY_FACE,
-  UNIFORM_BABY_HAIR,
-  type AvatarCustomization,
-  type AvatarGenderId,
-} from '../../lib/investor-life/avatar-diorama.js';
+} from '../../lib/investor-life/avatar-catalog.js';
+import type { AvatarCustomization, AvatarGenderId } from '../../lib/investor-life/types.js';
 import { InvestorLifeMakerPreviewSvg } from './InvestorLifePortraitSvg.tsx';
 
 export type AvatarUpdater =

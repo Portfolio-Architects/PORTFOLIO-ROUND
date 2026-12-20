@@ -8,8 +8,9 @@ import {
   THESIS_STATUS_LABELS,
 } from '@second-order/shared/client';
 import { GET, PATCH, POST } from '../src/pages/api/editor/briefing.js';
+import { PATCH as PATCH_COMPANY_PROFILE } from '../src/pages/api/editor/company-profile.js';
 import { GET as GET_INGEST_STATE } from '../src/pages/api/ingest/state.js';
-import { extractBriefingEditDiffs } from '../src/lib/edit-diff.js';
+import { extractBriefingEditDiffs, parseStoredEditDiffsJson } from '../src/lib/edit-diff.js';
 import { createEditorSessionToken } from '../src/lib/editor-auth.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
@@ -384,6 +385,42 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
       const linkedParent = await fetchPublishedBriefingBySlug(db, parentSlug);
       expect(linkedParent?.followupBriefings.some((f) => f.slug === childSlug)).toBe(true);
 
+      // Multi-hop parent cycle (parent -> child while child -> parent) must be rejected with 400
+      const parentBefore = await fetchPublishedBriefingBySlug(db, parentSlug);
+      expect(parentBefore).not.toBeNull();
+      const cycleRes = await PATCH({
+        request: new Request(`${origin}/api/editor/briefing`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify({
+            slug: parentBefore!.slug,
+            title: parentBefore!.title,
+            summary: parentBefore!.summary,
+            bodyMarkdown: parentBefore!.bodyMarkdown || '본문 테스트',
+            sourceName: parentBefore!.sourceName,
+            sourceUrl: parentBefore!.sourceUrl,
+            sourceFactSummary: parentBefore!.sourceFactSummary,
+            baseScenario: parentBefore!.baseScenario,
+            counterScenario: parentBefore!.counterScenario,
+            confidencePct: parentBefore!.confidencePct,
+            biasNote: parentBefore!.biasNote,
+            editorNote: parentBefore!.editorNote,
+            thesisStatus: parentBefore!.thesisStatus,
+            checkpoints: parentBefore!.checkpoints,
+            followupLogs: parentBefore!.followupLogs,
+            parentBriefingSlug: childSlug,
+            learnStyle: false,
+          }),
+        }),
+        url: new URL(`${origin}/api/editor/briefing`),
+        locals,
+      } as Parameters<typeof PATCH>[0]);
+      expect(cycleRes.status).toBe(400);
+
       // Empty string clears parent link cleanly
       expect((await makePatch('')).status).toBe(200);
       const unlinkedChild = await fetchPublishedBriefingBySlug(db, childSlug);
@@ -391,5 +428,544 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('returns clean 503 JSON with no-store on D1 outage in PATCH /api/editor/company-profile', async () => {
+    const secret = 'test-editor-secret-company-2026';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    const brokenDb = {
+      prepare() {
+        return {
+          bind() {
+            return {
+              first: async () => {
+                throw new Error('D1_ERROR: SQLITE_IOERR hidden_details');
+              },
+              run: async () => {
+                throw new Error('D1_ERROR: SQLITE_IOERR hidden_details');
+              },
+            };
+          },
+        };
+      },
+    };
+    const locals = {
+      runtime: {
+        env: {
+          DB: brokenDb,
+          EDITOR_PASSWORD: secret,
+          PUBLIC_SITE_URL: origin,
+        },
+      },
+    } as unknown as App.Locals;
+
+    const res = await PATCH_COMPANY_PROFILE({
+      request: new Request(`${origin}/api/editor/company-profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          companyId: 'us-nvda',
+          oneLiner: 'AI 가속기 선도 기업',
+          rows: [],
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/company-profile`),
+      locals,
+    } as unknown as Parameters<typeof PATCH_COMPANY_PROFILE>[0]);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    const bodyText = await res.text();
+    expect(bodyText).not.toContain('SQLITE_IOERR');
+    expect(bodyText).not.toContain('hidden_details');
+  });
+
+  it('rejects whitespace/control-char sourceUrl on PATCH and degrades gracefully on preview DB outage (RSI Cycle 26)', async () => {
+    const secret = 'test-editor-secret-c26';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    const brokenDb = {
+      prepare() {
+        throw new Error('D1 temporary error');
+      },
+    };
+    const locals = {
+      runtime: {
+        env: {
+          DB: brokenDb,
+          EDITOR_PASSWORD: secret,
+          PUBLIC_SITE_URL: origin,
+        },
+      },
+    } as unknown as App.Locals;
+
+    // Preview still succeeds when optional DB autolink lookup throws
+    const previewRes = await POST({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          slug: 'any-slug',
+          bodyMarkdown: '## 정상 미리보기\n\n본문입니다.',
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals,
+    } as Parameters<typeof POST>[0]);
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as { html: string };
+    expect(previewBody.html).toContain('정상 미리보기');
+
+    // Malformed sourceUrl with spaces/control chars is rejected with 400 before touching DB
+    const badUrlRes = await PATCH({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          slug: 'any-slug',
+          title: '제목',
+          summary: '',
+          bodyMarkdown: '본문',
+          sourceName: '출처',
+          sourceUrl: 'https://example.com/a b',
+          sourceFactSummary: '',
+          baseScenario: '',
+          counterScenario: '',
+          confidencePct: null,
+          biasNote: '',
+          editorNote: '',
+          thesisStatus: 'watching',
+          followupLogs: [],
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals,
+    } as Parameters<typeof PATCH>[0]);
+    expect(badUrlRes.status).toBe(400);
+  });
+
+  it('rejects parentBriefingSlug chains exceeding 20 hops so deep cycles cannot bypass ancestor check (RSI Cycle 47)', async () => {
+    const secret = 'test-editor-secret-c47-depth';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    let hop = 0;
+    const deepChainDb = {
+      prepare(sql: string) {
+        return {
+          bind(...params: unknown[]) {
+            return {
+              async first() {
+                if (sql.includes('WHERE slug = ?')) {
+                  const slug = String(params[0]);
+                  if (slug === 'target-slug') {
+                    return {
+                      id: 'brf-target',
+                      title: '타깃 글',
+                      summary: '',
+                      body_markdown: '본문',
+                      source_fact_summary: '',
+                      surface_news: '',
+                      hidden_mechanism: '',
+                      second_order_impact: '',
+                      base_scenario: '',
+                      counter_scenario: '',
+                      bias_note: '',
+                      editor_note: '',
+                      checkpoints_json: '[]',
+                      parent_briefing_id: null,
+                    };
+                  }
+                  return { id: 'brf-hop-0', parent_briefing_id: 'brf-hop-1' };
+                }
+                hop += 1;
+                return { parent_briefing_id: `brf-hop-${hop + 1}` };
+              },
+            };
+          },
+        };
+      },
+    };
+    const locals = {
+      runtime: {
+        env: { DB: deepChainDb, EDITOR_PASSWORD: secret, PUBLIC_SITE_URL: origin },
+      },
+    } as unknown as App.Locals;
+
+    const res = await PATCH({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          slug: 'target-slug',
+          title: '제목',
+          summary: '',
+          bodyMarkdown: '본문',
+          sourceName: '출처',
+          sourceUrl: '',
+          sourceFactSummary: '',
+          baseScenario: '',
+          counterScenario: '',
+          confidencePct: null,
+          biasNote: '',
+          editorNote: '',
+          thesisStatus: 'watching',
+          followupLogs: [],
+          parentBriefingSlug: 'deep-parent-slug',
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals,
+    } as Parameters<typeof PATCH>[0]);
+    expect(res.status).toBe(400);
+  });
+
+  it('strips nested 4-backtick, tilde, and unclosed fences in extractBriefingEditDiffs without leaking chart edits into prose diffs (RSI Cycle 59)', () => {
+    const base = {
+      title: '제목',
+      summary: '부제',
+      bodyMarkdown: [
+        '공통 본문 문단이다.',
+        '````markdown\n```chart\ntype: bar\nA: 10\n```\n````',
+        '~~~chart\ntype: line\nB: 20\n~~~',
+        '```chart\nunclosed: 1',
+      ].join('\n\n'),
+      sourceFactSummary: '',
+      baseScenario: '',
+      counterScenario: '',
+      biasNote: '',
+      editorNote: '',
+    };
+    const edited = {
+      ...base,
+      bodyMarkdown: [
+        '공통 본문 문단이다.',
+        '````markdown\n```chart\ntype: bar\nA: 999\n```\n````',
+        '~~~chart\ntype: line\nB: 888\n~~~',
+        '```chart\nunclosed: 777',
+      ].join('\n\n'),
+    };
+    const diff = extractBriefingEditDiffs(base, edited);
+    expect(diff.changedFields).toEqual(['bodyMarkdown']);
+    expect(diff.diffs).toEqual([]);
+
+    // Long excerpt truncation avoids splitting UTF-16 surrogate pairs at the 220-char boundary (RSI Cycle 74)
+    const emojiDiff = extractBriefingEditDiffs(
+      { ...base, title: `${'가'.repeat(218)}📊끝` },
+      { ...base, title: `${'나'.repeat(218)}📈끝` },
+    );
+    expect(emojiDiff.diffs[0]?.before.isWellFormed()).toBe(true);
+    expect(emojiDiff.diffs[0]?.after.isWellFormed()).toBe(true);
+  });
+
+  it('rejects control-char GET slug and preserves 200 save response if post-save company autolink lookup throws (RSI Cycle 78)', async () => {
+    const secret = 'test-editor-secret-c78';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+
+    // Control-char slug on GET -> 400
+    const badSlugUrl = new URL(`${origin}/api/editor/briefing?slug=ok%00bad`);
+    const badSlugRes = await GET({
+      request: new Request(badSlugUrl, {
+        method: 'GET',
+        headers: { Cookie: `round_editor_session=${token}` },
+      }),
+      url: badSlugUrl,
+      locals: { runtime: { env: { EDITOR_PASSWORD: secret } } } as unknown as App.Locals,
+    } as Parameters<typeof GET>[0]);
+    expect(badSlugRes.status).toBe(400);
+
+    // Post-save company lookup failure must NOT turn a committed UPDATE into a 503
+    let updateRan = false;
+    const partialFailDb = {
+      prepare(sql: string) {
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes('FROM briefings')) {
+                  return {
+                    id: 'brf-c78',
+                    title: '기존 제목',
+                    summary: '기존 요약',
+                    body_markdown: '기존 본문',
+                    source_fact_summary: '',
+                    surface_news: '',
+                    hidden_mechanism: '',
+                    second_order_impact: '',
+                    base_scenario: '',
+                    counter_scenario: '',
+                    bias_note: '',
+                    editor_note: '',
+                    checkpoints_json: '[]',
+                    parent_briefing_id: null,
+                  };
+                }
+                return null;
+              },
+              async run() {
+                if (sql.includes('UPDATE briefings')) updateRan = true;
+                return { success: true };
+              },
+              async all() {
+                if (sql.includes('FROM companies')) {
+                  throw new Error('D1 transient companies table error');
+                }
+                return { results: [] };
+              },
+            };
+          },
+          async all() {
+            if (sql.includes('FROM companies')) {
+              throw new Error('D1 transient companies table error');
+            }
+            return { results: [] };
+          },
+        };
+      },
+    };
+    const patchRes = await PATCH({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          slug: 'test-slug-c78',
+          title: '수정된 제목',
+          summary: '수정된 요약',
+          bodyMarkdown: '수정된 본문입니다.',
+          sourceName: '출처',
+          sourceUrl: '',
+          sourceFactSummary: '',
+          baseScenario: '',
+          counterScenario: '',
+          confidencePct: null,
+          biasNote: '',
+          editorNote: '',
+          thesisStatus: 'watching',
+          followupLogs: [],
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals: {
+        runtime: { env: { DB: partialFailDb, EDITOR_PASSWORD: secret, PUBLIC_SITE_URL: origin } },
+      } as unknown as App.Locals,
+    } as Parameters<typeof PATCH>[0]);
+    expect(updateRan).toBe(true);
+    expect(patchRes.status).toBe(200);
+    const patchJson = (await patchRes.json()) as { ok: boolean; bodyHtml: string };
+    expect(patchJson.ok).toBe(true);
+    expect(patchJson.bodyHtml).toContain('수정된 본문입니다.');
+  });
+
+  it('rejects control characters in editor preview/patch slugs and company profile IDs (RSI Cycle 85)', async () => {
+    const origin = 'https://roundfolio.net';
+    const secret = 'editor-secret-c85';
+    const token = await createEditorSessionToken(secret);
+    const locals = {
+      runtime: { env: { EDITOR_PASSWORD: secret, PUBLIC_SITE_URL: origin } },
+    } as unknown as App.Locals;
+
+    const badPreview = await POST({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({ bodyMarkdown: '본문', slug: 'bad\nslug' }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals,
+    } as Parameters<typeof POST>[0]);
+    expect(badPreview.status).toBe(400);
+
+    const badPatch = await PATCH({
+      request: new Request(`${origin}/api/editor/briefing`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          slug: 'ok-slug',
+          parentBriefingSlug: 'parent\u0007bad',
+          title: '제목',
+          summary: '',
+          bodyMarkdown: '본문',
+          sourceName: '',
+          sourceUrl: '',
+          sourceFactSummary: '',
+          baseScenario: '',
+          counterScenario: '',
+          biasNote: '',
+          editorNote: '',
+          thesisStatus: 'watching',
+          followupLogs: [],
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/briefing`),
+      locals,
+    } as Parameters<typeof PATCH>[0]);
+    expect(badPatch.status).toBe(400);
+
+    const badCompanyPatch = await PATCH_COMPANY_PROFILE({
+      request: new Request(`${origin}/api/editor/company-profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `round_editor_session=${token}`,
+        },
+        body: JSON.stringify({
+          companyId: 'us-nvda\0evil',
+          oneLiner: '테스트',
+          rows: [],
+        }),
+      }),
+      url: new URL(`${origin}/api/editor/company-profile`),
+      locals,
+    } as Parameters<typeof PATCH_COMPANY_PROFILE>[0]);
+    expect(badCompanyPatch.status).toBe(400);
+  });
+
+  it('preserves confidence_pct when omitted from PATCH, clears when explicitly null, and handles whitespace blank-line diffs (RSI Cycle 94)', async () => {
+    const db = createSeededTestD1();
+    const secret = 'editor-secret-c94';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    const locals = {
+      runtime: { env: { DB: db, EDITOR_PASSWORD: secret, PUBLIC_SITE_URL: origin } },
+    } as unknown as App.Locals;
+
+    try {
+      const slug = 'dell-ai-server-margin-squeeze-memory-pricing-power';
+      await db.prepare('UPDATE briefings SET confidence_pct = 78 WHERE slug = ?').bind(slug).run();
+      const before = await fetchPublishedBriefingBySlug(db, slug);
+      expect(before?.confidencePct).toBe(78);
+
+      const basePayload = {
+        slug: before!.slug,
+        title: before!.title,
+        summary: before!.summary,
+        bodyMarkdown: before!.bodyMarkdown,
+        sourceName: before!.sourceName,
+        sourceUrl: before!.sourceUrl,
+        sourceFactSummary: before!.sourceFactSummary,
+        baseScenario: before!.baseScenario,
+        counterScenario: before!.counterScenario,
+        biasNote: before!.biasNote,
+        editorNote: before!.editorNote,
+        thesisStatus: before!.thesisStatus,
+        followupLogs: before!.followupLogs,
+      };
+
+      // Omitting confidencePct must preserve existing 78 rather than wiping it to null
+      const preserveRes = await PATCH({
+        request: new Request(`${origin}/api/editor/briefing`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify(basePayload),
+        }),
+        url: new URL(`${origin}/api/editor/briefing`),
+        locals,
+      } as Parameters<typeof PATCH>[0]);
+      expect(preserveRes.status).toBe(200);
+      const afterPreserve = await fetchPublishedBriefingBySlug(db, slug);
+      expect(afterPreserve?.confidencePct).toBe(78);
+
+      // Explicit confidencePct: null must clear it to null
+      const clearRes = await PATCH({
+        request: new Request(`${origin}/api/editor/briefing`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify({ ...basePayload, confidencePct: null }),
+        }),
+        url: new URL(`${origin}/api/editor/briefing`),
+        locals,
+      } as Parameters<typeof PATCH>[0]);
+      expect(clearRes.status).toBe(200);
+      const afterClear = await fetchPublishedBriefingBySlug(db, slug);
+      expect(afterClear?.confidencePct).toBeNull();
+    } finally {
+      db.close();
+    }
+
+    // Blank line containing spaces still splits paragraphs cleanly for prose diffs
+    const diffRes = extractBriefingEditDiffs(
+      {
+        title: '제목',
+        summary: '요약',
+        bodyMarkdown: '첫 문단 그대로다.\n   \n두 번째 문단 변경 전.',
+        sourceFactSummary: '',
+        baseScenario: '',
+        counterScenario: '',
+        biasNote: '',
+        editorNote: '',
+      },
+      {
+        title: '제목',
+        summary: '요약',
+        bodyMarkdown: '첫 문단 그대로다.\n\t\n두 번째 문단 변경 후.',
+        sourceFactSummary: '',
+        baseScenario: '',
+        counterScenario: '',
+        biasNote: '',
+        editorNote: '',
+      },
+    );
+    expect(diffRes.diffs).toHaveLength(1);
+    expect(diffRes.diffs[0]).toMatchObject({
+      field: 'bodyMarkdown',
+      before: '두 번째 문단 변경 전.',
+      after: '두 번째 문단 변경 후.',
+    });
+    expect(parseStoredEditDiffsJson('[[], {"field":"title","label":"제목","before":"a","after":"b"}]')).toHaveLength(1);
+
+    // RSI Cycle 107: nullish before/after snapshots degrade cleanly instead of throwing TypeError
+    const nullBeforeDiff = extractBriefingEditDiffs(
+      null as unknown as Parameters<typeof extractBriefingEditDiffs>[0],
+      {
+        title: '새 제목',
+        summary: '',
+        bodyMarkdown: '',
+        sourceFactSummary: '',
+        baseScenario: '',
+        counterScenario: '',
+        biasNote: '',
+        editorNote: '',
+      },
+    );
+    expect(nullBeforeDiff.changedFields).toEqual(['title']);
+    expect(nullBeforeDiff.diffs[0]?.before).toBe('(비어 있음)');
+    expect(nullBeforeDiff.diffs[0]?.after).toBe('새 제목');
   });
 });

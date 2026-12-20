@@ -154,21 +154,24 @@ const ROUND_MARK_SVG = `
 </svg>
 `;
 
-function escapeHtml(text) {
+export function escapeHtml(text) {
+  if (text === null || text === undefined) return '';
   return String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function buildOrbitGraphic(accentHex, centerMain, centerSub) {
+  const safeMain = String(centerMain ?? '');
   return `
   <svg width="248" height="248" viewBox="0 0 248 248" fill="none" xmlns="http://www.w3.org/2000/svg">
     <circle cx="124" cy="124" r="108" fill="#F4F2EB" stroke="#DCD7CA" stroke-width="2" />
     <path d="M 192 174 A 86 86 0 1 1 180 62" stroke="${accentHex}" stroke-width="14" stroke-linecap="round" />
     <circle cx="195" cy="116" r="11" fill="#141413" />
-    <text x="124" y="${centerSub ? '118' : '132'}" text-anchor="middle" fill="#141413" font-size="${centerMain.length > 4 ? '28' : '40'}" font-weight="700" font-family="'JetBrains Mono', 'Pretendard Variable', sans-serif">${escapeHtml(centerMain)}</text>
+    <text x="124" y="${centerSub ? '118' : '132'}" text-anchor="middle" fill="#141413" font-size="${safeMain.length > 4 ? '28' : '40'}" font-weight="700" font-family="'JetBrains Mono', 'Pretendard Variable', sans-serif">${escapeHtml(safeMain)}</text>
     ${centerSub ? `<text x="124" y="150" text-anchor="middle" fill="#545049" font-size="18" font-weight="600" font-family="'Pretendard Variable', 'Malgun Gothic', sans-serif">${escapeHtml(centerSub)}</text>` : ''}
   </svg>
   `;
@@ -240,7 +243,7 @@ const BRAND_TEXT_OVERRIDES = {
   '#D96B4F': '#B84D33',
 };
 
-function parseHexRgb(hex) {
+export function parseHexRgb(hex) {
   const clean = String(hex).trim().replace(/^#/, '');
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
     throw new Error(`Invalid hex color: ${hex}`);
@@ -267,28 +270,33 @@ function relativeLuminance(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function getContrastRatio(fgHex, bgHex = SHEET_BG_HEX) {
+export function getContrastRatio(fgHex, bgHex = SHEET_BG_HEX) {
   const l1 = relativeLuminance(parseHexRgb(fgHex));
   const l2 = relativeLuminance(parseHexRgb(bgHex));
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-function ensureAccessibleTextHex(hex, bgHex = SHEET_BG_HEX, minContrast = MIN_TEXT_CONTRAST) {
-  const norm = hex.trim().toUpperCase();
+export function ensureAccessibleTextHex(hex, bgHex = SHEET_BG_HEX, minContrast = MIN_TEXT_CONTRAST) {
+  const rgb = parseHexRgb(hex);
+  const norm = rgbToHex(rgb);
+  const safeMinContrast =
+    typeof minContrast === 'number' && Number.isFinite(minContrast) && minContrast > 1 && minContrast <= 21
+      ? minContrast
+      : MIN_TEXT_CONTRAST;
   const override = BRAND_TEXT_OVERRIDES[norm];
-  if (override && getContrastRatio(override, bgHex) >= minContrast) {
+  if (override && getContrastRatio(override, bgHex) >= safeMinContrast) {
     return override;
   }
-  if (getContrastRatio(norm, bgHex) >= minContrast) {
+  if (getContrastRatio(norm, bgHex) >= safeMinContrast) {
     return norm;
   }
-  const [r, g, b] = parseHexRgb(norm);
+  const [r, g, b] = rgb;
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 24; i += 1) {
     const mid = (lo + hi) / 2;
     const candidate = rgbToHex([r * mid, g * mid, b * mid]);
-    if (getContrastRatio(candidate, bgHex) >= minContrast) {
+    if (getContrastRatio(candidate, bgHex) >= safeMinContrast) {
       lo = mid;
     } else {
       hi = mid;
@@ -297,8 +305,12 @@ function ensureAccessibleTextHex(hex, bgHex = SHEET_BG_HEX, minContrast = MIN_TE
   return rgbToHex([r * lo, g * lo, b * lo]);
 }
 
-function renderHtml(card) {
-  const accentTextHex = ensureAccessibleTextHex(card.accentHex, SHEET_BG_HEX);
+export function renderHtml(card) {
+  if (!card || typeof card !== 'object') {
+    throw new Error('Invalid OG card specification');
+  }
+  const accentHex = rgbToHex(parseHexRgb(card.accentHex));
+  const accentTextHex = ensureAccessibleTextHex(accentHex, SHEET_BG_HEX);
   if (getContrastRatio(accentTextHex, SHEET_BG_HEX) < 4.5) {
     throw new Error(`OG card ${card.relPath} failed WCAG AA text contrast for ${accentTextHex}`);
   }
@@ -310,7 +322,7 @@ function renderHtml(card) {
   <style>${BASE_CSS}</style>
 </head>
 <body>
-  <div class="sheet" style="--accent: ${card.accentHex}; --accent-text: ${accentTextHex};">
+  <div class="sheet" style="--accent: ${accentHex}; --accent-text: ${accentTextHex};">
     <div class="header">
       <div class="brand">
         ${ROUND_MARK_SVG}
@@ -382,7 +394,7 @@ const RESEARCH_SECTORS = [
   { code: 'other', label: '리서치 노트', accentHex: '#D96B4F', sub: '관련 상장사와 핵심 숫자, 체크포인트를 이어서 읽습니다' },
 ];
 
-function buildAllCardSpecs() {
+export function buildAllCardSpecs() {
   const cards = [];
 
   // 1. Base & Hub pages (6)
@@ -544,9 +556,36 @@ function buildAllCardSpecs() {
   return cards;
 }
 
+export function parseOnlyArg(argv) {
+  if (!Array.isArray(argv)) return null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === '--only') {
+      const next = argv[i + 1];
+      if (typeof next !== 'string' || !next.trim() || next.startsWith('--') || next.includes('\0')) {
+        throw new Error('Missing value for --only (expected relative OG asset path, e.g. home.png)');
+      }
+      return next.trim().replace(/\\/g, '/');
+    }
+    if (typeof token === 'string' && token.startsWith('--only=')) {
+      const value = token.slice('--only='.length).trim();
+      if (!value || value.includes('\0')) {
+        throw new Error('Missing value for --only= (expected relative OG asset path, e.g. home.png)');
+      }
+      return value.replace(/\\/g, '/');
+    }
+  }
+  return null;
+}
+
+function isDirectCliExecution() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  return path.resolve(entry) === path.resolve(fileURLToPath(import.meta.url));
+}
+
 async function main() {
-  const onlyIdx = process.argv.indexOf('--only');
-  const onlyRelPath = onlyIdx >= 0 ? process.argv[onlyIdx + 1]?.trim() : null;
+  const onlyRelPath = parseOnlyArg(process.argv.slice(2));
   const allCards = buildAllCardSpecs();
   const cards = onlyRelPath ? allCards.filter((c) => c.relPath === onlyRelPath) : allCards;
   if (cards.length === 0) {
@@ -612,7 +651,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[og:generate] Failed:', err);
-  process.exitCode = 1;
-});
+if (isDirectCliExecution()) {
+  main().catch((err) => {
+    console.error('[og:generate] Failed:', err);
+    process.exitCode = 1;
+  });
+}

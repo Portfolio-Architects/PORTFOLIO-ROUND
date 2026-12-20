@@ -2,6 +2,7 @@ import {
   countReadableChars,
   estimateReadingMinutes,
   extractExcerpt,
+  isSectorCode,
   parseCheckpointsJson,
   parseCompanyProfileJson,
   parseFollowupLogsJson,
@@ -15,7 +16,27 @@ import {
   type SignalType,
   type ThesisStatus,
 } from '@second-order/shared';
-import type { DbClient } from '../db.js';
+
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function normalizeSectorCode(raw: unknown): SectorCode {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  return isSectorCode(s) ? s : 'other';
+}
+
+function parseOptionalClampedInt(
+  raw: unknown,
+  min: number,
+  max: number,
+): number | null {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl, type DbClient } from '../db.js';
 import { parseCompanyAliasesJson, type LinkableCompany } from '../company-autolink.js';
 import { rankRelatedBriefingsForArticle } from '../seo/internal-links.js';
 import type { FeedCompanyChip } from './feed.js';
@@ -104,6 +125,17 @@ export async function fetchPublishedBriefingBySlug(
   db: DbClient,
   slug: string,
 ): Promise<BriefingDetailData | null> {
+  if (typeof slug !== 'string') return null;
+  const normalizedSlug = slug.trim();
+  if (
+    !normalizedSlug ||
+    normalizedSlug.length > 200 ||
+    /\p{Cc}/u.test(normalizedSlug) ||
+    LONE_SURROGATE_RE.test(normalizedSlug)
+  ) {
+    return null;
+  }
+
   const row = await db
     .prepare(`
       SELECT id, slug, title, sector_code, signal_type,
@@ -117,12 +149,14 @@ export async function fetchPublishedBriefingBySlug(
       FROM briefings
       WHERE slug = ? AND status = 'published'
     `)
-    .bind(slug)
+    .bind(normalizedSlug)
     .first<Record<string, unknown>>();
 
   if (!row) return null;
 
-  const parentBriefingId = row.parent_briefing_id ? String(row.parent_briefing_id) : null;
+  const rowId = String(row.id);
+  const rawParentId = row.parent_briefing_id ? String(row.parent_briefing_id) : null;
+  const parentBriefingId = rawParentId && rawParentId !== rowId ? rawParentId : null;
 
   const [edgesRes, tagsRes, relatedRes, parentRow, followupBriefingsRes] = await Promise.all([
     db
@@ -136,7 +170,8 @@ export async function fetchPublishedBriefingBySlug(
         WHERE e.briefing_id = ?
           AND e.hidden_by_admin = 0
           AND i.hidden_by_admin = 0
-        ORDER BY CASE e.impact_direction WHEN 'pressure' THEN 1 WHEN 'benefit' THEN 2 ELSE 3 END
+          AND c.is_active = 1
+        ORDER BY CASE e.impact_direction WHEN 'pressure' THEN 1 WHEN 'benefit' THEN 2 ELSE 3 END, e.id ASC
       `)
       .bind(row.id)
       .all<Record<string, unknown>>(),
@@ -147,7 +182,8 @@ export async function fetchPublishedBriefingBySlug(
         FROM briefing_companies bc
         JOIN companies c ON c.id = bc.company_id
         WHERE bc.briefing_id = ?
-        ORDER BY CASE bc.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END
+          AND c.is_active = 1
+        ORDER BY CASE bc.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END, c.id ASC
       `)
       .bind(row.id)
       .all<Record<string, unknown>>(),
@@ -157,7 +193,7 @@ export async function fetchPublishedBriefingBySlug(
                thesis_status, is_pinned, published_at
         FROM briefings
         WHERE status = 'published' AND id != ?
-        ORDER BY CASE WHEN sector_code = ? THEN 0 ELSE 1 END, is_pinned DESC, published_at DESC
+        ORDER BY CASE WHEN sector_code = ? THEN 0 ELSE 1 END, is_pinned DESC, published_at DESC, id DESC
         LIMIT 60
       `)
       .bind(row.id, row.sector_code)
@@ -178,11 +214,11 @@ export async function fetchPublishedBriefingBySlug(
         SELECT id, slug, title, summary, body_markdown, second_order_impact, surface_news,
                thesis_status, published_at
         FROM briefings
-        WHERE parent_briefing_id = ? AND status = 'published'
-        ORDER BY published_at ASC
+        WHERE parent_briefing_id = ? AND id != ? AND status = 'published'
+        ORDER BY published_at ASC, id ASC
         LIMIT 20
       `)
-      .bind(row.id)
+      .bind(row.id, row.id)
       .all<Record<string, unknown>>(),
   ]);
 
@@ -206,7 +242,7 @@ export async function fetchPublishedBriefingBySlug(
     nameKo: String(e.name_ko),
     nameEn: String(e.name_en ?? ''),
     impactDirection: e.impact_direction as ImpactDirection,
-    rationale: String(e.rationale),
+    rationale: String(e.rationale ?? ''),
   }));
 
   const mergedCompanies = new Map<string, FeedCompanyChip>();
@@ -256,7 +292,7 @@ export async function fetchPublishedBriefingBySlug(
         id: String(parentRow.id),
         slug: String(parentRow.slug),
         title: String(parentRow.title),
-        sectorCode: parentRow.sector_code as SectorCode,
+        sectorCode: normalizeSectorCode(parentRow.sector_code),
         publishedAt: String(parentRow.published_at ?? ''),
       }
     : null;
@@ -282,10 +318,10 @@ export async function fetchPublishedBriefingBySlug(
 
   let latestFollowupDate =
     followupLogs.length > 0
-      ? followupLogs.reduce<string>(
-          (latest, entry) => (entry.date > latest ? entry.date : latest),
-          followupLogs[0]!.date,
-        )
+      ? followupLogs.reduce<string>((latest, entry) => {
+          const entryDate = entry.date.slice(0, 10);
+          return entryDate > latest ? entryDate : latest;
+        }, followupLogs[0]!.date.slice(0, 10))
       : null;
   for (const fb of followupBriefings) {
     const fbDate = fb.publishedAt.slice(0, 10);
@@ -306,7 +342,7 @@ export async function fetchPublishedBriefingBySlug(
       title: String(r.title),
       summary: String(r.summary ?? ''),
       bodyMarkdown: String(r.body_markdown ?? ''),
-      sectorCode: r.sector_code as SectorCode,
+      sectorCode: normalizeSectorCode(r.sector_code),
       signalType: r.signal_type as SignalType,
       thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
       isPinned: Number(r.is_pinned) === 1,
@@ -320,7 +356,7 @@ export async function fetchPublishedBriefingBySlug(
       title: String(row.title),
       summary,
       bodyMarkdown,
-      sectorCode: row.sector_code as SectorCode,
+      sectorCode: normalizeSectorCode(row.sector_code),
       publishedAt: String(row.published_at ?? ''),
     },
     relatedCandidates,
@@ -334,15 +370,12 @@ export async function fetchPublishedBriefingBySlug(
     summary,
     excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 180),
     bodyMarkdown,
-    coverImageUrl: String(row.cover_image_url ?? ''),
-    sectorCode: row.sector_code as SectorCode,
+    coverImageUrl: sanitizeSafeImageUrl(row.cover_image_url ? String(row.cover_image_url) : null) ?? '',
+    sectorCode: normalizeSectorCode(row.sector_code),
     signalType: row.signal_type as SignalType,
     marketScope: (row.market_scope as MarketScope) || 'US_KR',
     thesisStatus: (row.thesis_status as ThesisStatus) || 'watching',
-    confidencePct:
-      row.confidence_pct !== null && row.confidence_pct !== undefined
-        ? Number(row.confidence_pct)
-        : null,
+    confidencePct: parseOptionalClampedInt(row.confidence_pct, 0, 100),
     biasNote: String(row.bias_note ?? ''),
     baseScenario: String(row.base_scenario ?? ''),
     checkpoints,
@@ -353,14 +386,14 @@ export async function fetchPublishedBriefingBySlug(
     readableCharCount,
     readingMinutes: estimateReadingMinutes(readableCharCount),
     sourceName: String(row.source_name ?? ''),
-    sourceUrl: String(row.source_url ?? ''),
+    sourceUrl: sanitizeExternalHttpUrl(row.source_url ? String(row.source_url) : null) ?? '',
     sourcePublishedAt: String(row.source_published_at ?? ''),
     sourceFactSummary: String(row.source_fact_summary ?? ''),
     surfaceNews,
     hiddenMechanism,
     secondOrderImpact,
     counterScenario: String(row.counter_scenario ?? ''),
-    nonObviousScore: Number(row.non_obvious_score ?? 4),
+    nonObviousScore: parseOptionalClampedInt(row.non_obvious_score, 1, 5) ?? 4,
     editorNote: String(row.editor_note ?? ''),
     publishedAt: String(row.published_at ?? ''),
     updatedAt: String(row.updated_at ?? row.published_at ?? ''),
@@ -428,9 +461,20 @@ export async function fetchListedCompanyDetail(
   marketRaw: string,
   tickerRaw: string,
 ): Promise<CompanyDetailData | null> {
+  if (typeof marketRaw !== 'string' || typeof tickerRaw !== 'string') return null;
   const market = marketRaw.trim().toUpperCase();
   const ticker = tickerRaw.trim().toUpperCase();
-  if (market !== 'US' && market !== 'KR' && market !== 'GLOBAL') return null;
+  if (
+    (market !== 'US' && market !== 'KR' && market !== 'GLOBAL') ||
+    !ticker ||
+    ticker.length > 40 ||
+    ticker === '.' ||
+    ticker === '..' ||
+    /[\p{Cc}\s/\\]/u.test(ticker) ||
+    LONE_SURROGATE_RE.test(ticker)
+  ) {
+    return null;
+  }
 
   const company = await db
     .prepare(`
@@ -491,7 +535,7 @@ export async function fetchListedCompanyDetail(
             OR
             (e.briefing_id IS NULL AND e.is_manual = 1)
           )
-        ORDER BY e.created_at DESC
+        ORDER BY e.created_at DESC, i.id ASC
       `)
       .bind(company.id)
       .all<Record<string, unknown>>(),
@@ -501,7 +545,7 @@ export async function fetchListedCompanyDetail(
         FROM column_companies cc
         JOIN columns c ON c.id = cc.column_id
         WHERE cc.company_id = ? AND c.status = 'published'
-        ORDER BY c.published_at DESC
+        ORDER BY c.published_at DESC, c.id ASC
       `)
       .bind(company.id)
       .all<Record<string, unknown>>(),
@@ -514,12 +558,12 @@ export async function fetchListedCompanyDetail(
       briefingId: bid,
       slug: String(r.slug),
       title: String(r.title),
-      sectorCode: r.sector_code as SectorCode,
+      sectorCode: normalizeSectorCode(r.sector_code),
       signalType: r.signal_type as SignalType,
       impactDirection: r.impact_direction as ImpactDirection,
       rationale: String(r.rationale ?? ''),
       sourceName: String(r.source_name ?? ''),
-      sourceUrl: String(r.source_url ?? ''),
+      sourceUrl: sanitizeExternalHttpUrl(r.source_url ? String(r.source_url) : null) ?? '',
       publishedAt: String(r.published_at ?? ''),
     });
   }
@@ -530,20 +574,36 @@ export async function fetchListedCompanyDetail(
         briefingId: bid,
         slug: String(r.slug),
         title: String(r.title),
-        sectorCode: r.sector_code as SectorCode,
+        sectorCode: normalizeSectorCode(r.sector_code),
         signalType: r.signal_type as SignalType,
         impactDirection: r.impact_direction as ImpactDirection,
         rationale: String(r.summary || r.second_order_impact || ''),
         sourceName: String(r.source_name ?? ''),
-        sourceUrl: String(r.source_url ?? ''),
+        sourceUrl: sanitizeExternalHttpUrl(r.source_url ? String(r.source_url) : null) ?? '',
         publishedAt: String(r.published_at ?? ''),
       });
     }
   }
 
-  const briefingTimeline = Array.from(timelineMap.values()).sort((a, b) =>
-    b.publishedAt.localeCompare(a.publishedAt),
+  const briefingTimeline = Array.from(timelineMap.values()).sort(
+    (a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.slug.localeCompare(b.slug),
   );
+
+  const seenIssueIds = new Set<string>();
+  const connectedIssues: CompanyDetailData['connectedIssues'] = [];
+  for (const r of issuesRes.results ?? []) {
+    const issueId = String(r.issue_id);
+    if (seenIssueIds.has(issueId)) continue;
+    seenIssueIds.add(issueId);
+    connectedIssues.push({
+      issueId,
+      slug: String(r.slug),
+      title: String(r.title),
+      sectorCode: normalizeSectorCode(r.sector_code),
+      impactDirection: r.impact_direction as ImpactDirection,
+      rationale: String(r.rationale ?? ''),
+    });
+  }
 
   return {
     id: String(company.id),
@@ -552,23 +612,16 @@ export async function fetchListedCompanyDetail(
     tvSymbol: String(company.tv_symbol),
     nameKo: String(company.name_ko),
     nameEn: String(company.name_en ?? ''),
-    sectorCode: company.sector_code as SectorCode,
+    sectorCode: normalizeSectorCode(company.sector_code),
     profile: parseCompanyProfileJson(company.profile_json),
     briefingTimeline,
-    connectedIssues: (issuesRes.results ?? []).map((r) => ({
-      issueId: String(r.issue_id),
-      slug: String(r.slug),
-      title: String(r.title),
-      sectorCode: r.sector_code as SectorCode,
-      impactDirection: r.impact_direction as ImpactDirection,
-      rationale: String(r.rationale),
-    })),
+    connectedIssues,
     relatedColumns: (columnsRes.results ?? []).map((r) => ({
       id: String(r.id),
       slug: String(r.slug),
       title: String(r.title),
-      summary: String(r.summary),
-      sectorCode: r.sector_code as SectorCode,
+      summary: String(r.summary ?? ''),
+      sectorCode: normalizeSectorCode(r.sector_code),
       publishedAt: String(r.published_at ?? ''),
     })),
   };
@@ -585,62 +638,53 @@ export async function fetchLinkableCompanies(
   options: { briefingId?: string; columnId?: string } = {},
 ): Promise<LinkableCompany[]> {
   try {
-    const priorityIds = new Set<string>();
+    const priorityClauses: string[] = [];
+    const priorityParams: unknown[] = [];
 
     if (options.briefingId) {
-      const [taggedRes, edgeRes] = await Promise.all([
-        db
-          .prepare('SELECT company_id FROM briefing_companies WHERE briefing_id = ?')
-          .bind(options.briefingId)
-          .all<{ company_id: string }>(),
-        db
-          .prepare(
-            `SELECT e.company_id
-             FROM issue_company_edges e
-             JOIN issue_nodes i ON i.id = e.issue_id
-             WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0`,
-          )
-          .bind(options.briefingId)
-          .all<{ company_id: string }>(),
-      ]);
-      for (const r of taggedRes.results ?? []) priorityIds.add(String(r.company_id));
-      for (const r of edgeRes.results ?? []) priorityIds.add(String(r.company_id));
+      priorityClauses.push(
+        'c.id IN (SELECT company_id FROM briefing_companies WHERE briefing_id = ?)',
+        `c.id IN (
+          SELECT e.company_id
+          FROM issue_company_edges e
+          JOIN issue_nodes i ON i.id = e.issue_id
+          WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0
+        )`,
+      );
+      priorityParams.push(options.briefingId, options.briefingId);
     }
 
     if (options.columnId) {
-      const colRes = await db
-        .prepare('SELECT company_id FROM column_companies WHERE column_id = ?')
-        .bind(options.columnId)
-        .all<{ company_id: string }>();
-      for (const r of colRes.results ?? []) priorityIds.add(String(r.company_id));
+      priorityClauses.push('c.id IN (SELECT company_id FROM column_companies WHERE column_id = ?)');
+      priorityParams.push(options.columnId);
     }
 
-    const baseQuery = `
-      SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json
-      FROM companies
-      WHERE entity_type = 'listed_stock'
-        AND is_active = 1
-        AND ticker IS NOT NULL
-        AND TRIM(ticker) != ''
-        AND tv_symbol IS NOT NULL
-        AND TRIM(tv_symbol) != ''
+    const priorityPredicate = priorityClauses.length > 0 ? priorityClauses.join(' OR ') : '';
+    const prioritySelect = priorityPredicate
+      ? `CASE WHEN (${priorityPredicate}) THEN 2 ELSE 1 END AS link_priority`
+      : '1 AS link_priority';
+
+    // Single SQL round-trip: computes both inclusion and article-attached priority=2 in one query.
+    const query = `
+      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json,
+             ${prioritySelect}
+      FROM companies c
+      WHERE c.entity_type = 'listed_stock'
+        AND c.is_active = 1
+        AND c.ticker IS NOT NULL
+        AND TRIM(c.ticker) != ''
+        AND c.tv_symbol IS NOT NULL
+        AND TRIM(c.tv_symbol) != ''
         AND (
-          market IN ('KR', 'GLOBAL')
-          OR name_ko != name_en
-          ${options.briefingId ? 'OR id IN (SELECT company_id FROM briefing_companies WHERE briefing_id = ?) OR id IN (SELECT company_id FROM issue_company_edges WHERE briefing_id = ? AND hidden_by_admin = 0)' : ''}
-          ${options.columnId ? 'OR id IN (SELECT company_id FROM column_companies WHERE column_id = ?)' : ''}
+          c.market IN ('KR', 'GLOBAL')
+          OR c.name_ko != c.name_en
+          ${priorityPredicate ? `OR ${priorityPredicate}` : ''}
         )
+      ORDER BY c.id ASC
     `;
 
-    const bindParams: unknown[] = [];
-    if (options.briefingId) {
-      bindParams.push(options.briefingId, options.briefingId);
-    }
-    if (options.columnId) {
-      bindParams.push(options.columnId);
-    }
-
-    const stmt = db.prepare(baseQuery);
+    const bindParams = priorityPredicate ? [...priorityParams, ...priorityParams] : [];
+    const stmt = db.prepare(query);
     const res =
       bindParams.length > 0
         ? await stmt.bind(...bindParams).all<Record<string, unknown>>()
@@ -655,16 +699,15 @@ export async function fetchLinkableCompanies(
       const nameKo = String(row.name_ko ?? '').trim();
       if (!ticker || !tvSymbol || !nameKo) continue;
 
-      const id = String(row.id);
       results.push({
-        id,
+        id: String(row.id),
         market,
         ticker,
         tvSymbol,
         nameKo,
         nameEn: String(row.name_en ?? '').trim(),
         aliases: parseCompanyAliasesJson(row.aliases_json),
-        priority: priorityIds.has(id) ? 2 : 1,
+        priority: Number(row.link_priority) === 2 ? 2 : 1,
       });
     }
 

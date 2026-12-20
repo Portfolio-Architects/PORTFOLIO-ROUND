@@ -30,7 +30,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         detail: '소득은 잠시 멈추지만 고정 현금흐름을 지킵니다.',
         effect: {
           livingCostDeltaMan: -240,
-          statsDelta: { career: 5, health: -2, happiness: 2 },
+          statsDelta: { career: 6, health: 0, happiness: 3, literacy: 1 },
           investDepthDelta: 1,
           addFlags: ['survived_imf'],
           rippleLabel: '외환위기 하반기 구조조정에서 지출 축소로 버팀',
@@ -44,7 +44,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 180),
           livingCostDeltaMan: -180,
-          statsDelta: { happiness: 7, literacy: 4, health: 2 },
+          statsDelta: { happiness: 6, literacy: 3, health: 1 },
           investDepthDelta: 0,
           addFlags: ['survived_imf'],
           outcomeText: '줄 서서 금반지를 내놓던 겨울을 함께 건너며 가족 결속이 깊어졌습니다.',
@@ -76,7 +76,7 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         detail: '새 일터를 개척하지만 초기 부담이 큽니다.',
         effect: {
           incomeDeltaMan: 260,
-          statsDelta: { career: 6, literacy: 4, health: -3 },
+          statsDelta: { career: 7, literacy: 5, health: -2 },
           investDepthDelta: 3,
           addFlags: ['survived_imf'],
           outcomeText: '평생직장 시대가 끝났음을 체감하고 스스로 먹고살 길을 모색했습니다.',
@@ -605,8 +605,9 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
         label: '추가 시술 없이 최소 유지 관리만 받으며 자연 리듬 따르기',
         detail: '자산은 지키지만 장기 수명 연장 폭은 줄어듭니다.',
         effect: {
-          bioMaintenanceDeltaMan: -250,
-          statsDelta: { health: 2, happiness: 7 },
+          bioMaintenanceDeltaMan: -280,
+          livingCostDeltaMan: -50,
+          statsDelta: { health: 2, happiness: 9 },
           investDepthDelta: 0,
           outcomeText: '기계에 모든 노후 자금을 쏟기보다 편안한 일상을 지키기로 마음을 정했습니다.',
         },

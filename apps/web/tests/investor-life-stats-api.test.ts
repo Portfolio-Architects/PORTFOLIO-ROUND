@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
-import { LIVE_STATS_MIN_COMPLETIONS } from '../src/lib/investor-life/stats.js';
+import { migrateLegacyCodexV1 } from '../src/lib/investor-life/archive-storage.js';
+import {
+  buildInvestorLifeStatsSnapshot,
+  LIVE_STATS_MIN_COMPLETIONS,
+  type RawOpenBucketRow,
+  type RawOpenSummaryRow,
+} from '../src/lib/investor-life/stats.js';
 import {
   fetchInvestorLifeStatsSnapshot,
+  fetchInvestorLifeStatsSnapshotsByTiers,
   submitAnonymousInvestorLifeRun,
 } from '../src/lib/queries/investor-life.js';
+import { BIRTH_TIER_IDS } from '../src/lib/investor-life/birth.js';
 import { GET, POST } from '../src/pages/api/investor-life/stats.js';
 
 describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/investor-life/stats API', () => {
@@ -289,6 +297,14 @@ describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/in
       } as Parameters<typeof GET>[0]);
       expect(badGet.status).toBe(400);
 
+      // Missing D1 binding on GET -> 503 no-store (RSI Cycle 25)
+      const noDbGet = await GET({
+        locals: {} as App.Locals,
+        url: new URL('https://roundfolio.net/api/investor-life/stats?tier=middle'),
+      } as Parameters<typeof GET>[0]);
+      expect(noDbGet.status).toBe(503);
+      expect(noDbGet.headers.get('Cache-Control')).toContain('no-store');
+
       const postUrl = new URL('https://roundfolio.net/api/investor-life/stats');
       const postJson = (body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) =>
         POST({
@@ -317,6 +333,14 @@ describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/in
       // Cross-origin -> 403
       const corsRes = await postJson(validPayload, { Origin: 'https://evil.example.com' });
       expect(corsRes.status).toBe(403);
+
+      // Oversized JSON payload (>16 KiB) -> 413 no-store (RSI Cycle 67)
+      const hugeStatsRes = await postJson({
+        ...validPayload,
+        padding: 'x'.repeat(20 * 1024),
+      });
+      expect(hugeStatsRes.status).toBe(413);
+      expect(hugeStatsRes.headers.get('Cache-Control')).toContain('no-store');
 
       // Forbidden netWorth/amount field -> 400 (.strict())
       const amountRes = await postJson({
@@ -392,8 +416,128 @@ describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/in
         { 'CF-Connecting-IP': '198.51.100.53' },
       );
       expect(retryAfterMigration.status).toBe(201);
+
+      // Verify batched 2-query loader matches per-tier snapshots identically across all 5 tiers
+      const batched = await fetchInvestorLifeStatsSnapshotsByTiers(db, BIRTH_TIER_IDS);
+      for (const tier of BIRTH_TIER_IDS) {
+        const single = await fetchInvestorLifeStatsSnapshot(db, tier);
+        expect(batched[tier]).toEqual(single);
+      }
+
+      // Verify batched loader also degrades cleanly to baseline if 0014 tables are absent
+      await db.exec('DROP TABLE investor_life_open_summary; DROP TABLE investor_life_open_buckets;');
+      const fallbackBatched = await fetchInvestorLifeStatsSnapshotsByTiers(db, BIRTH_TIER_IDS);
+      for (const tier of BIRTH_TIER_IDS) {
+        expect(fallbackBatched[tier].mode).toBe('baseline');
+        expect(fallbackBatched[tier].totalCompletions).toBe(0);
+      }
     } finally {
       db.close();
     }
+  });
+
+  it('guards buildInvestorLifeStatsSnapshot against NaN total_runs bypass, clamps shares <=100%, and sanitizes legacy archive counts (RSI Cycle 55)', () => {
+    // NaN total_runs must fall back to baseline (never pass `NaN < 100 === false` into live mode!)
+    const nanSnap = buildInvestorLifeStatsSnapshot(
+      'middle',
+      {
+        birth_tier: 'middle',
+        total_runs: Number.NaN,
+        lifespan_age_sum: Number.NaN,
+        retired_60_count: Number.NaN,
+        cyber_longevity_count: Number.NaN,
+      },
+      [],
+    );
+    expect(nanSnap.mode).toBe('baseline');
+    expect(nanSnap.totalCompletions).toBe(0);
+    expect(Number.isFinite(nanSnap.avgLifespanAge)).toBe(true);
+
+    // Live mode ignores non-finite bucket counts and clamps drifted counts to <=100%
+    const liveSnap = buildInvestorLifeStatsSnapshot(
+      'middle',
+      {
+        birth_tier: 'middle',
+        total_runs: 100,
+        lifespan_age_sum: 8400,
+        retired_60_count: 140,
+        cyber_longevity_count: Number.POSITIVE_INFINITY,
+      } as RawOpenSummaryRow,
+      [
+        { dimension: 'wealth_band', bucket_key: 'over_10eok', run_count: 100 },
+        { dimension: 'wealth_band', bucket_key: 'debt', run_count: Number.POSITIVE_INFINITY },
+        { dimension: 'life_axis', bucket_key: 'compound_investor', run_count: 100 },
+        { dimension: 'life_axis', bucket_key: 'home_roots', run_count: Number.NaN },
+      ] as RawOpenBucketRow[],
+    );
+    expect(liveSnap.mode).toBe('live');
+    expect(liveSnap.avgLifespanAge).toBe(84);
+    expect(liveSnap.retired60SharePct).toBe(100);
+    expect(liveSnap.cyberLongevitySharePct).toBe(0);
+    expect(liveSnap.wealthBands.find((w) => w.key === 'debt')?.count).toBe(0);
+    expect(liveSnap.lifeAxes).toHaveLength(1);
+
+    // Legacy v1 migration ignores JSON-parsed Infinity count cleanly (raw JSON 1e309 -> Infinity)
+    const migrated = migrateLegacyCodexV1(
+      '{"unlocked":{"steady_ordinary_life":{"count":1e309,"bestNetWorthMan":50000}}}',
+    );
+    expect(migrated).toHaveLength(1);
+    expect(migrated[0]?.legacyLine).toContain('1회 도달');
+    expect(migrated[0]?.legacyLine).not.toContain('Infinity');
+
+    // RSI Cycle 88: clamps avgLifespanAge <= 135 and deterministically breaks tied lifeAxis counts
+    const tiedSnap = buildInvestorLifeStatsSnapshot(
+      'middle',
+      {
+        birth_tier: 'middle',
+        total_runs: 100,
+        lifespan_age_sum: 99_999,
+        retired_60_count: 10,
+        cyber_longevity_count: 5,
+      },
+      [
+        { dimension: 'life_axis', bucket_key: 'home_roots', run_count: 50 },
+        { dimension: 'life_axis', bucket_key: 'bio_longevity', run_count: 50 },
+      ],
+    );
+    expect(tiedSnap.avgLifespanAge).toBe(135);
+    expect(tiedSnap.lifeAxes.map((a) => a.key)).toEqual(['bio_longevity', 'home_roots']);
+
+    // RSI Cycle 112: reject invalid birthTier, boolean count coercion, 1e308 overflow, and non-array bucketRows
+    const invalidTierSnap = buildInvestorLifeStatsSnapshot(
+      '__proto__' as unknown as 'middle',
+      {
+        birth_tier: 'middle',
+        total_runs: 1e308,
+        lifespan_age_sum: 1e308,
+        retired_60_count: true as unknown as number,
+        cyber_longevity_count: 50,
+      },
+      [
+        null as unknown as RawOpenBucketRow,
+        { dimension: 'wealth_band', bucket_key: 'over_10eok', run_count: 1e308 },
+        { dimension: 'wealth_band', bucket_key: 'debt', run_count: true as unknown as number },
+        { dimension: 'life_axis', bucket_key: 'compound_investor', run_count: 1e308 },
+      ],
+    );
+    expect(invalidTierSnap.birthTier).toBe('middle');
+    expect(invalidTierSnap.retired60SharePct).toBe(0);
+    expect(invalidTierSnap.wealthBands.find((w) => w.key === 'debt')?.count).toBe(0);
+    expect(invalidTierSnap.wealthBands.every((w) => Number.isFinite(w.sharePct))).toBe(true);
+    expect(invalidTierSnap.lifeAxes.every((a) => Number.isFinite(a.sharePct))).toBe(true);
+
+    const nullBucketsSnap = buildInvestorLifeStatsSnapshot(
+      'middle',
+      {
+        birth_tier: 'middle',
+        total_runs: 120,
+        lifespan_age_sum: 9600,
+        retired_60_count: 24,
+        cyber_longevity_count: 12,
+      },
+      null as unknown as RawOpenBucketRow[],
+    );
+    expect(nullBucketsSnap.mode).toBe('live');
+    expect(nullBucketsSnap.avgLifespanAge).toBe(80);
   });
 });

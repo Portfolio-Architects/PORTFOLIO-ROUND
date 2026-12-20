@@ -4,6 +4,7 @@ import type {
   MarketPulseItem,
   MarketPulseSnapshot,
 } from '../lib/market-pulse.js';
+import { directionTextClass } from '../lib/sector-bubble-layout.js';
 
 interface MarketPulseStripProps {
   initialSnapshot: MarketPulseSnapshot | null;
@@ -24,12 +25,6 @@ function formatKstTimestamp(iso: string): string {
   return `${mm}.${dd} ${hh}:${min} KST`;
 }
 
-function directionTextClass(direction: MarketPulseDirection): string {
-  if (direction === 'up') return 'text-[var(--semantic-pressure)]';
-  if (direction === 'down') return 'text-[var(--sector-cobalt)]';
-  return 'text-[var(--ink-muted)]';
-}
-
 function directionKoLabel(direction: MarketPulseDirection): string {
   if (direction === 'up') return '상승';
   if (direction === 'down') return '하락';
@@ -48,21 +43,30 @@ export function MarketPulseStrip({
 }: MarketPulseStripProps) {
   const [snapshot, setSnapshot] = useState<MarketPulseSnapshot | null>(initialSnapshot);
   const [paused, setPaused] = useState(false);
+  const safeIntervalMs =
+    Number.isFinite(refreshIntervalMs) && refreshIntervalMs >= 10_000
+      ? refreshIntervalMs
+      : DEFAULT_REFRESH_INTERVAL_MS;
   const lastFetchedMsRef = useRef<number>(
     initialSnapshot?.fetchedAt ? Date.parse(initialSnapshot.fetchedAt) || 0 : 0,
   );
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   const fetchLatest = useCallback(async () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || !mountedRef.current) return;
     inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await fetch('/api/market-pulse', {
         headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
-      if (!res.ok) return;
+      if (!res.ok || !mountedRef.current) return;
       const data = (await res.json()) as MarketPulseSnapshot;
-      if (data && Array.isArray(data.items) && data.items.length > 0) {
+      if (mountedRef.current && data && Array.isArray(data.items) && data.items.length > 0) {
         setSnapshot(data);
         const parsed = Date.parse(data.fetchedAt);
         lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
@@ -71,16 +75,20 @@ export function MarketPulseStrip({
     } catch {
       // Preserve last valid snapshot or stay quietly hidden on transient network errors
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       inFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     const needsInitialFetch =
       !initialSnapshot ||
       initialSnapshot.items.length < EXPECTED_INDICATOR_COUNT ||
       initialSnapshot.stale ||
-      Date.now() - lastFetchedMsRef.current >= refreshIntervalMs;
+      Date.now() - lastFetchedMsRef.current >= safeIntervalMs;
 
     if (needsInitialFetch) {
       void fetchLatest();
@@ -90,12 +98,12 @@ export function MarketPulseStrip({
       if (document.visibilityState === 'visible') {
         void fetchLatest();
       }
-    }, refreshIntervalMs);
+    }, safeIntervalMs);
 
     const onVisibilityChange = () => {
       if (
         document.visibilityState === 'visible' &&
-        Date.now() - lastFetchedMsRef.current >= refreshIntervalMs
+        Date.now() - lastFetchedMsRef.current >= safeIntervalMs
       ) {
         void fetchLatest();
       }
@@ -103,10 +111,12 @@ export function MarketPulseStrip({
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [fetchLatest, initialSnapshot, refreshIntervalMs]);
+  }, [fetchLatest, initialSnapshot, safeIntervalMs]);
 
   if (!snapshot || snapshot.items.length === 0) {
     return null;

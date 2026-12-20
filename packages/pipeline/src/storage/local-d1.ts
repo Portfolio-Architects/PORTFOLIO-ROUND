@@ -38,19 +38,28 @@ export interface ParsedPipelineCliFlags {
 }
 
 export function parseCliDbFlag(argv: readonly string[]): string | undefined {
+  if (!Array.isArray(argv)) return undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (typeof arg !== 'string') continue;
     if (arg === '--db') {
       const next = argv[i + 1];
-      if (!next || next.startsWith('-')) {
+      const trimmed = typeof next === 'string' ? next.trim() : '';
+      if (!trimmed || trimmed.startsWith('-')) {
         throw new Error('Missing file path after --db flag');
       }
-      return next;
+      if (trimmed.includes('\0')) {
+        throw new Error('Invalid NUL byte in --db file path');
+      }
+      return trimmed;
     }
-    if (arg?.startsWith('--db=')) {
+    if (arg.startsWith('--db=')) {
       const value = arg.slice('--db='.length).trim();
       if (!value) {
         throw new Error('Empty file path in --db=<path>');
+      }
+      if (value.includes('\0')) {
+        throw new Error('Invalid NUL byte in --db=<path>');
       }
       return value;
     }
@@ -68,24 +77,32 @@ export function parsePipelineCliFlags(argv: readonly string[]): ParsedPipelineCl
   let local = false;
   let dbPath: string | undefined;
 
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg) continue;
+  const safeArgv: readonly unknown[] = Array.isArray(argv) ? argv : [];
+  for (let i = 0; i < safeArgv.length; i++) {
+    const arg = safeArgv[i];
+    if (typeof arg !== 'string' || !arg) continue;
     if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--local') {
       local = true;
     } else if (arg === '--db') {
-      const next = argv[i + 1];
-      if (!next || next.startsWith('-')) {
+      const next = safeArgv[i + 1];
+      const trimmed = typeof next === 'string' ? next.trim() : '';
+      if (!trimmed || trimmed.startsWith('-')) {
         throw new Error('Missing file path after --db flag');
       }
-      dbPath = next;
+      if (trimmed.includes('\0')) {
+        throw new Error('Invalid NUL byte in --db file path');
+      }
+      dbPath = trimmed;
       i += 1;
     } else if (arg.startsWith('--db=')) {
       const value = arg.slice('--db='.length).trim();
       if (!value) {
         throw new Error('Empty file path in --db=<path>');
+      }
+      if (value.includes('\0')) {
+        throw new Error('Invalid NUL byte in --db=<path>');
       }
       dbPath = value;
     } else {
@@ -155,8 +172,11 @@ export function findLocalWranglerD1SqlitePath(options: FindLocalD1Options = {}):
   const explicit = options.sqlitePath?.trim() || env.LOCAL_D1_SQLITE_PATH?.trim();
 
   if (explicit) {
+    if (explicit.includes('\0')) {
+      throw new Error('Invalid NUL byte in local D1 SQLite path');
+    }
     const resolved = resolveExplicitSqlitePath(explicit, env);
-    if (!fs.existsSync(resolved)) {
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
       throw new Error(`Specified local D1 SQLite file does not exist: ${resolved}`);
     }
     if (!hasRequiredD1SchemaTables(resolved)) {
@@ -186,11 +206,15 @@ export function findLocalWranglerD1SqlitePath(options: FindLocalD1Options = {}):
     )
     .map((entry) => {
       const fullPath = path.join(d1Dir, entry.name);
-      const stat = fs.statSync(fullPath);
-      return { fullPath, mtimeMs: stat.mtimeMs };
+      try {
+        const stat = fs.statSync(fullPath);
+        return { fullPath, mtimeMs: stat.mtimeMs };
+      } catch {
+        return null;
+      }
     })
-    .filter((c) => hasRequiredD1SchemaTables(c.fullPath))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    .filter((c): c is { fullPath: string; mtimeMs: number } => c !== null && hasRequiredD1SchemaTables(c.fullPath))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || a.fullPath.localeCompare(b.fullPath));
 
   const match = candidates[0];
   if (!match) {
@@ -215,7 +239,7 @@ export function readExistingRawUrlHashesFromLocalSqlite(db: DatabaseSync): Set<s
       SELECT url_hash
       FROM raw_items
       WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days')
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, url_hash ASC
       LIMIT 5000
     `)
     .all() as Array<{ url_hash: string }>;
@@ -237,8 +261,13 @@ export function readBriefingEditLogsFromLocalSqlite(
   db: DatabaseSync,
   options: { limit?: number; onlyLearnStyle?: boolean } = {},
 ): BriefingEditLogRow[] {
-  const limit = Math.max(1, Math.min(500, options.limit ?? 50));
-  const onlyLearnStyle = options.onlyLearnStyle ?? true;
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const rawLimit =
+    typeof safeOptions.limit === 'number' && Number.isFinite(safeOptions.limit)
+      ? Math.floor(safeOptions.limit)
+      : 50;
+  const limit = Math.max(1, Math.min(500, rawLimit));
+  const onlyLearnStyle = safeOptions.onlyLearnStyle ?? true;
   try {
     const whereClause = onlyLearnStyle ? 'WHERE l.learn_style = 1' : '';
     const rows = db
@@ -247,7 +276,7 @@ export function readBriefingEditLogsFromLocalSqlite(
         FROM briefing_edit_logs l
         LEFT JOIN briefings b ON b.id = l.briefing_id
         ${whereClause}
-        ORDER BY l.created_at DESC
+        ORDER BY l.created_at DESC, l.id DESC
         LIMIT ?
       `)
       .all(limit) as Array<{
@@ -271,6 +300,7 @@ export function readBriefingEditLogsFromLocalSqlite(
               (d): d is { field: string; label: string; before: string; after: string } =>
                 Boolean(d) &&
                 typeof d === 'object' &&
+                !Array.isArray(d) &&
                 typeof (d as { field?: unknown }).field === 'string' &&
                 typeof (d as { label?: unknown }).label === 'string' &&
                 typeof (d as { before?: unknown }).before === 'string' &&
@@ -344,12 +374,15 @@ export function saveCompaniesToLocalSqlite(
   db: DatabaseSync,
   companies: readonly MasterCompanySeed[],
 ): { upserted: number } {
-  if (companies.length === 0) return { upserted: 0 };
+  if (!Array.isArray(companies) || companies.length === 0) return { upserted: 0 };
 
   // Deduplicate by id and (market, ticker) to satisfy both PRIMARY KEY and idx_companies_market_ticker
   const dedupedById = new Map<string, MasterCompanySeed>();
   const seenMarketTicker = new Map<string, string>();
   for (const company of companies) {
+    if (!company || typeof company !== 'object' || typeof company.id !== 'string' || !company.id) {
+      continue;
+    }
     if (company.entityType === 'listed_stock' && company.ticker) {
       const mtKey = `${company.market}:${company.ticker}`;
       const prevId = seenMarketTicker.get(mtKey);
@@ -409,7 +442,11 @@ export function saveCompaniesToLocalSqlite(
 
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Preserve original transaction error
+    }
     throw err;
   }
 

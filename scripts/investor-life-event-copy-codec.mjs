@@ -6,7 +6,14 @@ const MAX_PREFIX_SLOTS = 12;
 const SECOND_ALPHABET_CAP = 88;
 
 function isForbiddenPhraseCharCode(code) {
-  return code === 0 || code === 9 || code === 10 || (code >= 0xd800 && code <= 0xdfff);
+  return (
+    code === 0 ||
+    code === 9 ||
+    code === 10 ||
+    code === 13 ||
+    code === 0x7f ||
+    (code >= 0xd800 && code <= 0xdfff)
+  );
 }
 
 function pushCleanPhraseSegments(str, out) {
@@ -23,7 +30,7 @@ function pushCleanPhraseSegments(str, out) {
 }
 
 function selectTopPhrases(table, maxPhrases) {
-  if (maxPhrases <= 0 || table.length < 64) return [];
+  if (!Number.isFinite(maxPhrases) || maxPhrases <= 0 || table.length < 64) return [];
 
   let segments = [];
   for (const s of table) {
@@ -161,8 +168,11 @@ function selectTopPhrases(table, maxPhrases) {
  * gzip payload by ~18.5% while remaining 100% deterministic and exact.
  */
 export function encodeEventCopyPayload(table) {
+  if (!Array.isArray(table)) {
+    return table === undefined ? '[]' : (JSON.stringify(table) ?? '[]');
+  }
   const plainJson = JSON.stringify(table);
-  if (!Array.isArray(table) || table.length < 32) {
+  if (table.length < 32) {
     return plainJson;
   }
 
@@ -203,7 +213,7 @@ export function encodeEventCopyPayload(table) {
   const selectedPhrases = selectTopPhrases(table, MAX_DIRECT_PHRASES);
   const phrasesByLen = selectedPhrases
     .slice()
-    .sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
+    .sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
   const phrasesByFirst = new Map();
   for (const ph of phrasesByLen) {
     const arr = phrasesByFirst.get(ph[0]) ?? [];
@@ -330,7 +340,6 @@ export function encodeEventCopyPayload(table) {
     let pos = 0;
     for (let p = 0; p < safeNumPfx && pos < orderedRem.length; p += 1) {
       const slice = orderedRem.slice(pos, pos + secAlpha.length);
-      slice.sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0));
       for (let q = 0; q < slice.length; q += 1) {
         enc.set(slice[q], pfxKeys[p] + secAlpha[q]);
         d2Arr.push(slice[q]);

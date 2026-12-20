@@ -79,6 +79,9 @@ export default function InvestorLifeEpilogueStage({
     if (!document.activeElement || document.activeElement === document.body) {
       endingTitleRef.current?.focus({ preventScroll: true });
     }
+    return () => {
+      if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -124,6 +127,7 @@ export default function InvestorLifeEpilogueStage({
   const handleRecordAnonymousStats = useCallback(async () => {
     if (!result || recordStatus === 'submitting') return;
     setRecordStatus('submitting');
+    let nextStatus: StatsRecordStatus = 'error';
     try {
       const res = await fetch('/api/investor-life/stats', {
         method: 'POST',
@@ -145,7 +149,7 @@ export default function InvestorLifeEpilogueStage({
       if (data.snapshot) {
         onUpdateTierStats(simState.profile.birthTier, data.snapshot);
       }
-      const nextStatus =
+      nextStatus =
         res.status === 201 && data.accepted
           ? 'recorded'
           : res.status === 409
@@ -153,22 +157,16 @@ export default function InvestorLifeEpilogueStage({
             : res.status === 429
               ? 'limited'
               : 'error';
-      setRecordStatus(nextStatus);
-      trackLifeStatsSubmit({
-        birthTier: simState.profile.birthTier,
-        lifeAxis: result.openEnding.lifeAxis,
-        wealthBand: result.openEnding.wealthBand,
-        status: nextStatus,
-      });
     } catch {
-      setRecordStatus('error');
-      trackLifeStatsSubmit({
-        birthTier: simState.profile.birthTier,
-        lifeAxis: result.openEnding.lifeAxis,
-        wealthBand: result.openEnding.wealthBand,
-        status: 'error',
-      });
+      // Keep fallback 'error' status
     }
+    setRecordStatus(nextStatus);
+    trackLifeStatsSubmit({
+      birthTier: simState.profile.birthTier,
+      lifeAxis: result.openEnding.lifeAxis,
+      wealthBand: result.openEnding.wealthBand,
+      status: nextStatus,
+    });
   }, [simState.profile.birthTier, result, recordStatus, onUpdateTierStats]);
 
   const challengeShareUrl = useMemo(() => {
@@ -328,6 +326,16 @@ export default function InvestorLifeEpilogueStage({
     result.finalYear,
     `${adaptiveBirthCity} 출발`,
   );
+  const secondaryActionBtnCls =
+    'inline-flex min-h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm border bg-[var(--surface-content)] px-1.5 py-2 text-[11px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:px-2.5 sm:text-xs sm:tracking-normal';
+  const originStrip = (
+    <>
+      <span>{adaptiveBirthCity}</span>
+      <span className="border-l border-[var(--il-dio-floor-line)] pl-2 text-[var(--ink-muted)]">
+        {currentTierMeta.shortLabel}
+      </span>
+    </>
+  );
 
   return (
     <div
@@ -377,18 +385,12 @@ export default function InvestorLifeEpilogueStage({
                 data-il-ending-origin-mobile
                 className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] text-[var(--ink-muted)] sm:hidden"
               >
-                <span>{adaptiveBirthCity}</span>
-                <span className="border-l border-[var(--il-dio-floor-line)] pl-2">
-                  {currentTierMeta.shortLabel}
-                </span>
+                {originStrip}
               </div>
             </div>
           </div>
           <div className="hidden items-baseline gap-2 text-xs font-medium text-[var(--ink-secondary)] sm:flex">
-            <span>{adaptiveBirthCity}</span>
-            <span className="border-l border-[var(--il-dio-floor-line)] pl-2 text-[var(--ink-muted)]">
-              {currentTierMeta.shortLabel}
-            </span>
+            {originStrip}
           </div>
         </div>
 
@@ -573,7 +575,7 @@ export default function InvestorLifeEpilogueStage({
                   data-testid="il-download-png-btn"
                   disabled={pngBusy}
                   onClick={handleDownloadPng}
-                  className="inline-flex min-h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm border border-[var(--border-strong)] bg-[var(--surface-content)] px-1.5 py-2 text-[11px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:px-2.5 sm:text-xs sm:tracking-normal"
+                  className={`${secondaryActionBtnCls} border-[var(--border-strong)]`}
                 >
                   {pngBusy ? '카드 생성 중' : 'PNG 인생 카드 저장'}
                 </button>
@@ -581,7 +583,7 @@ export default function InvestorLifeEpilogueStage({
                   type="button"
                   data-testid="il-play-again-btn"
                   onClick={onPlayAgain}
-                  className="inline-flex min-h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm border border-[var(--border-hairline)] bg-[var(--surface-content)] px-1.5 py-2 text-[11px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall-alt)] sm:px-2.5 sm:text-xs sm:tracking-normal"
+                  className={`${secondaryActionBtnCls} border-[var(--border-hairline)] hover:border-[var(--border-strong)]`}
                 >
                   새로운 인생 태어나기
                 </button>

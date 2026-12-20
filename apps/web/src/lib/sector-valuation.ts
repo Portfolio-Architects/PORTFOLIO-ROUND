@@ -1,4 +1,8 @@
+import { readResponseJsonBounded, readResponseTextBounded } from './bounded-fetch.js';
 import type { DbClient } from './db.js';
+import { formatPeNumber } from './sector-bubble-layout.js';
+
+export { formatPeNumber };
 
 export interface SectorValuationData {
   forwardPe: number | null;
@@ -55,6 +59,9 @@ export const SECTOR_VALUATION_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const PARTIAL_VALUATION_TTL_MS = 30 * 60 * 1000;
 const EMPTY_VALUATION_COOLDOWN_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6_000;
+const MAX_SSGA_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_YAHOO_CRUMB_BYTES = 4 * 1024;
+const MAX_YAHOO_QUOTE_BYTES = 512 * 1024;
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
@@ -73,16 +80,13 @@ const MONTH_NAME_TO_NUM: Readonly<Record<string, string>> = {
   dec: '12',
 };
 
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 export function sanitizePeValue(raw: unknown): number | null {
-  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
   const cleaned = typeof raw === 'string' ? raw.replace(/,/g, '').trim() : raw;
   if (cleaned === '' || cleaned === '-' || cleaned === '--' || cleaned === 'N/A') return null;
   const num = Number(cleaned);
@@ -91,25 +95,32 @@ export function sanitizePeValue(raw: unknown): number | null {
 }
 
 export function formatPeDisplay(pe: number | null): string | null {
-  if (pe === null || !Number.isFinite(pe) || pe <= 0) return null;
-  return `${round1(pe).toFixed(1)}배`;
-}
-
-export function formatPeNumber(pe: number | null): string | null {
-  if (pe === null || !Number.isFinite(pe) || pe <= 0) return null;
-  return round1(pe).toFixed(1);
+  const num = formatPeNumber(pe);
+  return num === null ? null : `${num}배`;
 }
 
 function toMonthDay(isoDate: string): string {
+  if (typeof isoDate !== 'string') return '';
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
   return `${parts[1]}.${parts[2]}`;
 }
 
+function isValidCalendarDate(yyyy: number, mm: number, dd: number): boolean {
+  if (yyyy < 1990 || yyyy > 2100 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+  const dt = new Date(Date.UTC(yyyy, mm - 1, dd));
+  return dt.getUTCFullYear() === yyyy && dt.getUTCMonth() === mm - 1 && dt.getUTCDate() === dd;
+}
+
 export function parseSsgaAsOfDate(rawDate: string): { iso: string; display: string } | null {
+  if (typeof rawDate !== 'string') return null;
   const trimmed = rawDate.trim();
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
   if (isoMatch) {
+    const yyyy = Number(isoMatch[1]);
+    const mm = Number(isoMatch[2]);
+    const dd = Number(isoMatch[3]);
+    if (!isValidCalendarDate(yyyy, mm, dd)) return null;
     const iso = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
     return { iso, display: `${isoMatch[2]}.${isoMatch[3]}` };
   }
@@ -117,10 +128,13 @@ export function parseSsgaAsOfDate(rawDate: string): { iso: string; display: stri
   const monMatch = /^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(trimmed);
   if (!monMatch) return null;
   const monthKey = monMatch[1]!.slice(0, 3).toLowerCase();
-  const mm = MONTH_NAME_TO_NUM[monthKey];
+  const mm = Object.prototype.hasOwnProperty.call(MONTH_NAME_TO_NUM, monthKey)
+    ? MONTH_NAME_TO_NUM[monthKey]
+    : undefined;
   if (!mm) return null;
   const dd = monMatch[2]!.padStart(2, '0');
   const yyyy = monMatch[3]!;
+  if (!isValidCalendarDate(Number(yyyy), Number(mm), Number(dd))) return null;
   return {
     iso: `${yyyy}-${mm}-${dd}`,
     display: `${mm}.${dd}`,
@@ -169,6 +183,8 @@ export function parseSsgaFundValuation(html: string): ParsedSsgaValuation {
   };
 }
 
+const VALID_YAHOO_SYMBOL_KEY_RE = /^[A-Z0-9._-]{1,20}$/;
+
 export function parseYahooQuoteValuation(payload: unknown): Record<string, number> {
   const resultList = (
     payload as {
@@ -188,7 +204,14 @@ export function parseYahooQuoteValuation(payload: unknown): Record<string, numbe
     if (!row || typeof row.symbol !== 'string') continue;
     const sym = row.symbol.trim().toUpperCase();
     const pe = sanitizePeValue(row.trailingPE);
-    if (sym && pe !== null) {
+    if (
+      sym &&
+      VALID_YAHOO_SYMBOL_KEY_RE.test(sym) &&
+      sym !== '__PROTO__' &&
+      sym !== 'CONSTRUCTOR' &&
+      sym !== 'PROTOTYPE' &&
+      pe !== null
+    ) {
       out[sym] = pe;
     }
   }
@@ -206,7 +229,9 @@ async function fetchSsgaForwardPeAll(
     const chunk = tickers.slice(i, i + chunkSize);
     const settled = await Promise.all(
       chunk.map(async (ticker) => {
-        const path = SECTOR_SSGA_PATHS[ticker];
+        const path = Object.prototype.hasOwnProperty.call(SECTOR_SSGA_PATHS, ticker)
+          ? SECTOR_SSGA_PATHS[ticker]
+          : undefined;
         if (!path) return null;
         try {
           const res = await fetchFn(`https://www.ssga.com${path}`, {
@@ -216,8 +241,12 @@ async function fetchSsgaForwardPeAll(
             },
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
           });
-          if (!res.ok) return null;
-          const html = await res.text();
+          if (!res.ok) {
+            await res.body?.cancel().catch(() => {});
+            return null;
+          }
+          const html = await readResponseTextBounded(res, MAX_SSGA_HTML_BYTES);
+          if (html === null) return null;
           const parsed = parseSsgaFundValuation(html);
           return parsed.forwardPe !== null ? { ticker, parsed } : null;
         } catch {
@@ -235,26 +264,28 @@ async function fetchSsgaForwardPeAll(
 }
 
 function extractCookiePair(headers: Headers): string | null {
+  const isSafeCookiePair = (pair: string): boolean =>
+    pair.includes('=') && !/[\r\n\p{Cc}]/u.test(pair);
   const withGetSetCookie = headers as Headers & { getSetCookie?: () => string[] };
   if (typeof withGetSetCookie.getSetCookie === 'function') {
     const list = withGetSetCookie.getSetCookie();
     const pairs = list
       .map((raw) => raw.split(';')[0]?.trim() ?? '')
-      .filter((pair) => pair.includes('='));
+      .filter(isSafeCookiePair);
     if (pairs.length > 0) return pairs.join('; ');
   }
 
   const raw = headers.get('set-cookie');
   if (!raw) return null;
   const first = raw.split(';')[0]?.trim() ?? '';
-  return first.includes('=') ? first : null;
+  return isSafeCookiePair(first) ? first : null;
 }
 
 export async function fetchYahooTrailingPeBatch(
   tickers: readonly string[],
   fetchFn: typeof fetch,
 ): Promise<Record<string, number>> {
-  if (tickers.length === 0) return {};
+  if (!Array.isArray(tickers) || tickers.length === 0) return {};
 
   let cookie: string | null;
   try {
@@ -264,6 +295,7 @@ export async function fetchYahooTrailingPeBatch(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     cookie = extractCookiePair(cookieRes.headers);
+    await cookieRes.body?.cancel().catch(() => {});
   } catch {
     return {};
   }
@@ -281,9 +313,13 @@ export async function fetchYahooTrailingPeBatch(
         },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      if (!crumbRes.ok) continue;
-      const text = (await crumbRes.text()).trim();
-      if (text && !text.startsWith('{') && !text.startsWith('<')) {
+      if (!crumbRes.ok) {
+        await crumbRes.body?.cancel().catch(() => {});
+        continue;
+      }
+      const rawText = await readResponseTextBounded(crumbRes, MAX_YAHOO_CRUMB_BYTES);
+      const text = rawText ? rawText.trim() : '';
+      if (text && !text.startsWith('{') && !text.startsWith('<') && !/[\p{Cc}\s]/u.test(text)) {
         crumb = text;
         break;
       }
@@ -310,8 +346,12 @@ export async function fetchYahooTrailingPeBatch(
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         },
       );
-      if (!quoteRes.ok) continue;
-      const json = (await quoteRes.json()) as unknown;
+      if (!quoteRes.ok) {
+        await quoteRes.body?.cancel().catch(() => {});
+        continue;
+      }
+      const json = await readResponseJsonBounded(quoteRes, MAX_YAHOO_QUOTE_BYTES);
+      if (json === null) continue;
       const parsed = parseYahooQuoteValuation(json);
       if (Object.keys(parsed).length > 0) return parsed;
     } catch {
@@ -332,13 +372,26 @@ export function finalizeSectorValuationSnapshot(
   const forwardEntries: Array<{ ticker: string; pe: number }> = [];
   const trailingEntries: Array<{ ticker: string; pe: number }> = [];
   let latestAsOfDate: string | undefined;
+  const safeTickers = Array.isArray(tickers) ? tickers : [];
+  const safeInput =
+    byTickerInput && typeof byTickerInput === 'object' && !Array.isArray(byTickerInput)
+      ? byTickerInput
+      : {};
 
-  for (const ticker of tickers) {
-    const raw = byTickerInput[ticker];
+  for (const ticker of safeTickers) {
+    if (typeof ticker !== 'string' || !ticker) continue;
+    const raw = Object.prototype.hasOwnProperty.call(safeInput, ticker)
+      ? safeInput[ticker]
+      : undefined;
     const forwardPe = sanitizePeValue(raw?.forwardPe ?? null);
     const trailingPe = sanitizePeValue(raw?.trailingPe ?? null);
-    const asOfDate = raw?.asOfDate;
-    const asOfDisplay = asOfDate ? raw?.asOfDisplay || toMonthDay(asOfDate) : undefined;
+    const parsedAsOf =
+      typeof raw?.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.asOfDate)
+        ? parseSsgaAsOfDate(raw.asOfDate)
+        : null;
+    const asOfDate = parsedAsOf?.iso;
+    const rawAsOfDisplay = typeof raw?.asOfDisplay === 'string' ? raw.asOfDisplay.trim() : '';
+    const asOfDisplay = asOfDate ? rawAsOfDisplay || parsedAsOf?.display || toMonthDay(asOfDate) : undefined;
 
     if (forwardPe === null && trailingPe === null) continue;
 
@@ -376,8 +429,20 @@ export function finalizeSectorValuationSnapshot(
   let aboveAvgCount = 0;
 
   for (const entry of primaryEntries) {
-    if (!lowestEntry || entry.pe < lowestEntry.pe) lowestEntry = entry;
-    if (!highestEntry || entry.pe > highestEntry.pe) highestEntry = entry;
+    if (
+      !lowestEntry ||
+      entry.pe < lowestEntry.pe ||
+      (entry.pe === lowestEntry.pe && entry.ticker.localeCompare(lowestEntry.ticker) < 0)
+    ) {
+      lowestEntry = entry;
+    }
+    if (
+      !highestEntry ||
+      entry.pe > highestEntry.pe ||
+      (entry.pe === highestEntry.pe && entry.ticker.localeCompare(highestEntry.ticker) < 0)
+    ) {
+      highestEntry = entry;
+    }
     if (primaryAvg !== null) {
       if (entry.pe < primaryAvg) belowAvgCount += 1;
       else aboveAvgCount += 1;
@@ -405,24 +470,32 @@ export function finalizeSectorValuationSnapshot(
 }
 
 export function isValidSectorValuationSnapshot(value: unknown): value is SectorValuationSnapshot {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   if (!obj.byTicker || typeof obj.byTicker !== 'object' || Array.isArray(obj.byTicker)) return false;
-  if (!obj.summary || typeof obj.summary !== 'object') return false;
+  if (!obj.summary || typeof obj.summary !== 'object' || Array.isArray(obj.summary)) return false;
   if (typeof obj.fetchedAt !== 'string') return false;
   return true;
 }
 
 export function hasAnySectorValuation(snapshot: SectorValuationSnapshot | null | undefined): boolean {
-  return Boolean(snapshot && Object.keys(snapshot.byTicker).length > 0);
+  return Boolean(
+    snapshot?.byTicker &&
+      typeof snapshot.byTicker === 'object' &&
+      !Array.isArray(snapshot.byTicker) &&
+      Object.keys(snapshot.byTicker).length > 0,
+  );
 }
 
 export function isCompleteValuationSnapshot(
   snapshot: SectorValuationSnapshot,
   tickers: readonly string[],
 ): boolean {
+  if (!snapshot?.byTicker || !Array.isArray(tickers) || tickers.length === 0) return false;
   return tickers.every((ticker) => {
-    const entry = snapshot.byTicker[ticker];
+    const entry = Object.prototype.hasOwnProperty.call(snapshot.byTicker, ticker)
+      ? snapshot.byTicker[ticker]
+      : undefined;
     return Boolean(entry && entry.forwardPe !== null && entry.trailingPe !== null);
   });
 }
@@ -433,15 +506,20 @@ export function isValuationSnapshotFresh(
   nowMs: number,
   ttlMs = SECTOR_VALUATION_CACHE_TTL_MS,
 ): boolean {
+  if (!snapshot || typeof snapshot.fetchedAt !== 'string' || !Number.isFinite(nowMs)) {
+    return false;
+  }
+  const safeTtlMs = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : SECTOR_VALUATION_CACHE_TTL_MS;
   const cachedMs = Date.parse(snapshot.fetchedAt);
-  if (!Number.isFinite(cachedMs)) return false;
+  const ageMs = nowMs - cachedMs;
+  if (!Number.isFinite(ageMs) || ageMs < 0) return false;
   if (!hasAnySectorValuation(snapshot)) {
-    return nowMs - cachedMs < Math.min(ttlMs, EMPTY_VALUATION_COOLDOWN_MS);
+    return ageMs < Math.min(safeTtlMs, EMPTY_VALUATION_COOLDOWN_MS);
   }
   const effectiveTtl = isCompleteValuationSnapshot(snapshot, tickers)
-    ? ttlMs
-    : Math.min(ttlMs, PARTIAL_VALUATION_TTL_MS);
-  return nowMs - cachedMs < effectiveTtl;
+    ? safeTtlMs
+    : Math.min(safeTtlMs, PARTIAL_VALUATION_TTL_MS);
+  return ageMs < effectiveTtl;
 }
 
 export async function readCachedSectorValuationRaw(
@@ -529,10 +607,17 @@ export async function loadSectorValuation(
   tickers: readonly string[],
   options: LoadSectorValuationOptions = {},
 ): Promise<SectorValuationSnapshot | null> {
+  if (!Array.isArray(tickers) || tickers.length === 0) return null;
   const fetchFn = options.fetchFn ?? fetch;
-  const nowMs = options.nowMs ?? Date.now();
+  const nowMs =
+    options.nowMs !== undefined && Number.isFinite(options.nowMs) && Math.abs(options.nowMs) <= 8.64e15
+      ? options.nowMs
+      : Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const ttlMs = options.ttlMs ?? SECTOR_VALUATION_CACHE_TTL_MS;
+  const ttlMs =
+    options.ttlMs !== undefined && Number.isFinite(options.ttlMs) && options.ttlMs > 0
+      ? options.ttlMs
+      : SECTOR_VALUATION_CACHE_TTL_MS;
 
   const cached =
     options.existingCache !== undefined
@@ -558,9 +643,16 @@ export async function loadSectorValuation(
   const mergedByTicker: Record<string, SectorValuationItem> = {};
 
   for (const ticker of tickers) {
-    const prev = cached?.byTicker[ticker];
-    const ssga = liveForward[ticker];
-    const yahooPe = liveTrailing[ticker];
+    const prev =
+      cached && Object.prototype.hasOwnProperty.call(cached.byTicker, ticker)
+        ? cached.byTicker[ticker]
+        : undefined;
+    const ssga = Object.prototype.hasOwnProperty.call(liveForward, ticker)
+      ? liveForward[ticker]
+      : undefined;
+    const yahooPe = Object.prototype.hasOwnProperty.call(liveTrailing, ticker)
+      ? liveTrailing[ticker]
+      : undefined;
 
     const forwardPe = ssga?.forwardPe ?? prev?.forwardPe ?? null;
     const trailingPe = yahooPe ?? prev?.trailingPe ?? null;

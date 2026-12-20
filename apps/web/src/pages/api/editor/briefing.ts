@@ -4,10 +4,12 @@ import {
   CheckpointItemSchema,
   FollowupLogItemSchema,
   isFeatureEnabled,
+  OptionalHttpUrlSchema as SharedOptionalHttpUrlSchema,
   ThesisStatusSchema,
 } from '@second-order/shared';
+import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
 import { getDbFromLocals, loadSiteContext, setNoStoreHeaders } from '../../../lib/db.js';
-import { extractBriefingEditDiffs } from '../../../lib/edit-diff.js';
+import { extractBriefingEditDiffs, parseStoredEditDiffsJson } from '../../../lib/edit-diff.js';
 import {
   isRequestEditorAuthenticated,
   isSameOriginMutation,
@@ -15,17 +17,21 @@ import {
 import { renderSafeMarkdown } from '../../../lib/markdown.js';
 import { fetchLinkableCompanies } from '../../../lib/queries/details.js';
 
-const OptionalHttpUrlSchema = z
+const OptionalHttpUrlSchema = SharedOptionalHttpUrlSchema.refine(
+  (v) => v === '' || (v.length <= 500 && !/\s/.test(v)),
+  '출처 URL은 500자 이하의 올바른 http:// 또는 https:// 주소여야 합니다.',
+);
+
+const NO_CONTROL_CHAR_RE = /\p{Cc}/u;
+const SafeSlugSchema = z
   .string()
   .trim()
-  .max(500)
-  .refine(
-    (v) => v === '' || /^https?:\/\/.+/i.test(v),
-    '출처 URL은 http:// 또는 https://로 시작해야 합니다.',
-  );
+  .min(1)
+  .max(160)
+  .refine((v) => !NO_CONTROL_CHAR_RE.test(v), '유효한 slug가 필요합니다.');
 
 const EditorBriefingPatchSchema = z.object({
-  slug: z.string().trim().min(1).max(160),
+  slug: SafeSlugSchema,
   title: z.string().trim().min(1, '제목을 입력해 주세요.').max(180),
   summary: z.string().trim().max(600),
   bodyMarkdown: z.string().trim().min(1, '본문을 입력해 주세요.').max(120_000),
@@ -43,14 +49,24 @@ const EditorBriefingPatchSchema = z.object({
   thesisStatus: ThesisStatusSchema,
   checkpoints: z.array(CheckpointItemSchema).max(10).optional(),
   followupLogs: z.array(FollowupLogItemSchema).max(50),
-  parentBriefingSlug: z.string().trim().max(160).optional(),
+  parentBriefingSlug: z
+    .string()
+    .trim()
+    .max(160)
+    .refine((v) => !NO_CONTROL_CHAR_RE.test(v), '이전 글 슬러그가 올바르지 않습니다.')
+    .optional(),
   learnStyle: z.boolean().optional().default(true),
   editReason: z.string().trim().max(200).optional().default(''),
 });
 
 const EditorPreviewSchema = z.object({
   bodyMarkdown: z.string().max(120_000),
-  slug: z.string().trim().max(160).optional(),
+  slug: z
+    .string()
+    .trim()
+    .max(160)
+    .refine((v) => !NO_CONTROL_CHAR_RE.test(v), '유효한 slug가 필요합니다.')
+    .optional(),
 });
 
 export const GET: APIRoute = async ({ request, url, locals }) => {
@@ -66,60 +82,49 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   }
 
   const slug = (url.searchParams.get('slug') ?? '').trim();
-  if (!slug || slug.length > 160) {
+  if (!slug || slug.length > 160 || /\p{Cc}/u.test(slug)) {
     return new Response(JSON.stringify({ error: '유효한 slug가 필요합니다.' }), {
       status: 400,
       headers,
     });
   }
 
-  const db = getDbFromLocals(locals);
-  const res = await db
-    .prepare(
-      `SELECT id, diffs_json, edit_reason, learn_style, created_at
-       FROM briefing_edit_logs
-       WHERE slug = ?
-       ORDER BY created_at DESC
-       LIMIT 10`,
-    )
-    .bind(slug)
-    .all<{
-      id: string;
-      diffs_json: string;
-      edit_reason: string;
-      learn_style: number;
-      created_at: string;
-    }>()
-    .catch(() => ({ results: [] }));
+  try {
+    const db = getDbFromLocals(locals);
+    const res = await db
+      .prepare(
+        `SELECT id, diffs_json, edit_reason, learn_style, created_at
+         FROM briefing_edit_logs
+         WHERE slug = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 10`,
+      )
+      .bind(slug)
+      .all<{
+        id: string;
+        diffs_json: string;
+        edit_reason: string;
+        learn_style: number;
+        created_at: string;
+      }>()
+      .catch(() => ({ results: [] }));
 
-  const logs = (res.results ?? []).map((row) => {
-    let diffs: Array<{ field: string; label: string; before: string; after: string }> = [];
-    try {
-      const parsed = JSON.parse(row.diffs_json);
-      if (Array.isArray(parsed)) {
-        diffs = parsed.filter(
-          (d): d is { field: string; label: string; before: string; after: string } =>
-            Boolean(d) &&
-            typeof d === 'object' &&
-            typeof (d as { field?: unknown }).field === 'string' &&
-            typeof (d as { label?: unknown }).label === 'string' &&
-            typeof (d as { before?: unknown }).before === 'string' &&
-            typeof (d as { after?: unknown }).after === 'string',
-        );
-      }
-    } catch {
-      diffs = [];
-    }
-    return {
+    const logs = (res.results ?? []).map((row) => ({
       id: row.id,
       createdAt: row.created_at,
       learnStyle: Number(row.learn_style) === 1,
       editReason: row.edit_reason ?? '',
-      diffs,
-    };
-  });
+      diffs: parseStoredEditDiffsJson(row.diffs_json),
+    }));
 
-  return new Response(JSON.stringify({ logs }), { status: 200, headers });
+    return new Response(JSON.stringify({ logs }), { status: 200, headers });
+  } catch (err) {
+    console.error('[api/editor/briefing] GET storage failure:', err);
+    return new Response(JSON.stringify({ error: '편집 이력을 불러올 수 없습니다.' }), {
+      status: 503,
+      headers,
+    });
+  }
 };
 
 export const POST: APIRoute = async ({ request, url, locals }) => {
@@ -138,9 +143,21 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     });
   }
 
+  const jsonRead = await readRequestJsonBounded(request, 512 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error:
+          jsonRead.reason === 'too_large'
+            ? '미리보기 요청 본문이 허용 크기를 초과했습니다.'
+            : '미리보기 생성에 실패했습니다.',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
+  }
+
   try {
-    const raw = await request.json();
-    const parsed = EditorPreviewSchema.safeParse(raw);
+    const parsed = EditorPreviewSchema.safeParse(jsonRead.data);
     if (!parsed.success) {
       return new Response(JSON.stringify({ error: '미리보기 입력값이 올바르지 않습니다.' }), {
         status: 400,
@@ -149,18 +166,22 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     }
     let linkableCompanies: Awaited<ReturnType<typeof fetchLinkableCompanies>> = [];
     if (locals?.runtime?.env?.DB) {
-      const db = getDbFromLocals(locals);
-      const { texts } = await loadSiteContext(db);
-      if (isFeatureEnabled(texts, 'features.enable_company_pages')) {
-        let briefingId: string | undefined;
-        if (parsed.data.slug) {
-          const row = await db
-            .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
-            .bind(parsed.data.slug)
-            .first<{ id: string }>();
-          briefingId = row?.id;
+      try {
+        const db = getDbFromLocals(locals);
+        const { texts } = await loadSiteContext(db);
+        if (isFeatureEnabled(texts, 'features.enable_company_pages')) {
+          let briefingId: string | undefined;
+          if (parsed.data.slug) {
+            const row = await db
+              .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
+              .bind(parsed.data.slug)
+              .first<{ id: string }>();
+            briefingId = row?.id;
+          }
+          linkableCompanies = await fetchLinkableCompanies(db, { briefingId });
         }
-        linkableCompanies = await fetchLinkableCompanies(db, { briefingId });
+      } catch {
+        linkableCompanies = [];
       }
     }
     const { html } = renderSafeMarkdown(parsed.data.bodyMarkdown, { linkableCompanies });
@@ -189,15 +210,19 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: '잘못된 JSON 요청입니다.' }), {
-      status: 400,
-      headers,
-    });
+  const jsonRead = await readRequestJsonBounded(request, 512 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error:
+          jsonRead.reason === 'too_large'
+            ? '요청 본문이 허용 크기를 초과했습니다.'
+            : '잘못된 JSON 요청입니다.',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
   }
+  const body = jsonRead.data;
 
   const parsed = EditorBriefingPatchSchema.safeParse(body);
   if (!parsed.success) {
@@ -206,202 +231,247 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
   }
 
   const data = parsed.data;
-  const db = getDbFromLocals(locals);
-  const existing = await db
-    .prepare(
-      `SELECT id, title, summary, body_markdown, source_fact_summary,
-              surface_news, hidden_mechanism, second_order_impact,
-              base_scenario, counter_scenario, bias_note, editor_note, checkpoints_json,
-              parent_briefing_id
-       FROM briefings
-       WHERE slug = ?
-       LIMIT 1`,
-    )
-    .bind(data.slug)
-    .first<{
-      id: string;
-      title: string | null;
-      summary: string | null;
-      body_markdown: string | null;
-      source_fact_summary: string | null;
-      surface_news: string | null;
-      hidden_mechanism: string | null;
-      second_order_impact: string | null;
-      base_scenario: string | null;
-      counter_scenario: string | null;
-      bias_note: string | null;
-      editor_note: string | null;
-      checkpoints_json: string | null;
-      parent_briefing_id: string | null;
-    }>();
+  try {
+    const db = getDbFromLocals(locals);
+    const existing = await db
+      .prepare(
+        `SELECT id, title, summary, body_markdown, source_fact_summary,
+                surface_news, hidden_mechanism, second_order_impact,
+                base_scenario, counter_scenario, confidence_pct, bias_note, editor_note, checkpoints_json,
+                parent_briefing_id
+         FROM briefings
+         WHERE slug = ?
+         LIMIT 1`,
+      )
+      .bind(data.slug)
+      .first<{
+        id: string;
+        title: string | null;
+        summary: string | null;
+        body_markdown: string | null;
+        source_fact_summary: string | null;
+        surface_news: string | null;
+        hidden_mechanism: string | null;
+        second_order_impact: string | null;
+        base_scenario: string | null;
+        counter_scenario: string | null;
+        confidence_pct: number | null;
+        bias_note: string | null;
+        editor_note: string | null;
+        checkpoints_json: string | null;
+        parent_briefing_id: string | null;
+      }>();
 
-  if (!existing) {
-    return new Response(JSON.stringify({ error: '해당 글을 찾을 수 없습니다.' }), {
-      status: 404,
+    if (!existing) {
+      return new Response(JSON.stringify({ error: '해당 글을 찾을 수 없습니다.' }), {
+        status: 404,
+        headers,
+      });
+    }
+
+    let nextParentBriefingId: string | null = existing.parent_briefing_id ?? null;
+    if (data.parentBriefingSlug !== undefined) {
+      if (data.parentBriefingSlug === '') {
+        nextParentBriefingId = null;
+      } else if (data.parentBriefingSlug === data.slug) {
+        return new Response(
+          JSON.stringify({ error: '자기 자신을 이전 글로 연결할 수 없습니다.' }),
+          { status: 400, headers },
+        );
+      } else {
+        const parentRow = await db
+          .prepare('SELECT id, parent_briefing_id FROM briefings WHERE slug = ? LIMIT 1')
+          .bind(data.parentBriefingSlug)
+          .first<{ id: string; parent_briefing_id: string | null }>();
+        if (!parentRow) {
+          return new Response(
+            JSON.stringify({ error: '연결할 이전 글 슬러그를 찾을 수 없습니다.' }),
+            { status: 400, headers },
+          );
+        }
+        if (parentRow.id === existing.id) {
+          return new Response(
+            JSON.stringify({ error: '자기 자신을 이전 글로 연결할 수 없습니다.' }),
+            { status: 400, headers },
+          );
+        }
+        // Reject multi-hop parent cycles (e.g. A -> B -> A) by walking ancestor chain
+        const visitedAncestors = new Set<string>([existing.id, parentRow.id]);
+        let cursorParentId: string | null = parentRow.parent_briefing_id ?? null;
+        for (let depth = 0; depth < 20 && cursorParentId; depth++) {
+          if (cursorParentId === existing.id || visitedAncestors.has(cursorParentId)) {
+            return new Response(
+              JSON.stringify({ error: '이전 글 연결이 순환 구조를 만듭니다.' }),
+              { status: 400, headers },
+            );
+          }
+          visitedAncestors.add(cursorParentId);
+          const ancestor = await db
+            .prepare('SELECT parent_briefing_id FROM briefings WHERE id = ? LIMIT 1')
+            .bind(cursorParentId)
+            .first<{ parent_briefing_id: string | null }>();
+          cursorParentId = ancestor?.parent_briefing_id ?? null;
+        }
+        if (cursorParentId) {
+          return new Response(
+            JSON.stringify({ error: '이전 글 연결 깊이가 너무 깊어 연결할 수 없습니다.' }),
+            { status: 400, headers },
+          );
+        }
+        nextParentBriefingId = parentRow.id;
+      }
+    }
+
+    const nextSurfaceNews = data.surfaceNews !== undefined ? data.surfaceNews : (existing.surface_news ?? '');
+    const nextHiddenMechanism =
+      data.hiddenMechanism !== undefined ? data.hiddenMechanism : (existing.hidden_mechanism ?? '');
+    const nextSecondOrderImpact =
+      data.secondOrderImpact !== undefined
+        ? data.secondOrderImpact
+        : (existing.second_order_impact ?? '');
+    const nextCheckpointsJson =
+      data.checkpoints !== undefined
+        ? JSON.stringify(data.checkpoints)
+        : (existing.checkpoints_json ?? '[]');
+    const nextConfidencePct =
+      data.confidencePct !== undefined ? data.confidencePct : (existing.confidence_pct ?? null);
+
+    const extractedDiff = extractBriefingEditDiffs(
+      {
+        title: existing.title ?? '',
+        summary: existing.summary ?? '',
+        bodyMarkdown: existing.body_markdown ?? '',
+        sourceFactSummary: existing.source_fact_summary ?? '',
+        surfaceNews: existing.surface_news ?? '',
+        hiddenMechanism: existing.hidden_mechanism ?? '',
+        secondOrderImpact: existing.second_order_impact ?? '',
+        baseScenario: existing.base_scenario ?? '',
+        counterScenario: existing.counter_scenario ?? '',
+        biasNote: existing.bias_note ?? '',
+        editorNote: existing.editor_note ?? '',
+      },
+      {
+        title: data.title,
+        summary: data.summary,
+        bodyMarkdown: data.bodyMarkdown,
+        sourceFactSummary: data.sourceFactSummary,
+        surfaceNews: nextSurfaceNews,
+        hiddenMechanism: nextHiddenMechanism,
+        secondOrderImpact: nextSecondOrderImpact,
+        baseScenario: data.baseScenario,
+        counterScenario: data.counterScenario,
+        biasNote: data.biasNote,
+        editorNote: data.editorNote,
+      },
+    );
+
+    const updatedAt = new Date().toISOString();
+    await db
+      .prepare(
+        `UPDATE briefings
+         SET title = ?,
+             summary = ?,
+             body_markdown = ?,
+             source_name = ?,
+             source_url = ?,
+             source_fact_summary = ?,
+             surface_news = ?,
+             hidden_mechanism = ?,
+             second_order_impact = ?,
+             base_scenario = ?,
+             counter_scenario = ?,
+             confidence_pct = ?,
+             bias_note = ?,
+             editor_note = ?,
+             thesis_status = ?,
+             checkpoints_json = ?,
+             followup_logs_json = ?,
+             parent_briefing_id = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        data.title,
+        data.summary,
+        data.bodyMarkdown,
+        data.sourceName,
+        data.sourceUrl,
+        data.sourceFactSummary,
+        nextSurfaceNews,
+        nextHiddenMechanism,
+        nextSecondOrderImpact,
+        data.baseScenario,
+        data.counterScenario,
+        nextConfidencePct,
+        data.biasNote,
+        data.editorNote,
+        data.thesisStatus,
+        nextCheckpointsJson,
+        JSON.stringify(data.followupLogs),
+        nextParentBriefingId,
+        updatedAt,
+        existing.id,
+      )
+      .run();
+
+    let loggedDiffCount = 0;
+    if (extractedDiff.diffs.length > 0) {
+      try {
+        const logId = `edit-${crypto.randomUUID()}`;
+        await db
+          .prepare(
+            `INSERT INTO briefing_edit_logs (
+               id, briefing_id, slug, changed_fields_json, diffs_json, edit_reason, learn_style, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            logId,
+            existing.id,
+            data.slug,
+            JSON.stringify(extractedDiff.changedFields),
+            JSON.stringify(extractedDiff.diffs),
+            data.editReason,
+            data.learnStyle ? 1 : 0,
+            updatedAt,
+          )
+          .run();
+        loggedDiffCount = extractedDiff.diffs.length;
+      } catch {
+        // Never block saving an edited post if the edit log table is not yet migrated
+      }
+    }
+
+    let linkableCompanies: Awaited<ReturnType<typeof fetchLinkableCompanies>> = [];
+    try {
+      const { texts } = await loadSiteContext(db);
+      if (isFeatureEnabled(texts, 'features.enable_company_pages')) {
+        linkableCompanies = await fetchLinkableCompanies(db, { briefingId: existing.id });
+      }
+    } catch {
+      linkableCompanies = [];
+    }
+    const { html: bodyHtml, toc } = renderSafeMarkdown(data.bodyMarkdown, { linkableCompanies });
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        id: existing.id,
+        updatedAt,
+        loggedDiffCount,
+        learnStyle: data.learnStyle,
+        bodyHtml,
+        toc,
+      }),
+      {
+        status: 200,
+        headers,
+      },
+    );
+  } catch (err) {
+    console.error('[api/editor/briefing] PATCH storage failure:', err);
+    return new Response(JSON.stringify({ error: '저장 처리 중 일시적인 오류가 발생했습니다.' }), {
+      status: 503,
       headers,
     });
   }
-
-  let nextParentBriefingId: string | null = existing.parent_briefing_id ?? null;
-  if (data.parentBriefingSlug !== undefined) {
-    if (data.parentBriefingSlug === '') {
-      nextParentBriefingId = null;
-    } else if (data.parentBriefingSlug === data.slug) {
-      return new Response(
-        JSON.stringify({ error: '자기 자신을 이전 글로 연결할 수 없습니다.' }),
-        { status: 400, headers },
-      );
-    } else {
-      const parentRow = await db
-        .prepare('SELECT id FROM briefings WHERE slug = ? LIMIT 1')
-        .bind(data.parentBriefingSlug)
-        .first<{ id: string }>();
-      if (!parentRow) {
-        return new Response(
-          JSON.stringify({ error: '연결할 이전 글 슬러그를 찾을 수 없습니다.' }),
-          { status: 400, headers },
-        );
-      }
-      nextParentBriefingId = parentRow.id;
-    }
-  }
-
-  const nextSurfaceNews = data.surfaceNews !== undefined ? data.surfaceNews : (existing.surface_news ?? '');
-  const nextHiddenMechanism =
-    data.hiddenMechanism !== undefined ? data.hiddenMechanism : (existing.hidden_mechanism ?? '');
-  const nextSecondOrderImpact =
-    data.secondOrderImpact !== undefined
-      ? data.secondOrderImpact
-      : (existing.second_order_impact ?? '');
-  const nextCheckpointsJson =
-    data.checkpoints !== undefined
-      ? JSON.stringify(data.checkpoints)
-      : (existing.checkpoints_json ?? '[]');
-
-  const extractedDiff = extractBriefingEditDiffs(
-    {
-      title: existing.title ?? '',
-      summary: existing.summary ?? '',
-      bodyMarkdown: existing.body_markdown ?? '',
-      sourceFactSummary: existing.source_fact_summary ?? '',
-      surfaceNews: existing.surface_news ?? '',
-      hiddenMechanism: existing.hidden_mechanism ?? '',
-      secondOrderImpact: existing.second_order_impact ?? '',
-      baseScenario: existing.base_scenario ?? '',
-      counterScenario: existing.counter_scenario ?? '',
-      biasNote: existing.bias_note ?? '',
-      editorNote: existing.editor_note ?? '',
-    },
-    {
-      title: data.title,
-      summary: data.summary,
-      bodyMarkdown: data.bodyMarkdown,
-      sourceFactSummary: data.sourceFactSummary,
-      surfaceNews: nextSurfaceNews,
-      hiddenMechanism: nextHiddenMechanism,
-      secondOrderImpact: nextSecondOrderImpact,
-      baseScenario: data.baseScenario,
-      counterScenario: data.counterScenario,
-      biasNote: data.biasNote,
-      editorNote: data.editorNote,
-    },
-  );
-
-  const updatedAt = new Date().toISOString();
-  await db
-    .prepare(
-      `UPDATE briefings
-       SET title = ?,
-           summary = ?,
-           body_markdown = ?,
-           source_name = ?,
-           source_url = ?,
-           source_fact_summary = ?,
-           surface_news = ?,
-           hidden_mechanism = ?,
-           second_order_impact = ?,
-           base_scenario = ?,
-           counter_scenario = ?,
-           confidence_pct = ?,
-           bias_note = ?,
-           editor_note = ?,
-           thesis_status = ?,
-           checkpoints_json = ?,
-           followup_logs_json = ?,
-           parent_briefing_id = ?,
-           updated_at = ?
-       WHERE id = ?`,
-    )
-    .bind(
-      data.title,
-      data.summary,
-      data.bodyMarkdown,
-      data.sourceName,
-      data.sourceUrl,
-      data.sourceFactSummary,
-      nextSurfaceNews,
-      nextHiddenMechanism,
-      nextSecondOrderImpact,
-      data.baseScenario,
-      data.counterScenario,
-      data.confidencePct ?? null,
-      data.biasNote,
-      data.editorNote,
-      data.thesisStatus,
-      nextCheckpointsJson,
-      JSON.stringify(data.followupLogs),
-      nextParentBriefingId,
-      updatedAt,
-      existing.id,
-    )
-    .run();
-
-  let loggedDiffCount = 0;
-  if (extractedDiff.diffs.length > 0) {
-    try {
-      const logId = `edit-${crypto.randomUUID()}`;
-      await db
-        .prepare(
-          `INSERT INTO briefing_edit_logs (
-             id, briefing_id, slug, changed_fields_json, diffs_json, edit_reason, learn_style, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          logId,
-          existing.id,
-          data.slug,
-          JSON.stringify(extractedDiff.changedFields),
-          JSON.stringify(extractedDiff.diffs),
-          data.editReason,
-          data.learnStyle ? 1 : 0,
-          updatedAt,
-        )
-        .run();
-      loggedDiffCount = extractedDiff.diffs.length;
-    } catch {
-      // Never block saving an edited post if the edit log table is not yet migrated
-    }
-  }
-
-  const { texts } = await loadSiteContext(db);
-  const linkableCompanies = isFeatureEnabled(texts, 'features.enable_company_pages')
-    ? await fetchLinkableCompanies(db, { briefingId: existing.id })
-    : [];
-  const { html: bodyHtml, toc } = renderSafeMarkdown(data.bodyMarkdown, { linkableCompanies });
-
-  return new Response(
-    JSON.stringify({
-      ok: true,
-      id: existing.id,
-      updatedAt,
-      loggedDiffCount,
-      learnStyle: data.learnStyle,
-      bodyHtml,
-      toc,
-    }),
-    {
-      status: 200,
-      headers,
-    },
-  );
 };

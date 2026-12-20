@@ -1,3 +1,4 @@
+import { readResponseJsonBounded } from './bounded-fetch.js';
 import type { DbClient } from './db.js';
 
 export type MarketPulseId =
@@ -127,13 +128,27 @@ export const MARKET_PULSE_SPECS: readonly IndicatorSpec[] = [
 ];
 
 export const MARKET_PULSE_CACHE_TTL_MS = 3 * 60 * 1000;
+export const MARKET_PULSE_STALE_SERVE_MAX_MS = 60 * 60 * 1000;
 const CACHE_ROW_ID = 'default';
 const FETCH_TIMEOUT_MS = 4_500;
+const MAX_QUOTE_JSON_BYTES = 512 * 1024;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
 
+const MAX_VALID_UNIX_SECONDS = 4_102_444_800; // 2100-01-01T00:00:00Z
+
+function safeUnixSecondsToIso(unixSeconds: number | null, fallbackIso: string): string {
+  if (unixSeconds === null || !Number.isFinite(unixSeconds)) return fallbackIso;
+  if (unixSeconds <= 0 || unixSeconds > MAX_VALID_UNIX_SECONDS) return fallbackIso;
+  const d = new Date(unixSeconds * 1000);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : fallbackIso;
+}
+
 function formatDecimal(value: number, fractionDigits: number): string {
-  return value.toLocaleString('en-US', {
+  const factor = 10 ** fractionDigits;
+  const rounded = Math.round(value * factor) / factor;
+  const safe = Object.is(rounded, -0) ? 0 : rounded;
+  return safe.toLocaleString('en-US', {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   });
@@ -147,19 +162,27 @@ export function buildMarketPulseItem(params: {
   asOf: string;
   source: MarketPulseSource;
 }): MarketPulseItem {
-  const { spec, value, change, changePct, asOf, source } = params;
+  const { spec, asOf, source } = params;
+  const rawValue = Number.isFinite(params.value) ? params.value : 0;
+  const value = Object.is(rawValue, -0) ? 0 : rawValue;
+  const rawChange = Number.isFinite(params.change) ? params.change : 0;
+  const change = Object.is(rawChange, -0) ? 0 : rawChange;
+  const rawChangePct = Number.isFinite(params.changePct) ? params.changePct : 0;
+  const changePct = Object.is(rawChangePct, -0) ? 0 : rawChangePct;
 
   if (spec.unit === 'yield') {
     const bp = Math.round(change * 100);
     const direction: MarketPulseDirection = bp > 0 ? 'up' : bp < 0 ? 'down' : 'flat';
     const changeDisplay = bp > 0 ? `+${bp}bp` : bp < 0 ? `${bp}bp` : '0bp';
+    const roundedYield = Math.round(value * 100) / 100;
+    const safeYield = Object.is(roundedYield, -0) ? 0 : roundedYield;
     return {
       id: spec.id,
       label: spec.label,
       value,
       change,
       changePct,
-      valueDisplay: `${value.toFixed(2)}%`,
+      valueDisplay: `${safeYield.toFixed(2)}%`,
       changeDisplay,
       direction,
       asOf,
@@ -167,20 +190,25 @@ export function buildMarketPulseItem(params: {
     };
   }
 
-  const roundedPct = Math.round(changePct * 100) / 100;
+  const rawRoundedPct = Math.round(changePct * 100) / 100;
+  const roundedPct = Object.is(rawRoundedPct, -0) ? 0 : rawRoundedPct;
   const direction: MarketPulseDirection =
     roundedPct > 0 ? 'up' : roundedPct < 0 ? 'down' : 'flat';
   const absPct = Math.abs(roundedPct).toFixed(2);
   const changeDisplay =
     direction === 'up' ? `+${absPct}%` : direction === 'down' ? `-${absPct}%` : '0.00%';
 
+  const sign = value < 0 ? '-' : '';
+  const absValue = Math.abs(value);
+  const usdDigits = absValue >= 1000 ? 1 : 2;
+  const usdRounded = Math.round(absValue * 10 ** usdDigits) / 10 ** usdDigits;
   const valueDisplay =
     spec.unit === 'krw'
       ? formatDecimal(value, 1)
       : spec.unit === 'usd_int'
-        ? `$${formatDecimal(Math.round(value), 0)}`
+        ? `${Math.round(absValue) === 0 ? '' : sign}$${formatDecimal(Math.round(absValue), 0)}`
         : spec.unit === 'usd'
-          ? `$${formatDecimal(value, value >= 1000 ? 1 : 2)}`
+          ? `${usdRounded === 0 ? '' : sign}$${formatDecimal(usdRounded, usdDigits)}`
           : formatDecimal(value, 2);
 
   return {
@@ -212,10 +240,11 @@ function parseLocaleNumber(raw: unknown): number | null {
 
 function applyNaverDirectionSign(value: number, directionCode: unknown): number {
   const code = String(directionCode ?? '');
-  if (code === '4' || code === '5') return -Math.abs(value);
-  if (code === '1' || code === '2') return Math.abs(value);
-  if (code === '3') return 0;
-  return value;
+  let signed = value;
+  if (code === '4' || code === '5') signed = -Math.abs(value);
+  else if (code === '1' || code === '2') signed = Math.abs(value);
+  else if (code === '3') signed = 0;
+  return Object.is(signed, -0) ? 0 : signed;
 }
 
 export function parseYahooChartResponse(
@@ -223,7 +252,8 @@ export function parseYahooChartResponse(
   payload: unknown,
   fallbackIso: string,
 ): MarketPulseItem | null {
-  const result = (
+  if (!spec || !payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const rawResults = (
     payload as {
       chart?: {
         result?: Array<{
@@ -236,7 +266,8 @@ export function parseYahooChartResponse(
         }>;
       };
     }
-  )?.chart?.result?.[0];
+  )?.chart?.result;
+  const result = Array.isArray(rawResults) ? rawResults[0] : undefined;
 
   const meta = result?.meta;
   if (!meta) return null;
@@ -246,14 +277,12 @@ export function parseYahooChartResponse(
     parseLocaleNumber(meta.previousClose) ?? parseLocaleNumber(meta.chartPreviousClose);
 
   if (price === null || prevClose === null || prevClose <= 0) return null;
+  if (spec.unit !== 'yield' && price <= 0) return null;
 
   const change = price - prevClose;
   const changePct = (change / prevClose) * 100;
   const marketTime = parseLocaleNumber(meta.regularMarketTime);
-  const asOf =
-    marketTime !== null && marketTime > 0
-      ? new Date(marketTime * 1000).toISOString()
-      : fallbackIso;
+  const asOf = safeUnixSecondsToIso(marketTime, fallbackIso);
 
   return buildMarketPulseItem({
     spec,
@@ -270,16 +299,18 @@ export function parseNaverResponse(
   payload: unknown,
   fallbackIso: string,
 ): MarketPulseItem | null {
-  const root = payload as Record<string, unknown> | null;
-  if (!root) return null;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const root = payload as Record<string, unknown>;
   const obj =
     spec.naverKind === 'marketIndex'
-      ? ((root.result as Record<string, unknown> | undefined) ?? null)
+      ? root.result && typeof root.result === 'object' && !Array.isArray(root.result)
+        ? (root.result as Record<string, unknown>)
+        : null
       : root;
   if (!obj) return null;
 
   const price = parseLocaleNumber(obj.closePrice) ?? parseLocaleNumber(obj.calcPrice);
-  if (price === null || price <= 0) return null;
+  if (price === null || (spec.unit !== 'yield' && price <= 0)) return null;
 
   const rawDirCode =
     (obj.fluctuationsType as { code?: unknown } | undefined)?.code ??
@@ -291,23 +322,35 @@ export function parseNaverResponse(
 
   if (rawChange === null && rawPct === null) return null;
 
+  const signedPct = rawPct !== null ? applyNaverDirectionSign(rawPct, rawDirCode) : null;
+  if (rawChange === null && signedPct !== null && 1 + signedPct / 100 <= 0) {
+    return null;
+  }
+
   const change =
     rawChange !== null
       ? applyNaverDirectionSign(rawChange, rawDirCode)
-      : rawPct !== null
-        ? price - price / (1 + applyNaverDirectionSign(rawPct, rawDirCode) / 100)
+      : signedPct !== null
+        ? price - price / (1 + signedPct / 100)
         : 0;
 
   const changePct =
-    rawPct !== null
-      ? applyNaverDirectionSign(rawPct, rawDirCode)
+    signedPct !== null
+      ? signedPct
       : price - change > 0
         ? (change / (price - change)) * 100
         : 0;
 
+  if (!Number.isFinite(change) || !Number.isFinite(changePct)) return null;
+
   const localTradedAt = typeof obj.localTradedAt === 'string' ? obj.localTradedAt : '';
   const parsedTime = localTradedAt ? Date.parse(localTradedAt) : NaN;
-  const asOf = Number.isFinite(parsedTime) ? new Date(parsedTime).toISOString() : fallbackIso;
+  const asOf =
+    Number.isFinite(parsedTime) &&
+    parsedTime > 0 &&
+    parsedTime <= MAX_VALID_UNIX_SECONDS * 1000
+      ? new Date(parsedTime).toISOString()
+      : fallbackIso;
 
   return buildMarketPulseItem({
     spec,
@@ -337,8 +380,12 @@ async function fetchYahooQuote(
         },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      if (!res.ok) continue;
-      const json = (await res.json()) as unknown;
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        continue;
+      }
+      const json = await readResponseJsonBounded(res, MAX_QUOTE_JSON_BYTES);
+      if (json === null) continue;
       const parsed = parseYahooChartResponse(spec, json, nowIso);
       if (parsed) return parsed;
     } catch {
@@ -362,8 +409,12 @@ async function fetchNaverQuote(
       },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as unknown;
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
+    const json = await readResponseJsonBounded(res, MAX_QUOTE_JSON_BYTES);
+    if (json === null) return null;
     return parseNaverResponse(spec, json, nowIso);
   } catch {
     return null;
@@ -371,18 +422,26 @@ async function fetchNaverQuote(
 }
 
 function isValidSnapshot(value: unknown): value is MarketPulseSnapshot {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
   if (!Array.isArray(obj.items) || typeof obj.fetchedAt !== 'string') return false;
-  return obj.items.every(
-    (item) =>
-      item &&
-      typeof item === 'object' &&
-      typeof (item as MarketPulseItem).id === 'string' &&
-      typeof (item as MarketPulseItem).label === 'string' &&
-      typeof (item as MarketPulseItem).valueDisplay === 'string' &&
-      typeof (item as MarketPulseItem).changeDisplay === 'string',
-  );
+  return obj.items.every((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const i = item as MarketPulseItem;
+    return (
+      typeof i.id === 'string' &&
+      typeof i.label === 'string' &&
+      typeof i.value === 'number' &&
+      Number.isFinite(i.value) &&
+      typeof i.change === 'number' &&
+      Number.isFinite(i.change) &&
+      typeof i.changePct === 'number' &&
+      Number.isFinite(i.changePct) &&
+      (i.direction === 'up' || i.direction === 'down' || i.direction === 'flat') &&
+      typeof i.valueDisplay === 'string' &&
+      typeof i.changeDisplay === 'string'
+    );
+  });
 }
 
 export async function readCachedMarketPulse(db: DbClient): Promise<MarketPulseSnapshot | null> {
@@ -456,69 +515,100 @@ export async function loadMarketPulse(
   options: LoadMarketPulseOptions = {},
 ): Promise<MarketPulseSnapshot> {
   const fetchFn = options.fetchFn ?? fetch;
-  const nowMs = options.nowMs ?? Date.now();
+  const nowMs =
+    options.nowMs !== undefined && Number.isFinite(options.nowMs) && Math.abs(options.nowMs) <= 8.64e15
+      ? options.nowMs
+      : Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const ttlMs = options.ttlMs ?? MARKET_PULSE_CACHE_TTL_MS;
+  const ttlMs =
+    options.ttlMs !== undefined && Number.isFinite(options.ttlMs) && options.ttlMs > 0
+      ? options.ttlMs
+      : MARKET_PULSE_CACHE_TTL_MS;
 
   const cached = db ? await readCachedMarketPulse(db) : null;
-  if (cached && cached.items.length === MARKET_PULSE_SPECS.length && !options.forceRefresh) {
-    const cachedMs = Date.parse(cached.fetchedAt);
-    if (Number.isFinite(cachedMs) && nowMs - cachedMs < ttlMs) {
-      return { ...cached, stale: false };
+  const cachedAgeMs =
+    cached && Number.isFinite(Date.parse(cached.fetchedAt))
+      ? nowMs - Date.parse(cached.fetchedAt)
+      : Number.POSITIVE_INFINITY;
+  if (
+    cached &&
+    cached.items.length === MARKET_PULSE_SPECS.length &&
+    !options.forceRefresh &&
+    cachedAgeMs >= 0 &&
+    cachedAgeMs < ttlMs
+  ) {
+    return { ...cached, stale: false };
+  }
+
+  const refreshLiveMarketPulse = async (awaitDbWrite: boolean): Promise<MarketPulseSnapshot> => {
+    const cachedById = new Map<MarketPulseId, MarketPulseItem>(
+      (cached?.items ?? []).map((item) => [item.id, item]),
+    );
+
+    const liveResults = await Promise.all(
+      MARKET_PULSE_SPECS.map(async (spec) => {
+        const yahooItem = await fetchYahooQuote(spec, fetchFn, nowIso);
+        if (yahooItem) return { item: yahooItem, fresh: true };
+        const naverItem = await fetchNaverQuote(spec, fetchFn, nowIso);
+        if (naverItem) return { item: naverItem, fresh: true };
+        const fallback = cachedById.get(spec.id);
+        if (fallback) return { item: fallback, fresh: false };
+        return null;
+      }),
+    );
+
+    const items: MarketPulseItem[] = [];
+    let freshCount = 0;
+    for (const entry of liveResults) {
+      if (!entry) continue;
+      items.push(entry.item);
+      if (entry.fresh) freshCount += 1;
     }
-  }
 
-  const cachedById = new Map<MarketPulseId, MarketPulseItem>(
-    (cached?.items ?? []).map((item) => [item.id, item]),
-  );
-
-  const liveResults = await Promise.all(
-    MARKET_PULSE_SPECS.map(async (spec) => {
-      const yahooItem = await fetchYahooQuote(spec, fetchFn, nowIso);
-      if (yahooItem) return { item: yahooItem, fresh: true };
-      const naverItem = await fetchNaverQuote(spec, fetchFn, nowIso);
-      if (naverItem) return { item: naverItem, fresh: true };
-      const fallback = cachedById.get(spec.id);
-      if (fallback) return { item: fallback, fresh: false };
-      return null;
-    }),
-  );
-
-  const items: MarketPulseItem[] = [];
-  let freshCount = 0;
-  for (const entry of liveResults) {
-    if (!entry) continue;
-    items.push(entry.item);
-    if (entry.fresh) freshCount += 1;
-  }
-
-  if (freshCount > 0) {
-    const snapshot: MarketPulseSnapshot = {
-      items,
-      fetchedAt: nowIso,
-      stale: freshCount < MARKET_PULSE_SPECS.length,
-    };
-    if (db) {
-      const writePromise = writeCachedMarketPulse(db, snapshot);
-      if (options.ctx && typeof options.ctx.waitUntil === 'function') {
-        options.ctx.waitUntil(writePromise);
-      } else {
-        await writePromise;
+    if (freshCount > 0) {
+      const snapshot: MarketPulseSnapshot = {
+        items,
+        fetchedAt: nowIso,
+        stale: freshCount < MARKET_PULSE_SPECS.length,
+      };
+      if (db) {
+        const writePromise = writeCachedMarketPulse(db, snapshot);
+        if (!awaitDbWrite && options.ctx && typeof options.ctx.waitUntil === 'function') {
+          options.ctx.waitUntil(writePromise);
+        } else {
+          await writePromise;
+        }
       }
+      return snapshot;
     }
-    return snapshot;
-  }
 
-  if (cached && cached.items.length > 0) {
+    if (cached && cached.items.length > 0) {
+      return {
+        ...cached,
+        stale: true,
+      };
+    }
+
     return {
-      ...cached,
+      items: [],
+      fetchedAt: nowIso,
       stale: true,
     };
+  };
+
+  // Serve warm D1 snapshot immediately while refreshing Yahoo+Naver quotes in background
+  if (
+    cached &&
+    cached.items.length === MARKET_PULSE_SPECS.length &&
+    !options.forceRefresh &&
+    cachedAgeMs >= 0 &&
+    cachedAgeMs < MARKET_PULSE_STALE_SERVE_MAX_MS &&
+    options.ctx &&
+    typeof options.ctx.waitUntil === 'function'
+  ) {
+    options.ctx.waitUntil(refreshLiveMarketPulse(true).catch(() => undefined));
+    return { ...cached, stale: true };
   }
 
-  return {
-    items: [],
-    fetchedAt: nowIso,
-    stale: true,
-  };
+  return refreshLiveMarketPulse(false);
 }

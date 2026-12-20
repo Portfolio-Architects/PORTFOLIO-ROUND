@@ -82,12 +82,14 @@ function getFieldLabel(fieldKey: string): string {
   if (fieldKey === 'editorNote') return '에디터 메모';
   if (fieldKey.startsWith('checkpoint:')) {
     const parts = fieldKey.split(':');
-    const num = Number(parts[1] ?? 0) + 1;
+    const idx = /^\d+$/.test(parts[1] ?? '') ? Number.parseInt(parts[1]!, 10) : 0;
+    const num = idx + 1;
     return parts[2] === 'note' ? `체크포인트 ${num} 메모` : `체크포인트 ${num}`;
   }
   if (fieldKey.startsWith('followup:')) {
     const parts = fieldKey.split(':');
-    const num = Number(parts[1] ?? 0) + 1;
+    const idx = /^\d+$/.test(parts[1] ?? '') ? Number.parseInt(parts[1]!, 10) : 0;
+    const num = idx + 1;
     if (parts[2] === 'date') return `이어지는 글 ${num} 날짜`;
     if (parts[2] === 'tag') return `이어지는 글 ${num} 태그`;
     return `이어지는 글 ${num}`;
@@ -268,8 +270,9 @@ export function captureEditableSelection(
   const startChart = startEl.closest<HTMLElement>('[data-md-chart-index]');
   const endChart = endEl.closest<HTMLElement>('[data-md-chart-index]');
   if (startChart && startChart === endChart) {
-    const chartIndex = Number(startChart.dataset.mdChartIndex);
-    if (!Number.isInteger(chartIndex) || chartIndex < 0) return null;
+    const rawChartIdx = (startChart.dataset.mdChartIndex ?? '').trim();
+    if (!/^\d+$/.test(rawChartIdx)) return null;
+    const chartIndex = Number.parseInt(rawChartIdx, 10);
     const roleHint = detectChartRoleHint(startEl, startChart);
     const loopMode = startChart.dataset.loopMode === 'alt' ? 'alt' : 'base';
     return {
@@ -290,12 +293,12 @@ export function captureEditableSelection(
     const startCell = startEl.closest<HTMLTableCellElement>('th, td');
     const endCell = endEl.closest<HTMLTableCellElement>('th, td');
     const tableEl = startTableWrap.querySelector<HTMLTableElement>('table');
-    const tableIndex = Number(startTableWrap.dataset.mdTableIndex);
+    const rawTableIdx = (startTableWrap.dataset.mdTableIndex ?? '').trim();
+    const tableIndex = /^\d+$/.test(rawTableIdx) ? Number.parseInt(rawTableIdx, 10) : -1;
     if (
       !startCell ||
       startCell !== endCell ||
       !tableEl ||
-      !Number.isInteger(tableIndex) ||
       tableIndex < 0
     ) {
       return null;

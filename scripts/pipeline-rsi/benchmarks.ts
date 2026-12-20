@@ -25,7 +25,9 @@ import type {
 } from './types.js';
 
 function round2(val: number): number {
-  return Number(val.toFixed(2));
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(val.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 export async function runGoldenBenchmarkEvaluation(

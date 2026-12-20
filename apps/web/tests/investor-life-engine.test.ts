@@ -1737,6 +1737,29 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     });
     expect(evaluateLifeEnding(richStartupFounder, 'retirement_60').id).toBe('startup_game_changer');
 
+    // Specialized arc & founder endings must not be hijacked by casual angel_backer flag
+    const arcGlobalWithAngel = makeBaseEndedState({
+      profile: { ...baseMiddle.profile, birthTier: 'middle' },
+      cashMan: 30000,
+      krStockMan: 15000,
+      usStockMan: 25000,
+      stats: { career: 75, literacy: 72, happiness: 60, health: 65 },
+      flags: ['arc_global_success', 'angel_backer'],
+    });
+    expect(evaluateLifeEnding(arcGlobalWithAngel, 'retirement_60').id).toBe(
+      'arc_global_dollar_settler',
+    );
+    const founderWithAngel = makeBaseEndedState({
+      profile: { ...baseMiddle.profile, birthTier: 'middle' },
+      career: 'startup_founder',
+      cashMan: 30000,
+      krStockMan: 15000,
+      usStockMan: 25000,
+      stats: { career: 75, literacy: 72, happiness: 60, health: 65 },
+      flags: ['angel_backer'],
+    });
+    expect(evaluateLifeEnding(founderWithAngel, 'retirement_60').id).toBe('startup_game_changer');
+
     // 4. College student & unmarried 1-person studio renter pay realistic housing/living costs
     const neutralEvent: LifeEventDefinition = {
       id: 'test_neutral_cashflow_year',

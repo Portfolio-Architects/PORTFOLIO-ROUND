@@ -1,4 +1,4 @@
-import { deriveSeedAvatar } from './avatar-diorama.js';
+import { deriveSeedAvatar } from './avatar-catalog.js';
 import { deriveFamilyBackdrop, hashBirthUint } from './birth-backdrop.js';
 export { deriveFamilyBackdrop };
 import type {
@@ -7,7 +7,6 @@ import type {
   BirthTierId,
   CareerId,
   CohortId,
-  HousingStatus,
   LifeStats,
   RegionId,
   TraitId,
@@ -227,13 +226,6 @@ export const CAREER_LABELS: Record<CareerId, string> = {
   retired: '은퇴',
 };
 
-export const HOUSING_LABELS: Record<HousingStatus, string> = {
-  parents: '부모님 댁',
-  monthly_rent: '월세',
-  jeonse: '전세',
-  owner: '자가 보유',
-};
-
 function pickWeighted<T extends { weight: number }>(
   items: readonly T[],
   roll: number,
@@ -434,7 +426,7 @@ export function generateBirthProfile(seedInput?: number): {
  * Example: 12450 -> "1억 2,450만 원", -3500 -> "-3,500만 원", 0 -> "0만 원"
  */
 export function formatKrwMan(manValue: number, options?: { compact?: boolean }): string {
-  if (!Number.isFinite(manValue)) return '0만 원';
+  if (!Number.isFinite(manValue)) return options?.compact ? '0원' : '0만 원';
   const rounded = Math.round(manValue);
   const sign = rounded < 0 ? '-' : '';
   const abs = Math.abs(rounded);

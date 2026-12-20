@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
-import { loadRootEnv, parseEnvFileContent, resolveWorkspaceRoot } from '../src/env.js';
+import { isDirectCliExecution, loadRootEnv, parseEnvFileContent, resolveWorkspaceRoot } from '../src/env.js';
 import {
   findLocalWranglerD1SqlitePath,
   parseCliDbFlag,
@@ -14,9 +14,17 @@ import {
   readExistingRawUrlHashesFromLocalSqlite,
   saveCompaniesToLocalSqlite,
 } from '../src/storage/local-d1.js';
-import { saveDraftsToLocalSqlite } from '../src/storage/save-drafts.js';
-import { runSyncCompaniesCli } from '../src/master/sync-companies.js';
-import { runPipelineCli } from '../src/run-pipeline.js';
+import {
+  fetchIngestState,
+  pushDraftsToIngestApi,
+  saveDraftsToLocalSqlite,
+} from '../src/storage/save-drafts.js';
+import {
+  pushCompaniesToIngestApi,
+  runSyncCompaniesCli,
+} from '../src/master/sync-companies.js';
+import { runCiEntrypoint } from '../src/ci-entry.js';
+import { runFourStagePipeline, runPipelineCli } from '../src/run-pipeline.js';
 import { CompanyResolver } from '../src/master/resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -60,6 +68,9 @@ describe('Root .env loader (packages/pipeline/src/env.ts)', () => {
       "EMPTY_SINGLE=''",
       'SEC_USER_AGENT=SecondOrderRadar/1.0 (dev@example.com)',
       'URL_WITH_HASH=https://example.com/page#section',
+      '__proto__=polluted',
+      'constructor=polluted',
+      'prototype=polluted',
       'INVALID KEY=ignored',
     ].join('\r\n');
 
@@ -74,6 +85,9 @@ describe('Root .env loader (packages/pipeline/src/env.ts)', () => {
       SEC_USER_AGENT: 'SecondOrderRadar/1.0 (dev@example.com)',
       URL_WITH_HASH: 'https://example.com/page#section',
     });
+    expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(parsed, 'constructor')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(parsed, 'prototype')).toBe(false);
   });
 
   it('loads missing keys from .env while preserving existing process.env overrides', () => {
@@ -153,6 +167,10 @@ describe('Local Wrangler D1 discovery & persistence', () => {
     );
     expect(() => parsePipelineCliFlags(['--dryrun'])).toThrow(/Unknown CLI argument/);
     expect(() => parsePipelineCliFlags(['--locla'])).toThrow(/Unknown CLI argument/);
+    expect(() => parseCliDbFlag(['--db', 'bad\0path.sqlite'])).toThrow(/Invalid NUL byte/);
+    expect(() => parsePipelineCliFlags(['--local', '--db=bad\0path.sqlite'])).toThrow(
+      /Invalid NUL byte/,
+    );
   });
 
   it('resolves relative --db paths against INIT_CWD when invoked from workspace root', () => {
@@ -762,10 +780,10 @@ describe('Local Wrangler D1 discovery & persistence', () => {
       ).rejects.toThrow(/GEMINI_API_KEY/);
 
       // 2. --dry-run forwards custom options.env keys to Stage 1 & Stage 3 fetchFn calls
-      const seenUrls: string[] = [];
-      const mockFetch: typeof fetch = async (input) => {
+      const seenRequests: Array<{ url: string; headers: Headers }> = [];
+      const mockFetch: typeof fetch = async (input, init) => {
         const url = String(input);
-        seenUrls.push(url);
+        seenRequests.push({ url, headers: new Headers(init?.headers) });
         if (url.includes('finnhub.io')) {
           return new Response(
             JSON.stringify([
@@ -805,9 +823,13 @@ describe('Local Wrangler D1 discovery & persistence', () => {
           stage1: { rssFeeds: [] },
         },
       });
-      expect(seenUrls.some((u) => u.includes('token=custom-finnhub-secret'))).toBe(true);
-      expect(seenUrls.some((u) => u.includes('crtfc_key=custom-dart-secret'))).toBe(true);
-      expect(seenUrls.some((u) => u.includes('key=custom-gemini-secret'))).toBe(true);
+      const finnhubReq = seenRequests.find((r) => r.url.includes('finnhub.io'));
+      const geminiReq = seenRequests.find((r) => r.url.includes('generativelanguage.googleapis.com'));
+      expect(finnhubReq?.headers.get('X-Finnhub-Token')).toBe('custom-finnhub-secret');
+      expect(finnhubReq?.url).not.toContain('custom-finnhub-secret');
+      expect(seenRequests.some((r) => r.url.includes('crtfc_key=custom-dart-secret'))).toBe(true);
+      expect(geminiReq?.headers.get('x-goog-api-key')).toBe('custom-gemini-secret');
+      expect(geminiReq?.url).not.toContain('custom-gemini-secret');
       expect(dryRes.markdownSummary).toContain('AI 오류');
 
       // 3. Transient Stage 3 ai_error in --local mode MUST NOT insert the failed article into raw_items
@@ -911,6 +933,220 @@ describe('Local Wrangler D1 discovery & persistence', () => {
       expect(badFlagRun.stderr).toContain('Unknown CLI argument');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects whitespace --db, directory paths in loadRootEnv/D1 discovery, and fails fast on invalid remote PROD_SITE_URL before network calls (RSI Cycle 65)', async () => {
+    expect(() => parseCliDbFlag(['--local', '--db', '   '])).toThrow(/Missing file path/);
+    expect(() => parsePipelineCliFlags(['--local', '--db', '   '])).toThrow(/Missing file path/);
+
+    const dir = createTempDir('dir-guard-');
+    try {
+      // Directory path must return loaded:false in loadRootEnv instead of throwing EISDIR
+      expect(loadRootEnv({ envPath: dir, targetEnv: {} })).toEqual({
+        loaded: false,
+        filePath: null,
+        keysLoaded: [],
+      });
+      expect(() => findLocalWranglerD1SqlitePath({ sqlitePath: dir, env: {} })).toThrow(/does not exist/);
+
+      // Remote CLI entrypoints fail fast on malformed PROD_SITE_URL / CRLF token BEFORE running fetches
+      let fetched = false;
+      const failFastFetch: typeof fetch = async () => {
+        fetched = true;
+        return new Response('{}', { status: 200 });
+      };
+      await expect(
+        runSyncCompaniesCli({
+          argv: [],
+          env: { PROD_SITE_URL: 'https://user:pass@evil.example.com', INGEST_API_TOKEN: 'tok' },
+          fetchFn: failFastFetch,
+          log: () => {},
+        }),
+      ).rejects.toThrow(/Invalid ingest site URL/);
+      await expect(
+        runPipelineCli({
+          argv: [],
+          env: {
+            PROD_SITE_URL: 'not-a-url',
+            INGEST_API_TOKEN: 'tok',
+            GEMINI_API_KEY: 'gem',
+          },
+          fetchFn: failFastFetch,
+          log: () => {},
+        }),
+      ).rejects.toThrow(/Invalid ingest site URL/);
+      await expect(
+        runCiEntrypoint({
+          dryRun: false,
+          prodSiteUrl: 'https://roundfolio.net',
+          ingestApiToken: 'tok\r\nX-Inject: 1',
+          fetchFn: failFastFetch,
+        }),
+      ).rejects.toThrow(/Invalid ingest API token/);
+      expect(fetched).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    // RSI Cycle 97: CR-delimited .env parsing, non-string guards, and live env secret redaction in runFourStagePipeline errors
+    expect(parseEnvFileContent('A=1\rB=2\r# comment\rC="3"')).toEqual({ A: '1', B: '2', C: '3' });
+    expect(parseEnvFileContent(null as unknown as string)).toEqual({});
+    expect(isDirectCliExecution(import.meta.url, null as unknown as string)).toBe(false);
+
+    const rawGeminiSecret = 'raw-unlabeled-gemini-secret-97';
+    const secretSummary = await runFourStagePipeline({
+      env: { GEMINI_API_KEY: rawGeminiSecret },
+      skipTransientFetch: true,
+      useLiteReranker: false,
+      precollectedItems: [
+        {
+          id: 'raw-c97-1',
+          urlHash: 'h-c97-1',
+          sourceType: 'us_rss',
+          sourceName: 'Test',
+          url: 'https://example.com/c97',
+          title: 'Server OEM margin squeeze deepens as HBM memory prices surge',
+          snippet: 'Cost pressure strengthens pricing power for upstream semiconductor suppliers.',
+          publishedAt: '2026-12-20T00:00:00Z',
+        },
+      ],
+      reasoningEngine: {
+        async analyzeSecondOrder() {
+          throw new Error(`Upstream rejected secret ${rawGeminiSecret} directly`);
+        },
+      },
+    });
+    expect(secretSummary.rejectedCandidates).toHaveLength(1);
+    expect(secretSummary.rejectedCandidates[0]?.reason).not.toContain(rawGeminiSecret);
+    expect(secretSummary.rejectedCandidates[0]?.reason).toContain('***');
+  });
+
+  it('Cycle 117: storage/master/ci-entry가 네트워크 오류 토큰 마스킹, 비ASCII 토큰 조기 차단, 비배열 CLI/DB 입력을 안전하게 방어한다', async () => {
+    // 1. parseCliDbFlag / parsePipelineCliFlags non-array & non-string guards
+    expect(parseCliDbFlag(null as unknown as string[])).toBeUndefined();
+    expect(parsePipelineCliFlags(null as unknown as string[]).mode).toBe('remote');
+    expect(parsePipelineCliFlags([null as unknown as string, '--dry-run']).mode).toBe('dry-run');
+
+    // 2. CompanyResolver tolerates malformed company entries with non-array aliases
+    const resolver = new CompanyResolver([
+      {
+        id: 'us-test-117',
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'T117',
+        tvSymbol: 'NASDAQ:T117',
+        nameKo: '테스트117',
+        nameEn: 'Test 117',
+        aliases: null as unknown as string[],
+        sectorCode: 'other',
+      },
+    ]);
+    expect(resolver.resolveListedStock({ ticker: 'T117' })?.id).toBe('us-test-117');
+
+    // 3. Fail fast on non-ASCII ingest token BEFORE any network call in sync-companies & ci-entry
+    let fetched = false;
+    const guardFetch: typeof fetch = async () => {
+      fetched = true;
+      return new Response('{}', { status: 200 });
+    };
+    await expect(
+      runSyncCompaniesCli({
+        argv: [],
+        env: { PROD_SITE_URL: 'https://roundfolio.net', INGEST_API_TOKEN: '토큰117' },
+        fetchFn: guardFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/Invalid ingest API token/);
+    await expect(
+      runCiEntrypoint({
+        dryRun: false,
+        prodSiteUrl: 'https://roundfolio.net',
+        ingestApiToken: 'bad token 117',
+        fetchFn: guardFetch,
+      }),
+    ).rejects.toThrow(/Invalid ingest API token/);
+    expect(fetched).toBe(false);
+
+    // 4. Network errors in fetchIngestState, pushCompaniesToIngestApi, pushDraftsToIngestApi redact ingest token
+    const tok117 = 'ingest-secret-token-117';
+    try {
+      await fetchIngestState(
+        'https://roundfolio.net',
+        tok117,
+        async () => {
+          throw new Error(`network down with ${tok117}`);
+        },
+        { throwOnError: true },
+      );
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(tok117);
+      expect(msg).toContain('***');
+    }
+
+    try {
+      await pushCompaniesToIngestApi(
+        [
+          {
+            id: 'us-t117',
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'T117',
+            tvSymbol: 'NASDAQ:T117',
+            nameKo: '테스트',
+            nameEn: 'Test',
+            aliases: [],
+            sectorCode: 'other',
+          },
+        ],
+        'https://roundfolio.net',
+        tok117,
+        async () => {
+          throw new Error(`fatal upstream error leaking ${tok117}`);
+        },
+        { retryDelayMs: 0 },
+      );
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(tok117);
+      expect(msg).toContain('***');
+    }
+
+    try {
+      await pushDraftsToIngestApi(
+        'https://roundfolio.net',
+        tok117,
+        [],
+        [
+          {
+            item: {
+              id: 'raw-117',
+              urlHash: 'h117',
+              sourceType: 'us_rss',
+              sourceName: 'Test',
+              url: 'https://example.com/117',
+              title: 'Test',
+              snippet: 'Snippet',
+              publishedAt: '2026-12-20T00:00:00Z',
+            },
+            filterStatus: 'collected',
+            triggerPattern: 'none',
+          },
+        ],
+        [],
+        async () => {
+          throw new Error(`draft push failed leaking ${tok117}`);
+        },
+        { retryDelayMs: 0 },
+      );
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(tok117);
+      expect(msg).toContain('***');
     }
   });
 });

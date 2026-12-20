@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getPipelineReportsDir, resolveRepoRoot } from './state.js';
+import { sliceUtf16Safe } from '../../packages/pipeline/src/filter/url-safety.js';
+import { getPipelineReportsDir, resolveRepoRoot, writeFileAtomicUtf8 } from './state.js';
 import {
   PIPELINE_AXIS_LABELS,
   PipelineHistorySchema,
@@ -9,8 +10,11 @@ import {
 } from './types.js';
 
 function escapeMdCell(value: string, maxLen = 200): string {
-  const flat = value.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
-  const clipped = flat.length > maxLen ? `${flat.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…` : flat;
+  const safeVal = typeof value === 'string' ? value : String(value ?? '');
+  const safeMax = Number.isFinite(maxLen) ? Math.max(2, Math.floor(maxLen)) : 200;
+  const flat = safeVal.replace(/\r\n?|\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  const clipped =
+    flat.length > safeMax ? `${sliceUtf16Safe(flat, safeMax - 1).trimEnd()}…` : flat;
   return clipped.replace(/\|/g, '\\|');
 }
 
@@ -28,9 +32,11 @@ export function loadPipelineHistory(repoRoot = resolveRepoRoot()): PipelineHisto
 }
 
 export function createPipelineHistoryEntry(report: PipelineDiagnosisReport): PipelineHistoryEntry {
+  const rawTimestamp =
+    typeof report?.generatedAt === 'string' ? report.generatedAt : new Date().toISOString();
   return {
-    id: `pipe-${report.generatedAt.replace(/[^0-9]/g, '').slice(0, 14)}`,
-    timestamp: report.generatedAt,
+    id: `pipe-${rawTimestamp.replace(/[^0-9]/g, '').slice(0, 14)}`,
+    timestamp: rawTimestamp,
     evaluationMode: report.score.evaluationMode,
     totalScore: report.score.totalScore,
     coreInProcessScore: report.score.coreInProcessScore,
@@ -100,7 +106,10 @@ export function formatPipelineDiagnosisMarkdown(
     }
   }
 
-  if (history.length > 0) {
+  const safeHistory: readonly PipelineHistoryEntry[] = Array.isArray(history)
+    ? history.filter((h): h is PipelineHistoryEntry => Boolean(h && typeof h === 'object'))
+    : [];
+  if (safeHistory.length > 0) {
     lines.push(
       '',
       '## 최근 누적 추이',
@@ -108,9 +117,11 @@ export function formatPipelineDiagnosisMarkdown(
       '| 일시 | 모드 | 종합 점수 | 골든 | 프리필터 F1 | 문체 탐지 | 글쓰기 비중 | 병목 |',
       '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
     );
-    for (const h of history.slice(-10).reverse()) {
+    for (const h of safeHistory.slice(-10).reverse()) {
+      const tsLabel =
+        typeof h.timestamp === 'string' ? h.timestamp.slice(0, 16).replace('T', ' ') : '';
       lines.push(
-        `| ${h.timestamp.slice(0, 16).replace('T', ' ')} | ${h.evaluationMode} | ${h.totalScore} | ${h.goldenAccuracyPct}% | ${h.prefilterF1Pct}% | ${h.styleRecallPct}% | ${h.promptWritingChoiceSharePct}% | ${h.bottleneckCount} |`,
+        `| ${tsLabel} | ${h.evaluationMode} | ${h.totalScore} | ${h.goldenAccuracyPct}% | ${h.prefilterF1Pct}% | ${h.styleRecallPct}% | ${h.promptWritingChoiceSharePct}% | ${h.bottleneckCount} |`,
       );
     }
   }
@@ -135,17 +146,16 @@ export function writePipelineDiagnosisReports(
       : [...existing, createPipelineHistoryEntry(report)].slice(-90);
 
   if (options.appendHistory !== false) {
-    fs.writeFileSync(
+    writeFileAtomicUtf8(
       historyPath,
       `${JSON.stringify({ version: 1, entries: nextHistory }, null, 2)}\n`,
-      'utf-8',
     );
   }
 
   const jsonPath = path.join(dir, 'latest-diagnosis.json');
   const mdPath = path.join(dir, 'latest-diagnosis.md');
-  fs.writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf-8');
-  fs.writeFileSync(mdPath, formatPipelineDiagnosisMarkdown(report, nextHistory), 'utf-8');
+  writeFileAtomicUtf8(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileAtomicUtf8(mdPath, formatPipelineDiagnosisMarkdown(report, nextHistory));
 
   return { jsonPath, mdPath, historyPath };
 }

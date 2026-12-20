@@ -1,32 +1,22 @@
 import type { ReactNode } from 'react';
 import type { SectorCode } from '@second-order/shared/client';
-import { directionTextClass } from '../lib/sector-bubble-layout.js';
+import {
+  directionTextClass,
+  formatPeNumber,
+  type RankedSectorBubbleRow,
+} from '../lib/sector-bubble-layout.js';
 import type {
   FormattedVolumeParts,
-  SectorFlowItem,
   SectorFlowPeriod,
-  SectorFlowPeriodMetrics,
   SectorFlowPeriodSummary,
-} from '../lib/sector-flow.js';
-import {
-  formatPeNumber,
-  type SectorValuationData,
-  type SectorValuationSummary,
+} from '../lib/sector-flow-shared.js';
+import type {
+  SectorValuationData,
+  SectorValuationSummary,
 } from '../lib/sector-valuation.js';
 import { SectorFlowShareBar } from './share/SectorFlowShareBar.js';
 
-export interface RankedSectorBubbleRow {
-  ticker: string;
-  label: string;
-  colorHex: string;
-  sectorCode: SectorCode;
-  topHoldings: string;
-  sortOrder: number;
-  reportCount: number;
-  flowItem: SectorFlowItem | null;
-  metrics: SectorFlowPeriodMetrics | null;
-  valuation: SectorValuationData | null;
-}
+export type { RankedSectorBubbleRow };
 
 export interface SignatureDonutSummaryProps {
   viewMode: 'flow' | 'per';
@@ -233,6 +223,94 @@ export function SignatureDonutSummary({
     );
   };
 
+  const clearSelectionBtn = selectedSector ? (
+    <button
+      type="button"
+      onClick={onClearSelection}
+      className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+    >
+      전체 보기
+    </button>
+  ) : null;
+
+  const renderReportBadge = (count: number, extraClass = '') =>
+    count > 0 ? (
+      <span className={`shrink-0 font-medium text-[var(--accent-ink)] ${extraClass}`}>
+        노트 <span className="tabular-num font-semibold">{count}</span>건
+      </span>
+    ) : null;
+
+  const renderHoldingsLine = (topHoldings: string, reportCount?: number) => (
+    <div
+      data-testid="sector-holdings-tooltip"
+      className={`flex items-baseline whitespace-nowrap leading-none ${
+        reportCount !== undefined ? 'justify-between gap-2 text-[12px]' : 'gap-1.5 text-[11.5px]'
+      }`}
+    >
+      <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+        <span className="shrink-0 text-[11.5px] font-medium text-[var(--ink-muted)]">대표 종목</span>
+        <span className="truncate font-semibold text-[var(--ink-primary)]">{topHoldings}</span>
+      </span>
+      {reportCount !== undefined && renderReportBadge(reportCount, 'text-[11.5px]')}
+    </div>
+  );
+
+  const renderLoadingKpi = (heading: string, statusLabel: string) => (
+    <div className="flex h-full flex-col justify-center gap-1.5">
+      <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+        {heading}
+      </div>
+      <div className="flex items-baseline gap-2 whitespace-nowrap">
+        <span
+          data-testid="donut-center-value"
+          className="tabular-num text-[22px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
+        >
+          --
+        </span>
+        <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+          {statusLabel}
+        </span>
+      </div>
+    </div>
+  );
+
+  const renderSummaryThirdCol = (
+    kind: 'avg-pe' | 'volume',
+    heading: string,
+    primaryText: string | null,
+    secondaryText: string | null,
+    primaryTabular = false,
+  ) => (
+    <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
+      <div
+        data-flow-stat={kind}
+        className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
+      >
+        <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+          {heading}
+        </span>
+        {primaryText ? (
+          <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
+            <span
+              className={`${primaryTabular ? 'tabular-num ' : ''}text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]`}
+            >
+              {primaryText}
+            </span>
+            {secondaryText && (
+              <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+                {secondaryText}
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+            --
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
   const renderKpiContent = () => {
     if (isPerMode) {
       if (activeRow) {
@@ -270,15 +348,7 @@ export function SignatureDonutSummary({
                   </span>
                 )}
               </div>
-              {selectedSector && (
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
-                >
-                  전체 보기
-                </button>
-              )}
+              {clearSelectionBtn}
             </div>
 
             <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-none">
@@ -300,22 +370,10 @@ export function SignatureDonutSummary({
                   <span>{activeRow.ticker}</span>
                 )}
               </span>
-              {activeRow.reportCount > 0 && (
-                <span className="shrink-0 font-medium text-[var(--accent-ink)]">
-                  노트 <span className="tabular-num font-semibold">{activeRow.reportCount}</span>건
-                </span>
-              )}
+              {renderReportBadge(activeRow.reportCount)}
             </div>
 
-            <div
-              data-testid="sector-holdings-tooltip"
-              className="flex items-baseline gap-1.5 whitespace-nowrap text-[11.5px] leading-none"
-            >
-              <span className="shrink-0 font-medium text-[var(--ink-muted)]">대표 종목</span>
-              <span className="truncate font-semibold text-[var(--ink-primary)]">
-                {activeRow.topHoldings}
-              </span>
-            </div>
+            {renderHoldingsLine(activeRow.topHoldings)}
           </>
         );
       }
@@ -366,24 +424,7 @@ export function SignatureDonutSummary({
         );
       }
 
-      return (
-        <div className="flex h-full flex-col justify-center gap-1.5">
-          <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-            섹터 평균 PER
-          </div>
-          <div className="flex items-baseline gap-2 whitespace-nowrap">
-            <span
-              data-testid="donut-center-value"
-              className="tabular-num text-[22px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
-            >
-              --
-            </span>
-            <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-              PER 불러오는 중
-            </span>
-          </div>
-        </div>
-      );
+      return renderLoadingKpi('섹터 평균 PER', 'PER 불러오는 중');
     }
 
     // Flow mode ('1d' | '1w' | '1m')
@@ -413,15 +454,7 @@ export function SignatureDonutSummary({
               비중 {activeRow.metrics.sharePct.toFixed(1)}%
             </span>
           </div>
-          {selectedSector && (
-            <button
-              type="button"
-              onClick={onClearSelection}
-              className="shrink-0 cursor-pointer whitespace-nowrap border-b border-[var(--accent-border)] pb-px text-[11.5px] font-semibold leading-none text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
-            >
-              전체 보기
-            </button>
-          )}
+          {clearSelectionBtn}
         </div>
       );
 
@@ -456,22 +489,10 @@ export function SignatureDonutSummary({
                   </span>
                 )}
               </span>
-              {activeRow.reportCount > 0 && (
-                <span className="shrink-0 font-medium text-[var(--accent-ink)]">
-                  노트 <span className="tabular-num font-semibold">{activeRow.reportCount}</span>건
-                </span>
-              )}
+              {renderReportBadge(activeRow.reportCount)}
             </div>
 
-            <div
-              data-testid="sector-holdings-tooltip"
-              className="flex items-baseline gap-1.5 whitespace-nowrap text-[11.5px] leading-none"
-            >
-              <span className="shrink-0 font-medium text-[var(--ink-muted)]">대표 종목</span>
-              <span className="truncate font-semibold text-[var(--ink-primary)]">
-                {activeRow.topHoldings}
-              </span>
-            </div>
+            {renderHoldingsLine(activeRow.topHoldings)}
           </>
         );
       }
@@ -479,25 +500,7 @@ export function SignatureDonutSummary({
       return (
         <div className="flex h-full flex-col justify-center gap-2">
           {flowHeader}
-
-          <div
-            data-testid="sector-holdings-tooltip"
-            className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[12px] leading-none"
-          >
-            <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
-              <span className="shrink-0 text-[11.5px] font-medium text-[var(--ink-muted)]">
-                대표 종목
-              </span>
-              <span className="truncate font-semibold text-[var(--ink-primary)]">
-                {activeRow.topHoldings}
-              </span>
-            </span>
-            {activeRow.reportCount > 0 && (
-              <span className="shrink-0 text-[11.5px] font-medium text-[var(--accent-ink)]">
-                노트 <span className="tabular-num font-semibold">{activeRow.reportCount}</span>건
-              </span>
-            )}
-          </div>
+          {renderHoldingsLine(activeRow.topHoldings, activeRow.reportCount)}
         </div>
       );
     }
@@ -549,24 +552,7 @@ export function SignatureDonutSummary({
       );
     }
 
-    return (
-      <div className="flex h-full flex-col justify-center gap-1.5">
-        <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-          총 거래대금
-        </div>
-        <div className="flex items-baseline gap-2 whitespace-nowrap">
-          <span
-            data-testid="donut-center-value"
-            className="tabular-num text-[22px] font-extrabold leading-none text-[var(--ink-muted)] sm:text-[23px]"
-          >
-            --
-          </span>
-          <span className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-            시세 불러오는 중
-          </span>
-        </div>
-      </div>
-    );
+    return renderLoadingKpi('총 거래대금', '시세 불러오는 중');
   };
 
   return (
@@ -591,66 +577,36 @@ export function SignatureDonutSummary({
               <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
                 {renderPeStatCell('low-pe', '최저 PER', lowestPeRow, true)}
                 {renderPeStatCell('high-pe', '최고 PER', highestPeRow, false)}
-
-                <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
-                  <div
-                    data-flow-stat="avg-pe"
-                    className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
-                  >
-                    <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-                      섹터 평균
-                    </span>
-                    {hasAvgValuation && valuationSummary ? (
-                      <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-                        <span className="tabular-num text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-                          {valuationSummary.avgForwardPeDisplay
-                            ? `선행 ${valuationSummary.avgForwardPeDisplay}`
-                            : `후행 ${valuationSummary.avgTrailingPeDisplay}`}
-                        </span>
-                        {valuationSummary.avgForwardPeDisplay &&
-                          valuationSummary.avgTrailingPeDisplay && (
-                            <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-                              후행 {valuationSummary.avgTrailingPeDisplay}
-                            </span>
-                          )}
-                      </span>
-                    ) : (
-                      <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
-                        --
-                      </span>
-                    )}
-                  </div>
-                </div>
+                {renderSummaryThirdCol(
+                  'avg-pe',
+                  '섹터 평균',
+                  hasAvgValuation && valuationSummary
+                    ? valuationSummary.avgForwardPeDisplay
+                      ? `선행 ${valuationSummary.avgForwardPeDisplay}`
+                      : `후행 ${valuationSummary.avgTrailingPeDisplay}`
+                    : null,
+                  hasAvgValuation &&
+                    valuationSummary?.avgForwardPeDisplay &&
+                    valuationSummary?.avgTrailingPeDisplay
+                    ? `후행 ${valuationSummary.avgTrailingPeDisplay}`
+                    : null,
+                  true,
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
                 {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
                 {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
-
-                <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
-                  <div
-                    data-flow-stat="volume"
-                    className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
-                  >
-                    <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-                      평소 대비 거래
-                    </span>
-                    {volumeActivityLabel && periodSummary.volumeVsBaselineDisplay ? (
-                      <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-                        <span className="text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-                          {volumeActivityLabel}
-                        </span>
-                        <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-                          {baselineSubPrefix} {periodSummary.volumeVsBaselineDisplay}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
-                        --
-                      </span>
-                    )}
-                  </div>
-                </div>
+                {renderSummaryThirdCol(
+                  'volume',
+                  '평소 대비 거래',
+                  volumeActivityLabel && periodSummary.volumeVsBaselineDisplay
+                    ? volumeActivityLabel
+                    : null,
+                  volumeActivityLabel && periodSummary.volumeVsBaselineDisplay
+                    ? `${baselineSubPrefix} ${periodSummary.volumeVsBaselineDisplay}`
+                    : null,
+                )}
               </div>
             )}
           </div>

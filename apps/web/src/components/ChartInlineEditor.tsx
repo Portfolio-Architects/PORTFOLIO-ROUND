@@ -1,11 +1,33 @@
 import { useState } from 'react';
 import {
+  EditorSanitizedPreview,
+  fetchEditorPreviewHtml,
+  INLINE_COMPACT_INPUT_CLASS,
+  INLINE_LABEL_CLASS,
+  INLINE_RAW_TEXTAREA_CLASS,
+  INLINE_SELECT_CLASS,
+  InlineEditFooter,
+  InlineEditorTabsHeader,
+} from './InlineCommentEditorUi.js';
+import {
   parseChartBlockForEditor,
   serializeChartBlockFromEditor,
   type EditableChartAxis,
   type EditableChartDraft,
+  type EditableChartPointRow,
+  type EditableChartSeriesRow,
   type EditableChartTone,
+  type EditableLoopNodeRow,
 } from '../lib/inline-markdown-patch.js';
+
+const CHART_FIELD_CLASS =
+  'w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs';
+
+const CHART_TABS = [
+  { key: 'form', label: '항목' },
+  { key: 'raw', label: '원문' },
+  { key: 'preview', label: '미리보기' },
+] as const;
 
 interface ChartInlineEditorProps {
   initialRawBody: string;
@@ -41,6 +63,22 @@ export function ChartInlineEditor({
   const [previewHtml, setPreviewHtml] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
 
+  const patchSeries = (idx: number, patch: Partial<EditableChartSeriesRow>) =>
+    setDraft((d) => ({
+      ...d,
+      series: d.series.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+    }));
+  const patchLoopNode = (idx: number, patch: Partial<EditableLoopNodeRow>) =>
+    setDraft((d) => ({
+      ...d,
+      loopNodes: d.loopNodes.map((n, i) => (i === idx ? { ...n, ...patch } : n)),
+    }));
+  const patchPoint = (idx: number, patch: Partial<EditableChartPointRow>) =>
+    setDraft((d) => ({
+      ...d,
+      points: d.points.map((p, i) => (i === idx ? { ...p, ...patch } : p)),
+    }));
+
   const getCurrentBody = () => (mode === 'raw' ? rawBody.trim() : serializeChartBlockFromEditor(draft));
 
   const switchToMode = async (next: 'form' | 'raw' | 'preview') => {
@@ -55,23 +93,10 @@ export function ChartInlineEditor({
     if (next === 'preview') {
       const bodyToRender = mode === 'raw' ? rawBody.trim() : serializeChartBlockFromEditor(draft);
       setPreviewLoading(true);
-      try {
-        const res = await fetch('/api/editor/briefing', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ bodyMarkdown: `\`\`\`chart\n${bodyToRender}\n\`\`\`` }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { html?: string };
-          setPreviewHtml(data.html ?? '');
-        } else {
-          setPreviewHtml('<p class="text-xs text-[var(--semantic-pressure)]">미리보기를 불러오지 못했습니다.</p>');
-        }
-      } catch {
-        setPreviewHtml('<p class="text-xs text-[var(--semantic-pressure)]">미리보기 요청에 실패했습니다.</p>');
-      } finally {
-        setPreviewLoading(false);
-      }
+      setPreviewHtml(
+        await fetchEditorPreviewHtml({ bodyMarkdown: `\`\`\`chart\n${bodyToRender}\n\`\`\`` }),
+      );
+      setPreviewLoading(false);
     }
   };
 
@@ -82,40 +107,13 @@ export function ChartInlineEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Header tabs */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-[var(--ink-primary)]">차트 수정</span>
-          <div
-            role="tablist"
-            className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
-          >
-            {(['form', 'raw', 'preview'] as const).map((tabKey) => (
-              <button
-                key={tabKey}
-                type="button"
-                role="tab"
-                aria-selected={mode === tabKey}
-                onClick={() => void switchToMode(tabKey)}
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                  mode === tabKey
-                    ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                {tabKey === 'form' ? '항목' : tabKey === 'raw' ? '원문' : '미리보기'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-        >
-          닫기
-        </button>
-      </div>
+      <InlineEditorTabsHeader
+        title="차트 수정"
+        tabs={CHART_TABS}
+        activeTab={mode}
+        onSelectTab={(next) => void switchToMode(next)}
+        onCancel={onCancel}
+      />
 
       {error && (
         <p className="text-xs font-semibold text-[var(--semantic-pressure)]">{error}</p>
@@ -127,19 +125,17 @@ export function ChartInlineEditor({
           <>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className={draft.type === 'loop' || draft.type === 'multi-line' ? 'sm:col-span-2' : ''}>
-                <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  제목
-                </label>
+                <label className={INLINE_LABEL_CLASS}>제목</label>
                 <input
                   type="text"
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+                  className={`${CHART_FIELD_CLASS} border-[var(--border-strong)]`}
                 />
               </div>
               {draft.type !== 'loop' && (
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  <label className={INLINE_LABEL_CLASS}>
                     {draft.type === 'multi-line' ? '좌측 축 단위' : '단위'}
                   </label>
                   <input
@@ -147,21 +143,19 @@ export function ChartInlineEditor({
                     value={draft.unit}
                     onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))}
                     placeholder="예: 억 달러, %"
-                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+                    className={CHART_FIELD_CLASS}
                   />
                 </div>
               )}
               {draft.type === 'multi-line' && (
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                    우측 축 단위 (이중 Y축)
-                  </label>
+                  <label className={INLINE_LABEL_CLASS}>우측 축 단위 (이중 Y축)</label>
                   <input
                     type="text"
                     value={draft.unitRight}
                     onChange={(e) => setDraft((d) => ({ ...d, unitRight: e.target.value }))}
                     placeholder="선택 (예: %, 배)"
-                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[16px] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+                    className={CHART_FIELD_CLASS}
                   />
                 </div>
               )}
@@ -169,39 +163,21 @@ export function ChartInlineEditor({
 
             {draft.type === 'multi-line' && (
               <div className="space-y-1.5">
-                <span className="block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  범례 (시리즈 · 색상 · Y축)
-                </span>
+                <span className={INLINE_LABEL_CLASS}>범례 (시리즈 · 색상 · Y축)</span>
                 <div className="space-y-1.5">
                   {draft.series.map((s, idx) => (
                     <div key={idx} className="flex flex-wrap items-center gap-1.5">
                       <input
                         type="text"
                         value={s.label}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            series: d.series.map((item, i) =>
-                              i === idx ? { ...item, label: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="min-w-[120px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                        onChange={(e) => patchSeries(idx, { label: e.target.value })}
+                        className={`min-w-[120px] flex-1 ${INLINE_COMPACT_INPUT_CLASS}`}
                       />
                       <select
                         value={s.tone}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            series: d.series.map((item, i) =>
-                              i === idx
-                                ? { ...item, tone: e.target.value as EditableChartTone }
-                                : item,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchSeries(idx, { tone: e.target.value as EditableChartTone })}
                         aria-label={`${s.label || `시리즈 ${idx + 1}`} 색상`}
-                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-secondary)]"
+                        className={INLINE_SELECT_CLASS}
                       >
                         {TONE_OPTIONS.filter((opt) => opt.value !== '').map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -211,18 +187,9 @@ export function ChartInlineEditor({
                       </select>
                       <select
                         value={s.axis ?? 'left'}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            series: d.series.map((item, i) =>
-                              i === idx
-                                ? { ...item, axis: e.target.value as EditableChartAxis }
-                                : item,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchSeries(idx, { axis: e.target.value as EditableChartAxis })}
                         aria-label={`${s.label || `시리즈 ${idx + 1}`} Y축`}
-                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-secondary)]"
+                        className={INLINE_SELECT_CLASS}
                       >
                         <option value="left">좌측 축</option>
                         <option value="right">우측 축</option>
@@ -236,32 +203,25 @@ export function ChartInlineEditor({
             {draft.type === 'loop' ? (
               <div className="space-y-2.5">
                 <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                      기본 탭 이름
-                    </label>
-                    <input
-                      type="text"
-                      value={draft.modes[0]}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, modes: [e.target.value, d.modes[1]] }))
-                      }
-                      className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                      전환 탭 이름
-                    </label>
-                    <input
-                      type="text"
-                      value={draft.modes[1]}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, modes: [d.modes[0], e.target.value] }))
-                      }
-                      className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
-                    />
-                  </div>
+                  {(['기본 탭 이름', '전환 탭 이름'] as const).map((label, mIdx) => (
+                    <div key={mIdx}>
+                      <label className={INLINE_LABEL_CLASS}>{label}</label>
+                      <input
+                        type="text"
+                        value={draft.modes[mIdx]}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            modes:
+                              mIdx === 0
+                                ? [e.target.value, d.modes[1]]
+                                : [d.modes[0], e.target.value],
+                          }))
+                        }
+                        className={`w-full ${INLINE_COMPACT_INPUT_CLASS}`}
+                      />
+                    </div>
+                  ))}
                 </div>
                 {draft.loopNodes.map((node, idx) => (
                   <div
@@ -272,60 +232,32 @@ export function ChartInlineEditor({
                       <input
                         type="text"
                         value={node.title}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            loopNodes: d.loopNodes.map((n, i) =>
-                              i === idx ? { ...n, title: e.target.value } : n,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchLoopNode(idx, { title: e.target.value })}
                         placeholder={`단계 ${idx + 1} 제목`}
-                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] font-semibold text-[var(--ink-primary)] sm:text-xs"
+                        className={`font-semibold ${INLINE_COMPACT_INPUT_CLASS}`}
                       />
                       <input
                         type="text"
                         value={node.tag}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            loopNodes: d.loopNodes.map((n, i) =>
-                              i === idx ? { ...n, tag: e.target.value } : n,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchLoopNode(idx, { tag: e.target.value })}
                         placeholder="태그 (선택)"
-                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                        className={INLINE_COMPACT_INPUT_CLASS}
                       />
                     </div>
                     <input
                       type="text"
                       value={node.desc}
-                      onChange={(e) =>
-                        setDraft((d) => ({
-                          ...d,
-                          loopNodes: d.loopNodes.map((n, i) =>
-                            i === idx ? { ...n, desc: e.target.value } : n,
-                          ),
-                        }))
-                      }
+                      onChange={(e) => patchLoopNode(idx, { desc: e.target.value })}
                       placeholder="기본 설명"
-                      className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                      className={`w-full ${INLINE_COMPACT_INPUT_CLASS}`}
                     />
                     {node.altDesc !== '' && (
                       <input
                         type="text"
                         value={node.altDesc}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            loopNodes: d.loopNodes.map((n, i) =>
-                              i === idx ? { ...n, altDesc: e.target.value } : n,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchLoopNode(idx, { altDesc: e.target.value })}
                         placeholder="전환 모드 설명"
-                        className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-secondary)] sm:text-xs"
+                        className={`w-full text-[var(--ink-secondary)] ${INLINE_COMPACT_INPUT_CLASS}`}
                       />
                     )}
                   </div>
@@ -372,16 +304,9 @@ export function ChartInlineEditor({
                       <input
                         type="text"
                         value={pt.label}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            points: d.points.map((p, i) =>
-                              i === idx ? { ...p, label: e.target.value } : p,
-                            ),
-                          }))
-                        }
+                        onChange={(e) => patchPoint(idx, { label: e.target.value })}
                         placeholder="항목명"
-                        className="min-w-[96px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                        className={`min-w-[96px] flex-1 ${INLINE_COMPACT_INPUT_CLASS}`}
                       />
 
                       {draft.type === 'multi-line' ? (
@@ -391,22 +316,14 @@ export function ChartInlineEditor({
                             type="text"
                             value={val}
                             onChange={(e) =>
-                              setDraft((d) => ({
-                                ...d,
-                                points: d.points.map((p, i) =>
-                                  i === idx
-                                    ? {
-                                        ...p,
-                                        values: (p.values ?? []).map((v, k) =>
-                                          k === sIdx ? e.target.value : v,
-                                        ),
-                                      }
-                                    : p,
+                              patchPoint(idx, {
+                                values: (pt.values ?? []).map((v, k) =>
+                                  k === sIdx ? e.target.value : v,
                                 ),
-                              }))
+                              })
                             }
                             placeholder={draft.series[sIdx]?.label || `값 ${sIdx + 1}`}
-                            className="font-mono-num w-20 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                            className={`font-mono-num w-20 ${INLINE_COMPACT_INPUT_CLASS}`}
                           />
                         ))
                       ) : (
@@ -414,55 +331,36 @@ export function ChartInlineEditor({
                           <input
                             type="text"
                             value={pt.value}
-                            onChange={(e) =>
-                              setDraft((d) => ({
-                                ...d,
-                                points: d.points.map((p, i) =>
-                                  i === idx ? { ...p, value: e.target.value } : p,
-                                ),
-                              }))
-                            }
+                            onChange={(e) => patchPoint(idx, { value: e.target.value })}
                             placeholder="숫자"
-                            className="font-mono-num w-24 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
+                            className={`font-mono-num w-24 ${INLINE_COMPACT_INPUT_CLASS}`}
                           />
                           {(draft.type === 'bar' || draft.type === 'log-bar') && (
-                            <input
-                              type="text"
-                              value={pt.display ?? ''}
-                              onChange={(e) =>
-                                setDraft((d) => ({
-                                  ...d,
-                                  points: d.points.map((p, i) =>
-                                    i === idx ? { ...p, display: e.target.value } : p,
-                                  ),
-                                }))
-                              }
-                              placeholder="표시값 (선택)"
-                              className="w-28 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-secondary)] sm:text-xs"
-                            />
-                          )}
-                          {(draft.type === 'bar' || draft.type === 'log-bar') && (
-                            <select
-                              value={pt.tone ?? ''}
-                              onChange={(e) =>
-                                setDraft((d) => ({
-                                  ...d,
-                                  points: d.points.map((p, i) =>
-                                    i === idx
-                                      ? { ...p, tone: e.target.value as EditableChartTone | '' }
-                                      : p,
-                                  ),
-                                }))
-                              }
-                              aria-label="색상 톤"
-                              className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-secondary)]"
-                            >
-                              {TONE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
+                            <>
+                              <input
+                                type="text"
+                                value={pt.display ?? ''}
+                                onChange={(e) => patchPoint(idx, { display: e.target.value })}
+                                placeholder="표시값 (선택)"
+                                className={`w-28 text-[var(--ink-secondary)] ${INLINE_COMPACT_INPUT_CLASS}`}
+                              />
+                              <select
+                                value={pt.tone ?? ''}
+                                onChange={(e) =>
+                                  patchPoint(idx, {
+                                    tone: e.target.value as EditableChartTone | '',
+                                  })
+                                }
+                                aria-label="색상 톤"
+                                className={INLINE_SELECT_CLASS}
+                              >
+                                {TONE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </>
                           )}
                         </>
                       )}
@@ -486,28 +384,22 @@ export function ChartInlineEditor({
             )}
 
             <div className="grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-2 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  주석 (선택)
-                </label>
-                <input
-                  type="text"
-                  value={draft.note}
-                  onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  출처 (선택)
-                </label>
-                <input
-                  type="text"
-                  value={draft.source}
-                  onChange={(e) => setDraft((d) => ({ ...d, source: e.target.value }))}
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] sm:text-xs"
-                />
-              </div>
+              {(
+                [
+                  { label: '주석 (선택)', key: 'note' },
+                  { label: '출처 (선택)', key: 'source' },
+                ] as const
+              ).map((f) => (
+                <div key={f.key}>
+                  <label className={INLINE_LABEL_CLASS}>{f.label}</label>
+                  <input
+                    type="text"
+                    value={draft[f.key]}
+                    onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+                    className={`w-full ${INLINE_COMPACT_INPUT_CLASS}`}
+                  />
+                </div>
+              ))}
             </div>
           </>
         )}
@@ -518,65 +410,30 @@ export function ChartInlineEditor({
             value={rawBody}
             onChange={(e) => setRawBody(e.target.value)}
             aria-label="차트 원문 블록"
-            className="font-mono-num w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] p-2.5 text-[16px] leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+            className={INLINE_RAW_TEXTAREA_CLASS}
           />
         )}
 
         {mode === 'preview' && (
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3">
-            {previewLoading ? (
-              <p className="text-xs text-[var(--ink-muted)]">차트 미리보기 불러오는 중...</p>
-            ) : (
-              <div
-                className="editorial-prose"
-                dangerouslySetInnerHTML={{ __html: previewHtml }}
-              />
-            )}
+            <EditorSanitizedPreview
+              loading={previewLoading}
+              previewHtml={previewHtml}
+              loadingLabel="차트 미리보기 불러오는 중..."
+            />
           </div>
         )}
       </div>
 
-      {/* Footer actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-        <div className="flex items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)] select-none">
-            <input
-              type="checkbox"
-              checked={learnStyle}
-              onChange={(e) => setLearnStyle(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--brand-coral)]"
-            />
-            <span>문체 학습</span>
-          </label>
-          <input
-            type="text"
-            maxLength={120}
-            value={editReason}
-            onChange={(e) => setEditReason(e.target.value)}
-            placeholder="메모 (선택)"
-            className="w-28 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-36 sm:text-[11px]"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            data-testid="inline-comment-apply"
-            disabled={saving}
-            onClick={handleApplyClick}
-            className="rounded-lg bg-[var(--brand-coral)] px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {saving ? '저장 중...' : '적용'}
-          </button>
-        </div>
-      </div>
+      <InlineEditFooter
+        learnStyle={learnStyle}
+        editReason={editReason}
+        saving={saving}
+        onLearnChange={setLearnStyle}
+        onReasonChange={setEditReason}
+        onCancel={onCancel}
+        onApply={handleApplyClick}
+      />
     </div>
   );
 }

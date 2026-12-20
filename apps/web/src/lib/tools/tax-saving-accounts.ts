@@ -185,7 +185,8 @@ interface PensionBucket {
 
 function clamp(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, value));
+  const clamped = Math.min(max, Math.max(min, value));
+  return clamped === 0 ? 0 : clamped;
 }
 
 function computeIsaCycleSettlementTax(isa: IsaBucket, isaTaxFreeLimitKrw: number): number {
@@ -541,10 +542,11 @@ function simulateSingleStrategy(
     ),
   );
 
-  const effectiveReturnPct =
+  const rawEffectiveReturnPct =
     totalPrincipalKrw > 0
       ? Math.round(((netAfterTaxKrw - totalPrincipalKrw) / totalPrincipalKrw) * 1000) / 10
       : 0;
+  const effectiveReturnPct = Object.is(rawEffectiveReturnPct, -0) ? 0 : rawEffectiveReturnPct;
 
   return {
     strategyCode,
@@ -564,6 +566,7 @@ function simulateSingleStrategy(
 }
 
 export function computeAccountEfficiencyGrade(score: number): ToolGrade {
+  if (!Number.isFinite(score)) return 'D';
   if (score >= 90) return 'S';
   if (score >= 70) return 'A';
   if (score >= 45) return 'B';
@@ -574,19 +577,35 @@ export function computeAccountEfficiencyGrade(score: number): ToolGrade {
 export function simulateTaxSavingAccounts(
   rawInput: TaxSavingAccountsInput,
 ): TaxSavingAccountsResult {
+  const safeRaw = rawInput ?? ({} as TaxSavingAccountsInput);
+  const salaryBracket: SalaryBracket = Object.prototype.hasOwnProperty.call(
+    SALARY_BRACKET_RULES,
+    safeRaw.salaryBracket,
+  )
+    ? safeRaw.salaryBracket
+    : 'under_50m';
+  const withdrawalMode: WithdrawalMode =
+    safeRaw.withdrawalMode === 'early_cancel' ? 'early_cancel' : 'pension_55';
+  const selectedStrategy: AccountStrategyCode = Object.prototype.hasOwnProperty.call(
+    ACCOUNT_STRATEGY_LABELS,
+    safeRaw.selectedStrategy,
+  )
+    ? safeRaw.selectedStrategy
+    : 'combo_optimal';
+
   const input: TaxSavingAccountsInput = {
-    salaryBracket: rawInput.salaryBracket,
+    salaryBracket,
     monthlyContributionKrw: Math.round(
-      clamp(rawInput.monthlyContributionKrw, 100_000, 5_000_000, 500_000),
+      clamp(safeRaw.monthlyContributionKrw, 100_000, 5_000_000, 500_000),
     ),
-    horizonYears: Math.round(clamp(rawInput.horizonYears, 3, 30, 15)),
-    annualPriceReturnPct: Math.round(clamp(rawInput.annualPriceReturnPct, 0, 20, 7.5) * 10) / 10,
+    horizonYears: Math.round(clamp(safeRaw.horizonYears, 3, 30, 15)),
+    annualPriceReturnPct: Math.round(clamp(safeRaw.annualPriceReturnPct, 0, 20, 7.5) * 10) / 10,
     annualDividendYieldPct:
-      Math.round(clamp(rawInput.annualDividendYieldPct, 0, 10, 1.3) * 10) / 10,
-    withdrawalMode: rawInput.withdrawalMode,
-    reinvestTaxCredit: Boolean(rawInput.reinvestTaxCredit),
-    enableIsaToPensionTransfer: Boolean(rawInput.enableIsaToPensionTransfer),
-    selectedStrategy: rawInput.selectedStrategy,
+      Math.round(clamp(safeRaw.annualDividendYieldPct, 0, 10, 1.3) * 10) / 10,
+    withdrawalMode,
+    reinvestTaxCredit: Boolean(safeRaw.reinvestTaxCredit),
+    enableIsaToPensionTransfer: Boolean(safeRaw.enableIsaToPensionTransfer),
+    selectedStrategy,
   };
 
   const codes: readonly AccountStrategyCode[] = [

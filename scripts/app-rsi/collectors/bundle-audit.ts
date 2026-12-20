@@ -169,8 +169,37 @@ function clearBindingNames(name: ts.BindingName, env: LeakScopeEnv): void {
   }
 }
 
+function isGetBuiltinModuleRef(expr: ts.Expression, env: LeakScopeEnv): boolean {
+  const unwrapped = unwrapParens(expr);
+  if (ts.isIdentifier(unwrapped)) {
+    return unwrapped.text === 'getBuiltinModule' || env.requireAliases.has(unwrapped.text);
+  }
+  if (ts.isPropertyAccessExpression(unwrapped)) {
+    return unwrapped.name.text === 'getBuiltinModule';
+  }
+  if (ts.isElementAccessExpression(unwrapped)) {
+    return extractStaticString(unwrapped.argumentExpression, env) === 'getBuiltinModule';
+  }
+  return false;
+}
+
+function isCreateRequireRef(expr: ts.Expression, env: LeakScopeEnv): boolean {
+  const unwrapped = unwrapParens(expr);
+  if (ts.isIdentifier(unwrapped)) {
+    return unwrapped.text === 'createRequire' || env.createRequireAliases.has(unwrapped.text);
+  }
+  if (ts.isPropertyAccessExpression(unwrapped)) {
+    return unwrapped.name.text === 'createRequire';
+  }
+  if (ts.isElementAccessExpression(unwrapped)) {
+    return extractStaticString(unwrapped.argumentExpression, env) === 'createRequire';
+  }
+  return false;
+}
+
 function isRequireAliasInit(expr: ts.Expression, env: LeakScopeEnv): boolean {
   if (isCreateRequireCall(expr, env)) return true;
+  if (isGetBuiltinModuleRef(expr, env)) return true;
   const unwrapped = unwrapParens(expr);
   return (
     ts.isIdentifier(unwrapped) &&
@@ -198,7 +227,11 @@ function isDirectCalleeOfCallOrNew(node: ts.Node): boolean {
  * unrelated string literals produce zero false positives.
  */
 export function detectWorkerNodeBuiltinLeaks(relPosix: string, source: string): string[] {
-  if (!WORKER_NODE_LEAK_PRECHECK_RE.test(source)) {
+  if (
+    typeof relPosix !== 'string' ||
+    typeof source !== 'string' ||
+    !WORKER_NODE_LEAK_PRECHECK_RE.test(source)
+  ) {
     return [];
   }
 
@@ -265,9 +298,15 @@ export function detectWorkerNodeBuiltinLeaks(relPosix: string, source: string): 
         } else {
           activeEnv.requireAliases.delete(varName);
         }
+        if (isCreateRequireRef(node.initializer, activeEnv)) {
+          activeEnv.createRequireAliases.add(varName);
+        } else {
+          activeEnv.createRequireAliases.delete(varName);
+        }
       } else {
         activeEnv.strings.delete(varName);
         activeEnv.requireAliases.delete(varName);
+        activeEnv.createRequireAliases.delete(varName);
       }
     } else if (
       ts.isBinaryExpression(node) &&
@@ -285,6 +324,11 @@ export function detectWorkerNodeBuiltinLeaks(relPosix: string, source: string): 
         activeEnv.requireAliases.add(varName);
       } else {
         activeEnv.requireAliases.delete(varName);
+      }
+      if (isCreateRequireRef(node.right, activeEnv)) {
+        activeEnv.createRequireAliases.add(varName);
+      } else {
+        activeEnv.createRequireAliases.delete(varName);
       }
     } else if (ts.isCallExpression(node)) {
       const expr = unwrapParens(node.expression);
@@ -362,6 +406,11 @@ export function detectWorkerNodeBuiltinLeaks(relPosix: string, source: string): 
       ) {
         record(node, `destructured ${propName}`);
       }
+      if (propName === 'createRequire' && ts.isIdentifier(node.name)) {
+        activeEnv.createRequireAliases.add(node.name.text);
+      } else if (propName === 'getBuiltinModule' && ts.isIdentifier(node.name)) {
+        activeEnv.requireAliases.add(node.name.text);
+      }
     }
 
     ts.forEachChild(node, (child) => visit(child, activeEnv));
@@ -376,9 +425,15 @@ export function detectWorkerNodeBuiltinLeaks(relPosix: string, source: string): 
 }
 
 function walkFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
+  try {
+    if (!fs.statSync(dir).isDirectory()) return [];
+  } catch {
+    return [];
+  }
   const results: string[] = [];
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -410,7 +465,9 @@ function classifyBundleFile(relPosix: string): BundleFileMetric['category'] {
 }
 
 export function bytesToKb(bytes: number): number {
-  return Number((bytes / 1024).toFixed(1));
+  if (!Number.isFinite(bytes)) return 0;
+  const rounded = Number((bytes / 1024).toFixed(1));
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function collectBundleAudit(
@@ -420,7 +477,13 @@ export function collectBundleAudit(
   const repoRoot = options.repoRoot ?? resolveRepoRoot();
   const distDir = options.distDir ?? path.join(repoRoot, 'apps', 'web', 'dist');
 
-  if (!fs.existsSync(distDir)) {
+  let distIsDir = false;
+  try {
+    distIsDir = fs.statSync(distDir).isDirectory();
+  } catch {
+    // Missing or inaccessible dist directory
+  }
+  if (!distIsDir) {
     return {
       available: false,
       distDir: path.relative(repoRoot, distDir).replace(/\\/g, '/') || 'apps/web/dist',
@@ -483,10 +546,10 @@ export function collectBundleAudit(
     }
   }
 
-  clientJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
-  clientCss.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
-  clientDataJson.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
-  workerJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes);
+  clientJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes || a.path.localeCompare(b.path));
+  clientCss.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes || a.path.localeCompare(b.path));
+  clientDataJson.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes || a.path.localeCompare(b.path));
+  workerJs.sort((a, b) => b.gzipBytes - a.gzipBytes || b.rawBytes - a.rawBytes || a.path.localeCompare(b.path));
   workerNodeBuiltinLeaks.sort();
 
   const totalClientJsRawBytes = clientJs.reduce((s, f) => s + f.rawBytes, 0);

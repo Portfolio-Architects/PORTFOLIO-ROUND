@@ -57,27 +57,45 @@ export function auditSubDomainRsiAndSchemas(
 
   if (fs.existsSync(ilDiagPath)) {
     try {
-      const parsed = JSON.parse(fs.readFileSync(ilDiagPath, 'utf-8')) as {
-        generatedAt?: string;
-        fitness?: { totalScore?: number };
-        topBottlenecks?: unknown[];
-        metrics?: { invariantErrorCount?: number };
-      };
-      ilReportPresent = true;
-      ilGeneratedAt = typeof parsed.generatedAt === 'string' ? parsed.generatedAt : null;
-      if (ilGeneratedAt) {
-        const parsedTs = Date.parse(ilGeneratedAt);
-        if (!Number.isNaN(parsedTs)) {
+      const rawParsed: unknown = JSON.parse(fs.readFileSync(ilDiagPath, 'utf-8'));
+      if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+        editorialSchemaErrors.push(
+          'investor-life latest-diagnosis.json: expected a JSON object root',
+        );
+      } else {
+        const parsed = rawParsed as {
+          generatedAt?: string;
+          fitness?: { totalScore?: number };
+          topBottlenecks?: unknown[];
+          metrics?: { invariantErrorCount?: number };
+        };
+        const rawScore = parsed.fitness?.totalScore;
+        const parsedTs =
+          typeof parsed.generatedAt === 'string' ? Date.parse(parsed.generatedAt) : Number.NaN;
+        if (
+          typeof rawScore !== 'number' ||
+          !Number.isFinite(rawScore) ||
+          rawScore < 0 ||
+          rawScore > 100 ||
+          typeof parsed.generatedAt !== 'string' ||
+          Number.isNaN(parsedTs)
+        ) {
+          editorialSchemaErrors.push(
+            'investor-life latest-diagnosis.json: invalid fitness.totalScore (0..100) or generatedAt timestamp',
+          );
+        } else {
+          ilReportPresent = true;
+          ilGeneratedAt = parsed.generatedAt;
           ilAgeDays = Math.max(0, Number(((Date.now() - parsedTs) / 86_400_000).toFixed(1)));
+          ilFitnessScore = rawScore;
+          ilBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
+          ilInvariantErrorCount =
+            typeof parsed.metrics?.invariantErrorCount === 'number' &&
+            Number.isFinite(parsed.metrics.invariantErrorCount)
+              ? Math.max(0, Math.floor(parsed.metrics.invariantErrorCount))
+              : 0;
         }
       }
-      ilFitnessScore =
-        typeof parsed.fitness?.totalScore === 'number' ? parsed.fitness.totalScore : null;
-      ilBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
-      ilInvariantErrorCount =
-        typeof parsed.metrics?.invariantErrorCount === 'number'
-          ? parsed.metrics.invariantErrorCount
-          : 0;
     } catch (err) {
       editorialSchemaErrors.push(
         `investor-life latest-diagnosis.json parse error: ${err instanceof Error ? err.message : String(err)}`,
@@ -159,48 +177,60 @@ export function auditSubDomainRsiAndSchemas(
 
   if (fs.existsSync(pipeDiagPath)) {
     try {
-      const parsed = JSON.parse(fs.readFileSync(pipeDiagPath, 'utf-8')) as {
-        generatedAt?: string;
-        score?: { totalScore?: number };
-        golden?: { accuracyPct?: number };
-        editorialStyle?: { recallPct?: number };
-        tasteWiring?: { promptWritingChoiceSharePct?: number };
-        feedbackLoop?: { pendingEditLogCount?: number };
-        topBottlenecks?: unknown[];
-      };
-      const rawScore = parsed.score?.totalScore;
-      const parsedTs = typeof parsed.generatedAt === 'string' ? Date.parse(parsed.generatedAt) : Number.NaN;
-      if (
-        typeof rawScore !== 'number' ||
-        !Number.isFinite(rawScore) ||
-        rawScore < 0 ||
-        rawScore > 100 ||
-        typeof parsed.generatedAt !== 'string' ||
-        Number.isNaN(parsedTs)
-      ) {
+      const rawParsed: unknown = JSON.parse(fs.readFileSync(pipeDiagPath, 'utf-8'));
+      if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
         editorialSchemaErrors.push(
-          'pipeline latest-diagnosis.json: invalid score.totalScore (0..100) or generatedAt timestamp',
+          'pipeline latest-diagnosis.json: expected a JSON object root',
         );
       } else {
-        pipeReportPresent = true;
-        pipeGeneratedAt = parsed.generatedAt;
-        pipeAgeDays = Math.max(0, Number(((Date.now() - parsedTs) / 86_400_000).toFixed(1)));
-        pipeHealthScore = rawScore;
-        pipeBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
-        pipeGoldenAccuracyPct =
-          typeof parsed.golden?.accuracyPct === 'number' ? parsed.golden.accuracyPct : null;
-        pipeStyleRecallPct =
-          typeof parsed.editorialStyle?.recallPct === 'number'
-            ? parsed.editorialStyle.recallPct
-            : null;
-        pipeWritingSharePct =
-          typeof parsed.tasteWiring?.promptWritingChoiceSharePct === 'number'
-            ? parsed.tasteWiring.promptWritingChoiceSharePct
-            : null;
-        pipePendingEditLogCount =
-          typeof parsed.feedbackLoop?.pendingEditLogCount === 'number'
-            ? parsed.feedbackLoop.pendingEditLogCount
-            : 0;
+        const parsed = rawParsed as {
+          generatedAt?: string;
+          score?: { totalScore?: number };
+          golden?: { accuracyPct?: number };
+          editorialStyle?: { recallPct?: number };
+          tasteWiring?: { promptWritingChoiceSharePct?: number };
+          feedbackLoop?: { pendingEditLogCount?: number };
+          topBottlenecks?: unknown[];
+        };
+        const rawScore = parsed.score?.totalScore;
+        const parsedTs = typeof parsed.generatedAt === 'string' ? Date.parse(parsed.generatedAt) : Number.NaN;
+        if (
+          typeof rawScore !== 'number' ||
+          !Number.isFinite(rawScore) ||
+          rawScore < 0 ||
+          rawScore > 100 ||
+          typeof parsed.generatedAt !== 'string' ||
+          Number.isNaN(parsedTs)
+        ) {
+          editorialSchemaErrors.push(
+            'pipeline latest-diagnosis.json: invalid score.totalScore (0..100) or generatedAt timestamp',
+          );
+        } else {
+          pipeReportPresent = true;
+          pipeGeneratedAt = parsed.generatedAt;
+          pipeAgeDays = Math.max(0, Number(((Date.now() - parsedTs) / 86_400_000).toFixed(1)));
+          pipeHealthScore = rawScore;
+          pipeBottleneckCount = Array.isArray(parsed.topBottlenecks) ? parsed.topBottlenecks.length : 0;
+          pipeGoldenAccuracyPct =
+            typeof parsed.golden?.accuracyPct === 'number' && Number.isFinite(parsed.golden.accuracyPct)
+              ? parsed.golden.accuracyPct
+              : null;
+          pipeStyleRecallPct =
+            typeof parsed.editorialStyle?.recallPct === 'number' &&
+            Number.isFinite(parsed.editorialStyle.recallPct)
+              ? parsed.editorialStyle.recallPct
+              : null;
+          pipeWritingSharePct =
+            typeof parsed.tasteWiring?.promptWritingChoiceSharePct === 'number' &&
+            Number.isFinite(parsed.tasteWiring.promptWritingChoiceSharePct)
+              ? parsed.tasteWiring.promptWritingChoiceSharePct
+              : null;
+          pipePendingEditLogCount =
+            typeof parsed.feedbackLoop?.pendingEditLogCount === 'number' &&
+            Number.isFinite(parsed.feedbackLoop.pendingEditLogCount)
+              ? Math.max(0, Math.floor(parsed.feedbackLoop.pendingEditLogCount))
+              : 0;
+        }
       }
     } catch (err) {
       editorialSchemaErrors.push(

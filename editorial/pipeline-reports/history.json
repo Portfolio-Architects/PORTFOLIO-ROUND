@@ -26,6 +26,32 @@
       "promptWritingChoiceSharePct": 83.33,
       "pendingEditLogCount": 0,
       "bottleneckCount": 0
+    },
+    {
+      "id": "pipe-20261220091151",
+      "timestamp": "2026-12-20T09:11:51.055Z",
+      "evaluationMode": "full_with_shell",
+      "totalScore": 100,
+      "coreInProcessScore": 100,
+      "goldenAccuracyPct": 100,
+      "prefilterF1Pct": 100,
+      "styleRecallPct": 100,
+      "promptWritingChoiceSharePct": 100,
+      "pendingEditLogCount": 0,
+      "bottleneckCount": 0
+    },
+    {
+      "id": "pipe-20261220115727",
+      "timestamp": "2026-12-20T11:57:27.407Z",
+      "evaluationMode": "full_with_shell",
+      "totalScore": 100,
+      "coreInProcessScore": 100,
+      "goldenAccuracyPct": 100,
+      "prefilterF1Pct": 100,
+      "styleRecallPct": 100,
+      "promptWritingChoiceSharePct": 100,
+      "pendingEditLogCount": 0,
+      "bottleneckCount": 0
     }
   ]
 }

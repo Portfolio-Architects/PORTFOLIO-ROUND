@@ -1,9 +1,7 @@
-import {
-  resolveCountryId,
-  resolveEffectiveAvatar,
-} from './avatar-diorama.js';
+import { resolveStoredAvatarFromState } from './avatar-birth-core.js';
 import { isBirthTierId } from './birth.js';
-import { classifyWealthBand, getAdaptiveCityLabel, LIFE_AXIS_LABELS } from './era-context.js';
+import { resolveCountryId } from './diorama-country.js';
+import { classifyWealthBand, getAdaptiveCityLabel, LIFE_AXIS_LABELS } from './era-birth-helpers.js';
 import { LEGACY_V1_ENDING_TITLES } from './legacy-v1-ending-titles.js';
 import type {
   AvatarCustomization,
@@ -98,14 +96,17 @@ export function migrateLegacyCodexV1(rawV1: string | null): LifeArchiveRecord[] 
   if (!rawV1) return [];
   try {
     const parsed = JSON.parse(rawV1) as LegacyCodexStorageV1;
-    if (!parsed || typeof parsed.unlocked !== 'object' || parsed.unlocked === null) {
+    if (!parsed || typeof parsed.unlocked !== 'object' || parsed.unlocked === null || Array.isArray(parsed.unlocked)) {
       return [];
     }
     const records: LifeArchiveRecord[] = [];
     for (const [endingId, entry] of Object.entries(parsed.unlocked)) {
       if (!entry || typeof entry !== 'object') continue;
-      const legacyTitle = LEGACY_V1_ENDING_TITLES[endingId as EndingId];
-      const bestNw = Number.isFinite(entry.bestNetWorthMan) ? Math.round(entry.bestNetWorthMan!) : 0;
+      const legacyTitle = Object.prototype.hasOwnProperty.call(LEGACY_V1_ENDING_TITLES, endingId)
+        ? LEGACY_V1_ENDING_TITLES[endingId as EndingId]
+        : undefined;
+      const rawNw = Number.isFinite(entry.bestNetWorthMan) ? Math.round(entry.bestNetWorthMan!) : 0;
+      const bestNw = rawNw === 0 ? 0 : rawNw;
       const lifeAxis = mapLegacyEndingToAxis(endingId);
       const wealthBand = classifyWealthBand(bestNw);
       records.push({
@@ -123,7 +124,7 @@ export function migrateLegacyCodexV1(rawV1: string | null): LifeArchiveRecord[] 
         lifespanLabel: '60세 은퇴 정산',
         title: legacyTitle ?? endingId,
         subtitle: '이전 버전에서 발견한 인생 기록입니다.',
-        legacyLine: `이전 버전 기록 (${Math.max(1, Number(entry.count) || 1)}회 도달)`,
+        legacyLine: `이전 버전 기록 (${Number.isFinite(entry.count) && entry.count! > 0 ? Math.round(entry.count!) : 1}회 도달)`,
         finalNetWorthMan: bestNw,
         lifeAxis,
         lifeAxisLabel: LIFE_AXIS_LABELS[lifeAxis],
@@ -145,11 +146,23 @@ function isValidArchiveRecord(value: unknown): value is LifeArchiveRecord {
   return (
     typeof r.id === 'string' &&
     typeof r.runSignature === 'string' &&
+    typeof r.savedAt === 'string' &&
+    typeof r.birthCityName === 'string' &&
+    typeof r.cohortLabel === 'string' &&
+    typeof r.lifespanLabel === 'string' &&
     typeof r.title === 'string' &&
+    typeof r.subtitle === 'string' &&
+    typeof r.legacyLine === 'string' &&
+    typeof r.lifeAxis === 'string' &&
+    typeof r.wealthBand === 'string' &&
     typeof r.birthYear === 'number' &&
+    Number.isFinite(r.birthYear) &&
     typeof r.finalYear === 'number' &&
+    Number.isFinite(r.finalYear) &&
     typeof r.finalAge === 'number' &&
+    Number.isFinite(r.finalAge) &&
     typeof r.finalNetWorthMan === 'number' &&
+    Number.isFinite(r.finalNetWorthMan) &&
     isBirthTierId(r.birthTier)
   );
 }
@@ -174,7 +187,11 @@ export function readLifeArchive(storageOverride?: StorageLike | null): LifeArchi
     const migrated = migrateLegacyCodexV1(storage.getItem(LEGACY_CODEX_STORAGE_KEY_V1));
     const next: LifeArchiveStorage = { version: 2, records: migrated };
     if (migrated.length > 0) {
-      storage.setItem(ARCHIVE_STORAGE_KEY_V2, JSON.stringify(next));
+      try {
+        storage.setItem(ARCHIVE_STORAGE_KEY_V2, JSON.stringify(next));
+      } catch {
+        // Keep migrated records in memory even if browser storage is full or read-only
+      }
     }
     return next;
   } catch {
@@ -189,11 +206,12 @@ export function writeLifeArchive(
   const storage = getBrowserStorage(storageOverride);
   if (!storage) return;
   try {
+    const records = Array.isArray(archive?.records) ? archive.records : [];
     storage.setItem(
       ARCHIVE_STORAGE_KEY_V2,
       JSON.stringify({
         version: 2,
-        records: archive.records.slice(0, MAX_ARCHIVE_ENTRIES),
+        records: records.slice(0, MAX_ARCHIVE_ENTRIES),
       }),
     );
   } catch {
@@ -205,7 +223,7 @@ export function buildArchiveRecordFromState(
   state: LifeSimState,
   savedAt = new Date().toISOString(),
 ): LifeArchiveRecord | null {
-  if (state.phase !== 'ended' || !state.result) return null;
+  if (!state || state.phase !== 'ended' || !state.result) return null;
   const { result, profile } = state;
   const { openEnding } = result;
   const runSignature = `${profile.seed}:${result.finalAge}:${result.endReason}:${openEnding.signature}`;
@@ -234,7 +252,7 @@ export function buildArchiveRecordFromState(
     wealthBand: openEnding.wealthBand,
     turnCount: result.turnCount,
     bioAugmentLevel: result.bioAugmentLevel,
-    avatar: resolveEffectiveAvatar(state),
+    avatar: resolveStoredAvatarFromState(state),
     finalCareer: state.career,
   };
 }
@@ -244,12 +262,13 @@ export function appendLifeArchiveRecord(
   record: LifeArchiveRecord,
   storageOverride?: StorageLike | null,
 ): { archive: LifeArchiveStorage; added: boolean } {
-  if (current.records.some((r) => r.runSignature === record.runSignature)) {
-    return { archive: current, added: false };
+  const prevRecords = Array.isArray(current?.records) ? current.records : [];
+  if (!record || prevRecords.some((r) => r.runSignature === record.runSignature)) {
+    return { archive: current ?? { version: 2, records: prevRecords }, added: false };
   }
   const next: LifeArchiveStorage = {
     version: 2,
-    records: [record, ...current.records].slice(0, MAX_ARCHIVE_ENTRIES),
+    records: [record, ...prevRecords].slice(0, MAX_ARCHIVE_ENTRIES),
   };
   writeLifeArchive(next, storageOverride);
   return { archive: next, added: true };
@@ -349,7 +368,7 @@ export function writeRecentOpeningIds(
   ids: readonly string[],
   options?: RecentOpeningStorageOptions,
 ): void {
-  const sanitized = ids
+  const sanitized = (Array.isArray(ids) ? ids : [])
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
     .slice(0, MAX_RECENT_OPENINGS);
   if (options?.memoryFallback) {

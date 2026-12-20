@@ -1,11 +1,42 @@
 const LEGACY_PAGES_HOSTS = new Set(['portfolio-trade.pages.dev']);
+const CONTROL_CHAR_RE = /\p{Cc}/u;
+
+function parseConfiguredOriginUrl(publicSiteUrl?: string | null): URL | null {
+  const trimmed = publicSiteUrl?.trim();
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.origin ||
+      parsed.origin === 'null'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeHostname(hostname: string): string {
+  return hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+}
 
 function isLocalOrPagesHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+  const lower = normalizeHostname(hostname);
   return (
+    !lower ||
     lower === 'localhost' ||
-    lower === '127.0.0.1' ||
+    lower === '0.0.0.0' ||
+    lower.startsWith('127.') ||
     lower === '::1' ||
+    lower === '::' ||
+    lower.startsWith('::ffff:127.') ||
+    lower.startsWith('::ffff:7f') ||
+    lower.endsWith('.localhost') ||
     lower.endsWith('.pages.dev')
   );
 }
@@ -20,6 +51,9 @@ export function resolveCanonicalRedirectUrl(
   method: string,
   publicSiteUrl?: string | null,
 ): string | null {
+  if (!requestUrl || typeof requestUrl.hostname !== 'string' || typeof method !== 'string') {
+    return null;
+  }
   const upperMethod = method.toUpperCase();
   if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
     return null;
@@ -28,24 +62,13 @@ export function resolveCanonicalRedirectUrl(
     return null;
   }
 
-  const trimmed = publicSiteUrl?.trim();
-  if (!trimmed) {
+  const canonical = parseConfiguredOriginUrl(publicSiteUrl);
+  if (!canonical || canonical.protocol !== 'https:' || isLocalOrPagesHost(canonical.hostname)) {
     return null;
   }
 
-  let canonical: URL;
-  try {
-    canonical = new URL(trimmed);
-  } catch {
-    return null;
-  }
-
-  if (canonical.protocol !== 'https:' || isLocalOrPagesHost(canonical.hostname)) {
-    return null;
-  }
-
-  const reqHost = requestUrl.hostname.toLowerCase();
-  const canonicalHost = canonical.hostname.toLowerCase();
+  const reqHost = normalizeHostname(requestUrl.hostname);
+  const canonicalHost = normalizeHostname(canonical.hostname);
   if (reqHost === canonicalHost) {
     return null;
   }
@@ -64,18 +87,13 @@ export function resolveCanonicalRedirectUrl(
  * (e.g. Cloudflare Pages preview subdomains or non-redirected `*.pages.dev` hits).
  */
 export function shouldNoindexPagesHost(requestUrl: URL, publicSiteUrl?: string | null): boolean {
-  const reqHost = requestUrl.hostname.toLowerCase();
+  if (!requestUrl || typeof requestUrl.hostname !== 'string') {
+    return false;
+  }
+  const reqHost = normalizeHostname(requestUrl.hostname);
   if (!reqHost.endsWith('.pages.dev')) {
     return false;
   }
-  const trimmed = publicSiteUrl?.trim();
-  if (!trimmed) {
-    return false;
-  }
-  try {
-    const canonical = new URL(trimmed);
-    return !isLocalOrPagesHost(canonical.hostname);
-  } catch {
-    return false;
-  }
+  const canonical = parseConfiguredOriginUrl(publicSiteUrl);
+  return canonical !== null && !isLocalOrPagesHost(canonical.hostname);
 }

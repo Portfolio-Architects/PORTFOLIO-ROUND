@@ -7,8 +7,10 @@ import {
   sliceHomeFeedWindow,
 } from '../src/lib/feed-filter.js';
 import {
+  fetchPublishedColumnFeedItems,
   fetchUnifiedPublishedFeed,
   filterFeedAndReconcileDonut,
+  mergeUnifiedFeedItems,
   type ColumnFeedItem,
 } from '../src/lib/queries/feed.js';
 
@@ -29,6 +31,10 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
       const feed = await fetchUnifiedPublishedFeed(db, { includeColumns: true });
       expect(feed).toHaveLength(8);
       expect(feed.some((i) => i.id === 'brf-draft-liquid-cooling-06')).toBe(false);
+
+      // Parallel split path (briefings + conditional columns merge) must match includeColumns=true identically
+      const splitColumns = await fetchPublishedColumnFeedItems(db);
+      expect(mergeUnifiedFeedItems(integratedFeed, splitColumns)).toEqual(feed);
 
       // Verify GLOBAL market filter returns macro_shift essay cleanly
       const globalOnly = filterFeedAndReconcileDonut(integratedFeed, {
@@ -344,6 +350,60 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
       expect(searchResult.visibleItems.some((item) => item.id === 'brf-feed-followup-01')).toBe(
         true,
       );
+
+      // NaN nowMs, visibleLimit, or pageSize must never wipe out the feed window (RSI Cycle 61)
+      const nanNowRes = filterFeedAndReconcileDonut(
+        feed,
+        { period: '30d', contentType: 'all', market: 'ALL', sector: null, query: '' },
+        Number.NaN,
+      );
+      expect(nanNowRes.visibleItems.length).toBeGreaterThan(0);
+
+      const nanWin = sliceHomeFeedWindow(['a', 'b', 'c', 'd', 'e'], {
+        hasActiveFilter: false,
+        visibleLimit: Number.NaN,
+        pageSize: Number.NaN,
+      });
+      expect(nanWin.items).toEqual(['a', 'b', 'c', 'd']);
+      expect(nanWin.remainingCount).toBe(1);
+
+      // Unsafe briefing/column source_url & cover_image_url are sanitized to '' before client serialization (RSI Cycle 72)
+      await db
+        .prepare(
+          "UPDATE briefings SET source_url = 'javascript:alert(1)', cover_image_url = '//evil.example/a.png' WHERE id = 'brf-feed-followup-01'",
+        )
+        .run();
+      await db
+        .prepare(
+          "UPDATE columns SET cover_image_url = '/api/media/../secret.png' WHERE status = 'published'",
+        )
+        .run();
+      const sanitizedFeed = await fetchUnifiedPublishedFeed(db, { includeColumns: true });
+      const sanitizedChild = sanitizedFeed.find(
+        (item) => item.kind === 'briefing' && item.id === 'brf-feed-followup-01',
+      );
+      expect(sanitizedChild?.kind === 'briefing' && sanitizedChild.sourceUrl).toBe('');
+      expect(sanitizedChild?.coverImageUrl).toBe('');
+      const cols = sanitizedFeed.filter((item) => item.kind === 'column');
+      expect(cols.length).toBeGreaterThan(0);
+      for (const col of cols) {
+        expect(col.coverImageUrl).toBe('');
+      }
+
+      // Cycle 104: non-array feed items and non-string query never throw
+      const emptySafe = filterFeedAndReconcileDonut(null as unknown as typeof feed, {
+        period: 'all',
+        contentType: 'all',
+        market: 'ALL',
+        sector: null,
+        query: null as unknown as string,
+      });
+      expect(emptySafe.visibleItems).toEqual([]);
+      expect(emptySafe.donut.total).toBe(0);
+      expect(selectHomeFeedPool(null as unknown as typeof feed, { hasActiveFilter: false })).toEqual([]);
+      expect(
+        sliceHomeFeedWindow(null as unknown as string[], { hasActiveFilter: false, visibleLimit: 4 }).items,
+      ).toEqual([]);
     } finally {
       db.close();
     }

@@ -54,7 +54,8 @@ const MAX_DIFF_PAIRS = 10;
 const MAX_EXCERPT_CHARS = 220;
 
 function normalizeText(raw: string): string {
-  return raw.replace(/\r\n/g, '\n').trim();
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\r\n?/g, '\n').trim();
 }
 
 function collapseWhitespace(raw: string): string {
@@ -62,9 +63,48 @@ function collapseWhitespace(raw: string): string {
 }
 
 function truncateExcerpt(raw: string, maxChars = MAX_EXCERPT_CHARS): string {
+  const safeMax = Number.isFinite(maxChars) && maxChars > 1 ? Math.floor(maxChars) : MAX_EXCERPT_CHARS;
   const clean = collapseWhitespace(raw);
-  if (clean.length <= maxChars) return clean;
-  return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
+  if (clean.length <= safeMax) return clean;
+  const cut = clean.slice(0, safeMax - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+  return `${cut}…`;
+}
+
+/**
+ * Strips CommonMark fenced code/chart blocks (3+ backticks or tildes, honoring outer fence length
+ * and unclosed trailing fences) so chart data edits never leak into writing-style prose diffs.
+ */
+function stripCodeFences(markdown: string): string {
+  const lines = normalizeText(markdown).split('\n');
+  const kept: string[] = [];
+  let activeFence: { char: '`' | '~'; len: number } | null = null;
+
+  for (const line of lines) {
+    if (activeFence) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close && close[1]![0] === activeFence.char && close[1]!.length >= activeFence.len) {
+        activeFence = null;
+        kept.push('');
+      }
+      continue;
+    }
+
+    const open = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line);
+    if (open) {
+      const marker = open[1]!;
+      const char = marker[0] as '`' | '~';
+      const info = open[2] ?? '';
+      if (char === '~' || !info.includes('`')) {
+        activeFence = { char, len: marker.length };
+        kept.push('');
+        continue;
+      }
+    }
+
+    kept.push(line);
+  }
+
+  return kept.join('\n');
 }
 
 /**
@@ -72,9 +112,9 @@ function truncateExcerpt(raw: string, maxChars = MAX_EXCERPT_CHARS): string {
  * so chart data tweaks don't pollute writing-style diff logs.
  */
 function extractProseParagraphs(markdown: string): string[] {
-  const withoutFences = normalizeText(markdown).replace(/```[\s\S]*?```/g, '\n\n');
+  const withoutFences = stripCodeFences(markdown);
   return withoutFences
-    .split(/\n{2,}/)
+    .split(/\n[ \t]*\n+/)
     .map((block) => block.trim())
     .filter((block) => {
       if (!block) return false;
@@ -207,13 +247,17 @@ export function extractBriefingEditDiffs(
   before: BriefingEditableSnapshot,
   after: BriefingEditableSnapshot,
 ): ExtractedBriefingEditDiff {
+  const b: Partial<BriefingEditableSnapshot> =
+    before && typeof before === 'object' ? before : {};
+  const a: Partial<BriefingEditableSnapshot> =
+    after && typeof after === 'object' ? after : {};
   const changedFields: TrackedEditField[] = [];
   const diffs: BriefingEditDiffPair[] = [];
 
   // 1. High-priority headline fields first (title, summary)
   for (const spec of SHORT_FIELDS.slice(0, 2)) {
-    const prev = normalizeText(before[spec.key] ?? '');
-    const next = normalizeText(after[spec.key] ?? '');
+    const prev = normalizeText(b[spec.key] ?? '');
+    const next = normalizeText(a[spec.key] ?? '');
     if (prev !== next) {
       changedFields.push(spec.key);
       if (diffs.length < MAX_DIFF_PAIRS) {
@@ -228,8 +272,8 @@ export function extractBriefingEditDiffs(
   }
 
   // 2. Body markdown prose changes
-  const prevBody = normalizeText(before.bodyMarkdown);
-  const nextBody = normalizeText(after.bodyMarkdown);
+  const prevBody = normalizeText(b.bodyMarkdown ?? '');
+  const nextBody = normalizeText(a.bodyMarkdown ?? '');
   if (prevBody !== nextBody) {
     changedFields.push('bodyMarkdown');
     const bodyPairs = extractBodyDiffPairs(prevBody, nextBody, MAX_DIFF_PAIRS - diffs.length);
@@ -238,8 +282,8 @@ export function extractBriefingEditDiffs(
 
   // 3. Secondary editorial fields (3-step summary, scenarios, biasNote, editorNote, sourceFactSummary)
   for (const spec of SHORT_FIELDS.slice(2)) {
-    const prev = normalizeText(before[spec.key] ?? '');
-    const next = normalizeText(after[spec.key] ?? '');
+    const prev = normalizeText(b[spec.key] ?? '');
+    const next = normalizeText(a[spec.key] ?? '');
     if (prev !== next) {
       changedFields.push(spec.key);
       if (diffs.length < MAX_DIFF_PAIRS) {
@@ -254,4 +298,34 @@ export function extractBriefingEditDiffs(
   }
 
   return { changedFields, diffs };
+}
+
+export interface StoredEditDiffRow {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+/**
+ * Safely parses stored `briefing_edit_logs.diffs_json` into validated diff entries.
+ */
+export function parseStoredEditDiffsJson(raw: string | null | undefined): StoredEditDiffRow[] {
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (d): d is StoredEditDiffRow =>
+        Boolean(d) &&
+        typeof d === 'object' &&
+        !Array.isArray(d) &&
+        typeof (d as { field?: unknown }).field === 'string' &&
+        typeof (d as { label?: unknown }).label === 'string' &&
+        typeof (d as { before?: unknown }).before === 'string' &&
+        typeof (d as { after?: unknown }).after === 'string',
+    );
+  } catch {
+    return [];
+  }
 }

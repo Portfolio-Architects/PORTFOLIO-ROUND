@@ -18,7 +18,7 @@ export const ENDING_BY_ID: Record<EndingId, EndingDefinition> = Object.fromEntri
 export { ENDING_IDS };
 
 export function isEndingId(value: string | null | undefined): value is EndingId {
-  return Boolean(value && value in ENDING_BY_ID);
+  return Boolean(value && Object.prototype.hasOwnProperty.call(ENDING_BY_ID, value));
 }
 
 export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason): EndingDefinition {
@@ -42,7 +42,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     return ENDING_BY_ID.early_fire_quiet;
   }
   if (
-    ((endReason === 'health_passing' || state.stats.health <= 28) && netWorthMan >= 15000)
+    ((endReason === 'health_passing' || state.stats.health <= 32) && netWorthMan >= 15000)
   ) {
     return ENDING_BY_ID.health_cost_retirement;
   }
@@ -78,15 +78,6 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     return ENDING_BY_ID.multi_cycle_all_weather;
   }
   if (
-    hasFlag('angel_backer') &&
-    state.stats.career >= 68 &&
-    state.stats.literacy >= 65 &&
-    netWorthMan >= 62000 &&
-    netWorthMan < 100000
-  ) {
-    return ENDING_BY_ID.angel_network_patron;
-  }
-  if (
     hasFlag('global_nomad_track') &&
     state.housing !== 'owner' &&
     !hasFlag('married') &&
@@ -120,23 +111,23 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   // 3. Multi-Chapter Arc Light Special Endings (5)
   if (
     hasFlag('arc_realestate_success') &&
-    ((state.housing === 'owner' && netWorthMan >= 15000) || netWorthMan >= 42000)
+    ((state.housing === 'owner' && netWorthMan >= 15000) || netWorthMan >= 30000)
   ) {
     return ENDING_BY_ID.arc_reconstruction_jackpot;
   }
-  if (hasFlag('arc_global_success') && netWorthMan >= 40000) {
+  if (hasFlag('arc_global_success') && netWorthMan >= 28000) {
     return ENDING_BY_ID.arc_global_dollar_settler;
   }
-  if (hasFlag('arc_corporate_success') && netWorthMan >= 30000) {
+  if (hasFlag('arc_corporate_success') && netWorthMan >= 24000) {
     return ENDING_BY_ID.arc_corporate_executive;
   }
   if (hasFlag('arc_family_success') && state.stats.happiness >= 54 && netWorthMan >= 22000) {
     return ENDING_BY_ID.arc_family_shield_balance;
   }
-  if (hasFlag('arc_side_success') && netWorthMan >= 35000) {
+  if (hasFlag('arc_side_success') && netWorthMan >= 24000) {
     return ENDING_BY_ID.arc_solo_business_owner;
   }
-  if (hasFlag('arc_dividend_success') && financialAssetsMan >= 30000 && netWorthMan >= 15000) {
+  if (hasFlag('arc_dividend_success') && financialAssetsMan >= 20000 && netWorthMan >= 12000) {
     return ENDING_BY_ID.arc_cashflow_architect;
   }
   if (hasFlag('arc_pivot_success') && netWorthMan >= 32000) {
@@ -147,8 +138,17 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   }
 
   // 4. Billion-Won Career, Startup & Stewardship Milestones (never buried by 4~5억 regional endings)
-  if ((state.career === 'startup_founder' || hasFlag('startup_founder')) && netWorthMan >= 58000) {
+  if ((state.career === 'startup_founder' || hasFlag('startup_founder')) && netWorthMan >= 44000) {
     return ENDING_BY_ID.startup_game_changer;
+  }
+  if (
+    hasFlag('angel_backer') &&
+    state.stats.career >= 68 &&
+    state.stats.literacy >= 65 &&
+    netWorthMan >= 62000 &&
+    netWorthMan < 100000
+  ) {
+    return ENDING_BY_ID.angel_network_patron;
   }
   if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan >= 100000) {
     return ENDING_BY_ID.high_birth_steward;
@@ -173,7 +173,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (
     isRegionalStart &&
     isSeoulNow &&
-    ((state.housing === 'owner' && netWorthMan >= 16000) || netWorthMan >= 24000)
+    ((state.housing === 'owner' && netWorthMan >= 12000) || netWorthMan >= 18000)
   ) {
     return ENDING_BY_ID.regional_to_seoul_roots;
   }
@@ -220,7 +220,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (hasFlag('arc_leverage_fail') && netWorthMan < 70000) {
     return ENDING_BY_ID.arc_fomo_burnout_scar;
   }
-  if (hasFlag('arc_family_fail') && netWorthMan < 38000) {
+  if (hasFlag('arc_family_fail') && netWorthMan < 22000) {
     return ENDING_BY_ID.arc_family_burden_thin_retire;
   }
   if (hasFlag('arc_side_fail') && netWorthMan < 60000) {
@@ -232,15 +232,15 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (hasFlag('arc_pivot_fail') && netWorthMan < 60000) {
     return ENDING_BY_ID.arc_pivot_sunk_cost;
   }
-  if (hasFlag('arc_value_fail') && netWorthMan < 55000) {
+  if (hasFlag('arc_value_fail') && netWorthMan < 75000) {
     return ENDING_BY_ID.arc_value_trap_lesson;
   }
 
   // 6. General Endings ordered from distinct career/wealth milestones to realistic survival outcomes
-  if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan < 28000) {
+  if ((birthTier === 'top5' || birthTier === 'upper') && netWorthMan < 22000) {
     return ENDING_BY_ID.high_birth_slipped;
   }
-  if (state.scamsDodged >= 2 && !hasFlag('scam_victim') && state.stats.literacy >= 66 && netWorthMan >= 0) {
+  if (state.scamsDodged >= 2 && !hasFlag('scam_victim') && state.stats.literacy >= 60 && netWorthMan >= 0) {
     return ENDING_BY_ID.scam_proof_defender;
   }
   if (hasFlag('late_awakening') && netWorthMan >= 12000) {
@@ -260,15 +260,15 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   }
   if (
     (hasFlag('dividend_builder') || hasFlag('pension_disciplined')) &&
-    financialAssetsMan >= 26000 &&
+    financialAssetsMan >= 17000 &&
     netWorthMan >= 10000
   ) {
     return ENDING_BY_ID.dividend_pension_retiree;
   }
-  if (hasFlag('knowledge_author') && state.stats.literacy >= 52 && netWorthMan >= 15000) {
+  if (hasFlag('knowledge_author') && state.stats.literacy >= 50 && netWorthMan >= 7500) {
     return ENDING_BY_ID.knowledge_creator_author;
   }
-  if ((state.career === 'freelancer' || hasFlag('freelance_veteran')) && netWorthMan >= 15000) {
+  if ((state.career === 'freelancer' || hasFlag('freelance_veteran')) && netWorthMan >= 11000) {
     return ENDING_BY_ID.freelance_craft_veteran;
   }
   if (
@@ -300,7 +300,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
   if (
     netWorthMan >= 0 &&
     state.stats.happiness >= 84 &&
-    state.stats.health >= 66 &&
+    state.stats.health >= 70 &&
     (hasFlag('married') || hasFlag('has_child'))
   ) {
     return ENDING_BY_ID.family_and_time_first;
@@ -311,7 +311,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     netWorthMan < 20500 &&
     state.allocation.cashPct >= 68 &&
     financialAssetsMan > 0 &&
-    state.cashMan / financialAssetsMan >= 0.68
+    state.cashMan / financialAssetsMan >= 0.7
   ) {
     return ENDING_BY_ID.inflation_eroded_saver;
   }

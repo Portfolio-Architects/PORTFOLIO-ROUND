@@ -1,5 +1,17 @@
-import type { EntityType, ImpactDirection, MarketScope, SectorCode, SignalType } from '@second-order/shared';
-import type { DbClient } from '../db.js';
+import {
+  isSectorCode,
+  type EntityType,
+  type ImpactDirection,
+  type MarketScope,
+  type SectorCode,
+  type SignalType,
+} from '@second-order/shared';
+import { sanitizeExternalHttpUrl, type DbClient } from '../db.js';
+
+function normalizeSectorCode(raw: unknown): SectorCode {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  return isSectorCode(s) ? s : 'other';
+}
 
 export interface GraphCompanyNode {
   id: string;
@@ -71,12 +83,13 @@ export async function fetchPublicConnectionGraph(db: DbClient): Promise<PublicCo
         LEFT JOIN briefings b ON b.id = e.briefing_id
         WHERE e.hidden_by_admin = 0
           AND i.hidden_by_admin = 0
+          AND c.is_active = 1
           AND (
             (e.briefing_id IS NOT NULL AND b.status = 'published')
             OR
             (e.briefing_id IS NULL AND e.is_manual = 1)
           )
-        ORDER BY i.updated_at DESC, CASE e.impact_direction WHEN 'pressure' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END
+        ORDER BY i.updated_at DESC, i.id ASC, CASE e.impact_direction WHEN 'pressure' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END, e.id ASC
       `)
       .all<Record<string, unknown>>(),
     db
@@ -84,8 +97,10 @@ export async function fetchPublicConnectionGraph(db: DbClient): Promise<PublicCo
         SELECT cc.company_id, c.id AS column_id, c.slug, c.title, c.summary, c.sector_code, c.published_at
         FROM column_companies cc
         JOIN columns c ON c.id = cc.column_id
+        JOIN companies comp ON comp.id = cc.company_id
         WHERE c.status = 'published'
-        ORDER BY c.published_at DESC
+          AND comp.is_active = 1
+        ORDER BY c.published_at DESC, c.id ASC
       `)
       .all<Record<string, unknown>>(),
   ]);
@@ -99,7 +114,7 @@ export async function fetchPublicConnectionGraph(db: DbClient): Promise<PublicCo
         id: issueId,
         slug: String(row.issue_slug),
         title: String(row.issue_title),
-        sectorCode: row.issue_sector as SectorCode,
+        sectorCode: normalizeSectorCode(row.issue_sector),
         summary: String(row.issue_summary ?? ''),
         marketScope: 'US',
         edges: [],
@@ -111,12 +126,12 @@ export async function fetchPublicConnectionGraph(db: DbClient): Promise<PublicCo
       issueId,
       companyId: String(row.company_id),
       impactDirection: row.impact_direction as ImpactDirection,
-      rationale: String(row.rationale),
+      rationale: String(row.rationale ?? ''),
       briefingId: row.briefing_id ? String(row.briefing_id) : null,
       briefingSlug: row.briefing_slug ? String(row.briefing_slug) : null,
       briefingTitle: row.briefing_title ? String(row.briefing_title) : null,
       briefingSourceName: row.source_name ? String(row.source_name) : null,
-      briefingSourceUrl: row.source_url ? String(row.source_url) : null,
+      briefingSourceUrl: sanitizeExternalHttpUrl(row.source_url ? String(row.source_url) : null),
       briefingSignalType: row.signal_type ? (row.signal_type as SignalType) : null,
       briefingPublishedAt: row.briefing_published_at ? String(row.briefing_published_at) : null,
       company: {
@@ -131,26 +146,34 @@ export async function fetchPublicConnectionGraph(db: DbClient): Promise<PublicCo
     });
   }
 
-  // Derive natural market scope (US-only, KR-only, or US_KR cross-border) from visible edges
+  // Derive natural market scope (US-only, KR-only, US_KR cross-border, or GLOBAL) from visible listed stocks
+  // (contextual entities always carry market='GLOBAL', so ignore them when listed stocks are present)
   for (const issue of issueMap.values()) {
-    const hasUS = issue.edges.some((e) => e.company.market === 'US');
-    const hasKR = issue.edges.some((e) => e.company.market === 'KR');
+    const listedEdges = issue.edges.filter((e) => e.company.entityType === 'listed_stock');
+    const scopeEdges = listedEdges.length > 0 ? listedEdges : issue.edges;
+    const hasUS = scopeEdges.some((e) => e.company.market === 'US');
+    const hasKR = scopeEdges.some((e) => e.company.market === 'KR');
+    const hasGlobal = scopeEdges.some((e) => e.company.market === 'GLOBAL');
     if (hasUS && hasKR) issue.marketScope = 'US_KR';
+    else if (hasGlobal) issue.marketScope = 'GLOBAL';
     else if (hasKR) issue.marketScope = 'KR';
     else issue.marketScope = 'US';
   }
 
-  const columnsByCompany: Record<string, GraphColumnLink[]> = {};
+  const columnsByCompany: Record<string, GraphColumnLink[]> = Object.create(null);
   for (const row of columnsRes.results ?? []) {
-    const cid = String(row.company_id);
-    if (!columnsByCompany[cid]) columnsByCompany[cid] = [];
+    const cid = String(row.company_id ?? '');
+    if (!cid) continue;
+    if (!Object.prototype.hasOwnProperty.call(columnsByCompany, cid)) {
+      columnsByCompany[cid] = [];
+    }
     columnsByCompany[cid]!.push({
       companyId: cid,
       columnId: String(row.column_id),
       slug: String(row.slug),
       title: String(row.title),
-      summary: String(row.summary),
-      sectorCode: row.sector_code as SectorCode,
+      summary: String(row.summary ?? ''),
+      sectorCode: normalizeSectorCode(row.sector_code),
       publishedAt: String(row.published_at ?? ''),
     });
   }

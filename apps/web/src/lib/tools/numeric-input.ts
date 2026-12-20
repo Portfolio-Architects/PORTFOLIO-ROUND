@@ -27,8 +27,9 @@ export function sanitizeNumericDraft(
   raw: string,
   options: SanitizeNumericOptions,
 ): string | null {
+  if (typeof raw !== 'string') return null;
   const cleaned = normalizeNumericChars(raw);
-  const pattern = options.allowDecimal ? /^\d*\.?\d*$/ : /^\d*$/;
+  const pattern = options?.allowDecimal ? /^\d*\.?\d*$/ : /^\d*$/;
   return pattern.test(cleaned) ? cleaned : null;
 }
 
@@ -37,6 +38,7 @@ export function sanitizeNumericDraft(
  * or returns null for incomplete or non-decimal drafts such as "", ".", "1e5", or "0x10".
  */
 export function parseNumericDraft(draft: string): number | null {
+  if (typeof draft !== 'string') return null;
   const cleaned = normalizeNumericChars(draft);
   if (cleaned === '' || cleaned === '.' || !/^\d*\.?\d*$/.test(cleaned)) return null;
   const num = Number(cleaned);
@@ -46,32 +48,35 @@ export function parseNumericDraft(draft: string): number | null {
 }
 
 function roundToDecimals(value: number, decimals: number): number {
-  const places = Math.max(0, Math.floor(decimals));
-  if (places === 0) return Math.round(value);
-  const plain = formatPlainDecimal(value);
-  const shifted = Number(`${plain}e${places}`);
-  if (Number.isFinite(shifted) && Math.abs(shifted) < Number.MAX_SAFE_INTEGER) {
-    return Number(`${Math.round(shifted)}e-${places}`);
+  if (!Number.isFinite(value)) return 0;
+  const places = Number.isFinite(decimals) ? Math.min(12, Math.max(0, Math.floor(decimals))) : 0;
+  let result: number;
+  if (places === 0) {
+    result = Math.round(value);
+  } else {
+    const plain = formatPlainDecimal(value);
+    const shifted = Number(`${plain}e${places}`);
+    if (Number.isFinite(shifted) && Math.abs(shifted) < Number.MAX_SAFE_INTEGER) {
+      result = Number(`${Math.round(shifted)}e-${places}`);
+    } else {
+      const factor = 10 ** places;
+      const prod = value * factor;
+      result = Number.isFinite(prod) ? Math.round(prod) / factor : value;
+    }
   }
-  const factor = 10 ** places;
-  return Math.round(value * factor) / factor;
+  return result === 0 ? 0 : result;
 }
 
 /**
- * Formats a finite non-negative number as a plain decimal string without scientific notation.
+ * Formats a finite number as a plain decimal string without scientific notation or "-0".
  */
 export function formatPlainDecimal(value: number, maxDecimals?: number): string {
   if (!Number.isFinite(value)) return '0';
-  const normalized = Object.is(value, -0) ? 0 : value;
-  if (maxDecimals !== undefined) {
-    const places = Math.min(20, Math.max(0, Math.floor(maxDecimals)));
-    if (Math.abs(normalized) < 1e20) {
-      return normalized
-        .toFixed(places)
-        .replace(/(\.\d*?[1-9])0+$/, '$1')
-        .replace(/\.0+$/, '');
-    }
-  }
+  const rounded =
+    maxDecimals !== undefined && Number.isFinite(maxDecimals)
+      ? roundToDecimals(value, maxDecimals)
+      : value;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
   const raw = String(normalized);
   if (!/[eE]/.test(raw)) return raw;
 
@@ -105,16 +110,21 @@ export function commitNumericDraft(
   draft: string,
   options: CommitNumericOptions,
 ): { value: number; text: string } {
+  const safeMin = Number.isFinite(options?.min) ? options.min : 0;
+  const safeMax = Number.isFinite(options?.max) ? options.max : safeMin;
+  const low = Math.min(safeMin, safeMax);
+  const high = Math.max(safeMin, safeMax);
+  const safeFallback = Number.isFinite(options?.fallback) ? options.fallback : low;
   const parsed = parseNumericDraft(draft);
-  const rawValue = parsed === null ? options.fallback : parsed;
-  const clamped = Math.min(options.max, Math.max(options.min, rawValue));
+  const rawValue = parsed === null ? safeFallback : parsed;
+  const clamped = Math.min(high, Math.max(low, rawValue));
   const rounded =
-    options.decimals !== undefined ? roundToDecimals(clamped, options.decimals) : clamped;
-  const bounded = Math.min(options.max, Math.max(options.min, rounded));
+    options?.decimals !== undefined ? roundToDecimals(clamped, options.decimals) : clamped;
+  const bounded = Math.min(high, Math.max(low, rounded));
   const finalValue = Object.is(bounded, -0) ? 0 : bounded;
   return {
     value: finalValue,
-    text: formatPlainDecimal(finalValue, options.decimals),
+    text: formatPlainDecimal(finalValue, options?.decimals),
   };
 }
 

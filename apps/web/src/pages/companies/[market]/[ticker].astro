@@ -8,8 +8,10 @@ import {
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { CompanyWorkspace } from '../../../components/CompanyWorkspace.tsx';
 import {
+  createNotFoundResponse,
   getDbFromLocals,
   loadSiteContext,
+  sanitizeExternalHttpUrl,
   setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../../../lib/db.js';
@@ -21,20 +23,20 @@ const marketParam = Astro.params.market ?? '';
 const tickerParam = Astro.params.ticker ?? '';
 const db = getDbFromLocals(Astro.locals);
 
-const [{ texts, sectors }, editorAuth] = await Promise.all([
+const [{ texts, sectors }, editorAuth, company] = await Promise.all([
   loadSiteContext(db),
   isRequestEditorAuthenticated(Astro.request, Astro.url, Astro.locals),
+  fetchListedCompanyDetail(db, marketParam, tickerParam),
 ]);
 
 if (!isFeatureEnabled(texts, 'features.enable_company_pages')) {
-  return new Response('Not Found', { status: 404 });
+  return createNotFoundResponse();
 }
 
 const enableMap = isFeatureEnabled(texts, 'features.enable_map');
-const company = await fetchListedCompanyDetail(db, marketParam, tickerParam);
 
 if (!company) {
-  return new Response('Company Not Found', { status: 404 });
+  return createNotFoundResponse('Company Not Found');
 }
 
 const runtimeCtx = Astro.locals.runtime?.ctx;
@@ -84,6 +86,7 @@ if (editorAuth.authenticated) {
   mastheadSubtitle="기업 분석"
   activeTab="none"
   texts={texts}
+  canonicalPath={`/companies/${company.market.toLowerCase()}/${encodeURIComponent(company.ticker ?? tickerParam)}`}
   robotsContent="noindex, follow"
 >
   <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +95,7 @@ if (editorAuth.authenticated) {
       data-smart-back
       class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
     >
-      <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+      <svg aria-hidden="true" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12.5 5l-5 5 5 5" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <span>이전으로</span>
@@ -220,6 +223,8 @@ if (editorAuth.authenticated) {
             <div class="space-y-3">
               {company.briefingTimeline.map((item) => {
                 const dirColor = directionColorVar(item.impactDirection);
+                const safeItemSourceUrl = sanitizeExternalHttpUrl(item.sourceUrl);
+                const briefingHref = `/briefings/${encodeURIComponent(item.slug)}`;
                 return (
                   <article class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] sm:p-5">
                     <div class="flex items-center justify-between gap-2 text-xs">
@@ -237,7 +242,7 @@ if (editorAuth.authenticated) {
                       </span>
                     </div>
                     <h3 class="mt-2 break-keep text-[15.5px] font-bold leading-[1.42] tracking-[-0.015em] text-[var(--ink-primary)]">
-                      <a href={`/briefings/${item.slug}`} class="transition-colors duration-150 hover:text-[var(--accent-ink)]">
+                      <a href={briefingHref} class="transition-colors duration-150 hover:text-[var(--accent-ink)]">
                         {item.title}
                       </a>
                     </h3>
@@ -246,14 +251,14 @@ if (editorAuth.authenticated) {
                     </p>
                     <div class="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-xs">
                       <a
-                        href={`/briefings/${item.slug}`}
+                        href={briefingHref}
                         class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
                       >
                         전문 읽기
                       </a>
-                      {item.sourceUrl && (
+                      {safeItemSourceUrl && (
                         <a
-                          href={item.sourceUrl}
+                          href={safeItemSourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           class="truncate text-[11px] text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
@@ -312,7 +317,7 @@ if (editorAuth.authenticated) {
             <ul class="mt-2.5 divide-y divide-[var(--border-hairline)]">
               {company.relatedColumns.map((col) => (
                 <li class="py-2 first:pt-0 last:pb-0">
-                  <a href={`/columns/${col.slug}`} class="block text-xs hover:text-[var(--accent-ink)]">
+                  <a href={`/columns/${encodeURIComponent(col.slug)}`} class="block text-xs hover:text-[var(--accent-ink)]">
                     <div class="font-semibold text-[var(--ink-primary)]">{col.title}</div>
                     <p class="mt-1 line-clamp-2 text-[11px] leading-[1.55] text-[var(--ink-secondary)]">{col.summary}</p>
                   </a>

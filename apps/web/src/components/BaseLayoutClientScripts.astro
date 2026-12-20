@@ -37,6 +37,7 @@
       }
       var meta = document.getElementById('theme-color-meta');
       if (meta) meta.setAttribute('content', isDark ? '#141312' : '#F4F2EB');
+      if (btn) btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
       if (notify && prevDark !== isDark) {
         window.dispatchEvent(
           new CustomEvent('themechange', { detail: { theme: isDark ? 'dark' : 'light' } }),
@@ -65,6 +66,10 @@
     }
 
     if (btn) {
+      btn.setAttribute(
+        'aria-pressed',
+        document.documentElement.classList.contains('dark') ? 'true' : 'false',
+      );
       btn.addEventListener('click', function () {
         var nextDark = !document.documentElement.classList.contains('dark');
         try {
@@ -98,16 +103,27 @@
       );
     };
 
-    var setMobileDrawerOpen = function (open) {
+    var focusTimer = 0;
+
+    var setMobileDrawerOpen = function (open, restoreFocus) {
       if (!mobileDrawer || !mobileToggle) return;
+      if (focusTimer) {
+        window.clearTimeout(focusTimer);
+        focusTimer = 0;
+      }
       mobileDrawer.hidden = !open;
       mobileDrawer.classList.toggle('hidden', !open);
       mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       mobileToggle.setAttribute('aria-label', open ? '빠른 검색 닫기' : '빠른 검색 열기');
       if (open && mobileInput) {
-        setTimeout(function () {
-          mobileInput.focus();
+        focusTimer = window.setTimeout(function () {
+          focusTimer = 0;
+          if (!mobileDrawer.hidden) {
+            mobileInput.focus();
+          }
         }, 20);
+      } else if (!open && restoreFocus) {
+        mobileToggle.focus();
       }
     };
 
@@ -141,7 +157,7 @@
 
     if (mobileClose) {
       mobileClose.addEventListener('click', function () {
-        setMobileDrawerOpen(false);
+        setMobileDrawerOpen(false, true);
       });
     }
 
@@ -153,7 +169,7 @@
       });
       mobileInput.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
-          setMobileDrawerOpen(false);
+          setMobileDrawerOpen(false, true);
         }
       });
     }
@@ -184,14 +200,16 @@
 
     document.querySelectorAll('a[data-smart-back]').forEach(function (link) {
       link.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+          return;
+        }
         try {
-          if (
-            document.referrer &&
-            new URL(document.referrer).origin === window.location.origin &&
-            window.history.length > 1
-          ) {
-            e.preventDefault();
-            window.history.back();
+          if (document.referrer && window.history.length > 1) {
+            var refUrl = new URL(document.referrer);
+            if (refUrl.origin === window.location.origin && refUrl.href !== window.location.href) {
+              e.preventDefault();
+              window.history.back();
+            }
           }
         } catch (err) {}
       });
@@ -232,8 +250,12 @@
       };
 
       var scheduleMastheadSync = function () {
-        if (!mastheadRaf) {
-          mastheadRaf = window.requestAnimationFrame(syncMastheadCompact);
+        if (typeof window.requestAnimationFrame === 'function') {
+          if (!mastheadRaf) {
+            mastheadRaf = window.requestAnimationFrame(syncMastheadCompact);
+          }
+        } else {
+          syncMastheadCompact();
         }
       };
 

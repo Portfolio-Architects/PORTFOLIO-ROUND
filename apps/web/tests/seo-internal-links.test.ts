@@ -1,28 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import type { APIContext } from 'astro';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
-import { fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
+import { fetchListedCompanyDetail, fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
+import { fetchPublishedColumnBySlug } from '../src/lib/queries/columns.js';
+import { mergeUnifiedFeedItems } from '../src/lib/queries/feed.js';
+import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl } from '../src/lib/db.js';
 import { fetchRelatedBriefingsForInvestorLife } from '../src/lib/queries/investor-life.js';
 import {
   fetchRelatedBriefingsForTool,
   fetchRelatedBriefingsForToolsHub,
 } from '../src/lib/queries/tools.js';
 import {
+  getInteractiveHubCard,
   rankBriefingsForHub,
   rankBriefingsForToolsHub,
   rankRelatedBriefingsForArticle,
   scoreBriefingForHub,
   selectContextualHubsForBriefing,
+  type InteractiveHubId,
   type LinkableBriefingCandidate,
 } from '../src/lib/seo/internal-links.js';
 import {
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  buildBreadcrumbListNode,
   buildCollectionPageJsonLd,
   buildHomeJsonLd,
   buildInvestorLifeJsonLd,
   buildToolPageJsonLd,
   buildWebPageJsonLd,
+  serializeSafeJsonLd,
 } from '../src/lib/seo/json-ld.js';
 import { GET as rssGet } from '../src/pages/rss.xml.js';
 import { GET as sitemapGet } from '../src/pages/sitemap.xml.js';
@@ -557,8 +564,399 @@ describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml determini
       const firstItemDesc = rssLongXml.match(/<item>[\s\S]*?<description>([^<]+)<\/description>/)?.[1] ?? '';
       expect(firstItemDesc.length).toBeGreaterThan(290);
       expect(firstItemDesc.length).toBeLessThanOrEqual(365);
+
+      // Control characters in titles/summaries must be stripped for valid XML 1.0 feeds
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at
+          ) VALUES (
+            'brf-rss-ctrl-01', 'rss-control-char-test', 'published',
+            ?, 'other', 'contrarian', 'KR',
+            '', '', '', '', '', '', '', 4, ?, '', 'none', '2027-01-06T00:00:00Z'
+          )
+        `)
+        .bind('제어문자\u0007\u0008\u000B테스트 제목', '본문\u000C\u001F요약')
+        .run();
+
+      const rssCtrlXml = await (await rssGet(makeApiContext(db, '/rss.xml'))).text();
+      expect(rssCtrlXml).toContain('<title>제어문자테스트 제목</title>');
+      expect(rssCtrlXml).toContain('<description>본문요약</description>');
+      expect(rssCtrlXml.includes('\u0007')).toBe(false);
+      expect(rssCtrlXml.includes('\u0008')).toBe(false);
+      expect(rssCtrlXml.includes('\u000B')).toBe(false);
+      expect(rssCtrlXml.includes('\u001F')).toBe(false);
     } finally {
       db.close();
     }
+  });
+
+  it('hardens JSON-LD serialization against script breakout and rejects non-HTTP origins or backslash relative paths', () => {
+    const ld = buildArticleJsonLd({
+      siteOrigin: 'javascript://evil.com',
+      articleUrl: '/\\evil.com/phish',
+      headline: '테스트 </script><script>alert(1)</script> & <!--\u2028\u2029',
+      description: '설명 > 확인',
+      brandName: '라운드',
+      imageUrl: '/\\evil.com/x.png',
+      wordCount: Number.POSITIVE_INFINITY,
+      breadcrumbs: [{ name: '홈', path: '/bad path' }],
+    });
+    const serialized = serializeSafeJsonLd(ld);
+    expect(serialized).not.toContain('</script>');
+    expect(serialized).not.toContain('<');
+    expect(serialized).not.toContain('>');
+    expect(serialized).not.toContain('&');
+    expect(serialized).not.toContain('\u2028');
+    expect(serialized).not.toContain('\u2029');
+    expect(serialized).not.toContain('"wordCount":null');
+
+    const reparsed = JSON.parse(serialized) as {
+      mainEntityOfPage: { '@id': string };
+      image: { url: string };
+      publisher: { url: string };
+      wordCount?: unknown;
+    };
+    expect(reparsed.wordCount).toBeUndefined();
+    expect(reparsed.publisher.url).toBe('https://roundfolio.net/');
+    expect(reparsed.mainEntityOfPage['@id']).toBe('https://roundfolio.net/');
+    expect(reparsed.image.url).toBe('https://roundfolio.net/og/research.png');
+  });
+
+  it('guards internal-links ranking limits against NaN and deduplicates duplicate candidate slugs (RSI Cycle 43)', () => {
+    const sample = [
+      {
+        slug: 'tax-guide-a',
+        title: '해외주식 양도소득세 250만 원 공제 정리',
+        sectorCode: 'other' as const,
+        publishedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        slug: 'tax-guide-a',
+        title: '해외주식 양도소득세 250만 원 공제 정리 (중복 행)',
+        sectorCode: 'other' as const,
+        publishedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        slug: 'isa-guide-b',
+        title: '중개형 ISA 연금저축 절세 비교',
+        sectorCode: 'other' as const,
+        publishedAt: '2026-12-02T00:00:00Z',
+      },
+    ];
+
+    expect(rankBriefingsForHub(sample, 'us-stock-tax', Number.NaN).length).toBeGreaterThan(0);
+    expect(rankBriefingsForToolsHub(sample, Number.NaN).length).toBeGreaterThan(0);
+    expect(selectContextualHubsForBriefing(sample[0]!, Number.NaN)).toHaveLength(2);
+
+    const related = rankRelatedBriefingsForArticle(sample[2]!, sample, Number.NaN);
+    expect(related.map((r) => r.slug)).toEqual(['tax-guide-a']);
+  });
+
+  it('rejects credential-embedded URLs and relative path traversal in JSON-LD builders (RSI Cycle 69)', () => {
+    const ld = buildArticleJsonLd({
+      siteOrigin: 'https://user:secret@roundfolio.net',
+      articleUrl: 'https://user:pass@evil.example/a',
+      headline: '보안 테스트',
+      description: '설명',
+      brandName: '라운드',
+      imageUrl: '/og/../secret.png',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '비정상', path: '/briefings/..\\evil' },
+      ],
+    });
+    expect((ld.publisher as Record<string, unknown>).url).toBe('https://roundfolio.net/');
+    expect((ld.mainEntityOfPage as Record<string, unknown>)['@id']).toBe('https://roundfolio.net/');
+    expect(ld.image).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/og/research.png',
+      width: 1200,
+      height: 630,
+    });
+    const bc = (ld.mainEntityOfPage as { breadcrumb: { itemListElement: Array<{ item: string }> } })
+      .breadcrumb.itemListElement;
+    expect(bc[1]?.item).toBe('https://roundfolio.net/');
+  });
+
+  it('closes query/hash/encoded path traversal & root image paths in JSON-LD, filters blank/malformed slugs in internal links & XML feeds (RSI Cycle 79)', async () => {
+    // Query/hash/percent-encoded traversal and root-query image URLs must fall back cleanly
+    for (const badImage of [
+      '/?v=1',
+      '/og/..?x=1',
+      '/og/..#frag',
+      '/og/%2e%2e/secret.png',
+      '/og/a%2fb.png',
+      '/og/a%5cb.png',
+      '/og/a%00.png',
+      `/og/${'a'.repeat(2100)}.png`,
+    ]) {
+      const ld = buildArticleJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        articleUrl: '/briefings/..#frag',
+        headline: '경로 우회 차단 테스트',
+        description: '설명',
+        brandName: '라운드',
+        imageUrl: badImage,
+        breadcrumbs: [
+          { name: '홈', path: '/' },
+          { name: '우회', path: '/briefings/%2e%2e/admin' },
+        ],
+      });
+      expect(ld.image, badImage).toEqual({
+        '@type': 'ImageObject',
+        url: 'https://roundfolio.net/og/research.png',
+        width: 1200,
+        height: 630,
+      });
+      expect((ld.mainEntityOfPage as Record<string, unknown>)['@id']).toBe('https://roundfolio.net/');
+      const bc = (ld.mainEntityOfPage as { breadcrumb: { itemListElement: Array<{ item: string }> } })
+        .breadcrumb.itemListElement;
+      expect(bc[1]?.item).toBe('https://roundfolio.net/');
+    }
+
+    // Internal-link rankers skip blank slugs and deduplicate rankBriefingsForHub
+    const mixedCandidates: LinkableBriefingCandidate[] = [
+      { slug: '   ', title: '해외주식 양도소득세 빈 슬러그', sectorCode: 'other', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'valid-tax', title: '해외주식 양도소득세 정상 가이드', sectorCode: 'other', publishedAt: '2026-12-19T00:00:00Z' },
+      { slug: 'valid-tax', title: '해외주식 양도소득세 중복 행', sectorCode: 'other', publishedAt: '2026-12-19T00:00:00Z' },
+    ];
+    expect(rankBriefingsForHub(mixedCandidates, 'us-stock-tax', 4).map((x) => x.slug)).toEqual(['valid-tax']);
+    expect(rankBriefingsForToolsHub(mixedCandidates, 4).map((x) => x.slug)).toEqual(['valid-tax']);
+    expect(
+      rankRelatedBriefingsForArticle(
+        { slug: 'current-tax', title: '해외주식 양도세', sectorCode: 'other', publishedAt: '2026-12-18T00:00:00Z' },
+        mixedCandidates,
+        4,
+      ).map((x) => x.slug),
+    ).toEqual(['valid-tax']);
+
+    // sitemap.xml & rss.xml skip slash/traversal/control-char slugs and clamp out-of-range dates
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at, updated_at
+          ) VALUES
+            ('brf-bad-slug-1', '../evil', 'published', '악성 슬러그', 'other', 'contrarian', 'KR',
+              '', '', '', '', '', '', '', 4, '요약', '본문', 'none', '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z'),
+            ('brf-bad-slug-2', 'a/b', 'published', '슬래시 슬러그', 'other', 'contrarian', 'KR',
+              '', '', '', '', '', '', '', 4, '요약', '본문', 'none', '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z'),
+            ('brf-future-date', 'valid-slug-future-date', 'published', '미래 연도 보정', 'other', 'contrarian', 'KR',
+              '', '', '', '', '', '', '', 4, '요약', '본문', 'none', '2500-01-01T00:00:00Z', '2500-01-01T00:00:00Z')
+        `)
+        .run();
+
+      const sitemapXml = await (await sitemapGet(makeApiContext(db, '/sitemap.xml'))).text();
+      expect(sitemapXml).not.toContain('..%2Fevil');
+      expect(sitemapXml).not.toContain('a%2Fb');
+      expect(sitemapXml).toContain('<loc>https://roundfolio.net/briefings/valid-slug-future-date</loc><priority>');
+
+      const rssXml = await (await rssGet(makeApiContext(db, '/rss.xml'))).text();
+      expect(rssXml).not.toContain('..%2Fevil');
+      expect(rssXml).not.toContain('a%2Fb');
+      expect(rssXml).not.toContain('2500');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('drops invalid JSON-LD dates, guards non-string SEO/DB/query inputs, and enforces deterministic feed tie-breaking (RSI Cycle 86)', async () => {
+    // 1. Invalid/whitespace/out-of-range dates are omitted from Article & WebApplication JSON-LD
+    const article = buildArticleJsonLd({
+      siteOrigin: null as unknown as string,
+      articleUrl: '/briefings/test',
+      headline: '제목',
+      description: '요약',
+      datePublished: '   ',
+      dateModified: '2500-01-01T00:00:00Z',
+      brandName: '라운드',
+      breadcrumbs: [],
+    });
+    expect(article.datePublished).toBeUndefined();
+    expect(article.dateModified).toBeUndefined();
+    expect((article.mainEntityOfPage as Record<string, unknown>)['@id']).toBe(
+      'https://roundfolio.net/briefings/test',
+    );
+    expect(serializeSafeJsonLd(undefined as unknown as Record<string, unknown>)).toBe('{}');
+
+    const tool = buildToolPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: '/tools/us-stock-tax',
+      name: '도구',
+      description: '설명',
+      dateModified: 'not-a-date',
+      faqs: [],
+      breadcrumbs: [],
+    });
+    const appNode = (tool['@graph'] as Array<Record<string, unknown>>)[0]!;
+    expect(appNode.dateModified).toBeUndefined();
+
+    // 2. rankRelatedBriefingsForArticle guards non-string current.slug
+    const related = rankRelatedBriefingsForArticle(
+      {
+        slug: undefined as unknown as string,
+        title: '해외주식 양도세',
+        sectorCode: 'other',
+        publishedAt: '2026-12-20T00:00:00Z',
+      },
+      [
+        {
+          slug: 'tax-guide-a',
+          title: '해외주식 양도세 가이드',
+          sectorCode: 'other',
+          publishedAt: '2026-12-19T00:00:00Z',
+        },
+      ],
+      4,
+    );
+    expect(related.map((r) => r.slug)).toEqual(['tax-guide-a']);
+
+    // 3. Non-string URL & query arguments fail closed cleanly without throwing TypeError
+    expect(sanitizeExternalHttpUrl(123 as unknown as string)).toBeNull();
+    expect(sanitizeSafeImageUrl({} as unknown as string)).toBeNull();
+
+    const db = createSeededTestD1();
+    try {
+      expect(await fetchPublishedBriefingBySlug(db, undefined as unknown as string)).toBeNull();
+      expect(await fetchPublishedColumnBySlug(db, null as unknown as string)).toBeNull();
+      expect(await fetchListedCompanyDetail(db, 'US', undefined as unknown as string)).toBeNull();
+    } finally {
+      db.close();
+    }
+
+    // 4. mergeUnifiedFeedItems breaks identical publishedAt ties deterministically by slug
+    const merged = mergeUnifiedFeedItems(
+      [
+        {
+          kind: 'column',
+          id: 'c2',
+          slug: 'zeta-post',
+          title: 'Z',
+          summary: '',
+          coverImageUrl: '',
+          sectorCode: 'other',
+          isPinned: false,
+          publishedAt: '2026-12-20T00:00:00Z',
+          companies: [],
+        },
+      ],
+      [
+        {
+          kind: 'column',
+          id: 'c1',
+          slug: 'alpha-post',
+          title: 'A',
+          summary: '',
+          coverImageUrl: '',
+          sectorCode: 'other',
+          isPinned: false,
+          publishedAt: '2026-12-20T00:00:00Z',
+          companies: [],
+        },
+      ],
+    );
+    expect(merged.map((m) => m.slug)).toEqual(['alpha-post', 'zeta-post']);
+
+    // 5. RSI Cycle 95: embedded-whitespace JSON-LD origin rejected, non-array breadcrumbs/candidates & non-string fields guarded
+    const homeLd = buildHomeJsonLd({
+      siteOrigin: 'https://roundfolio.net evil.example',
+      brandName: '라운드',
+      description: '설명',
+    });
+    const homeGraph = homeLd['@graph'] as Array<Record<string, unknown>>;
+    expect(homeGraph[0]?.url).toBe('https://roundfolio.net/');
+    expect(
+      buildBreadcrumbListNode('https://roundfolio.net', null as unknown as []).itemListElement,
+    ).toEqual([]);
+    expect(
+      scoreBriefingForHub(
+        {
+          slug: 123 as unknown as string,
+          title: null as unknown as string,
+          summary: undefined,
+          bodyMarkdown: 456 as unknown as string,
+          sectorCode: 'other',
+          publishedAt: '2026-12-20',
+        },
+        'us-stock-tax',
+      ),
+    ).toBe(0);
+    expect(rankBriefingsForHub(null as unknown as [], 'us-stock-tax', 4)).toEqual([]);
+    expect(rankBriefingsForToolsHub(undefined as unknown as [], 6)).toEqual([]);
+    expect(
+      rankRelatedBriefingsForArticle(null as unknown as Parameters<typeof rankRelatedBriefingsForArticle>[0], [], 4),
+    ).toEqual([]);
+
+    // 6. RSI Cycle 110: lone UTF-16 surrogates, non-array/nullish JSON-LD lists, and nullish internal-links hub guards
+    const surrogateArticle = buildArticleJsonLd({
+      siteOrigin: 'https://roundfolio.net/\uD800',
+      articleUrl: '/briefings/bad\uDC00slug',
+      headline: '서로게이트 테스트',
+      description: '설명',
+      datePublished: '2026-12-20\uD800',
+      brandName: '라운드',
+      imageUrl: '/og/bad\uD800.png',
+      breadcrumbs: null as unknown as [],
+    });
+    expect((surrogateArticle.publisher as Record<string, unknown>).url).toBe('https://roundfolio.net/');
+    expect((surrogateArticle.mainEntityOfPage as Record<string, unknown>)['@id']).toBe('https://roundfolio.net/');
+    expect((surrogateArticle.image as Record<string, unknown>).url).toBe('https://roundfolio.net/og/research.png');
+    expect(surrogateArticle.datePublished).toBeUndefined();
+
+    expect(
+      buildToolPageJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        canonicalUrl: '/tools/us-stock-tax',
+        name: '도구',
+        description: '설명',
+        dateModified: '2026-12-20',
+        faqs: null as unknown as [],
+        breadcrumbs: [null as unknown as { name: string; path: string }],
+      })['@graph'],
+    ).toHaveLength(1);
+    expect(
+      buildInvestorLifeJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        canonicalUrl: '/investor-life',
+        name: '인생',
+        description: '설명',
+        dateModified: '2026-12-20',
+        faqs: undefined as unknown as [],
+        breadcrumbs: undefined as unknown as [],
+      })['@graph'],
+    ).toHaveLength(2);
+    expect(
+      buildCollectionPageJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        url: '/tools',
+        name: '도구',
+        description: '설명',
+        breadcrumbs: null as unknown as [],
+        items: 'bad' as unknown as [],
+      })['@graph'],
+    ).toHaveLength(1);
+    expect(
+      buildWebPageJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        pageType: 'WebPage',
+        url: '/about',
+        name: '소개',
+        description: '설명',
+        breadcrumbs: null as unknown as [],
+      })['@graph'],
+    ).toHaveLength(1);
+
+    expect(getInteractiveHubCard('unknown' as InteractiveHubId).id).toBe('us-stock-tax');
+    expect(
+      selectContextualHubsForBriefing(null as unknown as LinkableBriefingCandidate, 2),
+    ).toHaveLength(2);
   });
 });

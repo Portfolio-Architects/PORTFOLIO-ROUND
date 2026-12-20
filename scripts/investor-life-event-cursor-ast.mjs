@@ -5,6 +5,8 @@ export {
   discoverPlayRuntimeProseFiles,
   encodeCompactIdTable,
   INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
+  isExistingDir,
+  isExistingFile,
   MIN_PLAY_PROSE_LENGTH,
   MIN_PLAY_TEMPLATE_SEGMENT_LENGTH,
   PLAY_PROSE_FILE_NAMES,
@@ -75,6 +77,7 @@ function isStaticTitleDescEvCall(node) {
  * - `remaining`: any other `__ilText(idx)` calls (e.g. inside function declarations or branches).
  */
 export function scanSequentialTextSites(code, filePath) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') return { sites: [], remainingCalls: [] };
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const sites = [];
   const remainingCalls = [];
@@ -174,12 +177,19 @@ export function scanSequentialTextSites(code, filePath) {
  * Throws immediately if the runtime cursor position does not match `cursorRange.end`.
  */
 export function applySequentialCursorsAst(code, filePath, cursorRange) {
-  if (!cursorRange || cursorRange.end <= cursorRange.start) {
+  const safeCode = typeof code === 'string' ? code : '';
+  const validRange =
+    cursorRange &&
+    Number.isInteger(cursorRange.start) &&
+    Number.isInteger(cursorRange.end) &&
+    cursorRange.start >= 0 &&
+    cursorRange.end > cursorRange.start;
+  if (typeof code !== 'string' || typeof filePath !== 'string' || !validRange) {
     return {
-      code,
+      code: safeCode,
       usesCursorNext: false,
       usesCursorTake: false,
-      usesDirectText: /\b__ilText\s*\(/.test(code),
+      usesDirectText: typeof code === 'string' && /\b__ilText\s*\(/.test(code),
       hoistedFnCount: 0,
       eagerCursorCount: 0,
     };
@@ -241,7 +251,9 @@ export function applySequentialCursorsAst(code, filePath, cursorRange) {
       if (freshCount === 0) continue;
 
       let rewrittenFn = site.fnText;
-      const descending = [...callPlans].sort((a, b) => b.call.start - a.call.start);
+      const descending = [...callPlans].sort(
+        (a, b) => b.call.start - a.call.start || b.call.end - a.call.end,
+      );
       for (const plan of descending) {
         if (plan.slot < 0) continue;
         const relStart = plan.call.start - site.start;
@@ -273,7 +285,7 @@ export function applySequentialCursorsAst(code, filePath, cursorRange) {
 
   let next = code;
   if (edits.length > 0) {
-    edits.sort((a, b) => b.start - a.start);
+    edits.sort((a, b) => b.start - a.start || b.end - a.end);
     for (const edit of edits) {
       next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
     }
@@ -330,6 +342,9 @@ function subtreeHasCursorCall(root) {
  * unexpected `__ilN`/`__ilK` calls, preserving exact cursor order.
  */
 export function compactCursorChoicesAst(code, filePath) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return { code: typeof code === 'string' ? code : '', changed: false, addedHelpers: new Set() };
+  }
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
   const addedHelpers = new Set();
@@ -437,7 +452,7 @@ export function compactCursorChoicesAst(code, filePath) {
                 ts.isNumericLiteral(curArg.arguments[0])
               ? Number(curArg.arguments[0].text)
               : 0;
-          if (count >= 1) {
+          if (Number.isInteger(count) && count >= 1) {
             const idText = code.slice(idArg.getStart(sf), idArg.getEnd());
             const fnText = code.slice(
               effArg.expression.expression.getStart(sf),
@@ -473,7 +488,7 @@ export function compactCursorChoicesAst(code, filePath) {
   visit(sf);
 
   if (edits.length === 0) return { code, changed: false, addedHelpers };
-  edits.sort((a, b) => b.start - a.start);
+  edits.sort((a, b) => b.start - a.start || b.end - a.end);
   let next = code;
   for (const e of edits) {
     next = next.slice(0, e.start) + e.replacement + next.slice(e.end);
@@ -491,10 +506,14 @@ const SAFE_EVENT_ID_RE = /^[A-Za-z0-9_:-]+$/;
  * snake_case IDs together inside a single 32KB window with zero runtime semantics change.
  */
 export function compactEagerEventIdsAst(code, filePath, options = {}) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return { code: typeof code === 'string' ? code : '', changed: false, ids: [] };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const ids = [];
   const edits = [];
-  const emitEdits = options.emitEdits !== false;
+  const emitEdits = safeOptions.emitEdits !== false;
 
   const visit = (node, isLazy) => {
     if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
@@ -565,7 +584,7 @@ export function compactEagerEventIdsAst(code, filePath, options = {}) {
   if (!emitEdits || edits.length === 0) {
     return { code, changed: false, ids };
   }
-  edits.sort((a, b) => b.start - a.start);
+  edits.sort((a, b) => b.start - a.start || b.end - a.end);
   let next = code;
   for (const e of edits) {
     next = next.slice(0, e.start) + e.replacement + next.slice(e.end);

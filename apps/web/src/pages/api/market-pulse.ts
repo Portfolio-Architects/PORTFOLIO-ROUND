@@ -1,5 +1,10 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, setPublicCacheHeaders, type DbClient } from '../../lib/db.js';
+import {
+  getDbFromLocals,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+  type DbClient,
+} from '../../lib/db.js';
 import { loadMarketPulse } from '../../lib/market-pulse.js';
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -10,15 +15,27 @@ export const GET: APIRoute = async ({ locals }) => {
     db = null;
   }
 
-  const snapshot = await loadMarketPulse(db, {
-    ctx: locals.runtime?.ctx,
-  });
-
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
   });
 
-  if (snapshot.items.length > 0 && !snapshot.stale) {
+  let snapshot: Awaited<ReturnType<typeof loadMarketPulse>>;
+  try {
+    snapshot = await loadMarketPulse(db, {
+      ctx: locals.runtime?.ctx,
+    });
+  } catch (error) {
+    console.error('[market-pulse] Failed to load snapshot:', error);
+    setNoStoreHeaders(headers);
+    return new Response(JSON.stringify({ error: 'Market pulse data temporarily unavailable' }), {
+      status: 503,
+      headers,
+    });
+  }
+
+  if (snapshot.items.length === 0) {
+    setNoStoreHeaders(headers);
+  } else if (!snapshot.stale) {
     setPublicCacheHeaders(headers, {
       browserMaxAge: 60,
       edgeMaxAge: 180,

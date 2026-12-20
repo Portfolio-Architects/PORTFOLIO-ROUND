@@ -508,15 +508,24 @@ export type ResolvedSiteTexts = Record<SiteTextKey, string>;
 export function resolveSiteTexts(
   dbRows: Array<{ key: string; custom_value?: string | null; default_value?: string }> = [],
 ): ResolvedSiteTexts {
-  const rowMap = new Map(dbRows.map((row) => [row.key, row]));
+  const safeRows = Array.isArray(dbRows) ? dbRows : [];
+  const rowMap = new Map<string, (typeof safeRows)[number]>();
+  for (const row of safeRows) {
+    if (row && typeof row.key === 'string') {
+      rowMap.set(row.key, row);
+    }
+  }
   const resolved: Record<string, string> = {};
 
   for (const def of SITE_TEXT_REGISTRY) {
     const row = rowMap.get(def.key);
-    if (row && row.custom_value !== null && row.custom_value !== undefined && row.custom_value !== '') {
-      resolved[def.key] = row.custom_value;
-    } else if (def.valueType === 'boolean' && row && (row.custom_value === 'true' || row.custom_value === 'false')) {
-      resolved[def.key] = row.custom_value;
+    const rawCustom = typeof row?.custom_value === 'string' ? row.custom_value : null;
+    if (def.valueType === 'boolean') {
+      const normalized = rawCustom?.trim();
+      resolved[def.key] =
+        normalized === 'true' || normalized === 'false' ? normalized : def.defaultValue;
+    } else if (rawCustom !== null && rawCustom.trim() !== '') {
+      resolved[def.key] = rawCustom;
     } else {
       resolved[def.key] = def.defaultValue;
     }
@@ -526,22 +535,22 @@ export function resolveSiteTexts(
 }
 
 export function isAdEnabled(texts: Record<string, string>): boolean {
-  return texts['ads.enabled'] === 'true';
+  return texts?.['ads.enabled'] === 'true';
 }
 
 export function isAdReviewScriptEnabled(texts: Record<string, string>): boolean {
-  return texts['ads.review_script_enabled'] === 'true';
+  return texts?.['ads.review_script_enabled'] === 'true';
 }
 
 export function isFeatureEnabled(
   texts: Record<string, string>,
   key: FeatureToggleKey,
 ): boolean {
-  return texts[key] === 'true';
+  return texts?.[key] === 'true';
 }
 
 export const GA4_IGNORE_STORAGE_KEY = 'round-ga-ignore';
 
 export function isValidGa4MeasurementId(value: string | undefined | null): boolean {
-  return /^G-[A-Z0-9]{6,16}$/.test((value ?? '').trim());
+  return typeof value === 'string' && /^G-[A-Z0-9]{6,16}$/.test(value.trim());
 }

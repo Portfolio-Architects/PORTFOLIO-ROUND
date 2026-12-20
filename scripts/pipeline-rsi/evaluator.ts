@@ -69,7 +69,9 @@ export {
 };
 
 function round2(val: number): number {
-  return Number(val.toFixed(2));
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(val.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function evaluateTasteWiring(
@@ -77,13 +79,13 @@ export function evaluateTasteWiring(
   budgets: PipelineRsiBudgets,
 ): { metrics: TasteWiringMetrics; profile: EditorialTasteProfile | null } {
   const agentsPath = path.join(repoRoot, 'AGENTS.md');
-  const agentsMdPresent = fs.existsSync(agentsPath);
+  const agentsMdPresent = fs.existsSync(agentsPath) && fs.statSync(agentsPath).isFile();
   const rawAgents = agentsMdPresent ? fs.readFileSync(agentsPath, 'utf-8').trim() : '';
   const agentsMdChars = rawAgents.length;
   const agentsMdTruncated = agentsMdChars > MAX_EDITORIAL_RULES_CHARS;
 
   const profilePath = getDefaultTasteProfilePath(repoRoot);
-  const tasteProfilePresent = fs.existsSync(profilePath);
+  const tasteProfilePresent = fs.existsSync(profilePath) && fs.statSync(profilePath).isFile();
   let profile: EditorialTasteProfile | null = null;
   let tasteProfileValid = false;
 
@@ -209,10 +211,23 @@ export function evaluateTasteWiring(
   };
 }
 
-const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g');
+const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
 
 function stripAnsi(input: string): string {
+  if (typeof input !== 'string') return '';
   return input.replace(ANSI_ESCAPE_RE, '');
+}
+
+function sliceTailUtf16Safe(input: string, maxChars: number): string {
+  if (typeof input !== 'string' || !Number.isFinite(maxChars) || maxChars <= 0) return '';
+  const limit = Math.floor(maxChars);
+  if (input.length <= limit) return input;
+  let start = input.length - limit;
+  const firstCode = input.charCodeAt(start);
+  if (firstCode >= 0xdc00 && firstCode <= 0xdfff) {
+    start += 1;
+  }
+  return input.slice(start);
 }
 
 export function runPipelineShellChecks(repoRoot = resolveRepoRoot()): PipelineShellChecksMetrics {
@@ -235,15 +250,17 @@ export function runPipelineShellChecks(repoRoot = resolveRepoRoot()): PipelineSh
   const typecheckPassed = tc.status === 0 && tcRsi.status === 0;
   const tests = exec(['test', '--workspace=packages/pipeline']);
   const testOut = stripAnsi(`${tests.stdout ?? ''}\n${tests.stderr ?? ''}`);
-  const testsLine = testOut
-    .split(/\r?\n/)
-    .reverse()
-    .find((l) => /^\s*Tests\s+/i.test(l));
+  const testLines = testOut.split(/\r\n?|\n/);
+  const filesLine = [...testLines].reverse().find((l) => /^\s*Test Files\s+/i.test(l));
+  const testsLine = [...testLines].reverse().find((l) => /^\s*Tests\s+/i.test(l));
+  const filesFailedMatch = filesLine?.match(/(\d+)\s+failed/i);
+  const filesFailed = filesFailedMatch ? Number.parseInt(filesFailedMatch[1] ?? '0', 10) : 0;
   const passedMatch = testsLine?.match(/(\d+)\s+passed/i);
   const failedMatch = testsLine?.match(/(\d+)\s+failed/i);
   const testsPassed = passedMatch ? Number.parseInt(passedMatch[1] ?? '0', 10) : 0;
   const testsFailed = failedMatch ? Number.parseInt(failedMatch[1] ?? '0', 10) : 0;
-  const ok = typecheckPassed && tests.status === 0 && testsFailed === 0;
+  const ok =
+    typecheckPassed && tests.status === 0 && testsFailed === 0 && filesFailed === 0 && testsPassed > 0;
   const failureOutput =
     tc.status !== 0
       ? stripAnsi(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`).trim() || tc.error?.message || ''
@@ -261,7 +278,7 @@ export function runPipelineShellChecks(repoRoot = resolveRepoRoot()): PipelineSh
     durationMs: Date.now() - start,
     ...(!ok
       ? {
-          errorExcerpt: (failureOutput || 'Shell check failed').trim().slice(-500),
+          errorExcerpt: sliceTailUtf16Safe((failureOutput || 'Shell check failed').trim(), 500),
         }
       : {}),
   };
@@ -279,7 +296,9 @@ export interface EvaluatePipelineRsiOptions {
 export async function evaluatePipelineRsi(
   options: EvaluatePipelineRsiOptions = {},
 ): Promise<PipelineDiagnosisReport> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
+  const safeOptions: EvaluatePipelineRsiOptions =
+    options && typeof options === 'object' ? options : {};
+  const repoRoot = safeOptions.repoRoot ?? resolveRepoRoot();
   const statePath = getDefaultPipelineStatePath(repoRoot);
 
   let state: PipelineRsiState = createDefaultPipelineRsiState();
@@ -298,20 +317,20 @@ export async function evaluatePipelineRsi(
       stateSchemaValid = false;
     }
   }
-  const budgets = options.budgetsOverride ?? state.budgets;
+  const budgets = safeOptions.budgetsOverride ?? state.budgets;
 
   const golden = await runGoldenBenchmarkEvaluation(repoRoot);
   const prefilter = runPrefilterBenchmarkEvaluation();
   const editorialStyle = runEditorialStyleBenchmarkEvaluation();
   const { metrics: tasteWiring, profile } = evaluateTasteWiring(repoRoot, budgets);
 
-  const loadedEditLogs = options.editLogsOverride
+  const loadedEditLogs = safeOptions.editLogsOverride
     ? {
-        source: options.editLogSourceOverride ?? ('injected' as const),
-        logs: [...options.editLogsOverride],
+        source: safeOptions.editLogSourceOverride ?? ('injected' as const),
+        logs: [...safeOptions.editLogsOverride],
       }
     : loadEditLogsFromLocalSqlite({
-        sqlitePath: options.sqlitePath,
+        sqlitePath: safeOptions.sqlitePath,
         d1StateDir: path.join(
           repoRoot,
           'apps',
@@ -357,7 +376,7 @@ export async function evaluatePipelineRsi(
     stateSchemaValid,
   };
 
-  const shellChecks: PipelineShellChecksMetrics = options.runShellChecks
+  const shellChecks: PipelineShellChecksMetrics = safeOptions.runShellChecks
     ? runPipelineShellChecks(repoRoot)
     : {
         status: 'skipped',

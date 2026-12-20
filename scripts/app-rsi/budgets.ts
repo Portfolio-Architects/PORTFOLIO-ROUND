@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,13 +62,31 @@ export function loadEngineeringBudgets(
   return EngineeringBudgetsSchema.parse(JSON.parse(raw));
 }
 
+export function writeFileAtomicUtf8(filePath: string, content: string): void {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid file path for atomic write');
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, content, 'utf-8');
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // Ignore temp file cleanup error
+    }
+    throw err;
+  }
+}
+
 export function saveEngineeringBudgets(
   budgets: EngineeringBudgets,
   filePath = getDefaultBudgetsPath(),
 ): void {
   const validated = EngineeringBudgetsSchema.parse(budgets);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  writeFileAtomicUtf8(filePath, `${JSON.stringify(validated, null, 2)}\n`);
 }
 
 /**
@@ -79,14 +98,28 @@ export function detectBudgetLoosening(
   candidate: EngineeringBudgets,
 ): string[] {
   const violations: string[] = [];
+  if (
+    !baseline ||
+    !candidate ||
+    !baseline.bundle ||
+    !candidate.bundle ||
+    !baseline.runtime ||
+    !candidate.runtime ||
+    !baseline.codeQuality ||
+    !candidate.codeQuality ||
+    !baseline.rsi ||
+    !candidate.rsi
+  ) {
+    return ['Budget loosened: missing or malformed baseline/candidate budget object'];
+  }
 
   const checkMax = (label: string, prev: number, next: number) => {
-    if (next > prev) {
+    if (!Number.isFinite(prev) || !Number.isFinite(next) || next > prev) {
       violations.push(`Budget loosened (${label}): ${prev} -> ${next}`);
     }
   };
   const checkMin = (label: string, prev: number, next: number) => {
-    if (next < prev) {
+    if (!Number.isFinite(prev) || !Number.isFinite(next) || next < prev) {
       violations.push(`Budget loosened (${label}): ${prev} -> ${next}`);
     }
   };
@@ -231,7 +264,9 @@ export interface BudgetRatchetResult {
 }
 
 function roundUpToStep(value: number, step: number): number {
-  return Math.ceil(value / step) * step;
+  if (!Number.isFinite(value) || !Number.isFinite(step) || step <= 0) return Number.NaN;
+  const rounded = Math.ceil(value / step) * step;
+  return rounded === 0 ? 0 : rounded;
 }
 
 /**
@@ -244,8 +279,29 @@ export function computeRatchetedBudgets(
   report: EngineeringReport,
   today = new Date().toISOString().slice(0, 10),
 ): BudgetRatchetResult {
-  const next: EngineeringBudgets = structuredClone(current);
+  const safeCurrent =
+    current && typeof current === 'object' ? current : DEFAULT_ENGINEERING_BUDGETS;
+  const next: EngineeringBudgets = structuredClone(safeCurrent);
   const changes: BudgetRatchetChange[] = [];
+
+  if (
+    !report ||
+    !report.qualityGates?.lint ||
+    !report.qualityGates?.typecheck ||
+    !report.qualityGates?.build ||
+    !report.qualityGates?.unitTests ||
+    !report.staticAudit?.routeInventory ||
+    !report.staticAudit?.migrations ||
+    !report.staticAudit?.codeHygiene ||
+    !report.bundle ||
+    !report.score
+  ) {
+    return {
+      changed: false,
+      nextBudgets: next,
+      changes: [],
+    };
+  }
 
   // Never ratchet budgets from a failed, partially-skipped, or invariant-violating engineering report
   const mandatoryGatesPassed =
@@ -327,24 +383,26 @@ export function computeRatchetedBudgets(
     }
     if (dataJsonKb > 0) {
       const proposedDataJsonKb = roundUpToStep(dataJsonKb * 1.15, 5);
-      if (typeof next.bundle.maxTotalClientDataJsonGzipKb !== 'number') {
-        next.bundle.maxTotalClientDataJsonGzipKb = proposedDataJsonKb;
-        changes.push({
-          field: 'bundle.maxTotalClientDataJsonGzipKb',
-          before: null,
-          after: proposedDataJsonKb,
-          observed: dataJsonKb,
-        });
-      } else {
-        tightenMax(
-          'bundle.maxTotalClientDataJsonGzipKb',
-          next.bundle.maxTotalClientDataJsonGzipKb,
-          dataJsonKb,
-          proposedDataJsonKb,
-          (v) => {
-            next.bundle.maxTotalClientDataJsonGzipKb = v;
-          },
-        );
+      if (Number.isFinite(proposedDataJsonKb)) {
+        if (typeof next.bundle.maxTotalClientDataJsonGzipKb !== 'number') {
+          next.bundle.maxTotalClientDataJsonGzipKb = proposedDataJsonKb;
+          changes.push({
+            field: 'bundle.maxTotalClientDataJsonGzipKb',
+            before: null,
+            after: proposedDataJsonKb,
+            observed: dataJsonKb,
+          });
+        } else {
+          tightenMax(
+            'bundle.maxTotalClientDataJsonGzipKb',
+            next.bundle.maxTotalClientDataJsonGzipKb,
+            dataJsonKb,
+            proposedDataJsonKb,
+            (v) => {
+              next.bundle.maxTotalClientDataJsonGzipKb = v;
+            },
+          );
+        }
       }
     }
     if (workerKb > 0) {
@@ -398,23 +456,32 @@ export function computeRatchetedBudgets(
     typeof report.score.coreLocalScore === 'number' && Number.isFinite(report.score.coreLocalScore)
       ? Math.min(report.score.totalScore, report.score.coreLocalScore)
       : report.score.totalScore;
-  const safeFloor = Math.floor(floorObserved - 3);
-  if (safeFloor > next.rsi.minEngineeringScore) {
-    changes.push({
-      field: 'rsi.minEngineeringScore',
-      before: next.rsi.minEngineeringScore,
-      after: safeFloor,
-      observed: floorObserved,
-    });
-    next.rsi.minEngineeringScore = safeFloor;
+  if (Number.isFinite(floorObserved)) {
+    const safeFloor = Math.floor(floorObserved - 3);
+    if (safeFloor > next.rsi.minEngineeringScore) {
+      changes.push({
+        field: 'rsi.minEngineeringScore',
+        before: next.rsi.minEngineeringScore,
+        after: safeFloor,
+        observed: floorObserved,
+      });
+      next.rsi.minEngineeringScore = safeFloor;
+    }
   }
 
-  const pipeRsi = report.staticAudit.subDomainRsi.pipelineRsi;
+  const pipeRsi = report.staticAudit.subDomainRsi?.pipelineRsi;
   const maxPipeAge = next.rsi.maxPipelineReportAgeDays ?? 14;
   const pipeFresh =
     pipeRsi?.ageDays === null ||
-    (typeof pipeRsi?.ageDays === 'number' && pipeRsi.ageDays <= maxPipeAge);
-  if (pipeRsi?.reportPresent && pipeFresh && typeof pipeRsi.healthScore === 'number') {
+    (typeof pipeRsi?.ageDays === 'number' &&
+      Number.isFinite(pipeRsi.ageDays) &&
+      pipeRsi.ageDays <= maxPipeAge);
+  if (
+    pipeRsi?.reportPresent &&
+    pipeFresh &&
+    typeof pipeRsi.healthScore === 'number' &&
+    Number.isFinite(pipeRsi.healthScore)
+  ) {
     const safePipeFloor = Math.min(95, Math.floor(pipeRsi.healthScore - 5));
     const currentPipeFloor = next.rsi.minPipelineHealthScore ?? 85;
     if (safePipeFloor > currentPipeFloor) {
@@ -429,8 +496,10 @@ export function computeRatchetedBudgets(
   }
 
   if (changes.length > 0) {
+    const safeToday =
+      (typeof today === 'string' && today.trim()) || new Date().toISOString().slice(0, 10);
     next.version = current.version + 1;
-    next.updatedAt = today;
+    next.updatedAt = safeToday;
   }
 
   return {

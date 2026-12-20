@@ -1,3 +1,4 @@
+import { TAX_SAVING_ACCOUNTS_CARD_META } from './tool-card-meta.js';
 import type { ToolGuideContent } from './us-stock-tax-guide.js';
 
 const PART_1_MARKDOWN = `## 계좌별 세금과 한도 비교
@@ -42,11 +43,10 @@ const PART_2_MARKDOWN = `## ISA 3년 풍차돌리기와 중도 해지 함정
 export const TAX_SAVING_ACCOUNTS_GUIDE: ToolGuideContent = {
   title: '연금저축 ISA 비교 계산기',
   seoTitle: '2026 연금저축 ISA vs 미국 직투 비교 계산기',
-  subtitle: '연금저축, 중개형 ISA, 미국 직투 세후 실수령액 비교',
-  description: '연금저축, 중개형 ISA, 미국 직투 세후 실수령액 비교',
-  seoDescription:
-    '총급여 5,000만 원과 5,500만 원 구간별 연금저축과 IRP 세액공제, 중개형 ISA 3년 풍차돌리기, 외국납부세액 크레딧까지 반영해 미국 직투와 세후 실수령액을 비교합니다.',
-  updatedAt: '2026-12-20',
+  subtitle: TAX_SAVING_ACCOUNTS_CARD_META.subtitle,
+  description: TAX_SAVING_ACCOUNTS_CARD_META.subtitle,
+  seoDescription: TAX_SAVING_ACCOUNTS_CARD_META.seoDescription,
+  updatedAt: TAX_SAVING_ACCOUNTS_CARD_META.updatedAt,
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

@@ -1,3 +1,5 @@
+import { sliceUtf16Safe } from '../filter/url-safety.js';
+
 export interface SanitizedTitleResult {
   text: string;
   cleaned: boolean;
@@ -52,7 +54,7 @@ export interface EditorialStyleAudit {
 }
 
 const REPETITIVE_TRIED_ENDING_RE = /(?:해봤다|찾아봤다|정리해봤다|따져봤다|살펴봤다)[.!?]?$/;
-const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다)(?:[.!?]|\s|$)/;
+const AI_PREVIEW_SLOP_RE = /(?:짚어본다|살펴본다|알아본다|따져본다|짚어보자|살펴보자|알아보자)(?:[.!?]|\s|$)/;
 const TRANSLATED_REAL_EMPHASIS_RE =
   /(?:진짜|정말)\s*(?:이유|다른\s*점|원인|배경|핵심|중요한)|지금\s*서\s*있는\s*위치|숫자를\s*따라가\s*봤다|[이가]\s*먼저다(?:[.!?]|\s|$)/;
 const GRANDIOSE_COLUMN_CLICHE_RE =
@@ -75,14 +77,15 @@ const DIARY_SOLILOQUY_RE =
   /(?:(?:보려고|보려|살펴보려|지켜보려|챙겨보려)\s*한다|(?:할|볼|챙겨볼|지켜볼)\s*(?:생각|계획|예정)이다)(?:[.!?]|\s|$)/;
 const SUMMARY_CONNECTOR_OPEN_RE =
   /(?:^|[.!?]\s+|\r?\n\s*)(?:결국|요컨대|정리하자면|무엇보다)(?:[\s,]|$)/;
-const DANGLING_CHECK_ENDING_RE = /하는지[.!?]?$/;
-const RAW_MARKDOWN_LEAK_RE = /\*\*|==/;
+const DANGLING_CHECK_ENDING_RE = /[가-힣]+(?:는지|은지|인지)\.?$/;
+const RAW_MARKDOWN_LEAK_RE = /\*\*|==|~~/;
+const ASCII_EM_DASH_RE = /(?:^|\s)--(?:\s|$)/;
 const COLLOQUIAL_TABLE_HEADER_RE = /^(?:지금\s*분위기|한줄\s*요약|요즘\s*분위기)$/;
 const EXCHANGE_PREFIX_RE =
-  /\b(?:NYSE|NASDAQ|AMEX|KRX|KOSDAQ|TSE|TYO|TWSE|TPEX|HKEX|SZSE|SSE|EURONEXT|TADAWUL|LSE|XETR|XETRA|TSX|OMX)$/;
+  /\b(?:NYSE_ARCA|NYSE|NASDAQ|AMEX|KRX|KOSDAQ|TSE|TYO|TWSE|TPEX|HKEX|SZSE|SSE|EURONEXT|TADAWUL|LSE|XETR|XETRA|TSX|OMX)$/;
 const CANONICAL_TICKER_AFTER_COLON_RE = /^[A-Z0-9]{1,8}(?:[.-][A-Z0-9]{1,2})?(?![A-Za-z0-9])/;
-const SINGLE_QUOTE_EMPHASIS_RE = /(?<![A-Za-z0-9])['‘][^'’\n]{1,30}['’]/;
-const SINGLE_QUOTE_EMPHASIS_GLOBAL_RE = /(?<![A-Za-z0-9])['‘]([^'’\n]{1,30})['’]/g;
+const SINGLE_QUOTE_EMPHASIS_RE = /(?<![A-Za-z0-9])['‘][^'’\r\n]{1,30}['’]/;
+const SINGLE_QUOTE_EMPHASIS_GLOBAL_RE = /(?<![A-Za-z0-9])['‘]([^'’\r\n]{1,30})['’]/g;
 
 function stripForbiddenColons(input: string): string {
   return input.replace(/\s*:\s*/g, (match, offset: number, full: string) => {
@@ -108,26 +111,32 @@ function stripForbiddenColons(input: string): string {
 }
 
 export function hasForbiddenColon(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return stripForbiddenColons(input) !== input;
 }
 
 export function hasDecorativePunctuation(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return (
     /[—–·•]/.test(input) ||
+    ASCII_EM_DASH_RE.test(input) ||
     SINGLE_QUOTE_EMPHASIS_RE.test(input) ||
     hasForbiddenColon(input)
   );
 }
 
 export function hasTitleReasonOrTriedTail(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return TITLE_REASON_OR_NOMINAL_TAIL_RE.test(input) || REPETITIVE_TRIED_ENDING_RE.test(input);
 }
 
 export function hasPreviewOrTranslationSlop(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return AI_PREVIEW_SLOP_RE.test(input) || TRANSLATED_REAL_EMPHASIS_RE.test(input);
 }
 
 export function hasClicheOrReportJargon(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return (
     GRANDIOSE_COLUMN_CLICHE_RE.test(input) ||
     REPORT_JARGON_RE.test(input) ||
@@ -136,28 +145,35 @@ export function hasClicheOrReportJargon(input: string): boolean {
 }
 
 export function hasSoliloquyOrSummaryConnector(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return DIARY_SOLILOQUY_RE.test(input) || SUMMARY_CONNECTOR_OPEN_RE.test(input);
 }
 
 export function hasRedundantStatPadding(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return REDUNDANT_PADDING_RE.test(input);
 }
 
 export function hasFirstPersonMemoirOpener(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return FIRST_PERSON_MEMOIR_OPENER_RE.test(input);
 }
 
 export function hasCommaNewsletterFormula(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return COMMA_NEWSLETTER_FORMULA_RE.test(input);
 }
 
 export function hasAbstractTwistTransition(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
   return ABSTRACT_TWIST_TRANSITION_RE.test(input);
 }
 
 function clipExcerpt(text: string, maxLen = 80): string {
+  if (typeof text !== 'string') return '';
+  const limit = Number.isFinite(maxLen) ? Math.max(2, Math.floor(maxLen)) : 80;
   const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > maxLen ? `${flat.slice(0, maxLen - 1).trimEnd()}…` : flat;
+  return flat.length > limit ? `${sliceUtf16Safe(flat, limit - 1).trimEnd()}…` : flat;
 }
 
 /**
@@ -165,16 +181,21 @@ function clipExcerpt(text: string, maxLen = 80): string {
  * per workspace `AGENTS.md`: em/en-dashes, middle-dot chains, colon splits, and single-quoted buzzwords.
  */
 export function sanitizeEditorialTitle(rawTitle: string): SanitizedTitleResult {
+  if (typeof rawTitle !== 'string') return { text: '', cleaned: false, issues: [] };
   const original = rawTitle.trim();
   if (!original) return { text: '', cleaned: false, issues: [] };
 
   const issues: string[] = [];
   let next = original;
 
-  if (/[—–]/.test(next)) {
+  if (/[—–]/.test(next) || ASCII_EM_DASH_RE.test(next)) {
     issues.push('긴 대시 제거');
     // Preserve compact numeric en-dash ranges (e.g. 2018–2026 -> 2018-2026) while replacing decorative dashes with spaces
-    next = next.replace(/(\d)[–](\d)/g, '$1-$2').replace(/\s*[—–]\s*/g, ' ');
+    next = next
+      .replace(/(\d)[–](\d)/g, '$1-$2')
+      .replace(/\s*[—–]\s*/g, ' ')
+      .replace(/\s+--\s+/g, ' ')
+      .replace(/^--\s+|\s+--$/g, '');
   }
 
   if (SINGLE_QUOTE_EMPHASIS_RE.test(next)) {
@@ -209,16 +230,19 @@ export function enforceEditorialTitleStyle(
   rawSuggestions: readonly string[],
   warnings: string[],
 ): { title: string; titleSuggestions: string[] } {
-  const mainRes = sanitizeEditorialTitle(rawTitle);
+  const safeWarnings = Array.isArray(warnings) ? warnings : [];
+  const safeRawTitle = typeof rawTitle === 'string' ? rawTitle : '';
+  const safeSuggestions: readonly string[] = Array.isArray(rawSuggestions) ? rawSuggestions : [];
+  const mainRes = sanitizeEditorialTitle(safeRawTitle);
   if (mainRes.cleaned) {
-    warnings.push(`AI 문체 기호 자동 정리(제목): ${mainRes.issues.join(', ')}`);
+    safeWarnings.push(`AI 문체 기호 자동 정리(제목): ${mainRes.issues.join(', ')}`);
   }
 
   const seen = new Set<string>();
   const cleanedSuggestions: string[] = [];
   let cleanedSuggestionCount = 0;
 
-  for (const s of rawSuggestions) {
+  for (const s of safeSuggestions) {
     const res = sanitizeEditorialTitle(s);
     if (!res.text) continue;
     if (res.cleaned) cleanedSuggestionCount += 1;
@@ -229,26 +253,26 @@ export function enforceEditorialTitleStyle(
   }
 
   if (cleanedSuggestionCount > 0) {
-    warnings.push(`AI 문체 기호 자동 정리(제목 후보 ${cleanedSuggestionCount}건)`);
+    safeWarnings.push(`AI 문체 기호 자동 정리(제목 후보 ${cleanedSuggestionCount}건)`);
   }
 
   if (
     cleanedSuggestions.length >= 2 &&
     cleanedSuggestions.every((s) => REPETITIVE_TRIED_ENDING_RE.test(s))
   ) {
-    warnings.push("제목 후보가 모두 '~해봤다' 어미로 반복됨 — 다양한 어투 점검 권장");
+    safeWarnings.push("제목 후보가 모두 '~해봤다' 어미로 반복됨 — 다양한 어투 점검 권장");
   }
 
-  const allCheckedTitles = [mainRes.text || rawTitle.trim(), ...cleanedSuggestions].filter(Boolean);
+  const allCheckedTitles = [mainRes.text || safeRawTitle.trim(), ...cleanedSuggestions].filter(Boolean);
   if (allCheckedTitles.some((t) => AI_PREVIEW_SLOP_RE.test(t) || TRANSLATED_REAL_EMPHASIS_RE.test(t))) {
-    warnings.push("제목·후보에 AI 예고체('~짚어본다/살펴본다') 또는 번역투 강조어('진짜 이유/다른 점') 감지");
+    safeWarnings.push("제목·후보에 AI 예고체('~짚어본다/살펴본다') 또는 번역투 강조어('진짜 이유/다른 점') 감지");
   }
   if (allCheckedTitles.some((t) => GRANDIOSE_COLUMN_CLICHE_RE.test(t))) {
-    warnings.push("제목·후보에 거창한 칼럼 상투어('공식이 깨졌다/신호탄/판도가 바뀌었다') 감지");
+    safeWarnings.push("제목·후보에 거창한 칼럼 상투어('공식이 깨졌다/신호탄/판도가 바뀌었다') 감지");
   }
 
   return {
-    title: mainRes.text || rawTitle.trim(),
+    title: mainRes.text || safeRawTitle.trim(),
     titleSuggestions: cleanedSuggestions,
   };
 }
@@ -258,6 +282,9 @@ export function enforceEditorialTitleStyle(
  * Returns structured violations and penalty score usable both as runtime warnings and hard gates.
  */
 export function auditEditorialStyle(input: EditorialStyleAuditInput): EditorialStyleAudit {
+  if (!input || typeof input !== 'object') {
+    return { passed: true, penalty: 0, highSeverityCount: 0, violations: [] };
+  }
   const violations: EditorialStyleViolation[] = [];
   const push = (
     ruleId: EditorialStyleRuleId,
@@ -277,15 +304,23 @@ export function auditEditorialStyle(input: EditorialStyleAuditInput): EditorialS
     });
   };
 
+  const safeStr = (val: unknown): string => (typeof val === 'string' ? val : '');
+  const safeArr = (val: unknown): readonly string[] => (Array.isArray(val) ? val : []);
+
   const titleFields: Array<{
     field: string;
     text: string;
     isPrimaryTitle?: boolean;
     isIssueTitle?: boolean;
   }> = [
-    { field: 'title', text: input.title, isPrimaryTitle: true },
-    ...(input.titleSuggestions ?? []).map((t, i) => ({ field: `titleSuggestions[${i}]`, text: t })),
-    ...(input.issueTitle ? [{ field: 'issueNode.title', text: input.issueTitle, isIssueTitle: true }] : []),
+    { field: 'title', text: safeStr(input.title), isPrimaryTitle: true },
+    ...safeArr(input.titleSuggestions).map((t, i) => ({
+      field: `titleSuggestions[${i}]`,
+      text: safeStr(t),
+    })),
+    ...(typeof input.issueTitle === 'string' && input.issueTitle
+      ? [{ field: 'issueNode.title', text: input.issueTitle, isIssueTitle: true }]
+      : []),
   ];
 
   for (const tf of titleFields) {
@@ -354,21 +389,33 @@ export function auditEditorialStyle(input: EditorialStyleAuditInput): EditorialS
   }
 
   const proseFields: Array<{ field: string; text: string; allowDanglingCheck?: boolean }> = [
-    ...(input.sourceFactSummary ? [{ field: 'sourceFactSummary', text: input.sourceFactSummary }] : []),
-    ...(input.surfaceNews ? [{ field: 'surfaceNews', text: input.surfaceNews }] : []),
-    ...(input.hiddenMechanism ? [{ field: 'hiddenMechanism', text: input.hiddenMechanism }] : []),
-    ...(input.secondOrderImpact ? [{ field: 'secondOrderImpact', text: input.secondOrderImpact }] : []),
-    ...(input.counterScenario ? [{ field: 'counterScenario', text: input.counterScenario }] : []),
-    ...(input.issueSummary ? [{ field: 'issueNode.summary', text: input.issueSummary }] : []),
-    ...(input.factBullets ?? []).map((t, i) => ({ field: `factBullets[${i}]`, text: t })),
-    ...(input.biasQuestions ?? []).map((t, i) => ({
+    ...(typeof input.sourceFactSummary === 'string' && input.sourceFactSummary
+      ? [{ field: 'sourceFactSummary', text: input.sourceFactSummary }]
+      : []),
+    ...(typeof input.surfaceNews === 'string' && input.surfaceNews
+      ? [{ field: 'surfaceNews', text: input.surfaceNews }]
+      : []),
+    ...(typeof input.hiddenMechanism === 'string' && input.hiddenMechanism
+      ? [{ field: 'hiddenMechanism', text: input.hiddenMechanism }]
+      : []),
+    ...(typeof input.secondOrderImpact === 'string' && input.secondOrderImpact
+      ? [{ field: 'secondOrderImpact', text: input.secondOrderImpact }]
+      : []),
+    ...(typeof input.counterScenario === 'string' && input.counterScenario
+      ? [{ field: 'counterScenario', text: input.counterScenario }]
+      : []),
+    ...(typeof input.issueSummary === 'string' && input.issueSummary
+      ? [{ field: 'issueNode.summary', text: input.issueSummary }]
+      : []),
+    ...safeArr(input.factBullets).map((t, i) => ({ field: `factBullets[${i}]`, text: safeStr(t) })),
+    ...safeArr(input.biasQuestions).map((t, i) => ({
       field: `biasQuestions[${i}]`,
-      text: t,
+      text: safeStr(t),
       allowDanglingCheck: true,
     })),
-    ...(input.checkpointCandidates ?? []).map((t, i) => ({
+    ...safeArr(input.checkpointCandidates).map((t, i) => ({
       field: `checkpointCandidates[${i}]`,
-      text: t,
+      text: safeStr(t),
       allowDanglingCheck: true,
     })),
   ];
@@ -456,8 +503,9 @@ export function auditEditorialStyle(input: EditorialStyleAuditInput): EditorialS
     }
   }
 
-  for (const [idx, header] of (input.tableHeaders ?? []).entries()) {
-    if (COLLOQUIAL_TABLE_HEADER_RE.test(header.trim())) {
+  for (const [idx, rawHeader] of safeArr(input.tableHeaders).entries()) {
+    const header = safeStr(rawHeader);
+    if (header && COLLOQUIAL_TABLE_HEADER_RE.test(header.trim())) {
       push(
         'colloquial_table_header',
         `comparisonTableDraft.headers[${idx}]`,

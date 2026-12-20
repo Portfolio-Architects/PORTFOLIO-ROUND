@@ -121,6 +121,10 @@ const CHART_META_KEYS = new Set([
   'type',
   'title',
   'unit',
+  'unit_left',
+  'left_unit',
+  'unit_right',
+  'right_unit',
   'note',
   'source',
   'series',
@@ -216,10 +220,19 @@ export function locateChartSelection(
     for (const ln of lines) {
       const colonIdx = ln.text.indexOf(':');
       if (colonIdx <= 0) continue;
-      if (ln.text.slice(0, colonIdx).trim().toLowerCase() !== targetMetaKey) continue;
+      const lineKey = ln.text.slice(0, colonIdx).trim().toLowerCase();
+      const matchesMetaKey =
+        targetMetaKey === 'unit'
+          ? lineKey === 'unit' ||
+            lineKey === 'unit_left' ||
+            lineKey === 'left_unit' ||
+            lineKey === 'unit_right' ||
+            lineKey === 'right_unit'
+          : lineKey === targetMetaKey;
+      if (!matchesMetaKey) continue;
       const valStart = colonIdx + 1;
       const valText = ln.text.slice(valStart);
-      if (targetMetaKey === 'note' && isAlt) {
+      if ((targetMetaKey === 'note' || targetMetaKey === 'center') && isAlt) {
         const altMatch = /\|\s*alt\s*=\s*(.*)$/i.exec(valText);
         if (altMatch) {
           const altRel = valText.indexOf(altMatch[1]!, altMatch.index);
@@ -357,8 +370,8 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
     loopNodes: [],
   };
 
-  const lines = (rawBody || '')
-    .split(/\r?\n/)
+  const lines = (typeof rawBody === 'string' ? rawBody : '')
+    .split(/\r\n|\r|\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith('#'));
 
@@ -557,90 +570,116 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
  * Serializes a structured chart draft back into clean ```chart DSL lines (body only, without fences).
  */
 export function serializeChartBlockFromEditor(draft: EditableChartDraft): string {
+  const clean = (v?: string): string =>
+    (typeof v === 'string' ? v : '')
+      .replace(/\r\n|\r|\n/g, ' ')
+      .replace(/`{3,}/g, "'''")
+      .trim();
+  const cleanPipeVal = (v?: string): string => clean(v).replace(/\|/g, '/').trim();
+  const cleanRowLabel = (v?: string): string => {
+    const base = cleanPipeVal(v).replace(/:/g, ' ').replace(/^#+/, '').trim();
+    return base && CHART_META_KEYS.has(base.toLowerCase()) ? `${base} 항목` : base;
+  };
+  const cleanSeriesLabel = (v?: string): string => cleanPipeVal(v).replace(/,/g, ' ').trim();
+  const safeType: EditableChartType =
+    draft.type === 'bar' ||
+    draft.type === 'line' ||
+    draft.type === 'multi-line' ||
+    draft.type === 'log-bar' ||
+    draft.type === 'loop'
+      ? draft.type
+      : 'bar';
+  const safeSeries = Array.isArray(draft.series) ? draft.series : [];
+  const safePoints = Array.isArray(draft.points) ? draft.points : [];
+  const safeLoopNodes = Array.isArray(draft.loopNodes) ? draft.loopNodes : [];
+  const safeModes = Array.isArray(draft.modes) ? draft.modes : ['', ''];
   const out: string[] = [];
-  out.push(`type: ${draft.type}`);
-  if (draft.title.trim()) out.push(`title: ${draft.title.trim()}`);
-  if (draft.type !== 'loop' && draft.unit.trim()) out.push(`unit: ${draft.unit.trim()}`);
-  if (draft.type === 'multi-line' && draft.unitRight.trim()) {
-    out.push(`unit_right: ${draft.unitRight.trim()}`);
+  out.push(`type: ${safeType}`);
+  if (clean(draft.title)) out.push(`title: ${clean(draft.title)}`);
+  if (safeType !== 'loop' && clean(draft.unit)) out.push(`unit: ${clean(draft.unit)}`);
+  if (safeType === 'multi-line' && clean(draft.unitRight)) {
+    out.push(`unit_right: ${clean(draft.unitRight)}`);
   }
 
-  if (draft.type === 'multi-line' && draft.series.length >= 2) {
-    const seriesStr = draft.series
-      .map((s) => `${s.label.trim()} | tone=${s.tone}${s.axis === 'right' ? ' | axis=right' : ''}`)
+  if (safeType === 'multi-line' && safeSeries.length >= 2) {
+    const seriesStr = safeSeries
+      .map(
+        (s) =>
+          `${cleanSeriesLabel(s.label)} | tone=${VALID_TONES.has(s.tone) ? s.tone : 'primary'}${s.axis === 'right' ? ' | axis=right' : ''}`,
+      )
       .join(', ');
     out.push(`series: ${seriesStr}`);
   }
 
-  if (draft.baselineValue.trim()) {
-    const bLine = draft.baselineLabel.trim()
-      ? `${draft.baselineValue.trim()} | label=${draft.baselineLabel.trim()}`
-      : draft.baselineValue.trim();
+  if (cleanPipeVal(draft.baselineValue)) {
+    const bLine = cleanPipeVal(draft.baselineLabel)
+      ? `${cleanPipeVal(draft.baselineValue)} | label=${cleanPipeVal(draft.baselineLabel)}`
+      : cleanPipeVal(draft.baselineValue);
     out.push(`baseline: ${bLine}`);
   }
 
-  if (draft.type === 'loop') {
-    if (draft.center.trim() || draft.altCenter.trim()) {
-      const cLine = draft.altCenter.trim()
-        ? `${draft.center.trim() || '순환'} | alt=${draft.altCenter.trim()}`
-        : draft.center.trim();
+  if (safeType === 'loop') {
+    if (cleanPipeVal(draft.center) || cleanPipeVal(draft.altCenter)) {
+      const cLine = cleanPipeVal(draft.altCenter)
+        ? `${cleanPipeVal(draft.center) || '순환'} | alt=${cleanPipeVal(draft.altCenter)}`
+        : cleanPipeVal(draft.center);
       out.push(`center: ${cLine}`);
     }
-    if (draft.modes[0].trim() && draft.modes[1].trim()) {
-      out.push(`modes: ${draft.modes[0].trim()}, ${draft.modes[1].trim()}`);
+    if (cleanSeriesLabel(safeModes[0]) && cleanSeriesLabel(safeModes[1])) {
+      out.push(`modes: ${cleanSeriesLabel(safeModes[0])}, ${cleanSeriesLabel(safeModes[1])}`);
     }
-    if (draft.externalLabel.trim()) {
-      const extParts = [draft.externalLabel.trim()];
-      if (draft.externalDesc.trim()) extParts.push(draft.externalDesc.trim());
-      if (draft.externalStatus.trim()) extParts.push(`status=${draft.externalStatus.trim()}`);
-      if (draft.externalAltStatus.trim()) {
-        extParts.push(`alt_status=${draft.externalAltStatus.trim()}`);
+    if (cleanPipeVal(draft.externalLabel)) {
+      const extParts = [cleanPipeVal(draft.externalLabel)];
+      if (cleanPipeVal(draft.externalDesc)) extParts.push(cleanPipeVal(draft.externalDesc));
+      if (cleanPipeVal(draft.externalStatus)) extParts.push(`status=${cleanPipeVal(draft.externalStatus)}`);
+      if (cleanPipeVal(draft.externalAltStatus)) {
+        extParts.push(`alt_status=${cleanPipeVal(draft.externalAltStatus)}`);
       }
-      if (draft.externalArrow?.trim()) extParts.push(`arrow=${draft.externalArrow.trim()}`);
-      if (draft.externalAltArrow?.trim()) {
-        extParts.push(`alt_arrow=${draft.externalAltArrow.trim()}`);
+      if (cleanPipeVal(draft.externalArrow)) extParts.push(`arrow=${cleanPipeVal(draft.externalArrow)}`);
+      if (cleanPipeVal(draft.externalAltArrow)) {
+        extParts.push(`alt_arrow=${cleanPipeVal(draft.externalAltArrow)}`);
       }
       out.push(`external: ${extParts.join(' | ')}`);
     }
-    for (const node of draft.loopNodes) {
-      if (!node.title.trim() || !node.desc.trim()) continue;
-      const parts = [node.desc.trim()];
-      if (node.tag.trim()) parts.push(`tag=${node.tag.trim()}`);
-      if (node.tone) parts.push(`tone=${node.tone}`);
-      if (node.arrow.trim()) parts.push(`arrow=${node.arrow.trim()}`);
-      if (node.altTag.trim()) parts.push(`alt_tag=${node.altTag.trim()}`);
-      if (node.altDesc.trim()) parts.push(`alt_desc=${node.altDesc.trim()}`);
-      if (node.altArrow.trim()) parts.push(`alt_arrow=${node.altArrow.trim()}`);
-      if (node.altTone) parts.push(`alt_tone=${node.altTone}`);
-      out.push(`${node.title.trim()}: ${parts.join(' | ')}`);
+    for (const node of safeLoopNodes) {
+      if (!cleanRowLabel(node.title) || !cleanPipeVal(node.desc)) continue;
+      const parts = [cleanPipeVal(node.desc)];
+      if (cleanPipeVal(node.tag)) parts.push(`tag=${cleanPipeVal(node.tag)}`);
+      if (VALID_TONES.has(node.tone)) parts.push(`tone=${node.tone}`);
+      if (cleanPipeVal(node.arrow)) parts.push(`arrow=${cleanPipeVal(node.arrow)}`);
+      if (cleanPipeVal(node.altTag)) parts.push(`alt_tag=${cleanPipeVal(node.altTag)}`);
+      if (cleanPipeVal(node.altDesc)) parts.push(`alt_desc=${cleanPipeVal(node.altDesc)}`);
+      if (cleanPipeVal(node.altArrow)) parts.push(`alt_arrow=${cleanPipeVal(node.altArrow)}`);
+      if (node.altTone && VALID_TONES.has(node.altTone)) parts.push(`alt_tone=${node.altTone}`);
+      out.push(`${cleanRowLabel(node.title)}: ${parts.join(' | ')}`);
     }
-  } else if (draft.type === 'multi-line') {
-    for (const pt of draft.points) {
-      if (!pt.label.trim()) continue;
-      const vals = (pt.values ?? [pt.value]).map((v) => v.trim() || '-');
-      out.push(`${pt.label.trim()}: ${vals.join(' | ')}`);
+  } else if (safeType === 'multi-line') {
+    for (const pt of safePoints) {
+      if (!cleanRowLabel(pt.label)) continue;
+      const vals = (Array.isArray(pt.values) ? pt.values : [pt.value]).map((v) => cleanPipeVal(v) || '-');
+      out.push(`${cleanRowLabel(pt.label)}: ${vals.join(' | ')}`);
     }
   } else {
-    for (const pt of draft.points) {
-      if (!pt.label.trim() || !pt.value.trim()) continue;
-      const parts = [pt.value.trim()];
-      if (pt.badge?.trim()) parts.push(`badge=${pt.badge.trim()}`);
-      if (pt.sub?.trim()) parts.push(`sub=${pt.sub.trim()}`);
-      if (pt.display?.trim()) parts.push(`display=${pt.display.trim()}`);
-      if (pt.tone) parts.push(`tone=${pt.tone}`);
-      if (pt.group?.trim()) parts.push(`group=${pt.group.trim()}`);
-      out.push(`${pt.label.trim()}: ${parts.join(' | ')}`);
+    for (const pt of safePoints) {
+      if (!cleanRowLabel(pt.label) || !cleanPipeVal(pt.value)) continue;
+      const parts = [cleanPipeVal(pt.value)];
+      if (cleanPipeVal(pt.badge)) parts.push(`badge=${cleanPipeVal(pt.badge)}`);
+      if (cleanPipeVal(pt.sub)) parts.push(`sub=${cleanPipeVal(pt.sub)}`);
+      if (cleanPipeVal(pt.display)) parts.push(`display=${cleanPipeVal(pt.display)}`);
+      if (pt.tone && VALID_TONES.has(pt.tone)) parts.push(`tone=${pt.tone}`);
+      if (cleanPipeVal(pt.group)) parts.push(`group=${cleanPipeVal(pt.group)}`);
+      out.push(`${cleanRowLabel(pt.label)}: ${parts.join(' | ')}`);
     }
   }
 
-  if (draft.note.trim() || draft.altNote.trim()) {
+  if (cleanPipeVal(draft.note) || cleanPipeVal(draft.altNote)) {
     const noteLine =
-      draft.type === 'loop' && draft.altNote.trim()
-        ? `${draft.note.trim()} | alt=${draft.altNote.trim()}`
-        : draft.note.trim();
+      safeType === 'loop' && cleanPipeVal(draft.altNote)
+        ? `${cleanPipeVal(draft.note)} | alt=${cleanPipeVal(draft.altNote)}`
+        : cleanPipeVal(draft.note);
     if (noteLine) out.push(`note: ${noteLine}`);
   }
-  if (draft.source.trim()) out.push(`source: ${draft.source.trim()}`);
+  if (clean(draft.source)) out.push(`source: ${clean(draft.source)}`);
 
   return out.join('\n');
 }

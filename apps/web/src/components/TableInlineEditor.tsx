@@ -1,4 +1,10 @@
 import { useState } from 'react';
+import {
+  INLINE_EDIT_TABS_TABLE,
+  INLINE_RAW_TEXTAREA_CLASS,
+  InlineEditFooter,
+  InlineEditorTabsHeader,
+} from './InlineCommentEditorUi.js';
 import { serializeMarkdownTable } from '../lib/inline-markdown-patch.js';
 interface TableInlineEditorProps {
   initialRawTable: string;
@@ -43,49 +49,13 @@ export function TableInlineEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-[var(--ink-primary)]">표 수정</span>
-          <div
-            role="tablist"
-            className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'grid'}
-              onClick={() => handleSwitchMode('grid')}
-              className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                mode === 'grid'
-                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              셀 편집
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'raw'}
-              onClick={() => handleSwitchMode('raw')}
-              className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                mode === 'raw'
-                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              원문
-            </button>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-        >
-          닫기
-        </button>
-      </div>
+      <InlineEditorTabsHeader
+        title="표 수정"
+        tabs={INLINE_EDIT_TABS_TABLE}
+        activeTab={mode}
+        onSelectTab={handleSwitchMode}
+        onCancel={onCancel}
+      />
 
       {error && (
         <p className="text-xs font-semibold text-[var(--semantic-pressure)]">{error}</p>
@@ -168,51 +138,20 @@ export function TableInlineEditor({
             value={rawTable}
             onChange={(e) => setRawTable(e.target.value)}
             aria-label="표 마크다운 원문"
-            className="font-mono-num w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] p-2.5 text-[16px] leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
+            className={INLINE_RAW_TEXTAREA_CLASS}
           />
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-        <div className="flex items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)] select-none">
-            <input
-              type="checkbox"
-              checked={learnStyle}
-              onChange={(e) => setLearnStyle(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--brand-coral)]"
-            />
-            <span>문체 학습</span>
-          </label>
-          <input
-            type="text"
-            maxLength={120}
-            value={editReason}
-            onChange={(e) => setEditReason(e.target.value)}
-            placeholder="메모 (선택)"
-            className="w-28 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-1 text-[16px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-36 sm:text-[11px]"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            data-testid="inline-comment-apply"
-            disabled={saving}
-            onClick={handleApplyClick}
-            className="rounded-lg bg-[var(--brand-coral)] px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {saving ? '저장 중...' : '적용'}
-          </button>
-        </div>
-      </div>
+      <InlineEditFooter
+        learnStyle={learnStyle}
+        editReason={editReason}
+        saving={saving}
+        onLearnChange={setLearnStyle}
+        onReasonChange={setEditReason}
+        onCancel={onCancel}
+        onApply={handleApplyClick}
+      />
     </div>
   );
 }

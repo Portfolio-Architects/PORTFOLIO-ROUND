@@ -1,12 +1,20 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildGoogleAuthHeaders,
   createSignedJwtAssertion,
   describeCredentialIdentity,
   fetchGoogleAccessToken,
   GA4_READONLY_SCOPE,
   GSC_READONLY_SCOPE,
   loadAnalyticsCredentials,
+  readResponseTextBounded,
+  redactSecrets,
+  sliceUtf16Safe,
+  validateGoogleOAuthUrl,
   type GoogleServiceAccountCredentials,
 } from '../../../scripts/analytics/google-auth.js';
 import {
@@ -14,16 +22,19 @@ import {
   classifyGa4TechRowAnomalies,
   collectRoundGa4Summary,
   discoverGa4Properties,
+  runGa4Report,
   selectPreferredGa4Property,
 } from '../../../scripts/analytics/ga4-client.js';
 import {
   collectRoundGscSummary,
   computeGscDateRange,
   discoverSearchConsoleSites,
+  querySearchAnalytics,
   selectPreferredGscSite,
 } from '../../../scripts/analytics/gsc-client.js';
 import {
   formatHumanReport,
+  loadDotEnvIfPresent,
   parseCliArgs,
   runRemoteAnalytics,
 } from '../../../scripts/analytics/cli.js';
@@ -723,5 +734,602 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     const formatted = formatHumanReport(result);
     expect(formatted).toContain('NO ACCESS');
     expect(formatted).toContain('sc-domain:roundfolio.net');
+  });
+
+  it('hardens GSC hostname matching, non-finite date windows, and GA4 traffic quality non-finite metrics (RSI Cycle 23)', () => {
+    // Lookalike hostname containing preferredDomain as a substring must NOT be preferred over real host
+    const selected = selectPreferredGscSite(
+      [
+        { siteUrl: 'https://roundfolio.net.evil.example/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.roundfolio.net/', permissionLevel: 'siteOwner' },
+      ],
+      'roundfolio.net',
+    );
+    expect(selected?.siteUrl).toBe('https://www.roundfolio.net/');
+
+    // Non-finite days must default cleanly to 28 days instead of producing NaN-NaN-NaN
+    const range = computeGscDateRange(Number.NaN, new Date('2026-12-20T00:00:00.000Z'));
+    expect(range).toEqual({ startDate: '2026-11-21', endDate: '2026-12-18' });
+
+    // Non-finite/negative GA4 metrics must never poison rates into NaN
+    const quality = buildGa4TrafficQualityAnalysis(
+      {
+        activeUsers: Number.NaN,
+        sessions: Number.NaN,
+        screenPageViews: 0,
+        engagedSessions: -5,
+        engagementRate: Number.NaN,
+        averageSessionDurationSec: Number.NaN,
+        userEngagementDurationSec: Number.NaN,
+      },
+      [
+        {
+          country: 'United States',
+          deviceCategory: 'desktop',
+          operatingSystem: '(not set)',
+          browser: '(not set)',
+          screenResolution: '800x600',
+          language: 'English',
+          activeUsers: Number.NaN,
+          sessions: 4,
+          engagedSessions: 0,
+          screenPageViews: 4,
+          userEngagementDurationSec: 0,
+        },
+      ],
+    );
+    expect(quality.trafficQuality.totalSessions).toBe(4);
+    expect(quality.trafficQuality.suspectedBotSessions).toBe(4);
+    expect(quality.trafficQuality.suspectedBotShare).toBe(1);
+    expect(Number.isFinite(quality.trafficQuality.humanLikelyEngagedRate)).toBe(true);
+    expect(Number.isFinite(quality.engaged.avgEngagementPerEngagedSessionSec)).toBe(true);
+  });
+
+  it('rejects untrusted OAuth endpoints, redacts leaked secrets, and guards NaN days/metrics (RSI Cycle 77)', async () => {
+    // Untrusted token_uri / auth_uri must be rejected to prevent secret exfiltration
+    expect(() =>
+      loadAnalyticsCredentials({
+        repoRoot: process.cwd(),
+        keyJson: JSON.stringify({
+          type: 'authorized_user',
+          client_id: '123.apps.googleusercontent.com',
+          client_secret: 'secret-val',
+          refresh_token: '1//refresh',
+          token_uri: 'https://evil.attacker.example/steal',
+        }),
+      }),
+    ).toThrow(/untrusted host/i);
+
+    expect(() =>
+      parseDesktopOAuthClientJson({
+        installed: {
+          client_id: '123.apps.googleusercontent.com',
+          client_secret: 'secret-val',
+          auth_uri: 'https://evil.attacker.example/auth',
+        },
+      }),
+    ).toThrow(/untrusted host/i);
+
+    expect(() =>
+      validateGoogleOAuthUrl('https://user:pass@oauth2.googleapis.com/token', 'https://oauth2.googleapis.com/token', 'token_uri'),
+    ).toThrow(/untrusted host/i);
+
+    // OAuth & API errors redact reflected secrets
+    await expect(
+      fetchGoogleAccessToken({
+        credentials: {
+          kind: 'authorized_user',
+          clientId: 'cid',
+          clientSecret: 'super-secret-oauth-999',
+          refreshToken: '1//refresh-secret-token',
+          tokenUri: 'https://oauth2.googleapis.com/token',
+        },
+        scopes: [GA4_READONLY_SCOPE],
+        fetchImpl: async () =>
+          new Response('bad client_secret=super-secret-oauth-999 refresh=1//refresh-secret-token', {
+            status: 400,
+          }),
+      }),
+    ).rejects.toThrow(/\[REDACTED\]/);
+
+    try {
+      await discoverGa4Properties('ya29.super-secret-ga4-tok', async () =>
+        new Response('invalid token ya29.super-secret-ga4-tok', { status: 401 }),
+      );
+      expect.unreachable('discoverGa4Properties should have rejected');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain('ya29.super-secret-ga4-tok');
+      expect(msg).toContain('[REDACTED]');
+    }
+
+    // NaN days in GA4 and GSC summary helpers fall back cleanly to 28 instead of NaNdaysAgo
+    let capturedGa4StartDate = '';
+    const ga4NanDays = await collectRoundGa4Summary({
+      accessToken: 'tok',
+      propertyId: '545224328',
+      days: Number.NaN,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dateRanges?: Array<{ startDate?: string }>;
+        };
+        if (!capturedGa4StartDate) capturedGa4StartDate = body.dateRanges?.[0]?.startDate ?? '';
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(ga4NanDays.days).toBe(28);
+    expect(capturedGa4StartDate).toBe('28daysAgo');
+
+    // Blank siteUrl is rejected in querySearchAnalytics and non-finite GSC totals are sanitized
+    await expect(
+      querySearchAnalytics('tok', '   ', { startDate: '2026-12-01', endDate: '2026-12-07' }),
+    ).rejects.toThrow(/must not be empty/i);
+
+    const gscNanSummary = await collectRoundGscSummary({
+      accessToken: 'tok',
+      siteUrl: '  sc-domain:roundfolio.net  ',
+      days: Number.NaN,
+      now: new Date('2026-12-16T00:00:00Z'),
+      fetchImpl: async () =>
+        makeJsonResponse({
+          rows: [{ clicks: Number.NaN, impressions: -10, ctr: Number.POSITIVE_INFINITY, position: -3 }],
+        }),
+    });
+    expect(gscNanSummary.days).toBe(28);
+    expect(gscNanSummary.siteUrl).toBe('sc-domain:roundfolio.net');
+    expect(gscNanSummary.totals).toEqual({ clicks: 0, impressions: 0, ctr: 0, position: 0 });
+
+    // Direct call to classifyGa4TechRowAnomalies guards NaN numeric fields cleanly
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Linux',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'English',
+        activeUsers: Number.NaN,
+        sessions: Number.NaN,
+        engagedSessions: Number.NaN,
+        screenPageViews: 1,
+        userEngagementDurationSec: Number.NaN,
+      }),
+    ).toEqual([]);
+
+    // CLI supports --flag=value form and loadDotEnvIfPresent strips BOM/export/comments & blocks __proto__
+    expect(parseCliArgs(['--days=14', '--property=545224328', '--site=sc-domain:roundfolio.net'])).toEqual({
+      days: 14,
+      checkOnly: false,
+      ga4Only: false,
+      gscOnly: false,
+      json: false,
+      propertyId: '545224328',
+      siteUrl: 'sc-domain:roundfolio.net',
+    });
+
+    const envDir = fs.mkdtempSync(path.join(os.tmpdir(), 'analytics-dotenv-test-'));
+    const envKey = 'ROUND_TEST_CYCLE77_ANALYTICS_KEY';
+    const prevVal = process.env[envKey];
+    delete process.env[envKey];
+    try {
+      fs.writeFileSync(
+        path.join(envDir, '.env'),
+        `\uFEFFexport ${envKey}=hello_world # inline comment\n__proto__=polluted\n`,
+        'utf8',
+      );
+      loadDotEnvIfPresent(envDir);
+      expect(process.env[envKey]).toBe('hello_world');
+      expect(Object.prototype.hasOwnProperty.call(process.env, '__proto__')).toBe(false);
+    } finally {
+      if (prevVal === undefined) {
+        delete process.env[envKey];
+      } else {
+        process.env[envKey] = prevVal;
+      }
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  it('prevents 90-day daily truncation, flag swallowing, CRLF auth headers, invalid GSC dates/paths, and malformed GA4 rows (RSI Cycle 84)', async () => {
+    // 1. GA4 & GSC daily time-series limits scale with `days > 90` instead of silently truncating at 90
+    let ga4DailyLimit = 0;
+    await collectRoundGa4Summary({
+      accessToken: 'tok',
+      propertyId: '545224328',
+      days: 180,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: Array<{ name: string }>;
+          limit?: number;
+        };
+        if (body.dimensions?.[0]?.name === 'date') {
+          ga4DailyLimit = body.limit ?? 0;
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(ga4DailyLimit).toBeGreaterThanOrEqual(180);
+
+    let gscDailyLimit = 0;
+    await collectRoundGscSummary({
+      accessToken: 'tok',
+      siteUrl: 'sc-domain:roundfolio.net',
+      days: 180,
+      now: new Date('2026-12-16T00:00:00Z'),
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: string[];
+          rowLimit?: number;
+        };
+        if (body.dimensions?.[0] === 'date') {
+          gscDailyLimit = body.rowLimit ?? 0;
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(gscDailyLimit).toBeGreaterThanOrEqual(180);
+
+    // 2. parseCliArgs does not consume a following `--flag` as the value of --days/--property/--site
+    expect(parseCliArgs(['--days', '--json', '--property', '--check', '--site', '--ga4-only'])).toEqual({
+      days: 28,
+      checkOnly: true,
+      ga4Only: true,
+      gscOnly: false,
+      json: true,
+      propertyId: undefined,
+      siteUrl: undefined,
+    });
+
+    // 3. Auth header validation, Bearer redaction, UTF-16 safe slicing, array/NUL credential guards, and NaN JWT iat
+    expect(() => buildGoogleAuthHeaders('tok\r\nX-Inject: 1')).toThrow(/Invalid Google OAuth access token/);
+    expect(() => buildGoogleAuthHeaders('tok', 'proj\nBad: 1')).toThrow(/Invalid Google quota project ID/);
+    expect(redactSecrets('Authorization: Bearer super-secret-tok', [])).toBe('Authorization: Bearer [REDACTED]');
+    expect(sliceUtf16Safe('abc🚀def', 4)).toBe('abc');
+    expect(sliceUtf16Safe('abc🚀def', 5)).toBe('abc🚀');
+
+    expect(() =>
+      loadAnalyticsCredentials({ repoRoot: process.cwd(), keyJson: '[]' }),
+    ).toThrow(/expected an object/i);
+    expect(() =>
+      loadAnalyticsCredentials({ repoRoot: process.cwd(), keyPath: 'bad\0path.json' }),
+    ).toThrow(/NUL byte/i);
+    expect(() => parseDesktopOAuthClientJson([])).toThrow(/must be an object/i);
+
+    const { credentials } = createEphemeralRsaCredentials();
+    const jwtWithNanNow = createSignedJwtAssertion({
+      credentials,
+      scopes: [GA4_READONLY_SCOPE],
+      nowSeconds: Number.NaN,
+    });
+    const jwtPayload = JSON.parse(
+      Buffer.from(jwtWithNanNow.split('.')[1]!, 'base64url').toString('utf8'),
+    ) as { iat: number; exp: number };
+    expect(Number.isFinite(jwtPayload.iat)).toBe(true);
+    expect(jwtPayload.exp - jwtPayload.iat).toBe(3600);
+
+    // 4. GSC guards Invalid Date, empty preferredDomain, and path-traversal/control siteUrl
+    const invalidDateRange = computeGscDateRange(7, new Date('not-a-date'));
+    expect(invalidDateRange.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(invalidDateRange.endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(
+      selectPreferredGscSite(
+        [{ siteUrl: 'https://first.example/', permissionLevel: 'siteOwner' }],
+        '   ',
+      )?.siteUrl,
+    ).toBe('https://first.example/');
+    await expect(
+      querySearchAnalytics('tok', '..', { startDate: '2026-12-01', endDate: '2026-12-07' }),
+    ).rejects.toThrow(/Invalid Search Console siteUrl/);
+
+    // 5. GA4 traffic quality guards undefined string fields, clamps engagementRate <= 1, and sorts deterministically
+    const malformedRow = {
+      country: undefined,
+      deviceCategory: undefined,
+      operatingSystem: undefined,
+      browser: undefined,
+      screenResolution: undefined,
+      language: undefined,
+      activeUsers: 2,
+      sessions: 2,
+      engagedSessions: 0,
+      screenPageViews: 2,
+      userEngagementDurationSec: 0,
+    } as unknown as Parameters<typeof classifyGa4TechRowAnomalies>[0];
+    expect(classifyGa4TechRowAnomalies(malformedRow)).toEqual([
+      'missing_client_metadata',
+      'non_kr_zero_engagement',
+    ]);
+
+    const quality = buildGa4TrafficQualityAnalysis(
+      {
+        activeUsers: 10,
+        sessions: 10,
+        screenPageViews: 20,
+        engagedSessions: 10,
+        engagementRate: Number.NaN,
+        averageSessionDurationSec: 30,
+        userEngagementDurationSec: 300,
+      },
+      [
+        {
+          country: 'Japan',
+          deviceCategory: 'desktop',
+          operatingSystem: 'macOS',
+          browser: 'Chrome',
+          screenResolution: '1440x900',
+          language: 'Japanese',
+          activeUsers: 2,
+          sessions: 2,
+          engagedSessions: 5, // intentionally > sessions to test clamp
+          screenPageViews: 4,
+          userEngagementDurationSec: 120,
+        },
+        {
+          country: 'Canada',
+          deviceCategory: 'desktop',
+          operatingSystem: 'Windows',
+          browser: 'Chrome',
+          screenResolution: '1920x1080',
+          language: 'English',
+          activeUsers: 2,
+          sessions: 2,
+          engagedSessions: 5,
+          screenPageViews: 4,
+          userEngagementDurationSec: 120,
+        },
+      ],
+    );
+    expect(quality.countries.map((c) => c.country)).toEqual(['Canada', 'Japan']);
+    expect(quality.countries[0]?.engagementRate).toBe(1);
+    expect(quality.engaged.nonKoreaEngagedCountries).toEqual(['Canada', 'Japan']);
+  });
+
+  it('hardens locked streams, lone-surrogate GSC URLs/secrets, non-string OAuth scope, directory key paths, and CLI error redaction (RSI Cycle 98)', async () => {
+    // 1. Locked response body returns '' cleanly instead of throwing TypeError
+    const lockedRes = new Response('{"ok":true}');
+    const heldReader = lockedRes.body!.getReader();
+    try {
+      expect(await readResponseTextBounded(lockedRes, 1024)).toBe('');
+    } finally {
+      heldReader.releaseLock();
+      await lockedRes.body?.cancel().catch(() => {});
+    }
+
+    // 2. redactSecrets handles lone-surrogate secrets & non-string input without URIError/TypeError
+    expect(redactSecrets('token=abc\uD800xyz', ['abc\uD800xyz'])).toBe('token=[REDACTED]');
+    expect(redactSecrets(null as unknown as string, ['secret'])).toBe('');
+
+    // 3. loadAnalyticsCredentials rejects a directory path cleanly instead of EISDIR
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'round-ga-dir-'));
+    try {
+      expect(() =>
+        loadAnalyticsCredentials({ repoRoot: tempDir, keyPath: tempDir }),
+      ).toThrow(/credential file not found/);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+
+    // 4. parseDesktopOAuthClientJson ignores array installed/web containers; non-string scope falls back cleanly
+    expect(
+      parseDesktopOAuthClientJson({
+        installed: [],
+        client_id: 'cid-root',
+        client_secret: 'csec-root',
+      }).clientId,
+    ).toBe('cid-root');
+    const saved = await exchangeAuthorizationCodeForRefreshToken({
+      client: {
+        clientId: 'cid-1',
+        clientSecret: 'csec-1',
+        authUri: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenUri: 'https://oauth2.googleapis.com/token',
+      },
+      code: 'code-1',
+      redirectUri: 'http://127.0.0.1:9999/oauth2callback',
+      codeVerifier: 'verifier-1',
+      fetchImpl: async () =>
+        makeJsonResponse({ refresh_token: 'rt-ok-1', scope: 12345 }),
+    });
+    expect(saved.scopes).toEqual([GA4_READONLY_SCOPE, GSC_READONLY_SCOPE]);
+
+    // 5. GSC rejects lone-surrogate siteUrl before encodeURIComponent & guards non-string GA4 propertyId
+    await expect(
+      querySearchAnalytics('tok', 'https://example.com/\uD800', {
+        startDate: '2026-12-01',
+        endDate: '2026-12-07',
+      }),
+    ).rejects.toThrow(/Invalid Search Console siteUrl/);
+    await expect(
+      runGa4Report('tok', null as unknown as string, {
+        dateRanges: [{ startDate: '7daysAgo', endDate: 'today' }],
+        metrics: [{ name: 'sessions' }],
+      }),
+    ).rejects.toThrow(/Invalid GA4 property ID/);
+
+    // 6. runRemoteAnalytics redacts credentials/tokens leaked inside caught GA4/GSC errors
+    const leakedSecret = 'super-secret-oauth-client-98';
+    const leakedToken = 'ya29.super-secret-access-token-98';
+    const res = await runRemoteAnalytics({
+      cli: { days: 7, checkOnly: true, ga4Only: false, gscOnly: false, json: false },
+      env: {
+        GOOGLE_ANALYTICS_KEY_JSON: JSON.stringify({
+          type: 'authorized_user',
+          client_id: 'cid-98',
+          client_secret: leakedSecret,
+          refresh_token: 'rt-secret-98',
+        }),
+      },
+      fetchImpl: async (input) => {
+        const u = String(input);
+        if (u.includes('oauth2.googleapis.com/token')) {
+          return makeJsonResponse({ access_token: leakedToken, expires_in: 3600 });
+        }
+        throw new Error(`upstream failed with ${leakedSecret} and ${leakedToken}`);
+      },
+    });
+    expect(res.ga4.status).toBe('error');
+    expect(res.ga4.message).not.toContain(leakedSecret);
+    expect(res.ga4.message).not.toContain(leakedToken);
+    expect(res.ga4.message).toContain('[REDACTED]');
+    expect(res.gsc.status).toBe('error');
+    expect(res.gsc.message).not.toContain(leakedSecret);
+    expect(res.gsc.message).not.toContain(leakedToken);
+  });
+
+  it('Cycle 116: analytics 전 모듈이 비ASCII 헤더·네트워크 오류 시크릿 노출·비배열 rows·-0·nullish 입력을 안전하게 방어한다', async () => {
+    // 1. google-auth.ts: non-ASCII / lone-surrogate auth headers & OAuth URL, null res/secrets, non-array scopes
+    expect(() => buildGoogleAuthHeaders('ya29.한글토큰')).toThrow(/Invalid Google OAuth access token/);
+    expect(() => buildGoogleAuthHeaders('ya29.tok\uD800')).toThrow(/Invalid Google OAuth access token/);
+    expect(() => buildGoogleAuthHeaders('ya29.valid', 'proj\u00a0id')).toThrow(/Invalid Google quota project ID/);
+    expect(() => buildGoogleAuthHeaders('ya29.valid', undefined, 'application/json\r\nX: 1')).toThrow(/Invalid Content-Type/);
+    expect(() =>
+      validateGoogleOAuthUrl('https://oauth2.googleapis.com/\uD800', 'https://oauth2.googleapis.com/token'),
+    ).toThrow(/malformed surrogate/);
+    expect(await readResponseTextBounded(null as unknown as Response, 1024)).toBe('');
+    expect(redactSecrets('Authorization: Bearer secret116', null as unknown as string[])).toBe(
+      'Authorization: Bearer [REDACTED]',
+    );
+    const { credentials } = createEphemeralRsaCredentials();
+    expect(() =>
+      createSignedJwtAssertion({ credentials, scopes: null as unknown as string[] }),
+    ).toThrow(/At least one OAuth scope/);
+
+    // 2. Network-error secret redaction in OAuth, GA4, GSC, and login code exchange
+    const sec116 = 'secret-net-leak-116';
+    const tok116 = 'ya29.net-token-leak-116';
+    try {
+      await fetchGoogleAccessToken({
+        credentials: {
+          kind: 'authorized_user',
+          clientId: 'cid-116',
+          clientSecret: sec116,
+          refreshToken: 'rt-116-secret',
+          tokenUri: 'https://oauth2.googleapis.com/token',
+        },
+        scopes: [GA4_READONLY_SCOPE],
+        fetchImpl: async () => {
+          throw new Error(`ECONNRESET ${sec116} rt-116-secret`);
+        },
+      });
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(sec116);
+      expect(msg).not.toContain('rt-116-secret');
+      expect(msg).toContain('[REDACTED]');
+    }
+
+    try {
+      await discoverGa4Properties(tok116, async () => {
+        throw new Error(`socket hang up ${tok116}`);
+      });
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(tok116);
+      expect(msg).toContain('[REDACTED]');
+    }
+
+    try {
+      await querySearchAnalytics(
+        tok116,
+        'sc-domain:roundfolio.net',
+        { startDate: '2026-12-01', endDate: '2026-12-07' },
+        async () => {
+          throw new Error(`ETIMEDOUT ${tok116}`);
+        },
+      );
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(tok116);
+      expect(msg).toContain('[REDACTED]');
+    }
+
+    try {
+      await exchangeAuthorizationCodeForRefreshToken({
+        client: {
+          clientId: 'cid-116',
+          clientSecret: sec116,
+          authUri: 'https://accounts.google.com/o/oauth2/v2/auth',
+          tokenUri: 'https://oauth2.googleapis.com/token',
+        },
+        code: 'code-116-secret',
+        redirectUri: 'http://127.0.0.1:9999/oauth2callback',
+        codeVerifier: 'verifier-116-secret',
+        fetchImpl: async () => {
+          throw new Error(`TLS failed ${sec116} code-116-secret verifier-116-secret`);
+        },
+      });
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(sec116);
+      expect(msg).not.toContain('code-116-secret');
+      expect(msg).not.toContain('verifier-116-secret');
+      expect(msg).toContain('[REDACTED]');
+    }
+
+    // 3. GA4 & GSC malformed non-array rows / null rows / -0 metric normalization
+    const malformedGa4 = await collectRoundGa4Summary({
+      accessToken: 'tok-ok',
+      propertyId: '545224328',
+      fetchImpl: async () =>
+        makeJsonResponse({
+          rows: [
+            null,
+            {
+              dimensionValues: [{ value: '/test' }],
+              metricValues: [
+                { value: '-0' },
+                { value: '-0.0001' },
+                { value: '-0' },
+                { value: '-0' },
+                { value: '-0.00001' },
+                { value: '-0.01' },
+                { value: '-0' },
+              ],
+            },
+          ],
+        }),
+    });
+    expect(Object.is(malformedGa4.overview.activeUsers, -0)).toBe(false);
+    expect(Object.is(malformedGa4.overview.engagementRate, -0)).toBe(false);
+    expect(Object.is(malformedGa4.overview.averageSessionDurationSec, -0)).toBe(false);
+
+    const nonArrayRowsGsc = await collectRoundGscSummary({
+      accessToken: 'tok-ok',
+      siteUrl: 'sc-domain:roundfolio.net',
+      fetchImpl: async () => makeJsonResponse({ rows: 'not-an-array' }),
+    });
+    expect(nonArrayRowsGsc.daily).toEqual([]);
+    expect(nonArrayRowsGsc.topQueries).toEqual([]);
+    expect(nonArrayRowsGsc.totals).toEqual({ clicks: 0, impressions: 0, ctr: 0, position: 0 });
+
+    // 4. Nullish guards across selectors, traffic quality, CLI arg parser, formatter, and login URL builder
+    expect(selectPreferredGa4Property(null as unknown as [])).toBeNull();
+    expect(selectPreferredGscSite([null as unknown as { siteUrl: string; permissionLevel: string }])).toBeNull();
+    expect(classifyGa4TechRowAnomalies(null as unknown as Parameters<typeof classifyGa4TechRowAnomalies>[0])).toEqual([]);
+    const nullOverviewTq = buildGa4TrafficQualityAnalysis(
+      null as unknown as Parameters<typeof buildGa4TrafficQualityAnalysis>[0],
+      [],
+    );
+    expect(nullOverviewTq.trafficQuality.totalSessions).toBe(0);
+    expect(parseCliArgs(null as unknown as string[]).days).toBe(28);
+    expect(parseCliArgs(['--days', null as unknown as string, '--check']).checkOnly).toBe(true);
+    expect(formatHumanReport(null as unknown as Parameters<typeof formatHumanReport>[0])).toBe('');
+    const authUrl = buildGoogleOAuthAuthorizeUrl({
+      client: {
+        clientId: 'cid-116',
+        clientSecret: 'csec-116',
+        authUri: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenUri: 'https://oauth2.googleapis.com/token',
+      },
+      redirectUri: 'http://127.0.0.1:8080/oauth2callback',
+      state: 'st-116',
+      codeChallenge: 'ch-116',
+      scopes: null as unknown as string[],
+    });
+    expect(authUrl).toContain(encodeURIComponent(GA4_READONLY_SCOPE));
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findKoreanUsdMatches,
   formatExchangeRateMeta,
+  formatKrwAmount,
   formatUsdMatchToKrw,
 } from '../src/lib/usd-krw-converter.js';
 
@@ -85,5 +86,27 @@ describe('usd-krw-converter', () => {
       '약 6,600원',
     ]);
     expect(formatExchangeRateMeta(RATE)).toBe('1달러 = 1,323원 기준');
+  });
+
+  it('handles non-finite values, -0/+0 rounding, and 9,950~9,999 KRW carry-over to 1만 원 cleanly', () => {
+    expect(formatKrwAmount(Number.NaN)).toBe('약 0원');
+    expect(formatKrwAmount(Number.POSITIVE_INFINITY)).toBe('약 0원');
+    expect(formatKrwAmount(-0.1)).toBe('약 0원');
+    expect(formatKrwAmount(0, true)).toBe('약 0원');
+    expect(formatKrwAmount(9_960)).toBe('약 1만 원');
+    expect(formatKrwAmount(-9_960)).toBe('약 -1만 원');
+    expect(formatKrwAmount(9_940)).toBe('약 9,900원');
+
+    // RSI Cycle 107: non-string text / trailingContext and nullish match inputs degrade safely
+    expect(findKoreanUsdMatches(null as unknown as string)).toEqual([]);
+    expect(
+      findKoreanUsdMatches('7,400억 달러', null as unknown as string).map((m) => m.raw),
+    ).toEqual(['7,400억 달러']);
+    expect(
+      formatUsdMatchToKrw(
+        null as unknown as Parameters<typeof formatUsdMatchToKrw>[0],
+        RATE,
+      ),
+    ).toBe('약 0원');
   });
 });

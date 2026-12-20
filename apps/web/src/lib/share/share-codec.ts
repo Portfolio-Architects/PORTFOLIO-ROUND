@@ -1,8 +1,6 @@
-import {
-  resolveCountryId,
-  resolveEffectiveAvatar,
-  sanitizeAvatarCustomization,
-} from '../investor-life/avatar-diorama.js';
+import { resolveStoredAvatarFromState } from '../investor-life/avatar-birth-core.js';
+import { sanitizeAvatarCustomization } from '../investor-life/avatar-catalog.js';
+import { resolveCountryId } from '../investor-life/diorama-country.js';
 import type { LifeSimState } from '../investor-life/types.js';
 import {
   clampShareInt,
@@ -31,7 +29,7 @@ export {
 export function buildInvestorLifeChallengeFromState(
   state: LifeSimState,
 ): InvestorLifeChallengeShare | null {
-  if (!state.result) return null;
+  if (!state?.result || !state.profile) return null;
   return {
     kind: 'investor_life',
     seed: clampShareInt(state.profile.seed, 1, 4_294_967_295),
@@ -42,7 +40,7 @@ export function buildInvestorLifeChallengeFromState(
     finalNetWorthMan: clampShareInt(state.result.finalNetWorthMan, -500_000, 50_000_000),
     topPercentile: clampShareInt(state.result.estimatedTopPercentile, 1, 99),
     endReason: state.result.endReason,
-    avatar: resolveEffectiveAvatar(state),
+    avatar: resolveStoredAvatarFromState(state),
   };
 }
 
@@ -51,6 +49,7 @@ export function buildInvestorLifeChallengeUrl(
   input: InvestorLifeChallengeShare | LifeSimState,
 ): string {
   const base = `${cleanShareOrigin(origin)}/investor-life`;
+  if (!input || typeof input !== 'object') return base;
   const challenge = 'kind' in input ? input : buildInvestorLifeChallengeFromState(input);
   if (!challenge) return base;
   return formatInvestorLifeChallengeUrl(

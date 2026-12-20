@@ -62,28 +62,75 @@ export const ALL_STATIC_OG_ASSET_PATHS: readonly string[] = [
 ];
 
 export function resolveHomeSectorOgImage(ticker: string | null | undefined): string {
-  const norm = (ticker ?? '').trim().toLowerCase();
+  const norm = typeof ticker === 'string' ? ticker.trim().toLowerCase() : '';
   if ((HOME_SECTOR_OG_TICKERS as readonly string[]).includes(norm)) {
     return `/og/home-sector-${norm}.png`;
   }
   return DEFAULT_OG_IMAGE_PATH;
 }
 
+const OG_CONTROL_CHAR_RE = /[\p{Cc}]/u;
+const OG_LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const OG_LONE_SURROGATE_GLOBAL_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const OG_ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)/i;
+const MAX_OG_URL_LENGTH = 2048;
+
+function sanitizeOgMetaText(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(OG_LONE_SURROGATE_GLOBAL_RE, '')
+    .replace(/[\p{Cc}]+/gu, ' ')
+    .trim();
+}
+
+function hasUnsafeOgRelativePath(value: string): boolean {
+  const pathnamePart = value.split(/[?#]/, 1)[0] ?? '';
+  return (
+    value.length > MAX_OG_URL_LENGTH ||
+    value.startsWith('//') ||
+    value.includes('\\') ||
+    /(?:^|\/)\.\.(?:\/|$)/.test(pathnamePart) ||
+    OG_ENCODED_TRAVERSAL_RE.test(pathnamePart) ||
+    OG_LONE_SURROGATE_RE.test(value) ||
+    /[<>"']/.test(value)
+  );
+}
+
 export function resolveResearchSectorOgImage(
   sectorCode: string | null | undefined,
   coverImageUrl?: string | null,
 ): string {
-  const trimmedCover = (coverImageUrl ?? '').trim();
+  const trimmedCover = typeof coverImageUrl === 'string' ? coverImageUrl.trim() : '';
   if (
     trimmedCover &&
-    !trimmedCover.startsWith('//') &&
-    (trimmedCover.startsWith('https://') ||
-      trimmedCover.startsWith('http://') ||
-      trimmedCover.startsWith('/'))
+    !OG_CONTROL_CHAR_RE.test(trimmedCover) &&
+    !/\s/.test(trimmedCover) &&
+    !hasUnsafeOgRelativePath(trimmedCover)
   ) {
-    return trimmedCover;
+    if (trimmedCover.startsWith('/')) {
+      const pathnamePart = trimmedCover.split(/[?#]/, 1)[0] ?? '';
+      if (pathnamePart !== '/') {
+        return trimmedCover;
+      }
+    } else if (/^https?:\/\//i.test(trimmedCover)) {
+      try {
+        const parsed = new URL(trimmedCover);
+        if (
+          (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+          parsed.hostname &&
+          !parsed.username &&
+          !parsed.password
+        ) {
+          return parsed.href;
+        }
+      } catch {
+        // Fall through to sector fallback
+      }
+    }
   }
-  const norm = (sectorCode ?? '').trim();
+  const norm = typeof sectorCode === 'string' ? sectorCode.trim() : '';
   if ((RESEARCH_SECTOR_OG_CODES as readonly string[]).includes(norm)) {
     return `/og/research-${norm}.png`;
   }
@@ -94,12 +141,12 @@ export function resolveToolGradeOgImage(
   toolId: 'us-stock-tax' | 'tax-saving-accounts',
   grade: ToolGrade | null | undefined,
 ): string {
-  if (!grade) {
+  if (typeof grade !== 'string' || !grade) {
     return toolId === 'us-stock-tax'
       ? '/og/tools-us-stock-tax.png'
       : '/og/tools-tax-saving-accounts.png';
   }
-  const lower = grade.toLowerCase();
+  const lower = grade.trim().toLowerCase();
   if ((TOOL_GRADE_OG_KEYS as readonly string[]).includes(lower)) {
     return `/og/tools/${toolId}-${lower}.png`;
   }
@@ -135,31 +182,72 @@ export interface ResolvedOpenGraphMeta {
 }
 
 function normalizeOrigin(origin: string): string {
+  if (typeof origin !== 'string') return 'https://roundfolio.net';
   const trimmed = origin.trim().replace(/\/+$/, '');
-  if (/^https?:\/\/[^/\s]+$/i.test(trimmed)) return trimmed;
-  try {
-    return new URL(trimmed).origin;
-  } catch {
+  if (!trimmed || OG_CONTROL_CHAR_RE.test(trimmed) || /\s/.test(trimmed) || OG_LONE_SURROGATE_RE.test(trimmed)) {
     return 'https://roundfolio.net';
   }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.origin &&
+      parsed.origin !== 'null'
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back safely below
+  }
+  return 'https://roundfolio.net';
 }
 
 function stripQueryAndHash(rawPath: string): string {
+  if (typeof rawPath !== 'string') return '/';
   const noHash = rawPath.split('#')[0] ?? '/';
   const noQuery = noHash.split('?')[0] ?? '/';
-  if (!noQuery || noQuery === '/' || noQuery.startsWith('//')) return '/';
+  if (
+    !noQuery ||
+    noQuery === '/' ||
+    OG_CONTROL_CHAR_RE.test(noQuery) ||
+    /\s/.test(noQuery) ||
+    hasUnsafeOgRelativePath(noQuery)
+  ) {
+    return '/';
+  }
   return noQuery.startsWith('/') ? noQuery : `/${noQuery}`;
 }
 
-function resolveAbsoluteUrl(origin: string, raw: string | undefined, fallback: string): string {
-  const trimmed = (raw ?? '').trim();
-  if (!trimmed || trimmed.startsWith('//')) return fallback;
+function resolveAbsoluteUrl(
+  origin: string,
+  raw: string | undefined,
+  fallback: string,
+  rejectRootPath = false,
+): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (
+    !trimmed ||
+    OG_CONTROL_CHAR_RE.test(trimmed) ||
+    /\s/.test(trimmed) ||
+    hasUnsafeOgRelativePath(trimmed)
+  ) {
+    return fallback;
+  }
   if (trimmed.startsWith('/')) {
+    if (rejectRootPath && (trimmed.split(/[?#]/, 1)[0] ?? '') === '/') {
+      return fallback;
+    }
     return `${origin}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password
+    ) {
       return parsed.href;
     }
   } catch {
@@ -169,7 +257,7 @@ function resolveAbsoluteUrl(origin: string, raw: string | undefined, fallback: s
 }
 
 function detectImageMimeType(url: string): string | undefined {
-  const clean = (url.split('?')[0] ?? '').toLowerCase();
+  const clean = (url.split(/[?#]/)[0] ?? '').toLowerCase();
   if (clean.endsWith('.png')) return 'image/png';
   if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
   if (clean.endsWith('.webp')) return 'image/webp';
@@ -177,22 +265,24 @@ function detectImageMimeType(url: string): string | undefined {
 }
 
 export function resolveOpenGraphMeta(input: ResolveOpenGraphInput): ResolvedOpenGraphMeta {
-  const origin = normalizeOrigin(input.siteOrigin);
-  const cleanCanonicalPath = stripQueryAndHash(input.canonicalPath);
+  const safeInput = input ?? ({} as ResolveOpenGraphInput);
+  const origin = normalizeOrigin(safeInput.siteOrigin);
+  const cleanCanonicalPath = stripQueryAndHash(safeInput.canonicalPath);
   const canonicalUrl = cleanCanonicalPath === '/' ? `${origin}/` : `${origin}${cleanCanonicalPath}`;
   const defaultImageUrl = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
 
-  const ogTitle = (input.ogTitle ?? '').trim() || input.pageTitle.trim();
-  const ogDescription = (input.ogDescription ?? '').trim() || input.pageDescription.trim();
-  const ogUrl = resolveAbsoluteUrl(origin, input.ogUrl, canonicalUrl);
-  const ogImage = resolveAbsoluteUrl(origin, input.ogImage, defaultImageUrl);
-  const ogImageAlt = (input.ogImageAlt ?? '').trim() || ogTitle;
+  const ogTitle = sanitizeOgMetaText(safeInput.ogTitle) || sanitizeOgMetaText(safeInput.pageTitle);
+  const ogDescription =
+    sanitizeOgMetaText(safeInput.ogDescription) || sanitizeOgMetaText(safeInput.pageDescription);
+  const ogUrl = resolveAbsoluteUrl(origin, safeInput.ogUrl, canonicalUrl);
+  const ogImage = resolveAbsoluteUrl(origin, safeInput.ogImage, defaultImageUrl, true);
+  const ogImageAlt = sanitizeOgMetaText(safeInput.ogImageAlt) || ogTitle;
   const ogImageType = detectImageMimeType(ogImage);
   const isInternalStaticOg = ogImage.startsWith(`${origin}/og/`);
 
   return {
     canonicalUrl,
-    ogType: input.ogType ?? 'website',
+    ogType: safeInput.ogType === 'article' ? 'article' : 'website',
     ogTitle,
     ogDescription,
     ogUrl,

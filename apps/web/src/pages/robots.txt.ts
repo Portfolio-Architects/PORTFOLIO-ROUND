@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
-import { setPublicCacheHeaders } from '../lib/db.js';
+import { resolveSiteOrigin, setPublicCacheHeaders } from '../lib/db.js';
 
 export const GET: APIRoute = async ({ locals, url }) => {
-  const siteOrigin = (locals.runtime?.env?.PUBLIC_SITE_URL || url.origin).replace(/\/$/, '');
+  const siteOrigin = resolveSiteOrigin(locals.runtime?.env?.PUBLIC_SITE_URL, url);
   const body = [
     'User-agent: *',
     'Allow: /',

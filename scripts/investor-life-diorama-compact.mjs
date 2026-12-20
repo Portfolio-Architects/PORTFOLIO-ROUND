@@ -1,16 +1,20 @@
 import ts from 'typescript';
 
 export const DIORAMA_PALETTE_COMPACT_FILE_RE =
-  /\/lib\/investor-life\/diorama-(?!types\.ts$|album\.ts$)[^/]+\.ts$/;
+  /\/lib\/investor-life\/diorama-(?!types\.ts$|album\.ts$|country\.ts$)[^/]+\.ts$/;
 
 export const DIORAMA_SHARED_STRINGS_FILE_RE =
-  /\/lib\/investor-life\/diorama-(?:character-poses|crowd-svg|habit-props-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|venues-edu-lab|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life)\.ts$/;
+  /\/lib\/investor-life\/(?:diorama-(?:character-poses|crowd-svg|habit-props-svg|room-defs-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|venues-edu-lab|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life|album)|avatar-diorama|appearance-evolution)\.ts$/;
+
+export const DIORAMA_BIRTH_STRINGS_FILE_RE =
+  /\/lib\/investor-life\/(?:diorama-(?:character-outfits|outfit-details|character-svg|defs-svg|nursery-svg|portrait-svg|face-svg|hair-svg)|avatar-catalog|avatar-birth-core)\.ts$/;
 
 export const DIORAMA_STRINGS_VIRTUAL_ID = '\0il-diorama-strings';
+export const DIORAMA_BIRTH_STRINGS_VIRTUAL_ID = '\0il-diorama-birth-strings';
 
 export const DIORAMA_PRIMITIVES_FILE_RE = /\/lib\/investor-life\/diorama-svg-primitives\.ts$/;
 
-const SHARED_DIORAMA_STR_RE = /^[a-z][a-z0-9_]{3,28}$/;
+const SHARED_DIORAMA_STR_RE = /^[a-z][a-z0-9_-]{3,32}$/;
 
 function isEligibleDioramaSharedString(node) {
   if (!ts.isStringLiteral(node) || !SHARED_DIORAMA_STR_RE.test(node.text)) return false;
@@ -34,6 +38,9 @@ function isEligibleDioramaSharedString(node) {
 }
 
 export function collectEligibleDioramaStrings(code, filePath, countsMap) {
+  if (typeof code !== 'string' || typeof filePath !== 'string' || !(countsMap instanceof Map)) {
+    return;
+  }
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const visit = (node) => {
     if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
@@ -47,12 +54,14 @@ export function collectEligibleDioramaStrings(code, filePath, countsMap) {
   visit(sf);
 }
 
-const SVG_PATH_D_RE = /^M [0-9eE.+\-, MLCQTSHVZmlcqtshvz]+$/;
+const SVG_PATH_D_RE = /^M [0-9eE.+\-, MLCQTSHVZAmlcqtshvza]+$/;
 const SVG_PATH_TPL_SEG_RE = /^[0-9eE.+\-, MLCQTSHVZAmlcqtshvza]*$/;
 
 export function compactSvgPathWhitespace(d) {
+  if (typeof d !== 'string') return '';
   return d
-    .replace(/\s*([MLCQTSHVZmlcqtshvz])\s*/g, '$1')
+    .replace(/\s*([MLCQTSHVZAmlcqtshvza])\s*/g, '$1')
+    .replace(/(\d)\.0(?![\d])/g, '$1')
     .replace(/\s+/g, ' ')
     .replace(/ -/g, '-')
     .trim();
@@ -60,7 +69,8 @@ export function compactSvgPathWhitespace(d) {
 
 function compactSvgTemplateSegment(seg, isHead, isTail) {
   let s = seg
-    .replace(/\s*([MLCQTSHVZmlcqtshvz])\s*/g, '$1')
+    .replace(/\s*([MLCQTSHVZAmlcqtshvza])\s*/g, '$1')
+    .replace(isTail ? /(\d)\.0(?![\d])/g : /(\d)\.0(?![\d]|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .replace(/ -/g, '-');
   if (isHead) s = s.trimStart();
@@ -120,6 +130,13 @@ const PALETTE_CSS_NAMES_CSV = DIORAMA_PALETTE_KEYS.map(
 
 const PALETTE_IDENTIFIERS = new Set(['p', 'palette']);
 const SVG_FILL_ARG_IDX = { P: 1, svgPath: 1, R: 4, svgRect: 4, C: 3, svgCirc: 3, E: 4, svgEll: 4 };
+const SVG_DATA_GROUP_KEY_INDEX = {
+  'data-il-pose-motion': 0,
+  'data-il-fx-part': 1,
+  'data-il-amb-mote': 2,
+  'data-il-amb-sway': 3,
+  'data-il-habit-prop': 4,
+};
 
 /**
  * Lossless production-client AST compaction for internal DioramaPalette property keys.
@@ -128,11 +145,21 @@ const SVG_FILL_ARG_IDX = { P: 1, svgPath: 1, R: 4, svgRect: 4, C: 3, svgCirc: 3,
  * without harming TypeScript readability or touching SSR/Vitest/dev builds.
  */
 export function compactDioramaPaletteAst(code, filePath, options = {}) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return { code: typeof code === 'string' ? code : '', changed: false, count: 0 };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
   const clean = filePath.replace(/\\/g, '/');
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
-  const sharedStringsMap = options.sharedStringsMap ?? null;
+  const compactPalette = safeOptions.compactPalette ?? DIORAMA_PALETTE_COMPACT_FILE_RE.test(clean);
+  const sharedStringsMap = safeOptions.sharedStringsMap ?? null;
+  const sharedStringsVirtualId = safeOptions.sharedStringsVirtualId ?? DIORAMA_STRINGS_VIRTUAL_ID;
+  const sharedStringsIdent = sharedStringsVirtualId === DIORAMA_BIRTH_STRINGS_VIRTUAL_ID ? '__ilDb' : '__ilDs';
   let usedSharedStrings = false;
+  let usedGlow = false;
+  let usedTwinkle = false;
+  let usedDataGroup = false;
 
   if (DIORAMA_PRIMITIVES_FILE_RE.test(clean)) {
     // 1. Compact property keys inside DIORAMA_LIGHT_PALETTE object literal & verify 1:1 key order with DIORAMA_PALETTE_KEYS
@@ -191,6 +218,7 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
         return;
       }
       if (
+        compactPalette &&
         ts.isElementAccessExpression(node) &&
         ts.isIdentifier(node.expression) &&
         PALETTE_IDENTIFIERS.has(node.expression.text)
@@ -200,6 +228,7 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
         );
       }
       if (
+        compactPalette &&
         ts.isVariableDeclaration(node) &&
         ts.isObjectBindingPattern(node.name) &&
         node.initializer &&
@@ -211,6 +240,7 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
         );
       }
       if (
+        compactPalette &&
         ts.isPropertyAccessExpression(node) &&
         ts.isIdentifier(node.expression) &&
         PALETTE_IDENTIFIERS.has(node.expression.text)
@@ -227,6 +257,70 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
           replacement: mapped,
         });
       } else if (
+        compactPalette &&
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        (node.expression.text === 'G' || node.expression.text === 'svgG') &&
+        node.arguments.length === 2 &&
+        ts.isObjectLiteralExpression(node.arguments[0]) &&
+        node.arguments[0].properties.length === 1 &&
+        ts.isPropertyAssignment(node.arguments[0].properties[0]) &&
+        ts.isStringLiteral(node.arguments[0].properties[0].name) &&
+        ((ts.isStringLiteral(node.arguments[0].properties[0].initializer) &&
+          ((node.arguments[0].properties[0].name.text === 'data-il-amb-glow' &&
+            node.arguments[0].properties[0].initializer.text === 'true') ||
+            node.arguments[0].properties[0].name.text === 'data-il-amb-twinkle')) ||
+          Object.prototype.hasOwnProperty.call(
+            SVG_DATA_GROUP_KEY_INDEX,
+            node.arguments[0].properties[0].name.text,
+          ))
+      ) {
+        const prop = node.arguments[0].properties[0];
+        const childrenArg = node.arguments[1];
+        if (prop.name.text === 'data-il-amb-glow') {
+          usedGlow = true;
+          edits.push({
+            start: node.getStart(sf),
+            end: childrenArg.getStart(sf),
+            replacement: '__ilGl(',
+          });
+          visit(childrenArg);
+          return;
+        }
+        if (prop.name.text === 'data-il-amb-twinkle') {
+          usedTwinkle = true;
+          const speedLit = prop.initializer;
+          const speedExpr =
+            sharedStringsMap &&
+            isEligibleDioramaSharedString(speedLit) &&
+            sharedStringsMap.has(speedLit.text)
+              ? ((usedSharedStrings = true), `${sharedStringsIdent}[${sharedStringsMap.get(speedLit.text)}]`)
+              : JSON.stringify(speedLit.text);
+          edits.push({
+            start: node.getStart(sf),
+            end: childrenArg.getStart(sf),
+            replacement: `__ilTw(${speedExpr},`,
+          });
+          visit(childrenArg);
+          return;
+        }
+        usedDataGroup = true;
+        const keyIdx = SVG_DATA_GROUP_KEY_INDEX[prop.name.text];
+        edits.push({
+          start: node.getStart(sf),
+          end: prop.initializer.getStart(sf),
+          replacement: `__ilDg(${keyIdx},`,
+        });
+        edits.push({
+          start: prop.initializer.getEnd(),
+          end: childrenArg.getStart(sf),
+          replacement: ',',
+        });
+        visit(prop.initializer);
+        visit(childrenArg);
+        return;
+      } else if (
+        compactPalette &&
         ts.isCallExpression(node) &&
         ts.isIdentifier(node.expression) &&
         Object.prototype.hasOwnProperty.call(SVG_FILL_ARG_IDX, node.expression.text)
@@ -241,6 +335,7 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
           });
         }
       } else if (
+        compactPalette &&
         ts.isStringLiteral(node) &&
         SVG_PATH_D_RE.test(node.text) &&
         node.parent &&
@@ -257,10 +352,13 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
           });
         }
       } else if (
+        compactPalette &&
         ts.isTemplateExpression(node) &&
         !ts.isTaggedTemplateExpression(node.parent) &&
-        node.head.text.startsWith('M ') &&
-        SVG_PATH_TPL_SEG_RE.test(node.head.text) &&
+        ((node.head.text.startsWith('M ') && SVG_PATH_TPL_SEG_RE.test(node.head.text)) ||
+          (node.head.text === '' &&
+            node.templateSpans.length >= 1 &&
+            /^\s*[MLCQTSHVZAmlcqtshvza]\s+-?\d/.test(node.templateSpans[0].literal.text))) &&
         node.templateSpans.every((sp) => SVG_PATH_TPL_SEG_RE.test(sp.literal.text))
       ) {
         const headComp = compactSvgTemplateSegment(node.head.text, true, false);
@@ -291,7 +389,7 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
         edits.push({
           start: node.getStart(sf),
           end: node.getEnd(),
-          replacement: `__ilDs[${sharedStringsMap.get(node.text)}]`,
+          replacement: `${sharedStringsIdent}[${sharedStringsMap.get(node.text)}]`,
         });
       }
       ts.forEachChild(node, visit);
@@ -300,13 +398,25 @@ export function compactDioramaPaletteAst(code, filePath, options = {}) {
   }
 
   if (edits.length === 0) return { code, changed: false, count: 0 };
-  edits.sort((a, b) => b.start - a.start);
+  edits.sort((a, b) => b.start - a.start || b.end - a.end);
   let next = code;
   for (const e of edits) {
     next = next.slice(0, e.start) + e.replacement + next.slice(e.end);
   }
+  const extraImports = [];
   if (usedSharedStrings) {
-    next = `import { __ilDs } from '${DIORAMA_STRINGS_VIRTUAL_ID}';\n${next}`;
+    extraImports.push(`import { ${sharedStringsIdent} } from '${sharedStringsVirtualId}';`);
+  }
+  if (usedGlow || usedTwinkle || usedDataGroup) {
+    const names = [
+      usedGlow ? 'svgGlow as __ilGl' : '',
+      usedTwinkle ? 'svgTwinkle as __ilTw' : '',
+      usedDataGroup ? 'svgDataG as __ilDg' : '',
+    ].filter(Boolean);
+    extraImports.push(`import { ${names.join(', ')} } from './diorama-svg-primitives.js';`);
+  }
+  if (extraImports.length > 0) {
+    next = `${extraImports.join('\n')}\n${next}`;
   }
   return { code: next, changed: next !== code, count: edits.length };
 }

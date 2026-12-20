@@ -1,14 +1,33 @@
-import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
-import type { CheckpointItem, FollowupLogItem, ThesisStatus } from '@second-order/shared/client';
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
   BriefingEditorAuxSections,
+  type BriefingDraftForm,
   type EditLogEntry,
 } from './BriefingEditorAuxSections.tsx';
 import type { EditableBriefingData } from './BriefingInlineEditor.tsx';
+import { EditorSanitizedPreview, fetchEditorPreviewHtml } from './InlineCommentEditorUi.js';
 
-function todayKstIsoDate(): string {
-  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return kst.toISOString().slice(0, 10);
+function toDraftForm(b: EditableBriefingData): BriefingDraftForm {
+  return {
+    title: b.title,
+    summary: b.summary,
+    bodyMarkdown: b.bodyMarkdown,
+    sourceName: b.sourceName,
+    sourceUrl: b.sourceUrl,
+    sourceFactSummary: b.sourceFactSummary,
+    surfaceNews: b.surfaceNews,
+    hiddenMechanism: b.hiddenMechanism,
+    secondOrderImpact: b.secondOrderImpact,
+    baseScenario: b.baseScenario,
+    counterScenario: b.counterScenario,
+    confidenceInput: b.confidencePct !== null ? String(b.confidencePct) : '',
+    biasNote: b.biasNote,
+    editorNote: b.editorNote,
+    thesisStatus: b.thesisStatus,
+    checkpoints: b.checkpoints,
+    followupLogs: b.followupLogs,
+    parentBriefingSlug: b.parentBriefingSlug ?? '',
+  };
 }
 
 export interface BriefingEditorModalProps {
@@ -35,28 +54,10 @@ export default function BriefingEditorModal({
   const [authError, setAuthError] = useState('');
 
   // Editable draft state
-  const [title, setTitle] = useState(savedBriefing.title);
-  const [summary, setSummary] = useState(savedBriefing.summary);
-  const [bodyMarkdown, setBodyMarkdown] = useState(savedBriefing.bodyMarkdown);
-  const [sourceName, setSourceName] = useState(savedBriefing.sourceName);
-  const [sourceUrl, setSourceUrl] = useState(savedBriefing.sourceUrl);
-  const [sourceFactSummary, setSourceFactSummary] = useState(savedBriefing.sourceFactSummary);
-  const [surfaceNews, setSurfaceNews] = useState(savedBriefing.surfaceNews);
-  const [hiddenMechanism, setHiddenMechanism] = useState(savedBriefing.hiddenMechanism);
-  const [secondOrderImpact, setSecondOrderImpact] = useState(savedBriefing.secondOrderImpact);
-  const [baseScenario, setBaseScenario] = useState(savedBriefing.baseScenario);
-  const [counterScenario, setCounterScenario] = useState(savedBriefing.counterScenario);
-  const [confidenceInput, setConfidenceInput] = useState(
-    savedBriefing.confidencePct !== null ? String(savedBriefing.confidencePct) : '',
-  );
-  const [biasNote, setBiasNote] = useState(savedBriefing.biasNote);
-  const [editorNote, setEditorNote] = useState(savedBriefing.editorNote);
-  const [thesisStatus, setThesisStatus] = useState<ThesisStatus>(savedBriefing.thesisStatus);
-  const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>(savedBriefing.checkpoints);
-  const [followupLogs, setFollowupLogs] = useState<FollowupLogItem[]>(savedBriefing.followupLogs);
-  const [parentBriefingSlug, setParentBriefingSlug] = useState(
-    savedBriefing.parentBriefingSlug ?? '',
-  );
+  const [draft, setDraft] = useState<BriefingDraftForm>(() => toDraftForm(savedBriefing));
+  const patchDraft = useCallback((patch: Partial<BriefingDraftForm>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   // Edit learning log state
   const [learnStyle, setLearnStyle] = useState(true);
@@ -67,60 +68,42 @@ export default function BriefingEditorModal({
   // Preview & save state
   const [previewHtml, setPreviewHtml] = useState<string>('');
   const [previewLoading, setPreviewLoading] = useState(false);
+  const previewSeqRef = useRef(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Resync draft if savedBriefing updated via quick-edit while modal was closed/reopened
   useEffect(() => {
-    setTitle(savedBriefing.title);
-    setSummary(savedBriefing.summary);
-    setBodyMarkdown(savedBriefing.bodyMarkdown);
-    setSourceName(savedBriefing.sourceName);
-    setSourceUrl(savedBriefing.sourceUrl);
-    setSourceFactSummary(savedBriefing.sourceFactSummary);
-    setSurfaceNews(savedBriefing.surfaceNews);
-    setHiddenMechanism(savedBriefing.hiddenMechanism);
-    setSecondOrderImpact(savedBriefing.secondOrderImpact);
-    setBaseScenario(savedBriefing.baseScenario);
-    setCounterScenario(savedBriefing.counterScenario);
-    setConfidenceInput(
-      savedBriefing.confidencePct !== null ? String(savedBriefing.confidencePct) : '',
-    );
-    setBiasNote(savedBriefing.biasNote);
-    setEditorNote(savedBriefing.editorNote);
-    setThesisStatus(savedBriefing.thesisStatus);
-    setCheckpoints(savedBriefing.checkpoints);
-    setFollowupLogs(savedBriefing.followupLogs);
-    setParentBriefingSlug(savedBriefing.parentBriefingSlug ?? '');
+    setDraft(toDraftForm(savedBriefing));
   }, [savedBriefing]);
 
   const parsedConfidence =
-    confidenceInput.trim() === ''
+    draft.confidenceInput.trim() === ''
       ? null
-      : Number.isFinite(Number(confidenceInput))
-        ? Math.max(0, Math.min(100, Math.round(Number(confidenceInput))))
+      : Number.isFinite(Number(draft.confidenceInput))
+        ? Math.max(0, Math.min(100, Math.round(Number(draft.confidenceInput))))
         : null;
 
   const isDirty =
-    title !== savedBriefing.title ||
-    summary !== savedBriefing.summary ||
-    bodyMarkdown !== savedBriefing.bodyMarkdown ||
-    sourceName !== savedBriefing.sourceName ||
-    sourceUrl !== savedBriefing.sourceUrl ||
-    sourceFactSummary !== savedBriefing.sourceFactSummary ||
-    surfaceNews !== savedBriefing.surfaceNews ||
-    hiddenMechanism !== savedBriefing.hiddenMechanism ||
-    secondOrderImpact !== savedBriefing.secondOrderImpact ||
-    baseScenario !== savedBriefing.baseScenario ||
-    counterScenario !== savedBriefing.counterScenario ||
+    draft.title !== savedBriefing.title ||
+    draft.summary !== savedBriefing.summary ||
+    draft.bodyMarkdown !== savedBriefing.bodyMarkdown ||
+    draft.sourceName !== savedBriefing.sourceName ||
+    draft.sourceUrl !== savedBriefing.sourceUrl ||
+    draft.sourceFactSummary !== savedBriefing.sourceFactSummary ||
+    draft.surfaceNews !== savedBriefing.surfaceNews ||
+    draft.hiddenMechanism !== savedBriefing.hiddenMechanism ||
+    draft.secondOrderImpact !== savedBriefing.secondOrderImpact ||
+    draft.baseScenario !== savedBriefing.baseScenario ||
+    draft.counterScenario !== savedBriefing.counterScenario ||
     parsedConfidence !== savedBriefing.confidencePct ||
-    biasNote !== savedBriefing.biasNote ||
-    editorNote !== savedBriefing.editorNote ||
-    thesisStatus !== savedBriefing.thesisStatus ||
-    JSON.stringify(checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
-    JSON.stringify(followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
-    parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '');
+    draft.biasNote !== savedBriefing.biasNote ||
+    draft.editorNote !== savedBriefing.editorNote ||
+    draft.thesisStatus !== savedBriefing.thesisStatus ||
+    JSON.stringify(draft.checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
+    JSON.stringify(draft.followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
+    draft.parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '');
 
   // Track visualViewport height while full modal is open so mobile virtual keyboard never hides bottom fields
   useEffect(() => {
@@ -168,7 +151,7 @@ export default function BriefingEditorModal({
     setSaveError('');
     setSaveSuccess(false);
     try {
-      const cleanedLogs = followupLogs
+      const cleanedLogs = draft.followupLogs
         .map((item) => ({
           date: item.date.trim(),
           tag: item.tag.trim(),
@@ -176,7 +159,7 @@ export default function BriefingEditorModal({
         }))
         .filter((item) => item.date.length >= 4 && item.note.length > 0);
 
-      const cleanedCheckpoints = checkpoints
+      const cleanedCheckpoints = draft.checkpoints
         .map((cp) => ({
           label: cp.label.trim(),
           status: cp.status,
@@ -184,6 +167,8 @@ export default function BriefingEditorModal({
         }))
         .filter((cp) => cp.label.length > 0);
 
+      const { confidenceInput: _ci, ...draftFields } = draft;
+      void _ci;
       const res = await fetch('/api/editor/briefing', {
         method: 'PATCH',
         headers: {
@@ -192,24 +177,11 @@ export default function BriefingEditorModal({
         },
         body: JSON.stringify({
           slug: savedBriefing.slug,
-          title,
-          summary,
-          bodyMarkdown,
-          sourceName,
-          sourceUrl,
-          sourceFactSummary,
-          surfaceNews,
-          hiddenMechanism,
-          secondOrderImpact,
-          baseScenario,
-          counterScenario,
+          ...draftFields,
           confidencePct: parsedConfidence,
-          biasNote,
-          editorNote,
-          thesisStatus,
           checkpoints: cleanedCheckpoints,
           followupLogs: cleanedLogs,
-          parentBriefingSlug: parentBriefingSlug.trim(),
+          parentBriefingSlug: draft.parentBriefingSlug.trim(),
           learnStyle,
           editReason,
         }),
@@ -237,29 +209,13 @@ export default function BriefingEditorModal({
       setSaving(false);
     }
   }, [
-    baseScenario,
-    biasNote,
-    bodyMarkdown,
-    checkpoints,
-    counterScenario,
+    draft,
     editReason,
-    editorNote,
-    followupLogs,
-    hiddenMechanism,
     learnStyle,
     onAuthenticatedChange,
-    parentBriefingSlug,
     parsedConfidence,
     savedBriefing.slug,
     saving,
-    secondOrderImpact,
-    sourceFactSummary,
-    sourceName,
-    sourceUrl,
-    summary,
-    surfaceNews,
-    thesisStatus,
-    title,
   ]);
 
   // Modal keyboard shortcuts: Ctrl/Cmd+S saves, Esc closes
@@ -348,54 +304,16 @@ export default function BriefingEditorModal({
   };
 
   const handleOpenPreview = async () => {
+    const seq = ++previewSeqRef.current;
     setTab('preview');
     setPreviewLoading(true);
-    try {
-      const res = await fetch('/api/editor/briefing', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ slug: savedBriefing.slug, bodyMarkdown }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { html?: string };
-        setPreviewHtml(data.html ?? '');
-      }
-    } catch {
-      setPreviewHtml('<p>미리보기를 불러오지 못했습니다.</p>');
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
-
-  const addCheckpointRow = () => {
-    setCheckpoints((prev) => [...prev, { label: '', status: 'watch', note: '' }]);
-  };
-
-  const updateCheckpointRow = (idx: number, field: keyof CheckpointItem, value: string) => {
-    setCheckpoints((prev) =>
-      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
-    );
-  };
-
-  const removeCheckpointRow = (idx: number) => {
-    setCheckpoints((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const addFollowupRow = () => {
-    setFollowupLogs((prev) => [...prev, { date: todayKstIsoDate(), tag: '후속 확인', note: '' }]);
-  };
-
-  const updateFollowupRow = (idx: number, field: keyof FollowupLogItem, value: string) => {
-    setFollowupLogs((prev) =>
-      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
-    );
-  };
-
-  const removeFollowupRow = (idx: number) => {
-    setFollowupLogs((prev) => prev.filter((_, i) => i !== idx));
+    const html = await fetchEditorPreviewHtml({
+      slug: savedBriefing.slug,
+      bodyMarkdown: draft.bodyMarkdown,
+    });
+    if (previewSeqRef.current !== seq) return;
+    setPreviewHtml(html);
+    setPreviewLoading(false);
   };
 
   return (
@@ -547,8 +465,8 @@ export default function BriefingEditorModal({
                   <input
                     id="edit-briefing-title"
                     type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    value={draft.title}
+                    onChange={(e) => patchDraft({ title: e.target.value })}
                     className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-[16px] font-bold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-sm"
                   />
                 </div>
@@ -563,8 +481,8 @@ export default function BriefingEditorModal({
                   <textarea
                     id="edit-briefing-summary"
                     rows={2}
-                    value={summary}
-                    onChange={(e) => setSummary(e.target.value)}
+                    value={draft.summary}
+                    onChange={(e) => patchDraft({ summary: e.target.value })}
                     className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-2 text-[16px] leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-sm"
                   />
                 </div>
@@ -579,64 +497,31 @@ export default function BriefingEditorModal({
                   <textarea
                     id="edit-briefing-body"
                     rows={16}
-                    value={bodyMarkdown}
-                    onChange={(e) => setBodyMarkdown(e.target.value)}
+                    value={draft.bodyMarkdown}
+                    onChange={(e) => patchDraft({ bodyMarkdown: e.target.value })}
                     className="min-h-[260px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-2.5 text-[16px] leading-[1.75] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:min-h-[320px] sm:text-[13.5px]"
                   />
                 </div>
 
                 <BriefingEditorAuxSections
-                  sourceName={sourceName}
-                  sourceUrl={sourceUrl}
-                  sourceFactSummary={sourceFactSummary}
-                  baseScenario={baseScenario}
-                  counterScenario={counterScenario}
-                  biasNote={biasNote}
-                  editorNote={editorNote}
-                  thesisStatus={thesisStatus}
-                  confidenceInput={confidenceInput}
-                  checkpoints={checkpoints}
-                  followupLogs={followupLogs}
-                  parentBriefingSlug={parentBriefingSlug}
+                  draft={draft}
+                  onPatchDraft={patchDraft}
                   editLogs={editLogs}
                   editLogsLoading={editLogsLoading}
-                  onChangeSourceName={setSourceName}
-                  onChangeSourceUrl={setSourceUrl}
-                  onChangeSourceFactSummary={setSourceFactSummary}
-                  onChangeBaseScenario={setBaseScenario}
-                  onChangeCounterScenario={setCounterScenario}
-                  onChangeBiasNote={setBiasNote}
-                  onChangeEditorNote={setEditorNote}
-                  onChangeThesisStatus={setThesisStatus}
-                  onChangeConfidenceInput={setConfidenceInput}
-                  onChangeParentBriefingSlug={setParentBriefingSlug}
-                  onAddCheckpointRow={addCheckpointRow}
-                  onUpdateCheckpointRow={updateCheckpointRow}
-                  onRemoveCheckpointRow={removeCheckpointRow}
-                  onAddFollowupRow={addFollowupRow}
-                  onUpdateFollowupRow={updateFollowupRow}
-                  onRemoveFollowupRow={removeFollowupRow}
                 />
               </div>
             ) : (
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-7">
                 <h1 className="text-[22px] font-extrabold leading-[1.35] text-[var(--ink-primary)] sm:text-[26px]">
-                  {title}
+                  {draft.title}
                 </h1>
-                {summary && (
+                {draft.summary && (
                   <p className="mt-2.5 text-[15px] leading-[1.7] text-[var(--ink-secondary)]">
-                    {summary}
+                    {draft.summary}
                   </p>
                 )}
                 <hr className="my-5 border-[var(--border-hairline)]" />
-                {previewLoading ? (
-                  <p className="text-xs text-[var(--ink-muted)]">미리보기 불러오는 중...</p>
-                ) : (
-                  <div
-                    className="editorial-prose"
-                    dangerouslySetInnerHTML={{ __html: previewHtml }}
-                  />
-                )}
+                <EditorSanitizedPreview loading={previewLoading} previewHtml={previewHtml} />
               </div>
             )}
           </div>

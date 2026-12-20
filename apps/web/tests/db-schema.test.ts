@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { extractBriefingEditDiffs, parseStoredEditDiffsJson } from '../src/lib/edit-diff.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
+import { escapeXml } from '../src/lib/xml.js';
 
 describe('D1 database schema & seed integrity', () => {
   it('guarantees raw_items has NO full article body column at schema level', async () => {
@@ -138,5 +140,49 @@ describe('D1 database schema & seed integrity', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('guards prototype column lookups & non-finite SQL values in LocalSqliteD1 and non-string inputs in xml/edit-diff (RSI Cycle 87)', async () => {
+    const db = createSeededTestD1();
+    try {
+      const protoLookup = await db
+        .prepare('SELECT COUNT(*) AS cnt FROM sectors')
+        .first<unknown>('toString');
+      expect(protoLookup).toBeNull();
+
+      const nanBind = await db
+        .prepare('SELECT ? AS val')
+        .bind(Number.NaN)
+        .first<{ val: unknown }>();
+      expect(nanBind?.val).toBeNull();
+    } finally {
+      db.close();
+    }
+
+    expect(escapeXml(null as unknown as string)).toBe('');
+    expect(parseStoredEditDiffsJson(123 as unknown as string)).toEqual([]);
+    const diffs = extractBriefingEditDiffs(
+      {
+        title: null as unknown as string,
+        summary: 'a\rb',
+        bodyMarkdown: 'one\rtwo',
+        sourceFactSummary: '',
+        baseScenario: '',
+        counterScenario: '',
+        biasNote: '',
+        editorNote: '',
+      },
+      {
+        title: '새 제목',
+        summary: 'a\nb',
+        bodyMarkdown: 'one\ntwo',
+        sourceFactSummary: '',
+        baseScenario: '',
+        counterScenario: '',
+        biasNote: '',
+        editorNote: '',
+      },
+    );
+    expect(diffs.changedFields).toEqual(['title']);
   });
 });

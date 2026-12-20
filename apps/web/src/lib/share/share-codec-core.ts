@@ -63,16 +63,42 @@ export const FLOW_PERIOD_LABELS: Record<SectorFlowPeriod, string> = {
   '1m': '20일',
 };
 
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 export function cleanShareOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '');
+  if (typeof origin !== 'string') return 'https://roundfolio.net';
+  const trimmed = origin.trim().replace(/\/+$/, '');
+  if (!trimmed || /[\p{Cc}]/u.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) {
+    return 'https://roundfolio.net';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.origin &&
+      parsed.origin !== 'null'
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // Reject non-HTTP(S) or malformed origins cleanly
+  }
+  return 'https://roundfolio.net';
 }
 
 export function clampShareInt(val: number, min: number, max: number): number {
-  if (!Number.isFinite(val)) return min;
-  return Math.min(max, Math.max(min, Math.round(val)));
+  const low = Math.min(min, max);
+  const high = Math.max(min, max);
+  if (!Number.isFinite(val)) return low === 0 ? 0 : low;
+  const clamped = Math.min(high, Math.max(low, Math.round(val)));
+  return clamped === 0 ? 0 : clamped;
 }
 
 export function formatSignedPct(value: number): string {
+  if (!Number.isFinite(value)) return '0%';
   const rounded = Math.round(value);
   if (rounded > 0) return `+${rounded}%`;
   if (rounded < 0) return `${rounded}%`;
@@ -83,6 +109,7 @@ export function computeChallengeOutcome(
   myNetWorthMan: number,
   friendNetWorthMan: number,
 ): ChallengeOutcome {
+  if (!Number.isFinite(myNetWorthMan) || !Number.isFinite(friendNetWorthMan)) return 'tie';
   if (myNetWorthMan > friendNetWorthMan) return 'win';
   if (myNetWorthMan < friendNetWorthMan) return 'loss';
   return 'tie';
@@ -123,7 +150,20 @@ export function buildTaxSavingAccountsShareUrl(
 }
 
 export function buildBriefingShareUrl(origin: string, slug: string): string {
-  return `${cleanShareOrigin(origin)}/briefings/${encodeURIComponent(slug)}?sh=1`;
+  const trimmed = typeof slug === 'string' ? slug.trim() : '';
+  if (
+    !trimmed ||
+    trimmed === '.' ||
+    trimmed === '..' ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('..') ||
+    /[\p{Cc}\s]/u.test(trimmed) ||
+    LONE_SURROGATE_RE.test(trimmed)
+  ) {
+    return `${cleanShareOrigin(origin)}/research`;
+  }
+  return `${cleanShareOrigin(origin)}/briefings/${encodeURIComponent(trimmed)}?sh=1`;
 }
 
 export function buildHomeSectorFlowShareUrl(origin: string, period: SectorFlowPeriod): string {

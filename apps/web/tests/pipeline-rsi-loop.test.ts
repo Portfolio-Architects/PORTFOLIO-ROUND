@@ -26,7 +26,9 @@ import {
 import { runAppHardGates } from '../../../scripts/app-rsi/hard-gates.js';
 import { createEmptyAppTaste, saveAppRsiTaste } from '../../../scripts/app-rsi/taste.js';
 import {
+  isValidPipelineDiagnosisReport,
   parsePipelineRsiArgs,
+  redactPipelineFatalCliMessage,
   runPipelineCompressTasteCommand,
   runPipelineCycleCommand,
   runPipelineDiagnoseCommand,
@@ -37,7 +39,9 @@ import {
   runPipelineRatchetCommand,
   runPipelineVerifyCommand,
 } from '../../../scripts/pipeline-rsi/cli.js';
+import { computeAxisDeltas } from '../../../scripts/pipeline-rsi/cycle.js';
 import {
+  compressTasteProfile,
   extractCandidatesFromEditLogs,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
@@ -45,7 +49,9 @@ import {
 } from '../../../scripts/pipeline-rsi/edit-log-miner.js';
 import { hasBrokenRawMarkdown } from '../../../scripts/pipeline-rsi/edit-patterns.js';
 import {
+  computePipelineScore,
   evaluatePipelineRsi,
+  extractPipelineBottlenecks,
   formatPipelineDiagnosisMarkdown,
   loadPipelineHistory,
 } from '../../../scripts/pipeline-rsi/evaluator.js';
@@ -55,11 +61,16 @@ import {
   GeminiWithWorkersAiPipelineProposer,
 } from '../../../scripts/pipeline-rsi/proposer.js';
 import {
+  appendPipelineCycleHistory,
   computeRatchetedPipelineBudgets,
   createDefaultPipelineRsiState,
   detectPipelineBudgetLoosening,
+  formatRejectedProposalsForPrompt,
   loadPipelineRsiState,
+  persistPipelineFeedback,
+  recordPipelineFeedback,
   savePipelineRsiState,
+  writeFileAtomicUtf8,
 } from '../../../scripts/pipeline-rsi/state.js';
 import type { EditLogRecord, PipelineDiagnosisReport } from '../../../scripts/pipeline-rsi/types.js';
 
@@ -1445,5 +1456,631 @@ describe('글생성 파이프라인 풀 RSI 루프 (diagnose → propose → ver
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('edit-log-miner는 중복 쉼표 오타 노이즈를 걸러내고 compressTasteProfile은 글쓰기 비중 >=85%를 유지하며 UI 앵커를 보존한다', async () => {
+    const baseProfile = loadEditorialTasteProfile()!;
+    const state = createDefaultPipelineRsiState();
+
+    // 1. Trivial double-comma typo fix should be skipped, whereas real substantive edit is retained
+    const mining = extractCandidatesFromEditLogs(
+      [
+        {
+          id: 'ed-typo-noise',
+          slug: 'sample-1',
+          title: '오타 테스트',
+          diffs: [
+            {
+              field: 'bodyMarkdown',
+              label: '본문',
+              before: '추론 연산 수요가 증가하면서,, 데이터센터 연산의 약 3분의 2가 추론에서 나온다.',
+              after: '추론 연산 수요가 증가하면서, 데이터센터 연산의 약 3분의 2가 추론에서 나온다.',
+            },
+            {
+              field: 'bodyMarkdown',
+              label: '본문',
+              before: '부채로 버티던 신생 통신사들은 줄줄이 무너졌다.',
+              after: '부채로 버티던 신생 통신사들은 줄줄이 파산했다.',
+            },
+          ],
+          editReason: '',
+          createdAt: '2026-12-20T09:00:00Z',
+        },
+      ],
+      baseProfile,
+      state,
+    );
+    expect(mining.choiceCandidates).toHaveLength(1);
+    expect(mining.choiceCandidates[0]?.chosen).toContain('파산했다');
+
+    // 2. Compressing choiceLog with >20 writing choices + 2 UI choices keeps >=1 UI anchor and >=85% writing share
+    const syntheticProfile: EditorialTasteProfile = {
+      ...structuredClone(baseProfile),
+      choiceLog: [
+        ...Array.from({ length: 20 }, (_, i) => ({
+          id: `ch-w-${i}`,
+          date: '2026-12-20',
+          topic: `글쓰기 주제 ${i}`,
+          axis: 'body_style',
+          chosen: `담백한 본문 문장 ${i}`,
+          rejected: [`과장된 본문 문장 ${i}`],
+          inferredReason: '글쓰기 선택',
+        })),
+        {
+          id: 'ch-ui-1',
+          date: '2026-12-19',
+          topic: 'UI 밀도',
+          axis: 'ui_copy',
+          chosen: '중복 메타 캡슐 제거',
+          rejected: ['최신 리포트 뱃지 유지'],
+          inferredReason: 'UI 밀도 유지',
+        },
+        {
+          id: 'ch-ui-2',
+          date: '2026-12-20',
+          topic: 'UI 레이아웃',
+          axis: 'ui_layout',
+          chosen: '얇은 구분선 정리',
+          rejected: ['두꺼운 콜아웃 박스'],
+          inferredReason: 'UI 레이아웃 유지',
+        },
+      ],
+    };
+    const compressed = compressTasteProfile(syntheticProfile, { maxChoices: 16 });
+    expect(compressed.updatedProfile.choiceLog).toHaveLength(16);
+    const nonWritingCount = compressed.updatedProfile.choiceLog.filter(
+      (c) => c.axis === 'ui_copy' || c.axis === 'ui_layout',
+    ).length;
+    expect(nonWritingCount).toBeGreaterThanOrEqual(1);
+    expect(16 - nonWritingCount).toBeGreaterThanOrEqual(14);
+
+    // 3. RSI Cycle 56: normalize non-ISO createdAt dates in choice IDs, strip ~~~/unclosed fences,
+    // guard compressTasteProfile maxChoices: NaN, and guard GeminiWithWorkersAiPipelineProposer NaN timeoutMs
+    const nonIsoMining = extractCandidatesFromEditLogs(
+      [
+        {
+          id: 'edit-non-iso-56',
+          slug: 'non-iso-date-test',
+          title: '날짜 정규화 테스트',
+          diffs: [
+            {
+              field: 'bodyMarkdown',
+              label: '본문',
+              before: '원래 문장이다.\n~~~\ncode block\n~~~\n```unclosed trailing fence',
+              after: '다듬은 문장이다.',
+            },
+          ],
+          editReason: '',
+          createdAt: 'Dec 7, 2026 08:00:00 GMT',
+        },
+      ],
+      baseProfile,
+      state,
+    );
+    expect(nonIsoMining.choiceCandidates).toHaveLength(1);
+    expect(nonIsoMining.choiceCandidates[0]?.date).toBe('2026-12-07');
+    expect(nonIsoMining.choiceCandidates[0]?.id).toMatch(/^ch-edit-20261207-/);
+    expect(nonIsoMining.choiceCandidates[0]?.editedFrom).toBe('원래 문장이다.');
+
+    const nanCompressed = compressTasteProfile(syntheticProfile, { maxChoices: Number.NaN });
+    expect(nanCompressed.updatedProfile.choiceLog).toHaveLength(14);
+
+    const nanTimeoutProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: 'test-key',
+      timeoutMs: Number.NaN,
+      allowDeterministicFallback: false,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        cycleGoal: 'NaN 타임아웃 가드 검증 사이클',
+                        targetAxes: ['pipeline_tests'],
+                        bottleneckIds: ['none'],
+                        rationale: 'timeoutMs가 NaN이어도 기본 45초로 안전하게 폴백하는지 확인한다.',
+                        expectedMetricDeltas: ['정상 JSON 파싱 유지'],
+                        steps: [
+                          {
+                            step: 1,
+                            action: '파이프라인 단위 테스트 실행',
+                            targetFiles: ['scripts/pipeline-rsi/proposer.ts'],
+                            verification: 'npm run rsi:pipeline -- --verify',
+                          },
+                        ],
+                        tasteActions: [],
+                        rollbackPlan: '변경 없음',
+                        antiRegressionChecks: ['테스트 통과 유지'],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
+    const diagReport = await evaluatePipelineRsi({
+      repoRoot: resolveRepoRoot(),
+      editLogsOverride: [],
+      runShellChecks: false,
+    });
+    const propRes = await nanTimeoutProposer.propose({
+      report: diagReport,
+      tasteProfile: baseProfile,
+      state,
+    });
+    expect(propRes.provider).toBe('gemini');
+    expect(propRes.proposal.cycleGoal).toContain('NaN 타임아웃 가드');
+
+    // 4. RSI Cycle 60: NaN budgets & NaN scores/metrics must never bypass Pipeline-RSI hard gates
+    const nanPipeBudgets = structuredClone(state.budgets);
+    nanPipeBudgets.minPipelineHealthScore = Number.NaN;
+    nanPipeBudgets.maxStyleFalsePositiveCount = Number.NaN;
+    const budgetViolations = detectPipelineBudgetLoosening(state.budgets, nanPipeBudgets);
+    expect(budgetViolations.some((v) => v.includes('minPipelineHealthScore'))).toBe(true);
+    expect(budgetViolations.some((v) => v.includes('maxStyleFalsePositiveCount'))).toBe(true);
+
+    const nanDiag = structuredClone(diagReport);
+    nanDiag.golden.accuracyPct = Number.NaN;
+    nanDiag.prefilter.f1Pct = Number.NaN;
+    nanDiag.editorialStyle.recallPct = Number.NaN;
+    nanDiag.tasteWiring.promptWritingChoiceSharePct = Number.NaN;
+    nanDiag.score.totalScore = Number.NaN;
+    nanDiag.score.coreInProcessScore = Number.NaN;
+    const nanGates = runPipelineHardGates({ report: nanDiag });
+    expect(nanGates.passed).toBe(false);
+    for (const gateName of [
+      'golden_accuracy',
+      'prefilter_f1',
+      'editorial_style_guard',
+      'taste_wiring_integrity',
+      'score_floor',
+    ]) {
+      expect(nanGates.gates.find((g) => g.name === gateName)?.passed).toBe(false);
+    }
+
+    // 5. RSI Cycle 76: invalid calendar date & UTF-16 emoji truncation safety in edit-log-miner,
+    //    proposer secret redaction / %2e%2e model guard, corrupt latest-diagnosis JSON handling,
+    //    and atomic taste/state consistency in promote/compress commands
+    const emojiBefore = `${'가'.repeat(218)}🚀 추가 설명 문장`;
+    const emojiMining = extractCandidatesFromEditLogs(
+      [
+        {
+          id: 'ed-cal-emoji-76',
+          slug: 'cal-emoji',
+          title: '날짜 및 이모지 경계 테스트',
+          createdAt: '2026-02-31T00:00:00Z',
+          diffs: [
+            {
+              field: 'bodyMarkdown',
+              label: '본문',
+              before: emojiBefore,
+              after: '짧게 정리한 문장이다.',
+            },
+          ],
+        },
+      ],
+      baseProfile,
+      state,
+    );
+    expect(emojiMining.choiceCandidates).toHaveLength(1);
+    expect(emojiMining.choiceCandidates[0]?.date).not.toBe('2026-02-31');
+    const truncatedBefore = emojiMining.choiceCandidates[0]!.editedFrom;
+    // Must not contain any lone surrogate code units
+    expect(/[\uD800-\uDFFF]/.test(truncatedBefore)).toBe(false);
+
+    const pipeSecretProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: 'pipe-secret-key-999',
+      timeoutMs: 1e15,
+      allowDeterministicFallback: false,
+      fetchFn: async () => new Response('Denied pipe-secret-key-999', { status: 401 }),
+    });
+    await expect(
+      pipeSecretProposer.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/Gemini API error \(401\): Denied \*\*\*/);
+
+    const pipeBadModelProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: '  ',
+      cloudflareAccountId: 'acct',
+      cloudflareWorkersAiToken: 'cf-tok-123456',
+      cloudflareWorkersAiModel: '@cf/meta/%2e%2e/x',
+      allowDeterministicFallback: false,
+      fetchFn: async () => new Response('{}', { status: 200 }),
+    });
+    await expect(
+      pipeBadModelProposer.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/Invalid Cloudflare Workers AI model/);
+
+    const atomDir = createSyntheticPipelineWorkspace();
+    try {
+      const tastePath = path.join(atomDir, 'editorial/taste-profile.json');
+      const statePath = path.join(atomDir, 'editorial/pipeline-rsi-state.json');
+      const diagJsonPath = path.join(atomDir, 'editorial/pipeline-reports/latest-diagnosis.json');
+      fs.mkdirSync(path.dirname(diagJsonPath), { recursive: true });
+      fs.writeFileSync(diagJsonPath, '{corrupt-diag', 'utf-8');
+      expect(() => runPipelineRatchetCommand({ repoRoot: atomDir })).toThrow(
+        /Corrupted pipeline diagnosis report JSON/,
+      );
+
+      // Corrupt pipeline-rsi-state.json -> promote & compress MUST NOT leave taste-profile.json mutated
+      const profileWithReady = loadEditorialTasteProfile(atomDir)!;
+      profileWithReady.activeHypotheses.push({
+        id: 'hyp-atomic-76',
+        axis: 'title',
+        hypothesis: '원자적 승격 테스트 가설',
+        evidenceCount: 3,
+        lastSeen: '2026-12-20',
+      });
+      saveEditorialTasteProfile(profileWithReady, tastePath);
+      const beforeTasteRaw = fs.readFileSync(tastePath, 'utf-8');
+      fs.writeFileSync(statePath, '{corrupt-state', 'utf-8');
+      expect(() => runPipelinePromoteCommand({ repoRoot: atomDir, allReady: true })).toThrow();
+      expect(fs.readFileSync(tastePath, 'utf-8')).toBe(beforeTasteRaw);
+      expect(() =>
+        runPipelineCompressTasteCommand({ repoRoot: atomDir, maxChoices: 4, apply: true }),
+      ).toThrow();
+      expect(fs.readFileSync(tastePath, 'utf-8')).toBe(beforeTasteRaw);
+
+      // RSI Cycle 90: persistPipelineFeedback rolls back taste-profile.json if state persistence fails,
+      // isValidPipelineDiagnosisReport rejects arrays/invalid modes, and fatal CLI message redacts secrets
+      fs.writeFileSync(statePath, JSON.stringify(createDefaultPipelineRsiState()));
+      const cleanProfile = loadEditorialTasteProfile(atomDir)!;
+      const cleanState = loadPipelineRsiState(statePath);
+      const fb = recordPipelineFeedback(cleanProfile, cleanState, {
+        decision: 'accept',
+        axis: 'title',
+        note: '원자적 피드백 롤백 검증 가설',
+        today: '2026-12-20',
+      });
+      const beforeFbTaste = fs.readFileSync(tastePath, 'utf-8');
+      const invalidState = {
+        ...fb.updatedState,
+        version: -1,
+      };
+      expect(() =>
+        persistPipelineFeedback(
+          { ...fb, updatedState: invalidState },
+          { tasteProfilePath: tastePath, statePath },
+        ),
+      ).toThrow();
+      expect(fs.readFileSync(tastePath, 'utf-8')).toBe(beforeFbTaste);
+
+      expect(isValidPipelineDiagnosisReport([])).toBe(false);
+      expect(
+        isValidPipelineDiagnosisReport({
+          score: { totalScore: 100, coreInProcessScore: 100, evaluationMode: 'invalid' },
+        }),
+      ).toBe(false);
+
+      const redactedPipe = redactPipelineFatalCliMessage(
+        'Failed https://x?key=pipe_key_123 Authorization: Bearer secret_token_90',
+      );
+      expect(redactedPipe).not.toContain('pipe_key_123');
+      expect(redactedPipe).not.toContain('secret_token_90');
+    } finally {
+      fs.rmSync(atomDir, { recursive: true, force: true });
+    }
+  });
+
+  it('hardens proposer secret/stream/null-JSON guards, CLI fatal redaction, edit-log loaders, and atomic state helpers (Cycle 99)', async () => {
+    const baseProfile = loadEditorialTasteProfile(resolveRepoRoot())!;
+    const state = createDefaultPipelineRsiState('2026-12-20');
+    const diagReport = await evaluatePipelineRsi({
+      repoRoot: resolveRepoRoot(),
+      editLogsOverride: [],
+      runShellChecks: false,
+    });
+
+    // 1. Lone surrogate in Gemini key must never throw URIError during network error redaction
+    const loneSecret = `gem-sec-\uD800-tail`;
+    const loneProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: loneSecret,
+      allowDeterministicFallback: false,
+      fetchFn: async () => {
+        throw new Error(`fetch failed with ${loneSecret} and x-goog-api-key: raw_hdr_secret`);
+      },
+    });
+    await expect(
+      loneProposer.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/Gemini network\/timeout error/);
+    try {
+      await loneProposer.propose({ report: diagReport, tasteProfile: baseProfile, state });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain(loneSecret);
+      expect(msg).not.toContain('raw_hdr_secret');
+    }
+
+    // 2. CRLF in Gemini key & Workers AI token and lone surrogate in accountId are rejected before fetch
+    let fetchCalled = false;
+    const crlfGemini = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: 'valid-key\r\nX-Evil: 1',
+      allowDeterministicFallback: false,
+      fetchFn: async () => {
+        fetchCalled = true;
+        return new Response('{}', { status: 200 });
+      },
+    });
+    await expect(
+      crlfGemini.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/Invalid Gemini API key/);
+    expect(fetchCalled).toBe(false);
+
+    const badAccountCf = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct\uD800bad',
+      cloudflareWorkersAiToken: 'cf-tok-991122',
+      allowDeterministicFallback: false,
+      fetchFn: async () => {
+        fetchCalled = true;
+        return new Response('{}', { status: 200 });
+      },
+    });
+    await expect(
+      badAccountCf.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/Invalid Cloudflare Workers AI credentials/);
+    expect(fetchCalled).toBe(false);
+
+    // 3. Workers AI network error redacts token, null JSON body & locked response body fail cleanly
+    const cfNetProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-99',
+      cloudflareWorkersAiToken: 'cf-secret+token/99',
+      allowDeterministicFallback: false,
+      fetchFn: async () => {
+        throw new Error('ECONNRESET cf-secret+token/99 cf-secret%2Btoken%2F99');
+      },
+    });
+    try {
+      await cfNetProposer.propose({ report: diagReport, tasteProfile: baseProfile, state });
+      expect.unreachable('should reject');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).not.toContain('cf-secret+token/99');
+      expect(msg).not.toContain('cf-secret%2Btoken%2F99');
+    }
+
+    const cfNullJson = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-99',
+      cloudflareWorkersAiToken: 'cf-secret-null-99',
+      allowDeterministicFallback: false,
+      fetchFn: async () => new Response('null', { status: 200 }),
+    });
+    await expect(
+      cfNullJson.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/empty response payload/);
+
+    const lockedRes = new Response('{"result":{"response":"{}"}}', { status: 200 });
+    const lockReader = lockedRes.body!.getReader();
+    try {
+      const lockedProposer = new GeminiWithWorkersAiPipelineProposer({
+        geminiApiKey: '',
+        cloudflareAccountId: 'acct-99',
+        cloudflareWorkersAiToken: 'cf-secret-lock-99',
+        allowDeterministicFallback: false,
+        fetchFn: async () => lockedRes,
+      });
+      await expect(
+        lockedProposer.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+      ).rejects.toThrow(/already locked/);
+    } finally {
+      lockReader.releaseLock();
+    }
+
+    // 4. redactPipelineFatalCliMessage redacts CLOUDFLARE_WORKERS_AI_TOKEN (raw + encoded), x-goog-api-key, lone surrogate secrets, and non-string input
+    const out = redactPipelineFatalCliMessage(
+      'err cf_ai+tok/99 cf_ai%2Btok%2F99 dart_\uD800_99 x-goog-api-key: hdr_key_99',
+      {
+        CLOUDFLARE_WORKERS_AI_TOKEN: 'cf_ai+tok/99',
+        DART_API_KEY: 'dart_\uD800_99',
+      },
+    );
+    expect(out).not.toContain('cf_ai+tok/99');
+    expect(out).not.toContain('cf_ai%2Btok%2F99');
+    expect(out).not.toContain('dart_\uD800_99');
+    expect(out).not.toContain('hdr_key_99');
+    expect(redactPipelineFatalCliMessage(null as unknown as string)).toBe('');
+
+    // 5. loadEditLogsFromJsonFile rejects directory & NUL path, ignores array rows/diffs; CR fence & blank today fallback work
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pipe-c99-'));
+    try {
+      expect(() => loadEditLogsFromJsonFile(tmpDir)).toThrow(/not a regular file/);
+      expect(() => loadEditLogsFromJsonFile(`${tmpDir}\0bad.json`)).toThrow(/Invalid edit logs JSON path/);
+      expect(() => writeFileAtomicUtf8(`${tmpDir}\0bad.txt`, 'x')).toThrow(/Invalid file path/);
+
+      const mixedPath = path.join(tmpDir, 'mixed.json');
+      fs.writeFileSync(
+        mixedPath,
+        JSON.stringify([
+          ['not-an-object-row'],
+          {
+            id: 'log-cr-99',
+            slug: 'cr-slug',
+            title: 'CR 테스트',
+            createdAt: '2026-12-20T00:00:00Z',
+            diffs: [
+              ['bad-array-diff'],
+              {
+                field: 'bodyMarkdown',
+                label: '본문',
+                before: '그런데 이번엔 계산이 달라졌다.\r```ts\rconst x = 1;',
+                after: '그런데 이번엔 삼성전기 입장이 달랐다.',
+              },
+            ],
+          },
+        ]),
+        'utf-8',
+      );
+      const loaded = loadEditLogsFromJsonFile(mixedPath);
+      expect(loaded.logs).toHaveLength(1);
+      expect(loaded.logs[0]!.diffs).toHaveLength(1);
+
+      const mined = extractCandidatesFromEditLogs(loaded.logs, baseProfile, state);
+      expect(mined.choiceCandidates[0]?.editedFrom).toBe('그런데 이번엔 계산이 달라졌다.');
+
+      const compressed = compressTasteProfile(baseProfile, { maxChoices: 4, today: '   ' });
+      expect(compressed.updatedProfile.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+      const histState = appendPipelineCycleHistory(state, {
+        timestamp: 'bad',
+        mode: 'verify',
+        beforeScore: 100,
+        afterScore: 100,
+        accepted: true,
+        summary: 'malformed timestamp guard',
+      });
+      expect(histState.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+      // 6. RSI Cycle 113: non-string edit-patterns, nullish budget/history/prompt guards, and NaN bottleneck parity
+      expect(hasBrokenRawMarkdown(null as unknown as string)).toBe(false);
+      expect(detectPipelineBudgetLoosening(null as unknown as never, state.budgets).length).toBeGreaterThan(0);
+      expect(formatRejectedProposalsForPrompt(null as unknown as never)).toBe('');
+      const negZeroHist = appendPipelineCycleHistory(state, {
+        timestamp: null as unknown as string,
+        mode: 'verify',
+        beforeScore: 100,
+        afterScore: 100 - 1e-9,
+        accepted: true,
+        summary: 'zero delta guard',
+      });
+      expect(Object.is(negZeroHist.cycleHistory.at(-1)?.delta, 0)).toBe(true);
+      const nanBottlenecks = extractPipelineBottlenecks({
+        budgets: state.budgets,
+        golden: { ...diagReport.golden, accuracyPct: Number.NaN },
+        prefilter: { ...diagReport.prefilter, f1Pct: Number.NaN },
+        editorialStyle: { ...diagReport.editorialStyle, recallPct: Number.NaN },
+        tasteWiring: { ...diagReport.tasteWiring, promptWritingChoiceSharePct: Number.NaN },
+        feedbackLoop: diagReport.feedbackLoop,
+        shellChecks: diagReport.shellChecks,
+      });
+      const nanIds = new Set(nanBottlenecks.map((b) => b.id));
+      expect(nanIds.has('pipe_golden_regression')).toBe(true);
+      expect(nanIds.has('pipe_prefilter_f1_low')).toBe(true);
+      expect(nanIds.has('pipe_editorial_style_guard_gap')).toBe(true);
+      expect(nanIds.has('pipe_writing_choice_dilution')).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('closes NaN Anti-Goodhart/miner gate bypasses, proposer cause leak, OPENDART redaction, and nullish pipeline-rsi guards (RSI Cycle 120)', async () => {
+    const baseProfile = loadEditorialTasteProfile(resolveRepoRoot())!;
+    const state = createDefaultPipelineRsiState('2026-12-20');
+    const diagReport = await evaluatePipelineRsi({
+      repoRoot: resolveRepoRoot(),
+      editLogsOverride: [],
+      runShellChecks: false,
+    });
+
+    // 1. Hard gates & analysis MUST catch NaN in publicIsolationViolations, editLogMiner metrics, Anti-Goodhart counts, and tolerance
+    const nanGateReport = structuredClone(diagReport);
+    nanGateReport.golden.publicIsolationViolations = Number.NaN;
+    nanGateReport.feedbackLoop.editLogMinerFalsePositives = Number.NaN;
+    nanGateReport.tasteWiring.confirmedRulesCount = Number.NaN;
+    nanGateReport.budgets.maxScoreRegressionTolerance = Number.NaN;
+    const nanGateRes = runPipelineHardGates({
+      report: nanGateReport,
+      baselineReport: diagReport,
+    });
+    expect(nanGateRes.passed).toBe(false);
+    expect(nanGateRes.gates.find((g) => g.name === 'golden_accuracy')?.passed).toBe(false);
+    expect(nanGateRes.gates.find((g) => g.name === 'editorial_style_guard')?.passed).toBe(false);
+    expect(nanGateRes.gates.find((g) => g.name === 'anti_goodhart')?.passed).toBe(false);
+    expect(nanGateRes.gates.find((g) => g.name === 'score_floor')?.passed).toBe(false);
+
+    const nanScore = computePipelineScore({
+      budgets: diagReport.budgets,
+      golden: { ...diagReport.golden, publicIsolationViolations: Number.NaN },
+      prefilter: diagReport.prefilter,
+      editorialStyle: diagReport.editorialStyle,
+      tasteWiring: diagReport.tasteWiring,
+      feedbackLoop: {
+        ...diagReport.feedbackLoop,
+        editLogMinerRecallPct: Number.NaN,
+        editLogMinerFalsePositives: Number.NaN,
+      },
+      shellChecks: diagReport.shellChecks,
+    });
+    expect(nanScore.totalScore).toBeLessThan(100);
+    const nanMinerBottlenecks = extractPipelineBottlenecks({
+      budgets: diagReport.budgets,
+      golden: { ...diagReport.golden, publicIsolationViolations: Number.NaN },
+      prefilter: diagReport.prefilter,
+      editorialStyle: diagReport.editorialStyle,
+      tasteWiring: diagReport.tasteWiring,
+      feedbackLoop: { ...diagReport.feedbackLoop, editLogMinerFalsePositives: Number.NaN },
+      shellChecks: diagReport.shellChecks,
+    });
+    expect(nanMinerBottlenecks.some((b) => b.id === 'pipe_golden_regression')).toBe(true);
+    expect(nanMinerBottlenecks.some((b) => b.id === 'pipe_edit_miner_accuracy_gap')).toBe(true);
+
+    // 2. Workers AI network error redacts token with NO raw secret-leaking `cause`, and Gemini non-array `parts` fails cleanly
+    const cfSecret = 'cf-cause-secret-120';
+    const cfCauseProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-120',
+      cloudflareWorkersAiToken: cfSecret,
+      allowDeterministicFallback: false,
+      fetchFn: async () => {
+        throw new Error(`network fail ${cfSecret}`);
+      },
+    });
+    try {
+      await cfCauseProposer.propose({ report: diagReport, tasteProfile: baseProfile, state });
+      expect.unreachable('expected Workers AI network error');
+    } catch (err) {
+      expect(err).toBeInstanceOf(Error);
+      const e = err as Error & { cause?: unknown };
+      expect(e.message).not.toContain(cfSecret);
+      expect(e.cause).toBeUndefined();
+    }
+
+    const nonArrayPartsProposer = new GeminiWithWorkersAiPipelineProposer({
+      geminiApiKey: 'gem-key-120',
+      allowDeterministicFallback: false,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: { text: 'not-array' } } }] }),
+          { status: 200 },
+        ),
+    });
+    await expect(
+      nonArrayPartsProposer.propose({ report: diagReport, tasteProfile: baseProfile, state }),
+    ).rejects.toThrow(/empty text payload/);
+
+    // 3. Report validator requires score.axes, computeAxisDeltas normalizes -0, and CLI/state/miner helpers guard nullish inputs
+    const missingAxes = structuredClone(diagReport) as unknown as Record<string, unknown>;
+    const scoreClone = structuredClone(diagReport.score) as unknown as Record<string, unknown>;
+    delete scoreClone.axes;
+    missingAxes.score = scoreClone;
+    expect(isValidPipelineDiagnosisReport(missingAxes)).toBe(false);
+
+    const tinyDrop = structuredClone(diagReport);
+    tinyDrop.score.axes[0]!.score = diagReport.score.axes[0]!.score - 1e-9;
+    const axisDeltas = computeAxisDeltas(diagReport, tinyDrop);
+    expect(Object.is(axisDeltas[diagReport.score.axes[0]!.id], 0)).toBe(true);
+
+    const redactedOpenDart = redactPipelineFatalCliMessage('failed opendart_secret_120', {
+      OPENDART_API_KEY: 'opendart_secret_120',
+    });
+    expect(redactedOpenDart).not.toContain('opendart_secret_120');
+    expect(redactPipelineFatalCliMessage('safe', null as unknown as Record<string, string>)).toBe('safe');
+    expect(parsePipelineRsiArgs(null as unknown as string[]).flags.size).toBe(0);
+    expect(() => loadPipelineRsiState('bad\0path.json')).toThrow(/Invalid pipeline RSI state/);
+    expect(
+      computeRatchetedPipelineBudgets(state.budgets, null as unknown as PipelineDiagnosisReport).changed,
+    ).toBe(false);
+    expect(
+      extractCandidatesFromEditLogs(null as unknown as EditLogRecord[], baseProfile, state).totalLogsScanned,
+    ).toBe(0);
+    expect(
+      formatPipelineDiagnosisMarkdown(diagReport, null as unknown as []),
+    ).toContain('글생성 파이프라인 RSI 진단 리포트');
   });
 });

@@ -14,6 +14,7 @@ export interface MortalityCheckResult {
  * Interpolated smoothly across age bands from 0 to 132.
  */
 export function getBaseKoreanMortalityProb(age: number): number {
+  if (!Number.isFinite(age)) return 0;
   if (age < 1) return 0.002;
   if (age < 15) return 0.00014;
   if (age < 20) return 0.00028;
@@ -37,6 +38,7 @@ export function getBaseKoreanMortalityProb(age: number): number {
 }
 
 export function getEraMedicineMultiplier(year: number): number {
+  if (!Number.isFinite(year)) return 1.04;
   if (year >= 1950 && year <= 1953) return 2.45;
   if (year < 1945) return 2.25;
   if (year < 1965) return 1.75;
@@ -49,6 +51,7 @@ export function getEraMedicineMultiplier(year: number): number {
 }
 
 export function getHealthMortalityMultiplier(health: number): number {
+  if (!Number.isFinite(health)) return 1.0;
   if (health >= 80) return 0.65;
   if (health >= 65) return 0.85;
   if (health >= 50) return 1.0;
@@ -89,7 +92,9 @@ export function checkAnnualMortality(
   rngState: number,
   hasUnseenMortalityCrisis: boolean,
 ): MortalityCheckResult {
-  const age = state.age;
+  const age = Number.isFinite(state?.age) ? state.age : 0;
+  const safeYear = Number.isFinite(calendarYear) ? calendarYear : 2026;
+  const health = Number.isFinite(state?.stats?.health) ? state.stats.health : 50;
   if (age >= MAX_LIFESPAN_AGE) {
     return {
       outcome: 'natural_passing',
@@ -108,7 +113,7 @@ export function checkAnnualMortality(
   }
 
   // Severe zero-health collapse
-  if (state.stats.health <= 0) {
+  if (health <= 0) {
     if (age < 60 && hasUnseenMortalityCrisis) {
       return {
         outcome: 'trigger_crisis_card',
@@ -124,12 +129,12 @@ export function checkAnnualMortality(
   }
 
   const baseProb = getBaseKoreanMortalityProb(age);
-  const eraMult = getEraMedicineMultiplier(calendarYear);
-  const healthMult = getHealthMortalityMultiplier(state.stats.health);
-  const bioUnpaid = state.flags.includes('bio_maintenance_unpaid');
+  const eraMult = getEraMedicineMultiplier(safeYear);
+  const healthMult = getHealthMortalityMultiplier(health);
+  const bioUnpaid = Array.isArray(state?.flags) && state.flags.includes('bio_maintenance_unpaid');
   const bioMult =
-    calendarYear >= 2056 || state.bioAugmentLevel > 0
-      ? getBioAugmentMortalityMultiplier(state.bioAugmentLevel, state.stats.health, bioUnpaid)
+    safeYear >= 2056 || state.bioAugmentLevel > 0
+      ? getBioAugmentMortalityMultiplier(state.bioAugmentLevel, health, bioUnpaid)
       : 1.0;
 
   let annualProb = baseProb * eraMult * healthMult * bioMult;
@@ -137,9 +142,9 @@ export function checkAnnualMortality(
   if (age < 60) {
     // Keep pre-60 crisis triggers realistic & fair, and NEVER silent-kill
     const pre60Cap =
-      state.stats.health < 30
+      health < 30
         ? 0.045
-        : calendarYear <= 1953
+        : safeYear <= 1953
           ? 0.016
           : 0.0085;
     annualProb = Math.min(pre60Cap, annualProb);
@@ -169,7 +174,7 @@ export function checkAnnualMortality(
       };
     }
     // If all crisis cards were already survived and health is critically low
-    if (state.stats.health <= 20) {
+    if (health <= 20) {
       return {
         outcome: 'health_passing',
         annualProb,
@@ -184,7 +189,7 @@ export function checkAnnualMortality(
   }
 
   return {
-    outcome: state.stats.health <= 25 ? 'health_passing' : 'natural_passing',
+    outcome: health <= 25 ? 'health_passing' : 'natural_passing',
     annualProb,
     nextRngState: step.nextState,
   };

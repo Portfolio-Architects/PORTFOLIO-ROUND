@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildReversePlanShareText,
+  clampNumber,
+} from '../src/lib/tools/us-stock-tax-reverse.js';
+import {
   calculatePrecisionUsStockTax,
   calculateReverseSellPlan,
   calculateSimpleUsStockTax,
+  classifyUsStockProfileBand,
+  computeUsStockDefenseGrade,
   computeUsStockYearEndCutoff,
   DEPENDENT_INCOME_LIMIT_KRW,
   evaluateDependentDeductionWarning,
+  formatLifestyleEquivalent,
   SPOUSE_GIFT_10Y_LIMIT_KRW,
+  type PrecisionAccountType,
 } from '../src/lib/tools/us-stock-tax.js';
 
 describe('1번 계산기: 해외주식 양도소득세·손익통산 엔진', () => {
@@ -483,6 +491,270 @@ describe('1번 계산기: 해외주식 양도소득세·손익통산 엔진', ()
       const y2028 = computeUsStockYearEndCutoff(2028);
       expect(y2028.safeUsTradeDateIso).toBe('2028-12-27');
       expect(y2028.safeKstDeadlineLabel).toBe('12월 28일(목) 새벽 장 마감 전');
+    });
+  });
+
+  describe('경계값·비유한 입력·소수점 공유 문구 방어 (RSI Cycle 20)', () => {
+    it('비유한(NaN/Infinity) 입력에서 등급·프로필 밴드·생활비 환산 문구가 NaN이나 오분류를 내지 않는다', () => {
+      expect(classifyUsStockProfileBand(Number.NaN)).toBe('gain_under_10m');
+      expect(classifyUsStockProfileBand(-5_000_000)).toBe('gain_under_10m');
+      expect(computeUsStockDefenseGrade(Number.NaN, 0)).toEqual({ defenseRatePct: 100, grade: 'S' });
+      expect(computeUsStockDefenseGrade(1_000_000, Number.NaN)).toEqual({
+        defenseRatePct: 0,
+        grade: 'D',
+      });
+      expect(formatLifestyleEquivalent(Number.NaN)).toBe('아직 줄인 세금이 없습니다');
+      expect(formatLifestyleEquivalent(Number.POSITIVE_INFINITY)).toBe('아직 줄인 세금이 없습니다');
+    });
+
+    it('정밀 모드에서 기본공제 250만 이하(naiveTax=0)이면 strategyCode는 none, efficiencyBucket은 0을 유지하고 잘못된 계좌 타입도 안전 처리한다', () => {
+      const underCap = calculatePrecisionUsStockTax({
+        lots: [
+          {
+            id: 'small-gain',
+            ticker: '   ',
+            accountType: 'unknown_bucket' as unknown as PrecisionAccountType,
+            buyPrice: 100,
+            currentPrice: 110,
+            sellShares: 100, // +100만 원 (< 250만 공제 -> naiveTax=0)
+          },
+        ],
+        usdKrwRate: 1_000,
+        enableTwoYearSplit: true,
+        enableSpouseGift: true,
+      });
+      expect(underCap.naiveTaxKrw).toBe(0);
+      expect(underCap.strategyCode).toBe('none');
+      expect(underCap.efficiencyBucket).toBe(0);
+      expect(underCap.lots[0]?.ticker).toBe('TICKER');
+      expect(underCap.lots[0]?.accountType).toBe('self_overseas');
+    });
+
+    it('손실 상쇄 역산에서 1주 미만 소수점 보유·상쇄 시 공유 문구가 "최소 0주 팔기" 대신 소수점 수량을 출력한다', () => {
+      // 초과 차익 50만 원, 1주당 손실 100만 원 -> 필요 수량 0.5주, 보유 수량 0.75주(충분, 정수 0주)
+      const plan = calculateReverseSellPlan({
+        realizedNetPnlKrw: 3_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 2_000,
+        currentPriceUsd: 1_000,
+        usdKrwRate: 1_000,
+        ownedShares: 0.75,
+      });
+      expect(plan.scenario).toBe('loss_offset_needed');
+      expect(plan.cappedByOwnedShares).toBe(false);
+      expect(plan.recommendedWholeShares).toBe(0);
+      expect(plan.recommendedFractionalShares).toBe(0.5);
+
+      const text = buildReversePlanShareText({
+        plan,
+        yearEndCutoff: computeUsStockYearEndCutoff(2026),
+        shareUrl: 'https://roundfolio.net/tools/us-stock-tax',
+      });
+      expect(text).not.toContain('최소 0주 팔기');
+      expect(text).toContain('소수점 0.5주 팔기');
+    });
+
+    it('소수점 보유 주수가 필요 주수를 충족하지만 정수 주수만으로는 부족할 때(예: 보유 2.5주, 필요 2.2주) 소수점 매도를 안내해 세금 0원을 달성한다 (RSI Cycle 39)', () => {
+      // 기실현 +470만 (초과분 220만, 기본 세금 48.4만), 주당 손실 100만 -> 필요 2.2주, 보유 2.5주
+      const plan = calculateReverseSellPlan({
+        realizedNetPnlKrw: 4_700_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 2_000,
+        currentPriceUsd: 1_000,
+        usdKrwRate: 1_000,
+        ownedShares: 2.5,
+      });
+      expect(plan.scenario).toBe('loss_offset_needed');
+      expect(plan.cappedByOwnedShares).toBe(false);
+      expect(plan.recommendedWholeShares).toBe(0);
+      expect(plan.recommendedFractionalShares).toBe(2.2);
+      expect(plan.projectedNetPnlKrw).toBe(2_500_000);
+      expect(plan.projectedTaxKrw).toBe(0);
+      expect(plan.estimatedTaxSavedKrw).toBe(484_000);
+
+      const text = buildReversePlanShareText({
+        plan,
+        yearEndCutoff: computeUsStockYearEndCutoff(2026),
+        shareUrl: 'https://roundfolio.net/tools/us-stock-tax',
+      });
+      expect(text).toContain('소수점 2.2주 팔기');
+      expect(text).not.toContain('최소 2주 팔기');
+    });
+
+    it('주당 손익이 0.01원 미만인 극미세 가격 차이는 flat_or_invalid로 차단하고 극단 가격·한도 입력에서도 안전한 정수 범위를 유지한다 (RSI Cycle 39)', () => {
+      const tinyDiff = calculateReverseSellPlan({
+        realizedNetPnlKrw: 0,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 100.00000001,
+        usdKrwRate: 1_400,
+      });
+      expect(tinyDiff.scenario).toBe('flat_or_invalid');
+
+      const hugeProceeds = calculateReverseSellPlan({
+        realizedNetPnlKrw: -2_000_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 99_999_999.99,
+        currentPriceUsd: 100_000_000,
+        usdKrwRate: 3_000,
+      });
+      expect(hugeProceeds.scenario).toBe('profit_within_limit');
+      expect(Number.isSafeInteger(hugeProceeds.expectedSellProceedsKrw)).toBe(true);
+      expect(Number.isSafeInteger(hugeProceeds.estimatedRoundTripCostKrw)).toBe(true);
+      expect(Number.isFinite(hugeProceeds.recommendedFractionalShares)).toBe(true);
+    });
+
+    it('정밀 모드 극단 상한 매매 로트에서도 취득가·매도액·손익 원화가 안전한 정수 범위(MAX_SAFE_INTEGER)를 넘지 않는다 (RSI Cycle 57)', () => {
+      const res = calculatePrecisionUsStockTax({
+        lots: [
+          {
+            id: 'max-lot',
+            ticker: 'BRKA',
+            accountType: 'self_overseas',
+            buyPrice: 100_000_000,
+            currentPrice: 100_000_000,
+            sellShares: 10_000_000,
+          },
+          {
+            id: 'max-gain-lot',
+            ticker: 'NVDA',
+            accountType: 'self_overseas',
+            buyPrice: 1,
+            currentPrice: 100_000_000,
+            sellShares: 10_000_000,
+          },
+        ],
+        usdKrwRate: 3_000,
+        enableTwoYearSplit: false,
+        enableSpouseGift: false,
+      });
+      for (const lot of res.lots) {
+        expect(Number.isSafeInteger(lot.costBasisKrw)).toBe(true);
+        expect(Number.isSafeInteger(lot.sellValueKrw)).toBe(true);
+        expect(Number.isSafeInteger(lot.pnlKrw)).toBe(true);
+      }
+      expect(Number.isFinite(res.finalOptimizedTaxKrw)).toBe(true);
+      expect(Number.isFinite(res.naiveTaxKrw)).toBe(true);
+    });
+
+    it('소수점 보유 주수가 필요 주수와 2자리 올림 사이일 때도 초과 수익을 완전 상쇄하고, 실효 없는 배우자 증여를 오분류하지 않으며 부양가족 100만 공유 문구를 정확히 생성한다 (RSI Cycle 68)', () => {
+      // 초과 수익 200.4만, 주당 손실 100만 -> rawShares = 2.004, rawFrac = 2.01, ownedShares = 2.005 (충분!)
+      const narrowFrac = calculateReverseSellPlan({
+        realizedNetPnlKrw: 4_504_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 2_000,
+        currentPriceUsd: 1_000,
+        usdKrwRate: 1_000,
+        ownedShares: 2.005,
+      });
+      expect(narrowFrac.cappedByOwnedShares).toBe(false);
+      expect(narrowFrac.recommendedFractionalShares).toBe(2.005);
+      expect(narrowFrac.projectedNetPnlKrw).toBeLessThanOrEqual(2_500_000);
+      expect(narrowFrac.projectedTaxKrw).toBe(0);
+
+      // 부양가족 100만 원 모드(기실현 200만 -> 세금 0원이지만 100만 기준 초과) 공유 문구
+      const depOffset = calculateReverseSellPlan({
+        realizedNetPnlKrw: 2_000_000,
+        limitMode: 'dependent_100m',
+        buyPriceUsd: 200,
+        currentPriceUsd: 100,
+        usdKrwRate: 1_000,
+      });
+      expect(depOffset.scenario).toBe('loss_offset_needed');
+      const depShare = buildReversePlanShareText({
+        plan: depOffset,
+        yearEndCutoff: computeUsStockYearEndCutoff(2026),
+        shareUrl: 'https://roundfolio.net/tools/us-stock-tax',
+      });
+      expect(depShare).toContain('부양가족 기준(100만 원) 맞추려면');
+      expect(depShare).not.toContain('세금 0원 절약');
+
+      // 간편 모드: 2년 분할(500만 공제)만으로 이미 세금 0원인데 배우자 증여 ON -> split_only (not spouse_gift_combo)
+      const splitAlreadyZero = calculateSimpleUsStockTax({
+        grossGainKrw: 4_000_000,
+        harvestableLossKrw: 0,
+        enableTlh: false,
+        enableTwoYearSplit: true,
+        enableSpouseGift: true,
+      });
+      expect(splitAlreadyZero.spouseGiftAdditionalSavedKrw).toBe(0);
+      expect(splitAlreadyZero.requiresOneYearHold).toBe(false);
+      expect(splitAlreadyZero.strategyCode).toBe('split_only');
+
+      // 정밀 모드: 본인 계좌는 이미 250만 이하(0원), 배우자 계좌만 과세인데 배우자 증여 ON -> none (not spouse_gift_combo)
+      const precisionNoGiftEffect = calculatePrecisionUsStockTax({
+        lots: [
+          {
+            id: 'self-small',
+            ticker: 'AAPL',
+            accountType: 'self_overseas',
+            buyPrice: 100,
+            currentPrice: 120,
+            sellShares: 100, // +200만 (비과세)
+          },
+          {
+            id: 'spouse-big',
+            ticker: 'NVDA',
+            accountType: 'spouse_overseas',
+            buyPrice: 100,
+            currentPrice: 200,
+            sellShares: 100, // +1,000만 (과세 165만)
+          },
+        ],
+        usdKrwRate: 1_000,
+        enableTwoYearSplit: false,
+        enableSpouseGift: true,
+      });
+      expect(precisionNoGiftEffect.spouseGiftAdditionalSavedKrw).toBe(0);
+      expect(precisionNoGiftEffect.strategyCode).toBe('none');
+      expect(precisionNoGiftEffect.efficiencyBucket).toBe(0);
+
+      // Non-array/nullish lots never crash, and -0 never leaks from reverse calculator (Cycle 103)
+      const malformedLots = calculatePrecisionUsStockTax({
+        lots: [null as unknown as never, { id: '', ticker: '', accountType: 'self_overseas', buyPrice: 10, currentPrice: 10, sellShares: 1 }],
+        usdKrwRate: 1_400,
+        enableTwoYearSplit: false,
+        enableSpouseGift: false,
+      });
+      expect(malformedLots.lots).toHaveLength(1);
+      expect(malformedLots.lots[0]?.id).toBe('lot-1');
+      expect(malformedLots.lots[0]?.ticker).toBe('TICKER');
+      expect(
+        calculatePrecisionUsStockTax({
+          lots: null as unknown as never,
+          usdKrwRate: 1_400,
+          enableTwoYearSplit: false,
+          enableSpouseGift: false,
+        }).lots,
+      ).toEqual([]);
+
+      const negZeroReverse = calculateReverseSellPlan({
+        realizedNetPnlKrw: -0,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100,
+        currentPriceUsd: 100,
+        usdKrwRate: 1_400,
+      });
+      expect(Object.is(negZeroReverse.realizedNetPnlKrw, 0)).toBe(true);
+      expect(Object.is(negZeroReverse.projectedNetPnlKrw, 0)).toBe(true);
+
+      const tinyLossReverse = calculateReverseSellPlan({
+        realizedNetPnlKrw: 3_000_000,
+        limitMode: 'basic_250m',
+        buyPriceUsd: 100.01,
+        currentPriceUsd: 100,
+        usdKrwRate: 1_000,
+        ownedShares: 0.001,
+      });
+      expect(Object.is(tinyLossReverse.expectedStockPnlKrw, 0) || tinyLossReverse.expectedStockPnlKrw < 0).toBe(true);
+      expect(Object.is(tinyLossReverse.expectedStockPnlKrw, -0)).toBe(false);
+
+      // RSI Cycle 111: NaN fallback in clampNumber and nullish inputs never throw or emit NaN
+      expect(clampNumber(Number.NaN, 10, 100, Number.NaN)).toBe(10);
+      expect(calculateSimpleUsStockTax(null as unknown as Parameters<typeof calculateSimpleUsStockTax>[0]).naiveTaxKrw).toBe(0);
+      expect(calculatePrecisionUsStockTax(null as unknown as Parameters<typeof calculatePrecisionUsStockTax>[0]).lots).toEqual([]);
+      expect(calculateReverseSellPlan(null as unknown as Parameters<typeof calculateReverseSellPlan>[0]).scenario).toBe('flat_or_invalid');
+      expect(buildReversePlanShareText(null as unknown as Parameters<typeof buildReversePlanShareText>[0])).toBe('');
     });
   });
 });

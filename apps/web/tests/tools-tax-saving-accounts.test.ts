@@ -1,4 +1,7 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { StrategyGapChart } from '../src/components/tools/TaxSavingStrategyGapChart.tsx';
 import {
   ACCOUNT_PRESETS,
   simulateTaxSavingAccounts,
@@ -318,5 +321,78 @@ describe('2번 계산기: 연금저축·ISA vs 미국 직투 세후 시뮬레이
     expect(clamped.input.horizonYears).toBe(30);
     expect(clamped.input.annualPriceReturnPct).toBe(20);
     expect(clamped.input.annualDividendYieldPct).toBe(0);
+  });
+
+  it('잘못된 런타임 열거형 입력과 극단 경계(0%/0% · 20%/10% · 3년/30년)에서도 크래시·NaN 없이 항등식을 지킨다', () => {
+    const corrupted = simulateTaxSavingAccounts(
+      makeBaseInput({
+        salaryBracket: 'invalid_bracket' as unknown as TaxSavingAccountsInput['salaryBracket'],
+        withdrawalMode: 'bad_mode' as unknown as TaxSavingAccountsInput['withdrawalMode'],
+        selectedStrategy: 'unknown_strategy' as unknown as TaxSavingAccountsInput['selectedStrategy'],
+        monthlyContributionKrw: Number.NaN,
+        horizonYears: Number.POSITIVE_INFINITY,
+        annualPriceReturnPct: Number.NaN,
+        annualDividendYieldPct: Number.NEGATIVE_INFINITY,
+      }),
+    );
+    expect(corrupted.input.salaryBracket).toBe('under_50m');
+    expect(corrupted.input.withdrawalMode).toBe('pension_55');
+    expect(corrupted.input.selectedStrategy).toBe('combo_optimal');
+    expect(Number.isFinite(corrupted.selectedResult.netAfterTaxKrw)).toBe(true);
+
+    const extremes = [
+      { monthlyContributionKrw: 100_000, horizonYears: 3, annualPriceReturnPct: 0, annualDividendYieldPct: 0, withdrawalMode: 'early_cancel' as const },
+      { monthlyContributionKrw: 5_000_000, horizonYears: 30, annualPriceReturnPct: 20, annualDividendYieldPct: 10, withdrawalMode: 'pension_55' as const },
+    ];
+    for (const cfg of extremes) {
+      const res = simulateTaxSavingAccounts(makeBaseInput(cfg));
+      for (const s of Object.values(res.strategies)) {
+        expect(Number.isFinite(s.netAfterTaxKrw)).toBe(true);
+        expect(Number.isFinite(s.totalTaxPaidKrw)).toBe(true);
+        expect(s.totalTaxPaidKrw).toBe(s.domesticTaxPaidKrw + s.usDividendWithholdingPaidKrw);
+        expect(s.yearlyCurve).toHaveLength(cfg.horizonYears);
+        expect(s.yearlyCurve[s.yearlyCurve.length - 1]?.netAfterTaxKrw).toBe(s.netAfterTaxKrw);
+        expect(s.vsDirectAdvantageKrw).toBe(s.netAfterTaxKrw - res.strategies.direct_only.netAfterTaxKrw);
+      }
+    }
+  });
+
+  it('StrategyGapChart가 1년차·NaN 기간 및 비유한 수익 곡선에서도 NaN 좌표나 가짜 2년차 눈금을 만들지 않는다 (RSI Cycle 50)', () => {
+    const base = simulateTaxSavingAccounts(makeBaseInput({ horizonYears: 3 }));
+    const oneYearStrategies = Object.fromEntries(
+      Object.entries(base.strategies).map(([k, v]) => [
+        k,
+        {
+          ...v,
+          yearlyCurve: [{ year: 1, cumulativePrincipalKrw: 6_000_000, netAfterTaxKrw: k === 'combo_optimal' ? Number.NaN : 6_200_000 }],
+        },
+      ]),
+    ) as typeof base.strategies;
+
+    const htmlOneYear = renderToStaticMarkup(
+      React.createElement(StrategyGapChart, {
+        strategies: oneYearStrategies,
+        horizonYears: 1,
+        selectedStrategy: 'combo_optimal',
+      }),
+    );
+    expect(htmlOneYear).toContain('1년차');
+    expect(htmlOneYear).not.toContain('2년차');
+    expect(htmlOneYear).not.toContain('NaN');
+
+    const htmlNanHorizon = renderToStaticMarkup(
+      React.createElement(StrategyGapChart, {
+        strategies: oneYearStrategies,
+        horizonYears: Number.NaN,
+        selectedStrategy: 'direct_only',
+      }),
+    );
+    expect(htmlNanHorizon).not.toContain('NaN');
+
+    // RSI Cycle 111: nullish input falls back cleanly without throwing or producing -0/NaN
+    const nullInputRes = simulateTaxSavingAccounts(null as unknown as Parameters<typeof simulateTaxSavingAccounts>[0]);
+    expect(nullInputRes.profileBand).toBe('under_50m');
+    expect(nullInputRes.strategyCode).toBe('combo_optimal');
+    expect(Number.isFinite(nullInputRes.selectedResult.netAfterTaxKrw)).toBe(true);
   });
 });

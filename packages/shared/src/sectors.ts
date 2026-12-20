@@ -111,10 +111,16 @@ export function resolveSectors(
     sort_order?: number;
   }> = [],
 ): SectorRecord[] {
-  const rowMap = new Map(dbRows.map((r) => [r.code, r]));
+  const safeRows = Array.isArray(dbRows) ? dbRows : [];
+  const rowMap = new Map<string, (typeof safeRows)[number]>();
+  for (const r of safeRows) {
+    if (r && typeof r.code === 'string') {
+      rowMap.set(r.code, r);
+    }
+  }
   return DEFAULT_SECTORS.map((def) => {
     const row = rowMap.get(def.code);
-    const custom = row?.custom_label?.trim() || null;
+    const custom = typeof row?.custom_label === 'string' ? row.custom_label.trim() || null : null;
     return {
       code: def.code,
       defaultLabel: def.defaultLabel,

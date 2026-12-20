@@ -48,8 +48,14 @@ export function buildResearchArchiveView(
   allItems: readonly UnifiedFeedItem[],
   filter: ResearchArchiveFilter,
 ): ResearchArchiveView {
-  const shelfLimit = Math.max(1, filter.shelfLimit ?? DEFAULT_RESEARCH_SHELF_LIMIT);
-  const trimmedQuery = filter.query.trim();
+  const safeItems = Array.isArray(allItems)
+    ? allItems.filter((item): item is UnifiedFeedItem => Boolean(item && typeof item === 'object'))
+    : [];
+  const shelfLimit =
+    typeof filter.shelfLimit === 'number' && Number.isFinite(filter.shelfLimit)
+      ? Math.max(1, Math.floor(filter.shelfLimit))
+      : DEFAULT_RESEARCH_SHELF_LIMIT;
+  const trimmedQuery = typeof filter.query === 'string' ? filter.query.trim() : '';
 
   const itemsByTopic = new Map<ResearchTopicId, UnifiedFeedItem[]>();
   for (const topic of RESEARCH_TOPICS) {
@@ -57,7 +63,7 @@ export function buildResearchArchiveView(
   }
   const unmappedItems: UnifiedFeedItem[] = [];
 
-  for (const item of allItems) {
+  for (const item of safeItems) {
     const topicId = getResearchTopicIdForSector(item.sectorCode);
     if (topicId) {
       itemsByTopic.get(topicId)?.push(item);
@@ -76,11 +82,11 @@ export function buildResearchArchiveView(
     : null;
 
   if (trimmedQuery) {
-    const scopePool = filter.topic ? (itemsByTopic.get(filter.topic) ?? []) : allItems;
+    const scopePool = selectedTopicDef ? (itemsByTopic.get(selectedTopicDef.id) ?? []) : safeItems;
     const matched = scopePool.filter((item) => itemMatchesQuery(item, trimmedQuery));
     return {
       mode: 'search',
-      totalCount: allItems.length,
+      totalCount: safeItems.length,
       activeTopics,
       selectedTopicDef,
       shelves: [],
@@ -93,7 +99,7 @@ export function buildResearchArchiveView(
     const topicItems = itemsByTopic.get(filter.topic) ?? [];
     return {
       mode: 'focused',
-      totalCount: allItems.length,
+      totalCount: safeItems.length,
       activeTopics,
       selectedTopicDef,
       shelves: [],
@@ -114,7 +120,7 @@ export function buildResearchArchiveView(
 
   return {
     mode: 'shelves',
-    totalCount: allItems.length,
+    totalCount: safeItems.length,
     activeTopics,
     selectedTopicDef: null,
     shelves,

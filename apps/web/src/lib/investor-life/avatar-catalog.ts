@@ -1,4 +1,4 @@
-import { UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR } from './appearance-evolution.js';
+import { UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR } from './avatar-birth-core.js';
 import { hashBirthUint as hashUint } from './birth-backdrop.js';
 import type {
   AvatarCustomization,
@@ -140,27 +140,34 @@ export function sanitizeAvatarCustomization(
   input?: Partial<AvatarCustomization> | null,
   fallback: AvatarCustomization = DEFAULT_AVATAR_CUSTOMIZATION,
 ): AvatarCustomization {
+  const safeFallback = fallback ?? DEFAULT_AVATAR_CUSTOMIZATION;
+  const fallbackHair: AvatarHairId = isAvatarHairId(safeFallback.hair)
+    ? safeFallback.hair
+    : DEFAULT_AVATAR_CUSTOMIZATION.hair;
+  const fallbackFace: AvatarFaceDetailId = isAvatarFaceDetailId(safeFallback.faceDetail)
+    ? safeFallback.faceDetail
+    : DEFAULT_AVATAR_CUSTOMIZATION.faceDetail;
   const hasExplicitHair = isAvatarHairId(input?.hair);
-  const hair: AvatarHairId = hasExplicitHair ? input!.hair! : fallback.hair;
+  const hair: AvatarHairId = hasExplicitHair ? input!.hair! : fallbackHair;
   const gender: AvatarGenderId = isAvatarGenderId(input?.gender)
     ? input.gender
     : hasExplicitHair
       ? inferGenderFromHair(hair)
-      : isAvatarGenderId(fallback.gender)
-        ? fallback.gender
+      : isAvatarGenderId(safeFallback.gender)
+        ? safeFallback.gender
         : inferGenderFromHair(hair);
   const faceDetail: AvatarFaceDetailId = isAvatarFaceDetailId(input?.faceDetail)
     ? input.faceDetail
-    : fallback.faceDetail;
+    : fallbackFace;
   const hairTone = isAvatarHairToneId(input?.hairTone)
     ? input.hairTone
-    : isAvatarHairToneId(fallback.hairTone)
-      ? fallback.hairTone
+    : isAvatarHairToneId(safeFallback.hairTone)
+      ? safeFallback.hairTone
       : undefined;
   const eyeStyle = isAvatarEyeStyleId(input?.eyeStyle)
     ? input.eyeStyle
-    : isAvatarEyeStyleId(fallback.eyeStyle)
-      ? fallback.eyeStyle
+    : isAvatarEyeStyleId(safeFallback.eyeStyle)
+      ? safeFallback.eyeStyle
       : undefined;
   return {
     gender,
@@ -172,6 +179,7 @@ export function sanitizeAvatarCustomization(
 }
 
 export function hashStringSeed(input: string): number {
+  if (typeof input !== 'string') return 0x9e3779b9;
   let h = 2166136261;
   for (let i = 0; i < input.length; i += 1) {
     h ^= input.charCodeAt(i);
@@ -224,7 +232,12 @@ export function sanitizeCustomCharacterName(raw: string | null | undefined): str
   const stripped = Array.from(raw)
     .filter((ch) => {
       const code = ch.charCodeAt(0);
-      return code >= 0x20 && code !== 0x7f;
+      return (
+        code >= 0x20 &&
+        code !== 0x7f &&
+        (code < 0x80 || code > 0x9f) &&
+        !(ch.length === 1 && code >= 0xd800 && code <= 0xdfff)
+      );
     })
     .join('')
     .replace(/[<>&"'`\\]/g, '')

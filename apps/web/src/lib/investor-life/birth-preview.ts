@@ -6,8 +6,10 @@ function clampStat(val: number): number {
 }
 
 export function computeBirthInitialStats(profile: BirthProfile): LifeStats {
-  const regionMeta = REGION_META[profile.birthRegion];
-  const traitMeta = TRAIT_LIST.find((t) => t.id === profile.trait)!;
+  const regionMeta = Object.prototype.hasOwnProperty.call(REGION_META, profile.birthRegion)
+    ? REGION_META[profile.birthRegion]
+    : REGION_META.seoul_other;
+  const traitMeta = TRAIT_LIST.find((t) => t.id === profile.trait) ?? TRAIT_LIST[0]!;
 
   return {
     career: clampStat(
@@ -68,17 +70,21 @@ export function createFreshBirthPreview(
   recentOpeningIds: readonly string[] = [],
   maxAttempts = 48,
 ): BirthPreview {
-  const blocked = new Set(recentOpeningIds);
+  const safeRecent: readonly string[] = Array.isArray(recentOpeningIds) ? recentOpeningIds : [];
+  const safeAttempts = Number.isFinite(maxAttempts)
+    ? Math.min(200, Math.max(0, Math.floor(maxAttempts)))
+    : 48;
+  const blocked = new Set(safeRecent);
   let best = createBirthPreview();
   if (!blocked.has(best.profile.openingEventId)) return best;
 
-  let bestRecencyRank = recentOpeningIds.indexOf(best.profile.openingEventId);
-  for (let i = 0; i < maxAttempts; i += 1) {
+  let bestRecencyRank = safeRecent.indexOf(best.profile.openingEventId);
+  for (let i = 0; i < safeAttempts; i += 1) {
     const candidate = createBirthPreview();
     if (!blocked.has(candidate.profile.openingEventId)) {
       return candidate;
     }
-    const rank = recentOpeningIds.indexOf(candidate.profile.openingEventId);
+    const rank = safeRecent.indexOf(candidate.profile.openingEventId);
     if (rank > bestRecencyRank) {
       best = candidate;
       bestRecencyRank = rank;

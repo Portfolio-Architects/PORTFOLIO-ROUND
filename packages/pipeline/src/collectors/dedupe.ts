@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { sliceUtf16Safe } from '../filter/url-safety.js';
 import type { CollectorInputItem, RawCollectedItem } from './types.js';
 
 const TRACKING_PARAMS = new Set([
@@ -19,10 +20,31 @@ const TRACKING_PARAMS = new Set([
   'from',
 ]);
 
+const CONTROL_CHAR_RE = /\p{Cc}/u;
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 export function canonicalizeUrl(rawUrl: string): string {
-  const parsed = new URL(rawUrl.trim());
+  if (typeof rawUrl !== 'string') {
+    throw new Error('URL must be a string');
+  }
+  const trimmed = rawUrl.trim();
+  if (CONTROL_CHAR_RE.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) {
+    throw new Error('URL contains invalid characters');
+  }
+  const parsed = new URL(trimmed);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('URL must not contain embedded credentials');
+  }
   parsed.hash = '';
-  parsed.hostname = parsed.hostname.toLowerCase();
+  const cleanHost = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  if (!cleanHost) {
+    throw new Error('URL has empty hostname');
+  }
+  parsed.hostname = cleanHost;
 
   const keptParams: Array<[string, string]> = [];
   for (const [k, v] of parsed.searchParams.entries()) {
@@ -32,7 +54,7 @@ export function canonicalizeUrl(rawUrl: string): string {
     }
     keptParams.push([k, v]);
   }
-  keptParams.sort(([a], [b]) => a.localeCompare(b));
+  keptParams.sort(([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv));
   parsed.search = '';
   for (const [k, v] of keptParams) {
     parsed.searchParams.append(k, v);
@@ -51,6 +73,7 @@ export function hashUrl(rawUrl: string): string {
 }
 
 function normalizeTitleForSimilarity(title: string): string {
+  if (typeof title !== 'string') return '';
   return title
     .normalize('NFKC')
     .toLowerCase()
@@ -93,12 +116,23 @@ export function deduplicateItems(
   existingUrlHashes: ReadonlySet<string> = new Set(),
   similarityThreshold = 0.84,
 ): { unique: RawCollectedItem[]; duplicateCount: number } {
-  const seenHashes = new Set<string>(existingUrlHashes);
+  if (!Array.isArray(items)) {
+    return { unique: [], duplicateCount: 0 };
+  }
+  const safeThreshold =
+    Number.isFinite(similarityThreshold) && similarityThreshold > 0 && similarityThreshold <= 1
+      ? similarityThreshold
+      : 0.84;
+  const seenHashes = new Set<string>(existingUrlHashes ?? []);
   const acceptedTitles: string[] = [];
   const unique: RawCollectedItem[] = [];
   let duplicateCount = 0;
 
   for (const item of items) {
+    if (!item || typeof item !== 'object') {
+      duplicateCount++;
+      continue;
+    }
     let canonicalUrl: string;
     try {
       canonicalUrl = canonicalizeUrl(item.url);
@@ -113,14 +147,14 @@ export function deduplicateItems(
       continue;
     }
 
-    const cleanTitle = item.title.trim();
+    const cleanTitle = typeof item.title === 'string' ? item.title.trim() : '';
     if (!cleanTitle) {
       duplicateCount++;
       continue;
     }
 
     const isNearDuplicate = acceptedTitles.some(
-      (prev) => computeTitleSimilarity(prev, cleanTitle) >= similarityThreshold,
+      (prev) => computeTitleSimilarity(prev, cleanTitle) >= safeThreshold,
     );
     if (isNearDuplicate) {
       duplicateCount++;
@@ -134,11 +168,14 @@ export function deduplicateItems(
       id: `raw-${urlHash.slice(0, 16)}`,
       urlHash,
       sourceType: item.sourceType,
-      sourceName: item.sourceName.trim(),
+      sourceName: typeof item.sourceName === 'string' ? item.sourceName.trim() : '',
       url: canonicalUrl,
       title: cleanTitle,
-      snippet: item.snippet.trim().slice(0, 1500),
-      publishedAt: item.publishedAt || new Date().toISOString(),
+      snippet: sliceUtf16Safe(typeof item.snippet === 'string' ? item.snippet.trim() : '', 1500),
+      publishedAt:
+        typeof item.publishedAt === 'string' && item.publishedAt.trim()
+          ? item.publishedAt
+          : new Date().toISOString(),
     });
   }
 

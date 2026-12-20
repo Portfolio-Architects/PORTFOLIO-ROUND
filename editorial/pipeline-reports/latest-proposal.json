@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T17:30:21.350Z",
+  "generatedAt": "2026-12-20T11:57:27.410Z",
   "proposal": {
     "cycleGoal": "글생성 파이프라인 회귀 검증 유지와 신규 수정 로그 정기 반영",
     "targetAxes": [

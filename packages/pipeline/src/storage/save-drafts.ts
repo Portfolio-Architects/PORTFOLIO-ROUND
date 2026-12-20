@@ -3,8 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { BriefingDraftPayload, TriggerPattern } from '@second-order/shared';
 import type { OperatorTasteFeedback } from '../ai/prompts.js';
 import type { RawCollectedItem } from '../collectors/types.js';
+import { readResponseTextBounded } from '../filter/robots.js';
+import { normalizeIngestSiteUrl, redactSecrets, sliceUtf16Safe } from '../filter/url-safety.js';
 import type { MasterCompanySeed } from '../master/contextual-seeds.js';
 import { pushCompaniesToIngestApi } from '../master/sync-companies.js';
+
+const MAX_INGEST_STATE_BYTES = 4 * 1024 * 1024;
+const MAX_INGEST_ERR_BYTES = 4096;
+const NON_PRINTABLE_TOKEN_RE = /[^\x21-\x7e]/;
 
 function shortHash(input: string, len = 10): string {
   return crypto.createHash('sha256').update(input).digest('hex').slice(0, len);
@@ -34,6 +40,11 @@ export function saveDraftsToLocalSqlite(
   rawItems: readonly RawItemAuditRecord[] = [],
   companiesToEnsure: readonly MasterCompanySeed[] = [],
 ): SaveDraftsResult {
+  const safeDrafts: readonly BriefingDraftPayload[] = Array.isArray(drafts) ? drafts : [];
+  const safeRawItems: readonly RawItemAuditRecord[] = Array.isArray(rawItems) ? rawItems : [];
+  const safeCompanies: readonly MasterCompanySeed[] = Array.isArray(companiesToEnsure)
+    ? companiesToEnsure
+    : [];
   let savedBriefings = 0;
   let skippedExisting = 0;
   let upsertedRawItems = 0;
@@ -49,7 +60,8 @@ export function saveDraftsToLocalSqlite(
         filter_status = excluded.filter_status,
         trigger_pattern = excluded.trigger_pattern
     `);
-    for (const r of rawItems) {
+    for (const r of safeRawItems) {
+      if (!r || !r.item || typeof r.item !== 'object') continue;
       insertRaw.run(
         r.item.id,
         r.item.urlHash,
@@ -57,7 +69,7 @@ export function saveDraftsToLocalSqlite(
         r.item.sourceName,
         r.item.url,
         r.item.title,
-        r.item.snippet.slice(0, 1000),
+        sliceUtf16Safe(r.item.snippet, 1000),
         r.item.publishedAt,
         r.filterStatus,
         r.triggerPattern,
@@ -76,7 +88,8 @@ export function saveDraftsToLocalSqlite(
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     `);
     const companyIdRemap = new Map<string, string>();
-    for (const c of companiesToEnsure) {
+    for (const c of safeCompanies) {
+      if (!c || typeof c !== 'object') continue;
       const isCtx = c.entityType === 'contextual_entity';
       if (!isCtx && c.ticker) {
         const existingByTicker = findCompanyByMarketTicker.get(c.market, c.ticker) as
@@ -131,7 +144,8 @@ export function saveDraftsToLocalSqlite(
       ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0)
     `);
 
-    for (const draft of drafts) {
+    for (const draft of safeDrafts) {
+      if (!draft || typeof draft !== 'object') continue;
       const existing = findExistingBriefing.get(draft.slug, draft.sourceUrl) as
         | { id: string }
         | undefined;
@@ -149,7 +163,11 @@ export function saveDraftsToLocalSqlite(
         entityType: string;
       }> = [];
       const seenEdgeCompanies = new Set<string>();
-      for (const edge of draft.edges) {
+      const rawEdges: readonly BriefingDraftPayload['edges'][number][] = Array.isArray(draft.edges)
+        ? draft.edges
+        : [];
+      for (const edge of rawEdges) {
+        if (!edge || typeof edge !== 'object') continue;
         const resolvedCompanyId = companyIdRemap.get(edge.companyId) ?? edge.companyId;
         if (seenEdgeCompanies.has(resolvedCompanyId)) continue;
         const compRow = findCompanyById.get(resolvedCompanyId) as
@@ -233,7 +251,7 @@ export function saveDraftsToLocalSqlite(
 
       for (const edge of validEdges) {
         const edgeId = `edge-${shortHash(`${briefingId}:${issueId}:${edge.companyId}`, 14)}`;
-        insertEdge.run(
+        const edgeRes = insertEdge.run(
           edgeId,
           issueId,
           edge.companyId,
@@ -241,13 +259,19 @@ export function saveDraftsToLocalSqlite(
           edge.impactDirection,
           edge.rationale,
         );
-        upsertedEdges++;
+        if (Number(edgeRes.changes ?? 0) > 0) {
+          upsertedEdges++;
+        }
       }
     }
 
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Preserve original transaction error
+    }
     throw err;
   }
 
@@ -265,30 +289,45 @@ export async function fetchIngestState(
   fetchFn: typeof fetch = fetch,
   options: { throwOnError?: boolean } = {},
 ): Promise<RemoteIngestState> {
+  const safeOptions = options && typeof options === 'object' ? options : {};
   const empty: RemoteIngestState = {
     urlHashes: new Set(),
     tasteFeedback: { recentPublished: [], recentArchived: [], recentEditDiffs: [] },
   };
-  const endpoint = `${siteUrl.replace(/\/$/, '')}/api/ingest/state`;
+  let secretTokenForRedaction = '';
   try {
+    const baseUrl = normalizeIngestSiteUrl(siteUrl);
+    const trimmedToken = typeof ingestToken === 'string' ? ingestToken.trim() : '';
+    if (!trimmedToken || NON_PRINTABLE_TOKEN_RE.test(trimmedToken)) {
+      throw new Error('Invalid ingest API token');
+    }
+    secretTokenForRedaction = trimmedToken;
+    const endpoint = `${baseUrl}/api/ingest/state`;
     const res = await fetchFn(endpoint, {
       method: 'GET',
       headers: {
-        Authorization: `Bearer ${ingestToken}`,
+        Authorization: `Bearer ${trimmedToken}`,
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
-      if (options.throwOnError) {
-        const body = await res.text().catch(() => '');
+      if (safeOptions.throwOnError) {
+        const body = await readResponseTextBounded(res, MAX_INGEST_ERR_BYTES).catch(() => '');
+        const safeBody = sliceUtf16Safe(redactSecrets(body, [trimmedToken]), 200);
         throw new Error(
-          `GET ${endpoint} failed (HTTP ${res.status}): ${body.slice(0, 200) || res.statusText}`,
+          `GET ${endpoint} failed (HTTP ${res.status}): ${safeBody || res.statusText}`,
         );
       }
+      await res.body?.cancel().catch(() => {});
       return empty;
     }
-    const json = (await res.json()) as {
+    const rawJson = await readResponseTextBounded(res, MAX_INGEST_STATE_BYTES);
+    const parsedState: unknown = JSON.parse(rawJson);
+    if (!parsedState || typeof parsedState !== 'object' || Array.isArray(parsedState)) {
+      throw new Error('GET /api/ingest/state returned malformed JSON payload');
+    }
+    const json = parsedState as {
       urlHashes?: unknown;
       recentPublished?: unknown;
       recentArchived?: unknown;
@@ -362,8 +401,10 @@ export async function fetchIngestState(
       tasteFeedback: { recentPublished, recentArchived, recentEditDiffs },
     };
   } catch (err) {
-    if (options.throwOnError) {
-      throw err;
+    if (safeOptions.throwOnError) {
+      const rawErrMsg = err instanceof Error ? err.message : String(err);
+      const safeErrMsg = redactSecrets(rawErrMsg, [secretTokenForRedaction]);
+      throw safeErrMsg === rawErrMsg ? err : new Error(safeErrMsg, { cause: err });
     }
     return empty;
   }
@@ -378,6 +419,51 @@ export async function fetchExistingRawUrlHashes(
   return state.urlHashes;
 }
 
+function isRetryableIngestStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return err.name === 'TimeoutError' || err.name === 'AbortError' || err instanceof TypeError;
+}
+
+const RAW_ITEM_AUDIT_PRIORITY: Record<RawItemAuditRecord['filterStatus'], number> = {
+  drafted: 0,
+  passed: 1,
+  collected: 2,
+  filtered_out: 3,
+};
+
+function selectPriorityRawItems(
+  rawItems: readonly RawItemAuditRecord[],
+  maxCount = 500,
+): RawItemAuditRecord[] {
+  const valid = rawItems.filter((r): r is RawItemAuditRecord => Boolean(r && r.item && typeof r.item === 'object'));
+  if (valid.length <= maxCount) return [...valid];
+  return [...valid]
+    .sort(
+      (a, b) =>
+        (RAW_ITEM_AUDIT_PRIORITY[a.filterStatus] ?? 9) -
+          (RAW_ITEM_AUDIT_PRIORITY[b.filterStatus] ?? 9) ||
+        String(b.item.publishedAt ?? '').localeCompare(String(a.item.publishedAt ?? '')) ||
+        String(a.item.urlHash ?? '').localeCompare(String(b.item.urlHash ?? '')),
+    )
+    .slice(0, maxCount);
+}
+
+function normalizeSaveDraftsResult(raw: unknown): SaveDraftsResult {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const toNonNegInt = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  return {
+    savedBriefings: toNonNegInt(obj.savedBriefings),
+    skippedExisting: toNonNegInt(obj.skippedExisting),
+    upsertedRawItems: toNonNegInt(obj.upsertedRawItems),
+    upsertedEdges: toNonNegInt(obj.upsertedEdges),
+  };
+}
+
 export async function pushDraftsToIngestApi(
   siteUrl: string,
   ingestToken: string,
@@ -385,44 +471,92 @@ export async function pushDraftsToIngestApi(
   rawItems: readonly RawItemAuditRecord[] = [],
   companiesToEnsure: readonly MasterCompanySeed[] = [],
   fetchFn: typeof fetch = fetch,
+  options: { retryDelayMs?: number } = {},
 ): Promise<SaveDraftsResult> {
-  if (companiesToEnsure.length > 0) {
-    await pushCompaniesToIngestApi(companiesToEnsure, siteUrl, ingestToken, fetchFn);
+  const baseUrl = normalizeIngestSiteUrl(siteUrl);
+  const trimmedToken = typeof ingestToken === 'string' ? ingestToken.trim() : '';
+  if (!trimmedToken || NON_PRINTABLE_TOKEN_RE.test(trimmedToken)) {
+    throw new Error('Invalid ingest API token');
+  }
+  const safeDrafts: readonly BriefingDraftPayload[] = Array.isArray(drafts) ? drafts : [];
+  const safeRawItems: readonly RawItemAuditRecord[] = Array.isArray(rawItems) ? rawItems : [];
+  const safeCompanies: readonly MasterCompanySeed[] = Array.isArray(companiesToEnsure)
+    ? companiesToEnsure
+    : [];
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const rawRetryDelay = safeOptions.retryDelayMs;
+  const retryDelayMs =
+    typeof rawRetryDelay === 'number' && Number.isFinite(rawRetryDelay) && rawRetryDelay >= 0
+      ? Math.min(30_000, Math.floor(rawRetryDelay))
+      : 400;
+  if (safeCompanies.length > 0) {
+    await pushCompaniesToIngestApi(safeCompanies, baseUrl, trimmedToken, fetchFn, {
+      retryDelayMs,
+    });
   }
 
-  if (drafts.length === 0 && rawItems.length === 0) {
+  if (safeDrafts.length === 0 && safeRawItems.length === 0) {
     return { savedBriefings: 0, skippedExisting: 0, upsertedRawItems: 0, upsertedEdges: 0 };
   }
 
-  const endpoint = `${siteUrl.replace(/\/$/, '')}/api/ingest/drafts`;
-  const res = await fetchFn(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${ingestToken}`,
-    },
-    body: JSON.stringify({
-      drafts,
-      rawItems: rawItems.slice(0, 500).map((r) => ({
-        id: r.item.id,
-        urlHash: r.item.urlHash,
-        sourceType: r.item.sourceType,
-        sourceName: r.item.sourceName,
-        url: r.item.url,
-        title: r.item.title,
-        snippet: r.item.snippet.slice(0, 1000),
-        publishedAt: r.item.publishedAt,
-        filterStatus: r.filterStatus,
-        triggerPattern: r.triggerPattern,
-      })),
-    }),
-    signal: AbortSignal.timeout(25_000),
+  const endpoint = `${baseUrl}/api/ingest/drafts`;
+  const prioritizedRawItems = selectPriorityRawItems(safeRawItems, 500);
+  const payloadBody = JSON.stringify({
+    drafts: safeDrafts,
+    rawItems: prioritizedRawItems.map((r) => ({
+      id: r.item.id,
+      urlHash: r.item.urlHash,
+      sourceType: r.item.sourceType,
+      sourceName: r.item.sourceName,
+      url: r.item.url,
+      title: r.item.title,
+      snippet: sliceUtf16Safe(r.item.snippet, 1000),
+      publishedAt: r.item.publishedAt,
+      filterStatus: r.filterStatus,
+      triggerPattern: r.triggerPattern,
+    })),
   });
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`POST /api/ingest/drafts failed (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  // Endpoint is idempotent by (slug, source_url) & url_hash; retry once on transient 5xx/429/network error.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchFn(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${trimmedToken}`,
+        },
+        body: payloadBody,
+        signal: AbortSignal.timeout(25_000),
+      });
+
+      if (res.ok) {
+        const rawJson = await readResponseTextBounded(res, MAX_INGEST_STATE_BYTES);
+        return normalizeSaveDraftsResult(JSON.parse(rawJson));
+      }
+
+      const body = await readResponseTextBounded(res, MAX_INGEST_ERR_BYTES).catch(() => '');
+      if (attempt === 0 && isRetryableIngestStatus(res.status)) {
+        if (retryDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        }
+        continue;
+      }
+      throw new Error(
+        `POST /api/ingest/drafts failed (HTTP ${res.status}): ${sliceUtf16Safe(redactSecrets(body, [trimmedToken]), 300)}`,
+      );
+    } catch (err) {
+      if (attempt === 0 && isRetryableNetworkError(err)) {
+        if (retryDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        }
+        continue;
+      }
+      const rawErrMsg = err instanceof Error ? err.message : String(err);
+      const safeErrMsg = redactSecrets(rawErrMsg, [trimmedToken]);
+      throw safeErrMsg === rawErrMsg ? err : new Error(safeErrMsg, { cause: err });
+    }
   }
 
-  return (await res.json()) as SaveDraftsResult;
+  throw new Error('POST /api/ingest/drafts failed after retry');
 }

@@ -11,7 +11,7 @@ import type {
 
 export function estimateSameTierPercentile(birthTier: BirthTierId, netWorthMan: number): number {
   const baseline = BIRTH_TIER_META[birthTier].baselineNetWorth60Man;
-  if (netWorthMan <= 0) return 96;
+  if (!Number.isFinite(netWorthMan) || netWorthMan <= 0) return 96;
   const ratio = netWorthMan / Math.max(10000, baseline);
   // Smooth log-logistic percentile mapping: ratio=1.0 -> ~50%, ratio=2.0 -> ~15%, ratio=3.0 -> ~5%, ratio=0.4 -> ~84%
   const raw = 100 / (1 + Math.pow(Math.max(0.05, ratio), 2.15));
@@ -243,8 +243,9 @@ export function buildLifeSimResultWithEnding(
   state: LifeSimState,
   endReason: LifeEndReason,
   ending: EndingDefinition,
+  precomposedOpenEnding?: LifeSimResult['openEnding'],
 ): LifeSimResult {
-  const openEnding = composeOpenLifeEnding(state, endReason);
+  const openEnding = precomposedOpenEnding ?? composeOpenLifeEnding(state, endReason);
   const finalFinancialAssetsMan =
     state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
   const finalHomeEquityMan = state.homeValueMan - state.mortgageDebtMan;
@@ -309,5 +310,5 @@ export function buildClientLifeSimResult(
     narrative: openEnding.paragraphs.join(' '),
     unlockHint: '',
   };
-  return buildLifeSimResultWithEnding(state, endReason, clientEndingStub);
+  return buildLifeSimResultWithEnding(state, endReason, clientEndingStub, openEnding);
 }

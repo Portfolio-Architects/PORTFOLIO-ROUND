@@ -8,24 +8,39 @@ import {
 } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ResearchArchive } from '../components/ResearchArchive.tsx';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
-import { fetchUnifiedPublishedFeed } from '../lib/queries/feed.js';
+import {
+  clipSearchQuery,
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setPublicCacheHeaders,
+} from '../lib/db.js';
+import {
+  fetchPublishedColumnFeedItems,
+  fetchUnifiedPublishedFeed,
+  mergeUnifiedFeedItems,
+} from '../lib/queries/feed.js';
 import { INTERACTIVE_HUB_CARDS } from '../lib/seo/internal-links.js';
 import { buildCollectionPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
-const { texts, sectors } = await loadSiteContext(db);
+const [{ texts, sectors }, baseFeedItems] = await Promise.all([
+  loadSiteContext(db),
+  fetchUnifiedPublishedFeed(db, { includeColumns: false }),
+]);
 
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
 
-const feedItems = await fetchUnifiedPublishedFeed(db, { includeColumns: enableColumnsTab });
+const feedItems = enableColumnsTab
+  ? mergeUnifiedFeedItems(baseFeedItems, await fetchPublishedColumnFeedItems(db))
+  : baseFeedItems;
 
 const sp = Astro.url.searchParams;
 const rawTopic = sp.get('topic');
 const initialTopic: ResearchTopicId | null =
   rawTopic && isResearchTopicId(rawTopic) ? rawTopic : null;
-const initialQuery = sp.get('q') ?? '';
+const initialQuery = clipSearchQuery(sp.get('q'), 120);
 
 const activeTopicDef = initialTopic ? getResearchTopicDefinition(initialTopic) : null;
 const baseTitle = texts['research.title'] || '리서치';
@@ -40,7 +55,7 @@ const seoDescription = activeTopicDef
   ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치 노트와 실전 가이드 모음입니다.`
   : '해외주식 양도세와 ISA 연금저축 실전 가이드, 생애 자산 이야기, 미국과 한국 기업 밸류체인 리서치 노트를 주제별로 모아봅니다.';
 
-const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
   siteOrigin,
   url: `${siteOrigin}/research`,

@@ -1,7 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { isAdEnabled, isFeatureEnabled } from '@second-order/shared';
+import {
+  formatCompanyTickerBadge,
+  formatListedMarketLabel,
+  IngestCompanyItemSchema,
+  isAdEnabled,
+  isAdReviewScriptEnabled,
+  isFeatureEnabled,
+  isValidGa4MeasurementId,
+  ListedStockEntitySchema,
+  resolveSiteTexts,
+} from '@second-order/shared';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
-import { loadSiteContext, setNoStoreHeaders, setPublicCacheHeaders } from '../src/lib/db.js';
+import {
+  clipSearchQuery,
+  loadSiteContext,
+  sanitizeVerificationToken,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../src/lib/db.js';
+import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day-hospitality.js';
+import type { MarketPulseItem } from '../src/lib/market-pulse.js';
+
+const WEB_SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', () => {
   it('loads D1 overrides over defaults and falls back safely when cleared to null', async () => {
@@ -80,5 +103,155 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     setNoStoreHeaders(priv);
     expect(priv.get('Cache-Control')).toContain('no-store');
     expect(priv.get('CDN-Cache-Control')).toBe('no-store');
+  });
+
+  it('enforces explicit canonicalPath, column JSON-LD/OG parity, accessible search labels, decorative SVG aria-hidden, and modifier-safe smart-back (RSI Cycle 82)', () => {
+    const pagesDir = path.join(WEB_SRC_DIR, 'pages');
+    const astroPages: string[] = [];
+    const walk = (dir: string) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (ent.name.endsWith('.astro')) astroPages.push(full);
+      }
+    };
+    walk(pagesDir);
+    expect(astroPages.length).toBeGreaterThanOrEqual(13);
+
+    for (const pagePath of astroPages) {
+      const src = fs.readFileSync(pagePath, 'utf8');
+      if (src.includes('<BaseLayout')) {
+        expect(src, `${path.relative(WEB_SRC_DIR, pagePath)} must pass canonicalPath`).toMatch(
+          /\bcanonicalPath\s*=/,
+        );
+      }
+    }
+
+    const colDetail = fs.readFileSync(path.join(pagesDir, 'columns', '[slug].astro'), 'utf8');
+    expect(colDetail).toContain('buildArticleJsonLd');
+    expect(colDetail).toContain('ogImage=');
+    expect(colDetail).toContain('jsonLd=');
+
+    const colIndex = fs.readFileSync(path.join(pagesDir, 'columns', 'index.astro'), 'utf8');
+    expect(colIndex).toContain('for="columns-search-input"');
+    expect(colIndex).toContain('id="columns-search-input"');
+
+    const scripts = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BaseLayoutClientScripts.astro'),
+      'utf8',
+    );
+    expect(scripts).toContain('e.metaKey || e.ctrlKey');
+    expect(scripts).toContain('refUrl.href !== window.location.href');
+
+    for (const rel of [
+      path.join('layouts', 'BaseLayout.astro'),
+      path.join('pages', 'briefings', '[slug].astro'),
+      path.join('pages', 'columns', '[slug].astro'),
+      path.join('pages', 'companies', '[market]', '[ticker].astro'),
+      path.join('components', 'BriefingTocSidebar.astro'),
+    ]) {
+      const src = fs.readFileSync(path.join(WEB_SRC_DIR, rel), 'utf8');
+      const svgs = src.match(/<svg\b[^>]*>/g) ?? [];
+      expect(svgs.length).toBeGreaterThan(0);
+      for (const svgTag of svgs) {
+        expect(svgTag, `decorative SVG in ${rel} must set aria-hidden="true"`).toContain(
+          'aria-hidden="true"',
+        );
+      }
+    }
+  });
+
+  it('clips search queries without splitting UTF-16 surrogate pairs, validates verification meta tokens, and hardens hospitality & client inline scripts (RSI Cycle 89)', () => {
+    const emojiAtBoundary = `${'a'.repeat(119)}🚀z`;
+    const clipped = clipSearchQuery(emojiAtBoundary, 120);
+    expect(clipped).toBe('a'.repeat(119));
+    expect(clipped.isWellFormed()).toBe(true);
+    expect(clipSearchQuery('짧은검색어', 120)).toBe('짧은검색어');
+    expect(clipSearchQuery(null, 120)).toBe('');
+    expect(clipSearchQuery(123 as unknown as string, 120)).toBe('');
+
+    expect(sanitizeVerificationToken('  abc123_XYZ-token  ')).toBe('abc123_XYZ-token');
+    expect(sanitizeVerificationToken('<meta name="naver" content="abc">')).toBe('');
+    expect(sanitizeVerificationToken('token with space')).toBe('');
+    expect(sanitizeVerificationToken('token\r\nInjected: 1')).toBe('');
+    expect(sanitizeVerificationToken('a'.repeat(300))).toBe('');
+
+    const tiedRedDayA = resolveInvestorLifeHospitality({
+      items: [
+        null as unknown as MarketPulseItem,
+        {
+          id: 'kospi',
+          label: '코스피',
+          value: 2400,
+          change: -60,
+          valueDisplay: '2,400',
+          changePct: -2.5,
+          changeDisplay: '-2.5%',
+          direction: 'down',
+          asOf: '2026-12-10',
+          source: 'yahoo',
+        },
+        {
+          id: 'sp500',
+          label: 'S&P 500',
+          value: 5800,
+          change: -145,
+          valueDisplay: '5,800',
+          changePct: -2.5,
+          changeDisplay: '-2.5%',
+          direction: 'down',
+          asOf: '2026-12-10',
+          source: 'yahoo',
+        },
+      ],
+      fetchedAt: '2026-12-10T22:00:00Z',
+      stale: false,
+    });
+    expect(tiedRedDayA.isRedDay).toBe(true);
+    expect(tiedRedDayA.triggeredIndexId).toBe('sp500');
+
+    const scripts = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BaseLayoutClientScripts.astro'),
+      'utf8',
+    );
+    expect(scripts).toContain("btn.setAttribute('aria-pressed'");
+    expect(scripts).toContain('window.clearTimeout(focusTimer)');
+    expect(scripts).toContain("typeof window.requestAnimationFrame === 'function'");
+
+    const pwaScript = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'PwaInstallScript.astro'),
+      'utf8',
+    );
+    expect(pwaScript).toContain('var promptResult = promptEvent.prompt();');
+    expect(pwaScript).toContain("typeof promptResult.catch === 'function'");
+
+    // RSI Cycle 113: packages/shared nullish guards, lone-surrogate & traversal tvSymbol rejection
+    expect(resolveSiteTexts(null as unknown as [])['brand.name']).toBe('라운드');
+    expect(resolveSiteTexts([null as unknown as { key: string }])['brand.name']).toBe('라운드');
+    expect(isAdEnabled(null as unknown as Record<string, string>)).toBe(false);
+    expect(isAdReviewScriptEnabled(null as unknown as Record<string, string>)).toBe(false);
+    expect(isFeatureEnabled(null as unknown as Record<string, string>, 'features.enable_map')).toBe(false);
+    expect(isValidGa4MeasurementId(123 as unknown as string)).toBe(false);
+    expect(formatCompanyTickerBadge(null as unknown as { market: 'US'; ticker: string })).toBe('GLOBAL ');
+    expect(formatListedMarketLabel(null as unknown as { market: 'US' })).toBe('해외 상장사');
+    expect(
+      ListedStockEntitySchema.safeParse({
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'AAPL',
+        tvSymbol: 'NASDAQ:.',
+        nameKo: '애플',
+      }).success,
+    ).toBe(false);
+    expect(
+      IngestCompanyItemSchema.safeParse({
+        id: 'cmp-dot',
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'AAPL',
+        tvSymbol: 'NASDAQ:..',
+        nameKo: '애플',
+      }).success,
+    ).toBe(false);
   });
 });

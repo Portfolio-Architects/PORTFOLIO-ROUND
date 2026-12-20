@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readResponseJsonBounded, readResponseTextBounded } from '../src/lib/bounded-fetch.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { SECTOR_FLOW_SPECS } from '../src/lib/sector-flow.js';
 import {
+  fetchYahooTrailingPeBatch,
   finalizeSectorValuationSnapshot,
   formatPeDisplay,
+  hasAnySectorValuation,
+  isCompleteValuationSnapshot,
+  isValidSectorValuationSnapshot,
+  isValuationSnapshotFresh,
   loadSectorValuation,
   parseSsgaAsOfDate,
   parseSsgaFundValuation,
@@ -62,6 +68,8 @@ describe('Sector Valuation service (SSGA Forward PER + Yahoo Trailing PER + D1 c
     expect(parseSsgaAsOfDate('Dec 16 2026')).toEqual({ iso: '2026-12-16', display: '12.16' });
     expect(parseSsgaAsOfDate('Jan 5, 2027')).toEqual({ iso: '2027-01-05', display: '01.05' });
     expect(parseSsgaAsOfDate('2026-12-16')).toEqual({ iso: '2026-12-16', display: '12.16' });
+    expect(parseSsgaAsOfDate('Feb 31, 2026')).toBeNull();
+    expect(parseSsgaAsOfDate('2026-99-99')).toBeNull();
 
     const parsed = parseSsgaFundValuation(buildSsgaHtml('Dec 16 2026', '18.18'));
     expect(parsed).toEqual({
@@ -265,5 +273,234 @@ describe('Sector Valuation service (SSGA Forward PER + Yahoo Trailing PER + D1 c
     } finally {
       db.close();
     }
+  });
+
+  it('rejects future-dated cache skew, array summary, empty tickers, and cancels unread Yahoo bodies (RSI Cycle 46)', async () => {
+    expect(
+      isValidSectorValuationSnapshot({
+        byTicker: {},
+        summary: [],
+        fetchedAt: '2026-12-20T00:00:00.000Z',
+        stale: false,
+      }),
+    ).toBe(false);
+
+    const futureSnap = finalizeSectorValuationSnapshot(
+      ['XLK'],
+      {
+        XLK: {
+          ticker: 'XLK',
+          forwardPe: 20,
+          forwardPeDisplay: '20.0배',
+          trailingPe: 25,
+          trailingPeDisplay: '25.0배',
+        },
+      },
+      '2026-12-21T00:00:00.000Z',
+      false,
+    );
+    expect(
+      isValuationSnapshotFresh(futureSnap, ['XLK'], Date.parse('2026-12-20T00:00:00.000Z')),
+    ).toBe(false);
+
+    const spyFetch = vi.fn<typeof fetch>();
+    expect(await loadSectorValuation(null, [], { fetchFn: spyFetch })).toBeNull();
+    expect(spyFetch).not.toHaveBeenCalled();
+
+    let cancelledBodies = 0;
+    const trackCancel = (res: Response): Response => {
+      const orig = res.body!.cancel.bind(res.body);
+      res.body!.cancel = (reason?: unknown) => {
+        cancelledBodies += 1;
+        return orig(reason);
+      };
+      return res;
+    };
+
+    const yahooFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === 'https://fc.yahoo.com') {
+        return trackCancel(
+          new Response('<html>redirect</html>', {
+            status: 404,
+            headers: { 'set-cookie': 'A3=abc; Path=/' },
+          }),
+        );
+      }
+      if (url.includes('/v1/test/getcrumb')) {
+        return trackCancel(new Response('denied', { status: 429 }));
+      }
+      return trackCancel(new Response('err', { status: 500 }));
+    });
+    expect(await fetchYahooTrailingPeBatch(['XLK'], yahooFetch)).toEqual({});
+    // cookieRes (1) + both query2/query1 crumbRes (2) must all be cancelled
+    expect(cancelledBodies).toBe(3);
+  });
+
+  it('enforces bounded upstream reads on SSGA/Yahoo valuation and tolerates NaN nowMs/ttlMs (RSI Cycle 58)', async () => {
+    // Direct bounded reader tests: invalid maxBytes, Content-Length overflow, and chunked stream overflow
+    expect(await readResponseTextBounded(new Response('ok'), 0)).toBeNull();
+    expect(await readResponseTextBounded(new Response('ok'), Number.NaN)).toBeNull();
+    expect(
+      await readResponseTextBounded(
+        new Response('hello', { headers: { 'Content-Length': '9999' } }),
+        10,
+      ),
+    ).toBeNull();
+    expect(await readResponseJsonBounded(new Response('{"a":1}'), 100)).toEqual({ a: 1 });
+    expect(await readResponseJsonBounded(new Response('not-json'), 100)).toBeNull();
+
+    // Oversized >4 KiB Yahoo crumb is rejected safely
+    const hugeCrumbFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === 'https://fc.yahoo.com') {
+        return new Response('', {
+          status: 404,
+          headers: { 'set-cookie': 'A3=abc; Path=/' },
+        });
+      }
+      if (url.includes('/v1/test/getcrumb')) {
+        return new Response('x'.repeat(8192), { status: 200 });
+      }
+      return new Response('err', { status: 500 });
+    });
+    expect(await fetchYahooTrailingPeBatch(['XLK'], hugeCrumbFetch)).toEqual({});
+
+    // loadSectorValuation tolerates NaN nowMs / ttlMs without throwing RangeError
+    const emptyVal = await loadSectorValuation(null, ['XLK'], {
+      fetchFn: vi.fn<typeof fetch>(async () => new Response('fail', { status: 503 })),
+      nowMs: Number.NaN,
+      ttlMs: Number.NaN,
+    });
+    expect(emptyVal).toBeNull();
+
+    // Prototype keys (e.g. toString/constructor) and malformed asOfDate are ignored cleanly (RSI Cycle 73)
+    expect(parseSsgaAsOfDate('toString 15, 2026')).toBeNull();
+    const protoSnap = finalizeSectorValuationSnapshot(
+      ['toString', 'XLK'],
+      {
+        XLK: {
+          ticker: 'XLK',
+          forwardPe: 22.5,
+          forwardPeDisplay: '22.5배',
+          trailingPe: 27.1,
+          trailingPeDisplay: '27.1배',
+          asOfDate: 'invalid-date',
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    expect(Object.prototype.hasOwnProperty.call(protoSnap.byTicker, 'toString')).toBe(false);
+    expect(Object.keys(protoSnap.byTicker)).toEqual(['XLK']);
+    expect(protoSnap.byTicker.XLK?.asOfDate).toBeUndefined();
+    expect(protoSnap.summary.asOfDate).toBeUndefined();
+
+    // Rejects whitespace/control-char Yahoo crumbs and handles out-of-range finite nowMs (RSI Cycle 80)
+    const badCrumbFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === 'https://fc.yahoo.com') {
+        return new Response('', {
+          status: 404,
+          headers: { 'set-cookie': 'A3=abc; Path=/' },
+        });
+      }
+      if (url.includes('/v1/test/getcrumb')) {
+        return new Response('crumb with\tcontrol', { status: 200 });
+      }
+      return new Response('should-not-call-quote', { status: 500 });
+    });
+    expect(await fetchYahooTrailingPeBatch(['XLK'], badCrumbFetch)).toEqual({});
+    expect(badCrumbFetch.mock.calls.some(([u]) => String(u).includes('/v7/finance/quote'))).toBe(false);
+
+    const overflowVal = await loadSectorValuation(null, ['XLK'], {
+      fetchFn: vi.fn<typeof fetch>(async () => new Response('fail', { status: 503 })),
+      nowMs: 1e20,
+    });
+    expect(overflowVal).toBeNull();
+
+    // RSI Cycle 92: reject boolean/array coercion in sanitizePeValue, invalid calendar asOfDate,
+    // prototype keys in parseYahooQuoteValuation, and enforce deterministic ticker tie-breaking
+    expect(sanitizePeValue(true)).toBeNull();
+    expect(sanitizePeValue([18])).toBeNull();
+    expect(parseSsgaAsOfDate(123 as unknown as string)).toBeNull();
+    expect(isValidSectorValuationSnapshot([])).toBe(false);
+
+    const parsedQuote = parseYahooQuoteValuation({
+      quoteResponse: {
+        result: [
+          { symbol: '__proto__', trailingPE: 18 },
+          { symbol: 'bad symbol', trailingPE: 18 },
+          { symbol: 'XLK', trailingPE: true },
+          { symbol: 'XLF', trailingPE: 14.5 },
+        ],
+      },
+    });
+    expect(Object.keys(parsedQuote)).toEqual(['XLF']);
+
+    const tiedA = finalizeSectorValuationSnapshot(
+      ['XLK', 'XLF'],
+      {
+        XLK: {
+          ticker: 'XLK',
+          forwardPe: 15,
+          forwardPeDisplay: '15.0배',
+          trailingPe: null,
+          trailingPeDisplay: null,
+          asOfDate: '2026-02-31',
+        },
+        XLF: {
+          ticker: 'XLF',
+          forwardPe: 15,
+          forwardPeDisplay: '15.0배',
+          trailingPe: null,
+          trailingPeDisplay: null,
+          asOfDate: '2026-12-15',
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    const tiedB = finalizeSectorValuationSnapshot(
+      ['XLF', 'XLK'],
+      tiedA.byTicker,
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    expect(tiedA.byTicker.XLK?.asOfDate).toBeUndefined();
+    expect(tiedA.summary.asOfDate).toBe('2026-12-15');
+    expect(tiedA.summary.lowestForwardTicker).toBe('XLF');
+    expect(tiedA.summary.highestForwardTicker).toBe('XLF');
+    expect(tiedB.summary.lowestForwardTicker).toBe('XLF');
+    expect(tiedB.summary.highestForwardTicker).toBe('XLF');
+
+    // RSI Cycle 108: non-array tickers, nullish byTickerInput, non-string asOfDisplay, and nullish helpers
+    const safeEmpty = finalizeSectorValuationSnapshot(
+      null as unknown as string[],
+      null as unknown as Record<string, never>,
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    expect(safeEmpty.byTicker).toEqual({});
+    const nonStrDisplay = finalizeSectorValuationSnapshot(
+      ['XLK'],
+      {
+        XLK: {
+          ticker: 'XLK',
+          forwardPe: 20,
+          forwardPeDisplay: '20.0배',
+          trailingPe: null,
+          trailingPeDisplay: null,
+          asOfDate: '2026-12-15',
+          asOfDisplay: 1215 as unknown as string,
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    expect(nonStrDisplay.byTicker.XLK?.asOfDisplay).toBe('12.15');
+    expect(hasAnySectorValuation({ byTicker: null } as unknown as Parameters<typeof hasAnySectorValuation>[0])).toBe(false);
+    expect(isCompleteValuationSnapshot({ byTicker: {} } as unknown as Parameters<typeof isCompleteValuationSnapshot>[0], [])).toBe(false);
+    expect(isValuationSnapshotFresh(null as unknown as Parameters<typeof isValuationSnapshotFresh>[0], ['XLK'], Date.now())).toBe(false);
   });
 });

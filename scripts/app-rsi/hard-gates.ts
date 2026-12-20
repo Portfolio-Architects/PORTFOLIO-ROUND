@@ -222,14 +222,18 @@ export async function runAppHardGates(
 
   // Gate 8: Engineering score floor & regression tolerance
   const scoreDetails: string[] = [];
-  if (report.score.totalScore < report.budgets.rsi.minEngineeringScore) {
+  if (
+    !Number.isFinite(report.score.totalScore) ||
+    report.score.totalScore < report.budgets.rsi.minEngineeringScore
+  ) {
     scoreDetails.push(
       `Engineering score ${report.score.totalScore} is below floor ${report.budgets.rsi.minEngineeringScore}`,
     );
   }
   if (
     report.score.evaluationMode !== 'local_offline' &&
-    report.score.coreLocalScore < report.budgets.rsi.minEngineeringScore
+    (!Number.isFinite(report.score.coreLocalScore) ||
+      report.score.coreLocalScore < report.budgets.rsi.minEngineeringScore)
   ) {
     scoreDetails.push(
       `Core local score ${report.score.coreLocalScore} is below floor ${report.budgets.rsi.minEngineeringScore}`,
@@ -239,7 +243,7 @@ export async function runAppHardGates(
     const tolerance = report.budgets.rsi.maxScoreRegressionTolerance;
     if (baselineReport.score.evaluationMode === report.score.evaluationMode) {
       const drop = Number((baselineReport.score.totalScore - report.score.totalScore).toFixed(2));
-      if (drop > tolerance) {
+      if (!Number.isFinite(drop) || drop > tolerance) {
         scoreDetails.push(
           `Engineering score regressed beyond tolerance (${tolerance}): ${baselineReport.score.totalScore} -> ${report.score.totalScore}`,
         );
@@ -248,7 +252,7 @@ export async function runAppHardGates(
       const baselineCore = resolveReportCoreLocalScore(baselineReport);
       if (baselineCore !== null) {
         const coreDrop = Number((baselineCore - report.score.coreLocalScore).toFixed(2));
-        if (coreDrop > tolerance) {
+        if (!Number.isFinite(coreDrop) || coreDrop > tolerance) {
           scoreDetails.push(
             `Core local score regressed beyond tolerance (${tolerance}) across modes (${baselineReport.score.evaluationMode} -> ${report.score.evaluationMode}): ${baselineCore} -> ${report.score.coreLocalScore}`,
           );
@@ -299,7 +303,7 @@ export async function runAppHardGates(
       );
     }
     const avail = report.prodProbe.availabilityPct ?? 0;
-    if (avail < report.budgets.runtime.minProdAvailabilityPct) {
+    if (!Number.isFinite(avail) || avail < report.budgets.runtime.minProdAvailabilityPct) {
       prodDetails.push(
         `Production availability ${avail}% is below budget ${report.budgets.runtime.minProdAvailabilityPct}%`,
       );
@@ -320,16 +324,23 @@ export async function runAppHardGates(
 
   // Gate 11: Optional /investor-life RSI sub-domain bridge
   if (options.includeInvestorLifeVerify) {
+    const safeRuns =
+      typeof options.investorLifeRuns === 'number' &&
+      Number.isFinite(options.investorLifeRuns) &&
+      options.investorLifeRuns > 0
+        ? Math.floor(options.investorLifeRuns)
+        : 1000;
     const ilRes = await runInvestorLifeVerify({
       repoRoot: options.repoRoot ?? resolveRepoRoot(),
-      runs: options.investorLifeRuns ?? 1000,
+      runs: safeRuns,
       offline: options.offline ?? true,
       runShellChecks: false,
     });
     const ilDetails: string[] = ilRes.passed ? [] : [...ilRes.gates.failureReasons];
     if (
       ilRes.currentScore !== null &&
-      ilRes.currentScore < report.budgets.rsi.minInvestorLifeFitnessScore
+      (!Number.isFinite(ilRes.currentScore) ||
+        ilRes.currentScore < report.budgets.rsi.minInvestorLifeFitnessScore)
     ) {
       ilDetails.push(
         `Investor-life fitness score ${ilRes.currentScore} is below floor ${report.budgets.rsi.minInvestorLifeFitnessScore}`,
@@ -357,7 +368,7 @@ export async function runAppHardGates(
     });
     const pipeDetails: string[] = pipeRes.passed ? [] : [...pipeRes.gates.failureReasons];
     const minPipeFloor = report.budgets.rsi.minPipelineHealthScore ?? 85;
-    if (pipeRes.currentScore < minPipeFloor) {
+    if (!Number.isFinite(pipeRes.currentScore) || pipeRes.currentScore < minPipeFloor) {
       pipeDetails.push(
         `Pipeline RSI health score ${pipeRes.currentScore} is below floor ${minPipeFloor}`,
       );

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import type { BriefingDraftPayload } from '@second-order/shared';
 import { runStage1Collection, type RawCollectedItem, type Stage1Options } from './collectors/index.js';
 import {
+  normalizeIngestSiteUrl,
   readArticleTransiently,
+  redactSecrets,
   rerankCandidatesWithGeminiLite,
   RobotsChecker,
   runStage2Prefilter,
@@ -81,28 +83,57 @@ export interface PipelineRunSummary {
   warnings: string[];
 }
 
+function redactErrorSecrets(raw: string, env?: NodeJS.ProcessEnv): string {
+  if (typeof raw !== 'string') return '';
+  const regexRedacted = raw
+    .replace(/((?:crtfc_key|api_key|key|token)=)[^&\s"']+/gi, '$1***')
+    .replace(/(Authorization:\s*Bearer\s+)\S+/gi, '$1***')
+    .replace(/((?:x-goog-api-key|x-finnhub-token)\s*:\s*)\S+/gi, '$1***');
+  if (!env) return regexRedacted;
+  return redactSecrets(regexRedacted, [
+    env.GEMINI_API_KEY,
+    env.CLOUDFLARE_WORKERS_AI_TOKEN,
+    env.INGEST_API_TOKEN,
+    env.FINNHUB_API_KEY,
+    env.OPENDART_API_KEY,
+  ]);
+}
+
+function escapeMarkdownLinkUrl(rawUrl: string): string {
+  if (typeof rawUrl !== 'string') return '';
+  return rawUrl
+    .replace(/[\p{Cc}]+/gu, '')
+    .replace(/\s+/g, '%20')
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29');
+}
+
 export async function runFourStagePipeline(
   options: PipelineRunOptions = {},
 ): Promise<PipelineRunSummary> {
-  const env = options.env ?? process.env;
+  const safeOptions: PipelineRunOptions = options && typeof options === 'object' ? options : {};
+  const env = safeOptions.env ?? process.env;
   const warnings: string[] = [];
 
   // Load full US (SEC) + KR (OpenDART) + curated company master when enabled so Gate 2 never
   // falsely rejects legitimate stocks outside the 45 curated seeds.
   let resolver: CompanyResolver;
-  if (options.resolver) {
-    resolver = options.resolver;
-  } else if (options.loadFullCompanyMaster) {
+  if (safeOptions.resolver) {
+    resolver = safeOptions.resolver;
+  } else if (safeOptions.loadFullCompanyMaster) {
     try {
       const synced = await fetchAllCompanyMasters({
-        secUserAgent: options.stage1?.secUserAgent ?? env.SEC_USER_AGENT,
-        openDartApiKey: options.stage1?.openDartApiKey ?? env.OPENDART_API_KEY,
-        fetchFn: options.fetchFn,
+        secUserAgent: safeOptions.stage1?.secUserAgent ?? env.SEC_USER_AGENT,
+        openDartApiKey: safeOptions.stage1?.openDartApiKey ?? env.OPENDART_API_KEY,
+        fetchFn: safeOptions.fetchFn,
       });
       warnings.push(...synced.warnings);
       resolver = new CompanyResolver(synced.companies);
     } catch (err) {
-      warnings.push(`Full company master load failed, using curated fallback: ${(err as Error).message}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      warnings.push(
+        `Full company master load failed, using curated fallback: ${redactErrorSecrets(msg, env)}`,
+      );
       resolver = CompanyResolver.createDefault();
     }
   } else {
@@ -113,38 +144,49 @@ export async function runFourStagePipeline(
   const cfAccountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
   const cfWorkersAiToken = env.CLOUDFLARE_WORKERS_AI_TOKEN?.trim() ?? '';
   const hasAiCredentials = Boolean(
-    options.reasoningEngine || geminiApiKey || (cfAccountId && cfWorkersAiToken),
+    safeOptions.reasoningEngine || geminiApiKey || (cfAccountId && cfWorkersAiToken),
   );
 
   const effectiveTasteProfile =
-    options.tasteProfile !== undefined ? options.tasteProfile : loadEditorialTasteProfile();
+    safeOptions.tasteProfile !== undefined ? safeOptions.tasteProfile : loadEditorialTasteProfile();
 
   const engine =
-    options.reasoningEngine ??
+    safeOptions.reasoningEngine ??
     new GeminiWithWorkersAiFallbackClient({
       geminiApiKey,
       geminiModel: env.GEMINI_MODEL,
       cloudflareAccountId: cfAccountId,
       cloudflareWorkersAiToken: cfWorkersAiToken,
       cloudflareWorkersAiModel: env.CLOUDFLARE_WORKERS_AI_MODEL,
-      editorialRulesMarkdown: options.editorialRulesMarkdown,
+      editorialRulesMarkdown: safeOptions.editorialRulesMarkdown,
       tasteProfile: effectiveTasteProfile,
-      tasteFeedback: options.tasteFeedback,
-      fetchFn: options.fetchFn,
+      tasteFeedback: safeOptions.tasteFeedback,
+      fetchFn: safeOptions.fetchFn,
     });
-  const maxStage2 = options.maxStage2Candidates ?? 20;
-  const maxDrafts = options.maxDrafts ?? 3;
-  const minNonObviousScore = options.minNonObviousScore ?? 4;
+  const rawMaxStage2 = safeOptions.maxStage2Candidates ?? 20;
+  const maxStage2 = Number.isFinite(rawMaxStage2) ? Math.max(0, Math.floor(rawMaxStage2)) : 20;
+  const rawMaxDrafts = safeOptions.maxDrafts ?? 3;
+  const maxDrafts = Number.isFinite(rawMaxDrafts) ? Math.max(0, Math.floor(rawMaxDrafts)) : 3;
+  const rawMinScore = safeOptions.minNonObviousScore ?? 4;
+  const minNonObviousScore = Number.isFinite(rawMinScore)
+    ? Math.max(1, Math.min(5, Math.floor(rawMinScore)))
+    : 4;
   const envStrictRaw = env.PIPELINE_STRICT_EDITORIAL_GATE?.trim().toLowerCase();
   const strictEditorialGate =
-    options.strictEditorialGate ?? (envStrictRaw === 'true' || envStrictRaw === '1');
+    safeOptions.strictEditorialGate ?? (envStrictRaw === 'true' || envStrictRaw === '1');
   const envMaxPenaltyRaw = env.PIPELINE_MAX_STYLE_PENALTY?.trim();
   const parsedEnvPenalty =
     envMaxPenaltyRaw !== undefined && envMaxPenaltyRaw !== ''
       ? Number(envMaxPenaltyRaw)
       : undefined;
+  const normalizedOptionPenalty =
+    typeof safeOptions.maxStylePenalty === 'number' &&
+    Number.isFinite(safeOptions.maxStylePenalty) &&
+    safeOptions.maxStylePenalty >= 0
+      ? Math.floor(safeOptions.maxStylePenalty)
+      : undefined;
   const maxStylePenalty =
-    options.maxStylePenalty ??
+    normalizedOptionPenalty ??
     (parsedEnvPenalty !== undefined && Number.isFinite(parsedEnvPenalty) && parsedEnvPenalty >= 0
       ? Math.floor(parsedEnvPenalty)
       : undefined);
@@ -154,15 +196,17 @@ export async function runFourStagePipeline(
   let duplicateCount = 0;
   let stage1Errors: string[] = [];
 
-  if (options.precollectedItems) {
-    items = [...options.precollectedItems];
+  if (Array.isArray(safeOptions.precollectedItems)) {
+    items = safeOptions.precollectedItems.filter(
+      (it): it is RawCollectedItem => Boolean(it && typeof it === 'object'),
+    );
   } else {
     const s1 = await runStage1Collection({
       finnhubApiKey: env.FINNHUB_API_KEY,
       openDartApiKey: env.OPENDART_API_KEY,
       secUserAgent: env.SEC_USER_AGENT,
-      ...options.stage1,
-      fetchFn: options.fetchFn ?? options.stage1?.fetchFn,
+      ...safeOptions.stage1,
+      fetchFn: safeOptions.fetchFn ?? safeOptions.stage1?.fetchFn,
     });
     items = s1.items;
     duplicateCount = s1.duplicateCount;
@@ -170,7 +214,7 @@ export async function runFourStagePipeline(
   }
 
   // Stage 2: Asymmetric Pressure Prefilter (Rules + optional Gemini Flash-Lite batch reranker)
-  const useLite = options.useLiteReranker ?? (!options.reasoningEngine && Boolean(geminiApiKey));
+  const useLite = safeOptions.useLiteReranker ?? (!safeOptions.reasoningEngine && Boolean(geminiApiKey));
   const prefilter = runStage2Prefilter(items, {
     maxCandidates: useLite ? Math.max(40, maxStage2) : maxStage2,
   });
@@ -187,9 +231,9 @@ export async function runFourStagePipeline(
       geminiApiKey,
       geminiLiteModel: env.GEMINI_LITE_MODEL,
       maxKeep: maxStage2,
-      tasteFeedback: options.tasteFeedback,
+      tasteFeedback: safeOptions.tasteFeedback,
       tasteProfile: effectiveTasteProfile,
-      fetchFn: options.fetchFn,
+      fetchFn: safeOptions.fetchFn,
     });
     usedLiteReranker = reranked.usedLiteAi;
     stage2Candidates = reranked.kept;
@@ -202,7 +246,7 @@ export async function runFourStagePipeline(
     }
   }
 
-  const robotsChecker = new RobotsChecker({ fetchFn: options.fetchFn });
+  const robotsChecker = new RobotsChecker({ fetchFn: safeOptions.fetchFn });
   const transientReadStats: Record<TransientReadStatus, number> = {
     extracted_in_memory: 0,
     robots_disallowed_fallback: 0,
@@ -239,7 +283,7 @@ export async function runFourStagePipeline(
   } else {
     // Stage 2b (Transient Reader) -> Stage 3 (AI Reasoning + 3 Hard Gates)
     for (const candidate of stage2Candidates) {
-      const transientCtx = options.skipTransientFetch
+      const transientCtx = safeOptions.skipTransientFetch
         ? {
             item: candidate.item,
             readStatus: 'fetch_error_fallback' as TransientReadStatus,
@@ -248,7 +292,7 @@ export async function runFourStagePipeline(
           }
         : await readArticleTransiently(candidate.item, {
             robotsChecker,
-            fetchFn: options.fetchFn,
+            fetchFn: safeOptions.fetchFn,
           });
 
       transientReadStats[transientCtx.readStatus] += 1;
@@ -261,7 +305,7 @@ export async function runFourStagePipeline(
           candidate.item,
           candidate.triggerPattern,
           transientText,
-          options.tasteFeedback,
+          safeOptions.tasteFeedback,
         );
         providersSet.add(reasoning.provider);
         if (reasoning.fallbackUsed) fallbackUsed = true;
@@ -299,11 +343,12 @@ export async function runFourStagePipeline(
       } catch (err) {
         // Do NOT add unanalyzed ai_error candidates to rawItemAudit so transient API outages
         // or misconfigured keys never blacklist good candidates in raw_items for 14 days.
+        const msg = err instanceof Error ? err.message : String(err);
         rejectedCandidates.push({
           title: candidate.item.title,
           sourceUrl: candidate.item.url,
           gate: 'ai_error',
-          reason: (err as Error).message,
+          reason: redactErrorSecrets(msg, env),
         });
       } finally {
         // Strictly discard in-memory article body immediately after Stage 3 inference
@@ -314,7 +359,12 @@ export async function runFourStagePipeline(
 
   // Sort verified drafts by non-obviousness score desc and keep top N (default 3 max/day).
   // Only kept top drafts are marked 'drafted' in rawItemAudit; overflow candidates are recorded as 'passed'.
-  passedEntries.sort((a, b) => b.draft.nonObviousScore - a.draft.nonObviousScore);
+  passedEntries.sort(
+    (a, b) =>
+      b.draft.nonObviousScore - a.draft.nonObviousScore ||
+      String(b.item.publishedAt ?? '').localeCompare(String(a.item.publishedAt ?? '')) ||
+      String(a.item.urlHash ?? '').localeCompare(String(b.item.urlHash ?? '')),
+  );
   const keptEntries = passedEntries.slice(0, maxDrafts);
   const overflowEntries = passedEntries.slice(maxDrafts);
 
@@ -365,44 +415,64 @@ export function formatPipelineMarkdownSummary(
   summary: PipelineRunSummary,
   options: { dryRun?: boolean; savedCount?: number } = {},
 ): string {
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const safeSummary = summary && typeof summary === 'object' ? summary : ({} as Partial<PipelineRunSummary>);
+  const verifiedDrafts: readonly BriefingDraftPayload[] = Array.isArray(safeSummary.verifiedDrafts)
+    ? safeSummary.verifiedDrafts
+    : [];
+  const rejectedCandidates: readonly RejectedCandidateSummary[] = Array.isArray(
+    safeSummary.rejectedCandidates,
+  )
+    ? safeSummary.rejectedCandidates
+    : [];
+  const aiProvidersUsed: readonly LlmProviderUsed[] = Array.isArray(safeSummary.aiProvidersUsed)
+    ? safeSummary.aiProvidersUsed
+    : [];
+  const stage1Errors: readonly string[] = Array.isArray(safeSummary.stage1Errors)
+    ? safeSummary.stage1Errors
+    : [];
+  const warnings: readonly string[] = Array.isArray(safeSummary.warnings)
+    ? safeSummary.warnings
+    : [];
   const lines: string[] = [
-    `## 2차 연쇄 효과 파이프라인 실행 요약 ${options.dryRun ? '(DRY RUN)' : ''}`,
+    `## 2차 연쇄 효과 파이프라인 실행 요약 ${safeOptions.dryRun ? '(DRY RUN)' : ''}`,
     '',
     `| 지표 | 건수 |`,
     `|---|---:|`,
-    `| 1단계 신규 수집 (중복 제외) | ${summary.collectedCount}건 (중복 제거 ${summary.duplicateCount}건) |`,
-    `| 2단계 비대칭 압력 통과 | ${summary.prefilterPassedCount}건 (노이즈 탈락 ${summary.prefilterRejectedCount}건) |`,
-    `| 3단계 3중 검증 통과 초안 | **${summary.verifiedDrafts.length}건** |`,
-    `| 3단계 검증 탈락 | ${summary.rejectedCandidates.length}건 |`,
-    `| 사용 AI 엔진 | ${summary.aiProvidersUsed.join(', ') || '없음'} (폴백: ${summary.fallbackUsed ? '예' : '아니오'}) |`,
+    `| 1단계 신규 수집 (중복 제외) | ${safeSummary.collectedCount ?? 0}건 (중복 제거 ${safeSummary.duplicateCount ?? 0}건) |`,
+    `| 2단계 비대칭 압력 통과 | ${safeSummary.prefilterPassedCount ?? 0}건 (노이즈 탈락 ${safeSummary.prefilterRejectedCount ?? 0}건) |`,
+    `| 3단계 3중 검증 통과 초안 | **${verifiedDrafts.length}건** |`,
+    `| 3단계 검증 탈락 | ${rejectedCandidates.length}건 |`,
+    `| 사용 AI 엔진 | ${aiProvidersUsed.join(', ') || '없음'} (폴백: ${safeSummary.fallbackUsed ? '예' : '아니오'}) |`,
   ];
-  if (typeof options.savedCount === 'number') {
-    lines.push(`| 4단계 D1 초안 적재 | ${options.savedCount}건 |`);
+  if (typeof safeOptions.savedCount === 'number' && Number.isFinite(safeOptions.savedCount)) {
+    lines.push(`| 4단계 D1 초안 적재 | ${safeOptions.savedCount}건 |`);
   }
   lines.push('');
 
-  if (summary.verifiedDrafts.length > 0) {
+  if (verifiedDrafts.length > 0) {
     lines.push('### 생성된 초안 목록 (`status = draft`)');
-    for (const d of summary.verifiedDrafts) {
+    for (const d of verifiedDrafts) {
+      if (!d || typeof d !== 'object') continue;
       lines.push(
-        `- **[${d.nonObviousScore}/5 · ${d.sectorCode} · ${d.marketScope}]** ${d.title} ([원문](${d.sourceUrl}))`,
+        `- **[${d.nonObviousScore}/5 · ${d.sectorCode} · ${d.marketScope}]** ${d.title} ([원문](${escapeMarkdownLinkUrl(d.sourceUrl)}))`,
       );
     }
     lines.push('');
   }
 
-  if (summary.stage1Errors.length > 0) {
+  if (stage1Errors.length > 0) {
     lines.push('### 1단계 소스 경고/스킵');
-    for (const e of summary.stage1Errors.slice(0, 10)) {
+    for (const e of stage1Errors.slice(0, 10)) {
       lines.push(`- ${e}`);
     }
     lines.push('');
   }
 
-  const aiErrors = summary.rejectedCandidates.filter((r) => r.gate === 'ai_error');
-  if (summary.warnings.length > 0 || aiErrors.length > 0) {
+  const aiErrors = rejectedCandidates.filter((r) => r && r.gate === 'ai_error');
+  if (warnings.length > 0 || aiErrors.length > 0) {
     lines.push('### 파이프라인 경고 및 3단계 AI 오류');
-    for (const w of summary.warnings.slice(0, 10)) {
+    for (const w of warnings.slice(0, 10)) {
       lines.push(`- [경고] ${w}`);
     }
     const uniqueAiReasons = Array.from(new Set(aiErrors.map((e) => e.reason)));
@@ -439,9 +509,10 @@ export interface PipelineCliResult {
 export async function runPipelineCli(
   options: PipelineCliOptions = {},
 ): Promise<PipelineCliResult> {
-  const argv = options.argv ?? process.argv.slice(2);
-  const env = options.env ?? process.env;
-  const log = options.log ?? ((msg: string) => console.log(msg));
+  const safeOptions: PipelineCliOptions = options && typeof options === 'object' ? options : {};
+  const argv = Array.isArray(safeOptions.argv) ? safeOptions.argv : process.argv.slice(2);
+  const env = safeOptions.env ?? process.env;
+  const log = safeOptions.log ?? ((msg: string) => console.log(msg));
 
   const { mode, dbPath: dbFlagPath } = parsePipelineCliFlags(argv);
 
@@ -452,8 +523,8 @@ export async function runPipelineCli(
 
   if (mode === 'local') {
     resolvedSqlitePath = findLocalWranglerD1SqlitePath({
-      sqlitePath: options.sqlitePath ?? dbFlagPath,
-      d1StateDir: options.d1StateDir,
+      sqlitePath: safeOptions.sqlitePath ?? dbFlagPath,
+      d1StateDir: safeOptions.d1StateDir,
       env,
     });
   } else if (mode === 'remote') {
@@ -464,10 +535,14 @@ export async function runPipelineCli(
         'PROD_SITE_URL and INGEST_API_TOKEN are required when neither --dry-run nor --local is set. Use --local to save drafts into local Wrangler D1, or --dry-run to preview.',
       );
     }
+    siteUrl = normalizeIngestSiteUrl(siteUrl);
+    if (/[^\x21-\x7e]/.test(ingestToken)) {
+      throw new Error('Invalid ingest API token');
+    }
   }
 
   const hasAiCreds = Boolean(
-    options.pipelineOptions?.reasoningEngine ||
+    safeOptions.pipelineOptions?.reasoningEngine ||
       env.GEMINI_API_KEY?.trim() ||
       (env.CLOUDFLARE_ACCOUNT_ID?.trim() && env.CLOUDFLARE_WORKERS_AI_TOKEN?.trim()),
   );
@@ -478,13 +553,13 @@ export async function runPipelineCli(
   }
 
   // Load previously processed raw_items url_hash set AND recent operator published/archived taste signals
-  let existingUrlHashes = options.pipelineOptions?.stage1?.existingUrlHashes;
-  let tasteFeedback = options.pipelineOptions?.tasteFeedback;
-  if ((!existingUrlHashes && !options.pipelineOptions?.precollectedItems) || !tasteFeedback) {
+  let existingUrlHashes = safeOptions.pipelineOptions?.stage1?.existingUrlHashes;
+  let tasteFeedback = safeOptions.pipelineOptions?.tasteFeedback;
+  if ((!existingUrlHashes && !safeOptions.pipelineOptions?.precollectedItems) || !tasteFeedback) {
     if (mode === 'local' && resolvedSqlitePath) {
       const db = openLocalWranglerD1(resolvedSqlitePath);
       try {
-        if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+        if (!existingUrlHashes && !safeOptions.pipelineOptions?.precollectedItems) {
           existingUrlHashes = readExistingRawUrlHashesFromLocalSqlite(db);
         }
         if (!tasteFeedback) {
@@ -494,8 +569,8 @@ export async function runPipelineCli(
         db.close();
       }
     } else if (mode === 'remote') {
-      const state = await fetchIngestState(siteUrl, ingestToken, options.fetchFn);
-      if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+      const state = await fetchIngestState(siteUrl, ingestToken, safeOptions.fetchFn);
+      if (!existingUrlHashes && !safeOptions.pipelineOptions?.precollectedItems) {
         existingUrlHashes = state.urlHashes;
       }
       if (!tasteFeedback) {
@@ -507,15 +582,15 @@ export async function runPipelineCli(
   const summary = await runFourStagePipeline({
     env,
     loadFullCompanyMaster:
-      options.pipelineOptions?.loadFullCompanyMaster ??
-      (!options.pipelineOptions?.resolver && !options.pipelineOptions?.precollectedItems),
-    ...options.pipelineOptions,
+      safeOptions.pipelineOptions?.loadFullCompanyMaster ??
+      (!safeOptions.pipelineOptions?.resolver && !safeOptions.pipelineOptions?.precollectedItems),
+    ...safeOptions.pipelineOptions,
     tasteFeedback,
     stage1: {
-      ...options.pipelineOptions?.stage1,
+      ...safeOptions.pipelineOptions?.stage1,
       existingUrlHashes,
     },
-    fetchFn: options.fetchFn ?? options.pipelineOptions?.fetchFn,
+    fetchFn: safeOptions.fetchFn ?? safeOptions.pipelineOptions?.fetchFn,
   });
 
   const companiesToEnsure = Array.from(
@@ -550,7 +625,7 @@ export async function runPipelineCli(
       summary.verifiedDrafts,
       summary.rawItemAudit,
       companiesToEnsure,
-      options.fetchFn,
+      safeOptions.fetchFn,
     );
     savedCount = saveResult.savedBriefings;
   }
@@ -567,8 +642,9 @@ export async function runPipelineCli(
     );
   }
 
-  const summaryPath = options.stepSummaryPath ?? env.GITHUB_STEP_SUMMARY ?? '';
-  if (summaryPath) {
+  const rawSummaryPath = safeOptions.stepSummaryPath ?? env.GITHUB_STEP_SUMMARY ?? '';
+  const summaryPath = typeof rawSummaryPath === 'string' ? rawSummaryPath.trim() : '';
+  if (summaryPath && !summaryPath.includes('\0')) {
     fs.appendFileSync(summaryPath, `${markdownSummary}\n`, 'utf-8');
   }
 
@@ -586,7 +662,17 @@ export async function runPipelineCli(
 if (isDirectCliExecution(import.meta.url)) {
   loadRootEnv();
   runPipelineCli().catch((err) => {
-    console.error('[run-pipeline] failed:', err);
+    const rawMsg = err instanceof Error ? err.stack ?? err.message : String(err);
+    console.error(
+      '[run-pipeline] failed:',
+      redactSecrets(rawMsg, [
+        process.env.GEMINI_API_KEY,
+        process.env.CLOUDFLARE_WORKERS_AI_TOKEN,
+        process.env.INGEST_API_TOKEN,
+        process.env.FINNHUB_API_KEY,
+        process.env.OPENDART_API_KEY,
+      ]),
+    );
     process.exit(1);
   });
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
  * Resolves the monorepo root directory from packages/pipeline/{src|dist}/env.{ts|js}.
@@ -65,8 +66,9 @@ function parseEnvValue(rawVal: string): string {
 
 export function parseEnvFileContent(content: string): Record<string, string> {
   const result: Record<string, string> = {};
+  if (typeof content !== 'string' || !content) return result;
   const normalized = content.replace(/^\uFEFF/, '');
-  const lines = normalized.split(/\r?\n/);
+  const lines = normalized.split(/\r\n?|\n/);
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -78,7 +80,7 @@ export function parseEnvFileContent(content: string): Record<string, string> {
     if (eqIdx <= 0) continue;
 
     const key = withoutExport.slice(0, eqIdx).trim();
-    if (!ENV_KEY_PATTERN.test(key)) continue;
+    if (!ENV_KEY_PATTERN.test(key) || FORBIDDEN_ENV_KEYS.has(key)) continue;
 
     const rawVal = withoutExport.slice(eqIdx + 1).trim();
     result[key] = parseEnvValue(rawVal);
@@ -111,7 +113,7 @@ export function loadRootEnv(options: LoadRootEnvOptions = {}): LoadRootEnvResult
     options.envPath ??
     (envFileOverride ? path.resolve(envFileOverride) : path.join(resolveWorkspaceRoot(), '.env'));
 
-  if (!fs.existsSync(filePath)) {
+  if (filePath.includes('\0') || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return { loaded: false, filePath: null, keysLoaded: [] };
   }
 
@@ -142,7 +144,7 @@ function safeRealpath(filePath: string): string {
  * Reliable ESM main-module check across Windows/POSIX paths, symlinks, and tsx/node execution.
  */
 export function isDirectCliExecution(importMetaUrl: string, argv1 = process.argv[1]): boolean {
-  if (!argv1) return false;
+  if (typeof importMetaUrl !== 'string' || typeof argv1 !== 'string' || !argv1) return false;
   try {
     const resolvedArg = safeRealpath(argv1);
     const resolvedMeta = safeRealpath(fileURLToPath(importMetaUrl));

@@ -19,6 +19,7 @@ import {
   type UsStockYearEndCutoff,
 } from '../../lib/tools/us-stock-tax-reverse.js';
 import { UsStockReverseExtraSettings } from './UsStockReverseExtraSettings.tsx';
+import { TOOL_NUMERIC_INPUT_CLASS, useTransientStatus } from './ToolSharedUi.js';
 
 export interface UsStockReversePlannerProps {
   usdKrwRate: number;
@@ -39,8 +40,7 @@ const QUICK_REALIZED_MAN_PRESETS: Record<ReverseIntent, readonly number[]> = {
   loss_offset: [300, 500, 1_000, 2_000],
 };
 
-const NUMERIC_INPUT_CLASS =
-  'font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none';
+const NUMERIC_INPUT_CLASS = `${TOOL_NUMERIC_INPUT_CLASS} focus:border-[var(--accent-ink)] focus:outline-none`;
 
 export function UsStockReversePlanner({
   usdKrwRate,
@@ -66,7 +66,10 @@ export function UsStockReversePlanner({
   const [ownedShares, setOwnedShares] = useState<number | null>(null);
   const [ownedSharesDraft, setOwnedSharesDraft] = useState<string>('');
   const [showExtraSettings, setShowExtraSettings] = useState<boolean>(false);
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
+  const { status: copyStatus, flash: flashCopyStatus } = useTransientStatus<'idle' | 'copied'>(
+    'idle',
+    2000,
+  );
 
   const realizedNetPnlKrw = (realizedSign === 'loss' ? -1 : 1) * realizedMan * 10_000;
 
@@ -182,8 +185,7 @@ export function UsStockReversePlanner({
     const copied = await copyTextToClipboard(text);
     if (copied) {
       trackToolReverseShare({ limitMode: plan.limitMode, scenario: plan.scenario });
-      setCopyStatus('copied');
-      setTimeout(() => setCopyStatus('idle'), 2000);
+      flashCopyStatus('copied');
     }
   };
 
@@ -319,9 +321,18 @@ export function UsStockReversePlanner({
             ) : (
               <>
                 최소{' '}
-                <span data-testid="reverse-target-shares" className="text-[var(--sector-cobalt)]">
-                  {plan.recommendedWholeShares.toLocaleString('ko-KR')}주
-                </span>{' '}
+                {plan.recommendedWholeShares > 0 ? (
+                  <span data-testid="reverse-target-shares" className="text-[var(--sector-cobalt)]">
+                    {plan.recommendedWholeShares.toLocaleString('ko-KR')}주
+                  </span>
+                ) : (
+                  <>
+                    소수점{' '}
+                    <span data-testid="reverse-target-shares" className="text-[var(--sector-cobalt)]">
+                      {formatReverseShares(plan.recommendedFractionalShares)}주
+                    </span>
+                  </>
+                )}{' '}
                 팔면{' '}
                 {plan.estimatedTaxSavedKrw > 0 ? (
                   <>

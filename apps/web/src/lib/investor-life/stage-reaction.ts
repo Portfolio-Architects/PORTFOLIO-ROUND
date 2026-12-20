@@ -1,4 +1,4 @@
-import { deriveAgeStageCore } from './appearance-evolution.js';
+import { deriveAgeStageCore } from './avatar-birth-core.js';
 import { formatKrwMan } from './birth.js';
 import {
   deriveStageLocationForEvent,

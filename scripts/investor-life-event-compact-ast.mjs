@@ -45,13 +45,22 @@ export { collectEligibleEventStrings } from './investor-life-play-prose-ast.mjs'
  * object literals and event helper calls into compact helper calls without changing runtime semantics.
  */
 export function compactEventModuleStructureAst(code, filePath, options = {}) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return {
+      code: typeof code === 'string' ? code : '',
+      usedHelpers: new Set(),
+      usedSharedStrings: false,
+      compactedCount: 0,
+    };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const usedHelpers = new Set();
-  const hoistSharedStrings = Boolean(options.hoistSharedStrings);
-  const sharedStringsMap = options.sharedStringsMap ?? null;
-  const numericSharedStrings = Boolean(options.numericSharedStrings && sharedStringsMap);
-  const eventWeightOverrides = options.eventWeightOverrides ?? null;
-  const foldedWeightIds = options.foldedWeightIds ?? null;
+  const hoistSharedStrings = Boolean(safeOptions.hoistSharedStrings);
+  const sharedStringsMap = safeOptions.sharedStringsMap ?? null;
+  const numericSharedStrings = Boolean(safeOptions.numericSharedStrings && sharedStringsMap);
+  const eventWeightOverrides = safeOptions.eventWeightOverrides ?? null;
+  const foldedWeightIds = safeOptions.foldedWeightIds ?? null;
   let usedSharedStrings = false;
   let compactedCount = 0;
   let enclosingEvId = null;
@@ -289,14 +298,18 @@ export function compactEventModuleStructureAst(code, filePath, options = {}) {
         let injectedWeightExpr = null;
         let weightOverrideEntry = null;
         if (typeof overrideWeight === 'number' && Number.isFinite(overrideWeight)) {
+          const safeOverride = overrideWeight === 0 ? 0 : overrideWeight;
           const existingW = extras.find((e) => e.key === 'selectionWeight');
           if (!existingW) {
-            injectedWeightExpr = String(overrideWeight);
+            injectedWeightExpr = String(safeOverride);
             if (foldedWeightIds) foldedWeightIds.add(idNode.text);
           } else if (ts.isNumericLiteral(existingW.valueNode)) {
-            const combined = Number(existingW.valueNode.text) * overrideWeight;
+            const combined = Number(existingW.valueNode.text) * safeOverride;
             if (Number.isFinite(combined)) {
-              weightOverrideEntry = { entry: existingW, expr: String(combined) };
+              weightOverrideEntry = {
+                entry: existingW,
+                expr: String(combined === 0 ? 0 : combined),
+              };
               if (foldedWeightIds) foldedWeightIds.add(idNode.text);
             }
           }

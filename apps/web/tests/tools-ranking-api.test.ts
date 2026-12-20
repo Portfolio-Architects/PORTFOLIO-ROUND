@@ -213,6 +213,29 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
       } as Parameters<typeof GET>[0]);
       expect(badGetRes.status).toBe(400);
 
+      // GET invalid explicit band -> 400 no-store (prevents CDN cache pollution, RSI Cycle 47)
+      const badBandRes = await GET({
+        locals,
+        url: new URL('https://roundfolio.net/api/tools/ranking?tool=tax-saving-accounts&band=bogus_band'),
+      } as Parameters<typeof GET>[0]);
+      expect(badBandRes.status).toBe(400);
+      expect(badBandRes.headers.get('Cache-Control')).toContain('no-store');
+
+      // GET omitted band -> 200 default band
+      const defaultBandRes = await GET({
+        locals,
+        url: new URL('https://roundfolio.net/api/tools/ranking?tool=tax-saving-accounts'),
+      } as Parameters<typeof GET>[0]);
+      expect(defaultBandRes.status).toBe(200);
+
+      // Missing D1 binding on GET/POST -> 503 no-store (RSI Cycle 25)
+      const noDbGetRes = await GET({
+        locals: {} as App.Locals,
+        url: getUrl,
+      } as Parameters<typeof GET>[0]);
+      expect(noDbGetRes.status).toBe(503);
+      expect(noDbGetRes.headers.get('Cache-Control')).toContain('no-store');
+
       // POST cross-origin -> 403
       const postUrl = new URL('https://roundfolio.net/api/tools/ranking');
       const crossOriginReq = new Request(postUrl, {
@@ -235,6 +258,25 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
         url: postUrl,
       } as Parameters<typeof POST>[0]);
       expect(crossOriginRes.status).toBe(403);
+
+      // POST oversized payload (>16 KiB) -> 413 no-store (RSI Cycle 67)
+      const oversizedRankingRes = await POST({
+        request: new Request(postUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://roundfolio.net',
+          },
+          body: JSON.stringify({
+            toolId: 'tax-saving-accounts',
+            padding: 'z'.repeat(20 * 1024),
+          }),
+        }),
+        locals,
+        url: postUrl,
+      } as Parameters<typeof POST>[0]);
+      expect(oversizedRankingRes.status).toBe(413);
+      expect(oversizedRankingRes.headers.get('Cache-Control')).toContain('no-store');
 
       // POST same-origin valid -> 201, duplicate -> 409
       const makePost = () =>
@@ -271,6 +313,52 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
 
       const snapshot = await fetchToolRankingSnapshot(db, 'tax-saving-accounts', 'under_50m');
       expect(snapshot.totalToolSubmissions).toBe(1);
+
+      // Simulate missing/failing tool_strategy_buckets table -> returns 503 no-store and rolls back dedup claim
+      await db.exec('DROP TABLE tool_strategy_buckets');
+      const retryPost = () =>
+        new Request(postUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://roundfolio.net',
+            'CF-Connecting-IP': '198.51.100.53',
+          },
+          body: JSON.stringify({
+            toolId: 'tax-saving-accounts',
+            profileBand: 'under_50m',
+            strategyCode: 'combo_optimal',
+            efficiencyBucket: 100,
+            sessionId: 'valid-session-503-recovery',
+          }),
+        });
+
+      const unavailableRes = await POST({
+        request: retryPost(),
+        locals,
+        url: postUrl,
+      } as Parameters<typeof POST>[0]);
+      expect(unavailableRes.status).toBe(503);
+      expect(unavailableRes.headers.get('Cache-Control')).toContain('no-store');
+
+      // Restore table and confirm retry succeeds (201, not 409) because dedup claims rolled back cleanly
+      await db.exec(`
+        CREATE TABLE tool_strategy_buckets (
+          tool_id TEXT NOT NULL,
+          profile_band TEXT NOT NULL,
+          strategy_code TEXT NOT NULL,
+          efficiency_bucket INTEGER NOT NULL,
+          submission_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (tool_id, profile_band, strategy_code, efficiency_bucket)
+        );
+      `);
+      const recoveredRes = await POST({
+        request: retryPost(),
+        locals,
+        url: postUrl,
+      } as Parameters<typeof POST>[0]);
+      expect(recoveredRes.status).toBe(201);
     } finally {
       db.close();
     }
@@ -290,6 +378,59 @@ describe('익명 랭킹 D1 쿼리 & /api/tools/ranking API', () => {
         expect(item.title).toBeTruthy();
         expect(item.readingMinutes).toBeGreaterThanOrEqual(1);
       }
+    } finally {
+      db.close();
+    }
+  });
+
+  it('Step 2 IP 쿼터 예약 중 일시적 D1 오류가 발생해도 Step 1 세션 키를 롤백해 재시도가 성공하고 비정상 nowIso를 안전 처리한다 (RSI Cycle 44)', async () => {
+    const db = createSeededTestD1();
+    try {
+      let failedStep2Once = false;
+      const flakyDb: typeof db = Object.create(db, {
+        prepare: {
+          value(sql: string) {
+            const stmt = db.prepare(sql);
+            if (!failedStep2Once && sql.includes('ON CONFLICT(dedup_key) DO UPDATE')) {
+              return {
+                ...stmt,
+                bind(...params: unknown[]) {
+                  const bound = stmt.bind(...params);
+                  return {
+                    ...bound,
+                    async run() {
+                      failedStep2Once = true;
+                      throw new Error('Transient D1 timeout on Step 2 IP reservation');
+                    },
+                  };
+                },
+              };
+            }
+            return stmt;
+          },
+        },
+      });
+
+      const payload = {
+        submission: {
+          toolId: 'us-stock-tax' as const,
+          profileBand: 'gain_10m_50m',
+          strategyCode: 'tlh_split',
+          efficiencyBucket: 100,
+          sessionId: 'step2-rollback-session-01',
+        },
+        clientIp: '198.51.100.77',
+        salt: 'test-step2-salt',
+        nowIso: 'not-a-valid-iso',
+      };
+
+      await expect(submitAnonymousToolRanking(flakyDb, payload)).rejects.toThrow(
+        /Transient D1 timeout/,
+      );
+      // Session key from Step 1 must have been rolled back so retry succeeds instead of 409 duplicate
+      const retryRes = await submitAnonymousToolRanking(db, payload);
+      expect(retryRes.accepted).toBe(true);
+      expect(retryRes.reason).toBe('recorded');
     } finally {
       db.close();
     }

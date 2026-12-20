@@ -4,7 +4,12 @@ import AdSlot from '../../components/AdSlot.astro';
 import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setPublicCacheHeaders,
+} from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import {
@@ -29,11 +34,11 @@ const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = awai
 const initialUsdKrwRate =
   marketPulse?.items.find((item) => item.id === 'usdkrw')?.value ?? null;
 
-const part1 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part1Markdown);
-const part2 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part2Markdown);
+const part1 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part1Markdown, { cacheStatic: true });
+const part2 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part2Markdown, { cacheStatic: true });
 const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
-const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const canonicalUrl = `${siteOrigin}/tools/us-stock-tax`;
 const sharedOgMeta = initialSharedBenchmark
   ? buildUsStockTaxShareOgMeta(siteOrigin, initialSharedBenchmark)

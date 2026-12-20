@@ -155,10 +155,14 @@ const US_MARKET_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
 });
 
 export function formatUsTradingDate(unixSeconds: number): string {
+  if (!Number.isFinite(unixSeconds) || unixSeconds <= 0 || unixSeconds > 4_102_444_800) {
+    return '';
+  }
   return US_MARKET_DATE_FMT.format(new Date(unixSeconds * 1000));
 }
 
 function toMonthDay(isoDate: string): string {
+  if (typeof isoDate !== 'string') return '';
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
   return `${parts[1]}.${parts[2]}`;
@@ -171,17 +175,20 @@ export function formatTradingDateRange(startDate: string, endDate: string): stri
 }
 
 export function round1(n: number): number {
-  return Math.round(n * 10) / 10;
+  const r = Math.round(n * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 export function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 export function formatSignedOneDecimal(
   raw: number,
   suffix: string,
 ): { value: number; display: string } {
+  if (!Number.isFinite(raw)) return { value: 0, display: `0.0${suffix}` };
   const rounded = round1(raw);
   if (rounded > 0) return { value: rounded, display: `+${rounded.toFixed(1)}${suffix}` };
   if (rounded < 0) return { value: rounded, display: `-${Math.abs(rounded).toFixed(1)}${suffix}` };
@@ -193,6 +200,9 @@ export function formatReturn(rawPct: number): {
   returnDisplay: string;
   direction: SectorFlowDirection;
 } {
+  if (!Number.isFinite(rawPct)) {
+    return { returnPct: 0, returnDisplay: '0.00%', direction: 'flat' };
+  }
   const rounded = round2(rawPct);
   if (rounded > 0) {
     return { returnPct: rounded, returnDisplay: `+${rounded.toFixed(2)}%`, direction: 'up' };
@@ -211,9 +221,16 @@ export function formatDollarVolume(usd: number): string {
   if (!Number.isFinite(usd) || usd <= 0) return '$0';
   if (usd >= 1e10) return `$${(usd / 1e9).toFixed(1)}B`;
   if (usd >= 1e9) return `$${(usd / 1e9).toFixed(2)}B`;
-  if (usd >= 1e6) return `$${Math.round(usd / 1e6)}M`;
-  if (usd >= 1e3) return `$${Math.round(usd / 1e3)}K`;
-  return `$${Math.round(usd)}`;
+  if (usd >= 1e6) {
+    const m = Math.round(usd / 1e6);
+    return m >= 1000 ? `$${(m / 1000).toFixed(2)}B` : `$${m}M`;
+  }
+  if (usd >= 1e3) {
+    const k = Math.round(usd / 1e3);
+    return k >= 1000 ? `$${Math.round(k / 1000)}M` : `$${k}K`;
+  }
+  const d = Math.round(usd);
+  return d >= 1000 ? '$1K' : `$${d}`;
 }
 
 export interface FormattedVolumeParts {
@@ -223,6 +240,9 @@ export interface FormattedVolumeParts {
 }
 
 export function formatKrwVolumeParts(usd: number, usdKrwRate: number): FormattedVolumeParts {
+  if (!Number.isFinite(usd) || !Number.isFinite(usdKrwRate) || usd <= 0 || usdKrwRate <= 0) {
+    return { num: '0', unit: '원', text: '0원' };
+  }
   const krw = usd * usdKrwRate;
   if (!Number.isFinite(krw) || krw <= 0) {
     return { num: '0', unit: '원', text: '0원' };
@@ -241,4 +261,180 @@ export function formatKrwVolumeParts(usd: number, usdKrwRate: number): Formatted
   }
   const num = Math.max(1, Math.round(krw / 1e4)).toLocaleString('en-US');
   return { num, unit: '만', text: `${num}만` };
+}
+
+export function finalizeSectorFlowSnapshot(
+  rawItems: SectorFlowItem[],
+  fetchedAt: string,
+  stale: boolean,
+): SectorFlowSnapshot {
+  const items = Array.isArray(rawItems)
+    ? rawItems
+        .filter((item) => Boolean(item && item.periods?.['1d'] && item.periods?.['1w'] && item.periods?.['1m']))
+        .map((item) => ({
+          ...item,
+          periods: {
+            '1d': { ...item.periods['1d'] },
+            '1w': { ...item.periods['1w'] },
+            '1m': { ...item.periods['1m'] },
+          },
+        }))
+    : [];
+
+  const periods: SectorFlowPeriod[] = ['1d', '1w', '1m'];
+  const summary = {} as Record<SectorFlowPeriod, SectorFlowPeriodSummary>;
+
+  for (const period of periods) {
+    const totalDv = items.reduce((acc, item) => {
+      const dv = item.periods[period].dollarVolume;
+      return acc + (Number.isFinite(dv) && dv > 0 ? dv : 0);
+    }, 0);
+    let upCount = 0;
+    let downCount = 0;
+    let flatCount = 0;
+    let leader: SectorFlowItem | null = null;
+
+    for (const item of items) {
+      const m = item.periods[period];
+      m.sharePct = totalDv > 0 ? round2((m.dollarVolume / totalDv) * 100) : 0;
+      if (m.direction === 'up') upCount += 1;
+      else if (m.direction === 'down') downCount += 1;
+      else flatCount += 1;
+
+      if (
+        !leader ||
+        m.dollarVolume > leader.periods[period].dollarVolume ||
+        (m.dollarVolume === leader.periods[period].dollarVolume &&
+          item.ticker.localeCompare(leader.ticker) < 0)
+      ) {
+        leader = item;
+      }
+    }
+
+    const hasBaseline =
+      items.length > 0 &&
+      totalDv > 0 &&
+      items.every(
+        (item) =>
+          typeof item.periods[period].baselineDollarVolume === 'number' &&
+          Number.isFinite(item.periods[period].baselineDollarVolume) &&
+          item.periods[period].baselineDollarVolume! > 0,
+      );
+
+    let baselineFields: Partial<SectorFlowPeriodSummary> = {};
+    if (hasBaseline) {
+      const baselineTotalDv = items.reduce(
+        (acc, item) => acc + (item.periods[period].baselineDollarVolume ?? 0),
+        0,
+      );
+      if (baselineTotalDv > 0) {
+        const vsFmt = formatSignedOneDecimal(
+          ((totalDv - baselineTotalDv) / baselineTotalDv) * 100,
+          '%',
+        );
+
+        let topGainItem: SectorFlowItem | null = null;
+        let topGainDelta = 0;
+        let topLossItem: SectorFlowItem | null = null;
+        let topLossDelta = 0;
+
+        for (const item of items) {
+          const m = item.periods[period];
+          const currentShare = (m.dollarVolume / totalDv) * 100;
+          const baseShare = ((m.baselineDollarVolume ?? 0) / baselineTotalDv) * 100;
+          const deltaPp = round2(currentShare - baseShare);
+          m.shareDeltaPp = deltaPp;
+
+          if (
+            deltaPp > topGainDelta ||
+            (deltaPp > 0 &&
+              deltaPp === topGainDelta &&
+              topGainItem &&
+              m.dollarVolume > topGainItem.periods[period].dollarVolume)
+          ) {
+            topGainItem = item;
+            topGainDelta = deltaPp;
+          }
+          if (
+            deltaPp < topLossDelta ||
+            (deltaPp < 0 &&
+              deltaPp === topLossDelta &&
+              topLossItem &&
+              m.dollarVolume > topLossItem.periods[period].dollarVolume)
+          ) {
+            topLossItem = item;
+            topLossDelta = deltaPp;
+          }
+        }
+
+        const gainFmt = topGainItem ? formatSignedOneDecimal(topGainDelta, '%p') : null;
+        const lossFmt = topLossItem ? formatSignedOneDecimal(topLossDelta, '%p') : null;
+
+        baselineFields = {
+          baselineTotalDollarVolume: Math.round(baselineTotalDv),
+          baselineTotalDollarVolumeDisplay: formatDollarVolume(baselineTotalDv),
+          volumeVsBaselinePct: vsFmt.value,
+          volumeVsBaselineDisplay: vsFmt.display,
+          topShareGain:
+            topGainItem && gainFmt && gainFmt.value > 0
+              ? {
+                  ticker: topGainItem.ticker,
+                  label: topGainItem.label,
+                  colorHex: topGainItem.colorHex,
+                  sectorCode: topGainItem.sectorCode,
+                  deltaPp: gainFmt.value,
+                  deltaDisplay: gainFmt.display,
+                }
+              : null,
+          topShareLoss:
+            topLossItem && lossFmt && lossFmt.value < 0
+              ? {
+                  ticker: topLossItem.ticker,
+                  label: topLossItem.label,
+                  colorHex: topLossItem.colorHex,
+                  sectorCode: topLossItem.sectorCode,
+                  deltaPp: lossFmt.value,
+                  deltaDisplay: lossFmt.display,
+                }
+              : null,
+        };
+      }
+    }
+
+    let validReturnCount = 0;
+    let returnSum = 0;
+    for (const item of items) {
+      const r = item.periods[period].returnPct;
+      if (Number.isFinite(r)) {
+        returnSum += r;
+        validReturnCount += 1;
+      }
+    }
+    const avgRaw = validReturnCount > 0 ? returnSum / validReturnCount : 0;
+    const avgFmt = formatReturn(avgRaw);
+
+    const refPeriod = items.find((item) => item.periods[period].dateRangeDisplay)?.periods[period];
+    summary[period] = {
+      totalDollarVolume: Math.round(totalDv),
+      totalDollarVolumeDisplay: formatDollarVolume(totalDv),
+      ...baselineFields,
+      avgReturnPct: avgFmt.returnPct,
+      avgReturnDisplay: avgFmt.returnDisplay,
+      direction: avgFmt.direction,
+      upCount,
+      downCount,
+      flatCount,
+      leaderTicker: leader?.ticker ?? null,
+      ...(refPeriod?.startDate ? { startDate: refPeriod.startDate } : {}),
+      ...(refPeriod?.endDate ? { endDate: refPeriod.endDate } : {}),
+      ...(refPeriod?.dateRangeDisplay ? { dateRangeDisplay: refPeriod.dateRangeDisplay } : {}),
+    };
+  }
+
+  return {
+    items,
+    summary,
+    fetchedAt,
+    stale,
+  };
 }

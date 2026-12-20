@@ -297,18 +297,36 @@ function run200SeedIntegritySimulation(
   return { simErrors: errors, ledgerErrors };
 }
 
+function sliceTailUtf16Safe(input: string, maxChars: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxChars) || maxChars <= 0) return '';
+  const limit = Math.floor(maxChars);
+  if (input.length <= limit) return input;
+  let start = input.length - limit;
+  const firstCode = input.charCodeAt(start);
+  if (firstCode >= 0xdc00 && firstCode <= 0xdfff) {
+    start += 1;
+  }
+  return input.slice(start);
+}
+
 function runCommandChecked(command: string, args: string[], cwd: string): { ok: boolean; error?: string } {
   const isWin = process.platform === 'win32';
+  const childEnv: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  delete childEnv.FORCE_COLOR;
   const result = spawnSync(isWin ? 'cmd.exe' : command, isWin ? ['/c', command, ...args] : args, {
     cwd,
     encoding: 'utf-8',
     timeout: 180_000,
+    maxBuffer: 20 * 1024 * 1024,
+    env: childEnv,
   });
   if (result.status === 0) return { ok: true };
-  const combined = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim();
+  const errNote = result.error ? `${result.error.message}\n` : '';
+  const combined = `${errNote}${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim();
   return {
     ok: false,
-    error: `${command} ${args.join(' ')} failed (exit ${result.status ?? 'null'}): ${combined.slice(-600)}`,
+    error: `${command} ${args.join(' ')} failed (exit ${result.status ?? 'null'}): ${sliceTailUtf16Safe(combined, 600)}`,
   };
 }
 
@@ -383,8 +401,10 @@ export function runHardGates(options: RunHardGatesOptions): HardGateSuiteResult 
       }
     }
     for (const key of Object.keys(parsedTuning.choiceStatOverrides)) {
-      const [evId, chId] = key.split(':');
-      if (!evId || !chId || !choiceCatalog.get(evId)?.has(chId)) {
+      const parts = key.split(':');
+      const evId = parts[0];
+      const chId = parts[1];
+      if (parts.length !== 2 || !evId || !chId || !choiceCatalog.get(evId)?.has(chId)) {
         schemaDetails.push(`choiceStatOverrides references unknown "${key}"`);
       }
     }

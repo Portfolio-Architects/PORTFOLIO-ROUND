@@ -1,11 +1,21 @@
-import { deriveAgeStageCore, resolveEffectiveAvatar } from './appearance-evolution.js';
+import {
+  AGE_STAGE_LABELS,
+  deriveAgeStage,
+  deriveEraWindow,
+  deriveOutfitKind,
+  derivePortraitSpec,
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+} from './avatar-birth-core.js';
+import { resolveEffectiveAvatar } from './appearance-evolution.js';
 import {
   derivePartnerHair,
   deriveSeedAvatar,
   getOppositeGender,
   sanitizeAvatarCustomization,
 } from './avatar-catalog.js';
-import { extractFamilyPresenceFromState, resolveCountryId } from './diorama-album.js';
+import { extractFamilyPresenceFromState } from './diorama-album.js';
+import { resolveCountryId } from './diorama-country.js';
 import { computeStateNetWorthMan, getAdaptiveHousingLabel, getEraDisplayName } from './era-context.js';
 import { normalizeHabitTraces } from './habit-traces.js';
 import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
@@ -41,7 +51,6 @@ import type {
   EvolvedAppearanceState,
   HabitTraceCounts,
   HousingStatus,
-  LifeAxisId,
   LifeSimState,
   MarketRegime,
   StageHoverPreview,
@@ -49,12 +58,19 @@ import type {
 } from './types.js';
 
 export {
+  AGE_STAGE_LABELS,
+  deriveAgeStage,
+  deriveEraWindow,
+  deriveOutfitKind,
+  derivePortraitSpec,
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+};
+export {
   createInitialEvolvedAppearance,
   deriveEvolvedAppearance,
   resolveEffectiveAvatar,
   syncEvolvedAppearanceOnTransition,
-  UNIFORM_BABY_FACE,
-  UNIFORM_BABY_HAIR,
   type AppearanceTransitionResult,
 } from './appearance-evolution.js';
 export {
@@ -157,32 +173,6 @@ export function isHistoricUpheavalYear(year: number, marketRegime?: MarketRegime
   );
 }
 
-export function deriveAgeStage(age: number, bioAugmentLevel = 0): DioramaAgeStage {
-  return deriveAgeStageCore(age, bioAugmentLevel);
-}
-
-export const AGE_STAGE_LABELS: Readonly<Record<DioramaAgeStage, string>> = {
-  baby: '아기',
-  child: '어린이',
-  teen: '청소년',
-  young_adult: '청년',
-  midlife: '중년',
-  older_adult: '장년',
-  senior: '노년',
-  bio_longevity: '초장수',
-};
-
-export function deriveEraWindow(year: number): DioramaEraWindow {
-  if (year <= 1944) return 'hanok_1900';
-  if (year <= 1955) return 'market_1945';
-  if (year <= 1974) return 'industrial_1956';
-  if (year <= 1996) return 'growth_1975';
-  if (year <= 2009) return 'crisis_1997';
-  if (year <= 2026) return 'modern_2010';
-  if (year <= 2055) return 'future_ai_2027';
-  return 'bio_2056';
-}
-
 export function deriveStageEraTier(year: number): DioramaStageEraTier {
   if (year <= 1974) return 'historic';
   if (year <= 2026) return 'modern';
@@ -212,41 +202,6 @@ export function deriveRoomTier(params: {
     return 'compact_rent';
   }
   return 'warm_home';
-}
-
-export function deriveOutfitKind(params: {
-  ageStage: DioramaAgeStage;
-  career: CareerId;
-  year: number;
-  bioAugmentLevel: number;
-}): DioramaOutfitKind {
-  const { ageStage, career, year, bioAugmentLevel } = params;
-  if (ageStage === 'baby') return 'baby_romper';
-  if (ageStage === 'child') return year < 1956 ? 'kid_hanbok' : 'kid_casual';
-  if (ageStage === 'teen') return year < 1983 ? 'teen_classic' : 'teen_blazer';
-  if (ageStage === 'bio_longevity' || (bioAugmentLevel > 0 && year >= 2056)) return 'bio_tunic';
-  if (ageStage === 'senior' || career === 'retired') return 'senior_cardigan';
-  if (year < 1956) return 'trad_coat';
-
-  switch (career) {
-    case 'tech_it':
-    case 'startup_founder':
-      return 'tech_hoodie';
-    case 'fulltime_trader':
-      return 'trader_vest';
-    case 'freelancer':
-      return 'craft_apron';
-    case 'student':
-      return year < 1983 ? 'teen_classic' : 'teen_blazer';
-    case 'infant':
-      return 'baby_romper';
-    case 'conglomerate':
-    case 'sme_office':
-    case 'public_servant':
-    case 'professional':
-    default:
-      return 'office_suit';
-  }
 }
 
 export function deriveMoodKind(params: {
@@ -567,48 +522,4 @@ export function deriveDioramaSceneFromState(
         : `${location}:${year}:${age}:${options?.isHub ? 'hub' : 'ev'}`),
     contextLabel: options?.contextLabel,
   });
-}
-
-export function derivePortraitSpec(params: {
-  avatar: AvatarCustomization;
-  age: number;
-  year: number;
-  career?: CareerId;
-  bioAugmentLevel?: number;
-  mood?: DioramaMoodKind;
-  fatigue?: DioramaFatigueLevel;
-  lifeAxis?: LifeAxisId;
-}): AvatarPortraitSpec {
-  const bio = params.bioAugmentLevel ?? 0;
-  const ageStage = deriveAgeStage(params.age, bio);
-  const inferredCareer: CareerId =
-    params.career ??
-    (params.age <= 4
-      ? 'infant'
-      : params.age <= 19
-        ? 'student'
-        : params.age >= 65
-          ? 'retired'
-          : params.lifeAxis === 'entrepreneur_builder'
-            ? 'startup_founder'
-            : params.lifeAxis === 'compound_investor'
-              ? 'fulltime_trader'
-              : 'conglomerate');
-  const outfit = deriveOutfitKind({
-    ageStage,
-    career: inferredCareer,
-    year: params.year,
-    bioAugmentLevel: bio,
-  });
-  return {
-    avatar: sanitizeAvatarCustomization(params.avatar),
-    age: params.age,
-    year: params.year,
-    ageStage,
-    outfit,
-    mood: params.mood ?? (params.age >= 60 ? 'joy' : 'calm'),
-    fatigue: params.fatigue ?? 'none',
-    bioAugmentLevel: bio,
-    eraWindow: deriveEraWindow(params.year),
-  };
 }

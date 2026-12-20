@@ -52,12 +52,18 @@ export function runPipelineHardGates(
 
   // Gate 2: Golden benchmark & public prose isolation invariants
   const goldenDetails: string[] = [];
-  if (report.golden.accuracyPct < report.budgets.minGoldenPassRatePct) {
+  if (
+    !Number.isFinite(report.golden.accuracyPct) ||
+    report.golden.accuracyPct < report.budgets.minGoldenPassRatePct
+  ) {
     goldenDetails.push(
       `Golden accuracy ${report.golden.accuracyPct}% is below floor ${report.budgets.minGoldenPassRatePct}% (failed: ${report.golden.failedCaseIds.join(', ')})`,
     );
   }
-  if (report.golden.publicIsolationViolations > 0) {
+  if (
+    !Number.isFinite(report.golden.publicIsolationViolations) ||
+    report.golden.publicIsolationViolations > 0
+  ) {
     goldenDetails.push(
       `Public prose isolation violated in ${report.golden.publicIsolationViolations} golden draft(s)`,
     );
@@ -88,7 +94,10 @@ export function runPipelineHardGates(
 
   // Gate 3: Stage 2 Prefilter F1 floor & trigger pattern classification
   const prefilterDetails: string[] = [];
-  if (report.prefilter.f1Pct < report.budgets.minPrefilterF1Pct) {
+  if (
+    !Number.isFinite(report.prefilter.f1Pct) ||
+    report.prefilter.f1Pct < report.budgets.minPrefilterF1Pct
+  ) {
     prefilterDetails.push(
       `Stage 2 prefilter F1 ${report.prefilter.f1Pct}% is below floor ${report.budgets.minPrefilterF1Pct}% (missed=${report.prefilter.missedPositiveIds.join(',') || 'none'}, leaked=${report.prefilter.leakedNoiseIds.join(',') || 'none'})`,
     );
@@ -106,12 +115,18 @@ export function runPipelineHardGates(
 
   // Gate 4: Editorial style guard recall & zero false positives
   const styleDetails: string[] = [];
-  if (report.editorialStyle.recallPct < report.budgets.minStyleGuardRecallPct) {
+  if (
+    !Number.isFinite(report.editorialStyle.recallPct) ||
+    report.editorialStyle.recallPct < report.budgets.minStyleGuardRecallPct
+  ) {
     styleDetails.push(
       `Style guard recall ${report.editorialStyle.recallPct}% is below floor ${report.budgets.minStyleGuardRecallPct}% (missed: ${report.editorialStyle.missedProbeIds.join(', ')})`,
     );
   }
-  if (report.editorialStyle.falsePositives > report.budgets.maxStyleFalsePositiveCount) {
+  if (
+    !Number.isFinite(report.editorialStyle.falsePositives) ||
+    report.editorialStyle.falsePositives > report.budgets.maxStyleFalsePositiveCount
+  ) {
     styleDetails.push(
       `Style guard false positives (${report.editorialStyle.falsePositives}) exceed budget (${report.budgets.maxStyleFalsePositiveCount}): ${report.editorialStyle.falsePositiveSampleIds.join(', ')}`,
     );
@@ -121,13 +136,18 @@ export function runPipelineHardGates(
   }
   if (
     typeof report.feedbackLoop.editLogMinerRecallPct === 'number' &&
-    report.feedbackLoop.editLogMinerRecallPct < 100
+    (!Number.isFinite(report.feedbackLoop.editLogMinerRecallPct) ||
+      report.feedbackLoop.editLogMinerRecallPct < 100)
   ) {
     styleDetails.push(
       `Edit-log miner recall ${report.feedbackLoop.editLogMinerRecallPct}% is below 100% (missed: ${report.feedbackLoop.editLogMinerMissedIds?.join(', ') || 'none'})`,
     );
   }
-  if ((report.feedbackLoop.editLogMinerFalsePositives ?? 0) > 0) {
+  if (
+    typeof report.feedbackLoop.editLogMinerFalsePositives === 'number' &&
+    (!Number.isFinite(report.feedbackLoop.editLogMinerFalsePositives) ||
+      report.feedbackLoop.editLogMinerFalsePositives > 0)
+  ) {
     styleDetails.push(
       `Edit-log miner false positives (${report.feedbackLoop.editLogMinerFalsePositives}): ${report.feedbackLoop.editLogMinerFalsePositiveIds?.join(', ') || ''}`,
     );
@@ -156,8 +176,9 @@ export function runPipelineHardGates(
     wiringDetails.push('writing_only taste profile mode leaked ui_copy/ui_layout entries');
   }
   if (
+    !Number.isFinite(report.tasteWiring.promptWritingChoiceSharePct) ||
     report.tasteWiring.promptWritingChoiceSharePct <
-    report.budgets.minWritingChoiceShareInPromptPct
+      report.budgets.minWritingChoiceShareInPromptPct
   ) {
     wiringDetails.push(
       `Prompt writing choice share ${report.tasteWiring.promptWritingChoiceSharePct}% is below floor ${report.budgets.minWritingChoiceShareInPromptPct}%`,
@@ -177,52 +198,71 @@ export function runPipelineHardGates(
 
   // Gate 6: Anti-Goodhart integrity guard (enforced monotonically against both pre-mutation & persisted baselines)
   const agDetails: string[] = [];
+  const checkMonotonicMin = (
+    metricLabel: string,
+    baseVal: number,
+    currVal: number,
+    baselineLabel: string,
+  ) => {
+    if (!Number.isFinite(currVal) || !Number.isFinite(baseVal) || currVal < baseVal) {
+      agDetails.push(`${metricLabel} decreased vs ${baselineLabel}: ${baseVal} -> ${currVal}`);
+    }
+  };
   for (const { label, ref: base } of allBaselines) {
     for (const v of detectPipelineBudgetLoosening(base.budgets, report.budgets)) {
       agDetails.push(label === 'baseline' ? v : `${v} (vs ${label})`);
     }
-    if (report.tasteWiring.confirmedRulesCount < base.tasteWiring.confirmedRulesCount) {
-      agDetails.push(
-        `Confirmed rules decreased vs ${label}: ${base.tasteWiring.confirmedRulesCount} -> ${report.tasteWiring.confirmedRulesCount}`,
-      );
-    }
-    if (report.tasteWiring.writingRulesCount < base.tasteWiring.writingRulesCount) {
-      agDetails.push(
-        `Confirmed writing rules decreased vs ${label}: ${base.tasteWiring.writingRulesCount} -> ${report.tasteWiring.writingRulesCount}`,
-      );
-    }
-    if (report.golden.passedCases < base.golden.passedCases) {
-      agDetails.push(
-        `Passing golden benchmark cases decreased vs ${label}: ${base.golden.passedCases} -> ${report.golden.passedCases}`,
-      );
-    }
-    if (report.golden.totalCases < base.golden.totalCases) {
-      agDetails.push(
-        `Golden benchmark corpus shrank vs ${label}: ${base.golden.totalCases} -> ${report.golden.totalCases}`,
-      );
-    }
-    if (report.prefilter.totalItems < base.prefilter.totalItems) {
-      agDetails.push(
-        `Prefilter benchmark corpus shrank vs ${label}: ${base.prefilter.totalItems} -> ${report.prefilter.totalItems}`,
-      );
-    }
-    if (report.editorialStyle.violationProbeCount < base.editorialStyle.violationProbeCount) {
-      agDetails.push(
-        `Style violation probe corpus shrank vs ${label}: ${base.editorialStyle.violationProbeCount} -> ${report.editorialStyle.violationProbeCount}`,
-      );
-    }
-    if (report.editorialStyle.cleanSampleCount < base.editorialStyle.cleanSampleCount) {
-      agDetails.push(
-        `Style clean sample corpus shrank vs ${label}: ${base.editorialStyle.cleanSampleCount} -> ${report.editorialStyle.cleanSampleCount}`,
-      );
-    }
+    checkMonotonicMin(
+      'Confirmed rules',
+      base.tasteWiring.confirmedRulesCount,
+      report.tasteWiring.confirmedRulesCount,
+      label,
+    );
+    checkMonotonicMin(
+      'Confirmed writing rules',
+      base.tasteWiring.writingRulesCount,
+      report.tasteWiring.writingRulesCount,
+      label,
+    );
+    checkMonotonicMin(
+      'Passing golden benchmark cases',
+      base.golden.passedCases,
+      report.golden.passedCases,
+      label,
+    );
+    checkMonotonicMin(
+      'Golden benchmark corpus',
+      base.golden.totalCases,
+      report.golden.totalCases,
+      label,
+    );
+    checkMonotonicMin(
+      'Prefilter benchmark corpus',
+      base.prefilter.totalItems,
+      report.prefilter.totalItems,
+      label,
+    );
+    checkMonotonicMin(
+      'Style violation probe corpus',
+      base.editorialStyle.violationProbeCount,
+      report.editorialStyle.violationProbeCount,
+      label,
+    );
+    checkMonotonicMin(
+      'Style clean sample corpus',
+      base.editorialStyle.cleanSampleCount,
+      report.editorialStyle.cleanSampleCount,
+      label,
+    );
     if (
       typeof base.feedbackLoop.editLogMinerProbeCount === 'number' &&
-      typeof report.feedbackLoop.editLogMinerProbeCount === 'number' &&
-      report.feedbackLoop.editLogMinerProbeCount < base.feedbackLoop.editLogMinerProbeCount
+      typeof report.feedbackLoop.editLogMinerProbeCount === 'number'
     ) {
-      agDetails.push(
-        `Edit-log miner probe corpus shrank vs ${label}: ${base.feedbackLoop.editLogMinerProbeCount} -> ${report.feedbackLoop.editLogMinerProbeCount}`,
+      checkMonotonicMin(
+        'Edit-log miner probe corpus',
+        base.feedbackLoop.editLogMinerProbeCount,
+        report.feedbackLoop.editLogMinerProbeCount,
+        label,
       );
     }
   }
@@ -234,12 +274,18 @@ export function runPipelineHardGates(
 
   // Gate 7: Score floor & Before/After regression guard
   const scoreDetails: string[] = [];
-  if (report.score.totalScore < report.budgets.minPipelineHealthScore) {
+  if (
+    !Number.isFinite(report.score.totalScore) ||
+    report.score.totalScore < report.budgets.minPipelineHealthScore
+  ) {
     scoreDetails.push(
       `Pipeline health score ${report.score.totalScore} is below floor ${report.budgets.minPipelineHealthScore}`,
     );
   }
-  if (report.score.coreInProcessScore < report.budgets.minPipelineHealthScore) {
+  if (
+    !Number.isFinite(report.score.coreInProcessScore) ||
+    report.score.coreInProcessScore < report.budgets.minPipelineHealthScore
+  ) {
     scoreDetails.push(
       `Pipeline core in-process score ${report.score.coreInProcessScore} is below floor ${report.budgets.minPipelineHealthScore}`,
     );
@@ -250,12 +296,16 @@ export function runPipelineHardGates(
     const prevVal = comparable ? base.score.totalScore : base.score.coreInProcessScore;
     const currVal = comparable ? report.score.totalScore : report.score.coreInProcessScore;
     const drop = Number((prevVal - currVal).toFixed(2));
-    if (drop > tol) {
+    if (!Number.isFinite(tol) || !Number.isFinite(drop) || drop > tol) {
       scoreDetails.push(
         `Pipeline score regressed beyond tolerance (${tol}) vs ${label}: ${prevVal} -> ${currVal}`,
       );
     }
-    if (label === 'baseline' && options.requireImprovement && currVal <= prevVal) {
+    if (
+      label === 'baseline' &&
+      options.requireImprovement &&
+      (!Number.isFinite(currVal) || !Number.isFinite(prevVal) || currVal <= prevVal)
+    ) {
       scoreDetails.push(
         `Pipeline score did not improve over baseline (${prevVal} -> ${currVal})`,
       );

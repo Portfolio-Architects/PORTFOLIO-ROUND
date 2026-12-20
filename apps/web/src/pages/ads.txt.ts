@@ -1,13 +1,33 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import {
+  createNotFoundResponse,
+  getDbFromLocals,
+  loadSiteContext,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../lib/db.js';
 
 export const GET: APIRoute = async ({ locals }) => {
-  const db = getDbFromLocals(locals);
-  const { texts } = await loadSiteContext(db);
-  const content = (texts['ads.ads_txt'] ?? '').trim();
+  let content: string;
+  try {
+    const db = getDbFromLocals(locals);
+    const { texts } = await loadSiteContext(db);
+    content = (texts['ads.ads_txt'] ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\p{Cc}]/gu, (ch) => (ch === '\n' || ch === '\t' ? ch : ''))
+      .trim();
+  } catch (error) {
+    console.error('[ads.txt] Failed to load ads.txt:', error);
+    const errHeaders = new Headers({
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Retry-After': '60',
+    });
+    setNoStoreHeaders(errHeaders);
+    return new Response('ads.txt temporarily unavailable', { status: 503, headers: errHeaders });
+  }
 
   if (!content) {
-    return new Response('Not Found', { status: 404 });
+    return createNotFoundResponse();
   }
 
   const headers = new Headers({ 'Content-Type': 'text/plain; charset=utf-8' });

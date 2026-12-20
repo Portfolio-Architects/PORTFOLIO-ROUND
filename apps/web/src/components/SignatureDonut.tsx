@@ -6,8 +6,11 @@ import {
   BUBBLE_LENS_CY,
   BUBBLE_LENS_INNER_RADIUS,
   BUBBLE_LENS_SIZE,
+  buildRankedSectorRows,
   computeCircularBubbleLayout,
   directionStrokeColor,
+  findSectorFlowExtremes,
+  findSectorPeExtremes,
   formatBubbleSectorLabel,
   formatValuationBubbleSubLabel,
   MARKET_PERIOD_OPTIONS,
@@ -25,7 +28,7 @@ import {
   type SectorFlowItem,
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
-} from '../lib/sector-flow.js';
+} from '../lib/sector-flow-shared.js';
 import { SignatureDonutSummary } from './SignatureDonutSummary.tsx';
 
 interface SignatureDonutProps {
@@ -92,10 +95,16 @@ export function SignatureDonut({
     [usdKrwRate],
   );
 
+  const safeIntervalMs =
+    Number.isFinite(refreshIntervalMs) && refreshIntervalMs >= 10_000
+      ? refreshIntervalMs
+      : DEFAULT_REFRESH_INTERVAL_MS;
   const lastFetchedMsRef = useRef<number>(
     initialSectorFlow?.fetchedAt ? Date.parse(initialSectorFlow.fetchedAt) || 0 : 0,
   );
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Keep local ticker highlight synced when external reset clears selectedSector
   useEffect(() => {
@@ -113,15 +122,18 @@ export function SignatureDonut({
   }, [selectedSector]);
 
   const fetchLatestFlow = useCallback(async () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || !mountedRef.current) return;
     inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await fetch('/api/sector-flow', {
         headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
-      if (!res.ok) return;
+      if (!res.ok || !mountedRef.current) return;
       const data = (await res.json()) as SectorFlowSnapshot;
-      if (data && Array.isArray(data.items) && data.items.length > 0) {
+      if (mountedRef.current && data && Array.isArray(data.items) && data.items.length > 0) {
         setSectorFlow(data);
         const parsed = Date.parse(data.fetchedAt);
         lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
@@ -129,16 +141,20 @@ export function SignatureDonut({
     } catch {
       // Preserve last valid snapshot on transient network failure
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       inFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     const needsInitialFetch =
       !initialSectorFlow ||
       initialSectorFlow.items.length < SECTOR_FLOW_SPECS.length ||
       initialSectorFlow.stale ||
-      Date.now() - lastFetchedMsRef.current >= refreshIntervalMs;
+      Date.now() - lastFetchedMsRef.current >= safeIntervalMs;
 
     if (needsInitialFetch) {
       void fetchLatestFlow();
@@ -148,12 +164,12 @@ export function SignatureDonut({
       if (document.visibilityState === 'visible') {
         void fetchLatestFlow();
       }
-    }, refreshIntervalMs);
+    }, safeIntervalMs);
 
     const onVisibilityChange = () => {
       if (
         document.visibilityState === 'visible' &&
-        Date.now() - lastFetchedMsRef.current >= refreshIntervalMs
+        Date.now() - lastFetchedMsRef.current >= safeIntervalMs
       ) {
         void fetchLatestFlow();
       }
@@ -161,10 +177,12 @@ export function SignatureDonut({
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [fetchLatestFlow, initialSectorFlow, refreshIntervalMs]);
+  }, [fetchLatestFlow, initialSectorFlow, safeIntervalMs]);
 
   const flowByTicker = useMemo(
     () => new Map<string, SectorFlowItem>((sectorFlow?.items ?? []).map((i) => [i.ticker, i])),
@@ -176,54 +194,17 @@ export function SignatureDonut({
     valuationSummary?.avgForwardPe ?? valuationSummary?.avgTrailingPe ?? null;
 
   // Build 9 S&P Select Sector SPDR rows sorted by dollar volume (flow) or primary PER (per)
-  const rankedRows = useMemo(() => {
-    const rows = SECTOR_FLOW_SPECS.map((spec, idx) => {
-      const flowItem = flowByTicker.get(spec.ticker) ?? null;
-      const metrics = flowItem?.periods[marketPeriod] ?? null;
-      const valuation = flowItem?.valuation ?? null;
-      return {
-        ticker: spec.ticker,
-        label: spec.label,
-        colorHex: spec.colorHex,
-        sectorCode: spec.sectorCode,
-        topHoldings: spec.topHoldings,
-        sortOrder: idx,
-        reportCount: reportCountBySector.get(spec.sectorCode) ?? 0,
-        flowItem,
-        metrics,
-        valuation,
-      };
-    });
-
-    if (viewMode === 'per') {
-      const hasAnyPe = rows.some(
-        (r) =>
-          (r.valuation?.forwardPe !== null && r.valuation?.forwardPe !== undefined) ||
-          (r.valuation?.trailingPe !== null && r.valuation?.trailingPe !== undefined),
-      );
-      if (hasAnyPe) {
-        rows.sort((a, b) => {
-          const aPe = a.valuation?.forwardPe ?? a.valuation?.trailingPe ?? -1;
-          const bPe = b.valuation?.forwardPe ?? b.valuation?.trailingPe ?? -1;
-          if (bPe !== aPe) return bPe - aPe;
-          return a.sortOrder - b.sortOrder;
-        });
-      }
-      return rows;
-    }
-
-    if (sectorFlow && sectorFlow.items.length > 0) {
-      rows.sort((a, b) => {
-        const dvDiff = (b.metrics?.dollarVolume ?? 0) - (a.metrics?.dollarVolume ?? 0);
-        if (dvDiff !== 0) return dvDiff;
-        const retDiff = (b.metrics?.returnPct ?? 0) - (a.metrics?.returnPct ?? 0);
-        if (Math.abs(retDiff) > 0.001) return retDiff;
-        return a.sortOrder - b.sortOrder;
-      });
-    }
-
-    return rows;
-  }, [flowByTicker, marketPeriod, reportCountBySector, sectorFlow, viewMode]);
+  const rankedRows = useMemo(
+    () =>
+      buildRankedSectorRows({
+        flowByTicker,
+        marketPeriod,
+        reportCountBySector,
+        hasLiveItems: Boolean(sectorFlow && sectorFlow.items.length > 0),
+        viewMode,
+      }),
+    [flowByTicker, marketPeriod, reportCountBySector, sectorFlow, viewMode],
+  );
 
   const hasLiveFlow = Boolean(sectorFlow && sectorFlow.items.length > 0);
   const hasValuation = useMemo(
@@ -241,51 +222,15 @@ export function SignatureDonut({
     marketPeriod === '1d' ? '20일 평균' : marketPeriod === '1w' ? '5일 평균' : '직전 20일';
   const volumeActivityLabel = resolveVolumeActivityLabel(periodSummary?.volumeVsBaselinePct);
 
-  const { topGainer, topLoser } = useMemo(() => {
-    if (!hasLiveFlow) return { topGainer: null, topLoser: null };
-    let bestUp: (typeof rankedRows)[number] | null = null;
-    let worstDown: (typeof rankedRows)[number] | null = null;
-    for (const row of rankedRows) {
-      const m = row.metrics;
-      if (!m || !Number.isFinite(m.returnPct)) continue;
-      if (m.returnPct > 0 && (!bestUp || m.returnPct > bestUp.metrics!.returnPct)) {
-        bestUp = row;
-      }
-      if (m.returnPct < 0 && (!worstDown || m.returnPct < worstDown.metrics!.returnPct)) {
-        worstDown = row;
-      }
-    }
-    return { topGainer: bestUp, topLoser: worstDown };
-  }, [hasLiveFlow, rankedRows]);
+  const { topGainer, topLoser } = useMemo(
+    () => findSectorFlowExtremes(rankedRows, hasLiveFlow),
+    [hasLiveFlow, rankedRows],
+  );
 
-  const { lowestPeRow, highestPeRow, maxPrimaryPe } = useMemo(() => {
-    if (!hasValuation) {
-      return { lowestPeRow: null, highestPeRow: null, maxPrimaryPe: 0 };
-    }
-    let lowest: (typeof rankedRows)[number] | null = null;
-    let highest: (typeof rankedRows)[number] | null = null;
-    let lowVal = Infinity;
-    let highVal = -Infinity;
-
-    for (const row of rankedRows) {
-      const pe = row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
-      if (pe === null || !Number.isFinite(pe) || pe <= 0) continue;
-      if (pe < lowVal) {
-        lowVal = pe;
-        lowest = row;
-      }
-      if (pe > highVal) {
-        highVal = pe;
-        highest = row;
-      }
-    }
-
-    return {
-      lowestPeRow: lowest,
-      highestPeRow: highest,
-      maxPrimaryPe: Number.isFinite(highVal) && highVal > 0 ? highVal : 0,
-    };
-  }, [hasValuation, rankedRows]);
+  const { lowestPeRow, highestPeRow, maxPrimaryPe } = useMemo(
+    () => findSectorPeExtremes(rankedRows, hasValuation),
+    [hasValuation, rankedRows],
+  );
 
   const activeTicker = hoveredTicker ?? selectedTicker;
   const activeRow = activeTicker

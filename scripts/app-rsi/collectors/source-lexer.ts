@@ -11,11 +11,12 @@ export interface CommentRange extends TextRange {
 }
 
 export function blankPreservingNewlines(text: string): string {
+  if (typeof text !== 'string') return '';
   return text.replace(/[^\r\n]/g, ' ');
 }
 
 export function getScriptKindForPath(filePath: string): ts.ScriptKind {
-  const ext = path.extname(filePath).toLowerCase();
+  const ext = typeof filePath === 'string' ? path.extname(filePath).toLowerCase() : '';
   if (ext === '.tsx') return ts.ScriptKind.TSX;
   if (ext === '.jsx') return ts.ScriptKind.JSX;
   if (ext === '.js' || ext === '.mjs' || ext === '.cjs') return ts.ScriptKind.JS;
@@ -23,8 +24,14 @@ export function getScriptKindForPath(filePath: string): ts.ScriptKind {
 }
 
 export function blankRangesPreservingNewlines(source: string, ranges: readonly TextRange[]): string {
-  if (ranges.length === 0) return source;
-  const sorted = [...ranges].sort((a, b) => a.pos - b.pos);
+  if (typeof source !== 'string') return '';
+  if (!Array.isArray(ranges) || ranges.length === 0) return source;
+  const validRanges = ranges.filter(
+    (r): r is TextRange =>
+      Boolean(r) && typeof r.pos === 'number' && typeof r.end === 'number' && Number.isFinite(r.pos) && Number.isFinite(r.end),
+  );
+  if (validRanges.length === 0) return source;
+  const sorted = [...validRanges].sort((a, b) => a.pos - b.pos || a.end - b.end);
   let out = '';
   let cursor = 0;
   for (const r of sorted) {
@@ -45,7 +52,8 @@ export function blankRangesPreservingNewlines(source: string, ranges: readonly T
 }
 
 export function findOpeningTagEnd(source: string, tagStart: number): number {
-  let pos = tagStart;
+  if (typeof source !== 'string') return -1;
+  let pos = Math.max(0, Number.isFinite(tagStart) ? Math.floor(tagStart) : 0);
   let braceDepth = 0;
   let quote: '"' | "'" | '`' | null = null;
   const templateBraceStack: number[] = [];
@@ -103,6 +111,7 @@ export function extractOpeningTags(
   source: string,
   tagName: string,
 ): Array<{ tag: string; line: number; contentAfter: string }> {
+  if (typeof source !== 'string' || typeof tagName !== 'string' || !tagName) return [];
   const results: Array<{ tag: string; line: number; contentAfter: string }> = [];
   const needle = `<${tagName}`;
   let idx = 0;
@@ -121,7 +130,7 @@ export function extractOpeningTags(
       idx = start + needle.length;
       continue;
     }
-    const line = source.slice(0, start).split(/\r?\n/).length;
+    const line = source.slice(0, start).split(/\r\n?|\n/).length;
     const tag = source.slice(start, end);
     const contentAfter = source.slice(end, end + 120);
     results.push({ tag, line, contentAfter });
@@ -193,6 +202,7 @@ export function extractJsLiteralRangesFromSf(sf: ts.SourceFile): TextRange[] {
  * Handles regex literals, nested template literals, and quotes inside comments safely.
  */
 export function stripJsCommentsAndStrings(source: string, filePath = 'code.tsx'): string {
+  if (typeof source !== 'string') return '';
   const kind = getScriptKindForPath(filePath);
   const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, kind);
   const ranges: TextRange[] = [
@@ -224,6 +234,7 @@ export function isDirectRenderSafeMarkdownHtmlCall(expr: ts.Expression): boolean
 }
 
 export function stripTsxComments(source: string): string {
+  if (typeof source !== 'string') return '';
   const sf = ts.createSourceFile('component.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const ranges = extractJsCommentRangesFromSf(source, sf);
   return blankRangesPreservingNewlines(source, ranges);
@@ -237,7 +248,9 @@ export function extractTsStringLiterals(
   source: string,
   filePath = 'guide.ts',
 ): Array<{ text: string; rawChunks: string[]; line: number }> {
-  const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  if (typeof source !== 'string') return [];
+  const safePath = typeof filePath === 'string' && filePath.trim() ? filePath : 'guide.ts';
+  const sf = ts.createSourceFile(safePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const results: Array<{ text: string; rawChunks: string[]; line: number }> = [];
   const visit = (node: ts.Node) => {
     if (

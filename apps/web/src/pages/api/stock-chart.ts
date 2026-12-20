@@ -1,60 +1,69 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, setPublicCacheHeaders } from '../../lib/db.js';
+import { getDbFromLocals, setNoStoreHeaders, setPublicCacheHeaders } from '../../lib/db.js';
 import { loadStockChart, readCachedStockChart } from '../../lib/stock-chart.js';
 
 const TV_SYMBOL_PATTERN = /^[A-Z0-9_]{2,12}:[A-Z0-9._-]{1,16}$/;
 
+function jsonNoStoreError(message: string, status: number): Response {
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+  setNoStoreHeaders(headers);
+  return new Response(JSON.stringify({ error: message }), { status, headers });
+}
+
 export const GET: APIRoute = async ({ locals, url }) => {
   const rawSymbol = (url.searchParams.get('symbol') ?? '').trim().toUpperCase();
-  if (!TV_SYMBOL_PATTERN.test(rawSymbol)) {
-    return new Response(JSON.stringify({ error: 'Invalid symbol parameter' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    });
+  if (!TV_SYMBOL_PATTERN.test(rawSymbol) || rawSymbol.includes('..') || rawSymbol.endsWith(':.')) {
+    return jsonNoStoreError('Invalid symbol parameter', 400);
   }
 
-  const db = getDbFromLocals(locals);
   const waitForFresh = url.searchParams.get('refresh') === '1';
 
-  // Run allowlist verification and D1 cache lookup in parallel (halves DB round-trip latency)
-  const [registered, preloadedCache] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id FROM companies
-         WHERE UPPER(tv_symbol) = ? AND entity_type = 'listed_stock'
-         LIMIT 1`,
-      )
-      .bind(rawSymbol)
-      .first<{ id: string }>(),
-    readCachedStockChart(db, rawSymbol),
-  ]);
+  let registered: { id: string } | null;
+  let preloadedCache: Awaited<ReturnType<typeof readCachedStockChart>>;
+  let snapshot: Awaited<ReturnType<typeof loadStockChart>>;
+  try {
+    const db = getDbFromLocals(locals);
+    // Run allowlist verification and D1 cache lookup in parallel (halves DB round-trip latency)
+    [registered, preloadedCache] = await Promise.all([
+      db
+        .prepare(
+          `SELECT id FROM companies
+           WHERE UPPER(tv_symbol) = ? AND entity_type = 'listed_stock' AND is_active = 1
+           LIMIT 1`,
+        )
+        .bind(rawSymbol)
+        .first<{ id: string }>(),
+      readCachedStockChart(db, rawSymbol),
+    ]);
 
-  if (!registered) {
-    return new Response(JSON.stringify({ error: 'Symbol not registered' }), {
-      status: 404,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    if (!registered) {
+      return jsonNoStoreError('Symbol not registered', 404);
+    }
+
+    const ctx = locals.runtime?.ctx;
+    snapshot = await loadStockChart(db, rawSymbol, {
+      preloadedCache,
+      staleWhileRevalidate: !waitForFresh,
+      waitUntil: ctx?.waitUntil ? (p) => ctx.waitUntil(p) : undefined,
     });
+  } catch (error) {
+    console.error('[stock-chart] Failed to load chart:', error);
+    return jsonNoStoreError('Chart data temporarily unavailable', 503);
   }
-
-  const ctx = locals.runtime?.ctx;
-  const snapshot = await loadStockChart(db, rawSymbol, {
-    preloadedCache,
-    staleWhileRevalidate: !waitForFresh,
-    waitUntil: ctx?.waitUntil ? (p) => ctx.waitUntil(p) : undefined,
-  });
   if (!snapshot) {
-    return new Response(JSON.stringify({ error: 'Chart data temporarily unavailable' }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-    });
+    return jsonNoStoreError('Chart data temporarily unavailable', 503);
   }
 
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
-  setPublicCacheHeaders(headers, {
-    browserMaxAge: snapshot.stale ? 0 : 120,
-    edgeMaxAge: snapshot.stale ? 30 : 600,
-    staleWhileRevalidate: snapshot.stale ? 120 : 1800,
-  });
+  if (waitForFresh || !snapshot.points?.length) {
+    setNoStoreHeaders(headers);
+  } else {
+    setPublicCacheHeaders(headers, {
+      browserMaxAge: snapshot.stale ? 0 : 120,
+      edgeMaxAge: snapshot.stale ? 30 : 600,
+      staleWhileRevalidate: snapshot.stale ? 120 : 1800,
+    });
+  }
 
   return new Response(JSON.stringify(snapshot), { status: 200, headers });
 };

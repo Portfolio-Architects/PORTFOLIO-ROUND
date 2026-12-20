@@ -1,5 +1,10 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, setPublicCacheHeaders, type DbClient } from '../../lib/db.js';
+import {
+  getDbFromLocals,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+  type DbClient,
+} from '../../lib/db.js';
 import { loadSectorFlow } from '../../lib/sector-flow.js';
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -10,15 +15,27 @@ export const GET: APIRoute = async ({ locals }) => {
     db = null;
   }
 
-  const snapshot = await loadSectorFlow(db, {
-    ctx: locals.runtime?.ctx,
-  });
-
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
   });
 
-  if (snapshot.items.length > 0 && !snapshot.stale) {
+  let snapshot: Awaited<ReturnType<typeof loadSectorFlow>>;
+  try {
+    snapshot = await loadSectorFlow(db, {
+      ctx: locals.runtime?.ctx,
+    });
+  } catch (error) {
+    console.error('[sector-flow] Failed to load snapshot:', error);
+    setNoStoreHeaders(headers);
+    return new Response(JSON.stringify({ error: 'Sector flow data temporarily unavailable' }), {
+      status: 503,
+      headers,
+    });
+  }
+
+  if (snapshot.items.length === 0) {
+    setNoStoreHeaders(headers);
+  } else if (!snapshot.stale) {
     setPublicCacheHeaders(headers, {
       browserMaxAge: 60,
       edgeMaxAge: 300,

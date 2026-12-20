@@ -24,16 +24,30 @@ export function buildLetterSpacingSteps(options: OrphanTightenOptions = {}): num
     ...DEFAULT_ORPHAN_OPTIONS,
     ...options,
   };
-  if (stepEm >= 0 || startLetterSpacingEm < minLetterSpacingEm) return [];
+  if (
+    !Number.isFinite(startLetterSpacingEm) ||
+    !Number.isFinite(minLetterSpacingEm) ||
+    !Number.isFinite(stepEm) ||
+    stepEm >= -0.0001 ||
+    startLetterSpacingEm < minLetterSpacingEm
+  ) {
+    return [];
+  }
   const steps: number[] = [];
-  for (let val = startLetterSpacingEm; val >= minLetterSpacingEm - 0.0005; val += stepEm) {
-    const clamped = Math.max(minLetterSpacingEm, Number(val.toFixed(4)));
+  for (
+    let val = startLetterSpacingEm;
+    val >= minLetterSpacingEm - 0.0005 && steps.length < 100;
+    val += stepEm
+  ) {
+    const rawClamped = Math.max(minLetterSpacingEm, Number(val.toFixed(4)));
+    const clamped = rawClamped === 0 ? 0 : rawClamped;
     if (steps.length === 0 || steps[steps.length - 1] !== clamped) {
       steps.push(clamped);
     }
     if (clamped <= minLetterSpacingEm) break;
   }
-  const finalMin = Number(minLetterSpacingEm.toFixed(4));
+  const rawFinalMin = Number(minLetterSpacingEm.toFixed(4));
+  const finalMin = rawFinalMin === 0 ? 0 : rawFinalMin;
   if (steps.length > 0 && steps[steps.length - 1]! > finalMin) {
     steps.push(finalMin);
   }
@@ -47,6 +61,7 @@ const TRAILING_PUNCT_RE = /^[.,!?…·"'”’)\]]$/;
  * ignoring whitespace and punctuation so "내용이었다." counts as 5 Korean chars, not 6.
  */
 export function countOrphanContentChars(text: string): number {
+  if (typeof text !== 'string') return 0;
   let content = 0;
   let visible = 0;
   for (const ch of text) {
@@ -109,35 +124,43 @@ export function measureLastLineVisibleChars(
     const data = node.data;
     for (let i = 0; i < data.length; i++) {
       const code = data.charCodeAt(i);
-      const isHighSurrogate = code >= 0xd800 && code <= 0xdbff && i + 1 < data.length;
-      const end = isHighSurrogate ? i + 2 : i + 1;
+      const nextCode = i + 1 < data.length ? data.charCodeAt(i + 1) : 0;
+      const isSurrogatePair =
+        code >= 0xd800 && code <= 0xdbff && nextCode >= 0xdc00 && nextCode <= 0xdfff;
+      const end = isSurrogatePair ? i + 2 : i + 1;
       const ch = data.slice(i, end);
       if (!/\s/.test(ch)) {
         firstCursor = { node, start: i, end, ch };
         break;
       }
-      if (isHighSurrogate) i++;
+      if (isSurrogatePair) i++;
     }
     if (firstCursor) break;
   }
   if (!firstCursor) return null;
 
   // Collect trailing visible characters backward (extra buffer for trailing punctuation)
+  const safeMaxScan =
+    Number.isFinite(maxScanChars) && maxScanChars >= 1
+      ? Math.min(50, Math.floor(maxScanChars))
+      : DEFAULT_ORPHAN_OPTIONS.maxOrphanChars;
   const trailing: TextCursor[] = [];
-  const limit = maxScanChars + 6;
+  const limit = safeMaxScan + 6;
   for (let nIdx = textNodes.length - 1; nIdx >= 0 && trailing.length < limit; nIdx--) {
     const node = textNodes[nIdx]!;
     const data = node.data;
     for (let i = data.length - 1; i >= 0 && trailing.length < limit; i--) {
       const code = data.charCodeAt(i);
-      const isLowSurrogate = code >= 0xdc00 && code <= 0xdfff && i > 0;
-      const start = isLowSurrogate ? i - 1 : i;
+      const prevCode = i > 0 ? data.charCodeAt(i - 1) : 0;
+      const isSurrogatePair =
+        code >= 0xdc00 && code <= 0xdfff && prevCode >= 0xd800 && prevCode <= 0xdbff;
+      const start = isSurrogatePair ? i - 1 : i;
       const end = i + 1;
       const ch = data.slice(start, end);
       if (!/\s/.test(ch)) {
         trailing.push({ node, start, end, ch });
       }
-      if (isLowSurrogate) i--;
+      if (isSurrogatePair) i--;
     }
   }
   if (trailing.length === 0) return null;
@@ -159,7 +182,7 @@ export function measureLastLineVisibleChars(
     if (Math.abs(top - lastTop) <= 4) {
       lastLineChars.push(cursor.ch);
       const contentCount = countOrphanContentChars(lastLineChars.join(''));
-      if (contentCount > maxScanChars) return contentCount;
+      if (contentCount > safeMaxScan) return contentCount;
     } else {
       break;
     }
@@ -228,8 +251,14 @@ export function tightenAllEditorialOrphans(
   return tightened;
 }
 
+let orphanTightenCleanup: (() => void) | null = null;
+
 export function initEditorialOrphanTightening(options: OrphanTightenOptions = {}): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (orphanTightenCleanup) {
+    orphanTightenCleanup();
+    orphanTightenCleanup = null;
+  }
 
   const hasTargets = () =>
     Boolean(document.querySelector('.editorial-prose p, .editorial-prose li, [data-orphan-tighten]'));
@@ -237,12 +266,14 @@ export function initEditorialOrphanTightening(options: OrphanTightenOptions = {}
 
   let rafId = 0;
   let lastWidth = window.innerWidth;
+  let disposed = false;
 
   const scheduleRun = () => {
+    if (disposed) return;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
       rafId = 0;
-      tightenAllEditorialOrphans(document, options);
+      if (!disposed) tightenAllEditorialOrphans(document, options);
     });
   };
 
@@ -262,4 +293,10 @@ export function initEditorialOrphanTightening(options: OrphanTightenOptions = {}
   };
 
   window.addEventListener('resize', onWidthChange, { passive: true });
+  orphanTightenCleanup = () => {
+    disposed = true;
+    window.removeEventListener('resize', onWidthChange);
+    if (rafId) cancelAnimationFrame(rafId);
+    if (resizeTimer) clearTimeout(resizeTimer);
+  };
 }

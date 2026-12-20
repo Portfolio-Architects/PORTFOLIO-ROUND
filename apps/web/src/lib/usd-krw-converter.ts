@@ -68,7 +68,8 @@ function isWordBoundaryBefore(text: string, index: number): boolean {
  * so an explicit KRW anchor like `<strong>7,400억 달러</strong>(약 980조 원)` is skipped.
  */
 export function findKoreanUsdMatches(text: string, trailingContext = ''): ParsedUsdMatch[] {
-  if (!text.includes('달러')) return [];
+  if (typeof text !== 'string' || !text.includes('달러')) return [];
+  const safeTrailing = typeof trailingContext === 'string' ? trailingContext : '';
 
   const matches: ParsedUsdMatch[] = [];
   USD_EXPR_PATTERN.lastIndex = 0;
@@ -81,7 +82,7 @@ export function findKoreanUsdMatches(text: string, trailingContext = ''): Parsed
 
     if (!isWordBoundaryBefore(text, start)) continue;
 
-    const after = text.slice(end) + (end === text.length ? trailingContext : '');
+    const after = text.slice(end) + (end === text.length ? safeTrailing : '');
     if (FOLLOWING_KRW_ANCHOR_RE.test(after)) continue;
 
     const g = m.groups ?? {};
@@ -157,6 +158,7 @@ function formatOneDecimalTrimmed(value: number): string {
 }
 
 function formatKrwParts(krwValue: number, explicitPlus = false): FormattedKrwUnit {
+  if (!Number.isFinite(krwValue)) return { numText: '0', unit: '' };
   const sign = krwValue < 0 ? '-' : explicitPlus ? '+' : '';
   const abs = Math.abs(krwValue);
 
@@ -208,8 +210,14 @@ function formatKrwParts(krwValue: number, explicitPlus = false): FormattedKrwUni
     return { numText: `${sign}${man.toLocaleString('en-US')}`, unit: '만' };
   }
 
-  // < 1만: round to nearest 100원 when >= 1,000원
+  // < 1만: round to nearest 100원 when >= 1,000원 (carry 10,000원 -> 1만 원)
   const won = abs >= 1000 ? Math.round(abs / 100) * 100 : Math.round(abs);
+  if (won === 0) {
+    return { numText: '0', unit: '' };
+  }
+  if (won >= 10000) {
+    return { numText: `${sign}1`, unit: '만' };
+  }
   return { numText: `${sign}${won.toLocaleString('en-US')}`, unit: '' };
 }
 
@@ -223,6 +231,7 @@ export function formatUsdMatchToKrw(
   match: Pick<ParsedUsdMatch, 'minUsd' | 'maxUsd' | 'hasExplicitPlus' | 'isBand'>,
   usdKrwRate: number,
 ): string {
+  if (!match) return formatKrwAmount(0);
   const safeRate = Number.isFinite(usdKrwRate) && usdKrwRate > 0 ? usdKrwRate : DEFAULT_USD_KRW_RATE;
 
   if (match.maxUsd === null) {
@@ -379,6 +388,19 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
       usdKrwRuntime.terms.delete(existing);
     }
   }
+  if (usdKrwRuntime.activeTerm && !usdKrwRuntime.activeTerm.isConnected) {
+    if (usdKrwRuntime.hideTimer) {
+      window.clearTimeout(usdKrwRuntime.hideTimer);
+      usdKrwRuntime.hideTimer = undefined;
+    }
+    usdKrwRuntime.activeTerm = null;
+    usdKrwRuntime.pinnedByClick = false;
+    const stalePopover = document.getElementById('usd-krw-popover');
+    if (stalePopover) {
+      stalePopover.dataset.open = 'false';
+      stalePopover.setAttribute('aria-hidden', 'true');
+    }
+  }
 
   const newTerms: HTMLElement[] = [];
 
@@ -450,7 +472,7 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
 
   const readMatchFromTerm = (term: HTMLElement) => ({
     minUsd: Number(term.dataset.minUsd),
-    maxUsd: term.dataset.maxUsd !== undefined ? Number(term.dataset.maxUsd) : null,
+    maxUsd: term.dataset.maxUsd ? Number(term.dataset.maxUsd) : null,
     hasExplicitPlus: term.dataset.explicitPlus === '1',
     isBand: term.dataset.isBand === '1',
   });
@@ -479,7 +501,7 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     const fitsAbove = rect.top - popH - gap >= 12;
     const top = fitsAbove
       ? rect.top - popH - gap
-      : Math.min(vh - popH - 12, rect.bottom + gap);
+      : Math.max(12, Math.min(vh - popH - 12, rect.bottom + gap));
 
     popover.style.left = `${Math.round(clampedLeft)}px`;
     popover.style.top = `${Math.round(top)}px`;
@@ -537,6 +559,7 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
     term.addEventListener('pointerleave', (ev) => {
       if (ev.pointerType !== 'mouse') return;
       if (usdKrwRuntime.pinnedByClick) return;
+      if (usdKrwRuntime.hideTimer) window.clearTimeout(usdKrwRuntime.hideTimer);
       usdKrwRuntime.hideTimer = window.setTimeout(() => {
         if (!usdKrwRuntime.pinnedByClick) closePopover();
       }, 90);
@@ -613,10 +636,18 @@ export function initUsdKrwTooltips(rootSelector = '[data-usd-krw-scope]'): void 
   if (!usdKrwRuntime.hasServerRate && !usdKrwRuntime.rateFetchStarted && typeof fetch === 'function') {
     usdKrwRuntime.rateFetchStarted = true;
     fetch('/api/market-pulse')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) {
+          void res.body?.cancel().catch(() => {});
+          return null;
+        }
+        return res.json();
+      })
       .then((raw: unknown) => {
         const data = raw as { items?: Array<{ id?: string; value?: number }> } | null;
-        const fx = data?.items?.find((item) => item.id === 'usdkrw')?.value;
+        const fx = Array.isArray(data?.items)
+          ? data.items.find((item) => item?.id === 'usdkrw')?.value
+          : undefined;
         if (typeof fx === 'number' && Number.isFinite(fx) && fx > 500 && fx < 5000) {
           usdKrwRuntime.currentRate = fx;
           for (const term of usdKrwRuntime.terms) {

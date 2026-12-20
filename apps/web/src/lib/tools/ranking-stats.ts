@@ -37,10 +37,12 @@ export const ALLOWED_STRATEGIES_BY_TOOL: Record<ToolId, readonly string[]> = {
 };
 
 export function getStrategyLabel(toolId: ToolId, strategyCode: string): string {
-  if (toolId === 'us-stock-tax') {
-    return US_STOCK_STRATEGY_LABELS[strategyCode as UsStockStrategyCode] ?? strategyCode;
-  }
-  return ACCOUNT_STRATEGY_LABELS[strategyCode as AccountStrategyCode] ?? strategyCode;
+  const safeCode = typeof strategyCode === 'string' ? strategyCode : '';
+  const labels =
+    toolId === 'us-stock-tax' ? US_STOCK_STRATEGY_LABELS : ACCOUNT_STRATEGY_LABELS;
+  return Object.prototype.hasOwnProperty.call(labels, safeCode)
+    ? labels[safeCode as keyof typeof labels]
+    : safeCode;
 }
 
 export interface ToolRankingSubmission {
@@ -209,22 +211,50 @@ export function computeTopPercentile(
   efficiencyBucket: number,
   buckets: readonly BucketCount[],
 ): number {
-  const total = buckets.reduce((acc, item) => acc + Math.max(0, item.count), 0);
-  if (total <= 0) return 50;
+  if (!Number.isFinite(efficiencyBucket) || !Array.isArray(buckets)) return 50;
+  let maxCount = 0;
+  for (const item of buckets) {
+    if (item && Number.isFinite(item.bucket) && Number.isFinite(item.count) && item.count > maxCount) {
+      maxCount = item.count;
+    }
+  }
+  if (maxCount <= 0) return 50;
 
+  let total = 0;
   let strictlyBetter = 0;
   let tied = 0;
   for (const item of buckets) {
-    const c = Math.max(0, item.count);
+    if (!item || !Number.isFinite(item.bucket) || !Number.isFinite(item.count)) continue;
+    const c = item.count / maxCount;
+    if (c <= 0) continue;
+    total += c;
     if (item.bucket > efficiencyBucket) {
       strictlyBetter += c;
     } else if (item.bucket === efficiencyBucket) {
       tied += c;
     }
   }
+  if (total <= 0) return 50;
 
   const rawTopPct = ((strictlyBetter + tied * 0.5) / total) * 100;
-  return Math.min(99, Math.max(1, Math.round(rawTopPct)));
+  return Number.isFinite(rawTopPct) ? Math.min(99, Math.max(1, Math.round(rawTopPct))) : 50;
+}
+
+function normalizeToolId(toolId: ToolId): ToolId {
+  return toolId === 'tax-saving-accounts' ? 'tax-saving-accounts' : 'us-stock-tax';
+}
+
+function parseEfficiencyBucket(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 && raw <= 100 ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) && num >= 0 && num <= 100 ? num : null;
+  }
+  return null;
 }
 
 export function buildBaselineRankingSnapshot(
@@ -232,31 +262,35 @@ export function buildBaselineRankingSnapshot(
   requestedBand: string,
   totalToolSubmissions = 0,
 ): ToolRankingSnapshot {
-  const allowedBands = ALLOWED_BANDS_BY_TOOL[toolId];
+  const safeToolId = normalizeToolId(toolId);
+  const allowedBands = ALLOWED_BANDS_BY_TOOL[safeToolId];
   const validBand = allowedBands.includes(requestedBand) ? requestedBand : allowedBands[0]!;
-  const baseline = BASELINE_DISTRIBUTIONS[toolId][validBand]!;
+  const baseline = BASELINE_DISTRIBUTIONS[safeToolId][validBand]!;
+  const safeTotal = Number.isFinite(totalToolSubmissions)
+    ? Math.max(0, Math.round(totalToolSubmissions))
+    : 0;
 
   const strategyTotal = Object.values(baseline.strategies).reduce((acc, v) => acc + v, 0) || 1;
   const strategies: StrategyShareEntry[] = Object.entries(baseline.strategies)
     .map(([strategyCode, weight]) => ({
       strategyCode,
-      label: getStrategyLabel(toolId, strategyCode),
+      label: getStrategyLabel(safeToolId, strategyCode),
       sharePct: Math.round((weight / strategyTotal) * 100),
       count: weight,
     }))
-    .sort((a, b) => b.sharePct - a.sharePct);
+    .sort((a, b) => b.sharePct - a.sharePct || a.strategyCode.localeCompare(b.strategyCode));
 
   const efficiencyBuckets: BucketCount[] = Object.entries(baseline.buckets)
     .map(([bucket, count]) => ({ bucket: Number(bucket), count }))
     .sort((a, b) => a.bucket - b.bucket);
 
   return {
-    toolId,
+    toolId: safeToolId,
     requestedBand: validBand,
     effectiveBand: validBand,
     mode: 'baseline',
-    totalToolSubmissions,
-    effectiveSampleCount: totalToolSubmissions,
+    totalToolSubmissions: safeTotal,
+    effectiveSampleCount: safeTotal,
     bandFallbackToAll: false,
     liveThreshold: LIVE_RANKING_MIN_TOTAL,
     strategies,
@@ -269,50 +303,73 @@ export function buildToolRankingSnapshot(
   requestedBand: string,
   rows: readonly RawRankingBucketRow[],
 ): ToolRankingSnapshot {
-  const allowedBands = ALLOWED_BANDS_BY_TOOL[toolId];
+  const safeToolId = normalizeToolId(toolId);
+  const allowedBands = ALLOWED_BANDS_BY_TOOL[safeToolId];
   const validBand = allowedBands.includes(requestedBand) ? requestedBand : allowedBands[0]!;
+  const safeRows = Array.isArray(rows)
+    ? rows.filter((r): r is RawRankingBucketRow => Boolean(r && typeof r === 'object'))
+    : [];
 
-  const totalToolSubmissions = rows.reduce((acc, row) => acc + Math.max(0, row.submission_count), 0);
+  const safeCount = (raw: unknown): number => {
+    const n =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim()
+          ? Number(raw)
+          : Number.NaN;
+    return Number.isFinite(n) && n > 0 ? Math.min(1_000_000_000, Math.round(n)) : 0;
+  };
+  const totalToolSubmissions = safeRows.reduce((acc, row) => acc + safeCount(row.submission_count), 0);
 
   if (totalToolSubmissions < LIVE_RANKING_MIN_TOTAL) {
-    return buildBaselineRankingSnapshot(toolId, validBand, totalToolSubmissions);
+    return buildBaselineRankingSnapshot(safeToolId, validBand, totalToolSubmissions);
   }
 
-  const bandRows = rows.filter((r) => r.profile_band === validBand);
-  const bandTotal = bandRows.reduce((acc, r) => acc + Math.max(0, r.submission_count), 0);
+  const bandRows = safeRows.filter((r) => r.profile_band === validBand);
+  const bandTotal = bandRows.reduce((acc, r) => acc + safeCount(r.submission_count), 0);
   const bandFallbackToAll = bandTotal < LIVE_BAND_MIN_SAMPLES;
-  const activeRows = bandFallbackToAll ? rows : bandRows;
+  const activeRows = bandFallbackToAll ? safeRows : bandRows;
   const effectiveSampleCount = bandFallbackToAll ? totalToolSubmissions : bandTotal;
 
   const strategyCounts = new Map<string, number>();
   const bucketCounts = new Map<number, number>();
   for (const row of activeRows) {
-    const cnt = Math.max(0, row.submission_count);
+    const cnt = safeCount(row.submission_count);
     if (cnt <= 0) continue;
     strategyCounts.set(row.strategy_code, (strategyCounts.get(row.strategy_code) ?? 0) + cnt);
-    bucketCounts.set(row.efficiency_bucket, (bucketCounts.get(row.efficiency_bucket) ?? 0) + cnt);
+    const bucketNum = parseEfficiencyBucket(row.efficiency_bucket);
+    if (bucketNum !== null) {
+      bucketCounts.set(bucketNum, (bucketCounts.get(bucketNum) ?? 0) + cnt);
+    }
   }
 
-  const allowedStrategies = ALLOWED_STRATEGIES_BY_TOOL[toolId];
+  const allowedStrategies = ALLOWED_STRATEGIES_BY_TOOL[safeToolId];
+  const validStrategyTotal = allowedStrategies.reduce(
+    (acc, code) => acc + (strategyCounts.get(code) ?? 0),
+    0,
+  );
   const strategies: StrategyShareEntry[] = allowedStrategies
     .map((strategyCode) => {
       const count = strategyCounts.get(strategyCode) ?? 0;
       return {
         strategyCode,
-        label: getStrategyLabel(toolId, strategyCode),
-        sharePct: effectiveSampleCount > 0 ? Math.round((count / effectiveSampleCount) * 100) : 0,
+        label: getStrategyLabel(safeToolId, strategyCode),
+        sharePct:
+          validStrategyTotal > 0
+            ? Math.min(100, Math.round((count / validStrategyTotal) * 100))
+            : 0,
         count,
       };
     })
     .filter((entry) => entry.count > 0)
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => b.count - a.count || a.strategyCode.localeCompare(b.strategyCode));
 
   const efficiencyBuckets: BucketCount[] = Array.from(bucketCounts.entries())
     .map(([bucket, count]) => ({ bucket, count }))
     .sort((a, b) => a.bucket - b.bucket);
 
   return {
-    toolId,
+    toolId: safeToolId,
     requestedBand: validBand,
     effectiveBand: bandFallbackToAll ? 'all' : validBand,
     mode: 'live',

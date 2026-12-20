@@ -1,7 +1,12 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { INVESTOR_LIFE_TITLE } from '../data/investor-life/archive-guide.js';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setPublicCacheHeaders,
+} from '../lib/db.js';
 import { buildWebPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
@@ -9,7 +14,7 @@ const { texts } = await loadSiteContext(db);
 const brandName = texts['brand.name'] || '라운드';
 const privacyTitle = '개인정보처리방침 · 저작권 및 면책 안내';
 const privacyDescription = `${brandName}의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내`;
-const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const privacyJsonLd = buildWebPageJsonLd({
   siteOrigin,
   pageType: 'WebPage',

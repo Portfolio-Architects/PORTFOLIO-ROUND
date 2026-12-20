@@ -2,13 +2,23 @@ import { GA4_IGNORE_STORAGE_KEY, isValidGa4MeasurementId } from '@second-order/s
 
 export const GA4_IGNORE_QUERY_PARAM = 'ga_ignore';
 
+const IPV4_LOOPBACK_RE =
+  /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+
 export function isNonProductionAnalyticsHost(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (typeof hostname !== 'string') return true;
+  const normalized = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '');
   return (
     !normalized ||
     normalized === 'localhost' ||
-    normalized === '127.0.0.1' ||
+    normalized === '0.0.0.0' ||
+    normalized === '::' ||
     normalized === '::1' ||
+    IPV4_LOOPBACK_RE.test(normalized) ||
     normalized.endsWith('.localhost') ||
     normalized.endsWith('.pages.dev')
   );
@@ -27,7 +37,7 @@ export function isNonProductionAnalyticsHost(hostname: string): boolean {
  *   the inline editor on a device.
  */
 export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefined | null): string | null {
-  const id = (rawMeasurementId ?? '').trim();
+  const id = typeof rawMeasurementId === 'string' ? rawMeasurementId.trim() : '';
   if (!isValidGa4MeasurementId(id)) {
     return null;
   }
@@ -38,8 +48,8 @@ export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefin
     `var key=${JSON.stringify(GA4_IGNORE_STORAGE_KEY)};`,
     `var param=${JSON.stringify(GA4_IGNORE_QUERY_PARAM)};`,
     'try{',
-    'var h=(window.location.hostname||"").toLowerCase().replace(/^\\[|\\]$/g,"");',
-    'if(!h||h==="localhost"||h==="127.0.0.1"||h==="::1"||h.endsWith(".localhost")||h.endsWith(".pages.dev")){',
+    'var h=(window.location.hostname||"").toLowerCase().replace(/^\\[|\\]$/g,"").replace(/\\.+$/,"");',
+    'if(!h||h==="localhost"||h==="0.0.0.0"||h==="::"||h==="::1"||/^127\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(h)||h.endsWith(".localhost")||h.endsWith(".pages.dev")){',
     'window["ga-disable-"+id]=true;return;',
     '}',
     'if(window.navigator&&window.navigator.webdriver===true){',

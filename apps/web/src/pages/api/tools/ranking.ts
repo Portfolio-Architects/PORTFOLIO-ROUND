@@ -1,5 +1,12 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, setNoStoreHeaders, setPublicCacheHeaders } from '../../../lib/db.js';
+import { extractClientIp } from '../../../lib/auth.js';
+import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
+import {
+  getDbFromLocals,
+  resolveSiteOrigin,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../../../lib/db.js';
 import { isSameOriginMutation } from '../../../lib/editor-auth.js';
 import {
   fetchToolRankingSnapshot,
@@ -16,13 +23,6 @@ function isToolId(value: string | null): value is ToolId {
   return value !== null && (TOOL_IDS as readonly string[]).includes(value);
 }
 
-function extractClientIp(request: Request): string | null {
-  const cfIp = request.headers.get('CF-Connecting-IP')?.trim();
-  if (cfIp) return cfIp;
-  const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
-  return xff || null;
-}
-
 export const GET: APIRoute = async ({ locals, url }) => {
   const toolParam = url.searchParams.get('tool');
   if (!isToolId(toolParam)) {
@@ -34,9 +34,30 @@ export const GET: APIRoute = async ({ locals, url }) => {
     });
   }
 
-  const bandParam = url.searchParams.get('band') ?? ALLOWED_BANDS_BY_TOOL[toolParam][0]!;
-  const db = getDbFromLocals(locals);
-  const snapshot = await fetchToolRankingSnapshot(db, toolParam, bandParam);
+  const rawBandParam = url.searchParams.get('band');
+  const allowedBands = ALLOWED_BANDS_BY_TOOL[toolParam];
+  if (rawBandParam !== null && !allowedBands.includes(rawBandParam)) {
+    const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+    setNoStoreHeaders(headers);
+    return new Response(JSON.stringify({ error: 'Invalid band parameter' }), {
+      status: 400,
+      headers,
+    });
+  }
+  const bandParam = rawBandParam ?? allowedBands[0]!;
+  let snapshot;
+  try {
+    const db = getDbFromLocals(locals);
+    snapshot = await fetchToolRankingSnapshot(db, toolParam, bandParam);
+  } catch (error) {
+    console.error('[tools/ranking] Failed to load ranking snapshot:', error);
+    const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+    setNoStoreHeaders(headers);
+    return new Response(JSON.stringify({ error: 'Ranking storage temporarily unavailable' }), {
+      status: 503,
+      headers,
+    });
+  }
 
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
   setPublicCacheHeaders(headers, {
@@ -59,15 +80,16 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON payload' }), {
-      status: 400,
-      headers,
-    });
+  const jsonRead = await readRequestJsonBounded(request, 16 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error: jsonRead.reason === 'too_large' ? 'Payload too large' : 'Invalid JSON payload',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
   }
+  const body = jsonRead.data;
 
   const parsed = ToolRankingSubmissionSchema.safeParse(body);
   if (!parsed.success) {
@@ -80,15 +102,24 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     );
   }
 
-  const db = getDbFromLocals(locals);
   const env = locals.runtime?.env;
-  const result = await submitAnonymousToolRanking(db, {
-    submission: parsed.data,
-    clientIp: extractClientIp(request),
-    salt: env?.RANKING_HASH_SALT ?? null,
-    fallbackOrigin: env?.PUBLIC_SITE_URL ?? url.origin,
-    isProduction: !import.meta.env?.DEV,
-  });
+  let result;
+  try {
+    const db = getDbFromLocals(locals);
+    result = await submitAnonymousToolRanking(db, {
+      submission: parsed.data,
+      clientIp: extractClientIp(request),
+      salt: env?.RANKING_HASH_SALT ?? null,
+      fallbackOrigin: resolveSiteOrigin(env?.PUBLIC_SITE_URL, url),
+      isProduction: !import.meta.env?.DEV,
+    });
+  } catch (error) {
+    console.error('[tools/ranking] Failed to record anonymous ranking:', error);
+    return new Response(
+      JSON.stringify({ error: 'Ranking storage temporarily unavailable' }),
+      { status: 503, headers },
+    );
+  }
 
   if (!result.accepted) {
     const status = result.reason === 'ip_daily_limit' ? 429 : 409;

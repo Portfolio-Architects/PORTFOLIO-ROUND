@@ -20,11 +20,13 @@ export function createEmptyLedger(): CumulativeImpactLedger {
   };
 }
 
-function cleanInt(val: number): number {
+export function cleanMan(val: number): number {
   if (!Number.isFinite(val)) return 0;
   const r = Math.round(val);
   return Object.is(r, -0) ? 0 : r;
 }
+
+const cleanInt = cleanMan;
 
 export function inferRippleCategory(
   eventCategory: EventCategory,

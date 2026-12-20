@@ -100,8 +100,10 @@ const followupTimelineItems: FollowupTimelineItem[] = [
   })),
 ].sort((a, b) => {
   if (a.date !== b.date) return a.date.localeCompare(b.date);
-  if (a.kind === b.kind) return 0;
-  return a.kind === 'log' ? -1 : 1;
+  if (a.kind !== b.kind) return a.kind === 'log' ? -1 : 1;
+  if (a.kind === 'log' && b.kind === 'log') return a.logIdx - b.logIdx;
+  if (a.kind === 'briefing' && b.kind === 'briefing') return a.slug.localeCompare(b.slug);
+  return 0;
 });
 
 const pressureEdges = briefing.edges.filter(
@@ -174,7 +176,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
             </div>
             <h3 class="font-editorial-serif mt-1.5 break-keep text-[16px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
               <a
-                href={`/briefings/${entry.slug}`}
+                href={`/briefings/${encodeURIComponent(entry.slug)}`}
                 class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
               >
                 {entry.title}
@@ -186,7 +188,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
               </p>
             )}
             <a
-              href={`/briefings/${entry.slug}`}
+              href={`/briefings/${encodeURIComponent(entry.slug)}`}
               class="mt-2 inline-block text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
             >
               전문 읽기
@@ -210,7 +212,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
       </span>
     </div>
     <a
-      href={`/briefings/${briefing.parentBriefing.slug}`}
+      href={`/briefings/${encodeURIComponent(briefing.parentBriefing.slug)}`}
       class="font-editorial-serif mt-1.5 block break-keep text-[16px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
     >
       {briefing.parentBriefing.title}
@@ -517,7 +519,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
     <div class="grid gap-4 sm:grid-cols-2">
       {briefing.relatedBriefings.map((rel) => (
         <a
-          href={`/briefings/${rel.slug}`}
+          href={`/briefings/${encodeURIComponent(rel.slug)}`}
           class="group rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
         >
           <div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">

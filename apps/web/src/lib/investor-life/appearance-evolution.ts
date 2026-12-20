@@ -1,3 +1,9 @@
+import {
+  deriveAgeStageCore,
+  resolveGenderFromState,
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+} from './avatar-birth-core.js';
 import { hashBirthUint as hashEvolutionUint } from './birth-backdrop.js';
 import { computeStateNetWorthMan, withParticle } from './era-context.js';
 import { deriveLifeStatusProfile, type StanceId } from './status-axes.js';
@@ -6,7 +12,6 @@ import type {
   AvatarCustomization,
   AvatarEyeStyleId,
   AvatarFaceDetailId,
-  AvatarGenderId,
   AvatarHairId,
   AvatarHairToneId,
   CareerId,
@@ -15,19 +20,7 @@ import type {
   LifeSimState,
 } from './types.js';
 
-export const UNIFORM_BABY_HAIR: AvatarHairId = 'short';
-export const UNIFORM_BABY_FACE: AvatarFaceDetailId = 'none';
-
-export function deriveAgeStageCore(age: number, bioAugmentLevel = 0): DioramaAgeStage {
-  if (bioAugmentLevel > 0 || age >= 100) return 'bio_longevity';
-  if (age <= 4) return 'baby';
-  if (age <= 12) return 'child';
-  if (age <= 19) return 'teen';
-  if (age <= 34) return 'young_adult';
-  if (age <= 49) return 'midlife';
-  if (age <= 64) return 'older_adult';
-  return 'senior';
-}
+export { deriveAgeStageCore, resolveGenderFromState, UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR };
 
 function pickBySeed<T>(items: readonly T[], seed: number, salt: number): T {
   return items[hashEvolutionUint(seed, salt) % items.length]!;
@@ -45,37 +38,42 @@ export function createInitialEvolvedAppearance(
   };
 }
 
-export function resolveGenderFromState(state: LifeSimState): AvatarGenderId {
-  if (state.profile.avatar?.gender === 'male' || state.profile.avatar?.gender === 'female') {
-    return state.profile.avatar.gender;
-  }
-  return hashEvolutionUint(state.profile.seed, 0x31d9) % 2 === 0 ? 'male' : 'female';
-}
-
 const parseMap = <K extends string>(s: string): Readonly<Partial<Record<K, string>>> =>
   Object.fromEntries(s.split('|').map((row) => row.split(':'))) as Partial<Record<K, string>>;
 
-const FACE_NOTE_LABELS = /*#__PURE__*/ parseMap<AvatarFaceDetailId>(
-  'glasses:둥근 안경|horn_glasses:뿔테 안경|half_rim:반무테 안경|sunglasses:선글라스|bandaid:반창고|hairpin:머리핀|hairband:단정한 머리띠|pearl_earrings:진주 귀걸이|hoop_earrings:링 귀걸이|drop_earrings:드롭 귀걸이|lip_tint:선명한 코랄 립|mustache:콧수염|beard:턱수염|goatee:단정한 염소수염|brow_scar:눈썹 흉터|ear_stud:이어 스터드|stubble:거친 수염자국|freckles:주근깨',
-);
+interface EvolutionNoteTables {
+  faceNoteLabels: Readonly<Partial<Record<AvatarFaceDetailId, string>>>;
+  hairNoteLabels: Readonly<Partial<Record<AvatarHairId, string>>>;
+  stageNoteTemplates: Readonly<
+    Partial<Record<DioramaAgeStage, readonly [string, 'iGa' | 'waGwa', string, string, string]>>
+  >;
+  childFaceNotes: Readonly<Record<string, string>>;
+}
 
-const HAIR_NOTE_LABELS = /*#__PURE__*/ parseMap<AvatarHairId>(
-  'pomade:포마드 머리|parted:가르마 머리|dandy:단정한 댄디컷|two_block:투블럭 머리|wolf:울프컷|comma:쉼표머리|curly:웨이브 머리|buzz:짧은 스포츠컷|slick_back:깔끔한 올백 머리|ivy_league:단정한 아이비리그컷|mullet:개성 있는 세미 울프컷|bob:단발 머리|long:긴 생머리|wavy_long:긴 웨이브 머리|ponytail:포니테일|half_up:반묶음 머리|bun:올림머리|twin_tails:양갈래 머리|braid:땋은 머리|pixie:짧은 숏컷|layered_c:자연스러운 C컬 레이어드|hime_cut:세련된 히메컷|low_chignon:단아한 쪽머리',
-);
+let cachedEvolutionNoteTables: EvolutionNoteTables | null = null;
 
-const STAGE_NOTE_TEMPLATES: Readonly<
-  Partial<Record<DioramaAgeStage, readonly [string, 'iGa' | 'waGwa', string, string, string]>>
-> = {
-  teen: ['청소년기에 들어서며 ', 'iGa', ' 돋보이는 인상이 잡혔다.', ' 스타일이 달라졌다.', '교복이 어울리는 모습으로 자랐다.'],
-  young_adult: ['청년기에 들어서며 ', 'waGwa', ' 함께 어른다운 분위기가 잡혔다.', ' 단장했다.', '성인다운 인상이 자리 잡았다.'],
-  midlife: ['중년에 들어서며 ', 'iGa', ' 자연스럽게 어울리게 됐다.', ' 차분해졌다.', '한결 단단한 인상이 자리 잡았다.'],
-};
-
-const CHILD_FACE_NOTES: Readonly<Record<string, string>> = {
-  '둥근 안경': '어린이가 되며 둥근 안경을 쓰기 시작했다.',
-  반창고: '어린이가 되며 볼에 반창고를 붙이고 뛰어다니기 시작했다.',
-  머리핀: '어린이가 되며 머리핀으로 단정하게 머리를 넘겼다.',
-};
+function getEvolutionNoteTables(): EvolutionNoteTables {
+  if (cachedEvolutionNoteTables) return cachedEvolutionNoteTables;
+  cachedEvolutionNoteTables = {
+    faceNoteLabels: parseMap<AvatarFaceDetailId>(
+      'glasses:둥근 안경|horn_glasses:뿔테 안경|half_rim:반무테 안경|sunglasses:선글라스|bandaid:반창고|hairpin:머리핀|hairband:단정한 머리띠|pearl_earrings:진주 귀걸이|hoop_earrings:링 귀걸이|drop_earrings:드롭 귀걸이|lip_tint:선명한 코랄 립|mustache:콧수염|beard:턱수염|goatee:단정한 염소수염|brow_scar:눈썹 흉터|ear_stud:이어 스터드|stubble:거친 수염자국|freckles:주근깨',
+    ),
+    hairNoteLabels: parseMap<AvatarHairId>(
+      'pomade:포마드 머리|parted:가르마 머리|dandy:단정한 댄디컷|two_block:투블럭 머리|wolf:울프컷|comma:쉼표머리|curly:웨이브 머리|buzz:짧은 스포츠컷|slick_back:깔끔한 올백 머리|ivy_league:단정한 아이비리그컷|mullet:개성 있는 세미 울프컷|bob:단발 머리|long:긴 생머리|wavy_long:긴 웨이브 머리|ponytail:포니테일|half_up:반묶음 머리|bun:올림머리|twin_tails:양갈래 머리|braid:땋은 머리|pixie:짧은 숏컷|layered_c:자연스러운 C컬 레이어드|hime_cut:세련된 히메컷|low_chignon:단아한 쪽머리',
+    ),
+    stageNoteTemplates: {
+      teen: ['청소년기에 들어서며 ', 'iGa', ' 돋보이는 인상이 잡혔다.', ' 스타일이 달라졌다.', '교복이 어울리는 모습으로 자랐다.'],
+      young_adult: ['청년기에 들어서며 ', 'waGwa', ' 함께 어른다운 분위기가 잡혔다.', ' 단장했다.', '성인다운 인상이 자리 잡았다.'],
+      midlife: ['중년에 들어서며 ', 'iGa', ' 자연스럽게 어울리게 됐다.', ' 차분해졌다.', '한결 단단한 인상이 자리 잡았다.'],
+    },
+    childFaceNotes: {
+      '둥근 안경': '어린이가 되며 둥근 안경을 쓰기 시작했다.',
+      반창고: '어린이가 되며 볼에 반창고를 붙이고 뛰어다니기 시작했다.',
+      머리핀: '어린이가 되며 머리핀으로 단정하게 머리를 넘겼다.',
+    },
+  };
+  return cachedEvolutionNoteTables;
+}
 
 function buildEvolutionSummaryNote(
   prev: EvolvedAppearanceState | undefined,
@@ -86,8 +84,10 @@ function buildEvolutionSummaryNote(
   const careerChanged = Boolean(prev && prev.careerKey !== next.careerKey);
   if (!stageChanged && !careerChanged) return undefined;
 
-  const faceWord = !prev || prev.faceDetail !== next.faceDetail ? FACE_NOTE_LABELS[next.faceDetail] : undefined;
-  const hairWord = !prev || prev.hair !== next.hair ? HAIR_NOTE_LABELS[next.hair] : undefined;
+  const { faceNoteLabels, hairNoteLabels, stageNoteTemplates, childFaceNotes } =
+    getEvolutionNoteTables();
+  const faceWord = !prev || prev.faceDetail !== next.faceDetail ? faceNoteLabels[next.faceDetail] : undefined;
+  const hairWord = !prev || prev.hair !== next.hair ? hairNoteLabels[next.hair] : undefined;
 
   if (stageChanged) {
     if (next.stage === 'bio_longevity') {
@@ -104,12 +104,12 @@ function buildEvolutionSummaryNote(
         : '장년에 접어들며 머리에 은은한 새치가 섞이기 시작했다.';
     }
     if (next.stage === 'child') {
-      if (faceWord && CHILD_FACE_NOTES[faceWord]) return CHILD_FACE_NOTES[faceWord];
+      if (faceWord && childFaceNotes[faceWord]) return childFaceNotes[faceWord];
       return hairWord
         ? `어린이가 되며 ${withParticle(hairWord, 'euroRo')} 자랐다.`
         : '어린이가 되며 또렷한 인상이 드러나기 시작했다.';
     }
-    const tpl = STAGE_NOTE_TEMPLATES[next.stage];
+    const tpl = stageNoteTemplates[next.stage];
     if (tpl) {
       const [prefix, facePart, faceEnd, hairEnd, fallbackEnd] = tpl;
       if (faceWord) return `${prefix}${withParticle(faceWord, facePart)}${faceEnd}`;

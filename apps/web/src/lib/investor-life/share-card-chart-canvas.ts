@@ -1,3 +1,4 @@
+import { computeNetWorthYScale } from '../../components/investor-life/investor-life-chart-geometry.js';
 import { drawRoundedRect } from '../share/web-share.js';
 import { formatKrwMan } from './birth.js';
 import type { NetWorthPoint } from './types.js';
@@ -90,15 +91,6 @@ export function drawFallbackPortrait(
   ctx.restore();
 }
 
-function transformShareChartVal(val: number, useLog: boolean): number {
-  return useLog ? (val < 0 ? -1 : 1) * Math.log10(1 + Math.abs(val) / 5000) : val;
-}
-
-const SHARE_LOG_POS_TICKS = [1, 2, 3, 5, 10, 20, 30, 40, 50, 100, 250, 500, 1000, 2500, 5000, 10000].map(
-  (eok) => eok * 10000,
-);
-const SHARE_LOG_MAJOR_EOK = [1, 10, 100, 1000, 10000, 5, 50, 250, 500, 2500, 5000];
-
 export function drawShareCardNetWorthChart(
   ctx: CanvasRenderingContext2D,
   params: {
@@ -130,84 +122,14 @@ export function drawShareCardNetWorthChart(
   const plotW = chartW - padL - padR;
   const plotH = chartH - padT - padB;
 
-  const allVals = history.flatMap((pt) => [
-    pt.netWorthMan,
-    Number.isFinite(pt.baselineNetWorthMan) ? pt.baselineNetWorthMan : 0,
-    0,
-  ]);
-  const minVal = Math.min(0, ...allVals);
-  const rawMax = Math.max(0, ...allVals);
-  const isAllNonPositive = rawMax <= 0 && minVal < 0;
-  const maxVal = isAllNonPositive ? 0 : Math.max(2000, rawMax);
-  // Parity with InvestorLifeChart: compress ultra-high net worth or deep debt (>= 15억) via signed pseudo-log
-  const useLog = Math.max(maxVal, Math.abs(minVal)) >= 150000;
-
-  let paddedMinT: number;
-  let paddedMaxT: number;
-  let rawTickCandidates: number[];
-  if (useLog) {
-    const logCands: number[] = [0];
-    if (minVal < -1000 && -5000 >= minVal * 1.1) logCands.push(-5000);
-    for (const v of SHARE_LOG_POS_TICKS) {
-      if (minVal < -1000 && v <= 10000000 && -v >= minVal * 1.1) logCands.push(-v);
-      if (!isAllNonPositive && v <= maxVal * 1.05) logCands.push(v);
-    }
-    if (minVal < -1000 && !logCands.some((v) => v < 0)) logCands.push(Math.round(minVal / 1000) * 1000);
-    if (!isAllNonPositive && maxVal > 100000000) logCands.push(Math.round(maxVal / 10000000) * 10000000);
-    const sorted = Array.from(new Set(logCands)).sort((a, b) => a - b);
-    const minT = transformShareChartVal(minVal, true);
-    const maxT = transformShareChartVal(maxVal, true);
-    const spanT = Math.max(1e-6, maxT - minT);
-    const minCandT = transformShareChartVal(sorted[0] ?? minVal, true);
-    const maxCandT = transformShareChartVal(sorted[sorted.length - 1] ?? maxVal, true);
-    paddedMinT = minVal < 0 ? Math.min(minT - spanT * 0.08, minCandT) : 0;
-    paddedMaxT = isAllNonPositive ? 0 : Math.max(maxT + spanT * 0.1, maxCandT);
-    const majorPresent = SHARE_LOG_MAJOR_EOK.flatMap((eok) => [eok * 10000, -eok * 10000]).filter((v) =>
-      sorted.includes(v),
-    );
-    rawTickCandidates = [
-      0,
-      ...(sorted[0]! < 0 ? [sorted[0]!] : []),
-      ...(sorted[sorted.length - 1]! > 0 ? [sorted[sorted.length - 1]!] : []),
-      ...majorPresent,
-      ...sorted,
-    ];
-  } else {
-    const magRef = isAllNonPositive ? Math.abs(minVal) : maxVal;
-    const posStep = magRef >= 10000 ? 5000 : magRef >= 4000 ? 2000 : magRef >= 1000 ? 1000 : magRef >= 200 ? 200 : 100;
-    const topTick = isAllNonPositive ? 0 : Math.round(maxVal / posStep) * posStep;
-    const negStep = minVal <= -5000 ? 5000 : minVal <= -1000 ? 1000 : minVal <= -200 ? 200 : 100;
-    const baseTick =
-      minVal < -1000 || (isAllNonPositive && minVal < 0)
-        ? Math.min(-negStep, Math.round(minVal / negStep) * negStep)
-        : 0;
-    const span = Math.max(posStep, maxVal - minVal);
-    paddedMinT = minVal < 0 ? Math.min(minVal - span * 0.08, baseTick) : 0;
-    paddedMaxT = isAllNonPositive ? 0 : Math.max(maxVal + span * 0.1, topTick);
-    const midNeg = baseTick < 0 ? Math.round(baseTick / 2 / negStep) * negStep : 0;
-    rawTickCandidates = isAllNonPositive
-      ? [0, baseTick, ...(midNeg < 0 ? [midNeg] : [])]
-      : minVal < -1000
-        ? [0, baseTick, topTick]
-        : [0, topTick, Math.round(topTick / 2 / posStep) * posStep];
-  }
-
-  const toX = (idx: number) =>
-    plotX + (history.length > 1 ? (idx / (history.length - 1)) * plotW : 0);
-  const ySpan = Math.max(1e-6, paddedMaxT - paddedMinT);
-  const toY = (val: number) =>
-    plotY + ((paddedMaxT - transformShareChartVal(val, useLog)) / ySpan) * plotH;
-
-  const keptTicks: number[] = [];
-  for (const cand of rawTickCandidates) {
-    if (keptTicks.includes(cand)) continue;
-    const cy = toY(cand);
-    const minGapPx = useLog ? (cand < 0 ? 16 : 20) : cand < 0 ? 12 : 18;
-    if (cand === 0 || keptTicks.every((k) => Math.abs(toY(k) - cy) >= minGapPx)) {
-      keptTicks.push(cand);
-    }
-  }
-  const gridTicks = keptTicks.sort((a, b) => a - b);
+  const { gridTicks, toX, toY, clampedZeroY, hasPositive, hasDeficit: hasNegative } =
+    computeNetWorthYScale(history, {
+      plotX,
+      plotY,
+      plotW,
+      plotH,
+      style: 'canvas',
+    });
 
   ctx.font = `500 10.5px ${sansFont}`;
   ctx.textAlign = 'right';
@@ -223,10 +145,7 @@ export function drawShareCardNetWorthChart(
     ctx.fillText(formatKrwMan(tick, { compact: true }), plotX - 8, gy + 3.5);
   }
 
-  const clampedZeroY = Math.min(plotY + plotH, Math.max(plotY, toY(0)));
   const canClip = typeof ctx.rect === 'function' && typeof ctx.clip === 'function';
-  const hasPositive = history.some((pt) => pt.netWorthMan > 0);
-  const hasNegative = history.some((pt) => pt.netWorthMan < 0);
   const traceSeries = (pick: (pt: NetWorthPoint) => number) => {
     ctx.beginPath();
     history.forEach((pt, idx) => {

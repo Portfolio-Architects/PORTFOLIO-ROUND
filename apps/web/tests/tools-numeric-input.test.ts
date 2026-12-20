@@ -116,5 +116,37 @@ describe('numeric-input helpers', () => {
     ).toEqual({ value: 0.0000005, text: '0.0000005' });
     expect(formatPlainDecimal(1e-7)).toBe('0.0000001');
     expect(formatPlainDecimal(1e21)).toBe('1000000000000000000000');
+    // Negative numbers rounding to zero must normalize to "0", never "-0"
+    expect(formatPlainDecimal(-0.001, 2)).toBe('0');
+    expect(formatPlainDecimal(-0, 2)).toBe('0');
+    // Non-finite options and inverted min/max bounds never produce NaN
+    expect(
+      commitNumericDraft('', { min: 100, max: 50, fallback: Number.NaN, decimals: Number.NaN }),
+    ).toEqual({ value: 50, text: '50' });
+    expect(
+      commitNumericDraft('75', { min: 100, max: 50, fallback: 60, decimals: 1 }),
+    ).toEqual({ value: 75, text: '75' });
+    // Extremely large decimals must cap safely instead of overflowing 10 ** decimals to Infinity/Infinity = NaN (RSI Cycle 57)
+    expect(
+      commitNumericDraft('12.345', { min: 0, max: 100, fallback: 0, decimals: 500 }),
+    ).toEqual({ value: 12.345, text: '12.345' });
+    expect(
+      commitNumericDraft('99.12345678901234', { min: 0, max: 100, fallback: 0, decimals: 1000 }),
+    ).toEqual({ value: 99.123456789012, text: '99.123456789012' });
+
+    // Non-string runtime inputs never crash and return null / fallback safely (Cycle 103)
+    expect(sanitizeNumericDraft(null as unknown as string, { allowDecimal: true })).toBeNull();
+    expect(sanitizeNumericDraft(123 as unknown as string, { allowDecimal: false })).toBeNull();
+    expect(parseNumericDraft(undefined as unknown as string)).toBeNull();
+    expect(commitNumericDraft(null as unknown as string, { min: 0, max: 100, fallback: 25 })).toEqual({
+      value: 25,
+      text: '25',
+    });
+
+    // Nullish options never crash sanitizeNumericDraft or commitNumericDraft (RSI Cycle 111)
+    expect(sanitizeNumericDraft('123', null as unknown as { allowDecimal: boolean })).toBe('123');
+    expect(
+      commitNumericDraft('42', null as unknown as { min: number; max: number; fallback: number }),
+    ).toEqual({ value: 0, text: '0' });
   });
 });

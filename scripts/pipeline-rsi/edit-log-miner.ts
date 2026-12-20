@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { sliceUtf16Safe } from '../../packages/pipeline/src/filter/url-safety.js';
 import {
   EditorialTasteProfileSchema,
   isWritingTasteAxis,
@@ -38,7 +39,14 @@ function shortHash(input: string, len = 8): string {
 }
 
 function normalizeCmp(text: string): string {
+  if (typeof text !== 'string') return '';
   return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function isTrivialPunctuationTypoDiff(before: string, after: string): boolean {
+  const collapse = (s: string) =>
+    (typeof s === 'string' ? s : '').replace(/,{2,}/g, ',').replace(/\s+/g, ' ').trim().toLowerCase();
+  return collapse(before) === collapse(after);
 }
 
 function mapDiffFieldToAxis(diff: EditDiffEntry): string | null {
@@ -46,14 +54,16 @@ function mapDiffFieldToAxis(diff: EditDiffEntry): string | null {
   if (diff.field === 'title') return 'title';
   if (diff.field === 'summary') return 'summary';
   if (diff.field === 'bodyMarkdown') {
-    const isSubheading =
-      /^#{2,3}\s+/.test(diff.before.trim()) || /^#{2,3}\s+/.test(diff.after.trim());
+    const before = typeof diff.before === 'string' ? diff.before.trim() : '';
+    const after = typeof diff.after === 'string' ? diff.after.trim() : '';
+    const isSubheading = /^#{2,3}\s+/.test(before) || /^#{2,3}\s+/.test(after);
     return isSubheading ? 'subheadings' : 'body_style';
   }
   return 'body_style';
 }
 
 function isUsableText(text: string): boolean {
+  if (typeof text !== 'string') return false;
   const clean = text.trim();
   if (!clean) return false;
   if (clean === '(비어 있음)' || clean === '(삭제됨)' || clean === '(새로 추가)') return false;
@@ -61,10 +71,12 @@ function isUsableText(text: string): boolean {
 }
 
 function stripHeadingHashes(text: string): string {
+  if (typeof text !== 'string') return '';
   return text.replace(/^#{1,6}\s+/, '').trim();
 }
 
 function stripLoneSurrogates(input: string): string {
+  if (typeof input !== 'string') return '';
   let out = '';
   for (let i = 0; i < input.length; i += 1) {
     const code = input.charCodeAt(i);
@@ -81,16 +93,46 @@ function stripLoneSurrogates(input: string): string {
   return out;
 }
 
+function normalizeEditDateYmd(raw?: string): string {
+  if (raw) {
+    const trimmed = raw.trim();
+    const ymdMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+    if (ymdMatch) {
+      const y = Number(ymdMatch[1]);
+      const m = Number(ymdMatch[2]);
+      const d = Number(ymdMatch[3]);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d) {
+        return trimmed.slice(0, 10);
+      }
+      return new Date().toISOString().slice(0, 10);
+    }
+    const parsed = Date.parse(trimmed);
+    if (Number.isFinite(parsed)) {
+      const dt = new Date(parsed);
+      const y = dt.getUTCFullYear();
+      if (y >= 1970 && y <= 2100) {
+        return dt.toISOString().slice(0, 10);
+      }
+    }
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
 function sanitizeEditText(raw: string, maxLen = 220): string {
-  // Strip lone UTF-16 surrogates, collapse fenced code blocks & newlines so external imports never bloat prompts
-  const wellFormed = stripLoneSurrogates(raw);
+  const safeRaw = typeof raw === 'string' ? raw : String(raw ?? '');
+  const safeMax = Number.isFinite(maxLen) ? Math.max(2, Math.floor(maxLen)) : 220;
+  // Strip lone UTF-16 surrogates, collapse fenced code blocks (including ~~~ and trailing unclosed fences) & newlines
+  const wellFormed = stripLoneSurrogates(safeRaw);
   const flat = wellFormed
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\r?\n+/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/(?:^|\r\n?|\n)[ \t]*(?:```|~~~)[\s\S]*$/, ' ')
+    .replace(/\r\n?|\n+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (flat.length <= maxLen) return flat;
-  return `${flat.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
+  if (flat.length <= safeMax) return flat;
+  return `${sliceUtf16Safe(flat, safeMax - 1).trimEnd()}…`;
 }
 
 function allocateUniqueRuleId(baseId: string, existingRuleIds: ReadonlySet<string>): string {
@@ -111,12 +153,17 @@ export function extractCandidatesFromEditLogs(
     includeProcessed?: boolean;
   } = {},
 ): EditLogMiningResult {
-  const source = options.source ?? 'injected';
-  const processedSet = options.includeProcessed
-    ? new Set<string>()
-    : new Set(state.processedEditLogIds);
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const safeLogs: readonly EditLogRecord[] = Array.isArray(logs)
+    ? logs.filter((l): l is EditLogRecord => Boolean(l && typeof l === 'object'))
+    : [];
+  const source = safeOptions.source ?? 'injected';
+  const processedIds: readonly string[] = Array.isArray(state?.processedEditLogIds)
+    ? state.processedEditLogIds
+    : [];
+  const processedSet = safeOptions.includeProcessed ? new Set<string>() : new Set(processedIds);
 
-  const unprocessedLogs = logs.filter((log) => !processedSet.has(log.id));
+  const unprocessedLogs = safeLogs.filter((log) => !processedSet.has(log.id));
 
   const existingChoiceKeys = new Set<string>(
     profile.choiceLog.map((c) => `${c.axis}::${normalizeCmp(c.chosen)}`),
@@ -139,11 +186,13 @@ export function extractCandidatesFromEditLogs(
   >();
 
   for (const log of unprocessedLogs) {
-    const date = (log.createdAt || new Date().toISOString()).slice(0, 10);
+    const date = normalizeEditDateYmd(log.createdAt);
     const editReason = log.editReason ? sanitizeEditText(log.editReason, 160) || undefined : undefined;
     const safeTopic = sanitizeEditText(log.title || log.slug, 120) || log.slug;
-    for (let idx = 0; idx < log.diffs.length; idx += 1) {
-      const diff = log.diffs[idx]!;
+    const diffs = Array.isArray(log.diffs) ? log.diffs : [];
+    for (let idx = 0; idx < diffs.length; idx += 1) {
+      const diff = diffs[idx];
+      if (!diff || typeof diff !== 'object') continue;
       const axis = mapDiffFieldToAxis(diff);
       if (!axis) continue;
 
@@ -151,6 +200,7 @@ export function extractCandidatesFromEditLogs(
       const rawAfter = sanitizeEditText(stripHeadingHashes(diff.after), 220);
       if (!isUsableText(rawBefore) || !isUsableText(rawAfter)) continue;
       if (normalizeCmp(rawBefore) === normalizeCmp(rawAfter)) continue;
+      if (isTrivialPunctuationTypoDiff(rawBefore, rawAfter)) continue;
 
       const allowLengthHeuristic = !editReason || LENGTH_REASON_HINT_RE.test(editReason);
       const matchedPattern =
@@ -316,7 +366,7 @@ export function extractCandidatesFromEditLogs(
 
   return {
     source,
-    totalLogsScanned: logs.length,
+    totalLogsScanned: safeLogs.length,
     unprocessedLogsCount: unprocessedLogs.length,
     unprocessedLogIds: unprocessedLogs.map((l) => l.id),
     choiceCandidates,
@@ -342,8 +392,11 @@ export function applyEditCandidatesToTasteProfile(
   mining: EditLogMiningResult,
   options: { promoteReady?: boolean; today?: string } = {},
 ): ApplyEditCandidatesResult {
-  const today = options.today ?? new Date().toISOString().slice(0, 10);
-  const promoteReady = options.promoteReady ?? false;
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const today =
+    (typeof safeOptions.today === 'string' && safeOptions.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
+  const promoteReady = safeOptions.promoteReady ?? false;
 
   const nextProfile: EditorialTasteProfile = structuredClone(profile);
   const nextState: PipelineRsiState = structuredClone(state);
@@ -487,15 +540,18 @@ export function promoteTasteHypotheses(
   profile: EditorialTasteProfile,
   options: { id?: string; allReady?: boolean; userConfirmed?: boolean; today?: string } = {},
 ): PromoteHypothesisResult {
-  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const today =
+    (typeof safeOptions.today === 'string' && safeOptions.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
   const next = structuredClone(profile);
   const existingRuleIds = new Set(next.confirmedRules.map((r) => r.id));
   const promoted: ConfirmedTasteRule[] = [];
 
   const targetIds = new Set<string>();
-  if (options.id) {
-    targetIds.add(options.id.trim());
-  } else if (options.allReady) {
+  if (typeof safeOptions.id === 'string' && safeOptions.id.trim()) {
+    targetIds.add(safeOptions.id.trim());
+  } else if (safeOptions.allReady) {
     for (const h of next.activeHypotheses) {
       if (h.evidenceCount >= next.promotionThreshold) {
         targetIds.add(h.id);
@@ -517,7 +573,7 @@ export function promoteTasteHypotheses(
       rule: hyp.hypothesis,
       evidenceCount: hyp.evidenceCount,
       promotedAt: today,
-      ...(options.userConfirmed ? { userConfirmed: true } : {}),
+      ...(safeOptions.userConfirmed ? { userConfirmed: true } : {}),
     };
     next.confirmedRules.push(rule);
     existingRuleIds.add(ruleId);
@@ -550,8 +606,12 @@ export function compressTasteProfile(
   profile: EditorialTasteProfile,
   options: { maxChoices?: number; today?: string } = {},
 ): CompressTasteProfileResult {
-  const maxChoices = Math.max(4, options.maxChoices ?? 14);
-  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const rawMax = safeOptions.maxChoices ?? 14;
+  const maxChoices = Number.isFinite(rawMax) ? Math.max(4, Math.floor(rawMax)) : 14;
+  const today =
+    (typeof safeOptions.today === 'string' && safeOptions.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
   const next = structuredClone(profile);
 
   // Deduplicate choiceLog keeping newest occurrence
@@ -568,10 +628,13 @@ export function compressTasteProfile(
 
   let kept = deduped;
   if (deduped.length > maxChoices) {
-    // Prioritize writing-axis entries first, then newest non-writing entries to fill remaining slots
+    // Prioritize writing-axis entries (>=85% share) while preserving newest non-writing UI taste anchors
     const writing = deduped.filter((c) => isWritingTasteAxis(c.axis));
     const nonWriting = deduped.filter((c) => !isWritingTasteAxis(c.axis));
-    const keptWriting = writing.slice(-maxChoices);
+    const reservedNonWriting =
+      nonWriting.length > 0 ? Math.min(nonWriting.length, Math.max(1, Math.floor(maxChoices * 0.15))) : 0;
+    const writingCap = Math.max(1, maxChoices - reservedNonWriting);
+    const keptWriting = writing.slice(-writingCap);
     const remainingSlots = Math.max(0, maxChoices - keptWriting.length);
     const keptNonWriting = remainingSlots > 0 ? nonWriting.slice(-remainingSlots) : [];
     const keptSet = new Set<TasteChoiceEntry>([...keptWriting, ...keptNonWriting]);

@@ -23,13 +23,6 @@ export function hasExternalEventCopyManifest(): boolean {
   return isManifestValid(EVENT_COPY_ASSET_URL, EVENT_COPY_EXPECTED_COUNT);
 }
 
-export function getEventCopyManifestMeta(): { url: string; expectedCount: number } {
-  return {
-    url: EVENT_COPY_ASSET_URL,
-    expectedCount: EVENT_COPY_EXPECTED_COUNT,
-  };
-}
-
 export function hasLoadedEventCopyTable(): boolean {
   return loadedTable !== null;
 }

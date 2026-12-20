@@ -178,13 +178,17 @@ function compareRecency(a: LinkableBriefingCandidate, b: LinkableBriefingCandida
   const aPin = a.isPinned ? 1 : 0;
   const bPin = b.isPinned ? 1 : 0;
   if (aPin !== bPin) return bPin - aPin;
-  const pubCmp = (b.publishedAt || '').localeCompare(a.publishedAt || '');
+  const aPub = typeof a.publishedAt === 'string' ? a.publishedAt : '';
+  const bPub = typeof b.publishedAt === 'string' ? b.publishedAt : '';
+  const pubCmp = bPub.localeCompare(aPub);
   if (pubCmp !== 0) return pubCmp;
-  return a.slug.localeCompare(b.slug);
+  const aSlug = typeof a.slug === 'string' ? a.slug : '';
+  const bSlug = typeof b.slug === 'string' ? b.slug : '';
+  return aSlug.localeCompare(bSlug);
 }
 
 export function getInteractiveHubCard(id: InteractiveHubId): InteractiveHubCard {
-  return HUB_BY_ID.get(id)!;
+  return HUB_BY_ID.get(id) ?? INTERACTIVE_HUB_CARDS[0]!;
 }
 
 export function scoreBriefingForHub(
@@ -192,11 +196,13 @@ export function scoreBriefingForHub(
   hubId: InteractiveHubId,
 ): number {
   const compiled = COMPILED_HUB_KEYWORDS.get(hubId);
-  if (!compiled) return 0;
+  if (!compiled || !briefing) return 0;
 
-  const titleLower = (briefing.title || '').toLowerCase();
-  const summaryLower = (briefing.summary || '').toLowerCase();
-  const bodyAndSlugLower = `${briefing.bodyMarkdown || ''} ${briefing.slug || ''}`.toLowerCase();
+  const titleLower = (typeof briefing.title === 'string' ? briefing.title : '').toLowerCase();
+  const summaryLower = (typeof briefing.summary === 'string' ? briefing.summary : '').toLowerCase();
+  const bodyStr = typeof briefing.bodyMarkdown === 'string' ? briefing.bodyMarkdown : '';
+  const slugStr = typeof briefing.slug === 'string' ? briefing.slug : '';
+  const bodyAndSlugLower = `${bodyStr} ${slugStr}`.toLowerCase();
 
   let score = 0;
   for (const kw of compiled) {
@@ -211,36 +217,57 @@ export function scoreBriefingForHub(
   return score;
 }
 
+function resolvePositiveLimit(limit: number, fallback: number, max?: number): number {
+  const base = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : fallback;
+  return max !== undefined ? Math.min(max, base) : base;
+}
+
 export function rankBriefingsForHub<T extends LinkableBriefingCandidate>(
   candidates: readonly T[],
   hubId: InteractiveHubId,
   limit = 4,
 ): T[] {
-  const safeLimit = Math.max(1, limit);
-  const scored = candidates.map((item) => ({
-    item,
-    score: scoreBriefingForHub(item, hubId),
-  }));
+  if (!Array.isArray(candidates)) return [];
+  const safeLimit = resolvePositiveLimit(limit, 4);
+  const scored = candidates
+    .filter((item) => Boolean(item) && typeof item.slug === 'string' && item.slug.trim().length > 0)
+    .map((item) => ({
+      item,
+      score: scoreBriefingForHub(item, hubId),
+    }));
 
   scored.sort((a, b) => {
     if (a.score !== b.score) return b.score - a.score;
     return compareRecency(a.item, b.item);
   });
 
-  return scored.slice(0, safeLimit).map((entry) => entry.item);
+  const picked: T[] = [];
+  const seenSlugs = new Set<string>();
+  for (const entry of scored) {
+    const slug = entry.item.slug.trim();
+    if (seenSlugs.has(slug)) continue;
+    seenSlugs.add(slug);
+    picked.push(entry.item);
+    if (picked.length >= safeLimit) break;
+  }
+  return picked;
 }
 
 export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
   candidates: readonly T[],
   limit = 6,
 ): T[] {
-  const safeLimit = Math.max(1, limit);
-  const taxRanked = candidates
+  if (!Array.isArray(candidates)) return [];
+  const safeLimit = resolvePositiveLimit(limit, 6);
+  const validCandidates = candidates.filter(
+    (item) => Boolean(item) && typeof item.slug === 'string' && item.slug.trim().length > 0,
+  );
+  const taxRanked = validCandidates
     .map((item) => ({ item, score: scoreBriefingForHub(item, 'us-stock-tax') }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
 
-  const accountRanked = candidates
+  const accountRanked = validCandidates
     .map((item) => ({ item, score: scoreBriefingForHub(item, 'tax-saving-accounts') }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
@@ -248,8 +275,9 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
   const picked: T[] = [];
   const seenSlugs = new Set<string>();
   const tryPush = (item: T | undefined) => {
-    if (!item || seenSlugs.has(item.slug) || picked.length >= safeLimit) return false;
-    seenSlugs.add(item.slug);
+    const slug = item?.slug?.trim() ?? '';
+    if (!item || !slug || seenSlugs.has(slug) || picked.length >= safeLimit) return false;
+    seenSlugs.add(slug);
     picked.push(item);
     return true;
   };
@@ -270,7 +298,7 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
   }
 
   if (picked.length < safeLimit) {
-    const recencyFallback = [...candidates].sort(compareRecency);
+    const recencyFallback = [...validCandidates].sort(compareRecency);
     for (const item of recencyFallback) {
       tryPush(item);
       if (picked.length >= safeLimit) break;
@@ -284,11 +312,12 @@ export function selectContextualHubsForBriefing(
   briefing: LinkableBriefingCandidate,
   limit = 2,
 ): InteractiveHubCard[] {
-  const safeLimit = Math.max(1, Math.min(INTERACTIVE_HUB_CARDS.length, limit));
-  const scored = INTERACTIVE_HUB_CARDS.map((card) => ({
+  const safeLimit = resolvePositiveLimit(limit, 2, INTERACTIVE_HUB_CARDS.length);
+  const scored = INTERACTIVE_HUB_CARDS.map((card, index) => ({
     card,
+    index,
     score: scoreBriefingForHub(briefing, card.id),
-  })).sort((a, b) => b.score - a.score);
+  })).sort((a, b) => b.score - a.score || a.index - b.index);
 
   const selected: InteractiveHubCard[] = [];
   const seen = new Set<InteractiveHubId>();
@@ -301,9 +330,9 @@ export function selectContextualHubsForBriefing(
   }
 
   const isKoreaOrMacroDefault =
-    briefing.sectorCode === 'macro_shift' ||
-    briefing.marketScope === 'KR' ||
-    briefing.marketScope === 'GLOBAL';
+    briefing?.sectorCode === 'macro_shift' ||
+    briefing?.marketScope === 'KR' ||
+    briefing?.marketScope === 'GLOBAL';
   const fallbackOrder: readonly InteractiveHubId[] = isKoreaOrMacroDefault
     ? ['tax-saving-accounts', 'investor-life', 'us-stock-tax']
     : ['us-stock-tax', 'investor-life', 'tax-saving-accounts'];
@@ -320,7 +349,12 @@ export function selectContextualHubsForBriefing(
 }
 
 function collectMatchedKeywords(briefing: LinkableBriefingCandidate): Set<string> {
-  const textLower = `${briefing.title || ''} ${briefing.summary || ''} ${briefing.bodyMarkdown || ''} ${briefing.slug || ''}`.toLowerCase();
+  if (!briefing) return new Set<string>();
+  const titleStr = typeof briefing.title === 'string' ? briefing.title : '';
+  const summaryStr = typeof briefing.summary === 'string' ? briefing.summary : '';
+  const bodyStr = typeof briefing.bodyMarkdown === 'string' ? briefing.bodyMarkdown : '';
+  const slugStr = typeof briefing.slug === 'string' ? briefing.slug : '';
+  const textLower = `${titleStr} ${summaryStr} ${bodyStr} ${slugStr}`.toLowerCase();
   const matched = new Set<string>();
   for (const list of COMPILED_HUB_KEYWORDS.values()) {
     for (const kw of list) {
@@ -350,15 +384,21 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
   candidates: readonly T[],
   limit = 4,
 ): T[] {
-  const safeLimit = Math.max(1, limit);
+  if (!current || !Array.isArray(candidates)) return [];
+  const safeLimit = resolvePositiveLimit(limit, 4);
   const currentKeywords = collectMatchedKeywords(current);
   const currentPrimaryHub = resolvePrimaryHub(current);
 
   const scored: Array<{ item: T; score: number }> = [];
+  const currentSlug = typeof current.slug === 'string' ? current.slug.trim() : '';
+  const seenSlugs = new Set<string>(currentSlug ? [currentSlug] : []);
 
   for (const candidate of candidates) {
+    if (!candidate) continue;
     if (current.id && candidate.id && candidate.id === current.id) continue;
-    if (candidate.slug === current.slug) continue;
+    const candSlug = typeof candidate.slug === 'string' ? candidate.slug.trim() : '';
+    if (!candSlug || seenSlugs.has(candSlug)) continue;
+    seenSlugs.add(candSlug);
 
     const sameSector = candidate.sectorCode === current.sectorCode;
     let sharedKeywordCount = 0;

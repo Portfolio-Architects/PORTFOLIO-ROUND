@@ -1,16 +1,25 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  formatSignedPct,
-  formatStockPrice,
-  type StockChartPoint,
-  type StockChartRange,
-  type StockChartSnapshot,
+import type {
+  StockChartPoint,
+  StockChartRange,
+  StockChartSnapshot,
 } from '../lib/stock-chart.js';
 import {
   fetchClientStockChart,
   getClientCachedStockChart,
   seedClientStockChartCache,
 } from '../lib/stock-chart-client-cache.js';
+import {
+  computeStockRsiGeometry,
+  directionTextClass,
+  formatCompactAxisPrice,
+  formatDisplayDate,
+  formatSignedPct,
+  formatStockPrice,
+  formatVolume,
+  RANGE_OPTIONS,
+  rsiTone,
+} from '../lib/stock-rsi-geometry.js';
 
 interface StockRsiChartProps {
   tvSymbol: string;
@@ -19,76 +28,6 @@ interface StockRsiChartProps {
   compact?: boolean;
   hideCompanyIdentity?: boolean;
   noticeText?: string;
-}
-
-const RANGE_OPTIONS: Array<{ value: StockChartRange; label: string; tradingDays: number }> = [
-  { value: '1m', label: '1개월', tradingDays: 22 },
-  { value: '3m', label: '3개월', tradingDays: 65 },
-  { value: '6m', label: '6개월', tradingDays: 130 },
-  { value: '1y', label: '1년', tradingDays: 260 },
-];
-
-function directionTextClass(dir: 'up' | 'down' | 'flat'): string {
-  if (dir === 'up') return 'text-[var(--semantic-pressure)]';
-  if (dir === 'down') return 'text-[var(--sector-cobalt)]';
-  return 'text-[var(--ink-muted)]';
-}
-
-function rsiTone(rsi: number | null): { label: string; badgeClass: string } {
-  if (rsi === null) {
-    return {
-      label: '-',
-      badgeClass: 'border-[var(--border-hairline)] bg-[var(--surface-recessed)] text-[var(--ink-muted)]',
-    };
-  }
-  if (rsi >= 70) {
-    return {
-      label: '과매수',
-      badgeClass:
-        'border-[color-mix(in_srgb,var(--semantic-pressure)_35%,transparent)] bg-[color-mix(in_srgb,var(--semantic-pressure)_10%,transparent)] text-[var(--semantic-pressure)]',
-    };
-  }
-  if (rsi <= 30) {
-    return {
-      label: '과매도',
-      badgeClass:
-        'border-[color-mix(in_srgb,var(--sector-cobalt)_35%,transparent)] bg-[color-mix(in_srgb,var(--sector-cobalt)_10%,transparent)] text-[var(--sector-cobalt)]',
-    };
-  }
-  return {
-    label: '중립',
-    badgeClass: 'border-[var(--border-hairline)] bg-[var(--surface-recessed)] text-[var(--ink-secondary)]',
-  };
-}
-
-function formatCompactAxisPrice(price: number, currency: string): string {
-  const cur = (currency || 'USD').toUpperCase();
-  if (cur === 'KRW' || cur === 'JPY') {
-    return Math.round(price).toLocaleString('en-US');
-  }
-  if (price >= 100) {
-    return price.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
-  }
-  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function formatDisplayDate(isoDate: string): string {
-  return isoDate.replace(/-/g, '.');
-}
-
-function formatAxisDate(isoDate: string, range: StockChartRange): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  if (range === '1y') return `${parts[0]!.slice(2)}.${parts[1]}`;
-  return `${parts[1]}.${parts[2]}`;
-}
-
-function formatVolume(vol: number): string {
-  if (!Number.isFinite(vol) || vol <= 0) return '-';
-  if (vol >= 1e9) return `${(vol / 1e9).toFixed(2)}B`;
-  if (vol >= 1e6) return `${(vol / 1e6).toFixed(2)}M`;
-  if (vol >= 1e3) return `${Math.round(vol / 1e3).toLocaleString('en-US')}K`;
-  return Math.round(vol).toLocaleString('en-US');
 }
 
 export function StockRsiChart({
@@ -113,6 +52,9 @@ export function StockRsiChart({
 
   useEffect(() => {
     let cancelled = false;
+    const normalizedSymbol = tvSymbol.trim().toUpperCase();
+    const matchesCurrentSymbol = (snap: StockChartSnapshot | null | undefined) =>
+      Boolean(snap && snap.tvSymbol.trim().toUpperCase() === normalizedSymbol);
 
     const revalidateInBackground = () => {
       void fetchClientStockChart(tvSymbol, { refresh: true }).then((fresh) => {
@@ -122,8 +64,10 @@ export function StockRsiChart({
       });
     };
 
-    if (initialSnapshot) {
+    if (initialSnapshot && matchesCurrentSymbol(initialSnapshot)) {
       seedClientStockChartCache(initialSnapshot);
+      setSnapshot(initialSnapshot);
+      setError(false);
       setLoading(false);
       if (initialSnapshot.stale) {
         revalidateInBackground();
@@ -146,6 +90,9 @@ export function StockRsiChart({
       };
     }
 
+    if (!matchesCurrentSymbol(snapshotRef.current)) {
+      setSnapshot(null);
+    }
     setError(false);
     setLoading(true);
     void fetchClientStockChart(tvSymbol, { refresh: false }).then((data) => {
@@ -158,7 +105,7 @@ export function StockRsiChart({
           revalidateInBackground();
         }
       } else {
-        if (!snapshotRef.current) setError(true);
+        if (!matchesCurrentSymbol(snapshotRef.current)) setError(true);
         setLoading(false);
       }
     });
@@ -234,97 +181,21 @@ export function StockRsiChart({
   const totalHeight = rsiTop + rsiHeight + xAxisHeight;
   const plotWidth = Math.max(120, svgWidth - padLeft - padRight);
 
-  const chartGeometry = useMemo(() => {
-    if (visiblePoints.length < 2) return null;
-
-    let minVal = Infinity;
-    let maxVal = -Infinity;
-    for (const p of visiblePoints) {
-      if (p.close < minVal) minVal = p.close;
-      if (p.close > maxVal) maxVal = p.close;
-      if (p.ma20 !== null) {
-        if (p.ma20 < minVal) minVal = p.ma20;
-        if (p.ma20 > maxVal) maxVal = p.ma20;
-      }
-    }
-    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return null;
-    const span = maxVal - minVal;
-    const pad = span > 0 ? span * 0.1 : Math.max(1, maxVal * 0.05);
-    const yMin = Math.max(0, minVal - pad);
-    const yMax = maxVal + pad;
-    const yRange = Math.max(1e-6, yMax - yMin);
-
-    const xAt = (idx: number) =>
-      padLeft + (visiblePoints.length > 1 ? (idx / (visiblePoints.length - 1)) * plotWidth : plotWidth / 2);
-    const yPrice = (val: number) => padTop + (1 - (val - yMin) / yRange) * priceHeight;
-    const yRsi = (val: number) => rsiTop + (1 - Math.max(0, Math.min(100, val)) / 100) * rsiHeight;
-
-    const priceCoords = visiblePoints.map((p, idx) => ({
-      x: xAt(idx),
-      y: yPrice(p.close),
-    }));
-    const pricePath = priceCoords
-      .map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
-      .join(' ');
-    const areaPath = `${pricePath} L${priceCoords[priceCoords.length - 1]!.x.toFixed(1)},${(padTop + priceHeight).toFixed(1)} L${priceCoords[0]!.x.toFixed(1)},${(padTop + priceHeight).toFixed(1)} Z`;
-
-    const maSegments: string[] = [];
-    let maOpen = false;
-    for (let i = 0; i < visiblePoints.length; i += 1) {
-      const ma = visiblePoints[i]!.ma20;
-      if (ma === null) {
-        maOpen = false;
-        continue;
-      }
-      const cmd = maOpen ? 'L' : 'M';
-      maSegments.push(`${cmd}${xAt(i).toFixed(1)},${yPrice(ma).toFixed(1)}`);
-      maOpen = true;
-    }
-    const maPath = maSegments.join(' ');
-
-    const rsiSegments: string[] = [];
-    let rsiOpen = false;
-    for (let i = 0; i < visiblePoints.length; i += 1) {
-      const r = visiblePoints[i]!.rsi14;
-      if (r === null) {
-        rsiOpen = false;
-        continue;
-      }
-      const cmd = rsiOpen ? 'L' : 'M';
-      rsiSegments.push(`${cmd}${xAt(i).toFixed(1)},${yRsi(r).toFixed(1)}`);
-      rsiOpen = true;
-    }
-    const rsiPath = rsiSegments.join(' ');
-
-    const priceTicks = [0, 0.33, 0.67, 1].map((frac) => {
-      const val = yMax - frac * yRange;
-      return { val, y: padTop + frac * priceHeight };
-    });
-
-    const tickCount = svgWidth < 460 ? 4 : 5;
-    const dateTicks: Array<{ idx: number; x: number; label: string }> = [];
-    for (let t = 0; t < tickCount; t += 1) {
-      const idx = Math.round((t / (tickCount - 1)) * (visiblePoints.length - 1));
-      if (dateTicks.some((existing) => existing.idx === idx)) continue;
-      dateTicks.push({
-        idx,
-        x: xAt(idx),
-        label: formatAxisDate(visiblePoints[idx]!.date, range),
-      });
-    }
-
-    return {
-      xAt,
-      yPrice,
-      yRsi,
-      pricePath,
-      areaPath,
-      maPath,
-      rsiPath,
-      priceTicks,
-      dateTicks,
-    };
-  }, [padLeft, padTop, plotWidth, priceHeight, range, rsiHeight, rsiTop, svgWidth, visiblePoints]);
+  const chartGeometry = useMemo(
+    () =>
+      computeStockRsiGeometry({
+        visiblePoints,
+        padLeft,
+        padTop,
+        plotWidth,
+        priceHeight,
+        rsiTop,
+        rsiHeight,
+        svgWidth,
+        range,
+      }),
+    [padLeft, padTop, plotWidth, priceHeight, range, rsiHeight, rsiTop, svgWidth, visiblePoints],
+  );
 
   const handlePointer = (clientX: number, rect: DOMRect) => {
     if (visiblePoints.length < 2) return;

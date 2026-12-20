@@ -4,6 +4,7 @@ import { DEFAULT_SECTORS } from '@second-order/shared';
 import type { TriggerPattern } from '@second-order/shared';
 import type { RawCollectedItem } from '../collectors/types.js';
 import { resolveWorkspaceRoot } from '../env.js';
+import { sliceUtf16Safe } from '../filter/url-safety.js';
 import {
   formatTasteProfileForPrompt,
   loadEditorialTasteProfile,
@@ -63,7 +64,9 @@ export function loadEditorialRulesFromAgentsMd(workspaceRoot?: string): string {
     if (!fs.existsSync(agentsPath)) return '';
     const raw = fs.readFileSync(agentsPath, 'utf-8').trim();
     if (!raw) return '';
-    return raw.length > MAX_EDITORIAL_RULES_CHARS ? raw.slice(0, MAX_EDITORIAL_RULES_CHARS) : raw;
+    return raw.length > MAX_EDITORIAL_RULES_CHARS
+      ? sliceUtf16Safe(raw, MAX_EDITORIAL_RULES_CHARS)
+      : raw;
   } catch {
     return '';
   }
@@ -165,12 +168,19 @@ ${SECTOR_GUIDE}
 }`;
 
 export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions = {}): string {
+  const safeOptions: BuildSystemPromptOptions = options && typeof options === 'object' ? options : {};
   const sections: string[] = [SECOND_ORDER_SYSTEM_PROMPT];
 
+  const rawRulesText =
+    safeOptions.editorialRulesMarkdown !== undefined
+      ? typeof safeOptions.editorialRulesMarkdown === 'string'
+        ? safeOptions.editorialRulesMarkdown.trim()
+        : ''
+      : loadEditorialRulesFromAgentsMd(safeOptions.workspaceRoot);
   const rulesText =
-    options.editorialRulesMarkdown !== undefined
-      ? options.editorialRulesMarkdown.trim()
-      : loadEditorialRulesFromAgentsMd(options.workspaceRoot);
+    rawRulesText.length > MAX_EDITORIAL_RULES_CHARS
+      ? sliceUtf16Safe(rawRulesText, MAX_EDITORIAL_RULES_CHARS)
+      : rawRulesText;
 
   if (rulesText) {
     sections.push(
@@ -182,25 +192,32 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
   }
 
   const tasteProfile =
-    options.tasteProfile !== undefined
-      ? options.tasteProfile
-      : loadEditorialTasteProfile(options.workspaceRoot);
+    safeOptions.tasteProfile !== undefined
+      ? safeOptions.tasteProfile
+      : loadEditorialTasteProfile(safeOptions.workspaceRoot);
 
   if (tasteProfile) {
     const formattedProfile = formatTasteProfileForPrompt(tasteProfile, {
-      axisScope: options.tasteAxisScope ?? 'writing_first',
+      axisScope: safeOptions.tasteAxisScope ?? 'writing_first',
     });
     if (formattedProfile) {
       sections.push(formattedProfile);
     }
   }
 
-  const published = (options.tasteFeedback?.recentPublished ?? [])
-    .filter((item) => item.title.trim().length > 0)
+  const rawPublished: readonly PublishedTasteExample[] = Array.isArray(
+    safeOptions.tasteFeedback?.recentPublished,
+  )
+    ? safeOptions.tasteFeedback.recentPublished
+    : [];
+  const published = rawPublished
+    .filter((item): item is PublishedTasteExample => Boolean(item && typeof item.title === 'string' && item.title.trim().length > 0))
     .slice(0, 8);
   if (published.length > 0) {
     const lines = published.map((item) =>
-      item.sectorCode ? `- [${item.sectorCode}] ${item.title.trim()}` : `- ${item.title.trim()}`,
+      typeof item.sectorCode === 'string' && item.sectorCode.trim()
+        ? `- [${item.sectorCode.trim()}] ${item.title.trim()}`
+        : `- ${item.title.trim()}`,
     );
     sections.push(
       [
@@ -210,12 +227,17 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
     );
   }
 
-  const archived = (options.tasteFeedback?.recentArchived ?? [])
-    .filter((item) => item.title.trim().length > 0)
+  const rawArchived: readonly ArchivedTasteExample[] = Array.isArray(
+    safeOptions.tasteFeedback?.recentArchived,
+  )
+    ? safeOptions.tasteFeedback.recentArchived
+    : [];
+  const archived = rawArchived
+    .filter((item): item is ArchivedTasteExample => Boolean(item && typeof item.title === 'string' && item.title.trim().length > 0))
     .slice(0, 5);
   if (archived.length > 0) {
     const lines = archived.map((item) => {
-      const note = item.editorNote?.trim();
+      const note = typeof item.editorNote === 'string' ? item.editorNote.trim() : '';
       return note ? `- ${item.title.trim()} (폐기 메모: ${note})` : `- ${item.title.trim()}`;
     });
     sections.push(
@@ -226,8 +248,13 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
     );
   }
 
-  const editDiffs = (options.tasteFeedback?.recentEditDiffs ?? [])
-    .filter((item) => Array.isArray(item.diffs) && item.diffs.length > 0)
+  const rawEditDiffs: readonly EditDiffTasteExample[] = Array.isArray(
+    safeOptions.tasteFeedback?.recentEditDiffs,
+  )
+    ? safeOptions.tasteFeedback.recentEditDiffs
+    : [];
+  const editDiffs = rawEditDiffs
+    .filter((item): item is EditDiffTasteExample => Boolean(item && Array.isArray(item.diffs) && item.diffs.length > 0))
     .slice(0, 6);
   if (editDiffs.length > 0) {
     const MAX_EDIT_DIFF_BLOCK_CHARS = 1800;
@@ -235,20 +262,27 @@ export function buildSecondOrderSystemPrompt(options: BuildSystemPromptOptions =
       '[운영자가 발행 글을 직접 고친 최신 수정 기록 (Before → After — 최우선 문체 신호로 반영)]';
     const entryLines: string[] = [];
     for (const entry of editDiffs) {
-      const titleLabel = (entry.title || entry.slug).trim();
-      const reason = entry.editReason?.trim();
+      const rawTitle = typeof entry.title === 'string' ? entry.title : '';
+      const rawSlug = typeof entry.slug === 'string' ? entry.slug : '';
+      const titleLabel = (rawTitle || rawSlug).trim();
+      const reason = typeof entry.editReason === 'string' ? entry.editReason.trim() : '';
       const topLine = reason ? `- [${titleLabel}] (수정 메모: ${reason})` : `- [${titleLabel}]`;
       const pairLines = entry.diffs
+        .filter((d): d is EditDiffPair => Boolean(d && typeof d === 'object'))
         .slice(0, 3)
-        .map((d) => `  · ${d.label}: "${d.before}" → "${d.after}"`);
-      entryLines.push([topLine, ...pairLines].join('\n'));
+        .map((d) => `  · ${String(d.label ?? '')}: "${String(d.before ?? '')}" → "${String(d.after ?? '')}"`);
+      if (pairLines.length > 0) {
+        entryLines.push([topLine, ...pairLines].join('\n'));
+      }
     }
-    const block = [header, ...entryLines].join('\n');
-    sections.push(
-      block.length > MAX_EDIT_DIFF_BLOCK_CHARS
-        ? `${block.slice(0, MAX_EDIT_DIFF_BLOCK_CHARS - 1).trimEnd()}…`
-        : block,
-    );
+    if (entryLines.length > 0) {
+      const block = [header, ...entryLines].join('\n');
+      sections.push(
+        block.length > MAX_EDIT_DIFF_BLOCK_CHARS
+          ? `${sliceUtf16Safe(block, MAX_EDIT_DIFF_BLOCK_CHARS - 1).trimEnd()}…`
+          : block,
+      );
+    }
   }
 
   return sections.join('\n\n');
@@ -259,14 +293,16 @@ export function buildReasoningUserPrompt(
   triggerPattern: TriggerPattern,
   transientArticleText: string,
 ): string {
+  const safeItem = item && typeof item === 'object' ? item : ({} as Partial<RawCollectedItem>);
+  const safeTransient = typeof transientArticleText === 'string' ? transientArticleText : '';
   return [
-    `[수집 출처] ${item.sourceName} (${item.sourceType})`,
-    `[원문 URL] ${item.url}`,
-    `[발행 시각] ${item.publishedAt}`,
-    `[1차 감지 패턴] ${triggerPattern}`,
-    `[제목] ${item.title}`,
+    `[수집 출처] ${safeItem.sourceName ?? ''} (${safeItem.sourceType ?? ''})`,
+    `[원문 URL] ${safeItem.url ?? ''}`,
+    `[발행 시각] ${safeItem.publishedAt ?? ''}`,
+    `[1차 감지 패턴] ${triggerPattern ?? ''}`,
+    `[제목] ${safeItem.title ?? ''}`,
     `[요약/일시 추출 텍스트]`,
-    transientArticleText.slice(0, 4500),
+    sliceUtf16Safe(safeTransient, 4500),
     '',
     '위 자료만을 근거로 리서치 조수 JSON을 작성하세요. 원문에 없는 숫자는 절대 지어내지 말고, 본문 글(bodyMarkdown)은 작성하지 마세요. 원문에 근거가 부족하거나 단순 1차 뉴스라면 nonObviousScore를 3 이하로 부여하세요.',
   ].join('\n');

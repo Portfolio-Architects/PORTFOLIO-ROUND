@@ -1,7 +1,6 @@
 import {
   CANVAS_SANS_FONT,
   createEditorialCardCanvas,
-  downloadPngDataUrl,
   drawEditorialCardFooter,
   drawHorizontalRule,
   drawRoundBrandHeader,
@@ -29,13 +28,21 @@ export interface ShareCardPayload {
   shareUrl: string;
 }
 
+function clampTopPercentile(topPercentile: number): number {
+  return Number.isFinite(topPercentile)
+    ? Math.min(99, Math.max(1, Math.round(topPercentile)))
+    : 50;
+}
+
 export function buildKakaoShareText(
   payload: ShareCardPayload,
   options?: { includeUrl?: boolean },
 ): string {
+  if (!payload) return '';
+  const safeTopPct = clampTopPercentile(payload.topPercentile);
   const lines = [
     `[라운드 ${payload.toolTitle}] 절세 성적표 ${payload.grade}등급`,
-    `${payload.headlineLabel}: ${payload.headlineValue} (상위 ${payload.topPercentile}%)`,
+    `${payload.headlineLabel}: ${payload.headlineValue} (상위 ${safeTopPct}%)`,
     `선택 전략: ${payload.strategyLabel}`,
   ];
   if (options?.includeUrl !== false) {
@@ -105,7 +112,7 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
   setFittedCanvasFont(ctx, payload.headlineValue, 800, 62, 36, sansFont, headlineMaxW);
   ctx.fillText(payload.headlineValue, 312, 376, headlineMaxW);
 
-  const subLineText = `${payload.rankingModeLabel} 상위 ${payload.topPercentile}% · ${payload.strategyLabel}`;
+  const subLineText = `${payload.rankingModeLabel} 상위 ${clampTopPercentile(payload.topPercentile)}% · ${payload.strategyLabel}`;
   ctx.fillStyle = '#B84D33';
   setFittedCanvasFont(ctx, subLineText, 700, 26, 18, sansFont, headlineMaxW);
   ctx.fillText(subLineText, 312, 424, headlineMaxW);
@@ -113,7 +120,9 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
   // Editorial Hairline Metrics Rows (no rounded box)
   drawHorizontalRule(ctx, 124, size - 124, 496, '#141413', 1.5);
 
-  const visibleMetrics = payload.metrics.slice(0, 3);
+  const visibleMetrics: readonly ShareCardMetric[] = Array.isArray(payload.metrics)
+    ? payload.metrics.filter((m): m is ShareCardMetric => Boolean(m)).slice(0, 3)
+    : [];
   visibleMetrics.forEach((metric, index) => {
     const rowTop = 524 + index * 104;
     if (index > 0) {
@@ -142,13 +151,4 @@ export async function renderResultCardPngDataUrl(payload: ShareCardPayload): Pro
   });
 
   return canvas.toDataURL('image/png');
-}
-
-export async function downloadResultCardPng(
-  payload: ShareCardPayload,
-  filename: string,
-): Promise<string> {
-  const dataUrl = await renderResultCardPngDataUrl(payload);
-  downloadPngDataUrl(dataUrl, filename);
-  return dataUrl;
 }

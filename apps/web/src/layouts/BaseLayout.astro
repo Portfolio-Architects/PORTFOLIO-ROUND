@@ -7,6 +7,12 @@ import {
   type ResolvedSiteTexts,
 } from '@second-order/shared';
 import { buildGa4InlineBootstrapScript } from '../lib/analytics.js';
+import {
+  clipSearchQuery,
+  resolveSiteOrigin,
+  sanitizeVerificationToken,
+} from '../lib/db.js';
+import { serializeSafeJsonLd } from '../lib/seo/json-ld.js';
 import { resolveOpenGraphMeta } from '../lib/share/og-meta.js';
 import OpenGraphHead from '../components/OpenGraphHead.astro';
 import BaseLayoutClientScripts from '../components/BaseLayoutClientScripts.astro';
@@ -52,7 +58,7 @@ const {
   ogUrl,
   ogImage,
   ogImageAlt,
-  initialQuery = Astro.url.searchParams.get('q') ?? '',
+  initialQuery: rawInitialQuery = Astro.url.searchParams.get('q') ?? '',
   noindex = false,
   robotsContent,
   showReadingProgress = false,
@@ -60,6 +66,7 @@ const {
   htmlAttributes = {},
 } = Astro.props;
 
+const initialQuery = clipSearchQuery(rawInitialQuery, 120);
 const brandName = texts['brand.name'] || '라운드';
 const brandSubtitle = texts['brand.subtitle'] || '시장 흐름부터 절세까지 한곳에서';
 const customMastheadTitle = mastheadTitle?.trim() || null;
@@ -83,7 +90,7 @@ const resolvedMastheadTitle = customMastheadTitle || brandName;
 const resolvedMastheadSubtitle = customMastheadSubtitle || fallbackSectionLabel || brandSubtitle;
 const pageTitle = title ? `${title} | ${brandName}` : `${brandName} | ${brandSubtitle}`;
 const pageDescription = description || brandSubtitle;
-const siteOrigin = Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin;
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const ogMeta = resolveOpenGraphMeta({
   siteOrigin, canonicalPath, pageTitle, pageDescription,
   ogType, ogTitle, ogDescription, ogUrl, ogImage, ogImageAlt,
@@ -98,8 +105,8 @@ const adReviewScriptEnabled = isAdReviewScriptEnabled(texts);
 const adClient = (texts['ads.adsense_client'] ?? '').trim();
 const isValidAdClient = /^ca-pub-\d{10,20}$/.test(adClient);
 
-const naverVerify = (texts['seo.naver_site_verification'] ?? '').trim();
-const googleVerify = (texts['seo.google_site_verification'] ?? '').trim();
+const naverVerify = sanitizeVerificationToken(texts['seo.naver_site_verification']);
+const googleVerify = sanitizeVerificationToken(texts['seo.google_site_verification']);
 const ga4BootstrapScript = buildGa4InlineBootstrapScript(texts['seo.ga4_measurement_id']);
 
 const navItems = [
@@ -120,7 +127,7 @@ const searchFormAction = normalizedPath === '/research' ? '/research' : '/';
 const hasMastheadMetrics = Astro.slots.has('masthead-metrics');
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
-const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
+const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
 ---
 
 <!doctype html>
@@ -270,7 +277,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
                   aria-label="검색"
                   class="absolute top-1/2 right-0.5 -translate-y-1/2 text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
                 >
-                  <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                  <svg aria-hidden="true" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="9" cy="9" r="6" />
                     <path d="M13.5 13.5L18 18" stroke-linecap="round" />
                   </svg>
@@ -285,7 +292,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
               hidden
               class="hidden h-9 items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)] lg:h-8"
             >
-              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
@@ -298,11 +305,11 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
               aria-label="라이트/다크 모드 전환"
               class="hidden h-8 w-8 items-center justify-center rounded-lg border border-transparent bg-transparent text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] lg:inline-flex"
             >
-              <svg class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg aria-hidden="true" class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="4" />
                 <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" stroke-linecap="round" />
               </svg>
-              <svg class="block h-3.5 w-3.5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg aria-hidden="true" class="block h-3.5 w-3.5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </button>
@@ -465,7 +472,7 @@ const safeJsonLd = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
             aria-controls="mobile-search-drawer"
             class="absolute top-0 right-0 z-20 inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)] lg:hidden"
           >
-            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <svg aria-hidden="true" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="9" cy="9" r="6" />
               <path d="M13.5 13.5L18 18" stroke-linecap="round" />
             </svg>

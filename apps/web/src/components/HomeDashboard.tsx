@@ -19,6 +19,7 @@ import {
   type UnifiedFeedItem,
 } from '../lib/feed-filter.js';
 import type { SectorFlowPeriod, SectorFlowSnapshot } from '../lib/sector-flow.js';
+import { useSearchSyncBridge } from './FeedCompanyLinks.js';
 import { SignatureDonut } from './SignatureDonut.js';
 import { UnifiedFeed } from './UnifiedFeed.js';
 
@@ -129,7 +130,8 @@ export function HomeDashboard({
       hasSyncedOnceRef.current = true;
       if (!qs && fromSharedHome) return;
     }
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const hash = window.location.hash;
+    const nextUrl = qs ? `${window.location.pathname}?${qs}${hash}` : `${window.location.pathname}${hash}`;
     window.history.replaceState(null, '', nextUrl);
   }, [
     period,
@@ -143,20 +145,7 @@ export function HomeDashboard({
   ]);
 
   // Keep desktop header search & mobile quick search drawer synced with feed query
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent('round:search-sync', { detail: { query } }));
-  }, [query]);
-
-  useEffect(() => {
-    const onExternalSearch = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ query?: string }>).detail;
-      if (detail && typeof detail.query === 'string') {
-        setQuery(detail.query);
-      }
-    };
-    window.addEventListener('round:search-change', onExternalSearch);
-    return () => window.removeEventListener('round:search-change', onExternalSearch);
-  }, []);
+  useSearchSyncBridge(query, setQuery);
 
   useEffect(() => {
     const onPopState = () => {
@@ -172,7 +161,7 @@ export function HomeDashboard({
       const s = sp.get('sector');
       setSelectedSector(s && isSectorCode(s) ? s : null);
       setThesisStatus(parseThesisParam(sp.get('status')));
-      setQuery(sp.get('q') ?? '');
+      setQuery((sp.get('q') ?? '').slice(0, 120));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

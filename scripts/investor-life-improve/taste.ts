@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,16 +87,36 @@ export function loadInvestorLifeTaste(filePath = getDefaultTastePath()): Investo
   return InvestorLifeTasteSchema.parse(JSON.parse(raw));
 }
 
+export function writeFileAtomicUtf8(filePath: string, content: string): void {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid file path for atomic write');
+  }
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf-8');
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Preserve original write/rename failure
+    }
+    throw err;
+  }
+}
+
 export function saveInvestorLifeTaste(
   taste: InvestorLifeTaste,
   filePath = getDefaultTastePath(),
 ): void {
   const validated = InvestorLifeTasteSchema.parse(taste);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  writeFileAtomicUtf8(filePath, `${JSON.stringify(validated, null, 2)}\n`);
 }
 
 function slugifyAxis(input: string): string {
+  if (typeof input !== 'string') return 'general';
   return (
     input
       .toLowerCase()
@@ -147,24 +168,33 @@ export function recordOperatorFeedback(
   taste: InvestorLifeTaste,
   input: OperatorFeedbackInput,
 ): OperatorFeedbackResult {
-  const today = input.today ?? new Date().toISOString().slice(0, 10);
-  const axis = input.axis.trim();
-  const note = input.note.trim();
-  const customId = input.id?.trim();
+  const safeTaste = taste && typeof taste === 'object' ? taste : createEmptyTaste();
+  const today =
+    (typeof input?.today === 'string' && input.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
+  const axis = typeof input?.axis === 'string' ? input.axis.trim() : '';
+  const note = typeof input?.note === 'string' ? input.note.trim() : '';
+  const customId = typeof input?.id === 'string' ? input.id.trim() : undefined;
 
   const next: InvestorLifeTaste = {
-    ...taste,
+    ...safeTaste,
     updatedAt: today,
-    confirmedDesignRules: [...taste.confirmedDesignRules],
-    activeHypotheses: [...taste.activeHypotheses],
-    rejectedExperiments: [...taste.rejectedExperiments],
-    cycleHistory: [...taste.cycleHistory],
+    confirmedDesignRules: Array.isArray(safeTaste.confirmedDesignRules)
+      ? [...safeTaste.confirmedDesignRules]
+      : [],
+    activeHypotheses: Array.isArray(safeTaste.activeHypotheses)
+      ? [...safeTaste.activeHypotheses]
+      : [],
+    rejectedExperiments: Array.isArray(safeTaste.rejectedExperiments)
+      ? [...safeTaste.rejectedExperiments]
+      : [],
+    cycleHistory: Array.isArray(safeTaste.cycleHistory) ? [...safeTaste.cycleHistory] : [],
   };
   const existingIds = collectAllTasteIds(next);
 
   if (input.decision === 'reject') {
     const entryId =
-      customId && !next.rejectedExperiments.some((r) => r.id === customId)
+      customId && !existingIds.has(customId)
         ? customId
         : allocateUniqueId('rej', axis, existingIds);
     next.rejectedExperiments.push({
@@ -174,8 +204,11 @@ export function recordOperatorFeedback(
       rejectedAt: today,
       ...(customId ? { relatedId: customId } : {}),
     });
+    const matchedCustomHyp = Boolean(
+      customId && next.activeHypotheses.some((h) => h.id === customId),
+    );
     next.activeHypotheses = next.activeHypotheses.filter((h) =>
-      customId ? h.id !== customId && h.axis !== axis : h.axis !== axis,
+      matchedCustomHyp ? h.id !== customId : h.axis !== axis,
     );
     return { updatedTaste: next, action: 'rejected_recorded', entryId };
   }
@@ -194,9 +227,9 @@ export function recordOperatorFeedback(
     return { updatedTaste: next, action: 'rule_reinforced', entryId: existing.id };
   }
 
-  const hypIdx = next.activeHypotheses.findIndex(
-    (h) => (customId && h.id === customId) || h.axis === axis,
-  );
+  const hypIdx = customId
+    ? next.activeHypotheses.findIndex((h) => h.id === customId)
+    : next.activeHypotheses.findIndex((h) => h.axis === axis);
 
   if (hypIdx >= 0) {
     const existingHyp = next.activeHypotheses[hypIdx]!;
@@ -262,46 +295,65 @@ export function appendCycleHistory(
   taste: InvestorLifeTaste,
   entry: Omit<CycleHistoryEntry, 'id' | 'delta'>,
 ): InvestorLifeTaste {
-  const id = `cyc-${entry.timestamp.replace(/[^0-9]/g, '').slice(0, 14)}-${taste.cycleHistory.length + 1}`;
-  const delta = Number((entry.afterScore - entry.beforeScore).toFixed(2));
-  const nextHistory = [...taste.cycleHistory, { ...entry, id, delta }].slice(-40);
+  const safeTaste = taste && typeof taste === 'object' ? taste : createEmptyTaste();
+  const prevHistory = Array.isArray(safeTaste.cycleHistory) ? safeTaste.cycleHistory : [];
+  const existingIds = new Set(prevHistory.map((c) => c.id));
+  const safeTimestamp =
+    typeof entry?.timestamp === 'string' && entry.timestamp.trim()
+      ? entry.timestamp
+      : new Date().toISOString();
+  const stamp = safeTimestamp.replace(/[^0-9]/g, '').slice(0, 14) || '0';
+  let seq = prevHistory.length + 1;
+  while (existingIds.has(`cyc-${stamp}-${seq}`)) {
+    seq += 1;
+  }
+  const id = `cyc-${stamp}-${seq}`;
+  const rawDelta = entry.afterScore - entry.beforeScore;
+  const roundedDelta = Number.isFinite(rawDelta) ? Number(rawDelta.toFixed(2)) : 0;
+  const delta = roundedDelta === 0 ? 0 : roundedDelta;
+  const nextHistory = [...prevHistory, { ...entry, timestamp: safeTimestamp, id, delta }].slice(
+    -40,
+  );
+  const updatedAt = /^\d{4}-\d{2}-\d{2}/.test(safeTimestamp)
+    ? safeTimestamp.slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
   return {
-    ...taste,
-    updatedAt: entry.timestamp.slice(0, 10),
+    ...safeTaste,
+    updatedAt,
     cycleHistory: nextHistory,
   };
 }
 
 export function formatTasteForPrompt(taste: InvestorLifeTaste): string {
+  if (!taste || typeof taste !== 'object') return '';
   const sections: string[] = [];
+  const confirmed = Array.isArray(taste.confirmedDesignRules) ? taste.confirmedDesignRules : [];
+  const hypotheses = Array.isArray(taste.activeHypotheses) ? taste.activeHypotheses : [];
+  const rejected = Array.isArray(taste.rejectedExperiments) ? taste.rejectedExperiments : [];
 
-  if (taste.confirmedDesignRules.length > 0) {
+  if (confirmed.length > 0) {
     sections.push(
       [
         '[확정 설계 원칙 (절대 위반 금지)]',
-        ...taste.confirmedDesignRules.map((r) => `- (${r.axis}) ${r.rule}`),
+        ...confirmed.map((r) => `- (${r.axis}) ${r.rule}`),
       ].join('\n'),
     );
   }
 
-  if (taste.activeHypotheses.length > 0) {
+  if (hypotheses.length > 0) {
     sections.push(
       [
         '[관찰 중인 운영자 가설]',
-        ...taste.activeHypotheses.map(
-          (h) => `- (${h.axis}, ${h.evidenceCount}회) ${h.hypothesis}`,
-        ),
+        ...hypotheses.map((h) => `- (${h.axis}, ${h.evidenceCount}회) ${h.hypothesis}`),
       ].join('\n'),
     );
   }
 
-  if (taste.rejectedExperiments.length > 0) {
+  if (rejected.length > 0) {
     sections.push(
       [
         '[반려된 실험 방향 (반복 제안 금지)]',
-        ...taste.rejectedExperiments
-          .slice(-10)
-          .map((r) => `- (${r.axis}, ${r.rejectedAt}) ${r.reason}`),
+        ...rejected.slice(-10).map((r) => `- (${r.axis}, ${r.rejectedAt}) ${r.reason}`),
       ].join('\n'),
     );
   }

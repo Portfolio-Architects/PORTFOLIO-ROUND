@@ -33,8 +33,13 @@ async function fetchHistoricalMarketTimelineJson(): Promise<Record<string, Yearl
       const res = await fetch('/data/investor-life/market-timeline.json', {
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return null;
-      return (await res.json()) as Record<string, YearlyMarketData>;
+      if (!res.ok) {
+        void res.body?.cancel().catch(() => {});
+        return null;
+      }
+      const data: unknown = await res.json();
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      return data as Record<string, YearlyMarketData>;
     } catch {
       // Graceful Markov fallback in market-timeline-core if static data fetch fails offline
       return null;

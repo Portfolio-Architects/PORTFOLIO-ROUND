@@ -1,5 +1,12 @@
 import type { APIRoute } from 'astro';
-import { getDbFromLocals, setNoStoreHeaders, setPublicCacheHeaders } from '../../../lib/db.js';
+import { extractClientIp } from '../../../lib/auth.js';
+import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
+import {
+  getDbFromLocals,
+  resolveSiteOrigin,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../../../lib/db.js';
 import { isSameOriginMutation } from '../../../lib/editor-auth.js';
 import { isBirthTierId } from '../../../lib/investor-life/birth.js';
 import { InvestorLifeStatsSubmissionSchema } from '../../../lib/investor-life/stats-schema.js';
@@ -7,13 +14,6 @@ import {
   fetchInvestorLifeStatsSnapshot,
   submitAnonymousInvestorLifeRun,
 } from '../../../lib/queries/investor-life.js';
-
-function extractClientIp(request: Request): string | null {
-  const cfIp = request.headers.get('CF-Connecting-IP')?.trim();
-  if (cfIp) return cfIp;
-  const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
-  return xff || null;
-}
 
 export const GET: APIRoute = async ({ locals, url }) => {
   const tierParam = url.searchParams.get('tier');
@@ -26,8 +26,19 @@ export const GET: APIRoute = async ({ locals, url }) => {
     });
   }
 
-  const db = getDbFromLocals(locals);
-  const snapshot = await fetchInvestorLifeStatsSnapshot(db, tierParam);
+  let snapshot;
+  try {
+    const db = getDbFromLocals(locals);
+    snapshot = await fetchInvestorLifeStatsSnapshot(db, tierParam);
+  } catch (error) {
+    console.error('[investor-life/stats] Failed to load stats snapshot:', error);
+    const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+    setNoStoreHeaders(headers);
+    return new Response(JSON.stringify({ error: 'Stats storage temporarily unavailable' }), {
+      status: 503,
+      headers,
+    });
+  }
 
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
   setPublicCacheHeaders(headers, {
@@ -50,15 +61,16 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON payload' }), {
-      status: 400,
-      headers,
-    });
+  const jsonRead = await readRequestJsonBounded(request, 16 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error: jsonRead.reason === 'too_large' ? 'Payload too large' : 'Invalid JSON payload',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
   }
+  const body = jsonRead.data;
 
   const parsed = InvestorLifeStatsSubmissionSchema.safeParse(body);
   if (!parsed.success) {
@@ -71,15 +83,15 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     );
   }
 
-  const db = getDbFromLocals(locals);
   const env = locals.runtime?.env;
   let result;
   try {
+    const db = getDbFromLocals(locals);
     result = await submitAnonymousInvestorLifeRun(db, {
       submission: parsed.data,
       clientIp: extractClientIp(request),
       salt: env?.RANKING_HASH_SALT ?? null,
-      fallbackOrigin: env?.PUBLIC_SITE_URL ?? url.origin,
+      fallbackOrigin: resolveSiteOrigin(env?.PUBLIC_SITE_URL, url),
       isProduction: !import.meta.env?.DEV,
     });
   } catch (error) {

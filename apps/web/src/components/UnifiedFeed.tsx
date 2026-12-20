@@ -1,17 +1,20 @@
 import { Fragment } from 'react';
-import {
-  formatCompanyTickerBadge,
-  IMPACT_DIRECTION_LABELS,
-  type SectorCode,
-  type SectorRecord,
-} from '@second-order/shared/client';
+import type { SectorCode, SectorRecord } from '@second-order/shared/client';
 import type {
   BriefingFeedItem,
   ColumnFeedItem,
-  FeedCompanyChip,
   UnifiedFeedItem,
 } from '../lib/feed-filter.js';
 import { AdSlotInline } from './AdSlotInline.js';
+import {
+  FeedCoverThumb,
+  FeedDateReadingMeta,
+  FeedParentBriefingRow,
+  FeedSourceLink,
+  formatKoreanDate,
+  GroupedCompanyList,
+  isValidInlineAdConfig,
+} from './FeedCompanyLinks.js';
 
 interface UnifiedFeedProps {
   items: readonly UnifiedFeedItem[];
@@ -30,144 +33,6 @@ interface UnifiedFeedProps {
   onResetFilters?: () => void;
 }
 
-function formatKoreanDate(iso: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function directionDotVar(direction?: 'benefit' | 'pressure' | 'watch'): string {
-  if (direction === 'benefit') return 'var(--semantic-benefit)';
-  if (direction === 'pressure') return 'var(--semantic-pressure)';
-  return 'var(--semantic-watch)';
-}
-
-const DIRECTION_ORDER: Array<'benefit' | 'pressure' | 'watch'> = ['benefit', 'pressure', 'watch'];
-
-function CompanyInlineLink({
-  chip,
-  enableCompanyPages,
-  onSelectCompanyQuery,
-}: {
-  chip: FeedCompanyChip;
-  enableCompanyPages: boolean;
-  onSelectCompanyQuery?: (term: string) => void;
-}) {
-  if (chip.entityType === 'listed_stock' && chip.ticker) {
-    const searchTerm = chip.ticker || chip.nameKo;
-    const href = enableCompanyPages
-      ? `/companies/${chip.market.toLowerCase()}/${encodeURIComponent(chip.ticker)}`
-      : `/?q=${encodeURIComponent(searchTerm)}`;
-    const tickerBadge = formatCompanyTickerBadge({
-      market: chip.market,
-      ticker: chip.ticker,
-      tvSymbol: chip.tvSymbol,
-    });
-
-    return (
-      <a
-        href={href}
-        title={tickerBadge}
-        data-company-chip="listed_stock"
-        onClick={(e) => {
-          if (!enableCompanyPages && onSelectCompanyQuery) {
-            e.preventDefault();
-            onSelectCompanyQuery(searchTerm);
-          }
-        }}
-        className="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] decoration-1 underline-offset-[3px] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
-      >
-        {chip.nameKo}
-      </a>
-    );
-  }
-
-  // Contextual entity (unlisted reference): explicitly non-clickable reference tag
-  return (
-    <span
-      data-company-chip="contextual_entity"
-      title="비상장 참고 주체입니다"
-      className="text-[var(--ink-secondary)]"
-    >
-      {chip.nameKo}
-      <span className="ml-0.5 text-[11px] text-[var(--ink-muted)]">(비상장)</span>
-    </span>
-  );
-}
-
-function GroupedCompanyList({
-  companies,
-  enableCompanyPages,
-  onSelectCompanyQuery,
-}: {
-  companies: readonly FeedCompanyChip[];
-  enableCompanyPages: boolean;
-  onSelectCompanyQuery?: (term: string) => void;
-}) {
-  if (companies.length === 0) return null;
-
-  const grouped: Array<{
-    key: string;
-    label: string;
-    colorVar: string;
-    items: FeedCompanyChip[];
-  }> = [];
-
-  for (const dir of DIRECTION_ORDER) {
-    const matches = companies.filter((c) => c.impactDirection === dir);
-    if (matches.length > 0) {
-      grouped.push({
-        key: dir,
-        label: IMPACT_DIRECTION_LABELS[dir],
-        colorVar: directionDotVar(dir),
-        items: matches,
-      });
-    }
-  }
-
-  const ungrouped = companies.filter((c) => !c.impactDirection);
-  if (ungrouped.length > 0) {
-    grouped.push({
-      key: 'other',
-      label: '관련',
-      colorVar: 'var(--ink-muted)',
-      items: ungrouped,
-    });
-  }
-
-  return (
-    <div className="mt-3.5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-[12.5px] leading-[1.6]">
-      {grouped.map((group) => (
-        <div key={group.key} className="inline-flex flex-wrap items-baseline gap-y-0.5">
-          <span
-            className="mr-2 shrink-0 text-[11px] font-bold"
-            style={{ color: group.colorVar }}
-          >
-            {group.label}
-          </span>
-          <span className="inline-flex flex-wrap items-baseline">
-            {group.items.map((chip, idx) => (
-              <Fragment key={chip.id}>
-                {idx > 0 && (
-                  <span aria-hidden="true" className="mr-1.5 text-[var(--ink-muted)]">
-                    ,
-                  </span>
-                )}
-                <CompanyInlineLink
-                  chip={chip}
-                  enableCompanyPages={enableCompanyPages}
-                  onSelectCompanyQuery={onSelectCompanyQuery}
-                />
-              </Fragment>
-            ))}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function ReportCard({
   item,
   sector,
@@ -183,6 +48,7 @@ function ReportCard({
   isFeatured?: boolean;
   onSelectCompanyQuery?: (term: string) => void;
 }) {
+  const briefingHref = `/briefings/${encodeURIComponent(item.slug)}`;
   return (
     <article
       data-feed-card="briefing"
@@ -216,37 +82,18 @@ function ReportCard({
           )}
         </div>
 
-        <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
-          <span className="font-mono-num">{formatKoreanDate(item.publishedAt)}</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            읽는 시간 <span className="font-mono-num">{item.readingMinutes}</span>분
-          </span>
-        </div>
+        <FeedDateReadingMeta publishedAt={item.publishedAt} readingMinutes={item.readingMinutes} />
       </div>
 
       {/* Parent Briefing Breadcrumb (Quiet single-line editorial context for linked follow-up notes) */}
-      {item.parentBriefing && (
-        <div
-          data-feed-parent-link={item.parentBriefing.slug}
-          className="mb-1.5 flex items-baseline gap-1.5 text-xs leading-[1.45] text-[var(--ink-muted)]"
-        >
-          <span className="shrink-0 font-medium">이전 글</span>
-          <a
-            href={`/briefings/${item.parentBriefing.slug}`}
-            className="truncate text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
-          >
-            {item.parentBriefing.title}
-          </a>
-        </div>
-      )}
+      {item.parentBriefing && <FeedParentBriefingRow parent={item.parentBriefing} dataAttr="feed" />}
 
       {/* Headline + 2~3 Line Concise Summary */}
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
           <h3 className="font-editorial-serif break-keep text-[18.5px] font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[21px]">
             <a
-              href={`/briefings/${item.slug}`}
+              href={briefingHref}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
             >
               {item.title}
@@ -259,16 +106,7 @@ function ReportCard({
           )}
         </div>
         {item.coverImageUrl && (
-          <a href={`/briefings/${item.slug}`} className="shrink-0">
-            <img
-              src={item.coverImageUrl}
-              alt={item.title}
-              width={144}
-              height={96}
-              loading="lazy"
-              className="h-24 w-full rounded-lg object-cover sm:w-36"
-            />
-          </a>
+          <FeedCoverThumb href={briefingHref} src={item.coverImageUrl} alt={item.title} />
         )}
       </div>
 
@@ -276,21 +114,21 @@ function ReportCard({
       <GroupedCompanyList
         companies={item.companies}
         enableCompanyPages={enableCompanyPages}
-        onSelectCompanyQuery={onSelectCompanyQuery}
+        onSelectQuery={onSelectCompanyQuery}
       />
 
       {/* Quiet Editorial Action Row */}
       <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-baseline gap-4">
           <a
-            href={`/briefings/${item.slug}`}
+            href={briefingHref}
             className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
           >
             전문 읽기
           </a>
           {(item.followupBriefingCount ?? 0) > 0 && (
             <a
-              href={`/briefings/${item.slug}#followup-logs`}
+              href={`${briefingHref}#followup-logs`}
               data-feed-followup-count={item.followupBriefingCount}
               className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline"
             >
@@ -307,14 +145,7 @@ function ReportCard({
           )}
         </div>
         {item.sourceName && item.sourceUrl && (
-          <a
-            href={item.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[11px] text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
-          >
-            출처: {item.sourceName}
-          </a>
+          <FeedSourceLink sourceName={item.sourceName} sourceUrl={item.sourceUrl} />
         )}
       </div>
     </article>
@@ -332,6 +163,7 @@ function ColumnCard({
   enableCompanyPages: boolean;
   onSelectCompanyQuery?: (term: string) => void;
 }) {
+  const columnHref = `/columns/${encodeURIComponent(item.slug)}`;
   return (
     <article
       data-feed-card="column"
@@ -361,7 +193,7 @@ function ColumnCard({
         <div className="min-w-0 flex-1">
           <h3 className="font-editorial-serif break-keep text-[18.5px] font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[21px]">
             <a
-              href={`/columns/${item.slug}`}
+              href={columnHref}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
             >
               {item.title}
@@ -372,28 +204,19 @@ function ColumnCard({
           </p>
         </div>
         {item.coverImageUrl && (
-          <a href={`/columns/${item.slug}`} className="shrink-0">
-            <img
-              src={item.coverImageUrl}
-              alt={item.title}
-              width={144}
-              height={96}
-              loading="lazy"
-              className="h-24 w-full rounded-lg object-cover sm:w-36"
-            />
-          </a>
+          <FeedCoverThumb href={columnHref} src={item.coverImageUrl} alt={item.title} />
         )}
       </div>
 
       <GroupedCompanyList
         companies={item.companies}
         enableCompanyPages={enableCompanyPages}
-        onSelectCompanyQuery={onSelectCompanyQuery}
+        onSelectQuery={onSelectCompanyQuery}
       />
 
       <div className="mt-3.5">
         <a
-          href={`/columns/${item.slug}`}
+          href={columnHref}
           className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
         >
           칼럼 전문 읽기
@@ -414,10 +237,7 @@ export function UnifiedFeed({
   onSelectCompanyQuery,
   onResetFilters,
 }: UnifiedFeedProps) {
-  const canRenderInlineAd =
-    adConfig.enabled &&
-    /^ca-pub-\d{10,20}$/.test(adConfig.adsenseClient.trim()) &&
-    /^\d{6,20}$/.test(adConfig.slotFeed.trim());
+  const canRenderInlineAd = isValidInlineAdConfig(adConfig);
 
   if (items.length === 0) {
     return (

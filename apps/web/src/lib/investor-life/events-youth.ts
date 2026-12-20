@@ -147,7 +147,7 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
         detail: '믿음직한 아이가 되고 용돈을 따로 받습니다.',
         effect: {
           cashDeltaMan: 10,
-          statsDelta: { literacy: 4, happiness: 4, career: 2 },
+          statsDelta: { literacy: 5, happiness: 5, career: 3, health: 1 },
           investDepthDelta: 1,
           outcomeText: '기특하다며 엄마가 동전 하나를 따로 용돈으로 쥐여 주었습니다.',
         },
@@ -168,7 +168,7 @@ export const EARLY_CHILDHOOD_EVENTS: readonly LifeEventDefinition[] = [
         detail: '모으는 재미가 싹트기 시작합니다.',
         effect: {
           cashDeltaMan: 15,
-          statsDelta: { literacy: 5, happiness: 3 },
+          statsDelta: { literacy: 6, happiness: 5 },
           investDepthDelta: 3,
           addFlags: ['allowance_ledger'],
           rippleLabel: '첫 심부름 삯을 돼지저금통에 모으기 시작함',
@@ -1081,7 +1081,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '금융위기가 왜 생겼는지 신문 스크랩하기',
         detail: '거시경제와 환율 흐름에 눈이 트입니다.',
         effect: {
-          statsDelta: { literacy: 10, career: 4 },
+          statsDelta: { literacy: 8, career: 5, health: 1 },
           addChildhoodHabit: '금융위기 뉴스를 스크랩하며 환율과 경기 순환을 익혔습니다',
           outcomeText: '달러 환율이 오르면 해외 자산이 방어된다는 사실을 어릴 때 알게 되었습니다.',
         },
@@ -1101,7 +1101,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '경제 뉴스는 접고 학교 공부에 몰두하기',
         detail: '진학 준비를 차분히 이어갑니다.',
         effect: {
-          statsDelta: { career: 6, health: 1 },
+          statsDelta: { career: 9, health: 3, happiness: 2 },
           outcomeText: '바깥 소음에 흔들리지 않고 당장 맡은 학업을 챙겼습니다.',
         },
       },
@@ -1110,7 +1110,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '달러와 금 시세가 같이 오르는 이유를 정리해 보기',
         detail: '위기 때 서로 반대로 움직이는 자산 조합의 원리를 일찍 배웁니다.',
         effect: {
-          statsDelta: { literacy: 8, career: 3, happiness: 2 },
+          statsDelta: { literacy: 10, career: 2, happiness: 3 },
           addFlags: ['all_weather_builder'],
           outcomeText: '주식이 빠질 때 환율과 금이 방패가 된다는 자산 분산 원리에 눈을 떴습니다.',
         },
@@ -1334,7 +1334,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
               : '이동 중에 경제 팟캐스트와 영어 단어 듣기',
         detail: '통학 시간을 실력으로 바꿉니다.',
         effect: {
-          statsDelta: { literacy: 6, career: 5, health: -2 },
+          statsDelta: { literacy: 8, career: 6, health: -1 },
           outcomeText: '매일 버려질 뻔한 통학 시간이 공부와 시사 상식을 채우는 시간이 되었습니다.',
         },
       },
@@ -1343,7 +1343,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         label: '버스에서 부족한 잠을 보충하며 체력 지키기',
         detail: '건강을 방어합니다.',
         effect: {
-          statsDelta: { health: 8, happiness: 6, career: 1 },
+          statsDelta: { health: 8, happiness: 7, career: 1 },
           outcomeText: '무리하지 않고 체력을 아끼며 긴 통학 생활을 버텨냈습니다.',
         },
       },
@@ -1353,7 +1353,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '소소한 즐거움이 크지만 잔돈이 자주 새어 나갑니다.',
         effect: {
           cashDeltaMan: -15,
-          statsDelta: { happiness: 10, health: 2, literacy: -2 },
+          statsDelta: { happiness: 11, health: 3, literacy: -2 },
           outcomeText: '매일 사 먹는 작은 간식비가 한 달이면 꽤 큰돈이 된다는 걸 나중에 알았습니다.',
         },
       },
@@ -1875,7 +1875,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '실전 손익계산서를 처음 경험합니다.',
         effect: {
           cashDeltaMan: 15,
-          statsDelta: { literacy: 8, career: 5, happiness: 3 },
+          statsDelta: { literacy: 7, career: 4, happiness: 2 },
           outcomeText: '재료비를 정확히 계산해 반에서 가장 많은 수익을 남겼습니다.',
         },
       },
@@ -1885,7 +1885,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         detail: '소통 능력과 인맥이 자랍니다.',
         effect: {
           cashDeltaMan: 10,
-          statsDelta: { happiness: 8, career: 4 },
+          statsDelta: { happiness: 9, career: 5 },
           outcomeText: '사람 마음을 움직이는 화법과 추진력을 배웠습니다.',
         },
       },
@@ -1907,8 +1907,8 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'competitive',
         effect: {
-          cashDeltaMan: 20,
-          statsDelta: { career: 7, happiness: 5, health: -2 },
+          cashDeltaMan: 30,
+          statsDelta: { career: 10, happiness: 7, literacy: 2, health: -1 },
           outcomeText: '시간대별 가격 조정과 동선 개선으로 학교 축제 최고 매출을 기록했습니다.',
         },
       },
@@ -2004,7 +2004,7 @@ const MODERN_YOUTH_EVENTS: readonly LifeEventDefinition[] = [
         isSpecial: true,
         condition: (state) => state.profile.trait === 'number_sense',
         effect: {
-          statsDelta: { literacy: 7, career: 4, happiness: 3 },
+          statsDelta: { literacy: 10, career: 6, happiness: 5 },
           outcomeText: '같은 메뉴라도 중량과 단가가 다르다는 걸 표로 정리하며 비교 소비 감각을 키웠습니다.',
         },
       },

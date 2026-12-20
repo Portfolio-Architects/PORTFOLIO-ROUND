@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { resolveWorkspaceRoot } from '../env.js';
+import { sliceUtf16Safe } from '../filter/url-safety.js';
 
 export const ConfirmedTasteRuleSchema = z.object({
   id: z.string().trim().min(1),
@@ -52,6 +54,7 @@ export const DEFAULT_MAX_PROFILE_PROMPT_CHARS = 8000;
 export const NON_WRITING_TASTE_AXES = new Set<string>(['ui_copy', 'ui_layout']);
 
 export function isWritingTasteAxis(axis: string): boolean {
+  if (typeof axis !== 'string') return false;
   const normalized = axis.trim().toLowerCase();
   return !normalized.startsWith('ui_') && !NON_WRITING_TASTE_AXES.has(normalized);
 }
@@ -69,18 +72,27 @@ export interface TasteProfileAxisStats {
 }
 
 export function getTasteProfileAxisStats(profile: EditorialTasteProfile): TasteProfileAxisStats {
-  const writingRules = profile.confirmedRules.filter((r) => isWritingTasteAxis(r.axis)).length;
-  const writingHypotheses = profile.activeHypotheses.filter((h) => isWritingTasteAxis(h.axis)).length;
-  const writingChoices = profile.choiceLog.filter((c) => isWritingTasteAxis(c.axis)).length;
-  const totalChoices = profile.choiceLog.length;
+  const confirmedRules: readonly ConfirmedTasteRule[] = Array.isArray(profile?.confirmedRules)
+    ? profile.confirmedRules
+    : [];
+  const activeHypotheses: readonly ActiveTasteHypothesis[] = Array.isArray(profile?.activeHypotheses)
+    ? profile.activeHypotheses
+    : [];
+  const choiceLog: readonly TasteChoiceEntry[] = Array.isArray(profile?.choiceLog)
+    ? profile.choiceLog
+    : [];
+  const writingRules = confirmedRules.filter((r) => isWritingTasteAxis(r?.axis)).length;
+  const writingHypotheses = activeHypotheses.filter((h) => isWritingTasteAxis(h?.axis)).length;
+  const writingChoices = choiceLog.filter((c) => isWritingTasteAxis(c?.axis)).length;
+  const totalChoices = choiceLog.length;
   const writingChoiceSharePct =
     totalChoices > 0 ? Number(((writingChoices / totalChoices) * 100).toFixed(1)) : 100;
 
   return {
-    totalRules: profile.confirmedRules.length,
+    totalRules: confirmedRules.length,
     writingRules,
-    nonWritingRules: profile.confirmedRules.length - writingRules,
-    totalHypotheses: profile.activeHypotheses.length,
+    nonWritingRules: confirmedRules.length - writingRules,
+    totalHypotheses: activeHypotheses.length,
     writingHypotheses,
     totalChoices,
     writingChoices,
@@ -95,9 +107,10 @@ export function getTasteProfileAxisStats(profile: EditorialTasteProfile): TasteP
  */
 export function loadEditorialTasteProfile(workspaceRoot?: string): EditorialTasteProfile | null {
   try {
-    const root = workspaceRoot ?? resolveWorkspaceRoot();
+    const root = typeof workspaceRoot === 'string' ? workspaceRoot : resolveWorkspaceRoot();
+    if (!root || root.includes('\0')) return null;
     const profilePath = path.join(root, 'editorial', 'taste-profile.json');
-    if (!fs.existsSync(profilePath)) return null;
+    if (!fs.existsSync(profilePath) || !fs.statSync(profilePath).isFile()) return null;
     const raw = fs.readFileSync(profilePath, 'utf-8').trim();
     if (!raw) return null;
     const parsed = EditorialTasteProfileSchema.safeParse(JSON.parse(raw));
@@ -112,16 +125,36 @@ export function saveEditorialTasteProfile(
   workspaceRootOrFilePath?: string,
 ): string {
   const validated = EditorialTasteProfileSchema.parse(profile);
+  if (typeof workspaceRootOrFilePath === 'string' && workspaceRootOrFilePath.includes('\0')) {
+    throw new Error('Invalid taste profile path');
+  }
   const targetPath =
-    workspaceRootOrFilePath && workspaceRootOrFilePath.endsWith('.json')
+    typeof workspaceRootOrFilePath === 'string' &&
+    workspaceRootOrFilePath.toLowerCase().endsWith('.json')
       ? workspaceRootOrFilePath
       : path.join(
-          workspaceRootOrFilePath ?? resolveWorkspaceRoot(),
+          typeof workspaceRootOrFilePath === 'string' && workspaceRootOrFilePath
+            ? workspaceRootOrFilePath
+            : resolveWorkspaceRoot(),
           'editorial',
           'taste-profile.json',
         );
+  if (targetPath.includes('\0')) {
+    throw new Error('Invalid taste profile path');
+  }
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.writeFileSync(targetPath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    fs.renameSync(tempPath, targetPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // Ignore temp file cleanup error
+    }
+    throw err;
+  }
   return targetPath;
 }
 
@@ -137,29 +170,36 @@ export function selectChoicesForPrompt(
   maxChoices: number,
   axisScope: 'writing_only' | 'writing_first' | 'all' = 'writing_first',
 ): TasteChoiceEntry[] {
-  if (maxChoices <= 0 || choiceLog.length === 0) return [];
+  if (!Array.isArray(choiceLog) || !Number.isFinite(maxChoices) || maxChoices <= 0 || choiceLog.length === 0) {
+    return [];
+  }
+  const safeChoices = choiceLog.filter(
+    (c): c is TasteChoiceEntry => Boolean(c && typeof c === 'object'),
+  );
+  if (safeChoices.length === 0) return [];
+  const safeMax = Math.floor(maxChoices);
 
   if (axisScope === 'all') {
-    return choiceLog.slice(-maxChoices).reverse();
+    return safeChoices.slice(-safeMax).reverse();
   }
 
-  const writingChoices = choiceLog.filter((c) => isWritingTasteAxis(c.axis));
+  const writingChoices = safeChoices.filter((c) => isWritingTasteAxis(c.axis));
   if (axisScope === 'writing_only') {
-    return writingChoices.slice(-maxChoices).reverse();
+    return writingChoices.slice(-safeMax).reverse();
   }
 
   // writing_first: fill prompt slots with writing-axis choices first so ui_copy/ui_layout logs
   // never crowd out writing choices. If the most recent choiceLog entry is non-writing, keep it
-  // in the final slot (when maxChoices >= 1) for backward compatibility while writing choices lead.
-  const latestEntry = choiceLog[choiceLog.length - 1]!;
+  // in the final slot (when safeMax >= 1) for backward compatibility while writing choices lead.
+  const latestEntry = safeChoices[safeChoices.length - 1]!;
   const latestIsWriting = isWritingTasteAxis(latestEntry.axis);
 
   if (latestIsWriting) {
-    const selected = writingChoices.slice(-maxChoices).reverse();
+    const selected = writingChoices.slice(-safeMax).reverse();
     return selected;
   }
 
-  const writingQuota = Math.max(0, maxChoices - 1);
+  const writingQuota = Math.max(0, safeMax - 1);
   const selectedWriting = writingQuota > 0 ? writingChoices.slice(-writingQuota).reverse() : [];
   return [...selectedWriting, latestEntry];
 }
@@ -168,20 +208,45 @@ export function formatTasteProfileForPrompt(
   profile: EditorialTasteProfile,
   options: FormatTasteProfileOptions = {},
 ): string {
-  const maxChoices = options.maxChoices ?? 6;
-  const maxHypotheses = options.maxHypotheses ?? 8;
-  const maxChars = options.maxChars ?? DEFAULT_MAX_PROFILE_PROMPT_CHARS;
-  const axisScope = options.axisScope ?? 'writing_first';
+  if (!profile || typeof profile !== 'object') return '';
+  const safeOptions: FormatTasteProfileOptions =
+    options && typeof options === 'object' ? options : {};
+  const confirmedRules: readonly ConfirmedTasteRule[] = Array.isArray(profile.confirmedRules)
+    ? profile.confirmedRules.filter((r): r is ConfirmedTasteRule => Boolean(r && typeof r === 'object'))
+    : [];
+  const activeHypotheses: readonly ActiveTasteHypothesis[] = Array.isArray(profile.activeHypotheses)
+    ? profile.activeHypotheses.filter((h): h is ActiveTasteHypothesis => Boolean(h && typeof h === 'object'))
+    : [];
+  const choiceLog: readonly TasteChoiceEntry[] = Array.isArray(profile.choiceLog)
+    ? profile.choiceLog.filter((c): c is TasteChoiceEntry => Boolean(c && typeof c === 'object'))
+    : [];
+  const rawMaxChoices = safeOptions.maxChoices;
+  const maxChoices =
+    typeof rawMaxChoices === 'number' && Number.isFinite(rawMaxChoices) && rawMaxChoices >= 0
+      ? Math.floor(rawMaxChoices)
+      : 6;
+  const rawMaxHypotheses = safeOptions.maxHypotheses;
+  const maxHypotheses =
+    typeof rawMaxHypotheses === 'number' && Number.isFinite(rawMaxHypotheses) && rawMaxHypotheses >= 0
+      ? Math.floor(rawMaxHypotheses)
+      : 8;
+  const rawMaxChars = safeOptions.maxChars;
+  const maxChars =
+    typeof rawMaxChars === 'number' && Number.isFinite(rawMaxChars)
+      ? Math.max(0, Math.floor(rawMaxChars))
+      : DEFAULT_MAX_PROFILE_PROMPT_CHARS;
+  if (maxChars === 0) return '';
+  const axisScope = safeOptions.axisScope ?? 'writing_first';
 
   const blocks: string[] = [];
 
   const filteredRules =
     axisScope === 'all'
-      ? profile.confirmedRules
-      : profile.confirmedRules.filter((r) => isWritingTasteAxis(r.axis));
+      ? confirmedRules
+      : confirmedRules.filter((r) => isWritingTasteAxis(r.axis));
   const rulesToUse =
     axisScope === 'writing_first' && filteredRules.length === 0
-      ? profile.confirmedRules
+      ? confirmedRules
       : filteredRules;
 
   if (rulesToUse.length > 0) {
@@ -195,12 +260,24 @@ export function formatTasteProfileForPrompt(
 
   const hypPool =
     axisScope === 'all'
-      ? profile.activeHypotheses
-      : profile.activeHypotheses.filter((h) => isWritingTasteAxis(h.axis));
+      ? activeHypotheses
+      : activeHypotheses.filter((h) => isWritingTasteAxis(h.axis));
   const effectiveHypPool =
-    axisScope === 'writing_first' && hypPool.length === 0 ? profile.activeHypotheses : hypPool;
+    axisScope === 'writing_first' && hypPool.length === 0 ? activeHypotheses : hypPool;
   const hypotheses = [...effectiveHypPool]
-    .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || b.evidenceCount - a.evidenceCount)
+    .sort((a, b) => {
+      const aSeen = typeof a.lastSeen === 'string' ? a.lastSeen : '';
+      const bSeen = typeof b.lastSeen === 'string' ? b.lastSeen : '';
+      const aCount =
+        typeof a.evidenceCount === 'number' && Number.isFinite(a.evidenceCount)
+          ? a.evidenceCount
+          : 0;
+      const bCount =
+        typeof b.evidenceCount === 'number' && Number.isFinite(b.evidenceCount)
+          ? b.evidenceCount
+          : 0;
+      return bSeen.localeCompare(aSeen) || bCount - aCount;
+    })
     .slice(0, maxHypotheses);
   if (hypotheses.length > 0) {
     blocks.push(
@@ -211,10 +288,14 @@ export function formatTasteProfileForPrompt(
     );
   }
 
-  const recentChoices = selectChoicesForPrompt(profile.choiceLog, maxChoices, axisScope);
+  const recentChoices = selectChoicesForPrompt(choiceLog, maxChoices, axisScope);
   if (recentChoices.length > 0) {
     const lines = recentChoices.map((c) => {
-      const firstRejected = c.rejected[0] ? ` / 비선택 예: "${c.rejected[0]}"` : '';
+      const firstRejectedItem = Array.isArray(c.rejected) ? c.rejected[0] : undefined;
+      const firstRejected =
+        typeof firstRejectedItem === 'string' && firstRejectedItem
+          ? ` / 비선택 예: "${firstRejectedItem}"`
+          : '';
       return `- [${c.axis}] 선택: "${c.chosen}"${firstRejected} → 이유 추론: ${c.inferredReason}`;
     });
     blocks.push(['[최근 운영자 A/B 선택 대비 기록 (editorial/taste-profile.json)]', ...lines].join('\n'));
@@ -222,5 +303,5 @@ export function formatTasteProfileForPrompt(
 
   const combined = blocks.join('\n\n').trim();
   if (!combined) return '';
-  return combined.length > maxChars ? combined.slice(0, maxChars).trimEnd() : combined;
+  return combined.length > maxChars ? sliceUtf16Safe(combined, maxChars).trimEnd() : combined;
 }

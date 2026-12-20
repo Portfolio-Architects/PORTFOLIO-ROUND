@@ -73,13 +73,29 @@ function findPropertyRemovalEnd(code, sf, node) {
  *    event/choice/effect/statsDelta/scheduleEvent/setAllocation object shapes.
  */
 export function transformEventModuleAst(code, filePath, options = {}) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return {
+      code: typeof code === 'string' ? code : '',
+      changed: false,
+      strippedCount: 0,
+      extractedCount: 0,
+      compactedCount: 0,
+      hoistedFnCount: 0,
+      eagerCursorCount: 0,
+    };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const indexByText = options.indexByText ?? null;
-  const table = options.table ?? null;
-  const extractProse = options.extractProse ?? Boolean(indexByText || table);
-  const compactStructure = Boolean(options.compactStructure);
+  const indexByText = safeOptions.indexByText ?? null;
+  const table = safeOptions.table ?? null;
+  const extractProse = safeOptions.extractProse ?? Boolean(indexByText || table);
+  const compactStructure = Boolean(safeOptions.compactStructure);
   const minConditionalProseLength =
-    options.minConditionalProseLength ?? MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH;
+    typeof safeOptions.minConditionalProseLength === 'number' &&
+    Number.isFinite(safeOptions.minConditionalProseLength) &&
+    safeOptions.minConditionalProseLength >= 0
+      ? safeOptions.minConditionalProseLength
+      : MIN_CONDITIONAL_EXTRACTED_PROSE_LENGTH;
 
   const edits = [];
   let strippedCount = 0;
@@ -116,6 +132,7 @@ export function transformEventModuleAst(code, filePath, options = {}) {
     typeof segText === 'string' &&
     segText.length >= 12 &&
     !segText.includes('\n') &&
+    !segText.includes('\r') &&
     (segText.match(/[\uac00-\ud7a3]/g)?.length ?? 0) >= 3;
 
   const visitTemplateProseExpr = (tplNode) => {
@@ -256,16 +273,23 @@ export function transformEventModuleAst(code, filePath, options = {}) {
 
   let next = code;
   if (edits.length > 0) {
-    edits.sort((a, b) => b.start - a.start);
+    edits.sort((a, b) => b.start - a.start || b.end - a.end);
     for (const edit of edits) {
       next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
     }
   }
 
-  const cursorRange = options.cursorRange ?? null;
-  const hasActiveCursor = Boolean(cursorRange && cursorRange.end > cursorRange.start && extractedCount > 0);
-  const sharedStringsMap = options.sharedStringsMap ?? null;
-  const sharedStringsImport = options.sharedStringsImport ?? EVENT_STRINGS_VIRTUAL_ID;
+  const cursorRange =
+    safeOptions.cursorRange &&
+    Number.isInteger(safeOptions.cursorRange.start) &&
+    Number.isInteger(safeOptions.cursorRange.end) &&
+    safeOptions.cursorRange.start >= 0 &&
+    safeOptions.cursorRange.end > safeOptions.cursorRange.start
+      ? safeOptions.cursorRange
+      : null;
+  const hasActiveCursor = Boolean(cursorRange && extractedCount > 0);
+  const sharedStringsMap = safeOptions.sharedStringsMap ?? null;
+  const sharedStringsImport = safeOptions.sharedStringsImport ?? EVENT_STRINGS_VIRTUAL_ID;
   const packHelpers = new Set();
   let compactedCount = 0;
   let usedSharedStrings = false;
@@ -274,8 +298,8 @@ export function transformEventModuleAst(code, filePath, options = {}) {
       hoistSharedStrings: hasActiveCursor,
       sharedStringsMap,
       numericSharedStrings: Boolean(hasActiveCursor && sharedStringsMap),
-      eventWeightOverrides: options.eventWeightOverrides ?? null,
-      foldedWeightIds: options.foldedWeightIds ?? null,
+      eventWeightOverrides: safeOptions.eventWeightOverrides ?? null,
+      foldedWeightIds: safeOptions.foldedWeightIds ?? null,
     });
     next = compacted.code;
     compactedCount = compacted.compactedCount;
@@ -291,8 +315,17 @@ export function transformEventModuleAst(code, filePath, options = {}) {
   let hoistedFnCount = 0;
   let eagerCursorCount = 0;
   let usedIdCursor = false;
-  const idRange = options.idRange ?? null;
-  const expectedEventIds = options.expectedEventIds ?? null;
+  const idRange =
+    safeOptions.idRange &&
+    Number.isInteger(safeOptions.idRange.start) &&
+    Number.isInteger(safeOptions.idRange.end) &&
+    safeOptions.idRange.start >= 0 &&
+    safeOptions.idRange.end > safeOptions.idRange.start
+      ? safeOptions.idRange
+      : null;
+  const expectedEventIds = Array.isArray(safeOptions.expectedEventIds)
+    ? safeOptions.expectedEventIds
+    : null;
 
   if (cursorRange && extractedCount > 0) {
     const cursorRes = applySequentialCursorsAst(next, filePath, cursorRange);

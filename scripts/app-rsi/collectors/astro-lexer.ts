@@ -40,6 +40,9 @@ const HTML_VOID_TAGS = new Set([
 ]);
 
 export function skipJsStringOrComment(source: string, pos: number): number {
+  if (typeof source !== 'string' || !Number.isFinite(pos) || pos < 0 || pos >= source.length) {
+    return Number.isFinite(pos) ? pos : 0;
+  }
   const ch = source[pos];
   const next = source[pos + 1];
   if (ch === '/' && next === '/') {
@@ -149,7 +152,7 @@ function findAstroFrontmatterClose(
 ): { fmBodyEnd: number; fmFullEnd: number } | null {
   let pos = fmBodyStart;
   while (pos <= source.length) {
-    const atLineStart = pos === fmBodyStart || source[pos - 1] === '\n';
+    const atLineStart = pos === fmBodyStart || source[pos - 1] === '\n' || source[pos - 1] === '\r';
     if (atLineStart && source.startsWith('---', pos)) {
       let after = pos + 3;
       while (after < source.length && (source[after] === ' ' || source[after] === '\t')) {
@@ -163,8 +166,8 @@ function findAstroFrontmatterClose(
               ? after + 1
               : after;
         const bodyEnd =
-          pos > fmBodyStart && source[pos - 1] === '\n'
-            ? source[pos - 2] === '\r'
+          pos > fmBodyStart && (source[pos - 1] === '\n' || source[pos - 1] === '\r')
+            ? source[pos - 1] === '\n' && source[pos - 2] === '\r'
               ? pos - 2
               : pos - 1
             : pos;
@@ -263,6 +266,9 @@ function canStartJsxTagAfter(source: string, ltPos: number): boolean {
 }
 
 export function splitAstroFile(source: string): AstroSections {
+  if (typeof source !== 'string') {
+    return { frontmatterBody: '', scriptBodies: [], markupOnly: '', templateComments: [] };
+  }
   const hasBom = source.startsWith('\uFEFF');
   const bodyStartOffset = hasBom ? 1 : 0;
   const blankRanges: TextRange[] = [];
@@ -271,7 +277,7 @@ export function splitAstroFile(source: string): AstroSections {
 
   if (source.startsWith('---', bodyStartOffset)) {
     const afterOpen = bodyStartOffset + 3;
-    const firstNewline = source.slice(afterOpen).match(/^[ \t]*\r?\n/);
+    const firstNewline = source.slice(afterOpen).match(/^[ \t]*(?:\r\n?|\n)/);
     if (firstNewline) {
       const fmBodyStart = afterOpen + firstNewline[0].length;
       const closeInfo = findAstroFrontmatterClose(source, fmBodyStart);
@@ -482,6 +488,7 @@ export function splitAstroFile(source: string): AstroSections {
 }
 
 export function extractSetHtmlAttributes(markup: string): SetHtmlAttribute[] {
+  if (typeof markup !== 'string') return [];
   const results: SetHtmlAttribute[] = [];
   const attrRe = /\bset:html\s*=\s*/g;
   let match: RegExpExecArray | null;
@@ -490,7 +497,7 @@ export function extractSetHtmlAttributes(markup: string): SetHtmlAttribute[] {
     const attrPos = match.index;
     const valStart = attrPos + match[0].length;
     const ch = markup[valStart];
-    const line = markup.slice(0, attrPos).split(/\r?\n/).length;
+    const line = markup.slice(0, attrPos).split(/\r\n?|\n/).length;
 
     if (ch === '{') {
       let pos = valStart + 1;
@@ -538,6 +545,7 @@ export function stripAstroFrontmatterScriptsAndComments(source: string): string 
  * never matching comment-like text inside string/template/regex literals or JSX text.
  */
 export function extractRealComments(filePath: string, content: string): string[] {
+  if (typeof filePath !== 'string' || typeof content !== 'string') return [];
   if (filePath.endsWith('.astro')) {
     const sections = splitAstroFile(content);
     const comments: string[] = [];
@@ -577,7 +585,7 @@ export function isSafeAstroSetHtmlExpr(
   exprText: string,
   usesSafeMarkdownRenderer: boolean,
 ): boolean {
-  if (!exprText.trim()) return false;
+  if (typeof exprText !== 'string' || !exprText.trim()) return false;
   const wrapped = `(${exprText});`;
   const sf = ts.createSourceFile(
     'set-html.ts',

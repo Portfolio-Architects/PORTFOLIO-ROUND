@@ -12,7 +12,9 @@ import {
 import {
   formatCiStepSummary,
   hasBoolFlag,
+  isValidEngineeringReport,
   parseArgMap,
+  redactFatalCliMessage,
   runCycleCommand,
   runFeedbackCommand,
   runProposeCommand,
@@ -20,7 +22,9 @@ import {
   runReportCommand,
   runVerifyCommand,
 } from '../../../scripts/app-rsi/cli.js';
+import { appendSummaryFile } from '../../../scripts/app-rsi/cycle.js';
 import {
+  bytesToKb,
   collectBundleAudit,
   detectWorkerNodeBuiltinLeaks,
 } from '../../../scripts/app-rsi/collectors/bundle-audit.js';
@@ -44,10 +48,17 @@ import {
   isSafeAstroSetHtmlExpr,
   stripJsCommentsAndStrings,
 } from '../../../scripts/app-rsi/collectors/static-audit.js';
+import { skipJsStringOrComment, splitAstroFile } from '../../../scripts/app-rsi/collectors/astro-lexer.js';
+import {
+  blankRangesPreservingNewlines,
+  stripTsxComments,
+} from '../../../scripts/app-rsi/collectors/source-lexer.js';
 import {
   computeDeltaFromPrevious,
   computeEngineeringScore,
+  createHistoryEntry,
   evaluateAppEngineering,
+  extractEngineeringBottlenecks,
   formatEngineeringReportMarkdown,
   loadEngineeringHistory,
   resolveReportCoreLocalScore,
@@ -64,6 +75,7 @@ import {
   createEmptyAppTaste,
   formatAppTasteForPrompt,
   loadAppRsiTaste,
+  recordAppFeedback,
   saveAppRsiTaste,
 } from '../../../scripts/app-rsi/taste.js';
 import type {
@@ -435,7 +447,10 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
         u.pathname === '/api/ingest/state' ||
         u.pathname === '/api/investor-life/telemetry'
       ) {
-        return new Response('Unauthorized', { status: 401 });
+        return new Response('Unauthorized', {
+          status: 401,
+          headers: { 'Cache-Control': 'no-store' },
+        });
       }
       if (u.pathname === '/robots.txt') {
         return new Response('User-agent: *\nDisallow: /api/\nSitemap: https://roundfolio.net/sitemap.xml\n', { status: 200 });
@@ -1035,7 +1050,10 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
                 return new Response('Not Found', { status: 404 });
               }
               if (u.pathname.startsWith('/api/ingest/') || u.pathname === '/api/investor-life/telemetry') {
-                return new Response('Unauthorized', { status: 401 });
+                return new Response('Unauthorized', {
+                  status: 401,
+                  headers: { 'Cache-Control': 'no-store' },
+                });
               }
               if (u.pathname === '/robots.txt') return new Response('Disallow: /api/', { status: 200 });
               if (u.pathname === '/sitemap.xml') return new Response('<urlset><url><loc>https://roundfolio.net/</loc></url></urlset>', { status: 200 });
@@ -1131,7 +1149,10 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
               return new Response('Not Found', { status: 404 });
             }
             if (u.pathname.startsWith('/api/ingest/') || u.pathname === '/api/investor-life/telemetry') {
-              return new Response('Unauthorized', { status: 401 });
+              return new Response('Unauthorized', {
+                status: 401,
+                headers: { 'Cache-Control': 'no-store' },
+              });
             }
             if (u.pathname === '/robots.txt') return new Response('Disallow: /api/', { status: 200 });
             if (u.pathname === '/sitemap.xml') {
@@ -1878,7 +1899,10 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
                 u.pathname.startsWith('/api/ingest/') ||
                 u.pathname === '/api/investor-life/telemetry'
               ) {
-                return new Response('', { status: 401 });
+                return new Response('', {
+                  status: 401,
+                  headers: { 'Cache-Control': 'no-store' },
+                });
               }
               if (u.pathname === '/robots.txt') return new Response('Disallow: /api/', { status: 200 });
               if (u.pathname === '/sitemap.xml') {
@@ -2215,6 +2239,891 @@ describe('앱 전체 엔지니어링 리포트 및 앱 단위 RSI 통합 파이�
       expect(
         stalePipeRatchet.changes.some((c) => c.field === 'rsi.minPipelineHealthScore'),
       ).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('per-handler AST API audit, expanded .skip.each/.only.each anti-Goodhart, and 401 no-store prod probe (RSI Cycle 29)', async () => {
+    const dir = createSyntheticCleanRepo();
+    try {
+      // File with guarded POST but unguarded DELETE + missing no-store on DELETE must be caught!
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/pages/api/mixed-mutation.ts'),
+        `
+        import { isSameOriginMutation } from '../../lib/editor-auth.js';
+        import { setNoStoreHeaders } from '../../lib/db.js';
+        export const POST = async ({ request, url, locals }) => {
+          const h = new Headers();
+          setNoStoreHeaders(h);
+          if (!isSameOriginMutation(request, url, locals)) return new Response('', { status: 403 });
+          schema.safeParse({});
+          return new Response('ok', { headers: h });
+        };
+        export const DELETE = async () => new Response('deleted');
+        `,
+        'utf-8',
+      );
+      // Re-exported alias handler without guard must also be caught!
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/pages/api/reexport-mutation.ts'),
+        `
+        const handler = async () => new Response('ok');
+        export { handler as PATCH };
+        `,
+        'utf-8',
+      );
+      // Expanded Anti-Goodhart test modifiers (.skip.each, .concurrent.only)
+      fs.mkdirSync(path.join(dir, 'apps/web/tests'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/tests/bypass.test.ts'),
+        `
+        it.skip.each([1, 2])('skipped %d', () => {});
+        test.concurrent.only('focused', () => {});
+        `,
+        'utf-8',
+      );
+
+      const audit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(audit.routeInventory.unguardedMutationApis).toContain('/api/mixed-mutation');
+      expect(audit.routeInventory.missingNoStoreMutationApis).toContain('/api/mixed-mutation');
+      expect(audit.routeInventory.unguardedMutationApis).toContain('/api/reexport-mutation');
+      expect(audit.codeHygiene.skippedTestCount).toBe(1);
+      expect(audit.codeHygiene.focusedTestCount).toBe(1);
+
+      // Prod probe rejects 401 auth responses missing Cache-Control: no-store
+      const missingNoStore401Fetch: typeof fetch = async (input) => {
+        const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+        if (u.pathname === '/api/ingest/state') {
+          return new Response('Unauthorized', { status: 401 });
+        }
+        return new Response('Not Found', { status: 404 });
+      };
+      const probe = await collectProdProbe({
+        baseUrl: 'https://roundfolio.net',
+        fetchFn: missingNoStore401Fetch,
+      });
+      expect(probe.issues.some((i) => i.includes('/api/ingest/state') && i.includes('no-store'))).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('원자적 RSI 상태/예산 저장, prod-probe 잘못된 baseUrl·NaN timeout·비-200 바디 취소를 검증한다 (RSI Cycle 52)', async () => {
+    const dir = createSyntheticCleanRepo();
+    try {
+      // 1. Atomic save leaves zero lingering .tmp files for budgets & taste
+      const budgetPath = path.join(dir, 'editorial', 'app-engineering-budgets.json');
+      const tastePath = path.join(dir, 'editorial', 'app-rsi-taste.json');
+      saveEngineeringBudgets(DEFAULT_ENGINEERING_BUDGETS, budgetPath);
+      saveAppRsiTaste(createEmptyAppTaste('2026-12-20'), tastePath);
+      const editorialFiles = fs.readdirSync(path.join(dir, 'editorial'));
+      expect(editorialFiles.some((f) => f.endsWith('.tmp'))).toBe(false);
+      expect(editorialFiles).toContain('app-engineering-budgets.json');
+      expect(editorialFiles).toContain('app-rsi-taste.json');
+
+      // 2. collectProdProbe rejects non-HTTP(S) baseUrl without firing network requests
+      let fetchCalled = false;
+      const badSchemeProbe = await collectProdProbe({
+        baseUrl: 'javascript:alert(1)',
+        fetchFn: async () => {
+          fetchCalled = true;
+          return new Response('', { status: 200 });
+        },
+      });
+      expect(fetchCalled).toBe(false);
+      expect(badSchemeProbe.availabilityPct).toBe(0);
+      expect(badSchemeProbe.issues[0]).toContain('Invalid prod probe baseUrl');
+
+      // 3. collectProdProbe tolerates NaN timeoutMs and cancels unread non-200 response bodies
+      let cancelled503Count = 0;
+      const cancelProbe = await collectProdProbe({
+        baseUrl: 'https://roundfolio.net///',
+        timeoutMs: Number.NaN,
+        fetchFn: async () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('Service Unavailable'));
+              },
+              cancel() {
+                cancelled503Count += 1;
+              },
+            }),
+            { status: 503 },
+          ),
+      });
+      expect(cancelProbe.baseUrl).toBe('https://roundfolio.net');
+      expect(cancelled503Count).toBeGreaterThan(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('Worker AST 누수 탐지기가 getBuiltinModule·createRequire 별칭/구조분해/재할당을 차단하고 bytesToKb 비유한 입력을 방어한다 (RSI Cycle 57)', () => {
+    expect(bytesToKb(Number.NaN)).toBe(0);
+    expect(bytesToKb(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(bytesToKb(2048)).toBe(2);
+
+    const gbmAlias = detectWorkerNodeBuiltinLeaks(
+      '_worker.js/chunks/gbm.mjs',
+      `const gbm = process.getBuiltinModule; const f = gbm('node:fs');`,
+    );
+    expect(gbmAlias.some((l) => l.includes('gbm("node:fs")'))).toBe(true);
+
+    const destructuredGbm = detectWorkerNodeBuiltinLeaks(
+      '_worker.js/chunks/dgbm.mjs',
+      `const { getBuiltinModule: loadMod } = process; loadMod('node:sqlite');`,
+    );
+    expect(destructuredGbm.some((l) => l.includes('loadMod("node:sqlite")'))).toBe(true);
+
+    const destructuredCreateReq = detectWorkerNodeBuiltinLeaks(
+      '_worker.js/chunks/dcr.mjs',
+      `const { createRequire: cr } = mod; const req = cr(import.meta.url); req('node:child_process');`,
+    );
+    expect(destructuredCreateReq.some((l) => l.includes('req("node:child_process")'))).toBe(true);
+
+    const reassignedCreateReq = detectWorkerNodeBuiltinLeaks(
+      '_worker.js/chunks/rcr.mjs',
+      `let cr; cr = mod.createRequire; cr(import.meta.url)('node:fs');`,
+    );
+    expect(reassignedCreateReq.some((l) => l.includes('createRequire()("node:fs")'))).toBe(true);
+
+    const cleanHelper = detectWorkerNodeBuiltinLeaks(
+      '_worker.js/chunks/clean.mjs',
+      `const note = "createRequire and getBuiltinModule docs"; export const ok = note.length;`,
+    );
+    expect(cleanHelper).toEqual([]);
+  });
+
+  it('Anti-Goodhart와 하드 게이트가 NaN 임계값/점수 우회를 차단하고 정적 AST가 모듈 재수출·다단계 $ 헬퍼를 추적한다 (RSI Cycle 60)', async () => {
+    // 1. NaN budget thresholds must be flagged by detectBudgetLoosening
+    const nanBudgets = structuredClone(DEFAULT_ENGINEERING_BUDGETS);
+    nanBudgets.bundle.maxTotalClientJsGzipKb = Number.NaN;
+    nanBudgets.rsi.minEngineeringScore = Number.NaN;
+    const violations = detectBudgetLoosening(DEFAULT_ENGINEERING_BUDGETS, nanBudgets);
+    expect(violations.some((v) => v.includes('maxTotalClientJsGzipKb'))).toBe(true);
+    expect(violations.some((v) => v.includes('minEngineeringScore'))).toBe(true);
+
+    // 2. Static API audit catches cross-module `export { POST } from './other.js'`
+    //    AND resolves multi-hop `$guard` local helpers accurately
+    const dir = createSyntheticCleanRepo();
+    try {
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/pages/api/reexport-ext.ts'),
+        `export { POST } from './somewhere.js';\n`,
+        'utf-8',
+      );
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/pages/api/multihop-dollar.ts'),
+        `
+        import { isSameOriginMutation } from '../../lib/editor-auth.js';
+        import { setNoStoreHeaders } from '../../lib/db.js';
+        function $innerGuard(req: Request, url: URL, locals: unknown) {
+          const h = new Headers();
+          setNoStoreHeaders(h);
+          if (!isSameOriginMutation(req, url, locals as never)) return null;
+          schema.safeParse({});
+          return h;
+        }
+        function handleMutation(req: Request, url: URL, locals: unknown) {
+          return $innerGuard(req, url, locals);
+        }
+        export const POST = async ({ request, url, locals }: { request: Request; url: URL; locals: unknown }) => {
+          const h = handleMutation(request, url, locals);
+          return new Response('ok', { headers: h ?? undefined });
+        };
+        `,
+        'utf-8',
+      );
+
+      const audit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(audit.routeInventory.unguardedMutationApis).toContain('/api/reexport-ext');
+      expect(audit.routeInventory.unguardedMutationApis).not.toContain('/api/multihop-dollar');
+      expect(audit.routeInventory.missingNoStoreMutationApis).not.toContain('/api/multihop-dollar');
+
+      // 3. Hard gates reject NaN totalScore, coreLocalScore, and live availabilityPct
+      const report = await evaluateAppEngineering({
+        repoRoot: dir,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+      const nanReport = structuredClone(report);
+      nanReport.score.totalScore = Number.NaN;
+      nanReport.score.coreLocalScore = Number.NaN;
+      nanReport.prodProbe.mode = 'live';
+      nanReport.prodProbe.availabilityPct = Number.NaN;
+      const gateRes = await runAppHardGates({ report: nanReport });
+      expect(gateRes.passed).toBe(false);
+      expect(gateRes.gates.find((g) => g.name === 'score_floor')?.passed).toBe(false);
+      expect(gateRes.gates.find((g) => g.name === 'live_prod_probe')?.passed).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('손상된 app-rsi-taste.json과 investor-life 진단 JSON을 안전 실패 처리하고, prod-probe 자격증명 URL·극단 타임아웃·홈 실패 시 누락 헤더 보고를 강제한다 (RSI Cycle 70)', async () => {
+    // 1. collectProdProbe rejects credential-embedded baseUrl (without echoing secret), clamps >32-bit timeoutMs,
+    //    and reports all security headers missing when GET / fails
+    const credProbe = await collectProdProbe({
+      baseUrl: 'https://admin:supersecret@roundfolio.net',
+      fetchFn: async () => new Response('', { status: 200 }),
+    });
+    expect(credProbe.availabilityPct).toBe(0);
+    expect(credProbe.baseUrl).not.toContain('supersecret');
+    expect(credProbe.issues[0]).not.toContain('supersecret');
+    expect(credProbe.issues[0]).toContain('Embedded credentials');
+
+    const downProbe = await collectProdProbe({
+      baseUrl: 'https://roundfolio.net',
+      timeoutMs: 1e15,
+      fetchFn: async () => new Response('down', { status: 503 }),
+    });
+    expect(downProbe.securityHeadersMissing).toContain('strict-transport-security');
+    expect(downProbe.securityHeadersMissing).toContain('x-content-type-options');
+
+    const dir = createSyntheticCleanRepo();
+    try {
+      // 2. Corrupt investor-life latest-diagnosis.json (invalid score/timestamp) triggers editorialSchemaErrors
+      fs.writeFileSync(
+        path.join(dir, 'editorial', 'investor-life-reports', 'latest-diagnosis.json'),
+        JSON.stringify({ generatedAt: 'not-a-date', fitness: { totalScore: 999 } }),
+        'utf-8',
+      );
+      const corruptIlAudit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(corruptIlAudit.editorialSchemasValid).toBe(false);
+      expect(
+        corruptIlAudit.editorialSchemaErrors.some((e) => e.includes('investor-life latest-diagnosis.json')),
+      ).toBe(true);
+
+      // 3. Pre-existing corrupt app-rsi-taste.json fails editorial_schemas gracefully without crashing runCycleCommand
+      const tastePath = path.join(dir, 'editorial', 'app-rsi-taste.json');
+      fs.writeFileSync(tastePath, '{corrupt-taste-json', 'utf-8');
+      const cycleRes = await runCycleCommand({
+        repoRoot: dir,
+        offline: true,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+        summaryFile: '   ',
+      });
+      expect(cycleRes.passed).toBe(false);
+      expect(cycleRes.rolledBack).toBe(true);
+      expect(cycleRes.cycleRecorded).toBe(false);
+      expect(cycleRes.gates.gates.find((g) => g.name === 'editorial_schemas')?.passed).toBe(false);
+      // Original corrupt file preserved untouched after rollback
+      expect(fs.readFileSync(tastePath, 'utf-8')).toBe('{corrupt-taste-json');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prod-probe 역순 SEO 속성·깨진 JSON·공백 URL, CSI ? ANSI 제거, UTF-16 escapeMdCell, 빈 보안 헤더, proposer 시크릿 마스킹, ratchet 원자적 일관성을 검증한다 (RSI Cycle 76)', async () => {
+    // 1. stripAnsi handles private-mode CSI cursor escapes; escapeMdCell is UTF-16 surrogate-safe
+    expect(stripAnsi('\x1b[?25lPASS\x1b[?25h')).toBe('PASS');
+    expect(escapeMdCell('abc🚀def', 5)).toBe('abc…');
+    expect(escapeMdCell('hello | world', 0)).toBe('h…');
+
+    // 2. collectProdProbe rejects whitespace baseUrl, accepts reversed meta/canonical attributes, and catches malformed JSON
+    const wsProbe = await collectProdProbe({
+      baseUrl: 'https://roundfolio.net /bad',
+      fetchFn: async () => new Response('', { status: 200 }),
+    });
+    expect(wsProbe.availabilityPct).toBe(0);
+    expect(wsProbe.issues[0]).toContain('whitespace');
+
+    const jsonAndSeoProbe = await collectProdProbe({
+      baseUrl: 'https://roundfolio.net',
+      fetchFn: async (input) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const u = new URL(url);
+        if (u.pathname === '/admin' || u.pathname === '/api/admin/texts' || u.pathname === '/companies/global/openai') {
+          return new Response('Not Found', { status: 404 });
+        }
+        if (u.pathname.startsWith('/api/ingest/') || u.pathname === '/api/investor-life/telemetry') {
+          return new Response('Unauthorized', { status: 401, headers: { 'Cache-Control': 'no-store' } });
+        }
+        if (u.pathname === '/robots.txt') return new Response('Disallow: /api/', { status: 200 });
+        if (u.pathname === '/sitemap.xml') return new Response('<urlset><url><loc>https://roundfolio.net/</loc></url></urlset>', { status: 200 });
+        if (u.pathname === '/rss.xml') return new Response('<rss></rss>', { status: 200 });
+        if (u.pathname === '/api/market-pulse') {
+          // Contains `"items"` marker text but is NOT valid JSON
+          return new Response('<html>error "items"</html>', { status: 200 });
+        }
+        if (u.pathname.startsWith('/api/tools/ranking')) return new Response(JSON.stringify({ strategies: [] }), { status: 200 });
+        if (u.pathname.startsWith('/api/')) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+        // Reversed attribute order: content before name, href before rel
+        return new Response(
+          `<html lang="ko"><head><title>R</title><meta content="Desc" name="description"/><link href="https://roundfolio.net/" rel="canonical"/><meta property="og:title" content="R"/><script type="application/ld+json">{}</script></head><body>signature-donut</body></html>`,
+          { status: 200 },
+        );
+      },
+    });
+    const homeCheck = jsonAndSeoProbe.routeChecks.find((r) => r.path === '/');
+    expect(homeCheck?.ok).toBe(true);
+    expect(homeCheck?.seoIssues).toEqual([]);
+    const pulseCheck = jsonAndSeoProbe.routeChecks.find((r) => r.path === '/api/market-pulse');
+    expect(pulseCheck?.ok).toBe(false);
+    expect(pulseCheck?.seoIssues).toContain('Invalid JSON response body');
+
+    // 3. collectStaticAudit rejects empty security header value and reports only unvalidated body method
+    const dir = createSyntheticCleanRepo();
+    try {
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/public/_headers'),
+        '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options:\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=()\n',
+        'utf-8',
+      );
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/pages/api/mixed-body.ts'),
+        `export const POST = async (ctx: any) => { if (!isSameOriginMutation(ctx.request)) return new Response('', { status: 403 }); const p = schema.safeParse({}); setNoStoreHeaders(ctx.responseHeaders); return new Response(String(p)); };
+export const PUT = async (ctx: any) => { if (!isSameOriginMutation(ctx.request)) return new Response('', { status: 403 }); setNoStoreHeaders(ctx.responseHeaders); return new Response('ok'); };\n`,
+        'utf-8',
+      );
+      const audit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(audit.securityHeaders.missingRecommendedHeaders).toContain('x-frame-options');
+      const mixedApi = audit.routeInventory.apiEndpoints.find((a) => a.route === '/api/mixed-body');
+      expect(mixedApi?.hasSchemaValidation).toBe(false);
+      expect(mixedApi?.issues.some((i) => i.includes('(PUT)') && !i.includes('POST'))).toBe(true);
+
+      // 4. GeminiWithWorkersAiAppProposer redacts reflected API key and rejects percent-encoded model
+      const report = await evaluateAppEngineering({
+        repoRoot: dir,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+      const secretProposer = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: 'app-rsi-secret-key-999',
+        timeoutMs: 1e15,
+        allowDeterministicFallback: false,
+        fetchFn: async () => new Response('Bad key app-rsi-secret-key-999', { status: 401 }),
+      });
+      await expect(
+        secretProposer.propose({ report, taste: createEmptyAppTaste() }),
+      ).rejects.toThrow(/Gemini API error \(401\): Bad key \*\*\*/);
+
+      const badCfModelProposer = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: '   ',
+        cloudflareAccountId: 'acct',
+        cloudflareWorkersAiToken: 'tok-secret-12345',
+        cloudflareWorkersAiModel: '@cf/meta/%2e%2e/bad',
+        allowDeterministicFallback: false,
+        fetchFn: async () => new Response('{}', { status: 200 }),
+      });
+      await expect(
+        badCfModelProposer.propose({ report, taste: createEmptyAppTaste() }),
+      ).rejects.toThrow(/Invalid Cloudflare Workers AI model/);
+
+      // 5. runRatchetCommand keeps budgets untouched when app-rsi-taste.json is corrupt
+      const budgetsPath = path.join(dir, 'editorial/app-engineering-budgets.json');
+      const tastePath = path.join(dir, 'editorial/app-rsi-taste.json');
+      const cleanDir = createSyntheticCleanRepo();
+      try {
+        const cleanReport = await evaluateAppEngineering({
+          repoRoot: cleanDir,
+          qualityOptions: { runner: createPassingCommandRunner() },
+          prodOptions: { offline: true },
+        });
+        const beforeBudgetsRaw = fs.readFileSync(budgetsPath, 'utf-8');
+        fs.writeFileSync(tastePath, '{corrupt-taste', 'utf-8');
+        expect(() =>
+          runRatchetCommand({ repoRoot: dir, apply: true, reportOverride: cleanReport }),
+        ).toThrow();
+        expect(fs.readFileSync(budgetsPath, 'utf-8')).toBe(beforeBudgetsRaw);
+      } finally {
+        fs.rmSync(cleanDir, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('hardens RSI harness: Windows hint paths, zero-test rejection, dynamic _blank/skipIf detection, non-object JSON guards, NUL summary path, and fatal secret redaction (RSI Cycle 90)', () => {
+    // 1. extractAstroHintFiles handles Windows backslashes
+    expect(
+      extractAstroHintFiles(
+        'src\\pages\\index.astro:12:4 - hint ts(6133): unused\nsrc/components/Foo.tsx:5:2 - warning ts(1): warn',
+      ),
+    ).toEqual(['apps/web/src/components/Foo.tsx', 'apps/web/src/pages/index.astro']);
+
+    // 2. collectQualityGates rejects exit 0 when 0 tests ran (anti-false-PASS) and keeps surrogate-safe tail excerpts
+    const zeroTestGates = collectQualityGates({
+      skipLint: true,
+      skipBuild: true,
+      skipTypecheck: true,
+      runner: () => ({
+        exitCode: 0,
+        stdout: ' Test Files  0 passed (0)\n      Tests  0 passed (0)\n',
+        stderr: '',
+        durationMs: 10,
+      }),
+    });
+    expect(zeroTestGates.unitTests.status).toBe('failed');
+
+    const emojiFailGates = collectQualityGates({
+      skipBuild: true,
+      skipTypecheck: true,
+      skipTests: true,
+      runner: () => ({
+        exitCode: 1,
+        stdout: `${'🚀'.repeat(400)}fail-tail`,
+        stderr: '',
+        durationMs: 10,
+      }),
+    });
+    expect(emojiFailGates.lint.status).toBe('failed');
+    expect(emojiFailGates.lint.errorExcerpt?.isWellFormed()).toBe(true);
+
+    // 3. Static audit detects JSX target={"_blank"}, href-with-noopener bypass, skipIf/fails, and non-object sub-domain diagnosis JSON
+    const dir = createSyntheticCleanRepo();
+    try {
+      fs.mkdirSync(path.join(dir, 'apps/web/src/components'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/src/components/UnsafeLinks.tsx'),
+        `export function UnsafeLinks() {
+  return (
+    <div>
+      <a href="https://example.com/noopener" target="_blank">spoofed</a>
+      <a href="https://example.com" target={"_blank"}>jsx-blank</a>
+      <a href="https://example.com" target="_blank" rel={"noopener noreferrer"}>safe</a>
+    </div>
+  );
+}\n`,
+        'utf-8',
+      );
+      fs.mkdirSync(path.join(dir, 'apps/web/tests'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'apps/web/tests/sneaky-skip.test.ts'),
+        `import { it, test } from 'vitest';
+it.skipIf(true)('conditionally skipped', () => {});
+test.fails('expected fail', () => {});\n`,
+        'utf-8',
+      );
+      const ilDiagPath = path.join(dir, 'editorial/investor-life-reports/latest-diagnosis.json');
+      fs.mkdirSync(path.dirname(ilDiagPath), { recursive: true });
+      fs.writeFileSync(ilDiagPath, 'null', 'utf-8');
+
+      const pipeDiagPath = path.join(dir, 'editorial/pipeline-reports/latest-diagnosis.json');
+      fs.mkdirSync(path.dirname(pipeDiagPath), { recursive: true });
+      fs.writeFileSync(pipeDiagPath, '[]', 'utf-8');
+
+      const audit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(audit.a11yAndDesign.unsafeBlankTargets).toHaveLength(2);
+      expect(audit.codeHygiene.skippedTestCount).toBe(2);
+      expect(audit.editorialSchemasValid).toBe(false);
+      expect(audit.editorialSchemaErrors.some((e) => e.includes('expected a JSON object root'))).toBe(
+        true,
+      );
+
+      // 4. NUL byte in appendSummaryFile is ignored cleanly, and isValidEngineeringReport rejects arrays & invalid modes
+      expect(() => appendSummaryFile(`${dir}\0/bad.md`, '# test')).not.toThrow();
+      expect(isValidEngineeringReport([])).toBe(false);
+      expect(
+        isValidEngineeringReport({
+          score: { totalScore: 100, evaluationMode: 'bogus', coreLocalScore: 100 },
+          budgets: DEFAULT_ENGINEERING_BUDGETS,
+        }),
+      ).toBe(false);
+
+      // 5. Fatal CLI secret redactor strips key=, Bearer tokens, and env secrets
+      const prevGem = process.env.GEMINI_API_KEY;
+      process.env.GEMINI_API_KEY = 'super-secret-gemini-90';
+      try {
+        const redacted = redactFatalCliMessage(
+          'POST https://x?key=abc123 Authorization: Bearer tok_987654321 err super-secret-gemini-90',
+        );
+        expect(redacted).not.toContain('abc123');
+        expect(redacted).not.toContain('tok_987654321');
+        expect(redacted).not.toContain('super-secret-gemini-90');
+      } finally {
+        if (prevGem === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = prevGem;
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('hardens app-rsi proposer, fatal CLI redactor, prod-probe, parsers, lexers, and directory/file guards (Cycle 99)', async () => {
+    const dir = createSyntheticCleanRepo();
+    try {
+      const report = await evaluateAppEngineering({
+        repoRoot: dir,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+      const taste = createEmptyAppTaste('2026-12-20');
+
+      // 1. Proposer lone-surrogate secret, CRLF API key, Workers AI network redaction, null JSON, locked stream
+      const loneGemKey = 'app-gem-\uD800-99';
+      const loneProposer = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: loneGemKey,
+        allowDeterministicFallback: false,
+        fetchFn: async () => {
+          throw new Error(`timeout ${loneGemKey} x-goog-api-key: secret_hdr_99`);
+        },
+      });
+      try {
+        await loneProposer.propose({ report, taste });
+        expect.unreachable('should reject');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        expect(msg).not.toContain(loneGemKey);
+        expect(msg).not.toContain('secret_hdr_99');
+      }
+
+      const crlfProposer = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: 'key\r\nbad',
+        allowDeterministicFallback: false,
+        fetchFn: async () => new Response('{}', { status: 200 }),
+      });
+      await expect(crlfProposer.propose({ report, taste })).rejects.toThrow(/Invalid Gemini API key/);
+
+      const cfNetProposer = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: '',
+        cloudflareAccountId: 'acct-app-99',
+        cloudflareWorkersAiToken: 'cf_app+tok/99',
+        allowDeterministicFallback: false,
+        fetchFn: async () => {
+          throw new Error('network cf_app+tok/99 cf_app%2Btok%2F99');
+        },
+      });
+      try {
+        await cfNetProposer.propose({ report, taste });
+        expect.unreachable('should reject');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        expect(msg).not.toContain('cf_app+tok/99');
+        expect(msg).not.toContain('cf_app%2Btok%2F99');
+      }
+
+      const cfNull = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: '',
+        cloudflareAccountId: 'acct-app-99',
+        cloudflareWorkersAiToken: 'cf-null-99',
+        allowDeterministicFallback: false,
+        fetchFn: async () => new Response('null', { status: 200 }),
+      });
+      await expect(cfNull.propose({ report, taste })).rejects.toThrow(/empty response payload/);
+
+      const lockedRes = new Response('{}', { status: 200 });
+      const rdr = lockedRes.body!.getReader();
+      try {
+        const lockedAppProposer = new GeminiWithWorkersAiAppProposer({
+          geminiApiKey: '',
+          cloudflareAccountId: 'acct-app-99',
+          cloudflareWorkersAiToken: 'cf-lock-99',
+          allowDeterministicFallback: false,
+          fetchFn: async () => lockedRes,
+        });
+        await expect(lockedAppProposer.propose({ report, taste })).rejects.toThrow(/already locked/);
+      } finally {
+        rdr.releaseLock();
+      }
+
+      // 2. redactFatalCliMessage redacts CLOUDFLARE_WORKERS_AI_TOKEN (raw + encoded), x-goog-api-key, lone surrogate env, non-string
+      const msg = redactFatalCliMessage(
+        'boom cf_worker+ai/99 cf_worker%2Bai%2F99 finn_\uD800_99 x-goog-api-key: hdr_99',
+        {
+          CLOUDFLARE_WORKERS_AI_TOKEN: 'cf_worker+ai/99',
+          FINNHUB_API_KEY: 'finn_\uD800_99',
+        },
+      );
+      expect(msg).not.toContain('cf_worker+ai/99');
+      expect(msg).not.toContain('cf_worker%2Bai%2F99');
+      expect(msg).not.toContain('finn_\uD800_99');
+      expect(msg).not.toContain('hdr_99');
+      expect(redactFatalCliMessage(undefined as unknown as string)).toBe('');
+
+      // 3. collectProdProbe rejects lone-surrogate baseUrl, flags whitespace-only <title>, supports attributed <title> & locked body
+      const badSurrogateProbe = await collectProdProbe({ baseUrl: 'https://example.com/\uD800' });
+      expect(badSurrogateProbe.availabilityPct).toBe(0);
+      expect(badSurrogateProbe.issues[0]).toMatch(/surrogate/i);
+
+      const lockedProbeRes = new Response('<html lang="ko"></html>', { status: 200 });
+      const probeReader = lockedProbeRes.body!.getReader();
+      try {
+        const probeRes = await collectProdProbe({
+          baseUrl: 'https://roundfolio.net',
+          fetchFn: async (input) => {
+            const url = String(input);
+            if (url.endsWith('/about')) {
+              return new Response(
+                '<html lang="ko"><head><title>   </title><meta name="description" content="desc"><link rel="canonical" href="https://roundfolio.net/about"><meta property="og:title" content="About"></head></html>',
+                { status: 200 },
+              );
+            }
+            if (url.endsWith('/privacy')) {
+              return lockedProbeRes;
+            }
+            if (url.endsWith('/sitemap.xml')) {
+              return new Response('<urlset><url lang="ko"><loc>https://roundfolio.net/</loc></url></urlset>', {
+                status: 200,
+              });
+            }
+            return new Response(
+              '<html lang="ko"><head><title data-astro>라운드</title><meta name="description" content="desc"><link rel="canonical" href="https://roundfolio.net/"><meta property="og:title" content="라운드"><script type="application/ld+json">{}</script></head><body>signature-donut</body></html>',
+              { status: 200 },
+            );
+          },
+        });
+        const aboutCheck = probeRes.routeChecks.find((r) => r.path === '/about');
+        expect(aboutCheck?.seoIssues).toContain('Missing non-empty <title>');
+        const homeCheck = probeRes.routeChecks.find((r) => r.path === '/');
+        expect(homeCheck?.seoIssues).toEqual([]);
+        const privacyCheck = probeRes.routeChecks.find((r) => r.path === '/privacy');
+        expect(privacyCheck?.ok).toBe(false);
+        expect(privacyCheck?.error).toMatch(/already locked/);
+        expect(probeRes.sitemapUrlCount).toBe(1);
+      } finally {
+        probeReader.releaseLock();
+      }
+
+      // 4. Standalone CR line endings & non-string guards in parsers and lexers
+      expect(stripAnsi(null as unknown as string)).toBe('');
+      expect(parseVitestSummary('Test Files  2 passed (2)\rTests  10 passed (10)')).toEqual({
+        testFilesPassed: 2,
+        testFilesFailed: 0,
+        testsPassed: 10,
+        testsFailed: 0,
+        testsSkipped: 0,
+      });
+      expect(parsePlaywrightSummary('running...\r  7 passed (4.2s)\r  1 failed')).toEqual({
+        testsPassed: 7,
+        testsFailed: 1,
+        testsSkipped: 0,
+      });
+      expect(extractAstroHintFiles('src/pages/index.astro:12:3 - hint ts(6385)\rsrc/a.ts:1:1 - warning')).toEqual([
+        'apps/web/src/a.ts',
+        'apps/web/src/pages/index.astro',
+      ]);
+
+      const crAstro = '---\rconst x = 1;\r---\r<div set:html={rawHtml}></div>';
+      const split = splitAstroFile(crAstro);
+      expect(split.frontmatterBody).toBe('const x = 1;');
+      expect(extractSetHtmlAttributes(split.markupOnly)[0]?.line).toBe(4);
+      expect(extractOpeningTags('line1\r<button>ok</button>', 'button')[0]?.line).toBe(2);
+      expect(isSafeAstroSetHtmlExpr(null as unknown as string, true)).toBe(false);
+      expect(
+        blankRangesPreservingNewlines('abcdef', [
+          { pos: 1, end: 4 },
+          { pos: 1, end: 2 },
+        ]),
+      ).toBe('a   ef');
+
+      // 5. collectBundleAudit treats file-instead-of-directory distDir cleanly; auditMigrations ignores *.sql directories
+      const fakeDistFile = path.join(dir, 'not-a-dir-dist');
+      fs.writeFileSync(fakeDistFile, 'x', 'utf-8');
+      const fileDistAudit = collectBundleAudit(DEFAULT_ENGINEERING_BUDGETS, {
+        repoRoot: dir,
+        distDir: fakeDistFile,
+      });
+      expect(fileDistAudit.available).toBe(false);
+
+      fs.mkdirSync(path.join(dir, 'apps/web/migrations/0099_bogus_dir.sql'), { recursive: true });
+      const staticAuditRes = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(staticAuditRes.migrations.monotonic).toBe(true);
+
+      // 6. escapeMdCell & appendAppCycleHistory malformed input guards
+      expect(escapeMdCell('a\rb|c')).toBe('a b\\|c');
+      expect(escapeMdCell(null as unknown as string)).toBe('');
+      const updatedTaste = appendAppCycleHistory(taste, {
+        timestamp: 'bad',
+        mode: 'verify',
+        domain: 'app_wide',
+        beforeScore: 100,
+        afterScore: 100,
+        accepted: true,
+        summary: 'malformed ts guard',
+      });
+      expect(updatedTaste.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('Cycle 114: app-rsi 전 모듈이 nullish·NaN·-0·비배열·비정상 JSON 페이로드에서 크래시 없이 안전하게 방어한다', async () => {
+    // 1. budgets.ts: detectBudgetLoosening nullish & computeRatchetedBudgets NaN/Infinity/nullish
+    expect(
+      detectBudgetLoosening(
+        null as unknown as EngineeringBudgets,
+        DEFAULT_ENGINEERING_BUDGETS,
+      ),
+    ).toEqual(['Budget loosened: missing or malformed baseline/candidate budget object']);
+    const nullRatchet = computeRatchetedBudgets(
+      DEFAULT_ENGINEERING_BUDGETS,
+      null as unknown as EngineeringReport,
+    );
+    expect(nullRatchet.changed).toBe(false);
+
+    // 2. taste.ts: recordAppFeedback, appendAppCycleHistory (-0 normalization + non-string ts), formatAppTasteForPrompt
+    const fbNull = recordAppFeedback(null as unknown as ReturnType<typeof createEmptyAppTaste>, {
+      decision: 'accept',
+      domain: 'app_wide',
+      axis: null as unknown as string,
+      note: '안전 가드',
+    });
+    expect(fbNull.action).toBe('hypothesis_recorded');
+    const negZeroCycle = appendAppCycleHistory(
+      { ...createEmptyAppTaste(), cycleHistory: null as unknown as [] },
+      {
+        timestamp: null as unknown as string,
+        mode: 'verify',
+        domain: 'app_wide',
+        beforeScore: 100,
+        afterScore: 99.9999,
+        accepted: true,
+        summary: 'negative zero guard',
+      },
+    );
+    expect(Object.is(negZeroCycle.cycleHistory[0]?.delta, -0)).toBe(false);
+    expect(negZeroCycle.cycleHistory[0]?.delta).toBe(0);
+    expect(formatAppTasteForPrompt(null as unknown as ReturnType<typeof createEmptyAppTaste>)).toBe('');
+
+    // 3. cli.ts: parseArgMap / hasBoolFlag / redactFatalCliMessage nullish guards
+    const emptyArgs = parseArgMap(null as unknown as string[]);
+    expect(emptyArgs.flags.size).toBe(0);
+    expect(emptyArgs.values.size).toBe(0);
+    const mixedArgs = parseArgMap([null as unknown as string, '--offline', '--domain', 'tools']);
+    expect(hasBoolFlag(mixedArgs.flags, mixedArgs.values, 'offline')).toBe(true);
+    expect(hasBoolFlag(null as unknown as Set<string>, null as unknown as Map<string, string>, 'offline')).toBe(false);
+    expect(redactFatalCliMessage('Authorization: Bearer secret12345', null as unknown as Record<string, string>)).toContain('Bearer ***');
+
+    // 4. bundle-audit.ts & lexers: bytesToKb -0, detectWorkerNodeBuiltinLeaks non-string, blankRanges invalid, stripTsxComments / extractTsStringLiterals / skipJsStringOrComment
+    expect(Object.is(bytesToKb(-0.01), -0)).toBe(false);
+    expect(bytesToKb(-0.01)).toBe(0);
+    expect(detectWorkerNodeBuiltinLeaks(null as unknown as string, null as unknown as string)).toEqual([]);
+    expect(stripTsxComments(null as unknown as string)).toBe('');
+    expect(extractTsStringLiterals(null as unknown as string)).toEqual([]);
+    expect(skipJsStringOrComment(null as unknown as string, 0)).toBe(0);
+    expect(skipJsStringOrComment('abc', Number.NaN)).toBe(0);
+    expect(
+      blankRangesPreservingNewlines('abcdef', [
+        null as unknown as { pos: number; end: number },
+        { pos: Number.NaN, end: 2 },
+        { pos: 1, end: 3 },
+      ]),
+    ).toBe('a  def');
+
+    // 5. evaluator.ts, analysis.ts, reporter.ts, cycle.ts, proposer.ts: NaN bottleneck detection, -0 delta, malformed report & Gemini non-array parts
+    const dir = createSyntheticCleanRepo();
+    try {
+      const report = await evaluateAppEngineering({
+        repoRoot: dir,
+        qualityOptions: { runner: createPassingCommandRunner() },
+        prodOptions: { offline: true },
+      });
+
+      // isValidEngineeringReport rejects missing git/prodProbe/axes
+      const missingProd = structuredClone(report) as unknown as Record<string, unknown>;
+      delete missingProd.prodProbe;
+      expect(isValidEngineeringReport(missingProd)).toBe(false);
+
+      // NaN pipeline RSI healthScore & ageDays must trigger bottlenecks AND score degradation
+      const nanPipeReport = structuredClone(report);
+      nanPipeReport.staticAudit.subDomainRsi.pipelineRsi = {
+        reportPresent: true,
+        generatedAt: new Date().toISOString(),
+        ageDays: Number.NaN,
+        healthScore: Number.NaN,
+        bottleneckCount: 0,
+        goldenAccuracyPct: 100,
+        styleRecallPct: 100,
+        promptWritingChoiceSharePct: 50,
+        pendingEditLogCount: 0,
+        cycleCount: 1,
+      };
+      nanPipeReport.prodProbe = {
+        ...nanPipeReport.prodProbe,
+        mode: 'live',
+        availabilityPct: Number.NaN,
+        issues: ['probe failed'],
+      };
+      const nanBottlenecks = extractEngineeringBottlenecks({
+        budgets: nanPipeReport.budgets,
+        qualityGates: nanPipeReport.qualityGates,
+        bundle: nanPipeReport.bundle,
+        staticAudit: nanPipeReport.staticAudit,
+        prodProbe: nanPipeReport.prodProbe,
+      });
+      expect(nanBottlenecks.some((b) => b.id === 'rsi_pipeline_health_below_budget')).toBe(true);
+      expect(nanBottlenecks.some((b) => b.id === 'rsi_pipeline_report_stale')).toBe(true);
+      expect(nanBottlenecks.find((b) => b.id === 'prod_live_probe_issues')?.severity).toBe('critical');
+      const nanScore = computeEngineeringScore({
+        budgets: nanPipeReport.budgets,
+        qualityGates: nanPipeReport.qualityGates,
+        bundle: nanPipeReport.bundle,
+        staticAudit: nanPipeReport.staticAudit,
+        prodProbe: nanPipeReport.prodProbe,
+      });
+      expect(Number.isFinite(nanScore.totalScore)).toBe(true);
+
+      // computeDeltaFromPrevious non-array guard + -0 normalization
+      expect(
+        computeDeltaFromPrevious(
+          {
+            score: report.score,
+            bundle: report.bundle,
+            staticAudit: report.staticAudit,
+            qualityGates: report.qualityGates,
+            topBottlenecks: report.topBottlenecks,
+          },
+          null as unknown as EngineeringHistoryEntry[],
+        ),
+      ).toBeNull();
+      const prevEntry = createHistoryEntry(report);
+      prevEntry.totalScore = report.score.totalScore + 0.0001;
+      const tinyDelta = computeDeltaFromPrevious(
+        {
+          score: report.score,
+          bundle: report.bundle,
+          staticAudit: report.staticAudit,
+          qualityGates: report.qualityGates,
+          topBottlenecks: report.topBottlenecks,
+        },
+        [prevEntry],
+      );
+      expect(Object.is(tinyDelta?.scoreDelta, -0)).toBe(false);
+      expect(tinyDelta?.scoreDelta).toBe(0);
+
+      // reporter.ts fmtDelta NaN & non-array history guard
+      const nanDeltaReport = structuredClone(report);
+      nanDeltaReport.deltaFromPrevious = {
+        previousTimestamp: null as unknown as string,
+        previousCommitSha: null,
+        previousEvaluationMode: report.score.evaluationMode,
+        modeComparable: true,
+        scoreDelta: Number.NaN,
+        coreLocalScoreDelta: Number.POSITIVE_INFINITY,
+        clientJsGzipKbDelta: -0,
+        workerGzipKbDelta: 0,
+        suppressionDelta: 0,
+        bottleneckDelta: 0,
+        testsPassedDelta: 0,
+      };
+      const mdWithNan = formatEngineeringReportMarkdown(
+        nanDeltaReport,
+        null as unknown as EngineeringHistoryEntry[],
+      );
+      expect(mdWithNan).toContain('종합 점수 비교 없음');
+      expect(mdWithNan).not.toContain('NaN');
+
+      // proposer.ts: Gemini returning non-array `parts` gracefully falls back to deterministic proposer
+      const weirdGemini = new GeminiWithWorkersAiAppProposer({
+        geminiApiKey: 'fake-key-123456',
+        allowDeterministicFallback: true,
+        fetchFn: async () =>
+          new Response(
+            JSON.stringify({ candidates: [{ content: { parts: { malformed: true } } }] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      });
+      const fallbackRes = await weirdGemini.propose({
+        report,
+        taste: createEmptyAppTaste(),
+        repoRoot: dir,
+      });
+      expect(fallbackRes.provider).toBe('deterministic');
+      expect(fallbackRes.fallbackUsed).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -1,3 +1,4 @@
+import { sha256Hex } from '../auth.js';
 import { type DbClient, type DbPreparedStatement, runDbBatch } from '../db.js';
 import {
   AGE_BUCKETS,
@@ -6,17 +7,15 @@ import {
   type InvestorLifeTelemetryPayload,
   type TelemetryReactionCode,
 } from '../investor-life/telemetry-schema.js';
+import {
+  normalizeNowIso,
+  pruneExpiredDedupRows,
+  rollbackDedupClaims,
+} from './dedup-shared.js';
 
-const encoder = new TextEncoder();
 export const MAX_DAILY_TELEMETRY_PER_IP = 15;
-const DEDUP_RETENTION_DAYS = 7;
 
 let warnedMissingTelemetrySalt = false;
-
-async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 export interface SubmitInvestorLifeTelemetryParams {
   payload: InvestorLifeTelemetryPayload;
@@ -38,8 +37,7 @@ export async function submitInvestorLifeTelemetry(
   params: SubmitInvestorLifeTelemetryParams,
 ): Promise<SubmitInvestorLifeTelemetryResult> {
   const { payload, clientIp } = params;
-  const nowIso = params.nowIso ?? new Date().toISOString();
-  const dayKey = nowIso.slice(0, 10);
+  const { nowIso, dayKey, nowMs } = normalizeNowIso(params.nowIso);
 
   let effectiveSalt = (params.salt ?? '').trim();
   if (!effectiveSalt) {
@@ -92,85 +90,78 @@ export async function submitInvestorLifeTelemetry(
     return { accepted: false, reason: 'already_recorded', kind: payload.kind };
   }
 
-  // Step 2: Atomically reserve daily salted IP quota (15/day)
-  if (ipDedupKey) {
-    const reserveIp = await db
-      .prepare(
-        `INSERT INTO investor_life_telemetry_dedup (dedup_key, kind, hit_count, created_at)
-         VALUES (?, 'ip_quota', 1, ?)
-         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
-         WHERE hit_count < ?`,
-      )
-      .bind(ipDedupKey, nowIso, MAX_DAILY_TELEMETRY_PER_IP)
-      .run();
-
-    if ((reserveIp.meta?.changes ?? 0) === 0) {
-      await db
-        .prepare('DELETE FROM investor_life_telemetry_dedup WHERE dedup_key = ?')
-        .bind(runDedupKey)
-        .run();
-      return { accepted: false, reason: 'ip_daily_limit', kind: payload.kind };
-    }
-  }
-
-  // Step 3: Batch upsert pre-aggregated anonymous counters in 1 round-trip
-  const statements: DbPreparedStatement[] = [];
-  if (payload.kind === 'run_batch') {
-    const ageBucket = toAgeBucket(payload.finalAge);
-    statements.push(
-      db
+  // Step 2 & 3: Reserve daily salted IP quota (15/day) and batch upsert counters; roll back Step 1/2 claims on error
+  let ipReserved = false;
+  try {
+    if (ipDedupKey) {
+      const reserveIp = await db
         .prepare(
-          `INSERT INTO investor_life_funnel_telemetry (age_bucket, outcome_type, run_count, updated_at)
-           VALUES (?, ?, 1, ?)
-           ON CONFLICT(age_bucket, outcome_type)
-           DO UPDATE SET run_count = run_count + 1, updated_at = excluded.updated_at`,
+          `INSERT INTO investor_life_telemetry_dedup (dedup_key, kind, hit_count, created_at)
+           VALUES (?, 'ip_quota', 1, ?)
+           ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
+           WHERE hit_count < ?`,
         )
-        .bind(ageBucket, payload.outcomeType, nowIso),
-    );
-    for (const pick of payload.picks) {
+        .bind(ipDedupKey, nowIso, MAX_DAILY_TELEMETRY_PER_IP)
+        .run();
+
+      if ((reserveIp.meta?.changes ?? 0) === 0) {
+        await rollbackDedupClaims(db, 'investor_life_telemetry_dedup', runDedupKey, null, false);
+        return { accepted: false, reason: 'ip_daily_limit', kind: payload.kind };
+      }
+      ipReserved = true;
+    }
+
+    const statements: DbPreparedStatement[] = [];
+    if (payload.kind === 'run_batch') {
+      const ageBucket = toAgeBucket(payload.finalAge);
       statements.push(
         db
           .prepare(
-            `INSERT INTO investor_life_choice_telemetry (event_id, choice_id, pick_count, updated_at)
+            `INSERT INTO investor_life_funnel_telemetry (age_bucket, outcome_type, run_count, updated_at)
              VALUES (?, ?, 1, ?)
-             ON CONFLICT(event_id, choice_id)
-             DO UPDATE SET pick_count = pick_count + 1, updated_at = excluded.updated_at`,
+             ON CONFLICT(age_bucket, outcome_type)
+             DO UPDATE SET run_count = run_count + 1, updated_at = excluded.updated_at`,
           )
-          .bind(pick.eventId, pick.choiceId, nowIso),
+          .bind(ageBucket, payload.outcomeType, nowIso),
+      );
+      for (const pick of payload.picks) {
+        statements.push(
+          db
+            .prepare(
+              `INSERT INTO investor_life_choice_telemetry (event_id, choice_id, pick_count, updated_at)
+               VALUES (?, ?, 1, ?)
+               ON CONFLICT(event_id, choice_id)
+               DO UPDATE SET pick_count = pick_count + 1, updated_at = excluded.updated_at`,
+            )
+            .bind(pick.eventId, pick.choiceId, nowIso),
+        );
+      }
+    } else {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO investor_life_reaction_telemetry (ending_id, reaction_code, vote_count, updated_at)
+             VALUES (?, ?, 1, ?)
+             ON CONFLICT(ending_id, reaction_code)
+             DO UPDATE SET vote_count = vote_count + 1, updated_at = excluded.updated_at`,
+          )
+          .bind(payload.endingId, payload.reactionCode, nowIso),
       );
     }
-  } else {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO investor_life_reaction_telemetry (ending_id, reaction_code, vote_count, updated_at)
-           VALUES (?, ?, 1, ?)
-           ON CONFLICT(ending_id, reaction_code)
-           DO UPDATE SET vote_count = vote_count + 1, updated_at = excluded.updated_at`,
-        )
-        .bind(payload.endingId, payload.reactionCode, nowIso),
+
+    await runDbBatch(db, statements);
+  } catch (writeErr) {
+    await rollbackDedupClaims(
+      db,
+      'investor_life_telemetry_dedup',
+      runDedupKey,
+      ipDedupKey,
+      ipReserved,
     );
+    throw writeErr;
   }
 
-  await runDbBatch(db, statements);
-
-  // Step 4: Prune at most 50 expired dedup keys older than 7 days
-  try {
-    const cutoffIso = new Date(
-      Date.parse(nowIso) - DEDUP_RETENTION_DAYS * 24 * 60 * 60 * 1000,
-    ).toISOString();
-    await db
-      .prepare(
-        `DELETE FROM investor_life_telemetry_dedup
-         WHERE dedup_key IN (
-           SELECT dedup_key FROM investor_life_telemetry_dedup WHERE created_at < ? LIMIT 50
-         )`,
-      )
-      .bind(cutoffIso)
-      .run();
-  } catch {
-    // Best-effort pruning must never break telemetry ingestion
-  }
+  await pruneExpiredDedupRows(db, 'investor_life_telemetry_dedup', nowMs);
 
   return { accepted: true, reason: 'recorded', kind: payload.kind };
 }
@@ -216,6 +207,13 @@ export interface InvestorLifeTelemetrySummary {
   };
 }
 
+function toSafeNonNegativeCount(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+  if (typeof raw === 'string' && raw.trim() === '') return 0;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
 export async function fetchInvestorLifeTelemetrySummary(
   db: DbClient,
 ): Promise<InvestorLifeTelemetrySummary> {
@@ -244,7 +242,8 @@ export async function fetchInvestorLifeTelemetrySummary(
   // 1. Aggregate choice picks per event
   const byEvent = new Map<string, Array<{ choiceId: string; pickCount: number }>>();
   for (const row of choiceRes.results ?? []) {
-    const count = Math.max(0, Number(row.pick_count ?? 0));
+    if (typeof row?.event_id !== 'string' || typeof row?.choice_id !== 'string') continue;
+    const count = toSafeNonNegativeCount(row.pick_count);
     if (count === 0) continue;
     const list = byEvent.get(row.event_id) ?? [];
     list.push({ choiceId: row.choice_id, pickCount: count });
@@ -258,7 +257,7 @@ export async function fetchInvestorLifeTelemetrySummary(
         eventId,
         totalPicks,
         choices: rows
-          .sort((a, b) => b.pickCount - a.pickCount)
+          .sort((a, b) => b.pickCount - a.pickCount || a.choiceId.localeCompare(b.choiceId))
           .map((r) => ({
             choiceId: r.choiceId,
             pickCount: r.pickCount,
@@ -276,7 +275,8 @@ export async function fetchInvestorLifeTelemetrySummary(
   let completedRuns = 0;
   let abandonedRuns = 0;
   for (const row of funnelRes.results ?? []) {
-    const count = Math.max(0, Number(row.run_count ?? 0));
+    const count = toSafeNonNegativeCount(row.run_count);
+    if (count === 0) continue;
     const bucket = AGE_BUCKETS.includes(row.age_bucket as AgeBucket)
       ? (row.age_bucket as AgeBucket)
       : null;
@@ -306,7 +306,8 @@ export async function fetchInvestorLifeTelemetrySummary(
   };
   const endingMap = new Map<string, EndingReactionTelemetrySummary>();
   for (const row of reactionRes.results ?? []) {
-    const count = Math.max(0, Number(row.vote_count ?? 0));
+    if (typeof row?.ending_id !== 'string') continue;
+    const count = toSafeNonNegativeCount(row.vote_count);
     if (count === 0) continue;
     const code = row.reaction_code;
     if (code === 'fun' || code === 'moved' || code === 'predictable') {

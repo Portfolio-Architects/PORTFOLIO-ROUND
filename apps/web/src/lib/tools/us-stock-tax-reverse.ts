@@ -70,16 +70,32 @@ export interface UsStockYearEndCutoff {
   nextYearTaxYear: number;
 }
 
-function clampNumber(value: number, min: number, max: number, fallback = min): number {
-  if (!Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, value));
+export function clampNumber(value: number, min: number, max: number, fallback = min): number {
+  const low = Math.min(min, max);
+  const high = Math.max(min, max);
+  const safeFallback = Number.isFinite(fallback) ? fallback : low;
+  const raw = Number.isFinite(value) ? value : safeFallback;
+  const clamped = Math.min(high, Math.max(low, raw));
+  return clamped === 0 ? 0 : clamped;
+}
+
+export function safeRoundKrw(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
+  if (value < -Number.MAX_SAFE_INTEGER) return -Number.MAX_SAFE_INTEGER;
+  const rounded = Math.round(value);
+  return rounded === 0 ? 0 : rounded;
 }
 
 function floorTwoDecimals(val: number): number {
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  if (val >= 1e12) return Math.floor(val);
   return Math.floor(val * 100 + 1e-9) / 100;
 }
 
 function ceilTwoDecimals(val: number): number {
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  if (val >= 1e12) return Math.ceil(val);
   return Math.ceil(val * 100 - 1e-9) / 100;
 }
 
@@ -88,7 +104,9 @@ function ceilTwoDecimals(val: number): number {
  * 1,000,000 KRW dependent income limit (calculated BEFORE the 2,500,000 KRW CGT deduction).
  */
 export function evaluateDependentDeductionWarning(netGainKrw: number): DependentDeductionWarning {
-  const safeNet = Number.isFinite(netGainKrw) ? Math.max(0, Math.round(netGainKrw)) : 0;
+  const safeNet = Number.isFinite(netGainKrw)
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round(netGainKrw)))
+    : 0;
   if (safeNet <= DEPENDENT_INCOME_LIMIT_KRW) {
     return {
       level: 'none',
@@ -112,20 +130,23 @@ export function evaluateDependentDeductionWarning(netGainKrw: number): Dependent
  * (b) min losing shares to harvest so net gain drops to or below the target limit.
  */
 export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSellPlanResult {
+  const safeInput = input ?? ({} as ReverseSellPlanInput);
   const limitMode: ReverseLimitMode =
-    input.limitMode === 'dependent_100m' ? 'dependent_100m' : 'basic_250m';
+    safeInput.limitMode === 'dependent_100m' ? 'dependent_100m' : 'basic_250m';
   const targetLimitKrw =
     limitMode === 'dependent_100m' ? DEPENDENT_INCOME_LIMIT_KRW : BASIC_DEDUCTION_KRW;
 
   const realizedNetPnlKrw = Math.round(
-    clampNumber(input.realizedNetPnlKrw, -MAX_PNL_KRW, MAX_PNL_KRW, 0),
+    clampNumber(safeInput.realizedNetPnlKrw, -MAX_PNL_KRW, MAX_PNL_KRW, 0),
   );
-  const buyPriceUsd = clampNumber(input.buyPriceUsd, 0, 100_000_000, 0);
-  const currentPriceUsd = clampNumber(input.currentPriceUsd, 0, 100_000_000, 0);
-  const usdKrwRate = clampNumber(input.usdKrwRate, 500, 3_000, FALLBACK_USD_KRW_RATE);
+  const buyPriceUsd = clampNumber(safeInput.buyPriceUsd, 0, 100_000_000, 0);
+  const currentPriceUsd = clampNumber(safeInput.currentPriceUsd, 0, 100_000_000, 0);
+  const usdKrwRate = clampNumber(safeInput.usdKrwRate, 500, 3_000, FALLBACK_USD_KRW_RATE);
   const ownedShares =
-    typeof input.ownedShares === 'number' && Number.isFinite(input.ownedShares) && input.ownedShares > 0
-      ? Math.min(10_000_000, input.ownedShares)
+    typeof safeInput.ownedShares === 'number' &&
+    Number.isFinite(safeInput.ownedShares) &&
+    safeInput.ownedShares > 0
+      ? Math.min(10_000_000, safeInput.ownedShares)
       : null;
 
   const baselineTaxKrw = Math.round(Math.max(0, realizedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE);
@@ -160,11 +181,14 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
     dependentWarning: baseWarning,
   });
 
-  if (buyPriceUsd <= 0 || currentPriceUsd <= 0 || Math.abs(currentPriceUsd - buyPriceUsd) < 1e-9) {
+  if (buyPriceUsd <= 0 || currentPriceUsd <= 0) {
     return emptyResult('flat_or_invalid', 0);
   }
 
   const perSharePnlKrw = (currentPriceUsd - buyPriceUsd) * usdKrwRate;
+  if (!Number.isFinite(perSharePnlKrw) || Math.abs(perSharePnlKrw) < 0.01) {
+    return emptyResult('flat_or_invalid', 0);
+  }
 
   // Profitable stock: compute max shares within target limit
   if (perSharePnlKrw > 0) {
@@ -185,10 +209,10 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
 
     const effectiveShares =
       recommendedWholeShares > 0 ? recommendedWholeShares : recommendedFractionalShares;
-    const expectedSellProceedsKrw = Math.round(effectiveShares * currentPriceUsd * usdKrwRate);
-    const expectedStockPnlKrw = Math.round(effectiveShares * perSharePnlKrw);
+    const expectedSellProceedsKrw = safeRoundKrw(effectiveShares * currentPriceUsd * usdKrwRate);
+    const expectedStockPnlKrw = safeRoundKrw(effectiveShares * perSharePnlKrw);
     const projectedNetPnlKrw = realizedNetPnlKrw + expectedStockPnlKrw;
-    const projectedTaxKrw = Math.round(
+    const projectedTaxKrw = safeRoundKrw(
       Math.max(0, projectedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE,
     );
 
@@ -213,7 +237,7 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
       baselineTaxKrw,
       projectedTaxKrw,
       estimatedTaxSavedKrw: 0,
-      estimatedRoundTripCostKrw: Math.round(expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE),
+      estimatedRoundTripCostKrw: safeRoundKrw(expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE),
       netBenefitAfterFeeKrw: 0,
       dependentWarning: evaluateDependentDeductionWarning(projectedNetPnlKrw),
     };
@@ -231,10 +255,18 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
   const rawFrac = ceilTwoDecimals(rawShares);
 
   const cappedByOwnedShares = ownedShares !== null && rawShares > ownedShares + 1e-9;
-  const recommendedWholeShares =
-    ownedShares !== null ? Math.min(Math.floor(ownedShares + 1e-9), rawWhole) : rawWhole;
+  const ownedWholeShares = ownedShares !== null ? Math.floor(ownedShares + 1e-9) : null;
+  const recommendedWholeShares = cappedByOwnedShares
+    ? (ownedWholeShares ?? 0)
+    : ownedWholeShares !== null && ownedWholeShares < rawWhole
+      ? 0
+      : rawWhole;
   const recommendedFractionalShares =
-    ownedShares !== null ? Math.min(floorTwoDecimals(ownedShares), rawFrac) : rawFrac;
+    ownedShares !== null
+      ? cappedByOwnedShares
+        ? floorTwoDecimals(ownedShares)
+        : Math.min(ownedShares, rawFrac)
+      : rawFrac;
 
   const effectiveShares =
     cappedByOwnedShares && ownedShares !== null
@@ -242,14 +274,16 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
       : recommendedWholeShares > 0
         ? recommendedWholeShares
         : recommendedFractionalShares;
-  const expectedSellProceedsKrw = Math.round(effectiveShares * currentPriceUsd * usdKrwRate);
-  const expectedStockPnlKrw = -Math.round(effectiveShares * perShareLossKrw);
+  const expectedSellProceedsKrw = safeRoundKrw(effectiveShares * currentPriceUsd * usdKrwRate);
+  const expectedStockPnlKrw = safeRoundKrw(-(effectiveShares * perShareLossKrw));
   const projectedNetPnlKrw = realizedNetPnlKrw + expectedStockPnlKrw;
-  const projectedTaxKrw = Math.round(
+  const projectedTaxKrw = safeRoundKrw(
     Math.max(0, projectedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE,
   );
   const estimatedTaxSavedKrw = Math.max(0, baselineTaxKrw - projectedTaxKrw);
-  const estimatedRoundTripCostKrw = Math.round(expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE);
+  const estimatedRoundTripCostKrw = safeRoundKrw(
+    expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE,
+  );
 
   return {
     scenario: 'loss_offset_needed',
@@ -343,20 +377,35 @@ export function buildReversePlanShareText(params: {
   yearEndCutoff: UsStockYearEndCutoff;
   shareUrl: string;
 }): string {
+  if (!params?.plan || !params.yearEndCutoff) return '';
   const { plan, yearEndCutoff, shareUrl } = params;
-  const limitLabel =
-    plan.limitMode === 'dependent_100m' ? '배우자·자녀 계좌 (100만 원)' : '내 계좌 (250만 원)';
+  const isDependentMode = plan.limitMode === 'dependent_100m';
+  const limitLabel = isDependentMode ? '배우자·자녀 계좌 (100만 원)' : '내 계좌 (250만 원)';
   let summaryLine: string;
   if (plan.scenario === 'profit_within_limit') {
-    summaryLine =
+    const qtyLabel =
       plan.recommendedWholeShares > 0
-        ? `세금 0원으로 팔 수 있는 수량: 최대 ${plan.recommendedWholeShares.toLocaleString('ko-KR')}주 (소수점 ${formatReverseShares(plan.recommendedFractionalShares)}주)`
-        : `세금 0원으로 팔 수 있는 수량: 소수점 ${formatReverseShares(plan.recommendedFractionalShares)}주`;
+        ? `최대 ${plan.recommendedWholeShares.toLocaleString('ko-KR')}주 (소수점 ${formatReverseShares(plan.recommendedFractionalShares)}주)`
+        : `소수점 ${formatReverseShares(plan.recommendedFractionalShares)}주`;
+    summaryLine = isDependentMode
+      ? `부양가족 기준(100만 원) 안에서 팔 수 있는 수량: ${qtyLabel}`
+      : `세금 0원으로 팔 수 있는 수량: ${qtyLabel}`;
   } else if (plan.scenario === 'loss_offset_needed') {
+    const targetPrefix = isDependentMode
+      ? '부양가족 기준(100만 원) 맞추려면'
+      : '세금 0원 맞추려면';
+    const savedSuffix =
+      isDependentMode && plan.estimatedTaxSavedKrw <= 0
+        ? ''
+        : ` (세금 ${formatKrwKorean(plan.estimatedTaxSavedKrw)} 절약)`;
     summaryLine =
       plan.cappedByOwnedShares && plan.ownedShares !== null
-        ? `가진 ${formatReverseShares(plan.ownedShares)}주를 다 팔면 세금 ${formatKrwKorean(plan.estimatedTaxSavedKrw)} 절약 (남는 세금 ${formatKrwKorean(plan.projectedTaxKrw)})`
-        : `세금 0원 맞추려면 최소 ${plan.recommendedWholeShares.toLocaleString('ko-KR')}주 팔기 (세금 ${formatKrwKorean(plan.estimatedTaxSavedKrw)} 절약)`;
+        ? isDependentMode && plan.estimatedTaxSavedKrw <= 0
+          ? `가진 ${formatReverseShares(plan.ownedShares)}주를 다 팔아도 예상 순차익 ${formatKrwKorean(plan.projectedNetPnlKrw)}`
+          : `가진 ${formatReverseShares(plan.ownedShares)}주를 다 팔면 세금 ${formatKrwKorean(plan.estimatedTaxSavedKrw)} 절약 (남는 세금 ${formatKrwKorean(plan.projectedTaxKrw)})`
+        : plan.recommendedWholeShares > 0
+          ? `${targetPrefix} 최소 ${plan.recommendedWholeShares.toLocaleString('ko-KR')}주 팔기${savedSuffix}`
+          : `${targetPrefix} 최소 소수점 ${formatReverseShares(plan.recommendedFractionalShares)}주 팔기${savedSuffix}`;
   } else if (plan.scenario === 'profit_limit_exceeded') {
     summaryLine = `올해 세금 없는 한도(${limitLabel})를 이미 넘어 추가로 팔면 22% 세금이 붙습니다.`;
   } else if (plan.scenario === 'loss_not_needed') {
@@ -370,6 +419,6 @@ export function buildReversePlanShareText(params: {
     `기준: ${limitLabel}`,
     summaryLine,
     `${yearEndCutoff.taxYear}년 세금 반영 마지막 매도일: 한국시간 ${yearEndCutoff.safeKstDeadlineLabel}`,
-    shareUrl,
+    typeof shareUrl === 'string' ? shareUrl.trim() : '',
   ].join('\n');
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   trackToolNextClick,
   trackToolRankingSubmit,
@@ -15,6 +15,7 @@ import {
   recordToolCompletion,
 } from '../../lib/tools/tool-progress.js';
 import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
+import { useTransientStatus } from './ToolSharedUi.js';
 
 interface ToolResultPanelProps {
   toolId: ToolId;
@@ -59,6 +60,8 @@ function gradeBadgeStyle(grade: ToolGrade): { bg: string; fg: string } {
 }
 
 const RECORDED_DAY_PREFIX = 'round-tool-recorded-day-v1:';
+const SHARE_ACTION_BTN_CLASS =
+  'cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]';
 
 function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -101,11 +104,15 @@ export function ToolResultPanel({
     'idle' | 'submitting' | 'recorded' | 'duplicate' | 'limited' | 'error'
   >('idle');
   const [submitMessage, setSubmitMessage] = useState<string>('');
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'shared'>('idle');
-  const [pngStatus, setPngStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const { status: copyStatus, flash: flashCopyStatus } = useTransientStatus<
+    'idle' | 'copied' | 'shared'
+  >('idle', 2000);
+  const {
+    status: pngStatus,
+    flash: flashPngStatus,
+    setImmediate: setPngStatusImmediate,
+  } = useTransientStatus<'idle' | 'saving' | 'saved' | 'error'>('idle', 2500);
   const [includeAmountInPng, setIncludeAmountInPng] = useState<boolean>(false);
-  const copyTimerRef = useRef<number | undefined>(undefined);
-  const pngTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     try {
@@ -262,9 +269,7 @@ export function ToolResultPanel({
       if (data?.snapshot) {
         const snap = data.snapshot;
         setRanking(snap);
-        if (initialRankingsByBand) {
-          setBandSnapshots((prev) => ({ ...prev, [snap.requestedBand]: snap }));
-        }
+        setBandSnapshots((prev) => ({ ...prev, [snap.requestedBand]: snap }));
       }
 
       if (res.status === 201 && data?.accepted) {
@@ -328,9 +333,7 @@ export function ToolResultPanel({
         strategyCode,
         hasChallengeLink: Boolean(buildShareUrl),
       });
-      setCopyStatus(outcome === 'native_share' ? 'shared' : 'copied');
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopyStatus('idle'), 2000);
+      flashCopyStatus(outcome === 'native_share' ? 'shared' : 'copied');
     } catch {
       // Ignore transient share runtime errors
     }
@@ -338,8 +341,7 @@ export function ToolResultPanel({
 
   const handleDownloadPng = async () => {
     if (import.meta.env.SSR || pngStatus === 'saving') return;
-    if (pngTimerRef.current) window.clearTimeout(pngTimerRef.current);
-    setPngStatus('saving');
+    setPngStatusImmediate('saving');
     try {
       const [{ renderResultCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
         import('../../lib/tools/share-card-canvas.js'),
@@ -353,7 +355,7 @@ export function ToolResultPanel({
         url: resolvedShareUrl,
       });
       if (outcome === 'cancelled' || outcome === 'failed') {
-        setPngStatus('idle');
+        setPngStatusImmediate('idle');
         return;
       }
       recordToolCompletion(toolId, grade);
@@ -364,11 +366,9 @@ export function ToolResultPanel({
         strategyCode,
         hasChallengeLink: Boolean(buildShareUrl),
       });
-      setPngStatus('saved');
-      pngTimerRef.current = window.setTimeout(() => setPngStatus('idle'), 2500);
+      flashPngStatus('saved');
     } catch {
-      setPngStatus('error');
-      pngTimerRef.current = window.setTimeout(() => setPngStatus('idle'), 2500);
+      flashPngStatus('error');
     }
   };
 
@@ -531,7 +531,7 @@ export function ToolResultPanel({
             type="button"
             data-testid="share-copy-text-btn"
             onClick={handleCopyText}
-            className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+            className={SHARE_ACTION_BTN_CLASS}
           >
             {copyStatus === 'copied'
               ? '복사됨'
@@ -545,7 +545,7 @@ export function ToolResultPanel({
             data-png-status={pngStatus}
             disabled={pngStatus === 'saving'}
             onClick={handleDownloadPng}
-            className="cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] disabled:opacity-50"
+            className={`${SHARE_ACTION_BTN_CLASS} disabled:opacity-50`}
           >
             {pngStatus === 'saving'
               ? '이미지 생성 중…'

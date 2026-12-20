@@ -42,15 +42,68 @@ export const TriggerPatternSchema = z.enum([
   'none',
 ]);
 
+const CONTROL_CHAR_RE = /\p{Cc}/u;
+const SLUG_FORBIDDEN_RE = /[\p{Cc}/\\]/u;
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)/i;
+const TV_SYMBOL_RE = /^[A-Z0-9_]{2,12}:[A-Z0-9._-]{1,16}$/;
+const MAX_URL_LENGTH = 2048;
+
+function hasLoneSurrogate(input: string): boolean {
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isValidTvSymbol(val: string): boolean {
+  return TV_SYMBOL_RE.test(val) && !val.includes('..') && !val.endsWith(':.');
+}
+
+function isSafeSlugSegment(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value !== '.' &&
+    value !== '..' &&
+    !SLUG_FORBIDDEN_RE.test(value) &&
+    !/\s/.test(value) &&
+    !ENCODED_TRAVERSAL_RE.test(value) &&
+    !hasLoneSurrogate(value)
+  );
+}
+
+function sliceUtf16Safe(input: string, maxLen: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxLen) || maxLen <= 0) return '';
+  const limit = Math.floor(maxLen);
+  if (input.length <= limit) return input;
+  let cut = limit;
+  const lastCode = input.charCodeAt(cut - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    cut -= 1;
+  }
+  return input.slice(0, cut);
+}
+
 export const HttpUrlSchema = z
   .string()
   .trim()
+  .max(MAX_URL_LENGTH, 'URL 길이가 허용 범위를 초과했습니다.')
   .url('유효한 URL이어야 합니다.')
   .refine(
     (val) => {
+      if (CONTROL_CHAR_RE.test(val) || /\s/.test(val) || hasLoneSurrogate(val)) return false;
       try {
         const parsed = new URL(val);
-        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        if (!parsed.hostname || parsed.username || parsed.password) return false;
+        return true;
       } catch {
         return false;
       }
@@ -73,11 +126,29 @@ export const SafeImageUrlSchema = z
   .string()
   .trim()
   .refine(
-    (v) =>
-      v === '' ||
-      (v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\')) ||
-      v.startsWith('https://') ||
-      v.startsWith('http://'),
+    (v) => {
+      if (v === '') return true;
+      if (
+        v.length > MAX_URL_LENGTH ||
+        CONTROL_CHAR_RE.test(v) ||
+        /\s/.test(v) ||
+        hasLoneSurrogate(v)
+      ) {
+        return false;
+      }
+      if (v.startsWith('/')) {
+        const pathnamePart = v.split(/[?#]/, 1)[0] ?? '';
+        return (
+          pathnamePart !== '/' &&
+          !v.startsWith('//') &&
+          !v.includes('\\') &&
+          !/(?:^|\/)\.\.(?:\/|$)/.test(pathnamePart) &&
+          !ENCODED_TRAVERSAL_RE.test(pathnamePart) &&
+          !/[<>"']/.test(v)
+        );
+      }
+      return HttpUrlSchema.safeParse(v).success;
+    },
     { message: '올바른 이미지 URL이 아닙니다.' },
   );
 
@@ -106,7 +177,7 @@ export const CompanyProfileSchema = z.object({
 export const ExtractedNumberSchema = z.object({
   label: z.string().trim().min(1).max(160),
   value: z.preprocess(
-    (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : v),
+    (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Object.is(v, -0) ? 0 : v) : v),
     z.string().trim().min(1).max(80),
   ),
   unit: z.preprocess((v) => (v == null ? '' : v), z.string().trim().max(40).optional().default('')),
@@ -121,7 +192,7 @@ export type ExtractedNumber = z.infer<typeof ExtractedNumberSchema>;
 export const ComparisonTableRowSchema = z.object({
   companyName: z.string().trim().min(1).max(120),
   ticker: z.preprocess(
-    (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : v),
+    (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Object.is(v, -0) ? 0 : v) : v),
     z.string().trim().nullable().optional().default(null),
   ),
   role: z.string().trim().min(1).max(160),
@@ -137,7 +208,15 @@ export const ComparisonTableDraftSchema = z.object({
 export type ComparisonTableDraft = z.infer<typeof ComparisonTableDraftSchema>;
 
 export const ResearchPackVerifiedCompanySchema = z.object({
-  companyId: z.string().trim().min(1),
+  companyId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine(
+      (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+      'companyId must not contain control characters or malformed surrogates',
+    ),
   entityType: EntityTypeSchema,
   nameKo: z.string().trim().min(1),
   ticker: z.string().trim().nullable().optional().default(null),
@@ -171,8 +250,16 @@ export type ResearchPack = z.infer<typeof ResearchPackSchema>;
 export const ListedStockEntitySchema = z.object({
   entityType: z.literal('listed_stock'),
   market: CompanyMarketSchema,
-  ticker: z.string().trim().min(1).max(16),
-  tvSymbol: z.string().trim().regex(/^[A-Z0-9]+:[A-Z0-9._-]+$/),
+  ticker: z
+    .string()
+    .trim()
+    .min(1)
+    .max(16)
+    .refine(
+      (v) => !CONTROL_CHAR_RE.test(v) && !/\s/.test(v) && !hasLoneSurrogate(v),
+      'ticker must not contain whitespace, control characters, or malformed surrogates',
+    ),
+  tvSymbol: z.string().trim().refine(isValidTvSymbol, 'Invalid TradingView symbol'),
   nameKo: z.string().trim().min(1).max(120),
   nameEn: z.string().trim().max(120).optional().default(''),
   sectorCode: SectorCodeSchema.optional().default('other'),
@@ -216,7 +303,9 @@ function sanitizeResilientStringArray(
     if (typeof item !== 'string') continue;
     const trimmed = item.trim();
     if (!trimmed) continue;
-    out.push(trimmed.slice(0, maxCharLen));
+    const clipped = sliceUtf16Safe(trimmed, maxCharLen).trim();
+    if (!clipped) continue;
+    out.push(clipped);
     if (out.length >= maxItems) break;
   }
   return out;
@@ -300,7 +389,12 @@ export const AiBriefingOutputSchema = z.object({
 export type AiBriefingOutput = z.infer<typeof AiBriefingOutputSchema>;
 
 export const BriefingDraftPayloadSchema = z.object({
-  slug: z.string().trim().min(3).max(160),
+  slug: z
+    .string()
+    .trim()
+    .min(3)
+    .max(160)
+    .refine(isSafeSlugSegment, '유효하지 않은 슬러그입니다.'),
   title: z.string().trim().min(6).max(160),
   sectorCode: SectorCodeSchema,
   signalType: SignalTypeSchema,
@@ -318,14 +412,27 @@ export const BriefingDraftPayloadSchema = z.object({
   editorNote: z.string().trim().max(1000).optional().default(''),
   researchPack: ResearchPackSchema.optional(),
   issueNode: z.object({
-    slug: z.string().trim().min(3).max(160),
+    slug: z
+      .string()
+      .trim()
+      .min(3)
+      .max(160)
+      .refine(isSafeSlugSegment, '유효하지 않은 이슈 슬러그입니다.'),
     title: z.string().trim().min(4).max(140),
     summary: z.string().trim().min(6).max(600),
   }),
   edges: z
     .array(
       z.object({
-        companyId: z.string().trim().min(1),
+        companyId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .refine(
+            (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+            'companyId must not contain control characters or malformed surrogates',
+          ),
         entityType: EntityTypeSchema,
         impactDirection: ImpactDirectionSchema,
         rationale: z.string().trim().min(5).max(500),
@@ -336,7 +443,15 @@ export const BriefingDraftPayloadSchema = z.object({
 export type BriefingDraftPayload = z.infer<typeof BriefingDraftPayloadSchema>;
 
 export const AdminBriefingCompanyTagSchema = z.object({
-  companyId: z.string().trim().min(1),
+  companyId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine(
+      (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+      'companyId must not contain control characters or malformed surrogates',
+    ),
   impactDirection: ImpactDirectionSchema.default('watch'),
 });
 export type AdminBriefingCompanyTag = z.infer<typeof AdminBriefingCompanyTagSchema>;
@@ -378,7 +493,15 @@ export const AdminBriefingMutationSchema = z.object({
   edges: z
     .array(
       z.object({
-        companyId: z.string().trim().min(1),
+        companyId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .refine(
+            (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+            'companyId must not contain control characters or malformed surrogates',
+          ),
         impactDirection: ImpactDirectionSchema,
         rationale: z.string().trim().min(3).max(500),
       }),
@@ -389,14 +512,34 @@ export type AdminBriefingMutation = z.infer<typeof AdminBriefingMutationSchema>;
 
 export const AdminColumnMutationSchema = z.object({
   title: z.string().trim().min(3).max(180),
-  slug: z.string().trim().min(2).max(160).optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(160)
+    .refine(isSafeSlugSegment, '유효하지 않은 슬러그입니다.')
+    .optional(),
   summary: z.string().trim().min(5).max(500),
   bodyMarkdown: z.string().trim().min(10).max(100_000),
   coverImageUrl: SafeImageUrlSchema.optional().default(''),
   sectorCode: SectorCodeSchema,
   status: ContentStatusSchema.optional().default('draft'),
   isPinned: z.boolean().optional().default(false),
-  companyIds: z.array(z.string().trim().min(1)).max(20).optional().default([]),
+  companyIds: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .refine(
+          (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+          'companyId must not contain control characters or malformed surrogates',
+        ),
+    )
+    .max(20)
+    .optional()
+    .default([]),
 });
 export type AdminColumnMutation = z.infer<typeof AdminColumnMutationSchema>;
 
@@ -406,14 +549,30 @@ export const IngestDraftsRequestSchema = z
     rawItems: z
       .array(
         z.object({
-          id: z.string().trim().min(1),
-          urlHash: z.string().trim().min(8),
+          id: z
+            .string()
+            .trim()
+            .min(1)
+            .max(120)
+            .refine(
+              (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+              'id must not contain control characters or malformed surrogates',
+            ),
+          urlHash: z
+            .string()
+            .trim()
+            .min(8)
+            .max(128)
+            .refine(
+              (v) => !CONTROL_CHAR_RE.test(v) && !hasLoneSurrogate(v),
+              'urlHash must not contain control characters or malformed surrogates',
+            ),
           sourceType: SourceTypeSchema,
-          sourceName: z.string().trim().min(1),
+          sourceName: z.string().trim().min(1).max(160),
           url: HttpUrlSchema,
-          title: z.string().trim().min(1),
+          title: z.string().trim().min(1).max(500),
           snippet: z.string().max(2000).optional().default(''),
-          publishedAt: z.string().trim().min(4),
+          publishedAt: z.string().trim().min(4).max(64),
           filterStatus: z.enum(['collected', 'filtered_out', 'passed', 'drafted']),
           triggerPattern: TriggerPatternSchema.optional().default('none'),
         }),
@@ -429,27 +588,45 @@ export type IngestDraftsRequest = z.infer<typeof IngestDraftsRequestSchema>;
 
 export const IngestCompanyItemSchema = z
   .object({
-    id: z.string().trim().min(1),
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .refine((v) => !CONTROL_CHAR_RE.test(v), 'id must not contain control characters'),
     entityType: EntityTypeSchema,
     market: CompanyMarketSchema,
     ticker: z.string().trim().nullable(),
     tvSymbol: z.string().trim().nullable(),
-    nameKo: z.string().trim().min(1),
-    nameEn: z.string().trim().optional().default(''),
-    aliases: z.array(z.string().trim().min(1)).optional().default([]),
+    nameKo: z.string().trim().min(1).max(160),
+    nameEn: z.string().trim().max(160).optional().default(''),
+    aliases: z.array(z.string().trim().min(1).max(120)).max(50).optional().default([]),
     sectorCode: SectorCodeSchema.optional().default('other'),
     isActive: z.boolean().optional().default(true),
   })
   .superRefine((c, ctx) => {
+    if (hasLoneSurrogate(c.id)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['id'],
+        message: 'company id must not contain malformed surrogates',
+      });
+    }
     if (c.entityType === 'listed_stock') {
-      if (!c.ticker) {
+      if (
+        !c.ticker ||
+        c.ticker.length > 24 ||
+        CONTROL_CHAR_RE.test(c.ticker) ||
+        /\s/.test(c.ticker) ||
+        hasLoneSurrogate(c.ticker)
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['ticker'],
-          message: 'listed_stock requires non-null ticker',
+          message: 'listed_stock requires valid non-null ticker',
         });
       }
-      if (!c.tvSymbol || !/^[A-Z0-9]+:[A-Z0-9._-]+$/.test(c.tvSymbol)) {
+      if (!c.tvSymbol || !isValidTvSymbol(c.tvSymbol)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['tvSymbol'],
@@ -457,7 +634,12 @@ export const IngestCompanyItemSchema = z
         });
       }
     }
-  });
+  })
+  .transform((c) =>
+    c.entityType === 'contextual_entity'
+      ? { ...c, ticker: null, tvSymbol: null }
+      : c,
+  );
 
 export const IngestCompaniesRequestSchema = z.object({
   companies: z.array(IngestCompanyItemSchema).min(1).max(5000),
@@ -490,6 +672,7 @@ export function parseCompanyProfileJson(raw: unknown): CompanyProfile | null {
   if (typeof raw !== 'string' || !raw.trim() || raw.trim() === '{}') return null;
   try {
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const res = CompanyProfileSchema.safeParse(parsed);
     if (!res.success) return null;
     if (!res.data.oneLiner && res.data.rows.length === 0) return null;
@@ -503,7 +686,9 @@ export function parseResearchPackJson(raw: unknown): ResearchPack | null {
   if (typeof raw !== 'string' || !raw.trim() || raw.trim() === '{}') return null;
   try {
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Object.keys(parsed).length === 0) return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+      return null;
+    }
     const res = ResearchPackSchema.safeParse(parsed);
     return res.success ? res.data : null;
   } catch {

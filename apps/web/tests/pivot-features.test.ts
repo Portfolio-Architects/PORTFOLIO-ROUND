@@ -357,6 +357,9 @@ describe('Editorial AdSense Pivot: Inline Charts, XSS Safety, Macro Essays & Cra
     expect(steps[steps.length - 1]).toBe(-0.048);
     expect(steps.every((s) => s <= -0.014 && s >= -0.048)).toBe(true);
     expect(buildLetterSpacingSteps({ stepEm: 0.01 })).toEqual([]);
+    expect(buildLetterSpacingSteps({ stepEm: Number.NaN })).toEqual([]);
+    expect(buildLetterSpacingSteps({ stepEm: -1e-12 })).toEqual([]);
+    expect(buildLetterSpacingSteps({ startLetterSpacingEm: Number.NaN })).toEqual([]);
     expect(countOrphanContentChars('다.')).toBe(1);
     expect(countOrphanContentChars('내용이었다.')).toBe(5);
     expect(countOrphanContentChars('찾아봤다.')).toBe(4);

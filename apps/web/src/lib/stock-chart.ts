@@ -1,4 +1,8 @@
+import { readResponseJsonBounded } from './bounded-fetch.js';
 import type { DbClient } from './db.js';
+import { formatSignedPct, formatStockPrice } from './stock-rsi-geometry.js';
+
+export { formatSignedPct, formatStockPrice };
 
 export type StockChartRange = '1m' | '3m' | '6m' | '1y';
 
@@ -37,6 +41,7 @@ export interface StockChartSnapshot {
 export const STOCK_CHART_CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_KEY_PREFIX = 'stock_chart_v1:';
 const FETCH_TIMEOUT_MS = 4_500;
+const MAX_YAHOO_CHART_BYTES = 1024 * 1024;
 const MAX_STORED_POINTS = 260;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
@@ -44,21 +49,48 @@ const USER_AGENT =
 /** Deduplicates concurrent background refreshes per isolate/process for the same symbol. */
 const inflightSymbolRefreshes = new Map<string, Promise<StockChartSnapshot | null>>();
 
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 function round1(n: number): number {
-  return Math.round(n * 10) / 10;
+  const r = Math.round(n * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function toFiniteNumber(raw: unknown): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : Number.NaN;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return Number.NaN;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : Number.NaN;
+  }
+  return Number.NaN;
 }
 
 export function resolveYahooSymbolCandidates(tvSymbol: string): string[] {
+  if (typeof tvSymbol !== 'string') return [];
   const cleaned = tvSymbol.trim().toUpperCase();
   const colonIdx = cleaned.indexOf(':');
   if (colonIdx <= 0) return [];
   const exchange = cleaned.slice(0, colonIdx);
   const ticker = cleaned.slice(colonIdx + 1);
-  if (!ticker) return [];
+  if (
+    !/^[A-Z0-9_-]{1,20}$/.test(exchange) ||
+    !ticker ||
+    ticker.length > 32 ||
+    ticker === '.' ||
+    ticker === '..' ||
+    /[\p{Cc}\s/\\?#%]/u.test(ticker) ||
+    LONE_SURROGATE_RE.test(ticker)
+  ) {
+    return [];
+  }
 
   if (exchange === 'KRX') {
     return [`${ticker}.KS`, `${ticker}.KQ`];
@@ -66,7 +98,13 @@ export function resolveYahooSymbolCandidates(tvSymbol: string): string[] {
   if (exchange === 'KOSDAQ') {
     return [`${ticker}.KQ`, `${ticker}.KS`];
   }
-  if (exchange === 'NASDAQ' || exchange === 'NYSE' || exchange === 'AMEX') {
+  if (
+    exchange === 'NASDAQ' ||
+    exchange === 'NYSE' ||
+    exchange === 'AMEX' ||
+    exchange === 'NYSE_ARCA' ||
+    exchange === 'ARCA'
+  ) {
     return [ticker.replace(/\./g, '-')];
   }
   if (exchange === 'TSE' || exchange === 'TYO') {
@@ -97,72 +135,21 @@ export function resolveYahooSymbolCandidates(tvSymbol: string): string[] {
   if (exchange === 'LSE') {
     return [`${ticker}.L`];
   }
-  if (exchange === 'XETR') {
+  if (exchange === 'XETR' || exchange === 'XETRA') {
     return [`${ticker}.DE`];
   }
 
   return [ticker];
 }
 
-export function formatStockPrice(price: number, currency: string): string {
-  if (!Number.isFinite(price)) return '--';
-  const cur = (currency || 'USD').toUpperCase();
-  if (cur === 'KRW') {
-    return `₩${Math.round(price).toLocaleString('en-US')}`;
-  }
-  if (cur === 'JPY') {
-    return `¥${Math.round(price).toLocaleString('en-US')}`;
-  }
-  if (cur === 'TWD') {
-    const digits = price >= 100 ? 0 : 1;
-    return `NT$${price.toLocaleString('en-US', {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    })}`;
-  }
-  if (cur === 'HKD') {
-    return `HK$${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  if (cur === 'CNY' || cur === 'CNH') {
-    return `CN¥${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  if (cur === 'EUR') {
-    return `€${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  if (cur === 'USD') {
-    return `$${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  return `${cur} ${price.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-export function formatSignedPct(rawPct: number): {
-  pct: number;
-  display: string;
-  direction: 'up' | 'down' | 'flat';
-} {
-  const rounded = round2(rawPct);
-  if (rounded > 0) {
-    return { pct: rounded, display: `+${rounded.toFixed(2)}%`, direction: 'up' };
-  }
-  if (rounded < 0) {
-    return { pct: rounded, display: `-${Math.abs(rounded).toFixed(2)}%`, direction: 'down' };
-  }
-  return { pct: 0, display: '0.00%', direction: 'flat' };
+function rsiFromAverages(avgGain: number, avgLoss: number): number {
+  if (!Number.isFinite(avgGain) || !Number.isFinite(avgLoss)) return 50;
+  const gain = Math.max(0, avgGain);
+  const loss = Math.max(0, avgLoss);
+  if (gain === 0 && loss === 0) return 50;
+  if (loss === 0) return 100;
+  if (gain === 0) return 0;
+  return Math.min(100, Math.max(0, round1(100 - 100 / (1 + gain / loss))));
 }
 
 /**
@@ -170,62 +157,84 @@ export function formatSignedPct(rawPct: number): {
  * Indices before `period` return null.
  */
 export function computeWilderRsi(closes: readonly number[], period = 14): Array<number | null> {
+  if (!Array.isArray(closes)) return [];
   const out: Array<number | null> = new Array(closes.length).fill(null);
-  if (closes.length <= period) return out;
+  if (!Number.isInteger(period) || period < 1 || closes.length <= period) return out;
 
   let gainSum = 0;
   let lossSum = 0;
   for (let i = 1; i <= period; i += 1) {
-    const diff = closes[i]! - closes[i - 1]!;
+    const curr = closes[i]!;
+    const prev = closes[i - 1]!;
+    const diff = Number.isFinite(curr) && Number.isFinite(prev) ? curr - prev : 0;
     if (diff > 0) gainSum += diff;
     else lossSum += Math.abs(diff);
   }
 
   let avgGain = gainSum / period;
   let avgLoss = lossSum / period;
-  out[period] =
-    avgLoss === 0 ? 100 : avgGain === 0 ? 0 : round1(100 - 100 / (1 + avgGain / avgLoss));
+  out[period] = rsiFromAverages(avgGain, avgLoss);
 
   for (let i = period + 1; i < closes.length; i += 1) {
-    const diff = closes[i]! - closes[i - 1]!;
+    const curr = closes[i]!;
+    const prev = closes[i - 1]!;
+    const diff = Number.isFinite(curr) && Number.isFinite(prev) ? curr - prev : 0;
     const gain = diff > 0 ? diff : 0;
     const loss = diff < 0 ? Math.abs(diff) : 0;
     avgGain = (avgGain * (period - 1) + gain) / period;
     avgLoss = (avgLoss * (period - 1) + loss) / period;
-    out[i] =
-      avgLoss === 0 ? 100 : avgGain === 0 ? 0 : round1(100 - 100 / (1 + avgGain / avgLoss));
+    out[i] = rsiFromAverages(avgGain, avgLoss);
   }
 
   return out;
 }
 
 export function computeSma(closes: readonly number[], period = 20): Array<number | null> {
+  if (!Array.isArray(closes)) return [];
   const out: Array<number | null> = new Array(closes.length).fill(null);
-  if (closes.length < period) return out;
+  if (!Number.isInteger(period) || period < 1 || closes.length < period) return out;
 
   let sum = 0;
+  let invalidCount = 0;
   for (let i = 0; i < closes.length; i += 1) {
-    sum += closes[i]!;
+    const val = closes[i]!;
+    if (Number.isFinite(val)) {
+      sum += val;
+    } else {
+      invalidCount += 1;
+    }
     if (i >= period) {
-      sum -= closes[i - period]!;
+      const evicted = closes[i - period]!;
+      if (Number.isFinite(evicted)) {
+        sum -= evicted;
+      } else {
+        invalidCount -= 1;
+      }
     }
     if (i >= period - 1) {
-      out[i] = round2(sum / period);
+      out[i] = invalidCount === 0 && Number.isFinite(sum) ? round2(sum / period) : null;
     }
   }
   return out;
 }
 
-function formatDateInTimezone(unixSeconds: number, timeZone?: string): string {
+const MAX_VALID_UNIX_SECONDS = 4_102_444_800; // 2100-01-01T00:00:00Z
+
+function formatDateInTimezone(unixSeconds: number, timeZone?: string): string | null {
+  if (!Number.isFinite(unixSeconds) || unixSeconds <= 0 || unixSeconds > MAX_VALID_UNIX_SECONDS) {
+    return null;
+  }
+  const date = new Date(unixSeconds * 1000);
+  if (!Number.isFinite(date.getTime())) return null;
   try {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: timeZone || 'UTC',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(new Date(unixSeconds * 1000));
+    }).format(date);
   } catch {
-    return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+    return date.toISOString().slice(0, 10);
   }
 }
 
@@ -235,7 +244,18 @@ export function parseYahooStockChart(
   payload: unknown,
   fetchedAtIso: string,
 ): StockChartSnapshot | null {
-  const result = (
+  if (
+    typeof tvSymbol !== 'string' ||
+    !tvSymbol.trim() ||
+    typeof yahooSymbol !== 'string' ||
+    !yahooSymbol.trim() ||
+    !payload ||
+    typeof payload !== 'object' ||
+    Array.isArray(payload)
+  ) {
+    return null;
+  }
+  const rawResults = (
     payload as {
       chart?: {
         result?: Array<{
@@ -260,21 +280,22 @@ export function parseYahooStockChart(
         }>;
       };
     }
-  )?.chart?.result?.[0];
+  )?.chart?.result;
+  const result = Array.isArray(rawResults) ? rawResults[0] : undefined;
 
   if (!result) return null;
   const meta = result.meta;
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
-  const quote = result.indicators?.quote?.[0];
+  const quote = Array.isArray(result.indicators?.quote) ? result.indicators.quote[0] : undefined;
   const opens = Array.isArray(quote?.open) ? quote.open : [];
   const highs = Array.isArray(quote?.high) ? quote.high : [];
   const lows = Array.isArray(quote?.low) ? quote.low : [];
   const closes = Array.isArray(quote?.close) ? quote.close : [];
   const volumes = Array.isArray(quote?.volume) ? quote.volume : [];
 
-  const tz = meta?.exchangeTimezoneName;
-  const rawMarketPrice = Number(meta?.regularMarketPrice);
-  const rawMarketVolume = Number(meta?.regularMarketVolume);
+  const tz = typeof meta?.exchangeTimezoneName === 'string' ? meta.exchangeTimezoneName.trim() : undefined;
+  const rawMarketPrice = toFiniteNumber(meta?.regularMarketPrice);
+  const rawMarketVolume = toFiniteNumber(meta?.regularMarketVolume);
 
   const dedupedByDate = new Map<
     string,
@@ -282,10 +303,10 @@ export function parseYahooStockChart(
   >();
 
   for (let i = 0; i < timestamps.length; i += 1) {
-    const t = Number(timestamps[i]);
-    if (!Number.isFinite(t) || t <= 0) continue;
+    const t = toFiniteNumber(timestamps[i]);
+    if (!Number.isFinite(t) || t <= 0 || t > MAX_VALID_UNIX_SECONDS) continue;
     const isLatest = i === timestamps.length - 1;
-    let close = Number(closes[i]);
+    let close = toFiniteNumber(closes[i]);
     if (
       isLatest &&
       !(Number.isFinite(close) && close > 0) &&
@@ -296,10 +317,10 @@ export function parseYahooStockChart(
     }
     if (!Number.isFinite(close) || close <= 0) continue;
 
-    const openRaw = Number(opens[i]);
-    const highRaw = Number(highs[i]);
-    const lowRaw = Number(lows[i]);
-    let vol = Number(volumes[i]);
+    const openRaw = toFiniteNumber(opens[i]);
+    const highRaw = toFiniteNumber(highs[i]);
+    const lowRaw = toFiniteNumber(lows[i]);
+    let vol = toFiniteNumber(volumes[i]);
     if (
       isLatest &&
       !(Number.isFinite(vol) && vol > 0) &&
@@ -315,6 +336,7 @@ export function parseYahooStockChart(
     const volume = Number.isFinite(vol) && vol >= 0 ? Math.round(vol) : 0;
 
     const date = formatDateInTimezone(t, tz);
+    if (!date) continue;
     dedupedByDate.set(date, {
       open: round2(open),
       high: round2(high),
@@ -345,8 +367,10 @@ export function parseYahooStockChart(
   const points = allPoints.slice(-MAX_STORED_POINTS);
   const latest = points[points.length - 1]!;
   const prev = points[points.length - 2]!;
-  const currency = (meta?.currency || 'USD').toUpperCase();
-  const exchangeName = meta?.exchangeName || tvSymbol.split(':')[0] || '';
+  const rawCurrency = typeof meta?.currency === 'string' ? meta.currency.trim() : '';
+  const currency = (rawCurrency || 'USD').toUpperCase();
+  const rawExchange = typeof meta?.exchangeName === 'string' ? meta.exchangeName.trim() : '';
+  const exchangeName = rawExchange || tvSymbol.split(':')[0] || '';
   const changePctRaw = prev.close > 0 ? ((latest.close - prev.close) / prev.close) * 100 : 0;
   const formattedChange = formatSignedPct(changePctRaw);
 
@@ -387,6 +411,7 @@ export function computeSnapshotRangeExtremes(snapshot: StockChartSnapshot): {
   high52wDisplay: string;
   low52wDisplay: string;
 } {
+  if (!snapshot) return { high52wDisplay: '--', low52wDisplay: '--' };
   if (snapshot.high52wDisplay && snapshot.low52wDisplay) {
     return {
       high52wDisplay: snapshot.high52wDisplay,
@@ -395,9 +420,10 @@ export function computeSnapshotRangeExtremes(snapshot: StockChartSnapshot): {
   }
   let high = -Infinity;
   let low = Infinity;
-  for (const p of snapshot.points) {
-    if (p.high > high) high = p.high;
-    if (p.low < low) low = p.low;
+  for (const p of Array.isArray(snapshot.points) ? snapshot.points : []) {
+    if (!p) continue;
+    if (Number.isFinite(p.high) && p.high > high) high = p.high;
+    if (Number.isFinite(p.low) && p.low < low) low = p.low;
   }
   return {
     high52wDisplay: Number.isFinite(high) ? formatStockPrice(high, snapshot.currency) : '--',
@@ -412,9 +438,23 @@ function parseCachedRow(
   if (!row?.payload_json || !row.updated_at) return null;
   try {
     const parsed = JSON.parse(row.payload_json) as StockChartSnapshot;
-    if (!parsed || !Array.isArray(parsed.points) || parsed.points.length < 2) return null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof parsed.tvSymbol !== 'string' ||
+      !parsed.tvSymbol.trim() ||
+      typeof parsed.currency !== 'string' ||
+      !Number.isFinite(parsed.latestPrice) ||
+      !Array.isArray(parsed.points) ||
+      parsed.points.length < 2 ||
+      !parsed.points.every((p) => p && typeof p.date === 'string' && Number.isFinite(p.close))
+    ) {
+      return null;
+    }
 
-    const ageMs = nowMs - Date.parse(row.updated_at);
+    const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const ageMs = safeNowMs - Date.parse(row.updated_at);
     return {
       ...parsed,
       fetchedAt: row.updated_at,
@@ -430,6 +470,7 @@ export async function readCachedStockChart(
   tvSymbol: string,
   nowMs = Date.now(),
 ): Promise<StockChartSnapshot | null> {
+  if (typeof tvSymbol !== 'string' || !tvSymbol.trim()) return null;
   try {
     const row = await db
       .prepare('SELECT payload_json, updated_at FROM market_pulse_cache WHERE id = ?')
@@ -452,26 +493,36 @@ export async function readCachedStockCharts(
   nowMs = Date.now(),
 ): Promise<Map<string, StockChartSnapshot>> {
   const result = new Map<string, StockChartSnapshot>();
+  if (!Array.isArray(tvSymbols) || tvSymbols.length === 0) return result;
   const normalized = Array.from(
-    new Set(tvSymbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0)),
+    new Set(
+      tvSymbols
+        .filter((s): s is string => typeof s === 'string')
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => s.length > 0),
+    ),
   );
   if (normalized.length === 0) return result;
 
   try {
     const ids = normalized.map((s) => cacheRowId(s));
-    const placeholders = ids.map(() => '?').join(', ');
-    const queryRes = await db
-      .prepare(`SELECT id, payload_json, updated_at FROM market_pulse_cache WHERE id IN (${placeholders})`)
-      .bind(...ids)
-      .all<{ id: string; payload_json: string; updated_at: string }>();
+    const chunkSize = 80;
+    for (let offset = 0; offset < ids.length; offset += chunkSize) {
+      const chunk = ids.slice(offset, offset + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const queryRes = await db
+        .prepare(`SELECT id, payload_json, updated_at FROM market_pulse_cache WHERE id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{ id: string; payload_json: string; updated_at: string }>();
 
-    for (const row of queryRes.results ?? []) {
-      const snap = parseCachedRow(row, nowMs);
-      if (!snap) continue;
-      const symFromId = row.id.startsWith(CACHE_KEY_PREFIX)
-        ? row.id.slice(CACHE_KEY_PREFIX.length).toUpperCase()
-        : snap.tvSymbol.toUpperCase();
-      result.set(symFromId, snap);
+      for (const row of queryRes.results ?? []) {
+        const snap = parseCachedRow(row, nowMs);
+        if (!snap) continue;
+        const symFromId = row.id.startsWith(CACHE_KEY_PREFIX)
+          ? row.id.slice(CACHE_KEY_PREFIX.length).toUpperCase()
+          : snap.tvSymbol.toUpperCase();
+        result.set(symFromId, snap);
+      }
     }
   } catch {
     // Non-fatal fallback
@@ -507,25 +558,39 @@ async function fetchYahooCandidate(
   fetchedAtIso: string,
   fetchImpl: typeof fetch,
 ): Promise<StockChartSnapshot | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=2y`;
-    const res = await fetchImpl(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': USER_AGENT,
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const payload = await res.json();
-    return parseYahooStockChart(tvSymbol, yahooSymbol, payload, fetchedAtIso);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+  const encoded = encodeURIComponent(yahooSymbol);
+
+  for (const host of hosts) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const url = `${host}/v8/finance/chart/${encoded}?interval=1d&range=2y`;
+      const res = await fetchImpl(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': USER_AGENT,
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        // Retry mirror host only on rate-limit or server outage, not on 404 symbol miss
+        if (res.status === 429 || res.status >= 500) {
+          continue;
+        }
+        return null;
+      }
+      const payload = await readResponseJsonBounded(res, MAX_YAHOO_CHART_BYTES);
+      if (payload === null) continue;
+      return parseYahooStockChart(tvSymbol, yahooSymbol, payload, fetchedAtIso);
+    } catch {
+      // Fall through to mirror host on transient network/abort failure
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 function orderCandidatesWithHint(
@@ -533,8 +598,8 @@ function orderCandidatesWithHint(
   preferredYahooSymbol?: string | null,
 ): string[] {
   const base = resolveYahooSymbolCandidates(tvSymbol);
-  const hint = preferredYahooSymbol?.trim();
-  if (!hint) return base;
+  const hint = typeof preferredYahooSymbol === 'string' ? preferredYahooSymbol.trim() : '';
+  if (!hint || !base.includes(hint)) return base;
   return [hint, ...base.filter((c) => c !== hint)];
 }
 
@@ -555,7 +620,11 @@ async function fetchAndCacheFreshStockChart(
   }
 
   const run = (async (): Promise<StockChartSnapshot | null> => {
-    const fetchedAtIso = new Date(options.nowMs).toISOString();
+    const safeNowMs =
+      Number.isFinite(options.nowMs) && Math.abs(options.nowMs) <= 8.64e15
+        ? options.nowMs
+        : Date.now();
+    const fetchedAtIso = new Date(safeNowMs).toISOString();
     const candidates = orderCandidatesWithHint(normalizedSymbol, options.preferredYahooSymbol);
 
     for (const candidate of candidates) {
@@ -604,7 +673,11 @@ export async function loadStockChart(
   tvSymbol: string,
   options: LoadStockChartOptions = {},
 ): Promise<StockChartSnapshot | null> {
-  const nowMs = options.nowMs ?? Date.now();
+  if (typeof tvSymbol !== 'string' || !tvSymbol.trim()) return null;
+  const nowMs =
+    options.nowMs !== undefined && Number.isFinite(options.nowMs) && Math.abs(options.nowMs) <= 8.64e15
+      ? options.nowMs
+      : Date.now();
   const cached =
     options.preloadedCache !== undefined
       ? options.preloadedCache

@@ -57,11 +57,10 @@ export async function shareTextOrCopy(options: {
 }
 
 export function dataUrlToPngBlob(dataUrl: string): Blob {
-  const commaIdx = dataUrl.indexOf(',');
-  if (commaIdx < 0) {
+  if (typeof dataUrl !== 'string' || !/^data:image\/png;base64,/i.test(dataUrl)) {
     throw new Error('Invalid PNG data URL.');
   }
-  const binary = atob(dataUrl.slice(commaIdx + 1));
+  const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
@@ -148,10 +147,18 @@ export const CANVAS_MONO_FONT =
 
 export async function waitForCanvasFonts(timeoutMs = 400): Promise<void> {
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
-    await Promise.race([
-      document.fonts.ready,
-      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
-    ]);
+    const safeMs = Number.isFinite(timeoutMs) ? Math.min(10_000, Math.max(0, timeoutMs)) : 400;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        document.fonts.ready.catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, safeMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 }
 
@@ -163,7 +170,10 @@ export function drawRoundedRect(
   h: number,
   r: number,
 ): void {
-  const radius = Math.min(r, w / 2, h / 2);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    return;
+  }
+  const radius = Number.isFinite(r) ? Math.max(0, Math.min(r, w / 2, h / 2)) : 0;
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + w - radius, y);
@@ -187,10 +197,14 @@ export function setFittedCanvasFont(
   maxWidth: number,
   step = 2,
 ): number {
-  let sizePx = startSizePx;
+  const safeText = typeof text === 'string' ? text : '';
+  const safeStep = Number.isFinite(step) && step > 0 ? step : 2;
+  const safeMin = Number.isFinite(minSizePx) && minSizePx > 0 ? minSizePx : 1;
+  let sizePx = Number.isFinite(startSizePx) && startSizePx > 0 ? Math.max(startSizePx, safeMin) : safeMin;
   ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
-  while (sizePx > minSizePx && ctx.measureText(text).width > maxWidth) {
-    sizePx = Math.max(minSizePx, sizePx - step);
+  if (!Number.isFinite(maxWidth) || maxWidth <= 0) return sizePx;
+  while (sizePx > safeMin && ctx.measureText(safeText).width > maxWidth) {
+    sizePx = Math.max(safeMin, sizePx - safeStep);
     ctx.font = `${weight} ${sizePx}px ${fontFamily}`;
   }
   return sizePx;
@@ -315,8 +329,10 @@ export function wrapCanvasTextLines(
   maxWidth: number,
   maxLines: number,
 ): string[] {
+  if (typeof text !== 'string' || typeof measureWidth !== 'function') return [];
   const cleaned = text.replace(/\s+/g, ' ').trim();
-  if (!cleaned || maxLines <= 0) return [];
+  const safeMaxLines = Number.isFinite(maxLines) ? Math.floor(maxLines) : 0;
+  if (!cleaned || safeMaxLines <= 0 || !Number.isFinite(maxWidth) || maxWidth <= 0) return [];
   const rawWords = cleaned.split(' ');
   const words: string[] = [];
   for (const word of rawWords) {
@@ -348,7 +364,7 @@ export function wrapCanvasTextLines(
       continue;
     }
 
-    if (lines.length === maxLines - 1) {
+    if (lines.length === safeMaxLines - 1) {
       if (!current) current = word;
       truncated = true;
       break;
@@ -363,7 +379,7 @@ export function wrapCanvasTextLines(
     }
   }
 
-  if (current && lines.length < maxLines) {
+  if (current && lines.length < safeMaxLines) {
     lines.push(current);
   }
 
@@ -372,6 +388,10 @@ export function wrapCanvasTextLines(
     let last = lines[lastIdx]!;
     while (last.length > 2 && measureWidth(`${last}…`) > maxWidth) {
       last = last.slice(0, -1);
+      const tailCode = last.charCodeAt(last.length - 1);
+      if (tailCode >= 0xd800 && tailCode <= 0xdbff) {
+        last = last.slice(0, -1);
+      }
     }
     lines[lastIdx] = `${last.replace(/[.,\s]+$/, '')}…`;
   }

@@ -1,5 +1,9 @@
+import { readResponseTextBounded } from '../filter/robots.js';
+import { resolvePositiveTimeoutMs, sanitizeHeaderToken } from '../filter/url-safety.js';
 import { parseRssOrAtomXml } from './rss.js';
 import type { CollectorInputItem, CollectorOutput } from './types.js';
+
+const MAX_SEC_FEED_BYTES = 2 * 1024 * 1024;
 
 const SEC_FILING_FEEDS = [
   {
@@ -15,10 +19,13 @@ const SEC_FILING_FEEDS = [
 export async function collectSecEdgarFilings(
   options: { userAgent?: string; fetchFn?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<CollectorOutput> {
-  const fetchFn = options.fetchFn ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 15_000;
-  const userAgent =
-    options.userAgent || process.env.SEC_USER_AGENT || 'SecondOrderRadar/1.0 (contact@example.com)';
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const fetchFn = safeOptions.fetchFn ?? fetch;
+  const timeoutMs = resolvePositiveTimeoutMs(safeOptions.timeoutMs, 15_000);
+  const userAgent = sanitizeHeaderToken(
+    safeOptions.userAgent ?? process.env.SEC_USER_AGENT,
+    'SecondOrderRadar/1.0 (contact@example.com)',
+  );
 
   const items: CollectorInputItem[] = [];
   const errors: string[] = [];
@@ -33,9 +40,10 @@ export async function collectSecEdgarFilings(
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
         throw new Error(`HTTP ${res.status}`);
       }
-      const xml = await res.text();
+      const xml = await readResponseTextBounded(res, MAX_SEC_FEED_BYTES);
       return parseRssOrAtomXml(xml, {
         sourceType: 'us_rss',
         sourceName: `SEC EDGAR ${feed.formType}`,

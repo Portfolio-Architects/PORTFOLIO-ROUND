@@ -229,69 +229,47 @@ export function UsStockPrecisionFlow({
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 sm:col-span-6">
-                    <div>
-                      <label
-                        htmlFor={`${lot.id}-buy-price`}
-                        className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
-                      >
-                        매수가 ({unitLabel})
-                      </label>
-                      <input
-                        id={`${lot.id}-buy-price`}
-                        data-testid="precision-lot-buy-price"
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={getLotDraftValue(lot, 'buyPrice')}
-                        onChange={(e) =>
-                          handleLotNumericChange(lot.id, 'buyPrice', e.target.value)
-                        }
-                        onBlur={() => handleLotNumericBlur(lot.id, 'buyPrice')}
-                        className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`${lot.id}-current-price`}
-                        className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
-                      >
-                        매도가 ({unitLabel})
-                      </label>
-                      <input
-                        id={`${lot.id}-current-price`}
-                        data-testid="precision-lot-current-price"
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={getLotDraftValue(lot, 'currentPrice')}
-                        onChange={(e) =>
-                          handleLotNumericChange(lot.id, 'currentPrice', e.target.value)
-                        }
-                        onBlur={() => handleLotNumericBlur(lot.id, 'currentPrice')}
-                        className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`${lot.id}-sell-shares`}
-                        className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
-                      >
-                        매도 수량
-                      </label>
-                      <input
-                        id={`${lot.id}-sell-shares`}
-                        data-testid="precision-lot-sell-shares"
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={getLotDraftValue(lot, 'sellShares')}
-                        onChange={(e) =>
-                          handleLotNumericChange(lot.id, 'sellShares', e.target.value)
-                        }
-                        onBlur={() => handleLotNumericBlur(lot.id, 'sellShares')}
-                        className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
-                      />
-                    </div>
+                    {(
+                      [
+                        {
+                          field: 'buyPrice' as const,
+                          suffix: 'buy-price',
+                          label: `매수가 (${unitLabel})`,
+                        },
+                        {
+                          field: 'currentPrice' as const,
+                          suffix: 'current-price',
+                          label: `매도가 (${unitLabel})`,
+                        },
+                        {
+                          field: 'sellShares' as const,
+                          suffix: 'sell-shares',
+                          label: '매도 수량',
+                        },
+                      ] as const
+                    ).map((col) => (
+                      <div key={col.field}>
+                        <label
+                          htmlFor={`${lot.id}-${col.suffix}`}
+                          className="mb-1 block text-[11px] font-semibold text-[var(--ink-muted)]"
+                        >
+                          {col.label}
+                        </label>
+                        <input
+                          id={`${lot.id}-${col.suffix}`}
+                          data-testid={`precision-lot-${col.suffix}`}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={getLotDraftValue(lot, col.field)}
+                          onChange={(e) =>
+                            handleLotNumericChange(lot.id, col.field, e.target.value)
+                          }
+                          onBlur={() => handleLotNumericBlur(lot.id, col.field)}
+                          className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
 
@@ -338,60 +316,53 @@ export function UsStockPrecisionFlow({
             + 매도 종목 추가
           </button>
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-              <input
-                type="checkbox"
-                checked={precisionSplit}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setPrecisionSplit(checked);
-                  onFirstInteract('strategy_toggle');
-                  trackToolOptionSelect({
-                    toolId: 'us-stock-tax',
-                    optionGroup: 'strategy_switch',
-                    optionValue: 'two_year_split',
-                    enabled: checked,
-                    mode: 'precision',
-                  });
-                  const nextRes = calculatePrecisionUsStockTax({
-                    lots,
-                    usdKrwRate,
-                    enableTwoYearSplit: checked,
-                    enableSpouseGift: precisionSpouseGift,
-                  });
-                  onMarkInteracted(nextRes.grade);
-                }}
-                className="h-3.5 w-3.5 accent-[var(--brand-coral)]"
-              />
-              <span>2년 분할 익절</span>
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-              <input
-                type="checkbox"
-                checked={precisionSpouseGift}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setPrecisionSpouseGift(checked);
-                  onFirstInteract('strategy_toggle');
-                  trackToolOptionSelect({
-                    toolId: 'us-stock-tax',
-                    optionGroup: 'strategy_switch',
-                    optionValue: 'spouse_gift',
-                    enabled: checked,
-                    mode: 'precision',
-                  });
-                  const nextRes = calculatePrecisionUsStockTax({
-                    lots,
-                    usdKrwRate,
-                    enableTwoYearSplit: precisionSplit,
-                    enableSpouseGift: checked,
-                  });
-                  onMarkInteracted(nextRes.grade);
-                }}
-                className="h-3.5 w-3.5 accent-[var(--brand-coral)]"
-              />
-              <span>본인 수익분 배우자 증여 (1년 보유)</span>
-            </label>
+            {(
+              [
+                {
+                  key: 'two_year_split' as const,
+                  label: '2년 분할 익절',
+                  checked: precisionSplit,
+                  setChecked: setPrecisionSplit,
+                },
+                {
+                  key: 'spouse_gift' as const,
+                  label: '본인 수익분 배우자 증여 (1년 보유)',
+                  checked: precisionSpouseGift,
+                  setChecked: setPrecisionSpouseGift,
+                },
+              ] as const
+            ).map((opt) => (
+              <label
+                key={opt.key}
+                className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-[var(--ink-primary)]"
+              >
+                <input
+                  type="checkbox"
+                  checked={opt.checked}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    opt.setChecked(checked);
+                    onFirstInteract('strategy_toggle');
+                    trackToolOptionSelect({
+                      toolId: 'us-stock-tax',
+                      optionGroup: 'strategy_switch',
+                      optionValue: opt.key,
+                      enabled: checked,
+                      mode: 'precision',
+                    });
+                    const nextRes = calculatePrecisionUsStockTax({
+                      lots,
+                      usdKrwRate,
+                      enableTwoYearSplit: opt.key === 'two_year_split' ? checked : precisionSplit,
+                      enableSpouseGift: opt.key === 'spouse_gift' ? checked : precisionSpouseGift,
+                    });
+                    onMarkInteracted(nextRes.grade);
+                  }}
+                  className="h-3.5 w-3.5 accent-[var(--brand-coral)]"
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
           </div>
         </div>
 

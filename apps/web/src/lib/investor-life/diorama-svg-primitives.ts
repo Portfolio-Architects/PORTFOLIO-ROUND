@@ -258,6 +258,33 @@ export function svgG(transformOrAttrs: string | SvgAttrs, children: SvgNode[]): 
   return { tag: 'g', attrs, children };
 }
 
+export const svgGlow = (children: SvgNode[]): SvgNode =>
+  svgG({ 'data-il-amb-glow': 'true' }, children);
+
+export const svgTwinkle = (speed: string, children: SvgNode[]): SvgNode =>
+  svgG({ 'data-il-amb-twinkle': speed }, children);
+
+const SVG_DATA_GROUP_KEYS = [
+  'data-il-pose-motion',
+  'data-il-fx-part',
+  'data-il-amb-mote',
+  'data-il-amb-sway',
+  'data-il-habit-prop',
+] as const;
+
+export const svgDataG = (
+  keyIdx: 0 | 1 | 2 | 3 | 4,
+  val: string,
+  children: SvgNode[],
+  extra?: SvgAttrs,
+): SvgNode =>
+  svgG(
+    extra
+      ? { [SVG_DATA_GROUP_KEYS[keyIdx]]: val, ...extra }
+      : { [SVG_DATA_GROUP_KEYS[keyIdx]]: val },
+    children,
+  );
+
 export type SvgGradStop = readonly [offset: string, color: string, opacity?: number];
 
 export function svgStop(offset: string, stopColor: string, stopOpacity?: number): SvgNode {

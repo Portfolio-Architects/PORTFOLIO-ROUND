@@ -1,4 +1,4 @@
-import { BIRTH_TIER_META } from './birth.js';
+import { BIRTH_TIER_META, isBirthTierId } from './birth.js';
 import {
   LIFE_AXIS_IDS,
   LIFE_AXIS_LABELS,
@@ -183,11 +183,23 @@ export const INVESTOR_LIFE_OPEN_BASELINES: Record<BirthTierId, TierBaselineSpec>
   },
 };
 
+function toSafeNonNegativeInt(raw: unknown): number {
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim()
+        ? Number(raw)
+        : Number.NaN;
+  return Number.isFinite(num) && num > 0 ? Math.min(1_000_000_000, Math.round(num)) : 0;
+}
+
 export function buildBaselineInvestorLifeStats(
   birthTier: BirthTierId,
   totalCompletions: number,
 ): InvestorLifeStatsSnapshot {
-  const spec = INVESTOR_LIFE_OPEN_BASELINES[birthTier];
+  const safeTier: BirthTierId = isBirthTierId(birthTier) ? birthTier : 'middle';
+  const spec = INVESTOR_LIFE_OPEN_BASELINES[safeTier];
+  const safeCompletions = toSafeNonNegativeInt(totalCompletions);
 
   const wealthBands: Array<OpenBucketShareStat<WealthBandId>> = WEALTH_BAND_IDS.map((key) => ({
     key,
@@ -200,7 +212,7 @@ export function buildBaselineInvestorLifeStats(
     Object.entries(spec.lifeAxes) as Array<[LifeAxisId, number]>
   )
     .filter(([, pct]) => pct > 0)
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([key, sharePct]) => ({
       key,
       label: LIFE_AXIS_LABELS[key],
@@ -209,10 +221,10 @@ export function buildBaselineInvestorLifeStats(
     }));
 
   return {
-    birthTier,
-    birthTierLabel: BIRTH_TIER_META[birthTier].shortLabel,
+    birthTier: safeTier,
+    birthTierLabel: BIRTH_TIER_META[safeTier].shortLabel,
     mode: 'baseline',
-    totalCompletions,
+    totalCompletions: safeCompletions,
     minLiveThreshold: LIVE_STATS_MIN_COMPLETIONS,
     avgLifespanAge: spec.avgLifespanAge,
     retired60SharePct: spec.retired60SharePct,
@@ -227,20 +239,24 @@ export function buildInvestorLifeStatsSnapshot(
   summary: RawOpenSummaryRow | null,
   bucketRows: readonly RawOpenBucketRow[],
 ): InvestorLifeStatsSnapshot {
-  const totalCompletions = Math.max(0, Math.round(Number(summary?.total_runs ?? 0)));
+  const safeTier: BirthTierId = isBirthTierId(birthTier) ? birthTier : 'middle';
+  const totalCompletions = toSafeNonNegativeInt(summary?.total_runs);
   if (totalCompletions < LIVE_STATS_MIN_COMPLETIONS) {
-    return buildBaselineInvestorLifeStats(birthTier, totalCompletions);
+    return buildBaselineInvestorLifeStats(safeTier, totalCompletions);
   }
 
-  const ageSum = Math.max(0, Math.round(Number(summary?.lifespan_age_sum ?? 0)));
-  const retired60Count = Math.max(0, Math.round(Number(summary?.retired_60_count ?? 0)));
-  const cyberCount = Math.max(0, Math.round(Number(summary?.cyber_longevity_count ?? 0)));
+  const ageSum = toSafeNonNegativeInt(summary?.lifespan_age_sum);
+  const retired60Count = toSafeNonNegativeInt(summary?.retired_60_count);
+  const cyberCount = toSafeNonNegativeInt(summary?.cyber_longevity_count);
 
   const wealthCounts = new Map<WealthBandId, number>();
   const axisCounts = new Map<LifeAxisId, number>();
 
-  for (const row of bucketRows) {
-    const cnt = Math.max(0, Math.round(Number(row.run_count) || 0));
+  const safeRows: readonly RawOpenBucketRow[] = Array.isArray(bucketRows)
+    ? bucketRows.filter((r): r is RawOpenBucketRow => Boolean(r && typeof r === 'object'))
+    : [];
+  for (const row of safeRows) {
+    const cnt = toSafeNonNegativeInt(row.run_count);
     if (cnt === 0) continue;
     if (row.dimension === 'wealth_band' && WEALTH_BAND_IDS.includes(row.bucket_key as WealthBandId)) {
       const k = row.bucket_key as WealthBandId;
@@ -259,29 +275,29 @@ export function buildInvestorLifeStatsSnapshot(
     return {
       key,
       label: WEALTH_BAND_LABELS[key],
-      sharePct: count > 0 ? Math.max(1, Math.round((count / wealthTotal) * 100)) : 0,
+      sharePct: count > 0 ? Math.min(100, Math.max(1, Math.round((count / wealthTotal) * 100))) : 0,
       count,
     };
   });
 
   const lifeAxes: Array<OpenBucketShareStat<LifeAxisId>> = [...axisCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([key, count]) => ({
       key,
       label: LIFE_AXIS_LABELS[key],
-      sharePct: Math.max(1, Math.round((count / axisTotal) * 100)),
+      sharePct: Math.min(100, Math.max(1, Math.round((count / axisTotal) * 100))),
       count,
     }));
 
   return {
-    birthTier,
-    birthTierLabel: BIRTH_TIER_META[birthTier].shortLabel,
+    birthTier: safeTier,
+    birthTierLabel: BIRTH_TIER_META[safeTier].shortLabel,
     mode: 'live',
     totalCompletions,
     minLiveThreshold: LIVE_STATS_MIN_COMPLETIONS,
-    avgLifespanAge: Number((ageSum / totalCompletions).toFixed(1)),
-    retired60SharePct: Math.round((retired60Count / totalCompletions) * 100),
-    cyberLongevitySharePct: Math.round((cyberCount / totalCompletions) * 100),
+    avgLifespanAge: Math.min(135, Math.max(0, Number((ageSum / totalCompletions).toFixed(1)))),
+    retired60SharePct: Math.min(100, Math.round((retired60Count / totalCompletions) * 100)),
+    cyberLongevitySharePct: Math.min(100, Math.round((cyberCount / totalCompletions) * 100)),
     wealthBands,
     lifeAxes,
   };

@@ -66,9 +66,15 @@ const DYNAMIC_OR_GATED_PAGES = new Set([
 ]);
 
 function walkFiles(dir: string, exts: ReadonlySet<string>): string[] {
-  if (!fs.existsSync(dir)) return [];
+  try {
+    if (!fs.statSync(dir).isDirectory()) return [];
+  } catch {
+    return [];
+  }
   const results: string[] = [];
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
   for (const entry of entries) {
     if (SKIPPED_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
@@ -93,6 +99,108 @@ function pageFileToRoute(pagesDir: string, fullPath: string): string {
   return `/${noExt}`;
 }
 
+const HTTP_METHOD_NAMES = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'ALL']);
+const MUTATING_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE', 'ALL']);
+const BODY_MUTATING_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+
+const AUTH_OR_ORIGIN_GUARD_RE =
+  /\bverifyBearerToken\b|\bisSameOriginMutation\b|\bisRequestEditorAuthenticated\b/;
+const NO_STORE_GUARD_RE = /\bsetNoStoreHeaders\b|Cache-Control['"]?\s*[:=]\s*['"][^'"]*no-store/i;
+const SCHEMA_VALIDATION_RE =
+  /\.safeParse\(|\.parse\(|ingestDraftsIntoD1|ingestCompaniesIntoD1|constantTimeStringEqual/;
+
+function hasExportModifier(node: ts.Node): boolean {
+  return Boolean(
+    ts.canHaveModifiers(node) &&
+      ts.getModifiers(node)?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword),
+  );
+}
+
+function collectApiHandlersFromAst(
+  src: string,
+  sf: ts.SourceFile,
+): { methods: string[]; handlerSlices: Map<string, string> } {
+  const localDecls = new Map<string, string>();
+  const exportedHandlers = new Map<string, string>();
+
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      const name = stmt.name.text;
+      const slice = src.slice(stmt.getStart(sf), stmt.getEnd());
+      localDecls.set(name, slice);
+      if (hasExportModifier(stmt) && HTTP_METHOD_NAMES.has(name)) {
+        exportedHandlers.set(name, slice);
+      }
+    } else if (ts.isVariableStatement(stmt)) {
+      const isExp = hasExportModifier(stmt);
+      for (const decl of stmt.declarationList.declarations) {
+        if (!ts.isIdentifier(decl.name)) continue;
+        const name = decl.name.text;
+        const slice = src.slice(decl.getStart(sf), decl.getEnd());
+        localDecls.set(name, slice);
+        if (isExp && HTTP_METHOD_NAMES.has(name)) {
+          exportedHandlers.set(name, slice);
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.exportClause &&
+      ts.isNamedExports(stmt.exportClause)
+    ) {
+      for (const spec of stmt.exportClause.elements) {
+        const exportedName = spec.name.text;
+        if (!HTTP_METHOD_NAMES.has(exportedName)) continue;
+        if (stmt.moduleSpecifier) {
+          // Re-exported from another module (e.g. `export { POST } from './impl.js'`):
+          // register with empty slice so it cannot silently vanish from mutation API audits.
+          exportedHandlers.set(exportedName, '');
+        } else {
+          const localName = (spec.propertyName ?? spec.name).text;
+          exportedHandlers.set(exportedName, localDecls.get(localName) ?? '');
+        }
+      }
+    }
+  }
+
+  const escapeIdentRegex = (ident: string) => ident.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const helperPatterns = new Map<string, RegExp>();
+  for (const helperName of localDecls.keys()) {
+    if (HTTP_METHOD_NAMES.has(helperName)) continue;
+    helperPatterns.set(
+      helperName,
+      new RegExp(`(?<![A-Za-z0-9_$])${escapeIdentRegex(helperName)}(?![A-Za-z0-9_$])`),
+    );
+  }
+
+  // Expand up to 5 hops of local helper calls in the same file
+  const expanded = new Map<string, string>();
+  for (const [method, bodySlice] of exportedHandlers.entries()) {
+    const parts = [bodySlice];
+    const visited = new Set<string>([method]);
+    let frontier = [bodySlice];
+    for (let depth = 0; depth < 5 && frontier.length > 0; depth += 1) {
+      const nextFrontier: string[] = [];
+      for (const chunk of frontier) {
+        for (const [helperName, helperRe] of helperPatterns.entries()) {
+          if (visited.has(helperName)) continue;
+          if (helperRe.test(chunk)) {
+            visited.add(helperName);
+            const helperSlice = localDecls.get(helperName) ?? '';
+            if (helperSlice) {
+              parts.push(helperSlice);
+              nextFrontier.push(helperSlice);
+            }
+          }
+        }
+      }
+      frontier = nextFrontier;
+    }
+    expanded.set(method, parts.join('\n'));
+  }
+
+  return { methods: [...exportedHandlers.keys()], handlerSlices: expanded };
+}
+
 function auditApiEndpoint(repoRoot: string, pagesDir: string, fullPath: string): ApiEndpointAudit {
   const rawSrc = fs.readFileSync(fullPath, 'utf-8');
   const sf = ts.createSourceFile(fullPath, rawSrc, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -100,35 +208,37 @@ function auditApiEndpoint(repoRoot: string, pagesDir: string, fullPath: string):
   const route = pageFileToRoute(pagesDir, fullPath);
   const filePath = toPosixRel(repoRoot, fullPath);
 
-  const methodMatches = [
-    ...src.matchAll(
-      /export\s+(?:const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE|ALL)\b/g,
-    ),
-  ];
-  const methods = [...new Set(methodMatches.map((m) => m[1]!))];
-  const hasMutation = methods.some(
-    (m) => m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE' || m === 'ALL',
+  const { methods, handlerSlices } = collectApiHandlersFromAst(src, sf);
+  const mutatingMethods = methods.filter((m) => MUTATING_HTTP_METHODS.has(m));
+  const hasMutation = mutatingMethods.length > 0;
+
+  const unguardedMethods = mutatingMethods.filter(
+    (m) => !AUTH_OR_ORIGIN_GUARD_RE.test(handlerSlices.get(m) ?? ''),
+  );
+  const missingNoStoreMethods = mutatingMethods.filter(
+    (m) => !NO_STORE_GUARD_RE.test(handlerSlices.get(m) ?? ''),
+  );
+  const bodyMutatingMethods = mutatingMethods.filter((m) => BODY_MUTATING_HTTP_METHODS.has(m));
+
+  const unvalidatedBodyMethods = bodyMutatingMethods.filter(
+    (m) => !SCHEMA_VALIDATION_RE.test(handlerSlices.get(m) ?? ''),
   );
 
-  const hasAuthOrOriginGuard =
-    /\bverifyBearerToken\b|\bisSameOriginMutation\b|\bisRequestEditorAuthenticated\b/.test(src);
-  const hasNoStoreOnMutation =
-    !hasMutation || /\bsetNoStoreHeaders\b|Cache-Control['"]?\s*[:=]\s*['"][^'"]*no-store/i.test(src);
-  const hasSchemaValidation =
-    !hasMutation ||
-    /\.safeParse\(|\.parse\(|ingestDraftsIntoD1|ingestCompaniesIntoD1|constantTimeStringEqual/.test(
-      src,
-    );
+  const hasAuthOrOriginGuard = !hasMutation || unguardedMethods.length === 0;
+  const hasNoStoreOnMutation = !hasMutation || missingNoStoreMethods.length === 0;
+  const hasSchemaValidation = bodyMutatingMethods.length === 0 || unvalidatedBodyMethods.length === 0;
 
   const issues: string[] = [];
   if (hasMutation && !hasAuthOrOriginGuard) {
-    issues.push(`Mutation handler (${methods.join(',')}) lacks auth or same-origin guard`);
+    issues.push(`Mutation handler (${unguardedMethods.join(',')}) lacks auth or same-origin guard`);
   }
   if (hasMutation && !hasNoStoreOnMutation) {
-    issues.push(`Mutation handler (${methods.join(',')}) lacks Cache-Control: no-store`);
+    issues.push(`Mutation handler (${missingNoStoreMethods.join(',')}) lacks Cache-Control: no-store`);
   }
   if (hasMutation && !hasSchemaValidation) {
-    issues.push(`Mutation handler (${methods.join(',')}) lacks explicit schema/payload validation`);
+    issues.push(
+      `Mutation handler (${unvalidatedBodyMethods.join(',')}) lacks explicit schema/payload validation`,
+    );
   }
 
   return {
@@ -200,7 +310,13 @@ function auditPublicPage(
 
 function auditSecurityHeaders(repoRoot: string): StaticAudit['securityHeaders'] {
   const headersPath = path.join(repoRoot, 'apps', 'web', 'public', '_headers');
-  if (!fs.existsSync(headersPath)) {
+  let isRegularFile = false;
+  try {
+    isRegularFile = fs.statSync(headersPath).isFile();
+  } catch {
+    // Missing or inaccessible _headers file
+  }
+  if (!isRegularFile) {
     return {
       headersFilePresent: false,
       hasGlobalSection: false,
@@ -210,7 +326,7 @@ function auditSecurityHeaders(repoRoot: string): StaticAudit['securityHeaders'] 
   }
 
   const raw = fs.readFileSync(headersPath, 'utf-8');
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split(/\r\n?|\n/);
   let inGlobal = false;
   let hasGlobalSection = false;
   const globalHeaderNames = new Set<string>();
@@ -226,7 +342,7 @@ function auditSecurityHeaders(repoRoot: string): StaticAudit['securityHeaders'] 
     }
     if (inGlobal) {
       const colonIdx = trimmed.indexOf(':');
-      if (colonIdx > 0) {
+      if (colonIdx > 0 && trimmed.slice(colonIdx + 1).trim().length > 0) {
         globalHeaderNames.add(trimmed.slice(0, colonIdx).trim().toLowerCase());
       }
     }
@@ -247,12 +363,17 @@ function auditSecurityHeaders(repoRoot: string): StaticAudit['securityHeaders'] 
 
 function auditMigrations(repoRoot: string): StaticAudit['migrations'] {
   const migDir = path.join(repoRoot, 'apps', 'web', 'migrations');
-  if (!fs.existsSync(migDir)) {
+  try {
+    if (!fs.statSync(migDir).isDirectory()) {
+      return { count: 0, monotonic: true, issues: [] };
+    }
+  } catch {
     return { count: 0, monotonic: true, issues: [] };
   }
   const files = fs
-    .readdirSync(migDir)
-    .filter((f) => f.endsWith('.sql'))
+    .readdirSync(migDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
+    .map((entry) => entry.name)
     .sort();
   const issues: string[] = [];
   const seenNumbers = new Set<number>();
@@ -346,12 +467,15 @@ export function collectStaticAudit(
       }
     }
     for (const { tag, line } of extractOpeningTags(markup, 'a')) {
-      if (/target\s*=\s*["']_blank["']/.test(tag) && !/noopener/i.test(tag)) {
+      if (
+        /\btarget\s*=\s*(?:\{\s*)?["']_blank["']/i.test(tag) &&
+        !/\brel\s*=\s*(?:\{\s*)?["'`][^"'`]*\bnoopener\b/i.test(tag)
+      ) {
         unsafeBlankTargets.push(`${rel}:${line}`);
       }
     }
 
-    const lines = markup.split(/\r?\n/);
+    const lines = markup.split(/\r\n?|\n/);
     for (let i = 0; i < lines.length; i += 1) {
       const lineText = lines[i]!;
       const lineNum = i + 1;
@@ -431,7 +555,7 @@ export function collectStaticAudit(
   for (const file of sourceFiles) {
     const rel = toPosixRel(repoRoot, file);
     const content = fs.readFileSync(file, 'utf-8');
-    const lineCount = content.split(/\r?\n/).length;
+    const lineCount = content.split(/\r\n?|\n/).length;
 
     if (file.endsWith('.astro')) {
       const sections = splitAstroFile(content);
@@ -546,7 +670,7 @@ export function collectStaticAudit(
       oversizedFiles.push({ filePath: rel, lines: lineCount });
     }
   }
-  oversizedFiles.sort((a, b) => b.lines - a.lines);
+  oversizedFiles.sort((a, b) => b.lines - a.lines || a.filePath.localeCompare(b.filePath));
 
   // Test file Anti-Goodhart scan (skipped / focused tests)
   const testRoots = [
@@ -558,8 +682,10 @@ export function collectStaticAudit(
   const testFiles = testRoots.flatMap((dir) => walkFiles(dir, new Set(['.ts', '.tsx'])));
   let skippedTestCount = 0;
   let focusedTestCount = 0;
-  const skipRe = /\b(?:it|test|describe)\.(?:skip|fixme|todo)\s*\(|\b(?:xit|xtest|xdescribe)\s*\(/g;
-  const onlyRe = /\b(?:it|test|describe)\.only\s*\(|\b(?:fit|fdescribe)\s*\(/g;
+  const skipRe =
+    /\b(?:it|test|describe)(?:\.(?:concurrent|sequential))?\.(?:skip|skipIf|fixme|todo|fails)(?:\.each)?\s*\(|\b(?:xit|xtest|xdescribe)\s*\(/g;
+  const onlyRe =
+    /\b(?:it|test|describe)(?:\.(?:concurrent|sequential))?\.only(?:\.each)?\s*\(|\b(?:fit|fdescribe)\s*\(/g;
   for (const file of testFiles) {
     const content = fs.readFileSync(file, 'utf-8');
     // AST-backed comment & literal stripping handles regex literals, nested templates, and quotes inside comments

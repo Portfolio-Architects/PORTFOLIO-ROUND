@@ -12,12 +12,118 @@
  */
 
 const args = process.argv.slice(2);
+const urlEqArg = args.find((arg) => arg.startsWith('--url='));
 const urlFlagIdx = args.indexOf('--url');
+const explicitFlagValue =
+  urlFlagIdx >= 0
+    ? args[urlFlagIdx + 1] && !args[urlFlagIdx + 1].startsWith('--')
+      ? args[urlFlagIdx + 1]
+      : ''
+    : null;
 const baseUrlRaw =
-  (urlFlagIdx >= 0 ? args[urlFlagIdx + 1] : null) ||
-  process.env.PROD_SITE_URL ||
-  'http://localhost:4321';
-const baseUrl = baseUrlRaw.replace(/\/$/, '');
+  urlEqArg !== undefined
+    ? urlEqArg.slice('--url='.length)
+    : explicitFlagValue !== null
+      ? explicitFlagValue
+      : process.env.PROD_SITE_URL || 'http://localhost:4321';
+
+function hasLoneSurrogate(input) {
+  if (typeof input !== 'string') return false;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+let parsedBaseUrl;
+try {
+  const trimmed = baseUrlRaw.trim();
+  if (!trimmed || /[\s\p{Cc}]/u.test(trimmed) || hasLoneSurrogate(trimmed)) {
+    throw new Error('URL must not be empty or contain whitespace, control, or malformed surrogate characters');
+  }
+  parsedBaseUrl = new URL(trimmed);
+  if (parsedBaseUrl.protocol !== 'http:' && parsedBaseUrl.protocol !== 'https:') {
+    throw new Error(`Unsupported protocol "${parsedBaseUrl.protocol}"`);
+  }
+  if (!parsedBaseUrl.origin || parsedBaseUrl.origin === 'null') {
+    throw new Error('Opaque origin is not allowed in --url');
+  }
+  if (parsedBaseUrl.username || parsedBaseUrl.password) {
+    throw new Error('Embedded credentials are not allowed in --url');
+  }
+  if (parsedBaseUrl.search || parsedBaseUrl.hash) {
+    throw new Error('Query strings and fragments are not allowed in --url');
+  }
+} catch (err) {
+  const safeRaw = String(baseUrlRaw).replace(/\/\/[^/@\s]+@/g, '//***@');
+  console.error(`Invalid --url value "${safeRaw}": ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+}
+const baseUrl = `${parsedBaseUrl.origin}${parsedBaseUrl.pathname.replace(/\/+$/, '')}`;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(url, init = {}) {
+  return fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+}
+
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+async function drainOrCancel(res) {
+  await res.body?.cancel().catch(() => {});
+}
+
+async function readTextBounded(res, maxBytes = MAX_RESPONSE_BYTES) {
+  if (!res) return '';
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    await drainOrCancel(res);
+    return '';
+  }
+  const limit = Math.floor(maxBytes);
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const txt = await res.text();
+    if (txt.length <= limit) return txt;
+    const lastCode = txt.charCodeAt(limit - 1);
+    return lastCode >= 0xd800 && lastCode <= 0xdbff ? txt.slice(0, limit - 1) : txt.slice(0, limit);
+  }
+  if (res.body.locked) return '';
+  let reader = null;
+  const decoder = new TextDecoder('utf-8');
+  let received = 0;
+  let out = '';
+  try {
+    reader = res.body.getReader();
+    while (received < limit) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = limit - received;
+      if (value.byteLength < remaining) {
+        out += decoder.decode(value, { stream: true });
+        received += value.byteLength;
+      } else {
+        out += decoder.decode(
+          value.byteLength === remaining ? value : value.subarray(0, remaining),
+          { stream: true },
+        );
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    out += decoder.decode();
+  } finally {
+    reader?.releaseLock();
+  }
+  return out;
+}
 
 const results = [];
 
@@ -37,16 +143,20 @@ let aboutHtml = '';
 let sitemapXml = '';
 
 await check('GET / (Home Dashboard, Signature Donut & SEO JSON-LD)', async () => {
-  const res = await fetch(`${baseUrl}/`, { redirect: 'follow' });
-  if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
-  homeHtml = await res.text();
+  const res = await fetchWithTimeout(`${baseUrl}/`, { redirect: 'follow' });
+  if (res.status !== 200) {
+    await drainOrCancel(res);
+    throw new Error(`Expected 200, got ${res.status}`);
+  }
+  homeHtml = await readTextBounded(res);
   if (!homeHtml.includes('signature-donut')) throw new Error('Missing signature-donut marker');
   if (!homeHtml.includes('rel="canonical"')) throw new Error('Missing canonical link on /');
   if (!homeHtml.includes('application/ld+json')) throw new Error('Missing JSON-LD on /');
   const cc = res.headers.get('cache-control') || '';
   const cf1 = res.headers.get('cf-cache-status') || 'N/A (local)';
-  const res2 = await fetch(`${baseUrl}/`);
+  const res2 = await fetchWithTimeout(`${baseUrl}/`);
   const cf2 = res2.headers.get('cf-cache-status') || 'N/A (local)';
+  await drainOrCancel(res2);
   return `status=200, cache-control="${cc}", CF-Cache-Status=${cf1} -> ${cf2}`;
 });
 
@@ -59,9 +169,12 @@ await check('Core SEO routes (/tools, /tools/us-stock-tax, /tools/tax-saving-acc
     '/research',
   ];
   for (const route of seoRoutes) {
-    const res = await fetch(`${baseUrl}${route}`, { redirect: 'follow' });
-    if (res.status !== 200) throw new Error(`${route} expected 200, got ${res.status}`);
-    const html = await res.text();
+    const res = await fetchWithTimeout(`${baseUrl}${route}`, { redirect: 'follow' });
+    if (res.status !== 200) {
+      await drainOrCancel(res);
+      throw new Error(`${route} expected 200, got ${res.status}`);
+    }
+    const html = await readTextBounded(res);
     if (!html.includes('rel="canonical"')) throw new Error(`${route} missing <link rel="canonical">`);
     if (!html.includes('application/ld+json')) throw new Error(`${route} missing JSON-LD`);
   }
@@ -69,30 +182,40 @@ await check('Core SEO routes (/tools, /tools/us-stock-tax, /tools/tax-saving-acc
 });
 
 await check('GET /about (Editorial About Page)', async () => {
-  const res = await fetch(`${baseUrl}/about`);
-  if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
-  aboutHtml = await res.text();
+  const res = await fetchWithTimeout(`${baseUrl}/about`);
+  if (res.status !== 200) {
+    await drainOrCancel(res);
+    throw new Error(`Expected 200, got ${res.status}`);
+  }
+  aboutHtml = await readTextBounded(res);
   if (!aboutHtml.includes('rel="canonical"')) throw new Error('/about missing canonical');
   if (!aboutHtml.includes('application/ld+json')) throw new Error('/about missing JSON-LD');
   return `status=200 + canonical + JSON-LD`;
 });
 
 await check('GET /privacy (Privacy Policy & Disclaimer)', async () => {
-  const res = await fetch(`${baseUrl}/privacy`);
-  if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
-  const html = await res.text();
+  const res = await fetchWithTimeout(`${baseUrl}/privacy`);
+  if (res.status !== 200) {
+    await drainOrCancel(res);
+    throw new Error(`Expected 200, got ${res.status}`);
+  }
+  const html = await readTextBounded(res);
   if (!html.includes('rel="canonical"')) throw new Error('/privacy missing canonical');
   if (!html.includes('application/ld+json')) throw new Error('/privacy missing JSON-LD');
   return `status=200 + canonical + JSON-LD`;
 });
 
 await check('GET /robots.txt, /sitemap.xml (<lastmod>), /rss.xml -> 200', async () => {
-  const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+  const robotsRes = await fetchWithTimeout(`${baseUrl}/robots.txt`);
+  await drainOrCancel(robotsRes);
   if (robotsRes.status !== 200) throw new Error(`/robots.txt expected 200, got ${robotsRes.status}`);
 
-  const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
-  if (sitemapRes.status !== 200) throw new Error(`/sitemap.xml expected 200, got ${sitemapRes.status}`);
-  sitemapXml = await sitemapRes.text();
+  const sitemapRes = await fetchWithTimeout(`${baseUrl}/sitemap.xml`);
+  if (sitemapRes.status !== 200) {
+    await drainOrCancel(sitemapRes);
+    throw new Error(`/sitemap.xml expected 200, got ${sitemapRes.status}`);
+  }
+  sitemapXml = await readTextBounded(sitemapRes);
   for (const staticPath of [
     '/',
     '/investor-life',
@@ -108,29 +231,57 @@ await check('GET /robots.txt, /sitemap.xml (<lastmod>), /rss.xml -> 200', async 
     }
   }
 
-  const rssRes = await fetch(`${baseUrl}/rss.xml`);
-  if (rssRes.status !== 200) throw new Error(`/rss.xml expected 200, got ${rssRes.status}`);
-  const rssXml = await rssRes.text();
+  const rssRes = await fetchWithTimeout(`${baseUrl}/rss.xml`);
+  if (rssRes.status !== 200) {
+    await drainOrCancel(rssRes);
+    throw new Error(`/rss.xml expected 200, got ${rssRes.status}`);
+  }
+  const rssXml = await readTextBounded(rssRes);
   if (!rssXml.includes('<lastBuildDate>')) throw new Error('/rss.xml missing <lastBuildDate>');
 
   return `all crawler endpoints returned 200 with static <lastmod> & <lastBuildDate>`;
 });
 
 await check('GET first published /briefings/[slug] (Article JSON-LD image + contextual hubs)', async () => {
-  const firstLoc = sitemapXml.match(/<loc>([^<]*\/briefings\/[^<]+)<\/loc>/)?.[1];
-  if (!firstLoc) {
+  const rawLoc = sitemapXml.match(/<loc>([^<]*\/briefings\/[^<]+)<\/loc>/)?.[1];
+  if (!rawLoc) {
     return 'skipped (no published briefings in sitemap yet)';
   }
+  const firstLoc = rawLoc.replace(/&amp;/g, '&');
   const slugPath = new URL(firstLoc).pathname;
-  const res = await fetch(`${baseUrl}${slugPath}`, { redirect: 'follow' });
-  if (res.status !== 200) throw new Error(`${slugPath} expected 200, got ${res.status}`);
-  const html = await res.text();
+  const res = await fetchWithTimeout(`${baseUrl}${slugPath}`, { redirect: 'follow' });
+  if (res.status !== 200) {
+    await drainOrCancel(res);
+    throw new Error(`${slugPath} expected 200, got ${res.status}`);
+  }
+  const html = await readTextBounded(res);
   if (!html.includes('rel="canonical"')) throw new Error(`${slugPath} missing canonical`);
-  const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
-  if (!ldMatch) throw new Error(`${slugPath} missing JSON-LD script`);
-  const parsed = JSON.parse(ldMatch[1]);
-  if (parsed['@type'] !== 'Article') throw new Error(`${slugPath} expected Article JSON-LD`);
-  if (!parsed.image?.url) throw new Error(`${slugPath} missing Article image.url`);
+  const ldMatches = Array.from(
+    html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
+  );
+  if (ldMatches.length === 0) throw new Error(`${slugPath} missing JSON-LD script`);
+  let articleNode = null;
+  for (const match of ldMatches) {
+    let parsed;
+    try {
+      parsed = JSON.parse(match[1]);
+    } catch {
+      continue;
+    }
+    if (parsed && parsed['@type'] === 'Article') {
+      articleNode = parsed;
+      break;
+    }
+    if (parsed && Array.isArray(parsed['@graph'])) {
+      const found = parsed['@graph'].find((node) => node && node['@type'] === 'Article');
+      if (found) {
+        articleNode = found;
+        break;
+      }
+    }
+  }
+  if (!articleNode) throw new Error(`${slugPath} expected Article JSON-LD`);
+  if (!articleNode.image?.url) throw new Error(`${slugPath} missing Article image.url`);
   if (!html.includes('briefing-contextual-hubs')) {
     throw new Error(`${slugPath} missing contextual interactive hubs section`);
   }
@@ -138,26 +289,30 @@ await check('GET first published /briefings/[slug] (Article JSON-LD image + cont
 });
 
 await check('GET /companies/global/openai (Unlisted Contextual Entity -> 404)', async () => {
-  const res = await fetch(`${baseUrl}/companies/global/openai`);
+  const res = await fetchWithTimeout(`${baseUrl}/companies/global/openai`);
+  await drainOrCancel(res);
   if (res.status !== 404) throw new Error(`Expected 404, got ${res.status}`);
   return `404 properly returned`;
 });
 
 await check('POST /api/ingest/drafts & GET /api/ingest/state without Bearer token -> 401', async () => {
-  const res = await fetch(`${baseUrl}/api/ingest/drafts`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/ingest/drafts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ drafts: [] }),
   });
+  await drainOrCancel(res);
   if (res.status !== 401) throw new Error(`Expected 401 on drafts, got ${res.status}`);
-  const stateRes = await fetch(`${baseUrl}/api/ingest/state`);
+  const stateRes = await fetchWithTimeout(`${baseUrl}/api/ingest/state`);
+  await drainOrCancel(stateRes);
   if (stateRes.status !== 401) throw new Error(`Expected 401 on state, got ${stateRes.status}`);
   return `401 Unauthorized properly enforced on both ingest endpoints`;
 });
 
 await check('Removed /admin & /api/admin routes return 404 directly (no Cloudflare Access redirect)', async () => {
   for (const path of ['/admin', '/admin/drafts', '/api/admin/texts']) {
-    const res = await fetch(`${baseUrl}${path}`, { redirect: 'manual' });
+    const res = await fetchWithTimeout(`${baseUrl}${path}`, { redirect: 'manual' });
+    await drainOrCancel(res);
     if (res.status !== 404) {
       throw new Error(`${path} expected 404, got ${res.status}`);
     }
@@ -172,7 +327,8 @@ const hasAdsenseMeta = /name="google-adsense-account"/i.test(homeHtml);
 const hasAboutEmail = /href="mailto:/i.test(aboutHtml);
 let adsTxtStatus;
 try {
-  const adsRes = await fetch(`${baseUrl}/ads.txt`);
+  const adsRes = await fetchWithTimeout(`${baseUrl}/ads.txt`);
+  await drainOrCancel(adsRes);
   adsTxtStatus = String(adsRes.status);
 } catch {
   adsTxtStatus = 'ERR';

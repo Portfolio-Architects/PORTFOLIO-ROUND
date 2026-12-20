@@ -4,7 +4,7 @@ import {
   type MarketScope,
   type ResearchPack,
 } from '@second-order/shared';
-import { runDbBatch, type DbClient } from './db.js';
+import { runDbBatch, type DbClient, type DbPreparedStatement } from './db.js';
 
 function mapMarketScopeForSql(scope: MarketScope): {
   sqlMarketScope: 'US' | 'KR' | 'US_KR';
@@ -21,6 +21,17 @@ function randomId(prefix: string): string {
   crypto.getRandomValues(bytes);
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `${prefix}-${Date.now().toString(36)}-${hex}`;
+}
+
+function sliceUtf16Safe(input: string, maxLen: number): string {
+  if (input.length <= maxLen) return input;
+  if (maxLen <= 0) return '';
+  let cut = maxLen;
+  const lastCode = input.charCodeAt(cut - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    cut -= 1;
+  }
+  return input.slice(0, cut);
 }
 
 export async function ingestDraftsIntoD1(
@@ -55,7 +66,7 @@ export async function ingestDraftsIntoD1(
           r.sourceName,
           r.url,
           r.title,
-          r.snippet.slice(0, 1000),
+          sliceUtf16Safe(r.snippet, 1000),
           r.publishedAt,
           r.filterStatus,
           r.triggerPattern,
@@ -81,12 +92,23 @@ export async function ingestDraftsIntoD1(
     // If a pre-existing row occupies (market, ticker) under a non-canonical id (from ingestCompaniesIntoD1 conflict),
     // resolve via researchPack.verifiedCompanies (market, ticker) and remap both edges & verifiedCompanies cleanly.
     const edgeCompanyIds = Array.from(new Set(draft.edges.map((e) => e.companyId)));
-    const placeholders = edgeCompanyIds.map(() => '?').join(', ');
-    const validCompaniesRes = await db
-      .prepare(`SELECT id, entity_type FROM companies WHERE id IN (${placeholders})`)
-      .bind(...edgeCompanyIds)
-      .all<{ id: string; entity_type: string }>();
-    const validMap = new Map((validCompaniesRes.results ?? []).map((r) => [r.id, r.entity_type]));
+    if (edgeCompanyIds.length === 0) {
+      skippedExisting++;
+      continue;
+    }
+    const validMap = new Map<string, string>();
+    const ID_CHUNK_SIZE = 80;
+    for (let offset = 0; offset < edgeCompanyIds.length; offset += ID_CHUNK_SIZE) {
+      const idChunk = edgeCompanyIds.slice(offset, offset + ID_CHUNK_SIZE);
+      const placeholders = idChunk.map(() => '?').join(', ');
+      const validCompaniesRes = await db
+        .prepare(`SELECT id, entity_type FROM companies WHERE id IN (${placeholders})`)
+        .bind(...idChunk)
+        .all<{ id: string; entity_type: string }>();
+      for (const r of validCompaniesRes.results ?? []) {
+        validMap.set(r.id, r.entity_type);
+      }
+    }
 
     const companyIdRemap = new Map<string, string>();
     const missingEdgeIds = edgeCompanyIds.filter((cid) => !validMap.has(cid));
@@ -168,68 +190,90 @@ export async function ingestDraftsIntoD1(
         .filter((vc) => seenEdgeCompanies.has(vc.companyId)),
     };
 
-    await db
-      .prepare(`
-        INSERT INTO briefings (
-          id, slug, status, title, sector_code, signal_type, market_scope, region_scope,
-          source_name, source_url, source_published_at, source_fact_summary,
-          surface_news, hidden_mechanism, second_order_impact, counter_scenario,
-          non_obvious_score, editor_note, is_pinned, created_by, published_at, created_at, updated_at,
-          summary, body_markdown, cover_image_url, thesis_status, confidence_pct,
-          bias_note, base_scenario, checkpoints_json, followup_logs_json, research_pack_json
-        ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, 0, 'ai', NULL, ?, ?, '', '', '', 'watching', NULL, '', '', '[]', '[]', ?)
-      `)
-      .bind(
-        briefingId,
-        draft.slug,
-        draft.title,
-        draft.sectorCode,
-        draft.signalType,
-        sqlMarketScope,
-        regionScope,
-        draft.sourceName,
-        draft.sourceUrl,
-        draft.sourcePublishedAt,
-        draft.nonObviousScore,
-        draft.editorNote ?? '',
-        nowIso,
-        nowIso,
-        JSON.stringify(isolatedResearchPack),
-      )
-      .run();
-    savedBriefings++;
-
     const existingIssue = await db
       .prepare('SELECT id FROM issue_nodes WHERE slug = ?')
       .bind(draft.issueNode.slug)
       .first<{ id: string }>();
 
-    let issueId: string;
-    if (existingIssue) {
-      issueId = existingIssue.id;
-    } else {
-      issueId = randomId('iss');
-      await db
-        .prepare(`
-          INSERT INTO issue_nodes (id, slug, title, sector_code, summary, is_manual, hidden_by_admin, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
-        `)
-        .bind(issueId, draft.issueNode.slug, draft.issueNode.title, draft.sectorCode, draft.issueNode.summary, nowIso, nowIso)
-        .run();
+    const issueId = existingIssue ? existingIssue.id : randomId('iss');
+    const writeStmts: DbPreparedStatement[] = [];
+
+    if (!existingIssue) {
+      writeStmts.push(
+        db
+          .prepare(`
+            INSERT INTO issue_nodes (id, slug, title, sector_code, summary, is_manual, hidden_by_admin, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
+          `)
+          .bind(
+            issueId,
+            draft.issueNode.slug,
+            draft.issueNode.title,
+            draft.sectorCode,
+            draft.issueNode.summary,
+            nowIso,
+            nowIso,
+          ),
+      );
     }
 
-    for (const edge of validEdges) {
-      await db
+    writeStmts.push(
+      db
         .prepare(`
-          INSERT OR IGNORE INTO issue_company_edges (
-            id, issue_id, company_id, briefing_id, impact_direction, rationale,
-            is_manual, manual_override, hidden_by_admin, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?)
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope, region_scope,
+            source_name, source_url, source_published_at, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, editor_note, is_pinned, created_by, published_at, created_at, updated_at,
+            summary, body_markdown, cover_image_url, thesis_status, confidence_pct,
+            bias_note, base_scenario, checkpoints_json, followup_logs_json, research_pack_json
+          ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, 0, 'ai', NULL, ?, ?, '', '', '', 'watching', NULL, '', '', '[]', '[]', ?)
         `)
-        .bind(randomId('edge'), issueId, edge.companyId, briefingId, edge.impactDirection, edge.rationale, nowIso, nowIso)
-        .run();
-      upsertedEdges++;
+        .bind(
+          briefingId,
+          draft.slug,
+          draft.title,
+          draft.sectorCode,
+          draft.signalType,
+          sqlMarketScope,
+          regionScope,
+          draft.sourceName,
+          draft.sourceUrl,
+          draft.sourcePublishedAt,
+          draft.nonObviousScore,
+          draft.editorNote ?? '',
+          nowIso,
+          nowIso,
+          JSON.stringify(isolatedResearchPack),
+        ),
+    );
+
+    for (const edge of validEdges) {
+      writeStmts.push(
+        db
+          .prepare(`
+            INSERT OR IGNORE INTO issue_company_edges (
+              id, issue_id, company_id, briefing_id, impact_direction, rationale,
+              is_manual, manual_override, hidden_by_admin, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?)
+          `)
+          .bind(
+            randomId('edge'),
+            issueId,
+            edge.companyId,
+            briefingId,
+            edge.impactDirection,
+            edge.rationale,
+            nowIso,
+            nowIso,
+          ),
+      );
     }
+
+    // Single atomic D1 batch transaction: briefing, issue_node, and all edges commit together or roll back cleanly
+    await runDbBatch(db, writeStmts);
+    savedBriefings++;
+    upsertedEdges += validEdges.length;
   }
 
   return { savedBriefings, skippedExisting, upsertedRawItems, upsertedEdges };
@@ -241,12 +285,37 @@ export async function ingestCompaniesIntoD1(
 ): Promise<{ upserted: number }> {
   const parsed = IngestCompaniesRequestSchema.parse(rawBody);
   const nowIso = new Date().toISOString();
+
+  // Deduplicate intra-batch entries by id and (market, ticker) (last-write-wins) so duplicate
+  // ticker entries in one payload neither double-count `upserted` nor leave stale non-canonical ids.
+  const dedupedById = new Map<string, (typeof parsed.companies)[number]>();
+  const seenMarketTicker = new Map<string, string>();
+  for (const company of parsed.companies) {
+    const prevSameId = dedupedById.get(company.id);
+    if (prevSameId && prevSameId.entityType === 'listed_stock' && prevSameId.ticker) {
+      const prevMtKey = `${prevSameId.market}:${prevSameId.ticker.toUpperCase()}`;
+      if (seenMarketTicker.get(prevMtKey) === company.id) {
+        seenMarketTicker.delete(prevMtKey);
+      }
+    }
+    if (company.entityType === 'listed_stock' && company.ticker) {
+      const mtKey = `${company.market}:${company.ticker.toUpperCase()}`;
+      const prevId = seenMarketTicker.get(mtKey);
+      if (prevId && prevId !== company.id) {
+        dedupedById.delete(prevId);
+      }
+      seenMarketTicker.set(mtKey, company.id);
+    }
+    dedupedById.set(company.id, company);
+  }
+  const dedupedCompanies = Array.from(dedupedById.values());
+
   let upserted = 0;
 
   // Execute in D1 batches of 50 to stay well within Cloudflare Free Tier 10ms CPU limits
   const CHUNK_SIZE = 50;
-  for (let i = 0; i < parsed.companies.length; i += CHUNK_SIZE) {
-    const chunk = parsed.companies.slice(i, i + CHUNK_SIZE);
+  for (let i = 0; i < dedupedCompanies.length; i += CHUNK_SIZE) {
+    const chunk = dedupedCompanies.slice(i, i + CHUNK_SIZE);
     const statements = chunk.map((c) => {
       const ticker = c.entityType === 'contextual_entity' ? null : c.ticker;
       const tvSymbol = c.entityType === 'contextual_entity' ? null : c.tvSymbol;

@@ -6,6 +6,7 @@ import {
   loadEngineeringBudgets,
   resolveRepoRoot,
   saveEngineeringBudgets,
+  writeFileAtomicUtf8,
   type BudgetRatchetResult,
 } from './budgets.js';
 import { bytesToKb } from './collectors/bundle-audit.js';
@@ -28,6 +29,7 @@ import {
 import { escapeMdCell } from './reporter.js';
 import {
   appendAppCycleHistory,
+  createEmptyAppTaste,
   getDefaultAppTastePath,
   loadAppRsiTaste,
   saveAppRsiTaste,
@@ -39,16 +41,48 @@ import {
   type EngineeringReport,
 } from './types.js';
 
+const VALID_EVALUATION_MODES = new Set([
+  'full',
+  'local_with_e2e',
+  'local_offline',
+  'live_no_e2e',
+]);
+
+function sliceUtf16Safe(input: string, maxChars: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxChars) || maxChars <= 0) return '';
+  const limit = Math.floor(maxChars);
+  if (input.length <= limit) return input;
+  const lastCode = input.charCodeAt(limit - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    return input.slice(0, limit - 1);
+  }
+  return input.slice(0, limit);
+}
+
+function roundDeltaZero(after: number, before: number): number {
+  const diff = after - before;
+  if (!Number.isFinite(diff)) return 0;
+  const rounded = Number(diff.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
+}
+
 export function isValidEngineeringReport(value: unknown): value is EngineeringReport {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const r = value as Partial<EngineeringReport>;
   if (
     typeof r.score?.totalScore !== 'number' ||
     !Number.isFinite(r.score.totalScore) ||
-    typeof r.score.evaluationMode !== 'string'
+    typeof r.score.evaluationMode !== 'string' ||
+    !VALID_EVALUATION_MODES.has(r.score.evaluationMode) ||
+    !Array.isArray(r.score.axes) ||
+    (r.score.coreLocalScore !== undefined &&
+      (typeof r.score.coreLocalScore !== 'number' || !Number.isFinite(r.score.coreLocalScore)))
   ) {
     return false;
   }
+  if (!r.git || typeof r.git !== 'object' || Array.isArray(r.git)) return false;
+  if (!r.prodProbe || typeof r.prodProbe !== 'object' || Array.isArray(r.prodProbe)) return false;
   if (!EngineeringBudgetsSchema.safeParse(r.budgets).success) return false;
   if (
     !r.qualityGates?.lint ||
@@ -127,9 +161,10 @@ export function formatCiStepSummary(
 }
 
 export function appendSummaryFile(summaryPath: string | undefined, markdown: string): void {
-  if (!summaryPath) return;
-  fs.mkdirSync(path.dirname(summaryPath), { recursive: true });
-  fs.appendFileSync(summaryPath, `${markdown}\n`, 'utf-8');
+  const trimmed = typeof summaryPath === 'string' ? summaryPath.trim() : '';
+  if (!trimmed || trimmed.includes('\0')) return;
+  fs.mkdirSync(path.dirname(trimmed), { recursive: true });
+  fs.appendFileSync(trimmed, `${markdown}\n`, 'utf-8');
 }
 
 interface FileSnapshot {
@@ -154,8 +189,7 @@ function captureFileSnapshots(filePaths: readonly string[]): FileSnapshot[] {
 function restoreFileSnapshots(snapshots: readonly FileSnapshot[]): void {
   for (const snap of snapshots) {
     if (snap.existed && snap.content !== null) {
-      fs.mkdirSync(path.dirname(snap.path), { recursive: true });
-      fs.writeFileSync(snap.path, snap.content, 'utf-8');
+      writeFileAtomicUtf8(snap.path, snap.content);
     } else if (!snap.existed && fs.existsSync(snap.path)) {
       fs.rmSync(snap.path, { force: true });
     }
@@ -263,7 +297,12 @@ export async function runCycleCommand(
       priorBaselineReport = null;
     }
   }
-  const initialTaste = loadAppRsiTaste(tastePath);
+  let initialTaste: ReturnType<typeof createEmptyAppTaste>;
+  try {
+    initialTaste = loadAppRsiTaste(tastePath);
+  } catch {
+    initialTaste = createEmptyAppTaste();
+  }
 
   try {
     // 1. Baseline diagnosis
@@ -355,9 +394,9 @@ export async function runCycleCommand(
     const afterScore = modeComparable
       ? finalReport.score.totalScore
       : finalReport.score.coreLocalScore;
-    const delta = modeComparable ? Number((afterScore - beforeScore).toFixed(2)) : null;
+    const delta = modeComparable ? roundDeltaZero(afterScore, beforeScore) : null;
     const baseCore = resolveReportCoreLocalScore(gateBaseline) ?? baselineReport.score.coreLocalScore;
-    const coreLocalDelta = Number((finalReport.score.coreLocalScore - baseCore).toFixed(2));
+    const coreLocalDelta = roundDeltaZero(finalReport.score.coreLocalScore, baseCore);
     const domain = options.targetDomain ?? proposal.proposal.targetDomain;
 
     // 5. Rollback ALL mutated editorial/ state files (including taste) if any hard gate failed
@@ -371,28 +410,35 @@ export async function runCycleCommand(
       }
     }
 
-    // 6. Record cycle in editorial/app-rsi-taste.json
-    const currentTaste = loadAppRsiTaste(tastePath);
-    const ratchetSuffix =
-      gates.passed && ratchet?.applied
-        ? ` / 예산 ${ratchet.changes.length}건 자동 강화`
-        : '';
-    const defaultSummary = gates.passed
-      ? `앱 RSI 사이클 통과 (${beforeScore} -> ${afterScore}${ratchetSuffix}): ${proposal.proposal.cycleGoal}`
-      : `앱 RSI 사이클 실패 및 롤백: ${gates.failureReasons.slice(0, 2).join('; ')}`;
+    // 6. Record cycle in editorial/app-rsi-taste.json (skip cleanly without overwriting if pre-existing JSON was corrupt)
+    let cycleRecorded = false;
+    let updatedTaste = initialTaste;
+    try {
+      const currentTaste = loadAppRsiTaste(tastePath);
+      const ratchetSuffix =
+        gates.passed && ratchet?.applied
+          ? ` / 예산 ${ratchet.changes.length}건 자동 강화`
+          : '';
+      const defaultSummary = gates.passed
+        ? `앱 RSI 사이클 통과 (${beforeScore} -> ${afterScore}${ratchetSuffix}): ${proposal.proposal.cycleGoal}`
+        : `앱 RSI 사이클 실패 및 롤백: ${gates.failureReasons.slice(0, 2).join('; ')}`;
 
-    const updatedTaste = appendAppCycleHistory(currentTaste, {
-      timestamp: finalReport.generatedAt,
-      mode: 'cycle',
-      domain,
-      beforeScore,
-      afterScore,
-      accepted: gates.passed,
-      summary: options.cycleSummary?.trim() || defaultSummary.slice(0, 260),
-      commitSha: finalReport.git.commitSha ?? undefined,
-      gatesPassed: gates.passed,
-    });
-    saveAppRsiTaste(updatedTaste, tastePath);
+      updatedTaste = appendAppCycleHistory(currentTaste, {
+        timestamp: finalReport.generatedAt,
+        mode: 'cycle',
+        domain,
+        beforeScore,
+        afterScore,
+        accepted: gates.passed,
+        summary: options.cycleSummary?.trim() || sliceUtf16Safe(defaultSummary, 260),
+        commitSha: finalReport.git.commitSha ?? undefined,
+        gatesPassed: gates.passed,
+      });
+      saveAppRsiTaste(updatedTaste, tastePath);
+      cycleRecorded = true;
+    } catch {
+      cycleRecorded = false;
+    }
 
     // 7. Update engineering reports only when all hard gates pass
     let reportPaths: CycleReportPaths | undefined;
@@ -427,7 +473,7 @@ export async function runCycleCommand(
       afterScore,
       delta,
       coreLocalDelta,
-      cycleRecorded: true,
+      cycleRecorded,
       reportPaths,
       proposalPaths: gates.passed ? proposalPaths : undefined,
     };

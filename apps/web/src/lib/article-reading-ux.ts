@@ -18,7 +18,14 @@ import { initUsdKrwTooltips } from './usd-krw-converter.js';
  * 6. Interactive editorial loop diagram (`type: loop`) scenario toggle
  */
 
+let readingProgressCleanup: (() => void) | null = null;
+
 export function initReadingProgressBar(): void {
+  if (readingProgressCleanup) {
+    readingProgressCleanup();
+    readingProgressCleanup = null;
+  }
+
   const fill = document.getElementById('reading-progress-fill');
   if (!fill) return;
 
@@ -36,7 +43,7 @@ export function initReadingProgressBar(): void {
     const start = Math.max(0, docTop - window.innerHeight * 0.2);
     const end = Math.max(start + 1, docTop + target.offsetHeight - window.innerHeight * 0.72);
     const raw = (window.scrollY - start) / (end - start);
-    const ratio = Math.max(0, Math.min(1, raw));
+    const ratio = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
     fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
     fill.dataset.progress = String(Math.round(ratio * 100));
   };
@@ -50,6 +57,11 @@ export function initReadingProgressBar(): void {
   update();
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule, { passive: true });
+  readingProgressCleanup = () => {
+    window.removeEventListener('scroll', schedule);
+    window.removeEventListener('resize', schedule);
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
 }
 
 let tocSpyCleanup: (() => void) | null = null;
@@ -146,6 +158,8 @@ export function initCopyLinkButtons(): void {
   if (buttons.length === 0) return;
 
   for (const btn of buttons) {
+    if (btn.dataset.copyBound === 'true') continue;
+    btn.dataset.copyBound = 'true';
     let resetTimer: number | undefined;
     btn.addEventListener('click', async () => {
       const url = btn.dataset.shareUrl || window.location.href;
@@ -181,6 +195,8 @@ export function initMobileTocAutoClose(): void {
   if (!details) return;
   const links = details.querySelectorAll<HTMLAnchorElement>('a[href^="#"]');
   for (const link of links) {
+    if (link.dataset.tocCloseBound === 'true') continue;
+    link.dataset.tocCloseBound = 'true';
     link.addEventListener('click', () => {
       details.open = false;
     });

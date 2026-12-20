@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { isDirectCliExecution, loadRootEnv } from './env.js';
+import { normalizeIngestSiteUrl, redactSecrets } from './filter/index.js';
 import {
   formatPipelineMarkdownSummary,
   runFourStagePipeline,
@@ -24,10 +25,16 @@ export interface CiRunnerResult {
 }
 
 export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<CiRunnerResult> {
-  const dryRun = options.dryRun ?? (process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run'));
-  const prodSiteUrl = (options.prodSiteUrl ?? process.env.PROD_SITE_URL ?? '').trim();
-  const ingestToken = (options.ingestApiToken ?? process.env.INGEST_API_TOKEN ?? '').trim();
-  const stepSummaryPath = options.stepSummaryPath ?? process.env.GITHUB_STEP_SUMMARY ?? '';
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const dryRun =
+    safeOptions.dryRun ?? (process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run'));
+  let prodSiteUrl = (safeOptions.prodSiteUrl ?? process.env.PROD_SITE_URL ?? '').trim();
+  const ingestToken = (safeOptions.ingestApiToken ?? process.env.INGEST_API_TOKEN ?? '').trim();
+  const stepSummaryPath = (
+    safeOptions.stepSummaryPath ??
+    process.env.GITHUB_STEP_SUMMARY ??
+    ''
+  ).trim();
 
   if (!dryRun && (!prodSiteUrl || !ingestToken)) {
     const missing: string[] = [];
@@ -37,18 +44,24 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
       `Missing required environment variable(s) when DRY_RUN is false: ${missing.join(', ')} (both PROD_SITE_URL and INGEST_API_TOKEN are required)`,
     );
   }
+  if (!dryRun) {
+    prodSiteUrl = normalizeIngestSiteUrl(prodSiteUrl);
+    if (/[^\x21-\x7e]/.test(ingestToken)) {
+      throw new Error('Invalid ingest API token');
+    }
+  }
 
   // Fetch already-processed raw_items hashes + recent operator published/archived titles from prod D1
-  let existingUrlHashes = options.pipelineOptions?.stage1?.existingUrlHashes;
-  let tasteFeedback = options.pipelineOptions?.tasteFeedback;
+  let existingUrlHashes = safeOptions.pipelineOptions?.stage1?.existingUrlHashes;
+  let tasteFeedback = safeOptions.pipelineOptions?.tasteFeedback;
   if (
     !dryRun &&
     prodSiteUrl &&
     ingestToken &&
-    ((!existingUrlHashes && !options.pipelineOptions?.precollectedItems) || !tasteFeedback)
+    ((!existingUrlHashes && !safeOptions.pipelineOptions?.precollectedItems) || !tasteFeedback)
   ) {
-    const state = await fetchIngestState(prodSiteUrl, ingestToken, options.fetchFn);
-    if (!existingUrlHashes && !options.pipelineOptions?.precollectedItems) {
+    const state = await fetchIngestState(prodSiteUrl, ingestToken, safeOptions.fetchFn);
+    if (!existingUrlHashes && !safeOptions.pipelineOptions?.precollectedItems) {
       existingUrlHashes = state.urlHashes;
     }
     if (!tasteFeedback) {
@@ -58,15 +71,15 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
 
   const summary = await runFourStagePipeline({
     loadFullCompanyMaster:
-      options.pipelineOptions?.loadFullCompanyMaster ??
-      (!options.pipelineOptions?.resolver && !options.pipelineOptions?.precollectedItems),
-    ...options.pipelineOptions,
+      safeOptions.pipelineOptions?.loadFullCompanyMaster ??
+      (!safeOptions.pipelineOptions?.resolver && !safeOptions.pipelineOptions?.precollectedItems),
+    ...safeOptions.pipelineOptions,
     tasteFeedback,
     stage1: {
-      ...options.pipelineOptions?.stage1,
+      ...safeOptions.pipelineOptions?.stage1,
       existingUrlHashes,
     },
-    fetchFn: options.fetchFn ?? options.pipelineOptions?.fetchFn,
+    fetchFn: safeOptions.fetchFn ?? safeOptions.pipelineOptions?.fetchFn,
   });
 
   let savedCount = 0;
@@ -83,7 +96,7 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
       summary.verifiedDrafts,
       summary.rawItemAudit,
       companiesToEnsure,
-      options.fetchFn,
+      safeOptions.fetchFn,
     );
     savedCount = pushRes.savedBriefings;
   }
@@ -93,7 +106,7 @@ export async function runCiEntrypoint(options: CiRunnerOptions = {}): Promise<Ci
     savedCount: dryRun ? undefined : savedCount,
   });
 
-  if (stepSummaryPath) {
+  if (stepSummaryPath && !stepSummaryPath.includes('\0')) {
     fs.appendFileSync(stepSummaryPath, `${markdownSummary}\n`, 'utf-8');
   }
 
@@ -112,7 +125,17 @@ if (isDirectCliExecution(import.meta.url)) {
       console.log(res.markdownSummary);
     })
     .catch((err) => {
-      console.error('[ci-entry] fatal:', err);
+      const rawMsg = err instanceof Error ? err.stack ?? err.message : String(err);
+      console.error(
+        '[ci-entry] fatal:',
+        redactSecrets(rawMsg, [
+          process.env.GEMINI_API_KEY,
+          process.env.CLOUDFLARE_WORKERS_AI_TOKEN,
+          process.env.INGEST_API_TOKEN,
+          process.env.FINNHUB_API_KEY,
+          process.env.OPENDART_API_KEY,
+        ]),
+      );
       process.exit(1);
     });
 }

@@ -1,25 +1,39 @@
 import type { APIRoute } from 'astro';
 import { isFeatureEnabled } from '@second-order/shared';
-import { INVESTOR_LIFE_ARCHIVE_GUIDE } from '../data/investor-life/archive-guide.js';
-import { TAX_SAVING_ACCOUNTS_GUIDE } from '../data/tools/tax-saving-accounts-guide.js';
-import { US_STOCK_TAX_GUIDE } from '../data/tools/us-stock-tax-guide.js';
-import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import {
+  INVESTOR_LIFE_CARD_META,
+  TAX_SAVING_ACCOUNTS_CARD_META,
+  US_STOCK_TAX_CARD_META,
+} from '../data/tools/tool-card-meta.js';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../lib/db.js';
+import { escapeXml } from '../lib/xml.js';
 
 const POLICY_PAGES_UPDATED_AT = '2026-12-20';
+const MAX_VALID_TIMESTAMP_MS = 4_102_444_800_000; // 2100-01-01T00:00:00Z
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function isValidFeedSlug(slug: string): boolean {
+  return (
+    slug.length > 0 &&
+    slug !== '.' &&
+    slug !== '..' &&
+    !/[\p{Cc}/\\]/u.test(slug) &&
+    !LONE_SURROGATE_RE.test(slug)
+  );
 }
 
 function toIsoDate(raw?: string | null): string | null {
-  if (!raw) return null;
+  if (typeof raw !== 'string' || !raw) return null;
   const parsed = Date.parse(raw);
-  if (Number.isNaN(parsed)) return null;
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_VALID_TIMESTAMP_MS) return null;
   return new Date(parsed).toISOString();
 }
 
@@ -39,43 +53,57 @@ function maxIsoDate(dates: Array<string | null | undefined>): string | null {
 }
 
 export const GET: APIRoute = async ({ locals, url }) => {
-  const db = getDbFromLocals(locals);
-  const siteOrigin = (locals.runtime?.env?.PUBLIC_SITE_URL || url.origin).replace(/\/$/, '');
-  const { texts } = await loadSiteContext(db);
+  const siteOrigin = resolveSiteOrigin(locals.runtime?.env?.PUBLIC_SITE_URL, url);
+  let briefingRows: Array<{ slug: string; lastmod: string | null }>;
+  let columnRows: Array<{ slug: string; lastmod: string | null }>;
+  let enableMap: boolean;
+  let enableColumns: boolean;
 
-  const enableMap = isFeatureEnabled(texts, 'features.enable_map');
-  const enableColumns = isFeatureEnabled(texts, 'features.enable_columns_tab');
+  try {
+    const db = getDbFromLocals(locals);
+    const [{ texts }, briefingsRes] = await Promise.all([
+      loadSiteContext(db),
+      db
+        .prepare(`
+          SELECT slug, COALESCE(updated_at, published_at) AS lastmod
+          FROM briefings
+          WHERE status = 'published'
+          ORDER BY published_at DESC, slug ASC
+          LIMIT 500
+        `)
+        .all<{ slug: string; lastmod: string | null }>(),
+    ]);
+    enableMap = isFeatureEnabled(texts, 'features.enable_map');
+    enableColumns = isFeatureEnabled(texts, 'features.enable_columns_tab');
 
-  const [briefingsRes, columnsRes] = await Promise.all([
-    db
-      .prepare(`
-        SELECT slug, COALESCE(updated_at, published_at) AS lastmod
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY published_at DESC
-        LIMIT 500
-      `)
-      .all<{ slug: string; lastmod: string | null }>(),
-    enableColumns
-      ? db
+    const columnsRes = enableColumns
+      ? await db
           .prepare(`
             SELECT slug, COALESCE(updated_at, published_at) AS lastmod
             FROM columns
             WHERE status = 'published'
-            ORDER BY published_at DESC
+            ORDER BY published_at DESC, slug ASC
             LIMIT 200
           `)
           .all<{ slug: string; lastmod: string | null }>()
-      : Promise.resolve({ results: [] as Array<{ slug: string; lastmod: string | null }> }),
-  ]);
+      : { results: [] as Array<{ slug: string; lastmod: string | null }> };
 
-  const briefingRows = briefingsRes.results ?? [];
-  const columnRows = columnsRes.results ?? [];
+    briefingRows = briefingsRes.results ?? [];
+    columnRows = columnsRes.results ?? [];
+  } catch (error) {
+    console.error('[sitemap.xml] Failed to build sitemap:', error);
+    const errHeaders = new Headers({
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Retry-After': '60',
+    });
+    setNoStoreHeaders(errHeaders);
+    return new Response('Sitemap temporarily unavailable', { status: 503, headers: errHeaders });
+  }
   const policyLastmod = toIsoDate(POLICY_PAGES_UPDATED_AT);
-  const usTaxLastmod = toIsoDate(US_STOCK_TAX_GUIDE.updatedAt);
-  const accountsLastmod = toIsoDate(TAX_SAVING_ACCOUNTS_GUIDE.updatedAt);
+  const usTaxLastmod = toIsoDate(US_STOCK_TAX_CARD_META.updatedAt);
+  const accountsLastmod = toIsoDate(TAX_SAVING_ACCOUNTS_CARD_META.updatedAt);
   const toolsHubLastmod = maxIsoDate([usTaxLastmod, accountsLastmod, policyLastmod]);
-  const investorLifeLastmod = toIsoDate(INVESTOR_LIFE_ARCHIVE_GUIDE.updatedAt);
+  const investorLifeLastmod = toIsoDate(INVESTOR_LIFE_CARD_META.updatedAt);
   const latestContentLastmod =
     maxIsoDate([...briefingRows.map((r) => r.lastmod), ...columnRows.map((r) => r.lastmod)]) ??
     policyLastmod;
@@ -98,18 +126,26 @@ export const GET: APIRoute = async ({ locals, url }) => {
     entries.push({ loc: `${siteOrigin}/columns`, lastmod: latestContentLastmod, priority: '0.7' });
   }
 
+  const seenBriefingSlugs = new Set<string>();
   for (const row of briefingRows) {
+    const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
+    if (!isValidFeedSlug(slug) || seenBriefingSlugs.has(slug)) continue;
+    seenBriefingSlugs.add(slug);
     entries.push({
-      loc: `${siteOrigin}/briefings/${encodeURIComponent(row.slug)}`,
+      loc: `${siteOrigin}/briefings/${encodeURIComponent(slug)}`,
       lastmod: toIsoDate(row.lastmod),
       priority: '0.9',
     });
   }
 
   if (enableColumns) {
+    const seenColumnSlugs = new Set<string>();
     for (const row of columnRows) {
+      const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
+      if (!isValidFeedSlug(slug) || seenColumnSlugs.has(slug)) continue;
+      seenColumnSlugs.add(slug);
       entries.push({
-        loc: `${siteOrigin}/columns/${encodeURIComponent(row.slug)}`,
+        loc: `${siteOrigin}/columns/${encodeURIComponent(slug)}`,
         lastmod: toIsoDate(row.lastmod),
         priority: '0.8',
       });

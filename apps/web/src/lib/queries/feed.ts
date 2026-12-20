@@ -3,6 +3,7 @@ import {
   estimateReadingMinutes,
   extractExcerpt,
   hasMarkdownTableOrChart,
+  isSectorCode,
   parseFollowupLogsJson,
   type EntityType,
   type ImpactDirection,
@@ -11,7 +12,24 @@ import {
   type SignalType,
   type ThesisStatus,
 } from '@second-order/shared';
-import type { DbClient } from '../db.js';
+
+function normalizeSectorCode(raw: unknown): SectorCode {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  return isSectorCode(s) ? s : 'other';
+}
+
+function parseOptionalClampedInt(
+  raw: unknown,
+  min: number,
+  max: number,
+): number | null {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl, type DbClient } from '../db.js';
 import type {
   BriefingFeedItem,
   ColumnFeedItem,
@@ -39,7 +57,7 @@ export async function fetchUnifiedPublishedFeed(
 ): Promise<UnifiedFeedItem[]> {
   const includeColumns = options.includeColumns ?? false;
 
-  const [briefingsRes, edgesRes, taggedRes, columnsRes, colCompaniesRes] = await Promise.all([
+  const [briefingsRes, edgesRes, taggedRes, columnItems] = await Promise.all([
     db
       .prepare(`
         SELECT b.id, b.slug, b.title, b.sector_code, b.signal_type,
@@ -53,9 +71,9 @@ export async function fetchUnifiedPublishedFeed(
                p.published_at AS parent_published_at
         FROM briefings b
         LEFT JOIN briefings p
-          ON p.id = b.parent_briefing_id AND p.status = 'published'
+          ON p.id = b.parent_briefing_id AND p.status = 'published' AND p.id != b.id
         WHERE b.status = 'published'
-        ORDER BY b.is_pinned DESC, b.published_at DESC
+        ORDER BY b.is_pinned DESC, b.published_at DESC, b.slug ASC
       `)
       .all<Record<string, unknown>>(),
     db
@@ -64,12 +82,15 @@ export async function fetchUnifiedPublishedFeed(
                i.slug AS issue_slug, i.title AS issue_title,
                c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
         FROM issue_company_edges e
+        JOIN briefings b ON b.id = e.briefing_id
         JOIN issue_nodes i ON i.id = e.issue_id
         JOIN companies c ON c.id = e.company_id
         WHERE e.briefing_id IS NOT NULL
+          AND b.status = 'published'
           AND e.hidden_by_admin = 0
           AND i.hidden_by_admin = 0
-        ORDER BY CASE e.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END
+          AND c.is_active = 1
+        ORDER BY CASE e.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END, e.id ASC
       `)
       .all<Record<string, unknown>>(),
     db
@@ -77,30 +98,14 @@ export async function fetchUnifiedPublishedFeed(
         SELECT bc.briefing_id, bc.impact_direction,
                c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
         FROM briefing_companies bc
+        JOIN briefings b ON b.id = bc.briefing_id
         JOIN companies c ON c.id = bc.company_id
-        ORDER BY CASE bc.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END
+        WHERE b.status = 'published'
+          AND c.is_active = 1
+        ORDER BY CASE bc.impact_direction WHEN 'benefit' THEN 1 WHEN 'pressure' THEN 2 ELSE 3 END, c.id ASC
       `)
       .all<Record<string, unknown>>(),
-    includeColumns
-      ? db
-          .prepare(`
-            SELECT id, slug, title, summary, cover_image_url, sector_code, is_pinned, published_at
-            FROM columns
-            WHERE status = 'published'
-            ORDER BY is_pinned DESC, published_at DESC
-          `)
-          .all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    includeColumns
-      ? db
-          .prepare(`
-            SELECT cc.column_id,
-                   c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
-            FROM column_companies cc
-            JOIN companies c ON c.id = cc.company_id
-          `)
-          .all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    includeColumns ? fetchPublishedColumnFeedItems(db) : Promise.resolve([] as ColumnFeedItem[]),
   ]);
 
   const companiesByBriefing = new Map<
@@ -161,21 +166,6 @@ export async function fetchUnifiedPublishedFeed(
     }
   }
 
-  const companiesByColumn = new Map<string, FeedCompanyChip[]>();
-  for (const row of colCompaniesRes.results ?? []) {
-    const cid = String(row.column_id);
-    if (!companiesByColumn.has(cid)) companiesByColumn.set(cid, []);
-    companiesByColumn.get(cid)!.push({
-      id: String(row.company_id),
-      entityType: row.entity_type as EntityType,
-      market: row.market as 'US' | 'KR' | 'GLOBAL',
-      ticker: row.ticker ? String(row.ticker) : null,
-      tvSymbol: row.tv_symbol ? String(row.tv_symbol) : null,
-      nameKo: String(row.name_ko),
-      nameEn: String(row.name_en ?? ''),
-    });
-  }
-
   const briefingRows = briefingsRes.results ?? [];
   const followupStatsByParentId = new Map<string, { count: number; latestDate: string | null }>();
   for (const row of briefingRows) {
@@ -209,10 +199,10 @@ export async function fetchUnifiedPublishedFeed(
     const followupBriefingCount = linkedFollowups?.count ?? 0;
     let latestFollowupDate =
       followupLogs.length > 0
-        ? followupLogs.reduce<string>(
-            (latest, entry) => (entry.date > latest ? entry.date : latest),
-            followupLogs[0]!.date,
-          )
+        ? followupLogs.reduce<string>((latest, entry) => {
+            const entryDate = entry.date.slice(0, 10);
+            return entryDate > latest ? entryDate : latest;
+          }, followupLogs[0]!.date.slice(0, 10))
         : null;
     if (
       linkedFollowups?.latestDate &&
@@ -238,15 +228,12 @@ export async function fetchUnifiedPublishedFeed(
       title: String(b.title),
       summary,
       excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 175),
-      coverImageUrl: String(b.cover_image_url ?? ''),
-      sectorCode: b.sector_code as SectorCode,
+      coverImageUrl: sanitizeSafeImageUrl(b.cover_image_url ? String(b.cover_image_url) : null) ?? '',
+      sectorCode: normalizeSectorCode(b.sector_code),
       signalType: b.signal_type as SignalType,
       marketScope: (b.market_scope as MarketScope) || 'US_KR',
       thesisStatus: (b.thesis_status as ThesisStatus) || 'watching',
-      confidencePct:
-        b.confidence_pct !== null && b.confidence_pct !== undefined
-          ? Number(b.confidence_pct)
-          : null,
+      confidencePct: parseOptionalClampedInt(b.confidence_pct, 0, 100),
       readableCharCount,
       readingMinutes: estimateReadingMinutes(readableCharCount),
       hasTable,
@@ -256,13 +243,13 @@ export async function fetchUnifiedPublishedFeed(
       parentBriefing,
       followupBriefingCount,
       sourceName: String(b.source_name ?? ''),
-      sourceUrl: String(b.source_url ?? ''),
+      sourceUrl: sanitizeExternalHttpUrl(b.source_url ? String(b.source_url) : null) ?? '',
       sourceFactSummary: String(b.source_fact_summary ?? ''),
       surfaceNews,
       hiddenMechanism: String(b.hidden_mechanism ?? ''),
       secondOrderImpact,
       counterScenario: String(b.counter_scenario ?? ''),
-      nonObviousScore: Number(b.non_obvious_score ?? 4),
+      nonObviousScore: parseOptionalClampedInt(b.non_obvious_score, 1, 5) ?? 4,
       editorNote: String(b.editor_note ?? ''),
       isPinned: Number(b.is_pinned) === 1,
       publishedAt: String(b.published_at ?? ''),
@@ -272,24 +259,75 @@ export async function fetchUnifiedPublishedFeed(
     };
   });
 
-  const columnItems: ColumnFeedItem[] = (columnsRes.results ?? []).map((c) => ({
+  return mergeUnifiedFeedItems(briefingItems, columnItems);
+}
+
+export function mergeUnifiedFeedItems(
+  briefingItems: readonly UnifiedFeedItem[],
+  columnItems: readonly ColumnFeedItem[],
+): UnifiedFeedItem[] {
+  const combined: UnifiedFeedItem[] = [
+    ...(Array.isArray(briefingItems) ? briefingItems : []),
+    ...(Array.isArray(columnItems) ? columnItems : []),
+  ].filter((item): item is UnifiedFeedItem => Boolean(item && typeof item === 'object'));
+  combined.sort((a, b) => {
+    if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+    const pubCmp = String(b.publishedAt ?? '').localeCompare(String(a.publishedAt ?? ''));
+    if (pubCmp !== 0) return pubCmp;
+    return String(a.slug ?? '').localeCompare(String(b.slug ?? ''));
+  });
+  return combined;
+}
+
+export async function fetchPublishedColumnFeedItems(db: DbClient): Promise<ColumnFeedItem[]> {
+  const [columnsRes, colCompaniesRes] = await Promise.all([
+    db
+      .prepare(`
+        SELECT id, slug, title, summary, cover_image_url, sector_code, is_pinned, published_at
+        FROM columns
+        WHERE status = 'published'
+        ORDER BY is_pinned DESC, published_at DESC, slug ASC
+      `)
+      .all<Record<string, unknown>>(),
+    db
+      .prepare(`
+        SELECT cc.column_id,
+               c.id AS company_id, c.entity_type, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en
+        FROM column_companies cc
+        JOIN columns col ON col.id = cc.column_id
+        JOIN companies c ON c.id = cc.company_id
+        WHERE col.status = 'published'
+          AND c.is_active = 1
+        ORDER BY c.id ASC
+      `)
+      .all<Record<string, unknown>>(),
+  ]);
+
+  const companiesByColumn = new Map<string, FeedCompanyChip[]>();
+  for (const row of colCompaniesRes.results ?? []) {
+    const cid = String(row.column_id);
+    if (!companiesByColumn.has(cid)) companiesByColumn.set(cid, []);
+    companiesByColumn.get(cid)!.push({
+      id: String(row.company_id),
+      entityType: row.entity_type as EntityType,
+      market: row.market as 'US' | 'KR' | 'GLOBAL',
+      ticker: row.ticker ? String(row.ticker) : null,
+      tvSymbol: row.tv_symbol ? String(row.tv_symbol) : null,
+      nameKo: String(row.name_ko),
+      nameEn: String(row.name_en ?? ''),
+    });
+  }
+
+  return (columnsRes.results ?? []).map((c) => ({
     kind: 'column',
     id: String(c.id),
     slug: String(c.slug),
     title: String(c.title),
-    summary: String(c.summary),
-    coverImageUrl: String(c.cover_image_url ?? ''),
-    sectorCode: c.sector_code as SectorCode,
+    summary: String(c.summary ?? ''),
+    coverImageUrl: sanitizeSafeImageUrl(c.cover_image_url ? String(c.cover_image_url) : null) ?? '',
+    sectorCode: normalizeSectorCode(c.sector_code),
     isPinned: Number(c.is_pinned) === 1,
     publishedAt: String(c.published_at ?? ''),
     companies: companiesByColumn.get(String(c.id)) ?? [],
   }));
-
-  const combined: UnifiedFeedItem[] = [...briefingItems, ...columnItems];
-  combined.sort((a, b) => {
-    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-    return b.publishedAt.localeCompare(a.publishedAt);
-  });
-
-  return combined;
 }

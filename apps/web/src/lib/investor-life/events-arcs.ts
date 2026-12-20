@@ -352,7 +352,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               incomeDeltaMan: 600,
               debtDeltaMan: 2000,
               highRiskDeltaMan: 1200,
-              statsDelta: { career: 10, health: -5, happiness: 2 },
+              statsDelta: { career: 8, health: -5, happiness: 1 },
               scheduleEvent: {
                 eventId: 'arc_startup_s4_settlement',
                 arcId: 'arc_startup',
@@ -402,9 +402,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return {
             setCareer: 'sme_office',
             setCareerTitle: '경력직 실무 매니저',
-            cashDeltaMan: -600,
+            cashDeltaMan: -300,
             debtDeltaMan: distressed ? 1000 : 0,
-            statsDelta: { health: 11, happiness: 8, literacy: 3 },
+            statsDelta: { health: 13, happiness: 11, literacy: 5 },
             addFlags: ['arc_startup_insolvent'],
             scheduleEvent: {
               eventId: 'arc_startup_s4_settlement',
@@ -623,7 +623,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ? {
                 cashDeltaMan: -Math.min(state.cashMan, 950),
                 livingCostDeltaMan: -120,
-                statsDelta: { literacy: 9, career: 3, health: -1, happiness: 2 },
+                statsDelta: { literacy: 9, career: 4, health: 0, happiness: 2 },
                 addFlags: ['arc_re_held'],
                 scheduleEvent: {
                   eventId: 'arc_realestate_s3_climax',
@@ -669,7 +669,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ctx,
             preview: {
               debtDeltaMan: 1400,
-              statsDelta: { career: 4, literacy: 3, happiness: 2, health: -4 },
+              statsDelta: { career: 4, literacy: 2, happiness: 1, health: -4 },
               scheduleEvent: {
                 eventId: 'arc_realestate_s3_climax',
                 arcId: 'arc_realestate',
@@ -746,7 +746,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           const held = state.flags.includes('arc_re_held') && !state.flags.includes('arc_re_reverse_hit');
           if (dumped && ctx?.forceOutcome !== 'success') {
             return {
-              statsDelta: { happiness: -4, literacy: 5 },
+              cashDeltaMan: -Math.min(state.cashMan, 500),
+              statsDelta: { career: 3, happiness: -4, literacy: 5 },
               addFlags: ['arc_realestate_fail'],
               removeFlags: ['arc_realestate_active'],
               outcomeText: '급매로 넘긴 단지가 새 아파트로 올라가는 모습을 보며 자금 계획의 중요성을 새겼습니다.',
@@ -761,14 +762,22 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             choiceId: 'arc_re_move_in_harvest',
             successProb: prob,
             ctx,
-            preview: {
-              windfallCashMan: 3600,
-              statsDelta: { career: 6, happiness: 5, literacy: 1 },
-              addFlags: ['arc_realestate_success'],
-              removeFlags: ['arc_realestate_active'],
-            },
+            preview: held
+              ? {
+                  windfallCashMan: 6400,
+                  statsDelta: { career: 7, happiness: 5, literacy: 1, health: -2 },
+                  addFlags: ['arc_realestate_success'],
+                  removeFlags: ['arc_realestate_active'],
+                }
+              : {
+                  cashDeltaMan: -700,
+                  debtDeltaMan: 900,
+                  statsDelta: { career: 4, happiness: -5, literacy: 4 },
+                  addFlags: ['arc_realestate_fail'],
+                  removeFlags: ['arc_realestate_active'],
+                },
             success: {
-              windfallCashMan: 9500,
+              windfallCashMan: 8400,
               statsDelta: { career: 8, happiness: 9, health: 2, literacy: 3 },
               addFlags: ['arc_realestate_success', 'bought_home'],
               removeFlags: ['arc_realestate_active'],
@@ -804,8 +813,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               !state.flags.includes('arc_re_reverse_hit'));
           return cleanWin
             ? {
-                windfallCashMan: 7500,
-                statsDelta: { literacy: 11, happiness: 5, health: 4 },
+                windfallCashMan: 5600,
+                statsDelta: { literacy: 12, happiness: 4, health: 3 },
                 addFlags: ['arc_realestate_success'],
                 removeFlags: ['arc_realestate_active'],
                 milestoneTag: '재건축 입주권 매도 차익',
@@ -814,9 +823,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
                   : '입주 전 깔끔하게 차익을 실현해 금융자산 여력을 넉넉히 키웠습니다.',
               }
             : {
-                cashDeltaMan: -Math.min(state.cashMan, 1400),
-                debtDeltaMan: 1200,
-                statsDelta: { happiness: -3, health: -1, literacy: 8 },
+                cashDeltaMan: -Math.min(state.cashMan, 1000),
+                debtDeltaMan: 700,
+                statsDelta: { happiness: -2, health: 1, literacy: 10 },
                 addFlags: ['arc_realestate_fail'],
                 removeFlags: ['arc_realestate_active'],
                 outcomeText: hasDebt
@@ -836,8 +845,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               state.flags.includes('arc_re_held') &&
               !state.flags.includes('arc_re_reverse_hit'));
           return {
-            ...(salvage ? { windfallCashMan: 4500 } : { cashDeltaMan: -Math.min(state.cashMan, 900) }),
-            statsDelta: { health: 11, happiness: salvage ? 10 : 4, literacy: 4 },
+            ...(salvage ? { windfallCashMan: 2800 } : { cashDeltaMan: -Math.min(state.cashMan, 700) }),
+            statsDelta: { health: 12, happiness: salvage ? 11 : 5, literacy: 3 },
             addFlags: [salvage ? 'arc_realestate_success' : 'arc_realestate_fail'],
             removeFlags: ['arc_realestate_active'],
             outcomeText: salvage
@@ -1636,9 +1645,9 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '고정비를 줄이고 부담 적은 현장 일자리로 오래 버티기',
         detail: '건강을 지키며 60세까지 무리 없이 완주합니다.',
         effect: {
-          livingCostDeltaMan: -330,
-          incomeDeltaMan: 340,
-          statsDelta: { health: 11, happiness: 11, literacy: 2, career: -1 },
+          livingCostDeltaMan: -350,
+          incomeDeltaMan: 380,
+          statsDelta: { health: 12, happiness: 12, literacy: 3, career: -1 },
           addFlags: ['arc_corporate_fail'],
           removeFlags: ['arc_corporate_active'],
           outcomeText: '화려한 직함 대신 매달 꼬박꼬박 들어오는 소박한 급여와 평온한 저녁을 찾았습니다.',
@@ -1723,7 +1732,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '시장 과열과 폭락을 거꾸로 타는 역발상 서사를 엽니다.',
         effect: {
           setAllocation: { cashPct: 45, krStockPct: 20, usStockPct: 35, highRiskPct: 0 },
-          statsDelta: { literacy: 6, career: 1, happiness: 2, health: 0 },
+          statsDelta: { literacy: 10, career: 3, happiness: 3, health: 2 },
           addFlags: ['arc_leverage_active', 'arc_lev_contrarian'],
           startArcId: 'arc_leverage',
           scheduleEvent: {
@@ -1741,7 +1750,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '남의 수익률은 보지 않고 기존 적립 계획만 지키기',
         detail: '집중 투자 연작에 들어가지 않고 평온함을 유지합니다.',
         effect: {
-          statsDelta: { literacy: 6, health: 7, happiness: 6 },
+          statsDelta: { literacy: 5, health: 7, happiness: 6 },
           outcomeText: '화려한 수익 자랑을 닫아 두고 내가 감당할 수 있는 속도로만 계좌를 굴렸습니다.',
         },
       },
@@ -2192,7 +2201,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
             ? {
                 cashDeltaMan: -600,
                 livingCostDeltaMan: -120,
-                statsDelta: { literacy: 8, career: 5, health: 3, happiness: 5 },
+                statsDelta: { literacy: 7, career: 4, health: 2, happiness: 4 },
                 addFlags: ['arc_fam_balanced'],
                 scheduleEvent: {
                   eventId: 'arc_family_s3_closure',
@@ -2316,7 +2325,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
           return balanced
             ? {
                 livingCostDeltaMan: -60,
-                statsDelta: { happiness: 9, health: 5 },
+                statsDelta: { happiness: 10, health: 7, literacy: 1 },
                 addFlags: ['arc_family_success'],
                 removeFlags: ['arc_family_active'],
                 milestoneTag: '가족과 가계 동시 수호',
@@ -2324,7 +2333,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               }
             : {
                 livingCostDeltaMan: -60,
-                statsDelta: { happiness: 6, health: 3 },
+                statsDelta: { happiness: 8, health: 5 },
                 addFlags: ['arc_family_fail'],
                 removeFlags: ['arc_family_active'],
                 milestoneTag: '가족 부양 뒤 노후 재정비',
@@ -2366,8 +2375,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
               financial >= 10000);
           return {
             livingCostDeltaMan: -180,
-            incomeDeltaMan: 480,
-            statsDelta: { career: 8, happiness: 6, health: 4, literacy: 3 },
+            incomeDeltaMan: 420,
+            statsDelta: { career: 7, happiness: 6, health: 4, literacy: 3 },
             addFlags: [balanced ? 'arc_family_success' : 'arc_family_fail'],
             removeFlags: ['arc_family_active'],
             outcomeText: balanced
@@ -3255,7 +3264,7 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         detail: '월급 안전망은 지키지만 체력 소모가 큰 장기전에 들어갑니다.',
         effect: {
           cashDeltaMan: -200,
-          statsDelta: { career: 8, literacy: 8, health: -2, happiness: 2 },
+          statsDelta: { career: 8, literacy: 8, health: -3, happiness: 2 },
           addFlags: ['arc_pivot_active', 'arc_pivot_study'],
           startArcId: 'arc_career_pivot',
           scheduleEvent: {
@@ -3297,7 +3306,8 @@ export const ARC_EVENTS: readonly LifeEventDefinition[] = [
         label: '새 시험 대신 기존 경력 연장과 가족 휴식 챙기기',
         detail: '커리어 전환 연작에 들어가지 않고 안정과 체력을 지킵니다.',
         effect: {
-          statsDelta: { health: 6, happiness: 6, literacy: 2 },
+          livingCostDeltaMan: -60,
+          statsDelta: { health: 7, happiness: 7, career: 2, literacy: 3 },
           outcomeText: '불확실한 수험 생활보다 지금 쌓아 온 경력과 일상을 지키는 쪽을 택했습니다.',
         },
       },

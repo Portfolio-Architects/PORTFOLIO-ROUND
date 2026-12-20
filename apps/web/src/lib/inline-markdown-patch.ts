@@ -263,14 +263,27 @@ export function applyMarkdownRangePatch(
   end: number,
   replacement: string,
 ): string {
-  const before = markdown.slice(0, start);
-  const after = markdown.slice(end);
+  const safeMd = typeof markdown === 'string' ? markdown : '';
+  const safeReplacement = typeof replacement === 'string' ? replacement : '';
+  const safeStart = Math.max(
+    0,
+    Math.min(safeMd.length, Number.isFinite(start) ? Math.floor(start) : 0),
+  );
+  const safeEnd = Math.max(
+    safeStart,
+    Math.min(safeMd.length, Number.isFinite(end) ? Math.floor(end) : safeStart),
+  );
+  const before = safeMd.slice(0, safeStart);
+  const after = safeMd.slice(safeEnd);
 
-  if (replacement === '') {
-    const lineStart = before.lastIndexOf('\n') + 1;
+  if (safeReplacement === '') {
+    const lineStart = Math.max(before.lastIndexOf('\n'), before.lastIndexOf('\r')) + 1;
     const linePrefix = before.slice(lineStart);
-    const nextNl = after.indexOf('\n');
-    const lineSuffix = nextNl === -1 ? after : after.slice(0, nextNl);
+    const nextLf = after.indexOf('\n');
+    const nextCr = after.indexOf('\r');
+    const nextBr =
+      nextLf === -1 ? nextCr : nextCr === -1 ? nextLf : Math.min(nextLf, nextCr);
+    const lineSuffix = nextBr === -1 ? after : after.slice(0, nextBr);
 
     const remainingLine = `${linePrefix}${lineSuffix}`.trim();
     const isEmptySyntaxOnly =
@@ -280,9 +293,14 @@ export function applyMarkdownRangePatch(
       /^>$/.test(remainingLine);
 
     if (isEmptySyntaxOnly) {
-      const cutAfter = nextNl === -1 ? after.length : nextNl + 1;
-      const combined = `${markdown.slice(0, lineStart)}${after.slice(cutAfter)}`;
-      return combined.replace(/\n{3,}/g, '\n\n').trim();
+      const cutAfter =
+        nextBr === -1
+          ? after.length
+          : after[nextBr] === '\r' && after[nextBr + 1] === '\n'
+            ? nextBr + 2
+            : nextBr + 1;
+      const combined = `${safeMd.slice(0, lineStart)}${after.slice(cutAfter)}`;
+      return combined.replace(/(?:\r\n|\r|\n){3,}/g, '\n\n').trim();
     }
 
     if (before.endsWith(' ') && after.startsWith(' ')) {
@@ -291,7 +309,7 @@ export function applyMarkdownRangePatch(
     return `${before}${after}`;
   }
 
-  return `${before}${replacement}${after}`;
+  return `${before}${safeReplacement}${after}`;
 }
 
 /**
@@ -309,9 +327,12 @@ function splitTableRowCells(line: string, lineAbsStart: number): ParsedMarkdownT
     }
   }
 
-  const trimmed = line.trim();
-  const hasLeadingPipe = trimmed.startsWith('|');
-  const hasTrailingPipe = trimmed.endsWith('|') && !trimmed.endsWith('\\|');
+  const firstNonWsIdx = line.length - line.trimStart().length;
+  const lastNonWsIdx = line.trimEnd().length - 1;
+  const hasLeadingPipe = pipePositions.length > 0 && pipePositions[0] === firstNonWsIdx;
+  const hasTrailingPipe =
+    pipePositions.length > (hasLeadingPipe ? 1 : 0) &&
+    pipePositions[pipePositions.length - 1] === lastNonWsIdx;
 
   const segments: Array<{ start: number; end: number }> = [];
   if (pipePositions.length === 0) {
@@ -381,9 +402,12 @@ export function parseMarkdownTableByIndex(
  * Escapes raw pipes and newlines so table cell edits can never break GFM table syntax.
  */
 export function sanitizeTableCellMarkdown(raw: string): string {
+  if (typeof raw !== 'string') return '';
   return raw
-    .replace(/\r?\n/g, '<br>')
-    .replace(/(^|[^\\])\|/g, '$1\\|')
+    .replace(/\r\n|\r|\n/g, '<br>')
+    .replace(/(\\*)(\|)/g, (_m, slashes: string, pipe: string) =>
+      slashes.length % 2 === 0 ? `${slashes}\\${pipe}` : `${slashes}${pipe}`,
+    )
     .trim();
 }
 
@@ -392,21 +416,23 @@ export function serializeMarkdownTable(
   alignments: string[],
   rows: string[][],
 ): string {
-  const colCount = Math.max(
-    headers.length,
-    alignments.length,
-    ...rows.map((r) => r.length),
-    1,
-  );
+  const safeHeaders = Array.isArray(headers) ? headers : [];
+  const safeAlignments = Array.isArray(alignments) ? alignments : [];
+  const safeRows = Array.isArray(rows) ? rows.filter((r): r is string[] => Array.isArray(r)) : [];
+  let colCount = Math.max(safeHeaders.length, safeAlignments.length, 1);
+  for (const r of safeRows) {
+    if (r.length > colCount) colCount = r.length;
+  }
   const padRow = (cells: string[], fallback = '') =>
     Array.from({ length: colCount }, (_, idx) => sanitizeTableCellMarkdown(cells[idx] ?? fallback));
 
-  const headerLine = `| ${padRow(headers).join(' | ')} |`;
+  const headerLine = `| ${padRow(safeHeaders).join(' | ')} |`;
   const sepLine = `| ${Array.from({ length: colCount }, (_, idx) => {
-    const a = (alignments[idx] ?? '---').trim();
+    const rawAlign = safeAlignments[idx];
+    const a = (typeof rawAlign === 'string' ? rawAlign : '---').trim();
     return /^:?-+:?$/.test(a) ? a : '---';
   }).join(' | ')} |`;
-  const bodyLines = rows.map((r) => `| ${padRow(r).join(' | ')} |`);
+  const bodyLines = safeRows.map((r) => `| ${padRow(r).join(' | ')} |`);
   return [headerLine, sepLine, ...bodyLines].join('\n');
 }
 
@@ -473,16 +499,24 @@ export function patchPlainFieldText(
   endOffset: number,
   replacement: string,
 ): string {
-  const safeStart = Math.max(0, Math.min(sourceText.length, startOffset));
-  const safeEnd = Math.max(safeStart, Math.min(sourceText.length, endOffset));
-  const before = sourceText.slice(0, safeStart);
-  const after = sourceText.slice(safeEnd);
+  const safeSrc = typeof sourceText === 'string' ? sourceText : '';
+  const safeReplacement = typeof replacement === 'string' ? replacement : '';
+  const safeStart = Math.max(
+    0,
+    Math.min(safeSrc.length, Number.isFinite(startOffset) ? Math.floor(startOffset) : 0),
+  );
+  const safeEnd = Math.max(
+    safeStart,
+    Math.min(safeSrc.length, Number.isFinite(endOffset) ? Math.floor(endOffset) : safeStart),
+  );
+  const before = safeSrc.slice(0, safeStart);
+  const after = safeSrc.slice(safeEnd);
 
-  if (replacement === '') {
+  if (safeReplacement === '') {
     if (before.endsWith(' ') && after.startsWith(' ')) {
       return `${before}${after.slice(1)}`.trim();
     }
     return `${before}${after}`.trim();
   }
-  return `${before}${replacement}${after}`;
+  return `${before}${safeReplacement}${after}`;
 }

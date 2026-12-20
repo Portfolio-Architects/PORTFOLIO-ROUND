@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alignRangeToPlainMap,
+} from '../src/lib/inline-markdown-inline-map.js';
+import {
   applyMarkdownRangePatch,
   buildInlinePlainMap,
   locateChartSelection,
@@ -308,5 +311,196 @@ describe('inline-markdown-patch engine', () => {
     const phrase = '아주 빠른 회복 흐름';
     const delIdx = phrase.indexOf('빠른');
     expect(patchPlainFieldText(phrase, delIdx, delIdx + 2, '')).toBe('아주 회복 흐름');
+  });
+
+  it('hardens fences, multi-backtick code spans, pipe escaping, range clamping, leading-ws alignment, and chart DSL newlines (RSI Cycle 40)', () => {
+    // 1. CommonMark 4-backtick outer fence wrapping nested ```chart does not leak false chart block
+    const nestedFenceMd = [
+      '````markdown',
+      '```chart',
+      'type: bar',
+      'A: 10',
+      '```',
+      '````',
+      '',
+      '```chart',
+      'type: bar',
+      'title: 실제 차트',
+      'B: 20',
+      '```',
+    ].join('\n');
+    const blocks = parseMarkdownBlocks(nestedFenceMd);
+    const chartBlocks = blocks.filter((b) => b.kind === 'chart');
+    expect(chartBlocks).toHaveLength(1);
+    expect(chartBlocks[0]?.chartIndex).toBe(0);
+    expect(chartBlocks[0]?.chartRawBody).toContain('실제 차트');
+
+    // 2. Multi-backtick inline code preserves embedded backtick and exact wrapper bounds
+    const doubleTickRaw = '예시 ``a ` b`` 끝';
+    const doubleTickMap = buildInlinePlainMap(doubleTickRaw);
+    expect(doubleTickMap.plain).toBe('예시 a ` b 끝');
+    const codeStart = doubleTickMap.plain.indexOf('a ` b');
+    const codeRange = mapPlainRangeToMarkdownRange(doubleTickRaw, codeStart, codeStart + 5)!;
+    expect(codeRange.rawSlice).toBe('``a ` b``');
+
+    // 3. alignRangeToPlainMap does not falsely match entire block when selection ends in leading whitespace
+    expect(alignRangeToPlainMap('본문 문장', '   본문 문장', 0, 2, '  ')).toBeNull();
+    expect(alignRangeToPlainMap('본문 문장', '본문 문장', Number.NaN, Number.NaN, '')).toBeNull();
+
+    // 4. sanitizeTableCellMarkdown handles adjacent pipes (||) and escaped backslash + pipe (\\|)
+    expect(sanitizeTableCellMarkdown('a||b')).toBe('a\\|\\|b');
+    expect(sanitizeTableCellMarkdown('|||')).toBe('\\|\\|\\|');
+    expect(sanitizeTableCellMarkdown('a\\\\|b')).toBe('a\\\\\\|b');
+    expect(sanitizeTableCellMarkdown('a\\|b')).toBe('a\\|b');
+
+    // 5. splitTableRowCells respects escaped backslash before trailing border pipe (`\\|`)
+    const escapedBackslashTable = '| 항목 | 경로 |\n|---|---|\n| 윈도우 | C:\\\\ |';
+    const parsedTbl = parseMarkdownTableByIndex(escapedBackslashTable, 0)!;
+    expect(parsedTbl.rows[0]).toHaveLength(2);
+    expect(parsedTbl.rows[0]?.[1]?.rawText).toBe('C:\\\\');
+
+    // 6. applyMarkdownRangePatch clamps negative/NaN offsets instead of corrupting via negative slice wrap
+    expect(applyMarkdownRangePatch('원문 유지', -5, -1, 'X')).toBe('X원문 유지');
+    expect(applyMarkdownRangePatch('원문 유지', Number.NaN, Number.NaN, '')).toBe('원문 유지');
+
+    // 7. Loop center alt-mode disambiguation and newline stripping during chart serialization
+    const loopMd = [
+      '```chart',
+      'type: loop',
+      'title: 순환\n테스트',
+      'center: 투자 순환 | alt=순환',
+      '1. A: 설명 | tag=태그',
+      '```',
+    ].join('\n');
+    const altCenterHit = locateChartSelection(loopMd, {
+      chartIndex: 0,
+      selectedText: '순환',
+      roleHint: 'loop-center',
+      loopMode: 'alt',
+    })!;
+    expect(altCenterHit.matched).toBe(true);
+    expect(altCenterHit.rangeStart).toBeGreaterThan(loopMd.indexOf('alt='));
+
+    const draft = parseChartBlockForEditor('type: bar\ntitle: 정상\nA: 10');
+    draft.title = '첫째 줄\n둘째 줄';
+    draft.source = '출처1\r\n출처2';
+    const serialized = serializeChartBlockFromEditor(draft);
+    expect(serialized).toContain('title: 첫째 줄 둘째 줄');
+    expect(serialized).toContain('source: 출처1 출처2');
+    expect(serialized.split('\n')).toHaveLength(4);
+  });
+
+  it('sanitizes DSL delimiters (:, |, ,) in serializeChartBlockFromEditor so chart drafts always round-trip cleanly (RSI Cycle 66)', () => {
+    const barDraft = parseChartBlockForEditor('type: bar\ntitle: 정상\nA: 10');
+    barDraft.points = [
+      { label: '2026:1Q | 합계', value: '42 | injected', badge: '핵심 | 태그', sub: '보조 | 메모', display: '42% | A', tone: 'primary', group: 'G1 | G2' },
+    ];
+    const barSerialized = serializeChartBlockFromEditor(barDraft);
+    const barRoundTrip = parseChartBlockForEditor(barSerialized);
+    expect(barRoundTrip.points).toHaveLength(1);
+    expect(barRoundTrip.points[0]?.label).toBe('2026 1Q / 합계');
+    expect(barRoundTrip.points[0]?.value).toBe('42 / injected');
+    expect(barRoundTrip.points[0]?.badge).toBe('핵심 / 태그');
+
+    const multiDraft = parseChartBlockForEditor('type: multi-line\nseries: A | tone=primary, B | tone=teal\n2026: 10 | 20');
+    multiDraft.series = [
+      { label: '매출, 국내 | 원화', tone: 'primary', axis: 'left' },
+      { label: '이익, 해외 | 달러', tone: 'teal', axis: 'right' },
+    ];
+    const multiRoundTrip = parseChartBlockForEditor(serializeChartBlockFromEditor(multiDraft));
+    expect(multiRoundTrip.series).toHaveLength(2);
+    expect(multiRoundTrip.series[0]?.label).toBe('매출  국내 / 원화');
+    expect(multiRoundTrip.series[1]?.axis).toBe('right');
+  });
+
+  it('matches markdown.ts chart fence rules strictly and treats unit_left/unit_right as chart metadata (RSI Cycle 81)', () => {
+    const md = [
+      '~~~chart',
+      'type: bar',
+      'A: 10',
+      '~~~',
+      '',
+      '````chart',
+      'type: bar',
+      'B: 20',
+      '````',
+      '',
+      '```chart extra',
+      'type: bar',
+      'C: 30',
+      '```',
+      '',
+      '```chart',
+      'type: multi-line',
+      'title: 이중축 비교',
+      'unit_left: 조 원',
+      'unit_right: %',
+      'series: 매출 | tone=primary, 마진 | tone=teal | axis=right',
+      '2025: 10 | 20',
+      '2026: 12 | 25',
+      '```',
+      '',
+      '```chart',
+      'type: bar',
+      'D: 40',
+    ].join('\n');
+
+    const blocks = parseMarkdownBlocks(md);
+    const charts = blocks.filter((b) => b.kind === 'chart');
+    expect(charts).toHaveLength(1);
+    expect(charts[0]?.chartIndex).toBe(0);
+    expect(charts[0]?.chartRawBody).toContain('이중축 비교');
+
+    const unitLoc = locateChartSelection(md, {
+      chartIndex: 0,
+      selectedText: '%',
+      roleHint: 'unit',
+    });
+    expect(unitLoc?.matched).toBe(true);
+    expect(unitLoc?.rawSlice).toBe('%');
+  });
+
+  it('handles standalone CR line endings, blocks chart DSL fence/comment/meta-key injection, and guards non-string inputs (Cycle 104)', () => {
+    // 1. Standalone \r line endings split cleanly into distinct blocks with accurate offsets
+    const crMd = '## 첫 소제목\r본문 첫 줄\r\r| 열1 | 열2 |\r|---|---|\r| 값1 | 값2 |';
+    const crBlocks = parseMarkdownBlocks(crMd);
+    expect(crBlocks.map((b) => b.kind)).toEqual(['heading', 'paragraph', 'table']);
+    expect(crBlocks[0]?.contentRaw).toBe('첫 소제목');
+    expect(crBlocks[1]?.contentRaw).toBe('본문 첫 줄');
+    expect(sanitizeTableCellMarkdown('줄1\r줄2 | 파이프')).toBe('줄1<br>줄2 \\| 파이프');
+
+    // 2. Standalone \r inside inline map & deletion patch
+    const crInline = buildInlinePlainMap('첫줄\r> 둘째줄');
+    expect(crInline.plain).toBe('첫줄 둘째줄');
+    const crDeleted = applyMarkdownRangePatch('## 삭제될제목\r다음 문단', 3, 8, '');
+    expect(crDeleted).toBe('다음 문단');
+
+    // 3. Chart serializer blocks ``` fence breakout, leading # comment swallow, and meta-key collision (e.g., source/title)
+    const maliciousDraft = parseChartBlockForEditor('type: bar\rtitle: 정상\rA: 10');
+    maliciousDraft.title = '제목 ``` breakout\r둘째줄';
+    maliciousDraft.points = [
+      { label: '#1 반도체', value: '80', tone: 'primary' },
+      { label: 'source', value: '55', tone: 'invalid' as unknown as 'primary' },
+      { label: '```', value: '30' },
+    ];
+    const serialized = serializeChartBlockFromEditor(maliciousDraft);
+    expect(serialized).not.toContain('```');
+    const roundTrip = parseChartBlockForEditor(serialized);
+    expect(roundTrip.points).toHaveLength(3);
+    expect(roundTrip.points[0]?.label).toBe('1 반도체');
+    expect(roundTrip.points[1]?.label).toBe('source 항목');
+    expect(roundTrip.points[1]?.value).toBe('55');
+    expect(roundTrip.points[1]?.tone).toBe('');
+    expect(roundTrip.source).toBe('');
+
+    // 4. Non-string & non-array runtime guards never throw
+    expect(parseMarkdownBlocks(null as unknown as string)).toEqual([]);
+    expect(buildInlinePlainMap(null as unknown as string).plain).toBe('');
+    expect(alignRangeToPlainMap(null as unknown as string, 'x', 0, 1, 'x')).toBeNull();
+    expect(sanitizeTableCellMarkdown(null as unknown as string)).toBe('');
+    expect(serializeMarkdownTable(null as unknown as string[], [], null as unknown as string[][])).toBe(
+      '|  |\n| --- |',
+    );
+    expect(patchPlainFieldText(null as unknown as string, 0, 1, 'ok')).toBe('ok');
   });
 });

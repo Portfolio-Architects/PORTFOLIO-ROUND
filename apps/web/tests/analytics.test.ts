@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildLetterSpacingSteps,
+  countOrphanContentChars,
+} from '../src/lib/orphan-tighten.js';
 import { GA4_IGNORE_STORAGE_KEY, isValidGa4MeasurementId } from '@second-order/shared';
 import {
   buildGa4InlineBootstrapScript,
@@ -112,12 +116,21 @@ describe('GA4 measurement ID validation & self-visit exclusion bootstrap', () =>
     expect(buildGa4InlineBootstrapScript('G-NBZVEWQKMW')).toContain('G-NBZVEWQKMW');
   });
 
-  it('classifies localhost, loopback, and Cloudflare Pages preview hosts as non-production', () => {
+  it('classifies localhost, full 127.0.0.0/8 loopback, trailing-dot, and Cloudflare Pages preview hosts as non-production', () => {
     expect(isNonProductionAnalyticsHost('localhost')).toBe(true);
+    expect(isNonProductionAnalyticsHost('localhost.')).toBe(true);
+    expect(isNonProductionAnalyticsHost('sub.localhost.')).toBe(true);
     expect(isNonProductionAnalyticsHost('127.0.0.1')).toBe(true);
+    expect(isNonProductionAnalyticsHost('127.0.0.2')).toBe(true);
+    expect(isNonProductionAnalyticsHost('127.255.255.254')).toBe(true);
+    expect(isNonProductionAnalyticsHost('0.0.0.0')).toBe(true);
+    expect(isNonProductionAnalyticsHost('[::]')).toBe(true);
     expect(isNonProductionAnalyticsHost('[::1]')).toBe(true);
     expect(isNonProductionAnalyticsHost('preview-123.portfolio-round.pages.dev')).toBe(true);
+    expect(isNonProductionAnalyticsHost('preview-123.portfolio-round.pages.dev.')).toBe(true);
+    expect(isNonProductionAnalyticsHost(123 as unknown as string)).toBe(true);
     expect(isNonProductionAnalyticsHost('roundfolio.net')).toBe(false);
+    expect(buildGa4InlineBootstrapScript(123 as unknown as string)).toBeNull();
   });
 
   it('loads gtag.js and queues js + config calls for normal visitors on roundfolio.net', () => {
@@ -145,8 +158,12 @@ describe('GA4 measurement ID validation & self-visit exclusion bootstrap', () =>
 
     for (const href of [
       'http://localhost:4321/',
+      'http://localhost.:4321/',
       'http://127.0.0.1:4321/tools',
+      'http://127.0.0.2:4321/tools',
+      'http://0.0.0.0:4321/',
       'https://abc123.portfolio-round.pages.dev/',
+      'https://abc123.portfolio-round.pages.dev./',
     ]) {
       const res = runBootstrapInSandbox(script, { href });
       expect(res.appendedScripts).toEqual([]);
@@ -277,8 +294,10 @@ describe('GA4 custom event tracking helpers', () => {
 
     for (const blocked of [
       { hostname: 'localhost' },
+      { hostname: 'localhost.' },
       { hostname: '127.0.0.1' },
       { hostname: 'abc.portfolio-round.pages.dev' },
+      { hostname: 'abc.portfolio-round.pages.dev.' },
       { webdriver: true },
       { ignored: true },
       { withGtag: false },
@@ -724,5 +743,32 @@ describe('GA4 custom event tracking helpers', () => {
       expect(trackBriefingShare({ slug: 'a', sectorCode: 'other', method: 'copy_link' })).toBe(false);
       expect(mock.calls).toEqual([]);
     }
+
+    // Cycle 106: non-string GA4 eventName rejection, surrogate-safe string clipping, -0/-Infinity bounds, and orphan-tighten guards
+    const prodCycle106 = installClientWindowMock();
+    expect(trackGa4Event(null as unknown as string)).toBe(false);
+    expect(prodCycle106.calls).toEqual([]);
+    expect(
+      trackGa4Event('tool_option_select', {
+        tool_id: `${'a'.repeat(99)}😀`,
+        zeroVal: -0,
+      }),
+    ).toBe(true);
+    expect(prodCycle106.calls[0]?.[2]).toEqual({
+      tool_id: 'a'.repeat(99),
+      zeroVal: 0,
+    });
+    expect(Object.is((prodCycle106.calls[0]?.[2] as { zeroVal: number }).zeroVal, 0)).toBe(true);
+    expect(Object.is(toBirthDecade(-0), 0)).toBe(true);
+    expect(toTopPercentileBand(Number.NEGATIVE_INFINITY)).toBe('bottom_50');
+    expect(toTopPercentileBand(Number.NaN)).toBe('bottom_50');
+
+    expect(countOrphanContentChars(null as unknown as string)).toBe(0);
+    const steps = buildLetterSpacingSteps({
+      startLetterSpacingEm: 0,
+      minLetterSpacingEm: -0.008,
+      stepEm: -0.004,
+    });
+    expect(Object.is(steps[0], 0)).toBe(true);
   });
 });

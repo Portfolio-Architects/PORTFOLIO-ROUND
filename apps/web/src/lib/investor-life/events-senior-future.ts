@@ -440,7 +440,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         effect: (state) => ({
           sellHome: state.housing === 'owner',
           livingCostDeltaMan: -240,
-          statsDelta: { health: 6, literacy: 7, happiness: 4 },
+          statsDelta: { health: 5, literacy: 7, happiness: 4 },
           investDepthDelta: 2,
           milestoneTag: '노후 주거 다운사이징',
           outcomeText: '넓은 집을 정리하고 아담한 보금자리로 옮기며 넉넉한 노후 현금을 손에 쥐었습니다.',
@@ -468,9 +468,9 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '이사 비용을 치르지만 생활비가 낮아지고 건강이 좋아집니다.',
         effect: (state) => ({
           setRegion: 'rural_town',
-          cashDeltaMan: -Math.min(state.cashMan, 320),
+          cashDeltaMan: -Math.min(state.cashMan, 270),
           livingCostDeltaMan: -200,
-          statsDelta: { health: 8, happiness: 6 },
+          statsDelta: { health: 9, happiness: 7, literacy: 1 },
           investDepthDelta: -1,
           addFlags: ['rural_homestead'],
           outcomeText: '이사 비용을 치르고 복잡한 도심을 벗어나 텃밭을 가꾸며 느긋한 노후를 열었습니다.',
@@ -802,9 +802,9 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '식사와 건강 관리가 함께 되는 노년 공동 주거로 옮기기',
         detail: '비용은 들지만 외로움과 건강 불안을 크게 덜어 줍니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 1900),
-          livingCostDeltaMan: 260,
-          statsDelta: { health: 10, happiness: 7 },
+          cashDeltaMan: -Math.min(state.cashMan, 1650),
+          livingCostDeltaMan: 230,
+          statsDelta: { health: 11, happiness: 9 },
           investDepthDelta: 0,
           outcomeText: '따뜻한 식사와 또래 이웃들이 있는 보금자리에서 한결 편안한 매일을 보냅니다.',
         }),
@@ -815,7 +815,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '익숙한 공간을 유지하며 부담을 나눕니다.',
         effect: {
           livingCostDeltaMan: 140,
-          statsDelta: { health: 9, happiness: 8, literacy: 2 },
+          statsDelta: { health: 9, happiness: 7, literacy: 2 },
           investDepthDelta: 0,
           outcomeText: '익숙한 창밖 풍경을 보면서 필요한 도움만 받아 자립적인 노후를 이어 갑니다.',
         },
@@ -829,7 +829,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         detail: '가까운 인연 곁에서 정서적 안도감을 얻습니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 600),
-          statsDelta: { happiness: 11, health: 5 },
+          statsDelta: { happiness: 12, health: 6 },
           investDepthDelta: 0,
           outcomeText: state.flags.includes('has_child')
             ? '주말마다 손주 손을 잡고 동네를 걸으며 외롭지 않은 노년을 보냅니다.'
@@ -1360,7 +1360,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             cashDeltaMan: -buy,
             usStockDeltaMan: buy,
             livingCostDeltaMan: -140,
-            statsDelta: { literacy: 7, health: 1 },
+            statsDelta: { literacy: 9, health: 2, happiness: 2 },
             investDepthDelta: 5,
             outcomeText: '제도 변화에 흔들리지 않도록 개인 노후 계좌를 스스로 보강했습니다.',
           };
@@ -1374,7 +1374,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             : '나이 들어서도 이어 갈 소일거리와 건강 체력 다지기',
         detail: '오래 일할 수 있는 실력과 몸이 최고의 연금이 됩니다.',
         effect: {
-          statsDelta: { career: 7, health: 6, happiness: 2 },
+          statsDelta: { career: 6, health: 5, happiness: 2 },
           investDepthDelta: 0,
           outcomeText: '정년 숫자가 아니라 내 건강과 실력이 은퇴 시점을 정한다며 체력을 키웠습니다.',
         },
@@ -1384,7 +1384,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '세금 변화에 맞춰 지출을 점검하고 안전 예금 비중 지키기',
         detail: '복잡한 투자 대신 현금 여력을 확보합니다.',
         effect: {
-          statsDelta: { health: 4, happiness: 5, literacy: 3 },
+          statsDelta: { health: 5, happiness: 6, literacy: 4 },
           investDepthDelta: 1,
           outcomeText: '늘어날 세금과 보험료에 맞춰 가계 예산을 담백하게 다시 맞췄습니다.',
         },
@@ -1414,7 +1414,7 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
           return {
             cashDeltaMan: -buy,
             usStockDeltaMan: buy,
-            statsDelta: { literacy: 8, career: 2 },
+            statsDelta: { literacy: 7, career: 1 },
             investDepthDelta: 7,
             outcomeText: zeroCashOr(
               buy,
@@ -1438,14 +1438,14 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
             preview: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
-              statsDelta: { literacy: 4 },
+              statsDelta: { literacy: 6, career: 4, happiness: 2 },
               investDepthDelta: 8,
             },
             success: {
               cashDeltaMan: -stake,
               highRiskDeltaMan: stake,
               windfallCashMan: Math.round(stake * 0.65),
-              statsDelta: { literacy: 6, happiness: 5 },
+              statsDelta: { literacy: 7, career: 4, happiness: 5 },
               investDepthDelta: 8,
               milestoneTag: '우주 에너지 투자 결실',
               outcomeText:
@@ -1560,8 +1560,8 @@ export const SENIOR_FUTURE_EVENTS: readonly LifeEventDefinition[] = [
         label: '국가 기본 검진과 직접 챙기는 운동 식단으로 충분하다 보기',
         detail: '구독료를 아끼고 기본기에 집중합니다.',
         effect: {
-          livingCostDeltaMan: -180,
-          statsDelta: { health: 7, happiness: 6, literacy: 4 },
+          livingCostDeltaMan: -200,
+          statsDelta: { health: 8, happiness: 7, literacy: 5 },
           investDepthDelta: 0,
           outcomeText: '비싼 기기보다 규칙적인 수면과 걷기가 최고라며 알차게 몸을 돌보았습니다.',
         },

@@ -40,7 +40,9 @@ export async function renderSectorFlowCardPngDataUrl(
   const size = 1080;
   const padX = 80;
   const innerW = size - padX * 2;
-  const periodLabel = FLOW_PERIOD_LABELS[payload.period];
+  const periodLabel = Object.prototype.hasOwnProperty.call(FLOW_PERIOD_LABELS, payload.period)
+    ? FLOW_PERIOD_LABELS[payload.period]
+    : FLOW_PERIOD_LABELS['1d'];
   const headerMeta = payload.dateRangeDisplay
     ? `${periodLabel} · ${payload.dateRangeDisplay}`
     : `${periodLabel} 기준`;
@@ -61,9 +63,22 @@ export async function renderSectorFlowCardPngDataUrl(
   });
   drawHorizontalRule(ctx, padX, size - padX, 130, '#141413', 1.5);
 
-  const sorted = [...payload.rows].sort((a, b) => b.returnPct - a.returnPct);
-  const bestUp = sorted.find((r) => r.returnPct > 0) ?? null;
-  const worstDown = [...sorted].reverse().find((r) => r.returnPct < 0) ?? null;
+  const safePct = (n: number) => (Number.isFinite(n) ? n : 0);
+  const tickerOf = (row: SectorFlowCardRow) => (typeof row.ticker === 'string' ? row.ticker : '');
+  const validRows: readonly SectorFlowCardRow[] = Array.isArray(payload?.rows)
+    ? payload.rows.filter((r): r is SectorFlowCardRow => Boolean(r))
+    : [];
+  const sorted = [...validRows].sort(
+    (a, b) => safePct(b.returnPct) - safePct(a.returnPct) || tickerOf(a).localeCompare(tickerOf(b)),
+  );
+  const bestUp = sorted.find((r) => safePct(r.returnPct) > 0) ?? null;
+  const worstDown =
+    validRows
+      .filter((r) => safePct(r.returnPct) < 0)
+      .sort(
+        (a, b) =>
+          safePct(a.returnPct) - safePct(b.returnPct) || tickerOf(a).localeCompare(tickerOf(b)),
+      )[0] ?? null;
   const leastDown = !bestUp ? (sorted[0] ?? null) : null;
 
   const summaryTop = 160;
@@ -104,7 +119,7 @@ export async function renderSectorFlowCardPngDataUrl(
         },
     {
       heading: '섹터 등락 수',
-      main: `상승 ${payload.upCount} · 하락 ${payload.downCount}`,
+      main: `상승 ${Math.max(0, Math.round(safePct(payload.upCount)))} · 하락 ${Math.max(0, Math.round(safePct(payload.downCount)))}`,
       sub: `총 ${sorted.length}개 미국 섹터 ETF`,
       subColor: '#545049',
     },
@@ -142,22 +157,24 @@ export async function renderSectorFlowCardPngDataUrl(
 
   const listTop = 310;
   const rowH = 68;
-  const maxAbsReturn = Math.max(
-    1,
-    ...sorted.map((r) => Math.abs(Number.isFinite(r.returnPct) ? r.returnPct : 0)),
-  );
+  let maxAbsReturn = 1;
+  for (const r of sorted) {
+    const abs = Math.abs(safePct(r.returnPct));
+    if (abs > maxAbsReturn) maxAbsReturn = abs;
+  }
   const barTrackX = padX + 236;
   const zeroX = barTrackX + 210;
   const halfTrackW = 202;
 
+  const visibleRows = sorted.slice(0, 9);
   ctx.strokeStyle = '#C9C3B6';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(zeroX, listTop - 10);
-  ctx.lineTo(zeroX, listTop + Math.max(1, sorted.length) * rowH - 18);
+  ctx.lineTo(zeroX, listTop + Math.max(1, visibleRows.length) * rowH - 18);
   ctx.stroke();
 
-  sorted.slice(0, 9).forEach((row, idx) => {
+  visibleRows.forEach((row, idx) => {
     const y = listTop + idx * rowH;
     const midY = y + 26;
     if (idx > 0) drawHorizontalRule(ctx, padX, size - padX, y - 6, '#ECE8DF', 1);
@@ -171,8 +188,9 @@ export async function renderSectorFlowCardPngDataUrl(
     ctx.font = `600 15px ${CANVAS_MONO_FONT}`;
     ctx.fillText(row.ticker, padX, midY + 25);
 
-    const barW = Math.max(6, Math.round(Math.min(1, Math.abs(row.returnPct) / maxAbsReturn) * halfTrackW));
-    const barX = row.returnPct > 0 ? zeroX : row.returnPct < 0 ? zeroX - barW : zeroX - 3;
+    const retPct = safePct(row.returnPct);
+    const barW = Math.max(6, Math.round(Math.min(1, Math.abs(retPct) / maxAbsReturn) * halfTrackW));
+    const barX = retPct > 0 ? zeroX : retPct < 0 ? zeroX - barW : zeroX - 3;
     drawRoundedRect(ctx, barX, midY - 9, barW, 22, 6);
     ctx.fillStyle = directionColorHex(row.direction);
     ctx.fill();
@@ -183,7 +201,7 @@ export async function renderSectorFlowCardPngDataUrl(
     ctx.fillText(row.returnDisplay, size - padX, midY + 4);
     ctx.fillStyle = '#706B62';
     ctx.font = `500 15px ${CANVAS_SANS_FONT}`;
-    ctx.fillText(`거래 비중 ${row.sharePct.toFixed(1)}%`, size - padX, midY + 25);
+    ctx.fillText(`거래 비중 ${Math.max(0, safePct(row.sharePct)).toFixed(1)}%`, size - padX, midY + 25);
   });
 
   drawEditorialCardFooter(ctx, {

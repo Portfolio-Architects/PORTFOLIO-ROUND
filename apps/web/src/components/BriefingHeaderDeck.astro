@@ -1,5 +1,6 @@
 ---
 import { THESIS_STATUS_LABELS, type ThesisStatus } from '@second-order/shared';
+import { sanitizeExternalHttpUrl } from '../lib/db.js';
 
 interface Props {
   briefing: {
@@ -35,6 +36,8 @@ const {
   hasThreeStepSummary,
   latestPostPublishFollowupDate,
 } = Astro.props;
+
+const safeSourceUrl = sanitizeExternalHttpUrl(briefing.sourceUrl);
 
 function thesisColorVar(status: ThesisStatus): string {
   if (status === 'playing_out') return 'var(--semantic-benefit)';
@@ -98,7 +101,7 @@ function thesisColorVar(status: ThesisStatus): string {
     >
       <span class="shrink-0 font-semibold text-[var(--ink-muted)]">이전 글</span>
       <a
-        href={`/briefings/${briefing.parentBriefing.slug}`}
+        href={`/briefings/${encodeURIComponent(briefing.parentBriefing.slug)}`}
         class="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
       >
         {briefing.parentBriefing.title}
@@ -139,9 +142,9 @@ function thesisColorVar(status: ThesisStatus): string {
             </span>
           </div>
           <div class="flex items-center gap-3">
-            {briefing.sourceUrl && (
+            {safeSourceUrl && (
               <a
-                href={briefing.sourceUrl}
+                href={safeSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -191,9 +194,9 @@ function thesisColorVar(status: ThesisStatus): string {
               {briefing.sourceName || '원문 링크'}
             </span>
           </div>
-          {briefing.sourceUrl && (
+          {safeSourceUrl && (
             <a
-              href={briefing.sourceUrl}
+              href={safeSourceUrl}
               target="_blank"
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"

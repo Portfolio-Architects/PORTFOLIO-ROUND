@@ -7,7 +7,8 @@ import {
   readBriefingEditLogsFromLocalSqlite,
 } from '../../packages/pipeline/src/storage/local-d1.js';
 import { fetchIngestState } from '../../packages/pipeline/src/storage/save-drafts.js';
-import { getPipelineReportsDir, resolveRepoRoot } from './state.js';
+import { sliceUtf16Safe } from '../../packages/pipeline/src/filter/url-safety.js';
+import { getPipelineReportsDir, resolveRepoRoot, writeFileAtomicUtf8 } from './state.js';
 import type {
   EditDiffEntry,
   EditLogMiningResult,
@@ -25,17 +26,26 @@ export function loadEditLogsFromLocalSqlite(options: {
   limit?: number;
   env?: NodeJS.ProcessEnv;
 } = {}): { source: FeedbackLoopMetrics['editLogSource']; logs: EditLogRecord[] } {
-  const hasExplicitPath = Boolean(options.sqlitePath?.trim());
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const hasExplicitPath = Boolean(
+    typeof safeOptions.sqlitePath === 'string' && safeOptions.sqlitePath.trim(),
+  );
   try {
     const resolvedPath = findLocalWranglerD1SqlitePath({
-      sqlitePath: options.sqlitePath,
-      d1StateDir: options.d1StateDir,
-      env: options.env,
+      sqlitePath: safeOptions.sqlitePath,
+      d1StateDir: safeOptions.d1StateDir,
+      env: safeOptions.env,
     });
     const db = openLocalWranglerD1(resolvedPath);
     try {
+      const safeLimit =
+        typeof safeOptions.limit === 'number' &&
+        Number.isFinite(safeOptions.limit) &&
+        safeOptions.limit > 0
+          ? Math.floor(safeOptions.limit)
+          : 100;
       const rows = readBriefingEditLogsFromLocalSqlite(db, {
-        limit: options.limit ?? 100,
+        limit: safeLimit,
         onlyLearnStyle: true,
       });
       return {
@@ -68,20 +78,24 @@ export async function loadEditLogsFromRemoteIngest(options: {
   const state = await fetchIngestState(options.siteUrl, options.ingestToken, options.fetchFn, {
     throwOnError: true,
   });
-  const logs: EditLogRecord[] = (state.tasteFeedback.recentEditDiffs ?? []).map((entry) => {
-    const rawCreatedAt = entry.createdAt?.trim() ?? '';
+  const rawEntries = Array.isArray(state.tasteFeedback?.recentEditDiffs)
+    ? state.tasteFeedback.recentEditDiffs.filter((e) => Boolean(e && typeof e === 'object'))
+    : [];
+  const logs: EditLogRecord[] = rawEntries.map((entry) => {
+    const rawCreatedAt = typeof entry.createdAt === 'string' ? entry.createdAt.trim() : '';
     const createdAt = rawCreatedAt || new Date().toISOString();
+    const diffs = Array.isArray(entry.diffs) ? [...entry.diffs] : [];
     const stableId =
-      entry.id && entry.id.trim()
+      typeof entry.id === 'string' && entry.id.trim()
         ? entry.id.trim()
-        : `remote-${entry.slug}-${shortHash(`${entry.slug}:${rawCreatedAt}:${JSON.stringify(entry.diffs)}`, 10)}`;
+        : `remote-${entry.slug}-${shortHash(`${entry.slug}:${rawCreatedAt}:${JSON.stringify(diffs)}`, 10)}`;
     return {
       id: stableId,
       slug: entry.slug,
       title: entry.title,
       editReason: entry.editReason,
       createdAt,
-      diffs: [...entry.diffs],
+      diffs,
     };
   });
   return { source: 'remote_api', logs };
@@ -103,6 +117,7 @@ function parseRawDiffsArray(raw: unknown): EditDiffEntry[] {
     (d): d is EditDiffEntry =>
       Boolean(d) &&
       typeof d === 'object' &&
+      !Array.isArray(d) &&
       typeof (d as { field?: unknown }).field === 'string' &&
       typeof (d as { label?: unknown }).label === 'string' &&
       typeof (d as { before?: unknown }).before === 'string' &&
@@ -118,6 +133,13 @@ export function loadEditLogsFromJsonFile(filePath: string): {
   source: FeedbackLoopMetrics['editLogSource'];
   logs: EditLogRecord[];
 } {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid edit logs JSON path');
+  }
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile()) {
+    throw new Error(`Edit logs path is not a regular file: ${filePath}`);
+  }
   const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown;
   let rawRows: unknown[] = [];
 
@@ -145,7 +167,7 @@ export function loadEditLogsFromJsonFile(filePath: string): {
 
   const logs: EditLogRecord[] = [];
   for (const row of rawRows) {
-    if (!row || typeof row !== 'object') continue;
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
     const obj = row as Record<string, unknown>;
     const learnFlag = obj.learn_style ?? obj.learnStyle;
     if (learnFlag === 0 || learnFlag === false) continue;
@@ -182,8 +204,11 @@ export function loadEditLogsFromJsonFile(filePath: string): {
 }
 
 function escapeCell(value: string, maxLen = 140): string {
-  const flat = value.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
-  const clipped = flat.length > maxLen ? `${flat.slice(0, maxLen - 1).trimEnd()}…` : flat;
+  const safeVal = typeof value === 'string' ? value : String(value ?? '');
+  const safeMax = Number.isFinite(maxLen) ? Math.max(2, Math.floor(maxLen)) : 140;
+  const flat = safeVal.replace(/\r\n?|\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  const clipped =
+    flat.length > safeMax ? `${sliceUtf16Safe(flat, safeMax - 1).trimEnd()}…` : flat;
   return clipped.replace(/\|/g, '\\|');
 }
 
@@ -200,14 +225,22 @@ export function formatEditCandidatesMarkdown(
     '',
   ];
 
-  if (mining.hypothesisCandidates.length === 0) {
+  const hypCandidates = Array.isArray(mining?.hypothesisCandidates)
+    ? mining.hypothesisCandidates
+    : [];
+  const choiceCandidates = Array.isArray(mining?.choiceCandidates) ? mining.choiceCandidates : [];
+  const promotableExisting = Array.isArray(mining?.promotableExistingHypotheses)
+    ? mining.promotableExistingHypotheses
+    : [];
+
+  if (hypCandidates.length === 0) {
     lines.push('새로 추출된 규칙이나 가설 후보가 없습니다.', '');
   } else {
     lines.push(
       '| 축 | 구분 | 신규 근거 | 누적 근거 | 승격 가능 | 규칙 내용 |',
       '| --- | --- | ---: | ---: | --- | --- |',
     );
-    for (const hc of mining.hypothesisCandidates) {
+    for (const hc of hypCandidates) {
       lines.push(
         `| \`${hc.axis}\` | ${hc.action} | ${hc.newEvidenceCount}건 | ${hc.projectedEvidenceCount}건 | ${hc.readyForPromotion ? '가능' : '관찰'} | ${escapeCell(hc.statement)} |`,
       );
@@ -216,14 +249,14 @@ export function formatEditCandidatesMarkdown(
   }
 
   lines.push('## A/B 선택 로그 후보', '');
-  if (mining.choiceCandidates.length === 0) {
+  if (choiceCandidates.length === 0) {
     lines.push('새로 추가할 선택 로그 후보가 없습니다.', '');
   } else {
     lines.push(
       '| 축 | 주제 | 수정 전 | 수정 후 | 추론 이유 |',
       '| --- | --- | --- | --- | --- |',
     );
-    for (const c of mining.choiceCandidates.slice(0, 20)) {
+    for (const c of choiceCandidates.slice(0, 20)) {
       lines.push(
         `| \`${c.axis}\` | ${escapeCell(c.topic, 40)} | ${escapeCell(c.editedFrom, 70)} | ${escapeCell(c.chosen, 70)} | ${escapeCell(c.inferredReason, 80)} |`,
       );
@@ -231,9 +264,9 @@ export function formatEditCandidatesMarkdown(
     lines.push('');
   }
 
-  if (mining.promotableExistingHypotheses.length > 0) {
+  if (promotableExisting.length > 0) {
     lines.push('## 승격 대기 중인 기존 가설', '');
-    for (const h of mining.promotableExistingHypotheses) {
+    for (const h of promotableExisting) {
       lines.push(`- \`${h.id}\` (${h.axis}, 관찰 ${h.evidenceCount}회) ${h.hypothesis}`);
     }
     lines.push('');
@@ -251,7 +284,7 @@ export function writeEditCandidatesFiles(
   const generatedAt = new Date().toISOString();
   const jsonPath = path.join(dir, 'latest-edit-candidates.json');
   const mdPath = path.join(dir, 'latest-edit-candidates.md');
-  fs.writeFileSync(jsonPath, `${JSON.stringify({ generatedAt, ...mining }, null, 2)}\n`, 'utf-8');
-  fs.writeFileSync(mdPath, formatEditCandidatesMarkdown(mining, generatedAt), 'utf-8');
+  writeFileAtomicUtf8(jsonPath, `${JSON.stringify({ generatedAt, ...mining }, null, 2)}\n`);
+  writeFileAtomicUtf8(mdPath, formatEditCandidatesMarkdown(mining, generatedAt));
   return { jsonPath, mdPath };
 }

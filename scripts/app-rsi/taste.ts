@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveRepoRoot } from './budgets.js';
+import { resolveRepoRoot, writeFileAtomicUtf8 } from './budgets.js';
 import {
   AppRsiTasteSchema,
   type AppCycleHistoryEntry,
@@ -38,11 +38,11 @@ export function saveAppRsiTaste(
   filePath = getDefaultAppTastePath(),
 ): void {
   const validated = AppRsiTasteSchema.parse(taste);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  writeFileAtomicUtf8(filePath, `${JSON.stringify(validated, null, 2)}\n`);
 }
 
 function slugifyToken(input: string): string {
+  if (typeof input !== 'string') return 'general';
   return (
     input
       .toLowerCase()
@@ -101,19 +101,28 @@ export function recordAppFeedback(
   taste: AppRsiTaste,
   input: AppFeedbackInput,
 ): AppFeedbackResult {
-  const today = input.today ?? new Date().toISOString().slice(0, 10);
-  const domain = input.domain;
-  const axis = input.axis.trim();
-  const note = input.note.trim();
-  const customId = input.id?.trim();
+  const safeTaste = taste && typeof taste === 'object' ? taste : createEmptyAppTaste();
+  const today =
+    (typeof input?.today === 'string' && input.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
+  const domain = input?.domain ?? 'app_wide';
+  const axis = typeof input?.axis === 'string' ? input.axis.trim() : '';
+  const note = typeof input?.note === 'string' ? input.note.trim() : '';
+  const customId = typeof input?.id === 'string' ? input.id.trim() : undefined;
 
   const next: AppRsiTaste = {
-    ...taste,
+    ...safeTaste,
     updatedAt: today,
-    confirmedEngineeringRules: [...taste.confirmedEngineeringRules],
-    activeHypotheses: [...taste.activeHypotheses],
-    rejectedExperiments: [...taste.rejectedExperiments],
-    cycleHistory: [...taste.cycleHistory],
+    confirmedEngineeringRules: Array.isArray(safeTaste.confirmedEngineeringRules)
+      ? [...safeTaste.confirmedEngineeringRules]
+      : [],
+    activeHypotheses: Array.isArray(safeTaste.activeHypotheses)
+      ? [...safeTaste.activeHypotheses]
+      : [],
+    rejectedExperiments: Array.isArray(safeTaste.rejectedExperiments)
+      ? [...safeTaste.rejectedExperiments]
+      : [],
+    cycleHistory: Array.isArray(safeTaste.cycleHistory) ? [...safeTaste.cycleHistory] : [],
   };
   const existingIds = collectAllAppTasteIds(next);
 
@@ -226,52 +235,67 @@ export function appendAppCycleHistory(
   taste: AppRsiTaste,
   entry: Omit<AppCycleHistoryEntry, 'id' | 'delta'>,
 ): AppRsiTaste {
-  const existingCycleIds = new Set(taste.cycleHistory.map((c) => c.id));
-  const stamp = entry.timestamp.replace(/[^0-9]/g, '').slice(0, 14);
-  let seq = taste.cycleHistory.length + 1;
+  const safeTaste = taste && typeof taste === 'object' ? taste : createEmptyAppTaste();
+  const prevHistory = Array.isArray(safeTaste.cycleHistory) ? safeTaste.cycleHistory : [];
+  const existingCycleIds = new Set(prevHistory.map((c) => c.id));
+  const safeTimestamp =
+    typeof entry?.timestamp === 'string' && entry.timestamp.trim()
+      ? entry.timestamp
+      : new Date().toISOString();
+  const stamp = safeTimestamp.replace(/[^0-9]/g, '').slice(0, 14) || '0';
+  let seq = prevHistory.length + 1;
   while (existingCycleIds.has(`app-cyc-${stamp}-${seq}`)) {
     seq += 1;
   }
   const id = `app-cyc-${stamp}-${seq}`;
-  const delta = Number((entry.afterScore - entry.beforeScore).toFixed(2));
-  const nextHistory = [...taste.cycleHistory, { ...entry, id, delta }].slice(-60);
+  const rawDelta = entry.afterScore - entry.beforeScore;
+  const roundedDelta = Number.isFinite(rawDelta) ? Number(rawDelta.toFixed(2)) : 0;
+  const delta = roundedDelta === 0 ? 0 : roundedDelta;
+  const nextHistory = [...prevHistory, { ...entry, timestamp: safeTimestamp, id, delta }].slice(
+    -60,
+  );
+  const updatedAt = /^\d{4}-\d{2}-\d{2}/.test(safeTimestamp)
+    ? safeTimestamp.slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
   return {
-    ...taste,
-    updatedAt: entry.timestamp.slice(0, 10),
+    ...safeTaste,
+    updatedAt,
     cycleHistory: nextHistory,
   };
 }
 
 export function formatAppTasteForPrompt(taste: AppRsiTaste): string {
+  if (!taste || typeof taste !== 'object') return '';
   const sections: string[] = [];
+  const confirmed = Array.isArray(taste.confirmedEngineeringRules)
+    ? taste.confirmedEngineeringRules
+    : [];
+  const hypotheses = Array.isArray(taste.activeHypotheses) ? taste.activeHypotheses : [];
+  const rejected = Array.isArray(taste.rejectedExperiments) ? taste.rejectedExperiments : [];
 
-  if (taste.confirmedEngineeringRules.length > 0) {
+  if (confirmed.length > 0) {
     sections.push(
       [
         '[앱 전체 확정 엔지니어링 원칙 (절대 위반 금지)]',
-        ...taste.confirmedEngineeringRules.map(
-          (r) => `- [${r.domain}/${r.axis}] ${r.rule}`,
-        ),
+        ...confirmed.map((r) => `- [${r.domain}/${r.axis}] ${r.rule}`),
       ].join('\n'),
     );
   }
 
-  if (taste.activeHypotheses.length > 0) {
+  if (hypotheses.length > 0) {
     sections.push(
       [
         '[관찰 중인 앱 개선 가설]',
-        ...taste.activeHypotheses.map(
-          (h) => `- [${h.domain}/${h.axis}, ${h.evidenceCount}회] ${h.hypothesis}`,
-        ),
+        ...hypotheses.map((h) => `- [${h.domain}/${h.axis}, ${h.evidenceCount}회] ${h.hypothesis}`),
       ].join('\n'),
     );
   }
 
-  if (taste.rejectedExperiments.length > 0) {
+  if (rejected.length > 0) {
     sections.push(
       [
         '[반려된 앱 실험 방향 (반복 제안 금지)]',
-        ...taste.rejectedExperiments
+        ...rejected
           .slice(-12)
           .map((r) => `- [${r.domain}/${r.axis}, ${r.rejectedAt}] ${r.reason}`),
       ].join('\n'),

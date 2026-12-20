@@ -3,7 +3,7 @@ import {
   buildEraFloorOverlayNodes,
   buildEraShellDecorNodes,
   resolveEraVisualTone,
-} from './diorama-defs-svg.js';
+} from './diorama-room-defs-svg.js';
 import { buildWartimeWindowTapeNodes } from './diorama-sky-lighting.js';
 import {
   SVG_CAP as CAP,

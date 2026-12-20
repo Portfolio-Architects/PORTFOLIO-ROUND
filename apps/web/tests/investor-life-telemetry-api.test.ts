@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
+import { normalizeNowIso, pruneExpiredDedupRows } from '../src/lib/queries/dedup-shared.js';
 import {
   fetchInvestorLifeTelemetrySummary,
   MAX_DAILY_TELEMETRY_PER_IP,
@@ -361,6 +362,38 @@ describe('인생 시뮬레이션 익명 배치 텔레메트리 D1 (0013) & /api/
       expect(summary.reactions.byCode.fun).toBe(1);
       expect(summary.choices.length).toBe(3);
 
+      // 7b. Partial outage during Step 3 rolls back dedup claim so retry succeeds (201, not 409) (RSI Cycle 31)
+      await db.exec('DROP TABLE investor_life_reaction_telemetry');
+      const partialFailPost = await postJson(
+        {
+          kind: 'reaction',
+          runId: 'api-run-rollback-01',
+          endingId: 'steady_ordinary_life',
+          reactionCode: 'moved',
+        },
+        { 'CF-Connecting-IP': '198.51.100.88' },
+      );
+      expect(partialFailPost.status).toBe(503);
+      await db.exec(`
+        CREATE TABLE investor_life_reaction_telemetry (
+          ending_id TEXT NOT NULL,
+          reaction_code TEXT NOT NULL,
+          vote_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (ending_id, reaction_code)
+        );
+      `);
+      const retryAfterRollback = await postJson(
+        {
+          kind: 'reaction',
+          runId: 'api-run-rollback-01',
+          endingId: 'steady_ordinary_life',
+          reactionCode: 'moved',
+        },
+        { 'CF-Connecting-IP': '198.51.100.88' },
+      );
+      expect(retryAfterRollback.status).toBe(201);
+
       // 8. Missing 0013 tables -> graceful 503 on both POST and GET
       await db.exec(
         `DROP TABLE investor_life_choice_telemetry;
@@ -454,5 +487,119 @@ describe('인생 시뮬레이션 익명 배치 텔레메트리 D1 (0013) & /api/
     } finally {
       db.close();
     }
+  });
+
+  it('guards telemetry summary against non-finite DB counts and canonicalizes dedup timestamps/retentionDays (RSI Cycle 53)', async () => {
+    // Use a mock DbClient returning corrupted/non-numeric counts to verify defensive summary aggregation
+    const corruptDb = {
+      prepare(sql: string) {
+        return {
+          all: async () => {
+            if (sql.includes('investor_life_choice_telemetry')) {
+              return {
+                results: [
+                  { event_id: 'ev_ok', choice_id: 'c1', pick_count: 4 },
+                  { event_id: 'ev_ok', choice_id: 'c_bad', pick_count: 'not-a-number' },
+                  { event_id: 'ev_ok', choice_id: 'c_neg', pick_count: -3 },
+                ],
+              };
+            }
+            if (sql.includes('investor_life_funnel_telemetry')) {
+              return {
+                results: [
+                  { age_bucket: '60-69', outcome_type: 'completed', run_count: 3 },
+                  { age_bucket: '30-39', outcome_type: 'abandoned', run_count: Number.NaN },
+                ],
+              };
+            }
+            return {
+              results: [
+                { ending_id: 'steady_ordinary_life', reaction_code: 'fun', vote_count: 2 },
+                { ending_id: 'steady_ordinary_life', reaction_code: 'moved', vote_count: 'corrupt' },
+              ],
+            };
+          },
+        };
+      },
+    } as unknown as Parameters<typeof fetchInvestorLifeTelemetrySummary>[0];
+
+    const summary = await fetchInvestorLifeTelemetrySummary(corruptDb);
+    expect(summary.choices[0]?.totalPicks).toBe(4);
+    expect(summary.choices[0]?.choices).toEqual([{ choiceId: 'c1', pickCount: 4, sharePct: 100 }]);
+    expect(summary.funnel.totalRuns).toBe(3);
+    expect(summary.funnel.completedRuns).toBe(3);
+    expect(summary.funnel.abandonedRuns).toBe(0);
+    expect(summary.funnel.completionRatePct).toBe(100);
+    expect(summary.reactions.totalVotes).toBe(2);
+    expect(summary.reactions.byCode).toEqual({ fun: 2, moved: 0, predictable: 0 });
+
+    // normalizeNowIso always produces canonical ISO-8601 UTC even for RFC-2822 / short date inputs
+    const norm = normalizeNowIso('Dec 7, 2026 08:00:00 GMT');
+    expect(norm.nowIso).toBe('2026-12-07T08:00:00.000Z');
+    expect(norm.dayKey).toBe('2026-12-07');
+
+    // pruneExpiredDedupRows ignores NaN / negative retentionDays without deleting fresh rows
+    const db = createSeededTestD1();
+    try {
+      await db.exec(`
+        INSERT INTO investor_life_telemetry_dedup (dedup_key, kind, hit_count, created_at)
+        VALUES ('fresh-key', 'reaction', 1, '2026-12-10T00:00:00.000Z'),
+               ('stale-key', 'reaction', 1, '2026-11-01T00:00:00.000Z');
+      `);
+      await pruneExpiredDedupRows(
+        db,
+        'investor_life_telemetry_dedup',
+        Date.parse('2026-12-10T12:00:00.000Z'),
+        -30,
+      );
+      const remaining = await db
+        .prepare('SELECT dedup_key FROM investor_life_telemetry_dedup ORDER BY dedup_key ASC')
+        .all<{ dedup_key: string }>();
+      expect(remaining.results.map((r) => r.dedup_key)).toEqual(['fresh-key']);
+    } finally {
+      db.close();
+    }
+
+    // RSI Cycle 95: reject boolean/array count coercions & null IDs in telemetry summary + non-string normalizeNowIso
+    const boolCorruptDb = {
+      prepare(sql: string) {
+        return {
+          all: async () => {
+            if (sql.includes('investor_life_choice_telemetry')) {
+              return {
+                results: [
+                  { event_id: 'ev_1', choice_id: 'c_bool', pick_count: true },
+                  { event_id: 'ev_1', choice_id: 'c_arr', pick_count: [9] },
+                  { event_id: null, choice_id: 'c_null', pick_count: 5 },
+                  { event_id: 'ev_1', choice_id: 'c_ok', pick_count: '3' },
+                ],
+              };
+            }
+            if (sql.includes('investor_life_funnel_telemetry')) {
+              return {
+                results: [
+                  { age_bucket: '60-69', outcome_type: 'completed', run_count: true },
+                  { age_bucket: '60-69', outcome_type: 'completed', run_count: 2 },
+                ],
+              };
+            }
+            return {
+              results: [
+                { ending_id: null, reaction_code: 'fun', vote_count: 7 },
+                { ending_id: 'steady_ordinary_life', reaction_code: 'fun', vote_count: [4] },
+                { ending_id: 'steady_ordinary_life', reaction_code: 'fun', vote_count: 1 },
+              ],
+            };
+          },
+        };
+      },
+    } as unknown as Parameters<typeof fetchInvestorLifeTelemetrySummary>[0];
+    const cleanSummary = await fetchInvestorLifeTelemetrySummary(boolCorruptDb);
+    expect(cleanSummary.choices).toEqual([
+      { eventId: 'ev_1', totalPicks: 3, choices: [{ choiceId: 'c_ok', pickCount: 3, sharePct: 100 }] },
+    ]);
+    expect(cleanSummary.funnel.completedRuns).toBe(2);
+    expect(cleanSummary.reactions.totalVotes).toBe(1);
+    expect(normalizeNowIso(12345 as unknown as string).dayKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

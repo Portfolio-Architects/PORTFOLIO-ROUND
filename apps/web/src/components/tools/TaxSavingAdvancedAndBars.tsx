@@ -17,6 +17,7 @@ import {
 } from '../../lib/tools/numeric-input.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { STRATEGY_COLORS } from './TaxSavingStrategyGapChart.js';
+import { TOOL_NUMERIC_INPUT_CLASS, ToolSwitchTrack } from './ToolSharedUi.js';
 
 interface TaxSavingAdvancedAndBarsProps {
   showAdvanced: boolean;
@@ -117,202 +118,170 @@ export function TaxSavingAdvancedAndBars({
             className="mt-3.5 space-y-4 border-t border-[var(--border-hairline)] pt-4"
           >
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="price-return-input"
-                  className="text-[11.5px] font-semibold text-[var(--ink-secondary)]"
-                >
-                  연 예상 주가상승률 (%)
-                </label>
-                <input
-                  id="price-return-input"
-                  data-testid="price-return-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={priceReturnDraft}
-                  onChange={(e) => {
-                    const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
-                    if (cleaned === null) return;
-                    setPriceReturnDraft(cleaned);
-                    setActivePreset(null);
-                    const parsed = parseNumericDraft(cleaned);
-                    if (parsed === null) return;
-                    const nextReturn = Math.min(20, Math.max(0, parsed));
-                    onFirstInteract('input');
-                    setAnnualPriceReturnPct(nextReturn);
-                    onRecordNextCompletion({ annualPriceReturnPct: nextReturn });
-                  }}
-                  onBlur={() => {
-                    const wasIncomplete = parseNumericDraft(priceReturnDraft) === null;
-                    const committed = commitNumericDraft(priceReturnDraft, {
-                      min: 0,
-                      max: 20,
-                      fallback: 0,
-                      decimals: 1,
-                    });
-                    setAnnualPriceReturnPct(committed.value);
-                    setPriceReturnDraft(committed.text);
-                    if (wasIncomplete) {
-                      onRecordNextCompletion({ annualPriceReturnPct: committed.value });
-                    }
-                  }}
-                  className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
-                />
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="dividend-yield-input"
-                  className="text-[11.5px] font-semibold text-[var(--ink-secondary)]"
-                >
-                  연 배당률 (% · 미국 15% 선차감)
-                </label>
-                <input
-                  id="dividend-yield-input"
-                  data-testid="dividend-yield-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={dividendYieldDraft}
-                  onChange={(e) => {
-                    const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
-                    if (cleaned === null) return;
-                    setDividendYieldDraft(cleaned);
-                    setActivePreset(null);
-                    const parsed = parseNumericDraft(cleaned);
-                    if (parsed === null) return;
-                    const nextYield = Math.min(10, Math.max(0, parsed));
-                    onFirstInteract('input');
-                    setAnnualDividendYieldPct(nextYield);
-                    onRecordNextCompletion({ annualDividendYieldPct: nextYield });
-                  }}
-                  onBlur={() => {
-                    const wasIncomplete = parseNumericDraft(dividendYieldDraft) === null;
-                    const committed = commitNumericDraft(dividendYieldDraft, {
-                      min: 0,
-                      max: 10,
-                      fallback: 0,
-                      decimals: 1,
-                    });
-                    setAnnualDividendYieldPct(committed.value);
-                    setDividendYieldDraft(committed.text);
-                    if (wasIncomplete) {
-                      onRecordNextCompletion({ annualDividendYieldPct: committed.value });
-                    }
-                  }}
-                  className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]"
-                />
-              </div>
+              {(
+                [
+                  {
+                    id: 'price-return-input',
+                    label: '연 예상 주가상승률 (%)',
+                    max: 20,
+                    draft: priceReturnDraft,
+                    setDraft: setPriceReturnDraft,
+                    setValue: setAnnualPriceReturnPct,
+                    overrideKey: 'annualPriceReturnPct' as const,
+                  },
+                  {
+                    id: 'dividend-yield-input',
+                    label: '연 배당률 (% · 미국 15% 선차감)',
+                    max: 10,
+                    draft: dividendYieldDraft,
+                    setDraft: setDividendYieldDraft,
+                    setValue: setAnnualDividendYieldPct,
+                    overrideKey: 'annualDividendYieldPct' as const,
+                  },
+                ] as const
+              ).map((field) => (
+                <div key={field.id} className="space-y-1">
+                  <label
+                    htmlFor={field.id}
+                    className="text-[11.5px] font-semibold text-[var(--ink-secondary)]"
+                  >
+                    {field.label}
+                  </label>
+                  <input
+                    id={field.id}
+                    data-testid={field.id}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={field.draft}
+                    onChange={(e) => {
+                      const cleaned = sanitizeNumericDraft(e.target.value, { allowDecimal: true });
+                      if (cleaned === null) return;
+                      field.setDraft(cleaned);
+                      setActivePreset(null);
+                      const parsed = parseNumericDraft(cleaned);
+                      if (parsed === null) return;
+                      const nextVal = Math.min(field.max, Math.max(0, parsed));
+                      onFirstInteract('input');
+                      field.setValue(nextVal);
+                      onRecordNextCompletion({ [field.overrideKey]: nextVal });
+                    }}
+                    onBlur={() => {
+                      const wasIncomplete = parseNumericDraft(field.draft) === null;
+                      const committed = commitNumericDraft(field.draft, {
+                        min: 0,
+                        max: field.max,
+                        fallback: 0,
+                        decimals: 1,
+                      });
+                      field.setValue(committed.value);
+                      field.setDraft(committed.text);
+                      if (wasIncomplete) {
+                        onRecordNextCompletion({ [field.overrideKey]: committed.value });
+                      }
+                    }}
+                    className={TOOL_NUMERIC_INPUT_CLASS}
+                  />
+                </div>
+              ))}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[var(--ink-primary)]">수령 방식</span>
               <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-0.5">
-                <button
-                  type="button"
-                  data-testid="withdrawal-pension-55"
-                  aria-pressed={withdrawalMode === 'pension_55'}
-                  onClick={() => {
-                    if (withdrawalMode !== 'pension_55') {
-                      onFirstInteract('withdrawal_mode');
-                      trackToolOptionSelect({
-                        toolId: 'tax-saving-accounts',
-                        optionGroup: 'withdrawal_mode',
-                        optionValue: 'pension_55',
-                      });
-                    }
-                    setWithdrawalMode('pension_55');
-                    onRecordNextCompletion({ withdrawalMode: 'pension_55' });
-                  }}
-                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
-                    withdrawalMode === 'pension_55'
-                      ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                      : 'text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  만 55세 연금 (5.5%)
-                </button>
-                <button
-                  type="button"
-                  data-testid="withdrawal-early-cancel"
-                  aria-pressed={withdrawalMode === 'early_cancel'}
-                  onClick={() => {
-                    if (withdrawalMode !== 'early_cancel') {
-                      onFirstInteract('withdrawal_mode');
-                      trackToolOptionSelect({
-                        toolId: 'tax-saving-accounts',
-                        optionGroup: 'withdrawal_mode',
-                        optionValue: 'early_cancel',
-                      });
-                    }
-                    setWithdrawalMode('early_cancel');
-                    onRecordNextCompletion({ withdrawalMode: 'early_cancel' });
-                  }}
-                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
-                    withdrawalMode === 'early_cancel'
-                      ? 'bg-[var(--semantic-pressure)] text-white'
-                      : 'text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  중도 해지 (16.5%)
-                </button>
+                {(
+                  [
+                    {
+                      mode: 'pension_55' as const,
+                      testId: 'withdrawal-pension-55',
+                      label: '만 55세 연금 (5.5%)',
+                      activeClass: 'bg-[var(--ink-primary)] text-[var(--surface-content)]',
+                    },
+                    {
+                      mode: 'early_cancel' as const,
+                      testId: 'withdrawal-early-cancel',
+                      label: '중도 해지 (16.5%)',
+                      activeClass: 'bg-[var(--semantic-pressure)] text-white',
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    data-testid={opt.testId}
+                    aria-pressed={withdrawalMode === opt.mode}
+                    onClick={() => {
+                      if (withdrawalMode !== opt.mode) {
+                        onFirstInteract('withdrawal_mode');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'withdrawal_mode',
+                          optionValue: opt.mode,
+                        });
+                      }
+                      setWithdrawalMode(opt.mode);
+                      onRecordNextCompletion({ withdrawalMode: opt.mode });
+                    }}
+                    className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                      withdrawalMode === opt.mode ? opt.activeClass : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
-              <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
-                <span>세액공제 환급금 재투자</span>
-                <span className="relative inline-flex shrink-0 items-center">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    data-testid="toggle-reinvest-credit"
-                    checked={reinvestTaxCredit}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      onFirstInteract('strategy_toggle');
-                      trackToolOptionSelect({
-                        toolId: 'tax-saving-accounts',
-                        optionGroup: 'tax_rule_switch',
-                        optionValue: 'reinvest_credit',
-                        enabled: checked,
-                      });
-                      setReinvestTaxCredit(checked);
-                      onRecordNextCompletion({ reinvestTaxCredit: checked });
-                    }}
-                    className="peer sr-only"
-                  />
-                  <span className="h-[20px] w-[36px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                  <span className="pointer-events-none absolute top-[2px] left-[2px] h-[16px] w-[16px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                </span>
-              </label>
-
-              <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
-                <span>ISA 3년 만기 연금저축 이전 (최대 300만 추가 공제)</span>
-                <span className="relative inline-flex shrink-0 items-center">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    data-testid="toggle-isa-transfer"
-                    checked={enableIsaToPensionTransfer}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      onFirstInteract('strategy_toggle');
-                      trackToolOptionSelect({
-                        toolId: 'tax-saving-accounts',
-                        optionGroup: 'tax_rule_switch',
-                        optionValue: 'isa_transfer',
-                        enabled: checked,
-                      });
-                      setEnableIsaToPensionTransfer(checked);
-                      onRecordNextCompletion({ enableIsaToPensionTransfer: checked });
-                    }}
-                    className="peer sr-only"
-                  />
-                  <span className="h-[20px] w-[36px] rounded-full bg-[var(--border-strong)] transition-colors duration-150 peer-checked:bg-[var(--brand-coral)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-ink)]" />
-                  <span className="pointer-events-none absolute top-[2px] left-[2px] h-[16px] w-[16px] rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4" />
-                </span>
-              </label>
+              {(
+                [
+                  {
+                    label: '세액공제 환급금 재투자',
+                    testId: 'toggle-reinvest-credit',
+                    optionValue: 'reinvest_credit',
+                    checked: reinvestTaxCredit,
+                    setChecked: setReinvestTaxCredit,
+                    overrideKey: 'reinvestTaxCredit' as const,
+                  },
+                  {
+                    label: 'ISA 3년 만기 연금저축 이전 (최대 300만 추가 공제)',
+                    testId: 'toggle-isa-transfer',
+                    optionValue: 'isa_transfer',
+                    checked: enableIsaToPensionTransfer,
+                    setChecked: setEnableIsaToPensionTransfer,
+                    overrideKey: 'enableIsaToPensionTransfer' as const,
+                  },
+                ] as const
+              ).map((sw) => (
+                <label
+                  key={sw.testId}
+                  className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                >
+                  <span>{sw.label}</span>
+                  <span className="relative inline-flex shrink-0 items-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      data-testid={sw.testId}
+                      checked={sw.checked}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        onFirstInteract('strategy_toggle');
+                        trackToolOptionSelect({
+                          toolId: 'tax-saving-accounts',
+                          optionGroup: 'tax_rule_switch',
+                          optionValue: sw.optionValue,
+                          enabled: checked,
+                        });
+                        sw.setChecked(checked);
+                        onRecordNextCompletion({ [sw.overrideKey]: checked });
+                      }}
+                      className="peer sr-only"
+                    />
+                    <ToolSwitchTrack compact />
+                  </span>
+                </label>
+              ))}
             </div>
           </div>
         )}

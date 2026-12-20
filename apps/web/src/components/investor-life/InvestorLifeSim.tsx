@@ -15,14 +15,16 @@ import {
   type LifeArchiveStorage,
 } from '../../lib/investor-life/archive-storage.js';
 import {
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+} from '../../lib/investor-life/avatar-birth-core.js';
+import {
   DEFAULT_AVATAR_CUSTOMIZATION,
   deriveSeedAvatar,
   sanitizeAvatarCustomization,
   sanitizeCustomCharacterName,
-  UNIFORM_BABY_FACE,
-  UNIFORM_BABY_HAIR,
-  type AvatarCustomization,
-} from '../../lib/investor-life/avatar-diorama.js';
+} from '../../lib/investor-life/avatar-catalog.js';
+import type { AvatarCustomization } from '../../lib/investor-life/types.js';
 import { deriveCharacterName } from '../../lib/investor-life/birth.js';
 import {
   createBirthPreview,

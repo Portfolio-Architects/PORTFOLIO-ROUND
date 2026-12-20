@@ -4,6 +4,7 @@ import {
   fetchListedCompanyDetail,
   fetchPublishedBriefingBySlug,
 } from '../src/lib/queries/details.js';
+import { fetchUnifiedPublishedFeed } from '../src/lib/queries/feed.js';
 
 describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 11)', () => {
   it('returns published briefing with dual entities & hides draft or nonexistent slugs', async () => {
@@ -26,8 +27,18 @@ describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 
       );
       expect(draft).toBeNull();
 
-      // Missing slug returns null (404)
+      // Missing or blank slug returns null (404)
       expect(await fetchPublishedBriefingBySlug(db, 'does-not-exist')).toBeNull();
+      expect(await fetchPublishedBriefingBySlug(db, '   ')).toBeNull();
+
+      // Deactivating a company excludes it from briefing edges & company chips (RSI Cycle 26)
+      await db.prepare("UPDATE companies SET is_active = 0 WHERE id = 'kr-005930'").run();
+      const dellAfterDeactivate = await fetchPublishedBriefingBySlug(
+        db,
+        'dell-ai-server-margin-squeeze-memory-pricing-power',
+      );
+      expect(dellAfterDeactivate?.edges.some((e) => e.companyId === 'kr-005930')).toBe(false);
+      expect(dellAfterDeactivate?.companies.some((c) => c.id === 'kr-005930')).toBe(false);
     } finally {
       db.close();
     }
@@ -118,6 +129,126 @@ describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 
       expect(child?.parentBriefing?.slug).toBe(parentSlug);
       expect(child?.parentBriefing?.title).toBe(parentBefore!.title);
       expect(child?.relatedBriefings.some((r) => r.slug === parentSlug)).toBe(false);
+
+      // Self-referencing parent_briefing_id is neutralized in both detail and unified feed queries (RSI Cycle 45)
+      await db
+        .prepare('UPDATE briefings SET parent_briefing_id = id WHERE id = ?')
+        .bind(parentBefore!.id)
+        .run();
+      const selfRefDetail = await fetchPublishedBriefingBySlug(db, parentSlug);
+      expect(selfRefDetail?.parentBriefing).toBeNull();
+      expect(selfRefDetail?.followupBriefings.some((fb) => fb.id === parentBefore!.id)).toBe(false);
+      const feedAfter = await fetchUnifiedPublishedFeed(db);
+      const feedSelfRef = feedAfter.find(
+        (item) => item.kind === 'briefing' && item.id === parentBefore!.id,
+      );
+      expect(feedSelfRef?.kind === 'briefing' ? feedSelfRef.parentBriefing : 'missing').toBeNull();
+
+      // Null or blank non_obvious_score must default to 4 (not Number(null) === 0 -> clamped 1) (RSI Cycle 58)
+      const nullScoreRow = {
+        id: 'brf-null-score',
+        slug: 'null-score-slug',
+        title: '테스트',
+        sector_code: 'semiconductor_ai',
+        signal_type: 'contrarian',
+        market_scope: 'US_KR',
+        source_name: 'SEC',
+        source_url: 'https://example.com',
+        source_fact_summary: '',
+        surface_news: '표면',
+        hidden_mechanism: '이면',
+        second_order_impact: '영향',
+        counter_scenario: '반대',
+        non_obvious_score: null,
+        editor_note: '',
+        is_pinned: 0,
+        published_at: '2026-12-20T00:00:00Z',
+        updated_at: '2026-12-20T00:00:00Z',
+        summary: '요약',
+        body_markdown: '본문',
+        cover_image_url: '',
+        thesis_status: 'watching',
+        confidence_pct: null,
+        followup_logs_json: '[]',
+        checkpoints_json: '[]',
+        parent_briefing_id: null,
+      };
+      const makeFakeStmt = (rows: Record<string, unknown>[], firstRow: Record<string, unknown> | null) => ({
+        bind: () => makeFakeStmt(rows, firstRow),
+        first: async () => firstRow,
+        all: async () => ({ results: rows }),
+        run: async () => ({ success: true }),
+      });
+      const mockDb = {
+        prepare: (sql: string) =>
+          sql.includes('WHERE slug = ?')
+            ? makeFakeStmt([], nullScoreRow)
+            : sql.includes('FROM briefings b')
+              ? makeFakeStmt([{ ...nullScoreRow, non_obvious_score: '' }], null)
+              : makeFakeStmt([], null),
+        exec: async () => ({}),
+        batch: async () => [],
+      } as unknown as Parameters<typeof fetchPublishedBriefingBySlug>[0];
+
+      const detailNullScore = await fetchPublishedBriefingBySlug(mockDb, 'null-score-slug');
+      expect(detailNullScore?.nonObviousScore).toBe(4);
+      const feedBlankScore = await fetchUnifiedPublishedFeed(mockDb);
+      expect(feedBlankScore[0]?.kind === 'briefing' ? feedBlankScore[0].nonObviousScore : -1).toBe(4);
+
+      // RSI Cycle 79: fetchPublishedBriefingBySlug sanitizes coverImageUrl & sourceUrl and rejects control-char slugs/tickers
+      const unsafeUrlRow = {
+        ...nullScoreRow,
+        slug: 'unsafe-urls-slug',
+        cover_image_url: 'javascript:alert(1)',
+        source_url: 'javascript:alert(2)',
+      };
+      const unsafeMockDb = {
+        prepare: (sql: string) =>
+          sql.includes('WHERE slug = ?') ? makeFakeStmt([], unsafeUrlRow) : makeFakeStmt([], null),
+        exec: async () => ({}),
+        batch: async () => [],
+      } as unknown as Parameters<typeof fetchPublishedBriefingBySlug>[0];
+      const sanitizedDetail = await fetchPublishedBriefingBySlug(unsafeMockDb, 'unsafe-urls-slug');
+      expect(sanitizedDetail?.coverImageUrl).toBe('');
+      expect(sanitizedDetail?.sourceUrl).toBe('');
+      expect(await fetchPublishedBriefingBySlug(unsafeMockDb, 'bad\x00slug')).toBeNull();
+      expect(await fetchListedCompanyDetail(db, 'us', 'NV DA')).toBeNull();
+      expect(await fetchListedCompanyDetail(db, 'us', '..')).toBeNull();
+
+      // RSI Cycle 95: reject lone-surrogate slugs/tickers, block boolean/whitespace int coercions,
+      // and normalize full-ISO followup log dates to YYYY-MM-DD
+      expect(await fetchPublishedBriefingBySlug(unsafeMockDb, 'bad-\uD800-slug')).toBeNull();
+      expect(await fetchListedCompanyDetail(db, 'us', 'NV\uDC00DA')).toBeNull();
+      const coercedRow = {
+        ...nullScoreRow,
+        slug: 'coerced-ints-slug',
+        confidence_pct: true,
+        non_obvious_score: false,
+        followup_logs_json: JSON.stringify([
+          { date: '2026-12-18T09:30:00Z', tag: '점검', note: '후속 체크' },
+        ]),
+      };
+      const coercedDb = {
+        prepare: (sql: string) =>
+          sql.includes('WHERE slug = ?')
+            ? makeFakeStmt([], coercedRow)
+            : sql.includes('FROM briefings b')
+              ? makeFakeStmt([{ ...coercedRow, confidence_pct: '   ' }], null)
+              : makeFakeStmt([], null),
+        exec: async () => ({}),
+        batch: async () => [],
+      } as unknown as Parameters<typeof fetchPublishedBriefingBySlug>[0];
+      const coercedDetail = await fetchPublishedBriefingBySlug(coercedDb, 'coerced-ints-slug');
+      expect(coercedDetail?.confidencePct).toBeNull();
+      expect(coercedDetail?.nonObviousScore).toBe(4);
+      expect(coercedDetail?.latestFollowupDate).toBe('2026-12-18');
+      const coercedFeed = await fetchUnifiedPublishedFeed(coercedDb);
+      const coercedFeedItem = coercedFeed[0];
+      expect(coercedFeedItem?.kind === 'briefing' ? coercedFeedItem.confidencePct : -1).toBeNull();
+      expect(coercedFeedItem?.kind === 'briefing' ? coercedFeedItem.nonObviousScore : -1).toBe(4);
+      expect(coercedFeedItem?.kind === 'briefing' ? coercedFeedItem.latestFollowupDate : null).toBe(
+        '2026-12-18',
+      );
     } finally {
       db.close();
     }

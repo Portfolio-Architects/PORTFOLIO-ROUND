@@ -22,16 +22,18 @@ export interface PatternRuleSpec {
 const EXTRA_CUSHION_OR_FILLER_RE = /단단히|너무|놓고\s*보면,/;
 const RAW_MARKDOWN_PUNCT_PARTICLE_RE =
   /[)%'"’”\].,!?]\*\*(?:까지|부터|처럼|에서|으로|이나|보다|조차|마저|[이가은는을를에도로와과의만])/;
-const RAW_MARKDOWN_SPACED_RE = /\*\*\s+[^*\n]+\*\*|\*\*[^*\n]+\s+\*\*/;
+const RAW_MARKDOWN_SPACED_RE = /\*\*\s+[^*\r\n]+\*\*|\*\*[^*\r\n]+\s+\*\*/;
 const VERBOSE_SUBHEADING_RE =
   /(?:내려온\s*이유|어떻게\s*갈리나|비교해보면|뭐가\s*다른지|한\s*이유|\s+(?:구조|의미|정리|현황|배경|전망))[?]?$/;
 export const LENGTH_REASON_HINT_RE = /(?:압축|간결|줄임|줄이|짧게|호흡|군더더기|장황|요약|단순)/;
 
 function hasCushionOrPadding(text: string): boolean {
+  if (typeof text !== 'string') return false;
   return hasRedundantStatPadding(text) || EXTRA_CUSHION_OR_FILLER_RE.test(text);
 }
 
 export function hasBrokenRawMarkdown(text: string): boolean {
+  if (typeof text !== 'string') return false;
   if (RAW_MARKDOWN_PUNCT_PARTICLE_RE.test(text) || RAW_MARKDOWN_SPACED_RE.test(text)) {
     return true;
   }
@@ -134,7 +136,11 @@ export const EDIT_DIFF_PATTERNS: readonly PatternRuleSpec[] = [
     statement: '소제목의 긴 설명·질문 꼬리를 덜어내고 핵심 주제와 숫자 중심 초단문 명사구로 압축한다.',
     inferredReason: '긴 설명형 소제목을 핵심 명사구로 압축함.',
     test: (b, a, axis) =>
-      axis === 'subheadings' && VERBOSE_SUBHEADING_RE.test(b) && !VERBOSE_SUBHEADING_RE.test(a),
+      axis === 'subheadings' &&
+      typeof b === 'string' &&
+      typeof a === 'string' &&
+      VERBOSE_SUBHEADING_RE.test(b) &&
+      !VERBOSE_SUBHEADING_RE.test(a),
   },
   {
     patternKey: 'compress_verbose_subheading',
@@ -143,7 +149,11 @@ export const EDIT_DIFF_PATTERNS: readonly PatternRuleSpec[] = [
     statement: '소제목의 긴 설명·질문 꼬리를 덜어내고 핵심 주제와 숫자 중심 초단문 명사구로 압축한다.',
     inferredReason: '긴 설명형 소제목을 핵심 명사구로 압축함.',
     test: (b, a, axis) =>
-      axis === 'subheadings' && b.length >= 16 && a.length <= Math.floor(b.length * 0.72),
+      axis === 'subheadings' &&
+      typeof b === 'string' &&
+      typeof a === 'string' &&
+      b.length >= 16 &&
+      a.length <= Math.floor(b.length * 0.72),
   },
   {
     patternKey: 'tighten_concise_prose',
@@ -153,6 +163,8 @@ export const EDIT_DIFF_PATTERNS: readonly PatternRuleSpec[] = [
     inferredReason: '군더더기 수식과 긴 절을 줄여 짧은 호흡으로 압축함.',
     test: (b, a, axis) =>
       (axis === 'summary' || axis === 'body_style') &&
+      typeof b === 'string' &&
+      typeof a === 'string' &&
       b.length >= 28 &&
       a.length >= 8 &&
       a.length <= Math.floor(b.length * 0.78),

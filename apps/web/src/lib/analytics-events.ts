@@ -52,7 +52,7 @@ const VALID_GA4_EVENT_NAME_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const MAX_GA4_STRING_LEN = 100;
 
 function isLocalOrPreviewHost(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   return (
     !normalized ||
     normalized === 'localhost' ||
@@ -74,7 +74,7 @@ function isOwnerIgnored(): boolean {
 function sanitizeEventParams(
   params?: Ga4EventParams,
 ): Record<string, string | number> | undefined {
-  if (!params) return undefined;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined;
   const cleaned: Record<string, string | number> = {};
   let count = 0;
   for (const [key, value] of Object.entries(params)) {
@@ -84,12 +84,21 @@ function sanitizeEventParams(
       count += 1;
     } else if (typeof value === 'number') {
       if (!Number.isFinite(value)) continue;
-      cleaned[key] = value;
+      cleaned[key] = value === 0 ? 0 : value;
       count += 1;
     } else if (typeof value === 'string') {
       const trimmed = value.trim();
       if (!trimmed) continue;
-      cleaned[key] = trimmed.slice(0, MAX_GA4_STRING_LEN);
+      let clipped = trimmed.slice(0, MAX_GA4_STRING_LEN);
+      if (
+        clipped.length > 0 &&
+        clipped.charCodeAt(clipped.length - 1) >= 0xd800 &&
+        clipped.charCodeAt(clipped.length - 1) <= 0xdbff
+      ) {
+        clipped = clipped.slice(0, -1);
+      }
+      if (!clipped) continue;
+      cleaned[key] = clipped;
       count += 1;
     }
   }
@@ -102,7 +111,7 @@ function sanitizeEventParams(
  */
 export function trackGa4Event(eventName: string, params?: Ga4EventParams): boolean {
   if (typeof window === 'undefined') return false;
-  if (!VALID_GA4_EVENT_NAME_RE.test(eventName)) return false;
+  if (typeof eventName !== 'string' || !VALID_GA4_EVENT_NAME_RE.test(eventName)) return false;
 
   try {
     const hostname = window.location?.hostname ?? '';
@@ -125,10 +134,12 @@ export function trackGa4Event(eventName: string, params?: Ga4EventParams): boole
 
 export function toBirthDecade(birthYear: number): number {
   if (!Number.isFinite(birthYear)) return 0;
-  return Math.floor(birthYear / 10) * 10;
+  const decade = Math.floor(birthYear / 10) * 10;
+  return decade === 0 ? 0 : decade;
 }
 
 export function toTopPercentileBand(topPercentile: number): TopPercentileBand {
+  if (!Number.isFinite(topPercentile)) return 'bottom_50';
   if (topPercentile <= 10) return 'top_10';
   if (topPercentile <= 25) return 'top_25';
   if (topPercentile <= 50) return 'top_50';
@@ -204,9 +215,9 @@ export function trackLifePlayStart(params: {
     birth_tier: params.birthTier,
     birth_decade: toBirthDecade(params.birthYear),
     birth_region: params.birthRegion,
-    is_replay: params.isReplay ? 1 : 0,
-    from_seed: params.fromSeed ? 1 : 0,
-    ...(params.fromChallenge !== undefined ? { from_challenge: params.fromChallenge ? 1 : 0 } : {}),
+    is_replay: params.isReplay,
+    from_seed: params.fromSeed,
+    from_challenge: params.fromChallenge,
   });
 }
 
@@ -260,8 +271,8 @@ export function trackLifeComplete(params: {
     wealth_band: params.wealthBand,
     life_axis: params.lifeAxis,
     top_percentile_band: toTopPercentileBand(params.estimatedTopPercentile),
-    ...(params.fromChallenge !== undefined ? { from_challenge: params.fromChallenge ? 1 : 0 } : {}),
-    ...(params.challengeOutcome ? { challenge_outcome: params.challengeOutcome } : {}),
+    from_challenge: params.fromChallenge,
+    challenge_outcome: params.challengeOutcome,
   });
 }
 
@@ -304,9 +315,7 @@ export function trackLifeShare(params: {
     item_id: params.lifeAxis,
     birth_tier: params.birthTier,
     wealth_band: params.wealthBand,
-    ...(params.hasChallengeLink !== undefined
-      ? { has_challenge_link: params.hasChallengeLink ? 1 : 0 }
-      : {}),
+    has_challenge_link: params.hasChallengeLink,
   });
 }
 
@@ -318,7 +327,7 @@ export function trackToolFirstInteract(
   return trackGa4Event('tool_first_interact', {
     tool_id: toolId,
     trigger,
-    ...(options?.fromShare !== undefined ? { from_share: options.fromShare ? 1 : 0 } : {}),
+    from_share: options?.fromShare,
   });
 }
 
@@ -333,7 +342,7 @@ export function trackToolOptionSelect(params: {
     tool_id: params.toolId,
     option_group: params.optionGroup,
     option_value: params.optionValue,
-    enabled: params.enabled === undefined ? undefined : params.enabled ? 1 : 0,
+    enabled: params.enabled,
     mode: params.mode,
   });
 }
@@ -367,9 +376,7 @@ export function trackToolShare(params: {
     item_id: params.toolId,
     grade: params.grade,
     strategy_code: params.strategyCode,
-    ...(params.hasChallengeLink !== undefined
-      ? { has_challenge_link: params.hasChallengeLink ? 1 : 0 }
-      : {}),
+    has_challenge_link: params.hasChallengeLink,
   });
 }
 

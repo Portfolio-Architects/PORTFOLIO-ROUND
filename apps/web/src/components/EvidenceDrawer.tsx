@@ -162,7 +162,7 @@ export function EvidenceDrawer({
                 {edge.briefingSlug && edge.briefingTitle ? (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <a
-                      href={`/briefings/${edge.briefingSlug}`}
+                      href={`/briefings/${encodeURIComponent(edge.briefingSlug)}`}
                       className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-current"
                     >
                       브리핑 보기: {edge.briefingTitle}
@@ -199,7 +199,7 @@ export function EvidenceDrawer({
             {relatedColumns.map((col) => (
               <a
                 key={col.columnId}
-                href={`/columns/${col.slug}`}
+                href={`/columns/${encodeURIComponent(col.slug)}`}
                 className="block py-2.5 transition-colors duration-150 hover:text-[var(--accent-ink)]"
               >
                 <div className="text-xs font-bold text-[var(--ink-primary)]">{col.title}</div>

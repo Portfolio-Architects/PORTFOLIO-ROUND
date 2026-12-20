@@ -38,13 +38,13 @@ const SYMMETRIC_WRAPPER_RULES: ReadonlyArray<{
     kind: 'underline',
     tokenLen: 2,
     prefixCheck: (raw, i) => raw[i] === '=' && raw[i + 1] === '=' && raw[i + 2] !== '=',
-    regex: /^==(?=\S)((?:(?!==)[^\n])*?\S)==(?!=)/,
+    regex: /^==(?=\S)((?:(?!==)[^\r\n])*?\S)==(?!=)/,
   },
   {
     kind: 'strong',
     tokenLen: 2,
     prefixCheck: (raw, i) => raw[i] === '*' && raw[i + 1] === '*' && raw[i + 2] !== '*',
-    regex: /^\*\*(?=\S)((?:(?!\*\*)[^\n])*?\S)\*\*(?!\*)/,
+    regex: /^\*\*(?=\S)((?:(?!\*\*)[^\r\n])*?\S)\*\*(?!\*)/,
   },
   {
     kind: 'del',
@@ -56,7 +56,7 @@ const SYMMETRIC_WRAPPER_RULES: ReadonlyArray<{
     kind: 'em',
     tokenLen: 1,
     prefixCheck: (raw, i) => raw[i] === '*' && raw[i + 1] !== '*',
-    regex: /^\*(?=\S)((?:(?!\*)[^\n])*?\S)\*(?!\*)/,
+    regex: /^\*(?=\S)((?:(?!\*)[^\r\n])*?\S)\*(?!\*)/,
   },
 ];
 
@@ -65,6 +65,9 @@ const SYMMETRIC_WRAPPER_RULES: ReadonlyArray<{
  * Supports editorialMarked extensions: ==underline==, **bold**, ~~del~~, *em*, `code`, [label](url), <br>, and escapes.
  */
 export function buildInlinePlainMap(raw: string): InlinePlainMap {
+  if (typeof raw !== 'string') {
+    return { plain: '', charRawStart: [], charRawEnd: [], wrappers: [] };
+  }
   let plain = '';
   const charRawStart: number[] = [];
   const charRawEnd: number[] = [];
@@ -82,7 +85,7 @@ export function buildInlinePlainMap(raw: string): InlinePlainMap {
       const slice = raw.slice(i, endIdx);
 
       // Strip leading blockquote marker after newline inside multi-line blockquote
-      if (i > startIdx && raw[i - 1] === '\n') {
+      if (i > startIdx && (raw[i - 1] === '\n' || raw[i - 1] === '\r')) {
         const bqPrefix = /^[ \t]*>[ \t]?/.exec(slice);
         if (bqPrefix) {
           i += bqPrefix[0].length;
@@ -105,24 +108,39 @@ export function buildInlinePlainMap(raw: string): InlinePlainMap {
         continue;
       }
 
-      // 3. Inline code `...`
+      // 3. Inline code `...` or ``...`` (CommonMark multi-backtick code spans)
       if (raw[i] === '`') {
-        const closeIdx = raw.indexOf('`', i + 1);
-        if (closeIdx !== -1 && closeIdx < endIdx && !raw.slice(i + 1, closeIdx).includes('\n')) {
+        let tickLen = 1;
+        while (i + tickLen < endIdx && raw[i + tickLen] === '`') tickLen += 1;
+        const openEnd = i + tickLen;
+        let searchFrom = openEnd;
+        let closeIdx = -1;
+        while (searchFrom < endIdx) {
+          const hit = raw.indexOf('`', searchFrom);
+          if (hit === -1 || hit >= endIdx) break;
+          let runLen = 1;
+          while (hit + runLen < endIdx && raw[hit + runLen] === '`') runLen += 1;
+          if (runLen === tickLen) {
+            closeIdx = hit;
+            break;
+          }
+          searchFrom = hit + runLen;
+        }
+        if (closeIdx !== -1 && !/[\r\n]/.test(raw.slice(openEnd, closeIdx))) {
           const pStart = plain.length;
-          for (let k = i + 1; k < closeIdx; k += 1) {
+          for (let k = openEnd; k < closeIdx; k += 1) {
             pushChar(raw[k]!, k, k + 1);
           }
           wrappers.push({
             kind: 'code',
             openStart: i,
-            openEnd: i + 1,
+            openEnd,
             closeStart: closeIdx,
-            closeEnd: closeIdx + 1,
+            closeEnd: closeIdx + tickLen,
             plainStart: pStart,
             plainEnd: plain.length,
           });
-          i = closeIdx + 1;
+          i = closeIdx + tickLen;
           continue;
         }
       }
@@ -191,7 +209,7 @@ export function buildInlinePlainMap(raw: string): InlinePlainMap {
         i += 2;
         continue;
       }
-      if (raw[i] === '\n') {
+      if (raw[i] === '\n' || raw[i] === '\r') {
         pushChar(' ', i, i + 1);
         i += 1;
         continue;
@@ -217,9 +235,13 @@ export function alignRangeToPlainMap(
   domEnd: number,
   selectedText: string,
 ): { plainStart: number; plainEnd: number } | null {
-  const safeStart = Math.max(0, Math.min(domBlockText.length, domStart));
-  const safeEnd = Math.max(safeStart, Math.min(domBlockText.length, domEnd));
-  if (safeEnd <= safeStart && !selectedText.trim()) return null;
+  if (typeof mapPlain !== 'string' || typeof domBlockText !== 'string') return null;
+  const safeSelectedText = typeof selectedText === 'string' ? selectedText : '';
+  const rawStartNum = Number.isFinite(domStart) ? domStart : 0;
+  const rawEndNum = Number.isFinite(domEnd) ? domEnd : rawStartNum;
+  const safeStart = Math.max(0, Math.min(domBlockText.length, rawStartNum));
+  const safeEnd = Math.max(safeStart, Math.min(domBlockText.length, rawEndNum));
+  if (safeEnd <= safeStart && !safeSelectedText.trim()) return null;
 
   const buildNorm = (str: string) => {
     let norm = '';
@@ -251,8 +273,8 @@ export function alignRangeToPlainMap(
   // Fast exact normalized match (common 99% path)
   if (domNorm.norm === mapNorm.norm && domNorm.norm.length > 0) {
     let nStart = domNorm.origStart.findIndex((_, idx) => domNorm.origEnd[idx]! > safeStart);
-    if (nStart === -1) nStart = 0;
-    let nEnd = domNorm.norm.length;
+    if (nStart === -1) nStart = domNorm.norm.length;
+    let nEnd = 0;
     for (let idx = domNorm.norm.length - 1; idx >= 0; idx -= 1) {
       if (domNorm.origStart[idx]! < safeEnd) {
         nEnd = idx + 1;
@@ -268,7 +290,7 @@ export function alignRangeToPlainMap(
   }
 
   // Fallback: locate normalized `selectedText` closest to the relative offset ratio
-  const normSelected = normalizePlainForMatch(selectedText);
+  const normSelected = normalizePlainForMatch(safeSelectedText);
   if (!normSelected) return null;
 
   const targetRatio = domBlockText.length > 0 ? safeStart / domBlockText.length : 0;
@@ -310,8 +332,10 @@ export function mapPlainRangeToMarkdownRange(
   const map = buildInlinePlainMap(rawMarkdown);
   if (map.plain.length === 0) return null;
 
-  let pStart = Math.max(0, Math.min(map.plain.length, plainStart));
-  let pEnd = Math.max(pStart, Math.min(map.plain.length, plainEnd));
+  const startArg = Number.isFinite(plainStart) ? plainStart : 0;
+  const endArg = Number.isFinite(plainEnd) ? plainEnd : startArg;
+  let pStart = Math.max(0, Math.min(map.plain.length, startArg));
+  let pEnd = Math.max(pStart, Math.min(map.plain.length, endArg));
 
   while (pStart < pEnd && /\s/.test(map.plain[pStart]!)) pStart += 1;
   while (pEnd > pStart && /\s/.test(map.plain[pEnd - 1]!)) pEnd -= 1;

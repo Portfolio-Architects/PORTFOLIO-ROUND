@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { extractJsonString } from '../investor-life-improve/proposer.js';
-import { resolveRepoRoot } from './budgets.js';
+import { extractJsonString } from '../../packages/pipeline/src/ai/llm-client.js';
+import {
+  isValidGeminiModelName,
+  resolvePositiveTimeoutMs,
+  sliceUtf16Safe,
+} from '../../packages/pipeline/src/filter/url-safety.js';
+import { resolveRepoRoot, writeFileAtomicUtf8 } from './budgets.js';
 import { getEngineeringReportsDir } from './evaluator.js';
 import { formatAppTasteForPrompt } from './taste.js';
 import {
@@ -66,9 +71,12 @@ export function buildAppProposalPrompts(ctx: ProposeAppImprovementContext): {
     .filter(Boolean)
     .join('\n');
 
+  const allBottlenecks: readonly EngineeringBottleneck[] = Array.isArray(ctx.report.topBottlenecks)
+    ? ctx.report.topBottlenecks
+    : [];
   const filteredBottlenecks = ctx.targetDomain
-    ? ctx.report.topBottlenecks.filter((b) => b.domain === ctx.targetDomain)
-    : ctx.report.topBottlenecks;
+    ? allBottlenecks.filter((b) => b.domain === ctx.targetDomain)
+    : allBottlenecks;
 
   const compactContext = {
     generatedAt: ctx.report.generatedAt,
@@ -79,7 +87,7 @@ export function buildAppProposalPrompts(ctx: ProposeAppImprovementContext): {
     topBottlenecks:
       filteredBottlenecks.length > 0
         ? filteredBottlenecks.slice(0, 6)
-        : ctx.report.topBottlenecks.slice(0, 6),
+        : allBottlenecks.slice(0, 6),
     bundleSummary: {
       available: ctx.report.bundle.available,
       totalClientJsGzipKb: Number((ctx.report.bundle.totalClientJsGzipBytes / 1024).toFixed(1)),
@@ -115,7 +123,7 @@ export function buildAppProposalPrompts(ctx: ProposeAppImprovementContext): {
     JSON.stringify(compactContext, null, 2),
   ];
 
-  if (ctx.previousFailures && ctx.previousFailures.length > 0) {
+  if (Array.isArray(ctx.previousFailures) && ctx.previousFailures.length > 0) {
     userParts.push(
       '',
       '[직전 제안 실패 사유]',
@@ -135,11 +143,16 @@ export function buildAppProposalPrompts(ctx: ProposeAppImprovementContext): {
  */
 export class DeterministicAppProposer implements AppProposalProposer {
   async propose(ctx: ProposeAppImprovementContext): Promise<ProposeAppImprovementResult> {
-    const candidates: EngineeringBottleneck[] = ctx.targetDomain
-      ? ctx.report.topBottlenecks.filter((b) => b.domain === ctx.targetDomain)
-      : ctx.report.topBottlenecks;
+    const allBottlenecks: readonly EngineeringBottleneck[] = Array.isArray(
+      ctx.report?.topBottlenecks,
+    )
+      ? ctx.report.topBottlenecks
+      : [];
+    const candidates: readonly EngineeringBottleneck[] = ctx.targetDomain
+      ? allBottlenecks.filter((b) => b.domain === ctx.targetDomain)
+      : allBottlenecks;
 
-    const selected = (candidates.length > 0 ? candidates : ctx.report.topBottlenecks).slice(0, 3);
+    const selected = (candidates.length > 0 ? candidates : allBottlenecks).slice(0, 3);
 
     if (selected.length === 0) {
       const proposal = AppImprovementProposalSchema.parse({
@@ -183,24 +196,26 @@ export class DeterministicAppProposer implements AppProposalProposer {
     const targetAxes = [...new Set(focusList.map((b) => b.axis))].slice(0, 4);
 
     const proposal = AppImprovementProposalSchema.parse({
-      cycleGoal: `${APP_DOMAIN_LABELS[targetDomain]} 핵심 병목 해소 (${primary.title})`.slice(0, 200),
+      cycleGoal: sliceUtf16Safe(`${APP_DOMAIN_LABELS[targetDomain]} 핵심 병목 해소 (${primary.title})`, 200),
       targetDomain,
       targetAxes,
       bottleneckIds: focusList.map((b) => b.id),
-      rationale: focusList
-        .map((b) =>
-          b.evidence && b.evidence !== b.metric
-            ? `[${b.severity}] ${b.title}: ${b.metric} (${b.evidence})`
-            : `[${b.severity}] ${b.title}: ${b.metric}`,
-        )
-        .join(' / ')
-        .slice(0, 780),
+      rationale: sliceUtf16Safe(
+        focusList
+          .map((b) =>
+            b.evidence && b.evidence !== b.metric
+              ? `[${b.severity}] ${b.title}: ${b.metric} (${b.evidence})`
+              : `[${b.severity}] ${b.title}: ${b.metric}`,
+          )
+          .join(' / '),
+        780,
+      ),
       expectedMetricDeltas: focusList.map((b) =>
-        `${b.title} 해소 (${b.metric} -> 정상 기준 충족)`.slice(0, 200),
+        sliceUtf16Safe(`${b.title} 해소 (${b.metric} -> 정상 기준 충족)`, 200),
       ),
       steps: focusList.map((b, idx) => ({
         step: idx + 1,
-        action: b.recommendedAction.slice(0, 290),
+        action: sliceUtf16Safe(b.recommendedAction, 290),
         targetFiles: b.targetFiles.length > 0 ? b.targetFiles.slice(0, 10) : ['apps/web/package.json'],
         verification: 'npm run rsi:app -- --verify --offline',
       })),
@@ -237,6 +252,126 @@ class AppProposerQuotaError extends Error {
   }
 }
 
+const MAX_PROPOSER_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_PROPOSER_ERROR_BYTES = 16 * 1024;
+
+function hasLoneSurrogate(input: string): boolean {
+  if (typeof input !== 'string') return false;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sliceUtf8BytesSafe(input: string, maxBytes: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) return '';
+  const limit = Math.floor(maxBytes);
+  if (Buffer.byteLength(input, 'utf-8') <= limit) return input;
+  let bytes = 0;
+  let endIdx = 0;
+  for (const ch of input) {
+    const chBytes = Buffer.byteLength(ch, 'utf-8');
+    if (bytes + chBytes > limit) break;
+    bytes += chBytes;
+    endIdx += ch.length;
+  }
+  return input.slice(0, endIdx);
+}
+
+function trimIncompleteUtf8Tail(buf: Uint8Array): Uint8Array {
+  let end = buf.byteLength;
+  let contCount = 0;
+  while (end > 0 && contCount < 3 && (buf[end - 1]! & 0xc0) === 0x80) {
+    end -= 1;
+    contCount += 1;
+  }
+  if (end === 0) return buf;
+  const lead = buf[end - 1]!;
+  let expectedLen: number;
+  if ((lead & 0x80) === 0) expectedLen = 1;
+  else if ((lead & 0xe0) === 0xc0) expectedLen = 2;
+  else if ((lead & 0xf0) === 0xe0) expectedLen = 3;
+  else if ((lead & 0xf8) === 0xf0) expectedLen = 4;
+  else return buf.subarray(0, end - 1);
+  const actualLen = buf.byteLength - (end - 1);
+  return actualLen < expectedLen ? buf.subarray(0, end - 1) : buf;
+}
+
+function redactSecret(text: string, secret: string): string {
+  const safeText = typeof text === 'string' ? text : String(text ?? '');
+  let out = safeText
+    .replace(/(Authorization\s*:\s*Bearer\s+)[^\s"',;]+/gi, '$1***')
+    .replace(/(x-goog-api-key\s*:\s*)[^\s"',;]+/gi, '$1***')
+    .replace(/(key=)[^&\s"'`]+/gi, '$1***');
+  if (typeof secret !== 'string' || secret.length < 6) return out;
+  out = out.split(secret).join('***');
+  try {
+    const encoded = encodeURIComponent(secret);
+    if (encoded !== secret) out = out.split(encoded).join('***');
+  } catch {
+    // Ignore lone-surrogate URIError while keeping raw secret redacted
+  }
+  return out;
+}
+
+async function readResponseBounded(res: Response, maxBytes: number): Promise<string> {
+  if (!res) return '';
+  if (res.body && res.body.locked) {
+    throw new Error('Response body stream is already locked');
+  }
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    await res.body?.cancel().catch(() => {});
+    return '';
+  }
+  const limit = Math.floor(maxBytes);
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const text = await res.text();
+    return sliceUtf8BytesSafe(text, limit);
+  }
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let truncated = false;
+  try {
+    reader = res.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const remaining = limit - total;
+      if (remaining <= 0) {
+        truncated = true;
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      if (value.byteLength > remaining) {
+        chunks.push(value.subarray(0, remaining));
+        total += remaining;
+        truncated = true;
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader?.releaseLock();
+  }
+  const combined = Buffer.concat(
+    chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)),
+  );
+  const finalBuf = truncated ? trimIncompleteUtf8Tail(combined) : combined;
+  return Buffer.from(finalBuf.buffer, finalBuf.byteOffset, finalBuf.byteLength).toString('utf-8');
+}
+
 export class GeminiWithWorkersAiAppProposer implements AppProposalProposer {
   private readonly geminiApiKey: string;
   private readonly geminiModel: string;
@@ -249,17 +384,22 @@ export class GeminiWithWorkersAiAppProposer implements AppProposalProposer {
   private readonly deterministic = new DeterministicAppProposer();
 
   constructor(config: AppLlmProposerConfig = {}) {
-    this.geminiApiKey = config.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '';
-    this.geminiModel = config.geminiModel ?? process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
-    this.cfAccountId = config.cloudflareAccountId ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? '';
-    this.cfToken =
-      config.cloudflareWorkersAiToken ?? process.env.CLOUDFLARE_WORKERS_AI_TOKEN ?? '';
+    this.geminiApiKey = (config.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
+    this.geminiModel = (config.geminiModel ?? process.env.GEMINI_MODEL ?? '').trim() || 'gemini-2.5-flash';
+    this.cfAccountId = (config.cloudflareAccountId ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? '').trim();
+    this.cfToken = (
+      config.cloudflareWorkersAiToken ??
+      process.env.CLOUDFLARE_WORKERS_AI_TOKEN ??
+      ''
+    ).trim();
     this.cfModel =
-      config.cloudflareWorkersAiModel ??
-      process.env.CLOUDFLARE_WORKERS_AI_MODEL ??
-      '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+      (
+        config.cloudflareWorkersAiModel ??
+        process.env.CLOUDFLARE_WORKERS_AI_MODEL ??
+        ''
+      ).trim() || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
     this.fetchFn = config.fetchFn ?? fetch;
-    this.timeoutMs = config.timeoutMs ?? 45_000;
+    this.timeoutMs = resolvePositiveTimeoutMs(config.timeoutMs, 45_000, 300_000);
     this.allowDeterministicFallback = config.allowDeterministicFallback ?? true;
   }
 
@@ -267,12 +407,21 @@ export class GeminiWithWorkersAiAppProposer implements AppProposalProposer {
     systemPrompt: string,
     userPrompt: string,
   ): Promise<AppImprovementProposal> {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiModel)}:generateContent?key=${encodeURIComponent(this.geminiApiKey)}`;
+    if (/[\r\n\0]/.test(this.geminiApiKey)) {
+      throw new Error('Invalid Gemini API key: control characters are not allowed');
+    }
+    if (!isValidGeminiModelName(this.geminiModel)) {
+      throw new Error(`Invalid Gemini model identifier: ${this.geminiModel}`);
+    }
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiModel)}:generateContent`;
     let res: Response;
     try {
       res = await this.fetchFn(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': this.geminiApiKey,
+        },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -285,32 +434,36 @@ export class GeminiWithWorkersAiAppProposer implements AppProposalProposer {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactSecret(err instanceof Error ? err.message : String(err), this.geminiApiKey);
       throw new AppProposerQuotaError(`Gemini network/timeout error: ${msg}`, 504);
     }
 
     if ([408, 429, 500, 502, 503, 504].includes(res.status)) {
+      await res.body?.cancel().catch(() => {});
       throw new AppProposerQuotaError(`Gemini HTTP ${res.status}`, res.status);
     }
     if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Gemini API error (${res.status}): ${body.slice(0, 300)}`);
+      const body = await readResponseBounded(res, MAX_PROPOSER_ERROR_BYTES);
+      throw new Error(
+        `Gemini API error (${res.status}): ${sliceUtf16Safe(redactSecret(body, this.geminiApiKey), 300)}`,
+      );
     }
 
-    const json = (await res.json()) as {
+    const json = JSON.parse(await readResponseBounded(res, MAX_PROPOSER_RESPONSE_BYTES)) as {
       candidates?: Array<{
         content?: { parts?: Array<{ text?: string; thought?: boolean }> };
       }>;
-    };
-    const parts = json.candidates?.[0]?.content?.parts ?? [];
+    } | null;
+    const rawParts = json?.candidates?.[0]?.content?.parts;
+    const parts = Array.isArray(rawParts) ? rawParts : [];
     const nonThoughtText = parts
-      .filter((p) => !p.thought && typeof p.text === 'string')
+      .filter((p) => p && typeof p === 'object' && !p.thought && typeof p.text === 'string')
       .map((p) => p.text!)
       .join('');
     const rawText =
       nonThoughtText ||
       parts
-        .filter((p) => typeof p.text === 'string')
+        .filter((p) => p && typeof p === 'object' && typeof p.text === 'string')
         .map((p) => p.text!)
         .join('');
     const parsed = JSON.parse(extractJsonString(rawText));
@@ -326,33 +479,55 @@ export class GeminiWithWorkersAiAppProposer implements AppProposalProposer {
         'Cloudflare Workers AI fallback credentials not configured',
       );
     }
+    if (/[\r\n\0]/.test(this.cfToken) || /[\s\r\n\0]/.test(this.cfAccountId) || hasLoneSurrogate(this.cfAccountId)) {
+      throw new Error('Invalid Cloudflare Workers AI credentials: control characters or malformed account ID');
+    }
+    if (
+      !this.cfModel ||
+      /[\s?#\\%]|^\//u.test(this.cfModel) ||
+      /\p{Cc}/u.test(this.cfModel) ||
+      /\.\./.test(this.cfModel)
+    ) {
+      throw new Error(`Invalid Cloudflare Workers AI model identifier: ${this.cfModel}`);
+    }
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.cfAccountId)}/ai/run/${this.cfModel}`;
-    const res = await this.fetchFn(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.cfToken}`,
-      },
-      body: JSON.stringify({
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.2,
-        max_tokens: 3000,
-      }),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Cloudflare Workers AI error (${res.status}): ${body.slice(0, 300)}`);
+    let res: Response;
+    try {
+      res = await this.fetchFn(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.cfToken}`,
+        },
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.2,
+          max_tokens: 3000,
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (err) {
+      const msg = redactSecret(err instanceof Error ? err.message : String(err), this.cfToken);
+      throw new Error(`Cloudflare Workers AI network/timeout error: ${msg}`, { cause: err });
     }
 
-    const json = (await res.json()) as {
+    if (!res.ok) {
+      const body = await readResponseBounded(res, MAX_PROPOSER_ERROR_BYTES);
+      throw new Error(
+        `Cloudflare Workers AI error (${res.status}): ${sliceUtf16Safe(redactSecret(body, this.cfToken), 300)}`,
+      );
+    }
+
+    const json = JSON.parse(await readResponseBounded(res, MAX_PROPOSER_RESPONSE_BYTES)) as {
       result?: { response?: string | Record<string, unknown> };
-    };
-    const rawResp = json.result?.response;
+    } | null;
+    const rawResp = json?.result?.response;
+    if (rawResp === undefined || rawResp === null || (typeof rawResp === 'string' && !rawResp.trim())) {
+      throw new Error('Cloudflare Workers AI returned empty response payload');
+    }
     const parsed =
       typeof rawResp === 'string' ? JSON.parse(extractJsonString(rawResp)) : rawResp;
     return AppImprovementProposalSchema.parse(parsed);
@@ -466,11 +641,7 @@ export function writeAppProposalFiles(
   const jsonPath = path.join(dir, 'latest-proposal.json');
   const mdPath = path.join(dir, 'latest-proposal.md');
 
-  fs.writeFileSync(
-    jsonPath,
-    `${JSON.stringify({ generatedAt, ...result }, null, 2)}\n`,
-    'utf-8',
-  );
-  fs.writeFileSync(mdPath, formatAppProposalMarkdown(result, generatedAt), 'utf-8');
+  writeFileAtomicUtf8(jsonPath, `${JSON.stringify({ generatedAt, ...result }, null, 2)}\n`);
+  writeFileAtomicUtf8(mdPath, formatAppProposalMarkdown(result, generatedAt));
   return { jsonPath, mdPath };
 }

@@ -69,7 +69,12 @@
           var promptEvent = deferredPrompt;
           deferredPrompt = null;
           setVisible(false);
-          promptEvent.prompt();
+          try {
+            var promptResult = promptEvent.prompt();
+            if (promptResult && typeof promptResult.catch === 'function') {
+              promptResult.catch(function () {});
+            }
+          } catch (e) {}
           if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
             promptEvent.userChoice.catch(function () {});
           }

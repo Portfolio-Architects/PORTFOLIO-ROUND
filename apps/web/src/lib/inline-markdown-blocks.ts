@@ -37,21 +37,31 @@ export interface LineSpan {
 }
 
 export function splitLineSpans(markdown: string): LineSpan[] {
+  if (typeof markdown !== 'string') return [];
   const spans: LineSpan[] = [];
   let pos = 0;
   const len = markdown.length;
   while (pos <= len) {
-    const nlIdx = markdown.indexOf('\n', pos);
-    if (nlIdx === -1) {
-      const end = len;
-      const text = markdown.slice(pos, end);
-      spans.push({ start: pos, end, nextStart: len, text });
+    let brIdx = -1;
+    for (let i = pos; i < len; i += 1) {
+      const ch = markdown[i];
+      if (ch === '\n' || ch === '\r') {
+        brIdx = i;
+        break;
+      }
+    }
+    if (brIdx === -1) {
+      const text = markdown.slice(pos, len);
+      spans.push({ start: pos, end: len, nextStart: len, text });
       break;
     }
-    const end = nlIdx > pos && markdown[nlIdx - 1] === '\r' ? nlIdx - 1 : nlIdx;
-    const text = markdown.slice(pos, end);
-    spans.push({ start: pos, end, nextStart: nlIdx + 1, text });
-    pos = nlIdx + 1;
+    const nextStart =
+      markdown[brIdx] === '\r' && brIdx + 1 < len && markdown[brIdx + 1] === '\n'
+        ? brIdx + 2
+        : brIdx + 1;
+    const text = markdown.slice(pos, brIdx);
+    spans.push({ start: pos, end: brIdx, nextStart, text });
+    pos = nextStart;
     if (pos === len) break;
   }
   return spans;
@@ -79,15 +89,26 @@ function isBlockquoteLine(line: string): RegExpExecArray | null {
   return /^([ \t]*>[ \t]?)(.*)$/.exec(line);
 }
 
-function isFenceOpenLine(line: string): RegExpExecArray | null {
-  return /^```([^\s`]*)[ \t]*$/.exec(line);
+function isFenceOpenLine(
+  line: string,
+): { char: '`' | '~'; len: number; lang: string; hasExtra: boolean } | null {
+  const m = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)(.*)$/.exec(line);
+  if (!m) return null;
+  const marker = m[1]!;
+  const char = marker[0] as '`' | '~';
+  const rest = m[3] ?? '';
+  // CommonMark: backtick info strings cannot contain backticks
+  if (char === '`' && rest.includes('`')) return null;
+  return { char, len: marker.length, lang: (m[2] ?? '').toLowerCase(), hasExtra: rest.trim().length > 0 };
 }
 
-function isFenceCloseLine(line: string): boolean {
-  return /^```[ \t]*$/.test(line);
+function isFenceCloseLine(line: string, char: '`' | '~', minLen: number): boolean {
+  const m = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+  return Boolean(m && m[1]![0] === char && m[1]!.length >= minLen);
 }
 
 export function normalizePlainForMatch(text: string): string {
+  if (typeof text !== 'string') return '';
   return text
     .replace(/\u00a0/g, ' ')
     .replace(/\s+/g, ' ')
@@ -98,7 +119,7 @@ export function normalizePlainForMatch(text: string): string {
  * Splits markdown into source-preserving top-level blocks with exact character offsets.
  */
 export function parseMarkdownBlocks(markdown: string): MarkdownSourceBlock[] {
-  const src = markdown || '';
+  const src = typeof markdown === 'string' ? markdown : '';
   if (!src) return [];
 
   const lines = splitLineSpans(src);
@@ -118,16 +139,18 @@ export function parseMarkdownBlocks(markdown: string): MarkdownSourceBlock[] {
     // 1. Fenced code / ```chart block
     const fenceMatch = isFenceOpenLine(line.text);
     if (fenceMatch) {
-      const lang = (fenceMatch[1] ?? '').toLowerCase();
+      const lang = fenceMatch.lang;
       const start = line.start;
       const bodyStart = line.nextStart;
       let j = i + 1;
       let bodyEnd = src.length;
       let end = src.length;
+      let closed = false;
       while (j < lines.length) {
-        if (isFenceCloseLine(lines[j]!.text)) {
+        if (isFenceCloseLine(lines[j]!.text, fenceMatch.char, fenceMatch.len)) {
           bodyEnd = lines[j]!.start;
           end = lines[j]!.end;
+          closed = true;
           j += 1;
           break;
         }
@@ -135,7 +158,13 @@ export function parseMarkdownBlocks(markdown: string): MarkdownSourceBlock[] {
       }
       const raw = src.slice(start, end);
       const rawBody = src.slice(bodyStart, bodyEnd);
-      if (lang === 'chart') {
+      if (
+        closed &&
+        fenceMatch.char === '`' &&
+        fenceMatch.len === 3 &&
+        lang === 'chart' &&
+        !fenceMatch.hasExtra
+      ) {
         blocks.push({
           kind: 'chart',
           start,
@@ -263,7 +292,12 @@ export function parseMarkdownBlocks(markdown: string): MarkdownSourceBlock[] {
         !isFenceOpenLine(lines[j]!.text) &&
         !isHeadingLine(lines[j]!.text) &&
         !isHrLine(lines[j]!.text) &&
-        !isBlockquoteLine(lines[j]!.text)
+        !isBlockquoteLine(lines[j]!.text) &&
+        !(
+          lines[j]!.text.includes('|') &&
+          j + 1 < lines.length &&
+          isTableSeparatorLine(lines[j + 1]!.text)
+        )
       ) {
         j += 1;
       }

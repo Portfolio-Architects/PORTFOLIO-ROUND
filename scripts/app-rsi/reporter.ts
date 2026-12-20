@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveRepoRoot } from './budgets.js';
+import { sliceUtf16Safe } from '../../packages/pipeline/src/filter/url-safety.js';
+import { resolveRepoRoot, writeFileAtomicUtf8 } from './budgets.js';
 import { bytesToKb } from './collectors/bundle-audit.js';
 import {
   APP_DOMAIN_LABELS,
@@ -46,15 +47,19 @@ export function loadEngineeringHistory(repoRoot = resolveRepoRoot()): Engineerin
 }
 
 export function escapeMdCell(value: string, maxLen = 220): string {
-  const flat = value.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
-  const clipped = flat.length > maxLen ? `${flat.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…` : flat;
+  const safeVal = typeof value === 'string' ? value : String(value ?? '');
+  const safeMax = Number.isFinite(maxLen) ? Math.max(2, Math.floor(maxLen)) : 220;
+  const flat = safeVal.replace(/\r\n?|\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  const clipped =
+    flat.length > safeMax ? `${sliceUtf16Safe(flat, safeMax - 1).trimEnd()}…` : flat;
   return clipped.replace(/\|/g, '\\|');
 }
 
 function fmtDelta(val: number | null, unit = ''): string {
-  if (val === null) return '비교 없음';
-  const sign = val > 0 ? '+' : '';
-  return `${sign}${val}${unit}`;
+  if (val === null || !Number.isFinite(val)) return '비교 없음';
+  const normalized = val === 0 ? 0 : val;
+  const sign = normalized > 0 ? '+' : '';
+  return `${sign}${normalized}${unit}`;
 }
 
 export function formatEngineeringReportMarkdown(
@@ -80,8 +85,10 @@ export function formatEngineeringReportMarkdown(
     const scorePart = d.modeComparable
       ? `종합 점수 ${fmtDelta(d.scoreDelta, '점')}`
       : `종합 점수 비교 생략(직전 모드 ${d.previousEvaluationMode}), 로컬 코어 ${fmtDelta(d.coreLocalScoreDelta, '점')}`;
+    const prevDate =
+      typeof d.previousTimestamp === 'string' ? d.previousTimestamp.slice(0, 10) : 'unknown';
     lines.push(
-      `직전 기록(${d.previousCommitSha ?? 'unknown'}, ${d.previousTimestamp.slice(0, 10)}) 대비 ${scorePart}, 클라이언트 JS ${fmtDelta(d.clientJsGzipKbDelta, 'KB')}, 워커 번들 ${fmtDelta(d.workerGzipKbDelta, 'KB')}, 병목 ${fmtDelta(d.bottleneckDelta, '건')}.`,
+      `직전 기록(${d.previousCommitSha ?? 'unknown'}, ${prevDate}) 대비 ${scorePart}, 클라이언트 JS ${fmtDelta(d.clientJsGzipKbDelta, 'KB')}, 워커 번들 ${fmtDelta(d.workerGzipKbDelta, 'KB')}, 병목 ${fmtDelta(d.bottleneckDelta, '건')}.`,
       '',
     );
   }
@@ -229,7 +236,8 @@ export function formatEngineeringReportMarkdown(
     `| 앱 전체 엔지니어링 RSI | ${appRsi.tastePresent ? '활성' : '초기화 필요'} | 확정 원칙 ${appRsi.confirmedRuleCount}건, 활성 가설 ${appRsi.activeHypothesisCount}건, 반려 ${appRsi.rejectedExperimentCount}건, 누적 ${appRsi.cycleCount}사이클 |`,
   );
 
-  if (history.length > 0) {
+  const safeHistory: readonly EngineeringHistoryEntry[] = Array.isArray(history) ? history : [];
+  if (safeHistory.length > 0) {
     lines.push(
       '',
       '## 최근 누적 추이',
@@ -237,9 +245,13 @@ export function formatEngineeringReportMarkdown(
       '| 일시 | 커밋 | 모드 | 종합 점수 | 단위 테스트 | 클라이언트 JS Gzip | 워커 Gzip | 병목 수 |',
       '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
     );
-    for (const entry of history.slice(-10).reverse()) {
+    for (const entry of safeHistory.slice(-10).reverse()) {
+      const tsLabel =
+        typeof entry.timestamp === 'string'
+          ? entry.timestamp.slice(0, 16).replace('T', ' ')
+          : '-';
       lines.push(
-        `| ${entry.timestamp.slice(0, 16).replace('T', ' ')} | ${entry.commitSha ?? '-'} | ${entry.evaluationMode} | ${entry.totalScore} | ${entry.testsPassed} | ${entry.clientJsGzipKb !== null ? `${entry.clientJsGzipKb} KB` : '-'} | ${entry.workerGzipKb !== null ? `${entry.workerGzipKb} KB` : '-'} | ${entry.bottleneckCount} |`,
+        `| ${tsLabel} | ${entry.commitSha ?? '-'} | ${entry.evaluationMode} | ${entry.totalScore} | ${entry.testsPassed} | ${entry.clientJsGzipKb !== null ? `${entry.clientJsGzipKb} KB` : '-'} | ${entry.workerGzipKb !== null ? `${entry.workerGzipKb} KB` : '-'} | ${entry.bottleneckCount} |`,
       );
     }
   }
@@ -286,9 +298,14 @@ export function createHistoryEntry(report: EngineeringReport): EngineeringHistor
     report.score.axes.map((a) => [a.id, a.score]),
   ) as Record<EngineeringAxisId, number>;
 
+  const safeGeneratedAt =
+    typeof report.generatedAt === 'string' && report.generatedAt.trim()
+      ? report.generatedAt
+      : new Date().toISOString();
+
   return {
-    id: `eng-${report.generatedAt.replace(/[^0-9]/g, '').slice(0, 14)}`,
-    timestamp: report.generatedAt,
+    id: `eng-${safeGeneratedAt.replace(/[^0-9]/g, '').slice(0, 14) || '0'}`,
+    timestamp: safeGeneratedAt,
     commitSha: report.git.commitSha,
     branch: report.git.branch,
     evaluationMode: report.score.evaluationMode,
@@ -343,22 +360,21 @@ export function writeEngineeringReports(
       : [...existingHistory, createHistoryEntry(report)].slice(-90);
 
   if (options.appendHistory !== false) {
-    fs.writeFileSync(
+    writeFileAtomicUtf8(
       historyPath,
       `${JSON.stringify({ version: 1, entries: nextHistory }, null, 2)}\n`,
-      'utf-8',
     );
   }
 
   const jsonPath = path.join(dir, 'latest-report.json');
   const mdPath = path.join(dir, 'latest-report.md');
-  fs.writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf-8');
-  fs.writeFileSync(mdPath, formatEngineeringReportMarkdown(report, nextHistory), 'utf-8');
+  writeFileAtomicUtf8(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileAtomicUtf8(mdPath, formatEngineeringReportMarkdown(report, nextHistory));
 
   let backlogPath: string | undefined;
   if (options.writeBacklog !== false) {
     backlogPath = path.join(dir, 'rsi-backlog.md');
-    fs.writeFileSync(backlogPath, formatRsiBacklogMarkdown(report), 'utf-8');
+    writeFileAtomicUtf8(backlogPath, formatRsiBacklogMarkdown(report));
   }
 
   let archivePath: string | undefined;
@@ -367,7 +383,7 @@ export function writeEngineeringReports(
     fs.mkdirSync(snapDir, { recursive: true });
     const stamp = report.generatedAt.replace(/[:.]/g, '-').slice(0, 19);
     archivePath = path.join(snapDir, `${stamp}-${report.git.commitSha ?? 'local'}.json`);
-    fs.writeFileSync(archivePath, `${JSON.stringify(report, null, 2)}\n`, 'utf-8');
+    writeFileAtomicUtf8(archivePath, `${JSON.stringify(report, null, 2)}\n`);
   }
 
   return { jsonPath, mdPath, historyPath, backlogPath, archivePath };

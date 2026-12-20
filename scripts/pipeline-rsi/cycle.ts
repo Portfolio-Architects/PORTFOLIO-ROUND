@@ -38,6 +38,7 @@ import {
   loadTasteProfileStrict,
   resolveRepoRoot,
   savePipelineRsiState,
+  writeFileAtomicUtf8,
 } from './state.js';
 import {
   PipelineRsiBudgetsSchema,
@@ -71,22 +72,44 @@ function captureFileSnapshots(filePaths: readonly string[]): FileSnapshot[] {
 function restoreFileSnapshots(snapshots: readonly FileSnapshot[]): void {
   for (const snap of snapshots) {
     if (snap.existed && snap.content !== null) {
-      fs.mkdirSync(path.dirname(snap.path), { recursive: true });
-      fs.writeFileSync(snap.path, snap.content, 'utf-8');
+      writeFileAtomicUtf8(snap.path, snap.content);
     } else if (!snap.existed && fs.existsSync(snap.path)) {
       fs.rmSync(snap.path, { force: true });
     }
   }
 }
 
+const VALID_PIPELINE_EVAL_MODES = new Set(['full_with_shell', 'in_process_fast']);
+
+function sliceUtf16Safe(input: string, maxChars: number): string {
+  if (typeof input !== 'string' || !Number.isFinite(maxChars) || maxChars <= 0) return '';
+  const limit = Math.floor(maxChars);
+  if (input.length <= limit) return input;
+  const lastCode = input.charCodeAt(limit - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    return input.slice(0, limit - 1);
+  }
+  return input.slice(0, limit);
+}
+
+function roundDelta(afterVal: number, beforeVal: number): number {
+  const diff = afterVal - beforeVal;
+  if (!Number.isFinite(diff)) return 0;
+  const rounded = Number(diff.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
+}
+
 export function isValidPipelineDiagnosisReport(value: unknown): value is PipelineDiagnosisReport {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const r = value as Partial<PipelineDiagnosisReport>;
   if (
     typeof r.score?.totalScore !== 'number' ||
     !Number.isFinite(r.score.totalScore) ||
     typeof r.score?.coreInProcessScore !== 'number' ||
-    !Number.isFinite(r.score.coreInProcessScore)
+    !Number.isFinite(r.score.coreInProcessScore) ||
+    typeof r.score?.evaluationMode !== 'string' ||
+    !VALID_PIPELINE_EVAL_MODES.has(r.score.evaluationMode) ||
+    !Array.isArray(r.score.axes)
   ) {
     return false;
   }
@@ -102,13 +125,25 @@ export function computeAxisDeltas(
   before: PipelineDiagnosisReport | null,
   after: PipelineDiagnosisReport,
 ): Partial<Record<PipelineAxisId, number>> {
-  if (!before) return {};
-  const beforeMap = new Map(before.score.axes.map((a) => [a.id, a.score]));
+  if (
+    !before ||
+    !Array.isArray(before.score?.axes) ||
+    !after ||
+    !Array.isArray(after.score?.axes)
+  ) {
+    return {};
+  }
+  const beforeMap = new Map(
+    before.score.axes
+      .filter((a) => Boolean(a && typeof a === 'object'))
+      .map((a) => [a.id, a.score] as const),
+  );
   const deltas: Partial<Record<PipelineAxisId, number>> = {};
   for (const axis of after.score.axes) {
+    if (!axis || typeof axis !== 'object') continue;
     const prev = beforeMap.get(axis.id);
-    if (typeof prev === 'number') {
-      deltas[axis.id] = Number((axis.score - prev).toFixed(2));
+    if (typeof prev === 'number' && Number.isFinite(prev) && Number.isFinite(axis.score)) {
+      deltas[axis.id] = roundDelta(axis.score, prev);
     }
   }
   return deltas;
@@ -148,9 +183,10 @@ export interface PipelineVerifyResult {
 export async function runPipelineVerifyCommand(
   options: PipelineVerifyOptions = {},
 ): Promise<PipelineVerifyResult> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
+  const safeOptions: PipelineVerifyOptions = options && typeof options === 'object' ? options : {};
+  const repoRoot = safeOptions.repoRoot ?? resolveRepoRoot();
   const baselinePath =
-    options.baselinePath ?? path.join(getPipelineReportsDir(repoRoot), 'latest-diagnosis.json');
+    safeOptions.baselinePath ?? path.join(getPipelineReportsDir(repoRoot), 'latest-diagnosis.json');
 
   let baselineReport: PipelineDiagnosisReport | null = null;
   if (fs.existsSync(baselinePath)) {
@@ -166,17 +202,17 @@ export async function runPipelineVerifyCommand(
 
   const report = await evaluatePipelineRsi({
     repoRoot,
-    sqlitePath: options.sqlitePath,
-    editLogsOverride: options.editLogsOverride,
-    editLogSourceOverride: options.editLogSourceOverride,
-    runShellChecks: options.runShellChecks ?? false,
+    sqlitePath: safeOptions.sqlitePath,
+    editLogsOverride: safeOptions.editLogsOverride,
+    editLogSourceOverride: safeOptions.editLogSourceOverride,
+    runShellChecks: safeOptions.runShellChecks ?? false,
   });
 
   const gates = runPipelineHardGates({
     report,
     baselineReport,
-    requireShellChecks: options.runShellChecks ?? false,
-    requireImprovement: options.requireImprovement ?? false,
+    requireShellChecks: safeOptions.runShellChecks ?? false,
+    requireImprovement: safeOptions.requireImprovement ?? false,
   });
 
   const baselineScore = baselineReport?.score.totalScore ?? null;
@@ -184,18 +220,16 @@ export async function runPipelineVerifyCommand(
   const modeComparable = baselineMode !== null && baselineMode === report.score.evaluationMode;
   const currentScore = report.score.totalScore;
   const delta =
-    modeComparable && baselineScore !== null
-      ? Number((currentScore - baselineScore).toFixed(2))
-      : null;
+    modeComparable && baselineScore !== null ? roundDelta(currentScore, baselineScore) : null;
 
   const baselineCoreScore = baselineReport?.score.coreInProcessScore ?? null;
   const currentCoreScore = report.score.coreInProcessScore;
   const coreDelta =
-    baselineCoreScore !== null ? Number((currentCoreScore - baselineCoreScore).toFixed(2)) : null;
+    baselineCoreScore !== null ? roundDelta(currentCoreScore, baselineCoreScore) : null;
   const axisDeltas = computeAxisDeltas(baselineReport, report);
 
   let cycleRecorded = false;
-  if (options.recordCycle) {
+  if (safeOptions.recordCycle) {
     const statePath = getDefaultPipelineStatePath(repoRoot);
     const state = loadPipelineRsiState(statePath);
     const beforeVal =
@@ -211,7 +245,7 @@ export async function runPipelineVerifyCommand(
       accepted: gates.passed,
       rolledBack: false,
       summary:
-        options.cycleSummary?.trim() ||
+        safeOptions.cycleSummary?.trim() ||
         (gates.passed
           ? `파이프라인 RSI 검증 통과 (${beforeVal} -> ${afterVal})`
           : `파이프라인 RSI 검증 실패: ${gates.failureReasons.slice(0, 2).join('; ')}`),
@@ -221,10 +255,10 @@ export async function runPipelineVerifyCommand(
     cycleRecorded = true;
   }
 
-  if (options.writeReportAlways || (gates.passed && options.writeReportOnPass)) {
+  if (safeOptions.writeReportAlways || (gates.passed && safeOptions.writeReportOnPass)) {
     writePipelineDiagnosisReports(report, {
       repoRoot,
-      appendHistory: options.appendHistory ?? true,
+      appendHistory: safeOptions.appendHistory ?? true,
     });
   }
 
@@ -307,7 +341,8 @@ export interface PipelineCycleResult {
 export async function runPipelineCycleCommand(
   options: PipelineCycleOptions = {},
 ): Promise<PipelineCycleResult> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
+  const safeOptions: PipelineCycleOptions = options && typeof options === 'object' ? options : {};
+  const repoRoot = safeOptions.repoRoot ?? resolveRepoRoot();
   const tastePath = getDefaultTasteProfilePath(repoRoot);
   const statePath = getDefaultPipelineStatePath(repoRoot);
   const reportsDir = getPipelineReportsDir(repoRoot);
@@ -332,7 +367,7 @@ export async function runPipelineCycleCommand(
   const stateSnapshots = captureFileSnapshots([statePath]);
 
   let priorBaseline: PipelineDiagnosisReport | null = null;
-  const baselineFile = options.baselinePath ?? latestDiagJson;
+  const baselineFile = safeOptions.baselinePath ?? latestDiagJson;
   if (fs.existsSync(baselineFile)) {
     try {
       const parsed: unknown = JSON.parse(fs.readFileSync(baselineFile, 'utf-8'));
@@ -346,18 +381,18 @@ export async function runPipelineCycleCommand(
 
   let resolvedLogs: EditLogRecord[] | undefined;
   let resolvedSource: FeedbackLoopMetrics['editLogSource'] | undefined;
-  if (options.editLogsOverride) {
-    resolvedLogs = [...options.editLogsOverride];
-    resolvedSource = options.editLogSourceOverride ?? 'injected';
-  } else if (options.editLogsJsonPath) {
-    const loaded = loadEditLogsFromJsonFile(options.editLogsJsonPath);
+  if (safeOptions.editLogsOverride) {
+    resolvedLogs = [...safeOptions.editLogsOverride];
+    resolvedSource = safeOptions.editLogSourceOverride ?? 'injected';
+  } else if (safeOptions.editLogsJsonPath) {
+    const loaded = loadEditLogsFromJsonFile(safeOptions.editLogsJsonPath);
     resolvedLogs = loaded.logs;
     resolvedSource = loaded.source;
-  } else if (options.remoteSiteUrl && options.remoteIngestToken) {
+  } else if (safeOptions.remoteSiteUrl && safeOptions.remoteIngestToken) {
     const loaded = await loadEditLogsFromRemoteIngest({
-      siteUrl: options.remoteSiteUrl,
-      ingestToken: options.remoteIngestToken,
-      fetchFn: options.fetchFn,
+      siteUrl: safeOptions.remoteSiteUrl,
+      ingestToken: safeOptions.remoteIngestToken,
+      fetchFn: safeOptions.fetchFn,
     });
     resolvedLogs = loaded.logs;
     resolvedSource = loaded.source;
@@ -367,10 +402,10 @@ export async function runPipelineCycleCommand(
     // 1. Baseline diagnosis (Before)
     const baselineReport = await evaluatePipelineRsi({
       repoRoot,
-      sqlitePath: options.sqlitePath,
+      sqlitePath: safeOptions.sqlitePath,
       editLogsOverride: resolvedLogs,
       editLogSourceOverride: resolvedSource,
-      runShellChecks: options.runShellChecks ?? false,
+      runShellChecks: safeOptions.runShellChecks ?? false,
     });
 
     // 2. Propose (gracefully tolerate corrupted taste/state JSON so hard gates report schema failure cleanly)
@@ -389,8 +424,8 @@ export async function runPipelineCycleCommand(
       }
     }
     const proposer =
-      options.proposer ??
-      (options.offline
+      safeOptions.proposer ??
+      (safeOptions.offline
         ? new DeterministicPipelineProposer()
         : new GeminiWithWorkersAiPipelineProposer());
     const proposal = await proposer.propose({
@@ -408,12 +443,12 @@ export async function runPipelineCycleCommand(
     let compressResult: CompressTasteProfileResult | null = null;
     let workingState = initialState;
 
-    if (options.extractEdits && currentTaste) {
+    if (safeOptions.extractEdits && currentTaste) {
       let logsToMine = resolvedLogs;
       let sourceForMine = resolvedSource;
       if (!logsToMine) {
         const localLoaded = loadEditLogsFromLocalSqlite({
-          sqlitePath: options.sqlitePath,
+          sqlitePath: safeOptions.sqlitePath,
           d1StateDir: path.join(
             repoRoot,
             'apps',
@@ -434,8 +469,8 @@ export async function runPipelineCycleCommand(
       writeEditCandidatesFiles(mining, repoRoot);
       if (mining.unprocessedLogsCount > 0) {
         editApplyResult = applyEditCandidatesToTasteProfile(currentTaste, workingState, mining, {
-          promoteReady: options.promoteReady ?? false,
-          today: options.today,
+          promoteReady: safeOptions.promoteReady ?? false,
+          today: safeOptions.today,
         });
         currentTaste = editApplyResult.updatedProfile;
         workingState = editApplyResult.updatedState;
@@ -445,10 +480,10 @@ export async function runPipelineCycleCommand(
       }
     }
 
-    if (options.promoteReady && currentTaste) {
+    if (safeOptions.promoteReady && currentTaste) {
       const promoted = promoteTasteHypotheses(currentTaste, {
         allReady: true,
-        today: options.today,
+        today: safeOptions.today,
       });
       if (promoted.promoted.length > 0) {
         promoteResult = promoted;
@@ -458,10 +493,10 @@ export async function runPipelineCycleCommand(
       }
     }
 
-    if (options.compressTaste && currentTaste) {
+    if (safeOptions.compressTaste && currentTaste) {
       const compressed = compressTasteProfile(currentTaste, {
-        maxChoices: options.maxCompressedChoices ?? 14,
-        today: options.today,
+        maxChoices: safeOptions.maxCompressedChoices ?? 14,
+        today: safeOptions.today,
       });
       if (compressed.removedChoices > 0 || compressed.dedupedHypotheses > 0) {
         compressResult = compressed;
@@ -471,8 +506,8 @@ export async function runPipelineCycleCommand(
       }
     }
 
-    if (options.applyHook) {
-      await options.applyHook({
+    if (safeOptions.applyHook) {
+      await safeOptions.applyHook({
         repoRoot,
         baselineReport,
         proposalResult: proposal,
@@ -484,10 +519,10 @@ export async function runPipelineCycleCommand(
     const finalReport = mutated
       ? await evaluatePipelineRsi({
           repoRoot,
-          sqlitePath: options.sqlitePath,
+          sqlitePath: safeOptions.sqlitePath,
           editLogsOverride: resolvedLogs,
           editLogSourceOverride: resolvedSource,
-          runShellChecks: options.runShellChecks ?? false,
+          runShellChecks: safeOptions.runShellChecks ?? false,
         })
       : baselineReport;
 
@@ -497,8 +532,8 @@ export async function runPipelineCycleCommand(
       report: finalReport,
       baselineReport: gateBaseline,
       historicalBaselineReport: historicalBaseline,
-      requireShellChecks: options.runShellChecks ?? false,
-      requireImprovement: options.requireImprovement ?? false,
+      requireShellChecks: safeOptions.runShellChecks ?? false,
+      requireImprovement: safeOptions.requireImprovement ?? false,
     });
 
     const modeComparable = gateBaseline.score.evaluationMode === finalReport.score.evaluationMode;
@@ -508,9 +543,10 @@ export async function runPipelineCycleCommand(
     const afterScore = modeComparable
       ? finalReport.score.totalScore
       : finalReport.score.coreInProcessScore;
-    const delta = modeComparable ? Number((afterScore - beforeScore).toFixed(2)) : null;
-    const coreInProcessDelta = Number(
-      (finalReport.score.coreInProcessScore - gateBaseline.score.coreInProcessScore).toFixed(2),
+    const delta = modeComparable ? roundDelta(afterScore, beforeScore) : null;
+    const coreInProcessDelta = roundDelta(
+      finalReport.score.coreInProcessScore,
+      gateBaseline.score.coreInProcessScore,
     );
     const axisDeltas = computeAxisDeltas(gateBaseline, finalReport);
 
@@ -536,7 +572,7 @@ export async function runPipelineCycleCommand(
         afterScore,
         accepted: gates.passed,
         rolledBack,
-        summary: options.cycleSummary?.trim() || defaultSummary.slice(0, 260),
+        summary: safeOptions.cycleSummary?.trim() || sliceUtf16Safe(defaultSummary, 260),
         gatesPassed: gates.passed,
       });
       savePipelineRsiState(nextState, statePath);
@@ -550,7 +586,7 @@ export async function runPipelineCycleCommand(
     if (gates.passed) {
       reportPaths = writePipelineDiagnosisReports(finalReport, {
         repoRoot,
-        appendHistory: options.appendHistory ?? true,
+        appendHistory: safeOptions.appendHistory ?? true,
       });
     }
 

@@ -51,19 +51,201 @@ export interface NetWorthChartGeometry {
   toY: (val: number) => number;
 }
 
+const LOG_POS_TICKS = [
+  1, 2, 3, 5, 10, 20, 30, 40, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
+].map((eok) => eok * 10000);
+
+const LOG_MAJOR_EOK = [1, 10, 100, 1000, 10000, 5, 50, 250, 500, 2500, 5000];
+
+function finiteOrZero(val: number): number {
+  return Number.isFinite(val) ? val : 0;
+}
+
 /**
  * Signed pseudo-log compression when max net worth or debt trough is large compared
  * to small early years, while staying strictly monotonic across negative debt and wealth.
  */
 export function transformChartValue(val: number, useLog: boolean): number {
-  if (!useLog) return val;
-  const sign = val < 0 ? -1 : 1;
-  return sign * Math.log10(1 + Math.abs(val) / 5000);
+  const safe = finiteOrZero(val);
+  if (!useLog) return safe;
+  const sign = safe < 0 ? -1 : 1;
+  return sign * Math.log10(1 + Math.abs(safe) / 5000);
+}
+
+export interface NetWorthYScaleResult {
+  minRaw: number;
+  maxRaw: number;
+  isAllNonPositive: boolean;
+  useLog: boolean;
+  hasPositive: boolean;
+  hasDeficit: boolean;
+  gridTicks: number[];
+  toX: (idx: number) => number;
+  toY: (val: number) => number;
+  zeroY: number;
+  clampedZeroY: number;
+}
+
+export function computeNetWorthYScale(
+  history: readonly NetWorthPoint[],
+  opts: {
+    plotX: number;
+    plotY: number;
+    plotW: number;
+    plotH: number;
+    style: 'svg' | 'canvas';
+  },
+): NetWorthYScaleResult {
+  const { plotX, plotY, plotW, plotH, style } = opts;
+  const allRaw = history.flatMap((p) => [
+    finiteOrZero(p.netWorthMan),
+    finiteOrZero(p.baselineNetWorthMan),
+    0,
+  ]);
+  const minRaw = Math.min(0, ...allRaw);
+  const rawMax = Math.max(0, ...allRaw);
+  const isAllNonPositive = rawMax <= 0 && minRaw < 0;
+  const maxRaw = isAllNonPositive ? 0 : Math.max(2000, rawMax);
+  const hasPositive = history.some((p) => finiteOrZero(p.netWorthMan) > 0);
+  const hasDeficit = history.some((p) => finiteOrZero(p.netWorthMan) < 0);
+
+  // Use smooth signed log scale if either peak or debt trough exceeds 15억 so small early swings stay readable
+  const useLog = Math.max(maxRaw, Math.abs(minRaw)) >= 150000;
+
+  const isCanvas = style === 'canvas';
+  let paddedMinT: number;
+  let paddedMaxT: number;
+  let priorityOrder: number[];
+
+  const buildPriority = (sorted: number[], major: number[] = []) => [
+    0,
+    ...(sorted[0]! < 0 ? [sorted[0]!] : []),
+    ...(sorted[sorted.length - 1]! > 0 ? [sorted[sorted.length - 1]!] : []),
+    ...major,
+    ...sorted,
+  ];
+
+  if (useLog) {
+    const logCands: number[] = [0];
+    if (minRaw < -1000 && -5000 >= minRaw * 1.1) logCands.push(-5000);
+    for (const v of LOG_POS_TICKS) {
+      if (minRaw < -1000 && v <= 10000000 && -v >= minRaw * 1.1) logCands.push(-v);
+      if (!isAllNonPositive && v <= maxRaw * 1.05) logCands.push(v);
+    }
+    if (minRaw < -1000 && !logCands.some((v) => v < 0)) {
+      logCands.push(Math.round(minRaw / 1000) * 1000);
+    }
+    if (!isAllNonPositive && maxRaw > 100000000) {
+      logCands.push(Math.round(maxRaw / 10000000) * 10000000);
+    }
+    const sorted = Array.from(new Set(logCands)).sort((a, b) => a - b);
+    const minT = transformChartValue(minRaw, true);
+    const maxT = transformChartValue(maxRaw, true);
+    const spanT = Math.max(1e-6, maxT - minT);
+    const minCandT = transformChartValue(sorted[0] ?? minRaw, true);
+    const maxCandT = transformChartValue(sorted[sorted.length - 1] ?? maxRaw, true);
+    paddedMinT = isCanvas
+      ? minRaw < 0
+        ? Math.min(minT - spanT * 0.08, minCandT)
+        : 0
+      : Math.min(minT - spanT * 0.06, minCandT);
+    paddedMaxT = isAllNonPositive
+      ? 0
+      : Math.max(maxT + spanT * (isCanvas ? 0.1 : 0.08), maxCandT);
+    const major = isCanvas
+      ? LOG_MAJOR_EOK.flatMap((eok) => [eok * 10000, -eok * 10000]).filter((v) =>
+          sorted.includes(v),
+        )
+      : [];
+    priorityOrder = buildPriority(sorted, major);
+  } else {
+    const negStep = minRaw <= -5000 ? 5000 : minRaw <= -1000 ? 1000 : minRaw <= -200 ? 200 : 100;
+    const baseTick =
+      minRaw < -1000 || (isAllNonPositive && minRaw < 0)
+        ? Math.min(-negStep, Math.round(minRaw / negStep) * negStep)
+        : 0;
+    if (isCanvas) {
+      const magRef = isAllNonPositive ? Math.abs(minRaw) : maxRaw;
+      const posStep =
+        magRef >= 10000 ? 5000 : magRef >= 4000 ? 2000 : magRef >= 1000 ? 1000 : magRef >= 200 ? 200 : 100;
+      const topTick = isAllNonPositive ? 0 : Math.round(maxRaw / posStep) * posStep;
+      const span = Math.max(posStep, maxRaw - minRaw);
+      paddedMinT = minRaw < 0 ? Math.min(minRaw - span * 0.08, baseTick) : 0;
+      paddedMaxT = isAllNonPositive ? 0 : Math.max(maxRaw + span * 0.1, topTick);
+      const midNeg = baseTick < 0 ? Math.round(baseTick / 2 / negStep) * negStep : 0;
+      priorityOrder = isAllNonPositive
+        ? [0, baseTick, ...(midNeg < 0 ? [midNeg] : [])]
+        : minRaw < -1000
+          ? [0, baseTick, topTick]
+          : [0, topTick, Math.round(topTick / 2 / posStep) * posStep];
+    } else {
+      const rawCands: number[] = [0];
+      if (baseTick < 0) {
+        rawCands.push(baseTick);
+        if (minRaw <= -15000 || (isAllNonPositive && minRaw <= -400)) {
+          const midStep = minRaw <= -15000 ? 5000 : negStep;
+          const midNeg = Math.round((minRaw * 0.5) / midStep) * midStep;
+          if (midNeg < 0) rawCands.push(midNeg);
+        }
+      }
+      if (!isAllNonPositive) {
+        const posFractions = minRaw < -1000 ? [0.5, 1] : [0.33, 0.67, 1];
+        const step = maxRaw >= 15000 ? 5000 : maxRaw >= 5000 ? 2500 : 1000;
+        for (const frac of posFractions) {
+          const cand = Math.round((maxRaw * frac) / step) * step;
+          if (cand > 0) rawCands.push(cand);
+        }
+      }
+      const sorted = Array.from(new Set(rawCands)).sort((a, b) => a - b);
+      const spanT = Math.max(1e-6, maxRaw - minRaw);
+      paddedMinT = Math.min(minRaw - spanT * 0.06, sorted[0] ?? minRaw);
+      paddedMaxT = isAllNonPositive
+        ? 0
+        : Math.max(maxRaw + spanT * 0.08, sorted[sorted.length - 1] ?? maxRaw);
+      priorityOrder = buildPriority(sorted);
+    }
+  }
+
+  const toX = (idx: number) =>
+    plotX + (history.length > 1 ? (idx / (history.length - 1)) * plotW : 0);
+  const ySpan = Math.max(1e-6, paddedMaxT - paddedMinT);
+  const toY = (val: number) =>
+    plotY + ((paddedMaxT - transformChartValue(val, useLog)) / ySpan) * plotH;
+
+  const keptVals: number[] = [];
+  for (const cand of priorityOrder) {
+    if (keptVals.includes(cand)) continue;
+    const cy = toY(cand);
+    const minGapPx =
+      style === 'canvas' ? (useLog ? (cand < 0 ? 16 : 20) : cand < 0 ? 12 : 18) : 22;
+    if (cand === 0 || keptVals.every((k) => Math.abs(toY(k) - cy) >= minGapPx)) {
+      keptVals.push(cand);
+    }
+  }
+  const gridTicks = keptVals.sort((a, b) => a - b);
+  const zeroY = toY(0);
+  const clampedZeroY = Math.min(plotY + plotH, Math.max(plotY, zeroY));
+
+  return {
+    minRaw,
+    maxRaw,
+    isAllNonPositive,
+    useLog,
+    hasPositive,
+    hasDeficit,
+    gridTicks,
+    toX,
+    toY,
+    zeroY,
+    clampedZeroY,
+  };
 }
 
 export function formatSignedChartDelta(deltaMan: number): string {
-  const absText = formatKrwMan(Math.abs(deltaMan), { compact: true });
-  return deltaMan > 0 ? `+${absText}` : `-${absText}`;
+  const rounded = Math.round(finiteOrZero(deltaMan));
+  if (rounded === 0) return '0원';
+  const absText = formatKrwMan(Math.abs(rounded), { compact: true });
+  return rounded > 0 ? `+${absText}` : `-${absText}`;
 }
 
 export function stripLeadingAgePrefix(label: string, age: number): string {
@@ -84,70 +266,14 @@ export function buildNetWorthChartGeometry(
   const plotH = height - padT - padB;
 
   const safeHistory = history.length > 0 ? history : [];
-  const allRaw = safeHistory.flatMap((p) => [p.netWorthMan, p.baselineNetWorthMan, 0]);
-  const minRaw = Math.min(0, ...allRaw);
-  const rawMax = Math.max(0, ...allRaw);
-  const isAllNonPositive = rawMax <= 0 && minRaw < 0;
-  const maxRaw = isAllNonPositive ? 0 : Math.max(2000, rawMax);
-  const hasPositive = safeHistory.some((p) => p.netWorthMan > 0);
-  const hasDeficit = safeHistory.some((p) => p.netWorthMan < 0);
-
-  // Use smooth signed log scale if either peak or debt trough exceeds 15억 so small early swings stay readable
-  const useLog = Math.max(maxRaw, Math.abs(minRaw)) >= 150000;
-
-  // Clean non-overlapping Y ticks (always preserving 0원 baseline & both debt troughs and high peaks)
-  const rawTickCandidates: number[] = [0];
-  if (useLog) {
-    const logPool = [
-      -1000000, -500000, -400000, -300000, -200000, -100000, -50000, -30000, -20000, -10000,
-      -5000, 10000, 20000, 30000, 50000, 100000, 200000, 300000, 400000, 500000, 1000000,
-      2500000, 5000000, 10000000,
-    ];
-    for (const v of logPool) {
-      if (v < 0 && minRaw < -1000 && v >= minRaw * 1.1) rawTickCandidates.push(v);
-      if (v > 0 && v <= maxRaw * 1.05) rawTickCandidates.push(v);
-    }
-    if (minRaw < -1000 && !rawTickCandidates.some((v) => v < 0)) {
-      rawTickCandidates.push(Math.round(minRaw / 1000) * 1000);
-    }
-  } else {
-    if (minRaw < -1000 || (isAllNonPositive && minRaw < 0)) {
-      const negStep = minRaw <= -5000 ? 5000 : minRaw <= -1000 ? 1000 : minRaw <= -200 ? 200 : 100;
-      rawTickCandidates.push(Math.min(-negStep, Math.round(minRaw / negStep) * negStep));
-      if (minRaw <= -15000 || (isAllNonPositive && minRaw <= -400)) {
-        const midStep = minRaw <= -15000 ? 5000 : negStep;
-        const midNeg = Math.round((minRaw * 0.5) / midStep) * midStep;
-        if (midNeg < 0) rawTickCandidates.push(midNeg);
-      }
-    }
-    if (!isAllNonPositive) {
-      const posFractions = minRaw < -1000 ? [0.5, 1] : [0.33, 0.67, 1];
-      const step = maxRaw >= 15000 ? 5000 : maxRaw >= 5000 ? 2500 : 1000;
-      for (const frac of posFractions) {
-        const cand = Math.round((maxRaw * frac) / step) * step;
-        if (cand > 0) rawTickCandidates.push(cand);
-      }
-    }
-  }
-
-  const sortedCandidates = Array.from(new Set(rawTickCandidates)).sort((a, b) => a - b);
-  const minT = transformChartValue(minRaw, useLog);
-  const maxT = transformChartValue(maxRaw, useLog);
-  const spanT = Math.max(1e-6, maxT - minT);
-  const minCandT = transformChartValue(sortedCandidates[0] ?? minRaw, useLog);
-  const maxCandT = transformChartValue(
-    sortedCandidates[sortedCandidates.length - 1] ?? maxRaw,
-    useLog,
-  );
-  const paddedMinT = Math.min(minT - spanT * 0.06, minCandT);
-  const paddedMaxT = isAllNonPositive ? 0 : Math.max(maxT + spanT * 0.08, maxCandT);
-
-  const toX = (idx: number) =>
-    padL + (safeHistory.length > 1 ? (idx / (safeHistory.length - 1)) * plotW : 0);
-  const toY = (val: number) => {
-    const tv = transformChartValue(val, useLog);
-    return padT + ((paddedMaxT - tv) / (paddedMaxT - paddedMinT)) * plotH;
-  };
+  const { hasPositive, hasDeficit, gridTicks, toX, toY, zeroY, clampedZeroY } =
+    computeNetWorthYScale(safeHistory, {
+      plotX: padL,
+      plotY: padT,
+      plotW,
+      plotH,
+      style: 'svg',
+    });
 
   const playerPath = safeHistory
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${toX(idx).toFixed(1)} ${toY(pt.netWorthMan).toFixed(1)}`)
@@ -160,37 +286,16 @@ export function buildNetWorthChartGeometry(
     )
     .join(' ');
 
-  const zeroY = toY(0);
-  const clampedZeroY = Math.min(padT + plotH, Math.max(padT, zeroY));
   const areaPath =
     safeHistory.length > 1
       ? `${playerPath} L ${toX(safeHistory.length - 1).toFixed(1)} ${clampedZeroY.toFixed(1)} L ${toX(0).toFixed(1)} ${clampedZeroY.toFixed(1)} Z`
       : '';
 
-  // Prioritize 0, min negative, and max positive ticks, then keep interior ticks with >= 22px vertical clearance
-  const priorityOrder = [
-    0,
-    ...(sortedCandidates[0]! < 0 ? [sortedCandidates[0]!] : []),
-    ...(sortedCandidates[sortedCandidates.length - 1]! > 0
-      ? [sortedCandidates[sortedCandidates.length - 1]!]
-      : []),
-    ...sortedCandidates,
-  ];
-  const keptVals: number[] = [];
-  for (const val of priorityOrder) {
-    if (keptVals.includes(val)) continue;
-    const y = toY(val);
-    if (val === 0 || keptVals.every((k) => Math.abs(toY(k) - y) >= 22)) {
-      keptVals.push(val);
-    }
-  }
-  const yTicks: ChartTickY[] = keptVals
-    .sort((a, b) => a - b)
-    .map((val) => ({
-      val,
-      y: toY(val),
-      label: formatKrwMan(val, { compact: true }),
-    }));
+  const yTicks: ChartTickY[] = gridTicks.map((val) => ({
+    val,
+    y: toY(val),
+    label: formatKrwMan(val, { compact: true }),
+  }));
 
   // Dynamic X ticks for 0..finalAge (step 10 up to 85, step 20 for 86..132)
   const maxAge = safeHistory[safeHistory.length - 1]?.age ?? 60;
@@ -208,8 +313,9 @@ export function buildNetWorthChartGeometry(
   let peakIdx = -1;
   let peakVal = 0;
   safeHistory.forEach((pt, idx) => {
-    if (pt.netWorthMan > peakVal) {
-      peakVal = pt.netWorthMan;
+    const val = finiteOrZero(pt.netWorthMan);
+    if (val > peakVal) {
+      peakVal = val;
       peakIdx = idx;
     }
   });
@@ -230,7 +336,7 @@ export function buildNetWorthChartGeometry(
           idx: safeHistory.length - 1,
           x: toX(safeHistory.length - 1),
           y: toY(safeHistory[safeHistory.length - 1]!.netWorthMan),
-          isDeficit: safeHistory[safeHistory.length - 1]!.netWorthMan < 0,
+          isDeficit: finiteOrZero(safeHistory[safeHistory.length - 1]!.netWorthMan) < 0,
         }
       : null;
 

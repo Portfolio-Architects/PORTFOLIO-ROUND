@@ -18,7 +18,9 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 function round2(val: number): number {
-  return Number(val.toFixed(2));
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(val.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function computePipelineScore(input: {
@@ -36,7 +38,9 @@ export function computePipelineScore(input: {
 
   // Axis 1: Golden Benchmark & Hard Gates (25 pts)
   let goldenScore = (golden.accuracyPct / 100) * 25;
-  if (golden.publicIsolationViolations > 0) {
+  if (!Number.isFinite(golden.publicIsolationViolations)) {
+    goldenScore -= 10;
+  } else if (golden.publicIsolationViolations > 0) {
     goldenScore -= Math.min(10, golden.publicIsolationViolations * 5);
   }
   goldenScore = round2(clamp(goldenScore, 0, 25));
@@ -78,22 +82,32 @@ export function computePipelineScore(input: {
   // Axis 5: Feedback Loop & Hygiene (10 pts)
   let feedbackScore = 0;
   if (feedbackLoop.stateSchemaValid) feedbackScore += 4;
-  const choiceExcess = Math.max(0, tasteWiring.choiceLogCount - budgets.maxChoiceLogEntries);
+  const choiceExcess =
+    Number.isFinite(tasteWiring.choiceLogCount) && Number.isFinite(budgets.maxChoiceLogEntries)
+      ? Math.max(0, tasteWiring.choiceLogCount - budgets.maxChoiceLogEntries)
+      : Number.POSITIVE_INFINITY;
   feedbackScore += choiceExcess === 0 ? 3 : clamp(3 - choiceExcess * 0.25, 1, 3);
-  if (feedbackLoop.pendingEditLogCount === 0) {
+  if (Number.isFinite(feedbackLoop.pendingEditLogCount) && feedbackLoop.pendingEditLogCount === 0) {
     feedbackScore += 2;
-  } else {
+  } else if (Number.isFinite(feedbackLoop.pendingEditLogCount)) {
     feedbackScore += clamp(2 - feedbackLoop.pendingEditLogCount * 0.25, 0.5, 2);
+  } else {
+    feedbackScore += 0.5;
   }
   feedbackScore += feedbackLoop.promotableHypothesisCount === 0 ? 1 : 0.5;
-  if (
-    typeof feedbackLoop.editLogMinerRecallPct === 'number' &&
-    feedbackLoop.editLogMinerRecallPct < 100
-  ) {
-    feedbackScore -= Math.min(1.5, ((100 - feedbackLoop.editLogMinerRecallPct) / 100) * 2);
+  if (typeof feedbackLoop.editLogMinerRecallPct === 'number') {
+    if (!Number.isFinite(feedbackLoop.editLogMinerRecallPct)) {
+      feedbackScore -= 1.5;
+    } else if (feedbackLoop.editLogMinerRecallPct < 100) {
+      feedbackScore -= Math.min(1.5, ((100 - feedbackLoop.editLogMinerRecallPct) / 100) * 2);
+    }
   }
-  if ((feedbackLoop.editLogMinerFalsePositives ?? 0) > 0) {
-    feedbackScore -= Math.min(1.5, (feedbackLoop.editLogMinerFalsePositives ?? 0) * 0.75);
+  if (typeof feedbackLoop.editLogMinerFalsePositives === 'number') {
+    if (!Number.isFinite(feedbackLoop.editLogMinerFalsePositives)) {
+      feedbackScore -= 1.5;
+    } else if (feedbackLoop.editLogMinerFalsePositives > 0) {
+      feedbackScore -= Math.min(1.5, feedbackLoop.editLogMinerFalsePositives * 0.75);
+    }
   }
   feedbackScore = round2(clamp(feedbackScore, 0, 10));
 
@@ -186,7 +200,12 @@ export function extractPipelineBottlenecks(input: {
     input;
   const items: Array<Omit<PipelineBottleneck, 'rank'>> = [];
 
-  if (golden.accuracyPct < budgets.minGoldenPassRatePct || golden.publicIsolationViolations > 0) {
+  if (
+    !Number.isFinite(golden.accuracyPct) ||
+    golden.accuracyPct < budgets.minGoldenPassRatePct ||
+    !Number.isFinite(golden.publicIsolationViolations) ||
+    golden.publicIsolationViolations > 0
+  ) {
     items.push({
       id: 'pipe_golden_regression',
       axis: 'golden_gates',
@@ -200,7 +219,7 @@ export function extractPipelineBottlenecks(input: {
     });
   }
 
-  if (prefilter.f1Pct < budgets.minPrefilterF1Pct) {
+  if (!Number.isFinite(prefilter.f1Pct) || prefilter.f1Pct < budgets.minPrefilterF1Pct) {
     items.push({
       id: 'pipe_prefilter_f1_low',
       axis: 'prefilter_signal',
@@ -230,7 +249,9 @@ export function extractPipelineBottlenecks(input: {
   }
 
   if (
+    !Number.isFinite(editorialStyle.recallPct) ||
     editorialStyle.recallPct < budgets.minStyleGuardRecallPct ||
+    !Number.isFinite(editorialStyle.falsePositives) ||
     editorialStyle.falsePositives > budgets.maxStyleFalsePositiveCount
   ) {
     items.push({
@@ -275,6 +296,7 @@ export function extractPipelineBottlenecks(input: {
   }
 
   if (
+    !Number.isFinite(tasteWiring.promptWritingChoiceSharePct) ||
     tasteWiring.promptWritingChoiceSharePct < budgets.minWritingChoiceShareInPromptPct ||
     !tasteWiring.writingOnlyZeroUiLeak
   ) {
@@ -338,8 +360,11 @@ export function extractPipelineBottlenecks(input: {
 
   if (
     (typeof feedbackLoop.editLogMinerRecallPct === 'number' &&
-      feedbackLoop.editLogMinerRecallPct < 100) ||
-    (feedbackLoop.editLogMinerFalsePositives ?? 0) > 0
+      (!Number.isFinite(feedbackLoop.editLogMinerRecallPct) ||
+        feedbackLoop.editLogMinerRecallPct < 100)) ||
+    (typeof feedbackLoop.editLogMinerFalsePositives === 'number' &&
+      (!Number.isFinite(feedbackLoop.editLogMinerFalsePositives) ||
+        feedbackLoop.editLogMinerFalsePositives > 0))
   ) {
     items.push({
       id: 'pipe_edit_miner_accuracy_gap',

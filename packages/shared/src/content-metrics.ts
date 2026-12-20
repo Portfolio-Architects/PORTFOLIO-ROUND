@@ -3,17 +3,58 @@ export const ADSENSE_RECOMMENDED_MIN_CHARS = 1500;
 export const ADSENSE_RECOMMENDED_MAX_CHARS = 2500;
 export const ADSENSE_TARGET_POST_COUNT = 20;
 
+function scanMarkdownOutsideFences(markdown: string): {
+  textOutsideFences: string;
+  hasChart: boolean;
+} {
+  const lines = markdown.split(/\r\n|\r|\n/);
+  const outside: string[] = [];
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLen = 0;
+  let inChartFence = false;
+  let hasChart = false;
+
+  for (const line of lines) {
+    if (fenceChar === null) {
+      const open = line.match(/^[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)$/);
+      if (open) {
+        const marker = open[1]!;
+        const info = open[2] ?? '';
+        // CommonMark: backtick fence info strings cannot contain backticks
+        if (marker[0] !== '`' || !info.includes('`')) {
+          fenceChar = marker[0] as '`' | '~';
+          fenceLen = marker.length;
+          inChartFence =
+            fenceChar === '`' && fenceLen === 3 && /^[ \t]*chart[ \t]*$/i.test(info);
+          continue;
+        }
+      }
+      outside.push(line);
+      continue;
+    }
+
+    const closeRe = fenceChar === '`' ? /^[ \t]{0,3}(`{3,})[ \t]*$/ : /^[ \t]{0,3}(~{3,})[ \t]*$/;
+    const close = line.match(closeRe);
+    if (close && close[1]!.length >= fenceLen) {
+      if (inChartFence) hasChart = true;
+      fenceChar = null;
+      fenceLen = 0;
+      inChartFence = false;
+    }
+  }
+
+  return { textOutsideFences: outside.join('\n'), hasChart };
+}
+
 /**
  * 마크다운 문법 기호(#, *, _, |, 코드펜스, URL 등)를 제거하고
  * 실제 독자가 읽는 텍스트의 공백 포함 글자수를 계산한다.
  */
 export function stripMarkdownToReadableText(markdown: string): string {
-  if (!markdown) return '';
+  if (typeof markdown !== 'string' || !markdown) return '';
 
-  let text = markdown;
-
-  // 1. Remove fenced code blocks (including ```chart blocks so chart syntax doesn't inflate prose length)
-  text = text.replace(/```[\s\S]*?```/g, ' ');
+  // 1. Remove CommonMark fenced code blocks (respecting nested outer fences and trailing unclosed fences)
+  let text = scanMarkdownOutsideFences(markdown).textOutsideFences;
 
   // 2. Replace markdown images ![alt](url) -> alt text (if any)
   text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -27,8 +68,12 @@ export function stripMarkdownToReadableText(markdown: string): string {
   // 5. Remove table separator rows like | --- | ---: |
   text = text.replace(/^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/gm, ' ');
 
-  // 6. Strip HTML tags
-  text = text.replace(/<[^>]+>/g, ' ');
+  // 6. Strip HTML comments, script/style blocks (including unclosed), and HTML tags (quote-aware)
+  text = text
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\b[^>]*>|$)/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\b[^>]*>|$)/gi, ' ')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, ' ');
 
   // 7. Strip headings, blockquote markers, list markers, emphasis/underline, inline code ticks, pipes, horizontal rules
   text = text
@@ -62,12 +107,24 @@ export function hasMarkdownTableOrChart(markdown: string): {
   hasTable: boolean;
   hasChart: boolean;
 } {
-  if (!markdown) return { hasTable: false, hasChart: false };
-  const hasChart = /```chart\b[\s\S]*?```/i.test(markdown);
-  // GFM table requires a header pipe row followed by a separator row of pipes and dashes
+  if (typeof markdown !== 'string' || !markdown) return { hasTable: false, hasChart: false };
+  const { textOutsideFences, hasChart } = scanMarkdownOutsideFences(markdown);
+  // GFM table requires a header pipe row followed by a separator row of pipes and dashes (outside code fences)
   const hasTable =
-    /^\s*\|?.+\|.+\n\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/m.test(markdown);
+    /^\s*\|?.+\|.+\r?\n\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/m.test(textOutsideFences);
   return { hasTable, hasChart };
+}
+
+function truncateExcerpt(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let cut = limit - 1;
+  if (cut > 0) {
+    const lastCode = text.charCodeAt(cut - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+      cut -= 1;
+    }
+  }
+  return `${text.slice(0, cut).trimEnd()}…`;
 }
 
 /**
@@ -79,17 +136,17 @@ export function extractExcerpt(
   fallbackText = '',
   maxChars = 175,
 ): string {
-  const cleanSummary = summary.trim();
+  const limit = Number.isFinite(maxChars) ? Math.max(2, Math.floor(maxChars)) : 175;
+  const cleanSummary = (typeof summary === 'string' ? summary : '').replace(/[ \t\r\n]+/g, ' ').trim();
   if (cleanSummary) {
-    return cleanSummary.length > maxChars
-      ? `${cleanSummary.slice(0, maxChars - 1).trimEnd()}…`
-      : cleanSummary;
+    return truncateExcerpt(cleanSummary, limit);
   }
 
   const fromBody = stripMarkdownToReadableText(bodyMarkdown);
-  const candidate = fromBody || fallbackText.trim();
+  const cleanFallback = (typeof fallbackText === 'string' ? fallbackText : '')
+    .replace(/[ \t\r\n]+/g, ' ')
+    .trim();
+  const candidate = fromBody || cleanFallback;
   if (!candidate) return '';
-  return candidate.length > maxChars
-    ? `${candidate.slice(0, maxChars - 1).trimEnd()}…`
-    : candidate;
+  return truncateExcerpt(candidate, limit);
 }

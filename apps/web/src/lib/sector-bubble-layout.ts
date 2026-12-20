@@ -1,4 +1,25 @@
-import type { SectorFlowDirection, SectorFlowPeriod } from './sector-flow.js';
+import type { SectorCode } from '@second-order/shared/client';
+import {
+  SECTOR_FLOW_SPECS,
+  type SectorFlowDirection,
+  type SectorFlowItem,
+  type SectorFlowPeriod,
+  type SectorFlowPeriodMetrics,
+} from './sector-flow-shared.js';
+import type { SectorValuationData } from './sector-valuation.js';
+
+export interface RankedSectorBubbleRow {
+  ticker: string;
+  label: string;
+  colorHex: string;
+  sectorCode: SectorCode;
+  topHoldings: string;
+  sortOrder: number;
+  reportCount: number;
+  flowItem: SectorFlowItem | null;
+  metrics: SectorFlowPeriodMetrics | null;
+  valuation: SectorValuationData | null;
+}
 
 export const MARKET_PERIOD_OPTIONS: ReadonlyArray<{
   value: SectorFlowPeriod;
@@ -9,6 +30,11 @@ export const MARKET_PERIOD_OPTIONS: ReadonlyArray<{
   { value: '1w', label: '5일', tooltip: '최근 5거래일(1주) 기준' },
   { value: '1m', label: '20일', tooltip: '최근 20거래일(1개월) 기준' },
 ];
+
+export function formatPeNumber(pe: number | null): string | null {
+  if (pe === null || !Number.isFinite(pe) || pe <= 0) return null;
+  return (Math.round(pe * 10) / 10).toFixed(1);
+}
 
 export function directionTextClass(direction: SectorFlowDirection): string {
   if (direction === 'up') return 'text-[var(--semantic-pressure)]';
@@ -173,41 +199,51 @@ export function computeCircularBubbleLayout(
     maxR?: number;
   } = {},
 ): BubbleLayoutNode[] {
-  if (inputs.length === 0) return [];
+  if (!Array.isArray(inputs) || inputs.length === 0) return [];
 
-  const cx = options.cx ?? BUBBLE_LENS_CX;
-  const cy = options.cy ?? BUBBLE_LENS_CY;
-  const innerRadius = options.innerRadius ?? BUBBLE_LENS_INNER_RADIUS;
-  const gap = options.gap ?? 4.5;
-  const inset = options.inset ?? 3;
-  const usableR = innerRadius - inset;
+  const finiteOpt = (v: number | undefined, fallback: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  const cx = finiteOpt(options.cx, BUBBLE_LENS_CX);
+  const cy = finiteOpt(options.cy, BUBBLE_LENS_CY);
+  const innerRadius = Math.max(1, finiteOpt(options.innerRadius, BUBBLE_LENS_INNER_RADIUS));
+  const gap = Math.max(0, finiteOpt(options.gap, 4.5));
+  const inset = Math.max(0, Math.min(innerRadius - 1, finiteOpt(options.inset, 3)));
+  const usableR = Math.max(1, innerRadius - inset);
 
   const positiveWeights = inputs.map((item) =>
-    Number.isFinite(item.weight) && item.weight > 0 ? item.weight : 0,
+    item && Number.isFinite(item.weight) && item.weight > 0 ? item.weight : 0,
   );
-  const totalWeight = positiveWeights.reduce((acc, w) => acc + w, 0);
+  let maxWeight = 0;
+  for (const w of positiveWeights) {
+    if (w > maxWeight) maxWeight = w;
+  }
+  const scaledWeights = maxWeight > 0 ? positiveWeights.map((w) => w / maxWeight) : positiveWeights;
+  const totalWeight = scaledWeights.reduce((acc, w) => acc + w, 0);
   const shares =
     totalWeight > 0
-      ? positiveWeights.map((w) => w / totalWeight)
+      ? scaledWeights.map((w) => w / totalWeight)
       : inputs.map(() => 1 / inputs.length);
 
   // Area budget ~63% of usable lens area so small sector bubbles stay spacious and crisp
   const areaBudgetR2 = 0.63 * usableR * usableR;
-  const minR = options.minR ?? 31;
-  const maxR = options.maxR ?? 56;
+  const rawMinR = Math.max(1, finiteOpt(options.minR, 31));
+  const rawMaxR = Math.max(1, finiteOpt(options.maxR, 56));
+  const minR = Math.min(rawMinR, rawMaxR);
+  const maxR = Math.max(rawMinR, rawMaxR);
   let radii = shares.map((s) => clamp(Math.sqrt(s * areaBudgetR2), minR, maxR));
 
   // Safeguard total padded circle area against extreme equal/skewed counts
+  const floorR = Math.min(25, Math.max(1, usableR * 0.45));
   const paddedSumR2 = radii.reduce((acc, r) => acc + (r + gap * 0.5) ** 2, 0);
   const maxAllowedSumR2 = 0.71 * usableR * usableR;
   if (paddedSumR2 > maxAllowedSumR2) {
     const scale = Math.sqrt(maxAllowedSumR2 / paddedSumR2);
-    radii = radii.map((r) => Math.max(25, r * scale));
+    radii = radii.map((r) => Math.max(floorR, r * scale));
   }
 
   // Deterministic golden-angle seeding ordered by descending radius (largest near center)
   const indexed = inputs.map((item, origIdx) => ({
-    id: item.id,
+    id: item && typeof item.id === 'string' ? item.id : `node-${origIdx}`,
     origIdx,
     r: radii[origIdx]!,
   }));
@@ -278,23 +314,158 @@ export function computeCircularBubbleLayout(
   runRelaxation(420, 120);
 
   // Defensive fallback: if tightest constraint still leaves overlap, gently shrink & re-project
+  const shrinkFloorR = Math.min(24, Math.max(1, usableR * 0.45));
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (!hasAnyOverlap(working, Math.max(2, gap - 1))) break;
     for (const n of working) {
-      n.r = Math.max(24, n.r * 0.95);
+      n.r = Math.max(shrinkFloorR, n.r * 0.95);
     }
     runRelaxation(80, 120);
   }
 
   // Restore exact input order with clean rounded coordinates
+  const round1 = (v: number) => {
+    const r = Number(v.toFixed(1));
+    return r === 0 ? 0 : r;
+  };
   const byOrigIdx = new Array<BubbleLayoutNode>(inputs.length);
   for (const n of working) {
     byOrigIdx[n.origIdx] = {
       id: n.id,
-      x: Number(n.x.toFixed(1)),
-      y: Number(n.y.toFixed(1)),
-      r: Number(n.r.toFixed(1)),
+      x: round1(n.x),
+      y: round1(n.y),
+      r: round1(n.r),
     };
   }
   return byOrigIdx;
+}
+
+export function buildRankedSectorRows(params: {
+  flowByTicker: ReadonlyMap<string, SectorFlowItem>;
+  marketPeriod: SectorFlowPeriod;
+  reportCountBySector: ReadonlyMap<SectorCode, number>;
+  hasLiveItems: boolean;
+  viewMode: 'flow' | 'per';
+}): RankedSectorBubbleRow[] {
+  const { flowByTicker, marketPeriod, reportCountBySector, hasLiveItems, viewMode } = params;
+  const rows: RankedSectorBubbleRow[] = SECTOR_FLOW_SPECS.map((spec, idx) => {
+    const flowItem = flowByTicker.get(spec.ticker) ?? null;
+    return {
+      ticker: spec.ticker,
+      label: spec.label,
+      colorHex: spec.colorHex,
+      sectorCode: spec.sectorCode,
+      topHoldings: spec.topHoldings,
+      sortOrder: idx,
+      reportCount: reportCountBySector.get(spec.sectorCode) ?? 0,
+      flowItem,
+      metrics: flowItem?.periods[marketPeriod] ?? null,
+      valuation: flowItem?.valuation ?? null,
+    };
+  });
+
+  const resolvePrimaryPe = (val: SectorValuationData | null): number | null => {
+    if (!val) return null;
+    if (typeof val.forwardPe === 'number' && Number.isFinite(val.forwardPe) && val.forwardPe > 0) {
+      return val.forwardPe;
+    }
+    if (typeof val.trailingPe === 'number' && Number.isFinite(val.trailingPe) && val.trailingPe > 0) {
+      return val.trailingPe;
+    }
+    return null;
+  };
+
+  if (viewMode === 'per') {
+    const hasAnyPe = rows.some((r) => resolvePrimaryPe(r.valuation) !== null);
+    if (hasAnyPe) {
+      rows.sort((a, b) => {
+        const aPe = resolvePrimaryPe(a.valuation) ?? -1;
+        const bPe = resolvePrimaryPe(b.valuation) ?? -1;
+        if (bPe !== aPe) return bPe - aPe;
+        return a.sortOrder - b.sortOrder;
+      });
+    }
+    return rows;
+  }
+
+  if (hasLiveItems) {
+    const safeMetric = (v: number | undefined): number =>
+      typeof v === 'number' && Number.isFinite(v) ? v : 0;
+    rows.sort((a, b) => {
+      const dvDiff = safeMetric(b.metrics?.dollarVolume) - safeMetric(a.metrics?.dollarVolume);
+      if (dvDiff !== 0) return dvDiff;
+      const retBpDiff =
+        Math.round(safeMetric(b.metrics?.returnPct) * 100) -
+        Math.round(safeMetric(a.metrics?.returnPct) * 100);
+      if (retBpDiff !== 0) return retBpDiff;
+      return a.sortOrder - b.sortOrder;
+    });
+  }
+
+  return rows;
+}
+
+export function findSectorFlowExtremes(
+  rankedRows: readonly RankedSectorBubbleRow[],
+  hasLiveFlow: boolean,
+): { topGainer: RankedSectorBubbleRow | null; topLoser: RankedSectorBubbleRow | null } {
+  if (!hasLiveFlow || !Array.isArray(rankedRows)) return { topGainer: null, topLoser: null };
+  let bestUp: RankedSectorBubbleRow | null = null;
+  let worstDown: RankedSectorBubbleRow | null = null;
+  for (const row of rankedRows) {
+    if (!row) continue;
+    const m = row.metrics;
+    if (!m || !Number.isFinite(m.returnPct)) continue;
+    if (m.returnPct > 0 && (!bestUp || m.returnPct > bestUp.metrics!.returnPct)) {
+      bestUp = row;
+    }
+    if (m.returnPct < 0 && (!worstDown || m.returnPct < worstDown.metrics!.returnPct)) {
+      worstDown = row;
+    }
+  }
+  return { topGainer: bestUp, topLoser: worstDown };
+}
+
+export function findSectorPeExtremes(
+  rankedRows: readonly RankedSectorBubbleRow[],
+  hasValuation: boolean,
+): {
+  lowestPeRow: RankedSectorBubbleRow | null;
+  highestPeRow: RankedSectorBubbleRow | null;
+  maxPrimaryPe: number;
+} {
+  if (!hasValuation || !Array.isArray(rankedRows)) {
+    return { lowestPeRow: null, highestPeRow: null, maxPrimaryPe: 0 };
+  }
+  let lowest: RankedSectorBubbleRow | null = null;
+  let highest: RankedSectorBubbleRow | null = null;
+  let lowVal = Infinity;
+  let highVal = -Infinity;
+
+  for (const row of rankedRows) {
+    if (!row) continue;
+    const fwd = row.valuation?.forwardPe;
+    const trl = row.valuation?.trailingPe;
+    const pe =
+      typeof fwd === 'number' && Number.isFinite(fwd) && fwd > 0
+        ? fwd
+        : typeof trl === 'number' && Number.isFinite(trl) && trl > 0
+          ? trl
+          : null;
+    if (pe === null) continue;
+    if (pe < lowVal) {
+      lowVal = pe;
+      lowest = row;
+    }
+    if (pe > highVal) {
+      highVal = pe;
+      highest = row;
+    }
+  }
+
+  return {
+    lowestPeRow: lowest,
+    highestPeRow: highest,
+    maxPrimaryPe: Number.isFinite(highVal) && highVal > 0 ? highVal : 0,
+  };
 }

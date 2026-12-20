@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildInvestorLifeEventCopyManifest,
   compactDioramaPaletteAst,
+  discoverInvestorLifeEventFiles,
   encodeEventCopyPayload,
   EVENT_STRINGS_VIRTUAL_ID,
   injectEventCopyRuntimeManifest,
@@ -17,8 +18,13 @@ import {
   transformTuningRuntimeSource,
 } from '../../../scripts/investor-life-event-copy-plugin.mjs';
 import { compactEventModuleStructureAst } from '../../../scripts/investor-life-event-compact-ast.mjs';
-import { compactSvgPathWhitespace, DIORAMA_PALETTE_COMPACT_FILE_RE, DIORAMA_PALETTE_KEY_TO_SHORT, DIORAMA_SHARED_STRINGS_FILE_RE, DIORAMA_STRINGS_VIRTUAL_ID } from '../../../scripts/investor-life-diorama-compact.mjs';
-import { applySequentialCursorsAst } from '../../../scripts/investor-life-event-cursor-ast.mjs';
+import { compactSvgPathWhitespace, DIORAMA_BIRTH_STRINGS_FILE_RE, DIORAMA_BIRTH_STRINGS_VIRTUAL_ID, DIORAMA_PALETTE_COMPACT_FILE_RE, DIORAMA_PALETTE_KEY_TO_SHORT, DIORAMA_SHARED_STRINGS_FILE_RE, DIORAMA_STRINGS_VIRTUAL_ID } from '../../../scripts/investor-life-diorama-compact.mjs';
+import {
+  applySequentialCursorsAst,
+  discoverPlayRuntimeProseFiles,
+  encodeCompactIdTable,
+} from '../../../scripts/investor-life-event-cursor-ast.mjs';
+import * as avatarBirthCore from '../src/lib/investor-life/avatar-birth-core.js';
 import * as avatarDioramaMod from '../src/lib/investor-life/avatar-diorama.js';
 import * as dioramaPortrait from '../src/lib/investor-life/diorama-portrait-svg.js';
 import * as dioramaBuilder from '../src/lib/investor-life/diorama-svg-builder.js';
@@ -1086,7 +1092,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     // and produce 100% identical outputs to originals once copy table loads.
     const investorLifeDir = sharedInvestorLifeDir;
     const manifest = getSharedManifest();
-    expect(manifest.playProseFiles).toHaveLength(8);
+    expect(manifest.playProseFiles).toHaveLength(16);
     expect(manifest.totalPlayProseExtracted).toBeGreaterThan(150);
 
     const compilePlayMod = (fileName: string) => {
@@ -1539,15 +1545,27 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     const dioramaStringsMap = new Map<string, number>(
       manifestForDiorama.dioramaStrings.map((s: string, i: number) => [s, i]),
     );
+    const dioramaBirthStringsMap = new Map<string, number>(
+      manifestForDiorama.dioramaBirthStrings.map((s: string, i: number) => [s, i]),
+    );
     const dioramaCache = new Map<string, Record<string, unknown>>();
     const loadCompactedDiorama = (fileName: string): Record<string, unknown> => {
       if (dioramaCache.has(fileName)) return dioramaCache.get(fileName)!;
       const fp = path.join(sharedInvestorLifeDir, fileName);
       const raw = fs.readFileSync(fp, 'utf-8');
       const clean = fp.replace(/\\/g, '/');
+      const isStageShared = DIORAMA_SHARED_STRINGS_FILE_RE.test(clean);
+      const isBirthShared = DIORAMA_BIRTH_STRINGS_FILE_RE.test(clean);
       const res = DIORAMA_PALETTE_COMPACT_FILE_RE.test(clean)
         ? compactDioramaPaletteAst(raw, fp, {
-            sharedStringsMap: DIORAMA_SHARED_STRINGS_FILE_RE.test(clean) ? dioramaStringsMap : null,
+            sharedStringsMap: isStageShared
+              ? dioramaStringsMap
+              : isBirthShared
+                ? dioramaBirthStringsMap
+                : null,
+            sharedStringsVirtualId: isBirthShared
+              ? DIORAMA_BIRTH_STRINGS_VIRTUAL_ID
+              : DIORAMA_STRINGS_VIRTUAL_ID,
           })
         : { code: raw, changed: false, count: 0 };
       const out = ts.transpileModule(res.code, {
@@ -1559,6 +1577,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       dioramaCache.set(fileName, mod.exports);
       const req = (spec: string) => {
         if (spec === DIORAMA_STRINGS_VIRTUAL_ID) return { __ilDs: manifestForDiorama.dioramaStrings };
+        if (spec === DIORAMA_BIRTH_STRINGS_VIRTUAL_ID) return { __ilDb: manifestForDiorama.dioramaBirthStrings };
         const baseName = path.basename(spec).replace(/\.js$/, '.ts');
         if (baseName.startsWith('diorama-') && fs.existsSync(path.join(sharedInvestorLifeDir, baseName))) {
           return loadCompactedDiorama(baseName);
@@ -1620,6 +1639,16 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     ).toBe(
       normalizePaths(dioramaPrimitives.serializeSvgTreeToString({ viewBox: '0 0 220 220', width: 220, height: 220, nodes: dioramaPortrait.buildMakerStageSvgTree(pSpec.avatar, dioramaPrimitives.DIORAMA_CSS_PALETTE) })),
     );
+    // Cycle 5 diorama compaction guards: A/a arcs, .0 float trim, birth shared strings, and svgGlow/svgTwinkle lowering
+    expect(compactSvgPathWhitespace('M 10.0 -20.0 A 5.0 5.0 0 0 1 20.0 -20.0 Z')).toBe('M10-20A5 5 0 0 1 20-20Z');
+    expect(manifestForDiorama.dioramaBirthStrings.length).toBeGreaterThan(0);
+    const glowSample = compactDioramaPaletteAst(
+      `export const x = (p: DioramaPalette) => [G({ 'data-il-amb-glow': 'true' }, [C(1, 2, 3, p.ochre)]), G({ 'data-il-amb-twinkle': 'slow' }, [C(1, 2, 3, p.lamp)])];`,
+      '/lib/investor-life/diorama-test.ts',
+    );
+    expect(glowSample.code).toContain('__ilGl(');
+    expect(glowSample.code).toContain('__ilTw("slow",');
+    expect(dioramaCache.has('diorama-room-defs-svg.ts')).toBe(true);
 
     // Fail-fast guards: computed palette access, destructuring, unmapped property, or drifted DIORAMA_LIGHT_PALETTE keys must throw
     expect(() => compactDioramaPaletteAst('export const f = (p: DioramaPalette, k: string) => p[k];', '/lib/investor-life/diorama-test.ts')).toThrow(/computed palette access/);
@@ -1758,7 +1787,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     } finally {
       resetEventCopyTableForTests();
     }
-  });
+  }, 30_000);
 
   it('Cycle 17: open-ending <= 600L split, contiguous __ilI ID cursor, __ilRk/__ilCf/single-flag unboxing, tuning.json weight folding exact IEEE-754 parity, empty generated-events short-circuit & birth-shell market-timeline decoupling', async () => {
     // 1. Preemptive split guard: open-ending.ts <= 600 lines and re-exports classifier symbols cleanly
@@ -1996,7 +2025,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     } finally {
       resetEventCopyTableForTests();
     }
-  });
+  }, 30_000);
 
   it('Cycle 18 plugin split & Worker SSR isolation: <=550-line split modules, re-export parity, and share-og/share-codec-core Worker isolation', async () => {
     const scriptsDir = fileURLToPath(new URL('../../../scripts', import.meta.url));
@@ -2233,5 +2262,365 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       setCareer: 'tech_it',
       outcomeText: '짧음',
     });
+  }, 30_000);
+
+  it('App-RSI Cycle 6: quality-rules/engine-core <=800L splits, svgDataG AST parity, birth-shell stage-shared decoupling & cold-path status-axes/appearance-evolution parity', () => {
+    const investorLifeDir = sharedInvestorLifeDir;
+    const manifest = getSharedManifest();
+
+    // 1. All split quality-rules and engine-core modules stay <= 800 lines
+    const qualityDir = path.join(investorLifeDir, 'quality-rules');
+    const qualityFiles = fs.readdirSync(qualityDir).filter((f) => f.endsWith('.ts'));
+    expect(qualityFiles.length).toBeGreaterThanOrEqual(8);
+    for (const f of qualityFiles) {
+      const lines = fs.readFileSync(path.join(qualityDir, f), 'utf-8').split(/\r?\n/).length;
+      expect(lines, `quality-rules/${f} must stay <= 800 lines`).toBeLessThanOrEqual(800);
+    }
+    const engineCoreFiles = fs
+      .readdirSync(investorLifeDir)
+      .filter((f) => /^engine-core(?:-[^/]+)?\.ts$/.test(f));
+    expect(engineCoreFiles.length).toBeGreaterThanOrEqual(6);
+    for (const f of engineCoreFiles) {
+      const lines = fs.readFileSync(path.join(investorLifeDir, f), 'utf-8').split(/\r?\n/).length;
+      expect(lines, `${f} must stay <= 800 lines`).toBeLessThanOrEqual(800);
+    }
+
+    // 2. svgDataG AST lowering produces 100% identical SVG nodes for all 5 data-il-* wrapper keys
+    const dgSrc = `
+      import { svgG as G, svgRect as R } from './diorama-svg-primitives.js';
+      export const makeNodes = () => [
+        G({ 'data-il-pose-motion': 'walk' }, [R(0, 0, 10, 10, '#111')]),
+        G({ 'data-il-fx-part': 'spark' }, [R(1, 1, 8, 8, '#222')]),
+        G({ 'data-il-amb-mote': 'float' }, [R(2, 2, 6, 6, '#333')]),
+        G({ 'data-il-amb-sway': 'slow' }, [R(3, 3, 4, 4, '#444')]),
+        G({ 'data-il-habit-prop': 'book' }, [R(4, 4, 2, 2, '#555')]),
+      ];
+    `;
+    const dgRes = compactDioramaPaletteAst(dgSrc, path.join(investorLifeDir, 'diorama-sample-dg.ts'), {
+      compactPalette: true,
+      sharedStringsMap: manifest.dioramaStringsMap,
+      sharedStringsVirtualId: DIORAMA_STRINGS_VIRTUAL_ID,
+    });
+    expect(dgRes.changed).toBe(true);
+    expect(dgRes.code).toContain('svgDataG as __ilDg');
+    expect(dgRes.code).toContain('__ilDg(0,');
+    expect(dgRes.code).toContain('__ilDg(4,');
+    const dgTranspiled = ts.transpileModule(dgRes.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    });
+    expect(dgTranspiled.diagnostics ?? []).toHaveLength(0);
+    const dgMod = { exports: {} as Record<string, unknown> };
+    new Function('exports', 'require', 'module', dgTranspiled.outputText)(
+      dgMod.exports,
+      (spec: string) => {
+        if (spec === DIORAMA_STRINGS_VIRTUAL_ID) return { __ilDs: manifest.dioramaStrings };
+        if (spec.includes('diorama-svg-primitives')) return dioramaPrimitives;
+        return {};
+      },
+      dgMod,
+    );
+    const actualNodes = (dgMod.exports.makeNodes as () => dioramaPrimitives.SvgNode[])();
+    expect(actualNodes).toEqual([
+      dioramaPrimitives.svgG({ 'data-il-pose-motion': 'walk' }, [dioramaPrimitives.svgRect(0, 0, 10, 10, '#111')]),
+      dioramaPrimitives.svgG({ 'data-il-fx-part': 'spark' }, [dioramaPrimitives.svgRect(1, 1, 8, 8, '#222')]),
+      dioramaPrimitives.svgG({ 'data-il-amb-mote': 'float' }, [dioramaPrimitives.svgRect(2, 2, 6, 6, '#333')]),
+      dioramaPrimitives.svgG({ 'data-il-amb-sway': 'slow' }, [dioramaPrimitives.svgRect(3, 3, 4, 4, '#444')]),
+      dioramaPrimitives.svgG({ 'data-il-habit-prop': 'book' }, [dioramaPrimitives.svgRect(4, 4, 2, 2, '#555')]),
+    ]);
+
+    // 3. Cold-path status-axes.ts & appearance-evolution.ts load cleanly BEFORE copy table & match originals after load
+    const compileColdMod = (fileName: string) => {
+      const fp = path.join(investorLifeDir, fileName);
+      const src = fs.readFileSync(fp, 'utf-8');
+      const res = transformPlayRuntimeProseAst(src, fp, {
+        indexByText: manifest.indexByText,
+        baseOffset: manifest.fileBaseOffsets.get(fileName),
+      });
+      expect(res.changed, `Expected play prose extraction in ${fileName}`).toBe(true);
+      const out = ts.transpileModule(res.code, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        reportDiagnostics: true,
+      });
+      expect(out.diagnostics ?? []).toHaveLength(0);
+      const mod = { exports: {} as Record<string, unknown> };
+      new Function('exports', 'require', 'module', out.outputText)(
+        mod.exports,
+        (spec: string) => {
+          if (spec.includes('event-copy-runtime')) return { __ilText };
+          if (spec.includes('avatar-birth-core')) return avatarBirthCore;
+          if (spec.includes('birth-backdrop')) return birthBackdrop;
+          if (spec.includes('era-context')) return eraContext;
+          if (spec.includes('status-axes')) return statusAxes;
+          if (spec.includes('types')) return {};
+          throw new Error(`Unexpected import in ${fileName}: ${spec}`);
+        },
+        mod,
+      );
+      return mod.exports;
+    };
+
+    resetEventCopyTableForTests();
+    const compiledStatusAxes = compileColdMod('status-axes.ts');
+    const compiledEvolution = compileColdMod('appearance-evolution.ts');
+
+    registerEventCopyTable(manifest.table);
+    try {
+      const probe = {
+        ...createInitialLifeState(20260401),
+        age: 36,
+        year: 2021,
+        career: 'tech_it' as const,
+        cashMan: 8000,
+        usStockMan: 12000,
+        otherDebtMan: 500,
+        flags: ['married', 'has_child'],
+      };
+      expect(
+        (compiledStatusAxes.deriveLifeStatusProfile as typeof statusAxes.deriveLifeStatusProfile)(probe),
+      ).toEqual(statusAxes.deriveLifeStatusProfile(probe));
+      expect(
+        (
+          compiledEvolution.syncEvolvedAppearanceOnTransition as typeof avatarDioramaMod.syncEvolvedAppearanceOnTransition
+        )(probe),
+      ).toEqual(avatarDioramaMod.syncEvolvedAppearanceOnTransition(probe));
+    } finally {
+      resetEventCopyTableForTests();
+    }
+
+    // 4. Built investor-life-birth chunk remains completely decoupled from stage-shared & play-runtime-entry
+    const distAstroDir = fileURLToPath(new URL('../dist/_astro', import.meta.url));
+    if (fs.existsSync(distAstroDir)) {
+      const files = fs.readdirSync(distAstroDir);
+      const birthFile = files.find((f) => f.startsWith('investor-life-birth.') && f.endsWith('.js'));
+      const stageFile = files.find((f) => f.startsWith('investor-life-stage-shared.') && f.endsWith('.js'));
+      const playFile = files.find((f) => f.startsWith('play-runtime-entry.') && f.endsWith('.js'));
+      expect(birthFile).toBeTruthy();
+      if (birthFile) {
+        const birthSrc = fs.readFileSync(path.join(distAstroDir, birthFile), 'utf-8');
+        if (stageFile) expect(birthSrc).not.toContain(`from"./${stageFile}"`);
+        if (playFile) expect(birthSrc).not.toContain(`from"./${playFile}"`);
+      }
+    }
+
+    // 5. Worker SSR guide-markdown decoupling & birth-shell era/scene-art isolation
+    const ilPageSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/pages/investor-life.astro', import.meta.url)),
+      'utf-8',
+    );
+    const toolsHubSrc = fs.readFileSync(
+      fileURLToPath(new URL('../src/pages/tools/index.astro', import.meta.url)),
+      'utf-8',
+    );
+    expect(ilPageSrc).not.toContain('us-stock-tax-guide');
+    expect(ilPageSrc).not.toContain('tax-saving-accounts-guide');
+    expect(toolsHubSrc).not.toContain('us-stock-tax-guide');
+    expect(toolsHubSrc).not.toContain('tax-saving-accounts-guide');
+    expect(toolsHubSrc).not.toContain('archive-guide');
+  }, 30_000);
+
+  it('preserves $-pattern payloads in runtime transforms and emits empty arrays (not [""]) for empty virtual string modules (RSI Cycle 93)', () => {
+    const tuningSrc = [
+      "import rawTuning from '../../data/investor-life/tuning.json';",
+      'export const TUNING = rawTuning as unknown as InvestorLifeTuningConfig;',
+    ].join('\n');
+    const dollarConfig = {
+      version: 1,
+      note: 'literal $& and $` and $$ must survive replacement intact',
+      eventWeightOverrides: {},
+    };
+    const transformedTuning = transformTuningRuntimeSource(tuningSrc, dollarConfig);
+    expect(transformedTuning.changed).toBe(true);
+    expect(transformedTuning.code).toContain('literal $& and $` and $$ must survive replacement intact');
+    expect(transformedTuning.code).not.toContain('rawTuning as unknown');
+
+    const runtimeSrc = `
+      const URL = "__INVESTOR_LIFE_EVENT_COPY_URL__";
+      const COUNT = /* __INVESTOR_LIFE_EVENT_COPY_COUNT__ */ 0;
+    `;
+    const injectedDollar = injectEventCopyRuntimeManifest(
+      runtimeSrc,
+      { assetFileName: '_astro/event-copy.$&.json', table: ['x'] },
+      '/$`/',
+    );
+    expect(injectedDollar.changed).toBe(true);
+    expect(injectedDollar.code).toContain('"/$`/_astro/event-copy.$&.json"');
+    expect(injectedDollar.code).toContain('const COUNT = 1;');
+
+    // Empty investor-life directory -> virtual modules emit clean [] rather than "".split(' ') === [""]
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'il-empty-plugin-'));
+    try {
+      const plugin = investorLifeEventCopyPlugin({ investorLifeDir: emptyDir });
+      plugin.configResolved({
+        command: 'build',
+        base: '/',
+        root: emptyDir,
+        build: { ssr: false },
+      });
+      plugin.buildStart.call({});
+      expect(plugin.load(DIORAMA_STRINGS_VIRTUAL_ID)).toBe('export const __ilDs = [];');
+      expect(plugin.load(DIORAMA_BIRTH_STRINGS_VIRTUAL_ID)).toBe('export const __ilDb = [];');
+      expect(plugin.load(EVENT_STRINGS_VIRTUAL_ID)).toBe(
+        'export const __ilS = [];\nexport const __ilI = [];',
+      );
+    } finally {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('hardens AST/codec scripts against CR/DEL chars, punctuation code collisions, directory spoofing, and non-string inputs (Cycle 101)', () => {
+    // 1. Codec preserves CR (\r) and DEL (\x7f) losslessly and never picks them into phrases
+    const crDelTable = Array.from(
+      { length: 90 },
+      (_, i) => `반복되는 투자 기록 문장입니다\r\x7f번호_${i}_테스트`,
+    );
+    const encodedPayload = encodeEventCopyPayload(crDelTable);
+    const parsedPayload = JSON.parse(encodedPayload) as { w?: string[] };
+    expect(decodeEventCopyPayload(parsedPayload, crDelTable.length)).toEqual(crDelTable);
+    if (Array.isArray(parsedPayload.w)) {
+      for (const phrase of parsedPayload.w) {
+        expect(phrase).not.toContain('\r');
+        expect(phrase).not.toContain('\x7f');
+      }
+    }
+
+    // 2. encodeCompactIdTable avoids characters already present in corpus & handles non-array safely
+    expect(encodeCompactIdTable(null as unknown as string[])).toEqual({
+      encoded: '',
+      encodedExtra: null,
+      dict: [],
+      codes: '',
+    });
+    const punctIds = Array.from({ length: 20 }, (_, i) => `event_alpha_!#${i}`);
+    const compactPunct = encodeCompactIdTable(punctIds);
+    expect(compactPunct.codes).not.toContain('!');
+    expect(compactPunct.codes).not.toContain('#');
+    expect(compactPunct.dict.length).toBeGreaterThan(0);
+    const decodedPunct = compactPunct.encoded
+      .replace(
+        new RegExp(`[${compactPunct.codes.replace(/[\\\]^/-]/g, '\\$&')}]`, 'g'),
+        (c) => compactPunct.dict[compactPunct.codes.indexOf(c)] ?? c,
+      )
+      .split(' ');
+    expect(decodedPunct).toEqual(punctIds);
+
+    // 3. CR strings/template segments are not extracted into inline prose tables
+    const crProseSrc = 'export function fn(x: number) { return `한글 문장 테스트입니다\\r${x}추가 한글 문장 테스트입니다\\r`; }';
+    const crPlayTable: string[] = [];
+    const crPlayRes = transformPlayRuntimeProseAst(crProseSrc, 'open-ending.ts', {
+      table: crPlayTable,
+      indexByText: new Map(),
+    });
+    expect(crPlayRes.extractedCount).toBe(0);
+
+    const crEvSrc =
+      'export const E = [{ id: "e1", description: `첫번째 한글 세그먼트입니다\\r${1}두번째 한글 세그먼트입니다\\r` }];';
+    const crEvTable: string[] = [];
+    const crEvRes = transformEventModuleAst(crEvSrc, 'events-sample.ts', {
+      table: crEvTable,
+      indexByText: new Map(),
+      extractProse: true,
+      compactStructure: true,
+    });
+    expect(crEvRes.extractedCount).toBe(0);
+
+    // 4. Discovery helpers safely ignore NUL paths, files passed as dirs, and spoofed subdirectories
+    expect(discoverPlayRuntimeProseFiles('bad\0path')).toEqual([]);
+    expect(discoverInvestorLifeEventFiles('bad\0path')).toEqual([]);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'il-dir-guard-'));
+    try {
+      const dummyFile = path.join(tmpDir, 'not-a-dir.ts');
+      fs.writeFileSync(dummyFile, 'export const x = 1;', 'utf-8');
+      expect(discoverPlayRuntimeProseFiles(dummyFile)).toEqual([]);
+      expect(discoverInvestorLifeEventFiles(dummyFile)).toEqual([]);
+
+      fs.mkdirSync(path.join(tmpDir, 'events-fake.ts'));
+      fs.mkdirSync(path.join(tmpDir, 'open-ending.ts'));
+      expect(discoverInvestorLifeEventFiles(tmpDir)).toEqual([]);
+      expect(discoverPlayRuntimeProseFiles(tmpDir)).toEqual([]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 5. Non-string guards in diorama compactors
+    expect(compactSvgPathWhitespace(null as unknown as string)).toBe('');
+    expect(compactDioramaPaletteAst(null as unknown as string, 'diorama-face-svg.ts')).toEqual({
+      code: '',
+      changed: false,
+      count: 0,
+    });
+
+    // 6. Interpolated SVG path tail compaction (${s} C 11.4 -27.0 ... Z -> ${s}C11.4-27...Z)
+    const hairTplSrc =
+      'export const f = (s: string) => `${s} C 11.4 -27.0 13.8 -17.0 15.8 -8.2 L -15.8 -8.2 Z`;\n' +
+      'export const keepNum = (s: string) => `${s} 10 20`;';
+    const hairTplRes = compactDioramaPaletteAst(hairTplSrc, '/src/lib/investor-life/diorama-hair-svg.ts');
+    expect(hairTplRes.changed).toBe(true);
+    expect(hairTplRes.code).toContain('`${s}C11.4-27 13.8-17 15.8-8.2L-15.8-8.2Z`');
+    expect(hairTplRes.code).toContain('`${s} 10 20`');
+  });
+
+  it('guards SVG template trailing .0 before interpolation, non-finite AST bounds, nullish plugin options, and codec undefined input (RSI Cycle 119)', () => {
+    // 1. SVG template compaction MUST NOT strip trailing `.0` immediately before `${expr}` (`10.0${frac}` -> `10${frac}` would corrupt 10.05 to 105)
+    const fracTplSrc =
+      'export const p = (f: number) => `M 10.0${f} 20.0 L 30.0 40.0`;';
+    const fracTplRes = compactDioramaPaletteAst(fracTplSrc, '/src/lib/investor-life/diorama-hair-svg.ts');
+    expect(fracTplRes.changed).toBe(true);
+    expect(fracTplRes.code).toContain('M10.0${f} 20L30 40');
+
+    // 2. Codec always returns a valid JSON string even on undefined/non-array input
+    expect(encodeEventCopyPayload(undefined as unknown as string[])).toBe('[]');
+    expect(encodeEventCopyPayload(null as unknown as string[])).toBe('null');
+
+    // 3. AST transforms & plugin entrypoints tolerate nullish options, non-string code, and non-finite numeric bounds safely
+    expect(
+      compactDioramaPaletteAst(
+        'export const x = 1;',
+        '/src/lib/investor-life/diorama-hair-svg.ts',
+        null as unknown as Record<string, unknown>,
+      ).changed,
+    ).toBe(false);
+    expect(
+      compactEventModuleStructureAst(null as unknown as string, 'events-x.ts', null as unknown as Record<string, unknown>),
+    ).toMatchObject({ code: '', compactedCount: 0 });
+    expect(
+      transformEventModuleAst(null as unknown as string, 'events-x.ts', null as unknown as Record<string, unknown>),
+    ).toMatchObject({ code: '', changed: false, extractedCount: 0 });
+    expect(
+      applySequentialCursorsAst('const a = __ilText(0);', 'events-x.ts', {
+        start: Number.NaN,
+        end: 5,
+      }),
+    ).toMatchObject({ usesCursorNext: false, usesDirectText: true });
+
+    // Non-finite baseOffset (-Infinity / NaN) must NEVER emit `__ilO(Infinity)` or `__ilText(-Infinity + i)`
+    const playTable: string[] = [];
+    const playRes = transformPlayRuntimeProseAst(
+      'export function f() { return "충분히 긴 한글 투자 인생 테스트 문장입니다."; }',
+      'open-ending.ts',
+      { table: playTable, indexByText: new Map(), baseOffset: Number.NEGATIVE_INFINITY },
+    );
+    expect(playRes.changed).toBe(true);
+    expect(playRes.code).toContain('__ilText(0)');
+    expect(playRes.code).not.toContain('__ilO(');
+    expect(playRes.code).not.toContain('Infinity');
+
+    // Plugin & manifest helpers guard nullish options/inputs cleanly
+    expect(transformTuningRuntimeSource(null as unknown as string, { version: 1 })).toEqual({
+      code: '',
+      changed: false,
+    });
+    expect(
+      injectEventCopyRuntimeManifest('const x = 1;', {} as unknown as Parameters<typeof injectEventCopyRuntimeManifest>[1]),
+    ).toEqual({ code: 'const x = 1;', changed: false });
+    expect(buildInvestorLifeEventCopyManifest(null as unknown as string).table).toEqual([]);
+    const nullOptsPlugin = investorLifeEventCopyPlugin(null as unknown as Record<string, unknown>);
+    nullOptsPlugin.configResolved({ command: 'build', base: '/', root: '', build: { ssr: false } });
+    expect(nullOptsPlugin.transform.call({}, null as unknown as string, '/a.ts', { ssr: false })).toBeNull();
+
+    // encodeCompactIdTable ignores non-string entries cleanly
+    expect(encodeCompactIdTable(['alpha_one', null as unknown as string, 'alpha_two']).encoded).toContain(
+      'alpha_one',
+    );
   });
 });

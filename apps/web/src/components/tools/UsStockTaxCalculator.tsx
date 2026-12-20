@@ -1,8 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  trackShareEngage,
-  trackShareLanding,
-  trackToolFirstInteract,
   trackToolOptionSelect,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
@@ -33,6 +30,11 @@ import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
+import {
+  resolveShareOrigin,
+  ToolHelpToggleButton,
+  useToolShareLifecycle,
+} from './ToolSharedUi.js';
 import { UsStockPrecisionFlow } from './UsStockPrecisionFlow.js';
 import { UsStockReversePlanner } from './UsStockReversePlanner.js';
 import { UsStockTaxSimpleFlow } from './UsStockTaxSimpleFlow.js';
@@ -46,6 +48,12 @@ interface UsStockTaxCalculatorProps {
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
+
+const INPUT_MODE_TABS: ReadonlyArray<{ value: InputMode; testId: string; label: string }> = [
+  { value: 'simple', testId: 'mode-simple-btn', label: '간편 계산' },
+  { value: 'precision', testId: 'mode-precision-btn', label: '세부 입력' },
+  { value: 'reverse', testId: 'mode-reverse-btn', label: '매도 수량 계산' },
+];
 
 export function UsStockTaxCalculator({
   initialUsdKrwRate,
@@ -79,33 +87,16 @@ export function UsStockTaxCalculator({
   const [usdKrwRate, setUsdKrwRate] = useState<number>(defaultFx);
   const [usdKrwDraft, setUsdKrwDraft] = useState<string>(String(defaultFx));
   const [lots, setLots] = useState<PrecisionTaxLotInput[]>(() => [...DEFAULT_PRECISION_LOTS]);
-  const hasTrackedInteractRef = useRef<boolean>(false);
-  const trackedLandingRef = useRef<boolean>(false);
   const [precisionSplit, setPrecisionSplit] = useState<boolean>(false);
   const [precisionSpouseGift, setPrecisionSpouseGift] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!initialSharedBenchmark || trackedLandingRef.current) return;
-    trackedLandingRef.current = true;
-    trackShareLanding({
-      surface: 'us_stock_tax',
-      shareKind: 'scorecard',
-      sharedRefId: `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`,
-    });
-  }, [initialSharedBenchmark]);
-
-  const recordFirstInteract = (trigger: ToolInteractTrigger) => {
-    if (hasTrackedInteractRef.current) return;
-    hasTrackedInteractRef.current = true;
-    trackToolFirstInteract('us-stock-tax', trigger, initialSharedBenchmark ? { fromShare: true } : undefined);
-    if (initialSharedBenchmark) {
-      trackShareEngage({
-        surface: 'us_stock_tax',
-        shareKind: 'scorecard',
-        action: trigger,
-      });
-    }
-  };
+  const recordFirstInteract = useToolShareLifecycle({
+    toolId: 'us-stock-tax',
+    surface: 'us_stock_tax',
+    sharedRefId: initialSharedBenchmark
+      ? `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`
+      : null,
+  });
 
   const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
   const effectiveGiftMarketMan = (() => {
@@ -268,13 +259,56 @@ export function UsStockTaxCalculator({
     { label: '절세 등급', value: `${active.grade}등급` },
   ];
 
-  const shareOrigin = useMemo(() => {
-    try {
-      return new URL(shareUrl).origin;
-    } catch {
-      return 'https://roundfolio.net';
+  const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
+
+  const handleToggleSimpleStrategy = (
+    optionValue: 'tlh' | 'two_year_split' | 'spouse_gift',
+    checked: boolean,
+  ) => {
+    if (optionValue === 'tlh') setEnableTlh(checked);
+    else if (optionValue === 'two_year_split') setEnableTwoYearSplit(checked);
+    else {
+      setEnableSpouseGift(checked);
+      if (!checked) setShowGiftValueEditor(false);
     }
-  }, [shareUrl]);
+    recordFirstInteract('strategy_toggle');
+    trackToolOptionSelect({
+      toolId: 'us-stock-tax',
+      optionGroup: 'strategy_switch',
+      optionValue,
+      enabled: checked,
+      mode: 'simple',
+    });
+    const nextRes = calculateSimpleUsStockTax({
+      grossGainKrw: grossGainMan * 10_000,
+      harvestableLossKrw: harvestableLossMan * 10_000,
+      enableTlh: optionValue === 'tlh' ? checked : enableTlh,
+      enableTwoYearSplit: optionValue === 'two_year_split' ? checked : enableTwoYearSplit,
+      enableSpouseGift: optionValue === 'spouse_gift' ? checked : enableSpouseGift,
+      giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
+    });
+    markInteracted(nextRes.grade);
+  };
+
+  const handleManDraftChange = (
+    rawValue: string,
+    setDraft: (v: string) => void,
+    updateFn: (nextMan: number, syncDraft: boolean, trigger?: ToolInteractTrigger) => void,
+  ) => {
+    const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
+    if (cleaned === null) return;
+    setDraft(cleaned);
+    const parsed = parseNumericDraft(cleaned);
+    updateFn(parsed === null ? 0 : Math.min(200_000, Math.round(parsed)), false, 'input');
+  };
+
+  const handleManDraftBlur = (
+    draft: string,
+    updateFn: (nextMan: number, syncDraft: boolean) => void,
+  ) => {
+    const committed = commitNumericDraft(draft, { min: 0, max: 200_000, fallback: 0, decimals: 0 });
+    updateFn(committed.value, true);
+  };
 
   const isReverseMode = mode === 'reverse';
 
@@ -301,76 +335,33 @@ export function UsStockTaxCalculator({
         {/* Mode Switcher */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
           <div className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
-            <button
-              type="button"
-              data-testid="mode-simple-btn"
-              aria-pressed={mode === 'simple'}
-              onClick={() => {
-                if (mode !== 'simple') {
-                  setMode('simple');
-                  recordFirstInteract('mode_switch');
-                  trackToolOptionSelect({
-                    toolId: 'us-stock-tax',
-                    optionGroup: 'mode',
-                    optionValue: 'simple',
-                  });
-                }
-              }}
-              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                mode === 'simple'
-                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              간편 계산
-            </button>
-            <button
-              type="button"
-              data-testid="mode-precision-btn"
-              aria-pressed={mode === 'precision'}
-              onClick={() => {
-                if (mode !== 'precision') {
-                  setMode('precision');
-                  recordFirstInteract('mode_switch');
-                  trackToolOptionSelect({
-                    toolId: 'us-stock-tax',
-                    optionGroup: 'mode',
-                    optionValue: 'precision',
-                  });
-                }
-              }}
-              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                mode === 'precision'
-                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              세부 입력
-            </button>
-            <button
-              type="button"
-              data-testid="mode-reverse-btn"
-              aria-pressed={mode === 'reverse'}
-              onClick={() => {
-                if (mode !== 'reverse') {
-                  setReverseInitialLimitMode('basic_250m');
-                  setMode('reverse');
-                  recordFirstInteract('mode_switch');
-                  trackToolOptionSelect({
-                    toolId: 'us-stock-tax',
-                    optionGroup: 'mode',
-                    optionValue: 'reverse',
-                  });
-                }
-              }}
-              className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                mode === 'reverse'
-                  ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              매도 수량 계산
-            </button>
+            {INPUT_MODE_TABS.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                data-testid={tab.testId}
+                aria-pressed={mode === tab.value}
+                onClick={() => {
+                  if (mode !== tab.value) {
+                    if (tab.value === 'reverse') setReverseInitialLimitMode('basic_250m');
+                    setMode(tab.value);
+                    recordFirstInteract('mode_switch');
+                    trackToolOptionSelect({
+                      toolId: 'us-stock-tax',
+                      optionGroup: 'mode',
+                      optionValue: tab.value,
+                    });
+                  }
+                }}
+                className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                  mode === tab.value
+                    ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -392,107 +383,23 @@ export function UsStockTaxCalculator({
             grossGainDraft={grossGainDraft}
             onSlideGrossGain={(nextMan) => updateGrossGain(nextMan, true, 'slider')}
             onSelectQuickGain={(nextMan) => updateGrossGain(nextMan, true, 'preset')}
-            onChangeGrossGainDraft={(rawValue) => {
-              const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
-              if (cleaned === null) return;
-              setGrossGainDraft(cleaned);
-              const parsed = parseNumericDraft(cleaned);
-              const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-              updateGrossGain(nextMan, false, 'input');
-            }}
-            onBlurGrossGainDraft={() => {
-              const committed = commitNumericDraft(grossGainDraft, {
-                min: 0,
-                max: 200_000,
-                fallback: 0,
-                decimals: 0,
-              });
-              updateGrossGain(committed.value, true);
-            }}
+            onChangeGrossGainDraft={(raw) =>
+              handleManDraftChange(raw, setGrossGainDraft, updateGrossGain)
+            }
+            onBlurGrossGainDraft={() => handleManDraftBlur(grossGainDraft, updateGrossGain)}
             harvestableLossMan={harvestableLossMan}
             harvestableLossDraft={harvestableLossDraft}
             onSlideLoss={(nextMan) => updateHarvestableLoss(nextMan, true, 'slider')}
-            onChangeLossDraft={(rawValue) => {
-              const cleaned = sanitizeNumericDraft(rawValue, { allowDecimal: false });
-              if (cleaned === null) return;
-              setHarvestableLossDraft(cleaned);
-              const parsed = parseNumericDraft(cleaned);
-              const nextMan = parsed === null ? 0 : Math.min(200_000, Math.round(parsed));
-              updateHarvestableLoss(nextMan, false, 'input');
-            }}
-            onBlurLossDraft={() => {
-              const committed = commitNumericDraft(harvestableLossDraft, {
-                min: 0,
-                max: 200_000,
-                fallback: 0,
-                decimals: 0,
-              });
-              updateHarvestableLoss(committed.value, true);
-            }}
+            onChangeLossDraft={(raw) =>
+              handleManDraftChange(raw, setHarvestableLossDraft, updateHarvestableLoss)
+            }
+            onBlurLossDraft={() => handleManDraftBlur(harvestableLossDraft, updateHarvestableLoss)}
             enableTlh={enableTlh}
             enableTwoYearSplit={enableTwoYearSplit}
             enableSpouseGift={enableSpouseGift}
-            onToggleTlh={(checked) => {
-              setEnableTlh(checked);
-              recordFirstInteract('strategy_toggle');
-              trackToolOptionSelect({
-                toolId: 'us-stock-tax',
-                optionGroup: 'strategy_switch',
-                optionValue: 'tlh',
-                enabled: checked,
-                mode: 'simple',
-              });
-              const nextRes = calculateSimpleUsStockTax({
-                grossGainKrw: grossGainMan * 10_000,
-                harvestableLossKrw: harvestableLossMan * 10_000,
-                enableTlh: checked,
-                enableTwoYearSplit,
-                enableSpouseGift,
-                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-              });
-              markInteracted(nextRes.grade);
-            }}
-            onToggleTwoYearSplit={(checked) => {
-              setEnableTwoYearSplit(checked);
-              recordFirstInteract('strategy_toggle');
-              trackToolOptionSelect({
-                toolId: 'us-stock-tax',
-                optionGroup: 'strategy_switch',
-                optionValue: 'two_year_split',
-                enabled: checked,
-                mode: 'simple',
-              });
-              const nextRes = calculateSimpleUsStockTax({
-                grossGainKrw: grossGainMan * 10_000,
-                harvestableLossKrw: harvestableLossMan * 10_000,
-                enableTlh,
-                enableTwoYearSplit: checked,
-                enableSpouseGift,
-                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-              });
-              markInteracted(nextRes.grade);
-            }}
-            onToggleSpouseGift={(checked) => {
-              setEnableSpouseGift(checked);
-              if (!checked) setShowGiftValueEditor(false);
-              recordFirstInteract('strategy_toggle');
-              trackToolOptionSelect({
-                toolId: 'us-stock-tax',
-                optionGroup: 'strategy_switch',
-                optionValue: 'spouse_gift',
-                enabled: checked,
-                mode: 'simple',
-              });
-              const nextRes = calculateSimpleUsStockTax({
-                grossGainKrw: grossGainMan * 10_000,
-                harvestableLossKrw: harvestableLossMan * 10_000,
-                enableTlh,
-                enableTwoYearSplit,
-                enableSpouseGift: checked,
-                giftMarketValueKrw: effectiveGiftMarketMan * 10_000,
-              });
-              markInteracted(nextRes.grade);
-            }}
+            onToggleTlh={(checked) => handleToggleSimpleStrategy('tlh', checked)}
+            onToggleTwoYearSplit={(checked) => handleToggleSimpleStrategy('two_year_split', checked)}
+            onToggleSpouseGift={(checked) => handleToggleSimpleStrategy('spouse_gift', checked)}
             onResetStrategies={() => {
               setEnableTlh(false);
               setEnableTwoYearSplit(false);
@@ -587,21 +494,14 @@ export function UsStockTaxCalculator({
                       100만 원 맞춤 주수 계산하기
                     </button>
                   </p>
-                  <button
-                    type="button"
-                    aria-label="배우자·자녀 100만 원 기준 설명 보기"
-                    aria-expanded={openHelpKey === 'dependent'}
-                    onClick={() =>
+                  <ToolHelpToggleButton
+                    label="배우자·자녀 100만 원 기준 설명 보기"
+                    open={openHelpKey === 'dependent'}
+                    onToggle={() =>
                       setOpenHelpKey((prev) => (prev === 'dependent' ? null : 'dependent'))
                     }
-                    className={`mt-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
-                      openHelpKey === 'dependent'
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-                        : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    ?
-                  </button>
+                    className="mt-0.5"
+                  />
                 </div>
                 {openHelpKey === 'dependent' && (
                   <p className="break-keep text-[11.5px] leading-[1.6] text-[var(--ink-muted)] tabular-num">

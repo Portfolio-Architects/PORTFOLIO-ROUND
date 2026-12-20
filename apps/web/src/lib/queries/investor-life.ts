@@ -1,9 +1,4 @@
-import {
-  countReadableChars,
-  estimateReadingMinutes,
-  extractExcerpt,
-  type SectorCode,
-} from '@second-order/shared';
+import { sha256Hex } from '../auth.js';
 import { type DbClient, runDbBatch } from '../db.js';
 import {
   buildBaselineInvestorLifeStats,
@@ -15,17 +10,18 @@ import {
 import type { InvestorLifeStatsSubmission } from '../investor-life/stats-schema.js';
 import type { BirthTierId } from '../investor-life/types.js';
 import { rankBriefingsForHub } from '../seo/internal-links.js';
+import {
+  fetchPublishedHubBriefingCandidates,
+  normalizeNowIso,
+  pruneExpiredDedupRows,
+  rollbackDedupClaims,
+  toPublicRelatedHubBriefing,
+  type RelatedHubBriefing,
+} from './dedup-shared.js';
 
-const encoder = new TextEncoder();
 const MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER = 3;
-const DEDUP_RETENTION_DAYS = 7;
 
 let warnedMissingSalt = false;
-
-async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 export async function fetchInvestorLifeStatsSnapshot(
   db: DbClient,
@@ -58,6 +54,66 @@ export async function fetchInvestorLifeStatsSnapshot(
   }
 }
 
+export async function fetchInvestorLifeStatsSnapshotsByTiers(
+  db: DbClient,
+  tiers: readonly BirthTierId[],
+): Promise<Record<BirthTierId, InvestorLifeStatsSnapshot>> {
+  const safeTiers: readonly BirthTierId[] = Array.isArray(tiers) ? tiers : [];
+  if (safeTiers.length === 0) return {} as Record<BirthTierId, InvestorLifeStatsSnapshot>;
+  const summariesByTier = new Map<BirthTierId, RawOpenSummaryRow>();
+  const bucketsByTier = new Map<BirthTierId, RawOpenBucketRow[]>();
+  let loaded = false;
+
+  try {
+    const [summariesRes, bucketsRes] = await Promise.all([
+      db
+        .prepare(`
+          SELECT birth_tier, total_runs, lifespan_age_sum, retired_60_count, cyber_longevity_count
+          FROM investor_life_open_summary
+        `)
+        .all<RawOpenSummaryRow>(),
+      db
+        .prepare(`
+          SELECT birth_tier, dimension, bucket_key, run_count
+          FROM investor_life_open_buckets
+        `)
+        .all<RawOpenBucketRow & { birth_tier: BirthTierId }>(),
+    ]);
+
+    for (const row of summariesRes.results ?? []) {
+      summariesByTier.set(row.birth_tier as BirthTierId, row);
+    }
+    for (const row of bucketsRes.results ?? []) {
+      const tier = row.birth_tier;
+      let list = bucketsByTier.get(tier);
+      if (!list) {
+        list = [];
+        bucketsByTier.set(tier, list);
+      }
+      list.push({
+        dimension: row.dimension,
+        bucket_key: row.bucket_key,
+        run_count: row.run_count,
+      });
+    }
+    loaded = true;
+  } catch {
+    // Graceful baseline fallback if migration 0014 has not run yet
+  }
+
+  const out = {} as Record<BirthTierId, InvestorLifeStatsSnapshot>;
+  for (const tier of safeTiers) {
+    out[tier] = loaded
+      ? buildInvestorLifeStatsSnapshot(
+          tier,
+          summariesByTier.get(tier) ?? null,
+          bucketsByTier.get(tier) ?? [],
+        )
+      : buildBaselineInvestorLifeStats(tier, 0);
+  }
+  return out;
+}
+
 export interface SubmitInvestorLifeRunParams {
   submission: InvestorLifeStatsSubmission;
   clientIp: string | null;
@@ -78,8 +134,7 @@ export async function submitAnonymousInvestorLifeRun(
   params: SubmitInvestorLifeRunParams,
 ): Promise<SubmitInvestorLifeRunResult> {
   const { submission, clientIp } = params;
-  const nowIso = params.nowIso ?? new Date().toISOString();
-  const dayKey = nowIso.slice(0, 10);
+  const { nowIso, dayKey, nowMs } = normalizeNowIso(params.nowIso);
 
   let effectiveSalt = (params.salt ?? '').trim();
   if (!effectiveSalt) {
@@ -137,36 +192,32 @@ export async function submitAnonymousInvestorLifeRun(
     return { accepted: false, reason: 'already_recorded_today', snapshot };
   }
 
-  // Step 2: Atomically reserve daily IP quota (prevents concurrent burst bypass)
-  if (ipDedupKey) {
-    const reserveIp = await db
-      .prepare(
-        `INSERT INTO investor_life_submission_dedup (dedup_key, birth_tier, hit_count, created_at)
-         VALUES (?, ?, 1, ?)
-         ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
-         WHERE hit_count < ?`,
-      )
-      .bind(ipDedupKey, submission.birthTier, nowIso, MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER)
-      .run();
-
-    if ((reserveIp.meta?.changes ?? 0) === 0) {
-      await db
-        .prepare('DELETE FROM investor_life_submission_dedup WHERE dedup_key = ?')
-        .bind(sessionDedupKey)
-        .run();
-      const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
-      return { accepted: false, reason: 'ip_daily_limit', snapshot };
-    }
-  }
-
-  // Step 3: Batch upsert anonymous open summary + wealth_band + life_axis buckets
-  // Roll back Step 1/2 dedup claims on write failure (e.g. pre-0014 migration or transient DB error)
-  // so the user is never permanently locked out of today's submission quota.
+  // Step 2 & 3: Reserve daily IP quota and batch upsert summary/buckets; roll back Step 1/2 claims on any write error
   const retired60Inc = submission.endReason === 'retirement_60' ? 1 : 0;
   const cyberLongevityInc =
     submission.endReason === 'cyber_transcendence' || submission.finalAge >= 100 ? 1 : 0;
+  let ipReserved = false;
 
   try {
+    if (ipDedupKey) {
+      const reserveIp = await db
+        .prepare(
+          `INSERT INTO investor_life_submission_dedup (dedup_key, birth_tier, hit_count, created_at)
+           VALUES (?, ?, 1, ?)
+           ON CONFLICT(dedup_key) DO UPDATE SET hit_count = hit_count + 1
+           WHERE hit_count < ?`,
+        )
+        .bind(ipDedupKey, submission.birthTier, nowIso, MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER)
+        .run();
+
+      if ((reserveIp.meta?.changes ?? 0) === 0) {
+        await rollbackDedupClaims(db, 'investor_life_submission_dedup', sessionDedupKey, null, false);
+        const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
+        return { accepted: false, reason: 'ip_daily_limit', snapshot };
+      }
+      ipReserved = true;
+    }
+
     await runDbBatch(db, [
       db
         .prepare(
@@ -206,112 +257,31 @@ export async function submitAnonymousInvestorLifeRun(
         .bind(submission.birthTier, submission.lifeAxis, nowIso),
     ]);
   } catch (batchErr) {
-    try {
-      await db
-        .prepare('DELETE FROM investor_life_submission_dedup WHERE dedup_key = ?')
-        .bind(sessionDedupKey)
-        .run();
-      if (ipDedupKey) {
-        await db
-          .prepare(
-            `UPDATE investor_life_submission_dedup
-             SET hit_count = hit_count - 1
-             WHERE dedup_key = ? AND hit_count > 0`,
-          )
-          .bind(ipDedupKey)
-          .run();
-        await db
-          .prepare(
-            'DELETE FROM investor_life_submission_dedup WHERE dedup_key = ? AND hit_count <= 0',
-          )
-          .bind(ipDedupKey)
-          .run();
-      }
-    } catch {
-      // Best-effort rollback; preserve original batch failure
-    }
+    await rollbackDedupClaims(
+      db,
+      'investor_life_submission_dedup',
+      sessionDedupKey,
+      ipDedupKey,
+      ipReserved,
+    );
     throw batchErr;
   }
 
-  // Step 4: Prune at most 50 expired dedup records older than 7 days
-  try {
-    const cutoffIso = new Date(
-      Date.parse(nowIso) - DEDUP_RETENTION_DAYS * 24 * 60 * 60 * 1000,
-    ).toISOString();
-    await db
-      .prepare(
-        `DELETE FROM investor_life_submission_dedup
-         WHERE dedup_key IN (
-           SELECT dedup_key FROM investor_life_submission_dedup WHERE created_at < ? LIMIT 50
-         )`,
-      )
-      .bind(cutoffIso)
-      .run();
-  } catch {
-    // Non-critical cleanup failure must never break submission
-  }
+  await pruneExpiredDedupRows(db, 'investor_life_submission_dedup', nowMs);
 
   const snapshot = await fetchInvestorLifeStatsSnapshot(db, submission.birthTier);
   return { accepted: true, reason: 'recorded', snapshot };
 }
 
-export interface RelatedInvestorLifeBriefing {
-  slug: string;
-  title: string;
-  excerpt: string;
-  sectorCode: SectorCode;
-  publishedAt: string;
-  readingMinutes: number;
-}
+export type RelatedInvestorLifeBriefing = RelatedHubBriefing;
 
 export async function fetchRelatedBriefingsForInvestorLife(
   db: DbClient,
   limit = 4,
 ): Promise<RelatedInvestorLifeBriefing[]> {
   try {
-    const safeLimit = Math.max(1, limit);
-    const res = await db
-      .prepare(`
-        SELECT slug, title, summary, sector_code, published_at, body_markdown,
-               surface_news, second_order_impact, is_pinned
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY is_pinned DESC, published_at DESC
-        LIMIT 60
-      `)
-      .all<Record<string, unknown>>();
-
-    const candidates = (res.results ?? []).map((row) => {
-      const title = String(row.title ?? '');
-      const summary = String(row.summary ?? '');
-      const bodyMarkdown = String(row.body_markdown ?? '');
-      const surfaceNews = String(row.surface_news ?? '');
-      const secondOrderImpact = String(row.second_order_impact ?? '');
-      const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
-      const publishedAt = String(row.published_at ?? '');
-      const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
-
-      return {
-        slug: String(row.slug ?? ''),
-        title,
-        summary,
-        bodyMarkdown,
-        excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
-        sectorCode,
-        publishedAt,
-        isPinned: Number(row.is_pinned) === 1,
-        readingMinutes: estimateReadingMinutes(chars),
-      };
-    });
-
-    return rankBriefingsForHub(candidates, 'investor-life', safeLimit).map((item) => ({
-      slug: item.slug,
-      title: item.title,
-      excerpt: item.excerpt,
-      sectorCode: item.sectorCode,
-      publishedAt: item.publishedAt,
-      readingMinutes: item.readingMinutes,
-    }));
+    const candidates = await fetchPublishedHubBriefingCandidates(db);
+    return rankBriefingsForHub(candidates, 'investor-life', limit).map(toPublicRelatedHubBriefing);
   } catch {
     return [];
   }

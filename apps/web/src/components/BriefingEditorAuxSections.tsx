@@ -22,6 +22,11 @@ export interface EditLogEntry {
   diffs: EditLogDiffItem[];
 }
 
+const AUX_FIELD_CLASS =
+  'w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none';
+const AUX_TEXTAREA_CLASS = `${AUX_FIELD_CLASS} leading-[1.6]`;
+const AUX_LABEL_CLASS = 'mb-1 block text-xs font-semibold text-[var(--ink-secondary)]';
+
 const CHECKPOINT_STATUS_OPTIONS: Array<{ value: CheckpointStatus; label: string }> = [
   { value: 'ok', label: CHECKPOINT_STATUS_LABELS.ok },
   { value: 'watch', label: CHECKPOINT_STATUS_LABELS.watch },
@@ -47,71 +52,54 @@ function formatKstShortDateTime(iso: string): string {
   return `${month}.${day} ${hour}:${min}`;
 }
 
-export interface BriefingEditorAuxSectionsProps {
+function todayKstIsoDate(): string {
+  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  return kst.toISOString().slice(0, 10);
+}
+
+export interface BriefingDraftForm {
+  title: string;
+  summary: string;
+  bodyMarkdown: string;
   sourceName: string;
   sourceUrl: string;
   sourceFactSummary: string;
+  surfaceNews: string;
+  hiddenMechanism: string;
+  secondOrderImpact: string;
   baseScenario: string;
   counterScenario: string;
+  confidenceInput: string;
   biasNote: string;
   editorNote: string;
   thesisStatus: ThesisStatus;
-  confidenceInput: string;
   checkpoints: CheckpointItem[];
   followupLogs: FollowupLogItem[];
   parentBriefingSlug: string;
+}
+
+export interface BriefingEditorAuxSectionsProps {
+  draft: BriefingDraftForm;
+  onPatchDraft: (patch: Partial<BriefingDraftForm>) => void;
   editLogs: EditLogEntry[];
   editLogsLoading: boolean;
-  onChangeSourceName: (val: string) => void;
-  onChangeSourceUrl: (val: string) => void;
-  onChangeSourceFactSummary: (val: string) => void;
-  onChangeBaseScenario: (val: string) => void;
-  onChangeCounterScenario: (val: string) => void;
-  onChangeBiasNote: (val: string) => void;
-  onChangeEditorNote: (val: string) => void;
-  onChangeThesisStatus: (val: ThesisStatus) => void;
-  onChangeConfidenceInput: (val: string) => void;
-  onChangeParentBriefingSlug: (val: string) => void;
-  onAddCheckpointRow: () => void;
-  onUpdateCheckpointRow: (idx: number, field: keyof CheckpointItem, value: string) => void;
-  onRemoveCheckpointRow: (idx: number) => void;
-  onAddFollowupRow: () => void;
-  onUpdateFollowupRow: (idx: number, field: keyof FollowupLogItem, value: string) => void;
-  onRemoveFollowupRow: (idx: number) => void;
 }
 
 export function BriefingEditorAuxSections({
-  sourceName,
-  sourceUrl,
-  sourceFactSummary,
-  baseScenario,
-  counterScenario,
-  biasNote,
-  editorNote,
-  thesisStatus,
-  confidenceInput,
-  checkpoints,
-  followupLogs,
-  parentBriefingSlug,
+  draft,
+  onPatchDraft,
   editLogs,
   editLogsLoading,
-  onChangeSourceName,
-  onChangeSourceUrl,
-  onChangeSourceFactSummary,
-  onChangeBaseScenario,
-  onChangeCounterScenario,
-  onChangeBiasNote,
-  onChangeEditorNote,
-  onChangeThesisStatus,
-  onChangeConfidenceInput,
-  onChangeParentBriefingSlug,
-  onAddCheckpointRow,
-  onUpdateCheckpointRow,
-  onRemoveCheckpointRow,
-  onAddFollowupRow,
-  onUpdateFollowupRow,
-  onRemoveFollowupRow,
 }: BriefingEditorAuxSectionsProps) {
+  const updateCheckpointRow = (idx: number, field: keyof CheckpointItem, value: string) =>
+    onPatchDraft({
+      checkpoints: draft.checkpoints.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
+    });
+  const updateFollowupRow = (idx: number, field: keyof FollowupLogItem, value: string) =>
+    onPatchDraft({
+      followupLogs: draft.followupLogs.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
+    });
+
   return (
     <>
       {/* Collapsible Auxiliary Sections */}
@@ -121,101 +109,68 @@ export function BriefingEditorAuxSections({
         </summary>
         <div className="mt-4 space-y-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                출처 이름
-              </label>
-              <input
-                type="text"
-                value={sourceName}
-                onChange={(e) => onChangeSourceName(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                출처 URL
-              </label>
-              <input
-                type="url"
-                value={sourceUrl}
-                onChange={(e) => onChangeSourceUrl(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
-            </div>
+            {(
+              [
+                { label: '출처 이름', type: 'text', key: 'sourceName' },
+                { label: '출처 URL', type: 'url', key: 'sourceUrl' },
+              ] as const
+            ).map((f) => (
+              <div key={f.key}>
+                <label className={AUX_LABEL_CLASS}>{f.label}</label>
+                <input
+                  type={f.type}
+                  value={draft[f.key]}
+                  onChange={(e) => onPatchDraft({ [f.key]: e.target.value })}
+                  className={AUX_FIELD_CLASS}
+                />
+              </div>
+            ))}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-              출처 1줄 요약
-            </label>
+            <label className={AUX_LABEL_CLASS}>출처 1줄 요약</label>
             <textarea
               rows={2}
-              value={sourceFactSummary}
-              onChange={(e) => onChangeSourceFactSummary(e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+              value={draft.sourceFactSummary}
+              onChange={(e) => onPatchDraft({ sourceFactSummary: e.target.value })}
+              className={AUX_TEXTAREA_CLASS}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                기본 시나리오
-              </label>
-              <textarea
-                rows={3}
-                value={baseScenario}
-                onChange={(e) => onChangeBaseScenario(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
+          {(
+            [
+              [
+                { label: '기본 시나리오', rows: 3, key: 'baseScenario' },
+                { label: '반대 시나리오', rows: 3, key: 'counterScenario' },
+              ],
+              [
+                { label: '주의할 점', rows: 2, key: 'biasNote' },
+                { label: '에디터 메모 (비우면 숨김)', rows: 2, key: 'editorNote' },
+              ],
+            ] as const
+          ).map((pair, idx) => (
+            <div key={idx} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {pair.map((f) => (
+                <div key={f.key}>
+                  <label className={AUX_LABEL_CLASS}>{f.label}</label>
+                  <textarea
+                    rows={f.rows}
+                    value={draft[f.key]}
+                    onChange={(e) => onPatchDraft({ [f.key]: e.target.value })}
+                    className={AUX_TEXTAREA_CLASS}
+                  />
+                </div>
+              ))}
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                반대 시나리오
-              </label>
-              <textarea
-                rows={3}
-                value={counterScenario}
-                onChange={(e) => onChangeCounterScenario(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
-            </div>
-          </div>
+          ))}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                주의할 점
-              </label>
-              <textarea
-                rows={2}
-                value={biasNote}
-                onChange={(e) => onChangeBiasNote(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                에디터 메모 (비우면 숨김)
-              </label>
-              <textarea
-                rows={2}
-                value={editorNote}
-                onChange={(e) => onChangeEditorNote(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs leading-[1.6] text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
-                가설 상태
-              </label>
+              <label className={AUX_LABEL_CLASS}>가설 상태</label>
               <select
-                value={thesisStatus}
-                onChange={(e) => onChangeThesisStatus(e.target.value as ThesisStatus)}
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                value={draft.thesisStatus}
+                onChange={(e) => onPatchDraft({ thesisStatus: e.target.value as ThesisStatus })}
+                className={`${AUX_FIELD_CLASS} font-semibold`}
               >
                 {THESIS_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -225,17 +180,17 @@ export function BriefingEditorAuxSections({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]">
+              <label className={AUX_LABEL_CLASS}>
                 기본 시나리오 비중 (%, 비우면 분기 도식 표시)
               </label>
               <input
                 type="number"
                 min={0}
                 max={100}
-                value={confidenceInput}
-                onChange={(e) => onChangeConfidenceInput(e.target.value)}
+                value={draft.confidenceInput}
+                onChange={(e) => onPatchDraft({ confidenceInput: e.target.value })}
                 placeholder="예: 65"
-                className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                className={`font-mono-num ${AUX_FIELD_CLASS}`}
               />
             </div>
           </div>
@@ -245,21 +200,25 @@ export function BriefingEditorAuxSections({
               <span className="text-xs font-semibold text-[var(--ink-secondary)]">체크포인트</span>
               <button
                 type="button"
-                onClick={onAddCheckpointRow}
+                onClick={() =>
+                  onPatchDraft({
+                    checkpoints: [...draft.checkpoints, { label: '', status: 'watch', note: '' }],
+                  })
+                }
                 className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
               >
                 + 항목 추가
               </button>
             </div>
             <div className="space-y-2">
-              {checkpoints.map((cp, idx) => (
+              {draft.checkpoints.map((cp, idx) => (
                 <div
                   key={idx}
                   className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 sm:flex-row sm:items-center"
                 >
                   <select
                     value={cp.status}
-                    onChange={(e) => onUpdateCheckpointRow(idx, 'status', e.target.value)}
+                    onChange={(e) => updateCheckpointRow(idx, 'status', e.target.value)}
                     className="w-24 shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs font-semibold text-[var(--ink-primary)]"
                   >
                     {CHECKPOINT_STATUS_OPTIONS.map((opt) => (
@@ -271,20 +230,24 @@ export function BriefingEditorAuxSections({
                   <input
                     type="text"
                     value={cp.label}
-                    onChange={(e) => onUpdateCheckpointRow(idx, 'label', e.target.value)}
+                    onChange={(e) => updateCheckpointRow(idx, 'label', e.target.value)}
                     placeholder="체크포인트 항목"
                     className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-primary)]"
                   />
                   <input
                     type="text"
                     value={cp.note ?? ''}
-                    onChange={(e) => onUpdateCheckpointRow(idx, 'note', e.target.value)}
+                    onChange={(e) => updateCheckpointRow(idx, 'note', e.target.value)}
                     placeholder="보조 설명 (선택)"
                     className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-secondary)]"
                   />
                   <button
                     type="button"
-                    onClick={() => onRemoveCheckpointRow(idx)}
+                    onClick={() =>
+                      onPatchDraft({
+                        checkpoints: draft.checkpoints.filter((_, i) => i !== idx),
+                      })
+                    }
                     className="shrink-0 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--semantic-pressure)]"
                   >
                     삭제
@@ -304,8 +267,8 @@ export function BriefingEditorAuxSections({
             <input
               id="edit-parent-briefing-slug"
               type="text"
-              value={parentBriefingSlug}
-              onChange={(e) => onChangeParentBriefingSlug(e.target.value)}
+              value={draft.parentBriefingSlug}
+              onChange={(e) => onPatchDraft({ parentBriefingSlug: e.target.value })}
               placeholder="예: big-tech-ai-capex-fcf-negative-chip-demand"
               className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
             />
@@ -318,14 +281,21 @@ export function BriefingEditorAuxSections({
               </span>
               <button
                 type="button"
-                onClick={onAddFollowupRow}
+                onClick={() =>
+                  onPatchDraft({
+                    followupLogs: [
+                      ...draft.followupLogs,
+                      { date: todayKstIsoDate(), tag: '후속 확인', note: '' },
+                    ],
+                  })
+                }
                 className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
               >
                 + 기록 추가
               </button>
             </div>
             <div className="space-y-2">
-              {followupLogs.map((log, idx) => (
+              {draft.followupLogs.map((log, idx) => (
                 <div
                   key={idx}
                   className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 sm:flex-row sm:items-center"
@@ -333,27 +303,31 @@ export function BriefingEditorAuxSections({
                   <input
                     type="text"
                     value={log.date}
-                    onChange={(e) => onUpdateFollowupRow(idx, 'date', e.target.value)}
+                    onChange={(e) => updateFollowupRow(idx, 'date', e.target.value)}
                     placeholder="YYYY-MM-DD"
                     className="font-mono-num w-28 shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-primary)]"
                   />
                   <input
                     type="text"
                     value={log.tag}
-                    onChange={(e) => onUpdateFollowupRow(idx, 'tag', e.target.value)}
+                    onChange={(e) => updateFollowupRow(idx, 'tag', e.target.value)}
                     placeholder="태그"
                     className="w-28 shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-primary)]"
                   />
                   <input
                     type="text"
                     value={log.note}
-                    onChange={(e) => onUpdateFollowupRow(idx, 'note', e.target.value)}
+                    onChange={(e) => updateFollowupRow(idx, 'note', e.target.value)}
                     placeholder="후속 확인 내용"
                     className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1 text-xs text-[var(--ink-primary)]"
                   />
                   <button
                     type="button"
-                    onClick={() => onRemoveFollowupRow(idx)}
+                    onClick={() =>
+                      onPatchDraft({
+                        followupLogs: draft.followupLogs.filter((_, i) => i !== idx),
+                      })
+                    }
                     className="shrink-0 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--semantic-pressure)]"
                   >
                     삭제

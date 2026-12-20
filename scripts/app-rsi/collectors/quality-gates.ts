@@ -23,9 +23,10 @@ export type CommandRunner = (
 
 const WORKSPACES = ['packages/shared', 'packages/pipeline', 'apps/web'] as const;
 
-const ANSI_ESCAPE_REGEX = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g');
+const ANSI_ESCAPE_REGEX = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
 
 export function stripAnsi(input: string): string {
+  if (typeof input !== 'string') return '';
   return input.replace(ANSI_ESCAPE_REGEX, '');
 }
 
@@ -36,6 +37,10 @@ export function defaultCommandRunner(
   timeoutMs = 240_000,
 ): CommandExecOutput {
   const start = Date.now();
+  const safeTimeoutMs =
+    Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? Math.min(3_600_000, Math.floor(timeoutMs))
+      : 240_000;
   const isWin = process.platform === 'win32';
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   delete childEnv.FORCE_COLOR;
@@ -46,7 +51,7 @@ export function defaultCommandRunner(
     {
       cwd,
       encoding: 'utf-8',
-      timeout: timeoutMs,
+      timeout: safeTimeoutMs,
       maxBuffer: 20 * 1024 * 1024,
       env: childEnv,
     },
@@ -103,8 +108,10 @@ export function parseAstroCheckSummary(rawOutput: string): {
 export function extractAstroHintFiles(rawOutput: string): string[] {
   const clean = stripAnsi(rawOutput);
   const files = new Set<string>();
-  for (const line of clean.split(/\r?\n/)) {
-    const m = line.match(/^\s*(src\/[^\s:]+\.(?:astro|tsx?|jsx?)):\d+:\d+\s*-\s*(?:warning|hint)\b/i);
+  for (const line of clean.split(/\r\n?|\n/)) {
+    const m = line.match(
+      /^\s*(src[/\\][^\s:]+\.(?:astro|tsx?|jsx?)):\d+:\d+\s*-\s*(?:warning|hint)\b/i,
+    );
     if (m?.[1]) {
       files.add(`apps/web/${m[1].replace(/\\/g, '/')}`);
     }
@@ -120,14 +127,9 @@ export function parseVitestSummary(rawOutput: string): {
   testsSkipped: number;
 } {
   const clean = stripAnsi(rawOutput);
-  const filesLine = clean
-    .split(/\r?\n/)
-    .reverse()
-    .find((line) => /^\s*Test Files\s+/i.test(line));
-  const testsLine = clean
-    .split(/\r?\n/)
-    .reverse()
-    .find((line) => /^\s*Tests\s+/i.test(line));
+  const lines = clean.split(/\r\n?|\n/);
+  const filesLine = [...lines].reverse().find((line) => /^\s*Test Files\s+/i.test(line));
+  const testsLine = [...lines].reverse().find((line) => /^\s*Tests\s+/i.test(line));
 
   const readCount = (line: string | undefined, token: string): number => {
     if (!line) return 0;
@@ -152,7 +154,7 @@ export function parsePlaywrightSummary(rawOutput: string): {
   const clean = stripAnsi(rawOutput);
   // Only match strictly anchored Playwright summary lines (e.g. "  18 passed (21.4s)", "  2 failed")
   // so test titles or assertion logs containing "1 failed" never corrupt pass/fail counts.
-  const lines = clean.split(/\r?\n/);
+  const lines = clean.split(/\r\n?|\n/);
   let testsPassed = 0;
   let testsFailed = 0;
   let testsSkipped = 0;
@@ -183,7 +185,7 @@ export function parsePlaywrightSummary(rawOutput: string): {
 
 function cleanLogNoise(text: string): string {
   return stripAnsi(text)
-    .split(/\r?\n/)
+    .split(/\r\n?|\n/)
     .filter((line) => {
       const trimmed = line.trim();
       if (!trimmed) return false;
@@ -198,17 +200,31 @@ function cleanLogNoise(text: string): string {
     .trim();
 }
 
+function sliceTailUtf16Safe(input: string, maxChars: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxChars) || maxChars <= 0) return '';
+  const limit = Math.floor(maxChars);
+  if (input.length <= limit) return input;
+  let start = input.length - limit;
+  const firstCode = input.charCodeAt(start);
+  // Avoid leaving an unpaired UTF-16 low surrogate at index 0
+  if (firstCode >= 0xdc00 && firstCode <= 0xdfff) {
+    start += 1;
+  }
+  return input.slice(start);
+}
+
 function makeExcerpt(stdout: string, stderr: string): string {
   const cleanOut = cleanLogNoise(stdout);
   const cleanErr = cleanLogNoise(stderr);
   if (!cleanOut && !cleanErr) {
     const rawFallback = stripAnsi(`${stdout}\n${stderr}`).trim();
-    return rawFallback ? rawFallback.slice(-700) : 'No command output captured';
+    return rawFallback ? sliceTailUtf16Safe(rawFallback, 700) : 'No command output captured';
   }
   if (cleanOut && cleanErr) {
-    return `${cleanOut.slice(-480)}\n${cleanErr.slice(-260)}`.trim();
+    return `${sliceTailUtf16Safe(cleanOut, 480)}\n${sliceTailUtf16Safe(cleanErr, 260)}`.trim();
   }
-  return (cleanOut || cleanErr).slice(-700);
+  return sliceTailUtf16Safe(cleanOut || cleanErr, 700);
 }
 
 export interface CollectQualityGatesOptions {
@@ -424,7 +440,12 @@ export function collectQualityGates(
       const out = run('npm', ['test', `--workspace=${ws}`], repoRoot, 240_000);
       totalDuration += out.durationMs;
       const parsed = parseVitestSummary(`${out.stdout}\n${out.stderr}`);
-      const passed = out.exitCode === 0 && parsed.testsFailed === 0 && parsed.testFilesFailed === 0;
+      const passed =
+        out.exitCode === 0 &&
+        parsed.testsFailed === 0 &&
+        parsed.testFilesFailed === 0 &&
+        parsed.testsPassed > 0 &&
+        parsed.testFilesPassed > 0;
       wsStats.push({
         workspace: ws,
         status: passed ? 'passed' : 'failed',

@@ -6,6 +6,14 @@ import {
   formatTasteProfileForPrompt,
   type EditorialTasteProfile,
 } from '../ai/taste-profile.js';
+import { readResponseTextBounded } from './robots.js';
+import {
+  isValidGeminiModelName,
+  resolvePositiveTimeoutMs,
+  sliceUtf16Safe,
+} from './url-safety.js';
+
+const MAX_LITE_RERANK_BYTES = 1024 * 1024;
 
 export interface PrefilterCandidate {
   item: RawCollectedItem;
@@ -85,8 +93,17 @@ export function evaluatePrefilterItem(item: RawCollectedItem): {
   matchedSignals: string[];
   rejectReason?: string;
 } {
-  const title = item.title;
-  const snippet = item.snippet;
+  if (!item || typeof item !== 'object') {
+    return {
+      passed: false,
+      triggerPattern: 'none',
+      score: 0,
+      matchedSignals: [],
+      rejectReason: 'no_asymmetric_pressure_signal',
+    };
+  }
+  const title = typeof item.title === 'string' ? item.title : '';
+  const snippet = typeof item.snippet === 'string' ? item.snippet : '';
   const combined = `${title} ${snippet}`;
 
   const patternScores: Record<Exclude<TriggerPattern, 'none'>, number> = {
@@ -194,11 +211,16 @@ export function runStage2Prefilter(
   items: readonly RawCollectedItem[],
   options: { maxCandidates?: number } = {},
 ): PrefilterResult {
-  const maxCandidates = options.maxCandidates ?? 20;
+  if (!Array.isArray(items)) return { passed: [], filteredOut: [] };
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const rawMax = safeOptions.maxCandidates;
+  const maxCandidates =
+    typeof rawMax === 'number' && Number.isFinite(rawMax) && rawMax >= 0 ? Math.floor(rawMax) : 20;
   const passedAll: PrefilterCandidate[] = [];
   const filteredOut: Array<{ item: RawCollectedItem; reason: string }> = [];
 
   for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
     const evalRes = evaluatePrefilterItem(item);
     if (evalRes.passed && evalRes.triggerPattern !== 'none') {
       passedAll.push({
@@ -217,7 +239,9 @@ export function runStage2Prefilter(
 
   passedAll.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    return b.item.publishedAt.localeCompare(a.item.publishedAt);
+    const pubCmp = String(b.item.publishedAt ?? '').localeCompare(String(a.item.publishedAt ?? ''));
+    if (pubCmp !== 0) return pubCmp;
+    return String(a.item.urlHash ?? '').localeCompare(String(b.item.urlHash ?? ''));
   });
 
   const passed = passedAll.slice(0, maxCandidates);
@@ -243,15 +267,20 @@ export function buildLiteRerankPrompt(
   maxKeep: number,
   options: Pick<LiteRerankOptions, 'tasteFeedback' | 'tasteProfile'> = {},
 ): string {
-  const promptLines = batch.map(
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const safeBatch: readonly PrefilterCandidate[] = Array.isArray(batch)
+    ? batch.filter((c): c is PrefilterCandidate => Boolean(c && typeof c === 'object' && c.item))
+    : [];
+  const promptLines = safeBatch.map(
     (c, idx) =>
-      `${idx}. [${c.triggerPattern}|${c.item.sourceName}] ${c.item.title} — ${c.item.snippet.slice(0, 180)}`,
+      `${idx}. [${c.triggerPattern}|${c.item.sourceName}] ${c.item.title} — ${sliceUtf16Safe(c.item.snippet, 180)}`,
   );
 
   const tasteSections: string[] = [];
 
-  const published = (options.tasteFeedback?.recentPublished ?? [])
-    .filter((item) => item.title.trim().length > 0)
+  const rawPublished = safeOptions.tasteFeedback?.recentPublished;
+  const published = (Array.isArray(rawPublished) ? rawPublished : [])
+    .filter((item) => Boolean(item) && typeof item.title === 'string' && item.title.trim().length > 0)
     .slice(0, 6);
   if (published.length > 0) {
     tasteSections.push(
@@ -264,23 +293,24 @@ export function buildLiteRerankPrompt(
     );
   }
 
-  const archived = (options.tasteFeedback?.recentArchived ?? [])
-    .filter((item) => item.title.trim().length > 0)
+  const rawArchived = safeOptions.tasteFeedback?.recentArchived;
+  const archived = (Array.isArray(rawArchived) ? rawArchived : [])
+    .filter((item) => Boolean(item) && typeof item.title === 'string' && item.title.trim().length > 0)
     .slice(0, 5);
   if (archived.length > 0) {
     tasteSections.push(
       [
         '[운영자 최근 폐기·보관 초안 (이와 유사한 뻔한 1차 테마나 잡음은 제외)]',
         ...archived.map((item) => {
-          const note = item.editorNote?.trim();
+          const note = typeof item.editorNote === 'string' ? item.editorNote.trim() : '';
           return note ? `- ${item.title.trim()} (폐기 메모: ${note})` : `- ${item.title.trim()}`;
         }),
       ].join('\n'),
     );
   }
 
-  if (options.tasteProfile) {
-    const writingProfileCue = formatTasteProfileForPrompt(options.tasteProfile, {
+  if (safeOptions.tasteProfile) {
+    const writingProfileCue = formatTasteProfileForPrompt(safeOptions.tasteProfile, {
       axisScope: 'writing_only',
       maxChoices: 3,
       maxHypotheses: 3,
@@ -316,9 +346,19 @@ export async function rerankCandidatesWithGeminiLite(
   dropped: PrefilterCandidate[];
   usedLiteAi: boolean;
 }> {
-  const maxKeep = options.maxKeep ?? 20;
-  const apiKey = options.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '';
-  if (!apiKey || candidates.length === 0) {
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    return { kept: [], dropped: [], usedLiteAi: false };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const maxKeep =
+    typeof safeOptions.maxKeep === 'number' &&
+    Number.isFinite(safeOptions.maxKeep) &&
+    safeOptions.maxKeep > 0
+      ? Math.floor(safeOptions.maxKeep)
+      : 20;
+  const rawKey = safeOptions.geminiApiKey ?? process.env.GEMINI_API_KEY;
+  const apiKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+  if (!apiKey || /[^\x21-\x7e]/.test(apiKey)) {
     return {
       kept: candidates.slice(0, maxKeep),
       dropped: candidates.slice(maxKeep),
@@ -327,21 +367,32 @@ export async function rerankCandidatesWithGeminiLite(
   }
 
   const liteModel =
-    options.geminiLiteModel ?? process.env.GEMINI_LITE_MODEL ?? 'gemini-2.5-flash-lite';
-  const fetchFn = options.fetchFn ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 15_000;
+    (safeOptions.geminiLiteModel ?? process.env.GEMINI_LITE_MODEL ?? '').trim() ||
+    'gemini-2.5-flash-lite';
+  if (!isValidGeminiModelName(liteModel)) {
+    return {
+      kept: candidates.slice(0, maxKeep),
+      dropped: candidates.slice(maxKeep),
+      usedLiteAi: false,
+    };
+  }
+  const fetchFn = safeOptions.fetchFn ?? fetch;
+  const timeoutMs = resolvePositiveTimeoutMs(safeOptions.timeoutMs, 15_000);
 
   const batch = candidates.slice(0, 40);
   const rerankPrompt = buildLiteRerankPrompt(batch, maxKeep, {
-    tasteFeedback: options.tasteFeedback,
-    tasteProfile: options.tasteProfile,
+    tasteFeedback: safeOptions.tasteFeedback,
+    tasteProfile: safeOptions.tasteProfile,
   });
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(liteModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(liteModel)}:generateContent`;
     const res = await fetchFn(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify({
         contents: [
           {
@@ -358,6 +409,7 @@ export async function rerankCandidatesWithGeminiLite(
     });
 
     if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
       return {
         kept: candidates.slice(0, maxKeep),
         dropped: candidates.slice(maxKeep),
@@ -365,24 +417,26 @@ export async function rerankCandidatesWithGeminiLite(
       };
     }
 
-    const json = (await res.json()) as {
+    const rawBody = await readResponseTextBounded(res, MAX_LITE_RERANK_BYTES);
+    const json = JSON.parse(rawBody) as {
       candidates?: Array<{
         content?: { parts?: Array<{ text?: string; thought?: boolean }> };
       }>;
-    };
-    const parts = json.candidates?.[0]?.content?.parts ?? [];
+    } | null;
+    const rawParts = json?.candidates?.[0]?.content?.parts;
+    const parts = Array.isArray(rawParts) ? rawParts : [];
     const nonThought = parts
-      .filter((p) => !p.thought && typeof p.text === 'string')
+      .filter((p) => p && typeof p === 'object' && !p.thought && typeof p.text === 'string')
       .map((p) => p.text!)
       .join('');
     const rawText =
       nonThought ||
       parts
-        .filter((p) => typeof p.text === 'string')
+        .filter((p) => p && typeof p === 'object' && typeof p.text === 'string')
         .map((p) => p.text!)
         .join('');
-    const parsed = JSON.parse(extractJsonString(rawText)) as { selectedIndices?: unknown };
-    if (!Array.isArray(parsed.selectedIndices)) {
+    const parsed = JSON.parse(extractJsonString(rawText)) as { selectedIndices?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.selectedIndices)) {
       return {
         kept: candidates.slice(0, maxKeep),
         dropped: candidates.slice(maxKeep),

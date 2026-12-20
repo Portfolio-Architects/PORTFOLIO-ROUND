@@ -1,25 +1,13 @@
 import type { APIRoute } from 'astro';
-import { verifyBearerToken } from '../../../lib/auth.js';
-import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
+import { extractClientIp, readIngestToken, verifyBearerToken } from '../../../lib/auth.js';
+import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
+import { getDbFromLocals, resolveSiteOrigin, setNoStoreHeaders } from '../../../lib/db.js';
 import { isSameOriginMutation } from '../../../lib/editor-auth.js';
 import { InvestorLifeTelemetryPayloadSchema } from '../../../lib/investor-life/telemetry-schema.js';
 import {
   fetchInvestorLifeTelemetrySummary,
   submitInvestorLifeTelemetry,
 } from '../../../lib/queries/investor-life-telemetry.js';
-
-function extractClientIp(request: Request): string | null {
-  const cfIp = request.headers.get('CF-Connecting-IP')?.trim();
-  if (cfIp) return cfIp;
-  const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
-  return xff || null;
-}
-
-function readIngestToken(locals: App.Locals): string | undefined {
-  const fromRuntime = locals.runtime?.env?.INGEST_API_TOKEN;
-  if (fromRuntime) return fromRuntime;
-  return typeof process !== 'undefined' && process.env ? process.env.INGEST_API_TOKEN : undefined;
-}
 
 export const GET: APIRoute = async ({ request, locals }) => {
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
@@ -32,8 +20,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     });
   }
 
-  const db = getDbFromLocals(locals);
   try {
+    const db = getDbFromLocals(locals);
     const summary = await fetchInvestorLifeTelemetrySummary(db);
     return new Response(JSON.stringify(summary), { status: 200, headers });
   } catch (error) {
@@ -56,15 +44,16 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON payload' }), {
-      status: 400,
-      headers,
-    });
+  const jsonRead = await readRequestJsonBounded(request, 64 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error: jsonRead.reason === 'too_large' ? 'Payload too large' : 'Invalid JSON payload',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
   }
+  const body = jsonRead.data;
 
   const parsed = InvestorLifeTelemetryPayloadSchema.safeParse(body);
   if (!parsed.success) {
@@ -77,15 +66,15 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     );
   }
 
-  const db = getDbFromLocals(locals);
   const env = locals.runtime?.env;
   let result;
   try {
+    const db = getDbFromLocals(locals);
     result = await submitInvestorLifeTelemetry(db, {
       payload: parsed.data,
       clientIp: extractClientIp(request),
       salt: env?.RANKING_HASH_SALT ?? null,
-      fallbackOrigin: env?.PUBLIC_SITE_URL ?? url.origin,
+      fallbackOrigin: resolveSiteOrigin(env?.PUBLIC_SITE_URL, url),
       isProduction: !import.meta.env?.DEV,
     });
   } catch (error) {

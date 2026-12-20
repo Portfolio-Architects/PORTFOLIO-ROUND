@@ -5,7 +5,7 @@ import {
   isAvatarHairId,
   sanitizeAvatarCustomization,
 } from '../investor-life/avatar-catalog.js';
-import { isCountryId } from '../investor-life/diorama-album.js';
+import { isCountryId } from '../investor-life/diorama-country.js';
 import { BIRTH_TIER_META, formatKrwMan } from '../investor-life/birth.js';
 import type { BirthPreview } from '../investor-life/birth-preview.js';
 import {
@@ -13,7 +13,7 @@ import {
   LIFE_AXIS_IDS,
   LIFE_AXIS_LABELS,
   WEALTH_BAND_IDS,
-} from '../investor-life/era-context.js';
+} from '../investor-life/era-birth-helpers.js';
 import type {
   AvatarCustomization,
   CountryId,
@@ -38,6 +38,7 @@ import {
   buildHomeSectorFlowShareUrl,
   buildTaxSavingAccountsShareUrl,
   buildUsStockTaxShareUrl,
+  clampShareInt,
   cleanShareOrigin,
   formatInvestorLifeChallengeUrl,
   formatSignedPct,
@@ -89,9 +90,14 @@ function parseStrictInt(raw: string | null, min: number, max: number): number | 
   return parsed === 0 ? 0 : parsed;
 }
 
+function hasSearchParams(params: URLSearchParams | null | undefined): params is URLSearchParams {
+  return params != null && typeof params.get === 'function';
+}
+
 export function parseInvestorLifeChallenge(
   params: URLSearchParams,
 ): InvestorLifeChallengeShare | null {
+  if (!hasSearchParams(params)) return null;
   const seed = parseStrictInt(params.get('seed'), 1, 4_294_967_295);
   const la = params.get('la');
   const wb = params.get('wb');
@@ -155,7 +161,7 @@ export function parseInvestorLifeChallenge(
 }
 
 export function parseUsStockTaxShare(params: URLSearchParams): UsStockTaxScorecardShare | null {
-  if (params.get('sh') !== '1') return null;
+  if (!hasSearchParams(params) || params.get('sh') !== '1') return null;
   const g = params.get('g');
   const d = parseStrictInt(params.get('d'), 0, 100);
   const st = params.get('st');
@@ -184,7 +190,7 @@ export function parseUsStockTaxShare(params: URLSearchParams): UsStockTaxScoreca
 export function parseTaxSavingAccountsShare(
   params: URLSearchParams,
 ): TaxSavingAccountsScorecardShare | null {
-  if (params.get('sh') !== '1') return null;
+  if (!hasSearchParams(params) || params.get('sh') !== '1') return null;
   const g = params.get('g');
   const st = params.get('st');
   const adv = parseStrictInt(params.get('adv'), -99, 500);
@@ -228,12 +234,12 @@ export function parseTaxSavingAccountsShare(
 }
 
 export function parseBriefingShareRef(params: URLSearchParams): BriefingShareRef | null {
-  if (params.get('sh') !== '1') return null;
+  if (!hasSearchParams(params) || params.get('sh') !== '1') return null;
   return { kind: 'briefing', shared: true };
 }
 
 export function parseHomeSectorFlowShare(params: URLSearchParams): HomeSectorFlowShare | null {
-  if (params.get('sh') !== '1') return null;
+  if (!hasSearchParams(params) || params.get('sh') !== '1') return null;
   const rawFp = params.get('fp');
   if (rawFp === null) {
     return { kind: 'home_sector_flow', period: '1d' };
@@ -249,20 +255,34 @@ export function buildInvestorLifeChallengeOgMeta(
 ): PageOgMetaOverride {
   const { profile } = birthPreview;
   const cityLabel = getAdaptiveCityLabel(profile.birthCityName, profile.birthYear);
-  const tierShort = BIRTH_TIER_META[profile.birthTier].shortLabel;
-  const axisLabel = LIFE_AXIS_LABELS[challenge.lifeAxis];
-  const nwText = formatKrwMan(challenge.finalNetWorthMan);
+  const tierShort = Object.prototype.hasOwnProperty.call(BIRTH_TIER_META, profile.birthTier)
+    ? BIRTH_TIER_META[profile.birthTier].shortLabel
+    : BIRTH_TIER_META.middle.shortLabel;
+  const safeLifeAxis: LifeAxisId = Object.prototype.hasOwnProperty.call(
+    LIFE_AXIS_LABELS,
+    challenge.lifeAxis,
+  )
+    ? challenge.lifeAxis
+    : 'ordinary_steady';
+  const axisLabel = LIFE_AXIS_LABELS[safeLifeAxis];
+  const safeFinalAge = clampShareInt(challenge.finalAge, 1, 150);
+  const safeNetWorthMan = clampShareInt(challenge.finalNetWorthMan, -500_000, 50_000_000);
+  const safeTopPercentile = clampShareInt(challenge.topPercentile, 1, 99);
+  const nwText = formatKrwMan(safeNetWorthMan);
+  const safeChallenge: InvestorLifeChallengeShare = {
+    ...challenge,
+    lifeAxis: safeLifeAxis,
+    finalAge: safeFinalAge,
+    finalNetWorthMan: safeNetWorthMan,
+    topPercentile: safeTopPercentile,
+    ...(challenge.avatar ? { avatar: sanitizeAvatarCustomization(challenge.avatar) } : {}),
+  };
 
   return {
-    ogTitle: `${profile.birthYear}년생 ${cityLabel} ${tierShort} → ${challenge.finalAge}세 ${axisLabel} · 같은 출발선 도전`,
-    ogDescription: `친구는 최종 순자산 ${nwText}(상위 ${challenge.topPercentile}%)으로 마쳤습니다. 같은 출발선에서 내 선택을 비교해 보세요.`,
-    ogImage: `/og/life/${challenge.lifeAxis}.png`,
-    ogUrl: formatInvestorLifeChallengeUrl(
-      origin,
-      challenge.avatar
-        ? { ...challenge, avatar: sanitizeAvatarCustomization(challenge.avatar) }
-        : challenge,
-    ),
+    ogTitle: `${profile.birthYear}년생 ${cityLabel} ${tierShort} → ${safeFinalAge}세 ${axisLabel} · 같은 출발선 도전`,
+    ogDescription: `친구는 최종 순자산 ${nwText}(상위 ${safeTopPercentile}%)으로 마쳤습니다. 같은 출발선에서 내 선택을 비교해 보세요.`,
+    ogImage: `/og/life/${safeLifeAxis}.png`,
+    ogUrl: formatInvestorLifeChallengeUrl(origin, safeChallenge),
     ogImageAlt: `라운드 투자 인생 도전장 ${axisLabel}`,
   };
 }
@@ -271,14 +291,32 @@ export function buildUsStockTaxShareOgMeta(
   origin: string,
   share: UsStockTaxScorecardShare,
 ): PageOgMetaOverride {
-  const strategyLabel = US_STOCK_STRATEGY_LABELS[share.strategyCode];
-  const tpSuffix = share.topPercentile ? `, 상위 ${share.topPercentile}%` : '';
+  const safeGrade: ToolGrade = VALID_GRADES.has(share.grade) ? share.grade : 'C';
+  const safeDefensePct = clampShareInt(share.defenseRatePct, 0, 100);
+  const safeStrategyCode: UsStockStrategyCode = Object.prototype.hasOwnProperty.call(
+    US_STOCK_STRATEGY_LABELS,
+    share.strategyCode,
+  )
+    ? share.strategyCode
+    : 'none';
+  const strategyLabel = US_STOCK_STRATEGY_LABELS[safeStrategyCode];
+  const safeTopPercentile =
+    typeof share.topPercentile === 'number' && Number.isFinite(share.topPercentile)
+      ? clampShareInt(share.topPercentile, 1, 99)
+      : undefined;
+  const tpSuffix = safeTopPercentile !== undefined ? `, 상위 ${safeTopPercentile}%` : '';
   return {
-    ogTitle: `해외주식 양도세 방어 ${share.grade}등급 · 세금 ${share.defenseRatePct}% 방어 | 라운드`,
-    ogDescription: `${strategyLabel} 전략(${share.grade}등급${tpSuffix}). 실제 원금과 금액 없이 내 절세 방어율과 바로 비교해 보세요.`,
-    ogImage: resolveToolGradeOgImage('us-stock-tax', share.grade),
-    ogUrl: buildUsStockTaxShareUrl(origin, share),
-    ogImageAlt: `해외주식 양도세 방어 ${share.grade}등급 성적표`,
+    ogTitle: `해외주식 양도세 방어 ${safeGrade}등급 · 세금 ${safeDefensePct}% 방어 | 라운드`,
+    ogDescription: `${strategyLabel} 전략(${safeGrade}등급${tpSuffix}). 실제 원금과 금액 없이 내 절세 방어율과 바로 비교해 보세요.`,
+    ogImage: resolveToolGradeOgImage('us-stock-tax', safeGrade),
+    ogUrl: buildUsStockTaxShareUrl(origin, {
+      ...share,
+      grade: safeGrade,
+      defenseRatePct: safeDefensePct,
+      strategyCode: safeStrategyCode,
+      ...(safeTopPercentile !== undefined ? { topPercentile: safeTopPercentile } : {}),
+    }),
+    ogImageAlt: `해외주식 양도세 방어 ${safeGrade}등급 성적표`,
   };
 }
 
@@ -286,17 +324,43 @@ export function buildTaxSavingAccountsShareOgMeta(
   origin: string,
   share: TaxSavingAccountsScorecardShare,
 ): PageOgMetaOverride {
-  const strategyLabel = ACCOUNT_STRATEGY_LABELS[share.strategyCode];
-  const advText = formatSignedPct(share.vsDirectPct);
-  const presetText = share.presetId ? `${ACCOUNT_PRESET_SHARE_LABELS[share.presetId]} · ` : '';
-  const tpSuffix = share.topPercentile ? ` · 상위 ${share.topPercentile}%` : '';
+  const safeGrade: ToolGrade = VALID_GRADES.has(share.grade) ? share.grade : 'C';
+  const safeStrategyCode: AccountStrategyCode = Object.prototype.hasOwnProperty.call(
+    ACCOUNT_STRATEGY_LABELS,
+    share.strategyCode,
+  )
+    ? share.strategyCode
+    : 'combo_optimal';
+  const strategyLabel = ACCOUNT_STRATEGY_LABELS[safeStrategyCode];
+  const safeVsDirectPct = clampShareInt(share.vsDirectPct, -99, 500);
+  const safeHorizonYears = clampShareInt(share.horizonYears, 3, 30);
+  const advText = formatSignedPct(safeVsDirectPct);
+  const safePresetId =
+    share.presetId &&
+    Object.prototype.hasOwnProperty.call(ACCOUNT_PRESET_SHARE_LABELS, share.presetId)
+      ? share.presetId
+      : undefined;
+  const presetText = safePresetId ? `${ACCOUNT_PRESET_SHARE_LABELS[safePresetId]} · ` : '';
+  const safeTopPercentile =
+    typeof share.topPercentile === 'number' && Number.isFinite(share.topPercentile)
+      ? clampShareInt(share.topPercentile, 1, 99)
+      : undefined;
+  const tpSuffix = safeTopPercentile !== undefined ? ` · 상위 ${safeTopPercentile}%` : '';
 
   return {
-    ogTitle: `절세계좌 ${share.grade}등급 · ${strategyLabel} 직투 대비 세후 ${advText} | 라운드`,
-    ogDescription: `${presetText}${share.horizonYears}년 기준${tpSuffix}. 월 투자금과 원금 노출 없이 내 계좌 전략 효율과 비교해 보세요.`,
-    ogImage: resolveToolGradeOgImage('tax-saving-accounts', share.grade),
-    ogUrl: buildTaxSavingAccountsShareUrl(origin, share),
-    ogImageAlt: `절세계좌 전략 ${share.grade}등급 성적표`,
+    ogTitle: `절세계좌 ${safeGrade}등급 · ${strategyLabel} 직투 대비 세후 ${advText} | 라운드`,
+    ogDescription: `${presetText}${safeHorizonYears}년 기준${tpSuffix}. 월 투자금과 원금 노출 없이 내 계좌 전략 효율과 비교해 보세요.`,
+    ogImage: resolveToolGradeOgImage('tax-saving-accounts', safeGrade),
+    ogUrl: buildTaxSavingAccountsShareUrl(origin, {
+      ...share,
+      grade: safeGrade,
+      strategyCode: safeStrategyCode,
+      vsDirectPct: safeVsDirectPct,
+      horizonYears: safeHorizonYears,
+      ...(safePresetId ? { presetId: safePresetId } : { presetId: undefined }),
+      ...(safeTopPercentile !== undefined ? { topPercentile: safeTopPercentile } : {}),
+    }),
+    ogImageAlt: `절세계좌 전략 ${safeGrade}등급 성적표`,
   };
 }
 
@@ -307,41 +371,59 @@ export function buildHomeSectorFlowOgMeta(
   isSharedUrl: boolean,
   fallbackDescription: string,
 ): PageOgMetaOverride {
+  const safePeriod: SectorFlowPeriod =
+    period === '1d' || period === '1w' || period === '1m' ? period : '1d';
   const ogUrl = isSharedUrl
-    ? buildHomeSectorFlowShareUrl(origin, period)
+    ? buildHomeSectorFlowShareUrl(origin, safePeriod)
     : `${cleanShareOrigin(origin)}/`;
 
-  if (!snapshot || snapshot.items.length === 0) {
+  const safeFallback = typeof fallbackDescription === 'string' ? fallbackDescription : '';
+  if (!snapshot || !Array.isArray(snapshot.items) || snapshot.items.length === 0) {
     return {
       ogTitle: '라운드 | 다르게 보는 주식과 세상',
-      ogDescription: fallbackDescription,
+      ogDescription: safeFallback,
       ogImage: '/og/home.png',
       ogUrl,
       ogImageAlt: '라운드 미국 섹터 자금 흐름과 연결 기업 리서치',
     };
   }
 
-  const periodSummary = snapshot.summary[period];
-  const sortedByReturn = [...snapshot.items]
-    .filter((item) => Number.isFinite(item.periods[period]?.returnPct))
-    .sort((a, b) => (b.periods[period]?.returnPct ?? 0) - (a.periods[period]?.returnPct ?? 0));
+  const periodSummary = snapshot.summary?.[safePeriod];
+  const validItems = snapshot.items.filter(
+    (item) => Boolean(item) && Number.isFinite(item.periods?.[safePeriod]?.returnPct),
+  );
+  const sortedByReturn = [...validItems].sort((a, b) => {
+    const diff = (b.periods[safePeriod]?.returnPct ?? 0) - (a.periods[safePeriod]?.returnPct ?? 0);
+    if (diff !== 0) return diff;
+    return (typeof a.ticker === 'string' ? a.ticker : '').localeCompare(
+      typeof b.ticker === 'string' ? b.ticker : '',
+    );
+  });
 
-  const bestUp = sortedByReturn.find((item) => item.periods[period].returnPct > 0) ?? null;
-  const worstDown =
-    [...sortedByReturn].reverse().find((item) => item.periods[period].returnPct < 0) ?? null;
+  const bestUp = sortedByReturn.find((item) => item.periods[safePeriod].returnPct > 0) ?? null;
+  const sortedAscendingDown = validItems
+    .filter((item) => item.periods[safePeriod].returnPct < 0)
+    .sort((a, b) => {
+      const diff = (a.periods[safePeriod]?.returnPct ?? 0) - (b.periods[safePeriod]?.returnPct ?? 0);
+      if (diff !== 0) return diff;
+      return (typeof a.ticker === 'string' ? a.ticker : '').localeCompare(
+        typeof b.ticker === 'string' ? b.ticker : '',
+      );
+    });
+  const worstDown = sortedAscendingDown[0] ?? null;
   const topRow = sortedByReturn[0] ?? null;
   const leaderTicker = (bestUp ?? topRow)?.ticker ?? periodSummary?.leaderTicker ?? null;
   const periodHeading =
-    period === '1d'
+    safePeriod === '1d'
       ? '오늘 미국 섹터 자금 흐름'
-      : period === '1w'
+      : safePeriod === '1w'
         ? '최근 5일 미국 섹터 자금 흐름'
         : '최근 20일 미국 섹터 자금 흐름';
 
   const ogTitle = bestUp
-    ? `${periodHeading} · ${bestUp.label} ${bestUp.periods[period].returnDisplay} 1위 | 라운드`
+    ? `${periodHeading} · ${bestUp.label} ${bestUp.periods[safePeriod].returnDisplay} 1위 | 라운드`
     : topRow
-      ? `${periodHeading} · ${topRow.label} ${topRow.periods[period].returnDisplay} 상대 강세 | 라운드`
+      ? `${periodHeading} · ${topRow.label} ${topRow.periods[safePeriod].returnDisplay} 상대 강세 | 라운드`
       : `${periodHeading} | 라운드`;
 
   const parts: string[] = [];
@@ -349,12 +431,12 @@ export function buildHomeSectorFlowOgMeta(
     parts.push(`${periodSummary.dateRangeDisplay} 기준`);
   }
   if (bestUp) {
-    parts.push(`상승 1위 ${bestUp.label} ${bestUp.periods[period].returnDisplay}`);
+    parts.push(`상승 1위 ${bestUp.label} ${bestUp.periods[safePeriod].returnDisplay}`);
   } else if (topRow) {
-    parts.push(`낙폭 최소 ${topRow.label} ${topRow.periods[period].returnDisplay}`);
+    parts.push(`낙폭 최소 ${topRow.label} ${topRow.periods[safePeriod].returnDisplay}`);
   }
   if (worstDown && worstDown.ticker !== (bestUp ?? topRow)?.ticker) {
-    parts.push(`하락 1위 ${worstDown.label} ${worstDown.periods[period].returnDisplay}`);
+    parts.push(`하락 1위 ${worstDown.label} ${worstDown.periods[safePeriod].returnDisplay}`);
   }
   if (periodSummary) {
     parts.push(`상승 ${periodSummary.upCount} · 하락 ${periodSummary.downCount}`);
@@ -365,7 +447,7 @@ export function buildHomeSectorFlowOgMeta(
     ogDescription:
       parts.length > 0
         ? `${parts.join(' / ')}. 9개 미국 섹터 자금 이동을 확인해 보세요.`
-        : fallbackDescription,
+        : safeFallback,
     ogImage: resolveHomeSectorOgImage(leaderTicker),
     ogUrl,
     ogImageAlt: bestUp ?? topRow

@@ -1,3 +1,5 @@
+import { US_STOCK_TAX_CARD_META } from './tool-card-meta.js';
+
 export interface ToolFaqItem {
   question: string;
   answer: string;
@@ -72,13 +74,12 @@ note: 1,500만 원에 사서 2,500만 원이 된 미국 주식 기준 (부부 10
 연말 매도 계획은 숫자 하나 차이로 세금이 수십만 원씩 벌어진다. 증권사 앱의 예상 양도세 조회 화면과 위 계산기의 계좌별 결과를 함께 대조해, 연내 결제 마감일 전에 손실 상계와 분할 매도 순서를 미리 정해두는 편이 안전하다.`;
 
 export const US_STOCK_TAX_GUIDE: ToolGuideContent = {
-  title: '해외주식 양도소득세 계산기',
+  title: US_STOCK_TAX_CARD_META.title,
   seoTitle: '2026 해외주식 양도소득세 계산기 (미국주식 손익통산)',
-  subtitle: '비과세 250만 원, 부양가족 100만 원 맞춤 매도 수량과 손익통산, 배우자 증여 절세액 계산',
-  description: '비과세 250만 원, 부양가족 100만 원 맞춤 매도 수량과 손익통산, 배우자 증여 절세액 계산',
-  seoDescription:
-    '2026년 해외주식 양도소득세 22%와 연 250만 원 공제, 부양가족 100만 원 기준, 계좌 내 손익통산과 분할 매도, 배우자 증여 절세액을 계산합니다.',
-  updatedAt: '2026-12-20',
+  subtitle: US_STOCK_TAX_CARD_META.subtitle,
+  description: US_STOCK_TAX_CARD_META.subtitle,
+  seoDescription: US_STOCK_TAX_CARD_META.seoDescription,
+  updatedAt: US_STOCK_TAX_CARD_META.updatedAt,
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

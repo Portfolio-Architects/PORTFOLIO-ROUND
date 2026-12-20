@@ -22,8 +22,26 @@ function getStore(): StockChartClientStore | null {
   return window.__roundStockChartStore;
 }
 
+const MAX_CLIENT_CHART_CACHE_ENTRIES = 64;
+
 function normalizeSymbol(tvSymbol: string): string {
-  return tvSymbol.trim().toUpperCase();
+  return typeof tvSymbol === 'string' ? tvSymbol.trim().toUpperCase() : '';
+}
+
+function writeSnapshot(
+  store: StockChartClientStore,
+  key: string,
+  snapshot: StockChartSnapshot,
+): boolean {
+  const existing = store.snapshots.get(key);
+  // Never overwrite a fresh snapshot with a stale one
+  if (existing && !existing.stale && snapshot.stale) return false;
+  if (!existing && store.snapshots.size >= MAX_CLIENT_CHART_CACHE_ENTRIES) {
+    const oldestKey = store.snapshots.keys().next().value;
+    if (oldestKey !== undefined) store.snapshots.delete(oldestKey);
+  }
+  store.snapshots.set(key, snapshot);
+  return true;
 }
 
 export function getClientCachedStockChart(tvSymbol: string): StockChartSnapshot | null {
@@ -34,13 +52,11 @@ export function getClientCachedStockChart(tvSymbol: string): StockChartSnapshot 
 
 export function seedClientStockChartCache(snapshot: StockChartSnapshot | null | undefined): void {
   if (!snapshot || !Array.isArray(snapshot.points) || snapshot.points.length < 2) return;
+  const key = typeof snapshot.tvSymbol === 'string' ? normalizeSymbol(snapshot.tvSymbol) : '';
+  if (!key) return;
   const store = getStore();
   if (!store) return;
-  const key = normalizeSymbol(snapshot.tvSymbol);
-  const existing = store.snapshots.get(key);
-  // Never overwrite a fresh snapshot with a stale one
-  if (existing && !existing.stale && snapshot.stale) return;
-  store.snapshots.set(key, snapshot);
+  writeSnapshot(store, key, snapshot);
 }
 
 /**
@@ -76,11 +92,22 @@ export async function fetchClientStockChart(
     headers: { Accept: 'application/json' },
   })
     .then(async (res) => {
-      if (!res.ok) return null;
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return null;
+      }
       const data = (await res.json()) as StockChartSnapshot;
-      if (!data || !Array.isArray(data.points) || data.points.length < 2) return null;
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        Array.isArray(data) ||
+        !Array.isArray(data.points) ||
+        data.points.length < 2
+      ) {
+        return null;
+      }
       if (store) {
-        store.snapshots.set(key, data);
+        writeSnapshot(store, key, data);
       }
       return data;
     })

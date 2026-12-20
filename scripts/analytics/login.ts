@@ -9,10 +9,54 @@ import {
   DEFAULT_GOOGLE_TOKEN_URI,
   GA4_READONLY_SCOPE,
   GSC_READONLY_SCOPE,
+  readResponseTextBounded,
+  redactSecrets,
+  sliceUtf16Safe,
+  validateGoogleOAuthUrl,
 } from './google-auth.js';
 
 export const DEFAULT_GOOGLE_AUTH_URI = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const READONLY_ANALYTICS_SCOPES = [GA4_READONLY_SCOPE, GSC_READONLY_SCOPE] as const;
+const OAUTH_CODE_EXCHANGE_TIMEOUT_MS = 15_000;
+const OAUTH_CALLBACK_TIMEOUT_MS = 5 * 60 * 1000;
+const MAX_OAUTH_RESPONSE_BYTES = 1024 * 1024;
+const MAX_OAUTH_ERROR_BYTES = 8 * 1024;
+
+function timingSafeEqualStrings(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function writeSecretFileAtomic(filePath: string, content: string): void {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid file path for atomic secret write.');
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Preserve original failure
+    }
+    throw err;
+  }
+}
+
+function safeRealpath(p: string): string {
+  const resolved = path.resolve(p);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
 
 export interface DesktopOAuthClientConfig {
   clientId: string;
@@ -34,28 +78,24 @@ export interface AuthorizedUserOutputFile {
 }
 
 export function parseDesktopOAuthClientJson(raw: unknown): DesktopOAuthClientConfig {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('OAuth client JSON must be an object.');
   }
   const root = raw as Record<string, unknown>;
   const container =
-    (root.installed && typeof root.installed === 'object'
+    (root.installed && typeof root.installed === 'object' && !Array.isArray(root.installed)
       ? (root.installed as Record<string, unknown>)
       : null) ??
-    (root.web && typeof root.web === 'object' ? (root.web as Record<string, unknown>) : null) ??
+    (root.web && typeof root.web === 'object' && !Array.isArray(root.web)
+      ? (root.web as Record<string, unknown>)
+      : null) ??
     root;
 
   const clientId = typeof container.client_id === 'string' ? container.client_id.trim() : '';
   const clientSecret =
     typeof container.client_secret === 'string' ? container.client_secret.trim() : '';
-  const authUri =
-    typeof container.auth_uri === 'string' && container.auth_uri.trim().startsWith('https://')
-      ? container.auth_uri.trim()
-      : DEFAULT_GOOGLE_AUTH_URI;
-  const tokenUri =
-    typeof container.token_uri === 'string' && container.token_uri.trim().startsWith('https://')
-      ? container.token_uri.trim()
-      : DEFAULT_GOOGLE_TOKEN_URI;
+  const authUri = validateGoogleOAuthUrl(container.auth_uri, DEFAULT_GOOGLE_AUTH_URI, 'auth_uri');
+  const tokenUri = validateGoogleOAuthUrl(container.token_uri, DEFAULT_GOOGLE_TOKEN_URI, 'token_uri');
   const projectId =
     typeof container.project_id === 'string' ? container.project_id.trim() || undefined : undefined;
 
@@ -81,14 +121,20 @@ export function buildGoogleOAuthAuthorizeUrl(options: {
   codeChallenge: string;
   scopes?: ReadonlyArray<string>;
 }): string {
-  const url = new URL(options.client.authUri);
+  const safeAuthUri = validateGoogleOAuthUrl(
+    options.client.authUri,
+    DEFAULT_GOOGLE_AUTH_URI,
+    'auth_uri',
+  );
+  const url = new URL(safeAuthUri);
   url.searchParams.set('client_id', options.client.clientId);
   url.searchParams.set('redirect_uri', options.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set(
-    'scope',
-    (options.scopes ?? READONLY_ANALYTICS_SCOPES).join(' '),
-  );
+  const scopes =
+    Array.isArray(options.scopes) && options.scopes.length > 0
+      ? options.scopes.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [...READONLY_ANALYTICS_SCOPES];
+  url.searchParams.set('scope', (scopes.length > 0 ? scopes : [...READONLY_ANALYTICS_SCOPES]).join(' '));
   url.searchParams.set('access_type', 'offline');
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('state', options.state);
@@ -106,6 +152,11 @@ export async function exchangeAuthorizationCodeForRefreshToken(options: {
   fetchImpl?: typeof fetch;
 }): Promise<AuthorizedUserOutputFile> {
   const fetchImpl = options.fetchImpl ?? fetch;
+  const tokenUri = validateGoogleOAuthUrl(
+    options.client.tokenUri,
+    DEFAULT_GOOGLE_TOKEN_URI,
+    'token_uri',
+  );
   const body = new URLSearchParams({
     client_id: options.client.clientId,
     client_secret: options.client.clientSecret,
@@ -115,23 +166,40 @@ export async function exchangeAuthorizationCodeForRefreshToken(options: {
     redirect_uri: options.redirectUri,
   });
 
-  const res = await fetchImpl(options.client.tokenUri, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`OAuth code exchange failed (HTTP ${res.status}): ${text.slice(0, 300)}`);
+  const secretsToRedact = [options.client.clientSecret, options.code, options.codeVerifier];
+  let res: Response;
+  try {
+    res = await fetchImpl(tokenUri, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      signal: AbortSignal.timeout(OAUTH_CODE_EXCHANGE_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `OAuth code exchange network error: ${sliceUtf16Safe(redactSecrets(rawMsg, secretsToRedact), 300)}`,
+      { cause: err },
+    );
   }
 
-  const data = (await res.json()) as {
-    refresh_token?: string;
-    scope?: string;
-  };
+  if (!res.ok) {
+    const text = await readResponseTextBounded(res, MAX_OAUTH_ERROR_BYTES).catch(() => '');
+    const redacted = redactSecrets(text, secretsToRedact);
+    throw new Error(`OAuth code exchange failed (HTTP ${res.status}): ${sliceUtf16Safe(redacted, 300)}`);
+  }
 
-  if (!data.refresh_token) {
+  const rawBody = await readResponseTextBounded(res, MAX_OAUTH_RESPONSE_BYTES);
+  const parsed = JSON.parse(rawBody) as unknown;
+  const data =
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as {
+          refresh_token?: string;
+          scope?: string;
+        })
+      : {};
+
+  if (typeof data.refresh_token !== 'string' || !data.refresh_token.trim()) {
     throw new Error(
       'Google did not return a refresh_token. Revoke prior consent in Google Account Security and retry.',
     );
@@ -142,22 +210,33 @@ export async function exchangeAuthorizationCodeForRefreshToken(options: {
     client_id: options.client.clientId,
     client_secret: options.client.clientSecret,
     refresh_token: data.refresh_token,
-    token_uri: options.client.tokenUri,
+    token_uri: tokenUri,
     quota_project_id: options.quotaProjectId?.trim() || options.client.projectId,
-    scopes: data.scope ? data.scope.split(/\s+/).filter(Boolean) : [...READONLY_ANALYTICS_SCOPES],
+    scopes:
+      typeof data.scope === 'string' && data.scope.trim()
+        ? data.scope.split(/\s+/).filter(Boolean)
+        : [...READONLY_ANALYTICS_SCOPES],
     created_at: new Date().toISOString(),
   };
 }
 
 function openBrowserBestEffort(url: string): void {
+  let safeUrl: string;
+  try {
+    safeUrl = validateGoogleOAuthUrl(url, '', 'auth_uri');
+  } catch {
+    return;
+  }
+  if (!safeUrl) return;
+
   if (process.platform === 'win32') {
     // Single-quote the URL inside PowerShell so `&` query parameters are passed verbatim without splitting.
-    const psEscaped = url.replace(/'/g, "''");
+    const psEscaped = safeUrl.replace(/'/g, "''");
     execFile('powershell.exe', ['-NoProfile', '-Command', `Start-Process '${psEscaped}'`], () => {});
   } else if (process.platform === 'darwin') {
-    execFile('open', [url], () => {});
+    execFile('open', [safeUrl], () => {});
   } else {
-    execFile('xdg-open', [url], () => {});
+    execFile('xdg-open', [safeUrl], () => {});
   }
 }
 
@@ -167,17 +246,19 @@ async function runInteractiveLogin(): Promise<void> {
 
   const clientPathRel =
     process.env.GOOGLE_OAUTH_CLIENT_PATH?.trim() || '.secrets/google-oauth-client.json';
+  const outputPathRel =
+    process.env.GOOGLE_ANALYTICS_KEY_PATH?.trim() || '.secrets/round-analytics-oauth.json';
+  if (clientPathRel.includes('\0') || outputPathRel.includes('\0')) {
+    throw new Error('Invalid OAuth credential path: NUL byte is not allowed.');
+  }
   const clientPath = path.isAbsolute(clientPathRel)
     ? clientPathRel
     : path.resolve(repoRoot, clientPathRel);
-
-  const outputPathRel =
-    process.env.GOOGLE_ANALYTICS_KEY_PATH?.trim() || '.secrets/round-analytics-oauth.json';
   const outputPath = path.isAbsolute(outputPathRel)
     ? outputPathRel
     : path.resolve(repoRoot, outputPathRel);
 
-  if (!fs.existsSync(clientPath)) {
+  if (!fs.existsSync(clientPath) || !fs.statSync(clientPath).isFile()) {
     console.error(`OAuth client JSON not found: ${clientPath}`);
     console.error(
       '1) Open https://console.cloud.google.com/apis/credentials?project=portfolio-asset-489611',
@@ -193,14 +274,46 @@ async function runInteractiveLogin(): Promise<void> {
   const { codeVerifier, codeChallenge } = createPkcePair();
 
   const authCode = await new Promise<{ code: string; redirectUri: string }>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finishResolve = (value: { code: string; redirectUri: string }) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      server.close();
+      resolve(value);
+    };
+    const finishReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      server.close();
+      reject(err);
+    };
+
+    const callbackHeaders = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    };
+
     const server = http.createServer((req, res) => {
       try {
+        if (req.method !== 'GET') {
+          res.writeHead(405, {
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            Allow: 'GET',
+          });
+          res.end('Method not allowed');
+          return;
+        }
         const address = server.address();
         const port = typeof address === 'object' && address ? address.port : 0;
         const redirectUri = `http://127.0.0.1:${port}/oauth2callback`;
         const reqUrl = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
         if (reqUrl.pathname !== '/oauth2callback') {
-          res.writeHead(404);
+          res.writeHead(404, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           res.end('Not found');
           return;
         }
@@ -209,39 +322,37 @@ async function runInteractiveLogin(): Promise<void> {
         const code = reqUrl.searchParams.get('code');
 
         if (error) {
-          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.writeHead(400, callbackHeaders);
           res.end('<h2>인증이 취소되었습니다. 창을 닫아 주세요.</h2>');
-          server.close();
-          reject(new Error(`Google OAuth returned error: ${error}`));
+          finishReject(new Error(`Google OAuth returned error: ${error}`));
           return;
         }
-        if (!code || returnedState !== state) {
-          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+        if (!code || !returnedState || !timingSafeEqualStrings(returnedState, state)) {
+          res.writeHead(400, callbackHeaders);
           res.end('<h2>인증 상태 검증에 실패했습니다.</h2>');
-          server.close();
-          reject(new Error('Invalid OAuth callback state or missing authorization code.'));
+          finishReject(new Error('Invalid OAuth callback state or missing authorization code.'));
           return;
         }
 
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, callbackHeaders);
         res.end(
           '<h2>GA4 + Search Console 읽기 전용 인증이 완료되었습니다. 이 창을 닫으셔도 됩니다.</h2>',
         );
-        server.close();
-        resolve({ code, redirectUri });
+        finishResolve({ code, redirectUri });
       } catch (err) {
-        server.close();
-        reject(err);
+        finishReject(err);
       }
     });
 
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       if (!address || typeof address !== 'object') {
-        server.close();
-        reject(new Error('Failed to bind local OAuth callback port.'));
+        finishReject(new Error('Failed to bind local OAuth callback port.'));
         return;
       }
+      timer = setTimeout(() => {
+        finishReject(new Error('Timed out waiting for Google OAuth browser callback (5m).'));
+      }, OAUTH_CALLBACK_TIMEOUT_MS);
       const redirectUri = `http://127.0.0.1:${address.port}/oauth2callback`;
       const authorizeUrl = buildGoogleOAuthAuthorizeUrl({
         client,
@@ -254,7 +365,7 @@ async function runInteractiveLogin(): Promise<void> {
       openBrowserBestEffort(authorizeUrl);
     });
 
-    server.on('error', reject);
+    server.on('error', finishReject);
   });
 
   const saved = await exchangeAuthorizationCodeForRefreshToken({
@@ -265,19 +376,20 @@ async function runInteractiveLogin(): Promise<void> {
     quotaProjectId: process.env.GOOGLE_ANALYTICS_QUOTA_PROJECT || client.projectId,
   });
 
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, `${JSON.stringify(saved, null, 2)}\n`, 'utf8');
+  writeSecretFileAtomic(outputPath, `${JSON.stringify(saved, null, 2)}\n`);
   console.log(`Saved read-only OAuth credentials to ${outputPath}`);
   console.log('Next: run `npm run analytics:check` or `npm run analytics:remote` to verify live data.');
 }
 
 const isDirectExecution =
   process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  safeRealpath(process.argv[1]).toLowerCase() ===
+    safeRealpath(fileURLToPath(import.meta.url)).toLowerCase();
 
 if (isDirectExecution) {
   runInteractiveLogin().catch((err) => {
-    console.error(err instanceof Error ? err.message : String(err));
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    console.error(redactSecrets(rawMsg, [process.env.GOOGLE_ANALYTICS_KEY_JSON]));
     process.exitCode = 1;
   });
 }

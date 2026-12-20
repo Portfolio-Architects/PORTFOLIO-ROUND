@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSeededTestD1, LocalSqliteD1 } from '../src/lib/local-sqlite-d1.js';
 import {
+  buildMarketPulseItem,
   loadMarketPulse,
   MARKET_PULSE_SPECS,
   parseNaverResponse,
@@ -8,6 +9,7 @@ import {
   readCachedMarketPulse,
   type MarketPulseId,
 } from '../src/lib/market-pulse.js';
+import { GET as marketPulseGet } from '../src/pages/api/market-pulse.js';
 
 function makeJsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -464,6 +466,75 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 10 glob
     }
   });
 
+  it('serves stale D1 snapshot immediately while refreshing in background via ctx.waitUntil', async () => {
+    const db = createSeededTestD1();
+    try {
+      const makeYahooFetch = (sp500Price: number) =>
+        vi.fn<typeof fetch>(async (input) => {
+          const url = String(input);
+          const price = url.includes('%5EGSPC') ? sp500Price : 100;
+          return makeJsonResponse({
+            chart: {
+              result: [
+                {
+                  meta: {
+                    regularMarketPrice: price,
+                    chartPreviousClose: 99,
+                    regularMarketTime: 1796161835,
+                  },
+                },
+              ],
+            },
+          });
+        });
+
+      const t0 = Date.parse('2026-12-02T00:00:00.000Z');
+      const seed = await loadMarketPulse(db, { fetchFn: makeYahooFetch(7400), nowMs: t0 });
+      expect(seed.stale).toBe(false);
+      expect(seed.items).toHaveLength(10);
+
+      // 10 minutes later (past 3-min TTL, within 60-min SWR window):
+      // request must return cached snapshot immediately without awaiting slow upstream
+      let releaseUpstream!: () => void;
+      const upstreamGate = new Promise<void>((resolve) => {
+        releaseUpstream = resolve;
+      });
+      const slowFetch = vi.fn<typeof fetch>(async (input) => {
+        await upstreamGate;
+        return makeYahooFetch(7550)(input);
+      });
+      const pendingBg: Promise<unknown>[] = [];
+      const mockCtx = {
+        waitUntil: (promise: Promise<unknown>) => {
+          pendingBg.push(promise);
+        },
+      } as unknown as ExecutionContext;
+
+      const swrRes = await loadMarketPulse(db, {
+        fetchFn: slowFetch,
+        nowMs: t0 + 10 * 60_000,
+        ctx: mockCtx,
+      });
+
+      expect(swrRes.stale).toBe(true);
+      expect(swrRes.items.find((i) => i.id === 'sp500')?.value).toBe(7400);
+      expect(pendingBg).toHaveLength(1);
+
+      // Complete background refresh and verify D1 cache now serves the updated value
+      releaseUpstream();
+      await Promise.all(pendingBg);
+
+      const freshHit = await loadMarketPulse(db, {
+        fetchFn: vi.fn<typeof fetch>(async () => makeJsonResponse({}, 500)),
+        nowMs: t0 + 11 * 60_000,
+      });
+      expect(freshHit.stale).toBe(false);
+      expect(freshHit.items.find((i) => i.id === 'sp500')?.value).toBe(7550);
+    } finally {
+      db.close();
+    }
+  });
+
   it('handles unmigrated DB gracefully and returns empty list when both D1 and upstreams are unavailable', async () => {
     const emptyDb = new LocalSqliteD1(':memory:');
     try {
@@ -476,5 +547,296 @@ describe('Market Pulse service (Yahoo primary, Naver fallback, D1 cache, 10 glob
     } finally {
       emptyDb.close();
     }
+  });
+
+  it('rejects zero/negative non-yield prices, overflow timestamps, and Naver -100% division-by-zero cleanly (RSI Cycle 24)', () => {
+    const fallbackIso = '2026-12-20T00:00:00.000Z';
+
+    // Outage zero price on non-yield index rejected
+    expect(
+      parseYahooChartResponse(
+        specById('sp500'),
+        { chart: { result: [{ meta: { regularMarketPrice: 0, chartPreviousClose: 7000 } }] } },
+        fallbackIso,
+      ),
+    ).toBeNull();
+
+    // Millisecond / overflow regularMarketTime falls back cleanly instead of throwing RangeError
+    const overflowTime = parseYahooChartResponse(
+      specById('sp500'),
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 7100,
+                chartPreviousClose: 7000,
+                regularMarketTime: 1e16,
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(overflowTime).not.toBeNull();
+    expect(overflowTime?.asOf).toBe(fallbackIso);
+
+    // Naver -100% fluctuationsRatio without rawChange must not divide by zero into Infinity
+    expect(
+      parseNaverResponse(
+        specById('kospi'),
+        {
+          closePrice: '2500',
+          fluctuationsRatio: '100',
+          fluctuationsType: { code: '5' },
+        },
+        fallbackIso,
+      ),
+    ).toBeNull();
+  });
+
+  it('normalizes non-finite buildMarketPulseItem inputs, cancels !ok bodies, and rejects future-dated cache skew (RSI Cycle 46)', async () => {
+    const safeItem = buildMarketPulseItem({
+      spec: specById('sp500'),
+      value: Number.NaN,
+      change: Number.POSITIVE_INFINITY,
+      changePct: Number.NaN,
+      asOf: '2026-12-20T00:00:00.000Z',
+      source: 'yahoo',
+    });
+    expect(safeItem.valueDisplay).toBe('0.00');
+    expect(safeItem.changeDisplay).toBe('0.00%');
+    expect(safeItem.direction).toBe('flat');
+
+    const db = createSeededTestD1();
+    try {
+      const futureMs = Date.parse('2026-12-25T00:00:00.000Z');
+      const nowMs = Date.parse('2026-12-20T00:00:00.000Z');
+      const okFetch = vi.fn<typeof fetch>(async () =>
+        makeJsonResponse({
+          chart: {
+            result: [{ meta: { regularMarketPrice: 100, chartPreviousClose: 99, regularMarketTime: 1796161835 } }],
+          },
+        }),
+      );
+      await loadMarketPulse(db, { fetchFn: okFetch, nowMs: futureMs });
+
+      let cancelledCount = 0;
+      const failingFetch = vi.fn<typeof fetch>(async () => {
+        const res = makeJsonResponse({ error: 'rate limited' }, 429);
+        const orig = res.body!.cancel.bind(res.body);
+        res.body!.cancel = (reason?: unknown) => {
+          cancelledCount += 1;
+          return orig(reason);
+        };
+        return res;
+      });
+      // Because cached fetchedAt is in the future relative to nowMs, it must NOT be treated as fresh
+      const refreshed = await loadMarketPulse(db, { fetchFn: failingFetch, nowMs });
+      expect(failingFetch).toHaveBeenCalled();
+      expect(cancelledCount).toBeGreaterThan(0);
+      expect(refreshed.stale).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('returns 503 no-store JSON from /api/market-pulse when an unexpected runtime error occurs (RSI Cycle 47)', async () => {
+    const badLocals = {
+      runtime: {
+        get ctx() {
+          throw new Error('runtime ctx broken');
+        },
+        env: {},
+      },
+    } as unknown as App.Locals;
+    const res = await marketPulseGet({ locals: badLocals } as Parameters<typeof marketPulseGet>[0]);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    expect(res.headers.get('CDN-Cache-Control')).toBe('no-store');
+  });
+
+  it('fixes negative USD/zero-yield formatting, Naver zero-yield parsing, bounded response reads, and NaN clock/TTL guards (RSI Cycle 58)', async () => {
+    const negWti = buildMarketPulseItem({
+      spec: specById('wti'),
+      value: -5.25,
+      change: -1,
+      changePct: -10,
+      asOf: '2026-12-20T00:00:00.000Z',
+      source: 'yahoo',
+    });
+    expect(negWti.valueDisplay).toBe('-$5.25');
+
+    const tinyNegYield = buildMarketPulseItem({
+      spec: specById('us10y'),
+      value: -0.001,
+      change: 0,
+      changePct: 0,
+      asOf: '2026-12-20T00:00:00.000Z',
+      source: 'yahoo',
+    });
+    expect(tinyNegYield.valueDisplay).toBe('0.00%');
+
+    const naverZeroYield = parseNaverResponse(
+      specById('us10y'),
+      {
+        result: {
+          closePrice: '0.00',
+          fluctuations: '0.00',
+          fluctuationsRatio: '0.00',
+          fluctuationsType: { code: '3' },
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+    );
+    expect(naverZeroYield).not.toBeNull();
+    expect(naverZeroYield!.valueDisplay).toBe('0.00%');
+
+    // Oversized Content-Length > 512 KiB is rejected without buffering, and NaN nowMs/ttlMs never throw
+    let cancelled = 0;
+    const hugeFetch = vi.fn<typeof fetch>(async () => {
+      const res = new Response('{"chart":{}}', {
+        status: 200,
+        headers: { 'Content-Length': String(2 * 1024 * 1024) },
+      });
+      const orig = res.body!.cancel.bind(res.body);
+      res.body!.cancel = (reason?: unknown) => {
+        cancelled += 1;
+        return orig(reason);
+      };
+      return res;
+    });
+    const snap = await loadMarketPulse(null, {
+      fetchFn: hugeFetch,
+      nowMs: Number.NaN,
+      ttlMs: Number.NaN,
+    });
+    expect(snap.items).toEqual([]);
+    expect(snap.stale).toBe(true);
+    expect(cancelled).toBeGreaterThan(0);
+  });
+
+  it('bounds far-future Naver localTradedAt and rejects cached market pulse rows with invalid direction/change (RSI Cycle 73)', async () => {
+    const fallbackIso = '2026-12-20T00:00:00.000Z';
+    const farFuture = parseNaverResponse(
+      specById('kospi'),
+      {
+        closePrice: '5,200.00',
+        compareToPreviousClosePrice: '10.00',
+        fluctuationsRatio: '0.20',
+        compareToPreviousPrice: { code: '2' },
+        localTradedAt: '2500-01-01T00:00:00Z',
+      },
+      fallbackIso,
+    );
+    expect(farFuture?.asOf).toBe(fallbackIso);
+
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(
+          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
+           VALUES ('default', ?, '2026-12-20T00:00:00.000Z')
+           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json`,
+        )
+        .bind(
+          JSON.stringify({
+            items: [
+              {
+                id: 'sp500',
+                label: 'S&P 500',
+                value: 7000,
+                change: null,
+                changePct: 0.5,
+                valueDisplay: '7,000.00',
+                changeDisplay: '+0.50%',
+                direction: 'sideways',
+              },
+            ],
+            fetchedAt: fallbackIso,
+          }),
+        )
+        .run();
+      expect(await readCachedMarketPulse(db)).toBeNull();
+    } finally {
+      db.close();
+    }
+
+    // Out-of-range finite nowMs (1e20) falls back to Date.now() instead of throwing RangeError (RSI Cycle 80)
+    const overflowNow = await loadMarketPulse(null, {
+      fetchFn: vi.fn<typeof fetch>(async () => new Response('{}', { status: 503 })),
+      nowMs: 1e20,
+    });
+    expect(overflowNow.stale).toBe(true);
+    expect(Number.isFinite(Date.parse(overflowNow.fetchedAt))).toBe(true);
+
+    // RSI Cycle 92: normalize -0 changePct and reject array/primitive payloads in parseNaverResponse
+    const nearZero = buildMarketPulseItem({
+      spec: specById('sp500'),
+      value: 7000,
+      change: -0.01,
+      changePct: -0.001,
+      asOf: fallbackIso,
+      source: 'yahoo',
+    });
+    expect(Object.is(nearZero.changePct, 0)).toBe(true);
+    expect(parseNaverResponse(specById('kospi'), ['not-an-object'], fallbackIso)).toBeNull();
+    expect(parseNaverResponse(specById('dxy'), { result: ['not-an-object'] }, fallbackIso)).toBeNull();
+
+    // RSI Cycle 108: near-zero negative values never emit "-0.0", "-0.00", or "-$0.00";
+    // -0 change & Naver direction code 5 with 0.00 normalize cleanly; non-array Yahoo chart.result returns null
+    const tinyNegKrw = buildMarketPulseItem({
+      spec: specById('usdkrw'),
+      value: -0.01,
+      change: -0,
+      changePct: -0,
+      asOf: fallbackIso,
+      source: 'yahoo',
+    });
+    expect(tinyNegKrw.valueDisplay).toBe('0.0');
+    expect(Object.is(tinyNegKrw.change, 0)).toBe(true);
+
+    const tinyNegUsd = buildMarketPulseItem({
+      spec: specById('wti'),
+      value: -0.001,
+      change: 0,
+      changePct: 0,
+      asOf: fallbackIso,
+      source: 'yahoo',
+    });
+    expect(tinyNegUsd.valueDisplay).toBe('$0.00');
+
+    const tinyNegPts = buildMarketPulseItem({
+      spec: specById('sp500'),
+      value: -0.001,
+      change: 0,
+      changePct: 0,
+      asOf: fallbackIso,
+      source: 'yahoo',
+    });
+    expect(tinyNegPts.valueDisplay).toBe('0.00');
+
+    const naverZeroDown = parseNaverResponse(
+      specById('kospi'),
+      {
+        closePrice: '2,500.00',
+        compareToPreviousClosePrice: '0.00',
+        fluctuationsRatio: '0.00',
+        compareToPreviousPrice: { code: '5' },
+      },
+      fallbackIso,
+    );
+    expect(naverZeroDown).not.toBeNull();
+    expect(Object.is(naverZeroDown!.change, 0)).toBe(true);
+    expect(Object.is(naverZeroDown!.changePct, 0)).toBe(true);
+
+    expect(
+      parseYahooChartResponse(
+        specById('sp500'),
+        { chart: { result: { '0': { meta: { regularMarketPrice: 5000, previousClose: 4990 } } } } },
+        fallbackIso,
+      ),
+    ).toBeNull();
   });
 });

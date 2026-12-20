@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
+  formatReturn,
+  formatSignedOneDecimal,
+  formatTradingDateRange,
+  formatUsTradingDate,
+  round1,
+  round2,
+} from '../src/lib/sector-flow-shared.js';
+import {
   finalizeSectorFlowSnapshot,
   formatDollarVolume,
   formatKrwVolumeParts,
@@ -10,6 +18,7 @@ import {
   SECTOR_FLOW_SPECS,
 } from '../src/lib/sector-flow.js';
 import { SECTOR_SSGA_PATHS } from '../src/lib/sector-valuation.js';
+import { GET as sectorFlowGet } from '../src/pages/api/sector-flow.js';
 
 function buildChartPayload(params: {
   baseClose: number;
@@ -468,8 +477,336 @@ describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns,
       expect(refreshed.items.find((i) => i.ticker === 'XLK')?.valuation?.trailingPeDisplay).toBe(
         '15.0배',
       );
+
+      // With ExecutionContext.waitUntil, warm expired cache (12m old, <60m SWR window) returns immediately
+      // and refreshes Yahoo Finance + D1 cache asynchronously in background
+      let liveSwrFetches = 0;
+      const swrFetchMock = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        if (url.includes('v8/finance/chart')) {
+          liveSwrFetches += 1;
+          return new Response(
+            JSON.stringify(
+              buildChartPayload({
+                baseClose: 110,
+                prev20Close: 110,
+                prev5Close: 112,
+                prev1Close: 113,
+                latestClose: 115,
+                baseVol: 10_000_000,
+                latestVol: 12_000_000,
+              }),
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+      const bgTasks: Promise<unknown>[] = [];
+      const fakeCtx = {
+        waitUntil: (p: Promise<unknown>) => {
+          bgTasks.push(p);
+        },
+      } as unknown as ExecutionContext;
+      const tSwr = t0 + 22 * 60_000;
+      const swrResp = await loadSectorFlow(db, {
+        fetchFn: swrFetchMock,
+        nowMs: tSwr,
+        ctx: fakeCtx,
+      });
+      expect(swrResp.stale).toBe(true);
+      expect(swrResp.items).toHaveLength(SECTOR_FLOW_SPECS.length);
+      expect(bgTasks.length).toBe(1);
+      await Promise.all(bgTasks);
+      expect(liveSwrFetches).toBe(SECTOR_FLOW_SPECS.length);
+      const afterBg = await readCachedSectorFlow(db);
+      expect(afterBg?.fetchedAt).toBe(new Date(tSwr).toISOString());
     } finally {
       db.close();
     }
+  });
+
+  it('ignores out-of-range Unix timestamps in parseYahooSectorChart without throwing RangeError (RSI Cycle 24)', () => {
+    const fallbackIso = '2026-12-20T00:00:00.000Z';
+    const parsed = parseYahooSectorChart(
+      SECTOR_FLOW_SPECS[0]!,
+      {
+        chart: {
+          result: [
+            {
+              timestamp: [1796000000, 1796086400, 1e16],
+              meta: {
+                regularMarketPrice: 230,
+                regularMarketVolume: 1_000_000,
+                regularMarketTime: 1e16,
+              },
+              indicators: {
+                quote: [
+                  {
+                    close: [220, 230, 235],
+                    volume: [900_000, 1_000_000, 1_100_000],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      fallbackIso,
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.asOf).toBe(fallbackIso);
+  });
+
+  it('rejects future-dated sector flow cache skew and cancels !ok Yahoo bodies (RSI Cycle 46)', async () => {
+    const db = createSeededTestD1();
+    try {
+      const futureMs = Date.parse('2026-12-25T00:00:00.000Z');
+      const nowMs = Date.parse('2026-12-20T00:00:00.000Z');
+      const okFetch = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        if (url.includes('/v8/finance/chart/')) {
+          return new Response(
+            JSON.stringify(
+              buildChartPayload({
+                baseClose: 100,
+                prev20Close: 100,
+                prev5Close: 100,
+                prev1Close: 100,
+                latestClose: 101,
+                baseVol: 10_000_000,
+                latestVol: 12_000_000,
+              }),
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+      await loadSectorFlow(db, { fetchFn: okFetch, nowMs: futureMs });
+
+      let cancelledCount = 0;
+      const errFetch = vi.fn<typeof fetch>(async () => {
+        const res = new Response('rate limited', { status: 429 });
+        const orig = res.body!.cancel.bind(res.body);
+        res.body!.cancel = (reason?: unknown) => {
+          cancelledCount += 1;
+          return orig(reason);
+        };
+        return res;
+      });
+      const res = await loadSectorFlow(db, { fetchFn: errFetch, nowMs });
+      expect(errFetch).toHaveBeenCalled();
+      expect(cancelledCount).toBeGreaterThan(0);
+      expect(res.stale).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('returns 503 no-store JSON from /api/sector-flow when an unexpected runtime error occurs (RSI Cycle 47)', async () => {
+    const badLocals = {
+      runtime: {
+        get ctx() {
+          throw new Error('runtime ctx broken');
+        },
+        env: {},
+      },
+    } as unknown as App.Locals;
+    const res = await sectorFlowGet({ locals: badLocals } as Parameters<typeof sectorFlowGet>[0]);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    expect(res.headers.get('CDN-Cache-Control')).toBe('no-store');
+  });
+
+  it('guards non-finite returns/dates, isolates NaN items in finalizeSectorFlowSnapshot, and bounds Yahoo responses (RSI Cycle 58)', async () => {
+    expect(formatUsTradingDate(Number.NaN)).toBe('');
+    expect(formatUsTradingDate(-1)).toBe('');
+    expect(formatSignedOneDecimal(Number.POSITIVE_INFINITY, '%')).toEqual({
+      value: 0,
+      display: '0.0%',
+    });
+    expect(formatReturn(Number.POSITIVE_INFINITY)).toEqual({
+      returnPct: 0,
+      returnDisplay: '0.00%',
+      direction: 'flat',
+    });
+
+    const goodItem = parseYahooSectorChart(
+      SECTOR_FLOW_SPECS[0]!,
+      buildChartPayload({
+        baseClose: 100,
+        prev20Close: 100,
+        prev5Close: 100,
+        prev1Close: 100,
+        latestClose: 102,
+        baseVol: 10_000_000,
+        latestVol: 10_000_000,
+      }),
+      '2026-12-20T00:00:00.000Z',
+    )!;
+    const poisonedItem = structuredClone(goodItem);
+    poisonedItem.ticker = 'XLV';
+    poisonedItem.periods['1d'].dollarVolume = Number.NaN;
+    poisonedItem.periods['1d'].returnPct = Number.NaN;
+
+    const finalized = finalizeSectorFlowSnapshot(
+      [goodItem, poisonedItem],
+      '2026-12-20T00:00:00.000Z',
+      false,
+    );
+    expect(finalized.summary['1d'].totalDollarVolume).toBe(goodItem.periods['1d'].dollarVolume);
+    expect(finalized.summary['1d'].avgReturnPct).toBe(2);
+
+    const hugeFetch = vi.fn<typeof fetch>(async () =>
+      new Response('{}', {
+        status: 200,
+        headers: { 'Content-Length': String(5 * 1024 * 1024) },
+      }),
+    );
+    const snap = await loadSectorFlow(null, {
+      fetchFn: hugeFetch,
+      nowMs: Number.NaN,
+      ttlMs: Number.NaN,
+    });
+    expect(snap.items).toEqual([]);
+    expect(snap.stale).toBe(true);
+  });
+
+  it('deduplicates same-trading-day intraday Yahoo bars so 1d return and volume are never distorted (RSI Cycle 73)', () => {
+    // Two timestamps on 2026-12-18 (morning & close) following 2026-12-17 close=100
+    const dec17Close = Math.floor(Date.parse('2026-12-17T21:00:00Z') / 1000);
+    const dec18Mid = Math.floor(Date.parse('2026-12-18T16:00:00Z') / 1000);
+    const dec18Close = Math.floor(Date.parse('2026-12-18T21:00:00Z') / 1000);
+
+    const parsed = parseYahooSectorChart(
+      SECTOR_FLOW_SPECS[0]!,
+      {
+        chart: {
+          result: [
+            {
+              timestamp: [dec17Close, dec18Mid, dec18Close],
+              meta: { regularMarketPrice: 105, regularMarketTime: dec18Close },
+              indicators: {
+                quote: [
+                  {
+                    close: [100, 104.5, 105],
+                    volume: [1_000_000, 500_000, 1_200_000],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      '2026-12-18T21:05:00.000Z',
+    );
+    expect(parsed).not.toBeNull();
+    // 1d return must compare Dec 18 (105) vs Dec 17 (100) = +5.00%, NOT vs Dec 18 intraday (104.5)
+    expect(parsed?.periods['1d'].returnPct).toBe(5);
+    expect(parsed?.periods['1d'].returnDisplay).toBe('+5.00%');
+    // 1w dollar volume must sum Dec 17 + Dec 18 once (100*1M + 105*1.2M = 226M), NOT double-count Dec 18
+    expect(parsed?.periods['1w'].dollarVolume).toBe(226_000_000);
+  });
+
+  it('rejects corrupted numeric sector flow cache rows and out-of-range finite nowMs (RSI Cycle 80)', async () => {
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(
+          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
+           VALUES ('sector_flow_v5', ?, '2026-12-20T00:00:00.000Z')
+           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json`,
+        )
+        .bind(
+          JSON.stringify({
+            items: [
+              {
+                ticker: 'XLK',
+                label: '기술·반도체',
+                sectorCode: 'semiconductor_ai',
+                price: null,
+                periods: {
+                  '1d': { returnPct: null, dollarVolume: 100, dollarVolumeDisplay: '$100', returnDisplay: '0%' },
+                  '1w': { returnPct: 1, dollarVolume: 100, dollarVolumeDisplay: '$100', returnDisplay: '+1%' },
+                  '1m': { returnPct: 2, dollarVolume: 100, dollarVolumeDisplay: '$100', returnDisplay: '+2%' },
+                },
+              },
+            ],
+            summary: {
+              '1d': { totalDollarVolumeDisplay: '$100' },
+              '1w': { totalDollarVolumeDisplay: '$100' },
+              '1m': { totalDollarVolumeDisplay: '$100' },
+            },
+            fetchedAt: '2026-12-20T00:00:00.000Z',
+            stale: false,
+          }),
+        )
+        .run();
+      expect(await readCachedSectorFlow(db)).toBeNull();
+    } finally {
+      db.close();
+    }
+
+    const overflowNow = await loadSectorFlow(null, {
+      fetchFn: vi.fn<typeof fetch>(async () => new Response('{}', { status: 503 })),
+      nowMs: 1e20,
+    });
+    expect(overflowNow.stale).toBe(true);
+    expect(Number.isFinite(Date.parse(overflowNow.fetchedAt))).toBe(true);
+
+    // RSI Cycle 92: reject boolean coercion & Infinity dollar volume in parseYahooSectorChart
+    const boolSectorItem = parseYahooSectorChart(
+      SECTOR_FLOW_SPECS[0]!,
+      {
+        chart: {
+          result: [
+            {
+              timestamp: [1796000000, 1796086400],
+              meta: { regularMarketPrice: true, regularMarketVolume: true },
+              indicators: { quote: [{ close: [true, true], volume: [true, true] }] },
+            },
+          ],
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+    );
+    expect(boolSectorItem).toBeNull();
+
+    const overflowDvItem = parseYahooSectorChart(
+      SECTOR_FLOW_SPECS[0]!,
+      {
+        chart: {
+          result: [
+            {
+              timestamp: [1796000000, 1796086400],
+              indicators: { quote: [{ close: [1e200, 1e200], volume: [1e200, 1e200] }] },
+            },
+          ],
+        },
+      },
+      '2026-12-20T00:00:00.000Z',
+    );
+    expect(overflowDvItem).toBeNull();
+
+    // RSI Cycle 108: -0 rounding, dollar-volume carry-over boundaries, negative×negative KRW guard,
+    // non-string date range, non-array finalizeSectorFlowSnapshot, and non-array Yahoo chart.result
+    expect(Object.is(round1(-0.01), 0)).toBe(true);
+    expect(Object.is(round2(-0.001), 0)).toBe(true);
+    expect(formatDollarVolume(999.9)).toBe('$1K');
+    expect(formatDollarVolume(999_999.9)).toBe('$1M');
+    expect(formatDollarVolume(999_999_999.9)).toBe('$1.00B');
+    expect(formatKrwVolumeParts(-100, -1350)).toEqual({ num: '0', unit: '원', text: '0원' });
+    expect(formatTradingDateRange(null as unknown as string, null as unknown as string)).toBe('');
+    expect(
+      finalizeSectorFlowSnapshot(null as unknown as [], '2026-12-20T00:00:00.000Z', false).items,
+    ).toEqual([]);
+    expect(
+      parseYahooSectorChart(
+        SECTOR_FLOW_SPECS[0]!,
+        { chart: { result: 'not-an-array' } },
+        '2026-12-20T00:00:00.000Z',
+      ),
+    ).toBeNull();
   });
 });

@@ -1,11 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  trackShareEngage,
-  trackShareLanding,
-  trackToolFirstInteract,
-  trackToolOptionSelect,
-  type ToolInteractTrigger,
-} from '../../lib/analytics-events.js';
+import { useMemo, useState } from 'react';
+import { trackToolOptionSelect } from '../../lib/analytics-events.js';
 import {
   ACCOUNT_PRESET_SHARE_LABELS,
   buildTaxSavingAccountsShareUrl,
@@ -30,6 +24,31 @@ import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
+import { resolveShareOrigin, useToolShareLifecycle } from './ToolSharedUi.js';
+
+const PRESET_SHORT_LABELS: Record<AccountPresetId, string> = {
+  sp500: 'S&P500 적립',
+  nasdaq100: '나스닥100',
+  us_dividend: '미국 배당성장',
+};
+
+const PRESET_ETF_PAIRS: Record<AccountPresetId, { taxSaving: string; direct: string }> = {
+  sp500: { taxSaving: 'KODEX·TIGER 미국S&P500', direct: 'VOO' },
+  nasdaq100: { taxSaving: 'KODEX·TIGER 미국나스닥100', direct: 'QQQ' },
+  us_dividend: { taxSaving: 'KODEX·ACE 미국배당다우존스', direct: 'SCHD' },
+};
+
+const SALARY_COMPACT_LABELS: Record<SalaryBracket, string> = {
+  under_50m: '5,000만 이하',
+  band_50m_55m: '5,000~5,500만',
+  over_55m: '5,500만 초과',
+};
+
+const OVERFLOW_LIMITS: Partial<Record<AccountStrategyCode, readonly [number, string]>> = {
+  pension_only: [1_800, '연금·IRP 1,800만'],
+  isa_only: [2_000, 'ISA 2,000만'],
+  combo_optimal: [2_900, '연금 900만 · ISA 2,000만'],
+};
 
 interface TaxSavingAccountsCalculatorProps {
   initialRankingsByBand?: Record<SalaryBracket, ToolRankingSnapshot>;
@@ -70,35 +89,13 @@ export function TaxSavingAccountsCalculator({
     initialSharedBenchmark?.strategyCode ?? 'combo_optimal',
   );
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
-  const hasTrackedInteractRef = useRef<boolean>(false);
-  const trackedLandingRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (!initialSharedBenchmark || trackedLandingRef.current) return;
-    trackedLandingRef.current = true;
-    trackShareLanding({
-      surface: 'tax_saving_accounts',
-      shareKind: 'scorecard',
-      sharedRefId: `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`,
-    });
-  }, [initialSharedBenchmark]);
-
-  const recordFirstInteract = (trigger: ToolInteractTrigger) => {
-    if (hasTrackedInteractRef.current) return;
-    hasTrackedInteractRef.current = true;
-    trackToolFirstInteract(
-      'tax-saving-accounts',
-      trigger,
-      initialSharedBenchmark ? { fromShare: true } : undefined,
-    );
-    if (initialSharedBenchmark) {
-      trackShareEngage({
-        surface: 'tax_saving_accounts',
-        shareKind: 'scorecard',
-        action: trigger,
-      });
-    }
-  };
+  const recordFirstInteract = useToolShareLifecycle({
+    toolId: 'tax-saving-accounts',
+    surface: 'tax_saving_accounts',
+    sharedRefId: initialSharedBenchmark
+      ? `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`
+      : null,
+  });
 
   const result = useMemo(
     () =>
@@ -177,44 +174,16 @@ export function TaxSavingAccountsCalculator({
         ? result.bestStrategy
         : result.strategies.combo_optimal;
   const vsDiffKrw = vsChallenger.netAfterTaxKrw - directResult.netAfterTaxKrw;
-  const presetShortLabels: Record<AccountPresetId, string> = {
-    sp500: 'S&P500 적립',
-    nasdaq100: '나스닥100',
-    us_dividend: '미국 배당성장',
-  };
-  const presetEtfPairs: Record<AccountPresetId, { taxSaving: string; direct: string }> = {
-    sp500: { taxSaving: 'KODEX·TIGER 미국S&P500', direct: 'VOO' },
-    nasdaq100: { taxSaving: 'KODEX·TIGER 미국나스닥100', direct: 'QQQ' },
-    us_dividend: { taxSaving: 'KODEX·ACE 미국배당다우존스', direct: 'SCHD' },
-  };
-  const activeEtfPair = activePreset ? presetEtfPairs[activePreset] : null;
+  const activeEtfPair = activePreset ? PRESET_ETF_PAIRS[activePreset] : null;
   const annualMan = monthlyMan * 12;
-  const overflowAllocation = (() => {
-    if (vsChallenger.strategyCode === 'pension_only' && annualMan > 1_800) {
-      return {
-        taxSavingText: '연금·IRP 1,800만',
-        spillText: `직투 ${(annualMan - 1_800).toLocaleString('ko-KR')}만`,
-      };
-    }
-    if (vsChallenger.strategyCode === 'isa_only' && annualMan > 2_000) {
-      return {
-        taxSavingText: 'ISA 2,000만',
-        spillText: `직투 ${(annualMan - 2_000).toLocaleString('ko-KR')}만`,
-      };
-    }
-    if (vsChallenger.strategyCode === 'combo_optimal' && annualMan > 2_900) {
-      return {
-        taxSavingText: '연금 900만 · ISA 2,000만',
-        spillText: `직투 ${(annualMan - 2_900).toLocaleString('ko-KR')}만`,
-      };
-    }
-    return null;
-  })();
-  const salaryCompactLabels: Record<SalaryBracket, string> = {
-    under_50m: '5,000만 이하',
-    band_50m_55m: '5,000~5,500만',
-    over_55m: '5,500만 초과',
-  };
+  const overflowCap = OVERFLOW_LIMITS[vsChallenger.strategyCode];
+  const overflowAllocation =
+    overflowCap && annualMan > overflowCap[0]
+      ? {
+          taxSavingText: overflowCap[1],
+          spillText: `직투 ${(annualMan - overflowCap[0]).toLocaleString('ko-KR')}만`,
+        }
+      : null;
 
   const vsDirectPct =
     directResult.netAfterTaxKrw > 0
@@ -224,13 +193,7 @@ export function TaxSavingAccountsCalculator({
         )
       : 0;
 
-  const shareOrigin = useMemo(() => {
-    try {
-      return new URL(shareUrl).origin;
-    } catch {
-      return 'https://roundfolio.net';
-    }
-  }, [shareUrl]);
+  const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
 
   const fallbackRankingsByBand = useMemo(() => {
     if (initialRankingsByBand) return initialRankingsByBand;
@@ -319,7 +282,7 @@ export function TaxSavingAccountsCalculator({
                     : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                {presetShortLabels[preset.id]}
+                {PRESET_SHORT_LABELS[preset.id]}
               </button>
             );
           })}
@@ -462,7 +425,7 @@ export function TaxSavingAccountsCalculator({
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {salaryCompactLabels[bracket]}
+                  {SALARY_COMPACT_LABELS[bracket]}
                 </button>
               );
             })}

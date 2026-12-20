@@ -73,8 +73,11 @@ function appendEventDefinitions(
   map: Map<string, Set<string>>,
   events: readonly LifeEventDefinition[],
 ): void {
-  for (const ev of events) {
-    map.set(ev.id, new Set(ev.choices.map((c) => c.id)));
+  const safeEvents: readonly LifeEventDefinition[] = Array.isArray(events) ? events : [];
+  for (const ev of safeEvents) {
+    if (!ev || typeof ev.id !== 'string' || !Array.isArray(ev.choices)) continue;
+    const choices: readonly { id: string }[] = ev.choices;
+    map.set(ev.id, new Set(choices.map((c) => c.id)));
   }
 }
 
@@ -82,11 +85,15 @@ function appendRawGeneratedEvents(
   map: Map<string, Set<string>>,
   rawEvents: readonly RawGeneratedEventIdShape[],
 ): void {
-  for (const ev of rawEvents) {
+  const safeRawEvents: readonly RawGeneratedEventIdShape[] = Array.isArray(rawEvents)
+    ? rawEvents
+    : [];
+  for (const ev of safeRawEvents) {
     if (typeof ev?.id !== 'string' || !Array.isArray(ev.choices)) continue;
     const eventId = ev.id.trim();
     if (!eventId) continue;
-    const choiceIds = ev.choices
+    const choices: ReadonlyArray<{ id?: unknown }> = ev.choices;
+    const choiceIds = choices
       .map((c) => (typeof c?.id === 'string' ? c.id.trim() : ''))
       .filter((id) => id.length > 0);
     map.set(eventId, new Set(choiceIds));

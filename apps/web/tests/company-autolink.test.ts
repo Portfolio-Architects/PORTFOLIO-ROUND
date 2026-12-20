@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCompanyProfileHref,
   linkCompaniesInHtml,
   type LinkableCompany,
 } from '../src/lib/company-autolink.js';
@@ -320,11 +321,12 @@ describe('company-autolink', () => {
     expect(html).toMatch(/<p>본문 문단의 <a href="\/companies\/us\/AMZN"[^>]*>아마존<\/a>만 링크된다\.<\/p>/);
   });
 
-  it('handles HTML entities safely without splitting them', () => {
-    const html = '<p>아마존 &amp; 알파벳&#39;s 투자</p>';
+  it('handles HTML entities safely without splitting them and preserves stray < characters', () => {
+    const html = '<p>아마존 &amp; 알파벳&#39;s 투자 (1 < 2)</p>';
     const out = linkCompaniesInHtml(html, SAMPLE_COMPANIES);
     expect(out).toContain('>아마존</a> &amp; <a href="/companies/us/GOOGL"');
     expect(out).toContain('>알파벳</a>&#39;s');
+    expect(out).toContain('(1 < 2)');
   });
 
   it('fetches only verified listed_stock companies from D1, excludes contextual_entity, and every generated link resolves', async () => {
@@ -360,5 +362,161 @@ describe('company-autolink', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('fetches linkable companies with briefing priority in a single SQL query and supports static markdown memoization', async () => {
+    const db = createSeededTestD1();
+    try {
+      const targetBriefing = await db
+        .prepare("SELECT id FROM briefings WHERE slug = 'dell-ai-server-margin-squeeze-memory-pricing-power' LIMIT 1")
+        .first<{ id: string }>();
+      expect(targetBriefing).not.toBeNull();
+
+      let prepareCount = 0;
+      const countingDb = {
+        prepare(sql: string) {
+          prepareCount += 1;
+          return db.prepare(sql);
+        },
+        batch: db.batch.bind(db),
+        exec: db.exec.bind(db),
+      };
+
+      const linked = await fetchLinkableCompanies(countingDb, { briefingId: targetBriefing!.id });
+      expect(prepareCount).toBe(1);
+      expect(linked.some((c) => c.priority === 2)).toBe(true);
+      expect(linked.some((c) => c.priority === 1)).toBe(true);
+
+      const sampleGuide = '## 절세 가이드\n\n핵심 기준은 **250만 원** 공제다.';
+      const uncached = renderSafeMarkdown(sampleGuide);
+      const cachedFirst = renderSafeMarkdown(sampleGuide, { cacheStatic: true });
+      const cachedSecond = renderSafeMarkdown(sampleGuide, { cacheStatic: true });
+      expect(cachedFirst).toEqual(uncached);
+      expect(cachedSecond).toBe(cachedFirst);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('does not inject links inside HTML attributes containing `>` and tolerates NaN priority (RSI Cycle 45)', () => {
+    const htmlWithGtAttr =
+      '<p><span title="50% > 아마존 실적" data-x=\'a > 엔비디아\'>아마존과 엔비디아</span></p>';
+    const companiesWithNan = SAMPLE_COMPANIES.map((c) =>
+      c.id === 'us-amzn' ? { ...c, priority: Number.NaN } : c,
+    );
+    const linked = linkCompaniesInHtml(htmlWithGtAttr, companiesWithNan);
+    expect(linked).toContain('title="50% > 아마존 실적"');
+    expect(linked).toContain("data-x='a > 엔비디아'");
+    expect(linked).toContain('>아마존</a>과 ');
+    expect(linked).toContain('>엔비디아</a></span>');
+  });
+
+  it('blocks path-traversal tickers, skips unclosed HTML comments, and freezes static markdown cache entries (RSI Cycle 59)', () => {
+    const poisonedCompanies: LinkableCompany[] = [
+      {
+        id: 'bad-dotdot',
+        market: 'US',
+        ticker: '..',
+        tvSymbol: 'NASDAQ:BAD',
+        nameKo: '악성기업',
+        priority: 2,
+      },
+      {
+        id: 'bad-slash',
+        market: 'US',
+        ticker: 'A/B',
+        tvSymbol: 'NASDAQ:SLASH',
+        nameKo: '슬래시기업',
+        priority: 2,
+      },
+      ...SAMPLE_COMPANIES,
+    ];
+    const linked = linkCompaniesInHtml(
+      '<p>악성기업과 슬래시기업 그리고 아마존<!-- 미닫힘 주석 아마존',
+      poisonedCompanies,
+    );
+    expect(linked).not.toContain('/companies/us/..');
+    expect(linked).not.toContain('A%2FB');
+    expect(linked).toContain('그리고 <a href="/companies/us/AMZN"');
+    expect(linked).toContain('<!-- 미닫힘 주석 아마존');
+    expect(linked).not.toContain('<!-- 미닫힘 주석 <a');
+
+    const frozen = renderSafeMarkdown('## 고정 캐시 점검\n\n본문이다.', { cacheStatic: true });
+    expect(Object.isFrozen(frozen)).toBe(true);
+    expect(Object.isFrozen(frozen.toc)).toBe(true);
+    expect(Object.isFrozen(frozen.toc[0])).toBe(true);
+
+    // Non-string alias entries do not crash and equal-priority primary terms keep deterministic first-winner tie-break (RSI Cycle 74)
+    const tieCompanies: LinkableCompany[] = [
+      {
+        id: 'first-co',
+        market: 'US',
+        ticker: 'FIRST',
+        tvSymbol: 'NASDAQ:FIRST',
+        nameKo: '알파칩',
+        aliases: [null as unknown as string, 123 as unknown as string, '알파칩별칭'],
+        priority: 1,
+      },
+      {
+        id: 'second-co',
+        market: 'US',
+        ticker: 'SECOND',
+        tvSymbol: 'NASDAQ:SECOND',
+        nameKo: '알파칩',
+        priority: 1,
+      },
+    ];
+    const tieHtml = linkCompaniesInHtml('<p>알파칩과 알파칩별칭이 있다.</p>', tieCompanies);
+    expect(tieHtml).toContain('/companies/us/FIRST');
+    expect(tieHtml).not.toContain('/companies/us/SECOND');
+
+    // RSI Cycle 86: non-string html input returns empty string cleanly
+    expect(linkCompaniesInHtml(null as unknown as string, SAMPLE_COMPANIES)).toBe('');
+
+    // RSI Cycle 95: lone-surrogate tickers never throw URIError, non-string fields skip cleanly,
+    // and non-void HTML5 tags like <a/> stay open (no nested <a>), while foreign <svg/> self-closes
+    const malformedCompanies: LinkableCompany[] = [
+      {
+        id: 'bad-surrogate',
+        market: 'US',
+        ticker: 'NV\uD800DA',
+        tvSymbol: 'NASDAQ:NVDA',
+        nameKo: '깨진티커기업',
+        priority: 2,
+      },
+      {
+        id: 'bad-types',
+        market: 'US',
+        ticker: 123 as unknown as string,
+        tvSymbol: 'NASDAQ:NUM',
+        nameKo: '숫자티커',
+        priority: 2,
+      },
+      ...SAMPLE_COMPANIES,
+    ];
+    const htmlWithSelfCloseTrap = '<a href="/x"/>아마존</a><p><svg/>아마존은</p>';
+    const linkedTrap = linkCompaniesInHtml(htmlWithSelfCloseTrap, malformedCompanies);
+    expect(linkedTrap).toContain('<a href="/x"/>아마존</a>');
+    expect(linkedTrap).not.toMatch(/<a href="\/x"\/>[^<]*<a /);
+    expect(linkedTrap).toContain('<p><svg/><a href="/companies/us/AMZN"');
+
+    // RSI Cycle 107: multi-surrogate tickers never throw URIError, invalid markets fall back to global,
+    // and padded nameKo/tvSymbol values are trimmed cleanly in emitted anchor attributes
+    expect(buildCompanyProfileHref('US', 'AA\uD800PL\uDC00_OK')).toBe('/companies/us/AAPL_OK');
+    expect(buildCompanyProfileHref('../evil' as 'US', 'NVDA')).toBe('/companies/global/NVDA');
+    expect(buildCompanyProfileHref('  kr  ' as 'KR', ' 005930 ')).toBe('/companies/kr/005930');
+    const paddedCompany: LinkableCompany[] = [
+      {
+        id: 'padded-1',
+        market: 'US',
+        ticker: ' NVDA ',
+        tvSymbol: '  NASDAQ:NVDA  ',
+        nameKo: '  엔비디아  ',
+        priority: 2,
+      },
+    ];
+    const paddedHtml = linkCompaniesInHtml('<p>엔비디아는 성장한다.</p>', paddedCompany);
+    expect(paddedHtml).toContain('data-company-inline-link="NASDAQ:NVDA"');
+    expect(paddedHtml).toContain('title="엔비디아 (NASDAQ:NVDA) 기업 소개 보기"');
   });
 });

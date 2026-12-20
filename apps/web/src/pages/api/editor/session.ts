@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
 import { setNoStoreHeaders } from '../../../lib/db.js';
 import {
   buildClearEditorSessionCookie,
@@ -44,18 +45,38 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     );
   }
 
-  let provided: string;
-  try {
-    const body = (await request.json()) as { password?: unknown };
-    provided = typeof body?.password === 'string' ? body.password.trim() : '';
-  } catch {
+  const jsonRead = await readRequestJsonBounded(request, 8 * 1024);
+  if (!jsonRead.ok) {
+    return new Response(
+      JSON.stringify({
+        error:
+          jsonRead.reason === 'too_large'
+            ? '요청 본문이 허용 크기를 초과했습니다.'
+            : '잘못된 요청 형식입니다.',
+      }),
+      { status: jsonRead.reason === 'too_large' ? 413 : 400, headers },
+    );
+  }
+  const rawBody = jsonRead.data;
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
     return new Response(JSON.stringify({ error: '잘못된 요청 형식입니다.' }), {
       status: 400,
       headers,
     });
   }
+  const passwordField = (rawBody as { password?: unknown }).password;
+  if (typeof passwordField !== 'string') {
+    return new Response(JSON.stringify({ error: '비밀번호를 입력해 주세요.' }), {
+      status: 400,
+      headers,
+    });
+  }
+  const provided = passwordField.trim();
 
-  const ok = provided.length > 0 && (await constantTimeStringEqual(provided, secret));
+  const ok =
+    provided.length > 0 &&
+    provided.length <= 512 &&
+    (await constantTimeStringEqual(provided, secret));
   if (!ok) {
     // Brief constant delay to slow brute-force attempts
     await new Promise((resolve) => setTimeout(resolve, 250));

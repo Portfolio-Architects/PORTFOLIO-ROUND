@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LifeArchiveStorage } from '../../lib/investor-life/archive-storage.js';
-import {
-  derivePortraitSpec,
-  type AvatarCustomization,
-} from '../../lib/investor-life/avatar-diorama.js';
+import { derivePortraitSpec } from '../../lib/investor-life/avatar-birth-core.js';
+import type { AvatarCustomization } from '../../lib/investor-life/types.js';
 import { BIRTH_TIER_META, REGION_META } from '../../lib/investor-life/birth.js';
 import type { BirthPreview } from '../../lib/investor-life/birth-preview.js';
 import {
@@ -13,8 +11,8 @@ import {
   getAdaptiveStatLabels,
   getAdaptiveTraitSummary,
   getEraDisplayName,
-} from '../../lib/investor-life/era-context.js';
-import { resolveBirthPreviewSceneArt } from '../../lib/investor-life/scene-art.js';
+} from '../../lib/investor-life/era-birth-helpers.js';
+import { resolveBirthPreviewSceneArt } from '../../lib/investor-life/scene-art-birth.js';
 import type { LifeStats } from '../../lib/investor-life/types.js';
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
 import { InvestorLifeArchiveDrawer } from './InvestorLifeArchiveDrawer.tsx';

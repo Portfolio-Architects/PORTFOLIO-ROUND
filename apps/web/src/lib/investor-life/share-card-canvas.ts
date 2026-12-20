@@ -4,7 +4,6 @@ import {
   CANVAS_SANS_FONT,
   CANVAS_SERIF_FONT,
   createEditorialCardCanvas,
-  downloadPngDataUrl,
   drawEditorialCardFooter,
   drawHorizontalRule,
   drawRoundBrandHeader,
@@ -105,10 +104,10 @@ function loadSvgDataImage(svgMarkup: string, timeoutMs = 1200): Promise<HTMLImag
     const done = (img: HTMLImageElement | null) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
       resolve(img);
     };
-    const timer = window.setTimeout(() => done(null), timeoutMs);
+    const timer = globalThis.setTimeout(() => done(null), timeoutMs);
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
@@ -395,20 +394,22 @@ export async function renderInvestorLifeCardPngDataUrl(
     ctx.font = `600 12px ${sansFont}`;
     ctx.fillText(item.label, sx, 444);
 
+    const clampedVal = Number.isFinite(item.value)
+      ? Math.max(0, Math.min(100, Math.round(item.value)))
+      : 0;
     ctx.textAlign = 'right';
     ctx.fillStyle = '#141413';
     ctx.font = `700 13.5px ${monoFont}`;
-    ctx.fillText(String(item.value), sx + statColW, 444);
+    ctx.fillText(String(clampedVal), sx + statColW, 444);
 
     drawRoundedRect(ctx, sx, 454, statColW, 7, 3.5);
     ctx.fillStyle = '#EAE6DB';
     ctx.fill();
 
-    const clampedVal = Math.max(0, Math.min(100, item.value));
     if (clampedVal > 0) {
       const fillW = Math.max(6, (clampedVal / 100) * statColW);
       drawRoundedRect(ctx, sx, 454, fillW, 7, 3.5);
-      ctx.fillStyle = getStatBarColor(item.value);
+      ctx.fillStyle = getStatBarColor(clampedVal);
       ctx.fill();
     }
   });
@@ -443,13 +444,4 @@ export async function renderInvestorLifeCardPngDataUrl(
   });
 
   return canvas.toDataURL('image/png');
-}
-
-export async function downloadInvestorLifeCardPng(
-  payload: InvestorLifeSharePayload,
-  filename: string,
-): Promise<string> {
-  const dataUrl = await renderInvestorLifeCardPngDataUrl(payload);
-  downloadPngDataUrl(dataUrl, filename);
-  return dataUrl;
 }

@@ -212,4 +212,30 @@ describe('Standalone /research archive view builder & sitemap integration', () =
       db.close();
     }
   });
+
+  it('guards NaN shelfLimit in buildResearchArchiveView so shelves never collapse to empty (RSI Cycle 61)', () => {
+    const view = buildResearchArchiveView(sampleItems, {
+      topic: null,
+      query: '',
+      shelfLimit: Number.NaN,
+    });
+    expect(view.mode).toBe('shelves');
+    expect(view.shelves.length).toBeGreaterThan(0);
+    expect(view.shelves.every((s) => s.items.length > 0)).toBe(true);
+
+    // Cycle 106: non-array items, non-string query, and invalid topic during search fall back cleanly
+    const badInputView = buildResearchArchiveView(null as unknown as typeof sampleItems, {
+      topic: null,
+      query: undefined as unknown as string,
+    });
+    expect(badInputView.mode).toBe('shelves');
+    expect(badInputView.totalCount).toBe(0);
+
+    const invalidTopicSearch = buildResearchArchiveView(sampleItems, {
+      topic: 'nonexistent_topic' as unknown as 'tech',
+      query: '현대차',
+    });
+    expect(invalidTopicSearch.mode).toBe('search');
+    expect(invalidTopicSearch.focusedItems.length).toBeGreaterThan(0);
+  });
 });

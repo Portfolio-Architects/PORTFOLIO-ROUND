@@ -16,15 +16,17 @@ function computeNiceGapTicks(minVal: number, maxVal: number): {
   domainMax: number;
   ticks: number[];
 } {
-  const span = Math.max(1_000_000, maxVal - minVal);
+  const safeMin = Number.isFinite(minVal) ? minVal : 0;
+  const safeMax = Number.isFinite(maxVal) ? maxVal : 0;
+  const span = Math.max(1_000_000, safeMax - safeMin);
   const rawStep = span / 4;
   const pow10 = Math.pow(10, Math.floor(Math.log10(rawStep)));
   const norm = rawStep / pow10;
   const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
   const step = niceNorm * pow10;
 
-  const domainMin = minVal < 0 ? Math.floor(minVal / step) * step : 0;
-  const domainMax = maxVal > 0 ? Math.ceil(maxVal / step) * step : step;
+  const domainMin = safeMin < 0 ? Math.floor(safeMin / step) * step : 0;
+  const domainMax = safeMax > 0 ? Math.ceil(safeMax / step) * step : step;
 
   const ticks: number[] = [];
   for (let v = domainMin; v <= domainMax + step * 0.01; v += step) {
@@ -73,23 +75,21 @@ export function StrategyGapChart({
     'isa_only',
   ];
 
+  const safeHorizon =
+    Number.isFinite(horizonYears) && horizonYears >= 1 ? Math.round(horizonYears) : 1;
   const directCurve = strategies.direct_only.yearlyCurve;
+  const buildGapSeries = (code: Exclude<AccountStrategyCode, 'direct_only'>) =>
+    strategies[code].yearlyCurve.map((pt, idx) => {
+      const diff = pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0);
+      return { year: pt.year, gapKrw: Number.isFinite(diff) ? diff : 0 };
+    });
   const gapSeries: Record<
     Exclude<AccountStrategyCode, 'direct_only'>,
     Array<{ year: number; gapKrw: number }>
   > = {
-    combo_optimal: strategies.combo_optimal.yearlyCurve.map((pt, idx) => ({
-      year: pt.year,
-      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
-    })),
-    pension_only: strategies.pension_only.yearlyCurve.map((pt, idx) => ({
-      year: pt.year,
-      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
-    })),
-    isa_only: strategies.isa_only.yearlyCurve.map((pt, idx) => ({
-      year: pt.year,
-      gapKrw: pt.netAfterTaxKrw - (directCurve[idx]?.netAfterTaxKrw ?? 0),
-    })),
+    combo_optimal: buildGapSeries('combo_optimal'),
+    pension_only: buildGapSeries('pension_only'),
+    isa_only: buildGapSeries('isa_only'),
   };
 
   const allGaps = legendOrder.flatMap((code) => gapSeries[code].map((pt) => pt.gapKrw));
@@ -108,9 +108,9 @@ export function StrategyGapChart({
   const plotH = height - padTop - padBottom;
 
   const xFor = (year: number) =>
-    horizonYears <= 1
+    safeHorizon <= 1
       ? padLeft + plotW / 2
-      : padLeft + ((year - 1) / (horizonYears - 1)) * plotW;
+      : padLeft + ((year - 1) / (safeHorizon - 1)) * plotW;
   const yFor = (val: number) => padTop + plotH - ((val - domainMin) / domainSpan) * plotH;
   const zeroY = yFor(0);
 
@@ -168,9 +168,14 @@ export function StrategyGapChart({
         ].join(' ')
       : '';
 
-  const xTicks = [1, Math.max(2, Math.round(horizonYears / 2)), horizonYears].filter(
-    (v, idx, arr) => arr.indexOf(v) === idx,
-  );
+  const xTicks =
+    safeHorizon <= 1
+      ? [1]
+      : safeHorizon === 2
+        ? [1, 2]
+        : [1, Math.max(2, Math.round(safeHorizon / 2)), safeHorizon].filter(
+            (v, idx, arr) => arr.indexOf(v) === idx,
+          );
 
   return (
     <div

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:48:40.758Z",
+  "generatedAt": "2026-12-20T11:57:27.407Z",
   "budgets": {
     "minPipelineHealthScore": 95,
     "maxScoreRegressionTolerance": 1.5,
@@ -37,14 +37,14 @@
         "label": "AGENTS 문체 감사와 정화",
         "score": 20,
         "maxScore": 20,
-        "summary": "위반 탐지 20/20 (100%), 오탐 0건"
+        "summary": "위반 탐지 23/23 (100%), 오탐 0건"
       },
       {
         "id": "taste_wiring",
         "label": "프롬프트와 취향 프로필 배선",
         "score": 20,
         "maxScore": 20,
-        "summary": "글쓰기 선택 비중 83.33%, 2단계 리랭커 연동, 절단 없음"
+        "summary": "글쓰기 선택 비중 100%, 2단계 리랭커 연동, 절단 없음"
       },
       {
         "id": "feedback_loop",
@@ -58,7 +58,7 @@
         "label": "파이프라인 타입체크와 단위 테스트",
         "score": 5,
         "maxScore": 5,
-        "summary": "타입체크 통과, 테스트 51통과/0실패"
+        "summary": "타입체크 통과, 테스트 55통과/0실패"
       }
     ]
   },
@@ -92,10 +92,10 @@
     "leakedNoiseIds": []
   },
   "editorialStyle": {
-    "violationProbeCount": 20,
-    "detectedViolationProbes": 20,
+    "violationProbeCount": 23,
+    "detectedViolationProbes": 23,
     "recallPct": 100,
-    "cleanSampleCount": 6,
+    "cleanSampleCount": 7,
     "falsePositives": 0,
     "missedProbeIds": [],
     "falsePositiveSampleIds": [],
@@ -113,11 +113,11 @@
     "formattedProfileTruncated": false,
     "confirmedRulesCount": 21,
     "writingRulesCount": 19,
-    "activeHypothesesCount": 4,
+    "activeHypothesesCount": 6,
     "choiceLogCount": 16,
-    "writingChoiceCount": 5,
-    "nonWritingChoiceCount": 11,
-    "promptWritingChoiceSharePct": 83.33,
+    "writingChoiceCount": 14,
+    "nonWritingChoiceCount": 2,
+    "promptWritingChoiceSharePct": 100,
     "writingOnlyZeroUiLeak": true,
     "stage2RerankTasteWired": true,
     "stage3SystemPromptTasteWired": true,
@@ -125,7 +125,7 @@
   },
   "feedbackLoop": {
     "editLogSource": "local_sqlite",
-    "totalLoadedEditLogs": 0,
+    "totalLoadedEditLogs": 22,
     "pendingEditLogCount": 0,
     "extractedChoiceCandidateCount": 0,
     "extractedHypothesisCandidateCount": 0,
@@ -142,13 +142,13 @@
   "shellChecks": {
     "status": "passed",
     "typecheckPassed": true,
-    "testsPassed": 51,
+    "testsPassed": 55,
     "testsFailed": 0,
-    "durationMs": 8636
+    "durationMs": 8298
   },
   "topBottlenecks": [],
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-11T17:30:21.348Z",
+    "previousTimestamp": "2026-12-20T09:11:51.055Z",
     "previousMode": "full_with_shell",
     "modeComparable": true,
     "scoreDelta": 0,

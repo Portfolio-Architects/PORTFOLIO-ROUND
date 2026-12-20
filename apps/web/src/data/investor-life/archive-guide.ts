@@ -1,4 +1,6 @@
-export const INVESTOR_LIFE_TITLE = '투자 인생 시뮬레이션';
+import { INVESTOR_LIFE_CARD_META } from '../tools/tool-card-meta.js';
+
+export const INVESTOR_LIFE_TITLE = INVESTOR_LIFE_CARD_META.title;
 export const INVESTOR_LIFE_SHORT_TITLE = '투자 인생';
 
 export interface InvestorLifeFaqItem {
@@ -55,9 +57,8 @@ export const INVESTOR_LIFE_ARCHIVE_GUIDE: InvestorLifeArchiveGuide = {
   seoTitle: '인생 시뮬레이션 게임 투자 인생 (무료 웹 재테크 RPG)',
   subtitle: '주어진 출발선 위에서 일과 자산 선택으로 한 평생을 살아 봅니다.',
   description: '주어진 출발선 위에서 일과 자산 선택으로 한 평생을 살아 봅니다.',
-  seoDescription:
-    '설치와 로그인 없이 브라우저에서 바로 즐기는 한국형 무료 인생 시뮬레이션 게임입니다. 1900년부터 2026년 사이 한국에 태어나 직업과 주거, 투자와 은퇴까지 한 평생을 살아 봅니다.',
-  updatedAt: '2026-12-20',
+  seoDescription: INVESTOR_LIFE_CARD_META.seoDescription,
+  updatedAt: INVESTOR_LIFE_CARD_META.updatedAt,
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,

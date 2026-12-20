@@ -39,7 +39,8 @@ export interface D1DatabaseLike {
 function toSqlValue(value: unknown): SQLInputValue {
   if (value === undefined || value === null) return null;
   if (typeof value === 'boolean') return value ? 1 : 0;
-  if (typeof value === 'number' || typeof value === 'string' || value instanceof Uint8Array) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' || value instanceof Uint8Array) {
     return value;
   }
   return String(value);
@@ -66,7 +67,7 @@ class LocalD1PreparedStatement implements D1PreparedStatementLike {
     const row = stmt.get(...this.params) as Record<string, unknown> | undefined;
     if (!row) return null;
     if (colName) {
-      return (row[colName] as T) ?? null;
+      return Object.prototype.hasOwnProperty.call(row, colName) ? ((row[colName] as T) ?? null) : null;
     }
     return row as T;
   }
@@ -133,7 +134,11 @@ export class LocalSqliteD1 implements D1DatabaseLike {
       this.raw.exec('COMMIT');
       return results;
     } catch (error) {
-      this.raw.exec('ROLLBACK');
+      try {
+        this.raw.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback error if SQLite already aborted the transaction
+      }
       throw error;
     }
   }

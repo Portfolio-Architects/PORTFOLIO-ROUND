@@ -118,6 +118,7 @@ export const HELPER_STR_INDEX_KEYS = new Set(['targetBucket']);
 export const FLAG_ARR_KEYS = new Set(['addFlags', 'removeFlags']);
 
 export function unwrapSdCallToArray(valStr) {
+  if (typeof valStr !== 'string') return '';
   return valStr.startsWith('__ilSd(') && valStr.endsWith(')') ? `[${valStr.slice(7, -1)}]` : valStr;
 }
 
@@ -176,6 +177,7 @@ export function matchForceOutcomeBinary(node, emitNode) {
 export const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
 export function hasSafeCompactionKeys(entries, longToShort, shortKeySet) {
+  if (!Array.isArray(entries)) return false;
   for (const e of entries) {
     if (!hasOwn(longToShort, e.key) && shortKeySet.has(e.key)) {
       return false;
@@ -215,6 +217,7 @@ export function getNonZeroNumericLiteralText(expr, sf, code) {
 }
 
 export function extractPlainObjectEntries(objNode) {
+  if (!objNode || !Array.isArray(objNode.properties)) return null;
   const entries = [];
   const seen = new Set();
   for (const prop of objNode.properties) {

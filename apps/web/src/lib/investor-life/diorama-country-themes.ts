@@ -1,5 +1,5 @@
 import { isKoreanWarYear, type CountryId, type DioramaSceneSpec } from './avatar-diorama.js';
-import { buildEraShellDecorNodes, resolveEraVisualTone } from './diorama-defs-svg.js';
+import { buildEraShellDecorNodes, resolveEraVisualTone } from './diorama-room-defs-svg.js';
 import {
   svgCirc as C,
   svgEll as E,

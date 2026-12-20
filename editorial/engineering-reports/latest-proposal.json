@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T17:33:03.955Z",
+  "generatedAt": "2026-12-20T23:09:00.597Z",
   "proposal": {
     "cycleGoal": "검증된 기준선 대비 예산 상한 조이기와 E2E 회귀 검증 강화",
     "targetDomain": "app_wide",

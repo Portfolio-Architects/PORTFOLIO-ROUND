@@ -94,12 +94,13 @@ export function formatCompanyTickerBadge(company: {
   ticker: string;
   tvSymbol?: string | null;
 }): string {
-  const ticker = company.ticker.trim();
-  if (company.market === 'KR') return `KRX ${ticker}`;
-  if (company.market === 'US') return `US ${ticker}`;
-  const exchange = company.tvSymbol?.includes(':')
-    ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
-    : '';
+  const ticker = typeof company?.ticker === 'string' ? company.ticker.trim() : '';
+  if (company?.market === 'KR') return `KRX ${ticker}`;
+  if (company?.market === 'US') return `US ${ticker}`;
+  const exchange =
+    typeof company?.tvSymbol === 'string' && company.tvSymbol.includes(':')
+      ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
+      : '';
   return `${exchange || 'GLOBAL'} ${ticker}`;
 }
 
@@ -107,11 +108,12 @@ export function formatListedMarketLabel(company: {
   market: CompanyMarket;
   tvSymbol?: string | null;
 }): string {
-  if (company.market === 'KR') return '한국 상장사';
-  if (company.market === 'US') return '미국 상장사';
-  const exchange = company.tvSymbol?.includes(':')
-    ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
-    : '';
+  if (company?.market === 'KR') return '한국 상장사';
+  if (company?.market === 'US') return '미국 상장사';
+  const exchange =
+    typeof company?.tvSymbol === 'string' && company.tvSymbol.includes(':')
+      ? company.tvSymbol.split(':')[0]?.trim().toUpperCase()
+      : '';
   switch (exchange) {
     case 'TSE':
     case 'TYO':
@@ -127,6 +129,7 @@ export function formatListedMarketLabel(company: {
     case 'EURONEXT':
     case 'EPA':
     case 'XETR':
+    case 'XETRA':
     case 'LSE':
       return '유럽 상장사';
     case 'TADAWUL':
@@ -137,16 +140,26 @@ export function formatListedMarketLabel(company: {
 }
 
 export function slugify(input: string, fallbackPrefix = 'item'): string {
-  const cleaned = input
+  const raw = typeof input === 'string' ? input : '';
+  const cleaned = raw
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s-]/gu, '')
     .trim()
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .slice(0, 72);
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .replace(/-+$/g, '');
 
-  return cleaned.length >= 2 ? cleaned : `${fallbackPrefix}-${Date.now().toString(36)}`;
+  if (cleaned.length >= 2) return cleaned;
+  const safePrefix =
+    (typeof fallbackPrefix === 'string' ? fallbackPrefix : '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'item';
+  return `${safePrefix}-${Date.now().toString(36)}`;
 }
 
 export interface SectorCountItem {
@@ -170,11 +183,14 @@ export function aggregateSectorCounts(items: readonly SectorCountItem[]): {
   for (const code of SECTOR_CODES) {
     counts.set(code, 0);
   }
-  for (const item of items) {
+  const safeItems = Array.isArray(items) ? items : [];
+  let total = 0;
+  for (const item of safeItems) {
+    if (!item || typeof item !== 'object') continue;
     const code = SECTOR_CODES.includes(item.sectorCode) ? item.sectorCode : 'other';
     counts.set(code, (counts.get(code) ?? 0) + 1);
+    total += 1;
   }
-  const total = items.length;
   const bySector = new Map<SectorCode, DonutSliceCount>();
   for (const code of SECTOR_CODES) {
     const count = counts.get(code) ?? 0;

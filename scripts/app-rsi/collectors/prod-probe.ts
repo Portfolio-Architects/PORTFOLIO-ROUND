@@ -49,6 +49,7 @@ interface SecuritySpec {
   method: 'GET' | 'POST';
   expectedStatus: number;
   body?: string;
+  requireNoStore?: boolean;
 }
 
 const SECURITY_SPECS: readonly SecuritySpec[] = [
@@ -71,33 +72,143 @@ const SECURITY_SPECS: readonly SecuritySpec[] = [
     method: 'POST',
     expectedStatus: 401,
     body: JSON.stringify({ drafts: [] }),
+    requireNoStore: true,
   },
   {
     name: 'Unauthenticated GET /api/ingest/state returns 401',
     path: '/api/ingest/state',
     method: 'GET',
     expectedStatus: 401,
+    requireNoStore: true,
   },
   {
     name: 'Unauthenticated GET /api/investor-life/telemetry returns 401',
     path: '/api/investor-life/telemetry',
     method: 'GET',
     expectedStatus: 401,
+    requireNoStore: true,
   },
 ];
+
+const MAX_PROBE_BODY_BYTES = 2 * 1024 * 1024;
+
+function hasLoneSurrogate(input: string): boolean {
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sliceUtf8BytesSafe(input: string, maxBytes: number): string {
+  if (typeof input !== 'string') return '';
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) return '';
+  const limit = Math.floor(maxBytes);
+  if (Buffer.byteLength(input, 'utf-8') <= limit) return input;
+  let bytes = 0;
+  let endIdx = 0;
+  for (const ch of input) {
+    const chBytes = Buffer.byteLength(ch, 'utf-8');
+    if (bytes + chBytes > limit) break;
+    bytes += chBytes;
+    endIdx += ch.length;
+  }
+  return input.slice(0, endIdx);
+}
+
+async function readProbeTextBounded(res: Response, maxBytes: number): Promise<string> {
+  if (!res) return '';
+  if (res.body && res.body.locked) {
+    throw new Error('Response body stream is already locked');
+  }
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    await res.body?.cancel().catch(() => {});
+    return '';
+  }
+  const limit = Math.floor(maxBytes);
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const text = await res.text();
+    return sliceUtf8BytesSafe(text, limit);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let received = 0;
+  let result = '';
+  let truncated = false;
+  try {
+    while (received < limit) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = limit - received;
+      if (value.byteLength < remaining) {
+        result += decoder.decode(value, { stream: true });
+        received += value.byteLength;
+      } else {
+        result += decoder.decode(
+          value.byteLength === remaining ? value : value.subarray(0, remaining),
+          { stream: true },
+        );
+        received += remaining;
+        truncated = true;
+        break;
+      }
+    }
+    if (truncated) {
+      await reader.cancel().catch(() => {});
+    }
+    result += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  return result;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const runWorker = async () => {
+    while (nextIdx < items.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      results[idx] = await worker(items[idx]!);
+    }
+  };
+  const safeConcurrency =
+    Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1;
+  const poolSize = Math.min(safeConcurrency, items.length);
+  await Promise.all(Array.from({ length: poolSize }, () => runWorker()));
+  return results;
+}
 
 function inspectHtmlSeo(html: string, spec: RouteSpec): string[] {
   const issues: string[] = [];
   if (!/<html\b[^>]*\blang=["']ko["']/i.test(html)) {
     issues.push('Missing <html lang="ko">');
   }
-  if (!/<title>[^<]+<\/title>/i.test(html)) {
+  if (!/<title\b[^>]*>[^<]*\S[^<]*<\/title>/i.test(html)) {
     issues.push('Missing non-empty <title>');
   }
-  if (!/<meta\b[^>]*name=["']description["'][^>]*content=["'][^"']+["']/i.test(html)) {
+  const hasMetaDesc =
+    /<meta\b[^>]*name=["']description["'][^>]*content=["'][^"']+["']/i.test(html) ||
+    /<meta\b[^>]*content=["'][^"']+["'][^>]*name=["']description["']/i.test(html);
+  if (!hasMetaDesc) {
     issues.push('Missing meta description');
   }
-  if (!/<link\b[^>]*rel=["']canonical["'][^>]*href=["']https?:\/\/[^"']+["']/i.test(html)) {
+  const hasCanonical =
+    /<link\b[^>]*rel=["']canonical["'][^>]*href=["']https?:\/\/[^"']+["']/i.test(html) ||
+    /<link\b[^>]*href=["']https?:\/\/[^"']+["'][^>]*rel=["']canonical["']/i.test(html);
+  if (!hasCanonical) {
     issues.push('Missing canonical link');
   }
   if (!/<meta\b[^>]*property=["']og:title["']/i.test(html)) {
@@ -116,7 +227,13 @@ export async function collectProdProbe(
   options: CollectProdProbeOptions = {},
 ): Promise<ProdProbeAudit> {
   const checkedAt = new Date().toISOString();
-  const rawUrl = (options.baseUrl ?? process.env.PROD_SITE_URL ?? '').trim().replace(/\/+$/, '');
+  const baseCandidate =
+    typeof options.baseUrl === 'string'
+      ? options.baseUrl
+      : options.baseUrl === undefined
+        ? (process.env.PROD_SITE_URL ?? '')
+        : '';
+  const rawUrl = baseCandidate.trim().replace(/\/+$/, '');
 
   if (options.offline || !rawUrl) {
     return {
@@ -135,19 +252,57 @@ export async function collectProdProbe(
     };
   }
 
+  let normalizedBaseUrl: string;
+  try {
+    if (/\p{Cc}/u.test(rawUrl) || /\s/.test(rawUrl) || hasLoneSurrogate(rawUrl)) {
+      throw new Error('Control, whitespace, or malformed surrogate characters are not allowed in baseUrl');
+    }
+    const parsedBase = new URL(rawUrl);
+    if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:') {
+      throw new Error(`Unsupported scheme: ${parsedBase.protocol}`);
+    }
+    if (parsedBase.username || parsedBase.password) {
+      throw new Error('Embedded credentials are not allowed in baseUrl');
+    }
+    if (!parsedBase.origin || parsedBase.origin === 'null') {
+      throw new Error('Opaque origin is not allowed in baseUrl');
+    }
+    normalizedBaseUrl = parsedBase.origin;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const safeUrlLabel = rawUrl.replace(/\/\/[^/@\s]+@/g, '//***@');
+    return {
+      mode: 'live',
+      baseUrl: safeUrlLabel,
+      checkedAt,
+      routeChecks: [],
+      securityChecks: [],
+      availabilityPct: 0,
+      avgTtfbMs: null,
+      maxTtfbMs: null,
+      securityHeadersPresent: [],
+      securityHeadersMissing: [...LIVE_SECURITY_HEADERS],
+      sitemapUrlCount: null,
+      issues: [`Invalid prod probe baseUrl "${safeUrlLabel}": ${msg}`],
+    };
+  }
+
   const fetchImpl = options.fetchFn ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 12_000;
-  const routeChecks: ProdRouteCheck[] = [];
-  const securityChecks: ProdSecurityCheck[] = [];
+  const rawTimeout = options.timeoutMs;
+  const timeoutMs =
+    typeof rawTimeout === 'number' && Number.isFinite(rawTimeout) && rawTimeout > 0
+      ? Math.min(120_000, Math.max(100, Math.floor(rawTimeout)))
+      : 12_000;
   const issues: string[] = [];
+  let homepageChecked = false;
   let securityHeadersPresent: string[] = [];
   let securityHeadersMissing: string[] = [];
   let sitemapUrlCount: number | null = null;
 
-  for (const spec of PUBLIC_ROUTE_SPECS) {
+  const routeResults = await mapWithConcurrency(PUBLIC_ROUTE_SPECS, 5, async (spec) => {
     const started = Date.now();
     try {
-      const res = await fetchImpl(`${rawUrl}${spec.path}`, {
+      const res = await fetchImpl(`${normalizedBaseUrl}${spec.path}`, {
         method: 'GET',
         redirect: 'follow',
         headers: {
@@ -161,34 +316,47 @@ export async function collectProdProbe(
         signal: AbortSignal.timeout(timeoutMs),
       });
       const ttfbMs = Date.now() - started;
-      const bodyText = await res.text();
+      let bodyText = '';
+      if (res.status === 200) {
+        bodyText = await readProbeTextBounded(res, MAX_PROBE_BODY_BYTES);
+      } else {
+        await res.body?.cancel().catch(() => {});
+      }
       const bytes = Buffer.byteLength(bodyText, 'utf-8');
       const seoIssues: string[] = [];
 
       if (res.status === 200) {
         if (spec.kind === 'html') {
           seoIssues.push(...inspectHtmlSeo(bodyText, spec));
-        } else if (spec.marker && !bodyText.includes(spec.marker)) {
-          seoIssues.push(`Missing expected content "${spec.marker}"`);
+        } else {
+          if (spec.kind === 'json') {
+            try {
+              JSON.parse(bodyText);
+            } catch {
+              seoIssues.push('Invalid JSON response body');
+            }
+          }
+          if (spec.marker && !bodyText.includes(spec.marker)) {
+            seoIssues.push(`Missing expected content "${spec.marker}"`);
+          }
         }
 
         if (spec.path === '/') {
+          homepageChecked = true;
           securityHeadersPresent = LIVE_SECURITY_HEADERS.filter((h) => res.headers.has(h));
           securityHeadersMissing = LIVE_SECURITY_HEADERS.filter((h) => !res.headers.has(h));
         }
         if (spec.path === '/sitemap.xml') {
-          sitemapUrlCount = (bodyText.match(/<url>/gi) ?? []).length;
+          sitemapUrlCount = (bodyText.match(/<url\b[^>]*>/gi) ?? []).length;
         }
       }
 
       const ok = res.status === 200 && seoIssues.length === 0;
-      if (!ok) {
-        issues.push(
-          `GET ${spec.path}: status=${res.status}${seoIssues.length > 0 ? ` (${seoIssues.join('; ')})` : ''}`,
-        );
-      }
+      const issue = ok
+        ? null
+        : `GET ${spec.path}: status=${res.status}${seoIssues.length > 0 ? ` (${seoIssues.join('; ')})` : ''}`;
 
-      routeChecks.push({
+      const check: ProdRouteCheck = {
         path: spec.path,
         expectedStatus: 200,
         actualStatus: res.status,
@@ -198,11 +366,11 @@ export async function collectProdProbe(
         cacheControl: res.headers.get('cache-control'),
         cfCacheStatus: res.headers.get('cf-cache-status'),
         seoIssues,
-      });
+      };
+      return { check, issue };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      issues.push(`GET ${spec.path}: request error (${msg})`);
-      routeChecks.push({
+      const check: ProdRouteCheck = {
         path: spec.path,
         expectedStatus: 200,
         actualStatus: null,
@@ -213,37 +381,51 @@ export async function collectProdProbe(
         cfCacheStatus: null,
         seoIssues: [],
         error: msg,
-      });
+      };
+      return { check, issue: `GET ${spec.path}: request error (${msg})` };
     }
+  });
+
+  const routeChecks = routeResults.map((r) => r.check);
+  if (!homepageChecked) {
+    securityHeadersMissing = [...LIVE_SECURITY_HEADERS];
+  }
+  for (const r of routeResults) {
+    if (r.issue) issues.push(r.issue);
   }
 
-  for (const spec of SECURITY_SPECS) {
+  const securityResults = await mapWithConcurrency(SECURITY_SPECS, 5, async (spec) => {
     try {
-      const res = await fetchImpl(`${rawUrl}${spec.path}`, {
+      const res = await fetchImpl(`${normalizedBaseUrl}${spec.path}`, {
         method: spec.method,
         redirect: 'manual',
         headers: spec.body ? { 'Content-Type': 'application/json' } : undefined,
         body: spec.body,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const ok = res.status === spec.expectedStatus;
-      if (!ok) {
-        issues.push(
-          `${spec.name}: expected HTTP ${spec.expectedStatus}, got HTTP ${res.status}`,
-        );
+      await res.body?.cancel().catch(() => {});
+      const statusOk = res.status === spec.expectedStatus;
+      const cc = res.headers.get('cache-control') ?? '';
+      const noStoreOk = !spec.requireNoStore || cc.toLowerCase().includes('no-store');
+      const ok = statusOk && noStoreOk;
+      let issue: string | null = null;
+      if (!statusOk) {
+        issue = `${spec.name}: expected HTTP ${spec.expectedStatus}, got HTTP ${res.status}`;
+      } else if (!noStoreOk) {
+        issue = `${spec.name}: missing Cache-Control no-store (got "${cc || 'none'}")`;
       }
-      securityChecks.push({
+      const check: ProdSecurityCheck = {
         name: spec.name,
         path: spec.path,
         method: spec.method,
         expectedStatus: spec.expectedStatus,
         actualStatus: res.status,
         ok,
-      });
+      };
+      return { check, issue };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      issues.push(`${spec.name}: request error (${msg})`);
-      securityChecks.push({
+      const check: ProdSecurityCheck = {
         name: spec.name,
         path: spec.path,
         method: spec.method,
@@ -251,8 +433,14 @@ export async function collectProdProbe(
         actualStatus: null,
         ok: false,
         error: msg,
-      });
+      };
+      return { check, issue: `${spec.name}: request error (${msg})` };
     }
+  });
+
+  const securityChecks = securityResults.map((r) => r.check);
+  for (const r of securityResults) {
+    if (r.issue) issues.push(r.issue);
   }
 
   const totalChecks = routeChecks.length + securityChecks.length;
@@ -263,14 +451,14 @@ export async function collectProdProbe(
 
   const ttfbs = routeChecks
     .map((r) => r.ttfbMs)
-    .filter((v): v is number => typeof v === 'number');
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const avgTtfbMs =
     ttfbs.length > 0 ? Math.round(ttfbs.reduce((a, b) => a + b, 0) / ttfbs.length) : null;
   const maxTtfbMs = ttfbs.length > 0 ? Math.max(...ttfbs) : null;
 
   return {
     mode: 'live',
-    baseUrl: rawUrl,
+    baseUrl: normalizedBaseUrl,
     checkedAt,
     routeChecks,
     securityChecks,

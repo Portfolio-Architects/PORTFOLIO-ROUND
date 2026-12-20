@@ -308,6 +308,45 @@ export const EDITORIAL_STYLE_PROBE_CORPUS: readonly EditorialStyleProbeCase[] = 
       hiddenMechanism: '지금 정말 중요한 변수는 클라우드 현금흐름이다.',
     },
   },
+  {
+    id: 'viol-ascii-double-dash-title',
+    expectViolation: true,
+    expectedRuleId: 'decorative_punctuation',
+    input: {
+      title: '삼성전기 -- 애플 단가 인하 거절',
+    },
+  },
+  {
+    id: 'viol-raw-strikethrough-leak',
+    expectViolation: true,
+    expectedRuleId: 'raw_markdown_leak',
+    input: {
+      title: '빅테크 AI 설비투자',
+      surfaceNews: '클라우드 투자액이 ~~3,000억~~ 7,400억 달러까지 늘었다.',
+    },
+  },
+  {
+    id: 'viol-dangling-prose-bullet',
+    expectViolation: true,
+    expectedRuleId: 'diary_soliloquy_or_summary_connector',
+    input: {
+      title: '전력망 변압기 수주',
+      factBullets: ['북미 전력망 증설 주문이 2027년까지 이어지는지'],
+    },
+  },
+  {
+    id: 'clean-range-tilde-and-question',
+    expectViolation: false,
+    input: {
+      title: '변압기 납기 8~12주에서 20~32주로 늘었다',
+      surfaceNews: '북미 변압기 납기가 8~12주에서 20~32주로 늘며 전력 설비 투자가 지연됐다.',
+      hiddenMechanism: '구리와 방향성 전기강판 증설이 3년 걸려 공급이 따라가지 못한다.',
+      secondOrderImpact: '국내 초고압 변압기 3사의 미국 수주 단가가 동반 상승했다.',
+      counterScenario: '데이터센터 착공 일정이 미뤄지면 신규 수주가 둔화될 수 있다.',
+      biasQuestions: ['실제 출하량이 수주 잔고를 따라오는지?'],
+      checkpointCandidates: ['미국향 초고압 변압기 수주 잔고가 유지되는지'],
+    },
+  },
 ];
 
 export const EDIT_LOG_MINER_PROBE_CORPUS: readonly EditLogMinerProbeCase[] = [

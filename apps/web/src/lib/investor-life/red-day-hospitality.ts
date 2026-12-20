@@ -43,17 +43,25 @@ export function resolveInvestorLifeHospitality(
     id: 'sp500' | 'nasdaq' | 'kospi';
     label: string;
     changePct: number;
+    priority: number;
   } | null = null;
 
   for (const item of snapshot.items) {
-    if (!WATCHED_INDEX_IDS.includes(item.id)) continue;
+    if (!item || typeof item !== 'object') continue;
+    const priority = WATCHED_INDEX_IDS.indexOf(item.id);
+    if (priority === -1) continue;
     if (typeof item.changePct !== 'number' || !Number.isFinite(item.changePct)) continue;
     if (item.changePct <= RED_DAY_THRESHOLD_PCT) {
-      if (!steepestDrop || item.changePct < steepestDrop.changePct) {
+      if (
+        !steepestDrop ||
+        item.changePct < steepestDrop.changePct ||
+        (item.changePct === steepestDrop.changePct && priority < steepestDrop.priority)
+      ) {
         steepestDrop = {
           id: item.id as 'sp500' | 'nasdaq' | 'kospi',
           label: item.label,
           changePct: item.changePct,
+          priority,
         };
       }
     }

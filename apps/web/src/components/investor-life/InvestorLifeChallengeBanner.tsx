@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
+import { derivePortraitSpec } from '../../lib/investor-life/avatar-birth-core.js';
 import {
-  derivePortraitSpec,
   deriveSeedAvatar,
   sanitizeAvatarCustomization,
-} from '../../lib/investor-life/avatar-diorama.js';
+} from '../../lib/investor-life/avatar-catalog.js';
 import { formatKrwMan } from '../../lib/investor-life/birth.js';
-import { LIFE_AXIS_LABELS } from '../../lib/investor-life/era-context.js';
+import { LIFE_AXIS_LABELS } from '../../lib/investor-life/era-birth-helpers.js';
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
 import { InvestorLifeAvatarPortrait } from './InvestorLifePortraitSvg.tsx';
 

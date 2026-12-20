@@ -2,7 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRootEnv } from '../../packages/pipeline/src/env.js';
-import { saveEditorialTasteProfile } from '../../packages/pipeline/src/ai/taste-profile.js';
+import {
+  runPipelineCompressTasteCommand,
+  runPipelineDiagnoseCommand,
+  runPipelineExtractEditsCommand,
+  runPipelineFeedbackCommand,
+  runPipelinePromoteCommand,
+  runPipelineProposeCommand,
+  runPipelineRatchetCommand,
+  type PipelineDiagnoseCommandOptions,
+  type PipelineExtractEditsCommandOptions,
+  type PipelineProposeCommandOptions,
+} from './commands.js';
 import {
   isValidPipelineDiagnosisReport,
   runPipelineCycleCommand,
@@ -12,443 +23,27 @@ import {
   type PipelineVerifyOptions,
   type PipelineVerifyResult,
 } from './cycle.js';
-import {
-  applyEditCandidatesToTasteProfile,
-  compressTasteProfile,
-  extractCandidatesFromEditLogs,
-  loadEditLogsFromJsonFile,
-  loadEditLogsFromLocalSqlite,
-  loadEditLogsFromRemoteIngest,
-  promoteTasteHypotheses,
-  writeEditCandidatesFiles,
-  type ApplyEditCandidatesResult,
-  type CompressTasteProfileResult,
-  type PromoteHypothesisResult,
-} from './edit-log-miner.js';
-import {
-  evaluatePipelineRsi,
-  writePipelineDiagnosisReports,
-} from './evaluator.js';
-import {
-  DeterministicPipelineProposer,
-  GeminiWithWorkersAiPipelineProposer,
-  writePipelineProposalFiles,
-  type PipelineProposer,
-  type ProposePipelineResult,
-} from './proposer.js';
-import {
-  appendPipelineCycleHistory,
-  computeRatchetedPipelineBudgets,
-  createDefaultPipelineRsiState,
-  getDefaultPipelineStatePath,
-  getDefaultTasteProfilePath,
-  getPipelineReportsDir,
-  loadPipelineRsiState,
-  loadTasteProfileStrict,
-  persistPipelineFeedback,
-  recordPipelineFeedback,
-  resolveRepoRoot,
-  savePipelineRsiState,
-  type PipelineBudgetRatchetResult,
-  type PipelineFeedbackResult,
-} from './state.js';
-import type {
-  EditLogMiningResult,
-  EditLogRecord,
-  FeedbackLoopMetrics,
-  PipelineDiagnosisReport,
-} from './types.js';
+import { loadEditLogsFromJsonFile } from './edit-log-miner.js';
 
 export {
   isValidPipelineDiagnosisReport,
+  runPipelineCompressTasteCommand,
   runPipelineCycleCommand,
+  runPipelineDiagnoseCommand,
+  runPipelineExtractEditsCommand,
+  runPipelineFeedbackCommand,
+  runPipelinePromoteCommand,
+  runPipelineProposeCommand,
+  runPipelineRatchetCommand,
   runPipelineVerifyCommand,
   type PipelineCycleOptions,
   type PipelineCycleResult,
+  type PipelineDiagnoseCommandOptions,
+  type PipelineExtractEditsCommandOptions,
+  type PipelineProposeCommandOptions,
   type PipelineVerifyOptions,
   type PipelineVerifyResult,
 };
-
-export interface PipelineDiagnoseCommandOptions {
-  repoRoot?: string;
-  sqlitePath?: string;
-  editLogsOverride?: readonly EditLogRecord[];
-  editLogSourceOverride?: FeedbackLoopMetrics['editLogSource'];
-  runShellChecks?: boolean;
-  writeReport?: boolean;
-  appendHistory?: boolean;
-}
-
-export async function runPipelineDiagnoseCommand(
-  options: PipelineDiagnoseCommandOptions = {},
-): Promise<{
-  report: PipelineDiagnosisReport;
-  paths?: { jsonPath: string; mdPath: string; historyPath: string };
-}> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const report = await evaluatePipelineRsi({
-    repoRoot,
-    sqlitePath: options.sqlitePath,
-    editLogsOverride: options.editLogsOverride,
-    editLogSourceOverride: options.editLogSourceOverride,
-    runShellChecks: options.runShellChecks ?? false,
-  });
-
-  if (options.writeReport !== false) {
-    const paths = writePipelineDiagnosisReports(report, {
-      repoRoot,
-      appendHistory: options.appendHistory ?? true,
-    });
-    return { report, paths };
-  }
-  return { report };
-}
-
-export interface PipelineProposeCommandOptions {
-  repoRoot?: string;
-  offline?: boolean;
-  fresh?: boolean;
-  sqlitePath?: string;
-  proposer?: PipelineProposer;
-  writeProposal?: boolean;
-}
-
-export async function runPipelineProposeCommand(
-  options: PipelineProposeCommandOptions = {},
-): Promise<{
-  result: ProposePipelineResult;
-  report: PipelineDiagnosisReport;
-  paths?: { jsonPath: string; mdPath: string };
-}> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const latestDiagPath = path.join(getPipelineReportsDir(repoRoot), 'latest-diagnosis.json');
-  let report: PipelineDiagnosisReport | null = null;
-
-  if (!options.fresh && fs.existsSync(latestDiagPath)) {
-    try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(latestDiagPath, 'utf-8'));
-      report = isValidPipelineDiagnosisReport(parsed) ? parsed : null;
-    } catch {
-      report = null;
-    }
-  }
-  if (!report) {
-    report = await evaluatePipelineRsi({
-      repoRoot,
-      sqlitePath: options.sqlitePath,
-      runShellChecks: false,
-    });
-  }
-
-  const tastePath = getDefaultTasteProfilePath(repoRoot);
-  let tasteProfile: ReturnType<typeof loadTasteProfileStrict> | null = null;
-  if (fs.existsSync(tastePath)) {
-    try {
-      tasteProfile = loadTasteProfileStrict(tastePath);
-    } catch {
-      tasteProfile = null;
-    }
-  }
-  let state: ReturnType<typeof createDefaultPipelineRsiState>;
-  try {
-    state = loadPipelineRsiState(getDefaultPipelineStatePath(repoRoot));
-  } catch {
-    state = createDefaultPipelineRsiState();
-  }
-  const proposer =
-    options.proposer ??
-    (options.offline
-      ? new DeterministicPipelineProposer()
-      : new GeminiWithWorkersAiPipelineProposer());
-
-  const result = await proposer.propose({
-    report,
-    tasteProfile,
-    state,
-    repoRoot,
-  });
-
-  if (options.writeProposal !== false) {
-    const paths = writePipelineProposalFiles(result, repoRoot);
-    return { result, report, paths };
-  }
-  return { result, report };
-}
-
-function readLatestRecordedScore(repoRoot: string): number {
-  const latestDiagPath = path.join(getPipelineReportsDir(repoRoot), 'latest-diagnosis.json');
-  if (!fs.existsSync(latestDiagPath)) return 0;
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(latestDiagPath, 'utf-8'));
-    return isValidPipelineDiagnosisReport(parsed) ? parsed.score.totalScore : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export interface PipelineExtractEditsCommandOptions {
-  repoRoot?: string;
-  sourceMode?: 'local' | 'remote' | 'file' | 'injected';
-  sqlitePath?: string;
-  inputJsonPath?: string;
-  siteUrl?: string;
-  ingestToken?: string;
-  fetchFn?: typeof fetch;
-  editLogsOverride?: readonly EditLogRecord[];
-  includeProcessed?: boolean;
-  apply?: boolean;
-  promoteReady?: boolean;
-  writeReport?: boolean;
-  today?: string;
-}
-
-export async function runPipelineExtractEditsCommand(
-  options: PipelineExtractEditsCommandOptions = {},
-): Promise<{
-  mining: EditLogMiningResult;
-  applied: ApplyEditCandidatesResult | null;
-  paths?: { jsonPath: string; mdPath: string };
-}> {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const tastePath = getDefaultTasteProfilePath(repoRoot);
-  const statePath = getDefaultPipelineStatePath(repoRoot);
-  const profile = loadTasteProfileStrict(tastePath);
-  const state = loadPipelineRsiState(statePath);
-
-  let loaded: { source: FeedbackLoopMetrics['editLogSource']; logs: EditLogRecord[] };
-  if (options.editLogsOverride) {
-    loaded = { source: 'injected', logs: [...options.editLogsOverride] };
-  } else if (options.inputJsonPath) {
-    loaded = loadEditLogsFromJsonFile(options.inputJsonPath);
-  } else if (options.sourceMode === 'remote') {
-    const siteUrl = options.siteUrl ?? process.env.PROD_SITE_URL?.trim() ?? '';
-    const ingestToken = options.ingestToken ?? process.env.INGEST_API_TOKEN?.trim() ?? '';
-    if (!siteUrl || !ingestToken) {
-      throw new Error('PROD_SITE_URL and INGEST_API_TOKEN are required with --remote');
-    }
-    loaded = await loadEditLogsFromRemoteIngest({
-      siteUrl,
-      ingestToken,
-      fetchFn: options.fetchFn,
-    });
-  } else {
-    loaded = loadEditLogsFromLocalSqlite({
-      sqlitePath: options.sqlitePath,
-      d1StateDir: path.join(
-        repoRoot,
-        'apps',
-        'web',
-        '.wrangler',
-        'state',
-        'v3',
-        'd1',
-        'miniflare-D1DatabaseObject',
-      ),
-    });
-  }
-
-  const mining = extractCandidatesFromEditLogs(loaded.logs, profile, state, {
-    source: loaded.source,
-    includeProcessed: options.includeProcessed ?? false,
-  });
-
-  let applied: ApplyEditCandidatesResult | null = null;
-  if (options.apply) {
-    if (mining.unprocessedLogsCount === 0) {
-      applied = {
-        updatedProfile: profile,
-        updatedState: state,
-        addedChoices: 0,
-        reinforcedRules: [],
-        addedHypotheses: [],
-        incrementedHypotheses: [],
-        promotedRules: [],
-        markedProcessedLogIds: [],
-      };
-    } else {
-      const tasteExisted = fs.existsSync(tastePath);
-      const stateExisted = fs.existsSync(statePath);
-      const tasteBackup = tasteExisted ? fs.readFileSync(tastePath, 'utf-8') : null;
-      const stateBackup = stateExisted ? fs.readFileSync(statePath, 'utf-8') : null;
-      try {
-        applied = applyEditCandidatesToTasteProfile(profile, state, mining, {
-          promoteReady: options.promoteReady ?? false,
-          today: options.today,
-        });
-        const refScore = readLatestRecordedScore(repoRoot);
-        const nextState = appendPipelineCycleHistory(applied.updatedState, {
-          timestamp: new Date().toISOString(),
-          mode: 'extract_edits',
-          beforeScore: refScore,
-          afterScore: refScore,
-          accepted: true,
-          summary: `수정 로그 추출 반영 (선택 +${applied.addedChoices}, 규칙 강화 ${applied.reinforcedRules.length}, 신규 가설 +${applied.addedHypotheses.length}, 승격 ${applied.promotedRules.length})`,
-        });
-        saveEditorialTasteProfile(applied.updatedProfile, tastePath);
-        savePipelineRsiState(nextState, statePath);
-        applied.updatedState = nextState;
-      } catch (err) {
-        if (tasteExisted && tasteBackup !== null) {
-          fs.writeFileSync(tastePath, tasteBackup, 'utf-8');
-        } else if (!tasteExisted && fs.existsSync(tastePath)) {
-          fs.rmSync(tastePath, { force: true });
-        }
-        if (stateExisted && stateBackup !== null) {
-          fs.writeFileSync(statePath, stateBackup, 'utf-8');
-        } else if (!stateExisted && fs.existsSync(statePath)) {
-          fs.rmSync(statePath, { force: true });
-        }
-        throw err;
-      }
-    }
-  }
-
-  const paths = options.writeReport !== false ? writeEditCandidatesFiles(mining, repoRoot) : undefined;
-  return { mining, applied, paths };
-}
-
-export function runPipelinePromoteCommand(options: {
-  repoRoot?: string;
-  id?: string;
-  allReady?: boolean;
-  userConfirmed?: boolean;
-  today?: string;
-}): PromoteHypothesisResult {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const tastePath = getDefaultTasteProfilePath(repoRoot);
-  const statePath = getDefaultPipelineStatePath(repoRoot);
-  const profile = loadTasteProfileStrict(tastePath);
-  const res = promoteTasteHypotheses(profile, {
-    id: options.id,
-    allReady: options.allReady,
-    userConfirmed: options.userConfirmed ?? Boolean(options.id),
-    today: options.today,
-  });
-  if (res.promoted.length > 0) {
-    saveEditorialTasteProfile(res.updatedProfile, tastePath);
-    const state = loadPipelineRsiState(statePath);
-    const refScore = readLatestRecordedScore(repoRoot);
-    const nextState = appendPipelineCycleHistory(state, {
-      timestamp: new Date().toISOString(),
-      mode: 'promote',
-      beforeScore: refScore,
-      afterScore: refScore,
-      accepted: true,
-      summary: `글쓰기 가설 승격 (${res.promoted.map((r) => r.id).join(', ')})`,
-    });
-    savePipelineRsiState(nextState, statePath);
-  }
-  return res;
-}
-
-export function runPipelineCompressTasteCommand(options: {
-  repoRoot?: string;
-  maxChoices?: number;
-  apply?: boolean;
-  today?: string;
-}): CompressTasteProfileResult & { applied: boolean } {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const tastePath = getDefaultTasteProfilePath(repoRoot);
-  const statePath = getDefaultPipelineStatePath(repoRoot);
-  const profile = loadTasteProfileStrict(tastePath);
-  const res = compressTasteProfile(profile, {
-    maxChoices: options.maxChoices,
-    today: options.today,
-  });
-
-  let applied = false;
-  if (options.apply && (res.removedChoices > 0 || res.dedupedHypotheses > 0)) {
-    saveEditorialTasteProfile(res.updatedProfile, tastePath);
-    const state = loadPipelineRsiState(statePath);
-    const refScore = readLatestRecordedScore(repoRoot);
-    const nextState = appendPipelineCycleHistory(state, {
-      timestamp: new Date().toISOString(),
-      mode: 'compress_taste',
-      beforeScore: refScore,
-      afterScore: refScore,
-      accepted: true,
-      summary: `taste-profile 압축 (선택 로그 -${res.removedChoices}건, 중복 가설 -${res.dedupedHypotheses}건)`,
-    });
-    savePipelineRsiState(nextState, statePath);
-    applied = true;
-  }
-
-  return { ...res, applied };
-}
-
-export function runPipelineFeedbackCommand(options: {
-  repoRoot?: string;
-  decision: 'accept' | 'reject';
-  axis: string;
-  note: string;
-  id?: string;
-  today?: string;
-}): PipelineFeedbackResult {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const tastePath = getDefaultTasteProfilePath(repoRoot);
-  const statePath = getDefaultPipelineStatePath(repoRoot);
-  const profile = loadTasteProfileStrict(tastePath);
-  const state = loadPipelineRsiState(statePath);
-  const res = recordPipelineFeedback(profile, state, {
-    decision: options.decision,
-    axis: options.axis,
-    note: options.note,
-    id: options.id,
-    today: options.today,
-  });
-  persistPipelineFeedback(res, { repoRoot, tasteProfilePath: tastePath, statePath });
-  return res;
-}
-
-export function runPipelineRatchetCommand(options: {
-  repoRoot?: string;
-  apply?: boolean;
-  reportOverride?: PipelineDiagnosisReport;
-  today?: string;
-} = {}): PipelineBudgetRatchetResult & { applied: boolean } {
-  const repoRoot = options.repoRoot ?? resolveRepoRoot();
-  const statePath = getDefaultPipelineStatePath(repoRoot);
-  const state = loadPipelineRsiState(statePath);
-
-  let report = options.reportOverride ?? null;
-  if (!report) {
-    const latestPath = path.join(getPipelineReportsDir(repoRoot), 'latest-diagnosis.json');
-    if (!fs.existsSync(latestPath)) {
-      throw new Error(
-        `No pipeline diagnosis report found at ${latestPath}. Run "npm run rsi:pipeline -- --diagnose" first.`,
-      );
-    }
-    const parsed: unknown = JSON.parse(fs.readFileSync(latestPath, 'utf-8'));
-    if (!isValidPipelineDiagnosisReport(parsed)) {
-      throw new Error(`Invalid pipeline diagnosis report schema at ${latestPath}.`);
-    }
-    report = parsed;
-  }
-
-  const ratchet = computeRatchetedPipelineBudgets(state.budgets, report);
-  let applied = false;
-  if (options.apply && ratchet.changed) {
-    const updatedState = appendPipelineCycleHistory(
-      {
-        ...state,
-        budgets: ratchet.nextBudgets,
-      },
-      {
-        timestamp: options.today ? `${options.today}T00:00:00.000Z` : new Date().toISOString(),
-        mode: 'ratchet',
-        beforeScore: report.score.totalScore,
-        afterScore: report.score.totalScore,
-        accepted: true,
-        summary: `파이프라인 예산 단조 강화 (${ratchet.changes.map((c) => `${c.field}: ${c.before}->${c.after}`).join(', ')})`,
-        gatesPassed: true,
-      },
-    );
-    savePipelineRsiState(updatedState, statePath);
-    applied = true;
-  }
-
-  return { ...ratchet, applied };
-}
 
 const VALUE_OPTIONS = new Set([
   'baseline',
@@ -469,9 +64,10 @@ export function parsePipelineRsiArgs(argv: readonly string[]): {
 } {
   const flags = new Set<string>();
   const values = new Map<string, string>();
+  if (!Array.isArray(argv)) return { flags, values };
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (!arg.startsWith('--')) continue;
+    const arg = argv[i];
+    if (typeof arg !== 'string' || !arg.startsWith('--')) continue;
     const eq = arg.indexOf('=');
     if (eq > 0) {
       values.set(arg.slice(2, eq), arg.slice(eq + 1));
@@ -479,7 +75,10 @@ export function parsePipelineRsiArgs(argv: readonly string[]): {
       const key = arg.slice(2);
       const next = argv[i + 1];
       if (VALUE_OPTIONS.has(key)) {
-        if (next !== undefined && (key === 'note' || key === 'summary' || !next.startsWith('--'))) {
+        if (
+          typeof next === 'string' &&
+          (key === 'note' || key === 'summary' || !next.startsWith('--'))
+        ) {
           values.set(key, next);
           i += 1;
         }
@@ -523,7 +122,8 @@ function isDirectExecution(importMetaUrl: string, argv1 = process.argv[1]): bool
 
 function parseMaxChoicesOption(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
-  const parsed = Number(raw);
+  const trimmed = raw.trim();
+  const parsed = trimmed ? Number(trimmed) : Number.NaN;
   if (!Number.isInteger(parsed) || parsed < 4) {
     throw new Error(`Invalid --max-choices "${raw}". Must be an integer >= 4.`);
   }
@@ -706,7 +306,7 @@ async function main(): Promise<void> {
     const axis = values.get('axis');
     const note = values.get('note');
     const id = values.get('id');
-    if ((decision !== 'accept' && decision !== 'reject') || !axis || !note) {
+    if ((decision !== 'accept' && decision !== 'reject') || !axis?.trim() || !note?.trim()) {
       console.error(
         'Usage: npm run rsi:pipeline -- --feedback --decision=<accept|reject> --axis=<axis> --note="<note>" [--id=<id>]',
       );
@@ -749,9 +349,47 @@ async function main(): Promise<void> {
   );
 }
 
+export function redactPipelineFatalCliMessage(
+  raw: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const safeRaw = typeof raw === 'string' ? raw : String(raw ?? '');
+  const safeEnv = env && typeof env === 'object' ? env : {};
+  let out = safeRaw
+    .replace(/(key=)[^&\s"'`]+/gi, '$1***')
+    .replace(/(x-goog-api-key\s*:\s*)[^\s"',;]+/gi, '$1***')
+    .replace(/(Authorization:\s*Bearer\s+)[^\s"'`]+/gi, '$1***')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1***');
+  for (const envName of [
+    'GEMINI_API_KEY',
+    'CLOUDFLARE_API_TOKEN',
+    'CLOUDFLARE_WORKERS_AI_TOKEN',
+    'INGEST_API_TOKEN',
+    'API_SECRET_TOKEN',
+    'EDITOR_PASSCODE',
+    'DART_API_KEY',
+    'OPENDART_API_KEY',
+    'FINNHUB_API_KEY',
+  ]) {
+    const rawSecret = safeEnv[envName];
+    const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
+    if (secret && secret.length >= 6) {
+      out = out.split(secret).join('***');
+      try {
+        const encoded = encodeURIComponent(secret);
+        if (encoded !== secret) out = out.split(encoded).join('***');
+      } catch {
+        // Ignore lone-surrogate URIError while keeping raw secret redacted
+      }
+    }
+  }
+  return out;
+}
+
 if (isDirectExecution(import.meta.url)) {
   main().catch((err) => {
-    console.error('[rsi:pipeline] Fatal error:', err);
+    const raw = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    console.error('[rsi:pipeline] Fatal error:', redactPipelineFatalCliMessage(raw));
     process.exitCode = 1;
   });
 }

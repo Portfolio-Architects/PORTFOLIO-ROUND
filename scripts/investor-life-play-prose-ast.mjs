@@ -3,16 +3,24 @@ import path from 'node:path';
 import ts from 'typescript';
 
 export const INVESTOR_LIFE_PLAY_PROSE_FILE_RE =
-  /\/lib\/investor-life\/(?:open-ending|hub-actions-views|hub-actions-career-assets|hub-actions-relations-growth|result-builder|story-immersion|relationships|engine-core)\.ts$/;
+  /\/lib\/investor-life\/(?:open-ending|hub-actions-views|hub-actions-career-assets|hub-actions-relations-growth|result-builder|story-immersion|relationships|status-axes|appearance-evolution|cumulative-ledger|stage-reaction|engine-core|engine-core-helpers|engine-core-portfolio|engine-core-settle|engine-core-choice)\.ts$/;
 
 export const PLAY_PROSE_FILE_NAMES = [
+  'appearance-evolution.ts',
+  'cumulative-ledger.ts',
   'engine-core.ts',
+  'engine-core-choice.ts',
+  'engine-core-helpers.ts',
+  'engine-core-portfolio.ts',
+  'engine-core-settle.ts',
   'hub-actions-career-assets.ts',
   'hub-actions-relations-growth.ts',
   'hub-actions-views.ts',
   'open-ending.ts',
   'relationships.ts',
   'result-builder.ts',
+  'stage-reaction.ts',
+  'status-axes.ts',
   'story-immersion.ts',
 ];
 
@@ -86,12 +94,27 @@ function isUnsafeStringPosition(node) {
  * external copy table before `ensureEventCopyLoaded()` completes.
  */
 export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
+  if (typeof code !== 'string' || typeof filePath !== 'string') {
+    return { code: typeof code === 'string' ? code : '', changed: false, extractedCount: 0 };
+  }
+  const opt = options && typeof options === 'object' ? options : {};
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const table = options.table ?? null;
-  const indexByText = options.indexByText ?? null;
-  const minLength = options.minLength ?? MIN_PLAY_PROSE_LENGTH;
-  const minTemplateSegLength = options.minTemplateSegLength ?? MIN_PLAY_TEMPLATE_SEGMENT_LENGTH;
-  const baseOffset = typeof options.baseOffset === 'number' ? options.baseOffset : null;
+  const table = opt.table ?? null;
+  const indexByText = opt.indexByText ?? null;
+  const minLength =
+    typeof opt.minLength === 'number' && Number.isFinite(opt.minLength) && opt.minLength >= 0
+      ? opt.minLength
+      : MIN_PLAY_PROSE_LENGTH;
+  const minTemplateSegLength =
+    typeof opt.minTemplateSegLength === 'number' &&
+    Number.isFinite(opt.minTemplateSegLength) &&
+    opt.minTemplateSegLength >= 0
+      ? opt.minTemplateSegLength
+      : MIN_PLAY_TEMPLATE_SEGMENT_LENGTH;
+  const baseOffset =
+    typeof opt.baseOffset === 'number' && Number.isInteger(opt.baseOffset) && opt.baseOffset >= 0
+      ? opt.baseOffset
+      : null;
   const edits = [];
   let extractedCount = 0;
   let usesOffset = false;
@@ -126,6 +149,7 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
     typeof text === 'string' &&
     text.length >= threshold &&
     !text.includes('\n') &&
+    !text.includes('\r') &&
     (text.match(HANGUL_SYLLABLE_RE)?.length ?? 0) >= 3;
 
   const visit = (node, insideFunction) => {
@@ -213,7 +237,7 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
   }
 
   let next = code;
-  edits.sort((a, b) => b.start - a.start);
+  edits.sort((a, b) => b.start - a.start || b.end - a.end);
   for (const edit of edits) {
     next = next.slice(0, edit.start) + edit.replacement + next.slice(edit.end);
   }
@@ -278,7 +302,7 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
     };
     visitCond(sf2);
     if (condEdits.length > 0) {
-      condEdits.sort((a, b) => b.start - a.start);
+      condEdits.sort((a, b) => b.start - a.start || b.end - a.end);
       for (const e of condEdits) {
         next = next.slice(0, e.start) + e.replacement + next.slice(e.end);
       }
@@ -307,10 +331,28 @@ export function transformPlayRuntimeProseAst(code, filePath, options = {}) {
   };
 }
 
+export function isExistingDir(dirPath) {
+  if (typeof dirPath !== 'string' || !dirPath || dirPath.includes('\0')) return false;
+  try {
+    return fs.statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+export function isExistingFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath || filePath.includes('\0')) return false;
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function discoverPlayRuntimeProseFiles(investorLifeDir) {
-  if (!fs.existsSync(investorLifeDir)) return [];
+  if (!isExistingDir(investorLifeDir)) return [];
   return PLAY_PROSE_FILE_NAMES.map((name) => path.join(investorLifeDir, name)).filter((fp) =>
-    fs.existsSync(fp),
+    isExistingFile(fp),
   );
 }
 
@@ -319,6 +361,7 @@ export function discoverPlayRuntimeProseFiles(investorLifeDir) {
  * to populate the chunk-local event-packs string table (`\0il-event-strings`).
  */
 export function collectEligibleEventStrings(code, filePath, countsMap) {
+  if (typeof code !== 'string' || typeof filePath !== 'string' || !(countsMap instanceof Map)) return;
   const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const visit = (node) => {
     if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
@@ -362,9 +405,13 @@ const ID_DICT_CODES = "!#$%&'()*+,.;<=>?@[]^`{|}~";
  * @param {readonly string[] | null} [extraStrings]
  */
 export function encodeCompactIdTable(ids, extraStrings = null) {
-  const raw = ids.join(' ');
-  const rawExtra = Array.isArray(extraStrings) ? extraStrings.join(' ') : null;
+  const rawExtra = Array.isArray(extraStrings)
+    ? extraStrings.filter((s) => typeof s === 'string').join(' ')
+    : null;
+  if (!Array.isArray(ids)) return { encoded: '', encodedExtra: rawExtra, dict: [], codes: '' };
+  const raw = ids.filter((s) => typeof s === 'string').join(' ');
   const corpus = rawExtra ? `${raw} ${rawExtra}` : raw;
+  const availableCodes = [...ID_DICT_CODES].filter((c) => !corpus.includes(c));
   const tokenCounts = new Map();
   for (const m of corpus.matchAll(/[A-Za-z0-9]{3,}_|_[A-Za-z0-9]{3,}/g)) {
     const tok = m[0];
@@ -373,13 +420,14 @@ export function encodeCompactIdTable(ids, extraStrings = null) {
   const ranked = [...tokenCounts.entries()]
     .map(([tok, cnt]) => ({ tok, gain: cnt * (tok.length - 1) - (tok.length + 2) }))
     .filter((item) => item.gain > 8)
-    .sort((a, b) => b.gain - a.gain || (a.tok < b.tok ? -1 : 1));
+    .sort((a, b) => b.gain - a.gain || (a.tok < b.tok ? -1 : a.tok > b.tok ? 1 : 0));
 
   let encoded = raw;
   let encodedExtra = rawExtra;
   const dict = [];
+  const usedCodes = [];
   for (const item of ranked) {
-    if (dict.length >= ID_DICT_CODES.length) break;
+    if (dict.length >= availableCodes.length) break;
     const tok = item.tok;
     const countIn = (str) => {
       let c = 0;
@@ -392,12 +440,13 @@ export function encodeCompactIdTable(ids, extraStrings = null) {
     };
     const count = countIn(encoded) + (encodedExtra ? countIn(encodedExtra) : 0);
     if (count * (tok.length - 1) <= tok.length + 2) continue;
-    const codeChar = ID_DICT_CODES[dict.length];
+    const codeChar = availableCodes[dict.length];
     dict.push(tok);
+    usedCodes.push(codeChar);
     encoded = encoded.split(tok).join(codeChar);
     if (encodedExtra !== null) encodedExtra = encodedExtra.split(tok).join(codeChar);
   }
-  return { encoded, encodedExtra, dict, codes: ID_DICT_CODES.slice(0, dict.length) };
+  return { encoded, encodedExtra, dict, codes: usedCodes.join('') };
 }
 
 /**
@@ -408,13 +457,13 @@ export function encodeCompactIdTable(ids, extraStrings = null) {
  */
 export function matchCursorBranchHelperIife(node) {
   if (
+    !node ||
+    typeof node !== 'object' ||
     !ts.isCallExpression(node) ||
     node.arguments.length !== 1 ||
     !ts.isParenthesizedExpression(node.expression) ||
     !ts.isArrowFunction(node.expression.expression)
-  ) {
-    return null;
-  }
+  ) return null;
   const curArg = node.arguments[0];
   if (
     !ts.isCallExpression(curArg) ||
@@ -426,7 +475,7 @@ export function matchCursorBranchHelperIife(node) {
     return null;
   }
   const count = Number(curArg.arguments[0].text);
-  if (count < 2) return null;
+  if (!Number.isInteger(count) || count < 2) return null;
 
   const outerFn = node.expression.expression;
   if (outerFn.parameters.length !== 1 || !ts.isIdentifier(outerFn.parameters[0].name)) return null;
@@ -474,6 +523,7 @@ export function matchCursorBranchHelperIife(node) {
       }
       const op = cond.operatorToken.kind;
       const numVal = Number(cond.right.text);
+      if (!Number.isFinite(numVal)) return null;
       if (op === ts.SyntaxKind.LessThanToken && numVal > 0) {
         args.push(String(numVal));
       } else if (op === ts.SyntaxKind.GreaterThanEqualsToken && numVal > 0) {
@@ -522,6 +572,7 @@ export function matchCursorBranchHelperIife(node) {
               (isPropOf(lhs.left, sName, 'mortgageDebtMan') && isPropOf(lhs.right, sName, 'otherDebtMan')))
           ) {
             const minDebt = Number(cond.right.text);
+            if (!Number.isFinite(minDebt)) return null;
             return { helper: '__ilD', args: minDebt === 0 ? [] : [String(minDebt)] };
           }
         }

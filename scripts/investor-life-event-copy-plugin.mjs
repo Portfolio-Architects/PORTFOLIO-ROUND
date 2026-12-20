@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   collectEligibleDioramaStrings,
   compactDioramaPaletteAst,
+  DIORAMA_BIRTH_STRINGS_FILE_RE,
+  DIORAMA_BIRTH_STRINGS_VIRTUAL_ID,
   DIORAMA_PALETTE_COMPACT_FILE_RE,
   DIORAMA_SHARED_STRINGS_FILE_RE,
   DIORAMA_STRINGS_VIRTUAL_ID,
@@ -19,6 +21,8 @@ import {
   discoverPlayRuntimeProseFiles,
   encodeCompactIdTable,
   INVESTOR_LIFE_PLAY_PROSE_FILE_RE,
+  isExistingDir,
+  isExistingFile,
   scanSequentialTextSites,
   transformPlayRuntimeProseAst,
 } from './investor-life-event-cursor-ast.mjs';
@@ -33,6 +37,7 @@ import {
 
 export {
   compactDioramaPaletteAst,
+  DIORAMA_BIRTH_STRINGS_VIRTUAL_ID,
   DIORAMA_STRINGS_VIRTUAL_ID,
   encodeEventCopyPayload,
   EVENT_STRINGS_VIRTUAL_ID,
@@ -60,7 +65,8 @@ export const MIN_HUB_DECK_PROSE_LENGTH = 8;
 function normalizeAssetUrl(base, assetFileName) {
   const cleanBase = typeof base === 'string' && base.trim().length > 0 ? base.trim() : '/';
   const normalizedBase = cleanBase.endsWith('/') ? cleanBase : `${cleanBase}/`;
-  return `${normalizedBase}${assetFileName.replace(/^\/+/, '')}`;
+  const cleanAsset = typeof assetFileName === 'string' ? assetFileName.replace(/^\/+/, '') : '';
+  return `${normalizedBase}${cleanAsset}`;
 }
 
 const RUNTIME_URL_PLACEHOLDER_RE = /(['"])__INVESTOR_LIFE_EVENT_COPY_URL__\1/;
@@ -69,13 +75,16 @@ const TUNING_IMPORT_RE = /^import\s+rawTuning\s+from\s+['"][^'"]+tuning\.json['"
 const TUNING_EXPR_RE = /rawTuning\s+as\s+unknown\s+as\s+InvestorLifeTuningConfig/;
 
 export function transformTuningRuntimeSource(code, prunedTuningConfig) {
-  if (!prunedTuningConfig) return { code, changed: false };
+  if (typeof code !== 'string' || !prunedTuningConfig) return { code: typeof code === 'string' ? code : '', changed: false };
   if (!TUNING_IMPORT_RE.test(code) || !TUNING_EXPR_RE.test(code)) {
     throw new Error('investor-life-event-copy-externalize: failed to locate rawTuning binding in tuning-runtime.ts');
   }
   const next = code
     .replace(TUNING_IMPORT_RE, '')
-    .replace(TUNING_EXPR_RE, `${JSON.stringify(prunedTuningConfig)} as unknown as InvestorLifeTuningConfig`);
+    .replace(
+      TUNING_EXPR_RE,
+      () => `${JSON.stringify(prunedTuningConfig)} as unknown as InvestorLifeTuningConfig`,
+    );
   return { code: next, changed: next !== code };
 }
 
@@ -85,8 +94,8 @@ export function transformTuningRuntimeSource(code, prunedTuningConfig) {
  * silent shipment of a broken production runtime.
  */
 export function injectEventCopyRuntimeManifest(code, manifest, base = '/') {
-  if (!manifest || manifest.table.length === 0) {
-    return { code, changed: false };
+  if (typeof code !== 'string' || !manifest || !Array.isArray(manifest.table) || manifest.table.length === 0) {
+    return { code: typeof code === 'string' ? code : '', changed: false };
   }
   const resolvedUrl = normalizeAssetUrl(base, manifest.assetFileName);
   const hasUrlPlaceholder = RUNTIME_URL_PLACEHOLDER_RE.test(code);
@@ -97,18 +106,23 @@ export function injectEventCopyRuntimeManifest(code, manifest, base = '/') {
     );
   }
   const next = code
-    .replace(RUNTIME_URL_PLACEHOLDER_RE, JSON.stringify(resolvedUrl))
-    .replace(RUNTIME_COUNT_PLACEHOLDER_RE, String(manifest.table.length));
+    .replace(RUNTIME_URL_PLACEHOLDER_RE, () => JSON.stringify(resolvedUrl))
+    .replace(RUNTIME_COUNT_PLACEHOLDER_RE, () => String(manifest.table.length));
   return { code: next, changed: next !== code };
 }
 
+function escapeRegexCharClass(chars) {
+  return String(chars).replace(/[\\\]^/-]/g, '\\$&');
+}
+
 export function discoverInvestorLifeEventFiles(investorLifeDir) {
-  if (!fs.existsSync(investorLifeDir)) return [];
+  if (!isExistingDir(investorLifeDir)) return [];
   return fs
     .readdirSync(investorLifeDir)
     .filter((name) => /^(?:events-|opening-events-)[^/]+\.ts$/.test(name))
     .sort()
-    .map((name) => path.join(investorLifeDir, name));
+    .map((name) => path.join(investorLifeDir, name))
+    .filter((fp) => isExistingFile(fp));
 }
 
 /**
@@ -138,10 +152,12 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     return true;
   };
 
-  const dataDir = path.resolve(investorLifeDir, '../../data/investor-life');
+  const hasDir = typeof investorLifeDir === 'string' && investorLifeDir.length > 0;
+  const dataDir = hasDir ? path.resolve(investorLifeDir, '../../data/investor-life') : '';
   const readJsonIfExists = (name) => {
+    if (!dataDir) return null;
     const p = path.join(dataDir, name);
-    return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf-8')) : null;
+    return isExistingFile(p) ? JSON.parse(fs.readFileSync(p, 'utf-8')) : null;
   };
   const rawTuning = readJsonIfExists('tuning.json');
   const eventWeightOverrides =
@@ -207,7 +223,7 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
   }
 
   const registerExtraProse = (filePath, minLength) => {
-    if (!fs.existsSync(filePath)) return 0;
+    if (!isExistingFile(filePath)) return 0;
     fileBaseOffsets.set(path.basename(filePath), table.length);
     const res = transformPlayRuntimeProseAst(fs.readFileSync(filePath, 'utf-8'), filePath, {
       table,
@@ -219,29 +235,40 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
   };
   let totalPlayProseExtracted = 0;
   for (const filePath of playProseFiles) totalPlayProseExtracted += registerExtraProse(filePath);
-  registerExtraProse(path.join(investorLifeDir, 'hub-deck-decorations.ts'), MIN_HUB_DECK_PROSE_LENGTH);
-  registerExtraProse(path.join(investorLifeDir, 'choice-helpers.ts'));
+  if (hasDir) {
+    registerExtraProse(path.join(investorLifeDir, 'hub-deck-decorations.ts'), MIN_HUB_DECK_PROSE_LENGTH);
+    registerExtraProse(path.join(investorLifeDir, 'choice-helpers.ts'));
+  }
 
   const eventStrings = [...eventStrCounts.entries()]
     .filter(([str, cnt]) => cnt >= 3 && cnt * (str.length - 4) > str.length + 4)
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([str]) => str);
   const eventStringsMap = new Map(eventStrings.map((str, i) => [str, i]));
 
   const dioramaStrCounts = new Map();
-  if (fs.existsSync(investorLifeDir)) {
+  const dioramaBirthStrCounts = new Map();
+  if (isExistingDir(investorLifeDir)) {
     for (const name of fs.readdirSync(investorLifeDir).sort()) {
       const fp = path.join(investorLifeDir, name);
-      if (DIORAMA_SHARED_STRINGS_FILE_RE.test(fp.replace(/\\/g, '/'))) {
+      if (!isExistingFile(fp)) continue;
+      const cleanFp = fp.replace(/\\/g, '/');
+      if (DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanFp)) {
         collectEligibleDioramaStrings(fs.readFileSync(fp, 'utf-8'), fp, dioramaStrCounts);
+      } else if (DIORAMA_BIRTH_STRINGS_FILE_RE.test(cleanFp)) {
+        collectEligibleDioramaStrings(fs.readFileSync(fp, 'utf-8'), fp, dioramaBirthStrCounts);
       }
     }
   }
-  const dioramaStrings = [...dioramaStrCounts.entries()]
-    .filter(([str, cnt]) => cnt >= 3 && cnt * (str.length - 4) > str.length + 4)
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .map(([str]) => str);
+  const rankSharedStrings = (countsMap) =>
+    [...countsMap.entries()]
+      .filter(([str, cnt]) => cnt >= 3 && cnt * (str.length - 4) > str.length + 4)
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([str]) => str);
+  const dioramaStrings = rankSharedStrings(dioramaStrCounts);
   const dioramaStringsMap = new Map(dioramaStrings.map((str, i) => [str, i]));
+  const dioramaBirthStrings = rankSharedStrings(dioramaBirthStrCounts);
+  const dioramaBirthStringsMap = new Map(dioramaBirthStrings.map((str, i) => [str, i]));
 
   const jsonSource = encodeEventCopyPayload(table);
   const hash = crypto.createHash('sha256').update(jsonSource).digest('hex').slice(0, 8);
@@ -273,6 +300,8 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
     eventStringsMap,
     dioramaStrings,
     dioramaStringsMap,
+    dioramaBirthStrings,
+    dioramaBirthStringsMap,
     eventWeightOverrides,
     foldedWeightIds,
     prunedTuningConfig,
@@ -300,7 +329,8 @@ export function buildInvestorLifeEventCopyManifest(investorLifeDir) {
  * Strictly inactive in SSR builds, `astro dev`, Vitest, and Node CLI.
  */
 export function investorLifeEventCopyPlugin(options = {}) {
-  const explicitInvestorLifeDir = options.investorLifeDir ?? null;
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const explicitInvestorLifeDir = safeOptions.investorLifeDir ?? null;
   let resolvedInvestorLifeDir =
     explicitInvestorLifeDir ?? path.resolve(process.cwd(), 'src/lib/investor-life');
   let resolvedBase = '/';
@@ -335,7 +365,13 @@ export function investorLifeEventCopyPlugin(options = {}) {
       manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
     },
     resolveId(id) {
-      if (id === EVENT_STRINGS_VIRTUAL_ID || id === DIORAMA_STRINGS_VIRTUAL_ID) return id;
+      if (
+        id === EVENT_STRINGS_VIRTUAL_ID ||
+        id === DIORAMA_STRINGS_VIRTUAL_ID ||
+        id === DIORAMA_BIRTH_STRINGS_VIRTUAL_ID
+      ) {
+        return id;
+      }
       return null;
     },
     load(id) {
@@ -343,7 +379,17 @@ export function investorLifeEventCopyPlugin(options = {}) {
         if (!manifest) {
           manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
         }
-        return `export const __ilDs = ${JSON.stringify(manifest.dioramaStrings.join(' '))}.split(' ');`;
+        return manifest.dioramaStrings.length === 0
+          ? 'export const __ilDs = [];'
+          : `export const __ilDs = ${JSON.stringify(manifest.dioramaStrings.join(' '))}.split(' ');`;
+      }
+      if (id === DIORAMA_BIRTH_STRINGS_VIRTUAL_ID) {
+        if (!manifest) {
+          manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
+        }
+        return manifest.dioramaBirthStrings.length === 0
+          ? 'export const __ilDb = [];'
+          : `export const __ilDb = ${JSON.stringify(manifest.dioramaBirthStrings.join(' '))}.split(' ');`;
       }
       if (id === EVENT_STRINGS_VIRTUAL_ID) {
         if (!manifest) {
@@ -354,14 +400,26 @@ export function investorLifeEventCopyPlugin(options = {}) {
           manifest.eventStrings,
         );
         if (dict.length === 0) {
-          return `export const __ilS = ${JSON.stringify(manifest.eventStrings.join(' '))}.split(' ');\nexport const __ilI = ${JSON.stringify(manifest.eventIds.join(' '))}.split(' ');`;
+          const sExpr =
+            manifest.eventStrings.length === 0
+              ? '[]'
+              : `${JSON.stringify(manifest.eventStrings.join(' '))}.split(' ')`;
+          const iExpr =
+            manifest.eventIds.length === 0
+              ? '[]'
+              : `${JSON.stringify(manifest.eventIds.join(' '))}.split(' ')`;
+          return `export const __ilS = ${sExpr};\nexport const __ilI = ${iExpr};`;
         }
-        return `const __d = ${JSON.stringify(dict.join(' '))}.split(' ');\nconst __u = (s) => s.replace(/[!#$%&'()*+,.;<=>?@[\\]^\`{|}~]/g, (c) => __d[${JSON.stringify(codes)}.indexOf(c)]).split(' ');\nexport const __ilS = __u(${JSON.stringify(encodedExtra)});\nexport const __ilI = __u(${JSON.stringify(encoded)});`;
+        const sExpr =
+          manifest.eventStrings.length === 0 ? '[]' : `__u(${JSON.stringify(encodedExtra)})`;
+        const iExpr = manifest.eventIds.length === 0 ? '[]' : `__u(${JSON.stringify(encoded)})`;
+        const codeClass = escapeRegexCharClass(codes);
+        return `const __d = ${JSON.stringify(dict.join(' '))}.split(' ');\nconst __u = (s) => s.replace(/[${codeClass}]/g, (c) => __d[${JSON.stringify(codes)}.indexOf(c)]).split(' ');\nexport const __ilS = ${sExpr};\nexport const __ilI = ${iExpr};`;
       }
       return null;
     },
     transform(code, id, transformOptions) {
-      if (!isBuildCommand || isSsrContext(this, transformOptions)) return null;
+      if (!isBuildCommand || isSsrContext(this, transformOptions) || typeof code !== 'string' || typeof id !== 'string') return null;
       if (!manifest) {
         manifest = buildInvestorLifeEventCopyManifest(resolvedInvestorLifeDir);
       }
@@ -414,15 +472,38 @@ export function investorLifeEventCopyPlugin(options = {}) {
             changed = true;
           }
         }
+        if (DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanId)) {
+          const dioRes = compactDioramaPaletteAst(nextCode, cleanId, {
+            compactPalette: DIORAMA_PALETTE_COMPACT_FILE_RE.test(cleanId),
+            sharedStringsMap: manifest.dioramaStringsMap,
+            sharedStringsVirtualId: DIORAMA_STRINGS_VIRTUAL_ID,
+          });
+          if (dioRes.changed) {
+            nextCode = dioRes.code;
+            changed = true;
+          }
+        }
         if (!changed) return null;
         return { code: nextCode, map: null };
       }
 
-      if (DIORAMA_PALETTE_COMPACT_FILE_RE.test(cleanId)) {
+      if (
+        DIORAMA_PALETTE_COMPACT_FILE_RE.test(cleanId) ||
+        DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanId) ||
+        DIORAMA_BIRTH_STRINGS_FILE_RE.test(cleanId)
+      ) {
+        const isStageShared = DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanId);
+        const isBirthShared = DIORAMA_BIRTH_STRINGS_FILE_RE.test(cleanId);
         const res = compactDioramaPaletteAst(code, cleanId, {
-          sharedStringsMap: DIORAMA_SHARED_STRINGS_FILE_RE.test(cleanId)
+          compactPalette: DIORAMA_PALETTE_COMPACT_FILE_RE.test(cleanId),
+          sharedStringsMap: isStageShared
             ? manifest.dioramaStringsMap
-            : null,
+            : isBirthShared
+              ? manifest.dioramaBirthStringsMap
+              : null,
+          sharedStringsVirtualId: isBirthShared
+            ? DIORAMA_BIRTH_STRINGS_VIRTUAL_ID
+            : DIORAMA_STRINGS_VIRTUAL_ID,
         });
         if (!res.changed) return null;
         return { code: res.code, map: null };

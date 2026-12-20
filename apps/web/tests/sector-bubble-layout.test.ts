@@ -3,12 +3,16 @@ import {
   BUBBLE_LENS_CX,
   BUBBLE_LENS_CY,
   BUBBLE_LENS_INNER_RADIUS,
+  buildRankedSectorRows,
   computeCircularBubbleLayout,
+  findSectorFlowExtremes,
+  findSectorPeExtremes,
   formatBubbleSectorLabel,
   formatValuationBubbleSubLabel,
   resolveSectorBubbleTone,
   resolveValuationBubbleTone,
 } from '../src/lib/sector-bubble-layout.js';
+import type { SectorFlowItem } from '../src/lib/sector-flow.js';
 
 describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () => {
   it('maps sector returns to 7 editorial intensity levels cleanly', () => {
@@ -116,5 +120,202 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
         expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r + 1.5);
       }
     }
+  });
+
+  it('ranks sector rows by dollar volume or PER and identifies flow/valuation extremes', () => {
+    const makeItem = (
+      ticker: string,
+      dollarVolume: number,
+      returnPct: number,
+      forwardPe: number,
+    ): SectorFlowItem => ({
+      ticker,
+      label: ticker,
+      colorHex: '#000',
+      sectorCode: 'semiconductor_ai',
+      price: 100,
+      priceDisplay: '$100.00',
+      asOf: '2026-12-01',
+      periods: {
+        '1d': {
+          returnPct,
+          returnDisplay: `${returnPct >= 0 ? '+' : ''}${returnPct.toFixed(2)}%`,
+          direction: returnPct > 0 ? 'up' : returnPct < 0 ? 'down' : 'flat',
+          dollarVolume,
+          dollarVolumeDisplay: `$${dollarVolume}`,
+          sharePct: 10,
+        },
+        '1w': {
+          returnPct,
+          returnDisplay: `${returnPct}%`,
+          direction: 'flat',
+          dollarVolume,
+          dollarVolumeDisplay: `$${dollarVolume}`,
+          sharePct: 10,
+        },
+        '1m': {
+          returnPct,
+          returnDisplay: `${returnPct}%`,
+          direction: 'flat',
+          dollarVolume,
+          dollarVolumeDisplay: `$${dollarVolume}`,
+          sharePct: 10,
+        },
+      },
+      valuation: {
+        forwardPe,
+        trailingPe: forwardPe + 2,
+        forwardPeDisplay: `${forwardPe.toFixed(1)}x`,
+        trailingPeDisplay: `${(forwardPe + 2).toFixed(1)}x`,
+        asOfDate: '2026-12-01',
+      },
+    });
+
+    const flowByTicker = new Map<string, SectorFlowItem>([
+      ['XLK', makeItem('XLK', 5_000_000, 2.4, 28.5)],
+      ['XLF', makeItem('XLF', 8_000_000, -1.3, 14.2)],
+      ['XLE', makeItem('XLE', 3_000_000, 0.8, 12.1)],
+    ]);
+
+    const flowRows = buildRankedSectorRows({
+      flowByTicker,
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'flow',
+    });
+    expect(flowRows[0]?.ticker).toBe('XLF');
+    expect(flowRows[1]?.ticker).toBe('XLK');
+    const flowExtremes = findSectorFlowExtremes(flowRows, true);
+    expect(flowExtremes.topGainer?.ticker).toBe('XLK');
+    expect(flowExtremes.topLoser?.ticker).toBe('XLF');
+
+    const perRows = buildRankedSectorRows({
+      flowByTicker,
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'per',
+    });
+    expect(perRows[0]?.ticker).toBe('XLK');
+    const peExtremes = findSectorPeExtremes(perRows, true);
+    expect(peExtremes.highestPeRow?.ticker).toBe('XLK');
+    expect(peExtremes.lowestPeRow?.ticker).toBe('XLE');
+    expect(peExtremes.maxPrimaryPe).toBe(28.5);
+  });
+
+  it('hardens bubble layout options and NaN forwardPe/volume sorting (RSI Cycle 43)', () => {
+    const nodes = computeCircularBubbleLayout(
+      [
+        { id: 'XLK', weight: Number.NaN },
+        { id: 'XLF', weight: 100 },
+        { id: 'XLE', weight: -50 },
+      ],
+      {
+        cx: Number.NaN,
+        cy: Number.POSITIVE_INFINITY,
+        innerRadius: -10,
+        inset: 999,
+        minR: 60,
+        maxR: 20,
+      },
+    );
+    expect(nodes).toHaveLength(3);
+    for (const n of nodes) {
+      expect(Number.isFinite(n.x)).toBe(true);
+      expect(Number.isFinite(n.y)).toBe(true);
+      expect(Number.isFinite(n.r) && n.r > 0).toBe(true);
+    }
+
+    const nanPeItem: SectorFlowItem = {
+      ticker: 'XLK',
+      label: '기술',
+      colorHex: '#2B5CE6',
+      sectorCode: 'semiconductor_ai',
+      price: 100,
+      priceDisplay: '$100.00',
+      asOf: '2026-12-01',
+      periods: {
+        '1d': {
+          returnPct: Number.NaN,
+          returnDisplay: '0.0%',
+          direction: 'flat',
+          dollarVolume: Number.NaN,
+          dollarVolumeDisplay: '$0',
+          sharePct: 0,
+        },
+        '1w': {
+          returnPct: 0,
+          returnDisplay: '0.0%',
+          direction: 'flat',
+          dollarVolume: 0,
+          dollarVolumeDisplay: '$0',
+          sharePct: 0,
+        },
+        '1m': {
+          returnPct: 0,
+          returnDisplay: '0.0%',
+          direction: 'flat',
+          dollarVolume: 0,
+          dollarVolumeDisplay: '$0',
+          sharePct: 0,
+        },
+      },
+      valuation: {
+        forwardPe: Number.NaN,
+        trailingPe: 21.5,
+        forwardPeDisplay: null,
+        trailingPeDisplay: '21.5x',
+        asOfDate: '2026-12-01',
+      },
+    };
+    const perRows = buildRankedSectorRows({
+      flowByTicker: new Map([['XLK', nanPeItem]]),
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'per',
+    });
+    expect(perRows[0]?.ticker).toBe('XLK');
+    const extremes = findSectorPeExtremes(perRows, true);
+    expect(extremes.highestPeRow?.ticker).toBe('XLK');
+    expect(extremes.maxPrimaryPe).toBe(21.5);
+
+    // Small container innerRadius must scale radii inside usableR instead of clamping at hardcoded 25px (RSI Cycle 61)
+    const compactNodes = computeCircularBubbleLayout(
+      [
+        { id: 'XLK', weight: 100 },
+        { id: 'XLF', weight: 100 },
+        { id: 'XLE', weight: 100 },
+        { id: 'XLV', weight: 100 },
+      ],
+      { innerRadius: 20, inset: 2, minR: 5, maxR: 15 },
+    );
+    expect(compactNodes).toHaveLength(4);
+    for (const n of compactNodes) {
+      expect(n.r).toBeLessThanOrEqual(18);
+    }
+
+    // Extreme finite weights (1e308) scale without overflowing totalWeight to Infinity (RSI Cycle 81)
+    const extremeNodes = computeCircularBubbleLayout([
+      { id: 'XLK', weight: 1e308 },
+      { id: 'XLF', weight: 1e308 },
+      { id: 'XLE', weight: 5e307 },
+    ]);
+    expect(extremeNodes).toHaveLength(3);
+    expect(extremeNodes[0]!.r).toBeGreaterThan(extremeNodes[2]!.r);
+    expect(Math.abs(extremeNodes[0]!.r - extremeNodes[1]!.r)).toBeLessThanOrEqual(0.2);
+
+    // Cycle 105: non-array & nullish item guards + zero -0 coordinate normalization
+    expect(computeCircularBubbleLayout(null as unknown as never)).toEqual([]);
+    const originNodes = computeCircularBubbleLayout([{ id: 'XLK', weight: 100 }], {
+      cx: 0,
+      cy: 0,
+      innerRadius: 60,
+    });
+    expect(originNodes).toHaveLength(1);
+    expect(Object.is(originNodes[0]!.x, -0)).toBe(false);
+    expect(Object.is(originNodes[0]!.y, -0)).toBe(false);
+    expect(findSectorPeExtremes(null as unknown as never, true).maxPrimaryPe).toBe(0);
   });
 });

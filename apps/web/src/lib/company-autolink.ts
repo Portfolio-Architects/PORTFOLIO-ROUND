@@ -10,6 +10,8 @@
  * - Case-insensitive acronym collisions (`ms`, `INTEL`, `CAT` inside `CATL`)
  */
 
+import { escapeHtmlAttr } from './markdown-chart-types.js';
+
 export interface LinkableCompany {
   id: string;
   market: 'US' | 'KR' | 'GLOBAL';
@@ -131,15 +133,10 @@ const LEFT_WORD_CHAR_RE = /[A-Za-z0-9_가-힣]/;
 const ASCII_WORD_CHAR_RE = /[A-Za-z0-9_]/;
 const HANGUL_CHAR_RE = /[가-힣]/;
 const PURE_ASCII_TERM_RE = /^[A-Za-z0-9 .&+-]+$/;
-
-function escapeHtmlAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
+const LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE_GLOBAL_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -149,7 +146,11 @@ export function buildCompanyProfileHref(
   market: 'US' | 'KR' | 'GLOBAL',
   ticker: string,
 ): string {
-  return `/companies/${market.toLowerCase()}/${encodeURIComponent(ticker.trim())}`;
+  const normalizedMarket = typeof market === 'string' ? market.trim().toUpperCase() : '';
+  const safeMarket = VALID_MARKETS.has(normalizedMarket) ? normalizedMarket.toLowerCase() : 'global';
+  const safeTicker =
+    typeof ticker === 'string' ? ticker.trim().replace(LONE_SURROGATE_GLOBAL_RE, '') : '';
+  return `/companies/${safeMarket}/${encodeURIComponent(safeTicker)}`;
 }
 
 export function parseCompanyAliasesJson(raw: unknown): string[] {
@@ -170,7 +171,9 @@ interface CompiledTerm {
   term: string;
   key: string;
   caseSensitive: boolean;
-  company: LinkableCompany;
+  isPrimary: boolean;
+  nameKo: string;
+  tvSymbol: string;
   href: string;
   priority: number;
 }
@@ -216,25 +219,39 @@ function compileCompanyMatcher(companies: readonly LinkableCompany[]): CompiledM
 
   for (const company of companies) {
     if (!company || !VALID_MARKETS.has(company.market)) continue;
-    const ticker = (company.ticker ?? '').trim();
-    const tvSymbol = (company.tvSymbol ?? '').trim();
-    const nameKo = (company.nameKo ?? '').trim();
-    if (!ticker || !tvSymbol || !nameKo) continue;
+    const ticker = typeof company.ticker === 'string' ? company.ticker.trim() : '';
+    const tvSymbol = typeof company.tvSymbol === 'string' ? company.tvSymbol.trim() : '';
+    const nameKo = typeof company.nameKo === 'string' ? company.nameKo.trim() : '';
+    if (
+      !ticker ||
+      ticker === '.' ||
+      ticker === '..' ||
+      /[\p{Cc}\s/\\]/u.test(ticker) ||
+      LONE_SURROGATE_RE.test(ticker) ||
+      !tvSymbol ||
+      !nameKo
+    ) {
+      continue;
+    }
 
     const href = buildCompanyProfileHref(company.market, ticker);
-    const priority = company.priority ?? 1;
+    const priority =
+      typeof company.priority === 'number' && Number.isFinite(company.priority)
+        ? company.priority
+        : 1;
 
     const rawCandidates: Array<{ term: string; isPrimary: boolean }> = [
       { term: nameKo, isPrimary: true },
     ];
 
-    const nameEn = (company.nameEn ?? '').trim();
+    const nameEn = typeof company.nameEn === 'string' ? company.nameEn.trim() : '';
     if (nameEn.length >= 3) {
       rawCandidates.push({ term: nameEn, isPrimary: false });
     }
 
     if (Array.isArray(company.aliases)) {
       for (const alias of company.aliases) {
+        if (typeof alias !== 'string') continue;
         const cleaned = alias.trim();
         if (cleaned) {
           rawCandidates.push({ term: cleaned, isPrimary: false });
@@ -252,13 +269,15 @@ function compileCompanyMatcher(companies: readonly LinkableCompany[]): CompiledM
       if (
         !existing ||
         priority > existing.priority ||
-        (priority === existing.priority && candidate.isPrimary && existing.company.id !== company.id)
+        (priority === existing.priority && candidate.isPrimary && !existing.isPrimary)
       ) {
         byTermKey.set(key, {
           term,
           key,
           caseSensitive,
-          company,
+          isPrimary: candidate.isPrimary,
+          nameKo,
+          tvSymbol,
           href,
           priority,
         });
@@ -271,7 +290,8 @@ function compileCompanyMatcher(companies: readonly LinkableCompany[]): CompiledM
   // Longest term first guarantees greedy longest-match precedence (e.g. `무라타 제작소` > `무라타`)
   const terms = Array.from(byTermKey.values()).sort((a, b) => {
     if (b.term.length !== a.term.length) return b.term.length - a.term.length;
-    return b.priority - a.priority;
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    return a.key.localeCompare(b.key);
   });
 
   const exactMap = new Map<string, CompiledTerm>();
@@ -364,11 +384,11 @@ function linkPlainTextChunk(text: string, matcher: CompiledMatcher): string {
       result += text.slice(cursor, start);
     }
 
-    const title = `${compiled.company.nameKo} (${compiled.company.tvSymbol}) 기업 소개 보기`;
+    const title = `${compiled.nameKo} (${compiled.tvSymbol}) 기업 소개 보기`;
     result +=
       `<a href="${escapeHtmlAttr(compiled.href)}"` +
       ` class="company-inline-link"` +
-      ` data-company-inline-link="${escapeHtmlAttr(compiled.company.tvSymbol)}"` +
+      ` data-company-inline-link="${escapeHtmlAttr(compiled.tvSymbol)}"` +
       ` title="${escapeHtmlAttr(title)}"` +
       ` draggable="false">${matched}</a>`;
 
@@ -406,11 +426,13 @@ export function linkCompaniesInHtml(
   html: string,
   companies: readonly LinkableCompany[],
 ): string {
-  if (!html || companies.length === 0) return html;
+  if (typeof html !== 'string') return '';
+  if (!html || !Array.isArray(companies) || companies.length === 0) return html;
   const matcher = compileCompanyMatcher(companies);
   if (!matcher) return html;
 
-  const tokenRe = /(<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>|<!--[\s\S]*?-->)|([^<]+)/g;
+  const tokenRe =
+    /(<\/?([a-zA-Z][a-zA-Z0-9-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*>|<!--[\s\S]*?(?:-->|$))|([^<]+|<)/g;
   let output = '';
   let skipDepth = 0;
 
@@ -426,7 +448,8 @@ export function linkCompaniesInHtml(
         const tag = tagNameRaw.toLowerCase();
         if (SKIP_LINK_TAGS.has(tag) && !VOID_HTML_TAGS.has(tag)) {
           const isClosing = tagToken.startsWith('</');
-          const isSelfClosing = tagToken.endsWith('/>');
+          // In HTML5, `/>` only self-closes foreign elements like <svg/>; non-void HTML tags like <a/> stay open
+          const isSelfClosing = tag === 'svg' && tagToken.endsWith('/>');
           if (isClosing) {
             skipDepth = Math.max(0, skipDepth - 1);
           } else if (!isSelfClosing) {

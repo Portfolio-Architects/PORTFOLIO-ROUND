@@ -1038,7 +1038,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '우편저금과 은행 통장에 안전하게 저축해 두기',
         detail: '보관 걱정은 없지만 물가 변동에 약합니다.',
         effect: {
-          statsDelta: { health: 6, happiness: 6, literacy: 3 },
+          statsDelta: { health: 7, happiness: 6, literacy: 4 },
           investDepthDelta: 0,
           addFlags: ['safety_first'],
           outcomeText: '도둑 맞을 걱정 없는 통장에 넣어 두고 마음을 편히 가졌습니다.',
@@ -1064,8 +1064,8 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         label: '재산 불리기보다 집안 식구들 배움과 건강에 쓰기',
         detail: '사람에게 투자하는 선택입니다.',
         effect: (state) => ({
-          cashDeltaMan: -Math.min(state.cashMan, 350),
-          statsDelta: { happiness: 7, health: 4, career: 2 },
+          cashDeltaMan: -Math.min(state.cashMan, 300),
+          statsDelta: { happiness: 9, health: 5, career: 3 },
           investDepthDelta: -1,
           outcomeText: '금붙이보다 가족의 배움과 건강을 먼저 챙기며 마음이 풍족해졌습니다.',
         }),
@@ -1638,7 +1638,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
           setCareer: 'conglomerate',
           setCareerTitle: '수출 무역 직원',
           incomeDeltaMan: 560,
-          statsDelta: { career: 9, literacy: 4, health: -2 },
+          statsDelta: { career: 8, literacy: 3, health: -2 },
           investDepthDelta: 3,
           milestoneTag: '수출 산업화 합류',
           rippleLabel: '경제개발 계획 초기 수출 일터에 합류함',
@@ -1651,7 +1651,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '높아지는 금리 속에서 원금을 지킵니다.',
         effect: {
           setAllocation: { cashPct: 65, krStockPct: 15, usStockPct: 20, highRiskPct: 0 },
-          statsDelta: { literacy: 5, health: 4, happiness: 4 },
+          statsDelta: { literacy: 8, health: 6, happiness: 6 },
           investDepthDelta: 1,
           outcomeText: '투기 광풍에 휩쓸리지 않고 은행 적금으로 차근차근 목돈을 불렸습니다.',
         },
@@ -1666,7 +1666,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
             ? {
                 cashDeltaMan: -buy,
                 krStockDeltaMan: buy,
-                statsDelta: { literacy: 7, happiness: 4 },
+                statsDelta: { literacy: 9, happiness: 5, career: 2 },
                 investDepthDelta: 5,
                 outcomeText: '도시가 커지는 방향을 살펴 외곽 터전에 미리 자금을 묻어 두었습니다.',
               }
@@ -2397,7 +2397,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '살림은 빠듯해지지만 가족의 미래와 보람이 큽니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 550),
-          statsDelta: { happiness: 11, health: -2, career: 2 },
+          statsDelta: { happiness: 10, health: -2, career: 1 },
           investDepthDelta: 0,
           addFlags: ['family_care_pillar'],
           rippleLabel: '어려운 살림에도 가족 학비를 끝까지 뒷바라지함',
@@ -2410,7 +2410,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '가계와 자립심의 균형을 맞춥니다.',
         effect: (state) => ({
           cashDeltaMan: -Math.min(state.cashMan, 260),
-          statsDelta: { literacy: 5, happiness: 6, career: 3 },
+          statsDelta: { literacy: 6, happiness: 7, career: 4, health: 1 },
           investDepthDelta: 1,
           outcomeText: '함께 힘을 모아 학업을 마쳤고 식구도 스스로 일어서는 힘을 길렀습니다.',
         }),
@@ -2431,7 +2431,7 @@ export const HISTORIC_ERA_EVENTS: readonly LifeEventDefinition[] = [
         detail: '고되지만 두 마리 토끼를 잡으려 합니다.',
         effect: {
           incomeDeltaMan: 340,
-          statsDelta: { career: 6, health: -4, happiness: 4 },
+          statsDelta: { career: 8, health: -2, happiness: 5, literacy: 2 },
           investDepthDelta: 1,
           outcomeText: '밤늦게까지 일손을 놓지 않고 학비와 비상금을 모두 지켜냈습니다.',
         },

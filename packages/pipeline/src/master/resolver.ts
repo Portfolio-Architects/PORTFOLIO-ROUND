@@ -3,6 +3,7 @@ import type { MasterCompanySeed } from './contextual-seeds.js';
 import { CONTEXTUAL_ENTITY_SEEDS, CURATED_LISTED_STOCK_SEEDS } from './contextual-seeds.js';
 
 export function normalizeCompanyLookupKey(raw: string): string {
+  if (typeof raw !== 'string') return '';
   return raw
     .normalize('NFKC')
     .toLowerCase()
@@ -12,8 +13,17 @@ export function normalizeCompanyLookupKey(raw: string): string {
     .trim();
 }
 
+function normalizeExchangeSymbol(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.normalize('NFKC').replace(/\p{Cc}/gu, '').trim().toUpperCase();
+  if (cleaned.startsWith('TYO:')) return `TSE:${cleaned.slice(4)}`;
+  if (cleaned.startsWith('XETRA:')) return `XETR:${cleaned.slice(6)}`;
+  return cleaned;
+}
+
 export function normalizeTicker(raw: string): string {
-  const cleaned = raw.trim().toUpperCase();
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.normalize('NFKC').replace(/\p{Cc}/gu, '').trim().toUpperCase();
   const afterColon = cleaned.includes(':') ? cleaned.split(':').pop() ?? cleaned : cleaned;
   const withoutExchangeSuffix = afterColon
     .replace(/\.(KS|KQ|T|TW|TWO|HK|SS|SZ|PA|SR|AS|DE|L|CO|SW|TO)$/i, '')
@@ -41,8 +51,12 @@ export class CompanyResolver {
   private readonly list: MasterCompanySeed[] = [];
 
   constructor(companies: readonly MasterCompanySeed[]) {
-    for (const c of companies) {
-      this.add(c);
+    if (Array.isArray(companies)) {
+      for (const c of companies) {
+        if (c && typeof c === 'object') {
+          this.add(c);
+        }
+      }
     }
   }
 
@@ -60,11 +74,11 @@ export class CompanyResolver {
       if (!this.byBareTicker.has(normTicker)) {
         this.byBareTicker.set(normTicker, company);
       }
-      this.byTvSymbol.set(company.tvSymbol.toUpperCase(), company);
+      this.byTvSymbol.set(normalizeExchangeSymbol(company.tvSymbol), company);
 
       // Register home-exchange alias tickers so NYSE/NASDAQ ADR takes precedence automatically
-      for (const rawAlias of company.aliasTickers ?? []) {
-        const upperAlias = rawAlias.trim().toUpperCase();
+      for (const rawAlias of Array.isArray(company.aliasTickers) ? company.aliasTickers : []) {
+        const upperAlias = normalizeExchangeSymbol(rawAlias);
         if (upperAlias && !this.byTvSymbol.has(upperAlias)) {
           this.byTvSymbol.set(upperAlias, company);
         }
@@ -75,7 +89,11 @@ export class CompanyResolver {
       }
     }
 
-    const keys = [company.nameKo, company.nameEn, ...company.aliases];
+    const keys = [
+      company.nameKo,
+      company.nameEn,
+      ...(Array.isArray(company.aliases) ? company.aliases : []),
+    ];
     for (const k of keys) {
       const normalized = normalizeCompanyLookupKey(k);
       if ((normalized.length >= 2 || /[\uAC00-\uD7A3]/.test(normalized)) && !this.byNameKey.has(normalized)) {
@@ -97,9 +115,10 @@ export class CompanyResolver {
    * Rejects fabricated tickers and never promotes a contextual_entity to listed_stock.
    */
   resolveListedStock(query: ResolveQuery): MasterCompanySeed | null {
-    const rawTicker = query.ticker?.trim() ?? '';
+    if (!query) return null;
+    const rawTicker = typeof query.ticker === 'string' ? query.ticker.trim() : '';
     if (rawTicker) {
-      const upper = rawTicker.toUpperCase();
+      const upper = normalizeExchangeSymbol(rawTicker);
       if (this.byTvSymbol.has(upper)) {
         const hit = this.byTvSymbol.get(upper)!;
         return hit.entityType === 'listed_stock' ? hit : null;
@@ -137,6 +156,7 @@ export class CompanyResolver {
    * or safely synthesizes a normalized contextual record (always ticker=null, tvSymbol=null).
    */
   resolveContextualEntity(query: { nameKo: string; nameEn?: string }): MasterCompanySeed | null {
+    if (!query || typeof query !== 'object') return null;
     for (const name of [query.nameKo, query.nameEn]) {
       if (!name) continue;
       const hit = this.byNameKey.get(normalizeCompanyLookupKey(name));
@@ -151,9 +171,10 @@ export class CompanyResolver {
    * General search helper across ticker, Korean name, English name, and aliases.
    */
   resolveAny(input: string): MasterCompanySeed | null {
+    if (typeof input !== 'string') return null;
     const trimmed = input.trim();
     if (!trimmed) return null;
-    const upper = trimmed.toUpperCase();
+    const upper = normalizeExchangeSymbol(trimmed);
     if (this.byTvSymbol.has(upper)) return this.byTvSymbol.get(upper)!;
     const normTicker = normalizeTicker(trimmed);
     if (this.byBareTicker.has(normTicker)) return this.byBareTicker.get(normTicker)!;

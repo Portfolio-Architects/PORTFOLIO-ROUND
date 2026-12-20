@@ -17,7 +17,9 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 function round2(val: number): number {
-  return Number(val.toFixed(2));
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(val.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 function inferDomainFromPaths(paths: readonly string[]): AppDomainId {
@@ -401,7 +403,10 @@ export function extractEngineeringBottlenecks(input: {
   } else if (pipeRsi?.reportPresent) {
     const minPipeFloor = budgets.rsi.minPipelineHealthScore ?? 85;
     const maxPipeAge = budgets.rsi.maxPipelineReportAgeDays ?? 14;
-    if (pipeRsi.healthScore !== null && pipeRsi.healthScore < minPipeFloor) {
+    if (
+      pipeRsi.healthScore !== null &&
+      (!Number.isFinite(pipeRsi.healthScore) || pipeRsi.healthScore < minPipeFloor)
+    ) {
       items.push({
         id: 'rsi_pipeline_health_below_budget',
         domain: 'pipeline',
@@ -420,7 +425,10 @@ export function extractEngineeringBottlenecks(input: {
         ],
       });
     }
-    if (pipeRsi.ageDays !== null && pipeRsi.ageDays > maxPipeAge) {
+    if (
+      pipeRsi.ageDays !== null &&
+      (!Number.isFinite(pipeRsi.ageDays) || pipeRsi.ageDays > maxPipeAge)
+    ) {
       items.push({
         id: 'rsi_pipeline_report_stale',
         domain: 'pipeline',
@@ -517,7 +525,8 @@ export function extractEngineeringBottlenecks(input: {
       domain: 'infra_security',
       axis: 'rsi_operations',
       severity:
-        prodProbe.availabilityPct !== null && prodProbe.availabilityPct < 90
+        prodProbe.availabilityPct !== null &&
+        (!Number.isFinite(prodProbe.availabilityPct) || prodProbe.availabilityPct < 90)
           ? 'critical'
           : 'high',
       impactScore: 90,

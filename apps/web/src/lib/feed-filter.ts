@@ -118,10 +118,11 @@ function itemMatchesMarket(item: UnifiedFeedItem, market: FeedMarketFilter): boo
     if (item.marketScope === 'US_KR') return true;
     return item.marketScope === market;
   }
+  const companies = Array.isArray(item.companies) ? item.companies : [];
   if (market === 'GLOBAL') {
-    return item.sectorCode === 'macro_shift' || item.companies.length === 0;
+    return item.sectorCode === 'macro_shift' || companies.length === 0;
   }
-  return item.companies.some((c) => c.market === market);
+  return companies.some((c) => c && c.market === market);
 }
 
 function itemMatchesPeriod(item: UnifiedFeedItem, period: FeedPeriod, nowMs: number): boolean {
@@ -133,25 +134,27 @@ function itemMatchesPeriod(item: UnifiedFeedItem, period: FeedPeriod, nowMs: num
 }
 
 export function itemMatchesQuery(item: UnifiedFeedItem, rawQuery: string): boolean {
-  const q = rawQuery.trim().toLowerCase();
+  const q = typeof rawQuery === 'string' ? rawQuery.trim().toLowerCase() : '';
   if (!q) return true;
-  const haystackParts: string[] = [item.title];
+  const haystackParts: string[] = [item.title ?? ''];
   if (item.kind === 'briefing') {
     haystackParts.push(
-      item.summary,
-      item.excerpt,
-      item.surfaceNews,
-      item.hiddenMechanism,
-      item.secondOrderImpact,
-      item.sourceName,
+      item.summary ?? '',
+      item.excerpt ?? '',
+      item.surfaceNews ?? '',
+      item.hiddenMechanism ?? '',
+      item.secondOrderImpact ?? '',
+      item.sourceName ?? '',
       item.issueTitle ?? '',
       item.parentBriefing?.title ?? '',
     );
   } else {
-    haystackParts.push(item.summary);
+    haystackParts.push(item.summary ?? '');
   }
-  for (const c of item.companies) {
-    haystackParts.push(c.nameKo, c.nameEn, c.ticker ?? '', c.tvSymbol ?? '');
+  const companies = Array.isArray(item.companies) ? item.companies : [];
+  for (const c of companies) {
+    if (!c) continue;
+    haystackParts.push(c.nameKo ?? '', c.nameEn ?? '', c.ticker ?? '', c.tvSymbol ?? '');
   }
   return haystackParts.join(' ').toLowerCase().includes(q);
 }
@@ -166,12 +169,14 @@ export function filterFeedAndReconcileDonut(
   filter: FeedFilterState,
   nowMs = Date.now(),
 ) {
-  const baseFiltered = allItems.filter(
+  const safeItems = Array.isArray(allItems) ? allItems : [];
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const baseFiltered = safeItems.filter(
     (item) =>
       (filter.contentType === 'all' || item.kind === filter.contentType) &&
       itemMatchesSignalType(item, filter.signalType) &&
       itemMatchesThesisStatus(item, filter.thesisStatus) &&
-      itemMatchesPeriod(item, filter.period, nowMs) &&
+      itemMatchesPeriod(item, filter.period, safeNowMs) &&
       itemMatchesMarket(item, filter.market) &&
       itemMatchesQuery(item, filter.query),
   );
@@ -201,9 +206,10 @@ export function selectHomeFeedPool<T extends { sectorCode: SectorCode }>(
   visibleItems: readonly T[],
   options: { hasActiveFilter: boolean },
 ): readonly T[] {
-  if (options.hasActiveFilter) return visibleItems;
-  const marketItems = visibleItems.filter((item) => item.sectorCode !== 'other');
-  return marketItems.length > 0 ? marketItems : visibleItems;
+  const safeItems = Array.isArray(visibleItems) ? visibleItems : [];
+  if (options.hasActiveFilter) return safeItems;
+  const marketItems = safeItems.filter((item) => item.sectorCode !== 'other');
+  return marketItems.length > 0 ? marketItems : safeItems;
 }
 
 export interface HomeFeedWindow<T> {
@@ -223,12 +229,16 @@ export function sliceHomeFeedWindow<T>(
     pageSize?: number;
   },
 ): HomeFeedWindow<T> {
-  const pageSize = Math.max(1, options.pageSize ?? HOME_FEED_PAGE_SIZE);
-  const totalCount = visibleItems.length;
+  const safeItems = Array.isArray(visibleItems) ? visibleItems : [];
+  const pageSize =
+    typeof options.pageSize === 'number' && Number.isFinite(options.pageSize)
+      ? Math.max(1, Math.floor(options.pageSize))
+      : HOME_FEED_PAGE_SIZE;
+  const totalCount = safeItems.length;
 
   if (options.hasActiveFilter) {
     return {
-      items: visibleItems,
+      items: safeItems,
       totalCount,
       remainingCount: 0,
       isCapped: false,
@@ -237,8 +247,11 @@ export function sliceHomeFeedWindow<T>(
     };
   }
 
-  const effectiveLimit = Math.max(pageSize, options.visibleLimit);
-  const items = visibleItems.slice(0, effectiveLimit);
+  const rawLimit = Number.isFinite(options.visibleLimit)
+    ? Math.floor(options.visibleLimit)
+    : pageSize;
+  const effectiveLimit = Math.max(pageSize, rawLimit);
+  const items = safeItems.slice(0, effectiveLimit);
   const remainingCount = Math.max(0, totalCount - items.length);
 
   return {

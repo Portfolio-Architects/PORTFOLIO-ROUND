@@ -23,7 +23,7 @@ import {
   buildDioramaSharedDefs,
   buildEraFloorOverlayNodes,
   resolveEraVisualTone,
-} from './diorama-defs-svg.js';
+} from './diorama-room-defs-svg.js';
 import {
   buildMakerStageSvgTree,
   buildPortraitSvgTree,

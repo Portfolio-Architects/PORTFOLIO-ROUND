@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   BriefingDraftPayloadSchema,
   HttpUrlSchema,
@@ -131,17 +132,21 @@ export function verifyExtractedNumbersAgainstSource(
   sourceText: string,
   warnings: string[],
 ): ExtractedNumber[] {
-  if (!extractedNumbers || extractedNumbers.length === 0) return [];
-
-  const normalizedSource = normalizeForMatch(sourceText);
+  if (!Array.isArray(extractedNumbers) || extractedNumbers.length === 0) return [];
+  const safeWarnings = Array.isArray(warnings) ? warnings : [];
+  const safeSource = typeof sourceText === 'string' ? sourceText : '';
+  const normalizedSource = normalizeForMatch(safeSource);
   const commaFreeSource = stripNumberCommas(normalizedSource);
   const sourceNumSet = new Set(extractStandaloneNumericTokens(commaFreeSource));
   const verified: ExtractedNumber[] = [];
 
   for (const num of extractedNumbers) {
-    const quoteNorm = normalizeForMatch(num.verbatimQuote);
+    if (!num || typeof num !== 'object') continue;
+    const rawQuote = typeof num.verbatimQuote === 'string' ? num.verbatimQuote : '';
+    const rawValue = typeof num.value === 'string' ? num.value : '';
+    const quoteNorm = normalizeForMatch(rawQuote);
     const quoteCommaFree = stripNumberCommas(quoteNorm);
-    const numericTokens = extractStandaloneNumericTokens(stripNumberCommas(normalizeForMatch(num.value)));
+    const numericTokens = extractStandaloneNumericTokens(stripNumberCommas(normalizeForMatch(rawValue)));
     const quoteNumSet = new Set(extractStandaloneNumericTokens(quoteCommaFree));
 
     const quoteFound =
@@ -153,8 +158,8 @@ export function verifyExtractedNumbersAgainstSource(
       numericTokens.every((tok) => quoteNumSet.has(tok) && sourceNumSet.has(tok));
 
     if (!quoteFound || !numberFoundInBoth) {
-      warnings.push(
-        `원문 미확인 숫자 제거(할루시네이션 차단): ${num.label} (${num.value}${num.unit ? ` ${num.unit}` : ''})`,
+      safeWarnings.push(
+        `원문 미확인 숫자 제거(할루시네이션 차단): ${num.label} (${rawValue}${num.unit ? ` ${num.unit}` : ''})`,
       );
       continue;
     }
@@ -203,17 +208,20 @@ function companyNameMatchesRecord(
   company: MasterCompanySeed,
   extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
 ): boolean {
+  if (typeof rawName !== 'string' || !company || typeof company !== 'object') return false;
   const rowKeys = extractCompanyNameKeys(rawName);
   if (rowKeys.length === 0) return false;
 
   const extraNames = extraNamesByCompanyId?.get(company.id) ?? [];
+  const aliases: readonly string[] = Array.isArray(company.aliases) ? company.aliases : [];
   const candidateKeys = new Set<string>();
-  for (const name of [company.nameKo, company.nameEn, ...company.aliases, ...extraNames]) {
+  for (const name of [company.nameKo, company.nameEn, ...aliases, ...extraNames]) {
+    if (typeof name !== 'string' || !name) continue;
     for (const k of extractCompanyNameKeys(name)) {
       candidateKeys.add(k);
     }
   }
-  if (company.ticker) {
+  if (typeof company.ticker === 'string' && company.ticker) {
     const normTickerKey = normalizeCompanyLookupKey(company.ticker);
     if (normTickerKey) candidateKeys.add(normTickerKey);
   }
@@ -222,24 +230,39 @@ function companyNameMatchesRecord(
 }
 
 function tickerMatchesListedCompany(rawTicker: string, company: MasterCompanySeed): boolean {
-  if (company.entityType !== 'listed_stock') return false;
+  if (!company || typeof company !== 'object' || company.entityType !== 'listed_stock') return false;
+  if (typeof rawTicker !== 'string') return false;
   const trimmed = rawTicker.trim();
   if (!trimmed) return false;
+  const aliasTickers: readonly string[] = Array.isArray(company.aliasTickers)
+    ? company.aliasTickers
+    : [];
 
   if (trimmed.includes(':')) {
     const canonicalRow = canonicalizePrefixedSymbol(trimmed);
     if (!canonicalRow) return false;
-    if (company.tvSymbol && canonicalizePrefixedSymbol(company.tvSymbol) === canonicalRow) {
+    if (
+      typeof company.tvSymbol === 'string' &&
+      company.tvSymbol &&
+      canonicalizePrefixedSymbol(company.tvSymbol) === canonicalRow
+    ) {
       return true;
     }
-    return (company.aliasTickers ?? []).some(
-      (alias) => alias.includes(':') && canonicalizePrefixedSymbol(alias) === canonicalRow,
+    return aliasTickers.some(
+      (alias) =>
+        typeof alias === 'string' &&
+        alias.includes(':') &&
+        canonicalizePrefixedSymbol(alias) === canonicalRow,
     );
   }
 
   const normRowTicker = normalizeTicker(trimmed);
-  if (company.ticker && normalizeTicker(company.ticker) === normRowTicker) return true;
-  return (company.aliasTickers ?? []).some((alias) => normalizeTicker(alias) === normRowTicker);
+  if (typeof company.ticker === 'string' && company.ticker && normalizeTicker(company.ticker) === normRowTicker) {
+    return true;
+  }
+  return aliasTickers.some(
+    (alias) => typeof alias === 'string' && normalizeTicker(alias) === normRowTicker,
+  );
 }
 
 function findMatchingVerifiedCompany(
@@ -247,15 +270,16 @@ function findMatchingVerifiedCompany(
   verifiedCompanies: readonly MasterCompanySeed[],
   extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
 ): MasterCompanySeed | null {
-  const rawTicker = row.ticker?.trim() ?? '';
+  const safeCompanyName = typeof row?.companyName === 'string' ? row.companyName : '';
+  const rawTicker = typeof row?.ticker === 'string' ? row.ticker.trim() : '';
   const hasRealTicker = rawTicker.length > 0 && !PLACEHOLDER_TICKER_RE.test(rawTicker);
 
   if (hasRealTicker) {
     for (const c of verifiedCompanies) {
       if (!tickerMatchesListedCompany(rawTicker, c)) continue;
       if (
-        !row.companyName.trim() ||
-        companyNameMatchesRecord(row.companyName, c, extraNamesByCompanyId)
+        !safeCompanyName.trim() ||
+        companyNameMatchesRecord(safeCompanyName, c, extraNamesByCompanyId)
       ) {
         return c;
       }
@@ -264,7 +288,7 @@ function findMatchingVerifiedCompany(
   }
 
   for (const c of verifiedCompanies) {
-    if (companyNameMatchesRecord(row.companyName, c, extraNamesByCompanyId)) {
+    if (companyNameMatchesRecord(safeCompanyName, c, extraNamesByCompanyId)) {
       return c;
     }
   }
@@ -279,10 +303,15 @@ function verifyComparisonTableDraft(
   extraNamesByCompanyId?: ReadonlyMap<string, readonly string[]>,
 ): ComparisonTableDraft {
   const defaultHeaders = ['기업명', '밸류체인 역할', '영향 방향', '원문 기반 근거'];
+  const draftRows = Array.isArray(draftTable?.rows) ? draftTable.rows : [];
+  const draftHeaders = Array.isArray(draftTable?.headers)
+    ? draftTable.headers.filter((h): h is string => typeof h === 'string' && h.trim().length > 0)
+    : [];
 
-  if (draftTable && draftTable.rows.length > 0) {
+  if (draftRows.length > 0) {
     const keptRows: ComparisonTableDraft['rows'] = [];
-    for (const row of draftTable.rows) {
+    for (const row of draftRows) {
+      if (!row || typeof row !== 'object') continue;
       const matched = findMatchingVerifiedCompany(row, resolvedCompanies, extraNamesByCompanyId);
       if (!matched) {
         warnings.push(
@@ -290,17 +319,19 @@ function verifyComparisonTableDraft(
         );
         continue;
       }
-      const rawTicker = row.ticker?.trim() ?? '';
+      const rawTicker = typeof row.ticker === 'string' ? row.ticker.trim() : '';
+      const hasRealTicker = rawTicker.length > 0 && !PLACEHOLDER_TICKER_RE.test(rawTicker);
+      // Canonicalize provided tickers on listed stocks to the master record ticker (enforcing US ADR-first policy),
+      // and nullify placeholder/contextual tickers while preserving intentionally omitted tickers.
       const normalizedRow =
-        matched.entityType === 'contextual_entity' ||
-        (rawTicker && PLACEHOLDER_TICKER_RE.test(rawTicker))
+        matched.entityType === 'contextual_entity' || !hasRealTicker
           ? { ...row, ticker: null }
-          : row;
+          : { ...row, ticker: matched.ticker ?? row.ticker };
       keptRows.push(normalizedRow);
     }
     if (keptRows.length > 0) {
       return {
-        headers: draftTable.headers.length >= 2 ? draftTable.headers : defaultHeaders,
+        headers: draftHeaders.length >= 2 ? draftHeaders : defaultHeaders,
         rows: keptRows,
       };
     }
@@ -331,26 +362,45 @@ export function verifySecondOrderCandidate(
   resolver: CompanyResolver,
   options: VerificationGateOptions = {},
 ): VerificationGateOutcome {
-  const minScore = options.minNonObviousScore ?? 4;
+  const safeOptions: VerificationGateOptions = options && typeof options === 'object' ? options : {};
+  const minScore =
+    typeof safeOptions.minNonObviousScore === 'number' &&
+    Number.isFinite(safeOptions.minNonObviousScore) &&
+    safeOptions.minNonObviousScore >= 1
+      ? Math.min(5, Math.floor(safeOptions.minNonObviousScore))
+      : 4;
   const warnings: string[] = [];
 
-  // Gate 1: Non-Obviousness Score Gate
-  if (aiOutput.nonObviousScore < minScore) {
+  if (!aiOutput || typeof aiOutput !== 'object') {
     return {
       passed: false,
       gate: 'non_obviousness',
-      reason: `비자명성 점수 미달 (${aiOutput.nonObviousScore}/${minScore}): ${aiOutput.nonObviousReason}`,
+      reason: 'AI 출력 객체가 비어 있거나 형식이 잘못되었습니다.',
+      warnings,
+    };
+  }
+
+  // Gate 1: Non-Obviousness Score Gate
+  if (
+    typeof aiOutput.nonObviousScore !== 'number' ||
+    !Number.isFinite(aiOutput.nonObviousScore) ||
+    aiOutput.nonObviousScore < minScore
+  ) {
+    return {
+      passed: false,
+      gate: 'non_obviousness',
+      reason: `비자명성 점수 미달 (${String(aiOutput.nonObviousScore)}/${minScore}): ${typeof aiOutput.nonObviousReason === 'string' ? aiOutput.nonObviousReason : ''}`,
       warnings,
     };
   }
 
   // Gate 3a (fast check): Verified source URL required
-  const urlCheck = HttpUrlSchema.safeParse(item.url);
-  if (!urlCheck.success) {
+  const urlCheck = HttpUrlSchema.safeParse(item?.url);
+  if (!item || typeof item !== 'object' || !urlCheck.success) {
     return {
       passed: false,
       gate: 'source_provenance',
-      reason: `유효하지 않은 원문 출처 URL: ${item.url}`,
+      reason: `유효하지 않은 원문 출처 URL: ${String(item?.url ?? '')}`,
       warnings,
     };
   }
@@ -364,14 +414,15 @@ export function verifySecondOrderCandidate(
   const aiNamesByCompanyId = new Map<string, string[]>();
   const registerAiNames = (companyId: string, nameKo?: string, nameEn?: string) => {
     const list = aiNamesByCompanyId.get(companyId) ?? [];
-    if (nameKo?.trim()) list.push(nameKo.trim());
-    if (nameEn?.trim()) list.push(nameEn.trim());
+    if (typeof nameKo === 'string' && nameKo.trim()) list.push(nameKo.trim());
+    if (typeof nameEn === 'string' && nameEn.trim()) list.push(nameEn.trim());
     aiNamesByCompanyId.set(companyId, list);
   };
   let listedCount = 0;
   const listedMarkets = new Set<'US' | 'KR' | 'GLOBAL'>();
 
-  for (const cand of aiOutput.companies) {
+  for (const cand of Array.isArray(aiOutput.companies) ? aiOutput.companies : []) {
+    if (!cand || typeof cand !== 'object') continue;
     if (cand.entityType === 'listed_stock') {
       const matched = resolver.resolveListedStock({
         ticker: cand.ticker,
@@ -423,7 +474,18 @@ export function verifySecondOrderCandidate(
         companyId = existingCtx.id;
         ctxRecord = existingCtx;
       } else {
-        const ctxSlug = slugify(cand.nameEn || cand.nameKo, 'entity');
+        const resolveDeterministicSlug = (raw: string | undefined): string | null => {
+          const trimmed = typeof raw === 'string' ? raw.trim() : '';
+          if (!trimmed) return null;
+          const a = slugify(trimmed, 'pa');
+          const b = slugify(trimmed, 'pb');
+          return a === b ? a : null;
+        };
+        const seed = (cand.nameEn || cand.nameKo || 'entity').normalize('NFKC').trim().toLowerCase();
+        const ctxSlug =
+          resolveDeterministicSlug(cand.nameEn) ??
+          resolveDeterministicSlug(cand.nameKo) ??
+          `entity-${crypto.createHash('sha256').update(seed).digest('hex').slice(0, 10)}`;
         companyId = `ctx-${ctxSlug}`;
         ctxRecord = resolver.getById(companyId) ?? {
           id: companyId,
@@ -486,7 +548,10 @@ export function verifySecondOrderCandidate(
   }
 
   // Programmatic numeric & comparison table verification against transient source text
-  const effectiveSourceText = options.transientText ?? `${item.title}\n${item.snippet}`;
+  const effectiveSourceText =
+    typeof safeOptions.transientText === 'string'
+      ? safeOptions.transientText
+      : `${typeof item.title === 'string' ? item.title : ''}\n${typeof item.snippet === 'string' ? item.snippet : ''}`;
   const verifiedNumbers = verifyExtractedNumbersAgainstSource(
     aiOutput.extractedNumbers ?? [],
     effectiveSourceText,
@@ -505,8 +570,11 @@ export function verifySecondOrderCandidate(
     aiOutput.titleSuggestions ?? [],
     warnings,
   );
-  const cleanedIssueTitleRes = sanitizeEditorialTitle(aiOutput.issueNode.title);
-  const effectiveIssueTitle = cleanedIssueTitleRes.text || aiOutput.issueNode.title.trim();
+  const rawIssueTitle = typeof aiOutput.issueNode?.title === 'string' ? aiOutput.issueNode.title : '';
+  const rawIssueSummary =
+    typeof aiOutput.issueNode?.summary === 'string' ? aiOutput.issueNode.summary : '';
+  const cleanedIssueTitleRes = sanitizeEditorialTitle(rawIssueTitle);
+  const effectiveIssueTitle = cleanedIssueTitleRes.text || rawIssueTitle.trim();
   if (cleanedIssueTitleRes.cleaned) {
     warnings.push(`AI 문체 기호 자동 정리(이슈 제목): ${cleanedIssueTitleRes.issues.join(', ')}`);
   }
@@ -515,7 +583,7 @@ export function verifySecondOrderCandidate(
     title: styledTitles.title,
     titleSuggestions: styledTitles.titleSuggestions,
     issueTitle: effectiveIssueTitle,
-    issueSummary: aiOutput.issueNode.summary,
+    issueSummary: rawIssueSummary,
     sourceFactSummary: aiOutput.sourceFactSummary,
     surfaceNews: aiOutput.surfaceNews,
     hiddenMechanism: aiOutput.hiddenMechanism,
@@ -537,15 +605,15 @@ export function verifySecondOrderCandidate(
   }
 
   const effectiveMaxStylePenalty =
-    typeof options.maxStylePenalty === 'number'
-      ? options.maxStylePenalty
-      : options.strictEditorialGate
+    typeof safeOptions.maxStylePenalty === 'number' && Number.isFinite(safeOptions.maxStylePenalty)
+      ? safeOptions.maxStylePenalty
+      : safeOptions.strictEditorialGate
         ? 2
         : null;
   if (
     effectiveMaxStylePenalty !== null &&
     (styleAudit.penalty > effectiveMaxStylePenalty ||
-      (options.strictEditorialGate && styleAudit.highSeverityCount > 0))
+      (safeOptions.strictEditorialGate && styleAudit.highSeverityCount > 0))
   ) {
     return {
       passed: false,
@@ -560,7 +628,7 @@ export function verifySecondOrderCandidate(
   }
 
   const researchPack: ResearchPack = {
-    sourceReadMode: options.sourceReadMode ?? 'snippet_only',
+    sourceReadMode: safeOptions.sourceReadMode ?? 'snippet_only',
     sourceFactSummary: aiOutput.sourceFactSummary,
     factBullets: aiOutput.factBullets ?? [],
     draftCausalSummary: {
@@ -578,7 +646,8 @@ export function verifySecondOrderCandidate(
   };
 
   const issueSlug = slugify(effectiveIssueTitle, 'issue');
-  const briefingSlug = `${slugify(styledTitles.title, 'briefing')}-${item.urlHash.slice(0, 6)}`;
+  const urlHash = typeof item.urlHash === 'string' ? item.urlHash : '';
+  const briefingSlug = `${slugify(styledTitles.title, 'briefing')}-${urlHash.slice(0, 6)}`;
 
   // Isolate public-rendered prose fields to '' (all AI text stays strictly inside researchPack!)
   const draftCandidate = {
@@ -601,7 +670,7 @@ export function verifySecondOrderCandidate(
     issueNode: {
       slug: issueSlug,
       title: effectiveIssueTitle,
-      summary: aiOutput.issueNode.summary,
+      summary: rawIssueSummary,
     },
     edges: verifiedEdges,
   };

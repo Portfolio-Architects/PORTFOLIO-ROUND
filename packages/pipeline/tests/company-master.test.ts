@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   CompanyResolver,
   normalizeCompanyLookupKey,
+  normalizeTicker,
 } from '../src/master/resolver.js';
 import {
   extractFirstXmlFromZip,
+  fetchAllCompanyMasters,
+  mapSecExchangeToTvPrefix,
   mergeCompanyMasterLists,
+  parseOpenDartCorpCodeXml,
   parseOpenDartCorpCodeZip,
   parseSecTickersExchangeJson,
+  pushCompaniesToIngestApi,
 } from '../src/master/sync-companies.js';
 
 function createTestZip(fileName: string, content: string, useDeflate = true): Buffer {
@@ -122,6 +127,10 @@ describe('company master sync & resolver', () => {
     expect(resolver.resolveListedStock({ market: 'GLOBAL', ticker: '7203.T' })?.tvSymbol).toBe('NYSE:TM');
     expect(resolver.resolveListedStock({ ticker: 'TWSE:2330' })?.tvSymbol).toBe('NYSE:TSM');
     expect(normalizeCompanyLookupKey('(주)삼성전자')).toBe('삼성전자');
+    // NFKC full-width ticker and control-char stripping (RSI Cycle 35)
+    expect(normalizeTicker('ＮＡＳＤＡＱ：ＭＵ\u0000')).toBe('MU');
+    expect(normalizeTicker('００５９３０．ＫＳ')).toBe('005930');
+    expect(resolver.resolveListedStock({ ticker: 'ＮＡＳＤＡＱ：ＭＵ' })?.tvSymbol).toBe('NASDAQ:MU');
   });
 
   it('keeps contextual entities separate with null ticker/tvSymbol and blocks hallucinated tickers', () => {
@@ -160,15 +169,227 @@ describe('company master sync & resolver', () => {
     expect(resolver.resolveListedStock({ market: 'US', ticker: 'NYSE:BRK.B' })?.id).toBe('us-brk-b');
   });
 
-  it('merges synced SEC/OpenDART records with curated Korean names and contextual entities', () => {
+  it('merges synced SEC/OpenDART records with curated Korean names, ADR aliasTickers, and contextual entities', () => {
     const sec = parseSecTickersExchangeJson({
       fields: ['cik', 'name', 'ticker', 'exchange'],
-      data: [[723125, 'MICRON TECHNOLOGY INC', 'MU', 'Nasdaq']],
+      data: [
+        [723125, 'MICRON TECHNOLOGY INC', 'MU', 'Nasdaq'],
+        [1094517, 'TOYOTA MOTOR CORP/', 'TM', 'NYSE'],
+        [1046179, 'TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD', 'TSM', 'NYSE'],
+      ],
     });
     const merged = mergeCompanyMasterLists([sec]);
     const mu = merged.find((c) => c.id === 'us-mu');
     expect(mu?.nameKo).toBe('마이크론 테크놀로지');
     expect(mu?.aliases).toContain('마이크론');
     expect(merged.some((c) => c.id === 'ctx-openai' && c.ticker === null)).toBe(true);
+
+    // Live SEC merge MUST preserve curated home-exchange ADR aliasTickers (RSI Cycle 38)
+    const resolver = new CompanyResolver(merged);
+    expect(resolver.resolveListedStock({ ticker: 'TSE:7203' })?.tvSymbol).toBe('NYSE:TM');
+    expect(resolver.resolveListedStock({ market: 'GLOBAL', ticker: '7203.T' })?.tvSymbol).toBe('NYSE:TM');
+    expect(resolver.resolveListedStock({ ticker: 'TWSE:2330' })?.tvSymbol).toBe('NYSE:TSM');
+  });
+
+  it('defends OpenDART ZIP extraction against truncated buffers and ZIP-bomb inflation DoS (RSI Cycle 38)', () => {
+    expect(() => extractFirstXmlFromZip(Buffer.from('short'))).toThrow(/too short/i);
+
+    // Truncated ZIP claiming out-of-range central directory offset
+    const badCd = Buffer.alloc(22);
+    badCd.writeUInt32LE(0x06054b50, 0);
+    badCd.writeUInt16LE(1, 10);
+    badCd.writeUInt32LE(9999, 16);
+    expect(() => extractFirstXmlFromZip(badCd)).toThrow(/out of range/i);
+
+    // Highly compressible XML payload exceeding maxOutputBytes must be rejected before unbounded inflation
+    const hugeXml = `<result>${'<list><stock_code>005930</stock_code></list>'.repeat(500)}</result>`;
+    const bombZip = createTestZip('CORPCODE.xml', hugeXml, true);
+    expect(() => extractFirstXmlFromZip(bombZip, { maxOutputBytes: 2048 })).toThrow(/maxOutputBytes|limit/i);
+  });
+
+  it('redacts OpenDART crtfc_key in sync warnings, guards NaN ZIP maxOutputBytes, and strips trailing slashes on ingest push (RSI Cycle 51)', async () => {
+    // NaN maxOutputBytes falls back to finite cap rather than bypassing check
+    const xml = '<result><list><corp_name>삼성전자</corp_name><stock_code>005930</stock_code></list></result>';
+    const zip = createTestZip('CORPCODE.xml', xml, true);
+    expect(extractFirstXmlFromZip(zip, { maxOutputBytes: Number.NaN })).toContain('005930');
+
+    // OpenDART network error warning MUST redact crtfc_key
+    const synced = await fetchAllCompanyMasters({
+      openDartApiKey: 'secret-sync-dart-key-999',
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.includes('sec.gov')) {
+          return new Response(JSON.stringify({ fields: ['cik', 'name', 'ticker', 'exchange'], data: [] }), { status: 200 });
+        }
+        throw new Error(`fetch failed for ${url}`);
+      },
+    });
+    const dartWarn = synced.warnings.find((w) => w.includes('OpenDART fetch failed'));
+    expect(dartWarn).toBeDefined();
+    expect(dartWarn).not.toContain('secret-sync-dart-key-999');
+    expect(dartWarn).toContain('crtfc_key=***');
+
+    // pushCompaniesToIngestApi strips multiple trailing slashes cleanly
+    let capturedEndpoint = '';
+    const pushed = await pushCompaniesToIngestApi(
+      [
+        {
+          id: 'us-mu',
+          entityType: 'listed_stock',
+          market: 'US',
+          ticker: 'MU',
+          tvSymbol: 'NASDAQ:MU',
+          nameKo: '마이크론',
+          nameEn: 'Micron',
+          aliases: [],
+          sectorCode: 'ai_semis',
+        },
+      ],
+      'https://roundfolio.net///',
+      'test-token',
+      async (input) => {
+        capturedEndpoint = String(input);
+        return new Response(JSON.stringify({ upserted: 1 }), { status: 200 });
+      },
+      { retryDelayMs: Number.NaN },
+    );
+    expect(capturedEndpoint).toBe('https://roundfolio.net/api/ingest/companies');
+    expect(pushed.upserted).toBe(1);
+  });
+
+  it('guards malformed SEC/OpenDART payloads, punctuation-only tickers, and raw/encoded OpenDART key redaction (RSI Cycle 75)', async () => {
+    expect(mapSecExchangeToTvPrefix('toString')).toBeNull();
+    expect(() =>
+      parseSecTickersExchangeJson(null as unknown as Parameters<typeof parseSecTickersExchangeJson>[0]),
+    ).toThrow(/Invalid SEC/);
+
+    const parsedSec = parseSecTickersExchangeJson({
+      fields: ['cik', 'name', 'ticker', 'exchange'],
+      data: [
+        'not-an-array' as unknown as Array<string | number | null>,
+        [1, 'Dash Corp', '-', 'NYSE'],
+        [2, 'Dot Corp', '..', 'NASDAQ'],
+        [3, 'Good Corp', 'GOOD', 'NYSE'],
+      ],
+    });
+    expect(parsedSec.map((c) => c.ticker)).toEqual(['GOOD']);
+
+    expect(parseOpenDartCorpCodeXml('not xml <<>>')).toEqual([]);
+
+    const secretKey = 'sync+dart/secret=99';
+    const synced = await fetchAllCompanyMasters({
+      openDartApiKey: secretKey,
+      fetchFn: async (input) => {
+        if (String(input).includes('sec.gov')) {
+          return new Response(JSON.stringify({ fields: ['cik', 'name', 'ticker', 'exchange'], data: [] }), { status: 200 });
+        }
+        throw new Error(`network fail raw=${secretKey} enc=${encodeURIComponent(secretKey)}`);
+      },
+    });
+    const warnMsg = synced.warnings.find((w) => w.includes('OpenDART fetch failed')) ?? '';
+    expect(warnMsg).not.toContain(secretKey);
+    expect(warnMsg).not.toContain(encodeURIComponent(secretKey));
+  });
+
+  it('verifies ZIP EOCD comment-length invariant, sanitizes SEC UA, and redacts reflected bearer tokens in company ingest errors (RSI Cycle 83)', async () => {
+    // 1. False EOCD signature with invalid trailing comment length is rejected instead of mis-indexing
+    const fakeEocd = Buffer.alloc(32, 0);
+    fakeEocd.writeUInt32LE(0x06054b50, 0);
+    fakeEocd.writeUInt16LE(0, 20); // claims 0-byte comment, but 10 trailing bytes remain -> invalid EOCD
+    expect(() => extractFirstXmlFromZip(fakeEocd)).toThrow(/EOCD signature not found/);
+
+    // 2. fetchAllCompanyMasters sanitizes CRLF SEC_USER_AGENT
+    let secUa = '';
+    await fetchAllCompanyMasters({
+      secUserAgent: 'Injected\r\nX-Bad: 1',
+      openDartApiKey: '',
+      fetchFn: async (_input, init) => {
+        secUa = new Headers(init?.headers).get('User-Agent') ?? '';
+        return new Response(JSON.stringify({ fields: ['cik', 'name', 'ticker', 'exchange'], data: [] }), {
+          status: 200,
+        });
+      },
+    });
+    expect(secUa).toContain('SecondOrderRadar/1.0');
+    expect(secUa).not.toContain('\r');
+
+    // 3. pushCompaniesToIngestApi redacts reflected bearer token & caps error body length
+    const secretIngestToken = 'ingest-super-secret-token-999';
+    await expect(
+      pushCompaniesToIngestApi(
+        [
+          {
+            id: 'us-test',
+            entityType: 'listed_stock',
+            market: 'US',
+            ticker: 'TEST',
+            tvSymbol: 'NASDAQ:TEST',
+            nameKo: '테스트',
+            nameEn: 'Test Corp',
+            aliases: [],
+            sectorCode: 'semiconductor_ai',
+          },
+        ],
+        'https://roundfolio.net',
+        secretIngestToken,
+        async () =>
+          new Response(`Auth failed for Authorization: Bearer ${secretIngestToken} (${'x'.repeat(500)})`, {
+            status: 401,
+          }),
+        { retryDelayMs: 0 },
+      ),
+    ).rejects.toSatisfy((err: Error) => {
+      expect(err.message).not.toContain(secretIngestToken);
+      expect(err.message).toContain('Authorization: Bearer ***');
+      expect(err.message.length).toBeLessThan(380);
+      return true;
+    });
+
+    // 4. RSI Cycle 97: non-Buffer ZIP input, non-string XML/resolver/token inputs, and TYO: alias normalization
+    expect(() => extractFirstXmlFromZip(null as unknown as Buffer)).toThrow(/Invalid ZIP buffer/);
+    expect(parseOpenDartCorpCodeXml(null as unknown as string)).toEqual([]);
+    const resolver = new CompanyResolver([
+      {
+        id: 'us-tm-test',
+        entityType: 'listed_stock',
+        market: 'US',
+        ticker: 'TM',
+        tvSymbol: 'NYSE:TM',
+        aliasTickers: ['TYO:7203'],
+        nameKo: '토요타',
+        nameEn: 'Toyota',
+        aliases: [],
+        sectorCode: 'other',
+      },
+    ]);
+    expect(resolver.resolveListedStock({ ticker: 'TSE:7203' })?.id).toBe('us-tm-test');
+    expect(resolver.resolveListedStock(null as unknown as { ticker?: string })).toBeNull();
+    expect(resolver.resolveAny(123 as unknown as string)).toBeNull();
+    await expect(
+      pushCompaniesToIngestApi([], 'https://roundfolio.net', null as unknown as string),
+    ).rejects.toThrow(/Invalid ingest API token/);
+
+    // 5. RSI Cycle 109: non-array resolver/merge inputs, nullish resolveContextualEntity,
+    //    non-ASCII ingest token, and lone-surrogate OpenDART key in fetchAllCompanyMasters
+    const emptyResolver = new CompanyResolver(null as unknown as []);
+    expect(emptyResolver.getAll()).toEqual([]);
+    expect(emptyResolver.resolveContextualEntity(null as unknown as { nameKo: string })).toBeNull();
+    expect(mergeCompanyMasterLists(null as unknown as []).length).toBeGreaterThan(0);
+    await expect(
+      pushCompaniesToIngestApi([], 'https://roundfolio.net', '토큰-non-ascii'),
+    ).rejects.toThrow(/Invalid ingest API token/);
+
+    let dartCalledWithBadKey = false;
+    const syncBadDart = await fetchAllCompanyMasters({
+      openDartApiKey: 'bad-\uD800-key',
+      fetchFn: async (input) => {
+        if (String(input).includes('opendart')) dartCalledWithBadKey = true;
+        return new Response(JSON.stringify({ fields: ['cik', 'name', 'ticker', 'exchange'], data: [] }), {
+          status: 200,
+        });
+      },
+    });
+    expect(dartCalledWithBadKey).toBe(false);
+    expect(syncBadDart.counts.openDart).toBe(0);
   });
 });

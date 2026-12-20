@@ -27,6 +27,7 @@ export interface BriefingSummaryCardPayload {
 }
 
 export function stripEditorialMarkdown(raw: string): string {
+  if (typeof raw !== 'string') return '';
   return raw
     .replace(/==\*\*([\s\S]*?)\*\*==/g, '$1')
     .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
@@ -105,7 +106,10 @@ export async function renderBriefingSummaryCardPngDataUrl(
     }
   }
 
-  const visibleCheckpoints = payload.checkpoints.map(stripEditorialMarkdown).filter(Boolean).slice(0, 2);
+  const visibleCheckpoints = (Array.isArray(payload.checkpoints) ? payload.checkpoints : [])
+    .map(stripEditorialMarkdown)
+    .filter(Boolean)
+    .slice(0, 2);
   if (visibleCheckpoints.length > 0 && cursorY < 960) {
     cursorY = Math.max(cursorY + 26, 770);
     drawHorizontalRule(ctx, padX, width - padX, cursorY);
@@ -129,7 +133,9 @@ export async function renderBriefingSummaryCardPngDataUrl(
     });
   }
 
-  const visibleCompanies = payload.companies.slice(0, 3);
+  const visibleCompanies: readonly BriefingCardCompanyItem[] = Array.isArray(payload.companies)
+    ? payload.companies.filter((c): c is BriefingCardCompanyItem => Boolean(c)).slice(0, 3)
+    : [];
   if (visibleCompanies.length > 0) {
     const compTopY = 1096;
     drawHorizontalRule(ctx, padX, width - padX, compTopY);

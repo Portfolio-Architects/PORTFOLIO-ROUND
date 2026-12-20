@@ -15,6 +15,7 @@ import {
   GA4_READONLY_SCOPE,
   GSC_READONLY_SCOPE,
   loadAnalyticsCredentials,
+  redactSecrets,
 } from './google-auth.js';
 import {
   collectRoundGscSummary,
@@ -56,25 +57,40 @@ export function resolveRepoRoot(): string {
   return path.resolve(here, '..', '..');
 }
 
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function loadDotEnvIfPresent(repoRoot: string): void {
+  if (typeof repoRoot !== 'string' || !repoRoot || repoRoot.includes('\0')) return;
   const envPath = path.join(repoRoot, '.env');
-  if (!fs.existsSync(envPath)) return;
-  const content = fs.readFileSync(envPath, 'utf8');
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
+  try {
+    if (!fs.statSync(envPath).isFile()) return;
+  } catch {
+    return;
+  }
+  const content = fs.readFileSync(envPath, 'utf8').replace(/^\uFEFF/, '');
+  for (const rawLine of content.split(/\r\n?|\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const line = trimmed.replace(/^export\s+/, '');
     const eqIndex = line.indexOf('=');
     if (eqIndex <= 0) continue;
     const key = line.slice(0, eqIndex).trim();
-    if (!key || process.env[key] !== undefined) continue;
+    if (!ENV_KEY_PATTERN.test(key) || FORBIDDEN_ENV_KEYS.has(key)) continue;
+    if (process.env[key] !== undefined && process.env[key] !== '') continue;
     let value = line.slice(eqIndex + 1).trim();
     if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
     ) {
       value = value.slice(1, -1);
+    } else {
+      const commentIdx = value.search(/\s+#/);
+      if (commentIdx >= 0) value = value.slice(0, commentIdx).trimEnd();
     }
-    process.env[key] = value;
+    if (value !== '' || process.env[key] === undefined) {
+      process.env[key] = value;
+    }
   }
 }
 
@@ -87,8 +103,22 @@ export function parseCliArgs(argv: ReadonlyArray<string>): AnalyticsCliOptions {
   let propertyId: string | undefined;
   let siteUrl: string | undefined;
 
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+  const parseDaysValue = (raw: string): void => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 365) {
+      days = Math.round(parsed);
+    }
+  };
+
+  const safeArgv: readonly unknown[] = Array.isArray(argv) ? argv : [];
+  for (let i = 0; i < safeArgv.length; i += 1) {
+    const rawArg = safeArgv[i];
+    if (typeof rawArg !== 'string') continue;
+    const arg = rawArg;
+    const nextArg = safeArgv[i + 1];
+    const hasNextValue = typeof nextArg === 'string' && !nextArg.startsWith('--');
     if (arg === '--check') {
       checkOnly = true;
     } else if (arg === '--ga4-only') {
@@ -97,17 +127,24 @@ export function parseCliArgs(argv: ReadonlyArray<string>): AnalyticsCliOptions {
       gscOnly = true;
     } else if (arg === '--json') {
       json = true;
-    } else if (arg === '--days' && argv[i + 1]) {
-      const parsed = Number(argv[i + 1]);
-      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 365) {
-        days = Math.round(parsed);
-      }
+    } else if (arg.startsWith('--days=')) {
+      parseDaysValue(arg.slice('--days='.length));
+    } else if (arg === '--days' && hasNextValue) {
+      parseDaysValue(nextArg);
       i += 1;
-    } else if (arg === '--property' && argv[i + 1]) {
-      propertyId = argv[i + 1]?.trim();
+    } else if (arg.startsWith('--property=')) {
+      const val = arg.slice('--property='.length).trim();
+      if (val) propertyId = val;
+    } else if (arg === '--property' && hasNextValue) {
+      const val = nextArg.trim();
+      if (val) propertyId = val;
       i += 1;
-    } else if (arg === '--site' && argv[i + 1]) {
-      siteUrl = argv[i + 1]?.trim();
+    } else if (arg.startsWith('--site=')) {
+      const val = arg.slice('--site='.length).trim();
+      if (val) siteUrl = val;
+    } else if (arg === '--site' && hasNextValue) {
+      const val = nextArg.trim();
+      if (val) siteUrl = val;
       i += 1;
     }
   }
@@ -116,7 +153,9 @@ export function parseCliArgs(argv: ReadonlyArray<string>): AnalyticsCliOptions {
 }
 
 function formatPct(ratio: number): string {
-  return `${(ratio * 100).toFixed(1)}%`;
+  const safe = Number.isFinite(ratio) ? ratio : 0;
+  const pct = safe * 100;
+  return `${(Object.is(pct, -0) || Math.abs(pct) < 0.05 ? 0 : pct).toFixed(1)}%`;
 }
 
 const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
@@ -127,6 +166,7 @@ const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
 };
 
 export function formatHumanReport(result: RemoteAnalyticsResult): string {
+  if (!result || typeof result !== 'object') return '';
   const lines: string[] = [];
   lines.push(`Auth: ${result.authIdentity}`);
   lines.push('');
@@ -193,7 +233,9 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       if (tq.topAnomalies.length > 0) {
         lines.push('Bot / Resolution Anomalies (0 engaged):');
         for (const a of tq.topAnomalies.slice(0, 8)) {
-          const reasonText = a.reasons.map((r) => ANOMALY_REASON_LABELS[r]).join(', ');
+          const reasonText = (Array.isArray(a.reasons) ? a.reasons : [])
+            .map((r) => ANOMALY_REASON_LABELS[r] ?? r)
+            .join(', ');
           lines.push(
             `  - ${a.country} | ${a.deviceCategory} ${a.operatingSystem}/${a.browser} | ${a.screenResolution}: ${a.sessions} sessions (${a.userEngagementDurationSec}s) [${reasonText}]`,
           );
@@ -297,17 +339,36 @@ export async function runRemoteAnalytics(options: {
     gsc: { status: runGsc ? 'no_access' : 'skipped', discoveredSites: [] },
   };
 
+  const credentialSecrets: Array<string | undefined> = [
+    env.GOOGLE_ANALYTICS_KEY_JSON,
+    ...(credentials.kind === 'authorized_user'
+      ? [credentials.clientSecret, credentials.refreshToken]
+      : [credentials.privateKey]),
+  ];
+
   // For authorized_user refresh tokens, one refresh returns an access token covering all granted scopes.
-  const sharedOAuthToken =
-    credentials.kind === 'authorized_user' && (runGa4 || runGsc)
-      ? await fetchGoogleAccessToken({
-          credentials,
-          scopes: [GA4_READONLY_SCOPE, GSC_READONLY_SCOPE],
-          fetchImpl,
-        })
-      : null;
+  let sharedOAuthToken: Awaited<ReturnType<typeof fetchGoogleAccessToken>> | null = null;
+  if (credentials.kind === 'authorized_user' && (runGa4 || runGsc)) {
+    try {
+      sharedOAuthToken = await fetchGoogleAccessToken({
+        credentials,
+        scopes: [GA4_READONLY_SCOPE, GSC_READONLY_SCOPE],
+        fetchImpl,
+      });
+    } catch (err) {
+      const redacted = redactSecrets(
+        err instanceof Error ? err.message : String(err),
+        credentialSecrets,
+      );
+      throw new Error(redacted, { cause: err });
+    }
+  }
+  if (sharedOAuthToken?.accessToken) {
+    credentialSecrets.push(sharedOAuthToken.accessToken);
+  }
 
   if (runGa4) {
+    let ga4AccessToken: string | undefined;
     try {
       const token =
         sharedOAuthToken ??
@@ -316,6 +377,7 @@ export async function runRemoteAnalytics(options: {
           scopes: [GA4_READONLY_SCOPE],
           fetchImpl,
         }));
+      ga4AccessToken = token.accessToken;
       const discovered = await discoverGa4Properties(token.accessToken, {
         quotaProjectId: token.quotaProjectId,
         fetchImpl,
@@ -343,11 +405,15 @@ export async function runRemoteAnalytics(options: {
       }
     } catch (err) {
       result.ga4.status = 'error';
-      result.ga4.message = err instanceof Error ? err.message : String(err);
+      result.ga4.message = redactSecrets(err instanceof Error ? err.message : String(err), [
+        ...credentialSecrets,
+        ga4AccessToken,
+      ]);
     }
   }
 
   if (runGsc) {
+    let gscAccessToken: string | undefined;
     try {
       const token =
         sharedOAuthToken ??
@@ -356,6 +422,7 @@ export async function runRemoteAnalytics(options: {
           scopes: [GSC_READONLY_SCOPE],
           fetchImpl,
         }));
+      gscAccessToken = token.accessToken;
       const discovered = await discoverSearchConsoleSites(token.accessToken, {
         quotaProjectId: token.quotaProjectId,
         fetchImpl,
@@ -383,16 +450,29 @@ export async function runRemoteAnalytics(options: {
       }
     } catch (err) {
       result.gsc.status = 'error';
-      result.gsc.message = err instanceof Error ? err.message : String(err);
+      result.gsc.message = redactSecrets(err instanceof Error ? err.message : String(err), [
+        ...credentialSecrets,
+        gscAccessToken,
+      ]);
     }
   }
 
   return result;
 }
 
+function safeRealpath(p: string): string {
+  const resolved = path.resolve(p);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 const isDirectExecution =
   process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  safeRealpath(process.argv[1]).toLowerCase() ===
+    safeRealpath(fileURLToPath(import.meta.url)).toLowerCase();
 
 if (isDirectExecution) {
   const repoRoot = resolveRepoRoot();
@@ -409,7 +489,8 @@ if (isDirectExecution) {
       if (anyError) process.exitCode = 1;
     })
     .catch((err) => {
-      console.error(err instanceof Error ? err.message : String(err));
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      console.error(redactSecrets(rawMsg, [process.env.GOOGLE_ANALYTICS_KEY_JSON]));
       process.exitCode = 1;
     });
 }

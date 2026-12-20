@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +59,9 @@ export function createDefaultPipelineRsiState(
 export function loadPipelineRsiState(
   filePath = getDefaultPipelineStatePath(),
 ): PipelineRsiState {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid pipeline RSI state file path');
+  }
   if (!fs.existsSync(filePath)) {
     return createDefaultPipelineRsiState();
   }
@@ -66,18 +70,39 @@ export function loadPipelineRsiState(
   return PipelineRsiStateSchema.parse(JSON.parse(raw));
 }
 
+export function writeFileAtomicUtf8(filePath: string, content: string): void {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid file path for atomic write');
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, content, 'utf-8');
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // Ignore temp file cleanup error
+    }
+    throw err;
+  }
+}
+
 export function savePipelineRsiState(
   state: PipelineRsiState,
   filePath = getDefaultPipelineStatePath(),
 ): void {
   const validated = PipelineRsiStateSchema.parse(state);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+  writeFileAtomicUtf8(filePath, `${JSON.stringify(validated, null, 2)}\n`);
 }
 
 export function loadTasteProfileStrict(
   filePath = getDefaultTasteProfilePath(),
 ): EditorialTasteProfile {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid taste profile file path');
+  }
   if (!fs.existsSync(filePath)) {
     return EditorialTasteProfileSchema.parse({
       version: 1,
@@ -109,14 +134,17 @@ export function detectPipelineBudgetLoosening(
   baseline: PipelineRsiBudgets,
   candidate: PipelineRsiBudgets,
 ): string[] {
+  if (!baseline || !candidate) {
+    return ['Pipeline budget comparison missing baseline or candidate'];
+  }
   const violations: string[] = [];
   const checkMin = (field: string, prev: number, next: number) => {
-    if (next < prev) {
+    if (!Number.isFinite(prev) || !Number.isFinite(next) || next < prev) {
       violations.push(`Pipeline budget loosened (${field}): ${prev} -> ${next}`);
     }
   };
   const checkMax = (field: string, prev: number, next: number) => {
-    if (next > prev) {
+    if (!Number.isFinite(prev) || !Number.isFinite(next) || next > prev) {
       violations.push(`Pipeline budget loosened (${field}): ${prev} -> ${next}`);
     }
   };
@@ -166,8 +194,12 @@ export function computeRatchetedPipelineBudgets(
   current: PipelineRsiBudgets,
   report: PipelineDiagnosisReport,
 ): PipelineBudgetRatchetResult {
-  const next: PipelineRsiBudgets = structuredClone(current);
+  const safeCurrent = current && typeof current === 'object' ? current : DEFAULT_PIPELINE_RSI_BUDGETS;
+  const next: PipelineRsiBudgets = structuredClone(safeCurrent);
   const changes: PipelineBudgetRatchetChange[] = [];
+  if (!report || typeof report !== 'object' || !report.tasteWiring || !report.golden || !report.editorialStyle || !report.prefilter || !report.feedbackLoop || !report.score || !report.shellChecks) {
+    return { changed: false, nextBudgets: next, changes: [] };
+  }
 
   const mandatoryClean =
     report.tasteWiring.agentsMdPresent &&
@@ -204,7 +236,13 @@ export function computeRatchetedPipelineBudgets(
     proposed: number,
   ) => {
     const prev = next[field];
-    if (Number.isFinite(proposed) && proposed > prev && observed >= proposed) {
+    if (
+      Number.isFinite(prev) &&
+      Number.isFinite(observed) &&
+      Number.isFinite(proposed) &&
+      proposed > prev &&
+      observed >= proposed
+    ) {
       next[field] = proposed;
       changes.push({ field, before: prev, after: proposed, observed });
     }
@@ -233,23 +271,31 @@ export function appendPipelineCycleHistory(
   state: PipelineRsiState,
   entry: Omit<PipelineCycleHistoryEntry, 'id' | 'delta'>,
 ): PipelineRsiState {
-  const existingIds = new Set(state.cycleHistory.map((c) => c.id));
-  const stamp = entry.timestamp.replace(/[^0-9]/g, '').slice(0, 14);
-  let seq = state.cycleHistory.length + 1;
+  const prevHistory = Array.isArray(state?.cycleHistory) ? state.cycleHistory : [];
+  const existingIds = new Set(prevHistory.map((c) => c.id));
+  const rawTimestamp = typeof entry?.timestamp === 'string' ? entry.timestamp : new Date().toISOString();
+  const stamp = rawTimestamp.replace(/[^0-9]/g, '').slice(0, 14);
+  let seq = prevHistory.length + 1;
   while (existingIds.has(`pipe-cyc-${stamp}-${seq}`)) {
     seq += 1;
   }
   const id = `pipe-cyc-${stamp}-${seq}`;
-  const delta = Number((entry.afterScore - entry.beforeScore).toFixed(2));
-  const nextHistory = [...state.cycleHistory, { ...entry, id, delta }].slice(-60);
+  const rawDelta = entry.afterScore - entry.beforeScore;
+  const roundedDelta = Number.isFinite(rawDelta) ? Number(rawDelta.toFixed(2)) : 0;
+  const delta = roundedDelta === 0 ? 0 : roundedDelta;
+  const nextHistory = [...prevHistory, { ...entry, timestamp: rawTimestamp, id, delta }].slice(-60);
+  const updatedAt = /^\d{4}-\d{2}-\d{2}/.test(rawTimestamp)
+    ? rawTimestamp.slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
   return {
     ...state,
-    updatedAt: entry.timestamp.slice(0, 10),
+    updatedAt,
     cycleHistory: nextHistory,
   };
 }
 
 function slugifyToken(input: string): string {
+  if (typeof input !== 'string') return 'general';
   return (
     input
       .toLowerCase()
@@ -260,6 +306,7 @@ function slugifyToken(input: string): string {
 }
 
 function normalizeFeedbackText(input: string): string {
+  if (typeof input !== 'string') return '';
   return input.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
@@ -299,24 +346,26 @@ export function recordPipelineFeedback(
   state: PipelineRsiState,
   input: PipelineFeedbackInput,
 ): PipelineFeedbackResult {
-  const today = input.today ?? new Date().toISOString().slice(0, 10);
-  const axis = input.axis.trim();
-  const note = input.note.trim();
-  const customId = input.id?.trim();
+  const today =
+    (typeof input?.today === 'string' && input.today.trim()) ||
+    new Date().toISOString().slice(0, 10);
+  const axis = typeof input?.axis === 'string' ? input.axis.trim() : '';
+  const note = typeof input?.note === 'string' ? input.note.trim() : '';
+  const customId = typeof input?.id === 'string' ? input.id.trim() : undefined;
 
   const nextProfile: EditorialTasteProfile = {
     ...profile,
     updatedAt: today,
-    confirmedRules: [...profile.confirmedRules],
-    activeHypotheses: [...profile.activeHypotheses],
-    choiceLog: [...profile.choiceLog],
+    confirmedRules: Array.isArray(profile?.confirmedRules) ? [...profile.confirmedRules] : [],
+    activeHypotheses: Array.isArray(profile?.activeHypotheses) ? [...profile.activeHypotheses] : [],
+    choiceLog: Array.isArray(profile?.choiceLog) ? [...profile.choiceLog] : [],
   };
   const nextState: PipelineRsiState = {
     ...state,
     updatedAt: today,
-    processedEditLogIds: [...state.processedEditLogIds],
-    rejectedProposals: [...state.rejectedProposals],
-    cycleHistory: [...state.cycleHistory],
+    processedEditLogIds: Array.isArray(state?.processedEditLogIds) ? [...state.processedEditLogIds] : [],
+    rejectedProposals: Array.isArray(state?.rejectedProposals) ? [...state.rejectedProposals] : [],
+    cycleHistory: Array.isArray(state?.cycleHistory) ? [...state.cycleHistory] : [],
   };
 
   const existingIds = new Set<string>([
@@ -468,15 +517,28 @@ export function persistPipelineFeedback(
   const repoRoot = options.repoRoot ?? resolveRepoRoot();
   const profilePath = options.tasteProfilePath ?? getDefaultTasteProfilePath(repoRoot);
   const statePath = options.statePath ?? getDefaultPipelineStatePath(repoRoot);
+  const profileExisted = fs.existsSync(profilePath);
+  const profileBackup = profileExisted ? fs.readFileSync(profilePath, 'utf-8') : null;
   saveEditorialTasteProfile(result.updatedProfile, profilePath);
-  savePipelineRsiState(result.updatedState, statePath);
+  try {
+    savePipelineRsiState(result.updatedState, statePath);
+  } catch (err) {
+    if (profileExisted && profileBackup !== null) {
+      writeFileAtomicUtf8(profilePath, profileBackup);
+    } else if (!profileExisted && fs.existsSync(profilePath)) {
+      fs.rmSync(profilePath, { force: true });
+    }
+    throw err;
+  }
 }
 
 export function formatRejectedProposalsForPrompt(state: PipelineRsiState): string {
-  if (state.rejectedProposals.length === 0) return '';
+  if (!Array.isArray(state?.rejectedProposals) || state.rejectedProposals.length === 0) return '';
+  const safeRejected = state.rejectedProposals.filter((r) => Boolean(r && typeof r === 'object'));
+  if (safeRejected.length === 0) return '';
   return [
     '[반려된 파이프라인 개선 방향 (반복 제안 금지)]',
-    ...state.rejectedProposals
+    ...safeRejected
       .slice(-10)
       .map((r) => `- (${r.axis}, ${r.rejectedAt}) ${r.reason}`),
   ].join('\n');

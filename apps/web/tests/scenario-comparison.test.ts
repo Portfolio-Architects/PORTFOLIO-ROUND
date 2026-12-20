@@ -6,6 +6,10 @@ import {
   formatReturnPct,
   selectComparisonStocks,
 } from '../src/lib/scenario-comparison.js';
+import {
+  computeChallengeOutcome,
+  formatSignedPct,
+} from '../src/lib/share/share-codec-core.js';
 
 describe('scenario-comparison utilities', () => {
   it('prioritizes pairing benefit and pressure listed stocks up to maxCount', () => {
@@ -135,5 +139,147 @@ describe('scenario-comparison utilities', () => {
     expect(chart!.dates).toEqual(['2026-12-03']);
     expect(chart!.series[0]!.returns).toEqual([0]);
     expect(chart!.series[1]!.returns).toEqual([0]);
+  });
+
+  it('caps extreme percent axis ticks and guards non-finite share formatting (RSI Cycle 37)', () => {
+    const extremeAxis = buildNicePercentAxis(-50, 25_000);
+    expect(extremeAxis.yTicks.length).toBeLessThanOrEqual(8);
+    expect(extremeAxis.yTicks).toContain(0);
+    expect(extremeAxis.axisMax).toBeGreaterThanOrEqual(25_000);
+
+    expect(formatSignedPct(Number.POSITIVE_INFINITY)).toBe('0%');
+    expect(formatSignedPct(Number.NEGATIVE_INFINITY)).toBe('0%');
+    expect(formatSignedPct(Number.NaN)).toBe('0%');
+    expect(computeChallengeOutcome(Number.NaN, 10000)).toBe('tie');
+    expect(computeChallengeOutcome(10000, Number.POSITIVE_INFINITY)).toBe('tie');
+  });
+
+  it('guards maxCount <= 0 / NaN in selectComparisonStocks and unexpected runtime range or invalid date in alignNormalizedSeries (RSI Cycle 50)', () => {
+    const sample = [
+      { tvSymbol: 'KRX:009150', nameKo: '삼성전기', impactDirection: 'benefit' as const, entityType: 'listed_stock' },
+      { tvSymbol: 'NASDAQ:AAPL', nameKo: '애플', impactDirection: 'pressure' as const, entityType: 'listed_stock' },
+      { tvSymbol: 'KRX:001820', nameKo: '삼화콘덴서', impactDirection: 'watch' as const, entityType: 'listed_stock' },
+    ];
+    expect(selectComparisonStocks(sample, 0)).toEqual([]);
+    expect(selectComparisonStocks(sample, -3)).toEqual([]);
+    expect(selectComparisonStocks(sample, Number.NaN)).toHaveLength(3);
+
+    const chart = alignNormalizedSeries(
+      [
+        {
+          tvSymbol: 'KRX:009150',
+          nameKo: '삼성전기',
+          impactDirection: 'benefit',
+          points: [
+            { date: '2026-11-01', close: 100 },
+            { date: '2026-11-05', close: 110 },
+          ],
+        },
+        {
+          tvSymbol: 'NASDAQ:AAPL',
+          nameKo: '애플',
+          impactDirection: 'pressure',
+          points: [
+            { date: '2026-11-01', close: 200 },
+            { date: '2026-11-05', close: 190 },
+          ],
+        },
+      ],
+      'invalid_range' as unknown as '3m',
+    );
+    expect(chart).not.toBeNull();
+    expect(chart!.dates).toEqual(['2026-11-01', '2026-11-05']);
+
+    // Extreme finite spans must never hang buildNicePercentAxis or overflow pct to Infinity (RSI Cycle 61)
+    const extremeAxis = buildNicePercentAxis(-1e308, 1e308);
+    expect(Number.isFinite(extremeAxis.axisMin)).toBe(true);
+    expect(Number.isFinite(extremeAxis.axisMax)).toBe(true);
+    expect(extremeAxis.yTicks.length).toBeGreaterThanOrEqual(1);
+    expect(extremeAxis.yTicks.includes(0)).toBe(true);
+
+    const overflowChart = alignNormalizedSeries(
+      [
+        {
+          tvSymbol: 'KRX:009150',
+          nameKo: '삼성전기',
+          impactDirection: 'benefit',
+          points: [
+            { date: '2026-11-01', close: 1e-308 },
+            { date: '2026-11-05', close: 1e308 },
+          ],
+        },
+        {
+          tvSymbol: 'NASDAQ:AAPL',
+          nameKo: '애플',
+          impactDirection: 'pressure',
+          points: [
+            { date: '2026-11-01', close: 100 },
+            { date: '2026-11-05', close: 105 },
+          ],
+        },
+      ],
+      '3m',
+    );
+    expect(overflowChart).not.toBeNull();
+    expect(overflowChart!.series.every((s) => s.returns.every((r) => Number.isFinite(r)))).toBe(
+      true,
+    );
+
+    // Malformed non-ISO dates are filtered out instead of sorting past YYYY-MM-DD and poisoning cutoffDate (RSI Cycle 80)
+    const noisyDateChart = alignNormalizedSeries(
+      [
+        {
+          tvSymbol: 'KRX:000660',
+          nameKo: 'SK하이닉스',
+          impactDirection: 'benefit',
+          points: [
+            { date: '2026-11-01', close: 100 },
+            { date: '2026-11-05', close: 110 },
+            { date: 'invalid-date', close: 999 },
+          ],
+        },
+        {
+          tvSymbol: 'NASDAQ:AAPL',
+          nameKo: '애플',
+          impactDirection: 'pressure',
+          points: [
+            { date: '2026-11-01', close: 200 },
+            { date: '2026-11-05', close: 190 },
+          ],
+        },
+      ],
+      '3m',
+    );
+    expect(noisyDateChart).not.toBeNull();
+    expect(noisyDateChart!.dates).toEqual(['2026-11-01', '2026-11-05']);
+
+    // Cycle 105: -0 return normalization and non-array/nullish runtime guards
+    expect(selectComparisonStocks(null as unknown as never)).toEqual([]);
+    expect(alignNormalizedSeries(null as unknown as never, '3m')).toBeNull();
+    const tinyDrop = alignPostPublishSeries(
+      [
+        null as unknown as never,
+        {
+          tvSymbol: 'NASDAQ:NVDA',
+          nameKo: '엔비디아',
+          points: [
+            { date: '2026-11-01', close: 10000 },
+            { date: '2026-11-02', close: 9999 }, // -0.01% -> rounds to 0, never -0
+          ],
+        },
+        {
+          tvSymbol: 'NASDAQ:AMD',
+          nameKo: 'AMD',
+          points: [
+            { date: '2026-11-01', close: 10000 },
+            { date: '2026-11-02', close: 10000 },
+          ],
+        },
+      ],
+      12345 as unknown as string,
+    );
+    expect(tinyDrop).not.toBeNull();
+    expect(Object.is(tinyDrop!.series[0]!.latestReturnPct, 0)).toBe(true);
+    expect(Object.is(tinyDrop!.series[0]!.returns[1], 0)).toBe(true);
   });
 });

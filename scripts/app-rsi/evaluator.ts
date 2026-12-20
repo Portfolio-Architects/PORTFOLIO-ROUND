@@ -48,7 +48,9 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 function round2(val: number): number {
-  return Number(val.toFixed(2));
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(val.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 function readGitMetadata(repoRoot: string): EngineeringReport['git'] {
@@ -72,7 +74,15 @@ function readGitMetadata(repoRoot: string): EngineeringReport['git'] {
 }
 
 function scoreBudgetCompliance(observed: number, budget: number, maxPts: number): number {
-  if (budget <= 0) return 0;
+  if (
+    !Number.isFinite(observed) ||
+    !Number.isFinite(budget) ||
+    !Number.isFinite(maxPts) ||
+    budget <= 0 ||
+    maxPts <= 0
+  ) {
+    return 0;
+  }
   if (observed <= budget) return maxPts;
   const excessRatio = (observed - budget) / budget;
   return round2(clamp(maxPts * (1 - excessRatio), 0, maxPts));
@@ -270,8 +280,10 @@ export function computeEngineeringScore(input: {
       const minPipeFloor = budgets.rsi.minPipelineHealthScore ?? 85;
       const maxPipeAge = budgets.rsi.maxPipelineReportAgeDays ?? 14;
       const pipeDegraded =
-        (pipeRsi.healthScore !== null && pipeRsi.healthScore < minPipeFloor) ||
-        (pipeRsi.ageDays !== null && pipeRsi.ageDays > maxPipeAge);
+        (pipeRsi.healthScore !== null &&
+          (!Number.isFinite(pipeRsi.healthScore) || pipeRsi.healthScore < minPipeFloor)) ||
+        (pipeRsi.ageDays !== null &&
+          (!Number.isFinite(pipeRsi.ageDays) || pipeRsi.ageDays > maxPipeAge));
       if (pipeDegraded) {
         rsiCoreRaw = Math.max(0, rsiCoreRaw - 1);
       }
@@ -279,7 +291,11 @@ export function computeEngineeringScore(input: {
   }
   const rsiCoreScore = round2(clamp(rsiCoreRaw, 0, 8));
   let rsiScore = rsiCoreScore;
-  if (liveIncluded && prodProbe.availabilityPct !== null) {
+  if (
+    liveIncluded &&
+    prodProbe.availabilityPct !== null &&
+    Number.isFinite(prodProbe.availabilityPct)
+  ) {
     rsiScore += prodProbe.availabilityPct >= budgets.runtime.minProdAvailabilityPct
       ? 2
       : round2((prodProbe.availabilityPct / 100) * 1.5);
@@ -392,6 +408,7 @@ export function computeDeltaFromPrevious(
   },
   history: readonly EngineeringHistoryEntry[],
 ): EngineeringReportDelta | null {
+  if (!Array.isArray(history) || history.length === 0) return null;
   const prev = history[history.length - 1];
   if (!prev) return null;
 

@@ -2,23 +2,36 @@ import { describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
 import type { RawCollectedItem } from '../src/collectors/types.js';
 import {
+  auditEditorialStyle,
   enforceEditorialTitleStyle,
   sanitizeEditorialTitle,
   verifyExtractedNumbersAgainstSource,
   verifySecondOrderCandidate,
 } from '../src/ai/gates.js';
-import { GeminiWithWorkersAiFallbackClient } from '../src/ai/llm-client.js';
 import {
+  extractJsonString,
+  GeminiWithWorkersAiFallbackClient,
+} from '../src/ai/llm-client.js';
+import {
+  buildReasoningUserPrompt,
   buildSecondOrderSystemPrompt,
   loadEditorialRulesFromAgentsMd,
+  MAX_EDITORIAL_RULES_CHARS,
 } from '../src/ai/prompts.js';
 import {
   formatTasteProfileForPrompt,
   loadEditorialTasteProfile,
+  saveEditorialTasteProfile,
+  selectChoicesForPrompt,
 } from '../src/ai/taste-profile.js';
-import { fetchIngestState } from '../src/storage/save-drafts.js';
+import { pushCompaniesToIngestApi } from '../src/master/sync-companies.js';
+import { fetchIngestState, pushDraftsToIngestApi } from '../src/storage/save-drafts.js';
 import { CompanyResolver } from '../src/master/resolver.js';
-import { runFourStagePipeline } from '../src/run-pipeline.js';
+import {
+  formatPipelineMarkdownSummary,
+  runFourStagePipeline,
+  runPipelineCli,
+} from '../src/run-pipeline.js';
 
 const baseItem: RawCollectedItem = {
   id: 'raw-dell-1',
@@ -409,6 +422,42 @@ describe('Gemini primary + Cloudflare Workers AI fallback client', () => {
     expect(calledUrls).toHaveLength(2);
     expect(calledUrls[0]).toContain('generativelanguage.googleapis.com');
     expect(calledUrls[1]).toContain('api.cloudflare.com');
+
+    // Also fall back to Workers AI on transient Gemini timeout / network TypeError (but NOT on 401 auth error)
+    const timeoutFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        const timeoutErr = new Error('The operation timed out');
+        timeoutErr.name = 'TimeoutError';
+        throw timeoutErr;
+      }
+      return new Response(JSON.stringify({ result: { response: JSON.stringify(baseAiOutput) } }), {
+        status: 200,
+      });
+    };
+    const timeoutClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'test-gemini-key',
+      cloudflareAccountId: 'acct-123',
+      cloudflareWorkersAiToken: 'cf-token-123',
+      fetchFn: timeoutFetch,
+    });
+    const timeoutResult = await timeoutClient.analyzeSecondOrder(
+      baseItem,
+      'cost_pressure',
+      'Dell margin report',
+    );
+    expect(timeoutResult.provider).toBe('workers_ai');
+    expect(timeoutResult.fallbackUsed).toBe(true);
+
+    const authErrorClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'bad-key',
+      cloudflareAccountId: 'acct-123',
+      cloudflareWorkersAiToken: 'cf-token-123',
+      fetchFn: async () => new Response('API key invalid', { status: 401 }),
+    });
+    await expect(
+      authErrorClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report'),
+    ).rejects.toThrow(/Gemini API error \(401\)/);
   });
 
   it('injects live AGENTS.md rules and operator published/archived taste signals into LLM system prompt', async () => {
@@ -456,6 +505,57 @@ describe('Gemini primary + Cloudflare Workers AI fallback client', () => {
     });
     expect(builtDirect).toContain('테스트 규칙');
     expect(builtDirect).not.toContain('운영자가 실제로 채택해 발행한 최근 글 제목');
+  });
+
+  it('preserves nested markdown code fences inside JSON strings, sends Gemini key via header, and validates cfModel (RSI Cycle 35)', async () => {
+    const payloadWithNestedChart = JSON.stringify({
+      ...baseAiOutput,
+      secondOrderImpact: '요약\n```chart\ntype: bar\nA: 10\n```\n끝',
+    });
+
+    // Raw JSON with embedded ```chart fence must NOT match the inner chart fence
+    expect(JSON.parse(extractJsonString(payloadWithNestedChart))).toMatchObject({
+      nonObviousScore: 5,
+    });
+    // Outer ```json ... ``` wrapper around JSON with embedded ```chart fence must strip only outer fence
+    const wrapped = `\`\`\`json\n${payloadWithNestedChart}\n\`\`\``;
+    expect(JSON.parse(extractJsonString(wrapped))).toMatchObject({
+      nonObviousScore: 5,
+    });
+
+    // Gemini request must pass API key via x-goog-api-key header, never ?key= query string
+    let capturedUrl = '';
+    let capturedApiKeyHeader: string | null = null;
+    const client = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'secret-gemini-key-xyz',
+      fetchFn: async (input, init) => {
+        capturedUrl = String(input);
+        capturedApiKeyHeader = new Headers(init?.headers).get('x-goog-api-key');
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: wrapped }] } }],
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    const res = await client.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report');
+    expect(res.provider).toBe('gemini');
+    expect(capturedUrl).not.toContain('secret-gemini-key-xyz');
+    expect(capturedUrl).not.toContain('?key=');
+    expect(capturedApiKeyHeader).toBe('secret-gemini-key-xyz');
+
+    // Workers AI rejects path-traversal model identifiers
+    const badModelClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-1',
+      cloudflareWorkersAiToken: 'tok-1',
+      cloudflareWorkersAiModel: '../evil?foo=1',
+      fetchFn: async () => new Response('{}', { status: 200 }),
+    });
+    await expect(
+      badModelClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toThrow(/Invalid Cloudflare Workers AI model/);
   });
 });
 
@@ -581,5 +681,741 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     );
     expect(warnings.some((w) => w.includes('AI 예고체'))).toBe(true);
     expect(warnings.some((w) => w.includes('거창한 칼럼 상투어'))).toBe(true);
+  });
+
+  it('canonicalizes comparisonTableDraft tickers to master ADR-first symbols and enforces extended AGENTS style checks', () => {
+    const resolver = CompanyResolver.createDefault();
+    const res = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        companies: [
+          {
+            entityType: 'listed_stock',
+            market: 'GLOBAL',
+            ticker: 'TSE:7203',
+            nameKo: '토요타 자동차',
+            nameEn: 'Toyota Motor',
+            impactDirection: 'benefit',
+            rationale: '엔화 약세 수출 수혜.',
+          },
+          {
+            entityType: 'listed_stock',
+            market: 'GLOBAL',
+            ticker: '2330',
+            nameKo: 'TSMC',
+            nameEn: 'Taiwan Semiconductor Manufacturing',
+            impactDirection: 'benefit',
+            rationale: '선단 공정 파운드리 수요 확대.',
+          },
+          {
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            nameKo: 'OpenAI',
+            nameEn: 'OpenAI',
+            impactDirection: 'watch',
+            rationale: '비상장 유발 주체.',
+          },
+        ],
+        comparisonTableDraft: {
+          headers: ['기업명', '역할', '영향', '근거'],
+          rows: [
+            {
+              companyName: '토요타 자동차',
+              ticker: 'TSE:7203',
+              role: '완성차 수출',
+              impactDirection: 'benefit',
+              evidence: '환율 효과',
+            },
+            {
+              companyName: 'TSMC',
+              ticker: '2330',
+              role: '파운드리',
+              impactDirection: 'benefit',
+              evidence: '수주 증가',
+            },
+            {
+              companyName: 'OpenAI',
+              ticker: 'N/A',
+              role: 'AI 개발사',
+              impactDirection: 'watch',
+              evidence: '수요 유발',
+            },
+          ],
+        },
+      },
+      resolver,
+    );
+    expect(res.passed).toBe(true);
+    if (res.passed) {
+      const rows = res.draft.researchPack?.comparisonTableDraft?.rows ?? [];
+      expect(rows.map((r) => [r.companyName, r.ticker])).toEqual([
+        ['토요타 자동차', 'TM'],
+        ['TSMC', 'TSM'],
+        ['OpenAI', null],
+      ]);
+    }
+
+    // ASCII -- dash, raw ~~ strikethrough, preview variant 따져본다, and dangling prose bullet caught
+    expect(sanitizeEditorialTitle('삼성전기 -- 애플 단가 거절').text).toBe('삼성전기 애플 단가 거절');
+    const badAudit = auditEditorialStyle({
+      title: '삼성전기 -- 애플 단가 거절',
+      surfaceNews: '가격이 ~~10%~~ 15% 올랐다. 배경을 따져본다.',
+      factBullets: ['증설 일정이 예정대로 이어지는지'],
+    });
+    const ruleIds = new Set(badAudit.violations.map((v) => v.ruleId));
+    expect(ruleIds.has('decorative_punctuation')).toBe(true);
+    expect(ruleIds.has('raw_markdown_leak')).toBe(true);
+    expect(ruleIds.has('preview_or_translation_slop')).toBe(true);
+    expect(ruleIds.has('diary_soliloquy_or_summary_connector')).toBe(true);
+
+    // Single-tilde range and question-ended biasQuestions stay clean
+    const cleanAudit = auditEditorialStyle({
+      title: '변압기 납기 8~12주에서 20~32주로 늘었다',
+      surfaceNews: '납기가 8~12주에서 20~32주로 연장됐다.',
+      biasQuestions: ['실제 출하량이 수주를 따라오는지?'],
+      checkpointCandidates: ['미국향 초고압 변압기 수주 잔고가 유지되는지'],
+    });
+    expect(cleanAudit.violations).toHaveLength(0);
+  });
+
+  it('retries idempotent ingest API pushes once on transient 503 and fails fast on 400/401', async () => {
+    let companyCalls = 0;
+    const retryCompanyFetch: typeof fetch = async () => {
+      companyCalls += 1;
+      if (companyCalls === 1) {
+        return new Response(JSON.stringify({ error: 'temporary outage' }), { status: 503 });
+      }
+      return new Response(JSON.stringify({ upserted: 1 }), { status: 200 });
+    };
+    const compRes = await pushCompaniesToIngestApi(
+      [
+        {
+          id: 'us-nvda',
+          entityType: 'listed_stock',
+          market: 'US',
+          ticker: 'NVDA',
+          tvSymbol: 'NASDAQ:NVDA',
+          nameKo: '엔비디아',
+          nameEn: 'NVIDIA',
+          aliases: ['Nvidia'],
+          sectorCode: 'semiconductor_ai',
+        },
+      ],
+      'https://roundfolio.net',
+      'tok',
+      retryCompanyFetch,
+      { retryDelayMs: 0 },
+    );
+    expect(companyCalls).toBe(2);
+    expect(compRes).toEqual({ upserted: 1, batches: 1 });
+
+    let draftCalls = 0;
+    const retryDraftFetch: typeof fetch = async () => {
+      draftCalls += 1;
+      if (draftCalls === 1) {
+        return new Response(JSON.stringify({ error: 'D1 busy' }), { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({ savedBriefings: 0, skippedExisting: 0, upsertedRawItems: 1, upsertedEdges: 0 }),
+        { status: 200 },
+      );
+    };
+    const draftRes = await pushDraftsToIngestApi(
+      'https://roundfolio.net',
+      'tok',
+      [],
+      [{ item: baseItem, filterStatus: 'passed', triggerPattern: 'contrarian' }],
+      [],
+      retryDraftFetch,
+      { retryDelayMs: 0 },
+    );
+    expect(draftCalls).toBe(2);
+    expect(draftRes.upsertedRawItems).toBe(1);
+
+    let authFailCalls = 0;
+    const authFailFetch: typeof fetch = async () => {
+      authFailCalls += 1;
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    };
+    await expect(
+      pushDraftsToIngestApi(
+        'https://roundfolio.net',
+        'bad-tok',
+        [],
+        [{ item: baseItem, filterStatus: 'passed', triggerPattern: 'contrarian' }],
+        [],
+        authFailFetch,
+        { retryDelayMs: 0 },
+      ),
+    ).rejects.toThrow(/HTTP 401/);
+    expect(authFailCalls).toBe(1);
+  });
+
+  it('rejects NaN gate threshold overrides in verifySecondOrderCandidate so Gates 1 and editorial_style cannot be silently bypassed (RSI Cycle 41)', () => {
+    const localResolver = CompanyResolver.createDefault();
+    const lowScoreRes = verifySecondOrderCandidate(
+      baseItem,
+      { ...baseAiOutput, nonObviousScore: 2 },
+      localResolver,
+      { minNonObviousScore: Number.NaN },
+    );
+    expect(lowScoreRes.passed).toBe(false);
+    if (!lowScoreRes.passed) {
+      expect(lowScoreRes.gate).toBe('non_obviousness');
+    }
+
+    const sloppyStyleRes = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        surfaceNews: '이번 기사에서 진짜 다른 점을 살펴본다. 결국 판도가 바뀌었다.',
+      },
+      localResolver,
+      { strictEditorialGate: true, maxStylePenalty: Number.NaN },
+    );
+    expect(sloppyStyleRes.passed).toBe(false);
+    if (!sloppyStyleRes.passed) {
+      expect(sloppyStyleRes.gate).toBe('editorial_style');
+    }
+  });
+
+  it('hardens Gate 1 lower bound, NFKC/TYO resolver symbols, prompt rules clipping, and summary secret redaction/escaping (RSI Cycle 65)', async () => {
+    const localResolver = CompanyResolver.createDefault();
+
+    // 1. Gate 1 rejects minNonObviousScore <= 0 / negative instead of letting 1-star obvious drafts pass
+    const zeroFloorRes = verifySecondOrderCandidate(
+      baseItem,
+      { ...baseAiOutput, nonObviousScore: 2 },
+      localResolver,
+      { minNonObviousScore: 0 },
+    );
+    expect(zeroFloorRes.passed).toBe(false);
+    if (!zeroFloorRes.passed) {
+      expect(zeroFloorRes.gate).toBe('non_obviousness');
+    }
+
+    // 2. CompanyResolver resolves TYO:7203 & NFKC full-width exchange symbols directly to NYSE:TM ADR
+    expect(localResolver.resolveListedStock({ ticker: 'TYO:7203' })?.tvSymbol).toBe('NYSE:TM');
+    expect(localResolver.resolveAny('ＴＹＯ：７２０３')?.tvSymbol).toBe('NYSE:TM');
+
+    // 3. buildSecondOrderSystemPrompt clips oversized caller-provided editorialRulesMarkdown
+    const hugeRules = '규칙 '.repeat(5000);
+    const prompt = buildSecondOrderSystemPrompt({
+      editorialRulesMarkdown: hugeRules,
+      tasteProfile: null,
+    });
+    expect(prompt.length).toBeLessThan(20_000);
+    expect(prompt.length).toBeGreaterThan(MAX_EDITORIAL_RULES_CHARS);
+
+    // 4. runFourStagePipeline redacts secrets from ai_error strings and escapes parentheses in Markdown URLs
+    const errRun = await runFourStagePipeline({
+      skipTransientFetch: true,
+      precollectedItems: [baseItem],
+      resolver: localResolver,
+      reasoningEngine: {
+        async analyzeSecondOrder() {
+          throw new Error('Upstream failed: https://api.example.com?key=secret-gemini-123&token=tok-456');
+        },
+      },
+    });
+    expect(errRun.rejectedCandidates[0]?.reason).not.toContain('secret-gemini-123');
+    expect(errRun.rejectedCandidates[0]?.reason).not.toContain('tok-456');
+    expect(errRun.rejectedCandidates[0]?.reason).toContain('key=***');
+
+    const md = formatPipelineMarkdownSummary({
+      ...errRun,
+      verifiedDrafts: [
+        {
+          slug: 'test-draft',
+          title: '삼성전기, 애플 단가 인하 거절',
+          sectorCode: 'semiconductor_ai',
+          signalType: 'contrarian',
+          marketScope: 'US_KR',
+          sourceName: 'Reuters',
+          sourceUrl: 'https://en.wikipedia.org/wiki/MLCC_(capacitor)',
+          sourcePublishedAt: '2026-12-20T00:00:00Z',
+          sourceFactSummary: '',
+          surfaceNews: '',
+          hiddenMechanism: '',
+          secondOrderImpact: '',
+          counterScenario: '',
+          nonObviousScore: 5,
+          editorNote: '',
+          issueNode: { slug: 'mlcc', title: 'MLCC 가격', summary: '요약' },
+          edges: [],
+        },
+      ],
+    });
+    expect(md).toContain('https://en.wikipedia.org/wiki/MLCC_%28capacitor%29');
+  });
+
+  it('extracts valid JSON despite leading/trailing brace prose, prioritizes drafted rawItems over 500 cap, and redacts LLM/auth secrets (RSI Cycle 75)', async () => {
+    // 1. extractJsonString handles both trailing `{footnote}` AND leading `{note}` prose
+    expect(JSON.parse(extractJsonString('{"score":5}\nNote: see {footnote}'))).toEqual({ score: 5 });
+    expect(JSON.parse(extractJsonString('Output {draft} below:\n{"score":5,"title":"ok"}'))).toEqual({
+      score: 5,
+      title: 'ok',
+    });
+
+    // 2. Workers AI rejects percent-encoded traversal and redacts echoed secrets in API errors
+    const pctModelClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-1',
+      cloudflareWorkersAiToken: 'super-secret-cf-token-99',
+      cloudflareWorkersAiModel: '@cf/meta/%2e%2e/evil',
+      fetchFn: async () => new Response('{}', { status: 200 }),
+    });
+    await expect(
+      pctModelClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toThrow(/Invalid Cloudflare Workers AI model/);
+
+    const echoSecretClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'gemini-secret-key-xyz-99',
+      fetchFn: async () =>
+        new Response('Invalid credentials for gemini-secret-key-xyz-99', { status: 401 }),
+    });
+    await expect(
+      echoSecretClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toThrow(/Gemini API error \(401\): Invalid credentials for \*\*\*/);
+
+    // 3. pushDraftsToIngestApi preserves drafted & passed rawItems when total rawItems > 500
+    const manyRawItems = Array.from({ length: 505 }, (_, i) => ({
+      item: {
+        ...baseItem,
+        id: `raw-noise-${i}`,
+        urlHash: `noisehash${String(i).padStart(8, '0')}`,
+        url: `https://example.com/noise-${i}`,
+      },
+      filterStatus: 'filtered_out' as const,
+      triggerPattern: 'none' as const,
+    }));
+    manyRawItems.push({
+      item: {
+        ...baseItem,
+        id: 'raw-drafted-tail',
+        urlHash: 'draftedhash000001',
+        url: 'https://example.com/drafted-tail',
+      },
+      filterStatus: 'drafted' as const,
+      triggerPattern: 'cost_pressure' as const,
+    });
+    let sentRawIds: string[] = [];
+    const capRes = await pushDraftsToIngestApi(
+      'https://roundfolio.net',
+      'tok',
+      [],
+      manyRawItems,
+      [],
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          rawItems: Array<{ id: string }>;
+        };
+        sentRawIds = body.rawItems.map((r) => r.id);
+        return new Response(JSON.stringify({ savedBriefings: 0, upsertedRawItems: 500 }), {
+          status: 200,
+        });
+      },
+      { retryDelayMs: 0 },
+    );
+    expect(sentRawIds).toHaveLength(500);
+    expect(sentRawIds).toContain('raw-drafted-tail');
+    expect(capRes).toEqual({
+      savedBriefings: 0,
+      skippedExisting: 0,
+      upsertedRawItems: 500,
+      upsertedEdges: 0,
+    });
+
+    // 4. runFourStagePipeline ignores negative maxStylePenalty & redacts Authorization Bearer headers
+    const authErrRun = await runFourStagePipeline({
+      skipTransientFetch: true,
+      precollectedItems: [baseItem],
+      maxStylePenalty: -5,
+      reasoningEngine: {
+        async analyzeSecondOrder() {
+          throw new Error('Upstream rejected Authorization: Bearer top-secret-bearer-token');
+        },
+      },
+    });
+    expect(authErrRun.rejectedCandidates[0]?.reason).not.toContain('top-secret-bearer-token');
+    expect(authErrRun.rejectedCandidates[0]?.reason).toContain('Authorization: Bearer ***');
+  });
+
+  it('hardens 4-backtick JSON extraction, blocks Gemini model traversal, deterministically hashes short contextual entities, and redacts ingest error tokens (RSI Cycle 83)', async () => {
+    // 1. 4-backtick outer fence preserves inner ```chart fence inside JSON payload
+    const fourTickWrapped =
+      '````json\n{"title":"테스트","body":"```chart\\ntype: bar\\n```"}\n````';
+    expect(JSON.parse(extractJsonString(fourTickWrapped))).toEqual({
+      title: '테스트',
+      body: '```chart\ntype: bar\n```',
+    });
+
+    // 2. GeminiWithWorkersAiFallbackClient rejects `..` path-traversal model identifier before fetch
+    let called = false;
+    const traversalClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'test-gemini-key-123456',
+      geminiModel: '..',
+      fetchFn: async () => {
+        called = true;
+        return new Response('{}', { status: 200 });
+      },
+    });
+    await expect(
+      traversalClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'transient'),
+    ).rejects.toThrow(/Invalid Gemini model identifier/);
+    expect(called).toBe(false);
+
+    // 3. Short 1-char unknown contextual entities get distinct deterministic hashes (no millisecond collision)
+    const resolver = CompanyResolver.createDefault();
+    const shortCtxOutput: AiBriefingOutput = {
+      ...baseAiOutput,
+      title: '서버용 메모리 단가 상승에 마이크론 수익성 개선',
+      companies: [
+        {
+          nameKo: '마이크론',
+          nameEn: 'Micron Technology',
+          ticker: 'MU',
+          market: 'US',
+          entityType: 'listed_stock',
+          impactDirection: 'benefit',
+          rationale: '서버 DRAM 판가 상승 수혜.',
+        },
+        {
+          nameKo: '엑',
+          nameEn: 'X',
+          ticker: null,
+          market: 'GLOBAL',
+          entityType: 'contextual_entity',
+          impactDirection: 'watch',
+          rationale: '단일 문자 비상장 엔티티 A.',
+        },
+        {
+          nameKo: '와',
+          nameEn: 'Y',
+          ticker: null,
+          market: 'GLOBAL',
+          entityType: 'contextual_entity',
+          impactDirection: 'watch',
+          rationale: '단일 문자 비상장 엔티티 B.',
+        },
+      ],
+    };
+    const verifiedA = verifySecondOrderCandidate(baseItem, shortCtxOutput, resolver);
+    const verifiedB = verifySecondOrderCandidate(baseItem, shortCtxOutput, resolver);
+    expect(verifiedA.passed).toBe(true);
+    expect(verifiedB.passed).toBe(true);
+    if (verifiedA.passed && verifiedB.passed) {
+      const ctxIdsA = verifiedA.draft.edges
+        .filter((e) => e.entityType === 'contextual_entity')
+        .map((e) => e.companyId);
+      const ctxIdsB = verifiedB.draft.edges
+        .filter((e) => e.entityType === 'contextual_entity')
+        .map((e) => e.companyId);
+      expect(ctxIdsA).toHaveLength(2);
+      expect(new Set(ctxIdsA).size).toBe(2);
+      expect(ctxIdsA).toEqual(ctxIdsB);
+    }
+
+    // 4. fetchIngestState & pushDraftsToIngestApi redact reflected tokens in HTTP error bodies
+    const secretTok = 'ingest-bearer-secret-9988';
+    await expect(
+      fetchIngestState(
+        'https://roundfolio.net',
+        secretTok,
+        async () => new Response(`Rejected token=${secretTok}`, { status: 403 }),
+        { throwOnError: true },
+      ),
+    ).rejects.toSatisfy((err: Error) => {
+      expect(err.message).not.toContain(secretTok);
+      return true;
+    });
+
+    await expect(
+      pushDraftsToIngestApi(
+        'https://roundfolio.net',
+        secretTok,
+        [],
+        [
+          {
+            item: baseItem,
+            filterStatus: 'collected',
+            triggerPattern: 'none',
+          },
+        ],
+        [],
+        async () => new Response(`Authorization: Bearer ${secretTok} denied`, { status: 403 }),
+        { retryDelayMs: 0 },
+      ),
+    ).rejects.toSatisfy((err: Error) => {
+      expect(err.message).not.toContain(secretTok);
+      expect(err.message).toContain('Authorization: Bearer ***');
+      return true;
+    });
+
+    // 5. RSI Cycle 96: null JSON responses in Gemini/Workers AI/ingest state and CRLF LLM keys fail cleanly
+    expect(extractJsonString(null as unknown as string)).toBe('');
+    expect(extractJsonString('```json\r{"ok":1}\r```')).toBe('{"ok":1}');
+
+    const crlfGemini = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'bad-key\r\nX-Evil: 1',
+      fetchFn: async () => new Response('{}', { status: 200 }),
+    });
+    await expect(
+      crlfGemini.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report'),
+    ).rejects.toThrow(/Invalid Gemini API key/);
+
+    const nullGemini = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'valid-gemini-key',
+      fetchFn: async () => new Response('null', { status: 200 }),
+    });
+    await expect(
+      nullGemini.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report'),
+    ).rejects.toThrow(/empty text payload/);
+
+    await expect(
+      fetchIngestState(
+        'https://roundfolio.net',
+        secretTok,
+        async () => new Response('null', { status: 200 }),
+        { throwOnError: true },
+      ),
+    ).rejects.toThrow(/malformed JSON payload/);
+
+    // 6. RSI Cycle 109: non-ASCII Gemini keys do NOT masquerade as network TypeError fallback,
+    //    invalid cfAccountId is rejected before fetch, and editorial-style/taste/gate helpers guard nullish inputs
+    let fallbackCalled = false;
+    const nonAsciiGeminiClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: '제미나이키-non-ascii',
+      cloudflareAccountId: 'acct-1',
+      cloudflareWorkersAiToken: 'valid-cf-token',
+      fetchFn: async () => {
+        fallbackCalled = true;
+        return new Response('{}', { status: 200 });
+      },
+    });
+    await expect(
+      nonAsciiGeminiClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report'),
+    ).rejects.toThrow(/Invalid Gemini API key/);
+    expect(fallbackCalled).toBe(false);
+
+    const badAccountClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: '',
+      cloudflareAccountId: '../evil',
+      cloudflareWorkersAiToken: 'valid-cf-token',
+      fetchFn: async () => new Response('{}', { status: 200 }),
+    });
+    await expect(
+      badAccountClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell margin report'),
+    ).rejects.toThrow(/not configured or invalid/);
+
+    expect(
+      auditEditorialStyle({
+        title: null as unknown as string,
+        titleSuggestions: [null as unknown as string],
+        factBullets: [123 as unknown as string],
+        tableHeaders: [undefined as unknown as string],
+      }).passed,
+    ).toBe(true);
+    expect(
+      enforceEditorialTitleStyle(null as unknown as string, null as unknown as string[], []),
+    ).toEqual({ title: '', titleSuggestions: [] });
+    expect(
+      formatTasteProfileForPrompt(null as unknown as Parameters<typeof formatTasteProfileForPrompt>[0]),
+    ).toBe('');
+  });
+
+  it('blocks NaN Gate 1 bypass, redacts LLM fetch errors while keeping fallback semantics, and guards malformed pipeline AI inputs (RSI Cycle 118)', async () => {
+    const resolver = CompanyResolver.createDefault();
+
+    // 1. NaN nonObviousScore must NEVER bypass Gate 1, and nullish aiOutput/item/table must not throw
+    const nanScoreRes = verifySecondOrderCandidate(
+      baseItem,
+      { ...baseAiOutput, nonObviousScore: Number.NaN },
+      resolver,
+    );
+    expect(nanScoreRes.passed).toBe(false);
+    if (!nanScoreRes.passed) {
+      expect(nanScoreRes.gate).toBe('non_obviousness');
+    }
+
+    const nullOutputRes = verifySecondOrderCandidate(
+      baseItem,
+      null as unknown as AiBriefingOutput,
+      resolver,
+      null as unknown as Parameters<typeof verifySecondOrderCandidate>[3],
+    );
+    expect(nullOutputRes.passed).toBe(false);
+
+    const nullItemRes = verifySecondOrderCandidate(
+      null as unknown as RawCollectedItem,
+      baseAiOutput,
+      resolver,
+    );
+    expect(nullItemRes.passed).toBe(false);
+    if (!nullItemRes.passed) {
+      expect(nullItemRes.gate).toBe('source_provenance');
+    }
+
+    const malformedTableRes = verifySecondOrderCandidate(
+      baseItem,
+      {
+        ...baseAiOutput,
+        comparisonTableDraft: {
+          headers: [null as unknown as string],
+          rows: [null as unknown as AiBriefingOutput['comparisonTableDraft'] extends { rows: Array<infer R> } ? R : never],
+        },
+      },
+      resolver,
+    );
+    expect(malformedTableRes.passed).toBe(true);
+    if (malformedTableRes.passed) {
+      expect(malformedTableRes.draft.researchPack?.comparisonTableDraft?.rows.length).toBeGreaterThan(0);
+    }
+
+    // 2. Gemini fetch network error redacts API key; preserves TypeError/TimeoutError fallback eligibility
+    const geminiSecret = 'gemini-net-secret-118';
+    const noFallbackNetClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: geminiSecret,
+      fetchFn: async () => {
+        throw new TypeError(`fetch failed with key ${geminiSecret}`);
+      },
+    });
+    await expect(
+      noFallbackNetClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toSatisfy((err: Error) => {
+      expect(err).toBeInstanceOf(TypeError);
+      expect(err.message).not.toContain(geminiSecret);
+      expect(err.message).toContain('***');
+      return true;
+    });
+
+    // Workers AI fetch network error redacts cfToken
+    const cfSecret = 'cf-net-secret-118';
+    const cfNetClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: '',
+      cloudflareAccountId: 'acct-118',
+      cloudflareWorkersAiToken: cfSecret,
+      fetchFn: async () => {
+        throw new Error(`socket reset using ${cfSecret}`);
+      },
+    });
+    await expect(
+      cfNetClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toSatisfy((err: Error) => {
+      expect(err.message).not.toContain(cfSecret);
+      expect(err.message).toContain('***');
+      return true;
+    });
+
+    // Non-array Gemini parts must NOT throw TypeError or spuriously trigger Workers AI fallback
+    let fallbackHit = false;
+    const nonArrayPartsClient = new GeminiWithWorkersAiFallbackClient({
+      geminiApiKey: 'valid-gemini-118',
+      cloudflareAccountId: 'acct-118',
+      cloudflareWorkersAiToken: 'valid-cf-118',
+      fetchFn: async (input) => {
+        if (String(input).includes('api.cloudflare.com')) {
+          fallbackHit = true;
+          return new Response(JSON.stringify({ result: { response: JSON.stringify(baseAiOutput) } }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: { text: 'not-an-array' } } }] }),
+          { status: 200 },
+        );
+      },
+    });
+    await expect(
+      nonArrayPartsClient.analyzeSecondOrder(baseItem, 'cost_pressure', 'Dell report'),
+    ).rejects.toThrow(/empty text payload/);
+    expect(fallbackHit).toBe(false);
+
+    // 3. prompts, editorial-style, taste-profile, and run-pipeline guard nullish/malformed inputs
+    expect(
+      buildSecondOrderSystemPrompt(null as unknown as Parameters<typeof buildSecondOrderSystemPrompt>[0]),
+    ).toContain('리서치 조수');
+    expect(
+      buildSecondOrderSystemPrompt({
+        editorialRulesMarkdown: '',
+        tasteProfile: null,
+        tasteFeedback: {
+          recentPublished: [null as unknown as { title: string }],
+          recentArchived: [null as unknown as { title: string }],
+          recentEditDiffs: [
+            { slug: 's', title: '', diffs: [null as unknown as { field: string; label: string; before: string; after: string }] },
+          ],
+        },
+      }),
+    ).toContain('리서치 조수');
+    expect(
+      buildReasoningUserPrompt(null as unknown as RawCollectedItem, 'cost_pressure', null as unknown as string),
+    ).toContain('[요약/일시 추출 텍스트]');
+
+    expect(
+      enforceEditorialTitleStyle('삼성전기 — 애플 단가 거절', ['후보'], null as unknown as string[]).title,
+    ).toBe('삼성전기 애플 단가 거절');
+
+    const profile = loadEditorialTasteProfile()!;
+    expect(() => saveEditorialTasteProfile(profile, 'bad\0path.json')).toThrow(/Invalid taste profile path/);
+    expect(
+      selectChoicesForPrompt([null as unknown as (typeof profile.choiceLog)[number]], 3, 'writing_first'),
+    ).toEqual([]);
+    expect(
+      formatTasteProfileForPrompt(
+        {
+          ...profile,
+          activeHypotheses: [
+            {
+              id: 'h-malformed',
+              axis: 'title',
+              hypothesis: '가설',
+              evidenceCount: Number.NaN,
+              lastSeen: null as unknown as string,
+            },
+          ],
+          choiceLog: [
+            {
+              id: 'c-malformed',
+              date: '2026-12-20',
+              topic: 't',
+              axis: 'title',
+              chosen: '선택',
+              rejected: null as unknown as string[],
+              inferredReason: '이유',
+            },
+          ],
+        },
+        null as unknown as Parameters<typeof formatTasteProfileForPrompt>[1],
+      ),
+    ).toContain('선택');
+
+    // runPipelineCli fails fast on non-ASCII ingest token before Stage 1/LLM
+    let fetchInvoked = false;
+    await expect(
+      runPipelineCli({
+        argv: [],
+        env: {
+          PROD_SITE_URL: 'https://roundfolio.net',
+          INGEST_API_TOKEN: '토큰-invalid',
+          GEMINI_API_KEY: 'valid-key',
+        },
+        fetchFn: async () => {
+          fetchInvoked = true;
+          return new Response('{}', { status: 200 });
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow(/Invalid ingest API token/);
+    expect(fetchInvoked).toBe(false);
+
+    expect(
+      formatPipelineMarkdownSummary(
+        null as unknown as Parameters<typeof formatPipelineMarkdownSummary>[0],
+        null as unknown as Parameters<typeof formatPipelineMarkdownSummary>[1],
+      ),
+    ).toContain('2차 연쇄 효과 파이프라인 실행 요약');
   });
 });

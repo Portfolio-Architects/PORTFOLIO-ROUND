@@ -4,6 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
 import { runCiEntrypoint } from '../src/ci-entry.js';
+import { normalizeIngestSiteUrl, resolvePositiveTimeoutMs } from '../src/filter/index.js';
+import { pushCompaniesToIngestApi } from '../src/master/sync-companies.js';
+import { fetchIngestState, pushDraftsToIngestApi } from '../src/storage/save-drafts.js';
 
 describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
   it('supports dry_run without calling remote ingest API and writes markdown step summary', async () => {
@@ -202,5 +205,66 @@ describe('CI runner entrypoint & GITHUB_STEP_SUMMARY output', () => {
     ).rejects.toThrow(
       'Missing required environment variable(s) when DRY_RUN is false: PROD_SITE_URL, INGEST_API_TOKEN (both PROD_SITE_URL and INGEST_API_TOKEN are required)',
     );
+  });
+
+  it('validates ingest site URLs & Bearer tokens before sending Authorization headers and clamps HTTP timeouts (RSI Cycle 63)', async () => {
+    expect(normalizeIngestSiteUrl('https://roundfolio.net///')).toBe('https://roundfolio.net');
+    expect(normalizeIngestSiteUrl('http://localhost:4321/')).toBe('http://localhost:4321');
+    expect(() => normalizeIngestSiteUrl('javascript:alert(1)')).toThrow(/Invalid ingest site URL/);
+    expect(() => normalizeIngestSiteUrl('https://user:pass@evil.example.com')).toThrow(/Invalid ingest site URL/);
+    expect(() => normalizeIngestSiteUrl('https://roundfolio.net?evil=1')).toThrow(/Invalid ingest site URL/);
+    expect(() => normalizeIngestSiteUrl('https://roundfolio.net\r\nX-Inject: 1')).toThrow(/Invalid ingest site URL/);
+
+    expect(resolvePositiveTimeoutMs(Number.NaN, 12_000)).toBe(12_000);
+    expect(resolvePositiveTimeoutMs(-50, 12_000)).toBe(12_000);
+    expect(resolvePositiveTimeoutMs(1e15, 12_000)).toBe(300_000);
+    expect(resolvePositiveTimeoutMs(4500.9, 12_000)).toBe(4500);
+
+    let leakedRequest = false;
+    const guardFetch: typeof fetch = async () => {
+      leakedRequest = true;
+      return new Response('{}', { status: 200 });
+    };
+
+    // fetchIngestState with throwOnError:false silently returns empty without leaking token
+    const emptyState = await fetchIngestState('https://user:pass@evil.example.com', 'top-secret', guardFetch);
+    expect(emptyState.urlHashes.size).toBe(0);
+
+    // fetchIngestState with throwOnError:true rejects invalid URL / CRLF token
+    await expect(
+      fetchIngestState('https://user:pass@evil.example.com', 'top-secret', guardFetch, { throwOnError: true }),
+    ).rejects.toThrow(/Invalid ingest site URL/);
+    await expect(
+      fetchIngestState('https://roundfolio.net', 'bad\r\ntoken', guardFetch, { throwOnError: true }),
+    ).rejects.toThrow(/Invalid ingest API token/);
+
+    // pushDraftsToIngestApi & pushCompaniesToIngestApi reject invalid URLs/tokens before any network call
+    await expect(
+      pushDraftsToIngestApi('https://user:pass@evil.example.com', 'top-secret', [], [], [], guardFetch),
+    ).rejects.toThrow(/Invalid ingest site URL/);
+    await expect(
+      pushDraftsToIngestApi('https://roundfolio.net', '   ', [], [], [], guardFetch),
+    ).rejects.toThrow(/Invalid ingest API token/);
+    await expect(
+      pushCompaniesToIngestApi([], 'ftp://evil.example.com', 'top-secret', guardFetch),
+    ).rejects.toThrow(/Invalid ingest site URL/);
+    await expect(
+      pushCompaniesToIngestApi([], 'https://roundfolio.net', 'tok\nInjected: 1', guardFetch),
+    ).rejects.toThrow(/Invalid ingest API token/);
+
+    expect(leakedRequest).toBe(false);
+  });
+
+  it('ignores NUL-injected GITHUB_STEP_SUMMARY paths safely in runCiEntrypoint (RSI Cycle 83)', async () => {
+    const res = await runCiEntrypoint({
+      dryRun: true,
+      stepSummaryPath: '/tmp/summary\0evil.md',
+      pipelineOptions: {
+        precollectedItems: [],
+        skipTransientFetch: true,
+      },
+    });
+    expect(res.dryRun).toBe(true);
+    expect(res.verifiedDraftCount).toBe(0);
   });
 });

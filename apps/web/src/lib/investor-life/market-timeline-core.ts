@@ -12,6 +12,7 @@ let historicalTimeline: Record<number, YearlyMarketData> = {};
 export function registerHistoricalMarketTimeline(
   records: Record<string | number, YearlyMarketData>,
 ): void {
+  if (!records || typeof records !== 'object') return;
   const next: Record<number, YearlyMarketData> = {};
   for (const [key, value] of Object.entries(records)) {
     const yr = Number(key);
@@ -175,7 +176,8 @@ const FAR_FUTURE_PROFILES: Record<MarketRegime, RegimeProfileTuple> = {
 };
 
 function lerpRounded(min: number, max: number, roll: number): number {
-  return Number((min + (max - min) * roll).toFixed(1));
+  const v = Number((min + (max - min) * roll).toFixed(1));
+  return v === 0 ? 0 : v;
 }
 
 export function getHistoricalMarketYear(year: number): YearlyMarketData | null {
@@ -205,7 +207,9 @@ export function resolveMarketYear(
   const rRegime = nextRandom(rng);
   rng = rRegime.nextState;
 
-  const transitions = MARKOV_TRANSITIONS[prevRegime];
+  const transitions = Object.prototype.hasOwnProperty.call(MARKOV_TRANSITIONS, prevRegime)
+    ? MARKOV_TRANSITIONS[prevRegime]
+    : MARKOV_TRANSITIONS.sideways;
   let acc = 0;
   let nextRegime: MarketRegime = transitions[transitions.length - 1]![0];
   for (const [regime, weight] of transitions) {
@@ -253,7 +257,10 @@ export function resolveMarketYear(
  */
 export function getRegionalHomePriceMan(region: RegionId, year: number): number {
   const baseMetroPriceMan = 58000; // 5.8억 (수도권 실거주 기준)
-  const regionMult = REGION_META[region].housingPriceMultiplier;
+  const regionMeta = Object.prototype.hasOwnProperty.call(REGION_META, region)
+    ? REGION_META[region]
+    : REGION_META.seoul_other;
+  const regionMult = regionMeta.housingPriceMultiplier;
 
   let eraPirMult: number;
   if (year < 1955) eraPirMult = 0.56;
