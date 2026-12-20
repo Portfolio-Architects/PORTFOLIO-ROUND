@@ -87,6 +87,51 @@ export function resolveSectorBubbleTone(
   return 'dn1';
 }
 
+export function resolveValuationBubbleTone(
+  pe: number | null | undefined,
+  avgPe: number | null | undefined,
+): SectorBubbleToneLevel {
+  if (
+    typeof pe !== 'number' ||
+    !Number.isFinite(pe) ||
+    pe <= 0 ||
+    typeof avgPe !== 'number' ||
+    !Number.isFinite(avgPe) ||
+    avgPe <= 0
+  ) {
+    return 'flat';
+  }
+  const diffPct = ((pe - avgPe) / avgPe) * 100;
+  if (diffPct >= 25) return 'up3';
+  if (diffPct >= 12) return 'up2';
+  if (diffPct >= 4) return 'up1';
+  if (diffPct <= -25) return 'dn3';
+  if (diffPct <= -12) return 'dn2';
+  if (diffPct <= -4) return 'dn1';
+  return 'flat';
+}
+
+export function valuationStrokeColor(
+  pe: number | null | undefined,
+  avgPe: number | null | undefined,
+): string {
+  const tone = resolveValuationBubbleTone(pe, avgPe);
+  if (tone === 'up1' || tone === 'up2' || tone === 'up3') {
+    return 'var(--semantic-pressure)';
+  }
+  if (tone === 'dn1' || tone === 'dn2' || tone === 'dn3') {
+    return 'var(--sector-cobalt)';
+  }
+  return 'var(--brand-coral)';
+}
+
+export function formatValuationBubbleSubLabel(trailingPe: number | null | undefined): string | null {
+  if (typeof trailingPe !== 'number' || !Number.isFinite(trailingPe) || trailingPe <= 0) {
+    return null;
+  }
+  return `후행 ${(Math.round(trailingPe * 10) / 10).toFixed(1)}`;
+}
+
 export function formatBubbleSectorLabel(label: string, r: number): string {
   if (r < 34) {
     if (label === '플랫폼·통신') return '플랫폼';
@@ -124,6 +169,8 @@ export function computeCircularBubbleLayout(
     innerRadius?: number;
     gap?: number;
     inset?: number;
+    minR?: number;
+    maxR?: number;
   } = {},
 ): BubbleLayoutNode[] {
   if (inputs.length === 0) return [];
@@ -146,8 +193,8 @@ export function computeCircularBubbleLayout(
 
   // Area budget ~63% of usable lens area so small sector bubbles stay spacious and crisp
   const areaBudgetR2 = 0.63 * usableR * usableR;
-  const minR = 31;
-  const maxR = 56;
+  const minR = options.minR ?? 31;
+  const maxR = options.maxR ?? 56;
   let radii = shares.map((s) => clamp(Math.sqrt(s * areaBudgetR2), minR, maxR));
 
   // Safeguard total padded circle area against extreme equal/skewed counts

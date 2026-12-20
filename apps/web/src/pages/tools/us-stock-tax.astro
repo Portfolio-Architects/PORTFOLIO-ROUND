@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculator.tsx';
-import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.tsx';
+import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
@@ -11,6 +11,7 @@ import {
   fetchRelatedBriefingsForTool,
   fetchToolRankingSnapshot,
 } from '../../lib/queries/tools.js';
+import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import {
   buildUsStockTaxShareOgMeta,
   parseUsStockTaxShare,
@@ -22,7 +23,7 @@ const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = awai
   loadSiteContext(db),
   readCachedMarketPulse(db),
   fetchToolRankingSnapshot(db, 'us-stock-tax', 'gain_10m_50m'),
-  fetchRelatedBriefingsForTool(db, 'us-stock-tax', 3),
+  fetchRelatedBriefingsForTool(db, 'us-stock-tax', 4),
 ]);
 
 const initialUsdKrwRate =
@@ -39,45 +40,29 @@ const sharedOgMeta = initialSharedBenchmark
   : null;
 const referenceYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'WebApplication',
-      name: US_STOCK_TAX_GUIDE.title,
-      description: US_STOCK_TAX_GUIDE.description,
-      url: canonicalUrl,
-      applicationCategory: 'FinanceApplication',
-      operatingSystem: 'Web',
-      inLanguage: 'ko-KR',
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'KRW',
-      },
-    },
-    {
-      '@type': 'FAQPage',
-      mainEntity: US_STOCK_TAX_GUIDE.faqs.map((faq) => ({
-        '@type': 'Question',
-        name: faq.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: faq.answer,
-        },
-      })),
-    },
+const jsonLd = buildToolPageJsonLd({
+  siteOrigin,
+  canonicalUrl,
+  name: US_STOCK_TAX_GUIDE.seoTitle,
+  description: US_STOCK_TAX_GUIDE.seoDescription,
+  dateModified: US_STOCK_TAX_GUIDE.updatedAt,
+  faqs: US_STOCK_TAX_GUIDE.faqs,
+  brandName: texts['brand.name'] || '라운드',
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+    { name: US_STOCK_TAX_GUIDE.title, path: '/tools/us-stock-tax' },
   ],
-};
+});
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
 
 <BaseLayout
-  title={US_STOCK_TAX_GUIDE.title}
-  description={US_STOCK_TAX_GUIDE.description}
+  title={US_STOCK_TAX_GUIDE.seoTitle}
+  description={US_STOCK_TAX_GUIDE.seoDescription}
   mastheadTitle={US_STOCK_TAX_GUIDE.title}
-  mastheadSubtitle={US_STOCK_TAX_GUIDE.description}
+  mastheadSubtitle={US_STOCK_TAX_GUIDE.subtitle}
   mastheadTitleAsH1={true}
   activeTab="tools"
   texts={texts}
@@ -152,7 +137,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       aria-label="다음 계산기 및 관련 리서치 노트"
       class="border-t border-[var(--border-hairline)] pt-9"
     >
-      <ToolCompletionStrip client:load variant="next" currentToolId="us-stock-tax" />
+      <ToolCompletionStrip variant="next" currentToolId="us-stock-tax" />
 
       {relatedBriefings.length > 0 && (
         <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
@@ -167,7 +152,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               리서치 전체 보기
             </a>
           </div>
-          <div class="mt-4 grid grid-cols-1 gap-x-8 md:grid-cols-3">
+          <div class="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
             {relatedBriefings.map((item) => {
               const sector = sectorsByCode.get(item.sectorCode);
               return (

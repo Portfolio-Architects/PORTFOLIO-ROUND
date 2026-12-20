@@ -17,6 +17,7 @@ import {
 } from '@second-order/shared';
 import type { DbClient } from '../db.js';
 import { parseCompanyAliasesJson, type LinkableCompany } from '../company-autolink.js';
+import { rankRelatedBriefingsForArticle } from '../seo/internal-links.js';
 import type { FeedCompanyChip } from './feed.js';
 
 export interface BriefingDetailCompanyEdge {
@@ -152,13 +153,14 @@ export async function fetchPublishedBriefingBySlug(
       .all<Record<string, unknown>>(),
     db
       .prepare(`
-        SELECT id, slug, title, sector_code, signal_type, thesis_status, published_at
+        SELECT id, slug, title, summary, body_markdown, sector_code, signal_type,
+               thesis_status, is_pinned, published_at
         FROM briefings
-        WHERE status = 'published' AND sector_code = ? AND id != ?
-        ORDER BY published_at DESC
-        LIMIT 8
+        WHERE status = 'published' AND id != ?
+        ORDER BY CASE WHEN sector_code = ? THEN 0 ELSE 1 END, is_pinned DESC, published_at DESC
+        LIMIT 60
       `)
-      .bind(row.sector_code, row.id)
+      .bind(row.id, row.sector_code)
       .all<Record<string, unknown>>(),
     parentBriefingId
       ? db
@@ -296,6 +298,35 @@ export async function fetchPublishedBriefingBySlug(
   if (parentBriefing) excludedRelatedIds.add(parentBriefing.id);
   for (const fb of followupBriefings) excludedRelatedIds.add(fb.id);
 
+  const relatedCandidates = (relatedRes.results ?? [])
+    .filter((r) => !excludedRelatedIds.has(String(r.id)))
+    .map((r) => ({
+      id: String(r.id),
+      slug: String(r.slug),
+      title: String(r.title),
+      summary: String(r.summary ?? ''),
+      bodyMarkdown: String(r.body_markdown ?? ''),
+      sectorCode: r.sector_code as SectorCode,
+      signalType: r.signal_type as SignalType,
+      thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
+      isPinned: Number(r.is_pinned) === 1,
+      publishedAt: String(r.published_at ?? ''),
+    }));
+
+  const rankedRelated = rankRelatedBriefingsForArticle(
+    {
+      id: String(row.id),
+      slug: String(row.slug),
+      title: String(row.title),
+      summary,
+      bodyMarkdown,
+      sectorCode: row.sector_code as SectorCode,
+      publishedAt: String(row.published_at ?? ''),
+    },
+    relatedCandidates,
+    4,
+  );
+
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -336,18 +367,15 @@ export async function fetchPublishedBriefingBySlug(
     issue: firstIssue,
     edges,
     companies: Array.from(mergedCompanies.values()),
-    relatedBriefings: (relatedRes.results ?? [])
-      .filter((r) => !excludedRelatedIds.has(String(r.id)))
-      .slice(0, 4)
-      .map((r) => ({
-        id: String(r.id),
-        slug: String(r.slug),
-        title: String(r.title),
-        sectorCode: r.sector_code as SectorCode,
-        signalType: r.signal_type as SignalType,
-        thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
-        publishedAt: String(r.published_at ?? ''),
-      })),
+    relatedBriefings: rankedRelated.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      sectorCode: r.sectorCode,
+      signalType: r.signalType,
+      thesisStatus: r.thesisStatus,
+      publishedAt: r.publishedAt,
+    })),
   };
 }
 

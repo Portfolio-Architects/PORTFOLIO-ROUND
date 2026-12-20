@@ -9,10 +9,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
 import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import { INVESTOR_LIFE_TITLE } from '../data/investor-life/archive-guide.js';
+import { TAX_SAVING_ACCOUNTS_GUIDE } from '../data/tools/tax-saving-accounts-guide.js';
+import { US_STOCK_TAX_GUIDE } from '../data/tools/us-stock-tax-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 import { resolveInvestorLifeHospitality } from '../lib/investor-life/red-day-hospitality.js';
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
 import { readCachedSectorFlow } from '../lib/sector-flow.js';
+import { buildHomeJsonLd } from '../lib/seo/json-ld.js';
 import {
   buildHomeSectorFlowOgMeta,
   parseHomeSectorFlowShare,
@@ -74,6 +77,14 @@ const homeOgMeta = buildHomeSectorFlowOgMeta(
   Boolean(sharedSectorFlow),
   texts['home.hero_description'] || texts['brand.subtitle'] || '다르게 보는 주식과 세상',
 );
+const homeSeoTitle = '미국 섹터 자금 흐름과 해외주식 절세 계산기';
+const homeSeoDescription =
+  '미국 9개 섹터 자금 흐름, 해외주식 양도세와 연금저축 ISA 계산기, 투자 인생 시뮬레이션, 밸류체인 리서치 노트를 한곳에서 확인합니다.';
+const homeJsonLd = buildHomeJsonLd({
+  siteOrigin,
+  brandName: texts['brand.name'] || '라운드',
+  description: homeSeoDescription,
+});
 
 const serverNowMs = Date.now();
 const investorLifeHospitality = resolveInvestorLifeHospitality(initialMarketPulse);
@@ -82,10 +93,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 ---
 
 <BaseLayout
+  title={homeSeoTitle}
+  description={homeSeoDescription}
   activeTab="home"
   texts={texts}
   canonicalPath="/"
-  description={texts['home.hero_description']}
   mastheadDescription={texts['home.hero_description']}
   ogTitle={homeOgMeta.ogTitle}
   ogDescription={homeOgMeta.ogDescription}
@@ -93,6 +105,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogImage={homeOgMeta.ogImage}
   ogImageAlt={homeOgMeta.ogImageAlt}
   initialQuery={initialQuery}
+  jsonLd={homeJsonLd}
 >
   <MarketPulseStrip
     slot="masthead-metrics"
@@ -196,7 +209,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       >
         <div class="flex items-baseline justify-between gap-2">
           <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-            해외주식 양도소득세 계산기
+            {US_STOCK_TAX_GUIDE.title}
           </h3>
           <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
         </div>
@@ -212,12 +225,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       >
         <div class="flex items-baseline justify-between gap-2">
           <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-            절세계좌 시뮬레이터
+            {TAX_SAVING_ACCOUNTS_GUIDE.title}
           </h3>
           <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
         </div>
         <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
-          연금저축·ISA vs 미국 직투 세후 실수령액 비교
+          {TAX_SAVING_ACCOUNTS_GUIDE.subtitle}
         </p>
       </a>
     </div>

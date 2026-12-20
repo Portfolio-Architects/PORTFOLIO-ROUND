@@ -8,7 +8,11 @@ export interface InvestorLifeFaqItem {
 
 export interface InvestorLifeArchiveGuide {
   title: string;
+  seoTitle: string;
+  subtitle: string;
   description: string;
+  seoDescription: string;
+  updatedAt: string;
   part1Markdown: string;
   part2Markdown: string;
   fullMarkdown: string;
@@ -17,7 +21,7 @@ export interface InvestorLifeArchiveGuide {
 
 const PART_1_MARKDOWN = `## 1900년부터 미래까지 한국 가구의 생애 자산 곡선
 
-통계청 가계금융복지조사와 한국 경제사 기록을 보면 가구의 순자산 궤적은 30대 후반과 40대를 지나며 크게 갈라지고, 60대 이후에는 은퇴 현금흐름과 건강 관리가 남은 노년의 질을 결정합니다. 20대에는 **소득 분위보다 저축 습관과 빚 관리**가 자산의 밑바탕을 만들지만, 40대 이후에는 근로소득만으로 좁히기 어려운 자산 수익률과 주거 선택의 격차가 뚜렷해집니다.
+투자 인생 시뮬레이션은 **설치와 로그인 없이 브라우저에서 바로 즐기는 한국형 무료 웹 인생 시뮬레이션 게임이자 재테크 텍스트 RPG**입니다. 통계청 가계금융복지조사와 한국 경제사 기록을 보면 가구의 순자산 궤적은 30대 후반과 40대를 지나며 크게 갈라지고, 60대 이후에는 은퇴 현금흐름과 건강 관리가 남은 노년의 질을 결정합니다. 20대에는 **소득 분위보다 저축 습관과 빚 관리**가 자산의 밑바탕을 만들지만, 40대 이후에는 근로소득만으로 좁히기 어려운 자산 수익률과 주거 선택의 격차가 뚜렷해집니다.
 
 | 생애 구간 | 평균 순자산 참고 흐름 | 주요 지출과 부채 특징 | 핵심 생활 과제 |
 | --- | --- | --- | --- |
@@ -48,7 +52,12 @@ const PART_2_MARKDOWN = `## 1900년부터 2150년까지 한국인이 건너는 �
 
 export const INVESTOR_LIFE_ARCHIVE_GUIDE: InvestorLifeArchiveGuide = {
   title: INVESTOR_LIFE_TITLE,
+  seoTitle: '인생 시뮬레이션 게임 투자 인생 (무료 웹 재테크 RPG)',
+  subtitle: '주어진 출발선 위에서 일과 자산 선택으로 한 평생을 살아 봅니다.',
   description: '주어진 출발선 위에서 일과 자산 선택으로 한 평생을 살아 봅니다.',
+  seoDescription:
+    '설치와 로그인 없이 브라우저에서 바로 즐기는 한국형 무료 인생 시뮬레이션 게임입니다. 1900년부터 2026년 사이 한국에 태어나 직업과 주거, 투자와 은퇴까지 한 평생을 살아 봅니다.',
+  updatedAt: '2026-12-20',
   part1Markdown: PART_1_MARKDOWN,
   part2Markdown: PART_2_MARKDOWN,
   fullMarkdown: `${PART_1_MARKDOWN}\n\n${PART_2_MARKDOWN}`,
@@ -56,7 +65,7 @@ export const INVESTOR_LIFE_ARCHIVE_GUIDE: InvestorLifeArchiveGuide = {
     {
       question: '출생 연도와 지역, 가정환경은 어떤 기준으로 배정되나요',
       answer:
-        '1900년부터 2026년 사이 8개 세대 구간과 대한민국 5개 권역 인구 비중, 가구 소득 분위 통계를 반영해 매 판 새로 배정됩니다. 1900년대 초반부터 2020년대생까지 시대별 물가와 주거, 역사 사건이 실제 흐름에 맞춰 달라집니다.',
+        '설치와 로그인 없이 브라우저에서 바로 시작하는 무료 웹 인생 시뮬레이션 게임으로, 1900년부터 2026년 사이 8개 세대 구간과 대한민국 5개 권역 인구 비중, 가구 소득 분위 통계를 반영해 매 판 새로 배정됩니다. 1900년대 초반부터 2020년대생까지 시대별 물가와 주거, 역사 사건이 실제 흐름에 맞춰 달라집니다.',
     },
     {
       question: '0세부터 시작하면 어떤 방식으로 한 평생을 진행하게 되나요',

@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { trackToolRankingSubmit, trackToolShare } from '../../lib/analytics-events.js';
+import {
+  trackToolNextClick,
+  trackToolRankingSubmit,
+  trackToolShare,
+} from '../../lib/analytics-events.js';
 import {
   computeTopPercentile,
   type ToolId,
@@ -113,6 +117,22 @@ export function ToolResultPanel({
     } catch {
       // Ignore storage errors
     }
+  }, [toolId]);
+
+  useEffect(() => {
+    const onNextClick = (ev: MouseEvent) => {
+      const anchor = (ev.target as Element | null)?.closest<HTMLAnchorElement>(
+        'a[data-tool-next-from][data-tool-next-to]',
+      );
+      if (!anchor) return;
+      const from = anchor.dataset.toolNextFrom as ToolId | undefined;
+      const to = anchor.dataset.toolNextTo as ToolId | undefined;
+      if (from === toolId && (to === 'us-stock-tax' || to === 'tax-saving-accounts')) {
+        trackToolNextClick(from, to);
+      }
+    };
+    document.addEventListener('click', onNextClick);
+    return () => document.removeEventListener('click', onNextClick);
   }, [toolId]);
 
   useEffect(() => {

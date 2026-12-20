@@ -10,6 +10,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { ResearchArchive } from '../components/ResearchArchive.tsx';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 import { fetchUnifiedPublishedFeed } from '../lib/queries/feed.js';
+import { INTERACTIVE_HUB_CARDS } from '../lib/seo/internal-links.js';
+import { buildCollectionPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
 const { texts, sectors } = await loadSiteContext(db);
@@ -26,31 +28,38 @@ const initialTopic: ResearchTopicId | null =
 const initialQuery = sp.get('q') ?? '';
 
 const activeTopicDef = initialTopic ? getResearchTopicDefinition(initialTopic) : null;
-const pageTitle = activeTopicDef
-  ? `${activeTopicDef.label} ${texts['research.title'] || '리서치'}`
-  : texts['research.title'] || '리서치';
-const pageDescription = activeTopicDef
-  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치 노트 모음입니다.`
+const baseTitle = texts['research.title'] || '리서치';
+const mastheadTitle = activeTopicDef ? `${activeTopicDef.label} ${baseTitle}` : baseTitle;
+const mastheadSubtitle = activeTopicDef
+  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치와 가이드 모음입니다.`
   : texts['research.description'] || '관심 있는 주제를 골라 관련 기업과 시장 흐름을 이어서 읽어보세요.';
+const seoTitle = activeTopicDef
+  ? `${activeTopicDef.label} ${baseTitle}`
+  : '투자 리서치와 절세 가이드 모음';
+const seoDescription = activeTopicDef
+  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치 노트와 실전 가이드 모음입니다.`
+  : '해외주식 양도세와 ISA 연금저축 실전 가이드, 생애 자산 이야기, 미국과 한국 기업 밸류체인 리서치 노트를 주제별로 모아봅니다.';
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
-const collectionJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'CollectionPage',
-  name: pageTitle,
-  description: pageDescription,
+const collectionJsonLd = buildCollectionPageJsonLd({
+  siteOrigin,
   url: `${siteOrigin}/research`,
-  inLanguage: 'ko-KR',
-};
+  name: seoTitle,
+  description: seoDescription,
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: baseTitle, path: '/research' },
+  ],
+});
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
 
 <BaseLayout
-  title={pageTitle}
-  description={pageDescription}
-  mastheadTitle={pageTitle}
-  mastheadSubtitle={pageDescription}
+  title={seoTitle}
+  description={seoDescription}
+  mastheadTitle={mastheadTitle}
+  mastheadSubtitle={mastheadSubtitle}
   mastheadTitleAsH1={true}
   activeTab="research"
   texts={texts}
@@ -79,4 +88,40 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     initialTopic={initialTopic}
     initialQuery={initialQuery}
   />
+
+  <section
+    data-testid="research-interactive-links"
+    aria-label="함께 쓰는 계산기와 투자 인생"
+    class="mx-auto mt-12 w-full max-w-[1200px] border-t border-[var(--border-ink)] pt-8"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="font-editorial-serif text-[17px] font-bold tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[18px]">
+        함께 쓰는 계산기와 투자 인생
+      </h2>
+      <a
+        href="/tools"
+        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+      >
+        계산기 전체 보기
+      </a>
+    </div>
+    <div class="mt-4 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] md:grid-cols-3 md:divide-x md:divide-y-0">
+      {INTERACTIVE_HUB_CARDS.map((hub) => (
+        <a
+          href={hub.href}
+          class="group block py-4 transition-colors duration-150 md:px-5 md:first:pl-0 md:last:pr-0"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="font-editorial-serif break-keep text-[15px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+              {hub.title}
+            </h3>
+            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{hub.cta}</span>
+          </div>
+          <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+            {hub.subtitle}
+          </p>
+        </a>
+      ))}
+    </div>
+  </section>
 </BaseLayout>

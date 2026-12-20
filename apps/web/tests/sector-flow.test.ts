@@ -9,6 +9,7 @@ import {
   readCachedSectorFlow,
   SECTOR_FLOW_SPECS,
 } from '../src/lib/sector-flow.js';
+import { SECTOR_SSGA_PATHS } from '../src/lib/sector-valuation.js';
 
 function buildChartPayload(params: {
   baseClose: number;
@@ -373,6 +374,100 @@ describe('Sector Flow service (9 S&P Select Sector SPDR dollar volumes, returns,
       });
       expect(stale.stale).toBe(true);
       expect(stale.items).toHaveLength(9);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('merges 6h valuation cache into sector flow snapshots without refetching valuation during 5m price refreshes', async () => {
+    const db = createSeededTestD1();
+    try {
+      let valuationCalls = 0;
+      const fetchMock = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        const chartIdx = SECTOR_FLOW_SPECS.findIndex((s) => url.includes(`/chart/${s.ticker}?`));
+        if (chartIdx !== -1) {
+          return new Response(
+            JSON.stringify(
+              buildChartPayload({
+                baseClose: 100,
+                prev20Close: 100,
+                prev5Close: 100,
+                prev1Close: 100,
+                latestClose: 102,
+                baseVol: 10_000_000,
+                latestVol: 12_000_000,
+              }),
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        for (const [idx, spec] of SECTOR_FLOW_SPECS.entries()) {
+          const path = SECTOR_SSGA_PATHS[spec.ticker];
+          if (path && url.includes(path)) {
+            valuationCalls += 1;
+            const pe = (12 + idx * 1.5).toFixed(2);
+            return new Response(
+              `<h2>Fund Characteristics <span>as of Dec 16 2026</span></h2><tr><th>Price/Earnings Ratio FY1</th><td class="data">${pe}</td></tr>`,
+              { status: 200, headers: { 'Content-Type': 'text/html' } },
+            );
+          }
+        }
+        if (url === 'https://fc.yahoo.com') {
+          valuationCalls += 1;
+          return new Response('', { status: 404, headers: { 'set-cookie': 'A3=ck; Path=/' } });
+        }
+        if (url.includes('/v1/test/getcrumb')) {
+          return new Response('crumb-ok', { status: 200 });
+        }
+        if (url.includes('/v7/finance/quote')) {
+          return new Response(
+            JSON.stringify({
+              quoteResponse: {
+                result: SECTOR_FLOW_SPECS.map((spec, idx) => ({
+                  symbol: spec.ticker,
+                  trailingPE: 15 + idx * 2,
+                })),
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+      const t0 = Date.parse('2026-12-18T00:00:00.000Z');
+      const live = await loadSectorFlow(db, { fetchFn: fetchMock, nowMs: t0 });
+      expect(live.valuationSummary).toMatchObject({
+        lowestForwardTicker: 'XLK',
+        highestForwardTicker: 'XLB',
+        asOfDisplay: '12.16',
+      });
+      expect(live.items.find((i) => i.ticker === 'XLK')?.valuation).toMatchObject({
+        forwardPe: 12,
+        forwardPeDisplay: '12.0배',
+        trailingPe: 15,
+        trailingPeDisplay: '15.0배',
+      });
+
+      // Single-query SSR read merges cached valuation too
+      const ssrRead = await readCachedSectorFlow(db);
+      expect(ssrRead?.valuationSummary?.asOfDisplay).toBe('12.16');
+      expect(ssrRead?.items.find((i) => i.ticker === 'XLK')?.valuation?.forwardPeDisplay).toBe(
+        '12.0배',
+      );
+
+      // After 10 minutes: price cache expires (5m TTL), but valuation cache (6h TTL) stays fresh -> 0 valuation fetches
+      valuationCalls = 0;
+      const refreshed = await loadSectorFlow(db, {
+        fetchFn: fetchMock,
+        nowMs: t0 + 10 * 60_000,
+      });
+      expect(valuationCalls).toBe(0);
+      expect(refreshed.valuationSummary?.lowestForwardTicker).toBe('XLK');
+      expect(refreshed.items.find((i) => i.ticker === 'XLK')?.valuation?.trailingPeDisplay).toBe(
+        '15.0배',
+      );
     } finally {
       db.close();
     }

@@ -60,7 +60,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     );
     await expect(page.locator('[data-site-masthead] h1')).toContainText('투자 인생 시뮬레이션');
     await expect(page.locator('main a[href="/tools/tax-saving-accounts"] h3')).toHaveText(
-      '절세계좌 시뮬레이터',
+      '연금저축 ISA 비교 계산기',
     );
     const footerNavHrefs = await page
       .locator('footer a')

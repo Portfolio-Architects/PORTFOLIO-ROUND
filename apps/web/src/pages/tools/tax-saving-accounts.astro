@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { TaxSavingAccountsCalculator } from '../../components/tools/TaxSavingAccountsCalculator.tsx';
-import { ToolCompletionStrip } from '../../components/tools/ToolCompletionStrip.tsx';
+import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
@@ -10,6 +10,7 @@ import {
   fetchRelatedBriefingsForTool,
   fetchToolRankingSnapshotsByBands,
 } from '../../lib/queries/tools.js';
+import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import {
   buildTaxSavingAccountsShareOgMeta,
   parseTaxSavingAccountsShare,
@@ -24,7 +25,7 @@ const [{ texts, sectors }, initialRankingsByBand, relatedBriefings] = await Prom
     'band_50m_55m',
     'over_55m',
   ] as const),
-  fetchRelatedBriefingsForTool(db, 'tax-saving-accounts', 3),
+  fetchRelatedBriefingsForTool(db, 'tax-saving-accounts', 4),
 ]);
 
 const part1 = renderSafeMarkdown(TAX_SAVING_ACCOUNTS_GUIDE.part1Markdown);
@@ -37,45 +38,29 @@ const sharedOgMeta = initialSharedBenchmark
   ? buildTaxSavingAccountsShareOgMeta(siteOrigin, initialSharedBenchmark)
   : null;
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'WebApplication',
-      name: TAX_SAVING_ACCOUNTS_GUIDE.title,
-      description: TAX_SAVING_ACCOUNTS_GUIDE.description,
-      url: canonicalUrl,
-      applicationCategory: 'FinanceApplication',
-      operatingSystem: 'Web',
-      inLanguage: 'ko-KR',
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'KRW',
-      },
-    },
-    {
-      '@type': 'FAQPage',
-      mainEntity: TAX_SAVING_ACCOUNTS_GUIDE.faqs.map((faq) => ({
-        '@type': 'Question',
-        name: faq.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: faq.answer,
-        },
-      })),
-    },
+const jsonLd = buildToolPageJsonLd({
+  siteOrigin,
+  canonicalUrl,
+  name: TAX_SAVING_ACCOUNTS_GUIDE.seoTitle,
+  description: TAX_SAVING_ACCOUNTS_GUIDE.seoDescription,
+  dateModified: TAX_SAVING_ACCOUNTS_GUIDE.updatedAt,
+  faqs: TAX_SAVING_ACCOUNTS_GUIDE.faqs,
+  brandName: texts['brand.name'] || '라운드',
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+    { name: TAX_SAVING_ACCOUNTS_GUIDE.title, path: '/tools/tax-saving-accounts' },
   ],
-};
+});
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
 
 <BaseLayout
-  title={TAX_SAVING_ACCOUNTS_GUIDE.title}
-  description={TAX_SAVING_ACCOUNTS_GUIDE.description}
+  title={TAX_SAVING_ACCOUNTS_GUIDE.seoTitle}
+  description={TAX_SAVING_ACCOUNTS_GUIDE.seoDescription}
   mastheadTitle={TAX_SAVING_ACCOUNTS_GUIDE.title}
-  mastheadSubtitle={TAX_SAVING_ACCOUNTS_GUIDE.description}
+  mastheadSubtitle={TAX_SAVING_ACCOUNTS_GUIDE.subtitle}
   mastheadTitleAsH1={true}
   activeTab="tools"
   texts={texts}
@@ -84,7 +69,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogDescription={sharedOgMeta?.ogDescription}
   ogUrl={sharedOgMeta?.ogUrl}
   ogImage={sharedOgMeta?.ogImage ?? '/og/tools-tax-saving-accounts.png'}
-  ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 절세계좌 시뮬레이터'}
+  ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 연금저축 ISA 비교 계산기'}
   jsonLd={jsonLd}
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-10">
@@ -148,7 +133,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       aria-label="다음 계산기 및 관련 리서치 노트"
       class="border-t border-[var(--border-hairline)] pt-9"
     >
-      <ToolCompletionStrip client:load variant="next" currentToolId="tax-saving-accounts" />
+      <ToolCompletionStrip variant="next" currentToolId="tax-saving-accounts" />
 
       {relatedBriefings.length > 0 && (
         <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
@@ -163,7 +148,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               리서치 전체 보기
             </a>
           </div>
-          <div class="mt-4 grid grid-cols-1 gap-x-8 md:grid-cols-3">
+          <div class="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
             {relatedBriefings.map((item) => {
               const sector = sectorsByCode.get(item.sectorCode);
               return (

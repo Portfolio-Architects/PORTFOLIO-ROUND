@@ -60,21 +60,36 @@ describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체
         expect(html).toContain('<u><strong>');
       }
 
-      // Page title and headings must NOT contain decorative punctuation (—, :, ·, single-quote emphasis)
+      // Page title, seoTitle and headings must NOT contain decorative punctuation (—, :, ·, single-quote emphasis)
       expect(guide.title).not.toMatch(/[—:·'‘’]/);
+      expect(guide.seoTitle).not.toMatch(/[—:·'‘’]/);
+      expect(guide.seoTitle.length).toBeGreaterThanOrEqual(15);
+      expect(guide.seoTitle.length).toBeLessThanOrEqual(65);
+      expect(guide.seoDescription.length).toBeGreaterThanOrEqual(70);
+      expect(guide.seoDescription.length).toBeLessThanOrEqual(155);
+      expect(guide.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       const headings = [...renderedPart1.toc, ...renderedPart2.toc];
       expect(headings.length).toBeGreaterThanOrEqual(4);
       for (const h of headings) {
         expect(h.text).not.toMatch(/[—:·'‘’]/);
       }
 
-      // Check zero forbidden AI phrases across body and FAQs
+      // Check zero forbidden AI phrases across SEO meta, body and FAQs
       const allText = [
+        guide.title,
+        guide.seoTitle,
+        guide.subtitle,
+        guide.seoDescription,
         guide.fullMarkdown,
         ...guide.faqs.map((f) => `${f.question} ${f.answer}`),
       ].join('\n');
       for (const phrase of FORBIDDEN_AI_PHRASES) {
         expect(allText).not.toContain(phrase);
+      }
+
+      if (id === 'tax-saving-accounts') {
+        expect(guide.title).toBe('연금저축 ISA 비교 계산기');
+        expect(guide.fullMarkdown).toContain('2026년 7월');
       }
 
       if (id === 'us-stock-tax') {

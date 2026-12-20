@@ -1,6 +1,6 @@
 import type { SectorCode } from './sectors.js';
 
-export const RESEARCH_TOPIC_IDS = ['economy', 'tech', 'industry', 'consumer'] as const;
+export const RESEARCH_TOPIC_IDS = ['economy', 'tech', 'industry', 'consumer', 'guide'] as const;
 
 export type ResearchTopicId = (typeof RESEARCH_TOPIC_IDS)[number];
 
@@ -13,15 +13,15 @@ export interface ResearchTopicDefinition {
 }
 
 /**
- * 4 everyday-friendly research categories mapped deterministically from the 9 sector codes.
- * `other` intentionally stays unmapped (returns null) so uncategorized notes are not forced
- * into an unrelated shelf while remaining visible in overall / search views.
+ * 5 everyday-friendly research categories mapped deterministically from all 9 sector codes.
+ * `other` is promoted to the dedicated `guide` (절세·자산관리) topic so evergreen tax, account,
+ * and lifecycle guides are browsable as a first-class shelf with standard 4-item shelf capping.
  */
 export const RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = [
   {
     id: 'economy',
     label: '경제·환율',
-    description: '금리, 환율, 물가 흐름',
+    description: '금리, 환율, 물가, 거시 자산',
     colorHex: '#8C5A3C',
     sectorCodes: ['macro_shift'],
   },
@@ -50,6 +50,13 @@ export const RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = [
     description: '여행, 플랫폼, 헬스케어',
     colorHex: '#1E8A7A',
     sectorCodes: ['consumer_platform', 'bio_health'],
+  },
+  {
+    id: 'guide',
+    label: '절세·자산관리',
+    description: '양도세, ISA, 연금저축, 은퇴 설계',
+    colorHex: '#8A94A6',
+    sectorCodes: ['other'],
   },
 ] as const;
 

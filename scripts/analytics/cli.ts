@@ -6,6 +6,7 @@ import {
   discoverGa4Properties,
   selectPreferredGa4Property,
   type DiscoveredGa4Property,
+  type Ga4BotAnomalyReason,
   type RoundGa4Summary,
 } from './ga4-client.js';
 import {
@@ -118,6 +119,13 @@ function formatPct(ratio: number): string {
   return `${(ratio * 100).toFixed(1)}%`;
 }
 
+const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
+  mobile_desktop_resolution: 'mobile_ua_desktop_res',
+  headless_viewport: 'headless_viewport',
+  missing_client_metadata: 'missing_os_browser',
+  non_kr_zero_engagement: 'non_kr_zero_engage',
+};
+
 export function formatHumanReport(result: RemoteAnalyticsResult): string {
   const lines: string[] = [];
   lines.push(`Auth: ${result.authIdentity}`);
@@ -142,17 +150,60 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
     if (props) lines.push(`Discovered Properties: ${props}`);
     if (result.ga4.summary) {
       const s = result.ga4.summary;
+      const kr = s.korea;
+      const eng = s.engaged;
+      const tq = s.trafficQuality;
+
       lines.push(
         `Property ${s.propertyId} | Range: ${s.startDate}..${s.endDate} (${s.days}d)`,
       );
       lines.push(
-        `Users: ${s.overview.activeUsers} | Sessions: ${s.overview.sessions} | Pageviews: ${s.overview.screenPageViews} | Engaged: ${s.overview.engagedSessions} (${formatPct(s.overview.engagementRate)}) | Avg Duration: ${s.overview.averageSessionDurationSec}s`,
+        `All Traffic: Users ${s.overview.activeUsers} | Sessions ${s.overview.sessions} | Pageviews ${s.overview.screenPageViews} | Engaged ${s.overview.engagedSessions} (${formatPct(s.overview.engagementRate)}) | Avg Duration ${s.overview.averageSessionDurationSec}s | Engagement ${s.overview.userEngagementDurationSec}s`,
       );
+      lines.push(
+        `South Korea: Users ${kr.overview.activeUsers} | Sessions ${kr.overview.sessions} | Pageviews ${kr.overview.screenPageViews} | Engaged ${kr.overview.engagedSessions} (${formatPct(kr.overview.engagementRate)}) | Avg Engagement ${kr.avgEngagementPerSessionSec}s/sess | Avg Duration ${kr.overview.averageSessionDurationSec}s`,
+      );
+      const nonKrNote =
+        eng.nonKoreaEngagedSessions > 0
+          ? `, Non-KR Engaged: ${eng.nonKoreaEngagedSessions} (${eng.nonKoreaEngagedCountries.join(', ')})`
+          : ', Non-KR Engaged: 0';
+      lines.push(
+        `Engaged Split: ${eng.engagedSessions} engaged sessions | Avg Engagement ${eng.avgEngagementPerEngagedSessionSec}s/engaged sess${nonKrNote}`,
+      );
+      lines.push(
+        `Traffic Quality: Suspected Bot ${tq.suspectedBotSessions}/${tq.totalSessions} (${formatPct(tq.suspectedBotShare)}) | Human-Likely ${tq.humanLikelySessions} sessions (Engaged ${formatPct(tq.humanLikelyEngagedRate)})`,
+      );
+
+      if (kr.topPages.length > 0) {
+        lines.push('Top Pages (South Korea):');
+        for (const p of kr.topPages.slice(0, 10)) {
+          lines.push(
+            `  - ${p.pagePath}: ${p.screenPageViews} views, ${p.activeUsers} users, ${p.engagedSessions} engaged, ${p.userEngagementDurationSec}s engagement`,
+          );
+        }
+      }
+      if (s.countries.length > 0) {
+        lines.push('Countries:');
+        for (const c of s.countries.slice(0, 8)) {
+          lines.push(
+            `  - ${c.country}: ${c.sessions} sessions, ${c.activeUsers} users, ${c.engagedSessions} engaged (${formatPct(c.engagementRate)}), ${c.userEngagementDurationSec}s engagement`,
+          );
+        }
+      }
+      if (tq.topAnomalies.length > 0) {
+        lines.push('Bot / Resolution Anomalies (0 engaged):');
+        for (const a of tq.topAnomalies.slice(0, 8)) {
+          const reasonText = a.reasons.map((r) => ANOMALY_REASON_LABELS[r]).join(', ');
+          lines.push(
+            `  - ${a.country} | ${a.deviceCategory} ${a.operatingSystem}/${a.browser} | ${a.screenResolution}: ${a.sessions} sessions (${a.userEngagementDurationSec}s) [${reasonText}]`,
+          );
+        }
+      }
       if (s.topPages.length > 0) {
-        lines.push('Top Pages:');
+        lines.push('Top Pages (All):');
         for (const p of s.topPages.slice(0, 10)) {
           lines.push(
-            `  - ${p.pagePath}: ${p.screenPageViews} views, ${p.activeUsers} users, ${p.averageSessionDurationSec}s`,
+            `  - ${p.pagePath}: ${p.screenPageViews} views, ${p.activeUsers} users, ${p.engagedSessions} engaged, ${p.averageSessionDurationSec}s`,
           );
         }
       }

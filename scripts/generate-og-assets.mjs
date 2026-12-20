@@ -437,7 +437,7 @@ function buildAllCardSpecs() {
     },
     {
       relPath: 'tools-tax-saving-accounts.png',
-      section: '절세계좌 시뮬레이터',
+      section: '연금저축 ISA 비교 계산기',
       headerMeta: '연금저축, ISA, 직투',
       eyebrow: '세후 실수령액 장기 비교',
       titleHtml: '연금저축과 ISA, 미국 직투<br/>15년 뒤 세후 차이는',
@@ -545,7 +545,13 @@ function buildAllCardSpecs() {
 }
 
 async function main() {
-  const cards = buildAllCardSpecs();
+  const onlyIdx = process.argv.indexOf('--only');
+  const onlyRelPath = onlyIdx >= 0 ? process.argv[onlyIdx + 1]?.trim() : null;
+  const allCards = buildAllCardSpecs();
+  const cards = onlyRelPath ? allCards.filter((c) => c.relPath === onlyRelPath) : allCards;
+  if (cards.length === 0) {
+    throw new Error(`No OG card matched --only ${onlyRelPath}`);
+  }
   console.log(`[og:generate] Rendering ${cards.length} static 1200x630 PNG assets...`);
 
   await fs.mkdir(path.join(OUTPUT_DIR, 'life'), { recursive: true });

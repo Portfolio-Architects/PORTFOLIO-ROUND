@@ -2,18 +2,35 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { INVESTOR_LIFE_TITLE } from '../data/investor-life/archive-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+import { buildWebPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
 const { texts } = await loadSiteContext(db);
 const brandName = texts['brand.name'] || '라운드';
+const privacyTitle = '개인정보처리방침 · 저작권 및 면책 안내';
+const privacyDescription = `${brandName}의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내`;
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const privacyJsonLd = buildWebPageJsonLd({
+  siteOrigin,
+  pageType: 'WebPage',
+  url: `${siteOrigin}/privacy`,
+  name: privacyTitle,
+  description: privacyDescription,
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: '개인정보처리방침', path: '/privacy' },
+  ],
+});
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 3600 });
 ---
 
 <BaseLayout
-  title="개인정보처리방침 · 저작권 및 면책 안내"
-  description={`${brandName}의 투자 유의 면책 고지, 저작권·공시 출처 준수 원칙 및 개인정보처리방침 안내`}
+  title={privacyTitle}
+  description={privacyDescription}
+  canonicalPath="/privacy"
   activeTab="none"
   texts={texts}
+  jsonLd={privacyJsonLd}
 >
   <article class="max-w-[68ch] space-y-7 py-2">
     <header class="border-b border-[var(--border-ink)] pb-5">

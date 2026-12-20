@@ -26,6 +26,8 @@ import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import { fetchLinkableCompanies, fetchPublishedBriefingBySlug } from '../../lib/queries/details.js';
 import { selectComparisonStocks } from '../../lib/scenario-comparison.js';
+import { selectContextualHubsForBriefing } from '../../lib/seo/internal-links.js';
+import { buildArticleJsonLd } from '../../lib/seo/json-ld.js';
 import {
   loadStockChart,
   readCachedStockCharts,
@@ -180,34 +182,38 @@ const cardCheckpoints = briefing.checkpoints
   .slice(0, 2)
   .map((cp) => (cp.note ? `${cp.label} · ${cp.note}` : cp.label));
 const brandName = texts['brand.name'] || '라운드';
-const articleJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Article',
+const articleBreadcrumbs = [
+  { name: '홈', path: '/' },
+  { name: texts['research.title'] || '리서치', path: '/research' },
+  ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
+  { name: briefing.title, path: canonicalPath },
+];
+const articleJsonLd = buildArticleJsonLd({
+  siteOrigin,
+  articleUrl,
   headline: briefing.title,
   description: briefing.excerpt || briefing.summary || briefing.title,
   datePublished: briefing.publishedAt || undefined,
   dateModified: briefing.updatedAt || briefing.publishedAt || undefined,
-  inLanguage: 'ko-KR',
-  author: {
-    '@type': 'Organization',
-    name: brandName,
+  brandName,
+  imageUrl: briefingOgImage,
+  articleSection: sector?.displayLabel || researchTopic?.label || '리서치',
+  wordCount: briefing.readableCharCount,
+  breadcrumbs: articleBreadcrumbs,
+});
+const contextualHubs = selectContextualHubsForBriefing(
+  {
+    id: briefing.id,
+    slug: briefing.slug,
+    title: briefing.title,
+    summary: briefing.summary,
+    bodyMarkdown: briefing.bodyMarkdown,
+    sectorCode: briefing.sectorCode,
+    marketScope: briefing.marketScope,
+    publishedAt: briefing.publishedAt,
   },
-  publisher: {
-    '@type': 'Organization',
-    name: brandName,
-  },
-  mainEntityOfPage: {
-    '@type': 'WebPage',
-    '@id': articleUrl,
-  },
-  ...(briefing.coverImageUrl
-    ? {
-        image: briefing.coverImageUrl.startsWith('http')
-          ? briefing.coverImageUrl
-          : `${siteOrigin}${briefing.coverImageUrl}`,
-      }
-    : {}),
-};
+  2,
+);
 
 if (editorAuth.authenticated || openEditorInitial) {
   setNoStoreHeaders(Astro.response.headers);
@@ -512,6 +518,7 @@ if (editorAuth.authenticated || openEditorInitial) {
         isSharedLanding={isSharedLanding}
         listedCompanies={listedCompanies}
         firstListedChart={firstListedChart}
+        contextualHubs={contextualHubs}
       />
     </article>
 

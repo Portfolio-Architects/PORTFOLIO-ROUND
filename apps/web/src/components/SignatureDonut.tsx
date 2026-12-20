@@ -9,10 +9,13 @@ import {
   computeCircularBubbleLayout,
   directionStrokeColor,
   formatBubbleSectorLabel,
+  formatValuationBubbleSubLabel,
   MARKET_PERIOD_OPTIONS,
   resolveSectorBubbleTone,
+  resolveValuationBubbleTone,
   resolveVolumeActivityLabel,
   toneCssVars,
+  valuationStrokeColor,
   type SectorBubbleToneLevel,
 } from '../lib/sector-bubble-layout.js';
 import {
@@ -56,6 +59,7 @@ export function SignatureDonut({
   onShareEngage,
 }: SignatureDonutProps) {
   const [marketPeriod, setMarketPeriod] = useState<SectorFlowPeriod>(initialPeriod);
+  const [viewMode, setViewMode] = useState<'flow' | 'per'>('flow');
   const [hoveredTicker, setHoveredTicker] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [sectorFlow, setSectorFlow] = useState<SectorFlowSnapshot | null>(initialSectorFlow);
@@ -167,11 +171,16 @@ export function SignatureDonut({
     [sectorFlow],
   );
 
-  // Build 9 S&P Select Sector SPDR rows sorted by dollar volume descending
+  const valuationSummary = sectorFlow?.valuationSummary ?? null;
+  const primaryValuationAvg =
+    valuationSummary?.avgForwardPe ?? valuationSummary?.avgTrailingPe ?? null;
+
+  // Build 9 S&P Select Sector SPDR rows sorted by dollar volume (flow) or primary PER (per)
   const rankedRows = useMemo(() => {
     const rows = SECTOR_FLOW_SPECS.map((spec, idx) => {
       const flowItem = flowByTicker.get(spec.ticker) ?? null;
       const metrics = flowItem?.periods[marketPeriod] ?? null;
+      const valuation = flowItem?.valuation ?? null;
       return {
         ticker: spec.ticker,
         label: spec.label,
@@ -182,8 +191,26 @@ export function SignatureDonut({
         reportCount: reportCountBySector.get(spec.sectorCode) ?? 0,
         flowItem,
         metrics,
+        valuation,
       };
     });
+
+    if (viewMode === 'per') {
+      const hasAnyPe = rows.some(
+        (r) =>
+          (r.valuation?.forwardPe !== null && r.valuation?.forwardPe !== undefined) ||
+          (r.valuation?.trailingPe !== null && r.valuation?.trailingPe !== undefined),
+      );
+      if (hasAnyPe) {
+        rows.sort((a, b) => {
+          const aPe = a.valuation?.forwardPe ?? a.valuation?.trailingPe ?? -1;
+          const bPe = b.valuation?.forwardPe ?? b.valuation?.trailingPe ?? -1;
+          if (bPe !== aPe) return bPe - aPe;
+          return a.sortOrder - b.sortOrder;
+        });
+      }
+      return rows;
+    }
 
     if (sectorFlow && sectorFlow.items.length > 0) {
       rows.sort((a, b) => {
@@ -196,9 +223,19 @@ export function SignatureDonut({
     }
 
     return rows;
-  }, [flowByTicker, marketPeriod, reportCountBySector, sectorFlow]);
+  }, [flowByTicker, marketPeriod, reportCountBySector, sectorFlow, viewMode]);
 
   const hasLiveFlow = Boolean(sectorFlow && sectorFlow.items.length > 0);
+  const hasValuation = useMemo(
+    () =>
+      rankedRows.some(
+        (row) =>
+          (row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined) ||
+          (row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined),
+      ),
+    [rankedRows],
+  );
+  const isPerMode = viewMode === 'per';
   const periodSummary = sectorFlow?.summary[marketPeriod] ?? null;
   const baselineSubPrefix =
     marketPeriod === '1d' ? '20일 평균' : marketPeriod === '1w' ? '5일 평균' : '직전 20일';
@@ -221,27 +258,81 @@ export function SignatureDonut({
     return { topGainer: bestUp, topLoser: worstDown };
   }, [hasLiveFlow, rankedRows]);
 
+  const { lowestPeRow, highestPeRow, maxPrimaryPe } = useMemo(() => {
+    if (!hasValuation) {
+      return { lowestPeRow: null, highestPeRow: null, maxPrimaryPe: 0 };
+    }
+    let lowest: (typeof rankedRows)[number] | null = null;
+    let highest: (typeof rankedRows)[number] | null = null;
+    let lowVal = Infinity;
+    let highVal = -Infinity;
+
+    for (const row of rankedRows) {
+      const pe = row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
+      if (pe === null || !Number.isFinite(pe) || pe <= 0) continue;
+      if (pe < lowVal) {
+        lowVal = pe;
+        lowest = row;
+      }
+      if (pe > highVal) {
+        highVal = pe;
+        highest = row;
+      }
+    }
+
+    return {
+      lowestPeRow: lowest,
+      highestPeRow: highest,
+      maxPrimaryPe: Number.isFinite(highVal) && highVal > 0 ? highVal : 0,
+    };
+  }, [hasValuation, rankedRows]);
+
   const activeTicker = hoveredTicker ?? selectedTicker;
   const activeRow = activeTicker
     ? rankedRows.find((r) => r.ticker === activeTicker) ?? null
     : null;
 
-  // Deterministic circular-frame bubble packing (area proportional to dollar volume)
+  // Deterministic circular-frame bubble packing (dollar volume in flow mode, mild PER scale in PER mode)
   const bubbleLayout = useMemo(() => {
+    if (isPerMode) {
+      const inputs = rankedRows.map((row) => {
+        const pe = row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
+        return {
+          id: row.ticker,
+          weight: hasValuation ? Math.max(1, pe ?? primaryValuationAvg ?? 15) : 1,
+        };
+      });
+      const nodes = computeCircularBubbleLayout(inputs, { minR: 35, maxR: 48 });
+      return new Map(nodes.map((node) => [node.id, node]));
+    }
+
     const inputs = rankedRows.map((row) => ({
       id: row.ticker,
       weight: hasLiveFlow ? Math.max(0, row.metrics?.dollarVolume ?? 0) : 1,
     }));
     const nodes = computeCircularBubbleLayout(inputs);
     return new Map(nodes.map((node) => [node.id, node]));
-  }, [hasLiveFlow, rankedRows]);
+  }, [hasLiveFlow, hasValuation, isPerMode, primaryValuationAvg, rankedRows]);
 
   const ringCirc = 2 * Math.PI * BUBBLE_FOCUS_RING_RADIUS;
-  const activeSharePct = activeRow?.metrics ? Math.max(0, Math.min(100, activeRow.metrics.sharePct)) : 0;
+  const activePrimaryPe =
+    activeRow?.valuation?.forwardPe ?? activeRow?.valuation?.trailingPe ?? null;
+  const activeSharePct = isPerMode
+    ? activePrimaryPe !== null && maxPrimaryPe > 0
+      ? Math.max(0, Math.min(100, (activePrimaryPe / maxPrimaryPe) * 100))
+      : 0
+    : activeRow?.metrics
+      ? Math.max(0, Math.min(100, activeRow.metrics.sharePct))
+      : 0;
   const focusRingArcLen = (activeSharePct / 100) * ringCirc;
-  const focusRingColor = activeRow?.metrics
-    ? directionStrokeColor(activeRow.metrics.direction)
-    : 'var(--brand-coral)';
+  const focusRingColor = isPerMode
+    ? valuationStrokeColor(activePrimaryPe, primaryValuationAvg)
+    : activeRow?.metrics
+      ? directionStrokeColor(activeRow.metrics.direction)
+      : 'var(--brand-coral)';
+  const showFocusRing = isPerMode
+    ? Boolean(activeRow && activePrimaryPe !== null && maxPrimaryPe > 0)
+    : Boolean(activeRow && activeRow.metrics);
 
   const handleToggleRow = (ticker: string, sectorCode: SectorCode) => {
     onShareEngage?.('select_sector');
@@ -287,24 +378,33 @@ export function SignatureDonut({
                 </a>
               )}
             </div>
-            {periodSummary?.dateRangeDisplay && (
-              <span
-                data-testid="donut-period-range"
-                className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
-              >
-                <span className="tabular-num">{periodSummary.dateRangeDisplay}</span>
-                {marketPeriod === '1d' ? ' 기준' : ''}
-              </span>
-            )}
+            {isPerMode
+              ? valuationSummary?.asOfDisplay && (
+                  <span
+                    data-testid="donut-period-range"
+                    className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
+                  >
+                    <span className="tabular-num">{valuationSummary.asOfDisplay}</span> 기준
+                  </span>
+                )
+              : periodSummary?.dateRangeDisplay && (
+                  <span
+                    data-testid="donut-period-range"
+                    className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
+                  >
+                    <span className="tabular-num">{periodSummary.dateRangeDisplay}</span>
+                    {marketPeriod === '1d' ? ' 기준' : ''}
+                  </span>
+                )}
           </div>
 
           <div
             role="group"
-            aria-label="시장 섹터 집계 기간"
-            className="inline-flex items-baseline gap-3.5"
+            aria-label="시장 섹터 집계 기간 및 밸류에이션 보기"
+            className="inline-flex items-baseline gap-3"
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
-              const active = marketPeriod === opt.value;
+              const active = !isPerMode && marketPeriod === opt.value;
               const optRange = sectorFlow?.summary[opt.value]?.dateRangeDisplay;
               const optTooltip = optRange
                 ? `${opt.tooltip} (${optRange})`
@@ -318,7 +418,10 @@ export function SignatureDonut({
                   aria-label={optTooltip}
                   aria-pressed={active}
                   onClick={() => {
-                    if (marketPeriod !== opt.value) onShareEngage?.('switch_period');
+                    if (isPerMode || marketPeriod !== opt.value) {
+                      onShareEngage?.('switch_period');
+                    }
+                    setViewMode('flow');
                     setMarketPeriod(opt.value);
                   }}
                   className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
@@ -331,6 +434,28 @@ export function SignatureDonut({
                 </button>
               );
             })}
+            <span
+              aria-hidden="true"
+              className="h-3 w-px self-center bg-[var(--border-strong)]"
+            />
+            <button
+              type="button"
+              data-view-btn="per"
+              title="9개 미국 섹터 ETF 선행·후행 PER 비교"
+              aria-label="9개 미국 섹터 ETF 선행·후행 PER 비교"
+              aria-pressed={isPerMode}
+              onClick={() => {
+                if (!isPerMode) onShareEngage?.('switch_per');
+                setViewMode('per');
+              }}
+              className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
+                isPerMode
+                  ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                  : 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              PER
+            </button>
           </div>
         </div>
       </div>
@@ -367,7 +492,7 @@ export function SignatureDonut({
             <g transform={`rotate(-90 ${BUBBLE_LENS_CX} ${BUBBLE_LENS_CY})`}>
               <circle
                 data-testid="sector-focus-ring"
-                data-focus-share={activeRow?.metrics ? activeSharePct.toFixed(1) : '0'}
+                data-focus-share={showFocusRing ? activeSharePct.toFixed(1) : '0'}
                 cx={BUBBLE_LENS_CX}
                 cy={BUBBLE_LENS_CY}
                 r={BUBBLE_FOCUS_RING_RADIUS}
@@ -376,7 +501,7 @@ export function SignatureDonut({
                 strokeWidth="5.5"
                 strokeLinecap="round"
                 strokeDasharray={`${focusRingArcLen.toFixed(2)} ${ringCirc.toFixed(2)}`}
-                opacity={activeRow && activeRow.metrics ? 0.92 : 0}
+                opacity={showFocusRing ? 0.92 : 0}
                 className="sector-focus-ring-arc pointer-events-none"
               />
             </g>
@@ -391,8 +516,23 @@ export function SignatureDonut({
               const isFocused = isSelected || isHovered;
               const isDimmed = activeTicker !== null && !isFocused;
 
-              const tone: SectorBubbleToneLevel =
-                hasLiveFlow && row.metrics
+              const rowPrimaryPe =
+                row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
+              const rowPrimaryPeDisplay =
+                row.valuation?.forwardPeDisplay ?? row.valuation?.trailingPeDisplay ?? '--';
+              const rowSubPeLabel =
+                row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined
+                  ? formatValuationBubbleSubLabel(row.valuation?.trailingPe)
+                  : row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined
+                    ? '후행'
+                    : null;
+
+              const hasBubbleData = isPerMode ? hasValuation : hasLiveFlow;
+              const tone: SectorBubbleToneLevel = isPerMode
+                ? hasValuation
+                  ? resolveValuationBubbleTone(rowPrimaryPe, primaryValuationAvg)
+                  : 'flat'
+                : hasLiveFlow && row.metrics
                   ? resolveSectorBubbleTone(row.metrics.returnPct, row.metrics.direction)
                   : 'flat';
               const colors = toneCssVars(tone);
@@ -400,33 +540,56 @@ export function SignatureDonut({
                 ? formatVolumeForDisplay(row.metrics.dollarVolume, row.metrics.dollarVolumeDisplay)
                 : null;
               const displayLabel = formatBubbleSectorLabel(row.label, node.r);
-              const showVolLine = hasLiveFlow && bubbleVol !== null && node.r >= 38;
+              const mainLineText = isPerMode
+                ? rowPrimaryPeDisplay
+                : row.metrics
+                  ? row.metrics.returnDisplay
+                  : '--';
+              const subLineText = isPerMode ? rowSubPeLabel : bubbleVol?.text ?? null;
+              const showSubLine = isPerMode
+                ? Boolean(hasValuation && subLineText && node.r >= 30)
+                : Boolean(hasLiveFlow && subLineText && node.r >= 38);
               const nameFontSize =
-                node.r >= 46 ? 12 : node.r >= 38 ? 11 : node.r >= 33 ? 10.8 : 10.2;
+                node.r >= 46 ? 12 : node.r >= 38 ? 11 : node.r >= 33 ? 10.6 : 10.2;
               const retFontSize =
                 node.r >= 46 ? 14.4 : node.r >= 38 ? 13.2 : node.r >= 33 ? 12.2 : 11.4;
-              const volFontSize = node.r >= 46 ? 10.8 : 10;
+              const subFontSize = node.r >= 46 ? 10.6 : node.r >= 38 ? 9.8 : 9.2;
+              const nameY = showSubLine ? (node.r >= 35 ? -15 : -13.5) : -7.5;
+              const subY = node.r >= 35 ? 16.5 : 14.5;
 
-              const ariaText = `${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
-                row.metrics
-                  ? usdKrwRate && bubbleVol
-                    ? `${bubbleVol.text} (${row.metrics.dollarVolumeDisplay})`
-                    : row.metrics.dollarVolumeDisplay
-                  : '-'
-              }, 비중 ${row.metrics ? `${row.metrics.sharePct.toFixed(1)}%` : '-'}, 수익률 ${
-                row.metrics?.returnDisplay ?? '-'
-              } 필터링`;
+              const peSummaryParts: string[] = [];
+              if (row.valuation?.forwardPeDisplay) {
+                peSummaryParts.push(`선행 PER ${row.valuation.forwardPeDisplay}`);
+              }
+              if (row.valuation?.trailingPeDisplay) {
+                peSummaryParts.push(`후행 PER ${row.valuation.trailingPeDisplay}`);
+              }
+              const peSummaryText = peSummaryParts.join(', ');
+
+              const ariaText = isPerMode
+                ? `${row.label} ${row.ticker} (${row.topHoldings}) ${peSummaryText || 'PER 정보 없음'} 필터링`
+                : `${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
+                    row.metrics
+                      ? usdKrwRate && bubbleVol
+                        ? `${bubbleVol.text} (${row.metrics.dollarVolumeDisplay})`
+                        : row.metrics.dollarVolumeDisplay
+                      : '-'
+                  }, 비중 ${row.metrics ? `${row.metrics.sharePct.toFixed(1)}%` : '-'}, 수익률 ${
+                    row.metrics?.returnDisplay ?? '-'
+                  }${peSummaryText ? `, ${peSummaryText}` : ''} 필터링`;
 
               return (
                 <g
                   key={row.ticker}
                   transform={`translate(${node.x} ${node.y})`}
-                  opacity={!hasLiveFlow ? 0.55 : isDimmed ? 0.34 : 1}
+                  opacity={!hasBubbleData ? 0.55 : isDimmed ? 0.34 : 1}
                   data-donut-slice={row.sectorCode}
                   data-donut-ticker={row.ticker}
                   data-sector-count={row.reportCount}
                   data-dollar-volume={row.metrics?.dollarVolume ?? 0}
                   data-return-pct={row.metrics?.returnPct ?? 0}
+                  data-forward-pe={row.valuation?.forwardPe ?? ''}
+                  data-trailing-pe={row.valuation?.trailingPe ?? ''}
                   data-bubble-tone={tone}
                   role="button"
                   tabIndex={0}
@@ -452,7 +615,9 @@ export function SignatureDonut({
                   <title>
                     {`${row.label} (${row.ticker}) · ${row.topHoldings}${
                       bubbleVol ? ` · ${bubbleVol.text}` : ''
-                    }${row.metrics ? ` · ${row.metrics.returnDisplay}` : ''}`}
+                    }${row.metrics ? ` · ${row.metrics.returnDisplay}` : ''}${
+                      peSummaryText ? ` · ${peSummaryText}` : ''
+                    }`}
                   </title>
 
                   <circle
@@ -493,7 +658,7 @@ export function SignatureDonut({
                   )}
 
                   <text
-                    y={showVolLine ? -15 : -7.5}
+                    y={nameY}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill={colors.name}
@@ -506,7 +671,7 @@ export function SignatureDonut({
                   </text>
 
                   <text
-                    y={showVolLine ? 1 : 8}
+                    y={showSubLine ? 1 : 8}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill={colors.fg}
@@ -515,21 +680,21 @@ export function SignatureDonut({
                     letterSpacing="-0.02em"
                     className="tabular-num pointer-events-none select-none"
                   >
-                    {row.metrics ? row.metrics.returnDisplay : '--'}
+                    {mainLineText}
                   </text>
 
-                  {showVolLine && bubbleVol && (
+                  {showSubLine && subLineText && (
                     <text
-                      y={16.5}
+                      y={subY}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fill={colors.sub}
-                      fontSize={volFontSize}
+                      fontSize={subFontSize}
                       fontWeight="600"
                       letterSpacing="-0.015em"
                       className="tabular-num pointer-events-none select-none"
                     >
-                      {bubbleVol.text}
+                      {subLineText}
                     </text>
                   )}
                 </g>
@@ -540,9 +705,12 @@ export function SignatureDonut({
       </div>
 
       <SignatureDonutSummary
+        viewMode={viewMode}
         marketPeriod={marketPeriod}
         hasLiveFlow={hasLiveFlow}
+        hasValuation={hasValuation}
         periodSummary={periodSummary}
+        valuationSummary={valuationSummary}
         rankedRows={rankedRows}
         activeRow={activeRow}
         activeVol={activeVol}
@@ -553,6 +721,8 @@ export function SignatureDonut({
         hoveredTicker={hoveredTicker}
         topGainer={topGainer}
         topLoser={topLoser}
+        lowestPeRow={lowestPeRow}
+        highestPeRow={highestPeRow}
         volumeActivityLabel={volumeActivityLabel}
         baselineSubPrefix={baselineSubPrefix}
         fromSharedHome={fromSharedHome}

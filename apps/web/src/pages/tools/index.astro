@@ -1,34 +1,62 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { INVESTOR_LIFE_TITLE } from '../../data/investor-life/archive-guide.js';
+import {
+  INVESTOR_LIFE_ARCHIVE_GUIDE,
+  INVESTOR_LIFE_TITLE,
+} from '../../data/investor-life/archive-guide.js';
+import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
+import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../../lib/db.js';
 import {
-  fetchRelatedBriefingsForTool,
+  fetchRelatedBriefingsForToolsHub,
   fetchToolRankingSnapshot,
 } from '../../lib/queries/tools.js';
+import { buildCollectionPageJsonLd } from '../../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
 const [{ texts, sectors }, usTaxRanking, accountsRanking, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchToolRankingSnapshot(db, 'us-stock-tax', 'gain_10m_50m'),
   fetchToolRankingSnapshot(db, 'tax-saving-accounts', 'under_50m'),
-  fetchRelatedBriefingsForTool(db, 'us-stock-tax', 4),
+  fetchRelatedBriefingsForToolsHub(db, 6),
 ]);
 
-const pageTitle = texts['tools.title'] || '투자 계산기';
-const pageDescription =
+const mastheadTitle = texts['tools.title'] || '투자 계산기';
+const mastheadSubtitle =
   texts['tools.description'] ||
   '해외주식 양도세와 절세계좌 실수령액을 직접 비교해 보세요.';
+const seoTitle = '주식 절세 투자 계산기 모음 (해외주식 양도세, ISA 연금저축)';
+const seoDescription =
+  '2026년 세법 기준 해외주식 양도소득세 계산기와 연금저축 중개형 ISA 미국 직투 비교 계산기를 로그인 없이 바로 써보세요.';
 
 const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
-const collectionJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'CollectionPage',
-  name: pageTitle,
-  description: pageDescription,
+const collectionJsonLd = buildCollectionPageJsonLd({
+  siteOrigin,
   url: `${siteOrigin}/tools`,
-  inLanguage: 'ko-KR',
-};
+  name: seoTitle,
+  description: seoDescription,
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: mastheadTitle, path: '/tools' },
+  ],
+  items: [
+    {
+      name: US_STOCK_TAX_GUIDE.title,
+      path: '/tools/us-stock-tax',
+      description: US_STOCK_TAX_GUIDE.seoDescription,
+    },
+    {
+      name: TAX_SAVING_ACCOUNTS_GUIDE.title,
+      path: '/tools/tax-saving-accounts',
+      description: TAX_SAVING_ACCOUNTS_GUIDE.seoDescription,
+    },
+    {
+      name: INVESTOR_LIFE_TITLE,
+      path: '/investor-life',
+      description: INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription,
+    },
+  ],
+});
 
 const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 const topUsTaxStrategy = usTaxRanking.strategies[0];
@@ -38,10 +66,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 ---
 
 <BaseLayout
-  title={pageTitle}
-  description={pageDescription}
-  mastheadTitle={pageTitle}
-  mastheadSubtitle={pageDescription}
+  title={seoTitle}
+  description={seoDescription}
+  mastheadTitle={mastheadTitle}
+  mastheadSubtitle={mastheadSubtitle}
   mastheadTitleAsH1={true}
   activeTab="tools"
   texts={texts}
@@ -57,7 +85,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <div>
           <div class="text-xs font-semibold text-[var(--accent-ink)]">양도소득세와 손익통산</div>
           <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
-            해외주식 양도소득세 계산기
+            {US_STOCK_TAX_GUIDE.title}
           </h2>
           <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
             손익통산, 분할 익절, 배우자 증여 절세액 계산
@@ -89,10 +117,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             연금저축과 중개형 ISA
           </div>
           <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
-            절세계좌 시뮬레이터
+            {TAX_SAVING_ACCOUNTS_GUIDE.title}
           </h2>
           <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
-            연금저축·ISA vs 미국 직투 세후 실수령액 비교
+            {TAX_SAVING_ACCOUNTS_GUIDE.subtitle}
           </p>
           {topAccountStrategy && (
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">

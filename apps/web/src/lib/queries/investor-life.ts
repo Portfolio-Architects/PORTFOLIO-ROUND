@@ -14,6 +14,7 @@ import {
 } from '../investor-life/stats.js';
 import type { InvestorLifeStatsSubmission } from '../investor-life/stats-schema.js';
 import type { BirthTierId } from '../investor-life/types.js';
+import { rankBriefingsForHub } from '../seo/internal-links.js';
 
 const encoder = new TextEncoder();
 const MAX_DAILY_SUBMISSIONS_PER_IP_PER_TIER = 3;
@@ -265,23 +266,22 @@ export interface RelatedInvestorLifeBriefing {
 
 export async function fetchRelatedBriefingsForInvestorLife(
   db: DbClient,
-  limit = 3,
+  limit = 4,
 ): Promise<RelatedInvestorLifeBriefing[]> {
   try {
     const safeLimit = Math.max(1, limit);
     const res = await db
       .prepare(`
         SELECT slug, title, summary, sector_code, published_at, body_markdown,
-               surface_news, second_order_impact
+               surface_news, second_order_impact, is_pinned
         FROM briefings
         WHERE status = 'published'
         ORDER BY is_pinned DESC, published_at DESC
-        LIMIT ?
+        LIMIT 60
       `)
-      .bind(safeLimit)
       .all<Record<string, unknown>>();
 
-    return (res.results ?? []).map((row) => {
+    const candidates = (res.results ?? []).map((row) => {
       const title = String(row.title ?? '');
       const summary = String(row.summary ?? '');
       const bodyMarkdown = String(row.body_markdown ?? '');
@@ -294,12 +294,24 @@ export async function fetchRelatedBriefingsForInvestorLife(
       return {
         slug: String(row.slug ?? ''),
         title,
+        summary,
+        bodyMarkdown,
         excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
         sectorCode,
         publishedAt,
+        isPinned: Number(row.is_pinned) === 1,
         readingMinutes: estimateReadingMinutes(chars),
       };
     });
+
+    return rankBriefingsForHub(candidates, 'investor-life', safeLimit).map((item) => ({
+      slug: item.slug,
+      title: item.title,
+      excerpt: item.excerpt,
+      sectorCode: item.sectorCode,
+      publishedAt: item.publishedAt,
+      readingMinutes: item.readingMinutes,
+    }));
   } catch {
     return [];
   }

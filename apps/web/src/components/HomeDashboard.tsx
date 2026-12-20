@@ -10,6 +10,7 @@ import { trackShareEngage } from '../lib/analytics-events.js';
 import {
   filterFeedAndReconcileDonut,
   HOME_FEED_PAGE_SIZE,
+  selectHomeFeedPool,
   sliceHomeFeedWindow,
   type FeedContentTypeFilter,
   type FeedMarketFilter,
@@ -219,13 +220,22 @@ export function HomeDashboard({
     }
   }, [hasNarrowingFilter]);
 
+  const homeFeedPool = useMemo(
+    () => selectHomeFeedPool(visibleItems, { hasActiveFilter: hasNarrowingFilter }),
+    [visibleItems, hasNarrowingFilter],
+  );
+
+  const hiddenGuideCount = !hasNarrowingFilter
+    ? Math.max(0, visibleItems.length - homeFeedPool.length)
+    : 0;
+
   const feedWindow = useMemo(
     () =>
-      sliceHomeFeedWindow(visibleItems, {
+      sliceHomeFeedWindow(homeFeedPool, {
         hasActiveFilter: hasNarrowingFilter,
         visibleLimit,
       }),
-    [visibleItems, hasNarrowingFilter, visibleLimit],
+    [homeFeedPool, hasNarrowingFilter, visibleLimit],
   );
 
   const handleResetFilters = () => {
@@ -389,7 +399,7 @@ export function HomeDashboard({
           onResetFilters={hasNarrowingFilter ? handleResetFilters : undefined}
         />
 
-        {!hasNarrowingFilter && feedWindow.totalCount > HOME_FEED_PAGE_SIZE && (
+        {!hasNarrowingFilter && (feedWindow.totalCount > HOME_FEED_PAGE_SIZE || hiddenGuideCount > 0) && (
           <div
             data-testid="home-feed-pagination"
             className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4"
@@ -411,13 +421,24 @@ export function HomeDashboard({
                 전체 <span className="font-mono-num">{feedWindow.totalCount}</span>건 표시 중
               </span>
             )}
-            <a
-              href="/research"
-              data-testid="home-feed-archive-link"
-              className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-            >
-              리서치 전체 보기
-            </a>
+            <div className="flex flex-wrap items-center gap-4">
+              {hiddenGuideCount > 0 && (
+                <a
+                  href="/research?topic=guide"
+                  data-testid="home-feed-guide-link"
+                  className="text-xs font-medium text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current"
+                >
+                  절세·자산관리 가이드 <span className="font-mono-num">{hiddenGuideCount}</span>편
+                </a>
+              )}
+              <a
+                href="/research"
+                data-testid="home-feed-archive-link"
+                className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+              >
+                리서치 전체 보기
+              </a>
+            </div>
           </div>
         )}
       </div>

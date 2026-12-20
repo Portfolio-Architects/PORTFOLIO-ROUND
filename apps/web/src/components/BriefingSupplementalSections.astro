@@ -10,6 +10,7 @@ import AdSlot from './AdSlot.astro';
 import BriefingShareBar from './share/BriefingShareBar.astro';
 import { StockRsiChart } from './StockRsiChart.tsx';
 import type { fetchPublishedBriefingBySlug } from '../lib/queries/details.js';
+import type { InteractiveHubCard } from '../lib/seo/internal-links.js';
 import type { StockChartSnapshot } from '../lib/stock-chart.js';
 
 type PublishedBriefing = NonNullable<Awaited<ReturnType<typeof fetchPublishedBriefingBySlug>>>;
@@ -31,6 +32,7 @@ interface Props {
   isSharedLanding: boolean;
   listedCompanies: PublishedBriefing['companies'];
   firstListedChart: StockChartSnapshot | null;
+  contextualHubs?: readonly InteractiveHubCard[];
 }
 
 const {
@@ -50,7 +52,18 @@ const {
   isSharedLanding,
   listedCompanies,
   firstListedChart,
+  contextualHubs = [],
 } = Astro.props;
+
+const hasCrossSectorRelated = briefing.relatedBriefings.some(
+  (rel) => rel.sectorCode !== briefing.sectorCode,
+);
+const relatedSectionHeading =
+  briefing.sectorCode === 'other'
+    ? '함께 읽는 가이드'
+    : hasCrossSectorRelated
+      ? '함께 읽는 리포트'
+      : '같은 섹터의 다른 리포트';
 
 type FollowupTimelineItem =
   | {
@@ -446,12 +459,52 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
 
 <AdSlot texts={texts} placement="detail" />
 
-<!-- 8. Same-Sector Related Reports & Research Topic Continuation -->
+<!-- 7.5 Contextual Interactive Tools & Life Simulation Links -->
+{contextualHubs.length > 0 && (
+  <section
+    data-testid="briefing-contextual-hubs"
+    aria-label="함께 써볼 계산기와 시뮬레이션"
+    class="border-t border-[var(--border-hairline)] pt-7"
+  >
+    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
+        함께 써볼 계산기와 시뮬레이션
+      </h2>
+      <a
+        href="/tools"
+        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+      >
+        계산기 전체 보기
+      </a>
+    </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {contextualHubs.map((hub) => (
+        <a
+          href={hub.href}
+          data-contextual-hub={hub.id}
+          class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              {hub.title}
+            </h3>
+            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{hub.cta}</span>
+          </div>
+          <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+            {hub.subtitle}
+          </p>
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+
+<!-- 8. Same-Sector / Cluster Related Reports & Research Topic Continuation -->
 {briefing.relatedBriefings.length > 0 ? (
   <section class="border-t border-[var(--border-ink)] pt-8">
     <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
       <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        같은 섹터의 다른 리포트
+        {relatedSectionHeading}
       </h2>
       <a
         href={researchTopicHref}
@@ -471,7 +524,9 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
             <span class="font-medium text-[var(--ink-secondary)]">
               {rel.thesisStatus !== 'none'
                 ? THESIS_STATUS_LABELS[rel.thesisStatus]
-                : '리포트'}
+                : rel.sectorCode === 'other'
+                  ? '가이드'
+                  : '리포트'}
             </span>
             <span class="font-mono-num">{rel.publishedAt.slice(0, 10)}</span>
           </div>

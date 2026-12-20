@@ -2,22 +2,41 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
 import { isSafeEmail, renderSafeMarkdown } from '../lib/markdown.js';
+import { buildWebPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
 const { texts } = await loadSiteContext(db);
+const brandName = texts['brand.name'] || '라운드';
 const aboutTitle = texts['about.title'] || '사이트 안내 · 편집 원칙';
+const aboutSeoTitle = `${brandName} 소개와 편집 원칙`;
+const aboutSeoDescription = `${brandName}의 해외주식 절세 계산기, 투자 인생 시뮬레이션, 밸류체인 리서치 작성 원칙과 출처 검증, 운영 문의 안내입니다.`;
 const contactEmail = (texts['about.contact_email'] ?? '').trim();
 const hasValidContactEmail = isSafeEmail(contactEmail);
 const { html } = renderSafeMarkdown(texts['about.body_markdown'] || '');
+
+const siteOrigin = (Astro.locals.runtime?.env?.PUBLIC_SITE_URL || Astro.url.origin).replace(/\/$/, '');
+const aboutJsonLd = buildWebPageJsonLd({
+  siteOrigin,
+  pageType: 'AboutPage',
+  url: `${siteOrigin}/about`,
+  name: aboutSeoTitle,
+  description: aboutSeoDescription,
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: aboutSeoTitle, path: '/about' },
+  ],
+});
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 3600 });
 ---
 
 <BaseLayout
-  title={aboutTitle}
-  description={`${texts['brand.name']}의 밸류체인 리서치 작성 원칙, 출처 검증 기준, 사후 복기 운영 안내`}
+  title={aboutSeoTitle}
+  description={aboutSeoDescription}
+  canonicalPath="/about"
   activeTab="none"
   texts={texts}
+  jsonLd={aboutJsonLd}
 >
   <article class="max-w-[68ch] space-y-8 py-2">
     <header class="border-b border-[var(--border-ink)] pb-6">

@@ -6,6 +6,11 @@ import {
 } from '@second-order/shared';
 import type { DbClient } from '../db.js';
 import {
+  rankBriefingsForHub,
+  rankBriefingsForToolsHub,
+  type LinkableBriefingCandidate,
+} from '../seo/internal-links.js';
+import {
   buildBaselineRankingSnapshot,
   buildToolRankingSnapshot,
   type RawRankingBucketRow,
@@ -228,44 +233,79 @@ export interface RelatedToolBriefing {
   readingMinutes: number;
 }
 
+interface RankedToolBriefingCandidate extends RelatedToolBriefing, LinkableBriefingCandidate {}
+
+async function fetchPublishedToolBriefingCandidates(
+  db: DbClient,
+): Promise<RankedToolBriefingCandidate[]> {
+  const res = await db
+    .prepare(`
+      SELECT slug, title, summary, sector_code, published_at, body_markdown,
+             surface_news, second_order_impact, is_pinned
+      FROM briefings
+      WHERE status = 'published'
+      ORDER BY is_pinned DESC, published_at DESC
+      LIMIT 60
+    `)
+    .all<Record<string, unknown>>();
+
+  return (res.results ?? []).map((row) => {
+    const title = String(row.title ?? '');
+    const summary = String(row.summary ?? '');
+    const bodyMarkdown = String(row.body_markdown ?? '');
+    const surfaceNews = String(row.surface_news ?? '');
+    const secondOrderImpact = String(row.second_order_impact ?? '');
+    const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
+    const publishedAt = String(row.published_at ?? '');
+    const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
+
+    return {
+      slug: String(row.slug ?? ''),
+      title,
+      summary,
+      bodyMarkdown,
+      excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
+      sectorCode,
+      publishedAt,
+      isPinned: Number(row.is_pinned) === 1,
+      readingMinutes: estimateReadingMinutes(chars),
+    };
+  });
+}
+
+function toPublicRelatedToolBriefing(item: RankedToolBriefingCandidate): RelatedToolBriefing {
+  return {
+    slug: item.slug,
+    title: item.title,
+    excerpt: item.excerpt,
+    sectorCode: item.sectorCode,
+    publishedAt: item.publishedAt,
+    readingMinutes: item.readingMinutes,
+  };
+}
+
 export async function fetchRelatedBriefingsForTool(
   db: DbClient,
-  _toolId: ToolId,
-  limit = 3,
+  toolId: ToolId,
+  limit = 4,
 ): Promise<RelatedToolBriefing[]> {
   try {
     const safeLimit = Math.max(1, limit);
-    const res = await db
-      .prepare(`
-        SELECT slug, title, summary, sector_code, published_at, body_markdown,
-               surface_news, second_order_impact
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY is_pinned DESC, published_at DESC
-        LIMIT ?
-      `)
-      .bind(safeLimit)
-      .all<Record<string, unknown>>();
+    const candidates = await fetchPublishedToolBriefingCandidates(db);
+    return rankBriefingsForHub(candidates, toolId, safeLimit).map(toPublicRelatedToolBriefing);
+  } catch {
+    return [];
+  }
+}
 
-    return (res.results ?? []).map((row) => {
-      const title = String(row.title ?? '');
-      const summary = String(row.summary ?? '');
-      const bodyMarkdown = String(row.body_markdown ?? '');
-      const surfaceNews = String(row.surface_news ?? '');
-      const secondOrderImpact = String(row.second_order_impact ?? '');
-      const sectorCode = String(row.sector_code ?? 'other') as SectorCode;
-      const publishedAt = String(row.published_at ?? '');
-      const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
-
-      return {
-        slug: String(row.slug ?? ''),
-        title,
-        excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
-        sectorCode,
-        publishedAt,
-        readingMinutes: estimateReadingMinutes(chars),
-      };
-    });
+export async function fetchRelatedBriefingsForToolsHub(
+  db: DbClient,
+  limit = 6,
+): Promise<RelatedToolBriefing[]> {
+  try {
+    const safeLimit = Math.max(1, limit);
+    const candidates = await fetchPublishedToolBriefingCandidates(db);
+    return rankBriefingsForToolsHub(candidates, safeLimit).map(toPublicRelatedToolBriefing);
   } catch {
     return [];
   }

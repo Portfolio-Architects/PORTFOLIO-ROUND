@@ -483,7 +483,7 @@ export function ResearchArchive({
         </div>
       </header>
 
-      {/* Mode 1: Shelves View (Default Curated 4-Topic Library) */}
+      {/* Mode 1: Shelves View (Default Curated 5-Topic Library) */}
       {view.mode === 'shelves' && (
         <>
           {view.shelves.length === 0 && view.otherItems.length === 0 ? (

@@ -1,0 +1,564 @@
+import { describe, expect, it } from 'vitest';
+import type { APIContext } from 'astro';
+import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
+import { fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
+import { fetchRelatedBriefingsForInvestorLife } from '../src/lib/queries/investor-life.js';
+import {
+  fetchRelatedBriefingsForTool,
+  fetchRelatedBriefingsForToolsHub,
+} from '../src/lib/queries/tools.js';
+import {
+  rankBriefingsForHub,
+  rankBriefingsForToolsHub,
+  rankRelatedBriefingsForArticle,
+  scoreBriefingForHub,
+  selectContextualHubsForBriefing,
+  type LinkableBriefingCandidate,
+} from '../src/lib/seo/internal-links.js';
+import {
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
+  buildHomeJsonLd,
+  buildInvestorLifeJsonLd,
+  buildToolPageJsonLd,
+  buildWebPageJsonLd,
+} from '../src/lib/seo/json-ld.js';
+import { GET as rssGet } from '../src/pages/rss.xml.js';
+import { GET as sitemapGet } from '../src/pages/sitemap.xml.js';
+
+function makeApiContext(db: ReturnType<typeof createSeededTestD1>, reqPath: string): APIContext {
+  return {
+    url: new URL(`https://roundfolio.net${reqPath}`),
+    request: new Request(`https://roundfolio.net${reqPath}`),
+    locals: {
+      runtime: {
+        env: {
+          DB: db as never,
+          PUBLIC_SITE_URL: 'https://roundfolio.net',
+        },
+      },
+    } as unknown as App.Locals,
+  } as unknown as APIContext;
+}
+
+describe('Phase 0 SEO JSON-LD builders', () => {
+  it('builds WebSite (SearchAction) + Organization (512px PNG logo) for home without sameAs', () => {
+    const ld = buildHomeJsonLd({
+      siteOrigin: 'https://roundfolio.net/',
+      brandName: '라운드',
+      description: '미국 섹터 자금 흐름과 절세 계산기',
+    });
+    const graph = ld['@graph'] as Array<Record<string, unknown>>;
+    expect(graph).toHaveLength(2);
+
+    const webSite = graph.find((n) => n['@type'] === 'WebSite')!;
+    expect(webSite.url).toBe('https://roundfolio.net/');
+    const action = webSite.potentialAction as Record<string, unknown>;
+    expect(action['@type']).toBe('SearchAction');
+    expect((action.target as Record<string, unknown>).urlTemplate).toBe(
+      'https://roundfolio.net/research?q={search_term_string}',
+    );
+
+    const org = graph.find((n) => n['@type'] === 'Organization')!;
+    expect(org.url).toBe('https://roundfolio.net/');
+    expect(org.logo).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/icons/icon-512.png',
+      width: 512,
+      height: 512,
+    });
+    expect(org.sameAs).toBeUndefined();
+  });
+
+  it('builds WebApplication + FAQPage + BreadcrumbList for tools and adds VideoGame for /investor-life', () => {
+    const toolLd = buildToolPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: 'https://roundfolio.net/tools/tax-saving-accounts',
+      name: '2026 연금저축 ISA vs 미국 직투 비교 계산기',
+      description: '설명',
+      dateModified: '2026-12-20',
+      faqs: [{ question: '질문 1', answer: '답변 1' }],
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 계산기', path: '/tools' },
+        { name: '연금저축 ISA 비교 계산기', path: '/tools/tax-saving-accounts' },
+      ],
+    });
+    const toolGraph = toolLd['@graph'] as Array<Record<string, unknown>>;
+    expect(toolGraph.map((n) => n['@type'])).toEqual([
+      'WebApplication',
+      'FAQPage',
+      'BreadcrumbList',
+    ]);
+    expect(toolGraph[0]?.isAccessibleForFree).toBe(true);
+    expect(toolGraph[0]?.dateModified).toBe('2026-12-20');
+
+    const lifeLd = buildInvestorLifeJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: 'https://roundfolio.net/investor-life',
+      name: '인생 시뮬레이션 게임 투자 인생 (무료 웹 재테크 RPG)',
+      description: '무료 웹 인생 시뮬레이션 게임 설명',
+      dateModified: '2026-12-20',
+      faqs: [{ question: '질문', answer: '답변' }],
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 인생 시뮬레이션', path: '/investor-life' },
+      ],
+    });
+    const lifeGraph = lifeLd['@graph'] as Array<Record<string, unknown>>;
+    expect(lifeGraph.map((n) => n['@type'])).toEqual([
+      'WebApplication',
+      'VideoGame',
+      'FAQPage',
+      'BreadcrumbList',
+    ]);
+    const game = lifeGraph.find((n) => n['@type'] === 'VideoGame')!;
+    expect(game.applicationCategory).toBe('GameApplication');
+    expect(game.gamePlatform).toBe('Web Browser');
+    expect(game.playMode).toBe('SinglePlayer');
+    expect(game.isAccessibleForFree).toBe(true);
+    expect(game.genre).toEqual(['인생 시뮬레이션', '텍스트 RPG', '재테크 게임']);
+    expect(game.image).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/og/investor-life.png',
+      width: 1200,
+      height: 630,
+    });
+  });
+
+  it('builds Article JSON-LD with guaranteed 1200x630 image fallback, publisher logo, wordCount & embedded BreadcrumbList', () => {
+    const fallbackArticle = buildArticleJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      articleUrl: 'https://roundfolio.net/briefings/sample-slug',
+      headline: '샘플 리서치 제목',
+      description: '샘플 요약',
+      datePublished: '2026-12-20T00:00:00Z',
+      dateModified: '2026-12-20T02:00:00Z',
+      brandName: '라운드',
+      imageUrl: '/og/research-semiconductor_ai.png',
+      articleSection: '반도체·AI',
+      wordCount: 2150,
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '리서치', path: '/research' },
+        { name: '샘플 리서치 제목', path: '/briefings/sample-slug' },
+      ],
+    });
+
+    expect(fallbackArticle['@type']).toBe('Article');
+    expect(fallbackArticle.headline).toBe('샘플 리서치 제목');
+    expect(fallbackArticle.image).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/og/research-semiconductor_ai.png',
+      width: 1200,
+      height: 630,
+    });
+    expect(fallbackArticle.articleSection).toBe('반도체·AI');
+    expect(fallbackArticle.wordCount).toBe(2150);
+    expect((fallbackArticle.author as Record<string, unknown>).url).toBe(
+      'https://roundfolio.net/about',
+    );
+    expect((fallbackArticle.publisher as Record<string, unknown>).logo).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/icons/icon-512.png',
+      width: 512,
+      height: 512,
+    });
+    const mainEntity = fallbackArticle.mainEntityOfPage as Record<string, unknown>;
+    const bc = mainEntity.breadcrumb as Record<string, unknown>;
+    expect(bc['@type']).toBe('BreadcrumbList');
+    expect((bc.itemListElement as unknown[]).length).toBe(3);
+
+    // Empty, whitespace, root slash, protocol-relative, or unsafe scheme imageUrl falls back safely to 1200x630 /og/research.png
+    for (const badImage of [undefined, '', '   ', '/', '//evil.com/x.png', 'javascript:alert(1)', 'data:image/png;base64,AA']) {
+      const emptyImg = buildArticleJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        articleUrl: 'https://roundfolio.net/briefings/no-cover',
+        headline: '커버 없는 글',
+        description: '요약',
+        brandName: '라운드',
+        imageUrl: badImage,
+        breadcrumbs: [{ name: '홈', path: '/' }],
+      });
+      expect(emptyImg.image, `badImage=${String(badImage)}`).toEqual({
+        '@type': 'ImageObject',
+        url: 'https://roundfolio.net/og/research.png',
+        width: 1200,
+        height: 630,
+      });
+      // Single-item breadcrumb (< 2 items) is omitted per Google Rich Results BreadcrumbList rules
+      expect((emptyImg.mainEntityOfPage as Record<string, unknown>).breadcrumb).toBeUndefined();
+    }
+
+    // Empty faqs and single-item breadcrumbs omit invalid empty FAQPage / 1-item BreadcrumbList nodes
+    const emptyToolLd = buildToolPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: '/tools/us-stock-tax',
+      name: '테스트 도구',
+      description: '설명',
+      dateModified: '2026-12-20',
+      faqs: [],
+      breadcrumbs: [{ name: '홈', path: '/' }],
+    });
+    expect((emptyToolLd['@graph'] as Array<Record<string, unknown>>).map((n) => n['@type'])).toEqual([
+      'WebApplication',
+    ]);
+  });
+
+  it('builds CollectionPage + ItemList, WebPage/AboutPage, and standalone BreadcrumbList cleanly', () => {
+    const toolsHub = buildCollectionPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      url: 'https://roundfolio.net/tools',
+      name: '투자 계산기',
+      description: '설명',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 계산기', path: '/tools' },
+      ],
+      items: [
+        { name: '해외주식 양도소득세 계산기', path: '/tools/us-stock-tax' },
+        { name: '연금저축 ISA 비교 계산기', path: '/tools/tax-saving-accounts' },
+      ],
+    });
+    const hubGraph = toolsHub['@graph'] as Array<Record<string, unknown>>;
+    expect(hubGraph.map((n) => n['@type'])).toEqual([
+      'CollectionPage',
+      'ItemList',
+      'BreadcrumbList',
+    ]);
+
+    const aboutLd = buildWebPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      pageType: 'AboutPage',
+      url: 'https://roundfolio.net/about',
+      name: '라운드 소개',
+      description: '소개',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '라운드 소개', path: '/about' },
+      ],
+    });
+    expect((aboutLd['@graph'] as Array<Record<string, unknown>>).map((n) => n['@type'])).toEqual([
+      'AboutPage',
+      'BreadcrumbList',
+    ]);
+
+    const bcOnly = buildBreadcrumbJsonLd('https://roundfolio.net', [
+      { name: '홈', path: '/' },
+      { name: '리서치', path: '/research' },
+    ]);
+    expect(bcOnly['@type']).toBe('BreadcrumbList');
+  });
+});
+
+describe('Phase 0 bidirectional internal links scoring & D1 integration', () => {
+  const candidates: LinkableBriefingCandidate[] = [
+    {
+      id: 'tax-1',
+      slug: 'us-stock-dependent-1m',
+      title: '자녀 해외주식 수익 150만 원, 양도세는 0원인데 연말정산은 탈락?',
+      summary: '부양가족 100만 원 기준과 250만 원 기본공제, 배우자 증여 이월과세 정리',
+      sectorCode: 'other',
+      publishedAt: '2026-12-10T00:00:00Z',
+    },
+    {
+      id: 'tax-2',
+      slug: 'us-stock-fifo-vs-moving',
+      title: '키움 선입선출 vs 토스 이동평균, 해외주식 양도세 계산 차이',
+      summary: '증권사별 취득가 산정 방식과 5월 홈택스 양도소득세 신고',
+      sectorCode: 'other',
+      publishedAt: '2026-12-11T00:00:00Z',
+    },
+    {
+      id: 'isa-1',
+      slug: 'pension-isa-foreign-tax-credit',
+      title: '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까',
+      summary: '중개형 ISA와 연금저축 IRP 계좌의 해외 배당 과세이연 비교',
+      sectorCode: 'other',
+      publishedAt: '2026-12-12T00:00:00Z',
+    },
+    {
+      id: 'isa-2',
+      slug: 'korea-listed-us-etf-real-expense',
+      title: '국내상장 미국 S&P500 나스닥100 ETF 실부담비용률 비교',
+      summary: '중개형 ISA와 연금저축에 담는 국내상장 미국 배당성장 ETF 비교',
+      sectorCode: 'other',
+      publishedAt: '2026-12-13T00:00:00Z',
+    },
+    {
+      id: 'life-1',
+      slug: 'korea-household-net-worth-2026',
+      title: '2026년 한국 가구 순자산 평균 5억인데 중앙값은 2.4억',
+      summary: '가계금융복지조사 연령대별 순자산과 은퇴 적정생활비',
+      sectorCode: 'other',
+      publishedAt: '2026-12-14T00:00:00Z',
+    },
+    {
+      id: 'life-2',
+      slug: 'trinity-4-percent-rule-bucket',
+      title: '은퇴 자금 4% 룰, 초반 폭락장 맞으면 몇 년 먼저 바닥날까',
+      summary: '시퀀스 리스크와 초기 3년 현금 버킷 노후 현금흐름 방어',
+      sectorCode: 'other',
+      publishedAt: '2026-12-15T00:00:00Z',
+    },
+    {
+      id: 'semi-1',
+      slug: 'nvidia-visa-visual-battery',
+      title: '엔비디아 AI 칩과 북미 배터리 AMPC 세액공제 점검',
+      summary: 'Visual inspection and visa policy notes for foundry engineers',
+      sectorCode: 'semiconductor_ai',
+      marketScope: 'US',
+      publishedAt: '2026-12-18T00:00:00Z',
+    },
+  ];
+
+  it('guards ASCII keywords (ISA/IRP/IMF) against English substring false matches and ranks each hub cluster accurately', () => {
+    // "visa" / "visual" and corporate "AMPC 세액공제" must NOT false-match tax-saving-accounts
+    expect(scoreBriefingForHub(candidates[6]!, 'tax-saving-accounts')).toBe(0);
+    expect(scoreBriefingForHub(candidates[6]!, 'us-stock-tax')).toBe(0);
+
+    expect(scoreBriefingForHub(candidates[1]!, 'us-stock-tax')).toBeGreaterThan(
+      scoreBriefingForHub(candidates[0]!, 'us-stock-tax'),
+    );
+    expect(rankBriefingsForHub(candidates, 'us-stock-tax', 2).map((c) => c.id)).toEqual([
+      'tax-2',
+      'tax-1',
+    ]);
+    expect(scoreBriefingForHub(candidates[3]!, 'tax-saving-accounts')).toBeGreaterThan(
+      scoreBriefingForHub(candidates[2]!, 'tax-saving-accounts'),
+    );
+    expect(rankBriefingsForHub(candidates, 'tax-saving-accounts', 2).map((c) => c.id)).toEqual([
+      'isa-2',
+      'isa-1',
+    ]);
+    expect(scoreBriefingForHub(candidates[5]!, 'investor-life')).toBeGreaterThan(
+      scoreBriefingForHub(candidates[4]!, 'investor-life'),
+    );
+    expect(rankBriefingsForHub(candidates, 'investor-life', 2).map((c) => c.id)).toEqual([
+      'life-2',
+      'life-1',
+    ]);
+
+    // Tools hub balances us-stock-tax and tax-saving-accounts without duplicates
+    const hubBalanced = rankBriefingsForToolsHub(candidates, 4).map((c) => c.id);
+    expect(new Set(hubBalanced).size).toBe(4);
+    expect(hubBalanced.slice(0, 2)).toEqual(['tax-2', 'isa-2']);
+    expect(hubBalanced.slice(2, 4)).toEqual(['tax-1', 'isa-1']);
+  });
+
+  it('selects contextual hubs by keyword relevance and uses market-aware fallbacks for general articles', () => {
+    expect(selectContextualHubsForBriefing(candidates[0]!, 2)[0]?.id).toBe('us-stock-tax');
+    expect(selectContextualHubsForBriefing(candidates[2]!, 2)[0]?.id).toBe('tax-saving-accounts');
+    expect(selectContextualHubsForBriefing(candidates[4]!, 2)[0]?.id).toBe('investor-life');
+
+    // General US stock article with 0 keyword hits -> us-stock-tax + investor-life
+    expect(selectContextualHubsForBriefing(candidates[6]!, 2).map((h) => h.id)).toEqual([
+      'us-stock-tax',
+      'investor-life',
+    ]);
+
+    // General KR / macro_shift article with 0 keyword hits -> tax-saving-accounts + investor-life
+    const krMacro: LinkableBriefingCandidate = {
+      id: 'kr-macro',
+      slug: 'krw-jpy-820',
+      title: '엔화 820원, 여행주 웃는데 현대차는 부담?',
+      summary: '원엔 환율 하락과 국내 수출 기업 수익성 비교',
+      sectorCode: 'macro_shift',
+      marketScope: 'KR',
+      publishedAt: '2026-12-10T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(krMacro, 2).map((h) => h.id)).toEqual([
+      'tax-saving-accounts',
+      'investor-life',
+    ]);
+  });
+
+  it('prioritizes same-cluster guides inside other/macro_shift without polluting unrelated market sectors', () => {
+    // Tax guide inside `other` recommends other tax guide FIRST before newer ISA/life guides
+    const relatedForTax = rankRelatedBriefingsForArticle(candidates[0]!, candidates, 3);
+    expect(relatedForTax[0]?.id).toBe('tax-2');
+
+    // Retirement guide inside `other` recommends other retirement guide FIRST
+    const relatedForLife = rankRelatedBriefingsForArticle(candidates[4]!, candidates, 3);
+    expect(relatedForLife[0]?.id).toBe('life-2');
+
+    // Unrelated semiconductor_ai article is NOT polluted by `other` guides
+    const relatedForSemi = rankRelatedBriefingsForArticle(candidates[6]!, candidates, 4);
+    expect(relatedForSemi).toEqual([]);
+
+    // Sub-cluster priority inside `macro_shift`
+    const macroCandidates: LinkableBriefingCandidate[] = [
+      {
+        id: 'm-tax-1',
+        slug: 'macro-tax-1',
+        title: '해외주식 양도세 손익통산과 250만 원 공제',
+        sectorCode: 'macro_shift',
+        publishedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'm-fx-1',
+        slug: 'macro-fx-1',
+        title: '원엔 환율 820원대 흐름',
+        sectorCode: 'macro_shift',
+        publishedAt: '2026-12-19T00:00:00Z',
+      },
+      {
+        id: 'm-tax-2',
+        slug: 'macro-tax-2',
+        title: '해외주식 양도세 5월 홈택스 신고 가이드',
+        sectorCode: 'macro_shift',
+        publishedAt: '2026-12-02T00:00:00Z',
+      },
+    ];
+    expect(
+      rankRelatedBriefingsForArticle(macroCandidates[0]!, macroCandidates, 2).map((c) => c.id),
+    ).toEqual(['m-tax-2', 'm-fx-1']);
+  });
+
+  it('integrates cluster ranking in D1 queries for tools, investor-life, and briefing detail pages', async () => {
+    const db = createSeededTestD1();
+    try {
+      const insertGuide = db.prepare(`
+        INSERT INTO briefings (
+          id, slug, status, title, sector_code, signal_type, market_scope,
+          source_name, source_url, source_fact_summary,
+          surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+          non_obvious_score, summary, body_markdown, thesis_status, published_at
+        ) VALUES (?, ?, 'published', ?, 'other', 'contrarian', 'KR',
+          '', '', '', '', '', '', '', 4, ?, ?, 'none', ?)
+      `);
+
+      await insertGuide
+        .bind(
+          'brf-guide-tax-1',
+          'guide-us-stock-tax-dependent',
+          '자녀 해외주식 수익 150만 원 양도세와 부양가족 공제',
+          '해외주식 양도소득세 250만 원과 부양가족 100만 원 기준',
+          '손익통산과 배우자 증여 이월과세 핵심 정리',
+          '2026-12-01T00:00:00Z',
+        )
+        .run();
+      await insertGuide
+        .bind(
+          'brf-guide-tax-2',
+          'guide-us-stock-tax-hometax',
+          '5월 해외주식 양도세 홈택스 셀프신고와 가산세',
+          '양도소득세 무신고 가산세와 기한후신고 감면',
+          '홈택스와 위택스 해외주식 양도세 신고 절차',
+          '2026-12-02T00:00:00Z',
+        )
+        .run();
+      await insertGuide
+        .bind(
+          'brf-guide-isa-1',
+          'guide-isa-pension-foreign-tax',
+          '연금계좌 외국납부세액공제와 중개형 ISA 배당 비교',
+          '연금저축 IRP와 중개형 ISA 과세이연 세후 비교',
+          '국내상장 미국 S&P500 ETF와 미국 직투 비교',
+          '2026-12-03T00:00:00Z',
+        )
+        .run();
+      await insertGuide
+        .bind(
+          'brf-guide-life-1',
+          'guide-korea-retirement-living-cost',
+          '은퇴 부부 적정생활비 354만 원과 국민연금 부족분',
+          '2026년 가계금융복지조사 순자산과 노후 현금흐름',
+          '4% 룰과 초기 3년 현금 버킷 은퇴 시뮬레이션',
+          '2026-12-04T00:00:00Z',
+        )
+        .run();
+
+      const usTaxList = await fetchRelatedBriefingsForTool(db, 'us-stock-tax', 4);
+      expect(usTaxList.slice(0, 2).map((b) => b.slug)).toEqual([
+        'guide-us-stock-tax-hometax',
+        'guide-us-stock-tax-dependent',
+      ]);
+
+      const accountList = await fetchRelatedBriefingsForTool(db, 'tax-saving-accounts', 4);
+      expect(accountList[0]?.slug).toBe('guide-isa-pension-foreign-tax');
+
+      const lifeList = await fetchRelatedBriefingsForInvestorLife(db, 4);
+      expect(lifeList[0]?.slug).toBe('guide-korea-retirement-living-cost');
+
+      const hubList = await fetchRelatedBriefingsForToolsHub(db, 4);
+      expect(hubList.slice(0, 2).map((b) => b.slug)).toEqual([
+        'guide-us-stock-tax-hometax',
+        'guide-isa-pension-foreign-tax',
+      ]);
+
+      // Inside `other`, tax guide recommends the other tax guide first despite newer ISA/life guides
+      const taxDetail = await fetchPublishedBriefingBySlug(db, 'guide-us-stock-tax-dependent');
+      expect(taxDetail?.relatedBriefings[0]?.slug).toBe('guide-us-stock-tax-hometax');
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml deterministic <lastBuildDate>)', () => {
+  it('outputs <lastmod> for every core static route in /sitemap.xml and deterministic <lastBuildDate> with 360-char excerpts in /rss.xml', async () => {
+    const db = createSeededTestD1();
+    try {
+      const sitemapRes = await sitemapGet(makeApiContext(db, '/sitemap.xml'));
+      expect(sitemapRes.status).toBe(200);
+      const xml = await sitemapRes.text();
+
+      for (const route of [
+        '/',
+        '/investor-life',
+        '/tools',
+        '/tools/us-stock-tax',
+        '/tools/tax-saving-accounts',
+        '/research',
+        '/about',
+        '/privacy',
+      ]) {
+        const expectedLoc = `<loc>https://roundfolio.net${route}</loc>`;
+        const pattern = new RegExp(
+          `${expectedLoc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<lastmod>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z</lastmod>`,
+        );
+        expect(xml, `Missing <lastmod> for ${route}`).toMatch(pattern);
+      }
+
+      // /rss.xml returns deterministic <lastBuildDate> anchored to latest published_at (not Date.now())
+      const rssRes1 = await rssGet(makeApiContext(db, '/rss.xml'));
+      const rssXml1 = await rssRes1.text();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const rssRes2 = await rssGet(makeApiContext(db, '/rss.xml'));
+      const rssXml2 = await rssRes2.text();
+
+      const buildDate1 = rssXml1.match(/<lastBuildDate>([^<]+)<\/lastBuildDate>/)?.[1];
+      const buildDate2 = rssXml2.match(/<lastBuildDate>([^<]+)<\/lastBuildDate>/)?.[1];
+      const firstPubDate = rssXml1.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1];
+      expect(buildDate1).toBeTruthy();
+      expect(buildDate1).toBe(buildDate2);
+      expect(buildDate1).toBe(firstPubDate);
+
+      // Long body excerpt reaches up to 360 chars (> old 280-char ceiling)
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at
+          ) VALUES (
+            'brf-rss-long-01', 'rss-long-excerpt-test', 'published',
+            'RSS 장문 발췌 검증 글', 'other', 'contrarian', 'KR',
+            '', '', '', '', '', '', '', 4, ?, '', 'none', '2027-01-05T00:00:00Z'
+          )
+        `)
+        .bind('가나다라마바사아자차카타파하 '.repeat(35))
+        .run();
+
+      const rssLongXml = await (await rssGet(makeApiContext(db, '/rss.xml'))).text();
+      const firstItemDesc = rssLongXml.match(/<item>[\s\S]*?<description>([^<]+)<\/description>/)?.[1] ?? '';
+      expect(firstItemDesc.length).toBeGreaterThan(290);
+      expect(firstItemDesc.length).toBeLessThanOrEqual(365);
+    } finally {
+      db.close();
+    }
+  });
+});

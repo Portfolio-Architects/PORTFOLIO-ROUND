@@ -1532,6 +1532,62 @@
       "bottleneckCount": 0,
       "prodAvailabilityPct": null,
       "prodAvgTtfbMs": null
+    },
+    {
+      "id": "eng-20261220054835",
+      "timestamp": "2026-12-20T05:48:35.108Z",
+      "commitSha": "60175a2",
+      "branch": "main",
+      "evaluationMode": "local_offline",
+      "totalScore": 99.76,
+      "coreLocalScore": 99.76,
+      "axisScores": {
+        "build_static": 20,
+        "test_verification": 18,
+        "performance_bundle": 17.98,
+        "security_infra": 13,
+        "seo_a11y_editorial": 14.8,
+        "rsi_operations": 8
+      },
+      "testsPassed": 409,
+      "testsFailed": 0,
+      "e2eStatus": "skipped",
+      "clientJsGzipKb": 421.8,
+      "largestClientChunkGzipKb": 74.1,
+      "clientDataJsonGzipKb": 102.9,
+      "workerGzipKb": 590.6,
+      "totalSuppressions": 0,
+      "bottleneckCount": 2,
+      "prodAvailabilityPct": null,
+      "prodAvgTtfbMs": null
+    },
+    {
+      "id": "eng-20261220061458",
+      "timestamp": "2026-12-20T06:14:58.501Z",
+      "commitSha": "60175a2",
+      "branch": "main",
+      "evaluationMode": "local_offline",
+      "totalScore": 100,
+      "coreLocalScore": 100,
+      "axisScores": {
+        "build_static": 20,
+        "test_verification": 18,
+        "performance_bundle": 18,
+        "security_infra": 13,
+        "seo_a11y_editorial": 15,
+        "rsi_operations": 8
+      },
+      "testsPassed": 409,
+      "testsFailed": 0,
+      "e2eStatus": "skipped",
+      "clientJsGzipKb": 419.6,
+      "largestClientChunkGzipKb": 74.1,
+      "clientDataJsonGzipKb": 102.9,
+      "workerGzipKb": 591,
+      "totalSuppressions": 0,
+      "bottleneckCount": 0,
+      "prodAvailabilityPct": null,
+      "prodAvgTtfbMs": null
     }
   ]
 }

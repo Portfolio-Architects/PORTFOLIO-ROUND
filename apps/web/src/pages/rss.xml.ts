@@ -11,9 +11,12 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function toRfc2822(iso?: string | null): string {
+const FALLBACK_BUILD_ISO = '2026-12-20T00:00:00.000Z';
+
+function toRfc2822(iso?: string | null, fallbackIso = FALLBACK_BUILD_ISO): string {
   const ms = iso ? Date.parse(iso) : NaN;
-  return new Date(Number.isNaN(ms) ? Date.now() : ms).toUTCString();
+  const fallbackMs = Date.parse(fallbackIso);
+  return new Date(Number.isNaN(ms) ? fallbackMs : ms).toUTCString();
 }
 
 export const GET: APIRoute = async ({ locals, url }) => {
@@ -37,8 +40,23 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const sectorLabels = new Map(sectors.map((s) => [s.code, s.displayLabel]));
   const brandName = texts['brand.name'] || '라운드';
   const brandSubtitle = texts['brand.subtitle'] || '시장 흐름부터 절세까지 한곳에서';
+  const rows = briefingsRes.results ?? [];
 
-  const itemsXml = (briefingsRes.results ?? [])
+  let latestPublishedMs = -Infinity;
+  let latestPublishedIso: string | null = null;
+  for (const row of rows) {
+    const raw = row.published_at ? String(row.published_at) : null;
+    if (!raw) continue;
+    const ms = Date.parse(raw);
+    if (!Number.isNaN(ms) && ms > latestPublishedMs) {
+      latestPublishedMs = ms;
+      latestPublishedIso = raw;
+    }
+  }
+
+  const lastBuildDate = toRfc2822(latestPublishedIso);
+
+  const itemsXml = rows
     .map((row) => {
       const slug = String(row.slug);
       const link = `${siteOrigin}/briefings/${encodeURIComponent(slug)}`;
@@ -47,7 +65,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
         String(row.summary ?? ''),
         String(row.body_markdown ?? ''),
         String(row.second_order_impact || row.surface_news || ''),
-        280,
+        360,
       );
       const category = sectorLabels.get(row.sector_code as never) ?? String(row.sector_code);
       const pubDate = toRfc2822(row.published_at ? String(row.published_at) : null);
@@ -74,7 +92,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     `    <atom:link href="${escapeXml(siteOrigin)}/rss.xml" rel="self" type="application/rss+xml" />`,
     `    <description>${escapeXml(brandSubtitle)}</description>`,
     '    <language>ko</language>',
-    `    <lastBuildDate>${escapeXml(new Date().toUTCString())}</lastBuildDate>`,
+    `    <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>`,
     itemsXml,
     '  </channel>',
     '</rss>',

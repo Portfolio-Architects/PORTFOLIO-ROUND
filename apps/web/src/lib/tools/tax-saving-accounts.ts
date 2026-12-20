@@ -100,6 +100,11 @@ export const PENSION_CREDIT_ANNUAL_LIMIT_KRW = 9_000_000;
 export const PENSION_TOTAL_ANNUAL_LIMIT_KRW = 18_000_000;
 export const PENSION_RECEIPT_TAX_RATE = 0.055;
 export const PENSION_EARLY_CANCEL_TAX_RATE = 0.165;
+// 2026.7.1 amendment (소득세법 시행령 제189조의2 제4항):
+// Indirect overseas dividend foreign tax is capped at the 14% domestic withholding rate and
+// accrued at 55% into the pension account's foreign tax credit pool (공제적립액).
+export const FOREIGN_TAX_CREDIT_DOMESTIC_CAP_RATE = 0.14;
+export const PENSION_FOREIGN_TAX_CREDIT_ACCRUAL_RATIO = 0.55;
 
 export interface TaxSavingAccountsInput {
   salaryBracket: SalaryBracket;
@@ -173,6 +178,7 @@ interface PensionBucket {
   creditedPrincipal: number;
   nonCreditedPrincipal: number;
   usDividendTaxPaid: number;
+  foreignTaxCreditPool: number;
   yearTotalContribution: number;
   yearCreditedContribution: number;
 }
@@ -210,9 +216,20 @@ function computePensionLiquidationTax(
 ): number {
   // Non-credited principal is returned tax-free; credited principal + all earnings are taxed.
   const taxableBase = Math.max(0, pension.value - pension.nonCreditedPrincipal);
+  if (taxableBase <= 0) return 0;
+
   const rate =
     withdrawalMode === 'early_cancel' ? PENSION_EARLY_CANCEL_TAX_RATE : PENSION_RECEIPT_TAX_RATE;
-  return taxableBase * rate;
+  const grossDomesticTax = taxableBase * rate;
+  // 2026.7.1 amendment (소득세법 제129조 제8항 · 시행령 제189조의2 제4항):
+  // On normal pension receipt (5.5%), the accrued foreign tax credit pool
+  // (간접투자외국법인세액 14% 한도 × 55% 공제적립액) offsets domestic pension withholding tax directly.
+  // Early cancellation (16.5% other income tax) is modeled conservatively without credit offset.
+  if (withdrawalMode === 'early_cancel') {
+    return grossDomesticTax;
+  }
+  const foreignTaxCreditOffset = Math.min(grossDomesticTax, pension.foreignTaxCreditPool);
+  return Math.max(0, grossDomesticTax - foreignTaxCreditOffset);
 }
 
 function simulateSingleStrategy(
@@ -238,6 +255,7 @@ function simulateSingleStrategy(
     creditedPrincipal: 0,
     nonCreditedPrincipal: 0,
     usDividendTaxPaid: 0,
+    foreignTaxCreditPool: 0,
     yearTotalContribution: 0,
     yearCreditedContribution: 0,
   };
@@ -374,7 +392,11 @@ function simulateSingleStrategy(
         const grossDiv = pension.value * monthlyDivRate;
         const usTax = grossDiv * US_DIVIDEND_WITHHOLDING_RATE;
         const netDiv = grossDiv - usTax;
+        const eligibleForeignTax =
+          grossDiv * Math.min(US_DIVIDEND_WITHHOLDING_RATE, FOREIGN_TAX_CREDIT_DOMESTIC_CAP_RATE);
         pension.usDividendTaxPaid += usTax;
+        pension.foreignTaxCreditPool +=
+          eligibleForeignTax * PENSION_FOREIGN_TAX_CREDIT_ACCRUAL_RATIO;
         pension.value += netDiv;
       }
     }

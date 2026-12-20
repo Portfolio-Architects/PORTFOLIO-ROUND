@@ -209,29 +209,20 @@ function roundClientChunkCoalescing() {
           ) {
             return 'briefing-reading';
           }
-          // 6. Route-isolated calculator chunks (/tools/us-stock-tax vs /tools/tax-saving-accounts vs shared result shell)
+          // 6. Calculator suite chunk (/tools/us-stock-tax & /tools/tax-saving-accounts + shared result shell)
           if (
             clean.includes('/src/components/tools/UsStock') ||
-            clean.endsWith('/src/lib/tools/us-stock-tax.ts') ||
-            clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts')
-          ) {
-            return 'tools-us-stock-tax';
-          }
-          if (
             clean.includes('/src/components/tools/TaxSaving') ||
-            clean.endsWith('/src/lib/tools/tax-saving-accounts.ts')
-          ) {
-            return 'tools-tax-saving';
-          }
-          if (
             clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
-            clean.endsWith('/src/components/tools/ToolCompletionStrip.tsx') ||
+            clean.endsWith('/src/lib/tools/us-stock-tax.ts') ||
+            clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts') ||
+            clean.endsWith('/src/lib/tools/tax-saving-accounts.ts') ||
             clean.endsWith('/src/lib/tools/numeric-input.ts') ||
             clean.endsWith('/src/lib/tools/ranking-stats.ts') ||
             clean.endsWith('/src/lib/tools/tool-progress.ts')
           ) {
-            return 'tools-shared';
+            return 'tools-suite';
           }
           return undefined;
         },

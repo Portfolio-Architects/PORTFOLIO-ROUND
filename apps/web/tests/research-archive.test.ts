@@ -83,10 +83,12 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     makeBriefing('4', 'semiconductor_ai', 'AI 서버 기판 리드타임 확대'),
     makeBriefing('5', 'power_energy', '변압기 납기 3년, 미국 전력망 증설'),
     makeBriefing('6', 'defense_shipbuilding', '유럽 방산 수주 잔고와 엔진 병목'),
-    makeBriefing('7', 'other', '미분류 시장 메모'),
+    makeBriefing('7', 'other', '자녀 해외주식 부양가족 100만 원 공제 기준'),
+    makeBriefing('8', 'other', '연금저축 600만 원과 IRP 300만 원 비교'),
+    makeBriefing('9', 'other', '2026년 한국 가구 순자산 평균과 중앙값'),
   ];
 
-  it('builds topic shelves, hides 0-post topics automatically, caps items per shelf, and separates other items', () => {
+  it('builds 5-topic shelves including guide (other), hides 0-post topics automatically, and caps every shelf', () => {
     const view = buildResearchArchiveView(sampleItems, {
       topic: null,
       query: '',
@@ -94,16 +96,17 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     });
 
     expect(view.mode).toBe('shelves');
-    expect(view.totalCount).toBe(7);
+    expect(view.totalCount).toBe(9);
 
-    // consumer (소비·바이오) has 0 posts -> hidden from tabs and shelves
+    // consumer (소비·바이오) has 0 posts -> hidden from tabs and shelves; other -> guide (절세·자산관리)
     expect(view.activeTopics.map((t) => [t.topic.id, t.count])).toEqual([
       ['economy', 1],
       ['tech', 3],
       ['industry', 2],
+      ['guide', 3],
     ]);
 
-    expect(view.shelves.map((s) => s.topic.id)).toEqual(['economy', 'tech', 'industry']);
+    expect(view.shelves.map((s) => s.topic.id)).toEqual(['economy', 'tech', 'industry', 'guide']);
 
     const techShelf = view.shelves.find((s) => s.topic.id === 'tech')!;
     expect(techShelf.items).toHaveLength(2);
@@ -115,11 +118,16 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(industryShelf.items.map((i) => i.id)).toEqual(['5', '6']);
     expect(industryShelf.hasMore).toBe(false);
 
-    // other stays out of the 4 topic shelves without disappearing
-    expect(view.otherItems.map((i) => i.id)).toEqual(['7']);
+    // other is promoted to the guide shelf and capped cleanly by shelfLimit
+    const guideShelf = view.shelves.find((s) => s.topic.id === 'guide')!;
+    expect(guideShelf.topic.label).toBe('절세·자산관리');
+    expect(guideShelf.items.map((i) => i.id)).toEqual(['7', '8']);
+    expect(guideShelf.totalCount).toBe(3);
+    expect(guideShelf.hasMore).toBe(true);
+    expect(view.otherItems).toEqual([]);
   });
 
-  it('returns the full list in focused topic mode and handles empty topics gracefully', () => {
+  it('returns the full list in focused topic mode (including guide) and handles empty topics gracefully', () => {
     const techView = buildResearchArchiveView(sampleItems, {
       topic: 'tech',
       query: '',
@@ -130,6 +138,15 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(techView.selectedTopicDef?.id).toBe('tech');
     expect(techView.focusedItems.map((i) => i.id)).toEqual(['2', '3', '4']);
     expect(techView.shelves).toHaveLength(0);
+
+    const guideView = buildResearchArchiveView(sampleItems, {
+      topic: 'guide',
+      query: '',
+      shelfLimit: 2,
+    });
+    expect(guideView.mode).toBe('focused');
+    expect(guideView.selectedTopicDef?.id).toBe('guide');
+    expect(guideView.focusedItems.map((i) => i.id)).toEqual(['7', '8', '9']);
 
     const emptyConsumerView = buildResearchArchiveView(sampleItems, {
       topic: 'consumer',
@@ -148,12 +165,19 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(globalSearch.mode).toBe('search');
     expect(globalSearch.focusedItems.map((i) => i.id)).toEqual(['1']);
 
-    const otherSearch = buildResearchArchiveView(sampleItems, {
+    const guideSearch = buildResearchArchiveView(sampleItems, {
       topic: null,
-      query: '미분류',
+      query: '부양가족',
     });
-    expect(otherSearch.mode).toBe('search');
-    expect(otherSearch.focusedItems.map((i) => i.id)).toEqual(['7']);
+    expect(guideSearch.mode).toBe('search');
+    expect(guideSearch.focusedItems.map((i) => i.id)).toEqual(['7']);
+
+    const scopedGuideSearch = buildResearchArchiveView(sampleItems, {
+      topic: 'guide',
+      query: '연금저축',
+    });
+    expect(scopedGuideSearch.mode).toBe('search');
+    expect(scopedGuideSearch.focusedItems.map((i) => i.id)).toEqual(['8']);
 
     const scopedSearch = buildResearchArchiveView(sampleItems, {
       topic: 'tech',

@@ -190,6 +190,22 @@ export function filterFeedAndReconcileDonut(
 
 export const HOME_FEED_PAGE_SIZE = 4;
 
+/**
+ * Keeps the unfiltered home feed paired with the US 9-sector SPDR bubble map by prioritizing
+ * market/company sector reports (`sectorCode !== 'other'`) over evergreen tax/lifecycle guides
+ * (`sectorCode === 'other'`). When any filter or search query is active, all matching items
+ * including `'other'` guides are returned. Falls back to `visibleItems` if no market-sector
+ * items exist.
+ */
+export function selectHomeFeedPool<T extends { sectorCode: SectorCode }>(
+  visibleItems: readonly T[],
+  options: { hasActiveFilter: boolean },
+): readonly T[] {
+  if (options.hasActiveFilter) return visibleItems;
+  const marketItems = visibleItems.filter((item) => item.sectorCode !== 'other');
+  return marketItems.length > 0 ? marketItems : visibleItems;
+}
+
 export interface HomeFeedWindow<T> {
   items: readonly T[];
   totalCount: number;

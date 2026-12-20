@@ -108,6 +108,8 @@ describe('company master sync & resolver', () => {
 
     expect(resolver.resolveAny('삼전')?.tvSymbol).toBe('KRX:005930');
     expect(resolver.resolveAny('하이닉스')?.tvSymbol).toBe('KRX:000660');
+    expect(resolver.resolveAny('삼성중공업')?.tvSymbol).toBe('KRX:010140');
+    expect(resolver.resolveListedStock({ market: 'KR', ticker: '010140' })?.nameKo).toBe('삼성중공업');
     expect(resolver.resolveAny('KRX:005930')?.nameKo).toBe('삼성전자');
     expect(resolver.resolveAny('NASDAQ:MU')?.nameKo).toBe('마이크론 테크놀로지');
     expect(resolver.resolveAny('델')?.tvSymbol).toBe('NYSE:DELL');

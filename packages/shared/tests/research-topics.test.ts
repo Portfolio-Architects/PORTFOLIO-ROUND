@@ -11,9 +11,9 @@ import {
 } from '../src/index.js';
 
 describe('Research topics taxonomy and defaults', () => {
-  it('maps every non-other sector to exactly one of the 4 public topics with zero overlap', () => {
-    expect(RESEARCH_TOPIC_IDS).toEqual(['economy', 'tech', 'industry', 'consumer']);
-    expect(RESEARCH_TOPICS).toHaveLength(4);
+  it('maps every sector code (including other -> guide) to exactly one of the 5 public topics with zero overlap', () => {
+    expect(RESEARCH_TOPIC_IDS).toEqual(['economy', 'tech', 'industry', 'consumer', 'guide']);
+    expect(RESEARCH_TOPICS).toHaveLength(5);
 
     const seen = new Set<string>();
     for (const topic of RESEARCH_TOPICS) {
@@ -31,14 +31,11 @@ describe('Research topics taxonomy and defaults', () => {
     }
 
     for (const code of SECTOR_CODES) {
-      if (code === 'other') {
-        expect(getResearchTopicIdForSector(code)).toBeNull();
-        expect(getResearchTopicForSector(code)).toBeNull();
-      } else {
-        expect(seen.has(code)).toBe(true);
-      }
+      expect(seen.has(code)).toBe(true);
     }
 
+    expect(getResearchTopicIdForSector('other')).toBe('guide');
+    expect(getResearchTopicForSector('other')?.label).toBe('절세·자산관리');
     expect(isResearchTopicId('invalid')).toBe(false);
   });
 

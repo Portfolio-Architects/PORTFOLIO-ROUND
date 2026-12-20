@@ -51,6 +51,12 @@ describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 
     }
 
     expect(INVESTOR_LIFE_ARCHIVE_GUIDE.title).not.toMatch(DECORATIVE_PUNCTUATION);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle).not.toMatch(DECORATIVE_PUNCTUATION);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle.length).toBeGreaterThanOrEqual(15);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle.length).toBeLessThanOrEqual(65);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription.length).toBeGreaterThanOrEqual(70);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription.length).toBeLessThanOrEqual(155);
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const headings = [...renderedPart1.toc, ...renderedPart2.toc];
     expect(headings.length).toBeGreaterThanOrEqual(4);
     for (const h of headings) {
@@ -99,7 +105,10 @@ describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 
 
     const allText = [
       INVESTOR_LIFE_ARCHIVE_GUIDE.title,
+      INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle,
+      INVESTOR_LIFE_ARCHIVE_GUIDE.subtitle,
       INVESTOR_LIFE_ARCHIVE_GUIDE.description,
+      INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription,
       INVESTOR_LIFE_ARCHIVE_GUIDE.fullMarkdown,
       ...INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((f) => `${f.question} ${f.answer}`),
       ...COHORT_LIST.map((c) => `${c.label} ${c.summary}`),

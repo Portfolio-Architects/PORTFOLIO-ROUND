@@ -586,14 +586,15 @@ export function TaxSavingAccountsCalculator({
 
         <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
           2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
-          만기 해지·재가입을 기본 반영하며, 2025년 개정 외국납부세액 선환급 폐지에 따라 미국 배당금
-          15% 원천징수를 선차감해 계산합니다.
+          만기 해지·재가입을 기본 반영하며, 미국 배당금 15% 원천징수를 선차감한 뒤 ISA 만기 정산과
+          2026년 7월 시행 연금 수령 시 외국납부세액 크레딧 상계를 반영합니다(중도 해지는 16.5%
+          기타소득세 기준으로 보수 계산).
         </p>
       </div>
 
       <ToolResultPanel
         toolId="tax-saving-accounts"
-        toolTitle="절세계좌 시뮬레이터"
+        toolTitle="연금저축 ISA 비교 계산기"
         grade={result.grade}
         gradeCaption={accountGradeCaption}
         headlineLabel="직투 대비 세후 격차"

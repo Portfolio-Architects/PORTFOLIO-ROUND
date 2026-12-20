@@ -3,6 +3,7 @@ import { SECTOR_CODES } from '@second-order/shared';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
   HOME_FEED_PAGE_SIZE,
+  selectHomeFeedPool,
   sliceHomeFeedWindow,
 } from '../src/lib/feed-filter.js';
 import {
@@ -267,6 +268,34 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     expect(filtered.remainingCount).toBe(0);
     expect(filtered.isCapped).toBe(false);
     expect(filtered.hasMore).toBe(false);
+  });
+
+  it('prioritizes the 8 market sectors on the default home view while surfacing other guides on search or direct filter', () => {
+    const mixed = [
+      { id: 'guide-1', sectorCode: 'other' as const },
+      { id: 'guide-2', sectorCode: 'other' as const },
+      { id: 'semi-1', sectorCode: 'semiconductor_ai' as const },
+      { id: 'macro-1', sectorCode: 'macro_shift' as const },
+    ];
+
+    // Default unfiltered home view keeps market/company sectors paired with the US sector bubble map
+    expect(
+      selectHomeFeedPool(mixed, { hasActiveFilter: false }).map((item) => item.id),
+    ).toEqual(['semi-1', 'macro-1']);
+
+    // Active search or direct filter (e.g. ?q=... or ?sector=other) exposes other guides normally
+    expect(
+      selectHomeFeedPool(mixed, { hasActiveFilter: true }).map((item) => item.id),
+    ).toEqual(['guide-1', 'guide-2', 'semi-1', 'macro-1']);
+
+    // Fallback: if only other guides exist, never return an empty home feed
+    const onlyGuides = [
+      { id: 'guide-1', sectorCode: 'other' as const },
+      { id: 'guide-2', sectorCode: 'other' as const },
+    ];
+    expect(
+      selectHomeFeedPool(onlyGuides, { hasActiveFilter: false }).map((item) => item.id),
+    ).toEqual(['guide-1', 'guide-2']);
   });
 
   it('surfaces parent linkage and followup counts in unified feed and matches parent title in search', async () => {

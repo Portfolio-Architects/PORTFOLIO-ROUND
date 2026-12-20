@@ -148,6 +148,7 @@ export const CURATED_LISTED_STOCK_SEEDS: readonly MasterCompanySeed[] = [
   { id: 'kr-207940', entityType: 'listed_stock', market: 'KR', ticker: '207940', tvSymbol: 'KRX:207940', nameKo: '삼성바이오로직스', nameEn: 'Samsung Biologics', aliases: ['삼바', '삼성바이오'], sectorCode: 'bio_health' },
   { id: 'kr-068270', entityType: 'listed_stock', market: 'KR', ticker: '068270', tvSymbol: 'KRX:068270', nameKo: '셀트리온', nameEn: 'Celltrion', aliases: ['Celltrion'], sectorCode: 'bio_health' },
   { id: 'kr-329180', entityType: 'listed_stock', market: 'KR', ticker: '329180', tvSymbol: 'KRX:329180', nameKo: 'HD현대중공업', nameEn: 'HD Hyundai Heavy Industries', aliases: ['현대중공업'], sectorCode: 'defense_shipbuilding' },
+  { id: 'kr-010140', entityType: 'listed_stock', market: 'KR', ticker: '010140', tvSymbol: 'KRX:010140', nameKo: '삼성중공업', nameEn: 'Samsung Heavy Industries', aliases: ['Samsung Heavy', 'Samsung Heavy Industries'], sectorCode: 'defense_shipbuilding' },
   { id: 'kr-042660', entityType: 'listed_stock', market: 'KR', ticker: '042660', tvSymbol: 'KRX:042660', nameKo: '한화오션', nameEn: 'Hanwha Ocean', aliases: ['대우조선해양'], sectorCode: 'defense_shipbuilding' },
   { id: 'kr-012450', entityType: 'listed_stock', market: 'KR', ticker: '012450', tvSymbol: 'KRX:012450', nameKo: '한화에어로스페이스', nameEn: 'Hanwha Aerospace', aliases: ['한화에어로'], sectorCode: 'defense_shipbuilding' },
   { id: 'kr-064350', entityType: 'listed_stock', market: 'KR', ticker: '064350', tvSymbol: 'KRX:064350', nameKo: '현대로템', nameEn: 'Hyundai Rotem', aliases: ['로템'], sectorCode: 'defense_shipbuilding' },

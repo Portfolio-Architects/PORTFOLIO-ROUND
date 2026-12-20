@@ -1,6 +1,11 @@
 import type { APIRoute } from 'astro';
 import { isFeatureEnabled } from '@second-order/shared';
+import { INVESTOR_LIFE_ARCHIVE_GUIDE } from '../data/investor-life/archive-guide.js';
+import { TAX_SAVING_ACCOUNTS_GUIDE } from '../data/tools/tax-saving-accounts-guide.js';
+import { US_STOCK_TAX_GUIDE } from '../data/tools/us-stock-tax-guide.js';
 import { getDbFromLocals, loadSiteContext, setPublicCacheHeaders } from '../lib/db.js';
+
+const POLICY_PAGES_UPDATED_AT = '2026-12-20';
 
 function escapeXml(value: string): string {
   return value
@@ -16,6 +21,21 @@ function toIsoDate(raw?: string | null): string | null {
   const parsed = Date.parse(raw);
   if (Number.isNaN(parsed)) return null;
   return new Date(parsed).toISOString();
+}
+
+function maxIsoDate(dates: Array<string | null | undefined>): string | null {
+  let latestMs = -Infinity;
+  let latestIso: string | null = null;
+  for (const raw of dates) {
+    const iso = toIsoDate(raw);
+    if (!iso) continue;
+    const ms = Date.parse(iso);
+    if (ms > latestMs) {
+      latestMs = ms;
+      latestIso = iso;
+    }
+  }
+  return latestIso;
 }
 
 export const GET: APIRoute = async ({ locals, url }) => {
@@ -49,25 +69,36 @@ export const GET: APIRoute = async ({ locals, url }) => {
       : Promise.resolve({ results: [] as Array<{ slug: string; lastmod: string | null }> }),
   ]);
 
+  const briefingRows = briefingsRes.results ?? [];
+  const columnRows = columnsRes.results ?? [];
+  const policyLastmod = toIsoDate(POLICY_PAGES_UPDATED_AT);
+  const usTaxLastmod = toIsoDate(US_STOCK_TAX_GUIDE.updatedAt);
+  const accountsLastmod = toIsoDate(TAX_SAVING_ACCOUNTS_GUIDE.updatedAt);
+  const toolsHubLastmod = maxIsoDate([usTaxLastmod, accountsLastmod, policyLastmod]);
+  const investorLifeLastmod = toIsoDate(INVESTOR_LIFE_ARCHIVE_GUIDE.updatedAt);
+  const latestContentLastmod =
+    maxIsoDate([...briefingRows.map((r) => r.lastmod), ...columnRows.map((r) => r.lastmod)]) ??
+    policyLastmod;
+
   const entries: Array<{ loc: string; lastmod?: string | null; priority: string }> = [
-    { loc: `${siteOrigin}/`, priority: '1.0' },
-    { loc: `${siteOrigin}/investor-life`, priority: '0.9' },
-    { loc: `${siteOrigin}/tools`, priority: '0.9' },
-    { loc: `${siteOrigin}/tools/us-stock-tax`, priority: '0.9' },
-    { loc: `${siteOrigin}/tools/tax-saving-accounts`, priority: '0.9' },
-    { loc: `${siteOrigin}/research`, priority: '0.9' },
-    { loc: `${siteOrigin}/about`, priority: '0.6' },
-    { loc: `${siteOrigin}/privacy`, priority: '0.4' },
+    { loc: `${siteOrigin}/`, lastmod: latestContentLastmod, priority: '1.0' },
+    { loc: `${siteOrigin}/investor-life`, lastmod: investorLifeLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/tools`, lastmod: toolsHubLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/tools/us-stock-tax`, lastmod: usTaxLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/tools/tax-saving-accounts`, lastmod: accountsLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/research`, lastmod: latestContentLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/about`, lastmod: policyLastmod, priority: '0.6' },
+    { loc: `${siteOrigin}/privacy`, lastmod: policyLastmod, priority: '0.4' },
   ];
 
   if (enableMap) {
-    entries.push({ loc: `${siteOrigin}/map`, priority: '0.7' });
+    entries.push({ loc: `${siteOrigin}/map`, lastmod: latestContentLastmod, priority: '0.7' });
   }
   if (enableColumns) {
-    entries.push({ loc: `${siteOrigin}/columns`, priority: '0.7' });
+    entries.push({ loc: `${siteOrigin}/columns`, lastmod: latestContentLastmod, priority: '0.7' });
   }
 
-  for (const row of briefingsRes.results ?? []) {
+  for (const row of briefingRows) {
     entries.push({
       loc: `${siteOrigin}/briefings/${encodeURIComponent(row.slug)}`,
       lastmod: toIsoDate(row.lastmod),
@@ -76,7 +107,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   }
 
   if (enableColumns) {
-    for (const row of columnsRes.results ?? []) {
+    for (const row of columnRows) {
       entries.push({
         loc: `${siteOrigin}/columns/${encodeURIComponent(row.slug)}`,
         lastmod: toIsoDate(row.lastmod),

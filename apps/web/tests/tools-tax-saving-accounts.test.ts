@@ -78,6 +78,81 @@ describe('2번 계산기: 연금저축·ISA vs 미국 직투 세후 시뮬레이
     expect(zeroDiv.strategies.pension_only.usDividendWithholdingPaidKrw).toBe(0);
   });
 
+  it('2026년 7월 시행 연금계좌 외국납부세액 크레딧 상계를 반영해 해외 배당 비중이 클수록 인출 시 국내 세금이 줄어든다', () => {
+    // 같은 총수익률 8.0%에서 배당 0% vs 배당 3.5%(가격 4.5%) 비교:
+    // 배당 비중이 있는 연금계좌는 미국 15% 원천징수 후 인출 시 5.5% 국내 연금소득세에서 배당 몫이 크레딧 상계된다.
+    const priceOnly = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 500_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 8.0,
+        annualDividendYieldPct: 0,
+        withdrawalMode: 'pension_55',
+        reinvestTaxCredit: false,
+      }),
+    );
+    const dividendHeavy = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 500_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 4.5,
+        annualDividendYieldPct: 3.5,
+        withdrawalMode: 'pension_55',
+        reinvestTaxCredit: false,
+      }),
+    );
+
+    // 1) 미국 원천징수세는 선차감(복리 재원 감소) 유지, 2) 국내 연금소득세는 크레딧 상계로 확연히 감소
+    expect(dividendHeavy.strategies.pension_only.usDividendWithholdingPaidKrw).toBeGreaterThan(0);
+    expect(dividendHeavy.strategies.pension_only.domesticTaxPaidKrw).toBeLessThan(
+      priceOnly.strategies.pension_only.domesticTaxPaidKrw,
+    );
+    // 연금 인출 시 국내세금은 크레딧 상계 후에도 0원 이상이며 음수가 될 수 없다
+    expect(dividendHeavy.strategies.pension_only.domesticTaxPaidKrw).toBeGreaterThanOrEqual(0);
+    // 연도별 마지막 시점 netAfterTaxKrw와 최종 netAfterTaxKrw가 정확히 일치해야 함
+    expect(
+      dividendHeavy.strategies.pension_only.yearlyCurve[
+        dividendHeavy.strategies.pension_only.yearlyCurve.length - 1
+      ]?.netAfterTaxKrw,
+    ).toBe(dividendHeavy.strategies.pension_only.netAfterTaxKrw);
+
+    // 중도 해지(16.5%)는 연금 수령 크레딧을 반영하지 않는 보수적 모델로 유지되어 페널티 경고가 선명하다
+    const earlyDividendHeavy = simulateTaxSavingAccounts(
+      makeBaseInput({
+        monthlyContributionKrw: 500_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 4.5,
+        annualDividendYieldPct: 3.5,
+        withdrawalMode: 'early_cancel',
+        reinvestTaxCredit: false,
+      }),
+    );
+    expect(dividendHeavy.strategies.pension_only.domesticTaxPaidKrw).toBeLessThan(
+      earlyDividendHeavy.strategies.pension_only.domesticTaxPaidKrw,
+    );
+    expect(dividendHeavy.strategies.pension_only.netAfterTaxKrw).toBeGreaterThan(
+      earlyDividendHeavy.strategies.pension_only.netAfterTaxKrw,
+    );
+
+    // 같은 배당률에서도 연금 수령(pension_55)의 국내 세금은 소득세법 제129조 제8항·시행령 제189조의2 제4항
+    // 기준 공제적립액(간접투자외국법인세액 14% 한도 × 55%)만큼 직접 차감되어야 한다
+    const grossTaxableApprox =
+      dividendHeavy.strategies.pension_only.grossEndingBalanceKrw -
+      dividendHeavy.strategies.pension_only.cumulativeTaxCreditRefundKrw;
+    const grossPensionTaxApprox = grossTaxableApprox * 0.055;
+    const expectedStatutoryCredit =
+      dividendHeavy.strategies.pension_only.usDividendWithholdingPaidKrw * (0.14 / 0.15) * 0.55;
+    expect(dividendHeavy.strategies.pension_only.domesticTaxPaidKrw).toBeLessThan(
+      Math.round(grossPensionTaxApprox),
+    );
+    expect(
+      Math.abs(
+        dividendHeavy.strategies.pension_only.domesticTaxPaidKrw -
+          Math.max(0, grossPensionTaxApprox - expectedStatutoryCredit),
+      ),
+    ).toBeLessThanOrEqual(5);
+  });
+
   it('만 55세 연금 수령 시 절세 조합이 직투 대비 크게 앞서지만, 중도 해지(16.5%) 토글 시 연금 페널티로 ISA 우위 역전이 발생한다', () => {
     const normal = simulateTaxSavingAccounts(
       makeBaseInput({

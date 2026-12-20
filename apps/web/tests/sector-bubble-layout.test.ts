@@ -5,7 +5,9 @@ import {
   BUBBLE_LENS_INNER_RADIUS,
   computeCircularBubbleLayout,
   formatBubbleSectorLabel,
+  formatValuationBubbleSubLabel,
   resolveSectorBubbleTone,
+  resolveValuationBubbleTone,
 } from '../src/lib/sector-bubble-layout.js';
 
 describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () => {
@@ -80,5 +82,39 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
     expect(formatBubbleSectorLabel('플랫폼·통신', 29)).toBe('플랫폼');
     expect(formatBubbleSectorLabel('플랫폼·통신', 42)).toBe('플랫폼·통신');
     expect(formatBubbleSectorLabel('기술·반도체', 48)).toBe('기술·반도체');
+  });
+
+  it('maps sector PER relative to average to 7 valuation heatmap levels and packs 9 PER bubbles cleanly', () => {
+    const avg = 17.44;
+    expect(resolveValuationBubbleTone(22.91, avg)).toBe('up3');
+    expect(resolveValuationBubbleTone(20.96, avg)).toBe('up2');
+    expect(resolveValuationBubbleTone(18.18, avg)).toBe('up1');
+    expect(resolveValuationBubbleTone(17.49, avg)).toBe('flat');
+    expect(resolveValuationBubbleTone(16.3, avg)).toBe('dn1');
+    expect(resolveValuationBubbleTone(14.65, avg)).toBe('dn2');
+    expect(resolveValuationBubbleTone(9.99, avg)).toBe('dn3');
+    expect(resolveValuationBubbleTone(null, avg)).toBe('flat');
+    expect(formatValuationBubbleSubLabel(25.46)).toBe('후행 25.5');
+    expect(formatValuationBubbleSubLabel(null)).toBeNull();
+
+    const perWeights = [22.91, 22.5, 20.96, 18.18, 17.49, 16.3, 14.65, 14.0, 9.99];
+    const perNodes = computeCircularBubbleLayout(
+      perWeights.map((weight, idx) => ({ id: `P${idx}`, weight })),
+      { minR: 35, maxR: 48 },
+    );
+
+    expect(perNodes).toHaveLength(9);
+    for (const node of perNodes) {
+      expect(node.r).toBeGreaterThanOrEqual(34);
+      const dist = Math.hypot(node.x - BUBBLE_LENS_CX, node.y - BUBBLE_LENS_CY);
+      expect(dist + node.r).toBeLessThanOrEqual(BUBBLE_LENS_INNER_RADIUS + 0.5);
+    }
+    for (let i = 0; i < perNodes.length; i += 1) {
+      for (let j = i + 1; j < perNodes.length; j += 1) {
+        const a = perNodes[i]!;
+        const b = perNodes[j]!;
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r + 1.5);
+      }
+    }
   });
 });

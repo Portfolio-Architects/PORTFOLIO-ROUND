@@ -39,10 +39,10 @@ export const DEFAULT_RESEARCH_SHELF_LIMIT = 4;
 
 /**
  * Builds the view model for the standalone `/research` page (Option B: topic shelves + focused view).
- * - Maps each published item's 9-sector code into the 4 public research topics automatically.
+ * - Maps all 9 sector codes deterministically into the 5 public research topics (including `other` -> `guide`).
  * - Hides empty topics (0 posts) from both the tab bar and shelves to prevent thin/empty views.
- * - Keeps unmapped (`other`) items out of the 4 topic shelves while preserving them in search
- *   results and a trailing `otherItems` list when present.
+ * - Caps every topic shelf (including `guide` / 절세·자산관리) to `shelfLimit` (default 4) while keeping
+ *   a defensive `otherItems` fallback for any unrecognized sector codes.
  */
 export function buildResearchArchiveView(
   allItems: readonly UnifiedFeedItem[],

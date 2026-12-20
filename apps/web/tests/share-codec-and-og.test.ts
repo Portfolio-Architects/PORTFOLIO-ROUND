@@ -269,7 +269,7 @@ describe('Stateless share URL codecs & strict validation', () => {
     expect(og.ogTitle).toContain('+24%');
 
     const shareText = buildKakaoShareText({
-      toolTitle: '절세계좌 시뮬레이터',
+      toolTitle: '연금저축 ISA 비교 계산기',
       grade: 'S',
       headlineLabel: '직투 대비 세후 우위',
       headlineValue: '+24%',
@@ -593,7 +593,7 @@ describe('Web Share API helper fallback and AbortError cancellation guard', () =
 
     const nativeShareTextNoUrl = buildKakaoShareText(
       {
-        toolTitle: '절세계좌 시뮬레이터',
+        toolTitle: '연금저축 ISA 비교 계산기',
         grade: 'S',
         headlineLabel: '직투 대비 세후 우위',
         headlineValue: '+24%',

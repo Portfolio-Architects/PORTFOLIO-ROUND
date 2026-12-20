@@ -12,6 +12,7 @@ export interface Ga4RunReportRequest {
   dateRanges: Array<{ startDate: string; endDate: string }>;
   dimensions?: Array<{ name: string }>;
   metrics: Array<{ name: string }>;
+  dimensionFilter?: Record<string, unknown>;
   limit?: number;
   orderBys?: Array<{
     desc?: boolean;
@@ -37,6 +38,7 @@ export interface Ga4OverviewMetrics {
   engagedSessions: number;
   engagementRate: number;
   averageSessionDurationSec: number;
+  userEngagementDurationSec: number;
 }
 
 export interface Ga4PageMetricRow {
@@ -44,6 +46,67 @@ export interface Ga4PageMetricRow {
   screenPageViews: number;
   activeUsers: number;
   averageSessionDurationSec: number;
+  engagedSessions: number;
+  userEngagementDurationSec: number;
+}
+
+export interface Ga4CountryMetricRow {
+  country: string;
+  sessions: number;
+  activeUsers: number;
+  engagedSessions: number;
+  engagementRate: number;
+  userEngagementDurationSec: number;
+}
+
+export type Ga4BotAnomalyReason =
+  | 'mobile_desktop_resolution'
+  | 'headless_viewport'
+  | 'missing_client_metadata'
+  | 'non_kr_zero_engagement';
+
+export interface Ga4TechSegmentRow {
+  country: string;
+  deviceCategory: string;
+  operatingSystem: string;
+  browser: string;
+  screenResolution: string;
+  language: string;
+  activeUsers: number;
+  sessions: number;
+  engagedSessions: number;
+  screenPageViews: number;
+  userEngagementDurationSec: number;
+}
+
+export interface Ga4AnomalyBucket extends Ga4TechSegmentRow {
+  reasons: Ga4BotAnomalyReason[];
+}
+
+export interface Ga4EngagedSegmentSummary {
+  engagedSessions: number;
+  activeUsers: number;
+  screenPageViews: number;
+  userEngagementDurationSec: number;
+  avgEngagementPerEngagedSessionSec: number;
+  nonKoreaEngagedSessions: number;
+  nonKoreaEngagedCountries: string[];
+}
+
+export interface Ga4TrafficQualityDiagnostics {
+  totalSessions: number;
+  suspectedBotSessions: number;
+  suspectedBotShare: number;
+  humanLikelySessions: number;
+  humanLikelyEngagedRate: number;
+  reasonCounts: Record<Ga4BotAnomalyReason, number>;
+  topAnomalies: Ga4AnomalyBucket[];
+}
+
+export interface Ga4KoreaSegmentSummary {
+  overview: Ga4OverviewMetrics;
+  avgEngagementPerSessionSec: number;
+  topPages: Ga4PageMetricRow[];
 }
 
 export interface Ga4ChannelMetricRow {
@@ -72,6 +135,10 @@ export interface RoundGa4Summary {
   startDate: string;
   endDate: string;
   overview: Ga4OverviewMetrics;
+  korea: Ga4KoreaSegmentSummary;
+  engaged: Ga4EngagedSegmentSummary;
+  countries: Ga4CountryMetricRow[];
+  trafficQuality: Ga4TrafficQualityDiagnostics;
   daily: Ga4DailyMetricRow[];
   topPages: Ga4PageMetricRow[];
   channels: Ga4ChannelMetricRow[];
@@ -223,6 +290,199 @@ export async function runGa4Report(
   return (await res.json()) as Ga4RunReportResponse;
 }
 
+const HEADLESS_VIEWPORT_SET = new Set<string>(['800x600', '1600x1200', '1600x1333']);
+
+function parseResolution(raw: string): { width: number; height: number } | null {
+  const match = /^(\d+)x(\d+)$/i.exec(raw.trim());
+  if (!match) return null;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+}
+
+export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnomalyReason[] {
+  // Never flag segments with engaged sessions as automated bot traffic.
+  if (row.engagedSessions > 0 || row.sessions <= 0) return [];
+
+  const reasons: Ga4BotAnomalyReason[] = [];
+  const res = parseResolution(row.screenResolution);
+
+  if (row.deviceCategory === 'mobile' && res && Math.min(res.width, res.height) >= 900) {
+    reasons.push('mobile_desktop_resolution');
+  }
+  if (HEADLESS_VIEWPORT_SET.has(row.screenResolution.trim().toLowerCase())) {
+    reasons.push('headless_viewport');
+  }
+  if (
+    !row.operatingSystem ||
+    row.operatingSystem === '(not set)' ||
+    !row.browser ||
+    row.browser === '(not set)'
+  ) {
+    reasons.push('missing_client_metadata');
+  }
+  if (
+    row.country !== 'South Korea' &&
+    row.language !== 'Korean' &&
+    row.userEngagementDurationSec <= row.sessions * 3
+  ) {
+    reasons.push('non_kr_zero_engagement');
+  }
+
+  return reasons;
+}
+
+export function buildGa4TrafficQualityAnalysis(
+  overview: Ga4OverviewMetrics,
+  techRows: ReadonlyArray<Ga4TechSegmentRow>,
+): {
+  countries: Ga4CountryMetricRow[];
+  engaged: Ga4EngagedSegmentSummary;
+  trafficQuality: Ga4TrafficQualityDiagnostics;
+} {
+  const countryMap = new Map<
+    string,
+    {
+      sessions: number;
+      activeUsers: number;
+      engagedSessions: number;
+      userEngagementDurationSec: number;
+    }
+  >();
+
+  const reasonCounts: Record<Ga4BotAnomalyReason, number> = {
+    mobile_desktop_resolution: 0,
+    headless_viewport: 0,
+    missing_client_metadata: 0,
+    non_kr_zero_engagement: 0,
+  };
+
+  const anomalies: Ga4AnomalyBucket[] = [];
+  let suspectedBotSessions = 0;
+  let engagedBucketUsers = 0;
+  let engagedBucketPageViews = 0;
+  let engagedBucketDuration = 0;
+  let nonKoreaEngagedSessions = 0;
+  const nonKoreaEngagedCountrySet = new Set<string>();
+  let techTotalSessions = 0;
+
+  for (const row of techRows) {
+    techTotalSessions += row.sessions;
+
+    const existing = countryMap.get(row.country) ?? {
+      sessions: 0,
+      activeUsers: 0,
+      engagedSessions: 0,
+      userEngagementDurationSec: 0,
+    };
+    existing.sessions += row.sessions;
+    existing.activeUsers += row.activeUsers;
+    existing.engagedSessions += row.engagedSessions;
+    existing.userEngagementDurationSec += row.userEngagementDurationSec;
+    countryMap.set(row.country, existing);
+
+    if (row.engagedSessions > 0) {
+      engagedBucketUsers += row.activeUsers;
+      engagedBucketPageViews += row.screenPageViews;
+      engagedBucketDuration += row.userEngagementDurationSec;
+      if (row.country !== 'South Korea') {
+        nonKoreaEngagedSessions += row.engagedSessions;
+        nonKoreaEngagedCountrySet.add(row.country);
+      }
+      continue;
+    }
+
+    const reasons = classifyGa4TechRowAnomalies(row);
+    if (reasons.length > 0) {
+      suspectedBotSessions += row.sessions;
+      for (const reason of reasons) {
+        reasonCounts[reason] += row.sessions;
+      }
+      anomalies.push({ ...row, reasons });
+    }
+  }
+
+  const countries: Ga4CountryMetricRow[] = Array.from(countryMap.entries())
+    .map(([country, stats]) => ({
+      country,
+      sessions: stats.sessions,
+      activeUsers: stats.activeUsers,
+      engagedSessions: stats.engagedSessions,
+      engagementRate:
+        stats.sessions > 0 ? Number((stats.engagedSessions / stats.sessions).toFixed(4)) : 0,
+      userEngagementDurationSec: Math.round(stats.userEngagementDurationSec),
+    }))
+    .sort((a, b) => b.sessions - a.sessions || b.engagedSessions - a.engagedSessions);
+
+  anomalies.sort((a, b) => b.sessions - a.sessions || a.country.localeCompare(b.country));
+
+  const totalSessions = overview.sessions > 0 ? overview.sessions : techTotalSessions;
+  const cappedSuspectedBots = Math.min(totalSessions, suspectedBotSessions);
+  const humanLikelySessions = Math.max(0, totalSessions - cappedSuspectedBots);
+  const suspectedBotShare =
+    totalSessions > 0 ? Number((cappedSuspectedBots / totalSessions).toFixed(4)) : 0;
+  const humanLikelyEngagedRate =
+    humanLikelySessions > 0
+      ? Number(Math.min(1, overview.engagedSessions / humanLikelySessions).toFixed(4))
+      : 0;
+
+  const engagedDurationSec =
+    engagedBucketDuration > 0 ? Math.round(engagedBucketDuration) : overview.userEngagementDurationSec;
+  const avgEngagementPerEngagedSessionSec =
+    overview.engagedSessions > 0
+      ? Number((engagedDurationSec / overview.engagedSessions).toFixed(1))
+      : 0;
+
+  return {
+    countries,
+    engaged: {
+      engagedSessions: overview.engagedSessions,
+      activeUsers: engagedBucketUsers,
+      screenPageViews: engagedBucketPageViews,
+      userEngagementDurationSec: engagedDurationSec,
+      avgEngagementPerEngagedSessionSec,
+      nonKoreaEngagedSessions,
+      nonKoreaEngagedCountries: Array.from(nonKoreaEngagedCountrySet),
+    },
+    trafficQuality: {
+      totalSessions,
+      suspectedBotSessions: cappedSuspectedBots,
+      suspectedBotShare,
+      humanLikelySessions,
+      humanLikelyEngagedRate,
+      reasonCounts,
+      topAnomalies: anomalies.slice(0, 15),
+    },
+  };
+}
+
+function parseOverviewRow(res: Ga4RunReportResponse): Ga4OverviewMetrics {
+  const vals = res.rows?.[0]?.metricValues ?? [];
+  return {
+    activeUsers: Math.round(toNumber(vals[0]?.value)),
+    sessions: Math.round(toNumber(vals[1]?.value)),
+    screenPageViews: Math.round(toNumber(vals[2]?.value)),
+    engagedSessions: Math.round(toNumber(vals[3]?.value)),
+    engagementRate: Number(toNumber(vals[4]?.value).toFixed(4)),
+    averageSessionDurationSec: Number(toNumber(vals[5]?.value).toFixed(1)),
+    userEngagementDurationSec: Math.round(toNumber(vals[6]?.value)),
+  };
+}
+
+function parsePageRows(res: Ga4RunReportResponse): Ga4PageMetricRow[] {
+  return (res.rows ?? []).map((row) => ({
+    pagePath: row.dimensionValues?.[0]?.value ?? '/',
+    screenPageViews: Math.round(toNumber(row.metricValues?.[0]?.value)),
+    activeUsers: Math.round(toNumber(row.metricValues?.[1]?.value)),
+    averageSessionDurationSec: Number(toNumber(row.metricValues?.[2]?.value).toFixed(1)),
+    engagedSessions: Math.round(toNumber(row.metricValues?.[3]?.value)),
+    userEngagementDurationSec: Math.round(toNumber(row.metricValues?.[4]?.value)),
+  }));
+}
+
 export async function collectRoundGa4Summary(options: {
   accessToken: string;
   propertyId: string;
@@ -238,21 +498,45 @@ export async function collectRoundGa4Summary(options: {
     quotaProjectId: options.quotaProjectId,
     fetchImpl: options.fetchImpl ?? fetch,
   };
+  const southKoreaFilter = {
+    filter: {
+      fieldName: 'country',
+      stringFilter: { value: 'South Korea' },
+    },
+  };
+  const overviewMetrics = [
+    { name: 'activeUsers' },
+    { name: 'sessions' },
+    { name: 'screenPageViews' },
+    { name: 'engagedSessions' },
+    { name: 'engagementRate' },
+    { name: 'averageSessionDuration' },
+    { name: 'userEngagementDuration' },
+  ];
+  const pageMetrics = [
+    { name: 'screenPageViews' },
+    { name: 'activeUsers' },
+    { name: 'averageSessionDuration' },
+    { name: 'engagedSessions' },
+    { name: 'userEngagementDuration' },
+  ];
 
-  const [overviewRes, dailyRes, pagesRes, channelsRes, eventsRes] = await Promise.all([
+  const [
+    overviewRes,
+    dailyRes,
+    pagesRes,
+    channelsRes,
+    eventsRes,
+    koreaOverviewRes,
+    koreaPagesRes,
+    techRes,
+  ] = await Promise.all([
     runGa4Report(
       options.accessToken,
       propertyId,
       {
         dateRanges: [{ startDate, endDate }],
-        metrics: [
-          { name: 'activeUsers' },
-          { name: 'sessions' },
-          { name: 'screenPageViews' },
-          { name: 'engagedSessions' },
-          { name: 'engagementRate' },
-          { name: 'averageSessionDuration' },
-        ],
+        metrics: overviewMetrics,
       },
       reqOpts,
     ),
@@ -274,11 +558,7 @@ export async function collectRoundGa4Summary(options: {
       {
         dateRanges: [{ startDate, endDate }],
         dimensions: [{ name: 'pagePath' }],
-        metrics: [
-          { name: 'screenPageViews' },
-          { name: 'activeUsers' },
-          { name: 'averageSessionDuration' },
-        ],
+        metrics: pageMetrics,
         orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
         limit: 15,
       },
@@ -308,17 +588,79 @@ export async function collectRoundGa4Summary(options: {
       },
       reqOpts,
     ),
+    runGa4Report(
+      options.accessToken,
+      propertyId,
+      {
+        dateRanges: [{ startDate, endDate }],
+        metrics: overviewMetrics,
+        dimensionFilter: southKoreaFilter,
+      },
+      reqOpts,
+    ),
+    runGa4Report(
+      options.accessToken,
+      propertyId,
+      {
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: 'pagePath' }],
+        metrics: pageMetrics,
+        dimensionFilter: southKoreaFilter,
+        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+        limit: 15,
+      },
+      reqOpts,
+    ),
+    runGa4Report(
+      options.accessToken,
+      propertyId,
+      {
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: 'country' },
+          { name: 'deviceCategory' },
+          { name: 'operatingSystem' },
+          { name: 'browser' },
+          { name: 'screenResolution' },
+          { name: 'language' },
+        ],
+        metrics: [
+          { name: 'activeUsers' },
+          { name: 'sessions' },
+          { name: 'engagedSessions' },
+          { name: 'screenPageViews' },
+          { name: 'userEngagementDuration' },
+        ],
+        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+        limit: 100,
+      },
+      reqOpts,
+    ),
   ]);
 
-  const overviewVals = overviewRes.rows?.[0]?.metricValues ?? [];
-  const overview: Ga4OverviewMetrics = {
-    activeUsers: Math.round(toNumber(overviewVals[0]?.value)),
-    sessions: Math.round(toNumber(overviewVals[1]?.value)),
-    screenPageViews: Math.round(toNumber(overviewVals[2]?.value)),
-    engagedSessions: Math.round(toNumber(overviewVals[3]?.value)),
-    engagementRate: Number(toNumber(overviewVals[4]?.value).toFixed(4)),
-    averageSessionDurationSec: Number(toNumber(overviewVals[5]?.value).toFixed(1)),
-  };
+  const overview = parseOverviewRow(overviewRes);
+  const koreaOverview = parseOverviewRow(koreaOverviewRes);
+  const koreaTopPages = parsePageRows(koreaPagesRes);
+  const koreaAvgEngagementPerSessionSec =
+    koreaOverview.sessions > 0
+      ? Number((koreaOverview.userEngagementDurationSec / koreaOverview.sessions).toFixed(1))
+      : 0;
+
+  const techRows: Ga4TechSegmentRow[] = (techRes.rows ?? []).map((row) => ({
+    country: row.dimensionValues?.[0]?.value ?? '(not set)',
+    deviceCategory: row.dimensionValues?.[1]?.value ?? '(not set)',
+    operatingSystem: row.dimensionValues?.[2]?.value ?? '(not set)',
+    browser: row.dimensionValues?.[3]?.value ?? '(not set)',
+    screenResolution: row.dimensionValues?.[4]?.value ?? '(not set)',
+    language: row.dimensionValues?.[5]?.value ?? '(not set)',
+    activeUsers: Math.round(toNumber(row.metricValues?.[0]?.value)),
+    sessions: Math.round(toNumber(row.metricValues?.[1]?.value)),
+    engagedSessions: Math.round(toNumber(row.metricValues?.[2]?.value)),
+    screenPageViews: Math.round(toNumber(row.metricValues?.[3]?.value)),
+    userEngagementDurationSec: Math.round(toNumber(row.metricValues?.[4]?.value)),
+  }));
+
+  const { countries, engaged, trafficQuality } = buildGa4TrafficQualityAnalysis(overview, techRows);
 
   const daily: Ga4DailyMetricRow[] = (dailyRes.rows ?? []).map((row) => ({
     date: formatGa4Date(row.dimensionValues?.[0]?.value ?? ''),
@@ -327,12 +669,7 @@ export async function collectRoundGa4Summary(options: {
     screenPageViews: Math.round(toNumber(row.metricValues?.[2]?.value)),
   }));
 
-  const topPages: Ga4PageMetricRow[] = (pagesRes.rows ?? []).map((row) => ({
-    pagePath: row.dimensionValues?.[0]?.value ?? '/',
-    screenPageViews: Math.round(toNumber(row.metricValues?.[0]?.value)),
-    activeUsers: Math.round(toNumber(row.metricValues?.[1]?.value)),
-    averageSessionDurationSec: Number(toNumber(row.metricValues?.[2]?.value).toFixed(1)),
-  }));
+  const topPages = parsePageRows(pagesRes);
 
   const channels: Ga4ChannelMetricRow[] = (channelsRes.rows ?? []).map((row) => ({
     channel: row.dimensionValues?.[0]?.value ?? '(not set)',
@@ -355,6 +692,14 @@ export async function collectRoundGa4Summary(options: {
     startDate,
     endDate,
     overview,
+    korea: {
+      overview: koreaOverview,
+      avgEngagementPerSessionSec: koreaAvgEngagementPerSessionSec,
+      topPages: koreaTopPages,
+    },
+    engaged,
+    countries,
+    trafficQuality,
     daily,
     topPages,
     channels,

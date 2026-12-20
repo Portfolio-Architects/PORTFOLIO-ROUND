@@ -80,7 +80,7 @@ export const DEFAULT_SECTORS: readonly SectorDefinition[] = [
   },
   {
     code: 'other',
-    defaultLabel: '기타',
+    defaultLabel: '절세·자산관리',
     colorHex: '#8A94A6', // Cool Gray
     sortOrder: 9,
   },
