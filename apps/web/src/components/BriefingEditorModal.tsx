@@ -4,29 +4,22 @@ import {
   type BriefingDraftForm,
   type EditLogEntry,
 } from './BriefingEditorAuxSections.tsx';
-import type { EditableBriefingData } from './BriefingInlineEditor.tsx';
+import {
+  cleanCheckpoints,
+  cleanFollowupLogs,
+  reloadWithoutEditParam,
+  type EditableBriefingData,
+} from './BriefingInlineEditor.tsx';
 import { EditorSanitizedPreview, fetchEditorPreviewHtml } from './InlineCommentEditorUi.js';
 
 function toDraftForm(b: EditableBriefingData): BriefingDraftForm {
+  const { slug: _s, status: _st, confidencePct, parentBriefingSlug, ...rest } = b;
+  void _s;
+  void _st;
   return {
-    title: b.title,
-    summary: b.summary,
-    bodyMarkdown: b.bodyMarkdown,
-    sourceName: b.sourceName,
-    sourceUrl: b.sourceUrl,
-    sourceFactSummary: b.sourceFactSummary,
-    surfaceNews: b.surfaceNews,
-    hiddenMechanism: b.hiddenMechanism,
-    secondOrderImpact: b.secondOrderImpact,
-    baseScenario: b.baseScenario,
-    counterScenario: b.counterScenario,
-    confidenceInput: b.confidencePct !== null ? String(b.confidencePct) : '',
-    biasNote: b.biasNote,
-    editorNote: b.editorNote,
-    thesisStatus: b.thesisStatus,
-    checkpoints: b.checkpoints,
-    followupLogs: b.followupLogs,
-    parentBriefingSlug: b.parentBriefingSlug ?? '',
+    ...rest,
+    confidenceInput: confidencePct !== null ? String(confidencePct) : '',
+    parentBriefingSlug: parentBriefingSlug ?? '',
   };
 }
 
@@ -145,27 +138,21 @@ export default function BriefingEditorModal({
     onClose();
   }, [isDirty, onClose]);
 
-  const handleSave = useCallback(async () => {
+  const isDraft = savedBriefing.status === 'draft';
+  const primarySaveCls =
+    'rounded-lg bg-[var(--brand-coral)] px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50';
+
+  const handleSave = useCallback(async (targetStatus?: 'draft' | 'published') => {
     if (saving) return;
+    if (targetStatus === 'published' && !window.confirm('수정 내용을 저장하고 공개 발행할까요?')) {
+      return;
+    }
     setSaving(true);
     setSaveError('');
     setSaveSuccess(false);
     try {
-      const cleanedLogs = draft.followupLogs
-        .map((item) => ({
-          date: item.date.trim(),
-          tag: item.tag.trim(),
-          note: item.note.trim(),
-        }))
-        .filter((item) => item.date.length >= 4 && item.note.length > 0);
-
-      const cleanedCheckpoints = draft.checkpoints
-        .map((cp) => ({
-          label: cp.label.trim(),
-          status: cp.status,
-          note: (cp.note ?? '').trim(),
-        }))
-        .filter((cp) => cp.label.length > 0);
+      const cleanedLogs = cleanFollowupLogs(draft.followupLogs);
+      const cleanedCheckpoints = cleanCheckpoints(draft.checkpoints);
 
       const { confidenceInput: _ci, ...draftFields } = draft;
       void _ci;
@@ -184,6 +171,7 @@ export default function BriefingEditorModal({
           parentBriefingSlug: draft.parentBriefingSlug.trim(),
           learnStyle,
           editReason,
+          ...(targetStatus ? { targetStatus } : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
@@ -196,13 +184,7 @@ export default function BriefingEditorModal({
       }
 
       setSaveSuccess(true);
-      const nextUrl = new URL(window.location.href);
-      if (nextUrl.searchParams.has('edit')) {
-        nextUrl.searchParams.delete('edit');
-        window.location.replace(nextUrl.pathname + nextUrl.search + nextUrl.hash);
-      } else {
-        window.location.reload();
-      }
+      reloadWithoutEditParam();
     } catch {
       setSaveError('네트워크 오류가 발생했습니다. 다시 시도해 주세요.');
     } finally {
@@ -438,10 +420,25 @@ export default function BriefingEditorModal({
                 data-testid="inline-edit-save"
                 disabled={saving}
                 onClick={() => void handleSave()}
-                className="rounded-lg bg-[var(--brand-coral)] px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                className={
+                  isDraft
+                    ? 'rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-opacity hover:border-[var(--accent-ink)] disabled:opacity-50'
+                    : primarySaveCls
+                }
               >
-                {saving ? '저장 중...' : saveSuccess ? '저장됨' : '저장'}
+                {saving ? '저장 중...' : saveSuccess ? '저장됨' : isDraft ? '초안 저장' : '저장'}
               </button>
+              {isDraft && (
+                <button
+                  type="button"
+                  data-testid="inline-edit-publish"
+                  disabled={saving}
+                  onClick={() => void handleSave('published')}
+                  className={primarySaveCls}
+                >
+                  {saving ? '처리 중...' : '저장 후 발행'}
+                </button>
+              )}
             </div>
           </div>
 

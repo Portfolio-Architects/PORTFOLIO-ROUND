@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-20
 - **대상 서비스:** 라운드 (`https://roundfolio.net/`)
-- **상태:** 확정 및 Phase 0 1회 정비 반영 (이후 코드·RSI 동결, 콘텐츠 집필 집중)
+- **상태:** 확정 및 Phase 0 1회 정비 반영 (2026-12-21 갱신: 목적함수 기반 통합 성장 RSI 및 AI 초안 생성·사용자 인라인 발행 워크플로우로 전환, [`docs/intent/growth-objective-rsi-cycle.md`](./growth-objective-rsi-cycle.md) 참조)
 
 ## 1. 목표 (Outcome)
 

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } 
 import {
   GA4_IGNORE_STORAGE_KEY,
   type CheckpointItem,
+  type ContentStatus,
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
@@ -23,6 +24,7 @@ const LazyBriefingEditorModal = lazy(
 
 export interface EditableBriefingData {
   slug: string;
+  status?: ContentStatus;
   title: string;
   summary: string;
   bodyMarkdown: string;
@@ -45,6 +47,28 @@ export interface EditableBriefingData {
 
 const QUICK_EDIT_STORAGE_KEY = 'round:quick-edit-enabled';
 
+export function cleanFollowupLogs(logs: readonly FollowupLogItem[]): FollowupLogItem[] {
+  return logs
+    .map((l) => ({ date: l.date.trim(), tag: l.tag.trim(), note: l.note.trim() }))
+    .filter((l) => l.date.length >= 4 && l.note.length > 0);
+}
+
+export function cleanCheckpoints(items: readonly CheckpointItem[]): CheckpointItem[] {
+  return items
+    .map((c) => ({ label: c.label.trim(), status: c.status, note: (c.note ?? '').trim() }))
+    .filter((c) => c.label.length > 0);
+}
+
+export function reloadWithoutEditParam(): void {
+  const u = new URL(window.location.href);
+  if (u.searchParams.has('edit')) {
+    u.searchParams.delete('edit');
+    window.location.replace(u.pathname + u.search + u.hash);
+  } else {
+    window.location.reload();
+  }
+}
+
 interface BriefingInlineEditorProps {
   briefing: EditableBriefingData;
   initialAuthenticated: boolean;
@@ -52,7 +76,88 @@ interface BriefingInlineEditorProps {
   initialOpen: boolean;
 }
 
-export function BriefingInlineEditor({
+function renderEditorToolbar(opts: {
+  quickEditEnabled: boolean;
+  isDraft: boolean;
+  publishing: boolean;
+  onToggleQuickEdit?: () => void;
+  onOpenModal?: () => void;
+  onPublishDraft?: () => void;
+}) {
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        data-testid="quick-edit-toggle"
+        aria-pressed={opts.quickEditEnabled}
+        onClick={opts.onToggleQuickEdit}
+        title="본문 텍스트를 드래그해 바로 수정"
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+          opts.quickEditEnabled
+            ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)] text-[var(--accent-ink)]'
+            : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full ${
+            opts.quickEditEnabled ? 'bg-[var(--brand-coral)]' : 'bg-[var(--border-strong)]'
+          }`}
+        />
+        <span>빠른 수정</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="inline-edit-trigger"
+        onClick={opts.onOpenModal}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
+      >
+        <svg
+          className="h-3.5 w-3.5 shrink-0"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
+          <path
+            d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span>글 수정</span>
+      </button>
+
+      {opts.isDraft && (
+        <button
+          type="button"
+          data-testid="inline-publish-btn"
+          disabled={opts.publishing}
+          onClick={opts.onPublishDraft}
+          className="rounded-lg bg-[var(--brand-coral)] px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {opts.publishing ? '발행 중...' : '발행'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function BriefingInlineEditorSsr({
+  briefing,
+  initialAuthenticated,
+}: BriefingInlineEditorProps) {
+  if (!initialAuthenticated) return null;
+  return renderEditorToolbar({
+    quickEditEnabled: true,
+    isDraft: briefing.status === 'draft',
+    publishing: false,
+  });
+}
+
+function BriefingInlineEditorClient({
   briefing,
   initialAuthenticated,
   initialLocalDevBypass,
@@ -64,6 +169,7 @@ export function BriefingInlineEditor({
   const [hydrated, setHydrated] = useState(false);
   const [quickEditEnabled, setQuickEditEnabled] = useState(true);
   const [savedBriefing, setSavedBriefing] = useState<EditableBriefingData>(briefing);
+  const [publishing, setPublishing] = useState(false);
 
   // Mount browser-only lazy editor portals strictly after hydration so SSR (which stubs
   // them to () => null for Worker bundle slimness) never triggers React #418 on ?edit=1.
@@ -163,55 +269,48 @@ export function BriefingInlineEditor({
     };
   }, []);
 
+  const handlePublishDraft = async () => {
+    if (publishing || !window.confirm('이 초안을 공개 발행할까요?')) return;
+    setPublishing(true);
+    try {
+      const b = savedBriefing;
+      const res = await fetch('/api/editor/briefing', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          ...b,
+          checkpoints: cleanCheckpoints(b.checkpoints),
+          followupLogs: cleanFollowupLogs(b.followupLogs),
+          parentBriefingSlug: (b.parentBriefingSlug ?? '').trim(),
+          targetStatus: 'published',
+          learnStyle: false,
+        }),
+      });
+      if (res.ok) {
+        reloadWithoutEditParam();
+        return;
+      }
+      if (res.status === 401) setAuthenticated(false);
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      window.alert(err.error || '발행에 실패했습니다.');
+    } catch {
+      window.alert('네트워크 오류가 발생했습니다.');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   return (
     <>
-      {authenticated && (
-        <div className="inline-flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="quick-edit-toggle"
-            aria-pressed={quickEditEnabled}
-            onClick={toggleQuickEdit}
-            title="본문 텍스트를 드래그해 바로 수정"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-              quickEditEnabled
-                ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)] text-[var(--accent-ink)]'
-                : 'border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                quickEditEnabled ? 'bg-[var(--brand-coral)]' : 'bg-[var(--border-strong)]'
-              }`}
-            />
-            <span>빠른 수정</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="inline-edit-trigger"
-            onClick={() => setOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
-          >
-            <svg
-              className="h-3.5 w-3.5 shrink-0"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
-            >
-              <path
-                d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>글 수정</span>
-          </button>
-        </div>
-      )}
+      {authenticated &&
+        renderEditorToolbar({
+          quickEditEnabled,
+          isDraft: savedBriefing.status === 'draft',
+          publishing,
+          onToggleQuickEdit: toggleQuickEdit,
+          onOpenModal: () => setOpen(true),
+          onPublishDraft: () => void handlePublishDraft(),
+        })}
 
       {hydrated && authenticated && (
         <Suspense fallback={null}>
@@ -240,3 +339,8 @@ export function BriefingInlineEditor({
     </>
   );
 }
+
+export const BriefingInlineEditor: ComponentType<BriefingInlineEditorProps> =
+  import.meta.env.SSR && import.meta.env.PROD
+    ? BriefingInlineEditorSsr
+    : BriefingInlineEditorClient;

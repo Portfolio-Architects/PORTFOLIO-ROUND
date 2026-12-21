@@ -8,6 +8,7 @@ import {
   parseFollowupLogsJson,
   type CheckpointItem,
   type CompanyProfile,
+  type ContentStatus,
   type EntityType,
   type FollowupLogItem,
   type ImpactDirection,
@@ -76,6 +77,7 @@ export interface BriefingFollowupSummary {
 export interface BriefingDetailData {
   id: string;
   slug: string;
+  status: ContentStatus;
   title: string;
   summary: string;
   excerpt: string;
@@ -121,9 +123,10 @@ export interface BriefingDetailData {
   }>;
 }
 
-export async function fetchPublishedBriefingBySlug(
+export async function fetchBriefingBySlug(
   db: DbClient,
   slug: string,
+  options: { includeDraft?: boolean } = {},
 ): Promise<BriefingDetailData | null> {
   if (typeof slug !== 'string') return null;
   const normalizedSlug = slug.trim();
@@ -136,9 +139,13 @@ export async function fetchPublishedBriefingBySlug(
     return null;
   }
 
+  const statusClause = options.includeDraft
+    ? "status IN ('published', 'draft')"
+    : "status = 'published'";
+
   const row = await db
     .prepare(`
-      SELECT id, slug, title, sector_code, signal_type,
+      SELECT id, slug, status, title, sector_code, signal_type,
              COALESCE(region_scope, market_scope) AS market_scope,
              source_name, source_url, source_published_at, source_fact_summary,
              surface_news, hidden_mechanism, second_order_impact, counter_scenario,
@@ -147,7 +154,7 @@ export async function fetchPublishedBriefingBySlug(
              confidence_pct, bias_note, base_scenario, checkpoints_json, followup_logs_json,
              parent_briefing_id
       FROM briefings
-      WHERE slug = ? AND status = 'published'
+      WHERE slug = ? AND ${statusClause}
     `)
     .bind(normalizedSlug)
     .first<Record<string, unknown>>();
@@ -363,9 +370,15 @@ export async function fetchPublishedBriefingBySlug(
     4,
   );
 
+  const status: ContentStatus =
+    row.status === 'draft' || row.status === 'archived' || row.status === 'published'
+      ? row.status
+      : 'published';
+
   return {
     id: String(row.id),
     slug: String(row.slug),
+    status,
     title: String(row.title),
     summary,
     excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 180),
@@ -410,6 +423,13 @@ export async function fetchPublishedBriefingBySlug(
       publishedAt: r.publishedAt,
     })),
   };
+}
+
+export async function fetchPublishedBriefingBySlug(
+  db: DbClient,
+  slug: string,
+): Promise<BriefingDetailData | null> {
+  return fetchBriefingBySlug(db, slug, { includeDraft: false });
 }
 
 export interface CompanyDetailData {

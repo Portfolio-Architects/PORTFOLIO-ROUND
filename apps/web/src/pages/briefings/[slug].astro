@@ -28,7 +28,7 @@ import {
 import { isRequestEditorAuthenticated } from '../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
-import { fetchLinkableCompanies, fetchPublishedBriefingBySlug } from '../../lib/queries/details.js';
+import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../lib/queries/details.js';
 import { selectComparisonStocks } from '../../lib/scenario-comparison.js';
 import { selectContextualHubsForBriefing } from '../../lib/seo/internal-links.js';
 import { buildArticleJsonLd } from '../../lib/seo/json-ld.js';
@@ -40,11 +40,13 @@ import {
 
 const slug = Astro.params.slug ?? '';
 const db = getDbFromLocals(Astro.locals);
-const [{ texts, sectors }, briefing, editorAuth, marketPulse] = await Promise.all([
-  loadSiteContext(db),
-  fetchPublishedBriefingBySlug(db, slug),
-  isRequestEditorAuthenticated(Astro.request, Astro.url, Astro.locals),
-  readCachedMarketPulse(db),
+const siteCtxPromise = loadSiteContext(db);
+const marketPulsePromise = readCachedMarketPulse(db);
+const editorAuth = await isRequestEditorAuthenticated(Astro.request, Astro.url, Astro.locals);
+const [{ texts, sectors }, briefing, marketPulse] = await Promise.all([
+  siteCtxPromise,
+  fetchBriefingBySlug(db, slug, { includeDraft: editorAuth.authenticated }),
+  marketPulsePromise,
 ]);
 
 const usdKrwRate =
@@ -53,6 +55,8 @@ const usdKrwRate =
 if (!briefing) {
   return createNotFoundResponse();
 }
+
+const isDraft = briefing.status !== 'published';
 
 const openEditorInitial = Astro.url.searchParams.get('edit') === '1';
 
@@ -221,7 +225,10 @@ const contextualHubs = selectContextualHubsForBriefing(
   2,
 );
 
-if (editorAuth.authenticated || openEditorInitial) {
+if (isDraft) {
+  setNoStoreHeaders(Astro.response.headers);
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+} else if (editorAuth.authenticated || openEditorInitial) {
   setNoStoreHeaders(Astro.response.headers);
 } else {
   setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 600 });
@@ -240,13 +247,24 @@ if (editorAuth.authenticated || openEditorInitial) {
   ogUrl={isSharedLanding ? briefingShareUrl : articleUrl}
   ogImage={briefingOgImage}
   ogImageAlt={briefing.title}
+  noindex={isDraft}
+  robotsContent={isDraft ? 'noindex, nofollow, noarchive' : undefined}
   showReadingProgress={true}
-  jsonLd={articleJsonLd}
+  jsonLd={isDraft ? null : articleJsonLd}
 >
   <div
     data-reading-sheet
     class={hasTocNavigation ? 'mx-auto w-full max-w-[1080px]' : 'mx-auto w-full max-w-[752px]'}
   >
+    {isDraft && (
+      <div
+        data-testid="draft-preview-banner"
+        role="status"
+        class="mb-5 border-b border-[var(--border-hairline)] pb-3 text-xs font-medium text-[var(--accent-ink)]"
+      >
+        초안 미리보기 · 에디터에게만 보이며 검색과 공개 피드에서 차단됩니다.
+      </div>
+    )}
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-4">
       <a
@@ -277,6 +295,7 @@ if (editorAuth.authenticated || openEditorInitial) {
         initialOpen={openEditorInitial}
         briefing={{
           slug: briefing.slug,
+          status: briefing.status,
           title: briefing.title,
           summary: briefing.summary,
           bodyMarkdown: briefing.bodyMarkdown,

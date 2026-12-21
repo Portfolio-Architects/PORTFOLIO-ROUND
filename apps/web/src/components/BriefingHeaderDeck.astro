@@ -1,9 +1,10 @@
 ---
-import { THESIS_STATUS_LABELS, type ThesisStatus } from '@second-order/shared';
+import { THESIS_STATUS_LABELS, type ContentStatus, type ThesisStatus } from '@second-order/shared';
 import { sanitizeExternalHttpUrl } from '../lib/db.js';
 
 interface Props {
   briefing: {
+    status?: ContentStatus;
     title: string;
     summary: string;
     publishedAt: string;
@@ -76,9 +77,13 @@ function thesisColorVar(status: ThesisStatus): string {
     )}
     <span
       data-editor-unlock-trigger
-      class="font-mono-num touch-manipulation select-none text-[var(--ink-muted)]"
+      class={
+        briefing.status !== 'draft' && briefing.publishedAt
+          ? 'font-mono-num touch-manipulation select-none text-[var(--ink-muted)]'
+          : 'touch-manipulation select-none font-semibold text-[var(--accent-ink)]'
+      }
     >
-      {briefing.publishedAt.slice(0, 10)}
+      {briefing.status !== 'draft' && briefing.publishedAt ? briefing.publishedAt.slice(0, 10) : '초안'}
     </span>
     <span class="text-[var(--ink-muted)]">
       읽는 시간 <span class="font-mono-num">{briefing.readingMinutes}</span>분

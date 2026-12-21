@@ -4,7 +4,7 @@
  * Verifies:
  * 1) Public routes (/, /about, /privacy, /robots.txt, /sitemap.xml, /rss.xml) return 200
  * 2) Removed admin routes (/admin, /admin/drafts, /api/admin/texts) return 404 directly
- * 3) Unauthorized requests to /api/ingest/drafts and /api/ingest/state are blocked with 401
+ * 3) Unauthorized requests to /api/ingest/drafts, /api/ingest/editorial-draft, and /api/ingest/state are blocked with 401
  * 4) Invalid company paths return 404
  *
  * Usage:
@@ -295,18 +295,38 @@ await check('GET /companies/global/openai (Unlisted Contextual Entity -> 404)', 
   return `404 properly returned`;
 });
 
-await check('POST /api/ingest/drafts & GET /api/ingest/state without Bearer token -> 401', async () => {
+await check('POST /api/ingest/drafts, POST /api/ingest/editorial-draft & GET /api/ingest/state without Bearer token -> 401', async () => {
   const res = await fetchWithTimeout(`${baseUrl}/api/ingest/drafts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ drafts: [] }),
+    redirect: 'manual',
   });
   await drainOrCancel(res);
   if (res.status !== 401) throw new Error(`Expected 401 on drafts, got ${res.status}`);
-  const stateRes = await fetchWithTimeout(`${baseUrl}/api/ingest/state`);
+  if (!/no-store/i.test(res.headers.get('cache-control') || '')) {
+    throw new Error('Expected Cache-Control: no-store on 401 drafts response');
+  }
+  const editorialDraftRes = await fetchWithTimeout(`${baseUrl}/api/ingest/editorial-draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+    redirect: 'manual',
+  });
+  await drainOrCancel(editorialDraftRes);
+  if (editorialDraftRes.status !== 401) {
+    throw new Error(`Expected 401 on editorial-draft, got ${editorialDraftRes.status}`);
+  }
+  if (!/no-store/i.test(editorialDraftRes.headers.get('cache-control') || '')) {
+    throw new Error('Expected Cache-Control: no-store on 401 editorial-draft response');
+  }
+  const stateRes = await fetchWithTimeout(`${baseUrl}/api/ingest/state`, { redirect: 'manual' });
   await drainOrCancel(stateRes);
   if (stateRes.status !== 401) throw new Error(`Expected 401 on state, got ${stateRes.status}`);
-  return `401 Unauthorized properly enforced on both ingest endpoints`;
+  if (!/no-store/i.test(stateRes.headers.get('cache-control') || '')) {
+    throw new Error('Expected Cache-Control: no-store on 401 state response');
+  }
+  return `401 Unauthorized + no-store directly enforced on all three ingest endpoints`;
 });
 
 await check('Removed /admin & /api/admin routes return 404 directly (no Cloudflare Access redirect)', async () => {
@@ -344,5 +364,5 @@ console.log(`   - /ads.txt HTTP status:           ${adsTxtStatus} (${adsTxtStatu
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSmoke summary: ${results.length - failed.length}/${results.length} passed.`);
 if (failed.length > 0) {
-  process.exit(1);
+  process.exitCode = 1;
 }

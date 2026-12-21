@@ -2,10 +2,12 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import {
   CheckpointItemSchema,
+  countReadableChars,
   FollowupLogItemSchema,
   isFeatureEnabled,
   OptionalHttpUrlSchema as SharedOptionalHttpUrlSchema,
   ThesisStatusSchema,
+  type ContentStatus,
 } from '@second-order/shared';
 import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
 import { getDbFromLocals, loadSiteContext, setNoStoreHeaders } from '../../../lib/db.js';
@@ -57,6 +59,7 @@ const EditorBriefingPatchSchema = z.object({
     .optional(),
   learnStyle: z.boolean().optional().default(true),
   editReason: z.string().trim().max(200).optional().default(''),
+  targetStatus: z.enum(['draft', 'published']).optional(),
 });
 
 const EditorPreviewSchema = z.object({
@@ -235,7 +238,7 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     const db = getDbFromLocals(locals);
     const existing = await db
       .prepare(
-        `SELECT id, title, summary, body_markdown, source_fact_summary,
+        `SELECT id, status, published_at, title, summary, body_markdown, source_fact_summary,
                 surface_news, hidden_mechanism, second_order_impact,
                 base_scenario, counter_scenario, confidence_pct, bias_note, editor_note, checkpoints_json,
                 parent_briefing_id
@@ -246,6 +249,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       .bind(data.slug)
       .first<{
         id: string;
+        status?: ContentStatus | null;
+        published_at?: string | null;
         title: string | null;
         summary: string | null;
         body_markdown: string | null;
@@ -365,7 +370,23 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       },
     );
 
+    const currentStatus: ContentStatus =
+      existing.status === 'draft' || existing.status === 'archived' || existing.status === 'published'
+        ? existing.status
+        : 'published';
+    const nextStatus: ContentStatus = data.targetStatus ?? currentStatus;
+    if (data.targetStatus === 'published' && countReadableChars(data.bodyMarkdown) < 100) {
+      return new Response(
+        JSON.stringify({ error: '발행하려면 본문이 최소 100자 이상이어야 합니다.' }),
+        { status: 400, headers },
+      );
+    }
+
     const updatedAt = new Date().toISOString();
+    const nextPublishedAt =
+      data.targetStatus === 'published'
+        ? existing.published_at || updatedAt
+        : (existing.published_at ?? null);
     await db
       .prepare(
         `UPDATE briefings
@@ -387,6 +408,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
              checkpoints_json = ?,
              followup_logs_json = ?,
              parent_briefing_id = ?,
+             status = ?,
+             published_at = ?,
              updated_at = ?
          WHERE id = ?`,
       )
@@ -409,6 +432,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
         nextCheckpointsJson,
         JSON.stringify(data.followupLogs),
         nextParentBriefingId,
+        nextStatus,
+        nextPublishedAt,
         updatedAt,
         existing.id,
       )
@@ -456,6 +481,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
       JSON.stringify({
         ok: true,
         id: existing.id,
+        status: nextStatus,
+        publishedAt: nextPublishedAt,
         updatedAt,
         loggedDiffCount,
         learnStyle: data.learnStyle,

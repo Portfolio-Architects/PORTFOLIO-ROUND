@@ -58,7 +58,24 @@ export interface PerTermPopoverController {
   close: () => void;
 }
 
-export function usePerTermPopover(resetKey: string): PerTermPopoverController {
+const noop = () => {};
+
+function usePerTermPopoverSsr(): PerTermPopoverController {
+  const reactId = useId();
+  return {
+    popoverId: `per-term-popover-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    active: null,
+    popoverRef: { current: null },
+    openHover: noop,
+    scheduleHoverClose: noop,
+    openFocus: noop,
+    closeBlur: noop,
+    toggleClick: noop,
+    close: noop,
+  };
+}
+
+function usePerTermPopoverClient(resetKey: string): PerTermPopoverController {
   const reactId = useId();
   const popoverId = `per-term-popover-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [active, setActive] = useState<ActivePerPopoverState | null>(null);
@@ -83,13 +100,11 @@ export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   const openHover = useCallback(
     (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
       clearHideTimer();
-      const openedScrollX = window.scrollX;
-      const openedScrollY = window.scrollY;
-      setActive((prev) => {
-        if (prev && prev.pinned && prev.id !== id) return prev;
-        if (prev && prev.id === id && prev.term === term) return prev;
-        return { id, anchor, term, pinned: false, openedScrollX, openedScrollY };
-      });
+      setActive((prev) =>
+        (prev && prev.pinned && prev.id !== id) || (prev && prev.id === id && prev.term === term)
+          ? prev
+          : { id, anchor, term, pinned: false, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
+      );
     },
     [clearHideTimer],
   );
@@ -106,12 +121,11 @@ export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   const openFocus = useCallback(
     (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
       clearHideTimer();
-      const openedScrollX = window.scrollX;
-      const openedScrollY = window.scrollY;
-      setActive((prev) => {
-        if (prev && prev.id === id && prev.term === term) return prev;
-        return { id, anchor, term, pinned: false, openedScrollX, openedScrollY };
-      });
+      setActive((prev) =>
+        prev && prev.id === id && prev.term === term
+          ? prev
+          : { id, anchor, term, pinned: false, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
+      );
     },
     [clearHideTimer],
   );
@@ -119,10 +133,7 @@ export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   const closeBlur = useCallback(
     (id: string) => {
       clearHideTimer();
-      setActive((prev) => {
-        if (!prev || prev.pinned || prev.id !== id) return prev;
-        return null;
-      });
+      setActive((prev) => (!prev || prev.pinned || prev.id !== id ? prev : null));
     },
     [clearHideTimer],
   );
@@ -130,14 +141,11 @@ export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   const toggleClick = useCallback(
     (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
       clearHideTimer();
-      const openedScrollX = window.scrollX;
-      const openedScrollY = window.scrollY;
-      setActive((prev) => {
-        if (prev && prev.id === id && prev.pinned) {
-          return null;
-        }
-        return { id, anchor, term, pinned: true, openedScrollX, openedScrollY };
-      });
+      setActive((prev) =>
+        prev && prev.id === id && prev.pinned
+          ? null
+          : { id, anchor, term, pinned: true, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
+      );
     },
     [clearHideTimer],
   );
@@ -203,6 +211,9 @@ export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   };
 }
 
+export const usePerTermPopover: (resetKey: string) => PerTermPopoverController =
+  import.meta.env.SSR && import.meta.env.PROD ? usePerTermPopoverSsr : usePerTermPopoverClient;
+
 export interface PerTermTriggerProps {
   term: PerTermKey;
   popover: PerTermPopoverController;
@@ -263,7 +274,11 @@ interface PopoverCoords {
   placement: 'top' | 'bottom';
 }
 
-export function PerTermPopoverPortal({ popover }: { popover: PerTermPopoverController }) {
+function PerTermPopoverPortalSsr() {
+  return null;
+}
+
+function PerTermPopoverPortalClient({ popover }: { popover: PerTermPopoverController }) {
   const { active, popoverId, popoverRef, close } = popover;
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
 
@@ -370,3 +385,10 @@ export function PerTermPopoverPortal({ popover }: { popover: PerTermPopoverContr
     document.body,
   );
 }
+
+export const PerTermPopoverPortal: (props: {
+  popover: PerTermPopoverController;
+}) => ReturnType<typeof PerTermPopoverPortalClient> =
+  import.meta.env.SSR && import.meta.env.PROD
+    ? PerTermPopoverPortalSsr
+    : PerTermPopoverPortalClient;

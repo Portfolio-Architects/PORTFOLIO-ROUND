@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-20T11:57:27.407Z",
+  "generatedAt": "2026-12-21T09:26:32.341Z",
   "budgets": {
     "minPipelineHealthScore": 95,
     "maxScoreRegressionTolerance": 1.5,
@@ -14,9 +14,9 @@
   "score": {
     "totalScore": 100,
     "coreInProcessScore": 100,
-    "rawScore": 100,
-    "rawMaxScore": 100,
-    "evaluationMode": "full_with_shell",
+    "rawScore": 95,
+    "rawMaxScore": 95,
+    "evaluationMode": "in_process_fast",
     "axes": [
       {
         "id": "golden_gates",
@@ -52,13 +52,6 @@
         "score": 10,
         "maxScore": 10,
         "summary": "미처리 수정 로그 0건, 승격 대기 0건, 선택 로그 16/20건"
-      },
-      {
-        "id": "pipeline_tests",
-        "label": "파이프라인 타입체크와 단위 테스트",
-        "score": 5,
-        "maxScore": 5,
-        "summary": "타입체크 통과, 테스트 55통과/0실패"
       }
     ]
   },
@@ -140,18 +133,18 @@
     "stateSchemaValid": true
   },
   "shellChecks": {
-    "status": "passed",
-    "typecheckPassed": true,
-    "testsPassed": 55,
+    "status": "skipped",
+    "typecheckPassed": null,
+    "testsPassed": 0,
     "testsFailed": 0,
-    "durationMs": 8298
+    "durationMs": 0
   },
   "topBottlenecks": [],
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-20T09:11:51.055Z",
+    "previousTimestamp": "2026-12-20T11:57:27.407Z",
     "previousMode": "full_with_shell",
-    "modeComparable": true,
-    "scoreDelta": 0,
+    "modeComparable": false,
+    "scoreDelta": null,
     "coreInProcessScoreDelta": 0,
     "bottleneckDelta": 0
   }

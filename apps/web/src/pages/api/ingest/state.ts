@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { countReadableChars } from '@second-order/shared';
 import { readIngestToken, verifyBearerToken } from '../../../lib/auth.js';
 import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
 import { parseStoredEditDiffsJson } from '../../../lib/edit-diff.js';
@@ -31,9 +32,18 @@ export const GET: APIRoute = async ({ request, locals }) => {
       created_at: string;
     }>;
   };
+  let draftRes: {
+    results?: Array<{
+      slug: string;
+      title: string;
+      sector_code: string;
+      body_markdown: string;
+      updated_at: string;
+    }>;
+  };
   try {
     const db = getDbFromLocals(locals);
-    [rawRes, pubRes, archRes, editLogsRes] = await Promise.all([
+    [rawRes, pubRes, archRes, editLogsRes, draftRes] = await Promise.all([
     db
       .prepare(`
         SELECT url_hash
@@ -79,6 +89,22 @@ export const GET: APIRoute = async ({ request, locals }) => {
         created_at: string;
       }>()
       .catch(() => ({ results: [] })),
+    db
+      .prepare(`
+        SELECT slug, title, sector_code, body_markdown, updated_at
+        FROM briefings
+        WHERE status = 'draft' AND LENGTH(TRIM(COALESCE(body_markdown, ''))) >= 100
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 30
+      `)
+      .all<{
+        slug: string;
+        title: string;
+        sector_code: string;
+        body_markdown: string;
+        updated_at: string;
+      }>()
+      .catch(() => ({ results: [] })),
     ]);
   } catch (err) {
     console.error('[api/ingest/state] storage failure:', err);
@@ -108,6 +134,16 @@ export const GET: APIRoute = async ({ request, locals }) => {
     }))
     .filter((entry) => entry.diffs.length > 0);
 
+  const draftBriefings = (draftRes.results ?? [])
+    .map((r) => ({
+      slug: r.slug,
+      title: r.title,
+      sectorCode: r.sector_code,
+      readableCharCount: countReadableChars(r.body_markdown ?? ''),
+      updatedAt: r.updated_at,
+    }))
+    .filter((d) => d.readableCharCount >= 100);
+
   return new Response(
     JSON.stringify({
       urlHashes,
@@ -115,6 +151,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       recentPublished,
       recentArchived,
       recentEditDiffs,
+      draftBriefings,
     }),
     {
       status: 200,

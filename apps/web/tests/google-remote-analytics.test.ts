@@ -1332,4 +1332,51 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     });
     expect(authUrl).toContain(encodeURIComponent(GA4_READONLY_SCOPE));
   });
+
+  it('requests up to 250 GSC page rows to avoid >20 URL truncation while keeping human report capped at top 10', async () => {
+    let capturedPageRowLimit = 0;
+    const mockPages = Array.from({ length: 25 }, (_, i) => ({
+      keys: [`https://roundfolio.net/briefings/post-${i + 1}`],
+      clicks: 25 - i,
+      impressions: (25 - i) * 10,
+      ctr: 0.1,
+      position: 5 + i * 0.5,
+    }));
+
+    const summary = await collectRoundGscSummary({
+      accessToken: 'tok-ok',
+      siteUrl: 'sc-domain:roundfolio.net',
+      days: 28,
+      now: new Date('2026-12-21T00:00:00Z'),
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: string[];
+          rowLimit?: number;
+        };
+        if (body.dimensions?.[0] === 'page') {
+          capturedPageRowLimit = body.rowLimit ?? 0;
+          return makeJsonResponse({ rows: mockPages });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+
+    expect(capturedPageRowLimit).toBe(250);
+    expect(summary.topPages).toHaveLength(25);
+    expect(summary.topPages[24]?.key).toBe('https://roundfolio.net/briefings/post-25');
+
+    const human = formatHumanReport({
+      authIdentity: 'test@example.com',
+      authKind: 'authorized_user',
+      ga4: { status: 'skipped', discoveredProperties: [] },
+      gsc: { status: 'ok', discoveredSites: [], summary },
+    });
+    const topPagesSection = human.split('Top Pages:\n')[1] ?? '';
+    const renderedPageLines = topPagesSection
+      .split('\n')
+      .filter((line) => line.startsWith('  - https://roundfolio.net/briefings/post-'));
+    expect(renderedPageLines).toHaveLength(10);
+    expect(human).toContain('/briefings/post-10:');
+    expect(human).not.toContain('/briefings/post-11:');
+  });
 });

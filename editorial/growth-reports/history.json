@@ -1,0 +1,15 @@
+[
+  {
+    "timestamp": "2026-12-21T09:28:58.293Z",
+    "commitSha": "9615f6c",
+    "leadingScore": 85,
+    "laggingScore": 37.97,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 34,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 3,
+    "topBottleneckId": "p3_adsense_gates_pending",
+    "topBottleneckPriority": "P3"
+  }
+]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CheckpointStatus } from '@second-order/shared/client';
-import type { EditableBriefingData } from './BriefingInlineEditor.js';
+import { cleanFollowupLogs, type EditableBriefingData } from './BriefingInlineEditor.js';
 import {
   applyBriefingLiveDomUpdate,
   getPlainFieldValue,
@@ -334,14 +334,10 @@ export function InlineCommentEditor({
       setError('');
 
       try {
-        const cleanedLogs = nextBriefing.followupLogs
-          .map((item) => ({
-            date: item.date.trim(),
-            tag: item.tag.trim(),
-            note: item.note.trim(),
-          }))
-          .filter((item) => item.date.length >= 4 && item.note.length > 0);
+        const cleanedLogs = cleanFollowupLogs(nextBriefing.followupLogs);
 
+        const { parentBriefingSlug: _ps, ...patchBase } = nextBriefing;
+        void _ps;
         const res = await fetch('/api/editor/briefing', {
           method: 'PATCH',
           headers: {
@@ -349,23 +345,7 @@ export function InlineCommentEditor({
             Accept: 'application/json',
           },
           body: JSON.stringify({
-            slug: nextBriefing.slug,
-            title: nextBriefing.title,
-            summary: nextBriefing.summary,
-            bodyMarkdown: nextBriefing.bodyMarkdown,
-            sourceName: nextBriefing.sourceName,
-            sourceUrl: nextBriefing.sourceUrl,
-            sourceFactSummary: nextBriefing.sourceFactSummary,
-            surfaceNews: nextBriefing.surfaceNews,
-            hiddenMechanism: nextBriefing.hiddenMechanism,
-            secondOrderImpact: nextBriefing.secondOrderImpact,
-            baseScenario: nextBriefing.baseScenario,
-            counterScenario: nextBriefing.counterScenario,
-            confidencePct: nextBriefing.confidencePct,
-            biasNote: nextBriefing.biasNote,
-            editorNote: nextBriefing.editorNote,
-            thesisStatus: nextBriefing.thesisStatus,
-            checkpoints: nextBriefing.checkpoints,
+            ...patchBase,
             followupLogs: cleanedLogs,
             learnStyle: options.learnStyle,
             editReason: options.editReason,

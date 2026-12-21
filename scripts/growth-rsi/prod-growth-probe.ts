@@ -1,0 +1,484 @@
+import type {
+  CoreRouteProbe,
+  DraftBriefingSummary,
+  ProdGrowthProbeResult,
+  PublishedBriefingAudit,
+} from './types.js';
+
+export const CORE_PUBLIC_ROUTES = [
+  '/',
+  '/tools',
+  '/tools/us-stock-tax',
+  '/tools/tax-saving-accounts',
+  '/investor-life',
+  '/research',
+  '/about',
+  '/privacy',
+] as const;
+
+const STATIC_LASTMOD_ROUTES = [
+  '/',
+  '/investor-life',
+  '/tools',
+  '/tools/us-stock-tax',
+  '/tools/tax-saving-accounts',
+  '/research',
+] as const;
+
+const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_BRIEFING_AUDITS = 30;
+const BRIEFING_AUDIT_CONCURRENCY = 3;
+
+export interface CollectProdGrowthProbeOptions {
+  prodUrl?: string;
+  offline?: boolean;
+  ingestToken?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export function normalizeProdBaseUrl(raw?: string): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  const candidate = trimmed || 'https://roundfolio.net';
+  const parsed = new URL(candidate);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported prod URL protocol: ${parsed.protocol}`);
+  }
+  if (!parsed.origin || parsed.origin === 'null' || parsed.username || parsed.password) {
+    throw new Error('Invalid prod URL origin or embedded credentials');
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+}
+
+async function readResponseTextBounded(
+  res: Response,
+  maxBytes = MAX_RESPONSE_BYTES,
+): Promise<string> {
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const txt = await res.text();
+    return txt.length <= maxBytes ? txt : txt.slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let received = 0;
+  let out = '';
+  try {
+    while (received < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - received;
+      if (value.byteLength <= remaining) {
+        out += decoder.decode(value, { stream: true });
+        received += value.byteLength;
+      } else {
+        out += decoder.decode(value.subarray(0, remaining), { stream: true });
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    out += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  return out;
+}
+
+async function safeFetch(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit = {},
+): Promise<Response | null> {
+  try {
+    return await fetchImpl(url, {
+      ...init,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function extractPublishedSlugsFromSitemap(sitemapXml: string): string[] {
+  const seen = new Set<string>();
+  const slugs: string[] = [];
+  for (const m of sitemapXml.matchAll(/<loc>([^<]*\/briefings\/([^<]+))<\/loc>/gi)) {
+    const rawSlug = (m[2] ?? '').replace(/&amp;/g, '&').trim();
+    if (!rawSlug) continue;
+    let decoded = rawSlug;
+    try {
+      decoded = decodeURIComponent(rawSlug);
+    } catch {
+      // Keep raw slug if malformed percent-encoding
+    }
+    if (!seen.has(decoded)) {
+      seen.add(decoded);
+      slugs.push(decoded);
+    }
+  }
+  return slugs;
+}
+
+export function hasStaticLastmodInSitemap(sitemapXml: string): boolean {
+  for (const staticPath of STATIC_LASTMOD_ROUTES) {
+    const escapedPath = staticPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`<loc>https?:\\/\\/[^<\\/]+${escapedPath}<\\/loc>\\s*<lastmod>[^<]+<\\/lastmod>`);
+    if (!re.test(sitemapXml)) return false;
+  }
+  return true;
+}
+
+/**
+ * Extracts inner HTML of a `<div>` identified by an attribute substring, tracking nested
+ * `<div>...</div>` depth so nested chart/table wrappers never truncate prose early.
+ */
+export function extractDivInnerHtmlByMarker(html: string, attrMarker: string): string {
+  const markerIdx = html.indexOf(attrMarker);
+  if (markerIdx < 0) return '';
+  const openStart = html.lastIndexOf('<div', markerIdx);
+  if (openStart < 0) return '';
+  const openEnd = html.indexOf('>', markerIdx);
+  if (openEnd < 0) return '';
+
+  const tagRe = /<(\/?)div\b[^>]*>/gi;
+  tagRe.lastIndex = openEnd + 1;
+  let depth = 1;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(html)) !== null) {
+    if (match[1] === '/') {
+      depth -= 1;
+      if (depth === 0) {
+        return html.slice(openEnd + 1, match.index);
+      }
+    } else {
+      depth += 1;
+    }
+  }
+  return html.slice(openEnd + 1);
+}
+
+function decodeBasicHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+export function extractVisibleProseFromArticleHtml(html: string): string {
+  const proseInner = extractDivInnerHtmlByMarker(html, 'data-testid="briefing-prose-body"');
+  if (!proseInner) return '';
+
+  // Remove interactive chart figures (same convention as countReadableChars stripping ```chart fences)
+  const withoutCharts = proseInner.replace(
+    /<figure\b[^>]*data-editorial-chart[^>]*>[\s\S]*?<\/figure>/gi,
+    ' ',
+  );
+  const withoutBlocks = withoutCharts
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, ' ')
+    .replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, ' ');
+  const plain = decodeBasicHtmlEntities(withoutBlocks.replace(/<[^>]+>/g, ' '));
+  return plain.replace(/\s+/g, ' ').trim();
+}
+
+export function extractArticleJsonLdMeta(html: string): {
+  hasArticleJsonLd: boolean;
+  hasArticleImage: boolean;
+  publishedAt: string | null;
+} {
+  const matches = html.matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  );
+  for (const match of matches) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(match[1] ?? '');
+    } catch {
+      continue;
+    }
+    const candidates: Array<Record<string, unknown>> = [];
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as Record<string, unknown>;
+      candidates.push(obj);
+      if (Array.isArray(obj['@graph'])) {
+        for (const node of obj['@graph']) {
+          if (node && typeof node === 'object') {
+            candidates.push(node as Record<string, unknown>);
+          }
+        }
+      }
+    }
+    const article = candidates.find((c) => c['@type'] === 'Article');
+    if (article) {
+      const img = article.image;
+      const hasArticleImage =
+        (typeof img === 'string' && img.trim().length > 0) ||
+        Boolean(
+          img &&
+            typeof img === 'object' &&
+            typeof (img as { url?: unknown }).url === 'string' &&
+            String((img as { url?: unknown }).url).trim().length > 0,
+        );
+      const publishedAt =
+        typeof article.datePublished === 'string' && article.datePublished.trim()
+          ? article.datePublished.trim()
+          : null;
+      return { hasArticleJsonLd: true, hasArticleImage, publishedAt };
+    }
+  }
+  return { hasArticleJsonLd: false, hasArticleImage: false, publishedAt: null };
+}
+
+export function detectRawMarkdownLeaksInText(visibleText: string): string[] {
+  const matches: string[] = [];
+  for (const token of ['**', '==', '~~']) {
+    if (visibleText.includes(token)) {
+      matches.push(token);
+    }
+  }
+  return matches;
+}
+
+export function auditBriefingHtml(
+  slug: string,
+  url: string,
+  status: number | null,
+  html: string,
+): PublishedBriefingAudit {
+  if (status !== 200 || !html) {
+    return {
+      slug,
+      url,
+      status,
+      ok: false,
+      readableCharCount: 0,
+      meets1500Chars: false,
+      hasArticleJsonLd: false,
+      hasArticleImage: false,
+      hasContextualHubs: false,
+      hasRawMarkdownLeak: false,
+      rawMarkdownMatches: [],
+      publishedAt: null,
+    };
+  }
+  const visibleProse = extractVisibleProseFromArticleHtml(html);
+  const readableCharCount = visibleProse.length;
+  const ldMeta = extractArticleJsonLdMeta(html);
+  const hasContextualHubs = html.includes('briefing-contextual-hubs');
+  const rawMarkdownMatches = detectRawMarkdownLeaksInText(visibleProse);
+  return {
+    slug,
+    url,
+    status,
+    ok: true,
+    readableCharCount,
+    meets1500Chars: readableCharCount >= 1500,
+    hasArticleJsonLd: ldMeta.hasArticleJsonLd,
+    hasArticleImage: ldMeta.hasArticleImage,
+    hasContextualHubs,
+    hasRawMarkdownLeak: rawMarkdownMatches.length > 0,
+    rawMarkdownMatches,
+    publishedAt: ldMeta.publishedAt,
+  };
+}
+
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const runWorker = async () => {
+    while (nextIdx < items.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      results[idx] = await worker(items[idx]!);
+    }
+  };
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => runWorker());
+  await Promise.all(workers);
+  return results;
+}
+
+export function createOfflineProdProbe(prodUrl: string): ProdGrowthProbeResult {
+  return {
+    mode: 'offline',
+    prodUrl,
+    checkedAt: new Date().toISOString(),
+    coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({
+      path: p,
+      status: null,
+      ok: false,
+      hasCanonical: false,
+      hasJsonLd: false,
+    })),
+    sitemapOk: false,
+    sitemapHasStaticLastmod: false,
+    rssOk: false,
+    rssHasLastBuildDate: false,
+    robotsOk: false,
+    aboutHasMailto: false,
+    privacyOk: false,
+    hasNaverMeta: false,
+    hasAdsenseMeta: false,
+    adsTxtStatus: null,
+    adminBlocked404: false,
+    ingestBlocked401: false,
+    publishedSlugs: [],
+    publishedAudits: [],
+    draftBriefings: [],
+    draftStateSource: 'offline',
+  };
+}
+
+export async function collectProdGrowthProbe(
+  options: CollectProdGrowthProbeOptions = {},
+): Promise<ProdGrowthProbeResult> {
+  const prodUrl = normalizeProdBaseUrl(options.prodUrl);
+  if (options.offline) {
+    return createOfflineProdProbe(prodUrl);
+  }
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  let homeHtml = '';
+  let aboutHtml = '';
+  const coreRoutes: CoreRouteProbe[] = await runWithConcurrency(
+    CORE_PUBLIC_ROUTES,
+    4,
+    async (routePath) => {
+      const res = await safeFetch(fetchImpl, `${prodUrl}${routePath}`, { redirect: 'follow' });
+      if (!res) {
+        return { path: routePath, status: null, ok: false, hasCanonical: false, hasJsonLd: false };
+      }
+      const html = res.status === 200 ? await readResponseTextBounded(res) : '';
+      if (res.status !== 200) {
+        await res.body?.cancel().catch(() => {});
+      }
+      if (routePath === '/') homeHtml = html;
+      if (routePath === '/about') aboutHtml = html;
+      return {
+        path: routePath,
+        status: res.status,
+        ok: res.status === 200,
+        hasCanonical: html.includes('rel="canonical"'),
+        hasJsonLd: html.includes('application/ld+json'),
+      };
+    },
+  );
+
+  const [robotsRes, sitemapRes, rssRes, adsTxtRes, adminRes, ingestDraftsRes, ingestStateUnauthRes] =
+    await Promise.all([
+      safeFetch(fetchImpl, `${prodUrl}/robots.txt`),
+      safeFetch(fetchImpl, `${prodUrl}/sitemap.xml`),
+      safeFetch(fetchImpl, `${prodUrl}/rss.xml`),
+      safeFetch(fetchImpl, `${prodUrl}/ads.txt`),
+      safeFetch(fetchImpl, `${prodUrl}/admin`, { redirect: 'manual' }),
+      safeFetch(fetchImpl, `${prodUrl}/api/ingest/drafts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ drafts: [] }),
+      }),
+      safeFetch(fetchImpl, `${prodUrl}/api/ingest/state`),
+    ]);
+
+  const robotsOk = robotsRes?.status === 200;
+  await robotsRes?.body?.cancel().catch(() => {});
+
+  const sitemapOk = sitemapRes?.status === 200;
+  const sitemapXml = sitemapOk && sitemapRes ? await readResponseTextBounded(sitemapRes) : '';
+  if (!sitemapOk) await sitemapRes?.body?.cancel().catch(() => {});
+  const sitemapHasStaticLastmod = sitemapOk && hasStaticLastmodInSitemap(sitemapXml);
+
+  const rssOk = rssRes?.status === 200;
+  const rssXml = rssOk && rssRes ? await readResponseTextBounded(rssRes) : '';
+  if (!rssOk) await rssRes?.body?.cancel().catch(() => {});
+  const rssHasLastBuildDate = rssOk && rssXml.includes('<lastBuildDate>');
+
+  const adsTxtStatus = adsTxtRes?.status ?? null;
+  await adsTxtRes?.body?.cancel().catch(() => {});
+
+  const adminBlocked404 = adminRes?.status === 404;
+  await adminRes?.body?.cancel().catch(() => {});
+
+  const ingestBlocked401 =
+    ingestDraftsRes?.status === 401 && ingestStateUnauthRes?.status === 401;
+  await ingestDraftsRes?.body?.cancel().catch(() => {});
+  await ingestStateUnauthRes?.body?.cancel().catch(() => {});
+
+  const publishedSlugs = extractPublishedSlugsFromSitemap(sitemapXml);
+  const slugsToAudit = publishedSlugs.slice(0, MAX_BRIEFING_AUDITS);
+  const publishedAudits = await runWithConcurrency(
+    slugsToAudit,
+    BRIEFING_AUDIT_CONCURRENCY,
+    async (slug) => {
+      const url = `${prodUrl}/briefings/${encodeURIComponent(slug)}`;
+      const res = await safeFetch(fetchImpl, url, { redirect: 'follow' });
+      if (!res) return auditBriefingHtml(slug, url, null, '');
+      const html = res.status === 200 ? await readResponseTextBounded(res) : '';
+      if (res.status !== 200) await res.body?.cancel().catch(() => {});
+      return auditBriefingHtml(slug, url, res.status, html);
+    },
+  );
+
+  // Query pending draft briefings if INGEST_API_TOKEN is available
+  let draftBriefings: DraftBriefingSummary[] = [];
+  let draftStateSource: ProdGrowthProbeResult['draftStateSource'] = 'unavailable';
+  const trimmedToken = (options.ingestToken ?? '').trim();
+  if (trimmedToken) {
+    const stateRes = await safeFetch(fetchImpl, `${prodUrl}/api/ingest/state`, {
+      headers: { Authorization: `Bearer ${trimmedToken}`, Accept: 'application/json' },
+    });
+    if (stateRes?.status === 200) {
+      try {
+        const text = await readResponseTextBounded(stateRes, 1024 * 1024);
+        const parsed = JSON.parse(text) as { draftBriefings?: unknown };
+        if (Array.isArray(parsed.draftBriefings)) {
+          draftBriefings = parsed.draftBriefings
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              slug: String(item.slug ?? '').trim(),
+              title: String(item.title ?? '').trim(),
+              sectorCode: String(item.sectorCode ?? 'other').trim(),
+              readableCharCount: Number(item.readableCharCount ?? 0) || 0,
+              updatedAt: String(item.updatedAt ?? '').trim(),
+            }))
+            .filter((item) => item.slug.length > 0 && item.readableCharCount >= 100);
+          draftStateSource = 'api';
+        }
+      } catch {
+        draftStateSource = 'unavailable';
+      }
+    } else {
+      await stateRes?.body?.cancel().catch(() => {});
+    }
+  }
+
+  const privacyRoute = coreRoutes.find((r) => r.path === '/privacy');
+  return {
+    mode: 'live',
+    prodUrl,
+    checkedAt: new Date().toISOString(),
+    coreRoutes,
+    sitemapOk,
+    sitemapHasStaticLastmod,
+    rssOk,
+    rssHasLastBuildDate,
+    robotsOk,
+    aboutHasMailto: /href="mailto:[^"]+@[^"]+"/i.test(aboutHtml),
+    privacyOk: Boolean(privacyRoute?.ok),
+    hasNaverMeta: /name="naver-site-verification"/i.test(homeHtml),
+    hasAdsenseMeta: /name="google-adsense-account"/i.test(homeHtml),
+    adsTxtStatus,
+    adminBlocked404,
+    ingestBlocked401,
+    publishedSlugs,
+    publishedAudits,
+    draftBriefings,
+    draftStateSource,
+  };
+}

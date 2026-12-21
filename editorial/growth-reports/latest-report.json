@@ -1,0 +1,661 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-21T09:28:58.293Z",
+  "prodUrl": "https://roundfolio.net",
+  "days": 28,
+  "offline": false,
+  "git": {
+    "branch": "main",
+    "commitSha": "9615f6c",
+    "dirty": true
+  },
+  "leading": {
+    "totalScore": 85,
+    "maxScore": 100,
+    "publishedCount": 25,
+    "targetPublishedCount": 20,
+    "draftPendingCount": 0,
+    "batchProgress": {
+      "Batch 1": {
+        "published": 7,
+        "draft": 0,
+        "total": 7
+      },
+      "Batch 2": {
+        "published": 8,
+        "draft": 0,
+        "total": 8
+      },
+      "Batch 3": {
+        "published": 5,
+        "draft": 0,
+        "total": 5
+      }
+    },
+    "axes": [
+      {
+        "id": "content_volume",
+        "label": "콘텐츠 볼륨 진도",
+        "score": 40,
+        "maxScore": 40,
+        "summary": "발행 25/20편 (초안 대기 0편은 0점)"
+      },
+      {
+        "id": "content_quality",
+        "label": "발행 콘텐츠 품질·밀도",
+        "score": 20,
+        "maxScore": 20,
+        "summary": "1,500자+ 25/25, Article+허브 25/25, 마크다운 누출 0건"
+      },
+      {
+        "id": "adsense_readiness",
+        "label": "애드센스 준비도 게이트",
+        "score": 10,
+        "maxScore": 25,
+        "summary": "2/5 통과"
+      },
+      {
+        "id": "technical_guard",
+        "label": "기술·보안 회귀 가드",
+        "score": 15,
+        "maxScore": 15,
+        "summary": "라이브 가드 8/8, app-rsi 가드 7/7 (100점)"
+      }
+    ],
+    "adsenseGates": [
+      {
+        "id": "core_seo_crawlers",
+        "label": "핵심 공개 9경로 SEO·sitemap lastmod·rss",
+        "passed": true,
+        "status": "pass",
+        "detail": "핵심 경로·canonical·JSON-LD·sitemap·RSS 정상"
+      },
+      {
+        "id": "about_contact_email",
+        "label": "/about 운영 문의 mailto 이메일",
+        "passed": false,
+        "status": "fail",
+        "detail": "D1 site_texts.about.contact_email 미설정"
+      },
+      {
+        "id": "privacy_and_naver",
+        "label": "/privacy 200 + 네이버 인증 메타",
+        "passed": true,
+        "status": "pass",
+        "detail": "/privacy 정상 + naver-site-verification 확인"
+      },
+      {
+        "id": "adsense_account_meta",
+        "label": "google-adsense-account 메타",
+        "passed": false,
+        "status": "fail",
+        "detail": "D1 ads.adsense_client 설정 필요"
+      },
+      {
+        "id": "ads_txt_200",
+        "label": "/ads.txt HTTP 200",
+        "passed": false,
+        "status": "fail",
+        "detail": "현재 HTTP 404, D1 ads.ads_txt 설정 필요"
+      }
+    ]
+  },
+  "lagging": {
+    "status": "ok",
+    "days": 28,
+    "totalScore": 37.97,
+    "maxScore": 100,
+    "rawKpis": {
+      "gscImpressions": 34,
+      "gscClicks": 1,
+      "gscCtr": 0.0294,
+      "gscPosition": 22,
+      "activeGscPages": 10,
+      "ga4KoreaUsers": 3,
+      "ga4OrganicEngagedSessions": 0,
+      "ga4CustomEvents": 12
+    },
+    "axes": [
+      {
+        "id": "gsc_impressions",
+        "label": "GSC 노출량",
+        "score": 12.87,
+        "maxScore": 25,
+        "summary": "34 / 목표 1,000"
+      },
+      {
+        "id": "gsc_clicks",
+        "label": "GSC 클릭량",
+        "score": 3.53,
+        "maxScore": 20,
+        "summary": "1 / 목표 50"
+      },
+      {
+        "id": "gsc_url_spread",
+        "label": "GSC 노출 URL 분산",
+        "score": 10,
+        "maxScore": 10,
+        "summary": "10 URL / 목표 10"
+      },
+      {
+        "id": "ga4_korea_users",
+        "label": "GA4 한국 실유저",
+        "score": 6.01,
+        "maxScore": 20,
+        "summary": "3명 / 목표 100명"
+      },
+      {
+        "id": "ga4_organic_engaged",
+        "label": "GA4 오가닉 참여 세션",
+        "score": 0,
+        "maxScore": 15,
+        "summary": "0세션 / 목표 50세션"
+      },
+      {
+        "id": "ga4_custom_events",
+        "label": "GA4 도구·공유·인생 이벤트",
+        "score": 5.56,
+        "maxScore": 10,
+        "summary": "12건 / 목표 100건"
+      }
+    ],
+    "lowCtrCandidates": [],
+    "zeroImpressionTargets": [
+      "/investor-life",
+      "/briefings/big-tech-ai-capex-fcf-negative-chip-demand"
+    ]
+  },
+  "engineeringGuard": {
+    "available": true,
+    "generatedAt": "2026-12-21T09:28:37.519Z",
+    "ageDays": 0,
+    "totalScore": 100,
+    "clientJsGzipKb": 419.87,
+    "workerGzipKb": 624.57,
+    "totalSuppressions": 0,
+    "budgetBreaches": [],
+    "passed": true,
+    "reasons": []
+  },
+  "prodProbe": {
+    "mode": "live",
+    "prodUrl": "https://roundfolio.net",
+    "checkedAt": "2026-12-21T09:29:04.187Z",
+    "coreRoutes": [
+      {
+        "path": "/",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/tools",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/tools/us-stock-tax",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/tools/tax-saving-accounts",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/investor-life",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/research",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/about",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      },
+      {
+        "path": "/privacy",
+        "status": 200,
+        "ok": true,
+        "hasCanonical": true,
+        "hasJsonLd": true
+      }
+    ],
+    "sitemapOk": true,
+    "sitemapHasStaticLastmod": true,
+    "rssOk": true,
+    "rssHasLastBuildDate": true,
+    "robotsOk": true,
+    "aboutHasMailto": false,
+    "privacyOk": true,
+    "hasNaverMeta": true,
+    "hasAdsenseMeta": false,
+    "adsTxtStatus": 404,
+    "adminBlocked404": true,
+    "ingestBlocked401": true,
+    "publishedSlugs": [
+      "ev-slowdown-lges-ess-hyundai-toyota-hybrid",
+      "korea-defense-backlog-us-navy-mro-comparison",
+      "tsmc-asml-samsung-foundry-high-na-euv-gap",
+      "irp-severance-pension-tax-50-percent-reduction-2026",
+      "spouse-us-stock-gift-4month-average-tax-guide",
+      "trinity-4-percent-rule-sequence-risk-cash-bucket",
+      "eli-lilly-vs-novo-nordisk-glp1-oral-pill-race",
+      "national-pension-2026-reform-early-vs-deferred-breakeven",
+      "us-stock-dividend-vs-capital-gain-health-insurance",
+      "private-pension-15m-limit-withdrawal-order-55",
+      "pension-savings-600-vs-irp-300-tax-credit-order",
+      "productive-finance-isa-vs-brokerage-isa-2027",
+      "us-stock-tax-hometax-self-filing-late-penalty",
+      "ai-power-grid-transformer-hd-hyundai-ge-vernova-vertiv",
+      "korea-retirement-living-cost-354m-pension-gap-2026",
+      "us-stock-tax-fifo-vs-moving-average-brokers",
+      "korea-household-net-worth-2026-mean-vs-median",
+      "pension-isa-us-dividend-foreign-tax-credit-2026",
+      "korea-listed-us-etf-real-expense-ratio-comparison",
+      "us-stock-dependent-1m-deduction-minor-gift",
+      "nvidia-halved-per-13-fcf-20-overreaction-or-peak",
+      "nscale-halt-neocloud-funding-ai-capex-followup",
+      "big-tech-ai-capex-fcf-negative-chip-demand",
+      "krw-jpy-820-travel-vs-hyundai",
+      "semco-apple-mlcc-price-negotiation"
+    ],
+    "publishedAudits": [
+      {
+        "slug": "ev-slowdown-lges-ess-hyundai-toyota-hybrid",
+        "url": "https://roundfolio.net/briefings/ev-slowdown-lges-ess-hyundai-toyota-hybrid",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2665,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T11:10:00.000Z"
+      },
+      {
+        "slug": "korea-defense-backlog-us-navy-mro-comparison",
+        "url": "https://roundfolio.net/briefings/korea-defense-backlog-us-navy-mro-comparison",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2511,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T11:00:00.000Z"
+      },
+      {
+        "slug": "tsmc-asml-samsung-foundry-high-na-euv-gap",
+        "url": "https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2361,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:50:00.000Z"
+      },
+      {
+        "slug": "irp-severance-pension-tax-50-percent-reduction-2026",
+        "url": "https://roundfolio.net/briefings/irp-severance-pension-tax-50-percent-reduction-2026",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2303,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:40:00.000Z"
+      },
+      {
+        "slug": "spouse-us-stock-gift-4month-average-tax-guide",
+        "url": "https://roundfolio.net/briefings/spouse-us-stock-gift-4month-average-tax-guide",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2413,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:30:00.000Z"
+      },
+      {
+        "slug": "trinity-4-percent-rule-sequence-risk-cash-bucket",
+        "url": "https://roundfolio.net/briefings/trinity-4-percent-rule-sequence-risk-cash-bucket",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2126,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:20:00.000Z"
+      },
+      {
+        "slug": "eli-lilly-vs-novo-nordisk-glp1-oral-pill-race",
+        "url": "https://roundfolio.net/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2382,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:10:00.000Z"
+      },
+      {
+        "slug": "national-pension-2026-reform-early-vs-deferred-breakeven",
+        "url": "https://roundfolio.net/briefings/national-pension-2026-reform-early-vs-deferred-breakeven",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1988,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T10:00:00.000Z"
+      },
+      {
+        "slug": "us-stock-dividend-vs-capital-gain-health-insurance",
+        "url": "https://roundfolio.net/briefings/us-stock-dividend-vs-capital-gain-health-insurance",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2167,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:50:00.000Z"
+      },
+      {
+        "slug": "private-pension-15m-limit-withdrawal-order-55",
+        "url": "https://roundfolio.net/briefings/private-pension-15m-limit-withdrawal-order-55",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2095,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:40:00.000Z"
+      },
+      {
+        "slug": "pension-savings-600-vs-irp-300-tax-credit-order",
+        "url": "https://roundfolio.net/briefings/pension-savings-600-vs-irp-300-tax-credit-order",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2023,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:30:00.000Z"
+      },
+      {
+        "slug": "productive-finance-isa-vs-brokerage-isa-2027",
+        "url": "https://roundfolio.net/briefings/productive-finance-isa-vs-brokerage-isa-2027",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2137,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:20:00.000Z"
+      },
+      {
+        "slug": "us-stock-tax-hometax-self-filing-late-penalty",
+        "url": "https://roundfolio.net/briefings/us-stock-tax-hometax-self-filing-late-penalty",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1842,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:10:00.000Z"
+      },
+      {
+        "slug": "ai-power-grid-transformer-hd-hyundai-ge-vernova-vertiv",
+        "url": "https://roundfolio.net/briefings/ai-power-grid-transformer-hd-hyundai-ge-vernova-vertiv",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1950,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T09:00:00.000Z"
+      },
+      {
+        "slug": "korea-retirement-living-cost-354m-pension-gap-2026",
+        "url": "https://roundfolio.net/briefings/korea-retirement-living-cost-354m-pension-gap-2026",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1893,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:50:00.000Z"
+      },
+      {
+        "slug": "us-stock-tax-fifo-vs-moving-average-brokers",
+        "url": "https://roundfolio.net/briefings/us-stock-tax-fifo-vs-moving-average-brokers",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2078,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:40:00.000Z"
+      },
+      {
+        "slug": "korea-household-net-worth-2026-mean-vs-median",
+        "url": "https://roundfolio.net/briefings/korea-household-net-worth-2026-mean-vs-median",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1939,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:30:00.000Z"
+      },
+      {
+        "slug": "pension-isa-us-dividend-foreign-tax-credit-2026",
+        "url": "https://roundfolio.net/briefings/pension-isa-us-dividend-foreign-tax-credit-2026",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2332,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:20:00.000Z"
+      },
+      {
+        "slug": "korea-listed-us-etf-real-expense-ratio-comparison",
+        "url": "https://roundfolio.net/briefings/korea-listed-us-etf-real-expense-ratio-comparison",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2333,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:10:00.000Z"
+      },
+      {
+        "slug": "us-stock-dependent-1m-deduction-minor-gift",
+        "url": "https://roundfolio.net/briefings/us-stock-dependent-1m-deduction-minor-gift",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2649,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-20T08:00:00.000Z"
+      },
+      {
+        "slug": "nvidia-halved-per-13-fcf-20-overreaction-or-peak",
+        "url": "https://roundfolio.net/briefings/nvidia-halved-per-13-fcf-20-overreaction-or-peak",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 3124,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-16T00:00:00.000Z"
+      },
+      {
+        "slug": "nscale-halt-neocloud-funding-ai-capex-followup",
+        "url": "https://roundfolio.net/briefings/nscale-halt-neocloud-funding-ai-capex-followup",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 1703,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-12T03:35:00.000Z"
+      },
+      {
+        "slug": "big-tech-ai-capex-fcf-negative-chip-demand",
+        "url": "https://roundfolio.net/briefings/big-tech-ai-capex-fcf-negative-chip-demand",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2854,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-05T05:15:00.000Z"
+      },
+      {
+        "slug": "krw-jpy-820-travel-vs-hyundai",
+        "url": "https://roundfolio.net/briefings/krw-jpy-820-travel-vs-hyundai",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2276,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-03T11:30:00.000Z"
+      },
+      {
+        "slug": "semco-apple-mlcc-price-negotiation",
+        "url": "https://roundfolio.net/briefings/semco-apple-mlcc-price-negotiation",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2189,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-01T10:32:26.098Z"
+      }
+    ],
+    "draftBriefings": [],
+    "draftStateSource": "unavailable"
+  },
+  "topBottlenecks": [
+    {
+      "id": "p3_adsense_gates_pending",
+      "priority": "P3",
+      "title": "20편 달성 완료 후 애드센스 심사 게이트 3건 미배선",
+      "evidence": "/about 운영 문의 mailto 이메일(D1 site_texts.about.contact_email 미설정) | google-adsense-account 메타(D1 ads.adsense_client 설정 필요) | /ads.txt HTTP 200(현재 HTTP 404, D1 ads.ads_txt 설정 필요)",
+      "action": "운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청"
+    },
+    {
+      "id": "p4_zero_impression_targets",
+      "priority": "P4",
+      "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건",
+      "evidence": "/investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand",
+      "action": "GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화"
+    }
+  ],
+  "nextAction": {
+    "id": "p3_adsense_gates_pending",
+    "priority": "P3",
+    "title": "20편 달성 완료 후 애드센스 심사 게이트 3건 미배선",
+    "evidence": "/about 운영 문의 mailto 이메일(D1 site_texts.about.contact_email 미설정) | google-adsense-account 메타(D1 ads.adsense_client 설정 필요) | /ads.txt HTTP 200(현재 HTTP 404, D1 ads.ads_txt 설정 필요)",
+    "action": "운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청"
+  },
+  "nextRoadmapTarget": null,
+  "deltaFromPrevious": null
+}

@@ -13,7 +13,8 @@
     "typecheck:app-rsi": "tsc -p scripts/app-rsi/tsconfig.json --noEmit",
     "typecheck:pipeline-rsi": "tsc -p scripts/pipeline-rsi/tsconfig.json --noEmit",
     "typecheck:analytics": "tsc -p scripts/analytics/tsconfig.json --noEmit",
-    "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web && npm run typecheck:app-rsi && npm run typecheck:pipeline-rsi && npm run typecheck:analytics",
+    "typecheck:growth-rsi": "tsc -p scripts/growth-rsi/tsconfig.json --noEmit",
+    "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspace=packages/pipeline && npm run typecheck --workspace=apps/web && npm run typecheck:app-rsi && npm run typecheck:pipeline-rsi && npm run typecheck:analytics && npm run typecheck:growth-rsi",
     "analytics:login": "tsx scripts/analytics/login.ts",
     "analytics:check": "tsx scripts/analytics/cli.ts --check",
     "analytics:remote": "tsx scripts/analytics/cli.ts",
@@ -28,6 +29,7 @@
     "report:engineering": "tsx scripts/app-rsi/cli.ts --report",
     "rsi:app": "tsx scripts/app-rsi/cli.ts",
     "rsi:pipeline": "tsx scripts/pipeline-rsi/cli.ts",
+    "rsi:growth": "tsx scripts/growth-rsi/cli.ts",
     "test:e2e": "npm run test:e2e --workspace=apps/web"
   },
   "devDependencies": {

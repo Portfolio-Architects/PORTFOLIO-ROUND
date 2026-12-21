@@ -66,7 +66,7 @@ function isValidTvSymbol(val: string): boolean {
   return TV_SYMBOL_RE.test(val) && !val.includes('..') && !val.endsWith(':.');
 }
 
-function isSafeSlugSegment(value: string): boolean {
+export function isSafeSlugSegment(value: string): boolean {
   return (
     value.length > 0 &&
     value !== '.' &&

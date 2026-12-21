@@ -1,8 +1,8 @@
 # 라운드 앱 전체 엔지니어링 진단 리포트
 
-생성 시각 2026-12-20T23:09:00.378Z / 커밋 3ce897c (main, 작업 중 변경 있음) / 모드 로컬 + 실서버 라이브 프로브(E2E 제외)
+생성 시각 2026-12-21T09:28:37.519Z / 커밋 9615f6c (main, 작업 중 변경 있음) / 모드 로컬 + 실서버 라이브 프로브(E2E 제외)
 
-직전 기록(3ce897c, 2026-12-20) 대비 종합 점수 0점, 클라이언트 JS 0KB, 워커 번들 0KB, 병목 0건.
+직전 기록(9615f6c, 2026-12-21) 대비 종합 점수 0점, 클라이언트 JS 0KB, 워커 번들 0KB, 병목 0건.
 
 ## 종합 엔지니어링 건강도
 
@@ -10,8 +10,8 @@
 | --- | ---: | ---: | --- |
 | 종합 점수 | **100** | 100 | 원점수 98/98 정규화, 로컬 코어 100점 (목표 하한 97점) |
 | 빌드와 정적 검증 | 20 | 20 | 린트 passed, 타입체크 passed(힌트 0), 빌드 passed |
-| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 575통과/0실패, 억제 주석 0건, E2E skipped |
-| 성능과 번들 효율 | 20 | 20 | 클라이언트 JS 417.6KB(최대 청크 76KB), 워커 620KB, 외부 JSON 104.4KB, 평균 TTFB 382ms |
+| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 588통과/0실패, 억제 주석 0건, E2E skipped |
+| 성능과 번들 효율 | 20 | 20 | 클라이언트 JS 419.9KB(최대 청크 76KB), 워커 624.6KB, 외부 JSON 104.4KB, 평균 TTFB 421ms |
 | 보안과 인프라 위생 | 15 | 15 | 비보호 변경 API 0건, 전역 보안 헤더 4/4종, 마이그레이션 15건 |
 | SEO 접근성 디자인 규약 | 15 | 15 | 페이지 SEO 누락 0건, 접근성 경고 0건, 편집 디자인 위반 0건 |
 | 하위 RSI와 운영 상태 | 10 | 10 | 인생 시뮬 98.18점, 파이프라인 RSI 100점, 글쓰기 로그 16건, 앱 RSI 규칙 7건 |
@@ -20,13 +20,13 @@
 
 | 도메인 | 상태 | 점수 | 열린 이슈 | 주요 현황 |
 | --- | --- | ---: | ---: | --- |
-| 홈과 섹터 버블 맵 | 안정 | 100 | 0건 | 홈 페이지 SEO 규약 정상 / 실서버 / HTTP 200 (581ms) / 버블 맵·시세 스트립 단위 테스트 통과 |
-| 리서치 아카이브와 브리핑 상세 | 안정 | 100 | 0건 | 아카이브·상세 페이지 정상 / API 엔드포인트 13개 중 편집 API 보호됨 |
+| 홈과 섹터 버블 맵 | 안정 | 100 | 0건 | 홈 페이지 SEO 규약 정상 / 실서버 / HTTP 200 (832ms) / 버블 맵·시세 스트립 단위 테스트 통과 |
+| 리서치 아카이브와 브리핑 상세 | 안정 | 100 | 0건 | 아카이브·상세 페이지 정상 / API 엔드포인트 14개 중 편집 API 보호됨 |
 | 절세 계산기와 계좌 시뮬레이터 | 안정 | 100 | 0건 | 계산기 라우트 SEO 3/3 정상 / 가이드 원시 마크다운 0건 |
 | 투자 인생 시뮬레이션 | 안정 | 100 | 0건 | 시뮬 건강도 98.18/100 (병목 0건, 누적 14사이클) |
 | 종목 상세와 연결 지도 | 안정 | 100 | 0건 | 종목 상세·연결 지도 라우트 등록 정상 / 종목 상세 noindex 정책 확인됨 |
 | 자동 수집 파이프라인과 글쓰기 규칙 | 안정 | 100 | 0건 | 파이프라인 테스트 80통과/0실패 / 글쓰기 규칙 21건, 선택 로그 16건 / 파이프라인 RSI 100/100 (병목 0건, 누적 6사이클) |
-| 인프라 보안과 배포 환경 | 안정 | 100 | 0건 | 전역 보안 헤더 4/4종, 마이그레이션 15건 / 워커 번들 620KB gzip / 클라이언트 JS 417.6KB gzip |
+| 인프라 보안과 배포 환경 | 안정 | 100 | 0건 | 전역 보안 헤더 4/4종, 마이그레이션 15건 / 워커 번들 624.6KB gzip / 클라이언트 JS 419.9KB gzip |
 
 ## 우선 개선 과제 목록
 
@@ -37,37 +37,37 @@
 | 구분 | 상태 | 소요 시간 | 상세 |
 | --- | --- | ---: | --- |
 | ESLint | passed | 9.5s | 0 errors, 0 warnings |
-| Typecheck 전체 | passed | 32.9s | Astro 오류 0, 경고 0, 힌트 0 |
-| Build 전체 | passed | 13.9s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
-| 단위 테스트 | passed | 64.7s | 파일 61개, 테스트 575통과 / 0실패 / 0건너뜀 |
+| Typecheck 전체 | passed | 31.8s | Astro 오류 0, 경고 0, 힌트 0 |
+| Build 전체 | passed | 13.3s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
+| 단위 테스트 | passed | 55.2s | 파일 63개, 테스트 588통과 / 0실패 / 0건너뜀 |
 | Playwright E2E | skipped | 0.0s | Skipped (pass --with-e2e to execute Playwright desktop+mobile suites) |
 
 ## 번들 크기와 예산
 
 | 구분 | 원본 크기 | Gzip 크기 | 예산 상한 | 상태 |
 | --- | ---: | ---: | ---: | --- |
-| 클라이언트 JS 전체 (24개) | 1321.4 KB | 417.6 KB | 420 KB | 정상 |
+| 클라이언트 JS 전체 (24개) | 1327.4 KB | 419.9 KB | 420 KB | 정상 |
 | 단일 최대 JS 청크 | 239.1 KB | 76 KB | 80 KB | 정상 |
-| 클라이언트 CSS 전체 (2개) | 126.9 KB | 24.2 KB | 25 KB | 정상 |
+| 클라이언트 CSS 전체 (2개) | 128.9 KB | 24.5 KB | 25 KB | 정상 |
 | 외부화 데이터 JSON (1개, `_astro/*.json`) | 193.2 KB | 104.4 KB | 105 KB | 정상 |
-| Cloudflare Worker 서버 (84개) | 2596.8 KB | 620 KB | 625 KB | 정상 |
+| Cloudflare Worker 서버 (85개) | 2611.2 KB | 624.6 KB | 625 KB | 정상 |
 
 상위 클라이언트 JS 청크
 
 | 청크 경로 | 원본 크기 | Gzip 크기 |
 | --- | ---: | ---: |
-| `_astro/react-core.DA9DNgJ0.js` | 239.1 KB | 76 KB |
-| `_astro/play-runtime-entry.DZcVVbe-.js` | 209 KB | 63 KB |
-| `_astro/investor-life-stage-shared.C-Q6_c_m.js` | 160.3 KB | 60.2 KB |
-| `_astro/investor-life-birth.BiXfzLf6.js` | 140.6 KB | 51.4 KB |
-| `_astro/event-packs.B8jEIibO.js` | 140.8 KB | 44.4 KB |
-| `_astro/TaxSavingAccountsCalculator.DXfXbkHk.js` | 120.7 KB | 32.6 KB |
+| `_astro/react-core.CusUVRrx.js` | 239.1 KB | 76 KB |
+| `_astro/play-runtime-entry.C4b61iNM.js` | 209 KB | 63 KB |
+| `_astro/investor-life-stage-shared.BgJSdo_w.js` | 160.3 KB | 60.2 KB |
+| `_astro/investor-life-birth.UIaayxNc.js` | 140.6 KB | 51.4 KB |
+| `_astro/event-packs.DPs-Lvxp.js` | 140.8 KB | 44.4 KB |
+| `_astro/TaxSavingAccountsCalculator.6cirT681.js` | 120.7 KB | 32.6 KB |
 
 ## 정적 보안 접근성 코드 위생
 
 | 점검 항목 | 수치 | 기준 |
 | --- | ---: | --- |
-| 공개 페이지 / API 엔드포인트 | 13 / 13 | 비보호 변경 API 0건 |
+| 공개 페이지 / API 엔드포인트 | 13 / 14 | 비보호 변경 API 0건 |
 | 전역 보안 응답 헤더 (`_headers`) | 4/4 | 누락 없음 |
 | 타입·린트 억제 주석 | 0건 | 예산 0건 이하 |
 | 건너뛴 / 단독 테스트 | 0 / 0 | 0건 필수 |
@@ -79,30 +79,30 @@
 
 ## 실서버 라이브 프로브
 
-대상 https://roundfolio.net / 가용률 **100%** / 평균 TTFB 382ms (최대 627ms) / 사이트맵 URL 33개 / 보안 방어 6/6 통과 / 실서버 누락 헤더 strict-transport-security
+대상 https://roundfolio.net / 가용률 **100%** / 평균 TTFB 421ms (최대 850ms) / 사이트맵 URL 33개 / 보안 방어 6/6 통과 / 실서버 누락 헤더 없음
 
 | 경로 | 상태 코드 | TTFB | 캐시 상태 | 점검 |
 | --- | ---: | ---: | --- | --- |
-| `/` | 200 | 581ms | DYNAMIC | 통과 |
-| `/investor-life` | 200 | 548ms | DYNAMIC | 통과 |
-| `/tools` | 200 | 599ms | DYNAMIC | 통과 |
-| `/tools/us-stock-tax` | 200 | 571ms | DYNAMIC | 통과 |
-| `/tools/tax-saving-accounts` | 200 | 627ms | DYNAMIC | 통과 |
-| `/research` | 200 | 301ms | DYNAMIC | 통과 |
-| `/about` | 200 | 189ms | DYNAMIC | 통과 |
-| `/privacy` | 200 | 166ms | DYNAMIC | 통과 |
-| `/robots.txt` | 200 | 128ms | HIT | 통과 |
-| `/sitemap.xml` | 200 | 226ms | DYNAMIC | 통과 |
-| `/rss.xml` | 200 | 225ms | DYNAMIC | 통과 |
-| `/api/market-pulse` | 200 | 492ms | DYNAMIC | 통과 |
-| `/api/sector-flow` | 200 | 547ms | DYNAMIC | 통과 |
-| `/api/tools/ranking?tool=us-stock-tax&band=gain_10m_50m` | 200 | 152ms | DYNAMIC | 통과 |
+| `/` | 200 | 832ms | DYNAMIC | 통과 |
+| `/investor-life` | 200 | 850ms | DYNAMIC | 통과 |
+| `/tools` | 200 | 666ms | DYNAMIC | 통과 |
+| `/tools/us-stock-tax` | 200 | 754ms | DYNAMIC | 통과 |
+| `/tools/tax-saving-accounts` | 200 | 650ms | DYNAMIC | 통과 |
+| `/research` | 200 | 387ms | DYNAMIC | 통과 |
+| `/about` | 200 | 220ms | DYNAMIC | 통과 |
+| `/privacy` | 200 | 264ms | DYNAMIC | 통과 |
+| `/robots.txt` | 200 | 142ms | HIT | 통과 |
+| `/sitemap.xml` | 200 | 186ms | DYNAMIC | 통과 |
+| `/rss.xml` | 200 | 269ms | DYNAMIC | 통과 |
+| `/api/market-pulse` | 200 | 238ms | DYNAMIC | 통과 |
+| `/api/sector-flow` | 200 | 228ms | DYNAMIC | 통과 |
+| `/api/tools/ranking?tool=us-stock-tax&band=gain_10m_50m` | 200 | 210ms | DYNAMIC | 통과 |
 
 ## 하위 RSI 연동 상태
 
 | 루프 | 상태 | 핵심 수치 |
 | --- | --- | --- |
-| 투자 인생 시뮬레이션 RSI | 활성 | 건강도 98.18점, 확정 규칙 41건, 누적 14사이클, 경과 0.4일 |
+| 투자 인생 시뮬레이션 RSI | 활성 | 건강도 98.18점, 확정 규칙 41건, 누적 14사이클, 경과 0.9일 |
 | 글쓰기 취향 프로필 RSI | 활성 | 확정 규칙 21건, 활성 가설 6건, 선택 로그 16건 |
 | 글생성 파이프라인 RSI | 활성 | 건강도 100점, 골든 100%, 문체 100%, 미처리 수정 0건, 누적 6사이클 |
 | 앱 전체 엔지니어링 RSI | 활성 | 확정 원칙 7건, 활성 가설 0건, 반려 0건, 누적 60사이클 |
@@ -111,13 +111,13 @@
 
 | 일시 | 커밋 | 모드 | 종합 점수 | 단위 테스트 | 클라이언트 JS Gzip | 워커 Gzip | 병목 수 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2026-12-21 09:28 | 9615f6c | live_no_e2e | 100 | 588 | 419.9 KB | 624.6 KB | 0 |
+| 2026-12-21 09:12 | 9615f6c | live_no_e2e | 100 | 588 | 419.9 KB | 624.6 KB | 0 |
+| 2026-12-21 08:58 | 9615f6c | live_no_e2e | 100 | 586 | 419.9 KB | 624.6 KB | 0 |
+| 2026-12-21 08:54 | 9615f6c | live_no_e2e | 92.86 | 586 | 420.2 KB | 624.6 KB | 2 |
+| 2026-12-21 08:40 | 9615f6c | live_no_e2e | 100 | 585 | 419.9 KB | 624.3 KB | 0 |
+| 2026-12-21 08:35 | 9615f6c | live_no_e2e | 100 | 585 | 419.9 KB | 624.3 KB | 0 |
+| 2026-12-21 08:32 | 9615f6c | live_no_e2e | 99.8 | 585 | 419.9 KB | 624.3 KB | 1 |
 | 2026-12-20 23:09 | 3ce897c | live_no_e2e | 100 | 575 | 417.6 KB | 620 KB | 0 |
 | 2026-12-20 22:58 | 3ce897c | live_no_e2e | 100 | 574 | 417.6 KB | 620 KB | 0 |
 | 2026-12-20 22:51 | 3ce897c | live_no_e2e | 100 | 573 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:40 | 3ce897c | live_no_e2e | 100 | 572 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:32 | 3ce897c | live_no_e2e | 100 | 571 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:27 | 3ce897c | live_no_e2e | 100 | 569 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:22 | 3ce897c | live_no_e2e | 100 | 568 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:17 | 3ce897c | live_no_e2e | 100 | 567 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:08 | 3ce897c | live_no_e2e | 100 | 566 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:03 | 3ce897c | live_no_e2e | 100 | 566 | 417.6 KB | 619.9 KB | 0 |

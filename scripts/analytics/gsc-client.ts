@@ -307,7 +307,7 @@ export async function collectRoundGscSummary(options: {
     querySearchAnalytics(
       options.accessToken,
       trimmedSite,
-      { startDate, endDate, dimensions: ['page'], rowLimit: 20, type: 'web' },
+      { startDate, endDate, dimensions: ['page'], rowLimit: 250, type: 'web' },
       reqOpts,
     ),
   ]);
