@@ -519,4 +519,107 @@ describe('company-autolink', () => {
     expect(paddedHtml).toContain('data-company-inline-link="NASDAQ:NVDA"');
     expect(paddedHtml).toContain('title="엔비디아 (NASDAQ:NVDA) 기업 소개 보기"');
   });
+
+  it('uses covering partial indexes and PK/unique indexes for fetchLinkableCompanies and fetchListedCompanyDetail without scanning bulk US stocks', async () => {
+    const db = createSeededTestD1();
+    try {
+      // Seed 500 bulk untranslated US stocks (name_ko = name_en) simulating SEC EDGAR universe
+      db.raw.exec('BEGIN');
+      const insertBulk = db.raw.prepare(
+        "INSERT INTO companies (id, entity_type, market, ticker, tv_symbol, name_ko, name_en, aliases_json, sector_code, is_active) VALUES (?, 'listed_stock', 'US', ?, ?, ?, ?, '[]', 'other', 1)",
+      );
+      for (let i = 0; i < 500; i += 1) {
+        const tk = `BULK${String(i).padStart(4, '0')}`;
+        insertBulk.run(`us-bulk-${i}`, tk, `NYSE:${tk}`, `Bulk Corp ${i}`, `Bulk Corp ${i}`);
+      }
+      db.raw.exec('COMMIT');
+
+      // Attach one untranslated US stock to the seeded Dell briefing to verify priority=2 inclusion
+      const targetBriefing = await db
+        .prepare("SELECT id FROM briefings WHERE slug = 'dell-ai-server-margin-squeeze-memory-pricing-power' LIMIT 1")
+        .first<{ id: string }>();
+      expect(targetBriefing).not.toBeNull();
+      await db
+        .prepare("INSERT INTO briefing_companies (briefing_id, company_id, impact_direction) VALUES (?, 'us-bulk-0', 'watch')")
+        .bind(targetBriefing!.id)
+        .run();
+
+      const capturedPlans: Array<{ sql: string; details: string[] }> = [];
+      const inspectingDb = {
+        prepare(sql: string) {
+          const stmt = db.prepare(sql);
+          const recordPlan = (params: unknown[]) => {
+            if (!sql.trim().toUpperCase().startsWith('SELECT') && !sql.trim().toUpperCase().startsWith('WITH')) {
+              return;
+            }
+            const planRows = db.raw
+              .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+              .all(...(params as Array<string | number | null>)) as Array<{ detail: string }>;
+            capturedPlans.push({ sql, details: planRows.map((r) => r.detail) });
+          };
+          const wrapStmt = (inner: ReturnType<typeof db.prepare>, bound: unknown[]) => ({
+            bind(...values: unknown[]) {
+              return wrapStmt(inner.bind(...values), values);
+            },
+            first<T = Record<string, unknown>>(colName?: string) {
+              recordPlan(bound);
+              return inner.first<T>(colName);
+            },
+            all<T = Record<string, unknown>>() {
+              recordPlan(bound);
+              return inner.all<T>();
+            },
+            run() {
+              return inner.run();
+            },
+          });
+          return wrapStmt(stmt, []);
+        },
+        batch: db.batch.bind(db),
+        exec: db.exec.bind(db),
+      };
+
+      // 1. Catalog-only autolink query: excludes bulk untranslated US rows and uses covering partial indexes
+      const catalogOnly = await fetchLinkableCompanies(inspectingDb);
+      expect(catalogOnly.some((c) => c.id === 'us-bulk-0')).toBe(false);
+      expect(catalogOnly.some((c) => c.id === 'us-bulk-1')).toBe(false);
+
+      // 2. Briefing-scoped autolink query: includes explicitly attached untranslated US stock at priority=2
+      const withBriefing = await fetchLinkableCompanies(inspectingDb, { briefingId: targetBriefing!.id });
+      const attachedBulk = withBriefing.find((c) => c.id === 'us-bulk-0');
+      expect(attachedBulk?.priority).toBe(2);
+      expect(withBriefing.some((c) => c.id === 'us-bulk-1')).toBe(false);
+
+      // 3. Company detail lookup by ticker and by tv_symbol (case-insensitive input)
+      const byTicker = await fetchListedCompanyDetail(inspectingDb, 'us', 'bulk0000');
+      expect(byTicker?.id).toBe('us-bulk-0');
+      const byTvSymbol = await fetchListedCompanyDetail(inspectingDb, 'global', 'tse:6981');
+      expect(byTvSymbol?.id).toBe('ctx-murata');
+      const missing = await fetchListedCompanyDetail(inspectingDb, 'us', 'DOESNOTEXIST');
+      expect(missing).toBeNull();
+
+      // Verify ZERO queries touched companies via full table scan or non-selective idx_companies_entity_type
+      const companyPlans = capturedPlans.filter((p) => p.sql.includes('FROM companies'));
+      expect(companyPlans.length).toBeGreaterThanOrEqual(5);
+      for (const plan of companyPlans) {
+        const joined = plan.details.join('\n');
+        expect(joined, `Unexpected full table scan on companies:\n${joined}`).not.toMatch(/\bSCAN (?:companies|c)\b/);
+        expect(joined, `Unexpected non-selective entity_type index scan:\n${joined}`).not.toContain(
+          'idx_companies_entity_type',
+        );
+      }
+
+      // Specifically confirm covering partial indexes were selected for fetchLinkableCompanies
+      const autolinkPlanText = companyPlans[0]!.details.join('\n');
+      expect(autolinkPlanText).toContain('COVERING INDEX idx_companies_autolink_non_us');
+      expect(autolinkPlanText).toContain('COVERING INDEX idx_companies_autolink_us_ko');
+
+      // Specifically confirm unique indexes were selected for fetchListedCompanyDetail
+      const detailPlanText = companyPlans[2]!.details.join('\n');
+      expect(detailPlanText).toContain('idx_companies_market_ticker');
+      expect(detailPlanText).toContain('idx_companies_tv_symbol');
+    } finally {
+      db.close();
+    }
+  });
 });

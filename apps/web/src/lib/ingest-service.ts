@@ -123,8 +123,8 @@ export async function ingestDraftsIntoD1(
           (vc.market === 'US' || vc.market === 'KR' || vc.market === 'GLOBAL')
         ) {
           const foundByTicker = await db
-            .prepare('SELECT id, entity_type FROM companies WHERE market = ? AND UPPER(ticker) = UPPER(?) LIMIT 1')
-            .bind(vc.market, vc.ticker)
+            .prepare('SELECT id, entity_type FROM companies WHERE market = ? AND ticker = ? LIMIT 1')
+            .bind(vc.market, vc.ticker.trim().toUpperCase())
             .first<{ id: string; entity_type: string }>();
           if (foundByTicker) {
             companyIdRemap.set(missingId, foundByTicker.id);
@@ -317,8 +317,8 @@ export async function ingestCompaniesIntoD1(
   for (let i = 0; i < dedupedCompanies.length; i += CHUNK_SIZE) {
     const chunk = dedupedCompanies.slice(i, i + CHUNK_SIZE);
     const statements = chunk.map((c) => {
-      const ticker = c.entityType === 'contextual_entity' ? null : c.ticker;
-      const tvSymbol = c.entityType === 'contextual_entity' ? null : c.tvSymbol;
+      const ticker = c.entityType === 'contextual_entity' ? null : (c.ticker?.trim().toUpperCase() ?? null);
+      const tvSymbol = c.entityType === 'contextual_entity' ? null : (c.tvSymbol?.trim().toUpperCase() ?? null);
       const market = c.entityType === 'contextual_entity' ? 'GLOBAL' : c.market;
       return db
         .prepare(`

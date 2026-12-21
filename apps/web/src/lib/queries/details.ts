@@ -496,16 +496,27 @@ export async function fetchListedCompanyDetail(
     return null;
   }
 
+  // Use UNION ALL on exact uppercase columns so SQLite hits idx_companies_market_ticker
+  // and idx_companies_tv_symbol directly (~1-2 rows read instead of full-scanning ~7,700 rows).
   const company = await db
     .prepare(`
       SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json
       FROM companies
       WHERE entity_type = 'listed_stock'
         AND market = ?
-        AND (UPPER(ticker) = ? OR UPPER(tv_symbol) = ?)
+        AND ticker = ?
         AND is_active = 1
+      UNION ALL
+      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json
+      FROM companies
+      WHERE entity_type = 'listed_stock'
+        AND market = ?
+        AND tv_symbol = ?
+        AND ticker != ?
+        AND is_active = 1
+      LIMIT 1
     `)
-    .bind(market, ticker, ticker)
+    .bind(market, ticker, market, ticker, ticker)
     .first<Record<string, unknown>>();
 
   if (!company || !company.tv_symbol || !company.ticker) return null;
@@ -658,56 +669,87 @@ export async function fetchLinkableCompanies(
   options: { briefingId?: string; columnId?: string } = {},
 ): Promise<LinkableCompany[]> {
   try {
-    const priorityClauses: string[] = [];
+    const prioritySelects: string[] = [];
     const priorityParams: unknown[] = [];
 
     if (options.briefingId) {
-      priorityClauses.push(
-        'c.id IN (SELECT company_id FROM briefing_companies WHERE briefing_id = ?)',
-        `c.id IN (
-          SELECT e.company_id
-          FROM issue_company_edges e
-          JOIN issue_nodes i ON i.id = e.issue_id
-          WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0
-        )`,
+      prioritySelects.push(
+        'SELECT company_id FROM briefing_companies WHERE briefing_id = ?',
+        `SELECT e.company_id
+         FROM issue_company_edges e
+         JOIN issue_nodes i ON i.id = e.issue_id
+         WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0`,
       );
       priorityParams.push(options.briefingId, options.briefingId);
     }
 
     if (options.columnId) {
-      priorityClauses.push('c.id IN (SELECT company_id FROM column_companies WHERE column_id = ?)');
+      prioritySelects.push('SELECT company_id FROM column_companies WHERE column_id = ?');
       priorityParams.push(options.columnId);
     }
 
-    const priorityPredicate = priorityClauses.length > 0 ? priorityClauses.join(' OR ') : '';
-    const prioritySelect = priorityPredicate
-      ? `CASE WHEN (${priorityPredicate}) THEN 2 ELSE 1 END AS link_priority`
-      : '1 AS link_priority';
-
-    // Single SQL round-trip: computes both inclusion and article-attached priority=2 in one query.
-    const query = `
-      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json,
-             ${prioritySelect}
+    // Disjoint covering partial-index branches read only ~66 curated rows instead of scanning ~7,700 bulk US rows.
+    const catalogUnionSql = `
+      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 1 AS link_priority
       FROM companies c
       WHERE c.entity_type = 'listed_stock'
         AND c.is_active = 1
+        AND c.market IN ('KR', 'GLOBAL')
         AND c.ticker IS NOT NULL
-        AND TRIM(c.ticker) != ''
         AND c.tv_symbol IS NOT NULL
+        AND TRIM(c.ticker) != ''
         AND TRIM(c.tv_symbol) != ''
-        AND (
-          c.market IN ('KR', 'GLOBAL')
-          OR c.name_ko != c.name_en
-          ${priorityPredicate ? `OR ${priorityPredicate}` : ''}
-        )
-      ORDER BY c.id ASC
+      UNION ALL
+      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 1 AS link_priority
+      FROM companies c
+      WHERE c.entity_type = 'listed_stock'
+        AND c.is_active = 1
+        AND c.market = 'US'
+        AND c.name_ko != c.name_en
+        AND c.ticker IS NOT NULL
+        AND c.tv_symbol IS NOT NULL
+        AND TRIM(c.ticker) != ''
+        AND TRIM(c.tv_symbol) != ''
     `;
 
-    const bindParams = priorityPredicate ? [...priorityParams, ...priorityParams] : [];
+    // Single SQL round-trip: computes both inclusion and article-attached priority=2 using indexed lookups only.
+    const query =
+      prioritySelects.length > 0
+        ? `
+          WITH priority_ids(company_id) AS (
+            ${prioritySelects.join('\n            UNION\n            ')}
+          ),
+          candidates AS (
+            ${catalogUnionSql}
+            UNION ALL
+            SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 2 AS link_priority
+            FROM priority_ids p
+            CROSS JOIN companies c ON c.id = p.company_id
+            WHERE c.entity_type = 'listed_stock'
+              AND c.is_active = 1
+              AND c.ticker IS NOT NULL
+              AND c.tv_symbol IS NOT NULL
+              AND TRIM(c.ticker) != ''
+              AND TRIM(c.tv_symbol) != ''
+          )
+          SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json,
+                 MAX(link_priority) AS link_priority
+          FROM candidates
+          GROUP BY id
+          ORDER BY id ASC
+        `
+        : `
+          SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json, link_priority
+          FROM (
+            ${catalogUnionSql}
+          )
+          ORDER BY id ASC
+        `;
+
     const stmt = db.prepare(query);
     const res =
-      bindParams.length > 0
-        ? await stmt.bind(...bindParams).all<Record<string, unknown>>()
+      priorityParams.length > 0
+        ? await stmt.bind(...priorityParams).all<Record<string, unknown>>()
         : await stmt.all<Record<string, unknown>>();
 
     const results: LinkableCompany[] = [];

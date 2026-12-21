@@ -28,7 +28,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       db
         .prepare(
           `SELECT id FROM companies
-           WHERE UPPER(tv_symbol) = ? AND entity_type = 'listed_stock' AND is_active = 1
+           WHERE tv_symbol = ? AND entity_type = 'listed_stock' AND is_active = 1
            LIMIT 1`,
         )
         .bind(rawSymbol)
