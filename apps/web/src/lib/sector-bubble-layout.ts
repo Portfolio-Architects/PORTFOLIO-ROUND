@@ -155,7 +155,7 @@ export function formatValuationBubbleSubLabel(trailingPe: number | null | undefi
   if (typeof trailingPe !== 'number' || !Number.isFinite(trailingPe) || trailingPe <= 0) {
     return null;
   }
-  return `후행 ${(Math.round(trailingPe * 10) / 10).toFixed(1)}`;
+  return `TTM ${(Math.round(trailingPe * 10) / 10).toFixed(1)}`;
 }
 
 export function formatBubbleSectorLabel(label: string, r: number): string {

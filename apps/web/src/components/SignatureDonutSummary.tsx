@@ -14,6 +14,11 @@ import type {
   SectorValuationData,
   SectorValuationSummary,
 } from '../lib/sector-valuation.js';
+import {
+  PerTermPopoverPortal,
+  PerTermTrigger,
+  usePerTermPopover,
+} from './PerTermPopover.js';
 import { SectorFlowShareBar } from './share/SectorFlowShareBar.js';
 
 export type { RankedSectorBubbleRow };
@@ -49,9 +54,9 @@ function formatCompactPePair(valuation: SectorValuationData | null): string {
   if (!valuation) return '--';
   const fwd = formatPeNumber(valuation.forwardPe);
   const trl = formatPeNumber(valuation.trailingPe);
-  if (fwd && trl) return `선행 ${fwd} · 후행 ${trl}`;
-  if (fwd) return `선행 ${fwd}배`;
-  if (trl) return `후행 ${trl}배`;
+  if (fwd && trl) return `FWD ${fwd} · TTM ${trl}`;
+  if (fwd) return `FWD ${fwd}배`;
+  if (trl) return `TTM ${trl}배`;
   return '--';
 }
 
@@ -82,6 +87,7 @@ export function SignatureDonutSummary({
   onToggleRow,
 }: SignatureDonutSummaryProps) {
   const isPerMode = viewMode === 'per';
+  const perPopover = usePerTermPopover(`${viewMode}:${activeRow?.ticker ?? 'all'}`);
   const periodShortLabel =
     marketPeriod === '1d' ? '1일' : marketPeriod === '1w' ? '5일' : '20일';
 
@@ -211,9 +217,9 @@ export function SignatureDonutSummary({
         >
           {fwdNum && trlNum ? (
             <>
-              <span className="whitespace-nowrap">선행 {fwdNum}</span>{' '}
+              <span className="whitespace-nowrap">FWD {fwdNum}</span>{' '}
               <span aria-hidden="true">·</span>{' '}
-              <span className="whitespace-nowrap">후행 {trlNum}</span>
+              <span className="whitespace-nowrap">TTM {trlNum}</span>
             </>
           ) : (
             <span className="whitespace-nowrap">{pairText}</span>
@@ -316,7 +322,7 @@ export function SignatureDonutSummary({
       if (activeRow) {
         const fwd = activeRow.valuation?.forwardPeDisplay;
         const trl = activeRow.valuation?.trailingPeDisplay;
-        const primaryLabel = fwd ? '선행' : trl ? '후행' : null;
+        const primaryTerm = fwd ? 'fwd' : trl ? 'ttm' : null;
         const primaryDisplay = fwd ?? trl ?? '--';
 
         return (
@@ -327,9 +333,9 @@ export function SignatureDonutSummary({
                   {activeRow.label}
                 </span>
                 <span className="inline-flex shrink-0 items-baseline gap-1">
-                  {primaryLabel && (
-                    <span className="text-[11px] font-medium leading-none text-[var(--ink-muted)]">
-                      {primaryLabel}
+                  {primaryTerm && (
+                    <span className="text-[11px] font-medium leading-[1.35] text-[var(--ink-muted)]">
+                      <PerTermTrigger term={primaryTerm} popover={perPopover} />
                     </span>
                   )}
                   <span
@@ -342,9 +348,9 @@ export function SignatureDonutSummary({
                 {fwd && trl && (
                   <span
                     data-testid="sector-valuation-detail"
-                    className="tabular-num truncate text-[12px] font-semibold leading-none text-[var(--ink-secondary)]"
+                    className="tabular-num truncate text-[12px] font-semibold leading-[1.35] text-[var(--ink-secondary)]"
                   >
-                    후행 {trl}
+                    <PerTermTrigger term="ttm" popover={perPopover} /> {trl}
                   </span>
                 )}
               </div>
@@ -381,7 +387,7 @@ export function SignatureDonutSummary({
       if (hasValuation && valuationSummary) {
         const primaryAvgDisplay =
           valuationSummary.avgForwardPeDisplay ?? valuationSummary.avgTrailingPeDisplay ?? '--';
-        const primaryAvgTag = valuationSummary.avgForwardPeDisplay ? '선행' : '후행';
+        const primaryAvgTerm = valuationSummary.avgForwardPeDisplay ? 'fwd' : 'ttm';
 
         return (
           <>
@@ -396,16 +402,17 @@ export function SignatureDonutSummary({
                 >
                   {primaryAvgDisplay}
                 </span>
-                <span className="text-[11.5px] font-semibold leading-none text-[var(--ink-muted)]">
-                  {primaryAvgTag}
+                <span className="text-[11.5px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+                  <PerTermTrigger term={primaryAvgTerm} popover={perPopover} />
                 </span>
               </span>
               {valuationSummary.avgForwardPeDisplay && valuationSummary.avgTrailingPeDisplay && (
                 <span
                   data-testid="sector-valuation-avg"
-                  className="tabular-num shrink-0 text-[12px] font-semibold leading-none text-[var(--ink-secondary)]"
+                  className="tabular-num shrink-0 text-[12px] font-semibold leading-[1.35] text-[var(--ink-secondary)]"
                 >
-                  후행 평균 {valuationSummary.avgTrailingPeDisplay}
+                  <PerTermTrigger term="ttm" popover={perPopover} /> 평균{' '}
+                  {valuationSummary.avgTrailingPeDisplay}
                 </span>
               )}
             </div>
@@ -468,12 +475,12 @@ export function SignatureDonutSummary({
 
             <div
               data-testid="sector-valuation-detail"
-              className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-none"
+              className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-[1.35]"
             >
               <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-[var(--ink-muted)]">
                 {fwd && (
                   <span>
-                    선행 PER{' '}
+                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
                     <strong className="tabular-num font-bold text-[var(--ink-primary)]">
                       {fwd}
                     </strong>
@@ -482,7 +489,8 @@ export function SignatureDonutSummary({
                 {fwd && trl && <span aria-hidden="true">·</span>}
                 {trl && (
                   <span>
-                    {fwd ? '후행 ' : '후행 PER '}
+                    <PerTermTrigger term="ttm" popover={perPopover} />
+                    {fwd ? ' ' : ' PER '}
                     <strong className="tabular-num font-bold text-[var(--ink-primary)]">
                       {trl}
                     </strong>
@@ -536,15 +544,28 @@ export function SignatureDonutSummary({
           {hasAvgValuation && valuationSummary && (
             <div
               data-testid="sector-valuation-avg"
-              className="flex items-baseline gap-1.5 whitespace-nowrap text-[11.5px] leading-none text-[var(--ink-muted)]"
+              className="flex items-baseline gap-1.5 whitespace-nowrap text-[11.5px] leading-[1.35] text-[var(--ink-muted)]"
             >
               <span className="shrink-0 font-medium">섹터 평균</span>
               <span className="tabular-num truncate font-semibold text-[var(--ink-secondary)]">
-                {valuationSummary.avgForwardPeDisplay && valuationSummary.avgTrailingPeDisplay
-                  ? `선행 PER ${valuationSummary.avgForwardPeDisplay} · 후행 ${valuationSummary.avgTrailingPeDisplay}`
-                  : valuationSummary.avgForwardPeDisplay
-                    ? `선행 PER ${valuationSummary.avgForwardPeDisplay}`
-                    : `후행 PER ${valuationSummary.avgTrailingPeDisplay}`}
+                {valuationSummary.avgForwardPeDisplay && valuationSummary.avgTrailingPeDisplay ? (
+                  <>
+                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
+                    {valuationSummary.avgForwardPeDisplay} ·{' '}
+                    <PerTermTrigger term="ttm" popover={perPopover} />{' '}
+                    {valuationSummary.avgTrailingPeDisplay}
+                  </>
+                ) : valuationSummary.avgForwardPeDisplay ? (
+                  <>
+                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
+                    {valuationSummary.avgForwardPeDisplay}
+                  </>
+                ) : (
+                  <>
+                    <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
+                    {valuationSummary.avgTrailingPeDisplay}
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -582,13 +603,13 @@ export function SignatureDonutSummary({
                   '섹터 평균',
                   hasAvgValuation && valuationSummary
                     ? valuationSummary.avgForwardPeDisplay
-                      ? `선행 ${valuationSummary.avgForwardPeDisplay}`
-                      : `후행 ${valuationSummary.avgTrailingPeDisplay}`
+                      ? `FWD ${valuationSummary.avgForwardPeDisplay}`
+                      : `TTM ${valuationSummary.avgTrailingPeDisplay}`
                     : null,
                   hasAvgValuation &&
                     valuationSummary?.avgForwardPeDisplay &&
                     valuationSummary?.avgTrailingPeDisplay
-                    ? `후행 ${valuationSummary.avgTrailingPeDisplay}`
+                    ? `TTM ${valuationSummary.avgTrailingPeDisplay}`
                     : null,
                   true,
                 )}
@@ -630,6 +651,7 @@ export function SignatureDonutSummary({
           />
         </>
       )}
+      <PerTermPopoverPortal popover={perPopover} />
     </>
   );
 }

@@ -386,8 +386,8 @@ export function SignatureDonut({
             <button
               type="button"
               data-view-btn="per"
-              title="9개 미국 섹터 ETF 선행·후행 PER 비교"
-              aria-label="9개 미국 섹터 ETF 선행·후행 PER 비교"
+              title="9개 미국 섹터 ETF FWD·TTM PER 비교"
+              aria-label="9개 미국 섹터 ETF FWD·TTM PER 비교"
               aria-pressed={isPerMode}
               onClick={() => {
                 if (!isPerMode) onShareEngage?.('switch_per');
@@ -469,7 +469,7 @@ export function SignatureDonut({
                 row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined
                   ? formatValuationBubbleSubLabel(row.valuation?.trailingPe)
                   : row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined
-                    ? '후행'
+                    ? 'TTM'
                     : null;
 
               const hasBubbleData = isPerMode ? hasValuation : hasLiveFlow;
@@ -504,10 +504,10 @@ export function SignatureDonut({
 
               const peSummaryParts: string[] = [];
               if (row.valuation?.forwardPeDisplay) {
-                peSummaryParts.push(`선행 PER ${row.valuation.forwardPeDisplay}`);
+                peSummaryParts.push(`FWD PER ${row.valuation.forwardPeDisplay}`);
               }
               if (row.valuation?.trailingPeDisplay) {
-                peSummaryParts.push(`후행 PER ${row.valuation.trailingPeDisplay}`);
+                peSummaryParts.push(`TTM PER ${row.valuation.trailingPeDisplay}`);
               }
               const peSummaryText = peSummaryParts.join(', ');
 
