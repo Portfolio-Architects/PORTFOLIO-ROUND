@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { APIContext } from 'astro';
 import type { SectorCode } from '@second-order/shared';
+import { ResearchArchive } from '../src/components/ResearchArchive.js';
 import type { BriefingFeedItem } from '../src/lib/feed-filter.js';
 import { buildResearchArchiveView } from '../src/lib/research-archive.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
@@ -237,5 +240,51 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     });
     expect(invalidTopicSearch.mode).toBe('search');
     expect(invalidTopicSearch.focusedItems.length).toBeGreaterThan(0);
+  });
+
+  it('renders crawlable <a href="/research?topic=..."> links on topic tabs and shelf-more controls in SSR markup', () => {
+    const manyGuides: BriefingFeedItem[] = [
+      ...sampleItems,
+      makeBriefing('10', 'other', '연금저축 600 vs IRP 300 세액공제 순서'),
+      makeBriefing('11', 'other', '사적연금 1,500만 원 분리과세 인출 순서'),
+      makeBriefing('12', 'other', '퇴직금 IRP 50% 감면 조건'),
+    ];
+
+    const shelvesHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: manyGuides,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+
+    expect(shelvesHtml).toContain('<a href="/research" data-research-topic="all" aria-current="page"');
+    expect(shelvesHtml).toContain('<a href="/research?topic=guide" data-research-topic="guide"');
+    expect(shelvesHtml).toContain('<a href="/research?topic=guide" data-shelf-more="guide"');
+    expect(shelvesHtml).not.toMatch(/<button[^>]+data-research-topic=/);
+    expect(shelvesHtml).not.toMatch(/<button[^>]+data-shelf-more=/);
+
+    const focusedGuideHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: manyGuides,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: 'guide',
+        initialQuery: '',
+      }),
+    );
+
+    expect(focusedGuideHtml).toContain('<a href="/research?topic=guide" data-research-topic="guide" aria-current="page"');
+    // All 6 guide articles (beyond shelfLimit=4) are directly linked in SSR HTML for crawlers
+    for (const id of ['7', '8', '9', '10', '11', '12']) {
+      expect(focusedGuideHtml).toContain(`href="/briefings/slug-${id}"`);
+    }
+    expect(focusedGuideHtml).toContain('<a href="/research"');
   });
 });

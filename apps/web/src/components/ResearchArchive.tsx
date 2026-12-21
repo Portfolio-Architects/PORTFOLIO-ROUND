@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   getResearchTopicForSector,
   isResearchTopicId,
@@ -42,6 +42,15 @@ interface ResearchArchiveProps {
 function itemHref(item: UnifiedFeedItem): string {
   const encoded = encodeURIComponent(item.slug);
   return item.kind === 'column' ? `/columns/${encoded}` : `/briefings/${encoded}`;
+}
+
+function buildResearchHref(topic: ResearchTopicId | null, rawQuery: string): string {
+  const params = new URLSearchParams();
+  if (topic) params.set('topic', topic);
+  const trimmed = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+  if (trimmed) params.set('q', trimmed);
+  const qs = params.toString();
+  return qs ? `/research?${qs}` : '/research';
 }
 
 function itemExcerpt(item: UnifiedFeedItem): string {
@@ -242,6 +251,25 @@ export function ResearchArchive({
     }
   };
 
+  const handleTopicLinkClick = (
+    event: MouseEvent<HTMLAnchorElement>,
+    nextTopic: ResearchTopicId | null,
+    scrollTop = false,
+  ) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    handleSelectTopic(nextTopic, scrollTop);
+  };
+
   const handleReset = () => {
     setSelectedTopic(null);
     setQuery('');
@@ -256,12 +284,12 @@ export function ResearchArchive({
             aria-label="리서치 주제 분류"
             className="flex min-w-0 items-center gap-4 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%-24px),transparent_100%)] [scrollbar-width:none] sm:gap-5 lg:pr-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
           >
-            <button
-              type="button"
+            <a
+              href={buildResearchHref(null, query)}
               data-research-topic="all"
-              aria-pressed={selectedTopic === null}
-              onClick={() => handleSelectTopic(null)}
-              className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+              aria-current={selectedTopic === null ? 'page' : undefined}
+              onClick={(event) => handleTopicLinkClick(event, null)}
+              className={`inline-flex shrink-0 items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
                 selectedTopic === null
                   ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
                   : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -269,18 +297,18 @@ export function ResearchArchive({
             >
               <span>주제별 모아보기</span>
               <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.totalCount}</span>
-            </button>
+            </a>
 
             {view.activeTopics.map(({ topic, count }) => {
               const isActive = selectedTopic === topic.id;
               return (
-                <button
+                <a
                   key={topic.id}
-                  type="button"
+                  href={buildResearchHref(topic.id, query)}
                   data-research-topic={topic.id}
-                  aria-pressed={isActive}
-                  onClick={() => handleSelectTopic(topic.id)}
-                  className={`inline-flex shrink-0 cursor-pointer items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={(event) => handleTopicLinkClick(event, topic.id)}
+                  className={`inline-flex shrink-0 items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
                     isActive
                       ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
                       : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -288,7 +316,7 @@ export function ResearchArchive({
                 >
                   <span>{topic.label}</span>
                   <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{count}</span>
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -319,11 +347,11 @@ export function ResearchArchive({
                           {shelf.topic.description}
                         </span>
                       </div>
-                      <button
-                        type="button"
+                      <a
+                        href={buildResearchHref(shelf.topic.id, '')}
                         data-shelf-more={shelf.topic.id}
-                        onClick={() => handleSelectTopic(shelf.topic.id, true)}
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+                        onClick={(event) => handleTopicLinkClick(event, shelf.topic.id, true)}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
                       >
                         <span>
                           전체 <span className="font-mono-num">{shelf.totalCount}</span>편
@@ -342,7 +370,7 @@ export function ResearchArchive({
                             strokeLinejoin="round"
                           />
                         </svg>
-                      </button>
+                      </a>
                     </div>
 
                     <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
@@ -449,9 +477,9 @@ export function ResearchArchive({
                 </button>
               )}
               {selectedTopic && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectTopic(null)}
+                <a
+                  href={buildResearchHref(null, query)}
+                  onClick={(event) => handleTopicLinkClick(event, null)}
                   className="inline-flex items-center gap-1 font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
                 >
                   <svg
@@ -465,7 +493,7 @@ export function ResearchArchive({
                     <path d="M12.5 5l-5 5 5 5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   <span>주제별 모아보기로</span>
-                </button>
+                </a>
               )}
             </div>
           </div>
