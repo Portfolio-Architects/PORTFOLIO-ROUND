@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T09:28:58.293Z",
+  "generatedAt": "2026-12-21T11:04:20.057Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
     "branch": "main",
-    "commitSha": "9615f6c",
+    "commitSha": "ba44241",
     "dirty": true
   },
   "leading": {
-    "totalScore": 85,
+    "totalScore": 100,
     "maxScore": 100,
     "publishedCount": 25,
     "targetPublishedCount": 20,
@@ -50,9 +50,9 @@
       {
         "id": "adsense_readiness",
         "label": "애드센스 준비도 게이트",
-        "score": 10,
+        "score": 25,
         "maxScore": 25,
-        "summary": "2/5 통과"
+        "summary": "5/5 통과"
       },
       {
         "id": "technical_guard",
@@ -73,9 +73,9 @@
       {
         "id": "about_contact_email",
         "label": "/about 운영 문의 mailto 이메일",
-        "passed": false,
-        "status": "fail",
-        "detail": "D1 site_texts.about.contact_email 미설정"
+        "passed": true,
+        "status": "pass",
+        "detail": "유효한 mailto 링크 확인"
       },
       {
         "id": "privacy_and_naver",
@@ -87,16 +87,16 @@
       {
         "id": "adsense_account_meta",
         "label": "google-adsense-account 메타",
-        "passed": false,
-        "status": "fail",
-        "detail": "D1 ads.adsense_client 설정 필요"
+        "passed": true,
+        "status": "pass",
+        "detail": "google-adsense-account 메타 확인"
       },
       {
         "id": "ads_txt_200",
         "label": "/ads.txt HTTP 200",
-        "passed": false,
-        "status": "fail",
-        "detail": "현재 HTTP 404, D1 ads.ads_txt 설정 필요"
+        "passed": true,
+        "status": "pass",
+        "detail": "/ads.txt 200 OK"
       }
     ]
   },
@@ -167,11 +167,11 @@
   },
   "engineeringGuard": {
     "available": true,
-    "generatedAt": "2026-12-21T09:28:37.519Z",
+    "generatedAt": "2026-12-21T11:03:10.127Z",
     "ageDays": 0,
     "totalScore": 100,
     "clientJsGzipKb": 419.87,
-    "workerGzipKb": 624.57,
+    "workerGzipKb": 624.58,
     "totalSuppressions": 0,
     "budgetBreaches": [],
     "passed": true,
@@ -180,7 +180,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-21T09:29:04.187Z",
+    "checkedAt": "2026-12-21T11:04:25.373Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -244,11 +244,12 @@
     "rssOk": true,
     "rssHasLastBuildDate": true,
     "robotsOk": true,
-    "aboutHasMailto": false,
+    "aboutHasMailto": true,
+    "aboutCoversCoreTools": true,
     "privacyOk": true,
     "hasNaverMeta": true,
-    "hasAdsenseMeta": false,
-    "adsTxtStatus": 404,
+    "hasAdsenseMeta": true,
+    "adsTxtStatus": 200,
     "adminBlocked404": true,
     "ingestBlocked401": true,
     "publishedSlugs": [
@@ -633,14 +634,58 @@
     "draftBriefings": [],
     "draftStateSource": "unavailable"
   },
+  "adsenseMaturation": {
+    "verdict": "NO-GO",
+    "passedCount": 1,
+    "totalCount": 4,
+    "targetReviewWindow": "2027-01-05..2027-01-12",
+    "gates": [
+      {
+        "id": "gate_google_indexed",
+        "label": "구글 색인 확보",
+        "passed": false,
+        "current": "site: 10개 / GSC 노출 10개 (유효 10개)",
+        "target": "20개 이상"
+      },
+      {
+        "id": "gate_sustained_cadence",
+        "label": "지속 발행 리듬",
+        "passed": false,
+        "current": "발행 25편 (기준일 이후 0편, 0일 분산)",
+        "target": "29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산"
+      },
+      {
+        "id": "gate_trust_and_layer1",
+        "label": "신뢰 신호와 Layer 1 만점",
+        "passed": true,
+        "current": "Layer1 100/100, eng PASS, /about 도구 PASS, 출처 보강 PASS",
+        "target": "Layer1 100점 + eng PASS + /about 핵심 도구 반영 + 누락 출처 0건"
+      },
+      {
+        "id": "gate_early_traction",
+        "label": "초기 검색 노출과 실유저",
+        "passed": false,
+        "current": "GSC 28일 노출 34건, GA4 한국 유저 3명",
+        "target": "GSC 노출 100건 이상 + GA4 한국 유저 20명 이상"
+      }
+    ],
+    "state": {
+      "schemaVersion": 1,
+      "baselineDate": "2026-12-20",
+      "baselinePublishedCount": 25,
+      "targetReviewWindow": "2027-01-05..2027-01-12",
+      "siteQueryIndexedUrls": 10,
+      "siteQueryCheckedAt": "2026-12-21",
+      "gscSubmittedBatches": [],
+      "naverSubmittedAt": null,
+      "naturalShareLogs": [],
+      "trustAudit": {
+        "aboutUpdated": true,
+        "missingSourceUrlsFilled": true
+      }
+    }
+  },
   "topBottlenecks": [
-    {
-      "id": "p3_adsense_gates_pending",
-      "priority": "P3",
-      "title": "20편 달성 완료 후 애드센스 심사 게이트 3건 미배선",
-      "evidence": "/about 운영 문의 mailto 이메일(D1 site_texts.about.contact_email 미설정) | google-adsense-account 메타(D1 ads.adsense_client 설정 필요) | /ads.txt HTTP 200(현재 HTTP 404, D1 ads.ads_txt 설정 필요)",
-      "action": "운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청"
-    },
     {
       "id": "p4_zero_impression_targets",
       "priority": "P4",
@@ -650,12 +695,19 @@
     }
   ],
   "nextAction": {
-    "id": "p3_adsense_gates_pending",
-    "priority": "P3",
-    "title": "20편 달성 완료 후 애드센스 심사 게이트 3건 미배선",
-    "evidence": "/about 운영 문의 mailto 이메일(D1 site_texts.about.contact_email 미설정) | google-adsense-account 메타(D1 ads.adsense_client 설정 필요) | /ads.txt HTTP 200(현재 HTTP 404, D1 ads.ads_txt 설정 필요)",
-    "action": "운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청"
+    "id": "p4_zero_impression_targets",
+    "priority": "P4",
+    "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건",
+    "evidence": "/investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand",
+    "action": "GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화"
   },
   "nextRoadmapTarget": null,
-  "deltaFromPrevious": null
+  "deltaFromPrevious": {
+    "previousTimestamp": "2026-12-21T10:14:17.707Z",
+    "leadingScoreDelta": 0,
+    "laggingScoreDelta": 0,
+    "publishedCountDelta": 0,
+    "gscImpressionsDelta": 0,
+    "gscClicksDelta": 0
+  }
 }

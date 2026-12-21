@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T09:28:37.519Z",
+  "generatedAt": "2026-12-21T11:03:10.127Z",
   "git": {
     "branch": "main",
-    "commitSha": "9615f6c",
+    "commitSha": "ba44241",
     "dirty": true
   },
   "budgets": {
@@ -56,14 +56,14 @@
         "label": "테스트와 회귀 방어",
         "score": 18,
         "maxScore": 18,
-        "summary": "단위 테스트 588통과/0실패, 억제 주석 0건, E2E skipped"
+        "summary": "단위 테스트 589통과/0실패, 억제 주석 0건, E2E skipped"
       },
       {
         "id": "performance_bundle",
         "label": "성능과 번들 효율",
         "score": 20,
         "maxScore": 20,
-        "summary": "클라이언트 JS 419.9KB(최대 청크 76KB), 워커 624.6KB, 외부 JSON 104.4KB, 평균 TTFB 421ms"
+        "summary": "클라이언트 JS 419.9KB(최대 청크 76KB), 워커 624.6KB, 외부 JSON 104.4KB, 평균 TTFB 406ms"
       },
       {
         "id": "security_infra",
@@ -94,7 +94,7 @@
       "label": "ESLint",
       "command": "npm run lint",
       "status": "passed",
-      "durationMs": 9502,
+      "durationMs": 9802,
       "exitCode": 0,
       "summary": "0 errors, 0 warnings",
       "errorCount": 0,
@@ -102,14 +102,14 @@
     },
     "typecheck": {
       "status": "passed",
-      "durationMs": 31808,
+      "durationMs": 32053,
       "workspaces": [
         {
           "id": "typecheck:packages/shared",
           "label": "packages/shared",
           "command": "npm run typecheck --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 1709,
+          "durationMs": 1731,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -118,7 +118,7 @@
           "label": "packages/pipeline",
           "command": "npm run typecheck --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 1878,
+          "durationMs": 1967,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -127,7 +127,7 @@
           "label": "apps/web",
           "command": "npm run typecheck --workspace=apps/web",
           "status": "passed",
-          "durationMs": 21996,
+          "durationMs": 22130,
           "exitCode": 0,
           "summary": "0 errors, 0 warnings, 0 hints"
         },
@@ -136,7 +136,7 @@
           "label": "scripts/app-rsi",
           "command": "npm run typecheck:app-rsi",
           "status": "passed",
-          "durationMs": 4351,
+          "durationMs": 4354,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -145,7 +145,7 @@
           "label": "scripts/pipeline-rsi",
           "command": "npm run typecheck:pipeline-rsi",
           "status": "passed",
-          "durationMs": 1874,
+          "durationMs": 1871,
           "exitCode": 0,
           "summary": "0 errors"
         }
@@ -157,14 +157,14 @@
     },
     "build": {
       "status": "passed",
-      "durationMs": 13322,
+      "durationMs": 13703,
       "workspaces": [
         {
           "id": "build:packages/shared",
           "label": "packages/shared",
           "command": "npm run build --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 1830,
+          "durationMs": 1844,
           "exitCode": 0,
           "summary": "built in 1.8s"
         },
@@ -173,7 +173,7 @@
           "label": "packages/pipeline",
           "command": "npm run build --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 1998,
+          "durationMs": 1981,
           "exitCode": 0,
           "summary": "built in 2.0s"
         },
@@ -182,25 +182,25 @@
           "label": "apps/web",
           "command": "npm run build --workspace=apps/web",
           "status": "passed",
-          "durationMs": 9494,
+          "durationMs": 9878,
           "exitCode": 0,
-          "summary": "built in 9.5s"
+          "summary": "built in 9.9s"
         }
       ]
     },
     "unitTests": {
       "status": "passed",
-      "durationMs": 55192,
+      "durationMs": 52547,
       "totalFilesPassed": 63,
       "totalFilesFailed": 0,
-      "totalTestsPassed": 588,
+      "totalTestsPassed": 589,
       "totalTestsFailed": 0,
       "totalTestsSkipped": 0,
       "workspaces": [
         {
           "workspace": "packages/shared",
           "status": "passed",
-          "durationMs": 1718,
+          "durationMs": 1647,
           "testFilesPassed": 2,
           "testFilesFailed": 0,
           "testsPassed": 24,
@@ -210,7 +210,7 @@
         {
           "workspace": "packages/pipeline",
           "status": "passed",
-          "durationMs": 4303,
+          "durationMs": 4467,
           "testFilesPassed": 8,
           "testFilesFailed": 0,
           "testsPassed": 80,
@@ -220,10 +220,10 @@
         {
           "workspace": "apps/web",
           "status": "passed",
-          "durationMs": 49171,
+          "durationMs": 46433,
           "testFilesPassed": 53,
           "testFilesFailed": 0,
-          "testsPassed": 484,
+          "testsPassed": 485,
           "testsFailed": 0,
           "testsSkipped": 0
         }
@@ -263,7 +263,7 @@
       }
     ],
     "totalWorkerRawBytes": 2673894,
-    "totalWorkerGzipBytes": 639564,
+    "totalWorkerGzipBytes": 639572,
     "largestWorkerChunk": {
       "path": "_worker.js/chunks/_@astro-renderers_DACDPVW5.mjs",
       "category": "worker_js",
@@ -740,7 +740,7 @@
       "guideWritingViolations": []
     },
     "codeHygiene": {
-      "sourceFileCount": 402,
+      "sourceFileCount": 403,
       "tsIgnoreCount": 0,
       "tsExpectErrorCount": 0,
       "eslintDisableCount": 0,
@@ -812,7 +812,7 @@
       "pipelineRsi": {
         "reportPresent": true,
         "generatedAt": "2026-12-21T09:26:32.341Z",
-        "ageDays": 0,
+        "ageDays": 0.1,
         "healthScore": 100,
         "bottleneckCount": 0,
         "goldenAccuracyPct": 100,
@@ -836,15 +836,15 @@
   "prodProbe": {
     "mode": "live",
     "baseUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-21T09:28:35.625Z",
+    "checkedAt": "2026-12-21T11:03:08.130Z",
     "routeChecks": [
       {
         "path": "/",
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 832,
-        "bytes": 229093,
+        "ttfbMs": 909,
+        "bytes": 229695,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -854,8 +854,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 850,
-        "bytes": 115456,
+        "ttfbMs": 596,
+        "bytes": 115673,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -865,8 +865,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 666,
-        "bytes": 50475,
+        "ttfbMs": 734,
+        "bytes": 50692,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -876,8 +876,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 754,
-        "bytes": 90312,
+        "ttfbMs": 725,
+        "bytes": 90529,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -887,8 +887,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 650,
-        "bytes": 93408,
+        "ttfbMs": 975,
+        "bytes": 93625,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -898,8 +898,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 387,
-        "bytes": 190562,
+        "ttfbMs": 227,
+        "bytes": 190711,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -909,8 +909,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 220,
-        "bytes": 41362,
+        "ttfbMs": 182,
+        "bytes": 42655,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=3600",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -920,8 +920,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 264,
-        "bytes": 43047,
+        "ttfbMs": 179,
+        "bytes": 43264,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=3600",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -931,7 +931,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 142,
+        "ttfbMs": 109,
         "bytes": 84,
         "cacheControl": "public, max-age=14400, must-revalidate, s-maxage=3600",
         "cfCacheStatus": "HIT",
@@ -942,7 +942,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 186,
+        "ttfbMs": 237,
         "bytes": 5368,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=600",
         "cfCacheStatus": "DYNAMIC",
@@ -953,7 +953,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 269,
+        "ttfbMs": 222,
         "bytes": 19057,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=600",
         "cfCacheStatus": "DYNAMIC",
@@ -964,8 +964,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 238,
-        "bytes": 2210,
+        "ttfbMs": 177,
+        "bytes": 2219,
         "cacheControl": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
         "cfCacheStatus": "DYNAMIC",
         "seoIssues": []
@@ -975,7 +975,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 228,
+        "ttfbMs": 190,
         "bytes": 12863,
         "cacheControl": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
         "cfCacheStatus": "DYNAMIC",
@@ -986,7 +986,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 210,
+        "ttfbMs": 220,
         "bytes": 863,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=120",
         "cfCacheStatus": "DYNAMIC",
@@ -1044,8 +1044,8 @@
       }
     ],
     "availabilityPct": 100,
-    "avgTtfbMs": 421,
-    "maxTtfbMs": 850,
+    "avgTtfbMs": 406,
+    "maxTtfbMs": 975,
     "securityHeadersPresent": [
       "strict-transport-security",
       "x-content-type-options",
@@ -1066,7 +1066,7 @@
       "openIssues": 0,
       "highlights": [
         "홈 페이지 SEO 규약 정상",
-        "실서버 / HTTP 200 (832ms)",
+        "실서버 / HTTP 200 (909ms)",
         "버블 맵·시세 스트립 단위 테스트 통과"
       ],
       "topIssue": null
@@ -1146,7 +1146,7 @@
   ],
   "topBottlenecks": [],
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-21T09:12:16.628Z",
+    "previousTimestamp": "2026-12-21T09:28:37.519Z",
     "previousCommitSha": "9615f6c",
     "previousEvaluationMode": "live_no_e2e",
     "modeComparable": true,
@@ -1156,6 +1156,6 @@
     "workerGzipKbDelta": 0,
     "suppressionDelta": 0,
     "bottleneckDelta": 0,
-    "testsPassedDelta": 0
+    "testsPassedDelta": 1
   }
 }

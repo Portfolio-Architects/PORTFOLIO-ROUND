@@ -11,5 +11,57 @@
     "ga4KoreaUsers": 3,
     "topBottleneckId": "p3_adsense_gates_pending",
     "topBottleneckPriority": "P3"
+  },
+  {
+    "timestamp": "2026-12-21T10:06:48.950Z",
+    "commitSha": "ba44241",
+    "leadingScore": 85,
+    "laggingScore": 37.97,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 34,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 3,
+    "topBottleneckId": "p3_adsense_gates_pending",
+    "topBottleneckPriority": "P3"
+  },
+  {
+    "timestamp": "2026-12-21T10:08:33.689Z",
+    "commitSha": "ba44241",
+    "leadingScore": 90,
+    "laggingScore": 37.97,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 34,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 3,
+    "topBottleneckId": "p3_adsense_gates_pending",
+    "topBottleneckPriority": "P3"
+  },
+  {
+    "timestamp": "2026-12-21T10:14:17.707Z",
+    "commitSha": "ba44241",
+    "leadingScore": 100,
+    "laggingScore": 37.97,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 34,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 3,
+    "topBottleneckId": "p4_zero_impression_targets",
+    "topBottleneckPriority": "P4"
+  },
+  {
+    "timestamp": "2026-12-21T11:04:20.057Z",
+    "commitSha": "ba44241",
+    "leadingScore": 100,
+    "laggingScore": 37.97,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 34,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 3,
+    "topBottleneckId": "p4_zero_impression_targets",
+    "topBottleneckPriority": "P4"
   }
 ]

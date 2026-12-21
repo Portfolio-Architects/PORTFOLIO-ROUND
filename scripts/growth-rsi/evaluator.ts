@@ -4,10 +4,12 @@ import path from 'node:path';
 import type { RemoteAnalyticsResult } from '../analytics/cli.js';
 import { runRemoteAnalytics } from '../analytics/cli.js';
 import { selectGrowthBottlenecks } from './bottlenecks.js';
+import { evaluateAdsenseMaturation, loadMaturationState } from './maturation.js';
 import { collectProdGrowthProbe, normalizeProdBaseUrl } from './prod-growth-probe.js';
 import { EVERGREEN_ROADMAP_CATALOG, pickNextRoadmapTarget } from './roadmap-catalog.js';
 import type {
   AdsenseGateItem,
+  AdsenseMaturationState,
   BatchProgressItem,
   EngineeringGuardSnapshot,
   GrowthAxisScore,
@@ -586,6 +588,7 @@ export interface EvaluateGrowthRsiOptions {
   history?: readonly GrowthHistoryEntry[];
   prodProbeOverride?: ProdGrowthProbeResult;
   analyticsOverride?: RemoteAnalyticsResult | null;
+  maturationStateOverride?: AdsenseMaturationState;
 }
 
 export async function evaluateGrowthRsi(
@@ -658,6 +661,14 @@ export async function evaluateGrowthRsi(
   });
   const topBottlenecks = allBottlenecks.slice(0, 3);
   const deltaFromPrevious = computeGrowthDelta(leading, lagging, options.history ?? []);
+  const maturationState = options.maturationStateOverride ?? loadMaturationState(options.repoRoot);
+  const adsenseMaturation = evaluateAdsenseMaturation({
+    state: maturationState,
+    leading,
+    lagging,
+    engineeringGuard,
+    prodProbe,
+  });
 
   return {
     schemaVersion: 1,
@@ -670,6 +681,7 @@ export async function evaluateGrowthRsi(
     lagging,
     engineeringGuard,
     prodProbe,
+    adsenseMaturation,
     topBottlenecks,
     nextAction: topBottlenecks[0] ?? null,
     nextRoadmapTarget,

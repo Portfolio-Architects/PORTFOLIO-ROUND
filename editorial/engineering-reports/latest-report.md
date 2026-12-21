@@ -1,6 +1,6 @@
 # 라운드 앱 전체 엔지니어링 진단 리포트
 
-생성 시각 2026-12-21T09:28:37.519Z / 커밋 9615f6c (main, 작업 중 변경 있음) / 모드 로컬 + 실서버 라이브 프로브(E2E 제외)
+생성 시각 2026-12-21T11:03:10.127Z / 커밋 ba44241 (main, 작업 중 변경 있음) / 모드 로컬 + 실서버 라이브 프로브(E2E 제외)
 
 직전 기록(9615f6c, 2026-12-21) 대비 종합 점수 0점, 클라이언트 JS 0KB, 워커 번들 0KB, 병목 0건.
 
@@ -10,8 +10,8 @@
 | --- | ---: | ---: | --- |
 | 종합 점수 | **100** | 100 | 원점수 98/98 정규화, 로컬 코어 100점 (목표 하한 97점) |
 | 빌드와 정적 검증 | 20 | 20 | 린트 passed, 타입체크 passed(힌트 0), 빌드 passed |
-| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 588통과/0실패, 억제 주석 0건, E2E skipped |
-| 성능과 번들 효율 | 20 | 20 | 클라이언트 JS 419.9KB(최대 청크 76KB), 워커 624.6KB, 외부 JSON 104.4KB, 평균 TTFB 421ms |
+| 테스트와 회귀 방어 | 18 | 18 | 단위 테스트 589통과/0실패, 억제 주석 0건, E2E skipped |
+| 성능과 번들 효율 | 20 | 20 | 클라이언트 JS 419.9KB(최대 청크 76KB), 워커 624.6KB, 외부 JSON 104.4KB, 평균 TTFB 406ms |
 | 보안과 인프라 위생 | 15 | 15 | 비보호 변경 API 0건, 전역 보안 헤더 4/4종, 마이그레이션 15건 |
 | SEO 접근성 디자인 규약 | 15 | 15 | 페이지 SEO 누락 0건, 접근성 경고 0건, 편집 디자인 위반 0건 |
 | 하위 RSI와 운영 상태 | 10 | 10 | 인생 시뮬 98.18점, 파이프라인 RSI 100점, 글쓰기 로그 16건, 앱 RSI 규칙 7건 |
@@ -20,7 +20,7 @@
 
 | 도메인 | 상태 | 점수 | 열린 이슈 | 주요 현황 |
 | --- | --- | ---: | ---: | --- |
-| 홈과 섹터 버블 맵 | 안정 | 100 | 0건 | 홈 페이지 SEO 규약 정상 / 실서버 / HTTP 200 (832ms) / 버블 맵·시세 스트립 단위 테스트 통과 |
+| 홈과 섹터 버블 맵 | 안정 | 100 | 0건 | 홈 페이지 SEO 규약 정상 / 실서버 / HTTP 200 (909ms) / 버블 맵·시세 스트립 단위 테스트 통과 |
 | 리서치 아카이브와 브리핑 상세 | 안정 | 100 | 0건 | 아카이브·상세 페이지 정상 / API 엔드포인트 14개 중 편집 API 보호됨 |
 | 절세 계산기와 계좌 시뮬레이터 | 안정 | 100 | 0건 | 계산기 라우트 SEO 3/3 정상 / 가이드 원시 마크다운 0건 |
 | 투자 인생 시뮬레이션 | 안정 | 100 | 0건 | 시뮬 건강도 98.18/100 (병목 0건, 누적 14사이클) |
@@ -36,10 +36,10 @@
 
 | 구분 | 상태 | 소요 시간 | 상세 |
 | --- | --- | ---: | --- |
-| ESLint | passed | 9.5s | 0 errors, 0 warnings |
-| Typecheck 전체 | passed | 31.8s | Astro 오류 0, 경고 0, 힌트 0 |
-| Build 전체 | passed | 13.3s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
-| 단위 테스트 | passed | 55.2s | 파일 63개, 테스트 588통과 / 0실패 / 0건너뜀 |
+| ESLint | passed | 9.8s | 0 errors, 0 warnings |
+| Typecheck 전체 | passed | 32.1s | Astro 오류 0, 경고 0, 힌트 0 |
+| Build 전체 | passed | 13.7s | packages/shared=passed, packages/pipeline=passed, apps/web=passed |
+| 단위 테스트 | passed | 52.5s | 파일 63개, 테스트 589통과 / 0실패 / 0건너뜀 |
 | Playwright E2E | skipped | 0.0s | Skipped (pass --with-e2e to execute Playwright desktop+mobile suites) |
 
 ## 번들 크기와 예산
@@ -79,24 +79,24 @@
 
 ## 실서버 라이브 프로브
 
-대상 https://roundfolio.net / 가용률 **100%** / 평균 TTFB 421ms (최대 850ms) / 사이트맵 URL 33개 / 보안 방어 6/6 통과 / 실서버 누락 헤더 없음
+대상 https://roundfolio.net / 가용률 **100%** / 평균 TTFB 406ms (최대 975ms) / 사이트맵 URL 33개 / 보안 방어 6/6 통과 / 실서버 누락 헤더 없음
 
 | 경로 | 상태 코드 | TTFB | 캐시 상태 | 점검 |
 | --- | ---: | ---: | --- | --- |
-| `/` | 200 | 832ms | DYNAMIC | 통과 |
-| `/investor-life` | 200 | 850ms | DYNAMIC | 통과 |
-| `/tools` | 200 | 666ms | DYNAMIC | 통과 |
-| `/tools/us-stock-tax` | 200 | 754ms | DYNAMIC | 통과 |
-| `/tools/tax-saving-accounts` | 200 | 650ms | DYNAMIC | 통과 |
-| `/research` | 200 | 387ms | DYNAMIC | 통과 |
-| `/about` | 200 | 220ms | DYNAMIC | 통과 |
-| `/privacy` | 200 | 264ms | DYNAMIC | 통과 |
-| `/robots.txt` | 200 | 142ms | HIT | 통과 |
-| `/sitemap.xml` | 200 | 186ms | DYNAMIC | 통과 |
-| `/rss.xml` | 200 | 269ms | DYNAMIC | 통과 |
-| `/api/market-pulse` | 200 | 238ms | DYNAMIC | 통과 |
-| `/api/sector-flow` | 200 | 228ms | DYNAMIC | 통과 |
-| `/api/tools/ranking?tool=us-stock-tax&band=gain_10m_50m` | 200 | 210ms | DYNAMIC | 통과 |
+| `/` | 200 | 909ms | DYNAMIC | 통과 |
+| `/investor-life` | 200 | 596ms | DYNAMIC | 통과 |
+| `/tools` | 200 | 734ms | DYNAMIC | 통과 |
+| `/tools/us-stock-tax` | 200 | 725ms | DYNAMIC | 통과 |
+| `/tools/tax-saving-accounts` | 200 | 975ms | DYNAMIC | 통과 |
+| `/research` | 200 | 227ms | DYNAMIC | 통과 |
+| `/about` | 200 | 182ms | DYNAMIC | 통과 |
+| `/privacy` | 200 | 179ms | DYNAMIC | 통과 |
+| `/robots.txt` | 200 | 109ms | HIT | 통과 |
+| `/sitemap.xml` | 200 | 237ms | DYNAMIC | 통과 |
+| `/rss.xml` | 200 | 222ms | DYNAMIC | 통과 |
+| `/api/market-pulse` | 200 | 177ms | DYNAMIC | 통과 |
+| `/api/sector-flow` | 200 | 190ms | DYNAMIC | 통과 |
+| `/api/tools/ranking?tool=us-stock-tax&band=gain_10m_50m` | 200 | 220ms | DYNAMIC | 통과 |
 
 ## 하위 RSI 연동 상태
 
@@ -111,6 +111,7 @@
 
 | 일시 | 커밋 | 모드 | 종합 점수 | 단위 테스트 | 클라이언트 JS Gzip | 워커 Gzip | 병목 수 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2026-12-21 11:03 | ba44241 | live_no_e2e | 100 | 589 | 419.9 KB | 624.6 KB | 0 |
 | 2026-12-21 09:28 | 9615f6c | live_no_e2e | 100 | 588 | 419.9 KB | 624.6 KB | 0 |
 | 2026-12-21 09:12 | 9615f6c | live_no_e2e | 100 | 588 | 419.9 KB | 624.6 KB | 0 |
 | 2026-12-21 08:58 | 9615f6c | live_no_e2e | 100 | 586 | 419.9 KB | 624.6 KB | 0 |
@@ -120,4 +121,3 @@
 | 2026-12-21 08:32 | 9615f6c | live_no_e2e | 99.8 | 585 | 419.9 KB | 624.3 KB | 1 |
 | 2026-12-20 23:09 | 3ce897c | live_no_e2e | 100 | 575 | 417.6 KB | 620 KB | 0 |
 | 2026-12-20 22:58 | 3ce897c | live_no_e2e | 100 | 574 | 417.6 KB | 620 KB | 0 |
-| 2026-12-20 22:51 | 3ce897c | live_no_e2e | 100 | 573 | 417.6 KB | 620 KB | 0 |

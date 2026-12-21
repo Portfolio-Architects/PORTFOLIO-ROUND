@@ -8,13 +8,14 @@ import { LocalSqliteD1 } from '../../apps/web/src/lib/local-sqlite-d1.js';
 import { loadDotEnvIfPresent, resolveRepoRoot } from '../analytics/cli.js';
 import { validateEditorialDraft } from './draft-validator.js';
 import { evaluateGrowthRsi } from './evaluator.js';
+import { recordMaturationUpdate } from './maturation.js';
 import { normalizeProdBaseUrl } from './prod-growth-probe.js';
 import {
   formatGrowthConsoleSummary,
   loadGrowthHistory,
   writeGrowthReports,
 } from './reporter.js';
-import type { DraftValidationResult } from './types.js';
+import type { AdsenseMaturationState, DraftValidationResult } from './types.js';
 
 export interface GrowthCliOptions {
   days: number;
@@ -27,6 +28,13 @@ export interface GrowthCliOptions {
   target: 'local' | 'remote';
   overwriteDraft: boolean;
   sqlitePath?: string;
+  recordMaturation: boolean;
+  indexedUrls?: number;
+  gscBatch?: string;
+  naverSubmitted: boolean;
+  shareNote?: string;
+  aboutUpdated: boolean;
+  sourcesFilled: boolean;
 }
 
 export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
@@ -40,6 +48,13 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
   let target: 'local' | 'remote' = 'local';
   let overwriteDraft = false;
   let sqlitePath: string | undefined;
+  let recordMaturation = false;
+  let indexedUrls: number | undefined;
+  let gscBatch: string | undefined;
+  let naverSubmitted = false;
+  let shareNote: string | undefined;
+  let aboutUpdated = false;
+  let sourcesFilled = false;
 
   const parseDays = (raw: string) => {
     const n = Number(raw.trim());
@@ -47,6 +62,17 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
       throw new Error(`Invalid --days value "${raw}" (expected integer 1..365).`);
     }
     days = Math.round(n);
+  };
+  const parseIndexedUrls = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Error(`Invalid --indexed-urls value "${raw}" (expected non-negative integer 0..10000).`);
+    }
+    const n = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000) {
+      throw new Error(`Invalid --indexed-urls value "${raw}" (expected non-negative integer 0..10000).`);
+    }
+    indexedUrls = n;
   };
   const parseTarget = (raw: string) => {
     const val = raw.trim().toLowerCase();
@@ -74,6 +100,29 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
       noWrite = true;
     } else if (arg === '--overwrite-draft') {
       overwriteDraft = true;
+    } else if (arg === '--record-maturation') {
+      recordMaturation = true;
+    } else if (arg === '--naver-submitted') {
+      naverSubmitted = true;
+    } else if (arg === '--about-updated') {
+      aboutUpdated = true;
+    } else if (arg === '--sources-filled') {
+      sourcesFilled = true;
+    } else if (arg.startsWith('--indexed-urls=')) {
+      parseIndexedUrls(arg.slice('--indexed-urls='.length));
+    } else if (arg === '--indexed-urls') {
+      parseIndexedUrls(requireNextValue('--indexed-urls', next));
+      i += 1;
+    } else if (arg.startsWith('--gsc-batch=')) {
+      gscBatch = requireNextValue('--gsc-batch', arg.slice('--gsc-batch='.length));
+    } else if (arg === '--gsc-batch') {
+      gscBatch = requireNextValue('--gsc-batch', next);
+      i += 1;
+    } else if (arg.startsWith('--share-note=')) {
+      shareNote = requireNextValue('--share-note', arg.slice('--share-note='.length));
+    } else if (arg === '--share-note') {
+      shareNote = requireNextValue('--share-note', next);
+      i += 1;
     } else if (arg.startsWith('--days=')) {
       parseDays(arg.slice('--days='.length));
     } else if (arg === '--days') {
@@ -118,7 +167,28 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
     target,
     overwriteDraft,
     sqlitePath,
+    recordMaturation,
+    indexedUrls,
+    gscBatch,
+    naverSubmitted,
+    shareNote,
+    aboutUpdated,
+    sourcesFilled,
   };
+}
+
+export function formatMaturationUpdateSummary(
+  statePath: string,
+  state: AdsenseMaturationState,
+): string {
+  return [
+    `Maturation State Updated: ${statePath}`,
+    `  site: Indexed URLs: ${state.siteQueryIndexedUrls} (checked ${state.siteQueryCheckedAt ?? 'N/A'})`,
+    `  GSC Batches:        ${state.gscSubmittedBatches.length} (${state.gscSubmittedBatches.slice(-2).join(' | ') || 'none'})`,
+    `  Naver Submitted:    ${state.naverSubmittedAt ?? 'none'}`,
+    `  Natural Shares:     ${state.naturalShareLogs.length}`,
+    `  Trust Audit:        aboutUpdated=${state.trustAudit.aboutUpdated}, missingSourceUrlsFilled=${state.trustAudit.missingSourceUrlsFilled}`,
+  ].join('\n');
 }
 
 function readDraftJsonFile(repoRoot: string, filePath: string): unknown {
@@ -323,6 +393,35 @@ if (isDirectExecution) {
   const cli = parseGrowthCliArgs(process.argv.slice(2));
 
   (async () => {
+    if (cli.recordMaturation) {
+      const hasMutation =
+        cli.indexedUrls !== undefined ||
+        cli.gscBatch !== undefined ||
+        cli.naverSubmitted ||
+        cli.shareNote !== undefined ||
+        cli.aboutUpdated ||
+        cli.sourcesFilled;
+      if (!hasMutation) {
+        throw new Error(
+          '--record-maturation requires at least one flag: --indexed-urls, --gsc-batch, --naver-submitted, --share-note, --about-updated, or --sources-filled.',
+        );
+      }
+      const updated = recordMaturationUpdate(repoRoot, {
+        indexedUrls: cli.indexedUrls,
+        gscBatch: cli.gscBatch,
+        naverSubmitted: cli.naverSubmitted,
+        shareNote: cli.shareNote,
+        aboutUpdated: cli.aboutUpdated,
+        sourcesFilled: cli.sourcesFilled,
+      });
+      console.log(
+        cli.json
+          ? JSON.stringify(updated, null, 2)
+          : formatMaturationUpdateSummary(updated.statePath, updated.state),
+      );
+      return;
+    }
+
     if (cli.validateDraftPath) {
       const raw = readDraftJsonFile(repoRoot, cli.validateDraftPath);
       const res = validateEditorialDraft(raw);

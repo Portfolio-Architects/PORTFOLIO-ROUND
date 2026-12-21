@@ -61,6 +61,7 @@ export interface ProdGrowthProbeResult {
   rssHasLastBuildDate: boolean;
   robotsOk: boolean;
   aboutHasMailto: boolean;
+  aboutCoversCoreTools: boolean;
   privacyOk: boolean;
   hasNaverMeta: boolean;
   hasAdsenseMeta: boolean;
@@ -185,6 +186,45 @@ export interface GrowthReportDelta {
   gscClicksDelta: number | null;
 }
 
+export interface AdsenseMaturationTrustAudit {
+  aboutUpdated: boolean;
+  missingSourceUrlsFilled: boolean;
+}
+
+export interface AdsenseMaturationState {
+  schemaVersion: 1;
+  baselineDate: string;
+  baselinePublishedCount: number;
+  targetReviewWindow: string;
+  siteQueryIndexedUrls: number;
+  siteQueryCheckedAt: string | null;
+  gscSubmittedBatches: string[];
+  naverSubmittedAt: string | null;
+  naturalShareLogs: string[];
+  trustAudit: AdsenseMaturationTrustAudit;
+}
+
+export interface AdsenseMaturationGate {
+  id:
+    | 'gate_google_indexed'
+    | 'gate_sustained_cadence'
+    | 'gate_trust_and_layer1'
+    | 'gate_early_traction';
+  label: string;
+  passed: boolean;
+  current: string;
+  target: string;
+}
+
+export interface AdsenseMaturationAssessment {
+  verdict: 'GO' | 'NO-GO';
+  passedCount: number;
+  totalCount: 4;
+  targetReviewWindow: string;
+  gates: AdsenseMaturationGate[];
+  state: AdsenseMaturationState;
+}
+
 export interface GrowthReport {
   schemaVersion: 1;
   generatedAt: string;
@@ -200,6 +240,7 @@ export interface GrowthReport {
   lagging: GrowthLaggingBreakdown;
   engineeringGuard: EngineeringGuardSnapshot;
   prodProbe: ProdGrowthProbeResult;
+  adsenseMaturation: AdsenseMaturationAssessment;
   topBottlenecks: GrowthBottleneck[];
   nextAction: GrowthBottleneck | null;
   nextRoadmapTarget: RoadmapArticleSpec | null;

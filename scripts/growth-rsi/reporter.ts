@@ -147,6 +147,26 @@ export function formatGrowthReportMarkdown(report: GrowthReport): string {
   }
 
   let nextSectionNum = 5;
+  const mat = report.adsenseMaturation;
+  lines.push(`## ${nextSectionNum}. 애드센스 1차 심사 Go/No-Go 판정`);
+  nextSectionNum += 1;
+  lines.push('');
+  lines.push(
+    `- **종합 판정:** **${mat.verdict} (${mat.passedCount}/${mat.totalCount})** · 목표 신청 창 \`${mat.targetReviewWindow}\``,
+  );
+  lines.push(
+    `- **숙성 기록:** site: 확인 ${mat.state.siteQueryCheckedAt ?? '미기록'} (${mat.state.siteQueryIndexedUrls}개) · GSC 제출 배치 ${mat.state.gscSubmittedBatches.length}건 · 네이버 제출 ${mat.state.naverSubmittedAt ?? '미기록'} · 자연 공유 ${mat.state.naturalShareLogs.length}회`,
+  );
+  lines.push('');
+  lines.push('| 게이트 | 상태 | 현재 실측 | 통과 기준 |');
+  lines.push('|---|---|---|---|');
+  for (const gate of mat.gates) {
+    lines.push(
+      `| ${escapeMdCell(gate.label)} | ${gate.passed ? 'PASS' : 'PENDING'} | ${escapeMdCell(gate.current)} | ${escapeMdCell(gate.target)} |`,
+    );
+  }
+  lines.push('');
+
   if (report.nextRoadmapTarget) {
     const t = report.nextRoadmapTarget;
     lines.push(`## ${nextSectionNum}. 다음 미착수 로드맵 후보`);
@@ -224,6 +244,9 @@ export function formatGrowthConsoleSummary(report: GrowthReport): string {
   }
   lines.push(
     `Engineering Guard:  ${report.engineeringGuard.passed ? 'PASS' : 'FAIL'} (app-rsi ${report.engineeringGuard.totalScore ?? 'N/A'}, client ${report.engineeringGuard.clientJsGzipKb ?? 'N/A'}KB, worker ${report.engineeringGuard.workerGzipKb ?? 'N/A'}KB)`,
+  );
+  lines.push(
+    `AdSense Go/No-Go:   ${report.adsenseMaturation.verdict} (${report.adsenseMaturation.passedCount}/${report.adsenseMaturation.totalCount}) | Window ${report.adsenseMaturation.targetReviewWindow}`,
   );
   if (report.topBottlenecks.length > 0) {
     lines.push('Top Bottlenecks:');

@@ -1,15 +1,15 @@
 # 라운드 통합 성장 RSI 진단 리포트
 
-- **생성 시각:** 2026-12-21T09:28:58.293Z
+- **생성 시각:** 2026-12-21T11:04:20.057Z
 - **대상 URL:** https://roundfolio.net (라이브 · 최근 28일)
-- **Git:** `main` @ `9615f6c` (dirty)
+- **Git:** `main` @ `ba44241` (dirty)
 
 ## 1. 2층 목적함수 요약
 
 | 계층 | 점수 | 핵심 지표 | 직전 대비 |
 |---|---:|---|---|
-| **Layer 1 선행 준비도** | **85 / 100** | 발행 25/20편 · 초안 대기 0편 | 기준선 |
-| **Layer 2 후행 실측 (28일)** | **37.97 / 100** (ok) | GSC 노출 34 · 클릭 1 · KR 유저 3명 | 기준선 |
+| **Layer 1 선행 준비도** | **100 / 100** | 발행 25/20편 · 초안 대기 0편 | 0 |
+| **Layer 2 후행 실측 (28일)** | **37.97 / 100** (ok) | GSC 노출 34 · 클릭 1 · KR 유저 3명 | 0 |
 
 ## 2. Layer 1 선행 준비도 세부 점수
 
@@ -17,7 +17,7 @@
 |---|---:|---|
 | 콘텐츠 볼륨 진도 | 40 / 40 | 발행 25/20편 (초안 대기 0편은 0점) |
 | 발행 콘텐츠 품질·밀도 | 20 / 20 | 1,500자+ 25/25, Article+허브 25/25, 마크다운 누출 0건 |
-| 애드센스 준비도 게이트 | 10 / 25 | 2/5 통과 |
+| 애드센스 준비도 게이트 | 25 / 25 | 5/5 통과 |
 | 기술·보안 회귀 가드 | 15 / 15 | 라이브 가드 8/8, app-rsi 가드 7/7 (100점) |
 
 ### Batch별 로드맵 진도
@@ -33,10 +33,10 @@
 | 항목 | 상태 | 상세 |
 |---|---|---|
 | 핵심 공개 9경로 SEO·sitemap lastmod·rss | PASS | 핵심 경로·canonical·JSON-LD·sitemap·RSS 정상 |
-| /about 운영 문의 mailto 이메일 | FAIL (0점) | D1 site_texts.about.contact_email 미설정 |
+| /about 운영 문의 mailto 이메일 | PASS | 유효한 mailto 링크 확인 |
 | /privacy 200 + 네이버 인증 메타 | PASS | /privacy 정상 + naver-site-verification 확인 |
-| google-adsense-account 메타 | FAIL (0점) | D1 ads.adsense_client 설정 필요 |
-| /ads.txt HTTP 200 | FAIL (0점) | 현재 HTTP 404, D1 ads.ads_txt 설정 필요 |
+| google-adsense-account 메타 | PASS | google-adsense-account 메타 확인 |
+| /ads.txt HTTP 200 | PASS | /ads.txt 200 OK |
 
 ## 3. Layer 2 후행 실측 성장 (GSC와 GA4)
 
@@ -54,15 +54,23 @@
 
 ## 4. 최우선 병목 Top 3 및 다음 실행 액션
 
-### 1. [P3] 20편 달성 완료 후 애드센스 심사 게이트 3건 미배선
-- **근거:** /about 운영 문의 mailto 이메일(D1 site_texts.about.contact_email 미설정) | google-adsense-account 메타(D1 ads.adsense_client 설정 필요) | /ads.txt HTTP 200(현재 HTTP 404, D1 ads.ads_txt 설정 필요)
-- **실행 액션:** 운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청
-
-### 2. [P4] GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건
+### 1. [P4] GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건
 - **근거:** /investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand
 - **실행 액션:** GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화
 
-## 5. 실서버 발행 브리핑 감사
+## 5. 애드센스 1차 심사 Go/No-Go 판정
+
+- **종합 판정:** **NO-GO (1/4)** · 목표 신청 창 `2027-01-05..2027-01-12`
+- **숙성 기록:** site: 확인 2026-12-21 (10개) · GSC 제출 배치 0건 · 네이버 제출 미기록 · 자연 공유 0회
+
+| 게이트 | 상태 | 현재 실측 | 통과 기준 |
+|---|---|---|---|
+| 구글 색인 확보 | PENDING | site: 10개 / GSC 노출 10개 (유효 10개) | 20개 이상 |
+| 지속 발행 리듬 | PENDING | 발행 25편 (기준일 이후 0편, 0일 분산) | 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산 |
+| 신뢰 신호와 Layer 1 만점 | PASS | Layer1 100/100, eng PASS, /about 도구 PASS, 출처 보강 PASS | Layer1 100점 + eng PASS + /about 핵심 도구 반영 + 누락 출처 0건 |
+| 초기 검색 노출과 실유저 | PENDING | GSC 28일 노출 34건, GA4 한국 유저 3명 | GSC 노출 100건 이상 + GA4 한국 유저 20명 이상 |
+
+## 6. 실서버 발행 브리핑 감사
 
 | 슬러그 | 가독 글자수 | 1,500자+ | Article+Img | 문맥 허브 | 마크다운 누출 |
 |---|---:|---|---|---|---|

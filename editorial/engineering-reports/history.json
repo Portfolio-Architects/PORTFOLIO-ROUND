@@ -2,34 +2,6 @@
   "version": 1,
   "entries": [
     {
-      "id": "eng-20261220141055",
-      "timestamp": "2026-12-20T14:10:55.230Z",
-      "commitSha": "3ce897c",
-      "branch": "main",
-      "evaluationMode": "live_no_e2e",
-      "totalScore": 100,
-      "coreLocalScore": 100,
-      "axisScores": {
-        "build_static": 20,
-        "test_verification": 18,
-        "performance_bundle": 20,
-        "security_infra": 15,
-        "seo_a11y_editorial": 15,
-        "rsi_operations": 10
-      },
-      "testsPassed": 454,
-      "testsFailed": 0,
-      "e2eStatus": "skipped",
-      "clientJsGzipKb": 417.6,
-      "largestClientChunkGzipKb": 75.6,
-      "clientDataJsonGzipKb": 104.5,
-      "workerGzipKb": 597.8,
-      "totalSuppressions": 0,
-      "bottleneckCount": 0,
-      "prodAvailabilityPct": 100,
-      "prodAvgTtfbMs": 377
-    },
-    {
       "id": "eng-20261220141350",
       "timestamp": "2026-12-20T14:13:50.759Z",
       "commitSha": "3ce897c",
@@ -2520,6 +2492,34 @@
       "bottleneckCount": 0,
       "prodAvailabilityPct": 100,
       "prodAvgTtfbMs": 421
+    },
+    {
+      "id": "eng-20261221110310",
+      "timestamp": "2026-12-21T11:03:10.127Z",
+      "commitSha": "ba44241",
+      "branch": "main",
+      "evaluationMode": "live_no_e2e",
+      "totalScore": 100,
+      "coreLocalScore": 100,
+      "axisScores": {
+        "build_static": 20,
+        "test_verification": 18,
+        "performance_bundle": 20,
+        "security_infra": 15,
+        "seo_a11y_editorial": 15,
+        "rsi_operations": 10
+      },
+      "testsPassed": 589,
+      "testsFailed": 0,
+      "e2eStatus": "skipped",
+      "clientJsGzipKb": 419.9,
+      "largestClientChunkGzipKb": 76,
+      "clientDataJsonGzipKb": 104.4,
+      "workerGzipKb": 624.6,
+      "totalSuppressions": 0,
+      "bottleneckCount": 0,
+      "prodAvailabilityPct": 100,
+      "prodAvgTtfbMs": 406
     }
   ]
 }

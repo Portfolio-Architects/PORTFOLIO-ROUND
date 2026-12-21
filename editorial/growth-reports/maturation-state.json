@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "baselineDate": "2026-12-20",
+  "baselinePublishedCount": 25,
+  "targetReviewWindow": "2027-01-05..2027-01-12",
+  "siteQueryIndexedUrls": 10,
+  "siteQueryCheckedAt": "2026-12-21",
+  "gscSubmittedBatches": [],
+  "naverSubmittedAt": null,
+  "naturalShareLogs": [],
+  "trustAudit": {
+    "aboutUpdated": true,
+    "missingSourceUrlsFilled": true
+  }
+}

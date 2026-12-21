@@ -344,7 +344,10 @@ await check('Removed /admin & /api/admin routes return 404 directly (no Cloudfla
 const briefingMatches = sitemapXml.match(/<loc>[^<]*\/briefings\/[^<]+<\/loc>/g) ?? [];
 const hasNaverMeta = /name="naver-site-verification"/i.test(homeHtml);
 const hasAdsenseMeta = /name="google-adsense-account"/i.test(homeHtml);
-const hasAboutEmail = /href="mailto:/i.test(aboutHtml);
+const hasAboutEmail =
+  /href=["']mailto:[^"'\s]+@[^"'\s]+["']/i.test(aboutHtml) ||
+  /data-cfemail=["'][0-9a-f]{6,}["']/i.test(aboutHtml) ||
+  /href=["']\/cdn-cgi\/l\/email-protection#[0-9a-f]{6,}["']/i.test(aboutHtml);
 let adsTxtStatus;
 try {
   const adsRes = await fetchWithTimeout(`${baseUrl}/ads.txt`);

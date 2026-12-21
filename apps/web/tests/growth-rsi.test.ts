@@ -17,9 +17,18 @@ import {
   selectGrowthBottlenecks,
 } from '../../../scripts/growth-rsi/evaluator.js';
 import {
+  createDefaultMaturationState,
+  evaluateAdsenseMaturation,
+  loadMaturationState,
+  recordMaturationUpdate,
+} from '../../../scripts/growth-rsi/maturation.js';
+import {
   auditBriefingHtml,
   CORE_PUBLIC_ROUTES,
+  decodeCloudflareEmailHex,
   extractDivInnerHtmlByMarker,
+  hasAboutContactEmailInHtml,
+  hasAboutCoreToolsCoverage,
   hasStaticLastmodInSitemap,
   normalizeProdBaseUrl,
 } from '../../../scripts/growth-rsi/prod-growth-probe.js';
@@ -100,6 +109,7 @@ function makeProdProbe(overrides: Partial<ProdGrowthProbeResult> = {}): ProdGrow
     rssHasLastBuildDate: true,
     robotsOk: true,
     aboutHasMailto: false,
+    aboutCoversCoreTools: false,
     privacyOk: true,
     hasNaverMeta: true,
     hasAdsenseMeta: false,
@@ -724,6 +734,13 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
         expect(hasDecorativePunctuation(b.title), `Bottleneck title failed AGENTS.md: ${b.title}`).toBe(false);
       }
       const topBottlenecks = allBottlenecks.slice(0, 3);
+      const adsenseMaturation = evaluateAdsenseMaturation({
+        state: createDefaultMaturationState(),
+        leading,
+        lagging,
+        engineeringGuard: guardOk,
+        prodProbe: scenario.probe,
+      });
       const report: GrowthReport = {
         schemaVersion: 1,
         generatedAt: '2026-12-21T09:00:00.000Z',
@@ -735,6 +752,7 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
         lagging,
         engineeringGuard: guardOk,
         prodProbe: scenario.probe,
+        adsenseMaturation,
         topBottlenecks,
         nextAction: topBottlenecks[0] ?? null,
         nextRoadmapTarget: scenario.nextTarget,
@@ -773,6 +791,213 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       expect(findLocalWranglerSqliteFile(tmpRoot)).toBe(realDbPath);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+
+    // Contact email detection must handle both plain mailto: and Cloudflare Email Obfuscation
+    expect(decodeCloudflareEmailHex('204f5053604558414d504c450e434f4d')).toBe('ops@example.com');
+    expect(hasAboutContactEmailInHtml('<a href="mailto:ops@example.com">ops@example.com</a>')).toBe(true);
+    expect(
+      hasAboutContactEmailInHtml(
+        '<a href="/cdn-cgi/l/email-protection#204f5053604558414d504c450e434f4d"><span class="__cf_email__" data-cfemail="204f5053604558414d504c450e434f4d">[email&#160;protected]</span></a>',
+      ),
+    ).toBe(true);
+    expect(hasAboutContactEmailInHtml('<span data-cfemail="deadbeef">not-an-email</span>')).toBe(false);
+    expect(hasAboutContactEmailInHtml('<p>추후 안내되는 공식 이메일 채널</p>')).toBe(false);
+  });
+
+  it('evaluates 4-gate AdSense Go/No-Go maturation criteria, /about prose scope, and CLI recording', () => {
+    // 1. /about core tools probe must inspect editorial-prose body, not global nav links
+    const navOnlyAboutHtml = `<html><body>
+      <header><nav><a href="/tools/us-stock-tax">계산기</a><a href="/investor-life">투자 인생</a></nav></header>
+      <article><div class="editorial-prose"><p>밸류체인 리서치만 안내하는 기존 소개글입니다.</p></div></article>
+    </body></html>`;
+    expect(hasAboutCoreToolsCoverage(navOnlyAboutHtml)).toBe(false);
+
+    const updatedAboutHtml = `<html><body>
+      <header><nav><a href="/tools">도구</a></nav></header>
+      <article><div class="editorial-prose">
+        <p><a href="/tools/us-stock-tax">해외주식 양도소득세 계산기</a>와 <a href="/investor-life">투자 인생 시뮬레이션</a>을 운영합니다.</p>
+      </div></article>
+    </body></html>`;
+    expect(hasAboutCoreToolsCoverage(updatedAboutHtml)).toBe(true);
+
+    const guardOk = makePassingEngineeringGuard();
+    const baseSlugs = Array.from({ length: 25 }, (_, i) => `base-post-${i + 1}`);
+    const baseAudits = baseSlugs.map((slug) =>
+      makePublishedAudit(slug, { publishedAt: '2026-12-20T09:00:00Z' }),
+    );
+    const fullLayer1Probe = makeProdProbe({
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+      publishedSlugs: baseSlugs,
+      publishedAudits: baseAudits,
+    });
+    const fullLeading = computeLeadingScore({ prodProbe: fullLayer1Probe, engineeringGuard: guardOk });
+    expect(fullLeading.totalScore).toBe(100);
+
+    const earlyLag = computeLaggingScore({
+      analytics: makeAnalytics({
+        impressions: 35,
+        clicks: 1,
+        activePages: Array.from({ length: 10 }, (_, i) => ({
+          key: `https://roundfolio.net/p-${i}`,
+          impressions: 3,
+          clicks: 0,
+          ctr: 0,
+          position: 15,
+        })),
+        krUsers: 3,
+        organicEngaged: 2,
+        customEvents: 8,
+      }),
+      days: 28,
+      publishedAudits: baseAudits,
+    });
+
+    // 2. Baseline state right after trust audit: 1/4 NO-GO (only gate_trust_and_layer1 passes)
+    const stateDay1 = {
+      ...createDefaultMaturationState(),
+      siteQueryIndexedUrls: 10,
+      siteQueryCheckedAt: '2026-12-21',
+      trustAudit: { aboutUpdated: true, missingSourceUrlsFilled: true },
+    };
+    const day1Eval = evaluateAdsenseMaturation({
+      state: stateDay1,
+      leading: fullLeading,
+      lagging: earlyLag,
+      engineeringGuard: guardOk,
+      prodProbe: fullLayer1Probe,
+    });
+    expect(day1Eval.verdict).toBe('NO-GO');
+    expect(day1Eval.passedCount).toBe(1);
+    expect(day1Eval.gates.find((g) => g.id === 'gate_trust_and_layer1')?.passed).toBe(true);
+    expect(day1Eval.gates.find((g) => g.id === 'gate_google_indexed')?.passed).toBe(false);
+    expect(day1Eval.gates.find((g) => g.id === 'gate_sustained_cadence')?.passed).toBe(false);
+    expect(day1Eval.gates.find((g) => g.id === 'gate_early_traction')?.passed).toBe(false);
+
+    // 3. Anti-Goodhart cadence check: 4 new articles dumped on ONE single day fails >=3 distinct dates
+    const sameDayNewSlugs = ['new-1', 'new-2', 'new-3', 'new-4'];
+    const sameDayProbe = makeProdProbe({
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+      publishedSlugs: [...baseSlugs, ...sameDayNewSlugs],
+      publishedAudits: [
+        ...baseAudits,
+        ...sameDayNewSlugs.map((slug) => makePublishedAudit(slug, { publishedAt: '2026-12-22T09:00:00Z' })),
+      ],
+    });
+    const sameDayEval = evaluateAdsenseMaturation({
+      state: stateDay1,
+      leading: computeLeadingScore({ prodProbe: sameDayProbe, engineeringGuard: guardOk }),
+      lagging: earlyLag,
+      engineeringGuard: guardOk,
+      prodProbe: sameDayProbe,
+    });
+    expect(sameDayEval.gates.find((g) => g.id === 'gate_sustained_cadence')?.passed).toBe(false);
+
+    // 4. All 4 gates met -> GO (4/4)
+    const spreadNewAudits = [
+      makePublishedAudit('new-1', { publishedAt: '2026-12-22T09:00:00Z' }),
+      makePublishedAudit('new-2', { publishedAt: '2026-12-25T09:00:00Z' }),
+      makePublishedAudit('new-3', { publishedAt: '2026-12-29T09:00:00Z' }),
+      makePublishedAudit('new-4', { publishedAt: '2027-01-02T09:00:00Z' }),
+    ];
+    const goProbe = makeProdProbe({
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+      publishedSlugs: [...baseSlugs, 'new-1', 'new-2', 'new-3', 'new-4'],
+      publishedAudits: [...baseAudits, ...spreadNewAudits],
+    });
+    const goLag = computeLaggingScore({
+      analytics: makeAnalytics({
+        impressions: 145,
+        clicks: 6,
+        activePages: Array.from({ length: 18 }, (_, i) => ({
+          key: `https://roundfolio.net/briefings/p-${i}`,
+          impressions: 8,
+          clicks: 0,
+          ctr: 0,
+          position: 12,
+        })),
+        krUsers: 24,
+        organicEngaged: 14,
+        customEvents: 30,
+      }),
+      days: 28,
+      publishedAudits: goProbe.publishedAudits,
+    });
+    const goEval = evaluateAdsenseMaturation({
+      state: { ...stateDay1, siteQueryIndexedUrls: 22, siteQueryCheckedAt: '2027-01-04' },
+      leading: computeLeadingScore({ prodProbe: goProbe, engineeringGuard: guardOk }),
+      lagging: goLag,
+      engineeringGuard: guardOk,
+      prodProbe: goProbe,
+    });
+    expect(goEval.verdict).toBe('GO');
+    expect(goEval.passedCount).toBe(4);
+
+    // 5. CLI flag parsing + state persistence in temp dir
+    const parsedMat = parseGrowthCliArgs([
+      '--record-maturation',
+      '--indexed-urls',
+      '22',
+      '--gsc-batch',
+      'day1',
+      '--naver-submitted',
+      '--share-note',
+      '지인 카톡방 양도세 계산기 공유',
+      '--about-updated',
+      '--sources-filled',
+    ]);
+    expect(parsedMat).toMatchObject({
+      recordMaturation: true,
+      indexedUrls: 22,
+      gscBatch: 'day1',
+      naverSubmitted: true,
+      shareNote: '지인 카톡방 양도세 계산기 공유',
+      aboutUpdated: true,
+      sourcesFilled: true,
+    });
+    expect(() => parseGrowthCliArgs(['--record-maturation', '--indexed-urls', 'abc'])).toThrow(
+      /Invalid --indexed-urls/,
+    );
+    expect(() => parseGrowthCliArgs(['--record-maturation', '--indexed-urls', '-3'])).toThrow(
+      /Invalid --indexed-urls/,
+    );
+
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'round-maturation-'));
+    try {
+      const firstRec = recordMaturationUpdate(tmpRepo, {
+        indexedUrls: 22,
+        gscBatch: 'day1',
+        naverSubmitted: true,
+        shareNote: '양도세 계산기 공유',
+        aboutUpdated: true,
+        sourcesFilled: true,
+        nowDate: '2026-12-21',
+      });
+      expect(firstRec.state.siteQueryIndexedUrls).toBe(22);
+      expect(firstRec.state.siteQueryCheckedAt).toBe('2026-12-21');
+      expect(firstRec.state.naverSubmittedAt).toBe('2026-12-21');
+      expect(firstRec.state.gscSubmittedBatches).toEqual(['2026-12-21: day1']);
+      expect(firstRec.state.naturalShareLogs).toEqual(['2026-12-21: 양도세 계산기 공유']);
+      expect(firstRec.state.trustAudit).toEqual({
+        aboutUpdated: true,
+        missingSourceUrlsFilled: true,
+      });
+
+      // Repeat identical batch should not duplicate
+      recordMaturationUpdate(tmpRepo, { gscBatch: 'day1', nowDate: '2026-12-21' });
+      const reloaded = loadMaturationState(tmpRepo);
+      expect(reloaded.gscSubmittedBatches).toEqual(['2026-12-21: day1']);
+    } finally {
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
     }
   });
 });

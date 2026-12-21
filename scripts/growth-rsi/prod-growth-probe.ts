@@ -27,7 +27,7 @@ const STATIC_LASTMOD_ROUTES = [
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-const MAX_BRIEFING_AUDITS = 30;
+const MAX_BRIEFING_AUDITS = 50;
 const BRIEFING_AUDIT_CONCURRENCY = 3;
 
 export interface CollectProdGrowthProbeOptions {
@@ -96,6 +96,46 @@ async function safeFetch(
   } catch {
     return null;
   }
+}
+
+export function decodeCloudflareEmailHex(hex: string): string | null {
+  const clean = hex.trim();
+  if (clean.length < 6 || clean.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(clean)) return null;
+  const key = Number.parseInt(clean.slice(0, 2), 16);
+  if (!Number.isFinite(key)) return null;
+  let out = '';
+  for (let i = 2; i < clean.length; i += 2) {
+    const byte = Number.parseInt(clean.slice(i, i + 2), 16);
+    out += String.fromCharCode(byte ^ key);
+  }
+  return out;
+}
+
+export function hasAboutContactEmailInHtml(aboutHtml: string): boolean {
+  if (!aboutHtml) return false;
+  if (/href=["']mailto:[^"'\s]+@[^"'\s]+\.[^"'\s]+["']/i.test(aboutHtml)) return true;
+  for (const m of aboutHtml.matchAll(/data-cfemail=["']([0-9a-f]{6,})["']/gi)) {
+    const decoded = decodeCloudflareEmailHex(m[1] ?? '');
+    if (decoded && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(decoded.trim())) return true;
+  }
+  for (const m of aboutHtml.matchAll(/href=["']\/cdn-cgi\/l\/email-protection#([0-9a-f]{6,})["']/gi)) {
+    const decoded = decodeCloudflareEmailHex(m[1] ?? '');
+    if (decoded && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(decoded.trim())) return true;
+  }
+  return false;
+}
+
+export function hasAboutCoreToolsCoverage(aboutHtml: string): boolean {
+  if (!aboutHtml) return false;
+  const hasProseMarker = aboutHtml.includes('class="editorial-prose"');
+  const scope = hasProseMarker
+    ? extractDivInnerHtmlByMarker(aboutHtml, 'class="editorial-prose"')
+    : aboutHtml;
+  const coversCalculator =
+    /\/tools\/(?:us-stock-tax|tax-saving-accounts)\b/i.test(scope) || scope.includes('계산기');
+  const coversInvestorLife =
+    /\/investor-life\b/i.test(scope) || scope.includes('투자 인생');
+  return coversCalculator && coversInvestorLife;
 }
 
 export function extractPublishedSlugsFromSitemap(sitemapXml: string): string[] {
@@ -323,6 +363,7 @@ export function createOfflineProdProbe(prodUrl: string): ProdGrowthProbeResult {
     rssHasLastBuildDate: false,
     robotsOk: false,
     aboutHasMailto: false,
+    aboutCoversCoreTools: false,
     privacyOk: false,
     hasNaverMeta: false,
     hasAdsenseMeta: false,
@@ -469,7 +510,8 @@ export async function collectProdGrowthProbe(
     rssOk,
     rssHasLastBuildDate,
     robotsOk,
-    aboutHasMailto: /href="mailto:[^"]+@[^"]+"/i.test(aboutHtml),
+    aboutHasMailto: hasAboutContactEmailInHtml(aboutHtml),
+    aboutCoversCoreTools: hasAboutCoreToolsCoverage(aboutHtml),
     privacyOk: Boolean(privacyRoute?.ok),
     hasNaverMeta: /name="naver-site-verification"/i.test(homeHtml),
     hasAdsenseMeta: /name="google-adsense-account"/i.test(homeHtml),
