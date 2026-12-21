@@ -2627,4 +2627,130 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
       'alpha_one',
     );
   });
+
+  it('prevents runtime value-import cycles across apps/web/src and verifies built client chunks initialize without TDZ ReferenceErrors', async () => {
+    // 1. Static runtime value-import DAG check across all apps/web/src TS/TSX modules
+    const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+    const walkTsFiles = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...walkTsFiles(fullPath));
+        } else if (/\.(?:ts|tsx|mjs|js)$/.test(entry.name)) {
+          out.push(fullPath);
+        }
+      }
+      return out;
+    };
+
+    const allFiles = walkTsFiles(srcRoot);
+    const adj = new Map<string, string[]>();
+    for (const filePath of allFiles) {
+      const src = fs.readFileSync(filePath, 'utf-8');
+      const sf = ts.createSourceFile(
+        filePath,
+        src,
+        ts.ScriptTarget.Latest,
+        false,
+        filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+      const deps: string[] = [];
+      for (const stmt of sf.statements) {
+        let spec: string | null = null;
+        if (ts.isImportDeclaration(stmt)) {
+          if (stmt.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+          const nb = stmt.importClause?.namedBindings;
+          if (
+            stmt.importClause &&
+            !stmt.importClause.name &&
+            nb &&
+            ts.isNamedImports(nb) &&
+            nb.elements.length > 0 &&
+            nb.elements.every((el) => el.isTypeOnly)
+          ) {
+            continue;
+          }
+          if (ts.isStringLiteral(stmt.moduleSpecifier)) spec = stmt.moduleSpecifier.text;
+        } else if (ts.isExportDeclaration(stmt)) {
+          if (stmt.isTypeOnly) continue;
+          if (
+            stmt.exportClause &&
+            ts.isNamedExports(stmt.exportClause) &&
+            stmt.exportClause.elements.length > 0 &&
+            stmt.exportClause.elements.every((el) => el.isTypeOnly)
+          ) {
+            continue;
+          }
+          if (stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+            spec = stmt.moduleSpecifier.text;
+          }
+        }
+        if (!spec || !spec.startsWith('.')) continue;
+        const base = path.resolve(path.dirname(filePath), spec);
+        const candidates = [
+          base,
+          base.replace(/\.js$/, '.ts'),
+          base.replace(/\.js$/, '.tsx'),
+          `${base}.ts`,
+          `${base}.tsx`,
+          path.join(base, 'index.ts'),
+        ];
+        const found = candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile());
+        if (found) deps.push(found);
+      }
+      adj.set(filePath, [...new Set(deps)]);
+    }
+
+    const visited = new Set<string>();
+    const onStack = new Set<string>();
+    const stackPath: string[] = [];
+    const cycles: string[] = [];
+    const dfs = (node: string) => {
+      visited.add(node);
+      onStack.add(node);
+      stackPath.push(node);
+      for (const next of adj.get(node) ?? []) {
+        if (!visited.has(next)) {
+          dfs(next);
+        } else if (onStack.has(next)) {
+          const cycleNodes = stackPath
+            .slice(stackPath.indexOf(next))
+            .concat(next)
+            .map((p) => path.relative(srcRoot, p).replace(/\\/g, '/'));
+          cycles.push(cycleNodes.join(' -> '));
+        }
+      }
+      stackPath.pop();
+      onStack.delete(node);
+    };
+    for (const filePath of allFiles) {
+      if (!visited.has(filePath)) dfs(filePath);
+    }
+    expect(cycles, `Found runtime import cycles:\n${cycles.join('\n')}`).toEqual([]);
+
+    // 2. Built client chunks (when dist/_astro is present) must evaluate cleanly without TDZ ReferenceErrors
+    const distAstroDir = fileURLToPath(new URL('../dist/_astro', import.meta.url));
+    if (fs.existsSync(distAstroDir)) {
+      const builtChunks = fs
+        .readdirSync(distAstroDir)
+        .filter((f) => f.endsWith('.js') && !f.startsWith('event-packs.'))
+        .sort();
+      expect(builtChunks.some((f) => f.startsWith('InvestorLifeSim.'))).toBe(true);
+      expect(builtChunks.some((f) => f.startsWith('investor-life-birth.'))).toBe(true);
+      const initErrors: string[] = [];
+      for (const chunkFile of builtChunks) {
+        try {
+          const mod = await import(/* @vite-ignore */ pathToFileURL(path.join(distAstroDir, chunkFile)).href);
+          if (chunkFile.startsWith('InvestorLifeSim.')) {
+            expect(typeof mod.InvestorLifeSim).toBe('function');
+          }
+        } catch (err) {
+          const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+          initErrors.push(`${chunkFile} -> ${message}`);
+        }
+      }
+      expect(initErrors, `Built client chunk init failures:\n${initErrors.join('\n')}`).toEqual([]);
+    }
+  }, 30_000);
 });

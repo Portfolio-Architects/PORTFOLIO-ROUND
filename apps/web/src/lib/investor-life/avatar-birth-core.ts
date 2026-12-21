@@ -1,4 +1,9 @@
-import { deriveSeedAvatar, sanitizeAvatarCustomization } from './avatar-catalog.js';
+import {
+  deriveSeedAvatar,
+  sanitizeAvatarCustomization,
+  UNIFORM_BABY_FACE,
+  UNIFORM_BABY_HAIR,
+} from './avatar-catalog.js';
 import { hashBirthUint } from './birth-backdrop.js';
 import type {
   AvatarPortraitSpec,
@@ -8,9 +13,7 @@ import type {
 } from './diorama-types.js';
 import type {
   AvatarCustomization,
-  AvatarFaceDetailId,
   AvatarGenderId,
-  AvatarHairId,
   CareerId,
   DioramaAgeStage,
   DioramaMoodKind,
@@ -18,8 +21,7 @@ import type {
   LifeSimState,
 } from './types.js';
 
-export const UNIFORM_BABY_HAIR: AvatarHairId = 'short';
-export const UNIFORM_BABY_FACE: AvatarFaceDetailId = 'none';
+export { UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR };
 
 export function deriveAgeStageCore(age: number, bioAugmentLevel = 0): DioramaAgeStage {
   if (bioAugmentLevel > 0 || age >= 100) return 'bio_longevity';

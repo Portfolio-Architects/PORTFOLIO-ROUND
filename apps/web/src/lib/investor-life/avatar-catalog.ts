@@ -1,4 +1,3 @@
-import { UNIFORM_BABY_FACE, UNIFORM_BABY_HAIR } from './avatar-birth-core.js';
 import { hashBirthUint as hashUint } from './birth-backdrop.js';
 import type {
   AvatarCustomization,
@@ -68,6 +67,9 @@ export const FEMALE_FACE_DETAIL_OPTIONS = FACE_CAT.fOpts;
 
 export const AVATAR_HAIR_TONE_IDS: readonly AvatarHairToneId[] = ['jet', 'espresso', 'chestnut', 'ash'] as const;
 export const AVATAR_EYE_STYLE_IDS: readonly AvatarEyeStyleId[] = ['gentle', 'sharp', 'cheerful', 'calm'] as const;
+
+export const UNIFORM_BABY_HAIR: AvatarHairId = 'short';
+export const UNIFORM_BABY_FACE: AvatarFaceDetailId = 'none';
 
 export const DEFAULT_AVATAR_CUSTOMIZATION: Readonly<AvatarCustomization> = {
   gender: 'male',
