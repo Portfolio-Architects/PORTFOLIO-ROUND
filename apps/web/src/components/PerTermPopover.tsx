@@ -21,20 +21,20 @@ export interface PerTermDefinition {
 
 export const PER_TERM_DEFINITIONS: readonly PerTermDefinition[] = [
   {
-    key: 'fwd',
-    code: 'FWD',
-    description: '향후 1년 예상 실적 기준 PER',
-  },
-  {
     key: 'ttm',
     code: 'TTM',
     description: '최근 12개월 실제 실적 기준 PER',
   },
+  {
+    key: 'fwd',
+    code: 'FWD',
+    description: '향후 1년 예상 실적 기준 PER',
+  },
 ] as const;
 
 const DEFINITION_BY_KEY: Readonly<Record<PerTermKey, PerTermDefinition>> = {
-  fwd: PER_TERM_DEFINITIONS[0]!,
-  ttm: PER_TERM_DEFINITIONS[1]!,
+  ttm: PER_TERM_DEFINITIONS[0]!,
+  fwd: PER_TERM_DEFINITIONS[1]!,
 };
 
 interface ActivePerPopoverState {

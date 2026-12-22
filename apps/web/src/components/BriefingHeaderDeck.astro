@@ -49,7 +49,7 @@ function thesisColorVar(status: ThesisStatus): string {
 ---
 
 <header
-  class={`border-b border-[var(--border-ink)] ${hasSourceStrip && !hasThreeStepSummary ? 'pb-4' : 'pb-7'}`}
+  class={`border-b border-[var(--border-ink)] ${hasThreeStepSummary ? 'pb-0' : hasSourceStrip ? 'pb-4' : 'pb-7'}`}
 >
   <div class="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-2 text-xs leading-[1.4]">
     {sector && (
@@ -228,10 +228,11 @@ function thesisColorVar(status: ThesisStatus): string {
   {hasThreeStepSummary && (
     <div
       data-testid="three-step-summary"
-      class="mt-6 grid gap-3.5 md:grid-cols-3"
+      data-flush-bottom="true"
+      class="mt-6 round-hairline-grid-3"
     >
       {briefing.surfaceNews && (
-        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+        <div class="px-1 py-4 md:px-4.5 md:py-5">
           <div class="text-xs font-bold text-[var(--ink-secondary)]">1단계 표면 뉴스</div>
           <p
             data-editable-field="surfaceNews"
@@ -242,7 +243,7 @@ function thesisColorVar(status: ThesisStatus): string {
         </div>
       )}
       {briefing.hiddenMechanism && (
-        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+        <div class="px-1 py-4 md:px-4.5 md:py-5">
           <div class="text-xs font-bold text-[var(--sector-cobalt)]">2단계 이면 원인</div>
           <p
             data-editable-field="hiddenMechanism"
@@ -253,7 +254,7 @@ function thesisColorVar(status: ThesisStatus): string {
         </div>
       )}
       {briefing.secondOrderImpact && (
-        <div class="rounded-2xl bg-[var(--surface-recessed)] p-4.5">
+        <div class="px-1 py-4 md:px-4.5 md:py-5">
           <div class="text-xs font-bold text-[var(--semantic-benefit)]">3단계 2차 영향</div>
           <p
             data-editable-field="secondOrderImpact"

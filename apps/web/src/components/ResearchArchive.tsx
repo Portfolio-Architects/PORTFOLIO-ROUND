@@ -63,6 +63,7 @@ function ResearchCard({
   shelfTopic,
   compact,
   enableCompanyPages,
+  colSide,
   onSelectQuery,
 }: {
   item: UnifiedFeedItem;
@@ -70,6 +71,7 @@ function ResearchCard({
   shelfTopic?: ResearchTopicDefinition | null;
   compact: boolean;
   enableCompanyPages: boolean;
+  colSide?: 'left' | 'right';
   onSelectQuery: (term: string) => void;
 }) {
   const href = itemHref(item);
@@ -92,7 +94,8 @@ function ResearchCard({
     <article
       data-research-card={item.slug}
       data-sector-code={item.sectorCode}
-      className="flex h-full flex-col justify-between border-b border-[var(--border-hairline)] py-5"
+      data-grid-col={colSide}
+      className="round-hairline-cell flex h-full flex-col justify-between px-2 py-5 sm:p-5 md:p-6"
     >
       <div>
         {/* Top Meta Line */}
@@ -382,8 +385,8 @@ export function ResearchArchive({
             <div className="space-y-10 pt-2">
               {view.shelves.map((shelf, idx) => (
                 <Fragment key={shelf.topic.id}>
-                  <section data-research-shelf={shelf.topic.id} className="space-y-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
+                  <section data-research-shelf={shelf.topic.id}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                         <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
                           {shelf.topic.label}
@@ -418,8 +421,8 @@ export function ResearchArchive({
                       </a>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-                      {shelf.items.map((item) => (
+                    <div className="round-hairline-grid-2" data-flush-top="true">
+                      {shelf.items.map((item, itemIdx) => (
                         <ResearchCard
                           key={`${item.kind}:${item.id}`}
                           item={item}
@@ -427,6 +430,7 @@ export function ResearchArchive({
                           shelfTopic={shelf.topic}
                           compact={true}
                           enableCompanyPages={enableCompanyPages}
+                          colSide={shelf.items.length > 1 ? (itemIdx % 2 === 0 ? 'left' : 'right') : undefined}
                           onSelectQuery={(term) => setQuery(term)}
                         />
                       ))}
@@ -445,8 +449,8 @@ export function ResearchArchive({
               ))}
 
               {view.otherItems.length > 0 && (
-                <section data-research-shelf="other" className="space-y-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
+                <section data-research-shelf="other">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
                     <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
                       기타
                     </h2>
@@ -455,8 +459,8 @@ export function ResearchArchive({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-                    {view.otherItems.map((item) => (
+                  <div className="round-hairline-grid-2" data-flush-top="true">
+                    {view.otherItems.map((item, itemIdx) => (
                       <ResearchCard
                         key={`${item.kind}:${item.id}`}
                         item={item}
@@ -464,6 +468,7 @@ export function ResearchArchive({
                         shelfTopic={null}
                         compact={true}
                         enableCompanyPages={enableCompanyPages}
+                        colSide={view.otherItems.length > 1 ? (itemIdx % 2 === 0 ? 'left' : 'right') : undefined}
                         onSelectQuery={(term) => setQuery(term)}
                       />
                     ))}
@@ -549,13 +554,13 @@ export function ResearchArchive({
               <button
                 type="button"
                 onClick={handleReset}
-                className="mt-4 inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
+                className="mt-4 inline-flex items-center rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
               >
                 주제별 모아보기로 돌아가기
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+            <div className="round-hairline-grid-2">
               {view.focusedItems.map((item, idx) => (
                 <Fragment key={`${item.kind}:${item.id}`}>
                   <ResearchCard
@@ -564,10 +569,11 @@ export function ResearchArchive({
                     shelfTopic={null}
                     compact={false}
                     enableCompanyPages={enableCompanyPages}
+                    colSide={view.focusedItems.length > 1 ? (idx % 2 === 0 ? 'left' : 'right') : undefined}
                     onSelectQuery={(term) => setQuery(term)}
                   />
                   {canRenderInlineAd && (idx + 1) % 4 === 0 && idx < view.focusedItems.length - 1 && (
-                    <div className="md:col-span-2">
+                    <div data-grid-span="full" className="py-1">
                       <AdSlotInline
                         enabled={adConfig.enabled}
                         label={adConfig.label}

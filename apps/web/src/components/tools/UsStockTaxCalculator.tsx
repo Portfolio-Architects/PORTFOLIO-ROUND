@@ -334,7 +334,7 @@ export function UsStockTaxCalculator({
       <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
         {/* Mode Switcher */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-          <div className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
+          <div className="inline-flex flex-wrap rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
             {INPUT_MODE_TABS.map((tab) => (
               <button
                 key={tab.value}

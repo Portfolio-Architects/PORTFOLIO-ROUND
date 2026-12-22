@@ -188,7 +188,7 @@ export function TaxSavingAdvancedAndBars({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[var(--ink-primary)]">수령 방식</span>
-              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-0.5">
+              <div className="inline-flex rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-0.5">
                 {(
                   [
                     {
@@ -321,7 +321,7 @@ export function TaxSavingAdvancedAndBars({
                   setSelectedStrategy(item.strategyCode);
                   onRecordNextCompletion({ selectedStrategy: item.strategyCode });
                 }}
-                className={`w-full rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                className={`w-full rounded-[6px] border p-3.5 text-left transition-colors duration-150 ${
                   isSelected
                     ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]'
                     : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:border-[var(--border-strong)]'

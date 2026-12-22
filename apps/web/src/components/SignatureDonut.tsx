@@ -29,6 +29,7 @@ import {
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
 } from '../lib/sector-flow-shared.js';
+import { SignatureDonutLegend } from './SignatureDonutLegend.tsx';
 import { SignatureDonutSummary } from './SignatureDonutSummary.tsx';
 
 interface SignatureDonutProps {
@@ -191,7 +192,7 @@ export function SignatureDonut({
 
   const valuationSummary = sectorFlow?.valuationSummary ?? null;
   const primaryValuationAvg =
-    valuationSummary?.avgForwardPe ?? valuationSummary?.avgTrailingPe ?? null;
+    valuationSummary?.avgTrailingPe ?? valuationSummary?.avgForwardPe ?? null;
 
   // Build 9 S&P Select Sector SPDR rows sorted by dollar volume (flow) or primary PER (per)
   const rankedRows = useMemo(
@@ -241,7 +242,7 @@ export function SignatureDonut({
   const bubbleLayout = useMemo(() => {
     if (isPerMode) {
       const inputs = rankedRows.map((row) => {
-        const pe = row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
+        const pe = row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null;
         return {
           id: row.ticker,
           weight: hasValuation ? Math.max(1, pe ?? primaryValuationAvg ?? 15) : 1,
@@ -261,7 +262,7 @@ export function SignatureDonut({
 
   const ringCirc = 2 * Math.PI * BUBBLE_FOCUS_RING_RADIUS;
   const activePrimaryPe =
-    activeRow?.valuation?.forwardPe ?? activeRow?.valuation?.trailingPe ?? null;
+    activeRow?.valuation?.trailingPe ?? activeRow?.valuation?.forwardPe ?? null;
   const activeSharePct = isPerMode
     ? activePrimaryPe !== null && maxPrimaryPe > 0
       ? Math.max(0, Math.min(100, (activePrimaryPe / maxPrimaryPe) * 100))
@@ -307,7 +308,7 @@ export function SignatureDonut({
       className="@container"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
-      <div className="mb-4 border-b border-[var(--border-ink)] pb-3.5">
+      <div className="mb-4 border-b border-[var(--border-strong)] pb-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
@@ -386,8 +387,8 @@ export function SignatureDonut({
             <button
               type="button"
               data-view-btn="per"
-              title="9개 미국 섹터 ETF FWD·TTM PER 비교"
-              aria-label="9개 미국 섹터 ETF FWD·TTM PER 비교"
+              title="9개 미국 섹터 ETF TTM·FWD PER 비교"
+              aria-label="9개 미국 섹터 ETF TTM·FWD PER 비교"
               aria-pressed={isPerMode}
               onClick={() => {
                 if (!isPerMode) onShareEngage?.('switch_per');
@@ -405,9 +406,9 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Interactive Outer Focus Ring */}
-      <div className="flex flex-col items-center">
-        <div className="relative mx-auto aspect-square w-full max-w-[348px]">
+      {/* Row 2: Circular Frame Bubble Lens + Wide-Viewport Side Legend (activates at container >= 600px) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[600px]:grid-cols-[minmax(290px,336px)_minmax(0,1fr)] @[600px]:gap-6">
+        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[600px]:mx-0">
           <svg
             viewBox={`0 0 ${BUBBLE_LENS_SIZE} ${BUBBLE_LENS_SIZE}`}
             className="h-full w-full overflow-visible"
@@ -462,14 +463,14 @@ export function SignatureDonut({
               const isDimmed = activeTicker !== null && !isFocused;
 
               const rowPrimaryPe =
-                row.valuation?.forwardPe ?? row.valuation?.trailingPe ?? null;
+                row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null;
               const rowPrimaryPeDisplay =
-                row.valuation?.forwardPeDisplay ?? row.valuation?.trailingPeDisplay ?? '--';
+                row.valuation?.trailingPeDisplay ?? row.valuation?.forwardPeDisplay ?? '--';
               const rowSubPeLabel =
-                row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined
-                  ? formatValuationBubbleSubLabel(row.valuation?.trailingPe)
-                  : row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined
-                    ? 'TTM'
+                row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined
+                  ? formatValuationBubbleSubLabel(row.valuation?.forwardPe)
+                  : row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined
+                    ? 'FWD'
                     : null;
 
               const hasBubbleData = isPerMode ? hasValuation : hasLiveFlow;
@@ -503,11 +504,11 @@ export function SignatureDonut({
               const subY = node.r >= 35 ? 16.5 : 14.5;
 
               const peSummaryParts: string[] = [];
-              if (row.valuation?.forwardPeDisplay) {
-                peSummaryParts.push(`FWD PER ${row.valuation.forwardPeDisplay}`);
-              }
               if (row.valuation?.trailingPeDisplay) {
                 peSummaryParts.push(`TTM PER ${row.valuation.trailingPeDisplay}`);
+              }
+              if (row.valuation?.forwardPeDisplay) {
+                peSummaryParts.push(`FWD PER ${row.valuation.forwardPeDisplay}`);
               }
               const peSummaryText = peSummaryParts.join(', ');
 
@@ -647,6 +648,19 @@ export function SignatureDonut({
             })}
           </svg>
         </div>
+
+        <SignatureDonutLegend
+          viewMode={viewMode}
+          hasLiveFlow={hasLiveFlow}
+          hasValuation={hasValuation}
+          rankedRows={rankedRows}
+          maxPrimaryPe={maxPrimaryPe}
+          selectedTicker={selectedTicker}
+          hoveredTicker={hoveredTicker}
+          formatVolume={formatVolumeForDisplay}
+          onSetHoveredTicker={setHoveredTicker}
+          onToggleRow={handleToggleRow}
+        />
       </div>
 
       <SignatureDonutSummary

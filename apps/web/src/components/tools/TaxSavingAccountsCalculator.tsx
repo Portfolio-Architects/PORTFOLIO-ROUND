@@ -265,7 +265,7 @@ export function TaxSavingAccountsCalculator({
         <div
           role="group"
           aria-label="대표 투자 프리셋"
-          className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
+          className="grid grid-cols-3 gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
         >
           {ACCOUNT_PRESETS.map((preset) => {
             const isSelected = activePreset === preset.id;
@@ -276,7 +276,7 @@ export function TaxSavingAccountsCalculator({
                 data-testid={`preset-${preset.id}`}
                 aria-pressed={isSelected}
                 onClick={() => applyPreset(preset.id)}
-                className={`cursor-pointer truncate rounded-lg px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
                   isSelected
                     ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                     : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -292,7 +292,7 @@ export function TaxSavingAccountsCalculator({
         <div
           data-testid="vs-hero-summary"
           aria-live="polite"
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
+          className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] font-medium text-[var(--ink-muted)] tabular-num">
             <span>
@@ -419,7 +419,7 @@ export function TaxSavingAccountsCalculator({
                     setSalaryBracket(bracket);
                     recordNextCompletion({ salaryBracket: bracket });
                   }}
-                  className={`cursor-pointer truncate rounded-lg border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:px-2 sm:text-xs sm:tracking-normal ${
+                  className={`cursor-pointer truncate rounded-[4px] border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:px-2 sm:text-xs sm:tracking-normal ${
                     active
                       ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -463,7 +463,7 @@ export function TaxSavingAccountsCalculator({
               <div
                 data-testid="monthly-overflow-note"
                 role="status"
-                className="mt-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-3 py-2 text-[11.5px] leading-[1.45] tabular-num"
+                className="mt-1.5 rounded-[4px] border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-3 py-2 text-[11.5px] leading-[1.45] tabular-num"
               >
                 <div className="flex items-center gap-1.5">
                   <span

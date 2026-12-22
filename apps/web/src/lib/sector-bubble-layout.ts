@@ -151,11 +151,11 @@ export function valuationStrokeColor(
   return 'var(--brand-coral)';
 }
 
-export function formatValuationBubbleSubLabel(trailingPe: number | null | undefined): string | null {
-  if (typeof trailingPe !== 'number' || !Number.isFinite(trailingPe) || trailingPe <= 0) {
+export function formatValuationBubbleSubLabel(forwardPe: number | null | undefined): string | null {
+  if (typeof forwardPe !== 'number' || !Number.isFinite(forwardPe) || forwardPe <= 0) {
     return null;
   }
-  return `TTM ${(Math.round(trailingPe * 10) / 10).toFixed(1)}`;
+  return `FWD ${(Math.round(forwardPe * 10) / 10).toFixed(1)}`;
 }
 
 export function formatBubbleSectorLabel(label: string, r: number): string {
@@ -366,11 +366,11 @@ export function buildRankedSectorRows(params: {
 
   const resolvePrimaryPe = (val: SectorValuationData | null): number | null => {
     if (!val) return null;
-    if (typeof val.forwardPe === 'number' && Number.isFinite(val.forwardPe) && val.forwardPe > 0) {
-      return val.forwardPe;
-    }
     if (typeof val.trailingPe === 'number' && Number.isFinite(val.trailingPe) && val.trailingPe > 0) {
       return val.trailingPe;
+    }
+    if (typeof val.forwardPe === 'number' && Number.isFinite(val.forwardPe) && val.forwardPe > 0) {
+      return val.forwardPe;
     }
     return null;
   };
@@ -444,13 +444,13 @@ export function findSectorPeExtremes(
 
   for (const row of rankedRows) {
     if (!row) continue;
-    const fwd = row.valuation?.forwardPe;
     const trl = row.valuation?.trailingPe;
+    const fwd = row.valuation?.forwardPe;
     const pe =
-      typeof fwd === 'number' && Number.isFinite(fwd) && fwd > 0
-        ? fwd
-        : typeof trl === 'number' && Number.isFinite(trl) && trl > 0
-          ? trl
+      typeof trl === 'number' && Number.isFinite(trl) && trl > 0
+        ? trl
+        : typeof fwd === 'number' && Number.isFinite(fwd) && fwd > 0
+          ? fwd
           : null;
     if (pe === null) continue;
     if (pe < lowVal) {

@@ -279,4 +279,42 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(toolsSectionIdx).toBeGreaterThan(-1);
     expect(lifeSectionIdx).toBeGreaterThan(toolsSectionIdx);
   });
+
+  it('enforces warm-stone 3-tier hairline tokens, continuous 1px grids, and zero rounded-2xl regressions on public reading/navigation surfaces', () => {
+    const globalCss = fs.readFileSync(path.join(WEB_SRC_DIR, 'styles', 'global.css'), 'utf8');
+    expect(globalCss).toContain('--border-hairline: #d8d3c6;');
+    expect(globalCss).toContain('--border-strong: #bbb4a5;');
+    expect(globalCss).toContain('--border-ink: #787268;');
+    expect(globalCss).toContain('--border-hairline: #2e2b27;');
+    expect(globalCss).toContain('--border-strong: #46423c;');
+    expect(globalCss).toContain('--border-ink: #6f6960;');
+    expect(globalCss).toContain('.round-hairline-grid-2');
+    expect(globalCss).toContain('.round-hairline-grid-3');
+    expect(globalCss).toContain('.round-hairline-cell');
+    expect(globalCss).toMatch(/\.round-anchor-card\s*\{[^}]*border:\s*1px solid var\(--border-strong\);[^}]*border-radius:\s*6px;/s);
+
+    const readingAndNavFiles = [
+      path.join('pages', 'index.astro'),
+      path.join('pages', 'research.astro'),
+      path.join('components', 'ResearchArchive.tsx'),
+      path.join('components', 'BriefingHeaderDeck.astro'),
+      path.join('components', 'BriefingTocSidebar.astro'),
+      path.join('components', 'BriefingSupplementalSections.astro'),
+      path.join('pages', 'briefings', '[slug].astro'),
+      path.join('pages', 'tools', 'index.astro'),
+      path.join('components', 'tools', 'ToolCompletionStrip.astro'),
+      path.join('pages', 'about.astro'),
+    ];
+    for (const rel of readingAndNavFiles) {
+      const src = fs.readFileSync(path.join(WEB_SRC_DIR, rel), 'utf8');
+      expect(src, `${rel} must use 1px continuous hairline surfaces instead of rounded-2xl`).not.toContain('rounded-2xl');
+    }
+
+    const tocSidebar = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BriefingTocSidebar.astro'),
+      'utf8',
+    );
+    expect(tocSidebar).toContain('round-toc-rail');
+    expect(tocSidebar).not.toContain('round-anchor-card');
+  });
 });

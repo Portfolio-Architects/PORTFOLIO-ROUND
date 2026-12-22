@@ -98,7 +98,7 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
     expect(resolveValuationBubbleTone(14.65, avg)).toBe('dn2');
     expect(resolveValuationBubbleTone(9.99, avg)).toBe('dn3');
     expect(resolveValuationBubbleTone(null, avg)).toBe('flat');
-    expect(formatValuationBubbleSubLabel(25.46)).toBe('TTM 25.5');
+    expect(formatValuationBubbleSubLabel(25.46)).toBe('FWD 25.5');
     expect(formatValuationBubbleSubLabel(null)).toBeNull();
 
     const perWeights = [22.91, 22.5, 20.96, 18.18, 17.49, 16.3, 14.65, 14.0, 9.99];
@@ -201,7 +201,7 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
     const peExtremes = findSectorPeExtremes(perRows, true);
     expect(peExtremes.highestPeRow?.ticker).toBe('XLK');
     expect(peExtremes.lowestPeRow?.ticker).toBe('XLE');
-    expect(peExtremes.maxPrimaryPe).toBe(28.5);
+    expect(peExtremes.maxPrimaryPe).toBe(30.5);
   });
 
   it('hardens bubble layout options and NaN forwardPe/volume sorting (RSI Cycle 43)', () => {

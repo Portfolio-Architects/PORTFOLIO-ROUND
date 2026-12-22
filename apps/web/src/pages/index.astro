@@ -183,11 +183,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </a>
     </div>
 
-    <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+    <div class="mt-5 round-hairline-grid-2">
       <a
         href="/tools/us-stock-tax"
         data-testid="home-tool-card-us-stock-tax"
-        class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
+        class="round-hairline-cell group block px-2 py-5 sm:p-6"
       >
         <div class="flex items-baseline justify-between gap-2">
           <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
@@ -203,7 +203,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       <a
         href="/tools/tax-saving-accounts"
         data-testid="home-tool-card-tax-saving-accounts"
-        class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-6"
+        class="round-hairline-cell group block px-2 py-5 sm:p-6"
       >
         <div class="flex items-baseline justify-between gap-2">
           <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
@@ -218,17 +218,17 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </div>
   </section>
 
-  <!-- Secondary Compact Entry for /investor-life (4th Nav Tab, Below Calculators) -->
+  <!-- Secondary Compact Entry for /investor-life (4th Nav Tab, Flush Below Calculators Grid) -->
   <section
     data-testid="home-investor-life-section"
     data-red-day={investorLifeHospitality.isRedDay ? 'true' : 'false'}
     aria-label={INVESTOR_LIFE_CARD_META.title}
-    class="mt-8 border-t border-[var(--border-hairline)] pt-6 sm:mt-10 sm:pt-7"
+    class="border-b border-[var(--border-hairline)]"
   >
     <a
       href="/investor-life"
       data-testid="home-open-investor-life"
-      class="group flex flex-col gap-2 rounded-2xl bg-[var(--surface-recessed)] p-4 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5"
+      class="round-hairline-cell group flex flex-col gap-2 px-2 py-4.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5"
     >
       <div class="min-w-0 max-w-[66ch]">
         <h2 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)] sm:text-[16.5px]">

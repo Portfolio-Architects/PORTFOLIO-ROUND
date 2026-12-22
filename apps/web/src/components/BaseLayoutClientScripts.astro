@@ -215,20 +215,68 @@
       });
     });
 
-    // Mobile & tablet sticky masthead compact collapse on scroll (with hysteresis to prevent jitter)
+    // Mobile & tablet sticky masthead compact collapse on scroll (zero-shift height+margin lockstep & hysteresis)
     var mastheadEl = document.querySelector('[data-site-masthead]');
-    if (mastheadEl) {
+    var mastheadInnerEl = mastheadEl ? mastheadEl.querySelector('[data-masthead-inner]') : null;
+    if (mastheadEl && mastheadInnerEl) {
       var compactMq = window.matchMedia ? window.matchMedia('(max-width: 1023.98px)') : null;
       var isCompact = false;
       var mastheadRaf = 0;
+      var measuredWidth = 0;
+      var measuredDelta = 0;
+      var needsRemeasure = false;
+
+      var clearMastheadVars = function () {
+        mastheadEl.style.removeProperty('--masthead-expanded-h');
+        mastheadEl.style.removeProperty('--masthead-compact-h');
+        mastheadEl.style.removeProperty('--masthead-collapse-delta');
+        measuredWidth = 0;
+        measuredDelta = 0;
+        needsRemeasure = false;
+      };
+
+      var measureMastheadMetrics = function () {
+        var vw = window.innerWidth || 0;
+        if (!needsRemeasure && measuredWidth === vw && measuredWidth > 0) return;
+        // Measure natural expanded & compact inner heights synchronously without visible paint flicker
+        var prevCompact = isCompact;
+        mastheadEl.setAttribute('data-masthead-measuring', 'true');
+        mastheadEl.style.removeProperty('--masthead-expanded-h');
+        mastheadEl.style.removeProperty('--masthead-compact-h');
+        mastheadEl.style.removeProperty('--masthead-collapse-delta');
+        mastheadEl.removeAttribute('data-compact');
+        var expandedH = mastheadInnerEl.getBoundingClientRect().height;
+        mastheadEl.setAttribute('data-compact', 'true');
+        var compactH = mastheadInnerEl.getBoundingClientRect().height;
+        if (!prevCompact) {
+          mastheadEl.removeAttribute('data-compact');
+        }
+        var delta = Math.max(0, expandedH - compactH);
+        if (delta > 0.5) {
+          mastheadEl.style.setProperty('--masthead-expanded-h', expandedH.toFixed(2) + 'px');
+          mastheadEl.style.setProperty('--masthead-compact-h', compactH.toFixed(2) + 'px');
+          mastheadEl.style.setProperty('--masthead-collapse-delta', delta.toFixed(2) + 'px');
+        }
+        measuredWidth = vw;
+        measuredDelta = delta;
+        needsRemeasure = false;
+        void mastheadEl.offsetHeight;
+        mastheadEl.removeAttribute('data-masthead-measuring');
+      };
 
       var setCompact = function (next) {
         if (next === isCompact) return;
+        if (next && (!compactMq || compactMq.matches)) {
+          measureMastheadMetrics();
+        }
         isCompact = next;
         if (isCompact) {
           mastheadEl.setAttribute('data-compact', 'true');
         } else {
           mastheadEl.removeAttribute('data-compact');
+          if (needsRemeasure) {
+            clearMastheadVars();
+          }
         }
       };
 
@@ -236,16 +284,21 @@
         mastheadRaf = 0;
         if (compactMq && !compactMq.matches) {
           setCompact(false);
+          clearMastheadVars();
           return;
         }
         var y = window.scrollY || window.pageYOffset || 0;
         if (!isCompact) {
           var scrollable = document.documentElement.scrollHeight - window.innerHeight;
-          if (y >= 64 && scrollable >= 180) {
+          if (y >= 72 && scrollable >= 180) {
             setCompact(true);
           }
-        } else if (y <= 12) {
-          setCompact(false);
+        } else {
+          // Stay below <main>'s 24px top padding so expanding never covers first content heading
+          var expandThreshold = Math.max(14, Math.min(20, Math.round(measuredDelta * 0.6) || 18));
+          if (y <= expandThreshold) {
+            setCompact(false);
+          }
         }
       };
 
@@ -260,7 +313,23 @@
       };
 
       window.addEventListener('scroll', scheduleMastheadSync, { passive: true });
-      window.addEventListener('resize', scheduleMastheadSync, { passive: true });
+      window.addEventListener(
+        'resize',
+        function () {
+          if (window.innerWidth !== measuredWidth) {
+            clearMastheadVars();
+          }
+          scheduleMastheadSync();
+        },
+        { passive: true },
+      );
+      window.addEventListener('round:market-pulse', function () {
+        if (!isCompact) {
+          clearMastheadVars();
+        } else {
+          needsRemeasure = true;
+        }
+      });
       syncMastheadCompact();
     }
   })();

@@ -1096,18 +1096,18 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
     await expect(page.getByTestId('sector-focus-ring')).toBeAttached();
 
-    // 1D default: KPI shows 21.3조원 ($15.22B × 1,400 KRW/USD) + sector average PER; #1 ranked bubble is XLK
+    // 1D default: KPI shows 21.3조원 ($15.22B × 1,400 KRW/USD) + sector average PER (TTM first, FWD second); #1 ranked bubble is XLK
     await expect(page.getByTestId('donut-center-value')).toHaveText('21.3조원');
-    await expect(page.getByTestId('sector-valuation-avg')).toContainText('FWD PER 17.4배 · TTM 21.1배');
+    await expect(page.getByTestId('sector-valuation-avg')).toContainText('TTM PER 21.1배 · FWD 17.4배');
 
-    // Dotted-underline FWD trigger opens the PER glossary popover cleanly and closes on Escape
-    const flowFwdTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="fwd"]');
-    await flowFwdTrigger.click();
+    // Dotted-underline TTM trigger opens the PER glossary popover cleanly and closes on Escape
+    const flowTtmTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="ttm"]');
+    await flowTtmTrigger.click();
     const perPopover = page.getByTestId('per-term-popover');
     await expect(perPopover).toBeVisible();
-    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'fwd');
-    await expect(perPopover).toContainText('향후 1년 예상 실적 기준 PER');
+    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'ttm');
     await expect(perPopover).toContainText('최근 12개월 실제 실적 기준 PER');
+    await expect(perPopover).toContainText('향후 1년 예상 실적 기준 PER');
     await page.keyboard.press('Escape');
     await expect(perPopover).toHaveCount(0);
 
@@ -1127,11 +1127,11 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       'XLV',
     );
 
-    // Clicking XLK updates KPI readout to 19.9조 ($14.2B × 1,400), displays forward & trailing PER, fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
+    // Clicking XLK updates KPI readout to 19.9조 ($14.2B × 1,400), displays trailing & forward PER, fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
     await page.locator('[data-donut-ticker="XLK"]').click();
     await expect(page.getByTestId('donut-center-value')).toHaveText('19.9조');
-    await expect(page.getByTestId('sector-valuation-detail')).toContainText('FWD PER 18.2배');
-    await expect(page.getByTestId('sector-valuation-detail')).toContainText('TTM 25.5배');
+    await expect(page.getByTestId('sector-valuation-detail')).toContainText('TTM PER 25.5배');
+    await expect(page.getByTestId('sector-valuation-detail')).toContainText('FWD 18.2배');
     await expect(page.getByTestId('sector-focus-ring')).toHaveAttribute('data-focus-share', '19.1');
     expect(page.url()).toContain('sector=semiconductor_ai');
     const kpiHeightFlowActive = await page
@@ -1139,45 +1139,45 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       .evaluate((el) => el.getBoundingClientRect().height);
     expect(Math.abs(kpiHeightFlowActive - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
 
-    // Switch to PER view tab -> shows 9 sectors sorted by Forward PER with both forward & trailing inside bubbles + min/max/avg stats
+    // Switch to PER view tab -> shows 9 sectors sorted by Trailing (TTM) PER with TTM primary & FWD sub inside bubbles + min/max/avg stats
     await page.locator('[data-view-btn="per"]').click();
     await expect(page.locator('[data-view-btn="per"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-period-btn="1w"]')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
       'data-donut-ticker',
-      'XLI',
+      'XLV',
     );
-    await expect(page.locator('[data-donut-ticker="XLK"]')).toContainText('18.2배');
-    await expect(page.locator('[data-donut-ticker="XLK"]')).toContainText('TTM 25.5');
+    await expect(page.locator('[data-donut-ticker="XLK"]')).toContainText('25.5배');
+    await expect(page.locator('[data-donut-ticker="XLK"]')).toContainText('FWD 18.2');
     await expect(page.locator('[data-donut-ticker="XLE"]')).toHaveAttribute('data-bubble-tone', 'dn3');
-    await expect(page.locator('[data-donut-ticker="XLI"]')).toHaveAttribute('data-bubble-tone', 'up3');
+    await expect(page.locator('[data-donut-ticker="XLV"]')).toHaveAttribute('data-bubble-tone', 'up3');
     await expect(page.locator('[data-flow-stat="low-pe"]')).toContainText('에너지');
-    await expect(page.locator('[data-flow-stat="low-pe"]')).toContainText('FWD 10.0 · TTM 12.9');
-    await expect(page.locator('[data-flow-stat="high-pe"]')).toContainText('산업·방산');
-    await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('FWD 17.4배');
+    await expect(page.locator('[data-flow-stat="low-pe"]')).toContainText('TTM 12.9 · FWD 10.0');
+    await expect(page.locator('[data-flow-stat="high-pe"]')).toContainText('바이오·헬스');
     await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('TTM 21.1배');
+    await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('FWD 17.4배');
 
-    // Clear selection in PER mode -> KPI shows 9-sector average Forward & Trailing PER with zero layout shift
+    // Clear selection in PER mode -> KPI shows 9-sector average TTM & FWD PER with zero layout shift
     await page.getByRole('button', { name: '전체 보기' }).click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('17.4배');
-    await expect(page.getByTestId('sector-valuation-avg')).toContainText('TTM 평균 21.1배');
+    await expect(page.getByTestId('donut-center-value')).toHaveText('21.1배');
+    await expect(page.getByTestId('sector-valuation-avg')).toContainText('FWD 평균 17.4배');
     const kpiHeightPerDefault = await page
       .getByTestId('sector-flow-kpi')
       .evaluate((el) => el.getBoundingClientRect().height);
     expect(Math.abs(kpiHeightPerDefault - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
 
-    // Clicking TTM trigger in PER mode opens popover highlighting TTM and toggles closed on second click
-    const perTtmTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="ttm"]');
-    await perTtmTrigger.click();
+    // Clicking FWD trigger in PER mode opens popover highlighting FWD and toggles closed on second click
+    const perFwdTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="fwd"]');
+    await perFwdTrigger.click();
     await expect(perPopover).toBeVisible();
-    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'ttm');
-    await perTtmTrigger.click();
+    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'fwd');
+    await perFwdTrigger.click();
     await expect(perPopover).toHaveCount(0);
 
     // Clicking Lowest PER stat cell filters feed to power_energy
     await page.locator('[data-flow-stat="low-pe"]').click();
     expect(page.url()).toContain('sector=power_energy');
-    await expect(page.getByTestId('donut-center-value')).toHaveText('10.0배');
+    await expect(page.getByTestId('donut-center-value')).toHaveText('12.9배');
 
     // Verify zero JetBrains Mono on Hangul inside SignatureDonut
     const monoHangul = await page.evaluate(() => {

@@ -120,11 +120,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         계산기 전체 보기
       </a>
     </div>
-    <div class="mt-4 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] md:grid-cols-3 md:divide-x md:divide-y-0">
+    <div class="mt-5 round-hairline-grid-3">
       {INTERACTIVE_HUB_CARDS.map((hub) => (
         <a
           href={hub.href}
-          class="group block py-4 transition-colors duration-150 md:px-5 md:first:pl-0 md:last:pr-0"
+          class="round-hairline-cell group block px-2 py-4.5 md:p-5"
         >
           <div class="flex items-baseline justify-between gap-2">
             <h3 class="font-editorial-serif break-keep text-[15px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">

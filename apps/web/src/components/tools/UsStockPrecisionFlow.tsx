@@ -176,7 +176,7 @@ export function UsStockPrecisionFlow({
               value={usdKrwDraft}
               onChange={(e) => onChangeFxDraft(e.target.value)}
               onBlur={onBlurFxDraft}
-              className="font-mono-num w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
+              className="font-mono-num w-24 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
             />
             <span className="text-xs text-[var(--ink-muted)]">원</span>
           </div>
@@ -191,7 +191,7 @@ export function UsStockPrecisionFlow({
               <div
                 key={lot.id}
                 data-testid="precision-lot-row"
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5"
+                className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5"
               >
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                   <div className="sm:col-span-4">
@@ -208,7 +208,7 @@ export function UsStockPrecisionFlow({
                           e.target.value as PrecisionAccountType,
                         )
                       }
-                      className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                      className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
                     >
                       <option value="self_overseas">본인 해외 (22%)</option>
                       <option value="spouse_overseas">배우자 해외 (22%)</option>
@@ -224,7 +224,7 @@ export function UsStockPrecisionFlow({
                       type="text"
                       value={lot.ticker}
                       onChange={(e) => handleUpdateLot(lot.id, 'ticker', e.target.value)}
-                      className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold uppercase text-[var(--ink-primary)]"
+                      className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold uppercase text-[var(--ink-primary)]"
                     />
                   </div>
 
@@ -266,7 +266,7 @@ export function UsStockPrecisionFlow({
                             handleLotNumericChange(lot.id, col.field, e.target.value)
                           }
                           onBlur={() => handleLotNumericBlur(lot.id, col.field)}
-                          className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
+                          className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
                         />
                       </div>
                     ))}
@@ -311,7 +311,7 @@ export function UsStockPrecisionFlow({
             type="button"
             data-testid="add-lot-btn"
             onClick={handleAddLot}
-            className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
+            className="rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
           >
             + 매도 종목 추가
           </button>
@@ -371,7 +371,7 @@ export function UsStockPrecisionFlow({
           <h3 className="mb-2.5 text-xs font-bold text-[var(--ink-primary)]">
             계좌별 분리 정산 결과
           </h3>
-          <div className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)]">
+          <div className="divide-y divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)]">
             {[
               precisionResult.selfSummary,
               precisionResult.spouseSummary,
@@ -431,7 +431,7 @@ export function UsStockPrecisionFlow({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
             <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
               전략 미적용 시 예상 세금
             </div>
@@ -442,7 +442,7 @@ export function UsStockPrecisionFlow({
               {formatKrwKorean(precisionResult.naiveTaxKrw)}
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
             <div className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
               {precisionResult.requiresOneYearHold
                 ? '최종 예상 세금 (1년 보유 포함)'
@@ -455,7 +455,7 @@ export function UsStockPrecisionFlow({
               {formatKrwKorean(precisionResult.finalOptimizedTaxKrw)}
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
             <div className="text-[11.5px] font-semibold text-[var(--semantic-benefit)]">
               총 절세 방어 금액
             </div>

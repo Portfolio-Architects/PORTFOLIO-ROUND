@@ -243,11 +243,11 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
         {researchTopic ? `${researchTopic.label} 전체 보기` : '리서치 전체 보기'}
       </a>
     </div>
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="round-hairline-grid-2">
       {briefing.relatedBriefings.map((rel) => (
         <a
           href={`/briefings/${encodeURIComponent(rel.slug)}`}
-          class="group rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
+          class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
         >
           <div class="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <span class="truncate font-medium text-[var(--ink-secondary)]">
@@ -549,12 +549,12 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
         계산기 전체 보기
       </a>
     </div>
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="round-hairline-grid-2">
       {contextualHubs.map((hub) => (
         <a
           href={hub.href}
           data-contextual-hub={hub.id}
-          class="group block rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
+          class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
         >
           <div class="flex items-baseline justify-between gap-2">
             <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">

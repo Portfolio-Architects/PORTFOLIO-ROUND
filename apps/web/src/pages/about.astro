@@ -55,7 +55,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
 
     <div class="editorial-prose" set:html={html} />
 
-    <section class="rounded-2xl bg-[var(--surface-recessed)] p-5 text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:p-6">
+    <section class="border-t border-[var(--border-strong)] pt-6 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
       <h2 class="font-editorial-serif text-[16.5px] font-bold text-[var(--ink-primary)]">문의 및 정정 요청</h2>
       {contactEmail ? (
         <p class="mt-2">

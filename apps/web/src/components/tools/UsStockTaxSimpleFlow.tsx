@@ -276,7 +276,7 @@ export function UsStockTaxSimpleFlow({
               value={grossGainDraft}
               onChange={(e) => onChangeGrossGainDraft(e.target.value)}
               onBlur={onBlurGrossGainDraft}
-              className="font-mono-num w-28 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-32"
+              className="font-mono-num w-28 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-32"
             />
             <span className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]">만 원</span>
           </div>
@@ -302,7 +302,7 @@ export function UsStockTaxSimpleFlow({
           </span>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4">
+        <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4">
           <dl className="space-y-2 text-[13px] tabular-num">
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[var(--ink-secondary)]">올해 매도 차익</dt>
@@ -379,7 +379,7 @@ export function UsStockTaxSimpleFlow({
         {/* Game-like Remaining Tax Gauge Bar */}
         <div
           data-testid="tax-defense-gauge"
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
+          className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -491,7 +491,7 @@ export function UsStockTaxSimpleFlow({
             {enableTlh && (
               <div
                 data-testid="tlh-loss-editor"
-                className="mb-3 space-y-2 rounded-lg bg-[var(--surface-canvas)] p-3"
+                className="mb-3 space-y-2 rounded-[4px] bg-[var(--surface-canvas)] p-3"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <label
@@ -525,7 +525,7 @@ export function UsStockTaxSimpleFlow({
                     value={harvestableLossDraft}
                     onChange={(e) => onChangeLossDraft(e.target.value)}
                     onBlur={onBlurLossDraft}
-                    className="font-mono-num w-28 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-32"
+                    className="font-mono-num w-28 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-32"
                   />
                   <span className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]">
                     만 원
@@ -608,7 +608,7 @@ export function UsStockTaxSimpleFlow({
                 </div>
 
                 {showGiftValueEditor && (
-                  <div className="mt-2.5 space-y-1.5 rounded-lg bg-[var(--surface-canvas)] p-3">
+                  <div className="mt-2.5 space-y-1.5 rounded-[4px] bg-[var(--surface-canvas)] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor="gift-market-value-input"
@@ -633,7 +633,7 @@ export function UsStockTaxSimpleFlow({
                         value={giftMarketDraft ?? String(defaultGiftMarketMan)}
                         onChange={(e) => onChangeGiftMarketDraft(e.target.value)}
                         onBlur={onBlurGiftMarketDraft}
-                        className="font-mono-num w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                        className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
                       />
                       <span className="shrink-0 text-xs text-[var(--ink-secondary)]">만 원</span>
                     </div>

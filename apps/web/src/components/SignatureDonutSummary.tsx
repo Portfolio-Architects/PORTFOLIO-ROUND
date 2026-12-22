@@ -52,11 +52,11 @@ export interface SignatureDonutSummaryProps {
 
 function formatCompactPePair(valuation: SectorValuationData | null): string {
   if (!valuation) return '--';
-  const fwd = formatPeNumber(valuation.forwardPe);
   const trl = formatPeNumber(valuation.trailingPe);
-  if (fwd && trl) return `FWD ${fwd} · TTM ${trl}`;
-  if (fwd) return `FWD ${fwd}배`;
+  const fwd = formatPeNumber(valuation.forwardPe);
+  if (trl && fwd) return `TTM ${trl} · FWD ${fwd}`;
   if (trl) return `TTM ${trl}배`;
+  if (fwd) return `FWD ${fwd}배`;
   return '--';
 }
 
@@ -215,11 +215,11 @@ export function SignatureDonutSummary({
         <span
           className={`tabular-num flex flex-wrap items-baseline gap-x-1 text-[10.5px] font-bold leading-[1.3] @[400px]:text-[11px] ${toneClass}`}
         >
-          {fwdNum && trlNum ? (
+          {trlNum && fwdNum ? (
             <>
-              <span className="whitespace-nowrap">FWD {fwdNum}</span>{' '}
+              <span className="whitespace-nowrap">TTM {trlNum}</span>{' '}
               <span aria-hidden="true">·</span>{' '}
-              <span className="whitespace-nowrap">TTM {trlNum}</span>
+              <span className="whitespace-nowrap">FWD {fwdNum}</span>
             </>
           ) : (
             <span className="whitespace-nowrap">{pairText}</span>
@@ -320,10 +320,10 @@ export function SignatureDonutSummary({
   const renderKpiContent = () => {
     if (isPerMode) {
       if (activeRow) {
-        const fwd = activeRow.valuation?.forwardPeDisplay;
         const trl = activeRow.valuation?.trailingPeDisplay;
-        const primaryTerm = fwd ? 'fwd' : trl ? 'ttm' : null;
-        const primaryDisplay = fwd ?? trl ?? '--';
+        const fwd = activeRow.valuation?.forwardPeDisplay;
+        const primaryTerm = trl ? 'ttm' : fwd ? 'fwd' : null;
+        const primaryDisplay = trl ?? fwd ?? '--';
 
         return (
           <>
@@ -345,12 +345,12 @@ export function SignatureDonutSummary({
                     {primaryDisplay}
                   </span>
                 </span>
-                {fwd && trl && (
+                {trl && fwd && (
                   <span
                     data-testid="sector-valuation-detail"
                     className="tabular-num truncate text-[12px] font-semibold leading-[1.35] text-[var(--ink-secondary)]"
                   >
-                    <PerTermTrigger term="ttm" popover={perPopover} /> {trl}
+                    <PerTermTrigger term="fwd" popover={perPopover} /> {fwd}
                   </span>
                 )}
               </div>
@@ -386,8 +386,24 @@ export function SignatureDonutSummary({
 
       if (hasValuation && valuationSummary) {
         const primaryAvgDisplay =
-          valuationSummary.avgForwardPeDisplay ?? valuationSummary.avgTrailingPeDisplay ?? '--';
-        const primaryAvgTerm = valuationSummary.avgForwardPeDisplay ? 'fwd' : 'ttm';
+          valuationSummary.avgTrailingPeDisplay ?? valuationSummary.avgForwardPeDisplay ?? '--';
+        const primaryAvgTerm = valuationSummary.avgTrailingPeDisplay ? 'ttm' : 'fwd';
+        const primaryAvgVal = valuationSummary.avgTrailingPe ?? valuationSummary.avgForwardPe ?? null;
+        let belowCount = 0;
+        let aboveCount = 0;
+        if (primaryAvgVal !== null) {
+          for (const row of rankedRows) {
+            const pe = row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null;
+            if (typeof pe === 'number' && Number.isFinite(pe) && pe > 0) {
+              if (pe < primaryAvgVal) belowCount += 1;
+              else aboveCount += 1;
+            }
+          }
+        }
+        const displayBelowCount =
+          belowCount + aboveCount > 0 ? belowCount : valuationSummary.belowAvgCount;
+        const displayAboveCount =
+          belowCount + aboveCount > 0 ? aboveCount : valuationSummary.aboveAvgCount;
 
         return (
           <>
@@ -406,24 +422,24 @@ export function SignatureDonutSummary({
                   <PerTermTrigger term={primaryAvgTerm} popover={perPopover} />
                 </span>
               </span>
-              {valuationSummary.avgForwardPeDisplay && valuationSummary.avgTrailingPeDisplay && (
+              {valuationSummary.avgTrailingPeDisplay && valuationSummary.avgForwardPeDisplay && (
                 <span
                   data-testid="sector-valuation-avg"
                   className="tabular-num shrink-0 text-[12px] font-semibold leading-[1.35] text-[var(--ink-secondary)]"
                 >
-                  <PerTermTrigger term="ttm" popover={perPopover} /> 평균{' '}
-                  {valuationSummary.avgTrailingPeDisplay}
+                  <PerTermTrigger term="fwd" popover={perPopover} /> 평균{' '}
+                  {valuationSummary.avgForwardPeDisplay}
                 </span>
               )}
             </div>
             <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] font-semibold leading-none text-[var(--ink-muted)]">
               <span>
                 <span className="text-[var(--sector-cobalt)]">
-                  평균 미만 <span className="tabular-num">{valuationSummary.belowAvgCount}</span>
+                  평균 미만 <span className="tabular-num">{displayBelowCount}</span>
                 </span>
                 {' · '}
                 <span className="text-[var(--semantic-pressure)]">
-                  평균 이상 <span className="tabular-num">{valuationSummary.aboveAvgCount}</span>
+                  평균 이상 <span className="tabular-num">{displayAboveCount}</span>
                 </span>
               </span>
             </div>
@@ -466,8 +482,8 @@ export function SignatureDonutSummary({
       );
 
       if (hasActiveValuation && activeRow.valuation) {
-        const fwd = activeRow.valuation.forwardPeDisplay;
         const trl = activeRow.valuation.trailingPeDisplay;
+        const fwd = activeRow.valuation.forwardPeDisplay;
 
         return (
           <>
@@ -478,21 +494,21 @@ export function SignatureDonutSummary({
               className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[11.5px] leading-[1.35]"
             >
               <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-[var(--ink-muted)]">
-                {fwd && (
+                {trl && (
                   <span>
-                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
+                    <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
                     <strong className="tabular-num font-bold text-[var(--ink-primary)]">
-                      {fwd}
+                      {trl}
                     </strong>
                   </span>
                 )}
-                {fwd && trl && <span aria-hidden="true">·</span>}
-                {trl && (
+                {trl && fwd && <span aria-hidden="true">·</span>}
+                {fwd && (
                   <span>
-                    <PerTermTrigger term="ttm" popover={perPopover} />
-                    {fwd ? ' ' : ' PER '}
+                    <PerTermTrigger term="fwd" popover={perPopover} />
+                    {trl ? ' ' : ' PER '}
                     <strong className="tabular-num font-bold text-[var(--ink-primary)]">
-                      {trl}
+                      {fwd}
                     </strong>
                   </span>
                 )}
@@ -548,22 +564,22 @@ export function SignatureDonutSummary({
             >
               <span className="shrink-0 font-medium">섹터 평균</span>
               <span className="tabular-num truncate font-semibold text-[var(--ink-secondary)]">
-                {valuationSummary.avgForwardPeDisplay && valuationSummary.avgTrailingPeDisplay ? (
+                {valuationSummary.avgTrailingPeDisplay && valuationSummary.avgForwardPeDisplay ? (
                   <>
-                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
-                    {valuationSummary.avgForwardPeDisplay} ·{' '}
-                    <PerTermTrigger term="ttm" popover={perPopover} />{' '}
-                    {valuationSummary.avgTrailingPeDisplay}
-                  </>
-                ) : valuationSummary.avgForwardPeDisplay ? (
-                  <>
-                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
+                    <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
+                    {valuationSummary.avgTrailingPeDisplay} ·{' '}
+                    <PerTermTrigger term="fwd" popover={perPopover} />{' '}
                     {valuationSummary.avgForwardPeDisplay}
                   </>
-                ) : (
+                ) : valuationSummary.avgTrailingPeDisplay ? (
                   <>
                     <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
                     {valuationSummary.avgTrailingPeDisplay}
+                  </>
+                ) : (
+                  <>
+                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
+                    {valuationSummary.avgForwardPeDisplay}
                   </>
                 )}
               </span>
@@ -602,14 +618,14 @@ export function SignatureDonutSummary({
                   'avg-pe',
                   '섹터 평균',
                   hasAvgValuation && valuationSummary
-                    ? valuationSummary.avgForwardPeDisplay
-                      ? `FWD ${valuationSummary.avgForwardPeDisplay}`
-                      : `TTM ${valuationSummary.avgTrailingPeDisplay}`
+                    ? valuationSummary.avgTrailingPeDisplay
+                      ? `TTM ${valuationSummary.avgTrailingPeDisplay}`
+                      : `FWD ${valuationSummary.avgForwardPeDisplay}`
                     : null,
                   hasAvgValuation &&
-                    valuationSummary?.avgForwardPeDisplay &&
-                    valuationSummary?.avgTrailingPeDisplay
-                    ? `TTM ${valuationSummary.avgTrailingPeDisplay}`
+                    valuationSummary?.avgTrailingPeDisplay &&
+                    valuationSummary?.avgForwardPeDisplay
+                    ? `FWD ${valuationSummary.avgForwardPeDisplay}`
                     : null,
                   true,
                 )}

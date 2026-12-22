@@ -153,13 +153,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               리서치 전체 보기
             </a>
           </div>
-          <div class="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+          <div class="mt-4 round-hairline-grid-2">
             {relatedBriefings.map((item) => {
               const sector = sectorsByCode.get(item.sectorCode);
               return (
                 <a
                   href={`/briefings/${encodeURIComponent(item.slug)}`}
-                  class="group block border-b border-[var(--border-hairline)] py-4 transition-colors duration-150"
+                  class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
                 >
                   <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">
                     {sector && (

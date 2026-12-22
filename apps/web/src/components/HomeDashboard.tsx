@@ -261,8 +261,8 @@ export function HomeDashboard({
   };
 
   return (
-    /* Preserves 4.5:5.5 (9fr:11fr) desktop grid ratio starting at lg (1024px) for compact laptops & mobile bubble-first order */
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] lg:items-start lg:gap-7 xl:gap-9">
+    /* Matches reference 41:59 wide-monitor split (lg 44:56 -> xl 42:58 -> 2xl 41:59) so left column pairs bubble lens + side legend cleanly */
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,44fr)_minmax(0,56fr)] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:gap-9 2xl:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] 2xl:gap-10">
       {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
       <aside className="lg:sticky lg:top-16">
         <SignatureDonut
@@ -294,7 +294,7 @@ export function HomeDashboard({
         }}
         className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9"
       >
-        <section className="border-b border-[var(--border-ink)] pb-3.5">
+        <section className="border-b border-[var(--border-strong)] pb-3.5">
           {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}
           <div className="flex flex-wrap items-baseline justify-between gap-2.5">
             <h1 className="font-editorial-serif text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
@@ -408,7 +408,7 @@ export function HomeDashboard({
                 type="button"
                 data-testid="home-feed-load-more"
                 onClick={() => setVisibleLimit((prev) => prev + HOME_FEED_PAGE_SIZE)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--surface-recessed)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:bg-[var(--border-hairline)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--surface-content)]"
               >
                 <span>더 보기</span>
                 <span className="text-[11px] font-medium text-[var(--ink-muted)]">

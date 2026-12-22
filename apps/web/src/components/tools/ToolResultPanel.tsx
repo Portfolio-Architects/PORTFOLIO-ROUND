@@ -61,7 +61,7 @@ function gradeBadgeStyle(grade: ToolGrade): { bg: string; fg: string } {
 
 const RECORDED_DAY_PREFIX = 'round-tool-recorded-day-v1:';
 const SHARE_ACTION_BTN_CLASS =
-  'cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]';
+  'cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]';
 
 function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -496,7 +496,7 @@ export function ToolResultPanel({
             submitState === 'duplicate'
           }
           onClick={handleRecordRanking}
-          className="w-full cursor-pointer rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+          className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {submitState === 'submitting'
             ? '익명 통계 기록 중…'

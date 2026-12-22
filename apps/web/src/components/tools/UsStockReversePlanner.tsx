@@ -208,14 +208,14 @@ export function UsStockReversePlanner({
       <div
         role="group"
         aria-label="계산 상황 선택"
-        className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
+        className="grid grid-cols-2 gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
       >
         <button
           type="button"
           data-testid="reverse-intent-profit"
           aria-pressed={intent === 'profit_cap'}
           onClick={() => handleSelectIntent('profit_cap')}
-          className={`cursor-pointer rounded-lg px-2.5 py-2 text-center transition-colors duration-150 ${
+          className={`cursor-pointer rounded-[4px] px-2.5 py-2 text-center transition-colors duration-150 ${
             intent === 'profit_cap'
               ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -235,7 +235,7 @@ export function UsStockReversePlanner({
           data-testid="reverse-intent-loss"
           aria-pressed={intent === 'loss_offset'}
           onClick={() => handleSelectIntent('loss_offset')}
-          className={`cursor-pointer rounded-lg px-2.5 py-2 text-center transition-colors duration-150 ${
+          className={`cursor-pointer rounded-[4px] px-2.5 py-2 text-center transition-colors duration-150 ${
             intent === 'loss_offset'
               ? 'bg-[var(--ink-primary)] text-[var(--surface-content)]'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -256,7 +256,7 @@ export function UsStockReversePlanner({
       <div
         data-testid="reverse-hero-summary"
         aria-live="polite"
-        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 sm:p-5"
+        className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 sm:p-5"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11.5px] text-[var(--ink-muted)] tabular-num">
           <span>
@@ -463,7 +463,7 @@ export function UsStockReversePlanner({
             data-testid="reverse-limit-basic"
             aria-pressed={limitMode === 'basic_250m'}
             onClick={() => handleSelectLimitMode('basic_250m')}
-            className={`cursor-pointer rounded-lg border px-3 py-2 text-center text-xs transition-colors duration-150 ${
+            className={`cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 ${
               limitMode === 'basic_250m'
                 ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                 : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -476,7 +476,7 @@ export function UsStockReversePlanner({
             data-testid="reverse-limit-dependent"
             aria-pressed={limitMode === 'dependent_100m'}
             onClick={() => handleSelectLimitMode('dependent_100m')}
-            className={`cursor-pointer rounded-lg border px-3 py-2 text-center text-xs transition-colors duration-150 ${
+            className={`cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 ${
               limitMode === 'dependent_100m'
                 ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                 : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -497,7 +497,7 @@ export function UsStockReversePlanner({
             >
               {realizedSign === 'loss' ? '올해 이미 팔아서 잃은 돈' : '올해 이미 팔아서 번 돈'}
             </label>
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
+            <div className="inline-flex rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
               <button
                 type="button"
                 data-testid="reverse-realized-gain-btn"

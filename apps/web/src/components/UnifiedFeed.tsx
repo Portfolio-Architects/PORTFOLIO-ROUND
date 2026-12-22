@@ -102,7 +102,7 @@ function ReportCard({
             </a>
           </h3>
           {item.excerpt && (
-            <p className="mt-2.5 line-clamp-3 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+            <p className="mt-2.5 max-w-[72ch] line-clamp-3 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
               {item.excerpt}
             </p>
           )}
@@ -201,7 +201,7 @@ function ColumnCard({
               {item.title}
             </a>
           </h3>
-          <p className="mt-2.5 line-clamp-2 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
+          <p className="mt-2.5 max-w-[72ch] line-clamp-2 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
             {item.summary}
           </p>
         </div>

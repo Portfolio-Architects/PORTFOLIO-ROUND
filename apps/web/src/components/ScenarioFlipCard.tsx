@@ -519,10 +519,10 @@ export function ScenarioFlipCard({
         </div>
       )}
 
-      {/* Unified 3-Part Editorial Analysis Card (Base Scenario + Counter Scenario + Caution) */}
+      {/* Unified 3-Part Editorial Analysis Band (Base Scenario + Counter Scenario + Caution) */}
       <div
-        className={`overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] divide-y divide-[var(--border-hairline)] ${
-          showMarketChart || showConfidenceBar ? 'mt-1' : ''
+        className={`divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-transparent ${
+          showMarketChart || showConfidenceBar ? 'mt-2' : ''
         }`}
       >
         {(hasBase || hasCounter) && (
@@ -534,7 +534,7 @@ export function ScenarioFlipCard({
             {hasBase && (
               <div
                 data-scenario-panel="base"
-                className="px-4 py-4 sm:px-5 sm:py-4"
+                className="px-1 py-4 md:px-5 md:py-5"
               >
                 <div className="flex items-center gap-2">
                   <span
@@ -557,7 +557,7 @@ export function ScenarioFlipCard({
             {hasCounter && (
               <div
                 data-scenario-panel="counter"
-                className="px-4 py-4 sm:px-5 sm:py-4"
+                className="px-1 py-4 md:px-5 md:py-5"
               >
                 <div className="flex items-center gap-2">
                   <span
@@ -582,7 +582,7 @@ export function ScenarioFlipCard({
         {hasBias && (
           <div
             data-scenario-panel="caution"
-            className="px-4 py-4 sm:px-5 sm:py-4"
+            className="px-1 py-4 md:px-5 md:py-5"
           >
             <div className="flex items-center gap-2">
               <span
