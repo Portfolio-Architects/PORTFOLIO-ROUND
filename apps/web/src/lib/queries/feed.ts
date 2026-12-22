@@ -331,3 +331,54 @@ export async function fetchPublishedColumnFeedItems(db: DbClient): Promise<Colum
     companies: companiesByColumn.get(String(c.id)) ?? [],
   }));
 }
+
+export interface DraftBriefingSummaryItem {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  sectorCode: SectorCode;
+  updatedAt: string;
+  readableCharCount: number;
+  readingMinutes: number;
+}
+
+/**
+ * Fetches pending draft briefings strictly for authenticated editor views (/research).
+ * Never exposed to unauthenticated public feeds, sitemaps, or cached responses.
+ */
+export async function fetchDraftBriefingSummaries(
+  db: DbClient,
+  limit = 20,
+): Promise<DraftBriefingSummaryItem[]> {
+  const safeLimit = Number.isFinite(limit) ? Math.min(50, Math.max(1, Math.floor(limit))) : 20;
+  const res = await db
+    .prepare(`
+      SELECT id, slug, title, summary, sector_code, body_markdown, updated_at
+      FROM briefings
+      WHERE status = 'draft'
+      ORDER BY updated_at DESC, id DESC
+      LIMIT ?
+    `)
+    .bind(safeLimit)
+    .all<Record<string, unknown>>()
+    .catch(() => ({ results: [] as Record<string, unknown>[] }));
+
+  return (res.results ?? [])
+    .map((row) => {
+      const body = String(row.body_markdown ?? '');
+      const slug = String(row.slug ?? '').trim();
+      const readableCharCount = countReadableChars(body);
+      return {
+        id: String(row.id ?? ''),
+        slug,
+        title: String(row.title ?? ''),
+        summary: String(row.summary ?? ''),
+        sectorCode: normalizeSectorCode(row.sector_code),
+        updatedAt: String(row.updated_at ?? ''),
+        readableCharCount,
+        readingMinutes: estimateReadingMinutes(readableCharCount),
+      };
+    })
+    .filter((item) => item.slug.length > 0);
+}

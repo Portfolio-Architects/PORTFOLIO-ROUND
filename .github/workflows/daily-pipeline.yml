@@ -1,17 +1,16 @@
-name: Daily 2nd-Order Stock Radar Pipeline
+name: 2nd-Order Stock Radar Pipeline (Manual)
 
 on:
-  schedule:
-    # Once daily at 07:00 KST (after US close & before KRX open) -> 22:00 UTC previous day
-    # Generates top 2~3 research assistant drafts max (zero ghostwriting)
-    - cron: '0 22 * * *'
+  # Daily 07:00 KST cron disabled (2026-12-22): search-driven editorial curation is now primary,
+  # and unattended daily runs wrote 2,200+ filtered_out rows with 0 drafts produced.
+  # Trigger manually via Actions -> workflow_dispatch whenever scanning fresh RSS/SEC leads.
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run (skip pushing drafts to production D1)'
+        description: 'Dry run (skip pushing drafts/raw_items to production D1)'
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read

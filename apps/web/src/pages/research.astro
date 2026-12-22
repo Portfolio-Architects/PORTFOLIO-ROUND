@@ -13,9 +13,12 @@ import {
   getDbFromLocals,
   loadSiteContext,
   resolveSiteOrigin,
+  setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../lib/db.js';
+import { isRequestEditorAuthenticated } from '../lib/editor-auth.js';
 import {
+  fetchDraftBriefingSummaries,
   fetchPublishedColumnFeedItems,
   fetchUnifiedPublishedFeed,
   mergeUnifiedFeedItems,
@@ -24,10 +27,13 @@ import { INTERACTIVE_HUB_CARDS } from '../lib/seo/internal-links.js';
 import { buildCollectionPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
-const [{ texts, sectors }, baseFeedItems] = await Promise.all([
+const editorAuth = await isRequestEditorAuthenticated(Astro.request, Astro.url, Astro.locals);
+const [{ texts, sectors }, baseFeedItems, draftBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchUnifiedPublishedFeed(db, { includeColumns: false }),
+  editorAuth.authenticated ? fetchDraftBriefingSummaries(db, 20) : Promise.resolve([]),
 ]);
+const sectorLabelByCode = new Map(sectors.map((s) => [s.code, s.displayLabel]));
 
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 const enableColumnsTab = isFeatureEnabled(texts, 'features.enable_columns_tab');
@@ -67,7 +73,11 @@ const collectionJsonLd = buildCollectionPageJsonLd({
   ],
 });
 
-setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+if (editorAuth.authenticated) {
+  setNoStoreHeaders(Astro.response.headers);
+} else {
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+}
 ---
 
 <BaseLayout
@@ -84,6 +94,79 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   initialQuery={initialQuery}
   jsonLd={collectionJsonLd}
 >
+  {editorAuth.authenticated && (
+    <section
+      data-testid="editor-drafts-panel"
+      aria-label="작성 중인 초안"
+      class="mx-auto mb-8 w-full max-w-[1200px] border-y border-[var(--border-ink)] py-4"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="flex items-baseline gap-2">
+          <h2 class="font-editorial-serif text-[16px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+            작성 중인 초안
+          </h2>
+          <span class="text-xs font-semibold text-[var(--accent-ink)]">
+            <span class="font-mono-num">{draftBriefings.length}</span>편
+          </span>
+        </div>
+        <span class="text-[11px] text-[var(--ink-muted)]">
+          로그인된 에디터에게만 보이며 검색·캐시에서 차단됩니다
+        </span>
+      </div>
+
+      {draftBriefings.length === 0 ? (
+        <p class="mt-2.5 text-xs text-[var(--ink-secondary)]">
+          현재 대기 중인 초안이 없습니다.
+        </p>
+      ) : (
+        <ul class="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+          {draftBriefings.map((draft) => {
+            const draftHref = `/briefings/${encodeURIComponent(draft.slug)}`;
+            const draftEditHref = `${draftHref}?edit=1`;
+            const sectorLabel = sectorLabelByCode.get(draft.sectorCode) || '리서치';
+            const updatedLabel = draft.updatedAt ? draft.updatedAt.slice(0, 10).replace(/-/g, '.') : '';
+            return (
+              <li
+                data-draft-slug={draft.slug}
+                class="flex flex-col gap-2 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--ink-muted)]">
+                    <span class="font-semibold text-[var(--accent-ink)]">{sectorLabel}</span>
+                    <span>
+                      약 <span class="font-mono-num">{draft.readableCharCount.toLocaleString('ko-KR')}</span>자
+                    </span>
+                    {updatedLabel && <span class="font-mono-num">{updatedLabel}</span>}
+                  </div>
+                  <a
+                    href={draftHref}
+                    class="font-editorial-serif mt-1 block break-keep text-[15px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                  >
+                    {draft.title || draft.slug}
+                  </a>
+                </div>
+                <div class="flex shrink-0 items-center gap-3 text-xs font-semibold">
+                  <a
+                    href={draftHref}
+                    class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+                  >
+                    미리보기
+                  </a>
+                  <a
+                    href={draftEditHref}
+                    class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+                  >
+                    편집 열기
+                  </a>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  )}
+
   <ResearchArchive
     client:load
     initialItems={feedItems}

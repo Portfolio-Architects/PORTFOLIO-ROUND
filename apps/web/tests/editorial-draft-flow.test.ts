@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createEditorSessionToken } from '../src/lib/editor-auth.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchBriefingBySlug, fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
-import { fetchUnifiedPublishedFeed } from '../src/lib/queries/feed.js';
+import { fetchDraftBriefingSummaries, fetchUnifiedPublishedFeed } from '../src/lib/queries/feed.js';
 import { PATCH as EDITOR_BRIEFING_PATCH } from '../src/pages/api/editor/briefing.js';
 import { POST as EDITORIAL_DRAFT_POST } from '../src/pages/api/ingest/editorial-draft.js';
 import { GET as INGEST_STATE_GET } from '../src/pages/api/ingest/state.js';
@@ -473,5 +473,65 @@ describe('Web editorial draft ingestion, isolation & one-click publish flow', ()
     } finally {
       db.close();
     }
+  });
+
+  it('fetches draft summaries strictly for authenticated /research editor panel with no-store isolation', async () => {
+    const { ingestEditorialDraftIntoD1 } = await import('../src/lib/editorial-draft-ingest.js');
+    const db = createSeededTestD1();
+    try {
+      const older = await ingestEditorialDraftIntoD1(db, {
+        slug: 'research-panel-draft-older',
+        title: '이전 작성 초안',
+        bodyMarkdown: LONG_VALID_BODY,
+        sectorCode: 'other',
+        companyTags: [],
+      });
+      expect(older.action).toBe('inserted');
+      await db
+        .prepare("UPDATE briefings SET updated_at = '2026-12-21T08:00:00.000Z' WHERE slug = ?")
+        .bind('research-panel-draft-older')
+        .run();
+
+      const newer = await ingestEditorialDraftIntoD1(db, {
+        slug: 'research-panel-draft-newer',
+        title: '최근 작성 초안',
+        bodyMarkdown: `${LONG_VALID_BODY}\n\n추가 문단으로 길이를 늘렸다.`,
+        sectorCode: 'semiconductor_ai',
+        companyTags: [],
+      });
+      expect(newer.action).toBe('inserted');
+      await db
+        .prepare("UPDATE briefings SET updated_at = '2026-12-22T09:00:00.000Z' WHERE slug = ?")
+        .bind('research-panel-draft-newer')
+        .run();
+
+      const drafts = await fetchDraftBriefingSummaries(db, 10);
+      const inserted = drafts.filter((d) => d.slug.startsWith('research-panel-draft-'));
+      expect(inserted.map((d) => d.slug)).toEqual([
+        'research-panel-draft-newer',
+        'research-panel-draft-older',
+      ]);
+      expect(inserted[0]?.sectorCode).toBe('semiconductor_ai');
+      expect(inserted[0]?.readableCharCount).toBeGreaterThan(500);
+      expect(inserted[0]?.readingMinutes).toBeGreaterThanOrEqual(1);
+      // Must exclude published briefings from seed-local.sql
+      expect(drafts.some((d) => d.slug === 'dell-ai-server-margin-squeeze-memory-pricing-power')).toBe(false);
+
+      // Public feed must still exclude all drafts
+      const publicFeed = await fetchUnifiedPublishedFeed(db, { includeColumns: false });
+      expect(publicFeed.some((item) => item.slug.startsWith('research-panel-draft-'))).toBe(false);
+    } finally {
+      db.close();
+    }
+
+    // Static contract on /research: draft query & panel gated strictly behind editorAuth.authenticated + no-store
+    const researchSrc = fs.readFileSync(
+      path.resolve(__dirname, '../src/pages/research.astro'),
+      'utf-8',
+    );
+    expect(researchSrc).toContain('editorAuth.authenticated ? fetchDraftBriefingSummaries(db, 20) : Promise.resolve([])');
+    expect(researchSrc).toMatch(/if \(editorAuth\.authenticated\) \{\r?\n\s*setNoStoreHeaders\(Astro\.response\.headers\);/);
+    expect(researchSrc).toContain('{editorAuth.authenticated && (');
+    expect(researchSrc).toContain('data-testid="editor-drafts-panel"');
   });
 });
