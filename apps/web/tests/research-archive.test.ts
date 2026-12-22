@@ -287,4 +287,44 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     }
     expect(focusedGuideHtml).toContain('<a href="/research"');
   });
+
+  it('extracts featured companies appearing in >= 2 reports and renders crawlable quick-filter links', () => {
+    const withSharedStocks: BriefingFeedItem[] = [
+      ...sampleItems,
+      makeBriefing('13', 'mobility_battery', '현대차 토요타 하이브리드 실적 비교', {
+        companies: [
+          {
+            id: 'c-hyundai',
+            entityType: 'listed_stock',
+            market: 'KR',
+            ticker: '005380',
+            tvSymbol: 'KRX:005380',
+            nameKo: '현대차',
+            nameEn: 'Hyundai Motor',
+            impactDirection: 'benefit',
+          },
+        ],
+      }),
+    ];
+
+    const view = buildResearchArchiveView(withSharedStocks, { topic: null, query: '' });
+    expect(view.featuredCompanies).toEqual([
+      { id: 'c-hyundai', nameKo: '현대차', ticker: '005380', count: 2 },
+    ]);
+
+    const html = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: withSharedStocks,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+    expect(html).toContain('data-testid="research-company-quick-filters"');
+    expect(html).toContain('data-research-company="현대차"');
+    expect(html).toContain('href="/research?q=%ED%98%84%EB%8C%80%EC%B0%A8"');
+  });
 });

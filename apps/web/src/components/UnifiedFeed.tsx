@@ -20,6 +20,8 @@ interface UnifiedFeedProps {
   items: readonly UnifiedFeedItem[];
   sectorsByCode: Map<SectorCode, SectorRecord>;
   emptyStateText: string;
+  emptySectorLabel?: string | null;
+  fallbackItems?: readonly UnifiedFeedItem[];
   adConfig: {
     enabled: boolean;
     label: string;
@@ -230,6 +232,8 @@ export function UnifiedFeed({
   items,
   sectorsByCode,
   emptyStateText,
+  emptySectorLabel = null,
+  fallbackItems = [],
   adConfig,
   enableCompanyPages,
   enableMap,
@@ -243,9 +247,11 @@ export function UnifiedFeed({
     return (
       <div
         data-testid="feed-empty-state"
-        className="border-b border-[var(--border-hairline)] py-12 text-left"
+        className="border-b border-[var(--border-hairline)] py-10 text-left"
       >
-        <p className="text-sm leading-[1.7] text-[var(--ink-secondary)]">{emptyStateText}</p>
+        <p className="text-sm leading-[1.7] text-[var(--ink-secondary)]">
+          {emptySectorLabel ? `${emptySectorLabel} 섹터는 첫 리포트를 준비 중입니다.` : emptyStateText}
+        </p>
         {onResetFilters && (
           <button
             type="button"
@@ -254,6 +260,45 @@ export function UnifiedFeed({
           >
             필터 초기화
           </button>
+        )}
+        {fallbackItems.length > 0 && (
+          <div
+            data-testid="feed-empty-fallback"
+            className="mt-7 border-t border-[var(--border-hairline)] pt-5"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-xs font-bold text-[var(--ink-primary)]">최근 밸류체인 리포트</h2>
+              <a
+                href="/research"
+                className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+              >
+                리서치 전체 보기
+              </a>
+            </div>
+            <ul className="mt-2.5 divide-y divide-[var(--border-hairline)]">
+              {fallbackItems.map((fb) => {
+                const fbHref =
+                  fb.kind === 'column'
+                    ? `/columns/${encodeURIComponent(fb.slug)}`
+                    : `/briefings/${encodeURIComponent(fb.slug)}`;
+                return (
+                  <li key={`${fb.kind}-${fb.id}`} className="py-2.5">
+                    <a
+                      href={fbHref}
+                      className="group flex items-baseline justify-between gap-3 text-[13.5px] leading-[1.5]"
+                    >
+                      <span className="font-editorial-serif break-keep font-bold text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                        {fb.title}
+                      </span>
+                      <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">
+                        {formatKoreanDate(fb.publishedAt)}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </div>
     );

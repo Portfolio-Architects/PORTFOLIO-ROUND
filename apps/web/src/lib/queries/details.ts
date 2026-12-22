@@ -38,9 +38,16 @@ function parseOptionalClampedInt(
   return Math.min(max, Math.max(min, Math.round(num)));
 }
 import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl, type DbClient } from '../db.js';
-import { parseCompanyAliasesJson, type LinkableCompany } from '../company-autolink.js';
 import { rankRelatedBriefingsForArticle } from '../seo/internal-links.js';
+import {
+  fetchLinkableCompanies,
+  fetchPeerCompaniesForBriefings,
+  fetchSharedCompanyIdsByBriefing,
+  type CompanyPeerSummary,
+} from './company-links.js';
 import type { FeedCompanyChip } from './feed.js';
+
+export { fetchLinkableCompanies };
 
 export interface BriefingDetailCompanyEdge {
   edgeId: string;
@@ -120,6 +127,7 @@ export interface BriefingDetailData {
     signalType: SignalType;
     thesisStatus: ThesisStatus;
     publishedAt: string;
+    sharedCompanyNames: string[];
   }>;
 }
 
@@ -341,20 +349,31 @@ export async function fetchBriefingBySlug(
   if (parentBriefing) excludedRelatedIds.add(parentBriefing.id);
   for (const fb of followupBriefings) excludedRelatedIds.add(fb.id);
 
+  const currentCompanyIds = Array.from(mergedCompanies.keys());
+  const sharedCompanyIdsByBriefing = await fetchSharedCompanyIdsByBriefing(
+    db,
+    rowId,
+    currentCompanyIds,
+  );
+
   const relatedCandidates = (relatedRes.results ?? [])
     .filter((r) => !excludedRelatedIds.has(String(r.id)))
-    .map((r) => ({
-      id: String(r.id),
-      slug: String(r.slug),
-      title: String(r.title),
-      summary: String(r.summary ?? ''),
-      bodyMarkdown: String(r.body_markdown ?? ''),
-      sectorCode: normalizeSectorCode(r.sector_code),
-      signalType: r.signal_type as SignalType,
-      thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
-      isPinned: Number(r.is_pinned) === 1,
-      publishedAt: String(r.published_at ?? ''),
-    }));
+    .map((r) => {
+      const candidateId = String(r.id);
+      return {
+        id: candidateId,
+        slug: String(r.slug),
+        title: String(r.title),
+        summary: String(r.summary ?? ''),
+        bodyMarkdown: String(r.body_markdown ?? ''),
+        sectorCode: normalizeSectorCode(r.sector_code),
+        signalType: r.signal_type as SignalType,
+        thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
+        isPinned: Number(r.is_pinned) === 1,
+        companyIds: sharedCompanyIdsByBriefing.get(candidateId) ?? [],
+        publishedAt: String(r.published_at ?? ''),
+      };
+    });
 
   const rankedRelated = rankRelatedBriefingsForArticle(
     {
@@ -364,6 +383,7 @@ export async function fetchBriefingBySlug(
       summary,
       bodyMarkdown,
       sectorCode: normalizeSectorCode(row.sector_code),
+      companyIds: currentCompanyIds,
       publishedAt: String(row.published_at ?? ''),
     },
     relatedCandidates,
@@ -421,6 +441,9 @@ export async function fetchBriefingBySlug(
       signalType: r.signalType,
       thesisStatus: r.thesisStatus,
       publishedAt: r.publishedAt,
+      sharedCompanyNames: (r.companyIds ?? [])
+        .map((cid) => mergedCompanies.get(cid)?.nameKo ?? '')
+        .filter((name) => name.length > 0),
     })),
   };
 }
@@ -469,6 +492,7 @@ export interface CompanyDetailData {
     sectorCode: SectorCode;
     publishedAt: string;
   }>;
+  peerCompanies: CompanyPeerSummary[];
 }
 
 /**
@@ -620,6 +644,13 @@ export async function fetchListedCompanyDetail(
     (a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.slug.localeCompare(b.slug),
   );
 
+  const peerCompanies = await fetchPeerCompaniesForBriefings(
+    db,
+    String(company.id),
+    briefingTimeline.map((b) => b.briefingId),
+    8,
+  );
+
   const seenIssueIds = new Set<string>();
   const connectedIssues: CompanyDetailData['connectedIssues'] = [];
   for (const r of issuesRes.results ?? []) {
@@ -655,126 +686,6 @@ export async function fetchListedCompanyDetail(
       sectorCode: normalizeSectorCode(r.sector_code),
       publishedAt: String(r.published_at ?? ''),
     })),
+    peerCompanies,
   };
-}
-
-/**
- * Fetches active verified `listed_stock` companies eligible for automatic in-prose linking.
- * Includes all curated Korean/global-named listed stocks plus any listed stocks explicitly
- * attached to the target briefing or column (which receive priority=2 over catalog priority=1).
- * Strictly excludes `contextual_entity` rows that do not have `/companies/...` pages.
- */
-export async function fetchLinkableCompanies(
-  db: DbClient,
-  options: { briefingId?: string; columnId?: string } = {},
-): Promise<LinkableCompany[]> {
-  try {
-    const prioritySelects: string[] = [];
-    const priorityParams: unknown[] = [];
-
-    if (options.briefingId) {
-      prioritySelects.push(
-        'SELECT company_id FROM briefing_companies WHERE briefing_id = ?',
-        `SELECT e.company_id
-         FROM issue_company_edges e
-         JOIN issue_nodes i ON i.id = e.issue_id
-         WHERE e.briefing_id = ? AND e.hidden_by_admin = 0 AND i.hidden_by_admin = 0`,
-      );
-      priorityParams.push(options.briefingId, options.briefingId);
-    }
-
-    if (options.columnId) {
-      prioritySelects.push('SELECT company_id FROM column_companies WHERE column_id = ?');
-      priorityParams.push(options.columnId);
-    }
-
-    // Disjoint covering partial-index branches read only ~66 curated rows instead of scanning ~7,700 bulk US rows.
-    const catalogUnionSql = `
-      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 1 AS link_priority
-      FROM companies c
-      WHERE c.entity_type = 'listed_stock'
-        AND c.is_active = 1
-        AND c.market IN ('KR', 'GLOBAL')
-        AND c.ticker IS NOT NULL
-        AND c.tv_symbol IS NOT NULL
-        AND TRIM(c.ticker) != ''
-        AND TRIM(c.tv_symbol) != ''
-      UNION ALL
-      SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 1 AS link_priority
-      FROM companies c
-      WHERE c.entity_type = 'listed_stock'
-        AND c.is_active = 1
-        AND c.market = 'US'
-        AND c.name_ko != c.name_en
-        AND c.ticker IS NOT NULL
-        AND c.tv_symbol IS NOT NULL
-        AND TRIM(c.ticker) != ''
-        AND TRIM(c.tv_symbol) != ''
-    `;
-
-    // Single SQL round-trip: computes both inclusion and article-attached priority=2 using indexed lookups only.
-    const query =
-      prioritySelects.length > 0
-        ? `
-          WITH priority_ids(company_id) AS (
-            ${prioritySelects.join('\n            UNION\n            ')}
-          ),
-          candidates AS (
-            ${catalogUnionSql}
-            UNION ALL
-            SELECT c.id, c.market, c.ticker, c.tv_symbol, c.name_ko, c.name_en, c.aliases_json, 2 AS link_priority
-            FROM priority_ids p
-            CROSS JOIN companies c ON c.id = p.company_id
-            WHERE c.entity_type = 'listed_stock'
-              AND c.is_active = 1
-              AND c.ticker IS NOT NULL
-              AND c.tv_symbol IS NOT NULL
-              AND TRIM(c.ticker) != ''
-              AND TRIM(c.tv_symbol) != ''
-          )
-          SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json,
-                 MAX(link_priority) AS link_priority
-          FROM candidates
-          GROUP BY id
-          ORDER BY id ASC
-        `
-        : `
-          SELECT id, market, ticker, tv_symbol, name_ko, name_en, aliases_json, link_priority
-          FROM (
-            ${catalogUnionSql}
-          )
-          ORDER BY id ASC
-        `;
-
-    const stmt = db.prepare(query);
-    const res =
-      priorityParams.length > 0
-        ? await stmt.bind(...priorityParams).all<Record<string, unknown>>()
-        : await stmt.all<Record<string, unknown>>();
-
-    const results: LinkableCompany[] = [];
-    for (const row of res.results ?? []) {
-      const market = String(row.market ?? '').toUpperCase();
-      if (market !== 'US' && market !== 'KR' && market !== 'GLOBAL') continue;
-      const ticker = String(row.ticker ?? '').trim();
-      const tvSymbol = String(row.tv_symbol ?? '').trim();
-      const nameKo = String(row.name_ko ?? '').trim();
-      if (!ticker || !tvSymbol || !nameKo) continue;
-
-      results.push({
-        id: String(row.id),
-        market,
-        ticker,
-        tvSymbol,
-        nameKo,
-        nameEn: String(row.name_en ?? '').trim(),
-        aliases: parseCompanyAliasesJson(row.aliases_json),
-        priority: Number(row.link_priority) === 2 ? 2 : 1,
-      });
-    }
-
-    return results;
-  } catch {
-    return [];
-  }
 }

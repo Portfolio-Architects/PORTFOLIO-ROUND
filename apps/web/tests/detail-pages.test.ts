@@ -52,6 +52,10 @@ describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 
       expect(samsung?.tvSymbol).toBe('KRX:005930');
       expect(samsung?.briefingTimeline.length).toBeGreaterThanOrEqual(1);
       expect(samsung?.relatedColumns.length).toBeGreaterThanOrEqual(1);
+      // Co-appearing value-chain peer stocks (e.g. Dell / Micron from shared briefings) resolve cleanly
+      expect(samsung?.peerCompanies.length).toBeGreaterThanOrEqual(1);
+      expect(samsung?.peerCompanies.some((p) => p.id === 'kr-005930')).toBe(false);
+      expect(samsung?.peerCompanies.some((p) => p.tvSymbol === 'NYSE:DELL')).toBe(true);
 
       const micron = await fetchListedCompanyDetail(db, 'us', 'mu');
       expect(micron).not.toBeNull();

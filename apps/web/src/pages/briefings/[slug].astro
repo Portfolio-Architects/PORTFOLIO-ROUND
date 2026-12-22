@@ -554,6 +554,8 @@ if (isDraft) {
         toc={toc}
         hasVerificationDeck={hasVerificationDeck}
         hasFollowupTimeline={hasFollowupTimeline}
+        hasRelatedReports={briefing.relatedBriefings.length > 0}
+        hasRelatedStocks={enableCompanyPages && listedCompanies.length > 0}
         briefingShareUrl={briefingShareUrl}
         slug={briefing.slug}
         sectorCode={briefing.sectorCode}

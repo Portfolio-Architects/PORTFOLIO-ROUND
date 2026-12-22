@@ -359,13 +359,13 @@ describe('Phase 0 bidirectional internal links scoring & D1 integration', () => 
     expect(selectContextualHubsForBriefing(candidates[2]!, 2)[0]?.id).toBe('tax-saving-accounts');
     expect(selectContextualHubsForBriefing(candidates[4]!, 2)[0]?.id).toBe('investor-life');
 
-    // General US stock article with 0 keyword hits -> us-stock-tax + investor-life
+    // General US stock article with 0 keyword hits -> 2 practical calculators (us-stock-tax + tax-saving-accounts)
     expect(selectContextualHubsForBriefing(candidates[6]!, 2).map((h) => h.id)).toEqual([
       'us-stock-tax',
-      'investor-life',
+      'tax-saving-accounts',
     ]);
 
-    // General KR / macro_shift article with 0 keyword hits -> tax-saving-accounts + investor-life
+    // General KR / macro_shift article with 0 keyword hits -> 2 practical calculators (tax-saving-accounts + us-stock-tax)
     const krMacro: LinkableBriefingCandidate = {
       id: 'kr-macro',
       slug: 'krw-jpy-820',
@@ -377,7 +377,7 @@ describe('Phase 0 bidirectional internal links scoring & D1 integration', () => 
     };
     expect(selectContextualHubsForBriefing(krMacro, 2).map((h) => h.id)).toEqual([
       'tax-saving-accounts',
-      'investor-life',
+      'us-stock-tax',
     ]);
   });
 
@@ -393,6 +393,31 @@ describe('Phase 0 bidirectional internal links scoring & D1 integration', () => 
     // Unrelated semiconductor_ai article is NOT polluted by `other` guides
     const relatedForSemi = rankRelatedBriefingsForArticle(candidates[6]!, candidates, 4);
     expect(relatedForSemi).toEqual([]);
+
+    // Cross-sector articles sharing a tagged company (e.g., Hyundai across macro_shift & mobility_battery) connect automatically
+    const crossSectorShared = rankRelatedBriefingsForArticle(
+      {
+        id: 'fx-hyundai',
+        slug: 'krw-jpy-820-travel-vs-hyundai',
+        title: '엔화 820원, 여행주 웃는데 현대차는 부담?',
+        sectorCode: 'macro_shift',
+        companyIds: ['kr-005380'],
+        publishedAt: '2026-12-03T00:00:00Z',
+      },
+      [
+        {
+          id: 'ev-hyundai',
+          slug: 'ev-slowdown-lges-ess-hyundai-toyota-hybrid',
+          title: '전기차 둔화에 ESS로 옮긴 배터리, 현대차와 토요타 하이브리드 승부는?',
+          sectorCode: 'mobility_battery',
+          companyIds: ['kr-005380', 'us-tm'],
+          publishedAt: '2026-12-20T00:00:00Z',
+        },
+        candidates[0]!,
+      ],
+      4,
+    );
+    expect(crossSectorShared.map((c) => c.id)).toEqual(['ev-hyundai']);
 
     // Sub-cluster priority inside `macro_shift`
     const macroCandidates: LinkableBriefingCandidate[] = [

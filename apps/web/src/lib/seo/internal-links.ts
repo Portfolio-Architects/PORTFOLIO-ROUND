@@ -19,6 +19,7 @@ export interface LinkableBriefingCandidate {
   bodyMarkdown?: string;
   sectorCode: SectorCode;
   marketScope?: MarketScope;
+  companyIds?: readonly string[];
   isPinned?: boolean;
   publishedAt: string;
 }
@@ -334,8 +335,8 @@ export function selectContextualHubsForBriefing(
     briefing?.marketScope === 'KR' ||
     briefing?.marketScope === 'GLOBAL';
   const fallbackOrder: readonly InteractiveHubId[] = isKoreaOrMacroDefault
-    ? ['tax-saving-accounts', 'investor-life', 'us-stock-tax']
-    : ['us-stock-tax', 'investor-life', 'tax-saving-accounts'];
+    ? ['tax-saving-accounts', 'us-stock-tax', 'investor-life']
+    : ['us-stock-tax', 'tax-saving-accounts', 'investor-life'];
 
   for (const hubId of fallbackOrder) {
     if (selected.length >= safeLimit) break;
@@ -379,6 +380,17 @@ function resolvePrimaryHub(briefing: LinkableBriefingCandidate): InteractiveHubI
   return bestScore >= 6 ? bestId : null;
 }
 
+function collectCompanyIds(briefing: LinkableBriefingCandidate): Set<string> {
+  const ids = new Set<string>();
+  if (!briefing || !Array.isArray(briefing.companyIds)) return ids;
+  for (const raw of briefing.companyIds) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (trimmed) ids.add(trimmed);
+  }
+  return ids;
+}
+
 export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandidate>(
   current: LinkableBriefingCandidate,
   candidates: readonly T[],
@@ -388,6 +400,7 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
   const safeLimit = resolvePositiveLimit(limit, 4);
   const currentKeywords = collectMatchedKeywords(current);
   const currentPrimaryHub = resolvePrimaryHub(current);
+  const currentCompanyIds = collectCompanyIds(current);
 
   const scored: Array<{ item: T; score: number }> = [];
   const currentSlug = typeof current.slug === 'string' ? current.slug.trim() : '';
@@ -401,6 +414,19 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
     seenSlugs.add(candSlug);
 
     const sameSector = candidate.sectorCode === current.sectorCode;
+    let sharedCompanyCount = 0;
+    if (currentCompanyIds.size > 0 && Array.isArray(candidate.companyIds)) {
+      const seenShared = new Set<string>();
+      for (const rawId of candidate.companyIds) {
+        if (typeof rawId !== 'string') continue;
+        const cid = rawId.trim();
+        if (cid && currentCompanyIds.has(cid) && !seenShared.has(cid)) {
+          seenShared.add(cid);
+          sharedCompanyCount += 1;
+        }
+      }
+    }
+
     let sharedKeywordCount = 0;
     if (currentKeywords.size > 0) {
       const candKeywords = collectMatchedKeywords(candidate);
@@ -412,14 +438,17 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
     const samePrimaryHub =
       currentPrimaryHub !== null && currentPrimaryHub === candidatePrimaryHub;
 
-    // Strict relevance guard: always allow same-sector articles; allow cross-sector only
-    // when both articles strongly belong to the same interactive cluster (>= 2 shared keywords).
-    if (!sameSector && !(samePrimaryHub && sharedKeywordCount >= 2)) {
+    // Strict relevance guard: allow same-sector articles, articles sharing at least one tagged company
+    // (cross-sector value-chain continuity), or same interactive guide cluster (>= 2 shared keywords).
+    if (!sameSector && sharedCompanyCount === 0 && !(samePrimaryHub && sharedKeywordCount >= 2)) {
       continue;
     }
 
     const score =
-      (sameSector ? 4 : 0) + sharedKeywordCount * 2 + (samePrimaryHub ? 4 : 0);
+      sharedCompanyCount * 6 +
+      (sameSector ? 4 : 0) +
+      sharedKeywordCount * 2 +
+      (samePrimaryHub ? 4 : 0);
     scored.push({ item: candidate, score });
   }
 

@@ -275,6 +275,21 @@ export function ResearchArchive({
     setQuery('');
   };
 
+  const handleCompanyLinkClick = (event: MouseEvent<HTMLAnchorElement>, nextQuery: string) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    setQuery(nextQuery);
+  };
+
   return (
     <div ref={sectionRef} data-research-section className="mx-auto w-full max-w-[1200px] min-w-0">
       {/* Topic Switcher Strip & Count (Page title & description live in unified BaseLayout masthead) */}
@@ -324,6 +339,36 @@ export function ResearchArchive({
             총 <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">{view.totalCount}</strong>편
           </span>
         </div>
+
+        {view.featuredCompanies.length > 0 && (
+          <div
+            data-testid="research-company-quick-filters"
+            className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 border-b border-[var(--border-hairline)] py-2.5 text-xs"
+          >
+            <span className="shrink-0 font-semibold text-[var(--ink-muted)]">주요 종목</span>
+            {view.featuredCompanies.map((comp) => {
+              const isActive = query.trim().toLowerCase() === comp.nameKo.toLowerCase();
+              const nextQuery = isActive ? '' : comp.nameKo;
+              return (
+                <a
+                  key={comp.id}
+                  href={buildResearchHref(selectedTopic, nextQuery)}
+                  data-research-company={comp.nameKo}
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={(event) => handleCompanyLinkClick(event, nextQuery)}
+                  className={`inline-flex items-baseline gap-1 transition-colors duration-150 ${
+                    isActive
+                      ? 'font-bold text-[var(--accent-ink)] underline decoration-[var(--accent-ink)] underline-offset-4'
+                      : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <span>{comp.nameKo}</span>
+                  <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{comp.count}</span>
+                </a>
+              );
+            })}
+          </div>
+        )}
       </header>
 
       {/* Mode 1: Shelves View (Default Curated 5-Topic Library) */}

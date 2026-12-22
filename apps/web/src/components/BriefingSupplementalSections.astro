@@ -64,6 +64,10 @@ const relatedSectionHeading =
     : hasCrossSectorRelated
       ? '함께 읽는 리포트'
       : '같은 섹터의 다른 리포트';
+const hasInvestorLifeHub = contextualHubs.some((hub) => hub.id === 'investor-life');
+const hubsSectionHeading = hasInvestorLifeHub
+  ? '함께 써볼 계산기와 시뮬레이션'
+  : '함께 써볼 투자 계산기';
 
 type FollowupTimelineItem =
   | {
@@ -220,6 +224,71 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
   </section>
 )}
 
+<!-- 5.5 Same-Sector / Shared-Company Related Reports (Positioned immediately after prose & followup chain) -->
+{briefing.relatedBriefings.length > 0 ? (
+  <section
+    id="related-reports"
+    data-testid="related-briefings-section"
+    class="border-t border-[var(--border-ink)] pt-8"
+  >
+    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
+        {relatedSectionHeading}
+      </h2>
+      <a
+        href={researchTopicHref}
+        data-testid="detail-research-topic-link"
+        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+      >
+        {researchTopic ? `${researchTopic.label} 전체 보기` : '리서치 전체 보기'}
+      </a>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      {briefing.relatedBriefings.map((rel) => (
+        <a
+          href={`/briefings/${encodeURIComponent(rel.slug)}`}
+          class="group rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
+        >
+          <div class="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+            <span class="truncate font-medium text-[var(--ink-secondary)]">
+              {rel.sharedCompanyNames && rel.sharedCompanyNames.length > 0
+                ? rel.sharedCompanyNames.slice(0, 2).join(', ')
+                : rel.thesisStatus !== 'none'
+                  ? THESIS_STATUS_LABELS[rel.thesisStatus]
+                  : rel.sectorCode === 'other'
+                    ? '가이드'
+                    : '리포트'}
+            </span>
+            <span class="font-mono-num shrink-0">{rel.publishedAt.slice(0, 10)}</span>
+          </div>
+          <div class="font-editorial-serif mt-2 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+            {rel.title}
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+) : (
+  <section
+    id="related-reports"
+    data-testid="related-briefings-section"
+    class="border-t border-[var(--border-hairline)] pt-6"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+      <span class="font-semibold text-[var(--ink-secondary)]">
+        {researchTopic ? `${researchTopic.label} 주제의 다른 글도 이어서 읽어보세요.` : '다른 주제의 리서치 노트도 둘러보세요.'}
+      </span>
+      <a
+        href={researchTopicHref}
+        data-testid="detail-research-topic-link"
+        class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+      >
+        {researchTopic ? `${researchTopic.label} 모아보기` : '리서치 전체 보기'}
+      </a>
+    </div>
+  </section>
+)}
+
 <BriefingShareBar
   slug={briefing.slug}
   sectorCode={briefing.sectorCode}
@@ -349,6 +418,7 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
 
 {enableCompanyPages && listedCompanies.length > 0 && (
   <section
+    id="related-stocks"
     data-testid="briefing-legacy-tradingview"
     class="border-t border-[var(--border-hairline)] pt-8"
   >
@@ -461,16 +531,16 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
 
 <AdSlot texts={texts} placement="detail" />
 
-<!-- 7.5 Contextual Interactive Tools & Life Simulation Links -->
+<!-- 7.5 Contextual Interactive Tools Links -->
 {contextualHubs.length > 0 && (
   <section
     data-testid="briefing-contextual-hubs"
-    aria-label="함께 써볼 계산기와 시뮬레이션"
+    aria-label={hubsSectionHeading}
     class="border-t border-[var(--border-hairline)] pt-7"
   >
     <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
       <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        함께 써볼 계산기와 시뮬레이션
+        {hubsSectionHeading}
       </h2>
       <a
         href="/tools"
@@ -497,61 +567,6 @@ function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
           </p>
         </a>
       ))}
-    </div>
-  </section>
-)}
-
-<!-- 8. Same-Sector / Cluster Related Reports & Research Topic Continuation -->
-{briefing.relatedBriefings.length > 0 ? (
-  <section class="border-t border-[var(--border-ink)] pt-8">
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        {relatedSectionHeading}
-      </h2>
-      <a
-        href={researchTopicHref}
-        data-testid="detail-research-topic-link"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        {researchTopic ? `${researchTopic.label} 전체 보기` : '리서치 전체 보기'}
-      </a>
-    </div>
-    <div class="grid gap-4 sm:grid-cols-2">
-      {briefing.relatedBriefings.map((rel) => (
-        <a
-          href={`/briefings/${encodeURIComponent(rel.slug)}`}
-          class="group rounded-2xl bg-[var(--surface-recessed)] p-5 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75"
-        >
-          <div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-            <span class="font-medium text-[var(--ink-secondary)]">
-              {rel.thesisStatus !== 'none'
-                ? THESIS_STATUS_LABELS[rel.thesisStatus]
-                : rel.sectorCode === 'other'
-                  ? '가이드'
-                  : '리포트'}
-            </span>
-            <span class="font-mono-num">{rel.publishedAt.slice(0, 10)}</span>
-          </div>
-          <div class="font-editorial-serif mt-2 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-            {rel.title}
-          </div>
-        </a>
-      ))}
-    </div>
-  </section>
-) : (
-  <section class="border-t border-[var(--border-hairline)] pt-6">
-    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-      <span class="font-semibold text-[var(--ink-secondary)]">
-        {researchTopic ? `${researchTopic.label} 주제의 다른 글도 이어서 읽어보세요.` : '다른 주제의 리서치 노트도 둘러보세요.'}
-      </span>
-      <a
-        href={researchTopicHref}
-        data-testid="detail-research-topic-link"
-        class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        {researchTopic ? `${researchTopic.label} 모아보기` : '리서치 전체 보기'}
-      </a>
     </div>
   </section>
 )}

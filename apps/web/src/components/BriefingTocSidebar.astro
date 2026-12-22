@@ -9,6 +9,8 @@ interface Props {
   toc: readonly TocHeading[];
   hasVerificationDeck: boolean;
   hasFollowupTimeline: boolean;
+  hasRelatedReports?: boolean;
+  hasRelatedStocks?: boolean;
   briefingShareUrl: string;
   slug: string;
   sectorCode: string;
@@ -18,6 +20,8 @@ const {
   toc,
   hasVerificationDeck,
   hasFollowupTimeline,
+  hasRelatedReports = false,
+  hasRelatedStocks = false,
   briefingShareUrl,
   slug,
   sectorCode,
@@ -61,6 +65,28 @@ const {
               class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
             >
               이어지는 글
+            </a>
+          </li>
+        )}
+        {hasRelatedReports && (
+          <li class={!hasVerificationDeck && !hasFollowupTimeline ? 'mt-3 border-t border-[var(--border-hairline)] pt-2.5' : ''}>
+            <a
+              href="#related-reports"
+              data-toc-link
+              class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+            >
+              함께 읽는 리포트
+            </a>
+          </li>
+        )}
+        {hasRelatedStocks && (
+          <li>
+            <a
+              href="#related-stocks"
+              data-toc-link
+              class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+            >
+              관련 종목 주가
             </a>
           </li>
         )}

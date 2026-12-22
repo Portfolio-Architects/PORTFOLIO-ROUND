@@ -1,6 +1,7 @@
 ---
 import {
   formatListedMarketLabel,
+  getResearchTopicForSector,
   IMPACT_DIRECTION_LABELS,
   isFeatureEnabled,
   SIGNAL_TYPE_LABELS,
@@ -47,6 +48,8 @@ const initialChart = await loadStockChart(db, company.tvSymbol, {
 const extremes = initialChart ? computeSnapshotRangeExtremes(initialChart) : null;
 
 const sector = sectors.find((s) => s.code === company.sectorCode);
+const researchTopic = getResearchTopicForSector(company.sectorCode);
+const researchTopicHref = researchTopic ? `/research?topic=${researchTopic.id}` : '/research';
 const directionColorVar = (dir: 'benefit' | 'pressure' | 'watch') =>
   dir === 'benefit'
     ? 'var(--semantic-benefit)'
@@ -84,7 +87,7 @@ if (editorAuth.authenticated) {
   title={`${company.nameKo} (${company.tvSymbol}) 주가 차트 및 리서치 노트`}
   description={`${company.nameKo}(${company.tvSymbol})의 일봉 주가·RSI(14) 차트와 관련 리서치 노트.`}
   mastheadSubtitle="기업 분석"
-  activeTab="none"
+  activeTab="research"
   texts={texts}
   canonicalPath={`/companies/${company.market.toLowerCase()}/${encodeURIComponent(company.ticker ?? tickerParam)}`}
   robotsContent="noindex, follow"
@@ -133,9 +136,12 @@ if (editorAuth.authenticated) {
             {formatListedMarketLabel(company)}
           </span>
           {sector && (
-            <span class="font-semibold text-[var(--accent-ink)]">
+            <a
+              href={researchTopicHref}
+              class="font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+            >
               {sector.displayLabel}
-            </span>
+            </a>
           )}
         </div>
       </div>
@@ -203,16 +209,25 @@ if (editorAuth.authenticated) {
       <!-- Right Column: Related Research Notes + Optional Linked Issues / Columns -->
       <aside class="min-w-0 space-y-6">
         <section>
-          <div class="mb-3.5 flex items-center gap-2">
-            <h2 class="text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
-              관련 리서치 노트
-            </h2>
-            <span class="rounded-full border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
-              <strong class="font-mono-num text-[var(--ink-primary)]">
-                {company.briefingTimeline.length}
-              </strong>
-              건
-            </span>
+          <div class="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-[16px] font-extrabold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[17px]">
+                관련 리서치 노트
+              </h2>
+              <span class="text-xs font-medium text-[var(--ink-muted)]">
+                <strong class="font-mono-num text-[var(--ink-primary)]">
+                  {company.briefingTimeline.length}
+                </strong>
+                건
+              </span>
+            </div>
+            <a
+              href={researchTopicHref}
+              data-testid="company-sector-research-link"
+              class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+            >
+              {researchTopic ? `${researchTopic.label} 전체 보기` : '리서치 전체 보기'}
+            </a>
           </div>
 
           {company.briefingTimeline.length === 0 ? (
@@ -273,6 +288,36 @@ if (editorAuth.authenticated) {
             </div>
           )}
         </section>
+
+        {company.peerCompanies.length > 0 && (
+          <section
+            data-testid="company-peer-links"
+            class="border-t border-[var(--border-hairline)] pt-5"
+          >
+            <h2 class="text-xs font-bold text-[var(--ink-primary)]">
+              같은 리서치에 등장한 기업
+            </h2>
+            <div class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2.5">
+              {company.peerCompanies.map((peer) => (
+                <a
+                  href={`/companies/${peer.market.toLowerCase()}/${encodeURIComponent(peer.ticker)}`}
+                  data-peer-company={peer.tvSymbol}
+                  class="inline-flex items-baseline gap-1.5 border-b border-[var(--border-strong)] pb-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
+                >
+                  <span>{peer.nameKo}</span>
+                  <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
+                    {peer.tvSymbol}
+                  </span>
+                  {peer.sharedCount >= 2 && (
+                    <span class="text-[11px] font-medium text-[var(--ink-muted)]">
+                      <span class="font-mono-num">{peer.sharedCount}</span>편
+                    </span>
+                  )}
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
 
         {company.connectedIssues.length > 0 && (
           <section class="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-content)] p-4">

@@ -227,6 +227,14 @@ export function HomeDashboard({
     [homeFeedPool, hasNarrowingFilter, visibleLimit],
   );
 
+  const emptySectorFallback = useMemo(
+    () =>
+      selectedSector && feedWindow.items.length === 0
+        ? selectHomeFeedPool(initialItems, { hasActiveFilter: false }).slice(0, 3)
+        : [],
+    [selectedSector, feedWindow.items.length, initialItems],
+  );
+
   const handleResetFilters = () => {
     const itemsInCurrentPeriod = filterFeedAndReconcileDonut(
       initialItems,
@@ -380,6 +388,8 @@ export function HomeDashboard({
           items={feedWindow.items}
           sectorsByCode={sectorsByCode}
           emptyStateText={texts.emptyState}
+          emptySectorLabel={selectedSector ? activeSectorLabel : null}
+          fallbackItems={emptySectorFallback}
           adConfig={adConfig}
           enableCompanyPages={features.enableCompanyPages}
           enableMap={features.enableMap}
