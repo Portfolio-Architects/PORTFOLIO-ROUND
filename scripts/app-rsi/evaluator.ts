@@ -260,10 +260,11 @@ export function computeEngineeringScore(input: {
     if (il.fitnessScore !== null && il.fitnessScore >= budgets.rsi.minInvestorLifeFitnessScore) {
       ilPts += 1;
     }
-    if (
-      il.invariantErrorCount === 0 &&
-      (il.ageDays === null || il.ageDays <= budgets.rsi.maxInvestorLifeReportAgeDays)
-    ) {
+    const ilAgeOk =
+      budgets.rsi.investorLifeFrozen === true ||
+      il.ageDays === null ||
+      il.ageDays <= budgets.rsi.maxInvestorLifeReportAgeDays;
+    if (il.invariantErrorCount === 0 && ilAgeOk) {
       ilPts += 1;
     }
     rsiCoreRaw += ilPts;

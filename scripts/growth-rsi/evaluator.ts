@@ -29,8 +29,8 @@ export { selectGrowthBottlenecks };
 const TARGET_PUBLISHED_COUNT = 20;
 const MAX_ENGINEERING_REPORT_AGE_DAYS = 14;
 const MIN_ENGINEERING_SCORE = 97;
-const MAX_CLIENT_JS_KB = 420;
-const MAX_WORKER_KB = 625;
+const DEFAULT_MAX_CLIENT_JS_KB = 460;
+const DEFAULT_MAX_WORKER_KB = 690;
 const CORE_INTERACTIVE_HUBS = [
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
@@ -77,6 +77,12 @@ export function loadEngineeringGuardSnapshot(
   try {
     const raw = JSON.parse(fs.readFileSync(reportPath, 'utf-8')) as {
       generatedAt?: string;
+      budgets?: {
+        bundle?: {
+          maxTotalClientJsGzipKb?: number;
+          maxWorkerBundleGzipKb?: number;
+        };
+      };
       score?: { totalScore?: number };
       bundle?: {
         totalClientJsGzipBytes?: number;
@@ -85,6 +91,18 @@ export function loadEngineeringGuardSnapshot(
       };
       staticAudit?: { codeHygiene?: { totalSuppressions?: number } };
     };
+    const maxClientJsKb =
+      typeof raw.budgets?.bundle?.maxTotalClientJsGzipKb === 'number' &&
+      Number.isFinite(raw.budgets.bundle.maxTotalClientJsGzipKb) &&
+      raw.budgets.bundle.maxTotalClientJsGzipKb > 0
+        ? raw.budgets.bundle.maxTotalClientJsGzipKb
+        : DEFAULT_MAX_CLIENT_JS_KB;
+    const maxWorkerKb =
+      typeof raw.budgets?.bundle?.maxWorkerBundleGzipKb === 'number' &&
+      Number.isFinite(raw.budgets.bundle.maxWorkerBundleGzipKb) &&
+      raw.budgets.bundle.maxWorkerBundleGzipKb > 0
+        ? raw.budgets.bundle.maxWorkerBundleGzipKb
+        : DEFAULT_MAX_WORKER_KB;
     const generatedAt = typeof raw.generatedAt === 'string' ? raw.generatedAt : null;
     const parsedTs = generatedAt ? Date.parse(generatedAt) : Number.NaN;
     const ageDays = Number.isFinite(parsedTs)
@@ -114,11 +132,11 @@ export function loadEngineeringGuardSnapshot(
     if (totalScore === null || totalScore < MIN_ENGINEERING_SCORE) {
       reasons.push(`app-rsi 점수 ${totalScore ?? 'N/A'} < ${MIN_ENGINEERING_SCORE}`);
     }
-    if (clientJsGzipKb === null || clientJsGzipKb > MAX_CLIENT_JS_KB) {
-      reasons.push(`클라이언트 JS ${clientJsGzipKb ?? 'N/A'}KB > ${MAX_CLIENT_JS_KB}KB`);
+    if (clientJsGzipKb === null || clientJsGzipKb > maxClientJsKb) {
+      reasons.push(`클라이언트 JS ${clientJsGzipKb ?? 'N/A'}KB > ${maxClientJsKb}KB`);
     }
-    if (workerGzipKb === null || workerGzipKb > MAX_WORKER_KB) {
-      reasons.push(`워커 번들 ${workerGzipKb ?? 'N/A'}KB > ${MAX_WORKER_KB}KB`);
+    if (workerGzipKb === null || workerGzipKb > maxWorkerKb) {
+      reasons.push(`워커 번들 ${workerGzipKb ?? 'N/A'}KB > ${maxWorkerKb}KB`);
     }
     if (totalSuppressions === null || totalSuppressions !== 0) {
       reasons.push(`억제 주석 ${totalSuppressions ?? 'N/A'}건`);

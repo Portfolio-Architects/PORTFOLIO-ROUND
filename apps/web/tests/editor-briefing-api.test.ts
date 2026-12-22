@@ -968,4 +968,79 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
     expect(nullBeforeDiff.diffs[0]?.before).toBe('(비어 있음)');
     expect(nullBeforeDiff.diffs[0]?.after).toBe('새 제목');
   });
+
+  it('returns editable briefing payload on authenticated GET ?includeBriefing=1 and keeps anonymous briefing HTML free of raw markdown props', async () => {
+    const db = createSeededTestD1();
+    const secret = 'test-editor-secret-2026';
+    const token = await createEditorSessionToken(secret);
+    const origin = 'https://roundfolio.net';
+    const locals = {
+      runtime: {
+        env: {
+          DB: db,
+          EDITOR_PASSWORD: secret,
+          PUBLIC_SITE_URL: origin,
+        },
+      },
+    } as unknown as App.Locals;
+
+    try {
+      const slug = 'dell-ai-server-margin-squeeze-memory-pricing-power';
+      const reqUrl = new URL(
+        `${origin}/api/editor/briefing?slug=${encodeURIComponent(slug)}&includeBriefing=1`,
+      );
+
+      // 1. Unauthenticated GET ?includeBriefing=1 must return 401 + no-store
+      const unauthRes = await GET({
+        request: new Request(reqUrl, { method: 'GET' }),
+        url: reqUrl,
+        locals,
+      } as Parameters<typeof GET>[0]);
+      expect(unauthRes.status).toBe(401);
+      expect(unauthRes.headers.get('Cache-Control')).toContain('no-store');
+
+      // 2. Authenticated GET ?includeBriefing=1 returns full editable briefing + logs
+      const authRes = await GET({
+        request: new Request(reqUrl, {
+          method: 'GET',
+          headers: { Cookie: `round_editor_session=${token}` },
+        }),
+        url: reqUrl,
+        locals,
+      } as Parameters<typeof GET>[0]);
+      expect(authRes.status).toBe(200);
+      expect(authRes.headers.get('Cache-Control')).toContain('no-store');
+      const authJson = (await authRes.json()) as {
+        logs: unknown[];
+        briefing?: { slug: string; bodyMarkdown: string; title: string };
+      };
+      expect(Array.isArray(authJson.logs)).toBe(true);
+      expect(authJson.briefing?.slug).toBe(slug);
+      expect(authJson.briefing?.bodyMarkdown.length).toBeGreaterThan(20);
+
+      // 3. Authenticated GET ?includeBriefing=1 for unknown slug returns 404
+      const missingUrl = new URL(`${origin}/api/editor/briefing?slug=does-not-exist&includeBriefing=1`);
+      const missingRes = await GET({
+        request: new Request(missingUrl, {
+          method: 'GET',
+          headers: { Cookie: `round_editor_session=${token}` },
+        }),
+        url: missingUrl,
+        locals,
+      } as Parameters<typeof GET>[0]);
+      expect(missingRes.status).toBe(404);
+    } finally {
+      db.close();
+    }
+
+    // 4. Static contract on briefings/[slug].astro: anonymous visitors pass briefing={null} with client:idle & 5m edge TTL
+    const astroSource = fs.readFileSync(
+      path.resolve(__dirname, '../src/pages/briefings/[slug].astro'),
+      'utf-8',
+    );
+    expect(astroSource).toContain('const editableBriefing = editorAuth.authenticated');
+    expect(astroSource).toContain('briefing={null}');
+    expect(astroSource).toContain('client:idle');
+    expect(astroSource).toContain('edgeMaxAge: 300');
+  });
 });

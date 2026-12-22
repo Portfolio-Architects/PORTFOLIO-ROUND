@@ -17,7 +17,7 @@ import {
   isSameOriginMutation,
 } from '../../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../../lib/markdown.js';
-import { fetchLinkableCompanies } from '../../../lib/queries/details.js';
+import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../../lib/queries/details.js';
 
 const OptionalHttpUrlSchema = SharedOptionalHttpUrlSchema.refine(
   (v) => v === '' || (v.length <= 500 && !/\s/.test(v)),
@@ -92,27 +92,39 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     });
   }
 
+  const includeBriefing = url.searchParams.get('includeBriefing') === '1';
+
   try {
     const db = getDbFromLocals(locals);
-    const res = await db
-      .prepare(
-        `SELECT id, diffs_json, edit_reason, learn_style, created_at
-         FROM briefing_edit_logs
-         WHERE slug = ?
-         ORDER BY created_at DESC, id DESC
-         LIMIT 10`,
-      )
-      .bind(slug)
-      .all<{
-        id: string;
-        diffs_json: string;
-        edit_reason: string;
-        learn_style: number;
-        created_at: string;
-      }>()
-      .catch(() => ({ results: [] }));
+    const [logsRes, detail] = await Promise.all([
+      db
+        .prepare(
+          `SELECT id, diffs_json, edit_reason, learn_style, created_at
+           FROM briefing_edit_logs
+           WHERE slug = ?
+           ORDER BY created_at DESC, id DESC
+           LIMIT 10`,
+        )
+        .bind(slug)
+        .all<{
+          id: string;
+          diffs_json: string;
+          edit_reason: string;
+          learn_style: number;
+          created_at: string;
+        }>()
+        .catch(() => ({ results: [] })),
+      includeBriefing ? fetchBriefingBySlug(db, slug, { includeDraft: true }) : Promise.resolve(null),
+    ]);
 
-    const logs = (res.results ?? []).map((row) => ({
+    if (includeBriefing && !detail) {
+      return new Response(JSON.stringify({ error: '해당 글을 찾을 수 없습니다.' }), {
+        status: 404,
+        headers,
+      });
+    }
+
+    const logs = (logsRes.results ?? []).map((row) => ({
       id: row.id,
       createdAt: row.created_at,
       learnStyle: Number(row.learn_style) === 1,
@@ -120,7 +132,35 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       diffs: parseStoredEditDiffsJson(row.diffs_json),
     }));
 
-    return new Response(JSON.stringify({ logs }), { status: 200, headers });
+    const editableBriefing = detail
+      ? {
+          slug: detail.slug,
+          status: detail.status,
+          title: detail.title,
+          summary: detail.summary,
+          bodyMarkdown: detail.bodyMarkdown,
+          sourceName: detail.sourceName,
+          sourceUrl: detail.sourceUrl,
+          sourceFactSummary: detail.sourceFactSummary,
+          surfaceNews: detail.surfaceNews,
+          hiddenMechanism: detail.hiddenMechanism,
+          secondOrderImpact: detail.secondOrderImpact,
+          baseScenario: detail.baseScenario,
+          counterScenario: detail.counterScenario,
+          confidencePct: detail.confidencePct,
+          biasNote: detail.biasNote,
+          editorNote: detail.editorNote,
+          thesisStatus: detail.thesisStatus,
+          checkpoints: detail.checkpoints,
+          followupLogs: detail.followupLogs,
+          parentBriefingSlug: detail.parentBriefing?.slug ?? '',
+        }
+      : undefined;
+
+    return new Response(
+      JSON.stringify(editableBriefing ? { logs, briefing: editableBriefing } : { logs }),
+      { status: 200, headers },
+    );
   } catch (err) {
     console.error('[api/editor/briefing] GET storage failure:', err);
     return new Response(JSON.stringify({ error: '편집 이력을 불러올 수 없습니다.' }), {

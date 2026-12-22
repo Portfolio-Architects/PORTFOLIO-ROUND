@@ -89,25 +89,36 @@ npx wrangler d1 migrations apply second-order-db --remote
 
 ---
 
-## 5. Cloudflare Zone Cache Rules (월 0원 대트래픽 방어 핵심)
+## 5. Cloudflare Zone Cache Rules (월 0원 엣지 캐싱 & TTFB 최적화)
 
-Pages Functions 무료 플랜(일 10만 호출, 요청당 10ms CPU)을 보호하기 위해 공개 GET 페이지를 엣지에서 캐싱합니다.
+Pages Functions 무료 플랜(일 10만 호출, 요청당 10ms CPU)을 보호하고 공개 페이지 TTFB를 낮추기 위해, 공개 GET 페이지를 엣지에서 캐싱하되 에디터 세션·초안·동적 API는 확실히 우회합니다.
 
-1. Cloudflare Dashboard → 도메인 Zone → **Caching** → **Cache Rules** → **Create rule**
-2. **Rule 1 — 공개 페이지 엣지 캐싱 (`Cache Public HTML`):**
-   - When incoming requests match:
-     - `Request Method` equals `GET`
-     - AND `URI Path` does not start with `/admin`
-     - AND `URI Path` does not start with `/api/admin`
-     - AND `URI Path` does not start with `/api/ingest`
-   - Then:
-     - **Cache eligibility:** Eligible for cache
-     - **Edge TTL:** Use cache-control header if present, bypass cache if not (`CDN-Cache-Control` 존중)
-     - **Browser TTL:** Respect origin
-3. **Rule 2 — 관리자·수집 API 캐시 우회 (`Bypass Admin & Ingest`):**
-   - `URI Path` starts with `/admin` OR `/api/admin` OR `/api/ingest`
-   - **Cache eligibility:** Bypass cache
-4. 운영자가 `/admin`에서 브리핑 발행·수정·칼럼 발행·텍스트 저장을 수행하면 `src/lib/cache-purge.ts`가 자동으로 Cloudflare Zone Cache Purge API를 호출해 공개 페이지(`/`, `/map`, `/columns`, 상세 경로)를 즉시 갱신합니다.
+1. Cloudflare Dashboard(또는 Cloudflare API `http_request_cache_settings` ruleset) → `roundfolio.net` Zone → **Caching → Cache Rules**:
+2. **Rule 1 — 에디터·동적 API 캐시 우회 (`Bypass Editor, Auth Cookie & Dynamic APIs`):**
+   - Expression:
+     ```
+     (http.cookie contains "round_editor_session=") or (http.request.uri.query contains "edit=") or starts_with(http.request.uri.path, "/api/editor") or starts_with(http.request.uri.path, "/api/ingest") or starts_with(http.request.uri.path, "/api/investor-life") or starts_with(http.request.uri.path, "/api/tools/ranking") or starts_with(http.request.uri.path, "/api/stock-chart") or starts_with(http.request.uri.path, "/api/media")
+     ```
+   - **Cache eligibility:** Bypass cache (`cache: false`)
+3. **Rule 2 — 공개 페이지·피드·시세 API 엣지 캐싱 (`Cache Public Round Pages & Feeds`):**
+   - Expression:
+     ```
+     (http.request.method eq "GET") and not (http.cookie contains "round_editor_session=") and not (http.request.uri.query contains "edit=") and not starts_with(http.request.uri.path, "/api/editor") and not starts_with(http.request.uri.path, "/api/ingest") and not starts_with(http.request.uri.path, "/api/investor-life") and not starts_with(http.request.uri.path, "/api/tools/ranking") and not starts_with(http.request.uri.path, "/api/stock-chart") and not starts_with(http.request.uri.path, "/api/media")
+     ```
+   - **Cache eligibility:** Eligible for cache (`cache: true`)
+   - **Edge TTL:** `respect_origin` (앱의 `CDN-Cache-Control` 존중: 공개 페이지·브리핑 5분, `no-store` 응답은 자동 미캐시)
+   - **Browser TTL:** `respect_origin`
+4. 로그인된 운영자는 `round_editor_session` 쿠키로 Rule 1을 타므로 수정·발행 직후 화면이 즉시 반영되며, 일반 방문자는 3~5분 TTL 경과 후 자연 갱신됩니다(별도 Cache Purge 토큰 불필요).
+
+### deploy-pages.yml Path 1 (자동 배포 완료 검증) 전환 안내 (선택)
+
+현재 `main` 푸시 배포는 `.github/workflows/deploy-pages.yml`의 **Path 2 (`CF_PAGES_DEPLOY_HOOK_URL`)**로 동작하며, 배포 트리거만 수행하고 완료 대기 없이 종료됩니다. GitHub Actions에서 배포 완료 대기·실패 로그 출력·실서버 200 검증까지 자동화하려면 아래 3단계로 Path 1에 전환할 수 있습니다(코드 변경 없음).
+
+1. Cloudflare Dashboard → **My Profile → API Tokens → Create Token**에서 권한을 **`Account → Cloudflare Pages → Edit`**(단일 권한)으로 발급합니다.
+2. GitHub 저장소 → **Settings → Secrets and variables → Actions → Repository secrets**에 아래 2개를 등록합니다.
+   - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare 계정 ID
+   - `CLOUDFLARE_API_TOKEN`: 위에서 발급한 토큰
+3. 다음 `main` 푸시부터 `deploy-pages.yml`이 자동으로 Path 1을 우선 사용해 배포 완료(최대 5분 폴링)·실패 시 최근 40줄 로그 출력·`https://roundfolio.net/` HTTP 200 검증까지 완료합니다.
 
 ---
 

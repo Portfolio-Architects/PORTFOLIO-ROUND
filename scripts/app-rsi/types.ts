@@ -63,6 +63,7 @@ export const EngineeringBudgetsSchema = z.object({
     minEngineeringScore: z.number().min(0).max(100),
     maxScoreRegressionTolerance: z.number().min(0).max(10),
     maxInvestorLifeReportAgeDays: z.number().int().min(1),
+    investorLifeFrozen: z.boolean().optional(),
     maxTasteChoiceLogEntries: z.number().int().min(5),
     minInvestorLifeFitnessScore: z.number().min(0).max(100),
     maxPipelineReportAgeDays: z.number().int().min(1).default(14),
@@ -359,6 +360,22 @@ export interface ProdSecurityCheck {
   error?: string;
 }
 
+export interface ProdMarketDataHealth {
+  sectorFlowExpected: number;
+  sectorFlowItemCount: number;
+  sectorFlowStale: boolean;
+  sectorFlowFetchedAt: string | null;
+  sectorFlowAgeHours: number | null;
+  forwardPeCount: number;
+  trailingPeCount: number;
+  marketPulseExpected: number;
+  marketPulseItemCount: number;
+  marketPulseStale: boolean;
+  marketPulseFetchedAt: string | null;
+  marketPulseAgeHours: number | null;
+  warnings: string[];
+}
+
 export interface ProdProbeAudit {
   mode: 'live' | 'offline';
   baseUrl: string | null;
@@ -371,6 +388,7 @@ export interface ProdProbeAudit {
   securityHeadersPresent: string[];
   securityHeadersMissing: string[];
   sitemapUrlCount: number | null;
+  marketDataHealth?: ProdMarketDataHealth | null;
   issues: string[];
 }
 

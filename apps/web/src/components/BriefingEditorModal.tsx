@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import type { ContentStatus } from '@second-order/shared/client';
 import {
   BriefingEditorAuxSections,
   type BriefingDraftForm,
@@ -12,7 +13,29 @@ import {
 } from './BriefingInlineEditor.tsx';
 import { EditorSanitizedPreview, fetchEditorPreviewHtml } from './InlineCommentEditorUi.js';
 
-function toDraftForm(b: EditableBriefingData): BriefingDraftForm {
+const EMPTY_DRAFT_FORM: BriefingDraftForm = {
+  title: '',
+  summary: '',
+  bodyMarkdown: '',
+  sourceName: '',
+  sourceUrl: '',
+  sourceFactSummary: '',
+  surfaceNews: '',
+  hiddenMechanism: '',
+  secondOrderImpact: '',
+  baseScenario: '',
+  counterScenario: '',
+  confidenceInput: '',
+  biasNote: '',
+  editorNote: '',
+  thesisStatus: 'none',
+  checkpoints: [],
+  followupLogs: [],
+  parentBriefingSlug: '',
+};
+
+function toDraftForm(b: EditableBriefingData | null): BriefingDraftForm {
+  if (!b) return EMPTY_DRAFT_FORM;
   const { slug: _s, status: _st, confidencePct, parentBriefingSlug, ...rest } = b;
   void _s;
   void _st;
@@ -24,7 +47,13 @@ function toDraftForm(b: EditableBriefingData): BriefingDraftForm {
 }
 
 export interface BriefingEditorModalProps {
-  savedBriefing: EditableBriefingData;
+  slug: string;
+  status?: ContentStatus;
+  savedBriefing: EditableBriefingData | null;
+  briefingLoading?: boolean;
+  briefingLoadError?: string;
+  initialEditLogs?: EditLogEntry[] | null;
+  onRetryLoadBriefing?: () => void;
   authenticated: boolean;
   localDevBypass: boolean;
   onAuthenticatedChange: (authenticated: boolean, localDevBypass?: boolean) => void;
@@ -32,7 +61,13 @@ export interface BriefingEditorModalProps {
 }
 
 export default function BriefingEditorModal({
+  slug,
+  status,
   savedBriefing,
+  briefingLoading = false,
+  briefingLoadError = '',
+  initialEditLogs = null,
+  onRetryLoadBriefing,
   authenticated,
   localDevBypass,
   onAuthenticatedChange,
@@ -55,7 +90,7 @@ export default function BriefingEditorModal({
   // Edit learning log state
   const [learnStyle, setLearnStyle] = useState(true);
   const [editReason, setEditReason] = useState('');
-  const [editLogs, setEditLogs] = useState<EditLogEntry[]>([]);
+  const [editLogs, setEditLogs] = useState<EditLogEntry[]>(() => initialEditLogs ?? []);
   const [editLogsLoading, setEditLogsLoading] = useState(false);
 
   // Preview & save state
@@ -66,10 +101,18 @@ export default function BriefingEditorModal({
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Resync draft if savedBriefing updated via quick-edit while modal was closed/reopened
+  // Resync draft if savedBriefing updated via quick-edit or loaded after unlock
   useEffect(() => {
-    setDraft(toDraftForm(savedBriefing));
+    if (savedBriefing) {
+      setDraft(toDraftForm(savedBriefing));
+    }
   }, [savedBriefing]);
+
+  useEffect(() => {
+    if (Array.isArray(initialEditLogs)) {
+      setEditLogs(initialEditLogs);
+    }
+  }, [initialEditLogs]);
 
   const parsedConfidence =
     draft.confidenceInput.trim() === ''
@@ -78,25 +121,26 @@ export default function BriefingEditorModal({
         ? Math.max(0, Math.min(100, Math.round(Number(draft.confidenceInput))))
         : null;
 
-  const isDirty =
-    draft.title !== savedBriefing.title ||
-    draft.summary !== savedBriefing.summary ||
-    draft.bodyMarkdown !== savedBriefing.bodyMarkdown ||
-    draft.sourceName !== savedBriefing.sourceName ||
-    draft.sourceUrl !== savedBriefing.sourceUrl ||
-    draft.sourceFactSummary !== savedBriefing.sourceFactSummary ||
-    draft.surfaceNews !== savedBriefing.surfaceNews ||
-    draft.hiddenMechanism !== savedBriefing.hiddenMechanism ||
-    draft.secondOrderImpact !== savedBriefing.secondOrderImpact ||
-    draft.baseScenario !== savedBriefing.baseScenario ||
-    draft.counterScenario !== savedBriefing.counterScenario ||
-    parsedConfidence !== savedBriefing.confidencePct ||
-    draft.biasNote !== savedBriefing.biasNote ||
-    draft.editorNote !== savedBriefing.editorNote ||
-    draft.thesisStatus !== savedBriefing.thesisStatus ||
-    JSON.stringify(draft.checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
-    JSON.stringify(draft.followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
-    draft.parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '');
+  const isDirty = savedBriefing
+    ? draft.title !== savedBriefing.title ||
+      draft.summary !== savedBriefing.summary ||
+      draft.bodyMarkdown !== savedBriefing.bodyMarkdown ||
+      draft.sourceName !== savedBriefing.sourceName ||
+      draft.sourceUrl !== savedBriefing.sourceUrl ||
+      draft.sourceFactSummary !== savedBriefing.sourceFactSummary ||
+      draft.surfaceNews !== savedBriefing.surfaceNews ||
+      draft.hiddenMechanism !== savedBriefing.hiddenMechanism ||
+      draft.secondOrderImpact !== savedBriefing.secondOrderImpact ||
+      draft.baseScenario !== savedBriefing.baseScenario ||
+      draft.counterScenario !== savedBriefing.counterScenario ||
+      parsedConfidence !== savedBriefing.confidencePct ||
+      draft.biasNote !== savedBriefing.biasNote ||
+      draft.editorNote !== savedBriefing.editorNote ||
+      draft.thesisStatus !== savedBriefing.thesisStatus ||
+      JSON.stringify(draft.checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
+      JSON.stringify(draft.followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
+      draft.parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '')
+    : false;
 
   // Track visualViewport height while full modal is open so mobile virtual keyboard never hides bottom fields
   useEffect(() => {
@@ -138,12 +182,12 @@ export default function BriefingEditorModal({
     onClose();
   }, [isDirty, onClose]);
 
-  const isDraft = savedBriefing.status === 'draft';
+  const isDraft = (savedBriefing?.status ?? status) === 'draft';
   const primarySaveCls =
     'rounded-lg bg-[var(--brand-coral)] px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50';
 
   const handleSave = useCallback(async (targetStatus?: 'draft' | 'published') => {
-    if (saving) return;
+    if (saving || !savedBriefing) return;
     if (targetStatus === 'published' && !window.confirm('수정 내용을 저장하고 공개 발행할까요?')) {
       return;
     }
@@ -196,14 +240,14 @@ export default function BriefingEditorModal({
     learnStyle,
     onAuthenticatedChange,
     parsedConfidence,
-    savedBriefing.slug,
+    savedBriefing,
     saving,
   ]);
 
   // Modal keyboard shortcuts: Ctrl/Cmd+S saves, Esc closes
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (authenticated && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (authenticated && savedBriefing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void handleSave();
         return;
@@ -215,14 +259,14 @@ export default function BriefingEditorModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authenticated, closeEditor, handleSave]);
+  }, [authenticated, closeEditor, handleSave, savedBriefing]);
 
-  // Fetch recent edit/style-learning logs whenever authenticated modal opens
+  // Fetch recent edit/style-learning logs whenever SSR-preloaded authenticated modal opens
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || !savedBriefing || initialEditLogs !== null) return;
     const controller = new AbortController();
     setEditLogsLoading(true);
-    fetch(`/api/editor/briefing?slug=${encodeURIComponent(savedBriefing.slug)}`, {
+    fetch(`/api/editor/briefing?slug=${encodeURIComponent(slug)}`, {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
@@ -241,7 +285,7 @@ export default function BriefingEditorModal({
         }
       });
     return () => controller.abort();
-  }, [authenticated, savedBriefing.slug]);
+  }, [authenticated, initialEditLogs, savedBriefing, slug]);
 
   const handleUnlock = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -290,7 +334,7 @@ export default function BriefingEditorModal({
     setTab('preview');
     setPreviewLoading(true);
     const html = await fetchEditorPreviewHtml({
-      slug: savedBriefing.slug,
+      slug: savedBriefing?.slug ?? slug,
       bodyMarkdown: draft.bodyMarkdown,
     });
     if (previewSeqRef.current !== seq) return;
@@ -355,6 +399,48 @@ export default function BriefingEditorModal({
               {authLoading ? '확인 중...' : '편집 모드 잠금 해제'}
             </button>
           </form>
+        </div>
+      ) : !savedBriefing ? (
+        <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface-content)] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold text-[var(--ink-primary)]">글 수정</h2>
+            <button
+              type="button"
+              onClick={closeEditor}
+              className="rounded-md border border-[var(--border-hairline)] px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              닫기
+            </button>
+          </div>
+          {briefingLoadError ? (
+            <div className="mt-3 space-y-3">
+              <p className="text-xs font-medium text-[var(--semantic-pressure)]">{briefingLoadError}</p>
+              <div className="flex items-center gap-2">
+                {onRetryLoadBriefing && (
+                  <button
+                    type="button"
+                    onClick={onRetryLoadBriefing}
+                    className="rounded-lg bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-bold text-[var(--surface-content)]"
+                  >
+                    다시 불러오기
+                  </button>
+                )}
+                {!localDevBypass && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLogout()}
+                    className="rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    로그아웃
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs leading-[1.6] text-[var(--ink-secondary)]">
+              {briefingLoading ? '편집 원문을 불러오는 중...' : '편집 원문을 준비하고 있습니다...'}
+            </p>
+          )}
         </div>
       ) : (
         <div className="flex h-[92%] max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] sm:h-[92vh] sm:max-h-full">

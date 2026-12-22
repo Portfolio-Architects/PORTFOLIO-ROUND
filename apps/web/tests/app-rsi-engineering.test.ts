@@ -28,7 +28,10 @@ import {
   collectBundleAudit,
   detectWorkerNodeBuiltinLeaks,
 } from '../../../scripts/app-rsi/collectors/bundle-audit.js';
-import { collectProdProbe } from '../../../scripts/app-rsi/collectors/prod-probe.js';
+import {
+  collectProdProbe,
+  evaluateProdMarketDataHealth,
+} from '../../../scripts/app-rsi/collectors/prod-probe.js';
 import {
   collectQualityGates,
   extractAstroHintFiles,
@@ -3124,6 +3127,118 @@ test.fails('expected fail', () => {});\n`,
       });
       expect(fallbackRes.provider).toBe('deterministic');
       expect(fallbackRes.fallbackUsed).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('실서버 시장 데이터 신선도·PER 누락 경고와 동결된 investor-life 14일 만료 면제를 정확히 평가한다', () => {
+    const nowMs = Date.parse('2026-12-22T12:00:00.000Z');
+
+    // 1. Healthy 9 sectors (all FWD+TTM PER present) + 10 market-pulse items -> 0 warnings
+    const healthySf = {
+      items: Array.from({ length: 9 }, (_, i) => ({
+        ticker: `XL${i}`,
+        valuation: { forwardPe: 18.5, trailingPe: 21.2 },
+      })),
+      fetchedAt: '2026-12-22T11:30:00.000Z',
+      stale: false,
+    };
+    const healthyMp = {
+      items: Array.from({ length: 10 }, (_, i) => ({ id: `m${i}` })),
+      fetchedAt: '2026-12-22T11:45:00.000Z',
+      stale: false,
+    };
+    const okHealth = evaluateProdMarketDataHealth(healthySf, healthyMp, nowMs);
+    expect(okHealth).not.toBeNull();
+    expect(okHealth?.warnings).toEqual([]);
+    expect(okHealth?.forwardPeCount).toBe(9);
+    expect(okHealth?.trailingPeCount).toBe(9);
+
+    // 1b. Transient SWR stale (< 2h old) must NOT trigger a false alarm
+    const swrSf = { ...healthySf, stale: true, fetchedAt: '2026-12-22T11:40:00.000Z' };
+    const swrMp = { ...healthyMp, stale: true, fetchedAt: '2026-12-22T11:45:00.000Z' };
+    const swrHealth = evaluateProdMarketDataHealth(swrSf, swrMp, nowMs);
+    expect(swrHealth?.warnings).toEqual([]);
+
+    // 2. Degraded snapshot: stale=true, >24h old, missing Forward PER -> clear alerts surfaced
+    const degradedSf = {
+      items: Array.from({ length: 8 }, (_, i) => ({
+        ticker: `XL${i}`,
+        valuation: { forwardPe: i < 4 ? 19.0 : null, trailingPe: 20.5 },
+      })),
+      fetchedAt: '2026-12-20T08:00:00.000Z',
+      stale: true,
+    };
+    const degradedHealth = evaluateProdMarketDataHealth(degradedSf, healthyMp, nowMs);
+    expect(degradedHealth).not.toBeNull();
+    expect(degradedHealth!.warnings.some((w) => w.includes('섹터 수 부족'))).toBe(true);
+    expect(degradedHealth!.warnings.some((w) => w.includes('stale'))).toBe(true);
+    expect(degradedHealth!.warnings.some((w) => w.includes('갱신 지연'))).toBe(true);
+    expect(degradedHealth!.warnings.some((w) => w.includes('Forward PER 누락'))).toBe(true);
+
+    // 3. Frozen investor-life skips 14-day report age penalty while still enforcing fitness & invariants
+    const dir = createSyntheticCleanRepo();
+    try {
+      const oldIso = new Date(Date.now() - 45 * 86_400_000).toISOString();
+      fs.writeFileSync(
+        path.join(dir, 'editorial/investor-life-reports/latest-diagnosis.json'),
+        JSON.stringify({
+          generatedAt: oldIso,
+          fitness: { totalScore: 98.18 },
+          topBottlenecks: [],
+          metrics: { invariantErrorCount: 0 },
+        }),
+        'utf-8',
+      );
+      const staticAudit = collectStaticAudit(DEFAULT_ENGINEERING_BUDGETS, { repoRoot: dir });
+      expect(staticAudit.subDomainRsi.investorLife.ageDays).toBeGreaterThan(30);
+      const qualityGates = collectQualityGates({
+        repoRoot: dir,
+        runner: createPassingCommandRunner(),
+      });
+      const bundle = collectBundleAudit(DEFAULT_ENGINEERING_BUDGETS, {
+        repoRoot: dir,
+      });
+      const offlineProbe = {
+        mode: 'offline' as const,
+        baseUrl: null,
+        checkedAt: new Date().toISOString(),
+        routeChecks: [],
+        securityChecks: [],
+        availabilityPct: null,
+        avgTtfbMs: null,
+        maxTtfbMs: null,
+        securityHeadersPresent: [],
+        securityHeadersMissing: [],
+        sitemapUrlCount: null,
+        issues: [],
+      };
+      const unfrozenScore = computeEngineeringScore({
+        budgets: DEFAULT_ENGINEERING_BUDGETS,
+        qualityGates,
+        bundle,
+        staticAudit,
+        prodProbe: offlineProbe,
+      });
+      const frozenBudgets: EngineeringBudgets = {
+        ...DEFAULT_ENGINEERING_BUDGETS,
+        rsi: {
+          ...DEFAULT_ENGINEERING_BUDGETS.rsi,
+          investorLifeFrozen: true,
+        },
+      };
+      const frozenScore = computeEngineeringScore({
+        budgets: frozenBudgets,
+        qualityGates,
+        bundle,
+        staticAudit,
+        prodProbe: offlineProbe,
+      });
+      const unfrozenRsiScore = unfrozenScore.axes.find((a) => a.id === 'rsi_operations')?.score ?? 0;
+      const frozenRsiScore = frozenScore.axes.find((a) => a.id === 'rsi_operations')?.score ?? 0;
+      expect(frozenScore.coreLocalScore).toBeGreaterThan(unfrozenScore.coreLocalScore);
+      expect(frozenRsiScore - unfrozenRsiScore).toBe(1);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

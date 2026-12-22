@@ -538,6 +538,31 @@ export function extractEngineeringBottlenecks(input: {
     });
   }
 
+  if (
+    prodProbe.mode === 'live' &&
+    prodProbe.marketDataHealth &&
+    prodProbe.marketDataHealth.warnings.length > 0
+  ) {
+    const md = prodProbe.marketDataHealth;
+    items.push({
+      id: 'prod_market_data_degraded',
+      domain: 'home',
+      axis: 'rsi_operations',
+      severity: 'medium',
+      impactScore: 66,
+      title: '실서버 홈 시장 데이터 신선도 또는 PER 누락 경고',
+      metric: `섹터 ${md.sectorFlowItemCount}/${md.sectorFlowExpected}, FWD PER ${md.forwardPeCount}/${md.sectorFlowExpected}, TTM PER ${md.trailingPeCount}/${md.sectorFlowExpected}, 경고 ${md.warnings.length}건`,
+      evidence: md.warnings.slice(0, 4).join('; '),
+      recommendedAction:
+        'Yahoo Finance 차트·Quote 응답과 SSGA ETF HTML 파싱 규칙이 차단되거나 변경됐는지 점검한다.',
+      targetFiles: [
+        'apps/web/src/lib/sector-flow.ts',
+        'apps/web/src/lib/sector-valuation.ts',
+        'apps/web/src/lib/market-pulse.ts',
+      ],
+    });
+  }
+
   items.sort((a, b) => b.impactScore - a.impactScore || a.id.localeCompare(b.id));
   return items.slice(0, 12).map((item, idx) => ({
     ...item,

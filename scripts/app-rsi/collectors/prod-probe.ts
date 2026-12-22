@@ -1,4 +1,143 @@
-import type { ProdProbeAudit, ProdRouteCheck, ProdSecurityCheck } from '../types.js';
+import type {
+  ProdMarketDataHealth,
+  ProdProbeAudit,
+  ProdRouteCheck,
+  ProdSecurityCheck,
+} from '../types.js';
+
+const EXPECTED_SECTOR_FLOW_ITEMS = 9;
+const EXPECTED_MARKET_PULSE_ITEMS = 10;
+const MARKET_DATA_PERSISTENT_STALE_HOURS = 2;
+const MARKET_DATA_STALE_HOURS_THRESHOLD = 24;
+
+function computeAgeHours(isoTimestamp: unknown, nowMs: number): number | null {
+  if (typeof isoTimestamp !== 'string' || !isoTimestamp.trim()) return null;
+  const parsed = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsed)) return null;
+  const diffHours = (nowMs - parsed) / (60 * 60 * 1000);
+  if (!Number.isFinite(diffHours)) return null;
+  return Number(Math.max(0, diffHours).toFixed(1));
+}
+
+function isRealMarketSnapshot(payload: Record<string, unknown>): boolean {
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return 'fetchedAt' in payload || 'stale' in payload || items.length > 0;
+}
+
+export function evaluateProdMarketDataHealth(
+  sectorFlowRaw: unknown,
+  marketPulseRaw: unknown,
+  nowMs = Date.now(),
+): ProdMarketDataHealth | null {
+  const sfObj =
+    sectorFlowRaw && typeof sectorFlowRaw === 'object' && !Array.isArray(sectorFlowRaw)
+      ? (sectorFlowRaw as Record<string, unknown>)
+      : null;
+  const mpObj =
+    marketPulseRaw && typeof marketPulseRaw === 'object' && !Array.isArray(marketPulseRaw)
+      ? (marketPulseRaw as Record<string, unknown>)
+      : null;
+
+  const hasSf = Boolean(sfObj && isRealMarketSnapshot(sfObj));
+  const hasMp = Boolean(mpObj && isRealMarketSnapshot(mpObj));
+  if (!hasSf && !hasMp) return null;
+
+  const warnings: string[] = [];
+
+  const sfItems = hasSf && Array.isArray(sfObj?.items) ? sfObj.items : [];
+  const sfStale = Boolean(hasSf && sfObj?.stale === true);
+  const sfFetchedAt =
+    hasSf && typeof sfObj?.fetchedAt === 'string' && sfObj.fetchedAt.trim()
+      ? sfObj.fetchedAt
+      : null;
+  const sfAgeHours = hasSf ? computeAgeHours(sfFetchedAt, nowMs) : null;
+  let forwardPeCount = 0;
+  let trailingPeCount = 0;
+  for (const rawItem of sfItems) {
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
+    const val = (rawItem as { valuation?: { forwardPe?: unknown; trailingPe?: unknown } }).valuation;
+    if (typeof val?.forwardPe === 'number' && Number.isFinite(val.forwardPe) && val.forwardPe > 0) {
+      forwardPeCount += 1;
+    }
+    if (
+      typeof val?.trailingPe === 'number' &&
+      Number.isFinite(val.trailingPe) &&
+      val.trailingPe > 0
+    ) {
+      trailingPeCount += 1;
+    }
+  }
+
+  if (hasSf) {
+    if (sfItems.length < EXPECTED_SECTOR_FLOW_ITEMS) {
+      warnings.push(
+        `sector-flow 섹터 수 부족 (${sfItems.length}/${EXPECTED_SECTOR_FLOW_ITEMS})`,
+      );
+    }
+    if (sfStale && (sfAgeHours === null || sfAgeHours >= MARKET_DATA_PERSISTENT_STALE_HOURS)) {
+      warnings.push(
+        `sector-flow 스냅샷이 ${sfAgeHours ?? '?'}시간 이상 stale 상태로 고정됨 (Yahoo/SSGA 갱신 점검 필요)`,
+      );
+    }
+    if (sfAgeHours !== null && sfAgeHours > MARKET_DATA_STALE_HOURS_THRESHOLD) {
+      warnings.push(
+        `sector-flow 갱신 지연 (${sfAgeHours}시간 경과, 기준 ${MARKET_DATA_STALE_HOURS_THRESHOLD}시간 이하)`,
+      );
+    }
+    if (forwardPeCount < EXPECTED_SECTOR_FLOW_ITEMS) {
+      warnings.push(
+        `sector-flow Forward PER 누락 (${forwardPeCount}/${EXPECTED_SECTOR_FLOW_ITEMS}, SSGA 파싱 점검 필요)`,
+      );
+    }
+    if (trailingPeCount < EXPECTED_SECTOR_FLOW_ITEMS) {
+      warnings.push(
+        `sector-flow Trailing PER 누락 (${trailingPeCount}/${EXPECTED_SECTOR_FLOW_ITEMS}, Yahoo Quote 점검 필요)`,
+      );
+    }
+  }
+
+  const mpItems = hasMp && Array.isArray(mpObj?.items) ? mpObj.items : [];
+  const mpStale = Boolean(hasMp && mpObj?.stale === true);
+  const mpFetchedAt =
+    hasMp && typeof mpObj?.fetchedAt === 'string' && mpObj.fetchedAt.trim()
+      ? mpObj.fetchedAt
+      : null;
+  const mpAgeHours = hasMp ? computeAgeHours(mpFetchedAt, nowMs) : null;
+
+  if (hasMp) {
+    if (mpItems.length < EXPECTED_MARKET_PULSE_ITEMS) {
+      warnings.push(
+        `market-pulse 지표 수 부족 (${mpItems.length}/${EXPECTED_MARKET_PULSE_ITEMS})`,
+      );
+    }
+    if (mpStale && (mpAgeHours === null || mpAgeHours >= MARKET_DATA_PERSISTENT_STALE_HOURS)) {
+      warnings.push(
+        `market-pulse 스냅샷이 ${mpAgeHours ?? '?'}시간 이상 stale 상태로 고정됨`,
+      );
+    }
+    if (mpAgeHours !== null && mpAgeHours > MARKET_DATA_STALE_HOURS_THRESHOLD) {
+      warnings.push(
+        `market-pulse 갱신 지연 (${mpAgeHours}시간 경과, 기준 ${MARKET_DATA_STALE_HOURS_THRESHOLD}시간 이하)`,
+      );
+    }
+  }
+
+  return {
+    sectorFlowExpected: EXPECTED_SECTOR_FLOW_ITEMS,
+    sectorFlowItemCount: sfItems.length,
+    sectorFlowStale: sfStale,
+    sectorFlowFetchedAt: sfFetchedAt,
+    sectorFlowAgeHours: sfAgeHours,
+    forwardPeCount,
+    trailingPeCount,
+    marketPulseExpected: EXPECTED_MARKET_PULSE_ITEMS,
+    marketPulseItemCount: mpItems.length,
+    marketPulseStale: mpStale,
+    marketPulseFetchedAt: mpFetchedAt,
+    marketPulseAgeHours: mpAgeHours,
+    warnings,
+  };
+}
 
 export interface CollectProdProbeOptions {
   offline?: boolean;
@@ -298,6 +437,8 @@ export async function collectProdProbe(
   let securityHeadersPresent: string[] = [];
   let securityHeadersMissing: string[] = [];
   let sitemapUrlCount: number | null = null;
+  let sectorFlowPayload: unknown = null;
+  let marketPulsePayload: unknown = null;
 
   const routeResults = await mapWithConcurrency(PUBLIC_ROUTE_SPECS, 5, async (spec) => {
     const started = Date.now();
@@ -331,7 +472,12 @@ export async function collectProdProbe(
         } else {
           if (spec.kind === 'json') {
             try {
-              JSON.parse(bodyText);
+              const parsedJson = JSON.parse(bodyText) as unknown;
+              if (spec.path === '/api/sector-flow') {
+                sectorFlowPayload = parsedJson;
+              } else if (spec.path === '/api/market-pulse') {
+                marketPulsePayload = parsedJson;
+              }
             } catch {
               seoIssues.push('Invalid JSON response body');
             }
@@ -456,6 +602,12 @@ export async function collectProdProbe(
     ttfbs.length > 0 ? Math.round(ttfbs.reduce((a, b) => a + b, 0) / ttfbs.length) : null;
   const maxTtfbMs = ttfbs.length > 0 ? Math.max(...ttfbs) : null;
 
+  const marketDataHealth = evaluateProdMarketDataHealth(
+    sectorFlowPayload,
+    marketPulsePayload,
+    Date.now(),
+  );
+
   return {
     mode: 'live',
     baseUrl: normalizedBaseUrl,
@@ -468,6 +620,7 @@ export async function collectProdProbe(
     securityHeadersPresent,
     securityHeadersMissing,
     sitemapUrlCount,
+    ...(marketDataHealth ? { marketDataHealth } : {}),
     issues,
   };
 }

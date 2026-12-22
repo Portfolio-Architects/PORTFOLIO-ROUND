@@ -6,6 +6,7 @@ import {
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
+import type { EditLogEntry } from './BriefingEditorAuxSections.tsx';
 import type { BriefingEditorModalProps } from './BriefingEditorModal.tsx';
 import type { InlineCommentEditorProps } from './InlineCommentEditor.js';
 
@@ -70,7 +71,9 @@ export function reloadWithoutEditParam(): void {
 }
 
 interface BriefingInlineEditorProps {
-  briefing: EditableBriefingData;
+  slug: string;
+  status?: ContentStatus;
+  briefing: EditableBriefingData | null;
   initialAuthenticated: boolean;
   initialLocalDevBypass: boolean;
   initialOpen: boolean;
@@ -146,18 +149,21 @@ function renderEditorToolbar(opts: {
 }
 
 function BriefingInlineEditorSsr({
+  status,
   briefing,
   initialAuthenticated,
 }: BriefingInlineEditorProps) {
   if (!initialAuthenticated) return null;
   return renderEditorToolbar({
     quickEditEnabled: true,
-    isDraft: briefing.status === 'draft',
+    isDraft: (briefing?.status ?? status) === 'draft',
     publishing: false,
   });
 }
 
 function BriefingInlineEditorClient({
+  slug,
+  status,
   briefing,
   initialAuthenticated,
   initialLocalDevBypass,
@@ -168,7 +174,11 @@ function BriefingInlineEditorClient({
   const [open, setOpen] = useState(initialOpen);
   const [hydrated, setHydrated] = useState(false);
   const [quickEditEnabled, setQuickEditEnabled] = useState(true);
-  const [savedBriefing, setSavedBriefing] = useState<EditableBriefingData>(briefing);
+  const [savedBriefing, setSavedBriefing] = useState<EditableBriefingData | null>(briefing);
+  const [fetchedEditLogs, setFetchedEditLogs] = useState<EditLogEntry[] | null>(null);
+  const [briefingLoading, setBriefingLoading] = useState(false);
+  const [briefingLoadError, setBriefingLoadError] = useState('');
+  const [briefingFetchNonce, setBriefingFetchNonce] = useState(0);
   const [publishing, setPublishing] = useState(false);
 
   // Mount browser-only lazy editor portals strictly after hydration so SSR (which stubs
@@ -176,6 +186,53 @@ function BriefingInlineEditorClient({
   useEffect(() => {
     setHydrated(true);
   }, []);
+
+  // Load full editable briefing payload from authenticated API only after unlock
+  // so anonymous public HTML never duplicates raw bodyMarkdown in serialized island props.
+  useEffect(() => {
+    if (!authenticated || savedBriefing) return;
+    const controller = new AbortController();
+    setBriefingLoading(true);
+    setBriefingLoadError('');
+    fetch(
+      `/api/editor/briefing?slug=${encodeURIComponent(slug)}&includeBriefing=1`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      },
+    )
+      .then(async (res) => {
+        const payload = (await res.json().catch(() => ({}))) as {
+          briefing?: EditableBriefingData;
+          logs?: EditLogEntry[];
+          error?: string;
+        };
+        if (controller.signal.aborted) return;
+        if (res.status === 401) {
+          setAuthenticated(false);
+          return;
+        }
+        if (!res.ok || !payload.briefing) {
+          setBriefingLoadError(payload.error || '편집 원문을 불러오지 못했습니다.');
+          return;
+        }
+        setSavedBriefing(payload.briefing);
+        if (Array.isArray(payload.logs)) {
+          setFetchedEditLogs(payload.logs);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setBriefingLoadError('네트워크 오류로 편집 원문을 불러오지 못했습니다.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setBriefingLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [authenticated, briefingFetchNonce, savedBriefing, slug]);
 
   // Automatically mark owner devices to skip GA4 once authenticated in production
   useEffect(() => {
@@ -215,6 +272,11 @@ function BriefingInlineEditorClient({
 
   const handleAuthenticatedChange = useCallback((nextAuth: boolean, nextLocalBypass?: boolean) => {
     setAuthenticated(nextAuth);
+    if (!nextAuth) {
+      setSavedBriefing(null);
+      setFetchedEditLogs(null);
+      setBriefingLoadError('');
+    }
     if (nextLocalBypass !== undefined) {
       setLocalDevBypass(nextLocalBypass);
     }
@@ -270,7 +332,7 @@ function BriefingInlineEditorClient({
   }, []);
 
   const handlePublishDraft = async () => {
-    if (publishing || !window.confirm('이 초안을 공개 발행할까요?')) return;
+    if (publishing || !savedBriefing || !window.confirm('이 초안을 공개 발행할까요?')) return;
     setPublishing(true);
     try {
       const b = savedBriefing;
@@ -303,16 +365,17 @@ function BriefingInlineEditorClient({
   return (
     <>
       {authenticated &&
+        savedBriefing &&
         renderEditorToolbar({
           quickEditEnabled,
-          isDraft: savedBriefing.status === 'draft',
+          isDraft: (savedBriefing.status ?? status) === 'draft',
           publishing,
           onToggleQuickEdit: toggleQuickEdit,
           onOpenModal: () => setOpen(true),
           onPublishDraft: () => void handlePublishDraft(),
         })}
 
-      {hydrated && authenticated && (
+      {hydrated && authenticated && savedBriefing && (
         <Suspense fallback={null}>
           <LazyInlineCommentEditor
             authenticated={authenticated}
@@ -328,7 +391,13 @@ function BriefingInlineEditorClient({
       {hydrated && open && (
         <Suspense fallback={null}>
           <LazyBriefingEditorModal
+            slug={slug}
+            status={savedBriefing?.status ?? status}
             savedBriefing={savedBriefing}
+            briefingLoading={briefingLoading}
+            briefingLoadError={briefingLoadError}
+            initialEditLogs={fetchedEditLogs}
+            onRetryLoadBriefing={() => setBriefingFetchNonce((n) => n + 1)}
             authenticated={authenticated}
             localDevBypass={localDevBypass}
             onAuthenticatedChange={handleAuthenticatedChange}

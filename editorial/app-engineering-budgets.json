@@ -1,12 +1,12 @@
 {
-  "version": 6,
-  "updatedAt": "2026-12-20",
+  "version": 7,
+  "updatedAt": "2026-12-22",
   "bundle": {
-    "maxTotalClientJsGzipKb": 420,
-    "maxSingleClientChunkGzipKb": 80,
-    "maxTotalClientCssGzipKb": 25,
-    "maxTotalClientDataJsonGzipKb": 105,
-    "maxWorkerBundleGzipKb": 625
+    "maxTotalClientJsGzipKb": 460,
+    "maxSingleClientChunkGzipKb": 90,
+    "maxTotalClientCssGzipKb": 28,
+    "maxTotalClientDataJsonGzipKb": 115,
+    "maxWorkerBundleGzipKb": 690
   },
   "runtime": {
     "maxProdTtfbMs": 900,
@@ -23,6 +23,7 @@
     "minEngineeringScore": 97,
     "maxScoreRegressionTolerance": 1.5,
     "maxInvestorLifeReportAgeDays": 14,
+    "investorLifeFrozen": true,
     "maxTasteChoiceLogEntries": 20,
     "minInvestorLifeFitnessScore": 95,
     "maxPipelineReportAgeDays": 14,

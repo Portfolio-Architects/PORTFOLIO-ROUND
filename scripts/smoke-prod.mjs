@@ -285,7 +285,68 @@ await check('GET first published /briefings/[slug] (Article JSON-LD image + cont
   if (!html.includes('briefing-contextual-hubs')) {
     throw new Error(`${slugPath} missing contextual interactive hubs section`);
   }
-  return `${slugPath} verified (Article + image + contextual hubs)`;
+  const cf1 = res.headers.get('cf-cache-status') || 'N/A (local)';
+  const res2 = await fetchWithTimeout(`${baseUrl}${slugPath}`, { redirect: 'follow' });
+  const cf2 = res2.headers.get('cf-cache-status') || 'N/A (local)';
+  await drainOrCancel(res2);
+  if (html.includes('&quot;bodyMarkdown&quot;')) {
+    throw new Error(`${slugPath} leaked raw bodyMarkdown in anonymous HTML props`);
+  }
+  return `${slugPath} verified (Article + image + hubs, no raw bodyMarkdown leak, CF-Cache-Status=${cf1} -> ${cf2})`;
+});
+
+const marketDataWarnings = [];
+
+await check('GET /api/sector-flow & /api/market-pulse (Freshness & PER Coverage)', async () => {
+  const [sfRes, mpRes] = await Promise.all([
+    fetchWithTimeout(`${baseUrl}/api/sector-flow`, { headers: { Accept: 'application/json' } }),
+    fetchWithTimeout(`${baseUrl}/api/market-pulse`, { headers: { Accept: 'application/json' } }),
+  ]);
+  if (sfRes.status !== 200) {
+    await drainOrCancel(sfRes);
+    await drainOrCancel(mpRes);
+    throw new Error(`/api/sector-flow expected 200, got ${sfRes.status}`);
+  }
+  if (mpRes.status !== 200) {
+    await drainOrCancel(sfRes);
+    await drainOrCancel(mpRes);
+    throw new Error(`/api/market-pulse expected 200, got ${mpRes.status}`);
+  }
+  const sf = JSON.parse(await readTextBounded(sfRes));
+  const mp = JSON.parse(await readTextBounded(mpRes));
+  const sfItems = Array.isArray(sf?.items) ? sf.items : [];
+  const mpItems = Array.isArray(mp?.items) ? mp.items : [];
+  if (sfItems.length === 0) throw new Error('/api/sector-flow returned 0 items');
+  if (mpItems.length === 0) throw new Error('/api/market-pulse returned 0 items');
+
+  const nowMs = Date.now();
+  const ageHours = (iso) => {
+    const ms = typeof iso === 'string' ? Date.parse(iso) : Number.NaN;
+    return Number.isFinite(ms) ? Number(Math.max(0, (nowMs - ms) / 3_600_000).toFixed(1)) : null;
+  };
+  const sfAgeH = ageHours(sf?.fetchedAt);
+  const mpAgeH = ageHours(mp?.fetchedAt);
+  const forwardPeCount = sfItems.filter(
+    (it) => typeof it?.valuation?.forwardPe === 'number' && Number.isFinite(it.valuation.forwardPe) && it.valuation.forwardPe > 0,
+  ).length;
+  const trailingPeCount = sfItems.filter(
+    (it) => typeof it?.valuation?.trailingPe === 'number' && Number.isFinite(it.valuation.trailingPe) && it.valuation.trailingPe > 0,
+  ).length;
+
+  if (sfItems.length < 9) marketDataWarnings.push(`sector-flow 섹터 수 부족 (${sfItems.length}/9)`);
+  if (sf?.stale === true && (sfAgeH === null || sfAgeH >= 2)) {
+    marketDataWarnings.push(`sector-flow stale=true 지속 (${sfAgeH ?? '?'}h, 외부 소스 갱신 지연)`);
+  }
+  if (sfAgeH !== null && sfAgeH > 24) marketDataWarnings.push(`sector-flow fetchedAt ${sfAgeH}h 경과 (>24h)`);
+  if (forwardPeCount < 9) marketDataWarnings.push(`Forward PER 누락 (${forwardPeCount}/9, SSGA HTML 파싱 점검 필요)`);
+  if (trailingPeCount < 9) marketDataWarnings.push(`Trailing PER 누락 (${trailingPeCount}/9, Yahoo Quote 점검 필요)`);
+  if (mpItems.length < 10) marketDataWarnings.push(`market-pulse 지표 수 부족 (${mpItems.length}/10)`);
+  if (mp?.stale === true && (mpAgeH === null || mpAgeH >= 2)) {
+    marketDataWarnings.push(`market-pulse stale=true 지속 (${mpAgeH ?? '?'}h)`);
+  }
+  if (mpAgeH !== null && mpAgeH > 24) marketDataWarnings.push(`market-pulse fetchedAt ${mpAgeH}h 경과 (>24h)`);
+
+  return `sectors=${sfItems.length}/9, fwdPER=${forwardPeCount}/9, ttmPER=${trailingPeCount}/9, pulse=${mpItems.length}/10, age=${sfAgeH ?? '?'}h, warnings=${marketDataWarnings.length}`;
 });
 
 await check('GET /companies/global/openai (Unlisted Contextual Entity -> 404)', async () => {
@@ -363,6 +424,12 @@ console.log(`   - naver-site-verification meta:   ${hasNaverMeta ? 'present' : '
 console.log(`   - /about contact mailto link:     ${hasAboutEmail ? 'present' : 'missing (D1 about.contact_email 필요)'}`);
 console.log(`   - google-adsense-account meta:    ${hasAdsenseMeta ? 'present' : 'pending (신청 시 D1 ads.adsense_client 입력)'}`);
 console.log(`   - /ads.txt HTTP status:           ${adsTxtStatus} (${adsTxtStatus === '200' ? 'configured' : 'pending'})`);
+if (marketDataWarnings.length > 0) {
+  console.warn('\n⚠️  [WARN] Market Data Freshness / PER Coverage Alerts:');
+  for (const w of marketDataWarnings) {
+    console.warn(`   - ${w}`);
+  }
+}
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSmoke summary: ${results.length - failed.length}/${results.length} passed.`);

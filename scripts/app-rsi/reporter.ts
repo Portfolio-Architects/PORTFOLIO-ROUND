@@ -217,6 +217,17 @@ export function formatEngineeringReportMarkdown(
         `| \`${r.path}\` | ${r.actualStatus ?? 'ERR'} | ${r.ttfbMs !== null ? `${r.ttfbMs}ms` : '-'} | ${escapeMdCell(r.cfCacheStatus ?? r.cacheControl ?? '-')} | ${escapeMdCell(r.ok ? '통과' : r.error ?? r.seoIssues.join('; '))} |`,
       );
     }
+    if (report.prodProbe.marketDataHealth) {
+      const md = report.prodProbe.marketDataHealth;
+      const ageText =
+        md.sectorFlowAgeHours !== null ? `${md.sectorFlowAgeHours}시간 전` : '미확인';
+      const warnText =
+        md.warnings.length > 0 ? `경고 ${md.warnings.length}건 (${md.warnings.join('; ')})` : '정상';
+      lines.push(
+        '',
+        `시장 데이터 건강도: 섹터 ${md.sectorFlowItemCount}/${md.sectorFlowExpected}, Forward PER ${md.forwardPeCount}/${md.sectorFlowExpected}, Trailing PER ${md.trailingPeCount}/${md.sectorFlowExpected}, 지표 ${md.marketPulseItemCount}/${md.marketPulseExpected}, 섹터 갱신 ${ageText} — ${warnText}`,
+      );
+    }
   }
 
   const il = report.staticAudit.subDomainRsi.investorLife;
@@ -230,7 +241,7 @@ export function formatEngineeringReportMarkdown(
     '',
     '| 루프 | 상태 | 핵심 수치 |',
     '| --- | --- | --- |',
-    `| 투자 인생 시뮬레이션 RSI | ${il.reportPresent ? '활성' : '미생성'} | 건강도 ${il.fitnessScore ?? 'N/A'}점, 확정 규칙 ${il.confirmedRuleCount}건, 누적 ${il.cycleCount}사이클, 경과 ${il.ageDays ?? '-'}일 |`,
+    `| 투자 인생 시뮬레이션 RSI | ${il.reportPresent ? (report.budgets.rsi.investorLifeFrozen ? '동결' : '활성') : '미생성'} | 건강도 ${il.fitnessScore ?? 'N/A'}점, 확정 규칙 ${il.confirmedRuleCount}건, 누적 ${il.cycleCount}사이클, 경과 ${il.ageDays ?? '-'}일${report.budgets.rsi.investorLifeFrozen ? ' (동결 유지)' : ''} |`,
     `| 글쓰기 취향 프로필 RSI | ${writing.tasteProfilePresent ? '활성' : '미생성'} | 확정 규칙 ${writing.confirmedRuleCount}건, 활성 가설 ${writing.activeHypothesisCount}건, 선택 로그 ${writing.choiceLogCount}건${writing.needsCompression ? ' (압축 권장)' : ''} |`,
     `| 글생성 파이프라인 RSI | ${pipeRsi?.reportPresent ? '활성' : '미생성'} | 건강도 ${pipeRsi?.healthScore ?? 'N/A'}점, 골든 ${pipeRsi?.goldenAccuracyPct ?? '-'}%, 문체 ${pipeRsi?.styleRecallPct ?? '-'}%, 미처리 수정 ${pipeRsi?.pendingEditLogCount ?? 0}건, 누적 ${pipeRsi?.cycleCount ?? 0}사이클 |`,
     `| 앱 전체 엔지니어링 RSI | ${appRsi.tastePresent ? '활성' : '초기화 필요'} | 확정 원칙 ${appRsi.confirmedRuleCount}건, 활성 가설 ${appRsi.activeHypothesisCount}건, 반려 ${appRsi.rejectedExperimentCount}건, 누적 ${appRsi.cycleCount}사이클 |`,
@@ -270,7 +281,7 @@ export function formatRsiBacklogMarkdown(report: EngineeringReport): string {
 
   if (report.topBottlenecks.length === 0) {
     lines.push(
-      '현재 계측 기준에서 즉시 해소해야 할 병목이 없습니다. 다음 단계는 `npm run rsi:app -- --ratchet`으로 예산을 조여 기준선을 끌어올리는 것입니다.',
+      '현재 계측 기준에서 즉시 해소해야 할 병목이 없습니다.',
       '',
     );
     return lines.join('\n');

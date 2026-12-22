@@ -225,13 +225,38 @@ const contextualHubs = selectContextualHubsForBriefing(
   2,
 );
 
+const editableBriefing = editorAuth.authenticated
+  ? {
+      slug: briefing.slug,
+      status: briefing.status,
+      title: briefing.title,
+      summary: briefing.summary,
+      bodyMarkdown: briefing.bodyMarkdown,
+      sourceName: briefing.sourceName,
+      sourceUrl: briefing.sourceUrl,
+      sourceFactSummary: briefing.sourceFactSummary,
+      surfaceNews: briefing.surfaceNews,
+      hiddenMechanism: briefing.hiddenMechanism,
+      secondOrderImpact: briefing.secondOrderImpact,
+      baseScenario: briefing.baseScenario,
+      counterScenario: briefing.counterScenario,
+      confidencePct: briefing.confidencePct,
+      biasNote: briefing.biasNote,
+      editorNote: briefing.editorNote,
+      thesisStatus: briefing.thesisStatus,
+      checkpoints: briefing.checkpoints,
+      followupLogs: briefing.followupLogs,
+      parentBriefingSlug: briefing.parentBriefing?.slug ?? '',
+    }
+  : null;
+
 if (isDraft) {
   setNoStoreHeaders(Astro.response.headers);
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
 } else if (editorAuth.authenticated || openEditorInitial) {
   setNoStoreHeaders(Astro.response.headers);
 } else {
-  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 600 });
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 }
 ---
 
@@ -288,34 +313,27 @@ if (isDraft) {
     </div>
 
     <div class="flex items-center gap-2">
-      <BriefingInlineEditor
-        client:load
-        initialAuthenticated={editorAuth.authenticated}
-        initialLocalDevBypass={editorAuth.localDevBypass}
-        initialOpen={openEditorInitial}
-        briefing={{
-          slug: briefing.slug,
-          status: briefing.status,
-          title: briefing.title,
-          summary: briefing.summary,
-          bodyMarkdown: briefing.bodyMarkdown,
-          sourceName: briefing.sourceName,
-          sourceUrl: briefing.sourceUrl,
-          sourceFactSummary: briefing.sourceFactSummary,
-          surfaceNews: briefing.surfaceNews,
-          hiddenMechanism: briefing.hiddenMechanism,
-          secondOrderImpact: briefing.secondOrderImpact,
-          baseScenario: briefing.baseScenario,
-          counterScenario: briefing.counterScenario,
-          confidencePct: briefing.confidencePct,
-          biasNote: briefing.biasNote,
-          editorNote: briefing.editorNote,
-          thesisStatus: briefing.thesisStatus,
-          checkpoints: briefing.checkpoints,
-          followupLogs: briefing.followupLogs,
-          parentBriefingSlug: briefing.parentBriefing?.slug ?? '',
-        }}
-      />
+      {editorAuth.authenticated || openEditorInitial ? (
+        <BriefingInlineEditor
+          client:load
+          slug={briefing.slug}
+          status={briefing.status}
+          initialAuthenticated={editorAuth.authenticated}
+          initialLocalDevBypass={editorAuth.localDevBypass}
+          initialOpen={openEditorInitial}
+          briefing={editableBriefing}
+        />
+      ) : (
+        <BriefingInlineEditor
+          client:idle
+          slug={briefing.slug}
+          status={briefing.status}
+          initialAuthenticated={false}
+          initialLocalDevBypass={false}
+          initialOpen={false}
+          briefing={null}
+        />
+      )}
 
       <button
         type="button"
