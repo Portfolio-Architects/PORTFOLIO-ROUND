@@ -5,6 +5,7 @@ import {
   type BriefingDraftForm,
   type EditLogEntry,
 } from './BriefingEditorAuxSections.tsx';
+import { BriefingEditorNaverTab } from './BriefingEditorNaverTab.tsx';
 import {
   cleanCheckpoints,
   cleanFollowupLogs,
@@ -73,7 +74,7 @@ export default function BriefingEditorModal({
   onAuthenticatedChange,
   onClose,
 }: BriefingEditorModalProps) {
-  const [tab, setTab] = useState<'write' | 'preview'>('write');
+  const [tab, setTab] = useState<'write' | 'preview' | 'naver'>('write');
   const [modalViewport, setModalViewport] = useState<{ top: number; height: number } | null>(null);
 
   // Unlock form state
@@ -478,6 +479,20 @@ export default function BriefingEditorModal({
                 >
                   미리보기
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="inline-edit-tab-naver"
+                  aria-selected={tab === 'naver'}
+                  onClick={() => setTab('naver')}
+                  className={`rounded-[6px] px-2.5 py-1 text-xs font-semibold ${
+                    tab === 'naver'
+                      ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  네이버 요약
+                </button>
               </div>
               {isDirty && (
                 <span className="text-[11px] font-semibold text-[var(--accent-ink)]">수정됨</span>
@@ -593,7 +608,7 @@ export default function BriefingEditorModal({
                   editLogsLoading={editLogsLoading}
                 />
               </div>
-            ) : (
+            ) : tab === 'preview' ? (
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-7">
                 <h1 className="text-[22px] font-extrabold leading-[1.35] text-[var(--ink-primary)] sm:text-[26px]">
                   {draft.title}
@@ -605,6 +620,10 @@ export default function BriefingEditorModal({
                 )}
                 <hr className="my-5 border-[var(--border-hairline)]" />
                 <EditorSanitizedPreview loading={previewLoading} previewHtml={previewHtml} />
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-content)] p-5 sm:p-6">
+                <BriefingEditorNaverTab slug={slug} draft={draft} />
               </div>
             )}
           </div>
