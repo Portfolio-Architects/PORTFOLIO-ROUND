@@ -26,6 +26,7 @@ import {
   sanitizeNumericDraft,
 } from '../../lib/tools/numeric-input.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
+import type { UsStockTaxPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
@@ -45,6 +46,7 @@ interface UsStockTaxCalculatorProps {
   shareUrl: string;
   referenceYear?: number;
   initialSharedBenchmark?: UsStockTaxScorecardShare | null;
+  initialPreset?: UsStockTaxPresetInput | null;
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
@@ -61,24 +63,52 @@ export function UsStockTaxCalculator({
   shareUrl,
   referenceYear = 2026,
   initialSharedBenchmark = null,
+  initialPreset = null,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
       ? Math.round(initialUsdKrwRate)
       : DEFAULT_USD_KRW_RATE;
 
-  const [mode, setMode] = useState<InputMode>('simple');
-  const [reverseInitialLimitMode, setReverseInitialLimitMode] =
-    useState<ReverseLimitMode>('basic_250m');
+  const activePreset = initialSharedBenchmark ? null : initialPreset;
+  const initialGrossGain = activePreset?.grossGainMan ?? 1_000;
+  const initialHarvestableLoss = activePreset?.harvestableLossMan ?? 500;
+
+  const [mode, setMode] = useState<InputMode>(activePreset?.mode ?? 'simple');
+  const [reverseInitialLimitMode, setReverseInitialLimitMode] = useState<ReverseLimitMode>(
+    activePreset?.limitMode ?? 'basic_250m',
+  );
+  const [reversePresetSeed, setReversePresetSeed] = useState<
+    Pick<UsStockTaxPresetInput, 'reverseIntent' | 'realizedMan' | 'buyPriceUsd' | 'currentPriceUsd'> | null
+  >(() =>
+    activePreset &&
+    (activePreset.reverseIntent !== undefined ||
+      activePreset.realizedMan !== undefined ||
+      activePreset.buyPriceUsd !== undefined ||
+      activePreset.currentPriceUsd !== undefined)
+      ? {
+          reverseIntent: activePreset.reverseIntent,
+          realizedMan: activePreset.realizedMan,
+          buyPriceUsd: activePreset.buyPriceUsd,
+          currentPriceUsd: activePreset.currentPriceUsd,
+        }
+      : null,
+  );
 
   // Simple mode state (default: 1,000만 gain, 500만 loss, strategies OFF -> 165만 D grade)
-  const [grossGainMan, setGrossGainMan] = useState<number>(1_000);
-  const [grossGainDraft, setGrossGainDraft] = useState<string>('1000');
-  const [harvestableLossMan, setHarvestableLossMan] = useState<number>(500);
-  const [harvestableLossDraft, setHarvestableLossDraft] = useState<string>('500');
-  const [enableTlh, setEnableTlh] = useState<boolean>(false);
-  const [enableTwoYearSplit, setEnableTwoYearSplit] = useState<boolean>(false);
-  const [enableSpouseGift, setEnableSpouseGift] = useState<boolean>(false);
+  const [grossGainMan, setGrossGainMan] = useState<number>(initialGrossGain);
+  const [grossGainDraft, setGrossGainDraft] = useState<string>(String(initialGrossGain));
+  const [harvestableLossMan, setHarvestableLossMan] = useState<number>(initialHarvestableLoss);
+  const [harvestableLossDraft, setHarvestableLossDraft] = useState<string>(
+    String(initialHarvestableLoss),
+  );
+  const [enableTlh, setEnableTlh] = useState<boolean>(activePreset?.enableTlh ?? false);
+  const [enableTwoYearSplit, setEnableTwoYearSplit] = useState<boolean>(
+    activePreset?.enableTwoYearSplit ?? false,
+  );
+  const [enableSpouseGift, setEnableSpouseGift] = useState<boolean>(
+    activePreset?.enableSpouseGift ?? false,
+  );
   const [giftMarketDraft, setGiftMarketDraft] = useState<string | null>(null);
   const [openHelpKey, setOpenHelpKey] = useState<'tlh' | 'split' | 'gift' | 'dependent' | null>(null);
   const [showGiftValueEditor, setShowGiftValueEditor] = useState<boolean>(false);
@@ -343,7 +373,10 @@ export function UsStockTaxCalculator({
                 aria-pressed={mode === tab.value}
                 onClick={() => {
                   if (mode !== tab.value) {
-                    if (tab.value === 'reverse') setReverseInitialLimitMode('basic_250m');
+                    if (tab.value === 'reverse') {
+                      setReverseInitialLimitMode('basic_250m');
+                      setReversePresetSeed(null);
+                    }
                     setMode(tab.value);
                     recordFirstInteract('mode_switch');
                     trackToolOptionSelect({
@@ -373,6 +406,10 @@ export function UsStockTaxCalculator({
             shareUrl={shareUrl}
             yearEndCutoff={yearEndCutoff}
             initialLimitMode={reverseInitialLimitMode}
+            initialIntent={reversePresetSeed?.reverseIntent}
+            initialRealizedMan={reversePresetSeed?.realizedMan}
+            initialBuyPriceUsd={reversePresetSeed?.buyPriceUsd}
+            initialCurrentPriceUsd={reversePresetSeed?.currentPriceUsd}
             onChangeFxDraft={handleChangeFxDraft}
             onBlurFxDraft={handleBlurFxDraft}
             onFirstInteract={recordFirstInteract}
@@ -481,6 +518,7 @@ export function UsStockTaxCalculator({
                       data-testid="jump-reverse-dependent-btn"
                       onClick={() => {
                         setReverseInitialLimitMode('dependent_100m');
+                        setReversePresetSeed(null);
                         setMode('reverse');
                         recordFirstInteract('mode_switch');
                         trackToolOptionSelect({

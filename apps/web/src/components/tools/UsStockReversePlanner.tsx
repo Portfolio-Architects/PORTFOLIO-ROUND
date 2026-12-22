@@ -28,6 +28,10 @@ export interface UsStockReversePlannerProps {
   shareUrl: string;
   yearEndCutoff: UsStockYearEndCutoff;
   initialLimitMode?: ReverseLimitMode;
+  initialIntent?: ReverseIntent;
+  initialRealizedMan?: number;
+  initialBuyPriceUsd?: number;
+  initialCurrentPriceUsd?: number;
   onChangeFxDraft: (raw: string) => void;
   onBlurFxDraft: () => void;
   onFirstInteract: (trigger: ToolInteractTrigger) => void;
@@ -49,20 +53,26 @@ export function UsStockReversePlanner({
   shareUrl,
   yearEndCutoff,
   initialLimitMode = 'basic_250m',
+  initialIntent = 'profit_cap',
+  initialRealizedMan = 0,
+  initialBuyPriceUsd = 100,
+  initialCurrentPriceUsd,
   onChangeFxDraft,
   onBlurFxDraft,
   onFirstInteract,
 }: UsStockReversePlannerProps) {
-  const [intent, setIntent] = useState<ReverseIntent>('profit_cap');
+  const defaultCurrentPrice =
+    initialCurrentPriceUsd ?? (initialIntent === 'loss_offset' ? 70 : 150);
+  const [intent, setIntent] = useState<ReverseIntent>(initialIntent);
   const [limitMode, setLimitMode] = useState<ReverseLimitMode>(initialLimitMode);
   const [realizedSign, setRealizedSign] = useState<'gain' | 'loss'>('gain');
-  const [realizedMan, setRealizedMan] = useState<number>(0);
-  const [realizedDraft, setRealizedDraft] = useState<string>('0');
+  const [realizedMan, setRealizedMan] = useState<number>(initialRealizedMan);
+  const [realizedDraft, setRealizedDraft] = useState<string>(String(initialRealizedMan));
 
-  const [buyPriceUsd, setBuyPriceUsd] = useState<number>(100);
-  const [buyPriceDraft, setBuyPriceDraft] = useState<string>('100');
-  const [currentPriceUsd, setCurrentPriceUsd] = useState<number>(150);
-  const [currentPriceDraft, setCurrentPriceDraft] = useState<string>('150');
+  const [buyPriceUsd, setBuyPriceUsd] = useState<number>(initialBuyPriceUsd);
+  const [buyPriceDraft, setBuyPriceDraft] = useState<string>(String(initialBuyPriceUsd));
+  const [currentPriceUsd, setCurrentPriceUsd] = useState<number>(defaultCurrentPrice);
+  const [currentPriceDraft, setCurrentPriceDraft] = useState<string>(String(defaultCurrentPrice));
   const [ownedShares, setOwnedShares] = useState<number | null>(null);
   const [ownedSharesDraft, setOwnedSharesDraft] = useState<string>('');
   const [showExtraSettings, setShowExtraSettings] = useState<boolean>(false);

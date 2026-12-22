@@ -19,6 +19,7 @@ import {
 } from '../../lib/tools/tax-saving-accounts.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
+import type { TaxSavingAccountsPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
@@ -54,21 +55,31 @@ interface TaxSavingAccountsCalculatorProps {
   initialRankingsByBand?: Record<SalaryBracket, ToolRankingSnapshot>;
   shareUrl?: string;
   initialSharedBenchmark?: TaxSavingAccountsScorecardShare | null;
+  initialPreset?: TaxSavingAccountsPresetInput | null;
 }
 
 export function TaxSavingAccountsCalculator({
   initialRankingsByBand,
   shareUrl = 'https://roundfolio.net/tools/tax-saving-accounts',
   initialSharedBenchmark = null,
+  initialPreset = null,
 }: TaxSavingAccountsCalculatorProps = {}) {
-  const initialPresetObj = ACCOUNT_PRESETS.find(
-    (p) => p.id === (initialSharedBenchmark?.presetId ?? 'sp500'),
-  ) ?? ACCOUNT_PRESETS[0]!;
+  const activeQueryPreset = initialSharedBenchmark ? null : initialPreset;
+  const initialPresetObj =
+    ACCOUNT_PRESETS.find(
+      (p) => p.id === (initialSharedBenchmark?.presetId ?? activeQueryPreset?.presetId ?? 'sp500'),
+    ) ?? ACCOUNT_PRESETS[0]!;
   const [activePreset, setActivePreset] = useState<AccountPresetId | null>(initialPresetObj.id);
-  const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>('under_50m');
-  const [monthlyMan, setMonthlyMan] = useState<number>(50);
+  const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>(
+    activeQueryPreset?.salaryBracket ?? 'under_50m',
+  );
+  const [monthlyMan, setMonthlyMan] = useState<number>(
+    activeQueryPreset?.monthlyMan ?? Math.round(initialPresetObj.monthlyContributionKrw / 10_000),
+  );
   const [horizonYears, setHorizonYears] = useState<number>(
-    initialSharedBenchmark?.horizonYears ?? initialPresetObj.horizonYears,
+    initialSharedBenchmark?.horizonYears ??
+      activeQueryPreset?.horizonYears ??
+      initialPresetObj.horizonYears,
   );
   const [annualPriceReturnPct, setAnnualPriceReturnPct] = useState<number>(
     initialPresetObj.annualPriceReturnPct,
@@ -82,11 +93,15 @@ export function TaxSavingAccountsCalculator({
   const [dividendYieldDraft, setDividendYieldDraft] = useState<string>(
     String(initialPresetObj.annualDividendYieldPct),
   );
-  const [withdrawalMode, setWithdrawalMode] = useState<WithdrawalMode>('pension_55');
+  const [withdrawalMode, setWithdrawalMode] = useState<WithdrawalMode>(
+    activeQueryPreset?.withdrawalMode ?? 'pension_55',
+  );
   const [reinvestTaxCredit, setReinvestTaxCredit] = useState<boolean>(true);
   const [enableIsaToPensionTransfer, setEnableIsaToPensionTransfer] = useState<boolean>(true);
   const [selectedStrategy, setSelectedStrategy] = useState<AccountStrategyCode>(
-    initialSharedBenchmark?.strategyCode ?? 'combo_optimal',
+    initialSharedBenchmark?.strategyCode ??
+      activeQueryPreset?.selectedStrategy ??
+      'combo_optimal',
   );
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const recordFirstInteract = useToolShareLifecycle({

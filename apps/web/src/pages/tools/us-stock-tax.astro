@@ -21,9 +21,13 @@ import {
   buildUsStockTaxShareOgMeta,
   parseUsStockTaxShare,
 } from '../../lib/share/share-og.js';
+import { parseUsStockTaxPresetQuery } from '../../lib/tools/tool-deeplink-presets.js';
 
 const db = getDbFromLocals(Astro.locals);
 const initialSharedBenchmark = parseUsStockTaxShare(Astro.url.searchParams);
+const initialPreset = initialSharedBenchmark
+  ? null
+  : parseUsStockTaxPresetQuery(Astro.url.searchParams);
 const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   readCachedMarketPulse(db),
@@ -89,6 +93,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         shareUrl={canonicalUrl}
         referenceYear={referenceYear}
         initialSharedBenchmark={initialSharedBenchmark}
+        initialPreset={initialPreset}
       />
     </section>
 
