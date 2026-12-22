@@ -42,7 +42,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     // Search input keyboard focus outline renders visibly (solid 2px, not cancelled by focus:outline-none)
     const isDesktop = (page.viewportSize()?.width ?? 1280) >= 1024;
     if (isDesktop) {
-      await page.locator('header[data-site-nav] a[data-nav-tab="research"]').focus();
+      await page.locator('header[data-site-nav] a[data-nav-tab="life"]').focus();
       await page.keyboard.press('Tab');
       const searchOutline = await page.locator('#global-header-search').evaluate((el) => {
         const cs = getComputedStyle(el);

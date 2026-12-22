@@ -87,9 +87,9 @@ const homeOgMeta = buildHomeSectorFlowOgMeta(
   Boolean(sharedSectorFlow),
   texts['home.hero_description'] || texts['brand.subtitle'] || '다르게 보는 주식과 세상',
 );
-const homeSeoTitle = '미국 섹터 자금 흐름과 해외주식 절세 계산기';
+const homeSeoTitle = '미국 섹터 자금 흐름과 종목 밸류체인 리서치';
 const homeSeoDescription =
-  '미국 9개 섹터 자금 흐름, 해외주식 양도세와 연금저축 ISA 계산기, 투자 인생 시뮬레이션, 밸류체인 리서치 노트를 한곳에서 확인합니다.';
+  '미국 9개 섹터 자금 흐름과 2차 연쇄 종목 밸류체인 리서치 노트를 중심으로, 해외주식 양도세와 연금저축 ISA 계산기, 투자 인생 시뮬레이션을 함께 제공합니다.';
 const homeJsonLd = buildHomeJsonLd({
   siteOrigin,
   brandName: texts['brand.name'] || '라운드',
@@ -160,34 +160,6 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     serverNowMs={serverNowMs}
   />
 
-  <!-- Featured Investor-Life Simulation Entry Section (Auto-adapts copy on >=2% index drop days) -->
-  <section
-    data-testid="home-investor-life-section"
-    data-red-day={investorLifeHospitality.isRedDay ? 'true' : 'false'}
-    aria-label={INVESTOR_LIFE_CARD_META.title}
-    class="mt-12 border-t border-[var(--border-ink)] pt-8 sm:mt-14 sm:pt-10"
-  >
-    <a
-      href="/investor-life"
-      data-testid="home-open-investor-life"
-      class="group block rounded-2xl bg-[var(--surface-recessed)] p-6 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:p-7"
-    >
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-        <div class="min-w-0 max-w-[66ch]">
-          <h2 class="font-editorial-serif break-keep text-[19px] font-bold leading-[1.34] tracking-[-0.025em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)] sm:text-[22px]">
-            {investorLifeHospitality.title}
-          </h2>
-          <p class="mt-2 break-keep text-[13.5px] leading-[1.68] text-[var(--ink-secondary)]">
-            {investorLifeHospitality.description}
-          </p>
-        </div>
-        <span class="inline-flex w-fit shrink-0 items-center justify-center rounded-lg bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 group-hover:opacity-90">
-          {investorLifeHospitality.ctaLabel}
-        </span>
-      </div>
-    </a>
-  </section>
-
   <!-- Concise 2-Calculator Entry Section Below 4.5:5.5 Home Dashboard -->
   <section
     data-testid="home-tools-section"
@@ -244,5 +216,31 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         </p>
       </a>
     </div>
+  </section>
+
+  <!-- Secondary Compact Entry for /investor-life (4th Nav Tab, Below Calculators) -->
+  <section
+    data-testid="home-investor-life-section"
+    data-red-day={investorLifeHospitality.isRedDay ? 'true' : 'false'}
+    aria-label={INVESTOR_LIFE_CARD_META.title}
+    class="mt-8 border-t border-[var(--border-hairline)] pt-6 sm:mt-10 sm:pt-7"
+  >
+    <a
+      href="/investor-life"
+      data-testid="home-open-investor-life"
+      class="group flex flex-col gap-2 rounded-2xl bg-[var(--surface-recessed)] p-4 transition-colors duration-150 hover:bg-[var(--border-hairline)]/75 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5"
+    >
+      <div class="min-w-0 max-w-[66ch]">
+        <h2 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)] sm:text-[16.5px]">
+          {investorLifeHospitality.title}
+        </h2>
+        <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)] sm:text-[13px]">
+          {investorLifeHospitality.description}
+        </p>
+      </div>
+      <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 group-hover:decoration-current">
+        {investorLifeHospitality.ctaLabel}
+      </span>
+    </a>
   </section>
 </BaseLayout>

@@ -254,4 +254,29 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
       }).success,
     ).toBe(false);
   });
+
+  it('aligns 4-tab navigation, footer order, and homepage hierarchy around research first and investor-life fourth', () => {
+    const baseLayout = fs.readFileSync(path.join(WEB_SRC_DIR, 'layouts', 'BaseLayout.astro'), 'utf8');
+    const navMatch = baseLayout.match(/const navItems = \[([\s\S]*?)\] as const;/);
+    expect(navMatch?.[1]).toBeTruthy();
+    const navIds = Array.from((navMatch?.[1] ?? '').matchAll(/\{\s*id:\s*'(home|research|tools|life)'/g), (m) => m[1]);
+    expect(navIds).toEqual(['home', 'research', 'tools', 'life']);
+
+    const footerBlock = baseLayout.slice(baseLayout.indexOf('<footer'));
+    const homeFooterIdx = footerBlock.indexOf('href="/"');
+    const researchFooterIdx = footerBlock.indexOf('href="/research"');
+    const toolsFooterIdx = footerBlock.indexOf('href="/tools"');
+    const lifeFooterIdx = footerBlock.indexOf('href="/investor-life"');
+    expect(homeFooterIdx).toBeGreaterThan(-1);
+    expect(homeFooterIdx).toBeLessThan(researchFooterIdx);
+    expect(researchFooterIdx).toBeLessThan(toolsFooterIdx);
+    expect(toolsFooterIdx).toBeLessThan(lifeFooterIdx);
+
+    const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
+    expect(homePage).toContain("const homeSeoTitle = '미국 섹터 자금 흐름과 종목 밸류체인 리서치';");
+    const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
+    const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
+    expect(toolsSectionIdx).toBeGreaterThan(-1);
+    expect(lifeSectionIdx).toBeGreaterThan(toolsSectionIdx);
+  });
 });
