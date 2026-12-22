@@ -406,9 +406,9 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Wide-Viewport Side Legend (activates at container >= 600px) */}
-      <div className="grid grid-cols-1 items-center gap-5 @[600px]:grid-cols-[minmax(290px,336px)_minmax(0,1fr)] @[600px]:gap-6">
-        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[600px]:mx-0">
+      {/* Row 2: Circular Frame Bubble Lens + Wide-Viewport Compact Side Legend (activates at container >= 580px) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[580px]:grid-cols-[minmax(310px,1fr)_minmax(216px,236px)] @[580px]:gap-7">
+        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[580px]:mx-0 @[580px]:max-w-[360px]">
           <svg
             viewBox={`0 0 ${BUBBLE_LENS_SIZE} ${BUBBLE_LENS_SIZE}`}
             className="h-full w-full overflow-visible"

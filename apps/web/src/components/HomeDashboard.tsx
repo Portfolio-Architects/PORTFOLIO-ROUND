@@ -261,8 +261,8 @@ export function HomeDashboard({
   };
 
   return (
-    /* Matches reference 41:59 wide-monitor split (lg 44:56 -> xl 42:58 -> 2xl 41:59) so left column pairs bubble lens + side legend cleanly */
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,44fr)_minmax(0,56fr)] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:gap-9 2xl:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] 2xl:gap-10">
+    /* Wide-monitor split (lg 42:58 -> xl 40:60 -> 2xl 37:63) so left column pairs hero bubble lens + compact side legend without stretching */
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,40fr)_minmax(0,60fr)] xl:gap-9 2xl:grid-cols-[minmax(0,37fr)_minmax(0,63fr)] 2xl:gap-10">
       {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
       <aside className="lg:sticky lg:top-16">
         <SignatureDonut

@@ -42,7 +42,7 @@ export function SignatureDonutLegend({
   return (
     <div
       data-testid="sector-flow-legend"
-      className="hidden min-w-0 flex-col @[600px]:flex"
+      className="hidden min-w-0 flex-col @[580px]:flex"
     >
       {/* Extensible Legend Header Row (room for additional legend tabs) */}
       <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5 text-[11px]">
@@ -132,17 +132,17 @@ export function SignatureDonutLegend({
                     <span className="font-bold text-[var(--ink-primary)]">
                       {trlNum ? `${trlNum}배` : '--'}
                     </span>
-                    <span className="w-[46px] text-right font-medium text-[var(--ink-muted)]">
+                    <span className="w-[54px] text-right font-medium text-[var(--ink-muted)]">
                       {fwdNum ? `FWD ${fwdNum}` : '--'}
                     </span>
                   </span>
                 ) : (
-                  <span className="tabular-num flex shrink-0 items-baseline gap-2.5 whitespace-nowrap text-[11.5px]">
+                  <span className="tabular-num flex shrink-0 items-baseline gap-2 whitespace-nowrap text-[11.5px]">
                     <span className="font-medium text-[var(--ink-secondary)]">
                       {vol ? vol.text : '--'}
                     </span>
                     <span
-                      className={`w-[50px] text-right font-bold ${
+                      className={`w-[52px] text-right font-bold ${
                         row.metrics ? directionTextClass(row.metrics.direction) : 'text-[var(--ink-muted)]'
                       }`}
                     >
