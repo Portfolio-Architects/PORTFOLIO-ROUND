@@ -209,6 +209,8 @@ const articleJsonLd = buildArticleJsonLd({
   imageUrl: briefingOgImage,
   articleSection: sector?.displayLabel || researchTopic?.label || '리서치',
   wordCount: briefing.readableCharCount,
+  sourceUrl: safeSourceUrl || undefined,
+  sourceName: briefing.sourceName || undefined,
   breadcrumbs: articleBreadcrumbs,
 });
 const contextualHubs = selectContextualHubsForBriefing(

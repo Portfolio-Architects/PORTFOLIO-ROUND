@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T01:25:22.334Z",
+  "generatedAt": "2026-12-22T09:06:47.966Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
     "branch": "main",
-    "commitSha": "abfd708",
-    "dirty": true
+    "commitSha": "e4195ef",
+    "dirty": false
   },
   "leading": {
     "totalScore": 100,
     "maxScore": 100,
-    "publishedCount": 25,
+    "publishedCount": 26,
     "targetPublishedCount": 20,
     "draftPendingCount": 0,
     "batchProgress": {
@@ -38,14 +38,14 @@
         "label": "콘텐츠 볼륨 진도",
         "score": 40,
         "maxScore": 40,
-        "summary": "발행 25/20편 (초안 대기 0편은 0점)"
+        "summary": "발행 26/20편 (초안 대기 0편은 0점)"
       },
       {
         "id": "content_quality",
         "label": "발행 콘텐츠 품질·밀도",
         "score": 20,
         "maxScore": 20,
-        "summary": "1,500자+ 25/25, Article+허브 25/25, 마크다운 누출 0건"
+        "summary": "1,500자+ 26/26, Article+허브 26/26, 마크다운 누출 0건"
       },
       {
         "id": "adsense_readiness",
@@ -166,11 +166,11 @@
   },
   "engineeringGuard": {
     "available": true,
-    "generatedAt": "2026-12-21T11:03:10.127Z",
-    "ageDays": 0.6,
+    "generatedAt": "2026-12-22T06:54:40.181Z",
+    "ageDays": 0.09,
     "totalScore": 100,
-    "clientJsGzipKb": 419.87,
-    "workerGzipKb": 624.58,
+    "clientJsGzipKb": 422.35,
+    "workerGzipKb": 630.25,
     "totalSuppressions": 0,
     "budgetBreaches": [],
     "passed": true,
@@ -179,7 +179,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-22T01:25:27.893Z",
+    "checkedAt": "2026-12-22T09:06:54.247Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -252,6 +252,7 @@
     "adminBlocked404": true,
     "ingestBlocked401": true,
     "publishedSlugs": [
+      "us-stock-tax-year-end-2026-sell-deadline-t1",
       "ev-slowdown-lges-ess-hyundai-toyota-hybrid",
       "korea-defense-backlog-us-navy-mro-comparison",
       "tsmc-asml-samsung-foundry-high-na-euv-gap",
@@ -279,6 +280,20 @@
       "semco-apple-mlcc-price-negotiation"
     ],
     "publishedAudits": [
+      {
+        "slug": "us-stock-tax-year-end-2026-sell-deadline-t1",
+        "url": "https://roundfolio.net/briefings/us-stock-tax-year-end-2026-sell-deadline-t1",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 3133,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-22T08:48:47.905Z"
+      },
       {
         "slug": "ev-slowdown-lges-ess-hyundai-toyota-hybrid",
         "url": "https://roundfolio.net/briefings/ev-slowdown-lges-ess-hyundai-toyota-hybrid",
@@ -620,7 +635,7 @@
         "url": "https://roundfolio.net/briefings/semco-apple-mlcc-price-negotiation",
         "status": 200,
         "ok": true,
-        "readableCharCount": 2189,
+        "readableCharCount": 2190,
         "meets1500Chars": true,
         "hasArticleJsonLd": true,
         "hasArticleImage": true,
@@ -650,7 +665,7 @@
         "id": "gate_sustained_cadence",
         "label": "지속 발행 리듬",
         "passed": false,
-        "current": "발행 25편 (기준일 이후 0편, 0일 분산)",
+        "current": "발행 26편 (기준일 이후 1편, 1일 분산)",
         "target": "29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산"
       },
       {
@@ -678,7 +693,7 @@
       "gscSubmittedBatches": [
         "2026-12-22: day1"
       ],
-      "naverSubmittedAt": null,
+      "naverSubmittedAt": "2026-12-22",
       "naturalShareLogs": [],
       "trustAudit": {
         "aboutUpdated": true,
@@ -704,11 +719,11 @@
   },
   "nextRoadmapTarget": null,
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-21T11:04:20.057Z",
+    "previousTimestamp": "2026-12-22T01:25:22.334Z",
     "leadingScoreDelta": 0,
-    "laggingScoreDelta": 2.35,
-    "publishedCountDelta": 0,
-    "gscImpressionsDelta": 3,
+    "laggingScoreDelta": 0,
+    "publishedCountDelta": 1,
+    "gscImpressionsDelta": 0,
     "gscClicksDelta": 0
   }
 }

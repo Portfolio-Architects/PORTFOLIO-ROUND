@@ -257,6 +257,113 @@ describe('Phase 0 SEO JSON-LD builders', () => {
     ]);
     expect(bcOnly['@type']).toBe('BreadcrumbList');
   });
+
+  it('emits YMYL E-E-A-T trust fields (publishingPrinciples, correctionsPolicy, contactPoint, citation, isAccessibleForFree) with strict URL/email guards', () => {
+    const homeWithContact = buildHomeJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      brandName: '라운드',
+      description: '미국 섹터 자금 흐름과 밸류체인 리서치',
+      contactEmail: 'editor@roundfolio.net',
+    });
+    const homeGraph = homeWithContact['@graph'] as Array<Record<string, unknown>>;
+    const org = homeGraph.find((n) => n['@type'] === 'Organization')!;
+    expect(org.description).toBe('미국 섹터 자금 흐름과 밸류체인 리서치');
+    expect(org.publishingPrinciples).toBe('https://roundfolio.net/about');
+    expect(org.correctionsPolicy).toBe('https://roundfolio.net/about');
+    expect(org.contactPoint).toEqual({
+      '@type': 'ContactPoint',
+      contactType: 'editorial',
+      email: 'editor@roundfolio.net',
+      url: 'https://roundfolio.net/about',
+      availableLanguage: ['Korean'],
+    });
+    expect(org.sameAs).toBeUndefined();
+
+    // Invalid/malicious contact emails are silently omitted
+    for (const badEmail of ['', 'not-an-email', 'a@b', 'bad <script>@example.com', 'a@b.c\n']) {
+      const homeBad = buildHomeJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        brandName: '라운드',
+        description: '설명',
+        contactEmail: badEmail,
+      });
+      const orgBad = (homeBad['@graph'] as Array<Record<string, unknown>>).find(
+        (n) => n['@type'] === 'Organization',
+      )!;
+      expect(orgBad.contactPoint, `badEmail=${badEmail}`).toBeUndefined();
+    }
+
+    // Article emits isAccessibleForFree, publishingPrinciples, correctionsPolicy, canonical publisher @id, and safe citation
+    const citedArticle = buildArticleJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      articleUrl: '/briefings/sk-hynix-samsung-micron-hbm4-rubin-share',
+      headline: '삼성전자 HBM 점유율 35% 추격',
+      description: '요약',
+      brandName: '라운드',
+      sourceUrl: 'https://www.jedec.org/',
+      sourceName: 'JEDEC JESD270-4',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '리서치', path: '/research' },
+      ],
+    });
+    expect(citedArticle.isAccessibleForFree).toBe(true);
+    expect(citedArticle.publishingPrinciples).toBe('https://roundfolio.net/about');
+    expect(citedArticle.correctionsPolicy).toBe('https://roundfolio.net/about');
+    expect((citedArticle.publisher as Record<string, unknown>)['@id']).toBe(
+      'https://roundfolio.net/#organization',
+    );
+    expect(citedArticle.citation).toEqual({
+      '@type': 'CreativeWork',
+      name: 'JEDEC JESD270-4',
+      url: 'https://www.jedec.org/',
+    });
+
+    // Unsafe citation URLs are rejected
+    for (const badSource of [
+      'javascript:alert(1)',
+      'https://user:pass@example.com/report',
+      '/relative/path',
+      'https://bad.example/a"b',
+    ]) {
+      const uncited = buildArticleJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        articleUrl: '/briefings/test',
+        headline: '제목',
+        description: '요약',
+        brandName: '라운드',
+        sourceUrl: badSource,
+        sourceName: '출처',
+        breadcrumbs: [],
+      });
+      expect(uncited.citation, `badSource=${badSource}`).toBeUndefined();
+    }
+
+    // AboutPage embeds Organization as both publisher and mainEntity without breaking @graph shape
+    const aboutEnriched = buildWebPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      pageType: 'AboutPage',
+      url: '/about',
+      name: '라운드 소개와 편집 원칙',
+      description: '라운드 소개',
+      brandName: '라운드',
+      contactEmail: 'editor@roundfolio.net',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '라운드 소개', path: '/about' },
+      ],
+    });
+    const aboutGraph = aboutEnriched['@graph'] as Array<Record<string, unknown>>;
+    expect(aboutGraph.map((n) => n['@type'])).toEqual(['AboutPage', 'BreadcrumbList']);
+    const aboutNode = aboutGraph[0]!;
+    const mainEntity = aboutNode.mainEntity as Record<string, unknown>;
+    expect(mainEntity['@type']).toBe('Organization');
+    expect(mainEntity['@id']).toBe('https://roundfolio.net/#organization');
+    expect(mainEntity.publishingPrinciples).toBe('https://roundfolio.net/about');
+    expect((mainEntity.contactPoint as Record<string, unknown>).email).toBe(
+      'editor@roundfolio.net',
+    );
+  });
 });
 
 describe('Phase 0 bidirectional internal links scoring & D1 integration', () => {

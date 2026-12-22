@@ -153,6 +153,105 @@ function buildOrganizationLogo(origin: string): Record<string, unknown> {
   };
 }
 
+function sanitizeJsonLdText(raw?: string, maxLength = 300): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed.length > maxLength ? trimmed.slice(0, maxLength).trim() : trimmed;
+}
+
+function sanitizeJsonLdEmail(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed.length > 254 ||
+    CONTROL_CHAR_RE.test(trimmed) ||
+    LONE_SURROGATE_RE.test(trimmed) ||
+    /\s/.test(trimmed)
+  ) {
+    return undefined;
+  }
+  const parts = trimmed.split('@');
+  if (parts.length !== 2) return undefined;
+  const [local, domain] = parts as [string, string];
+  if (!local || local.length > 64 || !domain || domain.length > 253) return undefined;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return undefined;
+  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return undefined;
+  const labels = domain.split('.');
+  if (labels.length < 2) return undefined;
+  for (const label of labels) {
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label)) return undefined;
+  }
+  const tld = labels[labels.length - 1] ?? '';
+  if (!/^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$/i.test(tld)) return undefined;
+  return trimmed;
+}
+
+function resolveSafeExternalUrl(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed.length > MAX_JSON_LD_URL_LENGTH ||
+    CONTROL_CHAR_RE.test(trimmed) ||
+    /\s/.test(trimmed) ||
+    LONE_SURROGATE_RE.test(trimmed) ||
+    /[<>"']/.test(trimmed)
+  ) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.href;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function buildOrganizationNode(params: {
+  origin: string;
+  brandName: string;
+  description?: string;
+  contactEmail?: string;
+}): Record<string, unknown> {
+  const { origin, brandName } = params;
+  const aboutUrl = `${origin}/about`;
+  const safeDescription = sanitizeJsonLdText(params.description, 400);
+  const safeEmail = sanitizeJsonLdEmail(params.contactEmail);
+  return {
+    '@type': 'Organization',
+    '@id': `${origin}/#organization`,
+    name: brandName,
+    url: `${origin}/`,
+    ...(safeDescription ? { description: safeDescription } : {}),
+    logo: buildOrganizationLogo(origin),
+    publishingPrinciples: aboutUrl,
+    correctionsPolicy: aboutUrl,
+    ...(safeEmail
+      ? {
+          contactPoint: {
+            '@type': 'ContactPoint',
+            contactType: 'editorial',
+            email: safeEmail,
+            url: aboutUrl,
+            availableLanguage: ['Korean'],
+          },
+        }
+      : {}),
+  };
+}
+
 export function buildBreadcrumbListNode(
   siteOrigin: string,
   items: readonly BreadcrumbItem[],
@@ -186,6 +285,7 @@ export function buildHomeJsonLd(params: {
   siteOrigin: string;
   brandName: string;
   description: string;
+  contactEmail?: string;
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
   const orgId = `${origin}/#organization`;
@@ -211,13 +311,12 @@ export function buildHomeJsonLd(params: {
           'query-input': 'required name=search_term_string',
         },
       },
-      {
-        '@type': 'Organization',
-        '@id': orgId,
-        name: params.brandName,
-        url: `${origin}/`,
-        logo: buildOrganizationLogo(origin),
-      },
+      buildOrganizationNode({
+        origin,
+        brandName: params.brandName,
+        description: params.description,
+        contactEmail: params.contactEmail,
+      }),
     ],
   };
 }
@@ -251,12 +350,7 @@ export function buildToolPageJsonLd(params: {
         price: '0',
         priceCurrency: 'KRW',
       },
-      publisher: {
-        '@type': 'Organization',
-        name: brandName,
-        url: `${origin}/`,
-        logo: buildOrganizationLogo(origin),
-      },
+      publisher: buildOrganizationNode({ origin, brandName }),
     },
   ];
 
@@ -304,12 +398,7 @@ export function buildInvestorLifeJsonLd(params: {
   const origin = normalizeOrigin(params.siteOrigin);
   const resolvedUrl = toAbsoluteUrl(origin, params.canonicalUrl);
   const brandName = params.brandName || '라운드';
-  const publisher = {
-    '@type': 'Organization',
-    name: brandName,
-    url: `${origin}/`,
-    logo: buildOrganizationLogo(origin),
-  };
+  const publisher = buildOrganizationNode({ origin, brandName });
   const freeOffer = {
     '@type': 'Offer',
     price: '0',
@@ -451,14 +540,19 @@ export function buildArticleJsonLd(params: {
   imageUrl?: string;
   articleSection?: string;
   wordCount?: number;
+  sourceUrl?: string;
+  sourceName?: string;
   breadcrumbs: readonly BreadcrumbItem[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
+  const aboutUrl = `${origin}/about`;
   const resolvedArticleUrl = toAbsoluteUrl(origin, params.articleUrl);
   const resolvedImageUrl = resolveArticleImageUrl(origin, params.imageUrl);
   const isInternalOg = resolvedImageUrl.startsWith(`${origin}/og/`);
   const safeDatePublished = normalizeJsonLdDate(params.datePublished);
   const safeDateModified = normalizeJsonLdDate(params.dateModified);
+  const safeSourceUrl = resolveSafeExternalUrl(params.sourceUrl);
+  const safeSourceName = sanitizeJsonLdText(params.sourceName, 200);
   const safeBreadcrumbs: readonly BreadcrumbItem[] = Array.isArray(params.breadcrumbs)
     ? params.breadcrumbs.filter((item): item is BreadcrumbItem => Boolean(item))
     : [];
@@ -471,17 +565,15 @@ export function buildArticleJsonLd(params: {
     ...(safeDatePublished ? { datePublished: safeDatePublished } : {}),
     ...(safeDateModified ? { dateModified: safeDateModified } : {}),
     inLanguage: 'ko-KR',
+    isAccessibleForFree: true,
+    publishingPrinciples: aboutUrl,
+    correctionsPolicy: aboutUrl,
     author: {
       '@type': 'Organization',
       name: params.brandName,
-      url: `${origin}/about`,
+      url: aboutUrl,
     },
-    publisher: {
-      '@type': 'Organization',
-      name: params.brandName,
-      url: `${origin}/`,
-      logo: buildOrganizationLogo(origin),
-    },
+    publisher: buildOrganizationNode({ origin, brandName: params.brandName }),
     mainEntityOfPage: {
       '@type': 'WebPage',
       '@id': resolvedArticleUrl,
@@ -504,6 +596,15 @@ export function buildArticleJsonLd(params: {
     ...(typeof params.wordCount === 'number' && Number.isFinite(params.wordCount) && params.wordCount > 0
       ? { wordCount: Math.round(params.wordCount) }
       : {}),
+    ...(safeSourceUrl
+      ? {
+          citation: {
+            '@type': 'CreativeWork',
+            name: safeSourceName || safeSourceUrl,
+            url: safeSourceUrl,
+          },
+        }
+      : {}),
   };
 }
 
@@ -513,9 +614,22 @@ export function buildWebPageJsonLd(params: {
   url: string;
   name: string;
   description: string;
+  brandName?: string;
+  contactEmail?: string;
+  dateModified?: string;
   breadcrumbs: readonly BreadcrumbItem[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
+  const safeDateModified = normalizeJsonLdDate(params.dateModified);
+  const safeBrandName = sanitizeJsonLdText(params.brandName, 120);
+  const orgNode = safeBrandName
+    ? buildOrganizationNode({
+        origin,
+        brandName: safeBrandName,
+        description: params.pageType === 'AboutPage' ? params.description : undefined,
+        contactEmail: params.contactEmail,
+      })
+    : undefined;
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': params.pageType,
@@ -523,6 +637,9 @@ export function buildWebPageJsonLd(params: {
       description: params.description,
       url: toAbsoluteUrl(origin, params.url),
       inLanguage: 'ko-KR',
+      ...(safeDateModified ? { dateModified: safeDateModified } : {}),
+      ...(orgNode ? { publisher: orgNode } : {}),
+      ...(params.pageType === 'AboutPage' && orgNode ? { mainEntity: orgNode } : {}),
     },
   ];
   const safeBreadcrumbs: readonly BreadcrumbItem[] = Array.isArray(params.breadcrumbs)

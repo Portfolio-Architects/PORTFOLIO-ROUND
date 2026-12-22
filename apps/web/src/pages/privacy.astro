@@ -21,6 +21,8 @@ const privacyJsonLd = buildWebPageJsonLd({
   url: `${siteOrigin}/privacy`,
   name: privacyTitle,
   description: privacyDescription,
+  brandName,
+  contactEmail: texts['about.contact_email'],
   breadcrumbs: [
     { name: '홈', path: '/' },
     { name: '개인정보처리방침', path: '/privacy' },
