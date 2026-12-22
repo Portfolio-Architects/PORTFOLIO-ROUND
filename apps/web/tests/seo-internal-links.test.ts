@@ -486,6 +486,18 @@ describe('Phase 0 bidirectional internal links scoring & D1 integration', () => 
       'tax-saving-accounts',
       'us-stock-tax',
     ]);
+
+    // Dividend & NHIS dependent article ranks dividend-tax hub #1
+    const dividendNhis: LinkableBriefingCandidate = {
+      id: 'div-nhis',
+      slug: 'us-stock-dividend-vs-capital-gain-health-insurance',
+      title: '해외주식 배당금 2,000만 원 넘으면 건강보험료 피부양자 탈락할까',
+      summary: '금융소득종합과세와 지역가입자 건보료 1,000만 원 기준 정리',
+      sectorCode: 'other',
+      marketScope: 'KR',
+      publishedAt: '2026-12-16T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(dividendNhis, 2)[0]?.id).toBe('dividend-tax');
   });
 
   it('prioritizes same-cluster guides inside other/macro_shift without polluting unrelated market sectors', () => {
@@ -650,6 +662,7 @@ describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml determini
         '/tools',
         '/tools/us-stock-tax',
         '/tools/tax-saving-accounts',
+        '/tools/dividend-tax',
         '/research',
         '/about',
         '/privacy',

@@ -167,6 +167,7 @@ const PUBLIC_ROUTE_SPECS: readonly RouteSpec[] = [
   { path: '/tools', kind: 'html', requireJsonLd: true },
   { path: '/tools/us-stock-tax', kind: 'html', requireJsonLd: true },
   { path: '/tools/tax-saving-accounts', kind: 'html', requireJsonLd: true },
+  { path: '/tools/dividend-tax', kind: 'html', requireJsonLd: true },
   { path: '/research', kind: 'html', requireJsonLd: true },
   { path: '/about', kind: 'html' },
   { path: '/privacy', kind: 'html' },

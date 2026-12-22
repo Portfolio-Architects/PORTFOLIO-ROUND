@@ -460,6 +460,18 @@ export function buildAllCardSpecs() {
       domain: 'roundfolio.net/tools/tax-saving-accounts',
     },
     {
+      relPath: 'tools-dividend-tax.png',
+      section: '배당소득세 건보료 계산기',
+      headerMeta: '2026년 세법·건보 기준',
+      eyebrow: '금융소득 2,000만 · 건보 7.19%',
+      titleHtml: '배당금 2,000만 원 넘으면<br/>세금과 건보료 얼마나 뛸까',
+      subtitle: '국내·미국 배당 종합과세, 2026 고배당 분리과세, 피부양자 탈락 여부를 한 번에 계산합니다',
+      accentHex: '#2B5CE6',
+      visualHtml: buildOrbitGraphic('#2B5CE6', 'DIV', '배당세·건보료'),
+      footerLeft: '입력 금액은 외부로 전송되지 않습니다',
+      domain: 'roundfolio.net/tools/dividend-tax',
+    },
+    {
       relPath: 'research.png',
       section: '리서치 노트',
       headerMeta: '연결 기업 분석',

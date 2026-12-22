@@ -14,6 +14,14 @@ export const TAX_SAVING_ACCOUNTS_CARD_META = {
   updatedAt: '2026-12-20',
 } as const;
 
+export const DIVIDEND_TAX_CARD_META = {
+  title: '배당소득세 건보료 계산기',
+  subtitle: '금융소득 2,000만 원 종합과세, 고배당 분리과세, 건보료 피부양자 계산',
+  seoDescription:
+    '2026년 배당소득세와 금융소득종합과세 2,000만 원 초과 세액, 배당가산율 10%, 고배당 분리과세 특례, 2026년 건보료율 7.19% 기준 피부양자 탈락 여부를 계산합니다.',
+  updatedAt: '2026-12-22',
+} as const;
+
 export const INVESTOR_LIFE_CARD_META = {
   title: '투자 인생 시뮬레이션',
   seoDescription:

@@ -53,6 +53,7 @@ export const ALL_STATIC_OG_ASSET_PATHS: readonly string[] = [
   '/og/tools.png',
   '/og/tools-us-stock-tax.png',
   '/og/tools-tax-saving-accounts.png',
+  '/og/tools-dividend-tax.png',
   '/og/research.png',
   ...HOME_SECTOR_OG_TICKERS.map((t) => `/og/home-sector-${t}.png`),
   ...LIFE_AXIS_OG_IDS.map((axis) => `/og/life/${axis}.png`),

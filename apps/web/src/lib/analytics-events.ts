@@ -23,10 +23,13 @@ export type ShareMethod =
   | 'download_png'
   | 'native_share'
   | 'native_share_image';
+export type AnalyticsToolId = ToolId | 'dividend-tax';
+
 export type ShareSurface =
   | 'investor_life'
   | 'us_stock_tax'
   | 'tax_saving_accounts'
+  | 'dividend_tax'
   | 'briefing'
   | 'home';
 export type ChallengeOutcome = 'win' | 'tie' | 'loss';
@@ -320,7 +323,7 @@ export function trackLifeShare(params: {
 }
 
 export function trackToolFirstInteract(
-  toolId: ToolId,
+  toolId: AnalyticsToolId,
   trigger: ToolInteractTrigger,
   options?: { fromShare?: boolean },
 ): boolean {
@@ -332,7 +335,7 @@ export function trackToolFirstInteract(
 }
 
 export function trackToolOptionSelect(params: {
-  toolId: ToolId;
+  toolId: AnalyticsToolId;
   optionGroup: string;
   optionValue: string;
   enabled?: boolean;
@@ -364,7 +367,7 @@ export function trackToolRankingSubmit(params: {
 }
 
 export function trackToolShare(params: {
-  toolId: ToolId;
+  toolId: AnalyticsToolId;
   method: ShareMethod;
   grade: ToolGrade;
   strategyCode: string;
@@ -447,7 +450,7 @@ export function trackToolReverseShare(params: {
   });
 }
 
-export function trackToolNextClick(fromToolId: ToolId, toToolId: ToolId): boolean {
+export function trackToolNextClick(fromToolId: AnalyticsToolId, toToolId: AnalyticsToolId): boolean {
   return trackGa4Event('tool_next_click', {
     from_tool_id: fromToolId,
     to_tool_id: toToolId,

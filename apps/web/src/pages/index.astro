@@ -9,6 +9,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
 import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import {
+  DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
   US_STOCK_TAX_CARD_META,
@@ -89,7 +90,7 @@ const homeOgMeta = buildHomeSectorFlowOgMeta(
 );
 const homeSeoTitle = '미국 섹터 자금 흐름과 종목 밸류체인 리서치';
 const homeSeoDescription =
-  '미국 9개 섹터 자금 흐름과 2차 연쇄 종목 밸류체인 리서치 노트를 중심으로, 해외주식 양도세와 연금저축 ISA 계산기, 투자 인생 시뮬레이션을 함께 제공합니다.';
+  '미국 9개 섹터 자금 흐름과 2차 연쇄 종목 밸류체인 리서치 노트를 중심으로, 해외주식 양도세·배당소득세 건보료·연금저축 ISA 계산기와 투자 인생 시뮬레이션을 함께 제공합니다.';
 const homeJsonLd = buildHomeJsonLd({
   siteOrigin,
   brandName: texts['brand.name'] || '라운드',
@@ -161,7 +162,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     serverNowMs={serverNowMs}
   />
 
-  <!-- Concise 2-Calculator Entry Section Below 4.5:5.5 Home Dashboard -->
+  <!-- Concise 3-Calculator Entry Section Below 4.5:5.5 Home Dashboard -->
   <section
     data-testid="home-tools-section"
     aria-label="실전 절세 계산기"
@@ -184,7 +185,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </a>
     </div>
 
-    <div class="mt-5 round-hairline-grid-2">
+    <div class="mt-5 round-hairline-grid-3">
       <a
         href="/tools/us-stock-tax"
         data-testid="home-tool-card-us-stock-tax"
@@ -214,6 +215,22 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         </div>
         <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
           {TAX_SAVING_ACCOUNTS_CARD_META.subtitle}
+        </p>
+      </a>
+
+      <a
+        href="/tools/dividend-tax"
+        data-testid="home-tool-card-dividend-tax"
+        class="round-hairline-cell group block px-2 py-5 sm:p-6"
+      >
+        <div class="flex items-baseline justify-between gap-2">
+          <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+            {DIVIDEND_TAX_CARD_META.title}
+          </h3>
+          <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+        </div>
+        <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+          {DIVIDEND_TAX_CARD_META.subtitle}
         </p>
       </a>
     </div>

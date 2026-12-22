@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { countReadableChars, hasMarkdownTableOrChart } from '@second-order/shared';
 import { US_STOCK_TAX_GUIDE } from '../src/data/tools/us-stock-tax-guide.js';
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../src/data/tools/tax-saving-accounts-guide.js';
+import { DIVIDEND_TAX_GUIDE } from '../src/data/tools/dividend-tax-guide.js';
 import { renderSafeMarkdown } from '../src/lib/markdown.js';
 
 const FORBIDDEN_AI_PHRASES = [
@@ -31,9 +32,10 @@ const FORBIDDEN_AI_PHRASES = [
 const ALL_GUIDES = [
   { id: 'us-stock-tax', guide: US_STOCK_TAX_GUIDE },
   { id: 'tax-saving-accounts', guide: TAX_SAVING_ACCOUNTS_GUIDE },
+  { id: 'dividend-tax', guide: DIVIDEND_TAX_GUIDE },
 ];
 
-describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체·마크다운 검증', () => {
+describe('Phase 4: 계산기 내장 실전 가이드 3편 품질·분량·문체·마크다운 검증', () => {
   for (const { id, guide } of ALL_GUIDES) {
     it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다`, () => {
       const charCount = countReadableChars(guide.fullMarkdown);
@@ -96,6 +98,13 @@ describe('Phase 4: 계산기 내장 실전 가이드 2편 품질·분량·문체
         expect(renderedPart2.html).toContain('data-editorial-chart="stacked-bar"');
         expect(renderedPart2.html).toContain('새 매수가 리셋');
         expect(renderedPart2.html).toContain('세금 0원');
+      }
+
+      if (id === 'dividend-tax') {
+        expect(guide.title).toBe('배당소득세 건보료 계산기');
+        expect(renderedPart2.html).toContain('data-editorial-chart="bar"');
+        expect(guide.fullMarkdown).toContain('7.19%');
+        expect(guide.fullMarkdown).toContain('13.14%');
       }
     });
   }

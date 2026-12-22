@@ -1,6 +1,10 @@
 import type { MarketScope, SectorCode } from '@second-order/shared';
 
-export type InteractiveHubId = 'us-stock-tax' | 'tax-saving-accounts' | 'investor-life';
+export type InteractiveHubId =
+  | 'us-stock-tax'
+  | 'tax-saving-accounts'
+  | 'dividend-tax'
+  | 'investor-life';
 
 export interface InteractiveHubCard {
   id: InteractiveHubId;
@@ -97,6 +101,33 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '생산적금융',
       '연금계좌',
       '연금수령',
+    ],
+  },
+  {
+    id: 'dividend-tax',
+    href: '/tools/dividend-tax',
+    title: '배당소득세 건보료 계산기',
+    subtitle: '금융소득 2,000만 원 종합과세, 고배당 분리과세, 건보료 피부양자 계산',
+    cta: '계산하기',
+    keywords: [
+      '금융소득종합과세',
+      '금융소득',
+      '배당소득세',
+      '배당금',
+      '배당주',
+      '건강보험료',
+      '건보료',
+      '피부양자',
+      '보수외',
+      '소득월액보험료',
+      '고배당',
+      '배당가산',
+      '그로스업',
+      '월배당',
+      '이자소득',
+      '2,000만',
+      '2000만원',
+      '지역가입자',
     ],
   },
   {

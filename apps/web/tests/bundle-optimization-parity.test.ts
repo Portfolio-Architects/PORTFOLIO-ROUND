@@ -2418,8 +2418,10 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
     );
     expect(ilPageSrc).not.toContain('us-stock-tax-guide');
     expect(ilPageSrc).not.toContain('tax-saving-accounts-guide');
+    expect(ilPageSrc).not.toContain('dividend-tax-guide');
     expect(toolsHubSrc).not.toContain('us-stock-tax-guide');
     expect(toolsHubSrc).not.toContain('tax-saving-accounts-guide');
+    expect(toolsHubSrc).not.toContain('dividend-tax-guide');
     expect(toolsHubSrc).not.toContain('archive-guide');
   }, 30_000);
 

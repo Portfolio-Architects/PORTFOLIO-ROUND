@@ -53,9 +53,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
 const KRW_AMOUNT_PATTERN = /\d[\d,]*\s*(?:억\s*\d[\d,]*\s*만\s*원|억\s*원|만\s*원|만원|억원|원)/;
 
-describe('Static OG PNG asset integrity (44 pre-rendered 1200x630 PNGs)', () => {
-  it('contains all 44 static OG PNG files on disk with valid PNG signatures and 1200x630 IHDR dimensions', async () => {
-    expect(ALL_STATIC_OG_ASSET_PATHS).toHaveLength(44);
+describe('Static OG PNG asset integrity (45 pre-rendered 1200x630 PNGs)', () => {
+  it('contains all 45 static OG PNG files on disk with valid PNG signatures and 1200x630 IHDR dimensions', async () => {
+    expect(ALL_STATIC_OG_ASSET_PATHS).toHaveLength(45);
 
     for (const assetPath of ALL_STATIC_OG_ASSET_PATHS) {
       const fullPath = path.join(PUBLIC_DIR, assetPath.replace(/^\/+/, ''));

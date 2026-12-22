@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { isFeatureEnabled } from '@second-order/shared';
 import {
+  DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
   US_STOCK_TAX_CARD_META,
@@ -102,7 +103,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const policyLastmod = toIsoDate(POLICY_PAGES_UPDATED_AT);
   const usTaxLastmod = toIsoDate(US_STOCK_TAX_CARD_META.updatedAt);
   const accountsLastmod = toIsoDate(TAX_SAVING_ACCOUNTS_CARD_META.updatedAt);
-  const toolsHubLastmod = maxIsoDate([usTaxLastmod, accountsLastmod, policyLastmod]);
+  const dividendTaxLastmod = toIsoDate(DIVIDEND_TAX_CARD_META.updatedAt);
+  const toolsHubLastmod = maxIsoDate([usTaxLastmod, accountsLastmod, dividendTaxLastmod, policyLastmod]);
   const investorLifeLastmod = toIsoDate(INVESTOR_LIFE_CARD_META.updatedAt);
   const latestContentLastmod =
     maxIsoDate([...briefingRows.map((r) => r.lastmod), ...columnRows.map((r) => r.lastmod)]) ??
@@ -114,6 +116,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     { loc: `${siteOrigin}/tools`, lastmod: toolsHubLastmod, priority: '0.9' },
     { loc: `${siteOrigin}/tools/us-stock-tax`, lastmod: usTaxLastmod, priority: '0.9' },
     { loc: `${siteOrigin}/tools/tax-saving-accounts`, lastmod: accountsLastmod, priority: '0.9' },
+    { loc: `${siteOrigin}/tools/dividend-tax`, lastmod: dividendTaxLastmod, priority: '0.9' },
     { loc: `${siteOrigin}/research`, lastmod: latestContentLastmod, priority: '0.9' },
     { loc: `${siteOrigin}/about`, lastmod: policyLastmod, priority: '0.6' },
     { loc: `${siteOrigin}/privacy`, lastmod: policyLastmod, priority: '0.4' },

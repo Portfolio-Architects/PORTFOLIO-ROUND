@@ -1,6 +1,10 @@
 import { sha256Hex } from '../auth.js';
 import type { DbClient } from '../db.js';
-import { rankBriefingsForHub, rankBriefingsForToolsHub } from '../seo/internal-links.js';
+import {
+  rankBriefingsForHub,
+  rankBriefingsForToolsHub,
+  type InteractiveHubId,
+} from '../seo/internal-links.js';
 import {
   buildBaselineRankingSnapshot,
   buildToolRankingSnapshot,
@@ -208,7 +212,7 @@ export type RelatedToolBriefing = RelatedHubBriefing;
 
 export async function fetchRelatedBriefingsForTool(
   db: DbClient,
-  toolId: ToolId,
+  toolId: InteractiveHubId,
   limit = 4,
 ): Promise<RelatedToolBriefing[]> {
   try {

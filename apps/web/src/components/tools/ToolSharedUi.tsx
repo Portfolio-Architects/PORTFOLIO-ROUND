@@ -3,11 +3,11 @@ import {
   trackShareEngage,
   trackShareLanding,
   trackToolFirstInteract,
+  type AnalyticsToolId,
   type ShareSurface,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
 import { cleanShareOrigin } from '../../lib/share/share-codec-core.js';
-import type { ToolId } from '../../lib/tools/ranking-stats.js';
 
 export const TOOL_NUMERIC_INPUT_CLASS =
   'font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]';
@@ -37,7 +37,7 @@ export function useTransientStatus<T extends string>(initial: T, resetMs = 2000)
 }
 
 export function useToolShareLifecycle(params: {
-  toolId: ToolId;
+  toolId: AnalyticsToolId;
   surface: ShareSurface;
   sharedRefId: string | null;
 }): (trigger: ToolInteractTrigger) => void {

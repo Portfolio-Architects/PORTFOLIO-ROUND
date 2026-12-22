@@ -160,11 +160,12 @@ await check('GET / (Home Dashboard, Signature Donut & SEO JSON-LD)', async () =>
   return `status=200, cache-control="${cc}", CF-Cache-Status=${cf1} -> ${cf2}`;
 });
 
-await check('Core SEO routes (/tools, /tools/us-stock-tax, /tools/tax-saving-accounts, /investor-life, /research)', async () => {
+await check('Core SEO routes (/tools, /tools/us-stock-tax, /tools/tax-saving-accounts, /tools/dividend-tax, /investor-life, /research)', async () => {
   const seoRoutes = [
     '/tools',
     '/tools/us-stock-tax',
     '/tools/tax-saving-accounts',
+    '/tools/dividend-tax',
     '/investor-life',
     '/research',
   ];
@@ -222,6 +223,7 @@ await check('GET /robots.txt, /sitemap.xml (<lastmod>), /rss.xml -> 200', async 
     '/tools',
     '/tools/us-stock-tax',
     '/tools/tax-saving-accounts',
+    '/tools/dividend-tax',
     '/research',
   ]) {
     const escapedPath = staticPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
