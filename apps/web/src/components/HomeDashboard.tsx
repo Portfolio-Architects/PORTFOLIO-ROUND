@@ -261,8 +261,8 @@ export function HomeDashboard({
   };
 
   return (
-    /* Wide-monitor split (lg 42:58 -> xl 40:60 -> 2xl 37:63) so left column pairs hero bubble lens + compact side legend without stretching */
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,40fr)_minmax(0,60fr)] xl:gap-9 2xl:grid-cols-[minmax(0,37fr)_minmax(0,63fr)] 2xl:gap-10">
+    /* Fluid split (lg 42:58 -> xl clamped 496..560px -> 2xl clamped 560..624px) so laptop & desktop both pair bubble lens + side legend cleanly without stretching */
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-start lg:gap-7 xl:grid-cols-[clamp(496px,43%,560px)_minmax(0,1fr)] xl:gap-7 2xl:grid-cols-[clamp(560px,39%,624px)_minmax(0,1fr)] 2xl:gap-9">
       {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
       <aside className="lg:sticky lg:top-16">
         <SignatureDonut
@@ -292,7 +292,7 @@ export function HomeDashboard({
             handleShareEngage('open_content');
           }
         }}
-        className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9"
+        className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 2xl:pl-9"
       >
         <section className="border-b border-[var(--border-strong)] pb-3.5">
           {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}

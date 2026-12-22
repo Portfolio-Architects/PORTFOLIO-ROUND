@@ -308,7 +308,7 @@ export function SignatureDonut({
       className="@container"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
-      <div className="mb-4 border-b border-[var(--border-strong)] pb-3.5">
+      <div className="mb-5 border-b border-[var(--border-strong)] pb-3.5 @[480px]:mb-6">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
@@ -406,11 +406,11 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Wide-Viewport Compact Side Legend (activates at container >= 580px) */}
-      <div className="grid grid-cols-1 items-center gap-5 @[580px]:grid-cols-[minmax(310px,1fr)_minmax(216px,236px)] @[580px]:gap-7">
-        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[580px]:mx-0 @[580px]:max-w-[360px]">
+      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (activates at container >= 480px for laptop & wide desktop) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(268px,1fr)_minmax(192px,204px)] @[480px]:gap-4 @[540px]:grid-cols-[minmax(300px,1fr)_minmax(208px,220px)] @[540px]:gap-5 @[590px]:grid-cols-[minmax(316px,360px)_minmax(220px,236px)] @[590px]:justify-center @[590px]:gap-7">
+        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[480px]:mx-0 @[480px]:max-w-[360px]">
           <svg
-            viewBox={`0 0 ${BUBBLE_LENS_SIZE} ${BUBBLE_LENS_SIZE}`}
+            viewBox={`12 12 ${BUBBLE_LENS_SIZE - 24} ${BUBBLE_LENS_SIZE - 24}`}
             className="h-full w-full overflow-visible"
             role="group"
             aria-label="9개 미국 섹터 ETF 거래대금 및 수익률 원형 버블 맵"

@@ -42,10 +42,10 @@ export function SignatureDonutLegend({
   return (
     <div
       data-testid="sector-flow-legend"
-      className="hidden min-w-0 flex-col @[580px]:flex"
+      className="hidden min-w-0 flex-col @[480px]:flex"
     >
       {/* Extensible Legend Header Row (room for additional legend tabs) */}
-      <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-1.5 pb-1.5 text-[11px]">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-1 pb-2 text-[10.5px] @[590px]:px-1.5 @[590px]:text-[11px]">
         <div className="flex items-baseline gap-2.5">
           <span className="font-bold text-[var(--ink-primary)]">
             {isPerMode ? '섹터별 PER' : '섹터별 비중'}
@@ -104,12 +104,12 @@ export function SignatureDonutLegend({
               }}
               onFocus={() => onSetHoveredTicker(row.ticker)}
               onBlur={() => onSetHoveredTicker(null)}
-              className={`round-hairline-cell group flex w-full cursor-pointer flex-col gap-1 px-1.5 py-1.5 text-left transition-opacity duration-150 ${
+              className={`round-hairline-cell group flex w-full cursor-pointer flex-col gap-1.5 px-1 py-1.5 text-left transition-opacity duration-150 @[540px]:py-2 @[590px]:px-1.5 ${
                 isSelected ? 'bg-[var(--surface-content)]' : ''
               } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
             >
-              <div className="flex items-baseline justify-between gap-2 text-[12px] leading-[1.3]">
-                <span className="flex min-w-0 items-center gap-1.5">
+              <div className="flex items-baseline justify-between gap-1.5 text-[11.5px] leading-[1.3] @[590px]:gap-2 @[590px]:text-[12px]">
+                <span className="flex min-w-0 items-center gap-1 @[590px]:gap-1.5">
                   <span
                     className={`truncate transition-colors duration-150 ${
                       isFocused
@@ -128,21 +128,21 @@ export function SignatureDonutLegend({
                 </span>
 
                 {isPerMode ? (
-                  <span className="tabular-num flex shrink-0 items-baseline gap-2 whitespace-nowrap text-[11.5px]">
+                  <span className="tabular-num flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-[11px] @[590px]:gap-2 @[590px]:text-[11.5px]">
                     <span className="font-bold text-[var(--ink-primary)]">
                       {trlNum ? `${trlNum}배` : '--'}
                     </span>
-                    <span className="w-[54px] text-right font-medium text-[var(--ink-muted)]">
+                    <span className="w-[48px] text-right font-medium text-[var(--ink-muted)] @[590px]:w-[54px]">
                       {fwdNum ? `FWD ${fwdNum}` : '--'}
                     </span>
                   </span>
                 ) : (
-                  <span className="tabular-num flex shrink-0 items-baseline gap-2 whitespace-nowrap text-[11.5px]">
+                  <span className="tabular-num flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-[11px] @[590px]:gap-2 @[590px]:text-[11.5px]">
                     <span className="font-medium text-[var(--ink-secondary)]">
                       {vol ? vol.text : '--'}
                     </span>
                     <span
-                      className={`w-[52px] text-right font-bold ${
+                      className={`w-[48px] text-right font-bold @[590px]:w-[52px] ${
                         row.metrics ? directionTextClass(row.metrics.direction) : 'text-[var(--ink-muted)]'
                       }`}
                     >

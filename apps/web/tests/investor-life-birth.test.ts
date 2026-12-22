@@ -232,9 +232,11 @@ describe('출생 통계 분포(10,000회 몬테카를로), 52년 역사 시장 �
     });
     expect(redDay.isRedDay).toBe(true);
     expect(redDay.triggeredIndexId).toBe('nasdaq');
-    expect(redDay.title).toBe('장이 크게 내린 날 투자 인생 시뮬레이션 살아보기');
-    expect(redDay.description).toContain('-3.4%');
-    expect(redDay.ctaLabel).toBe('한 평생 살아보기');
+    expect(redDay.title).toBe('투자 인생 시뮬레이션');
+    expect(redDay.title).not.toContain('장이 크게 내린 날');
+    expect(redDay.description).toBe(calm.description);
+    expect(redDay.description).toContain('로그인 없이 3분');
+    expect(redDay.ctaLabel).toBe('태어나보기');
   });
 
   it('엔딩 ID 프로토타입 키 거부 및 NaN·Infinity 입력 경계값 안전성을 보장한다', () => {

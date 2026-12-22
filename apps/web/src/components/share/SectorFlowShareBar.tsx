@@ -116,7 +116,7 @@ export function SectorFlowShareBar({
   return (
     <div
       data-testid="sector-flow-share-bar"
-      className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] py-3 text-xs"
+      className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] py-3.5 text-xs"
     >
       <span className="text-[11.5px] font-medium text-[var(--ink-muted)]">오늘 흐름 공유</span>
       <div className="flex items-center gap-3">

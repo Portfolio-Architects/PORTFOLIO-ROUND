@@ -109,8 +109,8 @@ export function SignatureDonutSummary({
     valueNode: ReactNode,
   ) => {
     const cellLayoutClass = isFirst
-      ? 'py-2.5 px-0 @[320px]:py-3.5 @[320px]:pl-0 @[320px]:pr-3.5 @[440px]:pr-4'
-      : 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-3.5 @[320px]:px-3.5 @[440px]:px-4';
+      ? 'py-2.5 px-0 @[320px]:py-4 @[320px]:pl-0 @[320px]:pr-3.5 @[440px]:pr-4'
+      : 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:px-3.5 @[440px]:px-4';
 
     if (!row || !ariaValue || !valueNode) {
       return (
@@ -290,7 +290,7 @@ export function SignatureDonutSummary({
   ) => (
     <div
       data-flow-stat={kind}
-      className="flex items-baseline justify-between gap-2 border-t border-[var(--border-hairline)] px-0 py-2.5 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-3.5 @[320px]:pl-3.5 @[320px]:pr-0 @[440px]:pl-4"
+      className="flex items-baseline justify-between gap-2 border-t border-[var(--border-hairline)] px-0 py-2.5 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:pl-3.5 @[320px]:pr-0 @[440px]:pl-4"
     >
       <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
         {heading}
@@ -594,7 +594,7 @@ export function SignatureDonutSummary({
   return (
     <>
       {/* Row 3: Unified Fixed-Height KPI & Active Sector Detail Block (hairline-framed, locked h-[72px] for zero layout shift) */}
-      <div className="mt-5 border-t border-[var(--border-hairline)] py-4">
+      <div className="mt-6 border-t border-[var(--border-hairline)] py-5">
         <div
           data-testid="sector-flow-kpi"
           aria-live="polite"

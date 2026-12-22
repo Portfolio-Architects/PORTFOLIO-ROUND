@@ -105,10 +105,10 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-period-btn="1d"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
 
-    // Unfiltered home caps initial feed to 4 items and offers load-more + /research archive link
+    // Unfiltered home caps initial feed to 3 items and offers load-more + /research archive link
     const initialVisible = Number(await page.getByTestId('feed-visible-count').textContent());
-    expect(initialVisible).toBe(4);
-    expect(await page.locator('[data-feed-card]').count()).toBe(4);
+    expect(initialVisible).toBe(3);
+    expect(await page.locator('[data-feed-card]').count()).toBe(3);
     await expect(page.getByTestId('home-feed-archive-link')).toHaveAttribute('href', '/research');
 
     const loadMoreBtn = page.getByTestId('home-feed-load-more');
@@ -1095,6 +1095,26 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.getByTestId('donut-summary-grid')).toHaveCount(0);
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
     await expect(page.getByTestId('sector-focus-ring')).toBeAttached();
+
+    // Side legend activates on laptop/desktop viewports (>= 1280px) without label truncation and stays hidden on narrow mobile
+    const vpWidth = page.viewportSize()?.width ?? 1280;
+    const legend = page.getByTestId('sector-flow-legend');
+    if (vpWidth >= 1280) {
+      await expect(legend).toBeVisible();
+      await expect(legend.locator('[data-legend-ticker]')).toHaveCount(9);
+      const legendCheck = await page.evaluate(() => {
+        const truncated = Array.from(
+          document.querySelectorAll('[data-legend-ticker] span.truncate'),
+        ).filter((el) => el.scrollWidth > el.clientWidth + 0.5);
+        return {
+          truncatedCount: truncated.length,
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(legendCheck).toEqual({ truncatedCount: 0, docOverflow: 0 });
+    } else if (vpWidth < 640) {
+      await expect(legend).toBeHidden();
+    }
 
     // 1D default: KPI shows 21.3조원 ($15.22B × 1,400 KRW/USD) + sector average PER (TTM first, FWD second); #1 ranked bubble is XLK
     await expect(page.getByTestId('donut-center-value')).toHaveText('21.3조원');

@@ -193,7 +193,7 @@ export function filterFeedAndReconcileDonut(
   };
 }
 
-export const HOME_FEED_PAGE_SIZE = 4;
+export const HOME_FEED_PAGE_SIZE = 3;
 
 /**
  * Keeps the unfiltered home feed paired with the US 9-sector SPDR bubble map by prioritizing

@@ -214,11 +214,11 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     expect(krRes.donut.bySector.get('other')?.count).toBe(0);
   });
 
-  it('caps unfiltered home feed to 4 items, expands in 4-item steps, and bypasses cap when filters are active', () => {
-    expect(HOME_FEED_PAGE_SIZE).toBe(4);
-    const items = Array.from({ length: 10 }, (_, i) => `item-${i + 1}`);
+  it('caps unfiltered home feed to 3 items, expands in 3-item steps, and bypasses cap when filters are active', () => {
+    expect(HOME_FEED_PAGE_SIZE).toBe(3);
+    const items = Array.from({ length: 8 }, (_, i) => `item-${i + 1}`);
 
-    // <= 4 items: never capped
+    // <= 3 items: never capped
     const shortWin = sliceHomeFeedWindow(items.slice(0, 3), {
       hasActiveFilter: false,
       visibleLimit: HOME_FEED_PAGE_SIZE,
@@ -232,24 +232,24 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
       nextIncrement: 0,
     });
 
-    // > 4 items, initial window
+    // > 3 items, initial window
     const page1 = sliceHomeFeedWindow(items, {
       hasActiveFilter: false,
-      visibleLimit: 4,
+      visibleLimit: 3,
     });
-    expect(page1.items).toEqual(['item-1', 'item-2', 'item-3', 'item-4']);
-    expect(page1.totalCount).toBe(10);
-    expect(page1.remainingCount).toBe(6);
+    expect(page1.items).toEqual(['item-1', 'item-2', 'item-3']);
+    expect(page1.totalCount).toBe(8);
+    expect(page1.remainingCount).toBe(5);
     expect(page1.isCapped).toBe(true);
     expect(page1.hasMore).toBe(true);
-    expect(page1.nextIncrement).toBe(4);
+    expect(page1.nextIncrement).toBe(3);
 
-    // Expanded by +4
+    // Expanded by +3
     const page2 = sliceHomeFeedWindow(items, {
       hasActiveFilter: false,
-      visibleLimit: 8,
+      visibleLimit: 6,
     });
-    expect(page2.items).toHaveLength(8);
+    expect(page2.items).toHaveLength(6);
     expect(page2.remainingCount).toBe(2);
     expect(page2.isCapped).toBe(true);
     expect(page2.hasMore).toBe(true);
@@ -258,9 +258,9 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     // Expanded past total
     const page3 = sliceHomeFeedWindow(items, {
       hasActiveFilter: false,
-      visibleLimit: 12,
+      visibleLimit: 9,
     });
-    expect(page3.items).toHaveLength(10);
+    expect(page3.items).toHaveLength(8);
     expect(page3.remainingCount).toBe(0);
     expect(page3.isCapped).toBe(false);
     expect(page3.hasMore).toBe(false);
@@ -268,9 +268,9 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
     // Active filter or search bypasses cap completely
     const filtered = sliceHomeFeedWindow(items, {
       hasActiveFilter: true,
-      visibleLimit: 4,
+      visibleLimit: 3,
     });
-    expect(filtered.items).toHaveLength(10);
+    expect(filtered.items).toHaveLength(8);
     expect(filtered.remainingCount).toBe(0);
     expect(filtered.isCapped).toBe(false);
     expect(filtered.hasMore).toBe(false);
@@ -364,8 +364,8 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
         visibleLimit: Number.NaN,
         pageSize: Number.NaN,
       });
-      expect(nanWin.items).toEqual(['a', 'b', 'c', 'd']);
-      expect(nanWin.remainingCount).toBe(1);
+      expect(nanWin.items).toEqual(['a', 'b', 'c']);
+      expect(nanWin.remainingCount).toBe(2);
 
       // Unsafe briefing/column source_url & cover_image_url are sanitized to '' before client serialization (RSI Cycle 72)
       await db
