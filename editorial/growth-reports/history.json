@@ -63,5 +63,18 @@
     "ga4KoreaUsers": 3,
     "topBottleneckId": "p4_zero_impression_targets",
     "topBottleneckPriority": "P4"
+  },
+  {
+    "timestamp": "2026-12-22T01:25:22.334Z",
+    "commitSha": "abfd708",
+    "leadingScore": 100,
+    "laggingScore": 40.32,
+    "publishedCount": 25,
+    "draftPendingCount": 0,
+    "gscImpressions": 37,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 5,
+    "topBottleneckId": "p4_zero_impression_targets",
+    "topBottleneckPriority": "P4"
   }
 ]

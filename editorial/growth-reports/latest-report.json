@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T11:04:20.057Z",
+  "generatedAt": "2026-12-22T01:25:22.334Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
     "branch": "main",
-    "commitSha": "ba44241",
+    "commitSha": "abfd708",
     "dirty": true
   },
   "leading": {
@@ -103,25 +103,25 @@
   "lagging": {
     "status": "ok",
     "days": 28,
-    "totalScore": 37.97,
+    "totalScore": 40.32,
     "maxScore": 100,
     "rawKpis": {
-      "gscImpressions": 34,
+      "gscImpressions": 37,
       "gscClicks": 1,
-      "gscCtr": 0.0294,
-      "gscPosition": 22,
-      "activeGscPages": 10,
-      "ga4KoreaUsers": 3,
+      "gscCtr": 0.027,
+      "gscPosition": 22.49,
+      "activeGscPages": 11,
+      "ga4KoreaUsers": 5,
       "ga4OrganicEngagedSessions": 0,
-      "ga4CustomEvents": 12
+      "ga4CustomEvents": 14
     },
     "axes": [
       {
         "id": "gsc_impressions",
         "label": "GSC 노출량",
-        "score": 12.87,
+        "score": 13.16,
         "maxScore": 25,
-        "summary": "34 / 목표 1,000"
+        "summary": "37 / 목표 1,000"
       },
       {
         "id": "gsc_clicks",
@@ -135,14 +135,14 @@
         "label": "GSC 노출 URL 분산",
         "score": 10,
         "maxScore": 10,
-        "summary": "10 URL / 목표 10"
+        "summary": "11 URL / 목표 10"
       },
       {
         "id": "ga4_korea_users",
         "label": "GA4 한국 실유저",
-        "score": 6.01,
+        "score": 7.76,
         "maxScore": 20,
-        "summary": "3명 / 목표 100명"
+        "summary": "5명 / 목표 100명"
       },
       {
         "id": "ga4_organic_engaged",
@@ -154,21 +154,20 @@
       {
         "id": "ga4_custom_events",
         "label": "GA4 도구·공유·인생 이벤트",
-        "score": 5.56,
+        "score": 5.87,
         "maxScore": 10,
-        "summary": "12건 / 목표 100건"
+        "summary": "14건 / 목표 100건"
       }
     ],
     "lowCtrCandidates": [],
     "zeroImpressionTargets": [
-      "/investor-life",
       "/briefings/big-tech-ai-capex-fcf-negative-chip-demand"
     ]
   },
   "engineeringGuard": {
     "available": true,
     "generatedAt": "2026-12-21T11:03:10.127Z",
-    "ageDays": 0,
+    "ageDays": 0.6,
     "totalScore": 100,
     "clientJsGzipKb": 419.87,
     "workerGzipKb": 624.58,
@@ -180,7 +179,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-21T11:04:25.373Z",
+    "checkedAt": "2026-12-22T01:25:27.893Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -285,7 +284,7 @@
         "url": "https://roundfolio.net/briefings/ev-slowdown-lges-ess-hyundai-toyota-hybrid",
         "status": 200,
         "ok": true,
-        "readableCharCount": 2665,
+        "readableCharCount": 2664,
         "meets1500Chars": true,
         "hasArticleJsonLd": true,
         "hasArticleImage": true,
@@ -593,7 +592,7 @@
         "url": "https://roundfolio.net/briefings/big-tech-ai-capex-fcf-negative-chip-demand",
         "status": 200,
         "ok": true,
-        "readableCharCount": 2854,
+        "readableCharCount": 2865,
         "meets1500Chars": true,
         "hasArticleJsonLd": true,
         "hasArticleImage": true,
@@ -644,7 +643,7 @@
         "id": "gate_google_indexed",
         "label": "구글 색인 확보",
         "passed": false,
-        "current": "site: 10개 / GSC 노출 10개 (유효 10개)",
+        "current": "site: 10개 / GSC 노출 11개 (유효 11개)",
         "target": "20개 이상"
       },
       {
@@ -665,7 +664,7 @@
         "id": "gate_early_traction",
         "label": "초기 검색 노출과 실유저",
         "passed": false,
-        "current": "GSC 28일 노출 34건, GA4 한국 유저 3명",
+        "current": "GSC 28일 노출 37건, GA4 한국 유저 5명",
         "target": "GSC 노출 100건 이상 + GA4 한국 유저 20명 이상"
       }
     ],
@@ -676,7 +675,9 @@
       "targetReviewWindow": "2027-01-05..2027-01-12",
       "siteQueryIndexedUrls": 10,
       "siteQueryCheckedAt": "2026-12-21",
-      "gscSubmittedBatches": [],
+      "gscSubmittedBatches": [
+        "2026-12-22: day1"
+      ],
       "naverSubmittedAt": null,
       "naturalShareLogs": [],
       "trustAudit": {
@@ -689,25 +690,25 @@
     {
       "id": "p4_zero_impression_targets",
       "priority": "P4",
-      "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건",
-      "evidence": "/investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand",
+      "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 1건",
+      "evidence": "/briefings/big-tech-ai-capex-fcf-negative-chip-demand",
       "action": "GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화"
     }
   ],
   "nextAction": {
     "id": "p4_zero_impression_targets",
     "priority": "P4",
-    "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건",
-    "evidence": "/investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand",
+    "title": "GSC 노출 0건 핵심 허브와 14일+ 발행 글 1건",
+    "evidence": "/briefings/big-tech-ai-capex-fcf-negative-chip-demand",
     "action": "GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화"
   },
   "nextRoadmapTarget": null,
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-21T10:14:17.707Z",
+    "previousTimestamp": "2026-12-21T11:04:20.057Z",
     "leadingScoreDelta": 0,
-    "laggingScoreDelta": 0,
+    "laggingScoreDelta": 2.35,
     "publishedCountDelta": 0,
-    "gscImpressionsDelta": 0,
+    "gscImpressionsDelta": 3,
     "gscClicksDelta": 0
   }
 }

@@ -1,15 +1,15 @@
 # 라운드 통합 성장 RSI 진단 리포트
 
-- **생성 시각:** 2026-12-21T11:04:20.057Z
+- **생성 시각:** 2026-12-22T01:25:22.334Z
 - **대상 URL:** https://roundfolio.net (라이브 · 최근 28일)
-- **Git:** `main` @ `ba44241` (dirty)
+- **Git:** `main` @ `abfd708` (dirty)
 
 ## 1. 2층 목적함수 요약
 
 | 계층 | 점수 | 핵심 지표 | 직전 대비 |
 |---|---:|---|---|
 | **Layer 1 선행 준비도** | **100 / 100** | 발행 25/20편 · 초안 대기 0편 | 0 |
-| **Layer 2 후행 실측 (28일)** | **37.97 / 100** (ok) | GSC 노출 34 · 클릭 1 · KR 유저 3명 | 0 |
+| **Layer 2 후행 실측 (28일)** | **40.32 / 100** (ok) | GSC 노출 37 · 클릭 1 · KR 유저 5명 | +2.35 |
 
 ## 2. Layer 1 선행 준비도 세부 점수
 
@@ -40,41 +40,41 @@
 
 ## 3. Layer 2 후행 실측 성장 (GSC와 GA4)
 
-- **GSC (28일):** 노출 34 · 클릭 1 · CTR 2.94% · 평균 순위 22 · 노출 URL 10개
-- **GA4 (28일):** 한국 실유저 3명 · 오가닉 참여 세션 0 · 커스텀 이벤트 12건
+- **GSC (28일):** 노출 37 · 클릭 1 · CTR 2.70% · 평균 순위 22.49 · 노출 URL 11개
+- **GA4 (28일):** 한국 실유저 5명 · 오가닉 참여 세션 0 · 커스텀 이벤트 14건
 
 | 지표 | 로그 점수 | 실측 |
 |---|---:|---|
-| GSC 노출량 | 12.87 / 25 | 34 / 목표 1,000 |
+| GSC 노출량 | 13.16 / 25 | 37 / 목표 1,000 |
 | GSC 클릭량 | 3.53 / 20 | 1 / 목표 50 |
-| GSC 노출 URL 분산 | 10 / 10 | 10 URL / 목표 10 |
-| GA4 한국 실유저 | 6.01 / 20 | 3명 / 목표 100명 |
+| GSC 노출 URL 분산 | 10 / 10 | 11 URL / 목표 10 |
+| GA4 한국 실유저 | 7.76 / 20 | 5명 / 목표 100명 |
 | GA4 오가닉 참여 세션 | 0 / 15 | 0세션 / 목표 50세션 |
-| GA4 도구·공유·인생 이벤트 | 5.56 / 10 | 12건 / 목표 100건 |
+| GA4 도구·공유·인생 이벤트 | 5.87 / 10 | 14건 / 목표 100건 |
 
 ## 4. 최우선 병목 Top 3 및 다음 실행 액션
 
-### 1. [P4] GSC 노출 0건 핵심 허브와 14일+ 발행 글 2건
-- **근거:** /investor-life, /briefings/big-tech-ai-capex-fcf-negative-chip-demand
+### 1. [P4] GSC 노출 0건 핵심 허브와 14일+ 발행 글 1건
+- **근거:** /briefings/big-tech-ai-capex-fcf-negative-chip-demand
 - **실행 액션:** GSC URL 검사 색인 요청 및 연관 에버그린 글 내부링크 강화
 
 ## 5. 애드센스 1차 심사 Go/No-Go 판정
 
 - **종합 판정:** **NO-GO (1/4)** · 목표 신청 창 `2027-01-05..2027-01-12`
-- **숙성 기록:** site: 확인 2026-12-21 (10개) · GSC 제출 배치 0건 · 네이버 제출 미기록 · 자연 공유 0회
+- **숙성 기록:** site: 확인 2026-12-21 (10개) · GSC 제출 배치 1건 · 네이버 제출 미기록 · 자연 공유 0회
 
 | 게이트 | 상태 | 현재 실측 | 통과 기준 |
 |---|---|---|---|
-| 구글 색인 확보 | PENDING | site: 10개 / GSC 노출 10개 (유효 10개) | 20개 이상 |
+| 구글 색인 확보 | PENDING | site: 10개 / GSC 노출 11개 (유효 11개) | 20개 이상 |
 | 지속 발행 리듬 | PENDING | 발행 25편 (기준일 이후 0편, 0일 분산) | 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산 |
 | 신뢰 신호와 Layer 1 만점 | PASS | Layer1 100/100, eng PASS, /about 도구 PASS, 출처 보강 PASS | Layer1 100점 + eng PASS + /about 핵심 도구 반영 + 누락 출처 0건 |
-| 초기 검색 노출과 실유저 | PENDING | GSC 28일 노출 34건, GA4 한국 유저 3명 | GSC 노출 100건 이상 + GA4 한국 유저 20명 이상 |
+| 초기 검색 노출과 실유저 | PENDING | GSC 28일 노출 37건, GA4 한국 유저 5명 | GSC 노출 100건 이상 + GA4 한국 유저 20명 이상 |
 
 ## 6. 실서버 발행 브리핑 감사
 
 | 슬러그 | 가독 글자수 | 1,500자+ | Article+Img | 문맥 허브 | 마크다운 누출 |
 |---|---:|---|---|---|---|
-| `ev-slowdown-lges-ess-hyundai-toyota-hybrid` | 2665자 | PASS | PASS | PASS | 0 |
+| `ev-slowdown-lges-ess-hyundai-toyota-hybrid` | 2664자 | PASS | PASS | PASS | 0 |
 | `korea-defense-backlog-us-navy-mro-comparison` | 2511자 | PASS | PASS | PASS | 0 |
 | `tsmc-asml-samsung-foundry-high-na-euv-gap` | 2361자 | PASS | PASS | PASS | 0 |
 | `irp-severance-pension-tax-50-percent-reduction-2026` | 2303자 | PASS | PASS | PASS | 0 |
@@ -96,6 +96,6 @@
 | `us-stock-dependent-1m-deduction-minor-gift` | 2649자 | PASS | PASS | PASS | 0 |
 | `nvidia-halved-per-13-fcf-20-overreaction-or-peak` | 3124자 | PASS | PASS | PASS | 0 |
 | `nscale-halt-neocloud-funding-ai-capex-followup` | 1703자 | PASS | PASS | PASS | 0 |
-| `big-tech-ai-capex-fcf-negative-chip-demand` | 2854자 | PASS | PASS | PASS | 0 |
+| `big-tech-ai-capex-fcf-negative-chip-demand` | 2865자 | PASS | PASS | PASS | 0 |
 | `krw-jpy-820-travel-vs-hyundai` | 2276자 | PASS | PASS | PASS | 0 |
 | `semco-apple-mlcc-price-negotiation` | 2189자 | PASS | PASS | PASS | 0 |
