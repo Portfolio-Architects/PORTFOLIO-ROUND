@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  isWritingTasteAxis,
   loadEditorialTasteProfile,
   saveEditorialTasteProfile,
   type EditorialTasteProfile,
@@ -110,11 +111,36 @@ function createSyntheticPipelineWorkspace(): string {
     fs.writeFileSync(full, content, 'utf-8');
   };
 
-  // Copy real AGENTS.md and real editorial/taste-profile.json so prompt wiring is realistic
+  // Copy real AGENTS.md and real editorial/taste-profile.json so prompt wiring is realistic,
+  // but normalize synthetic choiceLog length to 16/20 (preserving up to 2 UI choices) so
+  // synthetic --cycle/--compress tests stay decoupled from live repo choiceLog growth/compression.
   write('AGENTS.md', fs.readFileSync(path.join(realRoot, 'AGENTS.md'), 'utf-8'));
+  const liveTaste = JSON.parse(
+    fs.readFileSync(path.join(realRoot, 'editorial', 'taste-profile.json'), 'utf-8'),
+  ) as EditorialTasteProfile;
+  const targetChoiceCount = 16;
+  const nonWritingChoices = liveTaste.choiceLog
+    .filter((c) => !isWritingTasteAxis(c.axis))
+    .slice(-2);
+  const writingChoices = liveTaste.choiceLog
+    .filter((c) => isWritingTasteAxis(c.axis))
+    .slice(-(targetChoiceCount - nonWritingChoices.length));
+  const normalizedChoices = [...nonWritingChoices, ...writingChoices];
+  while (normalizedChoices.length < targetChoiceCount) {
+    const idx = normalizedChoices.length + 1;
+    normalizedChoices.push({
+      id: `ch-synth-base-${idx}`,
+      date: '2026-12-10',
+      topic: `합성 기준선 ${idx}`,
+      axis: 'title',
+      chosen: `짧은 헤드라인 기준 ${idx}`,
+      rejected: [`긴 설명형 제목 기준 ${idx}`],
+      inferredReason: '합성 워크스페이스 기준선 16/20 정규화',
+    });
+  }
   write(
     'editorial/taste-profile.json',
-    fs.readFileSync(path.join(realRoot, 'editorial', 'taste-profile.json'), 'utf-8'),
+    `${JSON.stringify({ ...liveTaste, choiceLog: normalizedChoices }, null, 2)}\n`,
   );
   savePipelineRsiState(
     createDefaultPipelineRsiState('2026-12-10'),
