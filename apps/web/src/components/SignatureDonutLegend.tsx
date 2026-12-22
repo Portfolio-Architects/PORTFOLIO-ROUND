@@ -45,7 +45,7 @@ export function SignatureDonutLegend({
       className="hidden min-w-0 flex-col @[580px]:flex"
     >
       {/* Extensible Legend Header Row (room for additional legend tabs) */}
-      <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5 text-[11px]">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-1.5 pb-1.5 text-[11px]">
         <div className="flex items-baseline gap-2.5">
           <span className="font-bold text-[var(--ink-primary)]">
             {isPerMode ? '섹터별 PER' : '섹터별 비중'}

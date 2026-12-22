@@ -108,67 +108,68 @@ export function SignatureDonutSummary({
     ariaValue: string | null,
     valueNode: ReactNode,
   ) => {
-    const borderClass = isFirst
-      ? '@[320px]:pl-0 @[320px]:pr-1.5 @[440px]:pr-2'
-      : '@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:px-1.5 @[440px]:px-2';
+    const cellLayoutClass = isFirst
+      ? 'py-2.5 px-0 @[320px]:py-3.5 @[320px]:pl-0 @[320px]:pr-3.5 @[440px]:pr-4'
+      : 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-3.5 @[320px]:px-3.5 @[440px]:px-4';
 
     if (!row || !ariaValue || !valueNode) {
       return (
-        <div className={borderClass}>
-          <div
-            data-flow-stat={kind}
-            className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:py-1"
-          >
-            <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-              {heading}
-            </span>
-            <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
-              --
-            </span>
-          </div>
+        <div
+          data-flow-stat={kind}
+          className={`flex items-baseline justify-between gap-2 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 ${cellLayoutClass}`}
+        >
+          <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+            {heading}
+          </span>
+          <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+            --
+          </span>
         </div>
       );
     }
 
     const isSelected = selectedTicker === row.ticker;
     const isHovered = hoveredTicker === row.ticker;
+    const isActive = isSelected || isHovered;
 
     return (
-      <div className={borderClass}>
-        <button
-          type="button"
-          data-flow-stat={kind}
-          data-flow-ticker={row.ticker}
-          aria-pressed={isSelected}
-          aria-label={`${heading} ${row.label} ${ariaValue} 필터링`}
-          onClick={() => onToggleRow(row.ticker, row.sectorCode)}
-          onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') onSetHoveredTicker(row.ticker);
-          }}
-          onPointerLeave={(e) => {
-            if (e.pointerType === 'mouse') onSetHoveredTicker(null);
-          }}
-          onFocus={() => onSetHoveredTicker(row.ticker)}
-          onBlur={() => onSetHoveredTicker(null)}
-          className={`flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-1.5 @[320px]:py-1 @[440px]:px-2 ${
-            isSelected
-              ? 'bg-[var(--surface-accent-soft)]'
-              : isHovered
-                ? 'bg-[var(--surface-recessed)]/75'
-                : 'hover:bg-[var(--surface-recessed)]/75'
-          }`}
-        >
-          <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-            {heading}
+      <button
+        type="button"
+        data-flow-stat={kind}
+        data-flow-ticker={row.ticker}
+        aria-pressed={isSelected}
+        aria-label={`${heading} ${row.label} ${ariaValue} 필터링`}
+        onClick={() => onToggleRow(row.ticker, row.sectorCode)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') onSetHoveredTicker(row.ticker);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') onSetHoveredTicker(null);
+        }}
+        onFocus={() => onSetHoveredTicker(row.ticker)}
+        onBlur={() => onSetHoveredTicker(null)}
+        className={`group relative flex w-full cursor-pointer items-baseline justify-between gap-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 ${cellLayoutClass} ${
+          isActive
+            ? 'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-[var(--brand-coral)]'
+            : 'hover:before:pointer-events-none hover:before:absolute hover:before:inset-x-0 hover:before:top-0 hover:before:h-[2px] hover:before:bg-[var(--border-ink)]'
+        }`}
+      >
+        <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+          {heading}
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
+          <span
+            className={`truncate text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] transition-colors duration-150 @[440px]:text-[15px] ${
+              isActive
+                ? 'text-[var(--accent-ink)]'
+                : 'text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]'
+            }`}
+          >
+            {row.label}
           </span>
-          <span className="flex min-w-0 items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-            <span className="truncate text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
-              {row.label}
-            </span>
-            {valueNode}
-          </span>
-        </button>
-      </div>
+          {valueNode}
+        </span>
+      </button>
     );
   };
 
@@ -287,33 +288,31 @@ export function SignatureDonutSummary({
     secondaryText: string | null,
     primaryTabular = false,
   ) => (
-    <div className="@[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-3.5">
-      <div
-        data-flow-stat={kind}
-        className="flex items-baseline justify-between gap-2 px-1.5 py-1 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:px-0 @[320px]:py-1"
-      >
-        <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-          {heading}
-        </span>
-        {primaryText ? (
-          <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-            <span
-              className={`${primaryTabular ? 'tabular-num ' : ''}text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]`}
-            >
-              {primaryText}
+    <div
+      data-flow-stat={kind}
+      className="flex items-baseline justify-between gap-2 border-t border-[var(--border-hairline)] px-0 py-2.5 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-3.5 @[320px]:pl-3.5 @[320px]:pr-0 @[440px]:pl-4"
+    >
+      <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
+        {heading}
+      </span>
+      {primaryText ? (
+        <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
+          <span
+            className={`${primaryTabular ? 'tabular-num ' : ''}text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]`}
+          >
+            {primaryText}
+          </span>
+          {secondaryText && (
+            <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
+              {secondaryText}
             </span>
-            {secondaryText && (
-              <span className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]">
-                {secondaryText}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
-            --
-          </span>
-        )}
-      </div>
+          )}
+        </span>
+      ) : (
+        <span className="tabular-num text-[14px] font-extrabold leading-[1.3] text-[var(--ink-muted)] @[320px]:mt-1 @[320px]:text-[15px]">
+          --
+        </span>
+      )}
     </div>
   );
 
@@ -594,24 +593,26 @@ export function SignatureDonutSummary({
 
   return (
     <>
-      {/* Row 3: Unified Fixed-Height KPI & Active Sector Detail Block (locked h-[68px] for zero layout shift) */}
-      <div
-        data-testid="sector-flow-kpi"
-        aria-live="polite"
-        className="mt-3.5 flex h-[68px] flex-col justify-between overflow-hidden"
-      >
-        {renderKpiContent()}
+      {/* Row 3: Unified Fixed-Height KPI & Active Sector Detail Block (hairline-framed, locked h-[72px] for zero layout shift) */}
+      <div className="mt-5 border-t border-[var(--border-hairline)] py-4">
+        <div
+          data-testid="sector-flow-kpi"
+          aria-live="polite"
+          className="flex h-[72px] flex-col justify-between overflow-hidden"
+        >
+          {renderKpiContent()}
+        </div>
       </div>
 
-      {/* Row 4: Intuitive 3-Column Market Summary (Flow Movers/Volume or Valuation Min/Max/Avg) */}
+      {/* Row 4: Continuous 1px Edge-to-Edge 3-Column Market Summary (Flow Movers/Volume or Valuation Min/Max/Avg) */}
       {hasLiveFlow && periodSummary && (
         <>
           <div
             data-testid="sector-flow-stats"
-            className="mt-3 border-y border-[var(--border-hairline)] py-3"
+            className="border-y border-[var(--border-hairline)]"
           >
             {isPerMode ? (
-              <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
+              <div className="grid grid-cols-1 @[320px]:grid-cols-3">
                 {renderPeStatCell('low-pe', '최저 PER', lowestPeRow, true)}
                 {renderPeStatCell('high-pe', '최고 PER', highestPeRow, false)}
                 {renderSummaryThirdCol(
@@ -631,7 +632,7 @@ export function SignatureDonutSummary({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-1.5 @[320px]:grid-cols-3 @[320px]:gap-0">
+              <div className="grid grid-cols-1 @[320px]:grid-cols-3">
                 {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
                 {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
                 {renderSummaryThirdCol(
