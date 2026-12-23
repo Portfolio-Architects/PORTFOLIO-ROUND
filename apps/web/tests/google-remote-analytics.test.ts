@@ -460,7 +460,7 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     ]);
   });
 
-  it('classifies bot/resolution anomalies conservatively and renders split GA4 report in CLI', () => {
+  it('classifies bot/resolution anomalies accurately and renders split GA4 report in CLI', () => {
     expect(
       classifyGa4TechRowAnomalies({
         country: 'South Korea',
@@ -493,19 +493,21 @@ describe('google remote analytics (GA4 + Search Console)', () => {
       }),
     ).toEqual(['mobile_desktop_resolution', 'non_kr_zero_engagement']);
 
+    // Genuine overseas human engaged session must NOT be flagged
     expect(
       classifyGa4TechRowAnomalies({
-        country: '(not set)',
-        deviceCategory: 'mobile',
-        operatingSystem: 'Android',
-        browser: 'Chrome',
-        screenResolution: '1024x1024',
-        language: 'English',
+        country: 'Japan',
+        deviceCategory: 'desktop',
+        operatingSystem: 'macOS',
+        browser: 'Safari',
+        screenResolution: '1440x900',
+        language: 'Japanese',
+        landingPage: '/investor-life',
         activeUsers: 1,
         sessions: 1,
         engagedSessions: 1,
         screenPageViews: 2,
-        userEngagementDurationSec: 1,
+        userEngagementDurationSec: 95,
       }),
     ).toEqual([]);
 
@@ -516,7 +518,7 @@ describe('google remote analytics (GA4 + Search Console)', () => {
       engagedSessions: 8,
       engagementRate: 0.0964,
       averageSessionDurationSec: 28.9,
-      userEngagementDurationSec: 1351,
+      userEngagementDurationSec: 1408,
     };
     const analysis = buildGa4TrafficQualityAnalysis(overview, [
       {
@@ -526,6 +528,7 @@ describe('google remote analytics (GA4 + Search Console)', () => {
         browser: 'Chrome',
         screenResolution: '1920x1080',
         language: 'Korean',
+        landingPage: '/investor-life',
         activeUsers: 3,
         sessions: 7,
         engagedSessions: 7,
@@ -533,17 +536,18 @@ describe('google remote analytics (GA4 + Search Console)', () => {
         userEngagementDurationSec: 1313,
       },
       {
-        country: '(not set)',
-        deviceCategory: 'mobile',
-        operatingSystem: 'Android',
-        browser: 'Chrome',
-        screenResolution: '1024x1024',
-        language: 'English',
+        country: 'Japan',
+        deviceCategory: 'desktop',
+        operatingSystem: 'macOS',
+        browser: 'Safari',
+        screenResolution: '1440x900',
+        language: 'Japanese',
+        landingPage: '/investor-life',
         activeUsers: 1,
         sessions: 1,
         engagedSessions: 1,
         screenPageViews: 2,
-        userEngagementDurationSec: 1,
+        userEngagementDurationSec: 95,
       },
       {
         country: 'United States',
@@ -552,6 +556,7 @@ describe('google remote analytics (GA4 + Search Console)', () => {
         browser: 'Chrome',
         screenResolution: '1600x1200',
         language: 'English',
+        landingPage: '/',
         activeUsers: 75,
         sessions: 75,
         engagedSessions: 0,
@@ -561,10 +566,11 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     ]);
 
     expect(analysis.trafficQuality.suspectedBotSessions).toBe(75);
+    expect(analysis.trafficQuality.suspectedBotEngagedSessions).toBe(0);
     expect(analysis.trafficQuality.humanLikelySessions).toBe(8);
     expect(analysis.trafficQuality.humanLikelyEngagedRate).toBe(1);
     expect(analysis.engaged.nonKoreaEngagedSessions).toBe(1);
-    expect(analysis.engaged.nonKoreaEngagedCountries).toEqual(['(not set)']);
+    expect(analysis.engaged.nonKoreaEngagedCountries).toEqual(['Japan']);
 
     const formatted = formatHumanReport({
       authIdentity: 'OAuth Read-Only',
@@ -618,11 +624,338 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(formatted).toContain('All Traffic: Users 79 | Sessions 83');
     expect(formatted).toContain('South Korea: Users 3 | Sessions 7');
     expect(formatted).toContain('Engaged Split: 8 engaged sessions');
-    expect(formatted).toContain('Non-KR Engaged: 1 ((not set))');
+    expect(formatted).toContain('Non-KR Engaged: 1 (Japan)');
     expect(formatted).toContain('Traffic Quality: Suspected Bot 75/83 (90.4%)');
     expect(formatted).toContain('Top Pages (South Korea):');
-    expect(formatted).toContain('Bot / Resolution Anomalies (0 engaged):');
+    expect(formatted).toContain('Bot / Resolution Anomalies:');
     expect(formatted).toContain('1600x1200: 75 sessions');
+  });
+
+  it('classifies mobile_desktop_resolution, headless_viewport, and gtm_probe as bots even when engagedSessions > 0', async () => {
+    // 1. Hard bot signals trigger regardless of engagedSessions > 0
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 2,
+        sessions: 2,
+        engagedSessions: 2,
+        screenPageViews: 2,
+        userEngagementDurationSec: 34,
+      }),
+    ).toEqual(['mobile_desktop_resolution', 'headless_viewport']);
+
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Linux',
+        browser: 'Chrome',
+        screenResolution: '1600x1333',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 1,
+        userEngagementDurationSec: 10,
+      }),
+    ).toEqual(['headless_viewport']);
+
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: '(not set)',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '1024x1024',
+        language: 'English',
+        landingPage: '/?gtm_latency=1',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 2,
+        userEngagementDurationSec: 1,
+      }),
+    ).toEqual(['mobile_desktop_resolution', 'gtm_probe']);
+
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Windows',
+        browser: 'Chrome',
+        screenResolution: '1920x1080',
+        language: 'English',
+        landingPage: '/tools/us-stock-tax?foo=1&gtm_latency=1#top',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 1,
+        userEngagementDurationSec: 12,
+      }),
+    ).toEqual(['gtm_probe']);
+
+    // False-positive guards for gtm_probe query param and soft signals on engaged human sessions
+    for (const safeLanding of ['/?not_gtm_latency=1', '/briefings/gtm_latency-guide', '/?foo=1#?gtm_latency=1']) {
+      expect(
+        classifyGa4TechRowAnomalies({
+          country: 'United States',
+          deviceCategory: 'desktop',
+          operatingSystem: 'Windows',
+          browser: 'Chrome',
+          screenResolution: '1920x1080',
+          language: 'English',
+          landingPage: safeLanding,
+          activeUsers: 1,
+          sessions: 1,
+          engagedSessions: 1,
+          screenPageViews: 1,
+          userEngagementDurationSec: 40,
+        }),
+      ).toEqual([]);
+    }
+
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'South Korea',
+        deviceCategory: 'desktop',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '1920x1080',
+        language: 'Korean',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 2,
+        userEngagementDurationSec: 60,
+      }),
+    ).toEqual([]);
+
+    // 2. buildGa4TrafficQualityAnalysis excludes engaged bots from engaged split & humanLikelyEngagedRate
+    const overview = {
+      activeUsers: 116,
+      sessions: 122,
+      screenPageViews: 132,
+      engagedSessions: 14,
+      engagementRate: 0.1148,
+      averageSessionDurationSec: 21.1,
+      userEngagementDurationSec: 1508,
+    };
+    const analysis = buildGa4TrafficQualityAnalysis(overview, [
+      {
+        country: 'South Korea',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Windows',
+        browser: 'Chrome',
+        screenResolution: '1920x1080',
+        language: 'Korean',
+        landingPage: '/investor-life',
+        activeUsers: 5,
+        sessions: 12,
+        engagedSessions: 10,
+        screenPageViews: 20,
+        userEngagementDurationSec: 1389,
+      },
+      {
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Windows',
+        browser: 'Chrome',
+        screenResolution: '1920x1080',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 3,
+        sessions: 3,
+        engagedSessions: 0,
+        screenPageViews: 3,
+        userEngagementDurationSec: 15,
+      },
+      {
+        country: 'United States',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 2,
+        sessions: 2,
+        engagedSessions: 2,
+        screenPageViews: 2,
+        userEngagementDurationSec: 34,
+      },
+      {
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Linux',
+        browser: 'Chrome',
+        screenResolution: '1600x1333',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 1,
+        userEngagementDurationSec: 10,
+      },
+      {
+        country: '(not set)',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '1024x1024',
+        language: 'English',
+        landingPage: '/?gtm_latency=1',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 2,
+        userEngagementDurationSec: 1,
+      },
+      {
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Linux',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 103,
+        sessions: 103,
+        engagedSessions: 0,
+        screenPageViews: 103,
+        userEngagementDurationSec: 35,
+      },
+    ]);
+
+    expect(analysis.trafficQuality.suspectedBotSessions).toBe(107);
+    expect(analysis.trafficQuality.suspectedBotEngagedSessions).toBe(4);
+    expect(analysis.trafficQuality.humanLikelySessions).toBe(15);
+    expect(analysis.trafficQuality.humanLikelyEngagedRate).toBe(0.6667);
+    expect(analysis.trafficQuality.reasonCounts.gtm_probe).toBe(1);
+    expect(analysis.engaged.engagedSessions).toBe(10);
+    expect(analysis.engaged.nonKoreaEngagedSessions).toBe(0);
+    expect(analysis.engaged.nonKoreaEngagedCountries).toEqual([]);
+    expect(analysis.engaged.userEngagementDurationSec).toBe(1389);
+    expect(analysis.engaged.avgEngagementPerEngagedSessionSec).toBe(138.9);
+
+    // 3. When 100% of engaged sessions are bots, engaged duration & avg drop cleanly to 0
+    const allBotEngaged = buildGa4TrafficQualityAnalysis(
+      {
+        activeUsers: 2,
+        sessions: 2,
+        screenPageViews: 2,
+        engagedSessions: 2,
+        engagementRate: 1,
+        averageSessionDurationSec: 17,
+        userEngagementDurationSec: 34,
+      },
+      [
+        {
+          country: 'United States',
+          deviceCategory: 'mobile',
+          operatingSystem: 'Android',
+          browser: 'Chrome',
+          screenResolution: '1600x1200',
+          language: 'English',
+          landingPage: '/',
+          activeUsers: 2,
+          sessions: 2,
+          engagedSessions: 2,
+          screenPageViews: 2,
+          userEngagementDurationSec: 34,
+        },
+      ],
+    );
+    expect(allBotEngaged.engaged.engagedSessions).toBe(0);
+    expect(allBotEngaged.engaged.userEngagementDurationSec).toBe(0);
+    expect(allBotEngaged.engaged.avgEngagementPerEngagedSessionSec).toBe(0);
+    expect(allBotEngaged.trafficQuality.humanLikelySessions).toBe(0);
+    expect(allBotEngaged.trafficQuality.humanLikelyEngagedRate).toBe(0);
+
+    // 4. collectRoundGa4Summary includes landingPagePlusQueryString and catches /?gtm_latency=1 end-to-end
+    let capturedTechDims: string[] = [];
+    let capturedTechLimit = 0;
+    const summary = await collectRoundGa4Summary({
+      accessToken: 'tok',
+      propertyId: '545224328',
+      days: 28,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: Array<{ name: string }>;
+          limit?: number;
+        };
+        const dims = (body.dimensions ?? []).map((d) => d.name);
+        if (dims.length === 0) {
+          return makeJsonResponse({
+            rows: [
+              {
+                metricValues: [
+                  { value: '1' },
+                  { value: '1' },
+                  { value: '2' },
+                  { value: '1' },
+                  { value: '1' },
+                  { value: '1' },
+                  { value: '1' },
+                ],
+              },
+            ],
+          });
+        }
+        if (dims.includes('screenResolution')) {
+          capturedTechDims = dims;
+          capturedTechLimit = body.limit ?? 0;
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [
+                  { value: '(not set)' },
+                  { value: 'desktop' },
+                  { value: 'Windows' },
+                  { value: 'Chrome' },
+                  { value: '1920x1080' },
+                  { value: 'English' },
+                  { value: '/?gtm_latency=1' },
+                ],
+                metricValues: [
+                  { value: '1' },
+                  { value: '1' },
+                  { value: '1' },
+                  { value: '2' },
+                  { value: '1' },
+                ],
+              },
+            ],
+          });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(capturedTechDims).toContain('landingPagePlusQueryString');
+    expect(capturedTechLimit).toBeGreaterThanOrEqual(250);
+    expect(summary.trafficQuality.suspectedBotSessions).toBe(1);
+    expect(summary.trafficQuality.suspectedBotEngagedSessions).toBe(1);
+    expect(summary.trafficQuality.reasonCounts.gtm_probe).toBe(1);
+    expect(summary.engaged.engagedSessions).toBe(0);
+
+    const formatted = formatHumanReport({
+      authIdentity: 'OAuth Read-Only',
+      authKind: 'authorized_user',
+      ga4: { status: 'ok', discoveredProperties: [], summary },
+      gsc: { status: 'skipped', discoveredSites: [] },
+    });
+    expect(formatted).toContain('Engaged Split: 0 engaged sessions (excl. 1 bot)');
+    expect(formatted).toContain('Suspected Bot 1/1 (100.0%, incl. 1 engaged)');
+    expect(formatted).toContain('/?gtm_latency=1');
+    expect(formatted).toContain('[gtm_probe]');
   });
 
   it('computes 2-day shifted Search Console range, prefers roundfolio.net, and parses metrics', async () => {

@@ -178,12 +178,14 @@ function makeAnalytics(opts: {
         trafficQuality: {
           totalSessions: opts.krUsers,
           suspectedBotSessions: 0,
+          suspectedBotEngagedSessions: 0,
           suspectedBotShare: 0,
           humanLikelySessions: opts.krUsers,
           humanLikelyEngagedRate: 0.5,
           reasonCounts: {
             mobile_desktop_resolution: 0,
             headless_viewport: 0,
+            gtm_probe: 0,
             missing_client_metadata: 0,
             non_kr_zero_engagement: 0,
           },

@@ -12,6 +12,7 @@ export interface Ga4CountryMetricRow {
 export type Ga4BotAnomalyReason =
   | 'mobile_desktop_resolution'
   | 'headless_viewport'
+  | 'gtm_probe'
   | 'missing_client_metadata'
   | 'non_kr_zero_engagement';
 
@@ -22,6 +23,7 @@ export interface Ga4TechSegmentRow {
   browser: string;
   screenResolution: string;
   language: string;
+  landingPage?: string;
   activeUsers: number;
   sessions: number;
   engagedSessions: number;
@@ -46,6 +48,7 @@ export interface Ga4EngagedSegmentSummary {
 export interface Ga4TrafficQualityDiagnostics {
   totalSessions: number;
   suspectedBotSessions: number;
+  suspectedBotEngagedSessions: number;
   suspectedBotShare: number;
   humanLikelySessions: number;
   humanLikelyEngagedRate: number;
@@ -54,6 +57,18 @@ export interface Ga4TrafficQualityDiagnostics {
 }
 
 const HEADLESS_VIEWPORT_SET = new Set<string>(['800x600', '1600x1200', '1600x1333']);
+const GTM_PROBE_QUERY_RE = /[?&]gtm_latency(?:=|&|$)/i;
+
+export function isGtmProbeLandingPage(landingPage: string | undefined): boolean {
+  if (typeof landingPage !== 'string') return false;
+  const trimmed = landingPage.trim();
+  if (!trimmed || trimmed === '(not set)') return false;
+  const queryStart = trimmed.indexOf('?');
+  if (queryStart < 0) return false;
+  const hashStart = trimmed.indexOf('#', queryStart);
+  const queryPart = hashStart >= 0 ? trimmed.slice(queryStart, hashStart) : trimmed.slice(queryStart);
+  return GTM_PROBE_QUERY_RE.test(queryPart);
+}
 
 function parseResolution(raw: string): { width: number; height: number } | null {
   if (typeof raw !== 'string') return null;
@@ -81,8 +96,7 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
   const engagedSessions = safeNonNeg(row.engagedSessions);
   const engagementSec = safeNonNeg(row.userEngagementDurationSec);
 
-  // Never flag segments with engaged sessions as automated bot traffic.
-  if (engagedSessions > 0 || sessions <= 0) return [];
+  if (sessions <= 0) return [];
 
   const reasons: Ga4BotAnomalyReason[] = [];
   const screenResolution = safeString(row.screenResolution, '').trim();
@@ -91,28 +105,37 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
   const browser = safeString(row.browser, '');
   const country = safeString(row.country, '');
   const language = safeString(row.language, '');
+  const landingPage = typeof row.landingPage === 'string' ? row.landingPage : undefined;
   const res = parseResolution(screenResolution);
 
+  // Structural bot/probe signals apply regardless of GA4 engagedSessions (>10s headless dwell).
   if (deviceCategory === 'mobile' && res && Math.min(res.width, res.height) >= 900) {
     reasons.push('mobile_desktop_resolution');
   }
   if (HEADLESS_VIEWPORT_SET.has(screenResolution.toLowerCase())) {
     reasons.push('headless_viewport');
   }
-  if (
-    !operatingSystem ||
-    operatingSystem === '(not set)' ||
-    !browser ||
-    browser === '(not set)'
-  ) {
-    reasons.push('missing_client_metadata');
+  if (isGtmProbeLandingPage(landingPage)) {
+    reasons.push('gtm_probe');
   }
-  if (
-    country !== 'South Korea' &&
-    language !== 'Korean' &&
-    engagementSec <= sessions * 3
-  ) {
-    reasons.push('non_kr_zero_engagement');
+
+  // Soft heuristics remain gated on 0 engaged sessions to avoid false positives on real visitors.
+  if (engagedSessions === 0) {
+    if (
+      !operatingSystem ||
+      operatingSystem === '(not set)' ||
+      !browser ||
+      browser === '(not set)'
+    ) {
+      reasons.push('missing_client_metadata');
+    }
+    if (
+      country !== 'South Korea' &&
+      language !== 'Korean' &&
+      engagementSec <= sessions * 3
+    ) {
+      reasons.push('non_kr_zero_engagement');
+    }
   }
 
   return reasons;
@@ -139,12 +162,16 @@ export function buildGa4TrafficQualityAnalysis(
   const reasonCounts: Record<Ga4BotAnomalyReason, number> = {
     mobile_desktop_resolution: 0,
     headless_viewport: 0,
+    gtm_probe: 0,
     missing_client_metadata: 0,
     non_kr_zero_engagement: 0,
   };
 
   const anomalies: Ga4AnomalyBucket[] = [];
   let suspectedBotSessions = 0;
+  let suspectedBotEngagedSessions = 0;
+  let suspectedBotDuration = 0;
+  let hasHumanEngagedRow = false;
   let engagedBucketUsers = 0;
   let engagedBucketPageViews = 0;
   let engagedBucketDuration = 0;
@@ -161,6 +188,7 @@ export function buildGa4TrafficQualityAnalysis(
       browser: safeString(rawRow.browser),
       screenResolution: safeString(rawRow.screenResolution),
       language: safeString(rawRow.language),
+      ...(typeof rawRow.landingPage === 'string' ? { landingPage: rawRow.landingPage } : {}),
       sessions: safeNonNeg(rawRow.sessions),
       activeUsers: safeNonNeg(rawRow.activeUsers),
       engagedSessions: safeNonNeg(rawRow.engagedSessions),
@@ -181,7 +209,20 @@ export function buildGa4TrafficQualityAnalysis(
     existing.userEngagementDurationSec += row.userEngagementDurationSec;
     countryMap.set(row.country, existing);
 
+    const reasons = classifyGa4TechRowAnomalies(row);
+    if (reasons.length > 0) {
+      suspectedBotSessions += row.sessions;
+      suspectedBotEngagedSessions += Math.min(row.sessions, row.engagedSessions);
+      suspectedBotDuration += row.userEngagementDurationSec;
+      for (const reason of reasons) {
+        reasonCounts[reason] += row.sessions;
+      }
+      anomalies.push({ ...row, reasons });
+      continue;
+    }
+
     if (row.engagedSessions > 0) {
+      hasHumanEngagedRow = true;
       engagedBucketUsers += row.activeUsers;
       engagedBucketPageViews += row.screenPageViews;
       engagedBucketDuration += row.userEngagementDurationSec;
@@ -189,16 +230,6 @@ export function buildGa4TrafficQualityAnalysis(
         nonKoreaEngagedSessions += row.engagedSessions;
         nonKoreaEngagedCountrySet.add(row.country);
       }
-      continue;
-    }
-
-    const reasons = classifyGa4TechRowAnomalies(row);
-    if (reasons.length > 0) {
-      suspectedBotSessions += row.sessions;
-      for (const reason of reasons) {
-        reasonCounts[reason] += row.sessions;
-      }
-      anomalies.push({ ...row, reasons });
     }
   }
 
@@ -228,7 +259,8 @@ export function buildGa4TrafficQualityAnalysis(
       a.deviceCategory.localeCompare(b.deviceCategory) ||
       a.screenResolution.localeCompare(b.screenResolution) ||
       a.operatingSystem.localeCompare(b.operatingSystem) ||
-      a.browser.localeCompare(b.browser),
+      a.browser.localeCompare(b.browser) ||
+      (a.landingPage ?? '').localeCompare(b.landingPage ?? ''),
   );
 
   const safeOverviewSessions = safeNonNeg(overview?.sessions ?? 0);
@@ -237,25 +269,35 @@ export function buildGa4TrafficQualityAnalysis(
 
   const totalSessions = safeOverviewSessions > 0 ? safeOverviewSessions : techTotalSessions;
   const cappedSuspectedBots = Math.min(totalSessions, suspectedBotSessions);
+  const cappedSuspectedBotEngaged = Math.min(
+    safeOverviewEngaged,
+    cappedSuspectedBots,
+    suspectedBotEngagedSessions,
+  );
   const humanLikelySessions = Math.max(0, totalSessions - cappedSuspectedBots);
+  const humanLikelyEngagedSessions = Math.max(0, safeOverviewEngaged - cappedSuspectedBotEngaged);
   const suspectedBotShare =
     totalSessions > 0 ? Number((cappedSuspectedBots / totalSessions).toFixed(4)) : 0;
   const humanLikelyEngagedRate =
     humanLikelySessions > 0
-      ? Number(Math.min(1, safeOverviewEngaged / humanLikelySessions).toFixed(4))
+      ? Number(Math.min(1, humanLikelyEngagedSessions / humanLikelySessions).toFixed(4))
       : 0;
 
   const engagedDurationSec =
-    engagedBucketDuration > 0 ? Math.round(engagedBucketDuration) : Math.round(safeOverviewDuration);
+    humanLikelyEngagedSessions === 0
+      ? 0
+      : hasHumanEngagedRow
+        ? Math.round(engagedBucketDuration)
+        : Math.max(0, Math.round(safeOverviewDuration - suspectedBotDuration));
   const avgEngagementPerEngagedSessionSec =
-    safeOverviewEngaged > 0
-      ? Number((engagedDurationSec / safeOverviewEngaged).toFixed(1))
+    humanLikelyEngagedSessions > 0
+      ? Number((engagedDurationSec / humanLikelyEngagedSessions).toFixed(1))
       : 0;
 
   return {
     countries,
     engaged: {
-      engagedSessions: safeOverviewEngaged,
+      engagedSessions: humanLikelyEngagedSessions,
       activeUsers: engagedBucketUsers,
       screenPageViews: engagedBucketPageViews,
       userEngagementDurationSec: engagedDurationSec,
@@ -268,6 +310,7 @@ export function buildGa4TrafficQualityAnalysis(
     trafficQuality: {
       totalSessions,
       suspectedBotSessions: cappedSuspectedBots,
+      suspectedBotEngagedSessions: cappedSuspectedBotEngaged,
       suspectedBotShare,
       humanLikelySessions,
       humanLikelyEngagedRate,

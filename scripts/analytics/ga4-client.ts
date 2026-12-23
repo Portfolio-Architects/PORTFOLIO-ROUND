@@ -7,6 +7,7 @@ import {
 import {
   buildGa4TrafficQualityAnalysis,
   classifyGa4TechRowAnomalies,
+  isGtmProbeLandingPage,
   type Ga4AnomalyBucket,
   type Ga4BotAnomalyReason,
   type Ga4CountryMetricRow,
@@ -18,6 +19,7 @@ import {
 export {
   buildGa4TrafficQualityAnalysis,
   classifyGa4TechRowAnomalies,
+  isGtmProbeLandingPage,
   type Ga4AnomalyBucket,
   type Ga4BotAnomalyReason,
   type Ga4CountryMetricRow,
@@ -491,6 +493,7 @@ export async function collectRoundGa4Summary(options: {
           { name: 'browser' },
           { name: 'screenResolution' },
           { name: 'language' },
+          { name: 'landingPagePlusQueryString' },
         ],
         metrics: [
           { name: 'activeUsers' },
@@ -500,7 +503,7 @@ export async function collectRoundGa4Summary(options: {
           { name: 'userEngagementDuration' },
         ],
         orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 100,
+        limit: 250,
       },
       reqOpts,
     ),
@@ -521,6 +524,9 @@ export async function collectRoundGa4Summary(options: {
     browser: row.dimensionValues?.[3]?.value ?? '(not set)',
     screenResolution: row.dimensionValues?.[4]?.value ?? '(not set)',
     language: row.dimensionValues?.[5]?.value ?? '(not set)',
+    ...(typeof row.dimensionValues?.[6]?.value === 'string'
+      ? { landingPage: row.dimensionValues[6].value }
+      : {}),
     activeUsers: roundInt(toNumber(row.metricValues?.[0]?.value)),
     sessions: roundInt(toNumber(row.metricValues?.[1]?.value)),
     engagedSessions: roundInt(toNumber(row.metricValues?.[2]?.value)),

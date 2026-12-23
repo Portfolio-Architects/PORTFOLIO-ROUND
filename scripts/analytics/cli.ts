@@ -161,6 +161,7 @@ function formatPct(ratio: number): string {
 const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
   mobile_desktop_resolution: 'mobile_ua_desktop_res',
   headless_viewport: 'headless_viewport',
+  gtm_probe: 'gtm_probe',
   missing_client_metadata: 'missing_os_browser',
   non_kr_zero_engagement: 'non_kr_zero_engage',
 };
@@ -203,15 +204,23 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       lines.push(
         `South Korea: Users ${kr.overview.activeUsers} | Sessions ${kr.overview.sessions} | Pageviews ${kr.overview.screenPageViews} | Engaged ${kr.overview.engagedSessions} (${formatPct(kr.overview.engagementRate)}) | Avg Engagement ${kr.avgEngagementPerSessionSec}s/sess | Avg Duration ${kr.overview.averageSessionDurationSec}s`,
       );
+      const botEngagedNote =
+        tq.suspectedBotEngagedSessions > 0
+          ? ` (excl. ${tq.suspectedBotEngagedSessions} bot)`
+          : '';
       const nonKrNote =
         eng.nonKoreaEngagedSessions > 0
           ? `, Non-KR Engaged: ${eng.nonKoreaEngagedSessions} (${eng.nonKoreaEngagedCountries.join(', ')})`
           : ', Non-KR Engaged: 0';
       lines.push(
-        `Engaged Split: ${eng.engagedSessions} engaged sessions | Avg Engagement ${eng.avgEngagementPerEngagedSessionSec}s/engaged sess${nonKrNote}`,
+        `Engaged Split: ${eng.engagedSessions} engaged sessions${botEngagedNote} | Avg Engagement ${eng.avgEngagementPerEngagedSessionSec}s/engaged sess${nonKrNote}`,
       );
+      const botEngagedTqNote =
+        tq.suspectedBotEngagedSessions > 0
+          ? `, incl. ${tq.suspectedBotEngagedSessions} engaged`
+          : '';
       lines.push(
-        `Traffic Quality: Suspected Bot ${tq.suspectedBotSessions}/${tq.totalSessions} (${formatPct(tq.suspectedBotShare)}) | Human-Likely ${tq.humanLikelySessions} sessions (Engaged ${formatPct(tq.humanLikelyEngagedRate)})`,
+        `Traffic Quality: Suspected Bot ${tq.suspectedBotSessions}/${tq.totalSessions} (${formatPct(tq.suspectedBotShare)}${botEngagedTqNote}) | Human-Likely ${tq.humanLikelySessions} sessions (Engaged ${formatPct(tq.humanLikelyEngagedRate)})`,
       );
 
       if (kr.topPages.length > 0) {
@@ -231,13 +240,16 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
         }
       }
       if (tq.topAnomalies.length > 0) {
-        lines.push('Bot / Resolution Anomalies (0 engaged):');
+        lines.push('Bot / Resolution Anomalies:');
         for (const a of tq.topAnomalies.slice(0, 8)) {
-          const reasonText = (Array.isArray(a.reasons) ? a.reasons : [])
+          const reasons = Array.isArray(a.reasons) ? a.reasons : [];
+          const reasonText = reasons
             .map((r) => ANOMALY_REASON_LABELS[r] ?? r)
             .join(', ');
+          const landingNote = a.landingPage && reasons.includes('gtm_probe') ? ` ${a.landingPage}` : '';
+          const engagedNote = a.engagedSessions > 0 ? `, ${a.engagedSessions} engaged` : '';
           lines.push(
-            `  - ${a.country} | ${a.deviceCategory} ${a.operatingSystem}/${a.browser} | ${a.screenResolution}: ${a.sessions} sessions (${a.userEngagementDurationSec}s) [${reasonText}]`,
+            `  - ${a.country} | ${a.deviceCategory} ${a.operatingSystem}/${a.browser} | ${a.screenResolution}${landingNote}: ${a.sessions} sessions (${a.userEngagementDurationSec}s${engagedNote}) [${reasonText}]`,
           );
         }
       }
