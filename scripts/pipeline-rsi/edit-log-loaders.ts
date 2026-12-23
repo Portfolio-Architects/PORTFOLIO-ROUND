@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -125,22 +126,43 @@ function parseRawDiffsArray(raw: unknown): EditDiffEntry[] {
   );
 }
 
-/**
- * Loads briefing_edit_logs from either a plain JSON array of EditLogRecord objects
- * OR Cloudflare Wrangler D1 `--json` output (`[{ results: [...] }]`).
- */
-export function loadEditLogsFromJsonFile(filePath: string): {
-  source: FeedbackLoopMetrics['editLogSource'];
-  logs: EditLogRecord[];
-} {
-  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
-    throw new Error('Invalid edit logs JSON path');
+export type RemoteD1ExecResult = {
+  status: number | null;
+  stdout?: string | null;
+  stderr?: string | null;
+  error?: Error;
+};
+
+export type RemoteD1ExecFn = (
+  command: string,
+  args: readonly string[],
+  options: { cwd: string; encoding: 'utf-8'; timeout: number; maxBuffer: number },
+) => RemoteD1ExecResult;
+
+const SAFE_D1_DB_NAME_RE = /^[A-Za-z0-9_-]{1,80}$/;
+
+function stripUtf8Bom(rawText: string): string {
+  return rawText.replace(/^\uFEFF/, '');
+}
+
+function parseWranglerJsonStdout(rawStdout: string): unknown {
+  const cleaned = stripUtf8Bom(rawStdout).trim();
+  if (!cleaned) {
+    throw new Error('Empty JSON output from wrangler d1 execute');
   }
-  const stat = fs.statSync(filePath);
-  if (!stat.isFile()) {
-    throw new Error(`Edit logs path is not a regular file: ${filePath}`);
+  try {
+    return JSON.parse(cleaned) as unknown;
+  } catch {
+    const firstBracket = cleaned.indexOf('[');
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (firstBracket >= 0 && lastBracket > firstBracket) {
+      return JSON.parse(cleaned.slice(firstBracket, lastBracket + 1)) as unknown;
+    }
+    throw new Error('Failed to parse wrangler d1 execute --json output');
   }
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown;
+}
+
+export function parseEditLogsFromRawData(raw: unknown): EditLogRecord[] {
   let rawRows: unknown[] = [];
 
   if (Array.isArray(raw)) {
@@ -200,7 +222,84 @@ export function loadEditLogsFromJsonFile(filePath: string): {
     logs.push({ id, slug, title, editReason, createdAt, diffs });
   }
 
-  return { source: 'json_file', logs };
+  return logs;
+}
+
+/**
+ * Loads briefing_edit_logs directly from remote Cloudflare D1 via `wrangler d1 execute --remote --json`.
+ * Useful when local `.env` has no INGEST_API_TOKEN or when more than /api/ingest/state's page size is needed.
+ */
+export function loadEditLogsFromRemoteD1(options: {
+  databaseName?: string;
+  limit?: number;
+  repoRoot?: string;
+  execFn?: RemoteD1ExecFn;
+} = {}): { source: FeedbackLoopMetrics['editLogSource']; logs: EditLogRecord[] } {
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const dbName = (safeOptions.databaseName ?? 'second-order-db').trim();
+  if (!SAFE_D1_DB_NAME_RE.test(dbName)) {
+    throw new Error(`Invalid Cloudflare D1 database name: "${dbName}"`);
+  }
+  const rawLimit = safeOptions.limit;
+  const limit =
+    typeof rawLimit === 'number' && Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(500, Math.floor(rawLimit)))
+      : 200;
+  const cwd = safeOptions.repoRoot ?? resolveRepoRoot();
+  const sql = `SELECT l.id, l.slug, b.title, l.diffs_json, l.edit_reason, l.learn_style, l.created_at FROM briefing_edit_logs l LEFT JOIN briefings b ON b.id = l.briefing_id WHERE l.learn_style = 1 ORDER BY l.created_at DESC, l.id DESC LIMIT ${limit};`;
+  const isWin = process.platform === 'win32';
+  const execFn: RemoteD1ExecFn =
+    safeOptions.execFn ??
+    ((cmd, args, opts) =>
+      spawnSync(cmd, [...args], {
+        cwd: opts.cwd,
+        encoding: opts.encoding,
+        timeout: opts.timeout,
+        maxBuffer: opts.maxBuffer,
+      }));
+  const wranglerArgs = ['wrangler', 'd1', 'execute', dbName, '--remote', '--json', '--command', sql];
+  const res = execFn(
+    isWin ? 'cmd.exe' : 'npx',
+    isWin ? ['/c', 'npx', ...wranglerArgs] : wranglerArgs,
+    {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 30_000,
+      maxBuffer: 10 * 1024 * 1024,
+    },
+  );
+  if (res.error) {
+    throw new Error(`Failed to execute wrangler d1 query: ${res.error.message}`);
+  }
+  if (res.status !== 0) {
+    const detail = `${res.stderr ?? ''}\n${res.stdout ?? ''}`.trim().slice(0, 300);
+    throw new Error(
+      `wrangler d1 execute exited with status ${res.status ?? 'null'}${detail ? `: ${detail}` : ''}`,
+    );
+  }
+  const raw = parseWranglerJsonStdout(res.stdout ?? '');
+  return { source: 'remote_d1', logs: parseEditLogsFromRawData(raw) };
+}
+
+/**
+ * Loads briefing_edit_logs from either a plain JSON array of EditLogRecord objects
+ * OR Cloudflare Wrangler D1 `--json` output (`[{ results: [...] }]`).
+ * Strips leading UTF-8 BOM so Windows PowerShell `Out-File -Encoding UTF8` dumps parse cleanly.
+ */
+export function loadEditLogsFromJsonFile(filePath: string): {
+  source: FeedbackLoopMetrics['editLogSource'];
+  logs: EditLogRecord[];
+} {
+  if (typeof filePath !== 'string' || !filePath.trim() || filePath.includes('\0')) {
+    throw new Error('Invalid edit logs JSON path');
+  }
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile()) {
+    throw new Error(`Edit logs path is not a regular file: ${filePath}`);
+  }
+  const rawText = stripUtf8Bom(fs.readFileSync(filePath, 'utf-8'));
+  const raw = JSON.parse(rawText) as unknown;
+  return { source: 'json_file', logs: parseEditLogsFromRawData(raw) };
 }
 
 function escapeCell(value: string, maxLen = 140): string {

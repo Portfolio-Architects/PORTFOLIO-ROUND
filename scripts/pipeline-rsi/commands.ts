@@ -8,12 +8,14 @@ import {
   extractCandidatesFromEditLogs,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
+  loadEditLogsFromRemoteD1,
   loadEditLogsFromRemoteIngest,
   promoteTasteHypotheses,
   writeEditCandidatesFiles,
   type ApplyEditCandidatesResult,
   type CompressTasteProfileResult,
   type PromoteHypothesisResult,
+  type RemoteD1ExecFn,
 } from './edit-log-miner.js';
 import {
   evaluatePipelineRsi,
@@ -171,12 +173,15 @@ function readLatestRecordedScore(repoRoot: string): number {
 
 export interface PipelineExtractEditsCommandOptions {
   repoRoot?: string;
-  sourceMode?: 'local' | 'remote' | 'file' | 'injected';
+  sourceMode?: 'local' | 'remote' | 'remote_d1' | 'file' | 'injected';
   sqlitePath?: string;
   inputJsonPath?: string;
   siteUrl?: string;
   ingestToken?: string;
   fetchFn?: typeof fetch;
+  d1DatabaseName?: string;
+  d1Limit?: number;
+  d1ExecFn?: RemoteD1ExecFn;
   editLogsOverride?: readonly EditLogRecord[];
   includeProcessed?: boolean;
   apply?: boolean;
@@ -203,6 +208,13 @@ export async function runPipelineExtractEditsCommand(
     loaded = { source: 'injected', logs: [...options.editLogsOverride] };
   } else if (options.inputJsonPath) {
     loaded = loadEditLogsFromJsonFile(options.inputJsonPath);
+  } else if (options.sourceMode === 'remote_d1') {
+    loaded = loadEditLogsFromRemoteD1({
+      databaseName: options.d1DatabaseName,
+      limit: options.d1Limit,
+      repoRoot,
+      execFn: options.d1ExecFn,
+    });
   } else if (options.sourceMode === 'remote') {
     const siteUrl = options.siteUrl ?? process.env.PROD_SITE_URL?.trim() ?? '';
     const ingestToken = options.ingestToken ?? process.env.INGEST_API_TOKEN?.trim() ?? '';

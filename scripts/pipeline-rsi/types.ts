@@ -173,7 +173,7 @@ export interface TasteWiringMetrics {
 }
 
 export interface FeedbackLoopMetrics {
-  editLogSource: 'local_sqlite' | 'remote_api' | 'json_file' | 'injected' | 'none';
+  editLogSource: 'local_sqlite' | 'remote_api' | 'remote_d1' | 'json_file' | 'injected' | 'none';
   totalLoadedEditLogs: number;
   pendingEditLogCount: number;
   extractedChoiceCandidateCount: number;

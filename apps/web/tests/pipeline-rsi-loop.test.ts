@@ -46,6 +46,7 @@ import {
   extractCandidatesFromEditLogs,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
+  loadEditLogsFromRemoteD1,
   loadEditLogsFromRemoteIngest,
 } from '../../../scripts/pipeline-rsi/edit-log-miner.js';
 import { hasBrokenRawMarkdown } from '../../../scripts/pipeline-rsi/edit-patterns.js';
@@ -2108,5 +2109,84 @@ describe('글생성 파이프라인 풀 RSI 루프 (diagnose → propose → ver
     expect(
       formatPipelineDiagnosisMarkdown(diagReport, null as unknown as []),
     ).toContain('글생성 파이프라인 RSI 진단 리포트');
+  });
+
+  it('strips UTF-8 BOM in loadEditLogsFromJsonFile and loads remote Cloudflare D1 logs safely via --remote-d1', async () => {
+    const dir = createSyntheticPipelineWorkspace();
+    try {
+      const bomFilePath = path.join(dir, 'wrangler-bom-dump.json');
+      const wranglerPayload = JSON.stringify([
+        {
+          results: [
+            {
+              id: 'edit-bom-1',
+              slug: 'us-stock-tax-deadline',
+              title: '2026 미국주식 양도세 매도 마감',
+              diffs_json: JSON.stringify([
+                {
+                  field: 'summary',
+                  label: '부제',
+                  before: '미국 증시는 T+1 결제로 정산된다. 분할 익절 세액 차이를 숫자로 비교했다.',
+                  after: '미국 주식을 팔아도 실제 매도 대금이 입금 처리되기까지 1영업일이 걸린다.',
+                },
+              ]),
+              edit_reason: '',
+              learn_style: 1,
+              created_at: '2026-12-23T09:00:00Z',
+            },
+          ],
+        },
+      ]);
+      fs.writeFileSync(bomFilePath, `\uFEFF${wranglerPayload}`, 'utf-8');
+
+      const fromBom = loadEditLogsFromJsonFile(bomFilePath);
+      expect(fromBom.source).toBe('json_file');
+      expect(fromBom.logs).toHaveLength(1);
+      expect(fromBom.logs[0]?.id).toBe('edit-bom-1');
+
+      // Remote D1 loader parses BOM/banner-prefixed wrangler --json output and validates database name
+      const capturedArgs: string[][] = [];
+      const fromD1 = loadEditLogsFromRemoteD1({
+        databaseName: 'second-order-db',
+        limit: 120,
+        repoRoot: dir,
+        execFn: (_cmd, args) => {
+          capturedArgs.push([...args]);
+          return { status: 0, stdout: `\uFEFF⛅️ wrangler\n${wranglerPayload}`, stderr: '' };
+        },
+      });
+      expect(fromD1.source).toBe('remote_d1');
+      expect(fromD1.logs).toHaveLength(1);
+      expect(capturedArgs[0]?.join(' ')).toContain('second-order-db');
+      expect(capturedArgs[0]?.join(' ')).toContain('LIMIT 120');
+
+      expect(() => loadEditLogsFromRemoteD1({ databaseName: 'bad; DROP TABLE briefings;' })).toThrow(
+        /Invalid Cloudflare D1 database name/,
+      );
+
+      // CLI arg parsing and extract-edits wiring for --remote-d1
+      const parsedArgs = parsePipelineRsiArgs(['--extract-edits', '--remote-d1', '--d1-name=second-order-db']);
+      expect(parsedArgs.flags.has('remote-d1')).toBe(true);
+      expect(parsedArgs.values.get('d1-name')).toBe('second-order-db');
+
+      const extracted = await runPipelineExtractEditsCommand({
+        repoRoot: dir,
+        sourceMode: 'remote_d1',
+        d1DatabaseName: 'second-order-db',
+        d1ExecFn: () => ({ status: 0, stdout: wranglerPayload, stderr: '' }),
+        writeReport: false,
+      });
+      expect(extracted.mining.source).toBe('remote_d1');
+      expect(extracted.mining.unprocessedLogsCount).toBe(1);
+      expect(
+        extracted.mining.hypothesisCandidates.some(
+          (h) =>
+            h.matchedRuleId === 'rule-summary-no-formulaic-comparison-tail' ||
+            h.matchedRuleId === 'rule-body-plain-finance-jargon',
+        ),
+      ).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

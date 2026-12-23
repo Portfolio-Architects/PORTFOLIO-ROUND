@@ -52,6 +52,19 @@
       "promptWritingChoiceSharePct": 100,
       "pendingEditLogCount": 0,
       "bottleneckCount": 0
+    },
+    {
+      "id": "pipe-20261223103249",
+      "timestamp": "2026-12-23T10:32:49.227Z",
+      "evaluationMode": "full_with_shell",
+      "totalScore": 100,
+      "coreInProcessScore": 100,
+      "goldenAccuracyPct": 100,
+      "prefilterF1Pct": 100,
+      "styleRecallPct": 100,
+      "promptWritingChoiceSharePct": 100,
+      "pendingEditLogCount": 0,
+      "bottleneckCount": 0
     }
   ]
 }

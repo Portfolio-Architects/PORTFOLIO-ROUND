@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T09:26:32.341Z",
+  "generatedAt": "2026-12-23T10:32:49.227Z",
   "budgets": {
     "minPipelineHealthScore": 95,
     "maxScoreRegressionTolerance": 1.5,
@@ -14,9 +14,9 @@
   "score": {
     "totalScore": 100,
     "coreInProcessScore": 100,
-    "rawScore": 95,
-    "rawMaxScore": 95,
-    "evaluationMode": "in_process_fast",
+    "rawScore": 100,
+    "rawMaxScore": 100,
+    "evaluationMode": "full_with_shell",
     "axes": [
       {
         "id": "golden_gates",
@@ -52,6 +52,13 @@
         "score": 10,
         "maxScore": 10,
         "summary": "미처리 수정 로그 0건, 승격 대기 0건, 선택 로그 16/20건"
+      },
+      {
+        "id": "pipeline_tests",
+        "label": "파이프라인 타입체크와 단위 테스트",
+        "score": 5,
+        "maxScore": 5,
+        "summary": "타입체크 통과, 테스트 80통과/0실패"
       }
     ]
   },
@@ -96,17 +103,17 @@
   },
   "tasteWiring": {
     "agentsMdPresent": true,
-    "agentsMdChars": 4716,
+    "agentsMdChars": 5412,
     "agentsMdMaxChars": 10000,
     "agentsMdTruncated": false,
     "tasteProfilePresent": true,
     "tasteProfileValid": true,
-    "formattedProfileChars": 5137,
+    "formattedProfileChars": 5906,
     "formattedProfileMaxChars": 8000,
     "formattedProfileTruncated": false,
-    "confirmedRulesCount": 21,
-    "writingRulesCount": 19,
-    "activeHypothesesCount": 6,
+    "confirmedRulesCount": 24,
+    "writingRulesCount": 22,
+    "activeHypothesesCount": 5,
     "choiceLogCount": 16,
     "writingChoiceCount": 14,
     "nonWritingChoiceCount": 2,
@@ -117,15 +124,15 @@
     "needsCompression": false
   },
   "feedbackLoop": {
-    "editLogSource": "local_sqlite",
-    "totalLoadedEditLogs": 22,
+    "editLogSource": "remote_d1",
+    "totalLoadedEditLogs": 66,
     "pendingEditLogCount": 0,
     "extractedChoiceCandidateCount": 0,
     "extractedHypothesisCandidateCount": 0,
     "promotableHypothesisCount": 0,
     "promotableHypothesisIds": [],
-    "editLogMinerProbeCount": 8,
-    "editLogMinerMatchedCount": 8,
+    "editLogMinerProbeCount": 10,
+    "editLogMinerMatchedCount": 10,
     "editLogMinerRecallPct": 100,
     "editLogMinerFalsePositives": 0,
     "editLogMinerMissedIds": [],
@@ -133,18 +140,18 @@
     "stateSchemaValid": true
   },
   "shellChecks": {
-    "status": "skipped",
-    "typecheckPassed": null,
-    "testsPassed": 0,
+    "status": "passed",
+    "typecheckPassed": true,
+    "testsPassed": 80,
     "testsFailed": 0,
-    "durationMs": 0
+    "durationMs": 8776
   },
   "topBottlenecks": [],
   "deltaFromPrevious": {
     "previousTimestamp": "2026-12-20T11:57:27.407Z",
     "previousMode": "full_with_shell",
-    "modeComparable": false,
-    "scoreDelta": null,
+    "modeComparable": true,
+    "scoreDelta": 0,
     "coreInProcessScoreDelta": 0,
     "bottleneckDelta": 0
   }

@@ -9,12 +9,14 @@ import {
   extractCandidatesFromEditLogs,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
+  loadEditLogsFromRemoteD1,
   loadEditLogsFromRemoteIngest,
   promoteTasteHypotheses,
   writeEditCandidatesFiles,
   type ApplyEditCandidatesResult,
   type CompressTasteProfileResult,
   type PromoteHypothesisResult,
+  type RemoteD1ExecFn,
 } from './edit-log-miner.js';
 import {
   evaluatePipelineRsi,
@@ -290,6 +292,10 @@ export interface PipelineCycleOptions {
   remoteSiteUrl?: string;
   remoteIngestToken?: string;
   fetchFn?: typeof fetch;
+  remoteD1?: boolean;
+  d1DatabaseName?: string;
+  d1Limit?: number;
+  d1ExecFn?: RemoteD1ExecFn;
   extractEdits?: boolean;
   promoteReady?: boolean;
   compressTaste?: boolean;
@@ -386,6 +392,15 @@ export async function runPipelineCycleCommand(
     resolvedSource = safeOptions.editLogSourceOverride ?? 'injected';
   } else if (safeOptions.editLogsJsonPath) {
     const loaded = loadEditLogsFromJsonFile(safeOptions.editLogsJsonPath);
+    resolvedLogs = loaded.logs;
+    resolvedSource = loaded.source;
+  } else if (safeOptions.remoteD1) {
+    const loaded = loadEditLogsFromRemoteD1({
+      databaseName: safeOptions.d1DatabaseName,
+      limit: safeOptions.d1Limit,
+      repoRoot,
+      execFn: safeOptions.d1ExecFn,
+    });
     resolvedLogs = loaded.logs;
     resolvedSource = loaded.source;
   } else if (safeOptions.remoteSiteUrl && safeOptions.remoteIngestToken) {

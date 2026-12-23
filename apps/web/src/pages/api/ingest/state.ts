@@ -4,6 +4,21 @@ import { readIngestToken, verifyBearerToken } from '../../../lib/auth.js';
 import { getDbFromLocals, setNoStoreHeaders } from '../../../lib/db.js';
 import { parseStoredEditDiffsJson } from '../../../lib/edit-diff.js';
 
+const DEFAULT_EDIT_LOGS_LIMIT = 100;
+const MAX_EDIT_LOGS_LIMIT = 200;
+
+function parseEditLogsLimit(request: Request): number {
+  try {
+    const raw = new URL(request.url).searchParams.get('editLogsLimit');
+    if (raw === null || !raw.trim()) return DEFAULT_EDIT_LOGS_LIMIT;
+    const parsed = Number.parseInt(raw.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_EDIT_LOGS_LIMIT;
+    return Math.min(MAX_EDIT_LOGS_LIMIT, parsed);
+  } catch {
+    return DEFAULT_EDIT_LOGS_LIMIT;
+  }
+}
+
 /**
  * Returns recent raw_items url_hash values so GitHub Actions daily pipeline skips
  * already-collected articles before spending Stage 2/3 LLM tokens.
@@ -18,6 +33,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
       headers,
     });
   }
+
+  const editLogsLimit = parseEditLogsLimit(request);
 
   let rawRes: { results?: Array<{ url_hash: string }> };
   let pubRes: { results?: Array<{ title: string; sector_code: string }> };
@@ -78,8 +95,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
         LEFT JOIN briefings b ON b.id = l.briefing_id
         WHERE l.learn_style = 1
         ORDER BY l.created_at DESC, l.id DESC
-        LIMIT 20
+        LIMIT ?
       `)
+      .bind(editLogsLimit)
       .all<{
         id: string;
         slug: string;

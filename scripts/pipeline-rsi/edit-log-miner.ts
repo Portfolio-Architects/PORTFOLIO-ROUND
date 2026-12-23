@@ -12,8 +12,11 @@ import {
   formatEditCandidatesMarkdown,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
+  loadEditLogsFromRemoteD1,
   loadEditLogsFromRemoteIngest,
   writeEditCandidatesFiles,
+  type RemoteD1ExecFn,
+  type RemoteD1ExecResult,
 } from './edit-log-loaders.js';
 import { EDIT_DIFF_PATTERNS, LENGTH_REASON_HINT_RE } from './edit-patterns.js';
 import type {
@@ -30,8 +33,11 @@ export {
   formatEditCandidatesMarkdown,
   loadEditLogsFromJsonFile,
   loadEditLogsFromLocalSqlite,
+  loadEditLogsFromRemoteD1,
   loadEditLogsFromRemoteIngest,
   writeEditCandidatesFiles,
+  type RemoteD1ExecFn,
+  type RemoteD1ExecResult,
 };
 
 function shortHash(input: string, len = 8): string {

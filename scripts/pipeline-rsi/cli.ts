@@ -23,7 +23,7 @@ import {
   type PipelineVerifyOptions,
   type PipelineVerifyResult,
 } from './cycle.js';
-import { loadEditLogsFromJsonFile } from './edit-log-miner.js';
+import { loadEditLogsFromJsonFile, loadEditLogsFromRemoteD1 } from './edit-log-miner.js';
 
 export {
   isValidPipelineDiagnosisReport,
@@ -56,6 +56,7 @@ const VALUE_OPTIONS = new Set([
   'summary',
   'max-choices',
   'site-url',
+  'd1-name',
 ]);
 
 export function parsePipelineRsiArgs(argv: readonly string[]): {
@@ -138,14 +139,23 @@ async function main(): Promise<void> {
   const runShellChecks = bool('with-tests') && !bool('skip-tests');
   const sqlitePath = values.get('db');
   const inputJsonPath = values.get('input');
+  const useRemoteD1 = bool('remote-d1');
+  const d1DatabaseName = values.get('d1-name');
+
+  const resolveExplicitLogs = () => {
+    if (inputJsonPath) return loadEditLogsFromJsonFile(inputJsonPath);
+    if (useRemoteD1) return loadEditLogsFromRemoteD1({ databaseName: d1DatabaseName });
+    return null;
+  };
 
   if (bool('diagnose')) {
-    const loadedFromFile = inputJsonPath ? loadEditLogsFromJsonFile(inputJsonPath) : null;
+    const loadedOverride = resolveExplicitLogs();
     const { report, paths } = await runPipelineDiagnoseCommand({
       sqlitePath,
-      editLogsOverride: loadedFromFile?.logs,
-      editLogSourceOverride: loadedFromFile?.source,
+      editLogsOverride: loadedOverride?.logs,
+      editLogSourceOverride: loadedOverride?.source,
       runShellChecks,
+      writeReport: !bool('no-write'),
       appendHistory: !bool('no-history'),
     });
     console.log(
@@ -175,12 +185,12 @@ async function main(): Promise<void> {
   }
 
   if (bool('verify')) {
-    const loadedFromFile = inputJsonPath ? loadEditLogsFromJsonFile(inputJsonPath) : null;
+    const loadedOverride = resolveExplicitLogs();
     const res = await runPipelineVerifyCommand({
       baselinePath: values.get('baseline'),
       sqlitePath,
-      editLogsOverride: loadedFromFile?.logs,
-      editLogSourceOverride: loadedFromFile?.source,
+      editLogsOverride: loadedOverride?.logs,
+      editLogSourceOverride: loadedOverride?.source,
       runShellChecks,
       requireImprovement: bool('require-improvement'),
       recordCycle: bool('record-cycle'),
@@ -221,6 +231,8 @@ async function main(): Promise<void> {
       offline,
       sqlitePath,
       editLogsJsonPath: inputJsonPath,
+      remoteD1: useRemoteD1,
+      d1DatabaseName,
       remoteSiteUrl,
       remoteIngestToken,
       extractEdits: bool('extract-edits'),
@@ -244,12 +256,19 @@ async function main(): Promise<void> {
   }
 
   if (bool('extract-edits')) {
-    const sourceMode = inputJsonPath ? 'file' : bool('remote') ? 'remote' : 'local';
+    const sourceMode = inputJsonPath
+      ? 'file'
+      : useRemoteD1
+        ? 'remote_d1'
+        : bool('remote')
+          ? 'remote'
+          : 'local';
     const { mining, applied, paths } = await runPipelineExtractEditsCommand({
       sourceMode,
       sqlitePath,
       inputJsonPath,
       siteUrl: values.get('site-url'),
+      d1DatabaseName,
       includeProcessed: bool('include-processed'),
       apply: bool('apply'),
       promoteReady: bool('promote'),
@@ -336,11 +355,11 @@ async function main(): Promise<void> {
   console.log(
     [
       'Usage: npm run rsi:pipeline -- <command> [options]',
-      '  --diagnose [--db=<sqlite>] [--input=<json>] [--with-tests] [--no-history]',
+      '  --diagnose [--db=<sqlite>] [--input=<json>] [--remote-d1] [--d1-name=<name>] [--with-tests] [--no-write] [--no-history]',
       '  --propose [--offline] [--fresh] [--db=<sqlite>]',
-      '  --verify [--baseline=<path>] [--db=<sqlite>] [--input=<json>] [--with-tests] [--record-cycle] [--update-report] [--summary="..."]',
-      '  --cycle [--offline] [--db=<sqlite>] [--input=<json>] [--remote] [--extract-edits] [--promote] [--compress-taste] [--max-choices=14] [--with-tests] [--summary="..."]',
-      '  --extract-edits [--local|--remote|--input=<json>] [--db=<sqlite>] [--apply] [--promote] [--include-processed]',
+      '  --verify [--baseline=<path>] [--db=<sqlite>] [--input=<json>] [--remote-d1] [--d1-name=<name>] [--with-tests] [--record-cycle] [--update-report] [--summary="..."]',
+      '  --cycle [--offline] [--db=<sqlite>] [--input=<json>] [--remote|--remote-d1] [--d1-name=<name>] [--extract-edits] [--promote] [--compress-taste] [--max-choices=14] [--with-tests] [--summary="..."]',
+      '  --extract-edits [--local|--remote|--remote-d1|--input=<json>] [--db=<sqlite>] [--d1-name=<name>] [--apply] [--promote] [--include-processed]',
       '  --promote (--id=<hyp-id> | --all-ready)',
       '  --compress-taste [--apply] [--max-choices=14]',
       '  --feedback --decision=<accept|reject> --axis=<axis> --note="<note>" [--id=<id>]',
