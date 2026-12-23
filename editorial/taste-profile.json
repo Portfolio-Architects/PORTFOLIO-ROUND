@@ -212,6 +212,14 @@
       "evidenceCount": 2,
       "promotedAt": "2026-12-23",
       "userConfirmed": true
+    },
+    {
+      "id": "rule-preserve-human-voice-quirks",
+      "axis": "body_style",
+      "rule": "운영자가 직접 적은 구어체 어미('~했단다', '톺아보면', '..', '싶은듯 하다'), 비유('HP가 바닥'), 고유 섹션명('ROUND's 향후 전망') 등 사람 냄새가 나는 표현은 AI가 매끈한 표준 문장으로 덮어쓰지 않고 보존한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-23",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [
