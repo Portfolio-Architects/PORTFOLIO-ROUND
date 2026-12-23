@@ -3,6 +3,8 @@ import {
   estimateReadingMinutes,
   extractExcerpt,
   isSectorCode,
+  resolveEditorialTrack,
+  type EditorialTrack,
   type SectorCode,
 } from '@second-order/shared';
 import type { DbClient } from '../db.js';
@@ -120,23 +122,25 @@ export interface RelatedHubBriefing {
   title: string;
   excerpt: string;
   sectorCode: SectorCode;
+  editorialTrack: EditorialTrack;
   publishedAt: string;
   readingMinutes: number;
 }
 
-export interface RankedHubBriefingCandidate extends RelatedHubBriefing, LinkableBriefingCandidate {}
+export interface RankedHubBriefingCandidate
+  extends Omit<LinkableBriefingCandidate, 'editorialTrack'>, RelatedHubBriefing {}
 
 export async function fetchPublishedHubBriefingCandidates(
   db: DbClient,
 ): Promise<RankedHubBriefingCandidate[]> {
   const res = await db
     .prepare(`
-      SELECT slug, title, summary, sector_code, published_at, body_markdown,
+      SELECT slug, title, summary, sector_code, editorial_track, published_at, body_markdown,
              surface_news, second_order_impact, is_pinned
       FROM briefings
       WHERE status = 'published'
       ORDER BY is_pinned DESC, published_at DESC, slug ASC
-      LIMIT 60
+      LIMIT 120
     `)
     .all<Record<string, unknown>>();
 
@@ -148,6 +152,7 @@ export async function fetchPublishedHubBriefingCandidates(
     const secondOrderImpact = String(row.second_order_impact ?? '');
     const rawSector = String(row.sector_code ?? '').trim();
     const sectorCode: SectorCode = isSectorCode(rawSector) ? rawSector : 'other';
+    const editorialTrack = resolveEditorialTrack(row.editorial_track, sectorCode);
     const publishedAt = String(row.published_at ?? '');
     const chars = countReadableChars(bodyMarkdown || `${surfaceNews} ${secondOrderImpact}`);
 
@@ -158,6 +163,7 @@ export async function fetchPublishedHubBriefingCandidates(
       bodyMarkdown,
       excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 120),
       sectorCode,
+      editorialTrack,
       publishedAt,
       isPinned: Number(row.is_pinned) === 1,
       readingMinutes: estimateReadingMinutes(chars),
@@ -171,6 +177,7 @@ export function toPublicRelatedHubBriefing(item: RankedHubBriefingCandidate): Re
     title: item.title,
     excerpt: item.excerpt,
     sectorCode: item.sectorCode,
+    editorialTrack: item.editorialTrack,
     publishedAt: item.publishedAt,
     readingMinutes: item.readingMinutes,
   };

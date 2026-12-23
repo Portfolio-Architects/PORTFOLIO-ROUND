@@ -1,7 +1,9 @@
 import {
   getResearchTopicDefinition,
   getResearchTopicIdForSector,
-  RESEARCH_TOPICS,
+  INDUSTRY_RESEARCH_TOPICS,
+  resolveEditorialTrack,
+  type EditorialTrack,
   type ResearchTopicDefinition,
   type ResearchTopicId,
 } from '@second-order/shared/client';
@@ -29,6 +31,10 @@ export interface ResearchFeaturedCompany {
 export interface ResearchArchiveView {
   mode: 'shelves' | 'focused' | 'search';
   totalCount: number;
+  perspectiveCount: number;
+  industryCount: number;
+  featuredPerspective: UnifiedFeedItem | null;
+  secondaryPerspectives: UnifiedFeedItem[];
   activeTopics: ResearchTopicTabSummary[];
   featuredCompanies: ResearchFeaturedCompany[];
   selectedTopicDef: ResearchTopicDefinition | null;
@@ -44,6 +50,13 @@ export interface ResearchArchiveFilter {
 }
 
 export const DEFAULT_RESEARCH_SHELF_LIMIT = 4;
+
+function getItemEditorialTrack(item: UnifiedFeedItem): EditorialTrack {
+  if (item.kind === 'briefing') {
+    return resolveEditorialTrack(item.editorialTrack, item.sectorCode);
+  }
+  return item.sectorCode === 'other' ? 'tools_faq' : 'industry';
+}
 
 function extractFeaturedCompanies(
   items: readonly UnifiedFeedItem[],
@@ -82,11 +95,12 @@ function extractFeaturedCompanies(
 }
 
 /**
- * Builds the view model for the standalone `/research` page (Option B: topic shelves + focused view).
- * - Maps all 9 sector codes deterministically into the 5 public research topics (including `other` -> `guide`).
- * - Hides empty topics (0 posts) from both the tab bar and shelves to prevent thin/empty views.
- * - Caps every topic shelf (including `guide` / 절세·자산관리) to `shelfLimit` (default 4) while keeping
- *   a defensive `otherItems` fallback for any unrecognized sector codes.
+ * Builds the 2-tier magazine view model for `/research` (Option B):
+ * - Excludes `tools_faq` calculator guides (which now live under `/tools#tools-faq`).
+ * - Top tier (`라운드의 시선`): `perspective` essays (`featuredPerspective` + `secondaryPerspectives`).
+ *   Automatically collapses to empty when 0 published `perspective` posts exist.
+ * - Bottom tier (`산업·기업 추적 노트`): `industry` briefings grouped into the 4 market sectors
+ *   (`economy`, `tech`, `industry`, `consumer`) with standard shelf capping and company quick-filters.
  */
 export function buildResearchArchiveView(
   allItems: readonly UnifiedFeedItem[],
@@ -101,13 +115,30 @@ export function buildResearchArchiveView(
       : DEFAULT_RESEARCH_SHELF_LIMIT;
   const trimmedQuery = typeof filter.query === 'string' ? filter.query.trim() : '';
 
+  const perspectiveItems: UnifiedFeedItem[] = [];
+  const industryItems: UnifiedFeedItem[] = [];
+
+  for (const item of safeItems) {
+    const track = getItemEditorialTrack(item);
+    if (track === 'tools_faq') continue;
+    if (track === 'perspective') {
+      perspectiveItems.push(item);
+    } else {
+      industryItems.push(item);
+    }
+  }
+
+  const researchPool = [...perspectiveItems, ...industryItems];
+  const featuredPerspective = perspectiveItems[0] ?? null;
+  const secondaryPerspectives = perspectiveItems.slice(1);
+
   const itemsByTopic = new Map<ResearchTopicId, UnifiedFeedItem[]>();
-  for (const topic of RESEARCH_TOPICS) {
+  for (const topic of INDUSTRY_RESEARCH_TOPICS) {
     itemsByTopic.set(topic.id, []);
   }
   const unmappedItems: UnifiedFeedItem[] = [];
 
-  for (const item of safeItems) {
+  for (const item of industryItems) {
     const topicId = getResearchTopicIdForSector(item.sectorCode);
     if (topicId) {
       itemsByTopic.get(topicId)?.push(item);
@@ -116,22 +147,26 @@ export function buildResearchArchiveView(
     }
   }
 
-  const activeTopics: ResearchTopicTabSummary[] = RESEARCH_TOPICS.map((topic) => ({
+  const activeTopics: ResearchTopicTabSummary[] = INDUSTRY_RESEARCH_TOPICS.map((topic) => ({
     topic,
     count: itemsByTopic.get(topic.id)?.length ?? 0,
   })).filter((entry) => entry.count > 0);
-  const featuredCompanies = extractFeaturedCompanies(safeItems);
+  const featuredCompanies = extractFeaturedCompanies(researchPool);
 
   const selectedTopicDef = filter.topic
     ? (getResearchTopicDefinition(filter.topic) ?? null)
     : null;
 
   if (trimmedQuery) {
-    const scopePool = selectedTopicDef ? (itemsByTopic.get(selectedTopicDef.id) ?? []) : safeItems;
+    const scopePool = selectedTopicDef ? (itemsByTopic.get(selectedTopicDef.id) ?? []) : researchPool;
     const matched = scopePool.filter((item) => itemMatchesQuery(item, trimmedQuery));
     return {
       mode: 'search',
-      totalCount: safeItems.length,
+      totalCount: researchPool.length,
+      perspectiveCount: perspectiveItems.length,
+      industryCount: industryItems.length,
+      featuredPerspective,
+      secondaryPerspectives,
       activeTopics,
       featuredCompanies,
       selectedTopicDef,
@@ -145,7 +180,11 @@ export function buildResearchArchiveView(
     const topicItems = itemsByTopic.get(filter.topic) ?? [];
     return {
       mode: 'focused',
-      totalCount: safeItems.length,
+      totalCount: researchPool.length,
+      perspectiveCount: perspectiveItems.length,
+      industryCount: industryItems.length,
+      featuredPerspective,
+      secondaryPerspectives,
       activeTopics,
       featuredCompanies,
       selectedTopicDef,
@@ -167,7 +206,11 @@ export function buildResearchArchiveView(
 
   return {
     mode: 'shelves',
-    totalCount: safeItems.length,
+    totalCount: researchPool.length,
+    perspectiveCount: perspectiveItems.length,
+    industryCount: industryItems.length,
+    featuredPerspective,
+    secondaryPerspectives,
     activeTopics,
     featuredCompanies,
     selectedTopicDef: null,

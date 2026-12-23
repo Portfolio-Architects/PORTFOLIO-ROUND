@@ -108,8 +108,8 @@ export function FeedCoverThumb({
         loading="lazy"
         className={
           compact
-            ? 'h-24 w-full rounded-lg object-cover sm:h-20 sm:w-32'
-            : 'h-24 w-full rounded-lg object-cover sm:w-36'
+            ? 'h-24 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-20 sm:w-32'
+            : 'h-24 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:w-36'
         }
       />
     </a>

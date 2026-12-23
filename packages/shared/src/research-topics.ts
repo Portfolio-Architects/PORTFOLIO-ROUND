@@ -1,6 +1,6 @@
 import type { SectorCode } from './sectors.js';
 
-export const RESEARCH_TOPIC_IDS = ['economy', 'tech', 'industry', 'consumer', 'guide'] as const;
+export const RESEARCH_TOPIC_IDS = ['economy', 'tech', 'industry', 'consumer'] as const;
 
 export type ResearchTopicId = (typeof RESEARCH_TOPIC_IDS)[number];
 
@@ -13,11 +13,10 @@ export interface ResearchTopicDefinition {
 }
 
 /**
- * 5 everyday-friendly research categories mapped deterministically from all 9 sector codes.
- * `other` is promoted to the dedicated `guide` (절세·자산관리) topic so evergreen tax, account,
- * and lifecycle guides are browsable as a first-class shelf with standard 4-item shelf capping.
+ * 4 everyday-friendly market/industry research shelves mapped deterministically from the
+ * 8 market sector codes (`other` / `tools_faq` guides now live under `/tools#tools-faq`).
  */
-export const RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = [
+export const INDUSTRY_RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = [
   {
     id: 'economy',
     label: '경제·환율',
@@ -51,21 +50,17 @@ export const RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = [
     colorHex: '#1E8A7A',
     sectorCodes: ['consumer_platform', 'bio_health'],
   },
-  {
-    id: 'guide',
-    label: '절세·자산관리',
-    description: '양도세, ISA, 연금저축, 은퇴 설계',
-    colorHex: '#8A94A6',
-    sectorCodes: ['other'],
-  },
 ] as const;
 
+/** Alias kept for backward compatibility across consumers. */
+export const RESEARCH_TOPICS: readonly ResearchTopicDefinition[] = INDUSTRY_RESEARCH_TOPICS;
+
 const TOPIC_BY_ID = new Map<ResearchTopicId, ResearchTopicDefinition>(
-  RESEARCH_TOPICS.map((topic) => [topic.id, topic]),
+  INDUSTRY_RESEARCH_TOPICS.map((topic) => [topic.id, topic]),
 );
 
 const TOPIC_BY_SECTOR = new Map<SectorCode, ResearchTopicDefinition>();
-for (const topic of RESEARCH_TOPICS) {
+for (const topic of INDUSTRY_RESEARCH_TOPICS) {
   for (const code of topic.sectorCodes) {
     TOPIC_BY_SECTOR.set(code, topic);
   }
@@ -73,6 +68,10 @@ for (const topic of RESEARCH_TOPICS) {
 
 export function isResearchTopicId(value: unknown): value is ResearchTopicId {
   return typeof value === 'string' && TOPIC_BY_ID.has(value as ResearchTopicId);
+}
+
+export function isLegacyGuideTopicParam(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().toLowerCase() === 'guide';
 }
 
 export function getResearchTopicDefinition(

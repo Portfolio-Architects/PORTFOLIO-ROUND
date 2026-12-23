@@ -3,6 +3,7 @@ import {
   GA4_IGNORE_STORAGE_KEY,
   type CheckpointItem,
   type ContentStatus,
+  type EditorialTrack,
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
@@ -26,6 +27,8 @@ const LazyBriefingEditorModal = lazy(
 export interface EditableBriefingData {
   slug: string;
   status?: ContentStatus;
+  editorialTrack?: EditorialTrack;
+  coverImageUrl?: string;
   title: string;
   summary: string;
   bodyMarkdown: string;

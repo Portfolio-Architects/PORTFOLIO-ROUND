@@ -20,6 +20,33 @@ export type ImpactDirection = 'benefit' | 'pressure' | 'watch';
 
 export type ContentStatus = 'draft' | 'published' | 'archived';
 
+export const EDITORIAL_TRACKS = ['perspective', 'industry', 'tools_faq'] as const;
+export type EditorialTrack = (typeof EDITORIAL_TRACKS)[number];
+
+export const EDITORIAL_TRACK_LABELS: Record<EditorialTrack, string> = {
+  perspective: '라운드의 시선',
+  industry: '산업·기업 추적 노트',
+  tools_faq: '계산기 FAQ',
+};
+
+export function isEditorialTrack(value: unknown): value is EditorialTrack {
+  return typeof value === 'string' && (EDITORIAL_TRACKS as readonly string[]).includes(value);
+}
+
+/**
+ * Resolves a briefing's canonical editorial track with explicit column precedence.
+ * When `rawTrack` is valid, it strictly overrides `sectorCode` (so a `perspective` essay
+ * with `sectorCode === 'other'` is never misclassified as `tools_faq`).
+ */
+export function resolveEditorialTrack(
+  rawTrack: unknown,
+  sectorCode?: SectorCode | string | null,
+): EditorialTrack {
+  const trimmed = typeof rawTrack === 'string' ? rawTrack.trim() : '';
+  if (isEditorialTrack(trimmed)) return trimmed;
+  return sectorCode === 'other' ? 'tools_faq' : 'industry';
+}
+
 export type SourceType = 'us_rss' | 'kr_rss' | 'finnhub' | 'sec_edgar' | 'opendart' | 'manual';
 
 export type TriggerPattern =

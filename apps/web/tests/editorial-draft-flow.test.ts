@@ -106,6 +106,8 @@ describe('Web editorial draft ingestion, isolation & one-click publish flow', ()
             summary: '부양가족 100만 원 기준과 250만 원 기본공제 차이를 비교했다.',
             bodyMarkdown: LONG_VALID_BODY,
             sectorCode: 'other',
+            editorialTrack: 'perspective',
+            coverImageUrl: '/illustrations/test-sketch.webp',
             signalType: 'regulation_policy',
             marketScope: 'KR',
             thesisStatus: 'none',
@@ -133,10 +135,22 @@ describe('Web editorial draft ingestion, isolation & one-click publish flow', ()
       });
 
       const dbRow = await db
-        .prepare('SELECT status, published_at, created_by FROM briefings WHERE slug = ?')
+        .prepare('SELECT status, published_at, created_by, editorial_track, cover_image_url FROM briefings WHERE slug = ?')
         .bind(draftSlug)
-        .first<{ status: string; published_at: string | null; created_by: string }>();
-      expect(dbRow).toEqual({ status: 'draft', published_at: null, created_by: 'ai' });
+        .first<{
+          status: string;
+          published_at: string | null;
+          created_by: string;
+          editorial_track: string;
+          cover_image_url: string;
+        }>();
+      expect(dbRow).toEqual({
+        status: 'draft',
+        published_at: null,
+        created_by: 'ai',
+        editorial_track: 'perspective',
+        cover_image_url: '/illustrations/test-sketch.webp',
+      });
 
       // 4. Re-post without overwriteDraft -> skipped_existing_draft (200)
       const skipRes = await EDITORIAL_DRAFT_POST({

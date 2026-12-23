@@ -188,6 +188,30 @@
       "rule": "본문 숫자를 되풀이하는 중복 막대그래프는 피하고 비교표로 담백하게 정리하되, 시각 효과가 뚜렷할 때만 차트를 넣는다. 자릿수 배수 격차는 세로 로그 막대 차트(type: log-bar)로 보여주고, 거시·산업 자금 흐름 글에서는 '시간 추이 선 차트 + 핵심 격차 막대 차트' 2개와 비교표 2개로 추세와 단면 격차를 함께 보여준다.",
       "evidenceCount": 4,
       "promotedAt": "2026-12-05"
+    },
+    {
+      "id": "rule-preserve-author-pov",
+      "axis": "body_style",
+      "rule": "본문에서 운영자의 뚜렷한 가설과 논리적 편향(힘·거래·인센티브 시선)을 양비론으로 희석하지 않는다. 1차 숫자 뒤집기와 역사적 거울로 읽는 재미를 살리고, 반론과 확증편향 점검은 하단 반대 시나리오·편향 점검 카드에서 360도로 보완한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-23",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-translate-advanced-concepts",
+      "axis": "body_style",
+      "rule": "어드밴스드 난이도의 지정학·거시·재무·산업 개념을 초보자도 막히지 않게 읽도록 전문 용어('제도적 차익거래', '화평굴기', '리쇼어링', 'CoWoS' 등)를 일상 동작이나 재치 있는 비유로 먼저 풀어 쓴 뒤 괄호로 보충한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-23",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-ai-verification-and-translation-only",
+      "axis": "workflow",
+      "rule": "AI는 운영자 가설 없는 중립 뉴스 요약이나 절세 매뉴얼을 일괄 생성하지 않는다. 운영자가 던진 핵심 가설의 2차 숫자 검증·역사 선례 대조·초보자 번역·하단 반대 시나리오 보강·펜화 수채 비유 스케치 장면 기획 조수 역할만 수행한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-23",
+      "userConfirmed": true
     }
   ],
   "activeHypotheses": [

@@ -5,6 +5,7 @@ import {
   hasMarkdownTableOrChart,
   isSectorCode,
   parseFollowupLogsJson,
+  resolveEditorialTrack,
   type EntityType,
   type ImpactDirection,
   type MarketScope,
@@ -60,7 +61,7 @@ export async function fetchUnifiedPublishedFeed(
   const [briefingsRes, edgesRes, taggedRes, columnItems] = await Promise.all([
     db
       .prepare(`
-        SELECT b.id, b.slug, b.title, b.sector_code, b.signal_type,
+        SELECT b.id, b.slug, b.title, b.sector_code, b.editorial_track, b.signal_type,
                COALESCE(b.region_scope, b.market_scope) AS market_scope,
                b.source_name, b.source_url, b.source_fact_summary,
                b.surface_news, b.hidden_mechanism, b.second_order_impact, b.counter_scenario,
@@ -221,6 +222,9 @@ export async function fetchUnifiedPublishedFeed(
           }
         : null;
 
+    const sectorCode = normalizeSectorCode(b.sector_code);
+    const editorialTrack = resolveEditorialTrack(b.editorial_track, sectorCode);
+
     return {
       kind: 'briefing',
       id,
@@ -229,7 +233,8 @@ export async function fetchUnifiedPublishedFeed(
       summary,
       excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 175),
       coverImageUrl: sanitizeSafeImageUrl(b.cover_image_url ? String(b.cover_image_url) : null) ?? '',
-      sectorCode: normalizeSectorCode(b.sector_code),
+      sectorCode,
+      editorialTrack,
       signalType: b.signal_type as SignalType,
       marketScope: (b.market_scope as MarketScope) || 'US_KR',
       thesisStatus: (b.thesis_status as ThesisStatus) || 'watching',

@@ -1,10 +1,57 @@
-import type { MarketScope, SectorCode } from '@second-order/shared';
+import {
+  resolveEditorialTrack,
+  type EditorialTrack,
+  type MarketScope,
+  type SectorCode,
+} from '@second-order/shared';
 
 export type InteractiveHubId =
   | 'us-stock-tax'
   | 'tax-saving-accounts'
   | 'dividend-tax'
   | 'investor-life';
+
+export type ToolFaqBucketId =
+  | 'us-stock-tax'
+  | 'tax-saving-accounts'
+  | 'dividend-retirement';
+
+export interface ToolFaqBucketDefinition {
+  id: ToolFaqBucketId;
+  label: string;
+  description: string;
+  calculatorHref: string;
+  calculatorCta: string;
+}
+
+export const TOOL_FAQ_BUCKETS: readonly ToolFaqBucketDefinition[] = [
+  {
+    id: 'us-stock-tax',
+    label: '해외주식 양도세 FAQ',
+    description: '매도 마감, 손익통산, 배우자 증여, 5월 신고',
+    calculatorHref: '/tools/us-stock-tax',
+    calculatorCta: '양도세 계산기',
+  },
+  {
+    id: 'tax-saving-accounts',
+    label: '연금저축·ISA FAQ',
+    description: '세액공제 한도, IRP 퇴직금, 계좌 비교, ETF 비용',
+    calculatorHref: '/tools/tax-saving-accounts',
+    calculatorCta: '절세계좌 계산기',
+  },
+  {
+    id: 'dividend-retirement',
+    label: '배당·건보료·은퇴 FAQ',
+    description: '배당 건보료, 국민연금 손익분기, 4% 룰, 가계 자산',
+    calculatorHref: '/tools/dividend-tax',
+    calculatorCta: '배당·건보료 계산기',
+  },
+] as const;
+
+export interface ToolFaqGroup<T> {
+  bucket: ToolFaqBucketDefinition;
+  items: T[];
+}
 
 export interface InteractiveHubCard {
   id: InteractiveHubId;
@@ -22,6 +69,7 @@ export interface LinkableBriefingCandidate {
   summary?: string;
   bodyMarkdown?: string;
   sectorCode: SectorCode;
+  editorialTrack?: EditorialTrack;
   marketScope?: MarketScope;
   companyIds?: readonly string[];
   isPinned?: boolean;
@@ -340,6 +388,80 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
   return picked;
 }
 
+/**
+ * Classifies a `tools_faq` guide deterministically into one of the 3 calculator FAQ buckets
+ * so every single tax/account/dividend/retirement guide appears cleanly under `/tools#tools-faq`.
+ */
+export function classifyToolFaqBucket(briefing: LinkableBriefingCandidate): ToolFaqBucketId {
+  const titleLower = (typeof briefing.title === 'string' ? briefing.title : '').toLowerCase();
+  const taxScore = scoreBriefingForHub(briefing, 'us-stock-tax');
+  const accountScore = scoreBriefingForHub(briefing, 'tax-saving-accounts');
+  const dividendScore = scoreBriefingForHub(briefing, 'dividend-tax');
+  const lifeScore = scoreBriefingForHub(briefing, 'investor-life');
+  const divRetireScore = dividendScore + lifeScore;
+
+  // Dividend/NHIS guides (e.g. 미국주식 배당 1,000만 원 건강보험료 피부양자) belong in dividend-retirement
+  // unless they are explicitly about pension/ISA tax-advantaged accounts (e.g. 연금계좌 외국납부세액공제).
+  const isPensionOrIsaTitle = /(?:연금저축|연금계좌|퇴직금|irp|isa)/i.test(titleLower);
+  const isDividendOrNhisTitle = /(?:배당|건강보험|건보료|피부양자|금융소득)/i.test(titleLower);
+  if (isDividendOrNhisTitle && !isPensionOrIsaTitle && dividendScore >= 6) {
+    return 'dividend-retirement';
+  }
+  if (dividendScore >= 6 && dividendScore >= taxScore && dividendScore >= accountScore) {
+    return 'dividend-retirement';
+  }
+  if (divRetireScore > taxScore && divRetireScore > accountScore) {
+    return 'dividend-retirement';
+  }
+  if (accountScore > taxScore && accountScore >= divRetireScore) {
+    return 'tax-saving-accounts';
+  }
+  if (taxScore > 0 && taxScore >= accountScore && taxScore >= divRetireScore) {
+    return 'us-stock-tax';
+  }
+  if (divRetireScore > 0) return 'dividend-retirement';
+  if (accountScore > 0) return 'tax-saving-accounts';
+  return 'us-stock-tax';
+}
+
+/**
+ * Groups all `tools_faq` briefings (resolved strictly via `resolveEditorialTrack`, never pulling
+ * `perspective` essays even if `sectorCode === 'other'`) into the 3 calculator FAQ columns with
+ * zero omissions and zero duplicate slugs.
+ */
+export function groupToolFaqBriefings<T extends LinkableBriefingCandidate>(
+  candidates: readonly T[],
+): ToolFaqGroup<T>[] {
+  const buckets = new Map<ToolFaqBucketId, T[]>();
+  for (const def of TOOL_FAQ_BUCKETS) {
+    buckets.set(def.id, []);
+  }
+  if (!Array.isArray(candidates)) {
+    return TOOL_FAQ_BUCKETS.map((bucket) => ({ bucket, items: [] }));
+  }
+
+  const seenSlugs = new Set<string>();
+  for (const item of candidates) {
+    if (!item || typeof item.slug !== 'string') continue;
+    const slug = item.slug.trim();
+    if (!slug || seenSlugs.has(slug)) continue;
+    const track = resolveEditorialTrack(item.editorialTrack, item.sectorCode);
+    if (track !== 'tools_faq') continue;
+    seenSlugs.add(slug);
+    const bucketId = classifyToolFaqBucket(item);
+    buckets.get(bucketId)?.push(item);
+  }
+
+  for (const list of buckets.values()) {
+    list.sort(compareRecency);
+  }
+
+  return TOOL_FAQ_BUCKETS.map((bucket) => ({
+    bucket,
+    items: buckets.get(bucket.id) ?? [],
+  }));
+}
+
 export function selectContextualHubsForBriefing(
   briefing: LinkableBriefingCandidate,
   limit = 2,
@@ -435,6 +557,7 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
 
   const scored: Array<{ item: T; score: number }> = [];
   const currentSlug = typeof current.slug === 'string' ? current.slug.trim() : '';
+  const currentTrack = resolveEditorialTrack(current.editorialTrack, current.sectorCode);
   const seenSlugs = new Set<string>(currentSlug ? [currentSlug] : []);
 
   for (const candidate of candidates) {
@@ -444,7 +567,16 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
     if (!candSlug || seenSlugs.has(candSlug)) continue;
     seenSlugs.add(candSlug);
 
-    const sameSector = candidate.sectorCode === current.sectorCode;
+    const candTrack = resolveEditorialTrack(candidate.editorialTrack, candidate.sectorCode);
+    // Keep calculator FAQ guides (`tools_faq`) isolated from research essays (`perspective`/`industry`)
+    // even if a `perspective` essay uses `sectorCode === 'other'`.
+    if ((currentTrack === 'tools_faq') !== (candTrack === 'tools_faq')) {
+      continue;
+    }
+
+    const sameSector =
+      candidate.sectorCode === current.sectorCode ||
+      (currentTrack === 'perspective' && candTrack === 'perspective');
     let sharedCompanyCount = 0;
     if (currentCompanyIds.size > 0 && Array.isArray(candidate.companyIds)) {
       const seenShared = new Set<string>();

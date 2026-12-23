@@ -24,6 +24,7 @@ function makeBriefing(
     excerpt: `${title} 발췌`,
     coverImageUrl: '',
     sectorCode,
+    editorialTrack: sectorCode === 'other' ? 'tools_faq' : 'industry',
     signalType: 'bottleneck',
     marketScope: 'US_KR',
     thesisStatus: 'watching',
@@ -52,7 +53,7 @@ function makeBriefing(
   };
 }
 
-describe('Standalone /research archive view builder & sitemap integration', () => {
+describe('Standalone /research 2-tier archive view builder & sitemap integration', () => {
   const sampleItems: BriefingFeedItem[] = [
     makeBriefing('1', 'macro_shift', '엔화 820원, 여행주 웃는데 현대차는 부담?', {
       companies: [
@@ -86,12 +87,13 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     makeBriefing('4', 'semiconductor_ai', 'AI 서버 기판 리드타임 확대'),
     makeBriefing('5', 'power_energy', '변압기 납기 3년, 미국 전력망 증설'),
     makeBriefing('6', 'defense_shipbuilding', '유럽 방산 수주 잔고와 엔진 병목'),
+    // Calculator FAQ guides (`tools_faq`) — excluded from /research shelves and moved to /tools#tools-faq
     makeBriefing('7', 'other', '자녀 해외주식 부양가족 100만 원 공제 기준'),
     makeBriefing('8', 'other', '연금저축 600만 원과 IRP 300만 원 비교'),
     makeBriefing('9', 'other', '2026년 한국 가구 순자산 평균과 중앙값'),
   ];
 
-  it('builds 5-topic shelves including guide (other), hides 0-post topics automatically, and caps every shelf', () => {
+  it('excludes tools_faq guides from /research, builds 4-sector industry shelves, hides empty topics, and auto-hides perspectives when 0 exist', () => {
     const view = buildResearchArchiveView(sampleItems, {
       topic: null,
       query: '',
@@ -99,17 +101,20 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     });
 
     expect(view.mode).toBe('shelves');
-    expect(view.totalCount).toBe(9);
+    expect(view.totalCount).toBe(6);
+    expect(view.perspectiveCount).toBe(0);
+    expect(view.industryCount).toBe(6);
+    expect(view.featuredPerspective).toBeNull();
+    expect(view.secondaryPerspectives).toEqual([]);
 
-    // consumer (소비·바이오) has 0 posts -> hidden from tabs and shelves; other -> guide (절세·자산관리)
+    // consumer (소비·바이오) has 0 posts -> hidden; tools_faq (7, 8, 9) excluded completely
     expect(view.activeTopics.map((t) => [t.topic.id, t.count])).toEqual([
       ['economy', 1],
       ['tech', 3],
       ['industry', 2],
-      ['guide', 3],
     ]);
 
-    expect(view.shelves.map((s) => s.topic.id)).toEqual(['economy', 'tech', 'industry', 'guide']);
+    expect(view.shelves.map((s) => s.topic.id)).toEqual(['economy', 'tech', 'industry']);
 
     const techShelf = view.shelves.find((s) => s.topic.id === 'tech')!;
     expect(techShelf.items).toHaveLength(2);
@@ -120,17 +125,79 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     const industryShelf = view.shelves.find((s) => s.topic.id === 'industry')!;
     expect(industryShelf.items.map((i) => i.id)).toEqual(['5', '6']);
     expect(industryShelf.hasMore).toBe(false);
-
-    // other is promoted to the guide shelf and capped cleanly by shelfLimit
-    const guideShelf = view.shelves.find((s) => s.topic.id === 'guide')!;
-    expect(guideShelf.topic.label).toBe('절세·자산관리');
-    expect(guideShelf.items.map((i) => i.id)).toEqual(['7', '8']);
-    expect(guideShelf.totalCount).toBe(3);
-    expect(guideShelf.hasMore).toBe(true);
     expect(view.otherItems).toEqual([]);
+
+    // SSR markup omits round-perspectives-section cleanly when 0 published perspectives exist
+    const ssrHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: sampleItems,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+    expect(ssrHtml).not.toContain('data-testid="round-perspectives-section"');
+    expect(ssrHtml).toContain('data-testid="industry-research-section"');
+    expect(ssrHtml).not.toContain('slug-7');
+    expect(ssrHtml).not.toContain('slug-8');
   });
 
-  it('returns the full list in focused topic mode (including guide) and handles empty topics gracefully', () => {
+  it('splits perspective essays into top 라운드의 시선 hero + secondary grid (even when sectorCode is other) while keeping industry below', () => {
+    const withPerspectives: BriefingFeedItem[] = [
+      makeBriefing('p1', 'semiconductor_ai', 'AI 생산성의 역설, 고객이 사라지면', {
+        editorialTrack: 'perspective',
+        coverImageUrl: '/illustrations/paradox.webp',
+        publishedAt: '2026-12-23T00:00:00.000Z',
+      }),
+      makeBriefing('p2', 'other', '단타 없이 부를 쌓는 매일의 질서', {
+        editorialTrack: 'perspective',
+        coverImageUrl: '/illustrations/habits.webp',
+        publishedAt: '2026-12-22T00:00:00.000Z',
+      }),
+      ...sampleItems,
+    ];
+
+    const view = buildResearchArchiveView(withPerspectives, {
+      topic: null,
+      query: '',
+      shelfLimit: 4,
+    });
+
+    expect(view.perspectiveCount).toBe(2);
+    expect(view.industryCount).toBe(6);
+    expect(view.totalCount).toBe(8);
+    expect(view.featuredPerspective?.id).toBe('p1');
+    expect(view.secondaryPerspectives.map((i) => i.id)).toEqual(['p2']);
+    // Perspective posts must not duplicate into bottom industry shelves
+    const allIndustryIds = view.shelves.flatMap((s) => s.items.map((i) => i.id));
+    expect(allIndustryIds).not.toContain('p1');
+    expect(allIndustryIds).not.toContain('p2');
+
+    const html = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: withPerspectives,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+
+    expect(html).toContain('data-testid="round-perspectives-section"');
+    expect(html).toContain('라운드의 시선');
+    expect(html).toContain('산업·기업 추적 노트');
+    expect(html).toContain('/illustrations/paradox.webp');
+    expect(html).toContain('bg-[#F9F8F6]');
+    expect(html).toContain('slug-p2');
+    expect(html).not.toContain('slug-7');
+  });
+
+  it('returns the full list in focused topic mode and handles empty topics gracefully', () => {
     const techView = buildResearchArchiveView(sampleItems, {
       topic: 'tech',
       query: '',
@@ -142,15 +209,6 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(techView.focusedItems.map((i) => i.id)).toEqual(['2', '3', '4']);
     expect(techView.shelves).toHaveLength(0);
 
-    const guideView = buildResearchArchiveView(sampleItems, {
-      topic: 'guide',
-      query: '',
-      shelfLimit: 2,
-    });
-    expect(guideView.mode).toBe('focused');
-    expect(guideView.selectedTopicDef?.id).toBe('guide');
-    expect(guideView.focusedItems.map((i) => i.id)).toEqual(['7', '8', '9']);
-
     const emptyConsumerView = buildResearchArchiveView(sampleItems, {
       topic: 'consumer',
       query: '',
@@ -160,29 +218,37 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(emptyConsumerView.focusedItems).toHaveLength(0);
   });
 
-  it('filters across titles and company tickers/names in search mode, both globally and within a topic', () => {
-    const globalSearch = buildResearchArchiveView(sampleItems, {
+  it('filters across titles and company tickers/names in search mode (including perspective, excluding tools_faq)', () => {
+    const itemsWithPerspective: BriefingFeedItem[] = [
+      makeBriefing('p1', 'macro_shift', '국가는 사기업이 될까, 백만장자 이주와 한국', {
+        editorialTrack: 'perspective',
+      }),
+      ...sampleItems,
+    ];
+
+    const globalSearch = buildResearchArchiveView(itemsWithPerspective, {
       topic: null,
       query: '005380',
     });
     expect(globalSearch.mode).toBe('search');
     expect(globalSearch.focusedItems.map((i) => i.id)).toEqual(['1']);
 
-    const guideSearch = buildResearchArchiveView(sampleItems, {
+    const perspectiveSearch = buildResearchArchiveView(itemsWithPerspective, {
+      topic: null,
+      query: '백만장자',
+    });
+    expect(perspectiveSearch.mode).toBe('search');
+    expect(perspectiveSearch.focusedItems.map((i) => i.id)).toEqual(['p1']);
+
+    // tools_faq guides are excluded from /research search (they live in /tools#tools-faq)
+    const excludedTaxSearch = buildResearchArchiveView(itemsWithPerspective, {
       topic: null,
       query: '부양가족',
     });
-    expect(guideSearch.mode).toBe('search');
-    expect(guideSearch.focusedItems.map((i) => i.id)).toEqual(['7']);
+    expect(excludedTaxSearch.mode).toBe('search');
+    expect(excludedTaxSearch.focusedItems).toHaveLength(0);
 
-    const scopedGuideSearch = buildResearchArchiveView(sampleItems, {
-      topic: 'guide',
-      query: '연금저축',
-    });
-    expect(scopedGuideSearch.mode).toBe('search');
-    expect(scopedGuideSearch.focusedItems.map((i) => i.id)).toEqual(['8']);
-
-    const scopedSearch = buildResearchArchiveView(sampleItems, {
+    const scopedSearch = buildResearchArchiveView(itemsWithPerspective, {
       topic: 'tech',
       query: '현대차',
     });
@@ -242,17 +308,16 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     expect(invalidTopicSearch.focusedItems.length).toBeGreaterThan(0);
   });
 
-  it('renders crawlable <a href="/research?topic=..."> links on topic tabs and shelf-more controls in SSR markup', () => {
-    const manyGuides: BriefingFeedItem[] = [
+  it('renders crawlable <a href="/research?topic=..."> links on 4-sector topic tabs and shelf-more controls in SSR markup', () => {
+    const manyTech: BriefingFeedItem[] = [
       ...sampleItems,
-      makeBriefing('10', 'other', '연금저축 600 vs IRP 300 세액공제 순서'),
-      makeBriefing('11', 'other', '사적연금 1,500만 원 분리과세 인출 순서'),
-      makeBriefing('12', 'other', '퇴직금 IRP 50% 감면 조건'),
+      makeBriefing('10', 'semiconductor_ai', 'TSMC CoWoS 패키징 증설 병목'),
+      makeBriefing('11', 'semiconductor_ai', 'ASML High-NA EUV 도입 속도'),
     ];
 
     const shelvesHtml = renderToStaticMarkup(
       createElement(ResearchArchive, {
-        initialItems: manyGuides,
+        initialItems: manyTech,
         sectors: [],
         texts: { title: '리서치', description: '', emptyState: '없음' },
         adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
@@ -263,29 +328,30 @@ describe('Standalone /research archive view builder & sitemap integration', () =
     );
 
     expect(shelvesHtml).toContain('<a href="/research" data-research-topic="all" aria-current="page"');
-    expect(shelvesHtml).toContain('<a href="/research?topic=guide" data-research-topic="guide"');
-    expect(shelvesHtml).toContain('<a href="/research?topic=guide" data-shelf-more="guide"');
+    expect(shelvesHtml).toContain('<a href="/research?topic=tech" data-research-topic="tech"');
+    expect(shelvesHtml).toContain('<a href="/research?topic=tech" data-shelf-more="tech"');
+    expect(shelvesHtml).not.toContain('data-research-topic="guide"');
     expect(shelvesHtml).not.toMatch(/<button[^>]+data-research-topic=/);
     expect(shelvesHtml).not.toMatch(/<button[^>]+data-shelf-more=/);
 
-    const focusedGuideHtml = renderToStaticMarkup(
+    const focusedTechHtml = renderToStaticMarkup(
       createElement(ResearchArchive, {
-        initialItems: manyGuides,
+        initialItems: manyTech,
         sectors: [],
         texts: { title: '리서치', description: '', emptyState: '없음' },
         adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
         enableCompanyPages: false,
-        initialTopic: 'guide',
+        initialTopic: 'tech',
         initialQuery: '',
       }),
     );
 
-    expect(focusedGuideHtml).toContain('<a href="/research?topic=guide" data-research-topic="guide" aria-current="page"');
-    // All 6 guide articles (beyond shelfLimit=4) are directly linked in SSR HTML for crawlers
-    for (const id of ['7', '8', '9', '10', '11', '12']) {
-      expect(focusedGuideHtml).toContain(`href="/briefings/slug-${id}"`);
+    expect(focusedTechHtml).toContain('<a href="/research?topic=tech" data-research-topic="tech" aria-current="page"');
+    // All 5 tech articles (beyond shelfLimit=4) are directly linked in SSR HTML for crawlers
+    for (const id of ['2', '3', '4', '10', '11']) {
+      expect(focusedTechHtml).toContain(`href="/briefings/slug-${id}"`);
     }
-    expect(focusedGuideHtml).toContain('<a href="/research"');
+    expect(focusedTechHtml).toContain('<a href="/research"');
   });
 
   it('extracts featured companies appearing in >= 2 reports and renders crawlable quick-filter links', () => {

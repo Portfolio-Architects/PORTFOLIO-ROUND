@@ -64,8 +64,23 @@ const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 
 const sector = sectors.find((s) => s.code === briefing.sectorCode);
+const editorialTrack = briefing.editorialTrack;
+const isPerspectiveTrack = editorialTrack === 'perspective';
+const isToolsFaqTrack = editorialTrack === 'tools_faq';
 const researchTopic = getResearchTopicForSector(briefing.sectorCode);
-const researchTopicHref = researchTopic ? `/research?topic=${researchTopic.id}` : '/research';
+const headerCategoryLabel = isPerspectiveTrack
+  ? '라운드의 시선'
+  : isToolsFaqTrack
+    ? '계산기 FAQ'
+    : (sector?.displayLabel ?? '');
+const researchTopicHref = isPerspectiveTrack
+  ? '/research#round-perspectives'
+  : isToolsFaqTrack
+    ? '/tools#tools-faq'
+    : researchTopic
+      ? `/research?topic=${researchTopic.id}`
+      : '/research';
+const activeNavTab = isToolsFaqTrack ? 'tools' : 'research';
 
 const safeSourceUrl = sanitizeExternalHttpUrl(briefing.sourceUrl);
 const safeCoverImageUrl = sanitizeSafeImageUrl(briefing.coverImageUrl);
@@ -192,12 +207,31 @@ const cardCheckpoints = briefing.checkpoints
   .slice(0, 2)
   .map((cp) => (cp.note ? `${cp.label} · ${cp.note}` : cp.label));
 const brandName = texts['brand.name'] || '라운드';
-const articleBreadcrumbs = [
-  { name: '홈', path: '/' },
-  { name: texts['research.title'] || '리서치', path: '/research' },
-  ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
-  { name: briefing.title, path: canonicalPath },
-];
+const articleBreadcrumbs = isToolsFaqTrack
+  ? [
+      { name: '홈', path: '/' },
+      { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+      { name: '계산기 FAQ', path: '/tools#tools-faq' },
+      { name: briefing.title, path: canonicalPath },
+    ]
+  : isPerspectiveTrack
+    ? [
+        { name: '홈', path: '/' },
+        { name: texts['research.title'] || '리서치', path: '/research' },
+        { name: '라운드의 시선', path: '/research#round-perspectives' },
+        { name: briefing.title, path: canonicalPath },
+      ]
+    : [
+        { name: '홈', path: '/' },
+        { name: texts['research.title'] || '리서치', path: '/research' },
+        ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
+        { name: briefing.title, path: canonicalPath },
+      ];
+const articleSectionLabel = isPerspectiveTrack
+  ? '라운드의 시선'
+  : isToolsFaqTrack
+    ? '계산기 FAQ'
+    : sector?.displayLabel || researchTopic?.label || '리서치';
 const articleJsonLd = buildArticleJsonLd({
   siteOrigin,
   articleUrl,
@@ -207,7 +241,7 @@ const articleJsonLd = buildArticleJsonLd({
   dateModified: briefing.updatedAt || briefing.publishedAt || undefined,
   brandName,
   imageUrl: briefingOgImage,
-  articleSection: sector?.displayLabel || researchTopic?.label || '리서치',
+  articleSection: articleSectionLabel,
   wordCount: briefing.readableCharCount,
   sourceUrl: safeSourceUrl || undefined,
   sourceName: briefing.sourceName || undefined,
@@ -231,6 +265,8 @@ const editableBriefing = editorAuth.authenticated
   ? {
       slug: briefing.slug,
       status: briefing.status,
+      editorialTrack: briefing.editorialTrack,
+      coverImageUrl: briefing.coverImageUrl,
       title: briefing.title,
       summary: briefing.summary,
       bodyMarkdown: briefing.bodyMarkdown,
@@ -265,7 +301,7 @@ if (isDraft) {
 <BaseLayout
   title={briefing.title}
   description={briefingOgDescription}
-  activeTab="research"
+  activeTab={activeNavTab}
   texts={texts}
   canonicalPath={canonicalPath}
   ogType="article"
@@ -375,7 +411,7 @@ if (isDraft) {
       <!-- 1. Editorial Header, Compact Source Strip & 3-Step Quick Context Deck -->
       <BriefingHeaderDeck
         briefing={briefing}
-        sector={sector}
+        categoryLabel={headerCategoryLabel}
         researchTopicHref={researchTopicHref}
         hasSourceStrip={hasSourceStrip}
         hasThreeStepSummary={hasThreeStepSummary}
@@ -438,10 +474,17 @@ if (isDraft) {
         </details>
       )}
 
-      <!-- 3. Cover Image & Main Long-form Markdown Body (Tables + Inline Bar/Line/Log-Bar Charts) -->
+      <!-- 3. Cover Image (Warm Paper Editorial Frame) & Main Long-form Markdown Body -->
       {safeCoverImageUrl && (
-        <figure class="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
-          <img src={safeCoverImageUrl} alt={briefing.title} class="w-full object-cover" />
+        <figure
+          data-testid="briefing-cover-figure"
+          class="overflow-hidden rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6]"
+        >
+          <img
+            src={safeCoverImageUrl}
+            alt={briefing.title}
+            class="aspect-[16/9] w-full object-cover"
+          />
         </figure>
       )}
 

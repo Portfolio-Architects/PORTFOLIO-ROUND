@@ -3,11 +3,15 @@ import { z } from 'zod';
 import {
   CheckpointItemSchema,
   countReadableChars,
+  EditorialTrackSchema,
   FollowupLogItemSchema,
   isFeatureEnabled,
   OptionalHttpUrlSchema as SharedOptionalHttpUrlSchema,
+  resolveEditorialTrack,
+  SafeImageUrlSchema,
   ThesisStatusSchema,
   type ContentStatus,
+  type EditorialTrack,
 } from '@second-order/shared';
 import { readRequestJsonBounded } from '../../../lib/bounded-fetch.js';
 import { getDbFromLocals, loadSiteContext, setNoStoreHeaders } from '../../../lib/db.js';
@@ -37,6 +41,11 @@ const EditorBriefingPatchSchema = z.object({
   title: z.string().trim().min(1, '제목을 입력해 주세요.').max(180),
   summary: z.string().trim().max(600),
   bodyMarkdown: z.string().trim().min(1, '본문을 입력해 주세요.').max(120_000),
+  editorialTrack: EditorialTrackSchema.optional(),
+  coverImageUrl: SafeImageUrlSchema.refine(
+    (v) => v === '' || v.length <= 500,
+    '커버 이미지 주소는 500자 이하의 올바른 경로 또는 http(s) URL이어야 합니다.',
+  ).optional(),
   sourceName: z.string().trim().max(160),
   sourceUrl: OptionalHttpUrlSchema,
   sourceFactSummary: z.string().trim().max(1000),
@@ -136,6 +145,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       ? {
           slug: detail.slug,
           status: detail.status,
+          editorialTrack: detail.editorialTrack,
+          coverImageUrl: detail.coverImageUrl,
           title: detail.title,
           summary: detail.summary,
           bodyMarkdown: detail.bodyMarkdown,
@@ -278,7 +289,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
     const db = getDbFromLocals(locals);
     const existing = await db
       .prepare(
-        `SELECT id, status, published_at, title, summary, body_markdown, source_fact_summary,
+        `SELECT id, status, published_at, sector_code, editorial_track, cover_image_url,
+                title, summary, body_markdown, source_fact_summary,
                 surface_news, hidden_mechanism, second_order_impact,
                 base_scenario, counter_scenario, confidence_pct, bias_note, editor_note, checkpoints_json,
                 parent_briefing_id
@@ -291,6 +303,9 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
         id: string;
         status?: ContentStatus | null;
         published_at?: string | null;
+        sector_code?: string | null;
+        editorial_track?: string | null;
+        cover_image_url?: string | null;
         title: string | null;
         summary: string | null;
         body_markdown: string | null;
@@ -380,6 +395,12 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
         : (existing.checkpoints_json ?? '[]');
     const nextConfidencePct =
       data.confidencePct !== undefined ? data.confidencePct : (existing.confidence_pct ?? null);
+    const nextEditorialTrack: EditorialTrack =
+      data.editorialTrack !== undefined
+        ? data.editorialTrack
+        : resolveEditorialTrack(existing.editorial_track, existing.sector_code);
+    const nextCoverImageUrl =
+      data.coverImageUrl !== undefined ? data.coverImageUrl : (existing.cover_image_url ?? '');
 
     const extractedDiff = extractBriefingEditDiffs(
       {
@@ -433,6 +454,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
          SET title = ?,
              summary = ?,
              body_markdown = ?,
+             editorial_track = ?,
+             cover_image_url = ?,
              source_name = ?,
              source_url = ?,
              source_fact_summary = ?,
@@ -457,6 +480,8 @@ export const PATCH: APIRoute = async ({ request, url, locals }) => {
         data.title,
         data.summary,
         data.bodyMarkdown,
+        nextEditorialTrack,
+        nextCoverImageUrl,
         data.sourceName,
         data.sourceUrl,
         data.sourceFactSummary,

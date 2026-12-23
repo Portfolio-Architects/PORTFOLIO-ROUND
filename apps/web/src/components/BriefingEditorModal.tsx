@@ -18,6 +18,8 @@ const EMPTY_DRAFT_FORM: BriefingDraftForm = {
   title: '',
   summary: '',
   bodyMarkdown: '',
+  editorialTrack: 'industry',
+  coverImageUrl: '',
   sourceName: '',
   sourceUrl: '',
   sourceFactSummary: '',
@@ -37,11 +39,21 @@ const EMPTY_DRAFT_FORM: BriefingDraftForm = {
 
 function toDraftForm(b: EditableBriefingData | null): BriefingDraftForm {
   if (!b) return EMPTY_DRAFT_FORM;
-  const { slug: _s, status: _st, confidencePct, parentBriefingSlug, ...rest } = b;
+  const {
+    slug: _s,
+    status: _st,
+    confidencePct,
+    parentBriefingSlug,
+    editorialTrack,
+    coverImageUrl,
+    ...rest
+  } = b;
   void _s;
   void _st;
   return {
     ...rest,
+    editorialTrack: editorialTrack ?? 'industry',
+    coverImageUrl: coverImageUrl ?? '',
     confidenceInput: confidencePct !== null ? String(confidencePct) : '',
     parentBriefingSlug: parentBriefingSlug ?? '',
   };
@@ -126,6 +138,8 @@ export default function BriefingEditorModal({
     ? draft.title !== savedBriefing.title ||
       draft.summary !== savedBriefing.summary ||
       draft.bodyMarkdown !== savedBriefing.bodyMarkdown ||
+      draft.editorialTrack !== (savedBriefing.editorialTrack ?? 'industry') ||
+      draft.coverImageUrl.trim() !== (savedBriefing.coverImageUrl ?? '') ||
       draft.sourceName !== savedBriefing.sourceName ||
       draft.sourceUrl !== savedBriefing.sourceUrl ||
       draft.sourceFactSummary !== savedBriefing.sourceFactSummary ||

@@ -2,10 +2,12 @@ import { z } from 'zod';
 import {
   AdminBriefingCompanyTagSchema,
   CheckpointItemSchema,
+  EditorialTrackSchema,
   FollowupLogItemSchema,
   isSafeSlugSegment,
   MarketScopeSchema,
   OptionalHttpUrlSchema,
+  SafeImageUrlSchema,
   SectorCodeSchema,
   SignalTypeSchema,
   ThesisStatusSchema,
@@ -23,6 +25,13 @@ export const IngestEditorialDraftRequestSchema = z.object({
   summary: optStr(600),
   bodyMarkdown: z.string().trim().min(500).max(120_000),
   sectorCode: SectorCodeSchema,
+  editorialTrack: EditorialTrackSchema.optional(),
+  coverImageUrl: SafeImageUrlSchema.refine(
+    (v) => v === '' || v.length <= 500,
+    '커버 이미지 주소는 500자 이하의 올바른 경로 또는 http(s) URL이어야 합니다.',
+  )
+    .optional()
+    .default(''),
   signalType: SignalTypeSchema.optional().default('regulation_policy'),
   marketScope: MarketScopeSchema.optional().default('KR'),
   thesisStatus: ThesisStatusSchema.optional().default('none'),

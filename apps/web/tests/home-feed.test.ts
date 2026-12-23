@@ -404,6 +404,18 @@ describe('Home dashboard unified feed & signature donut reconciliation (Task 10)
       expect(
         sliceHomeFeedWindow(null as unknown as string[], { hasActiveFilter: false, visibleLimit: 4 }).items,
       ).toEqual([]);
+
+      // Editorial track precedence on unfiltered home feed:
+      // keeps `perspective` (even with sectorCode='other') & `industry`, excludes `tools_faq`
+      const trackPool = selectHomeFeedPool(
+        [
+          { id: 'persp-other', sectorCode: 'other' as const, editorialTrack: 'perspective' as const },
+          { id: 'ind-semi', sectorCode: 'semiconductor_ai' as const, editorialTrack: 'industry' as const },
+          { id: 'faq-tax', sectorCode: 'other' as const, editorialTrack: 'tools_faq' as const },
+        ],
+        { hasActiveFilter: false },
+      );
+      expect(trackPool.map((item) => item.id)).toEqual(['persp-other', 'ind-semi']);
     } finally {
       db.close();
     }

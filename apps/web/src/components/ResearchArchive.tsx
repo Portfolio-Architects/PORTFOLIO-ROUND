@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 
 import {
   getResearchTopicForSector,
   isResearchTopicId,
+  resolveEditorialTrack,
   type ResearchTopicDefinition,
   type ResearchTopicId,
   type SectorCode,
@@ -76,16 +77,23 @@ function ResearchCard({
 }) {
   const href = itemHref(item);
   const excerpt = itemExcerpt(item);
+  const isPerspective =
+    item.kind === 'briefing' &&
+    resolveEditorialTrack(item.editorialTrack, item.sectorCode) === 'perspective';
   const mappedTopic = shelfTopic ?? getResearchTopicForSector(item.sectorCode);
 
   // In a shelf that bundles multiple sectors (e.g. 산업·에너지, 소비·바이오), show the specific
   // sub-sector label for real signal; skip redundant repetition on 1:1 shelves (경제·환율, AI·반도체).
-  const showContextLabel = compact
-    ? Boolean(shelfTopic && shelfTopic.sectorCodes.length > 1 && sector)
-    : Boolean(mappedTopic || sector);
-  const contextLabel = compact
-    ? sector?.displayLabel
-    : (mappedTopic?.label ?? sector?.displayLabel);
+  const showContextLabel = isPerspective
+    ? true
+    : compact
+      ? Boolean(shelfTopic && shelfTopic.sectorCodes.length > 1 && sector)
+      : Boolean(mappedTopic || sector);
+  const contextLabel = isPerspective
+    ? '라운드의 시선'
+    : compact
+      ? sector?.displayLabel
+      : (mappedTopic?.label ?? sector?.displayLabel);
 
   const visibleChips = compact ? item.companies.slice(0, 3) : item.companies;
   const hiddenChipCount = Math.max(0, item.companies.length - visibleChips.length);
@@ -295,6 +303,126 @@ export function ResearchArchive({
 
   return (
     <div ref={sectionRef} data-research-section className="mx-auto w-full max-w-[1200px] min-w-0">
+      {/* Tier 1: Round Perspectives (Magazine Hero + Secondary 2-Col Grid; auto-hidden when 0 published) */}
+      {view.mode === 'shelves' && view.featuredPerspective && (
+        <section
+          id="round-perspectives"
+          data-testid="round-perspectives-section"
+          aria-label="라운드의 시선"
+          className="mb-10"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <h2 className="font-editorial-serif text-[19px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
+                라운드의 시선
+              </h2>
+              <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+                뉴스와 숫자 너머 힘의 이동을 읽는 관점 노트
+              </span>
+            </div>
+            <span className="text-xs font-medium text-[var(--ink-muted)]">
+              <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                {view.perspectiveCount}
+              </strong>
+              편
+            </span>
+          </div>
+
+          {(() => {
+            const lead = view.featuredPerspective!;
+            const leadHref = itemHref(lead);
+            const leadExcerpt = itemExcerpt(lead);
+            return (
+              <article
+                data-research-card={lead.slug}
+                data-editorial-track="perspective"
+                className={`border-b border-[var(--border-hairline)] py-6 ${
+                  lead.coverImageUrl
+                    ? 'grid grid-cols-1 items-center gap-6 md:grid-cols-[1.08fr_1fr] md:gap-8'
+                    : 'block'
+                }`}
+              >
+                {lead.coverImageUrl && (
+                  <a
+                    href={leadHref}
+                    className="block overflow-hidden rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] transition-opacity duration-150 hover:opacity-95"
+                  >
+                    <img
+                      src={lead.coverImageUrl}
+                      alt={lead.title}
+                      loading="eager"
+                      className="aspect-[16/9] w-full object-cover"
+                    />
+                  </a>
+                )}
+                <div className="min-w-0">
+                  <div className="mb-2 flex items-baseline justify-between gap-3 text-xs leading-[1.4]">
+                    <span className="font-semibold text-[var(--accent-ink)]">라운드의 시선</span>
+                    <FeedDateReadingMeta
+                      publishedAt={lead.publishedAt}
+                      readingMinutes={lead.kind === 'briefing' ? lead.readingMinutes : undefined}
+                    />
+                  </div>
+                  <h3 className="font-editorial-serif break-keep text-[21px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[24px]">
+                    <a
+                      href={leadHref}
+                      className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                    >
+                      {lead.title}
+                    </a>
+                  </h3>
+                  {leadExcerpt && (
+                    <p className="mt-2.5 line-clamp-3 break-keep text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[14.5px]">
+                      {leadExcerpt}
+                    </p>
+                  )}
+                  <div className="mt-4">
+                    <a
+                      href={leadHref}
+                      className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+                    >
+                      전문 읽기
+                    </a>
+                  </div>
+                </div>
+              </article>
+            );
+          })()}
+
+          {view.secondaryPerspectives.length > 0 && (
+            <div className="round-hairline-grid-2" data-flush-top="true">
+              {view.secondaryPerspectives.map((item, idx) => (
+                <ResearchCard
+                  key={`${item.kind}:${item.id}`}
+                  item={item}
+                  sector={sectorsByCode.get(item.sectorCode)}
+                  shelfTopic={null}
+                  compact={true}
+                  enableCompanyPages={enableCompanyPages}
+                  colSide={view.secondaryPerspectives.length > 1 ? (idx % 2 === 0 ? 'left' : 'right') : undefined}
+                  onSelectQuery={(term) => setQuery(term)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Tier 2: Industry & Company Tracking Notes (4-Sector Filter & Shelves) */}
+      <div data-testid="industry-research-section">
+        {view.mode === 'shelves' && view.featuredPerspective && (
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
+                산업·기업 추적 노트
+              </h2>
+              <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+                섹터별 밸류체인과 숫자 착시 점검
+              </span>
+            </div>
+          </div>
+        )}
+
       {/* Topic Switcher Strip & Count (Page title & description live in unified BaseLayout masthead) */}
       <header className="pb-2">
         <div className="flex items-end justify-between gap-2 border-b border-[var(--border-ink)] sm:gap-4">
@@ -314,7 +442,7 @@ export function ResearchArchive({
               }`}
             >
               <span>주제별 모아보기</span>
-              <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.totalCount}</span>
+              <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.industryCount}</span>
             </a>
 
             {view.activeTopics.map(({ topic, count }) => {
@@ -588,6 +716,7 @@ export function ResearchArchive({
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import {
   CHECKPOINT_STATUS_LABELS,
+  EDITORIAL_TRACK_LABELS,
   THESIS_STATUS_LABELS,
   type CheckpointItem,
   type CheckpointStatus,
+  type EditorialTrack,
   type FollowupLogItem,
   type ThesisStatus,
 } from '@second-order/shared/client';
@@ -33,6 +35,12 @@ const CHECKPOINT_STATUS_OPTIONS: Array<{ value: CheckpointStatus; label: string 
   { value: 'broken', label: CHECKPOINT_STATUS_LABELS.broken },
 ];
 
+const EDITORIAL_TRACK_OPTIONS: Array<{ value: EditorialTrack; label: string }> = [
+  { value: 'perspective', label: EDITORIAL_TRACK_LABELS.perspective },
+  { value: 'industry', label: EDITORIAL_TRACK_LABELS.industry },
+  { value: 'tools_faq', label: EDITORIAL_TRACK_LABELS.tools_faq },
+];
+
 const THESIS_OPTIONS: Array<{ value: ThesisStatus; label: string }> = [
   { value: 'watching', label: THESIS_STATUS_LABELS.watching },
   { value: 'playing_out', label: THESIS_STATUS_LABELS.playing_out },
@@ -61,6 +69,8 @@ export interface BriefingDraftForm {
   title: string;
   summary: string;
   bodyMarkdown: string;
+  editorialTrack: EditorialTrack;
+  coverImageUrl: string;
   sourceName: string;
   sourceUrl: string;
   sourceFactSummary: string;
@@ -105,9 +115,36 @@ export function BriefingEditorAuxSections({
       {/* Collapsible Auxiliary Sections */}
       <details className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] p-3.5">
         <summary className="cursor-pointer text-xs font-bold text-[var(--ink-primary)]">
-          출처 · 시나리오 · 주의할 점 · 에디터 메모 · 후속 업데이트
+          트랙 · 대표 삽화 · 출처 · 시나리오 · 주의할 점 · 에디터 메모 · 후속 업데이트
         </summary>
         <div className="mt-4 space-y-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className={AUX_LABEL_CLASS}>발행 트랙</label>
+              <select
+                value={draft.editorialTrack}
+                onChange={(e) => onPatchDraft({ editorialTrack: e.target.value as EditorialTrack })}
+                className={AUX_FIELD_CLASS}
+              >
+                {EDITORIAL_TRACK_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={AUX_LABEL_CLASS}>대표 삽화 경로 (선택)</label>
+              <input
+                type="text"
+                value={draft.coverImageUrl}
+                onChange={(e) => onPatchDraft({ coverImageUrl: e.target.value })}
+                placeholder="/illustrations/example.webp"
+                className={AUX_FIELD_CLASS}
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(
               [

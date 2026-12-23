@@ -3,6 +3,7 @@ import {
   getResearchTopicDefinition,
   isAdEnabled,
   isFeatureEnabled,
+  isLegacyGuideTopicParam,
   isResearchTopicId,
   type ResearchTopicId,
 } from '@second-order/shared';
@@ -44,22 +45,27 @@ const feedItems = enableColumnsTab
 
 const sp = Astro.url.searchParams;
 const rawTopic = sp.get('topic');
+const initialQuery = clipSearchQuery(sp.get('q'), 120);
+
+if (isLegacyGuideTopicParam(rawTopic) && !initialQuery.trim()) {
+  return Astro.redirect('/tools#tools-faq', 301);
+}
+
 const initialTopic: ResearchTopicId | null =
   rawTopic && isResearchTopicId(rawTopic) ? rawTopic : null;
-const initialQuery = clipSearchQuery(sp.get('q'), 120);
 
 const activeTopicDef = initialTopic ? getResearchTopicDefinition(initialTopic) : null;
 const baseTitle = texts['research.title'] || '리서치';
 const mastheadTitle = activeTopicDef ? `${activeTopicDef.label} ${baseTitle}` : baseTitle;
 const mastheadSubtitle = activeTopicDef
-  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치와 가이드 모음입니다.`
-  : texts['research.description'] || '관심 있는 주제를 골라 관련 기업과 시장 흐름을 이어서 읽어보세요.';
+  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 산업·기업 추적 노트입니다.`
+  : texts['research.description'] || '뉴스와 숫자 너머 힘의 이동을 읽는 라운드의 시선과 산업·기업 추적 노트입니다.';
 const seoTitle = activeTopicDef
   ? `${activeTopicDef.label} ${baseTitle}`
-  : '투자 리서치와 절세 가이드 모음';
+  : '라운드 리서치 · 라운드의 시선과 산업 밸류체인 노트';
 const seoDescription = activeTopicDef
-  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 리서치 노트와 실전 가이드 모음입니다.`
-  : '해외주식 양도세와 ISA 연금저축 실전 가이드, 생애 자산 이야기, 미국과 한국 기업 밸류체인 리서치 노트를 주제별로 모아봅니다.';
+  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 산업·기업 밸류체인 리서치 노트 모음입니다.`
+  : '뉴스와 통계의 이면을 짚는 라운드의 시선 에세이와 미국·한국 기업 밸류체인 추적 노트를 모아봅니다.';
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
@@ -196,12 +202,20 @@ if (editorAuth.authenticated) {
       <h2 class="font-editorial-serif text-[17px] font-bold tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[18px]">
         함께 쓰는 계산기와 투자 인생
       </h2>
-      <a
-        href="/tools"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-      >
-        계산기 전체 보기
-      </a>
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs font-semibold">
+        <a
+          href="/tools#tools-faq"
+          class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent-ink)]"
+        >
+          세금·연금 FAQ 보기
+        </a>
+        <a
+          href="/tools"
+          class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          계산기 전체 보기
+        </a>
+      </div>
     </div>
     <div class="mt-5 round-hairline-grid-3">
       {INTERACTIVE_HUB_CARDS.map((hub) => (

@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import { SECTOR_CODES } from './sectors.js';
-import type { CheckpointItem, CompanyProfile, FollowupLogItem } from './labels.js';
+import {
+  EDITORIAL_TRACKS,
+  type CheckpointItem,
+  type CompanyProfile,
+  type FollowupLogItem,
+} from './labels.js';
 
 export const SectorCodeSchema = z.enum(SECTOR_CODES);
+
+export const EditorialTrackSchema = z.enum(EDITORIAL_TRACKS);
 
 export const SignalTypeSchema = z.enum([
   'contrarian',
@@ -464,6 +471,7 @@ export type AdminBriefingCompanyTag = z.infer<typeof AdminBriefingCompanyTagSche
 export const AdminBriefingMutationSchema = z.object({
   title: z.string().trim().min(2).max(180),
   sectorCode: SectorCodeSchema,
+  editorialTrack: EditorialTrackSchema.optional(),
   bodyMarkdown: z.string().max(120_000).optional().default(''),
   summary: z.string().trim().max(600).optional().default(''),
   coverImageUrl: SafeImageUrlSchema.optional().default(''),

@@ -9,9 +9,13 @@ import { fetchRelatedBriefingsForInvestorLife } from '../src/lib/queries/investo
 import {
   fetchRelatedBriefingsForTool,
   fetchRelatedBriefingsForToolsHub,
+  fetchToolFaqBriefingsForCalculator,
+  fetchToolFaqGroupsForHub,
 } from '../src/lib/queries/tools.js';
 import {
+  classifyToolFaqBucket,
   getInteractiveHubCard,
+  groupToolFaqBriefings,
   rankBriefingsForHub,
   rankBriefingsForToolsHub,
   rankRelatedBriefingsForArticle,
@@ -1103,5 +1107,85 @@ describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml determini
     expect(
       selectContextualHubsForBriefing(null as unknown as LinkableBriefingCandidate, 2),
     ).toHaveLength(2);
+  });
+
+  it('groups all tools_faq guides into 3 calculator FAQ buckets with 100% coverage and isolates other-sector perspective essays', async () => {
+    const faqCandidates: LinkableBriefingCandidate[] = [
+      { slug: 'us-tax-deadline', title: '2026 미국주식 양도세 매도 마감, 12월 30일 오전 지나면 내년 세금', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-22T00:00:00Z' },
+      { slug: 'spouse-gift-4m', title: '배우자 해외주식 증여, 4개월 종가평균 때문에 세금이 늘 수도 있을까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'hometax-self-file', title: '5월 해외주식 양도세 홈택스 셀프신고와 무신고 가산세 20%', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'fifo-vs-moving', title: '같은 미국주식 팔았는데 세금이 다르다? 선입선출과 이동평균 차이', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'child-150m-dependent', title: '자녀 해외주식 수익 150만 원, 양도세는 0원인데 연말정산은 탈락?', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'irp-1231-cutoff', title: '12월 31일 밤에 넣은 IRP는 세액공제 탈락? 연금저축 ISA 막차 마감 시간', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-23T00:00:00Z' },
+      { slug: 'retirement-irp-21y', title: '퇴직금 IRP 21년 나눠 받으면 퇴직소득세 절반으로 줄까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'pension-15m-limit', title: '연금저축 연 1,500만 원 넘게 받으면 16.5% 세금 폭탄일까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'pension-600-irp-300', title: '연금저축 600만 원과 IRP 300만 원, 왜 나눠 넣으라고 할까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'productive-isa-2027', title: '2027년 생산적금융 ISA 전액 비과세, 기존 중개형과 둘 다 열까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'foreign-tax-credit-isa', title: '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'kr-us-etf-real-cost', title: '총보수 0.0047%인데 실부담은 20배? 국내상장 미국 ETF 비용 비교', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'dividend-10m-nhis', title: '미국주식 배당 1,000만 원 넘으면 건강보험료 피부양자 탈락할까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'nps-early-delay', title: '국민연금 5년 일찍 받으면 30% 감액, 몇 살 넘어야 연기수령이 이득일까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'trinity-4pct-rule', title: '은퇴 자금 4% 룰, 초반 폭락장 맞으면 몇 년 먼저 바닥날까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'retired-couple-354m', title: '은퇴 부부 생활비 월 354만 원, 국민연금 평균 68만 원으로 버틸까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'korea-net-worth-5eok', title: '2026년 한국 가구 순자산 평균 5억인데 중앙값은 2.4억, 왜 절반일까', sectorCode: 'other', editorialTrack: 'tools_faq', publishedAt: '2026-12-20T00:00:00Z' },
+      // Perspective essay with sectorCode='other' MUST NOT be misclassified into tools_faq
+      { slug: 'perspective-life-habits', title: '부자가 되는 방법, 단타 대신 매일 반복하는 질서', sectorCode: 'other', editorialTrack: 'perspective', publishedAt: '2026-12-23T00:00:00Z' },
+      // Industry briefing MUST NOT appear in tools_faq
+      { slug: 'industry-nvidia', title: '엔비디아 주가 반토막.. PER 13배, 과잉반응?', sectorCode: 'semiconductor_ai', editorialTrack: 'industry', publishedAt: '2026-12-16T00:00:00Z' },
+    ];
+
+    const groups = groupToolFaqBriefings(faqCandidates);
+    expect(groups).toHaveLength(3);
+    const allGroupedSlugs = groups.flatMap((g) => g.items.map((i) => i.slug));
+    expect(allGroupedSlugs).toHaveLength(17);
+    expect(new Set(allGroupedSlugs).size).toBe(17);
+    expect(allGroupedSlugs).not.toContain('perspective-life-habits');
+    expect(allGroupedSlugs).not.toContain('industry-nvidia');
+
+    expect(classifyToolFaqBucket(faqCandidates[0]!)).toBe('us-stock-tax');
+    expect(classifyToolFaqBucket(faqCandidates[5]!)).toBe('tax-saving-accounts');
+    expect(classifyToolFaqBucket(faqCandidates[12]!)).toBe('dividend-retirement');
+    expect(classifyToolFaqBucket(faqCandidates[13]!)).toBe('dividend-retirement');
+    expect(groups.find((g) => g.bucket.id === 'us-stock-tax')?.items).toHaveLength(5);
+    expect(groups.find((g) => g.bucket.id === 'tax-saving-accounts')?.items).toHaveLength(7);
+    expect(groups.find((g) => g.bucket.id === 'dividend-retirement')?.items).toHaveLength(5);
+
+    // Related-article ranking keeps `perspective` (`other`) strictly isolated from `tools_faq` (`other`)
+    const relatedForPerspective = rankRelatedBriefingsForArticle(
+      faqCandidates[17]!,
+      faqCandidates,
+      4,
+    );
+    expect(relatedForPerspective).toEqual([]);
+
+    // D1 integration for fetchToolFaqGroupsForHub & fetchToolFaqBriefingsForCalculator
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, editorial_track, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at
+          ) VALUES
+            ('brf-faq-1', 'faq-us-tax-cutoff', 'published', '2026 미국주식 양도세 매도 마감', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '양도소득세 손익통산 정리', '해외주식 양도세', 'none', '2026-12-22T00:00:00Z'),
+            ('brf-faq-2', 'faq-irp-cutoff', 'published', '연금저축 600만 원과 IRP 300만 원', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '연금저축과 중개형 ISA 세액공제', 'IRP 세액공제', 'none', '2026-12-22T00:00:00Z'),
+            ('brf-faq-3', 'faq-div-nhis', 'published', '미국주식 배당 1,000만 원 건보료 피부양자', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '배당소득세 금융소득종합과세 건보료', '배당 건보료', 'none', '2026-12-22T00:00:00Z'),
+            ('brf-persp-1', 'persp-other-essay', 'published', '단타 없이 매일 쌓는 부의 태도', 'other', 'perspective', 'contrarian', 'US_KR', '', '', '', '', '', '', '', 5, '라운드의 시선 에세이', '단타를 멀리하는 태도', 'none', '2026-12-23T00:00:00Z')
+        `)
+        .run();
+
+      const hubGroups = await fetchToolFaqGroupsForHub(db);
+      const hubSlugs = hubGroups.flatMap((g) => g.items.map((i) => i.slug));
+      expect(hubSlugs).toEqual(expect.arrayContaining(['faq-us-tax-cutoff', 'faq-irp-cutoff', 'faq-div-nhis']));
+      expect(hubSlugs).not.toContain('persp-other-essay');
+
+      const usTaxFaqs = await fetchToolFaqBriefingsForCalculator(db, 'us-stock-tax', 8);
+      expect(usTaxFaqs.map((b) => b.slug)).toContain('faq-us-tax-cutoff');
+      expect(usTaxFaqs.map((b) => b.slug)).not.toContain('persp-other-essay');
+    } finally {
+      db.close();
+    }
   });
 });

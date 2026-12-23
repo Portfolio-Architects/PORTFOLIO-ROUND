@@ -6,9 +6,11 @@ import {
   parseCheckpointsJson,
   parseCompanyProfileJson,
   parseFollowupLogsJson,
+  resolveEditorialTrack,
   type CheckpointItem,
   type CompanyProfile,
   type ContentStatus,
+  type EditorialTrack,
   type EntityType,
   type FollowupLogItem,
   type ImpactDirection,
@@ -91,6 +93,7 @@ export interface BriefingDetailData {
   bodyMarkdown: string;
   coverImageUrl: string;
   sectorCode: SectorCode;
+  editorialTrack: EditorialTrack;
   signalType: SignalType;
   marketScope: MarketScope;
   thesisStatus: ThesisStatus;
@@ -153,7 +156,7 @@ export async function fetchBriefingBySlug(
 
   const row = await db
     .prepare(`
-      SELECT id, slug, status, title, sector_code, signal_type,
+      SELECT id, slug, status, title, sector_code, editorial_track, signal_type,
              COALESCE(region_scope, market_scope) AS market_scope,
              source_name, source_url, source_published_at, source_fact_summary,
              surface_news, hidden_mechanism, second_order_impact, counter_scenario,
@@ -204,7 +207,7 @@ export async function fetchBriefingBySlug(
       .all<Record<string, unknown>>(),
     db
       .prepare(`
-        SELECT id, slug, title, summary, body_markdown, sector_code, signal_type,
+        SELECT id, slug, title, summary, body_markdown, sector_code, editorial_track, signal_type,
                thesis_status, is_pinned, published_at
         FROM briefings
         WHERE status = 'published' AND id != ?
@@ -356,17 +359,22 @@ export async function fetchBriefingBySlug(
     currentCompanyIds,
   );
 
+  const currentSectorCode = normalizeSectorCode(row.sector_code);
+  const currentEditorialTrack = resolveEditorialTrack(row.editorial_track, currentSectorCode);
+
   const relatedCandidates = (relatedRes.results ?? [])
     .filter((r) => !excludedRelatedIds.has(String(r.id)))
     .map((r) => {
       const candidateId = String(r.id);
+      const candSector = normalizeSectorCode(r.sector_code);
       return {
         id: candidateId,
         slug: String(r.slug),
         title: String(r.title),
         summary: String(r.summary ?? ''),
         bodyMarkdown: String(r.body_markdown ?? ''),
-        sectorCode: normalizeSectorCode(r.sector_code),
+        sectorCode: candSector,
+        editorialTrack: resolveEditorialTrack(r.editorial_track, candSector),
         signalType: r.signal_type as SignalType,
         thesisStatus: (r.thesis_status as ThesisStatus) || 'watching',
         isPinned: Number(r.is_pinned) === 1,
@@ -382,7 +390,8 @@ export async function fetchBriefingBySlug(
       title: String(row.title),
       summary,
       bodyMarkdown,
-      sectorCode: normalizeSectorCode(row.sector_code),
+      sectorCode: currentSectorCode,
+      editorialTrack: currentEditorialTrack,
       companyIds: currentCompanyIds,
       publishedAt: String(row.published_at ?? ''),
     },
@@ -404,7 +413,8 @@ export async function fetchBriefingBySlug(
     excerpt: extractExcerpt(summary, bodyMarkdown, secondOrderImpact || surfaceNews, 180),
     bodyMarkdown,
     coverImageUrl: sanitizeSafeImageUrl(row.cover_image_url ? String(row.cover_image_url) : null) ?? '',
-    sectorCode: normalizeSectorCode(row.sector_code),
+    sectorCode: currentSectorCode,
+    editorialTrack: currentEditorialTrack,
     signalType: row.signal_type as SignalType,
     marketScope: (row.market_scope as MarketScope) || 'US_KR',
     thesisStatus: (row.thesis_status as ThesisStatus) || 'watching',

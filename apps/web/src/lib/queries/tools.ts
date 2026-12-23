@@ -1,9 +1,13 @@
 import { sha256Hex } from '../auth.js';
 import type { DbClient } from '../db.js';
 import {
+  groupToolFaqBriefings,
   rankBriefingsForHub,
   rankBriefingsForToolsHub,
+  TOOL_FAQ_BUCKETS,
   type InteractiveHubId,
+  type ToolFaqBucketId,
+  type ToolFaqGroup,
 } from '../seo/internal-links.js';
 import {
   buildBaselineRankingSnapshot,
@@ -230,6 +234,40 @@ export async function fetchRelatedBriefingsForToolsHub(
   try {
     const candidates = await fetchPublishedHubBriefingCandidates(db);
     return rankBriefingsForToolsHub(candidates, limit).map(toPublicRelatedHubBriefing);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchToolFaqGroupsForHub(
+  db: DbClient,
+): Promise<ToolFaqGroup<RelatedToolBriefing>[]> {
+  try {
+    const candidates = await fetchPublishedHubBriefingCandidates(db);
+    return groupToolFaqBriefings(candidates).map((group) => ({
+      bucket: group.bucket,
+      items: group.items.map(toPublicRelatedHubBriefing),
+    }));
+  } catch {
+    return TOOL_FAQ_BUCKETS.map((bucket) => ({ bucket, items: [] }));
+  }
+}
+
+export async function fetchToolFaqBriefingsForCalculator(
+  db: DbClient,
+  bucketId: ToolFaqBucketId,
+  limit = 8,
+): Promise<RelatedToolBriefing[]> {
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 8;
+  try {
+    const candidates = await fetchPublishedHubBriefingCandidates(db);
+    const group = groupToolFaqBriefings(candidates).find((g) => g.bucket.id === bucketId);
+    if (group && group.items.length > 0) {
+      return group.items.slice(0, safeLimit).map(toPublicRelatedHubBriefing);
+    }
+    const fallbackHub: InteractiveHubId =
+      bucketId === 'dividend-retirement' ? 'dividend-tax' : bucketId;
+    return rankBriefingsForHub(candidates, fallbackHub, safeLimit).map(toPublicRelatedHubBriefing);
   } catch {
     return [];
   }

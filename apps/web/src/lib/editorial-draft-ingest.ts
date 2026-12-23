@@ -1,5 +1,6 @@
 import {
   IngestEditorialDraftRequestSchema,
+  resolveEditorialTrack,
   type AdminBriefingCompanyTag,
   type ContentStatus,
 } from '@second-order/shared';
@@ -21,9 +22,9 @@ export interface EditorialDraftIngestResult {
   attachedCompanies: number;
 }
 
-const INSERT_DRAFT_SQL = `INSERT INTO briefings (id,slug,status,title,sector_code,signal_type,market_scope,region_scope,source_name,source_url,source_published_at,source_fact_summary,surface_news,hidden_mechanism,second_order_impact,counter_scenario,non_obvious_score,editor_note,is_pinned,created_by,published_at,created_at,updated_at,summary,body_markdown,cover_image_url,thesis_status,confidence_pct,bias_note,base_scenario,checkpoints_json,followup_logs_json,research_pack_json) VALUES (?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,4,?,0,'ai',NULL,?,?,?,?,'',?,?,?,?,?,?,'{}') ON CONFLICT(slug) DO NOTHING`;
+const INSERT_DRAFT_SQL = `INSERT INTO briefings (id,slug,status,title,sector_code,editorial_track,signal_type,market_scope,region_scope,source_name,source_url,source_published_at,source_fact_summary,surface_news,hidden_mechanism,second_order_impact,counter_scenario,non_obvious_score,editor_note,is_pinned,created_by,published_at,created_at,updated_at,summary,body_markdown,cover_image_url,thesis_status,confidence_pct,bias_note,base_scenario,checkpoints_json,followup_logs_json,research_pack_json) VALUES (?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,4,?,0,'ai',NULL,?,?,?,?,?,?,?,?,?,?,?,'{}') ON CONFLICT(slug) DO NOTHING`;
 
-const UPDATE_DRAFT_SQL = `UPDATE briefings SET status='draft',published_at=NULL,title=?,sector_code=?,signal_type=?,market_scope=?,region_scope=?,source_name=?,source_url=?,source_published_at=?,source_fact_summary=?,surface_news=?,hidden_mechanism=?,second_order_impact=?,counter_scenario=?,editor_note=?,updated_at=?,summary=?,body_markdown=?,thesis_status=?,confidence_pct=?,bias_note=?,base_scenario=?,checkpoints_json=?,followup_logs_json=? WHERE id=? AND status='draft'`;
+const UPDATE_DRAFT_SQL = `UPDATE briefings SET status='draft',published_at=NULL,title=?,sector_code=?,editorial_track=?,signal_type=?,market_scope=?,region_scope=?,source_name=?,source_url=?,source_published_at=?,source_fact_summary=?,surface_news=?,hidden_mechanism=?,second_order_impact=?,counter_scenario=?,editor_note=?,updated_at=?,summary=?,body_markdown=?,cover_image_url=?,thesis_status=?,confidence_pct=?,bias_note=?,base_scenario=?,checkpoints_json=?,followup_logs_json=? WHERE id=? AND status='draft'`;
 
 function randomId(prefix: string): string {
   const bytes = new Uint8Array(6);
@@ -93,11 +94,13 @@ export async function ingestEditorialDraftIntoD1(
   const validTags = await resolveValidCompanyTags(db, p.companyTags);
   const targetId = existing ? existing.id : randomId('brf');
   const sqlMarketScope = p.marketScope === 'GLOBAL' ? 'US_KR' : p.marketScope;
+  const resolvedTrack = resolveEditorialTrack(p.editorialTrack, p.sectorCode);
   const nowIso = new Date().toISOString();
 
   const commonFields = [
     p.title,
     p.sectorCode,
+    resolvedTrack,
     p.signalType,
     sqlMarketScope,
     p.marketScope,
@@ -114,6 +117,7 @@ export async function ingestEditorialDraftIntoD1(
   const tailFields = [
     p.summary,
     p.bodyMarkdown,
+    p.coverImageUrl,
     p.thesisStatus,
     p.confidencePct,
     p.biasNote,

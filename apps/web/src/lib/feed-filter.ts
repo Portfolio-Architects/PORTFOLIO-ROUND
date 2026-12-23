@@ -1,5 +1,7 @@
 import {
   aggregateSectorCounts,
+  resolveEditorialTrack,
+  type EditorialTrack,
   type EntityType,
   type ImpactDirection,
   type MarketScope,
@@ -41,6 +43,7 @@ export interface BriefingFeedItem {
   excerpt: string;
   coverImageUrl: string;
   sectorCode: SectorCode;
+  editorialTrack?: EditorialTrack;
   signalType: SignalType;
   marketScope: MarketScope;
   thesisStatus: ThesisStatus;
@@ -197,19 +200,23 @@ export const HOME_FEED_PAGE_SIZE = 3;
 
 /**
  * Keeps the unfiltered home feed paired with the US 9-sector SPDR bubble map by prioritizing
- * market/company sector reports (`sectorCode !== 'other'`) over evergreen tax/lifecycle guides
- * (`sectorCode === 'other'`). When any filter or search query is active, all matching items
- * including `'other'` guides are returned. Falls back to `visibleItems` if no market-sector
- * items exist.
+ * editorial research (`perspective` + `industry`) over calculator FAQ guides (`tools_faq`).
+ * Uses `resolveEditorialTrack` so a `perspective` essay with `sectorCode === 'other'` stays visible
+ * while legacy `other` tax guides are cleanly excluded. When any filter or search query is active,
+ * all matching items are returned.
  */
-export function selectHomeFeedPool<T extends { sectorCode: SectorCode }>(
+export function selectHomeFeedPool<
+  T extends { sectorCode: SectorCode; editorialTrack?: EditorialTrack },
+>(
   visibleItems: readonly T[],
   options: { hasActiveFilter: boolean },
 ): readonly T[] {
   const safeItems = Array.isArray(visibleItems) ? visibleItems : [];
   if (options.hasActiveFilter) return safeItems;
-  const marketItems = safeItems.filter((item) => item.sectorCode !== 'other');
-  return marketItems.length > 0 ? marketItems : safeItems;
+  const researchItems = safeItems.filter(
+    (item) => resolveEditorialTrack(item.editorialTrack, item.sectorCode) !== 'tools_faq',
+  );
+  return researchItems.length > 0 ? researchItems : safeItems;
 }
 
 export interface HomeFeedWindow<T> {

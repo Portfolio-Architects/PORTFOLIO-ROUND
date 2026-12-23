@@ -57,8 +57,18 @@ describe('D1 database schema & seed integrity', () => {
           'research_pack_json',
           'region_scope',
           'parent_briefing_id',
+          'editorial_track',
         ]),
       );
+
+      // Verify CHECK constraint rejects invalid editorial_track values
+      await expect(
+        db
+          .prepare(
+            "INSERT INTO briefings (id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, source_name, source_url, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario) VALUES ('bad-track', 'bad-track-slug', 'draft', '잘못된 트랙', 'other', 'invalid_track', 'contrarian', 'KR', '', '', '', '', '', '', '')",
+          )
+          .run(),
+      ).rejects.toThrow();
 
       const tagRows = await db
         .prepare('SELECT COUNT(*) as cnt FROM briefing_companies')
