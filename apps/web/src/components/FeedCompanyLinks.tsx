@@ -99,17 +99,17 @@ export function FeedCoverThumb({
   compact?: boolean;
 }) {
   return (
-    <a href={href} className="shrink-0">
+    <a href={href} className="block shrink-0 sm:self-start">
       <img
         src={src}
         alt={alt}
-        width={compact ? 128 : 144}
-        height={compact ? 80 : 96}
+        width={compact ? 144 : 160}
+        height={compact ? 81 : 90}
         loading="lazy"
         className={
           compact
-            ? 'h-24 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-20 sm:w-32'
-            : 'h-24 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:w-36'
+            ? 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-[81px] sm:w-[144px]'
+            : 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-[90px] sm:w-[160px]'
         }
       />
     </a>
