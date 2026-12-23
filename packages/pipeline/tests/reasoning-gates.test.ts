@@ -20,6 +20,7 @@ import {
 } from '../src/ai/prompts.js';
 import {
   formatTasteProfileForPrompt,
+  isWritingTasteAxis,
   loadEditorialTasteProfile,
   saveEditorialTasteProfile,
   selectChoicesForPrompt,
@@ -653,12 +654,28 @@ describe('Editorial title style guard & ingest taste state feedback', () => {
     expect(formatted).toContain('최근 운영자 A/B 선택 대비 기록');
     const latestChoice = profile!.choiceLog.at(-1)!;
     expect(formatted).toContain(latestChoice.chosen);
-    // Most recently seen hypotheses must be preserved even when maxHypotheses is tight
-    const latestHyp = [...profile!.activeHypotheses].sort((a, b) =>
-      b.lastSeen.localeCompare(a.lastSeen),
+    // Most recently seen writing hypothesis must be preserved under default writing_first scope,
+    // while axisScope='all' preserves the globally latest hypothesis (including non-writing axes).
+    const writingHypPool = profile!.activeHypotheses.filter((h) => isWritingTasteAxis(h.axis));
+    const expectedWritingPool =
+      writingHypPool.length > 0 ? writingHypPool : profile!.activeHypotheses;
+    const latestWritingHyp = [...expectedWritingPool].sort(
+      (a, b) => b.lastSeen.localeCompare(a.lastSeen) || b.evidenceCount - a.evidenceCount,
     )[0]!;
     const tightHypFormatted = formatTasteProfileForPrompt(profile!, { maxHypotheses: 1 });
-    expect(tightHypFormatted).toContain(latestHyp.hypothesis);
+    expect(tightHypFormatted).toContain(latestWritingHyp.hypothesis);
+
+    const latestAnyHyp = [...profile!.activeHypotheses].sort(
+      (a, b) => b.lastSeen.localeCompare(a.lastSeen) || b.evidenceCount - a.evidenceCount,
+    )[0]!;
+    const tightAllHypFormatted = formatTasteProfileForPrompt(profile!, {
+      maxHypotheses: 1,
+      axisScope: 'all',
+    });
+    expect(tightAllHypFormatted).toContain(latestAnyHyp.hypothesis);
+    if (writingHypPool.length > 0 && !isWritingTasteAxis(latestAnyHyp.axis)) {
+      expect(tightHypFormatted).not.toContain(latestAnyHyp.hypothesis);
+    }
 
     const capped = formatTasteProfileForPrompt(profile!, { maxChars: 120 });
     expect(capped.length).toBeLessThanOrEqual(120);
