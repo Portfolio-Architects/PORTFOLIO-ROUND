@@ -18,6 +18,7 @@ export const LifeEndReasonSchema = z.enum([
   'crisis_passing',
   'cyber_transcendence',
   'retirement_60',
+  'bankruptcy',
 ] as [LifeEndReason, ...LifeEndReason[]]);
 
 export const WealthBandSchema = z.enum(

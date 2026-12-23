@@ -46,10 +46,7 @@ import type {
 import type { InvestorLifeChallengeShare } from '../../lib/share/share-codec.js';
 import { EpilogueErrorBoundary } from './EpilogueErrorBoundary.tsx';
 import { InvestorLifeBirthStage } from './InvestorLifeBirthStage.tsx';
-import {
-  computeAdjustedAllocation,
-  createTelemetryRunId,
-} from './investor-life-ui-helpers.js';
+import { createTelemetryRunId } from './investor-life-ui-helpers.js';
 import { useInvestorLifeLifecycleEffects } from './useInvestorLifeLifecycleEffects.js';
 
 import type { ComponentType } from 'react';
@@ -435,7 +432,7 @@ export function InvestorLifeSim({
         const reducedMotion =
           typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const delayMs = reducedMotion ? 450 : 1150;
+        const delayMs = reducedMotion ? 350 : 850;
         isAutoAdvancingRef.current = true;
         setIsAutoAdvancing(true);
         const expectedTurnCount = next.turnCount;
@@ -487,48 +484,6 @@ export function InvestorLifeSim({
       }
     },
     [],
-  );
-
-  const handleAdjustAllocation = useCallback(
-    (key: keyof PortfolioAllocation, delta: number) => {
-      const prev = simStateRef.current;
-      if (!prev) return;
-      const updated = computeAdjustedAllocation(prev.allocation, key, delta);
-      if (updated) handleApplyPreset(updated);
-    },
-    [handleApplyPreset],
-  );
-
-  const runQuickHomeAction = useCallback((actionId: 'assets_buy_home' | 'assets_sell_home') => {
-    if (import.meta.env.SSR && import.meta.env.PROD) return;
-    const runtime = getLoadedInvestorLifeRuntime();
-    const prev = simStateRef.current;
-    if (!runtime || !prev) return;
-    const next =
-      actionId === 'assets_buy_home'
-        ? runtime.engine.quickBuyHome(prev)
-        : runtime.engine.quickSellHome(prev);
-    if (next === prev) return;
-    simStateRef.current = next;
-    setSimState(next);
-    setStageReaction(
-      runtime.stageReaction.deriveStageReactionFromHubAction(
-        prev,
-        next,
-        actionId,
-        ++stageReactionSeqRef.current,
-      ),
-    );
-  }, []);
-
-  const handleQuickBuyHome = useCallback(
-    () => runQuickHomeAction('assets_buy_home'),
-    [runQuickHomeAction],
-  );
-
-  const handleQuickSellHome = useCallback(
-    () => runQuickHomeAction('assets_sell_home'),
-    [runQuickHomeAction],
   );
 
   const handleUpdateTierStats = useCallback(
@@ -583,9 +538,6 @@ export function InvestorLifeSim({
             onRunHubAction={handleRunHubAction}
             onFlushAutoAdvance={handleFlushAutoAdvance}
             onApplyPreset={handleApplyPreset}
-            onAdjustAllocation={handleAdjustAllocation}
-            onQuickBuyHome={handleQuickBuyHome}
-            onQuickSellHome={handleQuickSellHome}
             onRestart={handleRollBirth}
           />
         );

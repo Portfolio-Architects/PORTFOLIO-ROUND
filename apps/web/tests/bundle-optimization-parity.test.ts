@@ -1269,6 +1269,7 @@ describe('Bundle & Worker SSR optimization parity and AST prose externalization'
         if (spec.includes('event-copy-runtime')) return { __ilText };
         if (spec.includes('birth-backdrop')) return birthBackdrop;
         if (spec.includes('birth')) return birthMod;
+        if (spec.includes('hub-actions-shared')) return hubActionsShared;
         if (spec.includes('relationships')) return relationships;
         if (spec.includes('story-immersion')) return storyImmersion;
         if (spec.includes('types')) return {};

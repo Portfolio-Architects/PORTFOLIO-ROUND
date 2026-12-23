@@ -76,7 +76,9 @@ export default function InvestorLifeEpilogueStage({
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (!document.activeElement || document.activeElement === document.body) {
+    const active = document.activeElement;
+    const stage = endingTitleRef.current?.closest('[data-testid="il-epilogue-stage"]');
+    if (!active || active === document.body || !stage?.contains(active)) {
       endingTitleRef.current?.focus({ preventScroll: true });
     }
     return () => {
@@ -321,10 +323,9 @@ export default function InvestorLifeEpilogueStage({
 
   if (!result) return null;
 
+  const isBankruptcy = result.endReason === 'bankruptcy';
   const epilogueArt = resolveEpilogueSceneArt(
-    simState.profile.birthYear,
-    result.finalYear,
-    `${adaptiveBirthCity} 출발`,
+    simState.profile.birthYear, result.finalYear, `${adaptiveBirthCity} 출발`,
   );
   const secondaryActionBtnCls =
     'inline-flex min-h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm border bg-[var(--surface-content)] px-1.5 py-2 text-[11px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:px-2.5 sm:text-xs sm:tracking-normal';
@@ -340,7 +341,10 @@ export default function InvestorLifeEpilogueStage({
   return (
     <div
       data-testid="il-epilogue-stage"
-      className="il-folio-sheet flex flex-col gap-6 border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-5 sm:gap-7 sm:p-8"
+      data-end-reason={result.endReason}
+      className={`il-folio-sheet flex flex-col gap-6 border-t-2 ${
+        isBankruptcy ? 'border-t-[var(--semantic-pressure)]' : 'border-t-[var(--border-ink)]'
+      } border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-5 sm:gap-7 sm:p-8`}
     >
       {/* Top Open Ending Colophon with Final Character Portrait, Sunset Plate & 2-Column Editorial Spread */}
       <div>
@@ -355,18 +359,17 @@ export default function InvestorLifeEpilogueStage({
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs">
-                <span
-                  data-testid="il-ending-character-name"
-                  className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]"
-                >
+                <span data-testid="il-ending-character-name" className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">
                   {simState.profile.characterName}
                 </span>
-                <span
-                  data-testid="il-ending-axis"
-                  className="font-bold text-[var(--accent-ink)]"
-                >
+                <span data-testid="il-ending-axis" className={`font-bold ${isBankruptcy ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'}`}>
                   {result.openEnding.lifeAxisLabel}
                 </span>
+                {isBankruptcy && (
+                  <span data-testid="il-bankruptcy-badge" className="border-l border-[var(--semantic-pressure)] pl-2 font-bold text-[var(--semantic-pressure)]">
+                    파산 결산
+                  </span>
+                )}
               </div>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--ink-secondary)] sm:gap-x-2.5 sm:text-xs">
                 <span className="whitespace-nowrap">
@@ -585,7 +588,7 @@ export default function InvestorLifeEpilogueStage({
                   onClick={onPlayAgain}
                   className={`${secondaryActionBtnCls} border-[var(--border-hairline)] hover:border-[var(--border-strong)]`}
                 >
-                  새로운 인생 태어나기
+                  {isBankruptcy ? '다시 도전해 파산 피하기' : '새로운 인생 태어나기'}
                 </button>
               </div>
             </div>

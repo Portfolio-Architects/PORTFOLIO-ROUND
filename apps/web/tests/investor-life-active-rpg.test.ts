@@ -19,6 +19,8 @@ import {
   canTriggerHubEvent,
   computeNetWorthMan,
   createInitialLifeState,
+  deriveChoiceRiskTag,
+  getAdultEventTimeStepYears,
   getAllowedTimeSteps,
   getAvailableHubActions,
   getDefaultTimeStepYears,
@@ -27,11 +29,15 @@ import {
   performHubAction,
   quickBuyHome,
   quickSellHome,
+  resolveChoiceEffect,
   resolveEventDescription,
   resolveYearlyChoice,
   startPlayingLife,
 } from '../src/lib/investor-life/engine.js';
+import { buildCuratedHubDeck } from '../src/lib/investor-life/hub-deck.js';
 import { resolveHubAction } from '../src/lib/investor-life/hub-actions.js';
+import { resolveMarketYear } from '../src/lib/investor-life/market-timeline.js';
+import { composeOpenLifeEnding } from '../src/lib/investor-life/open-ending.js';
 import {
   auditChoiceLabelErgonomics,
   auditChoiceTelegraphing,
@@ -209,17 +215,21 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     expect(deriveLifeStatusProfile(afterPartner).ties).toBeGreaterThanOrEqual(tiesBefore);
     expect(auditTurnLedgerAndBeatConsistency(freshForPartner, afterPartner, null)).toEqual([]);
 
-    // Compressed time pacing: 20~49 default +3y ([1, 3]), 50~74 default +4y, 75+ default +5y ([4, 5])
-    expect(getDefaultTimeStepYears(25)).toBe(3);
-    expect(getAllowedTimeSteps(25)).toEqual([1, 3]);
-    expect(getDefaultTimeStepYears(55)).toBe(4);
-    expect(getDefaultTimeStepYears(80)).toBe(5);
-    expect(getAllowedTimeSteps(55)).toEqual([4, 5]);
+    // Compressed time pacing: 20~59 default +2y ([1, 2]), 60~69 default +5y, 70+ default +7y ([5, 7])
+    expect(getDefaultTimeStepYears(25)).toBe(2);
+    expect(getAllowedTimeSteps(25)).toEqual([1, 2]);
+    expect(getDefaultTimeStepYears(55)).toBe(2);
+    expect(getDefaultTimeStepYears(65)).toBe(5);
+    expect(getDefaultTimeStepYears(80)).toBe(7);
+    expect(getAllowedTimeSteps(65)).toEqual([5, 7]);
+    expect(getAdultEventTimeStepYears(35)).toBe(1);
+    expect(getAdultEventTimeStepYears(65)).toBe(5);
+    expect(getAdultEventTimeStepYears(80)).toBe(7);
 
-    // Advance default 3 years -> settles market/cashflow/relationships cleanly & increments hubPeriodsCompleted
-    const afterAdvance = advanceLifeYears(afterPartner, 3);
+    // Advance default 2 years -> settles market/cashflow/relationships cleanly & increments hubPeriodsCompleted
+    const afterAdvance = advanceLifeYears(afterPartner, 2);
     expect(afterAdvance.age).toBeGreaterThanOrEqual(afterPartner.age + 1);
-    expect(afterAdvance.age).toBeLessThanOrEqual(afterPartner.age + 3);
+    expect(afterAdvance.age).toBeLessThanOrEqual(afterPartner.age + 2);
     expect(afterAdvance.hubPeriodsCompleted).toBe((afterPartner.hubPeriodsCompleted ?? 0) + 1);
     expect(auditTurnLedgerAndBeatConsistency(afterPartner, afterAdvance, null)).toEqual([]);
   });
@@ -965,8 +975,8 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     ).toBeNull();
   });
 
-  it('Cycle 12 메타 감사(34종 허브 도달성·무현금 바이오 복식부기·깡통 이사 정직성)를 보장한다', () => {
-    expect(HUB_ACTION_CATALOG_IDS.length).toBe(34);
+  it('Cycle 12 메타 감사(36종 허브 도달성·무현금 바이오 복식부기·깡통 이사 정직성)를 보장한다', () => {
+    expect(HUB_ACTION_CATALOG_IDS.length).toBe(36);
     expect(auditHubActionsQuality()).toEqual([]);
 
     const base = startPlayingLife(createInitialLifeState(20261212));
@@ -1022,5 +1032,313 @@ describe('능동 인생 육성 RPG (12종 오프닝, 3장면 유년기, 4~6명 �
     const seoulRes = resolveHubAction(underwaterSeoulMover, 'assets_move_seoul')!;
     expect(seoulRes.effect.outcomeText).toContain('차액');
     expect(seoulRes.effect.outcomeText).toContain('부채');
+  });
+
+  it('자산 증식 vs 파산 개편: 1회 벼랑 끝 승부 후 재추락 파산 엔딩, 최대 3지선다+리스크 태그, 3페르소나 100시드 템포·파산·10억 게이트를 검증한다', () => {
+    // 1. 1-time cliff survival (-5,000만) -> declare bankruptcy ends immediately; surviving once then re-breaching triggers immediate bankruptcy
+    const base = startPlayingLife(createInitialLifeState(20261223));
+    const dangerHub: LifeSimState = {
+      ...base,
+      turnMode: 'hub',
+      currentEvent: null,
+      actionsRemaining: ACTIONS_PER_PERIOD,
+      age: 34,
+      year: 2020,
+      career: 'sme_office',
+      careerTitle: '중견기업 대리',
+      housing: 'monthly_rent',
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      homeValueMan: 0,
+      mortgageDebtMan: 0,
+      otherDebtMan: 6000,
+      annualIncomeMan: 3400,
+      annualLivingCostMan: 3400,
+      stats: { career: 55, literacy: 55, happiness: 55, health: 75 },
+    };
+    const cliffState = advanceLifeYears(dangerHub, 1);
+    expect(cliffState.phase).toBe('playing');
+    expect(cliffState.currentEvent?.id).toBe('crisis_bankruptcy_rehab');
+    const cliffChoices = getVisibleChoices(cliffState.currentEvent!, cliffState, cliffState.currentMarket);
+    expect(cliffChoices).toHaveLength(3);
+    for (const ch of cliffChoices) {
+      const tag = deriveChoiceRiskTag(cliffState.currentEvent!, ch, cliffState, cliffState.currentMarket);
+      expect(tag.label.length).toBeGreaterThan(0);
+      expect(tag.label).not.toMatch(DECORATIVE_PUNCTUATION);
+      expect(tag.label).not.toMatch(/\d/);
+    }
+
+    // Choosing declare bankruptcy ends immediately with endReason='bankruptcy'
+    const declared = resolveYearlyChoice(cliffState, 'rehab_declare_bankruptcy');
+    expect(declared.phase).toBe('ended');
+    expect(declared.endReason).toBe('bankruptcy');
+    expect(declared.result?.endReason).toBe('bankruptcy');
+    expect(declared.result?.ending.id).toBe('margin_night_bankrupt');
+    expect(declared.result?.openEnding.lifeAxis).toBe('crisis_survivor');
+    expect(auditOpenEndingConsistency([declared])).toEqual([]);
+
+    // Surviving cliff once returns to Hub, and re-breaching -5,000만 triggers real bankruptcy with no 2nd rehab
+    const survived = resolveYearlyChoice(cliffState, 'rehab_court_restructure');
+    expect(survived.phase).toBe('playing');
+    expect(survived.turnMode).toBe('hub');
+    expect(computeNetWorthMan(survived)).toBeGreaterThan(-5000);
+    const reBreached = advanceLifeYears({ ...survived, cashMan: 0, otherDebtMan: 7000 }, 1);
+    expect(reBreached.phase).toBe('ended');
+    expect(reBreached.endReason).toBe('bankruptcy');
+    expect(reBreached.result?.ending.id).toBe('margin_night_bankrupt');
+    expect(reBreached.result?.openEnding.title).not.toContain('버텨 내며');
+
+    // Underwater home & huge debt cliff survival must lift net worth above -5,000만 so next Hub click never instant-kills
+    const underwaterCliff = advanceLifeYears(
+      {
+        ...dangerHub,
+        housing: 'owner',
+        homeValueMan: 32000,
+        mortgageDebtMan: 38000,
+        otherDebtMan: 0,
+      },
+      1,
+    );
+    expect(underwaterCliff.currentEvent?.id).toBe('crisis_bankruptcy_rehab');
+    const afterUnderwaterCourt = resolveYearlyChoice(underwaterCliff, 'rehab_court_restructure');
+    expect(afterUnderwaterCourt.phase).toBe('playing');
+    expect(computeNetWorthMan(afterUnderwaterCourt)).toBeGreaterThan(-5000);
+    const nextHubAfterUnderwater = performHubAction(afterUnderwaterCourt, 'career_work_hard');
+    expect(nextHubAfterUnderwater.phase).toBe('playing');
+
+    const hugeDebtCliff = advanceLifeYears({ ...dangerHub, otherDebtMan: 22000 }, 1);
+    const afterHugeCourt = resolveYearlyChoice(hugeDebtCliff, 'rehab_court_restructure');
+    expect(computeNetWorthMan(afterHugeCourt)).toBeGreaterThan(-5000);
+    expect(performHubAction(afterHugeCourt, 'career_work_hard').phase).toBe('playing');
+
+    let verifiedWonGambleSurvival = false;
+    for (let s = 1; s <= 30; s += 1) {
+      const b = startPlayingLife(createInitialLifeState(s * 1337));
+      const cl = advanceLifeYears(
+        {
+          ...b,
+          turnMode: 'hub',
+          currentEvent: null,
+          actionsRemaining: ACTIONS_PER_PERIOD,
+          age: 35,
+          year: 2022,
+          career: 'sme_office',
+          housing: 'monthly_rent',
+          cashMan: 0,
+          krStockMan: 0,
+          usStockMan: 0,
+          highRiskMan: 0,
+          homeValueMan: 0,
+          mortgageDebtMan: 0,
+          otherDebtMan: 12000,
+          annualIncomeMan: 4500,
+          annualLivingCostMan: 3000,
+          stats: { career: 80, literacy: 80, happiness: 60, health: 80 },
+        },
+        1,
+      );
+      if (cl.currentEvent?.id !== 'crisis_bankruptcy_rehab') continue;
+      const g = resolveYearlyChoice(cl, 'rehab_austere_double_work');
+      if (g.phase === 'playing') {
+        expect(computeNetWorthMan(g)).toBeGreaterThan(-5000);
+        expect(performHubAction(g, 'career_work_hard').phase).toBe('playing');
+        verifiedWonGambleSurvival = true;
+        break;
+      }
+    }
+    expect(verifiedWonGambleSurvival).toBe(true);
+
+    // Risk tag honesty across ALL events: zero '공격 투자' on non-equity expenses, no safe green tag on jeonse scam or fatal mortality choices
+    for (const ev of ALL_LIFE_EVENTS) {
+      const yr = Math.max(ev.minYear ?? 1965, Math.min(ev.maxYear ?? 2024, 2022));
+      const ag = Math.max(ev.minAge, Math.min(ev.maxAge, 35));
+      const mk = resolveMarketYear(yr, 'sideways', 42).market;
+      const probeSt: LifeSimState = {
+        ...dangerHub,
+        age: ag,
+        year: yr,
+        career: ag < 20 ? 'student' : 'conglomerate',
+        cashMan: 8000,
+        krStockMan: 3000,
+        usStockMan: 3000,
+        highRiskMan: 500,
+        homeValueMan: 35000,
+        mortgageDebtMan: 15000,
+        otherDebtMan: 3000,
+        housing: 'owner',
+        currentMarket: mk,
+      };
+      for (const ch of ev.choices) {
+        const tag = deriveChoiceRiskTag(ev, ch, probeSt, mk);
+        const eff = resolveChoiceEffect(ev.id, ch, probeSt, mk, { isPreview: true });
+        expect(tag.label).not.toMatch(DECORATIVE_PUNCTUATION);
+        expect(tag.label).not.toMatch(/\d/);
+        if ((tag.label === '공격 투자' || tag.label === '과감한 투자') && !eff.startArcId) {
+          expect(
+            (eff.krStockDeltaMan ?? 0) + (eff.usStockDeltaMan ?? 0) + (eff.highRiskDeltaMan ?? 0),
+            `${ev.id}:${ch.id}`,
+          ).toBeGreaterThan(0);
+        }
+        if (ch.id === 'rush_deposit_scam_hit') {
+          expect(tag.bucket).toBe('risky');
+        }
+        if (ev.isMortalityCrisis) {
+          expect(['성장 선택', '지출 절감', '여유 경험']).not.toContain(tag.label);
+        }
+      }
+    }
+
+    // Bankruptcy narrative must never contradict itself with everyday-non-investor boilerplate or '버텨 내며'
+    const bankruptEnding = composeOpenLifeEnding(
+      {
+        ...dangerHub,
+        flags: ['bankruptcy_rehab_done', 'bankrupted'],
+        investDepth: 10,
+      },
+      'bankruptcy',
+    );
+    expect(bankruptEnding.title).not.toContain('버텨 내며');
+    expect(bankruptEnding.paragraphs[1]).not.toContain('복잡한 시세판보다');
+
+    // 2. Strict spec 100-seed x 3-persona pacing (WITH ResultBeat clicks), hub share, bankruptcy/10억 & zero skipped crises/arcs
+    const runBatch = (mode: 'balanced' | 'attack' | 'defense', count: number) => {
+      const totalClicksArr: number[] = [];
+      let totalBeats = 0;
+      let totalHub = 0;
+      let totalEv = 0;
+      let bankruptCount = 0;
+      let earlyBankruptCount = 0;
+      let billionCount = 0;
+      let seniorTurns = 0;
+      let seniorRuns = 0;
+      let maxChoices = 0;
+      let badDecks = 0;
+      let skippedEligibleCrisis = 0;
+      let skippedArcs = 0;
+
+      for (let i = 1; i <= count; i += 1) {
+        let s = startPlayingLife(createInitialLifeState(i * 9973 + 41));
+        let clicks = 0;
+        let beats = 0;
+        let sSenior = 0;
+        while (s.phase === 'playing' && clicks < 120) {
+          if (s.age >= 60) sSenior += 1;
+          const prev = s;
+          if (s.turnMode === 'hub') {
+            const deck = buildCuratedHubDeck(s);
+            if (deck.primaryTiles.length !== 3 || deck.primaryTiles.some((t) => t.action.disabled)) {
+              badDecks += 1;
+            }
+            const roleIdx = mode === 'attack' ? 0 : mode === 'defense' ? 2 : clicks % 3;
+            const picked = deck.primaryTiles[roleIdx] ?? deck.primaryTiles[0]!;
+            const afterAct = performHubAction(s, picked.action.id);
+            clicks += 1;
+            totalHub += 1;
+            s =
+              afterAct.phase === 'playing' && afterAct.turnMode === 'hub'
+                ? advanceLifeYears(afterAct, getDefaultTimeStepYears(afterAct.age))
+                : afterAct;
+          } else if (s.currentEvent) {
+            const prevAge = s.age;
+            const prevYear = s.year;
+            const prevScheduled = s.scheduledEvents.map((x) => ({ ...x }));
+            const choices = getVisibleChoices(s.currentEvent, s, s.currentMarket);
+            if (choices.length > maxChoices) maxChoices = choices.length;
+            const tagged = choices.map((c) => ({
+              c,
+              tag: deriveChoiceRiskTag(s.currentEvent!, c, s, s.currentMarket),
+            }));
+            let chosen = tagged[clicks % tagged.length]!.c;
+            if (mode === 'attack') {
+              chosen = (tagged.find((x) => x.tag.tone === 'risk') ?? tagged.find((x) => x.tag.tone === 'growth') ?? tagged[0])!.c;
+            } else if (mode === 'defense') {
+              chosen = (tagged.find((x) => x.tag.tone === 'defense') ?? tagged.find((x) => x.tag.tone === 'neutral') ?? tagged[0])!.c;
+            }
+            const next = resolveYearlyChoice(s, chosen.id);
+            clicks += 1;
+            if (prev.age >= 20) totalEv += 1;
+            if (buildResultBeatIfMajor(prev, next)) beats += 1;
+            if (prevAge >= 20 && next.phase === 'playing' && next.age > prevAge + 1) {
+              for (const sch of prevScheduled) {
+                if (
+                  !next.seenEventIds.includes(sch.eventId) &&
+                  sch.targetAge < next.age &&
+                  sch.maxAge < next.age
+                ) {
+                  skippedArcs += 1;
+                }
+              }
+              for (const cy of [1997, 2008, 2020]) {
+                const ageAtCy = prevAge + (cy - prevYear);
+                if (prevYear < cy && next.year > cy && ageAtCy >= 20 && ageAtCy <= 59) {
+                  skippedEligibleCrisis += 1;
+                }
+              }
+            }
+            s = next;
+          } else {
+            break;
+          }
+        }
+        totalBeats += beats;
+        totalClicksArr.push(clicks + beats);
+        if (s.endReason === 'bankruptcy') {
+          bankruptCount += 1;
+          if (s.age < 60) earlyBankruptCount += 1;
+        }
+        if ((s.result?.finalNetWorthMan ?? 0) >= 100_000) billionCount += 1;
+        if (sSenior > 0) {
+          seniorTurns += sSenior;
+          seniorRuns += 1;
+        }
+      }
+      totalClicksArr.sort((a, b) => a - b);
+      const avgTotalClicks = totalClicksArr.reduce((a, b) => a + b, 0) / totalClicksArr.length;
+      const p90TotalClicks = totalClicksArr[Math.floor(totalClicksArr.length * 0.9)]!;
+      return {
+        avgTotalClicks,
+        p90TotalClicks,
+        avgBeats: totalBeats / count,
+        hubRatio: (totalHub / Math.max(1, totalHub + totalEv)) * 100,
+        bankruptPct: (bankruptCount / count) * 100,
+        earlyBankruptPct: (earlyBankruptCount / count) * 100,
+        billionPct: (billionCount / count) * 100,
+        avgSeniorTurns: seniorRuns > 0 ? seniorTurns / seniorRuns : 0,
+        maxChoices,
+        badDecks,
+        skippedEligibleCrisis,
+        skippedArcs,
+      };
+    };
+
+    const balanced = runBatch('balanced', 100);
+    expect(balanced.avgTotalClicks).toBeGreaterThanOrEqual(32);
+    expect(balanced.avgTotalClicks).toBeLessThanOrEqual(38);
+    expect(balanced.p90TotalClicks).toBeLessThanOrEqual(45);
+    expect(balanced.avgBeats).toBeLessThanOrEqual(3.5);
+    expect(balanced.hubRatio).toBeGreaterThanOrEqual(60);
+    expect(balanced.hubRatio).toBeLessThanOrEqual(70);
+    expect(balanced.maxChoices).toBeLessThanOrEqual(3);
+    expect(balanced.badDecks).toBe(0);
+    expect(balanced.skippedEligibleCrisis).toBe(0);
+    expect(balanced.skippedArcs).toBe(0);
+
+    const attack = runBatch('attack', 100);
+    expect(attack.bankruptPct).toBeGreaterThanOrEqual(15);
+    expect(attack.billionPct).toBeGreaterThanOrEqual(15);
+    expect(attack.maxChoices).toBeLessThanOrEqual(3);
+    expect(attack.badDecks).toBe(0);
+    expect(attack.skippedEligibleCrisis).toBe(0);
+    expect(attack.skippedArcs).toBe(0);
+
+    const defense = runBatch('defense', 100);
+    expect(defense.earlyBankruptPct).toBeLessThanOrEqual(5);
+    expect(defense.avgSeniorTurns).toBeLessThanOrEqual(5);
+    expect(defense.maxChoices).toBeLessThanOrEqual(3);
+    expect(defense.badDecks).toBe(0);
+    expect(defense.skippedEligibleCrisis).toBe(0);
+    expect(defense.skippedArcs).toBe(0);
   });
 });

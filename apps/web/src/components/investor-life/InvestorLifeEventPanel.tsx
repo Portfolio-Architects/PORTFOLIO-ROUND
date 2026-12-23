@@ -1,5 +1,9 @@
 import type { RefObject } from 'react';
 import {
+  deriveChoiceRiskTag,
+  type EventChoiceRiskTone,
+} from '../../lib/investor-life/choice-tags.js';
+import {
   resolveChoiceLabel,
   resolveEventDescription,
   resolveEventTitle,
@@ -82,6 +86,13 @@ export function InvestorLifeRestartControl({
     </button>
   );
 }
+
+const CHOICE_RISK_TONE_CLASS: Readonly<Record<EventChoiceRiskTone, string>> = {
+  risk: 'font-bold text-[var(--semantic-pressure)]',
+  growth: 'font-bold text-[var(--accent-ink)]',
+  defense: 'font-bold text-[var(--semantic-benefit)]',
+  neutral: 'font-semibold text-[var(--ink-muted)]',
+};
 
 export interface InvestorLifeEventPanelProps {
   simState: LifeSimState;
@@ -228,46 +239,62 @@ export function InvestorLifeEventPanel({
                           : undefined
                       }
                     >
-                      {visibleChoices.map((choice, idx) => (
-                        <button
-                          key={choice.id}
-                          type="button"
-                          data-testid={`il-choice-${idx}`}
-                          data-choice-id={choice.id}
-                          onClick={() => onChoose(choice.id)}
-                          className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2.5 text-left transition-colors duration-150 active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)] md:gap-2.5 md:px-1.5 lg:py-3"
-                        >
-                          <span
-                            aria-hidden="true"
-                            data-il-choice-nib
-                            className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150"
-                          />
-                          <span
-                            aria-hidden="true"
-                            data-il-choice-idx
-                            className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs"
+                      {visibleChoices.map((choice, idx) => {
+                        const riskTag = deriveChoiceRiskTag(
+                          simState.currentEvent!,
+                          choice,
+                          simState,
+                          simState.currentMarket,
+                        );
+                        return (
+                          <button
+                            key={choice.id}
+                            type="button"
+                            data-testid={`il-choice-${idx}`}
+                            data-choice-id={choice.id}
+                            onClick={() => onChoose(choice.id)}
+                            className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2.5 text-left transition-colors duration-150 active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)] md:gap-2.5 md:px-1.5 lg:py-3"
                           >
-                            {idx + 1}
-                          </span>
-                          <span
-                            data-il-choice-label
-                            className="min-w-0 flex-1 self-baseline break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold"
-                          >
-                            {resolveChoiceLabel(choice, simState, simState.currentMarket)}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            data-il-choice-chev
-                            className={`hidden shrink-0 self-center pr-0.5 text-[13px] font-semibold opacity-0 transition-transform duration-150 lg:inline ${
-                              isCrisisEvent
-                                ? 'text-[var(--semantic-pressure)]'
-                                : 'text-[var(--accent-ink)]'
-                            }`}
-                          >
-                            ›
-                          </span>
-                        </button>
-                      ))}
+                            <span
+                              aria-hidden="true"
+                              data-il-choice-nib
+                              className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150"
+                            />
+                            <span
+                              aria-hidden="true"
+                              data-il-choice-idx
+                              className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs"
+                            >
+                              {idx + 1}
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-baseline">
+                              <span
+                                data-il-choice-label
+                                className="break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold"
+                              >
+                                {resolveChoiceLabel(choice, simState, simState.currentMarket)}
+                              </span>
+                              <span
+                                data-il-choice-risk-tag={riskTag.tone}
+                                className={`text-[10.5px] leading-none md:text-[11.5px] ${CHOICE_RISK_TONE_CLASS[riskTag.tone]}`}
+                              >
+                                {riskTag.label}
+                              </span>
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              data-il-choice-chev
+                              className={`hidden shrink-0 self-center pr-0.5 text-[13px] font-semibold opacity-0 transition-transform duration-150 lg:inline ${
+                                isCrisisEvent
+                                  ? 'text-[var(--semantic-pressure)]'
+                                  : 'text-[var(--accent-ink)]'
+                              }`}
+                            >
+                              ›
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { CAREER_LABELS, REGION_META } from './birth.js';
 import {
   canAffordHomeHub,
+  canYeonkkeulHomeHub,
   clamp,
   cleanMan,
   computeDebtRepayPlan,
@@ -367,6 +368,33 @@ export function resolveCareerOrAssetsHubAction(
           ? `${REGION_META[state.currentRegion].shortLabel}에 대출 없이 현금으로 내 이름의 집을 마련했습니다.`
           : `${REGION_META[state.currentRegion].shortLabel}에 내 이름의 집을 마련하며 생활의 뿌리를 내렸습니다.`,
       });
+    }
+
+    case 'assets_yeonkkeul_home': {
+      const yCheck = canYeonkkeulHomeHub(state);
+      const regionShort = REGION_META[state.currentRegion].shortLabel;
+      const priceLabel = fmtHubKrw(yCheck.priceMan);
+      const priceBand = priceLabel.endsWith('만') ? `${priceLabel} 원대` : `${priceLabel}대`;
+      const isModernWord = year >= 2019;
+      return hubRes(
+        'assets',
+        'market',
+        isModernWord ? '영끌 내 집 매수' : '최대 대출 집 매수',
+        {
+          buyHome: { priceMultiplier: 1, ltvRatio: 0.8, isYeonkkeul: true },
+          addFlags: ['bought_home', 'yeonkkeul_buyer'],
+          investDepthDelta: 5,
+          statsDelta: { happiness: 5, health: -1, literacy: 1 },
+          milestoneTag: isModernWord ? `${regionShort} 영끌 매수` : `${regionShort} 최대 대출 매수`,
+          rippleLabel: isModernWord
+            ? `${regionShort} ${priceBand} 주택을 영끌 대출로 매수함`
+            : `${regionShort} ${priceBand} 주택을 최대 대출로 매수함`,
+          outcomeText: isModernWord
+            ? `${regionShort} 주택을 영끌 대출로 매수했습니다. 집값이 오르면 큰 도약이지만 금리 압박도 만만치 않습니다.`
+            : `${regionShort} 주택을 감당 한계까지 대출을 끌어 매수했습니다. 집값이 오르면 자산이 뛰지만 금리가 오르면 이자 압박이 큽니다.`,
+        },
+        'neutral',
+      );
     }
 
     case 'assets_sell_home': {

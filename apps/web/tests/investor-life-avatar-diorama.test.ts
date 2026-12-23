@@ -21,8 +21,8 @@ import { InvestorLifeDrawer } from '../src/components/investor-life/InvestorLife
 import InvestorLifeEpilogueStage from '../src/components/investor-life/InvestorLifeEpilogueStage.tsx';
 import { InvestorLifeEpilogueStats } from '../src/components/investor-life/InvestorLifeEpilogueStats.tsx';
 import { InvestorLifeGrowthAlbum } from '../src/components/investor-life/InvestorLifeGrowthAlbum.tsx';
-import { InvestorLifeHubMoreSheet } from '../src/components/investor-life/InvestorLifeHubMoreSheet.tsx';
 import { InvestorLifeHubPanel } from '../src/components/investor-life/InvestorLifeHubPanel.tsx';
+import { InvestorLifeHud } from '../src/components/investor-life/InvestorLifeHud.tsx';
 import {
   InvestorLifeChronicleList,
   InvestorLifeCumulativeLedgerPanel,
@@ -997,8 +997,13 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
         bioState = advanceLifeYears(bioState);
       } else if (bioState.currentEvent) {
         const ch = getVisibleChoices(bioState.currentEvent, bioState, bioState.currentMarket);
-        const cont = ch.find((c) => c.id === 'continue_calm_pension');
-        bioState = resolveYearlyChoice(bioState, (cont ?? ch[0])!.id);
+        const preferred = ch.find(
+          (c) =>
+            c.id === 'continue_calm_pension' ||
+            c.id === 'bio_enroll_advanced' ||
+            c.id === 'organ_titanium_premium',
+        );
+        bioState = resolveYearlyChoice(bioState, (preferred ?? ch[0])!.id);
       }
     }
     const bioAlbum = resolveEpilogueAlbumSnapshots(bioState);
@@ -2944,7 +2949,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       vi.unstubAllGlobals();
     }
 
-    // 5. Hub '부채 감소' green tone beats highlighted coral, Portfolio boundary steppers + underwater home equity pressure tone, uniform chronicle & all-breakpoint scrollable Result Beat
+    // 5. Hub '부채 감소' green tone beats highlighted coral, preset-only Portfolio panel (no +/- sliders or duplicate housing buttons), uniform chronicle & all-breakpoint scrollable Result Beat
     const repayTileHtml = renderToStaticMarkup(
       React.createElement(InvestorLifeHubPanel, {
         simState: { ...baseState, age: 28, turnMode: 'hub', actionsRemaining: 1 },
@@ -2962,6 +2967,9 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
               shortTag: '부채 감소',
               category: 'money',
               categoryLabel: '돈',
+              role: 'defense',
+              roleLabel: '방어',
+              riskHint: '파산 방어',
               highlighted: true,
             },
           ],
@@ -2970,23 +2978,20 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
         },
         stageReaction: null,
         isAutoAdvancing: false,
-        moreSheetOpen: false,
-        moreSheetFocus: 'default',
-        moreSheetFocusKey: 0,
         lifeChapterLabel: '사회 초년',
         confirmRestart: false,
         onSetConfirmRestart: () => {},
-        onOpenMoreSheet: () => {},
-        onCloseMoreSheet: () => {},
         onRunAction: () => {},
         onFlushAutoAdvance: () => {},
-        onApplyPreset: () => {},
         onRestart: () => {},
       }),
     );
     expect(repayTileHtml).toContain('text-[var(--semantic-benefit)]">부채 감소</span>');
+    expect(repayTileHtml).toContain('data-testid="il-hub-market-strip"');
+    expect(repayTileHtml).toContain('data-hub-role="defense"');
     expect(repayTileHtml).toContain('회 선택');
     expect(repayTileHtml).not.toContain('il-hub-skip-advance');
+    expect(repayTileHtml).not.toContain('il-hub-more-toggle');
     expect(repayTileHtml).not.toContain('1개 더 선택');
 
     const portfolioHtml = renderToStaticMarkup(
@@ -2998,18 +3003,14 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
           allocation: { cashPct: 100, krStockPct: 0, usStockPct: 0, highRiskPct: 0 },
         },
         inMobileSheet: true,
-        buyHomeInfo: { canBuy: false, priceMan: 50000, requiredDownMan: 17500, liquidAssetsMan: 8750 },
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
       }),
     );
-    expect(portfolioHtml).toContain('data-testid="il-alloc-inc-cashPct"');
-    expect(portfolioHtml).toMatch(/data-testid="il-alloc-inc-cashPct"[^>]*disabled=""/);
-    expect(portfolioHtml).toMatch(/data-testid="il-alloc-dec-krStockPct"[^>]*disabled=""/);
-    expect(portfolioHtml).toContain('자기자본 준비율');
-    expect(portfolioHtml).toContain('(50%)');
+    expect(portfolioHtml).toContain('data-testid="il-preset-');
+    expect(portfolioHtml).toContain('주거 상태');
+    expect(portfolioHtml).not.toContain('data-testid="il-alloc-inc-cashPct"');
+    expect(portfolioHtml).not.toContain('data-testid="il-alloc-dec-krStockPct"');
+    expect(portfolioHtml).not.toContain('data-testid="il-quick-buy-home"');
 
     const underwaterOwnerHtml = renderToStaticMarkup(
       React.createElement(InvestorLifePortfolioPanel, {
@@ -3021,14 +3022,11 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
           mortgageDebtMan: 35000,
         },
         inMobileSheet: true,
-        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 5000 },
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
       }),
     );
-    expect(underwaterOwnerHtml).toContain('text-[var(--semantic-pressure)]">-5,000만 원</dd>');
+    expect(underwaterOwnerHtml).toContain('총 부채');
+    expect(underwaterOwnerHtml).toContain('text-[var(--semantic-pressure)]">-3억 5,000만 원</dd>');
 
     const chronicleHtml = renderToStaticMarkup(
       React.createElement(InvestorLifeChronicleList, {
@@ -3525,9 +3523,6 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
         onRunHubAction: () => {},
         onFlushAutoAdvance: () => {},
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
         onRestart: () => {},
       }),
     );
@@ -3551,9 +3546,6 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
         onRunHubAction: () => {},
         onFlushAutoAdvance: () => {},
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
         onRestart: () => {},
       }),
     );
@@ -4108,43 +4100,23 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       vi.unstubAllGlobals();
     }
 
-    // 4. Hub restart confirmation hides '더 보기' to eliminate mobile footer crowding; More Sheet uses 2x2 presets at 1024px (lg) and 4-col at xl; Album defends empty housingLabel & uses crimson pressure for deficit
+    // 4. Hub restart confirmation keeps footer clean without More Sheet; Album defends empty housingLabel & uses crimson pressure for deficit
     const hubConfirmHtml = renderToStaticMarkup(
       React.createElement(InvestorLifeHubPanel, {
         simState: { ...baseState, age: 24, turnMode: 'hub', turnCount: 4, actionsRemaining: 1 },
         deck: { primaryTiles: [], overflowActions: [], relationActions: [] },
         stageReaction: null,
         isAutoAdvancing: false,
-        moreSheetOpen: false,
-        moreSheetFocus: 'default',
-        moreSheetFocusKey: 0,
         lifeChapterLabel: '제2장 사회 초년',
         confirmRestart: true,
         onSetConfirmRestart: () => {},
-        onOpenMoreSheet: () => {},
-        onCloseMoreSheet: () => {},
         onRunAction: () => {},
         onFlushAutoAdvance: () => {},
-        onApplyPreset: () => {},
         onRestart: () => {},
       }),
     );
     expect(hubConfirmHtml).toContain('data-testid="il-restart-confirm-group"');
     expect(hubConfirmHtml).not.toContain('data-testid="il-hub-more-toggle"');
-
-    const moreSheetHtml = renderToStaticMarkup(
-      React.createElement(InvestorLifeHubMoreSheet, {
-        simState: { ...baseState, age: 24, turnMode: 'hub', actionsRemaining: 1 },
-        overflowActions: [],
-        relationActions: [],
-        focusSection: 'default',
-        focusRequestKey: 0,
-        onRunAction: () => {},
-        onApplyPreset: () => {},
-        onClose: () => {},
-      }),
-    );
-    expect(moreSheetHtml).toContain('grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4');
 
     const albumHtml = renderToStaticMarkup(
       React.createElement(InvestorLifeGrowthAlbum, {
@@ -4331,30 +4303,25 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     );
     expect(allNegArchiveHtml).toContain('text-[var(--semantic-pressure)]">-2억 4,500만 원</strong>');
 
-    // 4. WAI-ARIA Drawer tabpanel/controls + chronicle subtab roles & More Sheet dialog role
+    // 4. WAI-ARIA 2-tab Drawer tabpanel/controls + chronicle subtab roles
     const drawerChronicleHtml = renderToStaticMarkup(
       React.createElement(InvestorLifeDrawer, {
         activeTab: 'chronicle',
         chronicleSubTab: 'log',
         simState: { ...baseState, age: 24 },
-        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 5000 },
         activeForeshadowing: null,
         eventMemoryLine: null,
-        canJumpToHubRelations: true,
         onChangeTab: () => {},
         onChangeChronicleSubTab: () => {},
-        onJumpToHubRelations: () => {},
         onClose: () => {},
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
       }),
     );
     expect(drawerChronicleHtml).toContain('id="il-drawer-dialog"');
+    expect(drawerChronicleHtml).toContain('role="dialog" aria-modal="true"');
     expect(drawerChronicleHtml).toContain('aria-controls="il-drawer-panel-chronicle"');
     expect(drawerChronicleHtml).not.toContain('aria-controls="il-drawer-panel-assets"');
-    expect(drawerChronicleHtml).not.toContain('aria-controls="il-drawer-panel-relations"');
+    expect(drawerChronicleHtml).not.toContain('il-drawer-tab-relations');
     expect(drawerChronicleHtml).toContain('role="tabpanel"');
     expect(drawerChronicleHtml).toContain('aria-labelledby="il-drawer-tab-chronicle"');
     expect(drawerChronicleHtml).toContain('aria-label="연대기 보기 전환"');
@@ -4364,20 +4331,6 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(drawerChronicleHtml).toContain(
       'id="il-chronicle-subpanel-log" role="tabpanel" aria-labelledby="il-chronicle-subtab-log"',
     );
-
-    const moreSheetDialogHtml = renderToStaticMarkup(
-      React.createElement(InvestorLifeHubMoreSheet, {
-        simState: { ...baseState, age: 24, turnMode: 'hub', actionsRemaining: 1 },
-        overflowActions: [],
-        relationActions: [],
-        focusSection: 'default',
-        focusRequestKey: 0,
-        onRunAction: () => {},
-        onApplyPreset: () => {},
-        onClose: () => {},
-      }),
-    );
-    expect(moreSheetDialogHtml).toContain('role="dialog" aria-modal="true"');
 
     // 5. Challenge Comparison renders mobile compact currency (sm:hidden) for extreme negative amounts to prevent 320px overflow
     let ended = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
@@ -4619,16 +4572,12 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       React.createElement(InvestorLifePortfolioPanel, {
         simState: adultState,
         inMobileSheet: true,
-        buyHomeInfo: { canBuy: false, priceMan: 30000, requiredDownMan: 10500, liquidAssetsMan: 2000 },
         onApplyPreset: () => {},
-        onAdjustAllocation: () => {},
-        onQuickBuyHome: () => {},
-        onQuickSellHome: () => {},
       }),
     );
-    expect(portfolioHtml).toContain('tabindex="-1" data-testid="il-housing-heading"');
+    expect(portfolioHtml).toContain('data-testid="il-preset-');
     expect(portfolioHtml).not.toContain('disabled:opacity-35');
-    expect(portfolioHtml).toContain('disabled:text-[var(--ink-muted)]');
+    expect(portfolioHtml).not.toContain('il-alloc-inc-');
 
     // 5. Contrast-hardened CSS tokens, 320x568 startError wrap, dark watercolor filter, unified guide folio width, and Tailwind non-UI source exclusions
     const cssSrc = fs.readFileSync(
@@ -4645,10 +4594,9 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(cssSrc).toContain('[data-il-guide-folio] .editorial-prose');
     expect(cssSrc).toContain('[data-il-guide-folio] .editorial-table-wrap');
 
-    // Ensure no low-contrast opacity washes remain on interactive disabled controls in Hub/More/Relations
+    // Ensure no low-contrast opacity washes remain on interactive disabled controls in Hub/Portfolio/Relations
     for (const relPath of [
       '../src/components/investor-life/InvestorLifeHubPanel.tsx',
-      '../src/components/investor-life/InvestorLifeHubMoreSheet.tsx',
       '../src/components/investor-life/InvestorLifeRelationsPanel.tsx',
       '../src/components/investor-life/InvestorLifePortfolioPanel.tsx',
     ]) {
@@ -5056,12 +5004,12 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(livingHtml).toContain('data-il-hover-veil="morning_fresh"');
     expect(livingHtml).toContain('data-il-hover-cue-icon="park_gym"');
 
-    // 6. CSS 1150ms auto-advance bar, reduced-motion camera override specificity, <= 700 lines, and lazy chunk isolation
+    // 6. CSS 850ms auto-advance bar, reduced-motion camera override specificity, <= 700 lines, and lazy chunk isolation
     const cssSrc = fs.readFileSync(
       fileURLToPath(new URL('../src/styles/investor-life.css', import.meta.url)),
       'utf-8',
     );
-    expect(cssSrc).toContain('il-auto-advance-fill 1150ms linear forwards');
+    expect(cssSrc).toContain('il-auto-advance-fill 850ms linear forwards');
     expect(cssSrc).toContain('.il-stage-rig[data-il-camera-rig]');
     expect(cssSrc.split(/\r?\n/).length).toBeLessThanOrEqual(700);
 
@@ -8202,5 +8150,78 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     });
     const parsedNew = parseInvestorLifeChallenge(new URL(newUrl).searchParams);
     expect(parsedNew?.avatar).toEqual({ gender: 'female', hair: 'layered_c', faceDetail: 'drop_earrings' });
+
+    // 6. 2-tab HUD danger highlight + Bankruptcy epilogue SSR contract
+    const { profile: bp, nextRngState: bRng } = generateBirthProfile(20261223);
+    const dangerBase = startPlayingLife(buildLifeStateFromProfile(bp, bRng, 'birth'));
+    const hudHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeHud, {
+        simState: { ...dangerBase, age: 36, year: 2022, otherDebtMan: 4500, cashMan: 0 },
+        currentNetWorthMan: -4500,
+        housingLabel: '월세',
+        activeDrawer: 'none',
+        getStatDisplay: (k) => ({ label: k, shortLabel: k }),
+        onOpenDrawer: () => {},
+      }),
+    );
+    expect(hudHtml).toContain('data-testid="il-drawer-toggle-assets"');
+    expect(hudHtml).toContain('data-testid="il-drawer-toggle-chronicle"');
+    expect(hudHtml).not.toContain('data-testid="il-drawer-toggle-relations"');
+    expect(hudHtml).toContain('data-il-networth-danger="true"');
+
+    const cliffStart = advanceLifeYears(
+      { ...dangerBase, age: 36, year: 2022, turnMode: 'hub', currentEvent: null, cashMan: 0, krStockMan: 0, usStockMan: 0, highRiskMan: 0, otherDebtMan: 6500 },
+      1,
+    );
+    const bankruptEnded = resolveYearlyChoice(cliffStart, 'rehab_declare_bankruptcy');
+    expect(bankruptEnded.endReason).toBe('bankruptcy');
+    const bankruptEpilogueHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeEpilogueStage, {
+        simState: bankruptEnded,
+        shareUrl: 'https://roundfolio.net/investor-life',
+        runId: 'run-bankrupt-ssr',
+        activeTierStats: {
+          birthTier: bp.birthTier,
+          birthTierLabel: '중산층',
+          mode: 'baseline',
+          minLiveThreshold: 30,
+          totalCompletions: 0,
+          avgLifespanAge: 78,
+          retired60SharePct: 12,
+          cyberLongevitySharePct: 4,
+          wealthBands: [],
+          lifeAxes: [],
+        },
+        archive: { version: 2, records: [] },
+        archiveOpen: false,
+        onToggleArchive: () => {},
+        onUpdateTierStats: () => {},
+        onPlayAgain: () => {},
+      }),
+    );
+    expect(bankruptEpilogueHtml).toContain('data-end-reason="bankruptcy"');
+    expect(bankruptEpilogueHtml).toContain('data-testid="il-bankruptcy-badge"');
+    expect(bankruptEpilogueHtml).toContain('파산 결산');
+    expect(bankruptEpilogueHtml).toContain('다시 도전해 파산 피하기');
+
+    const bankruptChallengeHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeChallengeComparison, {
+        challenge: {
+          kind: 'investor_life',
+          seed: bp.seed,
+          lifeAxis: 'crisis_survivor',
+          wealthBand: 'debt',
+          finalAge: 36,
+          finalNetWorthMan: -6500,
+          topPercentile: 96,
+          endReason: 'bankruptcy',
+        },
+        myResult: bankruptEnded.result!,
+        birthYear: bp.birthYear,
+        myCharacterName: bp.characterName,
+      }),
+    );
+    expect(bankruptChallengeHtml).toContain('세 파산');
+    expect(bankruptChallengeHtml).not.toContain('세 완주');
   });
 });

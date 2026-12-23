@@ -540,4 +540,28 @@ describe('인생 시뮬레이션 익명 열린 생애 집계 D1 (0014) & /api/in
     expect(nullBucketsSnap.mode).toBe('live');
     expect(nullBucketsSnap.avgLifespanAge).toBe(80);
   });
+
+  it('파산 종료(endReason=bankruptcy) 익명 집계가 스키마 변경 없이 정상 기록된다', async () => {
+    const dbBankrupt = createSeededTestD1();
+    try {
+      const bankruptRes = await submitAnonymousInvestorLifeRun(dbBankrupt, {
+        submission: {
+          birthTier: 'middle',
+          finalAge: 41,
+          endReason: 'bankruptcy',
+          wealthBand: 'debt',
+          lifeAxis: 'crisis_survivor',
+          sessionId: 'life-session-bankrupt-01',
+        },
+        clientIp: '203.0.113.99',
+        salt: 'test-life-salt',
+        nowIso: '2026-12-23T09:00:00.000Z',
+      });
+      expect(bankruptRes.accepted).toBe(true);
+      expect(bankruptRes.reason).toBe('recorded');
+      expect(bankruptRes.snapshot.totalCompletions).toBe(1);
+    } finally {
+      dbBankrupt.close();
+    }
+  });
 });

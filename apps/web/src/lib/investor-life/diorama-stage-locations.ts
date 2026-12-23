@@ -166,8 +166,8 @@ export function resolveEventEntryStageParams(params: {
 const HUB_STATIC_LOCATION = buildLookup<DioramaStageLocation>([
   ['school', 'growth_skill_cert'],
   ['office', 'career_first_job career_negotiate_raise career_pivot_corporate career_pivot_independent growth_open_arc'],
-  ['market_floor', 'career_side_hustle growth_study_finance growth_bold_bet'],
-  ['contract_office', 'assets_repay_debt assets_pension_plan assets_buy_home assets_sell_home assets_upgrade_jeonse assets_reverse_mortgage'],
+  ['market_floor', 'career_side_hustle growth_study_finance growth_bold_bet growth_leverage_bet'],
+  ['contract_office', 'assets_repay_debt assets_pension_plan assets_buy_home assets_yeonkkeul_home assets_sell_home assets_upgrade_jeonse assets_reverse_mortgage'],
   ['park_gym', 'growth_exercise_health'],
   ['cafe_street', 'rel_find_partner rel_date_partner rel_hangout_friend rel_meet_mentor'],
   ['banquet', 'rel_propose_marriage'],
@@ -175,7 +175,7 @@ const HUB_STATIC_LOCATION = buildLookup<DioramaStageLocation>([
 
 const HUB_STATIC_LIGHTING = buildLookup<DioramaLightingMode>([
   ['night_study', 'growth_skill_cert'],
-  ['screen_glow', 'career_side_hustle growth_study_finance growth_bold_bet assets_repay_debt assets_pension_plan assets_trim_budget growth_bio_clinic'],
+  ['screen_glow', 'career_side_hustle growth_study_finance growth_bold_bet growth_leverage_bet assets_repay_debt assets_pension_plan assets_trim_budget growth_bio_clinic'],
   ['warm_sunset', 'rel_find_partner rel_date_partner rel_propose_marriage rel_hangout_friend rel_care_child assets_move_rural assets_sell_home assets_reverse_mortgage'],
   ['cozy_lamp', 'career_rest career_retire_now growth_legacy_share rel_meet_mentor rel_care_mother rel_care_father rel_plan_child'],
 ]);

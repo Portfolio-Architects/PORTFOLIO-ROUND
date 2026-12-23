@@ -128,7 +128,7 @@ export function InvestorLifeChallengeComparison({
                 <span className="font-mono-num font-bold text-[var(--ink-primary)]">
                   {challenge.finalAge}
                 </span>
-                세 완주
+                {challenge.endReason === 'bankruptcy' ? '세 파산' : '세 완주'}
               </div>
             </div>
           </div>
@@ -189,7 +189,8 @@ export function InvestorLifeChallengeComparison({
                 </span>
               </div>
               <div className="mt-0.5 text-[12px] font-semibold text-[var(--ink-primary)] sm:text-[12.5px]">
-                <span className="font-mono-num font-bold">{myResult.finalAge}</span>세 완주
+                <span className="font-mono-num font-bold">{myResult.finalAge}</span>
+                {myResult.endReason === 'bankruptcy' ? '세 파산' : '세 완주'}
               </div>
             </div>
           </div>

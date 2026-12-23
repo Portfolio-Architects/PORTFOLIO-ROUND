@@ -28,8 +28,7 @@ export function InvestorLifeHud({
   const compactNetWorth = formatKrwMan(currentNetWorthMan, { compact: true });
 
   const drawerButtons: ReadonlyArray<{ id: DrawerTabId; label: string; mobileLabel: string }> = [
-    { id: 'assets', label: '자산 시장', mobileLabel: '자산' },
-    { id: 'relations', label: '관계', mobileLabel: '관계' },
+    { id: 'assets', label: '자산', mobileLabel: '자산' },
     { id: 'chronicle', label: '연대기', mobileLabel: '연대기' },
   ];
 
@@ -86,7 +85,7 @@ export function InvestorLifeHud({
       data-testid="il-hud"
       className="shrink-0 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-dio-wall)] px-2.5 py-1.5 sm:px-3.5 lg:px-6 lg:py-2"
     >
-      {/* Seamless Warm Stage Ribbon: Identity + Net Worth | 4 Hair-Meter Stats (Desktop & Landscape inline) | 3 Folio Tab Triggers */}
+      {/* Seamless Warm Stage Ribbon: Identity + Net Worth | 4 Hair-Meter Stats (Desktop & Landscape inline) | 2 Folio Tab Triggers */}
       <div className="flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-4">
         {/* Left: Name, Age (Stage), Year, Net Worth, Quiet Context */}
         <div className="flex min-w-0 items-baseline gap-x-1.5 sm:gap-x-2 lg:flex-1 lg:gap-3">
@@ -113,10 +112,13 @@ export function InvestorLifeHud({
           </span>
           <span
             data-testid="il-networth-display"
-            className={`shrink-0 tabular-num text-[12px] font-bold leading-none sm:text-[12.5px] lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-2.5 lg:text-sm ${
-              currentNetWorthMan < 0
-                ? 'text-[var(--semantic-pressure)]'
-                : 'text-[var(--ink-primary)]'
+            data-il-networth-danger={currentNetWorthMan <= -2000 ? 'true' : undefined}
+            className={`shrink-0 tabular-num text-[12px] leading-none sm:text-[12.5px] lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-2.5 lg:text-sm ${
+              currentNetWorthMan <= -2000
+                ? 'font-extrabold text-[var(--semantic-pressure)]'
+                : currentNetWorthMan < 0
+                  ? 'font-bold text-[var(--semantic-pressure)]'
+                  : 'font-bold text-[var(--ink-primary)]'
             }`}
           >
             <span className="lg:hidden">{compactNetWorth}</span>
@@ -135,7 +137,7 @@ export function InvestorLifeHud({
           {renderStatMeters(true)}
         </div>
 
-        {/* Right: 3 Quiet Sketchbook Folio Tab Triggers (Zero Boxy Toolbar Chrome) */}
+        {/* Right: 2 Quiet Sketchbook Folio Tab Triggers (Zero Boxy Toolbar Chrome) */}
         <div className="flex shrink-0 items-center gap-0.5 lg:border-l lg:border-[var(--il-dio-floor-line)] lg:pl-2.5">
           {drawerButtons.map((btn) => {
             const active = activeDrawer === btn.id;

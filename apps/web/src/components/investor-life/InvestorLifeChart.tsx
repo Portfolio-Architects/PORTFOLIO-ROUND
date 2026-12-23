@@ -498,19 +498,21 @@ export function InvestorLifeChart({ history, birthTierShortLabel }: InvestorLife
           })}
 
           {/* X-axis age labels */}
-          {chart.xTicks.map((tick) => (
-            <text
-              key={tick.idx}
-              x={tick.x}
-              y={chart.height - 10}
-              textAnchor="middle"
-              fontSize="11.5"
-              fill="var(--ink-muted)"
-              className="tabular-num"
-            >
-              {tick.age}세
-            </text>
-          ))}
+          <g>
+            {chart.xTicks.map((tick) => (
+              <text
+                key={tick.idx}
+                x={tick.x}
+                y={chart.height - 10}
+                textAnchor="middle"
+                fontSize="11.5"
+                fill="var(--ink-muted)"
+                className="tabular-num"
+              >
+                {tick.age}세
+              </text>
+            ))}
+          </g>
 
           {/* Hover/Touch/Keyboard vertical guideline */}
           {inspectedIdx !== null && history[inspectedIdx] && (

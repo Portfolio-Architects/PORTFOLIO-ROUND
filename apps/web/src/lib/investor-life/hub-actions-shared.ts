@@ -6,7 +6,9 @@ import type {
   EventChoiceEffect,
   HubActionView,
   HubAxisId,
+  HubCardRole,
   LifeSimState,
+  PortfolioAllocation,
   RelationshipRole,
 } from './types.js';
 
@@ -158,6 +160,132 @@ export function canAffordHomeHub(state: LifeSimState): {
     dsrAffordable;
 
   return { canBuy, priceMan, requiredDownMan, liquidAssetsMan };
+}
+
+export function canYeonkkeulHomeHub(state: LifeSimState): {
+  canYeonkkeul: boolean;
+  priceMan: number;
+  minDownMan: number;
+  liquidAssetsMan: number;
+} {
+  const homeCheck = canAffordHomeHub(state);
+  const minDownMan = cleanMan(homeCheck.priceMan * 0.15);
+  const canYeonkkeul =
+    state.age >= 24 &&
+    state.age < 58 &&
+    state.housing !== 'owner' &&
+    !homeCheck.canBuy &&
+    state.annualIncomeMan > 0 &&
+    homeCheck.liquidAssetsMan >= minDownMan;
+  return {
+    canYeonkkeul,
+    priceMan: homeCheck.priceMan,
+    minDownMan,
+    liquidAssetsMan: homeCheck.liquidAssetsMan,
+  };
+}
+
+const ATTACK_HUB_ACTION_IDS = new Set<string>([
+  'growth_leverage_bet',
+  'assets_yeonkkeul_home',
+  'growth_bold_bet',
+  'growth_open_arc',
+  'career_pivot_independent',
+  'career_side_hustle',
+]);
+
+const DEFENSE_HUB_ACTION_IDS = new Set<string>([
+  'assets_repay_debt',
+  'assets_sell_home',
+  'assets_trim_budget',
+  'assets_move_rural',
+  'career_rest',
+  'career_retire_now',
+  'growth_exercise_health',
+  'growth_legacy_share',
+  'rel_find_partner',
+  'rel_date_partner',
+  'rel_propose_marriage',
+  'rel_plan_child',
+  'rel_care_child',
+  'rel_hangout_friend',
+  'rel_meet_mentor',
+  'rel_care_mother',
+  'rel_care_father',
+]);
+
+export function getHubActionRole(actionId: string): HubCardRole {
+  if (ATTACK_HUB_ACTION_IDS.has(actionId)) return 'attack';
+  if (DEFENSE_HUB_ACTION_IDS.has(actionId) || actionId.startsWith('rel_')) return 'defense';
+  return 'steady';
+}
+
+/**
+ * Gently shifts portfolio allocation in response to the chosen 3-card hub role
+ * (attack -> deploys cash into risk/stocks, steady -> trims excess high-risk into core stocks,
+ * defense -> builds cash buffer) while strictly preserving 100% integer sum.
+ */
+export function deriveHubAutoAllocationShift(
+  current: PortfolioAllocation,
+  role: HubCardRole,
+  year: number,
+): PortfolioAllocation {
+  const next: PortfolioAllocation = {
+    cashPct: Math.max(0, Math.round(current.cashPct)),
+    krStockPct: Math.max(0, Math.round(current.krStockPct)),
+    usStockPct: Math.max(0, Math.round(current.usStockPct)),
+    highRiskPct: Math.max(0, Math.round(current.highRiskPct)),
+  };
+
+  if (role === 'attack') {
+    const takeCash = Math.min(10, next.cashPct);
+    next.cashPct -= takeCash;
+    if (year < 1975) {
+      next.krStockPct += takeCash;
+    } else {
+      const hrRoom = Math.max(0, 50 - next.highRiskPct);
+      const hrAdd = Math.min(Math.floor(takeCash / 2), hrRoom);
+      next.highRiskPct += hrAdd;
+      next.usStockPct += takeCash - hrAdd;
+      if (takeCash < 5 && next.highRiskPct < 45 && next.krStockPct >= 5) {
+        next.krStockPct -= 5;
+        next.highRiskPct += 5;
+      }
+    }
+    return next;
+  }
+
+  if (role === 'steady') {
+    if (next.highRiskPct > 20) {
+      const trim = Math.min(5, next.highRiskPct - 20);
+      next.highRiskPct -= trim;
+      if (year < 1975) {
+        next.krStockPct += trim;
+      } else {
+        next.usStockPct += trim;
+      }
+    } else if (next.cashPct > 55) {
+      const deploy = Math.min(5, next.cashPct - 55);
+      next.cashPct -= deploy;
+      if (year < 1975) {
+        next.krStockPct += deploy;
+      } else {
+        next.usStockPct += deploy;
+      }
+    }
+    return next;
+  }
+
+  // defense: shift up to 10%p into cash from highRisk -> krStock -> usStock
+  let remaining = Math.min(10, 100 - next.cashPct);
+  for (const key of ['highRiskPct', 'krStockPct', 'usStockPct'] as const) {
+    if (remaining <= 0) break;
+    const take = Math.min(next[key], remaining);
+    next[key] -= take;
+    next.cashPct += take;
+    remaining -= take;
+  }
+  return next;
 }
 
 export function nextPromotedTitle(career: CareerId, currentTitle: string, year: number): string {

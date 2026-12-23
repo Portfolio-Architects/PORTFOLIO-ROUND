@@ -1,12 +1,16 @@
 import { REGION_META } from './birth.js';
+import { getHubActionRole } from './hub-actions-shared.js';
 import { getRelationshipById } from './relationships.js';
 import { withParticle } from './story-immersion.js';
-import type { HubActionView, LifeSimState } from './types.js';
+import type { HubActionView, HubCardRole, LifeSimState } from './types.js';
 
 export type HubTileBadgeKind = 'work' | 'money' | 'rel' | 'rest';
 
 export interface CuratedHubTile {
   action: HubActionView;
+  role: HubCardRole;
+  roleLabel: string;
+  riskHint: string;
   shortTitle: string;
   shortSub: string;
   shortTag: string;
@@ -15,16 +19,83 @@ export interface CuratedHubTile {
   highlighted: boolean;
 }
 
+export const HUB_ROLE_LABELS: Readonly<Record<HubCardRole, string>> = {
+  attack: '공격',
+  steady: '축적',
+  defense: '방어',
+};
+
+function resolveHubRiskHint(action: HubActionView, role: HubCardRole, state: LifeSimState): string {
+  switch (action.id) {
+    case 'growth_leverage_bet':
+    case 'assets_yeonkkeul_home':
+      return '파산 주의';
+    case 'growth_bold_bet':
+      return '고위험 고수익';
+    case 'growth_open_arc':
+      return '큰 갈림길';
+    case 'career_pivot_independent':
+      return '독립 승부';
+    case 'career_side_hustle':
+      return '현금 보탬';
+    case 'assets_repay_debt':
+      return '부채 감소';
+    case 'assets_sell_home':
+      return '현금 확보';
+    case 'assets_trim_budget':
+    case 'assets_move_rural':
+      return '지출 절감';
+    case 'career_rest':
+    case 'growth_exercise_health':
+      return '체력 회복';
+    case 'career_retire_now':
+    case 'growth_legacy_share':
+      return '노후 여유';
+    case 'rel_propose_marriage':
+    case 'rel_plan_child':
+      return '가족 전환';
+    case 'career_first_job':
+    case 'career_negotiate_raise':
+    case 'career_pivot_corporate':
+      return '소득 성장';
+    case 'career_work_hard':
+      if (state.career === 'student' || state.career === 'infant') return '실력 축적';
+      if (state.career === 'retired') return '노후 활력';
+      return '소득 성장';
+    case 'assets_buy_home':
+    case 'assets_upgrade_jeonse':
+    case 'assets_move_independent':
+    case 'assets_move_seoul':
+      return '주거 기반';
+    case 'assets_reverse_mortgage':
+    case 'assets_pension_plan':
+      return state.year < 1988 ? '노후 대비' : '노후 현금';
+    case 'growth_study_finance':
+    case 'growth_skill_cert':
+      return '실력 축적';
+    case 'growth_bio_clinic':
+      return '수명 연장';
+    default:
+      if (action.axis === 'relations') return '인연 회복';
+      if (role === 'attack') return '고위험 고수익';
+      if (role === 'defense') return '현금 방어';
+      return '꾸준한 축적';
+  }
+}
+
 const FREE_COST_WORDS = ['무비용', '맨몸', '독학', '모임', '만남', '산책', '안부', '시간'] as const;
 
 function compactTagFromCost(action: HubActionView, highlighted: boolean): string {
   if (action.alreadyUsed) return '완료';
   if (action.disabled) return '대기';
-  if (action.id === 'assets_repay_debt') return '부채 감소';
+  if (action.id === 'assets_repay_debt') {
+    const repayAmt = action.costLabel?.trim().replace(/^부채\s*/, '');
+    return repayAmt && repayAmt.startsWith('-') ? repayAmt : '';
+  }
   if (action.id === 'growth_bio_clinic') return action.costLabel ?? '-2,400만';
   if (highlighted) return '열림';
   const raw = action.costLabel?.trim();
-  if (!raw) return action.id === 'career_side_hustle' ? '현금 +' : '';
+  if (!raw) return '';
   if (raw.startsWith('-')) return raw;
   if (raw.includes('소자본')) return '소자본';
   if (raw.includes('보증금') || raw.includes('이사')) return '소액';
@@ -38,11 +109,11 @@ const ACTION_CAT: Readonly<Record<string, readonly [HubTileBadgeKind, string]>> 
       [['work', '일'], 'career_work_hard career_first_job career_negotiate_raise career_pivot_corporate career_pivot_independent'],
       [['money', '돈'], 'career_side_hustle assets_repay_debt assets_trim_budget assets_reverse_mortgage assets_pension_plan'],
       [['rest', '휴식'], 'career_rest career_retire_now growth_legacy_share'],
-      [['money', '집'], 'assets_sell_home assets_buy_home assets_move_independent assets_upgrade_jeonse assets_move_seoul'],
+      [['money', '집'], 'assets_sell_home assets_buy_home assets_yeonkkeul_home assets_move_independent assets_upgrade_jeonse assets_move_seoul'],
       [['rest', '집'], 'assets_move_rural'],
       [['rel', '인연'], 'rel_date_partner rel_propose_marriage rel_plan_child rel_find_partner rel_care_child rel_hangout_friend rel_meet_mentor rel_care_mother rel_care_father'],
       [['rest', '건강'], 'growth_exercise_health growth_bio_clinic'],
-      [['money', '투자'], 'growth_study_finance growth_bold_bet'],
+      [['money', '투자'], 'growth_study_finance growth_bold_bet growth_leverage_bet'],
       [['work', '성장'], 'growth_skill_cert growth_open_arc'],
     ] as const
   ).flatMap(([cat, ids]) => ids.split(' ').map((id) => [id, cat] as const)),
@@ -222,6 +293,15 @@ function resolveTileCopy(action: HubActionView, state: LifeSimState): TileCopy {
         true,
       ];
 
+    case 'assets_yeonkkeul_home':
+      return [
+        year < 1975 ? '무리한 내 집 마련' : year < 2019 ? '최대 대출 집 매수' : '영끌 내 집 매수',
+        isRateShock
+          ? '높은 금리에도 최대 대출로 집값 반등을 노립니다'
+          : '자기자본이 부족해도 최대 대출로 집값 상승을 노립니다',
+        true,
+      ];
+
     case 'assets_move_independent':
       return [year < 1960 ? '독립 셋방 얻기' : age >= 28 ? '늦깎이 독립 시작' : '자취 독립 시작', '부모님 댁에서 나와 내 힘으로 살림을 시작합니다', true];
 
@@ -350,6 +430,13 @@ function resolveTileCopy(action: HubActionView, state: LifeSimState): TileCopy {
         ? ['고금리 틈새 승부', '금리 충격 속 싼 종목을 골라 승부를 겁니다']
         : ['집중 투자 승부', '분석한 종목에 과감한 수익을 노립니다'];
 
+    case 'growth_leverage_bet':
+      if (year < 1975) return ['빚내어 물량 매집', '큰 빚을 얹어 한 번에 큰 수익을 노립니다'];
+      if (year < 1998) return ['대출 종목 승부', '대출을 얹어 큰 수익을 노리지만 빗나가면 빚이 늡니다'];
+      if (isCrash) return ['폭락장 레버리지', '바닥 반등을 노리지만 실패 시 파산 위험이 큽니다'];
+      if (isBoom) return ['상승장 레버리지', '신용을 얹어 자산 체급을 단숨에 끌어올립니다'];
+      return ['신용 레버리지 승부', '맞추면 대도약, 빗나가면 파산 위험이 커집니다'];
+
     case 'growth_bio_clinic': {
       const bioStage = action.alreadyUsed ? Math.max(1, state.bioAugmentLevel) : state.bioAugmentLevel + 1;
       return [
@@ -383,6 +470,7 @@ function resolveTileCopy(action: HubActionView, state: LifeSimState): TileCopy {
 export function decorateHubActionTile(
   action: HubActionView,
   state: LifeSimState,
+  roleOverride?: HubCardRole,
 ): CuratedHubTile {
   const [shortTitle, shortSub, wantsHighlight] = resolveTileCopy(action, state);
   const [category, baseCatLabel] = ACTION_CAT[action.id] ?? DEFAULT_AXIS_CAT[action.axis];
@@ -390,9 +478,13 @@ export function decorateHubActionTile(
     action.id === 'career_work_hard' && (state.career === 'student' || state.career === 'infant')
       ? '공부'
       : baseCatLabel;
+  const role: HubCardRole = roleOverride ?? getHubActionRole(action.id);
   const highlighted = Boolean(wantsHighlight) && !action.disabled && !action.alreadyUsed;
   return {
     action,
+    role,
+    roleLabel: HUB_ROLE_LABELS[role],
+    riskHint: resolveHubRiskHint(action, role, state),
     shortTitle,
     shortSub,
     shortTag: compactTagFromCost(action, highlighted),

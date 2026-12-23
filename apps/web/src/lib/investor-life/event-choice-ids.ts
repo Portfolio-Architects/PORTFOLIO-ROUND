@@ -297,7 +297,7 @@ export const BASE_EVENT_CHOICE_IDS: Readonly<Record<string, readonly string[]>> 
   'crisis_gfc_step2': ['gfc2_keep_monthly_dca', 'gfc2_paydown_loan_first', 'gfc2_exchange_dollar_profit', 'gfc2_focus_day_job_rest'],
   'crisis_covid_step2': ['covid2_rebalance_calm', 'covid2_add_us_tech', 'covid2_upgrade_home_space', 'covid2_build_remote_skill'],
   'crisis_2022_rate_step2': ['rate2_switch_fixed_repay', 'rate2_park_high_deposit', 'rate2_accumulate_us_index', 'rate2_cut_fixed_spending'],
-  'crisis_bankruptcy_rehab': ['rehab_court_restructure', 'rehab_sell_assets_negotiate', 'rehab_austere_double_work', 'rehab_family_help_restart'],
+  'crisis_bankruptcy_rehab': ['rehab_court_restructure', 'rehab_austere_double_work', 'rehab_declare_bankruptcy'],
   'crisis_bankruptcy_rehab_2': ['rehab2_public_relief', 'rehab2_downsize_region', 'rehab2_cash_only_life'],
   'crisis_career_burnout_step2': ['burn2_shift_light_role', 'burn2_sabbatical_reset', 'burn2_manage_with_clinic'],
   'crisis_senior_crash_step2': ['s_crash2_cut_withdrawal', 's_crash2_part_time_bridge', 's_crash2_cash_buffer_lock'],

@@ -52,6 +52,7 @@ function hasHumanStructuralPivot(eff: EventChoiceEffect): boolean {
       eff.bioAugmentDelta ||
       eff.enableReverseMortgage ||
       eff.triggerPassing ||
+      eff.triggerBankruptcy ||
       eff.scheduleEvent ||
       eff.chainNextEventId,
   );
@@ -206,7 +207,10 @@ export function auditHumanCommonSenseDilemma(
         suc,
         isStochastic,
         scores,
-        pivot: hasHumanStructuralPivot(prev) || hasHumanStructuralPivot(suc),
+        pivot:
+          hasHumanStructuralPivot(prev) ||
+          hasHumanStructuralPivot(suc) ||
+          hasHumanStructuralPivot(fail),
         hasAllocOrInvest: Boolean(
           prev.setAllocation ||
             (prev.krStockDeltaMan ?? 0) !== 0 ||

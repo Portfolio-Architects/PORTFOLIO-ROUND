@@ -165,6 +165,8 @@ export type TurnMode = 'childhood_scene' | 'hub' | 'event';
 
 export type HubAxisId = 'career' | 'assets' | 'relations' | 'growth';
 
+export type HubCardRole = 'attack' | 'steady' | 'defense';
+
 export type RelationshipRole = 'mother' | 'father' | 'friend' | 'mentor' | 'partner' | 'child';
 
 export type RelationshipStatus = 'active' | 'estranged' | 'passed' | 'not_met';
@@ -331,6 +333,8 @@ export interface EventChoiceEffect {
   triggerCyberTranscendence?: boolean;
   /** Fatal crisis branch failure or voluntary natural closure */
   triggerPassing?: 'natural_passing' | 'health_passing' | 'crisis_passing';
+  /** Immediately terminates the run with a bankruptcy ending */
+  triggerBankruptcy?: boolean;
   /** Activates reverse mortgage annual cashflow for senior homeowners */
   enableReverseMortgage?: boolean;
   /** Immediately chains to another event in the SAME calendar year (delayYears = 0) */
@@ -501,7 +505,8 @@ export type LifeEndReason =
   | 'health_passing'
   | 'crisis_passing'
   | 'cyber_transcendence'
-  | 'retirement_60';
+  | 'retirement_60'
+  | 'bankruptcy';
 
 export interface EndingDefinition {
   id: EndingId;

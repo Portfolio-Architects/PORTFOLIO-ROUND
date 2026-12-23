@@ -1,6 +1,8 @@
 import { resolveCareerOrAssetsHubAction } from './hub-actions-career-assets.js';
 import { resolveRelationsOrGrowthHubAction } from './hub-actions-relations-growth.js';
 import {
+  deriveHubAutoAllocationShift,
+  getHubActionRole,
   HUB_AXIS_LIST,
   HUB_PENSION_CAP_MAN,
   type HubActionResolution,
@@ -11,7 +13,9 @@ import { getAvailableHubActions } from './hub-actions-views.js';
 import type { LifeSimState } from './types.js';
 
 export {
+  deriveHubAutoAllocationShift,
   getAvailableHubActions,
+  getHubActionRole,
   HUB_AXIS_LIST,
   HUB_PENSION_CAP_MAN,
   type HubActionResolution,

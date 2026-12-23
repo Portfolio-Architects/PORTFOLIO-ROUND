@@ -387,10 +387,10 @@ export function deriveEventMemoryLine(
 }
 
 const BEAT_TRIGGER_PREFIX_RE =
-  /^(?:arc_(?:(?:startup|global|corporate|leverage|side)_s4|(?:realestate|family|div|pivot|val)_s3)_|crisis_)/;
+  /^(?:arc_(?:(?:startup|global|corporate|leverage|side)_s4|(?:realestate|family|div|pivot|val)_s3)_)/;
 
 const BEAT_TRIGGER_EVENT_IDS = new Set<string>(
-  'career_23_first_job_branch life_29_marriage_decision life_40_midlife_divorce_crossroad life_40_critical_hospitalization life_60_retirement_crossroad market_margin_call_crisis market_fire_10eok_offer senior_65_twilight_divorce_jolhon cyber_2056_longevity_clinic'.split(
+  'crisis_bankruptcy_rehab life_60_retirement_crossroad market_fire_10eok_offer'.split(
     ' ',
   ),
 );
@@ -413,13 +413,18 @@ export function buildResultBeatIfMajor(
   if (prevEvId.startsWith('hub_') || prevEvId === 'time_advance') return null;
 
   const isSameYearCrisis =
-    tr.yearsElapsed === 0 && nextState.turnMode === 'event' && nextState.currentEvent !== null;
+    tr.yearsElapsed === 0 &&
+    nextState.turnMode === 'event' &&
+    nextState.currentEvent !== null &&
+    (nextState.currentEvent.id === 'crisis_bankruptcy_rehab' ||
+      (Boolean(nextState.currentEvent.isCrisisSubStep) &&
+        (nextState.currentEvent.priority ?? 0) >= 100));
   const isMajorEvent =
     BEAT_TRIGGER_EVENT_IDS.has(prevEvId) || BEAT_TRIGGER_PREFIX_RE.test(prevEvId);
   const choiceDelta = tr.choiceNetWorthDeltaMan ?? tr.netWorthDeltaMan;
   const isBigNetWorthSwing =
     prevState.age >= 20 &&
-    (Math.abs(choiceDelta) >= 4500 || Math.abs(tr.netWorthDeltaMan) >= 14000);
+    (Math.abs(choiceDelta) >= 10000 || Math.abs(tr.netWorthDeltaMan) >= 16000);
   const isBioUpgrade = nextState.bioAugmentLevel > prevState.bioAugmentLevel;
   const isHomeChange = prevState.housing !== 'owner' && nextState.housing === 'owner';
 

@@ -1,6 +1,12 @@
 import { nextRandom } from './birth.js';
 import { buildTurnTransitionSummary, recordLedgerStep } from './cumulative-ledger.js';
-import { HUB_AXIS_LIST, HUB_PENSION_CAP_MAN, resolveHubAction } from './hub-actions.js';
+import {
+  deriveHubAutoAllocationShift,
+  getHubActionRole,
+  HUB_AXIS_LIST,
+  HUB_PENSION_CAP_MAN,
+  resolveHubAction,
+} from './hub-actions.js';
 import {
   activateRelationshipMember,
   syncRelationshipsWithState,
@@ -16,6 +22,7 @@ import { applyChoiceEffect } from './engine-core-effect.js';
 import {
   ACTIONS_PER_PERIOD,
   applyAppearanceAndSnapshots,
+  BANKRUPTCY_NET_WORTH_MAN,
   buildActiveLifeResult,
   buildAdvanceOutcomeText,
   buildAppearanceFeedEntry,
@@ -24,6 +31,8 @@ import {
   computeNetWorthMan,
   getActiveLifeEvents,
   getDefaultTimeStepYears,
+  hasAtLeastThreeVisibleChoices,
+  normalizeAllocation,
   prependLifeFeed,
   syncCurrentAgeHistoryPoint,
   withUpdatedSnapshots,
@@ -35,7 +44,8 @@ import {
 } from './engine-core-selection.js';
 import { runCalendarYearsLoop } from './engine-core-settle.js';
 
-export { HUB_AXIS_LIST, HUB_PENSION_CAP_MAN };
+export { deriveChoiceRiskTag, type EventChoiceRiskBucket, type EventChoiceRiskTag, type EventChoiceRiskTone } from './choice-tags.js';
+export { deriveHubAutoAllocationShift, getHubActionRole, HUB_AXIS_LIST, HUB_PENSION_CAP_MAN };
 export { resolveYearlyChoice } from './engine-core-choice.js';
 export {
   ACTIONS_PER_PERIOD,
@@ -46,6 +56,8 @@ export {
   DEFAULT_ALLOCATION,
   getActiveLifeEvents,
   getActiveTuningConfig,
+  getAdultEventTimeStepYears,
+  getAllEligibleChoices,
   getAllowedTimeSteps,
   getDefaultTimeStepYears,
   getRuntimeGeneratedEventsOverride,
@@ -96,11 +108,25 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
   if (!resolved) return state;
 
   const netWorthBefore = computeNetWorthMan(state);
-  const { nextState: afterRaw, statDeltas } = applyChoiceEffect(
+  const { nextState: afterChoiceRaw, statDeltas } = applyChoiceEffect(
     { ...state, rngState: resolved.nextRngState },
     resolved.effect,
     resolved.eventCategory,
   );
+
+  // Gently align target portfolio allocation to the chosen 3-card role without disturbing action cash accounting
+  let afterRaw = afterChoiceRaw;
+  if (!resolved.effect.setAllocation) {
+    const role = getHubActionRole(actionId);
+    const shiftedAlloc = normalizeAllocation(
+      deriveHubAutoAllocationShift(afterChoiceRaw.allocation, role, afterChoiceRaw.year),
+      afterChoiceRaw.allocation,
+    );
+    afterRaw = {
+      ...afterChoiceRaw,
+      allocation: shiftedAlloc,
+    };
+  }
 
   let nextRelationships = afterRaw.relationships;
   if (resolved.activateRelation) {
@@ -232,6 +258,41 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
     lifeFeed: prependLifeFeed(afterRaw.lifeFeed, hubFeedEntries),
   };
 
+  // Immediate bankruptcy threshold check after high-risk Hub action (e.g. leverage loss or yeonkkeul)
+  if (netWorthAfter <= BANKRUPTCY_NET_WORTH_MAN) {
+    const alreadyUsedCliff = nextState.seenEventIds.includes('crisis_bankruptcy_rehab');
+    if (!alreadyUsedCliff) {
+      const rehabEv = getActiveLifeEvents().find((ev) => ev.id === 'crisis_bankruptcy_rehab');
+      if (rehabEv && hasAtLeastThreeVisibleChoices(rehabEv, nextState, nextState.currentMarket)) {
+        return withUpdatedSnapshots({
+          ...nextState,
+          pendingBankruptcyRehab: true,
+          turnMode: 'event',
+          currentEvent: rehabEv,
+          actionsRemaining: 0,
+          hubPeriodsCompleted: (state.hubPeriodsCompleted ?? 0) + 1,
+          cyclesSinceLastEvent: 0,
+        });
+      }
+    }
+    const bankruptFlags = nextState.flags.includes('bankrupted')
+      ? nextState.flags
+      : [...nextState.flags, 'bankrupted'];
+    const finalState: LifeSimState = withUpdatedSnapshots({
+      ...nextState,
+      flags: bankruptFlags,
+      pendingBankruptcyRehab: false,
+      phase: 'ended',
+      turnMode: 'event',
+      currentEvent: null,
+      endReason: 'bankruptcy',
+    });
+    return {
+      ...finalState,
+      result: buildActiveLifeResult(finalState, 'bankruptcy'),
+    };
+  }
+
   // Optional direct crossroad trigger (e.g. proposing marriage or igniting startup/arc from Hub)
   if (resolved.triggerEventId && canTriggerHubEvent(nextState, resolved.triggerEventId)) {
     const triggered = getActiveLifeEvents().find((ev) => ev.id === resolved.triggerEventId);
@@ -250,10 +311,10 @@ export function performHubAction(state: LifeSimState, actionId: string): LifeSim
 }
 
 /**
- * Advances adult time by 1~3 years (ages 20~49) or 4~5 years (ages 50+), settling every single
- * calendar year's real market returns, cashflows, housing, relationships, and mortality rolls.
+ * Advances adult time by 1~2 years (ages 20~59) or 5~7 years (ages 60+), settling every single
+ * calendar year's real market returns, cashflows, housing, relationships, bankruptcy, and mortality rolls.
  * Automatically stops early if a critical historical crisis, scheduled multi-chapter arc,
- * bankruptcy rehab, age-60 retirement crossroad, or mortality crisis occurs.
+ * bankruptcy cliff, age-60 retirement crossroad, or mortality crisis occurs.
  */
 export function advanceLifeYears(state: LifeSimState, requestedYears?: number): LifeSimState {
   if (state.phase !== 'playing' || state.turnMode !== 'hub' || state.age < 20) {
@@ -266,7 +327,7 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
       ? requestedYears
       : defaultStep;
   const stepYears =
-    state.age < 50 ? clamp(Math.round(rawStep), 1, 3) : clamp(Math.round(rawStep), 1, 5);
+    state.age < 60 ? clamp(Math.round(rawStep), 1, 3) : clamp(Math.round(rawStep), 1, 7);
 
   const netWorthBefore = computeNetWorthMan(state);
   const statsBefore = { ...state.stats };
@@ -466,13 +527,24 @@ export function advanceLifeYears(state: LifeSimState, requestedYears?: number): 
     };
   }
 
-  // Tight alternating rhythm: 1 core hub action <-> 1 narrative dilemma event (~78-80% immediate pop, guaranteed after 1 quiet hub)
+  // Hub-led cadence (~65% Hub : ~35% Major Events): 2~3 consecutive Hub turns before popping a weighty event
   const hasUnseen = hasAnyUnseenEventAt(settledState, workingMarket);
   if (hasUnseen) {
     const popStep = nextRandom(settledState.rngState);
     const nextRng = popStep.nextState;
-    const mustPop = settledState.cyclesSinceLastEvent >= 1;
-    const popChance = workingState.age < 50 ? 0.78 : 0.8;
+    const isSenior = settledState.age >= 60;
+    const mustPop = isSenior
+      ? settledState.cyclesSinceLastEvent >= 4
+      : settledState.cyclesSinceLastEvent >= 3;
+    const popChance = isSenior
+      ? settledState.cyclesSinceLastEvent >= 3
+        ? 0.35
+        : 0
+      : settledState.cyclesSinceLastEvent === 0
+        ? 0
+        : settledState.cyclesSinceLastEvent === 1
+          ? 0.04
+          : 0.16;
     if (mustPop || popStep.value < popChance) {
       const picked = selectNextEvent(settledState, workingMarket, nextRng);
       return {

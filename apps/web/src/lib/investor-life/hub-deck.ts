@@ -1,17 +1,87 @@
-import { getAvailableHubActions } from './engine-core.js';
+import { computeNetWorthMan, getAvailableHubActions } from './engine-core.js';
 import {
   decorateHubActionTile,
+  HUB_ROLE_LABELS,
   type CuratedHubTile,
   type HubTileBadgeKind,
 } from './hub-deck-decorations.js';
-import type { HubActionView, LifeSimState } from './types.js';
+import type { HubActionView, HubCardRole, LifeSimState } from './types.js';
 
-export { decorateHubActionTile, type CuratedHubTile, type HubTileBadgeKind };
+export {
+  decorateHubActionTile,
+  HUB_ROLE_LABELS,
+  type CuratedHubTile,
+  type HubTileBadgeKind,
+};
+
+export interface HubMarketPulse {
+  regimeLabel: string;
+  tone: 'benefit' | 'pressure' | 'neutral';
+  rateLabel: string;
+  rateValue: string;
+  housingLabel: string;
+  housingValue: string;
+  detail: string;
+  dangerWarning: string | null;
+}
 
 export interface CuratedHubDeck {
   primaryTiles: CuratedHubTile[];
   overflowActions: HubActionView[];
   relationActions: HubActionView[];
+}
+
+export function buildHubMarketPulseLine(state: LifeSimState): HubMarketPulse {
+  const { year, currentMarket } = state;
+  const preModern = year < 1975;
+  let regimeLabel: string;
+  let tone: HubMarketPulse['tone'];
+  switch (currentMarket.regime) {
+    case 'crash':
+      regimeLabel = preModern ? '경기 침체' : '폭락장';
+      tone = 'pressure';
+      break;
+    case 'rate_shock':
+      regimeLabel = preModern ? '고금리 압박' : '금리 쇼크';
+      tone = 'pressure';
+      break;
+    case 'expansion':
+      regimeLabel = preModern ? '경기 활황' : '호황장';
+      tone = 'benefit';
+      break;
+    case 'correction':
+      regimeLabel = preModern ? '숨 고르기' : '조정장';
+      tone = 'neutral';
+      break;
+    default:
+      regimeLabel = preModern ? '잔잔한 경기' : '보합장';
+      tone = 'neutral';
+      break;
+  }
+
+  const rateLabel = year < 1956 ? '이자율' : '금리';
+  const rateValue = `${currentMarket.loanRatePct.toFixed(1)}%`;
+  const housingLabel = year < 1956 ? '집과 땅' : '집값';
+  const roundedHousing = Math.round(currentMarket.housingPct);
+  const housingValue = `${roundedHousing > 0 ? '+' : ''}${roundedHousing}%`;
+  const netWorthMan = computeNetWorthMan(state);
+  const dangerWarning =
+    netWorthMan <= -3500
+      ? '파산 직전 경고'
+      : netWorthMan <= -1500
+        ? '파산 위험선 근접'
+        : null;
+
+  return {
+    regimeLabel,
+    tone,
+    rateLabel,
+    rateValue,
+    housingLabel,
+    housingValue,
+    detail: `${rateLabel} ${rateValue} / ${housingLabel} ${housingValue}`,
+    dangerWarning,
+  };
 }
 
 function hashDeckSlot(seed: number, age: number, slot: number): number {
@@ -22,6 +92,23 @@ function hashDeckSlot(seed: number, age: number, slot: number): number {
   return h >>> 0;
 }
 
+const ROLE_SLOTS: readonly HubCardRole[] = ['attack', 'steady', 'defense'] as const;
+
+const REL_ACTION_TO_MEMBER_ID: Readonly<Record<string, string>> = {
+  rel_date_partner: 'partner',
+  rel_care_child: 'child',
+  rel_hangout_friend: 'friend',
+  rel_meet_mentor: 'mentor',
+  rel_care_mother: 'mother',
+  rel_care_father: 'father',
+};
+
+/**
+ * Curates an intentional 3-card risk-reward Hub deck:
+ * - Slot 0 (`attack`): High-risk wealth/leverage/betting or bold pivot
+ * - Slot 1 (`steady`): Income growth, housing/bio milestones, finance/skill compounding
+ * - Slot 2 (`defense`): Debt payoff, cash preservation, health/rest, family/relationships
+ */
 export function buildCuratedHubDeck(state: LifeSimState): CuratedHubDeck {
   const allActions = getAvailableHubActions(state);
   const relationActions = allActions.filter((a) => a.axis === 'relations');
@@ -37,217 +124,243 @@ export function buildCuratedHubDeck(state: LifeSimState): CuratedHubDeck {
     : [];
   const recentSet = new Set<string>(recentIds);
   const period = Math.max(0, Math.floor(state.hubPeriodsCompleted ?? 0));
-
-  const pickedIds = new Set<string>();
-  const primaryActions: HubActionView[] = [];
   const seed = state.profile.seed;
   const age = state.age;
-  // Monotonic rotation step: tracks hubPeriodsCompleted during normal play, falling back to adult age delta for legacy/synthetic probes
   const cycleStep = period > 0 ? period : Math.max(0, age - 20);
+  const netWorthMan = computeNetWorthMan(state);
+  const totalDebtMan = state.otherDebtMan + state.mortgageDebtMan;
 
-  const take = (id: string | undefined, allowRecent = false): boolean => {
+  const pickedIds = new Set<string>();
+  const pickedEntries: Array<{ action: HubActionView; role: HubCardRole }> = [];
+
+  const take = (id: string | undefined, role: HubCardRole, allowRecent = false): boolean => {
     if (!id || pickedIds.has(id)) return false;
     if (!allowRecent && recentSet.has(id)) return false;
     const found = enabledMap.get(id);
     if (!found) return false;
     pickedIds.add(id);
-    primaryActions.push(found);
+    pickedEntries.push({ action: found, role });
     return true;
   };
 
-  const takeFirst = (ids: readonly string[]): boolean => {
-    for (const id of ids) {
-      if (take(id)) return true;
-    }
-    return false;
-  };
-
-  const takeRotated = (ids: readonly string[], slot: number): boolean => {
+  const takeRotated = (
+    ids: readonly string[],
+    role: HubCardRole,
+    slot: number,
+    allowRecent = false,
+  ): boolean => {
     const candidates = ids.filter(
-      (id) => !pickedIds.has(id) && !recentSet.has(id) && enabledMap.has(id),
+      (id) => !pickedIds.has(id) && (allowRecent || !recentSet.has(id)) && enabledMap.has(id),
     );
     if (candidates.length === 0) return false;
     const idx = (hashDeckSlot(seed, slot, 0) + cycleStep) % candidates.length;
-    return take(candidates[idx]);
+    return take(candidates[idx], role, allowRecent);
   };
 
-  // Slot 1: Core Work / Career (periodic promotion, never permanently glued)
-  const promoteFirstJob = enabledMap.has('career_first_job') && period % 2 === 0;
-  const promoteCorpJump =
-    enabledMap.has('career_pivot_corporate') &&
-    (state.flags.includes('job_hopper') ? period % 4 === 0 : period % 3 === 0);
-  if (!(promoteFirstJob && take('career_first_job'))) {
-    if (!(promoteCorpJump && take('career_pivot_corporate'))) {
-      if (
-        !takeRotated(
-          [
-            'career_negotiate_raise',
-            'career_work_hard',
-            'career_pivot_independent',
-            'career_retire_now',
-          ],
-          1,
-        )
-      ) {
-        takeRotated(['career_pivot_corporate', 'career_first_job'], 12);
+  // =========================================================================
+  // Slot 1 (index 0): ATTACK — Leverage, Yeonkkeul, Concentrated Bet, Bold Pivot
+  // =========================================================================
+  const attackPriorityPool = [
+    'growth_leverage_bet',
+    'assets_yeonkkeul_home',
+    'growth_bold_bet',
+    'growth_open_arc',
+    'career_pivot_independent',
+    'career_side_hustle',
+  ] as const;
+  const promoteYeonkkeul =
+    enabledMap.has('assets_yeonkkeul_home') && cycleStep % 2 === 1;
+  const promoteLeverage =
+    enabledMap.has('growth_leverage_bet') &&
+    (cycleStep % 3 === 0 || (!enabledMap.has('growth_bold_bet') && cycleStep % 2 === 0));
+  const promoteBoldBet =
+    enabledMap.has('growth_bold_bet') && cycleStep % 3 === 1;
+
+  const pickedAttack =
+    (promoteYeonkkeul && take('assets_yeonkkeul_home', 'attack')) ||
+    (promoteLeverage && take('growth_leverage_bet', 'attack')) ||
+    (promoteBoldBet && take('growth_bold_bet', 'attack')) ||
+    takeRotated(attackPriorityPool, 'attack', 10) ||
+    takeRotated(attackPriorityPool, 'attack', 11, true);
+
+  if (!pickedAttack) {
+    takeRotated(['career_negotiate_raise', 'career_work_hard', 'growth_study_finance'], 'attack', 12, true);
+  }
+
+  // =========================================================================
+  // Slot 2 (index 1): STEADY — Income, Housing/Bio Milestones, Compounding Skills
+  // =========================================================================
+  const steadyMilestones = [
+    'career_first_job',
+    'growth_bio_clinic',
+    'assets_buy_home',
+    'assets_reverse_mortgage',
+    'career_pivot_corporate',
+    'assets_upgrade_jeonse',
+    'assets_move_independent',
+  ] as const;
+  const steadyCorePool = [
+    'career_work_hard',
+    'career_negotiate_raise',
+    'growth_study_finance',
+    'growth_skill_cert',
+    'assets_pension_plan',
+    'assets_move_seoul',
+  ] as const;
+
+  const availableMilestones = steadyMilestones.filter(
+    (id) =>
+      !pickedIds.has(id) &&
+      !recentSet.has(id) &&
+      enabledMap.has(id) &&
+      !(id === 'assets_buy_home' && period > 0 && cycleStep % 3 !== 0) &&
+      !(id === 'growth_bio_clinic' && cycleStep % 3 === 2),
+  );
+  const promoteBioClinic =
+    enabledMap.has('growth_bio_clinic') &&
+    !recentSet.has('growth_bio_clinic') &&
+    cycleStep % 3 !== 2;
+  const promoteFirstJob = enabledMap.has('career_first_job');
+  const promoteBuyHome =
+    enabledMap.has('assets_buy_home') &&
+    !recentSet.has('assets_buy_home') &&
+    (period === 0 || cycleStep % 3 === 0);
+  const promoteSteadyMilestone =
+    availableMilestones.length > 0 &&
+    (period === 0 || promoteFirstJob || promoteBioClinic || cycleStep % 2 === 0);
+
+  const pickedSteady =
+    (promoteBioClinic && take('growth_bio_clinic', 'steady')) ||
+    (promoteFirstJob && take('career_first_job', 'steady')) ||
+    (promoteBuyHome && take('assets_buy_home', 'steady')) ||
+    (promoteSteadyMilestone && takeRotated(availableMilestones, 'steady', 20)) ||
+    takeRotated(steadyCorePool, 'steady', 21) ||
+    takeRotated(steadyMilestones, 'steady', 22, true) ||
+    takeRotated(steadyCorePool, 'steady', 23, true);
+
+  if (!pickedSteady) {
+    takeRotated(['career_side_hustle', 'assets_trim_budget', 'growth_legacy_share'], 'steady', 24, true);
+  }
+
+  // =========================================================================
+  // Slot 3 (index 2): DEFENSE — Debt Payoff, Home Cash-Out, Health, Relationships
+  // =========================================================================
+  const severeBankruptcyDanger = netWorthMan <= -1500;
+  const moderateDebtPressure =
+    !severeBankruptcyDanger &&
+    (state.otherDebtMan >= 2000 ||
+      (totalDebtMan >= 10000 &&
+        (state.currentMarket.regime === 'rate_shock' || state.currentMarket.loanRatePct >= 7.5)));
+  const debtDanger =
+    severeBankruptcyDanger || (moderateDebtPressure && (period === 0 || cycleStep % 3 !== 2));
+  const isVitalLow = state.stats.health < 48 || state.stats.happiness < 42;
+  const vitalStrained = isVitalLow && cycleStep % 3 !== 2;
+  const defenseEmergencyDebt = ['assets_repay_debt', 'assets_sell_home', 'assets_trim_budget'] as const;
+  const defenseHealthPool = ['growth_exercise_health', 'career_rest'] as const;
+  const defenseRelMilestones = ['rel_propose_marriage', 'rel_plan_child'] as const;
+  const defenseFinancePool = [
+    'assets_repay_debt',
+    'assets_trim_budget',
+    'assets_sell_home',
+    'assets_move_rural',
+    'career_retire_now',
+    'growth_legacy_share',
+  ] as const;
+  const defenseRelPool = [
+    'rel_find_partner',
+    'rel_date_partner',
+    'rel_care_child',
+    'rel_meet_mentor',
+    'rel_hangout_friend',
+    'rel_care_mother',
+    'rel_care_father',
+  ] as const;
+
+  // Active relationship candidates: 1-by-1 rotation + estranged reminder (gap >= 8 years)
+  const relCandidates = defenseRelPool.filter(
+    (id) => !pickedIds.has(id) && !recentSet.has(id) && enabledMap.has(id),
+  );
+  const takeRotatedRelation = (): boolean => {
+    if (relCandidates.length === 0) return false;
+    const relTurnIdx = Math.floor(cycleStep / 3);
+    const idx = (hashDeckSlot(seed, 39, 0) + relTurnIdx) % relCandidates.length;
+    return take(relCandidates[idx], 'defense');
+  };
+  const takeEstrangedRelation = (): boolean => {
+    if (relCandidates.length === 0) return false;
+    let bestId: string | undefined;
+    let bestGap = 7;
+    for (const id of relCandidates) {
+      const memberId = REL_ACTION_TO_MEMBER_ID[id];
+      const member = memberId ? state.relationships.find((m) => m.id === memberId) : undefined;
+      if (!member) continue;
+      const lastAge = member.lastInteractedAge ?? member.metAge;
+      const gap = Math.max(0, age - lastAge);
+      if (gap > bestGap) {
+        bestGap = gap;
+        bestId = id;
       }
     }
-  }
+    return bestId ? take(bestId, 'defense') : false;
+  };
 
-  // Slot 2: Growth / Side Hustle / Challenge (arc prompt rotates on 3-period cadence)
-  const promoteOpenArc = enabledMap.has('growth_open_arc') && period % 3 === 0;
-  if (!(promoteOpenArc && take('growth_open_arc'))) {
-    if (
-      !takeRotated(
-        [
-          'growth_skill_cert',
-          'career_side_hustle',
-          'career_work_hard',
-          'career_negotiate_raise',
-        ],
-        2,
-      )
-    ) {
-      take('growth_open_arc');
-    }
-  }
-
-  // Slot 3: Housing / Debt Milestone (rotates across eligible milestones and yields on cooldown turns)
-  const housingOpportunities = [
-    'assets_buy_home',
-    'assets_repay_debt',
-    'assets_move_independent',
-    'assets_upgrade_jeonse',
-    'assets_reverse_mortgage',
-  ].filter((id) => !pickedIds.has(id) && !recentSet.has(id) && enabledMap.has(id));
-  const shouldPromoteHousing =
-    housingOpportunities.length >= 2
-      ? period % 3 !== 2
-      : housingOpportunities.length === 1 && period % 3 === 0;
-  const promotedHousingId = shouldPromoteHousing
-    ? housingOpportunities[period % housingOpportunities.length]
-    : undefined;
-  if (!take(promotedHousingId)) {
-    if (
-      !takeRotated(
-        [
-          'assets_move_seoul',
-          'assets_move_rural',
-          'assets_trim_budget',
-          'assets_sell_home',
-          'assets_pension_plan',
-          'growth_bold_bet',
-          'career_side_hustle',
-        ],
-        3,
-      )
-    ) {
-      takeRotated(housingOpportunities, 32);
-    }
-  }
-
-  // Slot 4: Invest / Retirement Capital (true cyclic 4-way cadence across investment & capital tools)
-  const slot4Cadence = (cycleStep + (hashDeckSlot(seed, 4, 0) % 4)) % 4;
-  const tookSlot4Tier1 =
-    (slot4Cadence === 0 && take('growth_bold_bet')) ||
-    (slot4Cadence === 1 && state.annualPensionMan < 600 && take('assets_pension_plan')) ||
-    (slot4Cadence === 2 && take('growth_study_finance')) ||
-    (slot4Cadence === 3 && take('assets_trim_budget'));
-  if (!tookSlot4Tier1) {
+  const pickedDefense =
+    (debtDanger &&
+      (take('assets_repay_debt', 'defense') ||
+        (netWorthMan <= -1500 && take('assets_sell_home', 'defense')) ||
+        take('assets_trim_budget', 'defense') ||
+        take('assets_repay_debt', 'defense', true))) ||
+    (vitalStrained &&
+      (takeRotated(defenseHealthPool, 'defense', 30) ||
+        takeRotated(defenseHealthPool, 'defense', 31, true))) ||
+    ((period === 0 || cycleStep % 3 === 0) && takeRotated(defenseRelMilestones, 'defense', 32)) ||
+    (cycleStep % 3 === 0 && takeRotated(defenseFinancePool, 'defense', 33)) ||
+    (cycleStep % 3 === 1 && takeRotatedRelation()) ||
+    (cycleStep % 3 === 2 &&
+      (takeEstrangedRelation() ||
+        (isVitalLow
+          ? takeRotatedRelation() || takeRotated(defenseFinancePool, 'defense', 34)
+          : takeRotated(defenseHealthPool, 'defense', 34) || takeRotatedRelation()))) ||
+    takeRotatedRelation() ||
+    takeRotated([...defenseFinancePool, ...defenseHealthPool, ...defenseRelPool], 'defense', 35) ||
     takeRotated(
-      [
-        'growth_study_finance',
-        'growth_bold_bet',
-        'assets_pension_plan',
-        'assets_trim_budget',
-        'assets_sell_home',
-        'assets_repay_debt',
-        'growth_skill_cert',
-      ],
-      41,
+      [...defenseEmergencyDebt, ...defenseHealthPool, ...defenseRelMilestones, ...defenseRelPool],
+      'defense',
+      36,
+      true,
+    );
+
+  if (!pickedDefense) {
+    takeRotated(
+      ['career_rest', 'growth_exercise_health', 'assets_trim_budget', 'growth_legacy_share'],
+      'defense',
+      37,
+      true,
     );
   }
 
-  // Slot 5: Relationships (milestone proposals on 3-period cadence; cyclic rotation prevents any neglected relation from pinning Slot 5)
-  const promoteRelMilestone = period % 3 === 0;
-  if (!(promoteRelMilestone && takeFirst(['rel_propose_marriage', 'rel_plan_child']))) {
-    const relPoolIds = [
-      'rel_find_partner',
-      'rel_date_partner',
-      'rel_care_child',
-      'rel_hangout_friend',
-      'rel_meet_mentor',
-      'rel_care_mother',
-      'rel_care_father',
-    ].filter((id) => !pickedIds.has(id) && !recentSet.has(id) && enabledMap.has(id));
-    if (relPoolIds.length > 0) {
-      const idx = (hashDeckSlot(seed, 5, 0) + cycleStep) % relPoolIds.length;
-      take(relPoolIds[idx]);
-    }
-  }
-
-  // Slot 6: Health & Rest (bio clinic & strained vitals rotate cleanly across actually enabled options — never pinning age 52+ workers)
-  const promoteBio = state.year >= 2056 && enabledMap.has('growth_bio_clinic') && period % 3 === 0;
-  if (!(promoteBio && take('growth_bio_clinic'))) {
-    const isStrained = state.stats.health < 55 || state.stats.happiness < 50;
-    const preferExercise = state.stats.health < state.stats.happiness - 10;
-    const baseSlot6Pool = preferExercise
-      ? ['growth_exercise_health', 'career_rest', 'growth_legacy_share']
-      : ['career_rest', 'growth_exercise_health', 'growth_legacy_share'];
-    const slot6Pool = baseSlot6Pool.filter(
-      (id) => !pickedIds.has(id) && !recentSet.has(id) && enabledMap.has(id),
-    );
-    if (slot6Pool.length > 0) {
-      const idx = isStrained
-        ? cycleStep % slot6Pool.length
-        : (hashDeckSlot(seed, 6, 0) + cycleStep) % slot6Pool.length;
-      take(slot6Pool[idx]);
-    } else {
-      take('growth_bio_clinic');
-    }
-  }
-
-  // Fill any remaining empty slots up to 6: prefer fresh non-recent actions, only fall back to recent actions if < 6 enabled exist
-  if (primaryActions.length < 6) {
-    const fallbackOrder = [
-      'career_work_hard',
-      'growth_study_finance',
-      'growth_exercise_health',
-      'career_rest',
-      'career_side_hustle',
-      'growth_skill_cert',
-      'rel_find_partner',
-      'rel_date_partner',
-      'rel_hangout_friend',
-      'rel_meet_mentor',
-      'rel_care_mother',
-      'rel_care_father',
-      'rel_care_child',
-      'assets_trim_budget',
-      'assets_pension_plan',
-      'assets_sell_home',
-    ];
-    const rotStart = (hashDeckSlot(seed, 99, 0) + cycleStep) % fallbackOrder.length;
-    for (let i = 0; i < fallbackOrder.length && primaryActions.length < 6; i += 1) {
-      take(fallbackOrder[(rotStart + i) % fallbackOrder.length]);
+  // Safety backfill to guarantee exactly 3 distinct enabled cards across all edge states
+  if (pickedEntries.length < 3) {
+    for (const act of allActions) {
+      if (pickedEntries.length >= 3) break;
+      if (!act.disabled) {
+        const nextRole = ROLE_SLOTS[pickedEntries.length] ?? 'defense';
+        take(act.id, nextRole, false);
+      }
     }
     for (const act of allActions) {
-      if (primaryActions.length >= 6) break;
+      if (pickedEntries.length >= 3) break;
       if (!act.disabled) {
-        take(act.id);
+        const nextRole = ROLE_SLOTS[pickedEntries.length] ?? 'defense';
+        take(act.id, nextRole, true);
       }
-    }
-    // Last resort when fewer than 6 non-recent actions exist: backfill older recent first, then immediate previous
-    for (let i = recentIds.length - 1; i >= 0 && primaryActions.length < 6; i -= 1) {
-      take(recentIds[i], true);
     }
   }
 
-  const primaryTiles = primaryActions
-    .slice(0, 6)
-    .map((act) => decorateHubActionTile(act, state));
+  const primaryTiles = pickedEntries
+    .slice(0, 3)
+    .map(({ action, role }) => decorateHubActionTile(action, state, role));
   const primaryIdSet = new Set(primaryTiles.map((t) => t.action.id));
-  // Overflow actions exclude relation actions because all relations live in the dedicated Relations section of More Sheet
   const overflowActions = allActions.filter(
     (act) => act.axis !== 'relations' && !primaryIdSet.has(act.id),
   );
@@ -260,8 +373,8 @@ export function buildCuratedHubDeck(state: LifeSimState): CuratedHubDeck {
 }
 
 /**
- * Reconciles a period-frozen 6-tile snapshot after the 1st action (or preset/drawer mutation)
- * so one-time opportunities stay in-place as synthetic "완료" instead of causing the grid to jump.
+ * Reconciles a period-frozen 3-card snapshot after an action (or preset drawer mutation)
+ * so the chosen card stays in-place as synthetic "완료" instead of jumping during auto-advance.
  */
 export function reconcileFrozenHubDeck(
   frozenPrimaryTiles: readonly CuratedHubTile[],
@@ -282,8 +395,6 @@ export function reconcileFrozenHubDeck(
       const mergedAction: HubActionView = fresh
         ? { ...fresh, alreadyUsed: true, disabled: false, disabledReason: undefined }
         : { ...frozen.action, alreadyUsed: true, disabled: false, disabledReason: undefined };
-      // Preserve the clicked tile's original shortTitle/shortSub so post-action level/career/cash
-      // mutations never relabel a completed tile ("2단계 완료") or show insufficient-funds text.
       return {
         ...frozen,
         action: mergedAction,
@@ -292,7 +403,7 @@ export function reconcileFrozenHubDeck(
       };
     }
     if (fresh) {
-      const decorated = decorateHubActionTile(fresh, state);
+      const decorated = decorateHubActionTile(fresh, state, frozen.role);
       if (fresh.disabled) {
         return {
           ...decorated,
@@ -305,7 +416,6 @@ export function reconcileFrozenHubDeck(
       }
       return decorated;
     }
-    // Disappeared without being clicked directly (e.g., bought home in Assets drawer)
     const staleAction: HubActionView = {
       ...frozen.action,
       disabled: true,

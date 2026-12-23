@@ -28,11 +28,12 @@ import {
   findUnseenMortalityCrisis,
   hasAnyUnseenMortalityCrisis,
   hasCriticalUnseenEventAt,
+  hasDueScheduledEventAt,
 } from './engine-core-selection.js';
 
 /**
  * Settles exactly one calendar year of real market returns, income/pension/living costs,
- * housing/debt amortization, aging drift, and non-fatal bankruptcy rehab trigger.
+ * housing/debt amortization, aging drift, and 1-time bankruptcy cliff / real bankruptcy trigger.
  */
 export function settleOneCalendarYear(
   curState: LifeSimState,
@@ -43,6 +44,7 @@ export function settleOneCalendarYear(
   netWorthMan: number;
   financialAssetsMan: number;
   homeEquityMan: number;
+  triggeredBankruptcy: boolean;
 } {
   const buckets = {
     cashMan: curState.cashMan,
@@ -125,6 +127,29 @@ export function settleOneCalendarYear(
     -15,
     14,
   );
+
+  // Gently drift working-age liquid holdings 45% toward target allocation each calendar year
+  // (preserves senior cash buffers while letting 3-card Hub allocation shifts compound visibly)
+  if (curState.age >= 20 && curState.age < 60) {
+    const totalLiquid =
+      buckets.cashMan + buckets.krStockMan + buckets.usStockMan + buckets.highRiskMan;
+    if (totalLiquid >= 500) {
+      const drift = 0.45;
+      const targetKr = cleanMan((totalLiquid * curState.allocation.krStockPct) / 100);
+      const targetUs = cleanMan((totalLiquid * curState.allocation.usStockPct) / 100);
+      const targetHr = cleanMan((totalLiquid * curState.allocation.highRiskPct) / 100);
+      const nextKr = Math.max(0, cleanMan(buckets.krStockMan + (targetKr - buckets.krStockMan) * drift));
+      const nextUs = Math.max(0, cleanMan(buckets.usStockMan + (targetUs - buckets.usStockMan) * drift));
+      const nextHr = Math.max(0, cleanMan(buckets.highRiskMan + (targetHr - buckets.highRiskMan) * drift));
+      const nonCash = nextKr + nextUs + nextHr;
+      if (nonCash <= totalLiquid) {
+        buckets.krStockMan = nextKr;
+        buckets.usStockMan = nextUs;
+        buckets.highRiskMan = nextHr;
+        buckets.cashMan = cleanMan(totalLiquid - nonCash);
+      }
+    }
+  }
 
   const assetsBeforeReturns =
     buckets.cashMan +
@@ -292,12 +317,7 @@ export function settleOneCalendarYear(
         curState.allocation,
       );
       if (remainingShortfall > 0) {
-        // After both personal rehab events are exhausted, court minimum-subsistence protection caps runaway spiral
-        const rehabExhausted =
-          curState.seenEventIds.includes('crisis_bankruptcy_rehab') &&
-          curState.seenEventIds.includes('crisis_bankruptcy_rehab_2');
-        const addedDebt = rehabExhausted ? Math.min(remainingShortfall, 900) : remainingShortfall;
-        otherDebtMan = cleanMan(otherDebtMan + addedDebt);
+        otherDebtMan = cleanMan(otherDebtMan + remainingShortfall);
       }
     }
 
@@ -536,13 +556,19 @@ export function settleOneCalendarYear(
   );
   const homeEquityMan = cleanMan(homeValueMan - mortgageDebtMan);
 
-  // Non-fatal bankruptcy rehabilitation trigger (replaces abrupt bankruptcy game-over)
-  if (
-    netWorthMan <= BANKRUPTCY_NET_WORTH_MAN &&
-    (!curState.seenEventIds.includes('crisis_bankruptcy_rehab') ||
-      !curState.seenEventIds.includes('crisis_bankruptcy_rehab_2'))
-  ) {
-    pendingBankruptcyRehab = true;
+  // One-time cliff survival chance at <= -5,000만; falling back below threshold triggers real bankruptcy game-over
+  const alreadyUsedCliff = curState.seenEventIds.includes('crisis_bankruptcy_rehab');
+  let triggeredBankruptcy = false;
+  if (curState.age >= 20 && netWorthMan <= BANKRUPTCY_NET_WORTH_MAN) {
+    if (!alreadyUsedCliff) {
+      pendingBankruptcyRehab = true;
+    } else {
+      triggeredBankruptcy = true;
+      pendingBankruptcyRehab = false;
+      if (!nextFlags.includes('bankrupted')) {
+        nextFlags.push('bankrupted');
+      }
+    }
   }
 
   const isCrashYear =
@@ -584,6 +610,7 @@ export function settleOneCalendarYear(
     netWorthMan,
     financialAssetsMan,
     homeEquityMan,
+    triggeredBankruptcy,
   };
 }
 
@@ -612,6 +639,7 @@ export function runCalendarYearsLoop(params: {
   firstStepMilestoneTag?: string;
   stopAtAge20?: boolean;
   stopOnCriticalEvent?: boolean;
+  stopOnBankruptcyArcOrAge60?: boolean;
 }): CalendarYearLoopResult {
   let workingState: LifeSimState = params.initialState;
   let workingMarket = params.initialMarket;
@@ -687,6 +715,11 @@ export function runCalendarYearsLoop(params: {
       latestAppearanceNote = evoStep.appearanceNote;
     }
 
+    if (settled.triggeredBankruptcy) {
+      endReason = 'bankruptcy';
+      break;
+    }
+
     const hasUnseenCrisis =
       workingState.age < 60 && hasAnyUnseenMortalityCrisis(workingState, workingMarket);
     const mortality = checkAnnualMortality(
@@ -729,6 +762,17 @@ export function runCalendarYearsLoop(params: {
     if (
       params.stopOnCriticalEvent &&
       (workingState.pendingBankruptcyRehab || hasCriticalUnseenEventAt(workingState, workingMarket))
+    ) {
+      stoppedForCriticalEvent = true;
+      break;
+    }
+
+    if (
+      params.stopOnBankruptcyArcOrAge60 &&
+      (workingState.pendingBankruptcyRehab ||
+        hasDueScheduledEventAt(workingState, workingMarket) ||
+        (workingState.age === 60 &&
+          !workingState.seenEventIds.includes('life_60_retirement_crossroad')))
     ) {
       stoppedForCriticalEvent = true;
       break;

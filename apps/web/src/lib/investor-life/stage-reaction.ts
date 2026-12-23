@@ -40,11 +40,11 @@ const HUB_ACTION_HABIT_BUCKET: Readonly<Record<string, keyof HabitTraceCounts>> 
   (
     [
       ['studyWork', 'career_work_hard career_first_job career_negotiate_raise career_pivot_corporate career_pivot_independent growth_skill_cert growth_open_arc'],
-      ['financeInvest', 'career_side_hustle assets_repay_debt assets_trim_budget assets_pension_plan assets_reverse_mortgage growth_study_finance growth_bold_bet'],
+      ['financeInvest', 'career_side_hustle assets_repay_debt assets_trim_budget assets_pension_plan assets_reverse_mortgage growth_study_finance growth_bold_bet growth_leverage_bet'],
       ['fitness', 'growth_exercise_health growth_bio_clinic'],
       ['social', 'rel_find_partner rel_date_partner rel_propose_marriage rel_plan_child rel_care_child rel_hangout_friend rel_meet_mentor rel_care_mother rel_care_father'],
       ['rest', 'career_rest career_retire_now growth_legacy_share'],
-      ['home', 'assets_buy_home assets_sell_home assets_move_independent assets_upgrade_jeonse assets_move_seoul assets_move_rural'],
+      ['home', 'assets_buy_home assets_yeonkkeul_home assets_sell_home assets_move_independent assets_upgrade_jeonse assets_move_seoul assets_move_rural'],
     ] as const
   ).flatMap(([bucket, keys]) => keys.split(' ').map((k) => [k, bucket] as const)),
 );
@@ -358,11 +358,12 @@ export function deriveStageReactionFromHubAction(
     case 'career_side_hustle':
     case 'growth_study_finance':
     case 'growth_bold_bet':
+    case 'growth_leverage_bet':
     case 'assets_repay_debt':
     case 'assets_pension_plan':
     case 'assets_trim_budget': {
       const isLoss =
-        actionId === 'growth_bold_bet' &&
+        (actionId === 'growth_bold_bet' || actionId === 'growth_leverage_bet') &&
         (rawTone === 'negative' || (nextState.lastTransition?.choiceNetWorthDeltaMan ?? 0) < 0);
       if (prevState.year < 1975 || nextState.year < 1975) {
         return mk(
@@ -371,7 +372,7 @@ export function deriveStageReactionFromHubAction(
           isLoss ? -16 : -84,
           isLoss ? 'storm_dim' : 'cozy_lamp',
           'none',
-          isLoss ? 'sweat' : actionId === 'growth_bold_bet' ? 'sparkle' : 'bulb',
+          isLoss ? 'sweat' : actionId === 'growth_bold_bet' || actionId === 'growth_leverage_bet' ? 'sparkle' : 'bulb',
           isLoss ? 'stressed' : 'focused',
           isLoss ? 'storm_flash' : 'focus_sparks',
           isLoss ? 'crisis_jolt' : 'focus_desk',
@@ -391,6 +392,7 @@ export function deriveStageReactionFromHubAction(
     }
 
     case 'assets_buy_home':
+    case 'assets_yeonkkeul_home':
     case 'assets_move_independent':
     case 'assets_upgrade_jeonse':
     case 'assets_move_seoul':

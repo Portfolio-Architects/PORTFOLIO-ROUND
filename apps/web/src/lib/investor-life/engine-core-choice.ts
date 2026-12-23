@@ -12,11 +12,13 @@ import {
   ACTIONS_PER_PERIOD,
   applyAppearanceAndSnapshots,
   applySeniorPensionInitialization,
+  BANKRUPTCY_NET_WORTH_MAN,
   buildActiveLifeResult,
   buildAppearanceFeedEntry,
   cleanMan,
   computeNetWorthMan,
   getActiveLifeEvents,
+  getAdultEventTimeStepYears,
   getNextChildhoodTargetAge,
   hasAtLeastThreeVisibleChoices,
   prependLifeFeed,
@@ -109,9 +111,11 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
           : 'neutral',
   };
 
-  // 1. Immediate explicit ending choices (60-year optional retirement, transcendence, or fatal mortality crisis outcome)
+  // 1. Immediate explicit ending choices (bankruptcy, 60-year optional retirement, transcendence, or fatal mortality crisis outcome)
   let immediateEndReason: LifeEndReason | null = null;
-  if (resolvedEffect.triggerOptionalRetirement60) {
+  if (resolvedEffect.triggerBankruptcy) {
+    immediateEndReason = 'bankruptcy';
+  } else if (resolvedEffect.triggerOptionalRetirement60) {
     immediateEndReason = 'retirement_60';
   } else if (resolvedEffect.triggerCyberTranscendence) {
     immediateEndReason = 'cyber_transcendence';
@@ -120,10 +124,16 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
   }
 
   if (immediateEndReason) {
+    const terminalFlags =
+      immediateEndReason === 'bankruptcy' && !afterChoice.flags.includes('bankrupted')
+        ? [...afterChoice.flags, 'bankrupted']
+        : afterChoice.flags;
+    const terminalAfterChoice: LifeSimState =
+      terminalFlags === afterChoice.flags ? afterChoice : { ...afterChoice, flags: terminalFlags };
     const nextLedger = recordLedgerStep({
-      prevLedger: afterChoice.ledger,
-      age: afterChoice.age,
-      year: afterChoice.year,
+      prevLedger: terminalAfterChoice.ledger,
+      age: terminalAfterChoice.age,
+      year: terminalAfterChoice.year,
       eventCategory: event.category,
       choiceNetWorthDeltaMan,
       marketCompoundDeltaMan: 0,
@@ -134,9 +144,9 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     });
     const lastTransition = buildTurnTransitionSummary({
       fromAge: state.age,
-      toAge: afterChoice.age,
+      toAge: terminalAfterChoice.age,
       fromYear: state.year,
-      toYear: afterChoice.year,
+      toYear: terminalAfterChoice.year,
       yearsElapsed: 0,
       choiceLabel: resolvedChoiceLabel,
       outcomeText,
@@ -149,8 +159,8 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       statDeltas,
     });
     const entry: ChronicleEntry = {
-      age: afterChoice.age,
-      year: afterChoice.year,
+      age: terminalAfterChoice.age,
+      year: terminalAfterChoice.year,
       eventId: event.id,
       eventTitle: resolvedEventTitle,
       choiceLabel: resolvedChoiceLabel,
@@ -167,20 +177,20 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
       statDeltas,
     };
     const finalHistory = syncCurrentAgeHistoryPoint(
-      afterChoice.netWorthHistory,
-      afterChoice,
+      terminalAfterChoice.netWorthHistory,
+      terminalAfterChoice,
       resolvedEffect.milestoneTag,
     );
     const finalState: LifeSimState = applyAppearanceAndSnapshots(
       {
-        ...afterChoice,
+        ...terminalAfterChoice,
         seenEventIds,
-        lowestNetWorthMan: Math.min(afterChoice.lowestNetWorthMan, netWorthAfterChoice),
+        lowestNetWorthMan: Math.min(terminalAfterChoice.lowestNetWorthMan, netWorthAfterChoice),
         lastFeedback: outcomeText,
         lastTransition,
         ledger: nextLedger,
-        chronicle: [entry, ...afterChoice.chronicle],
-        lifeFeed: prependLifeFeed(afterChoice.lifeFeed, [eventFeedEntry]),
+        chronicle: [entry, ...terminalAfterChoice.chronicle],
+        lifeFeed: prependLifeFeed(terminalAfterChoice.lifeFeed, [eventFeedEntry]),
         netWorthHistory: finalHistory,
         phase: 'ended',
         turnMode: 'event',
@@ -279,7 +289,10 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
     }
   }
 
-  // 3. Adult pop-in crossroad resolved -> return cleanly to the Active 4-Axis Hub at current age
+  // 3. Adult pop-in crossroad resolved:
+  // - Surviving crisis_bankruptcy_rehab returns directly to Hub (age + 0) for a breather turn.
+  // - Choices that immediately plunge net worth <= BANKRUPTCY_NET_WORTH_MAN enter cliff duel (1st) or bankruptcy ending (2nd).
+  // - All other adult events advance time by getAdultEventTimeStepYears(age) and return to Hub.
   if (state.age >= 20) {
     const pensionReady = applySeniorPensionInitialization({
       age: afterChoice.age,
@@ -299,86 +312,295 @@ export function resolveYearlyChoice(state: LifeSimState, choiceId: string): Life
           }
         : afterChoice;
 
+    const survivedBankruptcyCliff = event.id === 'crisis_bankruptcy_rehab';
+    const breachedBankruptcyNow =
+      !survivedBankruptcyCliff && netWorthAfterChoice <= BANKRUPTCY_NET_WORTH_MAN;
+
+    if (survivedBankruptcyCliff || breachedBankruptcyNow) {
+      const alreadyUsedCliff = seenEventIds.includes('crisis_bankruptcy_rehab');
+      const nextLedger = recordLedgerStep({
+        prevLedger: afterChoiceReady.ledger,
+        age: afterChoiceReady.age,
+        year: afterChoiceReady.year,
+        eventCategory: event.category,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        incomeDeltaMan,
+        livingCostDeltaMan,
+        statDeltas,
+        rippleLabel: resolvedEffect.rippleLabel ?? resolvedEffect.milestoneTag,
+      });
+      const lastTransition = buildTurnTransitionSummary({
+        fromAge: state.age,
+        toAge: afterChoiceReady.age,
+        fromYear: state.year,
+        toYear: afterChoiceReady.year,
+        yearsElapsed: 0,
+        choiceLabel: resolvedChoiceLabel,
+        outcomeText,
+        netWorthDeltaMan: choiceNetWorthDeltaMan,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0,
+        incomeDeltaMan,
+        livingCostDeltaMan,
+        statDeltas,
+      });
+      const evoAdult = applyAppearanceAndSnapshots(afterChoiceReady, state.evolvedAppearance);
+      const adultReadyState = evoAdult.state;
+      const entry: ChronicleEntry = {
+        age: adultReadyState.age,
+        year: adultReadyState.year,
+        eventId: event.id,
+        eventTitle: resolvedEventTitle,
+        choiceLabel: resolvedChoiceLabel,
+        outcomeText,
+        netWorthMan: netWorthAfterChoice,
+        netWorthDeltaMan: choiceNetWorthDeltaMan,
+        choiceNetWorthDeltaMan,
+        marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0,
+        yearsElapsed: 0,
+        isMilestone: Boolean(resolvedEffect.milestoneTag),
+        milestoneTag: resolvedEffect.milestoneTag,
+        rippleLabel: resolvedEffect.rippleLabel,
+        ...(evoAdult.appearanceNote ? { appearanceNote: evoAdult.appearanceNote } : {}),
+        statDeltas,
+      };
+      const scheduledEvents = adultReadyState.scheduledEvents.filter(
+        (s) =>
+          s.eventId !== event.id &&
+          !seenEventIds.includes(s.eventId) &&
+          s.maxAge >= adultReadyState.age,
+      );
+      const updatedHistory = syncCurrentAgeHistoryPoint(
+        adultReadyState.netWorthHistory,
+        adultReadyState,
+        resolvedEffect.milestoneTag,
+      );
+      const adultFeedAdditions = evoAdult.appearanceNote
+        ? [eventFeedEntry, buildAppearanceFeedEntry(adultReadyState, evoAdult.appearanceNote)]
+        : [eventFeedEntry];
+
+      if (breachedBankruptcyNow) {
+        if (!alreadyUsedCliff) {
+          const rehabEv = getActiveLifeEvents().find((ev) => ev.id === 'crisis_bankruptcy_rehab');
+          if (rehabEv && hasAtLeastThreeVisibleChoices(rehabEv, adultReadyState, market)) {
+            return withUpdatedSnapshots({
+              ...adultReadyState,
+              seenEventIds,
+              scheduledEvents,
+              pendingBankruptcyRehab: true,
+              lowestNetWorthMan: Math.min(adultReadyState.lowestNetWorthMan, netWorthAfterChoice),
+              lastFeedback: outcomeText,
+              lastTransition,
+              ledger: nextLedger,
+              chronicle: [entry, ...adultReadyState.chronicle],
+              lifeFeed: prependLifeFeed(adultReadyState.lifeFeed, adultFeedAdditions),
+              netWorthHistory: updatedHistory,
+              turnMode: 'event',
+              currentEvent: rehabEv,
+              actionsRemaining: 0,
+              usedActionIdsThisPeriod: [],
+              cyclesSinceLastEvent: 0,
+            });
+          }
+        }
+        const bankruptFlags = adultReadyState.flags.includes('bankrupted')
+          ? adultReadyState.flags
+          : [...adultReadyState.flags, 'bankrupted'];
+        const finalState: LifeSimState = withUpdatedSnapshots({
+          ...adultReadyState,
+          flags: bankruptFlags,
+          seenEventIds,
+          scheduledEvents,
+          pendingBankruptcyRehab: false,
+          lowestNetWorthMan: Math.min(adultReadyState.lowestNetWorthMan, netWorthAfterChoice),
+          lastFeedback: outcomeText,
+          lastTransition,
+          ledger: nextLedger,
+          chronicle: [entry, ...adultReadyState.chronicle],
+          lifeFeed: prependLifeFeed(adultReadyState.lifeFeed, adultFeedAdditions),
+          netWorthHistory: updatedHistory,
+          phase: 'ended',
+          turnMode: 'event',
+          currentEvent: null,
+          endReason: 'bankruptcy',
+        });
+        return {
+          ...finalState,
+          result: buildActiveLifeResult(finalState, 'bankruptcy'),
+        };
+      }
+
+      return withUpdatedSnapshots({
+        ...adultReadyState,
+        seenEventIds,
+        scheduledEvents,
+        lowestNetWorthMan: Math.min(adultReadyState.lowestNetWorthMan, netWorthAfterChoice),
+        lastFeedback: outcomeText,
+        lastTransition,
+        ledger: nextLedger,
+        chronicle: [entry, ...adultReadyState.chronicle],
+        lifeFeed: prependLifeFeed(adultReadyState.lifeFeed, adultFeedAdditions),
+        netWorthHistory: updatedHistory,
+        turnMode: 'hub',
+        currentEvent: null,
+        actionsRemaining: ACTIONS_PER_PERIOD,
+        usedActionIdsThisPeriod: [],
+        cyclesSinceLastEvent: 0,
+      });
+    }
+
+    const yearsToAdvance = getAdultEventTimeStepYears(afterChoiceReady.age);
+    const {
+      workingState,
+      workingMarket,
+      nextHistory,
+      totalMarketCompoundDeltaMan,
+      yearsElapsed,
+      endReason,
+      forcedMortalityCrisisEvent,
+      stoppedForCriticalEvent,
+      relationFeedEntries: extraFeedEntries,
+      latestAppearanceNote: latestAdultAppearanceNote,
+    } = runCalendarYearsLoop({
+      initialState: {
+        ...afterChoiceReady,
+        seenEventIds,
+        lowestNetWorthMan: Math.min(afterChoiceReady.lowestNetWorthMan, netWorthAfterChoice),
+      },
+      initialMarket: market,
+      steps: yearsToAdvance,
+      firstStepMilestoneTag: resolvedEffect.milestoneTag,
+      stopOnBankruptcyArcOrAge60: true,
+    });
+
+    const finalNetWorth = computeNetWorthMan(workingState);
+    const totalTurnNetWorthDeltaMan = cleanMan(finalNetWorth - netWorthBeforeChoice);
+    const totalCashflowDeltaMan = cleanMan(
+      totalTurnNetWorthDeltaMan - choiceNetWorthDeltaMan - totalMarketCompoundDeltaMan,
+    );
+    const totalStatDeltas = {
+      career: workingState.stats.career - state.stats.career,
+      literacy: workingState.stats.literacy - state.stats.literacy,
+      happiness: workingState.stats.happiness - state.stats.happiness,
+      health: workingState.stats.health - state.stats.health,
+    };
+    const totalIncomeDeltaMan = cleanMan(workingState.annualIncomeMan - state.annualIncomeMan);
+    const totalLivingCostDeltaMan = cleanMan(
+      workingState.annualLivingCostMan - state.annualLivingCostMan,
+    );
+    const isRetired =
+      state.career === 'retired' || workingState.career === 'retired' || state.age >= 60;
+
     const nextLedger = recordLedgerStep({
       prevLedger: afterChoiceReady.ledger,
-      age: afterChoiceReady.age,
-      year: afterChoiceReady.year,
+      age: state.age,
+      year: state.year,
       eventCategory: event.category,
       choiceNetWorthDeltaMan,
-      marketCompoundDeltaMan: 0,
-      incomeDeltaMan,
-      livingCostDeltaMan,
-      statDeltas,
+      marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+      incomeDeltaMan: totalIncomeDeltaMan,
+      livingCostDeltaMan: totalLivingCostDeltaMan,
+      statDeltas: totalStatDeltas,
       rippleLabel: resolvedEffect.rippleLabel ?? resolvedEffect.milestoneTag,
     });
     const lastTransition = buildTurnTransitionSummary({
       fromAge: state.age,
-      toAge: afterChoiceReady.age,
+      toAge: workingState.age,
       fromYear: state.year,
-      toYear: afterChoiceReady.year,
-      yearsElapsed: 0,
+      toYear: workingState.year,
+      yearsElapsed,
       choiceLabel: resolvedChoiceLabel,
       outcomeText,
-      netWorthDeltaMan: choiceNetWorthDeltaMan,
+      netWorthDeltaMan: totalTurnNetWorthDeltaMan,
       choiceNetWorthDeltaMan,
-      marketCompoundDeltaMan: 0,
-      cashflowDeltaMan: 0,
-      incomeDeltaMan,
-      livingCostDeltaMan,
-      statDeltas,
+      marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+      cashflowDeltaMan: totalCashflowDeltaMan,
+      incomeDeltaMan: totalIncomeDeltaMan,
+      livingCostDeltaMan: totalLivingCostDeltaMan,
+      statDeltas: totalStatDeltas,
+      isRetired,
+      hasPension: state.annualPensionMan > 0 || workingState.annualPensionMan > 0,
     });
-    const evoAdult = applyAppearanceAndSnapshots(afterChoiceReady, state.evolvedAppearance);
-    const adultReadyState = evoAdult.state;
     const entry: ChronicleEntry = {
-      age: adultReadyState.age,
-      year: adultReadyState.year,
+      age: state.age,
+      year: state.year,
+      toAge: workingState.age,
+      toYear: workingState.year,
       eventId: event.id,
       eventTitle: resolvedEventTitle,
       choiceLabel: resolvedChoiceLabel,
       outcomeText,
-      netWorthMan: netWorthAfterChoice,
-      netWorthDeltaMan: choiceNetWorthDeltaMan,
+      netWorthMan: finalNetWorth,
+      netWorthDeltaMan: totalTurnNetWorthDeltaMan,
       choiceNetWorthDeltaMan,
-      marketCompoundDeltaMan: 0,
-      cashflowDeltaMan: 0,
-      yearsElapsed: 0,
+      marketCompoundDeltaMan: totalMarketCompoundDeltaMan,
+      cashflowDeltaMan: totalCashflowDeltaMan,
+      yearsElapsed,
       isMilestone: Boolean(resolvedEffect.milestoneTag),
       milestoneTag: resolvedEffect.milestoneTag,
       rippleLabel: resolvedEffect.rippleLabel,
-      ...(evoAdult.appearanceNote ? { appearanceNote: evoAdult.appearanceNote } : {}),
-      statDeltas,
+      ...(latestAdultAppearanceNote ? { appearanceNote: latestAdultAppearanceNote } : {}),
+      statDeltas: totalStatDeltas,
     };
-    const scheduledEvents = adultReadyState.scheduledEvents.filter(
-      (s) =>
-        s.eventId !== event.id &&
-        !seenEventIds.includes(s.eventId) &&
-        s.maxAge >= adultReadyState.age,
+
+    if (latestAdultAppearanceNote) {
+      extraFeedEntries.push(buildAppearanceFeedEntry(workingState, latestAdultAppearanceNote));
+    }
+
+    const passChronicleEntries: ChronicleEntry[] = extraFeedEntries
+      .filter((feed) => feed.id.startsWith('rel_pass_'))
+      .map((feed) => ({
+        age: feed.age, year: feed.year, eventId: feed.id, eventTitle: feed.title,
+        choiceLabel: '가족의 이별', outcomeText: feed.text, netWorthMan: finalNetWorth,
+        netWorthDeltaMan: 0, choiceNetWorthDeltaMan: 0, marketCompoundDeltaMan: 0,
+        cashflowDeltaMan: 0, yearsElapsed: 0, isMilestone: true, milestoneTag: feed.title,
+        statDeltas: { career: 0, literacy: 0, happiness: 0, health: 0 },
+      }));
+
+    const scheduledEvents = workingState.scheduledEvents.filter(
+      (s) => s.eventId !== event.id && !seenEventIds.includes(s.eventId) && s.maxAge >= workingState.age,
     );
-    const updatedHistory = syncCurrentAgeHistoryPoint(
-      adultReadyState.netWorthHistory,
-      adultReadyState,
-      resolvedEffect.milestoneTag,
-    );
-    const adultFeedAdditions = evoAdult.appearanceNote
-      ? [eventFeedEntry, buildAppearanceFeedEntry(adultReadyState, evoAdult.appearanceNote)]
-      : [eventFeedEntry];
-    return withUpdatedSnapshots({
-      ...adultReadyState,
-      seenEventIds,
+
+    const settledState: LifeSimState = withUpdatedSnapshots({
+      ...workingState,
+      lastStatDeltas: totalStatDeltas,
       scheduledEvents,
-      lowestNetWorthMan: Math.min(adultReadyState.lowestNetWorthMan, netWorthAfterChoice),
       lastFeedback: outcomeText,
       lastTransition,
       ledger: nextLedger,
-      chronicle: [entry, ...adultReadyState.chronicle],
-      lifeFeed: prependLifeFeed(adultReadyState.lifeFeed, adultFeedAdditions),
-      netWorthHistory: updatedHistory,
-      turnMode: 'hub',
-      currentEvent: null,
-      actionsRemaining: ACTIONS_PER_PERIOD,
-      usedActionIdsThisPeriod: [],
-      cyclesSinceLastEvent: 0,
+      chronicle: [entry, ...passChronicleEntries, ...afterChoiceReady.chronicle],
+      lifeFeed: prependLifeFeed(afterChoiceReady.lifeFeed, [...extraFeedEntries, eventFeedEntry]),
+      netWorthHistory: nextHistory,
     });
+
+    if (endReason) {
+      const finalState: LifeSimState = withUpdatedSnapshots({
+        ...settledState, phase: 'ended', turnMode: 'event', currentEvent: null, endReason,
+      });
+      return { ...finalState, result: buildActiveLifeResult(finalState, endReason) };
+    }
+    if (forcedMortalityCrisisEvent) {
+      return {
+        ...settledState, turnMode: 'event', currentEvent: forcedMortalityCrisisEvent,
+        actionsRemaining: 0, usedActionIdsThisPeriod: [], cyclesSinceLastEvent: 0,
+      };
+    }
+    if (stoppedForCriticalEvent) {
+      const { event: criticalEvent, nextRngState } = selectNextEvent(
+        settledState, workingMarket, settledState.rngState,
+      );
+      return {
+        ...settledState, rngState: nextRngState, turnMode: 'event', currentEvent: criticalEvent,
+        actionsRemaining: 0, usedActionIdsThisPeriod: [], cyclesSinceLastEvent: 0,
+      };
+    }
+    return {
+      ...settledState, turnMode: 'hub', currentEvent: null,
+      actionsRemaining: ACTIONS_PER_PERIOD, usedActionIdsThisPeriod: [], cyclesSinceLastEvent: 0,
+    };
   }
 
   // 4. Childhood fast 3-scene progression (age 0 -> ~10..12 -> ~17..18 -> 20 Adult Hub)

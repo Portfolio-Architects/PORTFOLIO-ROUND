@@ -10,15 +10,19 @@ import {
 import {
   advanceLifeYears,
   createInitialLifeState,
+  deriveHubAutoAllocationShift,
   getAvailableHubActions,
+  getHubActionRole,
   getVisibleChoices,
   performHubAction,
   resolveYearlyChoice,
   startPlayingLife,
   updatePortfolioAllocation,
 } from '../src/lib/investor-life/engine.js';
+import { resolveHubAction } from '../src/lib/investor-life/hub-actions.js';
 import {
   buildCuratedHubDeck,
+  buildHubMarketPulseLine,
   decorateHubActionTile,
   reconcileFrozenHubDeck,
 } from '../src/lib/investor-life/hub-deck.js';
@@ -62,7 +66,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
       {
         name: '20세 학생',
         state: adult20,
-        mustContain: ['career_first_job', 'assets_move_independent'],
+        mustContain: ['career_first_job'],
         mustHighlight: ['career_first_job'],
       },
       {
@@ -109,8 +113,8 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
               : m,
           ),
         },
-        mustContain: ['assets_repay_debt', 'rel_plan_child'],
-        mustHighlight: ['assets_repay_debt', 'rel_plan_child'],
+        mustContain: ['assets_repay_debt'],
+        mustHighlight: ['assets_repay_debt'],
       },
       {
         name: '65세 은퇴 자가(주택연금 가능)',
@@ -149,8 +153,8 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
 
     for (const sc of scenarios) {
       const deck = buildCuratedHubDeck(sc.state);
-      expect(deck.primaryTiles.length, sc.name).toBeGreaterThanOrEqual(4);
-      expect(deck.primaryTiles.length, sc.name).toBeLessThanOrEqual(6);
+      expect(deck.primaryTiles.length, sc.name).toBe(3);
+      expect(deck.primaryTiles.map((t) => t.role), sc.name).toEqual(['attack', 'steady', 'defense']);
 
       const primaryIds = deck.primaryTiles.map((t) => t.action.id);
       expect(new Set(primaryIds).size, `${sc.name} unique primary ids`).toBe(primaryIds.length);
@@ -160,6 +164,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
         expect(tile.shortTitle).not.toMatch(DECORATIVE_PUNCTUATION);
         expect(tile.shortSub).not.toMatch(DECORATIVE_PUNCTUATION);
         expect(tile.shortTag).not.toMatch(DECORATIVE_PUNCTUATION);
+        expect(tile.riskHint).not.toMatch(DECORATIVE_PUNCTUATION);
         expect(tile.categoryLabel).not.toMatch(DECORATIVE_PUNCTUATION);
       }
 
@@ -196,10 +201,13 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
     expect(jobTile.shortTag).toBe('완료');
     expect(jobTile.highlighted).toBe(false);
 
-    // Remaining non-used tiles keep their exact slot indices
-    const indepIdxBefore = initialIds.indexOf('assets_move_independent');
-    expect(reconciled.primaryTiles[indepIdxBefore]?.action.id).toBe('assets_move_independent');
-    expect(reconciled.primaryTiles[indepIdxBefore]?.action.alreadyUsed).toBeFalsy();
+    // Remaining non-used cards keep their exact slot indices
+    for (let idx = 0; idx < initialIds.length; idx += 1) {
+      const id = initialIds[idx]!;
+      if (id === 'career_first_job') continue;
+      expect(reconciled.primaryTiles[idx]?.action.id).toBe(id);
+      expect(reconciled.primaryTiles[idx]?.action.alreadyUsed).toBeFalsy();
+    }
   });
 
   it('시기별 순환과 소원 인연 가중치로 6종 인연(연인·자녀·친구·멘토·어머니·아버지)과 집중 투자 승부가 고르게 메인 6타일에 등장한다', () => {
@@ -596,7 +604,7 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
       hubPeriodsCompleted: undefined,
     };
     const legacyDeck = buildCuratedHubDeck(legacyState);
-    expect(legacyDeck.primaryTiles).toHaveLength(6);
+    expect(legacyDeck.primaryTiles).toHaveLength(3);
 
     // 2. Back-to-back repetition blocking: last 1~2 executed hub actions stay out of primary 6 tiles (still in overflow/relations)
     const workerBase: LifeSimState = {
@@ -738,8 +746,8 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
       relationships: adult20.relationships.map((m) => ({ ...m, status: 'passed' })),
     };
     const extremeDeck = buildCuratedHubDeck(extremeLegacy);
-    expect(extremeDeck.primaryTiles).toHaveLength(6);
-    expect(new Set(extremeDeck.primaryTiles.map((t) => t.action.id)).size).toBe(6);
+    expect(extremeDeck.primaryTiles).toHaveLength(3);
+    expect(new Set(extremeDeck.primaryTiles.map((t) => t.action.id)).size).toBe(3);
 
     // 4. Situational tile variations across crash / boom / high-rate / high-inflation / era / family + era/age truthfulness
     const viewWork = getAvailableHubActions(workerBase).find((a) => a.id === 'career_work_hard')!;
@@ -831,18 +839,276 @@ describe('성인 허브 6타일 편성기(hub-deck), 시기 고정 스냅샷, �
     );
     expect(sideImf.shortTitle).not.toBe(sideCalm.shortTitle);
 
-    // 5. Tight narrative crossing guarantee: when cyclesSinceLastEvent >= 1 and unseen events exist, advanceLifeYears pops an event
+    // 5. Hub-led cadence guarantee: after 3 hub cycles without an event, advanceLifeYears pops a crossroad event
     const readyPop: LifeSimState = {
       ...workerBase,
       age: 33,
       year: 2016,
-      cyclesSinceLastEvent: 1,
+      cyclesSinceLastEvent: 3,
       actionsRemaining: 0,
     };
-    const afterPop = advanceLifeYears(readyPop, 3);
+    const afterPop = advanceLifeYears(readyPop, 2);
     if (afterPop.phase === 'playing') {
       expect(afterPop.turnMode).toBe('event');
       expect(afterPop.currentEvent).not.toBeNull();
+    }
+  });
+
+  it('3카드 허브 시장 1줄 요약(시대 고증·파산 경고), 역할별 자산 비중 자동 이동 및 레버리지·영끌 행동을 검증한다', () => {
+    const adult20 = driveToAdultHub(20260401);
+
+    // 1. Market pulse adapts to historic (<1956, <1975) and modern eras without decorative punctuation
+    const pulse1950 = buildHubMarketPulseLine({
+      ...adult20,
+      year: 1950,
+      currentMarket: { ...adult20.currentMarket, year: 1950, regime: 'crash', loanRatePct: 12.5, housingPct: -6 },
+    });
+    expect(pulse1950.regimeLabel).toBe('경기 침체');
+    expect(pulse1950.rateLabel).toBe('이자율');
+    expect(pulse1950.housingLabel).toBe('집과 땅');
+    expect(pulse1950.dangerWarning).toBeNull();
+
+    const pulseDanger = buildHubMarketPulseLine({
+      ...adult20,
+      year: 2022,
+      cashMan: 0,
+      krStockMan: 0,
+      usStockMan: 0,
+      highRiskMan: 0,
+      otherDebtMan: 4000,
+      currentMarket: { ...adult20.currentMarket, year: 2022, regime: 'rate_shock', loanRatePct: 6.8, housingPct: -5 },
+    });
+    expect(pulseDanger.regimeLabel).toBe('금리 쇼크');
+    expect(pulseDanger.dangerWarning).toBe('파산 직전 경고');
+
+    // 2. Auto-allocation shift: attack raises risk weight, defense raises cash weight, sum always 100
+    const baseAlloc = { cashPct: 30, krStockPct: 25, usStockPct: 35, highRiskPct: 10 };
+    const afterAttack = deriveHubAutoAllocationShift(baseAlloc, 'attack', 2022);
+    expect(afterAttack.highRiskPct + afterAttack.usStockPct + afterAttack.krStockPct).toBeGreaterThan(
+      baseAlloc.highRiskPct + baseAlloc.usStockPct + baseAlloc.krStockPct,
+    );
+    expect(afterAttack.cashPct + afterAttack.krStockPct + afterAttack.usStockPct + afterAttack.highRiskPct).toBe(100);
+
+    const afterDefense = deriveHubAutoAllocationShift(baseAlloc, 'defense', 2022);
+    expect(afterDefense.cashPct).toBeGreaterThan(baseAlloc.cashPct);
+    expect(afterDefense.cashPct + afterDefense.krStockPct + afterDefense.usStockPct + afterDefense.highRiskPct).toBe(100);
+
+    // 3. growth_leverage_bet & assets_yeonkkeul_home execute cleanly and update net worth/debt/allocation
+    const levState: LifeSimState = {
+      ...adult20,
+      age: 32,
+      year: 2021,
+      career: 'conglomerate',
+      annualIncomeMan: 6500,
+      cashMan: 3000,
+      krStockMan: 1000,
+      usStockMan: 1000,
+      highRiskMan: 0,
+      otherDebtMan: 0,
+      allocation: baseAlloc,
+      actionsRemaining: 1,
+    };
+    const afterLev = performHubAction(levState, 'growth_leverage_bet');
+    expect(afterLev).not.toBe(levState);
+    expect(afterLev.allocation.cashPct).toBeLessThan(baseAlloc.cashPct);
+    expect(auditTurnLedgerAndBeatConsistency(levState, afterLev, null)).toEqual([]);
+
+    const yeonkkeulState: LifeSimState = {
+      ...levState,
+      housing: 'jeonse',
+      currentRegion: 'regional_metro',
+      cashMan: 6000,
+      krStockMan: 2000,
+      usStockMan: 2000,
+    };
+    const afterYeonkkeul = performHubAction(yeonkkeulState, 'assets_yeonkkeul_home');
+    expect(afterYeonkkeul.housing).toBe('owner');
+    expect(afterYeonkkeul.homeValueMan).toBeGreaterThan(0);
+    expect(afterYeonkkeul.mortgageDebtMan).toBeGreaterThan(0);
+    expect(auditTurnLedgerAndBeatConsistency(yeonkkeulState, afterYeonkkeul, null)).toEqual([]);
+  });
+
+  it('허브 카드 상단 중복 금지(shortTag != riskHint), career_work_hard 상태별 riskHint, 1975~1997 대출 승부 시대 정합성 및 역할 단일화를 검증한다', () => {
+    const adult20 = driveToAdultHub(20260401);
+
+    // 1. Top-row non-duplication: assets_repay_debt & career_side_hustle never repeat riskHint in shortTag
+    const debtWorker: LifeSimState = {
+      ...adult20,
+      age: 34,
+      year: 2017,
+      career: 'conglomerate',
+      careerTitle: '대기업 대리',
+      housing: 'owner',
+      homeValueMan: 45_000,
+      otherDebtMan: 2_500,
+      cashMan: 4_000,
+      annualIncomeMan: 7_800,
+    };
+    const workerViews = getAvailableHubActions(debtWorker);
+    for (const view of workerViews) {
+      const tile = decorateHubActionTile(view, debtWorker);
+      expect(tile.shortTag, `${view.id} shortTag must not equal riskHint`).not.toBe(tile.riskHint);
+      if (tile.shortTag) {
+        const tagWords = tile.shortTag.match(/[가-힣]{2,}/g) ?? [];
+        for (const w of tagWords) {
+          expect(tile.riskHint, `${view.id} riskHint/shortTag overlap on "${w}"`).not.toContain(w);
+        }
+      }
+    }
+
+    const repayView = workerViews.find((a) => a.id === 'assets_repay_debt')!;
+    const repayTile = decorateHubActionTile(repayView, debtWorker);
+    expect(repayTile.riskHint).toBe('부채 감소');
+    expect(repayTile.shortTag).toMatch(/^-[\d,.]+(?:만|억)$/);
+    expect(repayTile.shortTag).not.toBe(repayTile.riskHint);
+
+    // Edge case: assets_repay_debt without costLabel renders empty shortTag rather than duplicating riskHint
+    const repayNoCostTile = decorateHubActionTile(
+      { ...repayView, costLabel: undefined },
+      debtWorker,
+    );
+    expect(repayNoCostTile.shortTag).toBe('');
+    expect(repayNoCostTile.shortTag).not.toBe(repayNoCostTile.riskHint);
+
+    // Large debt repayment formatted in 억 also keeps compact -N.N억 shortTag
+    const largeDebtState: LifeSimState = {
+      ...debtWorker,
+      cashMan: 40_000,
+      otherDebtMan: 25_000,
+    };
+    const largeRepayView = getAvailableHubActions(largeDebtState).find(
+      (a) => a.id === 'assets_repay_debt',
+    )!;
+    const largeRepayTile = decorateHubActionTile(largeRepayView, largeDebtState);
+    expect(largeRepayTile.shortTag).toMatch(/^-[\d.]+억$/);
+
+    const sideView = workerViews.find((a) => a.id === 'career_side_hustle')!;
+    const sideTile = decorateHubActionTile(sideView, debtWorker);
+    expect(sideTile.riskHint).toBe('현금 보탬');
+    expect(sideTile.shortTag).toBe('');
+
+    // 2. career_work_hard riskHint accurately distinguishes student/infant, retired, and active workers
+    const workHintCases: Array<{ career: LifeSimState['career']; age: number; expected: string }> = [
+      { career: 'student', age: 21, expected: '실력 축적' },
+      { career: 'infant', age: 20, expected: '실력 축적' },
+      { career: 'retired', age: 65, expected: '노후 활력' },
+      { career: 'conglomerate', age: 34, expected: '소득 성장' },
+      { career: 'startup_founder', age: 34, expected: '소득 성장' },
+      { career: 'public_servant', age: 34, expected: '소득 성장' },
+      { career: 'fulltime_trader', age: 34, expected: '소득 성장' },
+    ];
+    for (const tc of workHintCases) {
+      const st: LifeSimState = { ...debtWorker, career: tc.career, age: tc.age };
+      const workView = getAvailableHubActions(st).find((a) => a.id === 'career_work_hard')!;
+      const workTile = decorateHubActionTile(workView, st);
+      expect(workTile.riskHint, `career_work_hard riskHint for ${tc.career}`).toBe(tc.expected);
+    }
+
+    // 3. growth_leverage_bet era consistency: <1975 (빚/매집), 1975~1997 (대출 종목 승부, zero '레버리지'), >=1998 ('레버리지')
+    const eraChecks: Array<{ year: number; allowLeverageWord: boolean; expectedWinTitle: string; expectedLossTitle: string; expectedMilestone: string }> = [
+      {
+        year: 1968,
+        allowLeverageWord: false,
+        expectedWinTitle: '빚내어 매집 대성공',
+        expectedLossTitle: '무리한 매집 손실',
+        expectedMilestone: '큰 거래 대박',
+      },
+      {
+        year: 1975,
+        allowLeverageWord: false,
+        expectedWinTitle: '대출 종목 승부 대성공',
+        expectedLossTitle: '대출 종목 승부 손실',
+        expectedMilestone: '대출 승부 대도약',
+      },
+      {
+        year: 1988,
+        allowLeverageWord: false,
+        expectedWinTitle: '대출 종목 승부 대성공',
+        expectedLossTitle: '대출 종목 승부 손실',
+        expectedMilestone: '대출 승부 대도약',
+      },
+      {
+        year: 1997,
+        allowLeverageWord: false,
+        expectedWinTitle: '대출 종목 승부 대성공',
+        expectedLossTitle: '대출 종목 승부 손실',
+        expectedMilestone: '대출 승부 대도약',
+      },
+      {
+        year: 1998,
+        allowLeverageWord: true,
+        expectedWinTitle: '레버리지 승부 대성공',
+        expectedLossTitle: '레버리지 역풍 손실',
+        expectedMilestone: '레버리지 대도약',
+      },
+      {
+        year: 2021,
+        allowLeverageWord: true,
+        expectedWinTitle: '레버리지 승부 대성공',
+        expectedLossTitle: '레버리지 역풍 손실',
+        expectedMilestone: '레버리지 대도약',
+      },
+    ];
+    for (const era of eraChecks) {
+      const levBase: LifeSimState = {
+        ...debtWorker,
+        age: 34,
+        year: era.year,
+        cashMan: 30_000,
+        otherDebtMan: 0,
+        annualIncomeMan: 12_000,
+        stats: { career: 64, literacy: 64, happiness: 64, health: 68 },
+        currentMarket: { ...debtWorker.currentMarket, year: era.year, regime: 'sideways' },
+      };
+      const levView = getAvailableHubActions(levBase).find((a) => a.id === 'growth_leverage_bet')!;
+      const levTile = decorateHubActionTile(levView, levBase);
+      let sawWinWithMilestone = false;
+      let sawLoss = false;
+      for (let rng = 1; rng <= 200 && (!sawWinWithMilestone || !sawLoss); rng += 1) {
+        const res = resolveHubAction({ ...levBase, rngState: rng * 997 }, 'growth_leverage_bet');
+        expect(res).not.toBeNull();
+        const combined = [
+          levView.label,
+          levTile.shortTitle,
+          levTile.shortSub,
+          res!.feedTitle,
+          res!.effect.milestoneTag ?? '',
+          res!.effect.outcomeText ?? '',
+        ].join(' ');
+        if (!era.allowLeverageWord) {
+          expect(combined, `year=${era.year} must not leak 레버리지`).not.toContain('레버리지');
+        }
+        if (res!.feedTone === 'positive') {
+          expect(res!.feedTitle, `year=${era.year} win feedTitle`).toBe(era.expectedWinTitle);
+          if (res!.effect.milestoneTag) {
+            expect(res!.effect.milestoneTag, `year=${era.year} milestoneTag`).toBe(
+              era.expectedMilestone,
+            );
+            sawWinWithMilestone = true;
+          }
+        } else {
+          expect(res!.feedTitle, `year=${era.year} loss feedTitle`).toBe(era.expectedLossTitle);
+          sawLoss = true;
+        }
+      }
+      expect(sawWinWithMilestone, `year=${era.year} should exercise win + milestoneTag`).toBe(true);
+      expect(sawLoss, `year=${era.year} should exercise loss`).toBe(true);
+    }
+
+    // 4. Unified hub role mapping: decorateHubActionTile matches getHubActionRole for all catalog actions & rel_* fallback
+    for (const actionId of [...HUB_ACTION_CATALOG_IDS, 'rel_synthetic_probe']) {
+      const axis = actionId.startsWith('career_')
+        ? 'career'
+        : actionId.startsWith('assets_')
+          ? 'assets'
+          : actionId.startsWith('rel_')
+            ? 'relations'
+            : 'growth';
+      const tile = decorateHubActionTile(
+        { id: actionId, axis, label: actionId, subtitle: '테스트' },
+        debtWorker,
+      );
+      expect(tile.role, `role parity for ${actionId}`).toBe(getHubActionRole(actionId));
     }
   });
 });

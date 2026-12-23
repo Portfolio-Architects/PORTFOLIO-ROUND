@@ -25,6 +25,7 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
     'rel_plan_child',
     'career_side_hustle',
     'assets_buy_home',
+    'assets_yeonkkeul_home',
     'rel_care_father',
     'growth_bio_clinic',
   ],
@@ -47,7 +48,9 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
   ],
   risk_gambler: [
     'career_first_job',
+    'growth_leverage_bet',
     'growth_bold_bet',
+    'assets_yeonkkeul_home',
     'growth_open_arc',
     'career_pivot_independent',
     'career_negotiate_raise',
@@ -112,6 +115,7 @@ const PERSONA_HUB_PREFERENCES: Record<PersonaId, readonly string[]> = {
     'rel_propose_marriage',
     'rel_plan_child',
     'assets_buy_home',
+    'assets_yeonkkeul_home',
     'growth_exercise_health',
     'rel_care_child',
     'rel_care_father',
@@ -181,7 +185,10 @@ export function runPersonaHubPeriod(
           // Everyday persona avoids deep finance/gambling hub actions
           if (
             persona.id === 'everyday_life' &&
-            (act.id === 'growth_study_finance' || act.id === 'growth_bold_bet')
+            (act.id === 'growth_study_finance' ||
+              act.id === 'growth_bold_bet' ||
+              act.id === 'growth_leverage_bet' ||
+              act.id === 'assets_yeonkkeul_home')
           ) {
             baseScore -= 20;
           }

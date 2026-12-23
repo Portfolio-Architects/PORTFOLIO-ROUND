@@ -321,86 +321,121 @@ export const CRISIS_CHAIN_EVENTS: readonly LifeEventDefinition[] = [
     id: 'crisis_bankruptcy_rehab',
     category: 'life',
     minAge: 20,
-    maxAge: 95,
+    maxAge: 132,
     isCrisisSubStep: true,
     priority: 100,
     depthAffinity: 'everyday',
-    title: '감당 못 할 빚의 무게와 개인회생 갈림길',
+    title: '감당 못 할 빚과 파산 벼랑 끝 갈림길',
     description:
-      '순자산이 마이너스 1억 원 아래로 내려가며 매달 이자만으로도 숨이 막힙니다. 인생은 여기서 끝나지 않지만, 빚을 정리하고 다시 일어설 방법을 택해야 합니다.',
+      '순자산이 마이너스 5천만 원 아래로 내려가며 매달 이자만으로도 버티기 어렵습니다. 이번이 빚을 정리하고 살아남을 마지막 기회입니다.',
     choices: [
       {
         id: 'rehab_court_restructure',
-        label: '법원 개인회생을 신청해 채무를 조정하고 바닥부터 다시 시작하기',
-        detail: '신용 제약은 남지만 빚의 대부분을 덜어 내고 생을 이어 갑니다.',
+        label: (state) =>
+          state.year < 2004
+            ? '자산을 정리하고 채무 조정으로 바닥부터 다시 시작하기'
+            : '자산을 정리하고 개인회생으로 바닥부터 다시 시작하기',
+        detail: '보유 자산을 정리해 채무 대부분을 감면받고 안전 자산 중심으로 다시 출발합니다.',
         effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.8);
-          return {
-            debtForgiveMan: forgive,
-            livingCostDeltaMan: -340,
-            statsDelta: { health: 4, literacy: 11, career: 2, happiness: -2 },
-            investDepthDelta: 2,
-            addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
-            removeFlags: ['bankrupted'],
-            milestoneTag: '개인회생 재기 출발',
-            rippleLabel: '개인회생으로 채무를 털어 내고 바닥에서 다시 일어섬',
-            outcomeText: '법원 변제 계획을 받아 들고 빚 통장을 모두 정리했습니다. 무거운 빚을 덜어 내고 다시 첫걸음을 뗍니다.',
-          };
-        },
-      },
-      {
-        id: 'rehab_sell_assets_negotiate',
-        label: '가진 자산을 정리하고 채권자와 분할 상환 합의를 맺기',
-        detail: '자산을 비우는 대신 신용을 최대한 지켜 냅니다.',
-        effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.62);
+          const liquidBefore =
+            state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
+          const willSellHome = state.housing === 'owner' && state.homeValueMan > 0;
+          const homeNetSale = willSellHome
+            ? Math.round(state.homeValueMan * 0.97) - state.mortgageDebtMan
+            : 0;
+          const postSaleLiquid = liquidBefore + (homeNetSale > 0 ? homeNetSale : 0);
+          const postSaleOtherDebt =
+            state.otherDebtMan + (homeNetSale < 0 ? Math.abs(homeNetSale) : 0);
+          const baseForgive = Math.round(postSaleOtherDebt * 0.75);
+          // Ensure guaranteed-survival court restructuring always lifts net worth safely above -5,000만
+          const minSafeForgive = Math.max(0, -2000 - (postSaleLiquid - postSaleOtherDebt));
+          const forgive = Math.min(postSaleOtherDebt, Math.max(baseForgive, minSafeForgive));
+          const hasDebt = forgive > 0;
           return {
             sellHome: state.housing === 'owner',
             debtForgiveMan: forgive,
-            livingCostDeltaMan: -220,
-            statsDelta: { career: 4, literacy: 7, health: -1, happiness: 1 },
-            investDepthDelta: 2,
+            livingCostDeltaMan: -340,
+            setAllocation: { cashPct: 70, krStockPct: 10, usStockPct: 20, highRiskPct: 0 },
+            statsDelta: { health: 4, literacy: 8, career: 1, happiness: -2 },
+            investDepthDelta: 1,
             addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
             removeFlags: ['bankrupted'],
-            milestoneTag: '채무 조정 합의',
-            outcomeText: '손실을 인정하고 채권자와 분할 상환에 합의해 파탄의 고비를 넘겼습니다.',
+            milestoneTag: state.year < 2004 ? '채무 조정 재기' : '개인회생 재기',
+            rippleLabel: '벼랑 끝에서 채무를 털어 내고 안전 자산 중심으로 다시 출발함',
+            outcomeText: hasDebt
+              ? '보유 자산을 처분하고 채무 대부분을 조정받아 파산을 피했습니다. 이제 다시 무너지면 돌아올 길이 없습니다.'
+              : '가계 지출을 최저선으로 낮추고 안전 자산 중심으로 살림을 다시 세웠습니다.',
           };
         },
       },
       {
         id: 'rehab_austere_double_work',
-        label: '지출을 최저선으로 줄이고 주야간 일감으로 채무 감면 협의하기',
-        detail: '체력 소모가 크지만 소득을 늘려 반전을 노립니다.',
-        effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.5);
-          return {
-            debtForgiveMan: forgive,
-            incomeDeltaMan: 650,
-            livingCostDeltaMan: -300,
-            statsDelta: { career: 10, health: -5, happiness: -2 },
-            investDepthDelta: 0,
-            addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
-            removeFlags: ['bankrupted'],
-            outcomeText: '잠을 줄여 일감을 늘리고 채무를 절반 가까이 조정받아 재기의 발판을 놓았습니다.',
-          };
+        label: '남은 역량과 일감에 올인해 마지막 역전 승부 걸기',
+        detail: '성공하면 채무 절반 이상을 덜고 소득이 반등하지만 실패하면 즉시 파산합니다.',
+        effect: (state, _market, ctx) => {
+          const liquidBefore =
+            state.cashMan + state.krStockMan + state.usStockMan + state.highRiskMan;
+          const nwBefore =
+            liquidBefore + (state.homeValueMan - state.mortgageDebtMan) - state.otherDebtMan;
+          const totalDebt = state.otherDebtMan + state.mortgageDebtMan;
+          const baseForgive = Math.round(
+            Math.max(state.otherDebtMan, Math.max(0, -nwBefore)) * 0.55,
+          );
+          // Winning the cliff gamble must lift net worth safely above -5,000만 so next turn does not instant-kill
+          const minWinForgive = Math.max(0, -2500 - nwBefore);
+          const forgive = Math.min(totalDebt, Math.max(baseForgive, minWinForgive));
+          const hasDebt = forgive > 0;
+          const successProb = Math.min(
+            0.65,
+            Math.max(0.42, 0.42 + (state.stats.literacy + state.stats.career - 100) * 0.0025),
+          );
+          return rollDeterministicOutcome({
+            state,
+            eventId: 'crisis_bankruptcy_rehab',
+            choiceId: 'rehab_austere_double_work',
+            successProb,
+            ctx,
+            preview: {
+              debtForgiveMan: 0,
+              incomeDeltaMan: 0,
+              livingCostDeltaMan: -240,
+              statsDelta: { career: 2, health: -6, happiness: -4 },
+            },
+            success: {
+              debtForgiveMan: forgive,
+              incomeDeltaMan: 700,
+              livingCostDeltaMan: -240,
+              statsDelta: { career: 10, literacy: 4, health: -4, happiness: 5 },
+              investDepthDelta: 2,
+              addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
+              removeFlags: ['bankrupted'],
+              milestoneTag: '벼랑 끝 역전 생존',
+              rippleLabel: '파산 직전 승부에서 버텨 내며 소득과 가계를 되살림',
+              outcomeText: hasDebt
+                ? '밤낮없이 일감과 협상에 매달려 채무 절반 넘게 덜어 내고 소득 반등의 발판을 만들었습니다.'
+                : '밤낮없이 일감과 협상에 매달려 소득 반등의 발판을 만들었습니다.',
+            },
+            failure: {
+              livingCostDeltaMan: -240,
+              statsDelta: { career: 2, health: -6, happiness: -4 },
+              addFlags: ['bankrupted'],
+              triggerBankruptcy: true,
+              milestoneTag: '파산 선고',
+              outcomeText: '마지막 승부까지 버텨 보았지만 불어난 이자를 감당하지 못하고 끝내 파산에 이르렀습니다.',
+            },
+          });
         },
       },
       {
-        id: 'rehab_family_help_restart',
-        label: '가족에게 사정을 솔직히 털어놓고 함께 살림을 합쳐 재기하기',
-        detail: '살림을 합쳐 생활비를 크게 줄이고 가족의 지지로 몸과 마음을 추스릅니다.',
-        effect: (state) => {
-          const forgive = Math.round(state.otherDebtMan * 0.6);
-          return {
-            debtForgiveMan: forgive,
-            setHousing: 'parents',
-            livingCostDeltaMan: -420,
-            statsDelta: { happiness: 7, health: 10, literacy: 2 },
-            investDepthDelta: 0,
-            addFlags: ['bankruptcy_rehab_done', 'debt_rebuilder'],
-            removeFlags: ['bankrupted'],
-            outcomeText: '혼자 끙끙대던 빚 문제를 가족과 나눈 뒤 함께 허리띠를 졸라매고 다시 시작했습니다.',
-          };
+        id: 'rehab_declare_bankruptcy',
+        label: '더 버티지 않고 파산 선고를 받아들이기',
+        detail: '채무 부담을 내려놓고 현재 시점에서 파산 결산으로 마무리합니다.',
+        effect: {
+          statsDelta: { health: -4, happiness: -6 },
+          addFlags: ['bankrupted'],
+          triggerBankruptcy: true,
+          milestoneTag: '파산 선고',
+          outcomeText: '감당할 수 없는 채무 앞에서 파산 선고를 받아들이며 치열했던 투자 기록을 여기서 닫았습니다.',
         },
       },
     ],

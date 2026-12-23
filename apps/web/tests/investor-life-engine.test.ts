@@ -1415,7 +1415,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       const firstOrder = getVisibleChoices(newYearEvent, state, state.currentMarket).map((c) => c.id);
       const secondOrder = getVisibleChoices(newYearEvent, state, state.currentMarket).map((c) => c.id);
       expect(firstOrder).toEqual(secondOrder);
-      expect(firstOrder).toHaveLength(5);
+      expect(firstOrder).toHaveLength(3);
       expect(firstOrder).toContain('split_us_etf_genz');
       specialPositions.add(firstOrder.indexOf('split_us_etf_genz'));
 
@@ -1425,8 +1425,8 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       expect(afterChoice.flags).toContain('us_stock_believer');
     }
 
-    // Special choice should be distributed across all 5 slots (0..4), never pinned to index 4
-    expect(specialPositions.size).toBe(5);
+    // Special choice should be distributed across all 3 slots (0..2), never pinned to index 2
+    expect(specialPositions.size).toBe(3);
 
     // Changing age alters shuffle order deterministically for the same seed and event
     const { profile, nextRngState } = generateBirthProfile(424242);
@@ -1438,7 +1438,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
         .join(',');
       ordersByAge.add(order);
     }
-    expect(ordersByAge.size).toBeGreaterThanOrEqual(4);
+    expect(ordersByAge.size).toBeGreaterThanOrEqual(3);
   });
 
   it('1975~2021년 역사 구간에서 ISA·코스닥·수능·특성화고·단톡방·스마트스토어·코인·월배당 등 시대착오 문구가 0건이다', () => {
@@ -1491,9 +1491,9 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     let checkedPre2000Turns = 0;
     let checkedPre2010Turns = 0;
 
-    for (let i = 1; i <= 120; i += 1) {
+    for (let i = 1; i <= 180; i += 1) {
       const { profile, nextRngState } = generateBirthProfile(i * 65537 + 19);
-      const birthYear = i <= 40 ? 1900 + ((i - 1) * 19) % 65 : 1965 + (i % 18); // 1900~1982
+      const birthYear = i <= 60 ? 1900 + ((i - 1) * 19) % 65 : 1965 + (i % 18); // 1900~1982
       let state = buildLifeStateFromProfile({ ...profile, birthYear }, nextRngState, 'playing');
 
       let guard = 0;
@@ -1816,7 +1816,11 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       currentEvent: neutralEvent,
       currentMarket: flatMarket,
     };
-    const afterStudent = advanceLifeYears(resolveYearlyChoice(studentRenter, 'stay'), 1);
+    // Adult event now settles 2 calendar years automatically; verify 1-year student rent drop directly via hub advance
+    const afterStudent = advanceLifeYears(
+      { ...studentRenter, turnMode: 'hub', currentEvent: null },
+      1,
+    );
     const studentDrop = computeNetWorthMan(studentRenter) - computeNetWorthMan(afterStudent);
     expect(afterStudent.phase).toBe('playing');
     expect(studentDrop).toBeLessThan(1200);
@@ -2039,11 +2043,11 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     const lowCashState: LifeSimState = {
       ...base,
       age: 30,
-      year: 2020,
+      year: 2001,
       career: 'sme_office',
       housing: 'parents',
       currentRegion: 'seoul_other',
-      annualIncomeMan: 2000,
+      annualIncomeMan: 2300,
       annualLivingCostMan: 2500,
       allocation: { cashPct: 100, krStockPct: 0, usStockPct: 0, highRiskPct: 0 },
       cashMan: 400,
@@ -2523,7 +2527,7 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
     const afterWarAdvanced = advanceLifeYears(afterWarS3, 2);
     expect(afterWarAdvanced.age).toBeGreaterThan(25);
 
-    // 4. Non-fatal bankruptcy rehabilitation triggers crisis_bankruptcy_rehab instead of instant game-over
+    // 4. 1-time bankruptcy cliff triggers crisis_bankruptcy_rehab; surviving once then re-breaching triggers real bankruptcy ending
     const quietAdultEv = ALL_LIFE_EVENTS.find((e) => e.id === 'life_35_health_checkup') ??
       ALL_LIFE_EVENTS.find((e) => e.minAge <= 35 && e.maxAge >= 35 && !e.isScheduledOnly && !e.isCrisisSubStep)!;
     const bankruptProbe: LifeSimState = {
@@ -2543,13 +2547,19 @@ describe('대한민국 개인 투자자 인생 시뮬레이션 엔진·이벤트
       currentEvent: quietAdultEv,
     };
     const afterDebtHub = resolveYearlyChoice(bankruptProbe, getVisibleChoices(quietAdultEv, bankruptProbe, bankruptProbe.currentMarket)[0]!.id);
-    const afterDebtYear = advanceLifeYears(afterDebtHub, 1);
+    const afterDebtYear =
+      afterDebtHub.currentEvent?.id === 'crisis_bankruptcy_rehab'
+        ? afterDebtHub
+        : advanceLifeYears(afterDebtHub, 1);
     expect(afterDebtYear.phase).toBe('playing');
     expect(afterDebtYear.currentEvent?.id).toBe('crisis_bankruptcy_rehab');
     const debtBeforeRehab = afterDebtYear.otherDebtMan;
     const afterCourtRehab = resolveYearlyChoice(afterDebtYear, 'rehab_court_restructure');
     expect(afterCourtRehab.phase).toBe('playing');
     expect(afterCourtRehab.otherDebtMan).toBeLessThan(debtBeforeRehab);
+    const secondBreach = advanceLifeYears({ ...afterCourtRehab, cashMan: 0, otherDebtMan: 7000 }, 1);
+    expect(secondBreach.phase).toBe('ended');
+    expect(secondBreach.endReason).toBe('bankruptcy');
 
     // 5. Far-future 2056+ bio augmentation + transcendence culmination
     const transcendEv = ALL_LIFE_EVENTS.find((e) => e.id === 'cyber_115_transcendence')!;

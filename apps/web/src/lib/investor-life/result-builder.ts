@@ -302,8 +302,8 @@ export function buildClientLifeSimResult(
 ): LifeSimResult {
   const openEnding = composeOpenLifeEnding(state, endReason);
   const clientEndingStub: EndingDefinition = {
-    id: 'steady_ordinary_life',
-    category: 'general',
+    id: endReason === 'bankruptcy' ? 'margin_night_bankrupt' : 'steady_ordinary_life',
+    category: endReason === 'bankruptcy' ? 'hidden' : 'general',
     categoryLabel: openEnding.lifeAxisLabel,
     title: openEnding.title,
     summary: openEnding.subtitle,

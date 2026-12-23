@@ -49,9 +49,16 @@ function getTrajectoryClause(
   state: LifeSimState,
   lifeAxis: LifeAxisId,
   wealthBand: WealthBandId,
+  endReason: LifeEndReason,
 ): string {
   const hasFlag = (f: string) => state.flags.includes(f);
   const depthTier = getInvestDepthTier(state.investDepth);
+
+  if (endReason === 'bankruptcy') {
+    return hasFlag('bankruptcy_rehab_done')
+      ? '재기 끝에 다시 빚에 막혀'
+      : '감당 못 할 빚을 안고';
+  }
 
   if (wealthBand === 'debt') {
     if (hasFlag('bankruptcy_rehab_done')) return '채무의 바닥을 버텨 내며';
@@ -135,6 +142,9 @@ function getClosureNoun(
   const hasSpouse = hasFlag('married');
   const hasChild = hasFlag('has_child');
 
+  if (endReason === 'bankruptcy') {
+    return `${age}세에 파산으로 멈춘 승부사`;
+  }
   if (endReason === 'retirement_60') {
     if (wealthBand === 'debt') return '60세에 숨을 고른 생활인';
     if (wealthBand === 'over_10eok') return '60세에 여유를 쥔 은퇴자';
@@ -187,6 +197,7 @@ function getClosureNoun(
 }
 
 function buildLifespanLabel(age: number, endReason: LifeEndReason): string {
+  if (endReason === 'bankruptcy') return `${age}세 파산 종료`;
   if (endReason === 'retirement_60') return '60세 은퇴 정산';
   if (endReason === 'cyber_transcendence') return `향년 ${age}세 의식 전이`;
   return `향년 ${age}세`;
@@ -201,6 +212,17 @@ function buildTruthfulSubtitle(
   const age = state.age;
   const nwText = formatKrwMan(netWorthMan);
   const eraName = getEraDisplayName(state.year);
+  const peakNetWorthMan = state.netWorthHistory.reduce(
+    (max, pt) => Math.max(max, pt.netWorthMan),
+    netWorthMan,
+  );
+
+  if (endReason === 'bankruptcy') {
+    if (peakNetWorthMan >= 10000) {
+      return `한때 ${formatKrwMan(peakNetWorthMan)}까지 올랐던 순자산이 빚과 손실로 ${nwText}까지 무너지며 ${age}세에 파산으로 멈췄습니다.`;
+    }
+    return `불어난 빚과 손실이 겹쳐 순자산 ${nwText}에 이르며 ${age}세에 파산으로 여정을 멈췄습니다.`;
+  }
 
   if (endReason === 'retirement_60') {
     if (wealthBand === 'debt') {
@@ -261,6 +283,9 @@ function buildLegacyLine(
   const hasCharity = hasFlag('charity_donor') || hasFlag('angel_backer');
 
   const nw = formatKrwMan(netWorthMan);
+  if (endReason === 'bankruptcy') {
+    return '남은 채무는 파산 절차로 정리되었고 치열하게 승부했던 흔적만 기록으로 남았습니다.';
+  }
   if (endReason === 'cyber_transcendence') {
     return netWorthMan > 0
       ? `남긴 자산 ${nw}은 신탁 기금으로 정리되고 기억의 기록만 디지털 공간에 남았습니다.`
@@ -391,14 +416,17 @@ function buildNarrativeParagraphs(
 
   // Paragraph 2: Adult life, crises, everyday vs investor depth
   const depthTier = getInvestDepthTier(state.investDepth);
+  const statusProfile = deriveLifeStatusProfile(state);
   const regionShort = REGION_META[state.currentRegion].shortLabel;
   const housingLabel = getAdaptiveHousingLabel(state.housing, state.year);
   const depthSentence =
-    depthTier === 'everyday'
-      ? '복잡한 시세판보다 일상과 가족, 당장의 살림을 챙기는 평범한 선택을 주로 이어 갔습니다.'
-      : depthTier === 'practical'
-        ? '본업과 생활의 균형을 맞추면서도 중요한 고비마다 저축과 자산 관리를 챙겼습니다.'
-        : '투자 공부를 깊게 파고들며 경기 순환과 자산 배분으로 긴 시간의 복리를 시험했습니다.';
+    endReason === 'bankruptcy' || statusProfile.stanceLabel === '공격 투자형'
+      ? '큰 도약을 노리며 과감한 승부와 자산 확장에 힘을 실었습니다.'
+      : depthTier === 'everyday'
+        ? '복잡한 시세판보다 일상과 가족, 당장의 살림을 챙기는 평범한 선택을 주로 이어 갔습니다.'
+        : depthTier === 'practical'
+          ? '본업과 생활의 균형을 맞추면서도 중요한 고비마다 저축과 자산 관리를 챙겼습니다.'
+          : '투자 공부를 깊게 파고들며 경기 순환과 자산 배분으로 긴 시간의 복리를 시험했습니다.';
   const steadyPlaceSentence =
     state.career === 'retired'
       ? `${regionShort}의 ${housingLabel}에서 은퇴 이후의 일상을 단정하게 꾸리며 세월을 쌓았습니다.`
@@ -412,7 +440,6 @@ function buildNarrativeParagraphs(
         ? '전쟁과 피난의 거친 세월을 살아남은 기억이 평생의 기준이 되었습니다.'
         : steadyPlaceSentence;
   const familySentence = buildFamilyTrajectorySentence(state);
-  const statusProfile = deriveLifeStatusProfile(state);
   const statusSentence =
     state.age >= 25 && statusProfile.creditLabel && statusProfile.stanceLabel
       ? statusProfile.creditTone === 'prime'
@@ -436,8 +463,17 @@ function buildNarrativeParagraphs(
     .join(' ');
 
   // Paragraph 3: Final chapter & truthful state (zero contradiction)
+  const peakNetWorthMan = state.netWorthHistory.reduce(
+    (max, pt) => Math.max(max, pt.netWorthMan),
+    netWorthMan,
+  );
   let p3: string;
-  if (endReason === 'retirement_60') {
+  if (endReason === 'bankruptcy') {
+    p3 =
+      peakNetWorthMan >= 10000
+        ? `${state.year}년 ${state.age}세에 감당하기 힘든 채무로 파산을 맞았습니다. 최고 순자산 ${formatKrwMan(peakNetWorthMan)}에서 ${formatKrwMan(netWorthMan)}까지 내려온 기록은 자산 증식과 위험 관리의 경계를 선명하게 남겼습니다.`
+        : `${state.year}년 ${state.age}세에 감당하기 힘든 채무로 파산을 맞았습니다. 최종 순자산 ${formatKrwMan(netWorthMan)}으로 멈춘 ${state.turnCount}번의 선택이 위험 관리의 무게를 고스란히 보여 줍니다.`;
+  } else if (endReason === 'retirement_60') {
     p3 =
       wealthBand === 'debt' || wealthBand === 'under_1eok'
         ? `60세의 문턱에서 최종 순자산 ${formatKrwMan(netWorthMan)}과 건강 ${state.stats.health}점, 행복 ${state.stats.happiness}점을 받아 들고 숨을 고르기로 했습니다.`
@@ -472,7 +508,7 @@ export function composeOpenLifeEnding(
   const lifespanLabel = buildLifespanLabel(state.age, endReason);
 
   const prefix = getEraPrefix(state);
-  const trajectory = getTrajectoryClause(state, lifeAxis, wealthBand);
+  const trajectory = getTrajectoryClause(state, lifeAxis, wealthBand, endReason);
   const closure = getClosureNoun(state, endReason, lifeAxis, wealthBand);
   const title = `${prefix} ${trajectory} ${closure}`.replace(/\s+/g, ' ').trim();
 

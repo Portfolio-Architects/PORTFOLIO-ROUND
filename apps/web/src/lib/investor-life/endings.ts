@@ -35,7 +35,7 @@ export function evaluateLifeEnding(state: LifeSimState, endReason: LifeEndReason
     state.currentRegion === 'seoul_gangnam' || state.currentRegion === 'seoul_other';
 
   // 1. Critical / Hidden outcomes (13 hidden + health/debt guarded cleanly)
-  if (hasFlag('bankrupted') || netWorthMan <= -7000) {
+  if (endReason === 'bankruptcy' || hasFlag('bankrupted') || netWorthMan <= -7000) {
     return ENDING_BY_ID.margin_night_bankrupt;
   }
   if (hasFlag('early_fire_accepted') && netWorthMan >= 35000) {

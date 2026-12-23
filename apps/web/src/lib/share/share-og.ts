@@ -66,6 +66,7 @@ const VALID_END_REASONS = new Set<string>([
   'crisis_passing',
   'cyber_transcendence',
   'retirement_60',
+  'bankruptcy',
 ]);
 const VALID_US_STOCK_STRATEGIES = new Set<string>([
   'none',
@@ -280,7 +281,10 @@ export function buildInvestorLifeChallengeOgMeta(
 
   return {
     ogTitle: `${profile.birthYear}년생 ${cityLabel} ${tierShort} → ${safeFinalAge}세 ${axisLabel} · 같은 출발선 도전`,
-    ogDescription: `친구는 최종 순자산 ${nwText}(상위 ${safeTopPercentile}%)으로 마쳤습니다. 같은 출발선에서 내 선택을 비교해 보세요.`,
+    ogDescription:
+      challenge.endReason === 'bankruptcy'
+        ? `친구는 ${safeFinalAge}세에 최종 순자산 ${nwText} 상태로 파산했습니다. 같은 출발선에서 내 선택을 비교해 보세요.`
+        : `친구는 최종 순자산 ${nwText}(상위 ${safeTopPercentile}%)으로 마쳤습니다. 같은 출발선에서 내 선택을 비교해 보세요.`,
     ogImage: `/og/life/${safeLifeAxis}.png`,
     ogUrl: formatInvestorLifeChallengeUrl(origin, safeChallenge),
     ogImageAlt: `라운드 투자 인생 도전장 ${axisLabel}`,

@@ -5,6 +5,7 @@ import {
   updateLifeSnapshots,
 } from './avatar-diorama.js';
 import { BIRTH_TIER_META, nextRandom } from './birth.js';
+import { deriveChoiceRiskTag, type EventChoiceRiskBucket } from './choice-tags.js';
 import { cleanMan } from './cumulative-ledger.js';
 import { buildClientLifeSimResult } from './result-builder.js';
 import {
@@ -29,13 +30,19 @@ import type {
 export const ACTIONS_PER_PERIOD = 1;
 
 export function getDefaultTimeStepYears(age: number): number {
-  if (age < 50) return 3;
-  if (age < 75) return 4;
-  return 5;
+  if (age < 60) return 2;
+  if (age < 70) return 5;
+  return 7;
+}
+
+export function getAdultEventTimeStepYears(age: number): number {
+  if (age < 60) return 1;
+  if (age < 70) return 5;
+  return 7;
 }
 
 export function getAllowedTimeSteps(age: number): readonly [number, number] {
-  return age < 50 ? [1, 3] : [4, 5];
+  return age < 60 ? [1, 2] : [5, 7];
 }
 
 export function applySeniorPensionInitialization(params: {
@@ -176,7 +183,7 @@ export const PORTFOLIO_PRESETS: readonly PortfolioPreset[] = [
 ] as const;
 
 export const RETIREMENT_AGE = 60;
-export const BANKRUPTCY_NET_WORTH_MAN = -10000;
+export const BANKRUPTCY_NET_WORTH_MAN = -5000;
 
 export function clamp(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
@@ -345,30 +352,110 @@ export function hasAtLeastThreeVisibleChoices(
   return false;
 }
 
+export function getAllEligibleChoices(
+  event: LifeEventDefinition,
+  state: LifeSimState,
+  market: YearlyMarketData = state.currentMarket,
+): LifeEventChoice[] {
+  return event.choices.filter((c) => !c.condition || c.condition(state, market));
+}
+
+function isPriorityAnchorChoice(
+  choice: LifeEventChoice,
+  state: LifeSimState,
+  market: YearlyMarketData,
+): boolean {
+  const eff =
+    typeof choice.effect === 'function'
+      ? choice.effect(state, market, { isPreview: true })
+      : choice.effect;
+  return Boolean(
+    eff.triggerOptionalRetirement60 ||
+      eff.triggerCyberTranscendence ||
+      eff.triggerBankruptcy ||
+      eff.triggerEarlyFire,
+  );
+}
+
 /**
- * Returns visible choices deterministically shuffled per (seed, age, event.id)
- * so unlocked conditional choices do not always sit at button #4/#5 while preserving
- * exact choice.id mapping and stable order across re-renders within the same turn.
+ * Returns at most 3 visible choices deterministically selected for risk/balance/safe contrast
+ * and shuffled per (seed, age, event.id), preserving unlocked special/terminal choices and
+ * stable order across re-renders within the same turn.
  */
 export function getVisibleChoices(
   event: LifeEventDefinition,
   state: LifeSimState,
   market: YearlyMarketData = state.currentMarket,
 ): LifeEventChoice[] {
-  const filtered = event.choices.filter((c) => !c.condition || c.condition(state, market));
+  const filtered = getAllEligibleChoices(event, state, market);
   if (filtered.length <= 1) return filtered;
 
-  const shuffled = [...filtered];
   let rng = hashChoiceShuffleSeed(state.profile.seed, state.age, event.id);
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+  const pickOneFrom = <T,>(items: readonly T[]): T => {
+    const step = nextRandom(rng);
+    rng = step.nextState;
+    const idx = Math.min(items.length - 1, Math.floor(step.value * items.length));
+    return items[idx]!;
+  };
+
+  let selected: LifeEventChoice[];
+  if (filtered.length <= 3) {
+    selected = [...filtered];
+  } else {
+    const tagged = filtered.map((choice) => ({
+      choice,
+      bucket: deriveChoiceRiskTag(event, choice, state, market).bucket,
+      isAnchor: isPriorityAnchorChoice(choice, state, market),
+    }));
+    const pickedIds = new Set<string>();
+    const coveredBuckets = new Set<EventChoiceRiskBucket>();
+    selected = [];
+
+    const addItem = (item: (typeof tagged)[number]) => {
+      if (pickedIds.has(item.choice.id) || selected.length >= 3) return;
+      pickedIds.add(item.choice.id);
+      coveredBuckets.add(item.bucket);
+      selected.push(item.choice);
+    };
+
+    const anchorCandidates = tagged.filter((t) => t.isAnchor);
+    if (anchorCandidates.length > 0) {
+      addItem(pickOneFrom(anchorCandidates));
+    }
+
+    const specialCandidates = tagged.filter((t) => t.choice.isSpecial && !pickedIds.has(t.choice.id));
+    if (specialCandidates.length > 0 && selected.length < 3) {
+      addItem(pickOneFrom(specialCandidates));
+    }
+
+    const bucketOrder: readonly EventChoiceRiskBucket[] = ['risky', 'balanced', 'safe'];
+    for (const bucket of bucketOrder) {
+      if (selected.length >= 3) break;
+      if (coveredBuckets.has(bucket)) continue;
+      const bucketCandidates = tagged.filter(
+        (t) => t.bucket === bucket && !pickedIds.has(t.choice.id),
+      );
+      if (bucketCandidates.length > 0) {
+        addItem(pickOneFrom(bucketCandidates));
+      }
+    }
+
+    while (selected.length < 3) {
+      const remaining = tagged.filter((t) => !pickedIds.has(t.choice.id));
+      if (remaining.length === 0) break;
+      addItem(pickOneFrom(remaining));
+    }
+  }
+
+  for (let i = selected.length - 1; i > 0; i -= 1) {
     const step = nextRandom(rng);
     rng = step.nextState;
     const j = Math.floor(step.value * (i + 1));
-    const tmp = shuffled[i]!;
-    shuffled[i] = shuffled[j]!;
-    shuffled[j] = tmp;
+    const tmp = selected[i]!;
+    selected[i] = selected[j]!;
+    selected[j] = tmp;
   }
-  return shuffled;
+  return selected;
 }
 
 export function resolveEventTitle(

@@ -11,6 +11,7 @@ import {
 import { HUB_AXIS_LIST, resolveHubAction } from '../hub-actions.js';
 import {
   buildCuratedHubDeck,
+  buildHubMarketPulseLine,
   decorateHubActionTile,
   reconcileFrozenHubDeck,
 } from '../hub-deck.js';
@@ -48,6 +49,7 @@ export const HUB_ACTION_CATALOG_IDS = [
   'assets_repay_debt',
   'assets_sell_home',
   'assets_buy_home',
+  'assets_yeonkkeul_home',
   'assets_move_independent',
   'assets_upgrade_jeonse',
   'assets_move_seoul',
@@ -68,6 +70,7 @@ export const HUB_ACTION_CATALOG_IDS = [
   'growth_study_finance',
   'growth_skill_cert',
   'growth_bold_bet',
+  'growth_leverage_bet',
   'growth_bio_clinic',
   'growth_legacy_share',
   'growth_open_arc',
@@ -162,6 +165,15 @@ export function auditHubActionsQuality(): QualityViolation[] {
         detail: `Hub era anachronism at ${year} (< 1988) in hub ${id}.${field}: "${text}"`,
       });
     }
+    if (year < 1998 && /레버리지/.test(text)) {
+      violations.push({
+        kind: 'era_anachronism',
+        eventId: id,
+        field,
+        year,
+        detail: `Hub era anachronism at ${year} (< 1998) in hub ${id}.${field}: "${text}"`,
+      });
+    }
     const roMismatch = detectKoreanParticleRoMismatch(text);
     if (roMismatch) {
       violations.push({
@@ -200,20 +212,36 @@ export function auditHubActionsQuality(): QualityViolation[] {
       'career_pivot_independent',
       'rel_hangout_friend',
       'growth_bold_bet',
+      'growth_leverage_bet',
     ]);
     const stochasticRngProbes = [11, 137, 997, 4099] as const;
 
     for (const st of probeStates) {
       const views = getAvailableHubActions(st);
       const deck = buildCuratedHubDeck(st);
+      const pulse = buildHubMarketPulseLine(st);
+      checkText('hub_market_pulse', 'regimeLabel', pulse.regimeLabel, year);
+      checkText('hub_market_pulse', 'detail', pulse.detail, year);
+      if (pulse.dangerWarning) {
+        checkText('hub_market_pulse', 'dangerWarning', pulse.dangerWarning, year);
+      }
+      if (year < 1975 && /폭락장|호황장|조정장|보합장/.test(pulse.regimeLabel)) {
+        violations.push({
+          kind: 'era_anachronism',
+          eventId: 'hub_market_pulse',
+          field: 'regimeLabel',
+          year,
+          detail: `Pre-1975 market slang in hub market pulse (${year}): "${pulse.regimeLabel}"`,
+        });
+      }
       const primaryTileIds = new Set<string>();
-      if (deck.primaryTiles.length > 6) {
+      if (deck.primaryTiles.length !== 3) {
         violations.push({
           kind: 'choice_label_bloat',
           eventId: 'hub_deck',
           field: 'primaryTiles.length',
           year,
-          detail: `buildCuratedHubDeck returned ${deck.primaryTiles.length} primary tiles (> 6) at age ${st.age}/${year}`,
+          detail: `buildCuratedHubDeck returned ${deck.primaryTiles.length} primary tiles (expected 3) at age ${st.age}/${year}`,
         });
       }
       for (const tile of deck.primaryTiles) {
@@ -262,12 +290,28 @@ export function auditHubActionsQuality(): QualityViolation[] {
         ];
         for (const variantSt of regimeVariants) {
           const decoratedTile = decorateHubActionTile(view, variantSt);
-          const tileSig = `${view.id}|${year}|${variantSt.age}|${decoratedTile.shortTitle}|${decoratedTile.shortSub}|${decoratedTile.shortTag}`;
+          const tileSig = `${view.id}|${year}|${variantSt.age}|${decoratedTile.shortTitle}|${decoratedTile.shortSub}|${decoratedTile.shortTag}|${decoratedTile.riskHint}`;
           if (seenDecoratedTileSigs.has(tileSig)) continue;
           seenDecoratedTileSigs.add(tileSig);
           checkText(view.id, 'tile.shortTitle', decoratedTile.shortTitle, year, baseEntityNames);
           checkText(view.id, 'tile.shortSub', decoratedTile.shortSub, year, baseEntityNames);
           checkText(view.id, 'tile.shortTag', decoratedTile.shortTag, year, baseEntityNames);
+          checkText(view.id, 'tile.riskHint', decoratedTile.riskHint, year, baseEntityNames);
+          if (decoratedTile.shortTag) {
+            const shortTagWords = decoratedTile.shortTag.match(/[가-힣]{2,}/g) ?? [];
+            const overlappingWord = shortTagWords.find((word) =>
+              decoratedTile.riskHint.includes(word),
+            );
+            if (decoratedTile.shortTag === decoratedTile.riskHint || overlappingWord) {
+              violations.push({
+                kind: 'choice_label_bloat',
+                eventId: view.id,
+                field: 'tile.shortTag.duplicate_riskHint',
+                year,
+                detail: `Hub tile ${view.id} duplicates riskHint "${decoratedTile.riskHint}" in shortTag "${decoratedTile.shortTag}" at age ${variantSt.age}/${year}`,
+              });
+            }
+          }
           if (decoratedTile.shortTitle.length > 14) {
             violations.push({
               kind: 'choice_label_bloat',
@@ -348,6 +392,8 @@ export function auditHubActionsQuality(): QualityViolation[] {
             }
             const allowsDebtIncrease =
               view.id === 'assets_buy_home' ||
+              view.id === 'assets_yeonkkeul_home' ||
+              view.id === 'growth_leverage_bet' ||
               Boolean(
                 res.effect.sellHome &&
                   Math.round(probeSt.homeValueMan * 0.97) < probeSt.mortgageDebtMan,
@@ -501,7 +547,8 @@ export function auditHubActionsQuality(): QualityViolation[] {
           } else if (
             actualCost > 0 &&
             view.id !== 'assets_repay_debt' &&
-            view.id !== 'growth_bold_bet'
+            view.id !== 'growth_bold_bet' &&
+            view.id !== 'growth_leverage_bet'
           ) {
             violations.push({
               kind: 'preview_dishonesty',

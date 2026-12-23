@@ -166,13 +166,13 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
     const skewedTuning = {
       ...DEFAULT_INVESTOR_LIFE_TUNING,
       choiceStatOverrides: {
-        'youth_10_new_year_money:buy_first_stock': {
+        'youth_10_new_year_money:open_savings_book': {
           career: 8,
           literacy: 8,
           happiness: 8,
           health: 8,
         },
-        'youth_10_new_year_money:open_savings_book': {
+        'youth_10_new_year_money:buy_first_stock': {
           career: -8,
           literacy: -8,
           happiness: -8,
@@ -190,6 +190,12 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
           happiness: -8,
           health: -8,
         },
+        'youth_10_new_year_money:split_us_etf_genz': {
+          career: -8,
+          literacy: -8,
+          happiness: -8,
+          health: -8,
+        },
       },
     };
     const skewedRun = evaluateSimulationSync({ runs: 70, tuningOverride: skewedTuning });
@@ -197,7 +203,7 @@ describe('인생 시뮬레이션 재귀적 자기개선 파이프라인 (봇·�
       (e) => e.eventId === 'youth_10_new_year_money',
     );
     expect(starterSkew).toBeDefined();
-    expect(starterSkew!.dominantChoiceId).toBe('buy_first_stock');
+    expect(starterSkew!.dominantChoiceId).toBe('open_savings_book');
     expect(starterSkew!.dominantSharePct).toBeGreaterThanOrEqual(82);
     expect(skewedRun.metrics.deadChoiceEventCount).toBeGreaterThanOrEqual(1);
     expect(

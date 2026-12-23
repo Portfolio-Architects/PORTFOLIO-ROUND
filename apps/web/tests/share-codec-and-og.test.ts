@@ -196,6 +196,27 @@ describe('Stateless share URL codecs & strict validation', () => {
     );
     expect(Object.is(zeroParsed?.finalNetWorthMan, 0)).toBe(true);
 
+    // Bankruptcy endReason roundtrips cleanly via er=bankruptcy and renders honest OG copy
+    const bankruptUrl = buildInvestorLifeChallengeUrl('https://roundfolio.net', {
+      kind: 'investor_life',
+      seed: 123456,
+      lifeAxis: 'crisis_survivor',
+      wealthBand: 'debt',
+      finalAge: 42,
+      finalNetWorthMan: -6200,
+      topPercentile: 99,
+      endReason: 'bankruptcy',
+    });
+    const bankruptParsed = parseInvestorLifeChallenge(new URL(bankruptUrl).searchParams);
+    expect(bankruptParsed?.endReason).toBe('bankruptcy');
+    expect(bankruptParsed?.finalNetWorthMan).toBe(-6200);
+    const bankruptOg = buildInvestorLifeChallengeOgMeta(
+      'https://roundfolio.net',
+      bankruptParsed!,
+      createBirthPreview(bankruptParsed!.seed),
+    );
+    expect(bankruptOg.ogDescription).toContain('42세');
+
     // Reject missing params, XSS, out-of-range, non-integers, unknown enum
     const invalidQueries = [
       'seed=42',

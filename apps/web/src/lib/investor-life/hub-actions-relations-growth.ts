@@ -2,6 +2,7 @@ import { BIRTH_TIER_META } from './birth.js';
 import {
   clamp,
   cleanMan,
+  computeLiquidMan,
   createHubResolverContext,
   fmtHubKrw,
   type HubActionResolution,
@@ -251,43 +252,136 @@ export function resolveRelationsOrGrowthHubAction(
     }
 
     case 'growth_bold_bet': {
-      const stake = Math.min(3500, Math.max(800, cleanMan(state.cashMan * 0.28)));
+      const liquid = computeLiquidMan(state);
+      const stake = clamp(cleanMan(liquid * 0.4), 800, 15000);
       const regimeAdj =
         state.currentMarket.regime === 'expansion'
-          ? 0.08
+          ? 0.09
           : state.currentMarket.regime === 'crash'
             ? -0.15
             : state.currentMarket.regime === 'rate_shock'
               ? -0.08
               : 0;
       const prob = clamp(
-        0.38 +
+        0.4 +
           (state.stats.literacy - 50) * 0.007 +
           (state.profile.trait === 'number_sense' ? 0.05 : 0) +
           regimeAdj,
-        0.2,
-        0.66,
+        0.22,
+        0.68,
       );
       const won = roll() < prob;
       if (won) {
-        const profit = cleanMan(stake * (0.35 + roll() * 0.35));
-        return hubRes('growth', 'market', '집중 투자 적중', {
+        const profit = cleanMan(stake * (0.55 + roll() * 0.6));
+        return hubRes('growth', 'market', year < 1975 ? '물량 거래 적중' : '집중 투자 적중', {
           windfallCashMan: profit,
-          statsDelta: { literacy: 3, happiness: 3 },
+          statsDelta: { literacy: 3, happiness: 4 },
           investDepthDelta: 7,
-          outcomeText: `면밀히 살핀 투자 승부가 맞아떨어지며 ${fmtHubKrw(profit)} 수익을 거뒀습니다.`,
+          outcomeText:
+            year < 1975
+              ? `눈여겨본 거래 승부가 맞아떨어지며 ${fmtHubKrw(profit)} 수익을 거뒀습니다.`
+              : `면밀히 살핀 투자 승부가 맞아떨어지며 ${fmtHubKrw(profit)} 수익을 거뒀습니다.`,
         });
       }
-      const loss = cleanMan(stake * (0.42 + roll() * 0.32));
+      const loss = Math.min(liquid, cleanMan(stake * (0.45 + roll() * 0.3)));
       return hubRes(
         'growth',
         'market',
-        '집중 투자 손실',
+        year < 1975 ? '물량 거래 손실' : '집중 투자 손실',
         {
           cashDeltaMan: -loss,
           statsDelta: { literacy: 2, happiness: -4 },
           investDepthDelta: 5,
-          outcomeText: `예상과 반대로 장세가 흘러 ${fmtHubKrw(loss)} 손실을 안고 물러났습니다.`,
+          outcomeText:
+            year < 1975
+              ? `예상과 반대로 시세가 흘러 ${fmtHubKrw(loss)} 손실을 안고 물러났습니다.`
+              : `예상과 반대로 시황이 흘러 ${fmtHubKrw(loss)} 손실을 안고 물러났습니다.`,
+        },
+        'negative',
+      );
+    }
+
+    case 'growth_leverage_bet': {
+      const liquid = computeLiquidMan(state);
+      const stake = clamp(
+        cleanMan(Math.max(liquid * 0.55, state.annualIncomeMan * 0.75, 2500)),
+        2500,
+        16000,
+      );
+      const regimeAdj =
+        state.currentMarket.regime === 'expansion'
+          ? 0.1
+          : state.currentMarket.regime === 'correction'
+            ? 0.04
+            : state.currentMarket.regime === 'rate_shock'
+              ? -0.14
+              : state.currentMarket.regime === 'crash'
+                ? -0.22
+                : 0;
+      const prob = clamp(
+        0.44 +
+          (state.stats.literacy - 50) * 0.006 +
+          (state.profile.trait === 'number_sense' ? 0.04 : 0) +
+          regimeAdj,
+        0.18,
+        0.7,
+      );
+      const won = roll() < prob;
+      if (won) {
+        const profit = cleanMan(stake * (0.7 + roll() * 0.8));
+        return hubRes(
+          'growth',
+          'market',
+          year < 1975
+            ? '빚내어 매집 대성공'
+            : year < 1998
+              ? '대출 종목 승부 대성공'
+              : '레버리지 승부 대성공',
+          {
+            windfallCashMan: profit,
+            statsDelta: { literacy: 2, happiness: 5, health: -1 },
+            investDepthDelta: 8,
+            addFlags: ['margin_addicted'],
+            milestoneTag:
+              profit >= 6000
+                ? year < 1975
+                  ? '큰 거래 대박'
+                  : year < 1998
+                    ? '대출 승부 대도약'
+                    : '레버리지 대도약'
+                : undefined,
+            outcomeText:
+              year < 1975
+                ? `빚을 얹어 들어간 큰 거래가 정확히 맞아떨어지며 ${fmtHubKrw(profit)} 수익을 손에 쥐었습니다.`
+                : year < 1998
+                  ? `대출을 얹어 들어간 종목 승부가 정확히 맞아떨어지며 ${fmtHubKrw(profit)} 수익으로 자산 체급을 끌어올렸습니다.`
+                  : `신용을 얹어 건 승부가 정확히 맞아떨어지며 ${fmtHubKrw(profit)} 수익으로 자산 체급을 끌어올렸습니다.`,
+          },
+          'positive',
+        );
+      }
+      const debtHit = clamp(cleanMan(stake * (0.75 + roll() * 0.55)), 2500, 7500);
+      const cashHit = Math.min(state.cashMan, cleanMan(stake * 0.35));
+      return hubRes(
+        'growth',
+        'market',
+        year < 1975
+          ? '무리한 매집 손실'
+          : year < 1998
+            ? '대출 종목 승부 손실'
+            : '레버리지 역풍 손실',
+        {
+          cashDeltaMan: cashHit > 0 ? -cashHit : 0,
+          debtDeltaMan: debtHit,
+          statsDelta: { literacy: 2, happiness: -5, health: -2 },
+          investDepthDelta: 6,
+          addFlags: ['margin_addicted'],
+          outcomeText:
+            year < 1975
+              ? `빚을 얹은 거래가 크게 빗나가며 ${fmtHubKrw(debtHit)} 빚이 한꺼번에 불어났습니다.`
+              : year < 1998
+                ? `대출을 얹은 종목 승부가 크게 빗나가며 ${fmtHubKrw(debtHit)} 부채가 한꺼번에 쌓였습니다.`
+                : `레버리지 승부가 반대로 터지며 ${fmtHubKrw(debtHit)} 부채가 한꺼번에 쌓였습니다.`,
         },
         'negative',
       );

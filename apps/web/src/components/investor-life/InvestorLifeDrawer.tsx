@@ -16,59 +16,43 @@ import {
 import {
   AllocationSummaryInline,
   InvestorLifePortfolioPanel,
-  type BuyHomeInfo,
 } from './InvestorLifePortfolioPanel.tsx';
-import { InvestorLifeRelationsPanel } from './InvestorLifeRelationsPanel.tsx';
 
-export type DrawerTabId = 'assets' | 'relations' | 'chronicle';
+export type DrawerTabId = 'assets' | 'chronicle';
 
 export interface InvestorLifeDrawerProps {
   activeTab: DrawerTabId;
   chronicleSubTab: 'log' | 'ledger';
   simState: LifeSimState;
-  buyHomeInfo: BuyHomeInfo;
   activeForeshadowing: string | null;
   eventMemoryLine: string | null;
-  canJumpToHubRelations: boolean;
   onChangeTab: (tab: DrawerTabId) => void;
   onChangeChronicleSubTab: (tab: 'log' | 'ledger') => void;
-  onJumpToHubRelations: () => void;
   onClose: () => void;
   onApplyPreset: (allocation: PortfolioAllocation, presetLabel?: string) => void;
-  onAdjustAllocation: (key: keyof PortfolioAllocation, delta: number) => void;
-  onQuickBuyHome: () => void;
-  onQuickSellHome: () => void;
 }
 
 const DRAWER_TABS: ReadonlyArray<{ id: DrawerTabId; label: string }> = [
-  { id: 'assets', label: '자산 시장' },
-  { id: 'relations', label: '관계' },
-  { id: 'chronicle', label: '연대기 누적' },
+  { id: 'assets', label: '자산' },
+  { id: 'chronicle', label: '연대기' },
 ];
 
 export function InvestorLifeDrawer({
   activeTab,
   chronicleSubTab,
   simState,
-  buyHomeInfo,
   activeForeshadowing,
   eventMemoryLine,
-  canJumpToHubRelations,
   onChangeTab,
   onChangeChronicleSubTab,
-  onJumpToHubRelations,
   onClose,
   onApplyPreset,
-  onAdjustAllocation,
-  onQuickBuyHome,
-  onQuickSellHome,
 }: InvestorLifeDrawerProps) {
   const depthTier = getInvestDepthTier(simState.investDepth);
   const marketLabels = getAdaptiveMarketLabels(simState.year, depthTier);
   const showFinancialTicker = simState.age >= 15 || depthTier !== 'everyday';
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const initialTabRef = useRef(activeTab);
-  const skipFocusRestoreRef = useRef(false);
 
   const handleTabListKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const idx = DRAWER_TABS.findIndex((t) => t.id === activeTab);
@@ -115,18 +99,14 @@ export function InvestorLifeDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      if (!skipFocusRestoreRef.current && prevFocused && prevFocused.isConnected) {
+      if (prevFocused && prevFocused.isConnected) {
         prevFocused.focus({ preventScroll: true });
       }
     };
   }, []);
 
   const dialogLabel =
-    activeTab === 'assets'
-      ? '자산과 시장 정보'
-      : activeTab === 'relations'
-        ? '인간관계 목록'
-        : '살아온 연대기와 선택 누적 영향';
+    activeTab === 'assets' ? '자산과 시장 정보' : '살아온 연대기와 선택 누적 영향';
 
   return (
     <div
@@ -157,7 +137,7 @@ export function InvestorLifeDrawer({
             style={{ backgroundColor: 'var(--il-dio-floor-line)' }}
           />
 
-          {/* Drawer Top Bar: 3 Unified Tabs + Close */}
+          {/* Drawer Top Bar: 2 Unified Tabs + Close */}
           <div
             data-il-drawer-head
             className="flex items-center justify-between gap-2 px-4 py-2.5 lg:px-5 lg:py-3"
@@ -268,37 +248,9 @@ export function InvestorLifeDrawer({
                 <InvestorLifePortfolioPanel
                   simState={simState}
                   inMobileSheet={true}
-                  buyHomeInfo={buyHomeInfo}
                   onApplyPreset={onApplyPreset}
-                  onAdjustAllocation={onAdjustAllocation}
-                  onQuickBuyHome={onQuickBuyHome}
-                  onQuickSellHome={onQuickSellHome}
                 />
               </section>
-            </div>
-          )}
-
-          {activeTab === 'relations' && (
-            <div
-              id="il-drawer-panel-relations"
-              role="tabpanel"
-              aria-labelledby="il-drawer-tab-relations"
-              data-testid="il-drawer-relations"
-              className="space-y-3"
-            >
-              <InvestorLifeRelationsPanel
-                mode="sidebar"
-                relationships={simState.relationships}
-                onOpenRelationsTab={
-                  canJumpToHubRelations
-                    ? () => {
-                        skipFocusRestoreRef.current = true;
-                        onJumpToHubRelations();
-                        onClose();
-                      }
-                    : undefined
-                }
-              />
             </div>
           )}
 

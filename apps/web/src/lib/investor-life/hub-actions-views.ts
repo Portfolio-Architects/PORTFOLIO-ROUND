@@ -1,6 +1,7 @@
 import { REGION_META } from './birth.js';
 import {
   canAffordHomeHub,
+  canYeonkkeulHomeHub,
   computeDebtRepayPlan,
   computeLiquidMan,
   computePensionPlanSpec,
@@ -234,6 +235,20 @@ function getAssetsAxisActions(state: LifeSimState): HubActionView[] {
     );
   }
 
+  const yeonkkeulCheck = canYeonkkeulHomeHub(state);
+  const yeonkkeulUsed = used.has('assets_yeonkkeul_home');
+  if (yeonkkeulUsed || yeonkkeulCheck.canYeonkkeul) {
+    add(
+      'assets_yeonkkeul_home',
+      state.year < 1975
+        ? '큰 빚을 내어 무리해 내 집 마련하기'
+        : state.year < 2019
+          ? '최대 대출을 끌어 내 집 매수하기'
+          : '영끌 대출로 내 집 매수 승부 걸기',
+      '집값이 오르면 자산이 크게 뛰지만 금리가 뛰면 원리금과 파산 압박이 커집니다',
+    );
+  }
+
   if (state.housing === 'parents') {
     add(
       'assets_move_independent',
@@ -454,18 +469,37 @@ function getGrowthAxisActions(state: LifeSimState): HubActionView[] {
     );
   }
 
-  const canBet = state.cashMan >= 1200;
+  const liquid = computeLiquidMan(state);
+  const canBet = liquid >= 1000 || state.cashMan >= 800;
   const betUsed = used.has('growth_bold_bet');
   add(
     'growth_bold_bet',
     year < 1975 ? '눈여겨본 장터 물량에 과감히 투자하기' : '직접 분석한 종목에 집중 투자 승부 걸기',
     betUsed || canBet
-      ? '돈 감각과 장세에 따라 큰 수익 또는 손실이 갈립니다'
-      : '여유 현금 1,200만 원 이상일 때 승부를 걸 수 있습니다',
+      ? '돈 감각과 시황에 따라 큰 수익 또는 손실이 갈립니다'
+      : '여유 자산 1,000만 원 이상일 때 승부를 걸 수 있습니다',
     undefined,
     !betUsed && !canBet,
-    betUsed || canBet ? undefined : '현금 1,200만 원 이상 필요',
+    betUsed || canBet ? undefined : '여유 자산 1,000만 원 이상 필요',
   );
+
+  const leverageUsed = used.has('growth_leverage_bet');
+  const canLeverage =
+    age >= 22 &&
+    state.career !== 'student' &&
+    state.career !== 'infant' &&
+    state.otherDebtMan < 15000;
+  if (leverageUsed || canLeverage) {
+    add(
+      'growth_leverage_bet',
+      year < 1975
+        ? '빚내어 큰 물량 매집 승부 걸기'
+        : year < 1998
+          ? '대출을 얹어 종목 집중 승부 걸기'
+          : '신용 레버리지로 큰 승부 걸기',
+      '맞추면 자산이 단숨에 뛰지만 빗나가면 큰 빚을 안고 파산 위기에 몰립니다',
+    );
+  }
 
   if (year >= 2056 && age >= 55 && state.bioAugmentLevel < 3) {
     const canBio = computeLiquidMan(state) >= 3500;

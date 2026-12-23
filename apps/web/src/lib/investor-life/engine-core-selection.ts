@@ -182,32 +182,38 @@ export function hasAnyUnseenEventAt(state: LifeSimState, market: YearlyMarketDat
   return false;
 }
 
-export function hasCriticalUnseenEventAt(state: LifeSimState, market: YearlyMarketData): boolean {
+export function hasDueScheduledEventAt(state: LifeSimState, market: YearlyMarketData): boolean {
+  if (state.scheduledEvents.length === 0) return false;
   const activeEvents = getActiveLifeEvents();
   const seen = new Set(state.seenEventIds);
-  // Check due scheduled arc event
-  if (
-    state.scheduledEvents.some(
-      (entry) =>
-        !seen.has(entry.eventId) &&
-        state.age >= entry.targetAge &&
-        state.age <= entry.maxAge &&
-        activeEvents.some(
-          (ev) =>
-            ev.id === entry.eventId &&
-            isEventEligibleForYear(ev, market.year) &&
-            (!ev.condition || ev.condition(state, market)) &&
-            hasAtLeastThreeVisibleChoices(ev, state, market),
-        ),
-    )
-  ) {
+  return state.scheduledEvents.some(
+    (entry) =>
+      !seen.has(entry.eventId) &&
+      state.age >= entry.targetAge &&
+      state.age <= entry.maxAge &&
+      activeEvents.some(
+        (ev) =>
+          ev.id === entry.eventId &&
+          isEventEligibleForYear(ev, market.year) &&
+          (!ev.condition || ev.condition(state, market)) &&
+          hasAtLeastThreeVisibleChoices(ev, state, market),
+      ),
+  );
+}
+
+export function hasCriticalUnseenEventAt(state: LifeSimState, market: YearlyMarketData): boolean {
+  if (hasDueScheduledEventAt(state, market)) {
     return true;
   }
 
+  const activeEvents = getActiveLifeEvents();
+  const seen = new Set(state.seenEventIds);
   for (let i = 0; i < activeEvents.length; i += 1) {
     const ev = activeEvents[i]!;
     if (ev.isScheduledOnly || ev.isCrisisSubStep || ev.isMortalityCrisis) continue;
-    if ((ev.priority ?? 40) < 88) continue;
+    const minPrio = ev.id === 'cyber_2056_longevity_clinic' ? 94 : 95;
+    if ((ev.priority ?? 40) < minPrio) continue;
+    if (ev.id === 'life_59_eve_of_retirement') continue;
     if (seen.has(ev.id)) continue;
     if (state.age < ev.minAge || state.age > ev.maxAge) continue;
     if (!isEventEligibleForYear(ev, market.year)) continue;
@@ -254,19 +260,15 @@ export function selectNextEvent(
     }
   }
 
-  // Non-fatal bankruptcy rehabilitation branch takes priority when debt threshold was breached
-  if (state.pendingBankruptcyRehab) {
-    const rehabIds = ['crisis_bankruptcy_rehab', 'crisis_bankruptcy_rehab_2'];
-    for (const rehabId of rehabIds) {
-      if (seen.has(rehabId)) continue;
-      const rehabEv = activeEvents.find((ev) => ev.id === rehabId);
-      if (
-        rehabEv &&
-        (!rehabEv.condition || rehabEv.condition(state, market)) &&
-        hasAtLeastThreeVisibleChoices(rehabEv, state, market)
-      ) {
-        return { event: rehabEv, nextRngState: rngState };
-      }
+  // One-time bankruptcy cliff survival card takes priority when debt threshold is breached
+  if (state.pendingBankruptcyRehab && !seen.has('crisis_bankruptcy_rehab')) {
+    const rehabEv = activeEvents.find((ev) => ev.id === 'crisis_bankruptcy_rehab');
+    if (
+      rehabEv &&
+      (!rehabEv.condition || rehabEv.condition(state, market)) &&
+      hasAtLeastThreeVisibleChoices(rehabEv, state, market)
+    ) {
+      return { event: rehabEv, nextRngState: rngState };
     }
   }
 
@@ -409,10 +411,10 @@ export function selectNextEvent(
   }
 
   // Hard high-priority milestone/era events (priority >= 88) fire directly from the top band.
-  // For normal adult/senior pools (< 88), widen the band with smooth priority weighting so
-  // lower-priority general events remain reachable without starving narrative milestones.
+  // For normal adult/senior pools (< 88), focus slightly more on market/crisis/major crossroads
+  // so the ~35% event pop-ins feel weighty rather than minor daily filler.
   const isCriticalBand = topPriority >= 88;
-  const bandMargin = isCriticalBand ? 4 : 56;
+  const bandMargin = isCriticalBand ? 4 : 42;
   const minBandPriority = topPriority - bandMargin;
   const lastCategory = state.chronicle[0]?.eventId.split('_')[0] ?? '';
 
@@ -434,10 +436,20 @@ export function selectNextEvent(
   const weights: number[] = new Array(pool.length);
   for (let i = 0; i < pool.length; i += 1) {
     const item = pool[i]!;
-    const prioWeight = isCriticalBand ? 1 : Math.pow(Math.max(15, item.prio) / 50, 1.35);
+    const prioWeight = isCriticalBand ? 1 : Math.pow(Math.max(15, item.prio) / 48, 1.55);
+    const categoryBoost =
+      !isCriticalBand && item.ev.category === 'market'
+        ? 1.2
+        : !isCriticalBand && item.ev.id.includes('_general_')
+          ? 0.65
+          : 1;
     const w = Math.max(
       0.05,
-      (item.ev.selectionWeight ?? 1) * (weightOverrides[item.ev.id] ?? 1) * item.depthWeight * prioWeight,
+      (item.ev.selectionWeight ?? 1) *
+        (weightOverrides[item.ev.id] ?? 1) *
+        item.depthWeight *
+        prioWeight *
+        categoryBoost,
     );
     weights[i] = w;
     totalWeight += w;

@@ -9,6 +9,9 @@ export function classifyLifeAxis(
   endReason: LifeEndReason,
   netWorthMan: number,
 ): LifeAxisId {
+  if (endReason === 'bankruptcy') {
+    return 'crisis_survivor';
+  }
   if (endReason === 'cyber_transcendence') {
     return 'bio_longevity';
   }
