@@ -260,7 +260,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(page.getByTestId('il-birth-year')).toHaveText('1983');
     await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
       'data-scene-art-id',
-      'era-1975-growth',
+      'birth-1975-metro-suburb',
     );
     await expect(page.getByTestId('il-birth-portrait')).toBeVisible();
     const heroName = ((await page.getByTestId('il-birth-name').textContent()) ?? '').trim();
@@ -589,7 +589,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await expect(epilogue).toBeVisible();
     await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
       'data-scene-art-id',
-      'scene-epilogue-sunset',
+      /^(?:epilogue-[a-z-]+|scene-epilogue-sunset)$/,
     );
     await expect
       .poll(async () =>
@@ -887,8 +887,11 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
         const hud = document.querySelector('[data-testid="il-hud"]')!.getBoundingClientRect();
         const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
-        const sidePanel = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
+        const sidePanelEl = document.querySelector('[data-testid="il-side-panel"]')!;
+        const sidePanel = sidePanelEl.getBoundingClientRect();
         const stage = document.querySelector('[data-il-living-stage]')!.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
+        const sideCs = getComputedStyle(sidePanelEl);
         const guide = document
           .querySelector('[data-testid="investor-life-guide-section"]')!
           .getBoundingClientRect();
@@ -900,26 +903,28 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
           mastheadBottom: masthead.bottom,
           bottomNavTop: bottomNav.top,
           hudTop: hud.top,
-          canvasHeight: canvas.height,
           canvasRatio: stage.height > 0 ? canvas.height / stage.height : 0,
           sidePanelTop: sidePanel.top,
           sidePanelBottom: sidePanel.bottom,
-          canvasBottom: canvas.bottom,
+          sidePanelRatio: stage.height > 0 ? sidePanel.height / stage.height : 0,
+          backdropFilter: sideCs.backdropFilter || '',
+          heroBottom: hero ? hero.bottom : 0,
           guideTop: guide.top,
           choiceCount: choiceRects.length,
         };
       });
       expect(metrics.choiceCount).toBeGreaterThanOrEqual(3);
       expect(metrics.hudTop).toBeGreaterThanOrEqual(metrics.mastheadBottom - 1);
-      // Living room canvas stays cleanly unobscured at ~42-52% of living stage height
-      expect(metrics.canvasRatio).toBeGreaterThanOrEqual(0.4);
-      expect(metrics.canvasRatio).toBeLessThanOrEqual(0.55);
-      expect(metrics.sidePanelTop).toBeGreaterThanOrEqual(metrics.canvasBottom - 1);
+      // Full-bleed living diorama fills 100% of stage with floating translucent glass dock at bottom
+      expect(metrics.canvasRatio).toBeGreaterThanOrEqual(0.98);
+      expect(metrics.sidePanelRatio).toBeLessThanOrEqual(0.55);
+      expect(metrics.backdropFilter).toContain('blur');
+      expect(metrics.heroBottom).toBeLessThanOrEqual(metrics.sidePanelTop + 8);
       expect(metrics.sidePanelBottom).toBeLessThanOrEqual(metrics.bottomNavTop + 1);
       expect(metrics.guideTop).toBeGreaterThanOrEqual(metrics.bottomNavTop - 1);
       expect(metrics.guideTop).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
       if (opts?.expectFullFill) {
-        expect(metrics.bottomNavTop - metrics.sidePanelBottom).toBeLessThanOrEqual(16);
+        expect(metrics.bottomNavTop - metrics.sidePanelBottom).toBeLessThanOrEqual(24);
       }
       return metrics;
     };
@@ -1192,11 +1197,11 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       expect(c.className).toBe(choicesCheck[0]!.className);
       await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
         'background-color',
-        'rgb(250, 249, 245)',
+        'rgba(0, 0, 0, 0)',
       );
       await expect(page.getByTestId(`il-choice-${idx}`)).toHaveCSS(
-        'border-color',
-        'rgb(220, 215, 202)',
+        'border-bottom-color',
+        'rgba(145, 130, 108, 0.3)',
       );
     }
     await assertFitsSingleMobileScreen();
@@ -1261,7 +1266,9 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
           const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
           const stage = document.querySelector('[data-il-living-stage]')!.getBoundingClientRect();
           const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+          const sidePanel = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
           const hubPanel = document.querySelector('[data-testid="il-hub-panel"]')!.getBoundingClientRect();
+          const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
           const tileGrid = document.querySelector('[data-testid="il-hub-tile-grid"]')!;
           const tiles = Array.from(
             tileGrid.querySelectorAll('[data-testid^="il-hub-action-"]'),
@@ -1274,6 +1281,8 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
             innerHeight: window.innerHeight,
             bottomNavTop: bottomNav.top,
             canvasRatio: stage.height > 0 ? canvas.height / stage.height : 0,
+            sidePanelTop: sidePanel.top,
+            heroBottom: hero ? hero.bottom : 0,
             hubBottom: hubPanel.bottom,
             tileCount: tiles.length,
             tileGridOverflowY: tileGrid.scrollHeight - tileGrid.clientHeight,
@@ -1286,8 +1295,8 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         expect(hubMetrics.tileCount).toBe(3);
         expect(hubMetrics.hasMarketStrip).toBe(true);
         expect(hubMetrics.hasMoreToggle).toBe(false);
-        expect(hubMetrics.canvasRatio).toBeGreaterThanOrEqual(0.4);
-        expect(hubMetrics.canvasRatio).toBeLessThanOrEqual(0.55);
+        expect(hubMetrics.canvasRatio).toBeGreaterThanOrEqual(0.98);
+        expect(hubMetrics.heroBottom).toBeLessThanOrEqual(hubMetrics.sidePanelTop + 8);
         expect(hubMetrics.tileGridOverflowY).toBeLessThanOrEqual(2);
         expect(hubMetrics.maxTileBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
         expect(hubMetrics.hubBottom).toBeLessThanOrEqual(hubMetrics.bottomNavTop + 1);
@@ -1361,7 +1370,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       const hubPanel = page.getByTestId('il-hub-panel');
       if (await hubPanel.isVisible()) {
         if ((await hubPanel.getAttribute('data-auto-advancing')) === 'true') {
-          await page.getByTestId('il-living-canvas').click();
+          await page.getByTestId('il-living-canvas').click({ position: { x: 80, y: 60 } });
           continue;
         }
         const firstTile = page
@@ -1719,7 +1728,9 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         const navHeight = document.querySelector('header[data-site-nav]')!.getBoundingClientRect().height;
         const hud = document.querySelector('[data-testid="il-hud"]')!.getBoundingClientRect();
         const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
-        const sidePanel = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
+        const sidePanelEl = document.querySelector('[data-testid="il-side-panel"]')!;
+        const sidePanel = sidePanelEl.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
         const choiceRects = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
           (el) => el.getBoundingClientRect(),
         );
@@ -1733,20 +1744,23 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
           hudTop: hud.top,
           canvasWidth: canvas.width,
           canvasBottom: canvas.bottom,
-          canvasRight: canvas.right,
-          sidePanelLeft: sidePanel.left,
+          sidePanelTop: sidePanel.top,
           sidePanelBottom: sidePanel.bottom,
+          backdropFilter: getComputedStyle(sidePanelEl).backdropFilter || '',
+          heroBottom: hero ? hero.bottom : 0,
           maxChoiceBottom: Math.max(...choiceRects.map((r) => r.bottom)),
           guideTop,
         };
       });
       expect(playInitialMetrics.overflowPx).toBeLessThanOrEqual(1);
       expect(playInitialMetrics.hudTop).toBeGreaterThanOrEqual(playInitialMetrics.navHeight - 1);
-      expect(playInitialMetrics.canvasWidth / playInitialMetrics.innerWidth).toBeGreaterThanOrEqual(0.54);
-      expect(playInitialMetrics.sidePanelLeft).toBeGreaterThanOrEqual(playInitialMetrics.canvasRight - 1);
+      // Full-bleed living stage spans 100% viewport width & height; bottom glass dock clears hero feet
+      expect(playInitialMetrics.canvasWidth / playInitialMetrics.innerWidth).toBeGreaterThanOrEqual(0.99);
+      expect(playInitialMetrics.backdropFilter).toContain('blur');
+      expect(playInitialMetrics.heroBottom).toBeLessThanOrEqual(playInitialMetrics.sidePanelTop + 6);
       expect(playInitialMetrics.canvasBottom).toBeGreaterThanOrEqual(vp.height - 6);
       expect(playInitialMetrics.canvasBottom).toBeLessThanOrEqual(vp.height + 1);
-      expect(playInitialMetrics.sidePanelBottom).toBeGreaterThanOrEqual(vp.height - 6);
+      expect(playInitialMetrics.sidePanelBottom).toBeGreaterThanOrEqual(vp.height - 22);
       expect(playInitialMetrics.sidePanelBottom).toBeLessThanOrEqual(vp.height + 1);
       expect(playInitialMetrics.maxChoiceBottom).toBeLessThanOrEqual(vp.height + 1);
       expect(playInitialMetrics.guideTop).toBeGreaterThanOrEqual(vp.height - 1);
@@ -2077,7 +2091,9 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         const vh = window.innerHeight;
         const vw = window.innerWidth;
         const canvas = document.querySelector('[data-il-living-canvas]')!.getBoundingClientRect();
-        const sidePanel = document.querySelector('[data-il-side-panel]')!.getBoundingClientRect();
+        const sidePanelEl = document.querySelector('[data-il-side-panel]')!;
+        const sidePanel = sidePanelEl.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
         const bottomNav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
         const choices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map(
           (el) => {
@@ -2090,7 +2106,10 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         );
         return {
           horizOverflow: document.documentElement.scrollWidth - vw,
-          sideBySide: canvas.right <= sidePanel.left + 2,
+          fullBleedWidth: canvas.width >= vw - 1,
+          rightFloatingGlass: sidePanel.left >= vw * 0.4 && sidePanel.right <= vw + 1,
+          backdropFilter: getComputedStyle(sidePanelEl).backdropFilter || '',
+          heroClearsRightDock: hero ? hero.right <= sidePanel.left + 12 : true,
           canvasH: canvas.height,
           choiceCount: choices.length,
           allChoicesVisible: choices.every((c) => c.h >= 24 && c.inPlayArea),
@@ -2098,7 +2117,10 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         };
       });
       expect(eventMetrics.horizOverflow).toBeLessThanOrEqual(1);
-      expect(eventMetrics.sideBySide).toBe(true);
+      expect(eventMetrics.fullBleedWidth).toBe(true);
+      expect(eventMetrics.rightFloatingGlass).toBe(true);
+      expect(eventMetrics.backdropFilter).toContain('blur');
+      expect(eventMetrics.heroClearsRightDock).toBe(true);
       expect(eventMetrics.canvasH).toBeGreaterThanOrEqual(220);
       expect(eventMetrics.choiceCount).toBe(3);
       expect(eventMetrics.allChoicesVisible).toBe(true);
@@ -2306,13 +2328,21 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       const storyBalance = await page.evaluate(() => {
         const panel = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
         const flow = document.querySelector('[data-il-story-flow]')!.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
+        const choices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map((el) =>
+          el.getBoundingClientRect(),
+        );
         return {
-          topOffset: flow.top - panel.top,
-          bottomGap: panel.bottom - flow.bottom,
+          insidePanel: flow.top >= panel.top - 1 && flow.bottom <= panel.bottom + 2,
+          heroBottom: hero ? hero.bottom : 0,
+          panelTop: panel.top,
+          horizontalChoices:
+            choices.length >= 2 && Math.abs(choices[0]!.top - choices[1]!.top) <= 4,
         };
       });
-      expect(storyBalance.topOffset).toBeGreaterThanOrEqual(40);
-      expect(Math.abs(storyBalance.topOffset - storyBalance.bottomGap)).toBeLessThanOrEqual(120);
+      expect(storyBalance.insidePanel).toBe(true);
+      expect(storyBalance.heroBottom).toBeLessThanOrEqual(storyBalance.panelTop + 6);
+      expect(storyBalance.horizontalChoices).toBe(true);
 
       // Reach 20세 Adult Hub -> trigger 1-pick auto-advance and verify animated .il-auto-advance-bar
       for (let step = 0; step < 8; step += 1) {
@@ -3600,18 +3630,22 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.getByTestId('il-choice-0').click();
     await expect(page.getByTestId('il-last-feedback')).toBeVisible();
 
-    // 1. Tablet 768x1024 Childhood Event: centered <=624px folio column & vertically balanced (not jammed at top)
+    // 1. Tablet 768x1024 Childhood Event: centered <=624px folio column inside floating bottom glass dock, clearing hero feet
     const tabletEvent = await page.evaluate(() => {
       const side = document.querySelector('[data-il-side-panel]')!.getBoundingClientRect();
       const flow = document.querySelector('[data-il-story-flow]')!.getBoundingClientRect();
+      const hero = document.querySelector('[data-il-diorama-bob="true"]')?.getBoundingClientRect();
       return {
         flowWidth: Math.round(flow.width),
-        topGap: Math.round(flow.top - side.top),
+        insideDock: flow.top >= side.top - 1 && flow.bottom <= side.bottom + 2,
+        heroBottom: hero ? hero.bottom : 0,
+        sideTop: side.top,
         overflowPx: document.documentElement.scrollWidth - window.innerWidth,
       };
     });
     expect(tabletEvent.flowWidth).toBeLessThanOrEqual(624);
-    expect(tabletEvent.topGap).toBeGreaterThanOrEqual(48);
+    expect(tabletEvent.insideDock).toBe(true);
+    expect(tabletEvent.heroBottom).toBeLessThanOrEqual(tabletEvent.sideTop + 8);
     expect(tabletEvent.overflowPx).toBeLessThanOrEqual(1);
 
     // Advance to 20세 Adult 2x3 Hub
@@ -3954,7 +3988,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         const action = await nextStepTarget(guard);
         if (action === 'done') break;
         if (action === 'beat') await page.getByTestId('il-result-beat-continue').click();
-        else if (action === 'flush') await page.getByTestId('il-living-canvas').click();
+        else if (action === 'flush') await page.getByTestId('il-living-canvas').click({ position: { x: 80, y: 60 } });
         else if (action === 'tile') {
           await page.locator('[data-testid="il-hub-tile-grid"] button:not([disabled])').first().click();
         } else if (action.startsWith('choice:')) {
@@ -4086,7 +4120,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
         }, guard);
         if (action === 'done') break;
         if (action === 'beat') await page.getByTestId('il-result-beat-continue').click();
-        else if (action === 'flush') await page.getByTestId('il-living-canvas').click();
+        else if (action === 'flush') await page.getByTestId('il-living-canvas').click({ position: { x: 80, y: 60 } });
         else if (action === 'tile') {
           await page.locator('[data-testid="il-hub-tile-grid"] button:not([disabled])').first().click();
         } else if (action.startsWith('choice:')) {
@@ -5994,7 +6028,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
       const hub = mobPage.getByTestId('il-hub-panel');
       if (await hub.isVisible().catch(() => false)) {
         if ((await hub.getAttribute('data-auto-advancing')) === 'true') {
-          await mobPage.getByTestId('il-living-canvas').click();
+          await mobPage.getByTestId('il-living-canvas').click({ position: { x: 80, y: 60 } });
           continue;
         }
         if (!checkedMobileHubSubs) {
@@ -6038,6 +6072,17 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     expect(checkedMobileHubSubs).toBe(true);
     expect(sawBankruptcyCliff).toBe(true);
     await expect(mobPage.getByTestId('il-epilogue-stage')).toHaveAttribute('data-end-reason', 'bankruptcy');
+    await expect(mobPage.getByTestId('il-scene-plate')).toHaveAttribute(
+      'data-scene-art-id',
+      'epilogue-bankruptcy',
+    );
+    await expect
+      .poll(async () =>
+        mobPage
+          .locator('[data-testid="il-scene-plate"] img:not([aria-hidden="true"])')
+          .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 960 && img.naturalHeight === 420),
+      )
+      .toBe(true);
     await expect(mobPage.getByTestId('il-bankruptcy-badge')).toContainText('파산 결산');
     await expect(mobPage.getByTestId('il-play-again-btn')).toContainText('다시 도전해 파산 피하기');
     const mobEpilogueOverflow = await mobPage.evaluate(() =>
@@ -6053,5 +6098,199 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
 
     expect(mobErrors).toEqual([]);
     await mobCtx.close();
+  });
+
+  test('Visual immersion overhaul: Ulsan birth plate, coastal_metro window, full-bleed stage + bottom glass dock (desktop/mobile/landscape/dark) & hero non-overlap', async ({
+    browser,
+  }) => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        colorScheme,
+      });
+      const page = await ctx.newPage();
+      const consoleErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+      // 1. Ulsan Namgu (seed=1, 1985) displays dedicated Ulsan Taehwagang plate (zero Seoul 63 Building)
+      await page.goto('/investor-life?seed=1');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      await expect(page.getByTestId('il-birth-card')).toBeVisible();
+      await expect(page.getByTestId('il-birth-region')).toContainText('울산 남구');
+      await expect(page.getByTestId('il-scene-plate')).toHaveAttribute(
+        'data-scene-art-id',
+        'birth-1975-ulsan-namgu',
+      );
+      await expect
+        .poll(async () =>
+          page
+            .locator('[data-testid="il-scene-plate"] img:not([aria-hidden="true"])')
+            .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 960 && img.naturalHeight === 420),
+        )
+        .toBe(true);
+
+      // 2. Desktop full-bleed living stage + coastal_metro regional window + frosted bottom glass dock
+      await page.getByTestId('il-start-life-btn').click();
+      await expect(page.getByTestId('il-playing-stage')).toBeVisible();
+      await expect(page.getByTestId('il-diorama-stage')).toHaveAttribute(
+        'data-window-region',
+        'coastal_metro',
+      );
+
+      for (const vp of [
+        { width: 1280, height: 800 },
+        { width: 1440, height: 900 },
+      ]) {
+        await page.setViewportSize(vp);
+        const desktopCheck = await page.evaluate(() => {
+          const stage = document.querySelector('[data-il-living-stage]')!.getBoundingClientRect();
+          const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+          const dockEl = document.querySelector('[data-testid="il-side-panel"]')!;
+          const dock = dockEl.getBoundingClientRect();
+          const hero = document.querySelector('[data-il-diorama-bob="true"]')!.getBoundingClientRect();
+          const choices = Array.from(document.querySelectorAll('[data-testid^="il-choice-"]')).map((el) =>
+            el.getBoundingClientRect(),
+          );
+          return {
+            fullWidth: Math.abs(canvas.width - stage.width) <= 1,
+            fullHeight: Math.abs(canvas.height - stage.height) <= 1,
+            backdropFilter: getComputedStyle(dockEl).backdropFilter || '',
+            heroClearsDock: hero.bottom <= dock.top + 6,
+            horizontalChoices: choices.length >= 2 && Math.abs(choices[0]!.top - choices[1]!.top) <= 4,
+            overflowX: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(desktopCheck.fullWidth, `${colorScheme} ${vp.width}x${vp.height} fullWidth`).toBe(true);
+        expect(desktopCheck.fullHeight, `${colorScheme} ${vp.width}x${vp.height} fullHeight`).toBe(true);
+        expect(desktopCheck.backdropFilter, `${colorScheme} ${vp.width}x${vp.height} blur`).toContain('blur');
+        expect(desktopCheck.heroClearsDock, `${colorScheme} ${vp.width}x${vp.height} heroClearsDock`).toBe(true);
+        expect(desktopCheck.horizontalChoices, `${colorScheme} ${vp.width}x${vp.height} horizontalChoices`).toBe(true);
+        expect(desktopCheck.overflowX, `${colorScheme} ${vp.width}x${vp.height} overflowX`).toBeLessThanOrEqual(1);
+      }
+
+      // Advance once to trigger turn feedback bar, then verify tight laptop 1024x680 fits long Event without slicing choices
+      await page.getByTestId('il-choice-0').click();
+      await page.setViewportSize({ width: 1024, height: 680 });
+      const tightLaptopCheck = await page.evaluate(() => {
+        const dock = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')!.getBoundingClientRect();
+        const scrollEl = document.querySelector('[data-il-panel-scroll]');
+        return {
+          hasFeedbackBar: Boolean(document.querySelector('[data-testid="il-last-feedback"]')),
+          heroClearsDock: hero.bottom <= dock.top + 6,
+          scrollOverflowY: scrollEl ? scrollEl.scrollHeight - scrollEl.clientHeight : 0,
+          overflowX: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(tightLaptopCheck.hasFeedbackBar, `${colorScheme} 1024x680 feedbackBar`).toBe(true);
+      expect(tightLaptopCheck.heroClearsDock, `${colorScheme} 1024x680 heroClearsDock`).toBe(true);
+      expect(tightLaptopCheck.scrollOverflowY, `${colorScheme} 1024x680 scrollOverflowY`).toBeLessThanOrEqual(2);
+      expect(tightLaptopCheck.overflowX, `${colorScheme} 1024x680 overflowX`).toBeLessThanOrEqual(1);
+      await page.setViewportSize({ width: 1280, height: 800 });
+
+      // Advance into 20세 Adult Hub -> verify 3-column horizontal Hub glass cards & unobscured hover venue cue on desktop
+      for (let i = 0; i < 8; i += 1) {
+        if (await page.getByTestId('il-hub-panel').isVisible().catch(() => false)) break;
+        const beat = page.getByTestId('il-result-beat-continue');
+        if (await beat.isVisible().catch(() => false)) {
+          await beat.click();
+          continue;
+        }
+        await page.getByTestId('il-choice-0').click();
+      }
+      await expect(page.getByTestId('il-hub-panel')).toBeVisible();
+      await page.locator('[data-testid="il-hub-tile-grid"] > button').first().hover();
+      const desktopHubCheck = await page.evaluate(() => {
+        const dock = document.querySelector('[data-testid="il-side-panel"]')!.getBoundingClientRect();
+        const hero = document.querySelector('[data-il-diorama-bob="true"]')!.getBoundingClientRect();
+        const hoverCue = document.querySelector('[data-il-hover-cue-icon]')?.getBoundingClientRect();
+        const cards = Array.from(document.querySelectorAll('[data-testid="il-hub-tile-grid"] > button')).map(
+          (el) => el.getBoundingClientRect(),
+        );
+        return {
+          cardCount: cards.length,
+          sameRow:
+            cards.length === 3 &&
+            Math.abs(cards[0]!.top - cards[1]!.top) <= 3 &&
+            Math.abs(cards[1]!.top - cards[2]!.top) <= 3,
+          heroClearsDock: hero.bottom <= dock.top + 6,
+          hoverCueClearsDock: Boolean(hoverCue && hoverCue.bottom < dock.top),
+          overflowX: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(desktopHubCheck.cardCount).toBe(3);
+      expect(desktopHubCheck.sameRow).toBe(true);
+      expect(desktopHubCheck.heroClearsDock).toBe(true);
+      expect(desktopHubCheck.hoverCueClearsDock).toBe(true);
+      expect(desktopHubCheck.overflowX).toBeLessThanOrEqual(1);
+
+      // 3. Mobile portrait (390x844, 360x640) bottom glass sheet + unobscured hover cue + landscape (667x375, 844x390) right-floating glass card
+      for (const vp of [
+        { width: 390, height: 844 },
+        { width: 360, height: 640 },
+      ]) {
+        await page.setViewportSize(vp);
+        const mobCheck = await page.evaluate(() => {
+          const stage = document.querySelector('[data-il-living-stage]')!.getBoundingClientRect();
+          const canvas = document.querySelector('[data-testid="il-living-canvas"]')!.getBoundingClientRect();
+          const dockEl = document.querySelector('[data-testid="il-side-panel"]')!;
+          const dock = dockEl.getBoundingClientRect();
+          const hero = document.querySelector('[data-il-diorama-bob="true"]')!.getBoundingClientRect();
+          const nav = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
+          const hoverCue = document.querySelector('[data-il-hover-cue-icon]')?.getBoundingClientRect();
+          return {
+            fullBleed: Math.abs(canvas.height - stage.height) <= 1 && Math.abs(canvas.width - stage.width) <= 1,
+            backdropFilter: getComputedStyle(dockEl).backdropFilter || '',
+            heroClearsDock: hero.bottom <= dock.top + 8,
+            hoverCueClearsDock: !hoverCue || hoverCue.bottom < dock.top,
+            aboveBottomNav: dock.bottom <= nav.top + 1,
+            overflowX: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(mobCheck.fullBleed, `${colorScheme} ${vp.width}x${vp.height} fullBleed`).toBe(true);
+        expect(mobCheck.backdropFilter, `${colorScheme} ${vp.width}x${vp.height} blur`).toContain('blur');
+        expect(mobCheck.heroClearsDock, `${colorScheme} ${vp.width}x${vp.height} heroClearsDock`).toBe(true);
+        expect(mobCheck.hoverCueClearsDock, `${colorScheme} ${vp.width}x${vp.height} hoverCueClearsDock`).toBe(true);
+        expect(mobCheck.aboveBottomNav, `${colorScheme} ${vp.width}x${vp.height} aboveBottomNav`).toBe(true);
+        expect(mobCheck.overflowX, `${colorScheme} ${vp.width}x${vp.height} overflowX`).toBeLessThanOrEqual(1);
+      }
+
+      for (const landVp of [
+        { width: 667, height: 375 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(landVp);
+        const landCheck = await page.evaluate(() => {
+          const vw = window.innerWidth;
+          const dockEl = document.querySelector('[data-testid="il-side-panel"]')!;
+          const dock = dockEl.getBoundingClientRect();
+          const hero = document.querySelector('[data-il-diorama-bob="true"]')!.getBoundingClientRect();
+          const floorRect = document.querySelector('svg.il-diorama-svg rect[width="2120"]')?.getBoundingClientRect();
+          const tileHeights = Array.from(
+            document.querySelectorAll('[data-testid="il-hub-tile-grid"] > button'),
+          ).map((el) => el.getBoundingClientRect().height);
+          return {
+            rightFloat: dock.left >= vw * 0.4 && dock.right <= vw + 1,
+            backdropFilter: getComputedStyle(dockEl).backdropFilter || '',
+            heroClearsRightDock: hero.right <= dock.left + 12,
+            svgBleedCoversRightEdge: Boolean(floorRect && floorRect.right >= vw - 1),
+            minTileHeight: Math.min(...tileHeights),
+            overflowX: document.documentElement.scrollWidth - vw,
+          };
+        });
+        expect(landCheck.rightFloat, `${colorScheme} ${landVp.width}x${landVp.height} rightFloat`).toBe(true);
+        expect(landCheck.backdropFilter, `${colorScheme} ${landVp.width}x${landVp.height} blur`).toContain('blur');
+        expect(landCheck.heroClearsRightDock, `${colorScheme} ${landVp.width}x${landVp.height} heroClearsRightDock`).toBe(true);
+        expect(landCheck.svgBleedCoversRightEdge, `${colorScheme} ${landVp.width}x${landVp.height} svgBleedCoversRightEdge`).toBe(true);
+        expect(landCheck.minTileHeight, `${colorScheme} ${landVp.width}x${landVp.height} minTileHeight`).toBeGreaterThanOrEqual(46);
+        expect(landCheck.overflowX, `${colorScheme} ${landVp.width}x${landVp.height} overflowX`).toBeLessThanOrEqual(1);
+      }
+
+      expect(consoleErrors, colorScheme).toEqual([]);
+      await ctx.close();
+    }
   });
 });

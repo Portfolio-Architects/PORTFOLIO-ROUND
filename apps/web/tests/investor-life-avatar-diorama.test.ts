@@ -2568,7 +2568,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     expect(penthouseCozySvg).toContain('d="M 304 32 L 416 32 L 584 438 L 136 438 Z"');
     expect(penthouseCozySvg).toContain('d="M 6 44 L 38 44 L 52 178 L -8 178 Z"');
 
-    // 2. Night study skyline towers emit warm lit building windows & Namsan Tower coral beacon
+    // 2. Night study skyline towers emit warm lit building windows & Namsan Tower coral beacon (Seoul skyline)
     const nightSvg = serializeSvgTreeToString({
       viewBox: DIORAMA_VIEWBOX,
       width: 720,
@@ -2576,6 +2576,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       nodes: buildDioramaSvgTree(
         {
           ...penthouseBase,
+          windowRegion: 'seoul',
           reaction: {
             reactionKey: 'c3-night',
             activity: 'study_focus',
@@ -3217,6 +3218,7 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       nodes: buildDioramaSvgTree(
         deriveDioramaSceneFromState({
           ...baseState,
+          currentRegion: 'seoul_other',
           year: 1998,
           age: 34,
           housing: 'owner',
@@ -8200,6 +8202,8 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
       }),
     );
     expect(bankruptEpilogueHtml).toContain('data-end-reason="bankruptcy"');
+    expect(bankruptEpilogueHtml).toContain('data-scene-art-id="epilogue-bankruptcy"');
+    expect(bankruptEpilogueHtml).not.toContain('data-scene-art-id="scene-epilogue-sunset"');
     expect(bankruptEpilogueHtml).toContain('data-testid="il-bankruptcy-badge"');
     expect(bankruptEpilogueHtml).toContain('파산 결산');
     expect(bankruptEpilogueHtml).toContain('다시 도전해 파산 피하기');
@@ -8223,5 +8227,179 @@ describe('Phase 1 living stage, 7-stage automatic evolution, 4-axis room SVG & m
     );
     expect(bankruptChallengeHtml).toContain('세 파산');
     expect(bankruptChallengeHtml).not.toContain('세 완주');
+  });
+
+  it('Phase 3 regional window skylines (seoul vs coastal_metro vs provincial) & financialMood (bankruptcy_danger / affluent) cues', () => {
+    const { profile, nextRngState } = generateBirthProfile(20260401);
+    const baseState = startPlayingLife(buildLifeStateFromProfile(profile, nextRngState, 'birth'));
+
+    const renderRegionYear = (
+      currentRegion: 'seoul_gangnam' | 'seoul_other' | 'metro_suburb' | 'regional_metro' | 'rural_town',
+      year: number,
+    ) => {
+      const spec = deriveDioramaSceneFromState({
+        ...baseState,
+        currentRegion,
+        year,
+        age: 34,
+        housing: 'jeonse',
+        career: 'conglomerate',
+        cashMan: 15_000,
+      });
+      const svg = serializeSvgTreeToString({
+        viewBox: DIORAMA_VIEWBOX,
+        width: 720,
+        height: 480,
+        nodes: buildDioramaSvgTree(spec, DIORAMA_CSS_PALETTE, `reg-${currentRegion}-${year}`),
+      });
+      return { spec, svg };
+    };
+
+    // 1. Region derivation & 2022 modern skylines differ cleanly across seoul / coastal_metro / provincial
+    const seoul2022 = renderRegionYear('seoul_gangnam', 2022);
+    const coastal2022 = renderRegionYear('regional_metro', 2022);
+    const suburb2022 = renderRegionYear('metro_suburb', 2022);
+    const prov2022 = renderRegionYear('rural_town', 2022);
+
+    expect(seoul2022.spec.windowRegion).toBe('seoul');
+    expect(coastal2022.spec.windowRegion).toBe('coastal_metro');
+    expect(suburb2022.spec.windowRegion).toBe('coastal_metro');
+    expect(prov2022.spec.windowRegion).toBe('provincial');
+
+    // Seoul keeps Namsan coral deck (rect width="16" height="8" fill=coral) while non-Seoul omits it
+    expect(seoul2022.svg).toContain(`width="16" height="8" rx="1.5" fill="${DIORAMA_CSS_PALETTE.coral}"`);
+    expect(coastal2022.svg).not.toContain(`width="16" height="8" rx="1.5" fill="${DIORAMA_CSS_PALETTE.coral}"`);
+    expect(prov2022.svg).not.toContain(`width="16" height="8" rx="1.5" fill="${DIORAMA_CSS_PALETTE.coral}"`);
+    expect(coastal2022.svg).toContain('data-il-skyline-region="coastal_metro"');
+    expect(prov2022.svg).toContain('data-il-skyline-region="provincial"');
+    expect(seoul2022.svg).not.toBe(coastal2022.svg);
+    expect(coastal2022.svg).not.toBe(prov2022.svg);
+
+    // 1998 crisis era: Seoul keeps 63-building spire while coastal_metro & provincial omit it
+    const seoul1998 = renderRegionYear('seoul_other', 1998);
+    const coastal1998 = renderRegionYear('regional_metro', 1998);
+    const prov1998 = renderRegionYear('rural_town', 1998);
+    expect(seoul1998.svg).toContain('x1="395" y1="105.7" x2="395" y2="96.7"');
+    expect(coastal1998.svg).not.toContain('x1="395" y1="105.7" x2="395" y2="96.7"');
+    expect(prov1998.svg).not.toContain('x1="395" y1="105.7" x2="395" y2="96.7"');
+
+    // 1966 industrial era: provincial shows rolling mountain/village skyline instead of urban smokestack
+    const prov1966 = renderRegionYear('rural_town', 1966);
+    expect(prov1966.svg).toContain('data-il-skyline-region="provincial"');
+    expect(prov1966.svg).not.toContain('NaN');
+
+    // 2. financialMood: bankruptcy_danger renders overdue notices + moving box + deeper 0.11 wash
+    //    and suppresses colliding prosperity finance habit props; affluent places sill planter clear of curtains
+    const bankruptSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      currentRegion: 'regional_metro',
+      year: 2022,
+      age: 35,
+      housing: 'monthly_rent',
+      career: 'sme_office',
+      cashMan: 200,
+      otherDebtMan: 5000,
+      habitTraces: { studyWork: 3, financeInvest: 6, fitness: 0, social: 1, rest: 1, home: 1 },
+      stats: { career: 45, literacy: 45, happiness: 30, health: 40 },
+    });
+    expect(bankruptSpec.financialMood).toBe('bankruptcy_danger');
+    const bankruptSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(bankruptSpec, DIORAMA_CSS_PALETTE, 'p3-bankrupt'),
+    });
+    expect(bankruptSvg).toContain('data-il-bankruptcy-props="true"');
+    expect(bankruptSvg).not.toContain('data-il-habit-prop="finance-');
+    expect(bankruptSvg).toContain(`fill="${DIORAMA_CSS_PALETTE.slate}" fill-opacity="0.11"`);
+    expect(bankruptSvg).not.toContain('data-il-financial-mood="affluent"');
+
+    // Baby nursery never shows adult foreclosure boxes even on extreme synthetic debt
+    const babyBankruptSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree({ ...bankruptSpec, age: 0, ageStage: 'baby' }, DIORAMA_CSS_PALETTE, 'p3-baby-bkr'),
+    });
+    expect(babyBankruptSvg).not.toContain('data-il-bankruptcy-props="true"');
+
+    // Bankruptcy danger takes precedence over affluent even if roomTier is penthouse_estate
+    expect(
+      deriveDioramaSceneFromState({
+        ...baseState,
+        year: 2022,
+        age: 45,
+        housing: 'owner',
+        cashMan: 100,
+        homeValueMan: 2000,
+        otherDebtMan: 6000,
+      }).financialMood,
+    ).toBe('bankruptcy_danger');
+
+    const affluentSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      currentRegion: 'seoul_gangnam',
+      year: 2022,
+      age: 48,
+      housing: 'owner',
+      career: 'startup_founder',
+      cashMan: 80_000,
+      homeValueMan: 80_000,
+      otherDebtMan: 0,
+      stats: { career: 82, literacy: 80, happiness: 76, health: 74 },
+    });
+    expect(affluentSpec.financialMood).toBe('affluent');
+    expect(affluentSpec.roomTier).toBe('penthouse_estate');
+    const affluentSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(affluentSpec, DIORAMA_CSS_PALETTE, 'p3-affluent'),
+    });
+    expect(affluentSvg).toContain('data-il-financial-mood="affluent"');
+    expect(affluentSvg).toContain('<rect x="208" y="226" width="16" height="12"');
+    expect(affluentSvg).not.toContain('data-il-bankruptcy-props="true"');
+
+    // Non-panoramic affluent room (warm_home with >=10억 cash) shifts sill planter past the left curtain (x=246 > 236)
+    const affluentWarmSpec = deriveDioramaSceneFromState({
+      ...baseState,
+      currentRegion: 'seoul_other',
+      year: 2022,
+      age: 48,
+      housing: 'jeonse',
+      career: 'conglomerate',
+      cashMan: 120_000,
+      otherDebtMan: 0,
+      stats: { career: 82, literacy: 80, happiness: 76, health: 74 },
+    });
+    expect(affluentWarmSpec.financialMood).toBe('affluent');
+    expect(affluentWarmSpec.roomTier).toBe('warm_home');
+    const affluentWarmSvg = serializeSvgTreeToString({
+      viewBox: DIORAMA_VIEWBOX,
+      width: 720,
+      height: 480,
+      nodes: buildDioramaSvgTree(affluentWarmSpec, DIORAMA_CSS_PALETTE, 'p3-affluent-warm'),
+    });
+    expect(affluentWarmSvg).toContain('data-il-financial-mood="affluent"');
+    expect(affluentWarmSvg).toContain('<rect x="246" y="222" width="16" height="12"');
+
+    // 3. InvestorLifeDioramaStage exposes data-window-region & data-financial-mood on DOM figure
+    const stageHtml = renderToStaticMarkup(
+      React.createElement(InvestorLifeDioramaStage, {
+        spec: bankruptSpec,
+        variant: 'living',
+      }),
+    );
+    expect(stageHtml).toContain('data-window-region="coastal_metro"');
+    expect(stageHtml).toContain('data-financial-mood="bankruptcy_danger"');
+
+    // 4. astro.config.mjs & compact script register diorama-regional-skyline.ts
+    const astroCfg = fs.readFileSync(fileURLToPath(new URL('../astro.config.mjs', import.meta.url)), 'utf-8');
+    expect(astroCfg).toContain('diorama-regional-skyline.ts');
+    const compactSrc = fs.readFileSync(
+      fileURLToPath(new URL('../../../scripts/investor-life-diorama-compact.mjs', import.meta.url)),
+      'utf-8',
+    );
+    expect(compactSrc).toContain('regional-skyline');
   });
 });

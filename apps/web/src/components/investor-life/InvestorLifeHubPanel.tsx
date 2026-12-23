@@ -25,12 +25,6 @@ export interface InvestorLifeHubPanelProps {
   onRestart: () => void;
 }
 
-const ROLE_BORDER_COLOR: Readonly<Record<HubCardRole, string>> = {
-  attack: 'var(--semantic-pressure)',
-  steady: 'var(--accent-ink)',
-  defense: 'var(--semantic-benefit)',
-};
-
 const ROLE_TEXT_CLASS: Readonly<Record<HubCardRole, string>> = {
   attack: 'text-[var(--semantic-pressure)]',
   steady: 'text-[var(--accent-ink)]',
@@ -130,12 +124,6 @@ export function InvestorLifeHubPanel({
       : reactionTone === 'negative'
         ? 'font-medium text-[var(--semantic-pressure)]'
         : 'text-[var(--ink-secondary)]';
-  const reactionAccentBarClass =
-    reactionTone === 'positive'
-      ? 'bg-[var(--semantic-benefit)]'
-      : reactionTone === 'negative'
-        ? 'bg-[var(--semantic-pressure)]'
-        : 'bg-[var(--accent-border)]';
   const pulseRegimeToneClass =
     marketPulse.tone === 'pressure'
       ? 'text-[var(--semantic-pressure)]'
@@ -149,19 +137,19 @@ export function InvestorLifeHubPanel({
       data-testid="il-hub-panel"
       data-auto-advancing={isAutoAdvancing ? 'true' : 'false'}
       onClick={isAutoAdvancing ? onFlushAutoAdvance : undefined}
-      className="relative flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3 py-1.5 md:px-6 md:py-3 lg:py-4"
+      className="relative flex min-h-0 flex-1 flex-col bg-transparent px-3 py-2 md:px-5 md:py-2.5 lg:px-5 lg:py-3"
     >
       <div data-il-tablet-col className="flex min-h-0 flex-1 flex-col">
-        {/* Compact 1-Line Period Header + Action Cue */}
-        <div className="mb-1 flex shrink-0 items-center justify-between gap-2 md:mb-2">
-          <div className="flex min-w-0 items-baseline gap-x-1.5 md:gap-2">
+        {/* Compact Unified Period Header + Market Pulse (Inline 1-Row on Desktop, Clean 2-Row on Mobile/Tablet) */}
+        <div className="mb-1 flex shrink-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 lg:mb-1.5 lg:flex-nowrap lg:gap-x-3">
+          <div className="order-1 flex min-w-0 items-baseline gap-x-1.5 md:gap-2 lg:shrink-0">
             <span
               data-testid="il-card-year"
-              className="shrink-0 text-[15px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] md:text-lg lg:text-xl"
+              className="shrink-0 text-[14.5px] font-bold leading-none tracking-[-0.02em] text-[var(--accent-ink)] md:text-base lg:text-lg"
             >
               <span className="font-mono-num">{simState.year}</span>년
             </span>
-            <span className="truncate font-editorial-serif text-[13.5px] font-bold leading-none text-[var(--ink-primary)] lg:text-base">
+            <span className="truncate font-editorial-serif text-[13px] font-bold leading-none text-[var(--ink-primary)] lg:text-[15px]">
               {simState.profile.characterName}의{' '}
               <span className="font-mono-num">{simState.age}</span>세
             </span>
@@ -169,7 +157,7 @@ export function InvestorLifeHubPanel({
 
           <div
             data-testid="il-actions-remaining"
-            className="flex shrink-0 items-center whitespace-nowrap text-[11px] font-semibold text-[var(--ink-secondary)] lg:text-xs"
+            className="order-2 flex shrink-0 items-center whitespace-nowrap text-[11px] font-semibold text-[var(--ink-secondary)] lg:order-3 lg:text-xs"
           >
             <span className={isAutoAdvancing ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-primary)]'}>
               {isAutoAdvancing ? (
@@ -183,72 +171,66 @@ export function InvestorLifeHubPanel({
               )}
             </span>
           </div>
-        </div>
 
-        {/* 1-Line Market Pulse Strip + Bankruptcy Proximity Warning */}
-        <div
-          data-testid="il-hub-market-strip"
-          className="mb-1 flex shrink-0 items-baseline justify-between gap-2 border-t border-[var(--il-dio-floor-line)] pt-1 text-[11px] leading-tight md:mb-1.5 md:pt-1.5 md:text-xs"
-        >
-          <div className="flex min-w-0 items-baseline gap-x-2 truncate">
-            <span className={`shrink-0 font-bold ${pulseRegimeToneClass}`}>
-              {marketPulse.regimeLabel}
-            </span>
-            <span className="truncate border-l border-[var(--il-dio-floor-line)] pl-2 text-[var(--ink-secondary)]">
-              {marketPulse.rateLabel}{' '}
-              <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                {marketPulse.rateValue}
-              </span>{' '}
-              {marketPulse.housingLabel}{' '}
-              <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
-                {marketPulse.housingValue}
+          {/* 1-Line Market Pulse Strip + Bankruptcy Proximity Warning */}
+          <div
+            data-testid="il-hub-market-strip"
+            className="order-3 flex min-w-0 basis-full items-baseline justify-between gap-2 border-t border-[var(--il-glass-border)] pt-1 text-[11px] leading-tight lg:order-2 lg:flex-1 lg:basis-auto lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3 lg:text-xs"
+          >
+            <div className="flex min-w-0 items-baseline gap-x-2 truncate">
+              <span className={`shrink-0 font-bold ${pulseRegimeToneClass}`}>
+                {marketPulse.regimeLabel}
               </span>
-            </span>
-          </div>
-          {marketPulse.dangerWarning && (
-            <span
-              data-testid="il-bankruptcy-warning"
-              className="shrink-0 whitespace-nowrap font-bold text-[var(--semantic-pressure)]"
-            >
-              {marketPulse.dangerWarning}
-            </span>
-          )}
-        </div>
-
-        {/* Dynamic 1-Line Warm Paper Stage Whisper + Semantic Tick + Auto-Advance Progress */}
-        <div
-          data-testid="il-hub-reaction-line"
-          className="relative mb-1.5 flex shrink-0 items-stretch gap-2 overflow-hidden border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-2 py-1 text-[11px] leading-snug md:mb-2.5 md:gap-2.5 md:px-3 md:py-2 md:text-xs"
-        >
-          <span
-            aria-hidden="true"
-            className={`w-0.5 shrink-0 self-stretch rounded-[2px] ${reactionAccentBarClass}`}
-          />
-          <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-            <div className="min-w-0 flex-1 truncate">
-              {reactionTitle && (
-                <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
-                  {reactionTitle}
+              <span className="truncate border-l border-[var(--il-glass-border)] pl-2 text-[var(--ink-secondary)]">
+                {marketPulse.rateLabel}{' '}
+                <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                  {marketPulse.rateValue}
+                </span>{' '}
+                {marketPulse.housingLabel}{' '}
+                <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                  {marketPulse.housingValue}
                 </span>
-              )}
-              <span
-                className={`tabular-num ${reactionDetailToneClass}`}
-                style={
-                  reactionTone === 'positive'
-                    ? { color: 'var(--il-reaction-positive)' }
-                    : undefined
-                }
-              >
-                {reactionDetail}
               </span>
             </div>
-            {isAutoAdvancing && (
-              <span className="shrink-0 text-[10.5px] font-bold text-[var(--accent-ink)] lg:text-xs">
-                <span className="sm:hidden">탭 넘기기</span>
-                <span className="hidden sm:inline">탭해 바로 넘기기</span>
+            {marketPulse.dangerWarning && (
+              <span
+                data-testid="il-bankruptcy-warning"
+                className="shrink-0 whitespace-nowrap font-bold text-[var(--semantic-pressure)]"
+              >
+                {marketPulse.dangerWarning}
               </span>
             )}
           </div>
+        </div>
+
+        {/* Dynamic 1-Line Hairline Stage Whisper + Auto-Advance Progress */}
+        <div
+          data-testid="il-hub-reaction-line"
+          className="relative mb-1.5 flex shrink-0 items-baseline justify-between gap-2 overflow-hidden border-y border-[var(--il-glass-border)] bg-[var(--il-glass-band-bg)] px-2.5 py-1 text-[11px] leading-snug md:mb-2 md:py-1.5 md:text-xs"
+        >
+          <div className="min-w-0 flex-1 truncate">
+            {reactionTitle && (
+              <span className="mr-1.5 font-bold text-[var(--ink-primary)]">
+                {reactionTitle}
+              </span>
+            )}
+            <span
+              className={`tabular-num ${reactionDetailToneClass}`}
+              style={
+                reactionTone === 'positive'
+                  ? { color: 'var(--il-reaction-positive)' }
+                  : undefined
+              }
+            >
+              {reactionDetail}
+            </span>
+          </div>
+          {isAutoAdvancing && (
+            <span className="shrink-0 text-[10.5px] font-bold text-[var(--accent-ink)] lg:text-xs">
+              <span className="sm:hidden">탭 넘기기</span>
+              <span className="hidden sm:inline">탭해 바로 넘기기</span>
+            </span>
+          )}
           {isAutoAdvancing && (
             <span
               aria-hidden="true"
@@ -257,12 +239,12 @@ export function InvestorLifeHubPanel({
           )}
         </div>
 
-        {/* 3-Card Risk-Reward Vertical Stack (Attack / Steady / Defense) */}
-        <div className="relative flex min-h-0 flex-1 flex-col md:flex-none">
+        {/* 3-Card Risk-Reward Grid: Horizontal 3-Column on Tablet/Desktop, Compact Vertical Stack on Mobile */}
+        <div data-il-hub-grid-wrap className="relative flex min-h-0 flex-1 flex-col md:flex-none">
           <div
             data-testid="il-hub-tile-grid"
             onMouseLeave={() => onHoverAction?.(null)}
-            className="grid min-h-0 flex-1 grid-cols-1 grid-rows-3 gap-1.5 md:flex-none md:gap-2.5"
+            className="grid min-h-0 flex-1 grid-cols-1 grid-rows-3 gap-1 md:flex-none md:grid-cols-3 md:grid-rows-1 md:gap-2.5"
           >
             {deck.primaryTiles.map((tile, idx) => {
               const act = tile.action;
@@ -292,24 +274,18 @@ export function InvestorLifeHubPanel({
                     pendingHubFocusRecoveryRef.current = true;
                     onRunAction(act.id);
                   }}
-                  style={{
-                    borderLeftColor:
-                      isUsed || isDisabled
-                        ? 'var(--border-strong)'
-                        : ROLE_BORDER_COLOR[tile.role],
-                  }}
-                  className={`group flex min-h-0 w-full flex-col justify-center gap-0.5 rounded-[2px] border border-l-2 px-2.5 py-1.5 text-left transition-colors duration-150 md:gap-1.5 md:px-3.5 md:py-3 ${
+                  className={`group flex min-h-0 w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors duration-150 md:gap-1.5 md:px-3 md:py-2.5 ${
                     isUsed
-                      ? 'cursor-default border-[var(--border-hairline)] bg-[var(--il-tint-soft)]'
+                      ? 'cursor-default border-[var(--il-glass-border)] bg-[var(--il-glass-band-bg)]'
                       : isDisabled
-                        ? 'cursor-not-allowed border-[var(--border-hairline)] bg-[var(--il-tint-soft)]'
+                        ? 'cursor-not-allowed border-[var(--il-glass-border)] bg-[var(--il-glass-band-bg)]'
                         : isHighlighted
-                          ? 'cursor-pointer border-[var(--accent-border)] bg-[var(--il-accent-tint)] active:bg-[var(--il-dio-wall-alt)] hover:border-[var(--brand-coral)] hover:bg-[var(--il-accent-hover)]'
-                          : 'cursor-pointer border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] active:bg-[var(--il-dio-wall-alt)] hover:border-[var(--border-strong)] hover:bg-[var(--il-dio-wall)]'
+                          ? 'cursor-pointer border-[var(--accent-border)] bg-[var(--il-glass-accent-bg)] active:bg-[var(--il-glass-accent-hover)] hover:border-[var(--brand-coral)] hover:bg-[var(--il-glass-accent-hover)]'
+                          : 'cursor-pointer border-[var(--il-glass-border)] bg-[var(--il-glass-card-bg)] active:bg-[var(--il-glass-card-hover)] hover:border-[var(--border-strong)] hover:bg-[var(--il-glass-card-hover)]'
                   }`}
                 >
-                  <div className="flex w-full items-baseline justify-between gap-2 text-[10.5px] leading-none md:text-[11.5px]">
-                    <span className="inline-flex min-w-0 items-baseline gap-2">
+                  <div className="flex w-full items-baseline justify-between gap-1.5 text-[10.5px] leading-none md:text-[11px]">
+                    <span className="inline-flex min-w-0 items-baseline gap-1.5">
                       <span
                         className={`shrink-0 font-bold ${
                           isUsed || isDisabled
@@ -332,7 +308,7 @@ export function InvestorLifeHubPanel({
                         {tile.riskHint}
                       </span>
                     </span>
-                    <span className="inline-flex shrink-0 items-baseline gap-2">
+                    <span className="inline-flex shrink-0 items-baseline gap-1.5">
                       {tile.shortTag && (
                         <span
                           className={`tabular-num font-bold ${getHubTagToneClass(
@@ -361,7 +337,7 @@ export function InvestorLifeHubPanel({
 
                   <div className="min-w-0">
                     <div
-                      className={`line-clamp-1 break-keep text-[13px] font-bold leading-tight md:text-[15px] md:leading-snug ${
+                      className={`line-clamp-1 break-keep text-[12.5px] font-bold leading-tight md:text-[14px] md:leading-snug ${
                         isUsed
                           ? 'text-[var(--ink-muted)] line-through decoration-[var(--border-strong)]'
                           : isDisabled
@@ -373,7 +349,7 @@ export function InvestorLifeHubPanel({
                     </div>
                     <p
                       data-il-hub-tile-sub
-                      className={`mt-0.5 line-clamp-1 break-keep text-[11px] leading-snug md:mt-1 md:line-clamp-2 md:text-xs ${
+                      className={`mt-0.5 line-clamp-1 break-keep text-[10.5px] leading-snug md:mt-1 md:line-clamp-2 md:text-[11.5px] ${
                         isUsed || isDisabled ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-secondary)]'
                       }`}
                     >
@@ -400,13 +376,16 @@ export function InvestorLifeHubPanel({
         </div>
       </div>
 
-      {/* Ultra-Slim 1-Line Footer (No More Sheet) */}
+      {/* Ultra-Slim 1-Line Footer */}
       <div
         data-il-card-footer
-        className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-3 lg:pt-2.5 lg:text-xs"
+        className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--il-glass-border)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-1.5 lg:text-xs"
       >
         <div className="min-w-0 truncate">
-          <span className="truncate">{lifeChapterLabel}</span>
+          <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">{lifeChapterLabel}</span>
+          <span className="hidden lg:inline">
+            숫자키 <span className="font-mono-num">1</span>~<span className="font-mono-num">3</span>
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap lg:gap-3">

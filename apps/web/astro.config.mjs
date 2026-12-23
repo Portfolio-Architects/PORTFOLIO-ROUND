@@ -142,6 +142,7 @@ function roundClientChunkCoalescing() {
           if (
             clean === '\0il-diorama-strings' ||
             clean.endsWith('/src/lib/investor-life/avatar-diorama.ts') ||
+            clean.endsWith('/src/lib/investor-life/diorama-regional-skyline.ts') ||
             clean.endsWith('/src/lib/investor-life/appearance-evolution.ts') ||
             clean.endsWith('/src/lib/investor-life/diorama-album.ts') ||
             clean.endsWith('/src/lib/investor-life/habit-traces.ts') ||

@@ -127,6 +127,12 @@ export function InvestorLifeEventPanel({
 }: InvestorLifeEventPanelProps) {
   const isCrisisEvent = eventAtmosphere === 'crisis';
   const isMilestoneEvent = eventAtmosphere === 'milestone';
+  const desktopChoiceCols =
+    visibleChoices.length >= 3
+      ? 'lg:grid lg:grid-cols-3 lg:gap-2.5'
+      : visibleChoices.length === 2
+        ? 'lg:grid lg:grid-cols-2 lg:gap-2.5'
+        : 'lg:grid lg:grid-cols-1';
 
   return (
     <div
@@ -138,7 +144,7 @@ export function InvestorLifeEventPanel({
             : 'milestone'
           : eventAtmosphere
       }
-      className="flex min-h-0 flex-1 flex-col bg-[var(--surface-content)] px-3.5 py-2.5 md:px-7 md:py-4 lg:px-6 lg:py-5"
+      className="flex min-h-0 flex-1 flex-col bg-transparent px-3.5 py-2 md:px-5 md:py-3 lg:px-5 lg:py-3"
     >
       {pendingBeat ? (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -160,14 +166,14 @@ export function InvestorLifeEventPanel({
                 <div
                   data-il-story-flow
                   data-il-tablet-col
-                  className="shrink-0 md:py-2 lg:py-2"
+                  className="shrink-0 md:py-1 lg:py-0"
                 >
                   <div data-il-prompt-body className="shrink-0">
                     {(isCrisisEvent || isMilestoneEvent) && (
                       <div
                         aria-hidden="true"
                         data-il-atmosphere-rule={eventAtmosphere}
-                        className={`mb-1.5 hidden h-0.5 w-7 sm:block md:mb-2 lg:mb-2.5 ${
+                        className={`mb-1 hidden h-0.5 w-6 lg:mb-1.5 sm:block ${
                           isCrisisEvent
                             ? 'bg-[var(--semantic-pressure)]'
                             : 'bg-[var(--brand-coral)]'
@@ -176,12 +182,12 @@ export function InvestorLifeEventPanel({
                     )}
                     <div
                       data-il-card-dateline
-                      className="mb-1 flex flex-wrap items-baseline gap-x-2 md:mb-2"
+                      className="mb-0.5 flex flex-wrap items-baseline gap-x-2 md:mb-1"
                     >
                       <span
                         data-testid="il-card-year"
                         data-il-card-year
-                        className={`text-[16px] font-bold leading-none tracking-[-0.02em] md:text-lg lg:text-xl ${
+                        className={`text-[15px] font-bold leading-none tracking-[-0.02em] md:text-base lg:text-lg ${
                           isCrisisEvent
                             ? 'text-[var(--semantic-pressure)]'
                             : isMilestoneEvent
@@ -193,7 +199,7 @@ export function InvestorLifeEventPanel({
                       </span>
                       <span
                         data-il-card-era
-                        className={`text-[11.5px] leading-none md:text-xs ${
+                        className={`text-[11px] leading-none md:text-xs ${
                           isCrisisEvent
                             ? 'font-bold text-[var(--semantic-pressure)]'
                             : isMilestoneEvent
@@ -206,13 +212,13 @@ export function InvestorLifeEventPanel({
                     </div>
                     <h2
                       data-testid="il-event-title"
-                      className="font-editorial-serif break-keep text-[15.5px] font-bold leading-snug tracking-[-0.02em] text-[var(--ink-primary)] md:text-lg lg:text-xl"
+                      className="font-editorial-serif break-keep text-[15px] font-bold leading-snug tracking-[-0.02em] text-[var(--ink-primary)] md:text-[17px] lg:text-lg"
                     >
                       {resolveEventTitle(simState.currentEvent, simState, simState.currentMarket)}
                     </h2>
                     <p
                       data-il-event-desc
-                      className="mt-1 break-keep text-[12px] leading-normal text-[var(--ink-secondary)] md:mt-2 md:text-sm md:leading-relaxed lg:mt-3"
+                      className="mt-1 break-keep text-[12px] leading-snug text-[var(--ink-secondary)] md:mt-1.5 md:text-[13.5px] md:leading-relaxed"
                     >
                       {resolveEventDescription(
                         simState.currentEvent,
@@ -222,16 +228,16 @@ export function InvestorLifeEventPanel({
                     </p>
                   </div>
 
-                  <div data-il-choices-block className="mt-2.5 shrink-0 pt-1 md:mt-4 lg:mt-4">
+                  <div data-il-choices-block className="mt-2 shrink-0 pt-0.5 md:mt-3 lg:mt-2.5">
                     <div
                       data-il-choices-list
                       data-choice-count={visibleChoices.length}
-                      className={`flex flex-col border-t ${
+                      className={`flex flex-col border-t lg:border-t-0 ${desktopChoiceCols} ${
                         isCrisisEvent
                           ? ''
                           : isMilestoneEvent
                             ? 'border-[var(--accent-border)]'
-                            : 'border-[var(--border-hairline)]'
+                            : 'border-[var(--il-glass-border)]'
                       }`}
                       style={
                         isCrisisEvent
@@ -253,42 +259,47 @@ export function InvestorLifeEventPanel({
                             data-testid={`il-choice-${idx}`}
                             data-choice-id={choice.id}
                             onClick={() => onChoose(choice.id)}
-                            className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-1 py-2.5 text-left transition-colors duration-150 active:bg-[var(--il-dio-wall-alt)] hover:bg-[var(--il-dio-wall)] md:gap-2.5 md:px-1.5 lg:py-3"
+                            className="group flex w-full cursor-pointer items-stretch gap-2 rounded-none border-0 border-b border-[var(--il-glass-border)] bg-transparent px-1 py-2 text-left transition-colors duration-150 active:bg-[var(--il-glass-card-hover)] hover:bg-[var(--il-glass-card-bg)] md:gap-2.5 md:px-1.5 lg:flex-col lg:justify-between lg:gap-1.5 lg:rounded-lg lg:border lg:border-[var(--il-glass-border)] lg:bg-[var(--il-glass-card-bg)] lg:px-3.5 lg:py-2.5 lg:hover:border-[var(--border-strong)] lg:hover:bg-[var(--il-glass-card-hover)]"
                           >
                             <span
                               aria-hidden="true"
                               data-il-choice-nib
-                              className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150"
+                              className="w-0.5 shrink-0 self-stretch rounded-[2px] bg-transparent transition-colors duration-150 lg:hidden"
                             />
                             <span
                               aria-hidden="true"
                               data-il-choice-idx
-                              className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs"
+                              className="w-4 shrink-0 self-baseline font-mono-num text-[11.5px] font-bold text-[var(--ink-muted)] transition-colors md:text-xs lg:hidden"
                             >
                               {idx + 1}
                             </span>
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-baseline">
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-baseline lg:w-full lg:self-stretch">
                               <span
                                 data-il-choice-label
-                                className="break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold"
+                                className="order-1 break-keep text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)] transition-colors md:text-sm md:font-bold lg:order-2 lg:mt-0.5 lg:text-[13.5px]"
                               >
                                 {resolveChoiceLabel(choice, simState, simState.currentMarket)}
                               </span>
-                              <span
-                                data-il-choice-risk-tag={riskTag.tone}
-                                className={`text-[10.5px] leading-none md:text-[11.5px] ${CHOICE_RISK_TONE_CLASS[riskTag.tone]}`}
-                              >
-                                {riskTag.label}
+                              <span className="order-2 flex items-baseline justify-between gap-2 lg:order-1">
+                                <span
+                                  data-il-choice-risk-tag={riskTag.tone}
+                                  className={`text-[10.5px] leading-none md:text-[11.5px] ${CHOICE_RISK_TONE_CLASS[riskTag.tone]}`}
+                                >
+                                  {riskTag.label}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  data-il-choice-idx
+                                  className="hidden font-mono-num text-[11px] font-bold text-[var(--ink-muted)] transition-colors lg:inline"
+                                >
+                                  {idx + 1}
+                                </span>
                               </span>
                             </span>
                             <span
                               aria-hidden="true"
                               data-il-choice-chev
-                              className={`hidden shrink-0 self-center pr-0.5 text-[13px] font-semibold opacity-0 transition-transform duration-150 lg:inline ${
-                                isCrisisEvent
-                                  ? 'text-[var(--semantic-pressure)]'
-                                  : 'text-[var(--accent-ink)]'
-                              }`}
+                              className="hidden"
                             >
                               ›
                             </span>
@@ -304,7 +315,7 @@ export function InvestorLifeEventPanel({
 
             <div
               data-il-card-footer
-              className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-2 lg:text-xs"
+              className="mt-1.5 flex shrink-0 items-center justify-between gap-2 border-t border-[var(--il-glass-border)] pt-1.5 text-[10.5px] text-[var(--ink-muted)] lg:mt-2 lg:pt-1.5 lg:text-xs"
             >
               <span className="min-w-0 truncate">
                 <span className="mr-1.5 font-semibold text-[var(--ink-secondary)]">

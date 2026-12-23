@@ -440,19 +440,20 @@ export default function InvestorLifePlayingStage({
         onOpenDrawer={handleOpenDrawer}
       />
 
-      {/* Full-Screen Living Stage Split:
-          Wide (>= 1024px): Left-center full living room + Right minimal side panel
-          Narrow (< 1024px): Protected ~46-48% upper living room + Bottom minimal dock with internal scroll */}
+      {/* Unified Full-Bleed Living Stage + Floating Editorial Glassmorphism Dock:
+          Desktop & Tablet: 100% full-bleed diorama with bottom-centered frosted glass dock
+          Mobile portrait: 100% full-bleed diorama with bottom translucent glass sheet
+          Ultra-short landscape mobile (<= 500px): right-floating glass card via CSS */}
       <div
         data-il-living-stage
-        className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row"
+        className="relative flex min-h-0 flex-1 flex-col justify-end overflow-hidden"
       >
-        {/* Unobscured Living Room & Character Stage */}
+        {/* Full-Bleed Living Room & Character Stage */}
         <div
           data-testid="il-living-canvas"
           data-il-living-canvas
           onClick={isAutoAdvancing ? handleFlushAdvance : undefined}
-          className={`relative shrink-0 overflow-hidden bg-[var(--il-dio-wall)] lg:h-full lg:min-w-0 lg:flex-1 ${
+          className={`absolute inset-0 z-0 overflow-hidden bg-[var(--il-dio-wall)] ${
             isAutoAdvancing ? 'cursor-pointer' : ''
           }`}
         >
@@ -464,12 +465,12 @@ export default function InvestorLifePlayingStage({
           />
         </div>
 
-        {/* Minimal Focused Text / Choice / Hub Panel */}
+        {/* Floating Visual-Novel Editorial Glassmorphism Dock */}
         <aside
           data-testid="il-side-panel"
           data-il-side-panel
           data-il-stage-tone={stageTone}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-content)] lg:h-full lg:flex-none lg:shrink-0"
+          className="relative z-10 mx-2 mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl"
         >
           {showFeedbackBar && simState.lastTransition && (
             <InvestorLifeTurnFeedbackBar transition={simState.lastTransition} />

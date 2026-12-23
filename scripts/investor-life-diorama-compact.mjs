@@ -4,7 +4,7 @@ export const DIORAMA_PALETTE_COMPACT_FILE_RE =
   /\/lib\/investor-life\/diorama-(?!types\.ts$|album\.ts$|country\.ts$)[^/]+\.ts$/;
 
 export const DIORAMA_SHARED_STRINGS_FILE_RE =
-  /\/lib\/investor-life\/(?:diorama-(?:character-poses|crowd-svg|habit-props-svg|room-defs-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|venues-edu-lab|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life|album)|avatar-diorama|appearance-evolution)\.ts$/;
+  /\/lib\/investor-life\/(?:diorama-(?:character-poses|crowd-svg|habit-props-svg|room-defs-svg|svg-builder|room-props-svg|country-themes|stage-locations|fx-svg|regional-skyline|venues-edu-lab|venues-finance|venues-life-future|venues-social|sky-lighting|venues-shared|venues-work|venues-life|album)|avatar-diorama|appearance-evolution)\.ts$/;
 
 export const DIORAMA_BIRTH_STRINGS_FILE_RE =
   /\/lib\/investor-life\/(?:diorama-(?:character-outfits|outfit-details|character-svg|defs-svg|nursery-svg|portrait-svg|face-svg|hair-svg)|avatar-catalog|avatar-birth-core)\.ts$/;

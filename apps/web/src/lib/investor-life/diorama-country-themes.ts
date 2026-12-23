@@ -147,6 +147,7 @@ function buildKrSkylineNodes(
     spec.reaction?.lighting === 'night_study',
     p,
     spec.year,
+    spec.windowRegion,
   );
 }
 

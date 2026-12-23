@@ -319,6 +319,10 @@ export type DioramaWeatherKind = 'clear' | 'sunset' | 'storm' | 'wartime' | 'ove
 
 export type DioramaFatigueLevel = 'none' | 'mild' | 'heavy';
 
+export type DioramaWindowRegion = 'seoul' | 'coastal_metro' | 'provincial';
+
+export type DioramaFinancialMood = 'bankruptcy_danger' | 'strained' | 'steady' | 'affluent';
+
 export interface DioramaSceneSpec {
   seed: number;
   countryId: CountryId;
@@ -350,6 +354,8 @@ export interface DioramaSceneSpec {
   bioAugmentLevel: number;
   isHealthyVibrant: boolean;
   isStrainedRoom: boolean;
+  windowRegion: DioramaWindowRegion;
+  financialMood: DioramaFinancialMood;
   hasPartnerInHome: boolean;
   partnerGender: AvatarGenderId;
   partnerHair: AvatarHairId;

@@ -306,7 +306,7 @@ function buildParkGymVenue(spec: DioramaSceneSpec, p: DioramaPalette, clipId: st
       p,
       { fillRect: { x: -700, y: -420, w: 2120, h: 766 }, defsPrefix: clipId },
     ),
-    ...buildEraSkylineSilhouette({ x: 80, y: 80, w: 560, h: 204 }, era, isNight, p, spec.year),
+    ...buildEraSkylineSilhouette({ x: 80, y: 80, w: 560, h: 204 }, era, isNight, p, spec.year, spec.windowRegion),
     ...(era === 'future'
       ? buildFutureParkEnvironmentNodes(isBio, p, clipId)
       : [

@@ -130,9 +130,10 @@ function buildCeilingLampNodes(spec: DioramaSceneSpec, p: DioramaPalette, clipId
   const ink = p.ink;
   const warmHalo = svgUrl(clipId, 'lamp-halo');
   const coolHalo = svgUrl(clipId, 'screen-halo');
+  const dim = spec.financialMood === 'bankruptcy_danger' ? 0.52 : 1;
   if (spec.roomTier === 'bio_sanctuary') {
     return [
-      G({ 'data-il-amb-glow': 'true' }, [E(360, 32, 68, 18, coolHalo, 0.72)]),
+      G({ 'data-il-amb-glow': 'true' }, [E(360, 32, 68, 18, coolHalo, Number((0.72 * dim).toFixed(2)))]),
       L(360, -420, 360, 24, p.sage, 1.8),
       E(360, 30, 46, 7, p.lamp, p.sage, 1.8, 0.72),
     ];
@@ -140,19 +141,19 @@ function buildCeilingLampNodes(spec: DioramaSceneSpec, p: DioramaPalette, clipId
   if (spec.roomTier === 'penthouse_estate') {
     if (spec.eraTier === 'future') {
       return [
-        G({ 'data-il-amb-glow': 'true' }, [E(360, 32, 78, 16, coolHalo, 0.65)]),
+        G({ 'data-il-amb-glow': 'true' }, [E(360, 32, 78, 16, coolHalo, Number((0.65 * dim).toFixed(2)))]),
         ...buildFutureCeilingHalo(360, 62, p),
         E(360, 31, 36, 4.2, 'none', p.ochre, 1.25, SO(0.72)),
       ];
     }
     return [
-      G({ 'data-il-amb-glow': 'true' }, [E(360, 34, 72, 16, warmHalo, 0.72)]),
+      G({ 'data-il-amb-glow': 'true' }, [E(360, 34, 72, 16, warmHalo, Number((0.72 * dim).toFixed(2)))]),
       ...buildChandelierNodes(360, 48, 40, p, true),
     ];
   }
   if (spec.eraTier === 'future') {
     return [
-      G({ 'data-il-amb-glow': 'true' }, [E(360, 34, 62, 14, coolHalo, 0.65)]),
+      G({ 'data-il-amb-glow': 'true' }, [E(360, 34, 62, 14, coolHalo, Number((0.65 * dim).toFixed(2)))]),
       L(332, -420, 332, 24, p.sage, 1.4, 0.7),
       L(388, -420, 388, 24, p.sage, 1.4, 0.7),
       R(318, 24, 84, 8, p.lamp, p.sage, 1.5, 4, 0.8),
@@ -163,7 +164,7 @@ function buildCeilingLampNodes(spec: DioramaSceneSpec, p: DioramaPalette, clipId
     (spec.year < 1956 && (spec.roomTier === 'owned_home' || spec.roomTier === 'warm_home'))
   ) {
     return [
-      G({ 'data-il-amb-glow': 'true' }, [E(360, 44, 42, 14, warmHalo, 0.8)]),
+      G({ 'data-il-amb-glow': 'true' }, [E(360, 44, 42, 14, warmHalo, Number((0.8 * dim).toFixed(2)))]),
       L(360, -420, 360, 20, p.windowFrame, 2.0),
       R(344, 20, 32, 26, p.lamp, p.windowFrame, 1.8, 4),
       L(360, 20, 360, 46, p.windowFrame, 1.1),
@@ -172,8 +173,8 @@ function buildCeilingLampNodes(spec: DioramaSceneSpec, p: DioramaPalette, clipId
   }
   return [
     G({ 'data-il-amb-glow': 'true' }, [
-      E(360, 44, 42, 13, warmHalo, 0.78),
-      E(360, 44, 24, 6, p.ochre, 0.14),
+      E(360, 44, 42, 13, warmHalo, Number((0.78 * dim).toFixed(2))),
+      E(360, 44, 24, 6, p.ochre, Number((0.14 * dim).toFixed(2))),
     ]),
     L(360, -420, 360, 22, ink, 1.8),
     P('M 336 42 L 348 22 L 372 22 L 384 42 Z', p.lamp, ink, 1.6, J),
@@ -383,6 +384,51 @@ function buildRoomShellNodes(
   ];
 }
 
+function buildFinancialMoodHomeNodes(
+  spec: DioramaSceneSpec,
+  p: DioramaPalette,
+  clipId: string,
+): SvgNode[] {
+  if (spec.ageStage === 'baby') return [];
+  const ink = p.ink;
+  if (spec.financialMood === 'bankruptcy_danger') {
+    return [
+      G({ 'data-il-bankruptcy-props': 'true' }, [
+        E(63, 426, 31, 5.5, svgUrl(clipId, 'ground-sh')),
+        // Packed cardboard moving box cleanly between study books (x<=30) and strained notices (x>=138)
+        R(38, 386, 50, 38, p.ochreSoft, ink, 1.65, 1.5),
+        L(38, 396, 88, 396, ink, 1.3),
+        R(57, 386, 12, 16, p.ochre, ink, 1.0, 0.5, 0.7),
+        L(46, 409, 62, 409, p.inkSoft, 1.1, true, 0.65),
+        // Red-stamped overdue notice envelopes beside the box
+        R(92, 406, 25, 16, p.cardSurface, ink, 1.35, 1, { transform: 'rotate(-7 104 414)' }),
+        P('M 92 406 L 104.5 414.5 L 117 406', 'none', p.inkSoft, 1.0, { transform: 'rotate(-7 104 414)' }),
+        C(110, 416, 2.7, p.coral),
+        R(106, 412, 24, 15, p.coralSoft, ink, 1.35, 1, { transform: 'rotate(6 118 419)' }),
+        C(122, 421, 2.5, p.coral),
+      ]),
+    ];
+  }
+  if (spec.financialMood === 'affluent') {
+    const isPanoramic = spec.roomTier === 'penthouse_estate' || spec.roomTier === 'bio_sanctuary';
+    const px = isPanoramic ? 208 : 246;
+    const sillY = isPanoramic ? 238 : 234;
+    const potTop = sillY - 12;
+    return [
+      G({ 'data-il-financial-mood': 'affluent' }, [
+        E(360, 408, 148, 20, p.ochre, 0.08),
+        // Brass-rimmed window-sill accent planter inside inner-left sill past curtain drape
+        R(px, potTop, 16, 12, p.ochreSoft, p.ochre, 1.3, 1.5),
+        L(px + 8, potTop, px + 8, potTop - 10, p.sage, 1.5, true),
+        E(px + 4, potTop - 7, 5, 3, p.sage, ink, 0.9),
+        E(px + 12, potTop - 8, 5, 3, p.sage, ink, 0.9),
+        L(px - 4, sillY, px + 20, sillY, p.ochre, 1.3, true, 0.68),
+      ]),
+    ];
+  }
+  return [];
+}
+
 export function buildDioramaSvgTree(
   spec: DioramaSceneSpec,
   palette: DioramaPalette = DIORAMA_CSS_PALETTE,
@@ -434,6 +480,7 @@ export function buildDioramaSvgTree(
           ...buildCareerWorkspaceNodes(spec, palette, clipId),
           ...buildRightFurnitureAndWellnessNodes(spec, palette, clipId),
           ...buildHabitTracePropsNodes(spec, palette),
+          ...buildFinancialMoodHomeNodes(spec, palette, clipId),
         ];
 
   const nodes: SvgNode[] = [
@@ -470,7 +517,9 @@ export function buildDioramaSvgTree(
     ...buildDioramaFxNodes(spec.fx ?? 'none', spec.sceneCutKey ?? 'idle', palette, spec.year, clipId),
   ];
 
-  if (spec.isStrainedRoom && location === 'home') {
+  if (location === 'home' && spec.financialMood === 'bankruptcy_danger') {
+    nodes.push(fullWash(palette.slate, 0.11));
+  } else if (spec.isStrainedRoom && location === 'home') {
     nodes.push(fullWash(palette.slate, 0.06));
   }
 

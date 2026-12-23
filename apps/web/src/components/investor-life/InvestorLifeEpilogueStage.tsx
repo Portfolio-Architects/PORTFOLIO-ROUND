@@ -324,9 +324,13 @@ export default function InvestorLifeEpilogueStage({
   if (!result) return null;
 
   const isBankruptcy = result.endReason === 'bankruptcy';
-  const epilogueArt = resolveEpilogueSceneArt(
-    simState.profile.birthYear, result.finalYear, `${adaptiveBirthCity} 출발`,
-  );
+  const epilogueArt = resolveEpilogueSceneArt({
+    birthYear: simState.profile.birthYear,
+    finalYear: result.finalYear,
+    endReason: result.endReason,
+    lifeAxis: result.openEnding.lifeAxis,
+    contextLabel: `${adaptiveBirthCity} 출발`,
+  });
   const secondaryActionBtnCls =
     'inline-flex min-h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm border bg-[var(--surface-content)] px-1.5 py-2 text-[11px] font-semibold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors hover:bg-[var(--il-dio-wall-alt)] sm:px-2.5 sm:text-xs sm:tracking-normal';
   const originStrip = (

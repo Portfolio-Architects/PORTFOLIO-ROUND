@@ -47,7 +47,10 @@ export function buildHabitTracePropsNodes(spec: DioramaSceneSpec, p: DioramaPale
     nodes.push(G({ 'data-il-habit-prop': `study-${studyTier}` }, bookNodes));
   }
 
-  const finTier = getHabitVisualTier(traces.financeInvest);
+  const finTier =
+    spec.financialMood === 'bankruptcy_danger'
+      ? 0
+      : getHabitVisualTier(traces.financeInvest);
   if (finTier >= 1) {
     const finNodes: SvgNode[] = [
       E(62, 447.5, 18, 3.5, p.faceInk, 0.14),

@@ -1,10 +1,17 @@
 import { getEraDisplayName } from './era-birth-helpers.js';
 import {
+  BIRTH_PLATE_ASSETS,
+  BIRTH_SCENE_ART_ASSETS,
   buildViewFromAsset,
   ERA_ART_ASSETS,
   getEraArtId,
   mkSceneArt as mkArt,
   resolveBirthPreviewSceneArt,
+  resolveBirthSceneArtId,
+  type BirthPlateArtId,
+  type BirthSceneArtId,
+  type EpilogueArtId,
+  type EpiloguePlateArtId,
   type EraArtId,
   type MilestoneArtId,
   type SceneArtAsset,
@@ -12,11 +19,18 @@ import {
   type SceneArtView,
 } from './scene-art-birth.js';
 import type { EventAtmosphere } from './story-immersion.js';
-import type { EventCategory, MarketRegime } from './types.js';
+import type { EventCategory, LifeAxisId, LifeEndReason, MarketRegime } from './types.js';
 
 export {
+  BIRTH_PLATE_ASSETS,
+  BIRTH_SCENE_ART_ASSETS,
   getEraArtId,
   resolveBirthPreviewSceneArt,
+  resolveBirthSceneArtId,
+  type BirthPlateArtId,
+  type BirthSceneArtId,
+  type EpilogueArtId,
+  type EpiloguePlateArtId,
   type EraArtId,
   type MilestoneArtId,
   type SceneArtAsset,
@@ -31,14 +45,29 @@ const EPILOGUE_SUNSET_ASSET: SceneArtAsset = /*#__PURE__*/ mkArt(
   60,
 );
 
+export const EPILOGUE_PLATE_ASSETS: Readonly<Record<EpiloguePlateArtId, SceneArtAsset>> = /*#__PURE__*/ (() => ({
+  'epilogue-bankruptcy': mkArt('epilogue-bankruptcy', '비 그친 차가운 저녁 젖은 도로와 버스 정류장, 짐 상자가 놓인 회색빛 거리 수채 삽화', '잠시 숨을 고르는 비 온 뒤 저녁', 54),
+  'epilogue-compound-investor': mkArt('epilogue-compound-investor', '통유리 서재와 테라스 너머 황금빛 강변 도시 노을, 찻잔과 노트가 놓인 수채 삽화', '시간이 쌓아 올린 노을 창가', 50),
+  'epilogue-home-roots': mkArt('epilogue-home-roots', '오후 햇살이 드는 마당 딸린 집과 오랜 세월 가꾼 화분, 정원 테라스 수채 삽화', '오래 뿌리내린 마당과 햇살', 52),
+  'epilogue-career-craft': mkArt('epilogue-career-craft', '햇살 드는 서재와 작업실 책상 위 서적과 도면, 창밖 도심이 보이는 수채 삽화', '평생 다듬어 온 일의 자리', 50),
+  'epilogue-entrepreneur-builder': mkArt('epilogue-entrepreneur-builder', '저녁노을 속 활기찬 거리와 건물을 내려다보는 옥상 테라스 수채 삽화', '스스로 일궈 낸 거리의 저녁', 50),
+  'epilogue-crisis-survivor': mkArt('epilogue-crisis-survivor', '먹구름이 물러가고 빛줄기가 비추는 바닷가 방파제와 등대 수채 삽화', '폭풍이 지나간 방파제와 등대', 48),
+  'epilogue-family-warmth': mkArt('epilogue-family-warmth', '따뜻한 저녁 조명이 번지는 넓은 거실과 식탁에 둘러앉은 가족 수채 삽화', '웃음이 모이는 저녁 식탁', 52),
+  'epilogue-minimal-freedom': mkArt('epilogue-minimal-freedom', '한적한 바닷가와 산골 길, 자전거 한 대와 툇마루가 놓인 고요한 풍경 수채 삽화', '짐을 내려놓은 가벼운 길', 52),
+  'epilogue-late-care-giver': mkArt('epilogue-late-care-giver', '꽃잎과 낙엽이 흩날리는 동네 공원 산책로를 나란히 걷는 가족 수채 삽화', '곁을 지키며 함께 걸은 산책길', 52),
+  'epilogue-bio-longevity': mkArt('epilogue-bio-longevity', '새벽빛이 스미는 미래 공중 바이오 정원 산책로와 투명 유리 돔 수채 삽화', '새로운 세기의 바이오 정원', 48),
+}))();
+
 export const SCENE_ART_ASSETS: Readonly<Record<SceneArtId, SceneArtAsset>> = /*#__PURE__*/ (() => ({
   'hero-panorama': mkArt('hero-panorama', '한옥 마을에서 산업화 공장, 현대 한강, 미래 도시로 이어지는 한국 250년 수채 파노라마', '한국의 시간 위에서 펼쳐지는 한 평생'),
   ...ERA_ART_ASSETS,
+  ...BIRTH_PLATE_ASSETS,
   'scene-childhood-home': mkArt('scene-childhood-home', '아침 햇살이 드는 한국 집 안방과 포개 놓은 이불, 작은 상이 놓인 따뜻한 실내 수채 삽화', '삶이 시작되는 집 안방', 55),
   'scene-market-storm': mkArt('scene-market-storm', '먹구름과 빗줄기 아래 흔들리는 금융가 스카이라인과 강물 수채 삽화', '거센 파도가 밀려오는 시기', 48),
   'scene-housing-keys': mkArt('scene-housing-keys', '오후 햇빛이 드는 새 집 거실 창가와 나무 벤치 위 열쇠, 작은 화분 수채 삽화', '머물 집을 고르는 갈림길', 56),
   'scene-family-table': mkArt('scene-family-table', '저녁 노을이 스미는 나무 식탁에 둘러앉아 식사를 나누는 가족 수채 삽화', '식탁에 마주 앉은 가족의 시간', 52),
   'scene-epilogue-sunset': EPILOGUE_SUNSET_ASSET,
+  ...EPILOGUE_PLATE_ASSETS,
 }))();
 
 export const ALL_SCENE_ART_IDS: readonly SceneArtId[] = /*#__PURE__*/ (() =>
@@ -234,13 +263,61 @@ export function resolvePlayingSceneArt(input: PlayingSceneArtInput): SceneArtVie
   });
 }
 
+const LIFE_AXIS_EPILOGUE_MAP: Readonly<Record<LifeAxisId, EpilogueArtId>> = {
+  compound_investor: 'epilogue-compound-investor',
+  home_roots: 'epilogue-home-roots',
+  career_craft: 'epilogue-career-craft',
+  entrepreneur_builder: 'epilogue-entrepreneur-builder',
+  crisis_survivor: 'epilogue-crisis-survivor',
+  family_warmth: 'epilogue-family-warmth',
+  minimal_freedom: 'epilogue-minimal-freedom',
+  late_care_giver: 'epilogue-late-care-giver',
+  bio_longevity: 'epilogue-bio-longevity',
+  ordinary_steady: 'scene-epilogue-sunset',
+};
+
+export function resolveEpilogueSceneArtId(
+  endReason?: LifeEndReason | null,
+  lifeAxis?: LifeAxisId | null,
+): EpilogueArtId {
+  if (endReason === 'bankruptcy') return 'epilogue-bankruptcy';
+  if (endReason === 'cyber_transcendence') return 'epilogue-bio-longevity';
+  if (lifeAxis && LIFE_AXIS_EPILOGUE_MAP[lifeAxis]) {
+    return LIFE_AXIS_EPILOGUE_MAP[lifeAxis];
+  }
+  return 'scene-epilogue-sunset';
+}
+
+export interface EpilogueSceneArtInput {
+  birthYear: number;
+  finalYear: number;
+  endReason?: LifeEndReason | null;
+  lifeAxis?: LifeAxisId | null;
+  contextLabel?: string;
+}
+
+export function resolveEpilogueSceneArt(input: EpilogueSceneArtInput): SceneArtView;
 export function resolveEpilogueSceneArt(
   birthYear: number,
   finalYear: number,
   contextLabel?: string,
+): SceneArtView;
+export function resolveEpilogueSceneArt(
+  inputOrBirthYear: EpilogueSceneArtInput | number,
+  finalYearArg?: number,
+  contextLabelArg?: string,
 ): SceneArtView {
-  return buildViewFromAsset(EPILOGUE_SUNSET_ASSET, {
-    yearRange: [birthYear, finalYear],
-    contextLabel,
+  const params: EpilogueSceneArtInput =
+    typeof inputOrBirthYear === 'number'
+      ? {
+          birthYear: inputOrBirthYear,
+          finalYear: finalYearArg ?? inputOrBirthYear,
+          contextLabel: contextLabelArg,
+        }
+      : inputOrBirthYear;
+  const artId = resolveEpilogueSceneArtId(params.endReason, params.lifeAxis);
+  return buildView(artId, {
+    yearRange: [params.birthYear, params.finalYear],
+    contextLabel: params.contextLabel,
   });
 }

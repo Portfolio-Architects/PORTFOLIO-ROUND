@@ -129,6 +129,8 @@ export function InvestorLifeDioramaStage({
       data-fatigue={effectiveSpec.fatigue}
       data-strained-room={effectiveSpec.isStrainedRoom ? 'true' : 'false'}
       data-healthy-room={effectiveSpec.isHealthyVibrant ? 'true' : 'false'}
+      data-window-region={effectiveSpec.windowRegion}
+      data-financial-mood={effectiveSpec.financialMood}
       data-avatar-gender={effectiveSpec.avatar.gender}
       data-avatar-hair={effectiveSpec.avatar.hair}
       data-avatar-face={effectiveSpec.avatar.faceDetail}
@@ -178,7 +180,7 @@ export function InvestorLifeDioramaStage({
               width="24"
               height="24"
               data-il-hover-cue-icon={activeHover.location}
-              className="absolute right-3 bottom-3"
+              className="absolute top-3 left-3"
               style={{ color: 'var(--il-dio-ink)', opacity: 0.45 }}
               fill="none"
               stroke="currentColor"

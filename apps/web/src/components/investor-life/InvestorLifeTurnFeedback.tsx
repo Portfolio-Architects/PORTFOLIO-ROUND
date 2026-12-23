@@ -152,7 +152,7 @@ export function InvestorLifeTurnFeedbackBar({
     <div
       data-testid="il-last-feedback"
       data-has-breakdown={showSubline ? 'true' : undefined}
-      className="flex shrink-0 items-stretch gap-2 border-b border-[var(--il-dio-floor-line)] bg-[var(--il-tint-band)] px-3 py-1.5 text-[11px] leading-snug text-[var(--ink-secondary)] lg:gap-2.5 lg:px-5 lg:py-2.5 lg:text-xs"
+      className="flex shrink-0 items-stretch gap-2 border-b border-[var(--il-glass-border)] bg-[var(--il-glass-band-bg)] px-3 py-1.5 text-[11px] leading-snug text-[var(--ink-secondary)] lg:gap-2.5 lg:px-5 lg:py-2 lg:text-xs"
     >
       <span aria-hidden="true" className={`w-0.5 shrink-0 self-stretch rounded-[2px] ${accentBarCls}`} />
       <div className="min-w-0 flex-1">
@@ -258,111 +258,111 @@ export function InvestorLifeResultBeatCard({
 
   return (
     <div data-testid="il-result-beat" className="flex min-h-0 flex-1 flex-col">
-      <div data-il-tablet-col className="flex min-h-0 max-h-full flex-1 flex-col">
+      <div
+        data-il-tablet-col
+        className="flex min-h-0 max-h-full flex-1 flex-col lg:flex-row lg:items-center lg:justify-between lg:gap-5"
+      >
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={beatScrollRef}
             data-il-beat-scroll
             className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
           >
-          <div
-            data-il-beat-header
-            className="mb-2.5 shrink-0 border-b border-[var(--border-hairline)] pb-2 md:mb-3 md:pb-2.5 lg:mb-4 lg:pb-3"
-          >
             <div
-              aria-hidden="true"
-              className={`mb-2 hidden h-0.5 w-7 md:block ${
-                beat.tone === 'negative' ? 'bg-[var(--semantic-pressure)]' : 'bg-[var(--brand-coral)]'
-              }`}
-            />
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <span
-                className={`text-[21px] font-bold leading-none tracking-[-0.02em] md:text-2xl lg:text-2xl ${
-                  beat.tone === 'negative'
-                    ? 'text-[var(--semantic-pressure)]'
-                    : 'text-[var(--accent-ink)]'
-                }`}
-              >
-                <span className="font-mono-num">{beat.year}</span>년
-              </span>
-              <span className="text-[12.5px] font-semibold text-[var(--ink-secondary)] md:text-sm">
-                <span className="font-mono-num">{beat.age}</span>세 {beat.headlineTag}
-              </span>
-            </div>
-            <p className="mt-1 break-keep text-[11.5px] text-[var(--ink-muted)] md:mt-2 md:text-xs">
-              {beat.choiceLabel}
-            </p>
-          </div>
-
-          <div data-il-beat-body className="my-auto py-1.5 md:my-0 md:py-2">
-            <p
-              data-il-beat-outcome
-              className="font-editorial-serif break-keep text-[16px] font-bold leading-relaxed text-[var(--ink-primary)] md:text-lg lg:text-xl"
+              data-il-beat-header
+              className="mb-2 shrink-0 border-b border-[var(--il-glass-border)] pb-1.5 md:mb-2.5 md:pb-2 lg:mb-2 lg:pb-1.5"
             >
-              {beat.outcomeText}
-            </p>
-
-            {(hasLedgerRow || breakdownParts.length > 0) && (
-              <div className="mt-3.5 flex items-stretch gap-2 border-y border-[var(--il-dio-floor-line)] bg-[var(--il-tint-soft)] px-2.5 py-2 lg:mt-4 lg:gap-2.5 lg:px-4 lg:py-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span
-                  aria-hidden="true"
-                  className={`w-0.5 shrink-0 self-stretch rounded-[2px] ${beatAccentBarCls}`}
-                />
-                <div className="min-w-0 flex-1">
-                  {hasLedgerRow && (
-                    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12.5px] tabular-num lg:text-sm">
-                      {beat.netWorthDeltaMan !== 0 && (
-                        <span className={`font-bold ${getDeltaToneClass(beat.netWorthDeltaMan)}`}>
-                          {beat.yearsElapsed > 1 ? `${beat.age}→${beat.toAge}세 순자산` : '순자산'}{' '}
-                          {formatSignedMan(beat.netWorthDeltaMan)}
-                        </span>
-                      )}
-                      {beat.incomeDeltaMan !== undefined && beat.incomeDeltaMan !== 0 && (
-                        <span className={`font-semibold ${getDeltaToneClass(beat.incomeDeltaMan)}`}>
-                          연 소득 {formatSignedMan(beat.incomeDeltaMan)}
-                        </span>
-                      )}
-                      {beat.livingCostDeltaMan !== undefined && beat.livingCostDeltaMan !== 0 && (
-                        <span
-                          className={`font-semibold ${getDeltaToneClass(beat.livingCostDeltaMan, true)}`}
-                        >
-                          연 생활비 {formatSignedMan(beat.livingCostDeltaMan)}
-                        </span>
-                      )}
-                      {STAT_KEYS.map((key) => {
-                        const delta = beat.statDeltas[key];
-                        if (delta === 0) return null;
-                        return (
-                          <span key={key} className={`font-semibold ${getDeltaToneClass(delta)}`}>
-                            {getStatDisplay(key).label} {delta > 0 ? `+${delta}` : delta}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {breakdownParts.length > 0 && (
-                    <div
-                      data-testid="il-result-beat-breakdown"
-                      className={`${hasLedgerRow ? 'mt-1.5 border-t border-[var(--border-hairline)] pt-1.5' : ''} flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num text-[11.5px] text-[var(--ink-muted)] lg:text-xs`}
-                    >
-                      <BreakdownTokens parts={breakdownParts} withDividers />
-                    </div>
-                  )}
-                </div>
+                  className={`text-[18px] font-bold leading-none tracking-[-0.02em] md:text-xl ${
+                    beat.tone === 'negative'
+                      ? 'text-[var(--semantic-pressure)]'
+                      : 'text-[var(--accent-ink)]'
+                  }`}
+                >
+                  <span className="font-mono-num">{beat.year}</span>년
+                </span>
+                <span className="text-[12px] font-semibold text-[var(--ink-secondary)] md:text-sm">
+                  <span className="font-mono-num">{beat.age}</span>세 {beat.headlineTag}
+                </span>
+                <span className="hidden text-xs text-[var(--ink-muted)] lg:inline">
+                  {beat.choiceLabel}
+                </span>
               </div>
-            )}
-          </div>
+              <p className="mt-1 break-keep text-[11px] text-[var(--ink-muted)] md:mt-1.5 md:text-xs lg:hidden">
+                {beat.choiceLabel}
+              </p>
+            </div>
+
+            <div data-il-beat-body className="my-auto py-1 md:my-0 md:py-1">
+              <p
+                data-il-beat-outcome
+                className="font-editorial-serif break-keep text-[15px] font-bold leading-relaxed text-[var(--ink-primary)] md:text-[17px] lg:text-lg"
+              >
+                {beat.outcomeText}
+              </p>
+
+              {(hasLedgerRow || breakdownParts.length > 0) && (
+                <div className="mt-2.5 flex items-stretch gap-2 border-y border-[var(--il-glass-border)] bg-[var(--il-glass-band-bg)] px-2.5 py-1.5 lg:mt-2.5 lg:gap-2.5 lg:px-3.5 lg:py-2">
+                  <span
+                    aria-hidden="true"
+                    className={`w-0.5 shrink-0 self-stretch rounded-[2px] ${beatAccentBarCls}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    {hasLedgerRow && (
+                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px] tabular-num lg:text-[13px]">
+                        {beat.netWorthDeltaMan !== 0 && (
+                          <span className={`font-bold ${getDeltaToneClass(beat.netWorthDeltaMan)}`}>
+                            {beat.yearsElapsed > 1 ? `${beat.age}→${beat.toAge}세 순자산` : '순자산'}{' '}
+                            {formatSignedMan(beat.netWorthDeltaMan)}
+                          </span>
+                        )}
+                        {beat.incomeDeltaMan !== undefined && beat.incomeDeltaMan !== 0 && (
+                          <span className={`font-semibold ${getDeltaToneClass(beat.incomeDeltaMan)}`}>
+                            연 소득 {formatSignedMan(beat.incomeDeltaMan)}
+                          </span>
+                        )}
+                        {beat.livingCostDeltaMan !== undefined && beat.livingCostDeltaMan !== 0 && (
+                          <span
+                            className={`font-semibold ${getDeltaToneClass(beat.livingCostDeltaMan, true)}`}
+                          >
+                            연 생활비 {formatSignedMan(beat.livingCostDeltaMan)}
+                          </span>
+                        )}
+                        {STAT_KEYS.map((key) => {
+                          const delta = beat.statDeltas[key];
+                          if (delta === 0) return null;
+                          return (
+                            <span key={key} className={`font-semibold ${getDeltaToneClass(delta)}`}>
+                              {getStatDisplay(key).label} {delta > 0 ? `+${delta}` : delta}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {breakdownParts.length > 0 && (
+                      <div
+                        data-testid="il-result-beat-breakdown"
+                        className={`${hasLedgerRow ? 'mt-1 border-t border-[var(--il-glass-border)] pt-1' : ''} flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-num text-[11px] text-[var(--ink-muted)] lg:text-xs`}
+                      >
+                        <BreakdownTokens parts={breakdownParts} withDividers />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           <ScrollMoreFadeHint visible={hasMoreBelow} />
         </div>
 
-        <div data-il-beat-actions className="mt-auto shrink-0 pt-2.5 md:mt-4 lg:mt-4">
+        <div data-il-beat-actions className="mt-auto shrink-0 pt-2 md:mt-3 lg:mt-0 lg:pt-0 lg:text-right">
           <button
             ref={continueBtnRef}
             type="button"
             data-testid="il-result-beat-continue"
             onClick={onDismiss}
-            className="inline-flex w-full cursor-pointer items-center justify-center rounded-sm bg-[var(--ink-primary)] px-5 py-3 text-[14px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 md:w-auto md:px-6 lg:text-sm"
+            className="inline-flex w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-sm bg-[var(--ink-primary)] px-5 py-2.5 text-[13.5px] font-bold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 md:w-auto md:px-6 lg:py-3 lg:text-sm"
           >
             {beat.yearsElapsed === 0
               ? beat.isSameYearChain
@@ -370,8 +370,8 @@ export function InvestorLifeResultBeatCard({
                 : `${beat.toYear}년 활동 허브로 돌아가기`
               : `${beat.toYear}년 ${beat.toAge}세로 이어가기`}
           </button>
-          <p className="mt-2 hidden text-[11.5px] text-[var(--ink-muted)] lg:block">
-            Enter 또는 숫자키 1로 바로 넘어가기
+          <p className="mt-1.5 hidden text-[11px] text-[var(--ink-muted)] lg:block">
+            Enter 또는 숫자키 1
           </p>
         </div>
       </div>

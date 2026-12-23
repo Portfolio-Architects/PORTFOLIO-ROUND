@@ -23,10 +23,12 @@ import type {
   AvatarPortraitSpec,
   DioramaEraWindow,
   DioramaFatigueLevel,
+  DioramaFinancialMood,
   DioramaOutfitKind,
   DioramaRoomTier,
   DioramaSceneSpec,
   DioramaWeatherKind,
+  DioramaWindowRegion,
 } from './diorama-types.js';
 import type { EventAtmosphere } from './story-immersion.js';
 import type {
@@ -53,6 +55,7 @@ import type {
   HousingStatus,
   LifeSimState,
   MarketRegime,
+  RegionId,
   StageHoverPreview,
   StageReactionState,
 } from './types.js';
@@ -141,6 +144,7 @@ export type {
   DioramaCameraPreset,
   DioramaEraWindow,
   DioramaFatigueLevel,
+  DioramaFinancialMood,
   DioramaFxKind,
   DioramaLifeSnapshot,
   DioramaMoodKind,
@@ -150,6 +154,7 @@ export type {
   DioramaStageEraTier,
   DioramaStageLocation,
   DioramaWeatherKind,
+  DioramaWindowRegion,
   EvolvedAppearanceState,
   HabitTraceCounts,
   StageHoverPreview,
@@ -177,6 +182,34 @@ export function deriveStageEraTier(year: number): DioramaStageEraTier {
   if (year <= 1974) return 'historic';
   if (year <= 2026) return 'modern';
   return 'future';
+}
+
+export function deriveWindowRegion(region?: RegionId | null): DioramaWindowRegion {
+  if (region === 'seoul_gangnam' || region === 'seoul_other') return 'seoul';
+  if (region === 'rural_town') return 'provincial';
+  if (region === 'regional_metro' || region === 'metro_suburb') return 'coastal_metro';
+  return 'seoul';
+}
+
+export function deriveFinancialMood(params: {
+  netWorthMan: number;
+  otherDebtMan: number;
+  roomTier: DioramaRoomTier;
+  isStrainedRoom: boolean;
+}): DioramaFinancialMood {
+  if (
+    params.netWorthMan <= -2500 ||
+    (params.otherDebtMan >= 4500 && params.netWorthMan < 1000)
+  ) {
+    return 'bankruptcy_danger';
+  }
+  if (params.isStrainedRoom) {
+    return 'strained';
+  }
+  if (params.roomTier === 'penthouse_estate' || params.netWorthMan >= 100_000) {
+    return 'affluent';
+  }
+  return 'steady';
 }
 
 export function deriveRoomTier(params: {
@@ -305,6 +338,7 @@ function assembleDioramaSceneSpec(p: {
   atmosphere?: EventAtmosphere;
   isEpilogue: boolean;
   housing: HousingStatus;
+  region?: RegionId;
   career: CareerId;
   careerTitle: string;
   stanceId: StanceId;
@@ -331,13 +365,20 @@ function assembleDioramaSceneSpec(p: {
   sceneCutKey: string;
   contextLabel?: string;
 }): DioramaSceneSpec {
-  const { atmosphere, isEpilogue, hasBurnout, ...rest } = p;
+  const { atmosphere, isEpilogue, hasBurnout, region, ...rest } = p;
   const isStrainedRoom =
     p.health < 42 ||
     p.happiness < 36 ||
     hasBurnout ||
     p.otherDebtMan >= 3000 ||
     p.netWorthMan < 0;
+  const roomTier = deriveRoomTier({
+    year: p.year,
+    housing: p.housing,
+    netWorthMan: p.netWorthMan,
+    bioAugmentLevel: p.bioAugmentLevel,
+    age: p.age,
+  });
   const partnerGender = getOppositeGender(p.avatar.gender);
   return {
     ...rest,
@@ -345,13 +386,7 @@ function assembleDioramaSceneSpec(p: {
     ageStageLabel: AGE_STAGE_LABELS[p.ageStage],
     eraWindow: deriveEraWindow(p.year),
     eraDisplayName: getEraDisplayName(p.year),
-    roomTier: deriveRoomTier({
-      year: p.year,
-      housing: p.housing,
-      netWorthMan: p.netWorthMan,
-      bioAugmentLevel: p.bioAugmentLevel,
-      age: p.age,
-    }),
+    roomTier,
     fatigue: deriveFatigueLevel({
       health: p.health,
       happiness: p.happiness,
@@ -369,6 +404,13 @@ function assembleDioramaSceneSpec(p: {
     housingLabel: getAdaptiveHousingLabel(p.housing, p.year),
     isHealthyVibrant: !isStrainedRoom && p.health >= 65 && p.happiness >= 55,
     isStrainedRoom,
+    windowRegion: deriveWindowRegion(region),
+    financialMood: deriveFinancialMood({
+      netWorthMan: p.netWorthMan,
+      otherDebtMan: p.otherDebtMan,
+      roomTier,
+      isStrainedRoom,
+    }),
     partnerGender,
     partnerHair: derivePartnerHair(p.seed, p.avatar.hair, partnerGender, p.year),
     habitTraces: normalizeHabitTraces(p.habitTraces),
@@ -404,6 +446,7 @@ export function deriveDioramaSceneFromSnapshot(params: {
     marketRegime: s.marketRegime,
     isEpilogue,
     housing: s.housing,
+    region: s.region,
     career: s.career,
     careerTitle: s.careerTitle,
     stanceId: s.stanceId ?? 'balanced',
@@ -493,6 +536,7 @@ export function deriveDioramaSceneFromState(
     atmosphere: options?.atmosphere,
     isEpilogue: options?.isEpilogue ?? state.phase === 'ended',
     housing: state.housing,
+    region: state.currentRegion,
     career: state.career,
     careerTitle: state.careerTitle,
     stanceId: deriveLifeStatusProfile(state).stanceId,

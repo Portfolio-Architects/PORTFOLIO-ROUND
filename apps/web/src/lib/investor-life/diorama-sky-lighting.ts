@@ -16,7 +16,8 @@ import {
   type DioramaPalette,
   type SvgNode,
 } from './diorama-svg-primitives.js';
-import type { DioramaEraWindow } from './diorama-types.js';
+import { buildRegionalSkylineNodes } from './diorama-regional-skyline.js';
+import type { DioramaEraWindow, DioramaWindowRegion } from './diorama-types.js';
 import type { DioramaLightingMode, DioramaStageEraTier, DioramaStageLocation } from './types.js';
 
 export type VenueMarketTone = 'expansion' | 'crash' | 'rate_shock' | 'steady';
@@ -254,7 +255,10 @@ export function buildKrEraSkylineNodes(
   isNight: boolean,
   p: DioramaPalette,
   year?: number,
+  windowRegion: DioramaWindowRegion = 'seoul',
 ): SvgNode[] {
+  const regional = windowRegion !== 'seoul' ? buildRegionalSkylineNodes(eraWindow, rect, isNight, p, windowRegion) : null;
+  if (regional) return regional;
   const ink = p.inkSoft;
   const { x, y, w, h } = rect;
   const by = y + h;
@@ -408,6 +412,7 @@ export function buildEraSkylineSilhouette(
   isNight: boolean,
   p: DioramaPalette,
   year?: number,
+  windowRegion: DioramaWindowRegion = 'seoul',
 ): SvgNode[] {
   const eraWindow: DioramaEraWindow =
     year !== undefined
@@ -417,7 +422,7 @@ export function buildEraSkylineSilhouette(
         : eraTier === 'future'
           ? 'future_ai_2027'
           : 'modern_2010';
-  return buildKrEraSkylineNodes(eraWindow, rect, isNight, p, year);
+  return buildKrEraSkylineNodes(eraWindow, rect, isNight, p, year, windowRegion);
 }
 
 export function buildClippedWindow(
@@ -436,7 +441,7 @@ export function buildClippedWindow(
     ]),
     G({ clipPath: `url(#${clipId})` }, [
       ...buildSkyAtmosphereNodes(rect, spec, p, { defsPrefix: clipId }),
-      ...(includeSkyline ? buildEraSkylineSilhouette(rect, spec.eraTier, isNight, p, spec.year) : []),
+      ...(includeSkyline ? buildEraSkylineSilhouette(rect, spec.eraTier, isNight, p, spec.year, spec.windowRegion) : []),
       ...extraInside,
       ...(spec.eraTier !== 'historic' ? [R(rect.x, rect.y, rect.w, rect.h, svgUrl(clipId, 'glass-sheen'), 0.52)] : []),
     ]),

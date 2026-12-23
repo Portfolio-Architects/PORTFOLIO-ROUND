@@ -108,7 +108,12 @@ export function InvestorLifeBirthStage({
     profile.traitSummary,
   );
 
-  const birthEraArt = resolveBirthPreviewSceneArt(profile.birthYear, adaptiveBirthCity);
+  const birthEraArt = resolveBirthPreviewSceneArt(
+    profile.birthYear,
+    profile.birthCityName,
+    profile.birthRegion,
+    adaptiveBirthCity,
+  );
   const newbornPortraitSpec = useMemo(
     () =>
       derivePortraitSpec({
