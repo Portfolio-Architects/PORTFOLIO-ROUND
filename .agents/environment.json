@@ -1,0 +1,3 @@
+{
+  "install": "npm ci --no-audit --no-fund && npm run hooks:install && npm run build --workspace=packages/shared && CI=true WRANGLER_SEND_METRICS=false npm run db:migrate:local && CI=true WRANGLER_SEND_METRICS=false npm run db:seed:local"
+}
