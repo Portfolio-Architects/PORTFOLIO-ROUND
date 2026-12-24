@@ -393,4 +393,131 @@ describe('Standalone /research 2-tier archive view builder & sitemap integration
     expect(html).toContain('data-research-company="현대차"');
     expect(html).toContain('href="/research?q=%ED%98%84%EB%8C%80%EC%B0%A8"');
   });
+
+  it('resolves matchedCompany for exact company name/ticker search and renders a direct company page link only when enableCompanyPages is on', () => {
+    const byName = buildResearchArchiveView(sampleItems, { topic: null, query: '현대차' });
+    expect(byName.matchedCompany).toEqual({
+      id: 'c-hyundai',
+      nameKo: '현대차',
+      market: 'KR',
+      ticker: '005380',
+      tvSymbol: 'KRX:005380',
+      count: 1,
+    });
+
+    const byTicker = buildResearchArchiveView(sampleItems, { topic: null, query: '009150' });
+    expect(byTicker.matchedCompany?.id).toBe('c-semco');
+
+    const byKeyword = buildResearchArchiveView(sampleItems, { topic: null, query: '변압기' });
+    expect(byKeyword.matchedCompany).toBeNull();
+
+    const enabledHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: sampleItems,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: null,
+        initialQuery: '현대차',
+      }),
+    );
+    expect(enabledHtml).toContain('data-testid="research-matched-company-link"');
+    expect(enabledHtml).toContain('href="/companies/kr/005380"');
+    expect(enabledHtml).toContain('주가·RSI 차트 및 기업 페이지 보기');
+
+    const disabledHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: sampleItems,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: false,
+        initialTopic: null,
+        initialQuery: '현대차',
+      }),
+    );
+    expect(disabledHtml).not.toContain('data-testid="research-matched-company-link"');
+  });
+
+  it('supports view=companies directory mode sorted by count then recency and renders crawlable company cards', () => {
+    const withMoreCompanies: BriefingFeedItem[] = [
+      ...sampleItems,
+      makeBriefing('14', 'mobility_battery', '현대차 하이브리드 미국 점유율 확대', {
+        publishedAt: '2026-12-10T00:00:00.000Z',
+        companies: [
+          {
+            id: 'c-hyundai',
+            entityType: 'listed_stock',
+            market: 'KR',
+            ticker: '005380',
+            tvSymbol: 'KRX:005380',
+            nameKo: '현대차',
+            nameEn: 'Hyundai Motor',
+            impactDirection: 'benefit',
+          },
+          {
+            id: 'c-unlisted',
+            entityType: 'contextual_entity',
+            market: 'GLOBAL',
+            ticker: null,
+            tvSymbol: null,
+            nameKo: '미국 상무부',
+            nameEn: 'US DOC',
+          },
+        ],
+      }),
+      makeBriefing('15', 'mobility_battery', '현대차 관세 시나리오와 현지 생산', {
+        publishedAt: '2026-12-12T00:00:00.000Z',
+        companies: [
+          {
+            id: 'c-hyundai',
+            entityType: 'listed_stock',
+            market: 'KR',
+            ticker: '005380',
+            tvSymbol: 'KRX:005380',
+            nameKo: '현대차',
+            nameEn: 'Hyundai Motor',
+            impactDirection: 'watch',
+          },
+        ],
+      }),
+    ];
+
+    const view = buildResearchArchiveView(withMoreCompanies, {
+      topic: null,
+      query: '',
+      view: 'companies',
+    });
+
+    expect(view.mode).toBe('companies');
+    expect(view.companyGroups.map((g) => [g.id, g.count])).toEqual([
+      ['c-hyundai', 3],
+      ['c-semco', 1],
+    ]);
+    // Latest report appears first inside the group
+    expect(view.companyGroups[0]?.items.map((i) => i.id)).toEqual(['15', '14', '1']);
+
+    const html = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: withMoreCompanies,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: null,
+        initialQuery: '',
+        initialView: 'companies',
+      }),
+    );
+
+    expect(html).toContain('data-research-view="companies" aria-current="page"');
+    expect(html).toContain('data-testid="research-companies-view"');
+    expect(html).toContain('data-research-company-card="005380"');
+    expect(html).toContain('data-research-company-card="009150"');
+    expect(html).toContain('관련 글 3편 모두 보기');
+    expect(html).toContain('href="/companies/kr/005380"');
+    expect(html).not.toContain('data-testid="research-company-quick-filters"');
+    expect(html).not.toContain('미국 상무부');
+  });
 });

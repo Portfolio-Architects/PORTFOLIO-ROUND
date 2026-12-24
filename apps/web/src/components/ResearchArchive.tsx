@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
+  formatCompanyTickerBadge,
   getResearchTopicForSector,
   isResearchTopicId,
   resolveEditorialTrack,
@@ -9,13 +10,17 @@ import {
   type SectorRecord,
 } from '@second-order/shared/client';
 import type { UnifiedFeedItem } from '../lib/feed-filter.js';
-import { buildResearchArchiveView } from '../lib/research-archive.js';
+import {
+  buildResearchArchiveView,
+  type ResearchArchiveViewMode,
+} from '../lib/research-archive.js';
 import { AdSlotInline } from './AdSlotInline.js';
 import {
   FeedCoverThumb,
   FeedDateReadingMeta,
   FeedParentBriefingRow,
   FeedSourceLink,
+  formatKoreanDate,
   GroupedCompanyList,
   isValidInlineAdConfig,
   useSearchSyncBridge,
@@ -38,6 +43,7 @@ interface ResearchArchiveProps {
   enableCompanyPages: boolean;
   initialTopic: ResearchTopicId | null;
   initialQuery: string;
+  initialView?: ResearchArchiveViewMode;
 }
 
 function itemHref(item: UnifiedFeedItem): string {
@@ -45,11 +51,19 @@ function itemHref(item: UnifiedFeedItem): string {
   return item.kind === 'column' ? `/columns/${encoded}` : `/briefings/${encoded}`;
 }
 
-function buildResearchHref(topic: ResearchTopicId | null, rawQuery: string): string {
+function buildResearchHref(
+  topic: ResearchTopicId | null,
+  rawQuery: string,
+  viewMode: ResearchArchiveViewMode = 'topics',
+): string {
   const params = new URLSearchParams();
-  if (topic) params.set('topic', topic);
   const trimmed = typeof rawQuery === 'string' ? rawQuery.trim() : '';
-  if (trimmed) params.set('q', trimmed);
+  if (viewMode === 'companies' && !topic && !trimmed) {
+    params.set('view', 'companies');
+  } else {
+    if (topic) params.set('topic', topic);
+    if (trimmed) params.set('q', trimmed);
+  }
   const qs = params.toString();
   return qs ? `/research?${qs}` : '/research';
 }
@@ -208,9 +222,11 @@ export function ResearchArchive({
   enableCompanyPages,
   initialTopic,
   initialQuery,
+  initialView = 'topics',
 }: ResearchArchiveProps) {
   const [selectedTopic, setSelectedTopic] = useState<ResearchTopicId | null>(initialTopic);
   const [query, setQuery] = useState<string>(initialQuery);
+  const [viewMode, setViewMode] = useState<ResearchArchiveViewMode>(initialView);
   const sectionRef = useRef<HTMLDivElement | null>(null);
 
   const sectorsByCode = useMemo(
@@ -218,17 +234,21 @@ export function ResearchArchive({
     [sectors],
   );
 
-  // Sync URL query params (?topic=...&q=...) cleanly without full page reload
+  // Sync URL query params (?topic=...&q=... or ?view=companies) cleanly without full page reload
   useEffect(() => {
     const params = new URLSearchParams();
-    if (selectedTopic) params.set('topic', selectedTopic);
-    if (query.trim()) params.set('q', query.trim());
+    if (viewMode === 'companies' && !selectedTopic && !query.trim()) {
+      params.set('view', 'companies');
+    } else {
+      if (selectedTopic) params.set('topic', selectedTopic);
+      if (query.trim()) params.set('q', query.trim());
+    }
 
     const qs = params.toString();
     const hash = window.location.hash;
     const nextUrl = qs ? `${window.location.pathname}?${qs}${hash}` : `${window.location.pathname}${hash}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [selectedTopic, query]);
+  }, [selectedTopic, query, viewMode]);
 
   // Keep desktop header search & mobile quick search drawer synced with archive query
   useSearchSyncBridge(query, setQuery);
@@ -239,6 +259,7 @@ export function ResearchArchive({
       const rawTopic = sp.get('topic');
       setSelectedTopic(rawTopic && isResearchTopicId(rawTopic) ? rawTopic : null);
       setQuery((sp.get('q') ?? '').slice(0, 120));
+      setViewMode(sp.get('view') === 'companies' ? 'companies' : 'topics');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -249,17 +270,25 @@ export function ResearchArchive({
       buildResearchArchiveView(initialItems, {
         topic: selectedTopic,
         query,
+        view: viewMode,
       }),
-    [initialItems, selectedTopic, query],
+    [initialItems, selectedTopic, query, viewMode],
   );
 
   const canRenderInlineAd = isValidInlineAdConfig(adConfig);
 
   const handleSelectTopic = (nextTopic: ResearchTopicId | null, scrollTop = false) => {
+    setViewMode('topics');
     setSelectedTopic(nextTopic);
     if (scrollTop && sectionRef.current && typeof sectionRef.current.scrollIntoView === 'function') {
       sectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  };
+
+  const handleSelectCompanyView = () => {
+    setViewMode('companies');
+    setSelectedTopic(null);
+    setQuery('');
   };
 
   const handleTopicLinkClick = (
@@ -281,7 +310,23 @@ export function ResearchArchive({
     handleSelectTopic(nextTopic, scrollTop);
   };
 
+  const handleCompanyViewLinkClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    handleSelectCompanyView();
+  };
+
   const handleReset = () => {
+    setViewMode('topics');
     setSelectedTopic(null);
     setQuery('');
   };
@@ -298,6 +343,8 @@ export function ResearchArchive({
       return;
     }
     event.preventDefault();
+    setViewMode('topics');
+    setSelectedTopic(null);
     setQuery(nextQuery);
   };
 
@@ -433,10 +480,10 @@ export function ResearchArchive({
             <a
               href={buildResearchHref(null, query)}
               data-research-topic="all"
-              aria-current={selectedTopic === null ? 'page' : undefined}
+              aria-current={selectedTopic === null && view.mode !== 'companies' ? 'page' : undefined}
               onClick={(event) => handleTopicLinkClick(event, null)}
               className={`inline-flex shrink-0 items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
-                selectedTopic === null
+                selectedTopic === null && view.mode !== 'companies'
                   ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
                   : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
@@ -445,8 +492,35 @@ export function ResearchArchive({
               <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{view.industryCount}</span>
             </a>
 
+            {view.companyGroups.length > 0 && (
+              <>
+                <a
+                  href={buildResearchHref(null, '', 'companies')}
+                  data-research-view="companies"
+                  aria-current={view.mode === 'companies' ? 'page' : undefined}
+                  onClick={handleCompanyViewLinkClick}
+                  className={`inline-flex shrink-0 items-baseline gap-1.5 border-b-2 pb-3 text-[13px] whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] ${
+                    view.mode === 'companies'
+                      ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
+                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <span>종목별</span>
+                  <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                    {view.companyGroups.length}
+                  </span>
+                </a>
+                {view.activeTopics.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="mb-3 h-3.5 w-px shrink-0 bg-[var(--border-hairline)]"
+                  />
+                )}
+              </>
+            )}
+
             {view.activeTopics.map(({ topic, count }) => {
-              const isActive = selectedTopic === topic.id;
+              const isActive = view.mode !== 'companies' && selectedTopic === topic.id;
               return (
                 <a
                   key={topic.id}
@@ -471,7 +545,7 @@ export function ResearchArchive({
           </span>
         </div>
 
-        {view.featuredCompanies.length > 0 && (
+        {view.mode !== 'companies' && view.featuredCompanies.length > 0 && (
           <div
             data-testid="research-company-quick-filters"
             className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 border-b border-[var(--border-hairline)] py-2.5 text-xs"
@@ -608,8 +682,145 @@ export function ResearchArchive({
         </>
       )}
 
-      {/* Mode 2 & 3: Focused Topic View or Live Search Results */}
-      {view.mode !== 'shelves' && (
+      {/* Mode 2: Company Directory View (/research?view=companies) */}
+      {view.mode === 'companies' && (
+        <section data-testid="research-companies-view" className="space-y-5 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <h2 className="font-editorial-serif text-[19px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
+                종목별 리서치
+              </h2>
+              <span className="text-xs font-medium text-[var(--ink-muted)]">
+                <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                  {view.companyGroups.length}
+                </strong>
+                개 종목
+              </span>
+            </div>
+
+            <a
+              href={buildResearchHref(null, '')}
+              onClick={(event) => handleTopicLinkClick(event, null)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+            >
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M12.5 5l-5 5 5 5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>주제별 모아보기로</span>
+            </a>
+          </div>
+
+          {view.companyGroups.length === 0 ? (
+            <div className="border-y border-[var(--border-hairline)] py-14 text-left">
+              <p className="text-sm leading-[1.65] text-[var(--ink-secondary)]">
+                연결된 상장 종목이 아직 없습니다.
+              </p>
+            </div>
+          ) : (
+            <div className="round-hairline-grid-2">
+              {view.companyGroups.map((group, idx) => {
+                const companyPageHref = `/companies/${group.market.toLowerCase()}/${encodeURIComponent(group.ticker)}`;
+                const filterHref = buildResearchHref(null, group.nameKo);
+                const tickerBadge = formatCompanyTickerBadge({
+                  market: group.market,
+                  ticker: group.ticker,
+                  tvSymbol: group.tvSymbol,
+                });
+                const previewItems = group.items.slice(0, 2);
+                const remainingCount = Math.max(0, group.count - previewItems.length);
+                return (
+                  <article
+                    key={group.id}
+                    data-research-company-card={group.ticker}
+                    data-grid-col={view.companyGroups.length > 1 ? (idx % 2 === 0 ? 'left' : 'right') : undefined}
+                    className="round-hairline-cell flex h-full flex-col justify-between px-2 py-5 sm:p-5 md:p-6"
+                  >
+                    <div>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <h3 className="font-editorial-serif text-[17.5px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18.5px]">
+                            <a
+                              href={enableCompanyPages ? companyPageHref : filterHref}
+                              onClick={
+                                enableCompanyPages
+                                  ? undefined
+                                  : (event) => handleCompanyLinkClick(event, group.nameKo)
+                              }
+                              className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                            >
+                              {group.nameKo}
+                            </a>
+                          </h3>
+                          <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                            {tickerBadge}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
+                          <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                            {group.count}
+                          </strong>
+                          편
+                        </span>
+                      </div>
+
+                      <ul className="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+                        {previewItems.map((item) => (
+                          <li key={`${item.kind}:${item.id}`} className="py-2.5 first:pt-2.5 last:pb-0">
+                            <a
+                              href={itemHref(item)}
+                              className="group flex items-baseline justify-between gap-3"
+                            >
+                              <span className="min-w-0 break-keep text-[13.5px] font-medium leading-[1.55] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                                {item.title}
+                              </span>
+                              <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">
+                                {formatKoreanDate(item.publishedAt)}
+                              </span>
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 text-xs">
+                      {remainingCount > 0 ? (
+                        <a
+                          href={filterHref}
+                          onClick={(event) => handleCompanyLinkClick(event, group.nameKo)}
+                          className="font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--ink-primary)]"
+                        >
+                          관련 글 {group.count}편 모두 보기
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+                      {enableCompanyPages && (
+                        <a
+                          href={companyPageHref}
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+                        >
+                          <span>주가·RSI 차트</span>
+                          <span aria-hidden="true">→</span>
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Mode 3 & 4: Focused Topic View or Live Search Results */}
+      {(view.mode === 'focused' || view.mode === 'search') && (
         <section data-research-focused={selectedTopic ?? 'search'} className="space-y-5 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -675,6 +886,33 @@ export function ResearchArchive({
               )}
             </div>
           </div>
+
+          {enableCompanyPages && view.matchedCompany && (
+            <div
+              data-testid="research-matched-company-link"
+              className="flex flex-wrap items-baseline justify-between gap-2 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+            >
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  {view.matchedCompany.nameKo}
+                </span>
+                <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                  {formatCompanyTickerBadge({
+                    market: view.matchedCompany.market,
+                    ticker: view.matchedCompany.ticker,
+                    tvSymbol: view.matchedCompany.tvSymbol,
+                  })}
+                </span>
+              </div>
+              <a
+                href={`/companies/${view.matchedCompany.market.toLowerCase()}/${encodeURIComponent(view.matchedCompany.ticker)}`}
+                className="inline-flex items-center gap-1 font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+              >
+                <span>주가·RSI 차트 및 기업 페이지 보기</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          )}
 
           {view.focusedItems.length === 0 ? (
             <div className="border-y border-[var(--border-hairline)] py-14 text-left">

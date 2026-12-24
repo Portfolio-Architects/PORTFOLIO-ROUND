@@ -24,6 +24,7 @@ import {
   fetchUnifiedPublishedFeed,
   mergeUnifiedFeedItems,
 } from '../lib/queries/feed.js';
+import { type ResearchArchiveViewMode } from '../lib/research-archive.js';
 import { INTERACTIVE_HUB_CARDS } from '../lib/seo/internal-links.js';
 import { buildCollectionPageJsonLd } from '../lib/seo/json-ld.js';
 
@@ -45,6 +46,7 @@ const feedItems = enableColumnsTab
 
 const sp = Astro.url.searchParams;
 const rawTopic = sp.get('topic');
+const rawView = sp.get('view');
 const initialQuery = clipSearchQuery(sp.get('q'), 120);
 
 if (isLegacyGuideTopicParam(rawTopic) && !initialQuery.trim()) {
@@ -53,6 +55,8 @@ if (isLegacyGuideTopicParam(rawTopic) && !initialQuery.trim()) {
 
 const initialTopic: ResearchTopicId | null =
   rawTopic && isResearchTopicId(rawTopic) ? rawTopic : null;
+const initialView: ResearchArchiveViewMode =
+  rawView === 'companies' && !initialTopic ? 'companies' : 'topics';
 
 const activeTopicDef = initialTopic ? getResearchTopicDefinition(initialTopic) : null;
 const baseTitle = texts['research.title'] || '리서치';
@@ -191,6 +195,7 @@ if (editorAuth.authenticated) {
     enableCompanyPages={enableCompanyPages}
     initialTopic={initialTopic}
     initialQuery={initialQuery}
+    initialView={initialView}
   />
 
   <section

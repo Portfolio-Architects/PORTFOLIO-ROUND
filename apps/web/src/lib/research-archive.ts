@@ -28,8 +28,31 @@ export interface ResearchFeaturedCompany {
   count: number;
 }
 
+export interface ResearchMatchedCompany {
+  id: string;
+  nameKo: string;
+  market: 'US' | 'KR' | 'GLOBAL';
+  ticker: string;
+  tvSymbol: string | null;
+  count: number;
+}
+
+export type ResearchArchiveViewMode = 'topics' | 'companies';
+
+export interface ResearchCompanyGroup {
+  id: string;
+  nameKo: string;
+  nameEn: string;
+  market: 'US' | 'KR' | 'GLOBAL';
+  ticker: string;
+  tvSymbol: string | null;
+  count: number;
+  latestPublishedAt: string;
+  items: UnifiedFeedItem[];
+}
+
 export interface ResearchArchiveView {
-  mode: 'shelves' | 'focused' | 'search';
+  mode: 'shelves' | 'focused' | 'search' | 'companies';
   totalCount: number;
   perspectiveCount: number;
   industryCount: number;
@@ -37,6 +60,8 @@ export interface ResearchArchiveView {
   secondaryPerspectives: UnifiedFeedItem[];
   activeTopics: ResearchTopicTabSummary[];
   featuredCompanies: ResearchFeaturedCompany[];
+  companyGroups: ResearchCompanyGroup[];
+  matchedCompany: ResearchMatchedCompany | null;
   selectedTopicDef: ResearchTopicDefinition | null;
   shelves: ResearchTopicShelf[];
   otherItems: UnifiedFeedItem[];
@@ -46,6 +71,7 @@ export interface ResearchArchiveView {
 export interface ResearchArchiveFilter {
   topic: ResearchTopicId | null;
   query: string;
+  view?: ResearchArchiveViewMode;
   shelfLimit?: number;
 }
 
@@ -92,6 +118,141 @@ function extractFeaturedCompanies(
     .filter((entry) => entry.count >= 2)
     .sort((a, b) => b.count - a.count || a.nameKo.localeCompare(b.nameKo))
     .slice(0, limit);
+}
+
+function extractCompanyGroups(items: readonly UnifiedFeedItem[]): ResearchCompanyGroup[] {
+  const buckets = new Map<
+    string,
+    {
+      nameKo: string;
+      nameEn: string;
+      market: 'US' | 'KR' | 'GLOBAL';
+      ticker: string;
+      tvSymbol: string | null;
+      itemMap: Map<string, UnifiedFeedItem>;
+    }
+  >();
+
+  for (const item of items) {
+    if (!Array.isArray(item.companies)) continue;
+    const itemKey = `${item.kind}:${item.id}`;
+    for (const c of item.companies) {
+      if (!c || c.entityType !== 'listed_stock') continue;
+      const id = typeof c.id === 'string' ? c.id.trim() : '';
+      const nameKo = typeof c.nameKo === 'string' ? c.nameKo.trim() : '';
+      const ticker = typeof c.ticker === 'string' ? c.ticker.trim() : '';
+      if (!id || !nameKo || !ticker) continue;
+      let entry = buckets.get(id);
+      if (!entry) {
+        entry = {
+          nameKo,
+          nameEn: typeof c.nameEn === 'string' ? c.nameEn.trim() : '',
+          market: c.market,
+          ticker,
+          tvSymbol: typeof c.tvSymbol === 'string' && c.tvSymbol.trim() ? c.tvSymbol.trim() : null,
+          itemMap: new Map<string, UnifiedFeedItem>(),
+        };
+        buckets.set(id, entry);
+      }
+      if (!entry.itemMap.has(itemKey)) {
+        entry.itemMap.set(itemKey, item);
+      }
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .map(([id, entry]) => {
+      const groupedItems = Array.from(entry.itemMap.values()).sort((a, b) =>
+        (b.publishedAt || '').localeCompare(a.publishedAt || ''),
+      );
+      return {
+        id,
+        nameKo: entry.nameKo,
+        nameEn: entry.nameEn,
+        market: entry.market,
+        ticker: entry.ticker,
+        tvSymbol: entry.tvSymbol,
+        count: groupedItems.length,
+        latestPublishedAt: groupedItems[0]?.publishedAt ?? '',
+        items: groupedItems,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.latestPublishedAt.localeCompare(a.latestPublishedAt) ||
+        a.nameKo.localeCompare(b.nameKo),
+    );
+}
+
+function resolveMatchedCompany(
+  items: readonly UnifiedFeedItem[],
+  rawQuery: string,
+): ResearchMatchedCompany | null {
+  const normalized = rawQuery.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const buckets = new Map<
+    string,
+    {
+      nameKo: string;
+      nameEn: string;
+      market: 'US' | 'KR' | 'GLOBAL';
+      ticker: string;
+      tvSymbol: string | null;
+      itemIds: Set<string>;
+    }
+  >();
+
+  for (const item of items) {
+    if (!Array.isArray(item.companies)) continue;
+    for (const c of item.companies) {
+      if (!c || c.entityType !== 'listed_stock') continue;
+      const id = typeof c.id === 'string' ? c.id.trim() : '';
+      const nameKo = typeof c.nameKo === 'string' ? c.nameKo.trim() : '';
+      const ticker = typeof c.ticker === 'string' ? c.ticker.trim() : '';
+      if (!id || !nameKo || !ticker) continue;
+      let entry = buckets.get(id);
+      if (!entry) {
+        entry = {
+          nameKo,
+          nameEn: typeof c.nameEn === 'string' ? c.nameEn.trim() : '',
+          market: c.market,
+          ticker,
+          tvSymbol: typeof c.tvSymbol === 'string' && c.tvSymbol.trim() ? c.tvSymbol.trim() : null,
+          itemIds: new Set<string>(),
+        };
+        buckets.set(id, entry);
+      }
+      entry.itemIds.add(`${item.kind}:${item.id}`);
+    }
+  }
+
+  let best: ResearchMatchedCompany | null = null;
+  for (const [id, entry] of buckets.entries()) {
+    const candidates = [entry.nameKo, entry.nameEn, entry.ticker, entry.tvSymbol ?? '']
+      .map((v) => v.trim().toLowerCase())
+      .filter(Boolean);
+    if (!candidates.includes(normalized)) continue;
+
+    const count = entry.itemIds.size;
+    if (
+      !best ||
+      count > best.count ||
+      (count === best.count && entry.nameKo.localeCompare(best.nameKo) < 0)
+    ) {
+      best = {
+        id,
+        nameKo: entry.nameKo,
+        market: entry.market,
+        ticker: entry.ticker,
+        tvSymbol: entry.tvSymbol,
+        count,
+      };
+    }
+  }
+
+  return best;
 }
 
 /**
@@ -152,14 +313,17 @@ export function buildResearchArchiveView(
     count: itemsByTopic.get(topic.id)?.length ?? 0,
   })).filter((entry) => entry.count > 0);
   const featuredCompanies = extractFeaturedCompanies(researchPool);
+  const companyGroups = extractCompanyGroups(researchPool);
 
   const selectedTopicDef = filter.topic
     ? (getResearchTopicDefinition(filter.topic) ?? null)
     : null;
+  const viewMode: ResearchArchiveViewMode = filter.view === 'companies' ? 'companies' : 'topics';
 
   if (trimmedQuery) {
     const scopePool = selectedTopicDef ? (itemsByTopic.get(selectedTopicDef.id) ?? []) : researchPool;
     const matched = scopePool.filter((item) => itemMatchesQuery(item, trimmedQuery));
+    const matchedCompany = resolveMatchedCompany(researchPool, trimmedQuery);
     return {
       mode: 'search',
       totalCount: researchPool.length,
@@ -169,10 +333,31 @@ export function buildResearchArchiveView(
       secondaryPerspectives,
       activeTopics,
       featuredCompanies,
+      companyGroups,
+      matchedCompany,
       selectedTopicDef,
       shelves: [],
       otherItems: [],
       focusedItems: matched,
+    };
+  }
+
+  if (viewMode === 'companies') {
+    return {
+      mode: 'companies',
+      totalCount: researchPool.length,
+      perspectiveCount: perspectiveItems.length,
+      industryCount: industryItems.length,
+      featuredPerspective,
+      secondaryPerspectives,
+      activeTopics,
+      featuredCompanies,
+      companyGroups,
+      matchedCompany: null,
+      selectedTopicDef: null,
+      shelves: [],
+      otherItems: [],
+      focusedItems: [],
     };
   }
 
@@ -187,6 +372,8 @@ export function buildResearchArchiveView(
       secondaryPerspectives,
       activeTopics,
       featuredCompanies,
+      companyGroups,
+      matchedCompany: null,
       selectedTopicDef,
       shelves: [],
       otherItems: [],
@@ -213,6 +400,8 @@ export function buildResearchArchiveView(
     secondaryPerspectives,
     activeTopics,
     featuredCompanies,
+    companyGroups,
+    matchedCompany: null,
     selectedTopicDef: null,
     shelves,
     otherItems: unmappedItems,
