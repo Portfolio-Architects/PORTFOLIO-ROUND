@@ -4,13 +4,17 @@ import {
   BUBBLE_LENS_CY,
   BUBBLE_LENS_INNER_RADIUS,
   buildRankedSectorRows,
+  computeBreadthBarPcts,
   computeCircularBubbleLayout,
+  findBestReturnSector,
   findSectorFlowExtremes,
   findSectorPeExtremes,
   formatBubbleSectorLabel,
   formatValuationBubbleSubLabel,
   resolveSectorBubbleTone,
+  resolveShareShiftRows,
   resolveValuationBubbleTone,
+  volumeActivityTextClass,
 } from '../src/lib/sector-bubble-layout.js';
 import type { SectorFlowItem } from '../src/lib/sector-flow.js';
 
@@ -317,5 +321,145 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
     expect(Object.is(originNodes[0]!.x, -0)).toBe(false);
     expect(Object.is(originNodes[0]!.y, -0)).toBe(false);
     expect(findSectorPeExtremes(null as unknown as never, true).maxPrimaryPe).toBe(0);
+  });
+
+  it('resolves return leader with all-down defense fallback, share shifts, breadth bar, and volume activity tone', () => {
+    const makeItem = (
+      ticker: string,
+      dollarVolume: number,
+      returnPct: number,
+      shareDeltaPp?: number,
+    ): SectorFlowItem => ({
+      ticker,
+      label: ticker,
+      colorHex: '#000',
+      sectorCode: 'semiconductor_ai',
+      price: 100,
+      priceDisplay: '$100.00',
+      asOf: '2026-12-24',
+      periods: {
+        '1d': {
+          returnPct,
+          returnDisplay: `${returnPct > 0 ? '+' : ''}${returnPct.toFixed(2)}%`,
+          direction: returnPct > 0 ? 'up' : returnPct < 0 ? 'down' : 'flat',
+          dollarVolume,
+          dollarVolumeDisplay: `$${dollarVolume}`,
+          sharePct: 10,
+          ...(shareDeltaPp !== undefined ? { shareDeltaPp } : {}),
+        },
+        '1w': { returnPct: 0, returnDisplay: '0.00%', direction: 'flat', dollarVolume, dollarVolumeDisplay: `$${dollarVolume}`, sharePct: 10 },
+        '1m': { returnPct: 0, returnDisplay: '0.00%', direction: 'flat', dollarVolume, dollarVolumeDisplay: `$${dollarVolume}`, sharePct: 10 },
+      },
+    });
+
+    // Mixed day: positive return leader (isDefense = false)
+    const mixedRows = buildRankedSectorRows({
+      flowByTicker: new Map([
+        ['XLK', makeItem('XLK', 5_000_000, 1.4, 2.5)],
+        ['XLE', makeItem('XLE', 8_000_000, -0.8, 3.2)],
+        ['XLV', makeItem('XLV', 4_000_000, -1.9, -2.1)],
+      ]),
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'flow',
+    });
+    const mixedLeader = findBestReturnSector(mixedRows, true);
+    expect(mixedLeader.row?.ticker).toBe('XLK');
+    expect(mixedLeader.isDefense).toBe(false);
+
+    // All-down day: least-declining sector selected as defense leader (isDefense = true)
+    const allDownRows = buildRankedSectorRows({
+      flowByTicker: new Map([
+        ['XLK', makeItem('XLK', 9_000_000, -2.4)],
+        ['XLU', makeItem('XLU', 3_000_000, -0.18)],
+        ['XLF', makeItem('XLF', 6_000_000, -1.25)],
+      ]),
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'flow',
+    });
+    const defenseLeader = findBestReturnSector(allDownRows, true);
+    expect(defenseLeader.row?.ticker).toBe('XLU');
+    expect(defenseLeader.isDefense).toBe(true);
+
+    // All-flat day tie-breaking prefers higher dollar volume (rankedRows order)
+    const allFlatRows = buildRankedSectorRows({
+      flowByTicker: new Map([
+        ['XLF', makeItem('XLF', 9_000_000, 0)],
+        ['XLB', makeItem('XLB', 2_000_000, 0)],
+      ]),
+      marketPeriod: '1d',
+      reportCountBySector: new Map(),
+      hasLiveItems: true,
+      viewMode: 'flow',
+    });
+    const flatLeader = findBestReturnSector(allFlatRows, true);
+    expect(flatLeader.row?.ticker).toBe('XLF');
+    expect(flatLeader.isDefense).toBe(true);
+
+    // Guards for no live flow / invalid inputs
+    expect(findBestReturnSector(mixedRows, false)).toEqual({ row: null, isDefense: false });
+    expect(findBestReturnSector([], true)).toEqual({ row: null, isDefense: false });
+
+    // Share shift matching + null/unknown ticker safety
+    const matched = resolveShareShiftRows(mixedRows, {
+      topShareGain: {
+        ticker: 'XLE',
+        label: '에너지',
+        colorHex: '#C87D18',
+        sectorCode: 'power_energy',
+        deltaPp: 3.2,
+        deltaDisplay: '+3.2%p',
+      },
+      topShareLoss: {
+        ticker: 'XLV',
+        label: '바이오·헬스',
+        colorHex: '#1E8A7A',
+        sectorCode: 'bio_health',
+        deltaPp: -2.1,
+        deltaDisplay: '-2.1%p',
+      },
+    });
+    expect(matched.shareGain?.row.ticker).toBe('XLE');
+    expect(matched.shareGain?.deltaDisplay).toBe('+3.2%p');
+    expect(matched.shareLoss?.row.ticker).toBe('XLV');
+    expect(matched.shareLoss?.deltaDisplay).toBe('-2.1%p');
+    expect(resolveShareShiftRows(mixedRows, null)).toEqual({ shareGain: null, shareLoss: null });
+    expect(
+      resolveShareShiftRows(mixedRows, {
+        topShareGain: {
+          ticker: 'UNKNOWN',
+          label: '미등록',
+          colorHex: '#000',
+          sectorCode: 'macro_shift',
+          deltaPp: 1.0,
+          deltaDisplay: '+1.0%p',
+        },
+        topShareLoss: null,
+      }),
+    ).toEqual({ shareGain: null, shareLoss: null });
+
+    // Breadth bar percentage calculation & edge cases
+    expect(computeBreadthBarPcts(9, 0, 0)).toEqual({ upPct: 100, flatPct: 0, downPct: 0, total: 9 });
+    const mixedBreadth = computeBreadthBarPcts(6, 1, 2);
+    expect(mixedBreadth.total).toBe(9);
+    expect(mixedBreadth.upPct).toBeCloseTo(66.666, 2);
+    expect(mixedBreadth.flatPct).toBeCloseTo(11.111, 2);
+    expect(mixedBreadth.downPct).toBeCloseTo(22.222, 2);
+    expect(computeBreadthBarPcts(0, 0, 0)).toEqual({ upPct: 0, flatPct: 0, downPct: 0, total: 0 });
+    expect(computeBreadthBarPcts(-3, Number.NaN, 0)).toEqual({
+      upPct: 0,
+      flatPct: 0,
+      downPct: 0,
+      total: 0,
+    });
+
+    // Volume activity text class thresholds
+    expect(volumeActivityTextClass(15)).toBe('text-[var(--accent-ink)]');
+    expect(volumeActivityTextClass(0)).toBe('text-[var(--ink-secondary)]');
+    expect(volumeActivityTextClass(-39.1)).toBe('text-[var(--ink-muted)]');
+    expect(volumeActivityTextClass(undefined)).toBe('text-[var(--ink-muted)]');
   });
 });

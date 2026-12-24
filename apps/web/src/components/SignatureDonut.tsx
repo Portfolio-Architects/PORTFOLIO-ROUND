@@ -9,9 +9,11 @@ import {
   buildRankedSectorRows,
   computeCircularBubbleLayout,
   directionStrokeColor,
+  findBestReturnSector,
   findSectorFlowExtremes,
   findSectorPeExtremes,
   MARKET_PERIOD_OPTIONS,
+  resolveShareShiftRows,
   resolveVolumeActivityLabel,
   valuationStrokeColor,
 } from '../lib/sector-bubble-layout.js';
@@ -260,9 +262,19 @@ export function SignatureDonut({
     marketPeriod === '1d' ? '20일 평균' : marketPeriod === '1w' ? '5일 평균' : '직전 20일';
   const volumeActivityLabel = resolveVolumeActivityLabel(periodSummary?.volumeVsBaselinePct);
 
-  const { topGainer, topLoser } = useMemo(
+  const { topGainer } = useMemo(
     () => findSectorFlowExtremes(rankedRows, hasLiveFlow),
     [hasLiveFlow, rankedRows],
+  );
+
+  const bestReturnLeader = useMemo(
+    () => findBestReturnSector(rankedRows, hasLiveFlow),
+    [hasLiveFlow, rankedRows],
+  );
+
+  const { shareGain, shareLoss } = useMemo(
+    () => resolveShareShiftRows(rankedRows, periodSummary),
+    [periodSummary, rankedRows],
   );
 
   const { lowestPeRow, highestPeRow, maxPrimaryPe } = useMemo(
@@ -670,7 +682,9 @@ export function SignatureDonut({
             selectedTicker={selectedTicker}
             hoveredTicker={hoveredTicker}
             topGainer={topGainer}
-            topLoser={topLoser}
+            bestReturnLeader={bestReturnLeader}
+            shareGain={shareGain}
+            shareLoss={shareLoss}
             lowestPeRow={lowestPeRow}
             highestPeRow={highestPeRow}
             volumeActivityLabel={volumeActivityLabel}

@@ -957,9 +957,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
           priceDisplay: '165.54',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: 2.08, returnDisplay: '+2.08%', direction: 'up', dollarVolume: 2_760_000_000, dollarVolumeDisplay: '$2.76B', sharePct: 18.2 },
-            '1w': { returnPct: 5.4, returnDisplay: '+5.40%', direction: 'up', dollarVolume: 14_200_000_000, dollarVolumeDisplay: '$14.2B', sharePct: 19.1 },
-            '1m': { returnPct: 3.1, returnDisplay: '+3.10%', direction: 'up', dollarVolume: 56_000_000_000, dollarVolumeDisplay: '$56.0B', sharePct: 18.5 },
+            '1d': { returnPct: 2.08, returnDisplay: '+2.08%', direction: 'up', dollarVolume: 2_760_000_000, dollarVolumeDisplay: '$2.76B', sharePct: 18.2, shareDeltaPp: 2.8 },
+            '1w': { returnPct: 5.4, returnDisplay: '+5.40%', direction: 'up', dollarVolume: 14_200_000_000, dollarVolumeDisplay: '$14.2B', sharePct: 19.1, shareDeltaPp: 1.9 },
+            '1m': { returnPct: 3.1, returnDisplay: '+3.10%', direction: 'up', dollarVolume: 56_000_000_000, dollarVolumeDisplay: '$56.0B', sharePct: 18.5, shareDeltaPp: 1.8 },
           },
           valuation: { forwardPe: 18.18, forwardPeDisplay: '18.2배', trailingPe: 25.46, trailingPeDisplay: '25.5배', asOfDate: '2026-12-16', asOfDisplay: '12.16' },
         },
@@ -972,9 +972,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
           priceDisplay: '180.79',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: -0.49, returnDisplay: '-0.49%', direction: 'down', dollarVolume: 2_370_000_000, dollarVolumeDisplay: '$2.37B', sharePct: 15.6 },
-            '1w': { returnPct: 1.8, returnDisplay: '+1.80%', direction: 'up', dollarVolume: 15_100_000_000, dollarVolumeDisplay: '$15.1B', sharePct: 20.3 },
-            '1m': { returnPct: -0.85, returnDisplay: '-0.85%', direction: 'down', dollarVolume: 48_000_000_000, dollarVolumeDisplay: '$48.0B', sharePct: 15.9 },
+            '1d': { returnPct: -0.49, returnDisplay: '-0.49%', direction: 'down', dollarVolume: 2_370_000_000, dollarVolumeDisplay: '$2.37B', sharePct: 15.6, shareDeltaPp: -2.1 },
+            '1w': { returnPct: 1.8, returnDisplay: '+1.80%', direction: 'up', dollarVolume: 15_100_000_000, dollarVolumeDisplay: '$15.1B', sharePct: 20.3, shareDeltaPp: 3.4 },
+            '1m': { returnPct: -0.85, returnDisplay: '-0.85%', direction: 'down', dollarVolume: 48_000_000_000, dollarVolumeDisplay: '$48.0B', sharePct: 15.9, shareDeltaPp: -0.3 },
           },
           valuation: { forwardPe: 20.96, forwardPeDisplay: '21.0배', trailingPe: 30.41, trailingPeDisplay: '30.4배', asOfDate: '2026-12-16', asOfDisplay: '12.16' },
         },
@@ -1002,9 +1002,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
           priceDisplay: '63.09',
           asOf: '2026-12-01T21:00:00.000Z',
           periods: {
-            '1d': { returnPct: -0.31, returnDisplay: '-0.31%', direction: 'down', dollarVolume: 2_280_000_000, dollarVolumeDisplay: '$2.28B', sharePct: 15.0 },
-            '1w': { returnPct: 1.2, returnDisplay: '+1.20%', direction: 'up', dollarVolume: 10_500_000_000, dollarVolumeDisplay: '$10.5B', sharePct: 14.1 },
-            '1m': { returnPct: 0.9, returnDisplay: '+0.90%', direction: 'up', dollarVolume: 42_000_000_000, dollarVolumeDisplay: '$42.0B', sharePct: 13.9 },
+            '1d': { returnPct: -0.31, returnDisplay: '-0.31%', direction: 'down', dollarVolume: 2_280_000_000, dollarVolumeDisplay: '$2.28B', sharePct: 15.0, shareDeltaPp: 3.2 },
+            '1w': { returnPct: 1.2, returnDisplay: '+1.20%', direction: 'up', dollarVolume: 10_500_000_000, dollarVolumeDisplay: '$10.5B', sharePct: 14.1, shareDeltaPp: -2.4 },
+            '1m': { returnPct: 0.9, returnDisplay: '+0.90%', direction: 'up', dollarVolume: 42_000_000_000, dollarVolumeDisplay: '$42.0B', sharePct: 13.9, shareDeltaPp: 0.5 },
           },
           valuation: { forwardPe: 9.99, forwardPeDisplay: '10.0배', trailingPe: 12.94, trailingPeDisplay: '12.9배', asOfDate: '2026-12-16', asOfDisplay: '12.16' },
         },
@@ -1085,9 +1085,93 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         },
       ],
       summary: {
-        '1d': { totalDollarVolume: 15_220_000_000, totalDollarVolumeDisplay: '$15.2B', avgReturnPct: 0.48, avgReturnDisplay: '+0.48%', direction: 'up', upCount: 6, downCount: 3, flatCount: 0, leaderTicker: 'XLK' },
-        '1w': { totalDollarVolume: 74_400_000_000, totalDollarVolumeDisplay: '$74.4B', avgReturnPct: 2.66, avgReturnDisplay: '+2.66%', direction: 'up', upCount: 9, downCount: 0, flatCount: 0, leaderTicker: 'XLV' },
-        '1m': { totalDollarVolume: 302_000_000_000, totalDollarVolumeDisplay: '$302B', avgReturnPct: 1.5, avgReturnDisplay: '+1.50%', direction: 'up', upCount: 7, downCount: 2, flatCount: 0, leaderTicker: 'XLK' },
+        '1d': {
+          totalDollarVolume: 15_220_000_000,
+          totalDollarVolumeDisplay: '$15.2B',
+          volumeVsBaselinePct: -39.1,
+          volumeVsBaselineDisplay: '-39.1%',
+          topShareGain: {
+            ticker: 'XLE',
+            label: '에너지',
+            colorHex: '#C87D18',
+            sectorCode: 'power_energy',
+            deltaPp: 3.2,
+            deltaDisplay: '+3.2%p',
+          },
+          topShareLoss: {
+            ticker: 'XLV',
+            label: '바이오·헬스',
+            colorHex: '#1E8A7A',
+            sectorCode: 'bio_health',
+            deltaPp: -2.1,
+            deltaDisplay: '-2.1%p',
+          },
+          avgReturnPct: 0.48,
+          avgReturnDisplay: '+0.48%',
+          direction: 'up',
+          upCount: 6,
+          downCount: 3,
+          flatCount: 0,
+          leaderTicker: 'XLK',
+        },
+        '1w': {
+          totalDollarVolume: 74_400_000_000,
+          totalDollarVolumeDisplay: '$74.4B',
+          volumeVsBaselinePct: 14.5,
+          volumeVsBaselineDisplay: '+14.5%',
+          topShareGain: {
+            ticker: 'XLV',
+            label: '바이오·헬스',
+            colorHex: '#1E8A7A',
+            sectorCode: 'bio_health',
+            deltaPp: 3.4,
+            deltaDisplay: '+3.4%p',
+          },
+          topShareLoss: {
+            ticker: 'XLE',
+            label: '에너지',
+            colorHex: '#C87D18',
+            sectorCode: 'power_energy',
+            deltaPp: -2.4,
+            deltaDisplay: '-2.4%p',
+          },
+          avgReturnPct: 2.66,
+          avgReturnDisplay: '+2.66%',
+          direction: 'up',
+          upCount: 9,
+          downCount: 0,
+          flatCount: 0,
+          leaderTicker: 'XLV',
+        },
+        '1m': {
+          totalDollarVolume: 302_000_000_000,
+          totalDollarVolumeDisplay: '$302B',
+          volumeVsBaselinePct: 2.3,
+          volumeVsBaselineDisplay: '+2.3%',
+          topShareGain: {
+            ticker: 'XLK',
+            label: '기술·반도체',
+            colorHex: '#2B5CE6',
+            sectorCode: 'semiconductor_ai',
+            deltaPp: 1.8,
+            deltaDisplay: '+1.8%p',
+          },
+          topShareLoss: {
+            ticker: 'XLF',
+            label: '금융',
+            colorHex: '#8C5A3C',
+            sectorCode: 'macro_shift',
+            deltaPp: -1.5,
+            deltaDisplay: '-1.5%p',
+          },
+          avgReturnPct: 1.5,
+          avgReturnDisplay: '+1.50%',
+          direction: 'up',
+          upCount: 7,
+          downCount: 2,
+          flatCount: 0,
+          leaderTicker: 'XLK',
+        },
       },
       valuationSummary: {
         avgForwardPe: 17.44,
@@ -1458,20 +1542,32 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await expect(legend).toBeHidden();
     }
 
-    // 1D default: KPI shows 21.3조원 ($15.22B × 1,400 KRW/USD) + sector average PER (TTM first, FWD second); #1 ranked bubble is XLK
+    // 1D default: KPI combines total volume (21.3조원), volume temperature (한산 · 20일 평균 -39.1%), avg return (+0.48%), and 3px breadth bar — without mixing PER into Flow mode
     await expect(page.getByTestId('donut-center-value')).toHaveText('21.3조원');
-    await expect(page.getByTestId('sector-valuation-avg')).toContainText('TTM PER 21.1배 · FWD 17.4배');
+    await expect(page.getByTestId('sector-volume-activity')).toContainText('한산');
+    await expect(page.getByTestId('sector-volume-activity')).toContainText('20일 평균 -39.1%');
+    await expect(page.getByTestId('sector-avg-return')).toHaveText('+0.48%');
+    await expect(page.getByTestId('sector-breadth-bar')).toBeVisible();
+    await expect(page.getByTestId('sector-breadth-bar')).toHaveAttribute('data-up-count', '6');
+    await expect(page.getByTestId('sector-breadth-bar')).toHaveAttribute('data-down-count', '3');
+    await expect(page.getByTestId('sector-valuation-avg')).toHaveCount(0);
 
-    // Dotted-underline TTM trigger opens the PER glossary popover cleanly and closes on Escape
-    const flowTtmTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="ttm"]');
-    await flowTtmTrigger.click();
-    const perPopover = page.getByTestId('per-term-popover');
-    await expect(perPopover).toBeVisible();
-    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'ttm');
-    await expect(perPopover).toContainText('최근 12개월 실제 실적 기준 PER');
-    await expect(perPopover).toContainText('향후 1년 예상 실적 기준 PER');
-    await page.keyboard.press('Escape');
-    await expect(perPopover).toHaveCount(0);
+    // Bottom 3-column Flow stats: share-gain (거래 쏠림), share-loss (거래 감소), return-leader (수익률 1위)
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('거래 쏠림');
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('에너지');
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('+3.2%p');
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('-0.31%');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('거래 감소');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('바이오·헬스');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('-2.1%p');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('-0.49%');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toContainText('수익률 1위');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toContainText('기술·반도체');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toContainText('+2.08%');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toHaveAttribute(
+      'data-return-leader-mode',
+      'gain',
+    );
 
     await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
       'data-donut-ticker',
@@ -1481,9 +1577,28 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       .getByTestId('sector-flow-kpi')
       .evaluate((el) => el.getBoundingClientRect().height);
 
-    // Switch to 1W -> KPI updates to 104.2조원 ($74.4B × 1,400) and #1 ranked bubble shifts to XLV ($15.1B)
+    // Hovering a sector bubble shows its shareDeltaPp inline in the top detail bar with zero layout shift
+    await page.locator('[data-donut-ticker="XLK"]').hover();
+    await expect(page.getByTestId('sector-hover-share-delta')).toHaveText('(+2.8%p)');
+    const kpiHeightFlowHover = await page
+      .getByTestId('sector-flow-kpi')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(kpiHeightFlowHover - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
+    await page.mouse.move(0, 0);
+
+    // Switch to 1W (all-9-up day) -> KPI updates to 104.2조원 + 활발 (+14.5%), #1 ranked bubble shifts to XLV, and all 3 bottom cells stay populated without '--'
     await page.locator('[data-period-btn="1w"]').click();
     await expect(page.getByTestId('donut-center-value')).toHaveText('104.2조원');
+    await expect(page.getByTestId('sector-volume-activity')).toContainText('활발');
+    await expect(page.getByTestId('sector-volume-activity')).toContainText('5일 평균 +14.5%');
+    await expect(page.getByTestId('sector-breadth-bar')).toHaveAttribute('data-up-count', '9');
+    await expect(page.getByTestId('sector-breadth-bar')).toHaveAttribute('data-down-count', '0');
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('바이오·헬스');
+    await expect(page.locator('[data-flow-stat="share-gain"]')).toContainText('+3.4%p');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('에너지');
+    await expect(page.locator('[data-flow-stat="share-loss"]')).toContainText('-2.4%p');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toContainText('기술·반도체');
+    await expect(page.locator('[data-flow-stat="return-leader"]')).toContainText('+5.40%');
     await expect(page.locator('[data-donut-ticker]').first()).toHaveAttribute(
       'data-donut-ticker',
       'XLV',
@@ -1512,6 +1627,17 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       .getByTestId('sector-flow-kpi')
       .evaluate((el) => el.getBoundingClientRect().height);
     expect(Math.abs(kpiHeightPerDefault - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
+
+    // Dotted-underline TTM trigger in PER mode opens the PER glossary popover cleanly and closes on Escape
+    const perTtmTrigger = page.getByTestId('sector-flow-kpi').locator('[data-per-term="ttm"]');
+    await perTtmTrigger.click();
+    const perPopover = page.getByTestId('per-term-popover');
+    await expect(perPopover).toBeVisible();
+    await expect(perPopover).toHaveAttribute('data-highlighted-term', 'ttm');
+    await expect(perPopover).toContainText('최근 12개월 실제 실적 기준 PER');
+    await expect(perPopover).toContainText('향후 1년 예상 실적 기준 PER');
+    await page.keyboard.press('Escape');
+    await expect(perPopover).toHaveCount(0);
 
     // Clicking FWD trigger in PER mode opens popover highlighting FWD and toggles closed on second click
     const perFwdTrigger = page.getByTestId('sector-valuation-avg').locator('[data-per-term="fwd"]');
@@ -1651,6 +1777,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(page.url()).toContain('sector=power_energy');
     expect(page.url()).toContain('etf=XLU');
     await page.reload();
+    await page.waitForFunction(
+      () => !document.querySelector('astro-island[component-url*="HomeDashboard"][ssr]'),
+    );
     await expect(page.getByTestId('signature-donut')).toHaveAttribute('data-drilldown-sector', 'XLU');
     await page.getByTestId('sector-drilldown-back').click();
     await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);

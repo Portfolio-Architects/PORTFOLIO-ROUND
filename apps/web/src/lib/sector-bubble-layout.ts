@@ -5,6 +5,8 @@ import {
   type SectorFlowItem,
   type SectorFlowPeriod,
   type SectorFlowPeriodMetrics,
+  type SectorFlowPeriodSummary,
+  type SectorShareShift,
 } from './sector-flow-shared.js';
 import type { SectorValuationData } from './sector-valuation.js';
 
@@ -69,6 +71,31 @@ export function resolveVolumeActivityLabel(pct: number | undefined): string | nu
   if (pct >= 10) return '활발';
   if (pct <= -10) return '한산';
   return '보통';
+}
+
+export function volumeActivityTextClass(pct: number | undefined): string {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return 'text-[var(--ink-muted)]';
+  if (pct >= 10) return 'text-[var(--accent-ink)]';
+  if (pct <= -10) return 'text-[var(--ink-muted)]';
+  return 'text-[var(--ink-secondary)]';
+}
+
+export interface ReturnLeaderResult {
+  row: RankedSectorBubbleRow | null;
+  isDefense: boolean;
+}
+
+export interface ShareShiftStatEntry {
+  row: RankedSectorBubbleRow;
+  deltaPp: number;
+  deltaDisplay: string;
+}
+
+export interface BreadthBarPercentages {
+  upPct: number;
+  flatPct: number;
+  downPct: number;
+  total: number;
 }
 
 export const BUBBLE_LENS_SIZE = 360;
@@ -424,6 +451,67 @@ export function findSectorFlowExtremes(
     }
   }
   return { topGainer: bestUp, topLoser: worstDown };
+}
+
+export function findBestReturnSector(
+  rankedRows: readonly RankedSectorBubbleRow[],
+  hasLiveFlow: boolean,
+): ReturnLeaderResult {
+  if (!hasLiveFlow || !Array.isArray(rankedRows)) {
+    return { row: null, isDefense: false };
+  }
+  let best: RankedSectorBubbleRow | null = null;
+  for (const row of rankedRows) {
+    const ret = row?.metrics?.returnPct;
+    if (typeof ret !== 'number' || !Number.isFinite(ret)) continue;
+    if (!best || ret > best.metrics!.returnPct) {
+      best = row;
+    }
+  }
+  if (!best) return { row: null, isDefense: false };
+  return { row: best, isDefense: best.metrics!.returnPct <= 0 };
+}
+
+export function resolveShareShiftRows(
+  rankedRows: readonly RankedSectorBubbleRow[],
+  summary: Pick<SectorFlowPeriodSummary, 'topShareGain' | 'topShareLoss'> | null,
+): { shareGain: ShareShiftStatEntry | null; shareLoss: ShareShiftStatEntry | null } {
+  if (!summary || !Array.isArray(rankedRows) || rankedRows.length === 0) {
+    return { shareGain: null, shareLoss: null };
+  }
+  const byTicker = new Map(rankedRows.map((row) => [row.ticker, row]));
+  const match = (shift: SectorShareShift | null | undefined): ShareShiftStatEntry | null => {
+    if (!shift) return null;
+    const row = byTicker.get(shift.ticker);
+    if (!row) return null;
+    return {
+      row,
+      deltaPp: shift.deltaPp,
+      deltaDisplay: shift.deltaDisplay,
+    };
+  };
+  return {
+    shareGain: match(summary.topShareGain),
+    shareLoss: match(summary.topShareLoss),
+  };
+}
+
+export function computeBreadthBarPcts(
+  upCount: number,
+  flatCount: number,
+  downCount: number,
+): BreadthBarPercentages {
+  const up = Number.isFinite(upCount) && upCount > 0 ? upCount : 0;
+  const flat = Number.isFinite(flatCount) && flatCount > 0 ? flatCount : 0;
+  const down = Number.isFinite(downCount) && downCount > 0 ? downCount : 0;
+  const total = up + flat + down;
+  if (total <= 0) return { upPct: 0, flatPct: 0, downPct: 0, total: 0 };
+  return {
+    upPct: (up / total) * 100,
+    flatPct: (flat / total) * 100,
+    downPct: (down / total) * 100,
+    total,
+  };
 }
 
 export function findSectorPeExtremes(

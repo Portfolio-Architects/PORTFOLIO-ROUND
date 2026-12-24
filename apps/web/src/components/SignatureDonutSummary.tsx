@@ -1,14 +1,19 @@
 import type { ReactNode } from 'react';
 import type { SectorCode } from '@second-order/shared/client';
 import {
+  computeBreadthBarPcts,
   directionTextClass,
   formatPeNumber,
+  volumeActivityTextClass,
   type RankedSectorBubbleRow,
+  type ReturnLeaderResult,
+  type ShareShiftStatEntry,
 } from '../lib/sector-bubble-layout.js';
-import type {
-  FormattedVolumeParts,
-  SectorFlowPeriod,
-  SectorFlowPeriodSummary,
+import {
+  formatSignedOneDecimal,
+  type FormattedVolumeParts,
+  type SectorFlowPeriod,
+  type SectorFlowPeriodSummary,
 } from '../lib/sector-flow-shared.js';
 import type {
   SectorValuationData,
@@ -39,7 +44,9 @@ export interface SignatureDonutSummaryProps {
   selectedTicker: string | null;
   hoveredTicker: string | null;
   topGainer: RankedSectorBubbleRow | null;
-  topLoser: RankedSectorBubbleRow | null;
+  bestReturnLeader: ReturnLeaderResult;
+  shareGain: ShareShiftStatEntry | null;
+  shareLoss: ShareShiftStatEntry | null;
   lowestPeRow: RankedSectorBubbleRow | null;
   highestPeRow: RankedSectorBubbleRow | null;
   volumeActivityLabel: string | null;
@@ -76,7 +83,9 @@ export function SignatureDonutSummary({
   selectedTicker,
   hoveredTicker,
   topGainer,
-  topLoser,
+  bestReturnLeader,
+  shareGain,
+  shareLoss,
   lowestPeRow,
   highestPeRow,
   volumeActivityLabel,
@@ -101,21 +110,26 @@ export function SignatureDonutSummary({
   );
 
   const renderStatCell = (
-    kind: 'gain' | 'loss' | 'low-pe' | 'high-pe',
+    kind: 'share-gain' | 'share-loss' | 'return-leader' | 'low-pe' | 'high-pe',
     heading: string,
     row: RankedSectorBubbleRow | null,
-    isFirst: boolean,
+    position: 'first' | 'middle' | 'last',
     ariaValue: string | null,
     valueNode: ReactNode,
+    leaderMode?: 'gain' | 'defense',
   ) => {
-    const cellLayoutClass = isFirst
-      ? 'py-2.5 px-0 @[320px]:py-4 @[320px]:pl-0 @[320px]:pr-3.5 @[440px]:pr-4'
-      : 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:px-3.5 @[440px]:px-4';
+    const cellLayoutClass =
+      position === 'first'
+        ? 'py-2.5 px-0 @[320px]:py-4 @[320px]:pl-0 @[320px]:pr-2.5 @[440px]:pr-4'
+        : position === 'last'
+          ? 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:pl-2.5 @[320px]:pr-0 @[440px]:pl-4'
+          : 'border-t border-[var(--border-hairline)] py-2.5 px-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:px-2.5 @[440px]:px-4';
 
     if (!row || !ariaValue || !valueNode) {
       return (
         <div
           data-flow-stat={kind}
+          {...(leaderMode ? { 'data-return-leader-mode': leaderMode } : {})}
           className={`flex items-baseline justify-between gap-2 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 ${cellLayoutClass}`}
         >
           <span className="text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
@@ -137,6 +151,7 @@ export function SignatureDonutSummary({
         type="button"
         data-flow-stat={kind}
         data-flow-ticker={row.ticker}
+        {...(leaderMode ? { 'data-return-leader-mode': leaderMode } : {})}
         aria-pressed={isSelected}
         aria-label={`${heading} ${row.label} ${ariaValue} 필터링`}
         onClick={() => onToggleRow(row.ticker, row.sectorCode)}
@@ -173,17 +188,57 @@ export function SignatureDonutSummary({
     );
   };
 
-  const renderMoverStatCell = (
-    kind: 'gain' | 'loss',
+  const renderShareShiftStatCell = (
+    kind: 'share-gain' | 'share-loss',
     heading: string,
-    row: RankedSectorBubbleRow | null,
-    isFirst: boolean,
-  ) =>
-    renderStatCell(
+    entry: ShareShiftStatEntry | null,
+    position: 'first' | 'middle',
+  ) => {
+    const metrics = entry?.row.metrics ?? null;
+    const ariaValue = entry
+      ? `${entry.deltaDisplay}${metrics ? ` ${metrics.returnDisplay}` : ''}`
+      : null;
+
+    return renderStatCell(
       kind,
       heading,
+      entry?.row ?? null,
+      position,
+      ariaValue,
+      entry ? (
+        <span className="tabular-num flex flex-wrap items-baseline gap-x-1 text-[10.5px] font-bold leading-[1.3] @[400px]:text-[11.5px]">
+          <span
+            className={`whitespace-nowrap ${
+              kind === 'share-gain'
+                ? 'text-[var(--ink-primary)]'
+                : 'text-[var(--ink-secondary)]'
+            }`}
+          >
+            {entry.deltaDisplay}
+          </span>
+          {metrics && (
+            <>
+              <span aria-hidden="true" className="text-[var(--ink-muted)]">
+                ·
+              </span>
+              <span className={`whitespace-nowrap ${directionTextClass(metrics.direction)}`}>
+                {metrics.returnDisplay}
+              </span>
+            </>
+          )}
+        </span>
+      ) : null,
+    );
+  };
+
+  const renderReturnLeaderStatCell = (leader: ReturnLeaderResult) => {
+    const heading = leader.isDefense ? '방어 1위' : '수익률 1위';
+    const row = leader.row;
+    return renderStatCell(
+      'return-leader',
+      heading,
       row,
-      isFirst,
+      'last',
       row?.metrics?.returnDisplay ?? null,
       row?.metrics ? (
         <span
@@ -192,7 +247,9 @@ export function SignatureDonutSummary({
           {row.metrics.returnDisplay}
         </span>
       ) : null,
+      leader.isDefense ? 'defense' : 'gain',
     );
+  };
 
   const renderPeStatCell = (
     kind: 'low-pe' | 'high-pe',
@@ -210,7 +267,7 @@ export function SignatureDonutSummary({
       kind,
       heading,
       row,
-      isFirst,
+      isFirst ? 'first' : 'middle',
       pairText,
       val ? (
         <span
@@ -281,25 +338,17 @@ export function SignatureDonutSummary({
     </div>
   );
 
-  const renderSummaryThirdCol = (
-    kind: 'avg-pe' | 'volume',
-    heading: string,
-    primaryText: string | null,
-    secondaryText: string | null,
-    primaryTabular = false,
-  ) => (
+  const renderAvgPeThirdCol = (primaryText: string | null, secondaryText: string | null) => (
     <div
-      data-flow-stat={kind}
+      data-flow-stat="avg-pe"
       className="flex items-baseline justify-between gap-2 border-t border-[var(--border-hairline)] px-0 py-2.5 @[320px]:flex-col @[320px]:items-stretch @[320px]:justify-start @[320px]:gap-0 @[320px]:border-t-0 @[320px]:border-l @[320px]:border-[var(--border-hairline)] @[320px]:py-4 @[320px]:pl-3.5 @[320px]:pr-0 @[440px]:pl-4"
     >
       <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">
-        {heading}
+        섹터 평균
       </span>
       {primaryText ? (
         <span className="flex items-baseline gap-1.5 @[320px]:mt-1 @[320px]:flex-col @[320px]:gap-0.5">
-          <span
-            className={`${primaryTabular ? 'tabular-num ' : ''}text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]`}
-          >
+          <span className="tabular-num text-[13.5px] font-extrabold leading-[1.3] tracking-[-0.02em] text-[var(--ink-primary)] @[440px]:text-[15px]">
             {primaryText}
           </span>
           {secondaryText && (
@@ -451,6 +500,12 @@ export function SignatureDonutSummary({
 
     // Flow mode ('1d' | '1w' | '1m')
     if (activeRow && activeRow.metrics && activeVol) {
+      const hoverShareDeltaDisplay =
+        typeof activeRow.metrics.shareDeltaPp === 'number' &&
+        Number.isFinite(activeRow.metrics.shareDeltaPp)
+          ? formatSignedOneDecimal(activeRow.metrics.shareDeltaPp, '%p').display
+          : null;
+
       const flowHeader = (
         <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
           <div className="flex min-w-0 items-baseline gap-2 overflow-hidden">
@@ -474,6 +529,14 @@ export function SignatureDonutSummary({
             </span>
             <span className="tabular-num truncate text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
               비중 {activeRow.metrics.sharePct.toFixed(1)}%
+              {hoverShareDeltaDisplay && (
+                <span
+                  data-testid="sector-hover-share-delta"
+                  className="ml-1 font-semibold text-[var(--ink-secondary)]"
+                >
+                  ({hoverShareDeltaDisplay})
+                </span>
+              )}
             </span>
           </div>
           {clearSelectionBtn}
@@ -529,14 +592,47 @@ export function SignatureDonutSummary({
     }
 
     if (totalVol && periodSummary) {
+      const breadth = computeBreadthBarPcts(
+        periodSummary.upCount,
+        periodSummary.flatCount,
+        periodSummary.downCount,
+      );
+      const hasVolumeActivity = Boolean(
+        volumeActivityLabel && periodSummary.volumeVsBaselineDisplay,
+      );
+
       return (
-        <div
-          className={`flex h-full flex-col ${hasAvgValuation ? 'justify-between' : 'justify-center gap-1.5'}`}
-        >
-          <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
-            총 거래대금
-          </div>
+        <div className="flex h-full flex-col justify-between">
           <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+            <span className="shrink-0 text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
+              총 거래대금
+            </span>
+            <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-[11.5px] font-semibold leading-none text-[var(--ink-muted)]">
+              <span className="shrink-0">
+                <span className="text-[var(--semantic-pressure)]">
+                  상승 <span className="tabular-num">{periodSummary.upCount}</span>
+                </span>
+                {' · '}
+                <span className="text-[var(--sector-cobalt)]">
+                  하락 <span className="tabular-num">{periodSummary.downCount}</span>
+                </span>
+              </span>
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              <span className="truncate font-medium">
+                평균{' '}
+                <strong
+                  data-testid="sector-avg-return"
+                  className={`tabular-num font-bold ${directionTextClass(periodSummary.direction)}`}
+                >
+                  {periodSummary.avgReturnDisplay}
+                </strong>
+              </span>
+            </span>
+          </div>
+
+          <div className="flex items-baseline gap-2.5 whitespace-nowrap">
             <span
               data-testid="donut-center-value"
               className="tabular-num shrink-0 text-[22px] font-extrabold leading-none tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[23px]"
@@ -546,44 +642,47 @@ export function SignatureDonutSummary({
                 <span className="ml-0.5 text-[13px] font-bold">{totalUnit}</span>
               )}
             </span>
-            <span className="shrink-0 text-[12px] font-semibold leading-none text-[var(--ink-muted)]">
-              <span className="text-[var(--semantic-pressure)]">
-                상승 <span className="tabular-num">{periodSummary.upCount}</span>
+            {hasVolumeActivity && (
+              <span
+                data-testid="sector-volume-activity"
+                className="flex min-w-0 items-baseline gap-1.5 overflow-hidden leading-none"
+              >
+                <span
+                  className={`shrink-0 text-[12.5px] font-extrabold tracking-[-0.02em] ${volumeActivityTextClass(periodSummary.volumeVsBaselinePct)}`}
+                >
+                  {volumeActivityLabel}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-[11px] text-[var(--ink-muted)]"
+                >
+                  ·
+                </span>
+                <span className="tabular-num truncate text-[11.5px] font-medium text-[var(--ink-muted)]">
+                  {baselineSubPrefix} {periodSummary.volumeVsBaselineDisplay}
+                </span>
               </span>
-              {' · '}
-              <span className="text-[var(--sector-cobalt)]">
-                하락 <span className="tabular-num">{periodSummary.downCount}</span>
-              </span>
-            </span>
+            )}
           </div>
-          {hasAvgValuation && valuationSummary && (
-            <div
-              data-testid="sector-valuation-avg"
-              className="flex items-baseline gap-1.5 whitespace-nowrap text-[11.5px] leading-[1.35] text-[var(--ink-muted)]"
-            >
-              <span className="shrink-0 font-medium">섹터 평균</span>
-              <span className="tabular-num truncate font-semibold text-[var(--ink-secondary)]">
-                {valuationSummary.avgTrailingPeDisplay && valuationSummary.avgForwardPeDisplay ? (
-                  <>
-                    <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
-                    {valuationSummary.avgTrailingPeDisplay} ·{' '}
-                    <PerTermTrigger term="fwd" popover={perPopover} />{' '}
-                    {valuationSummary.avgForwardPeDisplay}
-                  </>
-                ) : valuationSummary.avgTrailingPeDisplay ? (
-                  <>
-                    <PerTermTrigger term="ttm" popover={perPopover} /> PER{' '}
-                    {valuationSummary.avgTrailingPeDisplay}
-                  </>
-                ) : (
-                  <>
-                    <PerTermTrigger term="fwd" popover={perPopover} /> PER{' '}
-                    {valuationSummary.avgForwardPeDisplay}
-                  </>
-                )}
-              </span>
-            </div>
-          )}
+
+          <div
+            data-testid="sector-breadth-bar"
+            data-up-count={periodSummary.upCount}
+            data-flat-count={periodSummary.flatCount}
+            data-down-count={periodSummary.downCount}
+            aria-hidden="true"
+            className="flex h-[3px] w-full overflow-hidden bg-[var(--border-hairline)]"
+          >
+            {breadth.upPct > 0 && (
+              <div className="h-full transition-all duration-200" style={{ width: `${breadth.upPct.toFixed(2)}%`, backgroundColor: 'var(--semantic-pressure)', opacity: 0.85 }} />
+            )}
+            {breadth.flatPct > 0 && (
+              <div className="h-full transition-all duration-200" style={{ width: `${breadth.flatPct.toFixed(2)}%`, backgroundColor: 'var(--border-strong)' }} />
+            )}
+            {breadth.downPct > 0 && (
+              <div className="h-full transition-all duration-200" style={{ width: `${breadth.downPct.toFixed(2)}%`, backgroundColor: 'var(--sector-cobalt)', opacity: 0.85 }} />
+            )}
+          </div>
         </div>
       );
     }
@@ -615,9 +714,7 @@ export function SignatureDonutSummary({
               <div className="grid grid-cols-1 @[320px]:grid-cols-3">
                 {renderPeStatCell('low-pe', '최저 PER', lowestPeRow, true)}
                 {renderPeStatCell('high-pe', '최고 PER', highestPeRow, false)}
-                {renderSummaryThirdCol(
-                  'avg-pe',
-                  '섹터 평균',
+                {renderAvgPeThirdCol(
                   hasAvgValuation && valuationSummary
                     ? valuationSummary.avgTrailingPeDisplay
                       ? `TTM ${valuationSummary.avgTrailingPeDisplay}`
@@ -628,23 +725,13 @@ export function SignatureDonutSummary({
                     valuationSummary?.avgForwardPeDisplay
                     ? `FWD ${valuationSummary.avgForwardPeDisplay}`
                     : null,
-                  true,
                 )}
               </div>
             ) : (
               <div className="grid grid-cols-1 @[320px]:grid-cols-3">
-                {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
-                {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
-                {renderSummaryThirdCol(
-                  'volume',
-                  '평소 대비 거래',
-                  volumeActivityLabel && periodSummary.volumeVsBaselineDisplay
-                    ? volumeActivityLabel
-                    : null,
-                  volumeActivityLabel && periodSummary.volumeVsBaselineDisplay
-                    ? `${baselineSubPrefix} ${periodSummary.volumeVsBaselineDisplay}`
-                    : null,
-                )}
+                {renderShareShiftStatCell('share-gain', '거래 쏠림', shareGain, 'first')}
+                {renderShareShiftStatCell('share-loss', '거래 감소', shareLoss, 'middle')}
+                {renderReturnLeaderStatCell(bestReturnLeader)}
               </div>
             )}
           </div>
