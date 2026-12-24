@@ -319,6 +319,15 @@ describe('workspace hooks, skills, and incident log contracts', () => {
     expect(fs.existsSync(AGENT_GUARD_SCRIPT)).toBe(true);
   });
 
+  it('has valid .agents/environment.json for Remote Agents bootstrap', () => {
+    const envPath = path.join(REPO_ROOT, '.agents', 'environment.json');
+    expect(fs.existsSync(envPath)).toBe(true);
+    const parsed = JSON.parse(fs.readFileSync(envPath, 'utf-8')) as Record<string, unknown>;
+    expect(typeof parsed.install).toBe('string');
+    expect(String(parsed.install)).toContain('npm ci');
+    expect(String(parsed.install)).toContain('hooks:install');
+  });
+
   it('has all expected workspace domain skills with valid YAML frontmatter', () => {
     const expectedSkills = [
       'deploy-round-pages',
