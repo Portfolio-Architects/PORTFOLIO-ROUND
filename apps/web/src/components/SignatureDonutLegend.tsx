@@ -42,7 +42,7 @@ export function SignatureDonutLegend({
   return (
     <div
       data-testid="sector-flow-legend"
-      className="hidden min-w-0 flex-col @[480px]:flex"
+      className="hidden min-w-0 flex-col @[480px]:flex @[480px]:min-h-[364px]"
     >
       {/* Extensible Legend Header Row (room for additional legend tabs) */}
       <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-1 pb-2 text-[10.5px] @[590px]:px-1.5 @[590px]:text-[11px]">

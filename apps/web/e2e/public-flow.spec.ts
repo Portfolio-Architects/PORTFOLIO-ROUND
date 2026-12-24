@@ -2410,16 +2410,36 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await page.setViewportSize(viewport);
     }
 
+    const measureTrendStability = () =>
+      page.evaluate(() => {
+        const section = document.querySelector('[data-testid="sector-trend-chart"]')?.getBoundingClientRect();
+        const header = document.querySelector('[data-testid="trend-header"]')?.getBoundingClientRect();
+        const readout = document.querySelector('[data-testid="trend-readout"]')?.getBoundingClientRect();
+        const svg = document.querySelector('[data-testid="sector-trend-chart"] svg')?.getBoundingClientRect();
+        return {
+          headerH: header ? Math.round(header.height) : 0,
+          readoutH: readout ? Math.round(readout.height) : 0,
+          svgOffsetTop: section && svg ? Math.round(svg.top - section.top) : 0,
+        };
+      });
+
+    const baselineLayout = await measureTrendStability();
+
     // Switch metric to '거래대금 비중': S&P 500 benchmark hides, readout includes KRW daily volume in parentheses
     await trendSection.locator('[data-trend-metric="flow_share"]').click();
     await expect(trendSection.locator('[data-trend-metric="flow_share"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(trendSection.locator('[data-trend-benchmark="SPY"]')).toHaveCount(0);
     await expect(page.getByTestId('trend-readout')).toContainText('%');
     await expect(page.getByTestId('trend-readout')).toContainText('조)');
+    const flowShareLayout = await measureTrendStability();
+    expect(Math.abs(flowShareLayout.headerH - baselineLayout.headerH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(flowShareLayout.readoutH - baselineLayout.readoutH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(flowShareLayout.svgOffsetTop - baselineLayout.svgOffsetTop)).toBeLessThanOrEqual(1);
 
     // Pointer hover/tap on SVG updates crosshair vertical line and readout date (and resets on desktop mouseleave)
     const trendSvg = trendSection.locator('svg');
     await trendSvg.scrollIntoViewIfNeeded();
+    const preHoverLayout = await measureTrendStability();
     const latestReadoutText = (await page.getByTestId('trend-readout').textContent()) ?? '';
     expect(latestReadoutText).toContain('기준');
     const svgBox = await trendSvg.boundingBox();
@@ -2430,6 +2450,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       const midReadoutText = (await page.getByTestId('trend-readout').textContent()) ?? '';
       expect(midReadoutText).not.toContain('기준');
       expect(midReadoutText).toContain('조)');
+      const hoverLayout = await measureTrendStability();
+      expect(Math.abs(hoverLayout.readoutH - preHoverLayout.readoutH)).toBeLessThanOrEqual(1);
+      expect(Math.abs(hoverLayout.svgOffsetTop - preHoverLayout.svgOffsetTop)).toBeLessThanOrEqual(1);
       await page.mouse.move(svgBox!.x - 20, svgBox!.y - 20);
       await expect(trendSection.getByTestId('trend-crosshair-line')).toHaveCount(0);
       await expect(page.getByTestId('trend-readout')).toContainText('기준');
@@ -2457,16 +2480,35 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     expect(longSpanFetchCount).toBe(1);
     await trendSection.locator('[data-trend-metric="flow_share"]').click();
     await expect(page.getByTestId('trend-readout')).toContainText('주간');
+    const weeklyFlowLayout = await measureTrendStability();
+    expect(Math.abs(weeklyFlowLayout.headerH - preHoverLayout.headerH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(weeklyFlowLayout.readoutH - preHoverLayout.readoutH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(weeklyFlowLayout.svgOffsetTop - preHoverLayout.svgOffsetTop)).toBeLessThanOrEqual(1);
     await trendSection.locator('[data-trend-metric="return"]').click();
     await trendSection.locator('[data-trend-range="1m"]').click();
     await expect(trendSection.locator('[data-trend-range="1m"]')).toHaveAttribute('aria-pressed', 'true');
 
-    // Bottom 9-sector legend toggles enforce max 5 visible lines
+    // Bottom 9-sector legend toggles enforce max 5 visible lines and keep readout height stable on 5-line weekly flow
     const inactiveToggles = trendSection.locator('[data-trend-toggle][aria-pressed="false"]');
     while ((await trendSection.locator('[data-trend-toggle][aria-pressed="true"]').count()) < 5) {
       await inactiveToggles.first().click();
     }
     expect(await trendSection.locator('[data-trend-line]').count()).toBe(5);
+    await trendSection.locator('[data-trend-range="5y"]').click();
+    await trendSection.locator('[data-trend-metric="flow_share"]').click();
+    while ((await trendSection.locator('[data-trend-toggle][aria-pressed="true"]').count()) < 5) {
+      await inactiveToggles.first().click();
+    }
+    expect(await trendSection.locator('[data-trend-line]').count()).toBe(5);
+    const fiveLineWeeklyLayout = await measureTrendStability();
+    expect(Math.abs(fiveLineWeeklyLayout.headerH - preHoverLayout.headerH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(fiveLineWeeklyLayout.readoutH - preHoverLayout.readoutH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(fiveLineWeeklyLayout.svgOffsetTop - preHoverLayout.svgOffsetTop)).toBeLessThanOrEqual(1);
+    await trendSection.locator('[data-trend-metric="return"]').click();
+    await trendSection.locator('[data-trend-range="1m"]').click();
+    while ((await trendSection.locator('[data-trend-toggle][aria-pressed="true"]').count()) < 5) {
+      await inactiveToggles.first().click();
+    }
     const sixthTicker = await inactiveToggles.first().getAttribute('data-trend-toggle');
     expect(sixthTicker).toBeTruthy();
     await inactiveToggles.first().click();
@@ -2489,6 +2531,18 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     }
 
     // Left Round map click syncs directly to right trend chart main emphasis line & filters bottom feed
+    // without shifting donut header height or bubble lens vertical offset
+    const measureDonutHeader = () =>
+      page.evaluate(() => {
+        const donut = document.querySelector('[data-testid="signature-donut"]')?.getBoundingClientRect();
+        const header = document.querySelector('[data-testid="donut-header"]')?.getBoundingClientRect();
+        const svg = document.querySelector('[data-testid="signature-donut"] svg[role="group"]')?.getBoundingClientRect();
+        return {
+          headerH: header ? Math.round(header.height) : 0,
+          svgOffsetTop: donut && svg ? Math.round(svg.top - donut.top) : 0,
+        };
+      });
+    const beforeDrilldown = await measureDonutHeader();
     await page.locator('[data-donut-ticker="XLE"]').click();
     await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', 'XLE');
     await expect(trendSection.locator('[data-trend-line="XLE"]')).toHaveAttribute(
@@ -2496,8 +2550,14 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       'true',
     );
     expect(page.url()).toContain('sector=power_energy');
+    const duringDrilldown = await measureDonutHeader();
+    expect(Math.abs(duringDrilldown.headerH - beforeDrilldown.headerH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(duringDrilldown.svgOffsetTop - beforeDrilldown.svgOffsetTop)).toBeLessThanOrEqual(1);
     await page.getByTestId('sector-drilldown-back').click();
     await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', '');
+    const afterDrilldown = await measureDonutHeader();
+    expect(Math.abs(afterDrilldown.headerH - beforeDrilldown.headerH)).toBeLessThanOrEqual(1);
+    expect(Math.abs(afterDrilldown.svgOffsetTop - beforeDrilldown.svgOffsetTop)).toBeLessThanOrEqual(1);
 
     // Auto-unlocked PER tab when perHistory.ready === true (5+ trading days accumulated)
     perReadyFlag = true;

@@ -289,13 +289,14 @@ export function SectorTrendChart({
     const list = renderedTickers
       .map((ticker) => linesByTicker.get(ticker))
       .filter((line): line is NonNullable<typeof line> => Boolean(line));
-    return list.sort((a, b) => {
+    const sorted = list.sort((a, b) => {
       if (a.ticker === emphasisTicker) return -1;
       if (b.ticker === emphasisTicker) return 1;
       const av = a.values[activeIdx] ?? -Infinity;
       const bv = b.values[activeIdx] ?? -Infinity;
       return bv - av;
     });
+    return sorted.slice(0, SECTOR_TREND_MAX_VISIBLE);
   }, [activeIdx, emphasisTicker, linesByTicker, renderedTickers]);
 
   const handleToggleSector = (ticker: string) => {
@@ -359,11 +360,14 @@ export function SectorTrendChart({
       data-trend-active-metric={effectiveMetric}
       data-trend-active-range={range}
       data-trend-focused-ticker={emphasisTicker ?? ''}
-      className="flex min-w-0 flex-1 flex-col"
+      className="@container flex min-w-0 flex-1 flex-col"
     >
       {/* Row 1: Editorial Serif Title + Range Display (Left) | Metric & Range Underline Tabs (Right) */}
-      <div className="border-b border-[var(--border-strong)] pb-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+      <div
+        data-testid="trend-header"
+        className="border-b border-[var(--border-strong)] pb-3.5"
+      >
+        <div className="flex flex-col gap-y-2 @[580px]:flex-row @[580px]:items-baseline @[580px]:justify-between @[580px]:gap-x-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <h2 className="font-editorial-serif truncate text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
               섹터 흐름 추이
@@ -371,14 +375,14 @@ export function SectorTrendChart({
             {windowData.dateRangeDisplay && (
               <span
                 data-testid="trend-date-range"
-                className="tabular-num text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
+                className="tabular-num inline-block whitespace-nowrap text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
               >
                 {windowData.dateRangeDisplay}
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+          <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
             <div
               role="group"
               aria-label="섹터 추이 지표 선택"
@@ -431,21 +435,21 @@ export function SectorTrendChart({
         </div>
       </div>
 
-      {/* Row 2: Fixed-height Crosshair Readout Bar (Zero CLS on hover/touch) */}
+      {/* Row 2: Fixed-height Crosshair Readout Bar (Zero CLS across tabs, ranges & hover) */}
       <div
         data-testid="trend-readout"
-        className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-hairline)] py-2 text-[11.5px] leading-[1.45]"
+        className="flex min-h-[82px] flex-wrap content-center items-center gap-x-2 gap-y-1 border-b border-[var(--border-hairline)] py-2 text-[11px] leading-[18px] @[580px]:min-h-[60px] @[580px]:gap-x-2.5 @[580px]:text-[11.5px]"
       >
         {hasChartData && activeIdx !== null ? (
           <>
-            <span className="tabular-num shrink-0 font-semibold text-[var(--ink-secondary)]">
+            <span className="tabular-num inline-block min-w-[74px] shrink-0 font-semibold text-[var(--ink-secondary)]">
               {activeDateText}
               {hoverIdx === null ? ' 기준' : ''}
             </span>
             {effectiveMetric === 'return' && benchmarkValAtActive !== null && (
               <span
                 data-testid="trend-benchmark-readout"
-                className="inline-flex shrink-0 items-center gap-1.5 text-[var(--ink-secondary)]"
+                className="inline-flex shrink-0 items-center gap-1 text-[var(--ink-secondary)]"
               >
                 <span
                   aria-hidden="true"
@@ -471,13 +475,13 @@ export function SectorTrendChart({
                 <span
                   key={line.ticker}
                   data-readout-ticker={line.ticker}
-                  className={`inline-flex shrink-0 items-center gap-1.5 transition-opacity duration-150 ${
+                  className={`inline-flex shrink-0 items-center gap-1 transition-opacity duration-150 ${
                     emphasisTicker && !isEmp ? 'opacity-55' : 'opacity-100'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full @[580px]:h-2 @[580px]:w-2"
                     style={{ backgroundColor: line.colorHex }}
                   />
                   <span
@@ -495,12 +499,12 @@ export function SectorTrendChart({
                       : formatTrendValue(val, effectiveMetric)}
                   </span>
                   {dailyVol && (
-                    <span className="tabular-num text-[11px] font-medium text-[var(--ink-muted)]">
+                    <span className="tabular-num text-[10.5px] font-medium text-[var(--ink-muted)] @[580px]:text-[11px]">
                       ({isWeekly ? `주간 ${dailyVol}` : dailyVol})
                     </span>
                   )}
                   {effectiveMetric === 'per' && line.valueKind === 'ttm' && fwdPe !== null && (
-                    <span className="tabular-num text-[11px] font-medium text-[var(--ink-muted)]">
+                    <span className="tabular-num text-[10.5px] font-medium text-[var(--ink-muted)] @[580px]:text-[11px]">
                       FWD {fwdPe.toFixed(1)}
                     </span>
                   )}
@@ -518,7 +522,7 @@ export function SectorTrendChart({
       {/* Row 3: Responsive Pure SVG Multi-Line Plot */}
       <div
         ref={chartWrapRef}
-        className="relative mt-2 h-[224px] w-full sm:h-[272px] lg:h-auto lg:min-h-[280px] lg:flex-1"
+        className="relative mt-2 h-[224px] w-full sm:h-[272px] lg:h-auto lg:min-h-[264px] lg:flex-1"
       >
         {loading && !hasChartData ? (
           <div

@@ -410,24 +410,38 @@ export function SignatureDonut({
       className="@container flex flex-1 flex-col"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
-      <div className="mb-4 border-b border-[var(--border-strong)] pb-3.5">
-        {drilledRow && (
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="sector-drilldown-back"
-              aria-label="전체 섹터 맵으로 돌아가기"
-              onClick={handleExitDrilldown}
-              className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-semibold leading-none text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
-            >
-              <span aria-hidden="true">←</span>
-              <span>전체 섹터</span>
-            </button>
-          </div>
-        )}
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-          <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
-            <div className="flex min-w-0 items-baseline gap-2.5">
+      <div
+        data-testid="donut-header"
+        className="mb-4 border-b border-[var(--border-strong)] pb-3.5"
+      >
+        <div className="flex flex-col gap-y-2 @[440px]:flex-row @[440px]:items-baseline @[440px]:justify-between @[440px]:gap-x-3">
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {drilledRow && (
+                <button
+                  type="button"
+                  data-testid="sector-drilldown-back"
+                  aria-label="전체 섹터 맵으로 돌아가기"
+                  title="전체 섹터로 돌아가기"
+                  onClick={handleExitDrilldown}
+                  className="-ml-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      d="M15.5 10h-11m0 0l4.5-4.5M4.5 10l4.5 4.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              )}
               <h2 className="font-editorial-serif truncate text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
                 {drilledRow ? `${drilledRow.label} 대표종목` : title}
               </h2>
@@ -443,7 +457,7 @@ export function SignatureDonut({
             {activeDateRangeDisplay && (
               <span
                 data-testid="donut-period-range"
-                className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
+                className="shrink-0 whitespace-nowrap text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
               >
                 <span className="tabular-num">{activeDateRangeDisplay}</span>
                 {isPerMode || marketPeriod === '1d' ? ' 기준' : ''}
@@ -454,7 +468,7 @@ export function SignatureDonut({
           <div
             role="group"
             aria-label="시장 섹터 집계 기간 및 밸류에이션 보기"
-            className="inline-flex items-baseline gap-3"
+            className="inline-flex shrink-0 items-baseline gap-3"
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
               const active = !isPerMode && marketPeriod === opt.value;
