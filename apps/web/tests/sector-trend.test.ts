@@ -31,6 +31,7 @@ import {
   SECTOR_SSGA_PATHS,
 } from '../src/lib/sector-valuation.js';
 import { GET as sectorTrendGet } from '../src/pages/api/sector-trend.js';
+import { fetchYahooChartJsonWithFallback } from '../src/lib/yahoo-session.js';
 
 const ALL_SECTOR_TICKERS = SECTOR_FLOW_SPECS.map((s) => s.ticker);
 
@@ -785,5 +786,35 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
     // Short cross-year series uses MM.DD labels rather than duplicate YY.MM labels
     expect(geom!.xTicks[0]?.label).toBe('12.29');
     expect(geom!.xTicks[geom!.xTicks.length - 1]?.label).toBe('01.06');
+  });
+
+  it('invokes fetchFn unbound in fetchYahooChartJsonWithFallback so Cloudflare workerd never throws Illegal invocation', async () => {
+    const timestamps = buildTradingTimestamps(5, '2026-10-01');
+    const payload = buildYahooTrendPayload({
+      timestamps,
+      startClose: 100,
+      dailyGrowth: 0.01,
+      baseVolume: 1_000_000,
+    });
+    const strictWorkerdFetch = async function (
+      this: unknown,
+    ): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError('Illegal invocation');
+      }
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } as unknown as typeof fetch;
+
+    const bars = await fetchYahooChartJsonWithFallback('XLK', '1y', {
+      fetchFn: strictWorkerdFetch,
+      timeoutMs: 3000,
+      maxBytes: 1024 * 1024,
+      parse: parseYahooTrendBars,
+    });
+    expect(bars).not.toBeNull();
+    expect(bars!.length).toBe(5);
   });
 });

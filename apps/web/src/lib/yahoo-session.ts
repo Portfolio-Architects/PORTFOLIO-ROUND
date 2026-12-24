@@ -151,26 +151,28 @@ export async function fetchYahooChartJsonWithFallback<T>(
     parse: (json: unknown) => T | null;
   },
 ): Promise<T | null> {
+  // Destructure fetchFn so Cloudflare Workers' global fetch never sees `this === options` (Illegal invocation)
+  const { fetchFn, timeoutMs, maxBytes, parse } = options;
   const encoded = encodeURIComponent(symbol);
   for (const host of YAHOO_CHART_HOSTS) {
     try {
-      const res = await options.fetchFn(
+      const res = await fetchFn(
         `${host}/v8/finance/chart/${encoded}?interval=1d&range=${range}`,
         {
           headers: {
             Accept: 'application/json',
             'User-Agent': YAHOO_DESK_USER_AGENT,
           },
-          signal: AbortSignal.timeout(options.timeoutMs),
+          signal: AbortSignal.timeout(timeoutMs),
         },
       );
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
         continue;
       }
-      const json = await readResponseJsonBounded(res, options.maxBytes);
+      const json = await readResponseJsonBounded(res, maxBytes);
       if (json === null) continue;
-      const parsed = options.parse(json);
+      const parsed = parse(json);
       if (parsed !== null) return parsed;
     } catch {
       // Fall through to mirror host
