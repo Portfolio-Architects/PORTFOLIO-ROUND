@@ -149,15 +149,16 @@ export async function fetchYahooChartJsonWithFallback<T>(
     timeoutMs: number;
     maxBytes: number;
     parse: (json: unknown) => T | null;
+    interval?: '1d' | '1wk';
   },
 ): Promise<T | null> {
   // Destructure fetchFn so Cloudflare Workers' global fetch never sees `this === options` (Illegal invocation)
-  const { fetchFn, timeoutMs, maxBytes, parse } = options;
+  const { fetchFn, timeoutMs, maxBytes, parse, interval = '1d' } = options;
   const encoded = encodeURIComponent(symbol);
   for (const host of YAHOO_CHART_HOSTS) {
     try {
       const res = await fetchFn(
-        `${host}/v8/finance/chart/${encoded}?interval=1d&range=${range}`,
+        `${host}/v8/finance/chart/${encoded}?interval=${interval}&range=${range}`,
         {
           headers: {
             Accept: 'application/json',

@@ -9,8 +9,10 @@ import {
   SECTOR_TREND_CACHE_TTL_MS,
   type SectorPerHistorySeries,
   type SectorTrendBenchmark,
+  type SectorTrendInterval,
   type SectorTrendSeries,
   type SectorTrendSnapshot,
+  type SectorTrendSpan,
 } from './sector-trend-shared.js';
 import {
   createEmptyPerHistory,
@@ -32,12 +34,38 @@ export {
 
 export const SECTOR_TREND_STALE_SERVE_MAX_MS = 60 * 60 * 1000;
 const PARTIAL_CACHE_TTL_MS = 60 * 1000;
-const CACHE_ROW_ID = 'sector_trend_v1';
 const MIN_COMPLETE_DATES = 20;
-const MAX_TREND_DATES = 260;
 const FETCH_TIMEOUT_MS = 6_000;
 const MAX_TREND_CHART_BYTES = 2 * 1024 * 1024;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const SPAN_CONFIG: Readonly<
+  Record<
+    SectorTrendSpan,
+    {
+      cacheId: string;
+      yahooRange: string;
+      interval: SectorTrendInterval;
+      maxDates: number;
+      shareWindow: number;
+    }
+  >
+> = {
+  '1y': {
+    cacheId: 'sector_trend_v1',
+    yahooRange: '1y',
+    interval: '1d',
+    maxDates: 260,
+    shareWindow: 5,
+  },
+  '5y': {
+    cacheId: 'sector_trend_5y_v1',
+    yahooRange: '5y',
+    interval: '1wk',
+    maxDates: 270,
+    shareWindow: 1,
+  },
+};
 
 export interface ParsedTrendBar {
   date: string;
@@ -45,12 +73,15 @@ export interface ParsedTrendBar {
   dollarVolume: number;
 }
 
-let inflightTrendLoad: Promise<SectorTrendSnapshot> | null = null;
+const inflightTrendLoads = new Map<SectorTrendSpan, Promise<SectorTrendSnapshot>>();
 
-export function parseYahooTrendBars(payload: unknown): ParsedTrendBar[] | null {
+export function parseYahooTrendBars(
+  payload: unknown,
+  interval: SectorTrendInterval = '1d',
+): ParsedTrendBar[] | null {
   const series = extractYahooDailySeries(payload);
   if (!series) return null;
-  return series.bars.map((b) => {
+  const bars = series.bars.map((b) => {
     const dv = b.close * b.vol;
     return {
       date: b.date,
@@ -58,17 +89,36 @@ export function parseYahooTrendBars(payload: unknown): ParsedTrendBar[] | null {
       dollarVolume: Number.isFinite(dv) && dv >= 0 ? Math.round(dv) : 0,
     };
   });
+  // Yahoo 1wk appends an extra partial-day bar for the latest session inside the already-present current week
+  if (interval === '1wk' && bars.length >= 2) {
+    const prev = bars[bars.length - 2]!;
+    const last = bars[bars.length - 1]!;
+    const gapDays =
+      (Date.parse(`${last.date}T00:00:00Z`) - Date.parse(`${prev.date}T00:00:00Z`)) / 86_400_000;
+    if (gapDays > 0 && gapDays < 6) {
+      bars[bars.length - 2] = {
+        date: last.date,
+        close: last.close,
+        dollarVolume: Math.max(prev.dollarVolume, last.dollarVolume),
+      };
+      bars.pop();
+    }
+  }
+  return bars;
 }
 
 async function fetchYahooTrendBars(
   symbol: string,
   fetchFn: typeof fetch,
+  span: SectorTrendSpan = '1y',
 ): Promise<ParsedTrendBar[] | null> {
-  return fetchYahooChartJsonWithFallback(symbol, '1y', {
+  const cfg = SPAN_CONFIG[span];
+  return fetchYahooChartJsonWithFallback(symbol, cfg.yahooRange, {
     fetchFn,
     timeoutMs: FETCH_TIMEOUT_MS,
     maxBytes: MAX_TREND_CHART_BYTES,
-    parse: parseYahooTrendBars,
+    interval: cfg.interval,
+    parse: (json) => parseYahooTrendBars(json, cfg.interval),
   });
 }
 
@@ -112,8 +162,19 @@ export function alignSectorTrendSeries(params: {
   benchmarkBars: ParsedTrendBar[] | null;
   fetchedAt: string;
   stale: boolean;
+  interval?: SectorTrendInterval;
+  maxDates?: number;
+  shareWindow?: number;
 }): SectorTrendSnapshot {
-  const { sectorBarsByTicker, benchmarkBars, fetchedAt, stale } = params;
+  const {
+    sectorBarsByTicker,
+    benchmarkBars,
+    fetchedAt,
+    stale,
+    interval = '1d',
+    maxDates = 260,
+    shareWindow = 5,
+  } = params;
   const activeSpecs: Array<{ spec: SectorFlowSpec; bars: ParsedTrendBar[] }> = [];
 
   for (const spec of SECTOR_FLOW_SPECS) {
@@ -145,7 +206,7 @@ export function alignSectorTrendSeries(params: {
     .filter(([, count]) => count >= minSectors)
     .map(([date]) => date)
     .sort((a, b) => a.localeCompare(b))
-    .slice(-MAX_TREND_DATES);
+    .slice(-maxDates);
 
   if (dates.length < 2) {
     return {
@@ -170,7 +231,10 @@ export function alignSectorTrendSeries(params: {
     }
   }
 
-  const sharesMatrix = computeRollingSharePct5d(alignedEntries.map((e) => e.dollarVolumes));
+  const sharesMatrix = computeRollingSharePct5d(
+    alignedEntries.map((e) => e.dollarVolumes),
+    shareWindow,
+  );
   const series: SectorTrendSeries[] = alignedEntries.map((entry, idx) => ({
     ticker: entry.spec.ticker,
     label: entry.spec.label,
@@ -197,6 +261,7 @@ export function alignSectorTrendSeries(params: {
     dates,
     series,
     benchmark,
+    interval,
     fetchedAt,
     stale,
   };
@@ -258,11 +323,15 @@ export function isValidSectorTrendSnapshot(value: unknown): value is SectorTrend
   return true;
 }
 
-async function readCachedTrendRaw(db: DbClient): Promise<SectorTrendSnapshot | null> {
+async function readCachedTrendRaw(
+  db: DbClient,
+  span: SectorTrendSpan = '1y',
+): Promise<SectorTrendSnapshot | null> {
+  const cfg = SPAN_CONFIG[span];
   try {
     const row = await db
       .prepare('SELECT payload_json, updated_at FROM market_pulse_cache WHERE id = ?')
-      .bind(CACHE_ROW_ID)
+      .bind(cfg.cacheId)
       .first<{ payload_json: string; updated_at: string }>();
     if (!row?.payload_json) return null;
     const parsed = JSON.parse(row.payload_json) as unknown;
@@ -275,6 +344,7 @@ async function readCachedTrendRaw(db: DbClient): Promise<SectorTrendSnapshot | n
       dates: parsed.dates,
       series: parsed.series,
       benchmark: parsed.benchmark ?? null,
+      interval: parsed.interval ?? cfg.interval,
       fetchedAt,
       stale: parsed.stale !== false,
     };
@@ -321,15 +391,18 @@ export async function readCachedSectorTrend(
 async function writeCachedSectorTrend(
   db: DbClient,
   snapshot: SectorTrendSnapshot,
+  span: SectorTrendSpan = '1y',
 ): Promise<void> {
+  const cfg = SPAN_CONFIG[span];
   const payloadJson = JSON.stringify({
     dates: snapshot.dates,
     series: snapshot.series,
     benchmark: snapshot.benchmark,
+    interval: snapshot.interval ?? cfg.interval,
     fetchedAt: snapshot.fetchedAt,
     stale: Boolean(snapshot.stale),
   });
-  await writeMarketPulseCacheRow(db, CACHE_ROW_ID, payloadJson, snapshot.fetchedAt);
+  await writeMarketPulseCacheRow(db, cfg.cacheId, payloadJson, snapshot.fetchedAt);
 }
 
 function seriesToCachedBars(
@@ -349,6 +422,7 @@ export interface LoadSectorTrendOptions {
   nowMs?: number;
   ttlMs?: number;
   forceRefresh?: boolean;
+  span?: SectorTrendSpan;
   ctx?: ExecutionContext;
 }
 
@@ -356,6 +430,8 @@ export async function loadSectorTrend(
   db: DbClient | null,
   options: LoadSectorTrendOptions = {},
 ): Promise<SectorTrendSnapshot> {
+  const span: SectorTrendSpan = options.span === '5y' ? '5y' : '1y';
+  const cfg = SPAN_CONFIG[span];
   const fetchFn = options.fetchFn ?? fetch;
   const nowMs =
     options.nowMs !== undefined && Number.isFinite(options.nowMs) && Math.abs(options.nowMs) <= 8.64e15
@@ -368,8 +444,18 @@ export async function loadSectorTrend(
       : SECTOR_TREND_CACHE_TTL_MS;
 
   const [cached, perHistory] = db
-    ? await Promise.all([readCachedTrendRaw(db), readSectorValuationHistory(db)])
-    : [null, createEmptyPerHistory()];
+    ? await Promise.all([
+        readCachedTrendRaw(db, span),
+        span === '1y' ? readSectorValuationHistory(db) : Promise.resolve(undefined),
+      ])
+    : [null, span === '1y' ? createEmptyPerHistory() : undefined];
+
+  const attachMeta = (snap: SectorTrendSnapshot, stale: boolean): SectorTrendSnapshot => ({
+    ...snap,
+    interval: snap.interval ?? cfg.interval,
+    stale,
+    ...(perHistory ? { perHistory } : {}),
+  });
 
   const cachedAgeMs =
     cached && Number.isFinite(Date.parse(cached.fetchedAt))
@@ -386,11 +472,7 @@ export async function loadSectorTrend(
     cachedAgeMs >= 0 &&
     cachedAgeMs < effectiveTtlMs
   ) {
-    return {
-      ...cached,
-      stale: !isCompleteCache,
-      perHistory,
-    };
+    return attachMeta(cached, !isCompleteCache);
   }
 
   const refreshLiveTrend = async (awaitDbWrite: boolean): Promise<SectorTrendSnapshot> => {
@@ -409,10 +491,10 @@ export async function loadSectorTrend(
       Promise.all(
         SECTOR_FLOW_SPECS.map(async (spec) => ({
           ticker: spec.ticker,
-          bars: await fetchYahooTrendBars(spec.ticker, fetchFn),
+          bars: await fetchYahooTrendBars(spec.ticker, fetchFn, span),
         })),
       ),
-      fetchYahooTrendBars('SPY', fetchFn),
+      fetchYahooTrendBars('SPY', fetchFn, span),
     ]);
 
     const mergedBars = new Map<string, ParsedTrendBar[]>();
@@ -441,6 +523,9 @@ export async function loadSectorTrend(
         benchmarkBars: resolvedSpyBars,
         fetchedAt: nowIso,
         stale: isStale || mergedBars.size < SECTOR_FLOW_SPECS.length,
+        interval: cfg.interval,
+        maxDates: cfg.maxDates,
+        shareWindow: cfg.shareWindow,
       });
 
       const finalSnapshot: SectorTrendSnapshot = {
@@ -449,7 +534,7 @@ export async function loadSectorTrend(
       };
 
       if (db && finalSnapshot.dates.length >= 2 && finalSnapshot.series.length > 0) {
-        const writePromise = writeCachedSectorTrend(db, finalSnapshot);
+        const writePromise = writeCachedSectorTrend(db, finalSnapshot, span);
         if (!awaitDbWrite && options.ctx && typeof options.ctx.waitUntil === 'function') {
           options.ctx.waitUntil(writePromise);
         } else {
@@ -457,38 +542,35 @@ export async function loadSectorTrend(
         }
       }
 
-      return {
-        ...finalSnapshot,
-        perHistory,
-      };
+      return attachMeta(finalSnapshot, finalSnapshot.stale);
     }
 
     if (cached && cached.series.length > 0) {
-      return {
-        ...cached,
-        stale: true,
-        perHistory,
-      };
+      return attachMeta(cached, true);
     }
 
-    return {
-      dates: [],
-      series: [],
-      benchmark: null,
-      perHistory,
-      fetchedAt: nowIso,
-      stale: true,
-    };
+    return attachMeta(
+      {
+        dates: [],
+        series: [],
+        benchmark: null,
+        interval: cfg.interval,
+        fetchedAt: nowIso,
+        stale: true,
+      },
+      true,
+    );
   };
 
   const canDedupe = fetchFn === fetch && !options.forceRefresh;
   const runDeduped = (awaitDbWrite: boolean): Promise<SectorTrendSnapshot> => {
-    if (canDedupe && inflightTrendLoad) return inflightTrendLoad;
+    const existing = canDedupe ? inflightTrendLoads.get(span) : undefined;
+    if (existing) return existing;
     const run = refreshLiveTrend(awaitDbWrite);
     if (canDedupe) {
-      inflightTrendLoad = run;
+      inflightTrendLoads.set(span, run);
       const cleanup = () => {
-        if (inflightTrendLoad === run) inflightTrendLoad = null;
+        if (inflightTrendLoads.get(span) === run) inflightTrendLoads.delete(span);
       };
       void run.then(cleanup, cleanup);
     }
@@ -505,11 +587,7 @@ export async function loadSectorTrend(
     typeof options.ctx.waitUntil === 'function'
   ) {
     options.ctx.waitUntil(runDeduped(true).catch(() => undefined));
-    return {
-      ...cached,
-      stale: true,
-      perHistory,
-    };
+    return attachMeta(cached, true);
   }
 
   return runDeduped(false);

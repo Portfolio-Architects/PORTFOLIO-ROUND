@@ -8,6 +8,7 @@ import {
   computeTrendChartGeometry,
   formatTrendDateShort,
   formatTrendValue,
+  isLongTrendRange,
   pickDefaultVisibleTrendTickers,
   SECTOR_TREND_CACHE_TTL_MS,
   SECTOR_TREND_MAX_VISIBLE,
@@ -17,6 +18,7 @@ import {
   type SectorTrendMetric,
   type SectorTrendRange,
   type SectorTrendSnapshot,
+  type SectorTrendSpan,
 } from '../lib/sector-trend-shared.js';
 
 export interface SectorTrendChartProps {
@@ -28,7 +30,7 @@ export interface SectorTrendChartProps {
 
 const METRIC_LABELS: Readonly<Record<SectorTrendMetric, string>> = {
   return: '수익률',
-  flow_share: '자금 비중',
+  flow_share: '거래대금 비중',
   per: 'PER',
 };
 
@@ -60,17 +62,25 @@ export function SectorTrendChart({
   focusedSectorTicker,
   hoveredSectorTicker,
 }: SectorTrendChartProps) {
-  const [snapshot, setSnapshot] = useState<SectorTrendSnapshot | null>(initialSectorTrend);
-  const [loading, setLoading] = useState<boolean>(
-    !initialSectorTrend || initialSectorTrend.dates.length < 2,
-  );
-  const [fetchFailed, setFetchFailed] = useState<boolean>(false);
+  const [snapshots, setSnapshots] = useState<Record<SectorTrendSpan, SectorTrendSnapshot | null>>({
+    '1y': initialSectorTrend,
+    '5y': null,
+  });
+  const [loadingBySpan, setLoadingBySpan] = useState<Record<SectorTrendSpan, boolean>>({
+    '1y': !initialSectorTrend || initialSectorTrend.dates.length < 2,
+    '5y': false,
+  });
+  const [failedBySpan, setFailedBySpan] = useState<Record<SectorTrendSpan, boolean>>({
+    '1y': false,
+    '5y': false,
+  });
   const [metric, setMetric] = useState<SectorTrendMetric>('return');
   const [range, setRange] = useState<SectorTrendRange>('3m');
   const [customTickersByMetric, setCustomTickersByMetric] = useState<
     Partial<Record<SectorTrendMetric, string[]>>
   >({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [hoveredLegendTicker, setHoveredLegendTicker] = useState<string | null>(null);
   const [usdKrwRate, setUsdKrwRate] = useState<number | null>(
     initialUsdKrwRate && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 0
       ? initialUsdKrwRate
@@ -78,11 +88,14 @@ export function SectorTrendChart({
   );
 
   const chartWrapRef = useRef<HTMLDivElement | null>(null);
-  const lastFetchedMsRef = useRef<number>(
-    initialSectorTrend?.fetchedAt ? Date.parse(initialSectorTrend.fetchedAt) || 0 : 0,
-  );
-  const inFlightRef = useRef(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const snapshotsRef = useRef(snapshots);
+  snapshotsRef.current = snapshots;
+  const lastFetchedMsRef = useRef<Record<SectorTrendSpan, number>>({
+    '1y': initialSectorTrend?.fetchedAt ? Date.parse(initialSectorTrend.fetchedAt) || 0 : 0,
+    '5y': 0,
+  });
+  const inFlightRef = useRef<Record<SectorTrendSpan, boolean>>({ '1y': false, '5y': false });
+  const abortRef = useRef<Record<SectorTrendSpan, AbortController | null>>({ '1y': null, '5y': null });
   const [chartSize, setChartSize] = useState<{ width: number; height: number }>({
     width: 560,
     height: 280,
@@ -102,85 +115,105 @@ export function SectorTrendChart({
     return () => window.removeEventListener('round:market-pulse', onPulse);
   }, []);
 
-  const loadLatestTrend = useCallback(async () => {
-    if (IS_PROD_SSR || inFlightRef.current) return;
-    inFlightRef.current = true;
+  const loadTrendSpan = useCallback(async (span: SectorTrendSpan) => {
+    if (IS_PROD_SSR || inFlightRef.current[span]) return;
+    inFlightRef.current[span] = true;
     const controller = new AbortController();
-    abortRef.current = controller;
+    abortRef.current[span] = controller;
     try {
-      const res = await fetch('/api/sector-trend', {
+      const url = span === '5y' ? '/api/sector-trend?span=5y' : '/api/sector-trend';
+      const res = await fetch(url, {
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
       if (!res.ok) {
-        setFetchFailed(true);
+        setFailedBySpan((p) => ({ ...p, [span]: true }));
         return;
       }
       const data = (await res.json()) as SectorTrendSnapshot;
       if (data && Array.isArray(data.dates) && data.dates.length >= 2 && Array.isArray(data.series)) {
-        setSnapshot(data);
-        setFetchFailed(false);
+        setSnapshots((p) => ({ ...p, [span]: data }));
+        setFailedBySpan((p) => ({ ...p, [span]: false }));
         const parsed = Date.parse(data.fetchedAt);
-        lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
+        lastFetchedMsRef.current[span] = Number.isFinite(parsed) ? parsed : Date.now();
       } else {
-        setFetchFailed(true);
+        setFailedBySpan((p) => ({ ...p, [span]: true }));
       }
     } catch {
-      if (!controller.signal.aborted) setFetchFailed(true);
+      if (!controller.signal.aborted) setFailedBySpan((p) => ({ ...p, [span]: true }));
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      inFlightRef.current = false;
-      if (!controller.signal.aborted) setLoading(false);
+      if (abortRef.current[span] === controller) abortRef.current[span] = null;
+      inFlightRef.current[span] = false;
+      if (!controller.signal.aborted) setLoadingBySpan((p) => ({ ...p, [span]: false }));
     }
   }, []);
 
+  const perReady = Boolean(snapshots['1y']?.perHistory?.ready);
+  const effectiveMetric: SectorTrendMetric = metric === 'per' && !perReady ? 'return' : metric;
+  const activeSpan: SectorTrendSpan = effectiveMetric !== 'per' && isLongTrendRange(range) ? '5y' : '1y';
+  const activeSnapshot = snapshots[activeSpan];
+  const loading = loadingBySpan[activeSpan];
+  const fetchFailed = failedBySpan[activeSpan];
+  const activeSpanRef = useRef(activeSpan);
+  activeSpanRef.current = activeSpan;
+
   useEffect(() => {
     if (IS_PROD_SSR) return;
-    const initialFetchedMs = initialSectorTrend?.fetchedAt
-      ? Date.parse(initialSectorTrend.fetchedAt)
-      : Number.NaN;
-    const isInitialExpired =
-      !Number.isFinite(initialFetchedMs) ||
-      Date.now() - initialFetchedMs >= SECTOR_TREND_CACHE_TTL_MS;
-    const needsFetch =
-      !initialSectorTrend ||
-      initialSectorTrend.dates.length < 2 ||
-      initialSectorTrend.series.length < SECTOR_FLOW_SPECS.length ||
-      !initialSectorTrend.benchmark ||
-      initialSectorTrend.stale ||
-      isInitialExpired;
-    if (needsFetch) {
-      void loadLatestTrend();
+    const isNeedsFetch = (s: SectorTrendSnapshot | null, fetchedMs: number) =>
+      !s ||
+      s.dates.length < 2 ||
+      s.series.length < SECTOR_FLOW_SPECS.length ||
+      !s.benchmark ||
+      s.stale ||
+      !Number.isFinite(fetchedMs) ||
+      Date.now() - fetchedMs >= SECTOR_TREND_CACHE_TTL_MS;
+    const initMs = initialSectorTrend?.fetchedAt ? Date.parse(initialSectorTrend.fetchedAt) : Number.NaN;
+    if (isNeedsFetch(initialSectorTrend, initMs)) {
+      void loadTrendSpan('1y');
     } else {
-      setLoading(false);
+      setLoadingBySpan((p) => ({ ...p, '1y': false }));
     }
-
-    const onVisibilityChange = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        Date.now() - lastFetchedMsRef.current >= SECTOR_TREND_CACHE_TTL_MS
-      ) {
-        void loadLatestTrend();
+    const onVis = () => {
+      const span = activeSpanRef.current;
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchedMsRef.current[span] >= SECTOR_TREND_CACHE_TTL_MS) {
+        void loadTrendSpan(span);
       }
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const aborts = abortRef.current;
+    document.addEventListener('visibilitychange', onVis);
     return () => {
-      abortRef.current?.abort();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      aborts['1y']?.abort();
+      aborts['5y']?.abort();
+      document.removeEventListener('visibilitychange', onVis);
     };
-  }, [initialSectorTrend, loadLatestTrend]);
+  }, [initialSectorTrend, loadTrendSpan]);
+
+  useEffect(() => {
+    if (IS_PROD_SSR || activeSpan !== '5y') return;
+    const cur = snapshotsRef.current['5y'];
+    const staleOrMissing =
+      !cur ||
+      cur.dates.length < 2 ||
+      cur.series.length < SECTOR_FLOW_SPECS.length ||
+      !cur.benchmark ||
+      cur.stale ||
+      !lastFetchedMsRef.current['5y'] ||
+      Date.now() - lastFetchedMsRef.current['5y'] >= SECTOR_TREND_CACHE_TTL_MS;
+    if (staleOrMissing) {
+      if (!cur) setLoadingBySpan((p) => ({ ...p, '5y': true }));
+      void loadTrendSpan('5y');
+    }
+  }, [activeSpan, loadTrendSpan]);
 
   useEffect(() => {
     if (IS_PROD_SSR) return;
     const el = chartWrapRef.current;
     if (!el) return;
     const measure = () => {
-      const rect = el.getBoundingClientRect();
-      const w = Math.round(rect.width);
-      const h = Math.round(rect.height);
-      if (w >= 220 && h >= 140) {
-        setChartSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
-      }
+      const { width, height } = el.getBoundingClientRect();
+      const w = Math.round(width);
+      const h = Math.round(height);
+      if (w >= 220 && h >= 140) setChartSize((p) => (p.width === w && p.height === h ? p : { width: w, height: h }));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -189,36 +222,13 @@ export function SectorTrendChart({
     return () => ro.disconnect();
   }, []);
 
-  const perReady = Boolean(snapshot?.perHistory?.ready);
-  const effectiveMetric: SectorTrendMetric = metric === 'per' && !perReady ? 'return' : metric;
+  useEffect(() => { if (metric === 'per' && !perReady) setMetric('return'); }, [metric, perReady]);
+  useEffect(() => { setHoverIdx(null); setHoveredLegendTicker(null); }, [effectiveMetric, range]);
 
-  useEffect(() => {
-    if (metric === 'per' && !perReady) {
-      setMetric('return');
-    }
-  }, [metric, perReady]);
-
-  useEffect(() => {
-    setHoverIdx(null);
-  }, [effectiveMetric, range]);
-
-  const windowData = useMemo(
-    () => sliceTrendWindow(snapshot, range, effectiveMetric),
-    [snapshot, range, effectiveMetric],
-  );
-
-  const defaultTickers = useMemo(
-    () => pickDefaultVisibleTrendTickers(windowData, effectiveMetric),
-    [windowData, effectiveMetric],
-  );
-
+  const windowData = useMemo(() => sliceTrendWindow(activeSnapshot, range, effectiveMetric), [activeSnapshot, range, effectiveMetric]);
+  const defaultTickers = useMemo(() => pickDefaultVisibleTrendTickers(windowData, effectiveMetric), [windowData, effectiveMetric]);
   const validTickersSet = useMemo(
-    () =>
-      new Set(
-        windowData.lines
-          .filter((l) => l.values.some((v) => v !== null))
-          .map((l) => l.ticker),
-      ),
+    () => new Set(windowData.lines.filter((l) => l.values.some((v) => v !== null)).map((l) => l.ticker)),
     [windowData.lines],
   );
 
@@ -232,9 +242,9 @@ export function SectorTrendChart({
   }, [customTickersByMetric, defaultTickers, effectiveMetric, validTickersSet]);
 
   const emphasisTicker = useMemo(() => {
-    const raw = hoveredSectorTicker ?? focusedSectorTicker;
+    const raw = hoveredLegendTicker ?? hoveredSectorTicker ?? focusedSectorTicker;
     return raw && validTickersSet.has(raw) ? raw : null;
-  }, [focusedSectorTicker, hoveredSectorTicker, validTickersSet]);
+  }, [focusedSectorTicker, hoveredLegendTicker, hoveredSectorTicker, validTickersSet]);
 
   const renderedTickers = useMemo(() => {
     if (emphasisTicker && !selectedTickers.includes(emphasisTicker)) {
@@ -243,15 +253,23 @@ export function SectorTrendChart({
     return selectedTickers;
   }, [emphasisTicker, selectedTickers]);
 
+  const backgroundTickers = useMemo(() => {
+    const fg = new Set(renderedTickers);
+    return windowData.lines
+      .filter((l) => validTickersSet.has(l.ticker) && !fg.has(l.ticker))
+      .map((l) => l.ticker);
+  }, [renderedTickers, validTickersSet, windowData.lines]);
+
   const geometry = useMemo(
     () =>
       computeTrendChartGeometry({
         windowData,
         visibleTickers: renderedTickers,
+        backgroundTickers,
         width: chartSize.width,
         height: chartSize.height,
       }),
-    [chartSize.height, chartSize.width, renderedTickers, windowData],
+    [backgroundTickers, chartSize.height, chartSize.width, renderedTickers, windowData],
   );
 
   const activeIdx = useMemo(() => {
@@ -310,9 +328,13 @@ export function SectorTrendChart({
     ? ['return', 'flow_share', 'per']
     : ['return', 'flow_share'];
 
+  const spansMultipleYears =
+    windowData.dates.length > 1 &&
+    windowData.dates[0]!.slice(0, 4) !== windowData.dates[windowData.dates.length - 1]!.slice(0, 4);
+  const isWeekly = activeSnapshot?.interval === '1wk';
   const activeDateText =
     activeIdx !== null && windowData.dates[activeIdx]
-      ? formatTrendDateShort(windowData.dates[activeIdx]!)
+      ? formatTrendDateShort(windowData.dates[activeIdx]!, spansMultipleYears)
       : '';
   const benchmarkValAtActive =
     activeIdx !== null && windowData.benchmarkValues
@@ -337,7 +359,7 @@ export function SectorTrendChart({
       data-trend-active-metric={effectiveMetric}
       data-trend-active-range={range}
       data-trend-focused-ticker={emphasisTicker ?? ''}
-      className="flex min-w-0 flex-col"
+      className="flex min-w-0 flex-1 flex-col"
     >
       {/* Row 1: Editorial Serif Title + Range Display (Left) | Metric & Range Underline Tabs (Right) */}
       <div className="border-b border-[var(--border-strong)] pb-3.5">
@@ -474,7 +496,7 @@ export function SectorTrendChart({
                   </span>
                   {dailyVol && (
                     <span className="tabular-num text-[11px] font-medium text-[var(--ink-muted)]">
-                      ({dailyVol})
+                      ({isWeekly ? `주간 ${dailyVol}` : dailyVol})
                     </span>
                   )}
                   {effectiveMetric === 'per' && line.valueKind === 'ttm' && fwdPe !== null && (
@@ -496,7 +518,7 @@ export function SectorTrendChart({
       {/* Row 3: Responsive Pure SVG Multi-Line Plot */}
       <div
         ref={chartWrapRef}
-        className="relative mt-2 h-[224px] w-full sm:h-[272px] lg:h-[364px]"
+        className="relative mt-2 h-[224px] w-full sm:h-[272px] lg:h-auto lg:min-h-[280px] lg:flex-1"
       >
         {loading && !hasChartData ? (
           <div
@@ -519,9 +541,9 @@ export function SectorTrendChart({
               <button
                 type="button"
                 onClick={() => {
-                  setLoading(true);
-                  setFetchFailed(false);
-                  void loadLatestTrend();
+                  setLoadingBySpan((p) => ({ ...p, [activeSpan]: true }));
+                  setFailedBySpan((p) => ({ ...p, [activeSpan]: false }));
+                  void loadTrendSpan(activeSpan);
                 }}
                 className="cursor-pointer border-b border-[var(--accent-border)] pb-px text-xs font-semibold text-[var(--accent-ink)] hover:border-current"
               >
@@ -547,117 +569,63 @@ export function SectorTrendChart({
               if (e.pointerType === 'mouse') setHoverIdx(null);
             }}
           >
-            {/* Horizontal Gridlines + Right Y-Axis Labels */}
-            {geometry.yTicks.map((tick, idx) => (
-              <g key={idx}>
-                <line
-                  x1={geometry.padLeft}
-                  y1={tick.y}
-                  x2={geometry.padLeft + geometry.plotWidth}
-                  y2={tick.y}
-                  stroke="var(--border-hairline)"
-                  strokeWidth="1"
-                  strokeDasharray={tick.val === 0 && effectiveMetric === 'return' ? undefined : '2 3'}
-                />
-                <text
-                  x={geometry.padLeft + geometry.plotWidth + 6}
-                  y={tick.y + 3.5}
-                  fill="var(--ink-muted)"
-                  fontSize="10"
-                  className="tabular-num"
-                >
-                  {tick.label}
-                </text>
-              </g>
-            ))}
+            {/* Horizontal Gridlines + Symmetrical Left & Right Y-Axis Labels */}
+            {geometry.yTicks.map((tick, idx) => {
+              const isZero = tick.val === 0 && effectiveMetric === 'return';
+              const axisFill = isZero ? 'var(--ink-primary)' : 'var(--ink-secondary)';
+              const axisWeight = isZero ? '700' : '600';
+              return (
+                <g key={idx}>
+                  <line x1={geometry.padLeft} y1={tick.y} x2={geometry.padLeft + geometry.plotWidth} y2={tick.y} stroke="var(--border-hairline)" strokeWidth="1" strokeDasharray={isZero ? undefined : '2 3'} />
+                  <text data-trend-yaxis="left" x={geometry.padLeft - 6} y={tick.y + 3.5} textAnchor="end" fill={axisFill} fontSize="11" fontWeight={axisWeight} className="tabular-num">{tick.label}</text>
+                  <text data-trend-yaxis="right" x={geometry.padLeft + geometry.plotWidth + 6} y={tick.y + 3.5} textAnchor="start" fill={axisFill} fontSize="11" fontWeight={axisWeight} className="tabular-num">{tick.label}</text>
+                </g>
+              );
+            })}
 
             {/* 0% Baseline for Return Comparison */}
             {geometry.zeroY !== null && (
-              <line
-                x1={geometry.padLeft}
-                y1={geometry.zeroY}
-                x2={geometry.padLeft + geometry.plotWidth}
-                y2={geometry.zeroY}
-                stroke="var(--border-strong)"
-                strokeWidth="1"
-              />
+              <line x1={geometry.padLeft} y1={geometry.zeroY} x2={geometry.padLeft + geometry.plotWidth} y2={geometry.zeroY} stroke="var(--border-strong)" strokeWidth="1" />
             )}
+
+            {/* Background Context Lines (remaining sectors for full 9-sector spread) */}
+            {backgroundTickers.map((ticker) => {
+              const line = linesByTicker.get(ticker);
+              const d = geometry.seriesPaths[ticker];
+              if (!line || !d) return null;
+              return (
+                <path key={`bg-${ticker}`} data-trend-bg-line={ticker} d={d} fill="none" stroke={line.colorHex} strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity={emphasisTicker ? 0.14 : 0.25} />
+              );
+            })}
 
             {/* S&P 500 (SPY) Dashed Benchmark Line */}
             {geometry.benchmarkPath && (
-              <path
-                data-trend-benchmark="SPY"
-                d={geometry.benchmarkPath}
-                fill="none"
-                stroke="var(--ink-muted)"
-                strokeWidth="1.35"
-                strokeDasharray="4 3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={emphasisTicker ? 0.55 : 0.8}
-              />
+              <path data-trend-benchmark="SPY" d={geometry.benchmarkPath} fill="none" stroke="var(--ink-muted)" strokeWidth="1.35" strokeDasharray="4 3" strokeLinecap="round" strokeLinejoin="round" opacity={emphasisTicker ? 0.55 : 0.8} />
             )}
 
-            {/* Sector Trend Polylines */}
+            {/* Foreground Highlighted Sector Trend Polylines */}
             {orderedPlotTickers.map((ticker) => {
               const line = linesByTicker.get(ticker);
               const d = geometry.seriesPaths[ticker];
               if (!line || !d) return null;
               const isEmp = emphasisTicker === ticker;
-              const strokeWidth = emphasisTicker ? (isEmp ? 2.6 : 1.35) : 1.85;
-              const opacity = emphasisTicker ? (isEmp ? 1 : 0.36) : 0.92;
+              const strokeWidth = emphasisTicker ? (isEmp ? 2.6 : 1.35) : 1.9;
+              const opacity = emphasisTicker ? (isEmp ? 1 : 0.36) : 0.95;
               return (
-                <path
-                  key={ticker}
-                  data-trend-line={ticker}
-                  data-trend-emphasized={isEmp ? 'true' : 'false'}
-                  d={d}
-                  fill="none"
-                  stroke={line.colorHex}
-                  strokeWidth={strokeWidth}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={opacity}
-                />
+                <path key={ticker} data-trend-line={ticker} data-trend-emphasized={isEmp ? 'true' : 'false'} d={d} fill="none" stroke={line.colorHex} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" opacity={opacity} />
               );
             })}
 
             {/* X-Axis Date Labels */}
             {geometry.xTicks.map((tick, idx) => (
-              <text
-                key={tick.idx}
-                x={tick.x}
-                y={geometry.padTop + geometry.plotHeight + 17}
-                textAnchor={
-                  idx === 0
-                    ? 'start'
-                    : idx === geometry.xTicks.length - 1
-                      ? 'end'
-                      : 'middle'
-                }
-                fill="var(--ink-muted)"
-                fontSize="10"
-                className="tabular-num"
-              >
-                {tick.label}
-              </text>
+              <text key={tick.idx} x={tick.x} y={geometry.padTop + geometry.plotHeight + 17} textAnchor={idx === 0 ? 'start' : idx === geometry.xTicks.length - 1 ? 'end' : 'middle'} fill="var(--ink-secondary)" fontSize="11" fontWeight="600" className="tabular-num">{tick.label}</text>
             ))}
 
             {/* Crosshair Vertical Line & Active Point Markers */}
             {activeIdx !== null && (
               <g pointerEvents="none">
                 {hoverIdx !== null && (
-                  <line
-                    data-testid="trend-crosshair-line"
-                    x1={geometry.xAt(activeIdx)}
-                    y1={geometry.padTop}
-                    x2={geometry.xAt(activeIdx)}
-                    y2={geometry.padTop + geometry.plotHeight}
-                    stroke="var(--ink-muted)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    opacity="0.7"
-                  />
+                  <line data-testid="trend-crosshair-line" x1={geometry.xAt(activeIdx)} y1={geometry.padTop} x2={geometry.xAt(activeIdx)} y2={geometry.padTop + geometry.plotHeight} stroke="var(--ink-muted)" strokeWidth="1" strokeDasharray="3 3" opacity="0.7" />
                 )}
                 {orderedPlotTickers.map((ticker) => {
                   const line = linesByTicker.get(ticker);
@@ -665,16 +633,7 @@ export function SectorTrendChart({
                   if (!line || val === null || !Number.isFinite(val)) return null;
                   const isEmp = emphasisTicker === ticker;
                   return (
-                    <circle
-                      key={ticker}
-                      cx={geometry.xAt(activeIdx)}
-                      cy={geometry.yAt(val)}
-                      r={isEmp ? 4.2 : hoverIdx !== null ? 3.4 : 2.8}
-                      fill={line.colorHex}
-                      stroke="var(--surface-content)"
-                      strokeWidth="1.5"
-                      opacity={emphasisTicker && !isEmp ? 0.45 : 1}
-                    />
+                    <circle key={ticker} cx={geometry.xAt(activeIdx)} cy={geometry.yAt(val)} r={isEmp ? 4.2 : hoverIdx !== null ? 3.4 : 2.8} fill={line.colorHex} stroke="var(--surface-content)" strokeWidth="1.5" opacity={emphasisTicker && !isEmp ? 0.45 : 1} />
                   );
                 })}
               </g>
@@ -707,6 +666,10 @@ export function SectorTrendChart({
               data-trend-active={isRendered ? 'true' : 'false'}
               aria-pressed={isSelected}
               onClick={() => handleToggleSector(spec.ticker)}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse' && hasData) setHoveredLegendTicker(spec.ticker); }}
+              onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHoveredLegendTicker((p) => (p === spec.ticker ? null : p)); }}
+              onFocus={() => { if (hasData) setHoveredLegendTicker(spec.ticker); }}
+              onBlur={() => setHoveredLegendTicker((p) => (p === spec.ticker ? null : p))}
               className={`round-hairline-cell relative flex min-w-0 flex-col gap-0.5 px-2 py-2.5 text-left transition-colors duration-150 sm:px-3 ${colBorder} ${rowBorder} ${
                 hasData ? 'cursor-pointer' : 'cursor-not-allowed opacity-45'
               } ${isEmphasized ? 'bg-[var(--surface-content)]' : ''}`}
@@ -752,8 +715,8 @@ export function SectorTrendChart({
         })}
       </div>
 
-      {/* Row 5: Quiet Legal & Comparison Footer */}
-      <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] leading-[1.45] text-[var(--ink-muted)]">
+      {/* Row 5: Quiet Legal & Comparison Footer (matches left SectorFlowShareBar hairline row height) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--border-hairline)] py-3.5 text-[11px] leading-[1.45] text-[var(--ink-muted)]">
         <span>
           최대 <span className="tabular-num">{SECTOR_TREND_MAX_VISIBLE}</span>개 비교
           {effectiveMetric === 'return' ? ' · 점선 S&P 500' : ''}

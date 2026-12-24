@@ -395,10 +395,10 @@ export function SignatureDonut({
       }
       data-testid="signature-donut"
       data-drilldown-sector={drilledRow?.ticker ?? ''}
-      className="@container"
+      className="@container flex flex-1 flex-col"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
-      <div className="mb-5 border-b border-[var(--border-strong)] pb-3.5 @[480px]:mb-6">
+      <div className="mb-4 border-b border-[var(--border-strong)] pb-3.5">
         {drilledRow && (
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <button
@@ -512,9 +512,9 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (activates at container >= 480px for laptop & wide desktop) */}
-      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(268px,1fr)_minmax(192px,204px)] @[480px]:gap-4 @[540px]:grid-cols-[minmax(300px,1fr)_minmax(208px,220px)] @[540px]:gap-5 @[590px]:grid-cols-[minmax(316px,360px)_minmax(220px,236px)] @[590px]:justify-center @[590px]:gap-7">
-        <div className="relative mx-auto aspect-square w-full max-w-[340px] @[480px]:mx-0 @[480px]:max-w-[360px]">
+      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (reference-matched ~45% circle / ~42% legend split) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(256px,272px)_minmax(196px,1fr)] @[480px]:gap-5 @[520px]:grid-cols-[minmax(272px,288px)_minmax(216px,1fr)] @[520px]:gap-7 @[640px]:grid-cols-[316px_minmax(268px,308px)] @[640px]:justify-between @[640px]:gap-10">
+        <div className="relative mx-auto aspect-square w-full max-w-[316px] @[480px]:mx-0 @[480px]:max-w-none">
           <svg
             viewBox={`12 12 ${BUBBLE_LENS_SIZE - 24} ${BUBBLE_LENS_SIZE - 24}`}
             className="h-full w-full overflow-visible"
@@ -627,59 +627,61 @@ export function SignatureDonut({
         )}
       </div>
 
-      {drilledRow ? (
-        <SectorHoldingsSummary
-          sectorRow={drilledRow}
-          sectorVol={drilledVol}
-          viewMode={viewMode}
-          marketPeriod={marketPeriod}
-          holdingsStatus={drilldown.status}
-          hasLiveHoldings={drilldown.hasLiveHoldings}
-          hasValuation={drilldown.hasHoldingValuation}
-          periodSummary={drilldown.snapshot?.summary[marketPeriod] ?? null}
-          valuationSummary={drilldown.holdingValuationSummary}
-          activeHoldingRow={drilldown.activeHoldingRow}
-          selectedHoldingTicker={drilldown.selectedHoldingTicker}
-          hoveredHoldingTicker={drilldown.hoveredHoldingTicker}
-          topGainer={drilldown.holdingTopGainer}
-          topLoser={drilldown.holdingTopLoser}
-          lowestPeRow={drilldown.holdingLowestPeRow}
-          highestPeRow={drilldown.holdingHighestPeRow}
-          usdKrwRate={usdKrwRate}
-          enableCompanyPages={enableCompanyPages}
-          onSetHoveredHoldingTicker={drilldown.setHoveredHoldingTicker}
-          onToggleHolding={drilldown.toggleHolding}
-          onExitDrilldown={handleExitDrilldown}
-          onRetryLoad={drilldown.retryLoad}
-        />
-      ) : (
-        <SignatureDonutSummary
-          viewMode={viewMode}
-          marketPeriod={marketPeriod}
-          hasLiveFlow={hasLiveFlow}
-          hasValuation={hasValuation}
-          periodSummary={periodSummary}
-          valuationSummary={valuationSummary}
-          rankedRows={rankedRows}
-          activeRow={activeRow}
-          activeVol={activeVol}
-          totalVol={totalVol}
-          totalUnit={totalUnit}
-          selectedSector={selectedSector}
-          selectedTicker={selectedTicker}
-          hoveredTicker={hoveredTicker}
-          topGainer={topGainer}
-          topLoser={topLoser}
-          lowestPeRow={lowestPeRow}
-          highestPeRow={highestPeRow}
-          volumeActivityLabel={volumeActivityLabel}
-          baselineSubPrefix={baselineSubPrefix}
-          fromSharedHome={fromSharedHome}
-          onSetHoveredTicker={setHoveredTicker}
-          onClearSelection={handleExitDrilldown}
-          onToggleRow={handleToggleRow}
-        />
-      )}
+      <div className="lg:mt-auto">
+        {drilledRow ? (
+          <SectorHoldingsSummary
+            sectorRow={drilledRow}
+            sectorVol={drilledVol}
+            viewMode={viewMode}
+            marketPeriod={marketPeriod}
+            holdingsStatus={drilldown.status}
+            hasLiveHoldings={drilldown.hasLiveHoldings}
+            hasValuation={drilldown.hasHoldingValuation}
+            periodSummary={drilldown.snapshot?.summary[marketPeriod] ?? null}
+            valuationSummary={drilldown.holdingValuationSummary}
+            activeHoldingRow={drilldown.activeHoldingRow}
+            selectedHoldingTicker={drilldown.selectedHoldingTicker}
+            hoveredHoldingTicker={drilldown.hoveredHoldingTicker}
+            topGainer={drilldown.holdingTopGainer}
+            topLoser={drilldown.holdingTopLoser}
+            lowestPeRow={drilldown.holdingLowestPeRow}
+            highestPeRow={drilldown.holdingHighestPeRow}
+            usdKrwRate={usdKrwRate}
+            enableCompanyPages={enableCompanyPages}
+            onSetHoveredHoldingTicker={drilldown.setHoveredHoldingTicker}
+            onToggleHolding={drilldown.toggleHolding}
+            onExitDrilldown={handleExitDrilldown}
+            onRetryLoad={drilldown.retryLoad}
+          />
+        ) : (
+          <SignatureDonutSummary
+            viewMode={viewMode}
+            marketPeriod={marketPeriod}
+            hasLiveFlow={hasLiveFlow}
+            hasValuation={hasValuation}
+            periodSummary={periodSummary}
+            valuationSummary={valuationSummary}
+            rankedRows={rankedRows}
+            activeRow={activeRow}
+            activeVol={activeVol}
+            totalVol={totalVol}
+            totalUnit={totalUnit}
+            selectedSector={selectedSector}
+            selectedTicker={selectedTicker}
+            hoveredTicker={hoveredTicker}
+            topGainer={topGainer}
+            topLoser={topLoser}
+            lowestPeRow={lowestPeRow}
+            highestPeRow={highestPeRow}
+            volumeActivityLabel={volumeActivityLabel}
+            baselineSubPrefix={baselineSubPrefix}
+            fromSharedHome={fromSharedHome}
+            onSetHoveredTicker={setHoveredTicker}
+            onClearSelection={handleExitDrilldown}
+            onToggleRow={handleToggleRow}
+          />
+        )}
+      </div>
     </section>
   );
 }

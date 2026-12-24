@@ -525,7 +525,7 @@ export function SectorHoldingsSummary({
 
   return (
     <>
-      <div className="mt-6 border-t border-[var(--border-hairline)] py-5">
+      <div className="mt-4 border-t border-[var(--border-hairline)] py-3.5">
         <div
           data-testid="sector-flow-kpi"
           aria-live="polite"

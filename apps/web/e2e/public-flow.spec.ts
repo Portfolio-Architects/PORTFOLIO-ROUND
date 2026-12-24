@@ -2044,7 +2044,36 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     });
 
+    const weeklyDates: string[] = [];
+    let wkCursor = Date.parse('2021-12-20T05:00:00Z');
+    while (weeklyDates.length < 262) {
+      weeklyDates.push(new Date(wkCursor).toISOString().slice(0, 10));
+      wkCursor += 7 * 86_400_000;
+    }
+
+    const buildWeeklyTrendPayload = () => ({
+      dates: weeklyDates,
+      interval: '1wk',
+      series: specs.map((sp, idx) => ({
+        ticker: sp.ticker,
+        label: sp.label,
+        colorHex: sp.colorHex,
+        sectorCode: sp.sectorCode,
+        closes: weeklyDates.map((_, i) => Number(((60 + idx * 12) * Math.pow(1 + sp.growth * 3, i)).toFixed(2))),
+        dollarVolumes: weeklyDates.map((_, i) => Math.round(sp.vol * 5 * (1 + ((i % 4) - 1.5) * 0.03))),
+        sharePct5d: weeklyDates.map(() => Number(((sp.vol / totalDailyVol) * 100).toFixed(2))),
+      })),
+      benchmark: {
+        ticker: 'SPY',
+        label: 'S&P 500',
+        closes: weeklyDates.map((_, i) => Number((470 * Math.pow(1.002, i)).toFixed(2))),
+      },
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    });
+
     let perReadyFlag = false;
+    let longSpanFetchCount = 0;
 
     // Only intercept SSR HTML if local D1 already holds a cached initialSectorTrend,
     // avoiding synthetic-response loopback HMR warnings when local D1 is clean.
@@ -2118,13 +2147,22 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         }),
       }),
     );
-    await page.route('**/api/sector-trend', (route) =>
-      route.fulfill({
+    await page.route('**/api/sector-trend*', (route) => {
+      const reqUrl = new URL(route.request().url());
+      if (reqUrl.searchParams.get('span') === '5y') {
+        longSpanFetchCount += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(buildWeeklyTrendPayload()),
+        });
+      }
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(buildTrendPayload(perReadyFlag)),
-      }),
-    );
+      });
+    });
 
     await page.goto('/');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
@@ -2136,11 +2174,15 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(trendSection.locator('[data-trend-range="3m"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(trendSection.locator('[data-trend-metric="per"]')).toHaveCount(0);
 
-    // Default visible sector lines count is 3~4 and 9 toggle cells exist
+    // Layered 9-sector view: 3~4 foreground highlighted lines + remaining thin background lines = 9 total, and 9 toggle cells exist
     const initialLineCount = await trendSection.locator('[data-trend-line]').count();
+    const initialBgLineCount = await trendSection.locator('[data-trend-bg-line]').count();
     expect(initialLineCount).toBeGreaterThanOrEqual(3);
     expect(initialLineCount).toBeLessThanOrEqual(4);
+    expect(initialLineCount + initialBgLineCount).toBe(9);
     await expect(trendSection.locator('[data-trend-toggle]')).toHaveCount(9);
+    await expect(trendSection.locator('[data-trend-yaxis="left"]').first()).toBeVisible();
+    await expect(trendSection.locator('[data-trend-yaxis="right"]').first()).toBeVisible();
 
     // Verify responsive geometry across Desktop (>= 1024px) & Mobile (< 1024px)
     const viewport = page.viewportSize()!;
@@ -2208,7 +2250,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await page.setViewportSize(viewport);
     }
 
-    // Switch metric to '자금 비중': S&P 500 benchmark hides, readout includes KRW daily volume in parentheses
+    // Switch metric to '거래대금 비중': S&P 500 benchmark hides, readout includes KRW daily volume in parentheses
     await trendSection.locator('[data-trend-metric="flow_share"]').click();
     await expect(trendSection.locator('[data-trend-metric="flow_share"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(trendSection.locator('[data-trend-benchmark="SPY"]')).toHaveCount(0);
@@ -2239,13 +2281,23 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       expect(tappedReadoutText).toContain('조)');
     }
 
-    // Switch back to '수익률' and test period tabs (1개월, 6개월, 1년)
+    // Switch back to '수익률' and test period tabs (1개월, 1년, 5년, 3년)
     await trendSection.locator('[data-trend-metric="return"]').click();
     const range3mText = (await page.getByTestId('trend-date-range').textContent()) ?? '';
     await trendSection.locator('[data-trend-range="1y"]').click();
     await expect(trendSection.locator('[data-trend-range="1y"]')).toHaveAttribute('aria-pressed', 'true');
     const range1yText = (await page.getByTestId('trend-date-range').textContent()) ?? '';
     expect(range1yText).not.toBe(range3mText);
+    await trendSection.locator('[data-trend-range="5y"]').click();
+    await expect(trendSection.locator('[data-trend-range="5y"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('trend-date-range')).toContainText('21.12.20~');
+    expect(longSpanFetchCount).toBe(1);
+    await trendSection.locator('[data-trend-range="3y"]').click();
+    await expect(trendSection.locator('[data-trend-range="3y"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(longSpanFetchCount).toBe(1);
+    await trendSection.locator('[data-trend-metric="flow_share"]').click();
+    await expect(page.getByTestId('trend-readout')).toContainText('주간');
+    await trendSection.locator('[data-trend-metric="return"]').click();
     await trendSection.locator('[data-trend-range="1m"]').click();
     await expect(trendSection.locator('[data-trend-range="1m"]')).toHaveAttribute('aria-pressed', 'true');
 

@@ -6,7 +6,9 @@ import {
   SECTOR_FLOW_SPECS,
 } from './sector-flow-shared.js';
 
-export type SectorTrendRange = '1m' | '3m' | '6m' | '1y';
+export type SectorTrendRange = '1m' | '3m' | '1y' | '3y' | '5y';
+export type SectorTrendSpan = '1y' | '5y';
+export type SectorTrendInterval = '1d' | '1wk';
 export type SectorTrendMetric = 'return' | 'flow_share' | 'per';
 
 export const SECTOR_TREND_MAX_VISIBLE = 5;
@@ -16,9 +18,22 @@ export const SECTOR_TREND_CACHE_TTL_MS = 15 * 60 * 1000;
 export const SECTOR_TREND_RANGE_DAYS: Readonly<Record<SectorTrendRange, number>> = {
   '1m': 22,
   '3m': 63,
-  '6m': 126,
   '1y': 252,
+  '3y': 756,
+  '5y': 1260,
 };
+
+export const SECTOR_TREND_RANGE_WEEKS: Readonly<Record<SectorTrendRange, number>> = {
+  '1m': 5,
+  '3m': 14,
+  '1y': 53,
+  '3y': 157,
+  '5y': 262,
+};
+
+export function isLongTrendRange(range: SectorTrendRange): boolean {
+  return range === '3y' || range === '5y';
+}
 
 export const SECTOR_TREND_RANGE_OPTIONS: ReadonlyArray<{
   value: SectorTrendRange;
@@ -27,8 +42,9 @@ export const SECTOR_TREND_RANGE_OPTIONS: ReadonlyArray<{
 }> = [
   { value: '1m', label: '1개월', tradingDays: 22 },
   { value: '3m', label: '3개월', tradingDays: 63 },
-  { value: '6m', label: '6개월', tradingDays: 126 },
   { value: '1y', label: '1년', tradingDays: 252 },
+  { value: '3y', label: '3년', tradingDays: 756 },
+  { value: '5y', label: '5년', tradingDays: 1260 },
 ];
 
 export interface SectorTrendSeries {
@@ -64,6 +80,7 @@ export interface SectorTrendSnapshot {
   dates: string[];
   series: SectorTrendSeries[];
   benchmark: SectorTrendBenchmark | null;
+  interval?: SectorTrendInterval;
   perHistory?: SectorPerHistorySeries;
   fetchedAt: string;
   stale: boolean;
@@ -197,6 +214,14 @@ function normalizeReturns(closes: readonly number[]): Array<number | null> {
   });
 }
 
+function formatTrendRangeHeader(startDate: string, endDate: string): string {
+  if (startDate === endDate) return formatTrendDateShort(startDate, false);
+  if (startDate.slice(0, 4) !== endDate.slice(0, 4)) {
+    return `${formatTrendDateShort(startDate, true)}~${formatTrendDateShort(endDate, true)}`;
+  }
+  return formatTradingDateRange(startDate, endDate);
+}
+
 export function sliceTrendWindow(
   snapshot: SectorTrendSnapshot | null,
   range: SectorTrendRange,
@@ -266,7 +291,7 @@ export function sliceTrendWindow(
       range,
       dates,
       dateRangeDisplay:
-        dates.length > 0 ? formatTradingDateRange(dates[0]!, dates[dates.length - 1]!) : '',
+        dates.length > 0 ? formatTrendRangeHeader(dates[0]!, dates[dates.length - 1]!) : '',
       lines,
       benchmarkValues: null,
       benchmarkLatest: null,
@@ -285,7 +310,11 @@ export function sliceTrendWindow(
     };
   }
 
-  const startIdx = Math.max(0, snapshot.dates.length - days);
+  const pointCount =
+    snapshot.interval === '1wk'
+      ? (SECTOR_TREND_RANGE_WEEKS[range] ?? 157)
+      : days;
+  const startIdx = Math.max(0, snapshot.dates.length - pointCount);
   const dates = snapshot.dates.slice(startIdx);
   const specOrder = new Map(SECTOR_FLOW_SPECS.map((s, idx) => [s.ticker, idx]));
   const orderedSeries = [...snapshot.series].sort(
@@ -327,7 +356,7 @@ export function sliceTrendWindow(
     range,
     dates,
     dateRangeDisplay:
-      dates.length > 0 ? formatTradingDateRange(dates[0]!, dates[dates.length - 1]!) : '',
+      dates.length > 0 ? formatTrendRangeHeader(dates[0]!, dates[dates.length - 1]!) : '',
     lines,
     benchmarkValues,
     benchmarkLatest: benchmarkValues ? findLastNonNull(benchmarkValues) : null,
@@ -410,11 +439,11 @@ export function toggleVisibleTrendTicker(
   return [...current.slice(0, dropIdx), ...current.slice(dropIdx + 1), ticker];
 }
 
-export function formatTrendDateShort(isoDate: string): string {
+export function formatTrendDateShort(isoDate: string, includeYear = false): string {
   if (typeof isoDate !== 'string') return '';
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
-  return `${parts[1]}.${parts[2]}`;
+  return includeYear ? `${parts[0]!.slice(2)}.${parts[1]}.${parts[2]}` : `${parts[1]}.${parts[2]}`;
 }
 
 export function formatTrendAxisTick(val: number, metric: SectorTrendMetric): string {
@@ -492,24 +521,26 @@ function buildSegmentedPath(
 export function computeTrendChartGeometry(params: {
   windowData: SlicedTrendWindow;
   visibleTickers: readonly string[];
+  backgroundTickers?: readonly string[];
   width: number;
   height: number;
 }): TrendChartGeometry | null {
-  const { windowData, visibleTickers, width, height } = params;
+  const { windowData, visibleTickers, backgroundTickers, width, height } = params;
   const n = windowData.dates.length;
   if (n < 2) return null;
 
   const safeW = Math.max(240, Math.round(width));
   const safeH = Math.max(160, Math.round(height));
-  const padLeft = 6;
-  const padRight = safeW < 420 ? 44 : 50;
+  const axisPad = safeW < 420 ? 40 : 46;
+  const padLeft = axisPad;
+  const padRight = axisPad;
   const padTop = 12;
   const padBottom = 24;
   const plotWidth = Math.max(120, safeW - padLeft - padRight);
   const plotHeight = Math.max(96, safeH - padTop - padBottom);
 
-  const visibleSet = new Set(visibleTickers);
-  const activeLines = windowData.lines.filter((l) => visibleSet.has(l.ticker));
+  const plottedSet = new Set([...visibleTickers, ...(backgroundTickers ?? [])]);
+  const activeLines = windowData.lines.filter((l) => plottedSet.has(l.ticker));
 
   let rawMin = Infinity;
   let rawMax = -Infinity;
@@ -585,7 +616,7 @@ export function computeTrendChartGeometry(params: {
   const formatXDate = (iso: string) => {
     const parts = iso.split('-');
     if (parts.length !== 3) return iso;
-    return spanYears && windowData.range === '1y' && n > 65
+    return spanYears && (windowData.range === '1y' || windowData.range === '3y' || windowData.range === '5y') && n > 65
       ? `${parts[0]!.slice(2)}.${parts[1]}`
       : `${parts[1]}.${parts[2]}`;
   };

@@ -6,8 +6,9 @@ import {
   type DbClient,
 } from '../../lib/db.js';
 import { loadSectorTrend } from '../../lib/sector-trend.js';
+import type { SectorTrendSpan } from '../../lib/sector-trend-shared.js';
 
-export const GET: APIRoute = async ({ locals }) => {
+export const GET: APIRoute = async ({ locals, url }) => {
   let db: DbClient | null;
   try {
     db = getDbFromLocals(locals);
@@ -18,10 +19,12 @@ export const GET: APIRoute = async ({ locals }) => {
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
   });
+  const span: SectorTrendSpan = url?.searchParams.get('span') === '5y' ? '5y' : '1y';
 
   let snapshot: Awaited<ReturnType<typeof loadSectorTrend>>;
   try {
     snapshot = await loadSectorTrend(db, {
+      span,
       ctx: locals.runtime?.ctx,
     });
   } catch (error) {

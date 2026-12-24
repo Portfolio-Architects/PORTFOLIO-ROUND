@@ -135,7 +135,7 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
     expect(withZeroDay[1]![4]).toBe(62.5);
   });
 
-  it('parses Yahoo 1Y bars, recovers null latest bar, rejects 200 error payloads, and aligns 9 ETFs + SPY across 1m/3m/6m/1y windows', () => {
+  it('parses Yahoo 1Y daily & 5Y weekly bars, merges duplicate mid-week trailing bar, and slices 1m/3m/1y/3y/5y windows', () => {
     const timestamps = buildTradingTimestamps(260);
     const errorPayload = {
       chart: { result: null, error: { code: 'Not Found', description: 'bad ticker' } },
@@ -196,11 +196,10 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
     expect(xle.closes[200]).toBe(xle.closes[199]);
     expect(xle.dollarVolumes[200]).toBe(0);
 
-    // Slice windows: 1m (22), 3m (63), 6m (126), 1y (252)
+    // Slice daily windows: 1m (22), 3m (63), 1y (252)
     for (const [range, expectedLen] of [
       ['1m', 22],
       ['3m', 63],
-      ['6m', 126],
       ['1y', 252],
     ] as const) {
       const win = sliceTrendWindow(snapshot, range, 'return');
@@ -218,6 +217,51 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
       const xleLine = win.lines.find((l) => l.ticker === 'XLE')!;
       expect(xleLine.latestValue!).toBeLessThan(0);
     }
+
+    // Weekly 5Y bars: Yahoo trailing mid-week duplicate bar merges into current week, preserving weekly volume
+    const weeklyTs: number[] = [];
+    let wkCursor = Date.parse('2021-12-20T05:00:00Z');
+    for (let i = 0; i < 262; i += 1) {
+      weeklyTs.push(Math.floor(wkCursor / 1000));
+      wkCursor += 7 * 86_400_000;
+    }
+    const lastMonSec = weeklyTs[weeklyTs.length - 1]!;
+    weeklyTs.push(lastMonSec + 2 * 86_400 + 16 * 3600); // Wednesday trailing bar in same week
+    const weeklyPayload = buildYahooTrendPayload({
+      timestamps: weeklyTs,
+      startClose: 100,
+      dailyGrowth: 0.003,
+      baseVolume: 20_000_000,
+    });
+    // Simulate smaller 1-day volume on the duplicate trailing bar
+    weeklyPayload.chart.result[0]!.indicators.quote[0]!.volume[weeklyTs.length - 1] = 4_000_000;
+    const weeklyParsed = parseYahooTrendBars(weeklyPayload, '1wk')!;
+    expect(weeklyParsed).toHaveLength(262);
+    expect(weeklyParsed[261]!.dollarVolume).toBeGreaterThan(weeklyParsed[261]!.close * 10_000_000);
+
+    const weeklyMap = new Map(ALL_SECTOR_TICKERS.map((t) => [t, weeklyParsed]));
+    const weeklySnap = alignSectorTrendSeries({
+      sectorBarsByTicker: weeklyMap,
+      benchmarkBars: weeklyParsed,
+      fetchedAt: '2026-12-23T00:00:00.000Z',
+      stale: false,
+      interval: '1wk',
+      maxDates: 270,
+      shareWindow: 1,
+    });
+    expect(weeklySnap.interval).toBe('1wk');
+    const win3y = sliceTrendWindow(weeklySnap, '3y', 'return');
+    const win5y = sliceTrendWindow(weeklySnap, '5y', 'return');
+    expect(win3y.dates).toHaveLength(157);
+    expect(win5y.dates).toHaveLength(262);
+    expect(win5y.dateRangeDisplay).toMatch(/^21\.12\.20~26\./);
+    const geom5y = computeTrendChartGeometry({
+      windowData: win5y,
+      visibleTickers: ['XLK', 'XLF'],
+      width: 560,
+      height: 280,
+    });
+    expect(geom5y!.xTicks[0]!.label).toBe('21.12');
 
     // Default visible selection & max-5 toggle cap
     const retWin = sliceTrendWindow(snapshot, '3m', 'return');
@@ -254,6 +298,28 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
     expect(Object.keys(geom!.seriesPaths)).toHaveLength(defaultRet.length);
     expect(geom!.yTicks.length).toBeGreaterThanOrEqual(3);
     expect(geom!.xTicks.length).toBeGreaterThanOrEqual(4);
+    expect(geom!.padLeft).toBe(46);
+    expect(geom!.padRight).toBe(46);
+
+    const mobileGeom = computeTrendChartGeometry({
+      windowData: retWin,
+      visibleTickers: defaultRet,
+      width: 340,
+      height: 224,
+    });
+    expect(mobileGeom!.padLeft).toBe(40);
+    expect(mobileGeom!.padRight).toBe(40);
+
+    // Layered 9-sector view: passing backgroundTickers plots all 9 lines cleanly
+    const bgTickers = ALL_SECTOR_TICKERS.filter((t) => !defaultRet.includes(t));
+    const layeredGeom = computeTrendChartGeometry({
+      windowData: retWin,
+      visibleTickers: defaultRet,
+      backgroundTickers: bgTickers,
+      width: 560,
+      height: 280,
+    });
+    expect(Object.keys(layeredGeom!.seriesPaths)).toHaveLength(9);
 
     const shareGeom = computeTrendChartGeometry({
       windowData: shareWin,
@@ -551,12 +617,32 @@ describe('Sector Trend 1Y series, 5d rolling share, PER history accumulation, an
 
       const okRes = await sectorTrendGet({
         locals: { runtime: { env: { DB: db } } },
+        url: new URL('https://roundfolio.net/api/sector-trend'),
       } as unknown as Parameters<typeof sectorTrendGet>[0]);
       expect(okRes.status).toBe(200);
       expect(okRes.headers.get('Cache-Control')).toContain('s-maxage=600');
       const okJson = (await okRes.json()) as { series: unknown[]; benchmark: { ticker: string } };
       expect(okJson.series).toHaveLength(9);
       expect(okJson.benchmark.ticker).toBe('SPY');
+
+      // /api/sector-trend?span=5y serves separate sector_trend_5y_v1 weekly cache cleanly
+      await db
+        .prepare(
+          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
+           VALUES ('sector_trend_5y_v1', ?, ?)
+           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
+        )
+        .bind(JSON.stringify({ ...live, interval: '1wk', fetchedAt: nowIso, stale: false }), nowIso)
+        .run();
+      const longRes = await sectorTrendGet({
+        locals: { runtime: { env: { DB: db } } },
+        url: new URL('https://roundfolio.net/api/sector-trend?span=5y'),
+      } as unknown as Parameters<typeof sectorTrendGet>[0]);
+      expect(longRes.status).toBe(200);
+      expect(longRes.headers.get('Cache-Control')).toContain('s-maxage=600');
+      const longJson = (await longRes.json()) as { interval?: string; series: unknown[] };
+      expect(longJson.interval).toBe('1wk');
+      expect(longJson.series).toHaveLength(9);
 
       // Stale partial cache (missing SPY) enforces 60s partial cooldown
       const partialFetch = vi.fn<typeof fetch>(async (input) => {

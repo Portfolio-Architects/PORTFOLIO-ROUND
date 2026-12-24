@@ -102,7 +102,7 @@ export function SectorHoldingsLegend({
               }}
               onFocus={() => onSetHoveredHoldingTicker(row.ticker, 'focus')}
               onBlur={() => onSetHoveredHoldingTicker(null, 'focus')}
-              className={`round-hairline-cell group flex w-full cursor-pointer flex-col gap-1.5 px-1 py-1.5 text-left transition-opacity duration-150 @[540px]:py-2 @[590px]:px-1.5 ${
+              className={`round-hairline-cell group flex w-full cursor-pointer flex-col gap-1.5 px-1 py-1.5 text-left transition-opacity duration-150 @[590px]:px-1.5 ${
                 isSelected ? 'bg-[var(--surface-content)]' : ''
               } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
             >

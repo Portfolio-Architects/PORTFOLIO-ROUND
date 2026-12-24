@@ -594,7 +594,7 @@ export function SignatureDonutSummary({
   return (
     <>
       {/* Row 3: Unified Fixed-Height KPI & Active Sector Detail Block (hairline-framed, locked h-[72px] for zero layout shift) */}
-      <div className="mt-6 border-t border-[var(--border-hairline)] py-5">
+      <div className="mt-4 border-t border-[var(--border-hairline)] py-3.5">
         <div
           data-testid="sector-flow-kpi"
           aria-live="polite"
