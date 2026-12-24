@@ -11,15 +11,9 @@ import {
   directionStrokeColor,
   findSectorFlowExtremes,
   findSectorPeExtremes,
-  formatBubbleSectorLabel,
-  formatValuationBubbleSubLabel,
   MARKET_PERIOD_OPTIONS,
-  resolveSectorBubbleTone,
-  resolveValuationBubbleTone,
   resolveVolumeActivityLabel,
-  toneCssVars,
   valuationStrokeColor,
-  type SectorBubbleToneLevel,
 } from '../lib/sector-bubble-layout.js';
 import {
   formatKrwVolumeParts,
@@ -29,8 +23,13 @@ import {
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
 } from '../lib/sector-flow-shared.js';
+import { SectorFlowBubbles } from './SectorFlowBubbles.tsx';
+import { SectorHoldingsBubbles } from './SectorHoldingsBubbles.tsx';
+import { SectorHoldingsLegend } from './SectorHoldingsLegend.tsx';
+import { SectorHoldingsSummary } from './SectorHoldingsSummary.tsx';
 import { SignatureDonutLegend } from './SignatureDonutLegend.tsx';
 import { SignatureDonutSummary } from './SignatureDonutSummary.tsx';
+import { useSectorHoldingsDrilldown } from './useSectorHoldingsDrilldown.js';
 
 interface SignatureDonutProps {
   sectors?: SectorRecord[];
@@ -39,8 +38,12 @@ interface SignatureDonutProps {
   reportCountBySector: Map<SectorCode, number>;
   selectedSector: SectorCode | null;
   onSelectSector: (sector: SectorCode | null) => void;
+  selectedDrilledTicker?: string | null;
+  onSelectDrilledTicker?: (ticker: string | null) => void;
+  onHoverSectorTicker?: (ticker: string | null) => void;
   title: string;
   enableMap?: boolean;
+  enableCompanyPages?: boolean;
   refreshIntervalMs?: number;
   initialPeriod?: SectorFlowPeriod;
   fromSharedHome?: boolean;
@@ -55,8 +58,12 @@ export function SignatureDonut({
   reportCountBySector,
   selectedSector,
   onSelectSector,
+  selectedDrilledTicker = null,
+  onSelectDrilledTicker,
+  onHoverSectorTicker,
   title,
   enableMap = false,
+  enableCompanyPages = true,
   refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
   initialPeriod = '1d',
   fromSharedHome = false,
@@ -65,12 +72,33 @@ export function SignatureDonut({
   const [marketPeriod, setMarketPeriod] = useState<SectorFlowPeriod>(initialPeriod);
   const [viewMode, setViewMode] = useState<'flow' | 'per'>('flow');
   const [hoveredTicker, setHoveredTicker] = useState<string | null>(null);
-  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(() => {
+    if (!selectedSector) return null;
+    if (selectedDrilledTicker) {
+      const exact = SECTOR_FLOW_SPECS.find(
+        (s) => s.ticker === selectedDrilledTicker && s.sectorCode === selectedSector,
+      );
+      if (exact) return exact.ticker;
+    }
+    return SECTOR_FLOW_SPECS.find((s) => s.sectorCode === selectedSector)?.ticker ?? null;
+  });
   const [sectorFlow, setSectorFlow] = useState<SectorFlowSnapshot | null>(initialSectorFlow);
   const [usdKrwRate, setUsdKrwRate] = useState<number | null>(
     initialUsdKrwRate && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 0
       ? initialUsdKrwRate
       : null,
+  );
+
+  // Mirror sector hover to sibling market board charts
+  useEffect(() => {
+    onHoverSectorTicker?.(hoveredTicker);
+  }, [hoveredTicker, onHoverSectorTicker]);
+
+  useEffect(
+    () => () => {
+      onHoverSectorTicker?.(null);
+    },
+    [onHoverSectorTicker],
   );
 
   // Stay synced with live USD/KRW rate broadcast by MarketPulseStrip
@@ -107,11 +135,20 @@ export function SignatureDonut({
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Keep local ticker highlight synced when external reset clears selectedSector
+  // Keep local ticker highlight synced when external reset or popstate updates selectedSector / drilledTicker
   useEffect(() => {
     if (!selectedSector) {
       setSelectedTicker(null);
       return;
+    }
+    if (selectedDrilledTicker) {
+      const exact = SECTOR_FLOW_SPECS.find(
+        (s) => s.ticker === selectedDrilledTicker && s.sectorCode === selectedSector,
+      );
+      if (exact) {
+        setSelectedTicker(exact.ticker);
+        return;
+      }
     }
     setSelectedTicker((prev) => {
       if (prev) {
@@ -120,7 +157,7 @@ export function SignatureDonut({
       }
       return SECTOR_FLOW_SPECS.find((s) => s.sectorCode === selectedSector)?.ticker ?? null;
     });
-  }, [selectedSector]);
+  }, [selectedSector, selectedDrilledTicker]);
 
   const fetchLatestFlow = useCallback(async () => {
     if (inFlightRef.current || !mountedRef.current) return;
@@ -237,6 +274,23 @@ export function SignatureDonut({
   const activeRow = activeTicker
     ? rankedRows.find((r) => r.ticker === activeTicker) ?? null
     : null;
+  const drilledRow = selectedTicker
+    ? rankedRows.find((r) => r.ticker === selectedTicker) ?? null
+    : null;
+
+  const handleExitDrilldown = useCallback(() => {
+    setHoveredTicker(null);
+    setSelectedTicker(null);
+    onSelectDrilledTicker?.(null);
+    onSelectSector(null);
+  }, [onSelectDrilledTicker, onSelectSector]);
+
+  const drilldown = useSectorHoldingsDrilldown({
+    drilledSectorTicker: selectedTicker,
+    marketPeriod,
+    viewMode,
+    onExitDrilldown: handleExitDrilldown,
+  });
 
   // Deterministic circular-frame bubble packing (dollar volume in flow mode, mild PER scale in PER mode)
   const bubbleLayout = useMemo(() => {
@@ -261,34 +315,54 @@ export function SignatureDonut({
   }, [hasLiveFlow, hasValuation, isPerMode, primaryValuationAvg, rankedRows]);
 
   const ringCirc = 2 * Math.PI * BUBBLE_FOCUS_RING_RADIUS;
+  const activeHolding = drilledRow ? drilldown.activeHoldingRow : null;
+  const activeHoldingPe =
+    activeHolding?.valuation?.trailingPe ?? activeHolding?.valuation?.forwardPe ?? null;
   const activePrimaryPe =
     activeRow?.valuation?.trailingPe ?? activeRow?.valuation?.forwardPe ?? null;
-  const activeSharePct = isPerMode
-    ? activePrimaryPe !== null && maxPrimaryPe > 0
-      ? Math.max(0, Math.min(100, (activePrimaryPe / maxPrimaryPe) * 100))
-      : 0
-    : activeRow?.metrics
-      ? Math.max(0, Math.min(100, activeRow.metrics.sharePct))
-      : 0;
+
+  const activeSharePct = activeHolding
+    ? isPerMode
+      ? activeHoldingPe !== null && drilldown.holdingMaxPrimaryPe > 0
+        ? Math.max(0, Math.min(100, (activeHoldingPe / drilldown.holdingMaxPrimaryPe) * 100))
+        : 0
+      : Math.max(0, Math.min(100, activeHolding.marketCapSharePct))
+    : isPerMode
+      ? activePrimaryPe !== null && maxPrimaryPe > 0
+        ? Math.max(0, Math.min(100, (activePrimaryPe / maxPrimaryPe) * 100))
+        : 0
+      : activeRow?.metrics
+        ? Math.max(0, Math.min(100, activeRow.metrics.sharePct))
+        : 0;
   const focusRingArcLen = (activeSharePct / 100) * ringCirc;
-  const focusRingColor = isPerMode
-    ? valuationStrokeColor(activePrimaryPe, primaryValuationAvg)
-    : activeRow?.metrics
-      ? directionStrokeColor(activeRow.metrics.direction)
-      : 'var(--brand-coral)';
-  const showFocusRing = isPerMode
-    ? Boolean(activeRow && activePrimaryPe !== null && maxPrimaryPe > 0)
-    : Boolean(activeRow && activeRow.metrics);
+  const focusRingColor = activeHolding
+    ? isPerMode
+      ? valuationStrokeColor(activeHoldingPe, drilldown.primaryHoldingValuationAvg)
+      : activeHolding.metrics
+        ? directionStrokeColor(activeHolding.metrics.direction)
+        : 'var(--brand-coral)'
+    : isPerMode
+      ? valuationStrokeColor(activePrimaryPe, primaryValuationAvg)
+      : activeRow?.metrics
+        ? directionStrokeColor(activeRow.metrics.direction)
+        : 'var(--brand-coral)';
+  const showFocusRing = activeHolding
+    ? isPerMode
+      ? Boolean(activeHoldingPe !== null && drilldown.holdingMaxPrimaryPe > 0)
+      : Boolean(activeHolding.marketCapSharePct > 0)
+    : isPerMode
+      ? Boolean(activeRow && activePrimaryPe !== null && maxPrimaryPe > 0)
+      : Boolean(activeRow && activeRow.metrics);
 
   const handleToggleRow = (ticker: string, sectorCode: SectorCode) => {
     onShareEngage?.('select_sector');
     setHoveredTicker(null);
     if (selectedTicker === ticker) {
-      setSelectedTicker(null);
-      onSelectSector(null);
+      handleExitDrilldown();
       return;
     }
     setSelectedTicker(ticker);
+    onSelectDrilledTicker?.(ticker);
     onSelectSector(sectorCode);
   };
 
@@ -300,20 +374,50 @@ export function SignatureDonut({
   const activeVol = activeRow?.metrics
     ? formatVolumeForDisplay(activeRow.metrics.dollarVolume, activeRow.metrics.dollarVolumeDisplay)
     : null;
+  const drilledVol = drilledRow?.metrics
+    ? formatVolumeForDisplay(drilledRow.metrics.dollarVolume, drilledRow.metrics.dollarVolumeDisplay)
+    : null;
+  const activeDateRangeDisplay = drilledRow
+    ? isPerMode
+      ? drilldown.snapshot?.summary['1d']?.dateRangeDisplay ?? valuationSummary?.asOfDisplay
+      : drilldown.snapshot?.summary[marketPeriod]?.dateRangeDisplay ??
+        periodSummary?.dateRangeDisplay
+    : isPerMode
+      ? valuationSummary?.asOfDisplay
+      : periodSummary?.dateRangeDisplay;
 
   return (
     <section
-      aria-label="시장 섹터 거래대금 버블 맵"
+      aria-label={
+        drilledRow
+          ? `${drilledRow.label} 대표종목 히트맵 버블 맵`
+          : '시장 섹터 거래대금 버블 맵'
+      }
       data-testid="signature-donut"
+      data-drilldown-sector={drilledRow?.ticker ?? ''}
       className="@container"
     >
       {/* Row 1: Editorial Serif Title + Active US Trading Date Range (Left) | Editorial Underline Period Tabs (Right) */}
       <div className="mb-5 border-b border-[var(--border-strong)] pb-3.5 @[480px]:mb-6">
+        {drilledRow && (
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="sector-drilldown-back"
+              aria-label="전체 섹터 맵으로 돌아가기"
+              onClick={handleExitDrilldown}
+              className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-semibold leading-none text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
+            >
+              <span aria-hidden="true">←</span>
+              <span>전체 섹터</span>
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-col gap-0.5 @[400px]:flex-row @[400px]:items-baseline @[400px]:gap-2.5">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h2 className="font-editorial-serif truncate text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
-                {title}
+                {drilledRow ? `${drilledRow.label} 대표종목` : title}
               </h2>
               {!selectedSector && enableMap && (
                 <a
@@ -324,24 +428,15 @@ export function SignatureDonut({
                 </a>
               )}
             </div>
-            {isPerMode
-              ? valuationSummary?.asOfDisplay && (
-                  <span
-                    data-testid="donut-period-range"
-                    className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
-                  >
-                    <span className="tabular-num">{valuationSummary.asOfDisplay}</span> 기준
-                  </span>
-                )
-              : periodSummary?.dateRangeDisplay && (
-                  <span
-                    data-testid="donut-period-range"
-                    className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
-                  >
-                    <span className="tabular-num">{periodSummary.dateRangeDisplay}</span>
-                    {marketPeriod === '1d' ? ' 기준' : ''}
-                  </span>
-                )}
+            {activeDateRangeDisplay && (
+              <span
+                data-testid="donut-period-range"
+                className="text-[11px] font-medium leading-[1.3] text-[var(--ink-muted)]"
+              >
+                <span className="tabular-num">{activeDateRangeDisplay}</span>
+                {isPerMode || marketPeriod === '1d' ? ' 기준' : ''}
+              </span>
+            )}
           </div>
 
           <div
@@ -351,7 +446,10 @@ export function SignatureDonut({
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
               const active = !isPerMode && marketPeriod === opt.value;
-              const optRange = sectorFlow?.summary[opt.value]?.dateRangeDisplay;
+              const optRange =
+                (drilledRow
+                  ? drilldown.snapshot?.summary[opt.value]?.dateRangeDisplay
+                  : undefined) ?? sectorFlow?.summary[opt.value]?.dateRangeDisplay;
               const optTooltip = optRange
                 ? `${opt.tooltip} (${optRange})`
                 : opt.tooltip;
@@ -387,8 +485,16 @@ export function SignatureDonut({
             <button
               type="button"
               data-view-btn="per"
-              title="9개 미국 섹터 ETF TTM·FWD PER 비교"
-              aria-label="9개 미국 섹터 ETF TTM·FWD PER 비교"
+              title={
+                drilledRow
+                  ? `${drilledRow.label} 대표종목 TTM·FWD PER 비교`
+                  : '9개 미국 섹터 ETF TTM·FWD PER 비교'
+              }
+              aria-label={
+                drilledRow
+                  ? `${drilledRow.label} 대표종목 TTM·FWD PER 비교`
+                  : '9개 미국 섹터 ETF TTM·FWD PER 비교'
+              }
               aria-pressed={isPerMode}
               onClick={() => {
                 if (!isPerMode) onShareEngage?.('switch_per');
@@ -413,7 +519,11 @@ export function SignatureDonut({
             viewBox={`12 12 ${BUBBLE_LENS_SIZE - 24} ${BUBBLE_LENS_SIZE - 24}`}
             className="h-full w-full overflow-visible"
             role="group"
-            aria-label="9개 미국 섹터 ETF 거래대금 및 수익률 원형 버블 맵"
+            aria-label={
+              drilledRow
+                ? `${drilledRow.label} 대표종목 시가총액 및 수익률 원형 버블 맵`
+                : '9개 미국 섹터 ETF 거래대금 및 수익률 원형 버블 맵'
+            }
           >
             {/* Soft warm circular backdrop */}
             <circle
@@ -452,247 +562,124 @@ export function SignatureDonut({
               />
             </g>
 
-            {/* 9 Area-Proportional Sector Bubbles */}
-            {rankedRows.map((row) => {
-              const node = bubbleLayout.get(row.ticker);
-              if (!node) return null;
-
-              const isSelected = selectedTicker === row.ticker;
-              const isHovered = hoveredTicker === row.ticker;
-              const isFocused = isSelected || isHovered;
-              const isDimmed = activeTicker !== null && !isFocused;
-
-              const rowPrimaryPe =
-                row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null;
-              const rowPrimaryPeDisplay =
-                row.valuation?.trailingPeDisplay ?? row.valuation?.forwardPeDisplay ?? '--';
-              const rowSubPeLabel =
-                row.valuation?.trailingPe !== null && row.valuation?.trailingPe !== undefined
-                  ? formatValuationBubbleSubLabel(row.valuation?.forwardPe)
-                  : row.valuation?.forwardPe !== null && row.valuation?.forwardPe !== undefined
-                    ? 'FWD'
-                    : null;
-
-              const hasBubbleData = isPerMode ? hasValuation : hasLiveFlow;
-              const tone: SectorBubbleToneLevel = isPerMode
-                ? hasValuation
-                  ? resolveValuationBubbleTone(rowPrimaryPe, primaryValuationAvg)
-                  : 'flat'
-                : hasLiveFlow && row.metrics
-                  ? resolveSectorBubbleTone(row.metrics.returnPct, row.metrics.direction)
-                  : 'flat';
-              const colors = toneCssVars(tone);
-              const bubbleVol = row.metrics
-                ? formatVolumeForDisplay(row.metrics.dollarVolume, row.metrics.dollarVolumeDisplay)
-                : null;
-              const displayLabel = formatBubbleSectorLabel(row.label, node.r);
-              const mainLineText = isPerMode
-                ? rowPrimaryPeDisplay
-                : row.metrics
-                  ? row.metrics.returnDisplay
-                  : '--';
-              const subLineText = isPerMode ? rowSubPeLabel : bubbleVol?.text ?? null;
-              const showSubLine = isPerMode
-                ? Boolean(hasValuation && subLineText && node.r >= 30)
-                : Boolean(hasLiveFlow && subLineText && node.r >= 38);
-              const nameFontSize =
-                node.r >= 46 ? 12 : node.r >= 38 ? 11 : node.r >= 33 ? 10.6 : 10.2;
-              const retFontSize =
-                node.r >= 46 ? 14.4 : node.r >= 38 ? 13.2 : node.r >= 33 ? 12.2 : 11.4;
-              const subFontSize = node.r >= 46 ? 10.6 : node.r >= 38 ? 9.8 : 9.2;
-              const nameY = showSubLine ? (node.r >= 35 ? -15 : -13.5) : -7.5;
-              const subY = node.r >= 35 ? 16.5 : 14.5;
-
-              const peSummaryParts: string[] = [];
-              if (row.valuation?.trailingPeDisplay) {
-                peSummaryParts.push(`TTM PER ${row.valuation.trailingPeDisplay}`);
-              }
-              if (row.valuation?.forwardPeDisplay) {
-                peSummaryParts.push(`FWD PER ${row.valuation.forwardPeDisplay}`);
-              }
-              const peSummaryText = peSummaryParts.join(', ');
-
-              const ariaText = isPerMode
-                ? `${row.label} ${row.ticker} (${row.topHoldings}) ${peSummaryText || 'PER 정보 없음'} 필터링`
-                : `${row.label} ${row.ticker} (${row.topHoldings}) 거래대금 ${
-                    row.metrics
-                      ? usdKrwRate && bubbleVol
-                        ? `${bubbleVol.text} (${row.metrics.dollarVolumeDisplay})`
-                        : row.metrics.dollarVolumeDisplay
-                      : '-'
-                  }, 비중 ${row.metrics ? `${row.metrics.sharePct.toFixed(1)}%` : '-'}, 수익률 ${
-                    row.metrics?.returnDisplay ?? '-'
-                  }${peSummaryText ? `, ${peSummaryText}` : ''} 필터링`;
-
-              return (
-                <g
-                  key={row.ticker}
-                  transform={`translate(${node.x} ${node.y})`}
-                  opacity={!hasBubbleData ? 0.55 : isDimmed ? 0.34 : 1}
-                  data-donut-slice={row.sectorCode}
-                  data-donut-ticker={row.ticker}
-                  data-sector-count={row.reportCount}
-                  data-dollar-volume={row.metrics?.dollarVolume ?? 0}
-                  data-return-pct={row.metrics?.returnPct ?? 0}
-                  data-forward-pe={row.valuation?.forwardPe ?? ''}
-                  data-trailing-pe={row.valuation?.trailingPe ?? ''}
-                  data-bubble-tone={tone}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  aria-label={ariaText}
-                  onClick={() => handleToggleRow(row.ticker, row.sectorCode)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleToggleRow(row.ticker, row.sectorCode);
-                    }
-                  }}
-                  onPointerEnter={(e) => {
-                    if (e.pointerType === 'mouse') setHoveredTicker(row.ticker);
-                  }}
-                  onPointerLeave={(e) => {
-                    if (e.pointerType === 'mouse') setHoveredTicker(null);
-                  }}
-                  onFocus={() => setHoveredTicker(row.ticker)}
-                  onBlur={() => setHoveredTicker(null)}
-                  className="sector-bubble-group focus:outline-none"
-                >
-                  <title>
-                    {`${row.label} (${row.ticker}) · ${row.topHoldings}${
-                      bubbleVol ? ` · ${bubbleVol.text}` : ''
-                    }${row.metrics ? ` · ${row.metrics.returnDisplay}` : ''}${
-                      peSummaryText ? ` · ${peSummaryText}` : ''
-                    }`}
-                  </title>
-
-                  <circle
-                    r={node.r + 4}
-                    fill="none"
-                    stroke="var(--accent-ink)"
-                    strokeWidth="2.2"
-                    opacity="0"
-                    className="sector-bubble-focus-ring pointer-events-none"
-                  />
-
-                  {isFocused && (
-                    <circle
-                      r={node.r + 2.5}
-                      fill="none"
-                      stroke="var(--ink-primary)"
-                      strokeWidth="1.5"
-                      opacity="0.32"
-                    />
-                  )}
-
-                  <circle
-                    r={node.r}
-                    fill={colors.bg}
-                    stroke={colors.stroke}
-                    strokeWidth={isFocused ? 1.8 : 1}
-                  />
-
-                  {/* Subtle coral indicator dot when editorial notes exist for this sector */}
-                  {row.reportCount > 0 && (
-                    <circle
-                      cx={0}
-                      cy={-node.r + 7}
-                      r={2.2}
-                      fill={tone === 'up3' || tone === 'dn3' ? '#ffffff' : 'var(--brand-coral)'}
-                      opacity={tone === 'up3' || tone === 'dn3' ? 0.85 : 0.9}
-                    />
-                  )}
-
-                  <text
-                    y={nameY}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={colors.name}
-                    fontSize={nameFontSize}
-                    fontWeight="700"
-                    letterSpacing="-0.025em"
-                    className="pointer-events-none select-none"
-                  >
-                    {displayLabel}
-                  </text>
-
-                  <text
-                    y={showSubLine ? 1 : 8}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={colors.fg}
-                    fontSize={retFontSize}
-                    fontWeight="800"
-                    letterSpacing="-0.02em"
-                    className="tabular-num pointer-events-none select-none"
-                  >
-                    {mainLineText}
-                  </text>
-
-                  {showSubLine && subLineText && (
-                    <text
-                      y={subY}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill={colors.sub}
-                      fontSize={subFontSize}
-                      fontWeight="600"
-                      letterSpacing="-0.015em"
-                      className="tabular-num pointer-events-none select-none"
-                    >
-                      {subLineText}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {/* Drilled-in sector stock bubbles OR 9 area-proportional sector bubbles */}
+            {drilledRow ? (
+              <SectorHoldingsBubbles
+                sectorTicker={drilledRow.ticker}
+                viewMode={viewMode}
+                marketPeriod={marketPeriod}
+                rankedRows={drilldown.rankedHoldingRows}
+                bubbleLayout={drilldown.holdingBubbleLayout}
+                hasLiveHoldings={drilldown.hasLiveHoldings}
+                hasValuation={drilldown.hasHoldingValuation}
+                primaryValuationAvg={drilldown.primaryHoldingValuationAvg}
+                usdKrwRate={usdKrwRate}
+                selectedHoldingTicker={drilldown.selectedHoldingTicker}
+                hoveredHoldingTicker={drilldown.hoveredHoldingTicker}
+                onSetHoveredHoldingTicker={drilldown.setHoveredHoldingTicker}
+                onToggleHolding={drilldown.toggleHolding}
+              />
+            ) : (
+              <SectorFlowBubbles
+                viewMode={viewMode}
+                rankedRows={rankedRows}
+                bubbleLayout={bubbleLayout}
+                hasLiveFlow={hasLiveFlow}
+                hasValuation={hasValuation}
+                primaryValuationAvg={primaryValuationAvg}
+                usdKrwRate={usdKrwRate}
+                selectedTicker={selectedTicker}
+                hoveredTicker={hoveredTicker}
+                formatVolume={formatVolumeForDisplay}
+                onSetHoveredTicker={setHoveredTicker}
+                onToggleRow={handleToggleRow}
+              />
+            )}
           </svg>
         </div>
 
-        <SignatureDonutLegend
-          viewMode={viewMode}
-          hasLiveFlow={hasLiveFlow}
-          hasValuation={hasValuation}
-          rankedRows={rankedRows}
-          maxPrimaryPe={maxPrimaryPe}
-          selectedTicker={selectedTicker}
-          hoveredTicker={hoveredTicker}
-          formatVolume={formatVolumeForDisplay}
-          onSetHoveredTicker={setHoveredTicker}
-          onToggleRow={handleToggleRow}
-        />
+        {drilledRow ? (
+          <SectorHoldingsLegend
+            viewMode={viewMode}
+            hasLiveHoldings={drilldown.hasLiveHoldings}
+            hasValuation={drilldown.hasHoldingValuation}
+            rankedRows={drilldown.rankedHoldingRows}
+            maxPrimaryPe={drilldown.holdingMaxPrimaryPe}
+            usdKrwRate={usdKrwRate}
+            selectedHoldingTicker={drilldown.selectedHoldingTicker}
+            hoveredHoldingTicker={drilldown.hoveredHoldingTicker}
+            onSetHoveredHoldingTicker={drilldown.setHoveredHoldingTicker}
+            onToggleHolding={drilldown.toggleHolding}
+          />
+        ) : (
+          <SignatureDonutLegend
+            viewMode={viewMode}
+            hasLiveFlow={hasLiveFlow}
+            hasValuation={hasValuation}
+            rankedRows={rankedRows}
+            maxPrimaryPe={maxPrimaryPe}
+            selectedTicker={selectedTicker}
+            hoveredTicker={hoveredTicker}
+            formatVolume={formatVolumeForDisplay}
+            onSetHoveredTicker={setHoveredTicker}
+            onToggleRow={handleToggleRow}
+          />
+        )}
       </div>
 
-      <SignatureDonutSummary
-        viewMode={viewMode}
-        marketPeriod={marketPeriod}
-        hasLiveFlow={hasLiveFlow}
-        hasValuation={hasValuation}
-        periodSummary={periodSummary}
-        valuationSummary={valuationSummary}
-        rankedRows={rankedRows}
-        activeRow={activeRow}
-        activeVol={activeVol}
-        totalVol={totalVol}
-        totalUnit={totalUnit}
-        selectedSector={selectedSector}
-        selectedTicker={selectedTicker}
-        hoveredTicker={hoveredTicker}
-        topGainer={topGainer}
-        topLoser={topLoser}
-        lowestPeRow={lowestPeRow}
-        highestPeRow={highestPeRow}
-        volumeActivityLabel={volumeActivityLabel}
-        baselineSubPrefix={baselineSubPrefix}
-        fromSharedHome={fromSharedHome}
-        onSetHoveredTicker={setHoveredTicker}
-        onClearSelection={() => {
-          setHoveredTicker(null);
-          setSelectedTicker(null);
-          onSelectSector(null);
-        }}
-        onToggleRow={handleToggleRow}
-      />
+      {drilledRow ? (
+        <SectorHoldingsSummary
+          sectorRow={drilledRow}
+          sectorVol={drilledVol}
+          viewMode={viewMode}
+          marketPeriod={marketPeriod}
+          holdingsStatus={drilldown.status}
+          hasLiveHoldings={drilldown.hasLiveHoldings}
+          hasValuation={drilldown.hasHoldingValuation}
+          periodSummary={drilldown.snapshot?.summary[marketPeriod] ?? null}
+          valuationSummary={drilldown.holdingValuationSummary}
+          activeHoldingRow={drilldown.activeHoldingRow}
+          selectedHoldingTicker={drilldown.selectedHoldingTicker}
+          hoveredHoldingTicker={drilldown.hoveredHoldingTicker}
+          topGainer={drilldown.holdingTopGainer}
+          topLoser={drilldown.holdingTopLoser}
+          lowestPeRow={drilldown.holdingLowestPeRow}
+          highestPeRow={drilldown.holdingHighestPeRow}
+          usdKrwRate={usdKrwRate}
+          enableCompanyPages={enableCompanyPages}
+          onSetHoveredHoldingTicker={drilldown.setHoveredHoldingTicker}
+          onToggleHolding={drilldown.toggleHolding}
+          onExitDrilldown={handleExitDrilldown}
+          onRetryLoad={drilldown.retryLoad}
+        />
+      ) : (
+        <SignatureDonutSummary
+          viewMode={viewMode}
+          marketPeriod={marketPeriod}
+          hasLiveFlow={hasLiveFlow}
+          hasValuation={hasValuation}
+          periodSummary={periodSummary}
+          valuationSummary={valuationSummary}
+          rankedRows={rankedRows}
+          activeRow={activeRow}
+          activeVol={activeVol}
+          totalVol={totalVol}
+          totalUnit={totalUnit}
+          selectedSector={selectedSector}
+          selectedTicker={selectedTicker}
+          hoveredTicker={hoveredTicker}
+          topGainer={topGainer}
+          topLoser={topLoser}
+          lowestPeRow={lowestPeRow}
+          highestPeRow={highestPeRow}
+          volumeActivityLabel={volumeActivityLabel}
+          baselineSubPrefix={baselineSubPrefix}
+          fromSharedHome={fromSharedHome}
+          onSetHoveredTicker={setHoveredTicker}
+          onClearSelection={handleExitDrilldown}
+          onToggleRow={handleToggleRow}
+        />
+      )}
     </section>
   );
 }

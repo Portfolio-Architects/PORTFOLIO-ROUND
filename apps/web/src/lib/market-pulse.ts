@@ -1,5 +1,5 @@
 import { readResponseJsonBounded } from './bounded-fetch.js';
-import type { DbClient } from './db.js';
+import { writeMarketPulseCacheRow, type DbClient } from './db.js';
 
 export type MarketPulseId =
   | 'sp500'
@@ -469,37 +469,7 @@ async function writeCachedMarketPulse(db: DbClient, snapshot: MarketPulseSnapsho
     fetchedAt: snapshot.fetchedAt,
     stale: false,
   });
-  try {
-    await db
-      .prepare(
-        `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-      )
-      .bind(CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-      .run();
-  } catch {
-    // Lazily ensure table exists if code shipped ahead of migration 0006
-    try {
-      await db.exec(
-        `CREATE TABLE IF NOT EXISTS market_pulse_cache (
-          id TEXT PRIMARY KEY,
-          payload_json TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`,
-      );
-      await db
-        .prepare(
-          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-        )
-        .bind(CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-        .run();
-    } catch {
-      // Never break response when D1 write fails
-    }
-  }
+  await writeMarketPulseCacheRow(db, CACHE_ROW_ID, payloadJson, snapshot.fetchedAt);
 }
 
 export interface LoadMarketPulseOptions {

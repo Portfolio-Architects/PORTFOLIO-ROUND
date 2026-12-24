@@ -23,6 +23,35 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
       }),
     );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-holdings**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sectorTicker: 'XLF',
+          sectorLabel: '금융',
+          sectorCode: 'macro_shift',
+          items: [],
+          summary: {
+            '1d': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+            '1w': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+            '1m': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+          },
+          valuationSummary: { avgTrailingPe: null, avgTrailingPeDisplay: null, avgForwardPe: null, avgForwardPeDisplay: null, lowestPeTicker: null, highestPeTicker: null, belowAvgCount: 0, aboveAvgCount: 0 },
+          totalMarketCap: 0,
+          totalMarketCapDisplay: '$0',
+          fetchedAt: new Date().toISOString(),
+          stale: true,
+        }),
+      }),
+    );
     await page.goto('/');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
     await expect(page.getByTestId('signature-donut')).toBeVisible();
@@ -109,6 +138,12 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const initialVisible = Number(await page.getByTestId('feed-visible-count').textContent());
     expect(initialVisible).toBe(3);
     expect(await page.locator('[data-feed-card]').count()).toBe(3);
+    const initialCountSummary =
+      (await page.getByTestId('feed-visible-count').locator('..').textContent()) ?? '';
+    const totalFeedMatch = initialCountSummary.match(/\/\s*(\d+)건/);
+    expect(totalFeedMatch).not.toBeNull();
+    const totalFeedCount = Number(totalFeedMatch![1]);
+    expect(totalFeedCount).toBeGreaterThanOrEqual(6);
     await expect(page.getByTestId('home-feed-archive-link')).toHaveAttribute('href', '/research');
 
     const loadMoreBtn = page.getByTestId('home-feed-load-more');
@@ -118,17 +153,29 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const expandedVisible = Number(await page.getByTestId('feed-visible-count').textContent());
     expect(expandedVisible).toBe(6);
     expect(await page.locator('[data-feed-card]').count()).toBe(6);
+
+    let expectedVisible = 6;
+    while (expectedVisible < totalFeedCount) {
+      await expect(loadMoreBtn).toBeVisible();
+      await loadMoreBtn.click();
+      expectedVisible = Math.min(totalFeedCount, expectedVisible + 3);
+      await expect(page.getByTestId('feed-visible-count')).toHaveText(String(expectedVisible));
+      expect(await page.locator('[data-feed-card]').count()).toBe(expectedVisible);
+    }
     await expect(loadMoreBtn).toHaveCount(0);
 
-    // Click macro_shift bubble -> visible count and DOM card count MUST match
+    // Click macro_shift bubble -> drills into XLF constituent heatmap AND filters feed to macro_shift
     const macroBubble = page.locator('[data-donut-slice="macro_shift"]').first();
     const expectedMacroCount = Number(await macroBubble.getAttribute('data-sector-count'));
     expect(expectedMacroCount).toBeGreaterThanOrEqual(1);
     await macroBubble.click();
+    await expect(page.getByTestId('sector-drilldown-back')).toBeVisible();
+    await expect(page.locator('[data-holding-ticker]')).toHaveCount(9);
     await expect(page.getByTestId('feed-visible-count')).toHaveText(String(expectedMacroCount));
     expect(await page.locator('[data-feed-card]').count()).toBe(expectedMacroCount);
     expect(page.url()).toContain('sector=macro_shift');
-    await macroBubble.click(); // unselect
+    await page.getByTestId('sector-drilldown-back').click(); // return to 9-sector map
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
 
     // Default unfiltered home highlights the first/pinned report as a featured lead card
     await expect(page.locator('[data-feed-card][data-featured-card="true"]')).toHaveCount(1);
@@ -369,6 +416,13 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
       }),
     );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
     await page.goto('/');
 
     const lightStyles = await page.evaluate(() => {
@@ -510,6 +564,13 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
       }),
     );
     await page.goto('/');
@@ -729,6 +790,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     });
 
     await page.route('**/api/sector-flow', (route) => route.abort());
+    await page.route('**/api/sector-trend', (route) => route.abort());
     await page.route('**/api/market-pulse', async (route) => {
       await route.fulfill({
         status: 200,
@@ -1081,11 +1143,291 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         }),
       });
     });
+    const mockXlkHoldings = {
+      sectorTicker: 'XLK',
+      sectorLabel: '기술·반도체',
+      sectorCode: 'semiconductor_ai',
+      items: [
+        {
+          ticker: 'NVDA',
+          label: '엔비디아',
+          shortLabel: '엔비디아',
+          nameEn: 'NVIDIA',
+          tvSymbol: 'NASDAQ:NVDA',
+          price: 138.4,
+          priceDisplay: '$138.40',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 3_400_000_000_000,
+          marketCapDisplay: '$3.40T',
+          marketCapSharePct: 28.1,
+          periods: {
+            '1d': { returnPct: 3.42, returnDisplay: '+3.42%', direction: 'up', dollarVolume: 28_000_000_000, dollarVolumeDisplay: '$28.0B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 7.85, returnDisplay: '+7.85%', direction: 'up', dollarVolume: 140_000_000_000, dollarVolumeDisplay: '$140.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 12.4, returnDisplay: '+12.40%', direction: 'up', dollarVolume: 540_000_000_000, dollarVolumeDisplay: '$540.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 48.2, trailingPeDisplay: '48.2배', forwardPe: 31.5, forwardPeDisplay: '31.5배' },
+        },
+        {
+          ticker: 'AAPL',
+          label: '애플',
+          shortLabel: '애플',
+          nameEn: 'Apple',
+          tvSymbol: 'NASDAQ:AAPL',
+          price: 234.5,
+          priceDisplay: '$234.50',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 3_500_000_000_000,
+          marketCapDisplay: '$3.50T',
+          marketCapSharePct: 28.9,
+          periods: {
+            '1d': { returnPct: 1.15, returnDisplay: '+1.15%', direction: 'up', dollarVolume: 12_000_000_000, dollarVolumeDisplay: '$12.0B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 3.2, returnDisplay: '+3.20%', direction: 'up', dollarVolume: 55_000_000_000, dollarVolumeDisplay: '$55.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 4.5, returnDisplay: '+4.50%', direction: 'up', dollarVolume: 210_000_000_000, dollarVolumeDisplay: '$210.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 34.8, trailingPeDisplay: '34.8배', forwardPe: 29.2, forwardPeDisplay: '29.2배' },
+        },
+        {
+          ticker: 'MSFT',
+          label: '마이크로소프트',
+          shortLabel: 'MS',
+          nameEn: 'Microsoft',
+          tvSymbol: 'NASDAQ:MSFT',
+          price: 428.1,
+          priceDisplay: '$428.10',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 3_180_000_000_000,
+          marketCapDisplay: '$3.18T',
+          marketCapSharePct: 26.3,
+          periods: {
+            '1d': { returnPct: 0.65, returnDisplay: '+0.65%', direction: 'up', dollarVolume: 9_000_000_000, dollarVolumeDisplay: '$9.00B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 2.1, returnDisplay: '+2.10%', direction: 'up', dollarVolume: 42_000_000_000, dollarVolumeDisplay: '$42.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 1.8, returnDisplay: '+1.80%', direction: 'up', dollarVolume: 170_000_000_000, dollarVolumeDisplay: '$170.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 35.4, trailingPeDisplay: '35.4배', forwardPe: 30.1, forwardPeDisplay: '30.1배' },
+        },
+        {
+          ticker: 'AVGO',
+          label: '브로드컴',
+          shortLabel: '브로드컴',
+          nameEn: 'Broadcom',
+          tvSymbol: 'NASDAQ:AVGO',
+          price: 176.2,
+          priceDisplay: '$176.20',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 820_000_000_000,
+          marketCapDisplay: '$820B',
+          marketCapSharePct: 6.8,
+          periods: {
+            '1d': { returnPct: 2.1, returnDisplay: '+2.10%', direction: 'up', dollarVolume: 5_000_000_000, dollarVolumeDisplay: '$5.00B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 4.5, returnDisplay: '+4.50%', direction: 'up', dollarVolume: 22_000_000_000, dollarVolumeDisplay: '$22.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 6.2, returnDisplay: '+6.20%', direction: 'up', dollarVolume: 90_000_000_000, dollarVolumeDisplay: '$90.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 42.0, trailingPeDisplay: '42.0배', forwardPe: 27.4, forwardPeDisplay: '27.4배' },
+        },
+        {
+          ticker: 'ORCL',
+          label: '오라클',
+          shortLabel: '오라클',
+          nameEn: 'Oracle',
+          tvSymbol: 'NYSE:ORCL',
+          price: 185.0,
+          priceDisplay: '$185.00',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 460_000_000_000,
+          marketCapDisplay: '$460B',
+          marketCapSharePct: 3.8,
+          periods: {
+            '1d': { returnPct: -0.4, returnDisplay: '-0.40%', direction: 'down', dollarVolume: 2_000_000_000, dollarVolumeDisplay: '$2.00B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 1.2, returnDisplay: '+1.20%', direction: 'up', dollarVolume: 9_000_000_000, dollarVolumeDisplay: '$9.00B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 3.1, returnDisplay: '+3.10%', direction: 'up', dollarVolume: 36_000_000_000, dollarVolumeDisplay: '$36.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 39.0, trailingPeDisplay: '39.0배', forwardPe: 26.8, forwardPeDisplay: '26.8배' },
+        },
+        {
+          ticker: 'PLTR',
+          label: '팔란티어',
+          shortLabel: '팔란티어',
+          nameEn: 'Palantir Technologies',
+          tvSymbol: 'NASDAQ:PLTR',
+          price: 68.5,
+          priceDisplay: '$68.50',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 155_000_000_000,
+          marketCapDisplay: '$155B',
+          marketCapSharePct: 1.3,
+          periods: {
+            '1d': { returnPct: 4.8, returnDisplay: '+4.80%', direction: 'up', dollarVolume: 4_500_000_000, dollarVolumeDisplay: '$4.50B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 9.4, returnDisplay: '+9.40%', direction: 'up', dollarVolume: 18_000_000_000, dollarVolumeDisplay: '$18.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 18.2, returnDisplay: '+18.20%', direction: 'up', dollarVolume: 72_000_000_000, dollarVolumeDisplay: '$72.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 210.0, trailingPeDisplay: '210.0배', forwardPe: 120.5, forwardPeDisplay: '120.5배' },
+        },
+        {
+          ticker: 'CRM',
+          label: '세일즈포스',
+          shortLabel: '세일즈포스',
+          nameEn: 'Salesforce',
+          tvSymbol: 'NYSE:CRM',
+          price: 332.0,
+          priceDisplay: '$332.00',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 315_000_000_000,
+          marketCapDisplay: '$315B',
+          marketCapSharePct: 2.6,
+          periods: {
+            '1d': { returnPct: -1.1, returnDisplay: '-1.10%', direction: 'down', dollarVolume: 1_800_000_000, dollarVolumeDisplay: '$1.80B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: -2.4, returnDisplay: '-2.40%', direction: 'down', dollarVolume: 8_500_000_000, dollarVolumeDisplay: '$8.50B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 0.9, returnDisplay: '+0.90%', direction: 'up', dollarVolume: 33_000_000_000, dollarVolumeDisplay: '$33.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 52.0, trailingPeDisplay: '52.0배', forwardPe: 29.8, forwardPeDisplay: '29.8배' },
+        },
+        {
+          ticker: 'AMD',
+          label: 'AMD',
+          shortLabel: 'AMD',
+          nameEn: 'Advanced Micro Devices',
+          tvSymbol: 'NASDAQ:AMD',
+          price: 141.0,
+          priceDisplay: '$141.00',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 228_000_000_000,
+          marketCapDisplay: '$228B',
+          marketCapSharePct: 1.9,
+          periods: {
+            '1d': { returnPct: -2.85, returnDisplay: '-2.85%', direction: 'down', dollarVolume: 6_200_000_000, dollarVolumeDisplay: '$6.20B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: -5.6, returnDisplay: '-5.60%', direction: 'down', dollarVolume: 28_000_000_000, dollarVolumeDisplay: '$28.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: -8.1, returnDisplay: '-8.10%', direction: 'down', dollarVolume: 110_000_000_000, dollarVolumeDisplay: '$110.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 98.5, trailingPeDisplay: '98.5배', forwardPe: 26.1, forwardPeDisplay: '26.1배' },
+        },
+        {
+          ticker: 'MU',
+          label: '마이크론',
+          shortLabel: '마이크론',
+          nameEn: 'Micron Technology',
+          tvSymbol: 'NASDAQ:MU',
+          price: 102.4,
+          priceDisplay: '$102.40',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 114_000_000_000,
+          marketCapDisplay: '$114B',
+          marketCapSharePct: 0.9,
+          periods: {
+            '1d': { returnPct: 1.95, returnDisplay: '+1.95%', direction: 'up', dollarVolume: 2_600_000_000, dollarVolumeDisplay: '$2.60B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 4.1, returnDisplay: '+4.10%', direction: 'up', dollarVolume: 11_000_000_000, dollarVolumeDisplay: '$11.0B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: -3.2, returnDisplay: '-3.20%', direction: 'down', dollarVolume: 44_000_000_000, dollarVolumeDisplay: '$44.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 18.4, trailingPeDisplay: '18.4배', forwardPe: 11.2, forwardPeDisplay: '11.2배' },
+        },
+      ],
+      summary: {
+        '1d': { avgReturnPct: 1.08, avgReturnDisplay: '+1.08%', direction: 'up', upCount: 6, downCount: 3, flatCount: 0, topGainerTicker: 'PLTR', topLoserTicker: 'AMD', dateRangeDisplay: '12.01' },
+        '1w': { avgReturnPct: 2.59, avgReturnDisplay: '+2.59%', direction: 'up', upCount: 7, downCount: 2, flatCount: 0, topGainerTicker: 'PLTR', topLoserTicker: 'AMD', dateRangeDisplay: '11.25~12.01' },
+        '1m': { avgReturnPct: 3.98, avgReturnDisplay: '+3.98%', direction: 'up', upCount: 7, downCount: 2, flatCount: 0, topGainerTicker: 'PLTR', topLoserTicker: 'AMD', dateRangeDisplay: '11.03~12.01' },
+      },
+      valuationSummary: {
+        avgTrailingPe: 64.26,
+        avgTrailingPeDisplay: '64.3배',
+        avgForwardPe: 36.84,
+        avgForwardPeDisplay: '36.8배',
+        lowestPeTicker: 'MU',
+        highestPeTicker: 'PLTR',
+        belowAvgCount: 7,
+        aboveAvgCount: 2,
+      },
+      totalMarketCap: 12_172_000_000_000,
+      totalMarketCapDisplay: '$12.2T',
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    };
+
+    const mockXleHoldings = {
+      sectorTicker: 'XLE',
+      sectorLabel: '에너지',
+      sectorCode: 'power_energy',
+      items: [
+        {
+          ticker: 'XOM',
+          label: '엑슨모빌',
+          shortLabel: '엑슨모빌',
+          nameEn: 'Exxon Mobil',
+          tvSymbol: 'NYSE:XOM',
+          price: 118.4,
+          priceDisplay: '$118.40',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 510_000_000_000,
+          marketCapDisplay: '$510B',
+          marketCapSharePct: 45.0,
+          periods: {
+            '1d': { returnPct: -0.45, returnDisplay: '-0.45%', direction: 'down', dollarVolume: 1_900_000_000, dollarVolumeDisplay: '$1.90B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 1.1, returnDisplay: '+1.10%', direction: 'up', dollarVolume: 9_200_000_000, dollarVolumeDisplay: '$9.20B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 0.8, returnDisplay: '+0.80%', direction: 'up', dollarVolume: 36_000_000_000, dollarVolumeDisplay: '$36.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 13.4, trailingPeDisplay: '13.4배', forwardPe: 12.1, forwardPeDisplay: '12.1배' },
+        },
+        {
+          ticker: 'CVX',
+          label: '셰브론',
+          shortLabel: '셰브론',
+          nameEn: 'Chevron',
+          tvSymbol: 'NYSE:CVX',
+          price: 156.2,
+          priceDisplay: '$156.20',
+          asOf: '2026-12-01T21:00:00.000Z',
+          marketCap: 280_000_000_000,
+          marketCapDisplay: '$280B',
+          marketCapSharePct: 24.7,
+          periods: {
+            '1d': { returnPct: 0.32, returnDisplay: '+0.32%', direction: 'up', dollarVolume: 1_100_000_000, dollarVolumeDisplay: '$1.10B', dateRangeDisplay: '12.01' },
+            '1w': { returnPct: 1.5, returnDisplay: '+1.50%', direction: 'up', dollarVolume: 5_200_000_000, dollarVolumeDisplay: '$5.20B', dateRangeDisplay: '11.25~12.01' },
+            '1m': { returnPct: 1.2, returnDisplay: '+1.20%', direction: 'up', dollarVolume: 21_000_000_000, dollarVolumeDisplay: '$21.0B', dateRangeDisplay: '11.03~12.01' },
+          },
+          valuation: { trailingPe: 14.8, trailingPeDisplay: '14.8배', forwardPe: 13.2, forwardPeDisplay: '13.2배' },
+        },
+      ],
+      summary: {
+        '1d': { avgReturnPct: -0.07, avgReturnDisplay: '-0.07%', direction: 'down', upCount: 1, downCount: 1, flatCount: 0, topGainerTicker: 'CVX', topLoserTicker: 'XOM', dateRangeDisplay: '12.01' },
+        '1w': { avgReturnPct: 1.3, avgReturnDisplay: '+1.30%', direction: 'up', upCount: 2, downCount: 0, flatCount: 0, topGainerTicker: 'CVX', topLoserTicker: null, dateRangeDisplay: '11.25~12.01' },
+        '1m': { avgReturnPct: 1.0, avgReturnDisplay: '+1.00%', direction: 'up', upCount: 2, downCount: 0, flatCount: 0, topGainerTicker: 'CVX', topLoserTicker: null, dateRangeDisplay: '11.03~12.01' },
+      },
+      valuationSummary: {
+        avgTrailingPe: 14.1,
+        avgTrailingPeDisplay: '14.1배',
+        avgForwardPe: 12.65,
+        avgForwardPeDisplay: '12.7배',
+        lowestPeTicker: 'XOM',
+        highestPeTicker: 'CVX',
+        belowAvgCount: 1,
+        aboveAvgCount: 1,
+      },
+      totalMarketCap: 790_000_000_000,
+      totalMarketCapDisplay: '$790B',
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    };
+
     await page.route('**/api/sector-flow', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(mockSectorFlow),
+      });
+    });
+    await page.route('**/api/sector-trend', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
+      });
+    });
+    await page.route('**/api/sector-holdings**', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const sec = reqUrl.searchParams.get('sector')?.toUpperCase();
+      const body = sec === 'XLE' ? mockXleHoldings : mockXlkHoldings;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
       });
     });
 
@@ -1147,19 +1489,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       'XLV',
     );
 
-    // Clicking XLK updates KPI readout to 19.9조 ($14.2B × 1,400), displays trailing & forward PER, fills Focus Ring share, and syncs ?sector=semiconductor_ai URL filter
-    await page.locator('[data-donut-ticker="XLK"]').click();
-    await expect(page.getByTestId('donut-center-value')).toHaveText('19.9조');
-    await expect(page.getByTestId('sector-valuation-detail')).toContainText('TTM PER 25.5배');
-    await expect(page.getByTestId('sector-valuation-detail')).toContainText('FWD 18.2배');
-    await expect(page.getByTestId('sector-focus-ring')).toHaveAttribute('data-focus-share', '19.1');
-    expect(page.url()).toContain('sector=semiconductor_ai');
-    const kpiHeightFlowActive = await page
-      .getByTestId('sector-flow-kpi')
-      .evaluate((el) => el.getBoundingClientRect().height);
-    expect(Math.abs(kpiHeightFlowActive - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
-
-    // Switch to PER view tab -> shows 9 sectors sorted by Trailing (TTM) PER with TTM primary & FWD sub inside bubbles + min/max/avg stats
+    // Switch to PER view tab on 9-sector map -> shows 9 sectors sorted by Trailing (TTM) PER with TTM primary & FWD sub inside bubbles + min/max/avg stats
     await page.locator('[data-view-btn="per"]').click();
     await expect(page.locator('[data-view-btn="per"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-period-btn="1w"]')).toHaveAttribute('aria-pressed', 'false');
@@ -1176,9 +1506,6 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(page.locator('[data-flow-stat="high-pe"]')).toContainText('바이오·헬스');
     await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('TTM 21.1배');
     await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('FWD 17.4배');
-
-    // Clear selection in PER mode -> KPI shows 9-sector average TTM & FWD PER with zero layout shift
-    await page.getByRole('button', { name: '전체 보기' }).click();
     await expect(page.getByTestId('donut-center-value')).toHaveText('21.1배');
     await expect(page.getByTestId('sector-valuation-avg')).toContainText('FWD 평균 17.4배');
     const kpiHeightPerDefault = await page
@@ -1194,13 +1521,110 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await perFwdTrigger.click();
     await expect(perPopover).toHaveCount(0);
 
-    // Clicking Lowest PER stat cell filters feed to power_energy
+    // Clicking Lowest PER stat cell (XLE) drills into XLE holdings AND filters feed to power_energy
     await page.locator('[data-flow-stat="low-pe"]').click();
     expect(page.url()).toContain('sector=power_energy');
-    await expect(page.getByTestId('donut-center-value')).toHaveText('12.9배');
+    await expect(page.getByTestId('sector-drilldown-back')).toBeVisible();
+    await expect(page.locator('[data-holding-ticker="XOM"]')).toBeVisible();
+    // Escape returns cleanly to 9-sector view
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
+    expect(page.url()).not.toContain('sector=');
 
-    // Verify zero JetBrains Mono on Hangul inside SignatureDonut
-    const monoHangul = await page.evaluate(() => {
+    // Switch back to 1W and click XLK -> drills down into 9 XLK representative stock bubbles inside the same circular lens
+    await page.locator('[data-period-btn="1w"]').click();
+    await page.locator('[data-donut-ticker="XLK"]').click();
+    await expect(page.getByTestId('sector-drilldown-back')).toBeVisible();
+    await expect(page.locator('[data-holding-ticker]')).toHaveCount(9);
+    await expect(page.getByTestId('donut-center-value')).toHaveText('19.9조');
+    await expect(page.getByTestId('sector-valuation-detail')).toContainText('TTM PER 25.5배');
+    await expect(page.getByTestId('sector-valuation-detail')).toContainText('FWD 18.2배');
+    await expect(page.getByTestId('sector-focus-ring')).toHaveAttribute('data-focus-share', '19.1');
+    expect(page.url()).toContain('sector=semiconductor_ai');
+    const kpiHeightFlowActive = await page
+      .getByTestId('sector-flow-kpi')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(kpiHeightFlowActive - kpiHeightFlowDefault)).toBeLessThanOrEqual(1);
+
+    // Bottom 3-column stats and desktop right legend sync to XLK constituent stocks
+    await expect(page.locator('[data-flow-stat="gain"]')).toContainText('팔란티어');
+    await expect(page.locator('[data-flow-stat="loss"]')).toContainText('AMD');
+    await expect(page.locator('[data-flow-stat="breadth"]')).toContainText('상승 7');
+    if (vpWidth >= 1280) {
+      const holdingLegend = page.getByTestId('sector-holdings-legend');
+      await expect(holdingLegend).toBeVisible();
+      await expect(holdingLegend.locator('[data-holding-legend-ticker]')).toHaveCount(9);
+      const holdingLegendCheck = await page.evaluate(() => {
+        const truncated = Array.from(
+          document.querySelectorAll('[data-holding-legend-ticker] span.truncate'),
+        ).filter((el) => el.scrollWidth > el.clientWidth + 0.5);
+        return {
+          truncatedCount: truncated.length,
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(holdingLegendCheck).toEqual({ truncatedCount: 0, docOverflow: 0 });
+    }
+
+    // 1st click on AAPL stock bubble -> bottom summary shows price, return, market cap, TTM/FWD PER & '기업 차트' link
+    await page.locator('[data-holding-ticker="AAPL"]').click();
+    await expect(page.getByTestId('donut-center-value')).toHaveText('$234.50');
+    await expect(page.getByTestId('holding-detail-metrics')).toContainText('시총 4,900조');
+    await expect(page.getByTestId('holding-detail-metrics')).toContainText('34.8배');
+    await expect(page.getByTestId('holding-detail-metrics')).toContainText('29.2배');
+    await expect(page.getByTestId('holding-chart-link')).toHaveAttribute('href', '/companies/us/AAPL');
+
+    // Escape closes open PER popover first without exiting drilldown
+    await page.getByTestId('holding-detail-metrics').locator('[data-per-term="ttm"]').click();
+    await expect(perPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(perPopover).toHaveCount(0);
+    await expect(page.getByTestId('sector-drilldown-back')).toBeVisible();
+
+    // Switching to PER tab inside drilldown updates stock bubbles & 3-column stats to stock TTM/FWD PER
+    await page.locator('[data-view-btn="per"]').click();
+    await expect(page.locator('[data-holding-ticker="MU"]')).toContainText('18.4배');
+    await expect(page.locator('[data-holding-ticker="MU"]')).toContainText('FWD 11.2');
+    await expect(page.locator('[data-flow-stat="low-pe"]')).toContainText('마이크론');
+    await expect(page.locator('[data-flow-stat="high-pe"]')).toContainText('팔란티어');
+    await expect(page.locator('[data-flow-stat="avg-pe"]')).toContainText('TTM 64.3배');
+
+    // Verify ZERO PER legend span overflow / right-clip (including 3-digit FWD PER like PLTR FWD 120.5) and ZERO bubble text circle overflow
+    const perLayoutAudit = await page.evaluate(() => {
+      const badLegend: string[] = [];
+      const leg = document.querySelector('[data-testid="sector-holdings-legend"]');
+      if (leg && leg.getBoundingClientRect().width > 0) {
+        for (const row of leg.querySelectorAll('[data-holding-legend-ticker]')) {
+          const rowRect = row.getBoundingClientRect();
+          for (const sp of row.querySelectorAll('span')) {
+            const sr = sp.getBoundingClientRect();
+            if (sp.scrollWidth > sp.clientWidth + 0.5) {
+              badLegend.push(`overflow:${sp.textContent}`);
+            }
+            if (sr.right > rowRect.right + 1) {
+              badLegend.push(`clip:${sp.textContent}`);
+            }
+          }
+        }
+      }
+      const badSvg: string[] = [];
+      for (const g of document.querySelectorAll('[data-holding-ticker]')) {
+        let r = 0;
+        for (const c of g.querySelectorAll('circle')) {
+          if (c.getAttribute('fill') !== 'none') r = Number(c.getAttribute('r'));
+        }
+        for (const t of g.querySelectorAll('text')) {
+          const box = (t as SVGTextElement).getBBox();
+          const maxD = Math.max(Math.hypot(box.width / 2, box.y), Math.hypot(box.width / 2, box.y + box.height));
+          if (maxD > r - 0.5) badSvg.push(`${g.getAttribute('data-holding-ticker')}:${t.textContent}`);
+        }
+      }
+      return { badLegend, badSvg };
+    });
+    expect(perLayoutAudit).toEqual({ badLegend: [], badSvg: [] });
+
+    // Verify zero JetBrains Mono on Hangul inside SignatureDonut during drilldown
+    const drilldownMonoHangul = await page.evaluate(() => {
       const bad: string[] = [];
       for (const el of document.querySelectorAll('[data-testid="signature-donut"] *')) {
         const style = getComputedStyle(el);
@@ -1214,7 +1638,32 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       }
       return bad;
     });
-    expect(monoHangul).toEqual([]);
+    expect(drilldownMonoHangul).toEqual([]);
+
+    // Bottom '전체 보기' exits drilldown back to 9-sector PER view
+    await page.getByRole('button', { name: '전체 보기' }).click();
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
+    await expect(page.getByTestId('donut-center-value')).toHaveText('21.1배');
+
+    // Shared SectorCode disambiguation: clicking XLU preserves ?sector=power_energy&etf=XLU across reload (never regresses to XLE)
+    await page.locator('[data-donut-ticker="XLU"]').click();
+    await expect(page.getByTestId('signature-donut')).toHaveAttribute('data-drilldown-sector', 'XLU');
+    expect(page.url()).toContain('sector=power_energy');
+    expect(page.url()).toContain('etf=XLU');
+    await page.reload();
+    await expect(page.getByTestId('signature-donut')).toHaveAttribute('data-drilldown-sector', 'XLU');
+    await page.getByTestId('sector-drilldown-back').click();
+    await expect(page.locator('[data-donut-ticker]')).toHaveCount(9);
+    expect(page.url()).not.toContain('etf=');
+
+    // Verify curated stock detail page (/companies/us/AAPL) resolves cleanly (200) even when absent from minimal local seed DB
+    await page.route('**/api/stock-chart**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ points: [] }) }),
+    );
+    const aaplRes = await page.goto('/companies/us/AAPL');
+    expect(aaplRes?.status()).toBe(200);
+    await expect(page.locator('h1')).toContainText('애플');
+    await expect(page.getByTestId('stock-rsi-chart')).toBeVisible();
   });
 
   test('Inline briefing editor hydrates cleanly, opens modal, renders preview, and closes without console errors', async ({
@@ -1237,6 +1686,13 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
       }),
     );
 
@@ -1320,6 +1776,13 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ points: [] }),
+      }),
+    );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
       }),
     );
 
@@ -1506,6 +1969,356 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(quickToggle).toHaveAttribute('aria-pressed', 'true');
 
     expect(capturedPatches.length).toBeGreaterThanOrEqual(5);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Renders 9-sector trend line chart beside Round map on desktop (stacked on mobile), full-width 2-col research grid below, range/metric/toggle/map-sync & auto-unlocked PER tab', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    const specs = [
+      { ticker: 'XLK', label: '기술·반도체', colorHex: '#2B5CE6', sectorCode: 'semiconductor_ai', growth: 0.0012, vol: 2_600_000_000 },
+      { ticker: 'XLV', label: '바이오·헬스', colorHex: '#1E8A7A', sectorCode: 'bio_health', growth: 0.0004, vol: 1_900_000_000 },
+      { ticker: 'XLF', label: '금융', colorHex: '#8C5A3C', sectorCode: 'macro_shift', growth: 0.0008, vol: 2_200_000_000 },
+      { ticker: 'XLE', label: '에너지', colorHex: '#C87D18', sectorCode: 'power_energy', growth: -0.0007, vol: 1_700_000_000 },
+      { ticker: 'XLI', label: '산업·방산', colorHex: '#475569', sectorCode: 'defense_shipbuilding', growth: 0.0006, vol: 1_400_000_000 },
+      { ticker: 'XLY', label: '경기소비', colorHex: '#C95248', sectorCode: 'consumer_platform', growth: 0.0005, vol: 1_200_000_000 },
+      { ticker: 'XLU', label: '전력·유틸', colorHex: '#2A8C58', sectorCode: 'power_energy', growth: 0.0002, vol: 1_000_000_000 },
+      { ticker: 'XLC', label: '플랫폼·통신', colorHex: '#6B58B8', sectorCode: 'consumer_platform', growth: 0.0009, vol: 900_000_000 },
+      { ticker: 'XLB', label: '소재', colorHex: '#8A94A6', sectorCode: 'materials_industrial', growth: -0.0002, vol: 700_000_000 },
+    ] as const;
+
+    const dates: string[] = [];
+    let cursor = Date.parse('2025-12-22T21:00:00Z');
+    while (dates.length < 260) {
+      const d = new Date(cursor);
+      if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) {
+        dates.push(d.toISOString().slice(0, 10));
+      }
+      cursor += 86_400_000;
+    }
+
+    const totalDailyVol = specs.reduce((s, sp) => s + sp.vol, 0);
+    const buildTrendPayload = (perReady: boolean) => ({
+      dates,
+      series: specs.map((sp, idx) => ({
+        ticker: sp.ticker,
+        label: sp.label,
+        colorHex: sp.colorHex,
+        sectorCode: sp.sectorCode,
+        closes: dates.map((_, i) => Number(((80 + idx * 15) * Math.pow(1 + sp.growth, i)).toFixed(2))),
+        dollarVolumes: dates.map((_, i) => Math.round(sp.vol * (1 + ((i % 4) - 1.5) * 0.03))),
+        sharePct5d: dates.map(() => Number(((sp.vol / totalDailyVol) * 100).toFixed(2))),
+      })),
+      benchmark: {
+        ticker: 'SPY',
+        label: 'S&P 500',
+        closes: dates.map((_, i) => Number((520 * Math.pow(1.0005, i)).toFixed(2))),
+      },
+      perHistory: perReady
+        ? {
+            dates: dates.slice(-6),
+            minDatesForTab: 5,
+            ready: true,
+            byTicker: Object.fromEntries(
+              specs.map((sp, idx) => [
+                sp.ticker,
+                {
+                  trailingPe: dates.slice(-6).map((_, i) => Number((14 + idx * 1.8 + i * 0.1).toFixed(1))),
+                  forwardPe: dates.slice(-6).map((_, i) => Number((12 + idx * 1.4 + i * 0.08).toFixed(1))),
+                },
+              ]),
+            ),
+          }
+        : {
+            dates: dates.slice(-3),
+            minDatesForTab: 5,
+            ready: false,
+            byTicker: {},
+          },
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+    });
+
+    let perReadyFlag = false;
+
+    // Only intercept SSR HTML if local D1 already holds a cached initialSectorTrend,
+    // avoiding synthetic-response loopback HMR warnings when local D1 is clean.
+    const ssrProbeHtml = await (await page.request.get('/')).text();
+    if (/&quot;initialSectorTrend&quot;:\[0,\{/.test(ssrProbeHtml)) {
+      await page.route('**/', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
+          await route.continue();
+          return;
+        }
+        const response = await route.fetch();
+        const html = (await response.text())
+          .replace(
+            /&quot;initialSectorTrend&quot;:\[0,\{[\s\S]*?\}\](?=,&quot;)/,
+            '&quot;initialSectorTrend&quot;:[0,null]',
+          )
+          .replace(/<script type="module" src="\/@vite\/client"><\/script>/, '');
+        await route.fulfill({ response, body: html });
+      });
+    }
+
+    await page.route('**/api/market-pulse', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              id: 'usdkrw',
+              label: '원/달러',
+              value: 1400,
+              valueDisplay: '1,400.0',
+              change: 0,
+              changePct: 0,
+              changeDisplay: '0.00%',
+              direction: 'flat',
+            },
+          ],
+          fetchedAt: new Date().toISOString(),
+          stale: false,
+        }),
+      }),
+    );
+    await page.route('**/api/sector-flow', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
+    await page.route('**/api/sector-holdings**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sectorTicker: 'XLE',
+          sectorLabel: '에너지',
+          sectorCode: 'power_energy',
+          items: [],
+          summary: {
+            '1d': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+            '1w': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+            '1m': { avgReturnPct: 0, avgReturnDisplay: '0.00%', direction: 'flat', upCount: 0, downCount: 0, flatCount: 0, topGainerTicker: null, topLoserTicker: null },
+          },
+          valuationSummary: { avgTrailingPe: null, avgTrailingPeDisplay: null, avgForwardPe: null, avgForwardPeDisplay: null, lowestPeTicker: null, highestPeTicker: null, belowAvgCount: 0, aboveAvgCount: 0 },
+          totalMarketCap: 0,
+          totalMarketCapDisplay: '$0',
+          fetchedAt: new Date().toISOString(),
+          stale: true,
+        }),
+      }),
+    );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(buildTrendPayload(perReadyFlag)),
+      }),
+    );
+
+    await page.goto('/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+
+    const trendSection = page.getByTestId('sector-trend-chart');
+    await expect(trendSection).toBeVisible();
+    await expect(trendSection.locator('[data-trend-benchmark="SPY"]')).toBeVisible();
+    await expect(trendSection.locator('[data-trend-metric="return"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(trendSection.locator('[data-trend-range="3m"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(trendSection.locator('[data-trend-metric="per"]')).toHaveCount(0);
+
+    // Default visible sector lines count is 3~4 and 9 toggle cells exist
+    const initialLineCount = await trendSection.locator('[data-trend-line]').count();
+    expect(initialLineCount).toBeGreaterThanOrEqual(3);
+    expect(initialLineCount).toBeLessThanOrEqual(4);
+    await expect(trendSection.locator('[data-trend-toggle]')).toHaveCount(9);
+
+    // Verify responsive geometry across Desktop (>= 1024px) & Mobile (< 1024px)
+    const viewport = page.viewportSize()!;
+    const layoutMetrics = await page.evaluate(() => {
+      const donut = document.querySelector('[data-testid="signature-donut"]')!.getBoundingClientRect();
+      const trend = document.querySelector('[data-testid="sector-trend-chart"]')!.getBoundingClientRect();
+      const feed = document.querySelector('[data-feed-section]')!.getBoundingClientRect();
+      const cards = Array.from(document.querySelectorAll('[data-feed-card]')).map((el) =>
+        el.getBoundingClientRect(),
+      );
+      return {
+        donut,
+        trend,
+        feed,
+        cards,
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(layoutMetrics.docOverflow).toBeLessThanOrEqual(1);
+
+    if (viewport.width >= 1024) {
+      // Desktop: [Round Map | Sector Trend] side-by-side on top row, full-width research feed strictly below both
+      expect(Math.abs(layoutMetrics.donut.top - layoutMetrics.trend.top)).toBeLessThanOrEqual(20);
+      expect(layoutMetrics.donut.right).toBeLessThanOrEqual(layoutMetrics.trend.left + 2);
+      expect(layoutMetrics.feed.top).toBeGreaterThanOrEqual(
+        Math.max(layoutMetrics.donut.bottom, layoutMetrics.trend.bottom) - 2,
+      );
+      // Unfiltered 3-card feed: card 0 full-width lead, cards 1 & 2 side-by-side 2-column grid with proper excerpt-to-chips gap
+      expect(layoutMetrics.cards.length).toBeGreaterThanOrEqual(3);
+      expect(layoutMetrics.cards[0]!.width).toBeGreaterThan(layoutMetrics.cards[1]!.width * 1.4);
+      expect(Math.abs(layoutMetrics.cards[1]!.top - layoutMetrics.cards[2]!.top)).toBeLessThanOrEqual(8);
+      expect(layoutMetrics.cards[1]!.right).toBeLessThanOrEqual(layoutMetrics.cards[2]!.left + 2);
+      const compactCardGaps = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-feed-card][data-grid-col]'))
+          .map((card) => {
+            const p = card.querySelector('p');
+            const chipWrap = card.querySelector('[data-company-chip]')?.closest('div')?.parentElement;
+            if (!p || !chipWrap) return null;
+            return Math.round(chipWrap.getBoundingClientRect().top - p.getBoundingClientRect().bottom);
+          })
+          .filter((g): g is number => g !== null),
+      );
+      for (const gap of compactCardGaps) {
+        expect(gap).toBeGreaterThanOrEqual(10);
+      }
+
+      // Verify 1440px wide desktop preserves zero overflow & side-by-side layout
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const wideOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(wideOverflow).toBeLessThanOrEqual(1);
+      await page.setViewportSize(viewport);
+    } else {
+      // Mobile: vertical order Round Map -> Sector Trend -> Research Feed
+      expect(layoutMetrics.donut.bottom).toBeLessThanOrEqual(layoutMetrics.trend.top + 2);
+      expect(layoutMetrics.trend.bottom).toBeLessThanOrEqual(layoutMetrics.feed.top + 2);
+
+      // Verify 360px narrow mobile zero overflow
+      await page.setViewportSize({ width: 360, height: 800 });
+      const narrowOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(narrowOverflow).toBeLessThanOrEqual(1);
+      await page.setViewportSize(viewport);
+    }
+
+    // Switch metric to '자금 비중': S&P 500 benchmark hides, readout includes KRW daily volume in parentheses
+    await trendSection.locator('[data-trend-metric="flow_share"]').click();
+    await expect(trendSection.locator('[data-trend-metric="flow_share"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(trendSection.locator('[data-trend-benchmark="SPY"]')).toHaveCount(0);
+    await expect(page.getByTestId('trend-readout')).toContainText('%');
+    await expect(page.getByTestId('trend-readout')).toContainText('조)');
+
+    // Pointer hover/tap on SVG updates crosshair vertical line and readout date (and resets on desktop mouseleave)
+    const trendSvg = trendSection.locator('svg');
+    await trendSvg.scrollIntoViewIfNeeded();
+    const latestReadoutText = (await page.getByTestId('trend-readout').textContent()) ?? '';
+    expect(latestReadoutText).toContain('기준');
+    const svgBox = await trendSvg.boundingBox();
+    expect(svgBox).toBeTruthy();
+    if (viewport.width >= 1024) {
+      await page.mouse.move(svgBox!.x + svgBox!.width * 0.35, svgBox!.y + svgBox!.height * 0.5);
+      await expect(trendSection.getByTestId('trend-crosshair-line')).toHaveCount(1);
+      const midReadoutText = (await page.getByTestId('trend-readout').textContent()) ?? '';
+      expect(midReadoutText).not.toContain('기준');
+      expect(midReadoutText).toContain('조)');
+      await page.mouse.move(svgBox!.x - 20, svgBox!.y - 20);
+      await expect(trendSection.getByTestId('trend-crosshair-line')).toHaveCount(0);
+      await expect(page.getByTestId('trend-readout')).toContainText('기준');
+    } else {
+      await trendSvg.click({ position: { x: Math.round(svgBox!.width * 0.35), y: Math.round(svgBox!.height * 0.5) } });
+      await expect(trendSection.getByTestId('trend-crosshair-line')).toHaveCount(1);
+      const tappedReadoutText = (await page.getByTestId('trend-readout').textContent()) ?? '';
+      expect(tappedReadoutText).not.toContain('기준');
+      expect(tappedReadoutText).toContain('조)');
+    }
+
+    // Switch back to '수익률' and test period tabs (1개월, 6개월, 1년)
+    await trendSection.locator('[data-trend-metric="return"]').click();
+    const range3mText = (await page.getByTestId('trend-date-range').textContent()) ?? '';
+    await trendSection.locator('[data-trend-range="1y"]').click();
+    await expect(trendSection.locator('[data-trend-range="1y"]')).toHaveAttribute('aria-pressed', 'true');
+    const range1yText = (await page.getByTestId('trend-date-range').textContent()) ?? '';
+    expect(range1yText).not.toBe(range3mText);
+    await trendSection.locator('[data-trend-range="1m"]').click();
+    await expect(trendSection.locator('[data-trend-range="1m"]')).toHaveAttribute('aria-pressed', 'true');
+
+    // Bottom 9-sector legend toggles enforce max 5 visible lines
+    const inactiveToggles = trendSection.locator('[data-trend-toggle][aria-pressed="false"]');
+    while ((await trendSection.locator('[data-trend-toggle][aria-pressed="true"]').count()) < 5) {
+      await inactiveToggles.first().click();
+    }
+    expect(await trendSection.locator('[data-trend-line]').count()).toBe(5);
+    const sixthTicker = await inactiveToggles.first().getAttribute('data-trend-toggle');
+    expect(sixthTicker).toBeTruthy();
+    await inactiveToggles.first().click();
+    expect(await trendSection.locator('[data-trend-line]').count()).toBe(5);
+    await expect(trendSection.locator(`[data-trend-line="${sixthTicker}"]`)).toBeVisible();
+
+    // Desktop hover-only sync from left Round map legend row -> right trend chart emphasis line
+    if (viewport.width >= 1280) {
+      const legendXlv = page.locator('[data-legend-ticker="XLV"]');
+      if (await legendXlv.isVisible()) {
+        await legendXlv.hover();
+        await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', 'XLV');
+        await expect(trendSection.locator('[data-trend-line="XLV"]')).toHaveAttribute(
+          'data-trend-emphasized',
+          'true',
+        );
+        await page.mouse.move(10, 10);
+        await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', '');
+      }
+    }
+
+    // Left Round map click syncs directly to right trend chart main emphasis line & filters bottom feed
+    await page.locator('[data-donut-ticker="XLE"]').click();
+    await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', 'XLE');
+    await expect(trendSection.locator('[data-trend-line="XLE"]')).toHaveAttribute(
+      'data-trend-emphasized',
+      'true',
+    );
+    expect(page.url()).toContain('sector=power_energy');
+    await page.getByTestId('sector-drilldown-back').click();
+    await expect(trendSection).toHaveAttribute('data-trend-focused-ticker', '');
+
+    // Auto-unlocked PER tab when perHistory.ready === true (5+ trading days accumulated)
+    perReadyFlag = true;
+    await page.goto('/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    const perTab = page.getByTestId('sector-trend-chart').locator('[data-trend-metric="per"]');
+    await expect(perTab).toBeVisible();
+    await perTab.click();
+    await expect(perTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('trend-readout')).toContainText('TTM');
+    await expect(page.getByTestId('trend-readout')).toContainText('배');
+    expect(await page.getByTestId('sector-trend-chart').locator('[data-trend-line]').count()).toBe(4);
+
+    // Zero JetBrains Mono on Hangul and zero unauthorized box-shadows inside SectorTrendChart
+    const styleAudit = await page.evaluate(() => {
+      const monoHangul: string[] = [];
+      const badShadows: string[] = [];
+      for (const el of document.querySelectorAll('[data-testid="sector-trend-chart"] *')) {
+        const style = getComputedStyle(el);
+        if (style.boxShadow && style.boxShadow !== 'none') {
+          badShadows.push(el.tagName);
+        }
+        if (style.fontFamily.includes('JetBrains Mono')) {
+          let text = '';
+          for (const node of el.childNodes) {
+            if (node.nodeType === 3) text += node.textContent || '';
+          }
+          if (/[가-힣]/.test(text)) monoHangul.push(text.trim());
+        }
+      }
+      return { monoHangul, badShadows };
+    });
+    expect(styleAudit).toEqual({ monoHangul: [], badShadows: [] });
     expect(consoleErrors).toEqual([]);
   });
 });

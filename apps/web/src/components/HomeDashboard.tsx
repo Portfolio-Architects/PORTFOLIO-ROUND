@@ -18,15 +18,23 @@ import {
   type FeedThesisFilter,
   type UnifiedFeedItem,
 } from '../lib/feed-filter.js';
-import type { SectorFlowPeriod, SectorFlowSnapshot } from '../lib/sector-flow.js';
+import {
+  SECTOR_FLOW_SPECS,
+  type SectorFlowPeriod,
+  type SectorFlowSnapshot,
+} from '../lib/sector-flow-shared.js';
+import { normalizeSectorTicker } from '../lib/sector-holdings-shared.js';
+import type { SectorTrendSnapshot } from '../lib/sector-trend-shared.js';
 import { useSearchSyncBridge } from './FeedCompanyLinks.js';
-import { SignatureDonut } from './SignatureDonut.js';
-import { UnifiedFeed } from './UnifiedFeed.js';
+import { SectorTrendChart } from './SectorTrendChart.tsx';
+import { SignatureDonut } from './SignatureDonut.tsx';
+import { UnifiedFeed } from './UnifiedFeed.tsx';
 
 interface HomeDashboardProps {
   initialItems: UnifiedFeedItem[];
   initialSectorFlow: SectorFlowSnapshot | null;
   initialUsdKrwRate?: number | null;
+  initialSectorTrend?: SectorTrendSnapshot | null;
   sectors: SectorRecord[];
   texts: {
     heroTitle: string;
@@ -55,6 +63,7 @@ interface HomeDashboardProps {
     query: string;
   };
   initialFlowPeriod?: SectorFlowPeriod;
+  initialDrilledTicker?: string | null;
   fromSharedHome?: boolean;
   serverNowMs: number;
 }
@@ -76,12 +85,14 @@ export function HomeDashboard({
   initialItems,
   initialSectorFlow,
   initialUsdKrwRate = null,
+  initialSectorTrend = null,
   sectors,
   texts,
   adConfig,
   features,
   initialFilter,
   initialFlowPeriod = '1d',
+  initialDrilledTicker = null,
   fromSharedHome = false,
   serverNowMs,
 }: HomeDashboardProps) {
@@ -91,6 +102,8 @@ export function HomeDashboard({
   );
   const [market, setMarket] = useState<FeedMarketFilter>(initialFilter.market);
   const [selectedSector, setSelectedSector] = useState<SectorCode | null>(initialFilter.sector);
+  const [drilledTicker, setDrilledTicker] = useState<string | null>(initialDrilledTicker);
+  const [hoveredSectorTicker, setHoveredSectorTicker] = useState<string | null>(null);
   const [thesisStatus, setThesisStatus] = useState<FeedThesisFilter>(initialFilter.thesisStatus);
   const [query, setQuery] = useState<string>(initialFilter.query);
   const [visibleLimit, setVisibleLimit] = useState<number>(HOME_FEED_PAGE_SIZE);
@@ -115,13 +128,25 @@ export function HomeDashboard({
     [sectors],
   );
 
+  const focusedSectorTicker = useMemo(() => {
+    if (drilledTicker) return drilledTicker;
+    if (!selectedSector) return null;
+    return SECTOR_FLOW_SPECS.find((s) => s.sectorCode === selectedSector)?.ticker ?? null;
+  }, [drilledTicker, selectedSector]);
+
   // Sync URL query params without full page reload (preserve initial ?sh=1&fp=... landing until user filters)
   useEffect(() => {
     const params = new URLSearchParams();
     if (period !== 'all') params.set('period', period);
     if (features.enableColumnsTab && contentType !== 'all') params.set('type', contentType);
     if (market !== 'ALL') params.set('market', market);
-    if (selectedSector) params.set('sector', selectedSector);
+    if (selectedSector) {
+      params.set('sector', selectedSector);
+      const defaultSpdr = SECTOR_FLOW_SPECS.find((s) => s.sectorCode === selectedSector)?.ticker;
+      if (drilledTicker && defaultSpdr && drilledTicker !== defaultSpdr) {
+        params.set('etf', drilledTicker);
+      }
+    }
     if (thesisStatus !== 'all') params.set('status', thesisStatus);
     if (query.trim()) params.set('q', query.trim());
 
@@ -138,6 +163,7 @@ export function HomeDashboard({
     contentType,
     market,
     selectedSector,
+    drilledTicker,
     thesisStatus,
     query,
     features.enableColumnsTab,
@@ -159,7 +185,15 @@ export function HomeDashboard({
       const m = sp.get('market');
       setMarket(m === 'US' || m === 'KR' || m === 'GLOBAL' ? m : 'ALL');
       const s = sp.get('sector');
-      setSelectedSector(s && isSectorCode(s) ? s : null);
+      const nextSector = s && isSectorCode(s) ? s : null;
+      setSelectedSector(nextSector);
+      const rawEtf = normalizeSectorTicker(sp.get('etf'));
+      setDrilledTicker(
+        nextSector && rawEtf
+          ? (SECTOR_FLOW_SPECS.find((spec) => spec.ticker === rawEtf && spec.sectorCode === nextSector)
+              ?.ticker ?? null)
+          : null,
+      );
       setThesisStatus(parseThesisParam(sp.get('status')));
       setQuery((sp.get('q') ?? '').slice(0, 120));
     };
@@ -255,32 +289,50 @@ export function HomeDashboard({
     setContentType('all');
     setMarket('ALL');
     setSelectedSector(null);
+    setDrilledTicker(null);
     setThesisStatus('all');
     setQuery('');
     setVisibleLimit(HOME_FEED_PAGE_SIZE);
   };
 
   return (
-    /* Fluid split (lg 42:58 -> xl clamped 496..560px -> 2xl clamped 560..624px) so laptop & desktop both pair bubble lens + side legend cleanly without stretching */
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-start lg:gap-7 xl:grid-cols-[clamp(496px,43%,560px)_minmax(0,1fr)] xl:gap-7 2xl:grid-cols-[clamp(560px,39%,624px)_minmax(0,1fr)] 2xl:gap-9">
-      {/* Left Column (45% width on desktop >=1024px, sticky): Live 9-Sector SPDR Dollar Volume Bubble Map */}
-      <aside className="lg:sticky lg:top-16">
-        <SignatureDonut
-          sectors={sectors}
-          initialSectorFlow={initialSectorFlow}
-          initialUsdKrwRate={initialUsdKrwRate}
-          reportCountBySector={reportCountBySector}
-          selectedSector={selectedSector}
-          onSelectSector={setSelectedSector}
-          title={texts.donutTitle}
-          enableMap={features.enableMap}
-          initialPeriod={initialFlowPeriod}
-          fromSharedHome={fromSharedHome}
-          onShareEngage={handleShareEngage}
-        />
-      </aside>
+    <div className="min-w-0">
+      {/* Top 2-Column Market Board: Left Round Bubble Map | Right 9-Sector Rotation Line Chart */}
+      <div
+        data-testid="home-market-board"
+        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] lg:items-start lg:gap-7 xl:grid-cols-[clamp(496px,45%,560px)_minmax(0,1fr)] xl:gap-8 2xl:grid-cols-[clamp(560px,44%,620px)_minmax(0,1fr)] 2xl:gap-10"
+      >
+        <div className="min-w-0">
+          <SignatureDonut
+            sectors={sectors}
+            initialSectorFlow={initialSectorFlow}
+            initialUsdKrwRate={initialUsdKrwRate}
+            reportCountBySector={reportCountBySector}
+            selectedSector={selectedSector}
+            onSelectSector={setSelectedSector}
+            selectedDrilledTicker={drilledTicker}
+            onSelectDrilledTicker={setDrilledTicker}
+            onHoverSectorTicker={setHoveredSectorTicker}
+            title={texts.donutTitle}
+            enableMap={features.enableMap}
+            enableCompanyPages={features.enableCompanyPages}
+            initialPeriod={initialFlowPeriod}
+            fromSharedHome={fromSharedHome}
+            onShareEngage={handleShareEngage}
+          />
+        </div>
 
-      {/* Right Column (55% width on desktop): Integrated Value-Chain & Thesis Report Feed */}
+        <div className="min-w-0 pt-1 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 lg:pt-0 xl:pl-8 2xl:pl-10">
+          <SectorTrendChart
+            initialSectorTrend={initialSectorTrend}
+            initialUsdKrwRate={initialUsdKrwRate}
+            focusedSectorTicker={focusedSectorTicker}
+            hoveredSectorTicker={hoveredSectorTicker}
+          />
+        </div>
+      </div>
+
+      {/* Bottom Full-Width Research Feed (Lead + 2-Column Hairline Grid on Desktop) */}
       <div
         data-feed-section
         onClick={(ev) => {
@@ -292,7 +344,7 @@ export function HomeDashboard({
             handleShareEngage('open_content');
           }
         }}
-        className="min-w-0 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 2xl:pl-9"
+        className="mt-10 min-w-0 border-t border-[var(--border-ink)] pt-8 sm:mt-12 sm:pt-9"
       >
         <section className="border-b border-[var(--border-strong)] pb-3.5">
           {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}
@@ -305,7 +357,10 @@ export function HomeDashboard({
               {activeSectorLabel && (
                 <button
                   type="button"
-                  onClick={() => setSelectedSector(null)}
+                  onClick={() => {
+                    setSelectedSector(null);
+                    setDrilledTicker(null);
+                  }}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface-accent-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
                 >
                   <span>섹터: {activeSectorLabel}</span>
@@ -394,6 +449,7 @@ export function HomeDashboard({
           enableCompanyPages={features.enableCompanyPages}
           enableMap={features.enableMap}
           highlightLead={!hasNarrowingFilter}
+          layout="grid"
           onSelectCompanyQuery={(term) => setQuery(term)}
           onResetFilters={hasNarrowingFilter ? handleResetFilters : undefined}
         />
@@ -401,7 +457,7 @@ export function HomeDashboard({
         {!hasNarrowingFilter && (feedWindow.totalCount > HOME_FEED_PAGE_SIZE || hiddenGuideCount > 0) && (
           <div
             data-testid="home-feed-pagination"
-            className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3"
           >
             {feedWindow.hasMore ? (
               <button

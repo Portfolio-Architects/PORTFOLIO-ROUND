@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getDbFromLocals, setNoStoreHeaders, setPublicCacheHeaders } from '../../lib/db.js';
+import { findCuratedSectorHoldingByTicker } from '../../lib/sector-holdings-shared.js';
 import { loadStockChart, readCachedStockChart } from '../../lib/stock-chart.js';
 
 const TV_SYMBOL_PATTERN = /^[A-Z0-9_]{2,12}:[A-Z0-9._-]{1,16}$/;
@@ -18,7 +19,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   const waitForFresh = url.searchParams.get('refresh') === '1';
 
-  let registered: { id: string } | null;
+  let registered: { id: string; is_active: number | null } | null;
   let preloadedCache: Awaited<ReturnType<typeof readCachedStockChart>>;
   let snapshot: Awaited<ReturnType<typeof loadStockChart>>;
   try {
@@ -27,16 +28,41 @@ export const GET: APIRoute = async ({ locals, url }) => {
     [registered, preloadedCache] = await Promise.all([
       db
         .prepare(
-          `SELECT id FROM companies
-           WHERE tv_symbol = ? AND entity_type = 'listed_stock' AND is_active = 1
+          `SELECT id, is_active FROM companies
+           WHERE tv_symbol = ? AND entity_type = 'listed_stock'
            LIMIT 1`,
         )
         .bind(rawSymbol)
-        .first<{ id: string }>(),
+        .first<{ id: string; is_active: number | null }>(),
       readCachedStockChart(db, rawSymbol),
     ]);
 
+    let allowed = Boolean(registered && Number(registered.is_active ?? 1) === 1);
     if (!registered) {
+      const colonIdx = rawSymbol.indexOf(':');
+      const exchange = colonIdx > 0 ? rawSymbol.slice(0, colonIdx) : '';
+      const tickerPart = colonIdx > 0 ? rawSymbol.slice(colonIdx + 1) : '';
+      const curated =
+        exchange === 'NASDAQ' || exchange === 'NYSE'
+          ? findCuratedSectorHoldingByTicker(tickerPart)
+          : null;
+      if (curated && curated.tvSymbol === rawSymbol) {
+        // Ensure a deactivated DB row for this US ticker is never resurrected by curated fallback
+        const existingByTicker = await db
+          .prepare(
+            `SELECT id, is_active FROM companies
+             WHERE entity_type = 'listed_stock'
+               AND market = 'US'
+               AND (ticker = ? OR ticker = ?)
+             LIMIT 1`,
+          )
+          .bind(curated.ticker, curated.yahooSymbol)
+          .first<{ id: string; is_active: number | null }>();
+        allowed = !existingByTicker || Number(existingByTicker.is_active ?? 1) === 1;
+      }
+    }
+
+    if (!allowed) {
       return jsonNoStoreError('Symbol not registered', 404);
     }
 

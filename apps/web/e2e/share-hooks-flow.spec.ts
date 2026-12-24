@@ -533,6 +533,13 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
         body: JSON.stringify(mockSectorFlow),
       }),
     );
+    await page.route('**/api/sector-trend', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dates: [], series: [], benchmark: null, fetchedAt: new Date().toISOString(), stale: true }),
+      }),
+    );
 
     await page.goto(sharedHome);
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));

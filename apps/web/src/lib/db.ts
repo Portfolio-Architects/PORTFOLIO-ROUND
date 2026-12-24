@@ -17,6 +17,34 @@ export async function runDbBatch(
   await (db as D1DatabaseLike).batch([...statements] as D1PreparedStatementLike[]);
 }
 
+const MARKET_PULSE_CACHE_UPSERT_SQL = `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
+VALUES (?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`;
+
+const MARKET_PULSE_CACHE_CREATE_SQL = `CREATE TABLE IF NOT EXISTS market_pulse_cache (
+  id TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);`;
+
+export async function writeMarketPulseCacheRow(
+  db: DbClient,
+  id: string,
+  payloadJson: string,
+  updatedAt: string,
+): Promise<void> {
+  try {
+    await db.prepare(MARKET_PULSE_CACHE_UPSERT_SQL).bind(id, payloadJson, updatedAt).run();
+  } catch {
+    try {
+      await db.exec(MARKET_PULSE_CACHE_CREATE_SQL);
+      await db.prepare(MARKET_PULSE_CACHE_UPSERT_SQL).bind(id, payloadJson, updatedAt).run();
+    } catch {
+      // Never break response when D1 write fails
+    }
+  }
+}
+
 export function getDbFromLocals(locals: App.Locals): DbClient {
   const db = locals?.runtime?.env?.DB;
   if (!db) {

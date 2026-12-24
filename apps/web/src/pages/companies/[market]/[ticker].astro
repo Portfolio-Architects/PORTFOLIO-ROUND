@@ -202,7 +202,7 @@ if (editorAuth.authenticated) {
           companyName={company.nameKo}
           initialSnapshot={initialChart}
           initialProfile={company.profile}
-          canEdit={editorAuth.authenticated}
+          canEdit={editorAuth.authenticated && company.isPersisted !== false}
         />
       </section>
 

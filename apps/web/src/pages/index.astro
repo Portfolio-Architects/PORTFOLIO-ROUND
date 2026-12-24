@@ -23,7 +23,9 @@ import {
 } from '../lib/db.js';
 import { resolveInvestorLifeHospitality } from '../lib/investor-life/red-day-hospitality.js';
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
-import { readCachedSectorFlow } from '../lib/sector-flow.js';
+import { readCachedSectorFlow, SECTOR_FLOW_SPECS } from '../lib/sector-flow.js';
+import { normalizeSectorTicker } from '../lib/sector-holdings-shared.js';
+import { readCachedSectorTrend } from '../lib/sector-trend.js';
 import { buildHomeJsonLd } from '../lib/seo/json-ld.js';
 import {
   buildHomeSectorFlowOgMeta,
@@ -40,11 +42,18 @@ import {
 } from '../lib/queries/feed.js';
 
 const db = getDbFromLocals(Astro.locals);
-const [{ texts, sectors }, baseFeedItems, initialMarketPulse, initialSectorFlow] = await Promise.all([
+const [
+  { texts, sectors },
+  baseFeedItems,
+  initialMarketPulse,
+  initialSectorFlow,
+  initialSectorTrend,
+] = await Promise.all([
   loadSiteContext(db),
   fetchUnifiedPublishedFeed(db, { includeColumns: false }),
   readCachedMarketPulse(db),
   readCachedSectorFlow(db),
+  readCachedSectorTrend(db),
 ]);
 
 const enableMap = isFeatureEnabled(texts, 'features.enable_map');
@@ -68,6 +77,12 @@ const initialMarket: FeedMarketFilter =
   rawMarket === 'US' || rawMarket === 'KR' || rawMarket === 'GLOBAL' ? rawMarket : 'ALL';
 const rawSector = sp.get('sector');
 const initialSector: SectorCode | null = rawSector && isSectorCode(rawSector) ? rawSector : null;
+const rawEtf = normalizeSectorTicker(sp.get('etf'));
+const initialDrilledTicker: string | null =
+  initialSector && rawEtf
+    ? (SECTOR_FLOW_SPECS.find((s) => s.ticker === rawEtf && s.sectorCode === initialSector)
+        ?.ticker ?? null)
+    : null;
 const rawStatus = sp.get('status');
 const initialThesisStatus: FeedThesisFilter =
   rawStatus === 'watching' ||
@@ -130,6 +145,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     initialItems={feedItems}
     initialSectorFlow={initialSectorFlow}
     initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
+    initialSectorTrend={initialSectorTrend}
     sectors={sectors}
     texts={{
       heroTitle: texts['home.hero_title'],
@@ -158,11 +174,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       query: initialQuery,
     }}
     initialFlowPeriod={initialFlowPeriod}
+    initialDrilledTicker={initialDrilledTicker}
     fromSharedHome={Boolean(sharedSectorFlow)}
     serverNowMs={serverNowMs}
   />
 
-  <!-- Concise 3-Calculator Entry Section Below 4.5:5.5 Home Dashboard -->
+  <!-- Concise 3-Calculator Entry Section Below Market Board & Full-Width Research Feed -->
   <section
     data-testid="home-tools-section"
     aria-label="실전 절세 계산기"

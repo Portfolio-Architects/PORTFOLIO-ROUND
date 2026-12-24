@@ -209,6 +209,15 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/components/HomeDashboard.tsx') ||
             clean.endsWith('/src/components/SignatureDonut.tsx') ||
             clean.endsWith('/src/components/SignatureDonutSummary.tsx') ||
+            clean.endsWith('/src/components/SignatureDonutLegend.tsx') ||
+            clean.endsWith('/src/components/SectorFlowBubbles.tsx') ||
+            clean.endsWith('/src/components/SectorHoldingsBubbles.tsx') ||
+            clean.endsWith('/src/components/SectorHoldingsLegend.tsx') ||
+            clean.endsWith('/src/components/SectorHoldingsSummary.tsx') ||
+            clean.endsWith('/src/components/useSectorHoldingsDrilldown.ts') ||
+            clean.endsWith('/src/components/SectorTrendChart.tsx') ||
+            clean.endsWith('/src/lib/sector-trend-shared.ts') ||
+            clean.endsWith('/src/lib/sector-holdings-shared.ts') ||
             clean.endsWith('/src/components/MarketPulseStrip.tsx') ||
             clean.endsWith('/src/components/ResearchArchive.tsx') ||
             clean.endsWith('/src/components/ConnectionFlowMap.tsx')
@@ -249,6 +258,46 @@ function roundClientChunkCoalescing() {
   };
 }
 
+/**
+ * Coalesces strictly co-loaded market/sector server helper chunks in the
+ * Cloudflare Worker SSR build to avoid cross-chunk gzip fragmentation.
+ */
+function roundWorkerChunkCoalescing() {
+  let isSsrBuild = false;
+  return {
+    name: 'round-worker-chunk-coalescing',
+    configResolved(config) {
+      isSsrBuild = Boolean(config.build?.ssr);
+    },
+    outputOptions(options) {
+      if (!isSsrBuild && (!this.environment || this.environment.name === 'client')) {
+        return options;
+      }
+      const prevManualChunks = options.manualChunks;
+      return {
+        ...options,
+        manualChunks(id, meta) {
+          if (typeof prevManualChunks === 'function') {
+            const prev = prevManualChunks(id, meta);
+            if (prev) return prev;
+          }
+          const clean = id.replace(/\\/g, '/');
+          if (
+            clean.includes('/src/lib/sector-') ||
+            clean.endsWith('/src/lib/yahoo-session.ts') ||
+            clean.endsWith('/src/lib/market-pulse.ts') ||
+            clean.endsWith('/src/lib/bounded-fetch.ts') ||
+            clean.endsWith('/src/lib/stock-chart.ts')
+          ) {
+            return 'market-sector-server';
+          }
+          return undefined;
+        },
+      };
+    },
+  };
+}
+
 const investorLifeDir = fileURLToPath(new URL('./src/lib/investor-life', import.meta.url));
 
 export default defineConfig({
@@ -272,6 +321,7 @@ export default defineConfig({
       tailwindcss(),
       react19CloudflareEdgeAlias(),
       roundClientChunkCoalescing(),
+      roundWorkerChunkCoalescing(),
       investorLifeEventCopyPlugin({ investorLifeDir }),
     ],
     ssr: {

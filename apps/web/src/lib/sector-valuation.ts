@@ -1,6 +1,12 @@
 import { readResponseJsonBounded, readResponseTextBounded } from './bounded-fetch.js';
-import type { DbClient } from './db.js';
+import { writeMarketPulseCacheRow, type DbClient } from './db.js';
 import { formatPeNumber } from './sector-bubble-layout.js';
+import { recordFreshSectorValuationHistory } from './sector-valuation-history.js';
+import {
+  fetchYahooCookieAndCrumb,
+  YAHOO_BROWSER_USER_AGENT,
+  YAHOO_QUOTE_HOSTS,
+} from './yahoo-session.js';
 
 export { formatPeNumber };
 
@@ -60,10 +66,7 @@ const PARTIAL_VALUATION_TTL_MS = 30 * 60 * 1000;
 const EMPTY_VALUATION_COOLDOWN_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6_000;
 const MAX_SSGA_HTML_BYTES = 2 * 1024 * 1024;
-const MAX_YAHOO_CRUMB_BYTES = 4 * 1024;
 const MAX_YAHOO_QUOTE_BYTES = 512 * 1024;
-const BROWSER_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 const MONTH_NAME_TO_NUM: Readonly<Record<string, string>> = {
   jan: '01',
@@ -237,7 +240,7 @@ async function fetchSsgaForwardPeAll(
           const res = await fetchFn(`https://www.ssga.com${path}`, {
             headers: {
               Accept: 'text/html,application/xhtml+xml,*/*',
-              'User-Agent': BROWSER_USER_AGENT,
+              'User-Agent': YAHOO_BROWSER_USER_AGENT,
             },
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
           });
@@ -263,85 +266,27 @@ async function fetchSsgaForwardPeAll(
   return out;
 }
 
-function extractCookiePair(headers: Headers): string | null {
-  const isSafeCookiePair = (pair: string): boolean =>
-    pair.includes('=') && !/[\r\n\p{Cc}]/u.test(pair);
-  const withGetSetCookie = headers as Headers & { getSetCookie?: () => string[] };
-  if (typeof withGetSetCookie.getSetCookie === 'function') {
-    const list = withGetSetCookie.getSetCookie();
-    const pairs = list
-      .map((raw) => raw.split(';')[0]?.trim() ?? '')
-      .filter(isSafeCookiePair);
-    if (pairs.length > 0) return pairs.join('; ');
-  }
-
-  const raw = headers.get('set-cookie');
-  if (!raw) return null;
-  const first = raw.split(';')[0]?.trim() ?? '';
-  return isSafeCookiePair(first) ? first : null;
-}
-
 export async function fetchYahooTrailingPeBatch(
   tickers: readonly string[],
   fetchFn: typeof fetch,
 ): Promise<Record<string, number>> {
   if (!Array.isArray(tickers) || tickers.length === 0) return {};
 
-  let cookie: string | null;
-  try {
-    const cookieRes = await fetchFn('https://fc.yahoo.com', {
-      headers: { 'User-Agent': BROWSER_USER_AGENT },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    cookie = extractCookiePair(cookieRes.headers);
-    await cookieRes.body?.cancel().catch(() => {});
-  } catch {
-    return {};
-  }
-
-  if (!cookie) return {};
-
-  const hosts = ['https://query2.finance.yahoo.com', 'https://query1.finance.yahoo.com'];
-  let crumb: string | null = null;
-  for (const host of hosts) {
-    try {
-      const crumbRes = await fetchFn(`${host}/v1/test/getcrumb`, {
-        headers: {
-          'User-Agent': BROWSER_USER_AGENT,
-          Cookie: cookie,
-        },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (!crumbRes.ok) {
-        await crumbRes.body?.cancel().catch(() => {});
-        continue;
-      }
-      const rawText = await readResponseTextBounded(crumbRes, MAX_YAHOO_CRUMB_BYTES);
-      const text = rawText ? rawText.trim() : '';
-      if (text && !text.startsWith('{') && !text.startsWith('<') && !/[\p{Cc}\s]/u.test(text)) {
-        crumb = text;
-        break;
-      }
-    } catch {
-      // Try mirror host
-    }
-  }
-
-  if (!crumb) return {};
+  const session = await fetchYahooCookieAndCrumb(fetchFn, FETCH_TIMEOUT_MS);
+  if (!session) return {};
 
   const symbolsParam = encodeURIComponent(tickers.join(','));
-  const crumbParam = encodeURIComponent(crumb);
+  const crumbParam = encodeURIComponent(session.crumb);
 
-  for (const host of hosts) {
+  for (const host of YAHOO_QUOTE_HOSTS) {
     try {
       const quoteRes = await fetchFn(
         `${host}/v7/finance/quote?symbols=${symbolsParam}&crumb=${crumbParam}`,
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': BROWSER_USER_AGENT,
-            Cookie: cookie,
+            'User-Agent': YAHOO_BROWSER_USER_AGENT,
+            Cookie: session.cookie,
           },
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         },
@@ -560,37 +505,7 @@ export async function writeCachedSectorValuation(
     fetchedAt: snapshot.fetchedAt,
     stale: false,
   });
-
-  try {
-    await db
-      .prepare(
-        `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-      )
-      .bind(SECTOR_VALUATION_CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-      .run();
-  } catch {
-    try {
-      await db.exec(
-        `CREATE TABLE IF NOT EXISTS market_pulse_cache (
-          id TEXT PRIMARY KEY,
-          payload_json TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`,
-      );
-      await db
-        .prepare(
-          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-        )
-        .bind(SECTOR_VALUATION_CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-        .run();
-    } catch {
-      // Never break response when D1 write fails
-    }
-  }
+  await writeMarketPulseCacheRow(db, SECTOR_VALUATION_CACHE_ROW_ID, payloadJson, snapshot.fetchedAt);
 }
 
 export interface LoadSectorValuationOptions {
@@ -678,7 +593,10 @@ export async function loadSectorValuation(
     const isStale = freshForwardCount < tickers.length || freshTrailingCount < tickers.length;
     const snapshot = finalizeSectorValuationSnapshot(tickers, mergedByTicker, nowIso, isStale);
     if (db) {
-      const writePromise = writeCachedSectorValuation(db, snapshot);
+      const writePromise = Promise.all([
+        writeCachedSectorValuation(db, snapshot),
+        recordFreshSectorValuationHistory(db, { liveForward, liveTrailing }, nowMs).catch(() => 0),
+      ]).then(() => undefined);
       if (options.ctx && typeof options.ctx.waitUntil === 'function') {
         options.ctx.waitUntil(writePromise);
       } else {

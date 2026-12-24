@@ -1,5 +1,4 @@
-import { readResponseJsonBounded } from './bounded-fetch.js';
-import type { DbClient } from './db.js';
+import { writeMarketPulseCacheRow, type DbClient } from './db.js';
 import {
   finalizeSectorFlowSnapshot,
   formatDollarVolume,
@@ -29,6 +28,13 @@ import {
   type SectorValuationData,
   type SectorValuationSnapshot,
 } from './sector-valuation.js';
+import {
+  extractYahooDailySeries,
+  fetchYahooChartJsonWithFallback,
+  MAX_VALID_UNIX_SECONDS,
+  toFiniteNumber,
+  type YahooDailyBar,
+} from './yahoo-session.js';
 
 export {
   finalizeSectorFlowSnapshot,
@@ -52,107 +58,16 @@ export const SECTOR_FLOW_STALE_SERVE_MAX_MS = 60 * 60 * 1000;
 const CACHE_ROW_ID = 'sector_flow_v5';
 const FETCH_TIMEOUT_MS = 5_000;
 const MAX_SECTOR_CHART_BYTES = 1024 * 1024;
-const MAX_VALID_UNIX_SECONDS = 4_102_444_800; // 2100-01-01T00:00:00Z
-const USER_AGENT =
-  'Mozilla/5.0 (compatible; RoundEditorialDesk/1.0; +https://roundfolio.net)';
-
-interface DailyBar {
-  t: number;
-  close: number;
-  vol: number;
-}
-
-function toFiniteNumber(raw: unknown): number {
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : Number.NaN;
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (!trimmed) return Number.NaN;
-    const n = Number(trimmed);
-    return Number.isFinite(n) ? n : Number.NaN;
-  }
-  return Number.NaN;
-}
 
 export function parseYahooSectorChart(
   spec: SectorFlowSpec,
   payload: unknown,
   fallbackIso: string,
 ): SectorFlowItem | null {
-  if (!spec || !payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-  const rawResults = (
-    payload as {
-      chart?: {
-        result?: Array<{
-          timestamp?: unknown[];
-          meta?: {
-            regularMarketPrice?: unknown;
-            regularMarketVolume?: unknown;
-            regularMarketTime?: unknown;
-          };
-          indicators?: {
-            quote?: Array<{
-              close?: unknown[];
-              volume?: unknown[];
-            }>;
-          };
-        }>;
-      };
-    }
-  )?.chart?.result;
-  const result = Array.isArray(rawResults) ? rawResults[0] : undefined;
-
-  if (!result) return null;
-  const meta = result.meta;
-  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
-  const quote = Array.isArray(result.indicators?.quote) ? result.indicators.quote[0] : undefined;
-  const closes = Array.isArray(quote?.close) ? quote.close : [];
-  const volumes = Array.isArray(quote?.volume) ? quote.volume : [];
-  const rawMarketPrice = toFiniteNumber(meta?.regularMarketPrice);
-  const rawMarketVolume = toFiniteNumber(meta?.regularMarketVolume);
-
-  const dedupedByDate = new Map<string, DailyBar>();
-  for (let i = 0; i < timestamps.length; i += 1) {
-    const t = toFiniteNumber(timestamps[i]);
-    const isLatestSlot = i === timestamps.length - 1;
-    let close = toFiniteNumber(closes[i]);
-    let vol = toFiniteNumber(volumes[i]);
-    if (
-      isLatestSlot &&
-      !(Number.isFinite(close) && close > 0) &&
-      Number.isFinite(rawMarketPrice) &&
-      rawMarketPrice > 0
-    ) {
-      close = rawMarketPrice;
-    }
-    if (
-      isLatestSlot &&
-      !(Number.isFinite(vol) && vol > 0) &&
-      Number.isFinite(rawMarketVolume) &&
-      rawMarketVolume > 0
-    ) {
-      vol = rawMarketVolume;
-    }
-    if (
-      Number.isFinite(t) &&
-      t > 0 &&
-      t <= MAX_VALID_UNIX_SECONDS &&
-      Number.isFinite(close) &&
-      close > 0 &&
-      Number.isFinite(vol) &&
-      vol > 0
-    ) {
-      const dateKey = formatUsTradingDate(t);
-      if (dateKey) {
-        dedupedByDate.set(dateKey, { t, close, vol });
-      }
-    }
-  }
-
-  const bars: DailyBar[] = Array.from(dedupedByDate.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, bar]) => bar);
-
-  if (bars.length < 2) return null;
+  if (!spec) return null;
+  const series = extractYahooDailySeries(payload, { requirePositiveVolume: true });
+  if (!series) return null;
+  const { meta, rawMarketPrice, bars } = series;
 
   const latestBar = bars[bars.length - 1]!;
   const latestPrice =
@@ -169,7 +84,7 @@ export function parseYahooSectorChart(
   const prev5Close = bars[Math.max(0, n - 6)]!.close;
   const prev20Close = bars[Math.max(0, n - 21)]!.close;
 
-  const sumDollarVol = (slice: DailyBar[], useLatestPriceOnLast = true) =>
+  const sumDollarVol = (slice: YahooDailyBar[], useLatestPriceOnLast = true) =>
     slice.reduce((acc, b, idx) => {
       const price = useLatestPriceOnLast && idx === slice.length - 1 ? latestPrice : b.close;
       return acc + price * b.vol;
@@ -274,32 +189,12 @@ async function fetchYahooSectorFlow(
   fetchFn: typeof fetch,
   nowIso: string,
 ): Promise<SectorFlowItem | null> {
-  const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
-  const encoded = encodeURIComponent(spec.ticker);
-
-  for (const host of hosts) {
-    try {
-      const url = `${host}/v8/finance/chart/${encoded}?interval=1d&range=3mo`;
-      const res = await fetchFn(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': USER_AGENT,
-        },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => {});
-        continue;
-      }
-      const json = await readResponseJsonBounded(res, MAX_SECTOR_CHART_BYTES);
-      if (json === null) continue;
-      const parsed = parseYahooSectorChart(spec, json, nowIso);
-      if (parsed) return parsed;
-    } catch {
-      // Fall through to mirror host
-    }
-  }
-  return null;
+  return fetchYahooChartJsonWithFallback(spec.ticker, '3mo', {
+    fetchFn,
+    timeoutMs: FETCH_TIMEOUT_MS,
+    maxBytes: MAX_SECTOR_CHART_BYTES,
+    parse: (json) => parseYahooSectorChart(spec, json, nowIso),
+  });
 }
 
 function isValidSectorFlowSnapshot(value: unknown): value is SectorFlowSnapshot {
@@ -430,36 +325,7 @@ async function writeCachedSectorFlow(db: DbClient, snapshot: SectorFlowSnapshot)
     fetchedAt: snapshot.fetchedAt,
     stale: false,
   });
-  try {
-    await db
-      .prepare(
-        `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-      )
-      .bind(CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-      .run();
-  } catch {
-    try {
-      await db.exec(
-        `CREATE TABLE IF NOT EXISTS market_pulse_cache (
-          id TEXT PRIMARY KEY,
-          payload_json TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`,
-      );
-      await db
-        .prepare(
-          `INSERT INTO market_pulse_cache (id, payload_json, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
-        )
-        .bind(CACHE_ROW_ID, payloadJson, snapshot.fetchedAt)
-        .run();
-    } catch {
-      // Never break response when D1 write fails
-    }
-  }
+  await writeMarketPulseCacheRow(db, CACHE_ROW_ID, payloadJson, snapshot.fetchedAt);
 }
 
 export interface LoadSectorFlowOptions {

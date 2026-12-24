@@ -40,6 +40,7 @@ function parseOptionalClampedInt(
   return Math.min(max, Math.max(min, Math.round(num)));
 }
 import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl, type DbClient } from '../db.js';
+import { findCuratedSectorHoldingByTicker } from '../sector-holdings-shared.js';
 import { rankRelatedBriefingsForArticle } from '../seo/internal-links.js';
 import {
   fetchLinkableCompanies,
@@ -503,6 +504,8 @@ export interface CompanyDetailData {
     publishedAt: string;
   }>;
   peerCompanies: CompanyPeerSummary[];
+  /** False when resolved from curated S&P 500 sector holdings fallback without a persisted DB row. */
+  isPersisted?: boolean;
 }
 
 /**
@@ -530,30 +533,59 @@ export async function fetchListedCompanyDetail(
     return null;
   }
 
+  const altTicker =
+    market === 'US'
+      ? ticker.includes('.')
+        ? ticker.replace(/\./g, '-')
+        : ticker.replace(/-/g, '.')
+      : ticker;
+
   // Use UNION ALL on exact uppercase columns so SQLite hits idx_companies_market_ticker
   // and idx_companies_tv_symbol directly (~1-2 rows read instead of full-scanning ~7,700 rows).
   const company = await db
     .prepare(`
-      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json
+      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json, is_active
       FROM companies
       WHERE entity_type = 'listed_stock'
         AND market = ?
-        AND ticker = ?
-        AND is_active = 1
+        AND (ticker = ? OR ticker = ?)
       UNION ALL
-      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json
+      SELECT id, entity_type, market, ticker, tv_symbol, name_ko, name_en, sector_code, profile_json, is_active
       FROM companies
       WHERE entity_type = 'listed_stock'
         AND market = ?
         AND tv_symbol = ?
         AND ticker != ?
-        AND is_active = 1
       LIMIT 1
     `)
-    .bind(market, ticker, market, ticker, ticker)
+    .bind(market, ticker, altTicker, market, ticker, ticker)
     .first<Record<string, unknown>>();
 
-  if (!company || !company.tv_symbol || !company.ticker) return null;
+  if (!company) {
+    if (market === 'US') {
+      const curated = findCuratedSectorHoldingByTicker(ticker);
+      if (curated) {
+        return {
+          id: `us-${curated.ticker.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+          market: 'US',
+          ticker: curated.ticker,
+          tvSymbol: curated.tvSymbol,
+          nameKo: curated.label,
+          nameEn: curated.nameEn,
+          sectorCode: curated.sectorCode,
+          profile: null,
+          briefingTimeline: [],
+          connectedIssues: [],
+          relatedColumns: [],
+          peerCompanies: [],
+          isPersisted: false,
+        };
+      }
+    }
+    return null;
+  }
+
+  if (Number(company.is_active ?? 1) !== 1 || !company.tv_symbol || !company.ticker) return null;
 
   const [edgeBriefingsRes, taggedBriefingsRes, issuesRes, columnsRes] = await Promise.all([
     db
@@ -677,14 +709,25 @@ export async function fetchListedCompanyDetail(
     });
   }
 
+  const rawNameKo = String(company.name_ko);
+  const baseSectorCode = normalizeSectorCode(company.sector_code);
+  const curatedEnrich =
+    company.market === 'US' && (!/[가-힣]/.test(rawNameKo) || baseSectorCode === 'other')
+      ? findCuratedSectorHoldingByTicker(String(company.ticker))
+      : null;
+
   return {
     id: String(company.id),
     market: company.market as 'US' | 'KR' | 'GLOBAL',
     ticker: String(company.ticker),
     tvSymbol: String(company.tv_symbol),
-    nameKo: String(company.name_ko),
+    nameKo:
+      !/[가-힣]/.test(rawNameKo) && curatedEnrich && /[가-힣]/.test(curatedEnrich.label)
+        ? curatedEnrich.label
+        : rawNameKo,
     nameEn: String(company.name_en ?? ''),
-    sectorCode: normalizeSectorCode(company.sector_code),
+    sectorCode:
+      baseSectorCode === 'other' && curatedEnrich ? curatedEnrich.sectorCode : baseSectorCode,
     profile: parseCompanyProfileJson(company.profile_json),
     briefingTimeline,
     connectedIssues,
@@ -697,5 +740,6 @@ export async function fetchListedCompanyDetail(
       publishedAt: String(r.published_at ?? ''),
     })),
     peerCompanies,
+    isPersisted: true,
   };
 }
