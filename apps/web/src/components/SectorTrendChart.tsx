@@ -558,7 +558,7 @@ export function SectorTrendChart({
             viewBox={`0 0 ${chartSize.width} ${chartSize.height}`}
             role="img"
             aria-label={`9개 미국 섹터 ${METRIC_LABELS[effectiveMetric]} 추이 선그래프`}
-            className="block h-full w-full touch-pan-y select-none overflow-visible"
+            className="block h-full w-full touch-pan-y select-none overflow-visible lg:absolute lg:inset-0"
             onPointerDown={(e) => handlePointerAt(e.clientX, e.currentTarget.getBoundingClientRect())}
             onPointerMove={(e) => {
               if (e.pointerType === 'mouse' || e.buttons > 0) {

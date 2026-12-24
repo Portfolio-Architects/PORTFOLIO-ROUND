@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05",
+  "updatedAt": "2026-12-24",
   "promotionThreshold": 2,
   "confirmedRules": [
     {
@@ -70,9 +70,9 @@
     {
       "id": "rule-body-opener-direct-fact",
       "axis": "body_opener",
-      "rule": "본문 단락을 열 때 제3자 해설과 1인칭 감상·회고('처음엔 좀 의아했다', '작년 기억이 떠오른다')를 모두 덜어내고 첫 문장부터 곧장 핵심 사건·숫자·맥락으로 직진하며 표는 뒤에 배치한다.",
+      "rule": "본문 단락을 열 때 제3자 해설, 1인칭 감상·회고('처음엔 좀 의아했다', '작년 기억이 떠오른다'), 자가 참조 쿠션('[이전 글]에서 보듯'), 뻔한 상식 선언문을 모두 덜어내고 첫 문장부터 곧장 핵심 사건·숫자·맥락으로 직진하며 표는 뒤에 배치한다.",
       "evidenceCount": 2,
-      "promotedAt": "2026-12-05",
+      "promotedAt": "2026-12-24",
       "userConfirmed": true
     },
     {
@@ -105,6 +105,30 @@
       "rule": "본문 강조는 단락당 짧은 핵심 수치·키워드 1~2곳 볼드와 섹션 핵심 결론 1곳 추가 강조의 2단계 위계로 통일하고, 화면에 리터럴 ** 기호가 남지 않게 확인한다.",
       "evidenceCount": 2,
       "promotedAt": "2026-12-05",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-summary-no-formulaic-comparison-tail",
+      "axis": "summary",
+      "rule": "부제·요약문 끝에서 글 항목을 쉼표로 나열하며 '~를 숫자로 비교했다 / ~의 대응을 비교했다 / ~를 구간별로 비교했다'로 기계적으로 닫는 요약 공식을 쓰지 않고, 핵심 사실·수치 1~2문장이나 구체적 물음 1줄로 담백하게 닫는다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-24",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-plain-jargon-translation",
+      "axis": "body_style",
+      "rule": "업계 약어나 전문 개념을 설명 없이 바로 던지지 않고 일상 동작이나 쉬운 비유로 먼저 풀어 쓴 뒤 괄호로 원어를 보충하며, 성격이 다른 두 주체는 두 문장으로 나눠 적는다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-24",
+      "userConfirmed": true
+    },
+    {
+      "id": "rule-preserve-author-voice",
+      "axis": "body_style",
+      "rule": "작성자가 직접 적은 구어체 어미나 생생한 비유까지 표준 기사체로 과잉 교정하지 않고, 교정 대상은 AI 기계적 요약·과장 상투어·설명 없는 전문 약어·실제 오탈자와 사실 오류로 한정한다.",
+      "evidenceCount": 2,
+      "promotedAt": "2026-12-24",
       "userConfirmed": true
     }
   ],

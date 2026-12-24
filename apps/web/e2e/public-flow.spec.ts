@@ -2079,6 +2079,18 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     // avoiding synthetic-response loopback HMR warnings when local D1 is clean.
     const ssrProbeHtml = await (await page.request.get('/')).text();
     if (/&quot;initialSectorTrend&quot;:\[0,\{/.test(ssrProbeHtml)) {
+      await page.addInitScript(() => {
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.register = () => Promise.resolve({} as ServiceWorkerRegistration);
+        }
+      });
+      await page.route('**/@vite/client*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/javascript',
+          body: 'export const createHotContext=()=>({accept(){},dispose(){},prune(){},invalidate(){},on(){},off(){},send(){}});export const updateStyle=()=>{};export const removeStyle=()=>{};export const injectQuery=(id)=>id;',
+        }),
+      );
       await page.route('**/', async (route) => {
         const url = new URL(route.request().url());
         if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
@@ -2087,10 +2099,18 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         }
         const response = await route.fetch();
         const html = (await response.text())
-          .replace(
-            /&quot;initialSectorTrend&quot;:\[0,\{[\s\S]*?\}\](?=,&quot;)/,
-            '&quot;initialSectorTrend&quot;:[0,null]',
-          )
+          .replace(/props="([^"]*&quot;initialSectorTrend&quot;[^"]*)"/, (_m, raw: string) => {
+            const decoded = raw
+              .replace(/&quot;/g, '"')
+              .replace(/&#39;/g, "'")
+              .replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>')
+              .replace(/&amp;/g, '&');
+            const parsed = JSON.parse(decoded) as Record<string, unknown>;
+            parsed.initialSectorTrend = [0, null];
+            const encoded = JSON.stringify(parsed).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+            return `props="${encoded}"`;
+          })
           .replace(/<script type="module" src="\/@vite\/client"><\/script>/, '');
         await route.fulfill({ response, body: html });
       });
@@ -2229,12 +2249,23 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         expect(gap).toBeGreaterThanOrEqual(10);
       }
 
-      // Verify 1440px wide desktop preserves zero overflow & side-by-side layout
-      await page.setViewportSize({ width: 1440, height: 900 });
-      const wideOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(wideOverflow).toBeLessThanOrEqual(1);
+      // Verify 1440px & 1920px wide desktop preserve zero overflow, flush bottom lines, and zero SVG height inflation gap
+      for (const wideW of [1440, 1920]) {
+        await page.setViewportSize({ width: wideW, height: 1080 });
+        const wideAudit = await page.evaluate(() => {
+          const left = document.querySelector('[data-testid="signature-donut"]')!;
+          const right = document.querySelector('[data-testid="sector-trend-chart"]')!;
+          const lk = Array.from(left.children).map((c) => c.getBoundingClientRect());
+          return {
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            bottomDelta: Math.abs(Math.round(left.getBoundingClientRect().bottom - right.getBoundingClientRect().bottom)),
+            leftGap: lk.length >= 3 ? Math.round(lk[2]!.top - lk[1]!.bottom) : 0,
+          };
+        });
+        expect(wideAudit.overflow).toBeLessThanOrEqual(1);
+        expect(wideAudit.bottomDelta).toBeLessThanOrEqual(2);
+        expect(wideAudit.leftGap).toBeLessThanOrEqual(4);
+      }
       await page.setViewportSize(viewport);
     } else {
       // Mobile: vertical order Round Map -> Sector Trend -> Research Feed

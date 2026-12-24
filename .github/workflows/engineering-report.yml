@@ -4,9 +4,6 @@ on:
   pull_request:
     branches:
       - main
-  push:
-    branches:
-      - main
   schedule:
     # Weekly Monday 08:00 KST -> Sunday 23:00 UTC
     - cron: '0 23 * * 0'

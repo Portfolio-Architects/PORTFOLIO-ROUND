@@ -22,3 +22,10 @@
 
 - 일본·유럽·대만·중국 등 해외 상장사를 DB에 등록하거나 글·종목 칩·표에 표기할 때, **미국 주요 거래소(NYSE·NASDAQ)에 정식 ADR이 상장된 기업은 본국 티커 대신 미국 ADR을 우선 표기·연결**한다. (예: 토요타 자동차 `TSE:7203` 대신 `NYSE:TM` / TSMC `NYSE:TSM` / ASML `NASDAQ:ASML` / 소니 `NYSE:SONY` / 혼다 `NYSE:HMC` / 노보 노디스크 `NYSE:NVO`)
 - 미국 정규 거래소 상장 ADR 없이 장외(OTC) ADR만 존재하는 기업은 본국 정규 거래소 티커를 그대로 유지한다. (예: 무라타 제작소 `TSE:6981`, 도쿄일렉트론 `TSE:8035`, BYD `HKEX:1211`, 에어버스 `EURONEXT:AIR`)
+
+## 실패 기록 및 훅 환류 규칙 (필수)
+
+- 배포 실패, 실서버 회귀, 에이전트 금지 규칙 위반, 외부 API 변경 등 반복 가능한 오류가 발생하면 `docs/incidents/LOG.md`에 `docs/incidents/TEMPLATE.md` 형식으로 기록한다.
+- 모든 이슈는 단순 수정으로 닫지 않고 `scripts/hooks/guard-rules.mjs`(실시간 에이전트·Git 훅), 정적 감사/회귀 테스트, `.agents/skills/` 또는 규칙 문서 중 최소 1곳에 구조적 재발 차단 패치를 연결한 뒤 `verified`로 닫는다.
+- 로컬 작업 환경에서는 `npm run hooks:install`로 `.githooks/`를 활성화하며, `--no-verify`로 훅을 우회하지 않는다.
+
