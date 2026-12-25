@@ -59,7 +59,7 @@ export function ResearchPerspectivesSection({
         {lead.coverImageUrl && (
           <a
             href={leadHref}
-            className="block overflow-hidden rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] transition-opacity duration-150 hover:opacity-95"
+            className="block overflow-hidden rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] transition-opacity duration-150 hover:opacity-95 dark:border-[var(--border-strong)] dark:bg-[var(--surface-recessed)]"
           >
             <img
               src={lead.coverImageUrl}
@@ -69,7 +69,7 @@ export function ResearchPerspectivesSection({
               loading="eager"
               decoding="async"
               fetchPriority="high"
-              className="aspect-[16/9] w-full object-cover"
+              className="aspect-[16/9] w-full object-cover dark:brightness-[0.94]"
             />
           </a>
         )}

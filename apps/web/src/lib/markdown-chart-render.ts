@@ -322,7 +322,7 @@ export function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
       const baseLabelAnchor = rightBlocked ? 'start' : 'end';
       const estW = Math.max(54, spec.baseline.label.length * 8.5 + 10);
       const rectX = rightBlocked ? baseLabelX - 3 : baseLabelX - estW + 3;
-      const maskEl = `<rect x="${rectX.toFixed(1)}" y="${(labelY - 11).toFixed(1)}" width="${estW.toFixed(1)}" height="14" rx="2" fill="var(--surface-content)" fill-opacity="0.92" />`;
+      const maskEl = `<rect x="${rectX.toFixed(1)}" y="${(labelY - 11).toFixed(1)}" width="${estW.toFixed(1)}" height="14" rx="2" fill="var(--surface-canvas)" fill-opacity="0.92" />`;
       const labelEl = `<text x="${baseLabelX}" y="${labelY.toFixed(1)}" text-anchor="${baseLabelAnchor}" fill="var(--ink-muted)" font-size="10.5">${renderMixedMonoSvgText(spec.baseline.label)}</text>`;
       baselineSvg = `${lineEl}${maskEl}${labelEl}`;
     } else {
@@ -388,8 +388,8 @@ export function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
       const cy = yForSeries(sIdx, val);
       dotsAndLabelsSvg.push(
         isLast
-          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.4" fill="${meta.color}" stroke="var(--surface-content)" stroke-width="1.8" />`
-          : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface-content)" stroke="${meta.color}" stroke-width="2.1" />`,
+          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.4" fill="${meta.color}" stroke="var(--surface-canvas)" stroke-width="1.8" />`
+          : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface-canvas)" stroke="${meta.color}" stroke-width="2.1" />`,
       );
       if (showAllPointLabels || isFirst || isLast) {
         activeEntries.push({ sIdx, val, y: cy, color: meta.color, isLast, isFirst });
@@ -427,7 +427,7 @@ export function renderMultiLineChartHtml(spec: ParsedChartSpec): string {
         const maskX =
           xAnchor === 'start' ? cx - 2 : xAnchor === 'end' ? cx - maskW + 2 : cx - maskW / 2;
         dotsAndLabelsSvg.push(
-          `<rect x="${maskX.toFixed(1)}" y="${(labelY - 10.5).toFixed(1)}" width="${maskW.toFixed(1)}" height="13" rx="2" fill="var(--surface-content)" fill-opacity="0.9" />
+          `<rect x="${maskX.toFixed(1)}" y="${(labelY - 10.5).toFixed(1)}" width="${maskW.toFixed(1)}" height="13" rx="2" fill="var(--surface-canvas)" fill-opacity="0.9" />
           <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${xAnchor}" fill="${textFill}" font-size="${fontSize}" font-weight="${fontWeight}" class="font-mono-num">${escapeHtmlText(valText)}</text>`,
         );
       });
@@ -573,7 +573,7 @@ export function renderLineChartHtml(spec: ParsedChartSpec): string {
               ? 'end'
               : 'middle'
           : 'middle';
-      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="var(--surface-content)" stroke="var(--sector-cobalt)" stroke-width="2.2" />
+      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="var(--surface-canvas)" stroke="var(--sector-cobalt)" stroke-width="2.2" />
         ${coords.length <= 10 ? `<text x="${c.x.toFixed(1)}" y="${valLabelY.toFixed(1)}" text-anchor="${xAnchor}" fill="var(--ink-primary)" font-size="11" font-weight="600" class="font-mono-num">${escapeHtmlText(formatChartNumber(c.pt.value))}</text>` : ''}
         ${showLabel ? `<text x="${c.x.toFixed(1)}" y="${height - 14}" text-anchor="${xAnchor}" fill="var(--ink-secondary)" font-size="11">${escapeHtmlText(shortLabel)}</text>` : ''}`;
     })

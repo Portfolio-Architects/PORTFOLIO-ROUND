@@ -235,12 +235,28 @@ export function ScenarioFlipCard({
   const firstDate = aligned ? aligned.dates[0] : null;
   const totalSpanDays = firstDate && aligned ? daysBetween(firstDate, aligned.dates[aligned.dates.length - 1]!) : 0;
 
-  const handlePointerMove = (clientX: number) => {
-    if (!aligned || !plotRef.current || aligned.dates.length < 2) return;
+  const resolveIndexAtClientX = (clientX: number): number | null => {
+    if (!aligned || !plotRef.current || aligned.dates.length < 2) return null;
     const rect = plotRef.current.getBoundingClientRect();
-    if (rect.width <= 0) return;
+    if (rect.width <= 0) return null;
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    setHoverIdx(Math.round(ratio * (aligned.dates.length - 1)));
+    return Math.round(ratio * (aligned.dates.length - 1));
+  };
+
+  const handlePointerMove = (clientX: number, pointerType: string, buttons: number) => {
+    if (pointerType !== 'mouse' && buttons === 0) return;
+    const idx = resolveIndexAtClientX(clientX);
+    if (idx !== null) setHoverIdx(idx);
+  };
+
+  const handlePointerDown = (clientX: number, pointerType: string) => {
+    const idx = resolveIndexAtClientX(clientX);
+    if (idx === null) return;
+    if (pointerType !== 'mouse' && hoverIdx === idx) {
+      setHoverIdx(null);
+      return;
+    }
+    setHoverIdx(idx);
   };
 
   const showMarketChart = Boolean(aligned) || (comparisonStocks.length >= 2 && loadingSymbols);
@@ -260,9 +276,19 @@ export function ScenarioFlipCard({
               발행 이후 수익률 비교
             </h3>
             {firstDate && activeDate && (
-              <span className="text-[11px] text-[var(--ink-muted)]">
+              <span className="inline-flex items-center text-[11px] text-[var(--ink-muted)]">
                 {hoverIdx !== null ? (
-                  <span className="font-mono-num">{formatFullDisplayDate(activeDate)}</span>
+                  <>
+                    <span className="font-mono-num">{formatFullDisplayDate(activeDate)}</span>
+                    <button
+                      type="button"
+                      data-testid="scenario-crosshair-reset"
+                      onClick={() => setHoverIdx(null)}
+                      className="ml-2 cursor-pointer text-[11px] font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-2 hover:decoration-current"
+                    >
+                      선택 해제
+                    </button>
+                  </>
                 ) : firstDate === activeDate ? (
                   <>
                     <span className="font-mono-num">{formatFullDisplayDate(firstDate)}</span> 기준
@@ -319,9 +345,11 @@ export function ScenarioFlipCard({
                       <div
                         ref={plotRef}
                         className="relative h-[160px] w-full cursor-crosshair select-none touch-pan-y sm:h-[180px]"
-                        onPointerMove={(e) => handlePointerMove(e.clientX)}
-                        onPointerDown={(e) => handlePointerMove(e.clientX)}
-                        onPointerLeave={() => setHoverIdx(null)}
+                        onPointerMove={(e) => handlePointerMove(e.clientX, e.pointerType, e.buttons)}
+                        onPointerDown={(e) => handlePointerDown(e.clientX, e.pointerType)}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType === 'mouse') setHoverIdx(null);
+                        }}
                       >
                         {(() => {
                           const span = Math.max(aligned.axisMax - aligned.axisMin, 1);
@@ -450,12 +478,14 @@ export function ScenarioFlipCard({
                     <div className="relative h-[160px] w-11 shrink-0 sm:h-[180px] sm:w-12">
                       {aligned.yTicks.map((tick) => {
                         const span = Math.max(aligned.axisMax - aligned.axisMin, 1);
-                        const topPct = ((aligned.axisMax - tick) / span) * 100;
+                        const topPct = Math.max(0, Math.min(100, ((aligned.axisMax - tick) / span) * 100));
                         const isZero = tick === 0;
+                        const translateClass =
+                          topPct <= 2 ? 'translate-y-0' : topPct >= 98 ? '-translate-y-full' : '-translate-y-1/2';
                         return (
                           <span
                             key={tick}
-                            className={`font-mono-num absolute right-0 -translate-y-1/2 text-[10.5px] leading-none whitespace-nowrap ${
+                            className={`font-mono-num absolute right-0 text-[10.5px] leading-none whitespace-nowrap ${translateClass} ${
                               isZero
                                 ? 'font-semibold text-[var(--ink-secondary)]'
                                 : 'text-[var(--ink-muted)]'

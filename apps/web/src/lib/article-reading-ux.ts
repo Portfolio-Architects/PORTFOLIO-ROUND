@@ -108,18 +108,38 @@ export function initTocScrollSpy(): void {
   if (items.length === 0) return;
 
   let currentActiveId: string | null = null;
+  const mobileCurrentLabel = document.querySelector<HTMLElement>('[data-mobile-reading-current]');
+  const mobileSheetLinks = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>('[data-mobile-reading-link]'),
+  );
 
   const setActive = (id: string | null) => {
     if (currentActiveId === id) return;
     currentActiveId = id;
+    let activeTitle = '';
     for (const item of items) {
       const isActive = item.id === id;
       if (isActive) {
         item.link.dataset.active = 'true';
         item.link.setAttribute('aria-current', 'location');
+        if (!activeTitle) activeTitle = item.link.textContent?.trim() ?? '';
       } else {
         delete item.link.dataset.active;
         item.link.removeAttribute('aria-current');
+      }
+    }
+    if (mobileCurrentLabel && activeTitle) {
+      mobileCurrentLabel.textContent = activeTitle;
+    }
+    for (const mLink of mobileSheetLinks) {
+      const href = mLink.getAttribute('href') ?? '';
+      const isActive = Boolean(id && href === `#${id}`);
+      if (isActive) {
+        mLink.dataset.active = 'true';
+        mLink.setAttribute('aria-current', 'location');
+      } else {
+        delete mLink.dataset.active;
+        mLink.removeAttribute('aria-current');
       }
     }
   };
@@ -284,7 +304,18 @@ export interface LiveTocHeadingItem {
   level: 2 | 3;
 }
 
-function updateTocNavHeadings(navSelector: string, nextToc: LiveTocHeadingItem[], isDesktop: boolean): void {
+const PRESERVED_TOC_HREFS = new Set([
+  '#verification-deck',
+  '#followup-logs',
+  '#related-reports',
+  '#related-stocks',
+]);
+
+function updateTocNavHeadings(
+  navSelector: string,
+  nextToc: LiveTocHeadingItem[],
+  mode: 'desktop' | 'mobile' | 'mobile-sheet',
+): void {
   const nav = document.querySelector<HTMLElement>(navSelector);
   const ul = nav?.querySelector('ul');
   if (!ul) return;
@@ -292,23 +323,36 @@ function updateTocNavHeadings(navSelector: string, nextToc: LiveTocHeadingItem[]
   const existingItems = Array.from(ul.children) as HTMLLIElement[];
   const trailingFixed: HTMLLIElement[] = [];
   for (const li of existingItems) {
-    const href = li.querySelector('a')?.getAttribute('href') ?? '';
-    if (href === '#verification-deck' || href === '#followup-logs') {
+    const anchor = li.querySelector('a');
+    const href = anchor?.getAttribute('href') ?? '';
+    const isFixed =
+      li.hasAttribute('data-toc-fixed') ||
+      PRESERVED_TOC_HREFS.has(href) ||
+      Boolean(anchor?.hasAttribute('data-briefing-bridge-tool')) ||
+      anchor?.getAttribute('data-testid') === 'toc-quick-tool-bridge';
+    if (isFixed) {
       trailingFixed.push(li);
     }
   }
 
+  const inTocRail = mode === 'desktop' && Boolean(nav?.closest('.round-toc-rail'));
   ul.innerHTML = '';
   for (const heading of nextToc) {
     const li = document.createElement('li');
-    if (heading.level === 3) li.className = 'pl-3';
+    if (heading.level === 3 && !inTocRail) li.className = 'pl-3';
     const a = document.createElement('a');
     a.href = `#${heading.id}`;
-    if (isDesktop) {
+    if (mode === 'desktop') {
       a.dataset.tocLink = '';
+      a.dataset.tocLevel = heading.level === 3 ? '3' : '2';
       a.className = 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]';
+    } else if (mode === 'mobile-sheet') {
+      a.dataset.mobileReadingLink = '';
+      a.className =
+        'flex min-h-[40px] items-center py-2 leading-[1.45] text-[var(--ink-secondary)] data-[active=true]:font-bold data-[active=true]:text-[var(--accent-ink)]';
     } else {
-      a.className = 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]';
+      a.className =
+        'flex min-h-[38px] items-center py-2 leading-[1.5] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]';
     }
     a.textContent = heading.text;
     li.appendChild(a);
@@ -319,15 +363,130 @@ function updateTocNavHeadings(navSelector: string, nextToc: LiveTocHeadingItem[]
   }
 }
 
+let scrollCueCleanup: (() => void) | null = null;
+
+export function initHorizontalScrollCues(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  scrollCueCleanup?.();
+  scrollCueCleanup = null;
+
+  const wraps = Array.from(document.querySelectorAll<HTMLElement>('.editorial-table-wrap, .editorial-line-wrap'));
+  if (wraps.length === 0) return;
+
+  const syncCue = (el: HTMLElement) => {
+    const more = el.scrollWidth > el.clientWidth + 2 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    if (more) el.dataset.scrollMore = 'true';
+    else delete el.dataset.scrollMore;
+  };
+  let rafId = 0;
+  const syncAll = () => {
+    rafId = 0;
+    for (const el of wraps) syncCue(el);
+  };
+  const schedule = () => {
+    if (!rafId) rafId = window.requestAnimationFrame(syncAll);
+  };
+  syncAll();
+  for (const el of wraps) el.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  scrollCueCleanup = () => {
+    for (const el of wraps) el.removeEventListener('scroll', schedule);
+    window.removeEventListener('resize', schedule);
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
+}
+
+let mobileReadingBarCleanup: (() => void) | null = null;
+
+export function initMobileReadingBar(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  mobileReadingBarCleanup?.();
+  mobileReadingBarCleanup = null;
+
+  const bar = document.querySelector<HTMLElement>('[data-mobile-reading-bar]');
+  const mobileToc = document.querySelector<HTMLElement>('[data-testid="mobile-toc"]');
+  if (!bar || !mobileToc) return;
+
+  const sheet = bar.querySelector<HTMLElement>('[data-mobile-reading-sheet]');
+  const tocBtn = bar.querySelector<HTMLButtonElement>('[data-mobile-reading-toc-btn]');
+  const chevron = bar.querySelector<SVGElement>('[data-mobile-reading-chevron]');
+  const topBtn = bar.querySelector<HTMLButtonElement>('[data-mobile-reading-top-btn]');
+  let sheetOpen = false;
+  let rafId = 0;
+
+  const setSheetOpen = (open: boolean) => {
+    sheetOpen = open;
+    sheet?.classList.toggle('hidden', !open);
+    tocBtn?.setAttribute('aria-expanded', String(open));
+    if (chevron) {
+      if (open) chevron.dataset.open = 'true';
+      else delete chevron.dataset.open;
+    }
+  };
+  const syncVisibility = () => {
+    rafId = 0;
+    const rect = mobileToc.getBoundingClientRect();
+    const show = window.innerWidth < 1024 && rect.height > 0 && rect.bottom < 0;
+    bar.classList.toggle('hidden', !show);
+    bar.setAttribute('aria-hidden', String(!show));
+    if (!show && sheetOpen) setSheetOpen(false);
+  };
+  const scheduleSync = () => {
+    if (!rafId) rafId = window.requestAnimationFrame(syncVisibility);
+  };
+  const onTocClick = () => setSheetOpen(!sheetOpen);
+  const onTopClick = () => {
+    setSheetOpen(false);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  };
+  const onSheetClick = (ev: MouseEvent) => {
+    if (resolveClickTargetElement(ev.target)?.closest('a[href]')) setSheetOpen(false);
+  };
+  const onKeyDown = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape' && sheetOpen) {
+      setSheetOpen(false);
+      tocBtn?.focus();
+    }
+  };
+  const onDocClick = (ev: MouseEvent) => {
+    if (!sheetOpen) return;
+    const target = resolveClickTargetElement(ev.target);
+    if (target && !bar.contains(target)) setSheetOpen(false);
+  };
+
+  syncVisibility();
+  window.addEventListener('scroll', scheduleSync, { passive: true });
+  window.addEventListener('resize', scheduleSync, { passive: true });
+  tocBtn?.addEventListener('click', onTocClick);
+  topBtn?.addEventListener('click', onTopClick);
+  sheet?.addEventListener('click', onSheetClick);
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('click', onDocClick);
+
+  mobileReadingBarCleanup = () => {
+    window.removeEventListener('scroll', scheduleSync);
+    window.removeEventListener('resize', scheduleSync);
+    tocBtn?.removeEventListener('click', onTocClick);
+    topBtn?.removeEventListener('click', onTopClick);
+    sheet?.removeEventListener('click', onSheetClick);
+    document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('click', onDocClick);
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
+}
+
 export function reinitArticleBodyEnhancements(nextToc?: LiveTocHeadingItem[]): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (Array.isArray(nextToc)) {
-    updateTocNavHeadings('nav[aria-label="본문 목차"]', nextToc, true);
-    updateTocNavHeadings('nav[aria-label="모바일 본문 목차"]', nextToc, false);
+    updateTocNavHeadings('nav[aria-label="본문 목차"]', nextToc, 'desktop');
+    updateTocNavHeadings('nav[aria-label="모바일 본문 목차"]', nextToc, 'mobile');
+    updateTocNavHeadings('nav[aria-label="빠른 목차 이동"]', nextToc, 'mobile-sheet');
     initMobileTocAutoClose();
   }
   initUsdKrwTooltips();
   initEditorialLoopDiagrams();
+  initHorizontalScrollCues();
   initTocScrollSpy();
 }
 
@@ -609,6 +768,8 @@ export function initArticleReadingUx(): void {
   initBriefingShareBar();
   initBriefingBridgeTracking();
   initMobileTocAutoClose();
+  initMobileReadingBar();
+  initHorizontalScrollCues();
   initUsdKrwTooltips();
   initEditorialLoopDiagrams();
   initCompanyInlineLinkDragGuard();
