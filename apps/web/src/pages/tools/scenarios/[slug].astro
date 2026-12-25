@@ -1,0 +1,414 @@
+---
+import { resolveSiteTexts } from '@second-order/shared';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  sanitizeExternalHttpUrl,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from '../../../lib/db.js';
+import {
+  buildScenarioPageJsonLd,
+  getScenarioBySlug,
+  getScenarioCategoryMeta,
+  getSiblingScenarios,
+  listPublishedScenarios,
+} from '../../../lib/scenarios/catalog.js';
+
+const slug = Astro.params.slug ?? '';
+const scenario = getScenarioBySlug(slug);
+
+let texts = resolveSiteTexts([]);
+try {
+  const db = getDbFromLocals(Astro.locals);
+  const ctx = await loadSiteContext(db);
+  texts = ctx.texts;
+} catch {
+  // Keep static defaults when D1 binding is unavailable
+}
+
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
+const brandName = texts['brand.name'] || '라운드';
+
+if (!scenario) {
+  Astro.response.status = 404;
+  setNoStoreHeaders(Astro.response.headers);
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+} else {
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+}
+
+const categoryMeta = scenario ? getScenarioCategoryMeta(scenario.category) : null;
+const siblingScenarios = scenario ? getSiblingScenarios(scenario) : [];
+const fallbackScenarios = scenario ? [] : listPublishedScenarios().slice(0, 6);
+
+const verifiedOfficialLinks = scenario
+  ? scenario.officialSources
+      .map((src) => ({
+        name: src.name,
+        note: src.note,
+        href: sanitizeExternalHttpUrl(src.url),
+      }))
+      .filter((src): src is { name: string; note: string; href: string } => Boolean(src.href))
+  : [];
+
+const scenarioJsonLd = scenario
+  ? buildScenarioPageJsonLd({ siteOrigin, scenario, brandName })
+  : null;
+
+const pageTitle = scenario ? scenario.seoTitle : '시나리오를 찾을 수 없습니다';
+const pageDescription = scenario
+  ? scenario.seoDescription
+  : '요청한 계산 시나리오 페이지가 없거나 주소가 변경되었습니다. 상황별 세금 계산 시나리오 목록에서 원하는 주제를 선택해 주세요.';
+const canonicalPath = scenario ? scenario.canonicalPath : '/tools/scenarios';
+const robotsDirective = scenario ? undefined : 'noindex, nofollow';
+
+function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): string {
+  if (tone === 'benefit') return 'text-[var(--semantic-benefit)]';
+  if (tone === 'pressure') return 'text-[var(--semantic-pressure)]';
+  if (tone === 'accent') return 'text-[var(--accent-ink)]';
+  return 'text-[var(--ink-primary)]';
+}
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  mastheadTitle={scenario ? scenario.title : '시나리오를 찾을 수 없습니다'}
+  mastheadSubtitle={scenario ? scenario.summary : '투자 세금 계산 시나리오'}
+  mastheadTitleAsH1={true}
+  activeTab="tools"
+  texts={texts}
+  canonicalPath={canonicalPath}
+  ogImage="/og/tools.png"
+  ogImageAlt={scenario ? scenario.title : '라운드 투자 계산기 시나리오'}
+  robotsContent={robotsDirective}
+  jsonLd={scenarioJsonLd}
+>
+  {scenario ? (
+    <div
+      data-testid="scenario-detail-page"
+      data-scenario-slug={scenario.slug}
+      class="mx-auto w-full max-w-[960px] space-y-10"
+    >
+      <!-- Breadcrumb Trail & As-Of Date -->
+      <nav
+        aria-label="현재 위치"
+        class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-b border-[var(--border-hairline)] pb-3 text-xs text-[var(--ink-muted)]"
+      >
+        <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <li>
+            <a href="/" class="hover:text-[var(--ink-primary)]">홈</a>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li>
+            <a href="/tools" class="hover:text-[var(--ink-primary)]">투자 계산기</a>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li>
+            <a href="/tools/scenarios" class="hover:text-[var(--ink-primary)]">계산 시나리오</a>
+          </li>
+          {categoryMeta && (
+            <>
+              <li aria-hidden="true">/</li>
+              <li class="font-medium text-[var(--ink-secondary)]">{categoryMeta.shortLabel}</li>
+            </>
+          )}
+        </ol>
+        <span class="text-[11.5px]">
+          <span class="font-mono-num">{scenario.asOf.replace(/-/g, '.')}</span> 기준
+        </span>
+      </nav>
+
+      <!-- Key Computed Metrics + Primary Pre-Filled Calculator CTA -->
+      <section aria-label="핵심 계산 결과 요약" class="space-y-5">
+        <div class="round-hairline-grid-3">
+          {scenario.keyMetrics.map((metric) => (
+            <div class="round-hairline-cell px-2 py-4 sm:p-5">
+              <div class="text-xs font-medium text-[var(--ink-muted)]">{metric.label}</div>
+              <div
+                class:list={[
+                  'tabular-num mt-1.5 text-[20px] font-bold leading-[1.25] tracking-[-0.02em] sm:text-[22px]',
+                  metricToneClass(metric.tone),
+                ]}
+              >
+                {metric.value}
+              </div>
+              <p class="mt-1.5 break-keep text-[12.5px] leading-[1.55] text-[var(--ink-secondary)]">
+                {metric.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div class="round-anchor-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-[var(--accent-ink)]">{scenario.calculatorName}</div>
+            <p class="mt-1 break-keep text-[13.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              이 시나리오 조건이 미리 입력된 계산기에서 내 금액과 세율 구간으로 바로 바꿔 계산할 수 있습니다.
+            </p>
+          </div>
+          <a
+            href={scenario.calculatorHref}
+            data-testid="scenario-primary-cta"
+            class="inline-flex w-fit shrink-0 items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+          >
+            {scenario.calculatorLabel}
+          </a>
+        </div>
+      </section>
+
+      <!-- Immediate Key-Number Comparison Table -->
+      <section aria-labelledby="scenario-table-heading" class="space-y-3">
+        <h2
+          id="scenario-table-heading"
+          class="font-editorial-serif text-[19px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]"
+        >
+          조건별 핵심 수치 비교표
+        </h2>
+        <div class="w-full overflow-x-auto border-y border-[var(--border-ink)]">
+          <table class="w-full min-w-[520px] border-collapse text-left text-[13.5px] leading-[1.6] tabular-num">
+            <caption class="sr-only">{scenario.comparisonTable.caption}</caption>
+            <thead>
+              <tr class="border-b border-[var(--border-strong)]">
+                {scenario.comparisonTable.headers.map((header) => (
+                  <th
+                    scope="col"
+                    class="px-3 py-3 text-[12.5px] font-bold whitespace-nowrap text-[var(--ink-primary)] first:pl-1 last:pr-1"
+                  >
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border-hairline)]">
+              {scenario.comparisonTable.rows.map((row) => (
+                <tr class="transition-colors duration-150 hover:bg-[var(--surface-recessed)]">
+                  {row.map((cell, cellIdx) =>
+                    cellIdx === 0 ? (
+                      <th
+                        scope="row"
+                        class="px-3 py-3 pl-1 font-semibold break-keep text-[var(--ink-primary)]"
+                      >
+                        {cell}
+                      </th>
+                    ) : (
+                      <td class="px-3 py-3 break-keep text-[var(--ink-secondary)] last:pr-1">
+                        {cell}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="text-[12px] text-[var(--ink-muted)]">{scenario.comparisonTable.caption}</p>
+      </section>
+
+      <!-- Unique Boundary Interpretation -->
+      <section aria-labelledby="scenario-boundary-heading" class="mx-auto max-w-[74ch] space-y-4">
+        <h2
+          id="scenario-boundary-heading"
+          class="font-editorial-serif text-[20px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]"
+        >
+          {scenario.boundaryHeading}
+        </h2>
+        {scenario.boundaryParagraphs.map((paragraph) => (
+          <p class="break-keep text-[15.5px] leading-[1.85] text-[var(--ink-primary)]">
+            {paragraph}
+          </p>
+        ))}
+      </section>
+
+      <!-- Exception & Risk Checklist (Clean Editorial Hairlines, Zero AI-Slop Callout Boxes) -->
+      <section
+        aria-labelledby="scenario-checkpoints-heading"
+        class="mx-auto max-w-[74ch] border-t border-[var(--border-ink)] pt-7"
+      >
+        <h2
+          id="scenario-checkpoints-heading"
+          class="font-editorial-serif text-[19px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]"
+        >
+          예외 조건과 실전 주의 사항
+        </h2>
+        <ol class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+          {scenario.checkpoints.map((item, idx) => (
+            <li class="py-4">
+              <div class="flex items-baseline gap-2.5">
+                <span class="font-mono-num shrink-0 text-xs font-semibold text-[var(--accent-ink)]">
+                  0{idx + 1}
+                </span>
+                <h3 class="break-keep text-[15px] font-bold leading-[1.45] text-[var(--ink-primary)]">
+                  {item.title}
+                </h3>
+              </div>
+              <p class="mt-1.5 pl-6 break-keep text-[14px] leading-[1.78] text-[var(--ink-secondary)]">
+                {item.detail}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <!-- Native <details> FAQ Section (0 KB JS, Synced 1:1 with FAQPage JSON-LD) -->
+      <section
+        id="scenario-faq"
+        aria-labelledby="scenario-faq-heading"
+        class="mx-auto max-w-[74ch] border-t border-[var(--border-hairline)] pt-7"
+      >
+        <h2
+          id="scenario-faq-heading"
+          class="font-editorial-serif text-[19px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]"
+        >
+          자주 묻는 질문
+        </h2>
+        <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+          {scenario.faqs.map((faq, idx) => (
+            <details open={idx === 0} class="group py-4">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+                <span class="break-keep">{faq.question}</span>
+                <span
+                  aria-hidden="true"
+                  class="shrink-0 text-xs text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
+                >
+                  ▼
+                </span>
+              </summary>
+              <p class="mt-2.5 break-keep text-[14.5px] leading-[1.82] text-[var(--ink-secondary)]">
+                {faq.answer}
+              </p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <!-- Official 1st-Party Sources & As-Of Verification -->
+      <section
+        aria-labelledby="scenario-sources-heading"
+        class="mx-auto max-w-[74ch] border-t border-[var(--border-hairline)] pt-7"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2
+            id="scenario-sources-heading"
+            class="font-editorial-serif text-[17px] font-bold tracking-[-0.022em] text-[var(--ink-primary)]"
+          >
+            공식 법령 및 기관 출처
+          </h2>
+          <span class="text-xs text-[var(--ink-muted)]">
+            확인 기준일 <span class="font-mono-num">{scenario.asOf}</span>
+          </span>
+        </div>
+        <ul class="mt-3 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+          {verifiedOfficialLinks.map((src) => (
+            <li class="py-3">
+              <a
+                href={src.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[13.5px] font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+              >
+                {src.name}
+              </a>
+              <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                {src.note}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-3 text-[12px] leading-[1.65] text-[var(--ink-muted)]">
+          참고용 지표이며 매매 권유가 아닙니다. 세법 개정이나 개인별 공제 요건에 따라 실제 신고 세액이 달라질 수 있습니다.
+        </p>
+      </section>
+
+      <!-- Sibling Scenario Cross-Links -->
+      <section
+        aria-labelledby="scenario-siblings-heading"
+        class="border-t border-[var(--border-ink)] pt-8"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2
+            id="scenario-siblings-heading"
+            class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]"
+          >
+            함께 확인하는 관련 시나리오
+          </h2>
+          <div class="flex items-center gap-4 text-xs font-semibold">
+            {scenario.relatedBriefingSlug && scenario.relatedBriefingTitle && (
+              <a
+                href={`/briefings/${encodeURIComponent(scenario.relatedBriefingSlug)}`}
+                class="text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+              >
+                상세 가이드 읽기
+              </a>
+            )}
+            <a
+              href="/tools/scenarios"
+              class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+            >
+              시나리오 전체 보기
+            </a>
+          </div>
+        </div>
+        <div class="mt-4 round-hairline-grid-2">
+          {siblingScenarios.map((sib) => (
+            <a
+              href={sib.canonicalPath}
+              class="round-hairline-cell group block px-2 py-4 sm:p-5"
+            >
+              <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                {sib.title}
+              </h3>
+              <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                {sib.summary}
+              </p>
+            </a>
+          ))}
+        </div>
+      </section>
+    </div>
+  ) : (
+    <div data-testid="scenario-not-found" class="mx-auto w-full max-w-[820px] space-y-8 py-4">
+      <div class="border-b border-[var(--border-ink)] pb-5">
+        <p class="text-xs font-semibold text-[var(--accent-ink)]">404</p>
+        <h2 class="font-editorial-serif mt-1.5 text-[22px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+          요청한 계산 시나리오를 찾을 수 없습니다
+        </h2>
+        <p class="mt-2 break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]">
+          주소가 잘못되었거나 이동된 시나리오입니다. 아래 전체 시나리오 목록이나 투자 계산기 허브에서 바로 계산해 보세요.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-3">
+          <a
+            href="/tools/scenarios"
+            class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--surface-content)]"
+          >
+            시나리오 목록 보기
+          </a>
+          <a
+            href="/tools"
+            class="inline-flex items-center justify-center rounded-[4px] border border-[var(--border-strong)] px-4 py-2 text-xs font-semibold text-[var(--ink-primary)]"
+          >
+            투자 계산기 허브
+          </a>
+        </div>
+      </div>
+
+      <section aria-label="주요 계산 시나리오">
+        <div class="round-hairline-grid-2">
+          {fallbackScenarios.map((item) => (
+            <a href={item.canonicalPath} class="round-hairline-cell group block px-2 py-4 sm:p-5">
+              <div class="font-editorial-serif break-keep text-[15px] font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                {item.title}
+              </div>
+              <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                {item.summary}
+              </p>
+            </a>
+          ))}
+        </div>
+      </section>
+    </div>
+  )}
+</BaseLayout>

@@ -14,7 +14,7 @@ const { texts } = await loadSiteContext(db);
 const brandName = texts['brand.name'] || '라운드';
 const aboutTitle = texts['about.title'] || '사이트 안내 · 편집 원칙';
 const aboutSeoTitle = '서비스 소개와 편집 원칙';
-const aboutSeoDescription = `${brandName}의 미국 섹터 자금 흐름과 밸류체인 리서치, 해외주식 절세 계산기, 투자 인생 시뮬레이션의 작성 원칙과 출처 검증, 정정·운영 문의 안내입니다.`;
+const aboutSeoDescription = `${brandName}의 실용 절세 계산기·세금 가이드(공식 출처 검증 기반 자동 반영 및 사후 검수)와 운영자 직접 작성 산업 리서치 노트의 이원화 운영 원칙, 정정·문의 안내입니다.`;
 const contactEmail = (texts['about.contact_email'] ?? '').trim();
 const hasValidContactEmail = isSafeEmail(contactEmail);
 const { html } = renderSafeMarkdown(texts['about.body_markdown'] || '');
@@ -58,6 +58,25 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
     </header>
 
     <div class="editorial-prose" set:html={html} />
+
+    <section
+      data-testid="about-dual-engine-notice"
+      class="border-t border-[var(--border-hairline)] pt-6 text-[14px] leading-[1.8] text-[var(--ink-secondary)]"
+    >
+      <h2 class="font-editorial-serif text-[16.5px] font-bold text-[var(--ink-primary)]">
+        콘텐츠 작성 및 검증 방식 구분
+      </h2>
+      <ul class="mt-2.5 list-disc space-y-1.5 pl-5">
+        <li>
+          <strong class="text-[var(--ink-primary)]">실용 계산기와 세금·계좌 가이드(/tools, /tools/scenarios):</strong>{' '}
+          국세청·소득세법·금융투자협회·국민건강보험공단·국민연금공단 등 1차 공식 출처와 결정론적 수치 검산 단위 테스트, 고유성 검증 게이트를 통과한 기준으로 자동 반영하며 운영자가 실서버에서 사후 검수·정정합니다.
+        </li>
+        <li>
+          <strong class="text-[var(--ink-primary)]">산업·종목 리서치 노트(/research):</strong>{' '}
+          미국·한국 산업 밸류체인과 거시·기업 가설 노트는 운영자가 직접 작성·검토 후 발행하며, 본문 하단에 반대 시나리오와 체크포인트를 함께 기록합니다.
+        </li>
+      </ul>
+    </section>
 
     <section class="border-t border-[var(--border-strong)] pt-6 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
       <h2 class="font-editorial-serif text-[16.5px] font-bold text-[var(--ink-primary)]">문의 및 정정 요청</h2>

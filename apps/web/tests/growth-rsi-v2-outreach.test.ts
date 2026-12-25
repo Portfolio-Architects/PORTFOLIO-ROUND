@@ -1,0 +1,666 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { hasDecorativePunctuation } from '../../../packages/pipeline/src/ai/editorial-style.js';
+import { formatHumanReport, type RemoteAnalyticsResult } from '../../../scripts/analytics/cli.js';
+import {
+  buildGa4TrafficQualityAnalysis,
+  buildNaverSearchBreakdown,
+  buildOutreachBreakdown,
+  collectRoundGa4Summary,
+  computeKoreaHuman7dAvgDau,
+  summarizeToolAndShareEvents,
+  type Ga4TrafficQualityDiagnostics,
+} from '../../../scripts/analytics/ga4-client.js';
+import { parseGrowthCliArgs } from '../../../scripts/growth-rsi/cli.js';
+import {
+  CORE_INTERACTIVE_HUBS,
+  computeDaysRemaining,
+  evaluateDauObjective,
+  extractGscQuickWinCandidates,
+  findUnindexedLiveUrls,
+  Q1_WAVE1_INTERACTIVE_HUBS,
+} from '../../../scripts/growth-rsi/dau-objective.js';
+import {
+  computeLaggingScore,
+  computeLeadingScore,
+  evaluateGrowthRsi,
+  selectGrowthBottlenecks,
+} from '../../../scripts/growth-rsi/evaluator.js';
+import {
+  createDefaultMaturationState,
+  DEFAULT_TARGET_REVIEW_WINDOW,
+  evaluateAdsenseMaturation,
+  loadMaturationState,
+  recordMaturationUpdate,
+} from '../../../scripts/growth-rsi/maturation.js';
+import {
+  formatWeeklyOutreachPackMarkdown,
+  generateWeeklyOutreachPack,
+  validateWeeklyOutreachPack,
+  writeWeeklyOutreachPack,
+} from '../../../scripts/growth-rsi/outreach-pack.js';
+import { CORE_PUBLIC_ROUTES } from '../../../scripts/growth-rsi/prod-growth-probe.js';
+import {
+  createGrowthHistoryEntry,
+  formatGrowthConsoleSummary,
+  formatGrowthReportMarkdown,
+} from '../../../scripts/growth-rsi/reporter.js';
+import {
+  findExpiredStatuteWatchItems,
+  GROWTH_EXPANSION_BACKLOG,
+  listExpansionBacklogByWave,
+} from '../../../scripts/growth-rsi/roadmap-catalog.js';
+import type {
+  EngineeringGuardSnapshot,
+  ProdGrowthProbeResult,
+  WeeklyOutreachPack,
+} from '../../../scripts/growth-rsi/types.js';
+import { FORBIDDEN_AI_PHRASES } from '../src/lib/investor-life/quality-rules/constants.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+
+function makeJsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function makeTrafficQuality(overrides: Partial<Ga4TrafficQualityDiagnostics> = {}): Ga4TrafficQualityDiagnostics {
+  return {
+    totalSessions: 200,
+    suspectedBotSessions: 0,
+    suspectedBotEngagedSessions: 0,
+    suspectedBotShare: 0,
+    humanLikelySessions: 200,
+    humanLikelyEngagedRate: 0.75,
+    reasonCounts: {
+      mobile_desktop_resolution: 0,
+      headless_viewport: 0,
+      gtm_probe: 0,
+      missing_client_metadata: 0,
+      non_kr_zero_engagement: 0,
+    },
+    topAnomalies: [],
+    ...overrides,
+  };
+}
+
+function makePassingGuard(): EngineeringGuardSnapshot {
+  return {
+    available: true,
+    generatedAt: '2026-12-25T00:00:00Z',
+    ageDays: 0,
+    totalScore: 100,
+    clientJsGzipKb: 422.4,
+    workerGzipKb: 630.3,
+    totalSuppressions: 0,
+    budgetBreaches: [],
+    passed: true,
+    reasons: [],
+  };
+}
+
+function makeLiveProbe(overrides: Partial<ProdGrowthProbeResult> = {}): ProdGrowthProbeResult {
+  const slugs = Array.from({ length: 22 }, (_, i) => `guide-${i + 1}`);
+  return {
+    mode: 'live',
+    prodUrl: 'https://roundfolio.net',
+    checkedAt: '2026-12-25T09:00:00Z',
+    coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({
+      path: p,
+      status: 200,
+      ok: true,
+      hasCanonical: true,
+      hasJsonLd: true,
+    })),
+    sitemapOk: true,
+    sitemapHasStaticLastmod: true,
+    rssOk: true,
+    rssHasLastBuildDate: true,
+    robotsOk: true,
+    aboutHasMailto: true,
+    aboutCoversCoreTools: true,
+    privacyOk: true,
+    hasNaverMeta: true,
+    hasAdsenseMeta: true,
+    adsTxtStatus: 200,
+    adminBlocked404: true,
+    ingestBlocked401: true,
+    publishedSlugs: slugs,
+    publishedAudits: slugs.map((slug) => ({
+      slug,
+      url: `https://roundfolio.net/briefings/${slug}`,
+      status: 200,
+      ok: true,
+      readableCharCount: 2300,
+      meets1500Chars: true,
+      hasArticleJsonLd: true,
+      hasArticleImage: true,
+      hasContextualHubs: true,
+      hasRawMarkdownLeak: false,
+      rawMarkdownMatches: [],
+      publishedAt: '2026-12-01T00:00:00Z',
+    })),
+    draftBriefings: [],
+    draftStateSource: 'api',
+    ...overrides,
+  };
+}
+
+function makeV2Analytics(): RemoteAnalyticsResult {
+  const krOv = {
+    activeUsers: 160,
+    sessions: 190,
+    screenPageViews: 390,
+    engagedSessions: 135,
+    engagementRate: 0.7105,
+    averageSessionDurationSec: 130,
+    userEngagementDurationSec: 14500,
+  };
+  return {
+    authIdentity: 'test@example.com',
+    authKind: 'authorized_user',
+    ga4: {
+      status: 'ok',
+      discoveredProperties: [],
+      summary: {
+        propertyId: '545224328',
+        days: 28,
+        startDate: '28daysAgo',
+        endDate: 'today',
+        overview: { ...krOv, activeUsers: 180, sessions: 210, screenPageViews: 420, engagedSessions: 140 },
+        korea: { overview: krOv, avgEngagementPerSessionSec: 76.3, topPages: [] },
+        engaged: {
+          engagedSessions: 135,
+          activeUsers: 160,
+          screenPageViews: 390,
+          userEngagementDurationSec: 14500,
+          avgEngagementPerEngagedSessionSec: 107.4,
+          nonKoreaEngagedSessions: 0,
+          nonKoreaEngagedCountries: [],
+        },
+        countries: [],
+        trafficQuality: makeTrafficQuality({
+          totalSessions: 210,
+          suspectedBotSessions: 20,
+          suspectedBotShare: 0.0952,
+          humanLikelySessions: 190,
+          koreaTotalSessions: 190,
+          koreaSuspectedBotSessions: 0,
+          koreaSuspectedBotShare: 0,
+        }),
+        daily: [],
+        koreaDaily: Array.from({ length: 7 }, (_, i) => ({
+          date: `2026-12-${String(19 + i).padStart(2, '0')}`,
+          activeUsers: 15,
+          sessions: 20,
+          screenPageViews: 40,
+        })),
+        koreaHuman7dAvgDau: 15,
+        topPages: [],
+        channels: [{ channel: 'Organic Search', sessions: 90, activeUsers: 80, engagedSessions: 70 }],
+        sources: [
+          { channel: 'Referral', source: 'bridge_blog', medium: 'post', sessions: 16, activeUsers: 14, engagedSessions: 12, userEngagementDurationSec: 1200 },
+          { channel: 'Referral', source: 'stock_cafe', medium: 'post', sessions: 10, activeUsers: 9, engagedSessions: 8, userEngagementDurationSec: 800 },
+        ],
+        koreaReferrers: [
+          { pageReferrer: 'https://m.search.naver.com/', landingPage: '/tools/us-etf-real-cost', referrerType: 'external', sessions: 12, activeUsers: 11, engagedSessions: 10, userEngagementDurationSec: 900 },
+        ],
+        events: [],
+        roundCustomEvents: [
+          { eventName: 'tool_first_interact', eventCount: 44, totalUsers: 32 },
+          { eventName: 'share', eventCount: 8, totalUsers: 7 },
+        ],
+      },
+    },
+    gsc: {
+      status: 'ok',
+      discoveredSites: [],
+      summary: {
+        siteUrl: 'sc-domain:roundfolio.net',
+        days: 28,
+        startDate: '2026-11-26',
+        endDate: '2026-12-23',
+        totals: { clicks: 12, impressions: 420, ctr: 0.0286, position: 11.5 },
+        daily: [],
+        topQueries: [],
+        topPages: [
+          { key: 'https://roundfolio.net/tools/us-stock-tax', clicks: 8, impressions: 180, ctr: 0.0444, position: 6.2 },
+          { key: 'https://roundfolio.net/tools/us-etf-real-cost', clicks: 1, impressions: 95, ctr: 0.0105, position: 12.4 },
+          { key: 'https://roundfolio.net/tools/tax-saving-accounts', clicks: 3, impressions: 90, ctr: 0.0333, position: 9.1 },
+        ],
+      },
+    },
+  };
+}
+
+describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outreach pack', () => {
+  it('computes bot-filtered 7-day rolling Korea human DAU without counting raw bot traffic', () => {
+    const dauSparse = computeKoreaHuman7dAvgDau({
+      koreaDaily: [
+        { date: '2026-12-10', activeUsers: 100, sessions: 120, screenPageViews: 200 },
+        { date: '2026-12-22', activeUsers: 14, sessions: 18, screenPageViews: 30 },
+        { date: '2026-12-25', activeUsers: 21, sessions: 25, screenPageViews: 45 },
+      ],
+      days: 28,
+      trafficQuality: makeTrafficQuality({
+        suspectedBotSessions: 150,
+        suspectedBotShare: 0.75,
+        humanLikelySessions: 50,
+        koreaTotalSessions: 50,
+        koreaSuspectedBotSessions: 0,
+        koreaSuspectedBotShare: 0,
+      }),
+    });
+    expect(dauSparse).toBe(5);
+
+    const krBotAnalysis = buildGa4TrafficQualityAnalysis(
+      { activeUsers: 50, sessions: 50, screenPageViews: 60, engagedSessions: 20, engagementRate: 0.4, averageSessionDurationSec: 40, userEngagementDurationSec: 1200 },
+      [
+        { country: 'South Korea', deviceCategory: 'desktop', operatingSystem: 'Windows', browser: 'Chrome', screenResolution: '1920x1080', language: 'Korean', activeUsers: 20, sessions: 20, engagedSessions: 20, screenPageViews: 30, userEngagementDurationSec: 1180 },
+        { country: 'South Korea', deviceCategory: 'desktop', operatingSystem: 'Linux', browser: 'Chrome', screenResolution: '1600x1200', language: 'Korean', activeUsers: 30, sessions: 30, engagedSessions: 0, screenPageViews: 30, userEngagementDurationSec: 20 },
+      ],
+    );
+    expect(krBotAnalysis.trafficQuality.koreaTotalSessions).toBe(50);
+    expect(krBotAnalysis.trafficQuality.koreaSuspectedBotSessions).toBe(30);
+    expect(krBotAnalysis.trafficQuality.koreaSuspectedBotShare).toBe(0.6);
+
+    const dauWithKrBots = computeKoreaHuman7dAvgDau({
+      koreaDaily: Array.from({ length: 7 }, (_, i) => ({
+        date: `2026-12-${String(19 + i).padStart(2, '0')}`,
+        activeUsers: 50,
+        sessions: 50,
+        screenPageViews: 60,
+      })),
+      days: 28,
+      trafficQuality: krBotAnalysis.trafficQuality,
+    });
+    expect(dauWithKrBots).toBe(20);
+
+    const dauAllBots = computeKoreaHuman7dAvgDau({
+      koreaDaily: [{ date: '2026-12-25', activeUsers: 500, sessions: 500, screenPageViews: 500 }],
+      days: 7,
+      trafficQuality: makeTrafficQuality({ totalSessions: 500, suspectedBotSessions: 500, suspectedBotShare: 1, humanLikelySessions: 0 }),
+    });
+    expect(dauAllBots).toBe(0);
+  });
+
+  it('classifies Naver PC/Mobile search, outreach channels (bridge_blog/stock_cafe/other_external), and tool/share events end-to-end', async () => {
+    const referrers = [
+      { pageReferrer: 'https://search.naver.com/search.naver?query=etf', landingPage: '/tools/us-etf-real-cost', referrerType: 'external' as const, sessions: 12, activeUsers: 10, engagedSessions: 9, userEngagementDurationSec: 900 },
+      { pageReferrer: 'https://m.search.naver.com/search.naver?query=isa', landingPage: '/tools/productive-isa', referrerType: 'external' as const, sessions: 18, activeUsers: 16, engagedSessions: 14, userEngagementDurationSec: 1400 },
+      { pageReferrer: 'https://search.naver.com.evil.example/', landingPage: '/', referrerType: 'external' as const, sessions: 3, activeUsers: 3, engagedSessions: 1, userEngagementDurationSec: 30 },
+      { pageReferrer: 'https://m.blog.naver.com/myblog/123', landingPage: '/tools/us-etf-real-cost', referrerType: 'external' as const, sessions: 8, activeUsers: 7, engagedSessions: 6, userEngagementDurationSec: 600 },
+      { pageReferrer: 'https://cafe.naver.com/stockcafe/999', landingPage: '/tools/dependent-1m-check', referrerType: 'external' as const, sessions: 11, activeUsers: 9, engagedSessions: 8, userEngagementDurationSec: 800 },
+      { pageReferrer: 'https://www.google.co.kr/', landingPage: '/tools/us-stock-tax', referrerType: 'external' as const, sessions: 25, activeUsers: 22, engagedSessions: 20, userEngagementDurationSec: 1800 },
+      { pageReferrer: 'https://roundfolio.net/tools', landingPage: '/tools/us-stock-tax', referrerType: 'internal' as const, sessions: 10, activeUsers: 8, engagedSessions: 8, userEngagementDurationSec: 500 },
+    ];
+    const sources = [
+      { channel: 'Organic Search', source: 'naver', medium: 'organic', sessions: 30, activeUsers: 26, engagedSessions: 23, userEngagementDurationSec: 2300 },
+      { channel: 'Referral', source: 'bridge_blog', medium: 'post', sessions: 14, activeUsers: 12, engagedSessions: 11, userEngagementDurationSec: 1100 },
+      { channel: 'Referral', source: 'myblog.tistory.com', medium: 'referral', sessions: 4, activeUsers: 4, engagedSessions: 3, userEngagementDurationSec: 300 },
+      { channel: 'Referral', source: 'stock_cafe', medium: 'post', sessions: 9, activeUsers: 8, engagedSessions: 7, userEngagementDurationSec: 700 },
+    ];
+
+    const naver = buildNaverSearchBreakdown(referrers, sources);
+    expect(naver.pcSearch.sessions).toBe(12);
+    expect(naver.mobileSearch.sessions).toBe(18);
+    expect(naver.sessions).toBe(30);
+    expect(naver.matchedReferrers).toEqual(['m.search.naver.com', 'search.naver.com']);
+    expect(buildNaverSearchBreakdown([], sources).sessions).toBe(30);
+
+    const outreach = buildOutreachBreakdown(referrers, sources);
+    expect(outreach.bridge_blog.sessions).toBe(18);
+    expect(outreach.stock_cafe.sessions).toBe(11);
+    expect(outreach.other_external.sessions).toBe(3);
+    expect(outreach.total.sessions).toBe(32);
+
+    const eventSummary = summarizeToolAndShareEvents([
+      { eventName: 'tool_first_interact', eventCount: 25, totalUsers: 18 },
+      { eventName: 'tool_option_select', eventCount: 40, totalUsers: 15 },
+      { eventName: 'share', eventCount: 7, totalUsers: 6 },
+      { eventName: 'share_landing', eventCount: 12, totalUsers: 10 },
+      { eventName: 'life_play_start', eventCount: 9, totalUsers: 8 },
+    ]);
+    expect(eventSummary.toolInteractionEvents.totalEvents).toBe(65);
+    expect(eventSummary.shareEvents.totalEvents).toBe(19);
+
+    const summary = await collectRoundGa4Summary({
+      accessToken: 'tok',
+      propertyId: '545224328',
+      days: 7,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: Array<{ name: string }>;
+          dimensionFilter?: { filter?: { stringFilter?: { value?: string } } };
+        };
+        const dims = (body.dimensions ?? []).map((d) => d.name);
+        const isKr = body.dimensionFilter?.filter?.stringFilter?.value === 'South Korea';
+        if (dims.length === 1 && dims[0] === 'date' && isKr) {
+          return makeJsonResponse({
+            rows: Array.from({ length: 7 }, (_, i) => ({
+              dimensionValues: [{ value: `202612${String(19 + i).padStart(2, '0')}` }],
+              metricValues: [{ value: '14' }, { value: '18' }, { value: '36' }],
+            })),
+          });
+        }
+        if (dims.includes('pageReferrer') && isKr) {
+          return makeJsonResponse({
+            rows: [
+              { dimensionValues: [{ value: 'https://m.search.naver.com/search.naver?q=etf' }, { value: '/tools/us-etf-real-cost' }], metricValues: [{ value: '15' }, { value: '13' }, { value: '12' }, { value: '1100' }] },
+              { dimensionValues: [{ value: 'https://cafe.naver.com/stock/1' }, { value: '/tools/productive-isa' }], metricValues: [{ value: '6' }, { value: '5' }, { value: '5' }, { value: '450' }] },
+            ],
+          });
+        }
+        if (dims.includes('sessionSource')) {
+          return makeJsonResponse({
+            rows: [{ dimensionValues: [{ value: 'Referral' }, { value: 'bridge_blog' }, { value: 'post' }], metricValues: [{ value: '9' }, { value: '8' }, { value: '7' }, { value: '700' }] }],
+          });
+        }
+        if (dims.length === 1 && dims[0] === 'eventName') {
+          return makeJsonResponse({
+            rows: [
+              { dimensionValues: [{ value: 'tool_first_interact' }], metricValues: [{ value: '20' }, { value: '14' }] },
+              { dimensionValues: [{ value: 'share' }], metricValues: [{ value: '5' }, { value: '4' }] },
+            ],
+          });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(summary.koreaDaily).toHaveLength(7);
+    expect(summary.koreaHuman7dAvgDau).toBe(14);
+    expect(summary.naverSearchBreakdown?.mobileSearch.sessions).toBe(15);
+    expect(summary.outreachBreakdown?.bridge_blog.sessions).toBe(9);
+    expect(summary.outreachBreakdown?.stock_cafe.sessions).toBe(6);
+    expect(summary.toolInteractionEvents?.totalEvents).toBe(20);
+    expect(summary.shareEvents?.totalEvents).toBe(5);
+
+    const human = formatHumanReport({
+      authIdentity: 'test@example.com',
+      authKind: 'authorized_user',
+      ga4: { status: 'ok', discoveredProperties: [], summary },
+      gsc: { status: 'skipped', discoveredSites: [] },
+    });
+    expect(human).toContain('South Korea 7d Human DAU: 14/day');
+    expect(human).toContain('Naver Search: 15 sessions');
+    expect(human).toContain('External Outreach: Total 15 sessions');
+    expect(human).toContain('Tool & Share Summary: Tool Events 20');
+  });
+
+  it('evaluates DAU 100 objective, isolates Engine B P1 vs Engine A P2 drafts, surfaces DAU 100 bottlenecks, and supports deferred AdSense window', async () => {
+    expect(computeDaysRemaining('2026-12-25', '2027-03-31')).toBe(96);
+    for (const hub of ['/tools/dividend-tax', ...Q1_WAVE1_INTERACTIVE_HUBS]) {
+      expect(CORE_INTERACTIVE_HUBS).toContain(hub);
+      expect(CORE_PUBLIC_ROUTES).toContain(hub);
+    }
+    expect(listExpansionBacklogByWave('Q1_WAVE_1').length).toBeGreaterThanOrEqual(6);
+    expect(listExpansionBacklogByWave('Q1_WAVE_2').length).toBeGreaterThanOrEqual(4);
+    expect(GROWTH_EXPANSION_BACKLOG.some((b) => b.category === 'statute_freshness')).toBe(true);
+
+    const expiredLater = findExpiredStatuteWatchItems(
+      GROWTH_EXPANSION_BACKLOG,
+      Date.parse('2027-04-01T00:00:00Z'),
+    );
+    expect(expiredLater.some((w) => w.id === 'watch-productive-isa-decree')).toBe(true);
+    expect(expiredLater.some((w) => w.id === 'watch-kofia-etf-real-expense')).toBe(true);
+
+    const analytics = makeV2Analytics();
+    const probeWithEngineADraft = makeLiveProbe({
+      draftBriefings: [
+        {
+          slug: 'auto-tools-faq-draft',
+          title: '국내상장 미국 ETF 실부담비용 비교',
+          sectorCode: 'other',
+          readableCharCount: 2100,
+          updatedAt: '2026-12-25T07:00:00Z',
+          editorialTrack: 'tools_faq',
+        },
+      ],
+    });
+    const guard = makePassingGuard();
+    const matState = createDefaultMaturationState();
+    expect(matState.targetReviewWindow).toBe(DEFAULT_TARGET_REVIEW_WINDOW);
+    expect(DEFAULT_TARGET_REVIEW_WINDOW).toBe('2027-02-15..2027-02-28');
+
+    const leading = computeLeadingScore({ prodProbe: probeWithEngineADraft, engineeringGuard: guard });
+    const lagging = computeLaggingScore({
+      analytics,
+      days: 28,
+      publishedAudits: probeWithEngineADraft.publishedAudits,
+      liveCoreRoutes: probeWithEngineADraft.coreRoutes,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(lagging.zeroImpressionTargets).toContain('/tools/productive-isa');
+    expect(lagging.zeroImpressionTargets).toContain('/tools/dependent-1m-check');
+
+    const dauObj = evaluateDauObjective({
+      analytics,
+      prodProbe: probeWithEngineADraft,
+      maturationState: matState,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(dauObj.currentKoreaHuman7dAvgDau).toBe(15);
+    expect(dauObj.daysRemaining).toBe(96);
+    expect(dauObj.milestones.find((m) => m.id === 'dau_10')?.status).toBe('achieved');
+    expect(dauObj.currentMilestone.id).toBe('dau_30');
+    expect(dauObj.channels.naverSearch.sessions).toBe(12);
+    expect(dauObj.channels.externalOutreach.bridgeBlogSessions).toBe(16);
+    expect(dauObj.channels.externalOutreach.stockCafeSessions).toBe(10);
+    expect(dauObj.channels.toolAndShare.toolEvents).toBe(44);
+    expect(dauObj.channels.toolAndShare.shareEvents).toBe(8);
+    expect(extractGscQuickWinCandidates(analytics).length).toBeGreaterThanOrEqual(2);
+    const unindexed = findUnindexedLiveUrls(analytics, probeWithEngineADraft);
+    expect(unindexed).toContain('/tools/productive-isa');
+    expect(unindexed).toContain('/tools/scenarios/us-stock-tax-gain-10m');
+
+    const probeScenariosDown = makeLiveProbe({
+      coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({
+        path: p,
+        status: p === '/tools/scenarios' ? 404 : 200,
+        ok: p !== '/tools/scenarios',
+        hasCanonical: p !== '/tools/scenarios',
+        hasJsonLd: p !== '/tools/scenarios',
+      })),
+    });
+    expect(findUnindexedLiveUrls(analytics, probeScenariosDown)).not.toContain(
+      '/tools/scenarios/us-stock-tax-gain-10m',
+    );
+    const coreSeoOnlyBottlenecks = selectGrowthBottlenecks({
+      prodProbe: probeScenariosDown,
+      leading: computeLeadingScore({ prodProbe: probeScenariosDown, engineeringGuard: guard }),
+      lagging,
+      engineeringGuard: guard,
+      nextRoadmapTarget: null,
+    });
+    const p3CoreSeo = coreSeoOnlyBottlenecks.find((b) => b.id === 'p3_adsense_gates_pending');
+    expect(p3CoreSeo?.title).toBe('핵심 공개 경로 SEO와 크롤러 게이트 미충족');
+    expect(p3CoreSeo?.action).not.toContain('site_texts');
+    expect(hasDecorativePunctuation(p3CoreSeo?.title ?? '')).toBe(false);
+
+    const maturation = evaluateAdsenseMaturation({
+      state: matState,
+      leading,
+      lagging,
+      engineeringGuard: guard,
+      prodProbe: probeWithEngineADraft,
+    });
+
+    const bottlenecks = selectGrowthBottlenecks({
+      prodProbe: probeWithEngineADraft,
+      leading,
+      lagging,
+      engineeringGuard: guard,
+      nextRoadmapTarget: null,
+      adsenseMaturation: maturation,
+      dauObjective: dauObj,
+      expiredStatutes: expiredLater,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(bottlenecks.some((b) => b.priority === 'P1')).toBe(false);
+    expect(bottlenecks.some((b) => b.id === 'p2_engine_a_autopublish_auto-tools-faq-draft')).toBe(true);
+    expect(bottlenecks.some((b) => b.id === 'p2_statute_freshness_expired')).toBe(true);
+    expect(bottlenecks.some((b) => b.id === 'p3_outreach_pack_missing')).toBe(true);
+    expect(bottlenecks.some((b) => b.id === 'p4_gsc_quick_win_6_25')).toBe(true);
+    expect(bottlenecks.some((b) => b.id === 'p4_unindexed_live_urls')).toBe(true);
+    for (const b of bottlenecks) {
+      expect(hasDecorativePunctuation(b.title), `Bad bottleneck title: ${b.title}`).toBe(false);
+    }
+
+    const probeWithEngineBDraft = makeLiveProbe({
+      draftBriefings: [
+        {
+          slug: 'engine-b-industry-note',
+          title: '변압기 수주잔고 비교',
+          sectorCode: 'power_energy',
+          readableCharCount: 2400,
+          updatedAt: '2026-12-25T07:00:00Z',
+          editorialTrack: 'industry',
+        },
+      ],
+    });
+    const engineBBottlenecks = selectGrowthBottlenecks({
+      prodProbe: probeWithEngineBDraft,
+      leading,
+      lagging,
+      engineeringGuard: guard,
+      nextRoadmapTarget: null,
+      adsenseMaturation: maturation,
+      dauObjective: dauObj,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(engineBBottlenecks[0]?.priority).toBe('P1');
+    expect(engineBBottlenecks[0]?.id).toBe('p1_draft_review_engine-b-industry-note');
+
+    const report = await evaluateGrowthRsi({
+      repoRoot: REPO_ROOT,
+      prodProbeOverride: probeWithEngineADraft,
+      analyticsOverride: analytics,
+      maturationStateOverride: { ...matState, outreachPackLogs: ['2026-12-25: w01_bridge_blog'] },
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(report.dauObjective?.currentKoreaHuman7dAvgDau).toBe(15);
+    expect(report.topBottlenecks.some((b) => b.id === 'p3_outreach_pack_missing')).toBe(false);
+
+    const historyEntry = createGrowthHistoryEntry(report);
+    expect(historyEntry.dau7dAvg).toBe(15);
+    expect(historyEntry.naverSearchSessions).toBe(12);
+    expect(historyEntry.outreachSessions).toBe(26);
+
+    const md = formatGrowthReportMarkdown(report);
+    const consoleText = formatGrowthConsoleSummary(report);
+    expect(md).toContain('DAU 100 북극성 대시보드');
+    expect(md).toContain('4채널 유입 분해');
+    expect(md).not.toContain('—');
+    expect(consoleText).toContain('North Star DAU 100:');
+    expect(consoleText).not.toContain('—');
+    for (const line of md.split(/\r?\n/)) {
+      const hm = /^#{1,6}\s+(.+)$/.exec(line);
+      if (hm) expect(hasDecorativePunctuation(hm[1]!), `Heading decorative punctuation: ${hm[1]}`).toBe(false);
+    }
+
+    const repoMat = loadMaturationState(REPO_ROOT);
+    expect(repoMat.targetReviewWindow).toBe('2027-02-15..2027-02-28');
+    expect(repoMat.reviewWindowDeferredReason).toBeTruthy();
+
+    const tmpMatRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'round-mat-v2-'));
+    try {
+      const rec = recordMaturationUpdate(tmpMatRepo, {
+        outreachPackLog: 'w01_bridge_blog',
+        shareNote: 'w01 블로그 3편 게시',
+        nowDate: '2026-12-25',
+      });
+      expect(rec.state.outreachPackLogs).toEqual(['2026-12-25: w01_bridge_blog']);
+      expect(rec.state.naturalShareLogs).toEqual(['2026-12-25: w01 블로그 3편 게시']);
+    } finally {
+      fs.rmSync(tmpMatRepo, { recursive: true, force: true });
+    }
+  });
+
+  it('generates, validates, and persists Week 1 outreach execution pack with strict Track B zero-URL and AGENTS.md compliance', () => {
+    const parsedCli = parseGrowthCliArgs([
+      '--outreach-pack',
+      '--week',
+      '2',
+      '--date=2027-01-01',
+      '--out',
+      '/tmp/outreach-test',
+      '--outreach-log=w02_done',
+    ]);
+    expect(parsedCli).toMatchObject({
+      outreachPack: true,
+      week: 2,
+      date: '2027-01-01',
+      outPath: '/tmp/outreach-test',
+      outreachLog: 'w02_done',
+    });
+    expect(() => parseGrowthCliArgs(['--outreach-pack', '--week', '0'])).toThrow(/Invalid --week/);
+    expect(() => parseGrowthCliArgs(['--outreach-pack', '--date', 'not-a-date'])).toThrow(/Invalid --date/);
+
+    const pack = generateWeeklyOutreachPack({
+      weekNumber: 1,
+      generatedDate: '2026-12-25',
+      prodUrl: 'https://roundfolio.net',
+    });
+    const validation = validateWeeklyOutreachPack(pack);
+    expect(validation.ok, validation.errors.join('\n')).toBe(true);
+    expect(pack.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual([
+      '/tools/us-etf-real-cost',
+      '/tools/productive-isa',
+      '/tools/dependent-1m-check',
+    ]);
+    expect(pack.stockCafePacks).toHaveLength(3);
+
+    const poisonedPack: WeeklyOutreachPack = {
+      ...pack,
+      stockCafePacks: pack.stockCafePacks.map((topic, idx) =>
+        idx === 0
+          ? {
+              ...topic,
+              trackBNoLink: {
+                ...topic.trackBNoLink,
+                bodyMarkdown: `${topic.trackBNoLink.bodyMarkdown}\nhttps://roundfolio.net/tools/us-etf-real-cost`,
+              },
+            }
+          : topic,
+      ),
+    };
+    const poisonedCheck = validateWeeklyOutreachPack(poisonedPack);
+    expect(poisonedCheck.ok).toBe(false);
+    expect(poisonedCheck.errors.some((e) => e.includes('외부 링크 제한 트랙'))).toBe(true);
+
+    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'round-outreach-pack-'));
+    try {
+      const written = writeWeeklyOutreachPack({
+        repoRoot: REPO_ROOT,
+        weekNumber: 1,
+        generatedDate: '2026-12-25',
+        prodUrl: 'https://roundfolio.net',
+        outPath: tmpOut,
+      });
+      expect(fs.existsSync(written.mdPath)).toBe(true);
+      expect(fs.existsSync(written.jsonPath)).toBe(true);
+      const md = formatWeeklyOutreachPackMarkdown(written.pack);
+      expect(md).not.toContain('—');
+      for (const line of md.split(/\r?\n/)) {
+        const hm = /^#{1,6}\s+(.+)$/.exec(line);
+        if (hm) expect(hasDecorativePunctuation(hm[1]!), `Outreach heading violated AGENTS.md: ${hm[1]}`).toBe(false);
+      }
+      for (const phrase of FORBIDDEN_AI_PHRASES) {
+        expect(md.includes(phrase), `Outreach MD leaked forbidden AI phrase: ${phrase}`).toBe(false);
+      }
+    } finally {
+      fs.rmSync(tmpOut, { recursive: true, force: true });
+    }
+
+    const week1MdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-01-pack.md');
+    const week1JsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-01-pack.json');
+    expect(fs.existsSync(week1MdPath)).toBe(true);
+    expect(fs.existsSync(week1JsonPath)).toBe(true);
+    const committedPack = JSON.parse(fs.readFileSync(week1JsonPath, 'utf-8')) as WeeklyOutreachPack;
+    const committedVal = validateWeeklyOutreachPack(committedPack);
+    expect(committedVal.ok, committedVal.errors.join('\n')).toBe(true);
+  });
+});

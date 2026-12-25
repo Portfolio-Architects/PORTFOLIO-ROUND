@@ -75,6 +75,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         SELECT title, sector_code
         FROM briefings
         WHERE status = 'published'
+          AND editorial_track IN ('industry', 'perspective')
         ORDER BY COALESCE(published_at, updated_at) DESC, id DESC
         LIMIT 8
       `)
@@ -84,6 +85,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         SELECT title, editor_note
         FROM briefings
         WHERE status = 'archived'
+          AND editorial_track IN ('industry', 'perspective')
         ORDER BY updated_at DESC, id DESC
         LIMIT 5
       `)

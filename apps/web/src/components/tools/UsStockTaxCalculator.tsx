@@ -29,17 +29,25 @@ import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import type { UsStockTaxPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
+import { buildUsStockTaxConditionShareConfig } from '../../lib/tools/url-state.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import {
   resolveShareOrigin,
-  ToolHelpToggleButton,
   ToolPresetNotice,
   useToolOutboundClickTracking,
   useToolShareLifecycle,
 } from './ToolSharedUi.js';
 import { UsStockPrecisionFlow } from './UsStockPrecisionFlow.js';
 import { UsStockReversePlanner } from './UsStockReversePlanner.js';
+import {
+  buildUsStockTaxPanelPresentation,
+  US_TAX_SIMPLE_SCENARIO_CONFIGS,
+  UsStockTaxModeBar,
+  UsStockTaxNoticesAndFooter,
+  type UsTaxInputMode,
+  type UsTaxQuickScenarioId,
+} from './UsStockTaxExtras.js';
 import { UsStockTaxSimpleFlow } from './UsStockTaxSimpleFlow.js';
 
 interface UsStockTaxCalculatorProps {
@@ -50,23 +58,10 @@ interface UsStockTaxCalculatorProps {
   initialSharedBenchmark?: UsStockTaxScorecardShare | null;
   initialPreset?: UsStockTaxPresetInput | null;
   isReverseShareLanding?: boolean;
+  hasSharedCondition?: boolean;
 }
 
-type InputMode = 'simple' | 'precision' | 'reverse';
-type UsTaxQuickScenarioId = 'zero_tax_shares' | 'dependent_100m' | 'tlh_split' | 'spouse_gift_30m';
-
-const INPUT_MODE_TABS: ReadonlyArray<{ value: InputMode; testId: string; label: string }> = [
-  { value: 'simple', testId: 'mode-simple-btn', label: '간편 계산' },
-  { value: 'precision', testId: 'mode-precision-btn', label: '세부 입력' },
-  { value: 'reverse', testId: 'mode-reverse-btn', label: '매도 수량 계산' },
-];
-
-const US_TAX_QUICK_SCENARIOS: ReadonlyArray<{ id: UsTaxQuickScenarioId; label: string }> = [
-  { id: 'zero_tax_shares', label: '세금 0원 매도 주수' },
-  { id: 'dependent_100m', label: '부양가족 100만 원' },
-  { id: 'tlh_split', label: '손익통산 · 분할 익절' },
-  { id: 'spouse_gift_30m', label: '배우자 증여 3,000만' },
-];
+type InputMode = UsTaxInputMode;
 
 export function UsStockTaxCalculator({
   initialUsdKrwRate,
@@ -76,6 +71,7 @@ export function UsStockTaxCalculator({
   initialSharedBenchmark = null,
   initialPreset = null,
   isReverseShareLanding = false,
+  hasSharedCondition = false,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
@@ -286,24 +282,7 @@ export function UsStockTaxCalculator({
     recordToolCompletion('us-stock-tax', nextGrade);
   };
 
-  const gradeCaption =
-    active.naiveTaxKrw === 0
-      ? '연간 기본공제 250만 원 이하 구간이라 예상 양도세가 없습니다.'
-      : active.taxSavedKrw === 0
-        ? '절세 스위치를 켜서 올해 양도세를 얼마나 줄일 수 있는지 확인해 보세요.'
-        : `기존 예상 세금의 ${active.defenseRatePct}%를 방어했습니다. (${active.lifestyleEquivalent})`;
-
-  const shareMetrics = [
-    { label: '전략 미적용 예상 세금', value: formatKrwKorean(active.naiveTaxKrw) },
-    { label: '최종 예상 양도세', value: formatKrwKorean(active.finalOptimizedTaxKrw) },
-    { label: '세금 방어율', value: `${active.defenseRatePct}%` },
-  ];
-
-  const privacySafeMetrics = [
-    { label: '선택 절세 전략', value: US_STOCK_STRATEGY_LABELS[active.strategyCode] },
-    { label: '세금 방어율', value: `${active.defenseRatePct}%` },
-    { label: '절세 등급', value: `${active.grade}등급` },
-  ];
+  const { gradeCaption, shareMetrics, privacySafeMetrics } = buildUsStockTaxPanelPresentation(active);
 
   const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
 
@@ -401,40 +380,22 @@ export function UsStockTaxCalculator({
     setMode('simple');
     setShowGiftValueEditor(false);
     setGiftMarketDraft(null);
-    if (scenarioId === 'tlh_split') {
-      setGrossGainMan(1_000);
-      setGrossGainDraft('1000');
-      setHarvestableLossMan(500);
-      setHarvestableLossDraft('500');
-      setEnableTlh(true);
-      setEnableTwoYearSplit(true);
-      setEnableSpouseGift(false);
-      const res = calculateSimpleUsStockTax({
-        grossGainKrw: 10_000_000,
-        harvestableLossKrw: 5_000_000,
-        enableTlh: true,
-        enableTwoYearSplit: true,
-        enableSpouseGift: false,
-      });
-      markInteracted(res.grade);
-      return;
-    }
-
-    setGrossGainMan(3_000);
-    setGrossGainDraft('3000');
-    setHarvestableLossMan(0);
-    setHarvestableLossDraft('0');
-    setEnableTlh(false);
-    setEnableTwoYearSplit(false);
-    setEnableSpouseGift(true);
-    const giftRes = calculateSimpleUsStockTax({
-      grossGainKrw: 30_000_000,
-      harvestableLossKrw: 0,
-      enableTlh: false,
-      enableTwoYearSplit: false,
-      enableSpouseGift: true,
+    const cfg = US_TAX_SIMPLE_SCENARIO_CONFIGS[scenarioId];
+    setGrossGainMan(cfg.gainMan);
+    setGrossGainDraft(String(cfg.gainMan));
+    setHarvestableLossMan(cfg.lossMan);
+    setHarvestableLossDraft(String(cfg.lossMan));
+    setEnableTlh(cfg.tlh);
+    setEnableTwoYearSplit(cfg.split);
+    setEnableSpouseGift(cfg.gift);
+    const res = calculateSimpleUsStockTax({
+      grossGainKrw: cfg.gainMan * 10_000,
+      harvestableLossKrw: cfg.lossMan * 10_000,
+      enableTlh: cfg.tlh,
+      enableTwoYearSplit: cfg.split,
+      enableSpouseGift: cfg.gift,
     });
-    markInteracted(giftRes.grade);
+    markInteracted(res.grade);
   };
 
   const isReverseMode = mode === 'reverse';
@@ -452,7 +413,10 @@ export function UsStockTaxCalculator({
         />
       )}
       {presetNoticeOpen && !initialSharedBenchmark && !isReverseShareLanding && (
-        <ToolPresetNotice onReset={handleResetLoadedPreset} />
+        <ToolPresetNotice
+          onReset={handleResetLoadedPreset}
+          label={hasSharedCondition ? '공유된 조건이 자동 입력됐습니다.' : undefined}
+        />
       )}
       <div
         className={
@@ -463,70 +427,28 @@ export function UsStockTaxCalculator({
       >
       {/* Left Interactive Workspace */}
       <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
-        {/* Mode Switcher & 1-Line Quick-Start Scenarios */}
-        <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
-          <div className="inline-flex flex-wrap rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
-            {INPUT_MODE_TABS.map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                data-testid={tab.testId}
-                aria-pressed={mode === tab.value}
-                onClick={() => {
-                  if (mode !== tab.value) {
-                    setActiveQuickScenario(null);
-                    if (tab.value === 'reverse') {
-                      setReverseInitialLimitMode('basic_250m');
-                      setReversePresetSeed(null);
-                      setReversePresetVersion((v) => v + 1);
-                    }
-                    setMode(tab.value);
-                    recordFirstInteract('mode_switch');
-                    trackToolOptionSelect({
-                      toolId: 'us-stock-tax',
-                      optionGroup: 'mode',
-                      optionValue: tab.value,
-                    });
-                  }
-                }}
-                className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                  mode === tab.value
-                    ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div
-            role="group"
-            aria-label="대표 절세 시나리오"
-            data-testid="us-stock-tax-quick-scenarios"
-            className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 pt-0.5 text-xs"
-          >
-            {US_TAX_QUICK_SCENARIOS.map((sc) => {
-              const isActive = activeQuickScenario === sc.id;
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  data-testid={`quick-scenario-${sc.id}`}
-                  aria-pressed={isActive}
-                  onClick={() => applyQuickScenario(sc.id)}
-                  className={`cursor-pointer border-b pb-0.5 transition-colors duration-150 ${
-                    isActive
-                      ? 'border-[var(--accent-ink)] font-bold text-[var(--accent-ink)]'
-                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  {sc.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <UsStockTaxModeBar
+          mode={mode}
+          activeQuickScenario={activeQuickScenario}
+          onSelectMode={(nextMode) => {
+            if (mode !== nextMode) {
+              setActiveQuickScenario(null);
+              if (nextMode === 'reverse') {
+                setReverseInitialLimitMode('basic_250m');
+                setReversePresetSeed(null);
+                setReversePresetVersion((v) => v + 1);
+              }
+              setMode(nextMode);
+              recordFirstInteract('mode_switch');
+              trackToolOptionSelect({
+                toolId: 'us-stock-tax',
+                optionGroup: 'mode',
+                optionValue: nextMode,
+              });
+            }
+          }}
+          onSelectQuickScenario={applyQuickScenario}
+        />
 
         {mode === 'reverse' ? (
           <UsStockReversePlanner
@@ -630,96 +552,30 @@ export function UsStockTaxCalculator({
           />
         )}
 
-        {!isReverseMode && (
-          <>
-            {/* Dependent personal deduction trap warning (100만 < netGain <= 250만, CGT = 0원) */}
-            {mode === 'simple' && simpleDependentWarning.level === 'tax_free_trap' && (
-              <div
-                data-testid="dependent-deduction-warning"
-                className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-xs leading-[1.6] text-[var(--ink-secondary)]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="break-keep">
-                    <strong className="text-[var(--semantic-pressure)]">배우자·자녀 계좌 주의</strong> ·
-                    양도세는 <span className="tabular-num">0</span>원이지만 수익이{' '}
-                    <strong className="text-[var(--ink-primary)] tabular-num">100만 원</strong>을 넘으면
-                    연말정산 부양가족 공제에서 빠집니다.{' '}
-                    <button
-                      type="button"
-                      data-testid="jump-reverse-dependent-btn"
-                      onClick={() => {
-                        setReverseInitialLimitMode('dependent_100m');
-                        setReversePresetSeed(null);
-                        setMode('reverse');
-                        recordFirstInteract('mode_switch');
-                        trackToolOptionSelect({
-                          toolId: 'us-stock-tax',
-                          optionGroup: 'mode',
-                          optionValue: 'reverse',
-                        });
-                      }}
-                      className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-3 hover:decoration-current"
-                    >
-                      100만 원 맞춤 주수 계산하기
-                    </button>
-                  </p>
-                  <ToolHelpToggleButton
-                    label="배우자·자녀 100만 원 기준 설명 보기"
-                    open={openHelpKey === 'dependent'}
-                    onToggle={() =>
-                      setOpenHelpKey((prev) => (prev === 'dependent' ? null : 'dependent'))
-                    }
-                    className="mt-0.5"
-                  />
-                </div>
-                {openHelpKey === 'dependent' && (
-                  <p className="break-keep text-[11.5px] leading-[1.6] text-[var(--ink-muted)] tabular-num">
-                    기본공제 250만 원을 빼기 전 수익이 100만 원을 넘으면 연말정산 기본공제(150만 원)와
-                    자녀세액공제·해당 가족 카드·보험료 공제가 함께 빠집니다. 100만~250만 구간에서 추가로
-                    아끼는 양도세는 최대 {formatKrwKorean(simpleDependentWarning.marginalTaxSavedOver100mKrw)}
-                    이므로 부양가족 계좌라면 100만 원 이하로 파는 편이 안전합니다.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Honest separation between immediate year-end vs 1-year hold spouse gift savings */}
-            {active.requiresOneYearHold && (
-              <div
-                data-testid="spouse-gift-breakdown"
-                className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)] tabular-num"
-              >
-                <span>
-                  당해 연말 즉시 절세:{' '}
-                  <strong className="text-[var(--ink-primary)]">
-                    {formatKrwKorean(active.immediateTaxSavedKrw)}
-                  </strong>
-                </span>
-                <span>
-                  배우자 증여(1년 보유 필요) 추가 절세:{' '}
-                  <strong className="text-[var(--accent-ink)]">
-                    {formatKrwKorean(active.spouseGiftAdditionalSavedKrw)}
-                  </strong>
-                </span>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* Year-end settlement cutoff note + tax disclaimer */}
-        <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-          <p data-testid="year-end-cutoff-note" className="break-keep text-[var(--ink-secondary)] tabular-num">
-            <strong className="text-[var(--ink-primary)]">
-              {yearEndCutoff.taxYear}년 세금 반영 마지막 매도일:
-            </strong>{' '}
-            한국시간{' '}
-            <strong className="text-[var(--ink-primary)]">{yearEndCutoff.safeKstDeadlineLabel}</strong>
-            까지 (12월 31일 한국 휴장 반영 · 증권사 공지 확인)
-          </p>
-          <p>
-            2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.
-          </p>
-        </div>
+        <UsStockTaxNoticesAndFooter
+          isReverseMode={isReverseMode}
+          showDependentTrap={mode === 'simple' && simpleDependentWarning.level === 'tax_free_trap'}
+          marginalTaxSavedOver100mKrw={simpleDependentWarning.marginalTaxSavedOver100mKrw}
+          dependentHelpOpen={openHelpKey === 'dependent'}
+          onToggleDependentHelp={() =>
+            setOpenHelpKey((prev) => (prev === 'dependent' ? null : 'dependent'))
+          }
+          onJumpReverseDependent={() => {
+            setReverseInitialLimitMode('dependent_100m');
+            setReversePresetSeed(null);
+            setMode('reverse');
+            recordFirstInteract('mode_switch');
+            trackToolOptionSelect({
+              toolId: 'us-stock-tax',
+              optionGroup: 'mode',
+              optionValue: 'reverse',
+            });
+          }}
+          requiresOneYearHold={active.requiresOneYearHold}
+          immediateTaxSavedKrw={active.immediateTaxSavedKrw}
+          spouseGiftAdditionalSavedKrw={active.spouseGiftAdditionalSavedKrw}
+          yearEndCutoff={yearEndCutoff}
+        />
       </div>
 
       {/* Right Result & Option C Gamification Panel (Simple & Precision modes) */}
@@ -765,6 +621,13 @@ export function UsStockTaxCalculator({
             label: '줄인 예상 양도세',
             value: formatKrwKorean(active.taxSavedKrw),
           }}
+          conditionShare={buildUsStockTaxConditionShareConfig({
+            origin: shareOrigin, gainMan: grossGainMan, lossMan: harvestableLossMan,
+            tlh: enableTlh, split: enableTwoYearSplit, gift: enableSpouseGift,
+            naiveTaxKrw: active.naiveTaxKrw, finalTaxKrw: active.finalOptimizedTaxKrw,
+            taxSavedKrw: active.taxSavedKrw, defenseRatePct: active.defenseRatePct,
+            strategyLabel: US_STOCK_STRATEGY_LABELS[active.strategyCode],
+          })}
           initialRanking={initialRanking}
         />
       )}

@@ -2,19 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import {
   trackShareEngage,
   trackShareLanding,
-  trackToolBriefingClick,
   trackToolFirstInteract,
-  trackToolNextClick,
   type AnalyticsToolId,
   type ShareSurface,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
 import { cleanShareOrigin } from '../../lib/share/share-codec-core.js';
-import type {
-  ShareActionOutcome,
+import {
   shareImageOrDownload,
   shareTextOrCopy,
+  type ShareActionOutcome,
 } from '../../lib/share/web-share.js';
+import { bindToolOutboundClickTracking } from '../../lib/tools/q1-share-dom.js';
+
+export { bindToolOutboundClickTracking };
 
 export const TOOL_NUMERIC_INPUT_CLASS =
   'font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]';
@@ -39,80 +40,30 @@ export async function runToolShareText(
   options: Parameters<typeof shareTextOrCopy>[0],
 ): Promise<ShareActionOutcome> {
   if (import.meta.env.SSR && import.meta.env.PROD) return 'failed';
-  const mod = await import('../../lib/share/web-share.js');
-  return mod.shareTextOrCopy(options);
+  return shareTextOrCopy(options);
 }
 
 export async function runToolShareImage(
   options: Parameters<typeof shareImageOrDownload>[0],
 ): Promise<ShareActionOutcome> {
   if (import.meta.env.SSR && import.meta.env.PROD) return 'failed';
-  const mod = await import('../../lib/share/web-share.js');
-  return mod.shareImageOrDownload(options);
+  return shareImageOrDownload(options);
 }
-
-const TOOL_PATH_TO_ID: Readonly<Record<string, AnalyticsToolId>> = {
-  '/tools/us-stock-tax': 'us-stock-tax',
-  '/tools/tax-saving-accounts': 'tax-saving-accounts',
-  '/tools/dividend-tax': 'dividend-tax',
-};
 
 export function useToolOutboundClickTracking(toolId: AnalyticsToolId, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
-    const onOutboundClick = (ev: MouseEvent) => {
-      const targetEl = ev.target as Element | null;
-      const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
-        'a[data-tool-next-from][data-tool-next-to]',
-      );
-      if (nextAnchor) {
-        const from = nextAnchor.dataset.toolNextFrom;
-        const to = nextAnchor.dataset.toolNextTo;
-        if (
-          from === toolId &&
-          (to === 'us-stock-tax' || to === 'tax-saving-accounts' || to === 'dividend-tax')
-        ) {
-          trackToolNextClick(from, to);
-        }
-        return;
-      }
-
-      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
-      if (briefingLink) {
-        const targetType = briefingLink.getAttribute('data-tool-briefing-target');
-        if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
-          trackToolBriefingClick({
-            toolId,
-            targetType,
-            targetHref: briefingLink.getAttribute('href') || '',
-          });
-        }
-        return;
-      }
-
-      const guideAnchor = targetEl?.closest<HTMLAnchorElement>('#tool-guide a[href]');
-      if (!guideAnchor) return;
-      const href = guideAnchor.getAttribute('href') || '';
-      const cleanPath = href.split(/[?#]/)[0] ?? '';
-      const linkedTool = TOOL_PATH_TO_ID[cleanPath];
-      if (linkedTool && linkedTool !== toolId) {
-        trackToolNextClick(toolId, linkedTool);
-      } else if (cleanPath.startsWith('/briefings/')) {
-        trackToolBriefingClick({ toolId, targetType: 'faq_briefing', targetHref: href });
-      } else if (cleanPath === '/investor-life') {
-        trackToolBriefingClick({ toolId, targetType: 'investor_life', targetHref: href });
-      }
-    };
-    document.addEventListener('click', onOutboundClick);
-    return () => document.removeEventListener('click', onOutboundClick);
+    return bindToolOutboundClickTracking(toolId);
   }, [toolId, enabled]);
 }
 
 export function ToolPresetNotice({
   onReset,
+  resetHref,
   label = '글에서 본 조건이 자동 입력됐습니다.',
 }: {
-  onReset: () => void;
+  onReset?: () => void;
+  resetHref?: string;
   label?: string;
 }) {
   return (
@@ -122,13 +73,23 @@ export function ToolPresetNotice({
       className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
     >
       <span>{label}</span>
-      <button
-        type="button"
-        onClick={onReset}
-        className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-      >
-        초기화
-      </button>
+      {resetHref ? (
+        <a
+          href={resetHref}
+          data-q1-reset="1"
+          className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          초기화
+        </a>
+      ) : (
+        <button
+          type="button"
+          onClick={onReset}
+          className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          초기화
+        </button>
+      )}
     </div>
   );
 }

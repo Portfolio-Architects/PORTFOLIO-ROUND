@@ -24,10 +24,13 @@ import { parseTaxSavingAccountsPresetQuery } from '../../lib/tools/tool-deeplink
 
 const db = getDbFromLocals(Astro.locals);
 const initialSharedBenchmark = parseTaxSavingAccountsShare(Astro.url.searchParams);
-const initialPreset =
-  initialSharedBenchmark || Astro.url.searchParams.get('sh') === '1'
-    ? null
-    : parseTaxSavingAccountsPresetQuery(Astro.url.searchParams);
+const isExplicitShareParam = Astro.url.searchParams.get('sh') === '1';
+const initialPreset = initialSharedBenchmark
+  ? null
+  : parseTaxSavingAccountsPresetQuery(Astro.url.searchParams);
+const hasSharedCondition = Boolean(
+  !initialSharedBenchmark && isExplicitShareParam && initialPreset,
+);
 const [{ texts, sectors }, initialRankingsByBand, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchToolRankingSnapshotsByBands(db, 'tax-saving-accounts', [
@@ -91,6 +94,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         shareUrl={canonicalUrl}
         initialSharedBenchmark={initialSharedBenchmark}
         initialPreset={initialPreset}
+        hasSharedCondition={hasSharedCondition}
       />
     </section>
 

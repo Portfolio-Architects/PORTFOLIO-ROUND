@@ -1,9 +1,12 @@
 import type { APIRoute } from 'astro';
 import { extractExcerpt } from '@second-order/shared';
 import {
+  DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
+  PRODUCTIVE_ISA_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
+  US_ETF_REAL_COST_CARD_META,
   US_STOCK_TAX_CARD_META,
 } from '../data/tools/tool-card-meta.js';
 import {
@@ -13,6 +16,7 @@ import {
   setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../lib/db.js';
+import { getScenarioCatalogLastModified } from '../lib/scenarios/catalog.js';
 import { resolveResearchSectorOgImage } from '../lib/share/og-meta.js';
 import { escapeXml } from '../lib/xml.js';
 
@@ -147,6 +151,39 @@ export const GET: APIRoute = async ({ locals, url }) => {
     updatedAt: string;
     ogPath: string;
   }> = [
+    {
+      path: '/tools/us-etf-real-cost',
+      title: US_ETF_REAL_COST_CARD_META.title,
+      description: US_ETF_REAL_COST_CARD_META.seoDescription,
+      category: '투자 계산기',
+      updatedAt: US_ETF_REAL_COST_CARD_META.updatedAt,
+      ogPath: '/og/tools.png',
+    },
+    {
+      path: '/tools/productive-isa',
+      title: PRODUCTIVE_ISA_CARD_META.title,
+      description: PRODUCTIVE_ISA_CARD_META.seoDescription,
+      category: '투자 계산기',
+      updatedAt: PRODUCTIVE_ISA_CARD_META.updatedAt,
+      ogPath: '/og/tools.png',
+    },
+    {
+      path: '/tools/dependent-1m-check',
+      title: DEPENDENT_1M_CHECK_CARD_META.title,
+      description: DEPENDENT_1M_CHECK_CARD_META.seoDescription,
+      category: '투자 계산기',
+      updatedAt: DEPENDENT_1M_CHECK_CARD_META.updatedAt,
+      ogPath: '/og/tools.png',
+    },
+    {
+      path: '/tools/scenarios',
+      title: '상황별 투자 세금 계산 시나리오',
+      description:
+        '해외주식 양도세 구간, 선입선출과 이동평균, 미국 ETF 5사 실부담, 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산 시나리오 모음입니다.',
+      category: '투자 계산기',
+      updatedAt: getScenarioCatalogLastModified(),
+      ogPath: '/og/tools.png',
+    },
     {
       path: '/tools/us-stock-tax',
       title: US_STOCK_TAX_CARD_META.title,

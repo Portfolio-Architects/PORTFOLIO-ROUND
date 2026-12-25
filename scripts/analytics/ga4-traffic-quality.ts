@@ -1,4 +1,10 @@
-import type { Ga4OverviewMetrics } from './ga4-client.js';
+import type {
+  Ga4DailyMetricRow,
+  Ga4EventMetricRow,
+  Ga4KoreaReferrerRow,
+  Ga4OverviewMetrics,
+  Ga4SourceMediumRow,
+} from './ga4-client.js';
 
 export interface Ga4CountryMetricRow {
   country: string;
@@ -52,8 +58,40 @@ export interface Ga4TrafficQualityDiagnostics {
   suspectedBotShare: number;
   humanLikelySessions: number;
   humanLikelyEngagedRate: number;
+  koreaTotalSessions?: number;
+  koreaSuspectedBotSessions?: number;
+  koreaSuspectedBotShare?: number;
   reasonCounts: Record<Ga4BotAnomalyReason, number>;
   topAnomalies: Ga4AnomalyBucket[];
+}
+
+export interface Ga4AttributionMetrics {
+  sessions: number;
+  activeUsers: number;
+  engagedSessions: number;
+  userEngagementDurationSec: number;
+}
+
+export interface Ga4NaverSearchBreakdown extends Ga4AttributionMetrics {
+  pcSearch: Ga4AttributionMetrics;
+  mobileSearch: Ga4AttributionMetrics;
+  sourceOrganic: Ga4AttributionMetrics;
+  matchedReferrers: string[];
+}
+
+export type Ga4OutreachChannel = 'bridge_blog' | 'stock_cafe' | 'other_external';
+
+export interface Ga4OutreachBreakdown {
+  bridge_blog: Ga4AttributionMetrics;
+  stock_cafe: Ga4AttributionMetrics;
+  other_external: Ga4AttributionMetrics;
+  total: Ga4AttributionMetrics;
+}
+
+export interface Ga4EventGroupSummary {
+  totalEvents: number;
+  totalUsers: number;
+  events: Ga4EventMetricRow[];
 }
 
 const HEADLESS_VIEWPORT_SET = new Set<string>(['800x600', '1600x1200', '1600x1333']);
@@ -178,6 +216,8 @@ export function buildGa4TrafficQualityAnalysis(
   let nonKoreaEngagedSessions = 0;
   const nonKoreaEngagedCountrySet = new Set<string>();
   let techTotalSessions = 0;
+  let koreaTotalSessions = 0;
+  let koreaSuspectedBotSessions = 0;
 
   for (const rawRow of Array.isArray(techRows) ? techRows : []) {
     if (!rawRow || typeof rawRow !== 'object') continue;
@@ -196,6 +236,7 @@ export function buildGa4TrafficQualityAnalysis(
       userEngagementDurationSec: safeNonNeg(rawRow.userEngagementDurationSec),
     };
     techTotalSessions += row.sessions;
+    if (row.country === 'South Korea') koreaTotalSessions += row.sessions;
 
     const existing = countryMap.get(row.country) ?? {
       sessions: 0,
@@ -212,6 +253,7 @@ export function buildGa4TrafficQualityAnalysis(
     const reasons = classifyGa4TechRowAnomalies(row);
     if (reasons.length > 0) {
       suspectedBotSessions += row.sessions;
+      if (row.country === 'South Korea') koreaSuspectedBotSessions += row.sessions;
       suspectedBotEngagedSessions += Math.min(row.sessions, row.engagedSessions);
       suspectedBotDuration += row.userEngagementDurationSec;
       for (const reason of reasons) {
@@ -282,6 +324,9 @@ export function buildGa4TrafficQualityAnalysis(
     humanLikelySessions > 0
       ? Number(Math.min(1, humanLikelyEngagedSessions / humanLikelySessions).toFixed(4))
       : 0;
+  const cappedKoreaBots = Math.min(koreaTotalSessions, koreaSuspectedBotSessions);
+  const koreaSuspectedBotShare =
+    koreaTotalSessions > 0 ? Number((cappedKoreaBots / koreaTotalSessions).toFixed(4)) : 0;
 
   const engagedDurationSec =
     humanLikelyEngagedSessions === 0
@@ -314,8 +359,331 @@ export function buildGa4TrafficQualityAnalysis(
       suspectedBotShare,
       humanLikelySessions,
       humanLikelyEngagedRate,
+      koreaTotalSessions,
+      koreaSuspectedBotSessions: cappedKoreaBots,
+      koreaSuspectedBotShare,
       reasonCounts,
       topAnomalies: anomalies.slice(0, 15),
     },
   };
+}
+
+function emptyAttributionMetrics(): Ga4AttributionMetrics {
+  return { sessions: 0, activeUsers: 0, engagedSessions: 0, userEngagementDurationSec: 0 };
+}
+
+function addAttributionMetrics(
+  target: Ga4AttributionMetrics,
+  row: {
+    sessions: number;
+    activeUsers: number;
+    engagedSessions: number;
+    userEngagementDurationSec: number;
+  },
+): void {
+  target.sessions += Math.round(safeNonNeg(row.sessions));
+  target.activeUsers += Math.round(safeNonNeg(row.activeUsers));
+  target.engagedSessions += Math.round(safeNonNeg(row.engagedSessions));
+  target.userEngagementDurationSec += Math.round(safeNonNeg(row.userEngagementDurationSec));
+}
+
+function sumAttributionMetrics(
+  ...items: readonly Ga4AttributionMetrics[]
+): Ga4AttributionMetrics {
+  const total = emptyAttributionMetrics();
+  for (const item of items) addAttributionMetrics(total, item);
+  return total;
+}
+
+export function extractGa4Hostname(raw: string | undefined): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '(not set)' || trimmed === '(direct)') return '';
+  try {
+    return new URL(trimmed).hostname.toLowerCase().replace(/\.+$/, '');
+  } catch {
+    if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(trimmed)) {
+      return trimmed.toLowerCase().replace(/\.+$/, '');
+    }
+    return '';
+  }
+}
+
+export function classifyNaverSearchHost(host: string): 'pc' | 'mobile' | null {
+  if (host === 'search.naver.com') return 'pc';
+  if (host === 'm.search.naver.com') return 'mobile';
+  return null;
+}
+
+const SEARCH_ENGINE_EXACT_HOSTS = new Set<string>([
+  'search.naver.com',
+  'm.search.naver.com',
+  'search.daum.net',
+  'm.search.daum.net',
+  'bing.com',
+  'www.bing.com',
+  'duckduckgo.com',
+  'search.yahoo.com',
+  'search.zum.com',
+  'yandex.com',
+  'yandex.ru',
+  'baidu.com',
+  'www.baidu.com',
+]);
+
+const GOOGLE_SEARCH_HOST_RE = /^(?:[a-z0-9-]+\.)*google\.[a-z.]{2,}$/;
+
+export function isSearchEngineHost(host: string): boolean {
+  if (!host) return false;
+  return SEARCH_ENGINE_EXACT_HOSTS.has(host) || GOOGLE_SEARCH_HOST_RE.test(host);
+}
+
+export function classifyOutreachChannelFromHost(
+  host: string,
+  siteDomain = 'roundfolio.net',
+): Ga4OutreachChannel | null {
+  if (!host) return null;
+  const domainLower = siteDomain.trim().toLowerCase();
+  if (domainLower && (host === domainLower || host.endsWith(`.${domainLower}`))) return null;
+  if (
+    host === 'blog.naver.com' ||
+    host === 'm.blog.naver.com' ||
+    host === 'tistory.com' ||
+    host.endsWith('.tistory.com')
+  ) {
+    return 'bridge_blog';
+  }
+  if (host === 'cafe.naver.com' || host === 'm.cafe.naver.com') {
+    return 'stock_cafe';
+  }
+  if (isSearchEngineHost(host)) return null;
+  return 'other_external';
+}
+
+export function classifyOutreachChannelFromSource(
+  source: string,
+): 'bridge_blog' | 'stock_cafe' | null {
+  if (typeof source !== 'string') return null;
+  const s = source.trim().toLowerCase();
+  if (!s) return null;
+  if (
+    s === 'bridge_blog' ||
+    s === 'naver_blog' ||
+    s === 'tistory' ||
+    s === 'blog.naver.com' ||
+    s === 'm.blog.naver.com' ||
+    s === 'tistory.com' ||
+    s.endsWith('.tistory.com')
+  ) {
+    return 'bridge_blog';
+  }
+  if (
+    s === 'stock_cafe' ||
+    s === 'naver_cafe' ||
+    s === 'cafe.naver.com' ||
+    s === 'm.cafe.naver.com'
+  ) {
+    return 'stock_cafe';
+  }
+  return null;
+}
+
+export function buildNaverSearchBreakdown(
+  koreaReferrers?: readonly Ga4KoreaReferrerRow[],
+  sources?: readonly Ga4SourceMediumRow[],
+): Ga4NaverSearchBreakdown {
+  const pcSearch = emptyAttributionMetrics();
+  const mobileSearch = emptyAttributionMetrics();
+  const sourceOrganic = emptyAttributionMetrics();
+  const matchedSet = new Set<string>();
+
+  for (const row of Array.isArray(koreaReferrers) ? koreaReferrers : []) {
+    if (!row || row.referrerType !== 'external') continue;
+    const host = extractGa4Hostname(row.pageReferrer);
+    const kind = classifyNaverSearchHost(host);
+    if (kind === 'pc') {
+      addAttributionMetrics(pcSearch, row);
+      matchedSet.add(host);
+    } else if (kind === 'mobile') {
+      addAttributionMetrics(mobileSearch, row);
+      matchedSet.add(host);
+    }
+  }
+
+  const srcPc = emptyAttributionMetrics();
+  const srcMobile = emptyAttributionMetrics();
+  for (const row of Array.isArray(sources) ? sources : []) {
+    if (!row) continue;
+    const srcLower = safeString(row.source, '').trim().toLowerCase();
+    const medLower = safeString(row.medium, '').trim().toLowerCase();
+    const chLower = safeString(row.channel, '').trim().toLowerCase();
+    const hostKind = classifyNaverSearchHost(extractGa4Hostname(srcLower));
+    if (hostKind === 'pc') {
+      addAttributionMetrics(srcPc, row);
+      matchedSet.add('search.naver.com');
+    } else if (hostKind === 'mobile') {
+      addAttributionMetrics(srcMobile, row);
+      matchedSet.add('m.search.naver.com');
+    } else if (srcLower === 'naver' && (medLower === 'organic' || chLower === 'organic search')) {
+      addAttributionMetrics(sourceOrganic, row);
+    }
+  }
+
+  if (pcSearch.sessions === 0 && srcPc.sessions > 0) addAttributionMetrics(pcSearch, srcPc);
+  if (mobileSearch.sessions === 0 && srcMobile.sessions > 0) {
+    addAttributionMetrics(mobileSearch, srcMobile);
+  }
+
+  const combinedReferrers = sumAttributionMetrics(pcSearch, mobileSearch);
+  const totals =
+    combinedReferrers.sessions > 0 ? combinedReferrers : sumAttributionMetrics(sourceOrganic);
+
+  return {
+    ...totals,
+    pcSearch,
+    mobileSearch,
+    sourceOrganic,
+    matchedReferrers: Array.from(matchedSet).sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+export function buildOutreachBreakdown(
+  koreaReferrers?: readonly Ga4KoreaReferrerRow[],
+  sources?: readonly Ga4SourceMediumRow[],
+  siteDomain = 'roundfolio.net',
+): Ga4OutreachBreakdown {
+  const refBridge = emptyAttributionMetrics();
+  const refCafe = emptyAttributionMetrics();
+  const otherExternal = emptyAttributionMetrics();
+
+  for (const row of Array.isArray(koreaReferrers) ? koreaReferrers : []) {
+    if (!row || row.referrerType !== 'external') continue;
+    const host = extractGa4Hostname(row.pageReferrer);
+    const channel = classifyOutreachChannelFromHost(host, siteDomain);
+    if (channel === 'bridge_blog') addAttributionMetrics(refBridge, row);
+    else if (channel === 'stock_cafe') addAttributionMetrics(refCafe, row);
+    else if (channel === 'other_external') addAttributionMetrics(otherExternal, row);
+  }
+
+  const srcBridge = emptyAttributionMetrics();
+  const srcCafe = emptyAttributionMetrics();
+  for (const row of Array.isArray(sources) ? sources : []) {
+    if (!row) continue;
+    const channel = classifyOutreachChannelFromSource(row.source);
+    if (channel === 'bridge_blog') addAttributionMetrics(srcBridge, row);
+    else if (channel === 'stock_cafe') addAttributionMetrics(srcCafe, row);
+  }
+
+  const bridge_blog = srcBridge.sessions >= refBridge.sessions ? srcBridge : refBridge;
+  const stock_cafe = srcCafe.sessions >= refCafe.sessions ? srcCafe : refCafe;
+  const total = sumAttributionMetrics(bridge_blog, stock_cafe, otherExternal);
+
+  return { bridge_blog, stock_cafe, other_external: otherExternal, total };
+}
+
+export function summarizeToolAndShareEvents(
+  roundCustomEvents?: readonly Ga4EventMetricRow[],
+): {
+  toolInteractionEvents: Ga4EventGroupSummary;
+  shareEvents: Ga4EventGroupSummary;
+} {
+  const toolEvents: Ga4EventMetricRow[] = [];
+  const shareRows: Ga4EventMetricRow[] = [];
+  let toolTotal = 0;
+  let toolUsers = 0;
+  let shareTotal = 0;
+  let shareUsers = 0;
+
+  for (const row of Array.isArray(roundCustomEvents) ? roundCustomEvents : []) {
+    if (!row || typeof row.eventName !== 'string') continue;
+    const count = Math.round(safeNonNeg(row.eventCount));
+    const users = Math.round(safeNonNeg(row.totalUsers));
+    if (row.eventName.startsWith('tool_')) {
+      toolEvents.push(row);
+      toolTotal += count;
+      toolUsers += users;
+    } else if (row.eventName === 'share' || row.eventName.startsWith('share_')) {
+      shareRows.push(row);
+      shareTotal += count;
+      shareUsers += users;
+    }
+  }
+
+  return {
+    toolInteractionEvents: { totalEvents: toolTotal, totalUsers: toolUsers, events: toolEvents },
+    shareEvents: { totalEvents: shareTotal, totalUsers: shareUsers, events: shareRows },
+  };
+}
+
+function parseIsoDayMs(raw: string): number {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return Number.NaN;
+  return Date.parse(`${trimmed}T00:00:00Z`);
+}
+
+function roundTwo(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Number(Math.max(0, val).toFixed(2));
+  return rounded === 0 ? 0 : rounded;
+}
+
+export function computeKoreaHuman7dAvgDau(input: {
+  koreaDaily?: readonly Ga4DailyMetricRow[];
+  koreaOverview?: Ga4OverviewMetrics;
+  days?: number;
+  trafficQuality?: Ga4TrafficQualityDiagnostics;
+  referenceDate?: string;
+}): number {
+  const tq = input.trafficQuality;
+  let botShare = 0;
+  if (tq) {
+    if (safeNonNeg(tq.totalSessions) > 0 && safeNonNeg(tq.humanLikelySessions) <= 0) {
+      return 0;
+    }
+    if (
+      typeof tq.koreaTotalSessions === 'number' &&
+      tq.koreaTotalSessions > 0 &&
+      typeof tq.koreaSuspectedBotShare === 'number'
+    ) {
+      botShare = Math.min(1, safeNonNeg(tq.koreaSuspectedBotShare));
+    } else {
+      botShare = Math.min(1, safeNonNeg(tq.suspectedBotShare));
+    }
+  }
+  const humanRatio = Math.max(0, 1 - botShare);
+  if (humanRatio <= 0) return 0;
+
+  const validDays =
+    typeof input.days === 'number' && Number.isFinite(input.days) && input.days > 0
+      ? Math.round(input.days)
+      : 28;
+  const windowDays = Math.min(7, Math.max(1, validDays));
+
+  if (Array.isArray(input.koreaDaily)) {
+    const parsedRows = input.koreaDaily
+      .map((r) => ({ ms: parseIsoDayMs(r?.date ?? ''), users: safeNonNeg(r?.activeUsers ?? 0) }))
+      .filter((r) => Number.isFinite(r.ms));
+    if (parsedRows.length === 0) return 0;
+
+    const refMs = input.referenceDate ? parseIsoDayMs(input.referenceDate) : Number.NaN;
+    const endMs = Number.isFinite(refMs)
+      ? refMs
+      : parsedRows.reduce((max, r) => (r.ms > max ? r.ms : max), parsedRows[0]!.ms);
+    const cutoffMs = endMs - (windowDays - 1) * 86_400_000;
+
+    let windowUsers = 0;
+    for (const row of parsedRows) {
+      if (row.ms >= cutoffMs && row.ms <= endMs) {
+        windowUsers += row.users;
+      }
+    }
+    return roundTwo((windowUsers / windowDays) * humanRatio);
+  }
+
+  if (input.koreaOverview) {
+    const rawDailyAvg = safeNonNeg(input.koreaOverview.activeUsers) / Math.max(1, validDays);
+    return roundTwo(rawDailyAvg * humanRatio);
+  }
+
+  return 0;
 }

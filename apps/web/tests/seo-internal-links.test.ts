@@ -472,9 +472,30 @@ describe('Phase 0 bidirectional internal links scoring & D1 integration', () => 
   });
 
   it('selects contextual hubs by keyword relevance and uses market-aware fallbacks for general articles', () => {
-    expect(selectContextualHubsForBriefing(candidates[0]!, 2)[0]?.id).toBe('us-stock-tax');
+    expect(selectContextualHubsForBriefing(candidates[0]!, 2).map((h) => h.id)).toEqual([
+      'dependent-1m-check',
+      'us-stock-tax',
+    ]);
+    expect(selectContextualHubsForBriefing(candidates[1]!, 2)[0]?.id).toBe('us-stock-tax');
     expect(selectContextualHubsForBriefing(candidates[2]!, 2)[0]?.id).toBe('tax-saving-accounts');
+    expect(selectContextualHubsForBriefing(candidates[3]!, 2).map((h) => h.id)).toEqual([
+      'us-etf-real-cost',
+      'tax-saving-accounts',
+    ]);
     expect(selectContextualHubsForBriefing(candidates[4]!, 2)[0]?.id).toBe('investor-life');
+
+    const productiveIsaGuide: LinkableBriefingCandidate = {
+      id: 'pisa-1',
+      slug: 'productive-isa-sample',
+      title: '2027년 생산적금융 ISA 전액 비과세, 기존 중개형과 둘 다 열까',
+      summary: '청년형 ISA 소득공제와 2계좌 중복 보유 전략',
+      sectorCode: 'other',
+      publishedAt: '2026-12-20T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(productiveIsaGuide, 2).map((h) => h.id)).toEqual([
+      'productive-isa',
+      'tax-saving-accounts',
+    ]);
 
     // General US stock article with 0 keyword hits -> 2 practical calculators (us-stock-tax + tax-saving-accounts)
     expect(selectContextualHubsForBriefing(candidates[6]!, 2).map((h) => h.id)).toEqual([
@@ -1210,6 +1231,11 @@ describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml determini
     };
     expect(selectContextualHubsForBriefing(pensionForeignTax, 2).map((h) => h.id)).toEqual([
       'tax-saving-accounts',
+      'us-etf-real-cost',
+    ]);
+    expect(selectContextualHubsForBriefing(pensionForeignTax, 3).map((h) => h.id)).toEqual([
+      'tax-saving-accounts',
+      'us-etf-real-cost',
       'dividend-tax',
     ]);
 
@@ -1601,9 +1627,52 @@ describe('Cycle 2 topic-cluster linking, keyword hygiene, calculator FAQ ranking
     expect(taxMissing.recommendedHub?.id).toBe('tax-saving-accounts');
     expect(taxMissing.briefings[0]?.slug).toBe('year-end-pension-irp-deposit-deadline-isa-carryover');
 
+    const etfMissing = rankRecoveryBriefingsForMissingPath('/briefings/missing-sp500-etf-expense', liveCandidates, 4);
+    expect(etfMissing.recommendedHub?.id).toBe('us-etf-real-cost');
+
+    const pisaMissing = rankRecoveryBriefingsForMissingPath('/briefings/missing-productive-isa-2027', liveCandidates, 4);
+    expect(pisaMissing.recommendedHub?.id).toBe('productive-isa');
+
+    const depMissing = rankRecoveryBriefingsForMissingPath('/briefings/missing-dependent-1m-minor', liveCandidates, 4);
+    expect(depMissing.recommendedHub?.id).toBe('dependent-1m-check');
+
     const unknown = rankRecoveryBriefingsForMissingPath('/totally-random-zzz-xyz', liveCandidates, 4);
     expect(unknown.matchedByTopic).toBe(false);
     expect(unknown.briefings).toHaveLength(4);
     expect(unknown.briefings[0]?.slug).toBe('year-end-pension-irp-deposit-deadline-isa-carryover');
+  });
+
+  it('routes Q1 Wave 1 calculator keys in fetchToolFaqBriefingsForCalculator to their matching FAQ guides first', async () => {
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, editorial_track, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at
+          ) VALUES
+            ('brf-q1-etf', 'korea-listed-us-etf-real-expense-ratio-comparison', 'published', '총보수 0.0047%인데 실부담은 20배? 국내상장 미국 ETF 비용 비교', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, 'S&P500 나스닥100 실부담비용률 비교', 'TIGER KODEX ACE 실부담비용', 'none', '2026-12-20T08:10:00Z'),
+            ('brf-q1-pisa', 'productive-finance-isa-vs-brokerage-isa-2027', 'published', '2027년 생산적금융 ISA 전액 비과세, 기존 중개형과 둘 다 열까', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '청년형 ISA 소득공제와 중복 보유 비교', '생산적금융 ISA 국민성장형', 'none', '2026-12-20T09:20:00Z'),
+            ('brf-q1-dep', 'us-stock-dependent-1m-deduction-minor-gift', 'published', '자녀 해외주식 수익 150만 원, 양도세는 0원인데 연말정산은 탈락?', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '부양가족 100만 원 인적공제 탈락 기준', '의료비 등록금 예외 공제', 'none', '2026-12-20T08:00:00Z'),
+            ('brf-q1-div', 'us-stock-dividend-vs-capital-gain-health-insurance', 'published', '미국주식 배당 1,000만 원 넘으면 건강보험료 피부양자 탈락할까', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '배당소득세 금융소득종합과세 건보료', '건강보험료 피부양자', 'none', '2026-12-20T09:50:00Z')
+        `)
+        .run();
+
+      const etfFaqs = await fetchToolFaqBriefingsForCalculator(db, 'us-etf-real-cost', 6);
+      expect(etfFaqs[0]?.slug).toBe('korea-listed-us-etf-real-expense-ratio-comparison');
+
+      const pisaFaqs = await fetchToolFaqBriefingsForCalculator(db, 'productive-isa', 6);
+      expect(pisaFaqs[0]?.slug).toBe('productive-finance-isa-vs-brokerage-isa-2027');
+
+      const depFaqs = await fetchToolFaqBriefingsForCalculator(db, 'dependent-1m-check', 6);
+      expect(depFaqs[0]?.slug).toBe('us-stock-dependent-1m-deduction-minor-gift');
+
+      const divFaqs = await fetchToolFaqBriefingsForCalculator(db, 'dividend-tax', 6);
+      expect(divFaqs[0]?.slug).toBe('us-stock-dividend-vs-capital-gain-health-insurance');
+    } finally {
+      db.close();
+    }
   });
 });

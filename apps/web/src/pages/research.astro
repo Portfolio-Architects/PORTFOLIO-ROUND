@@ -231,6 +231,12 @@ if (editorAuth.authenticated) {
       </h2>
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs font-semibold">
         <a
+          href="/tools/scenarios"
+          class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent-ink)]"
+        >
+          상황별 시나리오
+        </a>
+        <a
           href="/tools#tools-faq"
           class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent-ink)]"
         >
@@ -245,7 +251,7 @@ if (editorAuth.authenticated) {
       </div>
     </div>
     <div class="mt-5 round-hairline-grid-3">
-      {INTERACTIVE_HUB_CARDS.map((hub) => (
+      {INTERACTIVE_HUB_CARDS.filter((hub) => hub.id !== 'investor-life').map((hub) => (
         <a
           href={hub.href}
           class="round-hairline-cell group block px-2 py-4.5 md:p-5"
@@ -262,5 +268,18 @@ if (editorAuth.authenticated) {
         </a>
       ))}
     </div>
+    {INTERACTIVE_HUB_CARDS.filter((hub) => hub.id === 'investor-life').map((lifeHub) => (
+      <div class="border-b border-[var(--border-hairline)]">
+        <a
+          href={lifeHub.href}
+          class="round-hairline-cell group flex flex-wrap items-center justify-between gap-2 px-2 py-3.5 text-xs md:px-5"
+        >
+          <span class="font-editorial-serif text-[14.5px] font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+            {lifeHub.title}
+          </span>
+          <span class="font-semibold text-[var(--accent-ink)]">{lifeHub.cta}</span>
+        </a>
+      </div>
+    ))}
   </section>
 </BaseLayout>

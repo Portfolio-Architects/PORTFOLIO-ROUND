@@ -35,6 +35,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   try {
     const result = await ingestEditorialDraftIntoD1(getDbFromLocals(locals), parsed.data);
+    if (result.action === 'rejected_engine_b_lock') {
+      return reply(
+        { error: 'Engine B track (industry/perspective) cannot be auto-published', ...result },
+        403,
+      );
+    }
+    if (result.action === 'rejected_gate_failed') {
+      return reply(
+        { error: 'Engine A auto-publish gate validation failed', ...result },
+        422,
+      );
+    }
     if (result.action === 'skipped_published') {
       return reply({ error: 'Published or archived briefing cannot be overwritten', ...result }, 409);
     }

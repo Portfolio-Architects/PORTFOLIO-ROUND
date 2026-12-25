@@ -1,16 +1,28 @@
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { RemoteAnalyticsResult } from '../analytics/cli.js';
 import { runRemoteAnalytics } from '../analytics/cli.js';
 import { selectGrowthBottlenecks, type GscMissingLiveUrl } from './bottlenecks.js';
-import { evaluateAdsenseMaturation, loadMaturationState } from './maturation.js';
+import {
+  CORE_INTERACTIVE_HUBS,
+  evaluateDauObjective,
+  extractGscQuickWinCandidates,
+  findUnindexedLiveUrls,
+  LEGACY_CORE_INTERACTIVE_HUBS,
+  normalizeGrowthUrlPath,
+  Q1_WAVE1_INTERACTIVE_HUBS,
+} from './dau-objective.js';
+import {
+  evaluateAdsenseMaturation,
+  loadEngineeringGuardSnapshot,
+  loadMaturationState,
+} from './maturation.js';
 import { collectProdGrowthProbe, normalizeProdBaseUrl } from './prod-growth-probe.js';
 import { EVERGREEN_ROADMAP_CATALOG, pickNextRoadmapTarget } from './roadmap-catalog.js';
 import type {
   AdsenseGateItem,
   AdsenseMaturationState,
   BatchProgressItem,
+  CoreRouteProbe,
   EngineeringGuardSnapshot,
   GrowthAxisScore,
   GrowthBatch,
@@ -24,19 +36,19 @@ import type {
   PublishedBriefingAudit,
 } from './types.js';
 
-export { selectGrowthBottlenecks, type GscMissingLiveUrl };
+export {
+  CORE_INTERACTIVE_HUBS,
+  evaluateDauObjective,
+  extractGscQuickWinCandidates,
+  findUnindexedLiveUrls,
+  LEGACY_CORE_INTERACTIVE_HUBS,
+  loadEngineeringGuardSnapshot,
+  Q1_WAVE1_INTERACTIVE_HUBS,
+  selectGrowthBottlenecks,
+  type GscMissingLiveUrl,
+};
 
 const TARGET_PUBLISHED_COUNT = 20;
-const MAX_ENGINEERING_REPORT_AGE_DAYS = 14;
-const MIN_ENGINEERING_SCORE = 97;
-const DEFAULT_MAX_CLIENT_JS_KB = 460;
-const DEFAULT_MAX_WORKER_KB = 690;
-const CORE_INTERACTIVE_HUBS = [
-  '/tools/us-stock-tax',
-  '/tools/tax-saving-accounts',
-  '/tools/dividend-tax',
-  '/investor-life',
-] as const;
 
 function clamp(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
@@ -53,128 +65,6 @@ function logScaleScore(value: number, target: number, maxPoints: number): number
   if (!Number.isFinite(value) || value <= 0 || target <= 0 || maxPoints <= 0) return 0;
   const ratio = Math.min(1, Math.log10(1 + value) / Math.log10(1 + target));
   return round2(clamp(maxPoints * ratio, 0, maxPoints));
-}
-
-export function loadEngineeringGuardSnapshot(
-  repoRoot: string,
-  nowMs = Date.now(),
-): EngineeringGuardSnapshot {
-  const reportPath = path.join(repoRoot, 'editorial', 'engineering-reports', 'latest-report.json');
-  if (!fs.existsSync(reportPath)) {
-    return {
-      available: false,
-      generatedAt: null,
-      ageDays: null,
-      totalScore: null,
-      clientJsGzipKb: null,
-      workerGzipKb: null,
-      totalSuppressions: null,
-      budgetBreaches: [],
-      passed: false,
-      reasons: ['editorial/engineering-reports/latest-report.json 파일이 없습니다.'],
-    };
-  }
-
-  try {
-    const raw = JSON.parse(fs.readFileSync(reportPath, 'utf-8')) as {
-      generatedAt?: string;
-      budgets?: {
-        bundle?: {
-          maxTotalClientJsGzipKb?: number;
-          maxWorkerBundleGzipKb?: number;
-        };
-      };
-      score?: { totalScore?: number };
-      bundle?: {
-        totalClientJsGzipBytes?: number;
-        totalWorkerGzipBytes?: number;
-        budgetBreaches?: string[];
-      };
-      staticAudit?: { codeHygiene?: { totalSuppressions?: number } };
-    };
-    const maxClientJsKb =
-      typeof raw.budgets?.bundle?.maxTotalClientJsGzipKb === 'number' &&
-      Number.isFinite(raw.budgets.bundle.maxTotalClientJsGzipKb) &&
-      raw.budgets.bundle.maxTotalClientJsGzipKb > 0
-        ? raw.budgets.bundle.maxTotalClientJsGzipKb
-        : DEFAULT_MAX_CLIENT_JS_KB;
-    const maxWorkerKb =
-      typeof raw.budgets?.bundle?.maxWorkerBundleGzipKb === 'number' &&
-      Number.isFinite(raw.budgets.bundle.maxWorkerBundleGzipKb) &&
-      raw.budgets.bundle.maxWorkerBundleGzipKb > 0
-        ? raw.budgets.bundle.maxWorkerBundleGzipKb
-        : DEFAULT_MAX_WORKER_KB;
-    const generatedAt = typeof raw.generatedAt === 'string' ? raw.generatedAt : null;
-    const parsedTs = generatedAt ? Date.parse(generatedAt) : Number.NaN;
-    const ageDays = Number.isFinite(parsedTs)
-      ? Math.max(0, round2((nowMs - parsedTs) / 86_400_000))
-      : null;
-    const totalScore =
-      typeof raw.score?.totalScore === 'number' && Number.isFinite(raw.score.totalScore)
-        ? raw.score.totalScore
-        : null;
-    const clientJsGzipKb =
-      typeof raw.bundle?.totalClientJsGzipBytes === 'number'
-        ? round2(raw.bundle.totalClientJsGzipBytes / 1024)
-        : null;
-    const workerGzipKb =
-      typeof raw.bundle?.totalWorkerGzipBytes === 'number'
-        ? round2(raw.bundle.totalWorkerGzipBytes / 1024)
-        : null;
-    const totalSuppressions =
-      typeof raw.staticAudit?.codeHygiene?.totalSuppressions === 'number'
-        ? raw.staticAudit.codeHygiene.totalSuppressions
-        : null;
-    const budgetBreaches = Array.isArray(raw.bundle?.budgetBreaches)
-      ? raw.bundle.budgetBreaches.map(String)
-      : [];
-
-    const reasons: string[] = [];
-    if (totalScore === null || totalScore < MIN_ENGINEERING_SCORE) {
-      reasons.push(`app-rsi 점수 ${totalScore ?? 'N/A'} < ${MIN_ENGINEERING_SCORE}`);
-    }
-    if (clientJsGzipKb === null || clientJsGzipKb > maxClientJsKb) {
-      reasons.push(`클라이언트 JS ${clientJsGzipKb ?? 'N/A'}KB > ${maxClientJsKb}KB`);
-    }
-    if (workerGzipKb === null || workerGzipKb > maxWorkerKb) {
-      reasons.push(`워커 번들 ${workerGzipKb ?? 'N/A'}KB > ${maxWorkerKb}KB`);
-    }
-    if (totalSuppressions === null || totalSuppressions !== 0) {
-      reasons.push(`억제 주석 ${totalSuppressions ?? 'N/A'}건`);
-    }
-    if (ageDays === null || ageDays > MAX_ENGINEERING_REPORT_AGE_DAYS) {
-      reasons.push(`엔지니어링 리포트 경과일 ${ageDays ?? 'N/A'}일 > ${MAX_ENGINEERING_REPORT_AGE_DAYS}일`);
-    }
-    if (budgetBreaches.length > 0) {
-      reasons.push(`예산 초과: ${budgetBreaches.join('; ')}`);
-    }
-
-    return {
-      available: true,
-      generatedAt,
-      ageDays,
-      totalScore,
-      clientJsGzipKb,
-      workerGzipKb,
-      totalSuppressions,
-      budgetBreaches,
-      passed: reasons.length === 0,
-      reasons,
-    };
-  } catch (err) {
-    return {
-      available: false,
-      generatedAt: null,
-      ageDays: null,
-      totalScore: null,
-      clientJsGzipKb: null,
-      workerGzipKb: null,
-      totalSuppressions: null,
-      budgetBreaches: [],
-      passed: false,
-      reasons: [`엔지니어링 리포트 파싱 실패: ${err instanceof Error ? err.message : String(err)}`],
-    };
-  }
 }
 
 export function computeLeadingScore(input: {
@@ -213,15 +103,13 @@ export function computeLeadingScore(input: {
       (a) => a.ok && a.hasArticleJsonLd && a.hasArticleImage && a.hasContextualHubs,
     ).length;
     const leakCount = prodProbe.publishedAudits.filter((a) => a.hasRawMarkdownLeak).length;
-    const densityPts = (densityPass / n) * 8;
-    const schemaHubPts = (schemaHubPass / n) * 6;
-    const leakPts = Math.max(0, 6 - leakCount * 2);
-    qualityScore = round2(clamp(densityPts + schemaHubPts + leakPts, 0, 20));
+    qualityScore = round2(
+      clamp((densityPass / n) * 8 + (schemaHubPass / n) * 6 + Math.max(0, 6 - leakCount * 2), 0, 20),
+    );
     qualitySummary = `1,500자+ ${densityPass}/${n}, Article+허브 ${schemaHubPass}/${n}, 마크다운 누출 ${leakCount}건`;
   }
 
   // Axis 3: AdSense Readiness Gates (25 pts = 5 x 5 pts)
-  // Anti-Goodhart: unset adsense meta / ads.txt stay 0 pts even before 20 articles
   const allCoreSeoOk =
     prodProbe.mode === 'live' &&
     prodProbe.coreRoutes.length > 0 &&
@@ -237,7 +125,7 @@ export function computeLeadingScore(input: {
   const adsenseGates: AdsenseGateItem[] = [
     {
       id: 'core_seo_crawlers',
-      label: '핵심 공개 9경로 SEO·sitemap lastmod·rss',
+      label: '핵심 공개 경로 SEO·sitemap lastmod·rss',
       passed: allCoreSeoOk,
       status: allCoreSeoOk ? 'pass' : 'fail',
       detail: allCoreSeoOk
@@ -294,9 +182,7 @@ export function computeLeadingScore(input: {
   // Axis 4: Technical & Security Regression Guard (15 pts = 8 live + 7 app-rsi)
   let liveGuardPts = 0;
   if (prodProbe.mode === 'live') {
-    const routesAvail =
-      prodProbe.coreRoutes.length > 0 && prodProbe.coreRoutes.every((r) => r.ok);
-    if (routesAvail) liveGuardPts += 4;
+    if (prodProbe.coreRoutes.length > 0 && prodProbe.coreRoutes.every((r) => r.ok)) liveGuardPts += 4;
     if (prodProbe.adminBlocked404) liveGuardPts += 2;
     if (prodProbe.ingestBlocked401) liveGuardPts += 2;
   }
@@ -347,32 +233,23 @@ export function computeLeadingScore(input: {
   };
 }
 
-function normalizeUrlToPath(rawUrlOrPath: string): string {
-  const trimmed = rawUrlOrPath.trim();
-  if (!trimmed) return '';
-  let pathname: string;
-  try {
-    if (/^https?:\/\//i.test(trimmed)) {
-      pathname = new URL(trimmed).pathname;
-    } else {
-      pathname = trimmed.split(/[?#]/, 1)[0] ?? '';
-    }
-  } catch {
-    pathname = trimmed.split(/[?#]/, 1)[0] ?? '';
-  }
-  if (!pathname) return '';
-  try {
-    pathname = decodeURIComponent(pathname);
-  } catch {
-    // Keep raw pathname when percent-encoding is malformed
-  }
-  return pathname.replace(/\/+$/, '') || '/';
+function resolveHubsForZeroImpressionCheck(
+  liveCoreRoutes?: readonly CoreRouteProbe[],
+  explicitHubs?: readonly string[],
+): readonly string[] {
+  if (Array.isArray(explicitHubs)) return explicitHubs;
+  if (!Array.isArray(liveCoreRoutes)) return LEGACY_CORE_INTERACTIVE_HUBS;
+  const okPaths = new Set(liveCoreRoutes.filter((r) => r.ok).map((r) => r.path));
+  const legacySet = new Set<string>(LEGACY_CORE_INTERACTIVE_HUBS);
+  return CORE_INTERACTIVE_HUBS.filter((hub) => legacySet.has(hub) || okPaths.has(hub));
 }
 
 export function computeLaggingScore(input: {
   analytics: RemoteAnalyticsResult | null;
   days: number;
   publishedAudits: readonly PublishedBriefingAudit[];
+  liveCoreRoutes?: readonly CoreRouteProbe[];
+  hubsToCheck?: readonly string[];
   nowMs?: number;
   unavailableReason?: string;
 }): GrowthLaggingBreakdown {
@@ -434,7 +311,7 @@ export function computeLaggingScore(input: {
   const maxLowCtrPosition = isEarlyStageImpressions ? 15 : 20;
   if (gscSummary) {
     for (const row of gscSummary.topPages) {
-      const normalizedPath = normalizeUrlToPath(row.key);
+      const normalizedPath = normalizeGrowthUrlPath(row.key);
       if (!normalizedPath) continue;
       if (row.impressions > 0) impressionPathSet.add(normalizedPath);
       if (
@@ -518,17 +395,16 @@ export function computeLaggingScore(input: {
 
   const zeroImpressionTargets: string[] = [];
   if (gscSummary) {
-    for (const hub of CORE_INTERACTIVE_HUBS) {
-      if (!impressionPathSet.has(hub)) {
-        zeroImpressionTargets.push(hub);
-      }
+    const hubsToCheck = resolveHubsForZeroImpressionCheck(input.liveCoreRoutes, input.hubsToCheck);
+    for (const hub of hubsToCheck) {
+      if (!impressionPathSet.has(hub)) zeroImpressionTargets.push(hub);
     }
     const fourteenDaysMs = 14 * 86_400_000;
     for (const audit of publishedAudits) {
       if (!audit.publishedAt) continue;
       const pubMs = Date.parse(audit.publishedAt);
       if (!Number.isFinite(pubMs) || nowMs - pubMs < fourteenDaysMs) continue;
-      const decodedPath = normalizeUrlToPath(`/briefings/${audit.slug}`);
+      const decodedPath = normalizeGrowthUrlPath(`/briefings/${audit.slug}`);
       const articlePath = `/briefings/${encodeURIComponent(audit.slug)}`;
       if (!impressionPathSet.has(decodedPath) && !impressionPathSet.has(articlePath)) {
         zeroImpressionTargets.push(`/briefings/${audit.slug}`);
@@ -565,8 +441,7 @@ function readGitMetadata(repoRoot: string): GrowthReport['git'] {
   const runGit = (args: string[]): string | null => {
     try {
       const res = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf-8', timeout: 5_000 });
-      if (res.status !== 0) return null;
-      return (res.stdout ?? '').trim() || null;
+      return res.status === 0 ? (res.stdout ?? '').trim() || null : null;
     } catch {
       return null;
     }
@@ -616,6 +491,7 @@ export interface EvaluateGrowthRsiOptions {
   prodProbeOverride?: ProdGrowthProbeResult;
   analyticsOverride?: RemoteAnalyticsResult | null;
   maturationStateOverride?: AdsenseMaturationState;
+  nowMs?: number;
 }
 
 export function findGscExposedMissingUrls(
@@ -632,15 +508,15 @@ export function findGscExposedMissingUrls(
     return [];
   }
   const liveBriefingPaths = new Set(
-    prodProbe.publishedSlugs.map((slug) => normalizeUrlToPath(`/briefings/${slug}`)),
+    prodProbe.publishedSlugs.map((slug) => normalizeGrowthUrlPath(`/briefings/${slug}`)),
   );
   const failedCorePaths = new Set(
-    prodProbe.coreRoutes.filter((r) => !r.ok).map((r) => normalizeUrlToPath(r.path)),
+    prodProbe.coreRoutes.filter((r) => !r.ok).map((r) => normalizeGrowthUrlPath(r.path)),
   );
   const byPath = new Map<string, GscMissingLiveUrl>();
   for (const row of analytics.gsc.summary.topPages) {
     if (!row || row.impressions <= 0) continue;
-    const normPath = normalizeUrlToPath(row.key);
+    const normPath = normalizeGrowthUrlPath(row.key);
     if (!normPath) continue;
     const isMissingBriefing =
       normPath.startsWith('/briefings/') && !liveBriefingPaths.has(normPath);
@@ -672,7 +548,7 @@ export async function evaluateGrowthRsi(
       : 28;
   const offline = Boolean(options.offline);
   const env = options.env ?? process.env;
-  const nowMs = Date.now();
+  const nowMs = options.nowMs ?? Date.now();
 
   const engineeringGuard = loadEngineeringGuardSnapshot(options.repoRoot, nowMs);
   const prodProbe =
@@ -693,13 +569,7 @@ export async function evaluateGrowthRsi(
   } else {
     try {
       analytics = await runRemoteAnalytics({
-        cli: {
-          days,
-          checkOnly: false,
-          ga4Only: false,
-          gscOnly: false,
-          json: false,
-        },
+        cli: { days, checkOnly: false, ga4Only: false, gscOnly: false, json: false },
         repoRoot: options.repoRoot,
         env,
         fetchImpl: options.fetchImpl,
@@ -714,6 +584,7 @@ export async function evaluateGrowthRsi(
     analytics,
     days,
     publishedAudits: prodProbe.publishedAudits,
+    liveCoreRoutes: prodProbe.coreRoutes,
     nowMs,
     unavailableReason: analyticsUnavailableReason,
   });
@@ -731,6 +602,13 @@ export async function evaluateGrowthRsi(
     prodProbe,
   });
   const gscMissingLiveUrls = findGscExposedMissingUrls(analytics, prodProbe);
+  const dauObjective = evaluateDauObjective({
+    analytics,
+    prodProbe,
+    maturationState,
+    excludedQuickWinUrls: new Set(gscMissingLiveUrls.map((u) => u.url)),
+    nowMs,
+  });
 
   const allBottlenecks = selectGrowthBottlenecks({
     prodProbe,
@@ -740,6 +618,7 @@ export async function evaluateGrowthRsi(
     nextRoadmapTarget,
     adsenseMaturation,
     gscMissingLiveUrls,
+    dauObjective,
     nowMs,
   });
   const topBottlenecks = allBottlenecks.slice(0, 3);
@@ -754,6 +633,7 @@ export async function evaluateGrowthRsi(
     git: readGitMetadata(options.repoRoot),
     leading,
     lagging,
+    dauObjective,
     engineeringGuard,
     prodProbe,
     adsenseMaturation,

@@ -53,18 +53,23 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">1. 투자 유의 및 면책 고지</h2>
       <p>{texts['legal.disclaimer']}</p>
       <p>
-        본 사이트의 모든 글은 운영자 본인의 밸류체인 정리, 개인 편향 기록, 반대 시나리오 점검 및 사후 복기를 목적으로 작성되며,
-        어떠한 경우에도 매수·매도 권유나 수익 보장을 의미하지 않습니다.
+        본 사이트의 세금·계좌·ETF 계산기와 시나리오 페이지는 공식 법령과 공시 수치에 기반한 추정 시뮬레이션이며,
+        리서치 노트는 운영자 개인의 밸류체인 정리·반대 시나리오 점검·사후 복기 기록입니다. 어떠한 경우에도 매수·매도 권유, 수익 보장 또는 개별 세무 자문을 의미하지 않습니다.
       </p>
     </section>
 
     <section class="border-b border-[var(--border-hairline)] pb-6 space-y-2.5 text-[14.5px] leading-[1.8] text-[var(--ink-secondary)]">
-      <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시 출처 준수 원칙</h2>
+      <h2 class="font-editorial-serif text-[17px] font-bold text-[var(--ink-primary)]">2. 저작권 및 공식 공시와 법령 출처 준수 원칙</h2>
       <ul class="list-disc space-y-1.5 pl-5">
-        <li>본 서비스는 미국 SEC EDGAR, 한국 금융감독원 OpenDART 공식 공시 및 공개 RSS 피드를 참고 자료로 활용하며, 모든 발행 글은 운영자가 직접 검증·작성합니다.</li>
-        <li>유료·로그인 페이월 기사 및 증권사 유료 리포트 PDF는 수집·재배포하지 않으며, 외부 기사·공시에 근거한 글은 원문 출처 URL 링크를 표기합니다.</li>
+        <li>
+          실용 계산기와 세금·계좌·연금 가이드 및 상황별 시나리오(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools</code>, <code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/tools/scenarios</code>)는 국세청, 소득세법·조세특례제한법, 금융투자협회, 국민건강보험공단, 국민연금공단 등 1차 공식 출처와 결정론적 수치 검산 테스트·품질 검증 게이트를 통과한 기준으로 자동 계산·반영되며 운영자가 실서버에서 사후 검수하고 정정합니다.
+        </li>
+        <li>
+          산업·종목 리서치 노트(<code class="rounded bg-[var(--surface-recessed)] px-1.5 py-0.5 text-xs">/research</code>)는 미국 SEC EDGAR, 한국 금융감독원 OpenDART 공식 공시 및 공개 RSS 피드를 참고 자료로 활용해 운영자가 직접 작성·검토 후 발행합니다.
+        </li>
+        <li>유료·로그인 페이월 기사 및 증권사 유료 리포트 PDF는 수집·재배포하지 않으며, 외부 기사·공시·법령에 근거한 콘텐츠는 원문 출처 URL과 기준일을 표기합니다.</li>
         <li>외부 공개 기사의 원문 본문 텍스트는 데이터베이스에 저장하거나 재배포하지 않습니다.</li>
-        <li>본문 내 비교표와 인라인 그래프에는 원문 출처 또는 운영자 가정·정리 기준을 함께 표기합니다.</li>
+        <li>본문 내 비교표와 인라인 그래프에는 원문 출처 또는 계산 가정·기준일을 함께 표기합니다.</li>
       </ul>
     </section>
 

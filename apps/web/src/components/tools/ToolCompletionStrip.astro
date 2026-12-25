@@ -30,13 +30,34 @@ const TOOL_META: Record<
     subtitle: '금융소득 2,000만 원 종합과세, 고배당 분리과세, 건보료 피부양자 계산',
     cta: '계산하기',
   },
+  'us-etf-real-cost': {
+    href: '/tools/us-etf-real-cost',
+    title: '국내상장 미국 ETF 실부담비용 비교기',
+    subtitle: 'S&P500, 나스닥100, 배당다우존스 운용사별 실부담비용률과 15년 계좌별 세후 비교',
+    cta: '비교하기',
+  },
+  'productive-isa': {
+    href: '/tools/productive-isa',
+    title: '2027 생산적금융 ISA 비교기',
+    subtitle: '생산적금융 ISA 전액 비과세, 청년형 소득공제와 기존 중개형 ISA 배분 비교',
+    cta: '비교하기',
+  },
+  'dependent-1m-check': {
+    href: '/tools/dependent-1m-check',
+    title: '연말정산 부양가족 100만 판정기',
+    subtitle: '배우자·자녀 해외주식 양도차익·배당 입력 시 인적공제 탈락과 예외 공제 판정',
+    cta: '판정하기',
+  },
 };
 
 const shouldRender = variant === 'next' && Boolean(currentToolId);
 const siblingPairByTool: Record<AnalyticsToolId, readonly [AnalyticsToolId, AnalyticsToolId]> = {
-  'us-stock-tax': ['tax-saving-accounts', 'dividend-tax'],
-  'tax-saving-accounts': ['dividend-tax', 'us-stock-tax'],
-  'dividend-tax': ['tax-saving-accounts', 'us-stock-tax'],
+  'us-stock-tax': ['dependent-1m-check', 'tax-saving-accounts'],
+  'tax-saving-accounts': ['us-etf-real-cost', 'productive-isa'],
+  'dividend-tax': ['us-etf-real-cost', 'us-stock-tax'],
+  'us-etf-real-cost': ['tax-saving-accounts', 'productive-isa'],
+  'productive-isa': ['tax-saving-accounts', 'us-etf-real-cost'],
+  'dependent-1m-check': ['us-stock-tax', 'dividend-tax'],
 };
 const [primaryNextId, secondaryNextId] = currentToolId
   ? siblingPairByTool[currentToolId]

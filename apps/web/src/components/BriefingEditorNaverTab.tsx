@@ -11,9 +11,13 @@ interface BriefingEditorNaverTabProps {
 
 const LINK_TARGET_OPTIONS: ReadonlyArray<readonly [NaverLinkTarget, string]> = [
   ['article', '라운드 원문 글'],
+  ['us-etf-real-cost', 'ETF 실부담'],
+  ['productive-isa', '생산적금융 ISA'],
+  ['dependent-1m-check', '부양가족 100만'],
   ['us-stock-tax', '양도세 계산기'],
   ['tax-saving-accounts', '연금·ISA 계산기'],
-  ['dividend-tax', '배당세·건보료 계산기'],
+  ['dividend-tax', '배당세·건보료'],
+  ['scenarios', '세금 시나리오'],
 ];
 
 const FIELD_CLS =

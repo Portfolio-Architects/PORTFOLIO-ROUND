@@ -273,11 +273,17 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(toolsFooterIdx).toBeLessThan(lifeFooterIdx);
 
     const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
-    expect(homePage).toContain("const homeSeoTitle = '미국 섹터 자금 흐름과 종목 밸류체인 리서치';");
+    expect(homePage).toContain("const homeSeoTitle = '주식 절세 계산기와 미국 섹터 리서치';");
     const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
+    const researchSectionIdx = homePage.indexOf('data-testid="home-research-section"');
     const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
     expect(toolsSectionIdx).toBeGreaterThan(-1);
-    expect(lifeSectionIdx).toBeGreaterThan(toolsSectionIdx);
+    expect(researchSectionIdx).toBeGreaterThan(toolsSectionIdx);
+    expect(lifeSectionIdx).toBeGreaterThan(researchSectionIdx);
+    expect(homePage).toContain('/tools/us-etf-real-cost');
+    expect(homePage).toContain('/tools/productive-isa');
+    expect(homePage).toContain('/tools/dependent-1m-check');
+    expect(homePage).toContain('/tools/scenarios');
   });
 
   it('enforces warm-stone 3-tier hairline tokens, continuous 1px grids, and zero rounded-2xl regressions on public reading/navigation surfaces', () => {

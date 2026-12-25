@@ -1,9 +1,12 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
+  DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
+  PRODUCTIVE_ISA_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
+  US_ETF_REAL_COST_CARD_META,
   US_STOCK_TAX_CARD_META,
 } from '../../data/tools/tool-card-meta.js';
 import {
@@ -30,10 +33,10 @@ const totalFaqCount = faqGroups.reduce((sum, group) => sum + group.items.length,
 const mastheadTitle = texts['tools.title'] || '투자 계산기';
 const mastheadSubtitle =
   texts['tools.description'] ||
-  '해외주식 양도세와 절세계좌 실수령액을 직접 비교해 보세요.';
-const seoTitle = '2026 주식 절세 계산기 모음 (양도세, ISA, 배당 건보료)';
+  '국내상장 미국 ETF 비용, 2027 생산적금융 ISA, 연말정산 100만 판정, 해외주식 양도세와 건보료를 직접 계산해 보세요.';
+const seoTitle = '2026 주식 절세 계산기 모음 (ETF 비용, ISA, 양도세, 건보료)';
 const seoDescription =
-  '2026년 세법 기준 해외주식 양도소득세, 연금저축 중개형 ISA 비교, 배당소득세 금융소득종합과세 건보료 계산기를 로그인 없이 바로 써보세요.';
+  '2026~2027 세법 기준 국내상장 미국 ETF 실부담비용, 생산적금융 ISA, 연말정산 부양가족 100만 판정, 해외주식 양도소득세, 연금저축 ISA, 배당 건보료 계산기를 로그인 없이 바로 써보세요.';
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
@@ -46,6 +49,21 @@ const collectionJsonLd = buildCollectionPageJsonLd({
     { name: mastheadTitle, path: '/tools' },
   ],
   items: [
+    {
+      name: US_ETF_REAL_COST_CARD_META.title,
+      path: '/tools/us-etf-real-cost',
+      description: US_ETF_REAL_COST_CARD_META.seoDescription,
+    },
+    {
+      name: PRODUCTIVE_ISA_CARD_META.title,
+      path: '/tools/productive-isa',
+      description: PRODUCTIVE_ISA_CARD_META.seoDescription,
+    },
+    {
+      name: DEPENDENT_1M_CHECK_CARD_META.title,
+      path: '/tools/dependent-1m-check',
+      description: DEPENDENT_1M_CHECK_CARD_META.seoDescription,
+    },
     {
       name: US_STOCK_TAX_CARD_META.title,
       path: '/tools/us-stock-tax',
@@ -60,6 +78,12 @@ const collectionJsonLd = buildCollectionPageJsonLd({
       name: DIVIDEND_TAX_CARD_META.title,
       path: '/tools/dividend-tax',
       description: DIVIDEND_TAX_CARD_META.seoDescription,
+    },
+    {
+      name: '상황별 투자 세금 계산 시나리오',
+      path: '/tools/scenarios',
+      description:
+        '해외주식 양도세 구간, 선입선출과 이동평균, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선 사전 계산 시나리오 모음',
     },
     {
       name: INVESTOR_LIFE_CARD_META.title,
@@ -89,9 +113,88 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={collectionJsonLd}
 >
   <div class="mx-auto w-full max-w-[1080px] space-y-8">
-    <!-- Core 3 Calculators (1px Continuous 3-Column Grid) -->
-    <section aria-label="핵심 계산기 목록">
+    <!-- All 6 Calculators (Two Clean 3-Column Hairline Rows) -->
+    <section aria-label="투자 세금 계산기 목록">
+      <!-- Row 1: Q1 Priority Calculators -->
       <div class="round-hairline-grid-3">
+        <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
+          <div>
+            <div class="text-xs font-semibold text-[var(--accent-ink)]">미국 ETF 실부담비용</div>
+            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+              {US_ETF_REAL_COST_CARD_META.title}
+            </h2>
+            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+              {US_ETF_REAL_COST_CARD_META.subtitle}
+            </p>
+            <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+              <span class="font-semibold text-[var(--ink-muted)]">금투협 공시</span>{' '}
+              <strong class="text-[var(--ink-primary)]">S&amp;P500 · 나스닥100 · 배당다우존스</strong>
+            </div>
+          </div>
+          <div class="mt-5">
+            <a
+              href="/tools/us-etf-real-cost"
+              data-testid="hub-open-us-etf-real-cost"
+              class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+            >
+              ETF 비용 비교하기
+            </a>
+          </div>
+        </article>
+
+        <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
+          <div>
+            <div class="text-xs font-semibold text-[var(--semantic-benefit)]">2027 신규 제도</div>
+            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+              {PRODUCTIVE_ISA_CARD_META.title}
+            </h2>
+            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+              {PRODUCTIVE_ISA_CARD_META.subtitle}
+            </p>
+            <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+              <span class="font-semibold text-[var(--ink-muted)]">2계좌 중복</span>{' '}
+              <strong class="text-[var(--ink-primary)]">전액 비과세 · 청년 소득공제 200만</strong>
+            </div>
+          </div>
+          <div class="mt-5">
+            <a
+              href="/tools/productive-isa"
+              data-testid="hub-open-productive-isa"
+              class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+            >
+              생산적금융 ISA 비교하기
+            </a>
+          </div>
+        </article>
+
+        <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
+          <div>
+            <div class="text-xs font-semibold text-[var(--sector-cobalt)]">연말정산 인적공제</div>
+            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+              {DEPENDENT_1M_CHECK_CARD_META.title}
+            </h2>
+            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+              {DEPENDENT_1M_CHECK_CARD_META.subtitle}
+            </p>
+            <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+              <span class="font-semibold text-[var(--ink-muted)]">예외 판정</span>{' '}
+              <strong class="text-[var(--ink-primary)]">의료비 · 대학 등록금 유지 확인</strong>
+            </div>
+          </div>
+          <div class="mt-5">
+            <a
+              href="/tools/dependent-1m-check"
+              data-testid="hub-open-dependent-1m-check"
+              class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+            >
+              부양가족 100만 판정하기
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <!-- Row 2: Core Tax & Account Calculators -->
+      <div class="round-hairline-grid-3" data-flush-top="true">
         <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
           <div>
             <div class="text-xs font-semibold text-[var(--accent-ink)]">양도소득세와 손익통산</div>
@@ -180,6 +283,27 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             </a>
           </div>
         </article>
+      </div>
+
+      <!-- Concise Strip to Programmatic Scenarios Hub -->
+      <div aria-label="상황별 세금 시나리오 안내" class="border-b border-[var(--border-hairline)]">
+        <a
+          href="/tools/scenarios"
+          data-testid="tools-open-scenarios"
+          class="round-hairline-cell group flex flex-col gap-3 px-2 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4.5"
+        >
+          <div class="min-w-0">
+            <h2 class="font-editorial-serif text-[16px] font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              금액과 상황별 세금 시나리오 모음
+            </h2>
+            <p class="mt-1 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+              수익 구간별 해외주식 양도세, ETF 1:1 비교, 배당 건보료 경계 시나리오를 미리 계산해 정리했습니다.
+            </p>
+          </div>
+          <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 group-hover:decoration-current">
+            시나리오 보기
+          </span>
+        </a>
       </div>
 
       <!-- Cross-link Strip to Investor-Life Simulation (Flush Directly Beneath Calculator Grid) -->
