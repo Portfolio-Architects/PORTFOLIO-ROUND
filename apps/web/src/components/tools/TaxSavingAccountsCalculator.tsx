@@ -23,6 +23,7 @@ import type { TaxSavingAccountsPresetInput } from '../../lib/tools/tool-deeplink
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
+import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import { resolveShareOrigin, ToolPresetNotice, useToolShareLifecycle } from './ToolSharedUi.js';
@@ -295,7 +296,7 @@ export function TaxSavingAccountsCalculator({
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}
-      <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
+      <div className="round-tool-workspace min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
         {/* 1. Compact 1-Line Investment Presets */}
         <div
           role="group"
@@ -311,7 +312,7 @@ export function TaxSavingAccountsCalculator({
                 data-testid={`preset-${preset.id}`}
                 aria-pressed={isSelected}
                 onClick={() => applyPreset(preset.id)}
-                className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                className={`min-h-[40px] cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                   isSelected
                     ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                     : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -454,7 +455,7 @@ export function TaxSavingAccountsCalculator({
                     setSalaryBracket(bracket);
                     recordNextCompletion({ salaryBracket: bracket });
                   }}
-                  className={`cursor-pointer truncate rounded-[4px] border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:px-2 sm:text-xs sm:tracking-normal ${
+                  className={`min-h-[40px] cursor-pointer truncate rounded-[4px] border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:min-h-[36px] sm:px-2 sm:text-xs sm:tracking-normal ${
                     active
                       ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -492,7 +493,7 @@ export function TaxSavingAccountsCalculator({
                 setMonthlyMan(nextMonthlyMan);
                 recordNextCompletion({ monthlyContributionKrw: nextMonthlyMan * 10_000 });
               }}
-              className="w-full accent-[var(--brand-coral)]"
+              className="h-9 w-full cursor-pointer py-2 accent-[var(--brand-coral)] sm:h-6 sm:py-1"
             />
             {overflowAllocation && (
               <div
@@ -544,7 +545,7 @@ export function TaxSavingAccountsCalculator({
                 setHorizonYears(nextYears);
                 recordNextCompletion({ horizonYears: nextYears });
               }}
-              className="w-full accent-[var(--brand-coral)]"
+              className="h-9 w-full cursor-pointer py-2 accent-[var(--brand-coral)] sm:h-6 sm:py-1"
             />
           </div>
         </div>
@@ -628,6 +629,13 @@ export function TaxSavingAccountsCalculator({
         initialRankingsByBand={fallbackRankingsByBand}
       />
       </div>
+      <ToolMobileStickyBar
+        label="직투 대비"
+        value={formattedSignedDiffKrw}
+        grade={result.grade}
+        tone={selectedDiffKrw > 0 ? 'benefit' : selectedDiffKrw < 0 ? 'pressure' : 'default'}
+        secondaryText={`${horizonYears}년`}
+      />
     </div>
   );
 }

@@ -29,6 +29,7 @@ import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import type { UsStockTaxPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
+import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import {
@@ -462,9 +463,9 @@ export function UsStockTaxCalculator({
         }
       >
       {/* Left Interactive Workspace */}
-      <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
+      <div className="round-tool-workspace min-w-0 space-y-6 p-5 sm:p-6">
         {/* Mode Switcher & 1-Line Quick-Start Scenarios */}
-        <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
+        <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-4">
           <div className="inline-flex flex-wrap rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
             {INPUT_MODE_TABS.map((tab) => (
               <button
@@ -489,7 +490,7 @@ export function UsStockTaxCalculator({
                     });
                   }
                 }}
-                className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                className={`min-h-[38px] cursor-pointer rounded-[6px] px-3 py-2 text-xs font-semibold transition-colors duration-150 sm:min-h-[34px] sm:py-1.5 ${
                   mode === tab.value
                     ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -504,7 +505,7 @@ export function UsStockTaxCalculator({
             role="group"
             aria-label="대표 절세 시나리오"
             data-testid="us-stock-tax-quick-scenarios"
-            className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 pt-0.5 text-xs"
+            className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs"
           >
             {US_TAX_QUICK_SCENARIOS.map((sc) => {
               const isActive = activeQuickScenario === sc.id;
@@ -515,13 +516,19 @@ export function UsStockTaxCalculator({
                   data-testid={`quick-scenario-${sc.id}`}
                   aria-pressed={isActive}
                   onClick={() => applyQuickScenario(sc.id)}
-                  className={`cursor-pointer border-b pb-0.5 transition-colors duration-150 ${
+                  className={`inline-flex min-h-[36px] cursor-pointer items-center transition-colors duration-150 sm:min-h-[28px] ${
                     isActive
-                      ? 'border-[var(--accent-ink)] font-bold text-[var(--accent-ink)]'
-                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                      ? 'font-bold text-[var(--accent-ink)]'
+                      : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  {sc.label}
+                  <span
+                    className={`border-b pb-0.5 ${
+                      isActive ? 'border-[var(--accent-ink)]' : 'border-transparent hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    {sc.label}
+                  </span>
                 </button>
               );
             })}
@@ -769,6 +776,17 @@ export function UsStockTaxCalculator({
         />
       )}
       </div>
+      {!isReverseMode && (
+        <ToolMobileStickyBar
+          label="예상 양도세"
+          value={formatKrwKorean(active.finalOptimizedTaxKrw)}
+          grade={active.grade}
+          tone={active.finalOptimizedTaxKrw === 0 ? 'benefit' : 'default'}
+          secondaryText={
+            active.taxSavedKrw > 0 ? `${formatKrwKorean(active.taxSavedKrw)} 절감` : undefined
+          }
+        />
+      )}
     </div>
   );
 }

@@ -16,8 +16,31 @@ import type {
   shareTextOrCopy,
 } from '../../lib/share/web-share.js';
 
+import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
+
 export const TOOL_NUMERIC_INPUT_CLASS =
-  'font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]';
+  'font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-right text-[16px] font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:py-1.5 sm:text-sm';
+
+export const TOOL_PRIMARY_ACTION_BTN_CLASS =
+  'min-h-[40px] w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:min-h-0';
+
+export const TOOL_SECONDARY_ACTION_BTN_CLASS =
+  'min-h-[40px] w-full cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] sm:min-h-0 sm:py-2';
+
+export function getToolGradeTone(grade: ToolGrade): { bg: string; fg: string } {
+  switch (grade) {
+    case 'S':
+      return { bg: 'var(--semantic-benefit)', fg: '#FFFFFF' };
+    case 'A':
+      return { bg: 'var(--sector-cobalt)', fg: '#FFFFFF' };
+    case 'B':
+      return { bg: 'var(--brand-coral)', fg: '#FFFFFF' };
+    case 'C':
+      return { bg: 'var(--semantic-watch)', fg: '#FFFFFF' };
+    default:
+      return { bg: 'var(--ink-secondary)', fg: '#FFFFFF' };
+  }
+}
 
 export function resolveShareOrigin(shareUrl: string): string {
   return cleanShareOrigin(shareUrl);
@@ -125,7 +148,7 @@ export function ToolPresetNotice({
       <button
         type="button"
         onClick={onReset}
-        className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        className="inline-flex min-h-[32px] cursor-pointer items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0"
       >
         초기화
       </button>
@@ -203,13 +226,18 @@ export function ToolHelpToggleButton({
       aria-label={label}
       aria-expanded={open}
       onClick={onToggle}
-      className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
-        open
-          ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
-          : 'border-[var(--border-strong)] text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)]'
-      }${className ? ` ${className}` : ''}`}
+      className={`group -mx-1.5 -my-2 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[var(--accent-ink)]${className ? ` ${className}` : ''}`}
     >
-      ?
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-full border text-[11px] font-bold transition-colors duration-150 ${
+          open
+            ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
+            : 'border-[var(--border-strong)] text-[var(--ink-muted)] group-hover:border-[var(--ink-primary)] group-hover:text-[var(--ink-primary)]'
+        }`}
+      >
+        ?
+      </span>
     </button>
   );
 }

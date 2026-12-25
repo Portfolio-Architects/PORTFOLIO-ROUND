@@ -66,7 +66,7 @@ export function UsStockReverseExtraSettings({
               });
             }
           }}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 py-0.5 text-left"
+          className="flex min-h-[40px] w-full cursor-pointer items-center justify-between gap-2 py-1 text-left sm:min-h-[32px]"
         >
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="shrink-0 text-xs font-bold text-[var(--ink-primary)]">

@@ -176,7 +176,7 @@ export function UsStockPrecisionFlow({
               value={usdKrwDraft}
               onChange={(e) => onChangeFxDraft(e.target.value)}
               onBlur={onBlurFxDraft}
-              className="font-mono-num w-24 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
+              className="font-mono-num w-28 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-right text-[16px] font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-24 sm:py-1 sm:text-xs"
             />
             <span className="text-xs text-[var(--ink-muted)]">원</span>
           </div>
@@ -208,7 +208,7 @@ export function UsStockPrecisionFlow({
                           e.target.value as PrecisionAccountType,
                         )
                       }
-                      className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                      className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-2 text-[16px] font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:py-1.5 sm:text-xs"
                     >
                       <option value="self_overseas">본인 해외 (22%)</option>
                       <option value="spouse_overseas">배우자 해외 (22%)</option>
@@ -224,7 +224,7 @@ export function UsStockPrecisionFlow({
                       type="text"
                       value={lot.ticker}
                       onChange={(e) => handleUpdateLot(lot.id, 'ticker', e.target.value)}
-                      className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1.5 text-xs font-semibold uppercase text-[var(--ink-primary)]"
+                      className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-2 text-[16px] font-semibold uppercase text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:py-1.5 sm:text-xs"
                     />
                   </div>
 
@@ -266,7 +266,7 @@ export function UsStockPrecisionFlow({
                             handleLotNumericChange(lot.id, col.field, e.target.value)
                           }
                           onBlur={() => handleLotNumericBlur(lot.id, col.field)}
-                          className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-1.5 text-right text-xs font-semibold text-[var(--ink-primary)]"
+                          className="font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2 py-2 text-right text-[16px] font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:py-1.5 sm:text-xs"
                         />
                       </div>
                     ))}
@@ -295,7 +295,7 @@ export function UsStockPrecisionFlow({
                     <button
                       type="button"
                       onClick={() => handleRemoveLot(lot.id)}
-                      className="text-[11.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--semantic-pressure)]"
+                      className="inline-flex min-h-[32px] cursor-pointer items-center px-1 text-[11.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--semantic-pressure)] sm:min-h-0"
                     >
                       삭제
                     </button>
@@ -311,7 +311,7 @@ export function UsStockPrecisionFlow({
             type="button"
             data-testid="add-lot-btn"
             onClick={handleAddLot}
-            className="rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)]"
+            className="min-h-[38px] cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-ink)] sm:min-h-0"
           >
             + 매도 종목 추가
           </button>

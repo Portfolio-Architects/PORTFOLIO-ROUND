@@ -15,8 +15,11 @@ import {
 } from '../../lib/tools/tool-progress.js';
 import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
 import {
+  getToolGradeTone,
   runToolShareImage,
   runToolShareText,
+  TOOL_PRIMARY_ACTION_BTN_CLASS,
+  TOOL_SECONDARY_ACTION_BTN_CLASS,
   useToolOutboundClickTracking,
   useTransientStatus,
 } from './ToolSharedUi.js';
@@ -48,24 +51,7 @@ interface ToolResultPanelProps {
   initialRankingsByBand?: Partial<Record<string, ToolRankingSnapshot>>;
 }
 
-function gradeBadgeStyle(grade: ToolGrade): { bg: string; fg: string } {
-  switch (grade) {
-    case 'S':
-      return { bg: 'var(--semantic-benefit)', fg: '#FFFFFF' };
-    case 'A':
-      return { bg: 'var(--sector-cobalt)', fg: '#FFFFFF' };
-    case 'B':
-      return { bg: 'var(--brand-coral)', fg: '#FFFFFF' };
-    case 'C':
-      return { bg: 'var(--semantic-watch)', fg: '#FFFFFF' };
-    default:
-      return { bg: 'var(--ink-secondary)', fg: '#FFFFFF' };
-  }
-}
-
 const RECORDED_DAY_PREFIX = 'round-tool-recorded-day-v1:';
-const SHARE_ACTION_BTN_CLASS =
-  'cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]';
 
 function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -356,12 +342,13 @@ export function ToolResultPanel({
     }
   };
 
-  const tone = gradeBadgeStyle(grade);
+  const tone = getToolGradeTone(grade);
 
   return (
     <aside
+      id="tool-result-section"
       data-testid="tool-result-panel"
-      className="round-anchor-card flex flex-col gap-5 p-5 sm:p-6"
+      className="round-anchor-card flex flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-20"
     >
       {/* Grade & Primary Readout */}
       <div className="flex items-start gap-4 border-b border-[var(--border-hairline)] pb-5">
@@ -453,12 +440,12 @@ export function ToolResultPanel({
                     {entry.sharePct}%
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-[3px] bg-[var(--surface-recessed)]">
+                <div className="h-2 w-full overflow-hidden rounded-[3px] bg-[var(--border-hairline)]">
                   <div
                     className="h-full rounded-[3px] transition-[width] duration-300"
                     style={{
                       width: `${Math.max(4, Math.min(100, entry.sharePct))}%`,
-                      backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-strong)',
+                      backgroundColor: isMine ? 'var(--brand-coral)' : 'var(--border-ink)',
                     }}
                   />
                 </div>
@@ -475,7 +462,7 @@ export function ToolResultPanel({
             type="button"
             data-testid="share-copy-text-btn"
             onClick={handleCopyText}
-            className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+            className={TOOL_PRIMARY_ACTION_BTN_CLASS}
           >
             {copyStatus === 'copied'
               ? '복사됨'
@@ -489,7 +476,7 @@ export function ToolResultPanel({
             data-png-status={pngStatus}
             disabled={pngStatus === 'saving'}
             onClick={handleDownloadPng}
-            className={`${SHARE_ACTION_BTN_CLASS} disabled:opacity-50`}
+            className={`${TOOL_SECONDARY_ACTION_BTN_CLASS} disabled:opacity-50`}
           >
             {pngStatus === 'saving'
               ? '이미지 생성 중…'
@@ -509,7 +496,7 @@ export function ToolResultPanel({
             submitState === 'duplicate'
           }
           onClick={handleRecordRanking}
-          className={`${SHARE_ACTION_BTN_CLASS} w-full py-2 disabled:cursor-not-allowed disabled:opacity-45`}
+          className={`${TOOL_SECONDARY_ACTION_BTN_CLASS} disabled:cursor-not-allowed disabled:opacity-45`}
         >
           {submitState === 'submitting'
             ? '익명 통계 기록 중…'

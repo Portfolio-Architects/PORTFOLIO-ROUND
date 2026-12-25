@@ -99,11 +99,11 @@ export function StrategyGapChart({
   const domainSpan = Math.max(1, domainMax - domainMin);
 
   const width = 560;
-  const height = 232;
-  const padLeft = 64;
-  const padRight = 76;
+  const height = 240;
+  const padLeft = 68;
+  const padRight = 84;
   const padTop = 20;
-  const padBottom = 32;
+  const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -123,7 +123,7 @@ export function StrategyGapChart({
     activeFocus,
   ];
 
-  // Collision-safe right-edge endpoint labels (minimum 15px vertical spacing)
+  // Collision-safe right-edge endpoint labels (minimum 17px vertical spacing)
   const rawEndLabels = legendOrder.map((code) => {
     const pts = gapSeries[code];
     const last = pts[pts.length - 1];
@@ -136,7 +136,7 @@ export function StrategyGapChart({
     };
   });
   rawEndLabels.sort((a, b) => a.targetY - b.targetY);
-  const minLabelGap = 15;
+  const minLabelGap = 17;
   for (let i = 1; i < rawEndLabels.length; i += 1) {
     const prev = rawEndLabels[i - 1]!;
     const curr = rawEndLabels[i]!;
@@ -206,12 +206,12 @@ export function StrategyGapChart({
         </div>
       </div>
 
-      <div className="w-full">
+      <div className="w-full overflow-x-auto pb-1">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label="미국 직투 대비 3가지 절세 전략의 연도별 세후 누적 격차 그래프"
-          className="block h-auto w-full"
+          className="block h-auto w-full min-w-[460px] sm:min-w-0"
         >
           {/* Subtle blush wash below 0 baseline when negative gap exists (e.g., early cancel) */}
           {domainMin < 0 && (
@@ -245,7 +245,7 @@ export function StrategyGapChart({
                   y={y + 4}
                   textAnchor="end"
                   fill={isZero ? 'var(--ink-primary)' : 'var(--ink-muted)'}
-                  fontSize="11"
+                  fontSize="12"
                   fontWeight={isZero ? '700' : '500'}
                   className="tabular-num"
                 >
@@ -292,7 +292,7 @@ export function StrategyGapChart({
                     cy={yFor(last.gapKrw)}
                     r={isFocused ? 4.2 : 3}
                     fill={STRATEGY_COLORS[code]}
-                    stroke="var(--surface-recessed)"
+                    stroke="var(--surface-content)"
                     strokeWidth="1.5"
                   />
                 )}
@@ -310,7 +310,7 @@ export function StrategyGapChart({
                 y={item.labelY + 4}
                 textAnchor="start"
                 fill={STRATEGY_COLORS[item.code]}
-                fontSize={isFocused ? '11.5' : '10.5'}
+                fontSize={isFocused ? '12.5' : '11.5'}
                 fontWeight={isFocused ? '800' : '600'}
                 className="tabular-num"
               >
@@ -327,7 +327,7 @@ export function StrategyGapChart({
               y={height - 8}
               textAnchor="middle"
               fill="var(--ink-muted)"
-              fontSize="11"
+              fontSize="12"
               className="tabular-num"
             >
               {yr}년차

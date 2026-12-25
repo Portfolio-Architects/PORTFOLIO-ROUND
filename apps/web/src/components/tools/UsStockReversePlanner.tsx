@@ -490,7 +490,7 @@ export function UsStockReversePlanner({
             data-testid="reverse-limit-basic"
             aria-pressed={limitMode === 'basic_250m'}
             onClick={() => handleSelectLimitMode('basic_250m')}
-            className={`cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 ${
+            className={`min-h-[40px] cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
               limitMode === 'basic_250m'
                 ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                 : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -503,7 +503,7 @@ export function UsStockReversePlanner({
             data-testid="reverse-limit-dependent"
             aria-pressed={limitMode === 'dependent_100m'}
             onClick={() => handleSelectLimitMode('dependent_100m')}
-            className={`cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 ${
+            className={`min-h-[40px] cursor-pointer rounded-[4px] border px-3 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
               limitMode === 'dependent_100m'
                 ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                 : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
@@ -530,7 +530,7 @@ export function UsStockReversePlanner({
                 data-testid="reverse-realized-gain-btn"
                 aria-pressed={realizedSign === 'gain'}
                 onClick={() => handleSelectRealizedSign('gain')}
-                className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+                className={`min-h-[36px] cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors sm:min-h-[30px] ${
                   realizedSign === 'gain'
                     ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                     : 'text-[var(--ink-secondary)]'
@@ -543,7 +543,7 @@ export function UsStockReversePlanner({
                 data-testid="reverse-realized-loss-btn"
                 aria-pressed={realizedSign === 'loss'}
                 onClick={() => handleSelectRealizedSign('loss')}
-                className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+                className={`min-h-[36px] cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors sm:min-h-[30px] ${
                   realizedSign === 'loss'
                     ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                     : 'text-[var(--ink-secondary)]'
@@ -589,7 +589,7 @@ export function UsStockReversePlanner({
                     key={amt}
                     type="button"
                     onClick={() => handlePickQuickRealizedMan(amt)}
-                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-num transition-colors ${
+                    className={`min-h-[36px] cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold tabular-num transition-colors sm:min-h-0 sm:px-2 sm:py-0.5 sm:text-[11px] ${
                       isActive
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-content)]'
                         : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'

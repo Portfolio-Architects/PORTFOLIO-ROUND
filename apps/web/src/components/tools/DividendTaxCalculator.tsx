@@ -19,12 +19,15 @@ import {
   type NhisStatus,
 } from '../../lib/tools/dividend-tax.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
+import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
 import {
   parseManInput,
   resolveShareOrigin,
   runToolShareText,
   toMan,
   TOOL_NUMERIC_INPUT_CLASS,
+  TOOL_PRIMARY_ACTION_BTN_CLASS,
+  TOOL_SECONDARY_ACTION_BTN_CLASS,
   ToolPresetNotice,
   ToolSwitchTrack,
   useToolOutboundClickTracking,
@@ -154,6 +157,11 @@ export function DividendTaxCalculator({
   const gauge20mPct = Math.min(100, Math.round((result.totalFinancialIncomeKrw / FINANCIAL_INCOME_THRESHOLD_KRW) * 100));
   const nhisLimitKrw = result.nhisImpact.thresholdKrw;
   const nhisBarPct = nhisLimitKrw > 0 ? Math.min(100, Math.round((result.nhisImpact.countedTotalIncomeKrw / nhisLimitKrw) * 100)) : 0;
+  const extraBurdenKrw = result.additionalTotalTaxKrw + result.nhisImpact.annualTotalNhisKrw;
+  const hasAlertBurden =
+    result.comprehensiveTaxTriggered ||
+    result.nhisImpact.losesDependentStatus ||
+    result.nhisImpact.annualTotalNhisKrw > 0;
 
   return (
     <div data-testid="dividend-tax-calculator" className="space-y-5">
@@ -166,8 +174,8 @@ export function DividendTaxCalculator({
             공유된 결과 ({NHIS_STATUS_LABELS[initialSharedSummary.nhisStatus]}) 실효 총부담률{' '}
             <strong className="font-mono-num text-[var(--ink-primary)]">{initialSharedSummary.effectiveTotalBurdenPct.toFixed(1)}%</strong>
           </span>
-          <span className="font-mono-num font-semibold text-[var(--accent-ink)]">
-            내 계산 {result.effectiveTotalBurdenPct.toFixed(1)}%
+          <span className="font-semibold text-[var(--accent-ink)]">
+            내 계산 <span className="font-mono-num">{result.effectiveTotalBurdenPct.toFixed(1)}%</span>
           </span>
         </div>
       )}
@@ -176,7 +184,7 @@ export function DividendTaxCalculator({
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8">
         {/* Left: Input Workspace */}
-        <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
+        <div className="round-tool-workspace min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
           {/* Quick Scenario Presets */}
           <div
             role="group"
@@ -192,7 +200,7 @@ export function DividendTaxCalculator({
                   data-testid={`dividend-preset-${preset.id}`}
                   aria-pressed={isSelected}
                   onClick={() => applyPreset(preset.id)}
-                  className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                  className={`min-h-[40px] cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                     isSelected
                       ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                       : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -241,7 +249,7 @@ export function DividendTaxCalculator({
                         setActivePreset(null);
                         setter(parseManInput(e.target.value));
                       }}
-                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                       만 원
@@ -251,7 +259,7 @@ export function DividendTaxCalculator({
               ))}
             </div>
 
-            <label className="flex cursor-pointer items-center justify-between gap-3 pt-1 text-xs">
+            <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 pt-1 text-xs sm:min-h-0">
               <span className="text-[var(--ink-secondary)]">
                 국내 상장주식 일반 배당 (배당가산율 10% · 배당세액공제 적용)
               </span>
@@ -299,7 +307,7 @@ export function DividendTaxCalculator({
                       setActivePreset(null);
                       setOtherTaxableMan(targetMan);
                     }}
-                    className={`cursor-pointer rounded-[4px] border px-2.5 py-1.5 text-xs transition-colors duration-150 ${
+                    className={`min-h-[36px] cursor-pointer rounded-[4px] border px-2.5 py-1.5 text-xs transition-colors duration-150 sm:min-h-[32px] ${
                       isSelected
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                         : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
@@ -325,7 +333,7 @@ export function DividendTaxCalculator({
                     setActivePreset(null);
                     setOtherTaxableMan(parseManInput(e.target.value));
                   }}
-                  className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                  className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                 />
                 <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                   만 원
@@ -371,7 +379,7 @@ export function DividendTaxCalculator({
                       setActivePreset(null);
                       setNhisStatus(st);
                     }}
-                    className={`cursor-pointer rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                    className={`min-h-[40px] cursor-pointer rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                       isSelected
                         ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                         : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -392,7 +400,7 @@ export function DividendTaxCalculator({
                   recordFirstInteract('advanced_toggle');
                   setShowAdvanced((v) => !v);
                 }}
-                className="cursor-pointer text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+                className="inline-flex min-h-[36px] cursor-pointer items-center text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] sm:min-h-0"
               >
                 {showAdvanced ? '건보료 세부 조건 접기' : '공적연금·임대소득 · 고재산 피부양자 조건 입력'}
               </button>
@@ -420,7 +428,7 @@ export function DividendTaxCalculator({
                           setActivePreset(null);
                           setOtherNonSalaryMan(parseManInput(e.target.value));
                         }}
-                        className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                        className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                       />
                       <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                         만 원
@@ -429,7 +437,7 @@ export function DividendTaxCalculator({
                   </div>
 
                   {nhisStatus === 'dependent' && (
-                    <label className="flex cursor-pointer items-center justify-between gap-3 text-xs">
+                    <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 text-xs sm:min-h-0">
                       <span className="text-[var(--ink-secondary)]">
                         재산세 과세표준 5억 4,000만 원 초과~9억 원 이하 (피부양자 소득 기준 1,000만 원 적용)
                       </span>
@@ -456,10 +464,11 @@ export function DividendTaxCalculator({
         </div>
 
         {/* Right: Live Result Summary */}
-        <div
+        <aside
+          id="tool-result-section"
           data-testid="dividend-tax-result"
           aria-live="polite"
-          className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
+          className="round-anchor-card min-w-0 space-y-5 p-5 sm:space-y-6 sm:p-6 lg:sticky lg:top-20"
         >
           {/* Headline Monthly Net */}
           <div className="border-b border-[var(--border-ink)] pb-4">
@@ -502,7 +511,7 @@ export function DividendTaxCalculator({
                     : `${formatKrwKorean(result.headroomTo20mKrw)} 여유`}
                 </span>
               </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
                 <div
                   className="h-full rounded-full transition-all duration-200"
                   style={{
@@ -539,7 +548,7 @@ export function DividendTaxCalculator({
                       : `${formatKrwKorean(result.nhisImpact.headroomToThresholdKrw)} 여유`}
                 </span>
               </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
                 <div
                   className="h-full rounded-full transition-all duration-200"
                   style={{
@@ -681,13 +690,13 @@ export function DividendTaxCalculator({
           )}
 
           {/* Actions: Privacy-Safe Share Summary & Link */}
-          <div className="space-y-2 border-t border-[var(--border-hairline)] pt-4">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-4">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="copy-dividend-summary"
                 onClick={() => void handleShareDividend('summary')}
-                className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+                className={TOOL_PRIMARY_ACTION_BTN_CLASS}
               >
                 {copySummaryStatus.status === 'shared'
                   ? '공유 완료'
@@ -701,7 +710,7 @@ export function DividendTaxCalculator({
                 type="button"
                 data-testid="copy-dividend-link"
                 onClick={() => void handleShareDividend('link')}
-                className="cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
+                className={TOOL_SECONDARY_ACTION_BTN_CLASS}
               >
                 {copyLinkStatus.status === 'shared'
                   ? '공유 완료'
@@ -712,7 +721,7 @@ export function DividendTaxCalculator({
                       : '공유 링크 복사'}
               </button>
             </div>
-            <p className="text-[11px] text-[var(--ink-muted)]">
+            <p className="pt-0.5 text-[11.5px] text-[var(--ink-muted)]">
               공유 링크와 요약에는 실제 배당금과 연봉 금액이 포함되지 않습니다.
             </p>
           </div>
@@ -720,8 +729,20 @@ export function DividendTaxCalculator({
           <p className="break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)]">
             2026년 소득세법(배당가산율 10%)과 건강보험료율(7.19% · 장기요양 13.14%) 기준 참고용 추정치입니다. 실제 신고 시 지방소득세 정산 및 개별 소득·세액공제, 지역가입자 재산보험료에 따라 차이가 날 수 있습니다.
           </p>
-        </div>
+        </aside>
       </div>
+      <ToolMobileStickyBar
+        label="실효 부담"
+        value={`${result.effectiveTotalBurdenPct}%`}
+        tone={hasAlertBurden ? 'pressure' : 'benefit'}
+        secondaryText={
+          result.nhisImpact.losesDependentStatus
+            ? '피부양자 탈락 위험'
+            : extraBurdenKrw > 0
+              ? `추가 ${formatKrwKorean(extraBurdenKrw)}`
+              : `월 ${formatKrwKorean(result.monthlyNetAfterAllKrw)}`
+        }
+      />
     </div>
   );
 }
