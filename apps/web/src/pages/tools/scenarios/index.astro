@@ -1,0 +1,179 @@
+---
+import { resolveSiteTexts } from '@second-order/shared';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setPublicCacheHeaders,
+} from '../../../lib/db.js';
+import {
+  listPublishedScenarios,
+  listScenariosByCategory,
+  SCENARIO_CATEGORIES,
+} from '../../../lib/scenarios/catalog.js';
+import { buildCollectionPageJsonLd } from '../../../lib/seo/json-ld.js';
+
+let texts = resolveSiteTexts([]);
+try {
+  const db = getDbFromLocals(Astro.locals);
+  const ctx = await loadSiteContext(db);
+  texts = ctx.texts;
+} catch {
+  // Keep static defaults when D1 binding is unavailable
+}
+
+const scenarios = listPublishedScenarios();
+const groupedCategories = SCENARIO_CATEGORIES.map((category) => ({
+  category,
+  items: listScenariosByCategory(category.id),
+}));
+
+const mastheadTitle = '상황별 투자 세금 계산 시나리오';
+const mastheadSubtitle =
+  '해외주식 양도세, 연말정산 부양가족 100만 원, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 핵심 경계선을 미리 계산했습니다.';
+const seoTitle = '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, ETF, ISA, 건보료)';
+const seoDescription =
+  '해외주식 수익 500만·1,000만·3,000만 원 양도세, 자녀 180만 원 부양가족 함정, S&P500·나스닥100 실부담, 2027 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산표입니다.';
+
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
+const collectionJsonLd = buildCollectionPageJsonLd({
+  siteOrigin,
+  url: `${siteOrigin}/tools/scenarios`,
+  name: seoTitle,
+  description: seoDescription,
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+    { name: mastheadTitle, path: '/tools/scenarios' },
+  ],
+  items: scenarios.map((item) => ({
+    name: item.title,
+    path: item.canonicalPath,
+    description: item.summary,
+  })),
+});
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={seoTitle}
+  description={seoDescription}
+  mastheadTitle={mastheadTitle}
+  mastheadSubtitle={mastheadSubtitle}
+  mastheadTitleAsH1={true}
+  activeTab="tools"
+  texts={texts}
+  canonicalPath="/tools/scenarios"
+  ogImage="/og/tools.png"
+  ogImageAlt="라운드 상황별 투자 세금 계산 시나리오"
+  jsonLd={collectionJsonLd}
+>
+  <div data-testid="tools-scenarios-index" class="mx-auto w-full max-w-[1080px] space-y-10">
+    <!-- Breadcrumb & Category Jump -->
+    <nav
+      aria-label="시나리오 분류 바로가기"
+      class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+    >
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        {groupedCategories.map(({ category }) => (
+          <a
+            href={`#cat-${category.id}`}
+            class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+          >
+            {category.shortLabel}
+          </a>
+        ))}
+      </div>
+      <a
+        href="/tools"
+        class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+      >
+        전체 계산기 허브
+      </a>
+    </nav>
+
+    <!-- Grouped Scenario Directory -->
+    {groupedCategories.map(({ category, items }) => (
+      <section
+        id={`cat-${category.id}`}
+        aria-labelledby={`heading-${category.id}`}
+        class="space-y-4"
+      >
+        <div class="flex flex-col gap-1.5 border-b border-[var(--border-ink)] pb-3 sm:flex-row sm:items-baseline sm:justify-between">
+          <div class="min-w-0">
+            <h2
+              id={`heading-${category.id}`}
+              class="font-editorial-serif text-[19px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]"
+            >
+              {category.label}
+            </h2>
+            <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
+              {category.description}
+            </p>
+          </div>
+          <a
+            href={category.primaryToolHref}
+            class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            {category.primaryToolLabel}
+          </a>
+        </div>
+
+        <div class="round-hairline-grid-2" data-flush-top="true">
+          {items.map((scenario) => {
+            const leadMetric = scenario.keyMetrics[0];
+            return (
+              <article
+                data-scenario-card={scenario.slug}
+                class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-5"
+              >
+                <div>
+                  <h3 class="font-editorial-serif break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)]">
+                    <a
+                      href={scenario.canonicalPath}
+                      class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                    >
+                      {scenario.title}
+                    </a>
+                  </h3>
+                  <p class="mt-2 break-keep text-[13px] leading-[1.65] text-[var(--ink-secondary)]">
+                    {scenario.summary}
+                  </p>
+                  {leadMetric && (
+                    <div class="mt-3.5 border-t border-[var(--border-hairline)] pt-2.5 text-xs text-[var(--ink-secondary)]">
+                      <span class="text-[var(--ink-muted)]">{leadMetric.label}</span>{' '}
+                      <strong class="tabular-num font-semibold text-[var(--ink-primary)]">
+                        {leadMetric.value}
+                      </strong>
+                    </div>
+                  )}
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <a
+                    href={scenario.canonicalPath}
+                    class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+                  >
+                    계산표 보기
+                  </a>
+                  <a
+                    href={scenario.calculatorHref}
+                    class="text-xs font-semibold text-[var(--accent-ink)] hover:underline"
+                  >
+                    조건 입력해 직접 계산
+                  </a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+
+    <section class="border-t border-[var(--border-hairline)] pt-5 text-xs leading-[1.7] text-[var(--ink-muted)]">
+      모든 시나리오는 국세청, 법령정보센터, 금융투자협회, 국민건강보험공단 공식 기준을 바탕으로 고정 수식으로 산출한 참고용 지표이며 개별 신고 전 최신 세법과 금융사 안내를 확인하세요.
+    </section>
+  </div>
+</BaseLayout>

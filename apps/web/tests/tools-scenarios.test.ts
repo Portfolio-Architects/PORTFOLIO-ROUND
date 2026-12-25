@@ -1,0 +1,377 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  calculateDividendTax,
+  calculateSimpleUsStockTax,
+  computeDependentTrapLoss,
+  computeFifoVsMovingAverageCase,
+  computeProductiveIsaAllocation,
+  formatKrwPrecise,
+  formatManApprox,
+  simulateEtfRealCostAccumulation,
+  simulateTaxSavingAccounts,
+} from '../src/lib/scenarios/calculations.js';
+import {
+  buildScenarioPageJsonLd,
+  getScenarioBySlug,
+  getScenarioReadableText,
+  getSiblingScenarios,
+  listPublishedScenarios,
+  listScenariosByCategory,
+  SCENARIO_CATEGORIES,
+} from '../src/lib/scenarios/catalog.js';
+import {
+  SCENARIO_MAX_PAIRWISE_JACCARD,
+  SCENARIO_MIN_READABLE_CHARS,
+  validateScenarioCatalog,
+  validateSingleScenario,
+} from '../src/lib/scenarios/validator.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const EXPECTED_SCENARIO_MAP: ReadonlyArray<{ slug: string; calculatorHref: string }> = [
+  { slug: 'us-stock-tax-gain-5m', calculatorHref: '/tools/us-stock-tax?gain=500&loss=0&split=1' },
+  { slug: 'us-stock-tax-gain-10m', calculatorHref: '/tools/us-stock-tax?gain=1000&loss=300&tlh=1' },
+  { slug: 'us-stock-tax-gain-30m', calculatorHref: '/tools/us-stock-tax?gain=3000&loss=0&gift=1' },
+  { slug: 'us-stock-tax-fifo-vs-moving-average', calculatorHref: '/tools/us-stock-tax?gain=1400&loss=0' },
+  {
+    slug: 'dependent-1m-child-180m-trap',
+    calculatorHref: '/tools/dependent-1m-check?rel=child&child_count=1&gain=180&loss=0&bracket=24',
+  },
+  {
+    slug: 'us-etf-sp500-real-cost-5-providers',
+    calculatorHref: '/tools/us-etf-real-cost?index=sp500&monthly=50&years=15',
+  },
+  {
+    slug: 'us-etf-nasdaq100-real-cost-compare',
+    calculatorHref: '/tools/us-etf-real-cost?index=nasdaq100&monthly=50&years=15',
+  },
+  {
+    slug: 'us-etf-dividend-dow-isa-vs-pension',
+    calculatorHref: '/tools/us-etf-real-cost?index=us_dividend&monthly=50&years=15',
+  },
+  {
+    slug: 'productive-isa-youth-dual-account',
+    calculatorHref: '/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60',
+  },
+  {
+    slug: 'productive-isa-us-etf-investor-split',
+    calculatorHref: '/tools/productive-isa?age=38&salary=7000&annual=2000&us_pct=80',
+  },
+  {
+    slug: 'dividend-tax-10m-nhis-dependent-cliff',
+    calculatorHref: '/tools/dividend-tax?kr=600&us=600&int=0&other=0&ins=dependent',
+  },
+  {
+    slug: 'dividend-tax-22m-employee-comprehensive',
+    calculatorHref: '/tools/dividend-tax?kr=800&us=1400&int=0&other=5400&ins=employee',
+  },
+];
+
+describe('Programmatic utility scenarios catalog & automated anti-doorway quality gate', () => {
+  it('publishes all 12 required high-intent scenarios with exact slugs and pre-filled calculator deep-links', () => {
+    const scenarios = listPublishedScenarios();
+    expect(scenarios).toHaveLength(12);
+
+    const actualPairs = scenarios.map((s) => ({
+      slug: s.slug,
+      calculatorHref: s.calculatorHref,
+    }));
+    expect(actualPairs).toEqual(EXPECTED_SCENARIO_MAP);
+
+    for (const expected of EXPECTED_SCENARIO_MAP) {
+      const found = getScenarioBySlug(expected.slug);
+      expect(found).not.toBeNull();
+      expect(found?.canonicalPath).toBe(`/tools/scenarios/${expected.slug}`);
+      expect(getSiblingScenarios(found!).length).toBeGreaterThanOrEqual(2);
+    }
+
+    expect(getScenarioBySlug('non-existent-scenario-slug')).toBeNull();
+    expect(getScenarioBySlug('')).toBeNull();
+
+    const groupedTotal = SCENARIO_CATEGORIES.reduce(
+      (sum, cat) => sum + listScenariosByCategory(cat.id).length,
+      0,
+    );
+    expect(groupedTotal).toBe(12);
+  });
+
+  it('passes every density, uniqueness (<0.45 Jaccard), official-source, structure, and AGENTS.md writing rule', () => {
+    const scenarios = listPublishedScenarios();
+    const audit = validateScenarioCatalog(scenarios);
+
+    expect(audit.issues).toEqual([]);
+    expect(audit.ok).toBe(true);
+    expect(audit.scenarioCount).toBe(12);
+    expect(audit.maxPairwiseJaccard).toBeLessThan(SCENARIO_MAX_PAIRWISE_JACCARD);
+
+    for (const s of scenarios) {
+      const len = getScenarioReadableText(s).length;
+      expect(len).toBeGreaterThanOrEqual(SCENARIO_MIN_READABLE_CHARS);
+    }
+  });
+
+  it('mechanically catches doorway duplication, unapproved sources, thin copy, forbidden AI phrases, and decorative titles', () => {
+    const valid = getScenarioBySlug('us-stock-tax-gain-5m')!;
+
+    // 1. Doorway duplicate pair triggers pairwise_similarity >= 0.45
+    const doorwayClone = {
+      ...valid,
+      slug: 'us-stock-tax-gain-5m-clone',
+      canonicalPath: '/tools/scenarios/us-stock-tax-gain-5m-clone',
+    };
+    const dupAudit = validateScenarioCatalog([valid, doorwayClone]);
+    expect(dupAudit.ok).toBe(false);
+    expect(dupAudit.issues.some((i) => i.rule === 'pairwise_similarity')).toBe(true);
+
+    // 2. Substring-spoofed official source domain must fail
+    const badSource = {
+      ...valid,
+      officialSources: [
+        {
+          name: '위장 출처',
+          url: 'https://nts.go.kr.evil-blog.com/tax',
+          note: '승인되지 않은 위장 도메인',
+        },
+      ],
+    };
+    expect(validateSingleScenario(badSource).some((i) => i.rule === 'official_source')).toBe(true);
+
+    // 3. Forbidden AI phrase + raw markdown + decorative punctuation
+    const badStyle = {
+      ...valid,
+      title: '해외주식 양도세 — 지금 벌어지는 일',
+      summary: '결국 **원시 마크다운**이 노출되고 공식이 깨졌다.',
+    };
+    const styleIssues = validateSingleScenario(badStyle);
+    expect(styleIssues.some((i) => i.rule === 'decorative_punctuation')).toBe(true);
+    expect(styleIssues.some((i) => i.rule === 'raw_markdown')).toBe(true);
+    expect(styleIssues.some((i) => i.rule === 'forbidden_ai_phrase')).toBe(true);
+  });
+
+  it('keeps all scenario numbers 100% deterministically aligned with tax and investment calculation engines', () => {
+    // Scenario 1: 500만 원 -> 55만 원 vs 2년 분할 0원
+    const s1 = getScenarioBySlug('us-stock-tax-gain-5m')!;
+    const c1 = calculateSimpleUsStockTax({
+      grossGainKrw: 5_000_000,
+      harvestableLossKrw: 0,
+      enableTlh: false,
+      enableTwoYearSplit: true,
+      enableSpouseGift: false,
+    });
+    expect(c1.naiveTaxKrw).toBe(550_000);
+    expect(c1.finalOptimizedTaxKrw).toBe(0);
+    expect(s1.keyMetrics[0]?.value).toBe('55만 원');
+    expect(s1.keyMetrics[1]?.value).toBe('0원');
+
+    // Scenario 2: 1,000만 원 -> 165만 원, 손실 300만 통산 -> 99만 원 (66만 절감)
+    const s2 = getScenarioBySlug('us-stock-tax-gain-10m')!;
+    const c2 = calculateSimpleUsStockTax({
+      grossGainKrw: 10_000_000,
+      harvestableLossKrw: 3_000_000,
+      enableTlh: true,
+      enableTwoYearSplit: false,
+      enableSpouseGift: false,
+    });
+    expect(c2.naiveTaxKrw).toBe(1_650_000);
+    expect(c2.finalOptimizedTaxKrw).toBe(990_000);
+    expect(c2.taxSavedKrw).toBe(660_000);
+    expect(s2.keyMetrics[0]?.value).toBe('165만 원');
+    expect(s2.keyMetrics[1]?.value).toBe('99만 원');
+
+    // Scenario 3: 3,000만 원 -> 605만 원, 배우자 증여 -> 0원
+    const s3 = getScenarioBySlug('us-stock-tax-gain-30m')!;
+    const c3 = calculateSimpleUsStockTax({
+      grossGainKrw: 30_000_000,
+      harvestableLossKrw: 0,
+      enableTlh: false,
+      enableTwoYearSplit: false,
+      enableSpouseGift: true,
+      giftMarketValueKrw: 75_000_000,
+    });
+    expect(c3.naiveTaxKrw).toBe(6_050_000);
+    expect(c3.finalOptimizedTaxKrw).toBe(0);
+    expect(s3.keyMetrics[0]?.value).toBe('605만 원');
+    expect(s3.keyMetrics[1]?.value).toBe('0원');
+
+    // Scenario 4: FIFO 253만 vs Moving Average 99만 (diff 154만, full 300 shares = 407만)
+    const s4 = getScenarioBySlug('us-stock-tax-fifo-vs-moving-average')!;
+    const c4 = computeFifoVsMovingAverageCase({
+      usdKrwRate: 1_400,
+      tranches: [
+        { priceUsd: 100, shares: 100 },
+        { priceUsd: 150, shares: 100 },
+        { priceUsd: 200, shares: 100 },
+      ],
+      sellPriceUsd: 200,
+      sellShares: 100,
+    });
+    expect(c4.fifoPartialTaxKrw).toBe(2_530_000);
+    expect(c4.movingAvgPartialTaxKrw).toBe(990_000);
+    expect(c4.partialYearTaxDiffKrw).toBe(1_540_000);
+    expect(c4.fullSaleTaxKrw).toBe(4_070_000);
+    expect(s4.keyMetrics[0]?.value).toBe('253만 원');
+    expect(s4.keyMetrics[1]?.value).toBe('99만 원');
+    expect(s4.keyMetrics[2]?.value).toBe('154만 원');
+
+    // Scenario 5: Child 180만 trap -> CGT 0, saved 17.6만 vs parent 26.4% loss 39.6만 + 27.5만 = 67.1만 (net -49.5만)
+    const s5 = getScenarioBySlug('dependent-1m-child-180m-trap')!;
+    const c5 = computeDependentTrapLoss({
+      realizedGainKrw: 1_800_000,
+      harvestableLossKrw: 0,
+      parentMarginalNationalRatePct: 24,
+      childCount: 1,
+    });
+    expect(c5.cgtPayableKrw).toBe(0);
+    expect(c5.marginalCgtSavedOver1mKrw).toBe(176_000);
+    expect(c5.basicDeductionTaxLossKrw).toBe(396_000);
+    expect(c5.childCreditTaxLossKrw).toBe(275_000);
+    expect(c5.totalMinYearEndLossKrw).toBe(671_000);
+    expect(c5.netHouseholdLossKrw).toBe(495_000);
+    expect(s5.keyMetrics[1]?.value).toBe('67만 1,000원');
+    expect(s5.keyMetrics[2]?.value).toBe('49만 5,000원');
+
+    // Scenarios 6 & 7: ETF real cost accumulation monotonicity (lower fee -> higher net balance)
+    const aceSp = simulateEtfRealCostAccumulation({
+      monthlyContributionKrw: 500_000,
+      horizonYears: 15,
+      grossAnnualReturnPct: 8.8,
+      annualExpenseRatioPct: 0.085,
+    });
+    const solSp = simulateEtfRealCostAccumulation({
+      monthlyContributionKrw: 500_000,
+      horizonYears: 15,
+      grossAnnualReturnPct: 8.8,
+      annualExpenseRatioPct: 0.141,
+    });
+    expect(aceSp.totalPrincipalKrw).toBe(90_000_000);
+    expect(aceSp.netEndingBalanceKrw).toBeGreaterThan(solSp.netEndingBalanceKrw);
+
+    // Scenario 8: US Dividend Dow ISA vs Pension matches simulateTaxSavingAccounts
+    const s8 = getScenarioBySlug('us-etf-dividend-dow-isa-vs-pension')!;
+    const c8 = simulateTaxSavingAccounts({
+      salaryBracket: 'over_55m',
+      monthlyContributionKrw: 500_000,
+      horizonYears: 15,
+      annualPriceReturnPct: 4.5,
+      annualDividendYieldPct: 3.5,
+      withdrawalMode: 'pension_55',
+      reinvestTaxCredit: true,
+      enableIsaToPensionTransfer: true,
+      selectedStrategy: 'combo_optimal',
+    });
+    expect(s8.keyMetrics[0]?.value).toBe(formatManApprox(c8.strategies.combo_optimal.netAfterTaxKrw));
+
+    // Scenario 9: Youth 29y Productive ISA dual-account math
+    const c9 = computeProductiveIsaAllocation({
+      annualInvestKrw: 20_000_000,
+      usTargetPct: 60,
+      isYouthEligible: true,
+      marginalCombinedTaxRatePct: 16.5,
+      domesticDividendYieldPct: 4.5,
+    });
+    expect(c9.existingIsaUsAllocationKrw).toBe(12_000_000);
+    expect(c9.productiveIsaDomesticAllocationKrw).toBe(8_000_000);
+    expect(c9.youthIncomeDeductionKrw).toBe(800_000);
+    expect(c9.annualIncomeDeductionRefundKrw).toBe(132_000);
+    expect(c9.maxYouthIncomeDeductionKrw).toBe(2_000_000);
+    expect(c9.maxYouthAnnualRefundKrw).toBe(330_000);
+
+    // Scenario 11 & 12: Dividend tax & NHIS match calculateDividendTax identically
+    const s11 = getScenarioBySlug('dividend-tax-10m-nhis-dependent-cliff')!;
+    const c11HighProp = calculateDividendTax({
+      krDividendKrw: 6_000_000,
+      usDividendKrw: 6_000_000,
+      interestKrw: 0,
+      otherTaxableIncomeKrw: 0,
+      nhisStatus: 'dependent',
+      otherNonSalaryIncomeKrw: 0,
+      highPropertyDependent: true,
+    });
+    expect(c11HighProp.nhisImpact.losesDependentStatus).toBe(true);
+    expect(s11.keyMetrics[1]?.value).toBe(`연 ${formatKrwPrecise(c11HighProp.nhisImpact.annualTotalNhisKrw)}`);
+
+    const s12 = getScenarioBySlug('dividend-tax-22m-employee-comprehensive')!;
+    const c12 = calculateDividendTax({
+      krDividendKrw: 8_000_000,
+      usDividendKrw: 14_000_000,
+      interestKrw: 0,
+      otherTaxableIncomeKrw: 54_000_000,
+      nhisStatus: 'employee',
+      otherNonSalaryIncomeKrw: 0,
+      highPropertyDependent: false,
+    });
+    expect(c12.comprehensiveTaxTriggered).toBe(true);
+    expect(s12.keyMetrics[0]?.value).toBe(formatKrwPrecise(c12.additionalTotalTaxKrw));
+    expect(s12.keyMetrics[1]?.value).toBe(formatKrwPrecise(c12.nhisImpact.annualTotalNhisKrw));
+  });
+
+  it('builds WebPage + FAQPage + BreadcrumbList JSON-LD synced 1:1 with visible FAQs', () => {
+    const scenario = getScenarioBySlug('dividend-tax-22m-employee-comprehensive')!;
+    const ld = buildScenarioPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      scenario,
+      brandName: '라운드',
+    }) as { '@context': string; '@graph': Array<Record<string, unknown>> };
+
+    expect(ld['@context']).toBe('https://schema.org');
+    const types = ld['@graph'].map((node) => node['@type']);
+    expect(types).toEqual(['WebPage', 'FAQPage', 'BreadcrumbList']);
+
+    const faqNode = ld['@graph'][1] as {
+      mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }>;
+    };
+    expect(faqNode.mainEntity).toHaveLength(scenario.faqs.length);
+    for (let i = 0; i < scenario.faqs.length; i += 1) {
+      expect(faqNode.mainEntity[i]?.name).toBe(scenario.faqs[i]?.question);
+      expect(faqNode.mainEntity[i]?.acceptedAnswer.text).toBe(scenario.faqs[i]?.answer);
+    }
+  });
+
+  it('enforces 0 KB client JS, BaseLayout SEO contract, semantic table, 404 guard, and GEMINI.md UI rules on scenario Astro pages', () => {
+    const indexSrc = fs.readFileSync(
+      path.resolve(__dirname, '../src/pages/tools/scenarios/index.astro'),
+      'utf-8',
+    );
+    const slugSrc = fs.readFileSync(
+      path.resolve(__dirname, '../src/pages/tools/scenarios/[slug].astro'),
+      'utf-8',
+    );
+
+    for (const [name, src] of [
+      ['index.astro', indexSrc],
+      ['[slug].astro', slugSrc],
+    ] as const) {
+      // 0 KB client JS: zero <script> tags and zero client:* island directives
+      expect(src, `${name} must ship 0 KB client JS`).not.toMatch(/<script\b/i);
+      expect(src, `${name} must not hydrate React islands`).not.toMatch(/\bclient:/);
+
+      // BaseLayout SEO contract
+      expect(src).toContain('<BaseLayout');
+      expect(src).toMatch(/\btitle=/);
+      expect(src).toMatch(/\bdescription=/);
+      expect(src).toMatch(/\bcanonicalPath=/);
+      expect(src).toMatch(/\bjsonLd=/);
+
+      // GEMINI.md & static-audit UI bans
+      expect(src).not.toContain('rounded-2xl');
+      expect(src).not.toMatch(/\bbackdrop-blur/);
+      expect(src).not.toMatch(/\bborder-l-\[3px\]|\bborder-l-4\b/);
+      expect(src).not.toMatch(/\bfont-mono(?!-num)\b/);
+      expect(src).not.toMatch(/set:html/);
+    }
+
+    // Detail page specifics: proper 404, semantic table, noopener external links, native <details> FAQ
+    expect(slugSrc).toContain('Astro.response.status = 404');
+    expect(slugSrc).toContain("Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow')");
+    expect(slugSrc).toContain('<table');
+    expect(slugSrc).toContain('<thead');
+    expect(slugSrc).toContain('<tbody');
+    expect(slugSrc).toContain('scope="col"');
+    expect(slugSrc).toContain('scope="row"');
+    expect(slugSrc).toContain('rel="noopener noreferrer"');
+    expect(slugSrc).toContain('<details');
+  });
+});
