@@ -22,7 +22,7 @@ export const SCENARIO_OFFICIAL_SOURCE_HOSTS: readonly string[] = [
   'kostat.go.kr',
 ] as const;
 
-export const SCENARIO_MIN_READABLE_CHARS = 900;
+export const SCENARIO_MIN_READABLE_CHARS = 1_200;
 export const SCENARIO_MAX_PAIRWISE_JACCARD = 0.45;
 export const SCENARIO_MIN_COMPARISON_ROWS = 3;
 export const SCENARIO_MIN_CHECKPOINTS = 2;

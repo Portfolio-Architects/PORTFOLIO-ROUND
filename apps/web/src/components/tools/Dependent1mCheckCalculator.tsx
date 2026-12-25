@@ -26,6 +26,7 @@ interface Dependent1mCheckCalculatorProps {
   initialInput?: Partial<Dependent1mCheckInput> | null;
   shareUrl?: string;
   hasSharedParams?: boolean;
+  suppressNotice?: boolean;
 }
 
 const DEFAULT_INPUT = normalizeDependent1mCheckInput();
@@ -58,9 +59,10 @@ export function Dependent1mCheckCalculator({
   initialInput = null,
   shareUrl = 'https://roundfolio.net/tools/dependent-1m-check',
   hasSharedParams = false,
+  suppressNotice = false,
 }: Dependent1mCheckCalculatorProps = {}) {
   const resolved = useMemo(() => normalizeDependent1mCheckInput(initialInput), [initialInput]);
-  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput));
+  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput && !suppressNotice));
   const [relation, setRelation] = useState<DependentRelation>(resolved.relation);
   const [childCount, setChildCount] = useState<number>(resolved.childCount);
   const [gainMan, setGainMan] = useState<number>(resolved.gainMan);
@@ -370,7 +372,7 @@ export function Dependent1mCheckCalculator({
           )}
 
           <div className="space-y-2.5">
-            <h2 className="text-xs font-bold text-[var(--ink-primary)]">연말정산 공제 항목별 유지·탈락 판정</h2>
+            <h2 className="text-xs font-bold text-[var(--ink-primary)]">연말정산 공제 항목별 유지와 탈락 판정</h2>
             <div tabIndex={0} role="region" aria-label="연말정산 공제 항목별 판정표" className="overflow-x-auto border-y border-[var(--border-hairline)]">
               <table className="w-full min-w-[320px] border-collapse text-xs">
                 <caption className="sr-only">부양가족 100만 원 판정에 따른 공제 항목별 탈락 여부와 예외 기준</caption>

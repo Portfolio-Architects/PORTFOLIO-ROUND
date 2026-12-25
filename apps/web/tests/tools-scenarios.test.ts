@@ -227,11 +227,19 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
     expect(c5.cgtPayableKrw).toBe(0);
     expect(c5.marginalCgtSavedOver1mKrw).toBe(176_000);
     expect(c5.basicDeductionTaxLossKrw).toBe(396_000);
-    expect(c5.childCreditTaxLossKrw).toBe(275_000);
-    expect(c5.totalMinYearEndLossKrw).toBe(671_000);
-    expect(c5.netHouseholdLossKrw).toBe(495_000);
-    expect(s5.keyMetrics[1]?.value).toBe('67만 1,000원');
-    expect(s5.keyMetrics[2]?.value).toBe('49만 5,000원');
+    expect(c5.childCreditTaxLossKrw).toBe(250_000);
+    expect(c5.totalMinYearEndLossKrw).toBe(646_000);
+    expect(c5.netHouseholdLossKrw).toBe(470_000);
+    expect(s5.keyMetrics[1]?.value).toBe('64만 6,000원');
+    expect(s5.keyMetrics[2]?.value).toBe('47만 원');
+    // 2 children losing 1 child loses marginal 55만 - 25만 = 30만 (not full 55만)
+    const c5TwoChildren = computeDependentTrapLoss({
+      realizedGainKrw: 1_800_000,
+      harvestableLossKrw: 0,
+      parentMarginalNationalRatePct: 24,
+      childCount: 2,
+    });
+    expect(c5TwoChildren.childCreditTaxLossKrw).toBe(300_000);
 
     // Scenarios 6 & 7: ETF real cost accumulation monotonicity (lower fee -> higher net balance)
     const aceSp = simulateEtfRealCostAccumulation({

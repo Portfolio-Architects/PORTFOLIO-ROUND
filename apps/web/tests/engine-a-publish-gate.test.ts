@@ -375,6 +375,37 @@ describe('POST /api/ingest/editorial-draft Engine A auto-publish & Engine B hard
         status: 'published',
       });
       expect((await fetchPublishedBriefingBySlug(db, promoSlug))?.status).toBe('published');
+
+      // 8. Existing Engine B draft cannot be promoted by reclassifying as tools_faq with overwriteDraft: true
+      const engineBSlug = 'engine-b-existing-draft-reclassify-guard';
+      const insertEngineB = await postDraft({
+        slug: engineBSlug,
+        title: 'AI 반도체 장비 밸류체인 초안',
+        summary: '운영자 검토 대기 산업 초안입니다.',
+        bodyMarkdown: promoBody,
+        sectorCode: 'semiconductor_ai',
+        editorialTrack: 'industry',
+        autoPublish: false,
+      });
+      expect(insertEngineB.status).toBe(200);
+      const hijackRes = await postDraft({
+        slug: engineBSlug,
+        title: 'AI 반도체 장비 밸류체인 초안',
+        summary: '운영자 검토 대기 산업 초안입니다.',
+        bodyMarkdown: promoBody,
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        autoPublish: true,
+        overwriteDraft: true,
+        asOfDate: '2026-12-20',
+        canonicalKey: 'engine-b-hijack-attempt-2026',
+        officialSources: [
+          { name: '국세청 안내', url: 'https://www.nts.go.kr/', asOf: '2026-12-20' },
+        ],
+      });
+      expect(hijackRes.status).toBe(403);
+      expect(((await hijackRes.json()) as { action: string }).action).toBe('rejected_engine_b_lock');
+      expect(await fetchPublishedBriefingBySlug(db, engineBSlug)).toBeNull();
     } finally {
       db.close();
     }

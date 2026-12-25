@@ -21,6 +21,7 @@ import {
 } from '../../lib/tools/dividend-tax.js';
 
 const db = getDbFromLocals(Astro.locals);
+const isProgressiveSync = Astro.request.headers.get('x-requested-with') === 'round-q1-sync';
 const initialSharedSummary = parseDividendTaxShare(Astro.url.searchParams);
 const isExplicitShareParam = Astro.url.searchParams.get('sh') === '1';
 const initialQueryInput = initialSharedSummary ? null : parseDividendTaxQuery(Astro.url.searchParams);
@@ -83,6 +84,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialSharedSummary={initialSharedSummary}
         hasPresetQuery={initialQueryInput !== null}
         hasSharedParams={hasSharedParams}
+        suppressNotice={isProgressiveSync}
       />
     </section>
 

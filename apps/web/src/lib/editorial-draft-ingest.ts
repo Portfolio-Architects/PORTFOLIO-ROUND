@@ -134,9 +134,14 @@ export async function ingestEditorialDraftIntoD1(
   }
 
   const existing = await db
-    .prepare('SELECT id, status FROM briefings WHERE slug = ? LIMIT 1')
+    .prepare('SELECT id, status, editorial_track, sector_code FROM briefings WHERE slug = ? LIMIT 1')
     .bind(p.slug)
-    .first<{ id: string; status: ContentStatus }>();
+    .first<{
+      id: string;
+      status: ContentStatus;
+      editorial_track: string | null;
+      sector_code: string | null;
+    }>();
 
   if (existing && (existing.status === 'published' || existing.status === 'archived')) {
     return {
@@ -148,6 +153,24 @@ export async function ingestEditorialDraftIntoD1(
       previewPath,
       attachedCompanies: 0,
     };
+  }
+
+  if (existing && p.autoPublish) {
+    const existingTrack = resolveEditorialTrack(existing.editorial_track, existing.sector_code);
+    if (existingTrack !== 'tools_faq') {
+      return {
+        ok: false,
+        action: 'rejected_engine_b_lock',
+        id: existing.id,
+        slug: p.slug,
+        status: existing.status,
+        previewPath,
+        attachedCompanies: 0,
+        gateReasons: [
+          `기존 저장된 Engine B 초안(${existingTrack})은 autoPublish로 승격할 수 없습니다.`,
+        ],
+      };
+    }
   }
 
   if (existing && !p.overwriteDraft) {

@@ -39,9 +39,25 @@ interface DividendTaxCalculatorProps {
   initialSharedSummary?: DividendTaxShareSummary | null;
   hasPresetQuery?: boolean;
   hasSharedParams?: boolean;
+  suppressNotice?: boolean;
 }
 
 const DEFAULT_PRESET = DIVIDEND_PRESETS[2]!;
+
+function findMatchingDividendPreset(input: DividendTaxInput): DividendPresetId | null {
+  const match = DIVIDEND_PRESETS.find(
+    (p) =>
+      p.input.krDividendKrw === input.krDividendKrw &&
+      p.input.usDividendKrw === input.usDividendKrw &&
+      p.input.interestKrw === input.interestKrw &&
+      p.input.krDividendIsGrossUpEligible === input.krDividendIsGrossUpEligible &&
+      p.input.otherTaxableIncomeKrw === input.otherTaxableIncomeKrw &&
+      p.input.nhisStatus === input.nhisStatus &&
+      p.input.otherNonSalaryIncomeKrw === input.otherNonSalaryIncomeKrw &&
+      p.input.highPropertyDependent === input.highPropertyDependent,
+  );
+  return match?.id ?? null;
+}
 
 export function DividendTaxCalculator({
   initialInput = null,
@@ -49,17 +65,17 @@ export function DividendTaxCalculator({
   initialSharedSummary = null,
   hasPresetQuery = false,
   hasSharedParams = false,
+  suppressNotice = false,
 }: DividendTaxCalculatorProps = {}) {
   const resolvedInitial = useMemo(
     () => (initialInput ? normalizeDividendTaxInput({ ...DEFAULT_PRESET.input, ...initialInput }) : DEFAULT_PRESET.input),
     [initialInput],
   );
-  const isExplicitShare = Boolean(initialSharedSummary || hasSharedParams);
   const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(
-    Boolean((hasPresetQuery || hasSharedParams) && !initialSharedSummary),
+    Boolean(!suppressNotice && (hasPresetQuery || hasSharedParams) && !initialSharedSummary),
   );
   const [activePreset, setActivePreset] = useState<DividendPresetId | null>(
-    hasPresetQuery || isExplicitShare ? null : DEFAULT_PRESET.id,
+    findMatchingDividendPreset(resolvedInitial),
   );
   const [krDivMan, setKrDivMan] = useState<number>(toMan(resolvedInitial.krDividendKrw));
   const [usDivMan, setUsDivMan] = useState<number>(toMan(resolvedInitial.usDividendKrw));
@@ -460,32 +476,34 @@ export function DividendTaxCalculator({
                   </div>
                 </div>
 
-                <label
+                <div
                   data-q1-show-when-field="ins"
                   data-q1-show-when-value="dependent"
-                  className={`${nhisStatus === 'dependent' ? 'flex' : 'hidden'} cursor-pointer items-center justify-between gap-3 text-xs`}
+                  className={nhisStatus === 'dependent' ? '' : 'hidden'}
                 >
-                  <span className="text-[var(--ink-secondary)]">
-                    재산세 과세표준 5억 4,000만 원 초과~9억 원 이하 (피부양자 소득 기준 1,000만 원 적용)
-                  </span>
-                  <span className="relative inline-flex shrink-0 items-center">
-                    <input
-                      type="checkbox"
-                      name="hp"
-                      value="1"
-                      data-testid="toggle-high-property-dependent"
-                      data-q1-trigger="strategy_toggle"
-                      checked={highPropertyDep}
-                      onChange={(e) => {
-                        recordFirstInteract('strategy_toggle');
-                        setActivePreset(null);
-                        setHighPropertyDep(e.target.checked);
-                      }}
-                      className="peer sr-only"
-                    />
-                    <ToolSwitchTrack compact={true} />
-                  </span>
-                </label>
+                  <label className="flex cursor-pointer items-center justify-between gap-3 text-xs">
+                    <span className="text-[var(--ink-secondary)]">
+                      재산세 과세표준 5억 4,000만 원 초과~9억 원 이하 (피부양자 소득 기준 1,000만 원 적용)
+                    </span>
+                    <span className="relative inline-flex shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        name="hp"
+                        value="1"
+                        data-testid="toggle-high-property-dependent"
+                        data-q1-trigger="strategy_toggle"
+                        checked={highPropertyDep}
+                        onChange={(e) => {
+                          recordFirstInteract('strategy_toggle');
+                          setActivePreset(null);
+                          setHighPropertyDep(e.target.checked);
+                        }}
+                        className="peer sr-only"
+                      />
+                      <ToolSwitchTrack compact={true} />
+                    </span>
+                  </label>
+                </div>
               </div>
             </details>
           </div>

@@ -23,6 +23,7 @@ interface ProductiveIsaCalculatorProps {
   initialInput?: Partial<ProductiveIsaInput> | null;
   shareUrl?: string;
   hasSharedParams?: boolean;
+  suppressNotice?: boolean;
 }
 
 const DEFAULT_INPUT = normalizeProductiveIsaInput();
@@ -49,9 +50,10 @@ export function ProductiveIsaCalculator({
   initialInput = null,
   shareUrl = 'https://roundfolio.net/tools/productive-isa',
   hasSharedParams = false,
+  suppressNotice = false,
 }: ProductiveIsaCalculatorProps = {}) {
   const resolved = useMemo(() => normalizeProductiveIsaInput(initialInput), [initialInput]);
-  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput));
+  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput && !suppressNotice));
   const [age, setAge] = useState<number>(resolved.age);
   const [salaryMan, setSalaryMan] = useState<number>(resolved.salaryMan);
   const [militaryYears, setMilitaryYears] = useState<number>(resolved.militaryYears);

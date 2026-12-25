@@ -27,6 +27,7 @@ interface UsEtfRealCostCalculatorProps {
   initialInput?: Partial<UsEtfRealCostInput> | null;
   shareUrl?: string;
   hasSharedParams?: boolean;
+  suppressNotice?: boolean;
 }
 
 const DEFAULT_INPUT = normalizeUsEtfRealCostInput();
@@ -41,9 +42,10 @@ export function UsEtfRealCostCalculator({
   initialInput = null,
   shareUrl = 'https://roundfolio.net/tools/us-etf-real-cost',
   hasSharedParams = false,
+  suppressNotice = false,
 }: UsEtfRealCostCalculatorProps = {}) {
   const resolved = useMemo(() => normalizeUsEtfRealCostInput(initialInput), [initialInput]);
-  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput));
+  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput && !suppressNotice));
   const [indexId, setIndexId] = useState<UsEtfIndexId>(resolved.indexId);
   const [providerId, setProviderId] = useState<UsEtfProviderId>(resolved.providerId);
   const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>(resolved.salaryBracket);

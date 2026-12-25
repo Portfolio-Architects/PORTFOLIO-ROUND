@@ -17,6 +17,7 @@ import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import { parseDependent1mCheckQuery } from '../../lib/tools/dependent-1m-check.js';
 
 const db = getDbFromLocals(Astro.locals);
+const isProgressiveSync = Astro.request.headers.get('x-requested-with') === 'round-q1-sync';
 const initialQueryInput = parseDependent1mCheckQuery(Astro.url.searchParams);
 const hasSharedParams = Boolean(
   Astro.url.searchParams.get('sh') === '1' && initialQueryInput,
@@ -72,6 +73,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialInput={initialQueryInput}
         shareUrl={canonicalUrl}
         hasSharedParams={hasSharedParams}
+        suppressNotice={isProgressiveSync}
       />
     </section>
 

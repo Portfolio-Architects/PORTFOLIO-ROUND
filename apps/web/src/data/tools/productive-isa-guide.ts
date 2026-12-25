@@ -43,8 +43,8 @@ unit: 만 원
 note: 일반 과세 계좌 대비 5년 세후 추가 이익 추정 (청년 소득공제 + 배당 비과세 + 기존 ISA 절세 합산)
 source: 2027 시행 조세특례제한법 기준 시뮬레이션
 일반 과세 계좌 단독: 0 | display=기준선 | tone=muted | sub=국내 배당 15.4% + 미국 양도세 22%
-기존 중개형 ISA 단독: 256 | display=+256만 원 | tone=amber | sub=총 1억 한도 초과분 일반 계좌 유출
-2계좌 투트랙 (기존+생산적): 402 | display=+402만 원 | tone=teal | sub=국내 배당 전액 비과세 + 청년 소득공제
+기존 중개형 ISA 단독: 217 | display=+217만 원 | tone=amber | sub=총 1억 한도 초과분 일반 계좌 유출
+2계좌 투트랙 (기존+생산적): 421 | display=+421만 원 | tone=teal | sub=국내 배당 전액 비과세 + 청년 소득공제
 \`\`\`
 
 ==**미국 ETF 비중이 크더라도 국내 배당주나 펀드 비중이 20% 이상이라면 2계좌로 역할을 나누는 순간 배당세 절감과 청년 소득공제 효과가 겹쳐 세후 차이가 커진다.**== 기존 중개형 ISA와 연금저축·IRP를 포함한 전체 계좌 순서는 [연금저축 ISA 비교 계산기](/tools/tax-saving-accounts)와 [2027 생산적금융 ISA 상세 해설](/briefings/productive-finance-isa-vs-brokerage-isa-2027)에서 확인할 수 있다.

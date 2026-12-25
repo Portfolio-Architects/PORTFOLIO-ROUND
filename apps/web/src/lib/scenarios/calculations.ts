@@ -201,10 +201,13 @@ export function computeDependentTrapLoss(params: {
   const basicDeductionTaxLossKrw = exceedsDependentLimit
     ? Math.round(DEPENDENT_BASIC_DEDUCTION_KRW * combinedMarginalRate)
     : 0;
-  const childCreditNational = exceedsDependentLimit
-    ? computeChildTaxCreditNationalKrw(params.childCount)
+  const childCreditTaxLossKrw = exceedsDependentLimit
+    ? Math.max(
+        0,
+        computeChildTaxCreditNationalKrw(params.childCount) -
+          computeChildTaxCreditNationalKrw(Math.max(0, params.childCount - 1)),
+      )
     : 0;
-  const childCreditTaxLossKrw = Math.round(childCreditNational * 1.1);
   const totalMinYearEndLossKrw = basicDeductionTaxLossKrw + childCreditTaxLossKrw;
   const netHouseholdLossKrw = totalMinYearEndLossKrw - warning.marginalTaxSavedOver100mKrw;
 
