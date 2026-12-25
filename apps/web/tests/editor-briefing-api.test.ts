@@ -1043,4 +1043,84 @@ describe('Inline editor API & zero-zod client bundle boundary', () => {
     expect(astroSource).toContain('client:idle');
     expect(astroSource).toContain('edgeMaxAge: 300');
   });
+
+  it('POST /api/editor/briefing with action=naver_kit enforces auth/origin and generates non-duplicate Naver entry kit server-side', async () => {
+    const db = createSeededTestD1();
+    try {
+      const secret = 'test-naver-kit-secret-2026';
+      const origin = 'https://roundfolio.net';
+      const locals = {
+        runtime: {
+          env: {
+            DB: db,
+            EDITOR_PASSWORD: secret,
+            PUBLIC_SITE_URL: origin,
+          },
+        },
+      } as unknown as App.Locals;
+      const token = await createEditorSessionToken(secret);
+      const endpoint = new URL(`${origin}/api/editor/briefing`);
+      const payload = {
+        action: 'naver_kit',
+        slug: 'sk-hynix-hbm4-test',
+        title: '엔비디아 루빈 HBM4 점유율은 SK하이닉스가 지킬까',
+        summary: 'HBM4 세대에서 파운드리 베이스 다이 결합이 핵심 변수로 떠올랐다.',
+        bodyMarkdown:
+          '## 핵심 변수\n\n==**엔비디아 루빈 초기 물량은 SK하이닉스가 60% 이상을 지킬 가능성이 높다.**==',
+        linkTarget: 'article',
+      };
+
+      const unauthRes = await POST({
+        request: new Request(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: origin },
+          body: JSON.stringify(payload),
+        }),
+        url: endpoint,
+        locals,
+      } as Parameters<typeof POST>[0]);
+      expect(unauthRes.status).toBe(401);
+      expect(unauthRes.headers.get('Cache-Control')).toContain('no-store');
+
+      const badOriginRes = await POST({
+        request: new Request(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil.example',
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify(payload),
+        }),
+        url: endpoint,
+        locals,
+      } as Parameters<typeof POST>[0]);
+      expect(badOriginRes.status).toBe(403);
+
+      const okRes = await POST({
+        request: new Request(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: origin,
+            Cookie: `round_editor_session=${token}`,
+          },
+          body: JSON.stringify(payload),
+        }),
+        url: endpoint,
+        locals,
+      } as Parameters<typeof POST>[0]);
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('Cache-Control')).toContain('no-store');
+      const okJson = (await okRes.json()) as {
+        kit: { naverTitle: string; bodyText: string; urlCount: number; hasRawMarkdown: boolean };
+      };
+      expect(okJson.kit.naverTitle).not.toBe(payload.title);
+      expect(okJson.kit.urlCount).toBe(1);
+      expect(okJson.kit.hasRawMarkdown).toBe(false);
+      expect(okJson.kit.bodyText).toContain('https://roundfolio.net/briefings/sk-hynix-hbm4-test');
+    } finally {
+      db.close();
+    }
+  });
 });

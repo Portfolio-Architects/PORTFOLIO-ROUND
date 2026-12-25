@@ -191,11 +191,23 @@
     font-family: 'JetBrains Mono', 'Pretendard Variable', 'Pretendard', ui-monospace, SFMono-Regular,
       Menlo, monospace;
     font-variant-numeric: tabular-nums;
+    font-size-adjust: from-font;
   }
 
   .font-editorial-serif {
     font-family: 'Noto Serif KR', 'Pretendard Variable', 'Pretendard', Georgia, serif;
+    font-size-adjust: from-font;
   }
+}
+
+.round-deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 480px;
+}
+
+.round-deferred-section--tall {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 900px;
 }
 
 @media (prefers-reduced-motion: reduce) {

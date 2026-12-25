@@ -96,6 +96,28 @@ export interface Ga4ChannelMetricRow {
   engagedSessions: number;
 }
 
+export interface Ga4SourceMediumRow {
+  channel: string;
+  source: string;
+  medium: string;
+  sessions: number;
+  activeUsers: number;
+  engagedSessions: number;
+  userEngagementDurationSec: number;
+}
+
+export type Ga4ReferrerType = 'external' | 'internal' | 'direct';
+
+export interface Ga4KoreaReferrerRow {
+  pageReferrer: string;
+  landingPage: string;
+  referrerType: Ga4ReferrerType;
+  sessions: number;
+  activeUsers: number;
+  engagedSessions: number;
+  userEngagementDurationSec: number;
+}
+
 export interface Ga4EventMetricRow {
   eventName: string;
   eventCount: number;
@@ -122,6 +144,8 @@ export interface RoundGa4Summary {
   daily: Ga4DailyMetricRow[];
   topPages: Ga4PageMetricRow[];
   channels: Ga4ChannelMetricRow[];
+  sources?: Ga4SourceMediumRow[];
+  koreaReferrers?: Ga4KoreaReferrerRow[];
   events: Ga4EventMetricRow[];
   roundCustomEvents: Ga4EventMetricRow[];
 }
@@ -143,6 +167,9 @@ const ROUND_CUSTOM_EVENT_SET = new Set<string>([
   'tool_option_select',
   'tool_ranking_submit',
   'tool_next_click',
+  'briefing_read_depth',
+  'briefing_bridge_click',
+  'tool_briefing_click',
   'share',
   'share_landing',
   'share_engage',
@@ -349,6 +376,25 @@ function parsePageRows(res: Ga4RunReportResponse): Ga4PageMetricRow[] {
   }));
 }
 
+export function classifyGa4ReferrerType(
+  rawReferrer: string | undefined,
+  siteDomain = 'roundfolio.net',
+): Ga4ReferrerType {
+  if (typeof rawReferrer !== 'string') return 'direct';
+  const trimmed = rawReferrer.trim();
+  if (!trimmed || trimmed === '(not set)' || trimmed === '(direct)') return 'direct';
+  const domainLower = siteDomain.trim().toLowerCase();
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (domainLower && (host === domainLower || host.endsWith(`.${domainLower}`))) {
+      return 'internal';
+    }
+    return 'external';
+  } catch {
+    return 'external';
+  }
+}
+
 export async function collectRoundGa4Summary(options: {
   accessToken: string;
   propertyId: string;
@@ -390,6 +436,12 @@ export async function collectRoundGa4Summary(options: {
     { name: 'engagedSessions' },
     { name: 'userEngagementDuration' },
   ];
+  const sourceMetrics = [
+    { name: 'sessions' },
+    { name: 'activeUsers' },
+    { name: 'engagedSessions' },
+    { name: 'userEngagementDuration' },
+  ];
 
   const [
     overviewRes,
@@ -400,6 +452,8 @@ export async function collectRoundGa4Summary(options: {
     koreaOverviewRes,
     koreaPagesRes,
     techRes,
+    sourcesRes,
+    koreaReferrersRes,
   ] = await Promise.all([
     runGa4Report(
       options.accessToken,
@@ -507,6 +561,35 @@ export async function collectRoundGa4Summary(options: {
       },
       reqOpts,
     ),
+    runGa4Report(
+      options.accessToken,
+      propertyId,
+      {
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [
+          { name: 'sessionDefaultChannelGroup' },
+          { name: 'sessionSource' },
+          { name: 'sessionMedium' },
+        ],
+        metrics: sourceMetrics,
+        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+        limit: 25,
+      },
+      reqOpts,
+    ),
+    runGa4Report(
+      options.accessToken,
+      propertyId,
+      {
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: 'pageReferrer' }, { name: 'landingPagePlusQueryString' }],
+        metrics: sourceMetrics,
+        dimensionFilter: southKoreaFilter,
+        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+        limit: 30,
+      },
+      reqOpts,
+    ),
   ]);
 
   const overview = parseOverviewRow(overviewRes);
@@ -552,6 +635,39 @@ export async function collectRoundGa4Summary(options: {
     engagedSessions: roundInt(toNumber(row.metricValues?.[2]?.value)),
   }));
 
+  const sources: Ga4SourceMediumRow[] = safeGa4Rows(sourcesRes).map((row) => ({
+    channel: row.dimensionValues?.[0]?.value ?? '(not set)',
+    source: row.dimensionValues?.[1]?.value ?? '(not set)',
+    medium: row.dimensionValues?.[2]?.value ?? '(not set)',
+    sessions: roundInt(toNumber(row.metricValues?.[0]?.value)),
+    activeUsers: roundInt(toNumber(row.metricValues?.[1]?.value)),
+    engagedSessions: roundInt(toNumber(row.metricValues?.[2]?.value)),
+    userEngagementDurationSec: roundInt(toNumber(row.metricValues?.[3]?.value)),
+  }));
+
+  const koreaReferrers: Ga4KoreaReferrerRow[] = safeGa4Rows(koreaReferrersRes)
+    .map((row) => {
+      const pageReferrer = (row.dimensionValues?.[0]?.value ?? '').trim();
+      const landingPage = (row.dimensionValues?.[1]?.value ?? '/').trim() || '/';
+      const referrerType = classifyGa4ReferrerType(pageReferrer);
+      return {
+        pageReferrer,
+        landingPage,
+        referrerType,
+        sessions: roundInt(toNumber(row.metricValues?.[0]?.value)),
+        activeUsers: roundInt(toNumber(row.metricValues?.[1]?.value)),
+        engagedSessions: roundInt(toNumber(row.metricValues?.[2]?.value)),
+        userEngagementDurationSec: roundInt(toNumber(row.metricValues?.[3]?.value)),
+      };
+    })
+    .filter((row) => row.referrerType !== 'direct')
+    .sort((a, b) => {
+      if (a.referrerType !== b.referrerType) {
+        return a.referrerType === 'external' ? -1 : 1;
+      }
+      return b.sessions - a.sessions || a.pageReferrer.localeCompare(b.pageReferrer);
+    });
+
   const events: Ga4EventMetricRow[] = safeGa4Rows(eventsRes).map((row) => ({
     eventName: row.dimensionValues?.[0]?.value ?? '(unknown)',
     eventCount: roundInt(toNumber(row.metricValues?.[0]?.value)),
@@ -577,6 +693,8 @@ export async function collectRoundGa4Summary(options: {
     daily,
     topPages,
     channels,
+    sources,
+    koreaReferrers,
     events,
     roundCustomEvents,
   };

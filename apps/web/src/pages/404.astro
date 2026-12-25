@@ -1,0 +1,133 @@
+---
+import { resolveSectors, resolveSiteTexts } from '@second-order/shared';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BriefingNotFoundView from '../components/BriefingNotFoundView.astro';
+import {
+  DIVIDEND_TAX_CARD_META,
+  INVESTOR_LIFE_CARD_META,
+  TAX_SAVING_ACCOUNTS_CARD_META,
+  US_STOCK_TAX_CARD_META,
+} from '../data/tools/tool-card-meta.js';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  setNoStoreHeaders,
+} from '../lib/db.js';
+import {
+  fetchRecoveryBriefingsForMissingPath,
+  type NotFoundRecoveryResult,
+} from '../lib/seo/not-found-recovery.js';
+
+if (Astro.url.pathname === '/api' || Astro.url.pathname.startsWith('/api/')) {
+  const apiHeaders = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
+  setNoStoreHeaders(apiHeaders);
+  return new Response(JSON.stringify({ error: 'Not Found' }), {
+    status: 404,
+    headers: apiHeaders,
+  });
+}
+
+let texts = resolveSiteTexts([]);
+let sectors = resolveSectors([]);
+let recoveryResult: NotFoundRecoveryResult = {
+  matchedByTopic: false,
+  briefings: [],
+  recommendedHub: null,
+};
+
+try {
+  const db = getDbFromLocals(Astro.locals);
+  const [siteCtx, rec] = await Promise.all([
+    loadSiteContext(db),
+    fetchRecoveryBriefingsForMissingPath(db, Astro.url.pathname, 4),
+  ]);
+  texts = siteCtx.texts;
+  sectors = siteCtx.sectors;
+  recoveryResult = rec;
+} catch {
+  // Keep graceful static defaults on 404 fallback
+}
+
+Astro.response.status = 404;
+setNoStoreHeaders(Astro.response.headers);
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+---
+
+<BaseLayout
+  title="페이지를 찾을 수 없습니다"
+  description="요청한 페이지가 이동되었거나 내려갔습니다. 라운드 리서치 노트와 주식 절세 계산기에서 원하는 글을 이어서 찾아보세요."
+  canonicalPath="/404"
+  activeTab="none"
+  texts={texts}
+  robotsContent="noindex, nofollow"
+>
+  <BriefingNotFoundView
+    recovery={recoveryResult}
+    sectors={sectors}
+    heading="요청한 페이지를 찾을 수 없습니다"
+    description="주소가 바뀌었거나 현재 비공개로 전환된 글입니다. 아래 리서치 노트나 투자 계산기에서 원하는 내용을 바로 찾아보세요."
+    testId="not-found-page"
+    maxWidthClass="max-w-[960px]"
+  >
+    <section aria-label="주요 서비스 바로가기" class="border-t border-[var(--border-ink)] pt-7">
+      <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+        투자 계산기와 시뮬레이션
+      </h2>
+      <ul class="mt-4 round-hairline-grid-3">
+        <li class="round-hairline-cell">
+          <a href="/tools/us-stock-tax" class="group block px-2 py-4.5 sm:p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                {US_STOCK_TAX_CARD_META.title}
+              </span>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              {US_STOCK_TAX_CARD_META.subtitle}
+            </p>
+          </a>
+        </li>
+        <li class="round-hairline-cell">
+          <a href="/tools/tax-saving-accounts" class="group block px-2 py-4.5 sm:p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                {TAX_SAVING_ACCOUNTS_CARD_META.title}
+              </span>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              {TAX_SAVING_ACCOUNTS_CARD_META.subtitle}
+            </p>
+          </a>
+        </li>
+        <li class="round-hairline-cell">
+          <a href="/tools/dividend-tax" class="group block px-2 py-4.5 sm:p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                {DIVIDEND_TAX_CARD_META.title}
+              </span>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              {DIVIDEND_TAX_CARD_META.subtitle}
+            </p>
+          </a>
+        </li>
+      </ul>
+      <div class="border-b border-[var(--border-hairline)]">
+        <a
+          href="/investor-life"
+          class="round-hairline-cell group flex flex-wrap items-center justify-between gap-2 px-2 py-3.5 text-xs sm:px-5"
+        >
+          <span class="font-editorial-serif text-[14.5px] font-bold text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+            {INVESTOR_LIFE_CARD_META.title}
+          </span>
+          <span class="font-semibold text-[var(--accent-ink)]">태어나보기</span>
+        </a>
+      </div>
+    </section>
+  </BriefingNotFoundView>
+</BaseLayout>

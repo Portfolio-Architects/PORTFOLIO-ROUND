@@ -58,6 +58,7 @@ const RECOMMENDED_SECURITY_HEADERS = [
 ] as const;
 
 const DYNAMIC_OR_GATED_PAGES = new Set([
+  '/404',
   '/map',
   '/columns',
   '/columns/[slug]',

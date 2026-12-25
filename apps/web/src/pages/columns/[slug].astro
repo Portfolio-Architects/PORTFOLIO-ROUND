@@ -198,7 +198,15 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 60
 
       {safeCoverImageUrl && (
         <figure class="overflow-hidden rounded-xl border border-[var(--border-hairline)]">
-          <img src={safeCoverImageUrl} alt={column.title} class="w-full object-cover" />
+          <img
+            src={safeCoverImageUrl}
+            alt={column.title}
+            width="1200"
+            height="675"
+            fetchpriority="high"
+            decoding="async"
+            class="aspect-[16/9] w-full object-cover"
+          />
         </figure>
       )}
 

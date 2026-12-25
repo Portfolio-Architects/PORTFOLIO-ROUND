@@ -348,4 +348,15 @@ describe('workspace hooks, skills, and incident log contracts', () => {
       expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'incidents', name))).toBe(true);
     }
   });
+
+  it('tracks .githooks/pre-commit and .githooks/pre-push as executable hooks on POSIX systems', () => {
+    for (const hookName of ['pre-commit', 'pre-push']) {
+      const hookPath = path.join(REPO_ROOT, '.githooks', hookName);
+      expect(fs.existsSync(hookPath), `${hookName} exists`).toBe(true);
+      if (process.platform !== 'win32') {
+        const mode = fs.statSync(hookPath).mode;
+        expect(mode & 0o111, `${hookName} must have +x executable bit`).not.toBe(0);
+      }
+    }
+  });
 });

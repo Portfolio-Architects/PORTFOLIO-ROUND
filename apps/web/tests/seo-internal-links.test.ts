@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { APIContext } from 'astro';
+import {
+  initBriefingBridgeTracking,
+  initReadingProgressBar,
+} from '../src/lib/article-reading-ux.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchListedCompanyDetail, fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
 import { fetchPublishedColumnBySlug } from '../src/lib/queries/columns.js';
@@ -13,6 +17,7 @@ import {
   fetchToolFaqGroupsForHub,
 } from '../src/lib/queries/tools.js';
 import {
+  buildSerpMetaDescription,
   classifyToolFaqBucket,
   getInteractiveHubCard,
   groupToolFaqBriefings,
@@ -24,6 +29,7 @@ import {
   type InteractiveHubId,
   type LinkableBriefingCandidate,
 } from '../src/lib/seo/internal-links.js';
+import { rankRecoveryBriefingsForMissingPath } from '../src/lib/seo/not-found-recovery.js';
 import {
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
@@ -1187,5 +1193,417 @@ describe('Phase 0 crawler endpoints (/sitemap.xml <lastmod> & /rss.xml determini
     } finally {
       db.close();
     }
+  });
+
+  it('prioritizes curated BRIEFING_HUB_PRESETS hubs, balances dividend-tax on /tools, backfills single-sector industry briefings, and formats sentence-boundary SERP meta descriptions', () => {
+    // 1. Curated preset hubs win over keyword noise (pension-isa-us-dividend-foreign-tax-credit-2026 keeps BOTH tax-saving-accounts & dividend-tax)
+    const pensionForeignTax: LinkableBriefingCandidate = {
+      id: 'pft-1',
+      slug: 'pension-isa-us-dividend-foreign-tax-credit-2026',
+      title: '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까',
+      summary: '복리 저축과 월급 자산 배분, 은퇴 노후 연금저축 ISA 비교',
+      bodyMarkdown: '복리 저축 월급 폭락장 자산 배분 연금저축 중개형 ISA 미국 배당 ETF 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      marketScope: 'KR',
+      publishedAt: '2026-12-15T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(pensionForeignTax, 2).map((h) => h.id)).toEqual([
+      'tax-saving-accounts',
+      'dividend-tax',
+    ]);
+
+    // 2. Fallback order includes dividend-tax ahead of investor-life
+    const zeroHitArticle: LinkableBriefingCandidate = {
+      slug: 'neutral-semiconductor-note',
+      title: '반도체 패키징 증설 점검',
+      sectorCode: 'semiconductor_ai',
+      marketScope: 'US',
+      publishedAt: '2026-12-20T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(zeroHitArticle, 3).map((h) => h.id)).toEqual([
+      'us-stock-tax',
+      'tax-saving-accounts',
+      'dividend-tax',
+    ]);
+
+    // 3. rankBriefingsForToolsHub includes primary dividend-tax guides alongside us-stock-tax & tax-saving-accounts
+    const toolsPool: LinkableBriefingCandidate[] = [
+      { slug: 'tax-guide-1', title: '해외주식 양도소득세 손익통산 250만 원', sectorCode: 'other', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'isa-guide-1', title: '연금저축 600만 원과 중개형 ISA 비교', sectorCode: 'other', publishedAt: '2026-12-20T00:00:00Z' },
+      { slug: 'div-guide-1', title: '미국주식 배당금 2,000만 원 금융소득종합과세와 건보료 피부양자', sectorCode: 'other', publishedAt: '2026-12-20T00:00:00Z' },
+    ];
+    expect(rankBriefingsForToolsHub(toolsPool, 3).map((i) => i.slug)).toEqual([
+      'tax-guide-1',
+      'isa-guide-1',
+      'div-guide-1',
+    ]);
+
+    // 4. Single-sector industry briefing (e.g. semco-apple-mlcc in materials_industrial) backfills same-topic then recent industry briefings, never tools_faq
+    const industryPool: LinkableBriefingCandidate[] = [
+      {
+        id: 'semco',
+        slug: 'semco-apple-mlcc-price-negotiation',
+        title: '삼성전기, 애플 MLCC 단가 인하 요구 거절',
+        sectorCode: 'materials_industrial',
+        editorialTrack: 'industry',
+        publishedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'power',
+        slug: 'power-grid-transformer',
+        title: '변압기 수주와 전력망 증설',
+        sectorCode: 'power_energy',
+        editorialTrack: 'industry',
+        publishedAt: '2026-12-10T00:00:00Z',
+      },
+      {
+        id: 'nvda',
+        slug: 'nvidia-per-13',
+        title: '엔비디아 PER 13배 점검',
+        sectorCode: 'semiconductor_ai',
+        editorialTrack: 'industry',
+        publishedAt: '2026-12-18T00:00:00Z',
+      },
+      {
+        id: 'faq-leak',
+        slug: 'us-stock-tax-deadline',
+        title: '미국주식 양도세 매도 마감',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-23T00:00:00Z',
+      },
+    ];
+    const semcoRelated = rankRelatedBriefingsForArticle(industryPool[0]!, industryPool, 4);
+    // power_energy shares the 'industry' research topic with materials_industrial, so it ranks before newer semiconductor_ai
+    expect(semcoRelated.map((r) => r.slug)).toEqual(['power-grid-transformer', 'nvidia-per-13']);
+    expect(semcoRelated.some((r) => r.slug === 'us-stock-tax-deadline')).toBe(false);
+
+    // 5. buildSerpMetaDescription prefers sentence boundary, protects decimals, and handles long single-sentence & unsafe text
+    const twoSentences =
+      '2025년 선환급 폐지 이후 미국 배당에 이중과세 논란이 컸던 절세계좌가 2026년 7월 연금계좌 크레딧 상계 시행으로 한 번 더 바뀌었다. 재투자 단계와 인출 단계에서 실제로 달라지는 세금을 숫자로 따져봤다.';
+    const serpCut = buildSerpMetaDescription(twoSentences, 105);
+    expect(serpCut.length).toBeLessThanOrEqual(105);
+    expect(serpCut.endsWith('바뀌었다.')).toBe(true);
+
+    const decimalText =
+      '삼성전자와 SK하이닉스의 분기 영업이익률이 13.5%에서 24.8%로 뛰는 구간에서 설비투자 부담과 현금흐름 변화를 함께 점검하면 수급 방향이 선명해진다.';
+    const decimalCut = buildSerpMetaDescription(decimalText, 80);
+    expect(decimalCut.length).toBeLessThanOrEqual(80);
+    expect(decimalCut).not.toMatch(/13\.$/);
+    expect(decimalCut.endsWith('…')).toBe(true);
+
+    expect(buildSerpMetaDescription('짧은 요약입니다.', 105)).toBe('짧은 요약입니다.');
+    expect(buildSerpMetaDescription('정상\uD800요약\u0007문장', 105)).toBe('정상요약 문장');
+    expect(buildSerpMetaDescription(null as unknown as string)).toBe('');
+  });
+});
+
+describe('Briefing organic read-depth & bridge click telemetry', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('fires briefing_read_depth (50/90 once) and briefing_bridge_click (tool/related/followup)', () => {
+    const gtagCalls: Array<unknown[]> = [];
+    const winListeners = new Map<string, Set<EventListener>>();
+    const docListeners = new Map<string, Set<EventListener>>();
+    const add = (m: Map<string, Set<EventListener>>, t: string, fn: EventListener) => {
+      if (!m.has(t)) m.set(t, new Set());
+      m.get(t)!.add(fn);
+    };
+    const del = (m: Map<string, Set<EventListener>>, t: string, fn: EventListener) => {
+      m.get(t)?.delete(fn);
+    };
+
+    const fillEl = { style: { transform: '' }, dataset: {} as Record<string, string> };
+    const bodyEl = {
+      dataset: { briefingSlug: 'pension-isa-2026', briefingTrack: 'tools_faq' },
+      offsetHeight: 2000,
+      getBoundingClientRect: () => ({ top: 200 - (winObj.scrollY as number) }),
+    };
+
+    const rafQueue: FrameRequestCallback[] = [];
+    const flushRaf = () => {
+      while (rafQueue.length > 0) {
+        const cb = rafQueue.shift()!;
+        cb(0);
+      }
+    };
+
+    const winObj: Record<string, unknown> = {
+      location: { hostname: 'roundfolio.net' },
+      navigator: { webdriver: false },
+      localStorage: { getItem: () => null },
+      gtag: (...args: unknown[]) => gtagCalls.push(args),
+      innerHeight: 1000,
+      scrollY: 0,
+      requestAnimationFrame: (cb: FrameRequestCallback) => {
+        rafQueue.push(cb);
+        return rafQueue.length;
+      },
+      cancelAnimationFrame: () => {},
+      addEventListener: (t: string, fn: EventListener) => add(winListeners, t, fn),
+      removeEventListener: (t: string, fn: EventListener) => del(winListeners, t, fn),
+    };
+    const docObj = {
+      getElementById: (id: string) => (id === 'reading-progress-fill' ? fillEl : null),
+      querySelector: (sel: string) => (sel === '[data-article-body]' ? bodyEl : null),
+      addEventListener: (t: string, fn: EventListener) => add(docListeners, t, fn),
+      removeEventListener: (t: string, fn: EventListener) => del(docListeners, t, fn),
+    };
+
+    vi.stubGlobal('window', winObj);
+    vi.stubGlobal('document', docObj);
+
+    initReadingProgressBar();
+    initBriefingBridgeTracking();
+
+    // Scroll to ~60%, then ~95%, then ~98% (each depth fires once)
+    winObj.scrollY = 850;
+    for (const fn of winListeners.get('scroll') ?? []) fn({} as Event);
+    flushRaf();
+    winObj.scrollY = 1450;
+    for (const fn of winListeners.get('scroll') ?? []) fn({} as Event);
+    flushRaf();
+    winObj.scrollY = 1500;
+    for (const fn of winListeners.get('scroll') ?? []) fn({} as Event);
+    flushRaf();
+
+    // Click tool bridge, related report, and followup briefing links
+    const dispatchAnchor = (opts: { href: string; isTool?: boolean; inRelated?: boolean; inFollowup?: boolean }) => {
+      const anchor = {
+        getAttribute: (k: string) => (k === 'href' ? opts.href : null),
+        matches: (sel: string) => Boolean(opts.isTool && sel.includes('data-briefing-bridge-tool')),
+        closest: (sel: string) => {
+          if (sel === 'a[href]') return anchor;
+          if (sel === '#related-reports' && opts.inRelated) return {};
+          if (sel === '#followup-logs' && opts.inFollowup) return {};
+          return null;
+        },
+      };
+      for (const fn of docListeners.get('click') ?? []) {
+        fn({ target: anchor, defaultPrevented: false } as unknown as Event);
+      }
+    };
+
+    dispatchAnchor({ href: '/tools/dividend-tax?kr=600&us=1600', isTool: true });
+    dispatchAnchor({ href: '/briefings/next-note', inRelated: true });
+    dispatchAnchor({ href: '/briefings/followup-note', inFollowup: true });
+
+    // In-body [data-article-body] links to /tools, /investor-life, and /briefings/ also fire bridge clicks
+    const dispatchInBodyAnchor = (href: string) => {
+      const anchor = {
+        getAttribute: (k: string) => (k === 'href' ? href : null),
+        matches: () => false,
+        closest: (sel: string) => {
+          if (sel === 'a[href]') return anchor;
+          if (sel === '[data-article-body]') return bodyEl;
+          return null;
+        },
+      };
+      for (const fn of docListeners.get('click') ?? []) {
+        fn({ target: anchor, defaultPrevented: false } as unknown as Event);
+      }
+    };
+    dispatchInBodyAnchor('/investor-life');
+    dispatchInBodyAnchor('/briefings/inline-sibling');
+
+    expect(gtagCalls).toEqual([
+      ['event', 'briefing_read_depth', { slug: 'pension-isa-2026', depth_pct: 50, track: 'tools_faq' }],
+      ['event', 'briefing_read_depth', { slug: 'pension-isa-2026', depth_pct: 90, track: 'tools_faq' }],
+      ['event', 'briefing_bridge_click', { slug: 'pension-isa-2026', target_type: 'tool', target_href: '/tools/dividend-tax' }],
+      ['event', 'briefing_bridge_click', { slug: 'pension-isa-2026', target_type: 'related', target_href: '/briefings/next-note' }],
+      ['event', 'briefing_bridge_click', { slug: 'pension-isa-2026', target_type: 'followup', target_href: '/briefings/followup-note' }],
+      ['event', 'briefing_bridge_click', { slug: 'pension-isa-2026', target_type: 'tool', target_href: '/investor-life' }],
+      ['event', 'briefing_bridge_click', { slug: 'pension-isa-2026', target_type: 'related', target_href: '/briefings/inline-sibling' }],
+    ]);
+  });
+});
+
+describe('Cycle 2 topic-cluster linking, keyword hygiene, calculator FAQ ranking & smart 404 recovery', () => {
+  it('restores investor-life as #1 hub for all 4 C-axis briefings and fixes dividend-tax & AI hardware keyword bleeding', () => {
+    const cAxisBriefings: LinkableBriefingCandidate[] = [
+      {
+        slug: 'korea-household-net-worth-2026-mean-vs-median',
+        title: '2026년 한국 가구 순자산 평균 5억인데 중앙값은 2.4억, 왜 절반일까',
+        summary: '가계금융복지조사 연령대별 순자산과 은퇴 준비',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T08:30:00Z',
+      },
+      {
+        slug: 'korea-retirement-living-cost-354m-pension-gap-2026',
+        title: '은퇴 부부 생활비 월 354만 원, 국민연금 평균 68만 원으로 버틸까',
+        summary: '적정생활비와 국민연금 부족분 역산',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T08:50:00Z',
+      },
+      {
+        slug: 'national-pension-2026-reform-early-vs-deferred-breakeven',
+        title: '국민연금 5년 일찍 받으면 30% 감액, 몇 살 넘어야 연기수령이 이득일까',
+        summary: '조기수령과 연기수령 손익분기 나이',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T10:00:00Z',
+      },
+      {
+        slug: 'trinity-4-percent-rule-sequence-risk-cash-bucket',
+        title: '은퇴 자금 4% 룰, 초반 폭락장 맞으면 몇 년 먼저 바닥날까',
+        summary: '시퀀스 리스크와 현금 버킷 전략',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T10:20:00Z',
+      },
+    ];
+    for (const item of cAxisBriefings) {
+      const hubs = selectContextualHubsForBriefing(item, 2);
+      expect(hubs[0]?.id, item.slug).toBe('investor-life');
+    }
+
+    // Dividend + NHIS article must prioritize dividend-tax ahead of us-stock-tax
+    const dividendNhis: LinkableBriefingCandidate = {
+      slug: 'us-stock-dividend-vs-capital-gain-health-insurance',
+      title: '미국주식 배당 1,000만 원 넘으면 건강보험료 피부양자 탈락할까',
+      summary: '해외주식 양도차익은 0원이고 배당금은 건보료 피부양자와 금융소득종합과세에 합산된다.',
+      bodyMarkdown: '양도소득세 250만 원 손익통산 부양가족 건보료 건강보험료 피부양자 금융소득종합과세 배당금',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-20T09:50:00Z',
+    };
+    expect(selectContextualHubsForBriefing(dividendNhis, 2).map((h) => h.id)).toEqual([
+      'dividend-tax',
+      'us-stock-tax',
+    ]);
+
+    // Hardware aging ("노후화") must not trigger investor-life on AI CapEx semiconductor research
+    const aiCapex: LinkableBriefingCandidate = {
+      slug: 'big-tech-ai-capex-fcf-negative-chip-demand',
+      title: '빅테크 4사 중 3곳 현금흐름 마이너스, 엔비디아 AI 칩 수요는 버틸까',
+      bodyMarkdown: '광케이블은 20년 쓰지만 AI 칩은 2~3년 만에 노후화된다.',
+      sectorCode: 'semiconductor_ai',
+      editorialTrack: 'industry',
+      marketScope: 'US',
+      publishedAt: '2026-12-23T00:00:00Z',
+    };
+    expect(scoreBriefingForHub(aiCapex, 'investor-life')).toBe(0);
+    expect(selectContextualHubsForBriefing(aiCapex, 2).map((h) => h.id)).toEqual([
+      'us-stock-tax',
+      'tax-saving-accounts',
+    ]);
+  });
+
+  it('cross-links dividend/NHIS sibling cluster and ranks calculator FAQ shelves by relevance', async () => {
+    const pool: LinkableBriefingCandidate[] = [
+      {
+        slug: 'us-stock-dividend-vs-capital-gain-health-insurance',
+        title: '미국주식 배당 1,000만 원 넘으면 건강보험료 피부양자 탈락할까',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T09:50:00Z',
+      },
+      {
+        slug: 'pension-isa-us-dividend-foreign-tax-credit-2026',
+        title: '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T08:20:00Z',
+      },
+      {
+        slug: 'national-pension-2026-reform-early-vs-deferred-breakeven',
+        title: '국민연금 5년 일찍 받으면 30% 감액, 몇 살 넘어야 연기수령이 이득일까',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T10:00:00Z',
+      },
+      {
+        slug: 'us-stock-dependent-1m-deduction-minor-gift',
+        title: '자녀 해외주식 수익 150만 원, 양도세는 0원인데 연말정산은 탈락?',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T08:00:00Z',
+      },
+      {
+        slug: 'us-stock-tax-fifo-vs-moving-average-brokers',
+        title: '같은 미국주식 팔았는데 세금이 다르다? 선입선출과 이동평균 차이',
+        sectorCode: 'other',
+        editorialTrack: 'tools_faq',
+        publishedAt: '2026-12-20T08:40:00Z',
+      },
+    ];
+    const rel = rankRelatedBriefingsForArticle(pool[0]!, pool, 3).map((r) => r.slug);
+    expect(rel).toEqual([
+      'national-pension-2026-reform-early-vs-deferred-breakeven',
+      'pension-isa-us-dividend-foreign-tax-credit-2026',
+      'us-stock-dependent-1m-deduction-minor-gift',
+    ]);
+
+    const db = createSeededTestD1();
+    try {
+      await db
+        .prepare(`
+          INSERT INTO briefings (
+            id, slug, status, title, sector_code, editorial_track, signal_type, market_scope,
+            source_name, source_url, source_fact_summary,
+            surface_news, hidden_mechanism, second_order_impact, counter_scenario,
+            non_obvious_score, summary, body_markdown, thesis_status, published_at
+          ) VALUES
+            ('brf-c2-div', 'us-stock-dividend-vs-capital-gain-health-insurance', 'published', '미국주식 배당 1,000만 원 넘으면 건강보험료 피부양자 탈락할까', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '금융소득종합과세와 건보료 피부양자 기준', '배당금 건강보험료 건보료 피부양자', 'none', '2026-12-18T00:00:00Z'),
+            ('brf-c2-ret', 'korea-household-net-worth-2026-mean-vs-median', 'published', '2026년 한국 가구 순자산 평균 5억인데 중앙값은 2.4억', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '가계금융복지조사 순자산', '순자산 중앙값 은퇴', 'none', '2026-12-23T00:00:00Z'),
+            ('brf-c2-pft', 'pension-isa-us-dividend-foreign-tax-credit-2026', 'published', '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까', 'other', 'tools_faq', 'regulation_policy', 'KR', '', '', '', '', '', '', '', 4, '연금저축과 ISA 외국납부세액', '연금저축 중개형 ISA 배당금', 'none', '2026-12-19T00:00:00Z')
+        `)
+        .run();
+
+      const divFaqs = await fetchToolFaqBriefingsForCalculator(db, 'dividend-retirement', 6);
+      expect(divFaqs[0]?.slug).toBe('us-stock-dividend-vs-capital-gain-health-insurance');
+      expect(divFaqs.map((b) => b.slug)).toContain('pension-isa-us-dividend-foreign-tax-credit-2026');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('matches retired D-track 404 slugs to live industry notes and retired tax slugs to tax FAQs + hub', () => {
+    const liveCandidates = [
+      { slug: 'year-end-pension-irp-deposit-deadline-isa-carryover', title: '12월 31일 밤에 넣은 IRP는 세액공제 탈락? 연금저축 ISA 막차 마감 시간', sectorCode: 'other' as const, editorialTrack: 'tools_faq' as const, publishedAt: '2026-12-23' },
+      { slug: 'us-stock-tax-year-end-2026-sell-deadline-t1', title: '2026 미국주식 양도세 매도 마감, 12월 30일 오전 지나면 내년 세금', sectorCode: 'other' as const, editorialTrack: 'tools_faq' as const, publishedAt: '2026-12-22' },
+      { slug: 'nvidia-halved-per-13-fcf-20-overreaction-or-peak', title: '엔비디아 주가 반토막.. PER 13배, 과잉반응? 정점 신호?', sectorCode: 'semiconductor_ai' as const, editorialTrack: 'industry' as const, publishedAt: '2026-12-22' },
+      { slug: 'big-tech-ai-capex-fcf-negative-chip-demand', title: '빅테크 4사 중 3곳 현금흐름 마이너스, 엔비디아 AI 칩 수요는 버틸까', sectorCode: 'semiconductor_ai' as const, editorialTrack: 'industry' as const, publishedAt: '2026-12-21' },
+      { slug: 'semco-apple-mlcc-price-negotiation', title: '삼성전기, 애플 MLCC 단가 인하 요구 거절', sectorCode: 'materials_industrial' as const, editorialTrack: 'industry' as const, publishedAt: '2026-12-19' },
+      { slug: 'krw-jpy-820-travel-vs-hyundai', title: '엔화 820원, 여행주 웃는데 현대차는 부담?', sectorCode: 'macro_shift' as const, editorialTrack: 'industry' as const, publishedAt: '2026-12-20' },
+    ];
+
+    const foundry = rankRecoveryBriefingsForMissingPath(
+      'tsmc-asml-samsung-foundry-high-na-euv-gap',
+      liveCandidates,
+      4,
+    );
+    expect(foundry.matchedByTopic).toBe(true);
+    expect(foundry.briefings.slice(0, 3).map((b) => b.slug)).toEqual(
+      expect.arrayContaining([
+        'nvidia-halved-per-13-fcf-20-overreaction-or-peak',
+        'big-tech-ai-capex-fcf-negative-chip-demand',
+        'semco-apple-mlcc-price-negotiation',
+      ]),
+    );
+    expect(foundry.briefings.slice(0, 3).every((b) => b.editorialTrack === 'industry')).toBe(true);
+
+    const hyundaiEv = rankRecoveryBriefingsForMissingPath(
+      'ev-slowdown-lges-ess-hyundai-toyota-hybrid',
+      liveCandidates,
+      4,
+    );
+    expect(hyundaiEv.matchedByTopic).toBe(true);
+    expect(hyundaiEv.briefings[0]?.slug).toBe('krw-jpy-820-travel-vs-hyundai');
+
+    const taxMissing = rankRecoveryBriefingsForMissingPath('/briefings/missing-isa-irp-tax', liveCandidates, 4);
+    expect(taxMissing.matchedByTopic).toBe(true);
+    expect(taxMissing.recommendedHub?.id).toBe('tax-saving-accounts');
+    expect(taxMissing.briefings[0]?.slug).toBe('year-end-pension-irp-deposit-deadline-isa-carryover');
+
+    const unknown = rankRecoveryBriefingsForMissingPath('/totally-random-zzz-xyz', liveCandidates, 4);
+    expect(unknown.matchedByTopic).toBe(false);
+    expect(unknown.briefings).toHaveLength(4);
+    expect(unknown.briefings[0]?.slug).toBe('year-end-pension-irp-deposit-deadline-isa-carryover');
   });
 });

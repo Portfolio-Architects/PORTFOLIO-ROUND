@@ -24,9 +24,10 @@ import { parseTaxSavingAccountsPresetQuery } from '../../lib/tools/tool-deeplink
 
 const db = getDbFromLocals(Astro.locals);
 const initialSharedBenchmark = parseTaxSavingAccountsShare(Astro.url.searchParams);
-const initialPreset = initialSharedBenchmark
-  ? null
-  : parseTaxSavingAccountsPresetQuery(Astro.url.searchParams);
+const initialPreset =
+  initialSharedBenchmark || Astro.url.searchParams.get('sh') === '1'
+    ? null
+    : parseTaxSavingAccountsPresetQuery(Astro.url.searchParams);
 const [{ texts, sectors }, initialRankingsByBand, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchToolRankingSnapshotsByBands(db, 'tax-saving-accounts', [
@@ -81,7 +82,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 연금저축 ISA 비교 계산기'}
   jsonLd={jsonLd}
 >
-  <div class="mx-auto w-full max-w-[1080px] space-y-10">
+  <div data-tool-page-id="tax-saving-accounts" class="mx-auto w-full max-w-[1080px] space-y-10">
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
       <TaxSavingAccountsCalculator
@@ -93,11 +94,36 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       />
     </section>
 
+    <nav
+      aria-label="이 페이지 바로가기"
+      data-testid="tool-section-jump"
+      class="-mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+    >
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <a href="#tool-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          계좌별 세금 비교표
+        </a>
+        <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          자주 묻는 질문
+        </a>
+        <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          다른 계산기
+        </a>
+        {relatedBriefings.length > 0 && (
+          <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
+            상세 FAQ <span class="font-mono-num">{relatedBriefings.length}</span>편
+          </a>
+        )}
+      </div>
+      <span class="text-[11px] text-[var(--ink-muted)]">2026년 세법 기준</span>
+    </nav>
+
     <!-- Tier 2: Built-in 1,500+ Char Practical Guide, Table & FAQ -->
     <section
+      id="tool-guide"
       data-testid="tool-guide-section"
       aria-label="절세계좌 비교 실전 가이드"
-      class="border-t border-[var(--border-hairline)] pt-9"
+      class="round-deferred-section--tall pt-2"
     >
       <div class="mx-auto max-w-[74ch]">
         <div class="editorial-prose" set:html={part1.html} />
@@ -108,6 +134,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
         <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
         <section
+          id="tool-faq"
           aria-label="자주 묻는 질문"
           class="mt-10 border-t border-[var(--border-hairline)] pt-8"
         >
@@ -115,8 +142,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             자주 묻는 질문
           </h2>
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-            {TAX_SAVING_ACCOUNTS_GUIDE.faqs.map((faq) => (
-              <details class="group py-4">
+            {TAX_SAVING_ACCOUNTS_GUIDE.faqs.map((faq, idx) => (
+              <details open={idx < 2} class="group py-4">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                   <span class="break-keep">{faq.question}</span>
                   <span
@@ -140,13 +167,14 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
     <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
     <section
+      id="tool-next-tools"
       aria-label="다음 계산기 및 관련 리서치 노트"
-      class="border-t border-[var(--border-hairline)] pt-9"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-9"
     >
       <ToolCompletionStrip variant="next" currentToolId="tax-saving-accounts" />
 
       {relatedBriefings.length > 0 && (
-        <div class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
+        <div id="tool-related-faq" class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               이 계산기와 함께 보는 상세 FAQ
@@ -164,6 +192,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               return (
                 <a
                   href={`/briefings/${encodeURIComponent(item.slug)}`}
+                  data-tool-briefing-target="faq_briefing"
                   class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
                 >
                   <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">

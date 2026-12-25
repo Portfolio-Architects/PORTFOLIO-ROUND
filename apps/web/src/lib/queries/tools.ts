@@ -1,14 +1,17 @@
 import { sha256Hex } from '../auth.js';
 import type { DbClient } from '../db.js';
 import {
+  getInteractiveHubCard,
   groupToolFaqBriefings,
   rankBriefingsForHub,
   rankBriefingsForToolsHub,
+  scoreBriefingForHub,
   TOOL_FAQ_BUCKETS,
   type InteractiveHubId,
   type ToolFaqBucketId,
   type ToolFaqGroup,
 } from '../seo/internal-links.js';
+import { resolveBriefingHubDeepLink } from '../tools/tool-deeplink-presets.js';
 import {
   buildBaselineRankingSnapshot,
   buildToolRankingSnapshot,
@@ -259,15 +262,46 @@ export async function fetchToolFaqBriefingsForCalculator(
   limit = 8,
 ): Promise<RelatedToolBriefing[]> {
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 8;
+  const targetHub: InteractiveHubId =
+    bucketId === 'dividend-retirement' ? 'dividend-tax' : bucketId;
   try {
     const candidates = await fetchPublishedHubBriefingCandidates(db);
-    const group = groupToolFaqBriefings(candidates).find((g) => g.bucket.id === bucketId);
-    if (group && group.items.length > 0) {
-      return group.items.slice(0, safeLimit).map(toPublicRelatedHubBriefing);
+    const groups = groupToolFaqBriefings(candidates);
+    const primaryGroup = groups.find((g) => g.bucket.id === bucketId);
+    const primarySlugs = new Set((primaryGroup?.items ?? []).map((item) => item.slug.trim()));
+    const targetHubCard = getInteractiveHubCard(targetHub);
+    const allFaqItems = groups.flatMap((g) => g.items);
+
+    const eligible = allFaqItems
+      .map((item) => {
+        const slug = item.slug.trim();
+        const inPrimaryBucket = primarySlugs.has(slug);
+        const hubScore = scoreBriefingForHub(item, targetHub);
+        const isCuratedForHub =
+          resolveBriefingHubDeepLink(slug, targetHubCard).presetSummary !== null;
+        return {
+          item,
+          inPrimaryBucket,
+          relevanceScore: hubScore + (isCuratedForHub ? 8 : 0),
+          include: inPrimaryBucket || isCuratedForHub || hubScore >= 8,
+        };
+      })
+      .filter((entry) => entry.include);
+
+    if (eligible.length > 0) {
+      eligible.sort((a, b) => {
+        if (a.relevanceScore !== b.relevanceScore) return b.relevanceScore - a.relevanceScore;
+        if (a.inPrimaryBucket !== b.inPrimaryBucket) return a.inPrimaryBucket ? -1 : 1;
+        const aPin = a.item.isPinned ? 1 : 0;
+        const bPin = b.item.isPinned ? 1 : 0;
+        if (aPin !== bPin) return bPin - aPin;
+        const pubCmp = b.item.publishedAt.localeCompare(a.item.publishedAt);
+        return pubCmp !== 0 ? pubCmp : a.item.slug.localeCompare(b.item.slug);
+      });
+      return eligible.slice(0, safeLimit).map((entry) => toPublicRelatedHubBriefing(entry.item));
     }
-    const fallbackHub: InteractiveHubId =
-      bucketId === 'dividend-retirement' ? 'dividend-tax' : bucketId;
-    return rankBriefingsForHub(candidates, fallbackHub, safeLimit).map(toPublicRelatedHubBriefing);
+
+    return rankBriefingsForHub(candidates, targetHub, safeLimit).map(toPublicRelatedHubBriefing);
   } catch {
     return [];
   }

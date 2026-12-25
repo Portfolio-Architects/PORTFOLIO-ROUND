@@ -397,7 +397,7 @@ const RESEARCH_SECTORS = [
 export function buildAllCardSpecs() {
   const cards = [];
 
-  // 1. Base & Hub pages (6)
+  // 1. Base & Hub pages (7)
   cards.push(
     {
       relPath: 'home.png',
@@ -428,8 +428,8 @@ export function buildAllCardSpecs() {
       section: '투자 계산기',
       headerMeta: '2026년 세법 기준',
       eyebrow: '원금 노출 없는 절세 비교',
-      titleHtml: '해외주식 양도세와<br/>절세계좌 세후 비교',
-      subtitle: '손익통산, 분할 익절, 연금저축과 ISA 전략을 숫자로 바로 확인합니다',
+      titleHtml: '해외주식 양도세와 절세계좌<br/>배당 건보료 한 번에 비교',
+      subtitle: '손익통산, 연금저축과 ISA, 금융소득 2,000만 원과 건보료까지 바로 계산합니다',
       accentHex: '#2B5CE6',
       visualHtml: buildOrbitGraphic('#2B5CE6', 'TAX', '절세 계산기'),
       footerLeft: '참고용 지표이며 매매 권유가 아닙니다',

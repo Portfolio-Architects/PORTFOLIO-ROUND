@@ -456,3 +456,58 @@ export function trackToolNextClick(fromToolId: AnalyticsToolId, toToolId: Analyt
     to_tool_id: toToolId,
   });
 }
+
+export type BriefingReadDepthPct = 50 | 90;
+export type BriefingBridgeTargetType = 'tool' | 'related' | 'followup';
+export type ToolBriefingTargetType = 'faq_briefing' | 'investor_life' | 'research';
+
+function sanitizeAnalyticsHref(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      return new URL(trimmed).pathname || '/';
+    } catch {
+      return '';
+    }
+  }
+  const qIdx = trimmed.indexOf('?');
+  return (qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed).trim();
+}
+
+export function trackBriefingReadDepth(params: {
+  slug: string;
+  depthPct: BriefingReadDepthPct;
+  track?: string;
+}): boolean {
+  return trackGa4Event('briefing_read_depth', {
+    slug: params.slug,
+    depth_pct: params.depthPct,
+    track: params.track,
+  });
+}
+
+export function trackBriefingBridgeClick(params: {
+  slug: string;
+  targetType: BriefingBridgeTargetType;
+  targetHref: string;
+}): boolean {
+  return trackGa4Event('briefing_bridge_click', {
+    slug: params.slug,
+    target_type: params.targetType,
+    target_href: sanitizeAnalyticsHref(params.targetHref),
+  });
+}
+
+export function trackToolBriefingClick(params: {
+  toolId: AnalyticsToolId;
+  targetType: ToolBriefingTargetType;
+  targetHref: string;
+}): boolean {
+  return trackGa4Event('tool_briefing_click', {
+    tool_id: params.toolId,
+    target_type: params.targetType,
+    target_href: sanitizeAnalyticsHref(params.targetHref),
+  });
+}

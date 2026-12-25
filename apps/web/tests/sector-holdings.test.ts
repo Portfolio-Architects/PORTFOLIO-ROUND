@@ -9,21 +9,23 @@ import {
 } from '../src/lib/sector-bubble-layout.js';
 import { SECTOR_FLOW_SPECS } from '../src/lib/sector-flow-shared.js';
 import {
-  buildRankedHoldingRows,
-  computeHoldingMarketCapWeight,
   finalizeSectorHoldingsSnapshot,
   findCuratedSectorHoldingByTicker,
+  getSectorHoldingSpecs,
+  sanitizeHoldingPe,
+  SECTOR_HOLDINGS_BY_SECTOR,
+} from '../src/lib/sector-holdings-catalog.js';
+import {
+  buildRankedHoldingRows,
+  computeHoldingMarketCapWeight,
   findHoldingFlowExtremes,
   findHoldingPeExtremes,
   formatBubbleHoldingLabel,
   formatMarketCapDisplay,
   formatMarketCapKrw,
   formatMarketCapUsd,
-  getSectorHoldingSpecs,
   normalizeSectorTicker,
   resolveHoldingBubbleTone,
-  sanitizeHoldingPe,
-  SECTOR_HOLDINGS_BY_SECTOR,
 } from '../src/lib/sector-holdings-shared.js';
 import {
   fetchYahooHoldingQuoteBatch,

@@ -1,15 +1,24 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ComponentType } from 'react';
 import type { CompanyProfile } from '@second-order/shared/client';
 import type { StockChartSnapshot } from '../lib/stock-chart.js';
+import type CompanyProfileEditorModalType from './CompanyProfileEditorModal.tsx';
 import { StockRsiChart } from './StockRsiChart.tsx';
 
-const CompanyProfileEditorModal = lazy(() => import('./CompanyProfileEditorModal.tsx'));
+type CompanyProfileEditorModalProps = Parameters<typeof CompanyProfileEditorModalType>[0];
+
+const CompanyProfileEditorModal = lazy(
+  (): Promise<{ default: ComponentType<CompanyProfileEditorModalProps> }> =>
+    import.meta.env.SSR && import.meta.env.PROD
+      ? Promise.resolve({ default: () => null })
+      : import('./CompanyProfileEditorModal.tsx'),
+);
 
 interface CompanyWorkspaceProps {
   companyId: string;
   tvSymbol: string;
   companyName: string;
   initialSnapshot: StockChartSnapshot | null;
+  ssrTrimmed?: boolean;
   initialProfile: CompanyProfile | null;
   canEdit: boolean;
 }
@@ -26,6 +35,7 @@ export function CompanyWorkspace({
   tvSymbol,
   companyName,
   initialSnapshot,
+  ssrTrimmed = false,
   initialProfile,
   canEdit,
 }: CompanyWorkspaceProps) {
@@ -88,6 +98,7 @@ export function CompanyWorkspace({
           tvSymbol={tvSymbol}
           companyName={companyName}
           initialSnapshot={initialSnapshot}
+          ssrTrimmed={ssrTrimmed}
           hideCompanyIdentity={true}
         />
       </div>

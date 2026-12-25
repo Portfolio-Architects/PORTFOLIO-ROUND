@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { transform as esbuildTransform } from 'esbuild';
 import { investorLifeEventCopyPlugin } from '../../scripts/investor-life-event-copy-plugin.mjs';
 
 /**
@@ -62,6 +63,7 @@ function roundClientChunkCoalescing() {
             clean.includes('vite/preload-helper') ||
             clean.endsWith('/src/lib/analytics-events.ts') ||
             clean.endsWith('/src/lib/clipboard.ts') ||
+            clean.endsWith('/src/lib/share/web-share.ts') ||
             clean.endsWith('/src/lib/share/share-codec-core.ts') ||
             clean.endsWith('/src/lib/tools/format-krw.ts') ||
             clean.endsWith('/src/components/AdSlotInline.tsx') ||
@@ -71,14 +73,13 @@ function roundClientChunkCoalescing() {
           ) {
             return 'react-core';
           }
-          // 2. Strictly lazy editorial share & PNG card renderers (zero investor-life deps, loaded ONLY on Share click)
+          // 2. Editorial PNG card renderers (coalesced with home-dashboard; still ~63 KB << 90 KB cap)
           if (
-            clean.endsWith('/src/lib/share/web-share.ts') ||
             clean.endsWith('/src/lib/tools/share-card-canvas.ts') ||
             clean.endsWith('/src/lib/share/briefing-card-canvas.ts') ||
             clean.endsWith('/src/lib/share/sector-flow-card-canvas.ts')
           ) {
-            return 'share-cards';
+            return 'home-dashboard';
           }
           if (
             clean.endsWith('/src/lib/investor-life/share-card-canvas.ts') ||
@@ -204,7 +205,7 @@ function roundClientChunkCoalescing() {
           ) {
             return 'event-packs';
           }
-          // 5a. Editorial browse islands (/, /research, /connections share top-nav & feed UI; coalescing eliminates 2 fragmented chunks & cuts ~2.1 KiB gzip)
+          // 5. Editorial browse & reading islands (/, /research, /briefings/*, /companies/* share editorial chrome & charts; coalescing eliminates cross-route chunk fragmentation & HTTP waterfalls while staying ~60 KB << 90 KB cap)
           if (
             clean.endsWith('/src/components/HomeDashboard.tsx') ||
             clean.endsWith('/src/components/SignatureDonut.tsx') ||
@@ -214,38 +215,46 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/components/SectorHoldingsBubbles.tsx') ||
             clean.endsWith('/src/components/SectorHoldingsLegend.tsx') ||
             clean.endsWith('/src/components/SectorHoldingsSummary.tsx') ||
+            clean.endsWith('/src/components/CircularBubbleItem.tsx') ||
+            clean.endsWith('/src/components/ProportionLegendList.tsx') ||
+            clean.endsWith('/src/components/SectorBoardStatCells.tsx') ||
+            clean.endsWith('/src/components/PerTermPopover.tsx') ||
             clean.endsWith('/src/components/useSectorHoldingsDrilldown.ts') ||
             clean.endsWith('/src/components/SectorTrendChart.tsx') ||
             clean.endsWith('/src/lib/sector-trend-shared.ts') ||
             clean.endsWith('/src/lib/sector-holdings-shared.ts') ||
             clean.endsWith('/src/components/MarketPulseStrip.tsx') ||
             clean.endsWith('/src/components/ResearchArchive.tsx') ||
-            clean.endsWith('/src/components/ConnectionFlowMap.tsx')
-          ) {
-            return 'home-dashboard';
-          }
-          // 5b. Article reading + stock chart + company workspace (briefing-reading & CompanyWorkspace already statically import stock-chart; eliminates 2 chunks & HTTP waterfall on /briefings/* and /companies/*)
-          if (
+            clean.endsWith('/src/components/ResearchArchiveCard.tsx') ||
+            clean.endsWith('/src/components/ResearchPerspectivesSection.tsx') ||
+            clean.endsWith('/src/components/ResearchCompanyDirectory.tsx') ||
+            clean.endsWith('/src/components/ConnectionFlowMap.tsx') ||
             clean.endsWith('/src/lib/article-reading-ux.ts') ||
+            clean.endsWith('/src/lib/usd-krw-converter.ts') ||
+            clean.endsWith('/src/lib/scenario-comparison.ts') ||
+            clean.endsWith('/src/lib/stock-rsi-geometry.ts') ||
             clean.endsWith('/src/components/BriefingInlineEditor.tsx') ||
             clean.endsWith('/src/components/ScenarioFlipCard.tsx') ||
             clean.endsWith('/src/lib/stock-chart-client-cache.ts') ||
             clean.endsWith('/src/components/StockRsiChart.tsx') ||
             clean.endsWith('/src/components/CompanyWorkspace.tsx')
           ) {
-            return 'briefing-reading';
+            return 'home-dashboard';
           }
-          // 6. Calculator suite chunk (/tools/us-stock-tax & /tools/tax-saving-accounts + shared result shell)
+          // 6. Calculator suite chunk (/tools/us-stock-tax, /tools/tax-saving-accounts, /tools/dividend-tax + shared result shell)
           if (
             clean.includes('/src/components/tools/UsStock') ||
             clean.includes('/src/components/tools/TaxSaving') ||
+            clean.includes('/src/components/tools/DividendTax') ||
             clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedUi.tsx') ||
             clean.endsWith('/src/lib/tools/us-stock-tax.ts') ||
             clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts') ||
             clean.endsWith('/src/lib/tools/tax-saving-accounts.ts') ||
+            clean.endsWith('/src/lib/tools/dividend-tax.ts') ||
             clean.endsWith('/src/lib/tools/numeric-input.ts') ||
+            clean.endsWith('/src/lib/tools/tool-client-helpers.ts') ||
             clean.endsWith('/src/lib/tools/ranking-stats.ts') ||
             clean.endsWith('/src/lib/tools/tool-progress.ts')
           ) {
@@ -259,13 +268,15 @@ function roundClientChunkCoalescing() {
 }
 
 /**
- * Coalesces strictly co-loaded market/sector server helper chunks in the
- * Cloudflare Worker SSR build to avoid cross-chunk gzip fragmentation.
+ * Coalesces non-React SSR server library & data modules into a single acyclic Worker
+ * chunk and applies whitespace+syntax-only minification (preserving all identifier names
+ * for clean Cloudflare Worker stack traces) to eliminate unminified SSR overhead.
  */
 function roundWorkerChunkCoalescing() {
   let isSsrBuild = false;
   return {
     name: 'round-worker-chunk-coalescing',
+    enforce: 'post',
     configResolved(config) {
       isSsrBuild = Boolean(config.build?.ssr);
     },
@@ -281,19 +292,44 @@ function roundWorkerChunkCoalescing() {
             const prev = prevManualChunks(id, meta);
             if (prev) return prev;
           }
-          const clean = id.replace(/\\/g, '/');
+          const clean = id.split('?')[0].replace(/\\/g, '/');
           if (
-            clean.includes('/src/lib/sector-') ||
-            clean.endsWith('/src/lib/yahoo-session.ts') ||
-            clean.endsWith('/src/lib/market-pulse.ts') ||
-            clean.endsWith('/src/lib/bounded-fetch.ts') ||
-            clean.endsWith('/src/lib/stock-chart.ts')
+            clean.includes('/src/lib/investor-life/') ||
+            clean.includes('/src/data/investor-life/')
+          ) {
+            return undefined;
+          }
+          if (
+            clean.includes('/src/lib/') ||
+            clean.includes('/src/data/tools/')
           ) {
             return 'market-sector-server';
           }
           return undefined;
         },
       };
+    },
+    async generateBundle(_options, bundle) {
+      if (!isSsrBuild && (!this.environment || this.environment.name === 'client')) {
+        return;
+      }
+      await Promise.all(
+        Object.values(bundle).map(async (item) => {
+          if (item.type !== 'chunk' || !/\.(?:m?js|cjs)$/.test(item.fileName)) {
+            return;
+          }
+          const res = await esbuildTransform(item.code, {
+            loader: 'js',
+            minifyWhitespace: true,
+            minifySyntax: true,
+            minifyIdentifiers: false,
+            legalComments: 'none',
+            target: 'es2022',
+            format: 'esm',
+          });
+          item.code = res.code;
+        }),
+      );
     },
   };
 }
@@ -314,6 +350,9 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
+    esbuild: {
+      legalComments: 'none',
+    },
     build: {
       target: 'es2022',
     },

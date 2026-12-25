@@ -366,6 +366,45 @@ describe('google remote analytics (GA4 + Search Console)', () => {
             ],
           });
         }
+        if (dims.includes('sessionSource') && dims.includes('sessionMedium')) {
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [
+                  { value: 'Organic Search' },
+                  { value: 'naver' },
+                  { value: 'organic' },
+                ],
+                metricValues: [{ value: '50' }, { value: '42' }, { value: '38' }, { value: '4100' }],
+              },
+              {
+                dimensionValues: [{ value: 'Referral' }, { value: 'm.blog.naver.com' }, { value: 'referral' }],
+                metricValues: [{ value: '12' }, { value: '10' }, { value: '9' }, { value: '980' }],
+              },
+            ],
+          });
+        }
+        if (dims.includes('pageReferrer') && isKorea) {
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [{ value: '' }, { value: '/' }],
+                metricValues: [{ value: '10' }, { value: '8' }, { value: '5' }, { value: '120' }],
+              },
+              {
+                dimensionValues: [{ value: 'https://roundfolio.net/' }, { value: '/tools/us-stock-tax' }],
+                metricValues: [{ value: '15' }, { value: '12' }, { value: '11' }, { value: '1500' }],
+              },
+              {
+                dimensionValues: [
+                  { value: 'https://search.naver.com/search.naver?query=test' },
+                  { value: '/tools/us-stock-tax' },
+                ],
+                metricValues: [{ value: '22' }, { value: '20' }, { value: '18' }, { value: '2300' }],
+              },
+            ],
+          });
+        }
         if (dims.length === 1 && dims[0] === 'eventName') {
           return makeJsonResponse({
             rows: [
@@ -376,6 +415,18 @@ describe('google remote analytics (GA4 + Search Console)', () => {
               {
                 dimensionValues: [{ value: 'life_play_start' }],
                 metricValues: [{ value: '74' }, { value: '51' }],
+              },
+              {
+                dimensionValues: [{ value: 'briefing_read_depth' }],
+                metricValues: [{ value: '31' }, { value: '24' }],
+              },
+              {
+                dimensionValues: [{ value: 'briefing_bridge_click' }],
+                metricValues: [{ value: '14' }, { value: '11' }],
+              },
+              {
+                dimensionValues: [{ value: 'tool_briefing_click' }],
+                metricValues: [{ value: '9' }, { value: '7' }],
               },
               {
                 dimensionValues: [{ value: 'share_landing' }],
@@ -454,8 +505,27 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(summary.countries[0]).toMatchObject({ country: 'South Korea', sessions: 100, engagedSessions: 95 });
     expect(summary.daily[0]?.date).toBe('2026-12-15');
     expect(summary.topPages[0]?.pagePath).toBe('/investor-life');
+    expect(summary.sources?.[0]).toMatchObject({
+      channel: 'Organic Search',
+      source: 'naver',
+      medium: 'organic',
+      sessions: 50,
+    });
+    expect(summary.koreaReferrers).toHaveLength(2);
+    expect(summary.koreaReferrers?.[0]).toMatchObject({
+      referrerType: 'external',
+      landingPage: '/tools/us-stock-tax',
+      sessions: 22,
+    });
+    expect(summary.koreaReferrers?.[1]).toMatchObject({
+      referrerType: 'internal',
+      pageReferrer: 'https://roundfolio.net/',
+    });
     expect(summary.roundCustomEvents.map((e) => e.eventName)).toEqual([
       'life_play_start',
+      'briefing_read_depth',
+      'briefing_bridge_click',
+      'tool_briefing_click',
       'share_landing',
     ]);
   });
@@ -1711,5 +1781,158 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(renderedPageLines).toHaveLength(10);
     expect(human).toContain('/briefings/post-10:');
     expect(human).not.toContain('/briefings/post-11:');
+  });
+
+  it('collects GSC query x page and device breakdowns and formats Korean GA4 referrers in CLI report', async () => {
+    const gsc = await collectRoundGscSummary({
+      accessToken: 'tok-ok',
+      siteUrl: 'sc-domain:roundfolio.net',
+      days: 28,
+      now: new Date('2026-12-25T00:00:00Z'),
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { dimensions?: string[] };
+        const dims = (body.dimensions ?? []).join(',');
+        if (!dims) {
+          return makeJsonResponse({
+            rows: [{ clicks: 1, impressions: 91, ctr: 0.011, position: 12.67 }],
+          });
+        }
+        if (dims === 'device') {
+          return makeJsonResponse({
+            rows: [
+              { keys: ['MOBILE'], clicks: 0, impressions: 37, ctr: 0, position: 10.86 },
+              { keys: ['DESKTOP'], clicks: 1, impressions: 54, ctr: 0.0185, position: 13.91 },
+            ],
+          });
+        }
+        if (dims === 'query,page') {
+          return makeJsonResponse({
+            rows: [
+              {
+                keys: ['해외주식 양도소득세 계산기', 'https://roundfolio.net/tools/us-stock-tax'],
+                clicks: 0,
+                impressions: 3,
+                ctr: 0,
+                position: 37.33,
+              },
+              {
+                keys: ['해외주식 양도소득세 계산', 'https://roundfolio.net/tools/us-stock-tax'],
+                clicks: 0,
+                impressions: 2,
+                ctr: 0,
+                position: 5.0,
+              },
+              { keys: ['broken-no-page'], clicks: 0, impressions: 1, ctr: 0, position: 10 },
+            ],
+          });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+
+    expect(gsc.devices?.map((d) => d.key)).toEqual(['DESKTOP', 'MOBILE']);
+    expect(gsc.queryPages).toHaveLength(2);
+    expect(gsc.queryPages?.[0]?.query).toBe('해외주식 양도소득세 계산기');
+    expect(gsc.queryPages?.[1]?.position).toBe(5);
+
+    const formatted = formatHumanReport({
+      authIdentity: 'OAuth Read-Only',
+      authKind: 'authorized_user',
+      ga4: {
+        status: 'ok',
+        discoveredProperties: [],
+        summary: {
+          propertyId: '545224328',
+          days: 28,
+          startDate: '28daysAgo',
+          endDate: 'today',
+          overview: {
+            activeUsers: 10,
+            sessions: 12,
+            screenPageViews: 20,
+            engagedSessions: 8,
+            engagementRate: 0.6667,
+            averageSessionDurationSec: 90,
+            userEngagementDurationSec: 720,
+          },
+          korea: {
+            overview: {
+              activeUsers: 10,
+              sessions: 12,
+              screenPageViews: 20,
+              engagedSessions: 8,
+              engagementRate: 0.6667,
+              averageSessionDurationSec: 90,
+              userEngagementDurationSec: 720,
+            },
+            avgEngagementPerSessionSec: 60,
+            topPages: [],
+          },
+          engaged: {
+            engagedSessions: 8,
+            activeUsers: 10,
+            screenPageViews: 20,
+            userEngagementDurationSec: 720,
+            avgEngagementPerEngagedSessionSec: 90,
+            nonKoreaEngagedSessions: 0,
+            nonKoreaEngagedCountries: [],
+          },
+          countries: [],
+          trafficQuality: {
+            totalSessions: 12,
+            suspectedBotSessions: 0,
+            suspectedBotEngagedSessions: 0,
+            suspectedBotShare: 0,
+            humanLikelySessions: 12,
+            humanLikelyEngagedRate: 0.6667,
+            reasonCounts: {
+              mobile_desktop_resolution: 0,
+              headless_viewport: 0,
+              gtm_probe: 0,
+              missing_client_metadata: 0,
+              non_kr_zero_engagement: 0,
+            },
+            topAnomalies: [],
+          },
+          daily: [],
+          topPages: [],
+          channels: [{ channel: 'Organic Search', sessions: 8, activeUsers: 7, engagedSessions: 6 }],
+          sources: [
+            {
+              channel: 'Organic Search',
+              source: 'naver',
+              medium: 'organic',
+              sessions: 5,
+              activeUsers: 4,
+              engagedSessions: 4,
+              userEngagementDurationSec: 400,
+            },
+          ],
+          koreaReferrers: [
+            {
+              pageReferrer: 'https://m.search.naver.com/',
+              landingPage: '/tools/us-stock-tax',
+              referrerType: 'external',
+              sessions: 5,
+              activeUsers: 4,
+              engagedSessions: 4,
+              userEngagementDurationSec: 400,
+            },
+          ],
+          events: [],
+          roundCustomEvents: [],
+        },
+      },
+      gsc: { status: 'ok', discoveredSites: [], summary: gsc },
+    });
+
+    expect(formatted).toContain('Sources / Mediums:');
+    expect(formatted).toContain('naver / organic (Organic Search): 5 sessions');
+    expect(formatted).toContain('South Korea Referrers (non-empty):');
+    expect(formatted).toContain('[external] https://m.search.naver.com/ -> /tools/us-stock-tax');
+    expect(formatted).toContain('Devices:');
+    expect(formatted).toContain('MOBILE: 0 clicks, 37 imp, CTR 0.0%, pos 10.86');
+    expect(formatted).toContain('Query x Page (striking distance <=20 highlighted):');
+    expect(formatted).toContain('해외주식 양도소득세 계산 -> /tools/us-stock-tax: 0 clicks, 2 imp, CTR 0.0%, pos 5 [striking]');
   });
 });

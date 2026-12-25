@@ -1,4 +1,5 @@
 import type {
+  AdsenseMaturationAssessment,
   EngineeringGuardSnapshot,
   GrowthBottleneck,
   GrowthLaggingBreakdown,
@@ -6,6 +7,14 @@ import type {
   ProdGrowthProbeResult,
   RoadmapArticleSpec,
 } from './types.js';
+
+export interface GscMissingLiveUrl {
+  url: string;
+  path: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+}
 
 function formatElapsedTime(iso: string, nowMs: number): string {
   const ts = Date.parse(iso);
@@ -22,9 +31,19 @@ export function selectGrowthBottlenecks(input: {
   lagging: GrowthLaggingBreakdown;
   engineeringGuard: EngineeringGuardSnapshot;
   nextRoadmapTarget: RoadmapArticleSpec | null;
+  adsenseMaturation?: AdsenseMaturationAssessment;
+  gscMissingLiveUrls?: readonly GscMissingLiveUrl[];
   nowMs?: number;
 }): GrowthBottleneck[] {
-  const { prodProbe, leading, lagging, engineeringGuard, nextRoadmapTarget } = input;
+  const {
+    prodProbe,
+    leading,
+    lagging,
+    engineeringGuard,
+    nextRoadmapTarget,
+    adsenseMaturation,
+    gscMissingLiveUrls = [],
+  } = input;
   const nowMs = input.nowMs ?? Date.now();
   const bottlenecks: GrowthBottleneck[] = [];
 
@@ -118,7 +137,7 @@ export function selectGrowthBottlenecks(input: {
     }
   }
 
-  // P3: 20+ published articles reached, wire AdSense approval gates
+  // P3: 20+ published articles reached, wire AdSense approval gates & stop GSC 404 bleed
   if (leading.publishedCount >= leading.targetPublishedCount) {
     const failedGates = leading.adsenseGates.filter((g) => !g.passed);
     if (failedGates.length > 0) {
@@ -132,14 +151,49 @@ export function selectGrowthBottlenecks(input: {
       });
     }
   }
+  if (prodProbe.mode === 'live' && gscMissingLiveUrls.length > 0) {
+    const totalImp = gscMissingLiveUrls.reduce((sum, item) => sum + item.impressions, 0);
+    const preview = gscMissingLiveUrls
+      .slice(0, 3)
+      .map((item) => `${item.path} (${item.impressions}회, 순위 ${item.position})`)
+      .join(', ');
+    bottlenecks.push({
+      id: 'p3_gsc_missing_live_urls',
+      priority: 'P3',
+      title: `GSC 노출 URL 중 실서버 미노출 ${gscMissingLiveUrls.length}건`,
+      evidence: `총 ${totalImp}회 노출 (${preview})`,
+      action: '재발행 여부 검토 또는 404 복구와 리다이렉트 처리로 검색 유입 이탈 차단',
+    });
+  }
 
-  // P4: Measured organic CTR / zero-impression optimization
-  if (lagging.lowCtrCandidates.length > 0) {
-    const top = lagging.lowCtrCandidates[0]!;
+  // P4: AdSense maturation gate gaps & measured organic CTR / zero-impression optimization
+  if (
+    leading.publishedCount >= leading.targetPublishedCount &&
+    adsenseMaturation &&
+    adsenseMaturation.verdict === 'NO-GO'
+  ) {
+    const failedMaturationGates = adsenseMaturation.gates.filter((g) => !g.passed);
+    if (failedMaturationGates.length > 0) {
+      bottlenecks.push({
+        id: 'p4_adsense_maturation_pending',
+        priority: 'P4',
+        title: `애드센스 심사 숙성 게이트 ${failedMaturationGates.length}건 미달`,
+        evidence: failedMaturationGates
+          .map((g) => `${g.label} (${g.current} / 기준 ${g.target})`)
+          .join(' | '),
+        action: '미달 게이트(지속 발행 리듬, 초기 검색 노출과 한국 실유저) 충족 후 애드센스 1차 심사 신청',
+      });
+    }
+  }
+
+  const missingUrlSet = new Set(gscMissingLiveUrls.map((item) => item.url));
+  const liveLowCtrCandidates = lagging.lowCtrCandidates.filter((c) => !missingUrlSet.has(c.url));
+  if (liveLowCtrCandidates.length > 0) {
+    const top = liveLowCtrCandidates[0]!;
     bottlenecks.push({
       id: 'p4_low_ctr_optimization',
       priority: 'P4',
-      title: `낮은 오가닉 CTR 개선 후보 ${lagging.lowCtrCandidates.length}건`,
+      title: `낮은 오가닉 CTR 개선 후보 ${liveLowCtrCandidates.length}건`,
       evidence: `${top.url} (노출 ${top.impressions}, 클릭 ${top.clicks}, CTR ${(top.ctr * 100).toFixed(2)}%, 순위 ${top.position})`,
       action: '제목·메타 설명 검색 의도 정렬 및 구조화 데이터 스니펫 개선',
     });

@@ -13,10 +13,15 @@ import {
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { fetchToolFaqBriefingsForCalculator } from '../../lib/queries/tools.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
-import { parseDividendTaxQuery } from '../../lib/tools/dividend-tax.js';
+import {
+  buildDividendTaxShareOgMeta,
+  parseDividendTaxQuery,
+  parseDividendTaxShare,
+} from '../../lib/tools/dividend-tax.js';
 
 const db = getDbFromLocals(Astro.locals);
-const initialQueryInput = parseDividendTaxQuery(Astro.url.searchParams);
+const initialSharedSummary = parseDividendTaxShare(Astro.url.searchParams);
+const initialQueryInput = initialSharedSummary ? null : parseDividendTaxQuery(Astro.url.searchParams);
 const [{ texts, sectors }, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchToolFaqBriefingsForCalculator(db, 'dividend-retirement', 8),
@@ -28,6 +33,9 @@ const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const canonicalUrl = `${siteOrigin}/tools/dividend-tax`;
+const sharedOgMeta = initialSharedSummary
+  ? buildDividendTaxShareOgMeta(siteOrigin, initialSharedSummary)
+  : null;
 
 const jsonLd = buildToolPageJsonLd({
   siteOrigin,
@@ -56,26 +64,55 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   activeTab="tools"
   texts={texts}
   canonicalPath="/tools/dividend-tax"
-  ogImage="/og/tools-dividend-tax.png"
-  ogImageAlt="라운드 배당소득세 건보료 계산기"
+  ogTitle={sharedOgMeta?.ogTitle}
+  ogDescription={sharedOgMeta?.ogDescription}
+  ogUrl={sharedOgMeta?.ogUrl}
+  ogImage={sharedOgMeta?.ogImage ?? '/og/tools-dividend-tax.png'}
+  ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 배당소득세 건보료 계산기'}
   jsonLd={jsonLd}
 >
-  <div class="mx-auto w-full max-w-[1080px] space-y-10">
+  <div data-tool-page-id="dividend-tax" class="mx-auto w-full max-w-[1080px] space-y-10">
     <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="배당소득세 금융소득종합과세 건보료 계산기">
       <DividendTaxCalculator
         client:load
         initialInput={initialQueryInput}
         shareUrl={canonicalUrl}
-        hasSharedParams={initialQueryInput !== null}
+        initialSharedSummary={initialSharedSummary}
+        hasPresetQuery={initialQueryInput !== null}
       />
     </section>
 
+    <nav
+      aria-label="이 페이지 바로가기"
+      data-testid="tool-section-jump"
+      class="-mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+    >
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <a href="#tool-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          2026 세율과 건보료 기준표
+        </a>
+        <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          자주 묻는 질문
+        </a>
+        <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          다른 계산기
+        </a>
+        {relatedBriefings.length > 0 && (
+          <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
+            상세 FAQ <span class="font-mono-num">{relatedBriefings.length}</span>편
+          </a>
+        )}
+      </div>
+      <span class="text-[11px] text-[var(--ink-muted)]">2026년 세법 및 건보료율 기준</span>
+    </nav>
+
     <!-- Tier 2: Built-in 1,500+ Char Practical Guide, Tables, Chart & FAQ -->
     <section
+      id="tool-guide"
       data-testid="tool-guide-section"
       aria-label="배당소득세와 건보료 실전 가이드"
-      class="border-t border-[var(--border-hairline)] pt-9"
+      class="round-deferred-section--tall pt-2"
     >
       <div class="mx-auto max-w-[74ch]">
         <div class="editorial-prose" set:html={part1.html} />
@@ -86,6 +123,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
         <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
         <section
+          id="tool-faq"
           aria-label="자주 묻는 질문"
           class="mt-10 border-t border-[var(--border-hairline)] pt-8"
         >
@@ -93,8 +131,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             자주 묻는 질문
           </h2>
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-            {DIVIDEND_TAX_GUIDE.faqs.map((faq) => (
-              <details class="group py-4">
+            {DIVIDEND_TAX_GUIDE.faqs.map((faq, idx) => (
+              <details open={idx < 2} class="group py-4">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                   <span class="break-keep">{faq.question}</span>
                   <span
@@ -115,13 +153,17 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </section>
 
     <!-- Tier 3: Cross-link to Other Calculators -->
-    <section aria-label="다른 투자 계산기" class="border-t border-[var(--border-hairline)] pt-8">
+    <section
+      id="tool-next-tools"
+      aria-label="다른 투자 계산기"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-8"
+    >
       <ToolCompletionStrip variant="next" currentToolId="dividend-tax" />
     </section>
 
     <!-- Related Research Notes -->
     {relatedBriefings.length > 0 && (
-      <section class="border-t border-[var(--border-ink)] pt-8">
+      <section id="tool-related-faq" class="round-deferred-section border-t border-[var(--border-ink)] pt-8">
         <div class="flex items-baseline justify-between gap-2">
           <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
             이 계산기와 함께 보는 상세 FAQ
@@ -139,6 +181,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             return (
               <a
                 href={`/briefings/${encodeURIComponent(item.slug)}`}
+                data-tool-briefing-target="faq_briefing"
                 class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
               >
                 <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">

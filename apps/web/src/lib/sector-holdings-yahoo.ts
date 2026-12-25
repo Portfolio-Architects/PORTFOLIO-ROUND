@@ -9,8 +9,10 @@ import {
 import {
   formatHoldingPeDisplay,
   formatHoldingPrice,
-  formatMarketCapUsd,
   sanitizeHoldingPe,
+} from './sector-holdings-catalog.js';
+import {
+  formatMarketCapUsd,
   type SectorHoldingItem,
   type SectorHoldingSpec,
   type SectorHoldingValuation,

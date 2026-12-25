@@ -46,6 +46,11 @@ const initialChart = await loadStockChart(db, company.tvSymbol, {
   waitUntil: runtimeCtx?.waitUntil ? (p) => runtimeCtx.waitUntil(p) : undefined,
 });
 const extremes = initialChart ? computeSnapshotRangeExtremes(initialChart) : null;
+const initialChartTrimmed = Boolean(initialChart && initialChart.points.length > 126);
+const ssrCompanyChart =
+  initialChart && initialChartTrimmed
+    ? { ...initialChart, points: initialChart.points.slice(-126) }
+    : initialChart;
 
 const sector = sectors.find((s) => s.code === company.sectorCode);
 const researchTopic = getResearchTopicForSector(company.sectorCode);
@@ -200,7 +205,8 @@ if (editorAuth.authenticated) {
           companyId={company.id}
           tvSymbol={company.tvSymbol}
           companyName={company.nameKo}
-          initialSnapshot={initialChart}
+          initialSnapshot={ssrCompanyChart}
+          ssrTrimmed={initialChartTrimmed}
           initialProfile={company.profile}
           canEdit={editorAuth.authenticated && company.isPersisted !== false}
         />

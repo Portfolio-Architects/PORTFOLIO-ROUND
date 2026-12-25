@@ -1,10 +1,12 @@
 import { writeMarketPulseCacheRow, type DbClient } from './db.js';
 import {
   finalizeSectorHoldingsSnapshot,
-  formatMarketCapUsd,
   getSectorHoldingSpecs,
-  normalizeSectorTicker,
   sanitizeHoldingPe,
+} from './sector-holdings-catalog.js';
+import {
+  formatMarketCapUsd,
+  normalizeSectorTicker,
   type SectorHoldingItem,
   type SectorHoldingSpec,
   type SectorHoldingsSnapshot,
