@@ -29,6 +29,7 @@ import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import type { UsStockTaxPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
+import { buildUsStockTaxConditionShareConfig } from '../../lib/tools/url-state.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import {
@@ -50,6 +51,7 @@ interface UsStockTaxCalculatorProps {
   initialSharedBenchmark?: UsStockTaxScorecardShare | null;
   initialPreset?: UsStockTaxPresetInput | null;
   isReverseShareLanding?: boolean;
+  hasSharedCondition?: boolean;
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
@@ -76,6 +78,7 @@ export function UsStockTaxCalculator({
   initialSharedBenchmark = null,
   initialPreset = null,
   isReverseShareLanding = false,
+  hasSharedCondition = false,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
@@ -452,7 +455,10 @@ export function UsStockTaxCalculator({
         />
       )}
       {presetNoticeOpen && !initialSharedBenchmark && !isReverseShareLanding && (
-        <ToolPresetNotice onReset={handleResetLoadedPreset} />
+        <ToolPresetNotice
+          onReset={handleResetLoadedPreset}
+          label={hasSharedCondition ? '공유된 조건이 자동 입력됐습니다.' : undefined}
+        />
       )}
       <div
         className={
@@ -765,6 +771,13 @@ export function UsStockTaxCalculator({
             label: '줄인 예상 양도세',
             value: formatKrwKorean(active.taxSavedKrw),
           }}
+          conditionShare={buildUsStockTaxConditionShareConfig({
+            origin: shareOrigin, gainMan: grossGainMan, lossMan: harvestableLossMan,
+            tlh: enableTlh, split: enableTwoYearSplit, gift: enableSpouseGift,
+            naiveTaxKrw: active.naiveTaxKrw, finalTaxKrw: active.finalOptimizedTaxKrw,
+            taxSavedKrw: active.taxSavedKrw, defenseRatePct: active.defenseRatePct,
+            strategyLabel: US_STOCK_STRATEGY_LABELS[active.strategyCode],
+          })}
           initialRanking={initialRanking}
         />
       )}

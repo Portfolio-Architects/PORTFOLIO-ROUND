@@ -55,7 +55,12 @@ const TOOL_PATH_TO_ID: Readonly<Record<string, AnalyticsToolId>> = {
   '/tools/us-stock-tax': 'us-stock-tax',
   '/tools/tax-saving-accounts': 'tax-saving-accounts',
   '/tools/dividend-tax': 'dividend-tax',
+  '/tools/us-etf-real-cost': 'us-etf-real-cost',
+  '/tools/productive-isa': 'productive-isa',
+  '/tools/dependent-1m-check': 'dependent-1m-check',
 };
+
+const VALID_TOOL_IDS = new Set<AnalyticsToolId>(Object.values(TOOL_PATH_TO_ID));
 
 export function useToolOutboundClickTracking(toolId: AnalyticsToolId, enabled = true): void {
   useEffect(() => {
@@ -67,11 +72,8 @@ export function useToolOutboundClickTracking(toolId: AnalyticsToolId, enabled = 
       );
       if (nextAnchor) {
         const from = nextAnchor.dataset.toolNextFrom;
-        const to = nextAnchor.dataset.toolNextTo;
-        if (
-          from === toolId &&
-          (to === 'us-stock-tax' || to === 'tax-saving-accounts' || to === 'dividend-tax')
-        ) {
+        const to = nextAnchor.dataset.toolNextTo as AnalyticsToolId | undefined;
+        if (from === toolId && to && VALID_TOOL_IDS.has(to)) {
           trackToolNextClick(from, to);
         }
         return;
@@ -224,5 +226,147 @@ export function ToolSwitchTrack({ compact = false }: { compact?: boolean }) {
         className={`pointer-events-none absolute top-[2px] left-[2px] ${compact ? 'h-[16px] w-[16px]' : 'h-[18px] w-[18px]'} rounded-full bg-white transition-transform duration-150 peer-checked:translate-x-4`}
       />
     </>
+  );
+}
+
+export function ToolManField({
+  id,
+  testId,
+  label,
+  value,
+  onChange,
+  unit = '만 원',
+  maxVal = 100_000,
+  minVal = 0,
+  allowBlankZero = true,
+}: {
+  id: string;
+  testId?: string;
+  label: string;
+  value: number;
+  onChange: (next: number) => void;
+  unit?: string;
+  maxVal?: number;
+  minVal?: number;
+  allowBlankZero?: boolean;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-[var(--ink-primary)]">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          data-testid={testId}
+          type="text"
+          inputMode="numeric"
+          value={allowBlankZero && value === 0 ? '' : value.toLocaleString('ko-KR')}
+          placeholder="0"
+          onChange={(e) => {
+            const parsed = parseManInput(e.target.value, maxVal);
+            onChange(minVal > 0 ? Math.max(minVal, parsed || minVal) : parsed);
+          }}
+          className={`${TOOL_NUMERIC_INPUT_CLASS} ${unit.length > 2 ? 'pr-11' : 'pr-9'}`}
+        />
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
+          {unit}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ToolRangeField({
+  id,
+  testId,
+  label,
+  valueLabel,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  accentValue = false,
+}: {
+  id: string;
+  testId?: string;
+  label: string;
+  valueLabel: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (next: number) => void;
+  accentValue?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="text-xs font-bold text-[var(--ink-primary)]">
+          {label}
+        </label>
+        <span
+          className={`font-mono-num text-xs font-semibold ${
+            accentValue ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-primary)]'
+          }`}
+        >
+          {valueLabel}
+        </span>
+      </div>
+      <input
+        id={id}
+        data-testid={testId}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full accent-[var(--brand-coral)]"
+      />
+    </div>
+  );
+}
+
+export function ToolSegButtons<T extends string>({
+  options,
+  value,
+  onSelect,
+  testIdPrefix,
+  ariaLabel,
+}: {
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  onSelect: (next: T) => void;
+  testIdPrefix: string;
+  ariaLabel?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="grid grid-cols-3 gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-1"
+    >
+      {options.map((opt) => {
+        const active = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            data-testid={`${testIdPrefix}${opt.value}`}
+            aria-pressed={active}
+            onClick={() => onSelect(opt.value)}
+            className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+              active
+                ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
+                : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

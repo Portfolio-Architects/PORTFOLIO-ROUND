@@ -21,7 +21,9 @@ import {
 
 const db = getDbFromLocals(Astro.locals);
 const initialSharedSummary = parseDividendTaxShare(Astro.url.searchParams);
+const isExplicitShareParam = Astro.url.searchParams.get('sh') === '1';
 const initialQueryInput = initialSharedSummary ? null : parseDividendTaxQuery(Astro.url.searchParams);
+const hasSharedParams = Boolean(!initialSharedSummary && isExplicitShareParam && initialQueryInput);
 const [{ texts, sectors }, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   fetchToolFaqBriefingsForCalculator(db, 'dividend-retirement', 8),
@@ -80,6 +82,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         shareUrl={canonicalUrl}
         initialSharedSummary={initialSharedSummary}
         hasPresetQuery={initialQueryInput !== null}
+        hasSharedParams={hasSharedParams}
       />
     </section>
 

@@ -26,17 +26,19 @@ import { parseUsStockTaxPresetQuery } from '../../lib/tools/tool-deeplink-preset
 const db = getDbFromLocals(Astro.locals);
 const initialSharedBenchmark = parseUsStockTaxShare(Astro.url.searchParams);
 const isExplicitShareParam = Astro.url.searchParams.get('sh') === '1';
+const parsedPresetQuery = initialSharedBenchmark
+  ? null
+  : parseUsStockTaxPresetQuery(Astro.url.searchParams);
 const isReverseShareLanding =
   !initialSharedBenchmark &&
   isExplicitShareParam &&
   Astro.url.searchParams.get('mode') === 'reverse';
 const initialPreset = initialSharedBenchmark
   ? null
-  : isExplicitShareParam
-    ? isReverseShareLanding
-      ? { mode: 'reverse' as const }
-      : null
-    : parseUsStockTaxPresetQuery(Astro.url.searchParams);
+  : parsedPresetQuery ?? (isReverseShareLanding ? { mode: 'reverse' as const } : null);
+const hasSharedCondition = Boolean(
+  !initialSharedBenchmark && isExplicitShareParam && parsedPresetQuery,
+);
 const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   readCachedMarketPulse(db),
@@ -113,6 +115,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialSharedBenchmark={initialSharedBenchmark}
         initialPreset={initialPreset}
         isReverseShareLanding={isReverseShareLanding}
+        hasSharedCondition={hasSharedCondition}
       />
     </section>
 

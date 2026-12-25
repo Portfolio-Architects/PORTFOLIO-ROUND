@@ -116,6 +116,8 @@ export interface TaxSavingAccountsInput {
   reinvestTaxCredit: boolean;
   enableIsaToPensionTransfer: boolean;
   selectedStrategy: AccountStrategyCode;
+  /** Optional annual ETF real expense ratio (%) deducted monthly without 0.1% rounding */
+  annualFeeRatePct?: number;
 }
 
 export interface StrategyYearPoint {
@@ -238,7 +240,12 @@ function simulateSingleStrategy(
   input: TaxSavingAccountsInput,
 ): StrategySimulationResult {
   const bracketRule = SALARY_BRACKET_RULES[input.salaryBracket];
-  const monthlyPriceRate = Math.pow(1 + input.annualPriceReturnPct / 100, 1 / 12) - 1;
+  const monthlyFeeRate =
+    typeof input.annualFeeRatePct === 'number' && input.annualFeeRatePct > 0
+      ? input.annualFeeRatePct / 100 / 12
+      : 0;
+  const monthlyPriceRate =
+    Math.pow(1 + input.annualPriceReturnPct / 100, 1 / 12) - 1 - monthlyFeeRate;
   const monthlyDivRate = input.annualDividendYieldPct / 100 / 12;
 
   const direct: DirectBucket = { value: 0, costBasis: 0, usDividendTaxPaid: 0 };
@@ -606,6 +613,9 @@ export function simulateTaxSavingAccounts(
     reinvestTaxCredit: Boolean(safeRaw.reinvestTaxCredit),
     enableIsaToPensionTransfer: Boolean(safeRaw.enableIsaToPensionTransfer),
     selectedStrategy,
+    ...(typeof safeRaw.annualFeeRatePct === 'number' && Number.isFinite(safeRaw.annualFeeRatePct)
+      ? { annualFeeRatePct: clamp(safeRaw.annualFeeRatePct, 0, 3, 0) }
+      : {}),
   };
 
   const codes: readonly AccountStrategyCode[] = [

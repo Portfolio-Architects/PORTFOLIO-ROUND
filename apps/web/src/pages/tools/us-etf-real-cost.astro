@@ -1,0 +1,205 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdSlot from '../../components/AdSlot.astro';
+import { UsEtfRealCostCalculator } from '../../components/tools/UsEtfRealCostCalculator.tsx';
+import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import { US_ETF_REAL_COST_GUIDE } from '../../data/tools/us-etf-real-cost-guide.js';
+import {
+  getDbFromLocals,
+  loadSiteContext,
+  resolveSiteOrigin,
+  setPublicCacheHeaders,
+} from '../../lib/db.js';
+import { renderSafeMarkdown } from '../../lib/markdown.js';
+import { fetchToolFaqBriefingsForCalculator } from '../../lib/queries/tools.js';
+import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
+import { parseUsEtfRealCostQuery } from '../../lib/tools/us-etf-real-cost.js';
+
+const db = getDbFromLocals(Astro.locals);
+const initialQueryInput = parseUsEtfRealCostQuery(Astro.url.searchParams);
+const hasSharedParams = Boolean(
+  Astro.url.searchParams.get('sh') === '1' && initialQueryInput,
+);
+
+const [{ texts, sectors }, relatedBriefings] = await Promise.all([
+  loadSiteContext(db),
+  fetchToolFaqBriefingsForCalculator(db, 'tax-saving-accounts', 8),
+]);
+
+const part1 = renderSafeMarkdown(US_ETF_REAL_COST_GUIDE.part1Markdown, { cacheStatic: true });
+const part2 = renderSafeMarkdown(US_ETF_REAL_COST_GUIDE.part2Markdown, { cacheStatic: true });
+const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
+const canonicalUrl = `${siteOrigin}/tools/us-etf-real-cost`;
+
+const jsonLd = buildToolPageJsonLd({
+  siteOrigin,
+  canonicalUrl,
+  name: US_ETF_REAL_COST_GUIDE.seoTitle,
+  description: US_ETF_REAL_COST_GUIDE.seoDescription,
+  dateModified: US_ETF_REAL_COST_GUIDE.updatedAt,
+  faqs: US_ETF_REAL_COST_GUIDE.faqs,
+  brandName: texts['brand.name'] || '라운드',
+  breadcrumbs: [
+    { name: '홈', path: '/' },
+    { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+    { name: US_ETF_REAL_COST_GUIDE.title, path: '/tools/us-etf-real-cost' },
+  ],
+});
+
+setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+---
+
+<BaseLayout
+  title={US_ETF_REAL_COST_GUIDE.seoTitle}
+  description={US_ETF_REAL_COST_GUIDE.seoDescription}
+  mastheadTitle={US_ETF_REAL_COST_GUIDE.title}
+  mastheadSubtitle={US_ETF_REAL_COST_GUIDE.subtitle}
+  mastheadTitleAsH1={true}
+  activeTab="tools"
+  texts={texts}
+  canonicalPath="/tools/us-etf-real-cost"
+  ogImage="/og/tools.png"
+  ogImageAlt="라운드 국내상장 미국 ETF 실부담비용 비교기"
+  jsonLd={jsonLd}
+>
+  <div data-tool-page-id="us-etf-real-cost" class="mx-auto w-full max-w-[1080px] space-y-10">
+    <!-- Tier 1: Interactive Calculator -->
+    <section aria-label="국내상장 미국 ETF 실부담비용 비교기">
+      <UsEtfRealCostCalculator
+        client:load
+        initialInput={initialQueryInput}
+        shareUrl={canonicalUrl}
+        hasSharedParams={hasSharedParams}
+      />
+    </section>
+
+    <nav
+      aria-label="이 페이지 바로가기"
+      data-testid="tool-section-jump"
+      class="-mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+    >
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <a href="#tool-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          실부담비용 비교표
+        </a>
+        <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          자주 묻는 질문
+        </a>
+        <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          다른 계산기
+        </a>
+        {relatedBriefings.length > 0 && (
+          <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
+            상세 FAQ <span class="font-mono-num">{relatedBriefings.length}</span>편
+          </a>
+        )}
+      </div>
+      <span class="text-[11px] text-[var(--ink-muted)]">금융투자협회 전자공시 기준</span>
+    </nav>
+
+    <!-- Tier 2: Built-in Practical Guide, Tables, Chart & FAQ -->
+    <section
+      id="tool-guide"
+      data-testid="tool-guide-section"
+      aria-label="국내상장 미국 ETF 실부담비용 가이드"
+      class="round-deferred-section--tall pt-2"
+    >
+      <div class="mx-auto max-w-[74ch]">
+        <div class="editorial-prose" set:html={part1.html} />
+
+        <AdSlot texts={texts} placement="detail" />
+
+        <div class="editorial-prose" set:html={part2.html} />
+
+        <section
+          id="tool-faq"
+          aria-label="자주 묻는 질문"
+          class="mt-10 border-t border-[var(--border-hairline)] pt-8"
+        >
+          <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+            자주 묻는 질문
+          </h2>
+          <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {US_ETF_REAL_COST_GUIDE.faqs.map((faq, idx) => (
+              <details open={idx < 2} class="group py-4">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+                  <span class="break-keep">{faq.question}</span>
+                  <span
+                    aria-hidden="true"
+                    class="shrink-0 text-xs text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-180"
+                  >
+                    ▼
+                  </span>
+                </summary>
+                <p class="mt-2.5 break-keep text-[14.5px] leading-[1.82] text-[var(--ink-secondary)]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <AdSlot texts={texts} placement="detail" />
+      </div>
+    </section>
+
+    <!-- Tier 3: Next Calculator Prompt & Related FAQ -->
+    <section
+      id="tool-next-tools"
+      aria-label="다른 투자 계산기"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-8"
+    >
+      <ToolCompletionStrip variant="next" currentToolId="us-etf-real-cost" />
+    </section>
+
+    {relatedBriefings.length > 0 && (
+      <section id="tool-related-faq" class="round-deferred-section border-t border-[var(--border-ink)] pt-8">
+        <div class="flex items-baseline justify-between gap-2">
+          <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+            이 계산기와 함께 보는 상세 FAQ
+          </h2>
+          <a
+            href="/tools#tools-faq"
+            class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            전체 FAQ 보기
+          </a>
+        </div>
+        <div class="mt-4 round-hairline-grid-2">
+          {relatedBriefings.map((item) => {
+            const sector = sectorsByCode.get(item.sectorCode);
+            return (
+              <a
+                href={`/briefings/${encodeURIComponent(item.slug)}`}
+                data-tool-briefing-target="faq_briefing"
+                class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
+              >
+                <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">
+                  {sector && (
+                    <span class="font-semibold text-[var(--accent-ink)]">
+                      {sector.displayLabel}
+                    </span>
+                  )}
+                  <span class="font-mono-num">{item.publishedAt.slice(0, 10).replace(/-/g, '.')}</span>
+                  <span>
+                    읽는 시간 <span class="font-mono-num">{item.readingMinutes}</span>분
+                  </span>
+                </div>
+                <h3 class="font-editorial-serif mt-1.5 break-keep text-[15.5px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                  {item.title}
+                </h3>
+                {item.excerpt && (
+                  <p class="mt-1.5 line-clamp-2 break-keep text-[12.5px] leading-[1.65] text-[var(--ink-secondary)]">
+                    {item.excerpt}
+                  </p>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

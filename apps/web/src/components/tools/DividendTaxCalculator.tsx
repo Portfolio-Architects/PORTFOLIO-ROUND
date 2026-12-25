@@ -20,6 +20,12 @@ import {
 } from '../../lib/tools/dividend-tax.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import {
+  buildDividendTaxConditionSummary,
+  buildDividendTaxConditionUrl,
+  buildDividendTaxShareCardPayload,
+} from '../../lib/tools/url-state.js';
+import { ToolQuickShareBar } from './ToolQuickShareBar.js';
+import {
   parseManInput,
   resolveShareOrigin,
   runToolShareText,
@@ -54,7 +60,9 @@ export function DividendTaxCalculator({
     [initialInput],
   );
   const isExplicitShare = Boolean(initialSharedSummary || hasSharedParams);
-  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(Boolean(hasPresetQuery && !isExplicitShare));
+  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(
+    Boolean((hasPresetQuery || hasSharedParams) && !initialSharedSummary),
+  );
   const [activePreset, setActivePreset] = useState<DividendPresetId | null>(
     hasPresetQuery || isExplicitShare ? null : DEFAULT_PRESET.id,
   );
@@ -71,7 +79,6 @@ export function DividendTaxCalculator({
   );
 
   const copySummaryStatus = useTransientStatus<'idle' | 'copied' | 'shared' | 'error'>('idle');
-  const copyLinkStatus = useTransientStatus<'idle' | 'copied' | 'shared' | 'error'>('idle');
 
   const recordFirstInteract = useToolShareLifecycle({
     toolId: 'dividend-tax',
@@ -118,28 +125,28 @@ export function DividendTaxCalculator({
     setHighPropertyDep(preset.input.highPropertyDependent);
   };
 
-  const handleShareDividend = async (kind: 'summary' | 'link') => {
-    const statusTarget = kind === 'summary' ? copySummaryStatus : copyLinkStatus;
+  const conditionUrl = useMemo(
+    () => buildDividendTaxConditionUrl(shareOrigin, currentInput),
+    [shareOrigin, currentInput],
+  );
+
+  const handleSharePrivacySummary = async () => {
     const url = buildDividendTaxShareUrl(shareOrigin, result);
     const nativeText = buildDividendTaxShareText(result, url, { includeUrl: false });
     try {
       const outcome = await runToolShareText({
-        title:
-          kind === 'summary'
-            ? `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`
-            : '배당소득세 건보료 계산기 | 라운드',
+        title: `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`,
         text: nativeText,
         url,
-        clipboardText:
-          kind === 'summary' ? buildDividendTaxShareText(result, url, { includeUrl: true }) : url,
-        fallbackMethod: kind === 'summary' ? 'copy_text' : 'copy_link',
+        clipboardText: buildDividendTaxShareText(result, url, { includeUrl: true }),
+        fallbackMethod: 'copy_text',
       });
       if (outcome === 'cancelled') return;
       if (outcome === 'failed') {
-        statusTarget.flash('error');
+        copySummaryStatus.flash('error');
         return;
       }
-      statusTarget.flash(outcome === 'native_share' ? 'shared' : 'copied');
+      copySummaryStatus.flash(outcome === 'native_share' ? 'shared' : 'copied');
       trackGa4Event('share', {
         method: outcome,
         content_type: 'tool_result',
@@ -147,7 +154,7 @@ export function DividendTaxCalculator({
         has_challenge_link: true,
       });
     } catch {
-      statusTarget.flash('error');
+      copySummaryStatus.flash('error');
     }
   };
 
@@ -172,7 +179,10 @@ export function DividendTaxCalculator({
         </div>
       )}
       {presetNoticeOpen && !initialSharedSummary && (
-        <ToolPresetNotice onReset={() => applyPreset(DEFAULT_PRESET.id)} />
+        <ToolPresetNotice
+          onReset={() => applyPreset(DEFAULT_PRESET.id)}
+          label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : undefined}
+        />
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8">
         {/* Left: Input Workspace */}
@@ -680,41 +690,32 @@ export function DividendTaxCalculator({
             </div>
           )}
 
-          {/* Actions: Privacy-Safe Share Summary & Link */}
-          <div className="space-y-2 border-t border-[var(--border-hairline)] pt-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="copy-dividend-summary"
-                onClick={() => void handleShareDividend('summary')}
-                className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
-              >
-                {copySummaryStatus.status === 'shared'
-                  ? '공유 완료'
-                  : copySummaryStatus.status === 'copied'
-                    ? '요약 복사됨'
-                    : copySummaryStatus.status === 'error'
-                      ? '복사 실패'
-                      : '결과 공유하기'}
-              </button>
-              <button
-                type="button"
-                data-testid="copy-dividend-link"
-                onClick={() => void handleShareDividend('link')}
-                className="cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
-              >
-                {copyLinkStatus.status === 'shared'
-                  ? '공유 완료'
-                  : copyLinkStatus.status === 'copied'
-                    ? '링크 복사됨'
-                    : copyLinkStatus.status === 'error'
-                      ? '복사 실패'
-                      : '공유 링크 복사'}
-              </button>
-            </div>
-            <p className="text-[11px] text-[var(--ink-muted)]">
-              공유 링크와 요약에는 실제 배당금과 연봉 금액이 포함되지 않습니다.
-            </p>
+          {/* Actions: 1-Click Condition Share Bar (Link + Cafe/Blog Summary + PNG Card) + Privacy-Safe Summary */}
+          <ToolQuickShareBar
+            toolId="dividend-tax"
+            conditionUrl={conditionUrl}
+            summaryText={buildDividendTaxConditionSummary(result, conditionUrl)}
+            summaryTitle={`배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`}
+            cardPayload={buildDividendTaxShareCardPayload(result, conditionUrl)}
+            pngFilename={`round-dividend-tax-${nhisStatus}.png`}
+            strategyCode={nhisStatus}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--ink-muted)]">
+            <span>금액을 숨기고 실효 부담률만 공유하려면</span>
+            <button
+              type="button"
+              data-testid="copy-dividend-summary"
+              onClick={() => void handleSharePrivacySummary()}
+              className="cursor-pointer font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+            >
+              {copySummaryStatus.status === 'shared'
+                ? '공유 완료'
+                : copySummaryStatus.status === 'copied'
+                  ? '금액 숨긴 요약 복사됨'
+                  : copySummaryStatus.status === 'error'
+                    ? '복사 실패'
+                    : '금액 숨긴 요약 복사'}
+            </button>
           </div>
 
           <p className="break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)]">
