@@ -9,9 +9,11 @@ import {
   buildRankedSectorRows,
   computeCircularBubbleLayout,
   directionStrokeColor,
+  directionTextClass,
   findBestReturnSector,
   findSectorFlowExtremes,
   findSectorPeExtremes,
+  formatPeNumber,
   MARKET_PERIOD_OPTIONS,
   resolveShareShiftRows,
   resolveVolumeActivityLabel,
@@ -25,6 +27,7 @@ import {
   type SectorFlowPeriod,
   type SectorFlowSnapshot,
 } from '../lib/sector-flow-shared.js';
+import { SectorMobileChipGrid } from './SectorBoardStatCells.tsx';
 import { SectorFlowBubbles } from './SectorFlowBubbles.tsx';
 import { SectorHoldingsBubbles } from './SectorHoldingsBubbles.tsx';
 import { SectorHoldingsLegend } from './SectorHoldingsLegend.tsx';
@@ -424,7 +427,7 @@ export function SignatureDonut({
                   aria-label="전체 섹터 맵으로 돌아가기"
                   title="전체 섹터로 돌아가기"
                   onClick={handleExitDrilldown}
-                  className="-ml-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                  className="-ml-2 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] lg:-ml-1 lg:h-8 lg:w-8"
                 >
                   <svg
                     aria-hidden="true"
@@ -468,7 +471,7 @@ export function SignatureDonut({
           <div
             role="group"
             aria-label="시장 섹터 집계 기간 및 밸류에이션 보기"
-            className="inline-flex shrink-0 items-baseline gap-3"
+            className="inline-flex shrink-0 items-center gap-2.5 lg:items-baseline lg:gap-3"
           >
             {MARKET_PERIOD_OPTIONS.map((opt) => {
               const active = !isPerMode && marketPeriod === opt.value;
@@ -494,7 +497,7 @@ export function SignatureDonut({
                     setViewMode('flow');
                     setMarketPeriod(opt.value);
                   }}
-                  className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
+                  className={`inline-flex min-h-[36px] cursor-pointer items-center border-b-[1.5px] px-1 pb-0.5 text-xs leading-[1.35] transition-colors duration-150 lg:min-h-0 lg:px-0 ${
                     active
                       ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
                       : 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
@@ -526,7 +529,7 @@ export function SignatureDonut({
                 if (!isPerMode) onShareEngage?.('switch_per');
                 setViewMode('per');
               }}
-              className={`cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150 ${
+              className={`inline-flex min-h-[36px] cursor-pointer items-center border-b-[1.5px] px-1 pb-0.5 text-xs leading-[1.35] transition-colors duration-150 lg:min-h-0 lg:px-0 ${
                 isPerMode
                   ? 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]'
                   : 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
@@ -538,9 +541,9 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (reference-matched ~45% circle / ~42% legend split) */}
-      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(256px,272px)_minmax(196px,1fr)] @[480px]:gap-5 @[520px]:grid-cols-[minmax(272px,288px)_minmax(216px,1fr)] @[520px]:gap-7 @[640px]:grid-cols-[316px_minmax(268px,308px)] @[640px]:justify-between @[640px]:gap-10">
-        <div className="relative mx-auto aspect-square w-full max-w-[316px] @[480px]:mx-0 @[480px]:max-w-none">
+      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (>=480px) or 2-Col Chip List (<480px) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(244px,268px)_minmax(204px,1fr)] @[480px]:gap-5 @[520px]:grid-cols-[minmax(268px,288px)_minmax(216px,1fr)] @[520px]:gap-6 @[640px]:grid-cols-[316px_minmax(268px,308px)] @[640px]:justify-between @[640px]:gap-10">
+        <div className="relative mx-auto aspect-square w-full max-w-[308px] @[480px]:mx-0 @[480px]:max-w-none">
           <svg
             viewBox={`12 12 ${BUBBLE_LENS_SIZE - 24} ${BUBBLE_LENS_SIZE - 24}`}
             className="h-full w-full overflow-visible"
@@ -652,6 +655,50 @@ export function SignatureDonut({
           />
         )}
       </div>
+
+      {/* Compact 2-Column Sector/Holding Chip List (shown when container < 480px where side legend is hidden) */}
+      {drilledRow ? (
+        <SectorMobileChipGrid
+          testId="sector-holdings-mobile-chips"
+          ariaLabel={`${drilledRow.label} 대표종목 빠른 선택`}
+          items={drilldown.rankedHoldingRows.map((row) => {
+            const pe = formatPeNumber(row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null);
+            return {
+              ticker: row.ticker,
+              label: row.legendLabel,
+              valueText: isPerMode ? (pe ? `${pe}배` : '--') : (row.metrics?.returnDisplay ?? '--'),
+              valueToneClass: isPerMode
+                ? 'text-[var(--ink-primary)]'
+                : row.metrics
+                  ? directionTextClass(row.metrics.direction)
+                  : 'text-[var(--ink-muted)]',
+              isSelected: drilldown.selectedHoldingTicker === row.ticker,
+              onClick: () => drilldown.toggleHolding(row.ticker),
+            };
+          })}
+        />
+      ) : (
+        <SectorMobileChipGrid
+          testId="sector-flow-mobile-chips"
+          ariaLabel="미국 9개 섹터 빠른 선택"
+          items={rankedRows.map((row) => {
+            const pe = formatPeNumber(row.valuation?.trailingPe ?? row.valuation?.forwardPe ?? null);
+            return {
+              ticker: row.ticker,
+              label: row.label,
+              valueText: isPerMode ? (pe ? `${pe}배` : '--') : (row.metrics?.returnDisplay ?? '--'),
+              valueToneClass: isPerMode
+                ? 'text-[var(--ink-primary)]'
+                : row.metrics
+                  ? directionTextClass(row.metrics.direction)
+                  : 'text-[var(--ink-muted)]',
+              hasReportDot: row.reportCount > 0,
+              isSelected: selectedTicker === row.ticker,
+              onClick: () => handleToggleRow(row.ticker, row.sectorCode),
+            };
+          })}
+        />
+      )}
 
       <div className="lg:mt-auto">
         {drilledRow ? (

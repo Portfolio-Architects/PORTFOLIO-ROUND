@@ -219,7 +219,7 @@ export function SignatureDonutSummary({
   );
 
   const renderLoadingKpi = (heading: string, statusLabel: string) => (
-    <div className="flex h-full flex-col justify-center gap-1.5">
+    <div className="flex flex-1 flex-col justify-center gap-1.5">
       <div className="text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
         {heading}
       </div>
@@ -430,7 +430,7 @@ export function SignatureDonutSummary({
       }
 
       return (
-        <div className="flex h-full flex-col justify-center gap-2">
+        <div className="flex flex-1 flex-col justify-center gap-2">
           {flowHeader}
           {renderHoldingsLine(activeRow.topHoldings, activeRow.reportCount)}
         </div>
@@ -448,7 +448,7 @@ export function SignatureDonutSummary({
       );
 
       return (
-        <div className="flex h-full flex-col justify-between">
+        <div className="flex flex-1 flex-col justify-between gap-1.5">
           <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
             <span className="shrink-0 text-[11.5px] font-medium leading-none text-[var(--ink-muted)]">
               총 거래대금
@@ -570,7 +570,7 @@ export function SignatureDonutSummary({
         <div
           data-testid="sector-flow-kpi"
           aria-live="polite"
-          className="flex h-[72px] flex-col justify-between overflow-hidden"
+          className="flex min-h-[72px] flex-col justify-between gap-1.5"
         >
           {renderKpiContent()}
         </div>
@@ -583,7 +583,7 @@ export function SignatureDonutSummary({
             className="border-y border-[var(--border-hairline)]"
           >
             {isPerMode ? (
-              <div className="grid grid-cols-1 @[320px]:grid-cols-3">
+              <div className="grid grid-cols-2 @[420px]:grid-cols-3">
                 {renderPeStatCell('low-pe', '최저 PER', lowestPeRow, true)}
                 {renderPeStatCell('high-pe', '최고 PER', highestPeRow, false)}
                 <SectorStaticThirdCol
@@ -606,7 +606,7 @@ export function SignatureDonutSummary({
                 />
               </div>
             ) : (
-              <div className="grid grid-cols-1 @[320px]:grid-cols-3">
+              <div className="grid grid-cols-2 @[420px]:grid-cols-3">
                 {renderShareShiftStatCell('share-gain', '거래 쏠림', shareGain, 'first')}
                 {renderShareShiftStatCell('share-loss', '거래 감소', shareLoss, 'middle')}
                 {renderStatCell(

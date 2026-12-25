@@ -408,7 +408,7 @@ export function SectorHoldingsSummary({
         <div
           data-testid="sector-flow-kpi"
           aria-live="polite"
-          className="flex h-[72px] flex-col justify-between overflow-hidden"
+          className="flex min-h-[72px] flex-col justify-between gap-1.5"
         >
           {renderKpiContent()}
         </div>
@@ -420,7 +420,7 @@ export function SectorHoldingsSummary({
         className="border-y border-[var(--border-hairline)]"
       >
         {isPerMode ? (
-          <div className="grid grid-cols-1 @[320px]:grid-cols-3">
+          <div className="grid grid-cols-2 @[420px]:grid-cols-3">
             {renderPeStatCell('low-pe', '최저 PER', lowestPeRow, true)}
             {renderPeStatCell('high-pe', '최고 PER', highestPeRow, false)}
             <SectorStaticThirdCol
@@ -449,7 +449,7 @@ export function SectorHoldingsSummary({
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 @[320px]:grid-cols-3">
+          <div className="grid grid-cols-2 @[420px]:grid-cols-3">
             {renderMoverStatCell('gain', '상승 1위', topGainer, true)}
             {renderMoverStatCell('loss', '하락 1위', topLoser, false)}
             <SectorStaticThirdCol

@@ -36,7 +36,7 @@ const METRIC_LABELS: Readonly<Record<SectorTrendMetric, string>> = {
 
 const IS_PROD_SSR = Boolean(import.meta.env.SSR && import.meta.env.PROD);
 
-const TAB_BASE = 'cursor-pointer border-b-[1.5px] pb-0.5 text-xs leading-[1.35] transition-colors duration-150';
+const TAB_BASE = 'inline-flex min-h-[36px] cursor-pointer items-center border-b-[1.5px] px-0.5 pb-0.5 text-xs leading-[1.35] transition-colors duration-150 lg:min-h-0 lg:px-0';
 const TAB_ACTIVE = 'border-[var(--ink-primary)] font-bold text-[var(--ink-primary)]';
 const TAB_IDLE = 'border-transparent font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]';
 
@@ -327,13 +327,24 @@ export function SectorTrendChart({
     });
   };
 
-  const handlePointerAt = (clientX: number, rect: DOMRect) => {
-    if (!geometry || windowData.dates.length < 2 || rect.width <= 0) return;
+  const resolvePointerIdx = (clientX: number, rect: DOMRect): number | null => {
+    if (!geometry || windowData.dates.length < 2 || rect.width <= 0) return null;
     const svgX = ((clientX - rect.left) / rect.width) * chartSize.width;
     const relX = svgX - geometry.padLeft;
     const clamped = Math.max(0, Math.min(geometry.plotWidth, relX));
-    const idx = Math.round((clamped / geometry.plotWidth) * (windowData.dates.length - 1));
-    setHoverIdx(idx);
+    return Math.round((clamped / geometry.plotWidth) * (windowData.dates.length - 1));
+  };
+
+  const handlePointerAt = (clientX: number, rect: DOMRect, allowTouchToggleOff = false) => {
+    const idx = resolvePointerIdx(clientX, rect);
+    if (idx === null) return;
+    setHoverIdx((prev) => {
+      if (allowTouchToggleOff && prev !== null) {
+        const tolerance = Math.max(1, Math.round(windowData.dates.length * 0.03));
+        if (Math.abs(idx - prev) <= tolerance) return null;
+      }
+      return idx;
+    });
   };
 
   const availableMetrics: SectorTrendMetric[] = perReady
@@ -531,6 +542,17 @@ export function SectorTrendChart({
                 </span>
               );
             })}
+            {hoverIdx !== null && (
+              <button
+                type="button"
+                data-testid="trend-crosshair-reset"
+                onClick={() => setHoverIdx(null)}
+                aria-label="선택한 날짜 해제하고 최신 기준으로 돌아가기"
+                className="ml-auto inline-flex min-h-[28px] shrink-0 cursor-pointer items-center border-b border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+              >
+                최신으로
+              </button>
+            )}
           </>
         ) : (
           <span className="text-[var(--ink-muted)]">
@@ -583,10 +605,12 @@ export function SectorTrendChart({
             role="img"
             aria-label={`9개 미국 섹터 ${METRIC_LABELS[effectiveMetric]} 추이 선그래프`}
             className="block h-full w-full touch-pan-y select-none overflow-visible lg:absolute lg:inset-0"
-            onPointerDown={(e) => handlePointerAt(e.clientX, e.currentTarget.getBoundingClientRect())}
+            onPointerDown={(e) =>
+              handlePointerAt(e.clientX, e.currentTarget.getBoundingClientRect(), e.pointerType !== 'mouse')
+            }
             onPointerMove={(e) => {
               if (e.pointerType === 'mouse' || e.buttons > 0) {
-                handlePointerAt(e.clientX, e.currentTarget.getBoundingClientRect());
+                handlePointerAt(e.clientX, e.currentTarget.getBoundingClientRect(), false);
               }
             }}
             onPointerLeave={(e) => {
@@ -657,7 +681,7 @@ export function SectorTrendChart({
                   if (!line || val === null || !Number.isFinite(val)) return null;
                   const isEmp = emphasisTicker === ticker;
                   return (
-                    <circle key={ticker} cx={geometry.xAt(activeIdx)} cy={geometry.yAt(val)} r={isEmp ? 4.2 : hoverIdx !== null ? 3.4 : 2.8} fill={line.colorHex} stroke="var(--surface-content)" strokeWidth="1.5" opacity={emphasisTicker && !isEmp ? 0.45 : 1} />
+                    <circle key={ticker} cx={geometry.xAt(activeIdx)} cy={geometry.yAt(val)} r={isEmp ? 4.2 : hoverIdx !== null ? 3.4 : 2.8} fill={line.colorHex} stroke="var(--surface-canvas)" strokeWidth="1.5" opacity={emphasisTicker && !isEmp ? 0.45 : 1} />
                   );
                 })}
               </g>

@@ -107,6 +107,7 @@ export function HomeDashboard({
   const [thesisStatus, setThesisStatus] = useState<FeedThesisFilter>(initialFilter.thesisStatus);
   const [query, setQuery] = useState<string>(initialFilter.query);
   const [visibleLimit, setVisibleLimit] = useState<number>(HOME_FEED_PAGE_SIZE);
+  const [mobileBoardTab, setMobileBoardTab] = useState<'bubble' | 'trend'>('bubble');
   const hasSyncedOnceRef = useRef(false);
   const trackedShareEngageRef = useRef(false);
 
@@ -297,12 +298,53 @@ export function HomeDashboard({
 
   return (
     <div className="min-w-0">
-      {/* Top 2-Column Market Board: Left Round Bubble Map (~42%) | Right 9-Sector Rotation Line Chart (~58%) */}
+      {/* Mobile-only (<lg) Segmented View Tabs: Bubble Map vs 9-Sector Trend Line */}
+      <div
+        data-testid="market-board-mobile-tabs"
+        role="tablist"
+        aria-label="섹터 보드 보기 전환"
+        className="mb-4 grid grid-cols-2 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface-recessed)] p-0.5 lg:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileBoardTab === 'bubble'}
+          data-board-tab="bubble"
+          onClick={() => setMobileBoardTab('bubble')}
+          className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
+            mobileBoardTab === 'bubble'
+              ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
+              : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+          }`}
+        >
+          버블 맵
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileBoardTab === 'trend'}
+          data-board-tab="trend"
+          onClick={() => setMobileBoardTab('trend')}
+          className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
+            mobileBoardTab === 'trend'
+              ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
+              : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+          }`}
+        >
+          9섹터 추세선
+        </button>
+      </div>
+
+      {/* Top 2-Column Market Board: Left Round Bubble Map (42%) | Right 9-Sector Rotation Line Chart (58%) */}
       <div
         data-testid="home-market-board"
-        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] lg:items-stretch lg:gap-7 xl:grid-cols-[minmax(488px,41fr)_minmax(0,59fr)] xl:gap-9 2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)] 2xl:gap-12"
+        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-stretch lg:gap-7 xl:gap-9"
       >
-        <div className="flex min-w-0 flex-col">
+        <div
+          className={`min-w-0 flex-col ${
+            mobileBoardTab === 'bubble' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           <SignatureDonut
             sectors={sectors}
             initialSectorFlow={initialSectorFlow}
@@ -322,7 +364,11 @@ export function HomeDashboard({
           />
         </div>
 
-        <div className="flex min-w-0 flex-col pt-1 lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 lg:pt-0 xl:pl-9 2xl:pl-12">
+        <div
+          className={`min-w-0 flex-col lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9 ${
+            mobileBoardTab === 'trend' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           <SectorTrendChart
             initialSectorTrend={initialSectorTrend}
             initialUsdKrwRate={initialUsdKrwRate}

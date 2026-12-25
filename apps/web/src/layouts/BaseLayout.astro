@@ -127,8 +127,8 @@ const ga4BootstrapScript = buildGa4InlineBootstrapScript(texts['seo.ga4_measurem
 
 const navItems = [
   { id: 'home', href: '/', label: texts['nav.tab_home'] || '라운드 홈' },
-  { id: 'research', href: '/research', label: texts['nav.tab_research'] || '리서치' },
   { id: 'tools', href: '/tools', label: texts['nav.tab_tools'] || '계산기' },
+  { id: 'research', href: '/research', label: texts['nav.tab_research'] || '리서치' },
   { id: 'life', href: '/investor-life', label: texts['nav.tab_life'] || '투자 인생' },
   ...(enableMap
     ? [{ id: 'map', href: '/map', label: texts['nav.tab_map'] || '기업 연결 지도' }]
@@ -140,7 +140,6 @@ const navItems = [
 
 const normalizedPath = Astro.url.pathname.replace(/\/$/, '') || '/';
 const searchFormAction = normalizedPath === '/' ? '/' : '/research';
-const hasMastheadMetrics = Astro.slots.has('masthead-metrics');
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
 const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
@@ -212,13 +211,12 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
       />
     )}
 
-    <!-- Prevent dark-mode FOUC (Mobile <lg always follows OS preference; Desktop >=lg supports manual toggle) -->
+    <!-- Prevent dark-mode FOUC (Desktop & Mobile both support manual toggle with OS preference fallback) -->
     <script is:inline>
       (function () {
         try {
-          var isDesktop = window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var saved = isDesktop ? localStorage.getItem('sor-theme') : null;
+          var saved = localStorage.getItem('sor-theme');
           var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
           document.documentElement.classList.toggle('dark', isDark);
           var meta = document.getElementById('theme-color-meta');
@@ -238,7 +236,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
       <div
         id="reading-progress-track"
         aria-hidden="true"
-        class="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2.5px] bg-transparent lg:top-[52px]"
+        class="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-50 h-[2.5px] bg-transparent lg:top-[52px]"
       >
         <div
           id="reading-progress-fill"
@@ -249,21 +247,21 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     )}
 
     <!-- Zone 1: Navigation Bar
-         Mobile & narrow view (< lg): borderless equal-width bottom bar with coral active dot
-         Desktop / wide view (>= lg): sticky 48px top header (No public CMS link) -->
+         Mobile & tablet (< lg): 1px hairline top-bordered 4-tab bottom bar with 1.75px hairline icons + coral top active bar
+         Desktop (>= lg): sticky 52px top header unified at max-w-[1400px] (No public CMS link) -->
     <header
       data-site-nav
-      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-2.5 before:bg-gradient-to-t before:from-[var(--surface-canvas)] before:to-transparent lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-b lg:border-[var(--border-hairline)] lg:pb-0 lg:before:hidden"
+      class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse border-t border-[var(--border-hairline)] bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-t-0 lg:border-b lg:border-[var(--border-hairline)] lg:pb-0"
     >
       <div
         data-site-nav-dock
-        class="mx-auto w-full max-w-[460px] px-2 lg:max-w-[1920px] lg:px-8 xl:px-12 2xl:px-[4vw]"
+        class="mx-auto w-full max-w-[560px] px-1.5 lg:max-w-[1400px] lg:px-8 xl:px-10"
       >
-        <div class="flex h-13 items-stretch lg:h-[52px] lg:items-stretch lg:justify-between lg:gap-6">
-          <!-- Primary Editable Tabs (borderless equal-width grid on < lg, airy editorial inline row on >= lg) -->
+        <div class="flex min-h-[56px] items-stretch lg:h-[52px] lg:min-h-0 lg:items-stretch lg:justify-between lg:gap-6">
+          <!-- Primary Editable Tabs -->
           <nav
             aria-label="주요 메뉴"
-            class="grid h-full w-full grid-flow-col auto-cols-fr items-stretch lg:flex lg:w-auto lg:min-w-0 lg:items-stretch lg:gap-11 xl:gap-12"
+            class="grid h-full w-full grid-flow-col auto-cols-fr items-stretch lg:flex lg:w-auto lg:min-w-0 lg:items-stretch lg:gap-10 xl:gap-12"
           >
             {navItems.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -273,12 +271,121 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                   data-nav-tab={tab.id}
                   aria-current={isActive ? 'page' : undefined}
                   class:list={[
-                    'relative inline-flex min-w-0 items-center justify-center px-1 pb-1 text-center text-[13px] leading-none whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:shrink-0 lg:px-0.5 lg:pb-0 lg:text-[14px] lg:leading-[1.4] lg:tracking-[-0.015em]',
+                    'relative inline-flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-center text-[11px] leading-none whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:shrink-0 lg:flex-row lg:gap-0 lg:px-0.5 lg:py-0 lg:text-[14px] lg:leading-[1.4] lg:tracking-[-0.015em]',
                     isActive
-                      ? 'font-bold tracking-[-0.01em] text-[var(--ink-primary)] after:absolute after:bottom-[10px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[var(--brand-coral)] lg:after:inset-x-0 lg:after:bottom-0 lg:after:left-0 lg:after:h-[2px] lg:after:w-auto lg:after:translate-x-0 lg:after:rounded-none lg:after:bg-[var(--brand-coral)]'
-                      : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] lg:font-medium lg:text-[var(--ink-secondary)] lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:bottom-0 lg:after:h-[2px] lg:after:bg-[var(--border-strong)] lg:after:opacity-0 lg:after:transition-opacity lg:after:duration-150 lg:hover:after:opacity-100',
+                      ? 'font-bold tracking-[-0.01em] text-[var(--ink-primary)] after:absolute after:inset-x-3 after:top-0 after:h-[2px] after:bg-[var(--brand-coral)] lg:after:inset-x-0 lg:after:top-auto lg:after:bottom-0 lg:after:h-[2px] lg:after:bg-[var(--brand-coral)]'
+                      : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] lg:text-[var(--ink-secondary)] lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:bottom-0 lg:after:h-[2px] lg:after:bg-[var(--border-strong)] lg:after:opacity-0 lg:after:transition-opacity lg:after:duration-150 lg:hover:after:opacity-100',
                   ]}
                 >
+                  {tab.id === 'home' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <path d="M3.5 10.5 12 3.5l8.5 7" />
+                      <path d="M5.5 9.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+                    </svg>
+                  )}
+                  {tab.id === 'tools' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <rect x="4.5" y="3" width="15" height="18" rx="2" />
+                      <path d="M8 7.5h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" />
+                    </svg>
+                  )}
+                  {tab.id === 'research' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <path d="M5 4.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
+                      <path d="M8 9h8M8 13h8M8 17h5" />
+                    </svg>
+                  )}
+                  {tab.id === 'life' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <circle cx="12" cy="12" r="8.5" />
+                      <polygon points="15.5,8.5 13.5,13.5 8.5,15.5 10.5,10.5" />
+                    </svg>
+                  )}
+                  {tab.id === 'map' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <circle cx="6" cy="12" r="2.5" />
+                      <circle cx="18" cy="7" r="2.5" />
+                      <circle cx="18" cy="17" r="2.5" />
+                      <path d="M8.3 11 15.7 8M8.3 13l7.4 3" />
+                    </svg>
+                  )}
+                  {tab.id === 'columns' && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class:list={[
+                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
+                      ]}
+                    >
+                      <path d="M6 4h12v16l-6-3.5L6 20V4z" />
+                    </svg>
+                  )}
                   <span class="truncate">{tab.label}</span>
                 </a>
               );
@@ -328,8 +435,10 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
             <button
               id="theme-toggle-btn"
               type="button"
+              data-theme-toggle
+              aria-pressed="false"
               aria-label="라이트/다크 모드 전환"
-              class="hidden h-8 w-8 items-center justify-center rounded-lg border border-transparent bg-transparent text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] lg:inline-flex"
+              class="hidden h-8 w-8 items-center justify-center rounded-lg border border-transparent bg-transparent text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] lg:inline-flex"
             >
               <svg aria-hidden="true" class="hidden h-3.5 w-3.5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="4" />
@@ -351,7 +460,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
         aria-live="polite"
         class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] lg:border-t lg:border-b-0"
       >
-        <div class="mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 xl:px-12 2xl:px-[4vw]">
+        <div class="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 xl:px-10">
           <p class="leading-[1.5]">
             Safari 하단 공유 버튼을 누른 뒤 <strong class="font-semibold text-[var(--ink-primary)]">홈 화면에 추가</strong>를 선택하면 앱처럼 바로 열 수 있습니다.
           </p>
@@ -366,34 +475,27 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
       </div>
     </header>
 
-    <!-- Zone 2: Flat Editorial Masthead Strip (sticky compact top bar on < lg, static on >= lg) -->
+    <!-- Zone 2: Flat Editorial Masthead Strip (clean 1-row sticky top bar on < lg, static on >= lg) -->
     <section
       data-site-masthead
       class="sticky top-0 z-30 border-b border-[var(--border-ink)] bg-[var(--surface-canvas)] pt-[env(safe-area-inset-top,0px)] lg:static lg:z-auto lg:pt-0"
     >
       <div
         data-masthead-inner
-        class="mx-auto w-full max-w-[1920px] px-3.5 py-2.5 sm:px-8 sm:py-4 lg:py-5 xl:px-12 xl:py-6 2xl:px-[4vw]"
+        class="mx-auto w-full max-w-[1400px] px-4 py-2.5 sm:px-8 sm:py-3.5 lg:py-5 xl:px-10 xl:py-6"
       >
         <div
           class:list={[
-            'relative flex flex-col lg:min-h-[58px] lg:flex-row lg:justify-between lg:gap-6',
-            hasMastheadMetrics || mastheadDescription ? 'lg:items-end' : 'lg:items-center',
+            'flex items-center justify-between gap-3 lg:min-h-[58px] lg:gap-6',
+            mastheadDescription ? 'lg:items-end' : 'lg:items-center',
           ]}
         >
-          <!-- Left: Brand Mark + Name + Subtitle (2-row left-aligned with top-aligned mark on mobile) + 1-line Description -->
-          <div
-            class:list={[
-              'min-w-0 sm:pr-11 lg:pr-0',
-              hasMastheadMetrics
-                ? 'max-w-[calc(100%-178px)] sm:max-w-none lg:shrink-0'
-                : 'pr-11 lg:flex-1',
-            ]}
-          >
+          <!-- Left: Brand Mark + Name + Subtitle + Optional Desktop 1-line Description -->
+          <div class="min-w-0 flex-1">
             {mastheadTitleAsH1 ? (
               <div
                 data-masthead-brand
-                class="relative z-10 flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
+                class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
               >
                 <a
                   href="/"
@@ -422,13 +524,13 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                 >
                   <h1
                     data-masthead-title
-                    class="font-editorial-serif break-keep text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[26px] sm:leading-[1.15]"
+                    class="font-editorial-serif break-keep text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
                   >
                     {resolvedMastheadTitle}
                   </h1>
                   <span
                     data-masthead-subtitle
-                    class="max-w-full truncate text-[10px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:max-w-none sm:overflow-visible sm:pl-[13px] sm:text-[13.5px] sm:leading-[1.35] sm:tracking-normal sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
+                    class="max-w-full truncate text-[10.5px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:max-w-none sm:overflow-visible sm:pl-[13px] sm:text-[13.5px] sm:leading-[1.35] sm:tracking-normal sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
                   >
                     {resolvedMastheadSubtitle}
                   </span>
@@ -438,7 +540,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
               <a
                 href="/"
                 data-masthead-brand
-                class="relative z-10 flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
+                class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
               >
                 <svg
                   data-masthead-logo
@@ -461,7 +563,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                 >
                   <span
                     data-masthead-title
-                    class="font-editorial-serif text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[26px] sm:leading-[1.15]"
+                    class="font-editorial-serif text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
                   >
                     {resolvedMastheadTitle}
                   </span>
@@ -470,8 +572,8 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                     class:list={[
                       "max-w-full truncate leading-[1.25] tracking-[-0.01em] sm:relative sm:max-w-none sm:overflow-visible sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']",
                       isSectionBadgeOnly
-                        ? 'text-[11px] font-semibold text-[var(--ink-primary)] sm:pl-[14px] sm:text-[16px] sm:font-semibold sm:leading-[1.2] sm:tracking-[-0.02em] sm:before:h-4'
-                        : 'text-[10px] font-medium text-[var(--ink-secondary)] sm:pl-[13px] sm:text-[13px] sm:leading-[1.3] sm:tracking-normal sm:before:h-3.5',
+                        ? 'text-[11px] font-semibold text-[var(--ink-primary)] sm:pl-[14px] sm:text-[15.5px] sm:font-semibold sm:leading-[1.25] sm:tracking-[-0.02em] sm:before:h-4 lg:text-[16px]'
+                        : 'text-[10.5px] font-medium text-[var(--ink-secondary)] sm:pl-[13px] sm:text-[13px] sm:leading-[1.35] sm:tracking-normal sm:before:h-3.5',
                     ]}
                   >
                     {resolvedMastheadSubtitle}
@@ -482,34 +584,46 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
             {mastheadDescription && (
               <p
                 data-masthead-description
-                class="hidden text-xs leading-[1.6] text-[var(--ink-secondary)] sm:mt-1.5 sm:block sm:text-[13.5px]"
+                class="hidden text-[13.5px] leading-[1.6] text-[var(--ink-secondary)] lg:mt-1.5 lg:block"
               >
                 {mastheadDescription}
               </p>
             )}
           </div>
 
-          <!-- Top-Right Quick Search Toggle (< lg; paired beside USD/KRW on mobile row 1) -->
-          <button
-            id="mobile-search-toggle"
-            type="button"
-            aria-label="빠른 검색 열기"
-            aria-expanded="false"
-            aria-controls="mobile-search-drawer"
-            class="absolute top-0 right-0 z-20 inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)] lg:hidden"
-          >
-            <svg aria-hidden="true" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="9" cy="9" r="6" />
-              <path d="M13.5 13.5L18 18" stroke-linecap="round" />
-            </svg>
-          </button>
+          <!-- Mobile/Tablet (< lg) Right Utilities: Search Toggle + Light/Dark Theme Toggle (>= 40x40px touch targets) -->
+          <div class="flex shrink-0 items-center gap-1.5 lg:hidden">
+            <button
+              id="mobile-search-toggle"
+              type="button"
+              aria-label="빠른 검색 열기"
+              aria-expanded="false"
+              aria-controls="mobile-search-drawer"
+              class="inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:border-[var(--accent-border)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)]"
+            >
+              <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85">
+                <circle cx="9" cy="9" r="6" />
+                <path d="M13.5 13.5L18 18" stroke-linecap="round" />
+              </svg>
+            </button>
 
-          <!-- Right: Optional Inline Metrics Slot (rendered only when populated) -->
-          {hasMastheadMetrics && (
-            <div class="w-full min-w-0 lg:flex lg:flex-1 lg:justify-end">
-              <slot name="masthead-metrics" />
-            </div>
-          )}
+            <button
+              id="mobile-theme-toggle-btn"
+              type="button"
+              data-theme-toggle
+              aria-pressed="false"
+              aria-label="라이트/다크 모드 전환"
+              class="inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+            >
+              <svg aria-hidden="true" class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" stroke-linecap="round" />
+              </svg>
+              <svg aria-hidden="true" class="block h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -519,8 +633,8 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
         hidden
         class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-content)] lg:hidden"
       >
-        <div class="mx-auto w-full max-w-[1920px] px-3.5 py-2.5 sm:px-8">
-          <form data-mobile-search-form action={searchFormAction} method="get" class="flex items-center gap-1.5 sm:gap-2">
+        <div class="mx-auto w-full max-w-[1400px] px-4 py-2.5 sm:px-8">
+          <form data-mobile-search-form action={searchFormAction} method="get" class="flex items-center gap-2">
             <label class="sr-only" for="mobile-header-search">모바일 종목 및 키워드 검색</label>
             <input
               id="mobile-header-search"
@@ -528,11 +642,11 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
               type="search"
               value={initialQuery}
               placeholder={searchPlaceholder}
-              class="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] sm:px-3"
+              class="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-2 text-[16px] leading-[1.3] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface-content)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
             />
             <button
               type="submit"
-              class="shrink-0 rounded-lg bg-[var(--ink-primary)] px-2.5 py-2 text-xs font-semibold text-[var(--surface-content)] sm:px-3"
+              class="min-h-[40px] shrink-0 rounded-lg bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)]"
             >
               검색
             </button>
@@ -540,7 +654,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
               id="mobile-search-close"
               type="button"
               aria-label="검색 닫기"
-              class="shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] sm:px-2.5"
+              class="min-h-[40px] shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             >
               닫기
             </button>
@@ -553,14 +667,14 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     <main
       id="main-content"
       tabindex="-1"
-      class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 focus:outline-none sm:px-8 sm:py-9 xl:px-12 2xl:px-[4vw]"
+      class="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 focus:outline-none sm:px-8 sm:py-8 xl:px-10"
     >
       <slot />
     </main>
 
     <!-- Zone 4: Quiet Editorial Footer (About · Privacy, zero public CMS link) -->
-    <footer class="mt-6 border-t border-[var(--border-hairline)] pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:mt-10 sm:pt-6 lg:pb-8">
-      <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 xl:px-12 2xl:px-[4vw]">
+    <footer class="mt-8 border-t border-[var(--border-hairline)] pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:mt-10 sm:pt-6 lg:pb-8">
+      <div class="mx-auto w-full max-w-[1400px] px-4 sm:px-8 xl:px-10">
         <div class="flex flex-col items-start justify-between gap-3 text-xs text-[var(--ink-secondary)] lg:flex-row lg:items-center lg:gap-6">
           <p
             data-editor-unlock-trigger
@@ -571,8 +685,8 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] sm:gap-x-5 sm:text-xs lg:shrink-0 lg:flex-nowrap">
             <div class="flex shrink-0 items-center gap-x-3.5 sm:gap-x-4 xl:gap-x-5">
               <a href="/" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_home']}</a>
-              <a href="/research" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_research']}</a>
               <a href="/tools" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_tools']}</a>
+              <a href="/research" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_research']}</a>
               <a href="/investor-life" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_life']}</a>
               {enableMap && (
                 <a href="/map" class="whitespace-nowrap transition-colors duration-150 hover:text-[var(--ink-primary)]">{texts['nav.tab_map']}</a>
