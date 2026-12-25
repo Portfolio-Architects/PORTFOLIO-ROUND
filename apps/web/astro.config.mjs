@@ -54,13 +54,16 @@ function roundClientChunkCoalescing() {
             if (prev) return prev;
           }
           const clean = id.replace(/\\/g, '/');
+          // 0. Tiny Vite preload helper kept outside react-core so zero-React progressive scripts never pull React
+          if (clean.includes('vite/preload-helper')) {
+            return 'vite-preload';
+          }
           // 1. React runtime core + tiny cross-route editorial utilities (18/18 route importers already load react-core)
           if (
             clean.includes('/node_modules/react/') ||
             clean.includes('/node_modules/react-dom/') ||
             clean.includes('/node_modules/scheduler/') ||
             clean.includes('/node_modules/@astrojs/react/') ||
-            clean.includes('vite/preload-helper') ||
             clean.endsWith('/src/lib/analytics-events.ts') ||
             clean.endsWith('/src/lib/clipboard.ts') ||
             clean.endsWith('/src/lib/share/web-share.ts') ||
@@ -241,7 +244,15 @@ function roundClientChunkCoalescing() {
           ) {
             return 'home-dashboard';
           }
-          // 6. Calculator suite chunk (existing interactive /tools/* React islands + shared result/share shell)
+          // 6a. Lightweight zero-React progressive controller for SSR calculators (~3.5 KB gz)
+          if (
+            clean.endsWith('/src/lib/tools/q1-progressive-client.ts') ||
+            clean.endsWith('/src/lib/tools/quick-share-runner.ts') ||
+            clean.endsWith('/src/lib/tools/q1-share-dom.ts')
+          ) {
+            return 'q1-progressive';
+          }
+          // 6b. Calculator suite chunk (existing interactive /tools/* React islands + shared result/share shell)
           if (
             clean.includes('/src/components/tools/UsStock') ||
             clean.includes('/src/components/tools/TaxSaving') ||
@@ -253,8 +264,6 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts') ||
             clean.endsWith('/src/lib/tools/tax-saving-accounts.ts') ||
             clean.endsWith('/src/lib/tools/url-state.ts') ||
-            clean.endsWith('/src/lib/tools/quick-share-runner.ts') ||
-            clean.endsWith('/src/lib/tools/q1-progressive-client.ts') ||
             clean.endsWith('/src/lib/tools/numeric-input.ts') ||
             clean.endsWith('/src/lib/tools/tool-client-helpers.ts') ||
             clean.endsWith('/src/lib/tools/ranking-stats.ts') ||

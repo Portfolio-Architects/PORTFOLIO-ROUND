@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   trackShareEngage,
   trackShareLanding,
-  trackToolBriefingClick,
   trackToolFirstInteract,
-  trackToolNextClick,
   type AnalyticsToolId,
   type ShareSurface,
   type ToolInteractTrigger,
@@ -15,6 +13,9 @@ import {
   shareTextOrCopy,
   type ShareActionOutcome,
 } from '../../lib/share/web-share.js';
+import { bindToolOutboundClickTracking } from '../../lib/tools/q1-share-dom.js';
+
+export { bindToolOutboundClickTracking };
 
 export const TOOL_NUMERIC_INPUT_CLASS =
   'font-mono-num w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-right text-sm font-semibold text-[var(--ink-primary)]';
@@ -49,62 +50,6 @@ export async function runToolShareImage(
   return shareImageOrDownload(options);
 }
 
-const TOOL_PATH_TO_ID: Readonly<Record<string, AnalyticsToolId>> = {
-  '/tools/us-stock-tax': 'us-stock-tax',
-  '/tools/tax-saving-accounts': 'tax-saving-accounts',
-  '/tools/dividend-tax': 'dividend-tax',
-  '/tools/us-etf-real-cost': 'us-etf-real-cost',
-  '/tools/productive-isa': 'productive-isa',
-  '/tools/dependent-1m-check': 'dependent-1m-check',
-};
-
-const VALID_TOOL_IDS = new Set<AnalyticsToolId>(Object.values(TOOL_PATH_TO_ID));
-
-export function bindToolOutboundClickTracking(toolId: AnalyticsToolId): () => void {
-  const onOutboundClick = (ev: MouseEvent) => {
-    const targetEl = ev.target as Element | null;
-    const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
-      'a[data-tool-next-from][data-tool-next-to]',
-    );
-    if (nextAnchor) {
-      const from = nextAnchor.dataset.toolNextFrom;
-      const to = nextAnchor.dataset.toolNextTo as AnalyticsToolId | undefined;
-      if (from === toolId && to && VALID_TOOL_IDS.has(to)) {
-        trackToolNextClick(from, to);
-      }
-      return;
-    }
-
-    const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
-    if (briefingLink) {
-      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
-      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
-        trackToolBriefingClick({
-          toolId,
-          targetType,
-          targetHref: briefingLink.getAttribute('href') || '',
-        });
-      }
-      return;
-    }
-
-    const guideAnchor = targetEl?.closest<HTMLAnchorElement>('#tool-guide a[href]');
-    if (!guideAnchor) return;
-    const href = guideAnchor.getAttribute('href') || '';
-    const cleanPath = href.split(/[?#]/)[0] ?? '';
-    const linkedTool = TOOL_PATH_TO_ID[cleanPath];
-    if (linkedTool && linkedTool !== toolId) {
-      trackToolNextClick(toolId, linkedTool);
-    } else if (cleanPath.startsWith('/briefings/')) {
-      trackToolBriefingClick({ toolId, targetType: 'faq_briefing', targetHref: href });
-    } else if (cleanPath === '/investor-life') {
-      trackToolBriefingClick({ toolId, targetType: 'investor_life', targetHref: href });
-    }
-  };
-  document.addEventListener('click', onOutboundClick);
-  return () => document.removeEventListener('click', onOutboundClick);
-}
-
 export function useToolOutboundClickTracking(toolId: AnalyticsToolId, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
@@ -117,7 +62,7 @@ export function ToolPresetNotice({
   resetHref,
   label = '글에서 본 조건이 자동 입력됐습니다.',
 }: {
-  onReset: () => void;
+  onReset?: () => void;
   resetHref?: string;
   label?: string;
 }) {

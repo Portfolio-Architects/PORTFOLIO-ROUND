@@ -1,36 +1,22 @@
-import { useMemo, useState } from 'react';
-import { trackToolOptionSelect } from '../../lib/analytics-events.js';
 import {
-  buildDividendTaxShareText,
-  buildDividendTaxShareUrl,
   calculateDividendTax,
   DIVIDEND_PRESETS,
-  FINANCIAL_INCOME_THRESHOLD_KRW,
-  NHIS_FINANCIAL_CLIFF_KRW,
   NHIS_STATUS_LABELS,
   normalizeDividendTaxInput,
   OTHER_INCOME_PRESETS,
   type DividendPresetId,
   type DividendTaxInput,
   type DividendTaxShareSummary,
-  type NhisStatus,
 } from '../../lib/tools/dividend-tax.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
+import { buildDividendTaxConditionUrl } from '../../lib/tools/url-state.js';
+import { DividendTaxResultAside } from './DividendTaxResultAside.js';
 import {
-  buildDividendTaxConditionSummary,
-  buildDividendTaxConditionUrl,
-  buildDividendTaxShareCardPayload,
-} from '../../lib/tools/url-state.js';
-import { ToolQuickShareBar } from './ToolQuickShareBar.js';
-import {
-  parseManInput,
   resolveShareOrigin,
   toMan,
   TOOL_NUMERIC_INPUT_CLASS,
   ToolPresetNotice,
   ToolSwitchTrack,
-  useToolOutboundClickTracking,
-  useToolShareLifecycle,
 } from './ToolSharedUi.js';
 
 interface DividendTaxCalculatorProps {
@@ -59,6 +45,19 @@ function findMatchingDividendPreset(input: DividendTaxInput): DividendPresetId |
   return match?.id ?? null;
 }
 
+function serializeBenchmarkQuery(summary: DividendTaxShareSummary): string {
+  return new URLSearchParams({
+    sh: '1',
+    b_ins: summary.nhisStatus,
+    ct: summary.comprehensiveTaxTriggered ? '1' : '0',
+    cl: summary.crossed10mCliff ? '1' : '0',
+    ld: summary.losesDependentStatus ? '1' : '0',
+    tr: String(Math.round(summary.effectiveTaxRatePct * 10)),
+    br: String(Math.round(summary.effectiveTotalBurdenPct * 10)),
+    hd: summary.recommendedHighDivSeparate ? '1' : '0',
+  }).toString();
+}
+
 export function DividendTaxCalculator({
   initialInput = null,
   shareUrl = 'https://roundfolio.net/tools/dividend-tax',
@@ -67,84 +66,25 @@ export function DividendTaxCalculator({
   hasSharedParams = false,
   suppressNotice = false,
 }: DividendTaxCalculatorProps = {}) {
-  const resolvedInitial = useMemo(
-    () => (initialInput ? normalizeDividendTaxInput({ ...DEFAULT_PRESET.input, ...initialInput }) : DEFAULT_PRESET.input),
-    [initialInput],
-  );
-  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(
-    Boolean(!suppressNotice && (hasPresetQuery || hasSharedParams) && !initialSharedSummary),
-  );
-  const [activePreset, setActivePreset] = useState<DividendPresetId | null>(
-    findMatchingDividendPreset(resolvedInitial),
-  );
-  const [krDivMan, setKrDivMan] = useState<number>(toMan(resolvedInitial.krDividendKrw));
-  const [usDivMan, setUsDivMan] = useState<number>(toMan(resolvedInitial.usDividendKrw));
-  const [interestMan, setInterestMan] = useState<number>(toMan(resolvedInitial.interestKrw));
-  const [krGrossUp, setKrGrossUp] = useState<boolean>(resolvedInitial.krDividendIsGrossUpEligible);
-  const [otherTaxableMan, setOtherTaxableMan] = useState<number>(toMan(resolvedInitial.otherTaxableIncomeKrw));
-  const [nhisStatus, setNhisStatus] = useState<NhisStatus>(resolvedInitial.nhisStatus);
-  const [otherNonSalaryMan, setOtherNonSalaryMan] = useState<number>(toMan(resolvedInitial.otherNonSalaryIncomeKrw));
-  const [highPropertyDep, setHighPropertyDep] = useState<boolean>(resolvedInitial.highPropertyDependent);
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(
-    resolvedInitial.otherNonSalaryIncomeKrw > 0 || resolvedInitial.highPropertyDependent,
-  );
+  const currentInput = initialInput
+    ? normalizeDividendTaxInput({ ...DEFAULT_PRESET.input, ...initialInput })
+    : DEFAULT_PRESET.input;
+  const activePreset = findMatchingDividendPreset(currentInput);
+  const krDivMan = toMan(currentInput.krDividendKrw);
+  const usDivMan = toMan(currentInput.usDividendKrw);
+  const interestMan = toMan(currentInput.interestKrw);
+  const krGrossUp = currentInput.krDividendIsGrossUpEligible;
+  const otherTaxableMan = toMan(currentInput.otherTaxableIncomeKrw);
+  const nhisStatus = currentInput.nhisStatus;
+  const otherNonSalaryMan = toMan(currentInput.otherNonSalaryIncomeKrw);
+  const highPropertyDep = currentInput.highPropertyDependent;
+  const showAdvanced = otherNonSalaryMan > 0 || highPropertyDep;
+  const presetNoticeOpen = Boolean(!suppressNotice && (hasPresetQuery || hasSharedParams) && !initialSharedSummary);
 
-  const recordFirstInteract = useToolShareLifecycle({
-    toolId: 'dividend-tax',
-    surface: 'dividend_tax',
-    sharedRefId: initialSharedSummary
-      ? `${initialSharedSummary.nhisStatus}_${initialSharedSummary.comprehensiveTaxTriggered ? 'comp' : 'sep'}`
-      : hasSharedParams
-        ? 'shared_query'
-        : null,
-  });
-  useToolOutboundClickTracking('dividend-tax');
-
-  const currentInput: DividendTaxInput = useMemo(
-    () => ({
-      krDividendKrw: krDivMan * 10_000,
-      usDividendKrw: usDivMan * 10_000,
-      interestKrw: interestMan * 10_000,
-      krDividendIsGrossUpEligible: krGrossUp,
-      otherTaxableIncomeKrw: otherTaxableMan * 10_000,
-      nhisStatus,
-      otherNonSalaryIncomeKrw: otherNonSalaryMan * 10_000,
-      highPropertyDependent: highPropertyDep,
-    }),
-    [krDivMan, usDivMan, interestMan, krGrossUp, otherTaxableMan, nhisStatus, otherNonSalaryMan, highPropertyDep],
-  );
-
-  const result = useMemo(() => calculateDividendTax(currentInput), [currentInput]);
-  const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
-
-  const applyPreset = (presetId: DividendPresetId) => {
-    const preset = DIVIDEND_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    recordFirstInteract('preset');
-    trackToolOptionSelect({ toolId: 'dividend-tax', optionGroup: 'preset', optionValue: presetId });
-    setPresetNoticeOpen(false);
-    setActivePreset(preset.id);
-    setKrDivMan(toMan(preset.input.krDividendKrw));
-    setUsDivMan(toMan(preset.input.usDividendKrw));
-    setInterestMan(toMan(preset.input.interestKrw));
-    setKrGrossUp(preset.input.krDividendIsGrossUpEligible);
-    setOtherTaxableMan(toMan(preset.input.otherTaxableIncomeKrw));
-    setNhisStatus(preset.input.nhisStatus);
-    setOtherNonSalaryMan(toMan(preset.input.otherNonSalaryIncomeKrw));
-    setHighPropertyDep(preset.input.highPropertyDependent);
-  };
-
-  const conditionUrl = useMemo(
-    () => buildDividendTaxConditionUrl(shareOrigin, currentInput),
-    [shareOrigin, currentInput],
-  );
-  const privacyShareUrl = buildDividendTaxShareUrl(shareOrigin, result);
-  const privacyShareText = buildDividendTaxShareText(result, privacyShareUrl, { includeUrl: true });
-  const privacyShareTitle = `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`;
-
-  const gauge20mPct = Math.min(100, Math.round((result.totalFinancialIncomeKrw / FINANCIAL_INCOME_THRESHOLD_KRW) * 100));
-  const nhisLimitKrw = result.nhisImpact.thresholdKrw;
-  const nhisBarPct = nhisLimitKrw > 0 ? Math.min(100, Math.round((result.nhisImpact.countedTotalIncomeKrw / nhisLimitKrw) * 100)) : 0;
+  const result = calculateDividendTax(currentInput);
+  const shareOrigin = resolveShareOrigin(shareUrl);
+  const conditionUrl = buildDividendTaxConditionUrl(shareOrigin, currentInput);
+  const benchQuery = initialSharedSummary ? serializeBenchmarkQuery(initialSharedSummary) : undefined;
 
   return (
     <div
@@ -152,6 +92,7 @@ export function DividendTaxCalculator({
       data-q1-tool-root="dividend-tax"
       data-q1-surface="dividend_tax"
       data-q1-has-shared={hasSharedParams ? '1' : '0'}
+      data-q1-bench-query={benchQuery}
       className="space-y-5"
     >
       {initialSharedSummary && (
@@ -161,7 +102,9 @@ export function DividendTaxCalculator({
         >
           <span className="break-keep">
             공유된 결과 ({NHIS_STATUS_LABELS[initialSharedSummary.nhisStatus]}) 실효 총부담률{' '}
-            <strong className="font-mono-num text-[var(--ink-primary)]">{initialSharedSummary.effectiveTotalBurdenPct.toFixed(1)}%</strong>
+            <strong className="font-mono-num text-[var(--ink-primary)]">
+              {initialSharedSummary.effectiveTotalBurdenPct.toFixed(1)}%
+            </strong>
           </span>
           <span data-q1-sync="div-bench-mine" className="font-mono-num font-semibold text-[var(--accent-ink)]">
             내 계산 {result.effectiveTotalBurdenPct.toFixed(1)}%
@@ -169,9 +112,8 @@ export function DividendTaxCalculator({
         </div>
       )}
       <div data-q1-sync="preset-notice">
-        {presetNoticeOpen && !initialSharedSummary && (
+        {presetNoticeOpen && (
           <ToolPresetNotice
-            onReset={() => applyPreset(DEFAULT_PRESET.id)}
             resetHref="/tools/dividend-tax"
             label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : undefined}
           />
@@ -183,11 +125,10 @@ export function DividendTaxCalculator({
           method="GET"
           action="/tools/dividend-tax"
           data-q1-form="1"
-          onSubmit={(e) => e.preventDefault()}
           aria-label="배당소득세 건보료 입력 조건"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
-          <input type="hidden" name="ins" value={nhisStatus} />
+          <input type="hidden" name="ins" defaultValue={nhisStatus} />
 
           {/* Quick Scenario Presets */}
           <div
@@ -217,7 +158,6 @@ export function DividendTaxCalculator({
                   data-q1-track-group="preset"
                   data-q1-track-value={preset.id}
                   aria-pressed={isSelected}
-                  onClick={() => applyPreset(preset.id)}
                   className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
                     isSelected
                       ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
@@ -244,11 +184,11 @@ export function DividendTaxCalculator({
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
               {(
                 [
-                  ['div-kr-input', 'kr', 'input-kr-dividend', '국내 배당', '15.4%', krDivMan, setKrDivMan],
-                  ['div-us-input', 'us', 'input-us-dividend', '미국 배당', '현지 15%', usDivMan, setUsDivMan],
-                  ['div-int-input', 'int', 'input-interest', '예적금 이자', '15.4%', interestMan, setInterestMan],
+                  ['div-kr-input', 'kr', 'input-kr-dividend', '국내 배당', '15.4%', krDivMan],
+                  ['div-us-input', 'us', 'input-us-dividend', '미국 배당', '현지 15%', usDivMan],
+                  ['div-int-input', 'int', 'input-interest', '예적금 이자', '15.4%', interestMan],
                 ] as const
-              ).map(([id, fieldName, testId, label, rate, val, setter]) => (
+              ).map(([id, fieldName, testId, label, rate, val]) => (
                 <div key={id}>
                   <label htmlFor={id} className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-[var(--ink-primary)]">
                     <span>{label}</span>
@@ -265,13 +205,8 @@ export function DividendTaxCalculator({
                       data-q1-allow-blank="1"
                       type="text"
                       inputMode="numeric"
-                      value={val === 0 ? '' : val.toLocaleString('ko-KR')}
+                      defaultValue={val === 0 ? '' : val.toLocaleString('ko-KR')}
                       placeholder="0"
-                      onChange={(e) => {
-                        recordFirstInteract('input');
-                        setActivePreset(null);
-                        setter(parseManInput(e.target.value));
-                      }}
                       className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
@@ -292,12 +227,7 @@ export function DividendTaxCalculator({
                   name="gu"
                   value="1"
                   data-q1-trigger="strategy_toggle"
-                  checked={krGrossUp}
-                  onChange={(e) => {
-                    recordFirstInteract('strategy_toggle');
-                    setActivePreset(null);
-                    setKrGrossUp(e.target.checked);
-                  }}
+                  defaultChecked={krGrossUp}
                   className="peer sr-only"
                 />
                 <ToolSwitchTrack compact={true} />
@@ -330,11 +260,6 @@ export function DividendTaxCalculator({
                     data-q1-set={JSON.stringify({ other: String(targetMan) })}
                     data-q1-trigger="salary_bracket"
                     aria-pressed={isSelected}
-                    onClick={() => {
-                      recordFirstInteract('salary_bracket');
-                      setActivePreset(null);
-                      setOtherTaxableMan(targetMan);
-                    }}
                     className={`cursor-pointer rounded-[4px] border px-2.5 py-1.5 text-xs transition-colors duration-150 ${
                       isSelected
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
@@ -359,13 +284,8 @@ export function DividendTaxCalculator({
                   data-q1-allow-blank="1"
                   type="text"
                   inputMode="numeric"
-                  value={otherTaxableMan === 0 ? '' : otherTaxableMan.toLocaleString('ko-KR')}
+                  defaultValue={otherTaxableMan === 0 ? '' : otherTaxableMan.toLocaleString('ko-KR')}
                   placeholder="0"
-                  onChange={(e) => {
-                    recordFirstInteract('input');
-                    setActivePreset(null);
-                    setOtherTaxableMan(parseManInput(e.target.value));
-                  }}
                   className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
                 />
                 <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
@@ -407,16 +327,6 @@ export function DividendTaxCalculator({
                     data-q1-track-group="nhis_status"
                     data-q1-track-value={st}
                     aria-pressed={isSelected}
-                    onClick={() => {
-                      recordFirstInteract('mode_switch');
-                      trackToolOptionSelect({
-                        toolId: 'dividend-tax',
-                        optionGroup: 'nhis_status',
-                        optionValue: st,
-                      });
-                      setActivePreset(null);
-                      setNhisStatus(st);
-                    }}
                     className={`cursor-pointer rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
                       isSelected
                         ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
@@ -431,13 +341,7 @@ export function DividendTaxCalculator({
 
             {/* Optional Advanced NHIS Conditions (native <details> works with zero JS) */}
             <details open={showAdvanced} className="group">
-              <summary
-                onClick={() => {
-                  recordFirstInteract('advanced_toggle');
-                  setShowAdvanced((v) => !v);
-                }}
-                className="cursor-pointer list-none text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden"
-              >
+              <summary className="cursor-pointer list-none text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                 공적연금·임대소득 · 고재산 피부양자 조건 입력
               </summary>
 
@@ -459,15 +363,8 @@ export function DividendTaxCalculator({
                       data-q1-allow-blank="1"
                       type="text"
                       inputMode="numeric"
-                      value={
-                        otherNonSalaryMan === 0 ? '' : otherNonSalaryMan.toLocaleString('ko-KR')
-                      }
+                      defaultValue={otherNonSalaryMan === 0 ? '' : otherNonSalaryMan.toLocaleString('ko-KR')}
                       placeholder="0"
-                      onChange={(e) => {
-                        recordFirstInteract('input');
-                        setActivePreset(null);
-                        setOtherNonSalaryMan(parseManInput(e.target.value));
-                      }}
                       className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
@@ -492,12 +389,7 @@ export function DividendTaxCalculator({
                         value="1"
                         data-testid="toggle-high-property-dependent"
                         data-q1-trigger="strategy_toggle"
-                        checked={highPropertyDep}
-                        onChange={(e) => {
-                          recordFirstInteract('strategy_toggle');
-                          setActivePreset(null);
-                          setHighPropertyDep(e.target.checked);
-                        }}
+                        defaultChecked={highPropertyDep}
                         className="peer sr-only"
                       />
                       <ToolSwitchTrack compact={true} />
@@ -521,260 +413,12 @@ export function DividendTaxCalculator({
         </form>
 
         {/* Right: Live Result Summary */}
-        <div
-          data-testid="dividend-tax-result"
-          data-q1-sync="result-aside"
-          aria-live="polite"
-          className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
-        >
-          {/* Headline Monthly Net */}
-          <div className="border-b border-[var(--border-ink)] pb-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--ink-muted)]">
-              <span>세금과 추가 건보료 제외 실수령액</span>
-              <span className="tabular-num font-semibold text-[var(--ink-secondary)]">
-                총 실효 부담 {result.effectiveTotalBurdenPct}%
-              </span>
-            </div>
-            <div
-              data-testid="result-monthly-net"
-              className="mt-1.5 text-[26px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[var(--ink-primary)] tabular-num sm:text-[30px]"
-            >
-              월 {formatKrwKorean(result.monthlyNetAfterAllKrw)}
-            </div>
-            <div className="mt-1 text-xs text-[var(--ink-secondary)] tabular-num">
-              연간 세후 {formatKrwKorean(result.annualNetAfterAllKrw)} · 세금{' '}
-              {formatKrwKorean(result.totalTaxKrw)} + 추가 건보료{' '}
-              {formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)}
-            </div>
-          </div>
-
-          {/* Threshold Gauges: 20M Comprehensive + NHIS Limit */}
-          <div className="space-y-3.5">
-            <div>
-              <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  금융소득종합과세 기준 (연 2,000만 원)
-                </span>
-                <span
-                  data-testid="status-comprehensive"
-                  className={`font-bold tabular-num ${
-                    result.comprehensiveTaxTriggered
-                      ? 'text-[var(--semantic-pressure)]'
-                      : 'text-[var(--semantic-benefit)]'
-                  }`}
-                >
-                  {result.comprehensiveTaxTriggered
-                    ? `${formatKrwKorean(result.excessOver20mKrw)} 초과`
-                    : `${formatKrwKorean(result.headroomTo20mKrw)} 여유`}
-                </span>
-              </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{
-                    width: `${gauge20mPct}%`,
-                    backgroundColor: result.comprehensiveTaxTriggered
-                      ? 'var(--semantic-pressure)'
-                      : 'var(--semantic-benefit)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  {nhisStatus === 'dependent'
-                    ? `피부양자 유지 기준 (연 ${formatKrwKorean(nhisLimitKrw)})`
-                    : nhisStatus === 'local'
-                      ? `지역가입자 건보료 절벽 (연 ${formatKrwKorean(NHIS_FINANCIAL_CLIFF_KRW)})`
-                      : `직장인 보수외 건보료 기준 (연 2,000만 원)`}
-                </span>
-                <span
-                  data-testid="status-nhis"
-                  className={`font-bold tabular-num ${
-                    result.nhisImpact.losesDependentStatus || result.nhisImpact.annualTotalNhisKrw > 0
-                      ? 'text-[var(--semantic-pressure)]'
-                      : 'text-[var(--semantic-benefit)]'
-                  }`}
-                >
-                  {result.nhisImpact.losesDependentStatus
-                    ? '피부양자 탈락 위험'
-                    : result.nhisImpact.annualTotalNhisKrw > 0
-                      ? `연 +${formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)}`
-                      : `${formatKrwKorean(result.nhisImpact.headroomToThresholdKrw)} 여유`}
-                </span>
-              </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{
-                    width: `${nhisBarPct}%`,
-                    backgroundColor:
-                      result.nhisImpact.losesDependentStatus ||
-                      result.nhisImpact.annualTotalNhisKrw > 0
-                        ? 'var(--semantic-pressure)'
-                        : 'var(--semantic-benefit)',
-                  }}
-                />
-              </div>
-              {result.nhisImpact.losesDependentStatus && (
-                <p className="mt-1.5 break-keep text-[11.5px] leading-[1.55] text-[var(--semantic-pressure)]">
-                  지역가입자 전환 시 소득분 건보료만 연 {formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)}
-                  (월 {formatKrwKorean(result.nhisImpact.monthlyTotalNhisKrw)}) 추정되며, 보유 주택·재산에 따른 재산보험료가 별도 추가됩니다.
-                </p>
-              )}
-              {nhisStatus === 'local' && !result.nhisImpact.crossed10mCliff && result.totalFinancialIncomeKrw > 0 && (
-                <p className="mt-1.5 break-keep text-[11.5px] leading-[1.55] text-[var(--ink-secondary)]">
-                  연 1,000만 원 이하라 건보료 미반영 구간입니다. {formatKrwKorean(result.headroomTo10mCliffKrw)}을 더 넘기면 전체 금융소득에 8.13%가 한꺼번에 부과됩니다.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Breakdown Table */}
-          <div className="border-t border-[var(--border-hairline)] pt-4">
-            <h3 className="text-xs font-bold text-[var(--ink-primary)]">항목별 세금과 건보료 분해</h3>
-            <dl className="mt-2.5 divide-y divide-[var(--border-hairline)] text-xs tabular-num">
-              <div className="flex items-baseline justify-between py-2">
-                <dt className="text-[var(--ink-secondary)]">국내 원천징수 (15.4%)</dt>
-                <dd className="font-semibold text-[var(--ink-primary)]">
-                  {formatKrwKorean(result.domesticWithheldTotalKrw)}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between py-2">
-                <dt className="text-[var(--ink-secondary)]">미국 배당 현지 원천징수 (15%)</dt>
-                <dd className="font-semibold text-[var(--ink-primary)]">
-                  {formatKrwKorean(result.usWithheldTaxKrw)}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between py-2">
-                <dt className="text-[var(--ink-secondary)]">
-                  5월 종합소득세 추가분
-                  {result.usedComparisonRule === 'withholding_floor_calc2' && ' (비교과세)'}
-                </dt>
-                <dd
-                  data-testid="result-additional-tax"
-                  className={`font-bold ${
-                    result.additionalTotalTaxKrw > 0
-                      ? 'text-[var(--semantic-pressure)]'
-                      : 'text-[var(--ink-primary)]'
-                  }`}
-                >
-                  +{formatKrwKorean(result.additionalTotalTaxKrw)}
-                </dd>
-              </div>
-              {result.comprehensiveTaxTriggered &&
-                (result.dividendTaxCreditKrw > 0 || result.foreignTaxCreditKrw > 0) && (
-                  <div className="flex items-baseline justify-between py-2 text-[11.5px] text-[var(--ink-muted)]">
-                    <dt>적용된 세액공제 (배당 · 외국납부)</dt>
-                    <dd>
-                      -{formatKrwKorean(result.dividendTaxCreditKrw + result.foreignTaxCreditKrw)}
-                    </dd>
-                  </div>
-                )}
-              <div className="flex items-baseline justify-between py-2">
-                <dt className="text-[var(--ink-secondary)]">
-                  2026 추가 건보료 + 장기요양 ({NHIS_STATUS_LABELS[nhisStatus]})
-                </dt>
-                <dd
-                  data-testid="result-additional-nhis"
-                  className={`font-bold ${
-                    result.nhisImpact.annualTotalNhisKrw > 0
-                      ? 'text-[var(--semantic-pressure)]'
-                      : 'text-[var(--ink-primary)]'
-                  }`}
-                >
-                  +{formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* 2026 High-Dividend Separate Taxation Comparison */}
-          {result.highDividendComparison.applicable && (
-            <div
-              data-testid="high-dividend-comparison"
-              className="border-t border-[var(--border-hairline)] pt-4 text-xs"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-bold text-[var(--ink-primary)]">
-                  2026 고배당기업 분리과세 특례 비교
-                </span>
-                <span
-                  className={`font-bold tabular-num ${
-                    result.highDividendComparison.savingsVsComprehensiveKrw > 0
-                      ? 'text-[var(--semantic-benefit)]'
-                      : 'text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {result.highDividendComparison.savingsVsComprehensiveKrw > 0
-                    ? `특례 선택 시 연 ${formatKrwKorean(result.highDividendComparison.savingsVsComprehensiveKrw)} 절감`
-                    : result.highDividendComparison.savingsVsComprehensiveKrw < 0
-                      ? `일반 종합과세가 연 ${formatKrwKorean(Math.abs(result.highDividendComparison.savingsVsComprehensiveKrw))} 유리`
-                      : '일반 종합과세와 동일'}
-                </span>
-              </div>
-              <p className="mt-1 break-keep text-[11.5px] leading-[1.55] text-[var(--ink-muted)]">
-                국내 배당 전액이 2026년 고배당 상장기업 요건을 충족할 때 기준입니다. 미국 배당과 일반 ETF는 특례 비대상입니다.
-              </p>
-            </div>
-          )}
-
-          {/* ISA Shelter Savings Comparison */}
-          {result.isaEstimatedAnnualSavingsKrw > 0 && (
-            <div className="border-t border-[var(--border-hairline)] pt-4 text-xs">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-bold text-[var(--ink-primary)]">
-                  중개형 ISA로 국내 이자·배당 이전 시
-                </span>
-                <span className="font-bold text-[var(--semantic-benefit)] tabular-num">
-                  연 최대 {formatKrwKorean(result.isaEstimatedAnnualSavingsKrw)} 절감 추정
-                </span>
-              </div>
-              <p className="mt-1 break-keep text-[11.5px] leading-[1.55] text-[var(--ink-secondary)]">
-                ISA 수익은 2,000만 원 종합과세와 건보료 합산에서 제외됩니다.{' '}
-                <a
-                  href="/tools/tax-saving-accounts"
-                  data-tool-next-from="dividend-tax"
-                  data-tool-next-to="tax-saving-accounts"
-                  className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-                >
-                  연금저축 ISA 비교 계산기에서 확인
-                </a>
-              </p>
-            </div>
-          )}
-
-          {/* Actions: 1-Click Condition Share Bar (Link + Cafe/Blog Summary + PNG Card) + Privacy-Safe Summary */}
-          <ToolQuickShareBar
-            toolId="dividend-tax"
-            conditionUrl={conditionUrl}
-            summaryText={buildDividendTaxConditionSummary(result, conditionUrl)}
-            summaryTitle={`배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`}
-            cardPayload={buildDividendTaxShareCardPayload(result, conditionUrl)}
-            pngFilename={`round-dividend-tax-${nhisStatus}.png`}
-            strategyCode={nhisStatus}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--ink-muted)]">
-            <span>금액을 숨기고 실효 부담률만 공유하려면</span>
-            <button
-              type="button"
-              data-testid="copy-dividend-summary"
-              data-q1-copy-text={privacyShareText}
-              data-q1-copy-title={privacyShareTitle}
-              data-q1-copy-url={privacyShareUrl}
-              data-q1-copy-fallback="금액 숨긴 요약 복사"
-              className="cursor-pointer font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
-            >
-              금액 숨긴 요약 복사
-            </button>
-          </div>
-
-          <p className="break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)]">
-            2026년 소득세법(배당가산율 10%)과 건강보험료율(7.19% · 장기요양 13.14%) 기준 참고용 추정치입니다. 실제 신고 시 지방소득세 정산 및 개별 소득·세액공제, 지역가입자 재산보험료에 따라 차이가 날 수 있습니다.
-          </p>
-        </div>
+        <DividendTaxResultAside
+          result={result}
+          nhisStatus={nhisStatus}
+          shareOrigin={shareOrigin}
+          conditionUrl={conditionUrl}
+        />
       </div>
     </div>
   );

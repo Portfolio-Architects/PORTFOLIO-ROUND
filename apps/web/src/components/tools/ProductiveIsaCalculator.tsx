@@ -1,5 +1,3 @@
-import { useMemo, useState } from 'react';
-import { trackToolOptionSelect } from '../../lib/analytics-events.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import {
   buildProductiveIsaConditionUrl,
@@ -11,13 +9,7 @@ import {
 } from '../../lib/tools/productive-isa.js';
 import { ToolManField, ToolRangeField } from './Q1ToolFields.js';
 import { ToolQuickShareBar } from './ToolQuickShareBar.js';
-import {
-  resolveShareOrigin,
-  ToolPresetNotice,
-  ToolSwitchTrack,
-  useToolOutboundClickTracking,
-  useToolShareLifecycle,
-} from './ToolSharedUi.js';
+import { resolveShareOrigin, ToolPresetNotice, ToolSwitchTrack } from './ToolSharedUi.js';
 
 interface ProductiveIsaCalculatorProps {
   initialInput?: Partial<ProductiveIsaInput> | null;
@@ -26,7 +18,7 @@ interface ProductiveIsaCalculatorProps {
   suppressNotice?: boolean;
 }
 
-const DEFAULT_INPUT = normalizeProductiveIsaInput();
+const NOOP = () => {};
 
 const PRESETS: ReadonlyArray<{ id: string; label: string; input: Partial<ProductiveIsaInput> }> = [
   {
@@ -52,56 +44,13 @@ export function ProductiveIsaCalculator({
   hasSharedParams = false,
   suppressNotice = false,
 }: ProductiveIsaCalculatorProps = {}) {
-  const resolved = useMemo(() => normalizeProductiveIsaInput(initialInput), [initialInput]);
-  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput && !suppressNotice));
-  const [age, setAge] = useState<number>(resolved.age);
-  const [salaryMan, setSalaryMan] = useState<number>(resolved.salaryMan);
-  const [militaryYears, setMilitaryYears] = useState<number>(resolved.militaryYears);
-  const [finTaxSubject, setFinTaxSubject] = useState<boolean>(resolved.finTaxSubject);
-  const [annualBudgetMan, setAnnualBudgetMan] = useState<number>(resolved.annualBudgetMan);
-  const [usEtfSharePct, setUsEtfSharePct] = useState<number>(resolved.usEtfSharePct);
-  const [dividendYieldPct, setDividendYieldPct] = useState<number>(resolved.dividendYieldPct);
-  const [years, setYears] = useState<number>(resolved.years);
+  const resolved = normalizeProductiveIsaInput(initialInput);
+  const { age, salaryMan, militaryYears, finTaxSubject, annualBudgetMan, usEtfSharePct, dividendYieldPct, years } = resolved;
+  const noticeOpen = Boolean(initialInput && !suppressNotice);
 
-  const recordFirstInteract = useToolShareLifecycle({
-    toolId: 'productive-isa',
-    surface: 'productive_isa',
-    sharedRefId: hasSharedParams ? 'shared_condition' : null,
-  });
-  useToolOutboundClickTracking('productive-isa');
-
-  const result = useMemo(
-    () =>
-      calculateProductiveIsa({
-        age,
-        salaryMan,
-        militaryYears,
-        finTaxSubject,
-        annualBudgetMan,
-        usEtfSharePct,
-        dividendYieldPct,
-        years,
-      }),
-    [age, salaryMan, militaryYears, finTaxSubject, annualBudgetMan, usEtfSharePct, dividendYieldPct, years],
-  );
-
-  const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
-  const conditionUrl = useMemo(
-    () => buildProductiveIsaConditionUrl(shareOrigin, result.input),
-    [shareOrigin, result.input],
-  );
-
-  const applyInput = (next: Partial<ProductiveIsaInput>) => {
-    const norm = normalizeProductiveIsaInput(next);
-    setAge(norm.age);
-    setSalaryMan(norm.salaryMan);
-    setMilitaryYears(norm.militaryYears);
-    setFinTaxSubject(norm.finTaxSubject);
-    setAnnualBudgetMan(norm.annualBudgetMan);
-    setUsEtfSharePct(norm.usEtfSharePct);
-    setDividendYieldPct(norm.dividendYieldPct);
-    setYears(norm.years);
-  };
+  const result = calculateProductiveIsa(resolved);
+  const shareOrigin = resolveShareOrigin(shareUrl);
+  const conditionUrl = buildProductiveIsaConditionUrl(shareOrigin, result.input);
 
   return (
     <div
@@ -114,10 +63,6 @@ export function ProductiveIsaCalculator({
       <div data-q1-sync="preset-notice">
         {noticeOpen && (
           <ToolPresetNotice
-            onReset={() => {
-              setNoticeOpen(false);
-              applyInput(DEFAULT_INPUT);
-            }}
             resetHref="/tools/productive-isa"
             label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
           />
@@ -129,7 +74,6 @@ export function ProductiveIsaCalculator({
           method="GET"
           action="/tools/productive-isa"
           data-q1-form="1"
-          onSubmit={(e) => e.preventDefault()}
           aria-label="2027 생산적금융 ISA 가입 자격 및 배분 조건"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
@@ -154,12 +98,6 @@ export function ProductiveIsaCalculator({
                   data-q1-trigger="preset"
                   data-q1-track-group="preset"
                   data-q1-track-value={p.id}
-                  onClick={() => {
-                    recordFirstInteract('preset');
-                    trackToolOptionSelect({ toolId: 'productive-isa', optionGroup: 'preset', optionValue: p.id });
-                    setNoticeOpen(false);
-                    applyInput(p.input);
-                  }}
                   className="cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)]"
                 >
                   {p.label}
@@ -171,9 +109,9 @@ export function ProductiveIsaCalculator({
           <fieldset className="space-y-3.5 border-t border-[var(--border-hairline)] pt-4">
             <legend className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">가입 자격 조건</legend>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-              <ToolManField id="pisa-age" name="age" testId="pisa-age-input" label="만 나이" value={age} unit="세" minVal={15} maxVal={80} allowBlankZero={false} onChange={(v) => { recordFirstInteract('input'); setAge(v); }} />
-              <ToolManField id="pisa-military" name="military" testId="pisa-military-input" label="병역 차감 (최대 6년)" value={militaryYears} unit="년" maxVal={6} allowBlankZero={false} onChange={(v) => { recordFirstInteract('input'); setMilitaryYears(v); }} />
-              <ToolManField id="pisa-salary" name="salary" testId="pisa-salary-input" label="총급여 (연)" value={salaryMan} maxVal={30_000} onChange={(v) => { recordFirstInteract('input'); setSalaryMan(v); }} />
+              <ToolManField id="pisa-age" name="age" testId="pisa-age-input" label="만 나이" value={age} unit="세" minVal={15} maxVal={80} allowBlankZero={false} onChange={NOOP} />
+              <ToolManField id="pisa-military" name="military" testId="pisa-military-input" label="병역 차감 (최대 6년)" value={militaryYears} unit="년" maxVal={6} allowBlankZero={false} onChange={NOOP} />
+              <ToolManField id="pisa-salary" name="salary" testId="pisa-salary-input" label="총급여 (연)" value={salaryMan} maxVal={30_000} onChange={NOOP} />
             </div>
 
             <label className="flex cursor-pointer items-center justify-between gap-3 pt-1 text-xs">
@@ -187,11 +125,7 @@ export function ProductiveIsaCalculator({
                   value="1"
                   data-testid="pisa-fintax-toggle"
                   data-q1-trigger="strategy_toggle"
-                  checked={finTaxSubject}
-                  onChange={(e) => {
-                    recordFirstInteract('strategy_toggle');
-                    setFinTaxSubject(e.target.checked);
-                  }}
+                  defaultChecked={finTaxSubject}
                   className="peer sr-only"
                 />
                 <ToolSwitchTrack compact={true} />
@@ -202,10 +136,10 @@ export function ProductiveIsaCalculator({
           <fieldset className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
             <legend className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">자금 배분 및 수익 가정</legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <ToolRangeField id="pisa-annual" name="annual" labelTemplate="연 {val}만 원" testId="pisa-annual-slider" label="연간 투자 예산" valueLabel={`연 ${annualBudgetMan.toLocaleString('ko-KR')}만 원`} min={200} max={5000} step={100} value={Math.min(5000, Math.max(200, annualBudgetMan))} accentValue={true} onChange={(v) => { recordFirstInteract('slider'); setAnnualBudgetMan(v); }} />
-              <ToolRangeField id="pisa-uspct" name="us_pct" labelTemplate="미국 {val}% · 국내 {inv100}%" testId="pisa-uspct-slider" label="미국 ETF 목표 비중" valueLabel={`미국 ${usEtfSharePct}% · 국내 ${100 - usEtfSharePct}%`} min={0} max={100} step={5} value={usEtfSharePct} onChange={(v) => { recordFirstInteract('slider'); setUsEtfSharePct(v); }} />
-              <ToolRangeField id="pisa-yield" name="yield" labelTemplate="연 {val1}%" testId="pisa-yield-slider" label="국내 배당·분배율 가정" valueLabel={`연 ${dividendYieldPct.toFixed(1)}%`} min={1} max={8} step={0.5} value={dividendYieldPct} onChange={(v) => { recordFirstInteract('slider'); setDividendYieldPct(v); }} />
-              <ToolRangeField id="pisa-years" name="years" labelTemplate="{val}년" testId="pisa-years-slider" label="투자 기간" valueLabel={`${years}년`} min={3} max={15} step={1} value={years} onChange={(v) => { recordFirstInteract('slider'); setYears(v); }} />
+              <ToolRangeField id="pisa-annual" name="annual" labelTemplate="연 {val}만 원" testId="pisa-annual-slider" label="연간 투자 예산" valueLabel={`연 ${annualBudgetMan.toLocaleString('ko-KR')}만 원`} min={200} max={5000} step={100} value={Math.min(5000, Math.max(200, annualBudgetMan))} accentValue={true} onChange={NOOP} />
+              <ToolRangeField id="pisa-uspct" name="us_pct" labelTemplate="미국 {val}% · 국내 {inv100}%" testId="pisa-uspct-slider" label="미국 ETF 목표 비중" valueLabel={`미국 ${usEtfSharePct}% · 국내 ${100 - usEtfSharePct}%`} min={0} max={100} step={5} value={usEtfSharePct} onChange={NOOP} />
+              <ToolRangeField id="pisa-yield" name="yield" labelTemplate="연 {val1}%" testId="pisa-yield-slider" label="국내 배당·분배율 가정" valueLabel={`연 ${dividendYieldPct.toFixed(1)}%`} min={1} max={8} step={0.5} value={dividendYieldPct} onChange={NOOP} />
+              <ToolRangeField id="pisa-years" name="years" labelTemplate="{val}년" testId="pisa-years-slider" label="투자 기간" valueLabel={`${years}년`} min={3} max={15} step={1} value={years} onChange={NOOP} />
             </div>
           </fieldset>
 
@@ -227,6 +161,12 @@ export function ProductiveIsaCalculator({
           aria-live="polite"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
+          <p
+            role="alert"
+            data-q1-sync-status="1"
+            className="hidden border-b border-[var(--border-hairline)] pb-2 text-xs font-semibold text-[var(--semantic-pressure)]"
+          />
+
           <div className="border-b border-[var(--border-ink)] pb-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
               <span

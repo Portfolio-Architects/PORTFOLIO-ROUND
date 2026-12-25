@@ -1,14 +1,22 @@
-import {
-  trackShareEngage,
-  trackShareLanding,
-  trackToolFirstInteract,
-  trackToolOptionSelect,
-  type AnalyticsToolId,
-  type ShareSurface,
-  type ToolInteractTrigger,
+import type {
+  AnalyticsToolId,
+  ShareSurface,
+  ToolInteractTrigger,
 } from '../analytics-events.js';
-import { bindToolOutboundClickTracking } from '../../components/tools/ToolSharedUi.js';
+import {
+  bindToolOutboundClickTracking,
+  escapeCssAttrValue,
+  Q1_SYNC_HEADER,
+  Q1_SYNC_PARAM,
+  trackQ1FirstInteract,
+  trackQ1OptionSelect,
+  trackQ1ShareEngage,
+  trackQ1ShareLanding,
+} from './q1-share-dom.js';
 import { runPrivacyCopyFromButton, runQuickShareFromButton } from './quick-share-runner.js';
+
+const DIVIDEND_BENCHMARK_KEYS = ['ct', 'cl', 'ld', 'tr', 'br', 'hd'] as const;
+const SYNC_ERROR_MESSAGE = '계산 결과를 불러오지 못했습니다. 잠시 후 다시 시도하거나 조건을 다시 선택해 주세요.';
 
 export function formatRangeTemplate(template: string, rawVal: number): string {
   const num = Number.isFinite(rawVal) ? rawVal : 0;
@@ -40,17 +48,98 @@ export function serializeQ1FormParams(form: HTMLFormElement): URLSearchParams {
   return sp;
 }
 
+export function extractPreservedBenchmarkParams(search: string): Array<readonly [string, string]> {
+  const sp = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  if (sp.get('sh') !== '1') return [];
+  const hasAllBenchKeys = DIVIDEND_BENCHMARK_KEYS.every((k) => {
+    const val = sp.get(k);
+    return val !== null && val.trim().length > 0;
+  });
+  if (!hasAllBenchKeys) return [];
+  const entries: Array<readonly [string, string]> = [['sh', '1']];
+  for (const key of DIVIDEND_BENCHMARK_KEYS) {
+    entries.push([key, sp.get(key)!]);
+  }
+  const benchIns = sp.get('b_ins') ?? sp.get('ins');
+  if (benchIns === 'employee' || benchIns === 'dependent' || benchIns === 'local') {
+    entries.push(['b_ins', benchIns]);
+  }
+  return entries;
+}
+
+export function buildQ1SyncPaths(
+  basePath: string,
+  formParams?: URLSearchParams | null,
+  preservedParams: ReadonlyArray<readonly [string, string]> = [],
+): { historyPath: string; fetchPath: string } {
+  const cleanParams = new URLSearchParams();
+  if (formParams) {
+    for (const [k, v] of formParams.entries()) {
+      if (k === Q1_SYNC_PARAM) continue;
+      cleanParams.set(k, v);
+    }
+  }
+  for (const [k, v] of preservedParams) {
+    if (k === Q1_SYNC_PARAM || cleanParams.has(k)) continue;
+    cleanParams.set(k, v);
+  }
+  const cleanQs = cleanParams.toString();
+  const historyPath = cleanQs ? `${basePath}?${cleanQs}` : basePath;
+
+  const fetchParams = new URLSearchParams(cleanParams);
+  fetchParams.set(Q1_SYNC_PARAM, '1');
+  const fetchPath = `${basePath}?${fetchParams.toString()}`;
+  return { historyPath, fetchPath };
+}
+
 export function applyQ1SyncRegions(root: HTMLElement, incomingDoc: Document): number {
   let updated = 0;
   for (const cur of root.querySelectorAll<HTMLElement>('[data-q1-sync]')) {
     const key = cur.dataset.q1Sync;
-    const next = key ? incomingDoc.querySelector<HTMLElement>(`[data-q1-sync="${CSS.escape(key)}"]`) : null;
+    const next = key
+      ? incomingDoc.querySelector<HTMLElement>(`[data-q1-sync="${escapeCssAttrValue(key)}"]`)
+      : null;
     if (next) {
       cur.replaceWith(document.importNode(next, true));
       updated += 1;
     }
   }
   return updated;
+}
+
+function setQ1SyncBusy(root: HTMLElement, busy: boolean): void {
+  const aside = root.querySelector<HTMLElement>('[data-q1-sync="result-aside"]');
+  if (busy) {
+    root.setAttribute('aria-busy', 'true');
+    if (aside) {
+      aside.setAttribute('aria-busy', 'true');
+      aside.classList.add('opacity-75');
+    }
+  } else {
+    root.removeAttribute('aria-busy');
+    if (aside) {
+      aside.removeAttribute('aria-busy');
+      aside.classList.remove('opacity-75');
+    }
+  }
+}
+
+function setQ1SyncError(root: HTMLElement, message: string | null): void {
+  const errEl = root.querySelector<HTMLElement>('[data-q1-sync-status="1"]');
+  if (errEl) {
+    if (message) {
+      errEl.textContent = message;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+    return;
+  }
+  const fallbackEl = root.querySelector<HTMLElement>('[data-q1-live-status="1"]');
+  if (fallbackEl && message) {
+    fallbackEl.textContent = message;
+  }
 }
 
 function updateRangeLabel(slider: HTMLInputElement): void {
@@ -85,7 +174,7 @@ function applyFieldMap(form: HTMLFormElement, entries: Iterable<[string, string 
       ctrl.value = String(val);
       if (ctrl instanceof HTMLInputElement && ctrl.type === 'range') updateRangeLabel(ctrl);
     }
-    const mirror = form.querySelector<HTMLInputElement>(`input[data-q1-mirror="${CSS.escape(field)}"]`);
+    const mirror = form.querySelector<HTMLInputElement>(`input[data-q1-mirror="${escapeCssAttrValue(field)}"]`);
     if (mirror) {
       mirror.value = String(parseNumericFieldValue(String(val), Number(mirror.min || '0'), Number(mirror.max || '100000')));
       updateRangeLabel(mirror);
@@ -104,30 +193,54 @@ export function initQ1ProgressiveTools(): void {
   const surface = root.dataset.q1Surface as ShareSurface | undefined;
   const hasShared = root.dataset.q1HasShared === '1';
   const basePath = new URL(form.getAttribute('action') || window.location.pathname, window.location.origin).pathname;
+  const preservedBenchParams = extractPreservedBenchmarkParams(
+    root.dataset.q1BenchQuery || window.location.search,
+  );
 
   let trackedFirst = false;
   let timer = 0;
   let activeCtrl: AbortController | null = null;
 
-  if (hasShared && surface) trackShareLanding({ surface, shareKind: 'scorecard', sharedRefId: 'shared_condition' });
+  if (hasShared && surface) trackQ1ShareLanding({ surface, shareKind: 'scorecard', sharedRefId: 'shared_condition' });
   if (toolId) bindToolOutboundClickTracking(toolId);
 
   const recordFirst = (trigger: ToolInteractTrigger) => {
     if (trackedFirst || !toolId) return;
     trackedFirst = true;
-    trackToolFirstInteract(toolId, trigger, hasShared ? { fromShare: true } : undefined);
-    if (hasShared && surface) trackShareEngage({ surface, shareKind: 'scorecard', action: trigger });
+    trackQ1FirstInteract(toolId, trigger, hasShared ? { fromShare: true } : undefined);
+    if (hasShared && surface) trackQ1ShareEngage({ surface, shareKind: 'scorecard', action: trigger });
   };
 
-  const syncFromServer = async (targetPath: string, syncInputs = false) => {
+  const syncFromServer = async (
+    params: URLSearchParams | null,
+    syncInputs = false,
+    keepBench = true,
+  ) => {
     activeCtrl?.abort();
     const ctrl = new AbortController();
     activeCtrl = ctrl;
+    const { historyPath, fetchPath } = buildQ1SyncPaths(
+      basePath,
+      params,
+      keepBench ? preservedBenchParams : [],
+    );
+    setQ1SyncBusy(root, true);
+    setQ1SyncError(root, null);
     try {
-      const res = await fetch(targetPath, { credentials: 'same-origin', headers: { 'X-Requested-With': 'round-q1-sync' }, signal: ctrl.signal });
-      if (!res.ok) return;
+      const res = await fetch(fetchPath, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': Q1_SYNC_HEADER },
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        if (activeCtrl === ctrl) {
+          setQ1SyncBusy(root, false);
+          setQ1SyncError(root, SYNC_ERROR_MESSAGE);
+        }
+        return;
+      }
       const html = await res.text();
-      if (ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted || activeCtrl !== ctrl) return;
       const doc = new DOMParser().parseFromString(html, 'text/html');
       applyQ1SyncRegions(root, doc);
       if (syncInputs) {
@@ -142,17 +255,20 @@ export function initQ1ProgressiveTools(): void {
           applyFieldMap(form, pairs);
         }
       }
-      window.history.replaceState(null, '', targetPath);
+      setQ1SyncBusy(root, false);
+      setQ1SyncError(root, null);
+      window.history.replaceState(null, '', historyPath);
     } catch {
-      // Native form submit remains available on transient errors
+      if (ctrl.signal.aborted || activeCtrl !== ctrl) return;
+      setQ1SyncBusy(root, false);
+      setQ1SyncError(root, SYNC_ERROR_MESSAGE);
     }
   };
 
   const scheduleSync = (ms: number) => {
     window.clearTimeout(timer);
     const run = () => {
-      const qs = serializeQ1FormParams(form).toString();
-      void syncFromServer(qs ? `${basePath}?${qs}` : basePath, false);
+      void syncFromServer(serializeQ1FormParams(form), false, true);
     };
     if (ms <= 0) run();
     else timer = window.setTimeout(run, ms);
@@ -175,7 +291,7 @@ export function initQ1ProgressiveTools(): void {
     } else if (t.dataset.q1Numeric === '1') {
       recordFirst('input');
       const parsed = parseNumericFieldValue(t.value, Number(t.dataset.q1Min ?? '0'), Number(t.dataset.q1Max ?? '1000000'));
-      const mirror = form.querySelector<HTMLInputElement>(`input[data-q1-mirror="${CSS.escape(t.name)}"]`);
+      const mirror = form.querySelector<HTMLInputElement>(`input[data-q1-mirror="${escapeCssAttrValue(t.name)}"]`);
       if (mirror) {
         mirror.value = String(parsed);
         updateRangeLabel(mirror);
@@ -203,14 +319,14 @@ export function initQ1ProgressiveTools(): void {
     const el = ev.target as Element | null;
     if (el?.closest('[data-q1-reset="1"]')) {
       ev.preventDefault();
-      void syncFromServer(basePath, true);
+      void syncFromServer(null, true, false);
       return;
     }
     const setBtn = el?.closest<HTMLButtonElement>('[data-q1-set]');
     if (setBtn && form.contains(setBtn)) {
       recordFirst((setBtn.dataset.q1Trigger as ToolInteractTrigger | undefined) ?? 'mode_switch');
       if (toolId && setBtn.dataset.q1TrackGroup && setBtn.dataset.q1TrackValue) {
-        trackToolOptionSelect({ toolId, optionGroup: setBtn.dataset.q1TrackGroup, optionValue: setBtn.dataset.q1TrackValue });
+        trackQ1OptionSelect({ toolId, optionGroup: setBtn.dataset.q1TrackGroup, optionValue: setBtn.dataset.q1TrackValue });
       }
       try {
         applyFieldMap(form, Object.entries(JSON.parse(setBtn.dataset.q1Set || '{}') as Record<string, string>));

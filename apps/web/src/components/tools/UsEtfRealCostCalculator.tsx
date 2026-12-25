@@ -1,5 +1,3 @@
-import { useMemo, useState } from 'react';
-import { trackToolOptionSelect } from '../../lib/analytics-events.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { SALARY_BRACKET_RULES, type SalaryBracket } from '../../lib/tools/tax-saving-accounts.js';
 import {
@@ -10,18 +8,11 @@ import {
   normalizeUsEtfRealCostInput,
   US_ETF_INDEX_LIST,
   US_ETF_INDEX_SPECS,
-  type UsEtfIndexId,
-  type UsEtfProviderId,
   type UsEtfRealCostInput,
 } from '../../lib/tools/us-etf-real-cost.js';
 import { ToolManField, ToolRangeField, ToolSegButtons } from './Q1ToolFields.js';
 import { ToolQuickShareBar } from './ToolQuickShareBar.js';
-import {
-  resolveShareOrigin,
-  ToolPresetNotice,
-  useToolOutboundClickTracking,
-  useToolShareLifecycle,
-} from './ToolSharedUi.js';
+import { resolveShareOrigin, ToolPresetNotice } from './ToolSharedUi.js';
 
 interface UsEtfRealCostCalculatorProps {
   initialInput?: Partial<UsEtfRealCostInput> | null;
@@ -30,7 +21,7 @@ interface UsEtfRealCostCalculatorProps {
   suppressNotice?: boolean;
 }
 
-const DEFAULT_INPUT = normalizeUsEtfRealCostInput();
+const NOOP = () => {};
 const INDEX_OPTIONS = US_ETF_INDEX_LIST.map((s) => ({ value: s.id, label: s.shortLabel }));
 const SALARY_OPTIONS: ReadonlyArray<{ value: SalaryBracket; label: string }> = [
   { value: 'under_50m', label: SALARY_BRACKET_RULES.under_50m.shortLabel },
@@ -44,47 +35,13 @@ export function UsEtfRealCostCalculator({
   hasSharedParams = false,
   suppressNotice = false,
 }: UsEtfRealCostCalculatorProps = {}) {
-  const resolved = useMemo(() => normalizeUsEtfRealCostInput(initialInput), [initialInput]);
-  const [noticeOpen, setNoticeOpen] = useState<boolean>(Boolean(initialInput && !suppressNotice));
-  const [indexId, setIndexId] = useState<UsEtfIndexId>(resolved.indexId);
-  const [providerId, setProviderId] = useState<UsEtfProviderId>(resolved.providerId);
-  const [salaryBracket, setSalaryBracket] = useState<SalaryBracket>(resolved.salaryBracket);
-  const [monthlyMan, setMonthlyMan] = useState<number>(resolved.monthlyMan);
-  const [horizonYears, setHorizonYears] = useState<number>(resolved.horizonYears);
+  const resolved = normalizeUsEtfRealCostInput(initialInput);
+  const { indexId, providerId, salaryBracket, monthlyMan, horizonYears } = resolved;
+  const noticeOpen = Boolean(initialInput && !suppressNotice);
 
-  const recordFirstInteract = useToolShareLifecycle({
-    toolId: 'us-etf-real-cost',
-    surface: 'us_etf_real_cost',
-    sharedRefId: hasSharedParams ? 'shared_condition' : null,
-  });
-  useToolOutboundClickTracking('us-etf-real-cost');
-
-  const result = useMemo(
-    () =>
-      calculateUsEtfRealCost({
-        indexId,
-        providerId,
-        salaryBracket,
-        monthlyMan,
-        horizonYears,
-      }),
-    [indexId, providerId, salaryBracket, monthlyMan, horizonYears],
-  );
-
-  const shareOrigin = useMemo(() => resolveShareOrigin(shareUrl), [shareUrl]);
-  const conditionUrl = useMemo(
-    () => buildUsEtfRealCostConditionUrl(shareOrigin, result.input),
-    [shareOrigin, result.input],
-  );
-
-  const handleReset = () => {
-    setNoticeOpen(false);
-    setIndexId(DEFAULT_INPUT.indexId);
-    setProviderId(DEFAULT_INPUT.providerId);
-    setSalaryBracket(DEFAULT_INPUT.salaryBracket);
-    setMonthlyMan(DEFAULT_INPUT.monthlyMan);
-    setHorizonYears(DEFAULT_INPUT.horizonYears);
-  };
+  const result = calculateUsEtfRealCost(resolved);
+  const shareOrigin = resolveShareOrigin(shareUrl);
+  const conditionUrl = buildUsEtfRealCostConditionUrl(shareOrigin, result.input);
 
   return (
     <div
@@ -97,7 +54,6 @@ export function UsEtfRealCostCalculator({
       <div data-q1-sync="preset-notice">
         {noticeOpen && (
           <ToolPresetNotice
-            onReset={handleReset}
             resetHref="/tools/us-etf-real-cost"
             label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
           />
@@ -109,13 +65,12 @@ export function UsEtfRealCostCalculator({
           method="GET"
           action="/tools/us-etf-real-cost"
           data-q1-form="1"
-          onSubmit={(e) => e.preventDefault()}
           aria-label="국내상장 미국 ETF 실부담비용 입력 조건"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
-          <input type="hidden" name="index" value={indexId} />
-          <input type="hidden" name="provider" value={providerId} />
-          <input type="hidden" name="bracket" value={salaryBracket} />
+          <input type="hidden" name="index" defaultValue={indexId} />
+          <input type="hidden" name="provider" defaultValue={providerId} />
+          <input type="hidden" name="bracket" defaultValue={salaryBracket} />
 
           <fieldset className="space-y-2.5">
             <legend className="text-xs font-bold text-[var(--ink-primary)]">
@@ -135,12 +90,7 @@ export function UsEtfRealCostCalculator({
                   'data-q1-track-group': 'etf_index',
                   'data-q1-track-value': opt.value,
                 })}
-                onSelect={(next) => {
-                  recordFirstInteract('mode_switch');
-                  trackToolOptionSelect({ toolId: 'us-etf-real-cost', optionGroup: 'etf_index', optionValue: next });
-                  setIndexId(next);
-                  setProviderId(US_ETF_INDEX_SPECS[next].defaultProvider);
-                }}
+                onSelect={NOOP}
               />
             </div>
           </fieldset>
@@ -163,10 +113,7 @@ export function UsEtfRealCostCalculator({
                   'data-q1-set': JSON.stringify({ bracket: opt.value }),
                   'data-q1-trigger': 'salary_bracket',
                 })}
-                onSelect={(next) => {
-                  recordFirstInteract('salary_bracket');
-                  setSalaryBracket(next);
-                }}
+                onSelect={NOOP}
               />
             </div>
           </fieldset>
@@ -185,10 +132,7 @@ export function UsEtfRealCostCalculator({
                 step={10}
                 value={monthlyMan}
                 accentValue={true}
-                onChange={(v) => {
-                  recordFirstInteract('slider');
-                  setMonthlyMan(v);
-                }}
+                onChange={NOOP}
               />
               <ToolManField
                 id="etf-monthly-input"
@@ -199,10 +143,7 @@ export function UsEtfRealCostCalculator({
                 minVal={10}
                 maxVal={500}
                 allowBlankZero={false}
-                onChange={(v) => {
-                  recordFirstInteract('input');
-                  setMonthlyMan(v);
-                }}
+                onChange={NOOP}
               />
             </div>
 
@@ -219,10 +160,7 @@ export function UsEtfRealCostCalculator({
                 max={30}
                 step={1}
                 value={horizonYears}
-                onChange={(v) => {
-                  recordFirstInteract('slider');
-                  setHorizonYears(v);
-                }}
+                onChange={NOOP}
               />
               <p data-q1-sync="etf-return-note" className="text-[11px] text-[var(--ink-muted)]">
                 가정 수익률 주가 {result.indexSpec.annualPriceReturnPct}% · 배당 {result.indexSpec.annualDividendYieldPct}%
@@ -268,10 +206,6 @@ export function UsEtfRealCostCalculator({
                             data-q1-set={JSON.stringify({ provider: row.providerId })}
                             data-q1-trigger="strategy_select"
                             aria-pressed={isSelected}
-                            onClick={() => {
-                              recordFirstInteract('strategy_select');
-                              setProviderId(row.providerId);
-                            }}
                             className="cursor-pointer text-left hover:text-[var(--accent-ink)]"
                           >
                             <span className={isSelected ? 'font-bold text-[var(--accent-ink)]' : ''}>{row.name}</span>
@@ -318,6 +252,12 @@ export function UsEtfRealCostCalculator({
           aria-live="polite"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
+          <p
+            role="alert"
+            data-q1-sync-status="1"
+            className="hidden border-b border-[var(--border-hairline)] pb-2 text-xs font-semibold text-[var(--semantic-pressure)]"
+          />
+
           <div className="border-b border-[var(--border-ink)] pb-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--ink-muted)]">
               <span>{result.selectedRow.name} 실부담비용률</span>

@@ -495,16 +495,20 @@ export function collectStaticAudit(
     }
   }
 
-  // Static editorial guides audit: discover all *guide*.ts modules dynamically and inspect
-  // extracted AST string/template literal contents (never comments or identifiers).
+  // Static editorial guides & utility scenarios audit: discover all *guide*.ts modules and
+  // data/scenarios/*.ts modules dynamically and inspect extracted AST string/template literal
+  // contents (never comments or identifiers).
   const guideDirs = [
     path.join(webSrcDir, 'data', 'tools'),
     path.join(webSrcDir, 'data', 'investor-life'),
   ];
-  const guideFiles = guideDirs
-    .flatMap((dir) => walkFiles(dir, new Set(['.ts'])))
-    .filter((fullPath) => /guide/i.test(path.basename(fullPath)))
-    .sort();
+  const scenariosDir = path.join(webSrcDir, 'data', 'scenarios');
+  const guideFiles = [
+    ...guideDirs
+      .flatMap((dir) => walkFiles(dir, new Set(['.ts'])))
+      .filter((fullPath) => /guide/i.test(path.basename(fullPath))),
+    ...walkFiles(scenariosDir, new Set(['.ts'])),
+  ].sort();
 
   for (const guideFile of guideFiles) {
     const rel = toPosixRel(repoRoot, guideFile);
@@ -512,12 +516,11 @@ export function collectStaticAudit(
     const literals = extractTsStringLiterals(content, guideFile);
     const seenPhrases = new Set<string>();
 
+    const isPlainTextScenario = rel.startsWith('apps/web/src/data/scenarios/');
     for (const block of literals) {
       if (block.text.includes('**') || block.text.includes('==')) {
-        const rendered = renderSafeMarkdown(block.text).html;
-        if (rendered.includes('**') || rendered.includes('==')) {
-          rawMarkdownInGuides.push(`${rel}:${block.line}`);
-        }
+        const leaked = isPlainTextScenario || /\*\*|==/.test(renderSafeMarkdown(block.text).html);
+        if (leaked) rawMarkdownInGuides.push(`${rel}:${block.line}`);
       }
       const chunkText = block.rawChunks.join('\n');
       for (const phrase of FORBIDDEN_AI_PHRASES) {

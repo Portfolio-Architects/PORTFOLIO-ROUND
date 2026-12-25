@@ -1,6 +1,6 @@
-import { trackToolShare, type AnalyticsToolId } from '../analytics-events.js';
-import { shareImageOrDownload, shareTextOrCopy } from '../share/web-share.js';
+import type { AnalyticsToolId } from '../analytics-events.js';
 import type { ShareCardPayload } from './share-card-canvas.js';
+import { shareQ1TextOrCopy, trackQ1ToolShare } from './q1-share-dom.js';
 
 export type QuickShareKind = 'link' | 'summary' | 'png';
 
@@ -50,7 +50,10 @@ export async function runQuickShareFromButton(
     btn.dataset.pngStatus = 'saving';
     btn.textContent = '카드 생성 중…';
     try {
-      const { renderResultCardPngDataUrl } = await import('./share-card-canvas.js');
+      const [{ renderResultCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
+        import('./share-card-canvas.js'),
+        import('../share/web-share.js'),
+      ]);
       const dataUrl = await renderResultCardPngDataUrl(cardPayload);
       const outcome = await shareImageOrDownload({ dataUrl, filename: pngFilename, title: summaryTitle, url: conditionUrl });
       if (outcome === 'cancelled' || outcome === 'failed') {
@@ -62,7 +65,7 @@ export async function runQuickShareFromButton(
       btn.dataset.pngStatus = 'saved';
       flashBtn(btn, '카드 저장됨', 'png', 2500);
       announce('결과 카드 PNG를 저장했습니다.');
-      trackToolShare({
+      trackQ1ToolShare({
         toolId,
         method: outcome === 'native_share_image' ? 'native_share_image' : 'download_png',
         grade: cardPayload.grade,
@@ -79,7 +82,7 @@ export async function runQuickShareFromButton(
 
   const isLink = kind === 'link';
   try {
-    const outcome = await shareTextOrCopy({
+    const outcome = await shareQ1TextOrCopy({
       title: summaryTitle,
       text: isLink ? summaryTitle : summaryText.replace(conditionUrl, '').trim(),
       url: conditionUrl,
@@ -99,7 +102,7 @@ export async function runQuickShareFromButton(
         ? isNative ? '조건 링크를 공유했습니다.' : '조건 링크를 복사했습니다.'
         : isNative ? '결과 요약을 공유했습니다.' : '결과 요약을 복사했습니다.',
     );
-    trackToolShare({
+    trackQ1ToolShare({
       toolId,
       method: isNative ? 'native_share' : isLink ? 'copy_link' : 'copy_text',
       grade: cardPayload.grade,
@@ -128,7 +131,7 @@ export async function runPrivacyCopyFromButton(btn: HTMLButtonElement): Promise<
     }, 2200));
   };
   try {
-    const outcome = await shareTextOrCopy({
+    const outcome = await shareQ1TextOrCopy({
       title,
       text: clipboardText.replace(url, '').trim(),
       url,
