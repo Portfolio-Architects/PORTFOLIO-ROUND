@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   isWritingTasteAxis,
   loadEditorialTasteProfile,
@@ -202,15 +202,45 @@ function createSyntheticPipelineWorkspace(): string {
   return dir;
 }
 
-function createMigratedSqliteWithEditLogs(dbPath: string): void {
+let loopTemplateDir = '';
+let loopTemplateDbPath = '';
+
+function ensureLoopMigratedTemplate(): string {
+  if (loopTemplateDbPath && fs.existsSync(loopTemplateDbPath)) {
+    return loopTemplateDbPath;
+  }
   const realRoot = resolveRepoRoot();
   const migrationsDir = path.join(realRoot, 'apps', 'web', 'migrations');
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
+  loopTemplateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pipeline-rsi-d1-tpl-'));
+  loopTemplateDbPath = path.join(loopTemplateDir, 'migrated.sqlite');
+  const db = new DatabaseSync(loopTemplateDbPath);
   try {
+    db.exec('PRAGMA synchronous = OFF;');
+    db.exec('PRAGMA journal_mode = MEMORY;');
+    db.exec('BEGIN;');
     for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
       db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf-8'));
     }
+    db.exec('COMMIT;');
+  } finally {
+    db.close();
+  }
+  return loopTemplateDbPath;
+}
+
+afterAll(() => {
+  if (loopTemplateDir) {
+    fs.rmSync(loopTemplateDir, { recursive: true, force: true });
+  }
+});
+
+function createMigratedSqliteWithEditLogs(dbPath: string): void {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  fs.copyFileSync(ensureLoopMigratedTemplate(), dbPath);
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA synchronous = OFF;');
+    db.exec('BEGIN;');
     db.prepare(
       `INSERT INTO briefings (id, slug, status, title, sector_code, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score)
        VALUES ('brf-ed-1', 'yen-820', 'published', '엔화 820원, 여행주 웃는데 현대차는 부담?', 'macro_shift', 'contrarian', 'US_KR', 'US_KR', 'Reuters', 'https://example.com/yen', '2026-12-10T00:00:00Z', '', '', '', '', '', 5)`,
@@ -242,6 +272,7 @@ function createMigratedSqliteWithEditLogs(dbPath: string): void {
         { field: 'title', label: '제목', before: '엔화 820원', after: '엔화 820원대' },
       ]),
     );
+    db.exec('COMMIT;');
   } finally {
     db.close();
   }
@@ -2185,6 +2216,65 @@ describe('글생성 파이프라인 풀 RSI 루프 (diagnose → propose → ver
             h.matchedRuleId === 'rule-body-plain-finance-jargon',
         ),
       ).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces Dual-Engine isolation benchmarks, 26+ SSOT style probes, and >80% taste-profile headroom pre-truncation warning', async () => {
+    const dir = createSyntheticPipelineWorkspace();
+    try {
+      const diag = await runPipelineDiagnoseCommand({
+        repoRoot: dir,
+        runShellChecks: false,
+        writeReport: false,
+      });
+      expect(diag.report.golden.totalCases).toBeGreaterThanOrEqual(12);
+      expect(diag.report.golden.accuracyPct).toBe(100);
+      expect(diag.report.editorialStyle.violationProbeCount).toBeGreaterThanOrEqual(26);
+      expect(diag.report.editorialStyle.cleanSampleCount).toBeGreaterThanOrEqual(8);
+      expect(diag.report.editorialStyle.recallPct).toBe(100);
+      expect(diag.report.editorialStyle.falsePositives).toBe(0);
+
+      // >80% headroom warning surfaces without failing hard gates; <=80% does not emit it
+      const highHeadroomReport = structuredClone(diag.report);
+      highHeadroomReport.tasteWiring.formattedProfileTruncated = false;
+      highHeadroomReport.tasteWiring.formattedProfileMaxChars = 8000;
+      highHeadroomReport.tasteWiring.formattedProfileChars = 6650;
+      const highBottlenecks = extractPipelineBottlenecks({
+        budgets: highHeadroomReport.budgets,
+        golden: highHeadroomReport.golden,
+        prefilter: highHeadroomReport.prefilter,
+        editorialStyle: highHeadroomReport.editorialStyle,
+        tasteWiring: highHeadroomReport.tasteWiring,
+        feedbackLoop: highHeadroomReport.feedbackLoop,
+        shellChecks: highHeadroomReport.shellChecks,
+      });
+      expect(highBottlenecks.some((b) => b.id === 'pipe_taste_profile_headroom_low')).toBe(true);
+
+      const safeHeadroomReport = structuredClone(highHeadroomReport);
+      safeHeadroomReport.tasteWiring.formattedProfileChars = 6000;
+      const safeBottlenecks = extractPipelineBottlenecks({
+        budgets: safeHeadroomReport.budgets,
+        golden: safeHeadroomReport.golden,
+        prefilter: safeHeadroomReport.prefilter,
+        editorialStyle: safeHeadroomReport.editorialStyle,
+        tasteWiring: safeHeadroomReport.tasteWiring,
+        feedbackLoop: safeHeadroomReport.feedbackLoop,
+        shellChecks: safeHeadroomReport.shellChecks,
+      });
+      expect(safeBottlenecks.some((b) => b.id === 'pipe_taste_profile_headroom_low')).toBe(false);
+
+      // Dual-Engine failure in failedCaseIds trips golden_accuracy hard gate explicitly
+      const dualFail = structuredClone(diag.report);
+      dualFail.golden.failedCaseIds = ['adv-dual-engine-b-lock'];
+      dualFail.golden.passedCases = dualFail.golden.totalCases - 1;
+      dualFail.golden.accuracyPct = 91.67;
+      const gateRes = runPipelineHardGates({ report: dualFail });
+      expect(gateRes.passed).toBe(false);
+      expect(gateRes.failureReasons.some((r) => r.includes('Dual-Engine isolation invariant failed'))).toBe(
+        true,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

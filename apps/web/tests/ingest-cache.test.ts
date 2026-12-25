@@ -282,10 +282,11 @@ describe('Phase 3 ingest API security & idempotency', () => {
 
       const savedRow = await db
         .prepare(
-          "SELECT status, published_at, body_markdown, surface_news, second_order_impact, research_pack_json FROM briefings WHERE slug = 'custom-asic-networking-bottleneck-2026'",
+          "SELECT status, editorial_track, published_at, body_markdown, surface_news, second_order_impact, research_pack_json FROM briefings WHERE slug = 'custom-asic-networking-bottleneck-2026'",
         )
         .first<{
           status: string;
+          editorial_track: string;
           published_at: string | null;
           body_markdown: string;
           surface_news: string;
@@ -293,6 +294,7 @@ describe('Phase 3 ingest API security & idempotency', () => {
           research_pack_json: string;
         }>();
       expect(savedRow?.status).toBe('draft');
+      expect(savedRow?.editorial_track).toBe('industry');
       expect(savedRow?.published_at).toBeNull();
       // Public prose fields MUST be isolated to '' on AI draft ingest!
       expect(savedRow?.body_markdown).toBe('');
@@ -301,6 +303,32 @@ describe('Phase 3 ingest API security & idempotency', () => {
       expect(JSON.parse(savedRow?.research_pack_json ?? '{}').draftCausalSummary?.secondOrderImpact).toContain(
         '브로드컴',
       );
+
+      // Engine B /api/ingest/drafts schema rejects tools_faq or autoPublish: true
+      await expect(
+        ingestDraftsIntoD1(db, {
+          drafts: [
+            {
+              ...payload.drafts[0],
+              slug: 'forbidden-tools-faq-engine-b',
+              sourceUrl: 'https://www.reuters.com/technology/forbidden-tools-faq',
+              editorialTrack: 'tools_faq',
+            },
+          ],
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ingestDraftsIntoD1(db, {
+          drafts: [
+            {
+              ...payload.drafts[0],
+              slug: 'forbidden-autopub-engine-b',
+              sourceUrl: 'https://www.reuters.com/technology/forbidden-autopub',
+              autoPublish: true,
+            },
+          ],
+        }),
+      ).rejects.toThrow();
 
       // Re-ingesting a company whose (market, ticker) already exists under a different id must update in-place cleanly
       await db

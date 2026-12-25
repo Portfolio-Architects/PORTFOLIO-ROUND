@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
 import {
   auditEditorialStyle,
@@ -35,6 +35,32 @@ import { runFourStagePipeline } from '../src/run-pipeline.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_MIGRATIONS_DIR = path.resolve(__dirname, '../../../apps/web/migrations');
+
+let rsiTemplateDir = '';
+let rsiTemplateDbPath = '';
+
+beforeAll(() => {
+  rsiTemplateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsi-wiring-d1-template-'));
+  rsiTemplateDbPath = path.join(rsiTemplateDir, 'migrated-template.sqlite');
+  const db = new DatabaseSync(rsiTemplateDbPath);
+  try {
+    db.exec('PRAGMA synchronous = OFF;');
+    db.exec('PRAGMA journal_mode = MEMORY;');
+    db.exec('BEGIN;');
+    for (const file of fs.readdirSync(WEB_MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()) {
+      db.exec(fs.readFileSync(path.join(WEB_MIGRATIONS_DIR, file), 'utf-8'));
+    }
+    db.exec('COMMIT;');
+  } finally {
+    db.close();
+  }
+});
+
+afterAll(() => {
+  if (rsiTemplateDir) {
+    fs.rmSync(rsiTemplateDir, { recursive: true, force: true });
+  }
+});
 
 const sampleItem: RawCollectedItem = {
   id: 'raw-rsi-1',
@@ -256,18 +282,26 @@ describe('Pipeline RSI wiring upgrades (taste axis filter, Stage 2 reranker tast
     expect(reasoning.provider).toBe('gemini');
     expect(reasoning.output.title).toBe(sampleOutput.title);
 
-    // Local SQLite briefing_edit_logs reader
+    // Local SQLite briefing_edit_logs reader & Engine B taste feedback isolation
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pipe-editlogs-'));
     try {
       const dbPath = path.join(tmpDir, 'd1.sqlite');
+      fs.copyFileSync(rsiTemplateDbPath, dbPath);
       const db = new DatabaseSync(dbPath);
       try {
-        for (const file of fs.readdirSync(WEB_MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()) {
-          db.exec(fs.readFileSync(path.join(WEB_MIGRATIONS_DIR, file), 'utf-8'));
-        }
+        db.exec('PRAGMA synchronous = OFF;');
+        db.exec('BEGIN;');
         db.prepare(
-          `INSERT INTO briefings (id, slug, status, title, sector_code, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score)
-           VALUES ('brf-1', 'mlcc-apple', 'published', '삼성전기, 애플 MLCC 단가 인하 요구 거절', 'materials_industrial', 'bottleneck', 'KR', 'KR', 'CNBC', 'https://example.com/1', '2026-12-10T00:00:00Z', '', '', '', '', '', 5)`,
+          `INSERT INTO briefings (id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score)
+           VALUES ('brf-1', 'mlcc-apple', 'published', '삼성전기, 애플 MLCC 단가 인하 요구 거절', 'materials_industrial', 'industry', 'bottleneck', 'KR', 'KR', 'CNBC', 'https://example.com/1', '2026-12-10T00:00:00Z', '', '', '', '', '', 5)`,
+        ).run();
+        db.prepare(
+          `INSERT INTO briefings (id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score)
+           VALUES ('brf-engine-a-1', 'engine-a-faq-tax', 'published', '2026 해외주식 양도세 계산 FAQ', 'other', 'tools_faq', 'regulation_policy', 'KR', 'KR', 'NTS', 'https://www.nts.go.kr/', '2026-12-25T00:00:00Z', '', '', '', '', '', 4)`,
+        ).run();
+        db.prepare(
+          `INSERT INTO briefings (id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score, editor_note)
+           VALUES ('brf-engine-a-arch', 'engine-a-faq-arch', 'archived', '폐기된 계산기 FAQ', 'other', 'tools_faq', 'regulation_policy', 'KR', 'KR', 'NTS', 'https://www.nts.go.kr/', '2026-12-25T00:00:00Z', '', '', '', '', '', 4, '계산기 폐기')`,
         ).run();
         db.prepare(
           `INSERT INTO briefing_edit_logs (id, briefing_id, slug, changed_fields_json, diffs_json, edit_reason, learn_style, created_at)
@@ -290,6 +324,7 @@ describe('Pipeline RSI wiring upgrades (taste axis filter, Stage 2 reranker tast
             { field: 'title', label: '제목', before: '오타 전', after: '오타 후' },
           ]),
         );
+        db.exec('COMMIT;');
 
         const learnOnly = readBriefingEditLogsFromLocalSqlite(db, { onlyLearnStyle: true });
         expect(learnOnly).toHaveLength(1);
@@ -301,6 +336,10 @@ describe('Pipeline RSI wiring upgrades (taste axis filter, Stage 2 reranker tast
 
         const feedback = readOperatorTasteFeedbackFromLocalSqlite(db);
         expect(feedback.recentEditDiffs?.[0]?.id).toBe('ed-learn');
+        expect(feedback.recentPublished?.map((p) => p.title)).toEqual([
+          '삼성전기, 애플 MLCC 단가 인하 요구 거절',
+        ]);
+        expect(feedback.recentArchived).toEqual([]);
       } finally {
         db.close();
       }

@@ -10,6 +10,7 @@ import { ingestEditorialDraftIntoD1 } from '../src/lib/editorial-draft-ingest.js
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import { fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
 import { POST as EDITORIAL_DRAFT_POST } from '../src/pages/api/ingest/editorial-draft.js';
+import { GET as INGEST_STATE_GET } from '../src/pages/api/ingest/state.js';
 import { GET as SITEMAP_GET } from '../src/pages/sitemap.xml.js';
 
 function makeIngestLocals(db: unknown, token = 'engine-a-test-token-2026'): App.Locals {
@@ -452,6 +453,121 @@ describe('POST /api/ingest/editorial-draft Engine A auto-publish & Engine B hard
       const live = await fetchPublishedBriefingBySlug(db, slug);
       expect(live?.title).toBe('동시 발행 경합 Engine A 테스트 초안');
       expect(live?.companies).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('uses shared AGENTS.md style SSOT without false positives on ratios/tickers/possessives and blocks newly covered AI slop', () => {
+    // 1. Valid numeric ratio (4.5:5.5), exchange tickers (KRX:005930, NYSE:TM), and English possessive (S&P 500's) MUST PASS
+    const cleanRatioPayload = makeValidEngineAPayload({
+      slug: 'engine-a-ratio-ticker-clean-2026',
+      title: "S&P 500's 4.5:5.5 배분과 KRX:005930 세후 비교",
+      summary: '2026년 기준 국내상장 미국 ETF 실부담비용률과 계좌별 세후 수익 차이를 계산했다.',
+      bodyMarkdown: `${VALID_ENGINE_A_BODY}\n\n## 4.5:5.5 배분과 NYSE:TM ADR 비교\n\n배분 비율 4.5:5.5와 KRX:005930 배당 재투자 기준을 비교한다.`,
+    }) as IngestEditorialDraftRequest;
+    const cleanGate = evaluateEngineAAutoPublishGate(cleanRatioPayload, [], { nowDate: '2026-12-25' });
+    expect(cleanGate.ok).toBe(true);
+    expect(cleanGate.reasons).toEqual([]);
+
+    // 2. Blocks newly covered AGENTS.md slop: ~한 이유 tail, formulaic summary tail, self-ref opener, conjugated slang, ASCII --, and ~~ leak
+    const slopPayload = makeValidEngineAPayload({
+      slug: 'engine-a-slop-block-2026',
+      title: '퇴직금 IRP 21년 나눠 받으면 -- 유리한 이유',
+      summary: '연차별 퇴직소득세 감면 차이를 숫자로 비교했다.',
+      bodyMarkdown: `[이전 글](/briefings/prev-note)에서 보듯 수익을 뽑아낸다.\n\n${VALID_ENGINE_A_BODY}\n\n~~미해석 취소선 누출`,
+    }) as IngestEditorialDraftRequest;
+    const slopGate = evaluateEngineAAutoPublishGate(slopPayload, [], { nowDate: '2026-12-25' });
+    expect(slopGate.ok).toBe(false);
+    expect(slopGate.reasons.some((r) => r.includes('장식 기호'))).toBe(true);
+    expect(slopGate.reasons.some((r) => r.includes('미해석 원시 마크다운'))).toBe(true);
+    const phraseReason = slopGate.reasons.find((r) => r.includes('금지 표현')) ?? '';
+    expect(phraseReason).toContain('title:title_nominal_or_reason_tail');
+    expect(phraseReason).toContain('summary:formulaic_summary_tail');
+    expect(phraseReason).toContain('bodyMarkdown:self_ref_opener');
+    expect(phraseReason).toContain('bodyMarkdown:report_jargon_or_forced_slang');
+  });
+
+  it('attributes distinct title-similar and body-similar slugs accurately without cross-contamination', () => {
+    const base = makeValidEngineAPayload({
+      slug: 'candidate-distinct-sim',
+    }) as IngestEditorialDraftRequest;
+
+    const gate = evaluateEngineAAutoPublishGate(
+      base,
+      [
+        {
+          slug: 'published-title-twin',
+          title: base.title,
+          bodyMarkdown: '완전히 다른 주제의 미국 국채 금리와 환율 비교 본문이다. '.repeat(40),
+          canonicalKey: 'other-key-1',
+        },
+        {
+          slug: 'published-body-twin',
+          title: '전혀 다른 제목의 국민연금 조기수령 분석',
+          bodyMarkdown: VALID_ENGINE_A_BODY,
+          canonicalKey: 'other-key-2',
+        },
+      ],
+      { nowDate: '2026-12-25' },
+    );
+    expect(gate.ok).toBe(false);
+    expect(gate.metrics.mostSimilarTitleSlug).toBe('published-title-twin');
+    expect(gate.metrics.mostSimilarBodySlug).toBe('published-body-twin');
+    expect(gate.reasons.some((r) => r.includes('제목 3-gram 유사도') && r.includes('published-title-twin'))).toBe(true);
+    expect(gate.reasons.some((r) => r.includes('본문 3-gram 유사도') && r.includes('published-body-twin'))).toBe(true);
+  });
+
+  it('excludes auto-published Engine A (tools_faq) briefings from /api/ingest/state Engine B taste feedback', async () => {
+    const db = createSeededTestD1();
+    const token = 'engine-b-taste-isolation-token';
+    const locals = makeIngestLocals(db, token);
+    const origin = 'https://roundfolio.net';
+
+    try {
+      const pubRes = await EDITORIAL_DRAFT_POST({
+        request: new Request(`${origin}/api/ingest/editorial-draft`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            makeValidEngineAPayload({
+              slug: 'engine-a-tools-faq-no-taste-leak',
+              title: '퇴직금 IRP 21년 나눠 받으면 퇴직소득세 절반으로 줄까',
+            }),
+          ),
+        }),
+        locals,
+      } as Parameters<typeof EDITORIAL_DRAFT_POST>[0]);
+      expect(pubRes.status).toBe(200);
+
+      await db
+        .prepare(
+          `INSERT INTO briefings (id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, region_scope, source_name, source_url, source_published_at, source_fact_summary, surface_news, hidden_mechanism, second_order_impact, counter_scenario, non_obvious_score, editor_note)
+           VALUES ('brf-arch-tools-faq', 'archived-tools-faq-slug', 'archived', '보관된 계산기 FAQ', 'other', 'tools_faq', 'regulation_policy', 'KR', 'KR', 'NTS', 'https://www.nts.go.kr/', '2026-12-25T00:00:00Z', '', '', '', '', '', 4, '계산기 초안 폐기')`,
+        )
+        .run();
+
+      const stateRes = await INGEST_STATE_GET({
+        request: new Request(`${origin}/api/ingest/state`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        locals,
+      } as Parameters<typeof INGEST_STATE_GET>[0]);
+      expect(stateRes.status).toBe(200);
+      const stateJson = (await stateRes.json()) as {
+        recentPublished: Array<{ title: string; sectorCode: string }>;
+        recentArchived: Array<{ title: string; editorNote: string }>;
+      };
+
+      expect(
+        stateJson.recentPublished.some(
+          (p) => p.title === '퇴직금 IRP 21년 나눠 받으면 퇴직소득세 절반으로 줄까',
+        ),
+      ).toBe(false);
+      expect(stateJson.recentPublished.length).toBeGreaterThan(0);
+      expect(
+        stateJson.recentArchived.some((a) => a.title === '보관된 계산기 FAQ'),
+      ).toBe(false);
     } finally {
       db.close();
     }

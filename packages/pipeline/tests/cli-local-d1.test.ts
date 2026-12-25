@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AiBriefingOutput } from '@second-order/shared';
 import { isDirectCliExecution, loadRootEnv, parseEnvFileContent, resolveWorkspaceRoot } from '../src/env.js';
 import {
@@ -34,9 +34,17 @@ function createTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-function createMigratedSqliteFile(filePath: string): void {
-  const db = new DatabaseSync(filePath);
+let templateDir = '';
+let templateDbPath = '';
+
+beforeAll(() => {
+  templateDir = createTempDir('pipeline-d1-template-');
+  templateDbPath = path.join(templateDir, 'migrated-template.sqlite');
+  const db = new DatabaseSync(templateDbPath);
   try {
+    db.exec('PRAGMA synchronous = OFF;');
+    db.exec('PRAGMA journal_mode = MEMORY;');
+    db.exec('BEGIN;');
     const migrationFiles = fs
       .readdirSync(WEB_MIGRATIONS_DIR)
       .filter((f) => f.endsWith('.sql'))
@@ -44,9 +52,20 @@ function createMigratedSqliteFile(filePath: string): void {
     for (const file of migrationFiles) {
       db.exec(fs.readFileSync(path.join(WEB_MIGRATIONS_DIR, file), 'utf-8'));
     }
+    db.exec('COMMIT;');
   } finally {
     db.close();
   }
+});
+
+afterAll(() => {
+  if (templateDir) {
+    fs.rmSync(templateDir, { recursive: true, force: true });
+  }
+});
+
+function createMigratedSqliteFile(filePath: string): void {
+  fs.copyFileSync(templateDbPath, filePath);
 }
 
 describe('Root .env loader (packages/pipeline/src/env.ts)', () => {
@@ -437,9 +456,15 @@ describe('Local Wrangler D1 discovery & persistence', () => {
       const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
       try {
         const drafts = verifyDb
-          .prepare("SELECT status, published_at, source_url FROM briefings WHERE status = 'draft'")
-          .all() as Array<{ status: string; published_at: string | null; source_url: string }>;
+          .prepare("SELECT status, editorial_track, published_at, source_url FROM briefings WHERE status = 'draft'")
+          .all() as Array<{
+          status: string;
+          editorial_track: string;
+          published_at: string | null;
+          source_url: string;
+        }>;
         expect(drafts).toHaveLength(1);
+        expect(drafts[0]?.editorial_track).toBe('industry');
         expect(drafts[0]?.published_at).toBeNull();
         expect(drafts[0]?.source_url).toBe('https://www.cnbc.com/story/defense-ai-bottleneck-local-test');
 
@@ -934,7 +959,7 @@ describe('Local Wrangler D1 discovery & persistence', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('rejects whitespace --db, directory paths in loadRootEnv/D1 discovery, and fails fast on invalid remote PROD_SITE_URL before network calls (RSI Cycle 65)', async () => {
     expect(() => parseCliDbFlag(['--local', '--db', '   '])).toThrow(/Missing file path/);

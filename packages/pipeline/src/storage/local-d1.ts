@@ -334,6 +334,7 @@ export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): Oper
         SELECT title, sector_code
         FROM briefings
         WHERE status = 'published'
+          AND editorial_track IN ('industry', 'perspective')
         ORDER BY COALESCE(published_at, updated_at) DESC
         LIMIT 8
       `)
@@ -343,6 +344,7 @@ export function readOperatorTasteFeedbackFromLocalSqlite(db: DatabaseSync): Oper
         SELECT title, editor_note
         FROM briefings
         WHERE status = 'archived'
+          AND editorial_track IN ('industry', 'perspective')
         ORDER BY updated_at DESC
         LIMIT 5
       `)

@@ -395,6 +395,9 @@ export const AiBriefingOutputSchema = z.object({
 });
 export type AiBriefingOutput = z.infer<typeof AiBriefingOutputSchema>;
 
+export const EngineBTrackSchema = z.enum(['industry', 'perspective']);
+export type EngineBTrack = z.infer<typeof EngineBTrackSchema>;
+
 export const BriefingDraftPayloadSchema = z.object({
   slug: z
     .string()
@@ -404,6 +407,8 @@ export const BriefingDraftPayloadSchema = z.object({
     .refine(isSafeSlugSegment, '유효하지 않은 슬러그입니다.'),
   title: z.string().trim().min(6).max(160),
   sectorCode: SectorCodeSchema,
+  editorialTrack: EngineBTrackSchema.optional(),
+  autoPublish: z.literal(false).optional(),
   signalType: SignalTypeSchema,
   marketScope: MarketScopeSchema,
   sourceName: z.string().trim().min(1).max(120),

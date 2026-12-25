@@ -1,16 +1,15 @@
 import {
   ADSENSE_RECOMMENDED_MIN_CHARS,
+  auditEditorialStyle,
   countReadableChars,
+  extractMarkdownSubheadings,
   hasMarkdownTableOrChart,
+  hasRawMarkdownLeak,
   resolveEditorialTrack,
   stripMarkdownToReadableText,
   type EditorialTrack,
   type IngestEditorialDraftRequest,
 } from '@second-order/shared';
-import {
-  findForbiddenAiPhrases,
-  hasDecorativePunctuation,
-} from './investor-life/quality-rules/constants.js';
 import { renderSafeMarkdown } from './markdown.js';
 
 export const APPROVED_OFFICIAL_SOURCE_HOSTS: readonly string[] = [
@@ -60,6 +59,8 @@ export interface EngineAPublishGateMetrics {
   maxTitleSimilarity: number;
   maxBodySimilarity: number;
   mostSimilarSlug: string | null;
+  mostSimilarTitleSlug: string | null;
+  mostSimilarBodySlug: string | null;
 }
 
 export interface EngineAPublishGateResult {
@@ -179,9 +180,10 @@ export function buildCharNgrams(rawText: string, n = 3): Set<string> {
   return grams;
 }
 
-export function computeNgramJaccardSimilarity(textA: string, textB: string, n = 3): number {
-  const setA = buildCharNgrams(textA, n);
-  const setB = buildCharNgrams(textB, n);
+function computeSetJaccardSimilarity(
+  setA: ReadonlySet<string>,
+  setB: ReadonlySet<string>,
+): number {
   if (setA.size === 0 || setB.size === 0) return 0;
 
   let intersection = 0;
@@ -191,6 +193,10 @@ export function computeNgramJaccardSimilarity(textA: string, textB: string, n = 
   }
   const union = setA.size + setB.size - intersection;
   return union > 0 ? intersection / union : 0;
+}
+
+export function computeNgramJaccardSimilarity(textA: string, textB: string, n = 3): number {
+  return computeSetJaccardSimilarity(buildCharNgrams(textA, n), buildCharNgrams(textB, n));
 }
 
 function stripRenderedHtmlForRawMarkdownScan(html: string): string {
@@ -230,6 +236,8 @@ export function evaluateEngineAAutoPublishGate(
     maxTitleSimilarity: 0,
     maxBodySimilarity: 0,
     mostSimilarSlug: null,
+    mostSimilarTitleSlug: null,
+    mostSimilarBodySlug: null,
   };
 
   // 1. Track check: Hard-lock Engine B (`industry` / `perspective`) to draft-only
@@ -292,11 +300,14 @@ export function evaluateEngineAAutoPublishGate(
     reasons.push('비교표 또는 데이터 차트가 최소 1개 이상 포함되어야 합니다.');
   }
 
-  // 5. Uniqueness / Anti-Doorway check against published briefings
+  // 5. Uniqueness / Anti-Doorway check against published briefings (hoisted draft n-grams + separate title/body slug attribution)
   const normalizedCanonicalKey = (draft.canonicalKey ?? '').trim().toLowerCase();
+  const draftTitleNgrams = buildCharNgrams(draft.title, 3);
+  const draftBodyNgrams = buildCharNgrams(draft.bodyMarkdown, 3);
   let maxTitleSimilarity = 0;
   let maxBodySimilarity = 0;
-  let mostSimilarSlug: string | null = null;
+  let mostSimilarTitleSlug: string | null = null;
+  let mostSimilarBodySlug: string | null = null;
   let duplicateCanonicalSlug: string | null = null;
 
   for (const existing of existingPublished) {
@@ -307,50 +318,64 @@ export function evaluateEngineAAutoPublishGate(
       duplicateCanonicalSlug = existing.slug;
     }
 
-    const titleSim = computeNgramJaccardSimilarity(draft.title, existing.title, 3);
-    const bodySim = computeNgramJaccardSimilarity(draft.bodyMarkdown, existing.bodyMarkdown, 3);
+    const titleSim = computeSetJaccardSimilarity(draftTitleNgrams, buildCharNgrams(existing.title, 3));
+    const bodySim = computeSetJaccardSimilarity(
+      draftBodyNgrams,
+      buildCharNgrams(existing.bodyMarkdown, 3),
+    );
     if (titleSim > maxTitleSimilarity) {
       maxTitleSimilarity = titleSim;
-      if (titleSim >= bodySim) mostSimilarSlug = existing.slug;
+      mostSimilarTitleSlug = existing.slug;
     }
     if (bodySim > maxBodySimilarity) {
       maxBodySimilarity = bodySim;
-      if (bodySim >= maxTitleSimilarity) mostSimilarSlug = existing.slug;
+      mostSimilarBodySlug = existing.slug;
     }
   }
+  const mostSimilarSlug =
+    maxBodySimilarity >= maxTitleSimilarity ? mostSimilarBodySlug : mostSimilarTitleSlug;
 
   if (duplicateCanonicalSlug) {
     reasons.push(`중복된 canonicalKey("${draft.canonicalKey}")가 이미 발행된 글(${duplicateCanonicalSlug})에 존재합니다.`);
   }
   if (maxTitleSimilarity >= maxTitleSimLimit) {
     reasons.push(
-      `제목 3-gram 유사도가 높습니다 (${(maxTitleSimilarity * 100).toFixed(1)}% >= ${Math.round(maxTitleSimLimit * 100)}%, 대상: ${mostSimilarSlug}).`,
+      `제목 3-gram 유사도가 높습니다 (${(maxTitleSimilarity * 100).toFixed(1)}% >= ${Math.round(maxTitleSimLimit * 100)}%, 대상: ${mostSimilarTitleSlug}).`,
     );
   }
   if (maxBodySimilarity >= maxBodySimLimit) {
     reasons.push(
-      `본문 3-gram 유사도가 높습니다 (${(maxBodySimilarity * 100).toFixed(1)}% >= ${Math.round(maxBodySimLimit * 100)}%, 대상: ${mostSimilarSlug}).`,
+      `본문 3-gram 유사도가 높습니다 (${(maxBodySimilarity * 100).toFixed(1)}% >= ${Math.round(maxBodySimLimit * 100)}%, 대상: ${mostSimilarBodySlug}).`,
     );
   }
 
-  // 6. Style & rendering safety check
-  if (hasDecorativePunctuation(draft.title)) {
-    reasons.push('제목에 금지된 장식 기호(—, :, ·, 작은따옴표 강조)가 포함되어 있습니다.');
-  }
-  if (draft.title.includes('**') || draft.title.includes('==') || draft.summary.includes('**') || draft.summary.includes('==')) {
-    reasons.push('제목 또는 요약문에 원시 마크다운 강조 기호(**, ==)가 노출되었습니다.');
-  }
-
+  // 6. Style & rendering safety check (shared @second-order/shared AGENTS.md SSOT)
   const rendered = renderSafeMarkdown(draft.bodyMarkdown);
   const renderedPlain = stripRenderedHtmlForRawMarkdownScan(rendered.html);
-  if (renderedPlain.includes('**') || renderedPlain.includes('==')) {
-    reasons.push('본문 렌더링 결과에 미해석 원시 마크다운 기호(**, ==)가 남아 있습니다.');
+  const styleAudit = auditEditorialStyle({
+    title: draft.title,
+    summary: draft.summary,
+    subheadings: extractMarkdownSubheadings(draft.bodyMarkdown),
+    bodyPlainText: stripMarkdownToReadableText(draft.bodyMarkdown),
+    rawBodyForOpenerCheck: draft.bodyMarkdown,
+  });
+
+  if (styleAudit.violations.some((v) => v.ruleId === 'decorative_punctuation')) {
+    reasons.push('제목·소제목에 금지된 장식 기호(—, :, ·, 작은따옴표 강조)가 포함되어 있습니다.');
+  }
+  if (styleAudit.violations.some((v) => v.ruleId === 'raw_markdown_leak')) {
+    reasons.push('제목·소제목 또는 요약문에 원시 마크다운 강조 기호(**, ==, ~~)가 노출되었습니다.');
+  }
+  if (hasRawMarkdownLeak(renderedPlain)) {
+    reasons.push('본문 렌더링 결과에 미해석 원시 마크다운 기호(**, ==, ~~)가 남아 있습니다.');
   }
 
-  const plainForStyle = `${draft.title}\n${draft.summary}\n${stripMarkdownToReadableText(draft.bodyMarkdown)}`;
-  const forbiddenHits = findForbiddenAiPhrases(plainForStyle);
-  if (forbiddenHits.length > 0) {
-    reasons.push(`AGENTS.md 금지 표현이 감지되었습니다: ${forbiddenHits.join(', ')}`);
+  const phraseViolations = styleAudit.violations.filter(
+    (v) => v.ruleId !== 'decorative_punctuation' && v.ruleId !== 'raw_markdown_leak',
+  );
+  if (phraseViolations.length > 0) {
+    const labels = Array.from(new Set(phraseViolations.map((v) => `${v.field}:${v.ruleId}`)));
+    reasons.push(`AGENTS.md 금지 표현이 감지되었습니다: ${labels.join(', ')}`);
   }
 
   return {
@@ -368,6 +393,8 @@ export function evaluateEngineAAutoPublishGate(
       maxTitleSimilarity: Number(maxTitleSimilarity.toFixed(4)),
       maxBodySimilarity: Number(maxBodySimilarity.toFixed(4)),
       mostSimilarSlug,
+      mostSimilarTitleSlug,
+      mostSimilarBodySlug,
     },
   };
 }

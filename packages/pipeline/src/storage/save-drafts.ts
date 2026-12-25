@@ -122,13 +122,13 @@ export function saveDraftsToLocalSqlite(
     const findCompanyById = db.prepare('SELECT id, entity_type FROM companies WHERE id = ? LIMIT 1');
     const insertBriefing = db.prepare(`
       INSERT INTO briefings (
-        id, slug, status, title, sector_code, signal_type, market_scope, region_scope,
+        id, slug, status, title, sector_code, editorial_track, signal_type, market_scope, region_scope,
         source_name, source_url, source_published_at, source_fact_summary,
         surface_news, hidden_mechanism, second_order_impact, counter_scenario,
         non_obvious_score, editor_note, is_pinned, created_by, published_at,
         summary, body_markdown, cover_image_url, thesis_status, confidence_pct,
         bias_note, base_scenario, checkpoints_json, followup_logs_json, research_pack_json
-      ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, 0, 'ai', NULL, '', '', '', 'watching', NULL, '', '', '[]', '[]', ?)
+      ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, 0, 'ai', NULL, '', '', '', 'watching', NULL, '', '', '[]', '[]', ?)
     `);
 
     const findIssueBySlug = db.prepare('SELECT id FROM issue_nodes WHERE slug = ?');
@@ -216,11 +216,13 @@ export function saveDraftsToLocalSqlite(
           }))
           .filter((vc) => seenEdgeCompanies.has(vc.companyId)),
       };
+      const editorialTrack = draft.editorialTrack === 'perspective' ? 'perspective' : 'industry';
       insertBriefing.run(
         briefingId,
         draft.slug,
         draft.title,
         draft.sectorCode,
+        editorialTrack,
         draft.signalType,
         sqlMarketScope,
         draft.marketScope,
