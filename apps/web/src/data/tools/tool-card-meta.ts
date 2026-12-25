@@ -22,6 +22,30 @@ export const DIVIDEND_TAX_CARD_META = {
   updatedAt: '2026-12-25',
 } as const;
 
+export const US_ETF_REAL_COST_CARD_META = {
+  title: '국내상장 미국 ETF 실부담비용 비교기',
+  subtitle: 'S&P500, 나스닥100, 배당다우존스 운용사별 실부담비용률과 15년 계좌별 세후 비교',
+  seoDescription:
+    'TIGER, KODEX, ACE, RISE, SOL 국내상장 미국 S&P500, 나스닥100, 미국배당다우존스 ETF의 금융투자협회 실부담비용률과 직투, 중개형 ISA, 연금저축 15년 세후수익률을 한 번에 비교합니다.',
+  updatedAt: '2026-12-25',
+} as const;
+
+export const PRODUCTIVE_ISA_CARD_META = {
+  title: '2027 생산적금융 ISA 비교기',
+  subtitle: '2027년 시행 생산적금융 ISA 전액 비과세, 청년형 소득공제와 기존 중개형 ISA 배분 비교',
+  seoDescription:
+    '2027년 1월 시행 생산적금융 ISA 국민성장형과 청년형 소득공제(연 200만 원 한도)를 기존 중개형 ISA와 중복 보유할 때 최적 자금 배분과 세후 실수령액을 바로 계산합니다.',
+  updatedAt: '2026-12-25',
+} as const;
+
+export const DEPENDENT_1M_CHECK_CARD_META = {
+  title: '연말정산 부양가족 100만 판정기',
+  subtitle: '배우자·자녀 해외주식 양도차익·배당 입력 시 인적공제 탈락 여부와 남는 예외 공제 판정',
+  seoDescription:
+    '배우자와 자녀의 해외주식 양도차익, 배당금, 타 소득을 입력하면 연말정산 부양가족 100만 원 탈락 여부, 추가 세부담, 의료비와 대학생 등록금 예외 공제를 바로 판정합니다.',
+  updatedAt: '2026-12-25',
+} as const;
+
 export const INVESTOR_LIFE_CARD_META = {
   title: '투자 인생 시뮬레이션',
   seoDescription:

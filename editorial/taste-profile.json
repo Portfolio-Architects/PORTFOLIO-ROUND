@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23",
+  "updatedAt": "2026-12-25",
   "promotionThreshold": 2,
   "confirmedRules": [
     {
@@ -208,9 +208,9 @@
     {
       "id": "rule-ai-verification-and-translation-only",
       "axis": "workflow",
-      "rule": "AI는 운영자 가설 없는 중립 뉴스 요약이나 절세 매뉴얼을 일괄 생성하지 않는다. 운영자가 던진 핵심 가설의 2차 숫자 검증·역사 선례 대조·초보자 번역·하단 반대 시나리오 보강·펜화 수채 비유 스케치 장면 기획 조수 역할만 수행한다.",
-      "evidenceCount": 2,
-      "promotedAt": "2026-12-23",
+      "rule": "트랙별로 AI 역할을 엄격히 분리한다. 엔진 B(industry·perspective 리서치 노트)에서는 운영자 가설 없는 중립 뉴스 요약이나 본문 대필을 금지하고 2차 숫자 검증·역사 선례 대조·초보자 번역·하단 반대 시나리오·스케치 기획 조수 역할과 draft 대기 경계를 유지한다. 엔진 A(tools_faq 계산기·가이드·롱테일 시나리오)에서는 1차 공식 출처 검증, 결정론적 수치 검산 단위 테스트, 고유성·스타일 검증 게이트를 통과하면 자율 생성과 자동 발행(사후 운영자 검수·정정)을 허용한다.",
+      "evidenceCount": 3,
+      "promotedAt": "2026-12-25",
       "userConfirmed": true
     },
     {
