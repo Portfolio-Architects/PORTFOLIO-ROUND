@@ -138,6 +138,16 @@ export function resolveResearchSectorOgImage(
   return '/og/research.png';
 }
 
+export function resolveToolOgImage(toolIdOrPath: string | null | undefined): string {
+  const norm = typeof toolIdOrPath === 'string'
+    ? toolIdOrPath.trim().toLowerCase().replace(/^\/tools\//, '').replace(/\/+$/, '')
+    : '';
+  if (norm === 'us-stock-tax') return '/og/tools-us-stock-tax.png';
+  if (norm === 'tax-saving-accounts') return '/og/tools-tax-saving-accounts.png';
+  if (norm === 'dividend-tax') return '/og/tools-dividend-tax.png';
+  return '/og/tools.png';
+}
+
 export function resolveToolGradeOgImage(
   toolId: 'us-stock-tax' | 'tax-saving-accounts',
   grade: ToolGrade | null | undefined,

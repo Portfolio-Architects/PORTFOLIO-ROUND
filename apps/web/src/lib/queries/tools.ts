@@ -5,10 +5,11 @@ import {
   groupToolFaqBriefings,
   rankBriefingsForHub,
   rankBriefingsForToolsHub,
+  resolveCalculatorFaqRouting,
   scoreBriefingForHub,
   TOOL_FAQ_BUCKETS,
+  type CalculatorFaqKey,
   type InteractiveHubId,
-  type ToolFaqBucketId,
   type ToolFaqGroup,
 } from '../seo/internal-links.js';
 import { resolveBriefingHubDeepLink } from '../tools/tool-deeplink-presets.js';
@@ -258,16 +259,15 @@ export async function fetchToolFaqGroupsForHub(
 
 export async function fetchToolFaqBriefingsForCalculator(
   db: DbClient,
-  bucketId: ToolFaqBucketId,
+  calculatorKey: CalculatorFaqKey,
   limit = 8,
 ): Promise<RelatedToolBriefing[]> {
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 8;
-  const targetHub: InteractiveHubId =
-    bucketId === 'dividend-retirement' ? 'dividend-tax' : bucketId;
+  const { primaryBucket, targetHub } = resolveCalculatorFaqRouting(calculatorKey);
   try {
     const candidates = await fetchPublishedHubBriefingCandidates(db);
     const groups = groupToolFaqBriefings(candidates);
-    const primaryGroup = groups.find((g) => g.bucket.id === bucketId);
+    const primaryGroup = groups.find((g) => g.bucket.id === primaryBucket);
     const primarySlugs = new Set((primaryGroup?.items ?? []).map((item) => item.slug.trim()));
     const targetHubCard = getInteractiveHubCard(targetHub);
     const allFaqItems = groups.flatMap((g) => g.items);

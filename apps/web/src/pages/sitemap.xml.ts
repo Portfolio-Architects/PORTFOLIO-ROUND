@@ -231,7 +231,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       lastmod: etfRealCostLastmod,
       priority: '0.9',
       image: {
-        loc: `${siteOrigin}/og/tools-tax-saving-accounts.png`,
+        loc: `${siteOrigin}/og/tools.png`,
         title: US_ETF_REAL_COST_CARD_META.title,
       },
     },
@@ -240,7 +240,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       lastmod: productiveIsaLastmod,
       priority: '0.9',
       image: {
-        loc: `${siteOrigin}/og/tools-tax-saving-accounts.png`,
+        loc: `${siteOrigin}/og/tools.png`,
         title: PRODUCTIVE_ISA_CARD_META.title,
       },
     },
@@ -249,7 +249,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       lastmod: dependent1mLastmod,
       priority: '0.9',
       image: {
-        loc: `${siteOrigin}/og/tools-us-stock-tax.png`,
+        loc: `${siteOrigin}/og/tools.png`,
         title: DEPENDENT_1M_CHECK_CARD_META.title,
       },
     },

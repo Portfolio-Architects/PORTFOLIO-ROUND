@@ -33,6 +33,7 @@ const STATIC_LASTMOD_ROUTES = [
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
   '/tools/dividend-tax',
+  ...Q1_WAVE1_PUBLIC_ROUTES,
   '/research',
 ] as const;
 

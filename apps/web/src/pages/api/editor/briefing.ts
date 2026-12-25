@@ -97,7 +97,16 @@ const EditorNaverKitSchema = z.object({
   checkpoints: z.array(CheckpointItemSchema).max(10).optional(),
   siteOrigin: z.string().max(200).optional(),
   linkTarget: z
-    .enum(['article', 'us-stock-tax', 'tax-saving-accounts', 'dividend-tax'])
+    .enum([
+      'article',
+      'us-stock-tax',
+      'tax-saving-accounts',
+      'dividend-tax',
+      'us-etf-real-cost',
+      'productive-isa',
+      'dependent-1m-check',
+      'scenarios',
+    ])
     .optional(),
 });
 

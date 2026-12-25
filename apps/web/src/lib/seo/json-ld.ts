@@ -1,3 +1,15 @@
+import {
+  buildOrganizationNode,
+  normalizeJsonLdDate,
+  normalizeOrigin,
+  resolveArticleImageUrl,
+  resolveSafeExternalUrl,
+  sanitizeJsonLdStringList,
+  sanitizeJsonLdText,
+  stripUrlFragment,
+  toAbsoluteUrl,
+} from './json-ld-utils.js';
+
 export interface BreadcrumbItem {
   name: string;
   path: string;
@@ -14,122 +26,6 @@ export interface FaqJsonLdItem {
   answer: string;
 }
 
-const CONTROL_CHAR_RE = /[\p{Cc}]/u;
-const LONE_SURROGATE_RE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)/i;
-const MAX_JSON_LD_URL_LENGTH = 2048;
-const MAX_VALID_DATE_MS = Date.UTC(2100, 0, 1);
-
-function normalizeJsonLdDate(raw?: string): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || CONTROL_CHAR_RE.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) return undefined;
-  const parsed = Date.parse(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_VALID_DATE_MS) return undefined;
-  return trimmed;
-}
-
-function hasUnsafeRelativePath(value: string): boolean {
-  const pathnamePart = value.split(/[?#]/, 1)[0] ?? '';
-  return (
-    value.length > MAX_JSON_LD_URL_LENGTH ||
-    value.startsWith('//') ||
-    value.includes('\\') ||
-    /(?:^|\/)\.\.(?:\/|$)/.test(pathnamePart) ||
-    ENCODED_TRAVERSAL_RE.test(pathnamePart) ||
-    LONE_SURROGATE_RE.test(value) ||
-    /[<>"']/.test(value)
-  );
-}
-
-function normalizeOrigin(rawOrigin: string): string {
-  if (typeof rawOrigin !== 'string') return 'https://roundfolio.net';
-  const trimmed = rawOrigin.trim().replace(/\/+$/, '');
-  if (!trimmed || CONTROL_CHAR_RE.test(trimmed) || /\s/.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) {
-    return 'https://roundfolio.net';
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      !parsed.username &&
-      !parsed.password &&
-      parsed.origin &&
-      parsed.origin !== 'null'
-    ) {
-      return parsed.origin;
-    }
-  } catch {
-    // Fall back safely below
-  }
-  return 'https://roundfolio.net';
-}
-
-function toAbsoluteUrl(siteOrigin: string, rawPathOrUrl: string): string {
-  const origin = normalizeOrigin(siteOrigin);
-  const trimmed = typeof rawPathOrUrl === 'string' ? rawPathOrUrl.trim() : '';
-  if (
-    !trimmed ||
-    trimmed === '/' ||
-    CONTROL_CHAR_RE.test(trimmed) ||
-    /\s/.test(trimmed) ||
-    hasUnsafeRelativePath(trimmed)
-  ) {
-    return `${origin}/`;
-  }
-  if (trimmed.startsWith('/')) return `${origin}${trimmed}`;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      if (
-        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-        !parsed.username &&
-        !parsed.password
-      ) {
-        return parsed.href;
-      }
-    } catch {
-      // Fall back safely below
-    }
-    return `${origin}/`;
-  }
-  return `${origin}/${trimmed.replace(/^\/+/, '')}`;
-}
-
-function resolveArticleImageUrl(origin: string, rawImageUrl?: string): string {
-  const fallback = `${origin}/og/research.png`;
-  const trimmed = typeof rawImageUrl === 'string' ? rawImageUrl.trim() : '';
-  if (
-    !trimmed ||
-    trimmed.length > MAX_JSON_LD_URL_LENGTH ||
-    trimmed === '/' ||
-    CONTROL_CHAR_RE.test(trimmed) ||
-    /\s/.test(trimmed) ||
-    hasUnsafeRelativePath(trimmed)
-  ) {
-    return fallback;
-  }
-  if (trimmed.startsWith('/')) {
-    const pathnamePart = trimmed.split(/[?#]/, 1)[0] ?? '';
-    if (pathnamePart === '/') return fallback;
-    return `${origin}${trimmed}`;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      !parsed.username &&
-      !parsed.password
-    ) {
-      return parsed.href;
-    }
-  } catch {
-    // Reject relative non-slash or malformed schemes cleanly
-  }
-  return fallback;
-}
-
 /**
  * Serializes a JSON-LD object safely for inline `<script type="application/ld+json">` embedding.
  * Escapes `<`, `>`, `&`, and Unicode line/paragraph separators (U+2028/U+2029) so untrusted
@@ -142,139 +38,6 @@ export function serializeSafeJsonLd(jsonLd: Record<string, unknown>): string {
     .replace(/&/g, '\\u0026')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
-}
-
-function buildOrganizationLogo(origin: string): Record<string, unknown> {
-  return {
-    '@type': 'ImageObject',
-    url: `${origin}/icons/icon-512.png`,
-    width: 512,
-    height: 512,
-  };
-}
-
-function sanitizeJsonLdText(raw?: string, maxLength = 300): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || CONTROL_CHAR_RE.test(trimmed) || LONE_SURROGATE_RE.test(trimmed)) {
-    return undefined;
-  }
-  return trimmed.length > maxLength ? trimmed.slice(0, maxLength).trim() : trimmed;
-}
-
-function sanitizeJsonLdEmail(raw?: string): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (
-    !trimmed ||
-    trimmed.length > 254 ||
-    CONTROL_CHAR_RE.test(trimmed) ||
-    LONE_SURROGATE_RE.test(trimmed) ||
-    /\s/.test(trimmed)
-  ) {
-    return undefined;
-  }
-  const parts = trimmed.split('@');
-  if (parts.length !== 2) return undefined;
-  const [local, domain] = parts as [string, string];
-  if (!local || local.length > 64 || !domain || domain.length > 253) return undefined;
-  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return undefined;
-  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return undefined;
-  const labels = domain.split('.');
-  if (labels.length < 2) return undefined;
-  for (const label of labels) {
-    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label)) return undefined;
-  }
-  const tld = labels[labels.length - 1] ?? '';
-  if (!/^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$/i.test(tld)) return undefined;
-  return trimmed;
-}
-
-function resolveSafeExternalUrl(raw?: string): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (
-    !trimmed ||
-    trimmed.length > MAX_JSON_LD_URL_LENGTH ||
-    CONTROL_CHAR_RE.test(trimmed) ||
-    /\s/.test(trimmed) ||
-    LONE_SURROGATE_RE.test(trimmed) ||
-    /[<>"']/.test(trimmed)
-  ) {
-    return undefined;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      parsed.hostname &&
-      !parsed.username &&
-      !parsed.password
-    ) {
-      return parsed.href;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-function buildOrganizationNode(params: {
-  origin: string;
-  brandName: string;
-  description?: string;
-  contactEmail?: string;
-}): Record<string, unknown> {
-  const { origin, brandName } = params;
-  const aboutUrl = `${origin}/about`;
-  const safeDescription = sanitizeJsonLdText(params.description, 400);
-  const safeEmail = sanitizeJsonLdEmail(params.contactEmail);
-  return {
-    '@type': 'Organization',
-    '@id': `${origin}/#organization`,
-    name: brandName,
-    url: `${origin}/`,
-    ...(safeDescription ? { description: safeDescription } : {}),
-    logo: buildOrganizationLogo(origin),
-    publishingPrinciples: aboutUrl,
-    correctionsPolicy: aboutUrl,
-    ...(safeEmail
-      ? {
-          contactPoint: {
-            '@type': 'ContactPoint',
-            contactType: 'editorial',
-            email: safeEmail,
-            url: aboutUrl,
-            availableLanguage: ['Korean'],
-          },
-        }
-      : {}),
-  };
-}
-
-function stripUrlFragment(url: string): string {
-  const hashIdx = url.indexOf('#');
-  return hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-}
-
-function sanitizeJsonLdStringList(
-  rawList: readonly string[] | undefined,
-  maxItems = 12,
-  maxLen = 80,
-): string[] {
-  if (!Array.isArray(rawList)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const entry of rawList) {
-    const clean = sanitizeJsonLdText(entry, maxLen);
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(clean);
-    if (out.length >= maxItems) break;
-  }
-  return out;
 }
 
 const DEFAULT_TOOL_JSON_LD_META: Record<
@@ -306,6 +69,33 @@ const DEFAULT_TOOL_JSON_LD_META: Record<
       '국내 배당가산율 10%와 미국 배당 외국납부세액공제 반영',
       '2026년 고배당기업 배당소득 분리과세 특례 유불리 비교',
       '2026년 건보료율 7.19% 기준 직장·지역·피부양자 탈락 판정',
+    ],
+  },
+  '/tools/us-etf-real-cost': {
+    imagePath: '/og/tools.png',
+    featureList: [
+      '금융투자협회 전자공시 기준 S&P500, 나스닥100, 미국배당다우존스 실부담비용률 비교',
+      'TIGER, KODEX, ACE, RISE, SOL 운용사별 표면 총보수 대비 숨은 비용 배수 계산',
+      '월 적립금과 투자 기간별 누적 수수료 드래그 격차 산출',
+      '미국 직투, 중개형 ISA, 연금저축 15년 세후 실수령액 비교',
+    ],
+  },
+  '/tools/productive-isa': {
+    imagePath: '/og/tools.png',
+    featureList: [
+      '2027년 시행 생산적금융 ISA와 기존 중개형 ISA 2계좌 중복 배분 계산',
+      '만 15~34세 청년형 납입액 10% 소득공제와 한계세율별 환급액 산출',
+      '병역 기간 최대 6년 차감과 직전 3개년 금융소득종합과세 자격 판정',
+      '미국 ETF 비중과 국내 자산 비중에 따른 2계좌 투트랙 세후 잔고 비교',
+    ],
+  },
+  '/tools/dependent-1m-check': {
+    imagePath: '/og/tools.png',
+    featureList: [
+      '해외주식 양도공제 250만 원 차감 전 순매매차익 기준 부양가족 100만 원 판정',
+      '부모 한계세율 구간별 기본공제 150만 원과 자녀세액공제 손실 계산',
+      '연말 손익통산으로 인적공제를 지키는 데 필요한 최소 손실 매도액 역산',
+      '탈락해도 유지되는 의료비와 대학생 등록금 예외 세액공제 한도 확인',
     ],
   },
 };

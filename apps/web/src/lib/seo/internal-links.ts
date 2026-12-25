@@ -1,230 +1,36 @@
 import {
   getResearchTopicIdForSector,
   resolveEditorialTrack,
-  type EditorialTrack,
-  type MarketScope,
-  type SectorCode,
 } from '@second-order/shared';
 import {
   getCuratedBriefingHubOrder,
   getCuratedSiblingBriefingSlugs,
 } from '../tools/tool-deeplink-presets.js';
+import {
+  getInteractiveHubCard,
+  INTERACTIVE_HUB_CARDS,
+  TOOL_FAQ_BUCKETS,
+  type InteractiveHubCard,
+  type InteractiveHubId,
+  type LinkableBriefingCandidate,
+  type ToolFaqBucketId,
+  type ToolFaqGroup,
+} from './internal-link-hubs.js';
 
-export type InteractiveHubId =
-  | 'us-stock-tax'
-  | 'tax-saving-accounts'
-  | 'dividend-tax'
-  | 'investor-life';
-
-export type ToolFaqBucketId =
-  | 'us-stock-tax'
-  | 'tax-saving-accounts'
-  | 'dividend-retirement';
-
-export const TOOL_FAQ_BUCKET_SHORT_LABELS: Readonly<Record<ToolFaqBucketId, string>> = {
-  'us-stock-tax': '양도세',
-  'tax-saving-accounts': '연금·ISA',
-  'dividend-retirement': '배당·은퇴',
-};
-
-export interface ToolFaqBucketDefinition {
-  id: ToolFaqBucketId;
-  label: string;
-  description: string;
-  calculatorHref: string;
-  calculatorCta: string;
-}
-
-export const TOOL_FAQ_BUCKETS: readonly ToolFaqBucketDefinition[] = [
-  {
-    id: 'us-stock-tax',
-    label: '해외주식 양도세 FAQ',
-    description: '매도 마감, 손익통산, 배우자 증여, 5월 신고',
-    calculatorHref: '/tools/us-stock-tax',
-    calculatorCta: '양도세 계산기',
-  },
-  {
-    id: 'tax-saving-accounts',
-    label: '연금저축·ISA FAQ',
-    description: '세액공제 한도, IRP 퇴직금, 계좌 비교, ETF 비용',
-    calculatorHref: '/tools/tax-saving-accounts',
-    calculatorCta: '절세계좌 계산기',
-  },
-  {
-    id: 'dividend-retirement',
-    label: '배당·건보료·은퇴 FAQ',
-    description: '배당 건보료, 국민연금 손익분기, 4% 룰, 가계 자산',
-    calculatorHref: '/tools/dividend-tax',
-    calculatorCta: '배당·건보료 계산기',
-  },
-] as const;
-
-export interface ToolFaqGroup<T> {
-  bucket: ToolFaqBucketDefinition;
-  items: T[];
-}
-
-export interface InteractiveHubCard {
-  id: InteractiveHubId;
-  href: string;
-  title: string;
-  subtitle: string;
-  cta: string;
-  keywords: readonly string[];
-}
-
-export interface LinkableBriefingCandidate {
-  id?: string;
-  slug: string;
-  title: string;
-  summary?: string;
-  bodyMarkdown?: string;
-  sectorCode: SectorCode;
-  editorialTrack?: EditorialTrack;
-  marketScope?: MarketScope;
-  companyIds?: readonly string[];
-  isPinned?: boolean;
-  publishedAt: string;
-}
-
-export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
-  {
-    id: 'us-stock-tax',
-    href: '/tools/us-stock-tax',
-    title: '해외주식 양도소득세 계산기',
-    subtitle: '손익통산, 분할 익절, 배우자 증여 절세액 계산',
-    cta: '계산하기',
-    keywords: [
-      '양도소득세',
-      '양도세',
-      '해외주식',
-      '미국주식',
-      '손익통산',
-      '250만',
-      '배우자 증여',
-      '이월과세',
-      '부양가족',
-      '인적공제',
-      '결제일',
-      'T+1',
-      '5월 신고',
-      '양도차익',
-      '환차익',
-      '분할 매도',
-      '분할 익절',
-      '선입선출',
-      '이동평균',
-      '홈택스',
-      '위택스',
-      '무신고',
-      '기한후신고',
-      '가산세',
-      '종가평균',
-      '증여세',
-    ],
-  },
-  {
-    id: 'tax-saving-accounts',
-    href: '/tools/tax-saving-accounts',
-    title: '연금저축 ISA 비교 계산기',
-    subtitle: '연금저축, 중개형 ISA, 미국 직투 세후 실수령액 비교',
-    cta: '비교하기',
-    keywords: [
-      'ISA',
-      '중개형',
-      '연금저축',
-      'IRP',
-      '절세계좌',
-      '연금 세액공제',
-      '세액공제 한도',
-      '풍차돌리기',
-      '외국납부세액',
-      '과세이연',
-      '배당소득세',
-      '미국 직투',
-      '국내상장',
-      'S&P500',
-      '나스닥100',
-      'SCHD',
-      '배당성장',
-      '실부담비용',
-      '서민형',
-      '중도해지',
-      '연금 이전',
-      '사적연금',
-      '퇴직금',
-      '퇴직소득세',
-      '생산적금융',
-      '연금계좌',
-      '연금수령',
-    ],
-  },
-  {
-    id: 'dividend-tax',
-    href: '/tools/dividend-tax',
-    title: '배당소득세 건보료 계산기',
-    subtitle: '금융소득 2,000만 원 종합과세, 고배당 분리과세, 건보료 피부양자 계산',
-    cta: '계산하기',
-    keywords: [
-      '금융소득종합과세',
-      '금융소득',
-      '배당소득세',
-      '배당금',
-      '배당주',
-      '건강보험료',
-      '건보료',
-      '피부양자',
-      '보수외',
-      '소득월액보험료',
-      '고배당',
-      '배당가산',
-      '그로스업',
-      '월배당',
-      '이자소득',
-      '2,000만',
-      '2000만원',
-      '지역가입자',
-    ],
-  },
-  {
-    id: 'investor-life',
-    href: '/investor-life',
-    title: '투자 인생 시뮬레이션',
-    subtitle: '1900년부터 2026년 사이 한국에 태어나 일과 자산 선택으로 한 평생 체험',
-    cta: '태어나보기',
-    keywords: [
-      '은퇴',
-      '노후 자금',
-      '노후 생활',
-      '노후 준비',
-      '생애',
-      '순자산',
-      '가구 자산',
-      '가계금융복지조사',
-      '적정생활비',
-      '국민연금',
-      '조기수령',
-      '연기수령',
-      '4% 룰',
-      '시퀀스 리스크',
-      '현금 버킷',
-      '인생 시뮬레이션',
-      '파이어',
-      '주거',
-      '전세',
-      '영끌',
-      'IMF',
-      '장수',
-      '연금 생활',
-      '노후 현금흐름',
-      '은퇴 현금흐름',
-    ],
-  },
-] as const;
-
-const HUB_BY_ID = new Map<InteractiveHubId, InteractiveHubCard>(
-  INTERACTIVE_HUB_CARDS.map((card) => [card.id, card]),
-);
+export {
+  getInteractiveHubCard,
+  INTERACTIVE_HUB_CARDS,
+  resolveCalculatorFaqRouting,
+  TOOL_FAQ_BUCKET_SHORT_LABELS,
+  TOOL_FAQ_BUCKETS,
+  type CalculatorFaqKey,
+  type InteractiveHubCard,
+  type InteractiveHubId,
+  type LinkableBriefingCandidate,
+  type ToolFaqBucketDefinition,
+  type ToolFaqBucketId,
+  type ToolFaqGroup,
+} from './internal-link-hubs.js';
 
 const ASCII_TOKEN_RE = /^[A-Za-z0-9+&.%-]+$/;
 
@@ -241,7 +47,7 @@ function escapeRegExp(value: string): string {
 function compileKeywords(keywords: readonly string[]): CompiledKeyword[] {
   return keywords.map((raw) => {
     const lower = raw.toLowerCase();
-    // Guard short ASCII tokens (ISA, IRP, IMF, SCHD, T+1, S&P500) with ASCII boundaries
+    // Guard short ASCII tokens (ISA, IRP, IMF, SCHD, T+1, S&P500, ACE, SOL, BDC) with ASCII boundaries
     // so e.g. "ISA" never false-matches English words like "visa" or "visual".
     const regex = ASCII_TOKEN_RE.test(raw)
       ? new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(lower)}(?![A-Za-z0-9])`)
@@ -270,10 +76,6 @@ function compareRecency(a: LinkableBriefingCandidate, b: LinkableBriefingCandida
   const aSlug = typeof a.slug === 'string' ? a.slug : '';
   const bSlug = typeof b.slug === 'string' ? b.slug : '';
   return aSlug.localeCompare(bSlug);
-}
-
-export function getInteractiveHubCard(id: InteractiveHubId): InteractiveHubCard {
-  return HUB_BY_ID.get(id) ?? INTERACTIVE_HUB_CARDS[0]!;
 }
 
 export function scoreBriefingForHub(
@@ -348,20 +150,40 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
     (item) => Boolean(item) && typeof item.slug === 'string' && item.slug.trim().length > 0,
   );
   const taxRanked = validCandidates
-    .map((item) => ({ item, score: scoreBriefingForHub(item, 'us-stock-tax') }))
+    .map((item) => ({
+      item,
+      score: Math.max(
+        scoreBriefingForHub(item, 'us-stock-tax'),
+        scoreBriefingForHub(item, 'dependent-1m-check'),
+      ),
+    }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
 
   const accountRanked = validCandidates
-    .map((item) => ({ item, score: scoreBriefingForHub(item, 'tax-saving-accounts') }))
+    .map((item) => ({
+      item,
+      score: Math.max(
+        scoreBriefingForHub(item, 'tax-saving-accounts'),
+        scoreBriefingForHub(item, 'us-etf-real-cost'),
+        scoreBriefingForHub(item, 'productive-isa'),
+      ),
+    }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
 
   const dividendRanked = validCandidates
     .map((item) => {
       const dividendScore = scoreBriefingForHub(item, 'dividend-tax');
-      const taxScore = scoreBriefingForHub(item, 'us-stock-tax');
-      const accountScore = scoreBriefingForHub(item, 'tax-saving-accounts');
+      const taxScore = Math.max(
+        scoreBriefingForHub(item, 'us-stock-tax'),
+        scoreBriefingForHub(item, 'dependent-1m-check'),
+      );
+      const accountScore = Math.max(
+        scoreBriefingForHub(item, 'tax-saving-accounts'),
+        scoreBriefingForHub(item, 'us-etf-real-cost'),
+        scoreBriefingForHub(item, 'productive-isa'),
+      );
       return {
         item,
         score: dividendScore,
@@ -422,8 +244,13 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
  */
 export function classifyToolFaqBucket(briefing: LinkableBriefingCandidate): ToolFaqBucketId {
   const titleLower = (typeof briefing.title === 'string' ? briefing.title : '').toLowerCase();
-  const taxScore = scoreBriefingForHub(briefing, 'us-stock-tax');
-  const accountScore = scoreBriefingForHub(briefing, 'tax-saving-accounts');
+  const taxScore =
+    scoreBriefingForHub(briefing, 'us-stock-tax') +
+    scoreBriefingForHub(briefing, 'dependent-1m-check');
+  const accountScore =
+    scoreBriefingForHub(briefing, 'tax-saving-accounts') +
+    scoreBriefingForHub(briefing, 'us-etf-real-cost') +
+    scoreBriefingForHub(briefing, 'productive-isa');
   const dividendScore = scoreBriefingForHub(briefing, 'dividend-tax');
   const lifeScore = scoreBriefingForHub(briefing, 'investor-life');
   const divRetireScore = dividendScore + lifeScore;

@@ -452,7 +452,33 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(dauObj.channels.toolAndShare.toolEvents).toBe(44);
     expect(dauObj.channels.toolAndShare.shareEvents).toBe(8);
     expect(extractGscQuickWinCandidates(analytics).length).toBeGreaterThanOrEqual(2);
-    expect(findUnindexedLiveUrls(analytics, probeWithEngineADraft)).toContain('/tools/productive-isa');
+    const unindexed = findUnindexedLiveUrls(analytics, probeWithEngineADraft);
+    expect(unindexed).toContain('/tools/productive-isa');
+    expect(unindexed).toContain('/tools/scenarios/us-stock-tax-gain-10m');
+
+    const probeScenariosDown = makeLiveProbe({
+      coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({
+        path: p,
+        status: p === '/tools/scenarios' ? 404 : 200,
+        ok: p !== '/tools/scenarios',
+        hasCanonical: p !== '/tools/scenarios',
+        hasJsonLd: p !== '/tools/scenarios',
+      })),
+    });
+    expect(findUnindexedLiveUrls(analytics, probeScenariosDown)).not.toContain(
+      '/tools/scenarios/us-stock-tax-gain-10m',
+    );
+    const coreSeoOnlyBottlenecks = selectGrowthBottlenecks({
+      prodProbe: probeScenariosDown,
+      leading: computeLeadingScore({ prodProbe: probeScenariosDown, engineeringGuard: guard }),
+      lagging,
+      engineeringGuard: guard,
+      nextRoadmapTarget: null,
+    });
+    const p3CoreSeo = coreSeoOnlyBottlenecks.find((b) => b.id === 'p3_adsense_gates_pending');
+    expect(p3CoreSeo?.title).toBe('핵심 공개 경로 SEO와 크롤러 게이트 미충족');
+    expect(p3CoreSeo?.action).not.toContain('site_texts');
+    expect(hasDecorativePunctuation(p3CoreSeo?.title ?? '')).toBe(false);
 
     const maturation = evaluateAdsenseMaturation({
       state: matState,

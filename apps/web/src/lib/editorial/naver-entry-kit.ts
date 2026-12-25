@@ -5,7 +5,11 @@ export type NaverLinkTarget =
   | 'article'
   | 'us-stock-tax'
   | 'tax-saving-accounts'
-  | 'dividend-tax';
+  | 'dividend-tax'
+  | 'us-etf-real-cost'
+  | 'productive-isa'
+  | 'dependent-1m-check'
+  | 'scenarios';
 
 export interface NaverEntryInput {
   slug: string;
@@ -50,6 +54,22 @@ const TARGET_URL_PATHS: Record<Exclude<NaverLinkTarget, 'article'>, { path: stri
     'dividend-tax': {
       path: '/tools/dividend-tax',
       label: '배당소득세 건보료 계산기',
+    },
+    'us-etf-real-cost': {
+      path: '/tools/us-etf-real-cost',
+      label: '국내상장 미국 ETF 실부담비용 비교기',
+    },
+    'productive-isa': {
+      path: '/tools/productive-isa',
+      label: '2027 생산적금융 ISA 비교기',
+    },
+    'dependent-1m-check': {
+      path: '/tools/dependent-1m-check',
+      label: '연말정산 부양가족 100만 판정기',
+    },
+    scenarios: {
+      path: '/tools/scenarios',
+      label: '상황별 투자 세금 계산 시나리오',
     },
   };
 
@@ -145,6 +165,28 @@ export function detectSuggestedNaverLinkTarget(
 ): NaverLinkTarget {
   const haystack = `${title} ${summary} ${bodyMarkdown.slice(0, 1200)}`.toLowerCase();
   if (
+    haystack.includes('부양가족 100') ||
+    (haystack.includes('부양가족') &&
+      (haystack.includes('연말정산') ||
+        haystack.includes('인적공제') ||
+        haystack.includes('해외주식') ||
+        haystack.includes('미국주식')))
+  ) {
+    return 'dependent-1m-check';
+  }
+  if (
+    haystack.includes('생산적금융') ||
+    (haystack.includes('청년형') && haystack.includes('isa'))
+  ) {
+    return 'productive-isa';
+  }
+  if (
+    haystack.includes('실부담비용') ||
+    (haystack.includes('총보수') && haystack.includes('etf'))
+  ) {
+    return 'us-etf-real-cost';
+  }
+  if (
     haystack.includes('금융소득종합과세') ||
     (haystack.includes('배당') && (haystack.includes('건보료') || haystack.includes('건강보험료')))
   ) {
@@ -160,10 +202,15 @@ export function detectSuggestedNaverLinkTarget(
   if (
     haystack.includes('양도소득세') ||
     haystack.includes('양도세') ||
-    haystack.includes('손익통산') ||
-    haystack.includes('부양가족 100')
+    haystack.includes('손익통산')
   ) {
     return 'us-stock-tax';
+  }
+  if (
+    haystack.includes('계산 시나리오') ||
+    (haystack.includes('시나리오') && haystack.includes('세금'))
+  ) {
+    return 'scenarios';
   }
   return 'article';
 }
@@ -214,6 +261,10 @@ export function extractNaverTags(
   if (linkTarget === 'us-stock-tax') pushTag('해외주식양도세');
   else if (linkTarget === 'tax-saving-accounts') pushTag('연금저축ISA');
   else if (linkTarget === 'dividend-tax') pushTag('배당소득세');
+  else if (linkTarget === 'us-etf-real-cost') pushTag('미국ETF실부담비용');
+  else if (linkTarget === 'productive-isa') pushTag('생산적금융ISA');
+  else if (linkTarget === 'dependent-1m-check') pushTag('부양가족100만원');
+  else if (linkTarget === 'scenarios') pushTag('주식절세시나리오');
 
   pushTag('라운드리서치');
   return tags.slice(0, 7);
@@ -321,7 +372,9 @@ export function buildNaverEntryKit(input: NaverEntryInput): NaverEntryKit {
   const ctaLine =
     linkTarget === 'article'
       ? `전체 비교표와 그래프는 라운드 원문에서 확인할 수 있습니다.`
-      : `본인 숫자로 바로 계산해 보려면 라운드 ${TARGET_URL_PATHS[linkTarget].label}에서 확인할 수 있습니다.`;
+      : linkTarget === 'scenarios'
+        ? `상황별 비교표와 계산 결과는 라운드 ${TARGET_URL_PATHS[linkTarget].label}에서 확인할 수 있습니다.`
+        : `본인 숫자로 바로 계산해 보려면 라운드 ${TARGET_URL_PATHS[linkTarget].label}에서 확인할 수 있습니다.`;
   p3Parts.push(ctaLine);
 
   const paragraph3 = clipAtSentenceBoundary(p3Parts.join(' '), 280);

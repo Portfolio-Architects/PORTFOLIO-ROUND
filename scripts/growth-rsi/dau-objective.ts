@@ -1,3 +1,4 @@
+import { listPublishedScenarios } from '../../apps/web/src/lib/scenarios/catalog.js';
 import type { RemoteAnalyticsResult } from '../analytics/cli.js';
 import {
   buildNaverSearchBreakdown,
@@ -147,6 +148,14 @@ export function findUnindexedLiveUrls(
   for (const hub of CORE_INTERACTIVE_HUBS) {
     if (okRouteSet.has(hub) && !activePathSet.has(hub)) {
       unindexed.push(hub);
+    }
+  }
+  if (okRouteSet.has('/tools/scenarios')) {
+    for (const scenario of listPublishedScenarios()) {
+      const scenarioPath = normalizeGrowthUrlPath(scenario.canonicalPath);
+      if (scenarioPath && !activePathSet.has(scenarioPath)) {
+        unindexed.push(scenarioPath);
+      }
     }
   }
   for (const slug of prodProbe.publishedSlugs) {

@@ -180,13 +180,18 @@ export function selectGrowthBottlenecks(input: {
   if (leading.publishedCount >= leading.targetPublishedCount) {
     const failedGates = leading.adsenseGates.filter((g) => !g.passed);
     if (failedGates.length > 0) {
+      const onlyCoreSeoFailed =
+        failedGates.length === 1 && failedGates[0]?.id === 'core_seo_crawlers';
       bottlenecks.push({
         id: 'p3_adsense_gates_pending',
         priority: 'P3',
-        title: `20편 달성 완료 후 애드센스 심사 게이트 ${failedGates.length}건 미배선`,
+        title: onlyCoreSeoFailed
+          ? '핵심 공개 경로 SEO와 크롤러 게이트 미충족'
+          : `20편 달성 완료 후 애드센스 심사 게이트 ${failedGates.length}건 미배선`,
         evidence: failedGates.map((g) => `${g.label}(${g.detail})`).join(' | '),
-        action:
-          '운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청',
+        action: onlyCoreSeoFailed
+          ? '핵심 공개 경로 200 응답과 canonical, JSON-LD, sitemap lastmod, RSS 반영 후 재배포 검증'
+          : '운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청',
       });
     }
   }
