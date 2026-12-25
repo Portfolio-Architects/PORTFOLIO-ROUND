@@ -1,4 +1,9 @@
-import type { RoadmapArticleSpec } from './types.js';
+import type {
+  GrowthExpansionBacklogItem,
+  GrowthExpansionWave,
+  RoadmapArticleSpec,
+  StatuteFreshnessWarning,
+} from './types.js';
 
 /**
  * Canonical 20-article evergreen SEO roadmap catalog mirrored from
@@ -225,4 +230,226 @@ export function pickNextRoadmapTarget(
     }
   }
   return null;
+}
+
+/**
+ * Extensible v2 growth backlog for DAU 100 by 2027-03-31:
+ * Q1 Wave 1 & Wave 2 calculators, programmatic long-tail scenario clusters,
+ * seasonal Q1 keywords, and official `as_of` statute freshness watch items.
+ */
+export const GROWTH_EXPANSION_BACKLOG: readonly GrowthExpansionBacklogItem[] = [
+  // Q1 Wave 1 Calculators (Immediate launch)
+  {
+    id: 'calc-us-etf-real-cost',
+    wave: 'Q1_WAVE_1',
+    category: 'calculator',
+    title: '국내상장 미국 ETF 실부담비용과 세후수익률 비교기',
+    targetPath: '/tools/us-etf-real-cost',
+    primaryHub: '/tools/us-etf-real-cost',
+    keywords: ['국내상장 S&P500 ETF 실부담비용', '나스닥100 ETF 수수료 비교', '미국배당다우존스 ETF 비교'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 90,
+    officialSource: 'https://dis.kofia.or.kr/',
+    seasonalWindow: '2027-01..2027-03',
+  },
+  {
+    id: 'calc-productive-isa',
+    wave: 'Q1_WAVE_1',
+    category: 'calculator',
+    title: '2027 생산적금융 ISA와 기존 중개형 ISA 중복 배분 비교기',
+    targetPath: '/tools/productive-isa',
+    primaryHub: '/tools/productive-isa',
+    keywords: ['생산적금융 ISA 중복 가입', '청년형 생산적금융 ISA 소득공제', '중개형 ISA 미국 ETF 배분'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 90,
+    officialSource: 'https://www.moef.go.kr/',
+    seasonalWindow: '2027-01..2027-02',
+  },
+  {
+    id: 'calc-dependent-1m-check',
+    wave: 'Q1_WAVE_1',
+    category: 'calculator',
+    title: '연말정산 부양가족 해외주식 100만 원 소득 판정기',
+    targetPath: '/tools/dependent-1m-check',
+    primaryHub: '/tools/dependent-1m-check',
+    keywords: ['해외주식 부양가족 100만원', '자녀 미국주식 연말정산 탈락', '부양가족 의료비 대학등록금 예외'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 120,
+    officialSource: 'https://www.nts.go.kr/',
+    seasonalWindow: '2027-01..2027-02',
+  },
+  // Q1 Wave 2 Calculators (Feb-Mar expansion)
+  {
+    id: 'calc-irp-severance-pension',
+    wave: 'Q1_WAVE_2',
+    category: 'calculator',
+    title: '퇴직금 IRP 일시금과 연금수령 10년 21년 세금 비교기',
+    targetPath: '/tools/tax-saving-accounts',
+    primaryHub: '/tools/tax-saving-accounts',
+    keywords: ['퇴직금 IRP 50% 감면 2026', '퇴직소득세 연금수령 계산기'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nts.go.kr/',
+    seasonalWindow: '2027-02..2027-03',
+  },
+  {
+    id: 'calc-national-pension-breakeven',
+    wave: 'Q1_WAVE_2',
+    category: 'calculator',
+    title: '국민연금 조기수령과 정상 연기수령 손익분기 계산기',
+    targetPath: '/investor-life',
+    primaryHub: '/investor-life',
+    keywords: ['국민연금 조기수령 손익분기', '2026 국민연금 보험료율 9.5%'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nps.or.kr/',
+    seasonalWindow: '2027-02..2027-03',
+  },
+  {
+    id: 'calc-spouse-gift-4m-simulator',
+    wave: 'Q1_WAVE_2',
+    category: 'calculator',
+    title: '배우자와 자녀 해외주식 증여 절세 4개월 평균가 시뮬레이터',
+    targetPath: '/tools/us-stock-tax',
+    primaryHub: '/tools/us-stock-tax',
+    keywords: ['배우자 해외주식 증여 6억', '해외주식 증여 1년 이월과세'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nts.go.kr/',
+    seasonalWindow: '2027-03..2027-05',
+  },
+  // Programmatic Long-Tail Scenario Clusters
+  {
+    id: 'scenarios-us-stock-tax-bands',
+    wave: 'Q1_WAVE_1',
+    category: 'scenario_cluster',
+    title: '해외주식 양도세 500만 1000만 3000만 구간과 선입선출 비교 시나리오',
+    targetPath: '/tools/scenarios',
+    primaryHub: '/tools/scenarios',
+    keywords: ['해외주식 수익 1000만원 양도세', '해외주식 수익 3000만원 배우자 증여', '선입선출 이동평균 세금 차이'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nts.go.kr/',
+  },
+  {
+    id: 'scenarios-etf-real-cost-1v1',
+    wave: 'Q1_WAVE_1',
+    category: 'scenario_cluster',
+    title: 'S&P500 나스닥100 미국배당다우존스 5사 실부담비용 1대1 시나리오',
+    targetPath: '/tools/scenarios',
+    primaryHub: '/tools/scenarios',
+    keywords: ['ACE TIGER KODEX S&P500 실부담비용', '나스닥100 ETF 5사 비교'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 90,
+    officialSource: 'https://dis.kofia.or.kr/',
+  },
+  {
+    id: 'scenarios-dividend-nhis-isa',
+    wave: 'Q1_WAVE_1',
+    category: 'scenario_cluster',
+    title: '배당 1200만 2200만 건보료 피부양자와 생산적금융 ISA 배분 시나리오',
+    targetPath: '/tools/scenarios',
+    primaryHub: '/tools/dividend-tax',
+    keywords: ['배당금 1000만원 건보료 피부양자', '직장인 배당 2000만원 보수외 건보료'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nhis.or.kr/',
+  },
+  // Seasonal Q1 Keywords
+  {
+    id: 'season-q1-year-end-tax-dependent',
+    wave: 'Q1_WAVE_1',
+    category: 'seasonal_keyword',
+    title: '1월 2월 연말정산 간소화 부양가족 해외주식 100만 원 탈락 점검',
+    targetPath: '/tools/dependent-1m-check',
+    primaryHub: '/tools/dependent-1m-check',
+    keywords: ['연말정산 배우자 해외주식 100만원', '연말정산 자녀 미국주식 기본공제 탈락'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 120,
+    officialSource: 'https://www.nts.go.kr/',
+    seasonalWindow: '2027-01..2027-02',
+  },
+  {
+    id: 'season-q1-may-capital-gains-prep',
+    wave: 'Q1_WAVE_2',
+    category: 'seasonal_keyword',
+    title: '3월 선제 5월 해외주식 양도세 홈택스 셀프신고와 무신고 가산세',
+    targetPath: '/tools/us-stock-tax',
+    primaryHub: '/tools/us-stock-tax',
+    keywords: ['5월 해외주식 양도세 신고 기간', '해외주식 양도세 홈택스 위택스'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nts.go.kr/',
+    seasonalWindow: '2027-03..2027-05',
+  },
+  // Statute & Official Disclosure Freshness Watch Items
+  {
+    id: 'watch-kofia-etf-real-expense',
+    wave: 'ONGOING',
+    category: 'statute_freshness',
+    title: '금융투자협회 국내상장 미국 ETF 실부담비용률 최신 공시 대조',
+    targetPath: '/tools/us-etf-real-cost',
+    primaryHub: '/tools/us-etf-real-cost',
+    keywords: ['금투협 실부담비용률 공시'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 90,
+    officialSource: 'https://dis.kofia.or.kr/',
+  },
+  {
+    id: 'watch-productive-isa-decree',
+    wave: 'ONGOING',
+    category: 'statute_freshness',
+    title: '2027 생산적금융 ISA 시행령과 증권사 출시 요건 점검',
+    targetPath: '/tools/productive-isa',
+    primaryHub: '/tools/productive-isa',
+    keywords: ['생산적금융 ISA 시행령'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 60,
+    officialSource: 'https://www.moef.go.kr/',
+  },
+  {
+    id: 'watch-nhis-dependent-threshold',
+    wave: 'ONGOING',
+    category: 'statute_freshness',
+    title: '국민건강보험공단 피부양자와 보수외소득 2000만 원 기준 점검',
+    targetPath: '/tools/dividend-tax',
+    primaryHub: '/tools/dividend-tax',
+    keywords: ['건강보험 피부양자 금융소득 1000만원'],
+    asOfDate: '2026-12-25',
+    maxFreshnessDays: 180,
+    officialSource: 'https://www.nhis.or.kr/',
+  },
+] as const;
+
+export function listExpansionBacklogByWave(
+  wave: GrowthExpansionWave,
+): readonly GrowthExpansionBacklogItem[] {
+  return GROWTH_EXPANSION_BACKLOG.filter((item) => item.wave === wave);
+}
+
+export function findExpiredStatuteWatchItems(
+  items: readonly GrowthExpansionBacklogItem[] = GROWTH_EXPANSION_BACKLOG,
+  nowMs = Date.now(),
+): StatuteFreshnessWarning[] {
+  const warnings: StatuteFreshnessWarning[] = [];
+  for (const item of items) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.asOfDate)) continue;
+    const asOfMs = Date.parse(`${item.asOfDate}T00:00:00Z`);
+    if (!Number.isFinite(asOfMs)) continue;
+    const ageDays = Math.floor((nowMs - asOfMs) / 86_400_000);
+    if (ageDays > item.maxFreshnessDays) {
+      warnings.push({
+        id: item.id,
+        title: item.title,
+        targetPath: item.targetPath,
+        asOfDate: item.asOfDate,
+        ageDays,
+        maxFreshnessDays: item.maxFreshnessDays,
+        officialSource: item.officialSource,
+      });
+    }
+  }
+  return warnings.sort(
+    (a, b) => (b.ageDays - b.maxFreshnessDays) - (a.ageDays - a.maxFreshnessDays) || a.id.localeCompare(b.id),
+  );
 }

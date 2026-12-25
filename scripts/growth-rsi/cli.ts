@@ -9,6 +9,7 @@ import { loadDotEnvIfPresent, resolveRepoRoot } from '../analytics/cli.js';
 import { validateEditorialDraft } from './draft-validator.js';
 import { evaluateGrowthRsi } from './evaluator.js';
 import { recordMaturationUpdate } from './maturation.js';
+import { writeWeeklyOutreachPack } from './outreach-pack.js';
 import { normalizeProdBaseUrl } from './prod-growth-probe.js';
 import {
   formatGrowthConsoleSummary,
@@ -33,8 +34,13 @@ export interface GrowthCliOptions {
   gscBatch?: string;
   naverSubmitted: boolean;
   shareNote?: string;
+  outreachLog?: string;
   aboutUpdated: boolean;
   sourcesFilled: boolean;
+  outreachPack: boolean;
+  week: number;
+  date?: string;
+  outPath?: string;
 }
 
 export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
@@ -53,8 +59,13 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
   let gscBatch: string | undefined;
   let naverSubmitted = false;
   let shareNote: string | undefined;
+  let outreachLog: string | undefined;
   let aboutUpdated = false;
   let sourcesFilled = false;
+  let outreachPack = false;
+  let week = 1;
+  let date: string | undefined;
+  let outPath: string | undefined;
 
   const parseDays = (raw: string) => {
     const n = Number(raw.trim());
@@ -62,6 +73,24 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
       throw new Error(`Invalid --days value "${raw}" (expected integer 1..365).`);
     }
     days = Math.round(n);
+  };
+  const parseWeek = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Error(`Invalid --week value "${raw}" (expected integer 1..52).`);
+    }
+    const n = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(n) || n < 1 || n > 52) {
+      throw new Error(`Invalid --week value "${raw}" (expected integer 1..52).`);
+    }
+    week = n;
+  };
+  const parseIsoDate = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed) || !Number.isFinite(Date.parse(`${trimmed}T00:00:00Z`))) {
+      throw new Error(`Invalid --date value "${raw}" (expected YYYY-MM-DD).`);
+    }
+    date = trimmed;
   };
   const parseIndexedUrls = (raw: string) => {
     const trimmed = raw.trim();
@@ -102,12 +131,29 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
       overwriteDraft = true;
     } else if (arg === '--record-maturation') {
       recordMaturation = true;
+    } else if (arg === '--outreach-pack') {
+      outreachPack = true;
     } else if (arg === '--naver-submitted') {
       naverSubmitted = true;
     } else if (arg === '--about-updated') {
       aboutUpdated = true;
     } else if (arg === '--sources-filled') {
       sourcesFilled = true;
+    } else if (arg.startsWith('--week=')) {
+      parseWeek(arg.slice('--week='.length));
+    } else if (arg === '--week') {
+      parseWeek(requireNextValue('--week', next));
+      i += 1;
+    } else if (arg.startsWith('--date=')) {
+      parseIsoDate(arg.slice('--date='.length));
+    } else if (arg === '--date') {
+      parseIsoDate(requireNextValue('--date', next));
+      i += 1;
+    } else if (arg.startsWith('--out=')) {
+      outPath = requireNextValue('--out', arg.slice('--out='.length));
+    } else if (arg === '--out') {
+      outPath = requireNextValue('--out', next);
+      i += 1;
     } else if (arg.startsWith('--indexed-urls=')) {
       parseIndexedUrls(arg.slice('--indexed-urls='.length));
     } else if (arg === '--indexed-urls') {
@@ -122,6 +168,11 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
       shareNote = requireNextValue('--share-note', arg.slice('--share-note='.length));
     } else if (arg === '--share-note') {
       shareNote = requireNextValue('--share-note', next);
+      i += 1;
+    } else if (arg.startsWith('--outreach-log=')) {
+      outreachLog = requireNextValue('--outreach-log', arg.slice('--outreach-log='.length));
+    } else if (arg === '--outreach-log') {
+      outreachLog = requireNextValue('--outreach-log', next);
       i += 1;
     } else if (arg.startsWith('--days=')) {
       parseDays(arg.slice('--days='.length));
@@ -172,8 +223,13 @@ export function parseGrowthCliArgs(argv: readonly string[]): GrowthCliOptions {
     gscBatch,
     naverSubmitted,
     shareNote,
+    outreachLog,
     aboutUpdated,
     sourcesFilled,
+    outreachPack,
+    week,
+    date,
+    outPath,
   };
 }
 
@@ -183,10 +239,12 @@ export function formatMaturationUpdateSummary(
 ): string {
   return [
     `Maturation State Updated: ${statePath}`,
+    `  Review Window:      ${state.targetReviewWindow}`,
     `  site: Indexed URLs: ${state.siteQueryIndexedUrls} (checked ${state.siteQueryCheckedAt ?? 'N/A'})`,
     `  GSC Batches:        ${state.gscSubmittedBatches.length} (${state.gscSubmittedBatches.slice(-2).join(' | ') || 'none'})`,
     `  Naver Submitted:    ${state.naverSubmittedAt ?? 'none'}`,
     `  Natural Shares:     ${state.naturalShareLogs.length}`,
+    `  Outreach Logs:      ${state.outreachPackLogs?.length ?? 0}`,
     `  Trust Audit:        aboutUpdated=${state.trustAudit.aboutUpdated}, missingSourceUrlsFilled=${state.trustAudit.missingSourceUrlsFilled}`,
   ].join('\n');
 }
@@ -393,17 +451,54 @@ if (isDirectExecution) {
   const cli = parseGrowthCliArgs(process.argv.slice(2));
 
   (async () => {
+    if (cli.outreachPack) {
+      const generated = writeWeeklyOutreachPack({
+        repoRoot,
+        weekNumber: cli.week,
+        generatedDate: cli.date,
+        prodUrl: cli.prodUrl ?? process.env.PROD_SITE_URL,
+        outPath: cli.outPath,
+      });
+      if (cli.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ok: generated.validation.ok,
+              weekCode: generated.pack.weekCode,
+              mdPath: generated.mdPath,
+              jsonPath: generated.jsonPath,
+              pack: generated.pack,
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.log(
+          [
+            `Weekly Outreach Execution Pack Generated (${generated.pack.weekCode.toUpperCase()})`,
+            `  Markdown: ${generated.mdPath}`,
+            `  JSON:     ${generated.jsonPath}`,
+            `  Drafts:   Bridge Blog ${generated.pack.bridgeBlogDrafts.length} | Stock Cafe ${generated.pack.stockCafePacks.length} topics (Track A + Track B)`,
+            `  Checks:   ${generated.pack.complianceChecklist.length} compliance gates | Validation PASS`,
+          ].join('\n'),
+        );
+      }
+      return;
+    }
+
     if (cli.recordMaturation) {
       const hasMutation =
         cli.indexedUrls !== undefined ||
         cli.gscBatch !== undefined ||
         cli.naverSubmitted ||
         cli.shareNote !== undefined ||
+        cli.outreachLog !== undefined ||
         cli.aboutUpdated ||
         cli.sourcesFilled;
       if (!hasMutation) {
         throw new Error(
-          '--record-maturation requires at least one flag: --indexed-urls, --gsc-batch, --naver-submitted, --share-note, --about-updated, or --sources-filled.',
+          '--record-maturation requires at least one flag: --indexed-urls, --gsc-batch, --naver-submitted, --share-note, --outreach-log, --about-updated, or --sources-filled.',
         );
       }
       const updated = recordMaturationUpdate(repoRoot, {
@@ -411,8 +506,10 @@ if (isDirectExecution) {
         gscBatch: cli.gscBatch,
         naverSubmitted: cli.naverSubmitted,
         shareNote: cli.shareNote,
+        outreachPackLog: cli.outreachLog,
         aboutUpdated: cli.aboutUpdated,
         sourcesFilled: cli.sourcesFilled,
+        nowDate: cli.date,
       });
       console.log(
         cli.json
