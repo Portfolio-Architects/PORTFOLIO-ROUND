@@ -106,58 +106,22 @@ export const DIVIDEND_PRESETS: readonly DividendPreset[] = [
   {
     id: 'monthly_1m',
     label: '월배당 100만',
-    input: {
-      krDividendKrw: 6_000_000,
-      usDividendKrw: 6_000_000,
-      interestKrw: 0,
-      krDividendIsGrossUpEligible: true,
-      otherTaxableIncomeKrw: 28_000_000,
-      nhisStatus: 'employee',
-      otherNonSalaryIncomeKrw: 0,
-      highPropertyDependent: false,
-    },
+    input: { krDividendKrw: 6_000_000, usDividendKrw: 6_000_000, interestKrw: 0, krDividendIsGrossUpEligible: true, otherTaxableIncomeKrw: 28_000_000, nhisStatus: 'employee', otherNonSalaryIncomeKrw: 0, highPropertyDependent: false },
   },
   {
     id: 'near_20m',
     label: '2,000만 직전',
-    input: {
-      krDividendKrw: 9_500_000,
-      usDividendKrw: 8_000_000,
-      interestKrw: 2_000_000,
-      krDividendIsGrossUpEligible: true,
-      otherTaxableIncomeKrw: 54_000_000,
-      nhisStatus: 'employee',
-      otherNonSalaryIncomeKrw: 0,
-      highPropertyDependent: false,
-    },
+    input: { krDividendKrw: 9_500_000, usDividendKrw: 8_000_000, interestKrw: 2_000_000, krDividendIsGrossUpEligible: true, otherTaxableIncomeKrw: 54_000_000, nhisStatus: 'employee', otherNonSalaryIncomeKrw: 0, highPropertyDependent: false },
   },
   {
     id: 'over_30m',
     label: '연 3,000만 고배당',
-    input: {
-      krDividendKrw: 15_000_000,
-      usDividendKrw: 12_000_000,
-      interestKrw: 3_000_000,
-      krDividendIsGrossUpEligible: true,
-      otherTaxableIncomeKrw: 54_000_000,
-      nhisStatus: 'employee',
-      otherNonSalaryIncomeKrw: 0,
-      highPropertyDependent: false,
-    },
+    input: { krDividendKrw: 15_000_000, usDividendKrw: 12_000_000, interestKrw: 3_000_000, krDividendIsGrossUpEligible: true, otherTaxableIncomeKrw: 54_000_000, nhisStatus: 'employee', otherNonSalaryIncomeKrw: 0, highPropertyDependent: false },
   },
   {
     id: 'retiree_dependent',
     label: '은퇴 피부양자',
-    input: {
-      krDividendKrw: 10_000_000,
-      usDividendKrw: 6_000_000,
-      interestKrw: 5_000_000,
-      krDividendIsGrossUpEligible: true,
-      otherTaxableIncomeKrw: 0,
-      nhisStatus: 'dependent',
-      otherNonSalaryIncomeKrw: 0,
-      highPropertyDependent: false,
-    },
+    input: { krDividendKrw: 10_000_000, usDividendKrw: 6_000_000, interestKrw: 5_000_000, krDividendIsGrossUpEligible: true, otherTaxableIncomeKrw: 0, nhisStatus: 'dependent', otherNonSalaryIncomeKrw: 0, highPropertyDependent: false },
   },
 ] as const;
 
@@ -688,7 +652,7 @@ export function parseDividendTaxQuery(
   };
 }
 
-export function buildDividendTaxShareUrl(origin: string, input: DividendTaxInput): string {
+export function buildDividendTaxPresetUrl(origin: string, input: DividendTaxInput): string {
   const safeOrigin = origin.replace(/\/+$/, '');
   const norm = normalizeDividendTaxInput(input);
   const params = new URLSearchParams();
@@ -698,11 +662,122 @@ export function buildDividendTaxShareUrl(origin: string, input: DividendTaxInput
   params.set('other', String(Math.round(norm.otherTaxableIncomeKrw / 10_000)));
   params.set('ins', norm.nhisStatus);
   if (!norm.krDividendIsGrossUpEligible) params.set('gu', '0');
-  if (norm.otherNonSalaryIncomeKrw > 0) {
-    params.set('ns', String(Math.round(norm.otherNonSalaryIncomeKrw / 10_000)));
-  }
-  if (norm.nhisStatus === 'dependent' && norm.highPropertyDependent) {
-    params.set('hp', '1');
-  }
+  if (norm.otherNonSalaryIncomeKrw > 0) params.set('ns', String(Math.round(norm.otherNonSalaryIncomeKrw / 10_000)));
+  if (norm.nhisStatus === 'dependent' && norm.highPropertyDependent) params.set('hp', '1');
   return `${safeOrigin}/tools/dividend-tax?${params.toString()}`;
+}
+
+export interface DividendTaxShareSummary {
+  kind: 'dividend_tax';
+  nhisStatus: NhisStatus;
+  comprehensiveTaxTriggered: boolean;
+  crossed10mCliff: boolean;
+  losesDependentStatus: boolean;
+  effectiveTaxRatePct: number;
+  effectiveTotalBurdenPct: number;
+  recommendedHighDivSeparate: boolean;
+}
+
+function clampTenths(val: number, maxTenths: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.min(maxTenths, Math.max(0, Math.round(val * 10)));
+}
+
+function parseStrictTenths(raw: string | null, maxTenths: number): number | null {
+  if (!raw || !/^\d{1,4}$/.test(raw)) return null;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > maxTenths) return null;
+  return Number((parsed / 10).toFixed(1));
+}
+
+function sanitizeShareOrigin(origin: string): string {
+  try {
+    const parsed = new URL(origin.trim());
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
+      return parsed.origin;
+    }
+  } catch { /* fall back */ }
+  return 'https://roundfolio.net';
+}
+
+export function buildDividendTaxShareUrl(origin: string, result: DividendTaxResult): string {
+  const sp = new URLSearchParams({
+    sh: '1',
+    ins: normalizeNhisStatus(result.input.nhisStatus),
+    ct: result.comprehensiveTaxTriggered ? '1' : '0',
+    cl: result.nhisImpact.crossed10mCliff ? '1' : '0',
+    ld: result.nhisImpact.losesDependentStatus ? '1' : '0',
+    tr: String(clampTenths(result.effectiveTaxRatePct, 600)),
+    br: String(clampTenths(result.effectiveTotalBurdenPct, 800)),
+    hd: result.highDividendComparison.applicable && result.highDividendComparison.recommendedMode === 'high_dividend_separate' ? '1' : '0',
+  });
+  return `${sanitizeShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`;
+}
+
+export function parseDividendTaxShare(searchParams: URLSearchParams | null | undefined): DividendTaxShareSummary | null {
+  if (!searchParams || searchParams.get('sh') !== '1') return null;
+  const ins = searchParams.get('ins');
+  const ct = searchParams.get('ct');
+  const cl = searchParams.get('cl');
+  const ld = searchParams.get('ld');
+  const hd = searchParams.get('hd');
+  const tr = parseStrictTenths(searchParams.get('tr'), 600);
+  const br = parseStrictTenths(searchParams.get('br'), 800);
+  if ((ins !== 'employee' && ins !== 'dependent' && ins !== 'local') || (ct !== '0' && ct !== '1') || (cl !== '0' && cl !== '1') || (ld !== '0' && ld !== '1') || (hd !== '0' && hd !== '1') || tr === null || br === null) {
+    return null;
+  }
+  return {
+    kind: 'dividend_tax',
+    nhisStatus: ins,
+    comprehensiveTaxTriggered: ct === '1',
+    crossed10mCliff: cl === '1',
+    losesDependentStatus: ld === '1',
+    effectiveTaxRatePct: tr,
+    effectiveTotalBurdenPct: br,
+    recommendedHighDivSeparate: hd === '1',
+  };
+}
+
+export function buildDividendTaxShareText(
+  result: DividendTaxResult,
+  shareUrl: string,
+  options?: { includeUrl?: boolean },
+): string {
+  const statusLabel = NHIS_STATUS_LABELS[result.nhisImpact.status];
+  const taxLine = result.comprehensiveTaxTriggered ? '금융소득종합과세 대상' : '분리과세 종결 구간';
+  const nhisLine = result.nhisImpact.losesDependentStatus
+    ? '건보 피부양자 탈락 위험'
+    : result.nhisImpact.crossed10mCliff
+      ? '건보료 금융소득 합산 구간'
+      : '건보료 미반영 구간';
+  const lines = [
+    `[라운드 배당소득세 건보료 계산기] ${statusLabel} 점검 결과`,
+    `실효 총부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% (세금 ${result.effectiveTaxRatePct.toFixed(1)}%)`,
+    `판정: ${taxLine}, ${nhisLine}`,
+  ];
+  if (result.highDividendComparison.applicable && result.highDividendComparison.recommendedMode === 'high_dividend_separate') {
+    lines.push('2026 고배당 분리과세 특례 유리');
+  }
+  if (options?.includeUrl !== false) lines.push(`직접 계산해 보기: ${shareUrl}`);
+  return lines.join('\n');
+}
+
+export function buildDividendTaxShareOgMeta(origin: string, share: DividendTaxShareSummary) {
+  const statusLabel = NHIS_STATUS_LABELS[share.nhisStatus];
+  const taxSummary = share.comprehensiveTaxTriggered ? '금융소득종합과세 대상' : '분리과세 종결';
+  const nhisSummary = share.losesDependentStatus ? '피부양자 탈락 주의' : share.crossed10mCliff ? '건보료 합산 구간' : '건보료 미반영';
+  const sp = new URLSearchParams({
+    sh: '1', ins: share.nhisStatus, ct: share.comprehensiveTaxTriggered ? '1' : '0',
+    cl: share.crossed10mCliff ? '1' : '0', ld: share.losesDependentStatus ? '1' : '0',
+    tr: String(clampTenths(share.effectiveTaxRatePct, 600)),
+    br: String(clampTenths(share.effectiveTotalBurdenPct, 800)),
+    hd: share.recommendedHighDivSeparate ? '1' : '0',
+  });
+  return {
+    ogTitle: `${statusLabel} 배당 건보료 실효 부담률 ${share.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`,
+    ogDescription: `${taxSummary}, ${nhisSummary}. 실제 배당금과 연봉 노출 없이 내 실효 세율과 건보료 부담을 비교해 보세요.`,
+    ogImage: '/og/tools-dividend-tax.png',
+    ogUrl: `${sanitizeShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`,
+    ogImageAlt: `${statusLabel} 배당소득세 건보료 점검 결과`,
+  };
 }

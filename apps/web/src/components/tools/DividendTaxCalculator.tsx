@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   trackGa4Event,
+  trackToolBriefingClick,
+  trackToolNextClick,
   trackToolOptionSelect,
 } from '../../lib/analytics-events.js';
 import {
+  buildDividendTaxShareText,
   buildDividendTaxShareUrl,
   calculateDividendTax,
   DIVIDEND_PRESETS,
@@ -14,6 +17,7 @@ import {
   OTHER_INCOME_PRESETS,
   type DividendPresetId,
   type DividendTaxInput,
+  type DividendTaxShareSummary,
   type NhisStatus,
 } from '../../lib/tools/dividend-tax.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
@@ -28,10 +32,12 @@ import {
 interface DividendTaxCalculatorProps {
   initialInput?: Partial<DividendTaxInput> | null;
   shareUrl?: string;
+  initialSharedSummary?: DividendTaxShareSummary | null;
+  hasPresetQuery?: boolean;
   hasSharedParams?: boolean;
 }
 
-const DEFAULT_PRESET = DIVIDEND_PRESETS[2]!; // 연 3,000만 고배당 (shows comprehensive + NHIS + high-div comparison right away)
+const DEFAULT_PRESET = DIVIDEND_PRESETS[2]!;
 
 function toMan(krw: number): number {
   return Math.round(krw / 10_000);
@@ -48,45 +54,70 @@ function parseManInput(raw: string, maxMan = 1_000_000): number {
 export function DividendTaxCalculator({
   initialInput = null,
   shareUrl = 'https://roundfolio.net/tools/dividend-tax',
+  initialSharedSummary = null,
+  hasPresetQuery = false,
   hasSharedParams = false,
 }: DividendTaxCalculatorProps = {}) {
   const resolvedInitial = useMemo(
-    () =>
-      initialInput
-        ? normalizeDividendTaxInput({ ...DEFAULT_PRESET.input, ...initialInput })
-        : DEFAULT_PRESET.input,
+    () => (initialInput ? normalizeDividendTaxInput({ ...DEFAULT_PRESET.input, ...initialInput }) : DEFAULT_PRESET.input),
     [initialInput],
   );
-
+  const isExplicitShare = Boolean(initialSharedSummary || hasSharedParams);
+  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(Boolean(hasPresetQuery && !isExplicitShare));
   const [activePreset, setActivePreset] = useState<DividendPresetId | null>(
-    hasSharedParams ? null : DEFAULT_PRESET.id,
+    hasPresetQuery || isExplicitShare ? null : DEFAULT_PRESET.id,
   );
   const [krDivMan, setKrDivMan] = useState<number>(toMan(resolvedInitial.krDividendKrw));
   const [usDivMan, setUsDivMan] = useState<number>(toMan(resolvedInitial.usDividendKrw));
   const [interestMan, setInterestMan] = useState<number>(toMan(resolvedInitial.interestKrw));
   const [krGrossUp, setKrGrossUp] = useState<boolean>(resolvedInitial.krDividendIsGrossUpEligible);
-  const [otherTaxableMan, setOtherTaxableMan] = useState<number>(
-    toMan(resolvedInitial.otherTaxableIncomeKrw),
-  );
+  const [otherTaxableMan, setOtherTaxableMan] = useState<number>(toMan(resolvedInitial.otherTaxableIncomeKrw));
   const [nhisStatus, setNhisStatus] = useState<NhisStatus>(resolvedInitial.nhisStatus);
-  const [otherNonSalaryMan, setOtherNonSalaryMan] = useState<number>(
-    toMan(resolvedInitial.otherNonSalaryIncomeKrw),
-  );
-  const [highPropertyDep, setHighPropertyDep] = useState<boolean>(
-    resolvedInitial.highPropertyDependent,
-  );
+  const [otherNonSalaryMan, setOtherNonSalaryMan] = useState<number>(toMan(resolvedInitial.otherNonSalaryIncomeKrw));
+  const [highPropertyDep, setHighPropertyDep] = useState<boolean>(resolvedInitial.highPropertyDependent);
   const [showAdvanced, setShowAdvanced] = useState<boolean>(
     resolvedInitial.otherNonSalaryIncomeKrw > 0 || resolvedInitial.highPropertyDependent,
   );
 
-  const copySummaryStatus = useTransientStatus<'idle' | 'copied' | 'error'>('idle');
-  const copyLinkStatus = useTransientStatus<'idle' | 'copied' | 'error'>('idle');
+  const copySummaryStatus = useTransientStatus<'idle' | 'copied' | 'shared' | 'error'>('idle');
+  const copyLinkStatus = useTransientStatus<'idle' | 'copied' | 'shared' | 'error'>('idle');
 
   const recordFirstInteract = useToolShareLifecycle({
     toolId: 'dividend-tax',
     surface: 'dividend_tax',
-    sharedRefId: hasSharedParams ? 'shared_query' : null,
+    sharedRefId: initialSharedSummary
+      ? `${initialSharedSummary.nhisStatus}_${initialSharedSummary.comprehensiveTaxTriggered ? 'comp' : 'sep'}`
+      : hasSharedParams
+        ? 'shared_query'
+        : null,
   });
+
+  useEffect(() => {
+    const onNextClick = (ev: MouseEvent) => {
+      const targetEl = ev.target as Element | null;
+      const anchor = targetEl?.closest<HTMLAnchorElement>('a[data-tool-next-from][data-tool-next-to]');
+      if (anchor) {
+        const from = anchor.dataset.toolNextFrom;
+        const to = anchor.dataset.toolNextTo;
+        if (from === 'dividend-tax' && (to === 'us-stock-tax' || to === 'tax-saving-accounts')) {
+          trackToolNextClick('dividend-tax', to);
+        }
+        return;
+      }
+      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
+      if (!briefingLink) return;
+      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
+      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
+        trackToolBriefingClick({
+          toolId: 'dividend-tax',
+          targetType,
+          targetHref: briefingLink.getAttribute('href') || '',
+        });
+      }
+    };
+    document.addEventListener('click', onNextClick);
+    return () => document.removeEventListener('click', onNextClick);
+  }, []);
 
   const currentInput: DividendTaxInput = useMemo(
     () => ({
@@ -99,16 +130,7 @@ export function DividendTaxCalculator({
       otherNonSalaryIncomeKrw: otherNonSalaryMan * 10_000,
       highPropertyDependent: highPropertyDep,
     }),
-    [
-      krDivMan,
-      usDivMan,
-      interestMan,
-      krGrossUp,
-      otherTaxableMan,
-      nhisStatus,
-      otherNonSalaryMan,
-      highPropertyDep,
-    ],
+    [krDivMan, usDivMan, interestMan, krGrossUp, otherTaxableMan, nhisStatus, otherNonSalaryMan, highPropertyDep],
   );
 
   const result = useMemo(() => calculateDividendTax(currentInput), [currentInput]);
@@ -118,11 +140,8 @@ export function DividendTaxCalculator({
     const preset = DIVIDEND_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     recordFirstInteract('preset');
-    trackToolOptionSelect({
-      toolId: 'dividend-tax',
-      optionGroup: 'preset',
-      optionValue: presetId,
-    });
+    trackToolOptionSelect({ toolId: 'dividend-tax', optionGroup: 'preset', optionValue: presetId });
+    setPresetNoticeOpen(false);
     setActivePreset(preset.id);
     setKrDivMan(toMan(preset.input.krDividendKrw));
     setUsDivMan(toMan(preset.input.usDividendKrw));
@@ -135,56 +154,79 @@ export function DividendTaxCalculator({
   };
 
   const handleCopySummary = async () => {
-    const lines = [
-      `[라운드 2026 배당소득세·건보료 계산 결과]`,
-      `- 연간 세전 금융소득: ${formatKrwKorean(result.totalFinancialIncomeKrw)} (국내배당 ${formatKrwKorean(currentInput.krDividendKrw)} / 미국배당 ${formatKrwKorean(currentInput.usDividendKrw)} / 이자 ${formatKrwKorean(currentInput.interestKrw)})`,
-      `- 세후 월 실수령액: ${formatKrwKorean(result.monthlyNetAfterAllKrw)} (연 ${formatKrwKorean(result.annualNetAfterAllKrw)})`,
-      `- 총 세금: ${formatKrwKorean(result.totalTaxKrw)} (원천징수 ${formatKrwKorean(result.totalWithheldTaxKrw)} + 종소세 추가 ${formatKrwKorean(result.additionalTotalTaxKrw)})`,
-      `- 2026 추가 건보료(${NHIS_STATUS_LABELS[nhisStatus]}): 연 ${formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)} (월 ${formatKrwKorean(result.nhisImpact.monthlyTotalNhisKrw)})`,
-      result.nhisImpact.losesDependentStatus ? `- 피부양자 상태: 기준 초과로 탈락 위험` : '',
-      `${buildDividendTaxShareUrl(shareOrigin, currentInput)}`,
-    ].filter(Boolean);
-
+    const privacyUrl = buildDividendTaxShareUrl(shareOrigin, result);
+    const clipboardText = buildDividendTaxShareText(result, privacyUrl, { includeUrl: true });
+    const nativeText = buildDividendTaxShareText(result, privacyUrl, { includeUrl: false });
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      copySummaryStatus.flash('copied');
-      trackGa4Event('share', {
-        method: 'copy_text',
-        content_type: 'tool_result',
-        item_id: 'dividend-tax',
+      const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
+      const outcome = await shareTextOrCopy({
+        title: `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`,
+        text: nativeText,
+        url: privacyUrl,
+        clipboardText,
+        fallbackMethod: 'copy_text',
       });
-    } catch {
-      copySummaryStatus.flash('error');
-    }
+      if (outcome === 'cancelled') return;
+      if (outcome === 'failed') { copySummaryStatus.flash('error'); return; }
+      copySummaryStatus.flash(outcome === 'native_share' ? 'shared' : 'copied');
+      trackGa4Event('share', { method: outcome, content_type: 'tool_result', item_id: 'dividend-tax', has_challenge_link: true });
+    } catch { copySummaryStatus.flash('error'); }
   };
 
   const handleCopyLink = async () => {
-    const url = buildDividendTaxShareUrl(shareOrigin, currentInput);
+    const url = buildDividendTaxShareUrl(shareOrigin, result);
     try {
-      await navigator.clipboard.writeText(url);
-      copyLinkStatus.flash('copied');
-      trackGa4Event('share', {
-        method: 'copy_link',
-        content_type: 'tool_result',
-        item_id: 'dividend-tax',
+      const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
+      const outcome = await shareTextOrCopy({
+        title: `배당소득세 건보료 계산기 | 라운드`,
+        text: buildDividendTaxShareText(result, url, { includeUrl: false }),
+        url,
+        clipboardText: url,
+        fallbackMethod: 'copy_link',
       });
-    } catch {
-      copyLinkStatus.flash('error');
-    }
+      if (outcome === 'cancelled') return;
+      if (outcome === 'failed') { copyLinkStatus.flash('error'); return; }
+      copyLinkStatus.flash(outcome === 'native_share' ? 'shared' : 'copied');
+      trackGa4Event('share', { method: outcome, content_type: 'tool_result', item_id: 'dividend-tax', has_challenge_link: true });
+    } catch { copyLinkStatus.flash('error'); }
   };
 
-  const gauge20mPct = Math.min(
-    100,
-    Math.round((result.totalFinancialIncomeKrw / FINANCIAL_INCOME_THRESHOLD_KRW) * 100),
-  );
+  const gauge20mPct = Math.min(100, Math.round((result.totalFinancialIncomeKrw / FINANCIAL_INCOME_THRESHOLD_KRW) * 100));
   const nhisLimitKrw = result.nhisImpact.thresholdKrw;
-  const nhisBarPct =
-    nhisLimitKrw > 0
-      ? Math.min(100, Math.round((result.nhisImpact.countedTotalIncomeKrw / nhisLimitKrw) * 100))
-      : 0;
+  const nhisBarPct = nhisLimitKrw > 0 ? Math.min(100, Math.round((result.nhisImpact.countedTotalIncomeKrw / nhisLimitKrw) * 100)) : 0;
 
   return (
     <div data-testid="dividend-tax-calculator" className="space-y-5">
+      {initialSharedSummary && (
+        <div
+          data-testid="tool-shared-benchmark-banner"
+          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-3 text-xs text-[var(--ink-secondary)]"
+        >
+          <span className="break-keep">
+            공유된 결과 ({NHIS_STATUS_LABELS[initialSharedSummary.nhisStatus]}) 실효 총부담률{' '}
+            <strong className="font-mono-num text-[var(--ink-primary)]">{initialSharedSummary.effectiveTotalBurdenPct.toFixed(1)}%</strong>
+          </span>
+          <span className="font-mono-num font-semibold text-[var(--accent-ink)]">
+            내 계산 {result.effectiveTotalBurdenPct.toFixed(1)}%
+          </span>
+        </div>
+      )}
+      {presetNoticeOpen && !initialSharedSummary && (
+        <div
+          data-testid="tool-preset-notice"
+          role="status"
+          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
+        >
+          <span>글에서 본 조건이 자동 입력됐습니다.</span>
+          <button
+            type="button"
+            onClick={() => applyPreset(DEFAULT_PRESET.id)}
+            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            초기화
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8">
         {/* Left: Input Workspace */}
         <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
@@ -227,92 +269,39 @@ export function DividendTaxCalculator({
             </div>
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="div-kr-input"
-                  className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-[var(--ink-primary)]"
-                >
-                  <span>국내 배당</span>
-                  <span className="text-[11px] font-normal text-[var(--ink-muted)]">15.4%</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="div-kr-input"
-                    data-testid="input-kr-dividend"
-                    type="text"
-                    inputMode="numeric"
-                    value={krDivMan === 0 ? '' : krDivMan.toLocaleString('ko-KR')}
-                    placeholder="0"
-                    onChange={(e) => {
-                      recordFirstInteract('input');
-                      setActivePreset(null);
-                      setKrDivMan(parseManInput(e.target.value));
-                    }}
-                    className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
-                    만 원
-                  </span>
+              {(
+                [
+                  ['div-kr-input', 'input-kr-dividend', '국내 배당', '15.4%', krDivMan, setKrDivMan],
+                  ['div-us-input', 'input-us-dividend', '미국 배당', '현지 15%', usDivMan, setUsDivMan],
+                  ['div-int-input', 'input-interest', '예적금 이자', '15.4%', interestMan, setInterestMan],
+                ] as const
+              ).map(([id, testId, label, rate, val, setter]) => (
+                <div key={id}>
+                  <label htmlFor={id} className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-[var(--ink-primary)]">
+                    <span>{label}</span>
+                    <span className="text-[11px] font-normal text-[var(--ink-muted)]">{rate}</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id={id}
+                      data-testid={testId}
+                      type="text"
+                      inputMode="numeric"
+                      value={val === 0 ? '' : val.toLocaleString('ko-KR')}
+                      placeholder="0"
+                      onChange={(e) => {
+                        recordFirstInteract('input');
+                        setActivePreset(null);
+                        setter(parseManInput(e.target.value));
+                      }}
+                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
+                      만 원
+                    </span>
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="div-us-input"
-                  className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-[var(--ink-primary)]"
-                >
-                  <span>미국 배당</span>
-                  <span className="text-[11px] font-normal text-[var(--ink-muted)]">현지 15%</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="div-us-input"
-                    data-testid="input-us-dividend"
-                    type="text"
-                    inputMode="numeric"
-                    value={usDivMan === 0 ? '' : usDivMan.toLocaleString('ko-KR')}
-                    placeholder="0"
-                    onChange={(e) => {
-                      recordFirstInteract('input');
-                      setActivePreset(null);
-                      setUsDivMan(parseManInput(e.target.value));
-                    }}
-                    className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
-                    만 원
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="div-int-input"
-                  className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-[var(--ink-primary)]"
-                >
-                  <span>예적금 이자</span>
-                  <span className="text-[11px] font-normal text-[var(--ink-muted)]">15.4%</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="div-int-input"
-                    data-testid="input-interest"
-                    type="text"
-                    inputMode="numeric"
-                    value={interestMan === 0 ? '' : interestMan.toLocaleString('ko-KR')}
-                    placeholder="0"
-                    onChange={(e) => {
-                      recordFirstInteract('input');
-                      setActivePreset(null);
-                      setInterestMan(parseManInput(e.target.value));
-                    }}
-                    className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
-                    만 원
-                  </span>
-                </div>
-              </div>
+              ))}
             </div>
 
             <label className="flex cursor-pointer items-center justify-between gap-3 pt-1 text-xs">
@@ -734,6 +723,8 @@ export function DividendTaxCalculator({
                 ISA 수익은 2,000만 원 종합과세와 건보료 합산에서 제외됩니다.{' '}
                 <a
                   href="/tools/tax-saving-accounts"
+                  data-tool-next-from="dividend-tax"
+                  data-tool-next-to="tax-saving-accounts"
                   className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
                 >
                   연금저축 ISA 비교 계산기에서 확인
@@ -742,32 +733,41 @@ export function DividendTaxCalculator({
             </div>
           )}
 
-          {/* Actions: Copy Summary & Copy Share Link */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-4">
-            <button
-              type="button"
-              data-testid="copy-dividend-summary"
-              onClick={handleCopySummary}
-              className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
-            >
-              {copySummaryStatus.status === 'copied'
-                ? '요약 복사됨'
-                : copySummaryStatus.status === 'error'
-                  ? '복사 실패'
-                  : '결과 요약 복사'}
-            </button>
-            <button
-              type="button"
-              data-testid="copy-dividend-link"
-              onClick={handleCopyLink}
-              className="cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
-            >
-              {copyLinkStatus.status === 'copied'
-                ? '링크 복사됨'
-                : copyLinkStatus.status === 'error'
-                  ? '복사 실패'
-                  : '이 조건 링크 복사'}
-            </button>
+          {/* Actions: Privacy-Safe Share Summary & Link */}
+          <div className="space-y-2 border-t border-[var(--border-hairline)] pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="copy-dividend-summary"
+                onClick={handleCopySummary}
+                className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+              >
+                {copySummaryStatus.status === 'shared'
+                  ? '공유 완료'
+                  : copySummaryStatus.status === 'copied'
+                    ? '요약 복사됨'
+                    : copySummaryStatus.status === 'error'
+                      ? '복사 실패'
+                      : '결과 공유하기'}
+              </button>
+              <button
+                type="button"
+                data-testid="copy-dividend-link"
+                onClick={handleCopyLink}
+                className="cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
+              >
+                {copyLinkStatus.status === 'shared'
+                  ? '공유 완료'
+                  : copyLinkStatus.status === 'copied'
+                    ? '링크 복사됨'
+                    : copyLinkStatus.status === 'error'
+                      ? '복사 실패'
+                      : '공유 링크 복사'}
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--ink-muted)]">
+              공유 링크와 요약에는 실제 배당금과 연봉 금액이 포함되지 않습니다.
+            </p>
           </div>
 
           <p className="break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)]">

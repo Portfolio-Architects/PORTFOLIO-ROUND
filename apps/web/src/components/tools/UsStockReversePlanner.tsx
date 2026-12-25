@@ -4,7 +4,6 @@ import {
   trackToolReverseShare,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
-import { copyTextToClipboard } from '../../lib/clipboard.js';
 import {
   commitNumericDraft,
   parseNumericDraft,
@@ -76,10 +75,9 @@ export function UsStockReversePlanner({
   const [ownedShares, setOwnedShares] = useState<number | null>(null);
   const [ownedSharesDraft, setOwnedSharesDraft] = useState<string>('');
   const [showExtraSettings, setShowExtraSettings] = useState<boolean>(false);
-  const { status: copyStatus, flash: flashCopyStatus } = useTransientStatus<'idle' | 'copied'>(
-    'idle',
-    2000,
-  );
+  const { status: copyStatus, flash: flashCopyStatus } = useTransientStatus<
+    'idle' | 'copied' | 'shared'
+  >('idle', 2000);
 
   const realizedNetPnlKrw = (realizedSign === 'loss' ? -1 : 1) * realizedMan * 10_000;
 
@@ -191,12 +189,24 @@ export function UsStockReversePlanner({
   };
 
   const handleCopyPlan = async () => {
-    const text = buildReversePlanShareText({ plan, yearEndCutoff, shareUrl });
-    const copied = await copyTextToClipboard(text);
-    if (copied) {
-      trackToolReverseShare({ limitMode: plan.limitMode, scenario: plan.scenario });
-      flashCopyStatus('copied');
-    }
+    const shareOrigin = shareUrl.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    const reverseShareUrl = `${shareOrigin}?sh=1&mode=reverse`;
+    const clipboardText = buildReversePlanShareText({
+      plan,
+      yearEndCutoff,
+      shareUrl: reverseShareUrl,
+    });
+    const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
+    const outcome = await shareTextOrCopy({
+      title: '미국주식 세금 0원 매도 수량 계산 | 라운드',
+      text: clipboardText,
+      url: reverseShareUrl,
+      clipboardText,
+      fallbackMethod: 'copy_text',
+    });
+    if (outcome === 'cancelled' || outcome === 'failed') return;
+    trackToolReverseShare({ limitMode: plan.limitMode, scenario: plan.scenario });
+    flashCopyStatus(outcome === 'native_share' ? 'shared' : 'copied');
   };
 
   const perShareAbsKrw = Math.round(Math.abs(plan.perSharePnlKrw));
@@ -280,7 +290,11 @@ export function UsStockReversePlanner({
             onClick={() => void handleCopyPlan()}
             className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-3 hover:decoration-current"
           >
-            {copyStatus === 'copied' ? '복사됨' : '결과 복사'}
+            {copyStatus === 'copied'
+              ? '복사됨'
+              : copyStatus === 'shared'
+                ? '공유 완료'
+                : '결과 공유'}
           </button>
         </div>
 

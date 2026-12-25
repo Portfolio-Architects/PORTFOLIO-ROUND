@@ -252,6 +252,66 @@ function buildOrganizationNode(params: {
   };
 }
 
+function stripUrlFragment(url: string): string {
+  const hashIdx = url.indexOf('#');
+  return hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+}
+
+function sanitizeJsonLdStringList(
+  rawList: readonly string[] | undefined,
+  maxItems = 12,
+  maxLen = 80,
+): string[] {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of rawList) {
+    const clean = sanitizeJsonLdText(entry, maxLen);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+const DEFAULT_TOOL_JSON_LD_META: Record<
+  string,
+  { imagePath: string; featureList: readonly string[] }
+> = {
+  '/tools/us-stock-tax': {
+    imagePath: '/og/tools-us-stock-tax.png',
+    featureList: [
+      '연간 250만 원 기본공제와 22% 양도세 계산',
+      '계좌 내 손익통산과 연말연초 분할 매도 시뮬레이션',
+      '부양가족 100만 원 맞춤 매도 수량 역산',
+      '배우자 증여 6억 원 한도와 1년 보유 절세 비교',
+    ],
+  },
+  '/tools/tax-saving-accounts': {
+    imagePath: '/og/tools-tax-saving-accounts.png',
+    featureList: [
+      '총급여 5,000만 원과 5,500만 원 구간별 세액공제 계산',
+      '연금저축, IRP, 중개형 ISA, 미국 직투 장기 세후 실수령액 비교',
+      'ISA 3년 풍차돌리기와 만기 연금 이전 추가 공제 반영',
+      '2026년 7월 연금계좌 외국납부세액 크레딧 상계 반영',
+    ],
+  },
+  '/tools/dividend-tax': {
+    imagePath: '/og/tools-dividend-tax.png',
+    featureList: [
+      '금융소득 2,000만 원 초과 종합소득세 비교과세 계산',
+      '국내 배당가산율 10%와 미국 배당 외국납부세액공제 반영',
+      '2026년 고배당기업 배당소득 분리과세 특례 유불리 비교',
+      '2026년 건보료율 7.19% 기준 직장·지역·피부양자 탈락 판정',
+    ],
+  },
+};
+
+const DEFAULT_BROWSER_REQUIREMENTS = 'JavaScript 지원 최신 웹 브라우저';
+
 export function buildBreadcrumbListNode(
   siteOrigin: string,
   items: readonly BreadcrumbItem[],
@@ -266,7 +326,7 @@ export function buildBreadcrumbListNode(
       '@type': 'ListItem',
       position: idx + 1,
       name: typeof item.name === 'string' ? item.name : '',
-      item: toAbsoluteUrl(origin, item.path),
+      item: stripUrlFragment(toAbsoluteUrl(origin, item.path)),
     })),
   };
 }
@@ -330,20 +390,57 @@ export function buildToolPageJsonLd(params: {
   faqs: readonly FaqJsonLdItem[];
   breadcrumbs: readonly BreadcrumbItem[];
   brandName?: string;
+  imageUrl?: string;
+  browserRequirements?: string;
+  featureList?: readonly string[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
   const brandName = params.brandName || '라운드';
   const safeDateModified = normalizeJsonLdDate(params.dateModified);
+  const resolvedUrl = stripUrlFragment(toAbsoluteUrl(origin, params.canonicalUrl));
+  let toolPathname: string;
+  try {
+    toolPathname = new URL(resolvedUrl).pathname.replace(/\/+$/, '');
+  } catch {
+    toolPathname = '';
+  }
+  const defaults = DEFAULT_TOOL_JSON_LD_META[toolPathname];
+  const resolvedImageUrl = resolveArticleImageUrl(
+    origin,
+    params.imageUrl ?? defaults?.imagePath ?? '/og/tools.png',
+  );
+  const isInternalOg = resolvedImageUrl.startsWith(`${origin}/og/`);
+  const safeBrowserReqs =
+    sanitizeJsonLdText(params.browserRequirements, 120) ?? DEFAULT_BROWSER_REQUIREMENTS;
+  const safeFeatureList = sanitizeJsonLdStringList(
+    params.featureList ?? defaults?.featureList,
+    8,
+    120,
+  );
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': 'WebApplication',
+      '@id': `${resolvedUrl}#webapp`,
       name: params.name,
       description: params.description,
-      url: toAbsoluteUrl(origin, params.canonicalUrl),
+      url: resolvedUrl,
+      image: isInternalOg
+        ? {
+            '@type': 'ImageObject',
+            url: resolvedImageUrl,
+            width: 1200,
+            height: 630,
+          }
+        : {
+            '@type': 'ImageObject',
+            url: resolvedImageUrl,
+          },
       applicationCategory: 'FinanceApplication',
       operatingSystem: 'Web',
+      browserRequirements: safeBrowserReqs,
       inLanguage: 'ko-KR',
       isAccessibleForFree: true,
+      ...(safeFeatureList.length > 0 ? { featureList: safeFeatureList } : {}),
       ...(safeDateModified ? { dateModified: safeDateModified } : {}),
       offers: {
         '@type': 'Offer',
@@ -396,9 +493,10 @@ export function buildInvestorLifeJsonLd(params: {
   brandName?: string;
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
-  const resolvedUrl = toAbsoluteUrl(origin, params.canonicalUrl);
+  const resolvedUrl = stripUrlFragment(toAbsoluteUrl(origin, params.canonicalUrl));
   const brandName = params.brandName || '라운드';
-  const publisher = buildOrganizationNode({ origin, brandName });
+  const orgId = `${origin}/#organization`;
+  const publisherNode = buildOrganizationNode({ origin, brandName });
   const freeOffer = {
     '@type': 'Offer',
     price: '0',
@@ -422,11 +520,12 @@ export function buildInvestorLifeJsonLd(params: {
       image: ogImage,
       applicationCategory: 'GameApplication',
       operatingSystem: 'Web',
+      browserRequirements: DEFAULT_BROWSER_REQUIREMENTS,
       inLanguage: 'ko-KR',
       isAccessibleForFree: true,
       ...(safeDateModified ? { dateModified: safeDateModified } : {}),
       offers: freeOffer,
-      publisher,
+      publisher: publisherNode,
     },
     {
       '@type': 'VideoGame',
@@ -444,7 +543,7 @@ export function buildInvestorLifeJsonLd(params: {
       isAccessibleForFree: true,
       ...(safeDateModified ? { dateModified: safeDateModified } : {}),
       offers: freeOffer,
-      publisher,
+      publisher: { '@id': orgId },
     },
   ];
 
@@ -488,7 +587,14 @@ export function buildCollectionPageJsonLd(params: {
   items?: readonly CollectionListItem[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
-  const resolvedUrl = toAbsoluteUrl(origin, params.url);
+  const resolvedUrl = stripUrlFragment(toAbsoluteUrl(origin, params.url));
+  const safeItems: readonly CollectionListItem[] = Array.isArray(params.items)
+    ? params.items.filter((item): item is CollectionListItem => Boolean(item))
+    : [];
+  const safeBreadcrumbs: readonly BreadcrumbItem[] = Array.isArray(params.breadcrumbs)
+    ? params.breadcrumbs.filter((item): item is BreadcrumbItem => Boolean(item))
+    : [];
+  const itemListId = `${resolvedUrl}#itemlist`;
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': 'CollectionPage',
@@ -496,24 +602,20 @@ export function buildCollectionPageJsonLd(params: {
       description: params.description,
       url: resolvedUrl,
       inLanguage: 'ko-KR',
+      ...(safeItems.length > 0 ? { mainEntity: { '@id': itemListId } } : {}),
     },
   ];
-
-  const safeItems: readonly CollectionListItem[] = Array.isArray(params.items)
-    ? params.items.filter((item): item is CollectionListItem => Boolean(item))
-    : [];
-  const safeBreadcrumbs: readonly BreadcrumbItem[] = Array.isArray(params.breadcrumbs)
-    ? params.breadcrumbs.filter((item): item is BreadcrumbItem => Boolean(item))
-    : [];
 
   if (safeItems.length > 0) {
     graph.push({
       '@type': 'ItemList',
+      '@id': itemListId,
+      numberOfItems: safeItems.length,
       itemListElement: safeItems.map((item, idx) => ({
         '@type': 'ListItem',
         position: idx + 1,
         name: item.name,
-        url: toAbsoluteUrl(origin, item.path),
+        url: stripUrlFragment(toAbsoluteUrl(origin, item.path)),
         ...(item.description ? { description: item.description } : {}),
       })),
     });
@@ -542,17 +644,21 @@ export function buildArticleJsonLd(params: {
   wordCount?: number;
   sourceUrl?: string;
   sourceName?: string;
+  keywords?: readonly string[];
+  aboutNames?: readonly string[];
   breadcrumbs: readonly BreadcrumbItem[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
   const aboutUrl = `${origin}/about`;
-  const resolvedArticleUrl = toAbsoluteUrl(origin, params.articleUrl);
+  const resolvedArticleUrl = stripUrlFragment(toAbsoluteUrl(origin, params.articleUrl));
   const resolvedImageUrl = resolveArticleImageUrl(origin, params.imageUrl);
   const isInternalOg = resolvedImageUrl.startsWith(`${origin}/og/`);
   const safeDatePublished = normalizeJsonLdDate(params.datePublished);
   const safeDateModified = normalizeJsonLdDate(params.dateModified);
   const safeSourceUrl = resolveSafeExternalUrl(params.sourceUrl);
   const safeSourceName = sanitizeJsonLdText(params.sourceName, 200);
+  const safeKeywords = sanitizeJsonLdStringList(params.keywords, 12, 80);
+  const safeAboutNames = sanitizeJsonLdStringList(params.aboutNames, 10, 80);
   const safeBreadcrumbs: readonly BreadcrumbItem[] = Array.isArray(params.breadcrumbs)
     ? params.breadcrumbs.filter((item): item is BreadcrumbItem => Boolean(item))
     : [];
@@ -593,6 +699,15 @@ export function buildArticleJsonLd(params: {
           url: resolvedImageUrl,
         },
     ...(params.articleSection ? { articleSection: params.articleSection } : {}),
+    ...(safeKeywords.length > 0 ? { keywords: safeKeywords.join(', ') } : {}),
+    ...(safeAboutNames.length > 0
+      ? {
+          about: safeAboutNames.map((name) => ({
+            '@type': 'Thing',
+            name,
+          })),
+        }
+      : {}),
     ...(typeof params.wordCount === 'number' && Number.isFinite(params.wordCount) && params.wordCount > 0
       ? { wordCount: Math.round(params.wordCount) }
       : {}),

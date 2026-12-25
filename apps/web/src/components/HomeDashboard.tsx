@@ -349,9 +349,9 @@ export function HomeDashboard({
         <section className="border-b border-[var(--border-strong)] pb-3.5">
           {/* Row 1: Editorial Serif Feed Title + Quiet Count Text + Active Clear Tags */}
           <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-            <h1 className="font-editorial-serif text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
+            <h2 className="font-editorial-serif text-[19px] font-bold leading-[1.3] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
               {texts.heroTitle}
-            </h1>
+            </h2>
 
             <div className="flex flex-wrap items-center gap-2.5">
               {activeSectorLabel && (
@@ -479,7 +479,7 @@ export function HomeDashboard({
             <div className="flex flex-wrap items-center gap-4">
               {hiddenGuideCount > 0 && (
                 <a
-                  href="/research?topic=guide"
+                  href="/tools#tools-faq"
                   data-testid="home-feed-guide-link"
                   className="text-xs font-medium text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current"
                 >

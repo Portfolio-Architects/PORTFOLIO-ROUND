@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  trackToolBriefingClick,
   trackToolNextClick,
   trackToolRankingSubmit,
   trackToolShare,
@@ -128,14 +129,30 @@ export function ToolResultPanel({
 
   useEffect(() => {
     const onNextClick = (ev: MouseEvent) => {
-      const anchor = (ev.target as Element | null)?.closest<HTMLAnchorElement>(
+      const targetEl = ev.target as Element | null;
+      const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
         'a[data-tool-next-from][data-tool-next-to]',
       );
-      if (!anchor) return;
-      const from = anchor.dataset.toolNextFrom as ToolId | undefined;
-      const to = anchor.dataset.toolNextTo as ToolId | undefined;
-      if (from === toolId && (to === 'us-stock-tax' || to === 'tax-saving-accounts')) {
-        trackToolNextClick(from, to);
+      if (nextAnchor) {
+        const from = nextAnchor.dataset.toolNextFrom;
+        const to = nextAnchor.dataset.toolNextTo;
+        if (
+          from === toolId &&
+          (to === 'us-stock-tax' || to === 'tax-saving-accounts' || to === 'dividend-tax')
+        ) {
+          trackToolNextClick(from, to);
+        }
+        return;
+      }
+      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
+      if (!briefingLink) return;
+      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
+      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
+        trackToolBriefingClick({
+          toolId,
+          targetType,
+          targetHref: briefingLink.getAttribute('href') || '',
+        });
       }
     };
     document.addEventListener('click', onNextClick);
@@ -484,8 +501,37 @@ export function ToolResultPanel({
         </ul>
       </div>
 
-      {/* Explicit 1-Click Anonymous Record + Privacy-Safe Share Actions */}
+      {/* Privacy-Safe Share Actions (Primary) + Explicit 1-Click Anonymous Record (Secondary) */}
       <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-4">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="share-copy-text-btn"
+            onClick={handleCopyText}
+            className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+          >
+            {copyStatus === 'copied'
+              ? '복사됨'
+              : copyStatus === 'shared'
+                ? '공유 완료'
+                : '성적표 공유하기'}
+          </button>
+          <button
+            type="button"
+            data-testid="share-download-png-btn"
+            data-png-status={pngStatus}
+            disabled={pngStatus === 'saving'}
+            onClick={handleDownloadPng}
+            className={`${SHARE_ACTION_BTN_CLASS} disabled:opacity-50`}
+          >
+            {pngStatus === 'saving'
+              ? '이미지 생성 중…'
+              : pngStatus === 'saved'
+                ? 'PNG 저장 완료'
+                : '성적표 PNG 저장'}
+          </button>
+        </div>
+
         <button
           type="button"
           data-testid="record-ranking-btn"
@@ -496,7 +542,7 @@ export function ToolResultPanel({
             submitState === 'duplicate'
           }
           onClick={handleRecordRanking}
-          className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+          className={`${SHARE_ACTION_BTN_CLASS} w-full py-2 disabled:cursor-not-allowed disabled:opacity-45`}
         >
           {submitState === 'submitting'
             ? '익명 통계 기록 중…'
@@ -525,35 +571,6 @@ export function ToolResultPanel({
             {submitMessage}
           </p>
         )}
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            data-testid="share-copy-text-btn"
-            onClick={handleCopyText}
-            className={SHARE_ACTION_BTN_CLASS}
-          >
-            {copyStatus === 'copied'
-              ? '복사됨'
-              : copyStatus === 'shared'
-                ? '공유 완료'
-                : '성적표 공유하기'}
-          </button>
-          <button
-            type="button"
-            data-testid="share-download-png-btn"
-            data-png-status={pngStatus}
-            disabled={pngStatus === 'saving'}
-            onClick={handleDownloadPng}
-            className={`${SHARE_ACTION_BTN_CLASS} disabled:opacity-50`}
-          >
-            {pngStatus === 'saving'
-              ? '이미지 생성 중…'
-              : pngStatus === 'saved'
-                ? 'PNG 저장 완료'
-                : '성적표 PNG 저장'}
-          </button>
-        </div>
 
         {optionalAmountToggleLabel && optionalAmountHeadline && (
           <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[11.5px] text-[var(--ink-secondary)]">

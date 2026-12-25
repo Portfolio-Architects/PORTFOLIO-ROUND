@@ -14,6 +14,7 @@ import { validateEditorialDraft } from '../../../scripts/growth-rsi/draft-valida
 import {
   computeLaggingScore,
   computeLeadingScore,
+  findGscExposedMissingUrls,
   selectGrowthBottlenecks,
 } from '../../../scripts/growth-rsi/evaluator.js';
 import {
@@ -343,6 +344,7 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(early.totalScore).toBeLessThan(40);
     expect(early.lowCtrCandidates).toHaveLength(1);
     expect(early.zeroImpressionTargets).toContain('/tools/tax-saving-accounts');
+    expect(early.zeroImpressionTargets).toContain('/tools/dividend-tax');
     expect(early.zeroImpressionTargets).toContain('/investor-life');
     expect(early.zeroImpressionTargets).toContain('/briefings/old-post');
   });
@@ -476,12 +478,23 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     </urlset>`;
     expect(hasStaticLastmodInSitemap(missingHomeXml)).toBe(false);
 
+    const missingDividendXml = `<urlset>
+      <url><loc>https://roundfolio.net/</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/investor-life</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/us-stock-tax</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/tax-saving-accounts</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/research</loc>\n  <lastmod>2026-12-20</lastmod></url>
+    </urlset>`;
+    expect(hasStaticLastmodInSitemap(missingDividendXml)).toBe(false);
+
     const prettyValidXml = `<urlset>
       <url><loc>https://roundfolio.net/</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/investor-life</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/tools</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/tools/us-stock-tax</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/tools/tax-saving-accounts</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/dividend-tax</loc>\n  <lastmod>2026-12-22</lastmod></url>
       <url><loc>https://roundfolio.net/research</loc>\n  <lastmod>2026-12-20</lastmod></url>
     </urlset>`;
     expect(hasStaticLastmodInSitemap(prettyValidXml)).toBe(true);
@@ -552,14 +565,13 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(rawMdRes.ok).toBe(false);
     expect(rawMdRes.issues.some((i) => i.gate === 'markdown_chart')).toBe(true);
 
-    // 5. Roadmap #1 slug without tax hub keywords fails internal_links gate
+    // 5. Non-preset Roadmap #4 slug (/investor-life) with tax-only keywords fails internal_links gate
     const wrongHubRes = validateEditorialDraft({
       ...draft01,
-      title: '2026년 은퇴 생활비와 국민연금 수령액 비교',
-      summary: '은퇴 생활비와 국민연금 수령액을 계산했다.',
-      bodyMarkdown: `## 은퇴 생활비 비교\n\n${'은퇴 이후 국민연금 조기수령과 연기수령 손익분기, 순자산 중앙값, 4% 룰 현금 버킷을 비교하면 노후 현금흐름이 달라진다. '.repeat(30)}`,
+      slug: 'korea-household-net-worth-2026-mean-vs-median',
     });
     expect(wrongHubRes.ok).toBe(false);
+    expect(wrongHubRes.expectedHub).toBe('/investor-life');
     expect(wrongHubRes.issues.some((i) => i.gate === 'internal_links')).toBe(true);
 
     // 6. Duplicate H1 heading in bodyMarkdown & raw markdown inside checkpoints rejected
@@ -666,6 +678,7 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       { key: 'https://roundfolio.net/tools/us-stock-tax?ref=share', impressions: 3, clicks: 0, ctr: 0, position: 9 },
       { key: '', impressions: 9, clicks: 0, ctr: 0, position: 10 },
       { key: 'https://roundfolio.net/tools/tax-saving-accounts', impressions: 25, clicks: 2, ctr: 0.08, position: 7 },
+      { key: 'https://roundfolio.net/tools/dividend-tax', impressions: 18, clicks: 1, ctr: 0.0556, position: 8 },
       { key: 'https://roundfolio.net/investor-life', impressions: 15, clicks: 1, ctr: 0.0667, position: 9 },
       ...twentyFiveSlugs.slice(0, 24).map((slug, idx) => ({
         key: `https://roundfolio.net/briefings/${slug}`,
@@ -689,7 +702,7 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       publishedAudits: twentyFiveAudits,
       nowMs: Date.parse('2026-12-21T08:00:00Z'),
     });
-    expect(lagging.rawKpis.activeGscPages).toBe(27);
+    expect(lagging.rawKpis.activeGscPages).toBe(28);
     expect(lagging.zeroImpressionTargets).toEqual(['/briefings/evergreen-post-25']);
 
     // Check P0/P1/P2/P3/P4 reports emit zero em-dashes and zero AGENTS.md decorative punctuation in headings
@@ -1000,6 +1013,158 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       expect(reloaded.gscSubmittedBatches).toEqual(['2026-12-21: day1']);
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
+
+  it('calibrates early-stage low-CTR thresholds and surfaces GSC 404 URLs and NO-GO AdSense maturation gates', () => {
+    const guardOk = makePassingEngineeringGuard();
+    const liveSlugs = Array.from({ length: 22 }, (_, i) => `live-post-${i + 1}`);
+    const probe = makeProdProbe({
+      publishedSlugs: liveSlugs,
+      publishedAudits: liveSlugs.map((slug) =>
+        makePublishedAudit(slug, { publishedAt: '2026-12-20T09:00:00Z' }),
+      ),
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+    });
+
+    // Early-stage (<500 total impressions): flags imp >= 8, ctr < 0.02, pos <= 15
+    const earlyAnalytics = makeAnalytics({
+      impressions: 91,
+      clicks: 1,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/briefings/live-post-1',
+          impressions: 14,
+          clicks: 0,
+          ctr: 0,
+          position: 5.86,
+        },
+        {
+          key: 'https://roundfolio.net/briefings/deleted-404-slug',
+          impressions: 11,
+          clicks: 0,
+          ctr: 0,
+          position: 6.0,
+        },
+        {
+          key: 'https://roundfolio.net/tools/us-stock-tax',
+          impressions: 16,
+          clicks: 0,
+          ctr: 0,
+          position: 27.56, // pos > 15 -> not flagged in early-stage
+        },
+        {
+          key: 'https://roundfolio.net/tools/tax-saving-accounts',
+          impressions: 4,
+          clicks: 0,
+          ctr: 0,
+          position: 10.0, // imp < 8 -> not flagged
+        },
+        {
+          key: 'https://roundfolio.net/investor-life',
+          impressions: 1,
+          clicks: 0,
+          ctr: 0,
+          position: 65,
+        },
+      ],
+      krUsers: 6,
+      organicEngaged: 0,
+      customEvents: 18,
+    });
+    const earlyLag = computeLaggingScore({
+      analytics: earlyAnalytics,
+      days: 28,
+      publishedAudits: probe.publishedAudits,
+    });
+    expect(earlyLag.lowCtrCandidates.map((c) => c.url)).toEqual([
+      'https://roundfolio.net/briefings/live-post-1',
+      'https://roundfolio.net/briefings/deleted-404-slug',
+    ]);
+    expect(earlyLag.zeroImpressionTargets).toContain('/tools/dividend-tax');
+
+    // Mature site (>=500 total impressions): requires imp >= 30 (imp 14 at pos 5.86 is NOT flagged)
+    const matureLag = computeLaggingScore({
+      analytics: makeAnalytics({
+        impressions: 600,
+        clicks: 25,
+        activePages: [
+          {
+            key: 'https://roundfolio.net/briefings/live-post-1',
+            impressions: 14,
+            clicks: 0,
+            ctr: 0,
+            position: 5.86,
+          },
+          {
+            key: 'https://roundfolio.net/briefings/live-post-2',
+            impressions: 35,
+            clicks: 0,
+            ctr: 0,
+            position: 18.5,
+          },
+        ],
+        krUsers: 40,
+        organicEngaged: 25,
+        customEvents: 60,
+      }),
+      days: 28,
+      publishedAudits: probe.publishedAudits,
+    });
+    expect(matureLag.lowCtrCandidates.map((c) => c.url)).toEqual([
+      'https://roundfolio.net/briefings/live-post-2',
+    ]);
+
+    // Cross-reference GSC exposed 404 briefings against live sitemap slugs
+    const missingLive = findGscExposedMissingUrls(earlyAnalytics, probe);
+    expect(missingLive).toEqual([
+      {
+        url: 'https://roundfolio.net/briefings/deleted-404-slug',
+        path: '/briefings/deleted-404-slug',
+        impressions: 11,
+        clicks: 0,
+        position: 6.0,
+      },
+    ]);
+
+    const leading = computeLeadingScore({ prodProbe: probe, engineeringGuard: guardOk });
+    const maturation = evaluateAdsenseMaturation({
+      state: {
+        ...createDefaultMaturationState(),
+        siteQueryIndexedUrls: 10,
+        trustAudit: { aboutUpdated: true, missingSourceUrlsFilled: true },
+      },
+      leading,
+      lagging: earlyLag,
+      engineeringGuard: guardOk,
+      prodProbe: probe,
+    });
+    expect(maturation.verdict).toBe('NO-GO');
+
+    const bottlenecks = selectGrowthBottlenecks({
+      prodProbe: probe,
+      leading,
+      lagging: earlyLag,
+      engineeringGuard: guardOk,
+      nextRoadmapTarget: null,
+      adsenseMaturation: maturation,
+      gscMissingLiveUrls: missingLive,
+    });
+
+    expect(bottlenecks.map((b) => b.id)).toEqual([
+      'p3_gsc_missing_live_urls',
+      'p4_adsense_maturation_pending',
+      'p4_low_ctr_optimization',
+      'p4_zero_impression_targets',
+    ]);
+    // p4_low_ctr_optimization must exclude the 404 URL already surfaced in p3_gsc_missing_live_urls
+    expect(bottlenecks[2]?.title).toContain('1건');
+    expect(bottlenecks[2]?.evidence).toContain('live-post-1');
+    for (const b of bottlenecks) {
+      expect(hasDecorativePunctuation(b.title), `AGENTS.md violation in ${b.title}`).toBe(false);
     }
   });
 });

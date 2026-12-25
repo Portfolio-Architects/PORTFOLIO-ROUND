@@ -37,6 +37,51 @@ describe('Canonical host redirect and pages.dev noindex rules', () => {
     ).toBe('https://roundfolio.net/about');
   });
 
+  it('redirects trailing slashes on non-root canonical paths and collapses host + trailing-slash into one hop', () => {
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://roundfolio.net/tools/'),
+        'GET',
+        canonicalSite,
+      ),
+    ).toBe('https://roundfolio.net/tools');
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://roundfolio.net/tools/us-stock-tax/?gain=1000'),
+        'HEAD',
+        canonicalSite,
+      ),
+    ).toBe('https://roundfolio.net/tools/us-stock-tax?gain=1000');
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://roundfolio.net/research///'),
+        'GET',
+        canonicalSite,
+      ),
+    ).toBe('https://roundfolio.net/research');
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://www.roundfolio.net/tools/dividend-tax/?kr=1000'),
+        'GET',
+        canonicalSite,
+      ),
+    ).toBe('https://roundfolio.net/tools/dividend-tax?kr=1000');
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://roundfolio.net/api/market-pulse/'),
+        'GET',
+        canonicalSite,
+      ),
+    ).toBeNull();
+    expect(
+      resolveCanonicalRedirectUrl(
+        new URL('https://roundfolio.net/tools/'),
+        'POST',
+        canonicalSite,
+      ),
+    ).toBeNull();
+  });
+
   it('does not redirect canonical host, /api/* routes, mutating methods, preview subdomains, or localhost', () => {
     expect(
       resolveCanonicalRedirectUrl(new URL('https://roundfolio.net/'), 'GET', canonicalSite),

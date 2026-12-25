@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDividendTaxPresetUrl,
+  buildDividendTaxShareOgMeta,
+  buildDividendTaxShareText,
   buildDividendTaxShareUrl,
   calculateDividendTax,
   calculateHighDividendSeparateTax,
@@ -8,6 +11,7 @@ import {
   EFFECTIVE_NHIS_RATE_2026,
   INCOME_TAX_BRACKETS_2026,
   parseDividendTaxQuery,
+  parseDividendTaxShare,
 } from '../src/lib/tools/dividend-tax.js';
 
 describe('2026 배당소득세 · 금융소득종합과세 · 건보료 계산 엔진', () => {
@@ -227,19 +231,54 @@ describe('2026 배당소득세 · 금융소득종합과세 · 건보료 계산 �
     );
   });
 
-  it('모든 프리셋, ISA 절감액 추정, URL 쿼리 왕복 직렬화 및 비정상 입력 방어를 안전하게 처리한다', () => {
+  it('모든 프리셋, ISA 절감액 추정, 프리셋/프라이버시 공유 URL 직렬화 및 비정상 입력 방어를 안전하게 처리한다', () => {
+    const krwAmountRe = /\d[\d,]*\s*(?:억\s*\d[\d,]*\s*만\s*원|억\s*원|만\s*원|만원|억원|원)/;
     for (const preset of DIVIDEND_PRESETS) {
       const res = calculateDividendTax(preset.input);
       expect(Number.isFinite(res.monthlyNetAfterAllKrw)).toBe(true);
       expect(res.annualNetAfterAllKrw).toBeGreaterThanOrEqual(0);
       expect(res.isaEstimatedAnnualSavingsKrw).toBeGreaterThanOrEqual(0);
 
-      const url = new URL(buildDividendTaxShareUrl('https://roundfolio.net', preset.input));
-      const parsed = parseDividendTaxQuery(url.searchParams);
+      // 1. Internal briefing preset URL roundtrip (without sh=1 -> never miscounted as share_landing)
+      const presetUrl = new URL(buildDividendTaxPresetUrl('https://roundfolio.net', preset.input));
+      expect(presetUrl.searchParams.get('sh')).toBeNull();
+      expect(parseDividendTaxShare(presetUrl.searchParams)).toBeNull();
+      const parsed = parseDividendTaxQuery(presetUrl.searchParams);
       expect(parsed).not.toBeNull();
       expect(parsed?.krDividendKrw).toBe(preset.input.krDividendKrw);
       expect(parsed?.usDividendKrw).toBe(preset.input.usDividendKrw);
       expect(parsed?.nhisStatus).toBe(preset.input.nhisStatus);
+
+      // 2. User share URL & text & OG are strictly privacy-safe (sh=1, zero KRW amounts)
+      const shareUrlStr = buildDividendTaxShareUrl('https://roundfolio.net', res);
+      const shareUrl = new URL(shareUrlStr);
+      expect(shareUrl.searchParams.get('sh')).toBe('1');
+      expect(shareUrl.searchParams.get('kr')).toBeNull();
+      expect(shareUrl.searchParams.get('us')).toBeNull();
+      expect(shareUrl.searchParams.get('other')).toBeNull();
+      const parsedShare = parseDividendTaxShare(shareUrl.searchParams);
+      expect(parsedShare).toEqual({
+        kind: 'dividend_tax',
+        nhisStatus: res.input.nhisStatus,
+        comprehensiveTaxTriggered: res.comprehensiveTaxTriggered,
+        crossed10mCliff: res.nhisImpact.crossed10mCliff,
+        losesDependentStatus: res.nhisImpact.losesDependentStatus,
+        effectiveTaxRatePct: res.effectiveTaxRatePct,
+        effectiveTotalBurdenPct: res.effectiveTotalBurdenPct,
+        recommendedHighDivSeparate:
+          res.highDividendComparison.applicable &&
+          res.highDividendComparison.recommendedMode === 'high_dividend_separate',
+      });
+
+      const shareText = buildDividendTaxShareText(res, shareUrlStr);
+      expect(shareText).not.toMatch(krwAmountRe);
+      expect(shareText).toContain(shareUrlStr);
+
+      const shareOg = buildDividendTaxShareOgMeta('https://roundfolio.net', parsedShare!);
+      expect(shareOg.ogTitle).not.toMatch(krwAmountRe);
+      expect(shareOg.ogDescription).not.toMatch(krwAmountRe);
+      expect(shareOg.ogImage).toBe('/og/tools-dividend-tax.png');
+      expect(shareOg.ogUrl).toContain('sh=1');
     }
 
     // Malformed / NaN / negative inputs fail closed cleanly
@@ -256,5 +295,8 @@ describe('2026 배당소득세 · 금융소득종합과세 · 건보료 계산 �
 
     expect(parseDividendTaxQuery(new URLSearchParams(''))).toBeNull();
     expect(parseDividendTaxQuery(new URLSearchParams('kr=-50&ins=xss'))).toBeNull();
+    expect(parseDividendTaxShare(new URLSearchParams(''))).toBeNull();
+    expect(parseDividendTaxShare(new URLSearchParams('sh=1&ins=xss&ct=1&cl=0&ld=0&tr=150&br=200&hd=0'))).toBeNull();
+    expect(parseDividendTaxShare(new URLSearchParams('sh=1&ins=employee&ct=1&cl=0&ld=0&tr=9999&br=200&hd=0'))).toBeNull();
   });
 });

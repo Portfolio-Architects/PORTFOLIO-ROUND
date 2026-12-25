@@ -10,6 +10,7 @@ export const CORE_PUBLIC_ROUTES = [
   '/tools',
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
+  '/tools/dividend-tax',
   '/investor-life',
   '/research',
   '/about',
@@ -22,6 +23,7 @@ const STATIC_LASTMOD_ROUTES = [
   '/tools',
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
+  '/tools/dividend-tax',
   '/research',
 ] as const;
 
@@ -132,7 +134,8 @@ export function hasAboutCoreToolsCoverage(aboutHtml: string): boolean {
     ? extractDivInnerHtmlByMarker(aboutHtml, 'class="editorial-prose"')
     : aboutHtml;
   const coversCalculator =
-    /\/tools\/(?:us-stock-tax|tax-saving-accounts)\b/i.test(scope) || scope.includes('계산기');
+    /\/tools\/(?:us-stock-tax|tax-saving-accounts|dividend-tax)\b/i.test(scope) ||
+    scope.includes('계산기');
   const coversInvestorLife =
     /\/investor-life\b/i.test(scope) || scope.includes('투자 인생');
   return coversCalculator && coversInvestorLife;

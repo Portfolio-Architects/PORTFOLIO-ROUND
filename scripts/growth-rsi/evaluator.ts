@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { RemoteAnalyticsResult } from '../analytics/cli.js';
 import { runRemoteAnalytics } from '../analytics/cli.js';
-import { selectGrowthBottlenecks } from './bottlenecks.js';
+import { selectGrowthBottlenecks, type GscMissingLiveUrl } from './bottlenecks.js';
 import { evaluateAdsenseMaturation, loadMaturationState } from './maturation.js';
 import { collectProdGrowthProbe, normalizeProdBaseUrl } from './prod-growth-probe.js';
 import { EVERGREEN_ROADMAP_CATALOG, pickNextRoadmapTarget } from './roadmap-catalog.js';
@@ -24,7 +24,7 @@ import type {
   PublishedBriefingAudit,
 } from './types.js';
 
-export { selectGrowthBottlenecks };
+export { selectGrowthBottlenecks, type GscMissingLiveUrl };
 
 const TARGET_PUBLISHED_COUNT = 20;
 const MAX_ENGINEERING_REPORT_AGE_DAYS = 14;
@@ -34,6 +34,7 @@ const DEFAULT_MAX_WORKER_KB = 690;
 const CORE_INTERACTIVE_HUBS = [
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
+  '/tools/dividend-tax',
   '/investor-life',
 ] as const;
 
@@ -428,12 +429,20 @@ export function computeLaggingScore(input: {
 
   const impressionPathSet = new Set<string>();
   const lowCtrCandidates: LowCtrCandidate[] = [];
+  const isEarlyStageImpressions = (gscImpressions ?? 0) < 500;
+  const minLowCtrImpressions = isEarlyStageImpressions ? 8 : 30;
+  const maxLowCtrPosition = isEarlyStageImpressions ? 15 : 20;
   if (gscSummary) {
     for (const row of gscSummary.topPages) {
       const normalizedPath = normalizeUrlToPath(row.key);
       if (!normalizedPath) continue;
       if (row.impressions > 0) impressionPathSet.add(normalizedPath);
-      if (row.impressions >= 30 && row.ctr < 0.02 && row.position <= 20) {
+      if (
+        row.impressions >= minLowCtrImpressions &&
+        row.ctr < 0.02 &&
+        row.position > 0 &&
+        row.position <= maxLowCtrPosition
+      ) {
         lowCtrCandidates.push({
           url: row.key,
           impressions: row.impressions,
@@ -609,6 +618,50 @@ export interface EvaluateGrowthRsiOptions {
   maturationStateOverride?: AdsenseMaturationState;
 }
 
+export function findGscExposedMissingUrls(
+  analytics: RemoteAnalyticsResult | null,
+  prodProbe: ProdGrowthProbeResult,
+): GscMissingLiveUrl[] {
+  if (
+    prodProbe.mode !== 'live' ||
+    !prodProbe.sitemapOk ||
+    !analytics ||
+    analytics.gsc.status !== 'ok' ||
+    !analytics.gsc.summary
+  ) {
+    return [];
+  }
+  const liveBriefingPaths = new Set(
+    prodProbe.publishedSlugs.map((slug) => normalizeUrlToPath(`/briefings/${slug}`)),
+  );
+  const failedCorePaths = new Set(
+    prodProbe.coreRoutes.filter((r) => !r.ok).map((r) => normalizeUrlToPath(r.path)),
+  );
+  const byPath = new Map<string, GscMissingLiveUrl>();
+  for (const row of analytics.gsc.summary.topPages) {
+    if (!row || row.impressions <= 0) continue;
+    const normPath = normalizeUrlToPath(row.key);
+    if (!normPath) continue;
+    const isMissingBriefing =
+      normPath.startsWith('/briefings/') && !liveBriefingPaths.has(normPath);
+    const isDownCoreRoute = failedCorePaths.has(normPath);
+    if (!isMissingBriefing && !isDownCoreRoute) continue;
+    const existing = byPath.get(normPath);
+    if (!existing || row.impressions > existing.impressions) {
+      byPath.set(normPath, {
+        url: row.key,
+        path: normPath,
+        impressions: row.impressions,
+        clicks: row.clicks,
+        position: row.position,
+      });
+    }
+  }
+  return Array.from(byPath.values()).sort(
+    (a, b) => b.impressions - a.impressions || a.position - b.position || a.path.localeCompare(b.path),
+  );
+}
+
 export async function evaluateGrowthRsi(
   options: EvaluateGrowthRsiOptions,
 ): Promise<GrowthReport> {
@@ -669,16 +722,6 @@ export async function evaluateGrowthRsi(
   const draftSet = new Set(prodProbe.draftBriefings.map((d) => d.slug));
   const nextRoadmapTarget = pickNextRoadmapTarget(publishedSet, draftSet);
 
-  const allBottlenecks = selectGrowthBottlenecks({
-    prodProbe,
-    leading,
-    lagging,
-    engineeringGuard,
-    nextRoadmapTarget,
-    nowMs,
-  });
-  const topBottlenecks = allBottlenecks.slice(0, 3);
-  const deltaFromPrevious = computeGrowthDelta(leading, lagging, options.history ?? []);
   const maturationState = options.maturationStateOverride ?? loadMaturationState(options.repoRoot);
   const adsenseMaturation = evaluateAdsenseMaturation({
     state: maturationState,
@@ -687,6 +730,20 @@ export async function evaluateGrowthRsi(
     engineeringGuard,
     prodProbe,
   });
+  const gscMissingLiveUrls = findGscExposedMissingUrls(analytics, prodProbe);
+
+  const allBottlenecks = selectGrowthBottlenecks({
+    prodProbe,
+    leading,
+    lagging,
+    engineeringGuard,
+    nextRoadmapTarget,
+    adsenseMaturation,
+    gscMissingLiveUrls,
+    nowMs,
+  });
+  const topBottlenecks = allBottlenecks.slice(0, 3);
+  const deltaFromPrevious = computeGrowthDelta(leading, lagging, options.history ?? []);
 
   return {
     schemaVersion: 1,

@@ -269,6 +269,22 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
           );
         }
       }
+      if (Array.isArray(s.sources) && s.sources.length > 0) {
+        lines.push('Sources / Mediums:');
+        for (const src of s.sources.slice(0, 10)) {
+          lines.push(
+            `  - ${src.source} / ${src.medium} (${src.channel}): ${src.sessions} sessions, ${src.activeUsers} users, ${src.engagedSessions} engaged, ${src.userEngagementDurationSec}s`,
+          );
+        }
+      }
+      if (Array.isArray(s.koreaReferrers) && s.koreaReferrers.length > 0) {
+        lines.push('South Korea Referrers (non-empty):');
+        for (const ref of s.koreaReferrers.slice(0, 10)) {
+          lines.push(
+            `  - [${ref.referrerType}] ${ref.pageReferrer} -> ${ref.landingPage}: ${ref.sessions} sessions, ${ref.activeUsers} users, ${ref.engagedSessions} engaged, ${ref.userEngagementDurationSec}s`,
+          );
+        }
+      }
       if (s.roundCustomEvents.length > 0) {
         lines.push('Round Custom Events:');
         for (const e of s.roundCustomEvents) {
@@ -302,11 +318,34 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       lines.push(
         `Clicks: ${s.totals.clicks} | Impressions: ${s.totals.impressions} | CTR: ${formatPct(s.totals.ctr)} | Avg Position: ${s.totals.position}`,
       );
+      if (Array.isArray(s.devices) && s.devices.length > 0) {
+        lines.push('Devices:');
+        for (const d of s.devices) {
+          lines.push(
+            `  - ${d.key}: ${d.clicks} clicks, ${d.impressions} imp, CTR ${formatPct(d.ctr)}, pos ${d.position}`,
+          );
+        }
+      }
       if (s.topQueries.length > 0) {
         lines.push('Top Queries:');
         for (const q of s.topQueries.slice(0, 15)) {
           lines.push(
             `  - ${q.key}: ${q.clicks} clicks, ${q.impressions} imp, CTR ${formatPct(q.ctr)}, pos ${q.position}`,
+          );
+        }
+      }
+      if (Array.isArray(s.queryPages) && s.queryPages.length > 0) {
+        lines.push('Query x Page (striking distance <=20 highlighted):');
+        for (const qp of s.queryPages.slice(0, 15)) {
+          let shortPage = qp.page;
+          try {
+            shortPage = new URL(qp.page).pathname || '/';
+          } catch {
+            // Keep raw URL when non-standard
+          }
+          const strikeTag = qp.position > 0 && qp.position <= 20 ? ' [striking]' : '';
+          lines.push(
+            `  - ${qp.query} -> ${shortPage}: ${qp.clicks} clicks, ${qp.impressions} imp, CTR ${formatPct(qp.ctr)}, pos ${qp.position}${strikeTag}`,
           );
         }
       }

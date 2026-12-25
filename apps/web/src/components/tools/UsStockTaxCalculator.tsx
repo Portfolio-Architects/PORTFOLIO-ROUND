@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  trackToolBriefingClick,
+  trackToolNextClick,
   trackToolOptionSelect,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
@@ -47,6 +49,7 @@ interface UsStockTaxCalculatorProps {
   referenceYear?: number;
   initialSharedBenchmark?: UsStockTaxScorecardShare | null;
   initialPreset?: UsStockTaxPresetInput | null;
+  isReverseShareLanding?: boolean;
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
@@ -64,6 +67,7 @@ export function UsStockTaxCalculator({
   referenceYear = 2026,
   initialSharedBenchmark = null,
   initialPreset = null,
+  isReverseShareLanding = false,
 }: UsStockTaxCalculatorProps) {
   const defaultFx =
     typeof initialUsdKrwRate === 'number' && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 500
@@ -74,7 +78,9 @@ export function UsStockTaxCalculator({
   const initialGrossGain = activePreset?.grossGainMan ?? 1_000;
   const initialHarvestableLoss = activePreset?.harvestableLossMan ?? 500;
 
-  const [mode, setMode] = useState<InputMode>(activePreset?.mode ?? 'simple');
+  const [mode, setMode] = useState<InputMode>(
+    isReverseShareLanding ? 'reverse' : (activePreset?.mode ?? 'simple'),
+  );
   const [reverseInitialLimitMode, setReverseInitialLimitMode] = useState<ReverseLimitMode>(
     activePreset?.limitMode ?? 'basic_250m',
   );
@@ -125,7 +131,9 @@ export function UsStockTaxCalculator({
     surface: 'us_stock_tax',
     sharedRefId: initialSharedBenchmark
       ? `${initialSharedBenchmark.grade}_${initialSharedBenchmark.strategyCode}`
-      : null,
+      : isReverseShareLanding
+        ? 'reverse_share'
+        : null,
   });
 
   const defaultGiftMarketMan = Math.round(grossGainMan * DEFAULT_GIFT_MARKET_VALUE_MULTIPLIER);
@@ -340,7 +348,56 @@ export function UsStockTaxCalculator({
     updateFn(committed.value, true);
   };
 
+  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(
+    Boolean(activePreset && !isReverseShareLanding),
+  );
+
+  const handleResetLoadedPreset = () => {
+    setPresetNoticeOpen(false);
+    setMode('simple');
+    setReverseInitialLimitMode('basic_250m');
+    setReversePresetSeed(null);
+    setGrossGainMan(1_000);
+    setGrossGainDraft('1000');
+    setHarvestableLossMan(500);
+    setHarvestableLossDraft('500');
+    setEnableTlh(false);
+    setEnableTwoYearSplit(false);
+    setEnableSpouseGift(false);
+    setGiftMarketDraft(null);
+  };
+
   const isReverseMode = mode === 'reverse';
+
+  useEffect(() => {
+    if (!isReverseMode) return;
+    const onReverseLinkClick = (ev: MouseEvent) => {
+      const targetEl = ev.target as Element | null;
+      const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
+        'a[data-tool-next-from][data-tool-next-to]',
+      );
+      if (nextAnchor) {
+        const from = nextAnchor.dataset.toolNextFrom;
+        const to = nextAnchor.dataset.toolNextTo;
+        if (from === 'us-stock-tax' && (to === 'tax-saving-accounts' || to === 'dividend-tax')) {
+          trackToolNextClick('us-stock-tax', to);
+        }
+        return;
+      }
+      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
+      if (!briefingLink) return;
+      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
+      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
+        trackToolBriefingClick({
+          toolId: 'us-stock-tax',
+          targetType,
+          targetHref: briefingLink.getAttribute('href') || '',
+        });
+      }
+    };
+    document.addEventListener('click', onReverseLinkClick);
+    return () => document.removeEventListener('click', onReverseLinkClick);
+  }, [isReverseMode]);
 
   return (
     <div data-testid="us-stock-tax-calculator" className="space-y-5">
@@ -352,6 +409,22 @@ export function UsStockTaxCalculator({
           myGrade={active.grade}
           myDefenseRatePct={active.defenseRatePct}
         />
+      )}
+      {presetNoticeOpen && !initialSharedBenchmark && !isReverseShareLanding && (
+        <div
+          data-testid="tool-preset-notice"
+          role="status"
+          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
+        >
+          <span>글에서 본 조건이 자동 입력됐습니다.</span>
+          <button
+            type="button"
+            onClick={handleResetLoadedPreset}
+            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            초기화
+          </button>
+        </div>
       )}
       <div
         className={

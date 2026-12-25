@@ -262,6 +262,23 @@ export function TaxSavingAccountsCalculator({
     },
   ];
 
+  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(Boolean(activeQueryPreset));
+
+  const handleResetLoadedPreset = () => {
+    const def = ACCOUNT_PRESETS[0]!;
+    setPresetNoticeOpen(false);
+    setActivePreset(def.id);
+    setSalaryBracket('under_50m');
+    setMonthlyMan(Math.round(def.monthlyContributionKrw / 10_000));
+    setHorizonYears(def.horizonYears);
+    setAnnualPriceReturnPct(def.annualPriceReturnPct);
+    setPriceReturnDraft(String(def.annualPriceReturnPct));
+    setAnnualDividendYieldPct(def.annualDividendYieldPct);
+    setDividendYieldDraft(String(def.annualDividendYieldPct));
+    setWithdrawalMode('pension_55');
+    setSelectedStrategy('combo_optimal');
+  };
+
   return (
     <div data-testid="tax-saving-accounts-calculator" className="space-y-5">
       {initialSharedBenchmark && (
@@ -272,6 +289,22 @@ export function TaxSavingAccountsCalculator({
           myGrade={result.grade}
           myVsDirectPct={vsDirectPct}
         />
+      )}
+      {presetNoticeOpen && !initialSharedBenchmark && (
+        <div
+          data-testid="tool-preset-notice"
+          role="status"
+          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
+        >
+          <span>글에서 본 조건이 자동 입력됐습니다.</span>
+          <button
+            type="button"
+            onClick={handleResetLoadedPreset}
+            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          >
+            초기화
+          </button>
+        </div>
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}

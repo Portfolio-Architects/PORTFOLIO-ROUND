@@ -5,6 +5,7 @@ import {
   isFeatureEnabled,
   isLegacyGuideTopicParam,
   isResearchTopicId,
+  resolveEditorialTrack,
   type ResearchTopicId,
 } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -59,6 +60,9 @@ const initialView: ResearchArchiveViewMode =
   rawView === 'companies' && !initialTopic ? 'companies' : 'topics';
 
 const activeTopicDef = initialTopic ? getResearchTopicDefinition(initialTopic) : null;
+const isFilteredView = Boolean(
+  initialQuery.trim() || initialTopic || initialView === 'companies',
+);
 const baseTitle = texts['research.title'] || '리서치';
 const mastheadTitle = activeTopicDef ? `${activeTopicDef.label} ${baseTitle}` : baseTitle;
 const mastheadSubtitle = activeTopicDef
@@ -66,10 +70,26 @@ const mastheadSubtitle = activeTopicDef
   : texts['research.description'] || '뉴스와 숫자 너머 힘의 이동을 읽는 라운드의 시선과 산업·기업 추적 노트입니다.';
 const seoTitle = activeTopicDef
   ? `${activeTopicDef.label} ${baseTitle}`
-  : '라운드 리서치 · 라운드의 시선과 산업 밸류체인 노트';
+  : '산업 밸류체인 리서치와 투자 노트';
 const seoDescription = activeTopicDef
-  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 산업·기업 밸류체인 리서치 노트 모음입니다.`
-  : '뉴스와 통계의 이면을 짚는 라운드의 시선 에세이와 미국·한국 기업 밸류체인 추적 노트를 모아봅니다.';
+  ? `${activeTopicDef.label}(${activeTopicDef.description}) 관련 산업과 기업 밸류체인 리서치 노트 모음입니다.`
+  : '반도체 AI, 환율, 에너지, 소비재 산업의 밸류체인 변화와 실적 숫자의 이면을 추적하는 리서치 노트 모음입니다. 미국과 한국 상장 기업별 분석과 후속 복기 기록을 한눈에 볼 수 있습니다.';
+
+const researchJsonLdItems = feedItems
+  .filter((item) =>
+    item.kind === 'briefing'
+      ? resolveEditorialTrack(item.editorialTrack, item.sectorCode) !== 'tools_faq'
+      : item.sectorCode !== 'other',
+  )
+  .slice(0, 30)
+  .map((item) => ({
+    name: item.title,
+    path:
+      item.kind === 'column'
+        ? `/columns/${encodeURIComponent(item.slug)}`
+        : `/briefings/${encodeURIComponent(item.slug)}`,
+    description: item.kind === 'briefing' ? item.excerpt : item.summary,
+  }));
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
@@ -81,6 +101,7 @@ const collectionJsonLd = buildCollectionPageJsonLd({
     { name: '홈', path: '/' },
     { name: baseTitle, path: '/research' },
   ],
+  items: researchJsonLdItems,
 });
 
 if (editorAuth.authenticated) {
@@ -102,6 +123,7 @@ if (editorAuth.authenticated) {
   ogImage="/og/research.png"
   ogImageAlt="라운드 리서치 노트"
   initialQuery={initialQuery}
+  robotsContent={isFilteredView ? 'noindex, follow' : undefined}
   jsonLd={collectionJsonLd}
 >
   {editorAuth.authenticated && (

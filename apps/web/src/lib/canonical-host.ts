@@ -43,8 +43,8 @@ function isLocalOrPagesHost(hostname: string): boolean {
 
 /**
  * Resolves a permanent 301 redirect URL when a non-API GET/HEAD request hits
- * either the legacy `portfolio-trade.pages.dev` host or the `www.` alias of
- * the configured canonical custom domain.
+ * either the legacy `portfolio-trade.pages.dev` host, the `www.` alias of
+ * the configured canonical custom domain, or a non-root path with trailing slash(es).
  */
 export function resolveCanonicalRedirectUrl(
   requestUrl: URL,
@@ -69,8 +69,17 @@ export function resolveCanonicalRedirectUrl(
 
   const reqHost = normalizeHostname(requestUrl.hostname);
   const canonicalHost = normalizeHostname(canonical.hostname);
+  const normalizedPathname =
+    requestUrl.pathname.length > 1 && requestUrl.pathname.endsWith('/')
+      ? requestUrl.pathname.replace(/\/+$/, '') || '/'
+      : requestUrl.pathname;
+  const hasTrailingSlashRedirect = normalizedPathname !== requestUrl.pathname;
+
   if (reqHost === canonicalHost) {
-    return null;
+    if (!hasTrailingSlashRedirect) {
+      return null;
+    }
+    return `${canonical.origin}${normalizedPathname}${requestUrl.search}`;
   }
 
   const isWwwAlias = reqHost === `www.${canonicalHost}`;
@@ -79,7 +88,7 @@ export function resolveCanonicalRedirectUrl(
     return null;
   }
 
-  return `${canonical.origin}${requestUrl.pathname}${requestUrl.search}`;
+  return `${canonical.origin}${normalizedPathname}${requestUrl.search}`;
 }
 
 /**
