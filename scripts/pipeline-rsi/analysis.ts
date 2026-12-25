@@ -293,6 +293,23 @@ export function extractPipelineBottlenecks(input: {
       recommendedAction: 'npm run rsi:pipeline -- --compress-taste --apply 로 중복 선택 로그와 규칙을 압축한다.',
       targetFiles: ['AGENTS.md', 'editorial/taste-profile.json'],
     });
+  } else if (
+    tasteWiring.formattedProfileMaxChars > 0 &&
+    tasteWiring.formattedProfileChars / tasteWiring.formattedProfileMaxChars > 0.8
+  ) {
+    const pct = round2((tasteWiring.formattedProfileChars / tasteWiring.formattedProfileMaxChars) * 100);
+    items.push({
+      id: 'pipe_taste_profile_headroom_low',
+      axis: 'taste_wiring',
+      severity: 'low',
+      impactScore: 42,
+      title: '취향 프로필 프롬프트 주입 길이가 상한의 80%를 초과함',
+      metric: `프로필 ${tasteWiring.formattedProfileChars}/${tasteWiring.formattedProfileMaxChars}자 (${pct}%)`,
+      evidence: '규칙·선택 로그 추가 시 8,000자 상한을 넘어 프롬프트 뒷부분이 절단될 위험이 높다.',
+      recommendedAction:
+        '규칙 문구를 압축하거나 npm run rsi:pipeline -- --compress-taste --apply 로 오래된 선택 로그를 정리한다.',
+      targetFiles: ['editorial/taste-profile.json', 'packages/pipeline/src/ai/taste-profile.ts'],
+    });
   }
 
   if (

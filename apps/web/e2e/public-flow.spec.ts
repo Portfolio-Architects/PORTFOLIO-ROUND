@@ -800,7 +800,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
-    // Force SSR MarketPulseStrip prop to hydrate with null snapshot so mocked 4-item /api/market-pulse is deterministic regardless of local D1 cache
+    // Force SSR HomeDashboard initialMarketPulse prop to hydrate as null so mocked 4-item /api/market-pulse is deterministic regardless of local D1 cache
     await page.route('**/', async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
@@ -810,8 +810,8 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       const response = await route.fetch();
       let html = await response.text();
       html = html.replace(
-        /props="\{&quot;initialSnapshot&quot;:\[0,(?:null|\{[\s\S]*?\})\]\}"/,
-        'props="{&quot;initialSnapshot&quot;:[0,null]}"',
+        /&quot;initialMarketPulse&quot;:\[0,(?:null|\{[\s\S]*?\})\],&quot;initialSectorFlow&quot;:/,
+        '&quot;initialMarketPulse&quot;:[0,null],&quot;initialSectorFlow&quot;:',
       );
       await route.fulfill({ response, body: html });
     });
@@ -1497,6 +1497,22 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       fetchedAt: new Date().toISOString(),
       stale: false,
     };
+
+    // Force SSR initialSectorFlow to null so SignatureDonut always fetches the mocked /api/sector-flow deterministically even when local D1 has a warm cache
+    await page.route('**/', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      let html = await response.text();
+      html = html.replace(
+        /&quot;initialSectorFlow&quot;:\[0,(?:null|\{[\s\S]*?\})\],&quot;initialSectorTrend&quot;:/,
+        '&quot;initialSectorFlow&quot;:[0,null],&quot;initialSectorTrend&quot;:',
+      );
+      await route.fulfill({ response, body: html });
+    });
 
     await page.route('**/api/sector-flow', async (route) => {
       await route.fulfill({

@@ -23,6 +23,14 @@ import {
   useToolOutboundClickTracking,
   useTransientStatus,
 } from './ToolSharedUi.js';
+import { ToolQuickShareBar } from './ToolQuickShareBar.js';
+
+export interface ToolConditionShareConfig {
+  conditionUrl: string;
+  summaryText: string;
+  summaryTitle: string;
+  pngFilename: string;
+}
 
 interface ToolResultPanelProps {
   toolId: ToolId;
@@ -47,6 +55,7 @@ interface ToolResultPanelProps {
   privacySafeMetrics?: readonly ShareCardMetric[];
   optionalAmountToggleLabel?: string;
   optionalAmountHeadline?: { label: string; value: string };
+  conditionShare?: ToolConditionShareConfig;
   initialRanking: ToolRankingSnapshot;
   initialRankingsByBand?: Partial<Record<string, ToolRankingSnapshot>>;
 }
@@ -80,6 +89,7 @@ export function ToolResultPanel({
   privacySafeMetrics,
   optionalAmountToggleLabel,
   optionalAmountHeadline,
+  conditionShare,
   initialRanking,
   initialRankingsByBand,
 }: ToolResultPanelProps) {
@@ -284,10 +294,12 @@ export function ToolResultPanel({
     }
   };
 
+  const loadShareCardCanvas = () => import('../../lib/tools/share-card-canvas.js');
+
   const handleCopyText = async () => {
     if (import.meta.env.SSR && import.meta.env.PROD) return;
     try {
-      const { buildKakaoShareText } = await import('../../lib/tools/share-card-canvas.js');
+      const { buildKakaoShareText } = await loadShareCardCanvas();
       const clipboardText = buildKakaoShareText(privacySafePayload, { includeUrl: true });
       const nativeText = buildKakaoShareText(privacySafePayload, { includeUrl: false });
       const outcome = await runToolShareText({
@@ -316,7 +328,7 @@ export function ToolResultPanel({
     if ((import.meta.env.SSR && import.meta.env.PROD) || pngStatus === 'saving') return;
     setPngStatusImmediate('saving');
     try {
-      const { renderResultCardPngDataUrl } = await import('../../lib/tools/share-card-canvas.js');
+      const { renderResultCardPngDataUrl } = await loadShareCardCanvas();
       const dataUrl = await renderResultCardPngDataUrl(pngPayload);
       const outcome = await runToolShareImage({
         dataUrl,
@@ -540,8 +552,28 @@ export function ToolResultPanel({
         )}
 
         <p className="pt-0.5 text-[11.5px] text-[var(--ink-muted)]">
-          공유 링크에는 원금·금액이 포함되지 않습니다.
+          성적표 공유 링크에는 원금·금액이 포함되지 않습니다.
         </p>
+
+        {conditionShare && (
+          <ToolQuickShareBar
+            toolId={toolId}
+            conditionUrl={conditionShare.conditionUrl}
+            summaryText={conditionShare.summaryText}
+            summaryTitle={conditionShare.summaryTitle}
+            cardPayload={{
+              ...privacySafePayload,
+              headlineLabel: optionalAmountHeadline?.label ?? headlineLabel,
+              headlineValue: optionalAmountHeadline?.value ?? headlineValue,
+              metrics: shareMetrics,
+              shareUrl: conditionShare.conditionUrl,
+            }}
+            pngFilename={conditionShare.pngFilename}
+            strategyCode={strategyCode}
+            compact={true}
+            hint="현재 입력 조건 그대로 다시 열 수 있는 링크·요약·PNG 카드입니다."
+          />
+        )}
       </div>
     </aside>
   );

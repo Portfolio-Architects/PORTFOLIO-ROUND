@@ -227,6 +227,10 @@ const BRIEFING_HUB_PRESETS: BriefingHubPresetMap = {
     },
   },
   'us-stock-dependent-1m-deduction-minor-gift': {
+    'dependent-1m-check': {
+      query: 'rel=child&child_count=1&gain=180&loss=0&bracket=26.4',
+      summary: '자녀 1명 해외주식 차익 180만 원 부양가족 탈락과 예외 공제 조건으로 바로 열립니다',
+    },
     'us-stock-tax': {
       query: 'mode=reverse&limit=dependent_100m&intent=profit_cap&realized=0',
       summary: '부양가족 100만 원 한도에 맞춘 최대 매도 주수 계산 모드로 바로 열립니다',
@@ -265,12 +269,20 @@ const BRIEFING_HUB_PRESETS: BriefingHubPresetMap = {
       query: 'preset=us_dividend&monthly=50&years=15&strategy=combo_optimal',
       summary: '미국 배당성장 ETF 월 50만 원, 15년 절세 조합 조건으로 바로 열립니다',
     },
+    'us-etf-real-cost': {
+      query: 'index=us_dividend&monthly=50&years=15',
+      summary: '미국배당다우존스 ETF 4사 실부담비용과 계좌별 세후 비교 조건으로 바로 열립니다',
+    },
     'dividend-tax': {
       query: 'kr=800&us=1400&int=0&other=5400&ins=employee',
       summary: '국내 800만 원, 미국 1,400만 원 직장인 외국납부세액공제 조건으로 바로 열립니다',
     },
   },
   'korea-listed-us-etf-real-expense-ratio-comparison': {
+    'us-etf-real-cost': {
+      query: 'index=sp500&monthly=50&years=15',
+      summary: 'S&P500 5사 실부담비용률과 15년 계좌별 세후 비교 조건으로 바로 열립니다',
+    },
     'tax-saving-accounts': {
       query: 'preset=sp500&monthly=50&years=15&strategy=combo_optimal',
       summary: 'S&P500 적립 월 50만 원, 15년 절세 조합과 직투 비교로 바로 열립니다',
@@ -289,6 +301,10 @@ const BRIEFING_HUB_PRESETS: BriefingHubPresetMap = {
     },
   },
   'productive-finance-isa-vs-brokerage-isa-2027': {
+    'productive-isa': {
+      query: 'age=29&salary=5500&annual=2000&us_pct=60',
+      summary: '만 29세, 연봉 5,500만 원, 미국 ETF 60% 투트랙 배분 조건으로 바로 열립니다',
+    },
     'tax-saving-accounts': {
       query: 'preset=sp500&monthly=100&years=15&strategy=isa_only',
       summary: '월 100만 원, 중개형 ISA 3년 풍차와 직투 비교로 바로 열립니다',

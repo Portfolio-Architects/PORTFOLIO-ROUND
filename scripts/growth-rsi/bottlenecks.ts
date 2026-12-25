@@ -1,11 +1,15 @@
+import { hasRecentOutreachLog } from './dau-objective.js';
 import type {
   AdsenseMaturationAssessment,
+  DauObjectiveAssessment,
   EngineeringGuardSnapshot,
   GrowthBottleneck,
   GrowthLaggingBreakdown,
   GrowthLeadingBreakdown,
+  LowCtrCandidate,
   ProdGrowthProbeResult,
   RoadmapArticleSpec,
+  StatuteFreshnessWarning,
 } from './types.js';
 
 export interface GscMissingLiveUrl {
@@ -33,6 +37,11 @@ export function selectGrowthBottlenecks(input: {
   nextRoadmapTarget: RoadmapArticleSpec | null;
   adsenseMaturation?: AdsenseMaturationAssessment;
   gscMissingLiveUrls?: readonly GscMissingLiveUrl[];
+  dauObjective?: DauObjectiveAssessment;
+  gscQuickWinCandidates?: readonly LowCtrCandidate[];
+  unindexedLiveUrls?: readonly string[];
+  expiredStatutes?: readonly StatuteFreshnessWarning[];
+  requireWeeklyOutreachLog?: boolean;
   nowMs?: number;
 }): GrowthBottleneck[] {
   const {
@@ -43,6 +52,7 @@ export function selectGrowthBottlenecks(input: {
     nextRoadmapTarget,
     adsenseMaturation,
     gscMissingLiveUrls = [],
+    dauObjective,
   } = input;
   const nowMs = input.nowMs ?? Date.now();
   const bottlenecks: GrowthBottleneck[] = [];
@@ -99,22 +109,51 @@ export function selectGrowthBottlenecks(input: {
     });
   }
 
-  // P1: Pending editorial drafts waiting for user inline review & publish
-  if (prodProbe.draftBriefings.length > 0) {
-    const newest = prodProbe.draftBriefings[0]!;
+  // P1: Track-isolated — ONLY Engine B (industry / perspective / untagged legacy) waits on human inline review
+  const engineBDrafts = prodProbe.draftBriefings.filter((d) => d.editorialTrack !== 'tools_faq');
+  const engineADrafts = prodProbe.draftBriefings.filter((d) => d.editorialTrack === 'tools_faq');
+  if (engineBDrafts.length > 0) {
+    const newest = engineBDrafts[0]!;
     const previewPath = `/briefings/${encodeURIComponent(newest.slug)}`;
     const elapsed = formatElapsedTime(newest.updatedAt, nowMs);
     bottlenecks.push({
       id: `p1_draft_review_${newest.slug}`,
       priority: 'P1',
-      title: `검수 대기 초안 ${prodProbe.draftBriefings.length}편 (${newest.title || newest.slug})`,
+      title: `검수 대기 초안 ${engineBDrafts.length}편 (${newest.title || newest.slug})`,
       evidence: `${previewPath} · 가독 ${newest.readableCharCount}자 · ${elapsed}`,
       action: `에디터 로그인 상태에서 ${prodProbe.prodUrl}${previewPath} 미리보기·인라인 수정 후 원클릭 발행`,
       previewPath,
     });
   }
 
-  // P2: Below 20-article AdSense milestone
+  // P2: Engine A auto-publish verification queue, statute freshness expiry, or <20 milestone
+  if (engineADrafts.length > 0) {
+    const firstA = engineADrafts[0]!;
+    bottlenecks.push({
+      id: `p2_engine_a_autopublish_${firstA.slug}`,
+      priority: 'P2',
+      title: `엔진 A 자동 발행 검증 대기 ${engineADrafts.length}편 (${firstA.slug})`,
+      evidence: `tools_faq 초안 ${engineADrafts.length}편 · 가독 ${firstA.readableCharCount}자 · 공식 출처·고유성 게이트 검증 대상`,
+      action: '5중 draft-validator와 공식 출처 게이트 통과 확인 후 엔진 A 자동 발행 경로로 승격',
+      command: `npm run rsi:growth -- --validate-draft editorial/growth-reports/drafts/${firstA.slug}.json`,
+    });
+  }
+
+  const expiredStatutes = input.expiredStatutes ?? dauObjective?.expiredStatutes ?? [];
+  if (expiredStatutes.length > 0) {
+    const preview = expiredStatutes
+      .slice(0, 3)
+      .map((s) => `${s.id}(기준일 ${s.asOfDate}, ${s.ageDays}일 경과/${s.maxFreshnessDays}일 한도)`)
+      .join(', ');
+    bottlenecks.push({
+      id: 'p2_statute_freshness_expired',
+      priority: 'P2',
+      title: `세법과 공시 기준일 만료 경고 ${expiredStatutes.length}건`,
+      evidence: preview,
+      action: '1차 공식 출처에서 최신 세율과 공시 수치를 재검증하고 asOfDate 및 단위 테스트 갱신',
+    });
+  }
+
   if (leading.publishedCount < leading.targetPublishedCount) {
     if (nextRoadmapTarget) {
       bottlenecks.push({
@@ -137,17 +176,22 @@ export function selectGrowthBottlenecks(input: {
     }
   }
 
-  // P3: 20+ published articles reached, wire AdSense approval gates & stop GSC 404 bleed
+  // P3: AdSense gates, GSC 404 bleed, and weekly outreach pack execution gap
   if (leading.publishedCount >= leading.targetPublishedCount) {
     const failedGates = leading.adsenseGates.filter((g) => !g.passed);
     if (failedGates.length > 0) {
+      const onlyCoreSeoFailed =
+        failedGates.length === 1 && failedGates[0]?.id === 'core_seo_crawlers';
       bottlenecks.push({
         id: 'p3_adsense_gates_pending',
         priority: 'P3',
-        title: `20편 달성 완료 후 애드센스 심사 게이트 ${failedGates.length}건 미배선`,
+        title: onlyCoreSeoFailed
+          ? '핵심 공개 경로 SEO와 크롤러 게이트 미충족'
+          : `20편 달성 완료 후 애드센스 심사 게이트 ${failedGates.length}건 미배선`,
         evidence: failedGates.map((g) => `${g.label}(${g.detail})`).join(' | '),
-        action:
-          '운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청',
+        action: onlyCoreSeoFailed
+          ? '핵심 공개 경로 200 응답과 canonical, JSON-LD, sitemap lastmod, RSS 반영 후 재배포 검증'
+          : '운영 D1 site_texts(about.contact_email, ads.adsense_client, ads.ads_txt, ads.review_script_enabled) 반영 후 애드센스 1차 심사 신청',
       });
     }
   }
@@ -166,7 +210,20 @@ export function selectGrowthBottlenecks(input: {
     });
   }
 
-  // P4: AdSense maturation gate gaps & measured organic CTR / zero-impression optimization
+  const checkWeeklyOutreach = Boolean(input.requireWeeklyOutreachLog ?? dauObjective);
+  if (checkWeeklyOutreach && !hasRecentOutreachLog(adsenseMaturation?.state, nowMs, 7)) {
+    const daysNote = dauObjective ? ` (DAU 100 마감 D-${dauObjective.daysRemaining})` : '';
+    bottlenecks.push({
+      id: 'p3_outreach_pack_missing',
+      priority: 'P3',
+      title: '주간 바깥작업 실행 기록 미등록',
+      evidence: `최근 7일 내 기존 블로그 브리지와 주식 카페 게시 로그 0건${daysNote}`,
+      action: '주간 바깥작업 실행팩 생성 후 근무 외 시간에 게시하고 --record-maturation --share-note로 기록',
+      command: 'npm run rsi:growth -- --outreach-pack',
+    });
+  }
+
+  // P4: AdSense maturation gate gaps & DAU 100 SEO levers (quick-win 6~25, unindexed URLs, low CTR)
   if (
     leading.publishedCount >= leading.targetPublishedCount &&
     adsenseMaturation &&
@@ -187,6 +244,31 @@ export function selectGrowthBottlenecks(input: {
   }
 
   const missingUrlSet = new Set(gscMissingLiveUrls.map((item) => item.url));
+  const quickWinPages = (input.gscQuickWinCandidates ?? dauObjective?.quickWinPages ?? []).filter(
+    (c) => !missingUrlSet.has(c.url),
+  );
+  if (quickWinPages.length > 0) {
+    const topQw = quickWinPages[0]!;
+    bottlenecks.push({
+      id: 'p4_gsc_quick_win_6_25',
+      priority: 'P4',
+      title: `GSC 순위 6~25위 1페이지 전환 후보 ${quickWinPages.length}건`,
+      evidence: `${topQw.url} (노출 ${topQw.impressions}, 클릭 ${topQw.clicks}, CTR ${(topQw.ctr * 100).toFixed(2)}%, 순위 ${topQw.position})`,
+      action: '제목과 메타 설명 검색 의도 정렬, FAQ 스키마 및 계산기 내부링크 밀도 보강',
+    });
+  }
+
+  const unindexedLiveUrls = input.unindexedLiveUrls ?? dauObjective?.unindexedLiveUrls ?? [];
+  if (unindexedLiveUrls.length > 0) {
+    bottlenecks.push({
+      id: 'p4_unindexed_live_urls',
+      priority: 'P4',
+      title: `구글과 네이버 미색인 라이브 URL ${unindexedLiveUrls.length}건`,
+      evidence: unindexedLiveUrls.slice(0, 6).join(', '),
+      action: 'GSC URL 검사 색인 요청과 네이버 서치어드바이저 웹페이지 수집 요청 일괄 제출',
+    });
+  }
+
   const liveLowCtrCandidates = lagging.lowCtrCandidates.filter((c) => !missingUrlSet.has(c.url));
   if (liveLowCtrCandidates.length > 0) {
     const top = liveLowCtrCandidates[0]!;

@@ -21,6 +21,10 @@ import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import type { ToolRankingSnapshot } from '../../lib/tools/ranking-stats.js';
 import type { TaxSavingAccountsPresetInput } from '../../lib/tools/tool-deeplink-presets.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
+import {
+  buildTaxSavingAccountsConditionSummary,
+  buildTaxSavingAccountsConditionUrl,
+} from '../../lib/tools/url-state.js';
 import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
 import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
@@ -45,6 +49,7 @@ interface TaxSavingAccountsCalculatorProps {
   shareUrl?: string;
   initialSharedBenchmark?: TaxSavingAccountsScorecardShare | null;
   initialPreset?: TaxSavingAccountsPresetInput | null;
+  hasSharedCondition?: boolean;
 }
 
 export function TaxSavingAccountsCalculator({
@@ -52,6 +57,7 @@ export function TaxSavingAccountsCalculator({
   shareUrl = 'https://roundfolio.net/tools/tax-saving-accounts',
   initialSharedBenchmark = null,
   initialPreset = null,
+  hasSharedCondition = false,
 }: TaxSavingAccountsCalculatorProps = {}) {
   const activeQueryPreset = initialSharedBenchmark ? null : initialPreset;
   const initialPresetObj =
@@ -280,7 +286,10 @@ export function TaxSavingAccountsCalculator({
         />
       )}
       {presetNoticeOpen && !initialSharedBenchmark && (
-        <ToolPresetNotice onReset={handleResetLoadedPreset} />
+        <ToolPresetNotice
+          onReset={handleResetLoadedPreset}
+          label={hasSharedCondition ? '공유된 조건이 자동 입력됐습니다.' : undefined}
+        />
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}
@@ -449,7 +458,7 @@ export function TaxSavingAccountsCalculator({
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {SALARY_BRACKET_RULES[bracket].label.replace(' 원', '').replace('만~', '~')}
+                  {SALARY_BRACKET_RULES[bracket].shortLabel}
                 </button>
               );
             })}
@@ -606,6 +615,34 @@ export function TaxSavingAccountsCalculator({
           label: '직투 대비 세후 격차',
           value: formattedSignedDiffKrw,
         }}
+        conditionShare={(() => {
+          const conditionUrl = buildTaxSavingAccountsConditionUrl(shareOrigin, {
+            preset: activePreset,
+            bracket: salaryBracket,
+            monthlyMan,
+            years: horizonYears,
+            strategy: selectedStrategy,
+            withdraw: withdrawalMode,
+          });
+          return {
+            conditionUrl,
+            summaryTitle: `연금저축 ISA 비교 ${formattedSignedDiffKrw} | 라운드`,
+            summaryText: buildTaxSavingAccountsConditionSummary({
+              presetLabel: activePreset
+                ? (ACCOUNT_PRESETS.find((p) => p.id === activePreset)?.label ?? '직접 입력')
+                : '직접 입력',
+              bracketLabel: SALARY_BRACKET_RULES[salaryBracket].shortLabel,
+              monthlyMan,
+              years: horizonYears,
+              strategyLabel: ACCOUNT_STRATEGY_LABELS[selectedStrategy],
+              selectedNetKrw: selected.netAfterTaxKrw,
+              directNetKrw: directResult.netAfterTaxKrw,
+              diffKrw: selectedDiffKrw,
+              conditionUrl,
+            }),
+            pngFilename: `round-tax-saving-accounts-${monthlyMan}m-${horizonYears}y.png`,
+          };
+        })()}
         initialRanking={fallbackRankingsByBand[salaryBracket]}
         initialRankingsByBand={fallbackRankingsByBand}
       />

@@ -3,9 +3,12 @@ import { resolveSectors, resolveSiteTexts } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BriefingNotFoundView from '../components/BriefingNotFoundView.astro';
 import {
+  DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
+  PRODUCTIVE_ISA_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
+  US_ETF_REAL_COST_CARD_META,
   US_STOCK_TAX_CARD_META,
 } from '../data/tools/tool-card-meta.js';
 import {
@@ -51,6 +54,15 @@ try {
   // Keep graceful static defaults on 404 fallback
 }
 
+const recoveryCalculators = [
+  { href: '/tools/us-etf-real-cost', title: US_ETF_REAL_COST_CARD_META.title, subtitle: US_ETF_REAL_COST_CARD_META.subtitle, cta: '비교하기' },
+  { href: '/tools/productive-isa', title: PRODUCTIVE_ISA_CARD_META.title, subtitle: PRODUCTIVE_ISA_CARD_META.subtitle, cta: '비교하기' },
+  { href: '/tools/dependent-1m-check', title: DEPENDENT_1M_CHECK_CARD_META.title, subtitle: DEPENDENT_1M_CHECK_CARD_META.subtitle, cta: '판정하기' },
+  { href: '/tools/us-stock-tax', title: US_STOCK_TAX_CARD_META.title, subtitle: US_STOCK_TAX_CARD_META.subtitle, cta: '계산하기' },
+  { href: '/tools/tax-saving-accounts', title: TAX_SAVING_ACCOUNTS_CARD_META.title, subtitle: TAX_SAVING_ACCOUNTS_CARD_META.subtitle, cta: '비교하기' },
+  { href: '/tools/dividend-tax', title: DIVIDEND_TAX_CARD_META.title, subtitle: DIVIDEND_TAX_CARD_META.subtitle, cta: '계산하기' },
+] as const;
+
 Astro.response.status = 404;
 setNoStoreHeaders(Astro.response.headers);
 Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -73,49 +85,33 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
     maxWidthClass="max-w-[960px]"
   >
     <section aria-label="주요 서비스 바로가기" class="border-t border-[var(--border-ink)] pt-7">
-      <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
-        투자 계산기와 시뮬레이션
-      </h2>
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+          투자 계산기와 시뮬레이션
+        </h2>
+        <a
+          href="/tools/scenarios"
+          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        >
+          상황별 세금 시나리오
+        </a>
+      </div>
       <ul class="mt-4 round-hairline-grid-3">
-        <li class="round-hairline-cell">
-          <a href="/tools/us-stock-tax" class="group block px-2 py-4.5 sm:p-5">
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-                {US_STOCK_TAX_CARD_META.title}
-              </span>
-              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
-            </div>
-            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              {US_STOCK_TAX_CARD_META.subtitle}
-            </p>
-          </a>
-        </li>
-        <li class="round-hairline-cell">
-          <a href="/tools/tax-saving-accounts" class="group block px-2 py-4.5 sm:p-5">
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-                {TAX_SAVING_ACCOUNTS_CARD_META.title}
-              </span>
-              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
-            </div>
-            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              {TAX_SAVING_ACCOUNTS_CARD_META.subtitle}
-            </p>
-          </a>
-        </li>
-        <li class="round-hairline-cell">
-          <a href="/tools/dividend-tax" class="group block px-2 py-4.5 sm:p-5">
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-                {DIVIDEND_TAX_CARD_META.title}
-              </span>
-              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
-            </div>
-            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              {DIVIDEND_TAX_CARD_META.subtitle}
-            </p>
-          </a>
-        </li>
+        {recoveryCalculators.map((tool) => (
+          <li class="round-hairline-cell">
+            <a href={tool.href} class="group block px-2 py-4.5 sm:p-5">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="font-editorial-serif text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
+                  {tool.title}
+                </span>
+                <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{tool.cta}</span>
+              </div>
+              <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                {tool.subtitle}
+              </p>
+            </a>
+          </li>
+        ))}
       </ul>
       <div class="border-b border-[var(--border-hairline)]">
         <a

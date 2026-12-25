@@ -125,10 +125,8 @@ export function SectorStatButtonCell({
       }}
       onFocus={onFocus}
       onBlur={onBlur}
-      className={`group relative flex w-full cursor-pointer text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${flexDirClass} ${cellLayoutClass} ${
-        isActive
-          ? 'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-[var(--brand-coral)]'
-          : 'hover:before:pointer-events-none hover:before:absolute hover:before:inset-x-0 hover:before:top-0 hover:before:h-[2px] hover:before:bg-[var(--border-ink)]'
+      className={`group relative flex w-full cursor-pointer text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[2px] ${flexDirClass} ${cellLayoutClass} ${
+        isActive ? 'before:bg-[var(--brand-coral)]' : 'before:bg-transparent hover:before:bg-[var(--border-ink)]'
       }`}
     >
       <span className="shrink-0 text-[11px] font-semibold leading-[1.35] text-[var(--ink-muted)]">

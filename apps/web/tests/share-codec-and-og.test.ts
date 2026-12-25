@@ -18,6 +18,7 @@ import {
   resolveOpenGraphMeta,
   resolveResearchSectorOgImage,
   resolveToolGradeOgImage,
+  resolveToolOgImage,
 } from '../src/lib/share/og-meta.js';
 import {
   buildBriefingShareUrl,
@@ -69,13 +70,27 @@ describe('Static OG PNG asset integrity (45 pre-rendered 1200x630 PNGs)', () => 
     }
   });
 
-  it('maps every SECTOR_FLOW_SPECS ETF ticker to an existing static OG asset', () => {
+  it('maps every SECTOR_FLOW_SPECS ETF ticker and all 6 calculators + scenarios to existing static OG assets', () => {
     for (const spec of SECTOR_FLOW_SPECS) {
       const ogPath = resolveHomeSectorOgImage(spec.ticker);
       expect(ALL_STATIC_OG_ASSET_PATHS).toContain(ogPath);
     }
     expect(resolveHomeSectorOgImage('UNKNOWN')).toBe('/og/home.png');
     expect(resolveHomeSectorOgImage(null)).toBe('/og/home.png');
+
+    for (const [tool, expected] of [
+      ['/tools/us-stock-tax', '/og/tools-us-stock-tax.png'],
+      ['/tools/tax-saving-accounts', '/og/tools-tax-saving-accounts.png'],
+      ['/tools/dividend-tax', '/og/tools-dividend-tax.png'],
+      ['/tools/us-etf-real-cost', '/og/tools.png'],
+      ['/tools/productive-isa', '/og/tools.png'],
+      ['/tools/dependent-1m-check', '/og/tools.png'],
+      ['/tools/scenarios', '/og/tools.png'],
+    ] as const) {
+      const resolved = resolveToolOgImage(tool);
+      expect(resolved, tool).toBe(expected);
+      expect(ALL_STATIC_OG_ASSET_PATHS, tool).toContain(resolved);
+    }
   });
 });
 

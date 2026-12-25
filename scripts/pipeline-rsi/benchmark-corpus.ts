@@ -335,6 +335,34 @@ export const EDITORIAL_STYLE_PROBE_CORPUS: readonly EditorialStyleProbeCase[] = 
     },
   },
   {
+    id: 'viol-formulaic-summary-comparison-tail',
+    expectViolation: true,
+    expectedRuleId: 'formulaic_summary_tail',
+    input: {
+      title: '2026 미국주식 양도세 매도 마감, 12월 30일 오전 지나면 내년 세금',
+      summary: '정규장과 애프터마켓 마감 시각과 분할 익절 세액 차이를 숫자로 비교했다.',
+    },
+  },
+  {
+    id: 'viol-self-ref-link-opener',
+    expectViolation: true,
+    expectedRuleId: 'self_ref_opener',
+    input: {
+      title: '파운드리 점유율 74% TSMC, EUV 독점 ASML, 삼성전자는 어디로?',
+      surfaceNews:
+        '[빅테크 AI 설비투자 노트](/briefings/big-tech-ai-capex)에서 보듯 빅테크 4사가 칩 설계 경쟁을 벌이고 있다.',
+    },
+  },
+  {
+    id: 'viol-self-ref-date-opener',
+    expectViolation: true,
+    expectedRuleId: 'self_ref_opener',
+    input: {
+      title: '미국 변압기 납기 4년 대기, HD현대일렉트릭과 GE 버노바 수주 차이는?',
+      hiddenMechanism: '12월 5일 글에서 짚은 북미 초고압 변압기 납기 지연이 2030년까지 이어지고 있다.',
+    },
+  },
+  {
     id: 'clean-range-tilde-and-question',
     expectViolation: false,
     input: {
@@ -345,6 +373,17 @@ export const EDITORIAL_STYLE_PROBE_CORPUS: readonly EditorialStyleProbeCase[] = 
       counterScenario: '데이터센터 착공 일정이 미뤄지면 신규 수주가 둔화될 수 있다.',
       biasQuestions: ['실제 출하량이 수주 잔고를 따라오는지?'],
       checkpointCandidates: ['미국향 초고압 변압기 수주 잔고가 유지되는지'],
+    },
+  },
+  {
+    id: 'clean-engine-a-ratio-and-ticker',
+    expectViolation: false,
+    input: {
+      title: "S&P 500's 4.5:5.5 비중과 KRX:005930 배당 비교",
+      summary: '2026년 기준 국내상장 미국 ETF 실부담비용률과 계좌별 세후 수익 차이를 계산했다.',
+      subheadings: ['4.5:5.5 배분과 NYSE:TM ADR 기준', '계좌별 15년 세후 수령액 비교'],
+      bodyPlainText:
+        '국내상장 미국 ETF는 총보수 외에 기타비용과 매매중개수수료가 붙는다. 같은 지수를 추종해도 계좌 유형에 따라 15년 뒤 세후 수령액이 달라진다.',
     },
   },
 ];

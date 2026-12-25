@@ -277,17 +277,23 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(researchFooterIdx).toBeLessThan(lifeFooterIdx);
 
     const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
-    expect(homePage).toContain("const homeSeoTitle = '미국 섹터 자금 흐름과 종목 밸류체인 리서치';");
+    expect(homePage).toContain("const homeSeoTitle = '주식 절세 계산기와 미국 섹터 리서치';");
     expect(homePage).not.toContain('slot="masthead-metrics"');
     const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
     const quickScenariosIdx = homePage.indexOf('data-testid="home-quick-scenarios"');
+    const researchSectionIdx = homePage.indexOf('data-testid="home-research-section"');
     const dashboardIdx = homePage.indexOf('<HomeDashboard');
     const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
     expect(toolsSectionIdx).toBeGreaterThan(-1);
     expect(quickScenariosIdx).toBeGreaterThan(toolsSectionIdx);
-    expect(dashboardIdx).toBeGreaterThan(quickScenariosIdx);
+    expect(researchSectionIdx).toBeGreaterThan(quickScenariosIdx);
+    expect(dashboardIdx).toBeGreaterThan(researchSectionIdx);
     expect(homePage).toContain('initialMarketPulse={initialMarketPulse}');
     expect(lifeSectionIdx).toBeGreaterThan(dashboardIdx);
+    expect(homePage).toContain('/tools/us-etf-real-cost');
+    expect(homePage).toContain('/tools/productive-isa');
+    expect(homePage).toContain('/tools/dependent-1m-check');
+    expect(homePage).toContain('/tools/scenarios');
 
     const homeDashboard = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
     const pulseIdx = homeDashboard.indexOf('<MarketPulseStrip');

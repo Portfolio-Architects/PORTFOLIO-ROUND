@@ -5,8 +5,47 @@ export type GrowthBatch = 'Batch 1' | 'Batch 2' | 'Batch 3';
 export type RoadmapPrimaryHub =
   | '/tools/us-stock-tax'
   | '/tools/tax-saving-accounts'
+  | '/tools/dividend-tax'
+  | '/tools/us-etf-real-cost'
+  | '/tools/productive-isa'
+  | '/tools/dependent-1m-check'
+  | '/tools/scenarios'
   | '/investor-life'
   | '/research';
+
+export type EditorialTrack = 'industry' | 'perspective' | 'tools_faq';
+
+export type GrowthExpansionCategory =
+  | 'calculator'
+  | 'scenario_cluster'
+  | 'seasonal_keyword'
+  | 'statute_freshness';
+
+export type GrowthExpansionWave = 'Q1_WAVE_1' | 'Q1_WAVE_2' | 'ONGOING';
+
+export interface GrowthExpansionBacklogItem {
+  id: string;
+  wave: GrowthExpansionWave;
+  category: GrowthExpansionCategory;
+  title: string;
+  targetPath: string;
+  primaryHub: RoadmapPrimaryHub;
+  keywords: readonly string[];
+  asOfDate: string;
+  maxFreshnessDays: number;
+  officialSource: string;
+  seasonalWindow?: string;
+}
+
+export interface StatuteFreshnessWarning {
+  id: string;
+  title: string;
+  targetPath: string;
+  asOfDate: string;
+  ageDays: number;
+  maxFreshnessDays: number;
+  officialSource: string;
+}
 
 export interface RoadmapArticleSpec {
   rank: number;
@@ -48,6 +87,7 @@ export interface DraftBriefingSummary {
   sectorCode: string;
   readableCharCount: number;
   updatedAt: string;
+  editorialTrack?: EditorialTrack;
 }
 
 export interface ProdGrowthProbeResult {
@@ -175,6 +215,11 @@ export interface GrowthHistoryEntry {
   ga4KoreaUsers: number | null;
   topBottleneckId: string | null;
   topBottleneckPriority: GrowthBottleneckPriority | null;
+  dau7dAvg?: number | null;
+  naverSearchSessions?: number | null;
+  outreachSessions?: number | null;
+  toolInteractionEvents?: number | null;
+  shareEvents?: number | null;
 }
 
 export interface GrowthReportDelta {
@@ -201,6 +246,8 @@ export interface AdsenseMaturationState {
   gscSubmittedBatches: string[];
   naverSubmittedAt: string | null;
   naturalShareLogs: string[];
+  outreachPackLogs?: string[];
+  reviewWindowDeferredReason?: string;
   trustAudit: AdsenseMaturationTrustAudit;
 }
 
@@ -225,6 +272,67 @@ export interface AdsenseMaturationAssessment {
   state: AdsenseMaturationState;
 }
 
+export type DauMilestoneStatus = 'achieved' | 'active' | 'missed' | 'upcoming' | 'unavailable';
+
+export interface DauMilestoneItem {
+  id: 'dau_10' | 'dau_30' | 'dau_60' | 'dau_100';
+  label: string;
+  targetDau: number;
+  targetDate: string;
+  status: DauMilestoneStatus;
+  gap: number | null;
+}
+
+export interface DauChannelAttribution {
+  googleSearch: {
+    impressions: number | null;
+    clicks: number | null;
+    ctr: number | null;
+    pageOneUrls: number | null;
+    strikingDistanceUrls: number | null;
+  };
+  naverSearch: {
+    sessions: number | null;
+    activeUsers: number | null;
+    engagedSessions: number | null;
+    pcSessions: number | null;
+    mobileSessions: number | null;
+  };
+  externalOutreach: {
+    bridgeBlogSessions: number | null;
+    stockCafeSessions: number | null;
+    otherExternalSessions: number | null;
+    totalSessions: number | null;
+    totalEngagedSessions: number | null;
+    loggedPacksCount: number;
+    loggedSharesCount: number;
+  };
+  toolAndShare: {
+    toolEvents: number | null;
+    shareEvents: number | null;
+    totalCustomEvents: number | null;
+    liveHubCount: number;
+    targetHubCount: number;
+  };
+}
+
+export interface DauObjectiveAssessment {
+  targetDau: number;
+  deadlineDate: string;
+  asOfDate: string;
+  daysRemaining: number;
+  currentKoreaHuman7dAvgDau: number | null;
+  progressPct: number;
+  gapToTarget: number | null;
+  status: 'achieved' | 'in_progress' | 'unavailable';
+  milestones: DauMilestoneItem[];
+  currentMilestone: DauMilestoneItem;
+  channels: DauChannelAttribution;
+  quickWinPages: LowCtrCandidate[];
+  unindexedLiveUrls: string[];
+  expiredStatutes: StatuteFreshnessWarning[];
+}
+
 export interface GrowthReport {
   schemaVersion: 1;
   generatedAt: string;
@@ -238,6 +346,7 @@ export interface GrowthReport {
   };
   leading: GrowthLeadingBreakdown;
   lagging: GrowthLaggingBreakdown;
+  dauObjective?: DauObjectiveAssessment;
   engineeringGuard: EngineeringGuardSnapshot;
   prodProbe: ProdGrowthProbeResult;
   adsenseMaturation: AdsenseMaturationAssessment;
@@ -245,6 +354,79 @@ export interface GrowthReport {
   nextAction: GrowthBottleneck | null;
   nextRoadmapTarget: RoadmapArticleSpec | null;
   deltaFromPrevious: GrowthReportDelta | null;
+}
+
+export interface OutreachComplianceItem {
+  id: string;
+  label: string;
+  detail: string;
+  required: true;
+}
+
+export interface BridgeBlogDraft {
+  id: string;
+  slug: string;
+  hubPath: RoadmapPrimaryHub;
+  title: string;
+  targetKeywords: readonly string[];
+  asOfDate: string;
+  officialSource: string;
+  utmUrl: string;
+  ctaLabel: string;
+  bodyMarkdown: string;
+}
+
+export interface StockCafeTrackAPack {
+  title: string;
+  targetQuestions: readonly string[];
+  presetSummary: string;
+  utmUrl: string;
+  bodyMarkdown: string;
+}
+
+export interface StockCafeTrackBPack {
+  title: string;
+  targetQuestions: readonly string[];
+  searchKeywords: readonly string[];
+  bodyMarkdown: string;
+}
+
+export interface StockCafeTopicPack {
+  id: string;
+  slug: string;
+  topicLabel: string;
+  hubPath: RoadmapPrimaryHub;
+  asOfDate: string;
+  officialSource: string;
+  trackALinkAllowed: StockCafeTrackAPack;
+  trackBNoLink: StockCafeTrackBPack;
+}
+
+export interface OutreachFeedbackLoopPlan {
+  recordMaturationCommands: readonly string[];
+  ga4CheckCommands: readonly string[];
+  metricsToReview: readonly string[];
+  nextWeekOptimizationRule: string;
+}
+
+export interface WeeklyOutreachPack {
+  schemaVersion: 1;
+  weekNumber: number;
+  weekCode: string;
+  generatedDate: string;
+  prodUrl: string;
+  targetDeadline: string;
+  northStarTargetDau: number;
+  complianceChecklist: readonly OutreachComplianceItem[];
+  excludedChannels: readonly string[];
+  bridgeBlogDrafts: readonly BridgeBlogDraft[];
+  stockCafePacks: readonly StockCafeTopicPack[];
+  feedbackLoop: OutreachFeedbackLoopPlan;
+}
+
+export interface OutreachPackValidationResult {
+  ok: boolean;
+  errors: string[];
 }
 
 export interface DraftValidationIssue {

@@ -204,6 +204,11 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       lines.push(
         `South Korea: Users ${kr.overview.activeUsers} | Sessions ${kr.overview.sessions} | Pageviews ${kr.overview.screenPageViews} | Engaged ${kr.overview.engagedSessions} (${formatPct(kr.overview.engagementRate)}) | Avg Engagement ${kr.avgEngagementPerSessionSec}s/sess | Avg Duration ${kr.overview.averageSessionDurationSec}s`,
       );
+      if (typeof s.koreaHuman7dAvgDau === 'number' && Number.isFinite(s.koreaHuman7dAvgDau)) {
+        lines.push(
+          `South Korea 7d Human DAU: ${s.koreaHuman7dAvgDau}/day (bot-filtered, ${s.koreaDaily?.length ?? 0} daily rows)`,
+        );
+      }
       const botEngagedNote =
         tq.suspectedBotEngagedSessions > 0
           ? ` (excl. ${tq.suspectedBotEngagedSessions} bot)`
@@ -222,6 +227,19 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       lines.push(
         `Traffic Quality: Suspected Bot ${tq.suspectedBotSessions}/${tq.totalSessions} (${formatPct(tq.suspectedBotShare)}${botEngagedTqNote}) | Human-Likely ${tq.humanLikelySessions} sessions (Engaged ${formatPct(tq.humanLikelyEngagedRate)})`,
       );
+
+      if (s.naverSearchBreakdown) {
+        const nb = s.naverSearchBreakdown;
+        lines.push(
+          `Naver Search: ${nb.sessions} sessions (${nb.activeUsers} users, ${nb.engagedSessions} engaged) | PC ${nb.pcSearch.sessions} / Mobile ${nb.mobileSearch.sessions} | Organic Source ${nb.sourceOrganic.sessions}`,
+        );
+      }
+      if (s.outreachBreakdown) {
+        const ob = s.outreachBreakdown;
+        lines.push(
+          `External Outreach: Total ${ob.total.sessions} sessions (${ob.total.engagedSessions} engaged) | bridge_blog ${ob.bridge_blog.sessions} | stock_cafe ${ob.stock_cafe.sessions} | other_external ${ob.other_external.sessions}`,
+        );
+      }
 
       if (kr.topPages.length > 0) {
         lines.push('Top Pages (South Korea):');
@@ -284,6 +302,11 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
             `  - [${ref.referrerType}] ${ref.pageReferrer} -> ${ref.landingPage}: ${ref.sessions} sessions, ${ref.activeUsers} users, ${ref.engagedSessions} engaged, ${ref.userEngagementDurationSec}s`,
           );
         }
+      }
+      if (s.toolInteractionEvents || s.shareEvents) {
+        lines.push(
+          `Tool & Share Summary: Tool Events ${s.toolInteractionEvents?.totalEvents ?? 0} (${s.toolInteractionEvents?.totalUsers ?? 0} users) | Share Events ${s.shareEvents?.totalEvents ?? 0} (${s.shareEvents?.totalUsers ?? 0} users)`,
+        );
       }
       if (s.roundCustomEvents.length > 0) {
         lines.push('Round Custom Events:');

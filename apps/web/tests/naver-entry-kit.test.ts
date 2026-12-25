@@ -88,6 +88,63 @@ describe('에디터 네이버 2분 컷 요약+카드 패키지 생성기', () =>
     expect(taxKit.bodyText).toContain('연금저축 ISA 비교 계산기');
   });
 
+  it('Q1 신규 계산기 3종과 시나리오 허브를 정확히 추천하고 단일 링크와 태그를 생성한다', () => {
+    expect(
+      detectSuggestedNaverLinkTarget(
+        '자녀 해외주식 수익 150만 원, 양도세는 0원인데 연말정산은 탈락?',
+        '부양가족 100만 원 기준과 예외 공제',
+        '',
+      ),
+    ).toBe('dependent-1m-check');
+
+    expect(
+      detectSuggestedNaverLinkTarget(
+        '총보수 0.0047%인데 실부담은 20배? 국내상장 미국 ETF 비용 비교',
+        'S&P500 나스닥100 실부담비용률 비교',
+        '',
+      ),
+    ).toBe('us-etf-real-cost');
+
+    expect(
+      detectSuggestedNaverLinkTarget(
+        '2027년 생산적금융 ISA 전액 비과세, 기존 중개형과 둘 다 열까',
+        '청년형 ISA 소득공제와 중복 보유 조건',
+        '',
+      ),
+    ).toBe('productive-isa');
+
+    expect(
+      detectSuggestedNaverLinkTarget(
+        '수익 구간별 세금 계산 시나리오 모음',
+        '상황별 세금 시나리오 비교',
+        '',
+      ),
+    ).toBe('scenarios');
+
+    const etfKit = buildNaverEntryKit({
+      slug: 'korea-listed-us-etf-real-expense-ratio-comparison',
+      title: '총보수 0.0047%인데 실부담은 20배? 국내상장 미국 ETF 비용 비교',
+      summary: '금융투자협회 실부담비용률과 15년 세후 비교',
+      bodyMarkdown: '## 실부담비용률 비교\n\n==**표면 총보수보다 실부담비용률과 절세계좌 선택이 15년 세후 수익률을 더 크게 가른다.**==',
+      linkTarget: 'us-etf-real-cost',
+    });
+    expect(etfKit.suggestedLinkTarget).toBe('us-etf-real-cost');
+    expect(etfKit.linkUrl).toBe('https://roundfolio.net/tools/us-etf-real-cost');
+    expect(etfKit.urlCount).toBe(1);
+    expect(etfKit.hasRawMarkdown).toBe(false);
+    expect(etfKit.tags).toContain('미국ETF실부담비용');
+
+    const scenarioKit = buildNaverEntryKit({
+      slug: 'scenarios',
+      title: '해외주식 수익 구간별 세금 계산 시나리오',
+      summary: '수익 500만 원부터 3,000만 원까지 세금 경계선을 미리 계산했다.',
+      linkTarget: 'scenarios',
+    });
+    expect(scenarioKit.linkUrl).toBe('https://roundfolio.net/tools/scenarios');
+    expect(scenarioKit.bodyText).toContain('상황별 투자 세금 계산 시나리오');
+    expect(scenarioKit.urlCount).toBe(1);
+  });
+
   it('장식 기호를 제거한 비복붙 제목을 만들고 빈 입력에도 안전하게 동작한다', () => {
     expect(buildNonDuplicateNaverTitle('엔화 820원 — 여행주·현대차: 비교')).not.toMatch(
       /[—–·•:'‘’]/,

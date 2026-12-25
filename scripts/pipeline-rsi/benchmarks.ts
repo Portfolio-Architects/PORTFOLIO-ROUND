@@ -1,4 +1,9 @@
-import type { AiBriefingOutput } from '@second-order/shared';
+import {
+  BriefingDraftPayloadSchema,
+  IngestEditorialDraftRequestSchema,
+  resolveEditorialTrack,
+  type AiBriefingOutput,
+} from '@second-order/shared';
 import {
   auditEditorialStyle,
   sanitizeEditorialTitle,
@@ -371,6 +376,67 @@ export async function runGoldenBenchmarkEvaluation(
     sap?.tvSymbol === 'NYSE:SAP' &&
     semco?.tvSymbol === 'KRX:009150';
 
+  const dualEngineBLockPassed = (() => {
+    const passingDrafts = summary.verifiedDrafts;
+    if (passingDrafts.length === 0) return false;
+    const allEngineBSafe = passingDrafts.every(
+      (d) => !d.autoPublish && (d.editorialTrack === undefined || d.editorialTrack !== ('tools_faq' as unknown)),
+    );
+    const sampleDraft = passingDrafts[0]!;
+    const rejectToolsFaq = !BriefingDraftPayloadSchema.safeParse({
+      ...sampleDraft,
+      editorialTrack: 'tools_faq',
+    }).success;
+    const rejectAutoPublish = !BriefingDraftPayloadSchema.safeParse({
+      ...sampleDraft,
+      autoPublish: true,
+    }).success;
+    const perspectivePreserved = resolveEditorialTrack('perspective', 'other') === 'perspective';
+    const industryDefaulted = resolveEditorialTrack(null, 'semiconductor_ai') === 'industry';
+    return (
+      allEngineBSafe &&
+      rejectToolsFaq &&
+      rejectAutoPublish &&
+      perspectivePreserved &&
+      industryDefaulted
+    );
+  })();
+
+  const dualEngineASchemaPassed = (() => {
+    const validBody = '가'.repeat(600);
+    const validEngineA = IngestEditorialDraftRequestSchema.safeParse({
+      slug: 'engine-a-probe-2026',
+      title: '2026년 해외주식 양도세 계산 기준 비교',
+      bodyMarkdown: validBody,
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      autoPublish: true,
+      asOfDate: '2026-12-25',
+      canonicalKey: 'engine-a-probe-2026',
+      officialSources: [
+        { name: '국세청 안내', url: 'https://www.nts.go.kr/', asOf: '2026-12-25' },
+      ],
+    }).success;
+    const badAsOfRejected = !IngestEditorialDraftRequestSchema.safeParse({
+      slug: 'engine-a-bad-date',
+      title: '2026년 해외주식 양도세 계산 기준 비교',
+      bodyMarkdown: validBody,
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      autoPublish: true,
+      asOfDate: '2026/12/25',
+    }).success;
+    const badSourceUrlRejected = !IngestEditorialDraftRequestSchema.safeParse({
+      slug: 'engine-a-bad-source',
+      title: '2026년 해외주식 양도세 계산 기준 비교',
+      bodyMarkdown: validBody,
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      officialSources: [{ name: '잘못된 출처', url: 'javascript:alert(1)' }],
+    }).success;
+    return validEngineA && badAsOfRejected && badSourceUrlRejected;
+  })();
+
   const extraChecks = [
     { id: 'adv-numeric-hallucination', ok: numericHallucinationBlocked },
     { id: 'adv-numeric-sign-flip', ok: numericSignFlipBlocked },
@@ -378,6 +444,8 @@ export async function runGoldenBenchmarkEvaluation(
     { id: 'adv-table-substring-hijack', ok: tableSubstringHijackBlocked },
     { id: 'adv-adr-first-resolution', ok: adrFirstResolutionPassed },
     { id: 'adv-strict-style-gate', ok: strictStyleGateBlockedBadDraft },
+    { id: 'adv-dual-engine-b-lock', ok: dualEngineBLockPassed },
+    { id: 'adv-dual-engine-a-schema', ok: dualEngineASchemaPassed },
   ];
   for (const chk of extraChecks) {
     if (!chk.ok) failedCaseIds.push(chk.id);

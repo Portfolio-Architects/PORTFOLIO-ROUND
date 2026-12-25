@@ -11,6 +11,7 @@ export const SALARY_BRACKET_RULES: Record<
   SalaryBracket,
   {
     label: string;
+    shortLabel: string;
     pensionCreditRate: number;
     isaTaxFreeLimitKrw: number;
     isaTypeLabel: string;
@@ -18,18 +19,21 @@ export const SALARY_BRACKET_RULES: Record<
 > = {
   under_50m: {
     label: '5,000만 원 이하',
+    shortLabel: '5,000만 이하',
     pensionCreditRate: 0.165,
     isaTaxFreeLimitKrw: 4_000_000,
     isaTypeLabel: '서민형 (400만 비과세)',
   },
   band_50m_55m: {
     label: '5,000만~5,500만 원',
+    shortLabel: '5,000~5,500만',
     pensionCreditRate: 0.165,
     isaTaxFreeLimitKrw: 2_000_000,
     isaTypeLabel: '일반형 (200만 비과세)',
   },
   over_55m: {
     label: '5,500만 원 초과',
+    shortLabel: '5,500만 초과',
     pensionCreditRate: 0.132,
     isaTaxFreeLimitKrw: 2_000_000,
     isaTypeLabel: '일반형 (200만 비과세)',
@@ -109,6 +113,8 @@ export interface TaxSavingAccountsInput {
   reinvestTaxCredit: boolean;
   enableIsaToPensionTransfer: boolean;
   selectedStrategy: AccountStrategyCode;
+  /** Optional annual ETF real expense ratio (%) deducted monthly without 0.1% rounding */
+  annualFeeRatePct?: number;
 }
 
 export interface StrategyYearPoint {
@@ -225,7 +231,12 @@ function simulateSingleStrategy(
   input: TaxSavingAccountsInput,
 ): StrategySimulationResult {
   const bracketRule = SALARY_BRACKET_RULES[input.salaryBracket];
-  const monthlyPriceRate = Math.pow(1 + input.annualPriceReturnPct / 100, 1 / 12) - 1;
+  const monthlyFeeRate =
+    typeof input.annualFeeRatePct === 'number' && input.annualFeeRatePct > 0
+      ? input.annualFeeRatePct / 100 / 12
+      : 0;
+  const monthlyPriceRate =
+    Math.pow(1 + input.annualPriceReturnPct / 100, 1 / 12) - 1 - monthlyFeeRate;
   const monthlyDivRate = input.annualDividendYieldPct / 100 / 12;
 
   const direct: DirectBucket = { value: 0, costBasis: 0, usDividendTaxPaid: 0 };
@@ -523,6 +534,9 @@ export function simulateTaxSavingAccounts(
     reinvestTaxCredit: Boolean(safeRaw.reinvestTaxCredit),
     enableIsaToPensionTransfer: Boolean(safeRaw.enableIsaToPensionTransfer),
     selectedStrategy,
+    ...(typeof safeRaw.annualFeeRatePct === 'number' && Number.isFinite(safeRaw.annualFeeRatePct)
+      ? { annualFeeRatePct: clampNumber(safeRaw.annualFeeRatePct, 0, 3, 0) }
+      : {}),
   };
 
   const codes: readonly AccountStrategyCode[] = [

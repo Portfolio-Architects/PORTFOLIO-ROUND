@@ -7,8 +7,15 @@ import {
   type BriefingBridgeTargetType,
 } from './analytics-events.js';
 import { copyTextToClipboard } from './clipboard.js';
-import type { BriefingCardCompanyItem } from './share/briefing-card-canvas.js';
-import type { ShareActionOutcome } from './share/web-share.js';
+import {
+  renderBriefingSummaryCardPngDataUrl,
+  type BriefingCardCompanyItem,
+} from './share/briefing-card-canvas.js';
+import {
+  shareImageOrDownload,
+  shareTextOrCopy,
+  type ShareActionOutcome,
+} from './share/web-share.js';
 import { prefetchStockChart } from './stock-chart-client-cache.js';
 import { initUsdKrwTooltips } from './usd-krw-converter.js';
 
@@ -172,7 +179,6 @@ export function initCopyLinkButtons(): void {
       const title = shareTitle || document.title || '라운드 리서치';
       let outcome: ShareActionOutcome;
       try {
-        const { shareTextOrCopy } = await import('./share/web-share.js');
         outcome = await shareTextOrCopy({ title, text: title, url, clipboardText, fallbackMethod: 'copy_link' });
       } catch {
         outcome = (await copyTextToClipboard(clipboardText)) ? 'copy_link' : 'failed';
@@ -563,10 +569,6 @@ export function initBriefingShareBar(): void {
       };
       setBtns('카드 생성 중', true);
       try {
-        const [{ renderBriefingSummaryCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
-          import('./share/briefing-card-canvas.js'),
-          import('./share/web-share.js'),
-        ]);
         const dataUrl = await renderBriefingSummaryCardPngDataUrl(data);
         const safeSlug = data.slug.replace(/[^a-z0-9-_]/gi, '').slice(0, 48) || 'note';
         const outcome = await shareImageOrDownload({
@@ -608,7 +610,6 @@ export function initBriefingShareBar(): void {
     linkBtn.addEventListener('click', async () => {
       if (import.meta.env.SSR && import.meta.env.PROD) return;
       try {
-        const { shareTextOrCopy } = await import('./share/web-share.js');
         const outcome = await shareTextOrCopy({
           title: data.title,
           text: `${data.title} · 라운드 리서치`,

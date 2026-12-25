@@ -317,34 +317,28 @@ export function HomeDashboard({
         aria-label="섹터 보드 보기 전환"
         className="mb-4 grid grid-cols-2 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface-recessed)] p-0.5 lg:hidden"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileBoardTab === 'bubble'}
-          data-board-tab="bubble"
-          onClick={() => setMobileBoardTab('bubble')}
-          className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
-            mobileBoardTab === 'bubble'
-              ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
-              : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-          }`}
-        >
-          버블 맵
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileBoardTab === 'trend'}
-          data-board-tab="trend"
-          onClick={() => setMobileBoardTab('trend')}
-          className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
-            mobileBoardTab === 'trend'
-              ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
-              : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-          }`}
-        >
-          9섹터 추세선
-        </button>
+        {(
+          [
+            ['bubble', '버블 맵'],
+            ['trend', '9섹터 추세선'],
+          ] as const
+        ).map(([tabId, label]) => (
+          <button
+            key={tabId}
+            type="button"
+            role="tab"
+            aria-selected={mobileBoardTab === tabId}
+            data-board-tab={tabId}
+            onClick={() => setMobileBoardTab(tabId)}
+            className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
+              mobileBoardTab === tabId
+                ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
+                : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Top 2-Column Market Board: Left Round Bubble Map (42%) | Right 9-Sector Rotation Line Chart (58%) */}

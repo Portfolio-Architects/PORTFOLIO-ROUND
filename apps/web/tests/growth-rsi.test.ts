@@ -488,6 +488,17 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     </urlset>`;
     expect(hasStaticLastmodInSitemap(missingDividendXml)).toBe(false);
 
+    const missingQ1Wave1Xml = `<urlset>
+      <url><loc>https://roundfolio.net/</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/investor-life</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/us-stock-tax</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/tax-saving-accounts</loc>\n  <lastmod>2026-12-20</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/dividend-tax</loc>\n  <lastmod>2026-12-22</lastmod></url>
+      <url><loc>https://roundfolio.net/research</loc>\n  <lastmod>2026-12-20</lastmod></url>
+    </urlset>`;
+    expect(hasStaticLastmodInSitemap(missingQ1Wave1Xml)).toBe(false);
+
     const prettyValidXml = `<urlset>
       <url><loc>https://roundfolio.net/</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/investor-life</loc>\n  <lastmod>2026-12-20</lastmod></url>
@@ -495,6 +506,10 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       <url><loc>https://roundfolio.net/tools/us-stock-tax</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/tools/tax-saving-accounts</loc>\n  <lastmod>2026-12-20</lastmod></url>
       <url><loc>https://roundfolio.net/tools/dividend-tax</loc>\n  <lastmod>2026-12-22</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/us-etf-real-cost</loc>\n  <lastmod>2026-12-25</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/productive-isa</loc>\n  <lastmod>2026-12-25</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/dependent-1m-check</loc>\n  <lastmod>2026-12-25</lastmod></url>
+      <url><loc>https://roundfolio.net/tools/scenarios</loc>\n  <lastmod>2026-12-25</lastmod></url>
       <url><loc>https://roundfolio.net/research</loc>\n  <lastmod>2026-12-20</lastmod></url>
     </urlset>`;
     expect(hasStaticLastmodInSitemap(prettyValidXml)).toBe(true);
@@ -530,6 +545,8 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(passRes.tableCount).toBe(2);
     expect(passRes.chartCount).toBe(1);
     expect(passRes.highSeverityStyleCount).toBe(0);
+    expect(passRes.expectedHub).toBe('/tools/dependent-1m-check');
+    expect(passRes.matchedHubs).toContain('/tools/dependent-1m-check');
     expect(passRes.matchedHubs).toContain('/tools/us-stock-tax');
 
     // 1. Short body (< 1,500 chars) rejected

@@ -86,6 +86,12 @@ export function runPipelineHardGates(
   if (!report.golden.strictStyleGateBlockedBadDraft) {
     goldenDetails.push('Strict AGENTS editorial style gate failed to block poisoned draft');
   }
+  const dualEngineFailures = (report.golden.failedCaseIds ?? []).filter((id) =>
+    id.startsWith('adv-dual-engine-'),
+  );
+  if (dualEngineFailures.length > 0) {
+    goldenDetails.push(`Dual-Engine isolation invariant failed: ${dualEngineFailures.join(', ')}`);
+  }
   push({
     name: 'golden_accuracy',
     passed: goldenDetails.length === 0,

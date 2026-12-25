@@ -6,24 +6,52 @@ import {
 } from './google-auth.js';
 import {
   buildGa4TrafficQualityAnalysis,
+  buildNaverSearchBreakdown,
+  buildOutreachBreakdown,
   classifyGa4TechRowAnomalies,
+  classifyNaverSearchHost,
+  classifyOutreachChannelFromHost,
+  classifyOutreachChannelFromSource,
+  computeKoreaHuman7dAvgDau,
+  extractGa4Hostname,
   isGtmProbeLandingPage,
+  isSearchEngineHost,
+  summarizeToolAndShareEvents,
   type Ga4AnomalyBucket,
+  type Ga4AttributionMetrics,
   type Ga4BotAnomalyReason,
   type Ga4CountryMetricRow,
   type Ga4EngagedSegmentSummary,
+  type Ga4EventGroupSummary,
+  type Ga4NaverSearchBreakdown,
+  type Ga4OutreachBreakdown,
+  type Ga4OutreachChannel,
   type Ga4TechSegmentRow,
   type Ga4TrafficQualityDiagnostics,
 } from './ga4-traffic-quality.js';
 
 export {
   buildGa4TrafficQualityAnalysis,
+  buildNaverSearchBreakdown,
+  buildOutreachBreakdown,
   classifyGa4TechRowAnomalies,
+  classifyNaverSearchHost,
+  classifyOutreachChannelFromHost,
+  classifyOutreachChannelFromSource,
+  computeKoreaHuman7dAvgDau,
+  extractGa4Hostname,
   isGtmProbeLandingPage,
+  isSearchEngineHost,
+  summarizeToolAndShareEvents,
   type Ga4AnomalyBucket,
+  type Ga4AttributionMetrics,
   type Ga4BotAnomalyReason,
   type Ga4CountryMetricRow,
   type Ga4EngagedSegmentSummary,
+  type Ga4EventGroupSummary,
+  type Ga4NaverSearchBreakdown,
+  type Ga4OutreachBreakdown,
+  type Ga4OutreachChannel,
   type Ga4TechSegmentRow,
   type Ga4TrafficQualityDiagnostics,
 };
@@ -142,12 +170,18 @@ export interface RoundGa4Summary {
   countries: Ga4CountryMetricRow[];
   trafficQuality: Ga4TrafficQualityDiagnostics;
   daily: Ga4DailyMetricRow[];
+  koreaDaily?: Ga4DailyMetricRow[];
+  koreaHuman7dAvgDau?: number;
   topPages: Ga4PageMetricRow[];
   channels: Ga4ChannelMetricRow[];
   sources?: Ga4SourceMediumRow[];
   koreaReferrers?: Ga4KoreaReferrerRow[];
+  naverSearchBreakdown?: Ga4NaverSearchBreakdown;
+  outreachBreakdown?: Ga4OutreachBreakdown;
   events: Ga4EventMetricRow[];
   roundCustomEvents: Ga4EventMetricRow[];
+  toolInteractionEvents?: Ga4EventGroupSummary;
+  shareEvents?: Ga4EventGroupSummary;
 }
 
 export interface Ga4RequestAuthOptions {
@@ -395,6 +429,15 @@ export function classifyGa4ReferrerType(
   }
 }
 
+function parseDailyRows(res: Ga4RunReportResponse): Ga4DailyMetricRow[] {
+  return safeGa4Rows(res).map((row) => ({
+    date: formatGa4Date(row.dimensionValues?.[0]?.value ?? ''),
+    activeUsers: roundInt(toNumber(row.metricValues?.[0]?.value)),
+    sessions: roundInt(toNumber(row.metricValues?.[1]?.value)),
+    screenPageViews: roundInt(toNumber(row.metricValues?.[2]?.value)),
+  }));
+}
+
 export async function collectRoundGa4Summary(options: {
   accessToken: string;
   propertyId: string;
@@ -409,16 +452,16 @@ export async function collectRoundGa4Summary(options: {
       : 28;
   const startDate = `${days}daysAgo`;
   const endDate = 'today';
+  const dateRanges = [{ startDate, endDate }];
   const propertyId = normalizePropertyId(options.propertyId);
   const reqOpts: Ga4RequestAuthOptions = {
     quotaProjectId: options.quotaProjectId,
     fetchImpl: options.fetchImpl ?? fetch,
   };
+  const query = (req: Omit<Ga4RunReportRequest, 'dateRanges'>) =>
+    runGa4Report(options.accessToken, propertyId, { dateRanges, ...req }, reqOpts);
   const southKoreaFilter = {
-    filter: {
-      fieldName: 'country',
-      stringFilter: { value: 'South Korea' },
-    },
+    filter: { fieldName: 'country', stringFilter: { value: 'South Korea' } },
   };
   const overviewMetrics = [
     { name: 'activeUsers' },
@@ -442,10 +485,16 @@ export async function collectRoundGa4Summary(options: {
     { name: 'engagedSessions' },
     { name: 'userEngagementDuration' },
   ];
+  const dailyMetrics = [{ name: 'activeUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }];
+  const dailyOrder = [
+    { dimension: { dimensionName: 'date', orderType: 'ALPHANUMERIC' as const }, desc: false },
+  ];
+  const dailyLimit = Math.max(90, days + 2);
 
   const [
     overviewRes,
     dailyRes,
+    koreaDailyRes,
     pagesRes,
     channelsRes,
     eventsRes,
@@ -455,141 +504,78 @@ export async function collectRoundGa4Summary(options: {
     sourcesRes,
     koreaReferrersRes,
   ] = await Promise.all([
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        metrics: overviewMetrics,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'date' }],
-        metrics: [{ name: 'activeUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }],
-        orderBys: [{ dimension: { dimensionName: 'date', orderType: 'ALPHANUMERIC' }, desc: false }],
-        limit: Math.max(90, days + 2),
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'pagePath' }],
-        metrics: pageMetrics,
-        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-        limit: 15,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'sessionDefaultChannelGroup' }],
-        metrics: [{ name: 'sessions' }, { name: 'activeUsers' }, { name: 'engagedSessions' }],
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 10,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'eventName' }],
-        metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
-        orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
-        limit: 50,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        metrics: overviewMetrics,
-        dimensionFilter: southKoreaFilter,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'pagePath' }],
-        metrics: pageMetrics,
-        dimensionFilter: southKoreaFilter,
-        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-        limit: 15,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [
-          { name: 'country' },
-          { name: 'deviceCategory' },
-          { name: 'operatingSystem' },
-          { name: 'browser' },
-          { name: 'screenResolution' },
-          { name: 'language' },
-          { name: 'landingPagePlusQueryString' },
-        ],
-        metrics: [
-          { name: 'activeUsers' },
-          { name: 'sessions' },
-          { name: 'engagedSessions' },
-          { name: 'screenPageViews' },
-          { name: 'userEngagementDuration' },
-        ],
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 250,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [
-          { name: 'sessionDefaultChannelGroup' },
-          { name: 'sessionSource' },
-          { name: 'sessionMedium' },
-        ],
-        metrics: sourceMetrics,
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 25,
-      },
-      reqOpts,
-    ),
-    runGa4Report(
-      options.accessToken,
-      propertyId,
-      {
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: 'pageReferrer' }, { name: 'landingPagePlusQueryString' }],
-        metrics: sourceMetrics,
-        dimensionFilter: southKoreaFilter,
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 30,
-      },
-      reqOpts,
-    ),
+    query({ metrics: overviewMetrics }),
+    query({ dimensions: [{ name: 'date' }], metrics: dailyMetrics, orderBys: dailyOrder, limit: dailyLimit }),
+    query({
+      dimensions: [{ name: 'date' }],
+      metrics: dailyMetrics,
+      dimensionFilter: southKoreaFilter,
+      orderBys: dailyOrder,
+      limit: dailyLimit,
+    }),
+    query({
+      dimensions: [{ name: 'pagePath' }],
+      metrics: pageMetrics,
+      orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+      limit: 15,
+    }),
+    query({
+      dimensions: [{ name: 'sessionDefaultChannelGroup' }],
+      metrics: [{ name: 'sessions' }, { name: 'activeUsers' }, { name: 'engagedSessions' }],
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+      limit: 10,
+    }),
+    query({
+      dimensions: [{ name: 'eventName' }],
+      metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
+      orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
+      limit: 50,
+    }),
+    query({ metrics: overviewMetrics, dimensionFilter: southKoreaFilter }),
+    query({
+      dimensions: [{ name: 'pagePath' }],
+      metrics: pageMetrics,
+      dimensionFilter: southKoreaFilter,
+      orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+      limit: 15,
+    }),
+    query({
+      dimensions: [
+        { name: 'country' },
+        { name: 'deviceCategory' },
+        { name: 'operatingSystem' },
+        { name: 'browser' },
+        { name: 'screenResolution' },
+        { name: 'language' },
+        { name: 'landingPagePlusQueryString' },
+      ],
+      metrics: [
+        { name: 'activeUsers' },
+        { name: 'sessions' },
+        { name: 'engagedSessions' },
+        { name: 'screenPageViews' },
+        { name: 'userEngagementDuration' },
+      ],
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+      limit: 250,
+    }),
+    query({
+      dimensions: [
+        { name: 'sessionDefaultChannelGroup' },
+        { name: 'sessionSource' },
+        { name: 'sessionMedium' },
+      ],
+      metrics: sourceMetrics,
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+      limit: 25,
+    }),
+    query({
+      dimensions: [{ name: 'pageReferrer' }, { name: 'landingPagePlusQueryString' }],
+      metrics: sourceMetrics,
+      dimensionFilter: southKoreaFilter,
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+      limit: 30,
+    }),
   ]);
 
   const overview = parseOverviewRow(overviewRes);
@@ -618,14 +604,14 @@ export async function collectRoundGa4Summary(options: {
   }));
 
   const { countries, engaged, trafficQuality } = buildGa4TrafficQualityAnalysis(overview, techRows);
-
-  const daily: Ga4DailyMetricRow[] = safeGa4Rows(dailyRes).map((row) => ({
-    date: formatGa4Date(row.dimensionValues?.[0]?.value ?? ''),
-    activeUsers: roundInt(toNumber(row.metricValues?.[0]?.value)),
-    sessions: roundInt(toNumber(row.metricValues?.[1]?.value)),
-    screenPageViews: roundInt(toNumber(row.metricValues?.[2]?.value)),
-  }));
-
+  const daily = parseDailyRows(dailyRes);
+  const koreaDaily = parseDailyRows(koreaDailyRes);
+  const koreaHuman7dAvgDau = computeKoreaHuman7dAvgDau({
+    koreaDaily,
+    koreaOverview,
+    days,
+    trafficQuality,
+  });
   const topPages = parsePageRows(pagesRes);
 
   const channels: Ga4ChannelMetricRow[] = safeGa4Rows(channelsRes).map((row) => ({
@@ -668,6 +654,9 @@ export async function collectRoundGa4Summary(options: {
       return b.sessions - a.sessions || a.pageReferrer.localeCompare(b.pageReferrer);
     });
 
+  const naverSearchBreakdown = buildNaverSearchBreakdown(koreaReferrers, sources);
+  const outreachBreakdown = buildOutreachBreakdown(koreaReferrers, sources);
+
   const events: Ga4EventMetricRow[] = safeGa4Rows(eventsRes).map((row) => ({
     eventName: row.dimensionValues?.[0]?.value ?? '(unknown)',
     eventCount: roundInt(toNumber(row.metricValues?.[0]?.value)),
@@ -675,6 +664,7 @@ export async function collectRoundGa4Summary(options: {
   }));
 
   const roundCustomEvents = events.filter((item) => ROUND_CUSTOM_EVENT_SET.has(item.eventName));
+  const { toolInteractionEvents, shareEvents } = summarizeToolAndShareEvents(roundCustomEvents);
 
   return {
     propertyId,
@@ -691,11 +681,17 @@ export async function collectRoundGa4Summary(options: {
     countries,
     trafficQuality,
     daily,
+    koreaDaily,
+    koreaHuman7dAvgDau,
     topPages,
     channels,
     sources,
     koreaReferrers,
+    naverSearchBreakdown,
+    outreachBreakdown,
     events,
     roundCustomEvents,
+    toolInteractionEvents,
+    shareEvents,
   };
 }

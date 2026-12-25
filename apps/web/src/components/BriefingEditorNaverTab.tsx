@@ -11,9 +11,13 @@ interface BriefingEditorNaverTabProps {
 
 const LINK_TARGET_OPTIONS: ReadonlyArray<readonly [NaverLinkTarget, string]> = [
   ['article', '라운드 원문 글'],
+  ['us-etf-real-cost', 'ETF 실부담'],
+  ['productive-isa', '생산적금융 ISA'],
+  ['dependent-1m-check', '부양가족 100만'],
   ['us-stock-tax', '양도세 계산기'],
   ['tax-saving-accounts', '연금·ISA 계산기'],
-  ['dividend-tax', '배당세·건보료 계산기'],
+  ['dividend-tax', '배당세·건보료'],
+  ['scenarios', '세금 시나리오'],
 ];
 
 const FIELD_CLS =
@@ -74,7 +78,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         };
         if (controller.signal.aborted) return;
         if (!res.ok || !data.kit) {
-          setKitError(data.error || '네이버 요약 패키지를 생성하지 못했습니다.');
+          setKitError(data.error || '네이버 요약을 불러오지 못했습니다.');
           return;
         }
         setGenerated(data.kit);
@@ -82,7 +86,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         setNaverBody(data.kit.bodyText);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setKitError('네이버 요약 패키지를 불러오지 못했습니다.');
+        if (!controller.signal.aborted) setKitError('네이버 요약을 불러오지 못했습니다.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setKitLoading(false);
@@ -215,7 +219,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor="naver-entry-title" className="text-xs font-bold text-[var(--ink-secondary)]">
-            네이버용 제목 (원문과 문구 분리)
+            네이버용 제목
           </label>
           <button
             type="button"
@@ -240,7 +244,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="naver-entry-body" className="text-xs font-bold text-[var(--ink-secondary)]">
-            3문단 자체 완결 요약 + 하단 링크 1개
+            3문단 요약 + 하단 링크 1개
           </label>
           <div className="flex items-center gap-3 text-xs">
             <span className="tabular-num text-[var(--ink-muted)]">
@@ -274,7 +278,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
           data-testid="naver-entry-body"
           rows={11}
           value={naverBody}
-          placeholder={kitLoading ? '요약 패키지 생성 중...' : ''}
+          placeholder={kitLoading ? '생성 중...' : ''}
           onChange={(e) => setNaverBody(e.target.value)}
           className={`${FIELD_CLS} px-3.5 py-2.5 text-[13.5px] leading-[1.78]`}
         />

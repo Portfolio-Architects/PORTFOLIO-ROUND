@@ -430,7 +430,7 @@ export default function BriefingEditorModal({
             </div>
           ) : (
             <p className="mt-3 text-xs leading-[1.6] text-[var(--ink-secondary)]">
-              {briefingLoading ? '편집 원문을 불러오는 중...' : '편집 원문을 준비하고 있습니다...'}
+              {briefingLoading ? '편집 원문 불러오는 중...' : '원문 준비 중...'}
             </p>
           )}
         </div>

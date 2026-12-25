@@ -1,9 +1,17 @@
 import type {
   CoreRouteProbe,
   DraftBriefingSummary,
+  EditorialTrack,
   ProdGrowthProbeResult,
   PublishedBriefingAudit,
 } from './types.js';
+
+export const Q1_WAVE1_PUBLIC_ROUTES = [
+  '/tools/us-etf-real-cost',
+  '/tools/productive-isa',
+  '/tools/dependent-1m-check',
+  '/tools/scenarios',
+] as const;
 
 export const CORE_PUBLIC_ROUTES = [
   '/',
@@ -11,6 +19,7 @@ export const CORE_PUBLIC_ROUTES = [
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
   '/tools/dividend-tax',
+  ...Q1_WAVE1_PUBLIC_ROUTES,
   '/investor-life',
   '/research',
   '/about',
@@ -24,6 +33,7 @@ const STATIC_LASTMOD_ROUTES = [
   '/tools/us-stock-tax',
   '/tools/tax-saving-accounts',
   '/tools/dividend-tax',
+  ...Q1_WAVE1_PUBLIC_ROUTES,
   '/research',
 ] as const;
 
@@ -134,8 +144,9 @@ export function hasAboutCoreToolsCoverage(aboutHtml: string): boolean {
     ? extractDivInnerHtmlByMarker(aboutHtml, 'class="editorial-prose"')
     : aboutHtml;
   const coversCalculator =
-    /\/tools\/(?:us-stock-tax|tax-saving-accounts|dividend-tax)\b/i.test(scope) ||
-    scope.includes('계산기');
+    /\/tools\/(?:us-stock-tax|tax-saving-accounts|dividend-tax|us-etf-real-cost|productive-isa|dependent-1m-check|scenarios)\b/i.test(
+      scope,
+    ) || scope.includes('계산기');
   const coversInvestorLife =
     /\/investor-life\b/i.test(scope) || scope.includes('투자 인생');
   return coversCalculator && coversInvestorLife;
@@ -484,13 +495,21 @@ export async function collectProdGrowthProbe(
         if (Array.isArray(parsed.draftBriefings)) {
           draftBriefings = parsed.draftBriefings
             .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-            .map((item) => ({
-              slug: String(item.slug ?? '').trim(),
-              title: String(item.title ?? '').trim(),
-              sectorCode: String(item.sectorCode ?? 'other').trim(),
-              readableCharCount: Number(item.readableCharCount ?? 0) || 0,
-              updatedAt: String(item.updatedAt ?? '').trim(),
-            }))
+            .map((item) => {
+              const rawTrack = String(item.editorialTrack ?? item.editorial_track ?? '').trim();
+              const editorialTrack: EditorialTrack | undefined =
+                rawTrack === 'industry' || rawTrack === 'perspective' || rawTrack === 'tools_faq'
+                  ? rawTrack
+                  : undefined;
+              return {
+                slug: String(item.slug ?? '').trim(),
+                title: String(item.title ?? '').trim(),
+                sectorCode: String(item.sectorCode ?? 'other').trim(),
+                readableCharCount: Number(item.readableCharCount ?? 0) || 0,
+                updatedAt: String(item.updatedAt ?? '').trim(),
+                ...(editorialTrack ? { editorialTrack } : {}),
+              };
+            })
             .filter((item) => item.slug.length > 0 && item.readableCharCount >= 100);
           draftStateSource = 'api';
         }

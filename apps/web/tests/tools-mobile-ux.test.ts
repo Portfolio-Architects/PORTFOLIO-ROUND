@@ -124,17 +124,18 @@ describe('Calculators Desktop & Mobile UX Upgrade', () => {
     expect(chartHtml).toContain('stroke="var(--surface-content)"');
   });
 
-  it('DividendTaxCalculator uses round-tool-workspace, sticky result aside, visible gauge tracks, unified action buttons, and mobile sticky bar', () => {
+  it('DividendTaxCalculator uses SSR-progressive form in round-tool-workspace, sticky result aside, visible gauge tracks, 16px numeric inputs, and quick share actions', () => {
     const html = renderToStaticMarkup(React.createElement(DividendTaxCalculator));
 
     expect(html).toContain('round-tool-workspace');
+    expect(html).toContain('data-q1-form="1"');
     expect(html).toContain('<aside id="tool-result-section" data-testid="dividend-tax-result"');
     expect(html).toContain('lg:sticky lg:top-20');
     expect(html).toContain('rounded-full bg-[var(--border-hairline)]');
     expect(html).not.toContain('rounded-full bg-[var(--surface-recessed)]');
-    expect(html).toContain('data-testid="tool-mobile-sticky-bar"');
+    expect(html).toContain('text-[16px]');
     expect(html).toContain('data-testid="copy-dividend-summary"');
-    expect(html).toContain('data-testid="copy-dividend-link"');
+    expect(html).toContain('data-testid="quick-share-link-btn"');
     expect(html).not.toContain('backdrop-blur');
   });
 

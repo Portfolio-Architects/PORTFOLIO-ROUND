@@ -1,4 +1,5 @@
 import {
+  FORMULAIC_SUMMARY_TAIL_RE,
   hasAbstractTwistTransition,
   hasClicheOrReportJargon,
   hasCommaNewsletterFormula,
@@ -25,7 +26,6 @@ const RAW_MARKDOWN_PUNCT_PARTICLE_RE =
 const RAW_MARKDOWN_SPACED_RE = /\*\*\s+[^*\r\n]+\*\*|\*\*[^*\r\n]+\s+\*\*/;
 const VERBOSE_SUBHEADING_RE =
   /(?:내려온\s*이유|어떻게\s*갈리나|비교해보면|뭐가\s*다른지|한\s*이유|\s+(?:구조|의미|정리|현황|배경|전망))[?]?$/;
-const FORMULAIC_SUMMARY_TAIL_RE = /(?:숫자로|구간별로|기준으로|대응을|밸류체인을)\s*비교했다\.?$/;
 const OPAQUE_FINANCE_JARGON_RE = /(?:T\+1\s*결제|브리지론|장비\s*금융)/;
 const PLAIN_FINANCE_ACTION_RE = /(?:입금\s*처리|다음\s*영업일|1영업일|단기\s*대출|할부|리스\s*형태)/;
 export const LENGTH_REASON_HINT_RE = /(?:압축|간결|줄임|줄이|짧게|호흡|군더더기|장황|요약|단순)/;
@@ -173,35 +173,6 @@ export const EDIT_DIFF_PATTERNS: readonly PatternRuleSpec[] = [
       typeof a === 'string' &&
       VERBOSE_SUBHEADING_RE.test(b) &&
       !VERBOSE_SUBHEADING_RE.test(a),
-  },
-  {
-    patternKey: 'remove_formulaic_summary_comparison_tail',
-    kind: 'lexical',
-    matchedConfirmedRuleIds: ['rule-summary-no-formulaic-comparison-tail'],
-    statement:
-      "부제·요약문 끝의 '~를 숫자로 비교했다 / ~의 대응을 비교했다' 같은 판에 박힌 목차 나열 문장을 제거한다.",
-    inferredReason: "부제 끝의 기계적인 '~를 숫자로/구간별로 비교했다' 꼬리를 빼고 핵심 사실이나 질문으로 압축함.",
-    test: (b, a, axis) =>
-      axis === 'summary' &&
-      typeof b === 'string' &&
-      typeof a === 'string' &&
-      FORMULAIC_SUMMARY_TAIL_RE.test(b) &&
-      !FORMULAIC_SUMMARY_TAIL_RE.test(a),
-  },
-  {
-    patternKey: 'unpack_finance_jargon_to_plain_action',
-    kind: 'lexical',
-    matchedConfirmedRuleIds: ['rule-body-plain-finance-jargon'],
-    statement:
-      "금융·주식 전문 용어('브리지론', '장비 금융', 'T+1 결제')를 설명 없이 던지지 않고 일상 동작으로 풀어 쓴다.",
-    inferredReason: '금융·주식 전문 용어를 독자가 바로 이해할 수 있는 일상 동작 표현으로 풀어 씀.',
-    test: (b, a, axis) =>
-      (axis === 'summary' || axis === 'body_style') &&
-      typeof b === 'string' &&
-      typeof a === 'string' &&
-      OPAQUE_FINANCE_JARGON_RE.test(b) &&
-      !PLAIN_FINANCE_ACTION_RE.test(b) &&
-      PLAIN_FINANCE_ACTION_RE.test(a),
   },
   {
     patternKey: 'compress_verbose_subheading',

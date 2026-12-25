@@ -30,6 +30,7 @@
     "rsi:app": "tsx scripts/app-rsi/cli.ts",
     "rsi:pipeline": "tsx scripts/pipeline-rsi/cli.ts",
     "rsi:growth": "tsx scripts/growth-rsi/cli.ts",
+    "outreach:pack": "tsx scripts/growth-rsi/cli.ts --outreach-pack",
     "test:e2e": "npm run test:e2e --workspace=apps/web",
     "hooks:install": "git config core.hooksPath .githooks",
     "hooks:check": "node scripts/hooks/git-pre-commit.mjs",

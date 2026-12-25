@@ -23,13 +23,21 @@ export type ShareMethod =
   | 'download_png'
   | 'native_share'
   | 'native_share_image';
-export type AnalyticsToolId = ToolId | 'dividend-tax';
+export type AnalyticsToolId =
+  | ToolId
+  | 'dividend-tax'
+  | 'us-etf-real-cost'
+  | 'productive-isa'
+  | 'dependent-1m-check';
 
 export type ShareSurface =
   | 'investor_life'
   | 'us_stock_tax'
   | 'tax_saving_accounts'
   | 'dividend_tax'
+  | 'us_etf_real_cost'
+  | 'productive_isa'
+  | 'dependent_1m_check'
   | 'briefing'
   | 'home';
 export type ChallengeOutcome = 'win' | 'tie' | 'loss';
