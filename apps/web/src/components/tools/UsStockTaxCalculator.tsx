@@ -713,8 +713,8 @@ export function UsStockTaxCalculator({
           </>
         )}
 
-        {/* Year-end settlement cutoff note + tax disclaimer */}
-        <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+        {/* Year-end settlement cutoff note */}
+        <div className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
           <p data-testid="year-end-cutoff-note" className="break-keep text-[var(--ink-secondary)] tabular-num">
             <strong className="text-[var(--ink-primary)]">
               {yearEndCutoff.taxYear}년 세금 반영 마지막 매도일:
@@ -722,9 +722,6 @@ export function UsStockTaxCalculator({
             한국시간{' '}
             <strong className="text-[var(--ink-primary)]">{yearEndCutoff.safeKstDeadlineLabel}</strong>
             까지 (12월 31일 한국 휴장 반영 · 증권사 공지 확인)
-          </p>
-          <p>
-            2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.
           </p>
         </div>
       </div>

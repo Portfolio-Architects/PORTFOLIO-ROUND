@@ -125,7 +125,7 @@ export default function CompanyProfileEditorModal({
               rows={2}
               value={draftOneLiner}
               onChange={(e) => setDraftOneLiner(e.target.value)}
-              placeholder="예: MLCC, AI 서버용 패키지 기판, 카메라 모듈 주력 삼성 계열 전자부품사"
+              placeholder="기업 한 줄 요약"
               className="mt-1.5 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] focus:border-[var(--brand-coral)] focus:outline-none"
             />
           </div>

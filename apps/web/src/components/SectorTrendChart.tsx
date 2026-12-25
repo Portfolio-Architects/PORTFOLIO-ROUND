@@ -81,11 +81,10 @@ export function SectorTrendChart({
   >({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [hoveredLegendTicker, setHoveredLegendTicker] = useState<string | null>(null);
-  const [usdKrwRate, setUsdKrwRate] = useState<number | null>(
+  const usdKrwRate =
     initialUsdKrwRate && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 0
       ? initialUsdKrwRate
-      : null,
-  );
+      : null;
 
   const chartWrapRef = useRef<HTMLDivElement | null>(null);
   const snapshotsRef = useRef(snapshots);
@@ -100,20 +99,6 @@ export function SectorTrendChart({
     width: 560,
     height: 280,
   });
-
-  // Stay synced with live USD/KRW rate broadcast by MarketPulseStrip
-  useEffect(() => {
-    if (IS_PROD_SSR) return;
-    const onPulse = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ items?: Array<{ id?: string; value?: number }> }>).detail;
-      const fx = detail?.items?.find((item) => item.id === 'usdkrw')?.value;
-      if (typeof fx === 'number' && Number.isFinite(fx) && fx > 0) {
-        setUsdKrwRate(fx);
-      }
-    };
-    window.addEventListener('round:market-pulse', onPulse);
-    return () => window.removeEventListener('round:market-pulse', onPulse);
-  }, []);
 
   const loadTrendSpan = useCallback(async (span: SectorTrendSpan) => {
     if (IS_PROD_SSR || inFlightRef.current[span]) return;
@@ -548,7 +533,7 @@ export function SectorTrendChart({
                 data-testid="trend-crosshair-reset"
                 onClick={() => setHoverIdx(null)}
                 aria-label="선택한 날짜 해제하고 최신 기준으로 돌아가기"
-                className="ml-auto inline-flex min-h-[28px] shrink-0 cursor-pointer items-center border-b border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)]"
+                className="ml-auto inline-flex shrink-0 cursor-pointer items-center border-b border-[var(--accent-border)] py-1 -my-1 text-[11px] leading-[18px] font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:border-[var(--accent-ink)] lg:hidden"
               >
                 최신으로
               </button>

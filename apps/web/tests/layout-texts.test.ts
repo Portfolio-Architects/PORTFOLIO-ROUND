@@ -281,14 +281,19 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(homePage).not.toContain('slot="masthead-metrics"');
     const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
     const quickScenariosIdx = homePage.indexOf('data-testid="home-quick-scenarios"');
-    const pulseIdx = homePage.indexOf('<MarketPulseStrip');
     const dashboardIdx = homePage.indexOf('<HomeDashboard');
     const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
     expect(toolsSectionIdx).toBeGreaterThan(-1);
     expect(quickScenariosIdx).toBeGreaterThan(toolsSectionIdx);
-    expect(pulseIdx).toBeGreaterThan(quickScenariosIdx);
-    expect(dashboardIdx).toBeGreaterThan(pulseIdx);
+    expect(dashboardIdx).toBeGreaterThan(quickScenariosIdx);
+    expect(homePage).toContain('initialMarketPulse={initialMarketPulse}');
     expect(lifeSectionIdx).toBeGreaterThan(dashboardIdx);
+
+    const homeDashboard = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
+    const pulseIdx = homeDashboard.indexOf('<MarketPulseStrip');
+    const marketBoardIdx = homeDashboard.indexOf('data-testid="home-market-board"');
+    expect(pulseIdx).toBeGreaterThan(-1);
+    expect(marketBoardIdx).toBeGreaterThan(pulseIdx);
   });
 
   it('enforces warm-stone 3-tier hairline tokens, continuous 1px grids, and zero rounded-2xl regressions on public reading/navigation surfaces', () => {

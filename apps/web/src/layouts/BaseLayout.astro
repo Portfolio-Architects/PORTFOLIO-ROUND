@@ -257,7 +257,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
         data-site-nav-dock
         class="mx-auto w-full max-w-[560px] px-1.5 lg:max-w-[1400px] lg:px-8 xl:px-10"
       >
-        <div class="flex min-h-[56px] items-stretch lg:h-[52px] lg:min-h-0 lg:items-stretch lg:justify-between lg:gap-6">
+        <div class="flex h-[52px] items-stretch lg:justify-between lg:gap-6">
           <!-- Primary Editable Tabs -->
           <nav
             aria-label="주요 메뉴"
@@ -271,7 +271,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                   data-nav-tab={tab.id}
                   aria-current={isActive ? 'page' : undefined}
                   class:list={[
-                    'relative inline-flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-center text-[11px] leading-none whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:shrink-0 lg:flex-row lg:gap-0 lg:px-0.5 lg:py-0 lg:text-[14px] lg:leading-[1.4] lg:tracking-[-0.015em]',
+                    'relative inline-flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-center text-[10.5px] leading-none whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] lg:shrink-0 lg:flex-row lg:gap-0 lg:px-0.5 lg:py-0 lg:text-[14px] lg:leading-[1.4] lg:tracking-[-0.015em]',
                     isActive
                       ? 'font-bold tracking-[-0.01em] text-[var(--ink-primary)] after:absolute after:inset-x-3 after:top-0 after:h-[2px] after:bg-[var(--brand-coral)] lg:after:inset-x-0 lg:after:top-auto lg:after:bottom-0 lg:after:h-[2px] lg:after:bg-[var(--brand-coral)]'
                       : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] lg:text-[var(--ink-secondary)] lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:bottom-0 lg:after:h-[2px] lg:after:bg-[var(--border-strong)] lg:after:opacity-0 lg:after:transition-opacity lg:after:duration-150 lg:hover:after:opacity-100',
@@ -287,7 +287,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -305,7 +305,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -323,7 +323,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -341,7 +341,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -359,7 +359,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -379,7 +379,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                       stroke-linecap="round"
                       stroke-linejoin="round"
                       class:list={[
-                        'h-[18px] w-[18px] shrink-0 lg:hidden',
+                        'h-4 w-4 shrink-0 lg:hidden',
                         isActive ? 'text-[var(--brand-coral)]' : 'text-[var(--ink-muted)]',
                       ]}
                     >
@@ -482,7 +482,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     >
       <div
         data-masthead-inner
-        class="mx-auto w-full max-w-[1400px] px-4 py-2.5 sm:px-8 sm:py-3.5 lg:py-5 xl:px-10 xl:py-6"
+        class="mx-auto w-full max-w-[1400px] px-4 py-2 sm:px-8 sm:py-3.5 lg:py-5 xl:px-10 xl:py-6"
       >
         <div
           class:list={[
@@ -599,7 +599,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
               aria-label="빠른 검색 열기"
               aria-expanded="false"
               aria-controls="mobile-search-drawer"
-              class="inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:border-[var(--accent-border)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)]"
+              class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:border-[var(--accent-border)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)]"
             >
               <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85">
                 <circle cx="9" cy="9" r="6" />
@@ -613,7 +613,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
               data-theme-toggle
               aria-pressed="false"
               aria-label="라이트/다크 모드 전환"
-              class="inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+              class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
             >
               <svg aria-hidden="true" class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
                 <circle cx="12" cy="12" r="4" />

@@ -37,6 +37,17 @@ const EMPTY_DRAFT_FORM: BriefingDraftForm = {
   parentBriefingSlug: '',
 };
 
+const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' } as const;
+
+function normalizeDraftForCompare(d: BriefingDraftForm, confidence: number | null): string {
+  return JSON.stringify({
+    ...d,
+    coverImageUrl: d.coverImageUrl.trim(),
+    parentBriefingSlug: d.parentBriefingSlug.trim(),
+    confidenceInput: confidence === null ? '' : String(confidence),
+  });
+}
+
 function toDraftForm(b: EditableBriefingData | null): BriefingDraftForm {
   if (!b) return EMPTY_DRAFT_FORM;
   const {
@@ -135,36 +146,15 @@ export default function BriefingEditorModal({
         : null;
 
   const isDirty = savedBriefing
-    ? draft.title !== savedBriefing.title ||
-      draft.summary !== savedBriefing.summary ||
-      draft.bodyMarkdown !== savedBriefing.bodyMarkdown ||
-      draft.editorialTrack !== (savedBriefing.editorialTrack ?? 'industry') ||
-      draft.coverImageUrl.trim() !== (savedBriefing.coverImageUrl ?? '') ||
-      draft.sourceName !== savedBriefing.sourceName ||
-      draft.sourceUrl !== savedBriefing.sourceUrl ||
-      draft.sourceFactSummary !== savedBriefing.sourceFactSummary ||
-      draft.surfaceNews !== savedBriefing.surfaceNews ||
-      draft.hiddenMechanism !== savedBriefing.hiddenMechanism ||
-      draft.secondOrderImpact !== savedBriefing.secondOrderImpact ||
-      draft.baseScenario !== savedBriefing.baseScenario ||
-      draft.counterScenario !== savedBriefing.counterScenario ||
-      parsedConfidence !== savedBriefing.confidencePct ||
-      draft.biasNote !== savedBriefing.biasNote ||
-      draft.editorNote !== savedBriefing.editorNote ||
-      draft.thesisStatus !== savedBriefing.thesisStatus ||
-      JSON.stringify(draft.checkpoints) !== JSON.stringify(savedBriefing.checkpoints) ||
-      JSON.stringify(draft.followupLogs) !== JSON.stringify(savedBriefing.followupLogs) ||
-      draft.parentBriefingSlug.trim() !== (savedBriefing.parentBriefingSlug ?? '')
+    ? normalizeDraftForCompare(draft, parsedConfidence) !==
+      normalizeDraftForCompare(toDraftForm(savedBriefing), savedBriefing.confidencePct)
     : false;
 
   // Track visualViewport height while full modal is open so mobile virtual keyboard never hides bottom fields
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const vv = window.visualViewport;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
-    const sync = () => {
-      setModalViewport({ top: vv.offsetTop, height: vv.height });
-    };
+    const sync = () => setModalViewport({ top: vv.offsetTop, height: vv.height });
     sync();
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
@@ -184,9 +174,7 @@ export default function BriefingEditorModal({
   }, []);
 
   const closeEditor = useCallback(() => {
-    if (isDirty && !window.confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?')) {
-      return;
-    }
+    if (isDirty && !window.confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?')) return;
     setSaveError('');
     setAuthError('');
     const url = new URL(window.location.href);
@@ -210,23 +198,17 @@ export default function BriefingEditorModal({
     setSaveError('');
     setSaveSuccess(false);
     try {
-      const cleanedLogs = cleanFollowupLogs(draft.followupLogs);
-      const cleanedCheckpoints = cleanCheckpoints(draft.checkpoints);
-
       const { confidenceInput: _ci, ...draftFields } = draft;
       void _ci;
       const res = await fetch('/api/editor/briefing', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers: JSON_HEADERS,
         body: JSON.stringify({
           slug: savedBriefing.slug,
           ...draftFields,
           confidencePct: parsedConfidence,
-          checkpoints: cleanedCheckpoints,
-          followupLogs: cleanedLogs,
+          checkpoints: cleanCheckpoints(draft.checkpoints),
+          followupLogs: cleanFollowupLogs(draft.followupLogs),
           parentBriefingSlug: draft.parentBriefingSlug.trim(),
           learnStyle,
           editReason,
@@ -235,9 +217,7 @@ export default function BriefingEditorModal({
       });
       const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok) {
-        if (res.status === 401) {
-          onAuthenticatedChange(false);
-        }
+        if (res.status === 401) onAuthenticatedChange(false);
         setSaveError(payload.error || '저장에 실패했습니다.');
         return;
       }
@@ -310,10 +290,7 @@ export default function BriefingEditorModal({
     try {
       const res = await fetch('/api/editor/session', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers: JSON_HEADERS,
         body: JSON.stringify({ password }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
@@ -387,7 +364,7 @@ export default function BriefingEditorModal({
             </button>
           </div>
           <p className="mt-2 text-xs leading-[1.6] text-[var(--ink-secondary)]">
-            관리자 비밀번호를 입력하면 이 페이지에서 본문과 요약을 바로 수정해 저장할 수 있습니다.
+            관리자 비밀번호를 입력하면 바로 수정할 수 있습니다.
           </p>
           <form onSubmit={handleUnlock} className="mt-4 space-y-3">
             <input
@@ -467,46 +444,29 @@ export default function BriefingEditorModal({
                 role="tablist"
                 className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'write'}
-                  onClick={() => setTab('write')}
-                  className={`rounded-[6px] px-2.5 py-1 text-xs font-semibold ${
-                    tab === 'write'
-                      ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  작성
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'preview'}
-                  onClick={() => void handleOpenPreview()}
-                  className={`rounded-[6px] px-2.5 py-1 text-xs font-semibold ${
-                    tab === 'preview'
-                      ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  미리보기
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  data-testid="inline-edit-tab-naver"
-                  aria-selected={tab === 'naver'}
-                  onClick={() => setTab('naver')}
-                  className={`rounded-[6px] px-2.5 py-1 text-xs font-semibold ${
-                    tab === 'naver'
-                      ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  네이버 요약
-                </button>
+                {(
+                  [
+                    ['write', '작성'],
+                    ['preview', '미리보기'],
+                    ['naver', '네이버 요약'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    data-testid={id === 'naver' ? 'inline-edit-tab-naver' : undefined}
+                    aria-selected={tab === id}
+                    onClick={() => (id === 'preview' ? void handleOpenPreview() : setTab(id))}
+                    className={`rounded-[6px] px-2.5 py-1 text-xs font-semibold ${
+                      tab === id
+                        ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
               {isDirty && (
                 <span className="text-[11px] font-semibold text-[var(--accent-ink)]">수정됨</span>
@@ -668,7 +628,7 @@ export default function BriefingEditorModal({
               maxLength={200}
               value={editReason}
               onChange={(e) => setEditReason(e.target.value)}
-              placeholder="수정 메모 (선택 · 예: 상투어 제거, 문장 짧게 분리)"
+              placeholder="수정 메모 (선택)"
               className="min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-[16px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-ink)] focus:outline-none sm:text-xs"
             />
           </div>

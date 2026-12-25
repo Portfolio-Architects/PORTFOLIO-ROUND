@@ -352,6 +352,22 @@ export function calculateSimpleUsStockTax(input: SimpleUsStockTaxInput): SimpleU
   };
 }
 
+function summarizeAccountLots(
+  lots: readonly PrecisionLotEvaluated[],
+  accountType: PrecisionAccountType,
+): { lotCount: number; positiveGainKrw: number; harvestedLossKrw: number } {
+  let lotCount = 0;
+  let pos = 0;
+  let loss = 0;
+  for (const l of lots) {
+    if (l.accountType !== accountType) continue;
+    lotCount += 1;
+    if (l.pnlKrw > 0) pos += l.pnlKrw;
+    else if (l.pnlKrw < 0) loss += -l.pnlKrw;
+  }
+  return { lotCount, positiveGainKrw: safeRoundKrw(pos), harvestedLossKrw: safeRoundKrw(loss) };
+}
+
 export function calculatePrecisionUsStockTax(
   input: PrecisionUsStockTaxInput,
 ): PrecisionUsStockTaxResult {
@@ -391,28 +407,24 @@ export function calculatePrecisionUsStockTax(
 
   // Strict per-account isolation (ASSET TaxLotExecutionRouter invariant):
   // self_overseas and spouse_overseas are separate taxpayers -> NEVER cross-offset losses.
-  const selfLots = evaluatedLots.filter((l) => l.accountType === 'self_overseas');
-  const spouseLots = evaluatedLots.filter((l) => l.accountType === 'spouse_overseas');
-  const domesticLots = evaluatedLots.filter((l) => l.accountType === 'domestic_krw');
+  const selfAgg = summarizeAccountLots(evaluatedLots, 'self_overseas');
+  const spouseAgg = summarizeAccountLots(evaluatedLots, 'spouse_overseas');
+  const domesticAgg = summarizeAccountLots(evaluatedLots, 'domestic_krw');
 
-  const selfPositiveGainKrw = safeRoundKrw(
-    selfLots.reduce((acc, l) => acc + Math.max(0, l.pnlKrw), 0),
-  );
-  const selfHarvestedLossKrw = safeRoundKrw(
-    selfLots.reduce((acc, l) => acc + Math.max(0, -l.pnlKrw), 0),
-  );
-  const selfNetGainKrw = Math.max(0, selfPositiveGainKrw - selfHarvestedLossKrw);
-  const selfNaiveTaxKrw = safeRoundKrw(
-    Math.max(0, selfPositiveGainKrw - US_STOCK_BASIC_DEDUCTION_KRW) * US_STOCK_TAX_RATE,
-  );
-  const selfImmediateTaxKrw = safeRoundKrw(
-    Math.max(0, selfNetGainKrw - deductionCap) * US_STOCK_TAX_RATE,
-  );
+  const calcCgt = (gain: number, deduction: number) =>
+    safeRoundKrw(Math.max(0, gain - deduction) * US_STOCK_TAX_RATE);
+
+  const selfNetGainKrw = Math.max(0, selfAgg.positiveGainKrw - selfAgg.harvestedLossKrw);
+  const selfNaiveTaxKrw = calcCgt(selfAgg.positiveGainKrw, US_STOCK_BASIC_DEDUCTION_KRW);
+  const selfImmediateTaxKrw = calcCgt(selfNetGainKrw, deductionCap);
 
   // Spouse gift applies ONLY to self_overseas profitable lots (never double-applied to spouse_overseas
   // and never gifting losing lots — remaining ungifted gain still nets against self_overseas losses)
   const selfProfitableMarketValueKrw = safeRoundKrw(
-    selfLots.filter((l) => l.pnlKrw > 0).reduce((acc, l) => acc + l.sellValueKrw, 0),
+    evaluatedLots.reduce(
+      (acc, l) => acc + (l.accountType === 'self_overseas' && l.pnlKrw > 0 ? l.sellValueKrw : 0),
+      0,
+    ),
   );
 
   let giftRatio = 0;
@@ -420,112 +432,88 @@ export function calculatePrecisionUsStockTax(
   let selfFinalTaxKrw = selfImmediateTaxKrw;
   if (safeInput.enableSpouseGift && selfNetGainKrw > 0 && selfProfitableMarketValueKrw > 0) {
     giftRatio = Math.min(1, SPOUSE_GIFT_10Y_LIMIT_KRW / selfProfitableMarketValueKrw);
-    const giftExemptGain = safeRoundKrw(selfPositiveGainKrw * giftRatio);
-    selfRemainingGain = Math.max(0, selfPositiveGainKrw - giftExemptGain - selfHarvestedLossKrw);
-    selfFinalTaxKrw = Math.min(
-      selfImmediateTaxKrw,
-      safeRoundKrw(Math.max(0, selfRemainingGain - deductionCap) * US_STOCK_TAX_RATE),
-    );
+    const giftExemptGain = safeRoundKrw(selfAgg.positiveGainKrw * giftRatio);
+    selfRemainingGain = Math.max(0, selfAgg.positiveGainKrw - giftExemptGain - selfAgg.harvestedLossKrw);
+    selfFinalTaxKrw = Math.min(selfImmediateTaxKrw, calcCgt(selfRemainingGain, deductionCap));
   }
 
-  const selfSummary: PrecisionAccountSummary = {
-    accountType: 'self_overseas',
-    label: PRECISION_ACCOUNT_LABELS.self_overseas,
-    lotCount: selfLots.length,
-    positiveGainKrw: selfPositiveGainKrw,
-    harvestedLossKrw: selfHarvestedLossKrw,
-    netGainKrw: selfNetGainKrw,
-    deductionAppliedKrw: Math.min(selfRemainingGain, deductionCap),
-    naiveTaxKrw: selfNaiveTaxKrw,
-    immediateTaxKrw: selfImmediateTaxKrw,
-    finalTaxKrw: selfFinalTaxKrw,
-    taxSavedKrw: Math.max(0, selfNaiveTaxKrw - selfFinalTaxKrw),
-  };
+  const makeSummary = (
+    accountType: PrecisionAccountType,
+    agg: { lotCount: number; positiveGainKrw: number; harvestedLossKrw: number },
+    netGainKrw: number,
+    deductionAppliedKrw: number,
+    naiveTax: number,
+    immediateTax: number,
+    finalTax: number,
+  ): PrecisionAccountSummary => ({
+    accountType,
+    label: PRECISION_ACCOUNT_LABELS[accountType],
+    ...agg,
+    netGainKrw,
+    deductionAppliedKrw,
+    naiveTaxKrw: naiveTax,
+    immediateTaxKrw: immediateTax,
+    finalTaxKrw: finalTax,
+    taxSavedKrw: Math.max(0, naiveTax - finalTax),
+  });
+
+  const selfSummary = makeSummary(
+    'self_overseas',
+    selfAgg,
+    selfNetGainKrw,
+    Math.min(selfRemainingGain, deductionCap),
+    selfNaiveTaxKrw,
+    selfImmediateTaxKrw,
+    selfFinalTaxKrw,
+  );
 
   // Spouse overseas taxpayer (independent 250만 / 500만 deduction, zero cross-taxpayer netting)
-  const spousePositiveGainKrw = safeRoundKrw(
-    spouseLots.reduce((acc, l) => acc + Math.max(0, l.pnlKrw), 0),
+  const spouseNetGainKrw = Math.max(0, spouseAgg.positiveGainKrw - spouseAgg.harvestedLossKrw);
+  const spouseNaiveTaxKrw = calcCgt(spouseAgg.positiveGainKrw, US_STOCK_BASIC_DEDUCTION_KRW);
+  const spouseFinalTaxKrw = calcCgt(spouseNetGainKrw, deductionCap);
+  const spouseSummary = makeSummary(
+    'spouse_overseas',
+    spouseAgg,
+    spouseNetGainKrw,
+    Math.min(spouseNetGainKrw, deductionCap),
+    spouseNaiveTaxKrw,
+    spouseFinalTaxKrw,
+    spouseFinalTaxKrw,
   );
-  const spouseHarvestedLossKrw = safeRoundKrw(
-    spouseLots.reduce((acc, l) => acc + Math.max(0, -l.pnlKrw), 0),
-  );
-  const spouseNetGainKrw = Math.max(0, spousePositiveGainKrw - spouseHarvestedLossKrw);
-  const spouseNaiveTaxKrw = safeRoundKrw(
-    Math.max(0, spousePositiveGainKrw - US_STOCK_BASIC_DEDUCTION_KRW) * US_STOCK_TAX_RATE,
-  );
-  const spouseFinalTaxKrw = safeRoundKrw(
-    Math.max(0, spouseNetGainKrw - deductionCap) * US_STOCK_TAX_RATE,
-  );
-
-  const spouseSummary: PrecisionAccountSummary = {
-    accountType: 'spouse_overseas',
-    label: PRECISION_ACCOUNT_LABELS.spouse_overseas,
-    lotCount: spouseLots.length,
-    positiveGainKrw: spousePositiveGainKrw,
-    harvestedLossKrw: spouseHarvestedLossKrw,
-    netGainKrw: spouseNetGainKrw,
-    deductionAppliedKrw: Math.min(spouseNetGainKrw, deductionCap),
-    naiveTaxKrw: spouseNaiveTaxKrw,
-    immediateTaxKrw: spouseFinalTaxKrw,
-    finalTaxKrw: spouseFinalTaxKrw,
-    taxSavedKrw: Math.max(0, spouseNaiveTaxKrw - spouseFinalTaxKrw),
-  };
 
   // Domestic KRW account (completely separated from overseas 22% CGT aggregation)
-  const domesticPositiveGainKrw = safeRoundKrw(
-    domesticLots.reduce((acc, l) => acc + Math.max(0, l.pnlKrw), 0),
+  const domesticSummary = makeSummary(
+    'domestic_krw',
+    domesticAgg,
+    safeRoundKrw(domesticAgg.positiveGainKrw - domesticAgg.harvestedLossKrw),
+    0,
+    0,
+    0,
+    0,
   );
-  const domesticHarvestedLossKrw = safeRoundKrw(
-    domesticLots.reduce((acc, l) => acc + Math.max(0, -l.pnlKrw), 0),
-  );
-  const domesticSummary: PrecisionAccountSummary = {
-    accountType: 'domestic_krw',
-    label: PRECISION_ACCOUNT_LABELS.domestic_krw,
-    lotCount: domesticLots.length,
-    positiveGainKrw: domesticPositiveGainKrw,
-    harvestedLossKrw: domesticHarvestedLossKrw,
-    netGainKrw: safeRoundKrw(domesticPositiveGainKrw - domesticHarvestedLossKrw),
-    deductionAppliedKrw: 0,
-    naiveTaxKrw: 0,
-    immediateTaxKrw: 0,
-    finalTaxKrw: 0,
-    taxSavedKrw: 0,
-  };
 
   const naiveTaxKrw = safeRoundKrw(selfNaiveTaxKrw + spouseNaiveTaxKrw);
   const immediateOptimizedTaxKrw = safeRoundKrw(selfImmediateTaxKrw + spouseFinalTaxKrw);
   const finalOptimizedTaxKrw = safeRoundKrw(selfFinalTaxKrw + spouseFinalTaxKrw);
   const immediateTaxSavedKrw = Math.max(0, naiveTaxKrw - immediateOptimizedTaxKrw);
-  const spouseGiftAdditionalSavedKrw = Math.max(
-    0,
-    immediateOptimizedTaxKrw - finalOptimizedTaxKrw,
-  );
+  const spouseGiftAdditionalSavedKrw = Math.max(0, immediateOptimizedTaxKrw - finalOptimizedTaxKrw);
   const taxSavedKrw = Math.max(0, naiveTaxKrw - finalOptimizedTaxKrw);
 
   const { defenseRatePct, grade } = computeUsStockDefenseGrade(naiveTaxKrw, finalOptimizedTaxKrw);
 
   const hasIntraAccountTlh =
-    (selfPositiveGainKrw > 0 && selfHarvestedLossKrw > 0) ||
-    (spousePositiveGainKrw > 0 && spouseHarvestedLossKrw > 0);
-  let strategyCode: UsStockStrategyCode;
-  if (naiveTaxKrw <= 0) {
-    strategyCode = 'none';
-  } else if (safeInput.enableSpouseGift && spouseGiftAdditionalSavedKrw > 0) {
-    strategyCode = 'spouse_gift_combo';
-  } else if (hasIntraAccountTlh && safeInput.enableTwoYearSplit) {
-    strategyCode = 'tlh_split';
-  } else if (hasIntraAccountTlh) {
-    strategyCode = 'tlh_only';
-  } else if (safeInput.enableTwoYearSplit) {
-    strategyCode = 'split_only';
-  } else {
-    strategyCode = 'none';
-  }
+    (selfAgg.positiveGainKrw > 0 && selfAgg.harvestedLossKrw > 0) ||
+    (spouseAgg.positiveGainKrw > 0 && spouseAgg.harvestedLossKrw > 0);
+  const strategyCode = resolveSimpleStrategyCode({
+    enableTlh: hasIntraAccountTlh,
+    appliedLossKrw: hasIntraAccountTlh ? 1 : 0,
+    enableTwoYearSplit: Boolean(safeInput.enableTwoYearSplit),
+    enableSpouseGift: Boolean(safeInput.enableSpouseGift),
+    spouseGiftAdditionalSavedKrw,
+    naiveTaxKrw,
+  });
 
-  const efficiencyBucket =
-    strategyCode === 'none' ? 0 : toEfficiencyBucket(defenseRatePct);
-
-  const totalOverseasPositiveGainKrw = safeRoundKrw(selfPositiveGainKrw + spousePositiveGainKrw);
+  const efficiencyBucket = strategyCode === 'none' ? 0 : toEfficiencyBucket(defenseRatePct);
 
   return {
     usdKrwRate,
@@ -550,7 +538,7 @@ export function calculatePrecisionUsStockTax(
     efficiencyBucket,
     grade,
     strategyCode,
-    profileBand: classifyUsStockProfileBand(totalOverseasPositiveGainKrw),
+    profileBand: classifyUsStockProfileBand(safeRoundKrw(selfAgg.positiveGainKrw + spouseAgg.positiveGainKrw)),
     lifestyleEquivalent: formatLifestyleEquivalent(taxSavedKrw),
   };
 }

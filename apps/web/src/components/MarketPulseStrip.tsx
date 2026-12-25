@@ -9,6 +9,7 @@ import { directionTextClass } from '../lib/sector-bubble-layout.js';
 interface MarketPulseStripProps {
   initialSnapshot: MarketPulseSnapshot | null;
   refreshIntervalMs?: number;
+  onUsdKrwRate?: (rate: number) => void;
 }
 
 const DEFAULT_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
@@ -16,19 +17,13 @@ const EXPECTED_INDICATOR_COUNT = 10;
 
 function formatKstTimestamp(iso: string): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return '';
-  const kst = new Date(ms + 9 * 60 * 60 * 1000);
-  const mm = String(kst.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(kst.getUTCDate()).padStart(2, '0');
-  const hh = String(kst.getUTCHours()).padStart(2, '0');
-  const min = String(kst.getUTCMinutes()).padStart(2, '0');
-  return `${mm}.${dd} ${hh}:${min} KST`;
+  return Number.isFinite(ms)
+    ? `${new Date(ms + 324e5).toISOString().slice(5, 16).replace('-', '.').replace('T', ' ')} KST`
+    : '';
 }
 
 function directionKoLabel(direction: MarketPulseDirection): string {
-  if (direction === 'up') return '상승';
-  if (direction === 'down') return '하락';
-  return '보합';
+  return direction === 'up' ? '상승' : direction === 'down' ? '하락' : '보합';
 }
 
 function buildItemTooltip(item: MarketPulseItem, fetchedAt: string, stale: boolean): string {
@@ -40,6 +35,7 @@ function buildItemTooltip(item: MarketPulseItem, fetchedAt: string, stale: boole
 export function MarketPulseStrip({
   initialSnapshot,
   refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
+  onUsdKrwRate,
 }: MarketPulseStripProps) {
   const [snapshot, setSnapshot] = useState<MarketPulseSnapshot | null>(initialSnapshot);
   const [paused, setPaused] = useState(false);
@@ -53,6 +49,8 @@ export function MarketPulseStrip({
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
+  const onUsdKrwRateRef = useRef(onUsdKrwRate);
+  onUsdKrwRateRef.current = onUsdKrwRate;
 
   const fetchLatest = useCallback(async () => {
     if (inFlightRef.current || !mountedRef.current) return;
@@ -70,7 +68,10 @@ export function MarketPulseStrip({
         setSnapshot(data);
         const parsed = Date.parse(data.fetchedAt);
         lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
-        window.dispatchEvent(new CustomEvent('round:market-pulse', { detail: data }));
+        const fx = data.items.find((item) => item.id === 'usdkrw')?.value;
+        if (typeof fx === 'number' && Number.isFinite(fx) && fx > 0) {
+          onUsdKrwRateRef.current?.(fx);
+        }
       }
     } catch {
       // Preserve last valid snapshot or stay quietly hidden on transient network errors

@@ -18,6 +18,7 @@ import {
   type FeedThesisFilter,
   type UnifiedFeedItem,
 } from '../lib/feed-filter.js';
+import type { MarketPulseSnapshot } from '../lib/market-pulse.js';
 import {
   SECTOR_FLOW_SPECS,
   type SectorFlowPeriod,
@@ -26,12 +27,14 @@ import {
 import { normalizeSectorTicker } from '../lib/sector-holdings-shared.js';
 import type { SectorTrendSnapshot } from '../lib/sector-trend-shared.js';
 import { useSearchSyncBridge } from './FeedCompanyLinks.js';
+import { MarketPulseStrip } from './MarketPulseStrip.tsx';
 import { SectorTrendChart } from './SectorTrendChart.tsx';
 import { SignatureDonut } from './SignatureDonut.tsx';
 import { UnifiedFeed } from './UnifiedFeed.tsx';
 
 interface HomeDashboardProps {
   initialItems: UnifiedFeedItem[];
+  initialMarketPulse?: MarketPulseSnapshot | null;
   initialSectorFlow: SectorFlowSnapshot | null;
   initialUsdKrwRate?: number | null;
   initialSectorTrend?: SectorTrendSnapshot | null;
@@ -83,6 +86,7 @@ function parseThesisParam(raw: string | null): FeedThesisFilter {
 
 export function HomeDashboard({
   initialItems,
+  initialMarketPulse = null,
   initialSectorFlow,
   initialUsdKrwRate = null,
   initialSectorTrend = null,
@@ -96,6 +100,9 @@ export function HomeDashboard({
   fromSharedHome = false,
   serverNowMs,
 }: HomeDashboardProps) {
+  const [liveUsdKrwRate, setLiveUsdKrwRate] = useState<number | null>(
+    () => initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? initialUsdKrwRate,
+  );
   const [period, setPeriod] = useState<FeedPeriod>(initialFilter.period);
   const [contentType, setContentType] = useState<FeedContentTypeFilter>(
     features.enableColumnsTab ? initialFilter.contentType : 'all',
@@ -298,6 +305,11 @@ export function HomeDashboard({
 
   return (
     <div className="min-w-0">
+      <MarketPulseStrip
+        initialSnapshot={initialMarketPulse}
+        onUsdKrwRate={setLiveUsdKrwRate}
+      />
+
       {/* Mobile-only (<lg) Segmented View Tabs: Bubble Map vs 9-Sector Trend Line */}
       <div
         data-testid="market-board-mobile-tabs"
@@ -348,7 +360,7 @@ export function HomeDashboard({
           <SignatureDonut
             sectors={sectors}
             initialSectorFlow={initialSectorFlow}
-            initialUsdKrwRate={initialUsdKrwRate}
+            initialUsdKrwRate={liveUsdKrwRate}
             reportCountBySector={reportCountBySector}
             selectedSector={selectedSector}
             onSelectSector={setSelectedSector}
@@ -371,7 +383,7 @@ export function HomeDashboard({
         >
           <SectorTrendChart
             initialSectorTrend={initialSectorTrend}
-            initialUsdKrwRate={initialUsdKrwRate}
+            initialUsdKrwRate={liveUsdKrwRate}
             focusedSectorTicker={focusedSectorTicker}
             hoveredSectorTicker={hoveredSectorTicker}
           />

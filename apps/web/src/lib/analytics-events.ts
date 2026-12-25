@@ -192,6 +192,14 @@ export function trackLifeMilestonesForTurn(
   return crossed;
 }
 
+const nonNegInt = (v: number) => Math.max(0, Math.round(v));
+const trackShare = (
+  content_type: string,
+  item_id: string,
+  method: ShareMethod,
+  extra?: Ga4EventParams,
+): boolean => trackGa4Event('share', { method, content_type, item_id, ...extra });
+
 export function trackLifeBirthRoll(params: {
   rollType: LifeBirthRollType;
   birthTier: BirthTierId;
@@ -232,8 +240,8 @@ export function trackLifeMilestone(params: {
 }): boolean {
   return trackGa4Event('life_milestone', {
     milestone: params.milestone,
-    age: Math.max(0, Math.round(params.age)),
-    turn_count: Math.max(0, Math.round(params.turnCount)),
+    age: nonNegInt(params.age),
+    turn_count: nonNegInt(params.turnCount),
     birth_tier: params.birthTier,
   });
 }
@@ -245,8 +253,8 @@ export function trackLifeAbandon(params: {
   birthYear: number;
 }): boolean {
   return trackGa4Event('life_abandon', {
-    age: Math.max(0, Math.round(params.age)),
-    turn_count: Math.max(0, Math.round(params.turnCount)),
+    age: nonNegInt(params.age),
+    turn_count: nonNegInt(params.turnCount),
     birth_tier: params.birthTier,
     birth_decade: toBirthDecade(params.birthYear),
     transport_type: 'beacon',
@@ -268,8 +276,8 @@ export function trackLifeComplete(params: {
   return trackGa4Event('life_complete', {
     birth_tier: params.birthTier,
     birth_decade: toBirthDecade(params.birthYear),
-    final_age: Math.max(0, Math.round(params.finalAge)),
-    turn_count: Math.max(0, Math.round(params.turnCount)),
+    final_age: nonNegInt(params.finalAge),
+    turn_count: nonNegInt(params.turnCount),
     end_reason: params.endReason,
     wealth_band: params.wealthBand,
     life_axis: params.lifeAxis,
@@ -312,10 +320,7 @@ export function trackLifeShare(params: {
   wealthBand: WealthBandId;
   hasChallengeLink?: boolean;
 }): boolean {
-  return trackGa4Event('share', {
-    method: params.method,
-    content_type: 'investor_life',
-    item_id: params.lifeAxis,
+  return trackShare('investor_life', params.lifeAxis, params.method, {
     birth_tier: params.birthTier,
     wealth_band: params.wealthBand,
     has_challenge_link: params.hasChallengeLink,
@@ -373,10 +378,7 @@ export function trackToolShare(params: {
   strategyCode: string;
   hasChallengeLink?: boolean;
 }): boolean {
-  return trackGa4Event('share', {
-    method: params.method,
-    content_type: 'tool_result',
-    item_id: params.toolId,
+  return trackShare('tool_result', params.toolId, params.method, {
     grade: params.grade,
     strategy_code: params.strategyCode,
     has_challenge_link: params.hasChallengeLink,
@@ -388,10 +390,7 @@ export function trackBriefingShare(params: {
   sectorCode: string;
   method: ShareMethod;
 }): boolean {
-  return trackGa4Event('share', {
-    method: params.method,
-    content_type: 'briefing_summary',
-    item_id: params.slug,
+  return trackShare('briefing_summary', params.slug, params.method, {
     sector_code: params.sectorCode,
   });
 }
@@ -401,10 +400,7 @@ export function trackHomeSectorShare(params: {
   leaderTicker?: string | null;
   method: ShareMethod;
 }): boolean {
-  return trackGa4Event('share', {
-    method: params.method,
-    content_type: 'home_sector_flow',
-    item_id: params.period,
+  return trackShare('home_sector_flow', params.period, params.method, {
     leader_ticker: params.leaderTicker ?? undefined,
   });
 }
@@ -441,20 +437,14 @@ export function trackToolReverseShare(params: {
   limitMode: ReverseLimitMode;
   scenario: ReverseSellScenario;
 }): boolean {
-  return trackGa4Event('share', {
-    method: 'copy_text',
-    content_type: 'tool_reverse_plan',
-    item_id: 'us-stock-tax',
+  return trackShare('tool_reverse_plan', 'us-stock-tax', 'copy_text', {
     limit_mode: params.limitMode,
     scenario: params.scenario,
   });
 }
 
 export function trackToolNextClick(fromToolId: AnalyticsToolId, toToolId: AnalyticsToolId): boolean {
-  return trackGa4Event('tool_next_click', {
-    from_tool_id: fromToolId,
-    to_tool_id: toToolId,
-  });
+  return trackGa4Event('tool_next_click', { from_tool_id: fromToolId, to_tool_id: toToolId });
 }
 
 export type BriefingReadDepthPct = 50 | 90;
@@ -462,8 +452,7 @@ export type BriefingBridgeTargetType = 'tool' | 'related' | 'followup';
 export type ToolBriefingTargetType = 'faq_briefing' | 'investor_life' | 'research';
 
 function sanitizeAnalyticsHref(raw: string): string {
-  if (typeof raw !== 'string') return '';
-  const trimmed = raw.trim();
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) {
     try {
@@ -472,8 +461,7 @@ function sanitizeAnalyticsHref(raw: string): string {
       return '';
     }
   }
-  const qIdx = trimmed.indexOf('?');
-  return (qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed).trim();
+  return trimmed.split('?')[0]!.trim();
 }
 
 export function trackBriefingReadDepth(params: {

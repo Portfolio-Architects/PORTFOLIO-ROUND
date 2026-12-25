@@ -134,15 +134,24 @@ const CHART_META_KEYS = new Set([
   'external',
 ]);
 
+function parsePipeAttrs(
+  segs: readonly string[],
+  onPair: (k: string, v: string) => void,
+  onPlain?: (seg: string) => void,
+): void {
+  for (const seg of segs.slice(1)) {
+    const eq = seg.indexOf('=');
+    if (eq > 0) onPair(seg.slice(0, eq).trim().toLowerCase(), seg.slice(eq + 1).trim());
+    else if (seg && onPlain) onPlain(seg);
+  }
+}
+
 function parsePipeKeyValueField(rawVal: string, secondaryKey: string): { primary: string; secondary: string } {
   const segs = rawVal.split('|').map((s) => s.trim());
   let secondary = '';
-  for (const seg of segs.slice(1)) {
-    const eq = seg.indexOf('=');
-    if (eq > 0 && seg.slice(0, eq).trim().toLowerCase() === secondaryKey) {
-      secondary = seg.slice(eq + 1).trim();
-    }
-  }
+  parsePipeAttrs(segs, (k, v) => {
+    if (k === secondaryKey) secondary = v;
+  });
   return { primary: segs[0] ?? '', secondary };
 }
 
@@ -430,18 +439,14 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
           const segs = entry.split('|').map((p) => p.trim());
           let tone: EditableChartTone = defaultTones[idx % defaultTones.length]!;
           let axis: EditableChartAxis = 'left';
-          for (const seg of segs.slice(1)) {
-            const eq = seg.indexOf('=');
-            if (eq <= 0) continue;
-            const k = seg.slice(0, eq).trim().toLowerCase();
-            const v = seg.slice(eq + 1).trim().toLowerCase();
-            if (k === 'tone') {
-              const cand = v as EditableChartTone;
-              if (VALID_TONES.has(cand)) tone = cand;
+          parsePipeAttrs(segs, (k, rawV) => {
+            const v = rawV.toLowerCase();
+            if (k === 'tone' && VALID_TONES.has(v as EditableChartTone)) {
+              tone = v as EditableChartTone;
             } else if (k === 'axis' && (v === 'right' || v === 'r')) {
               axis = 'right';
             }
-          }
+          });
           return { label: segs[0] ?? '', tone, axis };
         });
       continue;
@@ -466,19 +471,16 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
       const segs = val.split('|').map((s) => s.trim());
       draft.externalLabel = segs[0] ?? '';
       const descParts: string[] = [];
-      for (const seg of segs.slice(1)) {
-        const eq = seg.indexOf('=');
-        if (eq > 0) {
-          const k = seg.slice(0, eq).trim().toLowerCase();
-          const v = seg.slice(eq + 1).trim();
+      parsePipeAttrs(
+        segs,
+        (k, v) => {
           if (k === 'status') draft.externalStatus = v;
           else if (k === 'alt_status') draft.externalAltStatus = v;
           else if (k === 'arrow') draft.externalArrow = v;
           else if (k === 'alt_arrow') draft.externalAltArrow = v;
-        } else if (seg) {
-          descParts.push(seg);
-        }
-      }
+        },
+        (seg) => descParts.push(seg),
+      );
       draft.externalDesc = descParts.join(' · ');
       continue;
     }
@@ -504,30 +506,24 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
         altArrow: '',
         altTone: '',
       };
-      for (const seg of segs.slice(1)) {
-        const eq = seg.indexOf('=');
-        if (eq <= 0) continue;
-        const k = seg.slice(0, eq).trim().toLowerCase();
-        const v = seg.slice(eq + 1).trim();
+      parsePipeAttrs(segs, (k, v) => {
         if (k === 'tag') node.tag = v;
         else if (k === 'arrow') node.arrow = v;
-        else if (k === 'tone' && VALID_TONES.has(v.toLowerCase() as EditableChartTone)) {
-          node.tone = v.toLowerCase() as EditableChartTone;
-        } else if (k === 'alt_desc') node.altDesc = v;
+        else if (k === 'alt_desc') node.altDesc = v;
         else if (k === 'alt_tag') node.altTag = v;
         else if (k === 'alt_arrow') node.altArrow = v;
-        else if (k === 'alt_tone' && VALID_TONES.has(v.toLowerCase() as EditableChartTone)) {
+        else if (k === 'tone' && VALID_TONES.has(v.toLowerCase() as EditableChartTone)) {
+          node.tone = v.toLowerCase() as EditableChartTone;
+        } else if (k === 'alt_tone' && VALID_TONES.has(v.toLowerCase() as EditableChartTone)) {
           node.altTone = v.toLowerCase() as EditableChartTone;
         }
-      }
+      });
       return node;
     });
   } else if (draft.type === 'multi-line') {
     const seriesLen = Math.max(2, draft.series.length);
     draft.points = dataRows.map((row) => {
-      const tokens = row.rawVal.includes('|')
-        ? row.rawVal.split('|').map((t) => t.trim())
-        : row.rawVal.split(',').map((t) => t.trim());
+      const tokens = row.rawVal.split(row.rawVal.includes('|') ? '|' : ',').map((t) => t.trim());
       return {
         label: row.label,
         value: tokens[0] ?? '',
@@ -546,19 +542,12 @@ export function parseChartBlockForEditor(rawBody: string): EditableChartDraft {
         tone: '',
         group: '',
       };
-      for (const seg of segs.slice(1)) {
-        const eq = seg.indexOf('=');
-        if (eq <= 0) continue;
-        const k = seg.slice(0, eq).trim().toLowerCase();
-        const v = seg.slice(eq + 1).trim();
-        if (k === 'display') pt.display = v;
-        else if (k === 'badge') pt.badge = v;
-        else if (k === 'sub') pt.sub = v;
-        else if (k === 'group') pt.group = v;
+      parsePipeAttrs(segs, (k, v) => {
+        if (k === 'display' || k === 'badge' || k === 'sub' || k === 'group') pt[k] = v;
         else if (k === 'tone' && VALID_TONES.has(v.toLowerCase() as EditableChartTone)) {
           pt.tone = v.toLowerCase() as EditableChartTone;
         }
-      }
+      });
       return pt;
     });
   }
@@ -575,12 +564,18 @@ export function serializeChartBlockFromEditor(draft: EditableChartDraft): string
       .replace(/\r\n|\r|\n/g, ' ')
       .replace(/`{3,}/g, "'''")
       .trim();
-  const cleanPipeVal = (v?: string): string => clean(v).replace(/\|/g, '/').trim();
+  const cleanPipe = (v?: string): string => clean(v).replace(/\|/g, '/').trim();
   const cleanRowLabel = (v?: string): string => {
-    const base = cleanPipeVal(v).replace(/:/g, ' ').replace(/^#+/, '').trim();
+    const base = cleanPipe(v).replace(/:/g, ' ').replace(/^#+/, '').trim();
     return base && CHART_META_KEYS.has(base.toLowerCase()) ? `${base} 항목` : base;
   };
-  const cleanSeriesLabel = (v?: string): string => cleanPipeVal(v).replace(/,/g, ' ').trim();
+  const cleanSeriesLabel = (v?: string): string => cleanPipe(v).replace(/,/g, ' ').trim();
+  const pushKvs = (parts: string[], entries: ReadonlyArray<readonly [string, string | undefined]>) => {
+    for (const [k, raw] of entries) {
+      const v = cleanPipe(raw);
+      if (v) parts.push(`${k}=${v}`);
+    }
+  };
   const safeType: EditableChartType =
     draft.type === 'bar' ||
     draft.type === 'line' ||
@@ -593,93 +588,99 @@ export function serializeChartBlockFromEditor(draft: EditableChartDraft): string
   const safePoints = Array.isArray(draft.points) ? draft.points : [];
   const safeLoopNodes = Array.isArray(draft.loopNodes) ? draft.loopNodes : [];
   const safeModes = Array.isArray(draft.modes) ? draft.modes : ['', ''];
-  const out: string[] = [];
-  out.push(`type: ${safeType}`);
-  if (clean(draft.title)) out.push(`title: ${clean(draft.title)}`);
-  if (safeType !== 'loop' && clean(draft.unit)) out.push(`unit: ${clean(draft.unit)}`);
-  if (safeType === 'multi-line' && clean(draft.unitRight)) {
-    out.push(`unit_right: ${clean(draft.unitRight)}`);
-  }
+  const out: string[] = [`type: ${safeType}`];
+  const titleVal = clean(draft.title);
+  const unitVal = clean(draft.unit);
+  const unitRightVal = clean(draft.unitRight);
+  if (titleVal) out.push(`title: ${titleVal}`);
+  if (safeType !== 'loop' && unitVal) out.push(`unit: ${unitVal}`);
+  if (safeType === 'multi-line' && unitRightVal) out.push(`unit_right: ${unitRightVal}`);
 
   if (safeType === 'multi-line' && safeSeries.length >= 2) {
-    const seriesStr = safeSeries
-      .map(
-        (s) =>
-          `${cleanSeriesLabel(s.label)} | tone=${VALID_TONES.has(s.tone) ? s.tone : 'primary'}${s.axis === 'right' ? ' | axis=right' : ''}`,
-      )
-      .join(', ');
-    out.push(`series: ${seriesStr}`);
+    out.push(
+      `series: ${safeSeries
+        .map(
+          (s) =>
+            `${cleanSeriesLabel(s.label)} | tone=${VALID_TONES.has(s.tone) ? s.tone : 'primary'}${s.axis === 'right' ? ' | axis=right' : ''}`,
+        )
+        .join(', ')}`,
+    );
   }
 
-  if (cleanPipeVal(draft.baselineValue)) {
-    const bLine = cleanPipeVal(draft.baselineLabel)
-      ? `${cleanPipeVal(draft.baselineValue)} | label=${cleanPipeVal(draft.baselineLabel)}`
-      : cleanPipeVal(draft.baselineValue);
-    out.push(`baseline: ${bLine}`);
+  const baseVal = cleanPipe(draft.baselineValue);
+  if (baseVal) {
+    const baseLbl = cleanPipe(draft.baselineLabel);
+    out.push(`baseline: ${baseLbl ? `${baseVal} | label=${baseLbl}` : baseVal}`);
   }
 
   if (safeType === 'loop') {
-    if (cleanPipeVal(draft.center) || cleanPipeVal(draft.altCenter)) {
-      const cLine = cleanPipeVal(draft.altCenter)
-        ? `${cleanPipeVal(draft.center) || '순환'} | alt=${cleanPipeVal(draft.altCenter)}`
-        : cleanPipeVal(draft.center);
-      out.push(`center: ${cLine}`);
-    }
-    if (cleanSeriesLabel(safeModes[0]) && cleanSeriesLabel(safeModes[1])) {
-      out.push(`modes: ${cleanSeriesLabel(safeModes[0])}, ${cleanSeriesLabel(safeModes[1])}`);
-    }
-    if (cleanPipeVal(draft.externalLabel)) {
-      const extParts = [cleanPipeVal(draft.externalLabel)];
-      if (cleanPipeVal(draft.externalDesc)) extParts.push(cleanPipeVal(draft.externalDesc));
-      if (cleanPipeVal(draft.externalStatus)) extParts.push(`status=${cleanPipeVal(draft.externalStatus)}`);
-      if (cleanPipeVal(draft.externalAltStatus)) {
-        extParts.push(`alt_status=${cleanPipeVal(draft.externalAltStatus)}`);
-      }
-      if (cleanPipeVal(draft.externalArrow)) extParts.push(`arrow=${cleanPipeVal(draft.externalArrow)}`);
-      if (cleanPipeVal(draft.externalAltArrow)) {
-        extParts.push(`alt_arrow=${cleanPipeVal(draft.externalAltArrow)}`);
-      }
+    const ctr = cleanPipe(draft.center);
+    const altCtr = cleanPipe(draft.altCenter);
+    if (ctr || altCtr) out.push(`center: ${altCtr ? `${ctr || '순환'} | alt=${altCtr}` : ctr}`);
+    const m0 = cleanSeriesLabel(safeModes[0]);
+    const m1 = cleanSeriesLabel(safeModes[1]);
+    if (m0 && m1) out.push(`modes: ${m0}, ${m1}`);
+    const extLbl = cleanPipe(draft.externalLabel);
+    if (extLbl) {
+      const extParts = [extLbl];
+      const extDesc = cleanPipe(draft.externalDesc);
+      if (extDesc) extParts.push(extDesc);
+      pushKvs(extParts, [
+        ['status', draft.externalStatus],
+        ['alt_status', draft.externalAltStatus],
+        ['arrow', draft.externalArrow],
+        ['alt_arrow', draft.externalAltArrow],
+      ]);
       out.push(`external: ${extParts.join(' | ')}`);
     }
     for (const node of safeLoopNodes) {
-      if (!cleanRowLabel(node.title) || !cleanPipeVal(node.desc)) continue;
-      const parts = [cleanPipeVal(node.desc)];
-      if (cleanPipeVal(node.tag)) parts.push(`tag=${cleanPipeVal(node.tag)}`);
-      if (VALID_TONES.has(node.tone)) parts.push(`tone=${node.tone}`);
-      if (cleanPipeVal(node.arrow)) parts.push(`arrow=${cleanPipeVal(node.arrow)}`);
-      if (cleanPipeVal(node.altTag)) parts.push(`alt_tag=${cleanPipeVal(node.altTag)}`);
-      if (cleanPipeVal(node.altDesc)) parts.push(`alt_desc=${cleanPipeVal(node.altDesc)}`);
-      if (cleanPipeVal(node.altArrow)) parts.push(`alt_arrow=${cleanPipeVal(node.altArrow)}`);
-      if (node.altTone && VALID_TONES.has(node.altTone)) parts.push(`alt_tone=${node.altTone}`);
-      out.push(`${cleanRowLabel(node.title)}: ${parts.join(' | ')}`);
+      const nTitle = cleanRowLabel(node.title);
+      const nDesc = cleanPipe(node.desc);
+      if (!nTitle || !nDesc) continue;
+      const parts = [nDesc];
+      pushKvs(parts, [
+        ['tag', node.tag],
+        ['tone', VALID_TONES.has(node.tone) ? node.tone : ''],
+        ['arrow', node.arrow],
+        ['alt_tag', node.altTag],
+        ['alt_desc', node.altDesc],
+        ['alt_arrow', node.altArrow],
+        ['alt_tone', node.altTone && VALID_TONES.has(node.altTone) ? node.altTone : ''],
+      ]);
+      out.push(`${nTitle}: ${parts.join(' | ')}`);
     }
   } else if (safeType === 'multi-line') {
     for (const pt of safePoints) {
-      if (!cleanRowLabel(pt.label)) continue;
-      const vals = (Array.isArray(pt.values) ? pt.values : [pt.value]).map((v) => cleanPipeVal(v) || '-');
-      out.push(`${cleanRowLabel(pt.label)}: ${vals.join(' | ')}`);
+      const lbl = cleanRowLabel(pt.label);
+      if (!lbl) continue;
+      const vals = (Array.isArray(pt.values) ? pt.values : [pt.value]).map((v) => cleanPipe(v) || '-');
+      out.push(`${lbl}: ${vals.join(' | ')}`);
     }
   } else {
     for (const pt of safePoints) {
-      if (!cleanRowLabel(pt.label) || !cleanPipeVal(pt.value)) continue;
-      const parts = [cleanPipeVal(pt.value)];
-      if (cleanPipeVal(pt.badge)) parts.push(`badge=${cleanPipeVal(pt.badge)}`);
-      if (cleanPipeVal(pt.sub)) parts.push(`sub=${cleanPipeVal(pt.sub)}`);
-      if (cleanPipeVal(pt.display)) parts.push(`display=${cleanPipeVal(pt.display)}`);
-      if (pt.tone && VALID_TONES.has(pt.tone)) parts.push(`tone=${pt.tone}`);
-      if (cleanPipeVal(pt.group)) parts.push(`group=${cleanPipeVal(pt.group)}`);
-      out.push(`${cleanRowLabel(pt.label)}: ${parts.join(' | ')}`);
+      const lbl = cleanRowLabel(pt.label);
+      const val = cleanPipe(pt.value);
+      if (!lbl || !val) continue;
+      const parts = [val];
+      pushKvs(parts, [
+        ['badge', pt.badge],
+        ['sub', pt.sub],
+        ['display', pt.display],
+        ['tone', pt.tone && VALID_TONES.has(pt.tone) ? pt.tone : ''],
+        ['group', pt.group],
+      ]);
+      out.push(`${lbl}: ${parts.join(' | ')}`);
     }
   }
 
-  if (cleanPipeVal(draft.note) || cleanPipeVal(draft.altNote)) {
-    const noteLine =
-      safeType === 'loop' && cleanPipeVal(draft.altNote)
-        ? `${cleanPipeVal(draft.note)} | alt=${cleanPipeVal(draft.altNote)}`
-        : cleanPipeVal(draft.note);
+  const noteVal = cleanPipe(draft.note);
+  const altNoteVal = cleanPipe(draft.altNote);
+  if (noteVal || altNoteVal) {
+    const noteLine = safeType === 'loop' && altNoteVal ? `${noteVal} | alt=${altNoteVal}` : noteVal;
     if (noteLine) out.push(`note: ${noteLine}`);
   }
-  if (clean(draft.source)) out.push(`source: ${clean(draft.source)}`);
+  const srcVal = clean(draft.source);
+  if (srcVal) out.push(`source: ${srcVal}`);
 
   return out.join('\n');
 }

@@ -87,16 +87,10 @@ export function safeRoundKrw(value: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
-function floorTwoDecimals(val: number): number {
+function roundTwoDecimals(val: number, ceil: boolean): number {
   if (!Number.isFinite(val) || val <= 0) return 0;
-  if (val >= 1e12) return Math.floor(val);
-  return Math.floor(val * 100 + 1e-9) / 100;
-}
-
-function ceilTwoDecimals(val: number): number {
-  if (!Number.isFinite(val) || val <= 0) return 0;
-  if (val >= 1e12) return Math.ceil(val);
-  return Math.ceil(val * 100 - 1e-9) / 100;
+  if (val >= 1e12) return ceil ? Math.ceil(val) : Math.floor(val);
+  return (ceil ? Math.ceil(val * 100 - 1e-9) : Math.floor(val * 100 + 1e-9)) / 100;
 }
 
 /**
@@ -152,9 +146,10 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
   const baselineTaxKrw = Math.round(Math.max(0, realizedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE);
   const baseWarning = evaluateDependentDeductionWarning(realizedNetPnlKrw);
 
-  const emptyResult = (
+  const makeResult = (
     scenario: ReverseSellScenario,
     perSharePnlKrw: number,
+    overrides?: Partial<ReverseSellPlanResult>,
   ): ReverseSellPlanResult => ({
     scenario,
     limitMode,
@@ -179,80 +174,91 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
     estimatedRoundTripCostKrw: 0,
     netBenefitAfterFeeKrw: 0,
     dependentWarning: baseWarning,
+    ...overrides,
   });
 
   if (buyPriceUsd <= 0 || currentPriceUsd <= 0) {
-    return emptyResult('flat_or_invalid', 0);
+    return makeResult('flat_or_invalid', 0);
   }
 
   const perSharePnlKrw = (currentPriceUsd - buyPriceUsd) * usdKrwRate;
   if (!Number.isFinite(perSharePnlKrw) || Math.abs(perSharePnlKrw) < 0.01) {
-    return emptyResult('flat_or_invalid', 0);
+    return makeResult('flat_or_invalid', 0);
   }
 
-  // Profitable stock: compute max shares within target limit
-  if (perSharePnlKrw > 0) {
-    if (realizedNetPnlKrw >= targetLimitKrw) {
-      return emptyResult('profit_limit_exceeded', perSharePnlKrw);
-    }
-
-    const remainingAllowanceKrw = targetLimitKrw - realizedNetPnlKrw;
-    const rawShares = remainingAllowanceKrw / perSharePnlKrw;
-    const rawWhole = Math.floor(rawShares + 1e-9);
-    const rawFrac = floorTwoDecimals(rawShares);
-
-    const cappedByOwnedShares = ownedShares !== null && rawShares > ownedShares + 1e-9;
-    const recommendedWholeShares =
-      ownedShares !== null ? Math.min(Math.floor(ownedShares + 1e-9), rawWhole) : rawWhole;
-    const recommendedFractionalShares =
-      ownedShares !== null ? Math.min(floorTwoDecimals(ownedShares), rawFrac) : rawFrac;
-
-    const effectiveShares =
-      recommendedWholeShares > 0 ? recommendedWholeShares : recommendedFractionalShares;
+  const finalizeScenario = (
+    scenario: 'profit_within_limit' | 'loss_offset_needed',
+    recommendedWholeShares: number,
+    recommendedFractionalShares: number,
+    cappedByOwnedShares: boolean,
+    effectiveShares: number,
+    extra: Partial<ReverseSellPlanResult>,
+  ) => {
     const expectedSellProceedsKrw = safeRoundKrw(effectiveShares * currentPriceUsd * usdKrwRate);
     const expectedStockPnlKrw = safeRoundKrw(effectiveShares * perSharePnlKrw);
     const projectedNetPnlKrw = realizedNetPnlKrw + expectedStockPnlKrw;
     const projectedTaxKrw = safeRoundKrw(
       Math.max(0, projectedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE,
     );
-
-    return {
-      scenario: 'profit_within_limit',
-      limitMode,
-      targetLimitKrw,
-      realizedNetPnlKrw,
-      buyPriceUsd,
-      currentPriceUsd,
-      usdKrwRate,
-      ownedShares,
-      perSharePnlKrw,
-      remainingAllowanceKrw,
-      excessGainKrw: 0,
+    const estimatedRoundTripCostKrw = safeRoundKrw(
+      expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE,
+    );
+    const estimatedTaxSavedKrw =
+      scenario === 'loss_offset_needed' ? Math.max(0, baselineTaxKrw - projectedTaxKrw) : 0;
+    return makeResult(scenario, perSharePnlKrw, {
+      ...extra,
       recommendedWholeShares,
       recommendedFractionalShares,
       cappedByOwnedShares,
       expectedSellProceedsKrw,
       expectedStockPnlKrw,
       projectedNetPnlKrw,
-      baselineTaxKrw,
       projectedTaxKrw,
-      estimatedTaxSavedKrw: 0,
-      estimatedRoundTripCostKrw: safeRoundKrw(expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE),
-      netBenefitAfterFeeKrw: 0,
+      estimatedTaxSavedKrw,
+      estimatedRoundTripCostKrw,
+      netBenefitAfterFeeKrw:
+        scenario === 'loss_offset_needed' ? estimatedTaxSavedKrw - estimatedRoundTripCostKrw : 0,
       dependentWarning: evaluateDependentDeductionWarning(projectedNetPnlKrw),
-    };
+    });
+  };
+
+  // Profitable stock: compute max shares within target limit
+  if (perSharePnlKrw > 0) {
+    if (realizedNetPnlKrw >= targetLimitKrw) {
+      return makeResult('profit_limit_exceeded', perSharePnlKrw);
+    }
+
+    const remainingAllowanceKrw = targetLimitKrw - realizedNetPnlKrw;
+    const rawShares = remainingAllowanceKrw / perSharePnlKrw;
+    const rawWhole = Math.floor(rawShares + 1e-9);
+    const rawFrac = roundTwoDecimals(rawShares, false);
+    const cappedByOwnedShares = ownedShares !== null && rawShares > ownedShares + 1e-9;
+    const recommendedWholeShares =
+      ownedShares !== null ? Math.min(Math.floor(ownedShares + 1e-9), rawWhole) : rawWhole;
+    const recommendedFractionalShares =
+      ownedShares !== null ? Math.min(roundTwoDecimals(ownedShares, false), rawFrac) : rawFrac;
+    const effectiveShares =
+      recommendedWholeShares > 0 ? recommendedWholeShares : recommendedFractionalShares;
+
+    return finalizeScenario(
+      'profit_within_limit',
+      recommendedWholeShares,
+      recommendedFractionalShares,
+      cappedByOwnedShares,
+      effectiveShares,
+      { remainingAllowanceKrw, excessGainKrw: 0 },
+    );
   }
 
   // Losing stock: compute minimum shares to offset excess gain
   if (realizedNetPnlKrw <= targetLimitKrw) {
-    return emptyResult('loss_not_needed', perSharePnlKrw);
+    return makeResult('loss_not_needed', perSharePnlKrw);
   }
 
   const excessGainKrw = realizedNetPnlKrw - targetLimitKrw;
-  const perShareLossKrw = -perSharePnlKrw;
-  const rawShares = excessGainKrw / perShareLossKrw;
+  const rawShares = excessGainKrw / -perSharePnlKrw;
   const rawWhole = Math.ceil(rawShares - 1e-9);
-  const rawFrac = ceilTwoDecimals(rawShares);
+  const rawFrac = roundTwoDecimals(rawShares, true);
 
   const cappedByOwnedShares = ownedShares !== null && rawShares > ownedShares + 1e-9;
   const ownedWholeShares = ownedShares !== null ? Math.floor(ownedShares + 1e-9) : null;
@@ -264,52 +270,24 @@ export function calculateReverseSellPlan(input: ReverseSellPlanInput): ReverseSe
   const recommendedFractionalShares =
     ownedShares !== null
       ? cappedByOwnedShares
-        ? floorTwoDecimals(ownedShares)
+        ? roundTwoDecimals(ownedShares, false)
         : Math.min(ownedShares, rawFrac)
       : rawFrac;
-
   const effectiveShares =
     cappedByOwnedShares && ownedShares !== null
       ? ownedShares
       : recommendedWholeShares > 0
         ? recommendedWholeShares
         : recommendedFractionalShares;
-  const expectedSellProceedsKrw = safeRoundKrw(effectiveShares * currentPriceUsd * usdKrwRate);
-  const expectedStockPnlKrw = safeRoundKrw(-(effectiveShares * perShareLossKrw));
-  const projectedNetPnlKrw = realizedNetPnlKrw + expectedStockPnlKrw;
-  const projectedTaxKrw = safeRoundKrw(
-    Math.max(0, projectedNetPnlKrw - BASIC_DEDUCTION_KRW) * TAX_RATE,
-  );
-  const estimatedTaxSavedKrw = Math.max(0, baselineTaxKrw - projectedTaxKrw);
-  const estimatedRoundTripCostKrw = safeRoundKrw(
-    expectedSellProceedsKrw * REVERSE_ROUNDTRIP_FEE_RATE,
-  );
 
-  return {
-    scenario: 'loss_offset_needed',
-    limitMode,
-    targetLimitKrw,
-    realizedNetPnlKrw,
-    buyPriceUsd,
-    currentPriceUsd,
-    usdKrwRate,
-    ownedShares,
-    perSharePnlKrw,
-    remainingAllowanceKrw: 0,
-    excessGainKrw,
+  return finalizeScenario(
+    'loss_offset_needed',
     recommendedWholeShares,
     recommendedFractionalShares,
     cappedByOwnedShares,
-    expectedSellProceedsKrw,
-    expectedStockPnlKrw,
-    projectedNetPnlKrw,
-    baselineTaxKrw,
-    projectedTaxKrw,
-    estimatedTaxSavedKrw,
-    estimatedRoundTripCostKrw,
-    netBenefitAfterFeeKrw: estimatedTaxSavedKrw - estimatedRoundTripCostKrw,
-    dependentWarning: evaluateDependentDeductionWarning(projectedNetPnlKrw),
-  };
+    effectiveShares,
+    { remainingAllowanceKrw: 0, excessGainKrw },
+  );
 }
 
 const KO_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;

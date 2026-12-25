@@ -16,9 +16,11 @@ interface EvidenceDrawerProps {
 }
 
 function directionColorVar(direction: 'benefit' | 'pressure' | 'watch'): string {
-  if (direction === 'benefit') return 'var(--semantic-benefit)';
-  if (direction === 'pressure') return 'var(--semantic-pressure)';
-  return 'var(--semantic-watch)';
+  return direction === 'benefit'
+    ? 'var(--semantic-benefit)'
+    : direction === 'pressure'
+      ? 'var(--semantic-pressure)'
+      : 'var(--semantic-watch)';
 }
 
 export function EvidenceDrawer({
@@ -38,8 +40,7 @@ export function EvidenceDrawer({
       >
         <h3 className="text-sm font-bold text-[var(--ink-primary)]">근거 브리핑 및 점프 탐색</h3>
         <p className="mt-2 text-[13.5px] leading-[1.65]">
-          흐름도에서 기업 카드를 선택하면 해당 기업이 연결된 모든 이슈 흐름으로 즉시 이동하고,
-          근거 브리핑 원문 링크와 관련 에디터 칼럼을 한눈에 확인할 수 있습니다.
+          기업 카드를 선택하면 연결된 이슈 흐름과 근거 브리핑, 관련 칼럼을 확인할 수 있습니다.
         </p>
       </aside>
     );

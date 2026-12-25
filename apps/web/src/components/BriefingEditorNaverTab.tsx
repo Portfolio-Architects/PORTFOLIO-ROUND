@@ -62,16 +62,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       body: JSON.stringify({
         action: 'naver_kit',
         slug,
-        title: draft.title,
-        summary: draft.summary,
-        bodyMarkdown: draft.bodyMarkdown,
-        sourceName: draft.sourceName,
-        surfaceNews: draft.surfaceNews,
-        hiddenMechanism: draft.hiddenMechanism,
-        secondOrderImpact: draft.secondOrderImpact,
-        baseScenario: draft.baseScenario,
-        counterScenario: draft.counterScenario,
-        checkpoints: draft.checkpoints,
+        ...draft,
         siteOrigin,
         linkTarget,
       }),
@@ -159,7 +150,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
             네이버 2분 컷 요약 패키지
           </h3>
           <p className="mt-0.5 break-keep text-xs text-[var(--ink-secondary)]">
-            원문 복붙 없이 3문단 요약 + 요약 카드 PNG 1장 + 하단 단일 링크 1개 규칙에 맞춰 생성합니다.
+            3문단 요약 · 요약 카드 PNG · 하단 단일 링크 1개
           </p>
         </div>
 
@@ -305,11 +296,9 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         </button>
       </div>
 
-      <ol className="space-y-1 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-        <li>1. 상단 버튼으로 요약 카드 PNG 1장을 저장해 네이버 블로그 대표 이미지로 첨부합니다.</li>
-        <li>2. 3문단 요약을 붙여넣은 뒤 본인 코멘트 1~2줄만 덧붙여 중복 문서 판정을 피합니다.</li>
-        <li>3. 맨 아래 링크 1개와 추천 태그를 넣고 발행합니다 (링크 여러 개 도배 금지).</li>
-      </ol>
+      <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+        요약 카드 PNG 첨부 → 3문단 요약에 코멘트 1~2줄 추가 → 하단 단일 링크·태그로 발행
+      </p>
     </div>
   );
 }

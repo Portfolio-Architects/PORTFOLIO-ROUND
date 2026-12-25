@@ -29,7 +29,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     await page.goto('/');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
-    // 4-tab main navigation order: home -> research -> tools -> life (4th tab)
+    // 4-tab main navigation order: home -> tools -> research -> life (4th tab)
     const navTabs = page.locator('header[data-site-nav] a[data-nav-tab]');
     await expect(navTabs).toHaveCount(4);
     const tabOrder = await navTabs.evaluateAll((els) =>
@@ -41,8 +41,8 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     );
     expect(tabOrder).toEqual([
       { id: 'home', href: '/', label: '라운드 홈' },
-      { id: 'research', href: '/research', label: '리서치' },
       { id: 'tools', href: '/tools', label: '계산기' },
+      { id: 'research', href: '/research', label: '리서치' },
       { id: 'life', href: '/investor-life', label: '투자 인생' },
     ]);
 
@@ -76,7 +76,7 @@ test.describe('Flagship Korean 250-Year Full-Life Simulation (/investor-life v4.
     const footerNavHrefs = await page
       .locator('footer a')
       .evaluateAll((els) => els.slice(0, 4).map((el) => el.getAttribute('href')));
-    expect(footerNavHrefs).toEqual(['/', '/research', '/tools', '/investor-life']);
+    expect(footerNavHrefs).toEqual(['/', '/tools', '/research', '/investor-life']);
 
     // /tools cross-links to /investor-life with unified title & no internal baseline threshold wording
     await page.goto('/tools');

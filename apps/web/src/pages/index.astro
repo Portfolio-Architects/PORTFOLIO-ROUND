@@ -7,7 +7,6 @@ import {
 } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
-import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import {
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
@@ -287,16 +286,11 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
   <!-- 2 & 3. Inline Market Pulse Strip + US Sector Flow Board + Latest Research Feed (Engine B) -->
   <div class="mt-8 border-t border-[var(--border-ink)] pt-5 sm:mt-10 sm:pt-6">
-    <MarketPulseStrip
-      client:load
-      initialSnapshot={initialMarketPulse}
-    />
-
     <HomeDashboard
       client:load
       initialItems={homeFeedItems}
+      initialMarketPulse={initialMarketPulse}
       initialSectorFlow={initialSectorFlow}
-      initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
       initialSectorTrend={trimSectorTrendForSsr(initialSectorTrend)}
       sectors={sectors}
       texts={{

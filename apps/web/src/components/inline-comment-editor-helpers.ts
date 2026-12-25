@@ -335,6 +335,29 @@ export function resolveSelectionOutcome(
   current: EditableBriefingData,
   sel: CapturedSelection,
 ): ResolvedSelectionOutcome {
+  const makeTextOutcome = (
+    draftText: string,
+    learnStyle: boolean,
+    extra: Omit<
+      Extract<ActiveEditorSession, { mode: 'text' }>,
+      'mode' | 'selection' | 'label' | 'initialValue' | 'rect'
+    >,
+    checkpointStatus?: CheckpointStatus,
+  ): ResolvedSelectionOutcome => ({
+    kind: 'text_session',
+    draftText,
+    learnStyle,
+    ...(checkpointStatus !== undefined ? { checkpointStatus } : {}),
+    session: {
+      mode: 'text',
+      selection: sel,
+      label: sel.fieldLabel,
+      initialValue: draftText,
+      rect: sel.rect,
+      ...extra,
+    },
+  });
+
   if (sel.kind === 'plain_field') {
     const fullVal = getPlainFieldValue(current, sel.fieldKey);
     let start = Math.max(0, Math.min(fullVal.length, sel.startOffset));
@@ -360,26 +383,20 @@ export function resolveSelectionOutcome(
       }
     }
 
-    return {
-      kind: 'text_session',
-      draftText: slice,
-      learnStyle: !sel.fieldKey.startsWith('followup:') && !sel.fieldKey.startsWith('checkpoint:'),
-      checkpointStatus: cpStatus,
-      session: {
-        mode: 'text',
-        selection: sel,
-        label: sel.fieldLabel,
+    return makeTextOutcome(
+      slice,
+      !sel.fieldKey.startsWith('followup:') && !sel.fieldKey.startsWith('checkpoint:'),
+      {
         quoteText: slice,
-        initialValue: slice,
         canFormatMarkdown: false,
         canDelete: sel.fieldKey !== 'title' || slice.length < fullVal.trim().length,
         checkpointIndex: cpIdx,
         initialCheckpointStatus: cpStatus,
         plainFieldKey: sel.fieldKey,
         plainRange: { start, end },
-        rect: sel.rect,
       },
-    };
+      cpStatus,
+    );
   }
 
   if (sel.kind === 'body_chart') {
@@ -394,23 +411,13 @@ export function resolveSelectionOutcome(
       return { kind: 'open_chart', chartIndex: sel.chartIndex, rect: sel.rect };
     }
     const initialSlice = located.rawSlice ?? sel.selectedText.trim();
-    return {
-      kind: 'text_session',
-      draftText: initialSlice,
-      learnStyle: false,
-      session: {
-        mode: 'text',
-        selection: sel,
-        label: sel.fieldLabel,
-        quoteText: initialSlice,
-        initialValue: initialSlice,
-        canFormatMarkdown: false,
-        canDelete: false,
-        switchableChartIndex: sel.chartIndex,
-        bodyRange: { start: located.rangeStart, end: located.rangeEnd },
-        rect: sel.rect,
-      },
-    };
+    return makeTextOutcome(initialSlice, false, {
+      quoteText: initialSlice,
+      canFormatMarkdown: false,
+      canDelete: false,
+      switchableChartIndex: sel.chartIndex,
+      bodyRange: { start: located.rangeStart, end: located.rangeEnd },
+    });
   }
 
   if (sel.kind === 'body_table_cell') {
@@ -422,26 +429,14 @@ export function resolveSelectionOutcome(
       startInCell: sel.startInCell,
       endInCell: sel.endInCell,
     });
-    if (!located) {
-      return { kind: 'open_table', tableIndex: sel.tableIndex, rect: sel.rect };
-    }
-    return {
-      kind: 'text_session',
-      draftText: located.rawSlice,
-      learnStyle: false,
-      session: {
-        mode: 'text',
-        selection: sel,
-        label: sel.fieldLabel,
-        quoteText: located.plainSlice || sel.selectedText.trim(),
-        initialValue: located.rawSlice,
-        canFormatMarkdown: true,
-        canDelete: true,
-        switchableTableIndex: sel.tableIndex,
-        bodyRange: { start: located.start, end: located.end },
-        rect: sel.rect,
-      },
-    };
+    if (!located) return { kind: 'open_table', tableIndex: sel.tableIndex, rect: sel.rect };
+    return makeTextOutcome(located.rawSlice, false, {
+      quoteText: located.plainSlice || sel.selectedText.trim(),
+      canFormatMarkdown: true,
+      canDelete: true,
+      switchableTableIndex: sel.tableIndex,
+      bodyRange: { start: located.start, end: located.end },
+    });
   }
 
   const located = locateProseSelection(current.bodyMarkdown, sel.proseInput);
@@ -452,20 +447,10 @@ export function resolveSelectionOutcome(
         '선택한 본문 위치를 원본 마크다운에서 찾지 못했습니다. 문단 안에서 다시 선택하거나 전체 수정을 이용해 주세요.',
     };
   }
-  return {
-    kind: 'text_session',
-    draftText: located.rawSlice,
-    learnStyle: true,
-    session: {
-      mode: 'text',
-      selection: sel,
-      label: sel.fieldLabel,
-      quoteText: located.plainSlice || sel.selectedText.trim(),
-      initialValue: located.rawSlice,
-      canFormatMarkdown: true,
-      canDelete: true,
-      bodyRange: { start: located.start, end: located.end },
-      rect: sel.rect,
-    },
-  };
+  return makeTextOutcome(located.rawSlice, true, {
+    quoteText: located.plainSlice || sel.selectedText.trim(),
+    canFormatMarkdown: true,
+    canDelete: true,
+    bodyRange: { start: located.start, end: located.end },
+  });
 }

@@ -1,5 +1,6 @@
 import { toEfficiencyBucket } from './numeric-input.js';
 import type { ToolGrade } from './us-stock-tax.js';
+import { clampNumber } from './us-stock-tax-reverse.js';
 
 export type SalaryBracket = 'under_50m' | 'band_50m_55m' | 'over_55m';
 export type WithdrawalMode = 'pension_55' | 'early_cancel';
@@ -10,7 +11,6 @@ export const SALARY_BRACKET_RULES: Record<
   SalaryBracket,
   {
     label: string;
-    shortLabel: string;
     pensionCreditRate: number;
     isaTaxFreeLimitKrw: number;
     isaTypeLabel: string;
@@ -18,21 +18,18 @@ export const SALARY_BRACKET_RULES: Record<
 > = {
   under_50m: {
     label: '5,000만 원 이하',
-    shortLabel: '5,000만 이하',
     pensionCreditRate: 0.165,
     isaTaxFreeLimitKrw: 4_000_000,
     isaTypeLabel: '서민형 (400만 비과세)',
   },
   band_50m_55m: {
     label: '5,000만~5,500만 원',
-    shortLabel: '5,000만~5,500만',
     pensionCreditRate: 0.165,
     isaTaxFreeLimitKrw: 2_000_000,
     isaTypeLabel: '일반형 (200만 비과세)',
   },
   over_55m: {
     label: '5,500만 원 초과',
-    shortLabel: '5,500만 초과',
     pensionCreditRate: 0.132,
     isaTaxFreeLimitKrw: 2_000_000,
     isaTypeLabel: '일반형 (200만 비과세)',
@@ -49,7 +46,6 @@ export const ACCOUNT_STRATEGY_LABELS: Record<AccountStrategyCode, string> = {
 export interface AccountPreset {
   id: AccountPresetId;
   label: string;
-  summary: string;
   monthlyContributionKrw: number;
   annualPriceReturnPct: number;
   annualDividendYieldPct: number;
@@ -60,7 +56,6 @@ export const ACCOUNT_PRESETS: readonly AccountPreset[] = [
   {
     id: 'sp500',
     label: 'S&P500 적립',
-    summary: '월 50만 · 가격 7.5% · 배당 1.3%',
     monthlyContributionKrw: 500_000,
     annualPriceReturnPct: 7.5,
     annualDividendYieldPct: 1.3,
@@ -68,8 +63,7 @@ export const ACCOUNT_PRESETS: readonly AccountPreset[] = [
   },
   {
     id: 'nasdaq100',
-    label: '나스닥100 적립',
-    summary: '월 50만 · 가격 9.8% · 배당 0.7%',
+    label: '나스닥100',
     monthlyContributionKrw: 500_000,
     annualPriceReturnPct: 9.8,
     annualDividendYieldPct: 0.7,
@@ -77,8 +71,7 @@ export const ACCOUNT_PRESETS: readonly AccountPreset[] = [
   },
   {
     id: 'us_dividend',
-    label: '미국 배당성장 ETF',
-    summary: '월 50만 · 가격 4.5% · 배당 3.5%',
+    label: '미국 배당성장',
     monthlyContributionKrw: 500_000,
     annualPriceReturnPct: 4.5,
     annualDividendYieldPct: 3.5,
@@ -183,12 +176,6 @@ interface PensionBucket {
   yearCreditedContribution: number;
 }
 
-function clamp(value: number, min: number, max: number, fallback: number): number {
-  if (!Number.isFinite(value)) return fallback;
-  const clamped = Math.min(max, Math.max(min, value));
-  return clamped === 0 ? 0 : clamped;
-}
-
 function computeIsaCycleSettlementTax(isa: IsaBucket, isaTaxFreeLimitKrw: number): number {
   const cycleGain = Math.max(0, isa.value - isa.cyclePrincipal);
   const taxableExcess = Math.max(0, cycleGain - isaTaxFreeLimitKrw);
@@ -269,6 +256,30 @@ function simulateSingleStrategy(
   const yearlyCurve: StrategyYearPoint[] = [];
   const isIsaStrategy = strategyCode === 'isa_only' || strategyCode === 'combo_optimal';
 
+  const addDirect = (amt: number) => {
+    if (amt <= 0) return;
+    direct.value += amt;
+    direct.costBasis += amt;
+  };
+  const addIsaCapped = (amt: number): number => {
+    const toIsa = Math.min(amt, Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution));
+    isa.value += toIsa;
+    isa.cyclePrincipal += toIsa;
+    isa.yearContribution += toIsa;
+    return amt - toIsa;
+  };
+  const calcLiquidation = (deductionRemaining: number) => {
+    const dTax = computeDirectLiquidationTax(direct, deductionRemaining);
+    const iTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
+    const pTax = computePensionLiquidationTax(pension, input.withdrawalMode);
+    const unreinvestedCash = input.reinvestTaxCredit ? 0 : cumulativeTaxCreditRefundKrw;
+    const net = Math.max(
+      0,
+      Math.round(direct.value - dTax + (isa.value - iTax) + (pension.value - pTax) + unreinvestedCash),
+    );
+    return { dTax, iTax, pTax, unreinvestedCash, net };
+  };
+
   for (let year = 1; year <= input.horizonYears; year += 1) {
     isa.yearContribution = 0;
     pension.yearTotalContribution = 0;
@@ -277,11 +288,9 @@ function simulateSingleStrategy(
 
     // Beginning-of-year ISA rollover top-up (realistic Jan 2 refill up to 2,000만 annual cap from direct spillover)
     if (isIsaStrategy && direct.value > 0) {
-      const isaRoom = Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution);
-      const sweepGross = Math.min(direct.value, isaRoom);
+      const sweepGross = Math.min(direct.value, Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution));
       if (sweepGross > 0) {
-        const sellRatio = sweepGross / direct.value;
-        const soldCostBasis = direct.costBasis * sellRatio;
+        const soldCostBasis = direct.costBasis * (sweepGross / direct.value);
         const realizedGain = Math.max(0, sweepGross - soldCostBasis);
         const deductionUsed = Math.min(yearDirectDeductionRemaining, realizedGain);
         yearDirectDeductionRemaining -= deductionUsed;
@@ -290,11 +299,7 @@ function simulateSingleStrategy(
 
         direct.value = Math.max(0, direct.value - sweepGross);
         direct.costBasis = Math.max(0, direct.costBasis - soldCostBasis);
-
-        const netSweepToIsa = Math.max(0, sweepGross - sweepCgt);
-        isa.value += netSweepToIsa;
-        isa.cyclePrincipal += netSweepToIsa;
-        isa.yearContribution += netSweepToIsa;
+        addIsaCapped(Math.max(0, sweepGross - sweepCgt));
       }
     }
 
@@ -303,67 +308,36 @@ function simulateSingleStrategy(
       totalPrincipalKrw += remaining;
 
       if (strategyCode === 'direct_only') {
-        direct.value += remaining;
-        direct.costBasis += remaining;
+        addDirect(remaining);
       } else if (strategyCode === 'isa_only') {
-        const isaRoom = Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution);
-        const toIsa = Math.min(remaining, isaRoom);
-        isa.value += toIsa;
-        isa.cyclePrincipal += toIsa;
-        isa.yearContribution += toIsa;
-        remaining -= toIsa;
-        if (remaining > 0) {
-          direct.value += remaining;
-          direct.costBasis += remaining;
-        }
+        addDirect(addIsaCapped(remaining));
       } else if (strategyCode === 'pension_only') {
-        const pensionRoom = Math.max(
-          0,
-          PENSION_TOTAL_ANNUAL_LIMIT_KRW - pension.yearTotalContribution,
+        const toPension = Math.min(
+          remaining,
+          Math.max(0, PENSION_TOTAL_ANNUAL_LIMIT_KRW - pension.yearTotalContribution),
         );
-        const toPension = Math.min(remaining, pensionRoom);
-        const creditRoom = Math.max(
-          0,
-          PENSION_CREDIT_ANNUAL_LIMIT_KRW - pension.yearCreditedContribution,
+        const creditedPart = Math.min(
+          toPension,
+          Math.max(0, PENSION_CREDIT_ANNUAL_LIMIT_KRW - pension.yearCreditedContribution),
         );
-        const creditedPart = Math.min(toPension, creditRoom);
-        const nonCreditedPart = toPension - creditedPart;
         pension.value += toPension;
         pension.creditedPrincipal += creditedPart;
-        pension.nonCreditedPrincipal += nonCreditedPart;
+        pension.nonCreditedPrincipal += toPension - creditedPart;
         pension.yearTotalContribution += toPension;
         pension.yearCreditedContribution += creditedPart;
-        remaining -= toPension;
-        if (remaining > 0) {
-          direct.value += remaining;
-          direct.costBasis += remaining;
-        }
+        addDirect(remaining - toPension);
       } else {
         // combo_optimal: Priority 1 Pension credit cap (900만/년) -> Priority 2 ISA (2,000만/년) -> Overflow Direct
-        const creditRoom = Math.max(
-          0,
-          PENSION_CREDIT_ANNUAL_LIMIT_KRW - pension.yearCreditedContribution,
+        const toPension = Math.min(
+          remaining,
+          Math.max(0, PENSION_CREDIT_ANNUAL_LIMIT_KRW - pension.yearCreditedContribution),
         );
-        const toPension = Math.min(remaining, creditRoom);
         pension.value += toPension;
         pension.creditedPrincipal += toPension;
         pension.yearTotalContribution += toPension;
         pension.yearCreditedContribution += toPension;
         remaining -= toPension;
-
-        if (remaining > 0) {
-          const isaRoom = Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution);
-          const toIsa = Math.min(remaining, isaRoom);
-          isa.value += toIsa;
-          isa.cyclePrincipal += toIsa;
-          isa.yearContribution += toIsa;
-          remaining -= toIsa;
-        }
-
-        if (remaining > 0) {
-          direct.value += remaining;
-          direct.costBasis += remaining;
-        }
+        if (remaining > 0) addDirect(addIsaCapped(remaining));
       }
 
       // Monthly price growth + US 15% dividend withholding (2025 foreign tax credit pre-refund abolition)
@@ -371,10 +345,8 @@ function simulateSingleStrategy(
         direct.value *= 1 + monthlyPriceRate;
         const grossDiv = direct.value * monthlyDivRate;
         const usTax = grossDiv * US_DIVIDEND_WITHHOLDING_RATE;
-        const netDiv = grossDiv - usTax;
         direct.usDividendTaxPaid += usTax;
-        direct.value += netDiv;
-        direct.costBasis += netDiv;
+        addDirect(grossDiv - usTax);
       }
 
       if (isa.value > 0) {
@@ -392,13 +364,11 @@ function simulateSingleStrategy(
         pension.value *= 1 + monthlyPriceRate;
         const grossDiv = pension.value * monthlyDivRate;
         const usTax = grossDiv * US_DIVIDEND_WITHHOLDING_RATE;
-        const netDiv = grossDiv - usTax;
         const eligibleForeignTax =
           grossDiv * Math.min(US_DIVIDEND_WITHHOLDING_RATE, FOREIGN_TAX_CREDIT_DOMESTIC_CAP_RATE);
         pension.usDividendTaxPaid += usTax;
-        pension.foreignTaxCreditPool +=
-          eligibleForeignTax * PENSION_FOREIGN_TAX_CREDIT_ACCRUAL_RATIO;
-        pension.value += netDiv;
+        pension.foreignTaxCreditPool += eligibleForeignTax * PENSION_FOREIGN_TAX_CREDIT_ACCRUAL_RATIO;
+        pension.value += grossDiv - usTax;
       }
     }
 
@@ -408,31 +378,17 @@ function simulateSingleStrategy(
       cumulativeTaxCreditRefundKrw += annualRefund;
       if (input.reinvestTaxCredit) {
         if (strategyCode === 'pension_only') {
-          const nonCreditRoom = Math.max(
-            0,
-            PENSION_TOTAL_ANNUAL_LIMIT_KRW - pension.yearTotalContribution,
+          const toPensionNonCredit = Math.min(
+            annualRefund,
+            Math.max(0, PENSION_TOTAL_ANNUAL_LIMIT_KRW - pension.yearTotalContribution),
           );
-          const toPensionNonCredit = Math.min(annualRefund, nonCreditRoom);
           pension.value += toPensionNonCredit;
           pension.nonCreditedPrincipal += toPensionNonCredit;
           pension.yearTotalContribution += toPensionNonCredit;
-          const spill = annualRefund - toPensionNonCredit;
-          if (spill > 0) {
-            direct.value += spill;
-            direct.costBasis += spill;
-          }
+          addDirect(annualRefund - toPensionNonCredit);
         } else {
           // In combo_optimal, reinvest refund into ISA if annual limit remains, else direct
-          const isaRoom = Math.max(0, ISA_ANNUAL_LIMIT_KRW - isa.yearContribution);
-          const toIsa = Math.min(annualRefund, isaRoom);
-          isa.value += toIsa;
-          isa.cyclePrincipal += toIsa;
-          isa.yearContribution += toIsa;
-          const spill = annualRefund - toIsa;
-          if (spill > 0) {
-            direct.value += spill;
-            direct.costBasis += spill;
-          }
+          addDirect(addIsaCapped(annualRefund));
         }
       }
     }
@@ -469,10 +425,7 @@ function simulateSingleStrategy(
 
         cumulativeTaxCreditRefundKrw += transferRefund;
         isaTransferCreditRefundKrw += transferRefund;
-        if (input.reinvestTaxCredit) {
-          direct.value += transferRefund;
-          direct.costBasis += transferRefund;
-        }
+        if (input.reinvestTaxCredit) addDirect(transferRefund);
       }
 
       // Close matured ISA and park proceeds in direct pool so Jan 2 of next year refills the fresh ISA up to 2,000만/yr
@@ -480,10 +433,7 @@ function simulateSingleStrategy(
       isa.cyclePrincipal = 0;
       isa.cycleNetDividends = 0;
       isa.cycleUsDividendTaxPaid = 0;
-      if (proceeds > 0) {
-        direct.value += proceeds;
-        direct.costBasis += proceeds;
-      }
+      addDirect(proceeds);
     }
 
     if (year === input.horizonYears) {
@@ -492,55 +442,26 @@ function simulateSingleStrategy(
 
     // End-of-year hypothetical liquidation value for yearly progression chart
     // Respects remaining annual 250만 direct CGT deduction so same-year deduction is never double-counted
-    const snapDirectTax = computeDirectLiquidationTax(direct, yearDirectDeductionRemaining);
-    const snapIsaTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
-    const snapPensionTax = computePensionLiquidationTax(pension, input.withdrawalMode);
-    const unreinvestedCash = input.reinvestTaxCredit ? 0 : cumulativeTaxCreditRefundKrw;
-    const snapNet = Math.round(
-      direct.value -
-        snapDirectTax +
-        (isa.value - snapIsaTax) +
-        (pension.value - snapPensionTax) +
-        unreinvestedCash,
-    );
-
     yearlyCurve.push({
       year,
-      netAfterTaxKrw: Math.max(0, snapNet),
+      netAfterTaxKrw: calcLiquidation(yearDirectDeductionRemaining).net,
       cumulativePrincipalKrw: Math.round(totalPrincipalKrw),
     });
   }
 
   // Final liquidation at horizonYears (uses only remaining basic CGT deduction for the final calendar year)
-  const finalDirectTax = computeDirectLiquidationTax(direct, finalYearDirectDeductionRemaining);
-  const finalIsaTax = computeIsaCycleSettlementTax(isa, bracketRule.isaTaxFreeLimitKrw);
-  const finalPensionTax = computePensionLiquidationTax(pension, input.withdrawalMode);
-  const unreinvestedCash = input.reinvestTaxCredit ? 0 : cumulativeTaxCreditRefundKrw;
-
+  const fin = calcLiquidation(finalYearDirectDeductionRemaining);
   const grossEndingBalanceKrw = Math.round(
-    direct.value + isa.value + pension.value + unreinvestedCash,
+    direct.value + isa.value + pension.value + fin.unreinvestedCash,
   );
   const domesticTaxPaidKrw = Math.round(
-    isa.settledDomesticTaxPaid +
-      realizedDirectCgtPaidKrw +
-      finalDirectTax +
-      finalIsaTax +
-      finalPensionTax,
+    isa.settledDomesticTaxPaid + realizedDirectCgtPaidKrw + fin.dTax + fin.iTax + fin.pTax,
   );
   const usDividendWithholdingPaidKrw = Math.round(
     direct.usDividendTaxPaid + isa.totalUsDividendTaxPaid + pension.usDividendTaxPaid,
   );
   const totalTaxPaidKrw = domesticTaxPaidKrw + usDividendWithholdingPaidKrw;
-  const netAfterTaxKrw = Math.max(
-    0,
-    Math.round(
-      direct.value -
-        finalDirectTax +
-        (isa.value - finalIsaTax) +
-        (pension.value - finalPensionTax) +
-        unreinvestedCash,
-    ),
-  );
+  const netAfterTaxKrw = fin.net;
 
   const rawEffectiveReturnPct =
     totalPrincipalKrw > 0
@@ -567,11 +488,7 @@ function simulateSingleStrategy(
 
 export function computeAccountEfficiencyGrade(score: number): ToolGrade {
   if (!Number.isFinite(score)) return 'D';
-  if (score >= 90) return 'S';
-  if (score >= 70) return 'A';
-  if (score >= 45) return 'B';
-  if (score >= 20) return 'C';
-  return 'D';
+  return score >= 90 ? 'S' : score >= 70 ? 'A' : score >= 45 ? 'B' : score >= 20 ? 'C' : 'D';
 }
 
 export function simulateTaxSavingAccounts(
@@ -596,12 +513,12 @@ export function simulateTaxSavingAccounts(
   const input: TaxSavingAccountsInput = {
     salaryBracket,
     monthlyContributionKrw: Math.round(
-      clamp(safeRaw.monthlyContributionKrw, 100_000, 5_000_000, 500_000),
+      clampNumber(safeRaw.monthlyContributionKrw, 100_000, 5_000_000, 500_000),
     ),
-    horizonYears: Math.round(clamp(safeRaw.horizonYears, 3, 30, 15)),
-    annualPriceReturnPct: Math.round(clamp(safeRaw.annualPriceReturnPct, 0, 20, 7.5) * 10) / 10,
+    horizonYears: Math.round(clampNumber(safeRaw.horizonYears, 3, 30, 15)),
+    annualPriceReturnPct: Math.round(clampNumber(safeRaw.annualPriceReturnPct, 0, 20, 7.5) * 10) / 10,
     annualDividendYieldPct:
-      Math.round(clamp(safeRaw.annualDividendYieldPct, 0, 10, 1.3) * 10) / 10,
+      Math.round(clampNumber(safeRaw.annualDividendYieldPct, 0, 10, 1.3) * 10) / 10,
     withdrawalMode,
     reinvestTaxCredit: Boolean(safeRaw.reinvestTaxCredit),
     enableIsaToPensionTransfer: Boolean(safeRaw.enableIsaToPensionTransfer),

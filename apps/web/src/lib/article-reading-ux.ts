@@ -22,32 +22,60 @@ import { initUsdKrwTooltips } from './usd-krw-converter.js';
  * 6. Interactive editorial loop diagram (`type: loop`) scenario toggle
  */
 
+function bindViewportRaf(
+  onFrame: () => void,
+  extraScrollTargets: readonly EventTarget[] = [],
+  includeWindowScroll = true,
+): () => void {
+  let rafId = 0;
+  const run = () => {
+    rafId = 0;
+    onFrame();
+  };
+  const schedule = () => {
+    if (!rafId) rafId = window.requestAnimationFrame(run);
+  };
+  run();
+  if (includeWindowScroll) window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  for (const t of extraScrollTargets) t.addEventListener('scroll', schedule, { passive: true });
+  return () => {
+    if (includeWindowScroll) window.removeEventListener('scroll', schedule);
+    window.removeEventListener('resize', schedule);
+    for (const t of extraScrollTargets) t.removeEventListener('scroll', schedule);
+    if (rafId) window.cancelAnimationFrame(rafId);
+  };
+}
+
+function setActiveLinkAttr(el: HTMLElement, active: boolean): void {
+  if (active) {
+    el.dataset.active = 'true';
+    el.setAttribute('aria-current', 'location');
+  } else {
+    delete el.dataset.active;
+    el.removeAttribute('aria-current');
+  }
+}
+
 let readingProgressCleanup: (() => void) | null = null;
 
 export function initReadingProgressBar(): void {
-  if (readingProgressCleanup) {
-    readingProgressCleanup();
-    readingProgressCleanup = null;
-  }
+  readingProgressCleanup?.();
+  readingProgressCleanup = null;
 
   const fill = document.getElementById('reading-progress-fill');
-  if (!fill) return;
-
   const target =
     document.querySelector<HTMLElement>('[data-article-body]') ??
     document.querySelector<HTMLElement>('article');
-  if (!target) return;
+  if (!fill || !target) return;
 
   const briefingSlug = target.dataset.briefingSlug?.trim() || '';
   const briefingTrack = target.dataset.briefingTrack?.trim() || undefined;
   let sentDepth50 = false;
   let sentDepth90 = false;
-  let rafId = 0;
 
-  const update = () => {
-    rafId = 0;
-    const rect = target.getBoundingClientRect();
-    const docTop = rect.top + window.scrollY;
+  readingProgressCleanup = bindViewportRaf(() => {
+    const docTop = target.getBoundingClientRect().top + window.scrollY;
     const start = Math.max(0, docTop - window.innerHeight * 0.2);
     const end = Math.max(start + 1, docTop + target.offsetHeight - window.innerHeight * 0.72);
     const raw = (window.scrollY - start) / (end - start);
@@ -66,44 +94,22 @@ export function initReadingProgressBar(): void {
         trackBriefingReadDepth({ slug: briefingSlug, depthPct: 90, track: briefingTrack });
       }
     }
-  };
-
-  const schedule = () => {
-    if (!rafId) {
-      rafId = window.requestAnimationFrame(update);
-    }
-  };
-
-  update();
-  window.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', schedule, { passive: true });
-  readingProgressCleanup = () => {
-    window.removeEventListener('scroll', schedule);
-    window.removeEventListener('resize', schedule);
-    if (rafId) window.cancelAnimationFrame(rafId);
-  };
+  });
 }
 
 let tocSpyCleanup: (() => void) | null = null;
 
 export function initTocScrollSpy(): void {
-  if (tocSpyCleanup) {
-    tocSpyCleanup();
-    tocSpyCleanup = null;
-  }
-
-  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
-  if (links.length === 0) return;
+  tocSpyCleanup?.();
+  tocSpyCleanup = null;
 
   const items: Array<{ id: string; link: HTMLAnchorElement; el: HTMLElement }> = [];
-  for (const link of links) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]')) {
     const href = link.getAttribute('href') ?? '';
     if (!href.startsWith('#') || href.length < 2) continue;
     const id = href.slice(1);
     const el = document.getElementById(id);
-    if (el) {
-      items.push({ id, link, el });
-    }
+    if (el) items.push({ id, link, el });
   }
   if (items.length === 0) return;
 
@@ -119,85 +125,42 @@ export function initTocScrollSpy(): void {
     let activeTitle = '';
     for (const item of items) {
       const isActive = item.id === id;
-      if (isActive) {
-        item.link.dataset.active = 'true';
-        item.link.setAttribute('aria-current', 'location');
-        if (!activeTitle) activeTitle = item.link.textContent?.trim() ?? '';
-      } else {
-        delete item.link.dataset.active;
-        item.link.removeAttribute('aria-current');
-      }
+      setActiveLinkAttr(item.link, isActive);
+      if (isActive && !activeTitle) activeTitle = item.link.textContent?.trim() ?? '';
     }
-    if (mobileCurrentLabel && activeTitle) {
-      mobileCurrentLabel.textContent = activeTitle;
-    }
+    if (mobileCurrentLabel && activeTitle) mobileCurrentLabel.textContent = activeTitle;
     for (const mLink of mobileSheetLinks) {
-      const href = mLink.getAttribute('href') ?? '';
-      const isActive = Boolean(id && href === `#${id}`);
-      if (isActive) {
-        mLink.dataset.active = 'true';
-        mLink.setAttribute('aria-current', 'location');
-      } else {
-        delete mLink.dataset.active;
-        mLink.removeAttribute('aria-current');
-      }
+      setActiveLinkAttr(mLink, Boolean(id && (mLink.getAttribute('href') ?? '') === `#${id}`));
     }
   };
 
   const computeActiveFromScroll = () => {
-    const thresholdY = 128;
     let activeId = items[0]!.id;
     for (const item of items) {
-      const top = item.el.getBoundingClientRect().top;
-      if (top <= thresholdY) {
-        activeId = item.id;
-      } else {
-        break;
-      }
+      if (item.el.getBoundingClientRect().top <= 128) activeId = item.id;
+      else break;
     }
     setActive(activeId);
   };
 
   let observer: IntersectionObserver | null = null;
   if ('IntersectionObserver' in window) {
-    observer = new IntersectionObserver(
-      () => {
-        computeActiveFromScroll();
-      },
-      {
-        rootMargin: '-96px 0px -65% 0px',
-        threshold: [0, 1],
-      },
-    );
-    for (const item of items) {
-      observer.observe(item.el);
-    }
+    observer = new IntersectionObserver(computeActiveFromScroll, {
+      rootMargin: '-96px 0px -65% 0px',
+      threshold: [0, 1],
+    });
+    for (const item of items) observer.observe(item.el);
   }
 
-  let rafId = 0;
-  const onScroll = () => {
-    if (!rafId) {
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        computeActiveFromScroll();
-      });
-    }
-  };
-
-  computeActiveFromScroll();
-  window.addEventListener('scroll', onScroll, { passive: true });
+  const stopRaf = bindViewportRaf(computeActiveFromScroll);
   tocSpyCleanup = () => {
     observer?.disconnect();
-    window.removeEventListener('scroll', onScroll);
-    if (rafId) window.cancelAnimationFrame(rafId);
+    stopRaf();
   };
 }
 
 export function initCopyLinkButtons(): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-copy-link]'));
-  if (buttons.length === 0) return;
-
-  for (const btn of buttons) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
     if (btn.dataset.copyBound === 'true') continue;
     btn.dataset.copyBound = 'true';
     let resetTimer: number | undefined;
@@ -206,19 +169,13 @@ export function initCopyLinkButtons(): void {
       const url = btn.dataset.shareUrl || window.location.href;
       const shareTitle = btn.dataset.shareTitle?.trim() || '';
       const clipboardText = shareTitle ? `${shareTitle}\n${url}` : url;
+      const title = shareTitle || document.title || '라운드 리서치';
       let outcome: ShareActionOutcome;
       try {
         const { shareTextOrCopy } = await import('./share/web-share.js');
-        outcome = await shareTextOrCopy({
-          title: shareTitle || document.title || '라운드 리서치',
-          text: shareTitle || document.title || '라운드 리서치',
-          url,
-          clipboardText,
-          fallbackMethod: 'copy_link',
-        });
+        outcome = await shareTextOrCopy({ title, text: title, url, clipboardText, fallbackMethod: 'copy_link' });
       } catch {
-        const copied = await copyTextToClipboard(clipboardText);
-        outcome = copied ? 'copy_link' : 'failed';
+        outcome = (await copyTextToClipboard(clipboardText)) ? 'copy_link' : 'failed';
       }
       if (outcome === 'cancelled') return;
 
@@ -250,8 +207,7 @@ export function initCopyLinkButtons(): void {
 export function initMobileTocAutoClose(): void {
   const details = document.querySelector<HTMLDetailsElement>('[data-testid="mobile-toc"]');
   if (!details) return;
-  const links = details.querySelectorAll<HTMLAnchorElement>('a[href^="#"]');
-  for (const link of links) {
+  for (const link of details.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
     if (link.dataset.tocCloseBound === 'true') continue;
     link.dataset.tocCloseBound = 'true';
     link.addEventListener('click', () => {
@@ -261,12 +217,9 @@ export function initMobileTocAutoClose(): void {
 }
 
 export function initEditorialLoopDiagrams(): void {
-  const figures = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-editorial-chart="loop"][data-loop-interactive="true"]'),
-  );
-  if (figures.length === 0) return;
-
-  for (const figure of figures) {
+  for (const figure of document.querySelectorAll<HTMLElement>(
+    '[data-editorial-chart="loop"][data-loop-interactive="true"]',
+  )) {
     if (figure.dataset.loopBound === 'true') continue;
     const tabs = Array.from(figure.querySelectorAll<HTMLButtonElement>('[data-loop-tab]'));
     if (tabs.length < 2) continue;
@@ -274,24 +227,17 @@ export function initEditorialLoopDiagrams(): void {
 
     const selectMode = (mode: 'base' | 'alt') => {
       figure.dataset.loopMode = mode;
-      for (const tab of tabs) {
-        const isActive = tab.dataset.loopTab === mode;
-        tab.setAttribute('aria-selected', String(isActive));
-      }
+      for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.dataset.loopTab === mode));
     };
 
     for (const tab of tabs) {
-      tab.addEventListener('click', () => {
-        const mode = tab.dataset.loopTab === 'alt' ? 'alt' : 'base';
-        selectMode(mode);
-      });
+      tab.addEventListener('click', () => selectMode(tab.dataset.loopTab === 'alt' ? 'alt' : 'base'));
       tab.addEventListener('keydown', (ev) => {
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
           ev.preventDefault();
           const nextMode = figure.dataset.loopMode === 'alt' ? 'base' : 'alt';
           selectMode(nextMode);
-          const nextBtn = tabs.find((b) => b.dataset.loopTab === nextMode);
-          nextBtn?.focus();
+          tabs.find((b) => b.dataset.loopTab === nextMode)?.focus();
         }
       });
     }
@@ -311,6 +257,13 @@ const PRESERVED_TOC_HREFS = new Set([
   '#related-stocks',
 ]);
 
+const TOC_LINK_CLASS: Record<'desktop' | 'mobile' | 'mobile-sheet', string> = {
+  desktop: 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+  mobile: 'flex min-h-[38px] items-center py-2 leading-[1.5] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]',
+  'mobile-sheet':
+    'flex min-h-[40px] items-center py-2 leading-[1.45] text-[var(--ink-secondary)] data-[active=true]:font-bold data-[active=true]:text-[var(--accent-ink)]',
+};
+
 function updateTocNavHeadings(
   navSelector: string,
   nextToc: LiveTocHeadingItem[],
@@ -320,20 +273,15 @@ function updateTocNavHeadings(
   const ul = nav?.querySelector('ul');
   if (!ul) return;
 
-  const existingItems = Array.from(ul.children) as HTMLLIElement[];
-  const trailingFixed: HTMLLIElement[] = [];
-  for (const li of existingItems) {
-    const anchor = li.querySelector('a');
-    const href = anchor?.getAttribute('href') ?? '';
-    const isFixed =
+  const trailingFixed = (Array.from(ul.children) as HTMLLIElement[]).filter((li) => {
+    const a = li.querySelector('a');
+    return (
       li.hasAttribute('data-toc-fixed') ||
-      PRESERVED_TOC_HREFS.has(href) ||
-      Boolean(anchor?.hasAttribute('data-briefing-bridge-tool')) ||
-      anchor?.getAttribute('data-testid') === 'toc-quick-tool-bridge';
-    if (isFixed) {
-      trailingFixed.push(li);
-    }
-  }
+      PRESERVED_TOC_HREFS.has(a?.getAttribute('href') ?? '') ||
+      Boolean(a?.hasAttribute('data-briefing-bridge-tool')) ||
+      a?.getAttribute('data-testid') === 'toc-quick-tool-bridge'
+    );
+  });
 
   const inTocRail = mode === 'desktop' && Boolean(nav?.closest('.round-toc-rail'));
   ul.innerHTML = '';
@@ -342,25 +290,18 @@ function updateTocNavHeadings(
     if (heading.level === 3 && !inTocRail) li.className = 'pl-3';
     const a = document.createElement('a');
     a.href = `#${heading.id}`;
+    a.className = TOC_LINK_CLASS[mode];
     if (mode === 'desktop') {
       a.dataset.tocLink = '';
       a.dataset.tocLevel = heading.level === 3 ? '3' : '2';
-      a.className = 'block leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]';
     } else if (mode === 'mobile-sheet') {
       a.dataset.mobileReadingLink = '';
-      a.className =
-        'flex min-h-[40px] items-center py-2 leading-[1.45] text-[var(--ink-secondary)] data-[active=true]:font-bold data-[active=true]:text-[var(--accent-ink)]';
-    } else {
-      a.className =
-        'flex min-h-[38px] items-center py-2 leading-[1.5] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]';
     }
     a.textContent = heading.text;
     li.appendChild(a);
     ul.appendChild(li);
   }
-  for (const fixedLi of trailingFixed) {
-    ul.appendChild(fixedLi);
-  }
+  for (const fixedLi of trailingFixed) ul.appendChild(fixedLi);
 }
 
 let scrollCueCleanup: (() => void) | null = null;
@@ -373,27 +314,19 @@ export function initHorizontalScrollCues(): void {
   const wraps = Array.from(document.querySelectorAll<HTMLElement>('.editorial-table-wrap, .editorial-line-wrap'));
   if (wraps.length === 0) return;
 
-  const syncCue = (el: HTMLElement) => {
-    const more = el.scrollWidth > el.clientWidth + 2 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    if (more) el.dataset.scrollMore = 'true';
-    else delete el.dataset.scrollMore;
-  };
-  let rafId = 0;
-  const syncAll = () => {
-    rafId = 0;
-    for (const el of wraps) syncCue(el);
-  };
-  const schedule = () => {
-    if (!rafId) rafId = window.requestAnimationFrame(syncAll);
-  };
-  syncAll();
-  for (const el of wraps) el.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', schedule, { passive: true });
-  scrollCueCleanup = () => {
-    for (const el of wraps) el.removeEventListener('scroll', schedule);
-    window.removeEventListener('resize', schedule);
-    if (rafId) window.cancelAnimationFrame(rafId);
-  };
+  scrollCueCleanup = bindViewportRaf(
+    () => {
+      for (const el of wraps) {
+        if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2) {
+          el.dataset.scrollMore = 'true';
+        } else {
+          delete el.dataset.scrollMore;
+        }
+      }
+    },
+    wraps,
+    false,
+  );
 }
 
 let mobileReadingBarCleanup: (() => void) | null = null;
@@ -412,7 +345,6 @@ export function initMobileReadingBar(): void {
   const chevron = bar.querySelector<SVGElement>('[data-mobile-reading-chevron]');
   const topBtn = bar.querySelector<HTMLButtonElement>('[data-mobile-reading-top-btn]');
   let sheetOpen = false;
-  let rafId = 0;
 
   const setSheetOpen = (open: boolean) => {
     sheetOpen = open;
@@ -423,22 +355,20 @@ export function initMobileReadingBar(): void {
       else delete chevron.dataset.open;
     }
   };
-  const syncVisibility = () => {
-    rafId = 0;
+  const stopRaf = bindViewportRaf(() => {
     const rect = mobileToc.getBoundingClientRect();
     const show = window.innerWidth < 1024 && rect.height > 0 && rect.bottom < 0;
     bar.classList.toggle('hidden', !show);
     bar.setAttribute('aria-hidden', String(!show));
     if (!show && sheetOpen) setSheetOpen(false);
-  };
-  const scheduleSync = () => {
-    if (!rafId) rafId = window.requestAnimationFrame(syncVisibility);
-  };
+  });
   const onTocClick = () => setSheetOpen(!sheetOpen);
   const onTopClick = () => {
     setSheetOpen(false);
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   };
   const onSheetClick = (ev: MouseEvent) => {
     if (resolveClickTargetElement(ev.target)?.closest('a[href]')) setSheetOpen(false);
@@ -450,14 +380,11 @@ export function initMobileReadingBar(): void {
     }
   };
   const onDocClick = (ev: MouseEvent) => {
-    if (!sheetOpen) return;
-    const target = resolveClickTargetElement(ev.target);
-    if (target && !bar.contains(target)) setSheetOpen(false);
+    if (sheetOpen && resolveClickTargetElement(ev.target) && !bar.contains(ev.target as Node)) {
+      setSheetOpen(false);
+    }
   };
 
-  syncVisibility();
-  window.addEventListener('scroll', scheduleSync, { passive: true });
-  window.addEventListener('resize', scheduleSync, { passive: true });
   tocBtn?.addEventListener('click', onTocClick);
   topBtn?.addEventListener('click', onTopClick);
   sheet?.addEventListener('click', onSheetClick);
@@ -465,14 +392,12 @@ export function initMobileReadingBar(): void {
   document.addEventListener('click', onDocClick);
 
   mobileReadingBarCleanup = () => {
-    window.removeEventListener('scroll', scheduleSync);
-    window.removeEventListener('resize', scheduleSync);
+    stopRaf();
     tocBtn?.removeEventListener('click', onTocClick);
     topBtn?.removeEventListener('click', onTopClick);
     sheet?.removeEventListener('click', onSheetClick);
     document.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('click', onDocClick);
-    if (rafId) window.cancelAnimationFrame(rafId);
   };
 }
 
@@ -627,12 +552,16 @@ export function initBriefingShareBar(): void {
       if ((import.meta.env.SSR && import.meta.env.PROD) || busy) return;
       if (cardResetTimer) window.clearTimeout(cardResetTimer);
       busy = true;
-      cardBtn.disabled = true;
-      cardBtn.textContent = '카드 생성 중';
-      if (sourceBtn && sourceBtn !== cardBtn) {
-        sourceBtn.disabled = true;
-        sourceBtn.textContent = '카드 생성 중';
-      }
+      const extraBtn = sourceBtn && sourceBtn !== cardBtn ? sourceBtn : null;
+      const setBtns = (text: string, disabled?: boolean, extraText = text) => {
+        cardBtn.textContent = text;
+        if (disabled !== undefined) cardBtn.disabled = disabled;
+        if (extraBtn) {
+          extraBtn.textContent = extraText;
+          if (disabled !== undefined) extraBtn.disabled = disabled;
+        }
+      };
+      setBtns('카드 생성 중', true);
       try {
         const [{ renderBriefingSummaryCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
           import('./share/briefing-card-canvas.js'),
@@ -649,24 +578,20 @@ export function initBriefingShareBar(): void {
         });
         if (outcome === 'native_share_image' || outcome === 'download_png') {
           trackBriefingShare({ slug: data.slug, sectorCode: data.sectorCode, method: outcome });
-          const doneText = outcome === 'native_share_image' ? '공유 완료' : '요약 카드 저장됨';
-          cardBtn.textContent = doneText;
-          if (sourceBtn && sourceBtn !== cardBtn) sourceBtn.textContent = doneText;
+          setBtns(outcome === 'native_share_image' ? '공유 완료' : '요약 카드 저장됨');
         } else {
-          cardBtn.textContent = '요약 카드 공유';
-          if (sourceBtn && sourceBtn !== cardBtn) sourceBtn.textContent = '요약 카드 저장';
+          setBtns('요약 카드 공유', undefined, '요약 카드 저장');
         }
       } catch {
-        cardBtn.textContent = '저장 실패';
-        if (sourceBtn && sourceBtn !== cardBtn) sourceBtn.textContent = '저장 실패';
+        setBtns('저장 실패');
       } finally {
         busy = false;
         cardBtn.disabled = false;
-        if (sourceBtn && sourceBtn !== cardBtn) sourceBtn.disabled = false;
-        cardResetTimer = window.setTimeout(() => {
-          cardBtn.textContent = '요약 카드 공유';
-          if (sourceBtn && sourceBtn !== cardBtn) sourceBtn.textContent = '요약 카드 저장';
-        }, 2400);
+        if (extraBtn) extraBtn.disabled = false;
+        cardResetTimer = window.setTimeout(
+          () => setBtns('요약 카드 공유', undefined, '요약 카드 저장'),
+          2400,
+        );
       }
     };
     cardBtn.addEventListener('click', () => void triggerSummaryCard(cardBtn));

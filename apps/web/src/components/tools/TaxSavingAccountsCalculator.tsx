@@ -28,22 +28,10 @@ import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import { resolveShareOrigin, ToolPresetNotice, useToolShareLifecycle } from './ToolSharedUi.js';
 
-const PRESET_SHORT_LABELS: Record<AccountPresetId, string> = {
-  sp500: 'S&P500 적립',
-  nasdaq100: '나스닥100',
-  us_dividend: '미국 배당성장',
-};
-
 const PRESET_ETF_PAIRS: Record<AccountPresetId, { taxSaving: string; direct: string }> = {
   sp500: { taxSaving: 'KODEX·TIGER 미국S&P500', direct: 'VOO' },
   nasdaq100: { taxSaving: 'KODEX·TIGER 미국나스닥100', direct: 'QQQ' },
   us_dividend: { taxSaving: 'KODEX·ACE 미국배당다우존스', direct: 'SCHD' },
-};
-
-const SALARY_COMPACT_LABELS: Record<SalaryBracket, string> = {
-  under_50m: '5,000만 이하',
-  band_50m_55m: '5,000~5,500만',
-  over_55m: '5,500만 초과',
 };
 
 const OVERFLOW_LIMITS: Partial<Record<AccountStrategyCode, readonly [number, string]>> = {
@@ -318,7 +306,7 @@ export function TaxSavingAccountsCalculator({
                     : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                {PRESET_SHORT_LABELS[preset.id]}
+                {preset.label}
               </button>
             );
           })}
@@ -461,7 +449,7 @@ export function TaxSavingAccountsCalculator({
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {SALARY_COMPACT_LABELS[bracket]}
+                  {SALARY_BRACKET_RULES[bracket].label.replace(' 원', '').replace('만~', '~')}
                 </button>
               );
             })}
@@ -582,13 +570,6 @@ export function TaxSavingAccountsCalculator({
           horizonYears={horizonYears}
           selectedStrategy={selectedStrategy}
         />
-
-        <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-          2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
-          만기 해지·재가입을 기본 반영하며, 미국 배당금 15% 원천징수를 선차감한 뒤 ISA 만기 정산과
-          2026년 7월 시행 연금 수령 시 외국납부세액 크레딧 상계를 반영합니다(중도 해지는 16.5%
-          기타소득세 기준으로 보수 계산).
-        </p>
       </div>
 
       <ToolResultPanel

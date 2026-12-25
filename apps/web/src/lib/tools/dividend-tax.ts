@@ -1,3 +1,5 @@
+import { cleanShareOrigin } from '../share/share-codec-core.js';
+
 export type NhisStatus = 'employee' | 'dependent' | 'local';
 
 export type DividendPresetId =
@@ -35,7 +37,6 @@ export interface ProgressiveTaxBracket {
   readonly upperKrw: number;
   readonly rate: number;
   readonly deductionKrw: number;
-  readonly label: string;
 }
 
 /**
@@ -43,14 +44,14 @@ export interface ProgressiveTaxBracket {
  * Local income tax (10%) applies separately on top of national tax.
  */
 export const INCOME_TAX_BRACKETS_2026: readonly ProgressiveTaxBracket[] = [
-  { upperKrw: 14_000_000, rate: 0.06, deductionKrw: 0, label: '6% (지방세 포함 6.6%)' },
-  { upperKrw: 50_000_000, rate: 0.15, deductionKrw: 1_260_000, label: '15% (지방세 포함 16.5%)' },
-  { upperKrw: 88_000_000, rate: 0.24, deductionKrw: 5_760_000, label: '24% (지방세 포함 26.4%)' },
-  { upperKrw: 150_000_000, rate: 0.35, deductionKrw: 15_440_000, label: '35% (지방세 포함 38.5%)' },
-  { upperKrw: 300_000_000, rate: 0.38, deductionKrw: 19_940_000, label: '38% (지방세 포함 41.8%)' },
-  { upperKrw: 500_000_000, rate: 0.40, deductionKrw: 25_940_000, label: '40% (지방세 포함 44.0%)' },
-  { upperKrw: 1_000_000_000, rate: 0.42, deductionKrw: 35_940_000, label: '42% (지방세 포함 46.2%)' },
-  { upperKrw: Number.POSITIVE_INFINITY, rate: 0.45, deductionKrw: 65_940_000, label: '45% (지방세 포함 49.5%)' },
+  { upperKrw: 14_000_000, rate: 0.06, deductionKrw: 0 },
+  { upperKrw: 50_000_000, rate: 0.15, deductionKrw: 1_260_000 },
+  { upperKrw: 88_000_000, rate: 0.24, deductionKrw: 5_760_000 },
+  { upperKrw: 150_000_000, rate: 0.35, deductionKrw: 15_440_000 },
+  { upperKrw: 300_000_000, rate: 0.38, deductionKrw: 19_940_000 },
+  { upperKrw: 500_000_000, rate: 0.40, deductionKrw: 25_940_000 },
+  { upperKrw: 1_000_000_000, rate: 0.42, deductionKrw: 35_940_000 },
+  { upperKrw: Number.POSITIVE_INFINITY, rate: 0.45, deductionKrw: 65_940_000 },
 ] as const;
 
 export interface HighDividendBracket {
@@ -74,15 +75,14 @@ export interface OtherIncomePreset {
   readonly id: string;
   readonly label: string;
   readonly taxableBaseKrw: number;
-  readonly note: string;
 }
 
 export const OTHER_INCOME_PRESETS: readonly OtherIncomePreset[] = [
-  { id: 'none', label: '없음', taxableBaseKrw: 0, note: '과표 0원' },
-  { id: 'salary_50m', label: '연봉 5,000만', taxableBaseKrw: 28_000_000, note: '과표 약 2,800만 (15%)' },
-  { id: 'salary_80m', label: '연봉 8,000만', taxableBaseKrw: 54_000_000, note: '과표 약 5,400만 (24%)' },
-  { id: 'salary_120m', label: '연봉 1.2억', taxableBaseKrw: 90_000_000, note: '과표 약 9,000만 (35%)' },
-  { id: 'salary_200m', label: '연봉 2억+', taxableBaseKrw: 160_000_000, note: '과표 약 1.6억 (38%)' },
+  { id: 'none', label: '없음', taxableBaseKrw: 0 },
+  { id: 'salary_50m', label: '연봉 5,000만', taxableBaseKrw: 28_000_000 },
+  { id: 'salary_80m', label: '연봉 8,000만', taxableBaseKrw: 54_000_000 },
+  { id: 'salary_120m', label: '연봉 1.2억', taxableBaseKrw: 90_000_000 },
+  { id: 'salary_200m', label: '연봉 2억+', taxableBaseKrw: 160_000_000 },
 ] as const;
 
 export interface DividendTaxInput {
@@ -417,75 +417,40 @@ function computeNhisImpact(
   totalFinancialIncomeKrw: number,
 ): NhisImpactResult {
   const crossed10mCliff = totalFinancialIncomeKrw > NHIS_FINANCIAL_CLIFF_KRW;
-  // NHIS counts financial income as 0 if <= 10M KRW, and counts the ENTIRE amount if > 10M KRW
   const financialIncomeCountedKrw = crossed10mCliff ? totalFinancialIncomeKrw : 0;
   const countedTotalIncomeKrw = financialIncomeCountedKrw + input.otherNonSalaryIncomeKrw;
-
-  if (input.nhisStatus === 'employee') {
-    const thresholdKrw = FINANCIAL_INCOME_THRESHOLD_KRW;
-    const excessOverThresholdKrw = Math.max(0, countedTotalIncomeKrw - thresholdKrw);
-    const annualNhisPremiumKrw = Math.round(excessOverThresholdKrw * NHIS_RATE_2026);
-    const annualLtcPremiumKrw = Math.round(annualNhisPremiumKrw * LTC_RATIO_OF_NHIS_2026);
-    const annualTotalNhisKrw = annualNhisPremiumKrw + annualLtcPremiumKrw;
-    return {
-      status: 'employee',
-      financialIncomeCountedKrw,
-      crossed10mCliff,
-      countedTotalIncomeKrw,
-      thresholdKrw,
-      headroomToThresholdKrw: Math.max(0, thresholdKrw - countedTotalIncomeKrw),
-      excessOverThresholdKrw,
-      losesDependentStatus: false,
-      annualNhisPremiumKrw,
-      annualLtcPremiumKrw,
-      annualTotalNhisKrw,
-      monthlyTotalNhisKrw: Math.round(annualTotalNhisKrw / 12),
-    };
-  }
-
-  if (input.nhisStatus === 'dependent') {
-    const thresholdKrw = input.highPropertyDependent
-      ? DEPENDENT_HIGH_PROPERTY_LIMIT_KRW
-      : DEPENDENT_INCOME_LIMIT_KRW;
-    const losesDependentStatus = countedTotalIncomeKrw > thresholdKrw;
-    const excessOverThresholdKrw = Math.max(0, countedTotalIncomeKrw - thresholdKrw);
-    // When losing dependent status, local subscriber income premium applies to the entire counted income
-    const annualNhisPremiumKrw = losesDependentStatus
-      ? Math.round(countedTotalIncomeKrw * NHIS_RATE_2026)
-      : 0;
-    const annualLtcPremiumKrw = Math.round(annualNhisPremiumKrw * LTC_RATIO_OF_NHIS_2026);
-    const annualTotalNhisKrw = annualNhisPremiumKrw + annualLtcPremiumKrw;
-    return {
-      status: 'dependent',
-      financialIncomeCountedKrw,
-      crossed10mCliff,
-      countedTotalIncomeKrw,
-      thresholdKrw,
-      headroomToThresholdKrw: Math.max(0, thresholdKrw - countedTotalIncomeKrw),
-      excessOverThresholdKrw,
-      losesDependentStatus,
-      annualNhisPremiumKrw,
-      annualLtcPremiumKrw,
-      annualTotalNhisKrw,
-      monthlyTotalNhisKrw: Math.round(annualTotalNhisKrw / 12),
-    };
-  }
-
-  // Local subscriber: financial income <= 10M KRW is excluded; > 10M KRW counts ENTIRE amount
-  const thresholdKrw = NHIS_FINANCIAL_CLIFF_KRW;
-  const excessOverThresholdKrw = Math.max(0, totalFinancialIncomeKrw - thresholdKrw);
-  const annualNhisPremiumKrw = Math.round(financialIncomeCountedKrw * NHIS_RATE_2026);
+  const status = input.nhisStatus;
+  const thresholdKrw =
+    status === 'employee'
+      ? FINANCIAL_INCOME_THRESHOLD_KRW
+      : status === 'dependent'
+        ? input.highPropertyDependent
+          ? DEPENDENT_HIGH_PROPERTY_LIMIT_KRW
+          : DEPENDENT_INCOME_LIMIT_KRW
+        : NHIS_FINANCIAL_CLIFF_KRW;
+  const basisForThreshold = status === 'local' ? totalFinancialIncomeKrw : countedTotalIncomeKrw;
+  const excessOverThresholdKrw = Math.max(0, basisForThreshold - thresholdKrw);
+  const losesDependentStatus = status === 'dependent' && countedTotalIncomeKrw > thresholdKrw;
+  const premiumBaseKrw =
+    status === 'employee'
+      ? excessOverThresholdKrw
+      : status === 'dependent'
+        ? losesDependentStatus
+          ? countedTotalIncomeKrw
+          : 0
+        : financialIncomeCountedKrw;
+  const annualNhisPremiumKrw = Math.round(premiumBaseKrw * NHIS_RATE_2026);
   const annualLtcPremiumKrw = Math.round(annualNhisPremiumKrw * LTC_RATIO_OF_NHIS_2026);
   const annualTotalNhisKrw = annualNhisPremiumKrw + annualLtcPremiumKrw;
   return {
-    status: 'local',
+    status,
     financialIncomeCountedKrw,
     crossed10mCliff,
     countedTotalIncomeKrw,
     thresholdKrw,
-    headroomToThresholdKrw: Math.max(0, thresholdKrw - totalFinancialIncomeKrw),
+    headroomToThresholdKrw: Math.max(0, thresholdKrw - basisForThreshold),
     excessOverThresholdKrw,
-    losesDependentStatus: false,
+    losesDependentStatus,
     annualNhisPremiumKrw,
     annualLtcPremiumKrw,
     annualTotalNhisKrw,
@@ -690,16 +655,6 @@ function parseStrictTenths(raw: string | null, maxTenths: number): number | null
   return Number((parsed / 10).toFixed(1));
 }
 
-function sanitizeShareOrigin(origin: string): string {
-  try {
-    const parsed = new URL(origin.trim());
-    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
-      return parsed.origin;
-    }
-  } catch { /* fall back */ }
-  return 'https://roundfolio.net';
-}
-
 export function buildDividendTaxShareUrl(origin: string, result: DividendTaxResult): string {
   const sp = new URLSearchParams({
     sh: '1',
@@ -711,7 +666,7 @@ export function buildDividendTaxShareUrl(origin: string, result: DividendTaxResu
     br: String(clampTenths(result.effectiveTotalBurdenPct, 800)),
     hd: result.highDividendComparison.applicable && result.highDividendComparison.recommendedMode === 'high_dividend_separate' ? '1' : '0',
   });
-  return `${sanitizeShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`;
+  return `${cleanShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`;
 }
 
 export function parseDividendTaxShare(searchParams: URLSearchParams | null | undefined): DividendTaxShareSummary | null {
@@ -777,7 +732,7 @@ export function buildDividendTaxShareOgMeta(origin: string, share: DividendTaxSh
     ogTitle: `${statusLabel} 배당 건보료 실효 부담률 ${share.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`,
     ogDescription: `${taxSummary}, ${nhisSummary}. 실제 배당금과 연봉 노출 없이 내 실효 세율과 건보료 부담을 비교해 보세요.`,
     ogImage: '/og/tools-dividend-tax.png',
-    ogUrl: `${sanitizeShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`,
+    ogUrl: `${cleanShareOrigin(origin)}/tools/dividend-tax?${sp.toString()}`,
     ogImageAlt: `${statusLabel} 배당소득세 건보료 점검 결과`,
   };
 }

@@ -42,7 +42,7 @@ describe('Calculators Desktop & Mobile UX Upgrade', () => {
     expect(withGrade).toContain('data-grade="D"');
     expect(withGrade).toContain('type="button"');
     expect(withGrade).toContain('min-h-[36px]');
-    expect(withGrade).toContain('bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))]');
+    expect(withGrade).toContain('bottom-[calc(53px+env(safe-area-inset-bottom,0px))]');
     expect(withGrade).toContain('lg:hidden');
     expect(withGrade).not.toContain('backdrop-blur');
     expect(withGrade).not.toContain('shadow-');

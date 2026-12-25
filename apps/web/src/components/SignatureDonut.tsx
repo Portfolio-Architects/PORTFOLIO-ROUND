@@ -88,11 +88,10 @@ export function SignatureDonut({
     return SECTOR_FLOW_SPECS.find((s) => s.sectorCode === selectedSector)?.ticker ?? null;
   });
   const [sectorFlow, setSectorFlow] = useState<SectorFlowSnapshot | null>(initialSectorFlow);
-  const [usdKrwRate, setUsdKrwRate] = useState<number | null>(
+  const usdKrwRate =
     initialUsdKrwRate && Number.isFinite(initialUsdKrwRate) && initialUsdKrwRate > 0
       ? initialUsdKrwRate
-      : null,
-  );
+      : null;
 
   // Mirror sector hover to sibling market board charts
   useEffect(() => {
@@ -105,19 +104,6 @@ export function SignatureDonut({
     },
     [onHoverSectorTicker],
   );
-
-  // Stay synced with live USD/KRW rate broadcast by MarketPulseStrip
-  useEffect(() => {
-    const onPulse = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ items?: Array<{ id?: string; value?: number }> }>).detail;
-      const fx = detail?.items?.find((item) => item.id === 'usdkrw')?.value;
-      if (typeof fx === 'number' && Number.isFinite(fx) && fx > 0) {
-        setUsdKrwRate(fx);
-      }
-    };
-    window.addEventListener('round:market-pulse', onPulse);
-    return () => window.removeEventListener('round:market-pulse', onPulse);
-  }, []);
 
   const formatVolumeForDisplay = useCallback(
     (usd: number, fallbackUsdDisplay: string): FormattedVolumeParts => {
@@ -427,7 +413,7 @@ export function SignatureDonut({
                   aria-label="전체 섹터 맵으로 돌아가기"
                   title="전체 섹터로 돌아가기"
                   onClick={handleExitDrilldown}
-                  className="-ml-2 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] lg:-ml-1 lg:h-8 lg:w-8"
+                  className="-ml-2 -my-2 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] transition-colors duration-150 hover:bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] lg:-ml-1 lg:-my-1 lg:h-8 lg:w-8"
                 >
                   <svg
                     aria-hidden="true"
