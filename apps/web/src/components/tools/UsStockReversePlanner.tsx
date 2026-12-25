@@ -18,7 +18,11 @@ import {
   type UsStockYearEndCutoff,
 } from '../../lib/tools/us-stock-tax-reverse.js';
 import { UsStockReverseExtraSettings } from './UsStockReverseExtraSettings.tsx';
-import { TOOL_NUMERIC_INPUT_CLASS, useTransientStatus } from './ToolSharedUi.js';
+import {
+  runToolShareText,
+  TOOL_NUMERIC_INPUT_CLASS,
+  useTransientStatus,
+} from './ToolSharedUi.js';
 
 export interface UsStockReversePlannerProps {
   usdKrwRate: number;
@@ -196,8 +200,7 @@ export function UsStockReversePlanner({
       yearEndCutoff,
       shareUrl: reverseShareUrl,
     });
-    const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
-    const outcome = await shareTextOrCopy({
+    const outcome = await runToolShareText({
       title: '미국주식 세금 0원 매도 수량 계산 | 라운드',
       text: clipboardText,
       url: reverseShareUrl,

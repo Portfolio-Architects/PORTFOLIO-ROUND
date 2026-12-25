@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  trackToolBriefingClick,
-  trackToolNextClick,
   trackToolRankingSubmit,
   trackToolShare,
 } from '../../lib/analytics-events.js';
@@ -16,7 +14,12 @@ import {
   recordToolCompletion,
 } from '../../lib/tools/tool-progress.js';
 import type { ToolGrade } from '../../lib/tools/us-stock-tax.js';
-import { useTransientStatus } from './ToolSharedUi.js';
+import {
+  runToolShareImage,
+  runToolShareText,
+  useToolOutboundClickTracking,
+  useTransientStatus,
+} from './ToolSharedUi.js';
 
 interface ToolResultPanelProps {
   toolId: ToolId;
@@ -127,37 +130,7 @@ export function ToolResultPanel({
     }
   }, [toolId]);
 
-  useEffect(() => {
-    const onNextClick = (ev: MouseEvent) => {
-      const targetEl = ev.target as Element | null;
-      const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
-        'a[data-tool-next-from][data-tool-next-to]',
-      );
-      if (nextAnchor) {
-        const from = nextAnchor.dataset.toolNextFrom;
-        const to = nextAnchor.dataset.toolNextTo;
-        if (
-          from === toolId &&
-          (to === 'us-stock-tax' || to === 'tax-saving-accounts' || to === 'dividend-tax')
-        ) {
-          trackToolNextClick(from, to);
-        }
-        return;
-      }
-      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
-      if (!briefingLink) return;
-      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
-      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
-        trackToolBriefingClick({
-          toolId,
-          targetType,
-          targetHref: briefingLink.getAttribute('href') || '',
-        });
-      }
-    };
-    document.addEventListener('click', onNextClick);
-    return () => document.removeEventListener('click', onNextClick);
-  }, [toolId]);
+  useToolOutboundClickTracking(toolId);
 
   useEffect(() => {
     if (ranking.requestedBand === profileBand) {
@@ -326,15 +299,12 @@ export function ToolResultPanel({
   };
 
   const handleCopyText = async () => {
-    if (import.meta.env.SSR) return;
+    if (import.meta.env.SSR && import.meta.env.PROD) return;
     try {
-      const [{ buildKakaoShareText }, { shareTextOrCopy }] = await Promise.all([
-        import('../../lib/tools/share-card-canvas.js'),
-        import('../../lib/share/web-share.js'),
-      ]);
+      const { buildKakaoShareText } = await import('../../lib/tools/share-card-canvas.js');
       const clipboardText = buildKakaoShareText(privacySafePayload, { includeUrl: true });
       const nativeText = buildKakaoShareText(privacySafePayload, { includeUrl: false });
-      const outcome = await shareTextOrCopy({
+      const outcome = await runToolShareText({
         title: `[라운드 ${toolTitle}] 절세 성적표 ${grade}등급`,
         text: nativeText,
         url: resolvedShareUrl,
@@ -357,15 +327,12 @@ export function ToolResultPanel({
   };
 
   const handleDownloadPng = async () => {
-    if (import.meta.env.SSR || pngStatus === 'saving') return;
+    if ((import.meta.env.SSR && import.meta.env.PROD) || pngStatus === 'saving') return;
     setPngStatusImmediate('saving');
     try {
-      const [{ renderResultCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
-        import('../../lib/tools/share-card-canvas.js'),
-        import('../../lib/share/web-share.js'),
-      ]);
+      const { renderResultCardPngDataUrl } = await import('../../lib/tools/share-card-canvas.js');
       const dataUrl = await renderResultCardPngDataUrl(pngPayload);
-      const outcome = await shareImageOrDownload({
+      const outcome = await runToolShareImage({
         dataUrl,
         filename: `round-${toolId}-${grade.toLowerCase()}.png`,
         title: `[라운드 ${toolTitle}] 절세 성적표 ${grade}등급`,

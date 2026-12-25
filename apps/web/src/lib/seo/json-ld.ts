@@ -482,6 +482,13 @@ export function buildToolPageJsonLd(params: {
   };
 }
 
+const DEFAULT_INVESTOR_LIFE_FEATURE_LIST: readonly string[] = [
+  '1900~2026년 한국 세대별, 권역별 출발선 자산 격차 시뮬레이션',
+  '2026년 가계금융복지조사 기반 세대별 순자산과 부동산 비중 반영',
+  '주식과 부동산, 현금 배분과 60세 은퇴 자금 및 국민연금 의사결정',
+  '설치와 로그인 없는 무료 웹 플레이와 같은 출발선 도전장 공유',
+];
+
 export function buildInvestorLifeJsonLd(params: {
   siteOrigin: string;
   canonicalUrl: string;
@@ -491,25 +498,21 @@ export function buildInvestorLifeJsonLd(params: {
   faqs: readonly FaqJsonLdItem[];
   breadcrumbs: readonly BreadcrumbItem[];
   brandName?: string;
+  featureList?: readonly string[];
 }): Record<string, unknown> {
   const origin = normalizeOrigin(params.siteOrigin);
   const resolvedUrl = stripUrlFragment(toAbsoluteUrl(origin, params.canonicalUrl));
   const brandName = params.brandName || '라운드';
   const orgId = `${origin}/#organization`;
   const publisherNode = buildOrganizationNode({ origin, brandName });
-  const freeOffer = {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'KRW',
-  };
-  const ogImage = {
-    '@type': 'ImageObject',
-    url: `${origin}/og/investor-life.png`,
-    width: 1200,
-    height: 630,
-  };
-
+  const freeOffer = { '@type': 'Offer', price: '0', priceCurrency: 'KRW' };
+  const ogImage = { '@type': 'ImageObject', url: `${origin}/og/investor-life.png`, width: 1200, height: 630 };
   const safeDateModified = normalizeJsonLdDate(params.dateModified);
+  const safeFeatureList = sanitizeJsonLdStringList(
+    params.featureList ?? DEFAULT_INVESTOR_LIFE_FEATURE_LIST,
+    8,
+    120,
+  );
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': 'WebApplication',
@@ -523,6 +526,7 @@ export function buildInvestorLifeJsonLd(params: {
       browserRequirements: DEFAULT_BROWSER_REQUIREMENTS,
       inLanguage: 'ko-KR',
       isAccessibleForFree: true,
+      ...(safeFeatureList.length > 0 ? { featureList: safeFeatureList } : {}),
       ...(safeDateModified ? { dateModified: safeDateModified } : {}),
       offers: freeOffer,
       publisher: publisherNode,

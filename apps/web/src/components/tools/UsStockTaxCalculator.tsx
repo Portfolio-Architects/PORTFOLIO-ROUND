@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  trackToolBriefingClick,
-  trackToolNextClick,
   trackToolOptionSelect,
   type ToolInteractTrigger,
 } from '../../lib/analytics-events.js';
@@ -36,6 +34,8 @@ import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import {
   resolveShareOrigin,
   ToolHelpToggleButton,
+  ToolPresetNotice,
+  useToolOutboundClickTracking,
   useToolShareLifecycle,
 } from './ToolSharedUi.js';
 import { UsStockPrecisionFlow } from './UsStockPrecisionFlow.js';
@@ -53,11 +53,19 @@ interface UsStockTaxCalculatorProps {
 }
 
 type InputMode = 'simple' | 'precision' | 'reverse';
+type UsTaxQuickScenarioId = 'zero_tax_shares' | 'dependent_100m' | 'tlh_split' | 'spouse_gift_30m';
 
 const INPUT_MODE_TABS: ReadonlyArray<{ value: InputMode; testId: string; label: string }> = [
   { value: 'simple', testId: 'mode-simple-btn', label: '간편 계산' },
   { value: 'precision', testId: 'mode-precision-btn', label: '세부 입력' },
   { value: 'reverse', testId: 'mode-reverse-btn', label: '매도 수량 계산' },
+];
+
+const US_TAX_QUICK_SCENARIOS: ReadonlyArray<{ id: UsTaxQuickScenarioId; label: string }> = [
+  { id: 'zero_tax_shares', label: '세금 0원 매도 주수' },
+  { id: 'dependent_100m', label: '부양가족 100만 원' },
+  { id: 'tlh_split', label: '손익통산 · 분할 익절' },
+  { id: 'spouse_gift_30m', label: '배우자 증여 3,000만' },
 ];
 
 export function UsStockTaxCalculator({
@@ -351,9 +359,12 @@ export function UsStockTaxCalculator({
   const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(
     Boolean(activePreset && !isReverseShareLanding),
   );
+  const [activeQuickScenario, setActiveQuickScenario] = useState<UsTaxQuickScenarioId | null>(null);
+  const [reversePresetVersion, setReversePresetVersion] = useState<number>(0);
 
   const handleResetLoadedPreset = () => {
     setPresetNoticeOpen(false);
+    setActiveQuickScenario(null);
     setMode('simple');
     setReverseInitialLimitMode('basic_250m');
     setReversePresetSeed(null);
@@ -367,37 +378,67 @@ export function UsStockTaxCalculator({
     setGiftMarketDraft(null);
   };
 
-  const isReverseMode = mode === 'reverse';
+  const applyQuickScenario = (scenarioId: UsTaxQuickScenarioId) => {
+    setPresetNoticeOpen(false);
+    setActiveQuickScenario(scenarioId);
+    recordFirstInteract('preset');
+    trackToolOptionSelect({
+      toolId: 'us-stock-tax',
+      optionGroup: 'quick_scenario',
+      optionValue: scenarioId,
+    });
 
-  useEffect(() => {
-    if (!isReverseMode) return;
-    const onReverseLinkClick = (ev: MouseEvent) => {
-      const targetEl = ev.target as Element | null;
-      const nextAnchor = targetEl?.closest<HTMLAnchorElement>(
-        'a[data-tool-next-from][data-tool-next-to]',
-      );
-      if (nextAnchor) {
-        const from = nextAnchor.dataset.toolNextFrom;
-        const to = nextAnchor.dataset.toolNextTo;
-        if (from === 'us-stock-tax' && (to === 'tax-saving-accounts' || to === 'dividend-tax')) {
-          trackToolNextClick('us-stock-tax', to);
-        }
-        return;
-      }
-      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
-      if (!briefingLink) return;
-      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
-      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
-        trackToolBriefingClick({
-          toolId: 'us-stock-tax',
-          targetType,
-          targetHref: briefingLink.getAttribute('href') || '',
-        });
-      }
-    };
-    document.addEventListener('click', onReverseLinkClick);
-    return () => document.removeEventListener('click', onReverseLinkClick);
-  }, [isReverseMode]);
+    if (scenarioId === 'zero_tax_shares' || scenarioId === 'dependent_100m') {
+      const nextLimit: ReverseLimitMode =
+        scenarioId === 'dependent_100m' ? 'dependent_100m' : 'basic_250m';
+      setReverseInitialLimitMode(nextLimit);
+      setReversePresetSeed({ reverseIntent: 'profit_cap', realizedMan: 0 });
+      setReversePresetVersion((v) => v + 1);
+      setMode('reverse');
+      return;
+    }
+
+    setMode('simple');
+    setShowGiftValueEditor(false);
+    setGiftMarketDraft(null);
+    if (scenarioId === 'tlh_split') {
+      setGrossGainMan(1_000);
+      setGrossGainDraft('1000');
+      setHarvestableLossMan(500);
+      setHarvestableLossDraft('500');
+      setEnableTlh(true);
+      setEnableTwoYearSplit(true);
+      setEnableSpouseGift(false);
+      const res = calculateSimpleUsStockTax({
+        grossGainKrw: 10_000_000,
+        harvestableLossKrw: 5_000_000,
+        enableTlh: true,
+        enableTwoYearSplit: true,
+        enableSpouseGift: false,
+      });
+      markInteracted(res.grade);
+      return;
+    }
+
+    setGrossGainMan(3_000);
+    setGrossGainDraft('3000');
+    setHarvestableLossMan(0);
+    setHarvestableLossDraft('0');
+    setEnableTlh(false);
+    setEnableTwoYearSplit(false);
+    setEnableSpouseGift(true);
+    const giftRes = calculateSimpleUsStockTax({
+      grossGainKrw: 30_000_000,
+      harvestableLossKrw: 0,
+      enableTlh: false,
+      enableTwoYearSplit: false,
+      enableSpouseGift: true,
+    });
+    markInteracted(giftRes.grade);
+  };
+
+  const isReverseMode = mode === 'reverse';
+  useToolOutboundClickTracking('us-stock-tax', isReverseMode);
 
   return (
     <div data-testid="us-stock-tax-calculator" className="space-y-5">
@@ -411,20 +452,7 @@ export function UsStockTaxCalculator({
         />
       )}
       {presetNoticeOpen && !initialSharedBenchmark && !isReverseShareLanding && (
-        <div
-          data-testid="tool-preset-notice"
-          role="status"
-          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
-        >
-          <span>글에서 본 조건이 자동 입력됐습니다.</span>
-          <button
-            type="button"
-            onClick={handleResetLoadedPreset}
-            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-          >
-            초기화
-          </button>
-        </div>
+        <ToolPresetNotice onReset={handleResetLoadedPreset} />
       )}
       <div
         className={
@@ -435,8 +463,8 @@ export function UsStockTaxCalculator({
       >
       {/* Left Interactive Workspace */}
       <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
-        {/* Mode Switcher */}
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+        {/* Mode Switcher & 1-Line Quick-Start Scenarios */}
+        <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
           <div className="inline-flex flex-wrap rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
             {INPUT_MODE_TABS.map((tab) => (
               <button
@@ -446,9 +474,11 @@ export function UsStockTaxCalculator({
                 aria-pressed={mode === tab.value}
                 onClick={() => {
                   if (mode !== tab.value) {
+                    setActiveQuickScenario(null);
                     if (tab.value === 'reverse') {
                       setReverseInitialLimitMode('basic_250m');
                       setReversePresetSeed(null);
+                      setReversePresetVersion((v) => v + 1);
                     }
                     setMode(tab.value);
                     recordFirstInteract('mode_switch');
@@ -469,10 +499,38 @@ export function UsStockTaxCalculator({
               </button>
             ))}
           </div>
+
+          <div
+            role="group"
+            aria-label="대표 절세 시나리오"
+            data-testid="us-stock-tax-quick-scenarios"
+            className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 pt-0.5 text-xs"
+          >
+            {US_TAX_QUICK_SCENARIOS.map((sc) => {
+              const isActive = activeQuickScenario === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  data-testid={`quick-scenario-${sc.id}`}
+                  aria-pressed={isActive}
+                  onClick={() => applyQuickScenario(sc.id)}
+                  className={`cursor-pointer border-b pb-0.5 transition-colors duration-150 ${
+                    isActive
+                      ? 'border-[var(--accent-ink)] font-bold text-[var(--accent-ink)]'
+                      : 'border-transparent font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {sc.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {mode === 'reverse' ? (
           <UsStockReversePlanner
+            key={`${reverseInitialLimitMode}-${reversePresetVersion}`}
             usdKrwRate={usdKrwRate}
             usdKrwDraft={usdKrwDraft}
             defaultFx={defaultFx}

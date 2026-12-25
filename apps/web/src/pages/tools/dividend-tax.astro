@@ -95,6 +95,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
           자주 묻는 질문
         </a>
+        <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          다른 계산기
+        </a>
         {relatedBriefings.length > 0 && (
           <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
             상세 FAQ <span class="font-mono-num">{relatedBriefings.length}</span>편
@@ -109,7 +112,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       id="tool-guide"
       data-testid="tool-guide-section"
       aria-label="배당소득세와 건보료 실전 가이드"
-      class="pt-2"
+      class="round-deferred-section--tall pt-2"
     >
       <div class="mx-auto max-w-[74ch]">
         <div class="editorial-prose" set:html={part1.html} />
@@ -150,13 +153,17 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </section>
 
     <!-- Tier 3: Cross-link to Other Calculators -->
-    <section aria-label="다른 투자 계산기" class="border-t border-[var(--border-hairline)] pt-8">
+    <section
+      id="tool-next-tools"
+      aria-label="다른 투자 계산기"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-8"
+    >
       <ToolCompletionStrip variant="next" currentToolId="dividend-tax" />
     </section>
 
     <!-- Related Research Notes -->
     {relatedBriefings.length > 0 && (
-      <section id="tool-related-faq" class="border-t border-[var(--border-ink)] pt-8">
+      <section id="tool-related-faq" class="round-deferred-section border-t border-[var(--border-ink)] pt-8">
         <div class="flex items-baseline justify-between gap-2">
           <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
             이 계산기와 함께 보는 상세 FAQ

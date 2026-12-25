@@ -106,6 +106,7 @@ export function FeedCoverThumb({
         width={compact ? 144 : 160}
         height={compact ? 81 : 90}
         loading="lazy"
+        decoding="async"
         className={
           compact
             ? 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-[81px] sm:w-[144px]'

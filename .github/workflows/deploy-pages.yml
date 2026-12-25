@@ -55,6 +55,7 @@ jobs:
 
     steps:
       - name: Trigger and verify Cloudflare Pages production deployment
+        id: cf_deploy
         env:
           CF_PAGES_DEPLOY_HOOK_URL: ${{ secrets.CF_PAGES_DEPLOY_HOOK_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -129,6 +130,8 @@ jobs:
                   echo "- **Preview URL:** ${DEPLOY_URL}"
                   echo "- **Live Check:** \`${BASE_URL}/\` (HTTP ${HTTP_CODE})"
                 } >> "${GITHUB_STEP_SUMMARY}"
+                echo "deploy_mode=api" >> "${GITHUB_OUTPUT}"
+                echo "base_url=${BASE_URL}" >> "${GITHUB_OUTPUT}"
                 exit 0
               fi
 
@@ -187,8 +190,35 @@ jobs:
               echo "- **Deployment ID:** \`${HOOK_DEPLOY_ID}\`"
               echo "- **Site:** ${BASE_URL}/"
             } >> "${GITHUB_STEP_SUMMARY}"
+            echo "deploy_mode=hook" >> "${GITHUB_OUTPUT}"
+            echo "base_url=${BASE_URL}" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
 
           echo "::error::Missing deployment credentials. Configure either CF_PAGES_DEPLOY_HOOK_URL or (CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID) in GitHub Repository Secrets."
           exit 1
+
+      - name: Checkout IndexNow helper (non-blocking)
+        if: ${{ success() && steps.cf_deploy.outputs.deploy_mode != '' }}
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/ping-indexnow.mjs
+            apps/web/public
+          sparse-checkout-cone-mode: false
+
+      - name: Ping IndexNow for Naver and Bing (non-blocking)
+        if: ${{ success() && steps.cf_deploy.outputs.deploy_mode != '' }}
+        continue-on-error: true
+        env:
+          DEPLOY_MODE: ${{ steps.cf_deploy.outputs.deploy_mode }}
+          BASE_URL: ${{ steps.cf_deploy.outputs.base_url }}
+        run: |
+          set -euo pipefail
+          if [ "${DEPLOY_MODE}" = "hook" ]; then
+            echo "Deploy hook triggered asynchronously; waiting 60s before IndexNow ping..."
+            sleep 60
+          fi
+          node scripts/ping-indexnow.mjs --site "${BASE_URL}"
+          echo "- **IndexNow:** Pinged Naver/Bing for \`${BASE_URL}\`" >> "${GITHUB_STEP_SUMMARY}"

@@ -25,7 +25,7 @@ import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
-import { resolveShareOrigin, useToolShareLifecycle } from './ToolSharedUi.js';
+import { resolveShareOrigin, ToolPresetNotice, useToolShareLifecycle } from './ToolSharedUi.js';
 
 const PRESET_SHORT_LABELS: Record<AccountPresetId, string> = {
   sp500: 'S&P500 적립',
@@ -291,20 +291,7 @@ export function TaxSavingAccountsCalculator({
         />
       )}
       {presetNoticeOpen && !initialSharedBenchmark && (
-        <div
-          data-testid="tool-preset-notice"
-          role="status"
-          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
-        >
-          <span>글에서 본 조건이 자동 입력됐습니다.</span>
-          <button
-            type="button"
-            onClick={handleResetLoadedPreset}
-            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-          >
-            초기화
-          </button>
-        </div>
+        <ToolPresetNotice onReset={handleResetLoadedPreset} />
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}

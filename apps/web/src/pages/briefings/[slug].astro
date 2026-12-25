@@ -1,17 +1,16 @@
 ---
 import {
-  CHECKPOINT_STATUS_LABELS,
   formatCompanyTickerBadge,
   getResearchTopicForSector,
   isFeatureEnabled,
-  type CheckpointStatus,
 } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BriefingHeaderDeck from '../../components/BriefingHeaderDeck.astro';
 import { BriefingInlineEditor } from '../../components/BriefingInlineEditor.tsx';
+import BriefingNotFoundView from '../../components/BriefingNotFoundView.astro';
 import BriefingSupplementalSections from '../../components/BriefingSupplementalSections.astro';
 import BriefingTocSidebar from '../../components/BriefingTocSidebar.astro';
-import { ScenarioFlipCard, type ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
+import type { ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
 import { resolveResearchSectorOgImage } from '../../lib/share/og-meta.js';
 import { buildBriefingShareUrl } from '../../lib/share/share-codec-core.js';
 import { parseBriefingShareRef } from '../../lib/share/share-og.js';
@@ -28,12 +27,20 @@ import { isRequestEditorAuthenticated } from '../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../lib/queries/details.js';
-import { selectComparisonStocks } from '../../lib/scenario-comparison.js';
+import {
+  alignPostPublishSeries,
+  selectComparisonStocks,
+  type AlignedScenarioChart,
+} from '../../lib/scenario-comparison.js';
 import {
   buildSerpMetaDescription,
   selectContextualHubsForBriefing,
 } from '../../lib/seo/internal-links.js';
 import { buildArticleJsonLd } from '../../lib/seo/json-ld.js';
+import {
+  fetchRecoveryBriefingsForMissingPath,
+  type NotFoundRecoveryResult,
+} from '../../lib/seo/not-found-recovery.js';
 import {
   loadStockChart,
   readCachedStockCharts,
@@ -55,37 +62,16 @@ const [{ texts, sectors }, briefing, marketPulse] = await Promise.all([
 const usdKrwRate =
   marketPulse?.items.find((item) => item.id === 'usdkrw')?.value ?? null;
 
-let recoveryBriefings: Array<{ slug: string; title: string; publishedAt: string }> = [];
+let recoveryResult: NotFoundRecoveryResult = {
+  matchedByTopic: false,
+  briefings: [],
+  recommendedHub: null,
+};
 if (!briefing) {
   Astro.response.status = 404;
   setNoStoreHeaders(Astro.response.headers);
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-  try {
-    const recRes = await db
-      .prepare(`
-        SELECT slug, title, published_at
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY is_pinned DESC, published_at DESC, slug ASC
-        LIMIT 4
-      `)
-      .all<Record<string, unknown>>();
-    recoveryBriefings = (recRes.results ?? [])
-      .map((r) => ({
-        slug: String(r.slug ?? '').trim(),
-        title: String(r.title ?? '').trim(),
-        publishedAt: String(r.published_at ?? '').slice(0, 10),
-      }))
-      .filter((r) => r.slug.length > 0 && r.title.length > 0);
-  } catch {
-    recoveryBriefings = [];
-  }
-}
-
-function checkpointColorVar(status: CheckpointStatus): string {
-  if (status === 'ok') return 'var(--semantic-benefit)';
-  if (status === 'broken') return 'var(--semantic-pressure)';
-  return 'var(--semantic-watch)';
+  recoveryResult = await fetchRecoveryBriefingsForMissingPath(db, slug, 4);
 }
 
 const isDraft = briefing ? briefing.status !== 'published' : false;
@@ -217,6 +203,27 @@ if (
   );
 }
 
+const allComparisonCached =
+  Boolean(briefing && hasScenarioCard && comparisonTargets.length >= 2) &&
+  comparisonTargets.every((target) => {
+    const cached = cachedChartsMap.get(target.tvSymbol.trim().toUpperCase());
+    return Boolean(cached && cached.points.length >= 2);
+  });
+
+const initialAlignedScenario: AlignedScenarioChart | null = allComparisonCached
+  ? alignPostPublishSeries(
+      comparisonTargets.map((target) => ({
+        tvSymbol: target.tvSymbol,
+        nameKo: target.nameKo,
+        impactDirection: target.impactDirection,
+        points: cachedChartsMap
+          .get(target.tvSymbol.trim().toUpperCase())!
+          .points.map((p) => ({ date: p.date, close: p.close })),
+      })),
+      publishedDateOnly,
+    )
+  : null;
+
 const comparisonStocks: ScenarioStockInput[] =
   briefing && hasScenarioCard && comparisonTargets.length >= 2
     ? comparisonTargets.map((target) => {
@@ -225,9 +232,10 @@ const comparisonStocks: ScenarioStockInput[] =
           tvSymbol: target.tvSymbol,
           nameKo: target.nameKo,
           impactDirection: target.impactDirection,
-          initialPoints: cached
-            ? cached.points.map((p) => ({ date: p.date, close: p.close }))
-            : undefined,
+          initialPoints:
+            !initialAlignedScenario && cached
+              ? cached.points.map((p) => ({ date: p.date, close: p.close }))
+              : undefined,
         };
       })
     : [];
@@ -375,36 +383,7 @@ if (briefing) {
     noindex={true}
     robotsContent="noindex, nofollow"
   >
-    <div data-testid="briefing-not-found" class="mx-auto w-full max-w-[752px] space-y-8 py-4">
-      <header class="border-b border-[var(--border-ink)] pb-6">
-        <p class="font-mono-num text-xs font-semibold text-[var(--accent-ink)]">404</p>
-        <h1 class="font-editorial-serif mt-2 break-keep text-[24px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
-          찾을 수 없는 리서치 노트입니다
-        </h1>
-        <p class="mt-2.5 break-keep text-sm leading-[1.7] text-[var(--ink-secondary)]">
-          글 주소가 바뀌었거나 편집 중 비공개 상태일 수 있습니다. 아래 리서치 아카이브와 투자 계산기에서 원하는 주제를 바로 이어서 확인해 보세요.
-        </p>
-        <div class="mt-5 flex flex-wrap items-center gap-4 text-xs font-semibold">
-          <a href="/research" class="rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90">리서치 전체 보기</a>
-          <a href="/tools" class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current">투자 계산기 모음</a>
-          <a href="/" class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--ink-primary)]">라운드 홈</a>
-        </div>
-      </header>
-
-      {recoveryBriefings.length > 0 && (
-        <section aria-label="최신 리서치 노트">
-          <h2 class="font-editorial-serif mb-3 text-[16px] font-bold text-[var(--ink-primary)]">최신 리서치 노트</h2>
-          <div class="round-hairline-grid-2">
-            {recoveryBriefings.map((item) => (
-              <a href={`/briefings/${encodeURIComponent(item.slug)}`} class="round-hairline-cell group block px-2 py-4 sm:p-4.5">
-                <div class="font-mono-num text-[11px] text-[var(--ink-muted)]">{item.publishedAt}</div>
-                <div class="font-editorial-serif mt-1.5 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">{item.title}</div>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
+    <BriefingNotFoundView recovery={recoveryResult} sectors={sectors} />
   </BaseLayout>
 ) : (
 <BaseLayout
@@ -545,7 +524,9 @@ if (briefing) {
             data-briefing-bridge-tool={primaryPresetHub.id}
             class="shrink-0 font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
           >
-            이 조건으로 바로 계산하기
+            {primaryPresetHub.id === 'investor-life'
+              ? '투자 인생 바로 체험하기'
+              : '이 조건으로 바로 계산하기'}
           </a>
         </div>
       )}
@@ -601,6 +582,29 @@ if (briefing) {
                   </a>
                 </li>
               )}
+              {briefing.relatedBriefings.length > 0 && (
+                <li class={!hasVerificationDeck && !hasFollowupTimeline ? 'border-t border-[var(--border-hairline)] pt-2' : ''}>
+                  <a
+                    href="#related-reports"
+                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                  >
+                    {isToolsFaqTrack ? '함께 읽는 가이드' : '함께 읽는 리포트'}
+                  </a>
+                </li>
+              )}
+              {primaryPresetHub && (
+                <li class="border-t border-[var(--border-hairline)] pt-2">
+                  <a
+                    href={primaryPresetHub.href}
+                    data-briefing-bridge-tool={primaryPresetHub.id}
+                    class="block font-semibold leading-[1.55] text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4"
+                  >
+                    {primaryPresetHub.id === 'investor-life'
+                      ? `${primaryPresetHub.title} 체험하기`
+                      : `${primaryPresetHub.title}로 바로 계산하기`}
+                  </a>
+                </li>
+              )}
             </ul>
           </nav>
         </details>
@@ -615,6 +619,10 @@ if (briefing) {
           <img
             src={safeCoverImageUrl}
             alt={briefing.title}
+            width="1200"
+            height="675"
+            fetchpriority="high"
+            decoding="async"
             class="aspect-[16/9] w-full object-cover"
           />
         </figure>
@@ -631,99 +639,6 @@ if (briefing) {
         />
       )}
 
-      <!-- 4. Closing Verification Deck (Real-Data Stock Comparison + Unboxed Editorial Scenarios + Caution/Checkpoints) -->
-      {hasVerificationDeck && (
-        <section
-          id="verification-deck"
-          data-testid="verification-deck"
-          class="border-t border-[var(--border-ink)] pt-8"
-        >
-          <h2 class="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
-            핵심 요약과 체크포인트
-          </h2>
-
-          <div class="mt-4">
-            {hasScenarioCard && (
-              <ScenarioFlipCard
-                client:visible
-                baseScenario={effectiveBaseScenario}
-                counterScenario={briefing.counterScenario}
-                biasNote={briefing.biasNote}
-                confidencePct={briefing.confidencePct}
-                comparisonStocks={comparisonStocks}
-                publishedDate={publishedDateOnly}
-              />
-            )}
-
-            {hasCheckpoints && (
-              <section
-                aria-label="체크포인트"
-                data-testid="bias-checkpoints-card"
-                class={hasScenarioCard ? 'pt-6 pb-2' : 'pt-2 pb-2'}
-              >
-                <h3 class="border-b border-[var(--border-strong)] pb-2 text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                  체크포인트
-                </h3>
-
-                <ul class="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
-                  {briefing.checkpoints.map((cp, cpIdx) => {
-                    const cpColor = checkpointColorVar(cp.status);
-                    return (
-                      <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                        <div class="min-w-0 flex-1">
-                          <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
-                            <span
-                              data-editable-checkpoint-dot={String(cpIdx)}
-                              class="h-2 w-2 shrink-0 rounded-full"
-                              style={`background-color: ${cpColor}`}
-                            />
-                            <span
-                              data-editable-field={`checkpoint:${cpIdx}:label`}
-                              class="break-keep"
-                            >
-                              {cp.label}
-                            </span>
-                          </div>
-                          {cp.note && (
-                            <p
-                              data-editable-field={`checkpoint:${cpIdx}:note`}
-                              class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]"
-                            >
-                              {cp.note}
-                            </p>
-                          )}
-                        </div>
-                        <span
-                          data-editable-checkpoint-status={String(cpIdx)}
-                          class="ml-4 w-fit shrink-0 text-xs font-bold sm:ml-0"
-                          style={`color: ${cpColor}`}
-                        >
-                          {CHECKPOINT_STATUS_LABELS[cp.status]}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {briefing.editorNote && (
-              <div class={hasCheckpoints || hasScenarioCard ? 'py-5' : 'border-t border-[var(--border-hairline)] py-5'}>
-                <h3 class="text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                  에디터 메모
-                </h3>
-                <p
-                  data-editable-field="editorNote"
-                  class="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]"
-                >
-                  {briefing.editorNote}
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
       <BriefingSupplementalSections
         briefing={briefing}
         texts={texts}
@@ -734,13 +649,17 @@ if (briefing) {
         enableCompanyPages={enableCompanyPages}
         publishedDateOnly={publishedDateOnly}
         effectiveBaseScenario={effectiveBaseScenario}
+        hasScenarioCard={hasScenarioCard}
+        hasCheckpoints={hasCheckpoints}
+        hasVerificationDeck={hasVerificationDeck}
+        comparisonStocks={comparisonStocks}
+        initialAlignedScenario={initialAlignedScenario}
         briefingOgDescription={briefingOgDescription}
         cardCheckpoints={cardCheckpoints}
         cardCompanies={cardCompanies}
         briefingShareUrl={briefingShareUrl}
         isSharedLanding={isSharedLanding}
         listedCompanies={listedCompanies}
-        firstListedChart={firstListedChart}
         contextualHubs={contextualHubs}
       />
     </article>
@@ -761,7 +680,10 @@ if (briefing) {
           primaryPresetHub
             ? {
                 href: primaryPresetHub.href,
-                label: `${primaryPresetHub.title}로 바로 계산하기`,
+                label:
+                  primaryPresetHub.id === 'investor-life'
+                    ? `${primaryPresetHub.title} 체험하기`
+                    : `${primaryPresetHub.title}로 바로 계산하기`,
                 hubId: primaryPresetHub.id,
               }
             : null

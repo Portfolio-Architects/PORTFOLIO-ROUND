@@ -5,7 +5,10 @@ import {
   type MarketScope,
   type SectorCode,
 } from '@second-order/shared';
-import { resolveBriefingHubDeepLink } from '../tools/tool-deeplink-presets.js';
+import {
+  getCuratedBriefingHubOrder,
+  getCuratedSiblingBriefingSlugs,
+} from '../tools/tool-deeplink-presets.js';
 
 export type InteractiveHubId =
   | 'us-stock-tax'
@@ -17,6 +20,12 @@ export type ToolFaqBucketId =
   | 'us-stock-tax'
   | 'tax-saving-accounts'
   | 'dividend-retirement';
+
+export const TOOL_FAQ_BUCKET_SHORT_LABELS: Readonly<Record<ToolFaqBucketId, string>> = {
+  'us-stock-tax': '양도세',
+  'tax-saving-accounts': '연금·ISA',
+  'dividend-retirement': '배당·은퇴',
+};
 
 export interface ToolFaqBucketDefinition {
   id: ToolFaqBucketId;
@@ -112,9 +121,6 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '가산세',
       '종가평균',
       '증여세',
-      '건보료',
-      '피부양자',
-      '건강보험료',
     ],
   },
   {
@@ -188,7 +194,9 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
     cta: '태어나보기',
     keywords: [
       '은퇴',
-      '노후',
+      '노후 자금',
+      '노후 생활',
+      '노후 준비',
       '생애',
       '순자산',
       '가구 자산',
@@ -488,14 +496,17 @@ export function selectContextualHubsForBriefing(
 ): InteractiveHubCard[] {
   const safeLimit = resolvePositiveLimit(limit, 2, INTERACTIVE_HUB_CARDS.length);
   const slug = typeof briefing?.slug === 'string' ? briefing.slug.trim() : '';
+  const curatedRank = new Map<InteractiveHubId, number>(
+    (slug.length > 0 ? getCuratedBriefingHubOrder(slug) : []).map((id, idx) => [id, idx]),
+  );
 
   const scored = INTERACTIVE_HUB_CARDS.map((card, index) => ({
     card,
     index,
-    isCurated: slug.length > 0 && resolveBriefingHubDeepLink(slug, card).presetSummary !== null,
+    curatedPos: curatedRank.get(card.id) ?? Number.POSITIVE_INFINITY,
     score: scoreBriefingForHub(briefing, card.id),
   })).sort((a, b) => {
-    if (a.isCurated !== b.isCurated) return a.isCurated ? -1 : 1;
+    if (a.curatedPos !== b.curatedPos) return a.curatedPos - b.curatedPos;
     if (a.score !== b.score) return b.score - a.score;
     return a.index - b.index;
   });
@@ -504,7 +515,7 @@ export function selectContextualHubsForBriefing(
   const seen = new Set<InteractiveHubId>();
 
   for (const entry of scored) {
-    if ((entry.isCurated || entry.score > 0) && selected.length < safeLimit) {
+    if ((Number.isFinite(entry.curatedPos) || entry.score > 0) && selected.length < safeLimit) {
       selected.push(entry.card);
       seen.add(entry.card.id);
     }
@@ -586,6 +597,8 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
   const backfillPool: Array<{ item: T; priority: number }> = [];
   const currentSlug = typeof current.slug === 'string' ? current.slug.trim() : '';
   const currentTrack = resolveEditorialTrack(current.editorialTrack, current.sectorCode);
+  const currentBucket = currentTrack === 'tools_faq' ? classifyToolFaqBucket(current) : null;
+  const curatedSiblings = currentSlug ? getCuratedSiblingBriefingSlugs(currentSlug) : [];
   const currentTopicId = getResearchTopicIdForSector(current.sectorCode);
   const seenSlugs = new Set<string>(currentSlug ? [currentSlug] : []);
 
@@ -646,11 +659,22 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
       continue;
     }
 
+    const sameBucket =
+      currentBucket !== null && classifyToolFaqBucket(candidate) === currentBucket;
+    const siblingIdx = curatedSiblings.indexOf(candSlug);
+    const siblingBoost =
+      siblingIdx >= 0
+        ? 14 - siblingIdx
+        : currentSlug && getCuratedSiblingBriefingSlugs(candSlug).includes(currentSlug)
+          ? 8
+          : 0;
     const score =
       sharedCompanyCount * 6 +
       (sameSector ? 4 : 0) +
       sharedKeywordCount * 2 +
-      (samePrimaryHub ? 4 : 0);
+      (samePrimaryHub ? 4 : 0) +
+      (sameBucket ? 5 : 0) +
+      siblingBoost;
     scored.push({ item: candidate, score });
   }
 

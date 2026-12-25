@@ -37,14 +37,15 @@ const ALL_GUIDES = [
 
 describe('Phase 4: 계산기 내장 실전 가이드 3편 품질·분량·문체·마크다운 검증', () => {
   for (const { id, guide } of ALL_GUIDES) {
-    it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다`, () => {
+    it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 6건을 포함한다`, () => {
       const charCount = countReadableChars(guide.fullMarkdown);
       expect(charCount).toBeGreaterThanOrEqual(1500);
       expect(charCount).toBeLessThanOrEqual(3200);
       expect(hasMarkdownTableOrChart(guide.fullMarkdown).hasTable).toBe(true);
-      expect(guide.faqs).toHaveLength(4);
+      expect(guide.faqs).toHaveLength(6);
       for (const faq of guide.faqs) {
         expect(faq.question.length).toBeGreaterThan(10);
+        expect(faq.question).not.toMatch(/[—:·'‘’]/);
         expect(faq.answer.length).toBeGreaterThan(30);
       }
     });

@@ -144,4 +144,29 @@ describe('인생 시뮬레이션 Tier 2 가이드·60개 결말·230+ 이벤트 
       }
     }
   });
+
+  it('2026년 한국 자산·은퇴 검색 의도 SEO 메타, C1~C4 브리핑 인라인 링크 및 검색 친화적 FAQ 4건을 유지한다', () => {
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle).toContain('투자 인생 시뮬레이션');
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle).toContain('자산 격차');
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoTitle).toContain('은퇴');
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription).toContain('가계금융복지조사');
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription).toContain('순자산');
+    expect(INVESTOR_LIFE_ARCHIVE_GUIDE.seoDescription).toContain('은퇴 자금');
+
+    for (const expectedLink of [
+      '/briefings/korea-household-net-worth-2026-mean-vs-median',
+      '/briefings/korea-retirement-living-cost-354m-pension-gap-2026',
+      '/briefings/national-pension-2026-reform-early-vs-deferred-breakeven',
+      '/briefings/trinity-4-percent-rule-sequence-risk-cash-bucket',
+      '/tools/tax-saving-accounts',
+    ]) {
+      expect(INVESTOR_LIFE_ARCHIVE_GUIDE.fullMarkdown).toContain(`](${expectedLink})`);
+    }
+
+    const faqQuestions = INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((f) => f.question).join(' ');
+    expect(faqQuestions).toContain('금수저');
+    expect(faqQuestions).toContain('평균 순자산');
+    expect(faqQuestions).toContain('은퇴');
+    expect(faqQuestions).toContain('무료');
+  });
 });

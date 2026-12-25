@@ -306,10 +306,20 @@ const BRIEFING_HUB_PRESETS: BriefingHubPresetMap = {
       summary: '20년 장기 적립 후 55세 연금수령 세후 비교 조건으로 바로 열립니다',
     },
   },
-  'national-pension-2026-reform-early-vs-deferred-breakeven': {
+  'korea-household-net-worth-2026-mean-vs-median': {
+    'investor-life': {
+      query: '',
+      summary: '2026년 가계금융복지조사 순자산 구간을 0세부터 은퇴까지 직접 체험해 보세요',
+    },
     'tax-saving-accounts': {
       query: 'preset=sp500&monthly=80&years=20&withdraw=pension_55&strategy=combo_optimal',
-      summary: '월 80만 원, 20년 은퇴 준비 연금과 ISA 조합 조건으로 바로 열립니다',
+      summary: '월 80만 원, 20년 금융자산 축적 연금과 ISA 조합 조건으로 바로 열립니다',
+    },
+  },
+  'national-pension-2026-reform-early-vs-deferred-breakeven': {
+    'investor-life': {
+      query: '',
+      summary: '국민연금 수령 시점과 은퇴 후 현금흐름 변화를 한 평생 시뮬레이션으로 체험해 보세요',
     },
     'dividend-tax': {
       query: 'kr=1200&us=1200&int=0&other=0&ins=local',
@@ -317,26 +327,33 @@ const BRIEFING_HUB_PRESETS: BriefingHubPresetMap = {
     },
   },
   'korea-retirement-living-cost-354m-pension-gap-2026': {
+    'investor-life': {
+      query: '',
+      summary: '은퇴 부부 생활비와 국민연금 부족분을 한 평생 시뮬레이션으로 직접 체험해 보세요',
+    },
     'tax-saving-accounts': {
       query: 'preset=sp500&monthly=80&years=20&withdraw=pension_55&strategy=combo_optimal',
       summary: '월 80만 원, 20년 노후 자금 연금과 ISA 조합 조건으로 바로 열립니다',
     },
-    'dividend-tax': {
-      query: 'kr=1200&us=1200&int=0&other=0&ins=local',
-      summary: '은퇴 후 지역가입자 연 배당 2,400만 원 세금과 건보료 조건으로 바로 열립니다',
-    },
   },
   'trinity-4-percent-rule-sequence-risk-cash-bucket': {
+    'investor-life': {
+      query: '',
+      summary: '초반 하락장과 은퇴 인출 버킷 전략을 한 평생 시뮬레이션으로 직접 체험해 보세요',
+    },
     'dividend-tax': {
       query: 'kr=1200&us=1200&int=0&other=0&ins=local',
       summary: '은퇴 후 지역가입자 연 배당 2,400만 원 세금과 건보료 조건으로 바로 열립니다',
-    },
-    'tax-saving-accounts': {
-      query: 'preset=sp500&monthly=80&years=20&withdraw=pension_55&strategy=combo_optimal',
-      summary: '월 80만 원, 20년 은퇴 자금 연금과 ISA 조합 조건으로 바로 열립니다',
     },
   },
 };
+
+export function getCuratedBriefingHubOrder(briefingSlug: string): readonly InteractiveHubId[] {
+  const slugKey = typeof briefingSlug === 'string' ? briefingSlug.trim() : '';
+  const entry = slugKey ? BRIEFING_HUB_PRESETS[slugKey] : undefined;
+  if (!entry) return [];
+  return Object.keys(entry) as InteractiveHubId[];
+}
 
 export function resolveBriefingHubDeepLink(
   briefingSlug: string,
@@ -347,12 +364,57 @@ export function resolveBriefingHubDeepLink(
   if (!rule) {
     return { href: hub.href, presetSummary: null };
   }
+  const cleanQuery = rule.query.trim().replace(/^\?+/, '');
   return {
-    href: `${hub.href}?${rule.query}`,
+    href: cleanQuery ? `${hub.href}?${cleanQuery}` : hub.href,
     presetSummary: rule.summary,
   };
 }
 
 export function listMappedBriefingHubPresetSlugs(): readonly string[] {
   return Object.keys(BRIEFING_HUB_PRESETS);
+}
+
+const TOOLS_FAQ_SIBLING_CLUSTER_MAP: Readonly<Record<string, readonly string[]>> = {
+  'us-stock-dividend-vs-capital-gain-health-insurance': [
+    'pension-isa-us-dividend-foreign-tax-credit-2026',
+    'national-pension-2026-reform-early-vs-deferred-breakeven',
+    'us-stock-dependent-1m-deduction-minor-gift',
+    'productive-finance-isa-vs-brokerage-isa-2027',
+  ],
+  'pension-isa-us-dividend-foreign-tax-credit-2026': [
+    'korea-listed-us-etf-real-expense-ratio-comparison',
+    'pension-savings-600-vs-irp-300-tax-credit-order',
+    'productive-finance-isa-vs-brokerage-isa-2027',
+    'us-stock-dividend-vs-capital-gain-health-insurance',
+  ],
+  'korea-household-net-worth-2026-mean-vs-median': [
+    'korea-retirement-living-cost-354m-pension-gap-2026',
+    'national-pension-2026-reform-early-vs-deferred-breakeven',
+    'trinity-4-percent-rule-sequence-risk-cash-bucket',
+    'private-pension-15m-limit-withdrawal-order-55',
+  ],
+  'korea-retirement-living-cost-354m-pension-gap-2026': [
+    'korea-household-net-worth-2026-mean-vs-median',
+    'national-pension-2026-reform-early-vs-deferred-breakeven',
+    'trinity-4-percent-rule-sequence-risk-cash-bucket',
+    'private-pension-15m-limit-withdrawal-order-55',
+  ],
+  'national-pension-2026-reform-early-vs-deferred-breakeven': [
+    'korea-retirement-living-cost-354m-pension-gap-2026',
+    'trinity-4-percent-rule-sequence-risk-cash-bucket',
+    'us-stock-dividend-vs-capital-gain-health-insurance',
+    'private-pension-15m-limit-withdrawal-order-55',
+  ],
+  'trinity-4-percent-rule-sequence-risk-cash-bucket': [
+    'korea-retirement-living-cost-354m-pension-gap-2026',
+    'national-pension-2026-reform-early-vs-deferred-breakeven',
+    'korea-household-net-worth-2026-mean-vs-median',
+    'private-pension-15m-limit-withdrawal-order-55',
+  ],
+};
+
+export function getCuratedSiblingBriefingSlugs(slug: string): readonly string[] {
+  const key = typeof slug === 'string' ? slug.trim() : '';
+  return key ? (TOOLS_FAQ_SIBLING_CLUSTER_MAP[key] ?? []) : [];
 }

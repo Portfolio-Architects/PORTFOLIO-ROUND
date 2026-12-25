@@ -152,7 +152,12 @@ export function SectorTrendChart({
   const effectiveMetric: SectorTrendMetric = metric === 'per' && !perReady ? 'return' : metric;
   const activeSpan: SectorTrendSpan = effectiveMetric !== 'per' && isLongTrendRange(range) ? '5y' : '1y';
   const activeSnapshot = snapshots[activeSpan];
-  const loading = loadingBySpan[activeSpan];
+  const needsFull1yHydration = Boolean(
+    activeSpan === '1y' &&
+      snapshots['1y']?.ssrTrimmed &&
+      (effectiveMetric !== 'return' || range === '1y'),
+  );
+  const loading = loadingBySpan[activeSpan] || needsFull1yHydration;
   const fetchFailed = failedBySpan[activeSpan];
   const activeSpanRef = useRef(activeSpan);
   activeSpanRef.current = activeSpan;
@@ -187,6 +192,12 @@ export function SectorTrendChart({
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [initialSectorTrend, loadTrendSpan]);
+
+  useEffect(() => {
+    if (IS_PROD_SSR || !needsFull1yHydration) return;
+    setLoadingBySpan((p) => ({ ...p, '1y': true }));
+    void loadTrendSpan('1y');
+  }, [needsFull1yHydration, loadTrendSpan]);
 
   useEffect(() => {
     if (IS_PROD_SSR || activeSpan !== '5y') return;
@@ -351,7 +362,14 @@ export function SectorTrendChart({
     ];
   }, [emphasisTicker, renderedTickers]);
 
-  const hasChartData = Boolean(geometry && windowData.dates.length >= 2 && windowData.lines.length > 0);
+  const hasChartData = Boolean(
+    !needsFull1yHydration && geometry && windowData.dates.length >= 2 && windowData.lines.length > 0,
+  );
+  const prefetchFull1y = () => {
+    if (!IS_PROD_SSR && snapshotsRef.current['1y']?.ssrTrimmed) {
+      void loadTrendSpan('1y');
+    }
+  };
 
   return (
     <section
@@ -396,6 +414,7 @@ export function SectorTrendChart({
                     type="button"
                     data-trend-metric={m}
                     aria-pressed={active}
+                    onPointerEnter={m !== 'return' ? prefetchFull1y : undefined}
                     onClick={() => setMetric(m)}
                     className={`${TAB_BASE} ${active ? TAB_ACTIVE : TAB_IDLE}`}
                   >
@@ -423,6 +442,7 @@ export function SectorTrendChart({
                     type="button"
                     data-trend-range={opt.value}
                     aria-pressed={active}
+                    onPointerEnter={opt.value === '1y' ? prefetchFull1y : undefined}
                     onClick={() => setRange(opt.value)}
                     className={`${TAB_BASE} ${active ? TAB_ACTIVE : TAB_IDLE}`}
                   >

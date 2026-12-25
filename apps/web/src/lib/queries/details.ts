@@ -40,7 +40,7 @@ function parseOptionalClampedInt(
   return Math.min(max, Math.max(min, Math.round(num)));
 }
 import { sanitizeExternalHttpUrl, sanitizeSafeImageUrl, type DbClient } from '../db.js';
-import { findCuratedSectorHoldingByTicker } from '../sector-holdings-shared.js';
+import { findCuratedSectorHoldingByTicker } from '../sector-holdings-catalog.js';
 import { rankRelatedBriefingsForArticle } from '../seo/internal-links.js';
 import {
   fetchLinkableCompanies,

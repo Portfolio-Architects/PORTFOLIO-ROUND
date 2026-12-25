@@ -25,6 +25,6 @@ export const DIVIDEND_TAX_CARD_META = {
 export const INVESTOR_LIFE_CARD_META = {
   title: '투자 인생 시뮬레이션',
   seoDescription:
-    '설치와 로그인 없이 브라우저에서 바로 즐기는 한국형 무료 인생 시뮬레이션 게임입니다. 1900년부터 2026년 사이 한국에 태어나 직업과 주거, 투자와 은퇴까지 한 평생을 살아 봅니다.',
-  updatedAt: '2026-12-20',
+    '통계청 가계금융복지조사와 한국 경제사 기반으로 1900~2026년 출발선 자산 격차, 세대별 순자산 형성, 주식과 부동산, 은퇴 자금까지 설치 없이 체험하는 무료 웹 시뮬레이터입니다.',
+  updatedAt: '2026-12-25',
 } as const;

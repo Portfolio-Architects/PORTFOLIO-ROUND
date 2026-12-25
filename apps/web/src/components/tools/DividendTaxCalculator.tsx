@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   trackGa4Event,
-  trackToolBriefingClick,
-  trackToolNextClick,
   trackToolOptionSelect,
 } from '../../lib/analytics-events.js';
 import {
@@ -22,9 +20,14 @@ import {
 } from '../../lib/tools/dividend-tax.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import {
+  parseManInput,
   resolveShareOrigin,
+  runToolShareText,
+  toMan,
   TOOL_NUMERIC_INPUT_CLASS,
+  ToolPresetNotice,
   ToolSwitchTrack,
+  useToolOutboundClickTracking,
   useToolShareLifecycle,
   useTransientStatus,
 } from './ToolSharedUi.js';
@@ -38,18 +41,6 @@ interface DividendTaxCalculatorProps {
 }
 
 const DEFAULT_PRESET = DIVIDEND_PRESETS[2]!;
-
-function toMan(krw: number): number {
-  return Math.round(krw / 10_000);
-}
-
-function parseManInput(raw: string, maxMan = 1_000_000): number {
-  const digits = raw.replace(/[^\d]/g, '');
-  if (!digits) return 0;
-  const num = Number(digits);
-  if (!Number.isFinite(num) || num < 0) return 0;
-  return Math.min(maxMan, Math.round(num));
-}
 
 export function DividendTaxCalculator({
   initialInput = null,
@@ -91,33 +82,7 @@ export function DividendTaxCalculator({
         ? 'shared_query'
         : null,
   });
-
-  useEffect(() => {
-    const onNextClick = (ev: MouseEvent) => {
-      const targetEl = ev.target as Element | null;
-      const anchor = targetEl?.closest<HTMLAnchorElement>('a[data-tool-next-from][data-tool-next-to]');
-      if (anchor) {
-        const from = anchor.dataset.toolNextFrom;
-        const to = anchor.dataset.toolNextTo;
-        if (from === 'dividend-tax' && (to === 'us-stock-tax' || to === 'tax-saving-accounts')) {
-          trackToolNextClick('dividend-tax', to);
-        }
-        return;
-      }
-      const briefingLink = targetEl?.closest<HTMLAnchorElement>('a[data-tool-briefing-target]');
-      if (!briefingLink) return;
-      const targetType = briefingLink.getAttribute('data-tool-briefing-target');
-      if (targetType === 'faq_briefing' || targetType === 'investor_life' || targetType === 'research') {
-        trackToolBriefingClick({
-          toolId: 'dividend-tax',
-          targetType,
-          targetHref: briefingLink.getAttribute('href') || '',
-        });
-      }
-    };
-    document.addEventListener('click', onNextClick);
-    return () => document.removeEventListener('click', onNextClick);
-  }, []);
+  useToolOutboundClickTracking('dividend-tax');
 
   const currentInput: DividendTaxInput = useMemo(
     () => ({
@@ -153,42 +118,37 @@ export function DividendTaxCalculator({
     setHighPropertyDep(preset.input.highPropertyDependent);
   };
 
-  const handleCopySummary = async () => {
-    const privacyUrl = buildDividendTaxShareUrl(shareOrigin, result);
-    const clipboardText = buildDividendTaxShareText(result, privacyUrl, { includeUrl: true });
-    const nativeText = buildDividendTaxShareText(result, privacyUrl, { includeUrl: false });
-    try {
-      const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
-      const outcome = await shareTextOrCopy({
-        title: `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`,
-        text: nativeText,
-        url: privacyUrl,
-        clipboardText,
-        fallbackMethod: 'copy_text',
-      });
-      if (outcome === 'cancelled') return;
-      if (outcome === 'failed') { copySummaryStatus.flash('error'); return; }
-      copySummaryStatus.flash(outcome === 'native_share' ? 'shared' : 'copied');
-      trackGa4Event('share', { method: outcome, content_type: 'tool_result', item_id: 'dividend-tax', has_challenge_link: true });
-    } catch { copySummaryStatus.flash('error'); }
-  };
-
-  const handleCopyLink = async () => {
+  const handleShareDividend = async (kind: 'summary' | 'link') => {
+    const statusTarget = kind === 'summary' ? copySummaryStatus : copyLinkStatus;
     const url = buildDividendTaxShareUrl(shareOrigin, result);
+    const nativeText = buildDividendTaxShareText(result, url, { includeUrl: false });
     try {
-      const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
-      const outcome = await shareTextOrCopy({
-        title: `배당소득세 건보료 계산기 | 라운드`,
-        text: buildDividendTaxShareText(result, url, { includeUrl: false }),
+      const outcome = await runToolShareText({
+        title:
+          kind === 'summary'
+            ? `배당소득세 건보료 실효 부담률 ${result.effectiveTotalBurdenPct.toFixed(1)}% | 라운드`
+            : '배당소득세 건보료 계산기 | 라운드',
+        text: nativeText,
         url,
-        clipboardText: url,
-        fallbackMethod: 'copy_link',
+        clipboardText:
+          kind === 'summary' ? buildDividendTaxShareText(result, url, { includeUrl: true }) : url,
+        fallbackMethod: kind === 'summary' ? 'copy_text' : 'copy_link',
       });
       if (outcome === 'cancelled') return;
-      if (outcome === 'failed') { copyLinkStatus.flash('error'); return; }
-      copyLinkStatus.flash(outcome === 'native_share' ? 'shared' : 'copied');
-      trackGa4Event('share', { method: outcome, content_type: 'tool_result', item_id: 'dividend-tax', has_challenge_link: true });
-    } catch { copyLinkStatus.flash('error'); }
+      if (outcome === 'failed') {
+        statusTarget.flash('error');
+        return;
+      }
+      statusTarget.flash(outcome === 'native_share' ? 'shared' : 'copied');
+      trackGa4Event('share', {
+        method: outcome,
+        content_type: 'tool_result',
+        item_id: 'dividend-tax',
+        has_challenge_link: true,
+      });
+    } catch {
+      statusTarget.flash('error');
+    }
   };
 
   const gauge20mPct = Math.min(100, Math.round((result.totalFinancialIncomeKrw / FINANCIAL_INCOME_THRESHOLD_KRW) * 100));
@@ -212,20 +172,7 @@ export function DividendTaxCalculator({
         </div>
       )}
       {presetNoticeOpen && !initialSharedSummary && (
-        <div
-          data-testid="tool-preset-notice"
-          role="status"
-          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5 text-xs text-[var(--ink-secondary)]"
-        >
-          <span>글에서 본 조건이 자동 입력됐습니다.</span>
-          <button
-            type="button"
-            onClick={() => applyPreset(DEFAULT_PRESET.id)}
-            className="cursor-pointer font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-          >
-            초기화
-          </button>
-        </div>
+        <ToolPresetNotice onReset={() => applyPreset(DEFAULT_PRESET.id)} />
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8">
         {/* Left: Input Workspace */}
@@ -739,7 +686,7 @@ export function DividendTaxCalculator({
               <button
                 type="button"
                 data-testid="copy-dividend-summary"
-                onClick={handleCopySummary}
+                onClick={() => void handleShareDividend('summary')}
                 className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
               >
                 {copySummaryStatus.status === 'shared'
@@ -753,7 +700,7 @@ export function DividendTaxCalculator({
               <button
                 type="button"
                 data-testid="copy-dividend-link"
-                onClick={handleCopyLink}
+                onClick={() => void handleShareDividend('link')}
                 className="cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
               >
                 {copyLinkStatus.status === 'shared'

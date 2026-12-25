@@ -139,7 +139,7 @@ const navItems = [
 ] as const;
 
 const normalizedPath = Astro.url.pathname.replace(/\/$/, '') || '/';
-const searchFormAction = normalizedPath === '/research' ? '/research' : '/';
+const searchFormAction = normalizedPath === '/' ? '/' : '/research';
 const hasMastheadMetrics = Astro.slots.has('masthead-metrics');
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
@@ -191,8 +191,16 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap"
+      media="print"
+      onload="this.setAttribute('media','all')"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap"
+      />
+    </noscript>
 
     {ga4BootstrapScript && <script is:inline set:html={ga4BootstrapScript} />}
 

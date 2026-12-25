@@ -565,7 +565,7 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(rawMdRes.ok).toBe(false);
     expect(rawMdRes.issues.some((i) => i.gate === 'markdown_chart')).toBe(true);
 
-    // 5. Non-preset Roadmap #4 slug (/investor-life) with tax-only keywords fails internal_links gate
+    // 5. Roadmap #4 slug (/investor-life) with tax-only keywords fails content-based internal_links gate even with curated preset
     const wrongHubRes = validateEditorialDraft({
       ...draft01,
       slug: 'korea-household-net-worth-2026-mean-vs-median',

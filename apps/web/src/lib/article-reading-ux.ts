@@ -182,6 +182,7 @@ export function initCopyLinkButtons(): void {
     btn.dataset.copyBound = 'true';
     let resetTimer: number | undefined;
     btn.addEventListener('click', async () => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
       const url = btn.dataset.shareUrl || window.location.href;
       const shareTitle = btn.dataset.shareTitle?.trim() || '';
       const clipboardText = shareTitle ? `${shareTitle}\n${url}` : url;
@@ -464,7 +465,7 @@ export function initBriefingShareBar(): void {
     let busy = false;
     let cardResetTimer: number | undefined;
     const triggerSummaryCard = async (sourceBtn?: HTMLButtonElement) => {
-      if (busy) return;
+      if ((import.meta.env.SSR && import.meta.env.PROD) || busy) return;
       if (cardResetTimer) window.clearTimeout(cardResetTimer);
       busy = true;
       cardBtn.disabled = true;
@@ -521,6 +522,7 @@ export function initBriefingShareBar(): void {
   if (linkBtn) {
     let timer: number | undefined;
     linkBtn.addEventListener('click', async () => {
+      if (import.meta.env.SSR && import.meta.env.PROD) return;
       try {
         const { shareTextOrCopy } = await import('./share/web-share.js');
         const outcome = await shareTextOrCopy({
@@ -580,6 +582,12 @@ export function initBriefingBridgeTracking(): void {
       href.startsWith('/briefings/')
     ) {
       targetType = 'followup';
+    } else if (anchor.closest('[data-article-body]')) {
+      if (href.startsWith('/tools') || href.startsWith('/investor-life')) {
+        targetType = 'tool';
+      } else if (href.startsWith('/briefings/')) {
+        targetType = 'related';
+      }
     }
 
     if (targetType) {

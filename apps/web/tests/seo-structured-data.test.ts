@@ -10,7 +10,10 @@ import {
   buildInvestorLifeJsonLd,
   buildToolPageJsonLd,
 } from '../src/lib/seo/json-ld.js';
+import { GET as llmsTxtGet } from '../src/pages/llms.txt.js';
+import { GET as robotsTxtGet } from '../src/pages/robots.txt.js';
 import { GET as rssGet } from '../src/pages/rss.xml.js';
+import { GET as sitemapGet } from '../src/pages/sitemap.xml.js';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_SRC_DIR = path.join(WEB_ROOT, 'src');
@@ -220,6 +223,15 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
 
     const aboutPage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'about.astro'), 'utf8');
     expect(aboutPage).toContain("const aboutSeoTitle = '서비스 소개와 편집 원칙';");
+    expect(aboutPage).toContain('ogImage="/og/home.png"');
+    expect(aboutPage).toContain('ogImageAlt="라운드 서비스 소개와 편집 원칙"');
+
+    const investorLifePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'investor-life.astro'), 'utf8');
+    expect(investorLifePage).toContain('data-testid="life-section-jump"');
+    expect(investorLifePage).toContain('id="life-guide"');
+    expect(investorLifePage).toContain('id="life-faq"');
+    expect(investorLifePage).toContain('id="life-related-notes"');
+    expect(investorLifePage).toContain('open={idx < 2}');
 
     const toolsIndex = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'tools', 'index.astro'), 'utf8');
     expect(toolsIndex).toContain(
@@ -234,5 +246,91 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     expect(keyFiles).toHaveLength(1);
     const keyStem = keyFiles[0]!.slice(0, -4);
     expect(fs.readFileSync(path.join(WEB_PUBLIC_DIR, keyFiles[0]!), 'utf8').trim()).toBe(keyStem);
+  });
+
+  it('adds featureList to /investor-life WebApplication JSON-LD without altering @graph order', () => {
+    const ld = buildInvestorLifeJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: 'https://roundfolio.net/investor-life',
+      name: '한국 투자 인생 시뮬레이션, 세대별 자산 격차와 은퇴 체험',
+      description: '설명',
+      dateModified: '2026-12-25',
+      faqs: [{ question: '질문', answer: '답변' }],
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 인생 시뮬레이션', path: '/investor-life' },
+      ],
+    });
+    const graph = ld['@graph'] as Array<Record<string, unknown>>;
+    expect(graph.map((n) => n['@type'])).toEqual([
+      'WebApplication',
+      'VideoGame',
+      'FAQPage',
+      'BreadcrumbList',
+    ]);
+    const webApp = graph[0]!;
+    expect(Array.isArray(webApp.featureList)).toBe(true);
+    expect((webApp.featureList as string[]).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('serves live D1-backed /llms.txt, explicit AI/Naver robots.txt, and Google Image Sitemap <image:image> entries', async () => {
+    const robotsRes = await robotsTxtGet(makeApiContext(null as never, '/robots.txt'));
+    expect(robotsRes.status).toBe(200);
+    const robotsText = await robotsRes.text();
+    for (const agent of [
+      'User-agent: Googlebot',
+      'User-agent: Yeti',
+      'User-agent: Bingbot',
+      'User-agent: OAI-SearchBot',
+      'User-agent: ChatGPT-User',
+      'User-agent: PerplexityBot',
+      'User-agent: Claude-SearchBot',
+      'User-agent: *',
+      'Sitemap: https://roundfolio.net/sitemap.xml',
+    ]) {
+      expect(robotsText).toContain(agent);
+    }
+    expect(robotsText.match(/Disallow: \/api\//g)?.length).toBe(2);
+
+    const db = createSeededTestD1();
+    try {
+      const llmsRes = await llmsTxtGet(makeApiContext(db, '/llms.txt'));
+      expect(llmsRes.status).toBe(200);
+      expect(llmsRes.headers.get('Content-Type')).toContain('text/plain');
+      expect(llmsRes.headers.get('CDN-Cache-Control')).toContain('max-age=1800');
+      const llmsText = await llmsRes.text();
+      expect(llmsText).toContain('# 라운드 (Round)');
+      expect(llmsText).toContain('https://roundfolio.net/tools/us-stock-tax');
+      expect(llmsText).toContain('https://roundfolio.net/tools/tax-saving-accounts');
+      expect(llmsText).toContain('https://roundfolio.net/tools/dividend-tax');
+      expect(llmsText).toContain('https://roundfolio.net/investor-life');
+      expect(llmsText).toContain('https://roundfolio.net/briefings/');
+      expect(llmsText).toContain('https://roundfolio.net/sitemap.xml');
+
+      const llmsOutage = await llmsTxtGet({
+        url: new URL('https://roundfolio.net/llms.txt'),
+        request: new Request('https://roundfolio.net/llms.txt'),
+        locals: {} as App.Locals,
+      } as unknown as APIContext);
+      expect(llmsOutage.status).toBe(503);
+      expect(llmsOutage.headers.get('Retry-After')).toBe('60');
+      expect(llmsOutage.headers.get('Cache-Control')).toContain('no-store');
+
+      const sitemapRes = await sitemapGet(makeApiContext(db, '/sitemap.xml'));
+      expect(sitemapRes.status).toBe(200);
+      const sitemapXml = await sitemapRes.text();
+      expect(sitemapXml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+      expect(sitemapXml).toContain(
+        '<image:image><image:loc>https://roundfolio.net/og/tools-dividend-tax.png</image:loc><image:title>배당소득세 건보료 계산기</image:title></image:image>',
+      );
+      expect(sitemapXml).toContain(
+        '<image:image><image:loc>https://roundfolio.net/og/investor-life.png</image:loc><image:title>투자 인생 시뮬레이션</image:title></image:image>',
+      );
+      expect(sitemapXml).toMatch(
+        /<loc>https:\/\/roundfolio\.net\/tools\/dividend-tax<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image>/,
+      );
+    } finally {
+      db.close();
+    }
   });
 });

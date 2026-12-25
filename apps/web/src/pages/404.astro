@@ -1,6 +1,7 @@
 ---
 import { resolveSectors, resolveSiteTexts } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import BriefingNotFoundView from '../components/BriefingNotFoundView.astro';
 import {
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
@@ -12,6 +13,10 @@ import {
   loadSiteContext,
   setNoStoreHeaders,
 } from '../lib/db.js';
+import {
+  fetchRecoveryBriefingsForMissingPath,
+  type NotFoundRecoveryResult,
+} from '../lib/seo/not-found-recovery.js';
 
 if (Astro.url.pathname === '/api' || Astro.url.pathname.startsWith('/api/')) {
   const apiHeaders = new Headers({
@@ -25,41 +30,26 @@ if (Astro.url.pathname === '/api' || Astro.url.pathname.startsWith('/api/')) {
   });
 }
 
-interface RecentBriefingRow {
-  slug: string;
-  title: string;
-  sector_code: string;
-  published_at: string;
-}
-
 let texts = resolveSiteTexts([]);
 let sectors = resolveSectors([]);
-let recentBriefings: RecentBriefingRow[] = [];
+let recoveryResult: NotFoundRecoveryResult = {
+  matchedByTopic: false,
+  briefings: [],
+  recommendedHub: null,
+};
 
 try {
   const db = getDbFromLocals(Astro.locals);
-  const [siteCtx, recentRes] = await Promise.all([
+  const [siteCtx, rec] = await Promise.all([
     loadSiteContext(db),
-    db
-      .prepare(`
-        SELECT slug, title, sector_code, published_at
-        FROM briefings
-        WHERE status = 'published'
-        ORDER BY published_at DESC, slug ASC
-        LIMIT 4
-      `)
-      .all<RecentBriefingRow>(),
+    fetchRecoveryBriefingsForMissingPath(db, Astro.url.pathname, 4),
   ]);
   texts = siteCtx.texts;
   sectors = siteCtx.sectors;
-  recentBriefings = (recentRes.results ?? []).filter(
-    (row) => typeof row.slug === 'string' && row.slug.trim().length > 0,
-  );
+  recoveryResult = rec;
 } catch {
   // Keep graceful static defaults on 404 fallback
 }
-
-const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
 
 Astro.response.status = 404;
 setNoStoreHeaders(Astro.response.headers);
@@ -74,38 +64,15 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   texts={texts}
   robotsContent="noindex, nofollow"
 >
-  <div data-testid="not-found-page" class="mx-auto w-full max-w-[960px] space-y-10 py-2">
-    <header class="border-b border-[var(--border-ink)] pb-6">
-      <p class="font-mono-num text-xs font-semibold text-[var(--accent-ink)]">404</p>
-      <h1 class="font-editorial-serif mt-2 break-keep text-[24px] font-bold leading-[1.34] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[30px]">
-        요청한 페이지를 찾을 수 없습니다
-      </h1>
-      <p class="mt-2.5 max-w-[64ch] break-keep text-[14px] leading-[1.7] text-[var(--ink-secondary)]">
-        주소가 바뀌었거나 현재 비공개로 전환된 글입니다. 아래 리서치 노트나 투자 계산기에서 원하는 내용을 바로 찾아보세요.
-      </p>
-      <div class="mt-5 flex flex-wrap items-center gap-4 text-xs font-semibold">
-        <a
-          href="/research"
-          class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
-        >
-          리서치 노트 보기
-        </a>
-        <a
-          href="/tools"
-          class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-        >
-          투자 계산기 모음
-        </a>
-        <a
-          href="/"
-          class="text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
-        >
-          라운드 홈
-        </a>
-      </div>
-    </header>
-
-    <section aria-label="주요 서비스 바로가기">
+  <BriefingNotFoundView
+    recovery={recoveryResult}
+    sectors={sectors}
+    heading="요청한 페이지를 찾을 수 없습니다"
+    description="주소가 바뀌었거나 현재 비공개로 전환된 글입니다. 아래 리서치 노트나 투자 계산기에서 원하는 내용을 바로 찾아보세요."
+    testId="not-found-page"
+    maxWidthClass="max-w-[960px]"
+  >
+    <section aria-label="주요 서비스 바로가기" class="border-t border-[var(--border-ink)] pt-7">
       <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
         투자 계산기와 시뮬레이션
       </h2>
@@ -162,46 +129,5 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
         </a>
       </div>
     </section>
-
-    {recentBriefings.length > 0 && (
-      <section aria-label="최근 발행 글" class="border-t border-[var(--border-ink)] pt-7">
-        <div class="flex items-baseline justify-between gap-2">
-          <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
-            최근 발행 리서치와 절세 가이드
-          </h2>
-          <a
-            href="/research"
-            class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-          >
-            전체 보기
-          </a>
-        </div>
-        <ul class="mt-4 round-hairline-grid-2">
-          {recentBriefings.map((item) => {
-            const sector = sectorsByCode.get(item.sector_code as never);
-            return (
-              <li class="round-hairline-cell">
-                <a
-                  href={`/briefings/${encodeURIComponent(item.slug.trim())}`}
-                  class="group block px-2 py-4 sm:p-5"
-                >
-                  <div class="flex items-baseline justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-                    <span class="font-semibold text-[var(--accent-ink)]">
-                      {sector?.displayLabel || '리서치'}
-                    </span>
-                    <span class="font-mono-num">
-                      {String(item.published_at ?? '').slice(0, 10).replace(/-/g, '.')}
-                    </span>
-                  </div>
-                  <div class="font-editorial-serif mt-1.5 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] group-hover:text-[var(--accent-ink)]">
-                    {item.title}
-                  </div>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    )}
-  </div>
+  </BriefingNotFoundView>
 </BaseLayout>
